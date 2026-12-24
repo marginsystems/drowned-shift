@@ -1,7 +1,12 @@
-// Makes the context and the parts, and runs the loop. Core owns this file; what is here is the smallest thing that runs.
+// Makes the context and the parts, moves the game from screen to screen, and runs the loop.
 import * as THREE from 'three'
 import { STEP, type Ctx, type Part, type Screen } from './contract.ts'
+import { createAssets } from './core/assets.ts'
 import { createBus } from './core/bus.ts'
+import { createClock } from './core/clock.ts'
+import { createInput } from './core/input.ts'
+import { createDice } from './core/random.ts'
+import { createSettings } from './core/settings.ts'
 import { createFx } from './fx/index.ts'
 import { createPlayer } from './player/index.ts'
 import { createRules } from './rules/index.ts'
@@ -12,31 +17,165 @@ import { createWeapons } from './weapons/index.ts'
 import { createWorld } from './world/index.ts'
 import { createZombies } from './zombies/index.ts'
 
+const AFTERMATH = 2.6 // s of simulation between the end of a run and the screen that says so
+
+const query = new URLSearchParams(location.search)
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-const missing = () => Promise.reject(new Error('core has not landed yet'))
+// The scene is drawn into fx's own targets, so smoothing belongs there and not to the canvas.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.info.autoReset = false
+
+const bus = createBus(), dice = createDice(), clock = createClock()
+const settings = createSettings(() => window.localStorage, takeSettings)
+const input = createInput(canvas, settings, onPauseKey, () => { if (screen === 'play' && input.device === 'mouse' && !input.bot) show('pause') })
+
+const LABELS: Record<string, string> = { world: 'Lighting the cannery', zombies: 'Listening to the water', weapons: 'Signing out the tools', player: 'Signing out the tools', stations: 'Oiling the crane', sound: 'Tuning the horn', local: 'Listening to the water' }
+let started = 0
+const assets = createAssets(renderer, path => tell(LABELS[path.split('/')[0] ?? '']))
+
 const ctx = {
-  scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(75, 1, 0.03, 200), renderer, bus: createBus(), quality: 'high', now: 0,
-  random: Math.random,
-  input: { move: { x: 0, y: 0 }, takeLook: () => ({ yaw: 0, pitch: 0 }), held: () => false, pressed: () => false, device: 'mouse' },
-  settings: { volume: 1, music: 0.6, muted: false, sensitivity: 1, fov: 75, shake: 1, gore: true, quality: 'auto', save() {} },
-  assets: { gltf: missing, texture: missing, json: missing, binary: missing, optional: async () => null },
+  scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(settings.fov, 1, 0.03, 200), renderer, bus, input, settings, assets,
+  quality: settings.quality === 'low' ? 'low' : 'high', now: 0, random: dice.random,
 } as unknown as Ctx
 ctx.scene.background = new THREE.Color(0x0a1216)
-const parts: Part[] = [
-  (ctx.world = createWorld(ctx)), (ctx.player = createPlayer(ctx)), (ctx.weapons = createWeapons(ctx)), (ctx.zombies = createZombies(ctx)),
-  (ctx.rules = createRules(ctx)), (ctx.stations = createStations(ctx)), (ctx.fx = createFx(ctx)), (ctx.sound = createSound(ctx)), (ctx.ui = createUi(ctx)),
+ctx.scene.add(ctx.camera)
+
+const named: [string, Part][] = [
+  ['world', (ctx.world = createWorld(ctx))], ['player', (ctx.player = createPlayer(ctx))], ['weapons', (ctx.weapons = createWeapons(ctx))],
+  ['zombies', (ctx.zombies = createZombies(ctx))], ['rules', (ctx.rules = createRules(ctx))], ['stations', (ctx.stations = createStations(ctx))],
+  ['fx', (ctx.fx = createFx(ctx))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
 ]
-let screen: Screen = 'loading'
-function show(next: Screen) { const from = screen; screen = next; document.body.dataset.screen = next; ctx.ui.show(next); ctx.bus.emit('screen', { screen: next, from }) }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); ctx.camera.aspect = w / h; ctx.camera.updateProjectionMatrix(); ctx.fx.resize() }
-addEventListener('resize', resize)
-await Promise.all(parts.map(p => p.init()))
-resize(); show('menu')
-let last = performance.now(), owed = 0
-renderer.setAnimationLoop(t => {
-  const dt = Math.min((t - last) / 1000, 0.1); last = t
-  if (screen === 'play') { owed += dt; while (owed >= STEP) { owed -= STEP; ctx.now += STEP; for (const p of parts) p.step(STEP) } }
-  for (const p of parts) p.frame(dt, owed / STEP)
-  ctx.fx.render(dt)
-})
+const parts = named.map(([, p]) => p)
+Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
+
+// ---------------------------------------------------------------- screens
+let screen: Screen = 'loading', seed = Number(query.get('seed')) || 0, ending = 0, lostContext = false
+function show(next: Screen) {
+  const from = screen
+  if (from === next) return
+  screen = next
+  document.body.dataset.screen = next
+  input.clear()
+  input.active = next === 'play'
+  if (next !== 'play') input.unlock()
+  ctx.ui.show(next)
+  bus.emit('screen', { screen: next, from })
+}
+function reset() {
+  ctx.now = 0; ending = 0
+  clock.reset(); ctx.fx.takeStop()
+  for (const p of parts) p.reset()
+}
+/** A new run, also from the pause and from the end of the last one. */
+function start(n = seed || (Math.random() * 2 ** 32) >>> 0) {
+  if (screen === 'loading' || lostContext) return
+  ctx.sound.wake()
+  dice.seed(n)
+  reset()
+  bus.emit('run:start', { seed: n })
+  if (screen === 'play') input.clear()
+  show('play')
+  input.lock()
+}
+function resume() {
+  if (screen !== 'pause' || lostContext) return
+  ctx.sound.wake()
+  show('play')
+  input.lock()
+}
+function quit() { if (screen === 'loading') return; reset(); show('menu') }
+function onPauseKey() { if (screen === 'play') show('pause'); else if (screen === 'pause') resume() }
+bus.on('run:over', () => { if (!ending) ending = ctx.now + AFTERMATH })
+document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'play') show('pause') })
+
+function takeSettings() {
+  ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
+  setQuality(settings.quality === 'low' ? 'low' : 'high')
+  stale = true
+}
+function setQuality(q: 'high' | 'low') { if (ctx.quality !== q) { ctx.quality = q; stale = true } }
+
+// ---------------------------------------------------------------- the picture's size
+let stale = true
+function resize() {
+  stale = false
+  const w = Math.max(innerWidth, 2), h = Math.max(innerHeight, 2)
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ctx.quality === 'low' ? 1 : 2))
+  renderer.setSize(w, h, false)
+  ctx.camera.aspect = w / h
+  ctx.camera.updateProjectionMatrix()
+  ctx.fx.resize()
+}
+// A new size empties the canvas, so it is only taken on right before the next picture is drawn.
+addEventListener('resize', () => { stale = true })
+
+// The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; if (screen === 'play') show('pause') })
+canvas.addEventListener('webglcontextrestored', () => { lostContext = false; stale = true })
+
+// ---------------------------------------------------------------- the loop
+// One part that fails must not stop the others. It says so once a second at most, and the checks fail on that.
+const failed = new Map<string, number>()
+function trouble(name: string, e: unknown) {
+  const now = performance.now()
+  if (now - (failed.get(name) ?? -1e9) < 1000) return
+  failed.set(name, now)
+  console.error(`${name}:`, e)
+}
+function step() {
+  input.begin()
+  ctx.now += STEP
+  for (const [name, p] of named) try { p.step(STEP) } catch (e) { trouble(name + '.step', e) }
+  input.end()
+  if (ending && ctx.now >= ending) { ending = 0; show('over') }
+}
+function frame(dt: number, draw = true) {
+  if (screen === 'play') {
+    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale)
+    for (let i = 0; i < steps && screen === 'play'; i++) step()
+  }
+  for (const [name, p] of named) try { p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
+  if (!draw || lostContext) return
+  if (stale) resize()
+  renderer.info.reset()
+  try { ctx.fx.render(dt) } catch (e) { trouble('fx.render', e) }
+}
+let last = 0, running = true
+function loop(t: number) {
+  requestAnimationFrame(loop)
+  const dt = Math.min(Math.max((t - last) / 1000, 0), 0.1)
+  last = t
+  if (!running) return
+  input.poll(dt)
+  frame(dt)
+}
+
+// ---------------------------------------------------------------- getting going
+function tell(label = 'Unlocking the gate') { ctx.ui.setProgress(Math.min(1, assets.progress * 0.85 + (started / parts.length) * 0.15), label) }
+document.body.dataset.screen = 'loading'
+ctx.ui.show('loading')
+tell()
+try {
+  await Promise.all(named.map(async ([name, p]) => {
+    try { await p.init() } catch (e) { throw new Error(`${name} did not start`, { cause: e }) }
+    started++
+    tell()
+  }))
+  ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
+  reset()
+  resize()
+  // Shaders are built now, behind the loading screen, and not at the first shot.
+  await renderer.compileAsync(ctx.scene, ctx.camera)
+  if (import.meta.env.DEV || query.has('check')) {
+    const { openHatch } = await import('./core/hatch.ts')
+    openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on } })
+  }
+  show('menu')
+  requestAnimationFrame(t => { last = t; loop(t) })
+} catch (e) {
+  console.error(e, (e as Error).cause ?? '')
+  document.body.dataset.failed = ''
+  ctx.ui.setProgress(assets.progress, 'Something did not load. Check the connection, then reload the page.')
+}

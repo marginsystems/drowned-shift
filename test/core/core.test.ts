@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createClock, LONGEST } from '../../src/core/clock.ts'
+import { get } from '../../src/core/fetch.ts'
+import { stick } from '../../src/core/input.ts'
+import { createDice } from '../../src/core/random.ts'
+import { clean, createSettings, DEFAULTS } from '../../src/core/settings.ts'
+import { STEP } from '../../src/contract.ts'
+
+describe('clock', () => {
+  it('takes 60 steps a second whatever the frame rate', () => {
+    for (const fps of [24, 30, 59.94, 60, 75, 144, 240]) {
+      const c = createClock()
+      let n = 0
+      for (let i = 0; i < Math.round(fps * 10); i++) { n += c.advance(1 / fps, 0, 1); expect(c.alpha).toBeGreaterThanOrEqual(0); expect(c.alpha).toBeLessThanOrEqual(1) }
+      expect(Math.abs(n - 600)).toBeLessThanOrEqual(1)
+    }
+  })
+  it('does not catch up after a hitch', () => { expect(createClock().advance(30, 0, 1)).toBe(Math.round(LONGEST / STEP)) })
+  it('stands still for the length of a hit stop, and then goes on', () => {
+    const c = createClock()
+    c.advance(STEP / 2, 0, 1)
+    const at = c.alpha
+    expect(c.advance(STEP, 0.05, 1)).toBe(0)
+    expect(c.alpha).toBeCloseTo(at) // nothing on screen moves either
+    c.advance(STEP, 0, 1); c.advance(STEP, 0, 1)
+    expect(c.advance(STEP, 0, 1)).toBe(1)
+  })
+  it('gives slow motion fewer steps, not shorter ones', () => {
+    const c = createClock()
+    let n = 0
+    for (let i = 0; i < 100; i++) n += c.advance(STEP, 0, 0.25)
+    expect(n).toBe(25)
+  })
+})
+
+describe('chance', () => {
+  it('is the same for the same seed, spread evenly, and starts again', () => {
+    const a = createDice(7), b = createDice()
+    b.seed(7)
+    const first = Array.from({ length: 5000 }, () => a.random())
+    expect(Array.from({ length: 5000 }, () => b.random())).toEqual(first)
+    expect(first.every(v => v >= 0 && v < 1)).toBe(true)
+    expect(first.reduce((s, v) => s + v) / 5000).toBeCloseTo(0.5, 1)
+    a.seed(8)
+    expect(a.random()).not.toBe(first[0])
+  })
+})
+
+describe('settings', () => {
+  const store = (held: Record<string, string> = {}) => ({ getItem: (k: string) => held[k] ?? null, setItem: (k: string, v: string) => { held[k] = v } }) as unknown as Storage
+  it('comes back as it was saved', () => {
+    const held = {}, saved = vi.fn(), a = createSettings(() => store(held), saved)
+    a.volume = 0.3; a.quality = 'low'; a.save()
+    expect(saved).toHaveBeenCalledOnce()
+    const { save, ...values } = createSettings(() => store(held))
+    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low' })
+    expect(save).toBeTypeOf('function')
+  })
+  it('does without a store, and with nonsense in it', () => {
+    const none = createSettings(() => { throw new Error('denied') })
+    none.fov = 90; none.save()
+    expect(none.fov).toBe(90)
+    for (const bad of ['{', '4', 'null', '[]', '{"volume":"loud","fov":null}']) expect(createSettings(() => store({ 'drowned-shift': bad })).volume).toBe(DEFAULTS.volume)
+  })
+  it('keeps numbers inside what the game can use', () => {
+    expect(clean({ volume: 9, fov: 5, sensitivity: -1, quality: 'ultra', gore: 'yes', extra: 1 })).toEqual({ ...DEFAULTS, volume: 1, fov: 60, sensitivity: 0.1 })
+  })
+})
+
+describe('stick', () => {
+  it('rests near the middle, reaches one at the edge and is as fast diagonally', () => {
+    expect(stick(0.1, 0.05)).toEqual({ x: 0, y: 0 })
+    expect(stick(0, -1).y).toBeCloseTo(-1)
+    const d = stick(0.75, 0.75)
+    expect(Math.hypot(d.x, d.y)).toBeCloseTo(1)
+    expect(stick(0.3, 0).x).toBeLessThan(0.25)
+  })
+})
+
+describe('downloads', () => {
+  const answer = (...with_: (() => Response | Error)[]) => vi.stubGlobal('fetch', vi.fn(async () => { const r = (with_.length > 1 ? with_.shift()! : with_[0]!)(); if (r instanceof Error) throw r; return r }))
+  it('asks again after a lost connection and counts no byte twice', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    answer(() => new Error('gone'), () => new Response('busy', { status: 503 }), () => new Response('salt'))
+    let n = 0
+    expect(new TextDecoder().decode(await get('a', { pause: 1, onBytes: b => { n += b } }))).toBe('salt')
+    expect(n).toBe(4); expect(fetch).toHaveBeenCalledTimes(3)
+  })
+  it('gives up at once on a file that is not there', async () => {
+    answer(() => new Response('', { status: 404 }))
+    await expect(get('b', { pause: 1 })).rejects.toThrow('Could not load b: 404')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
