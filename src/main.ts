@@ -5,6 +5,7 @@ import { createAssets } from './core/assets.ts'
 import { createBus } from './core/bus.ts'
 import { createClock } from './core/clock.ts'
 import { createDrift } from './core/drift.ts'
+import { everything } from './core/everything.ts'
 import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
@@ -104,10 +105,12 @@ function takeSettings() {
   stale = true
 }
 function firstQuality(): 'high' | 'low' { return settings.quality === 'auto' ? (weak(renderer.getContext()) ? 'low' : 'high') : settings.quality }
-bus.on('quality', () => { stale = true })
+// Another quality has other lights, and so other shaders. In the middle of play one long wait would be worse than a few short
+// ones, so then it is done in the next pause.
+bus.on('quality', () => { stale = unsent = true })
 
 // ---------------------------------------------------------------- the picture's size
-let stale = true
+let stale = true, unsent = false
 function resize() {
   stale = false
   const w = Math.max(innerWidth, 2), h = Math.max(innerHeight, 2)
@@ -123,6 +126,13 @@ addEventListener('resize', () => { stale = true })
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; if (screen === 'play') show('pause') })
 canvas.addEventListener('webglcontextrestored', () => { lostContext = false; stale = true; bus.emit('graphics:restored', {}) })
+
+/** One picture with all there is, so that nothing has to go to the graphics card when it first comes into view. */
+function sendAll() {
+  unsent = false
+  const back = everything(ctx.scene)
+  try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) } finally { back() }
+}
 
 // ---------------------------------------------------------------- the loop
 // One part that fails must not stop the others. It says so once a second at most, and the checks fail on that.
@@ -149,6 +159,7 @@ function frame(dt: number, draw = true) {
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
   if (stale) resize()
+  if (unsent && screen !== 'play') sendAll()
   renderer.info.reset()
   try { ctx.fx.render(dt) } catch (e) { trouble('fx.render', e) }
 }
@@ -180,11 +191,15 @@ try {
     // Shaders are built now, behind the loading screen, and not at the first shot. Every part draws a frame first, without a
     // picture: what it sets there, like the light all round, makes another shader. So does fx's own target beside the canvas.
     frame(0, false)
-    renderer.setRenderTarget((ctx.fx as CoreFx).target)
-    const built = renderer.compileAsync(ctx.scene, ctx.camera)
-    renderer.setRenderTarget(null)
-    await built
-    try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) }
+    const back = everything(ctx.scene)
+    try {
+      renderer.setRenderTarget((ctx.fx as CoreFx).target)
+      const built = renderer.compileAsync(ctx.scene, ctx.camera)
+      renderer.setRenderTarget(null)
+      await built
+    } finally { back() }
+    sendAll()
+    reset() // the eye has got used to a picture that nobody sees
   }
   if (import.meta.env.DEV || query.has('check')) {
     const { openHatch } = await import('./core/hatch.ts')
