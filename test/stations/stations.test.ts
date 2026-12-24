@@ -9,6 +9,8 @@ import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
+import { TOOLS } from '../../src/stations/tools.ts'
+import { WALL } from '../../src/stations/wall.ts'
 import { createFake } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
@@ -146,6 +148,19 @@ describe('doors', () => {
   })
   it('ignore an event that rules does not stand behind', () => {
     const { fake, run } = start(); fake.ctx.bus.emit('door:open', { door: 'net', at: new THREE.Vector3() }); run(4); expect(fake.doorCalls).toEqual([])
+  })
+})
+
+describe('the tools on a board', () => {
+  it('fit between its edge, the tag and each other, below the weapon, and in front of the wood', () => {
+    const nails = [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57], slack = 0.02, sizes = Object.entries(TOOLS).map(([name, make]) => { const g = make().geometry(); return { name, box: g.boundingBox! } })
+    expect(sizes.length).toBe(7)
+    for (const { name, box: b } of sizes) {
+      const half = Math.max(-b.min.x, b.max.x); expect(b.min.z, name).toBeGreaterThan(-0.001)
+      expect(0.57 + half + slack, `${name} at the edge`).toBeLessThan(WALL.w / 2); expect(0.255 - half - slack, `${name} at the tag`).toBeGreaterThan(0.14)
+      expect(WALL.nails + b.min.y - slack, `${name} at the foot`).toBeGreaterThan(-WALL.h / 2); expect(WALL.nails + b.max.y + slack, `${name} at the weapon`).toBeLessThan(0)
+      for (const o of sizes) if (o.name !== name) expect(half + Math.max(-o.box.min.x, o.box.max.x) + slack, `${name} beside ${o.name}`).toBeLessThan(nails[1] - nails[0] + slack)
+    }
   })
 })
 
