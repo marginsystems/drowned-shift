@@ -11,6 +11,8 @@ export interface Hands {
   shoot(late: number): void
   dry(): void
   stage(stage: Stage, seconds: number): void
+  /** The pump or the lever moves. */
+  cycle(): void
 }
 
 /** A press just before the gun is ready still counts. */
@@ -21,6 +23,8 @@ export function createAction(hands: Hands) {
   let wait = 0, press = 0, wanted = false, clicked = false
   // Reload: where in it we are, the time spent in this stage, and whether the gun was empty when it began.
   let at: 'none' | 'out' | 'in' | 'end' | 'rack' | 'open' | 'each' | 'close' = 'none', t = 0, empty = false, idle = 0, whole = 1
+  // Seconds until the pump is worked, and a reload that waits for it.
+  let work = 0, asked = false
 
   const reload = () => gun.feel.reload
   function lengths() {
@@ -37,7 +41,7 @@ export function createAction(hands: Hands) {
     get busy() { return at !== 'none' },
     get stage() { return at },
     /** 0..1 through the stage it is in, for the hands. */
-    get part() { return at === 'none' ? 0 : Math.min(1, t / lengths()) },
+    get part() { return at === 'none' ? 0 : Math.min(1, t / Math.max(lengths(), 1e-6)) },
     get empty() { return empty },
     get wait() { return wait },
     /** 0 when idle, else 0..1 over the whole reload, counted from the rounds that are missing. */
@@ -54,14 +58,16 @@ export function createAction(hands: Hands) {
     },
 
     /** Another gun, or the same one again. Whatever was going on is dropped. */
-    take(next: Gun, into: Slot | null) { gun = next; slot = into; action.cancel(); wait = 0; press = 0; wanted = false; idle = 0 },
-    cancel() { at = 'none'; t = 0 },
+    take(next: Gun, into: Slot | null) { gun = next; slot = into; action.cancel(); wait = 0; press = 0; wanted = false; idle = 0; work = 0 },
+    cancel() { at = 'none'; t = 0; asked = false },
     /** Another shot not before this many seconds: a swap, a knife. */
     hold(seconds: number) { wait = Math.max(wait, seconds) },
 
     start(): boolean {
       if (!slot || at !== 'none' || slot.mag >= gun.stats.mag || slot.reserve <= 0) return false
-      empty = slot.mag === 0; t = 0; idle = 0
+      // First the case has to go.
+      if (work > 0) return asked = true
+      empty = slot.mag === 0; t = 0; idle = 0; asked = false
       at = reload().kind === 'mag' ? 'out' : 'open'
       const r = reload()
       whole = r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + Math.min(gun.stats.mag - slot.mag, slot.reserve) * r.each + r.close
@@ -74,6 +80,7 @@ export function createAction(hands: Hands) {
       if (!slot) return
       wait -= dt
       press = pressed ? EARLY : press - dt
+      if (work > 0) { work -= dt; if (work <= 0) { work = 0; hands.cycle(); if (asked) action.start() } }
       if (at !== 'none') {
         // A trigger pulled in a reload: single rounds stop after any of them, a magazine only before it is out or once it is in.
         const ready = slot.mag > 0 && (reload().kind === 'single' ? at !== 'open' || t < 0.12 : at === 'out' || (at === 'end'))
@@ -87,7 +94,8 @@ export function createAction(hands: Hands) {
         slot.mag--
         hands.shoot(-wait)
         wait += 60 / gun.stats.rpm
-        press = 0; idle = 0
+        press = 0; idle = 0; asked = false
+        if (gun.feel.cycle) work = gun.feel.cycle
         if (!auto) { go = false; wanted = false }
       }
       // Empty: a click, once per pull, and the reload starts by itself.

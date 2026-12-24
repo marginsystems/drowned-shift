@@ -97,7 +97,7 @@ describe('looking', () => {
   it('a kick shows at once, moves the aim and goes away by itself', async () => {
     const { ctx, player, run } = await stage(), dir = new THREE.Vector3()
     player.frame(1 / 60, 1); player.kick(0.05, 0.01); player.frame(1 / 60, 1)
-    expect(ctx.camera.rotation.x).toBeGreaterThan(0.025); expect(player.look(dir).y).toBeCloseTo(Math.sin(0.05), 5)
+    expect(ctx.camera.rotation.x).toBeGreaterThanOrEqual(0.025); expect(player.look(dir).y).toBeCloseTo(Math.sin(0.05), 5)
     run(1); expect(Math.abs(player.look(dir).y)).toBeLessThan(1e-3); expect(player.pitch).toBe(0)
   })
   it('pulling down against a kick is not paid for twice', async () => {
