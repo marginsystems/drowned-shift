@@ -1,0 +1,82 @@
+// Every number of the rules, in one place. docs/DESIGN.md says where they started.
+import type { Gait, WeaponId } from '../contract.ts'
+
+export const TIDE = {
+  /** Seconds before the first tide, and of slack water between two. */
+  first: 6, slack: 12,
+  /** How many drowned come in on tide n. */
+  count: (n: number) => Math.min(6 + 4 * n + Math.floor((n * n) / 6), 90),
+  /** 90 + 55 a tide up to the ninth, then 9% more each. */
+  health: (n: number) => Math.round(n <= 9 ? 90 + 55 * (n - 1) : 530 * 1.09 ** (n - 9)),
+  /** A hit takes a third of a fresh player, later more. */
+  damage: (n: number) => Math.min(34 + Math.max(0, n - 9) * 1.5, 50),
+  /** Most that are up at once. zombies.max is the hard limit. */
+  crowd: (n: number) => Math.min(6 + 2 * n, 24),
+  /** Seconds between two that come in. */
+  gap: (n: number) => Math.max(0.4, 2.6 * 0.88 ** (n - 1)),
+  /** World.setTide while the water is up. */
+  level: (n: number) => 0.55 + 0.45 * Math.min(1, n / 10),
+  /** How fast the water rises and falls, per second. */
+  rise: 0.1, fall: 0.12,
+}
+
+/** Chance of each gait. What is left walks: never less than one in twenty. */
+export function GAIT(n: number): { sprint: number; run: number } {
+  const sprint = n < 9 ? 0 : Math.min(0.1 + 0.04 * (n - 9), 0.45)
+  return { sprint, run: n < 3 ? 0 : n < 6 ? 0.15 * (n - 2) : Math.min(0.65, 0.95 - sprint) }
+}
+export function pickGait(n: number, roll: number): Gait {
+  const { sprint, run } = GAIT(n)
+  return roll < sprint ? 'sprint' : roll < sprint + run ? 'run' : 'walk'
+}
+
+export const DIRECTOR = {
+  /** Windows this near are the likeliest: the weight falls by e every so many metres. */
+  near: 11,
+  /** Nobody climbs in right in front of you when there is another way in. */
+  tooNear: 3.5, tooNearWeight: 0.25,
+  /** The same window twice in a row is this much less likely. */
+  again: 0.35,
+  /** Another floor counts as so many metres. */
+  floor: 8,
+  /** Seconds until a refused spawn is tried again, and until the rest of a tide is given up when every one is refused. */
+  retry: 0.25, giveUp: 20,
+  /** Seconds without anybody coming in, a plank, a hit, a death or a wound, after which the sea takes back whoever is up. */
+  stuck: 75,
+  /** Seconds in which a player who is getting up again may count as not alive. */
+  getUp: 10,
+}
+
+export const SCRIP = {
+  start: 500,
+  hit: 10, kill: 50, head: 40, melee: 70, board: 10,
+  /** Boards pay at most this much for one tide and the slack water before it. */
+  boardsPerTide: 60,
+  /** One body pays for so many hits, so that a weak gun is not worth more than a good one. */
+  hitsPerBody: 10,
+}
+
+export const PRICE = {
+  /** Only used when the weapons part gives no price. */
+  weapon: { pump: 700, smg: 1000, lever: 500, carbine: 1200, lmg: 1800, harpoon: 1500, flare: 1500 } as Record<WeaponId, number>,
+  otherWeapon: 1000,
+  /** Ammo costs this part of the weapon. */
+  ammo: 0.5,
+}
+
+export const USE = {
+  /** Metres from the feet to the nearest point of the thing. */
+  reach: { weapon: 1.9, door: 2, perk: 1.9, crate: 2.6, board: 1.7 },
+  /** Metres wide, for the things that do not say it themselves. */
+  width: { weapon: 0.9, perk: 0.9, crate: 2 },
+  /** Cosine of the widest angle between the look and the thing, seen from above. */
+  cone: 0.72,
+  /** Another floor starts here. */
+  height: 1.5,
+  /** Where the eye looks to see whether something is in the way, above the floor, and how far short of it a wall may be. */
+  aim: 1.25, slack: 0.75,
+  /** Seconds a look through world.ray stays true. */
+  fresh: 0.2,
+  /** Seconds of holding use. */
+  hold: { board: 0.75 },
+}

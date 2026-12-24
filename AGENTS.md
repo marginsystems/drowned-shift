@@ -17,7 +17,7 @@ The Three.js skills are in `.claude/skills/`. Use `threejs-game-rendering` for e
 ## Rules
 
 - **Original.** See "Our own game" in the design. This is the first thing a reviewer checks.
-- **Every file must be free to pass on**: CC0, CC BY with credit, or made here. A row in [ASSETS.md](ASSETS.md) for each, with source and licence. Prefer CC0 (Poly Haven, Quaternius, ambientCG, Kenney).
+- **Every file must be free to pass on**: CC0, CC BY with credit, or made here. A row in [ASSETS.md](ASSETS.md) for each, with source and licence. Prefer CC0 (Poly Haven, Quaternius, ambientCG, Kenney). Fonts, and only fonts, may also be SIL OFL 1.1: unchanged, with the licence text in the same folder.
 - **Never commit Mixamo files to this repository**, nor anything made from them. Adobe allows them inside a game but not passed on as files. They live in the private repository `marginsystems/drowned-shift-private-assets`, cloned into `public/local/`, which git ignores. A clone without them must run and look finished with the free clips. Never attach a build that contains them to a public release, a public CI artifact or an issue.
 - The game runs in a sandboxed frame with an opaque origin: relative paths only, no request to another host, no IndexedDB, no SharedArrayBuffer, no `alert`. `localStorage` works, inside a `try`.
 - It starts muted-safe: no sound before the first click. Tests and playtests run muted.

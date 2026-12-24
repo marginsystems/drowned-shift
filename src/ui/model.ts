@@ -1,0 +1,159 @@
+// What the HUD shows, without a DOM, so that the tests can run it in node.
+//
+// Numbers are read from ctx on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts
+// away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
+import type { Ctx, Events, PerkId, PickupId, Prompt } from '../contract.ts'
+import { FINDS, SPECIALS, TINS } from './words.ts'
+
+export type MarkKind = 'hit' | 'head' | 'kill'
+export interface Arc { age: number; x: number; z: number; bearing: number; hard: number }
+export interface Gain { age: number; amount: number }
+export interface Row { tide: number; in: number; out: number | null; kills: number }
+export interface Result { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
+
+export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
+export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4
+/** Scrip that comes in within this time is one note: a shotgun pays eight times in one frame. */
+const TOGETHER = 0.09
+const RANK = { hit: 0, head: 1, kill: 2 } as const
+const GONE = 1e9
+
+/** Pixels from the middle of the picture to the edge of a cone with this half angle. */
+export const coneRadius = (spread: number, fovDegrees: number, height: number) =>
+  Math.tan(Math.min(Math.max(spread, 0), 1.2)) / Math.tan(fovDegrees * Math.PI / 360) * height / 2
+
+/** Where a point is, seen from a player with this yaw: 0 ahead, positive to the right, clockwise, -PI..PI. */
+export function bearing(x: number, z: number, px: number, pz: number, yaw: number) {
+  const dx = x - px, dz = z - pz, s = Math.sin(yaw), c = Math.cos(yaw)
+  return Math.atan2(dx * c - dz * s, -dx * s - dz * c)
+}
+
+export function createModel(ctx: Ctx) {
+  const hud = {
+    health: 0, maxHealth: 100,
+    /** null when the hands are empty. */
+    weapon: null as string | null, mag: 0, reserve: 0, magSize: 0, other: null as string | null, reload: 0,
+    scrip: 0, tide: 0, rising: false, left: 0,
+    /** 0 low water .. 1 high water: what is left of a tide, or how close the next one is. */
+    level: 0,
+    /** Seconds until the next tide, null when nobody has said. */
+    slack: null as number | null,
+    /** What is special about this tide, or in slack water about the next. Empty when nothing is. */
+    special: '',
+    /** The run is lost, and the simulation goes on for a moment. */
+    over: false,
+    spread: 0, aiming: 0,
+    prompt: null as Prompt | null, broke: false, short: 0,
+    /** Not possible now, and not because of the price. */
+    refused: false, progress: 0,
+    mark: 'hit' as MarkKind, markAge: GONE,
+    news: '', newsMore: '', newsAge: GONE,
+    cardAge: GONE,
+  }
+  const arcs: Arc[] = Array.from({ length: 4 }, () => ({ age: GONE, x: 0, z: 0, bearing: 0, hard: 0 }))
+  const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
+  const rows: Row[] = []
+  let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
+  let nextGain = 0, version = 0
+  let result: Result | null = null
+
+  function clear() {
+    hud.markAge = hud.newsAge = hud.cardAge = GONE; hud.news = hud.newsMore = ''
+    for (const a of arcs) a.age = GONE
+    for (const g of gains) g.age = GONE
+    rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = 0
+    seenRising = false; begun = ends = null; result = null; version++
+  }
+  function mark(kind: MarkKind) {
+    // One shot can be a hit and a kill: the stronger one stays, whichever comes first.
+    if (hud.markAge < 0.05 && RANK[hud.mark] > RANK[kind]) return
+    hud.mark = kind; hud.markAge = 0
+  }
+  function news(head: string, more: string) { hud.news = head; hud.newsMore = more; hud.newsAge = 0 }
+  function gain(amount: number) {
+    if (!amount) return
+    const last = gains[(nextGain + gains.length - 1) % gains.length]
+    if (last.age < TOGETHER && Math.sign(last.amount) === Math.sign(amount)) { last.amount += amount; return }
+    const g = gains[nextGain]; nextGain = (nextGain + 1) % gains.length; g.age = 0; g.amount = amount
+  }
+  function hurt(e: Events['player:hurt']) {
+    const x = e.from.x, z = e.from.z, hard = Math.min(1, e.damage / 50)
+    // The same attacker again strengthens its arc, it does not pile a second one on top.
+    let use = arcs[0]
+    for (const a of arcs) { if (a.age < ARC_LIFE && Math.hypot(a.x - x, a.z - z) < 0.8) { use = a; break } if (a.age > use.age) use = a }
+    use.x = x; use.z = z; use.age = 0; use.hard = hard
+  }
+
+  const bus = ctx.bus
+  bus.on('run:start', clear)
+  bus.on('zombie:hit', e => mark(e.part === 'head' ? 'head' : 'hit'))
+  bus.on('zombie:die', e => { if (e.by !== 'pickup') mark('kill') })
+  bus.on('player:hurt', hurt)
+  bus.on('scrip', e => gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount))
+  bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack })
+  bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
+  bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
+  bus.on('run:over', e => { result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds }; version++ })
+
+  /** The card is punched from what rules says is going on, not from the events. */
+  function punch() {
+    const r = ctx.rules, rising = r.phase === 'rising' && r.tide > 0
+    if (begun === null) { begun = ctx.now; killsBefore = r.kills }
+    const at = Math.max(0, ctx.now - begun)
+    const open = rows.length && rows[rows.length - 1].out === null ? rows[rows.length - 1] : null
+    const kills = Math.max(0, r.kills - killsBefore)
+    if (open && open.kills !== kills) { open.kills = kills; version++ }
+    if (open && (!rising || open.tide !== r.tide)) { open.out = at; hud.cardAge = 0; version++ }
+    if (rising && (!seenRising || seenTide !== r.tide)) {
+      killsBefore = r.kills; total = 0
+      rows.push({ tide: r.tide, in: at, out: null, kills: 0 }); hud.cardAge = 0; ends = null; version++
+    }
+    if (!rising && seenRising) total = 0
+    seenRising = rising; seenTide = r.tide
+  }
+
+  function update(dt: number) {
+    const { player, weapons, rules } = ctx
+    punch()
+    hud.health = Math.max(0, player.health); hud.maxHealth = Math.max(1, player.maxHealth)
+    const slot = weapons.slots[weapons.active] ?? null
+    if (slot) {
+      const stats = weapons.stats[slot.id]
+      hud.weapon = stats?.name ?? slot.id; hud.mag = slot.mag; hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)
+    } else { hud.weapon = null; hud.mag = hud.reserve = hud.magSize = 0 }
+    let other: string | null = null
+    for (let i = 0; i < weapons.slots.length; i++) { const s = weapons.slots[i]; if (s && i !== weapons.active) { other = weapons.stats[s.id]?.name ?? s.id; break } }
+    hud.other = other
+    hud.reload = Math.min(1, Math.max(0, weapons.reloading))
+    hud.spread = weapons.spread; hud.aiming = Math.min(1, Math.max(0, weapons.aiming))
+    hud.scrip = rules.scrip; hud.tide = rules.tide; hud.left = Math.max(0, rules.left); hud.rising = rules.phase === 'rising' && rules.tide > 0
+    if (hud.rising) { total = Math.max(total, hud.left); hud.level = total ? hud.left / total : 0; hud.slack = null }
+    else {
+      hud.slack = ends === null ? null : Math.max(0, ends - ctx.now)
+      hud.level = hud.slack === null || !slackFor ? 0 : 1 - Math.min(1, hud.slack / slackFor)
+    }
+    const special = rules.special ? SPECIALS[rules.special] : undefined
+    hud.special = !special ? '' : hud.rising ? special.now : special.soon
+    hud.over = result !== null
+    const p = rules.prompt
+    hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
+    hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
+
+    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt
+    for (const a of arcs) { a.age += dt; if (a.age < ARC_LIFE) a.bearing = bearing(a.x, a.z, player.position.x, player.position.z, player.yaw) }
+    for (const g of gains) g.age += dt
+  }
+
+  return {
+    hud, arcs, gains, rows: rows as readonly Row[], update, clear,
+    /** Goes up when the card or the result has changed, so that the view need not compare rows. */
+    get version() { return version },
+    /** The numbers of the run that just ended. Without the event they come from rules, which still has them. */
+    result(): Result {
+      if (result) return result
+      const r = ctx.rules
+      return { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: r.scrip, seconds: begun === null ? 0 : Math.max(0, ctx.now - begun) }
+    },
+  }
+}
+export type Model = ReturnType<typeof createModel>

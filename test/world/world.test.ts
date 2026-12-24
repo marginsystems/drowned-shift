@@ -1,0 +1,178 @@
+import * as THREE from 'three'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Ctx, World } from '../../src/contract.ts'
+import { createWorld } from '../../src/world/index.ts'
+import { CRADLE, LOCKER, PROPS, SLIP, outsideGround } from '../../src/world/layout.ts'
+
+const RADIUS = 0.32, TALL = 1.8
+const down = new THREE.Vector3(0, -1, 0)
+let world: World
+function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+const facing = (yaw: number) => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))
+/** How far a body is pushed when it stands still here. */
+function pushed(p: THREE.Vector3, radius = RADIUS) { const q = p.clone(); for (let i = 0; i < 4; i++) world.move(q, new THREE.Vector3(1e-4, -0.01, 0), radius, TALL); return Math.hypot(q.x - p.x, q.z - p.z) }
+const length = (way: THREE.Vector3[]) => way.slice(1).reduce((s, p, i) => s + p.distanceTo(way[i]!), 0)
+
+beforeAll(() => { world = createWorld({ scene: new THREE.Scene() } as unknown as Ctx) })
+beforeEach(() => world.reset())
+const openAll = () => { for (const d of world.doors) world.setDoor(d.id, true) }
+
+/** Where somebody stands to use each spot. */
+function stands(): { id: string; at: THREE.Vector3 }[] {
+  const front = (s: { id: string; position: THREE.Vector3; yaw: number }, by: number) => ({ id: s.id, at: s.position.clone().addScaledVector(facing(s.yaw), by) })
+  return [
+    { id: 'start', at: world.start.position.clone() },
+    ...world.windows.filter(w => w.id !== 'slip').flatMap(w => [front(w, 0.6), { id: w.id + ' inside', at: w.inside.clone() }]), { id: 'slip inside', at: world.windows.at(-1)!.inside.clone() },
+    ...world.wallWeapons.map(w => front(w, 0.6)), ...world.perks.map(p => front(p, LOCKER.d / 2 + 0.5)), ...world.crates.map(c => front(c, CRADLE.d / 2 + 0.5)),
+    ...world.doors.flatMap(d => [front(d, 0.9), front(d, -0.9)]),
+  ]
+}
+
+describe('places', () => {
+  it('has everything the design asks for, with ids that stay', () => {
+    expect(world.windows.map(w => w.id)).toEqual(['window-packing-1', 'window-packing-2', 'window-packing-3', 'window-cold-1', 'window-cold-2', 'window-boiler-1', 'window-boiler-2', 'window-slipway-1', 'window-slipway-2', 'window-slipway-3', 'slip'])
+    expect(world.doors.map(d => d.id)).toEqual(['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate'])
+    expect(world.wallWeapons.map(w => w.id)).toEqual(['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg'])
+    expect(world.perks.map(p => p.id)).toEqual(['tin-secondwind', 'tin-quickhands', 'tin-ironbelly', 'tin-sealegs'])
+    expect(world.crates.map(c => c.id)).toEqual(['crane-dock', 'crane-cold', 'crane-boiler'])
+    expect(world.zones.map(z => z.id)).toEqual(['packing', 'cold', 'boiler', 'slipway'])
+  })
+  it('puts every spot on the floor of its own zone', () => {
+    for (const s of [world.start, ...world.windows, ...world.doors, ...world.wallWeapons, ...world.perks, ...world.crates]) {
+      expect(world.zoneAt(s.position.clone().addScaledVector(facing(s.yaw), 0.3)), s.id).toBe(s.zone)
+      const eye = s.position.clone().addScaledVector(facing(s.yaw), 0.05).setY(s.position.y + 0.3), hit = world.ray(eye, down, 1)
+      expect(hit, s.id).not.toBeNull(); expect(hit!.point.y, s.id).toBeCloseTo(s.position.y, 1)
+    }
+  })
+  it('has room for a player at every spot, and a way from the start to each', () => {
+    openAll()
+    for (const s of stands()) {
+      expect(pushed(s.at), s.id).toBeLessThan(0.02)
+      const way = world.path(world.start.position, s.at)
+      expect(way.length, s.id).toBeGreaterThan(1); expect(way.at(-1)!.distanceTo(s.at), s.id).toBeLessThan(0.05)
+    }
+  })
+  it('has windows that open to the ground outside, which rises out of the sea', () => {
+    for (const w of world.windows) {
+      expect(w.outside.y, w.id).toBeCloseTo(outsideGround(w.outside.x, w.outside.z), 1)
+      if (w.id === 'slip') continue
+      const from = w.position.clone().addScaledVector(facing(w.yaw), 1).setY(1.7), dir = w.outside.clone().setY(1.7).sub(from)
+      expect(world.ray(from, dir, dir.length()), w.id).toBeNull()
+      expect(world.path(w.outside, world.start.position), w.id).toEqual([])
+    }
+  })
+})
+
+describe('ways', () => {
+  it('joins every zone with every other when the doors are open', () => {
+    openAll()
+    const inside = world.windows.map(w => w.inside)
+    for (const a of inside) for (const b of inside) expect(world.path(a, b).length).toBeGreaterThan(a === b ? 0 : 1)
+  })
+  it('has a way round over the gantry, as long one way as the other', () => {
+    openAll()
+    const [freezer, dock] = [world.doors[0]!, world.doors[1]!], a = freezer.position.clone().setZ(3), b = dock.position.clone().setX(4)
+    world.setDoor('dock-shutter', false); const over = world.path(b, a)
+    expect(Math.max(...over.map(p => p.y))).toBeCloseTo(3.2, 1); expect(length(over)).toBeGreaterThan(50); expect(Math.abs(length(world.path(a, b)) - length(over))).toBeLessThan(2)
+    world.setDoor('dock-shutter', true); world.setDoor('net-gate', false)
+    expect(Math.max(...world.path(b, a).map(p => p.y))).toBeLessThan(0.1)
+  })
+  it('never goes through a closed door', () => {
+    const at = { packing: world.start.position, cold: new THREE.Vector3(-13, 0, 9.7), boiler: new THREE.Vector3(10.6, 0, 15), slipway: new THREE.Vector3(12, 0, 1.6) } as Record<string, THREE.Vector3>
+    for (let mask = 0; mask < 16; mask++) {
+      world.doors.forEach((d, i) => world.setDoor(d.id, !!(mask & (1 << i))))
+      const joined = new Set(['packing']); for (let i = 0; i < 4; i++) world.doors.forEach((d, k) => { if (mask & (1 << k) && d.joins.some(z => joined.has(z))) d.joins.forEach(z => joined.add(z)) })
+      for (const [zone, p] of Object.entries(at)) {
+        const way = world.path(at.packing!, p)
+        expect(way.length > 0, `${mask} ${zone}`).toBe(joined.has(zone))
+        for (let i = 1; i < way.length; i++) { const a = way[i - 1]!.clone().setY(way[i - 1]!.y + 1), dir = way[i]!.clone().setY(way[i]!.y + 1).sub(a); if (dir.length() > 0.01) expect(world.ray(a, dir, dir.length()), `${mask} ${zone} leg ${i}`).toBeNull() }
+      }
+    }
+  })
+  it('can be walked: a body that follows it arrives', () => {
+    openAll()
+    const rand = rng(7), ends = stands(), p = new THREE.Vector3(), d = new THREE.Vector3()
+    for (let n = 0; n < 150; n++) {
+      const a = ends[Math.floor(rand() * ends.length)]!, b = ends[Math.floor(rand() * ends.length)]!, way = world.path(a.at, b.at)
+      p.copy(a.at); let steps = 0
+      for (const next of way) while (Math.hypot(next.x - p.x, next.z - p.z) > 0.15) {
+        d.set(next.x - p.x, 0, next.z - p.z).setLength(0.05).setY(-0.02); world.move(p, d, RADIUS, TALL)
+        if (++steps > 6000) throw new Error(`stuck from ${a.id} to ${b.id} at ${p.toArray().map(v => v.toFixed(2))}`)
+      }
+      expect(p.distanceTo(b.at)).toBeLessThan(0.3)
+    }
+  })
+  it('walks out of the sea up the slip', () => {
+    const slip = world.windows.at(-1)!, way = world.path(slip.outside, slip.inside), p = slip.outside.clone(), d = new THREE.Vector3()
+    expect(way.length).toBeGreaterThan(1)
+    for (let i = 0; i < 2000 && p.distanceTo(slip.inside) > 0.2; i++) { d.subVectors(slip.inside, p).setY(0).setLength(0.05).setY(-0.02); world.move(p, d, RADIUS, TALL) }
+    expect(p.distanceTo(slip.inside)).toBeLessThan(0.3)
+  })
+  it('is cheap: 24 of them after a running player', () => {
+    openAll()
+    const from = world.windows.map(w => w.inside), to = new THREE.Vector3(), t0 = performance.now(), calls = 960
+    for (let i = 0; i < calls; i++) { const k = i / calls; to.set(-11 + Math.sin(k * 20) * 9, 0, -1.2 + Math.cos(k * 20) * 1.2); world.path(from[i % from.length]!, to) }
+    const each = (performance.now() - t0) / calls
+    console.log(`path: ${each.toFixed(3)} ms each`)
+    expect(each).toBeLessThan(2)
+  })
+})
+
+describe('bodies', () => {
+  it('never leaves the level in 10,000 random moves, walking, jumping, falling and thrown', () => {
+    const rand = rng(1961), starts = stands().map(s => s.at), p = new THREE.Vector3(), d = new THREE.Vector3(), t0 = performance.now()
+    let far = 0, moves = 0
+    for (let run = 0; run < 100; run++) {
+      if (run % 2) openAll(); else world.reset()
+      p.copy(starts[run % starts.length]!)
+      let yaw = rand() * 6.28, up = 0, feet = true
+      const speed = run % 5 === 4 ? 6 : 0.02 + rand() * 0.5 // some are thrown metres in one step
+      const seen = p.clone()
+      for (let i = 0; i < 100; i++) {
+        if (rand() < 0.06) yaw = rand() * 6.28
+        up = feet && rand() < 0.1 ? 0.09 : up - 0.0045
+        d.set(-Math.sin(yaw) * speed, up, -Math.cos(yaw) * speed)
+        const m = world.move(p, d, RADIUS, TALL); feet = !!m.ground; if (feet) up = 0
+        moves++
+        const out = world.zoneAt(p) === null ? 'no zone' : p.y < -1.1 ? 'too low' : p.y > 6 ? 'too high' : p.x > SLIP.x0 && p.x < SLIP.x1 && p.z < SLIP.boom ? 'past the chain' : PROPS.find(q => q.y1 - q.y0 > 0.5 && p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y < 3.1)?.look ?? ''
+        if (out) throw new Error(`${out}: run ${run} step ${i} at ${p.toArray()}`)
+        far = Math.max(far, p.distanceTo(seen))
+      }
+    }
+    console.log(`move: ${((performance.now() - t0) / moves).toFixed(4)} ms each`)
+    expect(moves).toBe(10000); expect(far).toBeGreaterThan(5)
+  }, 30000)
+  it('does not walk through a closed door, and does through an open one', () => {
+    for (const door of world.doors) for (const open of [false, true]) {
+      world.setDoor(door.id, open)
+      const n = facing(door.yaw), p = door.position.clone().addScaledVector(n, 1.2)
+      for (let i = 0; i < 60; i++) world.move(p, n.clone().multiplyScalar(-0.07).setY(-0.02), RADIUS, TALL)
+      expect(p.clone().sub(door.position).dot(n) < 0, `${door.id} ${open}`).toBe(open)
+      const shot = world.ray(door.position.clone().addScaledVector(n, 1.2).setY(door.position.y + 1.2), n.clone().negate(), 2)
+      expect(shot === null, `${door.id} ${open}`).toBe(open)
+    }
+  })
+  it('climbs both stairs and comes down again without leaving the ground', () => {
+    openAll()
+    const way = world.path(new THREE.Vector3(10.6, 0, 15), new THREE.Vector3(12, 0, 1.6)), p = way[0]!.clone(), d = new THREE.Vector3()
+    let top = 0, air = 0
+    for (const next of way) {
+      for (let i = 0; i < 900 && Math.hypot(next.x - p.x, next.z - p.z) > 0.1; i++) { d.set(next.x - p.x, 0, next.z - p.z).setLength(0.1).setY(-0.005); if (!world.move(p, d, RADIUS, TALL).ground) air++; top = Math.max(top, p.y) }
+      expect(Math.hypot(next.x - p.x, next.z - p.z), `stopped short of ${next.toArray()}`).toBeLessThanOrEqual(0.1)
+    }
+    expect(top).toBeCloseTo(3.2, 1); expect(p.y).toBeCloseTo(0, 2); expect(air).toBe(0)
+  })
+  it('slides along a wall instead of stopping', () => {
+    const p = new THREE.Vector3(-21, 0, -8)
+    for (let i = 0; i < 40; i++) world.move(p, new THREE.Vector3(-0.07, -0.01, -0.07), RADIUS, TALL)
+    expect(p.z).toBeLessThan(-10.5); expect(p.x).toBeCloseTo(-22 + RADIUS, 1)
+  })
+  it('stands in water when the tide is in', () => {
+    const p = new THREE.Vector3(10, 0, -8), still = new THREE.Vector3(0, -0.02, 0); p.y = -0.4
+    for (let i = 0; i < 30; i++) world.move(p, still, RADIUS, TALL)
+    expect(world.move(p, still, RADIUS, TALL).ground).toBe('concrete')
+    world.setTide(1); for (let i = 0; i < 60 * 16; i++) world.step(1 / 60)
+    expect(world.move(p, still, RADIUS, TALL).ground).toBe('water')
+    expect(world.ray(new THREE.Vector3(10, 1, -8), down, 5)!.surface).toBe('water')
+  })
+})

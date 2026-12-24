@@ -1,0 +1,285 @@
+// The cannery as plain data. Collision, navigation, the drawn level, the tests and the Blender build all read this one file,
+// so what you see, what stops you and where they walk can never disagree. No three.js in here: it runs anywhere.
+//
+// Metres, Y up, -Z is the sea side (north). The floor of the building is y = 0. Written up for the other parts in docs/MAP.md.
+import type { DoorId, PerkId, Surface, WeaponId, WindowId, ZoneId } from '../contract.ts'
+
+export type V3 = readonly [number, number, number]
+/** solid: as drawn. tall: also blocks above itself, so that nobody can stand on it. none: shots only. only: people only, never shots, never drawn. */
+export type Blocks = 'solid' | 'tall' | 'none' | 'only'
+export interface Solid {
+  /** Eight corners: the bottom four, then the top four, both counter-clockwise from (-x, -z) seen from below to above. */
+  corners?: V3[]
+  /** Or an upright or lying cylinder. */
+  tube?: { from: V3; to: V3; r: number }
+  look: string
+  surface: Surface
+  blocks: Blocks
+}
+/** A walkable rectangle. y is the height at the low-coordinate end, y1 at the high end along the axis `up`. */
+export interface Floor { x0: number; x1: number; z0: number; z1: number; y: number; y1: number; up: 'x' | 'z' | null; surface: Surface; zone: ZoneId }
+
+export const FACE = { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 } as const // yaw that looks to that side: N is -Z, E is +X
+export const WALL = 0.4
+export const DECK = 3.2 // the gantry floor
+/** Ground around the building, and the sea bed. */
+export const APRON = -0.35, SEABED = -3.2
+export const WATER = { calm: -1.2, high: -0.15 }
+/** Outer faces of the walls. */
+export const BUILDING = { x0: -22.4, x1: 22.8, z0: -17.4, z1: 17.8 }
+export const WINDOW = { width: 1.6, sill: 1.0, top: 2.4 }
+/** The slip: a ramp from the dock floor into the sea. The living stop at `boom`, a floating chain; the drowned come up under it. */
+export const SLIP = { x0: 6.5, x1: 13.5, top: -5, bottom: -24, boom: -11, mouth: 4.2 }
+
+export const ZONES: { id: ZoneId; label: string; ceiling: number; rects: [number, number, number, number][] }[] = [
+  // Rects reach to the middle of the walls, so that a doorway belongs to one of its two zones.
+  { id: 'packing', label: 'Packing floor', ceiling: 5.6, rects: [[-22.2, 2.2, -17.2, 1.2]] },
+  { id: 'cold', label: 'Cold store', ceiling: 3.4, rects: [[-22.2, -3.8, 1.2, 17.6]] },
+  { id: 'boiler', label: 'Boiler house', ceiling: 7.5, rects: [[-3.8, 22.6, 5.2, 17.6], [-3.8, 2.2, 1.2, 5.2]] },
+  { id: 'slipway', label: 'Slipway', ceiling: 7.5, rects: [[2.2, 22.6, -17.2, 5.2]] },
+]
+
+// ---------------------------------------------------------------- places the other parts build on. Ids never change.
+export interface Place { id: string; zone: ZoneId; at: V3; yaw: number }
+export const START: Place = { id: 'start', zone: 'packing', at: [-11, 0, -1.2], yaw: FACE.N }
+
+export interface WindowPlace extends Place { id: WindowId; outside: V3; inside: V3; width: number; sill: number; open?: boolean }
+const OUT = 7.9, IN = 1.2 // how far from the wall they rise from the sea, and where they land in the room
+function onWall(id: string, zone: ZoneId, side: 'N' | 'S' | 'E' | 'W', along: number): WindowPlace {
+  const f = { width: WINDOW.width, sill: WINDOW.sill, id, zone }
+  const { x0, x1, z0, z1 } = BUILDING
+  if (side === 'N') return { ...f, at: [along, 0, z0 + WALL], yaw: FACE.S, outside: [along, SEABED, z0 - OUT], inside: [along, 0, z0 + WALL + IN] }
+  if (side === 'S') return { ...f, at: [along, 0, z1 - WALL], yaw: FACE.N, outside: [along, SEABED, z1 + OUT], inside: [along, 0, z1 - WALL - IN] }
+  if (side === 'W') return { ...f, at: [x0 + WALL, 0, along], yaw: FACE.E, outside: [x0 - OUT, SEABED, along], inside: [x0 + WALL + IN, 0, along] }
+  return { ...f, at: [x1 - WALL, 0, along], yaw: FACE.W, outside: [x1 + OUT, SEABED, along], inside: [x1 - WALL - IN, 0, along] }
+}
+export const slipFloor = (z: number) => Math.max(SEABED, Math.min(0, (z - SLIP.top) * (-SEABED / (SLIP.top - SLIP.bottom))))
+export const WINDOWS: WindowPlace[] = [
+  onWall('window-packing-1', 'packing', 'N', -18.5), onWall('window-packing-2', 'packing', 'N', -11), onWall('window-packing-3', 'packing', 'N', -3.5),
+  onWall('window-cold-1', 'cold', 'W', 9.7), onWall('window-cold-2', 'cold', 'S', -9.3),
+  onWall('window-boiler-1', 'boiler', 'S', 2), onWall('window-boiler-2', 'boiler', 'S', 16),
+  onWall('window-slipway-1', 'slipway', 'E', -10), onWall('window-slipway-2', 'slipway', 'E', 0), onWall('window-slipway-3', 'slipway', 'N', 18),
+  { id: 'slip', zone: 'slipway', at: [10, slipFloor(SLIP.boom), SLIP.boom], yaw: FACE.S, outside: [10, SEABED, SLIP.bottom], inside: [10, 0, -3.6], width: 5, sill: 0, open: true },
+]
+
+export interface DoorPlace extends Place { id: DoorId; cost: number; joins: [ZoneId, ZoneId]; label: string; w: number; h: number; axis: 'x' | 'z' }
+/** at is the middle of the opening on the floor. The opening runs along `axis`. yaw looks into the first zone of `joins`. */
+export const DOORS: DoorPlace[] = [
+  { id: 'freezer-door', zone: 'packing', joins: ['packing', 'cold'], label: 'Freezer door', cost: 750, at: [-17.2, 0, 1.2], yaw: FACE.N, w: 2.2, h: 2.4, axis: 'x' },
+  { id: 'dock-shutter', zone: 'packing', joins: ['packing', 'slipway'], label: 'Dock shutter', cost: 1000, at: [2.2, 0, -2.6], yaw: FACE.W, w: 2.8, h: 2.8, axis: 'z' },
+  { id: 'boiler-shutter', zone: 'cold', joins: ['cold', 'boiler'], label: 'Boiler house shutter', cost: 1250, at: [-3.8, 0, 13], yaw: FACE.W, w: 2.4, h: 2.6, axis: 'z' },
+  { id: 'net-gate', zone: 'boiler', joins: ['boiler', 'slipway'], label: 'Net gate', cost: 1500, at: [3.6, DECK, 5.2], yaw: FACE.S, w: 1.8, h: 2.3, axis: 'x' },
+]
+/** at is on the floor at the face of the wall. The weapon hangs above it, at about 1.5 m. */
+export const WALL_WEAPONS: (Place & { weapon: WeaponId })[] = [
+  { id: 'wall-lever', zone: 'packing', weapon: 'lever', at: [-22, 0, -6.2], yaw: FACE.E },
+  { id: 'wall-pump', zone: 'packing', weapon: 'pump', at: [2, 0, -9.4], yaw: FACE.W },
+  { id: 'wall-smg', zone: 'cold', weapon: 'smg', at: [-9.3, 0, 1.4], yaw: FACE.S },
+  { id: 'wall-carbine', zone: 'boiler', weapon: 'carbine', at: [22.4, 0, 6.9], yaw: FACE.W },
+  { id: 'wall-lmg', zone: 'slipway', weapon: 'lmg', at: [22.4, 0, -4.8], yaw: FACE.W },
+]
+/** The room a tin locker and a crane cradle take on the floor: width along the wall, depth, height. at is the middle of it. */
+export const LOCKER = { w: 0.95, d: 0.55, h: 1.95 }, CRADLE = { w: 1.9, d: 1.2, h: 0.5 }
+export const PERKS: (Place & { perk: PerkId })[] = [
+  { id: 'tin-secondwind', zone: 'packing', perk: 'secondwind', at: [-6.5, 0, 0.7], yaw: FACE.N },
+  { id: 'tin-quickhands', zone: 'cold', perk: 'quickhands', at: [-15, 0, 17.1], yaw: FACE.N },
+  { id: 'tin-ironbelly', zone: 'boiler', perk: 'ironbelly', at: [-1.2, 0, 1.7], yaw: FACE.S },
+  { id: 'tin-sealegs', zone: 'slipway', perk: 'sealegs', at: [4.4, 0, -16.7], yaw: FACE.S },
+]
+export const CRATES: Place[] = [
+  { id: 'crane-dock', zone: 'slipway', at: [15.6, 0, 4.35], yaw: FACE.N },
+  { id: 'crane-cold', zone: 'cold', at: [-4.65, 0, 3.1], yaw: FACE.W },
+  { id: 'crane-boiler', zone: 'boiler', at: [17.6, 0, 6.05], yaw: FACE.S },
+]
+
+// ---------------------------------------------------------------- floors
+const flat = (zone: ZoneId, x0: number, x1: number, z0: number, z1: number, surface: Surface = 'concrete', y = 0): Floor => ({ x0, x1, z0, z1, y, y1: y, up: null, surface, zone })
+export const STAIRS = {
+  boiler: { x0: 20.6, x1: 22.4, z0: 10, z1: 14.6 }, // up towards -Z
+  slipway: { x0: 6.2, x1: 10.8, z0: 3.2, z1: 5 }, // up towards -X
+}
+export const FLOORS: Floor[] = [
+  flat('packing', -22, 2, -17, 1),
+  flat('cold', -22, -4, 1.4, 17.4, 'ice'),
+  flat('boiler', -3.6, 22.4, 5.4, 17.4), flat('boiler', -3.6, 2, 1.4, 5.4),
+  flat('slipway', 2.4, 22.4, -5, 5), flat('slipway', 2.4, 6.5, -17, -5, 'wood'), flat('slipway', 13.5, 22.4, -17, -5, 'wood'),
+  { x0: SLIP.x0, x1: SLIP.x1, z0: SLIP.bottom, z1: SLIP.top, y: SEABED, y1: 0, up: 'z', surface: 'concrete', zone: 'slipway' },
+  // Under the doors.
+  flat('packing', -18.3, -16.1, 1, 1.4, 'metal'), flat('packing', 2, 2.4, -4, -1.2, 'metal'), flat('cold', -4, -3.6, 11.8, 14.2, 'metal'),
+  // Up: the gantry in the boiler house, through the wall, and the landing in the slipway.
+  flat('boiler', 2.6, 22.4, 8.2, 10, 'metal', DECK), flat('boiler', 2.6, 4.6, 5, 8.2, 'metal', DECK), flat('slipway', 2.4, 6.2, 3.2, 5, 'metal', DECK),
+  { ...STAIRS.boiler, y: DECK, y1: 0, up: 'z', surface: 'metal', zone: 'boiler' },
+  { ...STAIRS.slipway, y: DECK, y1: 0, up: 'x', surface: 'metal', zone: 'slipway' },
+]
+
+// ---------------------------------------------------------------- solids
+export const SOLIDS: Solid[] = []
+function put(look: string, surface: Surface, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, blocks: Blocks = 'solid') {
+  SOLIDS.push({ look, surface, blocks, corners: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]] })
+}
+interface Hole { at: number; w: number; y0: number; y1: number; window?: boolean }
+/** A wall with holes. `axis` is the way it runs, `face` its low-coordinate side. */
+function wall(axis: 'x' | 'z', face: number, from: number, to: number, top: number, look: string, surface: Surface, holes: Hole[] = [], bottom = -1) {
+  const piece = (a: number, b: number, y0: number, y1: number, l = look, s = surface, blocks: Blocks = 'solid') => {
+    if (b - a < 1e-6 || y1 - y0 < 1e-6) return
+    if (axis === 'x') put(l, s, a, b, y0, y1, face, face + WALL, blocks)
+    else put(l, s, face, face + WALL, y0, y1, a, b, blocks)
+  }
+  let a = from
+  for (const h of [...holes].sort((p, q) => p.at - q.at)) {
+    piece(a, h.at - h.w / 2, bottom, top)
+    piece(h.at - h.w / 2, h.at + h.w / 2, bottom, h.y0)
+    piece(h.at - h.w / 2, h.at + h.w / 2, h.y1, top)
+    if (h.window) piece(h.at - h.w / 2, h.at + h.w / 2, h.y0, h.y1, 'none', 'glass', 'only') // nobody climbs out
+    a = h.at + h.w / 2
+  }
+  piece(a, to, bottom, top)
+}
+const holesFor = (side: 'x' | 'z', where: number): Hole[] => [
+  ...WINDOWS.filter(w => !w.open && (side === 'x') === (Math.abs(Math.sin(w.yaw)) < 0.5) && Math.abs(w.at[side === 'x' ? 2 : 0] - where) < 0.5).map(w => ({ at: w.at[side === 'x' ? 0 : 2], w: w.width, y0: WINDOW.sill, y1: WINDOW.top, window: true })),
+  ...DOORS.filter(d => d.axis === side && Math.abs(d.at[side === 'x' ? 2 : 0] - where) < 0.5).map(d => ({ at: d.at[side === 'x' ? 0 : 2], w: d.w, y0: d.at[1], y1: d.at[1] + d.h })),
+]
+const inX = (a: number, b: number) => (h: Hole) => h.at > a && h.at < b
+{
+  // Sea side.
+  wall('x', -17.4, -22.4, 2, 5.6, 'wall-packing', 'brick', holesFor('x', -17.2).filter(inX(-22, 2)))
+  wall('x', -17.4, 2, 22.8, 7.5, 'wall-slipway', 'brick', [...holesFor('x', -17.2).filter(inX(2, 23)), { at: 10, w: 7, y0: -3.2, y1: SLIP.mouth }], -3.2)
+  // West.
+  wall('z', -22.4, -17, 1.4, 5.6, 'wall-packing', 'brick')
+  wall('z', -22.4, 1.4, 17.4, 5.6, 'wall-cold', 'brick', holesFor('z', -22.2))
+  // Land side.
+  wall('x', 17.4, -22.4, -4, 5.6, 'wall-cold', 'brick', holesFor('x', 17.6).filter(inX(-22, -4)))
+  wall('x', 17.4, -4, 22.8, 7.5, 'wall-boiler', 'brick', holesFor('x', 17.6).filter(inX(-4, 23)))
+  // East.
+  wall('z', 22.4, -17, 5, 7.5, 'wall-slipway', 'brick', holesFor('z', 22.6))
+  wall('z', 22.4, 5, 17.4, 7.5, 'wall-boiler', 'brick')
+  // Inside.
+  wall('z', 2, -17, 5, 7.5, 'wall-packing', 'brick', holesFor('z', 2.2))
+  wall('x', 1, -22, 2, 5.6, 'wall-packing', 'brick', holesFor('x', 1.2))
+  wall('z', -4, 1.4, 17.4, 7.5, 'wall-boiler', 'brick', holesFor('z', -3.8))
+  wall('x', 5, 2, 22.4, 7.5, 'wall-boiler', 'brick', holesFor('x', 5.2))
+  // Roofs.
+  put('roof', 'metal', -22.4, 2, 5.6, 5.8, -17.4, 1.4)
+  put('roof-cold', 'metal', -22, -4, 3.4, 3.6, 1.4, 17.4)
+  put('roof', 'metal', 2, 22.8, 7.5, 7.7, -17.4, 5.4)
+  put('roof', 'metal', -4, 22.8, 7.5, 7.7, 5.4, 17.8); put('roof', 'metal', -4, 2, 7.5, 7.7, 1.4, 5.4)
+  // Ground slabs. The slip is cut out of them.
+  put('floor-packing', 'concrete', -22, 2.4, -1, 0, -17, 1.4, 'none')
+  put('floor-cold', 'ice', -22, -3.6, -1, 0, 1.4, 17.4, 'none')
+  put('floor-boiler', 'concrete', -3.6, 22.4, -1, 0, 5.4, 17.4, 'none'); put('floor-boiler', 'concrete', -3.6, 2, -1, 0, 1.4, 5.4, 'none')
+  put('floor-slipway', 'concrete', 2.4, 22.4, -1, 0, -5, 5, 'none')
+  put('floor-dock', 'wood', 2.4, 6.5, -3.2, 0, -17, -5, 'none'); put('floor-dock', 'wood', 13.5, 22.4, -3.2, 0, -17, -5, 'none')
+  ramp('floor-slip', 'concrete', { x0: SLIP.x0, x1: SLIP.x1, z0: SLIP.bottom, z1: SLIP.top, y: SEABED, y1: 0, up: 'z' }, 0.6, 'none')
+  // The two arms of the breakwater beside the slip, outside.
+  put('stone', 'brick', 5.9, 6.5, -3.4, 0.1, -25, -17.4); put('stone', 'brick', 13.5, 14.1, -3.4, 0.1, -25, -17.4)
+}
+/** A slab under a sloping floor. depth: how thick, or down to `to`. */
+function ramp(look: string, surface: Surface, f: { x0: number; x1: number; z0: number; z1: number; y: number; y1: number; up: 'x' | 'z' }, depth: number, blocks: Blocks, lift = 0, to?: number) {
+  const h = (x: number, z: number) => (f.up === 'z' ? (z === f.z0 ? f.y : f.y1) : x === f.x0 ? f.y : f.y1) + lift
+  const { x0, x1, z0, z1 } = f, under = (x: number, z: number) => Math.min(to ?? h(x, z) - depth, h(x, z) - 0.001)
+  SOLIDS.push({ look, surface, blocks, corners: [
+    [x0, under(x0, z0), z0], [x1, under(x1, z0), z0], [x1, under(x1, z1), z1], [x0, under(x0, z1), z1],
+    [x0, h(x0, z0), z0], [x1, h(x1, z0), z0], [x1, h(x1, z1), z1], [x0, h(x0, z1), z1] ] })
+}
+/** Handrail from a to b (feet of the posts). Shots pass between the bars, people do not pass, not even with a jump. */
+function rail(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  const along = Math.abs(bx - ax) > Math.abs(bz - az) ? 'x' : 'z', t = 0.03
+  if ((along === 'x' ? bx < ax : bz < az)) { [ax, ay, az, bx, by, bz] = [bx, by, bz, ax, ay, az] }
+  const f = along === 'x' ? { x0: ax, x1: bx, z0: az - t, z1: az + t, y: ay, y1: by, up: 'x' as const } : { x0: ax - t, x1: ax + t, z0: az, z1: bz, y: ay, y1: by, up: 'z' as const }
+  ramp('rail', 'metal', f, 0.05, 'none', 1.05); ramp('rail', 'metal', f, 0.04, 'none', 0.55); ramp('rail', 'metal', f, 0.12, 'none', 0.12)
+  // The unseen part that stops people: from the feet of the posts to over their heads.
+  const h = (x: number, z: number) => (along === 'x' ? x === ax : z === az) ? ay : by
+  const at = (lift: number): V3[] => [[f.x0, h(f.x0, f.z0) + lift, f.z0], [f.x1, h(f.x1, f.z0) + lift, f.z0], [f.x1, h(f.x1, f.z1) + lift, f.z1], [f.x0, h(f.x0, f.z1) + lift, f.z1]]
+  SOLIDS.push({ look: 'none', surface: 'metal', blocks: 'only', corners: [...at(-0.1), ...at(2.4)] })
+  const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 1.9))
+  for (let i = 0; i <= n; i++) { const k = i / n, x = ax + (bx - ax) * k, y = ay + (by - ay) * k, z = az + (bz - az) * k; put('rail', 'metal', x - 0.025, x + 0.025, y, y + 1.03, z - 0.025, z + 0.025, 'none') }
+}
+{
+  // ---- the gantry
+  const deck = (x0: number, x1: number, z0: number, z1: number) => put('grating', 'metal', x0, x1, DECK - 0.12, DECK, z0, z1)
+  deck(2.6, 22.4, 8.2, 10); deck(2.6, 4.6, 5.4, 8.2); deck(2.4, 6.2, 3.2, 5)
+  rail(4.6, DECK, 8.2, 22.4, DECK, 8.2); rail(2.6, DECK, 10, 20.6, DECK, 10); rail(2.6, DECK, 5.4, 2.6, DECK, 10); rail(4.6, DECK, 5.4, 4.6, DECK, 8.2)
+  rail(2.4, DECK, 3.2, 6.2, DECK, 3.2)
+  rail(20.6, DECK, 10, 20.6, 0, 14.6); rail(6.2, DECK, 3.2, 10.8, 0, 3.2)
+  ramp('stairs', 'metal', { ...STAIRS.boiler, y: DECK, y1: 0, up: 'z' }, 0.2, 'none')
+  ramp('stairs', 'metal', { ...STAIRS.slipway, y: DECK, y1: 0, up: 'x' }, 0.2, 'none')
+  // Nobody walks under the stairs: old lockers and coal sacks fill it.
+  ramp('none', 'metal', { ...STAIRS.boiler, y: DECK, y1: 0, up: 'z' }, 0, 'only', -0.12, -0.2)
+  ramp('none', 'metal', { ...STAIRS.slipway, y: DECK, y1: 0, up: 'x' }, 0, 'only', -0.12, -0.2)
+  // ---- the slip
+  rail(SLIP.x0, 0, -17, SLIP.x0, 0, -5.8); rail(SLIP.x1, 0, -17, SLIP.x1, 0, -5.8)
+}
+/** What fills the rooms. Boxes here are what stops people and shots; the drawn thing stands inside its box. */
+export interface Prop { look: string; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; surface: Surface }
+export const PROPS: Prop[] = []
+const prop = (look: string, surface: Surface, x0: number, x1: number, z0: number, z1: number, h: number, y0 = 0) => { PROPS.push({ look, surface, x0, x1, y0, y1: y0 + h, z0, z1 }); put(look, surface, x0, x1, y0, y0 + h, z0, z1, 'tall') }
+/** A table shots can pass under: a top and what is below it. */
+function table(look: string, x0: number, x1: number, z0: number, z1: number, h: number) {
+  PROPS.push({ look, surface: 'metal', x0, x1, y0: 0, y1: h, z0, z1 })
+  put(look, 'metal', x0, x1, h - 0.06, h, z0, z1, 'none'); put(look, 'metal', x0 + 0.08, x1 - 0.08, 0.25, 0.29, z0 + 0.08, z1 - 0.08, 'none')
+  for (const x of [x0 + 0.1, (x0 + x1) / 2, x1 - 0.1]) for (const z of [z0 + 0.1, z1 - 0.1]) put(look, 'metal', x - 0.03, x + 0.03, 0, h - 0.06, z - 0.03, z + 0.03, 'none')
+  put('none', 'metal', x0, x1, 0, 2.6, z0, z1, 'only')
+}
+{
+  // Packing floor.
+  for (const [x0, x1] of [[-19.2, -12.6], [-9.4, -2.8]]) { table('table', x0, x1, -8.9, -7.7, 0.9); table('table', x0, x1, -4.6, -3.4, 0.9) }
+  prop('conveyor', 'metal', -20, -12.6, -12.8, -11.9, 0.85); prop('scales', 'metal', -9.4, -5.6, -12.8, -11.8, 1.0)
+  prop('fish-crates', 'wood', -0.6, 2, -0.6, 1, 1.5); prop('barrels', 'metal', 0.3, 2, -17, -15.3, 1.0); prop('barrels', 'metal', -22, -20.5, -17, -15.5, 1.0)
+  prop('fish-crates', 'wood', -22, -20.4, -1, 1, 1.9); prop('pallets', 'wood', -2.6, -1.2, 0, 1, 0.7)
+  // Cold store: rows of hanging fish on racks, with one long look from the west window through the middle.
+  for (const x of [-19.4, -15, -11.2, -7.4]) for (const z of [4.2, 11]) {
+    PROPS.push({ look: 'fish-rack', surface: 'flesh', x0: x - 0.45, x1: x + 0.45, y0: 0, y1: 2.3, z0: z, z1: z + 4 })
+    put('none', 'metal', x - 0.45, x + 0.45, 0, 2.6, z, z + 4, 'only')
+    put('fish', 'flesh', x - 0.3, x + 0.3, 0.75, 2.0, z + 0.2, z + 3.8, 'none'); put('rack', 'metal', x - 0.03, x + 0.03, 2.2, 2.26, z, z + 4, 'none')
+    for (const zz of [z + 0.05, z + 3.95]) for (const xx of [x - 0.4, x + 0.4]) put('rack', 'metal', xx - 0.03, xx + 0.03, 0, 2.26, zz - 0.03, zz + 0.03, 'none')
+  }
+  prop('ice-blocks', 'ice', -22, -20.6, 15.8, 17.4, 1.1)
+  // Boiler house: two boilers with their fire doors to the south, the gantry runs over them.
+  for (const x of [7.9, 13.4]) {
+    SOLIDS.push({ look: 'boiler', surface: 'metal', blocks: 'none', tube: { from: [x, 1.5, 7.4], to: [x, 1.5, 13.2], r: 1.4 } })
+    put('boiler-base', 'brick', x - 1.4, x + 1.4, 0, 1.2, 7.5, 13.1, 'none'); put('none', 'metal', x - 1.4, x + 1.4, 0, 2.95, 7.4, 13.2, 'only')
+    PROPS.push({ look: 'boiler', surface: 'metal', x0: x - 1.4, x1: x + 1.4, y0: 0, y1: 2.9, z0: 7.4, z1: 13.2 })
+  }
+  SOLIDS.push({ look: 'tank', surface: 'metal', blocks: 'solid', tube: { from: [17.9, 0, 12.4], to: [17.9, 3.6, 12.4], r: 1.05 } }); PROPS.push({ look: 'tank', surface: 'metal', x0: 16.85, x1: 18.95, y0: 0, y1: 3.6, z0: 11.35, z1: 13.45 })
+  prop('coal-bunker', 'wood', -0.6, 1.8, 8.4, 11.4, 1.2); prop('workbench', 'wood', 1.1, 2, 2.2, 4.4, 0.95); prop('coal-sacks', 'wood', -3.6, -2.4, 15.9, 17.4, 0.9)
+  // Slipway: a boat on its cradle, the winch above the slip.
+  prop('boat', 'wood', 16, 18.6, -10.6, -4.4, 1.9); prop('winch', 'metal', 9.1, 10.9, -1.1, 0.3, 1.2)
+  prop('fish-crates', 'wood', 20.8, 22.4, 3.4, 5, 1.7); prop('nets', 'wood', 2.4, 3.5, -9, -6.6, 0.9); prop('barrels', 'metal', 4.7, 6.2, 3.4, 5, 1.0)
+  prop('barrels', 'metal', 20.8, 22.4, -17, -15.6, 1.0)
+  // Room for what stations draws.
+  const stand = (p: Place, s: { w: number; d: number; h: number }) => {
+    const side = Math.abs(Math.sin(p.yaw)) > 0.5, w = (side ? s.d : s.w) / 2, d = (side ? s.w : s.d) / 2
+    put('none', 'metal', p.at[0] - w, p.at[0] + w, 0, 2.6, p.at[2] - d, p.at[2] + d, 'only')
+  }
+  for (const p of PERKS) stand(p, LOCKER)
+  for (const p of CRATES) stand(p, CRADLE)
+}
+
+/** Height of the ground outside the walls: a narrow apron, then a slope of rock into the sea. */
+export function outsideGround(x: number, z: number): number {
+  const { x0, x1, z0, z1 } = BUILDING
+  if (x > SLIP.x0 && x < SLIP.x1 && z < z0 + 1) return slipFloor(z)
+  const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+  return Math.max(SEABED, APRON - Math.max(0, d - 1.6) * 0.4525)
+}
+
+/** The highest floor under a point that is not above y. null outside. */
+export function floorAt(x: number, z: number, y: number): { y: number; floor: Floor } | null {
+  let best: Floor | null = null, top = -Infinity
+  for (const f of FLOORS) {
+    if (x < f.x0 - 0.02 || x > f.x1 + 0.02 || z < f.z0 - 0.02 || z > f.z1 + 0.02) continue
+    const h = heightOn(f, x, z)
+    if (h <= y && h > top) { top = h; best = f }
+  }
+  return best && { y: top, floor: best }
+}
+export function heightOn(f: Floor, x: number, z: number): number {
+  if (!f.up) return f.y
+  const k = f.up === 'x' ? (x - f.x0) / (f.x1 - f.x0) : (z - f.z0) / (f.z1 - f.z0)
+  return f.y + (f.y1 - f.y) * Math.min(1, Math.max(0, k))
+}
+export function zoneOf(x: number, z: number): ZoneId | null {
+  for (const zone of ZONES) for (const [x0, x1, z0, z1] of zone.rects) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return zone.id
+  if (x >= SLIP.x0 && x <= SLIP.x1 && z >= SLIP.bottom && z <= SLIP.top) return 'slipway'
+  return null
+}

@@ -1,0 +1,128 @@
+// The HUD. It is built once; after that only what has changed is written.
+import type { Ctx, PickupId } from '../contract.ts'
+import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, coneRadius, type Model } from './model.ts'
+import { createCard } from './card.ts'
+import { counter, el, styler, svg, toggler, writer } from './dom.ts'
+import { ICONS } from './icons.ts'
+import { FINDS, FIND_ORDER, TINS, TIN_ORDER, money } from './words.ts'
+
+const percent = (n: number) => (n * 100).toFixed(1) + '%', px = (n: number) => n.toFixed(1) + 'px', plain = (n: number) => n.toFixed(3)
+
+/** A mechanical counter: wheels of digits behind a window, which roll to the number. */
+function createWheels(most: number) {
+  const root = el('div', 'wheels'), wheels = Array.from({ length: most }, () => {
+    const strip = el('div', 'strip'); for (let d = 0; d <= 9; d++) strip.append(el('b', '', String(d)))
+    const wheel = el('div', 'wheel', strip); root.append(wheel)
+    return { hide: toggler(wheel, 'hide'), roll: styler(strip, '--d', 0.5, String) }
+  })
+  let last = -1, lastSize = -1
+  return {
+    root,
+    set(n: number, size: number) {
+      if (n === last && size === lastSize) return
+      last = n; lastSize = size
+      const digits = Math.max(size > 99 || n > 99 ? 3 : 2, 1)
+      for (let i = 0, rest = Math.min(999, Math.max(0, Math.round(n))); i < most; i++) { const w = wheels[most - 1 - i]; w.hide(i >= digits); w.roll(rest % 10); rest = Math.floor(rest / 10) }
+      root.setAttribute('aria-label', String(n))
+    },
+  }
+}
+
+export function createHud(ctx: Ctx, model: Model) {
+  const { hud, arcs, gains } = model
+
+  // Aim
+  const cross = el('div', 'cross', el('i'), el('i'), el('i'), el('i'), el('u'))
+  const setCone = styler(cross, '--r', 0.3, px), setCross = styler(cross, 'opacity', 0.02, plain)
+  const mark = el('div', 'mark')
+  mark.append(svg('<svg viewBox="-24 -24 48 48"><path class="half" d="M-5.2-11.8A12.9 12.9 0 0 0-5.2 11.8M5.2-11.8A12.9 12.9 0 0 1 5.2 11.8"/><circle class="ring" r="12.9"/><path class="spokes" d="M-12.5-12.5-18-18M12.5-12.5 18-18M-12.5 12.5-18 18M12.5 12.5 18 18"/></svg>'))
+  const setMark = styler(mark, 'opacity', 0.02, plain), setMarkSize = styler(mark, '--s', 0.01, plain); let kind = ''
+  const arcView = arcs.map(() => { const n = el('div', 'arc', svg('<svg viewBox="-50 -106 100 24"><path d="M-43.8-89.9A100 100 0 0 1 43.8-89.9 241 241 0 0 0-43.8-89.9Z"/></svg>')); return { n, turn: styler(n, '--a', 0.01, v => v.toFixed(3) + 'rad'), see: styler(n, 'opacity', 0.02, plain) } })
+
+  // Prompt
+  const keyText = el('span'), key = el('kbd', '', keyText), label = el('span', 'what'), price = el('span', 'price'), cost = el('b'), short = el('em')
+  price.append(svg(ICONS.token), cost)
+  const prompt = el('div', 'prompt', key, label, price, short)
+  const promptOn = toggler(prompt, 'on'), promptBroke = toggler(prompt, 'broke'), promptNo = toggler(prompt, 'no'), promptFree = toggler(prompt, 'free'), promptHold = toggler(prompt, 'hold')
+  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
+
+  // Tide staff
+  const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), special = el('div', 'special'), water = el('div', 'sea')
+  const staff = el('div', 'staff', el('div', 'plate', el('span', '', 'Tide'), tideNo), el('div', 'gauge', el('div', 'scale', water), float), special)
+  const setTide = counter(tideNo), setLeft = writer(leftNo), setLeftWord = writer(leftWord), setSpecial = writer(special), setSea = styler(staff, '--sea', 0.002, plain), slackOn = toggler(staff, 'slack'), noTide = toggler(staff, 'none')
+  let level = 0
+
+  // Purse and body
+  const total = el('b'), purse = el('div', 'purse', svg(ICONS.token), total), setTotal = counter(total, money)
+  const gainView = gains.map(() => { const n = el('i', 'gain'); purse.append(n); return { n, set: counter(n, v => (v < 0 ? '−' : '+') + money(Math.abs(v))), see: styler(n, 'opacity', 0.02, plain), move: styler(n, '--y', 0.01, plain), minus: toggler(n, 'minus') } })
+  const healthNo = el('b'), tin = el('div', 'tin', el('div', 'lid'), el('div', 'roll'), healthNo)
+  const setHealth = counter(healthNo), setLid = styler(tin, '--h', 0.004, plain), setLong = styler(tin, '--long', 0.01, plain), low = toggler(tin, 'low'), calm = toggler(tin, 'calm')
+  let since = 0
+  const shelf = el('div', 'tins'), tinView = TIN_ORDER.map(id => { const n = el('div', 'lid ' + id, svg(ICONS[id])); n.setAttribute('role', 'img'); n.setAttribute('aria-label', TINS[id].name); shelf.append(n); return { id, on: toggler(n, 'on') } })
+
+  // Gun
+  const wheels = createWheels(3), reserve = el('b'), gunName = el('div', 'name'), other = el('span'), otherKey = el('kbd', '', 'Q'), second = el('div', 'other', otherKey, other)
+  const gun = el('div', 'gun', gunName, el('div', 'count', wheels.root, el('div', 'spare', reserve, el('span', '', 'spare'))), second)
+  const setReserve = counter(reserve), setGun = writer(gunName), setOther = writer(other), gunOn = toggler(gun, 'on'), otherOn = toggler(second, 'on'), few = toggler(gun, 'few'), dry = toggler(gun, 'dry'), loading = toggler(gun, 'loading'), setLoad = styler(gun, '--load', 0.01, percent)
+
+  // Finds that run, news, card
+  const finds = el('div', 'finds'), findView = FIND_ORDER.map(id => { const secs = el('b'), n = el('div', 'tag', svg(ICONS[id]), el('span', '', FINDS[id].name), secs); finds.append(n); return { id, on: toggler(n, 'on'), set: counter(secs, v => v + ' s'), part: styler(n, '--left', 0.005, percent), most: 0, soon: toggler(n, 'soon') } })
+  const newsHead = el('b'), newsMore = el('span'), news = el('div', 'news', newsHead, newsMore), setNews = writer(newsHead), setMore = writer(newsMore), newsOn = toggler(news, 'on')
+  news.setAttribute('role', 'status')
+  const card = createCard(5), cardBox = el('div', 'slot', card.root), cardOn = toggler(cardBox, 'on'); let drawn = -1
+
+  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, cardBox)
+
+  const gone = toggler(root, 'gone')
+
+  function draw(dt: number) {
+    gone(hud.over)
+    // Aim
+    setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
+    setCross(hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
+    const life = MARK_LIFE[hud.mark], t = hud.markAge / life
+    if (t < 1 && kind !== hud.mark) { kind = hud.mark; mark.dataset.kind = kind }
+    setMark(t < 1 ? 1 - t * t * t : 0); setMarkSize(t < 1 ? 1.25 - 0.25 * Math.min(1, t * 4) : 1)
+    for (let i = 0; i < arcs.length; i++) { const a = arcs[i], on = a.age < ARC_LIFE; if (on) arcView[i].turn(a.bearing); arcView[i].see(on ? (0.55 + 0.45 * a.hard) * Math.min(1, (ARC_LIFE - a.age) / 0.7) : 0) }
+
+    // Prompt
+    const p = hud.prompt
+    promptOn(!!p)
+    if (p) {
+      setKey(ctx.input.device === 'pad' ? 'X' : ctx.input.device === 'touch' ? 'Use' : 'E'); setLabel(p.label)
+      promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
+    }
+    setHeld(hud.progress)
+
+    // Tide staff: the water glides to its height
+    const gap = hud.level - level; level = Math.abs(gap) < 0.002 ? hud.level : level + gap * Math.min(1, dt * 5)
+    setSea(level); setTide(hud.tide); setSpecial(hud.special); noTide(hud.tide === 0); slackOn(!hud.rising)
+    if (hud.rising) { setLeft(String(hud.left)); setLeftWord('') }
+    else { setLeft(hud.slack === null ? '' : Math.ceil(hud.slack) + ' s'); setLeftWord('slack water') }
+
+    // Purse and body
+    setTotal(hud.scrip)
+    for (let i = 0; i < gains.length; i++) { const g = gains[i], v = gainView[i], on = g.age < GAIN_LIFE; if (on) { v.set(g.amount); v.minus(g.amount < 0); v.move(g.age / GAIN_LIFE) } v.see(on ? Math.min(1, (GAIN_LIFE - g.age) / 0.45) : 0) }
+    const h = Math.min(1, hud.health / hud.maxHealth)
+    since = h < 1 ? 0 : since + dt
+    setHealth(Math.ceil(hud.health)); setLid(h); setLong(Math.min(2, hud.maxHealth / 100)); low(hud.health > 0 && h <= 0.35); calm(since > 2.5)
+    for (const v of tinView) v.on(ctx.rules.perks.has(v.id))
+
+    // Gun
+    gunOn(!!hud.weapon)
+    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(hud.mag <= Math.max(1, hud.magSize * 0.25)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
+    otherOn(!!hud.other); if (hud.other) setOther(hud.other)
+
+    // Finds, news, card
+    for (const v of findView) {
+      const s = ctx.rules.buffs.get(v.id as PickupId) ?? 0, on = s > 0
+      v.on(on)
+      if (on) { v.most = Math.max(v.most, s); v.set(Math.ceil(s)); v.part(s / v.most); v.soon(s < 5) } else v.most = 0
+    }
+    if (hud.newsAge < NEWS_LIFE) { setNews(hud.news); setMore(hud.newsMore) }
+    newsOn(hud.newsAge < NEWS_LIFE)
+    cardOn(hud.cardAge < CARD_LIFE)
+    if (drawn !== model.version && hud.cardAge < CARD_LIFE) { drawn = model.version; card.draw(model.rows) }
+  }
+  return { root, draw }
+}
