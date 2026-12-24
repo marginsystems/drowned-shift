@@ -105,9 +105,9 @@ export class View {
         const o = row + b * 8, q = b * 4, v = b * 3; nlerp(z.pq, q, z.wq, q, alpha, d, o)
         const g = gore ? sz * (1 - z.gone[b]) : sz, qx = d[o], qy = d[o + 1], qz = d[o + 2], qw = d[o + 3], x = rest[v] * g, y = rest[v + 1] * g, w = rest[v + 2] * g, tx = 2 * (qy * w - qz * y), ty = 2 * (qz * x - qx * w), tz = 2 * (qx * y - qy * x)
         // All that is lost goes to one joint, the one where it came off, and a little into what is left, so that the edge turns in and no point stands out.
-        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3; let sx = 0, sy = 0, sw = 0
-        if (g === 0 && par[j / 3] >= 0) { const k = par[j / 3] * 3, dx = z.wp[k] - z.wp[j], dy = z.wp[k + 1] - z.wp[j + 1], dz = z.wp[k + 2] - z.wp[j + 2], f = Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1)); sx = dx * f; sy = dy * f; sw = dz * f }
-        d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha + sx - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha + sy - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha + sw - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
+        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3; let X = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha, Y = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha, Z = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha
+        if (g === 0 && par[j / 3] >= 0) { const k = par[j / 3] * 3, dx = z.pp[k] + (z.wp[k] - z.pp[k]) * alpha - X, dy = z.pp[k + 1] + (z.wp[k + 1] - z.pp[k + 1]) * alpha - Y, dz = z.pp[k + 2] + (z.wp[k + 2] - z.pp[k + 2]) * alpha - Z, f = Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1)); X += dx * f; Y += dy * f; Z += dz * f }
+        d[o + 4] = X - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = Y - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = Z - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
       const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = long(px, py, pz), front = px * fx + py * fy + pz * fz
