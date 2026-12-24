@@ -526,7 +526,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
 
   /** The harpoon: the chest is held at this point. Alive it hangs on it and struggles. Dead it hangs there, and drops when the time is over. */
-  function pin(id: number, to: THREE.Vector3, seconds: number) { const z = list.find(a => a.id === id); if (!z || z.mode === Mode.Climb || z.mode === Mode.Rise) return; z.pin.copy(to).addScaledVector(z.struckBy, -0.15); z.pinned = ctx.now + seconds; z.vy = 0; z.fall.asleep = false }
+  /** Held where the harpoon went in. It ends a blow that was on its way: the arm sinks, and nobody waits for its turn. */
+  function pin(id: number, to: THREE.Vector3, seconds: number) { const z = list.find(a => a.id === id); if (!z || z.mode === Mode.Climb || z.mode === Mode.Rise) return; z.pin.copy(to).addScaledVector(z.struckBy, -0.15); z.pinned = ctx.now + seconds; z.vy = 0; z.fall.asleep = false; if (z.mode === Mode.Attack) { z.nextBlow = z.pinned + between(ATTACK.pause); chase(z) } }
   function held(z: Drowned, dt: number) { const b = B.spine3 * 3, k = Math.min(1, dt * 14); ctx.world.move(z.position, D.set((z.pin.x - z.wp[b]) * k, -0.5 * dt, (z.pin.z - z.wp[b + 2]) * k), RADIUS, HEIGHT); stand(z); z.hands = 0; z.since -= dt; z.markAt = ctx.now; if (ctx.now > z.twitchAt - 0.9) z.twitchAt = 0 }
   function hurry() { for (const z of list) if (z.alive && z.gait === 'walk') { z.gait = 'run'; z.speed = between(GAITS.run.speed) * z.quick; z.stared = false } }
 
