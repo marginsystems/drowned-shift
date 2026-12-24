@@ -1,8 +1,8 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { HitPart } from '../../src/contract.ts'
-import { DIRECTOR, GAIT, TIDE, pickGait } from '../../src/rules/table.ts'
-import { startCannery } from '../../tools/rules/cannery.ts'
+import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
+import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
 
 describe('the table', () => {
@@ -100,7 +100,7 @@ describe('scrip', () => {
   it('stops paying hits on one body at some point', async () => {
     const c = await risen(); c.run(5); const was = c.rules.scrip
     for (let i = 0; i < 40; i++) { c.step(); shoot(c, 0.01) }
-    expect(c.rules.scrip - was).toBe(100)
+    expect(c.rules.scrip - was).toBe(SCRIP.hit * SCRIP.hitsPerBody)
   })
   it('never goes below zero, and takes no nonsense', async () => {
     const c = await startCannery()
@@ -121,13 +121,13 @@ describe('buying', () => {
     expect(c.of('door:open')).toHaveLength(1); expect(c.rules.scrip).toBe(1250); expect(c.rules.openDoors.has('freezer')).toBe(true); expect(c.rules.prompt).toBeNull()
   })
   it('sells a weapon, then ammo for it at half price, and refuses when it is full', async () => {
-    const c = await startCannery(); standAt(c, by(c.world.wallWeapons, 'wall-lever')); c.step()
-    expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: 500, can: true })
-    press(c); expect(c.weapons.has('lever')).toBe(true); expect(c.rules.scrip).toBe(0)
-    c.rules.earn(1000, 'kill'); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'ammo', cost: 250, can: false })
+    const c = await startCannery(), { cost, reserve } = GUNS.carbine!; standAt(c, by(c.world.wallWeapons, 'wall-carbine')); c.rules.earn(cost - 500, 'kill'); c.step()
+    expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost, can: true })
+    press(c); expect(c.weapons.has('carbine')).toBe(true); expect(c.rules.scrip).toBe(0)
+    c.rules.earn(1000, 'kill'); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'ammo', cost: cost / 2, can: false })
     press(c); expect(c.of('buy:refused')).toEqual([{ reason: 'owned', at: expect.anything() }]); expect(c.rules.scrip).toBe(1000)
     c.weapons.slots[1]!.reserve = 3; c.step(); press(c)
-    expect(c.weapons.slots[1]!.reserve).toBe(72); expect(c.rules.scrip).toBe(750)
+    expect(c.weapons.slots[1]!.reserve).toBe(reserve); expect(c.rules.scrip).toBe(1000 - cost / 2)
     expect(c.of('buy').map(b => b.kind)).toEqual(['weapon', 'ammo'])
   })
   it('does one thing for one press, however long it is held', async () => {
