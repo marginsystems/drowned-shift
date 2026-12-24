@@ -48,7 +48,8 @@ export class Mixer {
     this.outer.connect(this.ear).connect(this.gate)
     // The compressor turns itself up to make up for what it takes away, by a sum in the standard. PRE takes that out again.
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -11; lim.knee.value = 8; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .14
-    const pre = g(PRE), top = ac.createWaveShaper(); top.curve = ceiling(.74, .46)
+    // At four times the rate, the last curve also bends what bulges between two samples: 1 dB less peak, just as loud.
+    const pre = g(PRE), top = ac.createWaveShaper(); top.curve = ceiling(.7, .44); top.oversample = '4x'
     this.gate.connect(pre).connect(lim).connect(top).connect(this.out).connect(ac.destination)
     for (let i = 0; i < SPOTS + SPARE; i++) this.spots.push(this.strip(true)); for (let i = 0; i < FLATS + SPARE; i++) this.flats.push(this.strip(false))
   }

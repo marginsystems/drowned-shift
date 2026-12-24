@@ -1,6 +1,7 @@
 // The drowned by ear. The eight that matter most have a body on the desk: a throat of their own that moves with them in
 // HRTF, with breath going in and out, muffled by walls and planks, drier and louder close behind you. The rest are heard
 // from where they stand, but only when they speak.
+import type * as THREE from 'three'
 import type { Ctx, Gait, ZombieView } from '../contract.ts'
 import type { Take } from './bank.ts'
 import { CUES } from './cues.ts'
@@ -21,6 +22,8 @@ interface Body {
 const RANK: Record<string, number> = { idle: 0, chase: 1, hurt: 2, attack: 3, scream: 4, die: 5 }
 /** Walls take the top off a voice, and so does wet air over a distance. */
 const dull = (cover: number, d: number) => Math.min(OPEN / (1 + Math.pow(d / 13, 2)), cover > .02 ? lerp(5200, 620, Math.sqrt(cover)) : OPEN)
+/** Metres that one pull of the arms brings a crawler forward. */
+const PULL = .42, CRAWLERS = 24
 const height = (g: Gait) => g === 'crawl' ? .35 : 1.55
 
 export class Crowd {
@@ -28,6 +31,8 @@ export class Crowd {
   private readonly near: { v: ZombieView; d: number }[] = Array.from({ length: BODIES }, () => ({ v: null as unknown as ZombieView, d: Infinity }))
   private wait = 0; private turn = 0
   private readonly calls: { t: number; id: number }[] = []
+  /** Where each crawler last pulled itself forward. seen is the turn it was last there: a slot not seen in the last one is free. */
+  private readonly drags = Array.from({ length: CRAWLERS }, () => ({ id: -1, x: 0, z: 0, told: -9, seen: -9 }))
   /** 0..1 how many, how near and how fast. The music follows it. */
   danger = 0; nearest = 99
   constructor(private readonly ctx: Ctx, private readonly mix: Mixer, private readonly cover: Cover, private readonly rand: Rand) { for (let i = 0; i < BODIES; i++) this.bodies.push(this.body()) }
@@ -74,7 +79,16 @@ export class Crowd {
       this.dial(b, 'send', b.send.gain, .1 + .5 * clamp((d - 2) / 12, 0, 1), .1, .02); const talk = b.until > t
       this.dial(b, 'air', b.air.gain, dying || !b.breath ? 0 : this.airOf(v) * (talk ? .15 : 1), .12, .001)
     })
+    for (const v of list) if (v.gait === 'crawl' && v.state !== 'dying' && v.state !== 'gone') this.pull(v, t)
     for (let i = this.calls.length - 1; i >= 0; i--) if (this.calls[i].t <= t) { const { id } = this.calls[i]; this.calls.splice(i, 1); const v = this.view(id); if (v && v.state !== 'dying' && v.state !== 'gone') this.say(id, 'scream', v.position, -5) }
+  }
+  /** Nobody says when a crawler moves, so its pulls are heard from the way it has come, unless somebody has just told of this one. */
+  private pull(v: ZombieView, t: number) {
+    // Every crawler comes by here once a frame, so a slot in use was seen in the last frame (or, by now, in this one).
+    const last = this.turn - 1, { x, z } = v.position; let d = null; for (const k of this.drags) { if (k.seen < last) { d ??= k; continue } if (k.id === v.id) { d = k; break } }
+    if (!d) return; const fresh = d.id !== v.id || d.seen < last, far = Math.hypot(x - d.x, z - d.z); d.seen = this.turn
+    if (fresh) { d.id = v.id; d.told = -9 } else if (far <= PULL) return
+    d.x = x; d.z = z; if (!fresh && far < PULL * 3 && t - d.told > 1.5) this.step(v.id, 'crawl', v.position, this.wet(v.position))
   }
   private airOf(v: ZombieView) { const g = this.mix.bank.get('breath')?.[0]?.gain ?? 0; return g * (v.gait === 'walk' ? 1 : v.gait === 'crawl' ? 1.25 : 1.5) * (v.state === 'attack' || v.state === 'window' ? 1.3 : 1) }
   private choose(list: readonly ZombieView[]) {
@@ -108,8 +122,12 @@ export class Crowd {
   }
   /** One cries out, and another further off takes it up. */
   answer(id: number, at: Place) { let first = 0; for (const v of this.ctx.zombies.list) { if (v.id === id || v.state === 'dying' || v.state === 'gone' || first > 1) continue; if (Math.hypot(v.position.x - at.x, v.position.z - at.z) < 5 || this.rand() < .6) continue; this.calls.push({ t: this.mix.now + .7 + this.rand() * 1.1 + first * .6, id: v.id }); first++ } }
-  step(id: number, gait: Gait, at: Place, wet: boolean) {
+  /** Below the floor is the sea, and outside the walls everything is wet. */
+  wet(at: THREE.Vector3) { return at.y < -.2 || this.ctx.world.zoneAt(at) === null }
+  /** told: an event says so, and it is not worked out from the way it has come. */
+  step(id: number, gait: Gait, at: Place, wet: boolean, told = false) {
     const name = `${wet ? 'wade' : 'step'}.${gait}`, cue = CUES[name], b = this.find(id), pitch = .9 + (Crowd.pitch(id) - .82) * .5
+    if (told) for (const d of this.drags) if (d.id === id) d.told = this.mix.now
     if (!b) { const p = { x: at.x, y: at.y + .1, z: at.z }; if (this.mix.distance(p) < 16) this.mix.play(name, p, this.cover.of(p) * -9, pitch); return }
     const take = this.mix.take(name); if (!take) return; const t = this.mix.now, g = b.feet[b.foot ^= 1], s = this.mix.ac.createBufferSource(); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .003); g.gain.setValueAtTime(take.gain * db(this.mix.vary(cue)), t + .012); s.buffer = take.buffer; s.playbackRate.value = pitch * this.mix.bend(cue); s.connect(g); s.start(t + .012); this.mix.played++
   }

@@ -101,10 +101,15 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   })
   on('blast', e => blast(e.at, e.radius))
   // A scream is worth something only while it is rare.
-  on('zombie:growl', (e, m) => { const scream = e.mood === 'scream' && m.now > quietTill; if (scream) quietTill = m.now + 5; crowd!.say(e.id, e.mood === 'scream' && !scream ? 'chase' : e.mood, e.at); if (scream) crowd!.answer(e.id, e.at) })
-  let quietTill = 0
+  on('zombie:growl', (e, m) => {
+    // Whatever you are firing, one that goes for you from close by gets through it.
+    if (e.mood === 'attack' && m.now > warned && m.distance(e.at) < 4.5) { warned = m.now + .8; m.duck('gun', 6, .32, .2) }
+    const over = e.mood === 'attack' && m.now - shotAt < .2 ? 5 : 0
+    const scream = e.mood === 'scream' && m.now > quietTill; if (scream) quietTill = m.now + 5; crowd!.say(e.id, e.mood === 'scream' && !scream ? 'chase' : e.mood, e.at, over); if (scream) crowd!.answer(e.id, e.at)
+  })
+  let quietTill = 0, warned = 0
   // Outside there is water on the ground, and on the slip below the edge.
-  on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, e.at.y < -.2 || ctx.world.zoneAt(e.at) === null))
+  on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, crowd!.wet(e.at), true))
   on('zombie:spawn', e => { there('rise', e.at) })
   on('zombie:swing', e => { there('swing', eyes(e.at, 1.2), e.hit ? 2 : 0) })
   on('board:break', e => { there('board.break', e.at, 0, .92 + e.left * .025); if (e.left === 0) there('board.break', e.at, -2, .72, .09) })
@@ -132,7 +137,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     m.play('hurt', spot, clamp((e.damage - 34) * .12, -6, 3)); stun = Math.min(1, stun + e.damage / 60); m.duck('place', 8, .1, .4); m.duck('music', 5, .1, .4)
   })
   on('player:down', (e, m) => { m.play('down'); stun = 1; if (e.revives) m.play('gasp', null, 0, 1, 1.7) })
-  on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4), clamp(.94 + e.speed * .015, .9, 1.06)) })
+  on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4) - 3 * near(), clamp(.94 + e.speed * .015, .9, 1.06)) })
   on('player:land', (e, m) => { m.play('land', null, clamp(e.speed * 1.4 - 7, -8, 5)) })
   on('tide:start', (e, m) => {
     tide = true; air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
@@ -142,6 +147,9 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('run:over', (_, m) => { m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
   function quiet() { crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); hoist = null; left = -1; tide = false; dip = deaf = hurt = beat = stun = over = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
+
+  /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
+  const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)
 
   // ------------------------------------------------------------ every frame
   function frame(dt: number) {
@@ -155,7 +163,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     const { health, maxHealth } = ctx.player, part = maxHealth > 0 ? clamp(health / maxHealth, 0, 1) : 1, want = playing && ctx.player.alive !== false ? clamp((.55 - part) / .45, 0, 1) : 0
     hurt += (want - hurt) * Math.min(1, dt * (want > hurt ? 8 : 1.4)); deaf = Math.max(0, deaf - dt / 3.6); stun = Math.max(0, stun - dt * 1.7)
     if (hurt > .05) { if ((beat -= dt) <= 0) { beat = lerp(.98, .52, hurt); mix.play('heart', null, lerp(-9, 2, hurt)) } } else beat = 0
-    air.frame(dt, { playing, room, tide, danger: playing ? crowd.danger : 0, hurt, alone: playing && tide && ctx.rules.left === 1 })
+    air.frame(dt, { playing, room, tide, danger: playing ? crowd.danger : 0, hurt, alone: playing && tide && ctx.rules.left === 1, close: playing ? near() : 0 })
     // The dull ear: low health, a blow, a blast. All three close the same filter, and the worst one wins.
     const shut = Math.max(hurt * .72, stun * .6, Math.min(1, deaf * 1.25)), hz = OPEN * Math.pow(380 / OPEN, shut), v = 1 - .72 * Math.min(1, deaf * 1.2) - .12 * hurt
     if (Math.abs(hz - cut) > cut * .03) { cut = hz; mix.ear.frequency.setTargetAtTime(hz, mix.now, .05) } if (Math.abs(v - level) > .01) { level = v; mix.outer.gain.setTargetAtTime(v, mix.now, .04) }

@@ -38,12 +38,12 @@ export class Air {
   dipLamps(to: number) { this.lampTo = to }
   private near(from: number, to: number, y: number): Place { const a = this.rand() * 6.283, r = lerp(from, to, this.rand()); return { x: this.mix.at.x + Math.cos(a) * r, y: this.mix.at.y + y, z: this.mix.at.z + Math.sin(a) * r } }
   private out(d: number): Place { const { x, z } = this.seaward, a = (this.rand() - .5) * .5; return { x: this.mix.at.x + (x * Math.cos(a) - z * Math.sin(a)) * d, y: 1, z: this.mix.at.z + (x * Math.sin(a) + z * Math.cos(a)) * d } }
-  /** hurt is 0 well .. 1 nearly gone. alone when one of them is left. */
-  frame(dt: number, o: { playing: boolean; room: Room; tide: boolean; danger: number; hurt: number; alone: boolean }) {
+  /** hurt is 0 well .. 1 nearly gone. alone when one of them is left. close 0..1 when one is near: the rain steps back, so that you hear it. */
+  frame(dt: number, o: { playing: boolean; room: Room; tide: boolean; danger: number; hurt: number; alone: boolean; close: number }) {
     this.hush += (this.hushTo - this.hush) * Math.min(1, dt * (this.hushTo > this.hush ? 2.2 : 5)); this.lamp += (this.lampTo - this.lamp) * Math.min(1, dt * 1.6); this.fog += (this.fogTo - this.fog) * Math.min(1, dt * .5); this.danger += (o.danger - this.danger) * Math.min(1, dt * (o.danger > this.danger ? .7 : .22))
     for (const k in this.due) this.due[k] -= dt
     if ((this.wait -= dt) > 0) return; this.wait = .12; if (this.rand() < .05) this.gustTo = this.rand(); this.gust += (this.gustTo - this.gust) * .05
-    const { mix } = this, open = (1 - .94 * this.hush) * (o.alone ? .5 : 1), here = HERE[o.room]
+    const { mix } = this, open = (1 - .94 * this.hush) * (o.alone ? .5 : 1) * (1 - .44 * o.close), here = HERE[o.room]
     for (const id of BEDS) {
       let [v, hz] = here[id]; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp; else if (id !== 'boiler' && id !== 'frost') { hz *= 1 - .65 * this.fog; v *= 1 - .3 * this.fog }
       this.set(id, v * open, hz, id === 'lamps' ? .05 : .4)

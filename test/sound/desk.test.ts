@@ -88,6 +88,29 @@ it('a scream is rare: the next ones within five seconds are only a chase', () =>
   const moods: string[] = []; wake(); run(1); const c = desk.crowd!, say = c.say.bind(c); c.say = (id, mood, at) => { moods.push(mood); return say(id, mood, at) }
   const scream = (id: number) => ctx.bus.emit('zombie:growl', { id, at: v(3, 1, 0), mood: 'scream' }); scream(1); scream(2); expect(moods.slice(0, 2)).toEqual(['scream', 'chase']); run(5.1); moods.length = 0; scream(3); expect(moods[0]).toBe('scream')
 })
+it('one that attacks from close by gets through the gun, and one far off does not', () => {
+  wake(); run(1); const gun = (desk.mixer as unknown as { dip: Record<string, { gain: Param & { setTargetAtTime(v: number, t: number, k: number): void } }> }).dip.gun.gain, seen: number[] = [], set = gun.setTargetAtTime.bind(gun); gun.setTargetAtTime = (v, t, k) => { seen.push(v); return set(v, t, k) }
+  ctx.bus.emit('zombie:growl', { id: 1, at: v(0, 1, 9), mood: 'attack' }); ctx.bus.emit('zombie:growl', { id: 1, at: v(0, 1, 2), mood: 'idle' }); expect(seen).toEqual([])
+  ctx.bus.emit('zombie:growl', { id: 1, at: v(0, 1, 2), mood: 'attack' }); ctx.bus.emit('zombie:growl', { id: 2, at: v(0, 1, 2), mood: 'attack' }); expect(seen).toHaveLength(2); expect(seen[0]).toBeLessThan(.6); expect(seen[1]).toBe(1)
+})
+it('a crawler is heard with every pull of its arms, though nobody says when', () => {
+  const z: ZombieView = { id: 1, position: v(0, 0, -6), yaw: 0, gait: 'walk', state: 'chase', health: 100 }; list.push(z); wake(); run(1); const c = desk.crowd!, steps: string[] = [], ids: number[] = [], step = c.step.bind(c); c.step = (id, gait, at, wet, told) => { steps.push(gait); ids.push(id); return step(id, gait, at, wet, told) }
+  const go = (sec: number, speed: number) => { for (let i = 0; i < sec * 60; i++) { z.position.z += speed / 60; run(1 / 60) } }
+  go(1, 1); expect(steps).toEqual([]); z.gait = 'crawl'; go(.1, 0); steps.length = 0; go(2, .9); expect(steps.length).toBeGreaterThanOrEqual(3); expect(steps.length).toBeLessThanOrEqual(5); steps.length = 0; go(2, 0); expect(steps).toEqual([])
+  // Told of one of two: that one is not heard twice, the other still is, and the first is again once nobody tells.
+  const w: ZombieView = { ...z, id: 2, position: v(3, 0, -6) }; list.push(w); run(1); ids.length = 0
+  for (let i = 0; i < 6; i++) { ctx.bus.emit('zombie:step', { id: 1, at: z.position, gait: 'crawl' }); w.position.z += .3; go(.5, .9) }
+  expect(ids.filter(id => id === 1)).toHaveLength(6); expect(ids.filter(id => id === 2).length).toBeGreaterThanOrEqual(3); ids.length = 0; go(4, .5); expect(ids.filter(id => id === 1).length).toBeGreaterThanOrEqual(3)
+})
+it('a crawler behind eight nearer ones is heard as well', () => {
+  for (let i = 0; i < 9; i++) list.push({ id: i + 1, position: v(i - 4, 0, i === 8 ? -9 : -3), yaw: 0, gait: i === 8 ? 'crawl' : 'walk', state: 'chase', health: 100 }); wake(); run(1); expect(desk.crowd!.find(9)).toBeNull()
+  const pulls = () => (desk.mixer as unknown as { spots: Strip[] }).spots.filter(s => s.name === 'step.crawl' && s.until > card.currentTime).length; expect(pulls()).toBe(0); for (let i = 0; i < 40; i++) { list[8].position.z += .9 / 60; run(1 / 60) } expect(pulls()).toBeGreaterThan(0)
+})
+it('the rain steps back when one of them is near, and your boots with it', () => {
+  const z: ZombieView = { id: 1, position: v(0, 0, -20), yaw: 0, gait: 'walk', state: 'chase', health: 100 }; list.push(z); wake(); run(2)
+  const rain = () => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get('rain')!.was, boot = () => { let more = 0; const m = desk.mixer!, play = m.play.bind(m); m.play = (n, at, up = 0, ...a) => { if (n.startsWith('boot')) more = up; return play(n, at, up, ...a) }; ctx.bus.emit('player:step', { at: v(), surface: 'concrete', speed: 4.2 }); m.play = play; return more }
+  const far = rain(), loud = boot(); z.position.set(0, 0, -5); run(1); expect(rain()).toBeLessThan(far * .75); expect(boot()).toBeCloseTo(loud - 3)
+})
 it('the building holds its breath before a tide', () => { wake(); run(2); ctx.bus.emit('tide:clear', { tide: 1, slack: 6 }); run(1); expect(desk.air!.hush).toBeLessThan(.01); run(4.6); expect(desk.air!.hush).toBeGreaterThan(.9); const n = sources().length; ctx.bus.emit('tide:start', { tide: 2, total: 14 }); run(1); expect(desk.air!.hush).toBeLessThan(.1); expect(sources().length).toBeGreaterThan(n) })
 it('every event can happen before anything else is ready', () => {
   wake(); const at = v(1, 1, 1), dir = v(0, 0, 1), { bus } = ctx
