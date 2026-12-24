@@ -44,7 +44,9 @@ export interface Model {
 export function assemble(root: THREE.Object3D, hold: Hold): Model {
   const parts: Model['parts'] = new Map()
   for (const name of PARTS) {
-    const node = root.getObjectByName(name)
+    // Below the gun only: its own name is its id, and the lever rifle and the pump gun share theirs with the part that moves.
+    let node: THREE.Object3D | undefined
+    for (const c of root.children) node ??= c.getObjectByName(name)
     if (node) parts.set(name, { node, home: node.position.clone(), turn: node.rotation.clone(), now: [0, 0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0, 0], hidden: false })
   }
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }

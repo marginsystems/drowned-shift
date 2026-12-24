@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { STEP, type Events } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
+import { blocks } from '../../src/weapons/blocks.ts'
 import { createFlight } from '../../src/weapons/flight.ts'
+import { HOLDS } from '../../src/weapons/holds.ts'
 import { createShot, falloff } from '../../src/weapons/shot.ts'
 import { MOVES } from '../../src/weapons/moves.ts'
-import { pose } from '../../src/weapons/rig.ts'
+import { assemble, pose } from '../../src/weapons/rig.ts'
 import { GUNS, type Gun } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
 
@@ -104,6 +106,24 @@ describe('in the hand', () => {
       keys.press('fire'); run(STEP); show(); ctx.scene.updateMatrixWorld(true)
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
     }
+  })
+  it('moves the parts of a gun and never takes the gun itself for one of them', async () => {
+    const { ctx } = await armed()
+    for (const id of Object.keys(ctx.weapons.stats)) { const m = assemble(blocks(id), HOLDS[id]); expect(m.parts.size, id).toBeGreaterThan(1); for (const [name, p] of m.parts) expect(p.node, `${id} ${name}`).not.toBe(m.root) }
+  })
+  for (const id of ['lever', 'pump']) for (const aimed of [false, true]) it(`works the ${id} of the ${id}${aimed ? ', aimed' : ''} after a shot and keeps the gun out of the view`, async () => {
+    const { ctx, keys, run, w } = await armed(), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1); ctx.scene.updateMatrixWorld(true) }
+    w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
+    const gun = ctx.scene.getObjectByName('gun in hand')!.getObjectByName(id)!, part = gun.children.map(c => c.getObjectByName(id)).find(o => o)!
+    const ahead = () => V(0, 0, -1).applyQuaternion(gun.getWorldQuaternion(new THREE.Quaternion())), rest = ahead(), home = part.position.clone(), turn = part.rotation.x
+    keys.press('fire'); run(STEP); keys.release('fire'); show()
+    let worst = 0, moved = 0
+    for (let t = 0; t < 1.1; t += STEP) {
+      run(STEP); show()
+      if (t > 0.2) worst = Math.max(worst, ahead().angleTo(rest) * 180 / Math.PI)
+      moved = Math.max(moved, part.position.distanceTo(home) / 0.08, Math.abs(part.rotation.x - turn) / 0.8)
+    }
+    expect(moved).toBeGreaterThan(1); expect(worst).toBeLessThan(12)
   })
   it('opens the cone with moving and firing, and closes it again', async () => {
     const { keys, run, w } = await armed(); run(0.5); const rest = w.spread; keys.press('fire'); run(STEP); expect(w.spread).toBeGreaterThan(rest); keys.clear(); run(1); expect(w.spread).toBeCloseTo(rest, 6)
