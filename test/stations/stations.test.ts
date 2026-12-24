@@ -166,6 +166,16 @@ describe('tins and pickups', () => {
       fake.rules.perks.clear(); stations.reset(); for (const p of all) expect(stations.lockers.open(p)).toBe(false)
     }
   })
+  it('show on their number cards what rules asks, at every moment', () => {
+    const { fake, stations, run } = start(), kinds = ['secondwind', 'sealegs', 'quickhands', 'ironbelly'] as const, prices: Record<string, number> = { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 }
+    const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(stations.look.solid.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
+    // Nobody has named a price: the hooks are empty.
+    expect(kinds.map(cards)).toEqual(['    ', '    ', '    ', '    '])
+    fake.rules.prompt = { id: 'tin-sealegs', kind: 'perk', label: '', cost: 750, can: true, hold: 0 }; run(STEP); expect(kinds.map(cards)).toEqual(['    ', ' 750', '    ', '    '])
+    fake.rules.prompt = null; fake.rules.priceOf = p => prices[p]; run(STEP); expect(kinds.map(cards)).toEqual(['1500', '2000', '2500', '3000'])
+    prices.secondwind = 3000; fake.perk('secondwind'); run(STEP); expect(cards('secondwind')).toBe('3000')
+    prices.secondwind = 1500; fake.rules.perks.clear(); stations.reset(); expect(kinds.map(cards)).toEqual(['1500', '2000', '2500', '3000'])
+  })
   it('keep both hands busy while a tin is eaten, and always let go', () => {
     const { fake, stations, run } = start()
     fake.perk('sealegs'); run(1); expect(fake.busy).toEqual([true]); run(2); expect(fake.busy).toEqual([true, false])
@@ -236,7 +246,7 @@ describe('the sheet of signs', () => {
     const put = (n: number, w: number, h: number) => { for (let i = 0; i < n; i++) all.push(sheet.picture(`${all.length}`, w, h, none)) }
     // Doors, rime, chalk and tags, the crane, lockers and tins, pickups: in the order in which they are asked for.
     put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
-    put(4, 256, 192); put(4, 640, 200); put(1, 160, 160)
+    put(10, 64, 86); put(4, 256, 192); put(1, 128, 160); put(4, 500, 200); put(1, 160, 160)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
   })
 })
