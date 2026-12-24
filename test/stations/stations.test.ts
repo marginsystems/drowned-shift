@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
 import { BOARDS } from '../../src/stations/boards.ts'
-import { freeAt, kindOf } from '../../src/stations/doors.ts'
+import { freeAt, kindOf, PLATE } from '../../src/stations/doors.ts'
 import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
@@ -140,6 +140,22 @@ describe('doors', () => {
         if (i === 200) fake.ctx.bus.emit('door:open', { door: id, at: new THREE.Vector3() })
       }
       expect(fake.doorCalls.filter(c => !c.open)).toEqual([])
+    }
+  })
+  it('carry their price on both sides until they are paid for: then it falls, stays above the floor and lies flat', () => {
+    const { fake, stations, run } = start(), at = new THREE.Vector3()
+    for (const id of kinds) {
+      const spot = fake.ctx.world.doors.find(d => d.id === id)!, plates: THREE.Object3D[] = [], floor = spot.position.y
+      fake.ctx.scene.getObjectByName(`door:${id}`)!.traverse(o => { if (o.name === 'door-plate') plates.push(o) }); expect(plates.length, id).toBe(2)
+      const box = (o: THREE.Object3D) => { const b = new THREE.Box3(); o.updateWorldMatrix(true, false); for (const x of [-0.5, 0.5]) for (const y of [0, 1]) for (const z of [0, 0.022]) b.expandByPoint(o.localToWorld(at.set(x * PLATE.w, y * PLATE.h, z))); return b }
+      const hangs = () => { for (const o of plates) { const b = box(o); expect(b.min.y - floor, id).toBeGreaterThan(1); expect(b.max.y - floor, id).toBeLessThan(spot.size.h); expect(b.max.y - b.min.y, id).toBeCloseTo(PLATE.h, 2) } }
+      hangs(); expect(PLATE.w, id).toBeLessThan(spot.size.w); run(1); hangs()
+      // One looks into the room in front, the other into the room behind.
+      const [front, rear] = plates.map(o => o.getWorldDirection(new THREE.Vector3())); expect(front.dot(rear), id).toBeCloseTo(-1, 5)
+      fake.open(id)
+      for (let i = 0; i < 120; i++) { run(STEP); for (const o of plates) expect(box(o).min.y - floor, id).toBeGreaterThan(-0.001) }
+      for (const o of plates) expect(box(o).max.y - floor, id).toBeLessThan(0.05)
+      fake.rules.openDoors.clear(); stations.reset(); hangs()
     }
   })
   it('follow rules without an event, close only in reset, and open again in the next run', () => {
@@ -351,13 +367,13 @@ describe('the budget', () => {
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
     // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
-    const many: Record<string, number> = { door: 4, price: 4, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
+    const many: Record<string, number> = { door: 4, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
     const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
     const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
     const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()]).toEqual(expect.arrayContaining(Object.keys(many)))
     const sheet = new Sheet(), all: Rect[] = []
     for (const [kind, [w, h]] of kinds) for (let i = 0; i < (many[kind] ?? 1); i++) all.push(sheet.picture(`${kind} ${i}`, w, h, () => {}))
-    expect(all.length).toBeGreaterThan(40)
+    expect(all.length).toBeGreaterThan(30)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
   })
 })
