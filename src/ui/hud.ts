@@ -48,9 +48,9 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
 
   // Tide staff
-  const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), special = el('div', 'special'), water = el('div', 'sea')
+  const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), specialName = el('b'), specialMore = el('span'), special = el('div', 'special', specialName, specialMore), water = el('div', 'sea')
   const staff = el('div', 'staff', el('div', 'plate', el('span', '', 'Tide'), tideNo), el('div', 'gauge', el('div', 'scale', water), float), special)
-  const setTide = counter(tideNo), setLeft = writer(leftNo), setLeftWord = writer(leftWord), setSpecial = writer(special), setSea = styler(staff, '--sea', 0.002, plain), slackOn = toggler(staff, 'slack'), noTide = toggler(staff, 'none')
+  const setTide = counter(tideNo), setLeft = writer(leftNo), setLeftWord = writer(leftWord), setSpecial = writer(specialName), setSpecialMore = writer(specialMore), specialOn = toggler(special, 'on'), setSea = styler(staff, '--sea', 0.002, plain), slackOn = toggler(staff, 'slack'), noTide = toggler(staff, 'none')
   let level = 0
 
   // Purse and body
@@ -86,10 +86,10 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
   function draw(dt: number) {
-    gone(hud.over); thumbs(ctx.input.device === 'touch'); teach(teacher.line)
+    gone(hud.over); thumbs(ctx.input.device === 'touch'); teach(hud.down ? '' : teacher.line)
     // Aim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
-    setCross(hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
+    setCross(hud.down ? 0 : hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
     const life = MARK_LIFE[hud.mark], t = hud.markAge / life
     if (t < 1 && kind !== hud.mark) { kind = hud.mark; mark.dataset.kind = kind }
     setMark(t < 1 ? 1 - t * t * t : 0); setMarkSize(t < 1 ? 1.25 - 0.25 * Math.min(1, t * 4) : 1)
@@ -106,7 +106,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
 
     // Tide staff: the water glides to its height
     const gap = hud.level - level; level = Math.abs(gap) < 0.002 ? hud.level : level + gap * Math.min(1, dt * 5)
-    setSea(level); setTide(hud.tide); setSpecial(hud.special); noTide(hud.tide === 0); slackOn(!hud.rising)
+    setSea(level); setTide(hud.tide); setSpecial(hud.special); setSpecialMore(hud.specialMore); specialOn(hud.special !== ''); noTide(hud.tide === 0); slackOn(!hud.rising)
     if (hud.rising) { setLeft(String(hud.left)); setLeftWord('') }
     else { setLeft(hud.slack === null ? '' : Math.ceil(hud.slack) + ' s'); setLeftWord('slack water') }
 
@@ -115,7 +115,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     for (let i = 0; i < gains.length; i++) { const g = gains[i], v = gainView[i], on = g.age < GAIN_LIFE; if (on) { v.set(g.amount); v.minus(g.amount < 0); v.move(g.age / GAIN_LIFE) } v.see(on ? Math.min(1, (GAIN_LIFE - g.age) / 0.45) : 0) }
     const h = Math.min(1, hud.health / hud.maxHealth)
     since = h < 1 ? 0 : since + dt
-    setHealth(Math.ceil(hud.health)); setLid(h); setLong(Math.min(2, hud.maxHealth / 100)); low(hud.health > 0 && h <= 0.35); calm(since > 2.5)
+    setHealth(Math.ceil(hud.health)); setLid(h); setLong(Math.min(2, hud.maxHealth / 100)); low(h <= 0.35); calm(since > 2.5)
     for (const v of tinView) v.on(ctx.rules.perks.has(v.id))
 
     // Gun

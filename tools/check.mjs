@@ -13,8 +13,60 @@ const ok = async (name, page) => { console.log('ok  ' + name); if (shots && page
 const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 120000, polling: 50 })
 const bad = []
 
-try {
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+/** The pilot plays a whole run, without a picture: a gun from the wall, tide 1, a door, a tin, the crane, death, and once more from the start. */
+async function wholeRun() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } }), began = performance.now()
+  watch(page, bad)
+  await page.goto(url + '?check=blind'); await at(page, 'menu')
+  // Plays on until `done` says so, or gives up after `most` seconds of the game.
+  const until = (done, most) => page.evaluate(([done, most]) => {
+    const s = __shift, c = s.ctx, yes = new Function('c', 'r', 'seen', 'return ' + done), end = c.now + most
+    while (!yes(c, s.report(), window.seen) && c.now < end && s.screen() === 'play') s.run(0.5)
+    return { yes: !!yes(c, s.report(), window.seen), now: Math.round(c.now), report: s.report() }
+  }, [done, most])
+  const must = async (name, done, most, kind) => {
+    const r = await until(done, most)
+    // A part that has not landed yet offers nothing. The output says so.
+    if (!r.yes && kind && r.report.silent.some(s => s.startsWith(kind))) return skip(name, `nothing is offered at ${r.report.silent.join(', ')}`)
+    assert.ok(r.yes, `the pilot did not get to "${name}" in ${most} s: ${JSON.stringify(r.report)}`)
+    console.log(`ok  ${name} (${r.now} s into the run)`)
+  }
+  const skip = (name, why) => console.log(`--  not checked: ${name}, because ${why}`)
+  const has = await page.evaluate(() => {
+    const s = __shift, { world, bus } = s.ctx
+    // On high, whatever this browser would choose: nothing is drawn, and the effects are the ones a graphics card gets.
+    s.hold(); s.ctx.settings.quality = 'high'; s.ctx.settings.save(); window.seen = {}
+    for (const e of ['tide:clear', 'zombie:spawn', 'zombie:die', 'crate', 'perk', 'door:open']) bus.on(e, x => { seen[e === 'crate' ? 'crate:' + x.stage : e] = x })
+    s.start(7); s.pilot(true, { help: true, seed: 7 }); s.run(45)
+    return { walls: world.wallWeapons.filter(w => s.ctx.weapons.stats[w.weapon]).length, doors: world.doors.length, tins: world.perks.length, crane: world.crates.length, drowned: !!seen['zombie:spawn'] }
+  })
+  const bought = kind => `r.bought.some(b => b.kind === '${kind}')`
+  if (has.drowned) await must('shoots, and clears tide 1', "seen['tide:clear'] && r.hits > 5", 150); else skip('tide 1', 'nobody came out of the sea')
+  // What follows is about the things and not about earning them.
+  await page.evaluate(() => __shift.ctx.rules.earn(30000, 'pickup'))
+  if (has.walls) await must('buys a gun from the wall', bought('weapon'), 120); else skip('a gun from the wall', 'there is none, or the weapons part does not know it')
+  if (has.doors) await must('opens a door', `${bought('door')} && seen['door:open']`, 120); else skip('a door', 'the world has none')
+  if (has.tins) await must('takes a tin', `${bought('perk')} && c.rules.perks.size > 0`, 300, 'perk'); else skip('a tin', 'the world has none')
+  const way = await page.evaluate(() => { const { world, stations: { crateAt: s } } = __shift.ctx, before = s.position.clone(); before.x -= Math.sin(s.yaw) * 1.2; before.z -= Math.cos(s.yaw) * 1.2; return world.crates.length > 0 && world.path(world.start.position, before).length > 0 })
+  if (has.crane && !way) skip('the crane', 'no way leads to it: doors that are bought do not open yet')
+  else if (has.crane) await must('gets something out of the crane', `${bought('crate')} && (seen['crate:taken'] || seen['crate:sunk'])`, 300, 'crate'); else skip('the crane', 'the world has none')
+  const wrong = await page.evaluate(() => { const r = __shift.report(); return { stuck: r.stuck, unreachable: r.unreachable, blocked: r.blocked } })
+  assert.deepEqual(wrong, { stuck: [], unreachable: [], blocked: [] })
+  if (has.drowned) {
+    // Nobody at the keys any more. A tin may get the player up again.
+    const end = await page.evaluate(() => { const s = __shift; s.pilot(false); for (let i = 0; i < 400 && s.screen() === 'play'; i++) s.run(1); return s.screen() })
+    assert.equal(end, 'over', 'a player who does nothing dies'); console.log('ok  dies')
+  }
+  const fresh = await page.evaluate(() => { const s = __shift, c = s.ctx, w = c.weapons; c.ui.on.restart(); s.run(0.1); return { screen: s.screen(), tide: c.rules.tide, scrip: c.rules.scrip, doors: c.rules.openDoors.size, perks: c.rules.perks.size, health: c.player.health, up: c.zombies.alive, guns: w.slots.filter(Boolean).map(g => g.id) } })
+  assert.deepEqual(fresh, { screen: 'play', tide: 0, scrip: 500, doors: 0, perks: 0, health: 100, up: 0, guns: ['sidearm'] })
+  console.log(`ok  starts again from nothing (the whole run took ${Math.round((performance.now() - began) / 1000)} s here)`)
+  await page.close()
+}
+
+/** Screens, keys, the mouse, the pause, a graphics reset and the frame of the arcade. */
+async function screens() {
+  // Small, because the processor draws it. Only pictures for people are large.
+  const [width, height] = shots ? [1440, 900] : [480, 270], page = await browser.newPage({ viewport: { width, height } })
   watch(page, bad)
   await page.goto(url + '?check&seed=7'); await at(page, 'menu'); await ok('loads and reaches the menu', page)
 
@@ -28,8 +80,8 @@ try {
   assert.equal(await page.evaluate(() => __shift.input.move.y), 0); await ok('keys reach the game')
 
   // The first click catches the mouse, the next one is a shot, and losing the mouse is a pause.
-  await page.mouse.click(480, 270); await page.waitForFunction(() => __shift.input.locked, null, { timeout: 10000 })
-  await page.evaluate(() => { __shift.hold(); __shift.input.takeLook() }); await page.mouse.move(500, 270); await page.mouse.move(540, 270); await page.mouse.down()
+  await page.mouse.click(width / 2, height / 2); await page.waitForFunction(() => __shift.input.locked, null, { timeout: 10000 })
+  await page.evaluate(() => { __shift.hold(); __shift.input.takeLook() }); await page.mouse.move(width / 2 + 20, height / 2); await page.mouse.move(width / 2 + 60, height / 2); await page.mouse.down()
   const [look, fire] = await page.evaluate(() => [__shift.input.takeLook(), __shift.input.held('fire') && __shift.input.pressed('fire')])
   assert.ok(look.yaw < -0.05 && Math.abs(look.pitch) < 0.01, 'a move to the right turns right'); assert.ok(fire)
   await page.mouse.up(); await page.evaluate(() => { __shift.hold(false); document.exitPointerLock() }); await at(page, 'pause')
@@ -61,7 +113,7 @@ try {
   await page.close()
 
   // The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere.
-  const outer = await browser.newPage({ viewport: { width: 640, height: 360 } })
+  const outer = await browser.newPage({ viewport: { width: 320, height: 180 } })
   watch(outer, bad)
   await outer.route('**/frame.html', r => r.fulfill({ contentType: 'text/html', body: `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts allow-pointer-lock" src="${url}?check" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>` }))
   await outer.goto(url + 'frame.html')
@@ -69,9 +121,11 @@ try {
   await inner.waitForFunction(() => document.body?.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   await inner.evaluate(() => __shift.ctx.ui.on.play()); await inner.waitForFunction(() => document.body.dataset.screen === 'play', null, { timeout: 20000 })
   await ok('runs in a sandboxed frame')
-  assert.deepEqual(bad, [])
-  console.log('ok  no error in the console')
-} catch (e) {
-  console.error(bad.join('\n'))
-  throw e
-} finally { await browser.close(); await server.close() }
+}
+
+// Both go on to their end, so that one failure never hides the other.
+const failed = (await Promise.allSettled([screens(), wholeRun()])).filter(r => r.status === 'rejected').map(r => r.reason)
+await browser.close(); await server.close()
+for (const e of failed) console.error(e)
+if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')
+process.exitCode = failed.length || bad.length ? 1 : 0

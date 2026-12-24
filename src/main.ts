@@ -21,6 +21,8 @@ import { createZombies } from './zombies/index.ts'
 const AFTERMATH = 2.6 // s of simulation between the end of a run and the screen that says so
 
 const query = new URLSearchParams(location.search)
+// ?check=blind plays without a picture, for the long runs of tools/pilot.mjs.
+const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 // The scene is drawn into fx's own targets, so smoothing belongs there and not to the canvas.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -143,7 +145,7 @@ function frame(dt: number, draw = true) {
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
   for (const [name, p] of named) try { p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
-  if (!draw || lostContext) return
+  if (!draw || blind || lostContext) return
   if (stale) resize()
   renderer.info.reset()
   try { ctx.fx.render(dt) } catch (e) { trouble('fx.render', e) }
@@ -172,13 +174,15 @@ try {
   ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
   reset()
   resize()
-  // Shaders are built now, behind the loading screen, and not at the first shot. The ones for fx's own target are others
-  // than the ones for the canvas.
-  renderer.setRenderTarget((ctx.fx as CoreFx).target)
-  const built = renderer.compileAsync(ctx.scene, ctx.camera)
-  renderer.setRenderTarget(null)
-  await built
-  try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) }
+  if (!blind) {
+    // Shaders are built now, behind the loading screen, and not at the first shot. The ones for fx's own target are others
+    // than the ones for the canvas.
+    renderer.setRenderTarget((ctx.fx as CoreFx).target)
+    const built = renderer.compileAsync(ctx.scene, ctx.camera)
+    renderer.setRenderTarget(null)
+    await built
+    try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) }
+  }
   if (import.meta.env.DEV || query.has('check')) {
     const { openHatch } = await import('./core/hatch.ts')
     openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on } })

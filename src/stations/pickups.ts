@@ -14,10 +14,11 @@ export const PICKUPS = { most: 8, life: 30, blink: 7, height: 0.95, glow: { full
 /** Seen or not in a blink: slow at first, fast at the end. Pure. */
 export const lit = (left: number) => left <= 0 ? false : left > PICKUPS.blink || Math.sin((PICKUPS.blink - left) * (4 + (PICKUPS.blink - left) * 1.7)) > -0.35
 
-interface Drop { id: number; kind: PickupId; at: THREE.Vector3; left: number; age: number; group: THREE.Group; items: THREE.Group[]; shell: THREE.Mesh; halo: THREE.Sprite; used: boolean }
+interface Drop { id: number; kind: PickupId; at: THREE.Vector3; left: number; age: number; group: THREE.Group; items: THREE.Object3D[]; shell: THREE.Mesh; halo: THREE.Sprite; used: boolean }
 export interface Pickups extends Station { shown(): number[] }
 
-function thing(look: Look, kind: PickupId): THREE.Group {
+/** One for each place in the pool, all of the same shape. */
+function things(look: Look, kind: PickupId): THREE.Object3D[] {
   const k = new Kit()
   if (kind === 'fullcrate') {
     k.box('wood', 0.17, 0.09, 0.11, { plank: 3, color: 0xa8c0a0 }); for (const s of [-1, 1]) k.box('steel', 0.012, 0.1, 0.12, { at: [s * 0.055, 0, 0] })
@@ -32,11 +33,11 @@ function thing(look: Look, kind: PickupId): THREE.Group {
     for (let i = 0; i < 3; i++) k.box('wood', 0.2, 0.034, 0.013, { at: [0, (i - 1) * 0.03, (i % 2) * 0.014], rot: [0, 0, (i - 1) * 0.16], plank: i * 3 + 1, color: 0xe8d0b0 })
     k.rod('wood', 0.008, 0.17, { at: [0.0, 0.0, 0.035], rot: [0, 0, 0.7], seg: 8, color: 0xc09060 }).box('steel', 0.022, 0.07, 0.022, { at: [-0.052, 0.062, 0.035], rot: [0, 0, 0.7 + Math.PI / 2] })
   }
-  return k.mesh(look.mats, `pickup:${kind}`)
+  return k.meshes(look, `pickup:${kind}`, PICKUPS.most)
 }
 
 export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
-  const kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], base = new Map(kinds.map(k => [k, thing(look, k)])), drops: Drop[] = []
+  const kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], base = kinds.map(k => things(look, k)), drops: Drop[] = []
   const ball = new THREE.IcosahedronGeometry(0.17, 4), up = new THREE.Vector3(0, 1.5, 0), time = { value: 0 }
   const shells = new Map(kinds.map(k => {
     // A skin of water: clear in the middle, bright at the rim, never still.
@@ -50,9 +51,8 @@ export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
   const halos = new Map(kinds.map(k => [k, new THREE.SpriteMaterial({ map: spot(), color: PICKUPS.glow[k], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 })]))
   // Each place in the pool has all four things in it from the start, so that a drop makes nothing new.
   for (let i = 0; i < PICKUPS.most; i++) {
-    const group = new THREE.Group(), items = kinds.map(k => base.get(k)!.clone()), shell = new THREE.Mesh(ball, shells.get(kinds[0])!), halo = new THREE.Sprite(halos.get(kinds[0])!)
-    group.name = 'pickup'; group.visible = false; shell.renderOrder = 3; halo.scale.setScalar(0.95); halo.renderOrder = 2; group.add(...items, shell, halo); ctx.scene.add(group)
-    for (const item of items) ctx.world.light(item)
+    const group = new THREE.Group(), items = base.map(b => b[i]), shell = new THREE.Mesh(ball, shells.get(kinds[0])!), halo = new THREE.Sprite(halos.get(kinds[0])!)
+    group.name = 'pickup'; group.visible = false; shell.renderOrder = 3; halo.scale.setScalar(0.95); halo.renderOrder = 2; group.add(...items, shell, halo); look.root.add(group)
     drops.push({ id: -1, kind: 'fullcrate', at: new THREE.Vector3(), left: 0, age: 0, group, items, shell, halo, used: false })
   }
   function fill(d: Drop) { d.items.forEach((o, i) => { o.visible = kinds[i] === d.kind }); d.shell.material = shells.get(d.kind)!; d.halo.material = halos.get(d.kind)! }

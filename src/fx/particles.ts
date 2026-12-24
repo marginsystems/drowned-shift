@@ -53,14 +53,15 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: `
     attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
-    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth;
+    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;
     void main(){
       float age=time-i0.w,life=i1.w;
       if(life<=0.||age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);return;}
       float t=age/life,k=max(i3.w,.02),e=exp(-k*age),fall=i3.z;vec3 drop=vec3(0.,-fall/k,0.);
       vec3 p=i0.xyz+(i1.xyz-drop)*(1.-e)/k+drop*age,v=(i1.xyz-drop)*e+drop;
       float floorY=i4.w;if(p.y<floorY){p.y=floorY;v*=.05;}
-      float size=mix(i3.x,i3.y,sqrt(t)),angle=i5.w+i4.y*age;vec2 c=position.xy;
+      // No two alike, or a cloud of them fills up to a disc.
+      float size=mix(i3.x,i3.y,sqrt(t))*(i5.y>.5||i4.z>0.?1.:.62+.76*fract(sin(i5.w*91.7)*4375.5)),angle=i5.w+i4.y*age;vec2 c=position.xy;
       vec4 at;
       if(i5.y>.5){at=viewMatrix*vec4(p+vec3(c.x,.004,c.y)*size,1.);}
       else{
@@ -73,11 +74,12 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       }
       gl_Position=projectionMatrix*at;vFogDepth=-at.z;
       vUv=c*.5+.5;vTile=vec2(mod(i4.x,${TILES}.),floor(i4.x/${TILES}.));vGlow=i5.x;vColor=i2;
+      vOld=smoothstep(.2,1.,t)*.7;
       // In fast, out slowly. Close to the eye big ones would fill the picture, so they go.
       vColor.a*=smoothstep(0.,max(i5.z,.0001),t)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
     }`,
     fragmentShader: `
-    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow;
+    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;
     uniform vec3 fogColor;varying float vFogDepth;
     #ifdef FOG_EXP2
     uniform float fogDensity;
@@ -85,8 +87,9 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     uniform float fogNear,fogFar;
     #endif
     void main(){
-      vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);float a=s.a*s.a*vColor.a;if(a<.0004)discard;
-      vec3 c=s.rgb*vColor.rgb*mix(light,vec3(1.),vGlow);
+      vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);// The thin places go first, so a cloud tears open instead of only getting fainter.
+      float a=max(0.,s.a-vOld)/(1.-vOld);a*=a*vColor.a;if(a<.0004)discard;
+      vec3 c=s.rgb*vColor.rgb*mix(light,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
       #ifdef USE_FOG
       #ifdef FOG_EXP2
       float f=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);

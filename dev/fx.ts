@@ -52,7 +52,9 @@ let id = 0
 /** Aims at a point on the far wall. */
 function shoot(x: number, y: number, weapon = 'sidearm') {
   const muzzle = v(0.16, 1.5, -0.55), dir = v(x, y, -6.9).sub(eye).normalize()
-  bus.emit('weapon:fire', { weapon, origin: eye.clone(), dir, muzzle })
+  const eject = v(0.17, 1.52, -0.3), byHand = weapon === 'pump' || weapon === 'lever'
+  bus.emit('weapon:fire', { weapon, origin: eye.clone(), dir, muzzle, eject: byHand ? undefined : eject })
+  if (byHand) setTimeout(() => bus.emit('weapon:cycle', { weapon, eject }), 300)
   const hit = ctx.world.ray(eye, dir, 50)
   if (hit) bus.emit('weapon:impact', { point: hit.point, normal: hit.normal, surface: hit.surface, weapon })
 }
@@ -61,7 +63,8 @@ const acts: Record<string, () => void> = {
   one: () => shoot(-1.2, 1.7), near: () => { eye.set(-3.4, 1.6, -5.2); camera.position.copy(eye) }, row: () => { for (let i = 0; i < 6; i++) shoot(-4.9 + i * 0.6, 1.3 + (i % 3) * 0.3) },
   far: () => { eye.set(1.2, 1.6, -5.2); camera.position.copy(eye) }, rowB: () => { for (let i = 0; i < 6; i++) shoot(-0.2 + i * 0.55, 1.3 + (i % 3) * 0.3) },
   pump: () => { for (let i = 0; i < 8; i++) shoot((dice.random() - 0.5) * 1.6 - 4, 1.4 + dice.random() * 1.2, 'pump') },
-  flare: () => shoot(2.4, 1.2, 'flare'),
+  flare: () => { shoot(2.4, 1.2, 'flare'); bus.emit('blast', { at: v(2.4, 1.2, -6.8), radius: 3.5, weapon: 'flare' }) },
+  knife: () => { for (let i = 0; i < 8; i++) { const hit = ctx.world.ray(eye, v(-5.6 + i * 1.6, 1.5, -6.9).sub(eye).normalize(), 50); if (hit) bus.emit('weapon:impact', { ...hit, weapon: 'knife' }) } },
   hit: () => bus.emit('zombie:hit', { id: ++id, part: 'torso', damage: 40, point: v(-0.6, 1.2, -3), dir: v(0.05, 0, -1), weapon: 'sidearm', lethal: true }),
   gib: () => bus.emit('zombie:die', { id: ++id, part: 'head', point: v(-1, 1.6, -3.4), dir: v(0.2, 0, -1), weapon: 'pump', by: 'gun', gibbed: true }),
   board: () => bus.emit('board:break', { window: 'w', left: 3, at: v(1.5, 1.6, -4), dir: v(0, 0, 1) }),

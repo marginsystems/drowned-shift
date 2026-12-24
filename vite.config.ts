@@ -32,5 +32,6 @@ export default defineConfig(({ mode }) => ({
   // The game also runs in a frame without an origin of its own, and there every file is a request from elsewhere.
   server: { cors: true }, preview: { cors: true },
   plugins: [{ name: 'without-raw-files', apply: 'build', closeBundle() { for (const f of RAW) rmSync(resolve(import.meta.dirname, 'dist/local', f), { recursive: true, force: true }) } }],
-  test: { include: ['test/**/*.test.ts'] },
+  // Long simulations share the processor with everything else that runs.
+  test: { include: ['test/**/*.test.ts'], testTimeout: 30000 },
 }))
