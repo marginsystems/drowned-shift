@@ -76,6 +76,8 @@ const SURFACE = /* glsl */`
   diffuseColor.rgb *= skin;`
 const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;'
 
+/** For what light goes through, ice and thin splinters: what is turned away from the lamp still gets some, from above and from where it is seen. */
+export const THROUGH = 'normal = normalize( normal + .6 * normalize( vViewPosition ) + .6 * viewMatrix[ 1 ].xyz );'
 /**
  * Adds the light of a station's own lamp. Its place comes with every vertex (see Lamp in build.ts), and where a shape has
  * none its colour is black. What hangs under a lamp but is not of this part gets one lamp for all of it, at lampAt in the world.
@@ -120,7 +122,7 @@ export function createLook(ctx: Ctx): Look {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-        .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );')
+        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );\nif ( kind == 9 ) { ${THROUGH} }`)
         .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb;')
       lampLit(shader)
     }

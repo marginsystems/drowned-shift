@@ -12,6 +12,8 @@ const shots = {}
 const spots = { 'window-packing-2': 'window', 'window-cold-1': 'window', 'window-boiler-1': 'window', 'freezer-door': 'door', 'dock-shutter': 'door', 'boiler-shutter': 'door', 'net-gate': 'door', 'wall-lever': 'wall', 'wall-pump': 'wall', 'wall-smg': 'wall', 'wall-carbine': 'wall', 'wall-lmg': 'wall', 'tin-secondwind': 'tin', 'tin-quickhands': 'tin', 'tin-ironbelly': 'tin', 'tin-sealegs': 'tin', 'crane-dock': 'crane', 'crane-cold': 'crane', 'crane-boiler': 'crane' }
 const cams = { window: [2.6, 0.9, 1.6, 1.55], door: [3.4, 1.2, 1.6, 1.4], wall: [1.7, 0.4, 1.6, 1.5], tin: [2, 0.6, 1.6, 1.05], crane: [4.2, 1.4, 1.65, 1.5] }
 for (const [id, kind] of Object.entries(spots)) shots[id] = { id, cam: cams[kind], act: () => {} }
+// A pipe stands on the usual side.
+shots['boiler-shutter'].cam = [3.2, -0.8, 1.6, 1.4]
 const more = (name, id, cam, act) => { shots[name] = { id, cam, act } }
 more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('window-packing-2', 3); s.run(2) })
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })

@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { jitter, noise } from './build.ts'
+import { THROUGH } from './materials.ts'
 
 const MOST = 220
 export type Bit = 'splinter' | 'frost' | 'drop'
@@ -19,6 +20,8 @@ export interface Bits {
 }
 export function createBits(ctx: Ctx): Bits {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5 }); mat.name = 'stations:bits'
+  mat.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${THROUGH}`) }
+  mat.customProgramCacheKey = () => 'stations-bits'
   const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), mat, MOST)
   mesh.name = 'stations:bits'; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
