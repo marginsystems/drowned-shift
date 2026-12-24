@@ -96,16 +96,19 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
-    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),glint=0.,dim=1.;
+    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),glint=0.,dim=1.,blur=0.;
     for(int i=0;i<${DROPS};i++){
       if(i>=dropCount)break;
       vec4 d=drops[i];vec2 o=(p-d.xy)/vec2(d.z,d.z*d.w);
-      // Flat at the bottom, a thin tail above.
-      o.x*=1.+max(o.y,0.)*.9;float l=dot(o,o);
-      if(l<1.){
-        float edge=1.-smoothstep(.72,1.,l);
-        q=vUv-o*vec2(1./aspect,1.)*d.z*(1.1+2.2*l)*edge; // a drop shows the room upside down
-        dim*=mix(1.,.72+.28*sqrt(1.-l),edge);glint+=(1.-smoothstep(0.,.14,length(o-vec2(-.34,.42))))*.22*edge;
+      // Round and a little uneven while it holds, no two alike. One that runs draws a thin tail above it.
+      o.x*=1.+max(o.y,0.)*(d.w-1.15)*.7;
+      float l=dot(o,o);
+      if(l<1.18){ // the widest that the uneven outline can be, so that nothing is worked out for the rest of the picture
+        l*=.85+.4*soft(normalize(o+1e-4)*.8+d.xy*37.);
+        // It sits right in front of the lens, so it is out of focus: a soft rim, and the room in it is a blur, upside down.
+        float edge=1.-smoothstep(.05,1.,l);
+        q-=o*vec2(1./aspect,1.)*d.z*(1.1+2.2*l)*edge;blur=max(blur,edge*d.z*.45);
+        dim*=mix(1.,.72+.28*sqrt(max(1.-l,0.)),edge);glint+=(1.-smoothstep(0.,.3,length(o-vec2(-.28,.36))))*.12*edge;
       }
     }
     vec3 c;
@@ -115,6 +118,10 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       vec2 off=(q-.5)*jolt*.014;vec3 all=vec3(0.);c=vec3(0.);
       for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=texture2D(map,q+off*(f*2.-1.)).rgb*w;all+=w;}
       c/=all;
+    }
+    else if(blur>.0005){
+      c=vec3(0.);for(int i=0;i<9;i++){float f=float(i);c+=min(texture2D(map,q+vec2(cos(f*2.4)/aspect,sin(f*2.4))*blur*sqrt(f/8.)).rgb,vec3(6.));}
+      c/=9.;
     }
     else c=texture2D(map,q).rgb;
     c=max(c,0.)*dim+texture2D(bloom,q).rgb*.05;

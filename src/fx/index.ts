@@ -93,7 +93,7 @@ export function createFx(ctx: Ctx): CoreFx {
   }
   function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
-  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = rnd(0.012, 0.04); d.run = 0; d.hold = rnd(0.1, 1.2) } } }
+  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = 0.01 + 0.026 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
 
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
@@ -319,7 +319,7 @@ export function createFx(ctx: Ctx): CoreFx {
   /** Drops stand still, let go, run and get thinner. */
   function lens(dt: number) {
     let n = 0
-    if (ctx.quality === 'high' && dt > 0 && wet > 0 && dice.random() < wet * dt * 5) { drip(1); wet -= 0.12 }
+    if (ctx.quality === 'high' && dt > 0 && wet > 0 && dice.random() < wet * dt * 5) { drip(2); wet -= 0.12 }
     if (wet < 0.02) wet = 0
     for (const d of drips) {
       if (d.r <= 0) continue
