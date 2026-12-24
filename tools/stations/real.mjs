@@ -17,10 +17,12 @@ shots['boiler-shutter'].cam = [3.2, -0.8, 1.6, 1.4]
 const more = (name, id, cam, act) => { shots[name] = { id, cam, act } }
 more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('window-packing-2', 3); s.run(2) })
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
+for (const [i, t] of [0.65, 1.3, 1.95].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, 0.5, 1.6, 1.5], new Function('s', `s.pull('window-packing-2', ${t})`))
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
 for (const id of ['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg']) more(`near-${id}`, id, [1.15, 0.1, 1.55, 1.36], () => {})
+for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) for (const [n, t] of [['hangs', 0], ['falls', 0.4], ['tips', 0.85], ['lies', 1.6]]) more(`plate-${id}-${n}`, id, [2, 0.5, 1.6, 1.1], new Function('s', t ? `s.open('${id}'); s.run(${t})` : ''))
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
@@ -98,6 +100,9 @@ async function work() {
         // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
         buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 90 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
+        // Somebody works at the window, whether the part of the drowned is there or not.
+        pull: (id, seconds) => { const was = Object.getOwnPropertyDescriptor(c.zombies, 'list'), w = c.world.windows.find(x => x.id === id); Object.defineProperty(c.zombies, 'list', { configurable: true, value: [{ id: 1, position: w.outside.clone(), yaw: 0, gait: 'walk', state: 'window', health: 100 }] }); const at = c.scene.getObjectByName(`boards:${id}`).children[0].geometry.getAttribute('position'), still = Float32Array.from(at.array); s.run(seconds); if (was) Object.defineProperty(c.zombies, 'list', was); else delete c.zombies.list
+          c.stations.frame(0, 1); let far = 0; for (let k = 0; k < at.count; k++) far = Math.max(far, Math.hypot(at.getX(k) - still[k * 3], at.getY(k) - still[k * 3 + 1], at.getZ(k) - still[k * 3 + 2])); if (far < 0.025) throw new Error(`nobody pulls at ${id}: ${far.toFixed(3)} m`) },
         drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
       // The player stands where the eye is, so that what follows them is right.
