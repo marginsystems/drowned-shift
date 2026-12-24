@@ -42,7 +42,7 @@ const G = {
   haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.6, g: 0.038, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
   brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 1.116, g: 1.296, b: 1.188, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
   breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 2.88, g: 3.168, b: 3.456, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
-  fog: grain({ life: 9, size: 0.9, grow: 2, r: 2.04, g: 2.28, b: 2.4, a: 0.05, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
+  fog: grain({ life: 9, size: 0.9, grow: 2, r: 2.04, g: 2.28, b: 2.4, a: 0.066, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
   spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 2.496, g: 2.88, b: 3.072, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
   ember: grain({ life: 1.6, size: 0.008, grow: 0.003, r: 10, g: 2.2, b: 0.7, glow: 1, fall: 2.5, drag: 0.9, tile: TILE.glow, soft: 0 }),
   boom: grain({ life: 0.12, size: 1.6, grow: 2.6, r: 16, g: 8, b: 3.4, glow: 1, fall: 0, tile: TILE.flash, soft: 0.1 }),
@@ -264,7 +264,7 @@ export function createFx(ctx: Ctx): CoreFx {
         if (mist > 1) {
           mist = 0; ctx.player.eye(a); dir.set(spread(1), 0, spread(1)).normalize()
           const far = rnd(1.5, 7), hit = ctx.world.ray(a, dir, far + 1.2), d = hit ? hit.distance - 1.2 : far
-          if (d > 0.8) { b.copy(a).addScaledVector(dir, d); b.y = ctx.player.position.y + 0.3; particles.add(b.x, b.y, b.z, spread(0.12), 0.01, spread(0.12), G.fog, rnd(0, TAU)) }
+          if (d > 0.8) { b.copy(a).addScaledVector(dir, d); b.y = ctx.player.position.y + 0.3; particles.add(b.x, b.y, b.z, spread(0.12), 0.01, spread(0.12), G.fog, rnd(0, TAU), ctx.player.position.y) }
         }
         if (sea && dice.random() < 0.1) wet = Math.min(1, wet + 0.25)
       }

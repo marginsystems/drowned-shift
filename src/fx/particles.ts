@@ -53,7 +53,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: `
     attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
-    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;
+    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
     void main(){
       float age=time-i0.w,life=i1.w;
       if(life<=0.||age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -62,7 +62,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       float floorY=i4.w;if(p.y<floorY){p.y=floorY;v*=.05;}
       // No two alike, or a cloud of them fills up to a disc.
       float size=mix(i3.x,i3.y,sqrt(t))*(i5.y>.5||i4.z>0.?1.:.62+.76*fract(sin(i5.w*91.7)*4375.5)),angle=i5.w+i4.y*age;vec2 c=position.xy;
-      vec4 at;
+      vec4 at;vUp=vec2(1.,0.);
       if(i5.y>.5){at=viewMatrix*vec4(p+vec3(c.x,.004,c.y)*size,1.);}
       else{
         at=viewMatrix*vec4(p,1.);
@@ -73,7 +73,12 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
         if(head.z>-.05)head+=(tail-head)*clamp((-.05-head.z)/min(tail.z-head.z,-1e-4),0.,1.);
         vec2 way=tail.xy/min(tail.z,-.05)-head.xy/min(head.z,-.05);
         if(i4.z>0.&&length(way)*-at.z>size*.25){vec2 d=normalize(way);at.xyz=mix(tail,head,c.y*.5+.5);at.xy+=d*c.y*size+vec2(-d.y,d.x)*c.x*size;}
-        else{float s=sin(angle),o=cos(angle);at.xy+=vec2(c.x*o-c.y*s,c.x*s+c.y*o)*size;}
+        else{
+          float s=sin(angle),o=cos(angle);vec2 way=vec2(c.x*o-c.y*s,c.x*s+c.y*o)*size;at.xy+=way;
+          // The floor would cut a big puff in a straight line, so it thins out in the last half metre. The size brings that in
+          // little by little, or smoke that grows would jump.
+          if(i5.x==0.)vUp=vec2((p.y+dot(viewMatrix[1].xy,way)-floorY)*2.,smoothstep(.3,.55,size));
+        }
       }
       gl_Position=projectionMatrix*at;vFogDepth=-at.z;
       vUv=c*.5+.5;vTile=vec2(mod(i4.x,${TILES}.),floor(i4.x/${TILES}.));vGlow=i5.x;vColor=i2;
@@ -82,7 +87,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       vColor.a*=(i5.z>0.?smoothstep(0.,i5.z,t):1.)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
     }`,
     fragmentShader: `
-    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;
+    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;varying vec2 vUp;
     uniform vec3 fogColor;varying float vFogDepth;
     #ifdef FOG_EXP2
     uniform float fogDensity;
@@ -91,7 +96,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     #endif
     void main(){
       vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);// The thin places go first, so a cloud tears open instead of only getting fainter.
-      float a=max(0.,s.a-vOld)/(1.-vOld);a*=a*vColor.a;if(a<.0004)discard;
+      float a=max(0.,s.a-vOld)/(1.-vOld);a*=a*vColor.a*mix(1.,smoothstep(0.,1.,vUp.x),vUp.y);if(a<.0004)discard;
       vec3 c=s.rgb*vColor.rgb*mix(light,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
       #ifdef USE_FOG
       #ifdef FOG_EXP2

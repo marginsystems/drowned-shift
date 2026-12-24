@@ -14,7 +14,7 @@ describe('what answers an event', () => {
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, at, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -48,5 +48,11 @@ describe('what answers an event', () => {
     expect(boiler.bright).toBeLessThan(packing.bright * 0.6); expect(boiler.warm).toBeGreaterThan(2); expect(cold.warm).toBeLessThan(0.8)
     // No brighter than a white sheet in the lamp light of the room, or it seems to glow.
     for (const l of [packing, boiler, cold]) expect(l.bright).toBeLessThan(0.1)
+  })
+  it('tells every puff of mist how high the floor is, or the floor cuts it in a straight line', async () => {
+    const r = await room(); r.at.zone = 'slipway'; r.run(12)
+    const data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, floors: number[] = []
+    for (let o = 0; o < data.array.length; o += data.stride) if (data.array[o + 7]! > 8) floors.push(data.array[o + 19]!) // nothing else lives that long
+    expect(floors.length).toBeGreaterThan(3); expect(new Set(floors)).toEqual(new Set([0]))
   })
 })
