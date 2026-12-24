@@ -5,6 +5,7 @@ import { createAssets } from './core/assets.ts'
 import { createBus } from './core/bus.ts'
 import { createClock } from './core/clock.ts'
 import { createDrift } from './core/drift.ts'
+import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
@@ -25,8 +26,7 @@ const query = new URLSearchParams(location.search)
 // ?check=blind plays without a picture, for the long runs of tools/pilot.mjs.
 const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
-// The scene is drawn into fx's own targets, so smoothing belongs there and not to the canvas.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+const renderer = createRenderer(canvas)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.info.autoReset = false

@@ -181,10 +181,22 @@ async function framed() {
   await outer.close()
 }
 
+/** A browser with hardware acceleration turned off gives no WebGL. The page has to say so, and not stay black. */
+async function refused() {
+  // The refusal is an error, and here the right one. So this page has its own list, and nothing else may be on it.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), wrong = []; watch(page, wrong)
+  await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : get.call(this, kind, ...rest) } })
+  await page.goto(url); const text = page.getByRole('alert'); await text.waitFor({ timeout: 60000 })
+  assert.match(await text.innerText(), /hardware acceleration/)
+  assert.equal(await page.evaluate(() => document.body.dataset.failed), 'graphics')
+  assert.ok(wrong.length); assert.deepEqual(wrong.filter(e => !/Error creating WebGL context/.test(e)), []); await ok('says so when the browser gives no graphics', page)
+  await page.close()
+}
+
 // Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
 // never hides the other.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens), turns(wholeRun, hits, framed)])
+await Promise.all([turns(screens), turns(refused, wholeRun, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')
