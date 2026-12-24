@@ -109,7 +109,13 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       }
     }
     vec3 c;
-    if(jolt>.002){vec2 off=(q-.5)*jolt*.022;c=vec3(texture2D(map,q+off).r,texture2D(map,q).g,texture2D(map,q-off).b);}
+    // A blow smears the picture outwards, a little more for red than for blue. Many small steps, because two or three would stand
+    // beside each other as copies and turn windows and tiles into a rainbow.
+    if(jolt>.002){
+      vec2 off=(q-.5)*jolt*.014;vec3 all=vec3(0.);c=vec3(0.);
+      for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=texture2D(map,q+off*(f*2.-1.)).rgb*w;all+=w;}
+      c/=all;
+    }
     else c=texture2D(map,q).rgb;
     c=max(c,0.)*dim+texture2D(bloom,q).rgb*.05;
     c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
