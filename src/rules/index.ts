@@ -53,6 +53,7 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.emit('scrip', { amount: -amount, total: rules.scrip, reason: 'spend' })
       return true
     },
+    priceOf: perk => tinPrice(perk),
     breakBoard(id, dir) {
       const left = boards.get(id) ?? 0
       if (left <= 0) return 0
