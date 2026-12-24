@@ -29,7 +29,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const body = () => ctx.player as Body
   const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star })
   const models = new Map<WeaponId, Model>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
-  const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3()
+  const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null
@@ -143,17 +143,19 @@ export function createWeapons(ctx: Ctx): Arms {
   function shoot() {
     const g = gun(), { stats: s, feel: f } = g, b = body()
     b.eye(origin); b.look(dir)
-    if (!rig.seen(tip, 'muzzle')) tip.copy(origin).addScaledVector(dir, 0.5)
+    const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch), up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
+    round = round + 1 < f.pattern.length ? round + 1 : f.loop
+    // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
+    rig.kick(s.recoil.yaw * yaw, me.aiming)
+    if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * ctx.settings.shake).applyAxisAngle(UP, turn * 0.8 * ctx.settings.shake).add(origin)
+    else tip.copy(origin).addScaledVector(dir, 0.5)
     ctx.bus.emit('weapon:fire', {
       weapon: s.id, origin: shot.ring().copy(origin), dir: shot.ring().copy(dir), muzzle: shot.ring().copy(tip),
       eject: !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip); else shot.fire(g, origin, dir, cone())
 
-    const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch)
-    round = round + 1 < f.pattern.length ? round + 1 : f.loop
-    b.kick(s.recoil.pitch * pitch * calm, s.recoil.yaw * yaw * calm); b.shake(f.shake, 0.12); b.steady(0.3)
-    rig.kick(s.recoil.yaw * yaw, me.aiming)
+    b.kick(up, turn); b.shake(f.shake, 0.12); b.steady(0.3)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }
