@@ -92,6 +92,12 @@ describe('in the hand', () => {
     return { ...s, run, w: ctx.weapons }
   }
   it('starts a run with the sidearm', async () => { const { w } = await armed(); expect(w.slots).toEqual([{ id: 'sidearm', mag: 9, reserve: 72 }, null]); expect(w.has('sidearm')).toBe(true) })
+  it('keeps the light of the flare in the scene in the menu too, dark, so that no shader is built again at the start of a run', async () => {
+    const { ctx, keys, run, w } = await armed(), light = ctx.scene.getObjectByName('flare light') as THREE.PointLight, seen = () => { for (let o: THREE.Object3D | null = light; o; o = o.parent) if (!o.visible) return false; return true }
+    expect(seen()).toBe(true); expect(light.intensity).toBe(0)
+    w.give('flare'); run(1); keys.tap('fire'); run(STEP * 2); w.frame(STEP, 1); expect(light.intensity).toBeGreaterThan(5)
+    ctx.bus.emit('screen', { screen: 'menu', from: 'pause' }); expect(seen()).toBe(true); expect(light.intensity).toBe(0); expect(ctx.scene.getObjectByName('rounds in flight')!.visible).toBe(false)
+  })
   it('fires in the step of the click, from the eye, at what is in the middle', async () => {
     const { ctx, keys, run, dummies, w } = await armed(), fired: number[] = []
     ctx.bus.on('weapon:fire', e => { fired.push(ctx.now); expect(e.origin.y).toBeCloseTo(1.65, 3) }); keys.press('aim'); run(0.5); expect(w.aiming).toBe(1)

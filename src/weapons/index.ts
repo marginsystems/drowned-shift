@@ -53,8 +53,8 @@ export function createWeapons(ctx: Ctx): Arms {
     get reloading() { return hands.done },
 
     async init() {
-      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; flight.root.visible = on || e.screen === 'over' })
-      ctx.scene.add(rig.root, flight.root)
+      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
+      ctx.scene.add(rig.root, flight.root, flight.glow)
       made = await loadModels(ctx, Object.keys(GUNS))
       for (const id in GUNS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
@@ -153,7 +153,7 @@ export function createWeapons(ctx: Ctx): Arms {
       weapon: s.id, origin: shot.ring().copy(origin), dir: shot.ring().copy(dir), muzzle: shot.ring().copy(tip),
       eject: !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
     })
-    if (f.flight) flight.launch(g, origin, dir, cone(), tip); else shot.fire(g, origin, dir, cone())
+    if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
     b.kick(up, turn); b.shake(f.shake, 0.12); b.steady(0.3)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
