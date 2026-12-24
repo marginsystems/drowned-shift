@@ -2,7 +2,7 @@
 // a frame: two texels a bone, (turn) and (place, size), and after them where the body was hit, in the bind pose. A bone of size 0 pulls its flesh into the joint: that is how a
 // head or a leg goes.
 import * as THREE from 'three'
-import { BONES, nlerp, type Rig } from './motion.ts'
+import { BONES, nlerp, type Rig, long } from './motion.ts'
 import { WOUNDS } from './tuning.ts'
 
 export interface Shown {
@@ -13,7 +13,7 @@ export interface Shown {
   /** WOUNDS times a place on the body in the bind pose, and how wide it is. 0: none. */
   wounds: Float32Array
   /** 0 there .. 1 dissolved. */
-  fade: number; seed: number; wet: number
+  fade: number; seed: number; wet: number; moon: number
 }
 const WIDE = BONES * 2 + WOUNDS
 const VERTEX = /* glsl */`
@@ -79,7 +79,10 @@ export class View {
             float pale = smoothstep(0.1, 0.34, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))); roughnessFactor = mix(max(roughnessFactor, mix(0.4, 0.5, pale)), 0.16, soak * mix(0.8, 0.6, pale)); diffuseColor.rgb *= vTone * (1.0 - (0.22 * vOne.w + 0.12 * soak) * (1.0 - 0.8 * pale)); creep = mix(0.18, 0.6, pale);
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;`)
           // Clouded eyes give light back towards where it came from.
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 6.0); totalEmissiveRadiance += eye * glint * vec3(0.20, 0.24, 0.21) * smoothstep(9.0, 1.5, length(vViewPosition));')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * smoothstep(16.0, 2.0, length(vViewPosition));
+            // Out there the storm is behind them: its light lies on every wet edge, so that they are seen between the planks.
+            if (vOne.y < 0.0) { float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += -vOne.y * vec3(0.30, 0.47, 0.60) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
       }
       mat.customProgramCacheKey = () => 'drowned'
       levels.forEach((l, i) => {
@@ -106,9 +109,9 @@ export class View {
         d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
-      const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = Math.hypot(px, py, pz), front = px * fx + py * fy + pz * fz
+      const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = long(px, py, pz), front = px * fx + py * fy + pz * fz
       const level = Math.min(this.lods - 1, front < -1.2 ? 2 : dist < near ? 0 : dist < near * 2.4 ? 1 : 2), m = this.meshes[z.body][level], g = m.geometry as THREE.InstancedBufferGeometry, i = g.instanceCount++, one = this.inst[z.body][level].array as Float32Array
-      one[i * 4] = s; one[i * 4 + 1] = z.fade; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
+      one[i * 4] = s; one[i * 4 + 1] = z.fade > 0 ? z.fade : -z.moon; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
     }
     if (used) this.map.needsUpdate = true
     this.meshes.forEach((l, b) => l.forEach((m, i) => { const n = (m.geometry as THREE.InstancedBufferGeometry).instanceCount; m.visible = n > 0; if (n) { const a = this.inst[b][i]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } }))
