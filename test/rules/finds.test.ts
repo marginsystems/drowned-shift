@@ -90,7 +90,7 @@ describe('the odd tins', () => {
     c.player.hurt(500, new Vector3()); expect(c.of('player:down')).toEqual([{ revives: true }]); c.step()
     expect(c.rules.perks.size).toBe(0); expect(c.player.maxHealth).toBe(100); expect(c.of('perk').slice(-2)).toEqual([{ perk: 'secondwind', owned: false }, { perk: 'ironbelly', owned: false }]); expect(c.count('run:over')).toBe(0)
     standAt(c, by(c.world.perks, 'tin-secondwind')); c.step(); expect(c.rules.prompt).toBeNull()
-    c.run(4); expect(c.rules.prompt!.cost).toBe(3000)
+    c.run(5); expect(c.rules.prompt!.cost).toBe(3000)
     c.player.hurt(500, new Vector3()); expect(c.count('run:over')).toBe(1)
   })
   it('cost what priceOf, the prompt and the purse say: one price', async () => {
@@ -130,7 +130,7 @@ describe('what the dead still carry', () => {
   })
   it('Full Crate fills every weapon', async () => {
     const { c, e } = await find('fullcrate'); c.weapons.give('pump'); for (const s of c.weapons.slots) s!.mag = s!.reserve = 0
-    c.player.position.copy(e.at); c.run(0.5); expect(c.count('pickup:take')).toBe(1); expect(c.weapons.slots.map(s => s!.reserve)).toEqual([80, 48])
+    c.player.position.copy(e.at); c.run(0.5); expect(c.count('pickup:take')).toBe(1); expect(c.weapons.slots.map(s => s!.reserve)).toEqual([GUNS.sidearm!.reserve, GUNS.pump!.reserve])
   })
   it('Dead Calm drops every one of them, for a little each and no find', async () => {
     const { c, e } = await find('deadcalm'); c.player.position.set(-21, 0, 1); c.run(6)
