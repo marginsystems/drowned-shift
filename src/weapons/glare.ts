@@ -30,7 +30,7 @@ export function createGlare() {
     /** @param at the muzzle as the eye sees it, in the space of the camera. The frame of the shot shows all of it, then it goes. */
     frame(dt: number, at: THREE.Vector3) {
       mesh.position.copy(at); mesh.scale.setScalar(left > 0 ? wide * (1.25 - left * 0.25) : 1e-4)
-      paint.color.setScalar(left * strong * 2.2)
+      paint.color.setScalar(left * strong * 6)
       left *= Math.exp(-dt * GONE); if (left < 0.03) left = 0
     },
   }
