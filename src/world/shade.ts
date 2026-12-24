@@ -40,9 +40,10 @@ function lights(): string {
   for (const [kind, count, at] of [['spot', 'NUM_SPOT_LIGHT_SHADOWS', 'spotLightShadow = spotLightShadows[ i ];'], ['dir', 'NUM_DIR_LIGHT_SHADOWS', 'directionalLightShadow = directionalLightShadows[ i ];']] as const) {
     swap(at, 'wBefore = directLight.color; ' + at)
     const i = s.indexOf(re, s.indexOf(at))
-    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n W_OWN(${kind === 'spot' ? 'wBakedB' : 'wBakedA'})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
+    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${kind === 'spot' ? 'wBakedB' : 'wBakedA'})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
   }
-  return s
+  // Most live lights are off most of the time: a flare, a shot, the lamp of the crane. three.js works out a highlight for each of them all the same.
+  return s.replaceAll(re, `if (directLight.visible) ${re}`)
 }
 
 /** For everything that is not the building. */
