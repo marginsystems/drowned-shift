@@ -12,6 +12,8 @@ export interface Put {
   rot?: V3
   scale?: V3
   color?: THREE.ColorRepresentation
+  /** A decal that is light itself, not paint. */
+  lit?: boolean
   /** Multiplies the colour, for hollows that get little light. */
   shade?: number
   /** Which plank of the wood texture, 0..8. */
@@ -133,7 +135,7 @@ export class Kit {
   private readonly solid: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private readonly decal: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private count = 0
-  add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : 1) }
+  add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? o.lit ? KIND.glow : 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : 1) }
   private take(to: Gathered, kind: number, g: Geo & { k?: number[] }, o: Put, alpha: number): this {
     matrix(o, m4); m3.getNormalMatrix(m4); col.set(o.color ?? 0xffffff).multiplyScalar(o.shade ?? 1)
     const base = to.p.length / 3, flip = m4.determinant() < 0, four = !!g.k

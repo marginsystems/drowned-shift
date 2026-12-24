@@ -1,18 +1,19 @@
 // The staff canteen lockers. One of each row still has a key in it, and behind it is a tin.
 import * as THREE from 'three'
-import type { Ctx, PerkId } from '../contract.ts'
+import type { Ctx, PerkId, World } from '../contract.ts'
+import type { Piece } from './batch.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
-import { anchor, show, wallAt, type Station } from './place.ts'
+import { anchor, clearance, show, wallAt, type Station } from './place.ts'
 
-export interface TinLook { name: string; line: string; color: string; ink: string; glow: number; cost: number }
-/** cost is only what the tag says before rules has a price of its own. */
+export interface TinLook { name: string; line: string; color: string; ink: string; glow: number }
+/** What a tin costs is not here: the cards on its locker ask rules. */
 export const TINS: Record<PerkId, TinLook> = {
-  ironbelly: { name: 'Ironbelly', line: 'Whale & barley stew', color: '#a8321f', ink: '#f3e3bf', glow: 0xff5a30, cost: 2500 },
-  quickhands: { name: 'Quick Hands', line: 'Sprats in mustard', color: '#d39a1e', ink: '#22180a', glow: 0xffc23a, cost: 2000 },
-  sealegs: { name: 'Sea Legs', line: 'Eel in sour brine', color: '#1f7a78', ink: '#eef3df', glow: 0x35e0cf, cost: 1500 },
-  secondwind: { name: 'Second Wind', line: 'Cod liver & rum', color: '#54407f', ink: '#efe6f6', glow: 0xa77bff, cost: 3000 },
+  ironbelly: { name: 'Ironbelly', line: 'Whale & barley stew', color: '#a8321f', ink: '#f3e3bf', glow: 0xff5a30 },
+  quickhands: { name: 'Quick Hands', line: 'Sprats in mustard', color: '#d39a1e', ink: '#22180a', glow: 0xffc23a },
+  sealegs: { name: 'Sea Legs', line: 'Eel in sour brine', color: '#1f7a78', ink: '#eef3df', glow: 0x35e0cf },
+  secondwind: { name: 'Second Wind', line: 'Cod liver & rum', color: '#54407f', ink: '#efe6f6', glow: 0xa77bff },
 }
 /** Seconds: the key, the door, the tin in the hands, and the whole of it. */
 export const EAT = { key: 0.25, door: 0.55, total: 2.3 }
@@ -20,16 +21,16 @@ export const EAT = { key: 0.25, door: 0.55, total: 2.3 }
 /** The label that goes round a tin: a band of colour, a drawn fish or sign and the name. */
 export function label(look: Look, id: PerkId): Rect {
   const t = TINS[id]
-  return look.sheet.picture(`tin:${id}`, 640, 200, (g, w, h) => {
+  return look.sheet.picture(`tin:${id}`, 500, 200, (g, w, h) => {
     g.fillStyle = t.color; g.fillRect(-2, -2, w + 4, h + 4)
     g.fillStyle = t.ink; g.fillRect(0, 14, w, 5); g.fillRect(0, h - 19, w, 5)
     for (const o of [0, w / 2]) {
       g.save(); g.translate(o + w / 4, 0); g.strokeStyle = g.fillStyle = t.ink; g.lineCap = g.lineJoin = 'round'
       emblem(g, id, 0, 66)
-      letters(g, t.name, 0, 146, { size: 34, weight: 0.2, align: 'center', fit: 270 }); letters(g, t.line, 0, 170, { size: 13, weight: 0.13, align: 'center', fit: 250 })
+      letters(g, t.name, 0, 146, { size: 34, weight: 0.2, align: 'center', fit: 215 }); letters(g, t.line, 0, 170, { size: 13, weight: 0.13, align: 'center', fit: 205 })
       g.restore()
     }
-    weather(g, w, h, t.cost)
+    weather(g, w, h, t.name.length * 250)
   })
 }
 function emblem(g: CanvasRenderingContext2D, id: PerkId, x: number, y: number) {
@@ -50,11 +51,13 @@ export function tin(look: Look, id: PerkId, lid = true): Kit {
   return k
 }
 
-interface Locker { perk: PerkId; root: THREE.Group; door: THREE.Object3D; key: THREE.Object3D; tin: THREE.Object3D; open: number; was: number; owned: boolean; since: number }
+type PerkSpot = World['perks'][number]
+interface Locker { spot: PerkSpot; cards: Piece[]; cost: number; perk: PerkId; root: THREE.Group; door: THREE.Object3D; key: THREE.Object3D; tin: THREE.Object3D; open: number; was: number; owned: boolean; since: number }
 export interface Lockers extends Station { open(p: PerkId): boolean; eating: boolean }
 
 export function createLockers(ctx: Ctx, look: Look): Lockers {
   const lockers: Locker[] = [], W = 0.36, H = 1.82, D = 0.46, base = 0.12
+  const faces = [...'0123456789 '].map(n => card(look, n))
   for (const spot of ctx.world.perks) {
     const root = anchor(spot, `tin:${spot.id}`), z = Math.max(wallAt(ctx.world, spot, 0, 1), wallAt(ctx.world, spot, 0.5, 1)), body = new Kit(), t = TINS[spot.perk], grey = [0x6d8f88, 0x5f857e, 0x79928a], glow = new THREE.Color(t.glow), k = spot.perk.length
     const front = z + D
@@ -80,16 +83,19 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     const leaf = new Kit(); lockerDoor(leaf, W / 2, 0, 0, W, H, grey[1], k, true)
     const pic = look.sheet.picture(`locker:${spot.perk}`, 256, 192, (g, w, h) => {
       g.fillStyle = t.color; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = t.ink; g.lineCap = g.lineJoin = 'round'; g.lineWidth = 4; g.strokeRect(9, 9, w - 18, h - 18)
-      emblem(g, spot.perk, w / 2, 52); letters(g, t.name, w / 2, 118, { size: 27, weight: 0.19, align: 'center', fit: w - 40 }); letters(g, String(t.cost), w / 2, 166, { size: 34, weight: 0.2, align: 'center', hand: 0.6 }); weather(g, w, h, k)
+      g.save(); g.translate(w / 2, 74); g.scale(1.25, 1.25); emblem(g, spot.perk, 0, 0); g.restore(); letters(g, t.name, w / 2, 160, { size: 33, weight: 0.2, align: 'center', fit: w - 40 }); weather(g, w, h, k)
     })
-    leaf.add('sign', picture(0.25, 0.1875, pic), { at: [W / 2, 1.02, 0.017] })
-    const door = leaf.mesh(look, 'locker-door'); door.position.set(-W / 2, base, front); root.add(door)
+    leaf.add('sign', picture(0.25, 0.1875, pic), { at: [W / 2, 1.05, 0.017] }).rod('bright', 0.0025, 0.25, { at: [W / 2 - 0.026, 0.934, 0.022], rot: [0, 0, Math.PI / 2], seg: 6 })
+    const door = leaf.mesh(look, 'locker-door', { at: [W / 2, 1.5, 0.3], color: new THREE.Color(t.glow).lerp(new THREE.Color(0xffffff), 0.45), power: 0.16 }); door.position.set(-W / 2, base, front); root.add(door)
     const kk = new Kit(); kk.rod('brass', 0.0035, 0.05, { rot: [Math.PI / 2, 0, 0] }).add('brass', lathe([[0.011, -0.0025], [0.02, -0.0025], [0.02, 0.0025], [0.011, 0.0025], [0.011, -0.0025]], 16), { at: [0, 0, 0.042], rot: [0, 0, Math.PI / 2] })
-    kk.add('steel', pipe([[0, 0, 0.056], [0, -0.03, 0.06], [0, -0.05, 0.058]], 0.0015, 5)).add('sign', lathe([[0, -0.0012], [0.019, -0.0012], [0.019, 0.0012], [0, 0.0012]], 16), { at: [0, -0.066, 0.058], rot: [Math.PI / 2, 0, 0], color: 0x000000 })
+    kk.add('steel', pipe([[0, 0, 0.056], [0, -0.03, 0.06], [0, -0.05, 0.058]], 0.0015, 5)).add('plain', lathe([[0, -0.0012], [0.019, -0.0012], [0.019, 0.0012], [0, 0.0012]], 16), { at: [0, -0.066, 0.058], rot: [Math.PI / 2, 0, 0], color: t.color, rough: 0.5 })
     const key = kk.mesh(look, 'locker-key'); key.position.set(W - 0.055, 0.93, 0.022); door.add(key)
+    // The price hangs under it: five number cards on a rail, each with ten faces and an empty one.
+    const cards = Array.from({ length: 5 }, (_, i) => { const o = new THREE.Object3D(); o.name = 'locker-card'; o.position.set(W / 2 - 0.026 + (i - 2) * 0.0485, 0.934, 0.0235); o.rotation.z = jitter(k * 5 + i) * 0.09; door.add(o); return look.solid.add(o, ...faces) })
+    spill(look, spot, front, t.glow, ctx.world, root)
     const can = tin(look, spot.perk).mesh(look, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.326, z + D * 0.55); can.rotation.y = 1.9; root.add(can)
     show(look, root)
-    lockers.push({ perk: spot.perk, root, door, key, tin: can, open: 0, was: 0, owned: false, since: -1 })
+    lockers.push({ spot, cards, cost: 0, perk: spot.perk, root, door, key, tin: can, open: 0, was: 0, owned: false, since: -1 })
   }
   // The short moment in the hands: the tin comes up, the key winds its lid off, it is tipped and gone.
   const hand = new THREE.Group(); hand.name = 'stations:eat'; hand.visible = false; look.root.add(hand)
@@ -108,9 +114,10 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
   ctx.bus.on('player:down', e => { if (!e.revives) stop() })
   return {
     open: p => lockers.some(l => l.perk === p && l.open > 0.5), get eating() { return eat >= 0 },
-    reset() { stop(); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; put(l, l.open) } },
+    reset() { stop(); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; price(l, -1); price(l, asked(l)); put(l, l.open) } },
     step(dt) {
       for (const l of lockers) {
+        price(l, asked(l))
         const own = ctx.rules.perks.has(l.perk)
         if (own !== l.owned) { l.owned = own; l.since = own ? 0 : -1 }
         if (l.since >= 0) l.since += dt
@@ -133,11 +140,48 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       }
     },
   }
+  /** What rules asks for this tin now, or -1 while nobody says: then the hooks are empty. */
+  function asked(l: Locker): number { const { rules } = ctx, p = rules.prompt; return rules.priceOf?.(l.perk) ?? (p?.kind === 'perk' && p.id === l.spot.id ? p.cost : -1) }
+  function price(l: Locker, cost: number) {
+    if (l.cost === cost) return
+    l.cost = cost; const digits = (cost < 0 ? '' : String(Math.min(cost, 99999))).padStart(5); l.cards.forEach((c, i) => look.solid.turn(c, digits[i] === ' ' ? 10 : +digits[i]))
+  }
   function put(l: Locker, k: number) {
     const turn = l.since < 0 ? 0 : smooth(l.since, 0, EAT.key)
     l.key.rotation.z = -turn * Math.PI / 2; l.door.rotation.y = -k * 1.95
     l.tin.visible = !(l.since > EAT.key + EAT.door * 0.75)
   }
+}
+/** An enamel card with a number, 46 by 62 mm, that hangs from its hole. A blank is no card at all, only its hook. */
+function card(look: Look, n: string): THREE.BufferGeometry {
+  const k = new Kit(); k.add('bright', pipe([[0, 0.004, 0], [0, 0, 0.004], [0, -0.006, 0.002]], 0.0012, 4))
+  if (n !== ' ') k.box('plain', 0.047, 0.063, 0.0016, { at: [0, -0.034, 0], color: 0xd9d0b8, bevel: 0.0004 }).add('sign', picture(0.046, 0.062, look.sheet.picture(`card:${n}`, 64, 86, (g, w, h) => {
+    g.fillStyle = '#e4dcc4'; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = '#1b1c1c'; g.lineWidth = 2.5; g.strokeRect(5, 5, w - 10, h - 10); g.beginPath(); g.arc(w / 2, 11, 3, 0, 7); g.fill()
+    letters(g, n, w / 2, 74, { size: 52, weight: 0.21, align: 'center' }); weather(g, w, h, +n * 31 + 5)
+  })), { at: [0, -0.034, 0.0012] })
+  return k.geometry({ at: [0, 0.57, 0.28], color: 0xfff2dc, power: 0.16 })
+}
+/** Metres: where the strip light hangs before the slots, the lowest and the highest slot, how far the light is seen to reach. */
+export const SPILL = { lamp: 1.85, gap: 0.115, low: 1.545, high: 1.79, slots: 8, reach: 2.3, wide: 1.25 } as const
+/** The strip light falls out through the slots and lies on the floor in stripes, each further away and wider than the one before. */
+function spill(look: Look, spot: PerkSpot, front: number, color: number, world: World, root: THREE.Object3D) {
+  // Only as far as there is flat floor and nothing stands on it.
+  let far = clearance(world, spot, [0, 0.3, front + 0.05], [0, 0, 1], SPILL.reach)
+  for (let z = 0.3; z < far; z += 0.2) for (const x of [-0.4, 0, 0.4]) if (Math.abs(clearance(world, spot, [x, 0.5, front + z], [0, -1, 0], 1) - 0.5) > 0.03) far = Math.min(far, z - 0.2)
+  if (far < 0.5) return
+  const r = look.sheet.picture('spill', 128, 160, (g, w, h) => {
+    const lands = (y: number) => y / ((SPILL.lamp - y) / SPILL.gap), step = (SPILL.high - SPILL.low) / SPILL.slots
+    for (let y = 0; y < h; y++) {
+      const z = (y + 0.5) / h * SPILL.reach; let sum = 0
+      for (let i = 0; i < SPILL.slots; i++) { const a = lands(SPILL.low + i * step), b = lands(SPILL.low + (i + 0.62) * step), soft = 0.018 + 0.03 * z; sum += clamp((z - a) / soft + 0.5) * clamp((b - z) / soft + 0.5) }
+      const strong = sum * (0.35 + 0.65 * Math.min(1, (0.62 / z) ** 1.6)) * clamp((SPILL.reach - z) / 0.5), half = w * (0.16 + 0.3 * z / SPILL.reach), side = g.createLinearGradient(w / 2 - half, 0, w / 2 + half, 0)
+      for (const [at, a] of [[0, 0], [0.22, 0.75], [0.5, 1], [0.78, 0.75], [1, 0]]) side.addColorStop(at, `rgba(255,255,255,${(a * strong).toFixed(3)})`)
+      g.fillStyle = side; g.fillRect(0, y, w, 1)
+    }
+  })
+  // Foot of the picture at the far end: v runs from there to the locker.
+  const k = new Kit(); k.add('decal', picture(SPILL.wide, far, { ...r, v0: r.v1 - (r.v1 - r.v0) * far / SPILL.reach }), { at: [0, 0.006, front + far / 2], rot: [-Math.PI / 2, 0, 0], color, shade: 0.42, lit: true })
+  root.add(k.mesh(look, 'locker-spill'))
 }
 /** One dented door: two rows of louvres, a latch, a number. Its hinge is on the left at x - w / 2. */
 function lockerDoor(k: Kit, x: number, y: number, z: number, w: number, h: number, color: number, seed: number, lit: boolean) {

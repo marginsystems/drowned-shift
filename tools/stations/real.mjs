@@ -28,12 +28,32 @@ for (const id of ['crane-dock', 'crane-cold', 'crane-boiler']) {
 }
 more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { seconds: 3.5 }); s.run(3) })
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
+more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
 more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
+for (const [i, t] of [0.35, 0.66, 0.9].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
+for (const [i, t] of [1.0, 1.45, 1.75].entries()) more(`eat-${i + 1}`, 'tin-quickhands', [1.6, 0.2, 1.65, 1.5], new Function('s', `s.perk('quickhands'); s.run(${t})`))
+// From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
+for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
 more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
 const browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
+// Stands before everything that has a price and compares what is on it with what rules asks.
+async function prices() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 200 } }); watch(page, bad)
+  await page.goto('http://localhost:5232/?check&seed=7&quality=low'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  const list = await page.evaluate(() => {
+    const g = window.__shift, c = g.ctx, w = c.world, out = []; g.hold(); g.start(7); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
+    const see = (p, high, far) => { const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, q = c.player.position; for (let i = 0; i < 6; i++) { q.set(p.position.x + f.x * far, p.position.y, p.position.z + f.z * far); c.player.yaw = Math.atan2(f.x, f.z); c.player.pitch = Math.atan2(high - 1.65, far); c.player.velocity?.set(0, 0, 0); g.run(1 / 30, 30) } return c.rules.prompt }
+    for (const p of w.perks) { const ask = see(p, 1.2, 1.3), root = c.scene.getObjectByName(`tin:${p.id}`), n = []; for (const k of c.stations.look.solid.placed) if (k.o.name === 'locker-card' && k.o.parent.parent === root) n.push(k.form > 9 ? '' : k.form); out.push([p.id, n.join(''), ask?.kind, ask?.cost]) }
+    for (const p of w.doors) { const ask = see(p, 1.2, 1.4); out.push([p.id, p.cost, ask?.kind, ask?.cost]) }
+    for (const p of w.wallWeapons) { const ask = see(p, 1.5, 1.2); out.push([p.id, c.weapons.stats[p.weapon].cost, ask?.kind, ask?.cost]) }
+    return out
+  })
+  for (const [id, sign, kind, ask] of list) { const ok = +sign === ask; if (!ok) bad.push(`${id} says ${sign}, rules asks ${ask} (${kind})`); console.log(id.padEnd(16), String(sign).padEnd(6), ok ? 'as rules asks' : `BUT RULES ASKS ${ask}`) }
+  await page.close()
+}
 async function work() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
   await page.goto(`http://localhost:5232/?check&seed=7${process.env.LOW ? '&quality=low' : ''}`)
@@ -42,17 +62,28 @@ async function work() {
     const [name, { id, cam, act }] = next
     const info = await page.evaluate(([id, cam, act]) => {
       const g = window.__shift, c = g.ctx, w = c.world, r = c.rules
-      g.hold(); g.start(7)
+      g.hold(); c.input.bot = null; g.start(7)
       // Nobody comes: the pictures are about the stations.
       c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
       const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
       const p = spot(id); if (!p) throw new Error(`the map has no spot ${id}`)
-      const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, [out, side, eye, look] = cam
+      const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
+      if (out === 10) {
+        const from = new V(at.x, at.y + 1.5, at.z).addScaledVector(new V(f.x, 0, f.z), 0.3); let best = 0
+        for (let a = -0.9; a <= 0.91; a += 0.1) {
+          const d = new V(f.x * Math.cos(a) - f.z * Math.sin(a), 0, f.z * Math.cos(a) + f.x * Math.sin(a)), h = Math.min(10, (w.ray(from, d, 11)?.distance ?? 11) - 0.4)
+          const eyes = from.clone().addScaledVector(d, h), floor = w.ray(eyes, new V(0, -1, 0), 4)?.distance ?? 9
+          if (h > best + 0.3 && w.zoneAt(eyes) && Math.abs(floor - 1.5) < 0.1) { best = h; out = h * Math.cos(a) + 0.3; side = h * Math.sin(a) }
+        }
+        if (!best) throw new Error(`nowhere to stand in front of ${id}`)
+      }
       const s = {
-        spot, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
+        spot, price: (p, n) => { const ask = r.priceOf; r.priceOf = q => q === p ? n : ask(q) }, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
         boards: (i, n) => r.boards.set(i, n), tear: i => { r.boards.set(i, r.boards.get(i) - 1); c.bus.emit('board:tear', { window: i, left: r.boards.get(i), at: spot(i).position }) },
         open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
+        // Use is held as a player holds it, and still is in the picture. The real rules count.
+        nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         drop: (n, pickup, x) => { const q = at.clone(); q.x += x - f.x * 0; q.z += -2.6; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
@@ -66,5 +97,5 @@ async function work() {
     await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
   }
 }
-try { await Promise.all([work(), work(), work()]); console.log([...new Set(bad)].join('\n') || 'no errors') } finally { await browser.close(); await server.close() }
+try { if (!only.length || only.includes('prices')) await prices(); await Promise.all([work(), work(), work()]); console.log([...new Set(bad)].join('\n') || 'no errors') } finally { await browser.close(); await server.close() }
 process.exit(bad.length ? 1 : 0)

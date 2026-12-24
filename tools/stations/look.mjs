@@ -30,6 +30,8 @@ const shots = {
   'crane-roll': [[-4.4, 1.65, 3.6, 0, -0.25], s => { s.fake.crate('lift', { seconds: 3.2 }); s.play(3.2); s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 }); s.play(1.6) }],
   'crane-offer': [[-4.4, 1.65, 3.6, 0, -0.25], s => { s.fake.crate('lift', { seconds: 3.2 }); s.play(3.2); s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 }); s.play(3.4); s.fake.crate('offer', { weapon: 'pump', seconds: 9 }); s.play(1) }],
   'crane-drowned': [[-4.4, 1.65, 3.6, 0, -0.25], s => { s.fake.crate('lift', { seconds: 3.2 }); s.play(3.2); s.fake.crate('roll', { seconds: 3.4 }); s.play(3) }],
+  'lockers-spill': [[6.6, 1.65, -3.2, -P / 2 + 0.05, -0.28], () => {}],
+  'lockers-near': [[10.2, 1.3, -4.3, -P / 2 + 0.15, -0.15], () => {}],
   'crane-away': [[-5, 1.65, 5, 0, 0.05], s => { s.fake.crate('move', { seconds: 6, at: s.fake.ctx.world.crates[1].position }); s.play(1.6) }],
   pickups: [[0, 1.65, 2.2, 0, -0.25], s => { s.buttons.pickups(); s.play(2) }],
 }
