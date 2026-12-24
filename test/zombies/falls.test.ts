@@ -1,0 +1,64 @@
+// Falling, getting up, crawling, and sets of clips that lack something.
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { B, castOf, type Cast, type ClipFile } from '../../src/zombies/motion.ts'
+import { plainCast } from '../../src/zombies/fallback.ts'
+import type { Drowned } from '../../src/zombies/sim.ts'
+import { makeLevel, type Box } from './level.ts'
+import { captured, files, mulberry, stage } from './stage.ts'
+
+const LEVEL: Box[] = makeLevel().boxes
+
+type Stage = ReturnType<typeof stage>
+function hunter(o: Parameters<typeof stage>[0] = {}) { const s = stage({ boards: 0, ...o }); s.spawn('w1'); const z = s.sim.list[0]; for (let i = 0; i < 6000 && z.state !== 'chase'; i++) s.step(); s.run(0.8); expect(z.alive).toBe(true); return { s, z } }
+/** A shot at a bone from a side of the world. */
+function shoot(s: Stage, z: Drowned, bone: number, from: THREE.Vector3, damage: number, push: number) {
+  const at = new THREE.Vector3(z.wp[bone * 3], z.wp[bone * 3 + 1], z.wp[bone * 3 + 2]), o = at.clone().addScaledVector(from, 2).add(new THREE.Vector3(0, 0.02, 0)), dir = at.clone().sub(o).normalize(), hit = s.sim.ray(o, dir, 5).find(h => h.id === z.id)
+  expect(hit).toBeTruthy(); s.sim.damage(hit!, damage, { weapon: 'sidearm', dir, push, by: 'gun' }); return hit!.part
+}
+const inWall = (x: number, y: number, z: number) => LEVEL.some(b => b.kind !== 'floor' && x > b.x0 + 0.02 && x < b.x1 - 0.02 && y > b.y0 + 0.02 && y < b.y1 - 0.02 && z > b.z0 + 0.02 && z < b.z1 - 0.02)
+const CHAINS = [[B.armL, B.foreL], [B.foreL, B.handL], [B.armR, B.foreR], [B.foreR, B.handR], [B.thighL, B.calfL], [B.calfL, B.footL], [B.thighR, B.calfR], [B.calfR, B.footR]]
+
+describe('falls', () => {
+  it.each([[0, 1], [0, -1], [1, 0], [-1, 0]])('goes away from a shot from %i, %i, keeps its bones and lies still', (x, w) => {
+    const { s, z } = hunter(), from = new THREE.Vector3(x, 0, w), start = [z.wp[B.spine3 * 3], z.wp[B.spine3 * 3 + 2]], rest = files().rig.bodies[z.body].rest; shoot(s, z, B.spine3, from, 1000, 5)
+    let worst = 0, walls = 0; s.run(4, () => { for (const [a, b] of CHAINS) { const d = Math.hypot(z.wp[a * 3] - z.wp[b * 3], z.wp[a * 3 + 1] - z.wp[b * 3 + 1], z.wp[a * 3 + 2] - z.wp[b * 3 + 2]), l = Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]) * z.size; worst = Math.max(worst, Math.abs(d / l - 1)) } for (let b = 0; b < 23; b++) if (inWall(z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2])) walls++ })
+    const gone = (z.wp[B.spine3 * 3] - start[0]) * -x + (z.wp[B.spine3 * 3 + 2] - start[1]) * -w
+    expect(gone).toBeGreaterThan(0.25); expect(worst).toBeLessThan(0.06); expect(walls).toBe(0); expect(z.wp[B.spine3 * 3 + 1]).toBeLessThan(0.45); expect(z.wp[B.head * 3 + 1]).toBeLessThan(0.45)
+    const before = z.wp.slice(); s.run(0.5); let moved = 0; for (let i = 0; i < before.length; i++) moved = Math.max(moved, Math.abs(before[i] - z.wp[i])); expect(moved).toBeLessThan(0.01)
+  })
+  it('forty in all corners: no joint in a wall, none under the floor', () => {
+    const s = stage({ seed: 5, walk: true, boards: 0 }), rnd = mulberry(9), wins = s.world.windows; let dead = 0, inside = 0, under = 0, seen = 0
+    for (let i = 0; i < 60 * 150 && dead < 40; i++) {
+      if (s.sim.alive < 14 && i % 40 === 0) s.spawn(wins[(i / 40) % wins.length].id, 'run'); s.step()
+      if (i % 90 === 0) { const z = s.sim.list.find(a => a.state === 'chase' || a.state === 'attack'); if (z) { const a = rnd() * 6.283, h = { id: z.id, part: 'torso' as const, point: new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11]), normal: new THREE.Vector3(0, 1, 0), distance: 1 }; s.sim.damage(h, 1000, { weapon: 'x', dir: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), push: 2 + rnd() * 7, by: 'gun' }); dead++ } }
+      for (const z of s.sim.list) if (z.state === 'dying') for (let b = 0; b < 23; b++) { seen++; const y = z.wp[b * 3 + 1]; if (inWall(z.wp[b * 3], y, z.wp[b * 3 + 2])) inside++; if (y < -0.06 && z.position.y > -0.1) under++ }
+    }
+    expect(dead).toBe(40); expect(inside / seen).toBeLessThan(0.004); expect(under / seen).toBeLessThan(0.002)
+  })
+  it.each(captured ? [false, true] : [false])('a hard blow that does not kill throws it down, and it gets up and hunts on (captured: %s)', own => {
+    for (const from of [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)]) {
+      const { s, z } = hunter({ captured: own }); shoot(s, z, B.spine3, from, 30, 8); s.run(0.9); expect(z.state).toBe('stagger'); expect(z.wp[B.spine3 * 3 + 1]).toBeLessThan(0.6)
+      let jump = 0; const last = z.wp.slice(); s.run(9, () => { if (z.state === 'stagger') for (let b = 0; b < 23; b++) jump = Math.max(jump, Math.hypot(z.wp[b * 3] - last[b * 3], z.wp[b * 3 + 1] - last[b * 3 + 1], z.wp[b * 3 + 2] - last[b * 3 + 2])); last.set(z.wp) })
+      expect(jump).toBeLessThan(0.3); expect(z.state).not.toBe('stagger'); expect(z.wp[B.head * 3 + 1]).toBeGreaterThan(1.1)
+    }
+  })
+  it('without a leg it crawls on, and still gets to the player', () => {
+    const { s, z } = hunter(); expect(shoot(s, z, B.calfL, new THREE.Vector3(0, 0, 1), 60, 2)).toBe('leg'); expect(z.gait).toBe('crawl'); expect(z.gone[B.calfL] + z.gone[B.footL]).toBe(2)
+    for (let i = 0; i < 60 * 60 && !s.stats.hurt; i++) s.step(); expect(s.stats.hurt).toBeGreaterThan(0); expect(z.wp[B.head * 3 + 1]).toBeLessThan(1)
+  })
+  it('keeps the place of a hit on the body', () => {
+    const { s, z } = hunter(); const from = new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11] + 2), hit = s.sim.ray(from, new THREE.Vector3(0, 0, -1), 5)[0]; s.sim.damage(hit, 10, { weapon: 'x', dir: new THREE.Vector3(0, 0, -1), push: 1, by: 'gun' })
+    const { rig } = files(), rest = rig.bodies[z.body].rest, w = z.wounds; let near = 9; for (let b = 0; b < 23; b++) near = Math.min(near, Math.abs(Math.hypot(w[0] - rest[b * 3], w[1] - rest[b * 3 + 1], w[2] - rest[b * 3 + 2]) - Math.hypot(hit.point.x - z.wp[b * 3], hit.point.y - z.wp[b * 3 + 1], hit.point.z - z.wp[b * 3 + 2]) / z.size))
+    expect(w[3]).toBeGreaterThan(0.01); expect(near).toBeLessThan(0.002); expect(z.wounds[7]).toBe(0)
+  })
+})
+describe('which clip plays which part', () => {
+  const { clips, cast } = files(false, captured)
+  it('names only clips that are there', () => { const walk = (o: unknown): void => { if (typeof o === 'string') expect(clips.has(o), o).toBe(true); else if (o && typeof o === 'object') Object.values(o).forEach(v => { if (typeof v !== 'number') walk(v) }) }; walk(cast); walk(castOf(plainCast, undefined, clips)) })
+  it('fills in what a set leaves out or names wrongly', () => {
+    const c = castOf(cast, { walk: ['nothing', 'walk_limp'], run: ['nothing'], blow: { walk: [{ clip: 'nothing', hit: 1, end: 2 }] } as Cast['blow'], climb: { up: 'climb', over: 'nothing' } }, clips)
+    expect(c.walk).toEqual(['walk_limp']); expect(c.run).toEqual(cast.run); expect(c.blow).toEqual(cast.blow); expect(c.climb).toEqual(cast.climb); expect(c.death).toEqual(cast.death)
+    expect(castOf(plainCast, (JSON.parse('{}') as ClipFile).cast, clips)).toEqual(plainCast)
+  })
+})

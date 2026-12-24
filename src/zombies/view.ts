@@ -1,0 +1,113 @@
+// Draws every body with one call for each body and level of detail. The bones come from a texture that the CPU fills once
+// a frame: two texels a bone, (turn) and (place, size), and after them where the body was hit, in the bind pose. A bone of size 0 pulls its flesh into the joint: that is how a
+// head or a leg goes.
+import * as THREE from 'three'
+import { BONES, nlerp, type Rig } from './motion.ts'
+import { WOUNDS } from './tuning.ts'
+
+export interface Shown {
+  /** Which body, or -1 for an empty slot. */
+  body: number
+  wq: Float32Array; wp: Float32Array; pq: Float32Array; pp: Float32Array
+  size: number; gone: Float32Array
+  /** WOUNDS times a place on the body in the bind pose, and how wide it is. 0: none. */
+  wounds: Float32Array
+  /** 0 there .. 1 dissolved. */
+  fade: number; seed: number; wet: number
+}
+const WIDE = BONES * 2 + WOUNDS
+const VERTEX = /* glsl */`
+uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump;
+vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void pose(inout vec3 p, inout vec3 n) {
+  vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
+  for (int i = 0; i < 4; i++) { float w = boneBy[i]; if (w <= 0.0) continue; int c = int(boneAt[i] + 0.5) * 2; vec4 q = texelFetch(boneMap, ivec2(c, row), 0), t = texelFetch(boneMap, ivec2(c + 1, row), 0); sp += w * (spin(q, p * t.w) + t.xyz); sn += w * spin(q, n); if (t.w < 0.01) vStump += w; }
+  p = sp; n = sn;
+}`
+const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
+  
+  .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal; pose(posed, posedN);\nvec3 objectNormal = posedN;')
+  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = one; vBind = position;')
+const NOISE = /* glsl */`
+varying vec4 vOne; varying vec3 vBind; varying float vStump;
+float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float lump(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y), mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z); }`
+// Holes with a wet rim, and what runs down from them. raw: how much of it is open flesh here.
+const HURT = /* glsl */`
+uniform highp sampler2D boneMap;
+vec2 hurt() {
+  float raw = smoothstep(0.02, 0.35, vStump), stain = smoothstep(0.0, 0.05, vStump); int row = int(vOne.x + 0.5);
+  float rough = lump(vBind * 60.0) - 0.5, thin = lump(vec3(vBind.x * 55.0, vBind.y * 7.0, vBind.z * 55.0));
+  for (int i = 0; i < ${WOUNDS}; i++) {
+    vec4 w = texelFetch(boneMap, ivec2(${BONES * 2} + i, row), 0); if (w.w <= 0.0) continue; vec3 d = vBind - w.xyz; float l = length(d) + rough * w.w * 0.9;
+    raw = max(raw, 1.0 - smoothstep(w.w * 0.55, w.w * 0.95, l)); stain = max(stain, 0.85 * (1.0 - smoothstep(w.w * 0.9, w.w * 2.6, l)));
+    float side = length(d.xz), under = -d.y; stain = max(stain, step(0.0, under) * smoothstep(0.42, 0.6, thin) * (1.0 - smoothstep(w.w * 0.5, w.w * 1.5, side)) * (1.0 - smoothstep(0.1, 0.42, under)));
+  }
+  return vec2(raw, stain);
+}`
+const DISSOLVE = 'if (vOne.y > 0.0 && lump(vBind * 34.0) * 0.8 + lump(vBind * 9.0) * 0.2 < vOne.y * 1.05) discard;'
+
+export class View {
+  group = new THREE.Group()
+  private data: Float32Array; private map: THREE.DataTexture; private meshes: THREE.Mesh[][] = []; private inst: THREE.InstancedBufferAttribute[][] = []
+  private join = new Uint8Array(BONES); private rows: number; private centre = new THREE.Vector3(); private lods: number
+  readonly mats: THREE.MeshStandardMaterial[] = []
+  constructor(private rig: Rig, bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], slots: number) {
+    this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.data = new Float32Array(WIDE * 4 * slots)
+    this.map = new THREE.DataTexture(this.data, WIDE, slots, THREE.RGBAFormat, THREE.FloatType); this.map.minFilter = this.map.magFilter = THREE.NearestFilter; this.map.needsUpdate = true
+    const bones = { value: this.map }; this.group.name = 'drowned'
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), far = new THREE.MeshDistanceMaterial()
+    for (const m of [depth, far]) { m.onBeforeCompile = s => { s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, false); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>') }; m.customProgramCacheKey = () => 'drowned-shadow' }
+    bodies.forEach((levels, b) => {
+      this.meshes.push([]); this.inst.push([]); const mat = levels[0].material; this.mats.push(mat)
+      mat.onBeforeCompile = s => {
+        s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, true)
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + HURT).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+          // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            #ifdef USE_ROUGHNESSMAP
+              float eye = texelRoughness.b;
+            #else
+              float eye = 0.0;
+            #endif
+            float run = lump(vec3(vBind.x * 46.0, vBind.y * 5.0 + vOne.z * 0.55, vBind.z * 46.0)); float soak = vOne.w * smoothstep(0.42, 0.7, run);
+            roughnessFactor = mix(roughnessFactor, 0.13, soak * 0.8); diffuseColor.rgb *= 1.0 - 0.38 * vOne.w - 0.12 * soak;
+            vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;`)
+          // Clouded eyes give light back towards where it came from.
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 6.0); totalEmissiveRadiance += eye * glint * vec3(0.20, 0.24, 0.21) * smoothstep(9.0, 1.5, length(vViewPosition));')
+      }
+      mat.customProgramCacheKey = () => 'drowned'
+      levels.forEach((l, i) => {
+        const g = new THREE.InstancedBufferGeometry(); g.index = l.geometry.index; const at = l.geometry.attributes
+        g.setAttribute('position', at.position); g.setAttribute('normal', at.normal); g.setAttribute('uv', at.uv); g.setAttribute('boneAt', at.skinIndex); g.setAttribute('boneBy', at.skinWeight)
+        const one = new THREE.InstancedBufferAttribute(new Float32Array(slots * 4), 4); one.setUsage(THREE.DynamicDrawUsage); g.setAttribute('one', one); g.instanceCount = 0
+        const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = depth; m.customDistanceMaterial = far; m.name = `drowned-${b}-${i}`; m.visible = false
+        this.group.add(m); this.meshes[b].push(m); this.inst[b].push(one)
+      })
+    })
+  }
+  /** alpha: how far between the last two steps. near: distance in metres to which the best level is used. */
+  frame(list: readonly Shown[], alpha: number, camera: THREE.Camera, near: number, now: number, gore = true) {
+    const d = this.data, bodies = this.rig.bodies, par = this.rig.parent, join = this.join; for (const m of this.meshes) for (const l of m) (l.geometry as THREE.InstancedBufferGeometry).instanceCount = 0
+    const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], fx = -e[8], fy = -e[9], fz = -e[10]; let used = 0
+    for (let s = 0; s < list.length && s < this.rows; s++) {
+      const z = list[s]; if (z.body < 0) continue
+      const rest = bodies[z.body].rest, row = s * WIDE * 4, sz = z.size; used = s + 1
+      for (let b = 0; b < BONES; b++) {
+        const o = row + b * 8, q = b * 4, v = b * 3; nlerp(z.pq, q, z.wq, q, alpha, d, o)
+        const g = gore ? sz * (1 - z.gone[b]) : sz, qx = d[o], qy = d[o + 1], qz = d[o + 2], qw = d[o + 3], x = rest[v] * g, y = rest[v + 1] * g, w = rest[v + 2] * g, tx = 2 * (qy * w - qz * y), ty = 2 * (qz * x - qx * w), tz = 2 * (qx * y - qy * x)
+        // All that is lost goes to one joint, the one where it came off.
+        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3
+        d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
+      }
+      const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
+      const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = Math.hypot(px, py, pz), front = px * fx + py * fy + pz * fz
+      const level = Math.min(this.lods - 1, front < -1.2 ? 2 : dist < near ? 0 : dist < near * 2.4 ? 1 : 2), m = this.meshes[z.body][level], g = m.geometry as THREE.InstancedBufferGeometry, i = g.instanceCount++, one = this.inst[z.body][level].array as Float32Array
+      one[i * 4] = s; one[i * 4 + 1] = z.fade; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = z.wet
+    }
+    if (used) this.map.needsUpdate = true
+    this.meshes.forEach((l, b) => l.forEach((m, i) => { const n = (m.geometry as THREE.InstancedBufferGeometry).instanceCount; m.visible = n > 0; if (n) { const a = this.inst[b][i]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } }))
+    void this.centre
+  }
+}

@@ -1,5 +1,160 @@
-// Stub: does nothing. The owner of this part replaces it. See src/contract.ts.
-import type { Ctx, Sound } from '../contract.ts'
-export function createSound(_ctx: Ctx): Sound {
-  return { init: async () => {}, reset() {}, step() {}, frame() {}, wake() {}, setVolume() {} }
+// The sound of the cannery. It listens to the bus, reads the context, and nobody else plays anything. Nothing exists
+// before the first click; all of it is made in the browser (make/), balanced in one table (cues.ts) and mixed in mixer.ts.
+import * as THREE from 'three'
+import type { Ctx, Events, Screen, Sound, WeaponId } from '../contract.ts'
+import { Air } from './air.ts'
+import { Bank } from './bank.ts'
+import { CUES } from './cues.ts'
+import { Cover } from './cover.ts'
+import { Crowd } from './crowd.ts'
+import { clamp, lerp, seeded } from './dsp.ts'
+import type { Room } from './make/rooms.ts'
+import { Mixer, type Place, type Strip } from './mixer.ts'
+
+const OPEN = 21000
+/** For each gun: how much of the building it wakes in dB, and how deep that sounds. */
+const WAKES: Record<string, [level: number, pitch: number]> = { sidearm: [-3, 1.12], pump: [4, .84], carbine: [2, 1], smg: [-5, 1.2], lever: [3.5, .9], lmg: [.5, .92], harpoon: [-15, 1.1], flare: [-8, .95] }
+const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
+
+export interface Options {
+  /** A sound card to use in place of a real one, and sounds already made. For tests and tools. */
+  card?: BaseAudioContext; bank?: Bank
+}
+export interface Desk extends Sound { readonly mixer: Mixer | null; readonly crowd: Crowd | null; readonly air: Air | null; readonly bank: Bank }
+
+export function createSound(ctx: Ctx, options: Options = {}): Desk {
+  const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
+  let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, screen: Screen = 'loading', sleep = 0
+  let volume = 1, music = 1, muted = false, told = false
+  let left = -1, tide = false, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', hoist: Strip | null = null, over = 0
+  const ear = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), spot: Place = { x: 0, y: 0, z: 0 }
+
+  // ------------------------------------------------------------ the sound card
+  function wake() {
+    if (!mix) {
+      let card = options.card; if (!card) { if (!page || !window.AudioContext) return; card = new AudioContext({ latencyHint: 'interactive' }) }
+      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand)
+      if (!told) { volume = ctx.settings.volume; music = ctx.settings.music; muted = ctx.settings.muted } loudness(0); gate()
+    }
+    run()
+  }
+  const silent = () => screen === 'pause' || screen === 'loading' || (page && document.hidden)
+  /** The card sleeps in the pause and in a hidden tab, and goes on where it stopped. */
+  function run() {
+    const card = mix?.ac; if (!page || !card || !(card instanceof AudioContext)) return; clearTimeout(sleep)
+    if (!silent()) { if (card.state !== 'running') void card.resume() } else if (document.hidden) void card.suspend(); else sleep = window.setTimeout(() => { if (silent()) void card.suspend() }, 180)
+  }
+  function gate() { if (mix) mix.gate.gain.setTargetAtTime(silent() ? 0 : 1, mix.now, silent() ? .025 : .06) }
+  function loudness(tau = .012) {
+    if (!mix) return; const t = mix.now, set = (p: AudioParam, v: number) => { p.cancelScheduledValues(t); if (tau) p.setTargetAtTime(v, t, tau); else p.setValueAtTime(v, t) }
+    set(mix.out.gain, muted ? 0 : clamp(volume, 0, 1) ** 1.6); set(mix.bus.music.gain, clamp(music, 0, 1) ** 1.6 * 1.6)
+  }
+  if (page) { for (const e of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(e, () => { if (!options.card) wake() }, { capture: true, passive: true }); document.addEventListener('visibilitychange', () => { if (mix) { gate(); run() } }) }
+
+  // ------------------------------------------------------------ helpers
+  const gun = (id: WeaponId) => id in WAKES ? id : KIND[ctx.weapons.stats?.[id]?.kind] ?? 'sidearm'
+  const eyes = (p: Place, y = 0): Place => { spot.x = p.x; spot.y = p.y + y; spot.z = p.z; return spot }
+  /** Plays a thing in the world, dull and faint when there is a wall between. */
+  function there(name: string, at: Place, more = 0, rate = 1, delay = 0): Strip | null { if (!mix) return null; const c = mix.distance(at) > 3 ? cover.of(at) : 0; return mix.play(name, at, more - 8 * c, rate, delay, c > .02 ? lerp(6000, 700, Math.sqrt(c)) : OPEN) }
+  function where(p: THREE.Vector3): Room | null { const id = ctx.world.zoneAt(p); if (id === null) return null; const s = id + ' ' + (ctx.world.zones.find(z => z.id === id)?.label ?? ''); return /cold|freez|frost/i.test(s) ? 'cold' : /boil|furnace/i.test(s) ? 'boiler' : /slip|dock|ramp/i.test(s) ? 'slip' : 'floor' }
+  function blast(at: Place) {
+    if (!mix || !mix.play('blast', at)) return; const d = mix.distance(at); mix.play(`tail.${room}`, null, 5 - d * .3, .7)
+    for (const b of ['place', 'music', 'dead', 'world'] as const) mix.duck(b, clamp(20 - d, 4, 18), .35, .5)
+    if (d < 7) { deaf = Math.max(deaf, 1 - d / 9); mix.play('whine', null, -d * 1.6) }
+  }
+
+  // ------------------------------------------------------------ what is heard when
+  const on = <K extends keyof Events>(name: K, f: (e: Events[K], m: Mixer) => void) => ctx.bus.on(name, e => { if (mix) f(e, mix) })
+  ctx.bus.on('screen', e => { screen = e.screen; gate(); run(); if (e.screen === 'menu') quiet() })
+  ctx.bus.on('run:start', () => quiet())
+  on('weapon:fire', (e, m) => {
+    const id = gun(e.weapon), [wakes, deep] = WAKES[id], quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300)
+    m.play(`crack.${id}`); m.play(`body.${id}`); m.play(`action.${id}`, null, 0, 1, id === 'pump' || id === 'lever' ? clamp(quick * .36, .16, .34) : 0)
+    m.play(`tail.${room}`, null, wakes - (quick < .15 ? 3 : 0), deep, .012)
+    if (id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') m.play('casing', eyes(e.muzzle, -1.2), 0, 1, .34 + rand() * .16)
+    const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25); m.duck('dead', loud * .35, .05, .12)
+  })
+  on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
+  on('weapon:reload', (e, m) => { m.play(`${e.stage}.${gun(e.weapon)}`) })
+  on('weapon:swap', (_, m) => { m.play('swap') })
+  on('weapon:impact', e => { there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point) })
+  on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
+  on('zombie:hit', (e, m) => { m.play(e.part === 'head' ? 'head' : 'flesh', e.point) })
+  on('blast', e => blast(e.at))
+  on('zombie:die', (e, m) => {
+    if (e.by !== 'pickup') { m.play('kill', e.point); if (e.part === 'head') m.play('headkill', e.point, 0, 1, .02) }
+    const fall = eyes(e.point); fall.y = Math.max(ctx.player.position?.y ?? 0, e.point.y - 1) + .2
+    if (e.gibbed) there('burst', fall); else { there('fall', fall, 0, 1, .32 + rand() * .3); if (e.part !== 'head') crowd!.say(e.id, 'die', e.point) }
+  })
+  on('zombie:growl', e => { crowd!.say(e.id, e.mood, e.at); if (e.mood === 'scream') crowd!.answer(e.id, e.at) })
+  on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, ctx.world.zoneAt(e.at) === null))
+  on('zombie:spawn', e => { there('rise', e.at) })
+  on('zombie:swing', e => { there('swing', eyes(e.at, 1.2), e.hit ? 2 : 0) })
+  on('board:break', e => { there('board.break', e.at, 0, .92 + e.left * .025); if (e.left === 0) there('board.break', e.at, -2, .72, .09) })
+  on('board:fix', (e, m) => { m.play('board.fix', e.at, 0, .9 + e.left * .03) })
+  on('door:open', e => { there(/freez|cold/i.test(e.door) ? 'door.freezer' : /net|slip|gate/i.test(e.door) ? 'door.net' : 'door.shutter', eyes(e.at, 1)) })
+  on('buy', (e, m) => { m.play('pay', e.at); if (e.kind === 'weapon') m.play('unhook', e.at, 0, 1, .28); if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, .28) })
+  on('buy:refused', (e, m) => { m.play('refused', e.at) })
+  on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
+  on('crate', (e, m) => {
+    m.stop(hoist, .3); hoist = null
+    if (e.stage === 'lift' || e.stage === 'move') { const up = e.stage === 'lift'; hoist = there('crane.hoist', e.at, up ? 0 : 2, up ? 1 : .8); stopHoist = Math.max(.5, (e.seconds ?? (up ? 6 : 5)) - .3); if (up) there('crane.lift', e.at, 0, 1, .4) }
+    // What was only drowned sighs as it goes. A weapon that nobody took just sinks.
+    if (e.stage === 'roll') there('crane.roll', e.at); if (e.stage === 'offer') there('crane.offer', e.at); if (e.stage === 'taken') m.play('unhook', e.at); if (e.stage === 'sunk') { if (e.weapon) there('swash', e.at, 8, .85); else there('crane.sunk', e.at) }
+  })
+  let stopHoist = 0
+  on('perk', (e, m) => { m.play(e.owned ? 'tin' : 'tin.lost') })
+  on('pickup:drop', e => { there('glint', e.at) })
+  on('pickup:take', (e, m) => { m.play(`pickup.${e.pickup}`) })
+  on('player:hurt', (e, m) => {
+    // One metre away on the side it came from, so that you know where to turn.
+    const x = e.from.x - m.at.x, z = e.from.z - m.at.z, l = Math.hypot(x, z) || 1; spot.x = m.at.x + x / l; spot.y = m.at.y - .2; spot.z = m.at.z + z / l
+    m.play('hurt', spot, clamp((e.damage - 34) * .12, -6, 3)); stun = Math.min(1, stun + e.damage / 60); m.duck('place', 8, .1, .4); m.duck('music', 5, .1, .4)
+  })
+  on('player:down', (e, m) => { m.play('down'); stun = 1; if (e.revives) m.play('gasp', null, 0, 1, 1.7) })
+  on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4), clamp(.94 + e.speed * .015, .9, 1.06)) })
+  on('player:land', (e, m) => { m.play('land', null, clamp(e.speed * 1.4 - 7, -8, 5)) })
+  on('tide:start', (_, m) => {
+    tide = true; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
+    m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
+  })
+  on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4) })
+  on('run:over', (_, m) => { m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
+
+  function quiet() { crowd?.clear(); mix?.stopAll(.25); hoist = null; left = -1; tide = false; dip = deaf = hurt = beat = stun = over = 0; if (air) { air.hushTo = air.hush = 0; air.dipLamps(1); air.look() } }
+
+  // ------------------------------------------------------------ every frame
+  function frame(dt: number) {
+    if (!mix || !crowd || !air || silent()) return
+    ctx.camera.matrixWorld.decompose(ear, turn, size); look.set(0, 0, -1).applyQuaternion(turn); up.set(0, 1, 0).applyQuaternion(turn)
+    mix.at.x = ear.x; mix.at.y = ear.y; mix.at.z = ear.z; hear(mix.ac.listener); cover.begin(ear); mix.tidy()
+    const playing = screen === 'play', slow = ctx.fx.timeScale; mix.slow = slow > 0 && slow < 1 ? .7 + .3 * slow : 1
+    if ((wait -= dt) <= 0) { wait = .2; const r = where(ear); if (r) room = r; mix.setRoom(room) }
+    if (playing) crowd.frame(dt, look); else if (over > 0 && (over -= dt) <= 0) crowd.clear(1.5); else if (over > 0) crowd.frame(dt, look)
+    const { health, maxHealth } = ctx.player, part = maxHealth > 0 ? clamp(health / maxHealth, 0, 1) : 1, want = playing && ctx.player.alive !== false ? clamp((.55 - part) / .45, 0, 1) : 0
+    hurt += (want - hurt) * Math.min(1, dt * (want > hurt ? 8 : 1.4)); deaf = Math.max(0, deaf - dt / 3.6); stun = Math.max(0, stun - dt * 1.7)
+    if (hurt > .05) { if ((beat -= dt) <= 0) { beat = lerp(.98, .52, hurt); mix.play('heart', null, lerp(-9, 2, hurt)) } } else beat = 0
+    air.frame(dt, { playing, room, tide, danger: playing ? crowd.danger : 0, hurt, alone: playing && tide && ctx.rules.left === 1 })
+    // The dull ear: low health, a blow, a blast. All three close the same filter, and the worst one wins.
+    const shut = Math.max(hurt * .72, stun * .6, Math.min(1, deaf * 1.25)), hz = OPEN * Math.pow(380 / OPEN, shut), v = 1 - .72 * Math.min(1, deaf * 1.2) - .12 * hurt
+    if (Math.abs(hz - cut) > cut * .03) { cut = hz; mix.ear.frequency.setTargetAtTime(hz, mix.now, .05) } if (Math.abs(v - level) > .01) { level = v; mix.outer.gain.setTargetAtTime(v, mix.now, .04) }
+  }
+  const turn = new THREE.Quaternion(), size = new THREE.Vector3()
+  function hear(l: AudioListener) {
+    if (l.positionX) { l.positionX.value = ear.x; l.positionY.value = ear.y; l.positionZ.value = ear.z; l.forwardX.value = look.x; l.forwardY.value = look.y; l.forwardZ.value = look.z; l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z }
+    else { l.setPosition(ear.x, ear.y, ear.z); l.setOrientation(look.x, look.y, look.z, up.x, up.y, up.z) }
+  }
+  return {
+    get mixer() { return mix }, get crowd() { return crowd }, get air() { return air }, bank,
+    async init() { if (page && !options.card) bank.start(); air?.look() },
+    reset: quiet,
+    step(dt) {
+      if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)
+      if (hoist && (stopHoist -= dt) <= 0) { mix?.stop(hoist, .5); hoist = null }
+      // The last three seconds of slack water: the sea draws back, the building listens, and then the horn.
+      if (left > 0 && (left -= dt) < 3.2 && air) air.hushTo = 1
+    },
+    frame, wake,
+    setVolume(master, tunes, mute) { told = true; volume = master; music = tunes; muted = mute; loudness() },
+  }
 }

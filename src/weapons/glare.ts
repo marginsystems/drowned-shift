@@ -1,0 +1,37 @@
+// The light of a shot that spills over the gun into the eye. The flash itself belongs to fx and stands in the room, behind the gun,
+// so a shooter who looks down the barrel would not see it. This one lies over the gun and is gone after three frames.
+import * as THREE from 'three'
+
+const SIDE = 64, GONE = 42 // pixels; per second
+/** Round and soft, with a small hot middle and a few uneven rays. */
+function picture() {
+  const px = new Uint8Array(SIDE * SIDE * 4)
+  for (let i = 0; i < SIDE * SIDE; i++) {
+    const x = ((i % SIDE) + 0.5) / SIDE * 2 - 1, y = (Math.floor(i / SIDE) + 0.5) / SIDE * 2 - 1, r = Math.hypot(x, y), turn = Math.atan2(y, x)
+    const rays = 0.5 + 0.28 * Math.cos(turn * 5 + 0.7) + 0.22 * Math.cos(turn * 3 - 1.1), edge = Math.max(0, 1 - r)
+    const v = 255 * Math.min(1, Math.exp(-r * r * 26) + edge ** 3 * 0.42 + edge ** 2 * rays * 0.24 * Math.min(1, r * 5))
+    px[i * 4] = v; px[i * 4 + 1] = v * (0.62 + 0.3 * edge); px[i * 4 + 2] = v * (0.26 + 0.5 * edge * edge); px[i * 4 + 3] = 255
+  }
+  const t = new THREE.DataTexture(px, SIDE, SIDE); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true
+  return t
+}
+
+export function createGlare() {
+  const paint = new THREE.MeshBasicMaterial({ map: picture(), color: 0, blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false })
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), paint)
+  // Always drawn, black and tiny between shots: the first shot must not wait for a shader.
+  mesh.name = 'glare'; mesh.frustumCulled = false; mesh.renderOrder = 22; mesh.scale.setScalar(1e-4)
+  let left = 0, wide = 0, strong = 0
+  return {
+    mesh,
+    /** @param size metres across @param aimed 0..1: at the hip the real flash is in sight and this one only helps */
+    fire(size: number, aimed: number) { if (size > 0) { left = 1; wide = size; strong = 0.3 + 0.7 * aimed; mesh.rotation.z += 2.4 } },
+    clear() { left = 0 },
+    /** @param at the muzzle as the eye sees it, in the space of the camera @param grown how much larger than life the gun is drawn. The frame of the shot shows all of it, then it goes. */
+    frame(dt: number, at: THREE.Vector3, grown: number) {
+      mesh.position.copy(at); mesh.scale.setScalar(left > 0 ? wide * grown * (1.25 - left * 0.25) : 1e-4)
+      paint.color.setScalar(left * strong * 6)
+      left *= Math.exp(-dt * GONE); if (left < 0.03) left = 0
+    },
+  }
+}

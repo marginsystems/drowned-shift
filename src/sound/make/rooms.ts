@@ -1,0 +1,40 @@
+// The four rooms as an ear knows them. One answer to a clap for the reverb, and one long tail for guns, which are so loud
+// that they wake the whole building and, on the slipway, the far side of the water.
+import { Dsp, glide, type Wave } from '../dsp.ts'
+
+export type Room = 'floor' | 'cold' | 'boiler' | 'slip'
+interface Shape { sec: number; first: number[]; top: [number, number]; low: number; dense: number; ring?: [number, number, number][] }
+export const ROOMS: Record<Room, Shape> = {
+  // Tiles and steel tables: bright, a flutter between hard walls.
+  floor: { sec: 1.25, first: [.011, .019, .027, .034, .046, .061], top: [8500, 1700], low: 140, dense: 1 },
+  // Full of hanging fish and frost: it swallows everything.
+  cold: { sec: .26, first: [.007, .013, .021], top: [2600, 500], low: 170, dense: .8 },
+  // Pipes, a gantry, a furnace: long, brown, and the iron answers.
+  boiler: { sec: 1.95, first: [.015, .031, .044, .068, .09], top: [3600, 500], low: 70, dense: 1, ring: [[131, .5, 1.3], [233, .4, 1.1], [377, .3, .9], [611, .2, .6]] },
+  // A tin roof over water and one end missing: thin, with a gap, then the sea wall.
+  slip: { sec: 1.5, first: [.024, .051, .093, .152], top: [5200, 900], low: 210, dense: .35 },
+}
+export const ROOM_IDS = Object.keys(ROOMS) as Room[]
+
+export function answer(d: Dsp, room: Room): [Wave, Wave] {
+  const s = ROOMS[room], one = (side: number) => {
+    const x = d.gain(d.white(s.sec), t => s.dense * .5 * Math.pow(10, -3 * t / s.sec) * Math.min(1, t / .012)); d.low(x, glide(s.top[0], s.top[1], s.sec * .7)); d.high(x, s.low)
+    s.first.forEach((t, i) => { const w = d.low(d.env(d.white(.004), .0002, .003), s.top[0]); d.add(x, w, 1.5 * Math.pow(.8, i) * (d.r() < .5 ? -1 : 1), t * (1 + side * .06 * d.r())) })
+    if (s.ring) d.add(x, d.modes(s.sec, s.ring.map(([f, g, t]) => [f * d.about(1, .02), g, t]), .01), .05)
+    const m = Math.round(.03 * d.rate); for (let i = 0; i < m; i++) x[x.length - 1 - i] *= i / m; return x
+  }
+  const a = one(-1), b = one(1); let e = 0; for (let i = 0; i < a.length; i++) e += a[i] * a[i] + b[i] * b[i]
+  const g = 1 / Math.sqrt(e / 2); d.gain(a, g); d.gain(b, g); return [a, b]
+}
+/** What comes back after a shot. */
+export function gunTail(d: Dsp, room: Room): [Wave, Wave] {
+  const one = (side: number): Wave => {
+    if (room === 'cold') { const x = d.low(d.env(d.white(.34), .004, .24), glide(1500, 260, .22)); d.add(x, d.env(d.sine(.3, 74), .01, .2), .5); return x }
+    if (room === 'floor') { const x = d.env(d.high(d.low(d.white(1.5), glide(6500, 900, .8)), 160), .003, 1.15); for (let k = 0; k < 9; k++) d.add(x, d.env(d.band(d.white(.03), 2400 - k * 140, .8), .0006, .02), 1.4 * .78 ** k, .021 * (k + 1) * (1 + side * .04)); return x }
+    if (room === 'boiler') { const src = d.env(d.low(d.white(2.1), glide(2600, 260, 1.1)), .006, 1.8); const x = d.ring(src, [[88, 1, .6], [131, .9, .7], [233, .7, .6], [377, .5, .5], [905, .25, .3]], .02); d.peak(x, .7); d.add(x, src, .8); d.add(x, d.modes(1.6, [[512, .3, 1.2], [1177, .2, .9], [1893, .12, .6]], .02), .3, .03); return x }
+    // Out over the water: the roof first, then the harbour wall, then the hill behind the town, each later and darker.
+    const x = d.buf(2.9); d.add(x, d.env(d.high(d.low(d.white(.5), 4600), 350), .002, .32), .75); for (const [t, f, v] of [[.21, 2300, .62], [.38, 1500, .4], [.74, 900, .42], [1.22, 560, .26]]) { const w = d.low(d.white(1.3), glide(f, f * .45, .8)); d.env(w, .05 + t * .06, .5 + t * .75); d.add(x, w, v, t * (1 + side * .035)) } return x
+  }
+  const a = d.seal(one(-1), .0015, .1), b = d.seal(one(1), .0015, .1), n = Math.max(a.length, b.length), pad = (x: Wave) => { const y: Wave = new Float32Array(n); y.set(x); return y }
+  return [pad(a), pad(b)]
+}

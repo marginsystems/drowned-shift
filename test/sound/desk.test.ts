@@ -1,0 +1,87 @@
+// The desk against a sound card that only takes notes: what it makes, when, and how much of it at once.
+import * as THREE from 'three'
+import { beforeEach, expect, it } from 'vitest'
+import type { Ctx, ZombieView } from '../../src/contract.ts'
+import { createBus } from '../../src/core/bus.ts'
+import type { Bank } from '../../src/sound/bank.ts'
+import { CUES, SURFACES } from '../../src/sound/cues.ts'
+import { createSound, type Desk } from '../../src/sound/index.ts'
+import { BODIES } from '../../src/sound/crowd.ts'
+import type { Strip } from '../../src/sound/mixer.ts'
+
+interface Param { value: number; [k: string]: unknown }
+interface Note { kind: string; stopped?: number; started?: number; [k: string]: unknown }
+const made: Note[] = []
+const param = (): Param => { const p: Param = { value: 0, setValueAtTime(v: number) { p.value = v }, setTargetAtTime(v: number) { p.value = v }, cancelScheduledValues() {} }; return p }
+class Card {
+  currentTime = 0; sampleRate = 48000; destination = {}; listener = Object.fromEntries(['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [k, param()]))
+}
+for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper']) (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
+  const n: Note = { kind, connect: (to: unknown) => to, disconnect() {}, start(t: number) { n.started = t }, stop(t: number) { n.stopped = t } }; for (const k of ['gain', 'frequency', 'Q', 'threshold', 'ratio', 'knee', 'attack', 'release', 'playbackRate', 'positionX', 'positionY', 'positionZ']) n[k] = param(); made.push(n); return n
+}
+const bank = { get: (name: string) => CUES[name] && Array.from({ length: CUES[name].n }, () => ({ buffer: { duration: 1, sampleRate: 48000 }, gain: 1 })), start() {} } as unknown as Bank
+const sources = () => made.filter(n => n.kind === 'BufferSource'), v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+let ctx: Ctx, desk: Desk, card: Card, list: ZombieView[]
+beforeEach(() => {
+  made.length = 0; list = []; card = new Card()
+  ctx = { bus: createBus(), camera: new THREE.PerspectiveCamera(), settings: { volume: 1, music: .6, muted: false }, random: () => { throw new Error('sound drew from the simulation') }, world: { start: { zone: 'a' }, windows: [], zones: [], zoneAt: () => 'a', ray: () => null }, player: { position: v(), health: 100, maxHealth: 100, alive: true }, weapons: { stats: {} }, zombies: { list }, rules: { left: 5, boards: new Map() }, fx: { timeScale: 1 } } as unknown as Ctx
+  desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank })
+})
+const wake = () => { void desk.init(); desk.wake(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' }) }, run = (sec: number) => { for (let i = 0; i < sec * 60; i++) { card.currentTime += 1 / 60; desk.step(1 / 60); desk.frame(1 / 60, 0) } }
+const shot = () => ctx.bus.emit('weapon:fire', { weapon: 'lmg', origin: v(), dir: v(0, 0, -1), muzzle: v() })
+
+it('makes nothing and plays nothing before it is woken', () => { ctx.bus.emit('screen', { screen: 'play', from: 'menu' }); shot(); desk.setVolume(1, 1, false); desk.step(1 / 60); desk.frame(1 / 60, 0); expect(made).toHaveLength(0); desk.wake(); expect(made.length).toBeGreaterThan(50); expect(sources()).toHaveLength(0); shot(); expect(sources().length).toBeGreaterThan(3) })
+it('waking twice makes one desk', () => { wake(); const n = made.length; desk.wake(); expect(made).toHaveLength(n) })
+it('mute and volume act on the last gain at once', () => { wake(); const out = desk.mixer!.out.gain; desk.setVolume(1, 1, false); expect(out.value).toBe(1); desk.setVolume(1, 1, true); expect(out.value).toBe(0); desk.setVolume(.5, 0, false); expect(out.value).toBeGreaterThan(.2); expect(out.value).toBeLessThan(.5); expect(desk.mixer!.bus.music.gain.value).toBe(0) })
+it('the pause closes the gate and play opens it', () => { wake(); expect(desk.mixer!.gate.gain.value).toBe(1); ctx.bus.emit('screen', { screen: 'pause', from: 'play' }); expect(desk.mixer!.gate.gain.value).toBe(0); ctx.bus.emit('screen', { screen: 'play', from: 'pause' }); expect(desk.mixer!.gate.gain.value).toBe(1) })
+it('only sources are new while it plays, and never too many at once', () => {
+  wake(); run(1); const nodes = made.length - sources().length
+  for (let i = 0; i < 600; i++) { shot(); for (let k = 0; k < 8; k++) ctx.bus.emit('weapon:impact', { point: v(k, 1, -4), normal: v(0, 0, 1), surface: 'metal', weapon: 'pump' }); run(1 / 60); expect(desk.mixer!.voices).toBeLessThanOrEqual(44) }
+  expect(made.length - sources().length).toBe(nodes); expect(desk.mixer!.dropped).toBeGreaterThan(0)
+})
+it('the nearest of the drowned get a throat, and lose it when they are gone', () => {
+  for (let i = 0; i < 24; i++) list.push({ id: i + 1, position: v(1 + i, 0, 0), yaw: 0, gait: 'walk', state: 'chase', health: 100 })
+  wake(); run(1); const ids = () => desk.crowd!.bodies.map(b => b.id).filter(id => id > 0).sort((a, b) => a - b); expect(ids()).toEqual(Array.from({ length: BODIES }, (_, i) => i + 1))
+  list[23].position.set(.5, 0, 0); run(1); expect(ids()).toContain(24); list.length = 0; run(1); expect(ids()).toEqual([])
+})
+it('a voice behind you is louder than the same one in front', () => {
+  const z: ZombieView = { id: 1, position: v(0, 0, -2), yaw: 0, gait: 'walk', state: 'chase', health: 100 }; list.push(z); wake(); run(1); const b = desk.crowd!.find(1)!, front = b.gain.gain.value; z.position.set(0, 0, 2); run(1); expect(desk.crowd!.find(1)!.gain.gain.value / front).toBeGreaterThan(1.3)
+})
+it('a wall takes the edge off', () => { list.push({ id: 1, position: v(0, 0, -5), yaw: 0, gait: 'walk', state: 'chase', health: 100 }); wake(); run(1); const open = desk.crowd!.find(1)!.low.frequency.value; ctx.world.ray = () => ({ point: v(), normal: v(), distance: 2, surface: 'brick' }); run(1); expect(desk.crowd!.find(1)!.low.frequency.value).toBeLessThan(open / 8) })
+it('a wall is there for every sound of a frame, though only a few rays are sent', () => {
+  let rays = 0; ctx.world.ray = () => { rays++; return { point: v(), normal: v(), distance: 2, surface: 'brick' } }; wake(); run(1); rays = 0; const was = new Set(made.filter(n => n.kind === 'BufferSource'))
+  SURFACES.forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k - 4, 1, -6), normal: v(0, 0, 1), surface, weapon: 'pump' })); ctx.bus.emit('zombie:spawn', { id: 9, gait: 'walk', at: v(3, 0, -6) }); ctx.bus.emit('zombie:swing', { id: 9, at: v(3, 0, -6), hit: false }); ctx.bus.emit('board:break', { window: 'w', left: 2, at: v(0, 1, -6), dir: v() })
+  const strips = (desk.mixer as unknown as { spots: Strip[] }).spots.filter(s => s.src && !was.has(s.src as unknown as Note)); expect(rays).toBeLessThanOrEqual(6); expect(strips.length).toBeGreaterThan(8); for (const s of strips) expect(s.low.frequency.value).toBeLessThan(2000)
+})
+it('a voice that has to make room is faded where it is, and not moved to another bus while it sounds', () => {
+  wake(); run(1); const spots = (desk.mixer as unknown as { spots: Strip[] }).spots; let moved = 0
+  for (const s of spots) { const go = () => { moved++; expect(s.until).toBeLessThanOrEqual(card.currentTime) }; (s.pan as unknown as Note).disconnect = go }
+  for (let i = 0; i < 120; i++) { for (let k = 0; k < 4; k++) { ctx.bus.emit('weapon:impact', { point: v(k, 1, -9), normal: v(0, 0, 1), surface: (['metal', 'wood', 'brick', 'glass'] as const)[k], weapon: 'smg' }); ctx.bus.emit('zombie:step', { id: 50 + k, at: v(k, 0, -9), gait: 'walk' }) } ctx.bus.emit('board:break', { window: 'w', left: 3, at: v(0, 1, -4), dir: v() }); ctx.bus.emit('zombie:hit', { id: 1, part: 'head', damage: 9, point: v(0, 1, -2), dir: v(), weapon: 'smg', lethal: false }); run(1 / 60) }
+  expect(moved).toBeGreaterThan(10); expect(desk.mixer!.voices).toBeLessThanOrEqual(44)
+})
+it('low health closes the ear, a blast nearby closes it at once, and both pass', () => {
+  wake(); run(1); const ear = desk.mixer!.ear.frequency, open = ear.value; (ctx.player as { health: number }).health = 15; run(1); expect(ear.value).toBeLessThan(open / 6); (ctx.player as { health: number }).health = 100; run(6); expect(ear.value).toBeGreaterThan(open * .8)
+  ctx.bus.emit('blast', { at: v(1, 1, 0), radius: 3, weapon: 'flare' }); run(.1); expect(ear.value).toBeLessThan(open / 10); run(5); expect(ear.value).toBeGreaterThan(open * .8)
+})
+it('a blast is heard once, whether it kills nobody or three', () => {
+  wake(); run(1); const blasts = () => (desk.mixer as unknown as { spots: Strip[] }).spots.filter(s => s.name === 'blast' && s.until > card.currentTime).length
+  ctx.bus.emit('blast', { at: v(4, 1, 0), radius: 3, weapon: 'flare' }); expect(blasts()).toBe(1); run(3); expect(blasts()).toBe(0)
+  for (let id = 1; id < 4; id++) { ctx.bus.emit('zombie:die', { id, part: 'torso', point: v(4, 1, id), dir: v(), weapon: 'flare', by: 'blast', gibbed: false }); run(.05) }
+  ctx.bus.emit('blast', { at: v(4, 1, 2), radius: 3, weapon: 'flare' }); expect(blasts()).toBe(1)
+})
+it('a sound that found no voice may try again at once, and one that was heard may not', () => {
+  wake(); run(1); const m = desk.mixer!, own = m as unknown as { lend?: () => null }; own.lend = () => null; expect(m.play('kill', v(1, 1, 0))).toBeNull(); delete own.lend
+  expect(m.play('kill', v(1, 1, 0))).not.toBeNull(); expect(m.play('kill', v(1, 1, 0))).toBeNull(); run(.1); expect(m.play('kill', v(1, 1, 0))).not.toBeNull()
+})
+it('the building holds its breath before a tide', () => { wake(); run(2); ctx.bus.emit('tide:clear', { tide: 1, slack: 6 }); run(1); expect(desk.air!.hush).toBeLessThan(.01); run(4.6); expect(desk.air!.hush).toBeGreaterThan(.9); const n = sources().length; ctx.bus.emit('tide:start', { tide: 2, total: 14 }); run(1); expect(desk.air!.hush).toBeLessThan(.1); expect(sources().length).toBeGreaterThan(n) })
+it('every event can happen before anything else is ready', () => {
+  wake(); const at = v(1, 1, 1), dir = v(0, 0, 1), { bus } = ctx
+  for (const stage of ['start', 'out', 'in', 'rack', 'done'] as const) for (const weapon of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare', 'something new']) bus.emit('weapon:reload', { weapon, seconds: 2, stage })
+  bus.emit('weapon:dry', { weapon: 'smg' }); bus.emit('weapon:swap', { from: null, to: 'smg' }); bus.emit('melee', { hit: true }); bus.emit('zombie:spawn', { id: 1, gait: 'walk', at }); bus.emit('zombie:swing', { id: 1, at, hit: true })
+  for (const mood of ['idle', 'chase', 'attack', 'hurt', 'scream'] as const) bus.emit('zombie:growl', { id: 1, at, mood }); for (const gait of ['walk', 'run', 'sprint', 'crawl'] as const) bus.emit('zombie:step', { id: 1, at, gait })
+  for (const surface of ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick'] as const) { bus.emit('player:step', { at, surface, speed: 4 }); bus.emit('weapon:impact', { point: at, normal: dir, surface, weapon: 'smg' }) }
+  bus.emit('board:break', { window: 'w', left: 0, at, dir }); bus.emit('board:fix', { window: 'w', left: 6, at }); for (const door of ['freezer', 'net', 'x']) bus.emit('door:open', { door, at }); for (const kind of ['weapon', 'ammo', 'door', 'perk', 'crate'] as const) bus.emit('buy', { kind, id: 'x', cost: 5, at }); bus.emit('buy:refused', { reason: 'scrip', at })
+  for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk', 'move'] as const) bus.emit('crate', { stage, at }); bus.emit('perk', { perk: 'sealegs', owned: true }); bus.emit('perk', { perk: 'sealegs', owned: false }); for (const pickup of ['fullcrate', 'deadcalm', 'doublescrip', 'boards'] as const) { bus.emit('pickup:drop', { id: 1, pickup, at }); bus.emit('pickup:take', { id: 1, pickup, at }) }
+  bus.emit('player:hurt', { damage: 34, health: 66, from: at }); bus.emit('player:down', { revives: true }); bus.emit('player:land', { speed: 5 }); bus.emit('scrip', { amount: 10, total: 10, reason: 'hit' }); bus.emit('tide:start', { tide: 1, total: 10 }); bus.emit('run:over', { tide: 1, kills: 1, headshots: 0, scrip: 1, seconds: 1 }); run(1); desk.reset(); run(1)
+  expect(desk.mixer!.played).toBeGreaterThan(60)
+})

@@ -1,0 +1,93 @@
+// Every sound in the game, in one table: how it is made and how it sits in the mix. `level` is what the ear gets from
+// `near` metres away, or closer, in LUFS (loudest 200 ms), so the balance is set here in numbers that can be compared, whatever a recipe does.
+import type { Surface } from '../contract.ts'
+import type { Dsp, Wave } from './dsp.ts'
+import * as dead from './make/dead.ts'
+import * as guns from './make/guns.ts'
+import * as hits from './make/hits.ts'
+import * as music from './make/music.ts'
+import * as place from './make/place.ts'
+import { answer, gunTail, ROOM_IDS } from './make/rooms.ts'
+import * as self from './make/self.ts'
+import * as things from './make/things.ts'
+
+export type BusId = 'gun' | 'mark' | 'dead' | 'world' | 'place' | 'music' | 'self'
+export interface Cue {
+  make(d: Dsp, i: number): Wave | [Wave, Wave]
+  bus: BusId
+  level: number
+  /** How many different ones are made. */
+  n: number
+  /** At most this many at once, and at least this many seconds apart. */
+  max: number; gap: number
+  /** Drawn again for every play: pitch up or down by this part, level by this many dB. */
+  bend: number; vary: number
+  /** Metres at which it is as loud as `level`, and how fast it falls beyond that (1 is open air). */
+  near: number; fall: number
+  /** How much of it the room gets. */
+  room: number
+  rate: number
+  loop: boolean
+}
+const BASE = { n: 1, max: 4, gap: 0, bend: .05, vary: 1.2, near: 2, fall: 1, room: .35, rate: 48000, loop: false }
+const cues: Record<string, Cue> = {}
+const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: Partial<Cue> = {}) => { cues[name] = { ...BASE, make, bus, level, ...more } }
+
+const SHOT: Record<string, [crack: number, body: number]> = { sidearm: [-15, -14], pump: [-11.5, -8.5], carbine: [-12.5, -11], smg: [-17, -16.5], lever: [-12, -10.5], lmg: [-13, -10.5], harpoon: [-20, -15], flare: [-19, -14] }
+export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
+export const GAITS = ['walk', 'run', 'sprint', 'crawl'] as const
+export const STAGES = ['start', 'out', 'in', 'rack', 'done'] as const
+
+// ---- first what a run needs in its first seconds, because sounds are made in this order
+for (const id of guns.GUN_IDS) {
+  const [c, b] = SHOT[id]
+  cue(`crack.${id}`, 'gun', c, d => guns.crack(d, id), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
+  cue(`body.${id}`, 'gun', b, d => guns.body(d, id), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
+  cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -21 : -25, d => guns.action(d, id), { n: 3, max: 4, bend: .04, room: .2 })
+}
+for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
+cue('flesh', 'mark', -19, d => hits.flesh(d), { n: 6, max: 4, gap: .012, bend: .1, room: .12, near: 6 })
+cue('head', 'mark', -16, d => hits.head(d), { n: 5, max: 3, gap: .012, bend: .05, room: .15, near: 8 })
+cue('kill', 'mark', -15, d => hits.kill(d), { n: 4, max: 3, gap: .02, bend: .06, room: .12, near: 9 })
+cue('headkill', 'mark', -21, d => hits.headKill(d), { n: 3, max: 2, gap: .03, bend: .015, room: .3, near: 9 })
+for (const s of SURFACES) cue(`impact.${s}`, 'world', -21, d => hits.impact(d, s), { n: 4, max: 5, gap: .008, bend: .1, near: 3.5, room: .45 })
+for (const s of SURFACES) cue(`boot.${s}`, 'self', -31, d => self.boot(d, s), { n: 5, max: 3, bend: .07, vary: 2, room: .25 })
+
+const VOICE: [string, number, number, number][] = [['idle', -22, 10, 4], ['chase', -17.5, 9, 6], ['attack', -14.5, 7, 4], ['hurt', -18.5, 7, 4], ['scream', -12.5, 5, 2], ['die', -18, 7, 4]]
+for (const [mood, level, n, max] of VOICE) cue(`voice.${mood}`, 'dead', level, (d, i) => dead.growl(d, mood as 'idle', i), { n, max, gap: .03, bend: .06, near: 1.6, fall: mood === 'scream' ? .75 : 1.05, room: mood === 'scream' ? .7 : .3 })
+cue('breath', 'dead', -28, (d, i) => dead.breath(d, i), { n: 6, near: 1.3, fall: 1.4, room: .1, loop: true, rate: 32000 })
+for (const g of GAITS) { cue(`step.${g}`, 'dead', g === 'walk' ? -28 : g === 'crawl' ? -27 : g === 'run' ? -25 : -23.5, d => dead.step(d, g, false), { n: 6, max: 6, gap: .02, bend: .12, vary: 2.5, near: 1.8, fall: 1.3, room: .3 }); cue(`wade.${g}`, 'dead', -25, d => dead.step(d, g, true), { n: 4, max: 4, gap: .03, bend: .12, vary: 2.5, near: 2, fall: 1.2, room: .3 }) }
+cue('swing', 'dead', -22, d => dead.swing(d), { n: 5, max: 4, bend: .12, near: 1.8, room: .15 })
+cue('fall', 'dead', -21, d => dead.fall(d), { n: 5, max: 4, gap: .04, bend: .1, near: 2.2, room: .35 })
+cue('burst', 'dead', -14, d => dead.burst(d), { n: 4, max: 3, gap: .03, bend: .1, near: 3, room: .4 })
+cue('rise', 'dead', -22, d => dead.rise(d), { n: 4, max: 4, gap: .1, bend: .12, near: 3, fall: .9, room: .4 })
+
+cue('hurt', 'self', -13, d => self.hurt(d), { n: 5, max: 2, gap: .05, bend: .06, near: 3, fall: .3, room: .1 })
+cue('land', 'self', -21, d => self.land(d), { n: 3, max: 2, bend: .06 })
+cue('heart', 'self', -22, d => self.heart(d), { n: 2, max: 2, bend: .02, vary: .5, room: 0 })
+cue('down', 'self', -14, d => self.down(d), { room: .2 }); cue('gasp', 'self', -17, d => self.gasp(d), { room: .2 }); cue('whine', 'self', -27, d => self.whine(d), { max: 1, bend: .01, room: 0 })
+cue('miss', 'gun', -25, d => hits.melee(d, false), { n: 4, max: 2, bend: .1, room: .1 }); cue('melee', 'mark', -14, d => hits.melee(d, true), { n: 4, max: 2, bend: .07, room: .2 })
+cue('blast', 'gun', -8, d => guns.blast(d), { n: 2, max: 2, gap: .08, bend: .08, near: 6, fall: .9, room: .8 })
+cue('dry', 'gun', -23, d => guns.dry(d, false), { n: 3, max: 2, gap: .08, room: .15 }); cue('dry.special', 'gun', -23, d => guns.dry(d, true), { n: 2, max: 2, gap: .08, room: .15 })
+for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', s === 'start' ? -29 : s === 'done' ? -31 : -22, d => guns.reload(d, id, s), { n: 2, max: 3, bend: .03, room: .15 })
+cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
+
+cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })
+cue('board.fix', 'world', -18, (d, i) => things.hammer(d, i % 6 + 1), { n: 6, max: 2, bend: .02, vary: .6, near: 2.5, room: .5 })
+cue('door.shutter', 'world', -13.5, d => things.shutter(d), { max: 2, near: 5, fall: .8, room: .6 }); cue('door.freezer', 'world', -14, d => things.freezer(d), { max: 2, near: 5, fall: .8, room: .5 }); cue('door.net', 'world', -15, d => things.netGate(d), { max: 2, near: 5, fall: .8, room: .5 })
+cue('token', 'mark', -35, d => things.tokens(d, 1), { n: 5, max: 4, gap: .045, bend: .05, room: .1 }); cue('tokens', 'mark', -28, d => things.tokens(d, 5), { n: 3, max: 2, gap: .1, bend: .04, room: .15 })
+cue('pay', 'world', -21, d => things.pay(d), { n: 2, max: 2, room: .2 }); cue('refused', 'world', -21, d => things.refused(d), { n: 2, max: 1, gap: .25, bend: .03, room: .2 }); cue('unhook', 'world', -19, d => things.unhook(d), { max: 2, room: .3 }); cue('ammo', 'world', -19, d => things.ammo(d), { max: 2, room: .3 })
+cue('tin', 'world', -18, d => things.tin(d), { n: 2, max: 2, room: .2 }); cue('tin.lost', 'self', -21, d => things.tinLost(d), { gap: .3, max: 1 })
+cue('crane.hoist', 'world', -20, d => things.hoist(d), { max: 1, near: 4, fall: .8, room: .5, loop: true }); cue('crane.lift', 'world', -15, d => things.crateUp(d), { max: 1, near: 5, fall: .8, room: .5 }); cue('crane.roll', 'world', -18, d => things.crateRoll(d), { max: 1, near: 4, room: .4 }); cue('crane.offer', 'world', -17, d => things.crateOffer(d), { max: 1, near: 4, room: .4 }); cue('crane.sunk', 'world', -14, d => things.crateSunk(d), { max: 1, near: 5, fall: .8, room: .5 })
+cue('glint', 'world', -25, d => things.glint(d), { n: 2, max: 3, near: 3, room: .5 }); for (const p of ['fullcrate', 'deadcalm', 'doublescrip', 'boards'] as const) cue(`pickup.${p}`, 'mark', p === 'deadcalm' ? -13 : -17, d => things.pickup(d, p), { max: 1, bend: 0, room: .35 })
+
+cue('horn', 'place', -13, d => place.horn(d), { max: 1, bend: 0, vary: 0, near: 30, fall: .5, room: .5, rate: 32000 }); cue('release', 'place', -21, d => place.release(d), { max: 1, bend: 0, vary: 0, room: .1, rate: 32000 }); cue('buoy', 'place', -30, d => place.buoy(d), { n: 3, max: 2, bend: .01, vary: 2, near: 30, fall: .4, room: .15, rate: 32000 })
+cue('drip', 'place', -33, d => place.drip(d), { n: 8, max: 4, bend: .15, vary: 3, near: 3, room: .8 }); cue('groan', 'place', -28, d => place.groan(d), { n: 5, max: 2, bend: .1, vary: 2, near: 8, fall: .6, room: .7, rate: 24000 }); cue('thunder', 'place', -24, d => place.thunder(d), { n: 2, max: 2, bend: .15, vary: 2, near: 40, fall: .4, room: .1, rate: 16000 }); cue('swash', 'place', -27, d => place.swash(d), { n: 3, max: 2, bend: .1, vary: 2, near: 6, fall: .7, room: .3 })
+const loop = { loop: true, room: 0, bend: 0, vary: 0 }
+cue('sea', 'place', -34, d => place.sea(d), { ...loop, rate: 24000 }); cue('wind', 'place', -36, d => place.wind(d), { ...loop, rate: 24000 }); cue('rain', 'place', -39, d => place.rain(d), loop); cue('lamps', 'place', -45, d => place.lamps(d), { ...loop, rate: 16000 }); cue('boiler', 'place', -34, d => place.boiler(d), { ...loop, rate: 32000 }); cue('frost', 'place', -40, d => place.frost(d), { ...loop, rate: 32000 })
+
+cue('music.under', 'music', -36, d => music.under(d), { ...loop, rate: 8000 }); cue('music.near', 'music', -33, d => music.near(d), { ...loop, rate: 12000 }); cue('music.tread', 'music', -29, d => music.tread(d), { ...loop, rate: 8000 }); cue('music.thin', 'music', -38, d => music.thin(d), { ...loop, rate: 16000 })
+cue('motif.rising', 'music', -20, d => music.rising(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 }); cue('motif.over', 'music', -18, d => music.over(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 })
+for (const r of ROOM_IDS) cue(`room.${r}`, 'world', -18, d => answer(d, r), { ...loop, n: 1 })
+
+export const CUES: Readonly<Record<string, Cue>> = cues

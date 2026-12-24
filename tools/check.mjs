@@ -1,9 +1,9 @@
 // Plays the built game in a real browser and fails on any error. Run `npm run build` first. CHROME=/path picks the browser.
 // --shots writes a picture of every stage to shots/.
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
 import { preview } from 'vite'
-import { launch, watch } from './browser.mjs'
+import { guard, launch, watch } from './browser.mjs'
 
 const server = await preview({ preview: { port: 5211 }, logLevel: 'warn' }), url = server.resolvedUrls.local[0]
 const browser = await launch(), shots = process.argv.includes('--shots')
@@ -12,11 +12,13 @@ let n = 0
 const ok = async (name, page) => { console.log('ok  ' + name); if (shots && page) await page.screenshot({ path: `shots/${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png` }) }
 const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 120000, polling: 50 })
 const bad = []
+/** The part of the drowned began as one file that does nothing. As soon as it is more than that, they have to come. */
+const drowned = readdirSync('src/zombies').length > 1
 
 /** The pilot plays a whole run, without a picture: a gun from the wall, tide 1, a door, a tin, the crane, death, and once more from the start. */
 async function wholeRun() {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } }), began = performance.now()
-  watch(page, bad)
+  watch(page, bad); await guard(page, bad)
   await page.goto(url + '?check=blind'); await at(page, 'menu')
   // Plays on until `done` says so, or gives up after `most` seconds of the game.
   const until = (done, most) => page.evaluate(([done, most]) => {
@@ -24,35 +26,29 @@ async function wholeRun() {
     while (!yes(c, s.report(), window.seen) && c.now < end && s.screen() === 'play') s.run(0.5)
     return { yes: !!yes(c, s.report(), window.seen), now: Math.round(c.now), report: s.report() }
   }, [done, most])
-  const must = async (name, done, most, kind) => {
+  const must = async (name, done, most) => {
     const r = await until(done, most)
-    // A part that has not landed yet offers nothing. The output says so.
-    if (!r.yes && kind && r.report.silent.some(s => s.startsWith(kind))) return skip(name, `nothing is offered at ${r.report.silent.join(', ')}`)
     assert.ok(r.yes, `the pilot did not get to "${name}" in ${most} s: ${JSON.stringify(r.report)}`)
     console.log(`ok  ${name} (${r.now} s into the run)`)
   }
-  const skip = (name, why) => console.log(`--  not checked: ${name}, because ${why}`)
-  const has = await page.evaluate(() => {
-    const s = __shift, { world, bus } = s.ctx
+  await page.evaluate(() => {
+    const s = __shift, { bus } = s.ctx
     // On high, whatever this browser would choose: nothing is drawn, and the effects are the ones a graphics card gets.
     s.hold(); s.ctx.settings.quality = 'high'; s.ctx.settings.save(); window.seen = {}
-    for (const e of ['tide:clear', 'zombie:spawn', 'zombie:die', 'crate', 'perk', 'door:open']) bus.on(e, x => { seen[e === 'crate' ? 'crate:' + x.stage : e] = x })
+    for (const e of ['tide:clear', 'crate', 'door:open']) bus.on(e, x => { seen[e === 'crate' ? 'crate:' + x.stage : e] = x })
     s.start(7); s.pilot(true, { help: true, seed: 7 }); s.run(45)
-    return { walls: world.wallWeapons.filter(w => s.ctx.weapons.stats[w.weapon]).length, doors: world.doors.length, tins: world.perks.length, crane: world.crates.length, drowned: !!seen['zombie:spawn'] }
   })
   const bought = kind => `r.bought.some(b => b.kind === '${kind}')`
-  if (has.drowned) await must('shoots, and clears tide 1', "seen['tide:clear'] && r.hits > 5", 150); else skip('tide 1', 'nobody came out of the sea')
+  if (drowned) await must('shoots, and clears tide 1', "seen['tide:clear'] && r.hits > 5", 150); else console.log('--  not checked: tide 1, because src/zombies is still empty')
   // What follows is about the things and not about earning them.
   await page.evaluate(() => __shift.ctx.rules.earn(30000, 'pickup'))
-  if (has.walls) await must('buys a gun from the wall', bought('weapon'), 120); else skip('a gun from the wall', 'there is none, or the weapons part does not know it')
-  if (has.doors) await must('opens a door', `${bought('door')} && seen['door:open']`, 120); else skip('a door', 'the world has none')
-  if (has.tins) await must('takes a tin', `${bought('perk')} && c.rules.perks.size > 0`, 300, 'perk'); else skip('a tin', 'the world has none')
-  const way = await page.evaluate(() => { const { world, stations: { crateAt: s } } = __shift.ctx, before = s.position.clone(); before.x -= Math.sin(s.yaw) * 1.2; before.z -= Math.cos(s.yaw) * 1.2; return world.crates.length > 0 && world.path(world.start.position, before).length > 0 })
-  if (has.crane && !way) skip('the crane', 'no way leads to it: doors that are bought do not open yet')
-  else if (has.crane) await must('gets something out of the crane', `${bought('crate')} && (seen['crate:taken'] || seen['crate:sunk'])`, 300, 'crate'); else skip('the crane', 'the world has none')
+  await must('buys a gun from the wall', bought('weapon'), 120)
+  await must('opens a door', `${bought('door')} && seen['door:open']`, 120)
+  await must('takes a tin', `${bought('perk')} && c.rules.perks.size > 0`, 300)
+  await must('gets something out of the crane', `${bought('crate')} && (seen['crate:taken'] || seen['crate:sunk'])`, 300)
   const wrong = await page.evaluate(() => { const r = __shift.report(); return { stuck: r.stuck, unreachable: r.unreachable, blocked: r.blocked } })
   assert.deepEqual(wrong, { stuck: [], unreachable: [], blocked: [] })
-  if (has.drowned) {
+  if (drowned) {
     // Nobody at the keys any more. A tin may get the player up again.
     const end = await page.evaluate(() => { const s = __shift; s.pilot(false); for (let i = 0; i < 400 && s.screen() === 'play'; i++) s.run(1); return s.screen() })
     assert.equal(end, 'over', 'a player who does nothing dies'); console.log('ok  dies')
@@ -60,6 +56,34 @@ async function wholeRun() {
   const fresh = await page.evaluate(() => { const s = __shift, c = s.ctx, w = c.weapons; c.ui.on.restart(); s.run(0.1); return { screen: s.screen(), tide: c.rules.tide, scrip: c.rules.scrip, doors: c.rules.openDoors.size, perks: c.rules.perks.size, health: c.player.health, up: c.zombies.alive, guns: w.slots.filter(Boolean).map(g => g.id) } })
   assert.deepEqual(fresh, { screen: 'play', tide: 0, scrip: 500, doors: 0, perks: 0, health: 100, up: 0, guns: ['sidearm'] })
   console.log(`ok  starts again from nothing (the whole run took ${Math.round((performance.now() - began) / 1000)} s here)`)
+  await page.close()
+}
+
+/** Every way to hit and to kill one of the drowned, on high quality: what a graphics card gets, and this browser would never choose. */
+async function hits() {
+  if (!drowned) return console.log('--  not checked: hits and kills, because src/zombies is still empty')
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  watch(page, bad); await guard(page, bad)
+  await page.goto(url + '?check=blind'); await at(page, 'menu')
+  const r = await page.evaluate(() => {
+    const s = __shift, c = s.ctx, z = c.zombies, V = c.player.position.constructor, seen = { hit: new Set(), die: new Set() }, spawn = z.spawn.bind(z)
+    s.hold(); c.settings.quality = 'high'; c.settings.save(); s.start(3); z.spawn = () => null; s.run(1)
+    c.bus.on('zombie:hit', e => seen.hit.add(e.part)); c.bus.on('zombie:die', e => seen.die.add(e.by))
+    let i = 0
+    const one = () => { const id = spawn(c.world.windows[i++ % c.world.windows.length], { health: 100, gait: 'walk', damage: 0 }); s.run(0.2); return z.list.find(v => v.id === id) }
+    for (const gore of [true, false]) {
+      c.settings.gore = gore; c.settings.save()
+      for (const by of ['gun', 'melee']) for (const part of ['head', 'torso', 'arm', 'leg']) {
+        const v = one(); if (!v) throw Error('nobody came out of the sea at window ' + (i - 1))
+        const hit = { id: v.id, part, point: v.position.clone().add(new V(0, 1.2, 0)), normal: new V(0, 0, 1), distance: 2 }, dir = new V(0, 0, -1), weapon = by === 'gun' ? 'lever' : 'knife'
+        z.damage(hit, 20, { weapon, dir, push: 1, by }); s.run(0.2); z.damage(hit, 900, { weapon, dir, push: 3, by }); s.run(0.5)
+      }
+      const v = one(); z.blast(v.position.clone().add(new V(0, 1, 0)), 3.4, 900, 'flare'); c.bus.emit('blast', { at: v.position.clone(), radius: 3.4, weapon: 'flare' }); s.run(0.5)
+      one(); z.killAll('pickup'); s.run(1)
+    }
+    return { quality: c.quality, hit: [...seen.hit].sort(), die: [...seen.die].sort(), left: z.alive }
+  })
+  assert.deepEqual(r, { quality: 'high', hit: ['arm', 'head', 'leg', 'torso'], die: ['blast', 'gun', 'melee', 'pickup'], left: 0 }); console.log('ok  answers every hit and every kill, on high quality')
   await page.close()
 }
 
@@ -124,7 +148,7 @@ async function screens() {
 }
 
 // Both go on to their end, so that one failure never hides the other.
-const failed = (await Promise.allSettled([screens(), wholeRun()])).filter(r => r.status === 'rejected').map(r => r.reason)
+const failed = (await Promise.allSettled([screens(), wholeRun(), hits()])).filter(r => r.status === 'rejected').map(r => r.reason)
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')

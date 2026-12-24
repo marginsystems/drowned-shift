@@ -4,7 +4,7 @@
 // A blow that would end the run is called off and counted, so that every run gets to the last tide. --honest lets the pilot die, and says in which tide.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { preview } from 'vite'
-import { launch, watch } from './browser.mjs'
+import { guard, launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const has = name => process.argv.includes('--' + name)
@@ -13,7 +13,7 @@ const began = performance.now(), server = await preview({ preview: { port: 5212 
 if (has('shots')) mkdirSync('shots', { recursive: true })
 const open = async bad => {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
-  watch(page, bad); await page.goto(url + (has('shots') ? '?check' : '?check=blind')); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  watch(page, bad); await guard(page, bad); await page.goto(url + (has('shots') ? '?check' : '?check=blind')); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   // On high, whatever this browser would choose: the effects are the ones a graphics card gets.
   await page.evaluate(() => { __shift.hold(); __shift.ctx.settings.quality = 'high'; __shift.ctx.settings.save() })
   return page
