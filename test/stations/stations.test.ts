@@ -10,7 +10,7 @@ import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
 import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
-import { TOOLS } from '../../src/stations/tools.ts'
+import { order, TOOLS } from '../../src/stations/tools.ts'
 import { WALL } from '../../src/stations/wall.ts'
 import { createFake } from './fake.ts'
 
@@ -173,6 +173,13 @@ describe('the tools on a board', () => {
       for (const o of sizes) if (o.name !== name) expect(half + Math.max(-o.box.min.x, o.box.max.x) + slack, `${name} beside ${o.name}`).toBeLessThan(nails[1] - nails[0] + slack)
     }
   })
+  it('hang in another order on every board, any two of them either way round', () => {
+    const names = Object.keys(TOOLS), boards = Array.from({ length: 60 }, (_, i) => order(i * 1.37 - 20))
+    for (const b of boards) expect([...b].sort()).toEqual([...names].sort())
+    for (const a of names) for (const b of names) if (a !== b) expect(boards.some(x => x.indexOf(a) < x.indexOf(b)), `${a} before ${b}`).toBe(true)
+    expect(new Set(boards.map(b => b.slice(0, 6).join())).size).toBeGreaterThan(50)
+  })
+  it('leave the weapon at the height where it always hung', () => { expect(WALL.y + WALL.gun + 0.02).toBeCloseTo(1.44) })
 })
 
 describe('the salvage crane', () => {
