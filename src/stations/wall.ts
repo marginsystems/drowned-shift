@@ -2,10 +2,11 @@
 // and around it the tools that nobody has taken.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
-import { jitter, Kit, lathe, noise, picture, pipe, rod, type Lamp } from './build.ts'
+import { jitter, Kit, lathe, noise, picture, pipe, rod, smooth, type Lamp } from './build.ts'
 import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
 import { anchor, show, wallAt, type Station } from './place.ts'
+import { cloud } from './rime.ts'
 import { TOOLS } from './tools.ts'
 
 /** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
@@ -22,31 +23,53 @@ export function hang(ctx: Ctx, id: WeaponId, long = WALL.long): Hung | null {
   out.add(turn); out.scale.setScalar(k); out.traverse(o => { o.castShadow = true; o.receiveShadow = true })
   return { object: out, w: w * k, h: s.y * k }
 }
+/** The shadow of shapes on a board of w by h metres, as pixels, and how far every other pixel is from it. */
+class Shade {
+  readonly far: Float32Array
+  constructor(readonly px: number, readonly py: number, private readonly w: number, private readonly h: number) { this.far = new Float32Array(px * py).fill(1e3) }
+  /** Every triangle of g, after put has moved its points to where they are on the board. */
+  add(g: THREE.BufferGeometry, put: (a: THREE.Vector3) => void) {
+    const { px, py, far } = this, at = g.getAttribute('position'), ix = g.index, a = new THREE.Vector3(), X = [0, 0, 0], Y = [0, 0, 0]
+    for (let i = 0, many = ix ? ix.count : at.count; i + 2 < many; i += 3) {
+      for (let k = 0; k < 3; k++) { a.fromBufferAttribute(at, ix ? ix.getX(i + k) : i + k); put(a); X[k] = (a.x / this.w + 0.5) * px; Y[k] = (0.5 - a.y / this.h) * py }
+      const x0 = Math.max(0, Math.floor(Math.min(X[0], X[1], X[2]))), x1 = Math.min(px - 1, Math.ceil(Math.max(X[0], X[1], X[2]))), y0 = Math.max(0, Math.floor(Math.min(Y[0], Y[1], Y[2]))), y1 = Math.min(py - 1, Math.ceil(Math.max(Y[0], Y[1], Y[2])))
+      const turn = Math.sign((X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])) || 1
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        // Within 0.7 of a pixel of the triangle, so that a thin barrel is not lost between two of them.
+        let inside = true
+        for (let k = 0; k < 3 && inside; k++) { const m = (k + 1) % 3, dx = X[m] - X[k], dy = Y[m] - Y[k]; inside = turn * (dx * (y - Y[k]) - dy * (x - X[k])) > -0.7 * (Math.abs(dx) + Math.abs(dy)) }
+        if (inside) far[y * px + x] = 0
+      }
+    }
+  }
+  /** Fills in the distances, in two sweeps. */
+  measure() {
+    const { px, py, far } = this, step = (i: number, a: number, b: number, c: number, d: number) => { far[i] = Math.min(far[i], far[a] + 1, far[b] + 1.36, far[c] + 1, far[d] + 1.36) }
+    for (let y = 1; y < py; y++) for (let x = 1; x < px - 1; x++) { const i = y * px + x; step(i, i - 1, i - px - 1, i - px, i - px + 1) }
+    for (let y = py - 2; y >= 0; y--) for (let x = px - 2; x > 0; x--) { const i = y * px + x; step(i, i + 1, i + px + 1, i + px, i + px - 1) }
+  }
+}
 /** The outlines of a hung weapon and of the tools, drawn round them with chalk. w and h are the board in metres, y is where the weapon hangs. */
 function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: readonly { shape: THREE.BufferGeometry; x: number; y: number }[], w: number, h: number): Rect {
   const px = 544, py = Math.round(px * h / w)
   return look.sheet.picture(`chalk:${key}`, px, py, g => {
-    const layer = document.createElement('canvas'); layer.width = px; layer.height = py
-    const c = layer.getContext('2d')!, to = (x: number, y: number): [number, number] => [(x / w + 0.5) * px, (0.5 - y / h) * py]
-    c.lineJoin = 'round'
-    const a = new THREE.Vector3(), p: [number, number][] = [[0, 0], [0, 0], [0, 0]], line = (wide: number, thin: number) => {
-      c.strokeStyle = c.fillStyle = '#e8e6da'; c.lineWidth = wide; c.stroke(); c.globalCompositeOperation = 'destination-out'; c.lineWidth = thin; c.stroke(); c.fill(); c.globalCompositeOperation = 'source-over'
-    }
-    const trace = (g: THREE.BufferGeometry, put: () => void) => {
-      const at = g.getAttribute('position'), ix = g.index, many = ix ? ix.count : at.count, skip = Math.max(1, Math.floor(many / 3 / 9000)) * 3
-      for (let i = 0; i + 2 < many; i += skip) { for (let k = 0; k < 3; k++) { a.fromBufferAttribute(at, ix ? ix.getX(i + k) : i + k); put(); p[k] = to(a.x, a.y) } c.moveTo(...p[0]); c.lineTo(...p[1]); c.lineTo(...p[2]); c.closePath() }
-    }
-    for (const t of tools) { c.beginPath(); trace(t.shape, () => { a.x += t.x; a.y += t.y }); line(13, 8) }
-    c.beginPath()
+    const gun = new Shade(px, py, w, h), rest = new Shade(px, py, w, h)
+    for (const t of tools) rest.add(t.shape, a => { a.x += t.x; a.y += t.y })
     if (hung) {
-      hung.object.updateMatrixWorld(true); const inv = hung.object.matrixWorld.clone().invert(), scale = hung.object.scale.x
-      hung.object.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position')) trace(m.geometry, () => { a.applyMatrix4(m.matrixWorld).applyMatrix4(inv).multiplyScalar(scale); a.y += y }) })
-    } else c.rect(px * 0.2, (0.42 - y / h) * py, px * 0.6, py * 0.16)
-    line(23, 15)
-    c.globalCompositeOperation = 'destination-out'
-    // Chalk skips over the grain.
-    for (let i = 0; i < 900; i++) { c.globalAlpha = 0.25 + noise(i) * 0.6; c.fillRect(noise(i * 1.3) * px, noise(i * 2.1) * py, 2 + noise(i * 3) * 16, 1 + noise(i * 4) * 1.4) }
-    g.globalAlpha = 0.85; g.drawImage(layer, 0, 0)
+      hung.object.updateMatrixWorld(true); const back = hung.object.matrixWorld.clone().invert(), scale = hung.object.scale.x, to = new THREE.Matrix4()
+      hung.object.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position')) { to.multiplyMatrices(back, m.matrixWorld); gun.add(m.geometry, a => { a.applyMatrix4(to).multiplyScalar(scale); a.y += y }) } })
+    } else gun.add(new THREE.PlaneGeometry(w * 0.6, h * 0.16), a => { a.y += y })
+    gun.measure(); rest.measure()
+    const layer = document.createElement('canvas'); layer.width = px; layer.height = py; const c = layer.getContext('2d')!, img = c.createImageData(px, py)
+    for (let y = 0, i = 0; y < py; y++) for (let x = 0; x < px; x++, i++) {
+      if (gun.far[i] > 14 && rest.far[i] > 9 || gun.far[i] === 0 && rest.far[i] > 9) continue
+      // The hand that drew it was not steady, and chalk skips over the grain of the wood.
+      const shake = (cloud(x * 0.021, y * 0.021, 2) - 0.5) * 3, band = (d: number, lo: number, hi: number) => smooth(d + shake, lo - 0.8, lo + 0.8) * (1 - smooth(d + shake, hi - 0.9, hi + 0.9))
+      const line = Math.max(band(gun.far[i], 7.6, 11.6), band(rest.far[i], 4.4, 7)); if (line <= 0) continue
+      const grain = cloud(x * 0.09, y * 0.75, 3)
+      img.data[i * 4] = 232; img.data[i * 4 + 1] = 230; img.data[i * 4 + 2] = 218; img.data[i * 4 + 3] = 235 * line * (0.25 + 0.75 * smooth(grain, 0.28, 0.5))
+    }
+    c.putImageData(img, 0, 0); g.drawImage(layer, 0, 0)
   })
 }
 /** A stamped brass tag. */
