@@ -228,7 +228,8 @@ def resize():
 
 def assemble():
     from PIL import Image
-    ids = [i for i in range(len(BODIES)) if os.path.exists(f'{args.work}/{i}.json')]
+    ids = range(len(BODIES)); missing = [i for i in ids if not os.path.exists(f'{args.work}/{i}.json')]
+    if missing: raise SystemExit(f'{args.work} has no body {missing}: make them first with --only ' + ','.join(map(str, missing)))
     blob = bytearray(); views = []; acc = []; g = {'asset': {'version': '2.0', 'generator': 'drowned-shift tools/zombies/bodies.py'}, 'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}]}
     def view(b, **k):
         while len(blob) % 4: blob.append(0)

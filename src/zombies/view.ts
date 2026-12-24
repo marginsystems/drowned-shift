@@ -17,7 +17,7 @@ export interface Shown {
 }
 const WIDE = BONES * 2 + WOUNDS, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
-uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
+uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void pose(inout vec3 p, inout vec3 n) {
   vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
@@ -27,9 +27,9 @@ void pose(inout vec3 p, inout vec3 n) {
 const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
   
   .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal; pose(posed, posedN);\nvec3 objectNormal = posedN;')
-  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; float own = floor(one.w) / 255.0; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0));')
+  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; float own = floor(one.w) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0));')
 const NOISE = /* glsl */`
-varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
+varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float lump(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y), mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z); }`
@@ -49,16 +49,24 @@ vec2 hurt() {
 // Light creeps round wet flesh, and a little round soaked cloth. Only the diffuse part: what shines keeps its edge.
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );'
 const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor);')
+/** From `far` on the eyes only glint; at `near` that much of the glint is left, and one sees the eye itself. In metres. */
+export const EYE = { near: 0.6, far: 4, low: 0.06 }
+export const eyeFade = (d: number) => { const t = Math.min(1, Math.max(0, (d - EYE.near) / (EYE.far - EYE.near))); return EYE.low + (1 - EYE.low) * t * t * (3 - 2 * t) }
 const DISSOLVE = 'if (vOne.y > 0.0 && lump(vBind * 34.0) * 0.8 + lump(vBind * 9.0) * 0.2 < vOne.y * 1.05) discard;'
+
+/** After so many pictures without a shadow there is no light that throws one. */
+const LATEST = 30
 
 export class View {
   group = new THREE.Group()
   private data: Float32Array; private map: THREE.DataTexture; private meshes: THREE.Mesh[][] = []; private inst: THREE.InstancedBufferAttribute[][] = []
   private join = new Uint8Array(BONES); private rows: number; private centre = new THREE.Vector3(); private lods: number
   readonly mats: THREE.MeshStandardMaterial[] = []
+  /** For each mesh: in how many pictures it was, and whether it has thrown a shadow. */
+  private drawn: Uint8Array; private shaded: Uint8Array
   constructor(private rig: Rig, bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], slots: number) {
-    this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.data = new Float32Array(WIDE * 4 * slots)
-    this.map = new THREE.DataTexture(this.data, WIDE, slots, THREE.RGBAFormat, THREE.FloatType); this.map.minFilter = this.map.magFilter = THREE.NearestFilter; this.map.needsUpdate = true
+    this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.data = new Float32Array(WIDE * 4 * (slots + 1)); this.drawn = new Uint8Array(bodies.length * this.lods); this.shaded = new Uint8Array(bodies.length * this.lods) // The last row stays empty: whoever is drawn with it is a point.
+    this.map = new THREE.DataTexture(this.data, WIDE, slots + 1, THREE.RGBAFormat, THREE.FloatType); this.map.minFilter = this.map.magFilter = THREE.NearestFilter; this.map.needsUpdate = true
     const bones = { value: this.map }; this.group.name = 'drowned'
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), far = new THREE.MeshDistanceMaterial()
     for (const m of [depth, far]) { m.onBeforeCompile = s => { s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, false); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>') }; m.customProgramCacheKey = () => 'drowned-shadow' }
@@ -77,10 +85,17 @@ export class View {
             float run = lump(vec3(vBind.x * 46.0, vBind.y * 5.0 + vOne.z * 0.55, vBind.z * 46.0)); float soak = vOne.w * smoothstep(0.42, 0.7, run);
             // Cloth drinks the water and goes dark, pale skin only shines.
             float pale = smoothstep(0.1, 0.34, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))); roughnessFactor = mix(max(roughnessFactor, mix(0.4, 0.5, pale)), 0.16, soak * mix(0.8, 0.6, pale)); diffuseColor.rgb *= vTone * (1.0 - (0.22 * vOne.w + 0.12 * soak) * (1.0 - 0.8 * pale)); creep = mix(0.18, 0.6, pale);
+            // Under the cloud there is still an iris, and a pupil that has shrunk to a point: a circle where the ball of the eye faces forward.
+            float iris = 0.0, pupil = 0.0;
+            if (eye > 0.05) {
+              float ahead = normalize(vFace).z; iris = eye * smoothstep(0.80, 0.86, ahead); pupil = eye * smoothstep(0.965, 0.98, ahead);
+              diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.34, 0.20, 0.15), vec3(0.62, 0.58, 0.50), smoothstep(0.35, 0.85, ahead)) * (0.75 + 0.5 * lump(vBind * 900.0)), eye);
+              diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92);
+            }
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;`)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-            float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * (1.0 - smoothstep(2.0, 16.0, length(vViewPosition)));
+            float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * (1.0 - smoothstep(2.0, 16.0, length(vViewPosition))) * mix((1.0 - 0.6 * iris) * (1.0 - pupil) * ${EYE.low.toFixed(2)}, 1.0, smoothstep(${EYE.near.toFixed(1)}, ${EYE.far.toFixed(1)}, length(vViewPosition)));
             // The storm lies on every wet edge: outside, where it is behind them, and a little in the hall, or one on the floor is lost in the dark.
             { float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y); float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
       }
@@ -90,9 +105,21 @@ export class View {
         g.setAttribute('position', at.position); g.setAttribute('normal', at.normal); g.setAttribute('uv', at.uv); g.setAttribute('boneAt', at.skinIndex); g.setAttribute('boneBy', at.skinWeight)
         const one = new THREE.InstancedBufferAttribute(new Float32Array(slots * 4), 4); one.setUsage(THREE.DynamicDrawUsage); g.setAttribute('one', one); g.instanceCount = 0
         const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = depth; m.customDistanceMaterial = far; m.name = `drowned-${b}-${i}`; m.visible = false
+        const k = b * this.lods + i; m.onAfterRender = () => { if (this.drawn[k] < LATEST) this.drawn[k]++ }; m.onAfterShadow = () => { this.shaded[k] = 1 }
         this.group.add(m); this.meshes[b].push(m); this.inst[b].push(one)
       })
     })
+    this.show()
+  }
+  /** Shaders, maps and meshes go to the graphics card when a thing is drawn for the first time, and that takes longer than a picture may.
+   *  So all of them are in the first pictures, behind the loading screen, as a point, and the first of the drowned comes without a jolt. */
+  warm() { this.drawn.fill(0); this.shaded.fill(0) }
+  private show() {
+    for (let b = 0; b < this.meshes.length; b++) for (let i = 0; i < this.meshes[b].length; i++) {
+      const m = this.meshes[b][i], g = m.geometry as THREE.InstancedBufferGeometry, a = this.inst[b][i], k = b * this.lods + i
+      if (!g.instanceCount && (!this.drawn[k] || (!this.shaded[k] && this.drawn[k] < LATEST))) { g.instanceCount = 1; const one = a.array as Float32Array; one[0] = this.rows; one[1] = one[2] = one[3] = 0 }
+      const n = g.instanceCount; m.visible = n > 0; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true }
+    }
   }
   /** alpha: how far between the last two steps. near: distance in metres to which the best level is used. */
   frame(list: readonly Shown[], alpha: number, camera: THREE.Camera, near: number, now: number, gore = true) {
@@ -115,7 +142,7 @@ export class View {
       one[i * 4] = s; one[i * 4 + 1] = z.fade > 0 ? z.fade : -z.moon; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
     }
     if (used) this.map.needsUpdate = true
-    this.meshes.forEach((l, b) => l.forEach((m, i) => { const n = (m.geometry as THREE.InstancedBufferGeometry).instanceCount; m.visible = n > 0; if (n) { const a = this.inst[b][i]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } }))
+    this.show()
     void this.centre
   }
 }
