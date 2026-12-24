@@ -23,7 +23,7 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
           s.player.health = 100; s.player.eye(eye)
           for (const z of s.sim.list) {
             if (z.mode !== Mode.Chase && z.mode !== Mode.Attack || z.since < 0.5) continue
-            const h = B.head * 4, [x, y, w, r] = [z.wq[h], z.wq[h + 1], z.wq[h + 2], z.wq[h + 3]], d = eye.clone().sub(new THREE.Vector3().fromArray(z.wp, B.head * 3)), far = Math.hypot(d.x, d.z); if (far > 2.2) continue
+            const h = B.head * 4, [x, y, w, r] = [z.wq[h], z.wq[h + 1], z.wq[h + 2], z.wq[h + 3]], d = eye.clone().sub(new THREE.Vector3().fromArray(z.wp, B.head * 3)), far = Math.hypot(d.x, d.z); if (far > 2.6) continue
             d.normalize(); off.push(Math.acos(Math.min(1, 2 * (x * w + r * y) * d.x + 2 * (y * w - r * x) * d.y + (1 - 2 * (x * x + y * y)) * d.z)) * 180 / Math.PI)
           }
         })
