@@ -165,7 +165,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
-      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle))
+      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 
     /** Where the muzzle or the ejection port is seen, as a point of the world. */

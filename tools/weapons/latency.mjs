@@ -6,7 +6,7 @@ const server = await createServer({ server: { port: 5213 }, logLevel: 'warn' });
 const browser = await launch(), bad = []
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 200 } }); watch(page, bad)
-  await page.goto('http://localhost:5213/dev/player.html'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
+  await page.goto(server.resolvedUrls.local[0] + 'dev/player.html'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
   await page.mouse.click(160, 100); await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 5000 })
   for (let i = 0; i < 40; i++) {
     if (i % 8 === 0) await page.evaluate(() => window.dev.ctx.weapons.refill())
