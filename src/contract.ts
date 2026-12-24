@@ -23,8 +23,14 @@ export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
 // Facts, after they happened. Never use an event to ask for something: call the part that owns it.
 export interface Events {
   'screen': { screen: Screen; from: Screen }
+  /** ctx.quality has changed while the game runs. */
+  'quality': { quality: Ctx['quality'] }
+  /** The browser took the graphics card away and gave it back. Textures and meshes come back by themselves. What was drawn
+   *  into a target once, like an environment map, has to be made again by its owner. */
+  'graphics:restored': {}
   'run:start': { seed: number }
-  // scrip is all that was earned in the run, not what is left of it.
+  /** From rules. main.ts keeps the simulation running for a moment and then shows the screen 'over'.
+   *  scrip is all that was earned in the run, not what is left of it. */
   'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
@@ -79,7 +85,7 @@ export interface Ctx {
   input: Input
   settings: Settings
   quality: 'high' | 'low'
-  /** Simulation time in seconds. Stops in the pause. */
+  /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. */
   now: number
   /** Seeded, 0..1. Rules and AI use this, never Math.random, so that a run can be replayed by the tests. */
   random(): number
@@ -103,10 +109,13 @@ export interface Part {
   reset(): void
   /** One simulation step of STEP seconds. Only called while the screen is 'play'. */
   step(dt: number): void
-  /** Once per drawn frame, also in menu and pause. alpha is how far between the last two steps, 0..1. */
+  /** Once per drawn frame, also in menu and pause. alpha is how far between the last two steps, 0..1.
+   *  dt is wall-clock seconds since the last frame, at most 0.1. It is not slowed or stopped by hit stop, slow motion or the
+   *  pause, so what belongs to the simulation moves in step() or by ctx.now, not by this dt. */
   frame(dt: number, alpha: number): void
 }
 
+// One shared result per path and options: clone a scene (SkeletonUtils.clone for a skinned one) before you change it.
 export interface Assets {
   gltf(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>
   texture(path: string, opts?: { srgb?: boolean; repeat?: boolean }): Promise<THREE.Texture>
@@ -123,11 +132,14 @@ export interface Input {
   /** Radians since the last step, already scaled by sensitivity. Reading clears it. */
   takeLook(): { yaw: number; pitch: number }
   held(a: Action): boolean
-  /** True once per press, for the first step that asks. */
+  /** True for everyone who asks during the one step after a press, then gone. */
   pressed(a: Action): boolean
   device: 'mouse' | 'pad' | 'touch'
+  /** The touch controls that ui draws feed this. move as above. look in radians like takeLook, before sensitivity. */
+  touch: { move(x: number, y: number): void; look(yaw: number, pitch: number): void; press(a: Action, down: boolean): void }
 }
 
+// ui changes a value and calls save(): that keeps it, and hands volume and quality to the parts that need them.
 export interface Settings {
   volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
   save(): void
@@ -289,6 +301,7 @@ export interface Sound extends Part {
 }
 
 // ---------------------------------------------------------------- ui: src/ui
+// Build the DOM in createUi: show('loading') and setProgress are called before init() is done. `on` is filled in after createUi.
 export interface Ui extends Part {
   setProgress(done: number, label: string): void
   show(screen: Screen): void
