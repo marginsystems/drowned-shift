@@ -354,7 +354,7 @@ def crate(b, x, y, z, yaw=0, w=0.62, h=0.3, d=0.44, mat=CRATE, fish=0):
         b.rect((-w / 2 + t, 0.03, d / 2 - t), (w - 2 * t, 0, 0), (0, 0, 2 * t - d), m, lit="vertex", step=0.3)
         for i in range(fish):
             with b.at(b.rng.uniform(-0.05, 0.05), 0.08 + 0.05 * (i // 4), -d / 2 + 0.08 + (i % 4) * 0.09, PI / 2 + (PI if i % 2 else 0) + b.rng.uniform(-0.15, 0.15), 0, PI / 2):
-                a_fish(b, 0.5, limp=True)
+                a_fish(b, 0.5, plain=True)
 
 
 def stack(b, q, high=None, fish=False):
@@ -370,30 +370,69 @@ def stack(b, q, high=None, fish=False):
                 crate(b, x + b.rng.uniform(-0.015, 0.015), q["y0"] + k * 0.305, z + b.rng.uniform(-0.012, 0.012), b.rng.normal(0, 0.03) + (PI if b.rng.random() < 0.5 else 0), fish=(8 if fish and k == top - 1 and b.rng.random() < 0.5 else 0))
 
 
-def a_fish(b, length=0.85, limp=False, sway=False):
-    """A cod that hangs by its tail at the origin, or lies along -Y. Head down."""
-    s = np.array([0.0, 0.05, 0.12, 0.3, 0.5, 0.68, 0.82, 0.93, 1.0])
-    wide = np.array([0.012, 0.018, 0.02, 0.05, 0.068, 0.07, 0.06, 0.036, 0.008]) * b.rng.uniform(0.9, 1.15)
-    deep = np.array([0.02, 0.03, 0.035, 0.085, 0.12, 0.125, 0.105, 0.065, 0.012]) * b.rng.uniform(0.9, 1.1)
-    sides = 7
-    a = np.linspace(0, 2 * PI, sides + 1)
-    k = length / 0.85
-    bend = b.rng.normal(0, 0.03) * s**2
-    p = np.stack([np.outer(wide, np.cos(a)) * k + bend[:, None], np.repeat((-s * length)[:, None], sides + 1, 1), np.outer(deep, np.sin(a)) * k], -1)
-    uv = np.stack(np.broadcast_arrays(s[:, None] * 2, a[None] / 6.283 * 1.5), -1) + b.rng.uniform(0, 1, 2)
-    back = 0.5 - 0.5 * np.sin(a)  # the belly is pale
-    tint = SKIN.tint * (0.28 + 0.85 * back[None, :, None] ** 0.8) * b.rng.uniform(0.75, 1.05)
-    tint = np.broadcast_to(tint, p.shape) * np.array([1.0, 0.97, 0.9])
-    sw = (s * length)[:, None] if sway else None
-    b.grid(p[::-1], uv[::-1], SKIN, tint=tint[::-1], sway=None if sw is None else sw[::-1])
-    # Tail and fins, both sides of a thin sheet.
-    def fin(pts):
-        q = np.array([[pts[0], pts[1]], [pts[3], pts[2]]], float) * k
-        for g in (q, q[::-1]):
-            b.grid(g, g[..., 1:] * 1.0, SKIN, tint=SKIN.tint * 0.3, sway=None if not sway else -g[..., 1])
-    fin([(0, 0.0, -0.01), (0, 0.14, -0.1), (0, 0.14, 0.1), (0, 0.0, 0.01)])
-    fin([(0, -0.3, 0.09), (0, -0.33, 0.19), (0, -0.5, 0.17), (0, -0.55, 0.11)])
-    fin([(0, -0.3, -0.08), (0, -0.3, -0.14), (0, -0.44, -0.15), (0, -0.5, -0.11)])
+# A cod from the tail to the snout: how far along, half as wide, half as deep. The step at 0.75 is the edge of the gill cover.
+COD = np.array([
+    (0.00, 0.010, 0.020), (0.05, 0.012, 0.026), (0.12, 0.015, 0.031), (0.20, 0.024, 0.047), (0.30, 0.038, 0.072), (0.41, 0.052, 0.096), (0.52, 0.062, 0.113), (0.62, 0.067, 0.118),
+    (0.70, 0.064, 0.112), (0.742, 0.058, 0.102), (0.750, 0.074, 0.114), (0.80, 0.071, 0.104), (0.85, 0.064, 0.090), (0.90, 0.054, 0.074), (0.945, 0.042, 0.057), (0.98, 0.030, 0.041), (1.00, 0.019, 0.027), (0.985, 0.013, 0.021), (0.93, 0.004, 0.008)])
+
+
+def a_fish(b, length=0.85, sway=False, plain=False):
+    """A gutted cod that hangs by its tail at the origin, or lies along -Y. Head down, back to +Z. plain: one of many in a crate."""
+    r = np.random.default_rng(int(b.rng.integers(1 << 31)))
+    s, k = COD[:, 0], length / 0.85
+    wide, deep = COD[:, 1] * r.uniform(0.88, 1.12), COD[:, 2] * r.uniform(0.92, 1.08)
+    sides = 6 if plain else 8
+    a = np.linspace(0, 2 * PI, sides + 1) - PI / 2  # the seam runs along the belly
+    bend, turn = r.normal(0, 0.03) * s**2, r.normal(0, 0.05) * s**2
+    x, z = np.outer(wide, np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.85), np.outer(deep, np.sin(a))
+    z = np.where(z < 0, z * 0.92, z)
+    # The gill cover is a flap: it reaches back on the sides and lies flat on the neck and under the throat.
+    side_on = np.cos(a) ** 2
+    lie = np.repeat((-s * length)[:, None], sides + 1, 1)
+    for row, far in ((9, 0.030), (10, 0.045), (11, 0.012)): lie[row] += far * k * side_on
+    for g in (x, z): g[10] = g[9] * 1.03 + (g[10] - g[9] * 1.03) * side_on
+    # The cut along the belly: its lips hang open, and it is dark inside.
+    cut = np.clip(np.minimum((s - 0.33) / 0.1, (0.73 - s) / 0.05), 0, 1)
+    x[:, [1, -2]] *= 1 + 0.35 * cut[:, None]
+    z[:, [0, -1]] += (cut * 0.055)[:, None]
+    line = lambda t, v: np.interp(t, s[:17], v[:17])  # how far the body has bent away there
+    p = np.stack([x * k + bend[:, None], lie, z * k + turn[:, None]], -1)
+    uv = np.stack(np.broadcast_arrays(s[:, None] * 2, a[None] / 6.283 * 1.5), -1) + r.uniform(0, 1, 2)
+    up = np.sin(a)[None, :]
+    tint = SKIN.tint * (1.2 - 0.98 * np.clip(up * 0.8 + 0.42, 0, 1) ** 0.8)[..., None] * r.uniform(0.75, 1.05) * np.array([1.0, 0.97, 0.88])  # pale below, olive on the back
+    tint = np.broadcast_to(tint, p.shape) * (1 + r.normal(0, 0.22, p.shape[:2]) * np.clip(up + 0.3, 0, 1))[..., None]  # spots
+    if not plain: tint[:, [3, 5]] *= 1.25  # the pale line along the side
+    tint[s == 0.742] *= 0.35  # the shadow under the gill cover
+    red = np.array([0.30, 0.05, 0.04])
+    tint[:, [0, -1]] = tint[:, [0, -1]] * (1 - cut[:, None, None]) + red * cut[:, None, None]
+    tint[-2:] = (0.16, 0.05, 0.045); tint[-3] *= 0.6  # the mouth
+    hang = (s * length)[:, None] if sway else None
+    seen = [0, 2, 4, 6, 8, 9, 10, 12, 14, 16][::-1] if plain else np.arange(len(s))[::-1]
+    b.grid(p[seen], uv[seen], SKIN, tint=np.clip(tint, 0, 4)[seen], sway=None if hang is None else hang[seen])
+
+    def fin(root, tip, rays=5, lean=0.0, shade=0.34):
+        """Both sides of a thin sheet between two lines of (x, y, z), with an edge torn by the ice."""
+        t = np.linspace(0, 1, rays)[:, None]
+        q0, q1 = (np.array([[np.interp(v, np.linspace(0, 1, len(l)), np.array(l, float)[:, c]) for c in range(3)] for v in t[:, 0]]) for l in (root, tip))
+        q1 = q0 + (q1 - q0) * (1 - r.uniform(0, 0.3, (rays, 1)) * (np.arange(rays) % 2)[:, None])
+        q = np.stack([q0, (q0 + q1) / 2 + (lean, 0, 0), q1] if lean else [q0, q1], 1) * k
+        q[..., 0] += line(-q[:, :1, 1] / length, bend); q[..., 2] += line(-q[:, :1, 1] / length, turn)
+        c = SKIN.tint * shade * np.array([1.0, 0.95, 0.85]) * np.linspace(1, 1.7, q.shape[1])[None, :, None] * r.uniform(0.85, 1.15, (rays, 1, 1))
+        for g, h in ((q, c), (q[::-1], c[::-1])): b.grid(g, g[..., 1:] * 1.0, SKIN, tint=h, sway=None if not sway else np.maximum(0, -g[..., 1]))
+
+    # Head down, so the fins hang towards the head. The tail is gathered where the hook goes through.
+    fin([(0, 0.0, -0.02), (0, 0.0, 0.02)], [(0, 0.12, -0.085), (0, 0.085, -0.02), (0, 0.085, 0.02), (0, 0.12, 0.085)], 4, 0.012, 0.3)
+    fins = 1 if plain else 3
+    for y0, y1, h in ((0.15, 0.29, 0.055), (0.31, 0.46, 0.07), (0.48, 0.60, 0.085))[:fins]: back = np.interp((y0 / 0.85, y1 / 0.85), s[:17], deep[:17]) * 0.96; fin([(0, -y0, back[0]), (0, -y1, back[1])], [(0.012, -y0 - 0.055, back[0] + h * 0.55), (0.0, -y0 - 0.09, back[0] + h), (0, -y1 - 0.02, back[1] + h * 0.35)], 3)
+    for y0, y1, h in ((0.15, 0.27, 0.05), (0.29, 0.37, 0.05))[:fins]: under = np.interp((y0 / 0.85, y1 / 0.85), s[:17], deep[:17]) * 0.88; fin([(0, -y0, -under[0]), (0, -y1, -under[1])], [(0, -y0 - 0.05, -under[0] - h), (0, -y1 - 0.02, -under[1] - h * 0.4)], 3, 0, 0.5)
+    for side in () if plain else (-1, 1):
+        fin([(side * 0.062, -0.615, 0.022), (side * 0.062, -0.615, -0.022)], [(side * 0.10, -0.70, 0.035), (side * 0.092, -0.72, 0.0), (side * 0.085, -0.69, -0.03)], 3, 0, 0.5)
+        # Eyes gone white.
+        c, e = np.linspace(0, 2 * PI, 6), np.array([0.0125, 0.009, 0.0])
+        eye = np.stack([np.broadcast_to((np.array([0.0, 0.0045, 0.006]) + 0.0545)[:, None] * side, (3, 6)), -0.745 + np.outer(e, np.sin(c)), 0.030 + np.outer(e, np.cos(c)) * side], -1) * k
+        eye[..., 0] += line(0.876, bend) - 0.001 * side * k; eye[..., 2] += line(0.876, turn)
+        white = np.array([0.12, 1.2, 1.7])[:, None, None] * np.array([1.0, 1.05, 1.05]) * np.ones((3, 6, 1))
+        b.grid(eye, eye[..., 1:], SKIN.but(rough=0.2), tint=white, sway=None if not sway else -eye[..., 1])
 
 
 def valve(b, x, y, z, yaw=0, pitch=0, r=0.11):
@@ -501,7 +540,7 @@ def table(b, q):
         if what < 0.35:
             tray(b, x, h, z, rng.normal(0, 0.12), rng.integers(1, 5)); x += 0.75
         elif what < 0.6:
-            with b.at(x, h + 0.045, z, PI / 2 + rng.normal(0, 0.5), 0, PI / 2): a_fish(b, rng.uniform(0.5, 0.75), limp=True)
+            with b.at(x, h + 0.045, z, PI / 2 + rng.normal(0, 0.5), 0, PI / 2): a_fish(b, rng.uniform(0.5, 0.75))
             x += 0.8
         elif what < 0.75:
             knife(b, x, h, z, rng.uniform(0, 6)); x += 0.35
@@ -523,7 +562,7 @@ def tray(b, x, y, z, yaw, fish):
             b.box(-w / 2, w / 2, 0, h, *sorted((s * d / 2, s * (d / 2 - t))), m, faces="zZY", step=0.6)
             b.box(*sorted((s * w / 2, s * (w / 2 - t))), 0, h, -d / 2, d / 2, m, faces="xXY", step=0.6)
         for i in range(fish):
-            with b.at(b.rng.uniform(-0.03, 0.03) + 0.24, 0.05 + 0.02 * i, -0.13 + i * 0.085, PI / 2 + b.rng.normal(0, 0.08), 0, PI / 2): a_fish(b, 0.5, limp=True)
+            with b.at(b.rng.uniform(-0.03, 0.03) + 0.24, 0.05 + 0.02 * i, -0.13 + i * 0.085, PI / 2 + b.rng.normal(0, 0.08), 0, PI / 2): a_fish(b, 0.5, plain=True)
 
 
 def knife(b, x, y, z, yaw):
@@ -554,7 +593,7 @@ def conveyor(b, q):
     for x in np.arange(x0 + 0.7, x1 - 0.6, 1.15):
         if b.rng.random() < 0.6: crate(b, x, h, zc + b.rng.uniform(-0.05, 0.05), b.rng.normal(0, 0.12), h=0.22, fish=8 if b.rng.random() < 0.6 else 0)
         else:
-            with b.at(x, h + 0.045, zc, PI / 2 + b.rng.normal(0, 0.3), 0, PI / 2): a_fish(b, 0.7, limp=True)
+            with b.at(x, h + 0.045, zc, PI / 2 + b.rng.normal(0, 0.3), 0, PI / 2): a_fish(b, 0.7)
 
 
 def scales(b, q):
