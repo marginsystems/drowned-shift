@@ -37,7 +37,7 @@ export const STUCK = { seconds: 6, moved: 0.6, seen: 9 }
 export const APART = { body: 0.62, player: 0.62, push: 1.6, most: 2 }
 /** A foot that is this far from where it belongs steps there: while it stands, on the move, and how far it may trail behind until then. */
 export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, seconds: { walk: 0.24, run: 0.15, sprint: 0.11, crawl: 0.2 } as Record<Gait, number> }
-/** How much of what is broken in it shows in each gait, how unevenly it goes, and how deep it sinks on the bad leg. */
+/** How much of what is broken in it shows in each gait, how unevenly it goes, and how deep it sinks on the bad leg. One that crawls has no posture left to break, but its arms pull it along in heaves: uneven too. */
 export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }> = { walk: { shows: 1, lurch: 0.38, limp: 0.065 }, run: { shows: 0.8, lurch: 0.16, limp: 0.045 }, sprint: { shows: 0.55, lurch: 0.08, limp: 0.02 }, crawl: { shows: 0, lurch: 0.3, limp: 0 } }
 /** They come abreast, not in a row: how far to the side one goes at most, and how much of the way ahead. */
 export const FAN = { wide: 2.4, share: 0.5, sway: 0.35, ahead: 3.5, off: 0.6, turn: 0.9 }
