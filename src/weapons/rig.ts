@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Body } from '../player/index.ts'
 import { Spring, clamp, ease, lerp } from '../player/spring.ts'
+import { createGlare } from './glare.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
@@ -26,6 +27,8 @@ export interface Hold {
   kick: { back: number; up: number; roll: number; hz: number; damp: number }
   /** From the grip to the muzzle. */
   length: number
+  /** How wide the light of a shot is, in metres. None: 0. */
+  glare: number
 }
 export interface Model {
   root: THREE.Object3D
@@ -64,16 +67,24 @@ export function onScreen(m: THREE.Material, reversed: boolean) {
 }
 
 export function createRig(ctx: Ctx, body: () => Body) {
-  const root = new THREE.Group(), arm = new THREE.Group()
-  root.name = 'gun in hand'; root.add(arm); root.visible = false
+  const root = new THREE.Group(), arm = new THREE.Group(), glare = createGlare()
+  root.add(arm, glare.mesh)
+  root.name = 'gun in hand'; root.visible = false
   const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.4), side = new Spring(5, 0.5)
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
-  let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true
+  let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
   const mover: Frame = {
     gun: extra,
     part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
     hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
+  }
+
+  /** A point of the gun in the space of the camera, where it is seen: the gun has its own field of view, so its own coordinates would miss it. */
+  function asSeen(node: THREE.Object3D): THREE.Vector3 {
+    node.getWorldPosition(tip).applyMatrix4(ctx.camera.matrixWorldInverse)
+    tip.x *= uniforms.gunView.value; tip.y *= uniforms.gunView.value
+    return tip
   }
 
   return {
@@ -89,13 +100,17 @@ export function createRig(ctx: Ctx, body: () => Body) {
     kick(yaw: number, aimed: number) {
       if (!model) return
       const k = model.hold.kick, soft = lerp(1, 0.62, aimed)
-      back.x += k.back * 0.65 * soft; back.v += k.back * 14 * soft
-      climb.x += k.up * 0.45 * soft; climb.v += k.up * 17 * soft
+      const z = k.back * 0.65 * soft, up = k.up * 0.45 * soft
+      back.x += z; back.v += k.back * 14 * soft
+      climb.x += up; climb.v += k.up * 17 * soft
       twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 26 * soft
+      // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by about one frame.
+      arm.position.z += z + back.v * tick; arm.rotation.x += up + climb.v * tick; arm.rotation.y += side.v * tick; arm.rotation.z += twist.v * tick
+      glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt(z: number, up: number, roll = 0) { back.v += z; climb.v += up; twist.v += roll },
-    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = 0 },
+    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = 0; glare.clear() },
 
     /**
      * @param aimed 0..1 @param low 0..1 how far it is put away
@@ -107,6 +122,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       const turned = b.turned
       if (!model) { turned.yaw = turned.pitch = 0; return }
       time += dt
+      if (dt > 0) tick = Math.min(dt, 1 / 30) * 0.85 // the arms brake a little within it
       for (const c in extra) extra[c as keyof Pose] = 0
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       move(now, mover)
@@ -149,17 +165,15 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
+      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 
-    /** Where the muzzle or the ejection port is seen, as a point of the world: the gun has its own field of view, so its own coordinates would miss it. */
+    /** Where the muzzle or the ejection port is seen, as a point of the world. */
     seen(out: THREE.Vector3, what: 'muzzle' | 'eject'): boolean {
       const node = model?.[what]
       if (!node || !root.visible) return false
       root.updateMatrixWorld(true)
-      node.getWorldPosition(tip)
-      tip.applyMatrix4(ctx.camera.matrixWorldInverse)
-      tip.x *= uniforms.gunView.value; tip.y *= uniforms.gunView.value
-      out.copy(tip).applyMatrix4(ctx.camera.matrixWorld)
+      out.copy(asSeen(node)).applyMatrix4(ctx.camera.matrixWorld)
       return true
     },
   }

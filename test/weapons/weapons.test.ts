@@ -96,6 +96,15 @@ describe('in the hand', () => {
     keys.look.pitch = -0.1; keys.press('fire'); const t = ctx.now; run(STEP)
     expect(fired).toEqual([t + STEP]); expect(dummies.list[0].took).toEqual([{ part: 'torso', amount: 34 }]); expect(w.slots[0]!.mag).toBe(8)
   })
+  it('tells the muzzle where the frame of the shot draws it, kick and all, so that the flash sits on the barrel', async () => {
+    const { ctx, keys, run, w } = await armed(), told = V(0, 0, 0), drawn = V(0, 0, 0), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }
+    ctx.bus.on('weapon:fire', e => told.copy(e.muzzle)); const glare = ctx.scene.getObjectByName('glare')!
+    for (const id of Object.keys(w.stats) as (keyof typeof GUNS)[]) for (const aimed of [false, true]) {
+      keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
+      keys.press('fire'); run(STEP); show(); ctx.scene.updateMatrixWorld(true)
+      expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
+    }
+  })
   it('opens the cone with moving and firing, and closes it again', async () => {
     const { keys, run, w } = await armed(); run(0.5); const rest = w.spread; keys.press('fire'); run(STEP); expect(w.spread).toBeGreaterThan(rest); keys.clear(); run(1); expect(w.spread).toBeCloseTo(rest, 6)
     keys.input.move.y = 1; run(0.5); expect(w.spread).toBeGreaterThan(rest); keys.press('aim'); run(0.5); expect(w.spread).toBeLessThan(0.002)
