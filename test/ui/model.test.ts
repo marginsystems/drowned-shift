@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import type { Events } from '../../src/contract.ts'
+import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
+import { clock, length, money } from '../../src/ui/words.ts'
+import { at, fake } from './fake.ts'
+
+const DT = 1 / 60
+function game() {
+  const g = fake(), model = createModel(g.ctx)
+  return {
+    ...g, model, hud: model.hud,
+    run(seconds: number) { for (let i = 0; i < Math.round(seconds / DT); i++) { g.ctx.now += DT; model.update(DT) } },
+    rise(tide: number, total: number, say = true) { Object.assign(g.rules, { tide, phase: 'rising', left: total }); if (say) g.bus.emit('tide:start', { tide, total }) },
+    clear(slack: number | null = 12) { Object.assign(g.rules, { phase: 'slack', left: 0 }); if (slack !== null) g.bus.emit('tide:clear', { tide: g.rules.tide, slack }) },
+    hit(part: 'head' | 'torso' = 'torso', lethal = false) { g.bus.emit('zombie:hit', { id: 1, part, damage: 40, point: at(), dir: at(), weapon: 'sidearm', lethal }) },
+    die(by: 'gun' | 'pickup' = 'gun') { g.bus.emit('zombie:die', { id: 1, part: 'torso', point: at(), dir: at(), weapon: 'sidearm', by, gibbed: false }) },
+  }
+}
+const gains = (m: ReturnType<typeof createModel>) => m.gains.filter(g => g.age < GAIN_LIFE).map(g => g.amount).sort((a, b) => a - b)
+const arcs = (m: ReturnType<typeof createModel>) => m.arcs.filter(a => a.age < ARC_LIFE)
+
+describe('aim', () => {
+  it('draws the true cone', () => {
+    // Half of a 90 degree view is 45 degrees and half of the height: a cone of 45 degrees touches the edge.
+    expect(coneRadius(Math.PI / 4, 90, 900)).toBeCloseTo(450, 6)
+    expect(coneRadius(0, 75, 900)).toBe(0)
+    // tan(0.05) / tan(37.5°) * 450 = 0.050042 / 0.767327 * 450
+    expect(coneRadius(0.05, 75, 900)).toBeCloseTo(29.347, 2)
+    // Aiming narrows the view, so the same cone is wider in the picture.
+    expect(coneRadius(0.05, 50, 900)).toBeGreaterThan(coneRadius(0.05, 75, 900))
+  })
+  it('knows where a hit came from, whichever way the player looks', () => {
+    // Yaw 0 looks along -Z, and a positive yaw turns left.
+    expect(bearing(0, -5, 0, 0, 0)).toBeCloseTo(0)
+    expect(bearing(5, 0, 0, 0, 0)).toBeCloseTo(Math.PI / 2)
+    expect(bearing(-5, 0, 0, 0, 0)).toBeCloseTo(-Math.PI / 2)
+    expect(Math.abs(bearing(0, 5, 0, 0, 0))).toBeCloseTo(Math.PI)
+    expect(bearing(-5, 0, 0, 0, Math.PI / 2)).toBeCloseTo(0)
+    expect(bearing(0, -5, 0, 0, Math.PI / 2)).toBeCloseTo(Math.PI / 2)
+    expect(bearing(13, 7, 10, 7, 0)).toBeCloseTo(Math.PI / 2)
+  })
+  it('keeps the arc on the attacker while the player turns', () => {
+    const g = game()
+    g.bus.emit('player:hurt', { damage: 34, health: 66, from: at(5, 0, 0) }); g.run(DT)
+    expect(arcs(g.model)[0].bearing).toBeCloseTo(Math.PI / 2)
+    g.player.yaw = -Math.PI / 2; g.run(DT)
+    expect(arcs(g.model)[0].bearing).toBeCloseTo(0)
+  })
+  it('shows one arc per attacker, and copies the place', () => {
+    const g = game(), from = at(3, 0, 0)
+    g.bus.emit('player:hurt', { damage: 34, health: 66, from }); from.set(0, 0, -9)
+    g.bus.emit('player:hurt', { damage: 34, health: 32, from: at(3.2, 0, 0.1) }); g.bus.emit('player:hurt', { damage: 34, health: 10, from: at(-3, 0, 0) }); g.run(DT)
+    expect(arcs(g.model).map(a => Math.sign(a.bearing)).sort()).toEqual([-1, 1])
+    for (let i = 0; i < 9; i++) g.bus.emit('player:hurt', { damage: 5, health: 5, from: at(i * 4, 0, 9) })
+    expect(arcs(g.model)).toHaveLength(4)
+    g.run(ARC_LIFE + 0.1); expect(arcs(g.model)).toHaveLength(0)
+  })
+  it('shows a kill as a kill, in whatever order hit and death are told', () => {
+    for (const order of [['hit', 'die'], ['die', 'hit']] as const) {
+      const g = game(); for (const what of order) if (what === 'hit') g.hit('head', true); else g.die()
+      expect(g.hud.mark).toBe('kill'); expect(g.hud.markAge).toBe(0)
+    }
+  })
+  it('shows the next hit after a kill, and nothing for the ones a find put down', () => {
+    const g = game(); g.die(); g.run(0.1); g.hit(); expect(g.hud.mark).toBe('hit')
+    g.run(0.5); expect(g.hud.markAge).toBeGreaterThan(MARK_LIFE.kill); g.die('pickup'); expect(g.hud.markAge).toBeGreaterThan(MARK_LIFE.kill)
+  })
+})
+
+describe('scrip', () => {
+  it('adds up what comes in one moment, and keeps spending apart', () => {
+    const g = game(), pay = (amount: number, reason: Events['scrip']['reason']) => g.bus.emit('scrip', { amount, total: 0, reason })
+    for (let i = 0; i < 8; i++) pay(10, 'hit'); pay(50, 'kill'); expect(gains(g.model)).toEqual([130])
+    pay(750, 'spend'); expect(gains(g.model)).toEqual([-750, 130])
+    g.run(0.3); pay(10, 'board'); expect(gains(g.model)).toEqual([-750, 10, 130])
+    g.run(GAIN_LIFE); expect(gains(g.model)).toEqual([])
+  })
+  it('spends as a minus whichever sign rules gives it', () => {
+    const g = game(); g.bus.emit('scrip', { amount: -900, total: 0, reason: 'spend' }); expect(gains(g.model)).toEqual([-900])
+  })
+  it('tells how much is missing, and when it is not possible for another reason', () => {
+    const g = game(); g.rules.prompt = { id: 'd', kind: 'door', label: 'Freezer door', cost: 750, can: false, hold: 0 }; g.run(DT)
+    expect([g.hud.broke, g.hud.short, g.hud.refused]).toEqual([true, 250, false])
+    // Enough scrip and still no: that is not about the price, and must not look like it is possible.
+    g.rules.scrip = 750; g.run(DT); expect([g.hud.broke, g.hud.short, g.hud.refused]).toEqual([false, 0, true])
+    g.rules.prompt = { ...g.rules.prompt, can: true }; g.run(DT); expect([g.hud.broke, g.hud.refused]).toEqual([false, false])
+    g.rules.prompt = null; g.run(DT); expect([g.hud.prompt, g.hud.broke, g.hud.refused, g.hud.progress]).toEqual([null, false, false, 0])
+  })
+})
+
+describe('tides', () => {
+  it('counts slack water down, and stands still in the pause', () => {
+    const g = game(); g.rise(1, 10); g.run(5); g.clear(12); g.run(4)
+    expect(g.hud.rising).toBe(false); expect(g.hud.slack).toBeCloseTo(8, 1); expect(g.hud.level).toBeCloseTo(4 / 12, 2)
+    for (let i = 0; i < 300; i++) g.model.update(DT)
+    expect(g.hud.slack).toBeCloseTo(8, 1)
+    g.run(20); expect(g.hud.slack).toBe(0)
+  })
+  it('shows no number when nobody said how long, and no old one later', () => {
+    const g = game(); g.run(1); expect(g.hud.slack).toBeNull()
+    g.rise(1, 10); g.run(1); g.clear(null); g.run(1); expect(g.hud.slack).toBeNull()
+    g.rise(2, 14); g.run(1); g.clear(12); g.run(1); g.rise(3, 18); g.run(1); expect(g.hud.slack).toBeNull()
+    g.clear(null); g.run(1); expect(g.hud.slack).toBeNull()
+  })
+  it('warns of a special tide before it comes, and says so while it lasts', () => {
+    const g = game(); g.rules.special = 'rush'; g.run(DT); expect(g.hud.special).toContain('next')
+    g.rise(5, 12); g.run(DT); expect(g.hud.special).not.toContain('next'); expect(g.hud.special).not.toBe('')
+    g.clear(); g.rules.special = null; g.run(DT); expect(g.hud.special).toBe('')
+  })
+  it('lets the water fall with what is left, without the event too', () => {
+    for (const say of [true, false]) { const g = game(); g.rise(3, 20, say); g.run(DT); expect(g.hud.level).toBe(1); g.rules.left = 5; g.run(DT); expect(g.hud.level).toBe(0.25) }
+  })
+  it('punches one line per tide with its times and its dead', () => {
+    const g = game(); g.run(12); g.rise(1, 10); g.run(60); g.rules.kills = 10; g.clear(); g.run(12); g.rise(2, 14); g.run(100); g.rules.kills = 13; g.run(DT)
+    const rows = g.model.rows.map(r => ({ ...r, in: Math.round(r.in), out: r.out === null ? null : Math.round(r.out) }))
+    expect(rows).toEqual([{ tide: 1, in: 12, out: 72, kills: 10 }, { tide: 2, in: 84, out: null, kills: 3 }])
+  })
+})
+
+/** Everything that can happen to the HUD, from a small generator with a fixed seed. */
+function chaos(seed: number) {
+  let s = seed >>> 0; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+  return rnd
+}
+describe('any order', () => {
+  it('shows what is true after 200 scrambled runs', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const g = game(), rnd = chaos(seed), n = (m: number) => Math.floor(rnd() * m)
+      const acts = [
+        () => g.rise(1 + n(20), n(50), rnd() < 0.7), () => g.clear(rnd() < 0.7 ? n(20) : null), () => g.hit(rnd() < 0.5 ? 'head' : 'torso', rnd() < 0.5), () => g.die(rnd() < 0.5 ? 'gun' : 'pickup'),
+        () => g.bus.emit('tide:start', { tide: n(9), total: n(90) }), () => g.bus.emit('tide:clear', { tide: n(9), slack: n(12) }), () => g.bus.emit('player:hurt', { damage: n(90), health: 1, from: at(n(9), 0, n(9)) }),
+        () => { g.rules.scrip = n(9000) }, () => g.bus.emit('scrip', { amount: n(200), total: n(9000), reason: rnd() < 0.3 ? 'spend' : 'hit' }), () => { g.player.health = n(200); g.player.maxHealth = rnd() < 0.5 ? 100 : 200 },
+        () => { g.weapons.slots[1] = rnd() < 0.7 ? { id: 'pump', mag: n(7), reserve: n(40) } : null; g.weapons.active = n(2) }, () => { g.weapons.reloading = rnd() * 1.1 }, () => { g.rules.special = rnd() < 0.5 ? null : 'fog' },
+        () => { g.rules.prompt = rnd() < 0.5 ? null : { id: 'p', kind: 'door', label: 'Door', cost: n(3000), can: rnd() < 0.5, hold: n(2) } }, () => g.bus.emit('perk', { perk: 'sealegs', owned: rnd() < 0.5 }), () => g.bus.emit('pickup:take', { id: 1, pickup: 'boards', at: at() }),
+        () => g.bus.emit('run:over', { tide: 1, kills: 1, headshots: 1, scrip: 1, seconds: 1 }), () => { g.rules.left = n(40) }, () => { g.rules.kills += n(5) }, () => { if (rnd() < 0.3) g.bus.emit('run:start', { seed: 1 }) }, () => { if (rnd() < 0.3) g.model.clear() },
+      ]
+      for (let i = 0; i < 120; i++) { acts[n(acts.length)](); if (rnd() < 0.5) g.run(DT * n(40)) }
+      g.run(DT)
+      const { hud, rules, player, weapons } = g, slot = weapons.slots[weapons.active]
+      expect([hud.health, hud.scrip, hud.tide, hud.left, hud.prompt]).toEqual([player.health, rules.scrip, rules.tide, rules.left, rules.prompt])
+      expect([hud.mag, hud.reserve, hud.weapon]).toEqual(slot ? [slot.mag, slot.reserve, slot.id === 'pump' ? 'Pump' : 'Sidearm'] : [0, 0, null])
+      expect(hud.rising).toBe(rules.phase === 'rising'); if (hud.rising) expect(hud.slack).toBeNull()
+      expect(hud.special === '').toBe(!rules.special)
+      expect(hud.short).toBe(Math.max(0, (rules.prompt?.cost ?? 0) - rules.scrip))
+      for (const v of [hud.level, hud.reload, hud.progress]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1) }
+      expect(g.model.rows.slice(0, -1).every(r => r.out !== null && r.out >= r.in)).toBe(true)
+      expect(g.model.rows.at(-1)?.out === null).toBe(hud.rising)
+    }
+  })
+  it('starts a new shift with an empty card and nothing left on the screen', () => {
+    for (const again of ['reset', 'event', 'both'] as const) {
+      const g = game(); g.rise(1, 10); g.run(30); g.rules.kills = 10; g.clear(); g.run(5); g.rise(2, 14); g.hit(); g.die()
+      g.bus.emit('player:hurt', { damage: 34, health: 66, from: at(5, 0, 0) }); g.bus.emit('scrip', { amount: 60, total: 560, reason: 'kill' }); g.bus.emit('pickup:take', { id: 1, pickup: 'boards', at: at() }); g.run(DT)
+      g.bus.emit('run:over', { tide: 2, kills: 11, headshots: 0, scrip: 900, seconds: 47 }); g.run(DT); expect(g.hud.over).toBe(true); expect(g.model.result().seconds).toBe(47)
+      Object.assign(g.rules, { tide: 0, phase: 'slack', left: 0, kills: 0, scrip: 500 }); g.ctx.now = 0
+      if (again !== 'event') g.model.clear(); if (again !== 'reset') g.bus.emit('run:start', { seed: 2 })
+      g.run(DT)
+      expect(g.hud.over).toBe(false); expect(g.model.rows).toHaveLength(0); expect(arcs(g.model)).toHaveLength(0); expect(gains(g.model)).toEqual([])
+      expect(g.hud.markAge).toBeGreaterThan(9); expect(g.hud.newsAge).toBeGreaterThan(9); expect(g.hud.cardAge).toBeGreaterThan(9); expect(g.hud.slack).toBeNull(); expect(g.hud.level).toBe(0)
+      expect(g.model.result()).toMatchObject({ tide: 0, kills: 0, scrip: 500 }); expect(g.model.result().seconds).toBeLessThan(0.1)
+      g.run(3); g.rise(1, 10); g.run(DT); expect(g.model.rows).toHaveLength(1); expect(g.model.rows[0].in).toBeCloseTo(3, 0); expect(g.hud.level).toBe(1)
+    }
+  })
+  it('asks for a new drawing of the card when the kills of the open tide change, and only then', () => {
+    const g = game(); g.rise(1, 10); g.run(1); const before = g.model.version
+    g.rules.kills = 1; g.run(DT); expect(g.model.rows[0].kills).toBe(1); expect(g.model.version).toBe(before + 1)
+    g.run(1); expect(g.model.version).toBe(before + 1)
+  })
+  it('has a result even when nobody announced it', () => {
+    const g = game(); g.rise(1, 10); g.run(20); g.rules.kills = 4
+    expect(g.model.result()).toMatchObject({ tide: 1, kills: 4, scrip: 500 }); expect(g.model.result().seconds).toBeCloseTo(20, 0)
+  })
+})
+
+it('writes numbers the way the cannery does', () => {
+  expect([money(0), money(950), money(1240), money(1234567)]).toEqual(['0', '950', '1,240', '1,234,567'])
+  expect([clock(0), clock(59), clock(60), clock(7205)]).toEqual(['22:00', '22:00', '22:01', '00:00'])
+  expect([length(0), length(65), length(3729)]).toEqual(['0:00', '1:05', '1:02:09'])
+})
