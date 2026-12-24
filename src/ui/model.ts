@@ -12,7 +12,7 @@ export interface Row { tide: number; in: number; out: number | null; kills: numb
 export interface Result { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
 
 export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
-export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4
+export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4, NO_LIFE = 0.32
 /** Scrip that comes within this time is one number that grows. Shorter, and a fast gun writes its numbers on top of each other: they need this long to drift clear. */
 export const TOGETHER = 0.6
 const RANK = { hit: 0, head: 1, kill: 2 } as const
@@ -47,7 +47,7 @@ export function createModel(ctx: Ctx) {
     spread: 0, aiming: 0,
     prompt: null as Prompt | null, broke: false, short: 0,
     /** Not possible now, and not because of the price. */
-    refused: false, progress: 0,
+    refused: false, progress: 0, noAge: GONE, noScrip: false,
     mark: 'hit' as MarkKind, markAge: GONE,
     news: '', newsMore: '', newsAge: GONE,
     cardAge: GONE,
@@ -60,7 +60,7 @@ export function createModel(ctx: Ctx) {
   let result: Result | null = null
 
   function clear() {
-    hud.markAge = hud.newsAge = hud.cardAge = GONE; hud.news = hud.newsMore = ''
+    hud.markAge = hud.newsAge = hud.cardAge = hud.noAge = GONE; hud.news = hud.newsMore = ''
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
     rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = 0
@@ -94,6 +94,12 @@ export function createModel(ctx: Ctx) {
   bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack })
   bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
   bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
+  bus.on('buy:refused', e => { hud.noAge = 0; hud.noScrip = e.reason === 'scrip' })
+  bus.on('crate', e => {
+    if (e.stage !== 'move') return
+    const id = ctx.world?.zoneAt(e.at), place = ctx.world?.zones.find(z => z.id === id)
+    news('The crane rolls on', place ? `Now at the ${place.label.toLowerCase()}` : '')
+  })
   bus.on('run:over', e => { result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds }; version++ })
 
   /** The card is punched from what rules says is going on, not from the events. */
@@ -142,7 +148,7 @@ export function createModel(ctx: Ctx) {
     hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
     hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
 
-    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt
+    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt; hud.noAge += dt
     for (const a of arcs) { a.age += dt; if (a.age < ARC_LIFE) a.bearing = bearing(a.x, a.z, player.position.x, player.position.z, player.yaw) }
     for (const g of gains) g.age += dt
   }

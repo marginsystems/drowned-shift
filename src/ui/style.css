@@ -11,7 +11,7 @@
   --ink:#071013;--bone:#e9e6d8;--dim:#e9e6d8a8;--brass:#d9a94e;--red:#ff6a47;--foam:#a9d6cd;--deep:#0a2b30;
   --manila:#d2b987;--print:#8a3b2c;--violet:#37306f;
   --left:max(2.2em,env(safe-area-inset-left));--right:max(2.2em,env(safe-area-inset-right));--bottom:max(1.8em,env(safe-area-inset-bottom));
-  font:500 clamp(13px,min(1.18vw,1.95vh),22px)/1.25 Form,"Arial Narrow",sans-serif;color:var(--bone);font-variant-numeric:tabular-nums;
+  font:500 clamp(13px,min(1.18vw,1.95vh),30px)/1.25 Form,"Arial Narrow",sans-serif;color:var(--bone);font-variant-numeric:tabular-nums;
   user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
 }
 #ui *,#ui *:before,#ui *:after{box-sizing:border-box}
@@ -37,7 +37,7 @@
 .arc svg{position:absolute;left:-7em;top:-14.8em;width:14em;height:3.36em;fill:var(--red);filter:drop-shadow(0 0 .35em #a02410)}
 
 .prompt{position:absolute;left:50%;top:62%;transform:translate(-50%,.4em);display:flex;align-items:center;gap:.7em;white-space:nowrap;padding:.45em .85em .45em .5em;border-radius:.3em;background:linear-gradient(90deg,#071013d9,#071013a6);opacity:0;transition:opacity .12s,transform .16s;font-size:1.12em}
-.prompt.on{opacity:1;transform:translate(-50%,0)}
+.prompt.on{opacity:1;transform:translate(calc(-50% + var(--no,0px)),0)}
 .prompt .price{display:flex;align-items:center;gap:.35em;color:var(--brass);font-weight:700}.prompt .price svg{width:1.05em;height:1.05em}.prompt .price b{color:var(--bone)}
 .prompt.free :is(.price,em){display:none}.prompt em{display:none;font-style:normal;color:var(--red)}
 .prompt:is(.broke,.no) em{display:inline}.prompt.broke .price,.prompt.broke .price b{color:var(--red)}
@@ -60,7 +60,7 @@
 .staff.slack .float{color:var(--foam)}.staff.slack .float span{color:var(--foam)}
 
 .body{position:absolute;left:var(--left);bottom:var(--bottom);display:flex;flex-direction:column;align-items:flex-start;gap:.6em}
-.purse{position:relative;display:flex;align-items:center;gap:.4em;font-size:1.5em;line-height:1;color:var(--brass)}.purse>svg{width:.95em;height:.95em}.purse>b{color:var(--bone)}
+.purse{position:relative;display:flex;align-items:center;gap:.4em;font-size:1.5em;line-height:1;color:var(--brass)}.purse>svg{width:.95em;height:.95em}.purse>b{color:var(--bone);transition:color .25s}.purse.no>b{color:var(--red);transition:none}
 .gain{position:absolute;left:calc(100% + .5em);top:.1em;font:700 .74em/1 Form,sans-serif;color:var(--brass);white-space:nowrap;opacity:0;transform:translate(calc(var(--y,0)*1.6em),calc(var(--y,0)*-1.9em))}.gain.minus{color:var(--dim);transform:translate(calc(var(--y,0)*.6em),calc(var(--y,0)*1.4em))}
 /* Health is a tin. What you lose rolls the lid back on its key. */
 .tin{--h:1;--long:1;--one:5.5em;position:relative;width:calc(5.5em + var(--one)*var(--long));height:1.75em;border-radius:.3em;background:#071013a6;box-shadow:inset 0 0 0 1.5px #e9e6d85c;transition:opacity .5s,width .3s}
@@ -197,4 +197,4 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .slot{top:3.6em}
 }
 @media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
-@media(prefers-reduced-motion:reduce){#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip{transition-duration:.01s!important}}
+@media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip{transition-duration:.01s!important}}

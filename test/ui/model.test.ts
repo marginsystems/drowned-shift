@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
-import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
+import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
 import { clock, length, money } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
@@ -174,6 +174,16 @@ describe('any order', () => {
     const g = game(); g.rise(1, 10); g.run(1); const before = g.model.version
     g.rules.kills = 1; g.run(DT); expect(g.model.rows[0].kills).toBe(1); expect(g.model.version).toBe(before + 1)
     g.run(1); expect(g.model.version).toBe(before + 1)
+  })
+  it('says no when use was pressed for nothing, for a moment', () => {
+    const g = game(); g.run(1); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE); g.bus.emit('buy:refused', { reason: 'scrip', at: at() }); g.run(DT); expect(g.hud.noAge).toBeLessThan(NO_LIFE); g.run(1); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE)
+    for (const reason of ['owned', 'scrip', 'busy'] as const) { g.bus.emit('buy:refused', { reason, at: at() }); g.run(DT); expect([reason, g.hud.noAge < NO_LIFE, g.hud.noScrip]).toEqual([reason, true, reason === 'scrip']) }
+    g.bus.emit('buy:refused', { reason: 'scrip', at: at() }); g.bus.emit('run:start', { seed: 2 }); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE)
+  })
+  it('tells where the crane has gone, and nothing about its other stages', () => {
+    const g = game(); for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk'] as const) g.bus.emit('crate', { stage, at: at(9) }); expect(g.hud.news).toBe('')
+    g.bus.emit('crate', { stage: 'move', at: at(9) }); expect([g.hud.news, g.hud.newsMore]).toEqual(['The crane rolls on', 'Now at the slipway'])
+    g.bus.emit('crate', { stage: 'move', at: at(0) }); expect(g.hud.newsMore).toBe('')
   })
   it('offers nothing to somebody who lies on the floor, and everything again afterwards', () => {
     const g = game(); g.rules.prompt = { kind: 'door', id: 'net', label: 'Net gate', cost: 0, can: true, hold: 0 }

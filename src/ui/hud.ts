@@ -1,6 +1,6 @@
 // The HUD. It is built once; after that only what has changed is written.
 import type { Ctx, PickupId } from '../contract.ts'
-import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, coneRadius, type Model } from './model.ts'
+import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, type Model } from './model.ts'
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
@@ -45,7 +45,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   price.append(svg(ICONS.token), cost)
   const prompt = el('div', 'prompt', key, label, price, short)
   const promptOn = toggler(prompt, 'on'), promptBroke = toggler(prompt, 'broke'), promptNo = toggler(prompt, 'no'), promptFree = toggler(prompt, 'free'), promptHold = toggler(prompt, 'hold')
-  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
+  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent), setNo = styler(prompt, '--no', 0.2, px)
 
   // Tide staff
   const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), specialName = el('b'), specialMore = el('span'), special = el('div', 'special', specialName, specialMore), water = el('div', 'sea')
@@ -54,7 +54,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   let level = 0
 
   // Purse and body
-  const total = el('b'), purse = el('div', 'purse', svg(ICONS.token), total), setTotal = counter(total, money)
+  const total = el('b'), purse = el('div', 'purse', svg(ICONS.token), total), setTotal = counter(total, money), purseNo = toggler(purse, 'no')
   const gainView = gains.map(() => { const n = el('i', 'gain'); purse.append(n); return { n, set: counter(n, v => (v < 0 ? '−' : '+') + money(Math.abs(v))), see: styler(n, 'opacity', 0.02, plain), move: styler(n, '--y', 0.01, plain), minus: toggler(n, 'minus') } })
   const healthNo = el('b'), tin = el('div', 'tin', el('div', 'lid'), el('div', 'roll'), healthNo)
   const setHealth = counter(healthNo), setLid = styler(tin, '--h', 0.004, plain), setLong = styler(tin, '--long', 0.01, plain), low = toggler(tin, 'low'), calm = toggler(tin, 'calm')
@@ -103,6 +103,8 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? p.kind === 'ammo' ? -2 : -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
     }
     setHeld(hud.progress)
+    // Pressed, and nothing happened: the prompt shakes its head, and when it was the price, the purse says so.
+    const no = hud.noAge < NO_LIFE; setNo(no ? Math.sin(hud.noAge * 42) * 7 * (1 - hud.noAge / NO_LIFE) : 0); purseNo(no && hud.noScrip)
 
     // Tide staff: the water glides to its height
     const gap = hud.level - level; level = Math.abs(gap) < 0.002 ? hud.level : level + gap * Math.min(1, dt * 5)
