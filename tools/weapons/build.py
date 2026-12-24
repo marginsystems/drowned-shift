@@ -207,13 +207,15 @@ def tile(name, height, shade, rough):
 
 
 def glove_tile():
-    crinkle = 1 - soft(np.abs(noise(16, 46, 1)), 0.0, 0.34)
-    pebble, wide_, wet = noise(170, 330, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
-    crinkle *= soft(wide_, -0.9, 0.9)
-    nick = 1 - soft(np.abs(noise(5, 30, 5, (1, 0.25))), 0.0, 0.03)
-    height = -crinkle * 0.00016 + pebble * 0.000016 * (1 - wet * 0.7) + wide_ * 0.00006 - nick * 0.00008
-    shade = 0.92 - crinkle * 0.14 - soft(noise(10, 40, 6), 0.6, 2.2) * 0.14 + pebble * 0.012 - nick * 0.12
-    return tile('glove', height, shade, 0.58 - wet * 0.26 + crinkle * 0.08 + pebble * 0.02)
+    # Wide folds where the rubber gives, a fine pebbled grip, thin film of water in patches. No thin lines: they read as worms up close.
+    folds = 1 - soft(np.abs(noise(7, 20, 1, (1, 0.38))), 0.0, 1.1)
+    small = 1 - soft(np.abs(noise(26, 60, 7, (1, 0.5))), 0.0, 1.0)
+    pebble, wide_, wet = noise(120, 260, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
+    folds *= soft(wide_, -1.0, 1.0)
+    dirt = soft(noise(8, 90, 5), 0.9, 2.6)
+    height = -folds * 0.00016 - small * 0.000022 + pebble * 0.000011 * (1 - wet * 0.6) + wide_ * 0.00006
+    shade = 0.93 - folds * 0.10 - small * 0.03 - soft(noise(10, 40, 6), 0.6, 2.2) * 0.12 - dirt * 0.16 + pebble * 0.012
+    return tile('glove', height, shade, 0.56 - wet * 0.26 + folds * 0.07 + dirt * 0.14 + pebble * 0.02)
 
 
 def oilskin_tile():
