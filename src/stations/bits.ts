@@ -1,0 +1,67 @@
+// Splinters, flakes of frost and drops of sea water: one pool, one draw call.
+import * as THREE from 'three'
+import type { Ctx } from '../contract.ts'
+import { jitter, noise } from './build.ts'
+
+const MOST = 220
+export type Bit = 'splinter' | 'frost' | 'drop'
+const LOOK: Record<Bit, { size: [number, number, number]; color: number; drag: number; bounce: number }> = {
+  splinter: { size: [0.007, 0.05, 0.004], color: 0xb39a78, drag: 0.6, bounce: 0.25 },
+  frost: { size: [0.016, 0.012, 0.014], color: 0xe8f4fa, drag: 0.8, bounce: 0.15 },
+  drop: { size: [0.006, 0.02, 0.006], color: 0x9fc4c8, drag: 0.1, bounce: 0 },
+}
+export interface Bits {
+  /** Throws n pieces from at, along dir and spread metres per second wide. floor is where they come to lie. */
+  burst(kind: Bit, n: number, at: THREE.Vector3, dir: THREE.Vector3, spread: number, floor: number, area?: number): void
+  clear(): void
+  frame(dt: number): void
+  readonly mesh: THREE.InstancedMesh
+}
+export function createBits(ctx: Ctx): Bits {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.5 }); mat.name = 'stations:bits'
+  const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), mat, MOST)
+  mesh.name = 'stations:bits'; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  const pos = new Float32Array(MOST * 3), vel = new Float32Array(MOST * 3), spin = new Float32Array(MOST), life = new Float32Array(MOST), ground = new Float32Array(MOST), turn = new Float32Array(MOST)
+  const kinds: Bit[] = new Array(MOST).fill('drop')
+  const color = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3()
+  for (let i = 0; i < MOST; i++) mesh.setColorAt(i, color.set(0xffffff))
+  let next = 0, seed = 0, alive = 0
+  ctx.scene.add(mesh)
+  return {
+    mesh,
+    burst(kind, n, at, dir, spread, floor, area = 0.05) {
+      if (ctx.quality === 'low') n = Math.ceil(n / 2)
+      for (let k = 0; k < n; k++) {
+        const i = next; next = (next + 1) % MOST; seed++
+        for (let a = 0; a < 3; a++) { pos[i * 3 + a] = at.getComponent(a) + jitter(seed * 3.1 + a) * area; vel[i * 3 + a] = dir.getComponent(a) * (0.4 + noise(seed * 1.7)) + jitter(seed * 5.3 + a) * spread }
+        spin[i] = jitter(seed * 7.9) * 16; turn[i] = noise(seed) * 6; ground[i] = floor + 0.006; kinds[i] = kind; life[i] = kind === 'drop' ? 1.6 : 2.4 + noise(seed * 2.3) * 2.5
+        mesh.setColorAt(i, color.set(LOOK[kind].color).multiplyScalar(0.7 + noise(seed * 9.1) * 0.5))
+      }
+      mesh.instanceColor!.needsUpdate = true; alive = 1
+    },
+    clear() { life.fill(0); alive = 0; mesh.count = 0; mesh.visible = false },
+    frame(dt) {
+      if (!alive || !dt) return
+      alive = 0
+      for (let i = 0; i < MOST; i++) {
+        if (life[i] > 0) {
+          const L = LOOK[kinds[i]], j = i * 3; life[i] -= dt; alive++
+          vel[j + 1] -= 9.8 * dt; const drag = Math.exp(-L.drag * dt)
+          for (let a = 0; a < 3; a++) { vel[j + a] *= drag; pos[j + a] += vel[j + a] * dt }
+          turn[i] += spin[i] * dt
+          if (pos[j + 1] < ground[i]) {
+            pos[j + 1] = ground[i]
+            if (L.bounce === 0) life[i] = 0
+            vel[j + 1] = Math.abs(vel[j + 1]) * L.bounce; vel[j] *= 0.5; vel[j + 2] *= 0.5; spin[i] *= 0.3
+          }
+          const k = Math.min(1, life[i] * 2)
+          m.compose(p.set(pos[j], pos[j + 1], pos[j + 2]), q.setFromEuler(e.set(turn[i], turn[i] * 0.7, kinds[i] === 'drop' ? 0 : turn[i] * 0.4)), s.set(L.size[0] * k, L.size[1] * k, L.size[2] * k))
+          if (kinds[i] === 'drop') m.compose(p, q.identity(), s)
+        } else m.makeScale(0, 0, 0)
+        mesh.setMatrixAt(i, m)
+      }
+      mesh.count = MOST; mesh.visible = alive > 0; mesh.instanceMatrix.needsUpdate = true
+    },
+  }
+}
