@@ -14,13 +14,14 @@ describe('glare', () => {
     for (let t = 0; t < 0.1; t += 1 / fps) g.frame(1 / fps, at, 1)
     expect(light(g)).toBe(0)
   })
-  it('is weaker at the hip, where the real flash is in sight', () => {
+  it('hits as hard at the hip on the frame of the click, and leaves the rest to the real flash', () => {
     const hip = createGlare(), aimed = createGlare(); hip.fire(0.2, 0); aimed.fire(0.2, 1); hip.frame(1 / 60, at, 1); aimed.frame(1 / 60, at, 1)
-    expect(light(hip)).toBeLessThan(light(aimed) * 0.5); expect(light(hip)).toBeGreaterThan(0)
+    expect(light(hip)).toBe(light(aimed)); expect(hip.mesh.scale.x).toBeGreaterThan(aimed.mesh.scale.x)
+    hip.frame(1 / 60, at, 1); aimed.frame(1 / 60, at, 1); expect(light(hip)).toBeLessThan(light(aimed) * 0.5); expect(light(hip)).toBeGreaterThan(0)
   })
   it('grows with the gun, which is drawn larger than life', () => {
-    const g = createGlare(); g.fire(0.2, 1); g.frame(0, at, 1); const plain = g.mesh.scale.x
-    g.frame(0, at, 1.57); expect(g.mesh.scale.x).toBeCloseTo(plain * 1.57, 6)
+    const plain = createGlare(), grown = createGlare(); for (const g of [plain, grown]) g.fire(0.2, 1)
+    for (let i = 0; i < 2; i++) { plain.frame(1 / 60, at, 1); grown.frame(1 / 60, at, 1.57); expect(grown.mesh.scale.x).toBeCloseTo(plain.mesh.scale.x * 1.57, 6) }
   })
   it('a gun without powder shows none', () => { const g = createGlare(); g.fire(0, 1); g.frame(1 / 60, at, 1); expect(light(g)).toBe(0) })
 })

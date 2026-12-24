@@ -29,6 +29,8 @@ export interface Hold {
   length: number
   /** How wide the light of a shot is, in metres. None: 0. */
   glare: number
+  /** How far the right hand goes down when aimed, in metres. */
+  sink?: number
 }
 export interface Model {
   root: THREE.Object3D
@@ -52,18 +54,43 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
 const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right']
-/** These snap, everything else is drawn towards where it should be. */
+/** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
-const uniforms = { gunView: { value: 1 } }
+const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
+/**
+ * A soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only
+ * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
+ * a little below what the eye can still read, and in a bright room it adds next to nothing.
+ */
+const FILL = /* glsl */`
+#if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
+{
+	float gunLit = dot(irradiance, vec3(0.2126, 0.7152, 0.0722));
+	vec3 gunHue = mix(vec3(0.86, 0.95, 1.0), irradiance / max(gunLit, 1e-3), smoothstep(0.0, 0.05, gunLit) * 0.9);
+	vec3 gunAdd = gunHue * gunFill * (0.045 + 0.2 * gunLit / (0.5 + gunLit));
+	vec3 gunSees = reflect(-geometryViewDir, geometryNormal);
+	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
+	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
+	radiance += gunAdd * (0.22 + 4.0 * gunBox + 2.4 * gunRim);
+}
+#endif
+`
+/** The lamp of a shot hangs a hand's breadth off the barrel. By the square of the distance every edge would blaze like a neon tube and stay so until the lamp goes out. */
+const NEAR = (() => {
+  const from = 'max( pow( lightDistance, decayExponent ), 0.01 )', all = THREE.ShaderChunk.lights_pars_begin
+  if (!all.includes(from)) throw new Error('three.js changed how light fades with distance')
+  return all.replace(from, '( pow( lightDistance, decayExponent ) + 1.2 )')
+})()
 /** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. */
 export function onScreen(m: THREE.Material, reversed: boolean) {
   const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
-    shader.uniforms.gunView = uniforms.gunView
+    shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill
     const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
+    shader.fragmentShader = 'uniform float gunFill;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
   m.customProgramCacheKey = () => key() + '|gun'
 }
@@ -72,7 +99,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
   const root = new THREE.Group(), arm = new THREE.Group(), glare = createGlare()
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
-  const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.4), side = new Spring(5, 0.5)
+  const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.5), side = new Spring(5, 0.5)
+  const was = { back: 0, climb: 0, side: 0, twist: 0 }
+  /** Where a spring will be a frame from now. */
+  const ahead = (s: Spring) => { const x = s.x, v = s.v, to = s.step(tick); s.x = x; s.v = v; return to }
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
@@ -96,18 +126,19 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (model === next) return
       if (model) model.root.visible = false
       model = next; settle = true
-      if (next) { next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp }
+      if (next) { next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
     },
     /** A shot. Part of it is there at once, so the frame of the click already shows it. */
     kick(yaw: number, aimed: number) {
       if (!model) return
       const k = model.hold.kick, soft = lerp(1, 0.62, aimed)
       const z = k.back * 0.65 * soft, up = k.up * 0.45 * soft
+      was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * soft
       climb.x += up; climb.v += k.up * 17 * soft
-      twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 26 * soft
-      // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by about one frame.
-      arm.position.z += z + back.v * tick; arm.rotation.x += up + climb.v * tick; arm.rotation.y += side.v * tick; arm.rotation.z += twist.v * tick
+      twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 5.2 * side.hz * soft
+      // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
+      arm.position.z += ahead(back) - was.back; arm.rotation.x += ahead(climb) - was.climb; arm.rotation.y += ahead(side) - was.side; arm.rotation.z += ahead(twist) - was.twist
       glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
@@ -124,12 +155,14 @@ export function createRig(ctx: Ctx, body: () => Body) {
       const turned = b.turned
       if (!model) { turned.yaw = turned.pitch = 0; return }
       time += dt
-      if (dt > 0) tick = Math.min(dt, 1 / 30) * 0.85 // the arms brake a little within it
+      if (dt > 0) tick = Math.min(dt, 1 / 30)
       for (const c in extra) extra[c as keyof Pose] = 0
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       move(now, mover)
+      // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
+      const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed
       for (const [name, p] of model.parts) {
-        const k = settle || QUICK.has(name) ? 1 : 1 - Math.exp(-32 * dt), v = p.now
+        const k = settle || QUICK.has(name) || p.hidden || !p.node.visible ? 1 : 1 - Math.exp(-32 * dt), v = p.now
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
       }

@@ -107,6 +107,17 @@ describe('in the hand', () => {
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
     }
   })
+  it('kicks hardest on the frame of the click, and a fast gun is back in place before it fires again', async () => {
+    const { ctx, keys, run, w } = await armed(), arm = ctx.scene.getObjectByName('gun in hand')!.children[0], show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }
+    let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })
+    for (const id of ['sidearm', 'carbine', 'smg', 'lmg'] as const) {
+      keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); for (let i = 0; i < 150; i++) { run(STEP); show() }
+      const rest = arm.position.z, seen: number[] = [], first: number[] = [], late: number[] = []; let was = shots = 0
+      for (let i = 0; i < 90 && shots < 8; i++) { const before = arm.position.z - rest; if (GUNS[id].stats.auto) keys.press('fire'); else { keys.clear(); keys.press('fire') } run(STEP); show(); seen.push(arm.position.z - rest); if (shots > was) { first.push(seen.at(-1)!); if (was) late.push(Math.abs(before)); was = shots } }
+      const most = Math.max(...seen); expect(shots, id).toBe(8); expect(most, id).toBeGreaterThan(0.009)
+      expect(Math.min(...first), id).toBeGreaterThan(most * 0.8); expect(Math.max(...late), id).toBeLessThan(most * 0.25)
+    }
+  })
   it('moves the parts of a gun and never takes the gun itself for one of them', async () => {
     const { ctx } = await armed()
     for (const id of Object.keys(ctx.weapons.stats)) { const m = assemble(blocks(id), HOLDS[id]); expect(m.parts.size, id).toBeGreaterThan(1); for (const [name, p] of m.parts) expect(p.node, `${id} ${name}`).not.toBe(m.root) }
