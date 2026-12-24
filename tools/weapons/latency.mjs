@@ -17,6 +17,7 @@ try {
     return { record: window.dev.record, frame: (t.at(-1) - t[0]) / (t.length - 1) }
   })
   if (bad.length) throw new Error(bad.join('\n'))
+  if (!record.length) throw new Error('0 of 40 clicks fired')
   const ms = record.map(r => r[0]).sort((a, b) => a - b), late = record.map(r => r[1])
   console.log(`${record.length} of 40 clicks fired; a frame takes ${frame.toFixed(1)} ms; click to flash: middle ${ms[ms.length >> 1].toFixed(1)} ms, worst ${ms.at(-1).toFixed(1)} ms; frames without it: at most ${Math.max(...late)}`)
   if (record.length < 38 || Math.max(...late) > 0) process.exitCode = 1
