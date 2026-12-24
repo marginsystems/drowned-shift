@@ -182,13 +182,18 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   const THICK: Record<string, number> = { packing: 0.016, cold: 0.034, boiler: 0.02, slipway: 0.018 }
   let here = 'packing', tide = 0
   const joined = DOORS.map(d => d.joins)
+  /** Whether both rooms at a door are drawn: at the net always, for one sees through it, and at the others from the moment they are
+   *  paid for. Stations begins to open them then, and says so with setDoor only when somebody fits through. From behind, a shut door
+   *  stands at the far end of its opening, and the threshold before it belongs to the other room. */
+  const through = (d: (typeof DOORS)[number]) => d.id === 'net-gate' || doors.get(d.id)!.now > 0.001 || !!ctx.rules?.openDoors.has(d.id) || (here !== d.zone && d.joins.some(z => z === here))
   function sight() {
     here = zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!) ?? 'outside'
     const open = new Set([here])
     if (here === 'outside') for (const z of ZONES) open.add(z.id)
-    else for (let i = 0; i < 3; i++) DOORS.forEach((d, k) => { const door = doors.get(d.id); if (door && door.now > 0.001) { const [a, b] = joined[k]!; if (open.has(a) || open.has(b)) { open.add(a); open.add(b) } } })
+    else for (let i = 0; i < 3; i++) DOORS.forEach((d, k) => { if (through(d)) { const [a, b] = joined[k]!; if (open.has(a) || open.has(b)) { open.add(a); open.add(b) } } })
     for (const [k, g] of zones) if (ZONES.some(z => z.id === k)) g.visible = open.has(k)
-    for (const [k, g] of zones) if (k.startsWith('door:')) { const j = DOORS.find(d => 'door:' + d.id === k)!.joins; g.visible = open.has(j[0]) || open.has(j[1]) }
+    // Stations draws the doors that move. The leaves of the map are for its own page and for the pictures of what shines back.
+    for (const [k, g] of zones) if (k.startsWith('door:')) { const j = DOORS.find(d => 'door:' + d.id === k)!.joins; g.visible = !ctx.stations && (open.has(j[0]) || open.has(j[1])) }
   }
 
   return {
@@ -199,7 +204,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     },
     frame(dt, alpha) {
       time.value = ctx.now + alpha / 60; wTide.value = tide
-      for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k); d.mesh.visible = true }
+      for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       sight()
       lamps.frame(dt, here); flash.value = lamps.flash
       for (const [u, z] of lit) u.value = power[z]!

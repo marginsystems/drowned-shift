@@ -126,6 +126,10 @@ async function screens() {
   const from = await page.evaluate(() => __shift.ctx.now)
   await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await meter(page); await ok('starts a run, and time goes on', page)
 
+  // Stations draws the doors. The map has leaves of its own, for its page, with the same names, and they must not stand behind them.
+  assert.deepEqual(await page.evaluate(() => { const { scene, world } = __shift.ctx, all = []; scene.traverseVisible(o => all.push(o.name)); return world.doors.map(d => all.filter(n => n === 'door:' + d.id).length) }), [1, 1, 1, 1])
+  await ok('has one door in each doorway')
+
   await page.keyboard.down('KeyW')
   await page.waitForFunction(() => __shift.input.move.y === 1, null, { timeout: 5000 })
   await page.keyboard.up('KeyW')

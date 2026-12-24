@@ -334,7 +334,7 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
   { cell: 0, at: [-17.2, 3.45, 0.97], yaw: FACE.N, w: 1.5 }, { cell: 1, at: [-17.2, 2.9, 1.43], yaw: FACE.S, w: 1.3 },
   { cell: 2, at: [1.97, 4.3, -2.6], yaw: FACE.W, w: 1.6 }, { cell: 1, at: [2.46, 3.4, -2.6], yaw: FACE.E, w: 1.5 },
   { cell: 3, at: [-4.03, 3, 13], yaw: FACE.W, w: 1.1 }, { cell: 0, at: [-3.57, 3.15, 13], yaw: FACE.E, w: 1.3 },
-  { cell: 2, at: [3.6, 5.95, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 3, at: [3.6, 5.95, 4.94], yaw: FACE.N, w: 1.2 },
+  { cell: 2, at: [3.6, 6.6, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 3, at: [3.6, 5.95, 4.94], yaw: FACE.N, w: 1.2 },
   { cell: 4, at: [4.4, 2.75, -16.94], yaw: FACE.S, w: 1.7 }, { cell: 10, at: [15.1, 3.1, -16.94], yaw: FACE.S, w: 1.9 },
   { cell: 5, at: [1.98, 4.1, -12.6], yaw: FACE.W, w: 4.2 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
   { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
