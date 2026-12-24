@@ -6,6 +6,7 @@ import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../
 import { BOARDS } from '../../src/stations/boards.ts'
 import { freeAt, kindOf } from '../../src/stations/doors.ts'
 import { HAMMER, swing } from '../../src/stations/hands.ts'
+import { EAT } from '../../src/stations/lockers.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
 import { crust } from '../../src/stations/rime.ts'
@@ -260,6 +261,21 @@ describe('tins and pickups', () => {
     // It gets dearer with every purchase, and a long run goes past 9999.
     prices.secondwind = 10500; run(STEP); expect(cards('secondwind')).toBe('10500')
     prices.secondwind = 1500; fake.rules.perks.clear(); stations.reset(); expect(kinds.map(cards)).toEqual([' 1500', ' 2000', ' 2500', ' 3000'])
+  })
+  it('keep the gun down through the whole meal, although rules lets go of it in the step in which the tin is bought', () => {
+    const { fake, stations, run } = start(), down = () => fake.busy.at(-1) ?? false, { setBusy } = fake.ctx.weapons
+    // As rules does it: the gun is down while use is held, and comes up again at the end of the step that buys.
+    const buy = (perk: PerkId) => { fake.rules.progress = 0.9; setBusy(true); run(STEP); fake.rules.progress = 0; fake.perk(perk); setBusy(false) }
+    buy('sealegs'); expect(down()).toBe(false)
+    for (let t = 0; t < EAT.total - 0.1; t += STEP) { run(STEP); expect(stations.lockers.eating).toBe(true); expect(down(), `after ${t.toFixed(2)} s`).toBe(true) }
+    run(0.3); expect(stations.lockers.eating).toBe(false); expect(down()).toBe(false)
+    // Something else is taken up and let go during the meal: the gun stays down.
+    buy('quickhands'); run(1); setBusy(true); run(STEP); setBusy(false); run(STEP); expect(down()).toBe(true)
+    // The meal ends while rules has something in hand: the gun comes up when rules lets go, not before.
+    fake.rules.progress = 0.4; setBusy(true); run(2); expect(stations.lockers.eating).toBe(false); expect(down()).toBe(true)
+    fake.rules.progress = 0; setBusy(false); run(STEP); expect(down()).toBe(false)
+    // A new run always begins with the gun up.
+    buy('ironbelly'); run(0.5); fake.rules.progress = 0.5; stations.reset(); expect(down()).toBe(false); fake.rules.progress = 0
   })
   it('keep both hands busy while a tin is eaten, and always let go', () => {
     const { fake, stations, run } = start()

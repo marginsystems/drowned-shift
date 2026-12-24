@@ -80,7 +80,7 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
       setDoor(id: string, open: boolean) { doorCalls.push({ id, open, now: ctx.now }); if (open) blocked.delete(id); else blocked.add(id) },
     },
     player: { position, alive: true, radius: 0.32, eye: (v: THREE.Vector3) => v.copy(position).setY(1.65), look: (v: THREE.Vector3) => v.set(0, 0, -1) },
-    weapons: { stats: table, setBusy: (b: boolean) => { busy.push(b) }, model: (id: string) => o.guns === false ? new THREE.Group() : gun(long[id] ?? 0.8) },
+    weapons: { stats: table, /* Like the real one: it does not care to hear the same twice. */ setBusy: (b: boolean) => { if (b !== (busy.at(-1) ?? false)) busy.push(b) }, model: (id: string) => o.guns === false ? new THREE.Group() : gun(long[id] ?? 0.8) },
     zombies: { list, max: 24, alive: 0 }, rules, fx: null, sound: null, ui: null, stations: null,
   } as unknown as Ctx
   const win = (id: string) => windows.find(w => w.id === id)!, emit = bus.emit as (n: string, e: unknown) => void

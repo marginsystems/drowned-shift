@@ -116,18 +116,18 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
   const wind = winder.mesh(look, 'eat:key'), fingers = pinches.mesh(look, 'eat:right hand'); wind.position.y = -0.056; right.add(wind, fingers)
   const cap = new Kit(); cap.add('plain', lathe([[0, -0.0015], [0.034, -0.0015], [0.038, 0.002], [0.036, 0.003], [0.034, 0], [0.034, 0], [0.024, 0], [0.023, 0.0012], [0.021, 0], [0, 0]], 28), { color: 0x8f8d84, rough: 0.35 })
   const top = cap.mesh(look, 'eat:lid'); hand.add(top)
-  let eat = -1, what: PerkId = 'ironbelly', busy = false
+  let eat = -1, what: PerkId = 'ironbelly'
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3(), v = new THREE.Vector3()
-  const setBusy = (b: boolean) => { if (b !== busy) { busy = b; ctx.weapons.setBusy(b) } }
-  const stop = () => { eat = -1; hand.visible = false; setBusy(false) }
+  /** The meal is over. The gun comes up, unless rules has something in hand: then it does so when rules lets go. */
+  const stop = (up = !(ctx.rules.progress > 0)) => { if (eat >= 0 && up) ctx.weapons.setBusy(false); eat = -1; hand.visible = false }
   ctx.bus.on('perk', e => {
     if (!e.owned) return
-    what = e.perk; eat = 0; setBusy(true); for (const [id, g] of cans) g.visible = id === what
+    what = e.perk; eat = 0; ctx.weapons.setBusy(true); for (const [id, g] of cans) g.visible = id === what
   })
   ctx.bus.on('player:down', e => { if (!e.revives) stop() })
   return {
     open: p => lockers.some(l => l.perk === p && l.open > 0.5), get eating() { return eat >= 0 },
-    reset() { stop(); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; price(l, -1); price(l, asked(l)); put(l, l.open) } },
+    reset() { stop(true); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; price(l, -1); price(l, asked(l)); put(l, l.open) } },
     step(dt) {
       for (const l of lockers) {
         price(l, asked(l))
@@ -137,7 +137,8 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
         l.was = l.open; const to = own ? smooth(l.since, EAT.key, EAT.key + EAT.door) : 0
         l.open = own ? Math.max(l.open, to) : Math.max(0, l.open - dt * 1.6)
       }
-      if (eat >= 0) { eat += dt; if (eat >= EAT.total || !ctx.player.alive) stop() }
+      // Rules lets go of the gun in the same step in which it sells the tin, so the hands are asked for in every step.
+      if (eat >= 0) { eat += dt; if (eat >= EAT.total || !ctx.player.alive) stop(); else ctx.weapons.setBusy(true) }
     },
     frame(t) {
       for (const l of lockers) put(l, mix(l.was, l.open, clamp(1 - (ctx.now - t) * 60)))

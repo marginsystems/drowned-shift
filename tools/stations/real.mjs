@@ -39,7 +39,7 @@ more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secon
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
 more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
 for (const [i, t] of [0.35, 0.66, 0.9].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
-for (const [i, t] of [1.0, 1.45, 1.75].entries()) more(`eat-${i + 1}`, 'tin-quickhands', [1.6, 0.2, 1.65, 1.5], new Function('s', `s.perk('quickhands'); s.run(${t})`))
+for (const [i, t] of [0.25, 0.6, 1.0, 1.45, 1.8, 2.6].entries()) more(`eat-${i + 1}`, 'tin-quickhands', [1.3, 0.1, 1.65, 1.5], new Function('s', `s.buy('quickhands'); s.run(${t})`))
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
 for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
 more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
@@ -93,6 +93,8 @@ async function work() {
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
+        // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
+        buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 90 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
