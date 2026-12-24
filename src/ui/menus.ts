@@ -3,22 +3,24 @@
 import type { Ctx, Screen, Ui } from '../contract.ts'
 import { createCard } from './card.ts'
 import { el, svg, writer } from './dom.ts'
+import { ICONS } from './icons.ts'
 import type { Model } from './model.ts'
 import { createSettings } from './settings.ts'
 import { TINS, TIN_ORDER, length, money } from './words.ts'
 
 type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'none'
 
-const CONTROLS: [string, string, string][] = [
-  ['Walk', 'W A S D', 'Left stick'], ['Look', 'Mouse', 'Right stick'], ['Shoot', 'Left button', 'Right trigger'], ['Aim', 'Right button', 'Left trigger'],
-  ['Reload', 'R', 'X, tap'], ['Use, hold to nail boards', 'E', 'X, hold'], ['Swap weapon', 'Q', 'Y'], ['Hit with the gun', 'V', 'Right stick, press'],
-  ['Run', 'Shift', 'Left stick, press'], ['Jump', 'Space', 'A'], ['Crouch', 'C', 'B'], ['Pause', 'Escape', 'Start'], ['Sound', 'M', ''],
+/** What it does, with keys and mouse, on a pad, on glass. */
+const CONTROLS: [string, string, string, string][] = [
+  ['Walk', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'], ['Look', 'Mouse', 'Right stick', 'Right thumb, anywhere on the right'], ['Shoot', 'Left button', 'Right trigger', 'The big button. Drag on it to aim'], ['Aim', 'Right button', 'Left trigger', 'The sight'],
+  ['Reload', 'R', 'X', 'The magazine'], ['Use, hold to nail planks', 'E or F', 'LB', 'The hand'], ['Change weapon', 'Q, 1, 2, wheel', 'Y', 'The arrows'], ['Gutting knife', 'V, middle button', 'RB', 'The knife'],
+  ['Run', 'Shift', 'Left stick, press', 'Push the stick past its edge'], ['Jump', 'Space', 'A', ''], ['Crouch', 'C', 'B', ''], ['Pause', 'Escape', 'Start', 'Top right'], ['Sound', 'M', '', 'Top right, in the menus'],
 ]
 
 /** A frame may be refused the pads, and then asking throws. */
 function pads() { try { return navigator.getGamepads?.() ?? [] } catch { return [] } }
 
-export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
+export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAgain: () => void) {
   const titleA = [el('span'), el('span')], titleB = [el('span'), el('span')]
   const dry = el('h1', 'title', titleA[0], titleB[0]), wet = el('div', 'title', titleA[1], titleB[1]); wet.setAttribute('aria-hidden', 'true')
   const title = (a: string, b: string) => { for (const t of titleA) t.textContent = a; for (const t of titleB) t.textContent = b }
@@ -46,17 +48,24 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
   const card = createCard(12), said = el('p', 'said'), sums = el('dl', 'sums')
   const over = el('section', 'page over', el('div', 'tally', said, sums, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
 
-  const settings = createSettings(ctx)
+  const settings = createSettings(ctx, () => quiet())
   const settingsPage = el('section', 'page sub', el('h2', '', 'Settings'), el('div', 'scroll', settings.root), el('div', 'acts', button('Back', () => open(back))))
-  const table = el('table', '', el('thead', '', el('tr', '', el('th', '', ''), el('th', '', 'Keyboard and mouse'), el('th', '', 'Gamepad'))), el('tbody', '', ...CONTROLS.map(([a, b, c]) => el('tr', '', el('th', '', a), el('td', '', b), el('td', '', c)))))
-  const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts', button('Back', () => open(back))))
+  const table = el('table', '', el('thead', '', el('tr', '', el('th', '', ''), el('th', 'desk-keys', 'Keyboard and mouse'), el('th', 'pad-keys', 'Gamepad'))), el('tbody', '', ...CONTROLS.map(([a, b, c, d]) => el('tr', d ? '' : 'desk-keys', el('th', '', a), el('td', 'desk-keys', b), el('td', 'pad-keys', c), el('td', 'glass', d)))))
+  const again = button('Show the first-run help again', () => { teachAgain(); again.firstElementChild!.textContent = 'The help starts over with your next step' })
+  const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts wide', button('Back', () => open(back)), again))
 
   const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage }
-  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages))
+  // The top left corner belongs to the arcade.
+  const sound = el('button', 'sound', svg(ICONS.sound)); sound.type = 'button'
+  const quiet = () => { sound.setAttribute('aria-pressed', String(!ctx.settings.muted)); sound.setAttribute('aria-label', ctx.settings.muted ? 'Turn sound on' : 'Turn sound off') }
+  const mute = () => { ctx.settings.muted = !ctx.settings.muted; ctx.settings.save(); quiet(); settings.read() }
+  sound.addEventListener('click', mute)
+  const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
+  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), sound, turn)
 
   function open(next: Page) {
     const from = page
-    page = next; root.dataset.page = next
+    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet()
     for (const [name, node] of Object.entries(pages)) { const on = name === next; node.classList.toggle('on', on); node.inert = !on }
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
@@ -113,7 +122,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
   const byKeys = (on: boolean) => { document.documentElement.classList.toggle('keys', on) }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.code === 'KeyM' && !e.repeat) { const s = ctx.settings; s.muted = !s.muted; s.save(); settings.read(); return }
+    if (e.code === 'KeyM' && !e.repeat) { mute(); return }
     if (page === 'none' || page === 'loading') return
     if (e.code === 'Tab') { byKeys(true); return }
     const sub = page === 'settings' || page === 'controls'
@@ -122,7 +131,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
     if (act) { byKeys(true); act(); e.preventDefault(); if (e.code !== 'Escape' || sub) e.stopPropagation() }
     else if (e.code === 'Enter' && document.activeElement instanceof HTMLInputElement && !e.repeat) { byKeys(true); press(); e.preventDefault() }
   }, { capture: true })
-  addEventListener('pointerdown', () => byKeys(false))
+  // The finger that opened a page lifts over it, and the browser calls that a click on whatever has come to lie there. It is not one.
+  let pressedOn: Page = page
+  addEventListener('pointerdown', () => { byKeys(false); pressedOn = page }, { capture: true })
+  root.addEventListener('click', e => { if (e.detail && pressedOn !== page) { e.stopPropagation(); e.preventDefault() } }, { capture: true })
   addEventListener('pointermove', e => { if (e.movementX || e.movementY) byKeys(false) }, { passive: true })
 
   // Core hears Start and Escape in every screen. The rest of the pad is asked here, once per frame, only in the menus. A button that was already down when the page opened does not count.
