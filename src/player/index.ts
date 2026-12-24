@@ -1,10 +1,299 @@
-// Stub: does nothing. The owner of this part replaces it. See src/contract.ts.
+// The body the player looks out of: walking, falling, health and the camera.
+//
+// Position moves in steps of 1/60 s and is drawn between the last two. Look does not wait for a step: it goes straight into yaw
+// and pitch on the frame it arrives, so that aiming has no lag on a fast screen.
 import * as THREE from 'three'
-import type { Ctx, Player } from '../contract.ts'
-export function createPlayer(_ctx: Ctx): Player {
-  const position = new THREE.Vector3()
-  return {
-    init: async () => {}, reset() {}, step() {}, frame() {}, position, velocity: new THREE.Vector3(), yaw: 0, pitch: 0, eye: o => o.copy(position).setY(position.y + 1.65), look: o => o.set(0, 0, -1),
-    health: 100, maxHealth: 100, alive: true, radius: 0.32, hurt() {}, heal() {}, setPerks() {}, kick() {}, shake() {},
+import type { Ctx, PerkId, Player, Surface } from '../contract.ts'
+import { Spring, clamp, ease, lerp, smooth, toward } from './spring.ts'
+import { TUNE as T } from './tune.ts'
+
+/** What src/weapons needs to know as well. Both folders have one owner; everybody else uses Player. */
+export interface Body extends Player {
+  grounded: boolean; sprinting: boolean
+  /** 0 standing .. 1 crouched. */
+  crouch: number
+  /** 0..1, what is left of the sprint. */
+  breath: number
+  /** Metres walked, and the same between two steps, for everything that swings with the stride. */
+  stride: number; strideDrawn: number
+  /** 0 standing still .. 1 walking .. about 1.5 sprinting, softened. */
+  pace: number
+  /** Radians turned since the last drawn frame, for the sway of the gun. */
+  turned: { yaw: number; pitch: number }
+  /** Seconds left on the floor with Second Wind. */
+  down: number
+  /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
+  steady(seconds: number): void
+  /** A push in metres per second, for the lunge. */
+  shove(x: number, z: number): void
+}
+
+export function createPlayer(ctx: Ctx): Body {
+  const position = new THREE.Vector3(), before = new THREE.Vector3(), velocity = new THREE.Vector3()
+  const wish = new THREE.Vector3(), delta = new THREE.Vector3(), part = new THREE.Vector3(), from = new THREE.Vector3(), flat = new THREE.Vector3(), up = new THREE.Vector3()
+  const perks = new Set<PerkId>()
+  let screen = 'loading'
+  let ground: Surface = 'concrete', offGround = 0, wantJump = 9, jumped = false, sinceHurt = 99, calm = 0, grace = 0, resting = false
+  let crouched = false, crouchBefore = 0, strideBefore = 0, nextStep = 0, lift = 0, liftBefore = 0, dead = 0
+  // Aim: where the kick wants the view, and how much of it is on screen.
+  const aim = { pitch: 0, yaw: 0, still: 0 }, shown = { pitch: 0, yaw: 0 }
+  // Only for the eye, never for the aim.
+  const dip = new Spring(3.2, 0.62), roll = new Spring(2.6, 0.55), nod = new Spring(3.4, 0.5), lean = new Spring(2.4, 1)
+  const shakes = { amount: 0, left: 0, long: 1, t: 0 }
+  let fov = 0
+
+  const body: Body = {
+    position, velocity, yaw: 0, pitch: 0, health: T.health, maxHealth: T.health, alive: true, radius: T.radius,
+    grounded: true, sprinting: false, crouch: 0, breath: 1, stride: 0, strideDrawn: 0, pace: 0, turned: { yaw: 0, pitch: 0 }, down: 0,
+
+    async init() { ctx.bus.on('screen', e => { screen = e.screen }); body.reset() },
+
+    reset() {
+      position.copy(ctx.world.start.position); before.copy(position); velocity.set(0, 0, 0)
+      body.yaw = ctx.world.start.yaw; body.pitch = 0
+      perks.clear(); body.maxHealth = T.health; body.health = T.health; body.alive = true; body.down = 0
+      body.grounded = true; body.sprinting = false; body.crouch = crouchBefore = 0; body.breath = 1; body.stride = strideBefore = body.strideDrawn = 0; body.pace = 0
+      crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; nextStep = T.strideWalk / 2; lift = liftBefore = 0; dead = 0
+      aim.pitch = aim.yaw = shown.pitch = shown.yaw = 0; aim.still = 9
+      for (const s of [dip, roll, nod, lean]) s.rest()
+      shakes.left = shakes.amount = 0
+    },
+
+    eye(out) { return out.copy(position).setY(position.y + eyeHeight(body.crouch)) },
+    look(out) { return direction(out, body.yaw + aim.yaw, body.pitch + aim.pitch) },
+
+    hurt(damage, at) {
+      if (!body.alive || body.down > 0 || grace > 0 || damage <= 0) return
+      body.health = Math.max(0, body.health - damage); sinceHurt = 0
+      // The view is knocked away from where the blow came from.
+      flat.subVectors(position, at).setY(0)
+      if (flat.lengthSq() > 1e-6) flat.normalize(); else flat.set(0, 0, 1)
+      const right = flat.x * Math.cos(body.yaw) - flat.z * Math.sin(body.yaw), ahead = -flat.x * Math.sin(body.yaw) - flat.z * Math.cos(body.yaw), hard = clamp(damage / 34, 0.4, 1.6) * ctx.settings.shake
+      roll.v += -right * 0.9 * hard; nod.v += (-0.55 + ahead * -0.35) * hard
+      velocity.addScaledVector(flat, 1.1)
+      ctx.bus.emit('player:hurt', { damage, health: body.health, from: at })
+      if (body.health > 0) return
+      if (perks.has('secondwind')) { body.down = T.downFor; ctx.bus.emit('player:down', { revives: true }) }
+      else { body.alive = false; ctx.bus.emit('player:down', { revives: false }) }
+    },
+    heal(amount) { if (body.alive) body.health = Math.min(body.maxHealth, body.health + amount) },
+
+    setPerks(now) {
+      const was = perks.has('ironbelly')
+      perks.clear(); for (const p of now) perks.add(p)
+      const is = perks.has('ironbelly')
+      body.maxHealth = is ? T.ironbelly : T.health
+      if (is && !was) body.health = body.maxHealth
+      body.health = Math.min(body.health, body.maxHealth)
+    },
+
+    // Half of the kick is on screen in the very frame of the shot, the rest follows within three.
+    kick(pitch, yaw) {
+      const k = ctx.settings.shake
+      aim.pitch += pitch * k; aim.yaw += yaw * k; aim.still = 0
+      shown.pitch += pitch * k * 0.5; shown.yaw += yaw * k * 0.5
+    },
+    shake(amount, seconds) {
+      const left = shakes.left > 0 ? shakes.amount * shakes.left / shakes.long : 0
+      if (amount < left) return
+      shakes.amount = amount; shakes.left = shakes.long = Math.max(seconds, 0.02)
+    },
+    steady(seconds) { calm = Math.max(calm, seconds) },
+    shove(x, z) { velocity.x += x; velocity.z += z },
+
+    step(dt) {
+      before.copy(position); crouchBefore = body.crouch; strideBefore = body.stride; liftBefore = lift
+      turn(); settleAim(dt)
+      if (!body.alive) dead += dt
+      heal(dt); walk(dt)
+    },
+
+    frame(dt, alpha) {
+      if (screen === 'play') turn()
+      if (screen === 'loading') return
+      draw(dt, screen === 'play' ? alpha : 1)
+    },
   }
+
+  const eyeHeight = (crouch: number) => {
+    const h = lerp(T.eyeTall, T.eyeShort, smooth(crouch))
+    if (body.down > 0) return lerp(0.5, h, smooth(1 - body.down / 0.7) * +(body.down < 0.7))
+    return body.alive ? h : lerp(h, 0.24, smooth(dead / 0.75))
+  }
+
+  // Pulling down against the climb of a gun uses the climb up first. Otherwise the view would dive when the kick recovers.
+  function turn() {
+    const l = ctx.input.takeLook()
+    if (!l.yaw && !l.pitch) return
+    if (!body.alive) return
+    let { yaw, pitch } = l
+    body.turned.yaw += yaw; body.turned.pitch += pitch
+    if (pitch * aim.pitch < 0) { const eat = Math.sign(pitch) * Math.min(Math.abs(pitch), Math.abs(aim.pitch)); aim.pitch += eat; shown.pitch += eat; pitch -= eat }
+    if (yaw * aim.yaw < 0) { const eat = Math.sign(yaw) * Math.min(Math.abs(yaw), Math.abs(aim.yaw)); aim.yaw += eat; shown.yaw += eat; yaw -= eat }
+    body.yaw += yaw
+    body.pitch = clamp(body.pitch + pitch, -T.pitchMax, T.pitchMax)
+  }
+  function settleAim(dt: number) {
+    aim.still += dt
+    const rate = aim.still < 0.05 ? 1.5 : 9.5
+    aim.pitch = ease(aim.pitch, 0, rate, dt); aim.yaw = ease(aim.yaw, 0, rate, dt)
+    aim.pitch = Math.min(aim.pitch, T.pitchMax - body.pitch)
+  }
+
+  // Full again regenWait + regenTime after the last hit, however much was gone.
+  function heal(dt: number) {
+    sinceHurt += dt; grace = Math.max(0, grace - dt)
+    if (body.down > 0) {
+      body.down -= dt
+      if (body.down <= 0) { body.down = 0; body.health = body.maxHealth; grace = T.graceFor; ctx.zombies.blast(position, 3.2, 30, 'secondwind') }
+      return
+    }
+    if (body.alive && sinceHurt > T.regenWait && body.health < body.maxHealth) {
+      const left = T.regenWait + T.regenTime - (sinceHurt - dt)
+      body.health = left <= dt ? body.maxHealth : Math.min(body.maxHealth, body.health + (body.maxHealth - body.health) * dt / left)
+    }
+  }
+
+  function walk(dt: number) {
+    const { input } = ctx, can = body.alive && body.down <= 0, sea = perks.has('sealegs')
+    let x = can || body.down > 0 ? input.move.x : 0, y = can || body.down > 0 ? input.move.y : 0
+    const much = Math.hypot(x, y); if (much > 1) { x /= much; y /= much }
+    calm = Math.max(0, calm - dt)
+
+    // Crouch is held. Standing up waits until there is room for the head.
+    crouched = can && (input.held('crouch') || (crouched && !room()))
+    body.crouch = toward(body.crouch, crouched ? 1 : 0, dt / T.crouchTime)
+
+    // Sprint: forward only, until out of breath, then not again before some of it is back.
+    if (body.breath <= 0) resting = true; else if (body.breath > T.sprintLow || !input.held('sprint')) resting = false
+    body.sprinting = can && input.held('sprint') && y > 0.5 && !crouched && !resting && calm <= 0 && ctx.weapons.aiming < 0.4 && !input.held('aim')
+    body.breath = clamp(body.breath + (body.sprinting ? -dt / (sea ? T.seaLegsFor : T.sprintFor) : dt / T.sprintBack), 0, 1)
+
+    let top = body.sprinting ? T.sprint * (sea ? T.seaLegsSpeed : 1) : lerp(T.walk, T.crouch, smooth(body.crouch))
+    if (y < 0) top *= T.back
+    if (!body.sprinting) top = lerp(top, Math.min(top, T.aim), ctx.weapons.aiming)
+    if (body.down > 0) top = T.down
+    const sin = Math.sin(body.yaw), cos = Math.cos(body.yaw)
+    wish.set((x * cos - y * sin) * top, 0, (-x * sin - y * cos) * top)
+
+    // Speed goes to the wanted one along a straight line, so that a turn does not swing wide.
+    const more = wish.lengthSq() > 0.01, rate = body.grounded ? (more ? T.ground : T.stop) : (more ? T.air : 0)
+    flat.set(wish.x - velocity.x, 0, wish.z - velocity.z)
+    const gap = flat.length(), by = rate * dt
+    if (gap > by && gap > 0) flat.multiplyScalar(by / gap)
+    if (body.grounded || more) { velocity.x += flat.x; velocity.z += flat.z }
+
+    wantJump = can && input.pressed('jump') ? 0 : wantJump + dt
+    offGround = body.grounded ? 0 : offGround + dt
+    if (can && wantJump <= T.early && !jumped && offGround <= T.coyote && room()) {
+      velocity.y = T.jump; jumped = true; body.grounded = false; wantJump = 9; offGround = 9
+    } else if (body.grounded) velocity.y = 0
+    if (!body.grounded) velocity.y = Math.max(velocity.y - T.gravity * dt, -T.fall)
+
+    travel(dt)
+
+    const speed = Math.hypot(velocity.x, velocity.z)
+    body.pace = ease(body.pace, body.grounded ? speed / T.walk : 0, 9, dt)
+    if (body.grounded && speed > 0.4) {
+      body.stride += speed * dt
+      nextStep -= speed * dt
+      if (nextStep <= 0) {
+        nextStep += body.sprinting ? T.strideSprint : crouched ? T.strideCrouch : T.strideWalk
+        ctx.bus.emit('player:step', { at: position, surface: ground, speed })
+      }
+    }
+    lift = ease(lift, 0, 16, dt); if (Math.abs(lift) < 1e-4) lift = 0
+  }
+
+  // Is there room to stand up, over the whole width of the body?
+  function room() {
+    if (body.crouch < 0.05) return true
+    up.copy(position)
+    const rise = T.tall - lerp(T.tall, T.short, body.crouch)
+    for (let i = 0; i < 4; i++) if (ctx.world.move(up, part.set(0, rise / 4, 0), T.radius, T.tall - rise).hitHead) return false
+    return true
+  }
+
+  // In pieces shorter than half the body, so that no speed carries it through a wall.
+  function travel(dt: number) {
+    const height = lerp(T.tall, T.short, body.crouch), was = body.grounded, falling = velocity.y
+    delta.copy(velocity).multiplyScalar(dt)
+    const far = delta.length(), pieces = Math.max(1, Math.ceil(far / (T.radius * 0.5)))
+    let on: Surface | null = null, wall = false, head = false
+    from.copy(position)
+    for (let i = 0; i < pieces; i++) {
+      part.copy(delta).multiplyScalar(1 / pieces)
+      const fromX = position.x, fromY = position.y, fromZ = position.z, want = Math.hypot(part.x, part.z)
+      let r = ctx.world.move(position, part, T.radius, height)
+      on = r.ground; wall ||= r.hitWall; head ||= r.hitHead
+      // Stopped by something low: try again from a step higher and come down on it.
+      if (r.hitWall && was && want > 1e-5 && Math.hypot(position.x - fromX, position.z - fromZ) < want * 0.95) {
+        up.set(fromX, fromY, fromZ)
+        ctx.world.move(up, part.set(0, T.step, 0), T.radius, height)
+        const rose = up.y - fromY
+        ctx.world.move(up, part.set(delta.x / pieces, 0, delta.z / pieces), T.radius, height)
+        const got = Math.hypot(up.x - fromX, up.z - fromZ), had = Math.hypot(position.x - fromX, position.z - fromZ)
+        r = ctx.world.move(up, part.set(0, -rose - 0.02, 0), T.radius, height)
+        if (got > had + 1e-4 && r.ground && up.y > fromY + 0.01) { position.copy(up); on = r.ground; lift -= up.y - fromY }
+      }
+    }
+    // Walking down a step or a ramp: stay on it rather than fall for a few frames.
+    if (was && !jumped && !on) {
+      up.copy(position)
+      const r = ctx.world.move(up, part.set(0, -T.stick, 0), T.radius, height)
+      if (r.ground) { if (position.y - up.y > 0.03) lift += position.y - up.y; position.copy(up); on = r.ground }
+    }
+    if (on && velocity.y <= 0) {
+      ground = on
+      if (!was) { const hit = -falling; if (hit > 1.5) { dip.v -= clamp(hit * 0.16, 0.2, 1.5); ctx.bus.emit('player:land', { speed: hit }) } }
+      body.grounded = true; jumped = false; velocity.y = 0
+    } else body.grounded = false
+    if (head && velocity.y > 0) velocity.y = 0
+    // What a wall took away is gone, so that nothing is stored up against it.
+    if (wall && dt > 0) {
+      const gx = (position.x - from.x) / dt, gz = (position.z - from.z) / dt
+      if (Math.abs(gx) < Math.abs(velocity.x)) velocity.x = gx
+      if (Math.abs(gz) < Math.abs(velocity.z)) velocity.z = gz
+    }
+  }
+
+  function draw(dt: number, alpha: number) {
+    const cam = ctx.camera, k = ctx.settings.shake
+    shown.pitch = ease(shown.pitch, aim.pitch, 55, dt); shown.yaw = ease(shown.yaw, aim.yaw, 55, dt)
+    dip.step(dt); roll.step(dt); nod.step(dt)
+    const stride = body.strideDrawn = lerp(strideBefore, body.stride, alpha), phase = stride / T.strideWalk * Math.PI
+    const side = velocity.x * Math.cos(body.yaw) - velocity.z * Math.sin(body.yaw)
+    lean.step(dt, -clamp(side / T.walk, -1, 1) * 0.011)
+    // A few millimetres of the stride: enough to feel feet, not enough to read as shaking.
+    const bob = body.pace * (1 - 0.75 * ctx.weapons.aiming) * k
+    const eye = eyeHeight(lerp(crouchBefore, body.crouch, alpha)) + lerp(liftBefore, lift, alpha) + dip.x * 0.16 + Math.abs(Math.sin(phase)) * 0.011 * bob
+    cam.position.lerpVectors(before, position, alpha); cam.position.y += eye
+    const sway = Math.sin(phase) * 0.0055 * bob
+    cam.position.x += Math.cos(body.yaw) * sway; cam.position.z -= Math.sin(body.yaw) * sway
+
+    let sp = 0, sy = 0, sr = 0
+    if (shakes.left > 0) {
+      shakes.left -= dt; shakes.t += dt
+      const a = shakes.amount * k * smooth(shakes.left / shakes.long), t = shakes.t
+      sp = a * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37 + 2) * 0.4) * 0.5; sy = a * (Math.sin(t * 53 + 1) * 0.6 + Math.sin(t * 29 + 4) * 0.4) * 0.5; sr = a * (Math.sin(t * 43 + 3) * 0.7 + Math.sin(t * 71) * 0.3)
+    }
+    const fallen = body.alive ? 0 : smooth(dead / 0.75), floor = body.down > 0 ? smooth(Math.min((T.downFor - body.down) / 0.35, body.down / 0.7)) : 0
+    cam.rotation.order = 'YXZ'
+    cam.rotation.set(
+      clamp(body.pitch + shown.pitch + nod.x * 0.12 + sp + dip.x * 0.03 + Math.cos(phase * 2) * 0.0007 * bob, -1.56, 1.56),
+      body.yaw + shown.yaw + sy,
+      lean.x + roll.x * 0.12 + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35)
+
+    const zoom = (ctx.weapons as { zoom?: number }).zoom ?? 1, run = body.sprinting ? 1.045 : 1
+    fov = ease(fov || ctx.settings.fov, ctx.settings.fov * run, 8, dt)
+    const now = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / lerp(1, zoom, ctx.weapons.aiming)))
+    if (Math.abs(cam.fov - now) > 1e-3) { cam.fov = now; cam.updateProjectionMatrix() }
+    cam.updateMatrixWorld()
+  }
+  return body
+}
+
+export function direction(out: THREE.Vector3, yaw: number, pitch: number) {
+  const c = Math.cos(pitch)
+  return out.set(-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c)
 }

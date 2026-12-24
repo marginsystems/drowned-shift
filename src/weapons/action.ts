@@ -1,0 +1,118 @@
+// What the gun in hand is doing: trigger, rate of fire and reload. No three.js and no randomness, so the tests run it alone.
+//
+// Two rules hold everywhere. Time that is left over is carried into the next shot or stage, so 840 rounds a minute are 840 at any
+// step length. And rounds move from the reserve into the gun in exactly one place, so no order of cancelling can lose or double one.
+import type { Gun } from './table.ts'
+
+export interface Slot { id: string; mag: number; reserve: number }
+export type Stage = 'start' | 'out' | 'in' | 'rack' | 'done'
+export interface Hands {
+  /** One shot, `late` seconds before the end of this step. */
+  shoot(late: number): void
+  dry(): void
+  stage(stage: Stage, seconds: number): void
+}
+
+/** A press just before the gun is ready still counts. */
+const EARLY = 0.13
+
+export function createAction(hands: Hands) {
+  let gun!: Gun, slot: Slot | null = null
+  let wait = 0, press = 0, wanted = false, clicked = false
+  // Reload: where in it we are, the time spent in this stage, and whether the gun was empty when it began.
+  let at: 'none' | 'out' | 'in' | 'end' | 'rack' | 'open' | 'each' | 'close' = 'none', t = 0, empty = false, idle = 0, whole = 1
+
+  const reload = () => gun.feel.reload
+  function lengths() {
+    const r = reload()
+    if (r.kind === 'mag') return at === 'out' ? r.out : at === 'in' ? r.in - r.out : at === 'end' ? r.end - r.in : r.rack
+    return at === 'open' ? r.open : at === 'each' ? r.each : r.close
+  }
+  function load(n: number) {
+    const s = slot!, k = Math.max(0, Math.min(n, gun.stats.mag - s.mag, s.reserve))
+    s.mag += k; s.reserve -= k
+  }
+
+  const action = {
+    get busy() { return at !== 'none' },
+    get stage() { return at },
+    /** 0..1 through the stage it is in, for the hands. */
+    get part() { return at === 'none' ? 0 : Math.min(1, t / lengths()) },
+    get empty() { return empty },
+    get wait() { return wait },
+    /** 0 when idle, else 0..1 over the whole reload, counted from the rounds that are missing. */
+    get done(): number {
+      if (at === 'none' || !slot) return 0
+      const r = reload()
+      if (r.kind === 'mag') {
+        const past = at === 'out' ? 0 : at === 'in' ? r.out : at === 'rack' ? r.in : r.in + (empty ? r.rack : 0)
+        return Math.min(1, (past + t) / whole)
+      }
+      const left = Math.min(gun.stats.mag - slot.mag, slot.reserve)
+      const rest = at === 'open' ? r.open - t + left * r.each + r.close : at === 'each' ? r.each - t + (left - 1) * r.each + r.close : r.close - t
+      return Math.min(1, Math.max(0, 1 - rest / whole))
+    },
+
+    /** Another gun, or the same one again. Whatever was going on is dropped. */
+    take(next: Gun, into: Slot | null) { gun = next; slot = into; action.cancel(); wait = 0; press = 0; wanted = false; idle = 0 },
+    cancel() { at = 'none'; t = 0 },
+    /** Another shot not before this many seconds: a swap, a knife. */
+    hold(seconds: number) { wait = Math.max(wait, seconds) },
+
+    start(): boolean {
+      if (!slot || at !== 'none' || slot.mag >= gun.stats.mag || slot.reserve <= 0) return false
+      empty = slot.mag === 0; t = 0; idle = 0
+      at = reload().kind === 'mag' ? 'out' : 'open'
+      const r = reload()
+      whole = r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + Math.min(gun.stats.mag - slot.mag, slot.reserve) * r.each + r.close
+      hands.stage('start', whole)
+      return true
+    },
+
+    /** @param rate how fast the hands work: Quick Hands. @param free false while the hands do something else. */
+    step(dt: number, pressed: boolean, held: boolean, free: boolean, rate = 1) {
+      if (!slot) return
+      wait -= dt
+      press = pressed ? EARLY : press - dt
+      if (at !== 'none') {
+        // A trigger pulled in a reload: single rounds stop after any of them, a magazine only before it is out or once it is in.
+        const ready = slot.mag > 0 && (reload().kind === 'single' ? at !== 'open' || t < 0.12 : at === 'out' || (at === 'end'))
+        if (pressed && ready && free) { action.cancel(); press = EARLY; wait = Math.max(wait, 0) } else forward(dt * rate)
+      }
+      const auto = gun.stats.auto, want = free && at === 'none' && (auto ? held || press > 0 : press > 0)
+      if (want && !wanted) wait = Math.max(wait, 0)
+      wanted = want
+      let go = want
+      while (go && wait <= 0 && slot.mag > 0) {
+        slot.mag--
+        hands.shoot(-wait)
+        wait += 60 / gun.stats.rpm
+        press = 0; idle = 0
+        if (!auto) { go = false; wanted = false }
+      }
+      // Empty: a click, once per pull, and the reload starts by itself.
+      if (slot.mag === 0 && at === 'none' && free) {
+        idle += dt
+        if (want && !clicked && wait <= 0) { clicked = true; press = 0; wanted = false; hands.dry(); if (action.start()) return }
+        else if (idle > 0.32 && wait <= 0) action.start()
+      }
+      if (!held && press <= 0) clicked = false
+    },
+  }
+
+  function forward(dt: number) {
+    t += dt
+    while (at !== 'none' && t >= lengths()) {
+      t -= lengths()
+      const s = slot!
+      if (at === 'out') { at = 'in'; hands.stage('out', 0) }
+      else if (at === 'in') { load(gun.stats.mag); hands.stage('in', 0); at = empty ? 'rack' : 'end' }
+      else if (at === 'rack') { hands.stage('rack', 0); at = 'end' }
+      else if (at === 'open') { hands.stage('out', 0); at = 'each' }
+      else if (at === 'each') { load(1); hands.stage('in', 0); if (s.mag >= gun.stats.mag || s.reserve <= 0) at = 'close' }
+      else { if (at === 'close') hands.stage('rack', 0); at = 'none'; t = 0; hands.stage('done', 0) }
+    }
+  }
+  return action
+}
+export type Action = ReturnType<typeof createAction>

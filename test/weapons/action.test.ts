@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { STEP } from '../../src/contract.ts'
+import { createAction, type Slot } from '../../src/weapons/action.ts'
+import { GUNS, reloadTime, type Gun } from '../../src/weapons/table.ts'
+import { createDice } from '../player/room.ts'
+
+const like = (over: { stats?: Partial<Gun['stats']>; feel?: Partial<Gun['feel']> }): Gun => ({ stats: { ...GUNS.sidearm.stats, ...over.stats }, feel: { ...GUNS.sidearm.feel, ...over.feel } })
+const single = (stats: Partial<Gun['stats']> = {}) => like({ stats: { mag: 6, ...stats }, feel: { reload: { kind: 'single', open: 0.3, each: 0.5, close: 0.3 } } })
+function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve) {
+  const log: string[] = [], shots: number[] = [], slot: Slot = { id: gun.stats.id, mag, reserve }
+  let now = 0
+  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s) })
+  action.take(gun, slot)
+  return { action, slot, log, shots, step(seconds: number, held = false, pressed = false, dt = STEP, rate = 1) { for (let i = Math.round(seconds / dt); i > 0; i--) { now += dt; action.step(dt, pressed, held, true, rate); pressed = false } } }
+}
+
+describe('rate of fire', () => {
+  it('is exact, whatever the step', () => {
+    for (const rpm of [380, 560, 840, 1100]) for (const dt of [1 / 30, STEP, 1 / 144]) {
+      const g = hold(like({ stats: { rpm, auto: true, mag: 9999 } })); g.step(10, true, true, dt)
+      expect(Math.abs(g.shots.length - (1 + Math.floor((10 - dt) * rpm / 60))), `${rpm} at ${dt}`).toBeLessThanOrEqual(1)
+      for (let i = 1; i < g.shots.length; i++) expect(g.shots[i] - g.shots[i - 1]).toBeCloseTo(60 / rpm, 6)
+    }
+  })
+  it('answers in the step that sees the click', () => { const g = hold(GUNS.sidearm); g.step(1); g.step(STEP, true, true); expect(g.shots).toHaveLength(1) })
+  it('a gun that is not automatic fires once per pull, and never faster than it can', () => {
+    const g = hold(like({ stats: { mag: 9999 } })); g.step(1, true, true); expect(g.shots).toHaveLength(1)
+    const h = hold(like({ stats: { mag: 9999, rpm: 400 } })); for (let i = 0; i < 600; i++) h.step(STEP, true, i % 2 === 0)
+    expect(h.shots.length).toBeLessThanOrEqual(67); expect(h.shots.length).toBeGreaterThanOrEqual(66)
+  })
+  it('a click just before it is ready counts', () => { const g = hold(GUNS.sidearm); g.step(0.06, true, true); g.step(0.2, false, true); expect(g.shots).toHaveLength(2) })
+})
+
+describe('reload', () => {
+  it('moves the rounds when the magazine goes in, and keeps what was left', () => {
+    const g = hold(GUNS.sidearm, 4, 30); g.action.start(); g.step(0.8); expect(g.slot).toMatchObject({ mag: 4, reserve: 30 })
+    g.step(0.1); expect(g.slot).toMatchObject({ mag: 9, reserve: 25 }); g.step(0.6); expect(g.log).toEqual(['start', 'out', 'in', 'done'])
+  })
+  it('an empty gun is racked as well', () => {
+    const g = hold(GUNS.sidearm, 0, 30); g.action.start(); g.step(reloadTime(GUNS.sidearm, true) - 0.02); expect(g.action.busy).toBe(true); g.step(0.04)
+    expect(g.action.busy).toBe(false); expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'done'])
+  })
+  it('takes no more than there is', () => { const g = hold(GUNS.sidearm, 1, 3); g.action.start(); g.step(2); expect(g.slot).toMatchObject({ mag: 4, reserve: 0 }); expect(g.action.start()).toBe(false) })
+  it('does not start on a full gun', () => { expect(hold(GUNS.sidearm).action.start()).toBe(false) })
+  it('can be shot out of once the magazine is in, not while it is out', () => {
+    const g = hold(GUNS.sidearm, 4, 30); g.action.start(); g.step(0.5); g.step(STEP, true, true); expect(g.shots).toHaveLength(0)
+    g.step(0.4); g.step(STEP, true, true); expect(g.shots).toHaveLength(1); expect(g.slot).toMatchObject({ mag: 8, reserve: 25 })
+  })
+  it('single rounds go in one by one and stop for a shot', () => {
+    const g = hold(single(), 1, 30); g.action.start(); g.step(0.3 + 0.5 * 2 + 0.05); expect(g.slot).toMatchObject({ mag: 3, reserve: 28 })
+    g.step(STEP, true, true); expect(g.shots).toHaveLength(1); expect(g.action.busy).toBe(false); expect(g.slot).toMatchObject({ mag: 2, reserve: 28 })
+  })
+  it('counts its progress from 0 to 1 over the rounds that are missing', () => {
+    const g = hold(single(), 5, 30); g.action.start(); expect(g.action.done).toBe(0); g.step(0.55); expect(g.action.done).toBeCloseTo(0.5, 5); g.step(0.5); expect(g.action.done).toBeGreaterThan(0.95)
+    const h = hold(GUNS.sidearm, 0, 30); h.action.start(); expect(h.action.done).toBe(0); h.step(reloadTime(GUNS.sidearm, true) / 2); expect(h.action.done).toBeCloseTo(0.5, 1)
+  })
+  it('starts by itself when the gun is empty, with one click for the pull', () => {
+    const g = hold(like({ stats: { auto: true } }), 1, 9); g.step(0.5, true, true); expect(g.log.slice(0, 3)).toEqual(['shot', 'dry', 'start'])
+    const h = hold(GUNS.sidearm, 0, 0); h.step(1, true, true); expect(h.log).toEqual(['dry']); expect(h.slot.mag).toBe(0)
+  })
+  it('is 45% faster with Quick Hands', () => { const g = hold(GUNS.sidearm, 0, 30), all = reloadTime(GUNS.sidearm, true) / 1.45; g.action.start(); g.step(all - 0.03, false, false, STEP, 1.45); expect(g.action.busy).toBe(true); g.step(0.05, false, false, STEP, 1.45); expect(g.action.busy).toBe(false) })
+
+  it('no order of firing, reloading and cancelling loses, doubles or overdraws a round', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const dice = createDice(seed), gun = seed % 2 ? single({ auto: seed % 3 === 0 }) : like({ stats: { auto: seed % 3 === 0, rpm: 700 } }), g = hold(gun, Math.floor(dice() * 7), Math.floor(dice() * 40)), all = g.slot.mag + g.slot.reserve
+      for (let i = 0; i < 1500; i++) {
+        const r = dice()
+        if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3)
+        g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
+        expect(g.slot.mag).toBeGreaterThanOrEqual(0); expect(g.slot.reserve).toBeGreaterThanOrEqual(0); expect(g.slot.mag).toBeLessThanOrEqual(gun.stats.mag)
+        expect(g.slot.mag + g.slot.reserve + g.shots.length).toBe(all)
+      }
+    }
+  })
+})

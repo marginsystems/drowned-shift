@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Drowned Shift: player and weapons</title>
+<style>
+html,body{margin:0;height:100%;background:#05080a;overflow:hidden;font:13px/1.4 system-ui;color:#cdd6d6}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cross{position:fixed;left:50%;top:50%;width:0;height:0}#cross i{position:absolute;background:#e8efe9;opacity:.8}
+#say{position:fixed;left:16px;bottom:12px;white-space:pre;text-shadow:0 1px 2px #000}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas><div id="cross"><i></i><i></i><i></i><i></i></div><div id="say"></div>
+<script type="module" src="./player.ts"></script>
+</body>
+</html>
