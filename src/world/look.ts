@@ -170,6 +170,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   function settle() {
     for (const t of [surfaces.color, surfaces.shape, props.color, props.shape]) { renderer.initTexture(t); (t.image as { data: unknown }).data = null }
     reflections()
+    scene.environment = seen.get('slipway')!.texture // here and not at the first picture, or every plain material gets its shader built twice
   }
   settle()
   ctx.bus?.on('graphics:restored', () => { surfaces.fill(); props.fill(); settle() })
