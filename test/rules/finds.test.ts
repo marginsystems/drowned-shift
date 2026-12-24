@@ -119,7 +119,7 @@ describe('what the dead still carry', () => {
   it('Dead Calm drops every one of them, for a little each and no find', async () => {
     const { c, e } = await find('deadcalm'); c.player.position.set(-21, 0, 1); c.run(6)
     const up = c.zombies.alive, { scrip, kills } = c.rules; expect(up).toBeGreaterThan(1)
-    c.player.position.copy(e.at); c.step(); expect(c.zombies.alive).toBe(0); expect(c.rules.kills - kills).toBe(up); expect(c.rules.scrip - scrip).toBe(up * FIND.calm); expect(c.count('pickup:drop')).toBe(1)
+    c.zombies.max = 0; c.player.position.copy(e.at); c.step(); expect(c.zombies.alive).toBe(0); expect(c.rules.kills - kills).toBe(up); expect(c.rules.scrip - scrip).toBe(up * FIND.calm); expect(c.count('pickup:drop')).toBe(1)
   })
   it('Double Scrip counts twice for 30 s', async () => {
     const { c, e } = await find('doublescrip'); c.player.position.copy(e.at); c.step(); c.zombies.max = 0
@@ -134,11 +134,14 @@ describe('what the dead still carry', () => {
     let finds = 0
     for (let seed = 0; seed < 12; seed++) {
       const c = await startCannery(seed); clearTo(c, 9, true)
-      let tide = 0, here = 0, last = '', when = -99
+      let tide = 0, here = 0, last = '', when = -99, left = 0, special = false
       for (const l of c.log) {
-        if (l.name === 'tide:start') { tide++; here = 0 }
+        if (l.name === 'tide:start') { const e = l.e as { total: number; special?: string }; tide++; here = 0; left = e.total; special = !!e.special }
+        if (l.name === 'zombie:die') left--
         if (l.name !== 'pickup:drop') continue
         const { pickup } = l.e as { pickup: string }
+        // What the last one of a special tide leaves comes on top.
+        if (special && left === 0) { expect(pickup).toBe('fullcrate'); last = pickup; when = l.now; continue }
         finds++; here++; expect(here).toBeLessThanOrEqual(FIND.most(tide)); expect(pickup).not.toBe(last); expect(l.now - when).toBeGreaterThanOrEqual(FIND.apart - 0.02); last = pickup; when = l.now
       }
     }
@@ -155,7 +158,7 @@ describe('whatever is pressed', () => {
       const list = spots(c), s = list[Math.floor(dice() * list.length)]!
       standAt(c, s, 0.6 + dice() * 1.6); c.play.use = dice() < 0.8
       if (dice() < 0.02) c.rules.earn(Math.floor(dice() * 4000), 'kill')
-      for (let n = Math.floor(dice() * 60) + 1; n > 0; n--) { c.step(); if (dice() < 0.03) shoot(c); if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero') }
+      for (let n = Math.floor(dice() * 30) + 1; n > 0; n--) { c.step(1 / 30); if (dice() < 0.06) shoot(c); if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero') }
       c.play.use = false; c.step()
     }
     const paid = c.of('buy').reduce((n, b) => n + b.cost, 0)

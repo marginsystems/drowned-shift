@@ -1,11 +1,11 @@
 // The rules of a run: tides, scrip, what can be bought, boards, start and end. Numbers only: no meshes, and it runs in node.
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
-import type { Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import type { Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
-import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, TIDE, TIN, USE } from './table.ts'
+import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
 type WeaponSpot = Spot & { weapon: WeaponId }
@@ -18,6 +18,8 @@ export function createRules(ctx: Ctx): Rules {
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
   let winds = 0, spent = false
+  /** The number of the next special tide, 0 until it is drawn. */
+  let specialAt = 0
   /** The world is known and the boards are up. The world fills its lists in init, so not before the first frame. */
   let laid = false
   /** Somebody has sent run:start, and the run is over. */
@@ -36,7 +38,7 @@ export function createRules(ctx: Ctx): Rules {
   let tidying = false
 
   const rules: Rules = {
-    tide: 0, phase: 'slack', left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, perks, boards, openDoors, buffs, prompt: null, progress: 0,
+    tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, perks, boards, openDoors, buffs, prompt: null, progress: 0,
     earn(amount, reason, at) {
       if (over || !(amount > 0) || !Number.isFinite(amount)) return
       amount = Math.round(amount) * (buffs.has('doublescrip') ? 2 : 1)
@@ -65,7 +67,8 @@ export function createRules(ctx: Ctx): Rules {
         paid.delete(e.id); quiet = 0
         if (!director.died(e.id) || over || tidying) return
         rules.kills++
-        if (e.by !== 'pickup') finds.died(e.id, e.point)
+        // The last one of a special tide leaves something for certain, inside the window when it fell outside.
+        if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && director.pending + director.alive.size === 0 ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
@@ -75,7 +78,7 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.on('player:down', e => { if (e.revives) { spent = true; upBy = ctx.now + DIRECTOR.getUp } else end() })
     },
     reset() {
-      rules.tide = 0; rules.phase = 'slack'; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
+      rules.tide = specialAt = 0; rules.phase = 'slack'; rules.special = null; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
       perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear()
       director.reset(); crane.reset(); finds.reset()
@@ -146,14 +149,18 @@ export function createRules(ctx: Ctx): Rules {
   }
   function rise() {
     rules.tide++; rules.phase = 'rising'; quiet = 0
-    director.start(rules.tide); finds.tide(rules.tide)
+    director.start(rules.tide, rules.special); finds.tide(rules.tide)
     rules.left = director.pending
-    ctx.bus.emit('tide:start', { tide: rules.tide, total: director.pending })
+    ctx.bus.emit('tide:start', { tide: rules.tide, total: director.pending, ...(rules.special ? { special: rules.special } : {}) })
   }
   function ebb() {
     // Planks nailed up from now on are already for the next tide.
-    rules.phase = 'slack'; rules.left = boardPay = 0; slack = TIDE.slack
-    ctx.bus.emit('tide:clear', { tide: rules.tide, slack })
+    rules.phase = 'slack'; rules.left = boardPay = 0
+    if (!specialAt) specialAt = SPECIAL.from + Math.floor(ctx.random() * SPECIAL.first)
+    const next = rules.tide + 1 === specialAt ? (ctx.random() < 0.5 ? 'fog' : 'rush') : null
+    if (next) specialAt += SPECIAL.every + Math.floor(ctx.random() * SPECIAL.spread)
+    rules.special = next; slack = next ? SPECIAL.slack : TIDE.slack
+    ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}) })
   }
   /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. */
   function stuck(dt: number) {
