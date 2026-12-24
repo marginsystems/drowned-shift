@@ -245,6 +245,11 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
     board.box('wood', pw, ph, 0.02, { at: [0, ph / 2, 0.01], color: 0x6d7a78 }).add('sign', picture(pw - 0.03, ph - 0.03, pic), { at: [0, ph / 2, 0.0215] })
     for (const x of [-1, 1]) board.add('steel', pipe([[x * (pw / 2 - 0.05), ph - 0.03, 0.022], [x * (pw / 2 - 0.05), ph + 0.01, 0.018], [0, ph + 0.17, 0.004]], 0.003, 5), {}).bolt(x * (pw / 2 - 0.05), ph - 0.03, 0.022, 0.009)
     const plates = [1, -1].map(side => { const o = board.mesh(look, 'door-plate'); o.position.z = z + FACE[kind][side > 0 ? 0 : 1]; o.rotation.set(0, side > 0 ? 0 : Math.PI, 0); root.add(o); return o })
+    // The opening is lined through the whole wall. While the door is shut the room in front of it need not be drawn, nor its half of the opening, and from behind one would see the sky there.
+    const lining = new Kit(), deep = Math.max(0.02, 2 * z)
+    lining.box('steel', w, 0.004, deep + 0.07, { at: [0, 0.002, 0.035], shade: 0.7 }).box('steel', w, 0.004, deep, { at: [0, h - 0.002, 0], shade: 0.6 })
+    for (const x of [-1, 1]) { lining.box('steel', 0.004, h, deep, { at: [x * (w / 2 - 0.002), h / 2, 0], shade: 0.6 }); for (const e of [-1, 1]) lining.bolt(x * (w / 2 - 0.12), 0.004, e * (deep / 2 - 0.05), 0.011, { rot: [0, 0, 0] }) }
+    root.add(lining.mesh(look, 'door-lining'))
     show(look, root)
     leaf.set(0, 0)
     doors.set(spot.id, { spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0 })

@@ -13,7 +13,7 @@ import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { order, TOOLS } from '../../src/stations/tools.ts'
 import { WALL } from '../../src/stations/wall.ts'
-import { createFake } from './fake.ts'
+import { createFake, HALL } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
 let hall: ReturnType<typeof build> | null = null
@@ -181,6 +181,18 @@ describe('doors', () => {
       for (let i = 0; i < 120; i++) { run(STEP); for (const o of plates) expect(box(o).min.y - floor, id).toBeGreaterThan(-0.001) }
       for (const o of plates) expect(box(o).max.y - floor, id).toBeLessThan(0.05)
       fake.rules.openDoors.clear(); stations.reset(); hangs()
+    }
+  })
+  it('line the opening from one face of the wall to the other, and leave the way free', () => {
+    const { fake, stations } = start(), p = new THREE.Vector3(), all = stations.look.solid.placed.filter(q => q.o.name === 'door-lining'); expect(all.length).toBe(kinds.length)
+    for (const { o, forms } of all) {
+      o.updateWorldMatrix(true, false); const id = o.parent!.name.split(':')[1], { position: at, size } = fake.ctx.world.doors.find(d => d.id === id)!, points = forms[0].getAttribute('position'), all = new THREE.Box3(), floor = new THREE.Box3()
+      for (let i = 0; i < points.count; i++) {
+        o.localToWorld(p.fromBufferAttribute(points, i)).sub(at); all.expandByPoint(p); if (p.y < 0.005) floor.expandByPoint(p)
+        expect(Math.abs(p.x) > size.w / 2 - 0.005 || p.y < 0.02 || p.y > size.h - 0.005, `${id}: ${p.toArray()}`).toBe(true)
+      }
+      for (const b of [all, floor]) { expect(b.max.x, id).toBeCloseTo(size.w / 2, 3); expect(b.min.x, id).toBeCloseTo(-size.w / 2, 3); expect(b.min.z, id).toBeLessThan(-HALL.t / 2 + 0.001); expect(b.max.z, id).toBeGreaterThan(HALL.t / 2 - 0.001) }
+      expect(all.min.y, id).toBeGreaterThan(-0.001); expect(all.max.y, id).toBeCloseTo(size.h, 3)
     }
   })
   it('follow rules without an event, close only in reset, and open again in the next run', () => {

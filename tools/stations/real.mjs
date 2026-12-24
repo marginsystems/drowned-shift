@@ -1,5 +1,6 @@
 // Pictures of every station in the real map: the whole game, its own light and its own rules. Uses the dev server.
 //   node tools/stations/real.mjs <folder> [name…]
+// QUALITY=high for the best quality. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.mjs'
@@ -73,9 +74,10 @@ async function work() {
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
-    const info = await page.evaluate(([id, cam, act]) => {
+    const info = await page.evaluate(([id, cam, act, leaves]) => {
       const g = window.__shift, c = g.ctx, w = c.world, r = c.rules
       g.hold(); c.input.bot = null; g.start(7)
+      if (!leaves) for (const o of c.scene.getObjectByName('cannery').children) if (o.name.startsWith('door:')) o.traverse(m => m.layers.disableAll())
       // Nobody comes: the pictures are about the stations.
       c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
       const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
@@ -110,7 +112,7 @@ async function work() {
       s.run(0.3); (0, eval)(`(${act})`)(s); g.draw()
       // A free camera for the picture itself, without the gun in the hands.
       return { yaw: c.player.yaw, cam: c.camera.position.toArray().map(x => +x.toFixed(2)), calls: c.renderer.info.render.calls, tri: c.renderer.info.render.triangles }
-    }, [id, cam, act.toString()])
+    }, [id, cam, act.toString(), process.env.LEAVES !== 'off'])
     await page.addStyleTag({ content: '#ui{display:none}' })
     await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
   }
