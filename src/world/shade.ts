@@ -120,9 +120,10 @@ export function buildingMaterial(own: Shared, shared: Shared, high: () => boolea
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 })
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, own)
+    // centroid: at the edge of a thin triangle the light would else be guessed from outside of it, and its cube is a white dot.
     s.vertexShader = /* glsl */`
 attribute float aSway; attribute vec2 aLm; attribute vec4 aLa, aLb, aData, aTint;
-varying vec2 vSurf, vLm; varying vec4 vLa, vLb, vData, vTint; varying vec3 vWorldAt, vFace;
+varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
 uniform float wTime;
 ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 	vSurf = uv; vLm = aLm; vLa = aLa; vLb = aLb; vData = aData; vTint = aTint;
@@ -131,7 +132,7 @@ uniform float wTime;
     const f = s.fragmentShader
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }
     let t = swap('#include <common>', `#include <common>
-varying vec2 vSurf, vLm; varying vec4 vLa, vLb, vData, vTint; varying vec3 vWorldAt, vFace;
+varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
 uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wLamp, wGlow, wTime; uniform vec3 wBoxLow, wBoxHigh, wEye;
 ${PROBES}
 uniform sampler2D wGrain;

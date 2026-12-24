@@ -85,7 +85,10 @@ void main() {
 	if (t1 <= t0 || (!within && here > 0.5 * (t0 + t1))) discard;
 	vec3 middle = cameraPosition + ray * 0.5 * (t0 + t1); float along = clamp(vEye.z + r.z * 0.5 * (t0 + t1), 0.0, 1.0);
 	float dust = 0.45 + 1.1 * n(middle * 0.8 + vec3(wTime * 0.08, -wTime * 0.05, wTime * 0.06)) * (0.5 + n(middle * 2.3 - vec3(wTime * 0.1, 0.0, 0.0)));
-	float s = vStrong.x * min(t1 - t0, 5.0) * dust * (1.0 - 0.75 * along) * smoothstep(0.0, 0.4, vAt.y + 0.25);
+	// The dust gets thin towards the sides, or a shaft would end in a line: the mean of 1.25 (1 - x⁴) along the look, across and up.
+	// With the 1.25 a shaft holds as much dust as an even one. A look from side to side keeps its brightness, one along the middle gets up to 1.56 times as much.
+	vec4 e = 2.0 * vec4(vEye.xy + r.xy * t0, vEye.xy + r.xy * t1) - 1.0; vec2 p = e.xy, q = e.zw, thin = 1.25 - 0.25 * (p * p * p * p + p * p * p * q + p * p * q * q + p * q * q * q + q * q * q * q);
+	float s = vStrong.x * min(t1 - t0, 5.0) * thin.x * thin.y * dust * (1.0 - 0.75 * along) * smoothstep(0.0, 0.4, vAt.y + 0.25);
 	gl_FragColor = vec4(vec3(0.5, 0.72, 1.0) * s * (1.0 + 4.0 * wFlash), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
@@ -128,7 +131,7 @@ uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).b; }
 void main() {
 	vec2 q = vUv2 * vec2(2.4, 1.6) + vSeed * 40.0;
-	float s = (1.0 - smoothstep(0.1, 1.0, length(vUv2))) * (0.35 + 0.9 * n(q + vec2(wTime * 0.07, -wTime * 0.03)) * (0.5 + n(q * 2.3 - wTime * 0.05))) * smoothstep(-0.4, 0.25, vY);
+	float s = (1.0 - smoothstep(0.1, 1.0, length(vUv2))) * (0.35 + 0.9 * n(q + vec2(wTime * 0.07, -wTime * 0.03)) * (0.5 + n(q * 2.3 - wTime * 0.05))) * smoothstep(0.0, 0.55, vY); // gone where it touches the floor, or the floor cuts it off in a line
 	gl_FragColor = vec4(vTone.rgb, vTone.a * s);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

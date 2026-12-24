@@ -262,14 +262,32 @@ describe('what is drawn', () => {
       ;[s.at.x, s.at.y + 1, s.at.z].forEach((v, i) => { expect(v, s.id).toBeGreaterThan(b.low[i]! - 0.5); expect(v, s.id).toBeLessThan(b.low[i]! + b.step[i]! * b.count[i]! + 0.5) })
     }
   })
+  /** How bright it is at a place, moon and lamps together, as the probes have it: the mean of all six ways. */
+  const light = (zone: string, ...at: [number, number, number]) => {
+    const { width, height, moon, lamps, boxes } = info.probes, b = boxes.find(q => q.zone === zone)!
+    const [x, y, z] = at.map((v, i) => Math.max(0, Math.min(b.count[i]! - 1, Math.floor((v - b.low[i]!) / b.step[i]!)))) as [number, number, number], i = x + width * (z + height * (y + b.first))
+    const of = (o: number) => { const v = new Uint16Array(data, 4 + head + o + i * 8, 3); return 0.2126 * THREE.DataUtils.fromHalfFloat(v[0]!) + 0.7152 * THREE.DataUtils.fromHalfFloat(v[1]!) + 0.0722 * THREE.DataUtils.fromHalfFloat(v[2]!) }
+    return of(moon) + of(lamps)
+  }
   it('lights every place well enough to see somebody there', () => {
-    const { width, height, depth, moon, lamps, boxes } = info.probes, lum = (o: number, i: number) => { const v = new Uint16Array(data, 4 + head + o + i * 8, 3); return 0.2126 * THREE.DataUtils.fromHalfFloat(v[0]!) + 0.7152 * THREE.DataUtils.fromHalfFloat(v[1]!) + 0.0722 * THREE.DataUtils.fromHalfFloat(v[2]!) }
+    const { width, height, depth, moon, lamps } = info.probes
     for (const o of [moon, lamps]) { const all = new Uint16Array(data, 4 + head + o, width * height * depth * 4); expect(all.every(v => Number.isFinite(THREE.DataUtils.fromHalfFloat(v)))).toBe(true) }
-    for (const s of stands()) {
-      const b = boxes.find(q => q.zone === world.zoneAt(s.at))!, [x, y, z] = [s.at.x, s.at.y + 1.2, s.at.z].map((v, i) => Math.max(0, Math.min(b.count[i]! - 1, Math.floor((v - b.low[i]!) / b.step[i]!)))) as [number, number, number]
-      const i = x + width * (z + height * (y + b.first))
-      expect(lum(moon, i) + lum(lamps, i), s.id).toBeGreaterThan(0.004)
-    }
+    for (const s of stands()) expect(light(world.zoneAt(s.at)!, s.at.x, s.at.y + 1.2, s.at.z), s.id).toBeGreaterThan(0.004)
+  })
+  it('shows every door from both sides', () => {
+    // 0.05 is what the firelight leaves of the net gate, which can just be read. Two sides had 0.02 once, and nobody found them.
+    const dark = world.doors.flatMap(d => [1, -1].map(k => {
+      const p = d.position.clone().add(new THREE.Vector3(Math.sin(d.yaw), 0, Math.cos(d.yaw)).multiplyScalar(1.2 * k)), zone = world.zoneAt(p)!
+      return { name: `${d.id} from ${zone}`, bright: light(zone, p.x, p.y + 1.6, p.z) }
+    })).filter(q => q.bright < 0.05)
+    expect(dark).toEqual([])
+  })
+  it('leaves the racks of the cold store in the dark, and somebody between them still to be seen', () => {
+    // At the height of the eye over the whole room. With 0.59 for the brightest tenth you saw every corner from every corner.
+    const all: number[] = []
+    for (let x = -21.5; x < -4; x += 0.8) for (let z = 2; z < 17; z += 0.8) all.push(light('cold', x, 1.6, z))
+    all.sort((a, b) => a - b)
+    expect(all[Math.floor(all.length * 0.9)]!).toBeLessThan(0.45); expect(all[Math.floor(all.length * 0.1)]!).toBeGreaterThan(0.012)
   })
   it('fits the budget', () => {
     const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)
