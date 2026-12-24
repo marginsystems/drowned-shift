@@ -23,6 +23,7 @@ export function createZombies(ctx: Ctx): Zombies {
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast)
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
+      const seen = view; ctx.bus.on('quality', () => seen.warm()) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
     },
     reset() { sim.reset() },
