@@ -23,6 +23,8 @@ export const ATTACK = {
   atOnce: 3, apart: 0.3,
   lunge: { walk: 0.55, run: 1.5, sprint: 2.2, crawl: 0.5 } as Record<Gait, number>,
 }
+/** The blow of one that crawls: how far beside, above and ahead of its shoulder the hand waits, how hard the chest rears up, and where on the leg it lands. */
+export const CLAW = { out: 0.2, up: 0.46, ahead: 0.12, rear: 75, leg: 0.35 }
 /** How often one springs onto the sill instead of pouring over it. */
 export const SPRING: Record<Gait, number> = { walk: 0, run: 0.7, sprint: 0.9, crawl: 0 }
 /** Pouring in: share of the time, how far the hips are inside, how high above the sill, and how far it is turned from lying on its belly. */
@@ -41,6 +43,8 @@ export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, seconds: 
 export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }> = { walk: { shows: 1, lurch: 0.38, limp: 0.065 }, run: { shows: 0.8, lurch: 0.16, limp: 0.045 }, sprint: { shows: 0.55, lurch: 0.08, limp: 0.02 }, crawl: { shows: 0, lurch: 0.3, limp: 0 } }
 /** They come abreast, not in a row: how far to the side one goes at most, and how much of the way ahead. */
 export const FAN = { wide: 2.4, share: 0.5, sway: 0.35, ahead: 3.5, off: 0.6, turn: 0.9 }
+/** Close by it looks you in the face, however low it is bent: from how far, from where in full, how far up, down and to the side its neck gives (radians), how fast, and below what height of the head (metres) its back holds against its own blow, and how hard. */
+export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 9, low: 1.2, back: 90 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */

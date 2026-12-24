@@ -40,7 +40,7 @@ export function sweep(z: Drowned, body: Body, o: THREE.Vector3, d: THREE.Vector3
   if (along < -1.4 || along > max + 1.4 || cx * cx + cy * cy + cz * cz - along * along > 2) return false
   let best = Infinity, arm = Infinity, bone = -1, armBone = -1, ax = 0, ay = 0, az = 0
   for (const [b, to, r, share] of SHAPE) {
-    if (z.gone[b]) continue; const e = tip(z, body, b, to, share), t = capsule(o, d, z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2], e[0], e[1], e[2], r * z.size * body.girth); if (t < 0 || t > max) continue
+    if (z.gone[b]) continue; const e = tip(z, body, b, to, share), t = capsule(o, d, z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2], e[0], e[1], e[2], r * z.size * body.girth * (b === B.thighL || b === B.thighR ? body.hem[0] : b === B.calfL || b === B.calfR ? body.hem[1] : 1)); if (t < 0 || t > max) continue
     if (part(b) === 'arm') { if (t < arm) { arm = t; armBone = b; ax = axis[0]; ay = axis[1]; az = axis[2] } } else if (t < best) { best = t; bone = b; normal.set(axis[0], axis[1], axis[2]) }
   }
   if (armBone >= 0 && arm < best && !(bone >= 0 && part(bone) === 'head' && best < arm + 0.8)) { best = arm; bone = armBone; normal.set(ax, ay, az) }

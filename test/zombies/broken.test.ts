@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { B } from '../../src/zombies/motion.ts'
 import { Mode } from '../../src/zombies/sim.ts'
@@ -12,6 +13,35 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
     const kinds = new Set<number>(), slants: number[] = []
     for (let seed = 1; seed <= 4; seed++) { const s = stage({ seed, captured: own, walk: true, boards: 0 }); for (let k = 0; k < 6; k++) s.spawn(s.world.windows[k % 3].id, 'walk', 100); s.run(20, () => { s.player.health = 100; for (const z of s.sim.list) if (z.mode === Mode.Chase && z.since > 1) { kinds.add(z.wrong); slants.push(Math.max(slant(z.wq, B.head), slant(z.wq, B.spine3))) } }) }
     slants.sort((a, b) => a - b); expect(kinds.size).toBe(WRONGS.length); expect(slants[Math.floor(slants.length * 0.1)]).toBeGreaterThan(12); expect(slants[slants.length >> 1]).toBeGreaterThan(22)
+  })
+  it('close by it looks you in the face, however low it is bent', () => {
+    for (const gait of ['walk', 'run', 'sprint', 'crawl'] as const) {
+      const off: number[] = [], eye = new THREE.Vector3()
+      for (let seed = 1; seed <= 3; seed++) {
+        const s = stage({ seed, captured: own, boards: 0 }); for (let k = 0; k < 4; k++) s.spawn(s.world.windows[k % 3].id, gait, 100)
+        s.run(25, () => {
+          s.player.health = 100; s.player.eye(eye)
+          for (const z of s.sim.list) {
+            if (z.mode !== Mode.Chase && z.mode !== Mode.Attack || z.since < 0.5) continue
+            const h = B.head * 4, [x, y, w, r] = [z.wq[h], z.wq[h + 1], z.wq[h + 2], z.wq[h + 3]], d = eye.clone().sub(new THREE.Vector3().fromArray(z.wp, B.head * 3)), far = Math.hypot(d.x, d.z); if (far > 2.6) continue
+            d.normalize(); off.push(Math.acos(Math.max(-1, Math.min(1, 2 * (x * w + r * y) * d.x + 2 * (y * w - r * x) * d.y + (1 - 2 * (x * x + y * y)) * d.z))) * 180 / Math.PI)
+          }
+        })
+      }
+      off.sort((a, b) => a - b); expect(off.length).toBeGreaterThan(200); expect(off[off.length >> 1]).toBeLessThan(28); expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(70)
+    }
+  })
+  it('one that crawls shows its blow: up goes the arm, and down on the leg', () => {
+    let blows = 0, fist = 0
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = stage({ seed, captured: own, boards: 0 }); s.spawn(s.world.windows[0].id, 'crawl', 100); let high = 0, from = 0, was = false
+      s.run(40, () => {
+        s.player.health = 100; const z = s.sim.list[0]; if (z.mode !== Mode.Attack) { was = z.struck; high = 0; if (blows && z.mode === Mode.Chase && z.since > 0.9) fist = Math.max(fist, z.mirror ? z.curlR : z.curlL); return }
+        const h = (z.mirror ? B.handR : B.handL) * 3, near = Math.hypot(z.wp[h] - s.player.position.x, z.wp[h + 2] - s.player.position.z); if (z.since < 0.05) { from = z.wp[h + 1]; was = false }
+        if (!z.struck) high = Math.max(high, z.wp[h + 1]); else if (!was) { was = true; blows++; expect(high - from).toBeGreaterThan(0.3); expect(z.wp[h + 1]).toBeLessThan(high - 0.15); expect(near).toBeLessThan(z.position.distanceTo(s.player.position) - 0.4) }
+      })
+    }
+    expect(blows).toBeGreaterThan(5); expect(fist).toBeGreaterThan(0.45); expect(fist).toBeLessThan(0.6) // the hand has opened again
   })
   it('at the window no arm comes through whole boards, and one feels its way in when two are off', () => {
     const s = stage({ seed: 3, captured: own, boards: 6 }), w = s.world.windows[0], ix = -Math.sin(w.yaw), iz = -Math.cos(w.yaw); s.spawn(w.id, 'walk', 100); let whole = -9, open = -9
