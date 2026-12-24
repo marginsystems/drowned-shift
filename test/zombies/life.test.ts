@@ -32,6 +32,13 @@ describe('what the others may ask of them', () => {
     const at = z.position.clone(); s.sim.pin(z.id, new THREE.Vector3(at.x, 1.25, at.z), 2); s.run(1.9)
     expect(Math.hypot(z.position.x - at.x, z.position.z - at.z)).toBeLessThan(0.5); s.run(2.5); expect(Math.hypot(z.position.x - at.x, z.position.z - at.z)).toBeGreaterThan(0.6)
   })
+  it('pinned in the middle of a blow it lets the arm sink, and does not strike while it is held', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = stage({ seed, boards: 0 }); s.spawn('w1', 'run'); const z = s.sim.list[0]; for (let i = 0; i < 9000 && !(z.state === 'attack' && z.since > z.wind * 0.8); i++) { s.player.health = 100; s.step() }
+      expect(z.state).toBe('attack'); expect(z.grope).toBeGreaterThan(0.5); const blows = () => s.log.filter(l => l.name === 'zombie:swing').length, n = blows()
+      s.sim.pin(z.id, new THREE.Vector3(z.position.x, 1.25, z.position.z), 2); s.run(0.4); expect(z.grope).toBe(0); s.run(1.5); expect(blows()).toBe(n); s.run(8, () => { s.player.health = 100 }); expect(blows()).toBeGreaterThan(n)
+    }
+  })
   it('pinned dead it hangs there, and drops when the time is over', () => {
     const s = stage({ boards: 0 }); s.spawn('w1'); const z = s.sim.list[0]; for (let i = 0; i < 6000 && z.state !== 'chase'; i++) s.step()
     const from = new THREE.Vector3(z.position.x, 1.25, z.position.z + 2), dir = new THREE.Vector3(0, 0, -1), hit = s.sim.ray(from, dir, 5)[0], to = hit.point.clone().add(new THREE.Vector3(0, 0, -0.4))
