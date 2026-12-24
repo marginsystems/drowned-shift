@@ -43,7 +43,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   // Prompt
   const keyText = el('span'), key = el('kbd', '', keyText), label = el('span', 'what'), price = el('span', 'price'), cost = el('b'), short = el('em')
   price.append(svg(ICONS.token), cost)
-  const prompt = el('div', 'prompt', key, label, price, short)
+  const prompt = el('div', 'prompt', el('span', 'long', 'Hold'), key, svg(ICONS.hand), label, price, short)
   const promptOn = toggler(prompt, 'on'), promptBroke = toggler(prompt, 'broke'), promptNo = toggler(prompt, 'no'), promptFree = toggler(prompt, 'free'), promptHold = toggler(prompt, 'hold')
   const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent), setNo = styler(prompt, '--no', 0.2, px)
 

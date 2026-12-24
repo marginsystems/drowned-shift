@@ -36,14 +36,14 @@
 .arc{opacity:0;transform:rotate(var(--a,0rad))}
 .arc svg{position:absolute;left:-7em;top:-14.8em;width:14em;height:3.36em;fill:var(--red);filter:drop-shadow(0 0 .35em #a02410)}
 
-.prompt{position:absolute;left:50%;top:62%;transform:translate(-50%,.4em);display:flex;align-items:center;gap:.7em;white-space:nowrap;padding:.45em .85em .45em .5em;border-radius:.3em;background:linear-gradient(90deg,#071013d9,#071013a6);opacity:0;transition:opacity .12s,transform .16s;font-size:1.12em}
+.prompt{position:absolute;left:50%;bottom:5.5%;transform:translate(-50%,.4em);display:flex;align-items:center;gap:.7em;white-space:nowrap;padding:.45em .85em .45em .5em;border-radius:.3em;background:linear-gradient(90deg,#071013d9,#071013a6);opacity:0;transition:opacity .12s,transform .16s;font-size:1.12em}
 .prompt.on{opacity:1;transform:translate(calc(-50% + var(--no,0px)),0)}
 .prompt .price{display:flex;align-items:center;gap:.35em;color:var(--brass);font-weight:700}.prompt .price svg{width:1.05em;height:1.05em}.prompt .price b{color:var(--bone)}
 .prompt.free :is(.price,em){display:none}.prompt em{display:none;font-style:normal;color:var(--red)}
 .prompt:is(.broke,.no) em{display:inline}.prompt.broke .price,.prompt.broke .price b{color:var(--red)}
 .prompt.no{color:var(--dim)}.prompt.no kbd{opacity:.5}
 .prompt:after{content:"";position:absolute;left:0;bottom:0;height:3px;border-radius:0 0 0 .3em;width:var(--held,0%);background:var(--bone)}
-.prompt.hold kbd{border-style:dashed;border-bottom-style:solid}
+.prompt .long,.prompt>svg{display:none}.prompt.hold .long{display:inline;padding-left:.35em}
 
 /* The tide staff on the left: a painted gauge, and the sea against it. */
 .staff{--tall:min(15em,42vh);position:absolute;left:var(--left);top:46%;transform:translateY(-50%);width:9em;transition:opacity .4s}
@@ -91,7 +91,7 @@
 .news{position:absolute;left:50%;top:21%;transform:translate(-50%,-.5em);display:grid;justify-items:center;text-align:center;opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}.news.on{opacity:1;transform:translate(-50%,0)}
 .news b{font:400 1.9em/1.1 Crate,serif}.news span{font-size:1.1em}
 
-.help{position:absolute;left:50%;bottom:13%;transform:translate(-50%,.5em);max-width:min(40em,86vw);padding:.5em .95em;border-radius:.3em;background:#071013c7;font-size:1.12em;line-height:1.7;text-align:center;opacity:0;transition:opacity .3s,transform .3s}.help.on{opacity:1;transform:translate(-50%,0)}
+.help{position:absolute;left:50%;bottom:5.5%;transform:translate(-50%,.5em);max-width:min(40em,86vw);padding:.5em .95em;border-radius:.3em;background:#071013c7;font-size:1.12em;line-height:1.7;text-align:center;opacity:0;transition:opacity .3s,transform .3s}.help.on{opacity:1;transform:translate(-50%,0)}
 .help kbd{height:1.5em;min-width:1.5em;margin:0 .18em;vertical-align:.02em;font-size:.95em}.help.done{color:var(--foam)}
 
 /* ------------------------------------------------------------ two thumbs */
@@ -110,7 +110,7 @@
 .thumbs .body{left:calc(max(12px,env(safe-area-inset-left)) + 54px);top:max(10px,env(safe-area-inset-top));bottom:auto;gap:.45em;flex-direction:column}.thumbs .tin{--one:2.6em}.thumbs .tins{order:3}.thumbs .tins .lid{width:1.7em;height:1.7em}.thumbs .purse{font-size:1.3em}.thumbs .gain.minus{transform:translate(calc(var(--y,0)*1.6em),0)}
 .thumbs .staff{--tall:min(6.5em,22vh);top:112px;transform:none}.thumbs .special{display:none}
 .thumbs .gun{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .gun .name{font-size:1.1em}.thumbs .wheel{font-size:1.9em}.thumbs .other{display:none}.thumbs .spare{padding:0}
-.thumbs .prompt{top:auto;bottom:max(14px,env(safe-area-inset-bottom));font-size:1em}#ui .thumbs .prompt kbd{display:none}.thumbs .prompt{padding-left:.85em}
+.thumbs .prompt{bottom:max(14px,env(safe-area-inset-bottom));font-size:1em}#ui .thumbs .prompt kbd{display:none}.thumbs .prompt{padding-left:.85em}.thumbs .prompt.hold>svg{display:block;width:1.4em;height:1.4em}.thumbs .prompt.hold .long{padding:0}
 .thumbs .finds{top:max(8px,env(safe-area-inset-top))}.thumbs .news{top:26%}.thumbs .news b{font-size:1.5em}
 .thumbs .help{top:46px;bottom:auto;max-width:min(21em,34vw);font-size:1em;line-height:1.35;padding:.4em .7em}
 .thumbs .slot{top:100px;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .slot .card{font-size:.8em}.thumbs .slot .row:not(.last):not(:has(+.last)){display:none}

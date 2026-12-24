@@ -46,16 +46,24 @@ describe('first-run help', () => {
   it('can teach every line, one at a time, and then is silent', () => {
     const g = game(), order: Record<LessonId, () => void> = {
       walk: () => g.run(2, g.walk), shoot: () => { g.zombies.alive = 0; g.die() }, reload: () => { g.weapons.slots[0]!.mag = 9; g.bus.emit('weapon:reload', { weapon: 'sidearm', seconds: 1, stage: 'start' }) },
-      board: () => { g.rules.prompt = null; g.bus.emit('board:fix', { window: 'a', left: 6, at: at() }) }, aim: () => { g.weapons.aiming = 1; g.run(DT); g.weapons.aiming = 0 },
+      aim: () => { g.weapons.aiming = 1; g.run(DT); g.weapons.aiming = 0 },
       run: () => g.run(1, () => { g.player.position.x += 6.4 * DT }), melee: () => { g.zombies.list = []; g.bus.emit('melee', { hit: true }) }, spend: () => g.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 500, at: at() }), swap: () => g.bus.emit('weapon:swap', { from: 'pump', to: 'sidearm' }),
     }
     g.zombies.alive = 2; g.zombies.list = [{ id: 1, position: at(1, 0, 1), state: 'chase' }]; g.weapons.slots = [{ id: 'sidearm', mag: 1, reserve: 9 }, { id: 'pump', mag: 6, reserve: 9 }]
-    g.rules.prompt = { id: 'w', kind: 'board', label: 'Nail up a plank', cost: 0, can: true, hold: 0.6 }; Object.assign(g.rules, { tide: 1, phase: 'slack', scrip: 900 })
+    Object.assign(g.rules, { tide: 1, phase: 'slack', scrip: 900 })
     g.bus.emit('player:hurt', { damage: 34, health: 66, from: at(1, 0, 1) })
     for (let i = 0; i < 30 && g.learned.size < g.teacher.ids.length; i++) { g.run(2); const id = g.teacher.current; if (id) { order[id](); expect(g.learned.has(id)).toBe(true) } }
     expect([...g.learned].sort()).toEqual([...g.teacher.ids].sort()); expect(new Set(lines(g.shown)).size).toBe(lines(g.shown).length)
     g.run(1); g.shown.length = 0; g.run(30); expect(lines(g.shown)).toEqual([])
     g.teacher.forget(); expect(g.learned.size).toBe(0); g.run(2); expect(g.teacher.current).not.toBeNull()
+  })
+  it('waits behind a prompt, and does not come back with what was done meanwhile', () => {
+    const g = game(), prompt = { id: 'w', kind: 'weapon' as const, label: 'Sign out the pump', cost: 700, can: true, hold: 0 }
+    g.run(2); expect(g.teacher.line).toContain('{W}')
+    g.rules.prompt = prompt; g.run(DT); expect(g.teacher.line).toBe(''); g.run(60); expect(g.teacher.line).toBe('')
+    g.rules.prompt = null; g.run(DT); expect(g.teacher.line).toContain('{W}')
+    g.rules.prompt = prompt; g.run(2, g.walk); expect(g.learned.has('walk')).toBe(true)
+    g.rules.prompt = null; g.run(DT); expect([g.teacher.line, g.teacher.done]).toEqual(['', false]); g.run(5); expect(g.teacher.line).toBe('')
   })
   it('starts a new shift without the line of the old one', () => {
     const g = game(); g.run(3); expect(g.teacher.line).not.toBe(''); g.teacher.clear(); expect(g.teacher.line).toBe('')

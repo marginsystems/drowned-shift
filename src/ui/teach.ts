@@ -3,7 +3,7 @@
 import type { Ctx } from '../contract.ts'
 
 type Device = Ctx['input']['device']
-export type LessonId = 'reload' | 'shoot' | 'melee' | 'run' | 'board' | 'walk' | 'aim' | 'swap' | 'spend'
+export type LessonId = 'reload' | 'shoot' | 'melee' | 'run' | 'walk' | 'aim' | 'swap' | 'spend'
 interface Lesson { id: LessonId; needs(): boolean; say: Record<Device, string> }
 const MOST = 12, PAUSE = 1.2, AGAIN = 40, LINGER = 0.7
 
@@ -17,7 +17,6 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
     { id: 'reload', needs: () => { const s = slot(); return !!s && s.reserve > 0 && s.mag <= Math.max(1, (ctx.weapons.stats[s.id]?.mag ?? 8) * 0.25) && ctx.weapons.reloading === 0 }, say: { mouse: '{R} to reload', pad: '{X} to reload', touch: 'Tap the magazine to reload' } },
     { id: 'melee', needs: near, say: { mouse: '{V} cuts what is close, and pays the most', pad: '{RB} cuts what is close, and pays the most', touch: 'Tap the knife to cut what is close' } },
     { id: 'shoot', needs: () => ctx.zombies.alive > 0, say: { mouse: 'They are at the windows. Shoot for the head: it pays more', pad: 'They are at the windows. Shoot for the head: it pays more', touch: 'They are at the windows. Hold the big button to shoot, drag on it to aim' } },
-    { id: 'board', needs: () => ctx.rules.prompt?.kind === 'board', say: { mouse: 'Hold {E} to nail the planks back. Each one pays', pad: 'Hold {LB} to nail the planks back. Each one pays', touch: 'Hold the hand to nail the planks back. Each one pays' } },
     { id: 'run', needs: () => hurt, say: { mouse: 'Hold {Shift} to run. Do not let them close in', pad: 'Press the left stick to run. Do not let them close in', touch: 'Push the stick to its edge to run' } },
     { id: 'walk', needs: () => true, say: { mouse: '{W}{A}{S}{D} to walk, the mouse to look', pad: 'Left stick to walk, right stick to look', touch: 'Left thumb walks, right thumb looks' } },
     { id: 'aim', needs: () => kills > 0, say: { mouse: 'Hold the right mouse button to aim', pad: 'Hold the left trigger to aim', touch: 'Tap the sight to aim' } },
@@ -30,7 +29,6 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
   const learn = (id: LessonId) => { if (!learned.has(id)) { learned.add(id); keep() } if (now?.id === id) done = true }
   ctx.bus.on('zombie:die', e => { if (e.by !== 'pickup') { kills++; learn('shoot') } })
   ctx.bus.on('weapon:reload', () => learn('reload'))
-  ctx.bus.on('board:fix', () => learn('board'))
   ctx.bus.on('melee', () => learn('melee'))
   ctx.bus.on('buy', () => learn('spend'))
   ctx.bus.on('weapon:swap', e => { if (e.from !== null) learn('swap') })
@@ -57,6 +55,12 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
       if (ctx.weapons.aiming > 0.6) learn('aim')
       for (const [id, t] of wait) { if (t <= dt) wait.delete(id); else wait.set(id, t - dt) }
 
+      // A prompt says what to do here and now. The line waits until it has gone, and one that was done meanwhile is not shown again.
+      if (ctx.rules.prompt) {
+        if (done) { now = null; done = teacher.done = false; rest = PAUSE }
+        teacher.line = ''
+        return
+      }
       if (now) {
         age += dt
         if (done && !teacher.done) { teacher.done = true; age = MOST - LINGER }
