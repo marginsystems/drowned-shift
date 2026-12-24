@@ -36,7 +36,7 @@ describe('the modelled guns', () => {
     const m = g.json.materials[0]; expect(m.normalTexture && m.occlusionTexture && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.metallicRoughnessTexture).toBeTruthy()
     expect(g.sizes).toEqual([[1024, 1024], [1024, 1024], [1024, 1024]])
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
-    expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(id === 'lmg' ? 30000 : 25000) // the heavy gun has its belt, cooling fins and box
+    expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(25000)
   })
   it('all files together stay small, and none is missing', () => {
     let all = 0; for (const id of [...Object.keys(GUNS), 'knife', 'hands']) { expect(existsSync(path(id)), id).toBe(true); all += statSync(path(id)).size }
