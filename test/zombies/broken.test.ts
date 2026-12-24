@@ -31,6 +31,18 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
       off.sort((a, b) => a - b); expect(off.length).toBeGreaterThan(200); expect(off[off.length >> 1]).toBeLessThan(28); expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(70)
     }
   })
+  it('one that crawls shows its blow: up goes the arm, and down on the leg', () => {
+    let blows = 0
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = stage({ seed, captured: own, boards: 0 }); s.spawn(s.world.windows[0].id, 'crawl', 100); let high = 0, from = 0, was = false
+      s.run(40, () => {
+        s.player.health = 100; const z = s.sim.list[0]; if (z.mode !== Mode.Attack) { was = z.struck; high = 0; return }
+        const h = (z.mirror ? B.handR : B.handL) * 3, near = Math.hypot(z.wp[h] - s.player.position.x, z.wp[h + 2] - s.player.position.z); if (z.since < 0.05) { from = z.wp[h + 1]; was = false }
+        if (!z.struck) high = Math.max(high, z.wp[h + 1]); else if (!was) { was = true; blows++; expect(high - from).toBeGreaterThan(0.3); expect(z.wp[h + 1]).toBeLessThan(high - 0.15); expect(near).toBeLessThan(z.position.distanceTo(s.player.position) - 0.4) }
+      })
+    }
+    expect(blows).toBeGreaterThan(5)
+  })
   it('at the window no arm comes through whole boards, and one feels its way in when two are off', () => {
     const s = stage({ seed: 3, captured: own, boards: 6 }), w = s.world.windows[0], ix = -Math.sin(w.yaw), iz = -Math.cos(w.yaw); s.spawn(w.id, 'walk', 100); let whole = -9, open = -9
     s.run(40, () => { const z = s.sim.list[0]; if (z.mode !== Mode.Pull) return; const n = s.rules.boards.get(w.id) ?? 0, finger = Math.max(...[B.middleL + 1, B.middleR + 1].map(b => (z.wp[b * 3] - w.position.x) * ix + (z.wp[b * 3 + 2] - w.position.z) * iz)); if (n === 6) whole = Math.max(whole, finger); if (n > 0 && n <= 4) open = Math.max(open, finger) })

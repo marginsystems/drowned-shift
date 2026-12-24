@@ -5,7 +5,7 @@ import { STEP } from '../contract.ts'
 import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
-import { APART, ATTACK, BROKEN, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { APART, ATTACK, BROKEN, CLAW, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
 import { twist, WRONGS } from './wrong.ts'
 
 export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'>
@@ -64,7 +64,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.clip !== c) play(z, name, fade, c.loop ? match(c, z.shown) : 0)
     const own = c.speed * z.size * rig.bodies[z.body].hip; z.rate = Math.min(RATE[1], Math.max(RATE[0], own > 0.05 ? speed / own : 1)) * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
   }
-  function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); z.rate = c ? 0 : 1 }
+  function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); z.rate = c ? 0 : 1; if (c) z.fling[B.spine2 * 3] += Math.sin(ctx.now * 2.6 + z.seed * 40) * 0.25 }
   function enter(z: Drowned, m: Mode) { z.mode = m; z.since = 0; z.state = VIEW[m] }
   function growl(z: Drowned, mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream') { z.growlAt = ctx.now + 2.5 + ctx.random() * 6; ctx.bus.emit('zombie:growl', { id: z.id, at: point(z.wp[B.head * 3], z.wp[B.head * 3 + 1], z.wp[B.head * 3 + 2]), mood }) }
 
@@ -313,9 +313,16 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     // It aims until just before the blow lands: a step aside at the right moment is a dodge.
     if (z.since < z.wind * 0.72) turnTo(z, yawTo(dx, dz), dt * 3.4)
     const own = b && z.clip.travel ? travel(z.clip, z.at + dt * z.rate) - travel(z.clip, z.at) : 0
-    go(z, d > 0.85 ? Math.max(own, z.since < z.wind * 1.15 ? ATTACK.lunge[z.gait] * dt * smooth(z.since / z.wind * 1.6) : 0) : Math.min(0, own), dt); if (!b) stand(z)
+    go(z, d > 0.85 ? Math.max(own, z.since < z.wind * 1.15 ? ATTACK.lunge[z.gait] * dt * smooth(z.since / z.wind * 1.6) : 0) : Math.min(0, own), dt); if (!b) { stand(z); claw(z, dt) }
     if (!z.struck && z.since >= z.wind) { z.struck = true; if (b) z.rate = ATTACK.after; strike(z, ATTACK.reach) }
     if (z.since > z.wind + (b ? (b.end - b.hit) / ATTACK.after : 0.7)) { z.nextBlow = ctx.now + between(ATTACK.pause); chase(z) }
+  }
+  /** On its belly there is no clip for it: the chest comes off the floor, one arm goes up, stays there a moment, and comes down on your leg. */
+  function claw(z: Drowned, dt: number) {
+    const p = ctx.player.position, u = z.since / z.wind, up = smooth(u / 0.5), down = smooth((u - 0.8) / 0.24), back = smooth((z.since - z.wind - 0.22) / 0.4), a = z.yaw + Math.PI, s = Math.sin(a), c = Math.cos(a), side = z.mirror ? -1 : 1, sh = (z.mirror ? B.armR : B.armL) * 3
+    const x = z.wp[sh] + side * CLAW.out * c + CLAW.ahead * s, y = z.wp[sh + 1] + CLAW.up, w = z.wp[sh + 2] - side * CLAW.out * s + CLAW.ahead * c
+    z.grope = up * (1 - back); z.gropeX = x + (p.x - x) * down; z.gropeY = y + (p.y + CLAW.leg - y) * down; z.gropeZ = w + (p.z - w) * down
+    const rear = up * (1 - down) * CLAW.rear * dt; z.fling[B.spine1 * 3] -= rear; z.fling[B.spine2 * 3] -= rear; z.fling[B.spine2 * 3 + 1] -= side * rear * 0.7; if (z.mirror) z.curlR = 0.15 + 0.7 * down; else z.curlL = 0.15 + 0.7 * down
   }
   function strike(z: Drowned, reach: number) {
     const p = ctx.player.position, dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), hit = ctx.player.alive && d < reach && Math.abs(p.y - z.position.y) < ATTACK.high && (d < 0.5 || Math.abs(wrap(yawTo(dx, dz) - z.yaw)) < ATTACK.angle) && clear(z)
@@ -387,7 +394,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       const right = (r.arm === 1) === z.mirror, arm = right ? B.armR : B.armL, sh = arm * 3, side = right ? -1 : 1, t = ctx.now * 1.3 + z.seed * 80 + r.arm * 2, tall = 1.75 * z.size, front = wp[B.spine3 * 3 + 2]
       reach(z, body, arm, wp[sh] * 0.7 + side * r.out * tall + 0.05 * Math.sin(t), wp[1] + (r.high - 0.53) * tall + 0.05 * Math.sin(t * 1.4), front + r.far * tall + 0.04 * Math.sin(t * 0.8), z.shows * 0.92)
     }
-    if (z.mode !== Mode.Pull) z.grope = Math.max(0, z.grope - dt * 5)
+    if (z.mode !== Mode.Pull && (z.mode !== Mode.Attack || z.blows)) z.grope = Math.max(0, z.grope - dt * 5)
     if (z.grope > 0.01 && z.alive) { const wx = z.gropeX - px, wz = z.gropeZ - pz; reach(z, body, z.mirror ? B.armR : B.armL, wx * co - wz * s, z.gropeY - py, wx * s + wz * co, smooth(z.grope)) }
     if (z.dip > 0.004) for (let k = 0; k < 2; k++) { const f = (k ? B.footR : B.footL) * 3; limb(wq, wp, k ? B.thighR : B.thighL, wp[f], wp[f + 1] + z.dip * z.size, wp[f + 2], 1, 0, 0, 0.1, k ? B.ballR : B.ballL) }
     if (dt > 0) feet(z, z.perched ? 0 : soles, s, co, dt)

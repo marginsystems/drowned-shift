@@ -23,6 +23,8 @@ export const ATTACK = {
   atOnce: 3, apart: 0.3,
   lunge: { walk: 0.55, run: 1.5, sprint: 2.2, crawl: 0.5 } as Record<Gait, number>,
 }
+/** The blow of one that crawls: how far beside, above and ahead of its shoulder the hand waits, how hard the chest rears up, and where on the leg it lands. */
+export const CLAW = { out: 0.2, up: 0.46, ahead: 0.12, rear: 75, leg: 0.35 }
 /** How often one springs onto the sill instead of pouring over it. */
 export const SPRING: Record<Gait, number> = { walk: 0, run: 0.7, sprint: 0.9, crawl: 0 }
 /** Pouring in: share of the time, how far the hips are inside, how high above the sill, and how far it is turned from lying on its belly. */
