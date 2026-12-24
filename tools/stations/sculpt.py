@@ -322,7 +322,8 @@ def mirror(fn):
 SHAPES = {
     # name: function, lowest corner, highest corner, voxel, triangles
     'grip': (lambda P: hand(P, round_grip(.0155), bend=('x', -.45)), (-.12, -.30, -.47), (.05, .075, .08), .0017, 2600),
-    'palm': (mirror(lambda P: hand(P, flat_hand(), bend=('y', .75))), (-.03, -.08, -.47), (.42, .11, .15), .0018, 2600),
+    # Its arm reaches up to a plank, so more of it is in view: it goes back towards the shoulder.
+    'palm': (mirror(lambda P: hand(P, flat_hand(), sleeve=.58, bend=('y', 1.05))), (-.03, -.09, -.46), (.68, .12, .15), .0018, 3000),
     'hold': (mirror(lambda P: hand(P, round_grip(.0405, 1.04), bend=('x', -.70))), (-.07, -.38, -.47), (.14, .08, .11), .0018, 2600),
     'pinch': (lambda P: hand(P, pinch(), bend=('x', -.35)), (-.13, -.25, -.47), (.05, .075, .08), .0017, 2600),
     'drowned': (drowned, (-.34, -.17, -.21), (.36, .62, .47), .0033, 9500),
