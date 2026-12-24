@@ -161,6 +161,9 @@ async function screens() {
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
   await at(page, 'pause'); await page.evaluate(() => { delete document.hidden; __shift.ctx.ui.on.resume() }); await at(page, 'play'); await ok('pauses out of sight')
 
+  // The light is read twice, and in between a lamp may flicker or the current may fail. So the lamps stay as they are until then, and
+  // come to rest first.
+  await page.evaluate(() => { const w = __shift.ctx.world, step = w.step; w.step = () => {}; window.lampsGoOn = () => { w.step = step } }); await meter(page, 3)
   await page.evaluate(async () => {
     const canvas = document.querySelector('#world'), x = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'), on = name => new Promise(r => canvas.addEventListener(name, r, { once: true }))
     const gone = on('webglcontextlost'), back = on('webglcontextrestored')
@@ -169,6 +172,7 @@ async function screens() {
   // The first picture after it is right, and not on its way from black.
   await at(page, 'pause'); const first = await meter(page); await page.evaluate(() => __shift.ctx.ui.on.resume()); await at(page, 'play')
   const later = await meter(page, 4); assert.ok(Math.abs(first - later) < 0.8, `the eye reads ${first} stops after a graphics reset, and ${later} later`)
+  await page.evaluate(() => window.lampsGoOn())
   await ok('goes on after a graphics reset, and the light meter too', page)
 
   // The same seed is the same run, to the last digit.
