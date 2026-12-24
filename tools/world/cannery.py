@@ -603,6 +603,7 @@ def scales(b, q):
         b.box(x - 0.4, x + 0.4, 0.14, 0.165, z0 + 0.1, z1 - 0.07, TREAD, lit="map", density=THING)
         b.beam((x, 0.1, z0 + 0.13), (x, 1.0, z0 + 0.13), 0.09, 0.07, PAINT, up=(0, 0, 1))
         with b.at(x, 1.16, z0 + 0.15): dial(b, 0.2)
+        b.disc((x, 1.16, z0 + 0.1), (0, 0, -1), 0.2, IRON, 20)
     crate(b, x0 + 0.5, 0.165, (z0 + z1) / 2 + 0.05, 0.1, fish=8)
     b.box(x0 + 2.5, q["x1"] - 0.05, 0.84, 0.9, z0 + 0.05, z1 - 0.05, WOOD, lit="map", density=THING)
     for x in (x0 + 2.6, q["x1"] - 0.15):
@@ -640,13 +641,15 @@ def aprons(b, x, z):
     for i, c in enumerate(np.linspace(x - 0.75, x + 0.75, 6)):
         b.tube([(c, 1.75, z - 0.01), (c, 1.74, z - 0.09), (c, 1.78, z - 0.1)], 0.007, IRON, 5, step=None)
         if i in (1, 4): continue
-        s, t = np.linspace(0, 1, 7), np.linspace(0, 1, 5)
+        # Oilskins: narrow at the hook, then shoulders, and folds that open towards the hem. They look away from the wall, to -Z.
+        s, t = np.linspace(0, 1, 12), np.linspace(0, 1, 13)
         S, T = np.meshgrid(s, t, indexing="ij")
-        wide = 0.05 + 0.2 * np.minimum(1, S * 2.2)
-        p = np.stack([c - (T - 0.5) * 2 * wide, 1.76 - S * 0.95, z - 0.085 - 0.03 * np.sin(T * 11 + i) * S - 0.02 * S], -1)
-        m = Mat("concrete", (2.0, 1.95, 1.8) if i % 2 else (0.5, 0.55, 0.6), rough=0.7, scale=0.4)
-        # It looks away from the wall, to -Z.
-        b.grid(p[::-1], np.stack([S, T], -1)[::-1], m)
+        wide = np.interp(s, (0, 0.05, 0.16, 0.5, 1), (0.03, 0.07, 0.19, 0.2, 0.25))[:, None]
+        fold = np.sin(T * 17 + i * 2.1) * 0.028 * S ** 0.7 + np.cos((T - 0.5) * PI) * 0.05
+        p = np.stack([c - (T - 0.5) * 2 * wide, 1.77 - S * (0.98 + 0.05 * np.sin(T * 5 + i)), z - 0.05 - fold], -1)
+        m = Mat("concrete", (2.0, 1.95, 1.8) if i % 2 else (0.5, 0.55, 0.6), rough=0.45, scale=0.4)
+        uv = np.stack([S, T], -1)
+        b.grid(p, uv, m); b.grid(p[::-1] + (0, 0, 0.004), uv[::-1], m)
 
 
 def pallet(b, x, y, z, w, d):
@@ -751,7 +754,7 @@ def boiler(b, L):
 
 def a_boiler(b, x):
     rng, zf = b.rng, 13.2
-    b.box(x - 1.4, x + 1.4, 0, 1.2, 7.5, 13.05, SOOT, faces="xXz", lit="map", density=THING)
+    b.box(x - 1.4, x + 1.4, 0, 1.2, 7.5, 13.05, SOOT, faces="xXzZ", lit="map", density=THING)
     with b.at(x, 1.5, 0):
         b.turned([(1.4, 7.4), (1.4, 10.3), (1.4, 13.2)], IRON.but(tint=(0.62, 0.55, 0.52)), 32, "map", 14, axis="z")
         for z in (7.55, 9.0, 10.45, 11.9, 13.0): b.turned([(1.4, z), (1.43, z), (1.43, z + 0.1), (1.4, z + 0.1)], DARK, 32, axis="z", smooth=False)
@@ -779,8 +782,8 @@ def a_boiler(b, x):
         b.tube([(0.78, 0.86, 0.03), (0.78, 0.86, 0.09), (0.78, 1.0, 0.09), (0.78, 1.0, 0.03)], 0.012, STEEL, 6)
     b.box(x - 0.36, x + 0.36, 0.2, 0.46, zf - 0.1, zf + 0.05, DARK, lit="map", density=THING)
     b.rect((x - 0.3, 0.44, zf + 0.056), (0.6, 0, 0), (0, 0.022, 0), fire, lit="vertex", step=0.2)
-    b.box(x - 1.4, x + 1.4, 0, 0.35, 13.05, 13.2, SOOT, faces="Z", lit="map", density=THING)
-    b.box(x - 1.4, x - 1.0, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZXY", lit="map", density=THING); b.box(x + 1.0, x + 1.4, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZxY", lit="map", density=THING)
+    b.box(x - 1.4, x + 1.4, 0, 0.35, 13.05, 13.2, SOOT, faces="xXZ", lit="map", density=THING)
+    b.box(x - 1.4, x - 1.0, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZxXY", lit="map", density=THING); b.box(x + 1.0, x + 1.4, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZxXY", lit="map", density=THING)
     # Dome and chimney.
     with b.at(x, 0, 11.2): b.turned([(0.4, 2.78), (0.36, 2.95), (0.36, 3.25), (0.28, 3.4), (0.1, 3.46)], IRON, 18)
     with b.at(x, 0, 12.35):
@@ -838,7 +841,8 @@ def gantry(b, L):
         x = s["x0"]
         p = np.array([[(x, 0, 14.55), (x, 0.02, 14.55)], [(x, 0, 10), (x, 3.02, 10)]], float)
         b.grid(p[::-1], np.array([[(4.6, 0), (4.6, 3)], [(0, 0), (0, 0.02)]], float), SHEET, "map", THING, normal=np.broadcast_to((-1, 0, 0), (2, 2, 3)))
-        b.rect((s["x1"], 0, 10), (s["x0"] - s["x1"], 0, 0), (0, 3.08, 0), SHEET, density=THING)
+        b.grid(p + (0.01, 0, 0), np.array([[(0, 0), (0, 0.02)], [(4.6, 0), (4.6, 3)]], float), SHEET, "map", THING, normal=np.broadcast_to((1, 0, 0), (2, 2, 3)))
+        b.rect((s["x1"], 0, 10), (s["x0"] - s["x1"], 0, 0), (0, 3.08, 0), SHEET, density=THING); b.rect((s["x0"], 0, 10.01), (s["x1"] - s["x0"], 0, 0), (0, 3.08, 0), SHEET, density=THING)
     with b.room("slipway"):
         deck(2.4, 6.2, 3.2, 5, "zX")
         steps(b, L["STAIRS"]["slipway"], "x", D)
@@ -846,7 +850,8 @@ def gantry(b, L):
         z = s["z0"]
         p = np.array([[(10.75, 0, z), (10.75, 0.02, z)], [(6.2, 0, z), (6.2, 3.02, z)]], float)
         b.grid(p, np.array([[(4.6, 0), (4.6, 0.02)], [(0, 0), (0, 3)]], float), SHEET, "map", THING, normal=np.broadcast_to((0, 0, -1), (2, 2, 3)))
-        b.rect((s["x0"], 0, s["z0"]), (0, 0, s["z1"] - s["z0"]), (0, 3.08, 0), SHEET, density=THING)
+        b.grid(p[::-1] + (0, 0, 0.01), np.array([[(0, 0), (0, 3)], [(4.6, 0), (4.6, 0.02)]], float), SHEET, "map", THING, normal=np.broadcast_to((0, 0, 1), (2, 2, 3)))
+        b.rect((s["x0"], 0, s["z0"]), (0, 0, s["z1"] - s["z0"]), (0, 3.08, 0), SHEET, density=THING); b.rect((s["x0"] + 0.01, 0, s["z1"]), (0, 0, s["z0"] - s["z1"]), (0, 3.08, 0), SHEET, density=THING)
         for x in (2.7, 6.1): b.ibeam((x, 0, 3.28), (x, D - 0.18, 3.28), 0.12, 0.12, DARK, up=(0, 0, 1))
 
 
@@ -1052,7 +1057,8 @@ def outside(b, L):
     with b.room("outside"):
         for axis, at, mid, side, a0, a1, top in (("x", B["z0"], -17.2, -1, B["x0"], 2, 5.8), ("x", B["z0"], -17.2, -1, 2, B["x1"], 7.7), ("z", B["x0"], -22.2, -1, B["z0"], B["z1"], 5.8), ("x", B["z1"], 17.6, 1, B["x0"], -4, 5.8), ("x", B["z1"], 17.6, 1, -4, B["x1"], 7.7), ("z", B["x1"], 22.6, 1, B["z0"], B["z1"], 7.7)):
             face(b, L, axis, at, mid, side, a0, a1, [(-1.2, top, BRICK.but(wet=0.8))], FAR)
-        b.rect((-22.4, 5.8, 17.8), (24.4, 0, 0), (0, 0, -35.2), ROOF, density=2); b.rect((2, 7.7, 17.8), (20.8, 0, 0), (0, 0, -35.2), ROOF, density=2)
+        # The low roof over the hall and the cold store, the high one over the boiler house and the slipway.
+        for x0, x1, y, z0, z1 in ((-22.4, 2, 5.8, -17.4, 1.2), (-22.4, -4, 5.8, 1.2, 17.8), (2, 22.8, 7.7, -17.4, 1.2), (-4, 22.8, 7.7, 1.2, 17.8)): b.rect((x0, y, z1), (x1 - x0, 0, 0), (0, 0, z0 - z1), ROOF, density=2)
         # The slip runs on between two arms of stone.
         k = 3.2 / 19
         b.rect((S["x0"], -12 * k, -17), (7, 0, 0), (0, -7 * k, -7), SLIME, density=10)
@@ -1094,6 +1100,9 @@ def ground(b, L):
         t = np.clip(((x - a[0]) * (c[0] - a[0]) + (z - a[1]) * (c[1] - a[1])) / max(((c - a) ** 2).sum(), 1e-6), 0, 1)
         calm = np.minimum(calm, np.clip((np.hypot(x - a[0] - t * (c[0] - a[0]), z - a[1] - t * (c[1] - a[1])) - 1.0) / 1.6, 0.18, 1))
     y = y + rough * calm * np.clip(d / 0.8, 0, 1)
+    # Under the walls it dives, or it would lie in the floor of the rooms.
+    depth = np.minimum(np.minimum(x - B["x0"], B["x1"] - x), np.minimum(z - B["z0"], B["z1"] - z))
+    y = y - 0.3 * np.clip(depth / 0.1, 0, 1)
     p = np.stack([x, y, z], -1)
     from mesh import triangles
     t = triangles(*x.shape)

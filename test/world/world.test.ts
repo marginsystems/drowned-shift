@@ -4,7 +4,9 @@ import { MeshBVH } from 'three-mesh-bvh'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
+import { createCollider } from '../../src/world/collide.ts'
 import { CRADLE, HIGH, LOCKER, PROPS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { createNav } from '../../src/world/nav.ts'
 
 const RADIUS = 0.32, TALL = 1.8
 const down = new THREE.Vector3(0, -1, 0)
@@ -288,6 +290,27 @@ describe('what is drawn', () => {
     for (let x = -21.5; x < -4; x += 0.8) for (let z = 2; z < 17; z += 0.8) all.push(light('cold', x, 1.6, z))
     all.sort((a, b) => a - b)
     expect(all[Math.floor(all.length * 0.9)]!).toBeLessThan(0.45); expect(all[Math.floor(all.length * 0.1)]!).toBeGreaterThan(0.012)
+  })
+  it('has nothing one sees through, and no way for a look out of the rooms but through a window or the gate', () => {
+    // From everywhere a body can stand, in every direction, all doors shut. The back of a surface is not drawn: what shows it first is a hole.
+    const col = createCollider(), points = createNav(col).points().filter(p => p.z > -16.5), random = rng(11), ray = new THREE.Ray(), meshes = info.meshes.map((m, i) => ({ name: m.name, bvh: drawn(n => n === m.name)[info.meshes.slice(0, i).filter(q => q.name === m.name).length]! }))
+    const holes: string[] = [], out: string[] = [], looks = 40000, e = new THREE.Vector3()
+    const opening = (x: number, y: number, z: number, room = 0.35) => (Math.abs(x - 10) < SLIP.x1 - 10 + room && z < -16 && y < SLIP.mouth + room)
+      || HIGH.some(h => Math.abs((h.axis === 'x' ? x : z) - h.at) < h.w / 2 + room && Math.abs((h.axis === 'x' ? z : x) - h.wall) < 0.5 && y > h.y0 - room && y < h.y1 + room)
+      || world.windows.some(w => Math.abs(x - w.position.x) < (Math.abs(Math.sin(w.yaw)) > 0.5 ? 0.5 : WINDOW.width / 2 + room) && Math.abs(z - w.position.z) < (Math.abs(Math.sin(w.yaw)) > 0.5 ? WINDOW.width / 2 + room : 0.5) && y > WINDOW.sill - room && y < WINDOW.top + room)
+    for (let i = 0; i < looks; i++) {
+      const p = points[Math.floor(random() * points.length)]!, u = random() * 2 - 1, a = random() * Math.PI * 2, r = Math.sqrt(1 - u * u)
+      ray.origin.set(p.x, p.y + (random() < 0.8 ? 1.65 : 1), p.z); ray.direction.set(r * Math.cos(a), u, r * Math.sin(a))
+      let near = Infinity, name = '', back = false
+      for (const m of meshes) { const h = m.bvh.raycastFirst(ray, THREE.DoubleSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name; back = h.face!.normal.dot(ray.direction) > 0 } }
+      const place = `${name} ${ray.at(Math.min(near, 99), e).toArray().map(v => v.toFixed(2))} from ${ray.origin.toArray().map(v => v.toFixed(2))}`
+      if (near === Infinity || name === 'outside') { // where the look meets the inside of the outer walls
+        const d = ray.direction, o = ray.origin, t = Math.min(d.x < 0 ? (-22.1 - o.x) / d.x : (22.5 - o.x) / d.x, d.z < 0 ? (-17.1 - o.z) / d.z : (17.5 - o.z) / d.z, d.y > 0 ? (7.6 - o.y) / d.y : Infinity)
+        ray.at(t, e); if (!opening(e.x, e.y, e.z)) out.push(`${e.toArray().map(v => v.toFixed(2))} from ${o.toArray().map(v => v.toFixed(2))}`)
+      } else if (back && !meshes.some(m => { const h = m.bvh.raycastFirst(ray, THREE.FrontSide, 0, near + 0.03); return !!h })) holes.push(place) // a thin sheet has its front right behind its back
+    }
+    expect(holes.length / looks, holes.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
+    expect(out.length / looks, out.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
   })
   it('fits the budget', () => {
     const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)

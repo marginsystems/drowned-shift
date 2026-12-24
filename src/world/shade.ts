@@ -209,6 +209,11 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	}
 	#endif
 `, t)
+    t = swap('#include <opaque_fragment>', `
+	#ifdef DOUBLE_SIDED
+	if (!gl_FrontFacing) outgoingLight = vec3(0.0); // the back of the outer walls, seen through a hairline
+	#endif
+	#include <opaque_fragment>`, t)
     s.fragmentShader = t
   }
   m.customProgramCacheKey = () => 'cannery-building' + high()

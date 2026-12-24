@@ -128,6 +128,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
         wLamp, wGlow, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
       }, shared, () => ctx.quality === 'high')
+      if (kind === 'outside') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
       mat = b
     }
