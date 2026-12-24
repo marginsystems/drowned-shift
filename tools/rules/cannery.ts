@@ -127,7 +127,7 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       player.health -= damage; sinceHurt = 0
       bus.emit('player:hurt', { damage, health: Math.max(0, player.health), from: from.clone() })
       if (player.health > 0) return
-      if (owned.has('secondwind')) { reviving = 3; player.health = 1; bus.emit('player:down', { revives: true }) } else { player.alive = false; bus.emit('player:down', { revives: false }) }
+      if (owned.has('secondwind')) { reviving = 3; player.health = 0; bus.emit('player:down', { revives: true }) } else { player.alive = false; bus.emit('player:down', { revives: false }) }
     },
     heal(n: number) { player.health = Math.min(player.maxHealth, player.health + n) },
     setPerks(p: ReadonlySet<PerkId>) { owned = new Set(p); player.maxHealth = p.has('ironbelly') ? 200 : 100; player.health = Math.min(player.health, player.maxHealth) },
