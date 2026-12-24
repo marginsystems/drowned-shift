@@ -20,6 +20,7 @@ FACE = {**both(eyes__eye_push1_in=.8, eyes__eye_push2_in=.7, eyes__eye_height2_i
         'mouth/mouth-upperlip-height-decr': .8, 'mouth/mouth-lowerlip-height-decr': .8, 'mouth/mouth-upperlip-volume-decr': 1, 'mouth/mouth-lowerlip-volume-decr': 1, 'mouth/mouth-upperlip-middle-up': .7, 'mouth/mouth-lowerlip-middle-down': .9,
         'mouth/mouth-scale-horiz-incr': .4, 'forehead/forehead-temple-decr': .8, 'head/head-fat-decr': .8, 'nose/nose-volume-decr': .5, 'expression/units/caucasian/mouth-retraction': .5, 'expression/units/caucasian/mouth-parling': .45}
 
+# hem: how much wider than the leg the cloth is for a shot, at thigh and calf.
 # shape: MakeHuman macros, 0..1. wear: (kind, asset, look). face: what differs from FACE. extra: what bodies_extra.py hangs on them.
 # The looks are in bodies_look.py.
 EYES = ('eyes', 'low-poly', 'eyes'); TEETH = ('teeth', 'teeth_shape03', 'teeth')
@@ -28,12 +29,12 @@ BODIES = [
          wear=[EYES, TEETH, ('clothes', 'toigo_wool_pants', 'wool'), ('clothes', 'toigo_ankle_boots_male', 'boots'), ('clothes', 'toigo_gloves_short', 'rubber')],
          extra=dict(gumboots=True, coat=True, hat=True, beard=True, weed=[(.9, .84, .6, 3), (-2.4, .8, .7, 3), (.1, .56, .4, 2)], barnacles=[(-1.1, .83, .07, 22), (2.7, .72, .1, 24), (-.5, .42, .08, 14)]),
          face={'asym/asym-jaw-1-l': .8, 'nose/nose-hump-incr': .6},
-         gash=[(-.05, .045, .045, .017)], tint=dict(oilskin=(.25, .14, .025), wool=(.07, .08, .10), boots=(.03, .035, .03), rubber=(.16, .055, .03), hair=(.085, .09, .07)), seed=1),
+         gash=[(-.05, .045, .045, .017)], tint=dict(oilskin=(.25, .14, .025), wool=(.07, .08, .10), boots=(.03, .035, .03), rubber=(.16, .055, .03), hair=(.085, .09, .07)), hem=(1.5, 1.4), seed=1),
     dict(name='packer', shape=dict(gender=0, age=.68, muscle=.42, weight=.4, height=.5), skin='sohh_female_zombie_skin',
          wear=[EYES, TEETH, ('clothes', 'female_casualsuit01', 'cotton'), ('clothes', 'toigo_ankle_boots_female', 'boots'), ('clothes', 'toigo_gloves_long', 'rubber')],
          extra=dict(hair=(96, .42, .011, .5), skirt=True, apron=True, weed=[(2.6, .82, .55, 3), (-.7, .55, .45, 2)], barnacles=[(1.35, .8, .06, 18), (-.3, .5, .07, 12)]),
          face={'expression/units/caucasian/mouth-open': .35, 'asym/asym-eye-1-r': .7},
-         tint=dict(cotton=(.17, .20, .19), apron=(.40, .38, .30), dress=(.055, .045, .05), boots=(.05, .04, .03), rubber=(.30, .10, .045), hair=(.022, .02, .018)), seed=2),
+         tint=dict(cotton=(.17, .20, .19), apron=(.40, .38, .30), dress=(.055, .045, .05), boots=(.05, .04, .03), rubber=(.30, .10, .045), hair=(.022, .02, .018)), hem=(1.35, 1.6), seed=2),
     dict(name='stoker', shape=dict(gender=1, age=.6, muscle=.5, weight=1, height=.58), skin='mindfront_aksel_skin',
          wear=[EYES, TEETH, ('clothes', 'male_worksuit01', 'canvas'), ('clothes', 'toigo_ankle_boots_male', 'boots')],
          extra=dict(cap=True, scarf=True, rope=True, weed=[(-1.2, .85, .75, 4), (2.2, .82, .6, 3), (.4, .6, .4, 2)], barnacles=[(1.2, .84, .09, 30), (-2.6, .75, .1, 24), (.5, .62, .07, 14)]),

@@ -8,6 +8,7 @@
 # the shaders in bodies_look.py, and is baked to one atlas. Coats, aprons, hats, hair, weed and barnacles are made in
 # bodies_extra.py from the shape of the body itself. The result has no Blender skeleton: only joint positions in rig.json and
 # joint numbers with weights on the vertices, because the game poses them itself.
+#   python3 tools/zombies/bodies.py --sizes   writes only girth and hem from bodies_list.py into rig.json, without a bake
 import bpy, os, sys, json, math, struct, io, gzip, argparse
 import numpy as np
 from mathutils import Vector
@@ -16,6 +17,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--only', default=''); ap.add_argument('--size', type=int, default=1024); ap.add_argument('--samples', type=int, default=8)
 ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '../../public/zombies')); ap.add_argument('--work', default='/tmp/drowned-bodies')
 ap.add_argument('--preview', default='', help='only draw the body into this file, without baking'); ap.add_argument('--assemble', action='store_true', help='only join what is in --work into bodies.glb')
+ap.add_argument('--sizes', action='store_true', help='only write girth and hem from bodies_list.py into rig.json, without baking')
 args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
 os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
@@ -213,7 +215,16 @@ def one(i):
     for l, t in enumerate(LODS):
         g = lod(o, t); np.savez(f'{args.work}/{i}_{l}.npz', **g); log(spec['name'], 'lod', l, 'triangles', len(g['I']) // 3, 'vertices', len(g['P']))
     conv = lambda v: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)]
-    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], 'girth': spec.get('girth', 1)}, open(f'{args.work}/{i}.json', 'w'))
+    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
+
+def sizes(spec):
+    """What the game widens its hit capsules by. Not baked, so it can be changed alone."""
+    return {'girth': spec.get('girth', 1), 'hem': list(spec.get('hem', (1, 1)))}
+
+def resize():
+    at = f'{args.out}/rig.json'; rig = json.load(open(at))
+    for b, spec in zip(rig['bodies'], BODIES, strict=True): assert b['name'] == spec['name']; b.update(sizes(spec))
+    json.dump(rig, open(at, 'w'), separators=(',', ':'))
 
 def assemble():
     from PIL import Image
@@ -232,7 +243,7 @@ def assemble():
         acc.append(d); return len(acc) - 1
     bodies = []
     for n, i in enumerate(ids):
-        bodies.append(json.load(open(f'{args.work}/{i}.json')))
+        bodies.append({**json.load(open(f'{args.work}/{i}.json')), **sizes(BODIES[i])})
         tex = []
         for k, q in (('color', 86), ('orm', 80), ('normal', 88)):
             f = io.BytesIO(); Image.open(f'{args.work}/{i}_{k}.png').save(f, 'WEBP', quality=q, method=6)
@@ -253,6 +264,7 @@ def assemble():
     json.dump({'bones': BONES, 'parent': [BONES.index(PARENT[b]) if b in PARENT else -1 for b in BONES], 'lods': len(LODS), 'bodies': bodies}, open(f'{args.out}/rig.json', 'w'), separators=(',', ':'))
     log('bodies.glb', round(os.path.getsize(f'{args.out}/bodies.glb') / 1e6, 2), 'MB', len(ids), 'bodies')
 
-if not args.assemble:
+if args.sizes: resize()
+elif not args.assemble:
     for i in ([int(x) for x in args.only.split(',')] if args.only else range(len(BODIES))): one(i)
 else: assemble()
