@@ -2,26 +2,8 @@ import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { HitPart } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, TIDE, pickGait } from '../../src/rules/table.ts'
-import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
-
-/** Stands in front of a spot and looks at it. */
-function standAt(c: Cannery, spot: { position: Vector3; yaw: number }, metres = 1.2) {
-  c.player.position.copy(spot.position).add(new Vector3(-Math.sin(spot.yaw), 0, -Math.cos(spot.yaw)).multiplyScalar(metres))
-  c.play.lookAt = spot.position.clone()
-}
-const by = <T extends { id: string }>(list: readonly T[], id: string) => list.find(x => x.id === id)!
-function press(c: Cannery) { c.play.use = true; c.step(); c.play.use = false; c.step() }
-function shoot(c: Cannery, amount = 1e9, part: HitPart = 'torso', how: 'gun' | 'melee' | 'blast' | 'pickup' = 'gun') {
-  const b = c.zombies.bodies[0]
-  if (b) c.zombies.damage(c.aim(b, part), amount, { weapon: 'sidearm', dir: new Vector3(0, 0, -1), push: 0, by: how })
-}
-async function risen(seed = 1) { const c = await startCannery(seed); c.run(TIDE.first + 3); return c }
-/** Kills whoever is up, some a second, until the tide with this number is over. */
-function clearTo(c: Cannery, tide: number, seconds = 900) {
-  c.player.hurt = () => {}
-  for (let t = 0; t < seconds * 60; t++) { c.step(); if (t % 20 === 0) shoot(c); if (c.rules.tide >= tide && c.rules.phase === 'slack') return true }
-  return false
-}
+import { startCannery } from '../../tools/rules/cannery.ts'
+import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
 
 describe('the table', () => {
   it('has the numbers of the design', () => {
@@ -211,7 +193,6 @@ describe('a run', () => {
     expect(c.of('run:start')).toEqual([{ seed: 7 }])
   })
   it('leaves nothing behind after reset', async () => {
-    const state = (c: Cannery) => { const { rules: r } = c; return JSON.stringify([r.tide, r.phase, r.left, r.scrip, r.kills, r.headshots, [...r.perks], [...r.boards], [...r.openDoors], [...r.buffs], r.prompt, r.progress, r.special, c.weapons.busy]) }
     const c = await startCannery(9), clean = state(c)
     c.rules.earn(9000, 'kill'); standAt(c, by(c.world.doors, 'freezer')); c.step(); press(c); clearTo(c, 3); c.rules.breakBoard('pack-1', new Vector3()); c.run(20)
     c.play.lookAt = by(c.world.windows, 'pack-1').position; c.player.position.set(-18, 0, 16); c.play.use = true; c.run(0.3)

@@ -1,5 +1,5 @@
 // Every number of the rules, in one place. docs/DESIGN.md says where they started.
-import type { Gait, WeaponId } from '../contract.ts'
+import type { Gait, PerkId, PickupId, WeaponId } from '../contract.ts'
 
 export const TIDE = {
   /** Seconds before the first tide, and of slack water between two. */
@@ -78,5 +78,35 @@ export const USE = {
   /** Seconds a look through world.ray stays true. */
   fresh: 0.2,
   /** Seconds of holding use. */
-  hold: { board: 0.75 },
+  hold: { board: 0.75, perk: 1.4 },
+}
+
+export const CRANE = {
+  price: 900,
+  /** Seconds of each stage. move is how long it takes to get to its new place. */
+  lift: 2.4, roll: 3.2, offer: 10, sunk: 1.6, move: 4,
+  /** So many pulls at one spot are safe. After that the chance of something drowned grows by step, up to most. */
+  safe: 3, step: 0.12, most: 0.5,
+}
+
+export const TIN = {
+  price: { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 } as Record<PerkId, number>,
+  name: { secondwind: 'Second Wind', sealegs: 'Sea Legs', quickhands: 'Quick Hands', ironbelly: 'Ironbelly' } as Record<PerkId, string>,
+  /** Every Second Wind of a run costs this much more than the one before. */
+  again: 1500,
+  /** Boarding takes this part of the time with Quick Hands. */
+  quick: 0.55,
+}
+
+export const FIND = {
+  /** Finds are spread over a tide so that about this many turn up, and never more than most() of them. */
+  hope: 2, most: (n: number) => n < 3 ? 1 : 3,
+  /** Seconds between two, and how long one lies there. */
+  apart: 8, life: 25,
+  /** Metres in which it is taken by walking over it. */
+  reach: 1.3, height: 1.6,
+  weight: { fullcrate: 1, deadcalm: 0.7, doublescrip: 1, boards: 0.7 } as Record<PickupId, number>,
+  /** Fresh Boards only turn up when so many planks are missing. */
+  missing: 6,
+  double: 30, calm: 20,
 }
