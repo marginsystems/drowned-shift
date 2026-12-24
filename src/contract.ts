@@ -1,0 +1,279 @@
+// The one file every part of the game agrees on. Each part lives in src/<part>/ and exports a create function.
+// Change this file only in a pull request of its own that says which parts it touches: other people are building against it.
+//
+// Units: metres, seconds, radians. World Y up. Yaw 0 looks along -Z, positive yaw turns left (three.js convention).
+// The simulation steps at a fixed 60 Hz (STEP). Drawing happens once per frame, after the steps.
+import type * as THREE from 'three'
+
+export const STEP = 1 / 60
+
+export type ZoneId = string
+export type WindowId = string
+export type DoorId = string
+export type WeaponId = 'sidearm' | 'pump' | 'carbine' | 'smg' | 'lever' | 'lmg' | 'harpoon' | 'flare' | (string & {})
+export type PerkId = 'ironbelly' | 'quickhands' | 'sealegs' | 'secondwind'
+export type PickupId = 'fullcrate' | 'deadcalm' | 'doublescrip' | 'boards'
+export type HitPart = 'head' | 'torso' | 'arm' | 'leg'
+export type Gait = 'walk' | 'run' | 'sprint' | 'crawl'
+export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
+
+// ---------------------------------------------------------------- events
+// Facts, after they happened. Never use an event to ask for something: call the part that owns it.
+export interface Events {
+  'screen': { screen: Screen; from: Screen }
+  'run:start': { seed: number }
+  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
+  // Rounds are called tides. Between two of them is slack water.
+  'tide:start': { tide: number; total: number }
+  'tide:clear': { tide: number; slack: number }
+  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
+  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3 }
+  'weapon:dry': { weapon: WeaponId }
+  'weapon:reload': { weapon: WeaponId; seconds: number; stage: 'start' | 'out' | 'in' | 'rack' | 'done' }
+  'weapon:swap': { from: WeaponId | null; to: WeaponId }
+  'weapon:impact': { point: THREE.Vector3; normal: THREE.Vector3; surface: Surface; weapon: WeaponId }
+  'melee': { hit: boolean }
+  'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
+  'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
+  'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
+  'zombie:growl': { id: number; at: THREE.Vector3; mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' }
+  'zombie:step': { id: number; at: THREE.Vector3; gait: Gait }
+  'zombie:swing': { id: number; at: THREE.Vector3; hit: boolean }
+  'board:break': { window: WindowId; left: number; at: THREE.Vector3; dir: THREE.Vector3 }
+  'board:fix': { window: WindowId; left: number; at: THREE.Vector3 }
+  'door:open': { door: DoorId; at: THREE.Vector3 }
+  'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3 }
+  'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
+  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId; at: THREE.Vector3 }
+  'perk': { perk: PerkId; owned: boolean }
+  'pickup:drop': { id: number; pickup: PickupId; at: THREE.Vector3 }
+  'pickup:take': { id: number; pickup: PickupId; at: THREE.Vector3 }
+  'player:hurt': { damage: number; health: number; from: THREE.Vector3 }
+  'player:down': { revives: boolean }
+  'player:step': { at: THREE.Vector3; surface: Surface; speed: number }
+  'player:land': { speed: number }
+}
+
+export interface Bus {
+  on<K extends keyof Events>(name: K, fn: (e: Events[K]) => void): () => void
+  emit<K extends keyof Events>(name: K, e: Events[K]): void
+}
+
+// ---------------------------------------------------------------- the shared context
+// main.ts makes one Ctx, creates every part in the order below, then calls init() on each. A part may keep ctx, but may
+// only use another part from init() on, never inside its create function.
+export interface Ctx {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  renderer: THREE.WebGLRenderer
+  bus: Bus
+  input: Input
+  settings: Settings
+  quality: 'high' | 'low'
+  /** Simulation time in seconds. Stops in the pause. */
+  now: number
+  /** Seeded, 0..1. Rules and AI use this, never Math.random, so that a run can be replayed by the tests. */
+  random(): number
+  /** Loads through one manager, with a retry and progress for the loading screen. Paths are relative to public/. */
+  assets: Assets
+  world: World
+  player: Player
+  weapons: Weapons
+  zombies: Zombies
+  rules: Rules
+  stations: Stations
+  fx: Fx
+  sound: Sound
+  ui: Ui
+}
+
+export interface Part {
+  /** Load files and build meshes. Every part's init runs at once. */
+  init(): Promise<void>
+  /** Back to the first second of a new run. */
+  reset(): void
+  /** One simulation step of STEP seconds. Only called while the screen is 'play'. */
+  step(dt: number): void
+  /** Once per drawn frame, also in menu and pause. alpha is how far between the last two steps, 0..1. */
+  frame(dt: number, alpha: number): void
+}
+
+export interface Assets {
+  gltf(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>
+  texture(path: string, opts?: { srgb?: boolean; repeat?: boolean }): Promise<THREE.Texture>
+  json<T>(path: string): Promise<T>
+  binary(path: string): Promise<ArrayBuffer>
+  /** null when the file is not there (the optional files in public/local/), never an error in the console. */
+  optional<T>(load: () => Promise<T>, manifestKey: string): Promise<T | null>
+}
+
+export type Action = 'fire' | 'aim' | 'reload' | 'melee' | 'use' | 'swap' | 'jump' | 'sprint' | 'crouch' | 'pause' | 'slot1' | 'slot2'
+export interface Input {
+  /** -1..1, x right, y forward. Keyboard, gamepad and touch all end up here. */
+  move: { x: number; y: number }
+  /** Radians since the last step, already scaled by sensitivity. Reading clears it. */
+  takeLook(): { yaw: number; pitch: number }
+  held(a: Action): boolean
+  /** True once per press, for the first step that asks. */
+  pressed(a: Action): boolean
+  device: 'mouse' | 'pad' | 'touch'
+}
+
+export interface Settings {
+  volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
+  save(): void
+}
+
+// ---------------------------------------------------------------- world: src/world
+export type Surface = 'concrete' | 'metal' | 'wood' | 'water' | 'ice' | 'flesh' | 'glass' | 'brick'
+export interface Hit { point: THREE.Vector3; normal: THREE.Vector3; distance: number; surface: Surface }
+export interface Spot { id: string; zone: ZoneId; position: THREE.Vector3; yaw: number }
+export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE.Vector3; width: number; sill: number }
+export interface DoorSpot extends Spot { cost: number; joins: [ZoneId, ZoneId]; label: string; size: { w: number; h: number } }
+export interface World extends Part {
+  /** Yaw of a spot faces into the room: the side a player stands on. position is on the floor, centred. */
+  start: Spot
+  windows: WindowSpot[]
+  doors: DoorSpot[]
+  wallWeapons: (Spot & { weapon: WeaponId })[]
+  perks: (Spot & { perk: PerkId })[]
+  crates: Spot[]
+  zones: { id: ZoneId; label: string }[]
+  zoneAt(p: THREE.Vector3): ZoneId | null
+  /** Static level and closed doors. Boards and zombies are not in it. */
+  ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
+  /** Moves an upright capsule (feet at p) and slides it along what it meets. Writes p, returns what is under the feet. */
+  move(p: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { ground: Surface | null; hitWall: boolean; hitHead: boolean }
+  /** Points on the floor from a to b, through open doors only. Empty when there is no way. Cheap enough for 24 zombies at 4 Hz. */
+  path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[]
+  setDoor(id: DoorId, open: boolean): void
+  /** Bounce light at a point, for things that move. Attach once to a material set. */
+  light(root: THREE.Object3D): void
+  /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
+  setTide(level: number): void
+}
+
+// ---------------------------------------------------------------- player: src/player
+export interface Player extends Part {
+  /** Feet. */
+  position: THREE.Vector3
+  velocity: THREE.Vector3
+  yaw: number; pitch: number
+  eye(out: THREE.Vector3): THREE.Vector3
+  look(out: THREE.Vector3): THREE.Vector3
+  health: number; maxHealth: number
+  alive: boolean
+  radius: number
+  hurt(damage: number, from: THREE.Vector3): void
+  heal(amount: number): void
+  /** Set by rules when a perk is bought or lost. */
+  setPerks(perks: ReadonlySet<PerkId>): void
+  /** Camera kick, in radians. Weapons and fx call it. */
+  kick(pitch: number, yaw: number): void
+  shake(amount: number, seconds: number): void
+}
+
+// ---------------------------------------------------------------- weapons: src/weapons
+export interface WeaponStats {
+  id: WeaponId; name: string; kind: 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'heavy' | 'special'
+  damage: number; head: number; pellets: number; rpm: number; auto: boolean
+  mag: number; reserve: number; reload: number; range: number; pierce: number; spread: number; aimSpread: number
+  recoil: { pitch: number; yaw: number }; cost: number; ammoCost: number; crateOdds: number
+}
+export interface Weapons extends Part {
+  stats: Readonly<Record<string, WeaponStats>>
+  slots: (null | { id: WeaponId; mag: number; reserve: number })[]
+  active: number
+  /** 0 hip .. 1 aimed, for the camera, the crosshair and the HUD. */
+  aiming: number
+  /** Current cone in radians, for the crosshair. */
+  spread: number
+  reloading: number
+  /** Fills an empty slot, else replaces the one in hand. */
+  give(id: WeaponId): void
+  has(id: WeaponId): boolean
+  refill(id?: WeaponId): void
+  setPerks(perks: ReadonlySet<PerkId>): void
+  /** Both hands busy (boarding a window, opening a tin): the gun is lowered. */
+  setBusy(busy: boolean): void
+  /** A stand-alone model for the wall and the salvage crate, shared geometry. */
+  model(id: WeaponId): THREE.Object3D
+}
+
+// ---------------------------------------------------------------- zombies: src/zombies
+export interface ZombieHit { id: number; part: HitPart; point: THREE.Vector3; normal: THREE.Vector3; distance: number }
+export interface ZombieView { id: number; position: THREE.Vector3; yaw: number; gait: Gait; state: 'outside' | 'window' | 'chase' | 'attack' | 'stagger' | 'dying' | 'gone'; health: number }
+export interface Zombies extends Part {
+  /** Most that may be up at once. The director keeps to it. */
+  max: number
+  alive: number
+  list: readonly ZombieView[]
+  spawn(at: WindowSpot, o: { health: number; gait: Gait; damage: number }): number | null
+  /** All bodies a ray meets, nearest first. Weapons compare the distance with world.ray. */
+  ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): ZombieHit[]
+  /** Everything within reach in front, for the melee. */
+  near(p: THREE.Vector3, dir: THREE.Vector3, reach: number, halfAngle: number): ZombieHit[]
+  /** Emits zombie:hit and zombie:die. push is metres per second. */
+  damage(hit: ZombieHit, amount: number, o: { weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup' }): void
+  blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
+  killAll(by: 'pickup'): void
+}
+
+// ---------------------------------------------------------------- rules: src/rules (numbers only, no three.js meshes, runs in node)
+export interface Prompt { id: string; kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'board'; label: string; cost: number; can: boolean; hold: number }
+export interface Rules extends Part {
+  tide: number
+  phase: 'slack' | 'rising'
+  /** Still to come plus still alive. */
+  left: number
+  scrip: number
+  kills: number
+  headshots: number
+  perks: ReadonlySet<PerkId>
+  boards: ReadonlyMap<WindowId, number>
+  openDoors: ReadonlySet<DoorId>
+  buffs: ReadonlyMap<PickupId, number>
+  /** What the player looks at and stands near enough to use, or null. Holding or pressing use is handled in here. */
+  prompt: Prompt | null
+  /** 0..1 while use is held. */
+  progress: number
+  earn(amount: number, reason: Events['scrip']['reason'], at?: THREE.Vector3): void
+  spend(amount: number): boolean
+  /** A zombie pulls a board off. Returns how many are left. */
+  breakBoard(id: WindowId, dir: THREE.Vector3): number
+}
+export const MAX_BOARDS = 6
+
+// ---------------------------------------------------------------- stations: src/stations
+// What stands in the world and answers to rules: boards, doors, wall weapons, the salvage crane, the tin lockers, pickups.
+export interface Stations extends Part {
+  /** Rules asks the crane for a weapon to be shown; stations plays it out and rules gives the weapon. */
+  crateAt: Spot
+}
+
+// ---------------------------------------------------------------- fx: src/fx
+export interface Fx extends Part {
+  /** Draws the whole frame: scene, bloom, grain, damage and low-health looks. */
+  render(dt: number): void
+  resize(): void
+  /** Freezes the simulation for a few hundredths of a second. main.ts reads and clears it. */
+  hitStop(seconds: number): void
+  takeStop(): number
+  /** Slow motion factor for the last kill of a tide and the end of a run, 0.2..1. */
+  timeScale: number
+}
+
+// ---------------------------------------------------------------- sound: src/sound
+export interface Sound extends Part {
+  /** After the first click: browsers keep sound off until then. */
+  wake(): void
+  setVolume(master: number, music: number, muted: boolean): void
+}
+
+// ---------------------------------------------------------------- ui: src/ui
+export interface Ui extends Part {
+  setProgress(done: number, label: string): void
+  show(screen: Screen): void
+  /** main.ts passes these in; ui calls them from its buttons. */
+  on: { play(): void; resume(): void; restart(): void; quit(): void }
+}

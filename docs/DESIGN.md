@@ -1,0 +1,56 @@
+# Drowned Shift: design
+
+You work the night shift alone in a fish cannery on a tidal island. In 1961 a storm tide took the whole shift. Tonight the tide is coming in again, and they are coming in with it to clock on.
+
+First person, round based, one player. Hold the cannery as long as you can.
+
+## Our own game
+
+The genre is old: waves of the dead, boarded windows, points, doors, a random weapon. Use the genre, never somebody's version of it. No name, map, character, logo, sound, font, weapon name, perk name, machine, interface layout, announcer line or music cue from Call of Duty or any other game, not even as a joke, a comment, a file name or a commit message. No real gun brands. If something reminds you of a particular game, change it.
+
+| The genre has | Drowned Shift has |
+| --- | --- |
+| Rounds | **Tides.** The water outside rises, the lamps dip, the harbour horn sounds. Between tides is **slack water**. |
+| Points | **Scrip**, the company's own money, on brass tokens |
+| Barricades | Windows boarded with crate planks. The drowned pull them off one at a time, you nail them back |
+| Buyable doors | Shutters, a freezer door, a net gate |
+| Wall weapons | Hung on the tool boards where the workers signed them out, with a chalk outline |
+| Random weapon | **The salvage crane** hauls a crate out of the sea and opens it. Sometimes there is only something drowned in it, and the crane moves |
+| Perks | **Odd tins** from the staff canteen lockers, opened with a key and eaten |
+| Power-ups | Things the dead still carry: small, glowing, on a time limit |
+
+## Numbers to start from
+
+The owner of each part may tune these after playing. Keep them in one table per part.
+
+- Player: 100 health, back to full 4 s after the last hit. A hit takes 34 at first. Walk 4.2 m/s, sprint 6.4 m/s for 4 s.
+- Tide *n* has `min(6 + 4n + floor(n² / 6), 90)` drowned, at most 24 up at once.
+- Health `90 + 55(n - 1)` to tide 9, then 9% more each tide. Slack water is 12 s.
+- Gaits: all walk on tides 1 and 2; runners from 3; from 6 most run; sprinters from 9. Losing both legs makes a crawler.
+- Scrip: 10 a hit, 50 more for a kill, 40 more for the head, 70 more for a melee kill, 10 a board (at most 60 a tide). Start with 500.
+- Doors 750 to 1500. Wall weapons 500 to 1800, ammo at half. Salvage crane 900. Tins 1500 to 3000.
+- Tins: **Ironbelly** (health 200), **Quick Hands** (reload and boarding 45% faster), **Sea Legs** (longer, faster sprint), **Second Wind** (get up once where you fall, then it is used up).
+- Found on the dead: **Full Crate** (all ammo), **Dead Calm** (every one of them drops), **Double Scrip** (30 s), **Fresh Boards** (every window nailed up).
+
+## Feel
+
+The bar is [Spider Simulator](https://github.com/marginsystems/spider-simulator): real light, one calm camera, nothing that jitters, every action answered at once, and sounds made in the browser.
+
+**Gunplay punches.** The shot answers on the frame of the click: flash with real light on the walls, kick that recovers by itself, a case that tumbles, sound with a body and a tail that knows the room. A hit has a different sound and mark than a miss, a kill another, a head another again. 30 to 50 ms of hit stop on a kill. The drowned react to where they are hit: a shoulder turns, a knee gives, a head goes.
+
+**The dead are frightening.** Mostly because of what you cannot see. Dark, wet, backlit in the windows, water running off them. Heard before they are seen: a wet breath behind you is louder than one in front. They are uneven, with a drag, a twitch, a head at the wrong angle, a stare. Fast ones do not start fast: they stop, look, then run. Hands come through between the boards first. No jump scare without a cause in the world.
+
+**Readable.** You always know what hit you and from where, what you can afford, how many boards are left. Nobody dies to something they could not have seen or heard.
+
+## The map
+
+The cannery, about 45 by 35 m, two floors in one place. Four zones and one way round, so that a player can lead them in a circle.
+
+1. **Packing floor** (start): long steel tables, a stopped conveyor, three windows on the sea side. Sidearm. Two cheap wall weapons.
+2. **Cold store**: rows of hanging fish, frost, breath that shows, one blue lamp. Two windows.
+3. **Boiler house**: orange light, pipes, a gantry above. Two windows. The way round goes over the gantry.
+4. **Slipway**: a covered dock open to the sea at one end, the salvage crane, the storm. Three windows and the slip itself, where they walk up out of the water.
+
+## Performance
+
+60 frames a second at 1440 × 900 on a laptop with integrated graphics on low, and on any gaming card on high. 24 drowned on screen. At most 60 MB for a computer, first playable frame within 15 s on a 50 Mbit line.
