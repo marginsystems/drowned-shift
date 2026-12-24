@@ -23,8 +23,9 @@ export async function loadModels(ctx: Ctx, ids: WeaponId[]): Promise<Models> {
   const node = (file: THREE.Object3D | undefined, name: string) => file?.getObjectByName(name)?.clone(true)
 
   function whole(id: string, ...grips: string[]): THREE.Object3D | null {
-    const g = node(files.get(id), id)
+    const g = node(files.get(id), 'gun')
     if (!g || !hands) return null
+    g.name = id
     for (const grip of grips) { const h = node(hands, `${id}_${grip}`); if (!h) return null; h.name = grip; g.add(h) }
     return g
   }

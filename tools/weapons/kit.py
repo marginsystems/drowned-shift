@@ -112,7 +112,7 @@ def tube(mat, rad, back, front, y=0.0, x=0.0, sides=28, bore=0.0, r=0.001, deep=
     return lathe(mat, p, y, x, sides)
 
 
-def plate(mat, outline, thick, x=0.0, r=0.0012, seg=2, holes=()):
+def plate(mat, outline, thick, x=0.0, r=0.0012, seg=2):
     """A side view cut out of a plate: outline is [(z, y), ...], thick is across the gun."""
     bm = bmesh.new()
     left = [bm.verts.new(v(x - thick / 2, y, z)) for z, y in outline]
@@ -277,7 +277,7 @@ def empty(name, x, y, z):
 
 
 # ---------------------------------------------------------------- hands
-def glove(name, wrist, fingers, thumb, way, cuff=0.07, sleeve=0.3, fat=1.0):
+def glove(name, wrist, fingers, thumb, way, cuff=0.085, sleeve=0.42, fat=1.0):
     """A hand in a thick work glove, laid around whatever it holds: every joint is given as a point of the game.
 
     fingers: index, middle, ring, little, each [knuckle, joint, joint, tip]. thumb: [base, joint, joint, tip].
@@ -322,12 +322,8 @@ def glove(name, wrist, fingers, thumb, way, cuff=0.07, sleeve=0.3, fat=1.0):
     hand = finish(bm, name, 'rubber', 180)
     fuse(hand, 0.0019, 7)
     tidy(hand, 3800)
-    rim = [ring_at(end - way * d, way, r, t, 'rubber') for d, r, t in ((0, 0.0395, 0.0034), (0.013, 0.0372, 0.0017), (0.019, 0.0362, 0.0017))]
+    rim = [ring_at(end - way * d, way, r, t, 'rubber') for d, r, t in ((0.024, 0.0372, 0.0030), (0.035, 0.0348, 0.0019), (0.043, 0.0332, 0.0019))]
     return join(name, hand, rim, arm(name + ' sleeve', end - way * 0.02, way, sleeve))
-
-
-def mirrored(p):
-    return (-p[0], p[1], p[2])
 
 
 def frame_of(way):
@@ -358,8 +354,8 @@ def arm(name, start, way, long):
     bm = bmesh.new()
     n, rows = 28, []
     rnd = random.Random(name)
-    folds = [(rnd.uniform(0.03, long), rnd.uniform(0, TAU), rnd.uniform(0.004, 0.0085), rnd.uniform(0.008, 0.018), rnd.uniform(-0.03, 0.03)) for _ in range(18)]
-    steps = 34
+    folds = [(rnd.uniform(0.03, long), rnd.uniform(0, TAU), rnd.uniform(0.004, 0.0085), rnd.uniform(0.008, 0.018), rnd.uniform(-0.03, 0.03)) for _ in range(24)]
+    steps = 44
     for i in range(steps + 1):
         t = i / steps * long
         base = 0.047 + 0.016 * min(1, t / 0.12)
@@ -530,7 +526,7 @@ class Nodes:
         return self.mat
 
 
-def steel(name, base=(0.045, 0.05, 0.054), bright=(0.42, 0.42, 0.40), rust=0.45, rough=0.36):
+def steel(name, base=(0.066, 0.072, 0.077), bright=(0.42, 0.42, 0.40), rust=0.45, rough=0.36):
     """Blued steel that has been carried for years next to the sea: bright on its edges, brown in its corners."""
     n = Nodes(name)
     cloud, fine = n.noise(38, 6, 0.65), n.noise(420, 3, 0.6)
@@ -593,13 +589,13 @@ def brass(name):
 
 
 def rubber(name):
-    """The orange gloves everybody on the packing floor has: pale on the knuckles, fish and oil in the creases. Its grain is a tile."""
+    """The blue gloves everybody on the packing floor has, with fish and oil in the creases. The grain is a tile."""
     n = Nodes(name)
     cloud = n.noise(28, 5, 0.6)
-    color = n.mix(cloud, (0.30, 0.078, 0.017), (0.44, 0.140, 0.034))
+    color = n.mix(cloud, (0.024, 0.085, 0.150), (0.050, 0.150, 0.235))
     grime = n.fit(n.sum(n.mul(n.hollow(0.012), 0.9), n.mul(n.noise(60, 6, 0.7), 0.6)), 0.40, 1.0)
-    color = n.mix(n.mul(grime, 0.8), color, (0.030, 0.018, 0.011))
-    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.012, 0.007, 0.005))
+    color = n.mix(n.mul(grime, 0.85), color, (0.040, 0.030, 0.020))
+    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.004, 0.007, 0.010))
     return n.done(color, 0.55, 0.0, None, 0.0, 0.0)
 
 
@@ -632,7 +628,7 @@ def pad(name):
 
 PAINTS = {
     'steel': steel,
-    'dark': lambda n: steel(n, (0.022, 0.024, 0.026), (0.2, 0.2, 0.19), 0.2, 0.44),
+    'dark': lambda n: steel(n, (0.034, 0.036, 0.038), (0.2, 0.2, 0.19), 0.2, 0.44),
     'bright': lambda n: steel(n, (0.24, 0.245, 0.24), (0.5, 0.5, 0.48), 0.6, 0.34),
     'green': lambda n: paint(n, (0.062, 0.082, 0.052)),
     'red': lambda n: paint(n, (0.30, 0.022, 0.014)),

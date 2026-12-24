@@ -31,7 +31,7 @@ describe('the modelled guns', () => {
   const hands = read('hands')
   for (const id of Object.keys(GUNS)) it(`${id} has its parts, its marks, three maps of 1024 and fits the budget`, () => {
     const g = read(id)
-    for (const name of [id, 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]]) expect(g.names, name).toContain(name)
+    for (const name of ['gun', 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]]) expect(g.names, name).toContain(name)
     expect(g.json.materials).toHaveLength(1)
     const m = g.json.materials[0]; expect(m.normalTexture && m.occlusionTexture && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.metallicRoughnessTexture).toBeTruthy()
     expect(g.sizes).toEqual([[1024, 1024], [1024, 1024], [1024, 1024]])
@@ -43,7 +43,7 @@ describe('the modelled guns', () => {
     expect(all / 1e6).toBeLessThan(14)
   })
   it('a file that does not come leaves the stand-in, and the others are used', async () => {
-    const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'pump'; gun.userData.made = true; scene.add(gun)
+    const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)
     for (const n of ['pump_left', 'pump_right']) { const h = new THREE.Group(); h.name = n; grips.add(h) }
     const ctx = { renderer: { capabilities: {} }, assets: { gltf: async (p: string) => { if (p.includes('pump')) return { scene, animations: [] }; if (p.includes('hands')) return { scene: grips, animations: [] }; throw new Error('404') } } } as unknown as Ctx
     const warn = console.warn; console.warn = () => {}

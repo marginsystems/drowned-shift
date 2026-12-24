@@ -155,7 +155,8 @@ def gun(name):
     mat = painted(name, maps['color'], maps['pack'], maps['all'])
     for o in obs:
         wear_one(o, mat)
-    root = bpy.data.objects.new(name, None)
+    # Not by the name of the gun: the pump and the lever are parts as well.
+    root = bpy.data.objects.new('gun', None)
     bpy.context.collection.objects.link(root)
     ends = [kit.empty(k, *p) for k, p in marks.items()]
     for o in obs + ends:
@@ -207,12 +208,12 @@ def tile(name, height, shade, rough):
 
 def glove_tile():
     crinkle = 1 - soft(np.abs(noise(16, 46, 1)), 0.0, 0.34)
-    pebble, wide_, wet = noise(170, 330, 2), noise(3, 10, 3), soft(noise(4, 22, 4), 0.1, 0.9)
+    pebble, wide_, wet = noise(170, 330, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
     crinkle *= soft(wide_, -0.9, 0.9)
     nick = 1 - soft(np.abs(noise(5, 30, 5, (1, 0.25))), 0.0, 0.03)
     height = -crinkle * 0.00016 + pebble * 0.000016 * (1 - wet * 0.7) + wide_ * 0.00006 - nick * 0.00008
-    shade = 0.92 - crinkle * 0.22 - soft(noise(20, 90, 6), 0.7, 1.9) * 0.22 + pebble * 0.012 - nick * 0.12
-    return tile('glove', height, shade, 0.60 - wet * 0.30 + crinkle * 0.10 + pebble * 0.02)
+    shade = 0.92 - crinkle * 0.14 - soft(noise(10, 40, 6), 0.6, 2.2) * 0.14 + pebble * 0.012 - nick * 0.12
+    return tile('glove', height, shade, 0.58 - wet * 0.26 + crinkle * 0.08 + pebble * 0.02)
 
 
 def oilskin_tile():
@@ -220,10 +221,10 @@ def oilskin_tile():
     weave = np.sin(x * 105) * np.sin(y * 105)
     cracks = 1 - soft(np.abs(noise(9, 44, 11)), 0.0, 0.07)
     cracks *= soft(noise(3, 8, 12), -0.3, 0.8)
-    wet, wide_ = soft(noise(4, 26, 13), 0.0, 0.8), noise(3, 14, 14)
-    height = weave * 0.000022 * (1 - wet * 0.6) - cracks * 0.00010 + wide_ * 0.00013
-    shade = 0.80 + cracks * 0.18 + weave * 0.03 - soft(noise(12, 70, 15), 0.6, 1.8) * 0.25
-    return tile('oilskin', height, shade, 0.66 - wet * 0.36 + cracks * 0.12)
+    wet, wide_ = soft(noise(2, 7, 13), -0.6, 1.6), noise(3, 14, 14)
+    height = weave * 0.000014 * (1 - wet * 0.6) - cracks * 0.00004 + wide_ * 0.00010
+    shade = 0.82 + cracks * 0.09 + weave * 0.03 - soft(noise(6, 30, 15), 0.2, 2.2) * 0.16
+    return tile('oilskin', height, shade, 0.70 - wet * 0.24 + cracks * 0.05)
 
 
 def wrap(ob):
