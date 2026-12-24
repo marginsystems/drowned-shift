@@ -1,5 +1,6 @@
 # What sixty years under water did to them: the shaders that are baked into the atlas.
 import bpy
+from bodies_extra import Fit, cap, coat, gumboots, skirt, souwester, apron, rope, scarf, scalp, hair, beard, weed, barnacles, cut, tear, coords, BVHTree, Vector
 
 class G:
     """A short way to write a node graph."""
@@ -27,8 +28,12 @@ class G:
         return t.outputs[0]
     def veins(s, scale, width, off=0.):
         warp = s.n('VectorMath', operation='ADD'); s.put(warp.inputs[0], s.pos()); d = s.n('VectorMath', operation='SCALE'); t = s.n('TexNoise'); s.put(t.inputs['Vector'], s.pos()); t.inputs['Scale'].default_value = scale * .7; s.put(d.inputs[0], t.outputs[1]); d.inputs['Scale'].default_value = .55 / scale; s.put(warp.inputs[1], d.outputs[0])
-        v = s.n('TexVoronoi', feature='DISTANCE_TO_EDGE'); s.put(v.inputs['Vector'], warp.outputs[0]); v.inputs['Scale'].default_value = scale
-        return s.step(v.outputs['Distance'], width, 0)
+        # Where a smooth noise crosses its middle is a line that wanders and never closes into tiles.
+        out = None
+        for k in (1, 2.1):
+            n = s.n('TexNoise'); s.put(n.inputs['Vector'], warp.outputs[0]); n.inputs['Scale'].default_value = scale * k * .5; n.inputs['Detail'].default_value = 1.5
+            line = s.step(s.math('ABSOLUTE', s.math('SUBTRACT', n.outputs[0], .5)), width / k ** .3, 0); out = line if out is None else s.math('MAXIMUM', out, s.math('MULTIPLY', line, .6))
+        return out
     def step(s, v, a, b):
         x = s.n('MapRange', interpolation_type='SMOOTHSTEP'); s.put(x.inputs[0], v); x.inputs[1].default_value = a; x.inputs[2].default_value = b; return x.outputs[0]
     def pos(s): return s.n('NewGeometry').outputs['Position']
@@ -56,34 +61,50 @@ def look(o, kind, spec):
     g = G(m); base = g.image(d) if d else None; z = g.z(); height = None; tint = spec['tint'].get(kind, (.1, .1, .1))
     big = g.noise(3.1, 5, off=sd); mid = g.noise(14, 6, .62, off=sd + 3); fine = g.noise(90, 5, .6, off=sd + 5)
     if kind == 'skin':
-        lum = g.grey(base); pale = g.mix(.74, base, g.mix(g.step(lum, .05, .5), (.05, .055, .06), (.52, .56, .50)))
-        livid = g.mix(g.math('MULTIPLY', g.step(big, .46, .68), .55), pale, (.17, .13, .19), 'MIX')
-        green = g.mix(g.math('MULTIPLY', g.step(mid, .5, .72), .42), livid, (.17, .22, .13))
-        vein = g.math('MULTIPLY', g.math('MULTIPLY', g.veins(26, .055), g.step(big, .38, .6)), .62); c = g.mix(vein, green, (.05, .06, .11))
+        pit = None
+        lum = g.grey(base); pale = g.mix(.74, base, g.mix(g.step(lum, .05, .5), (.05, .055, .06), (.40, .44, .385)))
+        livid = g.mix(g.math('MULTIPLY', g.step(big, .42, .62), .68), pale, (.13, .10, .145), 'MIX')
+        green = g.mix(g.math('MULTIPLY', g.step(mid, .46, .68), .55), livid, (.17, .22, .13))
+        vein = g.math('MULTIPLY', g.math('MULTIPLY', g.veins(24, .019), g.step(mid, .42, .62)), .6); c = g.mix(vein, green, (.05, .06, .11))
         eye = [J['head'].lerp(J['top'], .30)]; eyes = spec['eyes']
         for e in eyes: c = g.mix(g.math('MULTIPLY', g.near(e, .012, .036), .86), c, (.022, .016, .022))
         c = g.mix(g.math('MULTIPLY', g.near(spec['mouth'], .008, .034), .7), c, (.05, .02, .03))
+        for (x, y, h, wide) in spec.get('gash', ()): # Flesh that something ate: (from the mouth: across, back, up), and how wide.
+            d = g.n('VectorMath', operation='DISTANCE'); g.put(d.inputs[0], g.pos()); d.inputs[1].default_value = spec['mouth'] + Vector((x, y, h)); edge = g.math('ADD', d.outputs['Value'], g.math('MULTIPLY', g.math('SUBTRACT', g.noise(42, 5, .7, off=sd), .5), wide * 3.4))
+            c = g.mix(g.step(edge, wide * 1.35, wide * .9), c, (.05, .02, .03)); flesh = g.step(edge, wide, wide * .82); c = g.mix(flesh, c, g.mix(g.step(fine, .35, .65), (.022, .004, .004), (.085, .017, .013))); pit = flesh if pit is None else g.math('MAXIMUM', pit, flesh)
         for s in 'lr': c = g.mix(g.math('MULTIPLY', g.near(J['hand_' + s] + (J['hand_' + s] - J['lowerarm_' + s]) * .72, .03, .11), .72), c, (.045, .04, .045))
         color = g.mix(g.math('MULTIPLY', g.step(g.math('ADD', z, g.math('MULTIPLY', big, .5)), .75, .15), .6), c, (.05, .055, .035))
-        rough = g.math('ADD', .30, g.math('MULTIPLY', g.step(mid, .35, .7), .28)); height = g.math('ADD', g.math('MULTIPLY', mid, .5), g.math('ADD', g.math('MULTIPLY', fine, .16), g.math('MULTIPLY', vein, .35))); dist = .004
+        rough = g.math('ADD', .30, g.math('MULTIPLY', g.step(mid, .35, .7), .28)); height = g.math('ADD', g.math('MULTIPLY', mid, .5), g.math('ADD', g.math('MULTIPLY', fine, .16), g.math('MULTIPLY', vein, .12))); dist = .004
+        if pit is not None: height = g.math('SUBTRACT', height, g.math('MULTIPLY', pit, .9)); rough = g.math('SUBTRACT', rough, g.math('MULTIPLY', pit, .22))
+        if spec.get('ribs'): # Nothing left between the skin and the ribs.
+            y = g.n('SeparateXYZ'); g.put(y.inputs[0], g.pos()); top, low = J['spine_03'].z + .14, J['spine_01'].z + .06
+            wave = g.math('SINE', g.math('MULTIPLY', g.math('ADD', z, g.math('MULTIPLY', g.math('ABSOLUTE', y.outputs[0]), .55)), 190)); band = g.math('MULTIPLY', g.step(z, low, low + .08), g.step(z, top, top - .07)); band = g.math('MULTIPLY', band, g.step(g.math('ABSOLUTE', y.outputs[0]), .02, .06)); band = g.math('MULTIPLY', band, g.step(g.math('ABSOLUTE', y.outputs[0]), .19, .155))
+            height = g.math('ADD', height, g.math('MULTIPLY', g.math('MULTIPLY', wave, band), 1.1)); color = g.mix(g.math('MULTIPLY', g.math('MULTIPLY', g.step(wave, 0, -1), band), .6), color, (.05, .045, .05))
+    elif kind == 'barnacle':
+        v = g.n('UVMap', uv_map='src'); y = g.n('SeparateXYZ'); g.put(y.inputs[0], v); side = y.outputs[1]
+        plate = g.noise(1, 3, .7, at=v.outputs[0], stretch=(9, 1.2, 1)) # Slime at the foot, grey plates with grooves between them, a chalky lip, and a dark mouth.
+        shell = g.mix(g.step(plate, .42, .56), (.045, .042, .034), g.mix(g.step(side, .30, .42), (.13, .125, .10), (.30, .285, .235))); shell = g.mix(g.step(side, .16, .02), shell, (.028, .034, .016))
+        color = g.mix(g.step(side, .47, .56), shell, (.012, .009, .008)); rough = g.math('SUBTRACT', .62, g.math('MULTIPLY', g.step(side, .3, 0), .3)); height = plate; dist = .004
+    elif kind in ('hair', 'weed'):
+        v = g.n('UVMap', uv_map='src'); st = g.noise(1, 3, .6, at=v.outputs[0], stretch=(40, 1.5, 1)); a = tint if kind == 'hair' else (.035, .05, .012); color = g.mix(g.step(st, .3, .7), tuple(x * .45 for x in a), tuple(x * 1.5 for x in a)); rough = .22 if kind == 'hair' else .16; height = st; dist = .003
     elif kind == 'eyes':
-        color = g.mix(.93, base, g.mix(g.step(mid, .4, .65), (.62, .66, .60), (.40, .42, .36))); rough = .07; height = None; dist = 0
+        color = g.mix(.88, base, g.mix(g.step(mid, .4, .65), (.62, .66, .60), (.40, .42, .36))); rough = .07; height = None; dist = 0
     elif kind == 'teeth':
         color = g.mix(.75, base, g.mix(g.step(fine, .4, .6), (.22, .19, .11), (.07, .05, .03))); rough = .25; dist = 0
     else:
-        lum = g.step(g.grey(base), 0, .62) if base and kind != 'cotton' else .6 # the cotton shirt has a print: plain cloth instead
+        lum = g.step(g.grey(base), 0, .62) if base and kind != 'cotton' else g.math('ADD', .45, g.math('MULTIPLY', g.step(big, .3, .7), .35)) # the cotton shirt has a print: plain cloth instead
         shade = g.mix(lum, tuple(x * .22 for x in tint), tuple(min(1, x * 1.35) for x in tint)); fade = g.mix(g.math('MULTIPLY', g.step(big, .45, .7), .4), shade, tuple(.5 * x + .5 * sum(tint) / 3 for x in tint))
-        rot = g.mix(g.math('MULTIPLY', g.step(mid, .52, .74), .75), fade, (.035, .045, .022))
+        rot = g.mix(g.math('MULTIPLY', g.step(mid, .46, .7), .82), fade, (.03, .038, .02))
         silt = g.step(g.math('ADD', z, g.math('MULTIPLY', big, .55)), .85, .25); color = g.mix(g.math('MULTIPLY', silt, .62), rot, (.06, .052, .036))
-        slime = g.math('MULTIPLY', g.step(g.noise(7, 6, .7, stretch=(1, 1, .25), off=sd + 11), .56, .7), .8); color = g.mix(slime, color, (.03, .042, .015))
-        gloss = dict(oilskin=.24, rubber=.22, boots=.22, wool=.62, cotton=.42, canvas=.46, felt=.7).get(kind, .5)
+        slime = g.math('MULTIPLY', g.step(g.noise(7, 6, .7, stretch=(1, 1, .25), off=sd + 11), .52, .68), .85); color = g.mix(slime, color, (.03, .042, .015))
+        gloss = dict(oilskin=.2, apron=.24, rag=.5, rope=.6, rubber=.22, boots=.22, wool=.62, cotton=.42, canvas=.46, felt=.7).get(kind, .5)
         rough = g.math('ADD', gloss, g.math('MULTIPLY', g.step(mid, .4, .7), .22)); fold = g.noise(9, 3, .5, stretch=(1, 1, .45), off=sd + 17)
-        weave = dict(oilskin=.03, rubber=.03, boots=.04, wool=.22, cotton=.12, canvas=.14, felt=.2).get(kind, .1)
+        weave = dict(oilskin=.03, apron=.03, rag=.25, rope=.4, rubber=.03, boots=.04, wool=.22, cotton=.12, canvas=.14, felt=.2).get(kind, .1)
         height = g.math('ADD', g.math('MULTIPLY', fold, 1.6), g.math('ADD', g.math('MULTIPLY', fine, weave), g.math('MULTIPLY', slime, .25))); dist = .011
-    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = g.math('POWER', ao.outputs['AO'], 1.4)
+    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = 1. if kind in ('hair', 'weed', 'barnacle', 'rope') else g.math('POWER', ao.outputs['AO'], 1.4) # those share one piece of the atlas
     color = g.mix(g.math('MULTIPLY', g.math('SUBTRACT', 1, aov), .55), color, (.01, .01, .012))
     e = g.n('Emission', 'E_COLOR'); g.put(e.inputs[0], color)
-    orm = g.n('CombineColor'); g.put(orm.inputs[0], aov); g.put(orm.inputs[1], rough); orm.inputs[2].default_value = 0
+    orm = g.n('CombineColor'); g.put(orm.inputs[0], aov); g.put(orm.inputs[1], rough); orm.inputs[2].default_value = 1 if kind == 'eyes' else 0
     e2 = g.n('Emission', 'E_ORM'); g.put(e2.inputs[0], orm)
     b = g.n('BsdfPrincipled', 'BSDF'); g.put(b.inputs['Roughness'], rough); nor = None
     if n:
@@ -96,5 +117,23 @@ def dress(parts, spec):
     eyes = next(o for o, k in parts if k == 'eyes'); L = [v.co for v in eyes.data.vertices if v.co.x > 0]; c = sum(L[1:], L[0].copy()) / len(L)
     spec['eyes'] = [c.copy(), c.copy()]; spec['eyes'][1].x *= -1
     teeth = next(o for o, k in parts if k == 'teeth'); T = [v.co for v in teeth.data.vertices]; t = sum(T[1:], T[0].copy()) / len(T); t.y = min(v.y for v in T) - .008; spec['mouth'] = t
+    human = parts[0][0]; fit = Fit(human, spec); fit.mouth = t; x = spec.get('extra', {}); worn = [o for o, k in parts if k not in ('skin', 'eyes', 'teeth')]
+    if x.get('torn'): tear(next(o for o, k in parts if k == 'canvas'), fit, x['torn'], .5, spec['seed'])
+    for o in worn: fit.add(o)
+    new = []; hide = list(worn)
+    if x.get('coat'): c = coat(fit); new += [(c[0], 'oilskin'), (c[1], 'oilskin'), (c[2], 'rope')]; hide.append(c[0])
+    if x.get('skirt'): c = skirt(fit, spec['joints']['spine_01'].z + .02, spec['joints']['calf_l'].z - .2, .012, .05, name='dress'); new.append((c, 'dress'))
+    if x.get('apron'): c = apron(fit); new += [(c[0], 'apron'), (c[1], 'apron'), (c[2], 'rope')]
+    if x.get('cap'): new.append((cap(fit), 'felt'))
+    if x.get('gumboots'): c = gumboots(fit); new.append((c, 'boots')); hide.append(c)
+    if x.get('hat'): new.append((souwester(fit), 'oilskin'))
+    if x.get('scarf'): new.append((scarf(fit), 'rag'))
+    if x.get('rope') and not x.get('coat'): new.append((rope(fit, spec['joints']['pelvis'].z + .06, .012), 'rope'))
+    if x.get('beard'): new.append((beard(fit), 'hair'))
+    if x.get('hair'): new += [(scalp(fit), 'hair'), (hair(fit, *x['hair']), 'hair')]
+    if x.get('weed'): new.append((weed(fit, x['weed']), 'weed'))
+    if x.get('barnacles'): new.append((barnacles(fit, x['barnacles']), 'barnacle'))
+    print('[bodies] cut away', cut(human, hide), 'faces of skin', flush=True)
+    parts += new
     for o, k in parts: look(o, k, spec)
     return parts

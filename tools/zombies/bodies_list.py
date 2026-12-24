@@ -14,19 +14,34 @@ for s in 'lr':
         BONES += [f'{f}_01_{s}', f'{f}_02_{s}']; PARENT[f'{f}_01_{s}'] = 'hand_' + s; PARENT[f'{f}_02_{s}'] = f'{f}_01_{s}'
 MERGE = {'Root': 'pelvis', **{f'{f}_03_{s}': f'{f}_02_{s}' for f in FINGERS for s in 'lr'}}
 
-# shape: MakeHuman macros, 0..1. wear: (kind, asset, look). The looks are in bodies_look.py.
+def both(**k): return {x: w for n, w in k.items() for s in 'lr' for x in ['/'.join((n.split('__')[0], f"{s}-{n.split('__')[1].replace('_', '-')}"))] for w in [w]}
+# What the sea did to every face: eyes sunk in and open, cheeks and temples hollow, lips drawn back from the teeth.
+FACE = {**both(eyes__eye_push1_in=.8, eyes__eye_push2_in=.7, eyes__eye_height2_incr=.55, eyes__eye_height1_incr=.4, eyes__eye_bag_incr=.7, cheek__cheek_volume_decr=1, cheek__cheek_inner_decr=.9, cheek__cheek_bones_incr=.5),
+        'mouth/mouth-upperlip-height-decr': .8, 'mouth/mouth-lowerlip-height-decr': .8, 'mouth/mouth-upperlip-volume-decr': 1, 'mouth/mouth-lowerlip-volume-decr': 1, 'mouth/mouth-upperlip-middle-up': .7, 'mouth/mouth-lowerlip-middle-down': .9,
+        'mouth/mouth-scale-horiz-incr': .4, 'forehead/forehead-temple-decr': .8, 'head/head-fat-decr': .8, 'nose/nose-volume-decr': .5, 'expression/units/caucasian/mouth-retraction': .5, 'expression/units/caucasian/mouth-parling': .45}
+
+# shape: MakeHuman macros, 0..1. wear: (kind, asset, look). face: what differs from FACE. extra: what bodies_extra.py hangs on them.
+# The looks are in bodies_look.py.
 EYES = ('eyes', 'low-poly', 'eyes'); TEETH = ('teeth', 'teeth_shape03', 'teeth')
 BODIES = [
     dict(name='gutter', shape=dict(gender=1, age=.74, muscle=.5, weight=.42, height=.55), skin='jartur69_old_slavic_male_with_genitals_and_beard',
-         wear=[EYES, TEETH, ('clothes', 'toigo_fisherman_sweater', 'wool'), ('clothes', 'toigo_wool_pants', 'oilskin'), ('clothes', 'scailman_semitransparent_water_boots', 'boots'), ('clothes', 'toigo_gloves_long', 'rubber')],
-         tint=dict(wool=(.10, .12, .15), oilskin=(.34, .22, .05), boots=(.03, .035, .03), rubber=(.28, .10, .05)), seed=1),
-    dict(name='packer', shape=dict(gender=0, age=.68, muscle=.42, weight=.5, height=.5), skin='sohh_female_zombie_skin',
-         wear=[EYES, TEETH, ('clothes', 'female_casualsuit01', 'cotton'), ('clothes', 'toigo_ankle_boots_female', 'boots')],
-         tint=dict(cotton=(.30, .33, .30), boots=(.05, .04, .03)), seed=2),
-    dict(name='stoker', shape=dict(gender=1, age=.6, muscle=.62, weight=.86, height=.58), skin='mindfront_aksel_skin',
-         wear=[EYES, TEETH, ('clothes', 'male_worksuit01', 'canvas'), ('clothes', 'culturalibre_male_boots', 'boots'), ('clothes', 'jujube_newsboy_cap', 'felt')],
-         tint=dict(canvas=(.13, .14, .13), boots=(.06, .04, .025), felt=(.09, .08, .07)), girth=1.14, seed=3),
-    dict(name='deckhand', shape=dict(gender=1, age=.55, muscle=.45, weight=.14, height=.66), skin='mindfront_aksel_skin',
+         wear=[EYES, TEETH, ('clothes', 'toigo_wool_pants', 'wool'), ('clothes', 'toigo_ankle_boots_male', 'boots'), ('clothes', 'toigo_gloves_short', 'rubber')],
+         extra=dict(gumboots=True, coat=True, hat=True, beard=True, weed=[(.9, .84, .6, 3), (-2.4, .8, .7, 3), (.1, .56, .4, 2)], barnacles=[(-1.1, .83, .07, 22), (2.7, .72, .1, 24), (-.5, .42, .08, 14)]),
+         face={'asym/asym-jaw-1-l': .8, 'nose/nose-hump-incr': .6},
+         gash=[(-.05, .045, .045, .017)], tint=dict(oilskin=(.25, .14, .025), wool=(.07, .08, .10), boots=(.03, .035, .03), rubber=(.16, .055, .03), hair=(.085, .09, .07)), seed=1),
+    dict(name='packer', shape=dict(gender=0, age=.68, muscle=.42, weight=.4, height=.5), skin='sohh_female_zombie_skin',
+         wear=[EYES, TEETH, ('clothes', 'female_casualsuit01', 'cotton'), ('clothes', 'toigo_ankle_boots_female', 'boots'), ('clothes', 'toigo_gloves_long', 'rubber')],
+         extra=dict(hair=(96, .42, .011, .5), skirt=True, apron=True, weed=[(2.6, .82, .55, 3), (-.7, .55, .45, 2)], barnacles=[(1.35, .8, .06, 18), (-.3, .5, .07, 12)]),
+         face={'expression/units/caucasian/mouth-open': .35, 'asym/asym-eye-1-r': .7},
+         tint=dict(cotton=(.17, .20, .19), apron=(.40, .38, .30), dress=(.055, .045, .05), boots=(.05, .04, .03), rubber=(.30, .10, .045), hair=(.022, .02, .018)), seed=2),
+    dict(name='stoker', shape=dict(gender=1, age=.6, muscle=.5, weight=1, height=.58), skin='mindfront_aksel_skin',
+         wear=[EYES, TEETH, ('clothes', 'male_worksuit01', 'canvas'), ('clothes', 'toigo_ankle_boots_male', 'boots')],
+         extra=dict(cap=True, scarf=True, rope=True, weed=[(-1.2, .85, .75, 4), (2.2, .82, .6, 3), (.4, .6, .4, 2)], barnacles=[(1.2, .84, .09, 30), (-2.6, .75, .1, 24), (.5, .62, .07, 14)]),
+         face={'cheek/l-cheek-volume-decr': 0, 'cheek/r-cheek-volume-decr': 0, 'head/head-fat-decr': 0, 'stomach/stomach-pregnant-incr': .55, 'neck/neck-double-incr': .8, 'expression/units/caucasian/mouth-open': .2, 'asym/asym-mouth-1-l': .8},
+         tint=dict(canvas=(.075, .10, .125), boots=(.06, .04, .025), felt=(.09, .08, .07), rag=(.12, .028, .022)), gash=[(.036, .016, .008, .021), (-.03, .03, .085, .013)], girth=1.14, seed=3),
+    dict(name='deckhand', shape=dict(gender=1, age=.62, muscle=.52, weight=.02, height=.7), skin='mindfront_aksel_skin',
          wear=[EYES, TEETH, ('clothes', 'cortu_cargo_pants', 'canvas')],
-         tint=dict(canvas=(.12, .11, .08)), girth=.94, seed=4),
+         extra=dict(hair=(34, .24, .009, .45), rope=True, torn=.36, weed=[(1.1, .85, .7, 3), (-2.2, .78, .6, 3), (-.9, .53, .4, 2)], barnacles=[(-.7, .76, .08, 26), (2.4, .7, .11, 34), (.9, .84, .05, 14), (-1.3, .935, .035, 9)]),
+         face={'expression/units/caucasian/mouth-open': .6, 'asym/asym-jaw-2-r': .9, 'torso/torso-muscle-pectoral-decr': 1, 'torso/measure-waist-circ-decr': .7},
+         ribs=1, tint=dict(canvas=(.10, .09, .06), hair=(.03, .027, .02)), girth=.94, seed=4),
 ]

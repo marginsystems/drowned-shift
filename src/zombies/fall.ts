@@ -3,7 +3,7 @@
 // lets go. When it lies still it costs nothing. Plain arrays, no allocation while it runs.
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
-import { B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig } from './motion.ts'
+import { B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
 
 const P = { pelvis: 0, chest: 1, neck: 2, top: 3, armL: 4, foreL: 5, handL: 6, armR: 7, foreR: 8, handR: 9, thighL: 10, calfL: 11, footL: 12, toeL: 13, thighR: 14, calfR: 15, footR: 16, toeR: 17 } as const
 export const POINTS = 18
@@ -39,24 +39,24 @@ const builds = new WeakMap<Body, Build>()
 function buildOf(body: Body): Build {
   let b = builds.get(body); if (b) return b
   const rest = new Float32Array(POINTS * 3); BONE.forEach((bone, i) => { for (let k = 0; k < 3; k++) rest[i * 3 + k] = bone < 0 ? body.top[k] : body.rest[bone * 3 + k] })
-  const far = (a: number, c: number) => Math.hypot(rest[a * 3] - rest[c * 3], rest[a * 3 + 1] - rest[c * 3 + 1], rest[a * 3 + 2] - rest[c * 3 + 2])
+  const far = (a: number, c: number) => long(rest[a * 3] - rest[c * 3], rest[a * 3 + 1] - rest[c * 3 + 1], rest[a * 3 + 2] - rest[c * 3 + 2])
   const len = Float32Array.from(LINKS, ([a, c, , , via]) => via === undefined ? far(a, c) : far(a, via) + far(via, c))
   b = { rest, len, low: Float32Array.from(LINKS, (l, i) => l[2] * len[i]), high: Float32Array.from(LINKS, (l, i) => l[3] * len[i]), hips: new Float32Array(4), ribs: new Float32Array(4) }
   frame(rest, P.thighL, P.thighR, -1, P.chest, b.hips); frame(rest, P.armL, P.armR, P.chest, P.neck, b.ribs); builds.set(body, b); return b
 }
 /** Turn whose X runs from r to l and whose Y goes from `from` (or the middle of both, for -1) towards `to`. */
 function frame(x: Float32Array, l: number, r: number, from: number, to: number, out: Float32Array) {
-  l *= 3; r *= 3; to *= 3; let ax = x[l] - x[r], ay = x[l + 1] - x[r + 1], az = x[l + 2] - x[r + 2], n = 1 / (Math.hypot(ax, ay, az) || 1); ax *= n; ay *= n; az *= n
+  l *= 3; r *= 3; to *= 3; let ax = x[l] - x[r], ay = x[l + 1] - x[r + 1], az = x[l + 2] - x[r + 2], n = 1 / (long(ax, ay, az) || 1); ax *= n; ay *= n; az *= n
   const m = from * 3; let ux = x[to] - (from < 0 ? (x[l] + x[r]) / 2 : x[m]), uy = x[to + 1] - (from < 0 ? (x[l + 1] + x[r + 1]) / 2 : x[m + 1]), uz = x[to + 2] - (from < 0 ? (x[l + 2] + x[r + 2]) / 2 : x[m + 2])
-  const s = ux * ax + uy * ay + uz * az; ux -= ax * s; uy -= ay * s; uz -= az * s; n = 1 / (Math.hypot(ux, uy, uz) || 1); ux *= n; uy *= n; uz *= n
+  const s = ux * ax + uy * ay + uz * az; ux -= ax * s; uy -= ay * s; uz -= az * s; n = 1 / (long(ux, uy, uz) || 1); ux *= n; uy *= n; uz *= n
   const fx = ay * uz - az * uy, fy = az * ux - ax * uz, fz = ax * uy - ay * ux; f0[0] = ax; f0[1] = ay; f0[2] = az; f0[3] = ux; f0[4] = uy; f0[5] = uz; f0[6] = fx; f0[7] = fy; f0[8] = fz
   const t = ax + uy + fz // columns are X, Y, Z
   if (t > 0) { const k = Math.sqrt(t + 1) * 2; out[3] = k / 4; out[0] = (uz - fy) / k; out[1] = (fx - az) / k; out[2] = (ay - ux) / k } else if (ax > uy && ax > fz) { const k = Math.sqrt(1 + ax - uy - fz) * 2; out[3] = (uz - fy) / k; out[0] = k / 4; out[1] = (ux + ay) / k; out[2] = (fx + az) / k } else if (uy > fz) { const k = Math.sqrt(1 + uy - ax - fz) * 2; out[3] = (fx - az) / k; out[0] = (ux + ay) / k; out[1] = k / 4; out[2] = (fy + uz) / k } else { const k = Math.sqrt(1 + fz - ax - uy) * 2; out[3] = (ay - ux) / k; out[0] = (fx + az) / k; out[1] = (fy + uz) / k; out[2] = k / 4 }
 }
 /** Turns q (a world turn) by the shortest way so that the bind direction a->b points along the points a->b. */
 function swing(build: Build, x: Float32Array, a: number, b: number, from: Float32Array, i: number, out: Float32Array, o: number) {
-  const r = build.rest; a *= 3; b *= 3; rotate(from, i, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2], v0, 0); let n = 1 / (Math.hypot(v0[0], v0[1], v0[2]) || 1); const ax = v0[0] * n, ay = v0[1] * n, az = v0[2] * n
-  let bx = x[b] - x[a], by = x[b + 1] - x[a + 1], bz = x[b + 2] - x[a + 2]; n = 1 / (Math.hypot(bx, by, bz) || 1); bx *= n; by *= n; bz *= n
+  const r = build.rest; a *= 3; b *= 3; rotate(from, i, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2], v0, 0); let n = 1 / (long(v0[0], v0[1], v0[2]) || 1); const ax = v0[0] * n, ay = v0[1] * n, az = v0[2] * n
+  let bx = x[b] - x[a], by = x[b + 1] - x[a + 1], bz = x[b + 2] - x[a + 2]; n = 1 / (long(bx, by, bz) || 1); bx *= n; by *= n; bz *= n
   const w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-4) { q1[0] = 1; q1[1] = q1[2] = q1[3] = 0 } else { const X = ay * bz - az * by, Y = az * bx - ax * bz, Z = ax * by - ay * bx, k = 1 / Math.sqrt(X * X + Y * Y + Z * Z + w * w); q1[0] = X * k; q1[1] = Y * k; q1[2] = Z * k; q1[3] = w * k }
   mul(q1, 0, from, i, out, o)
 }
@@ -85,7 +85,7 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
     // A blow moves what it strikes most, and the whole body a little.
-    const o = i * 3, ox = f.x[o] - h.x, oy = f.x[o + 1] - h.y, oz = f.x[o + 2] - h.z, k = h.push * (0.42 + 1.5 * Math.exp(-(ox * ox + oy * oy + oz * oz) / 0.07) / Math.sqrt(HEAVY[i])) * dt, most = 9 * dt, s = Math.min(1, most / (Math.hypot(mx, my, mz) || 1))
+    const o = i * 3, ox = f.x[o] - h.x, oy = f.x[o + 1] - h.y, oz = f.x[o + 2] - h.z, k = h.push * (0.42 + 1.5 * Math.exp(-(ox * ox + oy * oy + oz * oz) / 0.07) / Math.sqrt(HEAVY[i])) * dt, most = 9 * dt, s = Math.min(1, most / (long(mx, my, mz) || 1))
     f.o[o] = f.x[o] - mx * s - h.dx * k; f.o[o + 1] = f.x[o + 1] - my * s - h.dy * k; f.o[o + 2] = f.x[o + 2] - mz * s - h.dz * k; f.floor[i] = -1e9
   }
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }

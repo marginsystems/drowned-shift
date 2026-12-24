@@ -28,8 +28,8 @@ export const SPRING: Record<Gait, number> = { walk: 0, run: 0.7, sprint: 0.9, cr
 /** Pouring in: share of the time, how far the hips are inside, how high above the sill, and how far it is turned from lying on its belly. */
 export const POUR: [number, number, number, number][] = [[0, 0, 0, -1.5], [0.26, -0.4, -0.02, -1.0], [0.48, -0.2, 0.17, -0.3], [0.74, 0.12, 0.17, 0.2], [1, 0.55, -0.12, 0.95]]
 export const POURED: [number, number] = [0.05, 0.5] // how long it lies there
-// hoist: how far it hauls itself up on the ledge at most, lean: how hard it pushes its face into the opening
-export const WINDOW = { front: 0.66, gap: 0.58, queue: 0.75, through: 1.55, hoist: 0.8, lean: 0.35 }
+// hoist: how far it hauls itself up on the ledge at most, lean: how hard it pushes its face into the opening, further, nearer: how much harder and closer when an arm feels its way in
+export const WINDOW = { front: 0.66, gap: 0.58, queue: 0.75, through: 1.55, hoist: 0.8, lean: 0.35, further: 1.2, nearer: 0.16 }
 /** At which sixth of the window the last, the second last .. the sixth plank hangs: the middle ones come off first. */
 export const PLANKS = [0, 5, 1, 4, 2, 3]
 export const RISE = { under: 1.95, seconds: [2.4, 3.6] as [number, number], stare: [0.3, 1.6] as [number, number] }
@@ -37,6 +37,10 @@ export const STUCK = { seconds: 6, moved: 0.6, seen: 9 }
 export const APART = { body: 0.62, player: 0.62, push: 1.6, most: 2 }
 /** A foot that is this far from where it belongs steps there: while it stands, on the move, and how far it may trail behind until then. */
 export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, seconds: { walk: 0.24, run: 0.15, sprint: 0.11, crawl: 0.2 } as Record<Gait, number> }
+/** How much of what is broken in it shows in each gait, how unevenly it goes, and how deep it sinks on the bad leg. One that crawls has no posture left to break, but its arms pull it along in heaves: uneven too. */
+export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }> = { walk: { shows: 1, lurch: 0.38, limp: 0.065 }, run: { shows: 0.8, lurch: 0.16, limp: 0.045 }, sprint: { shows: 0.55, lurch: 0.08, limp: 0.02 }, crawl: { shows: 0, lurch: 0.3, limp: 0 } }
+/** They come abreast, not in a row: how far to the side one goes at most, and how much of the way ahead. */
+export const FAN = { wide: 2.4, share: 0.5, sway: 0.35, ahead: 3.5, off: 0.6, turn: 0.9 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */

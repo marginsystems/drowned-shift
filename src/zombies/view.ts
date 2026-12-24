@@ -2,7 +2,7 @@
 // a frame: two texels a bone, (turn) and (place, size), and after them where the body was hit, in the bind pose. A bone of size 0 pulls its flesh into the joint: that is how a
 // head or a leg goes.
 import * as THREE from 'three'
-import { BONES, nlerp, type Rig } from './motion.ts'
+import { BONES, nlerp, type Rig, long } from './motion.ts'
 import { WOUNDS } from './tuning.ts'
 
 export interface Shown {
@@ -13,11 +13,11 @@ export interface Shown {
   /** WOUNDS times a place on the body in the bind pose, and how wide it is. 0: none. */
   wounds: Float32Array
   /** 0 there .. 1 dissolved. */
-  fade: number; seed: number; wet: number
+  fade: number; seed: number; wet: number; moon: number
 }
 const WIDE = BONES * 2 + WOUNDS
 const VERTEX = /* glsl */`
-uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump;
+uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void pose(inout vec3 p, inout vec3 n) {
   vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
@@ -27,9 +27,9 @@ void pose(inout vec3 p, inout vec3 n) {
 const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
   
   .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal; pose(posed, posedN);\nvec3 objectNormal = posedN;')
-  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = one; vBind = position;')
+  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; float own = floor(one.w) / 255.0; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0));')
 const NOISE = /* glsl */`
-varying vec4 vOne; varying vec3 vBind; varying float vStump;
+varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float lump(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y), mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z); }`
@@ -46,6 +46,9 @@ vec2 hurt() {
   }
   return vec2(raw, stain);
 }`
+// Light creeps round wet flesh, and a little round soaked cloth. Only the diffuse part: what shines keeps its edge.
+const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );'
+const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor);')
 const DISSOLVE = 'if (vOne.y > 0.0 && lump(vBind * 34.0) * 0.8 + lump(vBind * 9.0) * 0.2 < vOne.y * 1.05) discard;'
 
 export class View {
@@ -63,7 +66,7 @@ export class View {
       this.meshes.push([]); this.inst.push([]); const mat = levels[0].material; this.mats.push(mat)
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, true)
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + HURT).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat creep = 0.15;\n' + NOISE + HURT).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             #ifdef USE_ROUGHNESSMAP
@@ -72,10 +75,14 @@ export class View {
               float eye = 0.0;
             #endif
             float run = lump(vec3(vBind.x * 46.0, vBind.y * 5.0 + vOne.z * 0.55, vBind.z * 46.0)); float soak = vOne.w * smoothstep(0.42, 0.7, run);
-            roughnessFactor = mix(roughnessFactor, 0.13, soak * 0.8); diffuseColor.rgb *= 1.0 - 0.38 * vOne.w - 0.12 * soak;
+            // Cloth drinks the water and goes dark, pale skin only shines.
+            float pale = smoothstep(0.1, 0.34, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))); roughnessFactor = mix(max(roughnessFactor, mix(0.4, 0.5, pale)), 0.16, soak * mix(0.8, 0.6, pale)); diffuseColor.rgb *= vTone * (1.0 - (0.22 * vOne.w + 0.12 * soak) * (1.0 - 0.8 * pale)); creep = mix(0.18, 0.6, pale);
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;`)
           // Clouded eyes give light back towards where it came from.
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 6.0); totalEmissiveRadiance += eye * glint * vec3(0.20, 0.24, 0.21) * smoothstep(9.0, 1.5, length(vViewPosition));')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * smoothstep(16.0, 2.0, length(vViewPosition));
+            // Out there the storm is behind them: its light lies on every wet edge, so that they are seen between the planks.
+            if (vOne.y < 0.0) { float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += -vOne.y * vec3(0.30, 0.47, 0.60) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
       }
       mat.customProgramCacheKey = () => 'drowned'
       levels.forEach((l, i) => {
@@ -102,9 +109,9 @@ export class View {
         d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
-      const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = Math.hypot(px, py, pz), front = px * fx + py * fy + pz * fz
+      const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = long(px, py, pz), front = px * fx + py * fy + pz * fz
       const level = Math.min(this.lods - 1, front < -1.2 ? 2 : dist < near ? 0 : dist < near * 2.4 ? 1 : 2), m = this.meshes[z.body][level], g = m.geometry as THREE.InstancedBufferGeometry, i = g.instanceCount++, one = this.inst[z.body][level].array as Float32Array
-      one[i * 4] = s; one[i * 4 + 1] = z.fade; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = z.wet
+      one[i * 4] = s; one[i * 4 + 1] = z.fade > 0 ? z.fade : -z.moon; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
     }
     if (used) this.map.needsUpdate = true
     this.meshes.forEach((l, b) => l.forEach((m, i) => { const n = (m.geometry as THREE.InstancedBufferGeometry).instanceCount; m.visible = n > 0; if (n) { const a = this.inst[b][i]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } }))
