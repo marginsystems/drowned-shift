@@ -1,7 +1,7 @@
 import { CRANE, crateWay, flap, hookWay } from '../../src/stations/crane.ts'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
 import { BOARDS } from '../../src/stations/boards.ts'
 import { freeAt, kindOf } from '../../src/stations/doors.ts'
@@ -10,6 +10,8 @@ import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
 import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
+import { TOOLS } from '../../src/stations/tools.ts'
+import { WALL } from '../../src/stations/wall.ts'
 import { createFake } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
@@ -160,6 +162,19 @@ describe('doors', () => {
   })
 })
 
+describe('the tools on a board', () => {
+  it('fit between its edge, the tag and each other, below the weapon, and in front of the wood', () => {
+    const nails = [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57], slack = 0.02, sizes = Object.entries(TOOLS).map(([name, make]) => { const g = make().geometry(); return { name, box: g.boundingBox! } })
+    expect(sizes.length).toBe(7)
+    for (const { name, box: b } of sizes) {
+      const half = Math.max(-b.min.x, b.max.x); expect(b.min.z, name).toBeGreaterThan(-0.001)
+      expect(0.57 + half + slack, `${name} at the edge`).toBeLessThan(WALL.w / 2); expect(0.255 - half - slack, `${name} at the tag`).toBeGreaterThan(0.14)
+      expect(WALL.nails + b.min.y - slack, `${name} at the foot`).toBeGreaterThan(-WALL.h / 2); expect(WALL.nails + b.max.y + slack, `${name} at the weapon`).toBeLessThan(0)
+      for (const o of sizes) if (o.name !== name) expect(half + Math.max(-o.box.min.x, o.box.max.x) + slack, `${name} beside ${o.name}`).toBeLessThan(nails[1] - nails[0] + slack)
+    }
+  })
+})
+
 describe('the salvage crane', () => {
   it('opens the hatch before anything goes through it, and never jumps on its way', () => {
     const { hatch, crate, dip, rest, spread, hook } = CRANE; let y0 = rest, x0 = crateWay(0).x, a0 = 0
@@ -302,11 +317,14 @@ describe('the budget', () => {
 
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
-    const sheet = new Sheet(), all: Rect[] = [], none = () => {}
-    const put = (n: number, w: number, h: number) => { for (let i = 0; i < n; i++) all.push(sheet.picture(`${all.length}`, w, h, none)) }
-    // Doors, rime, chalk and tags, the crane, lockers and tins, pickups: in the order in which they are asked for.
-    put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
-    put(10, 64, 86); put(4, 256, 192); put(1, 128, 160); put(4, 500, 200); put(1, 160, 160)
+    // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
+    const many: Record<string, number> = { door: 4, price: 4, rime: 1, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
+    const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
+    const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
+    const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()]).toEqual(expect.arrayContaining(Object.keys(many)))
+    const sheet = new Sheet(), all: Rect[] = []
+    for (const [kind, [w, h]] of kinds) for (let i = 0; i < (many[kind] ?? 1); i++) all.push(sheet.picture(`${kind} ${i}`, w, h, () => {}))
+    expect(all.length).toBeGreaterThan(40)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
   })
 })

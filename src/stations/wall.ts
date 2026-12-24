@@ -1,13 +1,16 @@
-// The tool boards where the workers signed out what hangs there now: a chalk outline, a brass tag and a small lamp.
+// The tool boards where the workers signed out what hangs there now: a chalk outline, a brass tag and a small lamp,
+// and around it the tools that nobody has taken.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
-import { Kit, lathe, noise, picture, pipe, type Lamp } from './build.ts'
+import { jitter, Kit, lathe, noise, picture, pipe, rod, smooth, type Lamp } from './build.ts'
 import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
 import { anchor, show, wallAt, type Station } from './place.ts'
+import { cloud } from './rime.ts'
+import { TOOLS } from './tools.ts'
 
-/** Metres. The middle of the board is at eye height for reading a tag, a little below the eye. */
-export const WALL = { w: 1.36, h: 0.72, y: 1.42, long: 1.02 }
+/** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
+export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.15, tag: -0.25, nails: -0.105 }
 
 export interface Hung { object: THREE.Object3D; w: number; h: number }
 /** A weapon turned side on, its barrel to the left, its middle at the origin. Null while its part is still a stub. */
@@ -20,30 +23,53 @@ export function hang(ctx: Ctx, id: WeaponId, long = WALL.long): Hung | null {
   out.add(turn); out.scale.setScalar(k); out.traverse(o => { o.castShadow = true; o.receiveShadow = true })
   return { object: out, w: w * k, h: s.y * k }
 }
-/** The outline of a hung weapon, drawn round it with chalk. w and h are the board in metres. */
-export function chalk(look: Look, key: string, hung: Hung | null, w: number, h: number): Rect {
-  const px = 640, py = Math.round(px * h / w)
+/** The shadow of shapes on a board of w by h metres, as pixels, and how far every other pixel is from it. */
+class Shade {
+  readonly far: Float32Array
+  constructor(readonly px: number, readonly py: number, private readonly w: number, private readonly h: number) { this.far = new Float32Array(px * py).fill(1e3) }
+  /** Every triangle of g, after put has moved its points to where they are on the board. */
+  add(g: THREE.BufferGeometry, put: (a: THREE.Vector3) => void) {
+    const { px, py, far } = this, at = g.getAttribute('position'), ix = g.index, a = new THREE.Vector3(), X = [0, 0, 0], Y = [0, 0, 0]
+    for (let i = 0, many = ix ? ix.count : at.count; i + 2 < many; i += 3) {
+      for (let k = 0; k < 3; k++) { a.fromBufferAttribute(at, ix ? ix.getX(i + k) : i + k); put(a); X[k] = (a.x / this.w + 0.5) * px; Y[k] = (0.5 - a.y / this.h) * py }
+      const x0 = Math.max(0, Math.floor(Math.min(X[0], X[1], X[2]))), x1 = Math.min(px - 1, Math.ceil(Math.max(X[0], X[1], X[2]))), y0 = Math.max(0, Math.floor(Math.min(Y[0], Y[1], Y[2]))), y1 = Math.min(py - 1, Math.ceil(Math.max(Y[0], Y[1], Y[2])))
+      const turn = Math.sign((X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])) || 1
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        // Within 0.7 of a pixel of the triangle, so that a thin barrel is not lost between two of them.
+        let inside = true
+        for (let k = 0; k < 3 && inside; k++) { const m = (k + 1) % 3, dx = X[m] - X[k], dy = Y[m] - Y[k]; inside = turn * (dx * (y - Y[k]) - dy * (x - X[k])) > -0.7 * (Math.abs(dx) + Math.abs(dy)) }
+        if (inside) far[y * px + x] = 0
+      }
+    }
+  }
+  /** Fills in the distances, in two sweeps. */
+  measure() {
+    const { px, py, far } = this, step = (i: number, a: number, b: number, c: number, d: number) => { far[i] = Math.min(far[i], far[a] + 1, far[b] + 1.36, far[c] + 1, far[d] + 1.36) }
+    for (let y = 1; y < py; y++) for (let x = 1; x < px - 1; x++) { const i = y * px + x; step(i, i - 1, i - px - 1, i - px, i - px + 1) }
+    for (let y = py - 2; y >= 0; y--) for (let x = px - 2; x > 0; x--) { const i = y * px + x; step(i, i + 1, i + px + 1, i + px, i + px - 1) }
+  }
+}
+/** The outlines of a hung weapon and of the tools, drawn round them with chalk. w and h are the board in metres, y is where the weapon hangs. */
+function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: readonly { shape: THREE.BufferGeometry; x: number; y: number }[], w: number, h: number): Rect {
+  const px = 544, py = Math.round(px * h / w)
   return look.sheet.picture(`chalk:${key}`, px, py, g => {
-    const layer = document.createElement('canvas'); layer.width = px; layer.height = py
-    const c = layer.getContext('2d')!, to = (x: number, y: number): [number, number] => [(x / w + 0.5) * px, (0.5 - y / h) * py]
-    c.lineJoin = 'round'; c.beginPath()
+    const gun = new Shade(px, py, w, h), rest = new Shade(px, py, w, h)
+    for (const t of tools) rest.add(t.shape, a => { a.x += t.x; a.y += t.y })
     if (hung) {
-      const a = new THREE.Vector3(), p: [number, number][] = [[0, 0], [0, 0], [0, 0]]
-      hung.object.updateMatrixWorld(true); const inv = hung.object.matrixWorld.clone().invert(), scale = hung.object.scale.x
-      hung.object.traverse(o => {
-        const m = o as THREE.Mesh, at = m.geometry?.getAttribute('position'); if (!m.isMesh || !at) return
-        const ix = m.geometry.index, many = ix ? ix.count : at.count, skip = Math.max(1, Math.floor(many / 3 / 9000)) * 3
-        for (let i = 0; i + 2 < many; i += skip) {
-          for (let k = 0; k < 3; k++) { a.fromBufferAttribute(at, ix ? ix.getX(i + k) : i + k).applyMatrix4(m.matrixWorld).applyMatrix4(inv).multiplyScalar(scale); p[k] = to(a.x, a.y) }
-          c.moveTo(...p[0]); c.lineTo(...p[1]); c.lineTo(...p[2]); c.closePath()
-        }
-      })
-    } else c.rect(px * 0.2, py * 0.42, px * 0.6, py * 0.16)
-    c.strokeStyle = c.fillStyle = '#e8e6da'
-    c.lineWidth = 27; c.stroke(); c.globalCompositeOperation = 'destination-out'; c.lineWidth = 18; c.stroke(); c.fill()
-    // Chalk skips over the grain.
-    for (let i = 0; i < 900; i++) { c.globalAlpha = 0.25 + noise(i) * 0.6; c.fillRect(noise(i * 1.3) * px, noise(i * 2.1) * py, 2 + noise(i * 3) * 16, 1 + noise(i * 4) * 1.4) }
-    g.globalAlpha = 0.85; g.drawImage(layer, 0, 0)
+      hung.object.updateMatrixWorld(true); const back = hung.object.matrixWorld.clone().invert(), scale = hung.object.scale.x, to = new THREE.Matrix4()
+      hung.object.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position')) { to.multiplyMatrices(back, m.matrixWorld); gun.add(m.geometry, a => { a.applyMatrix4(to).multiplyScalar(scale); a.y += y }) } })
+    } else gun.add(new THREE.PlaneGeometry(w * 0.6, h * 0.16), a => { a.y += y })
+    gun.measure(); rest.measure()
+    const layer = document.createElement('canvas'); layer.width = px; layer.height = py; const c = layer.getContext('2d')!, img = c.createImageData(px, py)
+    for (let y = 0, i = 0; y < py; y++) for (let x = 0; x < px; x++, i++) {
+      if (gun.far[i] > 14 && rest.far[i] > 9 || gun.far[i] === 0 && rest.far[i] > 9) continue
+      // The hand that drew it was not steady, and chalk skips over the grain of the wood.
+      const shake = (cloud(x * 0.021, y * 0.021, 2) - 0.5) * 3, band = (d: number, lo: number, hi: number) => smooth(d + shake, lo - 0.8, lo + 0.8) * (1 - smooth(d + shake, hi - 0.9, hi + 0.9))
+      const line = Math.max(band(gun.far[i], 7.6, 11.6), band(rest.far[i], 4.4, 7)); if (line <= 0) continue
+      const grain = cloud(x * 0.09, y * 0.75, 3)
+      img.data[i * 4] = 232; img.data[i * 4 + 1] = 230; img.data[i * 4 + 2] = 218; img.data[i * 4 + 3] = 235 * line * (0.25 + 0.75 * smooth(grain, 0.28, 0.5))
+    }
+    c.putImageData(img, 0, 0); g.drawImage(layer, 0, 0)
   })
 }
 /** A stamped brass tag. */
@@ -81,24 +107,28 @@ function lightHung(o: THREE.Object3D, at: THREE.Vector3, l: Lamp) {
 export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean } {
   let missing = false
   for (const spot of ctx.world.wallWeapons) {
-    const root = anchor(spot, `wall:${spot.id}`), { w, h, y } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon)
+    const root = anchor(spot, `wall:${spot.id}`), { w, h, y, gun } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon)
     if (!hung) missing = true
     const z = wallAt(ctx.world, spot, 0, y), board = new Kit(), k = spot.id.length + spot.position.x
-    // Five boards on two battens, painted years ago.
-    for (let i = 0; i < 5; i++) board.box('wood', w - noise(k + i) * 0.02, h / 5 - 0.004, 0.02, { at: [(noise(k + i * 3) - 0.5) * 0.012, (i - 2) * h / 5, 0.034], plank: i * 2 + Math.floor(noise(k) * 9), color: 0x6f8a84, shade: 0.8 + noise(i + k) * 0.25, bevel: 0.003 })
-    for (const s of [-1, 1]) { board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] }); for (let i = 0; i < 5; i++) board.bolt(s * (w / 2 - 0.12), (i - 2) * h / 5, 0.044, 0.007) }
-    board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, w, h)), { at: [0, 0, 0.0455] })
-    board.box('sign', 0.28, 0.14, 0.003, { at: [0, -h / 2 - 0.1, 0.03], color: 0x000000 }).add('sign', picture(0.28, 0.14, tag(look, spot.weapon, [s?.name ?? spot.weapon, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, -h / 2 - 0.1, 0.0325] })
-    for (const x of [-0.125, 0.125]) board.add('steel', pipe([[x, -h / 2 + 0.005, 0.03], [x, -h / 2 - 0.02, 0.036], [x, -h / 2 - 0.045, 0.034]], 0.0022, 5), {})
+    // Six boards on two battens, painted years ago.
+    for (let i = 0; i < 6; i++) board.box('wood', w - noise(k + i) * 0.02, h / 6 - 0.004, 0.02, { at: [(noise(k + i * 3) - 0.5) * 0.012, (i - 2.5) * h / 6, 0.034], plank: i * 2 + Math.floor(noise(k) * 9), color: 0x6f8a84, shade: 0.8 + noise(i + k) * 0.25, bevel: 0.003 })
+    for (const s of [-1, 1]) { board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] }); for (let i = 0; i < 6; i++) board.bolt(s * (w / 2 - 0.12), (i - 2.5) * h / 6, 0.044, 0.007) }
+    // Six tools of the seven, in another order on every board. One of them somebody took and never brought back.
+    const names = Object.keys(TOOLS).sort((a, b) => noise(k * 3.7 + a.length * 7 + a.charCodeAt(1)) - noise(k * 3.7 + b.length * 7 + b.charCodeAt(1))).slice(0, 6), out = Math.floor(noise(k * 5.1) * 6)
+    const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014 }))
+    tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, jitter(k * 3 + i) * 0.05] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
+    board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y })), w, h)), { at: [0, 0, 0.0455] })
+    board.box('sign', 0.28, 0.14, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(0.28, 0.14, tag(look, spot.weapon, [s?.name ?? spot.weapon, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, WALL.tag, 0.049] })
+    for (const x of [-0.128, 0.128]) for (const e of [-0.058, 0.058]) board.bolt(x, WALL.tag + e, 0.0488, 0.004)
     // Two hooks under the weapon.
     const hw = hung ? hung.w : 0.7
-    for (const x of [-hw * 0.24, hw * 0.24]) board.add('steel', pipe([[x, -0.02, 0.04], [x, -0.03, 0.1], [x, -0.03, 0.13], [x, 0.0, 0.142]], 0.005, 6), {})
+    for (const x of [-hw * 0.24, hw * 0.24]) board.add('steel', pipe([[x, gun - 0.02, 0.04], [x, gun - 0.03, 0.1], [x, gun - 0.03, 0.13], [x, gun, 0.142]], 0.005, 6), {})
     // The lamp: a bent pipe and an enamel shade.
     board.add('steel', pipe([[0, h / 2 + 0.1, 0], [0, h / 2 + 0.17, 0.09], [0, h / 2 + 0.2, 0.2], [0, h / 2 + 0.17, 0.28]], 0.009, 8), {}).add('steel', lathe([[0, 0], [0.04, 0], [0.04, 0.012], [0, 0.012]], 14), { at: [0, h / 2 + 0.1, 0.0], rot: [Math.PI / 2, 0, 0] })
     board.add('paint', lathe([[0, 0.05], [0.022, 0.048], [0.03, 0.03], [0.1, -0.03], [0.104, -0.036]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0x35544d, rust: 0.2 }).add('paint', lathe([[0.104, -0.036], [0.098, -0.03], [0.028, 0.026], [0, 0.03]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0xe9e2cc, rust: 0.1 })
     board.add('glow', lathe([[0, -0.032], [0.016, -0.026], [0.022, -0.01], [0.012, 0.014], [0, 0.016]], 10), { at: [0, h / 2 + 0.13, 0.288], rot: [0.35, 0, 0], color: new THREE.Color(5, 3.4, 1.7) })
     const lamp = { at: [0, h / 2 + 0.1, 0.3] as const, color: 0xffbd73, power: 1.5 }, group = board.mesh(look, `wall:${spot.id}`, lamp); group.position.set(0, y, z); root.add(group)
-    if (hung) { hung.object.position.set(0, y + 0.02, z + 0.1); hung.object.rotation.z = 0.03; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
+    if (hung) { hung.object.position.set(0, y + gun + 0.02, z + 0.1); hung.object.rotation.z = 0.03; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
     show(look, root)
   }
   return { missing, reset() {}, step() {}, frame() {} }
