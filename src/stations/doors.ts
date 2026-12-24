@@ -39,23 +39,22 @@ interface Leaf {
   /** What falls off it: when it hits the floor, and where. */
   lands?: readonly { t: number; x: number; z: number }[]
 }
-interface Door { spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; tag: THREE.Object3D; burst: number }
+interface Door { spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number }
 export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
 
 const INK = '#1b1a17', PAPER = '#d9cfb4'
-/** The painted board over a door: where it goes and what it costs. */
-function signs(look: Look, d: DoorSpot) {
-  const name = look.sheet.picture(`door:${d.label}`, 512, 128, (g, w, h) => {
-    g.fillStyle = '#23393d'; g.fillRect(-2, -2, w + 4, h + 4); weather(g, w, h, d.label.length)
-    g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeRect(12, 12, w - 24, h - 24)
-    letters(g, d.label, w / 2, h / 2 + 27, { size: 54, weight: 0.17, align: 'center', hand: 0.7, fit: w - 70 })
-  })
-  const price = look.sheet.picture(`price:${d.cost}`, 256, 128, (g, w, h) => {
-    g.fillStyle = PAPER; g.fillRect(-2, -2, w + 4, h + 4); weather(g, w, h, d.cost)
-    g.strokeStyle = '#8f2f1f'; g.lineWidth = 6; g.strokeRect(10, 10, w - 20, h - 20)
-    letters(g, String(d.cost), w / 2, h / 2 + 29, { size: 58, weight: 0.2, align: 'center', hand: 0.8, fit: w - 50 })
-  })
-  return { name, price }
+/** The board that hangs on a door: what it is and, much larger, what it costs. */
+export const PLATE = { w: 0.72, h: 0.45, y: 1.24, lies: 1 }
+const plate = (look: Look, d: DoorSpot) => look.sheet.picture(`door:${d.label}`, 320, 200, (g, w, h) => {
+  g.fillStyle = PAPER; g.fillRect(-2, -2, w + 4, h + 4); g.fillStyle = '#23393d'; g.fillRect(-2, -2, w + 4, 63); weather(g, w, h, d.label.length + d.cost)
+  g.strokeStyle = '#8f2f1f'; g.lineWidth = 6; g.strokeRect(9, 69, w - 18, h - 78)
+  g.strokeStyle = PAPER; letters(g, d.label, w / 2, 42, { size: 32, weight: 0.17, align: 'center', hand: 0.7, fit: w - 30 })
+  g.strokeStyle = INK; letters(g, String(d.cost), w / 2, 166, { size: 83, weight: 0.19, align: 'center', hand: 0.8, fit: w - 56 })
+})
+/** It falls when it is paid for, lands on its edge and tips over: how high that edge is and how far it leans, `s` seconds later. */
+export function fallen(s: number): { y: number; lean: number } {
+  const down = Math.sqrt(PLATE.y / 4.9), f = Math.max(0, Math.min(1, (s - down) / (PLATE.lies - down)))
+  return { y: Math.max(0, PLATE.y - 4.9 * Math.min(s, down) ** 2), lean: f * f * Math.PI / 2 }
 }
 
 /** Slats that roll up into a box over the opening. */
@@ -230,6 +229,9 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
   }
 }
 
+/** How far in front of the wall the plate hangs on each kind of door, seen from the front and from behind. */
+const FACE = { shutter: [0.075, 0.008], freezer: [0.198, 0.034], net: [0.18, 0.06] } as const
+
 export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
   const doors = new Map<DoorId, Door>(), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
   for (const spot of ctx.world.doors) {
@@ -238,25 +240,22 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
     // The freezer door runs to the side that has room for it.
     const right = clearance(ctx.world, spot, [w / 2 + 0.1, 1.2, z + 0.15], [1, 0, 0], w + 0.5), left = clearance(ctx.world, spot, [-w / 2 - 0.1, 1.2, z + 0.15], [-1, 0, 0], w + 0.5)
     const leaf = kind === 'shutter' ? shutter(look, root, w, h, z) : kind === 'freezer' ? freezer(look, root, w, h, z, left > right ? -1 : 1) : net(look, root, w, h, z)
-    const pic = signs(look, spot), name = new Kit(), tag = new Kit(), y = kind === 'shutter' ? h + 0.26 : h + 0.62, front = kind === 'shutter' ? z + 0.415 : z + 0.12
-    // Seen from both sides: the room behind may be reached another way first.
-    const back = Math.min(wallAt(ctx.world, { ...spot, yaw: spot.yaw + Math.PI }, off, 1.2), 0.6)
-    for (const [pz, ry] of [[front, 0], [-back - 0.03, Math.PI]] as const) {
-      const s = ry ? -1 : 1, lift = ry ? h + 0.4 : y
-      name.box('wood', 1.06, 0.29, 0.02, { at: [0, lift, pz], color: 0x6d7a78 }).add('sign', picture(1, 0.25, pic.name), { at: [0, lift, pz + s * 0.0115], rot: [0, ry, 0] })
-      const px = 0.72 * s
-      tag.box('wood', 0.4, 0.22, 0.014, { at: [px, lift - 0.02, pz + s * 0.006], rot: [0, 0, -0.05 * s], color: 0x8a8478 }).add('sign', picture(0.37, 0.185, pic.price), { at: [px, lift - 0.02, pz + s * 0.0145], rot: [0, ry, -0.05] })
-    }
-    root.add(name.mesh(look, 'door-sign')); const price = tag.mesh(look, 'door-price'); root.add(price)
+    // Seen from both sides: the room behind may be reached another way first. The walls beside and above belong to the world and its own signs.
+    const board = new Kit(), pic = plate(look, spot), { w: pw, h: ph } = PLATE
+    board.box('wood', pw, ph, 0.02, { at: [0, ph / 2, 0.01], color: 0x6d7a78 }).add('sign', picture(pw - 0.03, ph - 0.03, pic), { at: [0, ph / 2, 0.0215] })
+    for (const x of [-1, 1]) board.add('steel', pipe([[x * (pw / 2 - 0.05), ph - 0.03, 0.022], [x * (pw / 2 - 0.05), ph + 0.01, 0.018], [0, ph + 0.17, 0.004]], 0.003, 5), {}).bolt(x * (pw / 2 - 0.05), ph - 0.03, 0.022, 0.009)
+    const plates = [1, -1].map(side => { const o = board.mesh(look, 'door-plate'); o.position.z = z + FACE[kind][side > 0 ? 0 : 1]; o.rotation.set(0, side > 0 ? 0 : Math.PI, 0); root.add(o); return o })
     show(look, root)
     leaf.set(0, 0)
-    doors.set(spot.id, { spot, kind, leaf, since: -1, k: 0, was: 0, told: false, tag: price, burst: 0 })
+    doors.set(spot.id, { spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0 })
   }
+  function hang(d: Door, s: number) { const { y, lean } = fallen(s); for (const o of d.plates) { o.position.y = y + 0.004 + 0.028 * Math.sin(lean); o.rotation.x = o.rotation.y ? -lean : lean } }
+  for (const d of doors.values()) hang(d, 0)
   function start(d: Door) { d.since = 0; d.burst = 0 }
   ctx.bus.on('door:open', e => { const d = doors.get(e.door); if (d && d.since < 0 && ctx.rules.openDoors.has(e.door)) start(d) })
   return {
     openness: id => doors.get(id)?.k ?? 0, told: id => doors.get(id)?.told ?? false,
-    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; d.tag.visible = true; d.tag.position.y = 0; d.leaf.set(0, 0) } },
+    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; hang(d, 0); d.leaf.set(0, 0) } },
     step(dt) {
       for (const d of doors.values()) {
         if (d.since < 0) { if (!ctx.rules.openDoors.has(d.spot.id)) continue; start(d) }
@@ -273,8 +272,7 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
       for (const d of doors.values()) {
         const s = d.since < 0 ? 0 : Math.max(0, d.since - (ctx.now - t)), k = d.since < 0 ? 0 : travel[d.kind](s)
         if (d.since < 0 && d.kind !== 'net') continue
-        // The price falls off its nail once it is paid.
-        if (d.since >= 0) { const f = Math.min(s, 0.6); d.tag.position.y = -4.5 * f * f; d.tag.visible = s < 0.6 }
+        if (d.since >= 0) hang(d, s)
         d.leaf.set(k, d.kind === 'net' && d.since < 0 ? t : s)
       }
     },
