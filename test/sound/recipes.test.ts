@@ -1,0 +1,34 @@
+// Every sound of the game, made here in node: sound numbers, clean ends, the same each time, and apart from each other.
+import { describe, expect, it } from 'vitest'
+import { bake, order, type Baked } from '../../src/sound/bake.ts'
+import { CUES } from '../../src/sound/cues.ts'
+import { Dsp } from '../../src/sound/dsp.ts'
+import { loudest, truePeak, weigh } from '../../src/sound/measure.ts'
+
+const all = order().map(([name, i]) => bake(name, i)), of = (name: string) => all.filter(b => b.name === name)
+/** Where the weight of a sound lies, in Hz, from how much is left above each octave. */
+function centre(b: Baked): number { const x = weigh(b.channels[0], b.rate); let a = 0, d = 0; for (let i = 1; i < x.length; i++) { a += x[i] * x[i]; d += (x[i] - x[i - 1]) ** 2 } return Math.sqrt(d / a) * b.rate / (2 * Math.PI) }
+const mean = (name: string, f: (b: Baked) => number) => of(name).reduce((s, b) => s + f(b), 0) / of(name).length
+
+describe('every sound', () => {
+  it('is made of numbers, and is not silence', () => { for (const b of all) for (const c of b.channels) { let peak = 0; for (const v of c) { if (!Number.isFinite(v)) throw new Error(`${b.name} ${b.i} has ${v}`); peak = Math.max(peak, Math.abs(v)) } expect(peak, b.name).toBeGreaterThan(.001) } })
+  it('starts and ends at nothing, so that it cannot click', () => {
+    for (const b of all) { if (CUES[b.name].loop) continue; for (const c of b.channels) { let peak = 0; for (const v of c) peak = Math.max(peak, Math.abs(v)); expect(Math.abs(c[0]) / peak, `${b.name} ${b.i} starts`).toBeLessThan(.02); expect(Math.abs(c[c.length - 1]) / peak, `${b.name} ${b.i} ends`).toBeLessThan(.002) } }
+  })
+  it('goes round without a seam, if it goes round', () => {
+    for (const b of all) { if (!CUES[b.name].loop || b.name.startsWith('room.')) continue; for (const c of b.channels) { const n = c.length, step = (i: number) => Math.abs(c[(i + 1) % n] - c[i]); let near = 0; for (let k = 0; k < 200; k++) near = Math.max(near, step(k), step(n - 2 - k)); expect(step(n - 1), `${b.name} ${b.i}`).toBeLessThanOrEqual(near * 1.05) } }
+  })
+  it('comes out at the loudness the table asks for', () => { for (const b of all) { const cue = CUES[b.name]; if (b.name.startsWith('room.')) continue; const x = b.channels.map(c => c.map(v => v * b.gain)); expect(loudest(x, b.rate, cue.loop ? 1 : .2), b.name).toBeCloseTo(cue.level, 1); expect(truePeak(x[0]), `${b.name} ${b.i}`).toBeLessThan(7.5) } })
+  it('is the same again from the same seed, and another from another', () => { for (const name of ['crack.lmg', 'voice.idle', 'board.break']) { expect(bake(name, 1).channels[0]).toEqual(of(name)[1].channels[0]); expect(bake(name, 0).channels[0].slice(0, 400)).not.toEqual(of(name)[1].channels[0].slice(0, 400)) } })
+})
+describe('told apart with closed eyes', () => {
+  it('no two guns have the same body and crack', () => {
+    const ids = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'], at = ids.map(id => [Math.log2(mean(`body.${id}`, centre)), Math.log2(mean(`crack.${id}`, centre)), Math.log2(mean(`body.${id}`, b => b.channels[0].length / b.rate))])
+    for (let i = 0; i < ids.length; i++) for (let k = 0; k < i; k++) expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${ids[i]} and ${ids[k]}`).toBeGreaterThan(.3)
+  })
+  it('a kill is felt below 130 Hz, bone is heard above 1800 Hz, and flesh is neither', () => {
+    const part = (b: Baked, side: 'low' | 'high', hz: number) => { const d = new Dsp(b.rate, () => 0), sum = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0), x = b.channels[0].slice(); return sum(d[side](d[side](x.slice(), hz), hz)) / sum(x) }
+    const low = (n: string) => mean(n, b => part(b, 'low', 130)), high = (n: string) => mean(n, b => part(b, 'high', 1800)); console.info(['kill', 'flesh', 'head'].map(n => `${n}: ${low(n).toFixed(3)} low, ${high(n).toFixed(3)} high`).join('; '))
+    expect(low('kill')).toBeGreaterThan(.5); expect(low('kill') / low('flesh')).toBeGreaterThan(2.5); expect(high('head') / high('flesh')).toBeGreaterThan(3); expect(high('head') / high('kill')).toBeGreaterThan(6)
+  })
+})

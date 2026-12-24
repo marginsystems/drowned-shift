@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drowned Shift: the sound desk</title>
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:20px 24px;background:#0b1114;color:#c8d2cf;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace}
+h1{font-size:16px;margin:0 0 4px}h2{font-size:12px;margin:18px 0 6px;color:#7f9590;font-weight:400}p{margin:0 0 12px;color:#7f9590;max-width:80ch}
+button{font:inherit;background:#16211f;color:inherit;border:1px solid #2a3b38;padding:4px 9px;margin:0 4px 4px 0;cursor:pointer}button:hover{border-color:#6f938b}
+label{margin-right:16px}#seen{white-space:pre;color:#8fb3aa}
+</style>
+</head>
+<body>
+<h1>The sound desk</h1>
+<p>Every sound of the game on its own, and scenes that play the real mixer with drowned that are not there. Not in the build.</p>
+<div><label>volume <input id="volume" type="range" min="0" max="1" step=".01" value="1"></label><label>music <input id="music" type="range" min="0" max="1" step=".01" value=".6"></label><label><input id="muted" type="checkbox"> mute</label></div>
+<h2>scenes</h2><div id="scenes"></div>
+<h2>events</h2><div id="events"></div>
+<div id="cues"></div>
+<div id="seen"></div>
+<script type="module" src="./sound.ts"></script>
+</body>
+</html>

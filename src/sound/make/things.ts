@@ -1,0 +1,100 @@
+// The things in the cannery: planks and nails, shutters, the freezer door, the crane, tins, brass tokens.
+import { clamp, Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
+import { casing, clack, rattle, slide } from './guns.ts'
+import { splash } from './dead.ts'
+
+const NAIL: Mode[] = [[2650, .7, .05], [4120, .6, .04], [6350, .35, .025]]
+const BOARD: Mode[] = [[165, 1, .09], [318, .8, .07], [590, .5, .045], [1010, .35, .03]]
+/** Something that sticks and slips: a nail drawn out of wood, a dry hinge, a key through tin. */
+export function creak(d: Dsp, sec: number, from: number, to: number, body: readonly Mode[], rough = .35): Wave {
+  let bend = 0; const line = glide(from, to, sec), x = d.pulses(sec, t => { bend += (d.r() - .5) * .16; bend *= .985; return line(t) * (1 + bend) }, rough, .2)
+  const y = d.ring(x, body, .03); let g = 0, to2 = 1; return d.gain(d.peak(y), t => { if (d.r() < .0006) to2 = d.rand(.15, 1); g += (to2 - g) * .002; return g * Math.sin(Math.PI * Math.min(1, t / sec)) ** .5 })
+}
+const knock = (d: Dsp, size = 1): Wave => d.mix([d.modes(.13, BOARD.map(([f, g, t]) => [f / size, g, t] as Mode), .07), 1], [d.env(d.band(d.white(.03), 1700, .7), .0003, .018), .7])
+
+/** A plank comes off: nails squeal, wood tears along the grain, it cracks and clatters down. */
+export function plankTear(d: Dsp): Wave {
+  const x = d.buf(1.35), s = d.rand(.2, .34); d.add(x, creak(d, s, d.hz(420, 640), d.hz(900, 1500), [[1460, 1, .02], [2550, .8, .016], [3900, .5, .012]], .3), .4)
+  for (let i = 0; i < 16; i++) d.add(x, d.env(d.band(d.white(.03), d.hz(600, 3200), 1.6), .0004, d.rand(.008, .02)), d.rand(.2, .7), s * Math.pow((i + d.r()) / 16, .6))
+  const snap = d.mix([knock(d, .85), 1.1], [d.env(d.high(d.white(.05), 1200), .0002, .035), .9], [d.env(d.sine(.14, glide(190, 85, .05)), .0008, .1), .9]); d.drive(snap, 1.8); d.add(x, snap, 1, s)
+  let t = s + d.rand(.3, .42), v = .6; for (let i = 0; i < 4; i++) { d.add(x, knock(d, d.rand(.9, 1.25)), v, t); t += d.rand(.05, .13); v *= .62 } d.add(x, d.modes(.1, NAIL, .1), .12, t)
+  return d.seal(x, .002, .05)
+}
+/** Two blows that send the nail home: the second higher and harder. step tunes both a little. index.ts bends the pitch by how many boards hang. */
+export function hammer(d: Dsp, step: number): Wave {
+  const x = d.buf(.62), blow = (tune: number, hard: number) => d.mix([d.modes(.08, NAIL.map(([f, g, t]) => [f * tune, g, t] as Mode), .02), .55], [knock(d, 1.1), 1], [d.env(d.sine(.1, glide(210, 120, .04)), .0006, .07), .8 * hard])
+  const tune = .92 + step * .035; d.add(x, blow(tune, .7), .8); d.add(x, blow(tune * 1.13, 1), 1, d.rand(.19, .22)); d.add(x, creak(d, .07, 300, 190, BOARD, .4), .2, .27); return d.seal(x, .0004, .04)
+}
+/** A roller shutter: the bolt, then slats running up over the drum, faster, and the stop. */
+export function shutter(d: Dsp): Wave {
+  const x = d.buf(2.7); d.add(x, clack(d, 2.2, 1.6, .8), 1); d.add(x, d.modes(.6, [[182, .8, .5], [337, .7, .42], [611, .5, .3], [1190, .3, .2]], .04), .6, .06)
+  let t = .22, gap = .085; while (t < 1.95) { d.add(x, d.mix([d.modes(.14, [[d.about(410, .1), .6, .1], [d.about(890, .1), .7, .09], [d.about(1720, .1), .5, .06], [d.about(3300, .1), .3, .03]]), 1], [d.env(d.band(d.white(.03), 2300, .8), .0005, .02), .5]), d.rand(.28, .5), t); t += gap * d.rand(.85, 1.15); gap = Math.max(.034, gap * .95) }
+  const roll = d.band(d.brown(1.8), 210, .8); d.gain(roll, swell([0, 0], [.4, 1], [1.6, 1], [1.8, 0])); d.add(x, d.peak(roll), .4, .2)
+  d.add(x, d.modes(.6, [[140, 1, .45], [296, .8, .4], [521, .6, .3], [1030, .4, .2]], .03), 1, 1.98); d.add(x, rattle(d, .2, 5, 1.8), .3, 2.02); return d.seal(x, .0006, .15)
+}
+/** The freezer door: a long lever, the seal lets go with a kiss, air falls out, the weight swings and settles. */
+export function freezer(d: Dsp): Wave {
+  const x = d.buf(2.8); d.add(x, clack(d, 2.6, 1.2, .7), .9); d.add(x, d.env(d.sine(.2, glide(140, 70, .08)), .001, .16), 1, .02)
+  const kiss = d.band(d.white(.18), glide(500, 1900, .15), 2); d.gain(kiss, t => (t / .18) ** 2); d.add(x, kiss, .8, .28); d.add(x, d.env(d.sine(.15, glide(80, 130, .1)), .01, .1), .8, .44)
+  const cold = d.low(d.pink(1.8), path([0, 3000], [.4, 1300], [1.8, 300])); d.gain(cold, swell([0, 0], [.12, 1], [.7, .5], [1.8, 0])); d.add(x, cold, .8, .45)
+  d.add(x, creak(d, 1.1, 46, 74, [[230, 1, .12], [415, .8, .1], [820, .5, .07], [1530, .25, .04]], .45), .5, .7); d.add(x, d.modes(.6, [[92, 1, .4], [207, .7, .3], [433, .4, .2]], .03), .8, 1.85); return d.seal(x, .0006, .2)
+}
+/** The net gate: a ratchet, wet rope, corks and rings, and it falls slack. */
+export function netGate(d: Dsp): Wave {
+  const x = d.buf(2.3); for (let i = 0, t = 0; t < 1.3; i++, t += d.rand(.07, .1)) { d.add(x, clack(d, 1.4, .5, .85 + i * .02), .55, t); d.add(x, d.modes(.1, [[d.about(520, .1), .5, .07], [d.about(940, .1), .3, .05]]), .3, t + .01) }
+  const rope = d.band(d.pink(1.5), path([0, 500], [1.5, 1100]), 1); d.gain(rope, t => (.5 + .5 * Math.sin(t * 38)) * Math.sin(Math.PI * t / 1.5)); d.add(x, rope, .8)
+  d.add(x, rattle(d, .5, 14, 1.5), .35, 1.3); d.add(x, splash(d, .7, 1.3), .5, 1.42); return d.seal(x, .0006, .15)
+}
+
+const TOKEN: Mode[] = [[2890, 1, .16], [4370, .75, .13], [6480, .5, .09], [8950, .3, .05]]
+/** Brass tokens. One is a tick, more of them pour. */
+export function tokens(d: Dsp, count: number): Wave {
+  const x = d.buf(.3 + count * .06), one = () => { const f = d.about(1, .09); return d.modes(.17, TOKEN.map(([a, g, t]) => [a * f, g, t] as Mode), .008) }
+  for (let i = 0; i < count; i++) { const t = count > 1 ? i * .042 * d.rand(.6, 1.4) : 0; d.add(x, one(), d.rand(.5, 1), t); if (count > 1) d.add(x, one(), d.rand(.15, .4), t + d.rand(.03, .07)) } return d.seal(x, .0004, .04)
+}
+/** Pushed over a counter, and swept into a drawer. */
+export function pay(d: Dsp): Wave { const x = d.buf(.75); d.add(x, tokens(d, 5), .7); d.add(x, slide(d, .16, 1300, 700), .5, .2); d.add(x, knock(d, 1.2), .9, .36); d.add(x, tokens(d, 3), .3, .37); return d.seal(x, .0004, .05) }
+/** No: a drawer that is locked, tried twice. */
+export function refused(d: Dsp): Wave { const x = d.buf(.4), shut = () => d.mix([d.modes(.08, [[128, 1, .07], [247, .8, .05], [530, .3, .03]], .02), 1], [clack(d, 1.6, .15, .6), .4]); d.add(x, shut(), 1); d.add(x, shut(), .8, .115); return d.seal(x, .0008, .04) }
+/** A tool comes off its hook. */
+export function unhook(d: Dsp): Wave { const x = d.buf(.7); d.add(x, clack(d, 1.5, 1.6, .9), .8); d.add(x, d.modes(.5, [[705, .5, .35], [1533, .4, .28], [2610, .3, .2]], .04), .5, .01); d.add(x, rattle(d, .12, 5, 1.2), .5, .16); d.add(x, clack(d, 1.2, .6), .9, .36); return d.seal(x, .0004, .06) }
+export function ammo(d: Dsp): Wave { const x = d.buf(.8); d.add(x, knock(d, 1.3), .8); for (let i = 0; i < 14; i++) d.add(x, casing(d, d.rand(.8, 1.5), .2), d.rand(.12, .4), .04 + d.r() * .4); d.add(x, clack(d, 1.3, .5), .9, .52); return d.seal(x, .0006, .05) }
+
+/** An odd tin: the key bites, a strip of lid curls round, the air goes in, and it is eaten. */
+export function tin(d: Dsp): Wave {
+  const x = d.buf(2.5); d.add(x, clack(d, 1, .9, 1.2), .6)
+  for (let k = 0, t = .16; k < 3; k++, t += .33) d.add(x, creak(d, .3, d.hz(170, 210) + k * 26, d.hz(230, 280) + k * 34, [[1240, .7, .03], [2380, 1, .03], [3710, .8, .022], [5200, .5, .015]], .22), .5, t)
+  d.add(x, d.env(d.sine(.09, glide(330, 720, .05)), .001, .06), .8, 1.17); d.add(x, d.env(d.band(d.white(.12), glide(900, 2600, .08), 1.5), .003, .08), .6, 1.16); d.add(x, d.modes(.3, [[1105, .6, .22], [1960, .5, .18], [3240, .4, .12]], .02), .5, 1.22)
+  for (let k = 0; k < 2; k++) { const g = d.env(d.sine(.12, path([0, 170], [.05, 290], [.12, 130])), .01, .12); d.add(x, g, .8, 1.62 + k * .26); d.add(x, d.env(d.band(d.white(.08), 700, 2), .01, .06), .4, 1.6 + k * .26) }
+  return d.seal(x, .0004, .08)
+}
+/** A tin's strength leaves you. */
+export function tinLost(d: Dsp): Wave { const x = d.modes(1.1, [[1105, .5, .9], [1960, .4, .6], [3240, .2, .3]], .01), y = d.env(d.sine(1, glide(220, 82, .8)), .03, 1); return d.seal(d.mix([x, .35], [y, .7], [d.env(d.low(d.pink(.9), glide(1800, 220, .8)), .02, .9), .6]), .002, .12) }
+
+/** The crane at work, two seconds that go round: motor, teeth, links over the drum. */
+export function hoist(d: Dsp): Wave {
+  const s = 2.2, x = d.buf(s), motor = d.pulses(s, t => 47 + 1.6 * Math.sin(t * 5.71), .12, .4); d.add(x, d.peak(d.low(d.ring(motor, [[94, 1, .05], [188, .8, .04], [410, .6, .03], [1180, .3, .02]]), 1900)), .6)
+  for (let t = .01; t < s - .1; t += .1) d.add(x, d.modes(.12, [[d.about(735, .05), .6, .08], [d.about(1620, .05), .6, .07], [d.about(2950, .05), .4, .04]]), d.rand(.3, .5), t); d.add(x, d.gain(d.bubbles(s, 34, 600, 2600, .1), .35), .4); return d.loop(d.drive(d.peak(x), 1.3), .15)
+}
+/** The crate breaks the surface: a heavy pull, water off all four sides. */
+export function crateUp(d: Dsp): Wave { const x = d.buf(2.6); d.add(x, splash(d, 1.5, 3), 1, .05); const pour = d.band(d.white(2.2), path([0, 900], [2.2, 2400]), .5); d.gain(pour, swell([0, 0], [.25, 1], [1, .5], [2.2, 0])); d.add(x, pour, .4, .15); d.add(x, d.gain(d.bubbles(2.2, t => 170 * Math.exp(-t) + 10, 300, 2400), t => Math.exp(-t * .9)), .5, .2); d.add(x, d.modes(.8, [[86, 1, .6], [173, .7, .5], [402, .4, .3]], .03), .8); return d.seal(x, .004, .25) }
+/** Things in it turn over while you wait: wood, chain, something that is not wood. */
+export function crateRoll(d: Dsp): Wave { const x = d.buf(2.1); for (let i = 0, t = 0; t < 1.75; i++) { d.add(x, knock(d, d.rand(.7, 1.6)), d.rand(.35, .8), t); if (i % 2) d.add(x, clack(d, d.rand(1, 1.9), 1, d.rand(.8, 1.2)), d.rand(.2, .5), t + .03); t += .1 + .14 * t / 1.7 + d.r() * .03 } return d.seal(x, .0006, .06) }
+/** The lid is off and there is something in it for you. */
+export function crateOffer(d: Dsp): Wave { const x = d.buf(1.8); d.add(x, creak(d, .4, 170, 330, BOARD, .4), .5); d.add(x, knock(d, 1.3), 1, .4); d.add(x, clack(d, 1.5, 1.2), .6, .46); d.add(x, d.modes(1.2, [[294, .6, 1], [441, .5, .9], [660, .4, .7], [1108, .2, .4]], .004), .4, .42); return d.seal(x, .002, .2) }
+/** Only something drowned: it sighs, and goes back down. */
+export function crateSunk(d: Dsp): Wave { const x = d.buf(3); d.add(x, d.env(d.pulses(1.4, glide(74, 41, 1.2), .6), .2, 1.6), .25); const y = d.ring(x, [[290, 1, .02], [690, .7, .016], [1900, .3, .01]]); d.peak(y, .5); d.add(y, splash(d, 1.4, 3), 1, .75); d.add(y, d.gain(d.bubbles(2, t => 60 * Math.exp(-t * .8), 130, 700, .2), t => Math.exp(-t * .8)), .7, .95); d.add(y, d.modes(1, [[233, .5, .9], [277, .5, .8]], .004), .35, .05); return d.seal(y, .004, .3) }
+
+/** Small and glowing: a wet finger on a glass rim. */
+export function glint(d: Dsp): Wave { const x = d.buf(1.5); for (const [f, v] of [[1318, .6], [1331, .5], [1980, .35], [2637, .2]]) { const s = d.sine(1.5, f); d.gain(s, swell([0, 0], [.18, 1], [.6, .5], [1.5, 0])); d.add(x, s, v) } d.add(x, d.gain(d.bubbles(1, 30, 1200, 3800, .1), t => Math.exp(-t * 2)), .3); return d.seal(x, .004, .15) }
+export function pickup(d: Dsp, id: 'fullcrate' | 'deadcalm' | 'doublescrip' | 'boards'): Wave {
+  const x = d.buf(2.4), chord = (notes: number[], when: number, fade: number, v: number) => { for (const n of notes) d.add(x, d.modes(fade * 1.1, [[n, .6, fade], [n * 2.76, .2, fade * .4]], .002), v / notes.length, when) }
+  if (id === 'fullcrate') { for (let i = 0; i < 30; i++) d.add(x, casing(d, d.rand(.8, 1.7), .25), d.rand(.15, .5), Math.pow(d.r(), .8) * .8); d.add(x, clack(d, 1.5, 1), 1, .85); d.add(x, clack(d, 1.3, 1.1), 1.1, 1.01); chord([196, 294], 0, 1.4, .9) }
+  if (id === 'doublescrip') { d.add(x, tokens(d, 22), .8); chord([392, 588], 0, 1, .6); chord([440, 660], .32, 1.3, .7) }
+  if (id === 'boards') { for (let i = 0; i < 6; i++) { d.add(x, hammer(d, i), .7 + i * .06, i * .17) } chord([165, 247], 0, 1.5, .9) }
+  if (id === 'deadcalm') {
+    // The sea breathes in, everything stops, and then they fall.
+    const pull = d.band(d.pink(.75), glide(180, 1500, .7), .9); d.gain(pull, t => Math.min(1, t / .72) ** 3 * clamp((.725 - t) / .005, 0, 1)); d.add(x, d.peak(pull), .9); const drop = d.env(d.sine(1.4, glide(74, 27, .7)), .004, 1.4); d.drive(drop, 2); d.add(x, drop, 1.2, .84); d.add(x, d.env(d.low(d.white(.8), glide(2600, 160, .5)), .002, .7), .5, .84); chord([110, 164.8], .84, 1.5, .8)
+  }
+  return d.seal(x, .002, .15)
+}
