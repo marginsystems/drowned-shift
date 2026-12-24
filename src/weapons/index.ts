@@ -172,7 +172,7 @@ export function createWeapons(ctx: Ctx): Arms {
 
   function add(id: WeaponId, root: THREE.Object3D) {
     const bare = root.clone(true)
-    for (const name of ['left', 'right']) bare.getObjectByName(name)?.removeFromParent()
+    for (const name of ['left', 'right', 'pinch']) bare.getObjectByName(name)?.removeFromParent()
     // The round that the hand brings has no hand here. What sits in the gun stays.
     if (id !== 'flare') bare.getObjectByName('shell')?.removeFromParent()
     plain.set(id, bare)

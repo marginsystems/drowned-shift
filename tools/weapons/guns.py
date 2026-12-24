@@ -103,6 +103,23 @@ def under(x, y, z, w, h=0.036, way=(-0.52, -0.46, 0.72), name='left'):
     return pivot(glove(name, o + Vector((-w - 0.022, -0.034, 0.064)), fingers, thumb, way), x, y, z)
 
 
+def pinch(x, y, z, r, roll=0.0, way=(-0.56, -0.44, 0.70)):
+    """The left hand with a round between the thumb and two fingers, the other two curled in. The round lies along z, its middle at (x, y, z), 2r thick.
+    The hand comes from the left, the thumb on top. `roll` turns it around the round: a quarter turn, and it comes from below."""
+    c, s = math.cos(roll), math.sin(roll)
+
+    def at(a, b, f):
+        return Vector((x + a * c - b * s, y + a * s + b * c, z + f))
+    q = r + 0.0088
+    fingers = [
+        [at(-0.052, -q - 0.026, 0.040), at(-0.028, -q - 0.031, 0.020), at(-0.009, -q - 0.017, 0.004), at(0.005, -q, -0.007)],
+        [at(-0.054, -q - 0.031, 0.060), at(-0.028, -q - 0.036, 0.038), at(-0.008, -q - 0.019, 0.022), at(0.006, -q, 0.012)],
+        [at(-0.058, -q - 0.036, 0.079), at(-0.031, -q - 0.044, 0.062), at(-0.013, -q - 0.027, 0.050), at(-0.022, -q - 0.008, 0.043)],
+        [at(-0.064, -q - 0.036, 0.096), at(-0.040, -q - 0.045, 0.083), at(-0.024, -q - 0.031, 0.072), at(-0.034, -q - 0.013, 0.064)]]
+    thumb = [at(-0.074, -0.022, 0.060), at(-0.050, 0.004, 0.040), at(-0.025, r + 0.0120, 0.020), at(-0.002, r + 0.0080, 0.001)]
+    return pivot(glove('pinch', at(-0.112, -0.052, 0.108), fingers, thumb, way), x, y, z)
+
+
 def around(name='left'):
     """The left hand over the right one, for a gun without anything to hold in front."""
     a0 = 0.247
@@ -165,7 +182,7 @@ def pump():
             box('dark', 0.0110, 0.0060, 0.0080, 0, -0.0100, -0.0140, r=0.002)]
     slide = [loft('wood', ribs, 22, 2.4, smooth=30), [box('steel', 0.0028, 0.0100, 0.1260, s * 0.0135, 0, -0.2450, r=0.0006) for s in (-1, 1)]]
     return (dict(body=join('body', body), pump=pivot(join('pump', slide), 0, 0, -0.38), shell=pivot(join('shell', shot_shell(-0.03, -0.12, -0.0450)), -0.03, -0.12, -0.08)),
-            dict(sight=(0, 0.0585, -0.1600), muzzle=(0, 0.030, -0.670), eject=(0.020, 0.026, -0.090)), dict(right=lambda: right(0.42), left=lambda: under(0, -0.0225, -0.3750, 0.0215)))
+            dict(sight=(0, 0.0585, -0.1600), muzzle=(0, 0.030, -0.670), eject=(0.020, 0.026, -0.090)), dict(right=lambda: right(0.42), left=lambda: under(0, -0.0225, -0.3750, 0.0215), pinch=lambda: pinch(-0.03, -0.12, -0.08, 0.0097, 1.45)))
 
 
 def carbine():
@@ -235,7 +252,7 @@ def lever():
     loop = wide(wire('steel', [(0, -0.0200, -0.0800), (0, -0.0400, -0.0745), (0, -0.0455, -0.0580), (0, -0.0440, -0.0340), (0, -0.0480, -0.0180), (0, -0.0680, -0.0010), (0, -0.0960, 0.0270), (0, -0.1050, 0.0460), (0, -0.1010, 0.0640), (0, -0.0860, 0.0700), (0, -0.0740, 0.0600)], 0.0032, 9), 1.8)
     hammer = plate('steel', [(-0.0060, 0.0180), (-0.0040, 0.0390), (0.0040, 0.0440), (0.0150, 0.0470), (0.0165, 0.0440), (0.0090, 0.0380), (0.0060, 0.0180)], 0.0085, r=0.0012)
     return (dict(body=join('body', body), lever=pivot(join('lever', loop), 0, -0.022, -0.075), hammer=pivot(join('hammer', hammer), 0, 0.026, 0.004), shell=pivot(join('shell', round_(-0.03, -0.12, -0.0400, 0.0060, 0.0580)), -0.03, -0.12, -0.06)),
-            dict(sight=(0, 0.0635, -0.1700), muzzle=(0, 0.030, -0.755), eject=(0.005, 0.050, -0.070)), dict(right=lambda: right(0.42, trig=(-0.018, -0.044)), left=lambda: under(0, -0.0165, -0.3000, 0.0190)))
+            dict(sight=(0, 0.0635, -0.1700), muzzle=(0, 0.030, -0.755), eject=(0.005, 0.050, -0.070)), dict(right=lambda: right(0.42, trig=(-0.018, -0.044)), left=lambda: under(0, -0.0165, -0.3000, 0.0190), pinch=lambda: pinch(-0.03, -0.12, -0.06, 0.0060, 0.35)))
 
 
 def lmg():

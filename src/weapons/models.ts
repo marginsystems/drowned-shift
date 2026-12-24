@@ -27,6 +27,8 @@ export async function loadModels(ctx: Ctx, ids: WeaponId[]): Promise<Models> {
     if (!g || !hands) return null
     g.name = id
     for (const grip of grips) { const h = node(hands, `${id}_${grip}`); if (!h) return null; h.name = grip; g.add(h) }
+    // The left hand with a round between the fingers, for the guns that are loaded one by one.
+    const pinch = node(hands, `${id}_pinch`); if (pinch) { pinch.name = 'pinch'; pinch.visible = false; g.add(pinch) }
     return g
   }
   return {

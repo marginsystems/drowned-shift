@@ -152,8 +152,22 @@ describe('in the hand', () => {
     const { w } = await armed(); expect(Object.keys(w.stats)).toHaveLength(8)
     for (const id in w.stats) { const s = w.stats[id], m = w.model(id); expect(m.getObjectByName('muzzle'), id).toBeDefined(); expect(m.getObjectByName('right')).toBeUndefined(); expect(new THREE.Box3().setFromObject(m).getSize(V(0, 0, 0)).length()).toBeGreaterThan(0.2); expect(Math.ceil(90 / (s.damage * s.pellets))).toBeLessThanOrEqual(4) }
   })
+  it('a shot in the middle of loading a round sends the left hand back from there, not in one frame', async () => {
+    for (const id of ['pump', 'lever'] as const) {
+      const { ctx, keys, run, w } = await armed(), step = () => { run(STEP); ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, r = GUNS[id].feel.reload
+      w.give(id); for (let i = 0; i < 90; i++) step()
+      const gun = ctx.scene.getObjectByName('gun in hand')!, left = gun.getObjectByName(id)!.getObjectByName('left')!, pinch = gun.getObjectByName(id)!.getObjectByName('pinch')!, rest = left.position.clone()
+      expect(left.visible && !pinch.visible).toBe(true)
+      w.slots[w.active]!.mag = 2; keys.tap('reload'); for (let i = Math.round((r.kind === 'single' ? r.open + r.each * 0.4 : 0) * 60); i > 0; i--) step()
+      expect(pinch.visible && !left.visible, id).toBe(true)
+      keys.tap('fire'); step(); expect(w.slots[w.active]!.mag).toBe(1); expect(left.visible && !pinch.visible).toBe(true)
+      const first = left.position.distanceTo(rest); expect(first, id).toBeGreaterThan(0.05)
+      step(); expect(left.position.distanceTo(rest)).toBeLessThan(first)
+      for (let i = 0; i < 90; i++) step(); expect(left.position.distanceTo(rest)).toBeLessThan(0.002)
+    }
+  })
   it('a hand never jumps while a reload goes from one stage to the next', () => {
-    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0]; MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return V(v[0], v[1], v[2]) }
+    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0]; MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, swap() {}, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return V(v[0], v[1], v[2]) }
     for (const [id, gun] of Object.entries(GUNS)) {
       const steps = gun.feel.reload.kind === 'single' ? [['open', 'each'], ['each', 'close']] : gun.feel.reload.rack ? [['out', 'in'], ['in', 'rack'], ['rack', 'end']] : [['out', 'in'], ['in', 'end']]
       for (const [a, b] of steps) expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)

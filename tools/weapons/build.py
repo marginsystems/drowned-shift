@@ -269,8 +269,13 @@ def hands():
         cycles(48)
         for m in bpy.data.materials:
             m.node_tree.links.new(m.node_tree.nodes['color'].outputs[0], m.node_tree.nodes['out'].inputs[0])
-        select(mine)
-        bpy.ops.object.bake(type='EMIT', target='VERTEX_COLORS')
+        # The hand that brings a round is never there together with the one it stands in for: neither throws shade on the other.
+        for some in ([o for o in mine if 'pinch' not in o.name], [o for o in mine if 'pinch' in o.name]):
+            for o in mine:
+                o.hide_render = o not in some
+            if some:
+                select(some)
+                bpy.ops.object.bake(type='EMIT', target='VERTEX_COLORS')
         for o in [o for o in meshes() if o not in mine and o not in done]:
             bpy.data.objects.remove(o, do_unlink=True)
         for o in mine:

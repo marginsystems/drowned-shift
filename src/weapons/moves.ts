@@ -12,7 +12,9 @@ export interface Now {
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
-export interface Frame { gun: Pose; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void }
+export interface Frame { gun: Pose; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+  /** Shows `other` in the place of `name`, or the other way round. A gun without `other` keeps `name`. */
+  swap(name: string, other: string, on: boolean): void }
 
 /** Through points in time, soft at each: key(t, [0, 0], [0.4, 1], [1, 0]). */
 export function key(t: number, ...at: [number, number][]): number {
@@ -25,32 +27,48 @@ const slam = (n: Now, long: number, open = 0.3) => n.since >= long ? 0 : n.since
 
 /** Tips the whole gun for a reload: how far, over the stages. */
 function tip(n: Now, f: Frame, to: Partial<Pose>) {
-  const k = n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.6, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0, 1], [0.25, 1], [1, 0]) : n.stage === 'none' ? 0 : 1
+  const k = n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.6, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0, 1], [n.empty && n.stage === 'end' ? 0.04 : 0.25, 1], [1, 0]) : n.stage === 'none' ? 0 : 1
   for (const c in to) f.gun[c as keyof Pose] += to[c as keyof Pose]! * k
 }
 
+/** While the left hand is away for the next magazine the gun does not hang in the air: the right hand turns its open side further to the eye
+ *  and back again, and it rocks a little. `from` in 'out' to `to` in 'in'; `share`: how much of that time lies in 'out'. */
+function alone(n: Now, f: Frame, from: number, to: number, share: number, size = 1) {
+  const u = n.stage === 'out' ? (n.part - from) / (1 - from) * share : n.stage === 'in' ? share + n.part / to * (1 - share) : 0
+  if (u <= 0 || u >= 1) return
+  const k = Math.sin(u * Math.PI) * size, rock = Math.sin(u * Math.PI * 2) * k
+  f.gun.rz -= 0.17 * k; f.gun.ry += 0.07 * k; f.gun.y += 0.012 * k; f.gun.x -= 0.006 * k; f.gun.rx += 0.06 * rock; f.gun.z += 0.008 * rock
+}
 /** A magazine that is pulled out by the left hand and pushed in again. `home` is where the left hand rests, `at` the magazine. */
 function magazine(n: Now, f: Frame, hand: [number, number, number], pull: [number, number, number]) {
   let gone = 0, reach = 0
   if (n.stage === 'out') { reach = key(n.part, [0, 0], [0.42, 1]); gone = key(n.part, [0.46, 0], [1, 1]) }
-  else if (n.stage === 'in') { reach = 1; gone = key(n.part, [0.1, 1], [0.8, 0.1], [0.9, 0.1], [1, 0]) }
+  else if (n.stage === 'in') { reach = 1; gone = key(n.part, [0, 1], [0.62, 0.2], [0.8, 0.09], [0.88, 0.09], [1, 0]) }
   else if (n.stage === 'rack') reach = key(n.part, [0, 1], [0.3, 0])
   else if (n.stage === 'end') reach = n.empty ? 0 : key(n.part, [0.1, 1], [0.8, 0])
   f.part('mag', pull[0] * gone, pull[1] * gone, pull[2] * gone, gone * 0.25)
   f.part('left', hand[0] * reach + pull[0] * gone, hand[1] * reach + pull[1] * gone, hand[2] * reach + pull[2] * gone, 0, 0, reach * -0.15)
+  alone(n, f, 0.6, 0.85, 0.2)
+  // The pull takes the gun along, and it comes down to meet the new one.
+  const down = n.stage === 'out' ? key(n.part, [0.4, 0], [0.56, 1], [0.8, 0]) : n.stage === 'in' ? key(n.part, [0.62, 0], [0.86, 0.8], [1, 0]) : 0
+  f.gun.y -= 0.011 * down; f.gun.rx -= 0.035 * down
   return reach
 }
 type Three = [number, number, number]
 /** Rounds put in one at a time by the left hand. `at`: from where it holds the gun to where it holds a round at the gate, and how it is turned
- *  there. `shell`: from the round's own place to the gate. `out`: from the gate to where the hand gets the next one. `push`: the last bit, home. */
-function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; out: Three; push: Three }) {
+ *  there. `shell`: from the round's own place to the gate. `out`: from the gate to where the hand gets the next one. `push`: the last bit, by the hand. `into`: the same for the round, all the way in. */
+function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; out: Three; push: Three; into: Three }) {
   let there = 0, away = 0, home = 0
   if (n.stage === 'open') { there = key(n.part, [0.05, 0], [1, 1]); away = there }
   else if (n.stage === 'each') { there = 1; away = key(n.part, [0, 1], [0.42, 0], [0.74, 0], [1, 1]); home = key(n.part, [0.42, 0], [0.62, 1], [0.8, 0]) }
   else if (n.stage === 'close') { there = key(n.part, [0, 1], [0.38, 0]); away = key(n.part, [0, 1], [0.4, 0]) }
-  const { hand, turn, shell, out, push } = at, go = (i: number) => out[i] * away + push[i] * home
+  const { hand, turn, shell, out, push, into } = at, go = (i: number) => out[i] * away + push[i] * home
   f.part('left', hand[0] * there + go(0), hand[1] * there + go(1), hand[2] * there + go(2), turn[0] * there, turn[1] * there, turn[2] * there)
-  f.hide('shell', !(n.stage === 'open' && n.part > 0.92 || n.stage === 'each' && n.part < 0.62)); f.part('shell', shell[0] + go(0), shell[1] + go(1), shell[2] + go(2))
+  // The hands change places out of the picture.
+  f.swap('left', 'pinch', n.stage === 'each'); f.part('pinch', shell[0] + go(0), shell[1] + go(1), shell[2] + go(2))
+  // The thumb pushes the round on, further than the hand goes. It stays in there when the thumb comes back, and is put away only once all of it is in.
+  const sunk = n.stage === 'each' ? key(n.part, [0.42, 0], [0.6, 1]) : 0, lies = (i: number) => shell[i] + out[i] * away + into[i] * sunk
+  f.hide('shell', !(n.stage === 'each' && n.part < 0.74)); f.part('shell', lies(0), lies(1), lies(2))
 }
 
 /** The right hand lets go of the grip and pulls the bolt. The gun rolls back for it, so that its right side comes into sight. */
@@ -70,7 +88,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   pump(n, f) {
     // Rolled over, so that the gate in its belly looks at the shooter.
     tip(n, f, { rz: -0.85, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
-    rounds(n, f, { hand: [-0.006, -0.0465, 0.289], turn: [0, -0.5, 0], shell: [0.03, 0.091, -0.012], out: [-0.07, -0.16, 0.05], push: [0, 0.012, -0.03] })
+    rounds(n, f, { hand: [-0.006, -0.0465, 0.289], turn: [0, -0.5, 0], shell: [0.03, 0.091, -0.012], out: [-0.07, -0.16, 0.05], push: [0, 0.012, -0.03], into: [0, 0.036, -0.052] })
     // Back hard, forward softer. The gun rocks with it. After a reload the hand has to be back on it first.
     const t = n.stage === 'close' ? (n.part - 0.36) / 0.64 : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / 0.36 : 2, k = key(t, [0, 0], [0.36, 1], [0.48, 1], [0.95, 0])
     f.part('pump', 0, 0, 0.088 * k); if (n.stage === 'none' || n.stage === 'close') f.part('left', 0, 0, 0.088 * k)
@@ -90,7 +108,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   },
   lever(n, f) {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
-    rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.14, -0.1, 0.05], push: [0.012, 0, -0.025] })
+    rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.15, -0.14, 0.05], push: [0.012, 0, -0.025], into: [0.0204, 0, -0.0425] })
     const t = n.stage === 'close' ? n.part : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / 0.4 : 2, k = key(t, [0, 0], [0.4, 1], [0.5, 1], [0.95, 0])
     f.part('lever', 0, 0, 0, 0.95 * k); f.part('right', 0, -0.045 * k, -0.045 * k, 0.4 * k); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : k * 0.2)
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
@@ -108,6 +126,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     const pull = n.stage === 'rack' ? key(n.part, [0.25, 0], [0.5, 1], [0.6, 1], [0.7, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075)
     if (n.stage === 'rack') { const k = key(n.part, [0, 0], [0.22, 1], [0.72, 1], [1, 0]); f.part('right', 0.035 * k, 0.055 * k, -0.1 * k + pull * 0.075) }
+    alone(n, f, 0.8, 0.45, 0.2, 0.75)
     if (n.stage === 'none' && n.since < 0.12) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
   },
   harpoon(n, f) {

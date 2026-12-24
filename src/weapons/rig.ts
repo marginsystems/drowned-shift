@@ -53,7 +53,7 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
   }
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
-const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right']
+const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right', 'pinch']
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -110,6 +110,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
     gun: extra,
     part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
     hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
+    swap(name, other, on) { const p = model?.parts.get(name), q = model?.parts.get(other); if (q) { q.hidden = !on; if (p) p.hidden = on } },
   }
 
   /** A point of the gun in the space of the camera, where it is seen: the gun has its own field of view, so its own coordinates would miss it. */
@@ -162,7 +163,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
       const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed
       for (const [name, p] of model.parts) {
-        const k = settle || QUICK.has(name) || p.hidden || !p.node.visible ? 1 : 1 - Math.exp(-32 * dt), v = p.now
+        // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
+        const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
       }
