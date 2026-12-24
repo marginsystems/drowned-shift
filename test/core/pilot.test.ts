@@ -27,7 +27,9 @@ function room({ help = false, tour = false } = {}) {
     zombies: { list, alive: 0, spawn: () => 1, ray(o: Vector3, d: Vector3) { return list.filter(z => new Vector3(z.position.x, 1.3, z.position.z).sub(o).cross(d).length() < 0.3).map(z => ({ id: z.id })) } },
   }
   const pilot = createPilot(ctx as unknown as Ctx, 5, { help, tour })
-  function run(seconds: number) {
+  /** held: something is in the way, and the player gets nowhere. */
+  function run(seconds: number, held = false) {
+    const here = player.position.clone()
     for (let i = 0; i < seconds / STEP; i++) {
       ctx.now += STEP
       const b = pilot.bot
@@ -35,6 +37,7 @@ function room({ help = false, tour = false } = {}) {
       log.turned = Math.max(log.turned, Math.abs(b.yaw)); player.yaw += b.yaw; player.pitch += b.pitch; b.yaw = b.pitch = 0
       const s = Math.sin(player.yaw), c = Math.cos(player.yaw), v = (b.held.has('sprint') ? 6 : 4) * STEP
       player.position.x += (b.move.x * c - b.move.y * s) * v; player.position.z += (-b.move.x * s - b.move.y * c) * v
+      if (held) player.position.copy(here)
       const near = player.position.distanceTo(wall.position) < 1.9
       rules.prompt = near ? { id: wall.id, kind: log.bought ? 'ammo' : 'weapon', label: '', cost: 500, can: rules.scrip >= 500, hold: 0 } : null
       if (b.tap.has('use') && near && rules.scrip >= 500) { rules.scrip -= 500; log.bought++; bus.emit('buy', { kind: 'weapon', id: 'lever', cost: 500, at: wall.position }) }
@@ -71,6 +74,10 @@ describe('the pilot', () => {
     const t = room(); t.rules.phase = 'rising'; t.ctx.world.ray = (() => ({ distance: 0.1 })) as never; t.world.path = (() => []) as never
     const z = t.drowned(1, 1); t.run(30); expect(t.player.position.length()).toBeLessThan(0.6); z.position.x += 0; t.player.position.x = -5; t.run(10)
     expect(t.pilot.report.stuck).toEqual([]); t.run(20); expect(t.pilot.report.stuck.length).toBe(1)
+  })
+  it('knows a wall from a fight', () => {
+    const wall = room(); wall.run(12, true); expect(wall.pilot.report.blocked.join()).toContain('wall-lever')
+    const fight = room(); fight.drowned(2, -2.5); fight.run(12, true); expect(fight.pilot.report.blocked).toEqual([]); expect(fight.log.shots).toBeGreaterThan(9)
   })
   it('tours the map', () => {
     const r = room({ tour: true }); r.run(6)

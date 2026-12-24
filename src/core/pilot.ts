@@ -245,7 +245,9 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     if (ctx.now - wasAt < 1) return
     if (was.distanceTo(player.position) < 0.2) {
       side = -side; bumpUntil = ctx.now + 0.45; bot.tap.add('jump')
-      if (++bumps >= 4 && goal) { note(report.blocked, `${goal.id} at ${round(player.position)}`); drop(20) }
+      // With one of them in the way it is a fight, and not a wall.
+      if (target && target.position.distanceTo(player.position) < 4) bumps = 0
+      else if (++bumps >= 4 && goal) { note(report.blocked, `${goal.id} at ${round(player.position)}`); drop(20) }
     } else bumps = 0
     was.copy(player.position); wasAt = ctx.now
   }

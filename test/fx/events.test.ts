@@ -33,6 +33,7 @@ describe('what answers an event', () => {
     const r = await room(), lamps = r.lamps.length
     r.bus.emit('blast', { at: at(0, 0.6, -5), radius: 3.5, weapon: 'flare' }); r.run(0.05)
     expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(50); expect(r.marks()).toBeGreaterThan(0)
-    r.run(5); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeLessThan(0.01); expect(r.lamps.length).toBe(lamps)
+    r.run(2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(2) // the fire on the floor
+    r.run(3); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeLessThan(0.01); expect(r.lamps.length).toBe(lamps)
   })
 })

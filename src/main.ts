@@ -4,6 +4,7 @@ import { STEP, type Ctx, type Part, type Screen } from './contract.ts'
 import { createAssets } from './core/assets.ts'
 import { createBus } from './core/bus.ts'
 import { createClock } from './core/clock.ts'
+import { createDrift } from './core/drift.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
@@ -51,7 +52,7 @@ const named: [string, Part][] = [
   ['zombies', (ctx.zombies = createZombies(ctx))], ['rules', (ctx.rules = createRules(ctx))], ['stations', (ctx.stations = createStations(ctx))],
   ['fx', (ctx.fx = createFx(ctx))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
 ]
-const parts = named.map(([, p]) => p)
+const parts = named.map(([, p]) => p), drift = createDrift(ctx)
 Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
 
 // ---------------------------------------------------------------- screens
@@ -145,6 +146,7 @@ function frame(dt: number, draw = true) {
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
   for (const [name, p] of named) try { p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
+  if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
   if (stale) resize()
   renderer.info.reset()

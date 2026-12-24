@@ -28,6 +28,25 @@ function lump(seed: number, flat: number) {
   return g
 }
 
+/** Turned on a lathe: how far out, how high, and which colour from there on up. One of them may fly by a hand's breadth from the eye. */
+type Line = readonly (readonly [out: number, up: number, color: number])[]
+const YELLOW = 0xc79a4b, RED = 0x8d2015, SOOT = 0x17110d
+const BRASS: Line = [[0, -0.0115, YELLOW], [0.0058, -0.012, YELLOW], [0.0058, -0.0108, YELLOW], [0.0047, -0.0104, YELLOW], [0.0054, -0.009, YELLOW], [0.0052, 0.005, YELLOW], [0.004, 0.0085, YELLOW], [0.004, 0.012, YELLOW], [0.0033, 0.012, SOOT], [0.0033, 0.002, SOOT]]
+const SHELL: Line = [[0, -0.0305, YELLOW], [0.0119, -0.031, YELLOW], [0.0119, -0.0292, YELLOW], [0.0106, -0.0288, YELLOW], [0.0106, -0.0135, YELLOW], [0.0102, -0.0133, RED], [0.0102, 0.031, RED], [0.0088, 0.031, SOOT], [0.0086, 0.004, SOOT]]
+function turned(line: Line) {
+  // Every ring stands there twice, once for the band below and once for the one above, so that edges and colours are sharp.
+  const sides = 10, at: number[] = [], tint: number[] = [], index: number[] = [], c = new THREE.Color()
+  for (let i = 1; i < line.length; i++) for (const k of [i - 1, i]) for (let j = 0; j <= sides; j++) {
+    const a = (j / sides) * Math.PI * 2, [r, y] = line[k]!; c.set(line[i]![2])
+    at.push(Math.cos(a) * r, y, Math.sin(a) * r); tint.push(c.r, c.g, c.b)
+    if (k === i - 1 && j < sides) { const o = (i - 1) * 2 * (sides + 1) + j, up = o + sides + 1; index.push(o, up, o + 1, o + 1, up, up + 1) }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(index)
+  g.computeVertexNormals()
+  return g
+}
+
 export function createDebris(room: Record<Bit, number>): Debris {
   const total = Object.values(room).reduce((a, b) => a + b, 0)
   const at = new Float32Array(total * 3), was = new Float32Array(total * 3), speed = new Float32Array(total * 3)
@@ -44,9 +63,8 @@ export function createDebris(room: Record<Bit, number>): Debris {
     kinds[name] = { mesh, next: 0, from, room: room[name], bounce, radius }
   }
   let o = 0
-  const tube = (r: number, h: number) => new THREE.CylinderGeometry(r, r * 0.97, h, 8, 1)
-  make('brass', tube(0.0055, 0.024), new THREE.MeshStandardMaterial({ color: 0xc79a4b, metalness: 1, roughness: 0.32 }), o, 0.006, 0.42); o += room.brass
-  make('shell', tube(0.0105, 0.062), new THREE.MeshStandardMaterial({ color: 0x8d2a1d, metalness: 0, roughness: 0.55 }), o, 0.011, 0.3); o += room.shell
+  make('brass', turned(BRASS), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.32 }), o, 0.006, 0.42); o += room.brass
+  make('shell', turned(SHELL), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42 }), o, 0.011, 0.3); o += room.shell
   make('plank', new THREE.BoxGeometry(0.035, 0.014, 0.16), new THREE.MeshStandardMaterial({ color: 0x6d5a43, metalness: 0, roughness: 0.95 }), o, 0.012, 0.25); o += room.plank
   make('gib', lump(1.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x3a120f, metalness: 0, roughness: 0.5 }), o, 0.6, 0.12); o += room.gib
   make('bone', new THREE.CapsuleGeometry(0.28, 1.6, 2, 6), new THREE.MeshStandardMaterial({ color: 0x9a8f78, metalness: 0, roughness: 0.6 }), o, 0.3, 0.2)
