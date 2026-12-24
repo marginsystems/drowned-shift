@@ -33,7 +33,7 @@ export const freeAt = (kind: DoorKind, k: number, size: { w: number; h: number }
 /** The world names its doors after what they are: freezer-door, dock-shutter, net-gate. */
 export const kindOf = (d: DoorSpot): DoorKind => { const s = `${d.id} ${d.label}`.toLowerCase(); return /shutter/.test(s) ? 'shutter' : /freez|cold/.test(s) ? 'freezer' : /\bnet\b/.test(s) ? 'net' : 'shutter' }
 
-interface Leaf { kind: DoorKind; group: THREE.Group; set(k: number, t: number): void }
+interface Leaf { kind: DoorKind; group: THREE.Object3D; set(k: number, t: number): void }
 interface Door { spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; tag: THREE.Object3D; burst: number }
 export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
 
@@ -64,11 +64,11 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
     frame.box('paint', 0.03, 0.44, 0.42, { at: [s * (w / 2 + 0.13), h + 0.2, z + 0.21], color: dark, bevel: 0.006 })
   }
   const hood = 0.4
-  frame.box('paint', w + 0.24, 0.012, hood, { at: [0, h + 0.4, z + hood / 2], color: green, rust: 0.3 }).box('paint', w + 0.24, 0.3, 0.012, { at: [0, h + 0.26, z + hood], color: green, rust: 0.3 })
+  frame.box('paint', w + 0.24, 0.012, hood, { at: [0, h + 0.4, z + hood / 2], color: green, rust: 0.14 }).box('paint', w + 0.24, 0.3, 0.012, { at: [0, h + 0.26, z + hood], color: green, rust: 0.14 })
   frame.box('paint', w + 0.24, 0.1, 0.012, { at: [0, h + 0.07, z + hood - 0.045], rot: [0.75, 0, 0], color: green, shade: 0.8 }).box('paint', w + 0.24, 0.012, 0.2, { at: [0, h + 0.035, z + hood - 0.17], color: green, shade: 0.5 })
   frame.rod('steel', 0.12, w + 0.2, { at: [0, h + 0.2, z + 0.17], rot: [0, 0, Math.PI / 2], shade: 0.5 })
   frame.rod('steel', 0.1, 0.03, { at: [w / 2 + 0.17, h + 0.2, z + 0.2], rot: [0, 0, Math.PI / 2], seg: 20 })
-  root.add(frame.mesh(look.mats, 'shutter'))
+  root.add(frame.mesh(look, 'shutter'))
   // The curtain: rows of points down the slats. Rows above the opening are wound onto the drum inside the box.
   const pitch = 0.095, slats = Math.ceil(h / pitch) + 1, prof: V3[] = [[0, 0, 0], [0.012, 0.016, 0.8], [0.045, 0.024, 0], [0.078, 0.016, -0.8], [0.09, 0, 0]]
   const kit = { p: [] as number[], n: [] as number[], uv: [] as number[], i: [] as number[], c: [] as number[] }, xs = 5, c = new THREE.Color(green)
@@ -79,18 +79,17 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
       if (x && (s || r)) { const q = kit.p.length / 3 - 1; kit.i.push(q - 1 - xs, q - xs, q, q - 1 - xs, q, q - 1) }
     }
   })
-  const k2 = new Kit(); k2.add('paint', kit, { rust: 0.34 })
-  const g = k2.geometry('paint')!, rest = Float32Array.from(g.getAttribute('position').array), at = g.getAttribute('position') as THREE.BufferAttribute
+  const k2 = new Kit(); k2.add('paint', kit, { rust: 0.16 })
+  const g = k2.geometry(), rest = Float32Array.from(g.getAttribute('position').array), at = g.getAttribute('position') as THREE.BufferAttribute
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h / 2, z), h)
-  const both = (look.mats.paint as THREE.MeshStandardMaterial).clone(); both.onBeforeCompile = look.mats.paint.onBeforeCompile; both.customProgramCacheKey = look.mats.paint.customProgramCacheKey; both.side = THREE.DoubleSide; both.name = 'stations:curtain'
-  const curtain = new THREE.Mesh(g, both); curtain.castShadow = curtain.receiveShadow = true; root.add(curtain)
+  const curtain = new THREE.Mesh(g, look.own('curtain', { side: THREE.DoubleSide })); curtain.castShadow = curtain.receiveShadow = true; root.add(curtain)
   const bar = new Kit()
-  bar.box('steel', w + 0.08, 0.09, 0.035, { at: [0, 0.045, z + 0.055] }).box('steel', w + 0.08, 0.02, 0.06, { at: [0, 0.01, z + 0.055], color: 0x15171a })
+  bar.box('steel', w + 0.08, 0.09, 0.035, { at: [0, 0.045, z + 0.055] }).box('plain', w + 0.08, 0.02, 0.06, { at: [0, 0.01, z + 0.055], color: 0x101213, rough: 0.7 })
   for (const s of [-1, 1]) bar.add('steel', pipe([[s * 0.5 - 0.07, 0.05, z + 0.07], [s * 0.5 - 0.06, 0.06, z + 0.13], [s * 0.5 + 0.06, 0.06, z + 0.13], [s * 0.5 + 0.07, 0.05, z + 0.07]], 0.008, 6), {})
-  const group = bar.mesh(look.mats, 'shutter-bar'); root.add(group)
+  const group = bar.mesh(look, 'shutter-bar'); root.add(group)
   // The hand chain at the side runs while the curtain does.
   const link = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 5, 12, true), one = new Kit(); one.add('steel', link)
-  const loop = 1.75, step = 0.0265, many = Math.floor(loop * 2 / step / 2) * 2, chain = new THREE.InstancedMesh(one.geometry('steel')!, look.mats.steel, many)
+  const loop = 1.75, step = 0.0265, many = Math.floor(loop * 2 / step / 2) * 2, chain = new THREE.InstancedMesh(one.geometry(), look.own('hand-chain'), many)
   chain.castShadow = true; chain.frustumCulled = false; root.add(chain)
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1), cx = w / 2 + 0.2, top = h + 0.2, cz = z + 0.2
   const run = (d: number, t: number) => {
@@ -123,10 +122,10 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   for (const s of [-1, 1]) rail.box('steel', 0.03, 0.14, 0.12, { at: [side * run / 2 + s * (W + run + 0.08) / 2, ry, z + 0.09], color: 0x9b7a2c })
   rail.box('steel', 0.06, 0.09, 0.1, { at: [side * (W / 2 + 0.02), 0.045, z + 0.09], shade: 0.7 })
   // The rubber seal round the opening.
-  for (const s of [-1, 1]) rail.box('steel', 0.05, H, 0.045, { at: [s * (w / 2 + 0.045), H / 2, z + 0.022], color: 0x17191b })
-  rail.box('steel', w + 0.14, 0.05, 0.045, { at: [0, h + 0.045, z + 0.022], color: 0x17191b })
-  root.add(rail.mesh(look.mats, 'freezer-rail'))
-  leaf.box('paint', W, H, D, { at: [0, H / 2 + 0.02, 0], color: white, bevel: 0.028, rust: 0.12 })
+  for (const s of [-1, 1]) rail.box('plain', 0.05, H, 0.045, { at: [s * (w / 2 + 0.045), H / 2, z + 0.022], color: 0x101213, rough: 0.7 })
+  rail.box('plain', w + 0.14, 0.05, 0.045, { at: [0, h + 0.045, z + 0.022], color: 0x101213, rough: 0.7 })
+  root.add(rail.mesh(look, 'freezer-rail'))
+  leaf.box('paint', W, H, D, { at: [0, H / 2 + 0.02, 0], color: white, bevel: 0.028, rust: 0.025 })
   for (const s of [-1, 1]) leaf.box('steel', 0.09, H - 0.02, 0.006, { at: [s * (W / 2 - 0.05), H / 2 + 0.02, D / 2 + 0.002] })
   for (const y of [0.07, H * 0.5, H - 0.03]) leaf.box('steel', W - 0.04, 0.09, 0.006, { at: [0, y, D / 2 + 0.004] })
   for (const s of [-1, 1]) for (let y = 0.12; y < H; y += 0.21) leaf.bolt(s * (W / 2 - 0.05), y, D / 2 + 0.006, 0.008)
@@ -148,11 +147,10 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
     }
   })
   leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, D / 2 + 0.0085] })
-  const ice = new Kit(), blank = look.sheet.picture('white', 16, 16, (g, a, b) => { g.fillStyle = '#fff'; g.fillRect(-2, -2, a + 4, b + 4) })
-  const lump = (g: Geo): Geo => { for (let i = 0; i < g.uv.length; i += 2) { g.uv[i] = (blank.u0 + blank.u1) / 2; g.uv[i + 1] = (blank.v0 + blank.v1) / 2 } return g }
-  for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('sign', lump(lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6)), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2 }) }
-  for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('sign', lump(lathe([[r, 0], [r * 0.8, r * 0.3], [r * 0.3, r * 0.5], [0, r * 0.55]], 7)), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2 }) }
-  const group = leaf.mesh(look.mats, 'freezer'), handle = lever.mesh(look.mats, 'freezer-lever'), cold = ice.mesh(look.mats, 'freezer-ice')
+  const ice = new Kit()
+  for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
+  for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('plain', lathe([[r, 0], [r * 0.8, r * 0.3], [r * 0.3, r * 0.5], [0, r * 0.55]], 7), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2, rough: 0.18 }) }
+  const group = leaf.mesh(look, 'freezer'), handle = lever.mesh(look, 'freezer-lever'), cold = ice.mesh(look, 'freezer-ice')
   handle.position.set(-side * (W / 2 - 0.2), 1.05, D / 2 + 0.012)
   group.add(handle, cold); root.add(group)
   return {
@@ -172,12 +170,12 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
     frame.box('steel', 0.1, h + 0.42, 0.1, { at: [s * (w / 2 + 0.07), h / 2 + 0.21, zc], color: rust, bevel: 0.008 }).box('steel', 0.2, 0.012, 0.2, { at: [s * (w / 2 + 0.07), 0.006, zc] })
     for (const x of [-0.07, 0.07]) frame.bolt(s * (w / 2 + 0.07) + x, 0.012, zc + 0.07, 0.012, { rot: [0, 0, 0] })
   }
-  frame.rod('steel', 0.035, w + 0.3, { at: [0, h + 0.3, zc], rot: [0, 0, Math.PI / 2] }); root.add(frame.mesh(look.mats, 'net-frame'))
+  frame.rod('steel', 0.035, w + 0.3, { at: [0, h + 0.3, zc], rot: [0, 0, Math.PI / 2] }); root.add(frame.mesh(look, 'net-frame'))
   const drum = new Kit()
   drum.rod('steel', 0.075, w * 0.5, { rot: [0, 0, Math.PI / 2] }); for (const s of [-1, 1]) drum.rod('steel', 0.13, 0.012, { at: [s * w * 0.25, 0, 0], rot: [0, 0, Math.PI / 2], seg: 20 })
   for (let i = 0; i < 9; i++) drum.add('steel', lathe([[0.078, -0.014], [0.094, 0], [0.078, 0.014]], 14), { at: [(i / 8 - 0.5) * w * 0.44, 0, 0], rot: [0, 0, Math.PI / 2], color: 0x8a7a55 })
   const crank = new Kit(); crank.rod('steel', 0.16, 0.03, { rot: [0, 0, Math.PI / 2], seg: 24, shade: 0.8 }).box('steel', 0.016, 0.34, 0.035, { at: [0.03, 0.12, 0] }).rod('wood', 0.018, 0.13, { at: [0.1, 0.27, 0], rot: [0, 0, Math.PI / 2], seg: 8 })
-  const roll = drum.mesh(look.mats, 'net-drum'), wheel = crank.mesh(look.mats, 'net-crank'); roll.position.set(0, h + 0.3, zc); wheel.position.set(w / 2 + 0.2, h - 0.75 > 1.4 ? 1.35 : h * 0.55, zc); root.add(roll, wheel)
+  const roll = drum.mesh(look, 'net-drum'), wheel = crank.mesh(look, 'net-crank'); roll.position.set(0, h + 0.3, zc); wheel.position.set(w / 2 + 0.2, h - 0.75 > 1.4 ? 1.35 : h * 0.55, zc); root.add(roll, wheel)
   const tile = 256, rope = typeof document === 'undefined' ? null : document.createElement('canvas')
   if (rope) {
     rope.width = rope.height = tile; const g = rope.getContext('2d')!
@@ -194,14 +192,14 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
   const bar = new Kit()
   bar.rod('steel', 0.03, w - 0.02, { rot: [0, 0, Math.PI / 2] })
   for (let i = 0; i < 6; i++) bar.add('steel', lathe([[0, -0.05], [0.05, -0.04], [0.055, 0.04], [0, 0.05]], 10), { at: [(i / 5 - 0.5) * (w - 0.3), 0, 0], rot: [0, 0, Math.PI / 2], color: 0x5d6468 })
-  const group = bar.mesh(look.mats, 'net-bar'); group.position.z = zc; root.add(group)
+  const group = bar.mesh(look, 'net-bar'); group.position.z = zc; root.add(group)
   // Cork floats, caught in the mesh. They ride on it.
   const cork = new Kit(); cork.add('wood', lathe([[0, -0.055], [0.03, -0.045], [0.046, 0], [0.03, 0.045], [0, 0.055]], 10), { rot: [0, 0, 1.3] })
-  const corks = new THREE.InstancedMesh(cork.geometry('wood')!, look.mats.wood, 7), m = new THREE.Matrix4(); corks.castShadow = true; corks.frustumCulled = false; root.add(corks)
+  const corks = new THREE.InstancedMesh(cork.geometry(), look.own('corks'), 7), m = new THREE.Matrix4(); corks.castShadow = true; corks.frustumCulled = false; root.add(corks)
   for (let i = 0; i < 7; i++) corks.setColorAt(i, new THREE.Color([0xd2602a, 0xd8b04a, 0xb9b2a0][i % 3]))
   // Two wires from the drum to the foot rope.
   const wire = new Kit(); for (const s of [-1, 1]) wire.rod('steel', 0.006, 1, { at: [s * w * 0.3, -0.5, 0], seg: 5, shade: 0.6 })
-  const lines = wire.mesh(look.mats, 'net-wire'); lines.position.set(0, h + 0.24, zc + 0.03); root.add(lines)
+  const lines = wire.mesh(look, 'net-wire'); lines.position.set(0, h + 0.24, zc + 0.03); root.add(lines)
   return {
     kind: 'net', group,
     set(k, t) {
@@ -237,8 +235,8 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
       const px = 0.72 * s
       tag.box('wood', 0.4, 0.22, 0.014, { at: [px, lift - 0.02, pz + s * 0.006], rot: [0, 0, -0.05 * s], color: 0x8a8478 }).add('sign', picture(0.37, 0.185, pic.price), { at: [px, lift - 0.02, pz + s * 0.0145], rot: [0, ry, -0.05] })
     }
-    root.add(name.mesh(look.mats, 'door-sign')); const price = tag.mesh(look.mats, 'door-price'); root.add(price)
-    show(ctx, root)
+    root.add(name.mesh(look, 'door-sign')); const price = tag.mesh(look, 'door-price'); root.add(price)
+    show(look, root)
     leaf.set(0, 0)
     doors.set(spot.id, { spot, kind, leaf, since: -1, k: 0, was: 0, told: false, tag: price, burst: 0 })
   }

@@ -64,7 +64,7 @@ export function particleSheet() {
     (x, y) => { const r = Math.hypot(x, y); return white(Math.exp(-Math.pow((r - 0.78) * 11, 2)) * (0.6 + 0.4 * noise(x * 5 + 6, y * 5 + 6, 2)) + Math.exp(-Math.pow((r - 0.5) * 14, 2)) * 0.35) },
     puff(51, 0.2), chip(17, 3),
     (x, y) => { const r = Math.hypot(x, y), n = cloud(x * 3 + 4, y * 3 + 4, 71); return white(ease(0.55, 0.42, r + (n - 0.5) * 0.9), 0.5 + 0.5 * n) },
-    (x, y) => white(ease(0.9, 0.1, Math.hypot(x, y)) * ease(0.35, 0.6, cloud(x * 5 + 2, y * 5 + 2, 91))),
+    (x, y) => { const n = cloud(x * 2.6 + 2, y * 1.9 + 2, 91); return white(ease(0.95, 0.05, Math.hypot(x, y) + (n - 0.5) * 0.7) * ease(0.18, 0.8, n)) },
   ], true)
 }
 

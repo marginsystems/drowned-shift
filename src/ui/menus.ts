@@ -108,7 +108,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   function step(by: number) {
     const node = page === 'none' ? null : pages[page]; if (!node) return
     const all = stops(node), at = all.indexOf(document.activeElement as HTMLElement)
-    all[at < 0 ? 0 : (at + by + all.length) % all.length]?.focus()
+    aim(all[at < 0 ? 0 : (at + by + all.length) % all.length])
   }
   function change(by: number) {
     const at = document.activeElement
@@ -118,7 +118,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     else { const all = [...at.closest('.choice')!.querySelectorAll('input')], to = all[Math.min(all.length - 1, Math.max(0, all.indexOf(at) + by))]; if (to !== at) { to.focus(); to.click() } }
   }
   function leave() { if (page === 'settings' || page === 'controls') open(back) }
-  function press() { const at = document.activeElement; if (at instanceof HTMLElement && root.contains(at)) at.click() }
+  // Before the first click into the arcade's frame nothing has the focus. The pad then means the main button.
+  function press() { const at = document.activeElement; if (at instanceof HTMLElement && root.contains(at)) at.click(); else if (page !== 'none') pages[page].querySelector<HTMLElement>('.main')?.click() }
   const byKeys = (on: boolean) => { document.documentElement.classList.toggle('keys', on) }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return

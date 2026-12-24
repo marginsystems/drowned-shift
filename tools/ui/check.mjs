@@ -109,6 +109,22 @@ const steps = [
       await page.close()
     }
   },
+  async function pad() {
+    // The game itself with nothing but a gamepad: into the settings, one of them changed, back, a walk, the pause and on.
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 30 }), until = (what, f) => page.waitForFunction(f, null, { timeout: 8000, polling: 30 }).catch(() => bad.push('gamepad: ' + what))
+    page.on('pageerror', e => bad.push(e.message)); await page.addInitScript(() => { window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; navigator.getGamepads = () => [window.pad] })
+    const hold = (i, down) => page.evaluate(([i, down]) => { Object.assign(window.pad.buttons[i], { pressed: down, value: Number(down) }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }, [i, down]), tap = async (...all) => { for (const i of all) { await hold(i, true); await hold(i, false) } }
+    const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, RIGHT = 15
+    await page.goto(server.resolvedUrls.local[0]); await on('menu'); await tap(DOWN, A); await until('the settings open', () => document.querySelector('.menus').dataset.page === 'settings')
+    const range = () => page.evaluate(() => { const at = document.activeElement; return at.type === 'range' ? Number(at.value) : null }); for (let i = 0; i < 12 && await range() === null; i++) await tap(DOWN)
+    const was = await range(); await page.evaluate(() => { const at = document.activeElement; if (Number(at.value) >= Number(at.max)) { at.value = at.min; at.dispatchEvent(new Event('input', { bubbles: true })) } }); const low = await range(), kept = await page.evaluate(() => JSON.stringify(__shift.ctx.settings)); await tap(RIGHT)
+    if (was === null || !(await range() > low)) bad.push('gamepad: a slider does not move'); if (kept === await page.evaluate(() => JSON.stringify(__shift.ctx.settings))) bad.push('gamepad: the slider changes no setting')
+    await tap(B); await until('back to the menu', () => document.querySelector('.menus').dataset.page === 'menu'); await tap(UP, A); await on('play')
+    await page.evaluate(() => { window.pad.axes[1] = -1 }); await until('the stick walks', () => __shift.ctx.input.move.y > 0.9 && __shift.ctx.input.device === 'pad'); await page.evaluate(() => { window.pad.axes[1] = 0 })
+    await tap(START); await on('pause'); await tap(B); await on('play'); await tap(START); await on('pause')
+    // Nothing has the focus, as in a frame that nobody has clicked into: A still goes on.
+    await page.evaluate(() => { document.hasFocus = () => false; document.activeElement.blur() }); await tap(A); await on('play'); await page.close()
+  },
   async function real() {
     // The game itself, not the pretend one: a phone starts it, walks, pauses, goes on and is turned.
     const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 50 })

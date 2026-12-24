@@ -13,8 +13,8 @@ export interface Result { tide: number; kills: number; headshots: number; scrip:
 
 export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
 export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4
-/** Scrip that comes in within this time is one note: a shotgun pays eight times in one frame. */
-const TOGETHER = 0.09
+/** Scrip that comes within this time is one number that grows. Shorter, and a fast gun writes its numbers on top of each other: they need this long to drift clear. */
+export const TOGETHER = 0.6
 const RANK = { hit: 0, head: 1, kill: 2 } as const
 const GONE = 1e9
 
@@ -31,6 +31,8 @@ export function bearing(x: number, z: number, px: number, pz: number, yaw: numbe
 export function createModel(ctx: Ctx) {
   const hud = {
     health: 0, maxHealth: 100,
+    /** On the floor, for good or until Second Wind has done its work: nothing to aim at and nothing to buy. */
+    down: false,
     /** null when the hands are empty. */
     weapon: null as string | null, mag: 0, reserve: 0, magSize: 0, other: null as string | null, reload: 0,
     scrip: 0, tide: 0, rising: false, left: 0,
@@ -39,7 +41,7 @@ export function createModel(ctx: Ctx) {
     /** Seconds until the next tide, null when nobody has said. */
     slack: null as number | null,
     /** What is special about this tide, or in slack water about the next. Empty when nothing is. */
-    special: '',
+    special: '', specialMore: '',
     /** The run is lost, and the simulation goes on for a moment. */
     over: false,
     spread: 0, aiming: 0,
@@ -54,7 +56,7 @@ export function createModel(ctx: Ctx) {
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
   const rows: Row[] = []
   let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
-  let nextGain = 0, version = 0
+  let nextGain = 0, version = 0, told = ''
   let result: Result | null = null
 
   function clear() {
@@ -62,7 +64,7 @@ export function createModel(ctx: Ctx) {
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
     rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = 0
-    seenRising = false; begun = ends = null; result = null; version++
+    seenRising = false; begun = ends = null; result = null; told = ''; version++
   }
   function mark(kind: MarkKind) {
     // One shot can be a hit and a kill: the stronger one stays, whichever comes first.
@@ -72,8 +74,7 @@ export function createModel(ctx: Ctx) {
   function news(head: string, more: string) { hud.news = head; hud.newsMore = more; hud.newsAge = 0 }
   function gain(amount: number) {
     if (!amount) return
-    const last = gains[(nextGain + gains.length - 1) % gains.length]
-    if (last.age < TOGETHER && Math.sign(last.amount) === Math.sign(amount)) { last.amount += amount; return }
+    for (const g of gains) if (g.age < TOGETHER && Math.sign(g.amount) === Math.sign(amount)) { g.amount += amount; return }
     const g = gains[nextGain]; nextGain = (nextGain + 1) % gains.length; g.age = 0; g.amount = amount
   }
   function hurt(e: Events['player:hurt']) {
@@ -115,7 +116,7 @@ export function createModel(ctx: Ctx) {
   function update(dt: number) {
     const { player, weapons, rules } = ctx
     punch()
-    hud.health = Math.max(0, player.health); hud.maxHealth = Math.max(1, player.maxHealth)
+    hud.health = Math.max(0, player.health); hud.maxHealth = Math.max(1, player.maxHealth); hud.down = player.health <= 0
     const slot = weapons.slots[weapons.active] ?? null
     if (slot) {
       const stats = weapons.stats[slot.id]
@@ -133,9 +134,11 @@ export function createModel(ctx: Ctx) {
       hud.level = hud.slack === null || !slackFor ? 0 : 1 - Math.min(1, hud.slack / slackFor)
     }
     const special = rules.special ? SPECIALS[rules.special] : undefined
-    hud.special = !special ? '' : hud.rising ? special.now : special.soon
+    hud.special = special ? special.name : ''; hud.specialMore = !special ? '' : hud.rising ? special.now : special.soon
+    // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge.
+    if (hud.specialMore !== told) { told = hud.specialMore; if (special) news(hud.special, told) }
     hud.over = result !== null
-    const p = rules.prompt
+    const p = hud.down ? null : rules.prompt
     hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
     hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
 

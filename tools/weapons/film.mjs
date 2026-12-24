@@ -9,7 +9,7 @@ const server = await createServer({ server: { port: 5213 }, logLevel: 'warn' });
 const browser = await launch(), bad = []
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } }); watch(page, bad)
-  await page.goto('http://localhost:5213/dev/player.html?hold'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
+  await page.goto(server.resolvedUrls.local[0] + 'dev/player.html?hold'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
   for (const id of only.length ? only : await page.evaluate(() => Object.keys(window.dev.ctx.weapons.stats))) {
     const steps = await page.evaluate(id => {
       const { dev } = window, w = dev.ctx.weapons, all = w.stats[id].reload * 60

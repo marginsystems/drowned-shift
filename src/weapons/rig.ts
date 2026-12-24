@@ -44,7 +44,9 @@ export interface Model {
 export function assemble(root: THREE.Object3D, hold: Hold): Model {
   const parts: Model['parts'] = new Map()
   for (const name of PARTS) {
-    const node = root.getObjectByName(name)
+    // Below the gun only: its own name is its id, and the lever rifle and the pump gun share theirs with the part that moves.
+    let node: THREE.Object3D | undefined
+    for (const c of root.children) node ??= c.getObjectByName(name)
     if (node) parts.set(name, { node, home: node.position.clone(), turn: node.rotation.clone(), now: [0, 0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0, 0], hidden: false })
   }
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
@@ -165,7 +167,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
-      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle))
+      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 
     /** Where the muzzle or the ejection port is seen, as a point of the world. */

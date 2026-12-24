@@ -1,6 +1,7 @@
 // Where a station stands. Every station is built with its front to +z, its foot at y 0 and the wall behind it at z 0.
 import * as THREE from 'three'
-import type { Ctx, Spot, World } from '../contract.ts'
+import type { Spot, World } from '../contract.ts'
+import type { Look } from './materials.ts'
 
 /** One kind of station. step runs with the simulation, frame draws the time t between two steps. */
 export interface Station {
@@ -35,5 +36,5 @@ export function clearance(world: World, spot: Spot, at: readonly [number, number
   dir.set(way[0] * c + way[2] * s, way[1], -way[0] * s + way[2] * c)
   return world.ray(from, dir, max)?.distance ?? max
 }
-/** Bounce light for a whole station, and the end of it. */
-export function show(ctx: Ctx, root: THREE.Object3D) { ctx.scene.add(root); ctx.world.light(root) }
+/** Puts a station into the scene. Bounce light comes with the root of all of them, once everything is there. */
+export function show(look: Look, root: THREE.Object3D) { look.root.add(root) }

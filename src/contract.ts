@@ -272,6 +272,8 @@ export interface Rules extends Part {
   buffs: ReadonlyMap<PickupId, number>
   /** What the player looks at and stands near enough to use, or null. Holding or pressing use is handled in here. */
   prompt: Prompt | null
+  /** What a tin costs right now. Second Wind gets dearer each time it is bought: ask at run:start and at every perk event. */
+  priceOf?(perk: PerkId): number
   /** 0..1 while use is held. */
   progress: number
   earn(amount: number, reason: Events['scrip']['reason'], at?: THREE.Vector3): void

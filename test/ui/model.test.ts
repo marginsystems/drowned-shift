@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
-import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
+import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
 import { clock, length, money } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
@@ -72,8 +72,16 @@ describe('scrip', () => {
     const g = game(), pay = (amount: number, reason: Events['scrip']['reason']) => g.bus.emit('scrip', { amount, total: 0, reason })
     for (let i = 0; i < 8; i++) pay(10, 'hit'); pay(50, 'kill'); expect(gains(g.model)).toEqual([130])
     pay(750, 'spend'); expect(gains(g.model)).toEqual([-750, 130])
-    g.run(0.3); pay(10, 'board'); expect(gains(g.model)).toEqual([-750, 10, 130])
+    g.run(TOGETHER); pay(10, 'board'); expect(gains(g.model)).toEqual([-750, 10, 130])
     g.run(GAIN_LIFE); expect(gains(g.model)).toEqual([])
+  })
+  it('never writes two gains on top of each other, however fast the gun is', () => {
+    const g = game()
+    for (let i = 0; i < 40; i++) {
+      g.bus.emit('scrip', { amount: 10, total: 0, reason: 'hit' }); if (i % 7 === 0) g.bus.emit('scrip', { amount: -100, total: 0, reason: 'spend' })
+      g.run(0.07); const ages = g.model.gains.filter(x => x.amount > 0 && x.age < GAIN_LIFE).map(x => x.age).sort((a, b) => a - b)
+      for (let k = 1; k < ages.length; k++) expect(ages[k] - ages[k - 1]).toBeGreaterThanOrEqual(TOGETHER - 0.001)
+    }
   })
   it('spends as a minus whichever sign rules gives it', () => {
     const g = game(); g.bus.emit('scrip', { amount: -900, total: 0, reason: 'spend' }); expect(gains(g.model)).toEqual([-900])
@@ -103,9 +111,10 @@ describe('tides', () => {
     g.clear(null); g.run(1); expect(g.hud.slack).toBeNull()
   })
   it('warns of a special tide before it comes, and says so while it lasts', () => {
-    const g = game(); g.rules.special = 'rush'; g.run(DT); expect(g.hud.special).toContain('next')
-    g.rise(5, 12); g.run(DT); expect(g.hud.special).not.toContain('next'); expect(g.hud.special).not.toBe('')
-    g.clear(); g.rules.special = null; g.run(DT); expect(g.hud.special).toBe('')
+    const g = game(); g.rules.special = 'rush'; g.run(DT); expect(g.hud.specialMore).toContain('next'); expect([g.hud.news, g.hud.newsAge < 0.1]).toEqual(['Spring tide', true])
+    g.run(5); expect(g.hud.newsAge).toBeGreaterThan(4)
+    g.rise(5, 12); g.run(DT); expect(g.hud.specialMore).not.toContain('next'); expect(g.hud.special).toBe('Spring tide'); expect(g.hud.newsAge).toBeLessThan(0.1)
+    g.clear(); g.rules.special = null; g.run(DT); expect(g.hud.special + g.hud.specialMore).toBe('')
   })
   it('lets the water fall with what is left, without the event too', () => {
     for (const say of [true, false]) { const g = game(); g.rise(3, 20, say); g.run(DT); expect(g.hud.level).toBe(1); g.rules.left = 5; g.run(DT); expect(g.hud.level).toBe(0.25) }
@@ -165,6 +174,12 @@ describe('any order', () => {
     const g = game(); g.rise(1, 10); g.run(1); const before = g.model.version
     g.rules.kills = 1; g.run(DT); expect(g.model.rows[0].kills).toBe(1); expect(g.model.version).toBe(before + 1)
     g.run(1); expect(g.model.version).toBe(before + 1)
+  })
+  it('offers nothing to somebody who lies on the floor, and everything again afterwards', () => {
+    const g = game(); g.rules.prompt = { kind: 'door', id: 'net', label: 'Net gate', cost: 0, can: true, hold: 0 }
+    g.run(DT); expect(g.hud.prompt).not.toBeNull(); expect(g.hud.down).toBe(false)
+    g.ctx.player.health = 0; g.run(DT); expect(g.hud.down).toBe(true); expect(g.hud.prompt).toBeNull(); expect(g.hud.broke || g.hud.refused).toBe(false)
+    g.ctx.player.health = 100; g.run(DT); expect(g.hud.down).toBe(false); expect(g.hud.prompt).not.toBeNull()
   })
   it('has a result even when nobody announced it', () => {
     const g = game(); g.rise(1, 10); g.run(20); g.rules.kills = 4
