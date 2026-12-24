@@ -64,7 +64,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.clip !== c) play(z, name, fade, c.loop ? match(c, z.shown) : 0)
     const own = c.speed * z.size * rig.bodies[z.body].hip; z.rate = Math.min(RATE[1], Math.max(RATE[0], own > 0.05 ? speed / own : 1)) * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
   }
-  function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); z.rate = c ? 0 : 1; if (c) z.fling[B.spine2 * 3] += Math.sin(ctx.now * 2.6 + z.seed * 40) * 0.25 }
+  function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); z.rate = c ? 0 : 1 }
   function enter(z: Drowned, m: Mode) { z.mode = m; z.since = 0; z.state = VIEW[m] }
   function growl(z: Drowned, mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream') { z.growlAt = ctx.now + 2.5 + ctx.random() * 6; ctx.bus.emit('zombie:growl', { id: z.id, at: point(z.wp[B.head * 3], z.wp[B.head * 3 + 1], z.wp[B.head * 3 + 2]), mood }) }
 
@@ -279,7 +279,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   function settle(z: Drowned) { const n = gaitClip(z); const a = z.yaw + Math.PI, s = Math.sin(a), c = Math.cos(a), x = z.shown.p[0] * z.size, w = z.shown.p[2] * z.size, px = z.position.x, pz = z.position.z; shift(z, x * c + w * s, w * c - x * s); const dx = z.position.x - px, dz = z.position.z - pz; z.shown.p[0] -= (dx * c - dz * s) / z.size; z.shown.p[2] -= (dx * s + dz * c) / z.size; play(z, n, 0.35, match(clip(n), z.shown)) }
   function chase(z: Drowned, fresh = false) { enter(z, Mode.Chase); z.wayAt = 0; if (fresh) { z.markAt = ctx.now; z.stareAt = ctx.now + 6 + ctx.random() * 14 } }
   function hunt(z: Drowned, dt: number) {
-    const p = ctx.player.position, g = GAITS[z.gait], dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), level = Math.abs(p.y - z.position.y) < ATTACK.high; z.look = Math.min(1, z.look + dt * 1.5); z.hands = 0
+    const p = ctx.player.position, g = GAITS[z.gait], dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), level = Math.abs(p.y - z.position.y) < ATTACK.high; z.look = Math.min(1, z.look + dt * 1.5); z.hands = 0; z.curlL += (0.5 - z.curlL) * 4 * dt; z.curlR += (0.5 - z.curlR) * 4 * dt
     if (ctx.now >= z.wayAt) findWay(z)
     // Fast ones do not start fast: they stop, look, then run. Slow ones stop to look now and then. Never in a doorway.
     if (!ctx.player.alive) { stand(z); go(z, 0, dt); turnTo(z, yawTo(dx, dz), dt); return }
@@ -377,6 +377,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       const br = BROKEN[z.gait], m = z.mode, k = z.lost >= 2 || z.fall.on || z.perched ? 0 : m <= Mode.Approach || m === Mode.Chase || m === Mode.Stare ? br.shows : m === Mode.Pull || m === Mode.Attack || m === Mode.Stagger ? br.shows * 0.3 : 0
       const tall = Math.max(0.15, Math.min(1, (z.shown.p[1] - 0.52) / 0.2)) // a clip that runs bent low is broken enough
       z.shows += Math.max(-4 * dt, Math.min(2.2 * dt, k * tall - z.shows)); L[B.head * 3 + 2] += z.tilt * 0.55 * (1 - z.shows); L[B.neck * 3 + 2] += z.tilt * 0.3 * (1 - z.shows); if (z.shows > 0.01) twist(WRONGS[z.wrong], z.mirror, z.shows, L)
+      if (z.gait === 'crawl' && z.rate === 0) fl[B.spine2 * 3] += Math.sin(ctx.now * 2.6 + z.seed * 40) * 15 * dt // It waits, but its back heaves.
       // It sinks on the bad leg, and throws its body over it.
       if (z.shows > 0.1 && c.travel > 0.05 && soles === (z.mirror ? 2 : 1)) { z.dipping += br.limp * 190 * dt; fl[B.spine2 * 3 + 2] += (z.mirror ? 1 : -1) * br.limp * 320 * dt }
     }
