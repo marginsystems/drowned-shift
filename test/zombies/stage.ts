@@ -19,9 +19,12 @@ export function files(plain = false, more = false) {
   const p = plainClips(), free = read(dir), top = more ? read(own) : null, clips = new Map([...readClips(p.table, p.bin), ...readClips(free.table, free.bin), ...(top ? readClips(top.table, top.bin) : [])]), cast = castOf(plainCast, free.table.cast, clips)
   return { rig: readRig(text('rig.json') as RigFile), clips, cast: top ? castOf(cast, top.table.cast, clips) : cast }
 }
-export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean } = {}) {
-  const level = makeLevel(), bus = stubBus(), log: { t: number; name: string; e: unknown }[] = []
-  const hurt: number[] = [], position = new THREE.Vector3(0, 0, 1), stats = { hurt: 0 }
+export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean; up?: number } = {}) {
+  const level = makeLevel(), up = o.up ?? 0, bus = stubBus(), log: { t: number; name: string; e: unknown }[] = []
+  const hurt: number[] = [], position = new THREE.Vector3(0, up, 1), stats = { hurt: 0 }
+  if (up) { // The same level on another storey.
+    const path = level.world.path; level.world.path = (a, b) => path(a, b).map(p => p.setY(up)); for (const b of new Set([...level.boxes, level.door])) { b.y0 += up; b.y1 += up } for (const w of level.world.windows) for (const p of [w.position, w.inside, w.outside]) p.y += up
+  }
   const player = { position, velocity: new THREE.Vector3(), yaw: 0, pitch: 0, alive: true, health: 100, maxHealth: 100, radius: 0.32, eye: (v: THREE.Vector3) => v.copy(position).setY(position.y + 1.65), look: (v: THREE.Vector3) => v.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), hurt(d: number) { stats.hurt++; hurt.push(d) } } as unknown as Player & { yaw: number }
   const boards = new Map(level.world.windows.filter(w => w.sill > 0).map(w => [w.id, o.boards ?? 6]))
   const rules = { tide: 1, boards, breakBoard(id: string) { const n = Math.max(0, (boards.get(id) ?? 0) - 1); boards.set(id, n); return n } } as unknown as Rules & { tide: number }

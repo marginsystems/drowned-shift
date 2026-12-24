@@ -31,6 +31,30 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
       off.sort((a, b) => a - b); expect(off.length).toBeGreaterThan(200); expect(off[off.length >> 1]).toBeLessThan(28); expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(70)
     }
   })
+  it('a blow comes across your sight: hand and face stay in it, and the hand goes where you were, not where you are', () => {
+    const eye = new THREE.Vector3(), low: number[] = [], face: number[] = [], high: number[] = []; let blows = 0, off = 0
+    for (const gait of ['walk', 'run', 'sprint'] as const) for (let seed = 1; seed <= 4; seed++) {
+      const s = stage({ seed, captured: own, boards: 0 }); s.spawn(s.world.windows[0].id, gait, 100); let was = false
+      s.run(30, () => {
+        s.player.health = 100; const z = s.sim.list[0]; if (z.mode !== Mode.Attack) { was = z.struck; return }
+        s.player.eye(eye); const down = (b: number) => Math.atan2(eye.y - z.wp[b * 3 + 1], Math.hypot(z.wp[b * 3] - eye.x, z.wp[b * 3 + 2] - eye.z)) * 180 / Math.PI
+        face.push(down(B.head)); high.push(z.wp[B.head * 3 + 1]); if (z.struck && !was) { blows++; low.push(down(z.palm ? B.handR : B.handL)) } was = z.struck
+      })
+      // A step aside once it no longer aims: what it reaches for stays where it was.
+      const at = s.player.position.clone(); let from: number[] | null = null; s.run(12, () => { s.player.health = 100; const z = s.sim.list[0]; if (z.mode !== Mode.Attack || z.since > z.wind) { from = null; s.player.position.copy(at); return } if (z.since > z.wind * 0.75) { if (!from) { from = [z.faceX, z.faceZ]; s.player.position.x += 0.8 } off = Math.max(off, Math.hypot(z.faceX - from[0], z.faceZ - from[1])) } })
+    }
+    const at = (a: number[], q: number) => a.sort((x, y) => x - y)[Math.floor(a.length * q)]
+    expect(blows).toBeGreaterThan(60); expect(at(low, 0.5)).toBeLessThan(35); expect(at(low, 0.8)).toBeLessThan(45); expect(at(face, 0.5)).toBeLessThan(28); expect(at(face, 0.9)).toBeLessThan(42); expect(off).toBe(0); expect(at(high, 0.02)).toBeGreaterThan(0.9) // nor does it go over backwards
+
+  })
+  it('on another storey it goes just the same', () => {
+    const a = stage({ seed: 5, captured: own, boards: 1 }), b = stage({ seed: 5, captured: own, boards: 1, up: 4 }); a.spawn('w1', 'run', 100); b.spawn('w1', 'run', 100); let worst = 0, blows = 0
+    for (let i = 0; i < 60 * 25; i++) {
+      a.player.health = b.player.health = 100; a.step(); b.step(); const p = a.sim.list[0], q = b.sim.list[0]; expect(q.mode).toBe(p.mode); if (p.mode === Mode.Attack) blows++
+      for (let k = 0; k < p.wp.length; k++) worst = Math.max(worst, Math.abs(q.wp[k] - p.wp[k] - (k % 3 === 1 ? 4 : 0)))
+    }
+    expect(blows).toBeGreaterThan(100); expect(worst).toBeLessThan(0.02)
+  })
   it('one that crawls shows its blow: up goes the arm, and down on the leg', () => {
     let blows = 0, fist = 0
     for (let seed = 1; seed <= 6; seed++) {
