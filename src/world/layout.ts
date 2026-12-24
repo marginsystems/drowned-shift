@@ -70,6 +70,13 @@ export const DOORS: DoorPlace[] = [
   { id: 'boiler-shutter', zone: 'cold', joins: ['cold', 'boiler'], label: 'Boiler house shutter', cost: 1250, at: [-3.8, 0, 13], yaw: FACE.W, w: 2.4, h: 2.6, axis: 'z' },
   { id: 'net-gate', zone: 'boiler', joins: ['boiler', 'slipway'], label: 'Net gate', cost: 1500, at: [3.6, DECK, 5.2], yaw: FACE.S, w: 1.8, h: 2.3, axis: 'x' },
 ]
+/** Glazed windows high in the walls, for the moon. `wall` is the middle of the wall, `at` the middle of the window along it. */
+export const HIGH: { axis: 'x' | 'z'; wall: number; at: number; w: number; y0: number; y1: number }[] = [
+  ...[-18.5, -11, -3.5].map(at => ({ axis: 'x' as const, wall: -17.2, at, w: 3.2, y0: 3.2, y1: 4.9 })),
+  { axis: 'x', wall: -17.2, at: 10, w: 5, y0: 5, y1: 6.7 }, { axis: 'x', wall: -17.2, at: 18, w: 3.6, y0: 4.4, y1: 6.7 },
+  ...[-10, 0].map(at => ({ axis: 'z' as const, wall: 22.6, at, w: 3.2, y0: 4.4, y1: 6.5 })),
+  ...[2, 9, 16].map(at => ({ axis: 'x' as const, wall: 17.6, at, w: 3.2, y0: 4.6, y1: 6.5 })),
+]
 /** at is on the floor at the face of the wall. The weapon hangs above it, at about 1.5 m. */
 export const WALL_WEAPONS: (Place & { weapon: WeaponId })[] = [
   { id: 'wall-lever', zone: 'packing', weapon: 'lever', at: [-22, 0, -6.2], yaw: FACE.E },
@@ -117,7 +124,7 @@ export const SOLIDS: Solid[] = []
 function put(look: string, surface: Surface, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, blocks: Blocks = 'solid') {
   SOLIDS.push({ look, surface, blocks, corners: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]] })
 }
-interface Hole { at: number; w: number; y0: number; y1: number; window?: boolean }
+interface Hole { at: number; w: number; y0: number; y1: number; look?: 'window' | 'glass' }
 /** A wall with holes. `axis` is the way it runs, `face` its low-coordinate side. */
 function wall(axis: 'x' | 'z', face: number, from: number, to: number, top: number, look: string, surface: Surface, holes: Hole[] = [], bottom = -1) {
   const piece = (a: number, b: number, y0: number, y1: number, l = look, s = surface, blocks: Blocks = 'solid') => {
@@ -125,19 +132,22 @@ function wall(axis: 'x' | 'z', face: number, from: number, to: number, top: numb
     if (axis === 'x') put(l, s, a, b, y0, y1, face, face + WALL, blocks)
     else put(l, s, face, face + WALL, y0, y1, a, b, blocks)
   }
-  let a = from
-  for (const h of [...holes].sort((p, q) => p.at - q.at)) {
-    piece(a, h.at - h.w / 2, bottom, top)
-    piece(h.at - h.w / 2, h.at + h.w / 2, bottom, h.y0)
-    piece(h.at - h.w / 2, h.at + h.w / 2, h.y1, top)
-    if (h.window) piece(h.at - h.w / 2, h.at + h.w / 2, h.y0, h.y1, 'none', 'glass', 'only') // nobody climbs out
-    a = h.at + h.w / 2
+  const cuts = [...new Set([from, to, ...holes.flatMap(h => [h.at - h.w / 2, h.at + h.w / 2])])].sort((p, q) => p - q)
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1]!, b = cuts[i]!, mid = (a + b) / 2
+    let y = bottom
+    for (const h of holes.filter(h => Math.abs(h.at - mid) < h.w / 2).sort((p, q) => p.y0 - q.y0)) {
+      piece(a, b, y, h.y0); y = h.y1
+      if (h.look === 'window') piece(a, b, h.y0, h.y1, 'none', 'glass', 'only') // nobody climbs out
+      if (h.look === 'glass') piece(a, b, h.y0, h.y1, 'glass', 'glass')
+    }
+    piece(a, b, y, top)
   }
-  piece(a, to, bottom, top)
 }
 const holesFor = (side: 'x' | 'z', where: number): Hole[] => [
-  ...WINDOWS.filter(w => !w.open && (side === 'x') === (Math.abs(Math.sin(w.yaw)) < 0.5) && Math.abs(w.at[side === 'x' ? 2 : 0] - where) < 0.5).map(w => ({ at: w.at[side === 'x' ? 0 : 2], w: w.width, y0: WINDOW.sill, y1: WINDOW.top, window: true })),
+  ...WINDOWS.filter(w => !w.open && (side === 'x') === (Math.abs(Math.sin(w.yaw)) < 0.5) && Math.abs(w.at[side === 'x' ? 2 : 0] - where) < 0.5).map(w => ({ at: w.at[side === 'x' ? 0 : 2], w: w.width, y0: WINDOW.sill, y1: WINDOW.top, look: 'window' as const })),
   ...DOORS.filter(d => d.axis === side && Math.abs(d.at[side === 'x' ? 2 : 0] - where) < 0.5).map(d => ({ at: d.at[side === 'x' ? 0 : 2], w: d.w, y0: d.at[1], y1: d.at[1] + d.h })),
+  ...HIGH.filter(h => h.axis === side && Math.abs(h.wall - where) < 0.5).map(h => ({ ...h, look: 'glass' as const })),
 ]
 const inX = (a: number, b: number) => (h: Hole) => h.at > a && h.at < b
 {
@@ -283,3 +293,50 @@ export function zoneOf(x: number, z: number): ZoneId | null {
   if (x >= SLIP.x0 && x <= SLIP.x1 && z >= SLIP.bottom && z <= SLIP.top) return 'slipway'
   return null
 }
+
+// ---------------------------------------------------------------- light
+/** Where the moon stands: the way its light travels. */
+export const MOON: V3 = [0.42, -0.5, 0.757]
+export interface Lamp {
+  id: string; zone: ZoneId; at: V3
+  /** Linear colour, and how strong the bake makes it (watts in Blender). */
+  color: V3; power: number
+  /** What hangs there. fire burns on when the current fails. */
+  kind: 'pendant' | 'tube' | 'wall' | 'flood' | 'red' | 'fire'
+  /** The way it shines, and how wide (full angle, radians). */
+  dir: V3; cone: number
+}
+const WARM: V3 = [1, 0.66, 0.34], COLD: V3 = [0.42, 0.74, 1], MERCURY: V3 = [0.74, 0.98, 0.9], FIRE: V3 = [1, 0.4, 0.1]
+export const LAMPS: Lamp[] = [
+  { id: 'packing-west', zone: 'packing', kind: 'pendant', at: [-15.9, 3.75, -6.2], color: WARM, power: 1560, dir: [0, -1, 0], cone: 2.3 },
+  { id: 'packing-east', zone: 'packing', kind: 'pendant', at: [-6.1, 3.75, -6.2], color: WARM, power: 1560, dir: [0, -1, 0], cone: 2.3 },
+  { id: 'packing-freezer', zone: 'packing', kind: 'wall', at: [-17.2, 2.85, 0.78], color: WARM, power: 270, dir: [0, -0.6, -0.8], cone: 2.7 },
+  { id: 'packing-dock', zone: 'packing', kind: 'wall', at: [1.78, 3.25, -2.6], color: WARM, power: 270, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'cold-tube', zone: 'cold', kind: 'tube', at: [-13.1, 2.72, 9.7], color: COLD, power: 1300, dir: [0, -1, 0], cone: 2.9 },
+  { id: 'cold-freezer', zone: 'cold', kind: 'wall', at: [-15.3, 2.7, 1.62], color: WARM, power: 230, dir: [0, -0.6, 0.8], cone: 2.7 },
+  { id: 'cold-shutter', zone: 'cold', kind: 'wall', at: [-4.22, 2.7, 11.2], color: WARM, power: 230, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'cold-north', zone: 'cold', kind: 'wall', at: [-7.4, 2.7, 1.62], color: COLD, power: 220, dir: [0, -0.6, 0.8], cone: 2.7 },
+  { id: 'boiler-fire-west', zone: 'boiler', kind: 'fire', at: [7.9, 0.95, 13.45], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-fire-east', zone: 'boiler', kind: 'fire', at: [13.4, 0.95, 13.45], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-gantry', zone: 'boiler', kind: 'pendant', at: [10.6, 5.75, 9.1], color: WARM, power: 1700, dir: [0, -1, 0], cone: 2.4 },
+  { id: 'boiler-nook', zone: 'boiler', kind: 'wall', at: [-3.35, 2.9, 3.6], color: WARM, power: 330, dir: [0.8, -0.6, 0], cone: 2.7 },
+  { id: 'boiler-stairs', zone: 'boiler', kind: 'wall', at: [22.15, 2.8, 16.2], color: WARM, power: 240, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'boiler-east', zone: 'boiler', kind: 'wall', at: [22.15, 2.55, 8.1], color: WARM, power: 270, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'slipway-flood', zone: 'slipway', kind: 'flood', at: [13.2, 6.1, 4.55], color: MERCURY, power: 3120, dir: [-0.22, -0.62, -0.75], cone: 2.1 },
+  { id: 'slipway-dock', zone: 'slipway', kind: 'flood', at: [22, 5.3, -7.2], color: MERCURY, power: 1800, dir: [-0.62, -0.78, 0], cone: 2.1 },
+  { id: 'slipway-west', zone: 'slipway', kind: 'wall', at: [2.62, 3.1, -14.6], color: WARM, power: 210, dir: [0.8, -0.6, 0], cone: 2.7 },
+  { id: 'slipway-red', zone: 'slipway', kind: 'red', at: [14.2, 4.4, -16.75], color: [1, 0.06, 0.03], power: 156, dir: [-0.4, -0.4, 0.8], cone: 3 },
+]
+/** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). */
+export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
+  { cell: 0, at: [-17.2, 3.45, 0.97], yaw: FACE.N, w: 1.5 }, { cell: 1, at: [-17.2, 2.9, 1.43], yaw: FACE.S, w: 1.3 },
+  { cell: 2, at: [1.97, 4.3, -2.6], yaw: FACE.W, w: 1.6 }, { cell: 1, at: [2.46, 3.4, -2.6], yaw: FACE.E, w: 1.5 },
+  { cell: 3, at: [-4.03, 3, 13], yaw: FACE.W, w: 1.1 }, { cell: 0, at: [-3.57, 3.15, 13], yaw: FACE.E, w: 1.3 },
+  { cell: 2, at: [3.6, 5.95, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 3, at: [3.6, 5.95, 4.94], yaw: FACE.N, w: 1.2 },
+  { cell: 4, at: [4.4, 2.75, -16.94], yaw: FACE.S, w: 1.7 }, { cell: 10, at: [15.1, 3.1, -16.94], yaw: FACE.S, w: 1.9 },
+  { cell: 5, at: [1.98, 4.1, -12.6], yaw: FACE.W, w: 4.2 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
+  { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
+  { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [2.4, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.4, 9.2], yaw: FACE.E, w: 2 },
+]
+/** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
+export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25

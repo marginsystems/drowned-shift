@@ -1,8 +1,10 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import * as THREE from 'three'
+import { MeshBVH } from 'three-mesh-bvh'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
-import { CRADLE, LOCKER, PROPS, SLIP, outsideGround } from '../../src/world/layout.ts'
+import { CRADLE, HIGH, LOCKER, PROPS, SLIP, floorAt, outsideGround } from '../../src/world/layout.ts'
 
 const RADIUS = 0.32, TALL = 1.8
 const down = new THREE.Vector3(0, -1, 0)
@@ -27,6 +29,9 @@ function stands(): { id: string; at: THREE.Vector3 }[] {
     ...world.doors.flatMap(d => [front(d, 0.9), front(d, -0.9)]),
   ]
 }
+
+/** The tank is round, so the corners of its box are free. */
+const inside = (q: typeof PROPS[number], p: THREE.Vector3) => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && (q.look !== 'tank' || Math.hypot(p.x - (q.x0 + q.x1) / 2, p.z - (q.z0 + q.z1) / 2) < (q.x1 - q.x0) / 2)
 
 describe('places', () => {
   it('has everything the design asks for, with ids that stay', () => {
@@ -59,6 +64,18 @@ describe('places', () => {
       const from = w.position.clone().addScaledVector(facing(w.yaw), 1).setY(1.7), dir = w.outside.clone().setY(1.7).sub(from)
       expect(world.ray(from, dir, dir.length()), w.id).toBeNull()
       expect(world.path(w.outside, world.start.position), w.id).toEqual([])
+    }
+  })
+  // The glazed windows let the moon in and nobody else: they must not pass for one of those above.
+  it('has high windows that are shut and out of reach', () => {
+    for (const h of HIGH) {
+      const name = `${h.axis} ${h.at}`, y = (h.y0 + h.y1) / 2, inward = -Math.sign(h.wall)
+      const point = (far: number, up: number) => h.axis === 'x' ? new THREE.Vector3(h.at, up, h.wall + inward * far) : new THREE.Vector3(h.wall + inward * far, up, h.at)
+      const floor = floorAt(point(1, 0).x, point(1, 0).z, y)
+      expect(floor, name).not.toBeNull(); expect(h.y0 - floor!.y, name + ' above the floor').toBeGreaterThan(3)
+      const hit = world.ray(point(1, y), point(-1, y).sub(point(1, y)), 2)
+      expect(hit, name + ' lets shots out').not.toBeNull()
+      expect(world.windows.some(w => w.position.distanceTo(point(0, 0)) < 1 && w.sill > 2.4), name).toBe(false)
     }
   })
 })
@@ -134,7 +151,7 @@ describe('bodies', () => {
         d.set(-Math.sin(yaw) * speed, up, -Math.cos(yaw) * speed)
         const m = world.move(p, d, RADIUS, TALL); feet = !!m.ground; if (feet) up = 0
         moves++
-        const out = world.zoneAt(p) === null ? 'no zone' : p.y < -1.1 ? 'too low' : p.y > 6 ? 'too high' : p.x > SLIP.x0 && p.x < SLIP.x1 && p.z < SLIP.boom ? 'past the chain' : PROPS.find(q => q.y1 - q.y0 > 0.5 && p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y < 3.1)?.look ?? ''
+        const out = world.zoneAt(p) === null ? 'no zone' : p.y < -1.1 ? 'too low' : p.y > 6 ? 'too high' : p.x > SLIP.x0 && p.x < SLIP.x1 && p.z < SLIP.boom ? 'past the chain' : PROPS.find(q => q.y1 - q.y0 > 0.5 && inside(q, p) && p.y < 3.1)?.look ?? ''
         if (out) throw new Error(`${out}: run ${run} step ${i} at ${p.toArray()}`)
         far = Math.max(far, p.distanceTo(seen))
       }
@@ -174,5 +191,61 @@ describe('bodies', () => {
     world.setTide(1); for (let i = 0; i < 60 * 16; i++) world.step(1 / 60)
     expect(world.move(p, still, RADIUS, TALL).ground).toBe('water')
     expect(world.ray(new THREE.Vector3(10, 1, -8), down, 5)!.surface).toBe('water')
+  })
+})
+
+describe('what is drawn', () => {
+  // The files of tools/world/build.py against layout.ts, so that nobody changes one and forgets the other.
+  const file = readFileSync(new URL('../../public/world/cannery.bin', import.meta.url)), data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
+  const head = new DataView(data).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as { meshes: { name: string; vertices: number; triangles: number; index: number; p: number }[]; probes: { boxes: { zone: string; low: number[]; step: number[]; count: number[]; first: number }[]; width: number; height: number; depth: number; moon: number; lamps: number }; reach: { moon: number; lamps: number } }
+  const drawn = (which: (name: string) => boolean) => info.meshes.filter(m => which(m.name)).map(m => {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data, 4 + head + m.p, m.vertices * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, 4 + head + m.index, m.triangles * 3), 1))
+    return new MeshBVH(g)
+  })
+  it('stands where the walls, the floors and the furniture are', () => {
+    openAll()
+    const all = drawn(n => !n.startsWith('door:')), random = rng(5), way = new THREE.Vector3(), near = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }
+    const wrong: string[] = []
+    let hits = 0
+    for (let i = 0; i < 4000; i++) {
+      const z = world.zones[i % 4]!, spots = stands().filter(s => world.zoneAt(s.at) === z.id), s = spots[Math.floor(random() * spots.length)]!
+      way.set(random() * 2 - 1, random() * 1.2 - 0.6, random() * 2 - 1).normalize()
+      const hit = world.ray(s.at.clone().setY(s.at.y + 1.5), way, 40); if (!hit || hit.surface === 'water') continue
+      hits++
+      if (!all.some(b => b.closestPointToPoint(hit.point, near, 0, 0.22))) wrong.push(`${hit.surface} ${hit.point.toArray().map(v => v.toFixed(2)).join(' ')}`)
+    }
+    expect(hits).toBeGreaterThan(3000)
+    // Netting, coal and sacks bulge more than their boxes do.
+    expect(wrong.length / hits, wrong.slice(0, 12).join(' | ')).toBeLessThan(0.02)
+  })
+  it('leaves the ways free: nobody walks through a thing that looks solid', () => {
+    openAll()
+    const all = drawn(n => !n.startsWith('door:') && n !== 'glass'), box = new THREE.Box3(), still = new THREE.Matrix4(), ids = stands(), wrong = new Set<string>()
+    for (const a of ids) for (const b of ids.slice(0, 12)) for (const p of world.path(a.at, b.at)) {
+      box.min.set(p.x - 0.12, p.y + 0.45, p.z - 0.12); box.max.set(p.x + 0.12, p.y + 1.65, p.z + 0.12)
+      if (all.some(m => m.intersectsBox(box, still))) wrong.add(p.toArray().map(v => v.toFixed(2)).join(' '))
+    }
+    expect([...wrong]).toEqual([])
+  })
+  it('has a light probe within reach of every place', () => {
+    for (const s of stands()) {
+      const zone = world.zoneAt(s.at), b = info.probes.boxes.find(q => q.zone === zone)!
+      ;[s.at.x, s.at.y + 1, s.at.z].forEach((v, i) => { expect(v, s.id).toBeGreaterThan(b.low[i]! - 0.5); expect(v, s.id).toBeLessThan(b.low[i]! + b.step[i]! * b.count[i]! + 0.5) })
+    }
+  })
+  it('lights every place well enough to see somebody there', () => {
+    const { width, height, depth, moon, lamps, boxes } = info.probes, lum = (o: number, i: number) => { const v = new Uint16Array(data, 4 + head + o + i * 8, 3); return 0.2126 * THREE.DataUtils.fromHalfFloat(v[0]!) + 0.7152 * THREE.DataUtils.fromHalfFloat(v[1]!) + 0.0722 * THREE.DataUtils.fromHalfFloat(v[2]!) }
+    for (const o of [moon, lamps]) { const all = new Uint16Array(data, 4 + head + o, width * height * depth * 4); expect(all.every(v => Number.isFinite(THREE.DataUtils.fromHalfFloat(v)))).toBe(true) }
+    for (const s of stands()) {
+      const b = boxes.find(q => q.zone === world.zoneAt(s.at))!, [x, y, z] = [s.at.x, s.at.y + 1.2, s.at.z].map((v, i) => Math.max(0, Math.min(b.count[i]! - 1, Math.floor((v - b.low[i]!) / b.step[i]!)))) as [number, number, number]
+      const i = x + width * (z + height * (y + b.first))
+      expect(lum(moon, i) + lum(lamps, i), s.id).toBeGreaterThan(0.004)
+    }
+  })
+  it('fits the budget', () => {
+    const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)
+    expect(size / 1e6).toBeLessThan(35)
+    expect(info.meshes.reduce((n, m) => n + m.triangles, 0)).toBeLessThan(400000); expect(info.meshes.length).toBeLessThan(40)
   })
 })

@@ -1,0 +1,1093 @@
+"""The cannery, drawn round what src/world/layout.ts says is solid. Every room is a function; furniture stands inside its box in the layout."""
+
+import numpy as np
+
+from mesh import Builder, Mat
+
+PI = np.pi
+FLOOR, WALL, CEILING, THING, FAR = 26, 18, 7, 16, 5  # texels a metre
+
+TILE = Mat("tiles", (0.62, 0.68, 0.62), rough=0.9)
+PLASTER = Mat("painted-brick", (0.62, 0.78, 0.7))
+BRICK = Mat("brick", (0.85, 0.85, 0.9))
+SOOT = Mat("brick", (0.55, 0.5, 0.48))
+TILE_FLOOR = Mat("tile-floor", (1.35, 1.35, 1.3), wet=0.85)
+CONCRETE = Mat("concrete", (1.25, 1.3, 1.4), wet=0.55)
+YARD = Mat("concrete", (1.1, 1.15, 1.25), wet=0.8)
+INSULATED = Mat("stained", (1.05, 1.15, 1.2), frost=0.75)
+RIME = Mat("stained", (1.0, 1.1, 1.2), frost=1.0)
+ICE_FLOOR = Mat("stained", (0.62, 0.7, 0.76), wet=0.5, frost=0.6)
+STAINED = Mat("stained", (0.62, 0.62, 0.6))
+SLIME = Mat("slime", (1.0, 1.0, 1.2), wet=1.0)
+SHEET = Mat("corrugated", (0.62, 0.68, 0.72))
+ROOF = Mat("corrugated", (0.5, 0.52, 0.54))
+PLANKS = Mat("planks", (1.25, 1.2, 1.15), wet=0.6)
+WOOD = Mat("wood", (1.5, 1.35, 1.15))
+CRATE = Mat("wood", (1.9, 1.5, 1.05), scale=0.6)
+STEEL = Mat("stained", (0.75, 0.82, 0.86), rough=0.45, scale=0.7)
+IRON = Mat("flaking", (0.8, 0.8, 0.85))
+DARK = Mat("flaking", (0.42, 0.42, 0.45))
+RUST = Mat("rust", (0.9, 0.9, 0.9))
+PAINT = Mat("painted", (1.2, 1.2, 1.2))
+PLATE = Mat("plate", (1.1, 1.1, 1.15))
+TREAD = Mat("tread", (1.7, 1.9, 2.0))
+ROCK = Mat("rock", (0.95, 1.0, 1.1), wet=0.8)
+COAL = Mat("rock", (0.24, 0.24, 0.27), rough=0.7, scale=0.5)
+SACK = Mat("concrete", (1.6, 1.4, 1.1), scale=0.3)
+RUBBER = Mat("flaking", (0.22, 0.22, 0.24), rough=0.9)
+ROPE = Mat("wood", (1.9, 1.7, 1.2), scale=0.3)
+NET = Mat("wood", (0.7, 1.1, 0.9), scale=0.35)
+CORK = Mat("rust", (1.6, 1.1, 0.9))
+SKIN = Mat("stained", (0.9, 1.0, 1.05), rough=0.42, scale=0.5, wet=0.4)
+ICE = Mat("stained", (0.85, 1.12, 1.3), rough=0.25, frost=0.35)
+
+
+def build(L):
+    b = Builder()
+    shell(b, L)
+    doors(b, L)
+    packing(b, L)
+    cold(b, L)
+    boiler(b, L)
+    slipway(b, L)
+    rails(b, L)
+    outside(b, L)
+    lamps(b, L)
+    return b
+
+
+# ---------------------------------------------------------------- walls, floors, roofs, holes
+def holes(L, axis, mid):
+    """What is cut out of the wall that runs along `axis` with its middle at `mid`: (a0, a1, y0, y1, kind)."""
+    out = []
+    i, j = (0, 2) if axis == "x" else (2, 0)
+    for w in L["WINDOWS"]:
+        if not w.get("open") and abs(w["at"][j] - mid) < 0.5 and (abs(np.sin(w["yaw"])) < 0.5) == (axis == "x"):
+            out.append((w["at"][i] - w["width"] / 2, w["at"][i] + w["width"] / 2, L["WINDOW"]["sill"], L["WINDOW"]["top"], "window"))
+    for d in L["DOORS"]:
+        if d["axis"] == axis and abs(d["at"][j] - mid) < 0.5:
+            out.append((d["at"][i] - d["w"] / 2, d["at"][i] + d["w"] / 2, d["at"][1], d["at"][1] + d["h"], "door"))
+    for h in L["HIGH"]:
+        if h["axis"] == axis and abs(h["wall"] - mid) < 0.5:
+            out.append((h["at"] - h["w"] / 2, h["at"] + h["w"] / 2, h["y0"], h["y1"], "high"))
+    if axis == "x" and abs(mid + 17.2) < 0.1:
+        out.append((L["SLIP"]["x0"], L["SLIP"]["x1"], -3.2, L["SLIP"]["mouth"], "mouth"))
+    return out
+
+
+def face(b, L, axis, at, mid, side, a0, a1, bands, density=WALL):
+    """One side of a wall. bands: (y0, y1, mat) from the floor up."""
+    cut = [h for h in holes(L, axis, mid) if h[1] > a0 and h[0] < a1]
+    aa = sorted({a0, a1, *(max(a0, min(a1, v)) for h in cut for v in h[:2])})
+    for y0, y1, mat in bands:
+        yy = sorted({y0, y1, *(max(y0, min(y1, v)) for h in cut for v in h[2:4])})
+        for p, q in zip(aa, aa[1:]):
+            # Join cells above one another where nothing is between them.
+            run = None
+            for r, s in zip(yy, yy[1:]):
+                free = not any(h[0] < (p + q) / 2 < h[1] and h[2] < (r + s) / 2 < h[3] for h in cut)
+                if free:
+                    run = (run[0], s) if run else (r, s)
+                if run and (not free or s == yy[-1]):
+                    wall_rect(b, axis, at, side, p, q, run[0], run[1], mat, density)
+                    run = None
+
+
+def wall_rect(b, axis, at, side, a0, a1, y0, y1, mat, density=WALL, lit="map"):
+    up, w = (0, y1 - y0, 0), a1 - a0
+    if axis == "x":
+        return b.rect((a0, y0, at), (w, 0, 0), up, mat, density=density, lit=lit) if side > 0 else b.rect((a1, y0, at), (-w, 0, 0), up, mat, density=density, lit=lit)
+    return b.rect((at, y0, a1), (0, 0, -w), up, mat, density=density, lit=lit) if side > 0 else b.rect((at, y0, a0), (0, 0, w), up, mat, density=density, lit=lit)
+
+
+def reveal(b, axis, hole, n0, n1, mat, density=WALL, sill=None):
+    """The inside of a hole between depth n0 and n1 across the wall."""
+    a0, a1, y0, y1 = hole[:4]
+    d = n1 - n0
+    if axis == "x":
+        b.rect((a0, y0, n1), (0, 0, -d), (0, y1 - y0, 0), mat, density=density)
+        b.rect((a1, y0, n0), (0, 0, d), (0, y1 - y0, 0), mat, density=density)
+        b.rect((a0, y0, n1), (a1 - a0, 0, 0), (0, 0, -d), sill or mat, density=density)
+        b.rect((a0, y1, n0), (a1 - a0, 0, 0), (0, 0, d), mat, density=density)
+    else:
+        b.rect((n0, y0, a0), (d, 0, 0), (0, y1 - y0, 0), mat, density=density)
+        b.rect((n1, y0, a1), (-d, 0, 0), (0, y1 - y0, 0), mat, density=density)
+        b.rect((n0, y0, a1), (d, 0, 0), (0, 0, a0 - a1), sill or mat, density=density)
+        b.rect((n0, y1, a0), (d, 0, 0), (0, 0, a1 - a0), mat, density=density)
+
+
+def across(axis, a, y, n):
+    return (a, y, n) if axis == "x" else (n, y, a)
+
+
+def window(b, L, axis, mid, inner, hole):
+    """A steel frame that has lost its glass, and a stone sill. inner: +1 when the room is on the high side of the wall."""
+    a0, a1, y0, y1 = hole[:4]
+    reveal(b, axis, hole, mid - 0.2, mid + 0.2, STAINED, 20)
+    n = mid - inner * 0.1
+    bar = lambda p, q, w=0.045, h=0.05: b.beam(across(axis, p[0], p[1], n), across(axis, q[0], q[1], n), w, h, DARK, step=0.5)
+    bar((a0, y0 + 0.03), (a1, y0 + 0.03)); bar((a0, y1 - 0.03), (a1, y1 - 0.03))
+    bar((a0 + 0.03, y0), (a0 + 0.03, y1)); bar((a1 - 0.03, y0), (a1 - 0.03, y1))
+    # What is left of the glazing bars, bent where they came through.
+    rng, w, h = b.rng, a1 - a0, y1 - y0
+    for k in (1, 2, 3):
+        a = a0 + w * k / 4
+        l = rng.uniform(0.12, 0.3)
+        b.tube([across(axis, a, y1 - 0.05, n), across(axis, a, y1 - l, n), across(axis, a + rng.uniform(-0.09, 0.09), y1 - l - 0.14, n + inner * rng.uniform(-0.02, 0.14))], 0.011, DARK, 5, step=None)
+        l = rng.uniform(0.03, 0.14)
+        b.tube([across(axis, a, y0 + 0.05, n), across(axis, a, y0 + l + 0.03, n), across(axis, a + rng.uniform(-0.05, 0.05), y0 + l + 0.09, n + inner * rng.uniform(0, 0.1))], 0.011, DARK, 5, step=None)
+    # Shards along the edge.
+    for _ in range(9):
+        side = rng.integers(0, 3)
+        l, r = rng.uniform(0.06, 0.17), rng.uniform(0.03, 0.09)
+        if side == 2:
+            a = rng.uniform(a0 + 0.1, a1 - 0.1); p = [(a - r, y1 - 0.05), (a + r, y1 - 0.05), (a + rng.uniform(-r, r), y1 - 0.05 - l)]
+        else:
+            a, s = (a0 + 0.05, 1) if side else (a1 - 0.05, -1)
+            y = rng.uniform(y0 + 0.1, y1 - 0.1); p = [(a, y - r), (a, y + r), (a + s * l, y + rng.uniform(-r, r))]
+        q = [across(axis, *v, n) for v in p]
+        for order in ((0, 1, 2), (0, 2, 1)):
+            t = np.array([[q[order[0]], q[order[1]]], [q[order[0]], q[order[2]]]], float)
+            m = np.cross(t[1, 1] - t[0, 0], t[0, 1] - t[0, 0]); m /= np.linalg.norm(m)
+            b.grid(t, np.zeros((2, 2, 2)), Mat("stained", (0.5, 0.7, 0.8), rough=0.15), normal=np.broadcast_to(m, (2, 2, 3)))
+    # Sill.
+    e = mid + inner * 0.2
+    lo, hi = sorted((e - inner * 0.02, e + inner * 0.07))
+    if axis == "x":
+        b.box(a0 - 0.08, a1 + 0.08, y0 - 0.07, y0 + 0.004, lo, hi, STAINED, lit="map", density=THING)
+    else:
+        b.box(lo, hi, y0 - 0.07, y0 + 0.004, a0 - 0.08, a1 + 0.08, STAINED, lit="map", density=THING)
+
+
+def high_window(b, L, axis, mid, inner, hole):
+    a0, a1, y0, y1 = hole[:4]
+    reveal(b, axis, hole, mid - 0.2, mid + 0.2, STAINED, 10)
+    n, w, h = mid, a1 - a0, y1 - y0
+    cols, rows = max(2, round(w / 0.55)), max(2, round(h / 0.6))
+    for i in range(cols + 1):
+        t = 0.06 if i in (0, cols) else 0.03
+        b.beam(across(axis, a0 + w * i / cols, y0, n), across(axis, a0 + w * i / cols, y1, n), t, 0.05, DARK, step=0.6)
+    for i in range(rows + 1):
+        t = 0.06 if i in (0, rows) else 0.03
+        b.beam(across(axis, a0, y0 + h * i / rows, n), across(axis, a1, y0 + h * i / rows, n), 0.05, t, DARK, step=0.6)
+    # Panes. Some are gone. They are a mesh of their own, and not in the bake.
+    with b.room("glass"):
+        for i in range(cols):
+            for j in range(rows):
+                if b.rng.random() < 0.2:
+                    continue
+                p, q = a0 + w * i / cols, a0 + w * (i + 1) / cols
+                wall_rect(b, axis, n + inner * 0.01, inner, p, q, y0 + h * j / rows, y0 + h * (j + 1) / rows, Mat("stained", (b.rng.uniform(0.5, 1),) * 3), lit="vertex")
+
+
+def shell(b, L):
+    P = lambda top, low=TILE, high=PLASTER, h=2.2: [(0, h, low), (h, top, high)]
+    with b.room("packing"):
+        bands = P(5.6)
+        face(b, L, "x", -17, -17.2, 1, -22, 2, bands); face(b, L, "z", -22, -22.2, 1, -17, 1, bands)
+        face(b, L, "x", 1, 1.2, -1, -22, 2, bands); face(b, L, "z", 2, 2.2, -1, -17, 1, bands)
+        b.rect((-22, 0, 1), (24, 0, 0), (0, 0, -18), TILE_FLOOR, density=FLOOR)
+        b.rect((-22, 5.6, -17), (24, 0, 0), (0, 0, 18), ROOF, density=CEILING)
+        for h in holes(L, "x", -17.2):
+            if h[1] < 2 and h[4] == "window": window(b, L, "x", -17.2, 1, h)
+            if h[1] < 2 and h[4] == "high": high_window(b, L, "x", -17.2, 1, h)
+        # The rail along the top of the tiles.
+        for axis, at, side, a0, a1, mid in (("x", -17, 1, -22, 2, -17.2), ("z", -22, 1, -17, 1, -22.2), ("x", 1, -1, -22, 2, 1.2), ("z", 2, -1, -17, 1, 2.2)):
+            trim(b, L, axis, at, mid, side, a0, a1, 2.2, 0.05, 0.03, DARK)
+            trim(b, L, axis, at, mid, side, a0, a1, 0.05, 0.1, 0.02, DARK)
+    with b.room("cold"):
+        bands = [(0, 3.4, INSULATED)]
+        face(b, L, "x", 1.4, 1.2, 1, -22, -4, bands); face(b, L, "z", -22, -22.2, 1, 1.4, 17.4, bands)
+        face(b, L, "x", 17.4, 17.6, -1, -22, -4, bands); face(b, L, "z", -4, -3.8, -1, 1.4, 17.4, bands)
+        b.rect((-22, 0, 17.4), (18, 0, 0), (0, 0, -16), ICE_FLOOR, density=FLOOR)
+        b.rect((-22, 3.4, 1.4), (18, 0, 0), (0, 0, 16), RIME, density=CEILING)
+        for axis, mid, inner in (("z", -22.2, 1), ("x", 17.6, -1)):
+            for h in holes(L, axis, mid):
+                if h[4] == "window" and (axis == "z" or h[0] < -4): window(b, L, axis, mid, inner, h)
+        for axis, at, side, a0, a1, mid in (("x", 1.4, 1, -22, -4, 1.2), ("z", -22, 1, 1.4, 17.4, -22.2), ("x", 17.4, -1, -22, -4, 17.6), ("z", -4, -1, 1.4, 17.4, -3.8)):
+            for y in (0.12, 1.15):
+                trim(b, L, axis, at, mid, side, a0, a1, y, 0.09, 0.03, WOOD)
+    with b.room("boiler"):
+        bands = [(0, 7.5, SOOT)]
+        face(b, L, "z", -3.6, -3.8, 1, 1.4, 17.4, bands); face(b, L, "x", 1.4, 1.2, 1, -3.6, 2, bands)
+        face(b, L, "z", 2, 2.2, -1, 1.4, 5.4, bands); face(b, L, "x", 5.4, 5.2, 1, 2, 22.4, bands)
+        face(b, L, "z", 22.4, 22.6, -1, 5.4, 17.4, bands); face(b, L, "x", 17.4, 17.6, -1, -3.6, 22.4, bands)
+        b.rect((-3.6, 0, 17.4), (26, 0, 0), (0, 0, -12), CONCRETE, density=FLOOR); b.rect((-3.6, 0, 5.4), (5.6, 0, 0), (0, 0, -4), CONCRETE, density=FLOOR)
+        b.rect((-3.6, 7.5, 5.4), (26, 0, 0), (0, 0, 12), ROOF, density=CEILING); b.rect((-3.6, 7.5, 1.4), (5.6, 0, 0), (0, 0, 4), ROOF, density=CEILING)
+        for h in holes(L, "x", 17.6):
+            if h[0] > -4 and h[4] == "window": window(b, L, "x", 17.6, -1, h)
+            if h[0] > -4 and h[4] == "high": high_window(b, L, "x", 17.6, -1, h)
+    with b.room("slipway"):
+        bands = [(0, 1.2, STAINED), (1.2, 7.5, SHEET)]
+        face(b, L, "z", 2.4, 2.2, 1, -17, 5, bands); face(b, L, "x", 5, 5.2, -1, 2.4, 22.4, bands)
+        face(b, L, "z", 22.4, 22.6, -1, -17, 5, bands); face(b, L, "x", -17, -17.2, 1, 2.4, 22.4, bands)
+        S = L["SLIP"]
+        b.rect((2.4, 0, 5), (20, 0, 0), (0, 0, -10), YARD, density=FLOOR)
+        for x0, x1 in ((2.4, S["x0"]), (S["x1"], 22.4)):
+            b.rect((x0, 0, -5), (x1 - x0, 0, 0), (0, 0, -12), PLANKS, density=FLOOR)
+        drop = 3.2 / 19
+        b.rect((S["x0"], 0, -5), (7, 0, 0), (0, -12 * drop, -12), SLIME, density=FLOOR)
+        # The sides of the slip, down to its floor.
+        for x, s in ((S["x0"], 1), (S["x1"], -1)):
+            p = np.array([[(x, -0.02, -5), (x, 0, -5)], [(x, -12 * drop - 0.02, -17), (x, 0, -17)]], float)
+            uv = np.array([[(0, 0), (0, 0.02)], [(12, 0), (12, 2.04)]], float)
+            if s < 0: p, uv = p[::-1], uv[::-1]
+            b.grid(p, uv, SLIME, "map", FLOOR * 0.6, normal=np.broadcast_to((s, 0, 0), (2, 2, 3)))
+        b.rect((2.4, 7.5, -17), (20, 0, 0), (0, 0, 22), ROOF, density=CEILING)
+        for axis, mid, inner in (("z", 22.6, -1), ("x", -17.2, 1)):
+            for h in holes(L, axis, mid):
+                if axis == "x" and h[0] < 2: continue
+                if h[4] == "window": window(b, L, axis, mid, inner, h)
+                if h[4] == "high": high_window(b, L, axis, mid, inner, h)
+                if h[4] == "mouth": reveal(b, axis, (h[0], h[1], -2.03, h[3]), mid - 0.2, mid + 0.2, STAINED, 12)
+        for axis, at, side, a0, a1, mid in (("z", 2.4, 1, -17, 5, 2.2), ("x", 5, -1, 2.4, 22.4, 5.2), ("z", 22.4, -1, -17, 5, 22.6), ("x", -17, 1, 2.4, 22.4, -17.2)):
+            trim(b, L, axis, at, mid, side, a0, a1, 1.2, 0.08, 0.05, STAINED)
+            for y in (2.9, 4.45): trim(b, L, axis, at, mid, side, a0, a1, y, 0.12, 0.08, DARK)
+
+
+def trim(b, L, axis, at, mid, side, a0, a1, y, h, d, mat):
+    """A strip along a wall that stops at the holes."""
+    cut = sorted((c[0] - 0.06, c[1] + 0.06) for c in holes(L, axis, mid) if c[2] < y + h / 2 and c[3] > y - h / 2)
+    a = a0
+    for p, q in [*cut, (a1, a1)]:
+        if q <= a0 or p >= a1 + 1e-6: continue
+        if p - a > 0.05:
+            lo, hi = sorted((at, at + side * d))
+            if axis == "x": b.box(a, p, y - h / 2, y + h / 2, lo, hi, mat, "yY" + ("Z" if side > 0 else "z"), step=0.8)
+            else: b.box(lo, hi, y - h / 2, y + h / 2, a, p, mat, "yY" + ("X" if side > 0 else "x"), step=0.8)
+        a = max(a, q)
+
+
+# ---------------------------------------------------------------- doors
+def doors(b, L):
+    for d in L["DOORS"]:
+        axis, mid = d["axis"], d["at"][2 if d["axis"] == "x" else 0]
+        a, y0 = d["at"][0 if axis == "x" else 2], d["at"][1]
+        w, h = d["w"], d["h"]
+        hole = (a - w / 2, a + w / 2, y0, y0 + h)
+        zones = {"freezer-door": ("packing", "cold"), "dock-shutter": ("packing", "slipway"), "boiler-shutter": ("cold", "boiler"), "net-gate": ("slipway", "boiler")}[d["id"]]
+        for zone, side in zip(zones, (-1, 1)):
+            with b.room(zone):
+                lo, hi = sorted((mid, mid + side * 0.2))
+                reveal(b, axis, hole, lo, hi, DARK if d["id"] != "freezer-door" else STEEL, 16, sill=TREAD)
+                # A steel frame round it, painted where the forklifts hit it.
+                e = mid + side * 0.22
+                for p, q in (((hole[0] - 0.06, y0), (hole[0] - 0.06, y0 + h + 0.12)), ((hole[1] + 0.06, y0), (hole[1] + 0.06, y0 + h + 0.12)), ((hole[0] - 0.12, y0 + h + 0.06), (hole[1] + 0.12, y0 + h + 0.06))):
+                    b.beam(across(axis, *p, e), across(axis, *q, e), 0.12 if axis == "x" else 0.05, 0.05 if p[1] != q[1] and axis == "x" else 0.12, IRON, up=(0, 0, 1) if p[1] != q[1] else (0, 1, 0), step=0.6)
+        with b.room("door:" + d["id"]):
+            x = lambda p, q, r, s, n0, n1, mat, **k: b.box(p, q, r, s, mid + n0, mid + n1, mat, **k) if axis == "x" else b.box(mid + n0, mid + n1, r, s, p, q, mat, **k)
+            p, q = hole[:2]
+            big = "zZ" if axis == "x" else "xX"
+            if d["id"] == "freezer-door":
+                x(p, q, 0.01, h, -0.08, 0.08, INSULATED.but(tint=(0.95, 1.05, 1.1), frost=0.35), faces=big, lit="map", density=WALL)
+                x(p, q, 0.01, 0.4, -0.09, 0.09, TREAD, faces=big + "Y", step=0.6)
+                for y in (0.75, 1.9): x(p, q, y, y + 0.09, -0.1, 0.1, DARK, faces=big + "yY")
+                for n in (-0.12, 0.12):
+                    x(q - 0.3, q - 0.22, 0.95, 1.55, *sorted((n, n * 1.35)), IRON)
+                    b.tube([(q - 0.26, 1.02, mid + n), (q - 0.26, 1.02, mid + n * 1.55), (q - 0.26, 1.48, mid + n * 1.55), (q - 0.26, 1.48, mid + n)], 0.016, STEEL, 6)
+            elif d["id"] in ("dock-shutter", "boiler-shutter"):
+                m = (SHEET if d["id"] == "dock-shutter" else PAINT).but(rough=0.9)
+                n = round(h / 0.1)
+                # Slats, each a shallow bow.
+                for side in (-1, 1):
+                    y = np.linspace(0.02, h, n * 2 + 1)
+                    bow = mid + side * (0.02 + 0.022 * (np.arange(n * 2 + 1) % 2))
+                    a_ = np.linspace(p, q, 5) if side < 0 else np.linspace(q, p, 5)
+                    pts = np.stack(np.broadcast_arrays(bow[None, :], y[None, :], a_[:, None]), -1)
+                    uv = np.stack(np.broadcast_arrays(a_[:, None], y[None, :]), -1)
+                    b.grid(pts, uv, m, "map", WALL)
+                x(p, q, 0.0, 0.1, -0.05, 0.05, IRON, faces=big + "Yy")
+                x((p + q) / 2 - 0.12, (p + q) / 2 + 0.12, 0.1, 0.14, -0.09, 0.09, IRON)
+            else:
+                for r, s in (((p + 0.03, y0 + 0.04), (p + 0.03, y0 + h - 0.03)), ((q - 0.03, y0 + 0.04), (q - 0.03, y0 + h - 0.03)), ((p, y0 + 0.07), (q, y0 + 0.07)), ((p, y0 + h - 0.05), (q, y0 + h - 0.05)), ((p, y0 + 1.1), (q, y0 + 1.1))):
+                    b.tube([(*r, mid), (*s, mid)], 0.028, IRON, 8)
+                # The net: rope, knotted on the bias.
+                k = 0.17
+                for sgn in (1, -1):
+                    for t in np.arange(-h, w + h, k):
+                        # x = p + t + s, y = s (or down for sgn -1), cut to the frame
+                        s0, s1 = max(0, -t), min(h - 0.1, w - t)
+                        if s1 - s0 < 0.05: continue
+                        f = lambda s: (p + t + s, y0 + 0.05 + (s if sgn > 0 else h - 0.1 - s), mid + 0.004 * sgn)
+                        b.tube([f(s0), f(s1)], 0.007, ROPE, 4, step=0.8)
+
+
+# ---------------------------------------------------------------- what the rooms share
+def truss(b, axis, at, a0, a1, y0, y1, mat=DARK, posts=True):
+    P = (lambda a, y: (a, y, at)) if axis == "x" else (lambda a, y: (at, y, a))
+    for y in (y0, y1 - 0.06): b.beam(P(a0, y), P(a1, y), 0.12, 0.09, mat, step=1.2)
+    n = max(4, round((a1 - a0) / 1.5) // 2 * 2)
+    for i in range(n):
+        p, q = a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n
+        b.beam(P(p, y0 if i % 2 else y1 - 0.06), P(q, y1 - 0.06 if i % 2 else y0), 0.05, 0.06, mat, step=2)
+        if i: b.beam(P(p, y0), P(p, y1 - 0.06), 0.04, 0.05, mat, step=2)
+    if posts:
+        for a, s in ((a0, 1), (a1, -1)):
+            c = a + s * 0.07
+            q = 0.14
+            if axis == "x": b.ibeam((c, 0, at), (c, y1, at), q, 0.14, mat, up=(1, 0, 0))
+            else: b.ibeam((at, 0, c), (at, y1, c), q, 0.14, mat, up=(0, 0, 1))
+
+
+def purlins(b, axis, at, a0, a1, y, mat=DARK):
+    for c in at:
+        p, q = ((a0, y - 0.07, c), (a1, y - 0.07, c)) if axis == "x" else ((c, y - 0.07, a0), (c, y - 0.07, a1))
+        b.beam(p, q, 0.07, 0.14, mat, step=1.5)
+
+
+def crate(b, x, y, z, yaw=0, w=0.62, h=0.3, d=0.44, mat=CRATE, fish=0):
+    """A slatted fish box."""
+    t = 0.014
+    m = mat.but(tint=mat.tint * b.rng.uniform(0.6, 1.1))
+    with b.at(x, y, z, yaw):
+        for i in range(3):
+            y0 = 0.02 + i * h / 3
+            y1 = y0 + h / 3 - 0.022
+            for s in (-1, 1):
+                lo, hi = sorted((s * d / 2, s * (d / 2 - t)))
+                b.box(-w / 2, w / 2, y0, y1, lo, hi, m, step=1, along="x")
+                lo, hi = sorted((s * w / 2, s * (w / 2 - t)))
+                b.box(lo, hi, y0, y1, -d / 2, d / 2, m, faces="xX" + ("Y" if i == 2 else ""), step=1, along="z")
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                b.box(*sorted((sx * (w / 2 - t), sx * (w / 2 - 0.05))), 0, h, *sorted((sz * (d / 2 - t), sz * (d / 2 - 0.05))), m, faces="xXzZY", step=1)
+        b.rect((-w / 2 + t, 0.03, d / 2 - t), (w - 2 * t, 0, 0), (0, 0, 2 * t - d), m, lit="vertex", step=0.3)
+        for i in range(fish):
+            with b.at(b.rng.uniform(-0.05, 0.05), 0.08 + 0.05 * (i // 4), -d / 2 + 0.08 + (i % 4) * 0.09, PI / 2 + (PI if i % 2 else 0) + b.rng.uniform(-0.15, 0.15), 0, PI / 2):
+                a_fish(b, 0.5, limp=True)
+
+
+def stack(b, q, high=None, fish=False):
+    """Fills the box of a prop in the layout with fish boxes, untidily."""
+    w, d = q["x1"] - q["x0"], q["z1"] - q["z0"]
+    nx, nz = max(1, int(w // 0.66)), max(1, int(d // 0.48))
+    n = round((q["y1"] - q["y0"]) / 0.31)
+    for i in range(nx):
+        for j in range(nz):
+            x, z = q["x0"] + w * (i + 0.5) / nx, q["z0"] + d * (j + 0.5) / nz
+            top = n - (b.rng.random() < 0.4) - (b.rng.random() < 0.15)
+            for k in range(top):
+                crate(b, x + b.rng.uniform(-0.015, 0.015), q["y0"] + k * 0.305, z + b.rng.uniform(-0.012, 0.012), b.rng.normal(0, 0.03) + (PI if b.rng.random() < 0.5 else 0), fish=(8 if fish and k == top - 1 and b.rng.random() < 0.5 else 0))
+
+
+def a_fish(b, length=0.85, limp=False, sway=False):
+    """A cod that hangs by its tail at the origin, or lies along -Y. Head down."""
+    s = np.array([0.0, 0.05, 0.12, 0.3, 0.5, 0.68, 0.82, 0.93, 1.0])
+    wide = np.array([0.012, 0.018, 0.02, 0.05, 0.068, 0.07, 0.06, 0.036, 0.008]) * b.rng.uniform(0.9, 1.15)
+    deep = np.array([0.02, 0.03, 0.035, 0.085, 0.12, 0.125, 0.105, 0.065, 0.012]) * b.rng.uniform(0.9, 1.1)
+    sides = 7
+    a = np.linspace(0, 2 * PI, sides + 1)
+    k = length / 0.85
+    bend = b.rng.normal(0, 0.03) * s**2
+    p = np.stack([np.outer(wide, np.cos(a)) * k + bend[:, None], np.repeat((-s * length)[:, None], sides + 1, 1), np.outer(deep, np.sin(a)) * k], -1)
+    uv = np.stack(np.broadcast_arrays(s[:, None] * 2, a[None] / 6.283 * 1.5), -1) + b.rng.uniform(0, 1, 2)
+    back = 0.5 - 0.5 * np.sin(a)  # the belly is pale
+    tint = SKIN.tint * (0.28 + 0.85 * back[None, :, None] ** 0.8) * b.rng.uniform(0.75, 1.05)
+    tint = np.broadcast_to(tint, p.shape) * np.array([1.0, 0.97, 0.9])
+    sw = (s * length)[:, None] if sway else None
+    b.grid(p[::-1], uv[::-1], SKIN, tint=tint[::-1], sway=None if sw is None else sw[::-1])
+    # Tail and fins, both sides of a thin sheet.
+    def fin(pts):
+        q = np.array([[pts[0], pts[1]], [pts[3], pts[2]]], float) * k
+        for g in (q, q[::-1]):
+            b.grid(g, g[..., 1:] * 1.0, SKIN, tint=SKIN.tint * 0.3, sway=None if not sway else -g[..., 1])
+    fin([(0, 0.0, -0.01), (0, 0.14, -0.1), (0, 0.14, 0.1), (0, 0.0, 0.01)])
+    fin([(0, -0.3, 0.09), (0, -0.33, 0.19), (0, -0.5, 0.17), (0, -0.55, 0.11)])
+    fin([(0, -0.3, -0.08), (0, -0.3, -0.14), (0, -0.44, -0.15), (0, -0.5, -0.11)])
+
+
+def valve(b, x, y, z, yaw=0, pitch=0, r=0.11):
+    with b.at(x, y, z, yaw, pitch):
+        a = np.linspace(0, 2 * PI, 13)
+        b.tube([(np.cos(t) * r, 0.09, np.sin(t) * r) for t in a], 0.012, Mat("rust", (1.8, 0.6, 0.5)), 6, step=None)
+        for t in (0, PI / 2): b.beam((np.cos(t) * r, 0.09, np.sin(t) * r), (-np.cos(t) * r, 0.09, -np.sin(t) * r), 0.016, 0.01, RUST)
+        b.tube([(0, 0, 0), (0, 0.1, 0)], 0.012, STEEL, 6, step=None)
+
+
+def pipe(b, pts, r=0.05, mat=RUST, flanges=True, sides=10):
+    b.tube(pts, r, mat, sides, step=0.9)
+    if flanges:
+        for p, q in zip(pts, pts[1:]):
+            p, q = np.array(p, float), np.array(q, float)
+            l = np.linalg.norm(q - p)
+            f = (q - p) / l
+            for s in np.arange(1.2, l - 0.3, 2.4):
+                b.tube([p + f * (s - 0.02), p + f * (s - 0.02), p + f * (s + 0.02), p + f * (s + 0.02)], [r, r * 1.55, r * 1.55, r], mat, sides, step=None)
+
+
+def coil(b, x, y, z, r=0.25, turns=4, mat=ROPE):
+    t = np.linspace(0, turns * 2 * PI, turns * 14)
+    b.tube([(x + np.cos(a) * r * (1 + 0.06 * np.sin(a * 0.37)), y + 0.02 + a / (2 * PI) * 0.032, z + np.sin(a) * r) for a in t], 0.018, mat, 5, step=None)
+
+
+def cabinet(b, axis, at, side, a, y, w, h, d, mat=PAINT):
+    lo, hi = sorted((at, at + side * d))
+    f = ("Z" if side > 0 else "z") if axis == "x" else ("X" if side > 0 else "x")
+    k = dict(lit="map", density=THING)
+    if axis == "x":
+        b.box(a - w / 2, a + w / 2, y, y + h, lo, hi, mat, faces="xXyY" + f, **k)
+        b.box(a + w / 2 - 0.06, a + w / 2 - 0.03, y + h * 0.4, y + h * 0.6, *sorted((at + side * d, at + side * (d + 0.02))), IRON)
+    else:
+        b.box(lo, hi, y, y + h, a - w / 2, a + w / 2, mat, faces="zZyY" + f, **k)
+        b.box(*sorted((at + side * d, at + side * (d + 0.02))), y + h * 0.4, y + h * 0.6, a + w / 2 - 0.06, a + w / 2 - 0.03, IRON)
+
+
+def prop(b, name, x, y, z, yaw=0, pitch=0, roll=0, scale=1.0, sway=False, tint=1.0):
+    """A scan, put where build.py can find it."""
+    b.placed.append((b.zone, name, x, y, z, yaw, pitch, roll, scale, tint))
+
+
+Builder.placed = None
+
+
+def props_of(L, look, zone=None):
+    return [p for p in L["PROPS"] if p["look"] == look]
+
+
+# ---------------------------------------------------------------- packing floor
+def packing(b, L):
+    b.placed = [] if b.placed is None else b.placed
+    rng = b.rng
+    with b.room("packing"):
+        for x in (-20.6, -14.75, -8.6, -1.2): truss(b, "z", x, -17, 1, 4.95, 5.6)
+        purlins(b, "x", np.arange(-15.6, 1, 2.4), -22, 2, 5.6)
+        for q in props_of(L, "table"): table(b, q)
+        # The dead line: a rail over the tables with hooks, hung from the roof.
+        for z in (-8.3, -4.0):
+            b.ibeam((-20.5, 3.12, z), (-1.5, 3.12, z), 0.07, 0.12, DARK)
+            for x in np.arange(-20, -1.6, 2.9): b.tube([(x, 3.18, z), (x, 5.5, z)], 0.012, DARK, 5, step=1.2)
+            for x in np.arange(-20.2, -1.7, 0.62):
+                if rng.random() < 0.18: continue
+                x += rng.uniform(-0.12, 0.12)
+                b.tube([(x, 3.06, z), (x, 2.86, z), (x + 0.035, 2.8, z), (x + 0.05, 2.74, z), (x + 0.02, 2.7, z), (x - 0.02, 2.735, z)], 0.007, STEEL, 5, step=None)
+        # Drains between the rows.
+        for z in (-6.15, -10.4): b.rect((-20.5, 0.004, z + 0.12), (18.5, 0, 0), (0, 0, -0.24), TREAD.but(wet=1.0), density=FLOOR)
+        conveyor(b, props_of(L, "conveyor")[0])
+        scales(b, props_of(L, "scales")[0])
+        for q in props_of(L, "fish-crates"):
+            if q["x1"] <= 2.01: stack(b, q, fish=True)
+        for q in props_of(L, "barrels"):
+            if q["x1"] <= 2.01: barrels(b, q)
+        q = props_of(L, "pallets")[0]
+        for k in range(4): pallet(b, (q["x0"] + q["x1"]) / 2 + rng.uniform(-0.03, 0.03), k * 0.155, (q["z0"] + q["z1"]) / 2, q["x1"] - q["x0"] - 0.08, q["z1"] - q["z0"] - 0.08)
+        # Walls: water, current, and what people left.
+        pipe(b, [(-21.9, 2.45, -16.6), (-21.9, 2.45, 0.6)], 0.035); pipe(b, [(-21.88, 2.6, -16.6), (-21.88, 2.6, 0.6)], 0.022, STEEL)
+        pipe(b, [(-15.8, 2.5, 0.9), (1.7, 2.5, 0.9)], 0.045); pipe(b, [(1.88, 3.7, -16.8), (1.88, 3.7, 0.8)], 0.06)
+        for z in (-14.2, -12.4): pipe(b, [(-21.9, 2.45, z), (-21.9, 0.9, z), (-21.8, 0.75, z)], 0.02, STEEL, False); valve(b, -21.88, 1.2, z, 0, 0, 0.05)
+        cabinet(b, "x", 1, -1, -13.2, 1.25, 0.6, 0.85, 0.16); cabinet(b, "x", 1, -1, -12.55, 1.5, 0.35, 0.5, 0.12, STEEL)
+        pipe(b, [(-13.2, 2.1, 0.94), (-13.2, 5.4, 0.94)], 0.016, STEEL, False); pipe(b, [(-12.55, 2.0, 0.95), (-12.55, 2.9, 0.95), (-6.1, 2.9, 0.95), (-6.1, 5.4, 0.95)], 0.013, STEEL, False)
+        clock(b, -10.2, 0.98)
+        prop(b, "hose", 1.98, 1.45, -5.6, PI / 2); prop(b, "hose", -21.98, 1.45, -10.5, -PI / 2)
+        prop(b, "broom", -14.9, 0.02, 0.84, 0, 0.13, 0.05)
+        for x, z in ((-13.1, -6.0), (-3.6, -9.6)): coil(b, x, 0, z, 0.22, 3)
+        aprons(b, -8.6, 0.97)
+
+
+def table(b, q):
+    x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
+    b.box(x0, x1, h - 0.05, h, z0, z1, STEEL.but(wet=0.7), faces="xXzZY", lit="map", density=22)
+    b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, STEEL, faces="y", lit="map", density=8)
+    for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, STEEL, step=0.9)  # the lip
+    b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.4, 0.42, 0.44)), lit="map", density=9)
+    for x in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1):
+        for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, STEEL, 8, step=0.3)
+        b.beam((x, h - 0.09, z0 + 0.1), (x, h - 0.09, z1 - 0.1), 0.04, 0.06, DARK)
+    rng = b.rng
+    # A shift that stopped in the middle.
+    x = x0 + 0.5
+    while x < x1 - 0.4:
+        what = rng.random()
+        z = rng.uniform(z0 + 0.35, z1 - 0.35)
+        if what < 0.35:
+            tray(b, x, h, z, rng.normal(0, 0.12), rng.integers(1, 5)); x += 0.75
+        elif what < 0.6:
+            with b.at(x, h + 0.045, z, PI / 2 + rng.normal(0, 0.5), 0, PI / 2): a_fish(b, rng.uniform(0.5, 0.75), limp=True)
+            x += 0.8
+        elif what < 0.75:
+            knife(b, x, h, z, rng.uniform(0, 6)); x += 0.35
+        elif what < 0.83:
+            prop(b, "tub", x, h, z, rng.uniform(0, 6), scale=0.72); x += 0.6
+        else:
+            x += 0.5
+    # Below, on the shelf.
+    for x in np.arange(x0 + 0.6, x1 - 0.5, 0.9):
+        if rng.random() < 0.5: crate(b, x, 0.28, (z0 + z1) / 2 + rng.uniform(-0.1, 0.1), rng.normal(0, 0.1), h=0.24)
+
+
+def tray(b, x, y, z, yaw, fish):
+    with b.at(x, y, z, yaw):
+        w, d, h, t = 0.6, 0.4, 0.07, 0.008
+        m = STEEL.but(rough=0.4, tint=(0.6, 0.65, 0.68))
+        b.rect((-w / 2, 0.006, d / 2), (w, 0, 0), (0, 0, -d), m, lit="vertex", step=0.2)
+        for s in (-1, 1):
+            b.box(-w / 2, w / 2, 0, h, *sorted((s * d / 2, s * (d / 2 - t))), m, faces="zZY", step=0.6)
+            b.box(*sorted((s * w / 2, s * (w / 2 - t))), 0, h, -d / 2, d / 2, m, faces="xXY", step=0.6)
+        for i in range(fish):
+            with b.at(b.rng.uniform(-0.03, 0.03) + 0.24, 0.05 + 0.02 * i, -0.13 + i * 0.085, PI / 2 + b.rng.normal(0, 0.08), 0, PI / 2): a_fish(b, 0.5, limp=True)
+
+
+def knife(b, x, y, z, yaw):
+    with b.at(x, y + 0.004, z, yaw):
+        b.box(0, 0.12, 0, 0.018, -0.012, 0.012, WOOD)
+        p = np.array([[(0.12, 0.008, 0.014), (0.12, 0.008, -0.014)], [(0.27, 0.008, 0.01), (0.27, 0.008, -0.014)], [(0.33, 0.008, -0.013), (0.33, 0.008, -0.014)]], float)
+        b.grid(p, p[..., ::2], STEEL.but(rough=0.25, tint=(1.1, 1.15, 1.2)))
+
+
+def conveyor(b, q):
+    x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
+    zc, r = (z0 + z1) / 2, 0.09
+    # The belt goes round a drum at each end.
+    a = np.linspace(PI / 2, 3 * PI / 2, 7)
+    loop = [(x1 - r, h), *[(x0 + r + np.cos(t) * r, h - r + np.sin(t) * r) for t in a], (x1 - r, h - 2 * r)]
+    pts = np.array([[(x, y, z) for z in (z1 - 0.12, z0 + 0.12)] for x, y in loop], float)
+    l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.array(loop), axis=0), axis=1))]
+    uv = np.stack(np.broadcast_arrays(l[:, None], np.array([0, z1 - z0 - 0.24])[None]), -1)
+    b.grid(pts[::-1], uv[::-1], RUBBER.but(wet=0.5), "map", 18)
+    for x in (x0 + r, x1 - r): b.tube([(x, h - r, z0 + 0.05), (x, h - r, z1 - 0.05)], r - 0.004, STEEL, 14, caps=True)
+    for z in (z0 + 0.03, z1 - 0.09): b.box(x0 + 0.02, x1 - 0.02, h - 0.2, h + 0.045, z, z + 0.06, PAINT, lit="map", density=12)
+    for x in np.arange(x0 + 0.25, x1, 1.72):
+        for z in (z0 + 0.06, z1 - 0.06): b.beam((x, 0, z), (x, h - 0.2, z), 0.06, 0.06, PAINT, up=(1, 0, 0), step=0.3)
+        b.beam((x, 0.3, z0 + 0.06), (x, 0.3, z1 - 0.06), 0.04, 0.04, PAINT)
+    # Motor and chain case.
+    b.box(x1 - 0.9, x1 - 0.35, 0.12, 0.5, z0 + 0.1, z1 - 0.15, IRON, lit="map", density=THING)
+    b.tube([(x1 - 0.35, 0.31, zc), (x1 - 0.05, 0.31, zc)], 0.15, PAINT, 14, caps=True)
+    for x in np.arange(x0 + 0.7, x1 - 0.6, 1.15):
+        if b.rng.random() < 0.6: crate(b, x, h, zc + b.rng.uniform(-0.05, 0.05), b.rng.normal(0, 0.12), h=0.22, fish=8 if b.rng.random() < 0.6 else 0)
+        else:
+            with b.at(x, h + 0.045, zc, PI / 2 + b.rng.normal(0, 0.3), 0, PI / 2): a_fish(b, 0.7, limp=True)
+
+
+def scales(b, q):
+    x0, z0, z1 = q["x0"], q["z0"], q["z1"]
+    for x in (x0 + 0.5, x0 + 1.75):
+        b.box(x - 0.42, x + 0.42, 0.0, 0.14, z0 + 0.08, z1 - 0.05, IRON, lit="map", density=THING)
+        b.box(x - 0.4, x + 0.4, 0.14, 0.165, z0 + 0.1, z1 - 0.07, TREAD, lit="map", density=THING)
+        b.beam((x, 0.1, z0 + 0.13), (x, 1.0, z0 + 0.13), 0.09, 0.07, PAINT, up=(0, 0, 1))
+        with b.at(x, 1.16, z0 + 0.15): dial(b, 0.2)
+    crate(b, x0 + 0.5, 0.165, (z0 + z1) / 2 + 0.05, 0.1, fish=8)
+    b.box(x0 + 2.5, q["x1"] - 0.05, 0.84, 0.9, z0 + 0.05, z1 - 0.05, WOOD, lit="map", density=THING)
+    for x in (x0 + 2.6, q["x1"] - 0.15):
+        for z in (z0 + 0.12, z1 - 0.12): b.beam((x, 0, z), (x, 0.84, z), 0.08, 0.08, WOOD, up=(1, 0, 0), step=0.4)
+    b.box(x0 + 2.6, q["x1"] - 0.15, 0.3, 0.33, z0 + 0.1, z1 - 0.1, WOOD, lit="map", density=THING)
+    prop(b, "tub", x0 + 3.0, 0.33, (z0 + z1) / 2, 1.0, scale=0.8); prop(b, "toolbox", x0 + 3.2, 0.9, (z0 + z1) / 2, 2.8)
+
+
+def dial(b, r=0.15):
+    """A round face that looks to +Z."""
+    b.turned([(r, -0.05), (r, 0.03), (r * 0.9, 0.035)], IRON, 20, axis="z", smooth=False)
+    b.disc((0, 0, 0.02), (0, 0, 1), r * 0.92, Mat("stained", (1.4, 1.35, 1.15), rough=0.6), 20)
+    for i in range(12):
+        t = i / 12 * 2 * PI
+        b.beam((np.sin(t) * r * 0.72, np.cos(t) * r * 0.72, 0.024), (np.sin(t) * r * 0.86, np.cos(t) * r * 0.86, 0.024), 0.008, 0.002, Mat("flaking", 0.15), up=(0, 0, 1))
+    b.beam((0, -r * 0.15, 0.03), (r * 0.42, r * 0.5, 0.03), 0.012, 0.003, Mat("flaking", 0.12), up=(0, 0, 1))
+
+
+def clock(b, x, z):
+    """Where the shift clocks on: a clock, and the rack of cards. Most of them are still in the wrong half."""
+    b.box(x - 0.24, x + 0.24, 1.1, 1.78, z - 0.2, z + 0.02, WOOD.but(tint=(0.9, 0.7, 0.55)), faces="xXyYz", lit="map", density=20)
+    with b.at(x, 1.55, z - 0.21, PI): dial(b, 0.16)
+    b.box(x - 0.1, x + 0.1, 1.17, 1.25, z - 0.23, z - 0.2, IRON)
+    for k in (-1, 1):
+        c = x + k * 0.62
+        b.box(c - 0.28, c + 0.28, 1.0, 1.85, z - 0.05, z + 0.02, WOOD.but(tint=(0.9, 0.7, 0.55)), faces="xXyYz", lit="map", density=20)
+        for i in range(8):
+            for j in range(4):
+                b.box(c - 0.25 + j * 0.127, c - 0.14 + j * 0.127, 1.04 + i * 0.1, 1.06 + i * 0.1, z - 0.075, z - 0.05, WOOD, faces="yYz", step=1)
+                if b.rng.random() < (0.8 if k > 0 else 0.12): b.rect((c - 0.15 + j * 0.127, 1.05 + i * 0.1, z - 0.062), (-0.09, 0, 0), (0, 0.075, 0.004), Mat("stained", (1.5, 1.35, 1.0)), lit="vertex", step=1)
+
+
+def aprons(b, x, z):
+    b.beam((x - 0.9, 1.75, z), (x + 0.9, 1.75, z), 0.03, 0.09, WOOD)
+    for i, c in enumerate(np.linspace(x - 0.75, x + 0.75, 6)):
+        b.tube([(c, 1.75, z - 0.01), (c, 1.74, z - 0.09), (c, 1.78, z - 0.1)], 0.007, IRON, 5, step=None)
+        if i in (1, 4): continue
+        s, t = np.linspace(0, 1, 7), np.linspace(0, 1, 5)
+        S, T = np.meshgrid(s, t, indexing="ij")
+        wide = 0.05 + 0.2 * np.minimum(1, S * 2.2)
+        p = np.stack([c - (T - 0.5) * 2 * wide, 1.76 - S * 0.95, z - 0.085 - 0.03 * np.sin(T * 11 + i) * S - 0.02 * S], -1)
+        m = Mat("concrete", (2.0, 1.95, 1.8) if i % 2 else (0.5, 0.55, 0.6), rough=0.7, scale=0.4)
+        # It looks away from the wall, to -Z.
+        b.grid(p[::-1], np.stack([S, T], -1)[::-1], m)
+
+
+def pallet(b, x, y, z, w, d):
+    with b.at(x, y, z, b.rng.normal(0, 0.03)):
+        for i in range(5): b.box(-w / 2, w / 2, 0.125, 0.145, -d / 2 + i * (d - 0.12) / 4, -d / 2 + i * (d - 0.12) / 4 + 0.12, CRATE, along="x", step=0.9)
+        for i in range(3): b.box(-w / 2 + i * (w - 0.09) / 2, -w / 2 + i * (w - 0.09) / 2 + 0.09, 0.02, 0.125, -d / 2, d / 2, CRATE, along="z", step=0.9)
+
+
+def barrels(b, q, kinds=("cask", "drum")):
+    w, d = q["x1"] - q["x0"], q["z1"] - q["z0"]
+    nx, nz = max(1, int(w // 0.7)), max(1, int(d // 0.7))
+    for i in range(nx):
+        for j in range(nz):
+            k = kinds[int(b.rng.random() * len(kinds))]
+            prop(b, k, q["x0"] + w * (i + 0.5) / nx + b.rng.uniform(-0.02, 0.02), 0, q["z0"] + d * (j + 0.5) / nz + b.rng.uniform(-0.02, 0.02), b.rng.uniform(0, 6.28), scale=1.0 if k == "drum" else 0.92)
+
+
+# ---------------------------------------------------------------- cold store
+def cold(b, L):
+    rng = b.rng
+    with b.room("cold"):
+        for q in props_of(L, "fish-rack"):
+            x, z0, z1 = (q["x0"] + q["x1"]) / 2, q["z0"], q["z1"]
+            for xx in (x - 0.4, x + 0.4):
+                for z in (z0 + 0.05, z1 - 0.05): b.beam((xx, 0, z), (xx, 2.26, z), 0.05, 0.05, STEEL.but(frost=0.6), up=(1, 0, 0), step=0.45)
+                b.beam((xx, 0.18, z0), (xx, 0.18, z1), 0.035, 0.035, STEEL.but(frost=0.8))
+            for z in (z0 + 0.05, z1 - 0.05): b.beam((x - 0.4, 2.24, z), (x + 0.4, 2.24, z), 0.045, 0.045, STEEL.but(frost=0.8)); b.beam((x - 0.4, 0.18, z), (x + 0.4, 0.18, z), 0.035, 0.035, STEEL.but(frost=0.8))
+            for xx in (x - 0.2, x + 0.2):
+                b.tube([(xx, 2.22, z0), (xx, 2.22, z1)], 0.018, STEEL, 8, step=0.6)
+                for z in np.arange(z0 + 0.32, z1 - 0.2, 0.29):
+                    if rng.random() < 0.09: continue
+                    l = rng.uniform(0.78, 1.12)
+                    z += rng.uniform(-0.03, 0.03)
+                    b.tube([(xx, 2.24, z), (xx, 2.12, z), (xx + 0.015, 2.06, z)], 0.006, STEEL, 4, step=None)
+                    with b.at(xx, 2.0, z, PI / 2 + rng.normal(0, 0.35)): a_fish(b, l, sway=True)
+        # Cold comes out of these.
+        for x, z in ((-13.1, 3.0), (-13.1, 15.9)):
+            b.box(x - 1.3, x + 1.3, 2.82, 3.36, z - 0.45, z + 0.45, INSULATED.but(tint=(0.8, 0.88, 0.9), frost=1.0), lit="map", density=THING)
+            s = 1 if z < 9 else -1
+            for k in (-0.65, 0.65):
+                b.disc((x + k, 3.09, z + s * 0.455), (0, 0, s), 0.21, Mat("flaking", 0.12), 18)
+                for r in (0.21, 0.15, 0.09): b.tube([(x + k + np.cos(t) * r, 3.09 + np.sin(t) * r, z + s * 0.475) for t in np.linspace(0, 2 * PI, 17)], 0.006, STEEL, 4, step=None)
+                for t in np.arange(4) * PI / 4: b.beam((x + k + np.cos(t) * 0.21, 3.09 + np.sin(t) * 0.21, z + s * 0.475), (x + k - np.cos(t) * 0.21, 3.09 - np.sin(t) * 0.21, z + s * 0.475), 0.008, 0.008, STEEL)
+            for xx in np.arange(x - 1.25, x + 1.28, 0.085): icicle(b, xx, 2.82, z + s * rng.uniform(0.3, 0.44), rng.uniform(0.04, 0.3))
+        for x in np.arange(-21.8, -4.2, 0.23):  # along the ceiling edges
+            if rng.random() < 0.5: icicle(b, x, 3.4, 1.4 + rng.uniform(0.03, 0.1), rng.uniform(0.05, 0.28))
+            if rng.random() < 0.5: icicle(b, x, 3.4, 17.4 - rng.uniform(0.03, 0.1), rng.uniform(0.05, 0.28))
+        pipe(b, [(-21.6, 3.22, 3.0), (-4.2, 3.22, 3.0)], 0.05, STEEL.but(frost=1.0)); pipe(b, [(-21.6, 3.22, 15.9), (-4.2, 3.22, 15.9)], 0.05, STEEL.but(frost=1.0)); pipe(b, [(-21.6, 3.2, 1.8), (-21.6, 3.2, 17.0)], 0.07, STEEL.but(frost=1.0))
+        for x in (-19.4, -15, -11.2, -7.4): b.ibeam((x, 3.3, 1.5), (x, 3.3, 17.3), 0.08, 0.16, STEEL.but(frost=0.8))
+        # Blocks of ice in the corner.
+        q = props_of(L, "ice-blocks")[0]
+        for i in range(2):
+            for j in range(2):
+                for k in range(3 - (i + j) % 2):
+                    x, z = q["x0"] + 0.36 + i * 0.67, q["z0"] + 0.4 + j * 0.78
+                    with b.at(x, k * 0.365, z, rng.normal(0, 0.05)): b.box(-0.31, 0.31, 0, 0.35, -0.36, 0.36, ICE, faces="xXzZY", lit="map", density=THING)
+
+
+def icicle(b, x, y, z, l):
+    b.tube([(x, y, z), (x, y - l * 0.5, z), (x + b.rng.uniform(-0.004, 0.004), y - l, z)], [0.013 + l * 0.03, 0.008 + l * 0.015, 0.001], ICE.but(rough=0.15), 5, step=None)
+
+
+# ---------------------------------------------------------------- boiler house
+def boiler(b, L):
+    rng = b.rng
+    with b.room("boiler"):
+        for x in (4.8, 10.65, 16.0, 20.2): truss(b, "z", x, 5.4, 17.4, 6.75, 7.5)
+        truss(b, "z", -0.4, 1.4, 17.4, 6.75, 7.5)
+        purlins(b, "x", np.arange(6.6, 17, 2.1), -3.6, 22.4, 7.5)
+        for x in (7.9, 13.4): a_boiler(b, x)
+        # Steam goes up from the domes into one main.
+        for x in (7.9, 13.4): pipe(b, [(x, 3.45, 11.2), (x, 5.0, 11.2), (x, 5.0, 12.9)], 0.11, IRON); valve(b, x + 0.12, 4.2, 11.2, 0, 0, 0.17)
+        pipe(b, [(-3.4, 5.0, 12.9), (17.9, 5.0, 12.9), (17.9, 3.75, 12.9)], 0.15, IRON); pipe(b, [(22.2, 2.95, 16.9), (-3.4, 2.95, 16.9)], 0.08); pipe(b, [(22.2, 3.25, 17.15), (-3.4, 3.25, 17.15)], 0.05, STEEL)
+        pipe(b, [(5.2, 6.1, 5.6), (22.2, 6.1, 5.6)], 0.09); pipe(b, [(-3.4, 5.6, 1.7), (-3.4, 5.6, 17.0)], 0.12, IRON)
+        for x in (5.4, 11.8, 20.4): pipe(b, [(x, 2.95, 16.9), (x, 0.0, 16.9)], 0.06); valve(b, x, 1.25, 16.82, 0, -PI / 2, 0.13)
+        for x in np.arange(0, 22, 4.2): b.tube([(x, 5.15, 12.9), (x, 7.4, 12.9)], 0.012, DARK, 5, step=1.2)
+        tank(b)
+        gantry(b, L)
+        q = props_of(L, "coal-bunker")[0]
+        bunker(b, q)
+        q = props_of(L, "workbench")[0]
+        b.box(q["x0"], q["x1"], 0.87, 0.95, q["z0"], q["z1"], WOOD.but(tint=(1.2, 0.95, 0.75)), lit="map", density=20)
+        for x in (q["x0"] + 0.08, q["x1"] - 0.08):
+            for z in (q["z0"] + 0.1, q["z1"] - 0.1): b.beam((x, 0, z), (x, 0.87, z), 0.09, 0.09, WOOD, up=(1, 0, 0), step=0.35)
+        b.box(q["x0"] + 0.06, q["x1"] - 0.04, 0.28, 0.32, q["z0"] + 0.08, q["z1"] - 0.08, WOOD, lit="map", density=12)
+        prop(b, "vice", q["x0"] + 0.2, 0.95, q["z0"] + 0.4, -PI / 2, scale=1.2); prop(b, "toolbox", 1.62, 0.95, 3.75, PI / 2 + 0.2); prop(b, "tub", 1.5, 0.32, 2.9, 0.5)
+        # Tools on a board over the bench.
+        b.rect((1.985, 1.35, 2.3), (0, 0, 2.0), (0, 0.9, 0), WOOD.but(tint=(0.8, 0.7, 0.6)), density=THING)
+        for i, z in enumerate(np.linspace(2.5, 4.1, 9)):
+            l = rng.uniform(0.18, 0.42)
+            b.beam((1.965, 2.12, z), (1.965, 2.12 - l, z + rng.normal(0, 0.01)), 0.02, 0.012, STEEL if i % 3 else RUST, up=(1, 0, 0))
+            b.box(1.95, 1.975, 2.12 - l - 0.05, 2.12 - l + 0.02, z - 0.035, z + 0.035, STEEL if i % 2 else WOOD)
+        q = props_of(L, "coal-sacks")[0]
+        for x, y, z in ((-3.25, 0.2, 16.3), (-2.75, 0.2, 16.35), (-3.2, 0.2, 17.0), (-2.7, 0.2, 17.05), (-3.1, 0.55, 16.6), (-2.85, 0.56, 17.0)): b.lump((x, y, z), (0.55, 0.42, 0.62), SACK, 12, 8, 0.05)
+        # A desk of gauges between the boilers, on the wall behind.
+        cabinet(b, "x", 5.4, 1, 13.9, 1.0, 1.3, 1.1, 0.18, PAINT)
+        for k in (-0.4, 0, 0.4):
+            with b.at(13.9 + k, 1.75, 5.6): dial(b, 0.13)
+        cabinet(b, "z", -3.6, 1, 9.2, 0.9, 1.0, 1.2, 0.2, IRON); pipe(b, [(-3.5, 2.1, 9.2), (-3.5, 5.45, 9.2)], 0.02, STEEL, False)
+        prop(b, "broom", -3.42, 0.02, 6.6, -PI / 2, 0.12)
+
+
+def a_boiler(b, x):
+    rng, zf = b.rng, 13.2
+    b.box(x - 1.4, x + 1.4, 0, 1.2, 7.5, 13.05, SOOT, faces="xXz", lit="map", density=THING)
+    with b.at(x, 1.5, 0):
+        b.turned([(1.4, 7.4), (1.4, 10.3), (1.4, 13.2)], IRON.but(tint=(0.62, 0.55, 0.52)), 32, "map", 14, axis="z")
+        for z in (7.55, 9.0, 10.45, 11.9, 13.0): b.turned([(1.4, z), (1.43, z), (1.43, z + 0.1), (1.4, z + 0.1)], DARK, 32, axis="z", smooth=False)
+        b.disc((0, 0, 7.4), (0, 0, -1), 1.4, IRON, 32, "map", THING)
+        # The front: a plate with the fire behind it.
+        b.disc((0, 0, zf), (0, 0, 1), 1.4, DARK.but(tint=(0.5, 0.48, 0.48)), 32, "map", 24)
+        for i in range(24):
+            t = i / 24 * 2 * PI
+            b.box(np.cos(t) * 1.31 - 0.022, np.cos(t) * 1.31 + 0.022, np.sin(t) * 1.31 - 0.022, np.sin(t) * 1.31 + 0.022, zf, zf + 0.022, DARK, faces="xXyYZ", step=1)
+        with b.at(-0.75, 0.62, zf + 0.05): dial(b, 0.14)
+        with b.at(0.75, 0.62, zf + 0.05): dial(b, 0.11)
+        b.tube([(0.35, 0.05, zf + 0.06), (0.35, 0.75, zf + 0.06)], 0.02, Mat("stained", (0.7, 1, 0.9), rough=0.2), 8)
+        for k in (-0.35, 0.35): b.tube([(k, 0.02, zf), (k, 0.02, zf + 0.1), (k, 0.1, zf + 0.1)], 0.025, STEEL, 8, step=None)
+    # Fire door (open) and ash door. The mouth is 0.75 wide, its middle at y = 0.95.
+    w, y0, y1 = 0.42, 0.66, 1.2
+    fire = Mat("rust", (1.0, 0.36, 0.06), glow=1.0)
+    b.rect((x - w, y0, zf + 0.012), (2 * w, 0, 0), (0, y1 - y0, 0), fire, lit="vertex", step=0.2)
+    for i in range(7):
+        xx = x - w + 0.06 + i * 0.12
+        b.tube([(xx, y0, zf + 0.03), (xx, y1 - 0.25, zf + 0.03)], 0.012, DARK, 5, step=None)
+    for p, q in (((-w - 0.04, y0 - 0.06), (-w - 0.04, y1 + 0.06)), ((w + 0.04, y0 - 0.06), (w + 0.04, y1 + 0.06)), ((-w - 0.08, y1 + 0.04), (w + 0.08, y1 + 0.04)), ((-w - 0.08, y0 - 0.04), (w + 0.08, y0 - 0.04))):
+        b.beam((x + p[0], p[1], zf + 0.04), (x + q[0], q[1], zf + 0.04), 0.08, 0.08, DARK, step=0.3)
+    with b.at(x - w - 0.05, 0, zf + 0.09, -1.95):
+        b.box(0, 0.9, y0 - 0.03, y1 + 0.03, -0.03, 0.03, DARK, lit="map", density=THING)
+        b.tube([(0.78, 0.86, 0.03), (0.78, 0.86, 0.09), (0.78, 1.0, 0.09), (0.78, 1.0, 0.03)], 0.012, STEEL, 6)
+    b.box(x - 0.36, x + 0.36, 0.2, 0.46, zf - 0.1, zf + 0.05, DARK, lit="map", density=THING)
+    b.rect((x - 0.3, 0.44, zf + 0.056), (0.6, 0, 0), (0, 0.022, 0), fire, lit="vertex", step=0.2)
+    b.box(x - 1.4, x + 1.4, 0, 0.35, 13.05, 13.2, SOOT, faces="Z", lit="map", density=THING)
+    b.box(x - 1.4, x - 1.0, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZXY", lit="map", density=THING); b.box(x + 1.0, x + 1.4, 0.35, 0.8, 13.05, 13.19, SOOT, faces="ZxY", lit="map", density=THING)
+    # Dome and chimney.
+    with b.at(x, 0, 11.2): b.turned([(0.4, 2.78), (0.36, 2.95), (0.36, 3.25), (0.28, 3.4), (0.1, 3.46)], IRON, 18)
+    with b.at(x, 0, 12.35):
+        b.turned([(0.44, 2.7), (0.36, 2.98), (0.33, 3.1), (0.33, 7.5)], RUST.but(tint=(0.6, 0.55, 0.55)), 18, "map", 12)
+        for y in (3.1, 4.6, 6.1): b.turned([(0.33, y), (0.39, y), (0.39, y + 0.05), (0.33, y + 0.05)], DARK, 18, smooth=False)
+
+
+def tank(b):
+    with b.at(17.9, 0, 12.4):
+        b.turned([(1.05, 0), (1.05, 3.2)], PAINT.but(tint=(0.85, 1.0, 1.0)), 28, "map", 14)
+        b.turned([(1.05, 3.2), (0.95, 3.38), (0.6, 3.53), (0.05, 3.6)], PAINT.but(tint=(0.7, 0.85, 0.85)), 28)
+        for y in (0.04, 1.05, 2.1, 3.1): b.turned([(1.05, y), (1.08, y), (1.08, y + 0.08), (1.05, y + 0.08)], DARK, 28, smooth=False)
+        b.tube([(0.35, 0.6, 1.04), (0.35, 0.6, 1.12), (0.35, 2.8, 1.12), (0.35, 2.8, 1.04)], 0.022, Mat("stained", (0.7, 1, 0.9), rough=0.2), 8)
+        with b.at(-0.2, 1.7, 1.06): dial(b, 0.15)
+
+
+def bunker(b, q):
+    x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
+    n = 6
+    for i in range(n):
+        y0, y1 = h * i / n + 0.008, h * (i + 1) / n - 0.008
+        for x in (x0, x1 - 0.045): b.box(x, x + 0.045, y0, y1, z0, z1, WOOD.but(tint=(0.8, 0.7, 0.6)), along="z", step=0.6)
+        for z in (z0, z1 - 0.045): b.box(x0, x1, y0, y1, z, z + 0.045, WOOD.but(tint=(0.8, 0.7, 0.6)), along="x", step=0.6)
+    for x in (x0 - 0.02, x1 - 0.06):
+        for z in np.linspace(z0 + 0.1, z1 - 0.1, 3): b.beam((x + 0.04, 0, z), (x + 0.04, h + 0.05, z), 0.09, 0.09, WOOD, up=(1, 0, 0), step=0.4)
+    i, j = np.meshgrid(np.linspace(0, 1, 15), np.linspace(0, 1, 18), indexing="ij")
+    y = 0.72 + 0.5 * np.sin(i * PI) ** 0.7 * np.sin(j * PI) ** 0.7 + b.rng.normal(0, 0.035, i.shape)
+    p = np.stack([x0 + 0.045 + i * (x1 - x0 - 0.09), y, z1 - 0.045 - j * (z1 - z0 - 0.09)], -1)
+    b.grid(p, p[..., ::2], COAL)
+    for _ in range(26):
+        x, z = b.rng.uniform(x0 + 0.2, x1 - 0.2), b.rng.uniform(z0 + 0.2, z1 - 0.2)
+        k = b.rng.uniform(0.08, 0.17)
+        b.lump((x, 0.76 + 0.48 * np.sin((x - x0) / (x1 - x0) * PI) ** 0.7 * np.sin((z - z0) / (z1 - z0) * PI) ** 0.7, z), (k, k * 0.8, k), COAL, 6, 4, 0.12)
+
+
+def gantry(b, L):
+    D = L["DECK"]
+    def deck(x0, x1, z0, z1, edges):
+        b.rect((x0, D, z1), (x1 - x0, 0, 0), (0, 0, z0 - z1), TREAD.but(wet=0.2), density=FLOOR)
+        b.rect((x0, D - 0.12, z0), (x1 - x0, 0, 0), (0, 0, z1 - z0), DARK, density=10)
+        for e in edges:
+            y = D - 0.09
+            if e == "z": b.ibeam((x0, y, z0 + 0.04), (x1, y, z0 + 0.04), 0.08, 0.18, DARK)
+            if e == "Z": b.ibeam((x0, y, z1 - 0.04), (x1, y, z1 - 0.04), 0.08, 0.18, DARK)
+            if e == "x": b.ibeam((x0 + 0.04, y, z0), (x0 + 0.04, y, z1), 0.08, 0.18, DARK)
+            if e == "X": b.ibeam((x1 - 0.04, y, z0), (x1 - 0.04, y, z1), 0.08, 0.18, DARK)
+        for x in np.arange(x0 + 0.9, x1 - 0.2, 1.4): b.beam((x, D - 0.16, z0), (x, D - 0.16, z1), 0.05, 0.08, DARK)
+    with b.room("boiler"):
+        deck(2.6, 22.4, 8.2, 10, "zZx"); deck(2.6, 4.6, 5.4, 8.2, "xX")
+        for x in (5.5, 9.4, 12.2, 15.4, 18.8):
+            for z in (8.17, 10.03): b.tube([(x, D - 0.18, z), (x, 7.4, z)], 0.014, DARK, 6, step=0.9)
+        steps(b, L["STAIRS"]["boiler"], "z", D)
+        # What fills the room under them.
+        s = L["STAIRS"]["boiler"]
+        x = s["x0"]
+        p = np.array([[(x, 0, 14.55), (x, 0.02, 14.55)], [(x, 0, 10), (x, 3.02, 10)]], float)
+        b.grid(p[::-1], np.array([[(4.6, 0), (4.6, 3)], [(0, 0), (0, 0.02)]], float), SHEET, "map", THING, normal=np.broadcast_to((-1, 0, 0), (2, 2, 3)))
+        b.rect((s["x1"], 0, 10), (s["x0"] - s["x1"], 0, 0), (0, 3.08, 0), SHEET, density=THING)
+    with b.room("slipway"):
+        deck(2.4, 6.2, 3.2, 5, "zX")
+        steps(b, L["STAIRS"]["slipway"], "x", D)
+        s = L["STAIRS"]["slipway"]
+        z = s["z0"]
+        p = np.array([[(10.75, 0, z), (10.75, 0.02, z)], [(6.2, 0, z), (6.2, 3.02, z)]], float)
+        b.grid(p, np.array([[(4.6, 0), (4.6, 0.02)], [(0, 0), (0, 3)]], float), SHEET, "map", THING, normal=np.broadcast_to((0, 0, -1), (2, 2, 3)))
+        b.rect((s["x0"], 0, s["z0"]), (0, 0, s["z1"] - s["z0"]), (0, 3.08, 0), SHEET, density=THING)
+        for x in (2.7, 6.1): b.ibeam((x, 0, 3.28), (x, D - 0.18, 3.28), 0.12, 0.12, DARK, up=(0, 0, 1))
+
+
+def steps(b, s, axis, D):
+    n = 16
+    lo, hi = (s["z0"], s["z1"]) if axis == "z" else (s["x0"], s["x1"])
+    run = (hi - lo) / n
+    for i in range(n):
+        y, a = D - D * (i + 0.5) / n, lo + run * i
+        # The walked slope runs through the middle of each tread.
+        if axis == "z": b.box(s["x0"] + 0.03, s["x1"] - 0.03, y - 0.03, y + 0.005, a - 0.02, a + run + 0.02, TREAD, faces="YyZz", step=0.6)
+        else: b.box(a - 0.02, a + run + 0.02, y - 0.03, y + 0.005, s["z0"] + 0.03, s["z1"] - 0.03, TREAD, faces="YyXx", step=0.6)
+    for k in (0.02, None):
+        if axis == "z":
+            x = s["x0"] + 0.02 if k else s["x1"] - 0.02
+            b.beam((x, D - 0.05, lo), (x, -0.05, hi), 0.03, 0.24, DARK, step=0.6)
+        else:
+            z = s["z0"] + 0.02 if k else s["z1"] - 0.02
+            b.beam((lo, D - 0.05, z), (hi, -0.05, z), 0.03, 0.24, DARK, step=0.6)
+
+
+def rails(b, L):
+    """Handrails: the boxes of the layout, drawn as tubes."""
+    for s in L["SOLIDS"]:
+        if s["look"] != "rail": continue
+        c = np.array(s["corners"], float)
+        lo, hi = c.min(0), c.max(0)
+        mid = (lo + hi) / 2
+        zone = "boiler" if mid[2] > 5.3 else "slipway"
+        with b.room(zone):
+            size = hi - lo
+            if size[0] < 0.07 and size[2] < 0.07:
+                b.tube([(mid[0], lo[1], mid[2]), (mid[0], hi[1] + 0.01, mid[2])], 0.021, PAINT, 7, step=0.35)
+                continue
+            k = 0 if size[0] > size[2] else 2
+            ends = [c[np.abs(c[:, k] - e) < 1e-6].mean(0) for e in (lo[k], hi[k])]
+            thick = np.ptp(c[np.abs(c[:, k] - lo[k]) < 1e-6][:, 1])
+            if thick > 0.1: b.beam(*ends, 0.008, thick, DARK, step=0.7)
+            else: b.tube(ends, 0.022, PAINT, 8, step=0.5)
+
+
+# ---------------------------------------------------------------- slipway
+def slipway(b, L):
+    rng, S = b.rng, L["SLIP"]
+    fall = lambda z: min(0.0, (z - S["top"]) * 3.2 / 19)
+    with b.room("slipway"):
+        for z in (-14.6, -6.6, 2.4): truss(b, "x", z, 2.4, 22.4, 6.85, 7.5)
+        purlins(b, "z", np.arange(4.4, 22, 2.3), -17, 5, 7.5)
+        # Rails and sleepers down the slip, and its iron edge.
+        for x in (8.7, 11.3): b.ibeam((x, 0.03, -4.6), (x, fall(-17.4) + 0.05, -17.4), 0.07, 0.1, RUST)
+        for z in np.arange(-5.6, -17, -1.15): b.beam((8.2, fall(z) + 0.0, z), (11.8, fall(z) + 0.0, z), 0.16, 0.05, WOOD.but(tint=(0.5, 0.55, 0.45), wet=1.0), step=0.9)
+        for x in (S["x0"], S["x1"]): b.box(x - 0.07, x + 0.07, -0.18, 0.025, -17, -5, RUST, step=0.8)
+        b.box(S["x0"], S["x1"], -0.02, 0.02, -5.06, -4.94, RUST, faces="YzZ", step=0.7)
+        winch(b, props_of(L, "winch")[0], fall)
+        boat(b, props_of(L, "boat")[0])
+        for q in props_of(L, "fish-crates"):
+            if q["x1"] > 3: stack(b, q)
+        for q in props_of(L, "barrels"):
+            if q["x1"] > 3: barrels(b, q)
+        nets(b, props_of(L, "nets")[0])
+        # The chain across the slip: this far and no further.
+        z = S["boom"]
+        for x in (S["x0"] - 0.12, S["x1"] + 0.12): b.tube([(x, -0.1, z), (x, 1.0, z)], 0.07, RUST, 12, caps=True)
+        t = np.linspace(0, 1, 64)
+        x = S["x0"] - 0.12 + t * (S["x1"] - S["x0"] + 0.24)
+        y = 0.75 - 1.05 * (1 - (2 * t - 1) ** 2)
+        for i in range(len(t) - 1):  # links, each turned a quarter from the last
+            p, q = np.array([x[i], y[i], z]), np.array([x[i + 1], y[i + 1], z])
+            f = (q - p) / np.linalg.norm(q - p)
+            s = np.array([0, 0, 1.0]) if i % 2 else np.cross(f, (0, 0, 1.0))
+            c, h = (p + q) / 2, np.linalg.norm(q - p) * 0.72
+            a = np.linspace(0, 2 * PI, 9)
+            b.tube([c + f * np.cos(v) * h + s * np.sin(v) * 0.042 for v in a], 0.013, RUST, 4, step=None)
+        for k in (0.22, 0.5, 0.78):  # old floats on it
+            i = int(k * 63)
+            b.lump((x[i], y[i] - 0.05, z), (0.34, 0.3, 0.3), Mat("rust", (2.0, 0.75, 0.4)), 12, 8, 0.02)
+        # The mouth: a lintel, posts, and what grows on them.
+        b.ibeam((S["x0"] - 0.3, S["mouth"] + 0.14, -16.92), (S["x1"] + 0.3, S["mouth"] + 0.14, -16.92), 0.2, 0.3, RUST)
+        for x in (S["x0"] - 0.1, S["x1"] + 0.1): b.ibeam((x, 0, -16.92), (x, S["mouth"], -16.92), 0.18, 0.2, RUST, up=(0, 0, 1))
+        for x in np.arange(S["x0"] + 0.2, S["x1"], 0.27):
+            l = rng.uniform(0.15, 1.0) ** 1.6
+            y0 = S["mouth"] - 0.01
+            b.tube([(x, y0, -17.2), (x + rng.uniform(-0.03, 0.03), y0 - l * 0.5, -17.2 + rng.uniform(-0.03, 0.03)), (x, y0 - l, -17.2)], [0.018, 0.013, 0.004], Mat("slime", (0.8, 0.9, 0.6), wet=1), 4, step=None, sway=None)
+        for x, z in ((S["x0"] + 0.1, -7.5), (S["x0"] + 0.1, -13.5), (S["x1"] - 0.1, -7.5), (S["x1"] - 0.1, -13.5)): fender(b, x, -0.36, z)
+        for z in (-15.9, -8.6):
+            for x in (S["x0"] - 0.42, S["x1"] + 0.42): bollard(b, x, z)
+        coil(b, 5.6, 0, -14.9, 0.3, 5); coil(b, 14.5, 0, -12.4, 0.28, 4)
+        # Things on the walls.
+        for i, z in enumerate((-12.1, -11.5, -10.95)):
+            b.tube([(2.44, 2.55, z), (2.52, 2.5, z), (2.56, 2.2, z)], 0.008, ROPE, 4, step=None)
+            b.lump((2.58, 2.03, z), (0.3, 0.38, 0.3), Mat("rust", [(2, 0.8, 0.4), (0.9, 1.5, 1.4), (2, 1.6, 0.6)][i]), 12, 8, 0.015)
+        prop(b, "lifebuoy", 22.36, 1.75, -13.3, PI / 2); prop(b, "lifebuoy", 2.44, 1.75, 1.0, -PI / 2)
+        cabinet(b, "x", 5, -1, 12.4, 1.1, 0.7, 1.0, 0.2, PAINT); pipe(b, [(12.4, 2.1, 4.93), (12.4, 7.3, 4.93)], 0.025, STEEL, False)
+        pipe(b, [(22.3, 3.2, -16.8), (22.3, 3.2, 4.8)], 0.05); pipe(b, [(2.5, 5.2, -16.8), (2.5, 5.2, 4.8)], 0.07)
+
+
+def fender(b, x, y, z):
+    a = np.linspace(0, 2 * PI, 17)
+    b.tube([(x, y + np.cos(t) * 0.24, z + np.sin(t) * 0.24) for t in a], 0.085, RUBBER, 8, step=None)
+    b.tube([(x, y + 0.24, z), (x, 0.0, z)], 0.012, ROPE, 5, step=None)
+
+
+def bollard(b, x, z):
+    with b.at(x, 0, z): b.turned([(0.19, 0), (0.19, 0.03), (0.1, 0.05), (0.085, 0.22), (0.15, 0.27), (0.15, 0.33), (0.02, 0.36)], RUST, 12)
+
+
+def winch(b, q, fall):
+    x0, x1, z0, z1 = q["x0"], q["x1"], q["z0"], q["z1"]
+    zc, y = (z0 + z1) / 2, 0.62
+    b.box(x0, x1, 0, 0.12, z0, z1, IRON, lit="map", density=THING)
+    for x in (x0 + 0.12, x1 - 0.18):
+        p = np.array([[(x, 0.12, z1 - 0.1), (x, 0.92, zc + 0.14)], [(x, 0.12, z0 + 0.1), (x, 0.92, zc - 0.14)]], float)
+        b.grid(p[::-1], p[::-1][..., [2, 1]], PAINT, "map", THING, normal=np.broadcast_to((-1, 0, 0), (2, 2, 3)))
+        p = p + (0.06, 0, 0)
+        b.grid(p, p[..., [2, 1]], PAINT, "map", THING, normal=np.broadcast_to((1, 0, 0), (2, 2, 3)))
+        for s in (0, 1): b.beam((x + 0.03, 0.12, (z1 - 0.1) if s else (z0 + 0.1)), (x + 0.03, 0.92, zc + (0.14 if s else -0.14)), 0.06, 0.02, PAINT, up=(1, 0, 0))
+    with b.at(0, y, zc):
+        b.turned([(0.1, x0 + 0.19), (0.36, x0 + 0.19), (0.36, x0 + 0.24), (0.2, x0 + 0.26), (0.2, x1 - 0.45), (0.36, x1 - 0.43), (0.36, x1 - 0.38), (0.1, x1 - 0.38)], IRON, 20, axis="x", smooth=False)
+        n = 22  # turns of wire
+        for i in range(n):
+            x = x0 + 0.3 + i * (x1 - x0 - 0.8) / n
+            b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.4, 0.4, 0.4)), 14, axis="x")
+        # The big wheel and its pinion.
+        b.turned([(0.02, x1 - 0.1), (0.42, x1 - 0.1), (0.42, x1 - 0.04), (0.02, x1 - 0.04)], RUST, 26, axis="x", smooth=False)
+        for i in range(26):
+            t = i / 26 * 2 * PI
+            b.box(x1 - 0.1, x1 - 0.04, np.cos(t) * 0.44 - 0.018, np.cos(t) * 0.44 + 0.018, np.sin(t) * 0.44 - 0.018, np.sin(t) * 0.44 + 0.018, RUST, step=1)
+        b.tube([(x0, 0, 0), (x1, 0, 0)], 0.045, STEEL, 10, caps=True)
+    b.tube([(x0 + 0.03, 0.86, zc), (x0 - 0.02, 0.86, zc), (x0 - 0.02, 1.12, zc + 0.05), (x0 - 0.16, 1.12, zc + 0.05)], 0.018, STEEL, 8, step=None)
+    pts = [(10.0, 0.42, zc - 0.2), (10.0, 0.06, -4.8)] + [(10.0, fall(z) + 0.05, z) for z in (-5.2, -9, -13, -17)]
+    b.tube(pts, 0.013, STEEL.but(tint=(0.4, 0.4, 0.4)), 6, step=1.5)
+
+
+def boat(b, q):
+    """A clinker skiff that will not go to sea again. Its bow looks out over the slip mouth."""
+    x, z0, z1 = (q["x0"] + q["x1"]) / 2, q["z0"], q["z1"]
+    l, half = z1 - z0, (q["x1"] - q["x0"]) / 2 - 0.05
+    s = np.linspace(0, 1, 15)  # bow to stern
+    beam = half * np.clip(1.0 * np.sin(np.clip(s * 0.72 + 0.0, 0, 1) * PI) ** 0.62, 0.02, 1) * np.where(s > 0.7, 1 - (s - 0.7) * 0.5, 1)
+    sheer = 1.42 + 0.46 * (1 - s) ** 2.2 + 0.1 * s**2
+    keel = 0.42 + 0.55 * np.clip(0.16 - s, 0, 1) / 0.16 * 0.8
+    v = np.linspace(0, 1, 8)
+    def hull(k, inset=0.0):
+        out = np.zeros((len(s), len(v), 3))
+        for i in range(len(s)):
+            for j, t in enumerate(v):
+                r = np.sin(t * PI / 2) ** 0.75
+                y = keel[i] + inset + (sheer[i] - keel[i] - inset) * t**1.5
+                out[i, j] = (x + k * max(0.0, (beam[i] - inset * 0.8)) * r, y, z0 + l * s[i] + (0.25 * (1 - s[i]) ** 3) * (1 - t))
+        return out
+    uv = np.stack(np.broadcast_arrays(s[:, None] * l, v[None, :] * 1.6), -1)
+    paint, inside = PAINT.but(tint=(0.7, 1.3, 1.9)), WOOD.but(tint=(1.2, 1.1, 1.0))
+    for k in (1, -1):
+        for off, mat, flip in ((0, paint, k > 0), (0.035, inside, k < 0)):
+            p, w = hull(k, off), uv
+            # Outside faces out, inside faces in.
+            d = np.cross(p[7, 3] - p[6, 3], p[6, 4] - p[6, 3])[0] * k
+            out = d > 0
+            if (off == 0) != out: p, w = p[::-1], w[::-1]
+            b.grid(p, w, mat, "map", THING)
+        top = hull(k)[:, -1]
+        b.tube([(a[0], a[1] + 0.01, a[2]) for a in top], 0.032, WOOD, 6, step=None)
+        for j in (3, 5):  # strakes
+            b.tube(hull(k)[1:, j], 0.012, WOOD, 4, step=None)
+    # Transom.
+    e = [hull(-1)[-1], hull(1)[-1]]
+    for flip in (False, True):
+        p = np.stack(e if not flip else e[::-1], 0) + (0, 0, 0.0 if not flip else -0.03)
+        b.grid(p, p[..., :2], paint if not flip else inside, "map", THING, normal=np.broadcast_to((0, 0, 1 if not flip else -1), p.shape))
+    for t in (0.3, 0.52, 0.76):
+        i = int(t * 14)
+        b.box(x - beam[i] * 0.9, x + beam[i] * 0.9, 1.12, 1.16, z0 + l * t - 0.13, z0 + l * t + 0.13, WOOD, lit="map", density=THING)
+    b.beam((x, 0.38, z0 + 0.5), (x, 0.38, z1), 0.09, 0.16, WOOD, step=0.9)
+    # The cradle it stands on.
+    for t in (0.28, 0.72):
+        z = z0 + l * t
+        b.beam((x - 1.15, 0.12, z), (x + 1.15, 0.12, z), 0.18, 0.24, WOOD, ends=True)
+        for k in (-1, 1): b.beam((x + k * 1.0, 0.2, z), (x + k * 0.72, 1.0, z), 0.12, 0.12, WOOD, up=(0, 0, 1), step=0.4)
+    for k in (-0.9, 0.9): b.beam((x + k, 0.06, z0 + 0.7), (x + k, 0.06, z1 - 0.3), 0.12, 0.12, IRON)
+
+
+def nets(b, q):
+    rng = b.rng
+    x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
+    i, j = np.meshgrid(np.linspace(0, 1, 14), np.linspace(0, 1, 24), indexing="ij")
+    y = h * 0.95 * np.clip(np.sin(np.clip(i * 0.62 + 0.38, 0, 1) * PI) ** 0.6, 0, 1) * np.sin(j * PI) ** 0.45 + rng.normal(0, 0.035, i.shape) * (j > 0.05) * (j < 0.95)
+    p = np.stack([x0 + 0.01 + i * (x1 - x0 - 0.02), np.maximum(y, 0.0), z1 - j * (z1 - z0)], -1)
+    b.grid(p, p[..., ::2] * 1.0, NET)
+    for _ in range(16):
+        a, c = rng.uniform(0.15, 0.85), rng.uniform(0.12, 0.88)
+        y = h * 0.95 * np.sin((a * 0.62 + 0.38) * PI) ** 0.6 * np.sin(c * PI) ** 0.45
+        b.lump((x0 + a * (x1 - x0), y + 0.02, z1 - c * (z1 - z0)), (0.13, 0.12, 0.13), CORK, 8, 6, 0.02)
+    for _ in range(7):
+        t = np.linspace(0, 1, 9)
+        a, c = rng.uniform(0.2, 0.8), rng.uniform(0.1, 0.5)
+        pts = [(x0 + (a + 0.2 * np.sin(v * 5 + a * 9)) * (x1 - x0), h * 0.95 * np.sin((np.clip(a + 0.2 * np.sin(v * 5 + a * 9), 0, 1) * 0.62 + 0.38) * PI) ** 0.6 * np.sin(np.clip(c + v * 0.4, 0, 1) * PI) ** 0.45 + 0.015, z1 - (c + v * 0.4) * (z1 - z0)) for v in t]
+        b.tube(pts, 0.012, ROPE, 5, step=None)
+
+
+# ---------------------------------------------------------------- outside
+def outside(b, L):
+    B, S = L["BUILDING"], L["SLIP"]
+    with b.room("outside"):
+        for axis, at, mid, side, a0, a1, top in (("x", B["z0"], -17.2, -1, B["x0"], 2, 5.8), ("x", B["z0"], -17.2, -1, 2, B["x1"], 7.7), ("z", B["x0"], -22.2, -1, B["z0"], B["z1"], 5.8), ("x", B["z1"], 17.6, 1, B["x0"], -4, 5.8), ("x", B["z1"], 17.6, 1, -4, B["x1"], 7.7), ("z", B["x1"], 22.6, 1, B["z0"], B["z1"], 7.7)):
+            face(b, L, axis, at, mid, side, a0, a1, [(-1.2, top, BRICK.but(wet=0.8))], FAR)
+        b.rect((-22.4, 5.8, 17.8), (24.4, 0, 0), (0, 0, -35.2), ROOF, density=2); b.rect((2, 7.7, 17.8), (20.8, 0, 0), (0, 0, -35.2), ROOF, density=2)
+        # The slip runs on between two arms of stone.
+        k = 3.2 / 19
+        b.rect((S["x0"], -12 * k, -17), (7, 0, 0), (0, -7 * k, -7), SLIME, density=10)
+        for x0, x1 in ((5.9, 6.5), (13.5, 14.1)): b.box(x0, x1, -3.3, 0.1, -25, -17.4, Mat("stained", (0.5, 0.55, 0.55), wet=1), faces="xXzY", lit="map", density=9)
+        ground(b, L)
+        # Piles that once held a jetty.
+        for x, z, h in ((-17, -27, 0.9), (-14.6, -28, 1.5), (-12.2, -28.6, 0.3), (-6.4, -29, 1.2), (-3.9, -29.4, 0.5), (18.4, -27, 1.4), (20.6, -28.4, 0.8), (26, -29, 1.2), (31, -6, 1.1), (31.5, -2.6, 0.4)):
+            b.tube([(x, -3.4, z), (x + b.rng.uniform(-0.2, 0.2), h, z + b.rng.uniform(-0.2, 0.2))], 0.17, WOOD.but(tint=(0.6, 0.6, 0.5), wet=1), 9, step=1.2, caps=True)
+
+
+def outside_ground(L, x, z):
+    B, S = L["BUILDING"], L["SLIP"]
+    d = np.hypot(np.maximum(np.maximum(B["x0"] - x, 0), x - B["x1"]), np.maximum(np.maximum(B["z0"] - z, 0), z - B["z1"]))
+    return np.maximum(L["SEABED"], L["APRON"] - np.maximum(0, d - 1.6) * 0.4525), d
+
+
+def noise(x, z, f, seed):
+    """Smooth value noise."""
+    r = np.random.default_rng(seed).random((64, 64))
+    u, v = x * f, z * f
+    i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+    a, c = u - i, v - j
+    a, c = a * a * (3 - 2 * a), c * c * (3 - 2 * c)
+    g = lambda p, q: r[p % 64, q % 64]
+    return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - c) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * c
+
+
+def ground(b, L):
+    B, S = L["BUILDING"], L["SLIP"]
+    xs, zs = np.arange(-37, 38.1, 0.72), np.arange(33, -34.1, -0.72)
+    x, z = np.meshgrid(xs, zs, indexing="ij")
+    y, d = outside_ground(L, x, z)
+    rough = (noise(x, z, 0.9, 1) - 0.5) * 0.5 + (noise(x, z, 2.1, 2) - 0.5) * 0.22 + np.maximum(0, noise(x, z, 0.33, 3) - 0.62) * 2.6 * np.clip((d - 2.5) / 3, 0, 1)
+    # Even under the windows, where they climb.
+    calm = np.ones_like(x)
+    for w in L["WINDOWS"]:
+        a, c = np.array(w["at"])[[0, 2]], np.array(w["outside"])[[0, 2]]
+        t = np.clip(((x - a[0]) * (c[0] - a[0]) + (z - a[1]) * (c[1] - a[1])) / max(((c - a) ** 2).sum(), 1e-6), 0, 1)
+        calm = np.minimum(calm, np.clip((np.hypot(x - a[0] - t * (c[0] - a[0]), z - a[1] - t * (c[1] - a[1])) - 1.0) / 1.6, 0.18, 1))
+    y = y + rough * calm * np.clip(d / 0.8, 0, 1)
+    p = np.stack([x, y, z], -1)
+    from mesh import triangles
+    t = triangles(*x.shape)
+    c = p.reshape(-1, 3)[t].mean(1)
+    inside = (c[:, 0] > B["x0"] + 0.4) & (c[:, 0] < B["x1"] - 0.4) & (c[:, 2] > B["z0"] + 0.4) & (c[:, 2] < B["z1"] - 0.4)
+    slip = (c[:, 0] > S["x0"] - 0.3) & (c[:, 0] < S["x1"] + 0.3) & (c[:, 2] < B["z0"] + 2) & (c[:, 2] > -24.8)
+    b.grid(p, p[..., ::2], ROCK, tris=t[~(inside | slip)])
+
+
+# ---------------------------------------------------------------- lamps
+def lamps(b, L):
+    for l in L["LAMPS"]:
+        x, y, z = l["at"]
+        glow = Mat("stained", l["color"], glow=1.0)
+        yaw = np.arctan2(-l["dir"][0], -l["dir"][2])
+        with b.room(l["zone"]):
+            if l["kind"] == "pendant":
+                top = 5.6 if l["zone"] == "packing" else 7.5
+                prop(b, "pendant", x, y + 1.42, z, 0.4)
+                b.tube([(x, y + 1.38, z), (x, top, z)], 0.008, DARK, 5, step=0.8)
+                b.lump((x, y + 0.13, z), (0.11, 0.15, 0.11), glow, 10, 7, 0)
+            elif l["kind"] == "tube":
+                prop(b, "tube", x, y + 0.68, z, 0, scale=0.9)
+                b.tube([(x - 0.46, y + 0.1, z), (x + 0.46, y + 0.1, z)], 0.02, glow, 8, step=0.3)
+            elif l["kind"] in ("wall", "red"):
+                f = np.array([-np.sin(yaw), -np.cos(yaw)])
+                q = "red" if l["kind"] == "red" else "wall"
+                # Back to the face of the wall.
+                k = 0.2 if l["kind"] == "wall" else 0.22
+                prop(b, "wall", x - f[0] * k, y + 0.05, z - f[1] * k, yaw)
+                b.lump((x - f[0] * (k - 0.085), y - 0.0, z - f[1] * (k - 0.085)), (0.1, 0.17, 0.1), glow, 10, 7, 0)
+            elif l["kind"] == "flood":
+                f = np.array([-np.sin(yaw), -np.cos(yaw)])
+                wall = 5.0 - z if abs(f[1]) > 0.7 else 22.4 - x
+                f = np.round(f)
+                prop(b, "flood", x - f[0] * wall, y + 0.12, z - f[1] * wall, np.arctan2(-f[0], -f[1]), scale=1.25)
+                b.lump((x - f[0] * (wall - 0.3), y - 0.12, z - f[1] * (wall - 0.3)), (0.3, 0.07, 0.3), glow, 12, 6, 0)

@@ -1,0 +1,38 @@
+{
+  "note": "Layers of the surface array, in order. metres: what one tile of the scan covers. All from Poly Haven, CC0.",
+  "surfaces": [
+    { "id": "tiles", "scan": "long_white_tiles", "metres": 1.26 },
+    { "id": "painted-brick", "scan": "painted_worn_brick", "metres": 1.8 },
+    { "id": "brick", "scan": "factory_brick", "metres": 1.5 },
+    { "id": "tile-floor", "scan": "worn_tile_floor", "metres": 2.0 },
+    { "id": "concrete", "scan": "concrete_floor_damaged_01", "metres": 5.0 },
+    { "id": "stained", "scan": "dirty_concrete", "metres": 3.0 },
+    { "id": "corrugated", "scan": "worn_corrugated_iron", "metres": 1.79 },
+    { "id": "slime", "scan": "concrete_moss", "metres": 3.0, "saturation": 0.4 },
+    { "id": "flaking", "scan": "rusty_metal_04", "metres": 2.0 },
+    { "id": "painted", "scan": "green_metal_rust", "metres": 1.0, "saturation": 0.75 },
+    { "id": "plate", "scan": "metal_plate_02", "metres": 2.0 },
+    { "id": "tread", "scan": "metal_plate", "metres": 0.5 },
+    { "id": "planks", "scan": "weathered_planks", "metres": 2.0 },
+    { "id": "wood", "scan": "wood_planks_grey", "metres": 1.5 },
+    { "id": "rock", "scan": "seaside_rock", "metres": 2.0 },
+    { "id": "rust", "scan": "rusty_metal_05", "metres": 1.25 }
+  ],
+  "props": [
+    { "id": "pendant", "scan": "hanging_industrial_lamp", "tris": 1500, "parts": "0" },
+    { "id": "tube", "scan": "caged_hanging_light", "tris": 1800 },
+    { "id": "wall", "scan": "industrial_wall_lamp", "tris": 900, "parts": "0" },
+    { "id": "flood", "scan": "security_light", "tris": 1200, "parts": "0" },
+    { "id": "cask", "scan": "wine_barrel_01", "tris": 1400 },
+    { "id": "drum", "scan": "barrel_03", "tris": 800 },
+    { "id": "chest", "scan": "wooden_crate_01", "tris": 1200 },
+    { "id": "tub", "scan": "wooden_bucket_02", "tris": 1300 },
+    { "id": "hose", "scan": "garden_hose_wall_mounted_01", "tris": 2200 },
+    { "id": "stool", "scan": "metal_stool_02", "tris": 1100 },
+    { "id": "vice", "scan": "bench_vice_01", "tris": 1200 },
+    { "id": "toolbox", "scan": "metal_toolbox", "tris": 1600 },
+    { "id": "broom", "scan": "wooden_broom", "tris": 900, "parts": "0" },
+    { "id": "ladder", "scan": "wooden_ladder_02", "tris": 1000 },
+    { "id": "lifebuoy", "scan": "lifebuoy", "tris": 1100 }
+  ]
+}

@@ -1,15 +1,16 @@
-// The map on its own, for its owner: walk with WASD and the mouse, 1 to 4 opens a door, T brings the tide in, N shows the ways.
+// The map on its own, for its owner: walk with WASD and the mouse, 1 to 4 opens a door, T brings the tide in, N shows the ways, G what is solid.
 // ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1 and ?open=1 set the scene, ?quality=low. For screenshots: tools/world/shots.mjs.
 import * as THREE from 'three'
 import { STEP, type Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
 import { createWorld } from '../src/world/index.ts'
+import { greybox } from './world-solids.ts'
 
 const q = new URLSearchParams(location.search), canvas = document.querySelector<HTMLCanvasElement>('#world')!, say = document.querySelector<HTMLElement>('#say')!
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 const textures = new THREE.TextureLoader()
 let seed = 1961
-const url = (path: string) => new URL('../public/' + path, import.meta.url).href
+const url = (path: string) => new URL('../' + path, location.href).href
 const get = async (path: string) => { const r = await fetch(url(path)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r }
 const ctx = {
   scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(75, 1, 0.03, 200), renderer, bus: createBus(), quality: q.get('quality') === 'low' ? 'low' : 'high', now: 0,
@@ -48,7 +49,9 @@ addEventListener('keydown', e => {
   const n = Number(e.key); if (n >= 1 && n <= world.doors.length) { const d = world.doors[n - 1]!; open[n - 1] = !open[n - 1]; world.setDoor(d.id, open[n - 1]!) }
   if (e.code === 'KeyT') world.setTide((up = up > 0.5 ? 0 : 1))
   if (e.code === 'KeyN') ways()
+  if (e.code === 'KeyG') { if (solid) ctx.scene.remove(solid); solid = solid ? null : greybox(); if (solid) ctx.scene.add(solid) }
 })
+let solid: THREE.Object3D | null = null
 const open = world.doors.map(() => !!q.get('open')); let up = tide
 addEventListener('keyup', e => keys.delete(e.code))
 canvas.addEventListener('click', () => { fixed = false; void canvas.requestPointerLock() })

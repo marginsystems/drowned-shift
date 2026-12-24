@@ -1,0 +1,212 @@
+// The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
+import * as THREE from 'three'
+import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
+import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
+import { createAir } from './air.ts'
+import { createLamps, type Lamps } from './lamps.ts'
+import { createSea } from './sea.ts'
+import { buildingMaterial, grain, lightMaterial, type Shared } from './shade.ts'
+
+interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
+interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
+interface Info { size: number; reach: { moon: number; lamps: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
+
+export interface Look {
+  step(dt: number, tide: number): void
+  frame(dt: number, alpha: number): void
+  reset(): void
+  setDoor(id: DoorId, open: boolean, at_once?: boolean): void
+  light(root: THREE.Object3D): void
+  /** For the tests and the page of this part. */
+  building: THREE.Group; lamps: Lamps
+}
+
+const SURFACES = 16, PROP_LAYERS = 16
+/** Where each zone is looked at from for its reflections. */
+const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
+
+/** Cuts the three atlases of a set into two array textures: colour with occlusion, and slope with roughness and metal. */
+async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): void }> {
+  const [c, n, r] = await Promise.all(['color', 'normal', 'arm'].map(k => assets.texture(`world/${name}-${k}.jpg`)))
+  const make = (srgb: boolean) => {
+    const t = new THREE.DataArrayTexture(null, size, size, count)
+    t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8
+    return t
+  }
+  const color = make(true), shape = make(false)
+  function fill() {
+    const a = new Uint8Array(size * size * 4 * count), b = new Uint8Array(size * size * 4 * count)
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
+    const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!
+    g.setTransform(1, 0, 0, -1, 0, size) // the first row is the bottom one
+    const read = (t: THREE.Texture, i: number) => { const im = t.image as HTMLImageElement, w = im.width / 4; g.drawImage(im, (i % 4) * w, Math.floor(i / 4) * w, w, w, 0, 0, size, size); return g.getImageData(0, 0, size, size).data }
+    for (let i = 0; i < count; i++) {
+      if (Math.floor(i / 4) * (c!.image as HTMLImageElement).width / 4 >= (c!.image as HTMLImageElement).height) break
+      const at = i * size * size * 4
+      a.set(read(c!, i), at)
+      const slope = read(n!, i); b.set(slope, at)
+      const arm = read(r!, i)
+      for (let k = 0; k < arm.length; k += 4) { a[at + k + 3] = arm[k]!; b[at + k + 2] = arm[k + 1]!; b[at + k + 3] = arm[k + 2]! }
+    }
+    color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
+  }
+  return { color, shape, fill }
+}
+
+/** Enamel plates and paint, all in one mesh. */
+function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
+  const at: number[] = [], normal: number[] = [], uv: number[] = [], tri: number[] = []
+  for (const { cell, at: [x, y, z], yaw, w } of SIGNS) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), u = (cell % 4) / 4, v = 1 - (Math.floor(cell / 4) + 1) / 4, first = at.length / 3
+    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) { const k = (0.5 - i) * w; at.push(x + k * c, y + (j - 0.5) * w * 0.5, z - k * s); normal.push(-s, 0, -c); uv.push(u + i / 4, v + j / 4) }
+    tri.push(first, first + 1, first + 2, first, first + 2, first + 3)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tri)
+  paint.anisotropy = 8
+  const m = new THREE.MeshStandardMaterial({ map: paint, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  lightMaterial(m, shared)
+  const mesh = new THREE.Mesh(g, m); mesh.name = 'signs'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false
+  return mesh
+}
+
+export async function createLook(ctx: Ctx): Promise<Look> {
+  const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
+  const [file, lightA, lightB, surfaces, props, sky, paint] = await Promise.all([
+    assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'),
+    layers(assets, 'surfaces', SURFACES, high ? 1024 : 512), layers(assets, 'props', PROP_LAYERS, high ? 512 : 256), assets.texture('world/sky.jpg', { srgb: true }), assets.texture('world/signs.webp', { srgb: true }),
+  ])
+  for (const t of [lightA, lightB]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true }
+  const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
+
+  // ---- light for whatever moves
+  const P = info.probes
+  const volume = (at: number) => {
+    const t = new THREE.Data3DTexture(new Uint16Array(file, base + at, P.width * P.height * P.depth * 4), P.width, P.height, P.depth)
+    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true
+    return t
+  }
+  const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
+  const power = [1, 1, 1, 1], time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
+  const shared: Shared = {
+    wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
+    wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
+    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wGrain: { value: grain() },
+  }
+
+  // ---- the building
+  surfaces.fill(); props.fill()
+  const building = new THREE.Group(); building.name = 'cannery'
+  const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; open: boolean; now: number; way: THREE.Vector3 }>()
+  const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
+  const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<number>, number][] = [] // whose light follows the power of which zone
+  for (const m of info.meshes) {
+    const at = <T>(Kind: { new (b: ArrayBuffer, o: number, n: number): T }, o: number, n: number) => new Kind(file, base + o, n)
+    const g = new THREE.BufferGeometry(), n = m.vertices, normal = at(Int8Array, m.n, n * 4), sway = new Int8Array(n)
+    for (let i = 0; i < n; i++) sway[i] = normal[i * 4 + 3]!
+    g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, m.p, n * 3), 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
+    g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, m.uv, n * 2), 2))
+    g.setAttribute('aLm', new THREE.BufferAttribute(at(Uint16Array, m.lm, n * 2), 2, true))
+    for (const [k, o] of [['aLa', m.a], ['aLb', m.b], ['aData', m.d], ['aTint', m.t]] as const) g.setAttribute(k, new THREE.BufferAttribute(at(Uint8Array, o, n * 4), 4, true))
+    g.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true))
+    g.setIndex(new THREE.BufferAttribute(at(Uint32Array, m.index, m.triangles * 3), 1))
+    g.computeBoundingBox(); g.computeBoundingSphere()
+    const [kind, door] = m.name.split(':') as [string, string?]
+    const home = door ? DOORS.find(d => d.id === door)!.zone : kind
+    const zone = ZONES.find(z => z.id === home)
+    let mat: THREE.Material
+    if (kind === 'glass') mat = new THREE.MeshStandardMaterial({ color: 0x35424a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), lightMaterial(mat, shared)
+    else {
+      const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
+      const set = m.props ? props : surfaces, wLamp = { value: 1 }
+      if (zone) lit.push([wLamp, index(home)])
+      const b = buildingMaterial({
+        wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
+        wLamp, wGlow, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
+      }, shared, () => ctx.quality === 'high')
+      const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
+      mat = b
+    }
+    const mesh = new THREE.Mesh(g, mat); mesh.name = m.name + (m.props ? ' scans' : '')
+    mesh.receiveShadow = true; mesh.matrixAutoUpdate = !!door
+    if (kind === 'glass') mesh.renderOrder = 2
+    let into = zones.get(m.name); if (!into) { into = new THREE.Group(); into.name = m.name; zones.set(m.name, into); building.add(into) }
+    into.add(mesh)
+    if (door) { const d = DOORS.find(q => q.id === door)!; doors.set(door, { mesh: into, open: false, now: 0, way: door === 'freezer-door' ? new THREE.Vector3(-d.w * 0.985, 0, 0) : door === 'net-gate' ? new THREE.Vector3(d.w * 0.985, 0, 0) : new THREE.Vector3(0, d.h * 0.985, 0) }) }
+  }
+  building.add(signs(paint, shared))
+  scene.add(building)
+  const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
+  const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
+  scene.add(createAir(shared, wTide))
+
+  // ---- what shines back: one small picture all round for each zone
+  const pmrem = new THREE.PMREMGenerator(renderer), round = new THREE.WebGLCubeRenderTarget(high ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: false }), camera = new THREE.CubeCamera(0.05, 150, round)
+  const seen = new Map<string, THREE.WebGLRenderTarget>()
+  function reflections() {
+    const visible = [...zones].map(([k, g]) => [k, g, g.visible] as const), others = scene.children.filter(c => c !== building && c !== sea.group && c.visible), fog = scene.fog, back = scene.background, tone = renderer.toneMapping
+    for (const o of others) o.visible = false
+    scene.fog = null; renderer.toneMapping = THREE.NoToneMapping
+    const empty = pmrem.fromScene(new THREE.Scene(), 0, 0.1, 100, { size: high ? 256 : 128 })
+    // The first round is lit by nothing but the bake, so the materials need no picture of their own yet.
+    for (const list of materials.values()) for (const m of list) { m.envMap = empty.texture; m.envMapIntensity = 0 }
+    for (const z of ZONES) {
+      for (const [k, g] of visible) g.visible = k === z.id || k === 'outside' || k.startsWith('door:')
+      camera.position.set(...EYES[z.id]!); camera.update(renderer, scene)
+      seen.get(z.id)?.dispose()
+      const t = pmrem.fromCubemap(round.texture); seen.set(z.id, t)
+    }
+    for (const [zone, list] of materials) for (const m of list) { m.envMap = (seen.get(zone) ?? seen.get('slipway')!).texture; m.envMapIntensity = zone === 'outside' ? 0.6 : 1 }
+    empty.dispose()
+    for (const [, g, was] of visible) g.visible = was
+    for (const o of others) o.visible = true
+    scene.fog = fog; scene.background = back; renderer.toneMapping = tone
+  }
+  /** Sends the surfaces to the graphics card and lets go of our own copy, then looks round in every zone. */
+  function settle() {
+    for (const t of [surfaces.color, surfaces.shape, props.color, props.shape]) { renderer.initTexture(t); (t.image as { data: unknown }).data = null }
+    reflections()
+  }
+  settle()
+  ctx.bus?.on('graphics:restored', () => { surfaces.fill(); props.fill(); settle() })
+  ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
+
+  // ---- fog, and which zones can be seen
+  const fog = new THREE.FogExp2(0x070c10, 0.012); scene.fog = fog; scene.background = null
+  const HAZE: Record<string, THREE.Color> = { packing: new THREE.Color(0.012, 0.0125, 0.0115), cold: new THREE.Color(0.01, 0.018, 0.025), boiler: new THREE.Color(0.02, 0.0095, 0.0045), slipway: new THREE.Color(0.009, 0.014, 0.017) }
+  const THICK: Record<string, number> = { packing: 0.016, cold: 0.034, boiler: 0.02, slipway: 0.018 }
+  let here = 'packing', tide = 0
+  const joined = DOORS.map(d => d.joins)
+  function sight() {
+    here = zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!) ?? 'outside'
+    const open = new Set([here])
+    if (here === 'outside') for (const z of ZONES) open.add(z.id)
+    else for (let i = 0; i < 3; i++) DOORS.forEach((d, k) => { const door = doors.get(d.id); if (door && door.now > 0.001) { const [a, b] = joined[k]!; if (open.has(a) || open.has(b)) { open.add(a); open.add(b) } } })
+    for (const [k, g] of zones) if (ZONES.some(z => z.id === k)) g.visible = open.has(k)
+    for (const [k, g] of zones) if (k.startsWith('door:')) { const j = DOORS.find(d => 'door:' + d.id === k)!.joins; g.visible = open.has(j[0]) || open.has(j[1]) }
+  }
+
+  return {
+    building, lamps,
+    step(dt, level) {
+      tide = level; lamps.step(dt, level)
+      for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
+    },
+    frame(dt, alpha) {
+      time.value = ctx.now + alpha / 60; wTide.value = tide
+      for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k); d.mesh.visible = true }
+      sight()
+      lamps.frame(dt, here); flash.value = lamps.flash
+      for (const [u, z] of lit) u.value = power[z]!
+      const c = HAZE[here] ?? HAZE.slipway!, k = 1 - Math.exp(-dt * 2.5)
+      fog.color.lerp(c, k); fog.density += ((THICK[here] ?? 0.014) * (1 + tide * 0.9) - fog.density) * k
+      const env = seen.get(here) ?? seen.get('slipway'); if (env) scene.environment = env.texture
+      sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide, tide)
+    },
+    reset() { lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
+    setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
+    light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
+  }
+}

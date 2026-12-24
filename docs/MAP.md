@@ -2,7 +2,7 @@
 
 Everything here comes from [src/world/layout.ts](../src/world/layout.ts). **Ids never change.** Places may still move by a few decimetres: read them from `ctx.world`, do not copy numbers.
 
-Metres, Y up, floor at `y = 0`, the gantry at `y = 3.2`. North is `-Z`, the sea side. The building is 45.2 by 35.2 m. Walk around in it with `npm run dev` and `/dev/world.html` (WASD, mouse, 1 to 4 open the doors, T brings the tide, N shows the ways).
+Metres, Y up, floor at `y = 0`, the gantry at `y = 3.2`. North is `-Z`, the sea side. The building is 45.2 by 35.2 m. Walk around in it with `npm run dev` and `/dev/world.html` (WASD, mouse, 1 to 4 open the doors, T brings the tide, N shows the ways, G what is solid).
 
 ```text
         sea (north, -Z)
@@ -57,6 +57,8 @@ The hole is open for shots. In `move` it is shut both ways: whoever climbs throu
 
 **`slip`** is the last entry of `windows`, with `open: true` and `sill: 0`: never boarded. The ramp is 7 m wide and runs from the dock floor (`z = -5`) into the sea. `path(slip.outside, player)` works, so the drowned simply walk. A floating chain at `z = -11` stops the player on the way out and nobody on the way in.
 
+High above them, and above the mouth of the slip, are **glazed windows** that never open: `ray` meets them as `'glass'`. They only let the moon in.
+
 ## Things to use
 
 `position` is on the floor. For wall weapons it is at the face of the wall and the weapon hangs above it at about 1.5 m. For tins and crane spots it is the middle of the footprint. The world keeps that footprint free and solid for people, never for shots. Whatever stands there, stations draws.
@@ -83,3 +85,22 @@ The hole is open for shots. In `move` it is shut both ways: whoever climbs throu
 - **`ray`** also meets the sea, as `'water'`. A shot passes under tables and between the bars of a railing.
 - **`path`** gives `[]` when a shut door is in the way, and from `outside` of the ten boarded windows: that ground is not on the ways, the line from there to the window is straight and free. The ramp of `slip` is on the ways, down to its `outside`.
 - **`setTide(0..1)`** moves the sea from `-1.2` to `-0.15`: at the height of a tide it stands 20 cm deep at the walls and most of the slip is under water.
+
+## How it looks, and how to change it
+
+`layout.ts` holds the shapes and the lamps. [tools/world/cannery.py](../tools/world/cannery.py) builds the finished walls, roofs and furniture around the same numbers, and [tools/world/build.py](../tools/world/build.py) lights them in Blender (Cycles) and writes `public/world/`. A test compares the two, so **after a change to `layout.ts` bake again**:
+
+```bash
+pip install bpy pillow numpy
+node --experimental-strip-types tools/world/export-layout.mjs layout.json
+# one folder for each scan in tools/world/surfaces.json, fetched with .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py
+python tools/world/textures.py scans public/world
+python tools/world/signs.py public/world   # also needs fonttools and brotli
+python tools/world/build.py layout.json scans public/world --size 2048 --samples 96
+```
+
+- **Two sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same two sets in their vertices.
+- **`ctx.world.light(root)`** gives your materials the light of the place they are in: probes every 0.8 m, one box for each zone, which look six ways. Call it once for each new object. It works on every `MeshStandardMaterial` and `MeshPhysicalMaterial`, skinned and instanced ones too. Do not add lights of your own for the room: ambient light and `scene.environment` are left out on purpose.
+- **Shadows.** The building never casts one while the game runs, that is baked. Whatever moves should have `castShadow` and `receiveShadow`: the two lamps nearest to the player and the moon are live and take their own light out of the bake where something stands in it. Low quality has one live lamp and no live moon.
+- A light **without** a shadow map (a muzzle flash, an explosion) shines on everything as usual.
+- Pictures from fixed places, drawn by the game, with what each costs: `node tools/world/shots.mjs shots --quality high`.
