@@ -7,10 +7,10 @@ import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
 import { anchor, show, wallAt, type Station } from './place.ts'
 import { cloud } from './rime.ts'
-import { TOOLS } from './tools.ts'
+import { order, TOOLS } from './tools.ts'
 
 /** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
-export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.15, tag: -0.25, nails: -0.105 }
+export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.12, tag: -0.25, nails: -0.105 }
 
 export interface Hung { object: THREE.Object3D; w: number; h: number }
 /** A weapon turned side on, its barrel to the left, its middle at the origin. Null while its part is still a stub. */
@@ -114,7 +114,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     for (let i = 0; i < 6; i++) board.box('wood', w - noise(k + i) * 0.02, h / 6 - 0.004, 0.02, { at: [(noise(k + i * 3) - 0.5) * 0.012, (i - 2.5) * h / 6, 0.034], plank: i * 2 + Math.floor(noise(k) * 9), color: 0x6f8a84, shade: 0.8 + noise(i + k) * 0.25, bevel: 0.003 })
     for (const s of [-1, 1]) { board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] }); for (let i = 0; i < 6; i++) board.bolt(s * (w / 2 - 0.12), (i - 2.5) * h / 6, 0.044, 0.007) }
     // Six tools of the seven, in another order on every board. One of them somebody took and never brought back.
-    const names = Object.keys(TOOLS).sort((a, b) => noise(k * 3.7 + a.length * 7 + a.charCodeAt(1)) - noise(k * 3.7 + b.length * 7 + b.charCodeAt(1))).slice(0, 6), out = Math.floor(noise(k * 5.1) * 6)
+    const names = order(k).slice(0, 6), out = Math.floor(noise(k * 5.1) * 6)
     const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014 }))
     tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, jitter(k * 3 + i) * 0.05] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
     board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y })), w, h)), { at: [0, 0, 0.0455] })

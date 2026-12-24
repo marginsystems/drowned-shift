@@ -1,5 +1,5 @@
 // What a cannery worker takes off the board in the morning. Each tool hangs from a nail at its origin and is about a foot long.
-import { box, jitter, Kit, lathe, pipe, plate, rod, type V3 } from './build.ts'
+import { box, jitter, Kit, lathe, noise, pipe, plate, rod, type V3 } from './build.ts'
 
 const HANDLE = 0x8a6a48, STEEL = 0.75
 export const TOOLS: Record<string, () => Kit> = {
@@ -42,3 +42,5 @@ export const TOOLS: Record<string, () => Kit> = {
     return k
   },
 }
+/** The names of all tools in the order of one board. Every board has a k of its own. */
+export const order = (k: number) => Object.keys(TOOLS).map((name, i) => ({ name, at: noise(k * 3.7 + i * 17.3) })).sort((a, b) => a.at - b.at).map(t => t.name)
