@@ -15,7 +15,7 @@ export interface Shown {
   /** 0 there .. 1 dissolved. */
   fade: number; seed: number; wet: number; moon: number
 }
-const WIDE = BONES * 2 + WOUNDS
+const WIDE = BONES * 2 + WOUNDS, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -81,8 +81,8 @@ export class View {
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * smoothstep(16.0, 2.0, length(vViewPosition));
-            // Out there the storm is behind them: its light lies on every wet edge, so that they are seen between the planks.
-            if (vOne.y < 0.0) { float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += -vOne.y * vec3(0.30, 0.47, 0.60) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
+            // The storm lies on every wet edge: outside, where it is behind them, and a little in the hall, or one on the floor is lost in the dark.
+            { float storm = vOne.y < 0.0 ? mix(0.45, 1.0, -vOne.y) : 0.45 * (1.0 - vOne.y); float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
       }
       mat.customProgramCacheKey = () => 'drowned'
       levels.forEach((l, i) => {
@@ -104,9 +104,10 @@ export class View {
       for (let b = 0; b < BONES; b++) {
         const o = row + b * 8, q = b * 4, v = b * 3; nlerp(z.pq, q, z.wq, q, alpha, d, o)
         const g = gore ? sz * (1 - z.gone[b]) : sz, qx = d[o], qy = d[o + 1], qz = d[o + 2], qw = d[o + 3], x = rest[v] * g, y = rest[v + 1] * g, w = rest[v + 2] * g, tx = 2 * (qy * w - qz * y), ty = 2 * (qz * x - qx * w), tz = 2 * (qx * y - qy * x)
-        // All that is lost goes to one joint, the one where it came off.
-        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3
-        d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
+        // All that is lost goes to one joint, the one where it came off, and a little into what is left, so that the edge turns in and no point stands out.
+        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3; let sx = 0, sy = 0, sw = 0
+        if (g === 0 && par[j / 3] >= 0) { const k = par[j / 3] * 3, dx = z.wp[k] - z.wp[j], dy = z.wp[k + 1] - z.wp[j + 1], dz = z.wp[k + 2] - z.wp[j + 2], f = Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1)); sx = dx * f; sy = dy * f; sw = dz * f }
+        d[o + 4] = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha + sx - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha + sy - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha + sw - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
       const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = long(px, py, pz), front = px * fx + py * fy + pz * fz
