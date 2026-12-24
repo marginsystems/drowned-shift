@@ -112,6 +112,7 @@ export function createStage(boxes: Box[], places: THREE.Vector3[] = [], start = 
   const ctx = {
     scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(75, 1.6, 0.03, 200), renderer: { capabilities: { reversedDepthBuffer: false } }, bus: createBus(), quality: 'high', now: 0, random: createDice(), input: keys.input,
     settings: { volume: 1, music: 0.6, muted: true, sensitivity: 1, fov: 75, shake: 1, gore: true, quality: 'auto', save() {} }, world: createRoom(boxes, start),
+    assets: { gltf: () => Promise.reject(new Error('no files here')) },
   } as unknown as Ctx
   const dummies = createDummies(() => ctx, places, health)
   ctx.zombies = dummies.zombies

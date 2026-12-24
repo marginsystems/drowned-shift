@@ -91,7 +91,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0, 1], [0.6, 1], [0.8, 1]); gone = key(n.part, [0.15, 1], [0.6, 0.06], [0.7, 0]) } else if (n.stage === 'rack') reach = key(n.part, [0, 1], [0.4, 0]); else if (n.stage === 'end') reach = n.empty ? 0 : key(n.part, [0.3, 1], [0.9, 0])
     const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.38, 1], [0.6, 0]) : n.stage === 'in' ? key(n.part, [0.72, 0], [0.9, 1]) : n.stage === 'rack' ? key(n.part, [0, 1], [0.3, 0]) : n.stage === 'end' && !n.empty ? key(n.part, [0, 1], [0.32, 1], [0.6, 0]) : 0
     f.part('cover', 0, 0, 0, 1.15 * open); f.part('mag', -0.14 * gone, -0.26 * gone, 0.06 * gone, 0, 0, 0.4 * gone)
-    f.part('left', -0.03 * reach - 0.14 * gone + 0.01 * lid, -0.05 * reach - 0.26 * gone + 0.18 * lid, 0.2 * reach + 0.06 * gone + 0.1 * lid)
+    f.part('left', -0.05 * reach - 0.14 * gone + 0.01 * lid, -0.09 * reach - 0.26 * gone + 0.18 * lid, 0.2 * reach + 0.06 * gone + 0.1 * lid)
     const pull = n.stage === 'rack' ? key(n.part, [0.25, 0], [0.5, 1], [0.6, 1], [0.7, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075)
     if (n.stage === 'rack') { const k = key(n.part, [0, 0], [0.22, 1], [0.72, 1], [1, 0]); f.part('right', 0.035 * k, 0.055 * k, -0.1 * k + pull * 0.075) }

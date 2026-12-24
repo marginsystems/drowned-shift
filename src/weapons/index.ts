@@ -10,6 +10,7 @@ import * as blocks from './blocks.ts'
 import { createFlight } from './flight.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
+import { loadModels, type Models } from './models.ts'
 import { MOVES, key, type Now } from './moves.ts'
 import { assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createShot } from './shot.ts'
@@ -26,11 +27,12 @@ export function createWeapons(ctx: Ctx): Arms {
   const stats: Record<string, WeaponStats> = {}
   for (const id in GUNS) stats[id] = GUNS[id].stats
   const body = () => ctx.player as Body
-  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: blocks.bolt, flare: blocks.star })
+  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star })
   const models = new Map<WeaponId, Model>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3()
   const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
+  let made: Models | null = null
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0
 
   const slot = () => me.slots[me.active] ?? null
@@ -53,8 +55,9 @@ export function createWeapons(ctx: Ctx): Arms {
     async init() {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; flight.root.visible = on || e.screen === 'over' })
       ctx.scene.add(rig.root, flight.root)
-      for (const id in GUNS) add(id, blocks.blocks(id))
-      knife.add(dress(blocks.knife())); knife.visible = false; rig.root.add(knife)
+      made = await loadModels(ctx, Object.keys(GUNS))
+      for (const id in GUNS) add(id, made.gun(id))
+      knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
       flight.warm()
       me.reset()
     },
