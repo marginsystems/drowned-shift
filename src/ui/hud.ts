@@ -4,6 +4,7 @@ import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, coneRadius, type 
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
+import type { Teacher } from './teach.ts'
 import { FINDS, FIND_ORDER, TINS, TIN_ORDER, money } from './words.ts'
 
 const percent = (n: number) => (n * 100).toFixed(1) + '%', px = (n: number) => n.toFixed(1) + 'px', plain = (n: number) => n.toFixed(3)
@@ -28,7 +29,7 @@ function createWheels(most: number) {
   }
 }
 
-export function createHud(ctx: Ctx, model: Model) {
+export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const { hud, arcs, gains } = model
 
   // Aim
@@ -44,7 +45,7 @@ export function createHud(ctx: Ctx, model: Model) {
   price.append(svg(ICONS.token), cost)
   const prompt = el('div', 'prompt', key, label, price, short)
   const promptOn = toggler(prompt, 'on'), promptBroke = toggler(prompt, 'broke'), promptNo = toggler(prompt, 'no'), promptFree = toggler(prompt, 'free'), promptHold = toggler(prompt, 'hold')
-  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
+  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
 
   // Tide staff
   const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), special = el('div', 'special'), water = el('div', 'sea')
@@ -71,12 +72,21 @@ export function createHud(ctx: Ctx, model: Model) {
   news.setAttribute('role', 'status')
   const card = createCard(5), cardBox = el('div', 'slot', card.root), cardOn = toggler(cardBox, 'on'); let drawn = -1
 
-  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, cardBox)
+  // One line of help. {R} in it is a key.
+  const help = el('div', 'help'), helpOn = toggler(help, 'on'), helpDone = toggler(help, 'done'); let said = ''
+  help.setAttribute('role', 'status')
+  function teach(line: string) {
+    helpOn(line !== ''); helpDone(teacher.done)
+    if (!line || line === said) return
+    said = line; help.replaceChildren(...line.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? el('kbd', '', t.slice(1, -1)) : t))
+  }
 
-  const gone = toggler(root, 'gone')
+  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, help, cardBox)
+
+  const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
   function draw(dt: number) {
-    gone(hud.over)
+    gone(hud.over); thumbs(ctx.input.device === 'touch'); teach(teacher.line)
     // Aim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
     setCross(hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
@@ -89,8 +99,8 @@ export function createHud(ctx: Ctx, model: Model) {
     const p = hud.prompt
     promptOn(!!p)
     if (p) {
-      setKey(ctx.input.device === 'pad' ? 'X' : ctx.input.device === 'touch' ? 'Use' : 'E'); setLabel(p.label)
-      promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
+      setKey(ctx.input.device === 'pad' ? 'LB' : 'E'); setLabel(p.label)
+      promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? p.kind === 'ammo' ? -2 : -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
     }
     setHeld(hud.progress)
 

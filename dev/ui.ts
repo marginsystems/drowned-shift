@@ -1,5 +1,5 @@
 // The interface with a pretend game behind it. ?screen=menu|play|pause|over|settings|loading shows one of them, and the
-// tests in tools/ui drive it through window.fake. Not part of the build.
+// tests in tools/ui drive it through window.fake. ?thumbs shows the touch controls. Not part of the build.
 import * as THREE from 'three'
 import type { Ctx, PerkId, PickupId, Screen } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -7,9 +7,11 @@ import { createUi } from '../src/ui/index.ts'
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const stat = (id: string, name: string, mag: number, reserve: number) => ({ id, name, mag, reserve })
+const query = new URLSearchParams(location.search), fed: unknown[][] = []
 const ctx = {
   bus: createBus(), camera: new THREE.PerspectiveCamera(75, innerWidth / innerHeight), now: 0, quality: 'high', random: Math.random,
-  input: { device: 'mouse', touch: { move() {}, look() {}, press() {} } },
+  input: { device: query.has('thumbs') ? 'touch' : 'mouse', touch: { move: (x: number, y: number) => fed.push(['move', x, y]), look: (x: number, y: number) => fed.push(['look', x, y]), press: (a: string, down: boolean) => { fed.push([a, down]); if (a === 'pause' && down) show(screen === 'play' ? 'pause' : 'play') } } },
+  zombies: { alive: 0, list: [] },
   settings: { volume: 0.8, music: 0.6, muted: false, sensitivity: 1, fov: 75, shake: 1, gore: true, quality: 'auto', save() {} },
   player: { position: v(), yaw: 0, health: 100, maxHealth: 100 },
   weapons: { stats: { sidearm: stat('sidearm', 'Foreman', 9, 72), pump: stat('pump', 'Gutter', 6, 36), lmg: stat('lmg', 'Net Hauler', 120, 240) }, slots: [{ id: 'sidearm', mag: 9, reserve: 72 }, null], active: 0, aiming: 0, spread: 0.02, reloading: 0 },
@@ -25,7 +27,7 @@ Object.assign(ui.on, { play: start, resume: () => show('play'), restart: start, 
 function run(seconds: number) { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) { if (screen === 'play') ctx.now += 1 / 60; ui.frame(1 / 60, 0) } }
 
 const fake = {
-  ctx, ui, show, start, run, v, hold() { running = false },
+  ctx, ui, show, start, run, v, fed, hold() { running = false },
   tide(n: number, total: number) { Object.assign(ctx.rules, { tide: n, phase: 'rising', left: total }); ctx.bus.emit('tide:start', { tide: n, total }) },
   clear(slack = 12) { Object.assign(ctx.rules, { phase: 'slack', left: 0 }); ctx.bus.emit('tide:clear', { tide: ctx.rules.tide, slack }) },
   /** A run of some tides, played in no time. */
@@ -46,7 +48,7 @@ export type Fake = typeof fake
 Object.assign(window, { fake })
 
 ui.setProgress(0.62, 'Hanging the fish'); void ui.init()
-const want = new URLSearchParams(location.search).get('screen') ?? 'menu'
+const want = query.get('screen') ?? 'menu'
 if (want === 'play') fake.busy()
 else if (want === 'over') { fake.shift(9); fake.over() }
 else if (want === 'pause') { fake.busy(); show('pause') }

@@ -14,7 +14,7 @@ const RANGES: { key: NumberKey; name: string; min: number; max: number; step: nu
 const SWITCHES: { key: 'muted' | 'gore'; name: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }]
 const QUALITIES: { value: Settings['quality']; name: string }[] = [{ value: 'auto', name: 'Auto' }, { value: 'high', name: 'High' }, { value: 'low', name: 'Low' }]
 
-export function createSettings(ctx: Ctx) {
+export function createSettings(ctx: Ctx, muted: () => void) {
   const root = el('div', 'settings'), reads: (() => void)[] = []
   /** Keeps it, and hands volume and quality to the parts that need them. The rest is read where it is used. */
   const keep = () => ctx.settings.save()
@@ -31,7 +31,7 @@ export function createSettings(ctx: Ctx) {
     const input = el('input'), out = el('output')
     input.type = 'checkbox'; input.setAttribute('role', 'switch')
     const show = () => { out.textContent = input.checked ? 'On' : 'Off' }
-    input.addEventListener('change', () => { ctx.settings[s.key] = input.checked; show(); keep() })
+    input.addEventListener('change', () => { ctx.settings[s.key] = input.checked; show(); keep(); if (s.key === 'muted') muted() })
     reads.push(() => { input.checked = ctx.settings[s.key]; show() })
     line(s.name, input, out)
   }
