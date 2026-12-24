@@ -3,6 +3,7 @@
 - `cannery.ts` is a cannery without pictures: four flat rooms, four doors, eleven ways in, and drowned that pull boards, climb, stare, chase and hit. It stands in for world, player, weapons and zombies behind `src/contract.ts`, so that `src/rules/` runs in node exactly as it does in the game. The tests in `test/rules/` use it.
 - `player.ts` is a simulated player. It walks, shoots, runs away, and buys by pressing use in front of a thing, so rules can refuse it like anybody else.
 - `simulate.ts` plays many runs side by side and prints what came of them.
+- `compare.ts` puts core's pilot, which plays the built game with the same buttons as a person, beside the simulated decent player.
 
 ```bash
 node tools/rules/simulate.ts --seeds 24            # a look, under a minute
@@ -30,6 +31,13 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- /table -->
 
 The last five are ways of playing that somebody might find and stick to, with a tenth of the seeds. *Minutes* and the three columns of scrip are medians. Scrip by a tide is all earned until it starts, the 500 at the start with it.
+
+## Beside the real game
+
+<!-- real -->
+<!-- /real -->
+
+The left columns are `tools/pilot.mjs --honest`, the right ones the decent player above on 40 seeds. All are medians of the runs that got to that tide. The pilot hits with about 85% of its shots, more than most people, but it moves worse: most of its runs end while it backs off through the long reload of the big gun with a loaded second one in its hand.
 
 ## How far to trust it
 
