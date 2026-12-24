@@ -26,13 +26,18 @@ export function createStations(ctx: Ctx): AllStations {
     it.lockers = createLockers(ctx, look); it.pickups = createPickups(ctx, look, it.bits)
     all = [it.boards, it.doors, createWall(ctx, look), it.lockers, it.pickups]
     if (it.crane) all.push(it.crane)
+    look.root.add(it.bits.mesh); ctx.scene.add(look.root)
+    // From here on nothing new comes: all that is rigid becomes one mesh.
+    look.root.updateMatrixWorld(true); look.solid.seal(look.root); look.decal.seal(look.root)
+    ctx.world.light(look.root)
     for (const s of all) s.reset()
   }
+  const follow = () => { look.root.updateMatrixWorld(); look.solid.sync(look.root); look.decal.sync(look.root) }
   Object.defineProperty(it, 'crateAt', { enumerable: true, get(): Spot { return it.crane?.at ?? ctx.world.crates[0] ?? ctx.world.start } })
   return Object.assign(it, {
     look,
     init: () => look.load(),
-    reset() { build(); it.bits.clear(); for (const s of all) s.reset(); last = ctx.now },
+    reset() { build(); it.bits.clear(); for (const s of all) s.reset(); follow(); last = ctx.now },
     step(dt: number) { build(); for (const s of all) s.step(dt) },
     frame(_dt: number, alpha: number) {
       build()
@@ -40,6 +45,7 @@ export function createStations(ctx: Ctx): AllStations {
       const t = ctx.now + (Math.min(alpha, 1) - 1) * STEP, dt = Math.min(Math.max(0, t - last), 0.1); last = t
       for (const s of all) s.frame(t, dt)
       it.bits.frame(dt)
+      follow()
     },
   })
 }

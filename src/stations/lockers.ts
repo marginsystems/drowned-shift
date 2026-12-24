@@ -45,8 +45,8 @@ export function tin(look: Look, id: PerkId, lid = true): Kit {
   const r = 0.037, h = 0.1, k = new Kit(), lab = label(look, id), side = lathe([[r, 0.008], [r, h - 0.008]], 28)
   for (let i = 0; i < side.uv.length; i += 2) { const n = (i / 2) % 29 / 28; side.uv[i] = mix(lab.u1, lab.u0, n); side.uv[i + 1] = i / 2 < 29 ? lab.v0 : lab.v1 }
   k.add('sign', side)
-  k.add('steel', lathe([[0, 0.002], [r - 0.003, 0.002], [r - 0.003, 0.002], [r + 0.0015, 0], [r + 0.002, 0.004], [r, 0.008]], 28), { color: 0xe8e6dd, clean: true })
-  k.add('steel', lathe([[r, h - 0.008], [r + 0.002, h - 0.004], [r + 0.0015, h], [r - 0.003, h - 0.002], [r - 0.003, h - 0.004], ...(lid ? [[r - 0.003, h - 0.004], [0, h - 0.004]] as [number, number][] : [])], 28), { color: 0xe8e6dd, clean: true })
+  k.add('bright', lathe([[0, 0.002], [r - 0.003, 0.002], [r - 0.003, 0.002], [r + 0.0015, 0], [r + 0.002, 0.004], [r, 0.008]], 28), { color: 0xe8e6dd })
+  k.add('bright', lathe([[r, h - 0.008], [r + 0.002, h - 0.004], [r + 0.0015, h], [r - 0.003, h - 0.002], [r - 0.003, h - 0.004], ...(lid ? [[r - 0.003, h - 0.004], [0, h - 0.004]] as [number, number][] : [])], 28), { color: 0xe8e6dd })
   return k
 }
 
@@ -70,33 +70,33 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     for (const s of [-1, 1]) { body.box('paint', 0.012, 0.2, D * 0.9, { at: [s * (W * 1.5 - 0.002), base + H + 0.01, z + D / 2], color: 0x6f8580, shade: 0.7 }); for (const f of [0.05, D - 0.05]) body.box('steel', 0.04, base, 0.04, { at: [s * (W * 1.5 - 0.05), base / 2, z + f], shade: 0.7 }) }
     // Light in the tin's colour, on the shelf and out through the louvres.
     body.box('glow', W - 0.06, 0.008, 0.02, { at: [0, base + H - 0.03, front - 0.09], color: glow.clone().multiplyScalar(4) })
-    root.add(body.mesh(look.mats, 'lockers'))
+    root.add(body.mesh(look, 'lockers'))
     // The inside of the middle one, pale and lit by its own lamp, so that the light comes out through the louvres.
     const inside = new Kit(), lamp = { at: [0, base + H - 0.09, front - 0.12] as const, color: t.glow, power: 0.75 }, pale = 0xcfd8d2
     inside.box('paint', W - 0.03, H - 0.03, 0.004, { at: [0, base + H / 2, z + 0.016], color: pale }).box('paint', W - 0.03, 0.006, D - 0.05, { at: [0, base + 1.329, z + D / 2 - 0.02], color: pale }).box('paint', W - 0.03, 0.006, D - 0.05, { at: [0, base + 0.016, z + D / 2 - 0.02], color: pale })
     for (const s of [-1, 1]) inside.box('paint', 0.004, H - 0.03, D - 0.04, { at: [s * (W / 2 - 0.016), base + H / 2, z + D / 2 - 0.02], color: pale })
     inside.box('steel', 0.012, 0.02, 0.012, { at: [0, base + 1.24, z + 0.03] })
-    const light = inside.mesh(look.mats, 'locker-light', lamp); root.add(light)
+    const light = inside.mesh(look, 'locker-light', lamp); root.add(light)
     const leaf = new Kit(); lockerDoor(leaf, W / 2, 0, 0, W, H, grey[1], k, true)
     const pic = look.sheet.picture(`locker:${spot.perk}`, 256, 192, (g, w, h) => {
       g.fillStyle = t.color; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = t.ink; g.lineCap = g.lineJoin = 'round'; g.lineWidth = 4; g.strokeRect(9, 9, w - 18, h - 18)
       emblem(g, spot.perk, w / 2, 52); letters(g, t.name, w / 2, 118, { size: 27, weight: 0.19, align: 'center', fit: w - 40 }); letters(g, String(t.cost), w / 2, 166, { size: 34, weight: 0.2, align: 'center', hand: 0.6 }); weather(g, w, h, k)
     })
     leaf.add('sign', picture(0.25, 0.1875, pic), { at: [W / 2, 1.02, 0.017] })
-    const door = leaf.mesh(look.mats, 'locker-door'); door.position.set(-W / 2, base, front); root.add(door)
+    const door = leaf.mesh(look, 'locker-door'); door.position.set(-W / 2, base, front); root.add(door)
     const kk = new Kit(); kk.rod('brass', 0.0035, 0.05, { rot: [Math.PI / 2, 0, 0] }).add('brass', lathe([[0.011, -0.0025], [0.02, -0.0025], [0.02, 0.0025], [0.011, 0.0025], [0.011, -0.0025]], 16), { at: [0, 0, 0.042], rot: [0, 0, Math.PI / 2] })
     kk.add('steel', pipe([[0, 0, 0.056], [0, -0.03, 0.06], [0, -0.05, 0.058]], 0.0015, 5)).add('sign', lathe([[0, -0.0012], [0.019, -0.0012], [0.019, 0.0012], [0, 0.0012]], 16), { at: [0, -0.066, 0.058], rot: [Math.PI / 2, 0, 0], color: 0x000000 })
-    const key = kk.mesh(look.mats, 'locker-key'); key.position.set(W - 0.055, 0.93, 0.022); door.add(key)
-    const can = tin(look, spot.perk).mesh(look.mats, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.326, z + D * 0.55); can.rotation.y = 1.9; root.add(can)
-    show(ctx, root)
+    const key = kk.mesh(look, 'locker-key'); key.position.set(W - 0.055, 0.93, 0.022); door.add(key)
+    const can = tin(look, spot.perk).mesh(look, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.326, z + D * 0.55); can.rotation.y = 1.9; root.add(can)
+    show(look, root)
     lockers.push({ perk: spot.perk, root, door, key, tin: can, open: 0, was: 0, owned: false, since: -1 })
   }
   // The short moment in the hands: the tin comes up, the key winds its lid off, it is tipped and gone.
-  const hand = new THREE.Group(); hand.name = 'stations:eat'; hand.visible = false; ctx.scene.add(hand)
-  const cans = new Map<PerkId, THREE.Group>(), winder = new Kit()
-  for (const l of lockers) if (!cans.has(l.perk)) { const g = tin(look, l.perk, false).mesh(look.mats, `eat:${l.perk}`); g.visible = false; g.scale.setScalar(1.1); hand.add(g); cans.set(l.perk, g) }
-  winder.rod('steel', 0.003, 0.09, { clean: true }).add('steel', lathe([[0.004, -0.0015], [0.036, -0.0015], [0.036, 0.0015], [0.004, 0.0015]], 24), { at: [0, -0.03, 0], color: 0xf0eee6, clean: true }).add('steel', pipe([[-0.014, 0.05, 0], [0, 0.066, 0], [0.014, 0.05, 0], [0, 0.043, 0]], 0.0028, 6, 16, true), { clean: true })
-  const wind = winder.mesh(look.mats, 'eat:key'); hand.add(wind)
+  const hand = new THREE.Group(); hand.name = 'stations:eat'; hand.visible = false; look.root.add(hand)
+  const cans = new Map<PerkId, THREE.Object3D>(), winder = new Kit()
+  for (const l of lockers) if (!cans.has(l.perk)) { const g = tin(look, l.perk, false).mesh(look, `eat:${l.perk}`); g.visible = false; g.scale.setScalar(1.1); hand.add(g); cans.set(l.perk, g) }
+  winder.rod('bright', 0.003, 0.09, {}).add('bright', lathe([[0.004, -0.0015], [0.036, -0.0015], [0.036, 0.0015], [0.004, 0.0015]], 24), { at: [0, -0.03, 0], color: 0xf0eee6 }).add('bright', pipe([[-0.014, 0.05, 0], [0, 0.066, 0], [0.014, 0.05, 0], [0, 0.043, 0]], 0.0028, 6, 16, true), {})
+  const wind = winder.mesh(look, 'eat:key'); hand.add(wind)
   let eat = -1, what: PerkId = 'ironbelly', busy = false
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3()
   const setBusy = (b: boolean) => { if (b !== busy) { busy = b; ctx.weapons.setBusy(b) } }

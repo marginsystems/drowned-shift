@@ -1,8 +1,10 @@
 // Shapes for everything a player uses. Parts are modelled in metres in code, because a door must fit the opening the
-// world gives it. One Kit gathers any number of shapes and turns them into one mesh for each material.
+// world gives it. One Kit gathers any number of shapes and turns them into one piece, whatever they are made of.
 import * as THREE from 'three'
+import { KIND, type Look } from './materials.ts'
 
-export type Mat = 'wood' | 'paint' | 'steel' | 'brass' | 'sign' | 'decal' | 'glow'
+/** wet is soaked wood, bright is tinplate and clean steel, plain has no texture: skin, cloth, rubber, rope. */
+export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow'
 export type V3 = readonly [number, number, number]
 export interface Put {
   at?: V3
@@ -14,10 +16,10 @@ export interface Put {
   shade?: number
   /** Which plank of the wood texture, 0..8. */
   plank?: number
-  /** How much of the rust in the paint texture shows, 0..1. */
+  /** How much of the paint has rusted away, 0..1. */
   rust?: number
-  /** Bare, clean metal: takes a small patch of the steel texture that has no rust. For small things seen close. */
-  clean?: boolean
+  /** For plain: how rough it is, 0..1. */
+  rough?: number
 }
 /** A lamp that belongs to a station. It is not a light of the scene: its light is worked out in the material of what stands near it. */
 export interface Lamp { at: V3; color: THREE.ColorRepresentation; power: number }
@@ -126,30 +128,27 @@ export function picture(w: number, h: number, r: { u0: number; v0: number; u1: n
   return { p: [-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0], n: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uv: [r.u0, r.v0, r.u1, r.v0, r.u1, r.v1, r.u0, r.v1], i: [0, 1, 2, 0, 2, 3] }
 }
 
-/** Turns one shape into a mesh of its own. */
-export function solid(g: Geo, color: THREE.ColorRepresentation = 0xffffff): THREE.BufferGeometry {
-  const k = new Kit(); k.add('steel', g, { color }); return k.geometry('steel')!
-}
-
+/** Shapes that become one piece: its opaque part in one mesh with everything else, and what is painted on it in another. */
 export class Kit {
-  private readonly all = new Map<Mat, Geo & { c: number[] }>()
+  private readonly solid: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
+  private readonly decal: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private count = 0
-  add(mat: Mat, g: Geo, o: Put = {}): this {
-    let to = this.all.get(mat)
-    if (!to) this.all.set(mat, (to = { p: [], n: [], uv: [], i: [], c: [] }))
+  add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : 1) }
+  private take(to: Gathered, kind: number, g: Geo & { k?: number[] }, o: Put, alpha: number): this {
     matrix(o, m4); m3.getNormalMatrix(m4); col.set(o.color ?? 0xffffff).multiplyScalar(o.shade ?? 1)
-    const rust = mat === 'paint' ? o.rust ?? 0.35 : 1, base = to.p.length / 3, flip = m4.determinant() < 0
+    const base = to.p.length / 3, flip = m4.determinant() < 0, four = !!g.k
     for (let i = 0; i < g.p.length; i += 3) {
       a.fromArray(g.p, i).applyMatrix4(m4); to.p.push(a.x, a.y, a.z)
       a.fromArray(g.n, i).applyMatrix3(m3).normalize(); to.n.push(a.x, a.y, a.z)
-      if (g.c) to.c.push(g.c[i] * col.r, g.c[i + 1] * col.g, g.c[i + 2] * col.b, rust); else to.c.push(col.r, col.g, col.b, rust)
+      const j = four ? i / 3 * 4 : i; to.k.push(g.k?.[i / 3] ?? kind)
+      if (g.c) to.c.push(g.c[j] * col.r, g.c[j + 1] * col.g, g.c[j + 2] * col.b, four ? g.c[j + 3] : alpha); else to.c.push(col.r, col.g, col.b, alpha)
     }
-    for (let i = 0; i < g.uv.length; i++) to.uv.push(o.clean ? (i % 2 ? 0.7 : 0.17) + (g.uv[i] % 0.05) : g.uv[i])
+    for (let i = 0; i < g.uv.length; i++) to.uv.push(g.uv[i])
     for (let i = 0; i < g.i.length; i += 3) to.i.push(base + g.i[i], base + g.i[flip ? i + 2 : i + 1], base + g.i[flip ? i + 1 : i + 2])
     return this
   }
   box(mat: Mat, w: number, h: number, d: number, o: Put & { bevel?: number } = {}): this {
-    return this.add(mat, box(w, h, d, o.bevel ?? 0.004, mat === 'wood' ? o.plank ?? this.count * 5 + 2 : -1, ++this.count), o)
+    return this.add(mat, box(w, h, d, o.bevel ?? 0.004, mat === 'wood' || mat === 'wet' ? o.plank ?? this.count * 5 + 2 : -1, ++this.count), o)
   }
   /** A capped rod. It stands along y until it is turned. */
   rod(mat: Mat, r: number, len: number, o: Put & { seg?: number } = {}): this { return this.add(mat, rod(r, len, o.seg ?? 12), o) }
@@ -158,29 +157,25 @@ export class Kit {
     return this.add('steel', lathe([[r * 1.25, 0], [r * 1.25, r * 0.25], [r, r * 0.55], [r * 0.55, r * 0.85], [0, r]], 8), { shade: 0.8, ...o, at: [x, y, z], rot: o.rot ?? [Math.PI / 2, 0, 0] })
   }
   /** Everything another Kit holds, moved. */
-  join(other: Kit, o: Put = {}): this { for (const [mat, g] of other.all) this.add(mat, { ...g, c: g.c.filter((_, i) => i % 4 < 3) }, o); return this }
-  geometry(mat: Mat): THREE.BufferGeometry | null {
-    const g = this.all.get(mat)
-    if (!g?.p.length) return null
-    const out = new THREE.BufferGeometry()
-    out.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3))
-    out.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2)); out.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 4))
-    out.setIndex(g.i); out.computeBoundingSphere(); out.computeBoundingBox()
-    return out
+  join(other: Kit, o: Put = {}): this { this.take(this.solid, 0, other.solid, o, 1); return this.take(this.decal, 0, other.decal, o, 1) }
+  /** The opaque part. A lamp lights all of it. */
+  geometry(lamp?: Lamp): THREE.BufferGeometry { return shape(this.solid, lamp) }
+  /** The whole as one piece of the batch. */
+  mesh(look: Look, name = '', lamp?: Lamp): THREE.Object3D { return this.meshes(look, name, 1, lamp)[0] }
+  /** The same piece many times. */
+  meshes(look: Look, name: string, many: number, lamp?: Lamp): THREE.Object3D[] {
+    const all = Array.from({ length: many }, () => { const o = new THREE.Object3D(); o.name = name; return o })
+    for (const [from, to] of [[this.solid, look.solid], [this.decal, look.decal]] as const) if (from.p.length) { const g = shape(from, lamp); for (const o of all) to.add(o, g) }
+    return all
   }
-  /** One mesh for each material, in a group. */
-  mesh(mats: Record<Mat, THREE.Material>, name = '', lamp?: Lamp): THREE.Group {
-    const group = new THREE.Group(); group.name = name
-    for (const mat of this.all.keys()) {
-      const g = this.geometry(mat); if (!g) continue
-      if (lamp && mat !== 'glow') lightBy(g, lamp)
-      const mesh = new THREE.Mesh(g, mats[mat]); mesh.name = `${name}:${mat}`
-      mesh.castShadow = mat !== 'decal' && mat !== 'glow'; mesh.receiveShadow = mat !== 'glow'
-      if (mat === 'decal') mesh.renderOrder = 1
-      group.add(mesh)
-    }
-    return group
-  }
+}
+type Gathered = Geo & { c: number[]; k: number[] }
+function shape(g: Gathered, lamp?: Lamp): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry(), set = (name: string, a: number[] | Float32Array, n: number) => out.setAttribute(name, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n)), n = g.p.length / 3
+  set('position', g.p, 3); set('normal', g.n, 3); set('uv', g.uv, 2); set('color', g.c, 4); set('kind', g.k, 1); set('lamp', new Float32Array(n * 4), 4); set('lampColor', new Float32Array(n * 3), 3)
+  if (lamp) lightBy(out, lamp)
+  out.setIndex(g.i); out.computeBoundingSphere(); out.computeBoundingBox()
+  return out
 }
 
 /** For every point the way to the lamp, and in w its power. The way is exact between points too, so the light is as well. */

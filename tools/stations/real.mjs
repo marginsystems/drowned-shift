@@ -1,0 +1,69 @@
+// Pictures of every station in the real map: the whole game, its own light and its own rules. Uses the dev server.
+//   node tools/stations/real.mjs <folder> [name…]
+import { mkdirSync } from 'node:fs'
+import { createServer } from 'vite'
+import { launch, watch } from '../browser.mjs'
+
+const [folder = 'shots/real', ...only] = process.argv.slice(2)
+mkdirSync(folder, { recursive: true })
+// Where the eye stands: the thing it looks at, metres in front of it, metres to its side, height of the eye, height it looks at.
+// Then what happens before the picture. s is the game's own way in, with two helpers: use() and wait().
+const shots = {}
+const spots = { 'window-packing-2': 'window', 'window-cold-1': 'window', 'window-boiler-1': 'window', 'freezer-door': 'door', 'dock-shutter': 'door', 'boiler-shutter': 'door', 'net-gate': 'door', 'wall-lever': 'wall', 'wall-pump': 'wall', 'wall-smg': 'wall', 'wall-carbine': 'wall', 'wall-lmg': 'wall', 'tin-secondwind': 'tin', 'tin-quickhands': 'tin', 'tin-ironbelly': 'tin', 'tin-sealegs': 'tin', 'crane-dock': 'crane', 'crane-cold': 'crane', 'crane-boiler': 'crane' }
+const cams = { window: [2.6, 0.9, 1.6, 1.55], door: [3.4, 1.2, 1.6, 1.4], wall: [1.7, 0.4, 1.6, 1.5], tin: [2, 0.6, 1.6, 1.05], crane: [4.2, 1.4, 1.65, 1.5] }
+for (const [id, kind] of Object.entries(spots)) shots[id] = { id, cam: cams[kind], act: () => {} }
+const more = (name, id, cam, act) => { shots[name] = { id, cam, act } }
+more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('window-packing-2', 3); s.run(2) })
+more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
+more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
+more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
+more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
+more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
+more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })
+more('net-open', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(4) })
+for (const id of ['crane-dock', 'crane-cold', 'crane-boiler']) {
+  const go = s => { if (id !== 'crane-dock') { s.crate('move', { seconds: 5, at: s.spot(id).position }); s.run(8) } }
+  more(`${id}-lift`, id, [4.2, 1.4, 1.65, 1.7], new Function('s', `(${go.toString().replaceAll('id', `'${id}'`)})(s); s.crate('lift', { seconds: 3 }); s.run(1.5)`))
+  more(`${id}-offer`, id, [2.6, 0.7, 1.65, 1.1], new Function('s', `(${go.toString().replaceAll('id', `'${id}'`)})(s); s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { weapon: 'pump', seconds: 3.5 }); s.run(3.5); s.crate('offer', { weapon: 'pump', seconds: 8 }); s.run(1.2)`))
+}
+more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { seconds: 3.5 }); s.run(3) })
+more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
+more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
+more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
+more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
+
+const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
+const browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
+async function work() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
+  await page.goto(`http://localhost:5232/?check&seed=7${process.env.LOW ? '&quality=low' : ''}`)
+  await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  for (let next; (next = todo.shift());) {
+    const [name, { id, cam, act }] = next
+    const info = await page.evaluate(([id, cam, act]) => {
+      const g = window.__shift, c = g.ctx, w = c.world, r = c.rules
+      g.hold(); g.start(7)
+      // Nobody comes: the pictures are about the stations.
+      c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
+      const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
+      const p = spot(id), f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, [out, side, eye, look] = cam
+      const s = {
+        spot, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
+        boards: (i, n) => r.boards.set(i, n), tear: i => { r.boards.set(i, r.boards.get(i) - 1); c.bus.emit('board:tear', { window: i, left: r.boards.get(i), at: spot(i).position }) },
+        open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
+        crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
+        perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
+        drop: (n, pickup, x) => { const q = at.clone(); q.x += x - f.x * 0; q.z += -2.6; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
+      }
+      // The player stands where the eye is, so that what follows them is right.
+      function put() { const q = c.player.position; q.set(at.x + f.x * out - f.z * side, at.y, at.z + f.z * out + f.x * side); const dx = at.x - q.x, dz = at.z - q.z; c.player.yaw = Math.atan2(-dx, -dz); if ('pitch' in c.player) c.player.pitch = Math.atan2(look - eye, Math.hypot(dx, dz)); if (c.player.velocity) c.player.velocity.set(0, 0, 0) }
+      s.run(0.3); (0, eval)(`(${act})`)(s); g.draw()
+      // A free camera for the picture itself, without the gun in the hands.
+      return { yaw: c.player.yaw, cam: c.camera.position.toArray().map(x => +x.toFixed(2)), calls: c.renderer.info.render.calls, tri: c.renderer.info.render.triangles }
+    }, [id, cam, act.toString()])
+    await page.addStyleTag({ content: '#ui{display:none}' })
+    await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
+  }
+}
+try { await Promise.all([work(), work(), work()]); console.log([...new Set(bad)].join('\n') || 'no errors') } finally { await browser.close(); await server.close() }
+process.exit(bad.length ? 1 : 0)
