@@ -38,6 +38,8 @@ const ctx = {
   },
   player: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.copy(eye), look: (o: THREE.Vector3) => o.set(0, 0, -1) },
   zombies: { alive: 1 }, rules: {},
+  // Only how fast each gun shoots counts here: it says how much a shot lights the room.
+  weapons: { stats: { sidearm: { rpm: 400 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } },
 } as unknown as Ctx
 const fx = createFx(ctx)
 await fx.init()

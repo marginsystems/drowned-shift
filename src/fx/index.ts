@@ -56,6 +56,11 @@ const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbi
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
+/** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
+ *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less: no
+ *  more than a quarter of the picture may jump by 0.1 in relative luminance, which is the limit for flashes in WCAG 2.3.1. */
+export const SHOT = { decay: 1.2, often: 180, quick: 7, slow: 16 }
+
 export function createFx(ctx: Ctx): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
   const frame = createFrame(ctx.renderer), look = createLook()
@@ -64,7 +69,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
-  const lamps = [new THREE.PointLight(0xffb468, 0, 16, 2), new THREE.PointLight(0xff5a30, 0, 14, 2)]
+  const lamps = [new THREE.PointLight(0xffb468, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low')
@@ -148,13 +153,14 @@ export function createFx(ctx: Ctx): CoreFx {
   function listen() {
     on('weapon:fire', e => {
       const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
+      const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often
       a.copy(e.muzzle)
       if (!quiet) {
         const k = heavy ? 1.35 : 1
         particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? G.flash : G.flashB, rnd(0, TAU))
         burst(1, G.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
-        flare(0, c.copy(a).addScaledVector(e.dir, 0.12), heavy ? 95 : 60, 0.045)
+        flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045)
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
       if (!quiet && e.weapon !== 'pump') {

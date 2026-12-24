@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { STEP, type Ctx, type Hit, type World } from '../../src/contract.ts'
+import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { createFx } from '../../src/fx/index.ts'
+import { createFx, SHOT } from '../../src/fx/index.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
 
@@ -10,7 +10,7 @@ describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene()
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, rules: { special: null, phase: 'slack' }, zombies: { alive: 0 }, world: { ...floor, light() {}, zoneAt: () => 'packing' } }
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0 }, world: { ...floor, light() {}, zoneAt: () => 'packing' } }
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
@@ -35,5 +35,11 @@ describe('what answers an event', () => {
     expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(50); expect(r.marks()).toBeGreaterThan(0)
     r.run(2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(2) // the fire on the floor
     r.run(3); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeLessThan(0.01); expect(r.lamps.length).toBe(lamps)
+  })
+  it('lights the room less with a gun that shoots more than three times a second', async () => {
+    const r = await room(), light = (weapon: WeaponId) => { r.run(1); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
+    for (const quick of ['smg', 'lmg'] as const) expect(light(quick), quick).toBeCloseTo(SHOT.quick)
+    for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
+    expect(SHOT.quick).toBeLessThan(SHOT.slow); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
   })
 })
