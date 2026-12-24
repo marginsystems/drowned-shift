@@ -1,6 +1,290 @@
-// Stub: does nothing. The owner of this part replaces it. See src/contract.ts.
-import type { Ctx, Fx } from '../contract.ts'
-export function createFx(ctx: Ctx): Fx {
-  let stop = 0
-  return { init: async () => {}, reset() {}, step() {}, frame() {}, render() { ctx.renderer.render(ctx.scene, ctx.camera) }, resize() {}, hitStop(s) { stop = Math.max(stop, s) }, takeStop() { const s = stop; stop = 0; return s }, timeScale: 1 }
+// The picture and everything in it that answers something: a shot, a hit, a board that breaks, water on the lens.
+// It listens to the bus and asks no other part for anything but world.ray and where the player is.
+import * as THREE from 'three'
+import { STEP, type Ctx, type Fx, type HitPart, type Surface, type WeaponId } from '../contract.ts'
+import { createDice } from '../core/random.ts'
+import { createAir } from './air.ts'
+import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
+import { createDebris } from './debris.ts'
+import { createFrame, createLook, DROPS, HITS } from './frame.ts'
+import { createMarks } from './marks.ts'
+import { createPace } from './pace.ts'
+import { createParticles, GRAIN, type Grain } from './particles.ts'
+
+export interface CoreFx extends Fx {
+  /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
+  readonly target: THREE.WebGLRenderTarget
+}
+
+const TAU = Math.PI * 2
+const grain = (o: Partial<Grain>): Readonly<Grain> => ({ ...GRAIN, ...o })
+// One table for everything that flies. Metres, seconds, linear colour.
+const G = {
+  flash: grain({ life: 0.05, size: 0.07, grow: 0.13, r: 11, g: 6.4, b: 2.5, glow: 1, fall: 0, tile: TILE.flash, soft: 0 }),
+  flashB: grain({ life: 0.045, size: 0.09, grow: 0.15, r: 7, g: 3.6, b: 1.3, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
+  glow: grain({ life: 0.07, size: 0.13, grow: 0.2, r: 0.9, g: 0.48, b: 0.18, glow: 1, fall: 0, tile: TILE.glow, soft: 0 }),
+  tracer: grain({ life: 0.3, size: 0.009, grow: 0.012, r: 6, g: 4, b: 1.8, a: 0.9, glow: 1, fall: 0, drag: 0, tile: TILE.streak, stretch: 0.016, soft: 0 }),
+  gunsmoke: grain({ life: 0.9, size: 0.03, grow: 0.26, r: 0.8, g: 0.82, b: 0.85, a: 0.16, fall: -0.5, drag: 5, tile: TILE.puff, spin: 0.8, soft: 0.15 }),
+  spark: grain({ life: 0.42, size: 0.006, grow: 0.002, r: 9, g: 4.6, b: 1.3, glow: 1, drag: 1.2, tile: TILE.streak, stretch: 0.022, soft: 0 }),
+  dust: grain({ life: 1.1, size: 0.05, grow: 0.36, r: 0.95, g: 0.92, b: 0.86, a: 0.34, fall: 0.3, drag: 5, tile: TILE.puff, spin: 0.6, soft: 0.04 }),
+  chip: grain({ life: 0.85, size: 0.013, grow: 0.011, r: 0.75, g: 0.72, b: 0.68, drag: 0.6, tile: TILE.chip, spin: 14 }),
+  splinter: grain({ life: 0.9, size: 0.03, grow: 0.028, r: 0.72, g: 0.52, b: 0.32, drag: 1, tile: TILE.splinter, spin: 11 }),
+  shard: grain({ life: 0.8, size: 0.015, grow: 0.014, r: 1.6, g: 1.9, b: 2.1, a: 0.8, drag: 0.4, tile: TILE.shard, spin: 13 }),
+  frost: grain({ life: 1.5, size: 0.06, grow: 0.45, r: 1.4, g: 1.6, b: 1.8, a: 0.3, fall: 0.4, drag: 4, tile: TILE.puff, spin: 0.4, soft: 0.05 }),
+  drop: grain({ life: 0.7, size: 0.009, grow: 0.007, r: 1.5, g: 1.8, b: 2, a: 0.75, drag: 0.5, tile: TILE.drop, stretch: 0.02 }),
+  splash: grain({ life: 0.5, size: 0.08, grow: 0.3, r: 1.3, g: 1.5, b: 1.6, a: 0.4, fall: 5, drag: 2, tile: TILE.ember, spin: 1 }),
+  ring: grain({ life: 1.4, size: 0.06, grow: 0.75, r: 1.1, g: 1.3, b: 1.4, a: 0.3, fall: 0, drag: 20, tile: TILE.ring, flat: 1, soft: 0.05 }),
+  blood: grain({ life: 0.6, size: 0.014, grow: 0.01, r: 0.42, g: 0.03, b: 0.02, a: 0.95, drag: 0.8, tile: TILE.drop, stretch: 0.028 }),
+  clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.32, g: 0.025, b: 0.02, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
+  haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.4, g: 0.035, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
+  brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 0.62, g: 0.72, b: 0.66, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
+  breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 1.5, g: 1.65, b: 1.8, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
+  fog: grain({ life: 9, size: 0.9, grow: 2, r: 0.85, g: 0.95, b: 1, a: 0.05, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
+  spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 1.3, g: 1.5, b: 1.6, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
+  ember: grain({ life: 1.6, size: 0.008, grow: 0.003, r: 10, g: 2.2, b: 0.7, glow: 1, fall: 2.5, drag: 0.9, tile: TILE.glow, soft: 0 }),
+  burn: grain({ life: 0.35, size: 0.12, grow: 0.5, r: 8, g: 2.2, b: 1, glow: 1, fall: -1.4, drag: 3, tile: TILE.ember, spin: 2, soft: 0 }),
+  smoke: grain({ life: 2.6, size: 0.2, grow: 1.3, r: 0.5, g: 0.48, b: 0.46, a: 0.35, fall: -0.7, drag: 2.2, tile: TILE.puffB, spin: 0.4, soft: 0.08 }),
+}
+const BLOOD = { r: 0.34, g: 0.05, b: 0.04 }, BRINE = { r: 0.6, g: 0.66, b: 0.6 }
+const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
+/** Seconds between the shot and the empty case: these are worked by hand. */
+const LATE: Record<string, number> = { pump: 0.32, lever: 0.3 }
+const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
+
+export function createFx(ctx: Ctx): CoreFx {
+  const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
+  const frame = createFrame(ctx.renderer), look = createLook()
+  const now = () => ctx.now
+  const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
+  const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420)
+  // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
+  // make every shader in the scene be built again.
+  const lamps = [new THREE.PointLight(0xffb468, 0, 16, 2), new THREE.PointLight(0xff5a30, 0, 14, 2)]
+  const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
+  const pace = createPace(ctx.quality === 'low')
+  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
+  const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
+  const cases = Array.from({ length: 6 }, () => ({ at: -1, kind: 'brass' as 'brass' | 'shell' }))
+  const light = { inside: new THREE.Color(0.2, 0.22, 0.22), cold: new THREE.Color(0.16, 0.24, 0.34), warm: new THREE.Color(0.34, 0.2, 0.1), sea: new THREE.Color(0.13, 0.18, 0.23) }
+
+  const tracer: Grain = { ...G.tracer }
+  const many = (n: number) => ctx.quality === 'high' ? n : Math.ceil(n * 0.5)
+  /** n of a kind out of a point, along `d` and up to `wide` away from it. */
+  function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0) {
+    // The floor the player stands on stops what falls near them. Below it, on a lower floor, nothing does.
+    const y = ctx.player.position.y, floor = at.y > y - 0.05 ? y + 0.01 : -1e3
+    for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x, at.y, at.z, d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
+  }
+  function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
+  const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
+  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = rnd(0.012, 0.04); d.run = 0; d.hold = rnd(0.1, 1.2) } } }
+
+  /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
+  function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
+    const big = weapon === 'pump' ? 0.75 : weapon === 'lmg' || weapon === 'lever' ? 1.25 : 1
+    a.copy(at).addScaledVector(n, 0.02)
+    const mark = (tile: number, size: number, r = 1, g = 1, bl = 1) => marks.add(at, n, size * big * rnd(0.85, 1.15), rnd(0, TAU), tile, r, g, bl, 0, 0)
+    switch (surface) {
+      case 'metal': burst(9, G.spark, a, n, 5.5 * big, 2.2, 0.6); burst(1, G.glow, a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); mark(MARK.dent, 0.07); break
+      case 'wood': burst(5, G.splinter, a, n, 3 * big, 1.3, 0.8); burst(2, G.dust, a, n, 1.3, 0.3); mark(MARK.torn, 0.11); break
+      case 'water': burst(9, G.drop, a, up, 3.4 * big, 0.7, 1); burst(2, G.splash, a, up, 1.8, 0.2); burst(1, G.ring, a, up, 0, 0); break
+      case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.19); break
+      case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.14); break
+      case 'flesh': burst(4, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5); break
+      case 'brick': burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4, 2); mark(MARK.brick, 0.1, 1.05, 0.92, 0.85); break
+      default: burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.095)
+    }
+    if (weapon === 'flare') { flames = 3; flame.copy(a); flare(1, a, 60, 3); burst(14, G.ember, a, n, 4, 2.4, 1); marks.add(at, n, 0.5, rnd(0, TAU), MARK.burn, 1, 1, 1, 0, 0) }
+  }
+  /** What flies out of the back of a body lands on whatever is behind it. */
+  function stain(from: THREE.Vector3, way: THREE.Vector3, reach: number, size: number, gore: boolean) {
+    const hit = ctx.world.ray(from, way, reach)
+    if (!hit || hit.surface === 'water') return
+    const t = gore ? BLOOD : BRINE, k = 1 - 0.5 * (hit.distance / reach), tile = Math.abs(hit.normal.y) < 0.4 && dice.random() < 0.3 ? MARK.run : MARK.blood + Math.floor(dice.random() * 4)
+    marks.add(hit.point, hit.normal, size * k, tile === MARK.run ? 0 : rnd(0, TAU), tile, t.r, t.g, t.b, gore ? 0 : 25, 0.25)
+  }
+  function bleed(at: THREE.Vector3, way: THREE.Vector3, part: HitPart, hard: boolean) {
+    const gore = ctx.settings.gore, k = part === 'head' ? 1.5 : 1
+    b.copy(way).multiplyScalar(-1)
+    if (gore) { burst(3 * k, G.haze, at, way, 1.6, 0.5); burst(6 * k, G.blood, at, way, 4.2, 1.3, 0.8); burst(4, G.blood, at, b, 1.8, 0.8, 0.5) }
+    burst(gore ? 4 : 9, G.brine, at, b, 2, 1.1, 0.8) // they are full of water
+    if (hard || dice.random() < 0.45) { c.copy(way); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(at, c.normalize(), 3.2, hard ? 0.55 : 0.3, gore) }
+  }
+
+  const on = ctx.bus.on
+  function listen() {
+    on('weapon:fire', e => {
+      const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
+      a.copy(e.muzzle)
+      if (!quiet) {
+        const k = heavy ? 1.35 : 1
+        particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? G.flash : G.flashB, rnd(0, TAU))
+        burst(1, G.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
+        burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
+        flare(0, c.copy(a).addScaledVector(e.dir, 0.12), heavy ? 95 : 60, 0.045)
+      } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
+      // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
+      if (!quiet && e.weapon !== 'pump') {
+        const hit = ctx.world.ray(e.origin, e.dir, 80), far = hit ? hit.distance : 80
+        if (far > 5) {
+          b.copy(e.origin).addScaledVector(e.dir, far).sub(a)
+          const long = b.length(), fast = 190
+          b.multiplyScalar(fast / long)
+          tracer.life = Math.min(G.tracer.life, long / fast)
+          particles.add(a.x, a.y, a.z, b.x, b.y, b.z, tracer, 0)
+        }
+      }
+      const kind = CASE[e.weapon]
+      if (kind) for (const s of cases) if (s.at < 0) { s.at = ctx.now + (LATE[e.weapon] ?? 0.02); s.kind = kind; break }
+    })
+    on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
+    on('zombie:hit', e => bleed(e.point, e.dir, e.part, e.lethal))
+    on('zombie:die', e => {
+      if (e.by === 'gun') freeze(e.part === 'head' ? 0.05 : 0.034); else if (e.by === 'melee') freeze(0.06); else if (e.by === 'blast') freeze(0.045)
+      const gore = ctx.settings.gore
+      if (gore && e.gibbed) {
+        burst(8, G.haze, e.point, e.dir, 2.2, 1.6, 0.6); burst(14, G.clot, e.point, e.dir, 3, 2.4, 1.6)
+        for (let i = many(e.part === 'head' ? 6 : 11); i--;) debris.add(dice.random() < 0.24 ? 'bone' : 'gib', e.point.x + spread(0.08), e.point.y + spread(0.08), e.point.z + spread(0.08), e.dir.x * rnd(1, 4) + spread(2.2), rnd(0.8, 4), e.dir.z * rnd(1, 4) + spread(2.2), spread(14), rnd(0.022, 0.06), rnd(9, 15), dice.random)
+        for (let i = 3; i--;) stain(e.point, c.set(e.dir.x + spread(1), spread(0.9) - 0.3, e.dir.z + spread(1)).normalize(), 3, rnd(0.35, 0.7), true)
+      }
+      // The floor under it, a little later than the hit: it grows while the body falls.
+      stain(e.point, c.set(spread(0.25), -1, spread(0.25)).normalize(), 3, gore ? 0.75 : 0.9, gore)
+      if (e.point.distanceTo(ctx.player.position) < 2.6) wet = Math.min(1, wet + 0.35)
+    })
+    on('zombie:growl', e => { if (cold > 0.5 && ctx.zombies.alive) { a.copy(e.at); if (a.y < 0.8) a.y += 1.55; burst(2, G.breath, a, up, 0.25, 0.25) } })
+    on('board:break', e => {
+      dir.copy(e.dir).setY(0).normalize()
+      burst(9, G.splinter, e.at, dir, 3.4, 1.4, 0.9); burst(4, G.dust, e.at, dir, 1.4, 0.5)
+      for (let i = many(4); i--;) debris.add('plank', e.at.x + spread(0.35), e.at.y + spread(0.05), e.at.z + spread(0.35), dir.x * rnd(1, 3.2) + spread(0.8), rnd(0.4, 2.4), dir.z * rnd(1, 3.2) + spread(0.8), spread(12), rnd(0.8, 2.1), rnd(14, 22), dice.random)
+    })
+    on('board:fix', e => { burst(2, G.dust, e.at, up, 0.5, 0.4); burst(2, G.splinter, e.at, up, 0.8, 0.7) })
+    on('door:open', e => { for (let i = 0; i < 3; i++) { a.copy(e.at); a.x += spread(0.8); a.y += rnd(0.1, 2.2); a.z += spread(0.8); burst(3, G.dust, a, up, 0.5, 0.6) } })
+    on('crate', e => { if (e.stage === 'lift' || e.stage === 'sunk') burst(10, G.spray, e.at, up, 2, 0.8, 0.6); else if (e.stage === 'roll') { burst(6, G.splinter, e.at, up, 2, 1.2, 1); burst(5, G.brine, e.at, up, 1.6, 1) } })
+    on('player:hurt', e => {
+      c.copy(e.from).sub(ctx.player.position).setY(0)
+      const yaw = ctx.player.yaw, x = c.x * Math.cos(yaw) - c.z * Math.sin(yaw), y = -(c.x * Math.sin(yaw) + c.z * Math.cos(yaw)), n = Math.hypot(x, y) || 1
+      const h = hits.reduce((m, v) => v.left < m.left ? v : m)
+      h.x = x / n; h.y = y / n; h.left = Math.min(1.25, 0.55 + e.damage / 60)
+      look.jolt = Math.min(1, 0.35 + e.damage / 60); wet = Math.min(1, wet + 0.2)
+    })
+    on('player:down', e => { if (e.revives) { look.wash.set(0.5, 0.75, 0.8, 0.75); hold = 0.5; slow = 0.35 } })
+    on('pickup:take', e => { if (e.pickup === 'deadcalm') look.wash.set(0.65, 0.95, 1.1, 0.8) })
+    on('perk', e => { if (e.owned) look.wash.set(1.2, 0.85, 0.35, 0.28) })
+    on('tide:start', e => { tide = e.tide })
+    on('tide:clear', () => { hold = 0.32; slow = 0.25 })
+    on('run:over', () => { over = true })
+    on('screen', e => { playing = e.screen === 'play'; if (e.screen === 'menu') over = false })
+  }
+
+  function place() {
+    const id = ctx.world.zoneAt(ctx.player.position)
+    if (id !== null && id !== zone) zone = id
+    sea = /slip|dock|sea/i.test(zone) ? 1 : 0; cold = /cold|freez/i.test(zone) ? 1 : 0
+    const warm = /boil|furnace/i.test(zone)
+    particles.light.value.lerp(sea ? light.sea : cold ? light.cold : warm ? light.warm : light.inside, 0.05)
+  }
+
+  const fx: CoreFx = {
+    target: frame.target, timeScale: 1,
+    hitStop(s) { stop = Math.max(stop, s) },
+    takeStop() { const s = stop; stop = 0; return s },
+    async init() {
+      ctx.scene.add(particles.mesh, marks.mesh, debris.group, air.points, ...lamps)
+      ctx.world.light(debris.group)
+      listen()
+    },
+    reset() {
+      particles.clear(); marks.clear(); debris.clear()
+      stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
+      for (const s of shine) { s.peak = 0; s.from = -9 }
+      for (const h of hits) h.left = 0
+      for (const d of drips) d.r = 0
+      for (const s of cases) s.at = -1
+      look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
+      dice.seed(99)
+    },
+    step(dt) {
+      debris.step(dt, ctx.world)
+      // Empty cases, out to the right.
+      for (const s of cases) if (s.at >= 0 && ctx.now >= s.at) {
+        s.at = -1
+        ctx.player.eye(a); ctx.player.look(dir); b.crossVectors(dir, up).normalize(); c.crossVectors(b, dir)
+        a.addScaledVector(dir, 0.32).addScaledVector(b, 0.13).addScaledVector(c, -0.13)
+        const v = ctx.player.velocity, out = rnd(1.4, 2.4), high = rnd(1.1, 2)
+        debris.add(s.kind, a.x, a.y, a.z, b.x * out + c.x * high + v.x + spread(0.3), b.y * out + c.y * high + spread(0.2), b.z * out + c.z * high + v.z + spread(0.3), rnd(12, 34) * (dice.random() < 0.5 ? -1 : 1), 1, 24, dice.random)
+      }
+      if ((puffs += dt) > 0.25) {
+        puffs = 0; place()
+        // Low mist around the player, never on the other side of a wall.
+        mist += 0.25 * (sea ? MIST[0]! : cold ? MIST[1]! : MIST[2]! * Math.min(tide, 6)) * 4
+        if (mist > 1) {
+          mist = 0; ctx.player.eye(a); dir.set(spread(1), 0, spread(1)).normalize()
+          const far = rnd(1.5, 7), hit = ctx.world.ray(a, dir, far + 1.2), d = hit ? hit.distance - 1.2 : far
+          if (d > 0.8) { b.copy(a).addScaledVector(dir, d); b.y = ctx.player.position.y + 0.3; particles.add(b.x, b.y, b.z, spread(0.12), 0.01, spread(0.12), G.fog, rnd(0, TAU)) }
+        }
+        if (sea && dice.random() < 0.1) wet = Math.min(1, wet + 0.25)
+      }
+      if (cold && ctx.player.alive && (breathe -= dt) < 0) { // harder after running
+        const run = Math.hypot(ctx.player.velocity.x, ctx.player.velocity.z)
+        breathe = run > 4.6 ? 1.1 : run > 1 ? 2.2 : 3.2
+        ctx.player.eye(a); ctx.player.look(dir); a.addScaledVector(dir, 0.3); a.y -= 0.1
+        burst(4, G.breath, a, dir, 0.9, 0.14)
+      }
+      if (flames > 0) { flames -= dt; burst(1, G.burn, flame, up, 0.5, 0.2); if (dice.random() < 0.3) burst(1, G.smoke, flame, up, 1, 0.2); if (dice.random() < 0.5) burst(1, G.ember, flame, up, 2, 1.4, 1) }
+    },
+    frame(dt, alpha) {
+      real += dt
+      const t = Math.max(0, ctx.now - STEP + alpha * STEP)
+      particles.time.value = marks.time.value = t
+      // Between two steps a new particle is not born yet. It must be there on the frame of the click.
+      if (playing) particles.time.value = marks.time.value = ctx.now
+      debris.frame(alpha)
+      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = ctx.now - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) * (0.8 + 0.2 * Math.sin(real * 47) * Math.sin(real * 31)) : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
+
+      // Slow motion belongs to real time, or it would slow itself down.
+      if (hold > 0) { hold -= dt; fx.timeScale = slow } else fx.timeScale = over ? Math.max(0.3, fx.timeScale - dt * 2) : Math.min(1, fx.timeScale + dt * 2.2)
+
+      const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
+      low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))
+      look.low = low
+      look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
+      look.jolt = Math.max(0, look.jolt - dt * 4)
+      look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w))
+      hits.forEach((h, i) => { h.left = Math.max(0, h.left - dt * 1.15); look.hits[i]!.set(h.x, h.y, Math.min(1, h.left * 1.3)) })
+      lens(playing ? dt : 0)
+
+      air.uniforms.time.value = t; ctx.camera.getWorldPosition(air.uniforms.eye.value)
+      air.uniforms.light.value.copy(particles.light.value); air.uniforms.amount.value = sea ? 0.5 : 0.75
+      air.uniforms.wind.value.set(sea ? 0.35 : 0.04, sea ? -0.12 : -0.015, sea ? 0.2 : 0.02)
+      if (playing && dt > 0 && dt < 0.1) measure(dt * 1000)
+    },
+    render() { frame.render(ctx.scene, ctx.camera, look, real) },
+    resize() {
+      frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)
+      air.uniforms.tall.value = frame.target.height
+    },
+  }
+
+  /** Drops stand still, let go, run and get thinner. */
+  function lens(dt: number) {
+    let n = 0
+    if (ctx.quality === 'high' && dt > 0 && wet > 0 && dice.random() < wet * dt * 5) { drip(1); wet -= 0.12 }
+    if (wet < 0.02) wet = 0
+    for (const d of drips) {
+      if (d.r <= 0) continue
+      if ((d.hold -= dt) < 0) { d.run = Math.min(d.run + dt * 0.9, 0.5) * (d.hold < -0.5 ? 0.2 : 1); d.y -= d.run * dt * (0.4 + d.r * 14); d.r -= dt * 0.006; if (d.hold < -0.5) d.hold = rnd(0.05, 0.6) } else d.r -= dt * 0.0016
+      if (d.r < 0.006 || d.y < -0.6) { d.r = 0; continue }
+      look.drops[n++]!.set(d.x, d.y, d.r, 1.15 + d.run * 1.6)
+    }
+    look.dropCount = n
+  }
+  function measure(ms: number) {
+    if (ctx.settings.quality !== 'auto' || !pace.frame(ms)) return
+    const q = pace.low ? 'low' : 'high'
+    if (q !== ctx.quality) { ctx.quality = q; ctx.bus.emit('quality', { quality: q }) } else fx.resize()
+  }
+  ctx.bus.on('quality', e => { if ((e.quality === 'low') !== pace.low) pace.set(e.quality === 'low') })
+  return fx
 }

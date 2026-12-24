@@ -1,0 +1,154 @@
+// The camera: a linear half-float picture with several samples a pixel, a little bloom, a filmic curve, grain, a vignette,
+// and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
+import * as THREE from 'three'
+
+export const DROPS = 14, HITS = 3
+const LEVELS = 5
+const full = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
+const u = <T>(value: T) => ({ value })
+
+export interface Look {
+  exposure: number
+  /** 0..1: colour drained, edges closed. */
+  low: number
+  /** Turned away from grey by this much more. The run is over, or the player lies down. */
+  grey: number
+  /** To black. */
+  fade: number
+  /** Colours pulled apart for a moment. */
+  jolt: number
+  /** A tint that washes over everything for a moment: rgb and strength. */
+  wash: THREE.Vector4
+  /** x, y: from which side of the picture. z: how strong. */
+  hits: THREE.Vector3[]
+  /** x, y in heights from the middle, z radius, w how long it is stretched. */
+  drops: THREE.Vector4[]
+  dropCount: number
+}
+export function createLook(): Look {
+  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0 }
+}
+
+export function createFrame(renderer: THREE.WebGLRenderer) {
+  const gl = renderer.getContext() as WebGL2RenderingContext
+  /** What the card can do for this very format, which can be less than for the canvas. */
+  const most = Math.max(0, ...Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array | null) ?? []))
+  const flat = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false } as const
+  const scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: Math.min(4, most), depthBuffer: true })
+  const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)), ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
+  const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) => new THREE.ShaderMaterial({ uniforms, defines, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false })
+
+  // 13 taps, so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels
+  // and lets only light through that is brighter than a lit wall.
+  const down = pass({ map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) }, `
+  uniform sampler2D map;uniform vec2 pixel;uniform float first;
+  vec3 s(float x,float y){return min(texture2D(map,vUv+vec2(x,y)*pixel).rgb,vec3(48.));}
+  vec3 lit(vec3 c){float l=max(c.r,max(c.g,c.b));return first>.5?c*smoothstep(.55,2.6,l)/(1.+l*.12):c;}
+  void main(){
+    vec3 c=lit((s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))*.25)*.5;
+    c+=lit((s(-2.,-2.)+s(0.,-2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,-2.)+s(0.,-2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
+    c+=lit((s(-2.,2.)+s(0.,2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,2.)+s(0.,2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
+    gl_FragColor=vec4(c,1.);
+  }`)
+  const up = pass({ map: u<THREE.Texture | null>(null), base: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()) }, `
+  uniform sampler2D map,base;uniform vec2 pixel;
+  vec3 s(float x,float y){return texture2D(map,vUv+vec2(x,y)*pixel).rgb;}
+  void main(){gl_FragColor=vec4((s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.*.9+texture2D(base,vUv).rgb,1.);}`)
+
+  const end = pass({
+    map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
+    exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
+  }, `
+  uniform sampler2D map,bloom;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt;uniform vec4 wash;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
+  // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
+  // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
+  vec3 agx(vec3 v){
+    v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
+    v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);
+    vec3 a=v*v,b=a*a;v=15.5*b*a-40.14*b*v+31.96*b-6.868*a*v+.4298*a+.1191*v-.00232;
+    float l=dot(v,vec3(.2126,.7152,.0722));v=pow(max(v,0.),vec3(1.1,1.09,1.07));v=l+1.12*(v-l);
+    v=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v;
+    return clamp(v,0.,1.);
+  }
+  float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
+  void main(){
+    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),glint=0.,dim=1.;
+    for(int i=0;i<${DROPS};i++){
+      if(i>=dropCount)break;
+      vec4 d=drops[i];vec2 o=(p-d.xy)/vec2(d.z,d.z*d.w);
+      // Flat at the bottom, a thin tail above.
+      o.x*=1.+max(o.y,0.)*.9;float l=dot(o,o);
+      if(l<1.){
+        float edge=1.-smoothstep(.72,1.,l);
+        q=vUv-o*vec2(1./aspect,1.)*d.z*(1.1+2.2*l)*edge; // a drop shows the room upside down
+        dim*=mix(1.,.72+.28*sqrt(1.-l),edge);glint+=(1.-smoothstep(0.,.14,length(o-vec2(-.34,.42))))*.22*edge;
+      }
+    }
+    vec3 c;
+    if(jolt>.002){vec2 off=(q-.5)*jolt*.022;c=vec3(texture2D(map,q+off).r,texture2D(map,q).g,texture2D(map,q-off).b);}
+    else c=texture2D(map,q).rgb;
+    c=max(c,0.)*dim+texture2D(bloom,q).rgb*.05;
+    c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
+    c*=exposure*(1.-.5*smoothstep(.22,1.05,r));
+
+    // Losing blood: colour goes first, then the sides.
+    float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
+    c=mix(c,vec3(g)*vec3(.94,1.,1.04),drained);
+    float beat=.5+.5*sin(time*5.2);
+    c*=1.-low*(.55+.2*beat)*smoothstep(.12,.95,r);
+    c+=vec3(.05,.002,.001)*low*(.35+.65*beat)*smoothstep(.45,1.1,r);
+    // Being hit: the side it came from goes dark and red.
+    vec2 way=normalize(p+1e-5);
+    for(int i=0;i<${HITS};i++){
+      float m=hits[i].z*smoothstep(.1,.85,dot(way,hits[i].xy))*smoothstep(.16,1.15,r+.3*soft(p*7.+hits[i].xy*9.)-.1*soft(p*23.));
+      c=mix(c,vec3(g*.5+.018,g*.03,g*.02),clamp(m*1.2,0.,.94));
+    }
+    c=mix(c,wash.rgb*(g+.25),wash.a);
+    c=agx(c);
+    float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));
+    c+=n*(.012+.03*(1.-light)*smoothstep(0.,.12,light))+n*.004;
+    gl_FragColor=vec4(c*(1.-fade),1.);
+  }`)
+
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), end as THREE.Material), post = new THREE.Scene(), lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
+  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(post, lens) }
+  const size = new THREE.Vector2()
+  let used = LEVELS
+
+  return {
+    target: scene,
+    get samples() { return scene.samples },
+    /** scale: how much of the canvas' own sharpness the scene is drawn with. */
+    resize(scale: number, quality: 'high' | 'low') {
+      renderer.getDrawingBufferSize(size)
+      const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)), samples = Math.min(quality === 'high' ? 4 : 2, most)
+      if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
+      scene.setSize(w, h)
+      used = quality === 'high' ? LEVELS : 4
+      downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
+      ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
+      end.uniforms.pixel!.value.set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
+    },
+    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number) {
+      renderer.setRenderTarget(scene); renderer.render(world, camera)
+      const auto = renderer.shadowMap.autoUpdate
+      renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
+      let from = scene
+      for (let i = 0; i < used; i++) {
+        down.uniforms.map!.value = from.texture; down.uniforms.pixel!.value.set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1
+        draw(down, downs[i]!); from = downs[i]!
+      }
+      for (let i = used - 2; i >= 0; i--) {
+        up.uniforms.map!.value = from.texture; up.uniforms.base!.value = downs[i]!.texture; up.uniforms.pixel!.value.set(1 / from.width, 1 / from.height)
+        draw(up, ups[i]!); from = ups[i]!
+      }
+      const e = end.uniforms
+      e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt
+      e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount
+      draw(end, null)
+      renderer.shadowMap.autoUpdate = auto
+    },
+  }
+}
