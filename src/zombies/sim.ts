@@ -95,13 +95,19 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     let z = all.find(a => a.body < 0)
     if (!z) { const dead = list.filter(a => !a.alive).sort((a, b) => a.deadAt - b.deadAt)[0]; if (!dead) return null; free(dead); z = dead }
     const g = GAITS[o.gait]
-    z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = Math.floor(ctx.random() * rig.bodies.length); z.size = 0.94 + ctx.random() * 0.1
+    z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.94 + ctx.random() * 0.1
     z.quick = Math.min(QUICKER.most, 1 + QUICKER.perTide * Math.max(0, ctx.rules.tide - 1)); z.speed = between(g.speed) * z.quick
     z.layer.fill(0); z.spring.fill(0); z.fling.fill(0); z.gone.fill(0); z.dip = z.dipping = 0; z.look = z.raise = z.across = 0; z.tilt = (ctx.random() - 0.5) * 0.9; z.twitchAt = ctx.now + ctx.random() * 3; z.grope = 0; z.wrong = Math.floor(z.seed * 311) % WRONGS.length; z.mirror = (Math.floor(z.seed * 1999) & 1) === 1; z.shows = BROKEN[z.gait].shows; z.lane = 0; z.moon = 1; z.lost = 0; z.hurtLeg[0] = z.hurtLeg[1] = 0; z.fade = 0; z.wet = 1; z.hands = 0; z.vy = 0
     z.pushX = z.pushZ = 0; z.stared = o.gait === 'walk'; z.struck = false; z.nextBlow = 0; z.staggerAt = -9; z.planted.fill(0); z.step.fill(0); z.soles = 0; z.growlAt = ctx.now + 1 + ctx.random() * 4; z.pulled = 0; z.win = null; z.spotIx = -1; z.fadeIn.left = 0; z.pinned = 0; z.fall.on = false; z.wounds.fill(0); z.nextWound = 0
     z.clip = clip(gaitClip(z)); z.at = z.seed * z.clip.seconds; z.rate = 0.6; sample(z.clip, z.at, z.shown)
     begin(z, at); list.push(z); alive++; pose(z, 0)
     ctx.bus.emit('zombie:spawn', { id: z.id, gait: z.gait, at: point(z.position.x, at.outside.y, z.position.z) }); return z.id
+  }
+  /** Which figure comes next: one of those of whom the fewest are about. Two of the same beside each other look like copies. */
+  function figure() {
+    const n = rig.bodies.length, from = Math.floor(ctx.random() * n); let best = from, few = Infinity
+    for (let i = 0; i < n; i++) { const b = (from + i) % n; let same = 0; for (const o of list) if (o.body === b) same++; if (same < few) { few = same; best = b } }
+    return best
   }
   function free(z: Drowned) { leaveWindow(z); z.body = -1; z.fall.on = false; z.state = 'gone'; z.over = z.perched = false; z.lift = 0; const i = list.indexOf(z); if (i >= 0) { list[i] = list[list.length - 1]; list.pop() } }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
 import { Mode, type Drowned } from '../../src/zombies/sim.ts'
-import { captured, stage } from './stage.ts'
+import { captured, files, stage } from './stage.ts'
 
 /** Several tides, up to 24 at once, and a player who walks through both rooms and shoots now and then. */
 function tides(seed: number, total: number, o: { walk: boolean; kill: number; captured?: boolean }) {
@@ -41,6 +41,14 @@ describe('crowds', () => {
   it('a crowd in front of a player who stands still keeps apart and goes on striking', () => {
     const r = tides(3, 40, { walk: false, kill: 3 }); expect(r.dead).toBe(40); expect(r.bad.slice(0, 3)).toEqual([]); expect(r.s.stats.hurt).toBeGreaterThan(20); expect(r.close / Math.max(1, r.pairs)).toBeLessThan(0.03)
   }, 60000)
+  it('no figure comes twice while another is not there at all, and not always the same one first', () => {
+    const first = new Set<number>()
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = stage({ seed }), n = files().rig.bodies.length; for (let i = 0; i < 24; i++) { expect(s.spawn(s.world.windows[i % s.world.windows.length].id, 'walk', 100)).not.toBeNull(); const count = Array.from({ length: n }, (_, b) => (s.sim.list as Drowned[]).filter(z => z.body === b).length); expect(Math.max(...count) - Math.min(...count)).toBeLessThanOrEqual(1) }
+      first.add((s.sim.list as Drowned[])[0].body)
+    }
+    expect(first.size).toBeGreaterThan(2)
+  })
   it('the same seed gives the same run, another seed another one', () => {
     const one = (seed: number) => tides(seed, 14, { walk: true, kill: 1.5 }).s.log.map(l => JSON.stringify(l)).join('\n'), a = one(5); expect(one(5)).toBe(a); expect(one(6)).not.toBe(a)
   }, 60000)

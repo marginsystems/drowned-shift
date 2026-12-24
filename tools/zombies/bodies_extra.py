@@ -239,14 +239,67 @@ def scarf(fit):
     for i in range(25): a = i * math.tau / 24; d = Vector((math.sin(a), -math.cos(a), 0)); hit, n, _, _ = fit.over.ray_cast(c + d * .4 + Vector((0, 0, -.02 * math.cos(a))), -d); path.append((hit or c + d * .07) + d * .012 + Vector((0, 0, -.018 * math.cos(a) + .006 * math.sin(i * 2.7))))
     return tube(fit, [path, hang(fit, path[2], .3, .012), hang(fit, path[1], .22, .012)], .021, 'rag', 6, flat=.8)
 
-def weed(fit, spots, width=.017):
-    """Strands of kelp that caught on them. spots: (from which side, height as a share of the body, how long)."""
+def corselet(fit):
+    """The breastplate of a hard-hat diver: a stiff shell over the shoulders, the ring where the helmet was screwed on, a rim with nuts."""
+    J = fit.J; c = Vector((0, J['spine_03'].y * .5 + J['neck_01'].y * .5, J['neck_01'].z - .15)); n = 36; rows = 9; H = np.zeros((rows, n)); E = []
+    low = BVHTree.FromPolygons(fit.allP, [f for f in fit.allF if all(part_of(fit.allW[i], ('head', 'jaw', 'neck')) < .25 for i in f)])
+    for k in range(rows): # From the neck down: in front and behind to the middle of the chest, at the sides only over the shoulders.
+        s = k / (rows - 1); E.append([math.radians(58 - s * (15 + 57 * abs(math.cos(i * math.tau / n)) ** 1.3)) for i in range(n)])
+        for i in range(n):
+            t = i * math.tau / n; e = E[k][i]; d = Vector((math.sin(t) * math.cos(e), -math.cos(t) * math.cos(e), math.sin(e))); hit, _, _, _ = low.ray_cast(c + d * .7, -d); H[k, i] = (max((hit - c).dot(d), .15) if hit else .15) + .016 # through the hole of the neck one would hit the far side
+    soft = H.copy() # Metal does not follow every fold: smooth, but never inside what is under it.
+    for _ in range(14): q = np.pad(soft, ((1, 1), (0, 0)), 'edge'); soft = np.maximum(H, (soft * 2 + q[:-2] + q[2:] + np.roll(soft, 1, 1) + np.roll(soft, -1, 1)) / 6)
+    V = []; F = []; U = []; R = float((soft[0] * np.cos(E[0])).mean()); top = float(np.mean([c.z + soft[0, i] * math.sin(E[0][i]) for i in range(n)]))
+    for z, r in ((.052, R - .006), (.052, R + .006), (.040, R + .008), (.036, R), (.012, R)): # The ring, with a step for the thread.
+        for i in range(n): t = i * math.tau / n; V.append(Vector((math.sin(t) * r, c.y - math.cos(t) * r, top + z))); U.append((i / n, .9 + z))
+    for k in range(rows):
+        for i in range(n): t = i * math.tau / n; e = E[k][i]; V.append(c + Vector((math.sin(t) * math.cos(e), -math.cos(t) * math.cos(e), math.sin(e))) * float(soft[k, i])); U.append((i / n, .8 - k * .1))
+    for k in range(rows + 4):
+        for i in range(n): a = k * n + i; b = k * n + (i + 1) % n; F.append((a + n, b + n, b, a))
+    def hold(p): # One piece, but it gives where the shoulders push: a stiff one would let them through.
+        w = .6 * smooth(abs(p.x), .06, .17); return {'spine_03': 1 - w, 'clavicle_l' if p.x > 0 else 'clavicle_r': w}
+    shell = mesh('corselet', *lined(V, F, U, [hold(p) for p in V], .006)); project(shell); edge = [V[(rows + 4) * n + i % n] for i in range(n + 1)]; rim = [tube(fit, [edge], .010, 'rim', 6, hold)]; nuts = []
+    for i in range(0, n, 3): p = edge[i]; out = (p - c).normalized(); q = V[(rows + 3) * n + i].lerp(p, .55); nuts.append([q - out * .004, q + out * .017])
+    rim.append(tube(fit, nuts, .0085, 'nuts', 6, hold)); fit.add(shell); return [shell, *rim]
+
+def lead(fit):
+    """Two slabs of lead on cords over the breastplate, one before and one behind, and the end of the air hose."""
+    J = fit.J; out = []; z = J['spine_02'].z + .035; cords = []
+    for back in (False, True):
+        d = Vector((0, 1 if back else -1, 0)); V = []; F = []; U = []; w, h, thick = .098, .112, .036; at = max((fit.over.ray_cast(Vector((x, J['spine_02'].y, z + y)) + d * .7, -d)[0] or Vector((0, 0, 0))).y * d.y for x in (-.05, 0, .05) for y in (-.06, 0, .06)) + .004
+        side = Vector((-d.y, 0, 0)); prof = [(-w * .82, h), (w * .82, h), (w, h * .5), (w * .8, -h * .45), (0, -h), (-w * .8, -h * .45), (-w, h * .5)]
+        for off, k in ((0, 1), (thick * .7, 1), (thick, .86), (thick, 0)):
+            for x, y in prof: V.append(side * (x * k) + Vector((0, d.y * (at + off), z + y * k))); U.append((x * 3 + .5, y * 3 + .5))
+        m = len(prof)
+        for k in range(3):
+            for i in range(m): a = k * m + i; b = k * m + (i + 1) % m; F.append((a, b, b + m, a + m))
+        o = mesh('lead', V, F, U, [{'spine_02': .5, 'spine_03': .5}] * len(V)); project(o)
+        for q in o.data.polygons: q.use_smooth = False
+        out.append((o, 'lead'))
+        for x in (-1, 1): a = side * (x * w * .7) + Vector((0, d.y * (at + thick * .5), z + h * .9)); b = Vector((x * d.y * -.105, J['neck_01'].y, J['neck_01'].z + .05)); cords.append([a, a.lerp(b, .5) + d * .045 + Vector((0, 0, .02)), b])
+    out.append((tube(fit, cords, .006, 'rope', 4, lambda p: {'spine_03': 1}), 'rope'))
+    s = fit.over.ray_cast(Vector((.055, 1, J['neck_01'].z - .075)), Vector((0, -1, 0)))[0]; hose = hang(fit, s, .95, .022, 12, .3, Vector((.2, 1, .5))); out.append((tube(fit, [hose], .015, 'hose', 7), 'hose')); return out
+
+def specs(fit):
+    """What is left of a pair of glasses."""
+    J = fit.J; e = fit.eye; paths = []
+    for x in (-1, 1):
+        ring = [Vector((x * e.x + math.cos(a) * .021, e.y - .021 + .004 * abs(math.cos(a)), e.z - .003 + math.sin(a) * .0165)) for a in [i * math.tau / 14 for i in range(15)]]; paths.append(ring)
+    paths.append([Vector((-e.x + .02, e.y - .021, e.z + .003)), Vector((0, e.y - .027, e.z + .006)), Vector((e.x - .02, e.y - .021, e.z + .003))]); paths.append([Vector((e.x + .021, e.y - .017, e.z)), Vector((e.x + .045, e.y + .03, e.z + .002)), Vector((e.x + .047, e.y + .085, e.z - .004))])
+    return tube(fit, paths, .0021, 'specs', 4, lambda p: {'head': 1})
+
+def weed(fit, spots, width=.017, sunk=False):
+    """Strands of kelp that caught on them. spots: (from which side, height as a share of the body, how long). sunk: they begin as a point in the cloth, for an open end catches the light, and hang on the trunk: on an arm they would rise with it."""
     paths = []
+    def trunk(p):
+        w = {}
+        for k, x in fit.weigh(p).items(): b = 'clavicle' + k[-2:] if k.startswith(ARM) else k; w[b] = w.get(b, 0) + x
+        return w
     for a, z, length, k in spots:
         for _ in range(k):
             b = a + fit.rnd.uniform(-.25, .25); h = z * fit.J['top'].z + fit.rnd.uniform(-.03, .03); d = Vector((math.sin(b), -math.cos(b), .55)).normalized(); hit, n, _, _ = fit.over.ray_cast(Vector((0, fit.J['pelvis'].y, h)) + d * 1.2, -d)
-            if hit: paths.append(hang(fit, hit + n * .006, length * fit.rnd.uniform(.6, 1.15), .009, 9, .5))
-    return tube(fit, paths, lambda t: width * (.35 + 1.1 * math.sin(math.pi * min(1, t * .85 + .12)) * (1 + .35 * math.sin(t * 21))), 'weed', 3, None, .22)
+            if hit: paths.append(hang(fit, hit + n * (-.003 if sunk else .006), length * fit.rnd.uniform(.6, 1.15), .009, 9, .5))
+    return tube(fit, paths, lambda t: (min(1, .08 + t * 5) if sunk else 1) * width * (.35 + 1.1 * math.sin(math.pi * min(1, t * .85 + .12)) * (1 + .35 * math.sin(t * 21))), 'weed', 3, trunk if sunk else None, .22)
 
 def barnacles(fit, spots):
     """spots: (from which side, height as a share of the body, how wide the patch, how many)."""
