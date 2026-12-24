@@ -1,5 +1,5 @@
 // Every number of the rules, in one place. docs/DESIGN.md says where they started.
-import type { Gait, PerkId, PickupId, WeaponId } from '../contract.ts'
+import type { Gait, PerkId, PickupId, SpecialTide, WeaponId } from '../contract.ts'
 
 export const TIDE = {
   /** Seconds before the first tide, and of slack water between two. */
@@ -12,8 +12,6 @@ export const TIDE = {
   damage: (n: number) => Math.min(34 + Math.max(0, n - 9) * 1.5, 50),
   /** Most that are up at once. zombies.max is the hard limit. */
   crowd: (n: number) => Math.min(6 + 2 * n, 24),
-  /** Seconds between two that come in. */
-  gap: (n: number) => Math.max(0.4, 2.6 * 0.88 ** (n - 1)),
   /** World.setTide while the water is up. */
   level: (n: number) => 0.55 + 0.45 * Math.min(1, n / 10),
   /** How fast the water rises and falls, per second. */
@@ -25,9 +23,36 @@ export function GAIT(n: number): { sprint: number; run: number } {
   const sprint = n < 9 ? 0 : Math.min(0.1 + 0.04 * (n - 9), 0.45)
   return { sprint, run: n < 3 ? 0 : n < 6 ? 0.15 * (n - 2) : Math.min(0.65, 0.95 - sprint) }
 }
-export function pickGait(n: number, roll: number): Gait {
+export function pickGait(n: number, roll: number, special?: SpecialTide | null): Gait {
   const { sprint, run } = GAIT(n)
+  if (special === 'rush') return roll < sprint + SPECIAL.sprint ? 'sprint' : 'run'
   return roll < sprint ? 'sprint' : roll < sprint + run ? 'run' : 'walk'
+}
+
+/** They come in bursts, close together, and leave a lull after each. */
+export const BURST = {
+  size: (n: number) => Math.min(3 + Math.floor(n / 3), 8),
+  /** Seconds between two of a burst, and of the lull. */
+  gap: (n: number) => Math.max(0.3, 1.1 * 0.92 ** (n - 1)),
+  lull: (n: number) => Math.max(2.5, 7 - 0.35 * n),
+  /** With fewer than this many up a lull is over after a breath. */
+  few: 3, breath: 1.5,
+}
+
+/** A player who stays within `room` metres for `after` seconds has settled. */
+export const SETTLED = { room: 4, after: 10, near: 22 }
+
+/** The last of a tide run, so that nobody has to look for them. Where all of them walk only the very last do, after a while. */
+export const HURRY = { last: 4, early: 2, wait: 20 }
+
+export const SPECIAL = {
+  /** The first one comes on tide 5 to 7, the next four to six tides later. */
+  from: 5, first: 3, every: 4, spread: 3,
+  slack: 18,
+  count: { fog: 0.9, rush: 0.6 } as Record<SpecialTide, number>,
+  health: { fog: 1, rush: 0.7 } as Record<SpecialTide, number>,
+  /** So many more of a rush sprint than usual. The others run. */
+  sprint: 0.1,
 }
 
 export const DIRECTOR = {
