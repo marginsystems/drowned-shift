@@ -19,3 +19,20 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
     expect(whole).toBeGreaterThan(-0.2); expect(whole).toBeLessThan(0.12); expect(open).toBeGreaterThan(0.1)
   })
 })
+describe('coming abreast', () => {
+  it('a fast one goes past a slow one right in front of it, with the player far away', () => {
+    let near = 9, slow = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = stage({ seed, walk: true, boards: 0 }), P = s.player.position.set(-6.3, 0, -3); s.spawn(s.world.windows[0].id, 'walk', 100); s.spawn(s.world.windows[0].id, 'run', 100)
+      let both = false; for (let k = 0; k < 60 && !both; k++) { s.run(0.5, () => { s.player.health = 100 }); both = s.sim.list.length === 2 && s.sim.list.every(z => z.mode === Mode.Chase) } expect(both).toBe(true)
+      const [a, b] = s.sim.list; a.position.set(1, 0, -3); b.position.set(4, 0, -3); a.speed *= 0.3; let t = 0, passed = -1
+      s.run(7, () => { s.player.health = 100; P.set(-6.3, 0, -3); t += 1 / 60; if (passed < 0) { if (Math.abs(b.position.x - a.position.x) < 0.1) near = Math.min(near, Math.abs(b.position.z - a.position.z)); if (b.position.x < a.position.x - 0.5) passed = t } }); slow = Math.max(slow, passed < 0 ? 9 : passed)
+    }
+    expect(slow).toBeLessThan(5); expect(near).toBeGreaterThan(0.45)
+  })
+  it('the arm goes back to the plank for the last of the pull, and the body with it', () => {
+    const s = stage({ seed: 3, boards: 4 }), w = s.world.windows[0]; s.spawn(w.id, 'walk', 100); let most = 0, late = 1
+    s.run(40, () => { const z = s.sim.list[0]; if (z.mode !== Mode.Pull) return; const n = s.rules.boards.get(w.id) ?? 0; if (n < 1) return; most = Math.max(most, z.grope); if (z.pulled === 0 && z.since / z.until > 0.985) late = Math.min(late, 1 - z.grope) })
+    expect(most).toBe(1); expect(late).toBe(1)
+  })
+})

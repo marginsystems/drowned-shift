@@ -166,12 +166,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** How far beside the straight way this one goes, so that a crowd comes abreast. As much as there is room for. */
   function lane(z: Drowned, x: number, w: number, far: number) {
     if (far < 1.4) return 1e-6
-    let l = ((z.seed * 7919 % 1) * 2 - 1 + FAN.sway * Math.sin(ctx.now * 0.45 + z.seed * 90)) * Math.min(FAN.wide, far * FAN.share), near = FAN.ahead, ix = x / far, iz = w / far
+    let l = ((z.seed * 7919 % 1) * 2 - 1 + FAN.sway * Math.sin(ctx.now * 0.45 + z.seed * 90)) * Math.min(FAN.wide / far, FAN.share), near = FAN.ahead, ix = x / far, iz = w / far
     // Somebody right in front of it: past them, on the side where it already is.
-    for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, along = ox * ix + oz * iz, off = oz * ix - ox * iz; if (along > 0.2 && along < near && Math.abs(off) < FAN.off) { near = along; const d = long(ox, oz), past = (off > 0 || off === 0 && z.mirror ? -1 : 1) * (FAN.off + 0.15); l = (off + past) / Math.max(0.5, along) * Math.min(far, 3) } if (near < 0.3) break }
-    l = Math.max(-FAN.wide, Math.min(FAN.wide, l))
+    for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, along = ox * ix + oz * iz, off = oz * ix - ox * iz; if (along > 0.2 && along < near && Math.abs(off) < FAN.off) { near = along; const d = long(ox, oz), past = (off > 0 || off === 0 && z.mirror ? -1 : 1) * (FAN.off + 0.15); l = Math.max(-FAN.turn, Math.min(FAN.turn, (off + past) / Math.max(0.5, along))) } if (near < 0.3) break }
     for (let k = 0; k < 2; k++, l *= 0.4) {
-      const tx = x - w / far * l, tz = w + x / far * l, d = long(tx, tz), side = Math.sign(l) * RADIUS; D.set(tx / d, 0, tz / d); V.set(z.position.x - D.z * side, z.position.y + 0.35, z.position.z + D.x * side)
+      const tx = x - w * l, tz = w + x * l, d = long(tx, tz), side = Math.sign(l) * RADIUS; D.set(tx / d, 0, tz / d); V.set(z.position.x - D.z * side, z.position.y + 0.35, z.position.z + D.x * side)
       if (!ctx.world.ray(V, D, Math.min(d, 3) + RADIUS)) return l
     }
     return 1e-6
@@ -197,7 +196,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.spotIx >= 0 && d <= 0.09 && Math.abs(wrap(s.yaw - z.yaw)) < 0.25) { enter(z, Mode.Pull); z.until = 0; z.pulled = -1; z.hoist = 0 }
   }
   function pull(z: Drowned, dt: number) {
-    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; stand(z); turnTo(z, s.yaw, dt * 3); z.look = Math.min(1, z.look + dt * 2); const low = haul(z, w, dt)
+    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; stand(z); turnTo(z, s.yaw, dt * 3); z.look = Math.min(1, z.look + dt * 2); const low = haul(z, w, dt); feel(z, w, -dt * 5)
     const in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz, across = Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz), near = in1 > -0.2 && in1 < WINDOW.through && across < s.width / 2 + 0.7 && Math.abs(p.y - s.position.y) < 1.2
     const off = slotX(w, z.spotIx), hx = s.position.x + w.sx * off, hz = s.position.z + w.sz * off
     if (n === 0 && !w.climber && !near) { let first = true; for (const o of w.front) if (o && o !== z && o.mode === Mode.Pull && o.id < z.id) first = false; if (first) { w.climber = z; enterWindow(z); return } }
@@ -213,12 +212,14 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       if (z.pulled !== 0) { z.pulled = 0; z.since = 0; z.until = g.board / z.quick * (0.85 + ctx.random() * 0.3) }
       const u = z.since / z.until, grip = smooth(u / 0.25), strain = u > 0.3 ? smooth((u - 0.3) / 0.5) : 0, jerk = strain * Math.sin(z.since * 23 + z.seed * 40) * 0.045, slot = PLANKS[n - 1], edge = s.position.y + s.sill + (slot > 3 ? slot * w.pitch - 0.09 : (slot + 1) * w.pitch + 0.065), at = w.deep - 0.015 - strain * 0.035 - jerk * 0.6 // the wrist outside, the fingers over the edge that lies free
       z.hands = grip; z.handX = hx + w.ix * at; z.handY = edge - strain * 0.02; z.handZ = hz + w.iz * at; z.curlL = z.curlR = 0.15 + grip * 0.55 + strain * 0.3
-      if (n <= 4 && u < 0.86 && low < 0.12) { // Two are off: one arm comes in and feels for whoever is there.
-        const out = w.deep + 0.12 + 0.34 * smooth(0.5 + 0.5 * Math.sin(z.since * 2.3 + z.seed * 30)), aside = 0.16 * Math.sin(z.since * 1.7 + z.seed * 11), was = z.grope; z.grope = Math.min(1, z.grope + dt * 2.5); z.position.x += w.ix * (z.grope - was) * WINDOW.nearer; z.position.z += w.iz * (z.grope - was) * WINDOW.nearer; z.gropeX = hx + w.ix * out + w.sx * aside; z.gropeZ = hz + w.iz * out + w.sz * aside; z.gropeY = s.position.y + s.sill + 2.65 * w.pitch + 0.07 * Math.sin(z.since * 3.1 + z.seed * 5); if (z.mirror) z.curlR = 0.3 + 0.3 * Math.sin(z.since * 4); else z.curlL = 0.3 + 0.3 * Math.sin(z.since * 4)
+      if (n <= 4 && u < 0.8 && low < 0.12) { // Two are off: one arm comes in and feels for whoever is there.
+        const out = w.deep + 0.12 + 0.34 * smooth(0.5 + 0.5 * Math.sin(z.since * 2.3 + z.seed * 30)), aside = 0.16 * Math.sin(z.since * 1.7 + z.seed * 11); feel(z, w, dt * 7.5); z.gropeX = hx + w.ix * out + w.sx * aside; z.gropeZ = hz + w.iz * out + w.sz * aside; z.gropeY = s.position.y + s.sill + 2.65 * w.pitch + 0.07 * Math.sin(z.since * 3.1 + z.seed * 5); if (z.mirror) z.curlR = 0.3 + 0.3 * Math.sin(z.since * 4); else z.curlL = 0.3 + 0.3 * Math.sin(z.since * 4)
       }
       z.fling[B.spine2 * 3] -= strain * dt * 14; if (u >= 1) { ctx.rules.breakBoard(s.id, point(-w.ix, 0.25, -w.iz)); z.pulled = -1; z.hands = 0.5; z.fling[B.spine1 * 3] -= 3.2; z.fling[B.spine3 * 3 + 1] += (z.seed - 0.5) * 6 }
     } else z.hands = Math.max(0, z.hands - dt * 4)
   }
+  /** The arm that feels its way in, and the body that leans after it. It sinks back by itself. */
+  function feel(z: Drowned, w: Win, by: number) { const was = z.grope; z.grope = Math.max(0, Math.min(1, was + by)); z.position.x += w.ix * (z.grope - was) * WINDOW.nearer; z.position.z += w.iz * (z.grope - was) * WINDOW.nearer }
   /** It hauls itself up on the ledge until its eyes are in the gap the first plank leaves, and puts its face into the opening. Returns how much is missing. */
   function haul(z: Drowned, w: Win, dt: number) {
     if (z.gait === 'crawl') return 1
@@ -287,7 +288,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     while (z.leg < z.ways) { tx = z.way[z.leg * 3]; tz = z.way[z.leg * 3 + 2]; if (z.leg === z.ways - 1 || long(tx - z.position.x, tz - z.position.z) > 0.3) break; z.leg++ }
     let wx = tx - z.position.x, wz = tz - z.position.z; const far = long(wx, wz)
     if (z.lane === 0) z.lane = lane(z, wx, wz, far)
-    if (far > 1) { const l = z.lane * Math.min(1, (far - 1) * 0.7); tx = wx; wx -= wz / far * l; wz += tx / far * l }
+    if (far > 1) { const l = z.lane * Math.min(1, (far - 1) * 0.7); tx = wx; wx -= wz * l; wz += tx * l }
     const turn = wx * wx + wz * wz > 1e-4 ? turnTo(z, yawTo(wx, wz), dt * g.turn) : 0
     // The one behind waits half a step for the one in front, and passes when there is room.
     let speed = z.speed * (turn > 1.2 ? 0.35 : 1); if (level && d < 1 && z.nextBlow > ctx.now) speed *= 0.3
