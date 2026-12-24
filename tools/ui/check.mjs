@@ -136,6 +136,20 @@ const steps = [
     // Nothing has the focus, as in a frame that nobody has clicked into: A still goes on.
     await page.evaluate(() => { document.hasFocus = () => false; document.activeElement.blur() }); await tap(A); await on('play'); await page.close()
   },
+  async function warm() {
+    // Everything has come and the shaders are built: nobody knows how far that is, so there is no number, only what is going on.
+    for (const [name, options] of [['1280', {}], ['phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }], ['still', { reducedMotion: 'reduce' }]]) {
+      const page = await open('loading', options), seen = (part, label, failed) => page.evaluate(([part, label, failed]) => {
+        if (failed) document.body.dataset.failed = ''; window.fake.ui.setProgress(part, label)
+        const [b, span] = document.querySelector('.tidemark').children, r = span.getBoundingClientRect()
+        return [b.getClientRects().length ? b.textContent : '', span.textContent, span.getAnimations().some(a => a.playState === 'running'), r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]
+      }, [part, label, failed])
+      same(name + ': nearly there', await seen(0.97, 'Oiling the crane'), ['97%', 'Oiling the crane', false, true])
+      same(name + ': the last bytes', await seen(0.996, 'Oiling the crane'), ['99%', 'Oiling the crane', false, true])
+      same(name + ': all is here', await seen(1, 'Unlocking the gate'), ['', 'Warming up the lamps', name !== 'still', true])
+      same(name + ': something did not load', await seen(1, 'Something did not load.', true), ['100%', 'Something did not load.', false, true]); await page.close()
+    }
+  },
   async function pale() {
     // In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.
     for (const [name, options] of [['1280', {}], ['phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {

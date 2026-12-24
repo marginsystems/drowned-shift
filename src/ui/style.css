@@ -155,6 +155,7 @@
 .page.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s .12s,visibility 0s}
 .page.loading{left:auto;right:var(--pad);top:0;transform:translateY(calc(var(--level) - 100% - .8em));transition:opacity .2s}
 .tidemark{display:grid;justify-items:end;text-align:right;max-width:26em;text-shadow:0 1px 4px #000}.tidemark b{font-size:2.6em;line-height:1}.tidemark span{color:var(--dim);font-size:1.1em}
+.warming .tidemark b{display:none}.warming .tidemark span{color:var(--bone);animation:warm 1.6s ease-in-out infinite alternate}@keyframes warm{to{opacity:.4}}
 .acts{display:flex;flex-direction:column;align-items:flex-start;gap:.55em}
 .menus button{font:700 1.25em/1 Form,sans-serif;color:var(--bone);background:none;border:0;padding:.55em .7em;margin-left:-.7em;border-radius:.25em;cursor:pointer;transition:background .15s,transform .15s}
 @media(hover:hover){.menus button:hover{background:#e9e6d81f}}.menus button:active{transform:scale(.97)}

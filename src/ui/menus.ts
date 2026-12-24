@@ -2,7 +2,7 @@
 // halfway up the title in the menu, runs out when the shift starts and closes over everything at the end.
 import type { Ctx, Screen, Ui } from '../contract.ts'
 import { createCard } from './card.ts'
-import { el, svg, writer } from './dom.ts'
+import { el, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
 import type { Model } from './model.ts'
 import { createSettings } from './settings.ts'
@@ -44,7 +44,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   // Loading
   const percent = el('b', '', '0%'), what = el('span', '', 'Coming in on the ferry'), loading = el('section', 'page loading', el('div', 'tidemark', percent, what))
   loading.setAttribute('role', 'progressbar'); loading.setAttribute('aria-label', 'Loading'); loading.setAttribute('aria-valuemin', '0'); loading.setAttribute('aria-valuemax', '100')
-  const setPercent = writer(percent), setWhat = writer(what); let done = 0
+  const setPercent = writer(percent), setWhat = writer(what), warms = toggler(loading, 'warming'); let done = 0
 
   // Menu
   const record = el('p', 'record')
@@ -178,8 +178,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     root, show,
     progress(part: number, label: string) {
       done = Math.max(done, Math.min(1, Number.isFinite(part) ? part : 0))
-      const p = Math.round(done * 100)
-      root.style.setProperty('--done', done.toFixed(3)); setPercent(p + '%'); if (label) setWhat(label); loading.setAttribute('aria-valuenow', String(p))
+      const p = Math.floor(done * 100 + 1e-6)
+      root.style.setProperty('--done', done.toFixed(3)); setPercent(p + '%'); loading.setAttribute('aria-valuenow', String(p))
+      // All is here, and the shaders are built. Nobody knows how far that is, so there is no number. A word about a failure comes first.
+      const warming = done === 1 && !('failed' in document.body.dataset); warms(warming); if (warming) setWhat('Warming up the lamps'); else if (label) setWhat(label)
     },
     frame(dt: number) { pad(dt); if (screen === 'over' && told !== model.version) tell() },
   }
