@@ -9,7 +9,7 @@ const canvas = document.querySelector('canvas')!, renderer = new THREE.WebGLRend
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1
 const ask = new URLSearchParams(location.search), dark = ask.has('dark'), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.03, 100)
 scene.background = new THREE.Color(0x0b1418); camera.rotation.order = 'YXZ'; scene.add(camera)
-const files = new THREE.TextureLoader(), fake = createFake({ scene, camera, renderer, texture: p => files.loadAsync(`../${p}`) })
+const files = new THREE.TextureLoader(), fake = createFake({ scene, camera, renderer, texture: p => files.loadAsync(`../${p}`), binary: p => fetch(`../${p}`).then(r => r.arrayBuffer()) })
 const grey = new THREE.MeshStandardMaterial({ color: 0x59605f, roughness: 0.92 })
 for (const b of fake.blocks) if (!b.door) { const s = b.max.clone().sub(b.min), m = new THREE.Mesh(new THREE.BoxGeometry(s.x, s.y, s.z), grey); m.position.copy(b.min).addScaledVector(s, 0.5); m.receiveShadow = m.castShadow = true; scene.add(m) }
 scene.add(new THREE.HemisphereLight(0x8fb0c0, 0x2a2620, dark ? 0.12 : 0.9))

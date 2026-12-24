@@ -41,12 +41,12 @@ export interface Fake {
   tear(id: string, inward?: boolean): void; fix(id: string): void; open(id: string): void; perk(id: PerkId, owned?: boolean): void
   drop(id: number, pickup: PickupId, at?: THREE.Vector3, seconds?: number): void; take(id: number): void; gone(id: number): void
   crate(stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move', o?: { weapon?: WeaponId; seconds?: number; at?: THREE.Vector3 }): void
-  /** A new run: rules has nothing, every door is shut, nobody is there, the player stands in the middle. The stations are not told. */
+  /** A new run: rules has nothing, nobody is there, the player stands in the middle. The stations are not told. */
   clear(): void
   /** Steps everything and draws after every so many steps. */
   run(part: { step(dt: number): void; frame(dt: number, alpha: number): void }, seconds: number, every?: number): void
 }
-export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveCamera; renderer?: THREE.WebGLRenderer; guns?: boolean; texture?: (path: string) => Promise<THREE.Texture> } = {}): Fake {
+export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveCamera; renderer?: THREE.WebGLRenderer; guns?: boolean; texture?: (path: string) => Promise<THREE.Texture>; binary?: (path: string) => Promise<ArrayBuffer> } = {}): Fake {
   const bus = createBus(), blocks = walls(), blocked = new Set(['shutter', 'freezer', 'net']), doorCalls: Fake['doorCalls'] = [], busy: boolean[] = [], list: ZombieView[] = []
   const windows = [window_('w1', -9.4, -HALL.z, Math.PI, 1.3, 0.85), window_('w2', -6.4, -HALL.z, Math.PI, 1.5, 0.95), window_('w3', -HALL.x, 0, -Math.PI / 2, 1.4, 0.9)]
   const doors = [door('shutter', -2, 2, 2.4, 750, 'Boiler house'), door('freezer', 3, 1.6, 2.3, 1000, 'Cold store'), door('net', 8.6, 2.2, 2.5, 1250, 'Slipway')]
@@ -71,7 +71,7 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
   const scene = o.scene ?? new THREE.Scene(), camera = o.camera ?? new THREE.PerspectiveCamera(75, 1.6, 0.03, 100), position = V(0, 0, 0), none = async () => { throw new Error('no files here') }
   const ctx = {
     scene, camera, renderer: o.renderer, bus, quality: 'high', now: 0, random: () => 0.5, input: null, settings: {},
-    assets: { gltf: none, texture: (p: string) => o.texture ? o.texture(p) : none(), json: none, binary: none, optional: async () => null },
+    assets: { gltf: none, texture: (p: string) => o.texture ? o.texture(p) : none(), json: none, binary: (p: string) => o.binary ? o.binary(p) : none(), optional: async () => null },
     world: {
       start: spotAt('start', 0, 3, 0), windows, doors, zones: [{ id: 'a', label: 'Hall' }], zoneAt: () => 'a', ray, move: () => ({ ground: 'concrete', hitWall: false, hitHead: false }), path: () => [], light() {}, setTide() {},
       wallWeapons: [{ ...spotAt('wall-pump', -8, face, 0), weapon: 'pump' }, { ...spotAt('wall-smg', -5, face, 0), weapon: 'smg' }, { ...spotAt('wall-lever', -2, face, 0), weapon: 'lever' }],

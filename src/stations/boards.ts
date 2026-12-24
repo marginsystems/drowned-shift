@@ -25,8 +25,8 @@ interface Plank {
 export interface Boards extends Station {
   /** Planks that hang on a window now, or are on their way up to it. */
   nailed(id: WindowId): number
-  /** Where the next blow of the hammer lands, for the hands. Null when nobody nails. */
-  work: { point: THREE.Vector3; normal: THREE.Vector3; p: number } | null
+  /** For the hands: where the next blow of the hammer lands, and where the other hand holds the plank. Null when nobody nails. */
+  work: { point: THREE.Vector3; hold: THREE.Vector3; normal: THREE.Vector3; p: number } | null
 }
 
 const v = new THREE.Vector3(), n = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), f = new THREE.Vector3(), r = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
@@ -114,7 +114,7 @@ class Window {
 export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   const windows = new Map<WindowId, Window>(), material = look.own('boards'); let index = 0
   for (const s of ctx.world.windows) if (!s.open) windows.set(s.id, new Window(ctx, look, material, s, index++))
-  const work: NonNullable<Boards['work']> = { point: new THREE.Vector3(), normal: new THREE.Vector3(), p: 0 }
+  const work: NonNullable<Boards['work']> = { point: new THREE.Vector3(), hold: new THREE.Vector3(), normal: new THREE.Vector3(), p: 0 }
   const hint = new Map<WindowId, THREE.Vector3>()
   let holding: Plank | null = null, holdAt: Window | null = null
   const want = (w: Window) => clamp(ctx.rules.boards.get(w.spot.id) ?? MAX_BOARDS, 0, MAX_BOARDS)
@@ -176,7 +176,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   ]
   void off
   return {
-    get work() { return holding && holding.p > BOARDS.raise * 0.6 ? work : null },
+    get work() { return holding ? work : null },
     nailed: id => windows.get(id)?.count ?? 0,
     reset() {
       holding = holdAt = null; hint.clear()
@@ -227,9 +227,10 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         if (move) w.write()
       }
       if (holding && holdAt) {
-        const k = holding, blow = k.p < BOARDS.blows[0] ? 0 : k.p < BOARDS.blows[1] ? 1 : 2, side = blow === 1 ? 1 : -1
-        work.p = k.p; v.set(side * (k.long / 2 - 0.07), blow === 1 ? k.high * 0.2 : -k.high * 0.2, BOARDS.thick / 2 + 0.006).applyQuaternion(k.q).add(k.pos)
-        holdAt.root.localToWorld(work.point.copy(v)); facing(holdAt.spot.yaw, work.normal)
+        // The hammer is in the right hand, so its nails are the ones at the right end.
+        const k = holding, first = k.p < BOARDS.blows[0]
+        work.p = k.p; v.set(k.long / 2 - 0.07, (first ? -0.22 : 0.22) * k.high, BOARDS.thick / 2 + 0.006).applyQuaternion(k.q).add(k.pos)
+        holdAt.root.localToWorld(work.point.copy(v)); v.set(-k.long * 0.16, -0.02, BOARDS.thick / 2 + 0.002).applyQuaternion(k.q).add(k.pos); holdAt.root.localToWorld(work.hold.copy(v)); facing(holdAt.spot.yaw, work.normal)
       }
     },
   }

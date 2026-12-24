@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { Batch } from './batch.ts'
 import type { Mat } from './build.ts'
+import { readShapes, type Shapes } from './sculpt.ts'
 
 /** A rectangle of the sheet, in uv. */
 export interface Rect { u0: number; v0: number; u1: number; v1: number }
@@ -94,6 +95,8 @@ export interface Look {
   /** Everything that does not see through, and what is painted on it. */
   solid: Batch; decal: Batch
   sheet: Sheet
+  /** The modelled shapes. Empty until load() is done, and when the file is missing. */
+  shapes: Shapes
   /** Every station hangs below this. */
   root: THREE.Group
   /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
@@ -129,15 +132,18 @@ export function createLook(ctx: Ctx): Look {
   }
   paint.customProgramCacheKey = () => 'stations-decal'
   const root = new THREE.Group(); root.name = 'stations'
+  const shapes: Shapes = new Map()
   return {
-    solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
+    shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
     async load() {
+      const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
         const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = await ctx.assets.texture(path, { srgb: colour, repeat: true }).catch(() => null)
         if (!t) return
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         uniforms[k].value = t
       }))
+      await file
     },
   }
 }
