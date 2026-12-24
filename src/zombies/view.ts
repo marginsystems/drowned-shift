@@ -82,7 +82,7 @@ export class View {
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * (1.0 - smoothstep(2.0, 16.0, length(vViewPosition)));
             // The storm lies on every wet edge: outside, where it is behind them, and a little in the hall, or one on the floor is lost in the dark.
-            { float storm = vOne.y < 0.0 ? mix(0.45, 1.0, -vOne.y) : 0.45 * (1.0 - vOne.y); float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
+            { float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y); float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
       }
       mat.customProgramCacheKey = () => 'drowned'
       levels.forEach((l, i) => {
