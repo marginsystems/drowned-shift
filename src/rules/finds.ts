@@ -32,6 +32,12 @@ export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: Readonl
     const zone = ctx.world.zoneAt(floor)
     return zone !== null && open.has(zone) ? floor : null
   }
+  /** Just inside the nearest window of the open zones: for what has to be left somewhere when a body fell outside. */
+  function indoors(point: Vector3): Vector3 | null {
+    let best: Vector3 | null = null, near = Infinity
+    for (const w of ctx.world.windows) { const d = w.inside.distanceToSquared(point); if (open.has(w.zone) && d < near) { near = d; best = w.inside } }
+    return best
+  }
   function weightOf(p: PickupId) {
     if (p === last) return 0
     if (p !== 'boards') return FIND.weight[p]
@@ -53,7 +59,7 @@ export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: Readonl
       // The chance is drawn for every body, so that where one falls does not change the rest of the run.
       if (ctx.random() < FIND.hope / TIDE.count(tide)) owed = true
       if (!sure && (!owed || wait > 0 || dropped >= FIND.most(tide))) return
-      const at = under(id, point)
+      const at = under(id, point) ?? (sure ? indoors(point) : null)
       if (!at) return
       const pickup = sure ?? draw(), find: Find = { id: nextId++, pickup, at: at.clone(), left: FIND.life }
       last = pickup; dropped++; wait = FIND.apart; owed = false

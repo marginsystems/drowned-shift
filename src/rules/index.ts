@@ -67,7 +67,7 @@ export function createRules(ctx: Ctx): Rules {
         paid.delete(e.id); quiet = 0
         if (!director.died(e.id) || over || tidying) return
         rules.kills++
-        // The last one of a special tide leaves something for certain.
+        // The last one of a special tide leaves something for certain, inside the window when it fell outside.
         if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && director.pending + director.alive.size === 0 ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)

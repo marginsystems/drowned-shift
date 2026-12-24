@@ -158,7 +158,7 @@ describe('whatever is pressed', () => {
       const list = spots(c), s = list[Math.floor(dice() * list.length)]!
       standAt(c, s, 0.6 + dice() * 1.6); c.play.use = dice() < 0.8
       if (dice() < 0.02) c.rules.earn(Math.floor(dice() * 4000), 'kill')
-      for (let n = Math.floor(dice() * 60) + 1; n > 0; n--) { c.step(); if (dice() < 0.03) shoot(c); if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero') }
+      for (let n = Math.floor(dice() * 30) + 1; n > 0; n--) { c.step(1 / 30); if (dice() < 0.06) shoot(c); if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero') }
       c.play.use = false; c.step()
     }
     const paid = c.of('buy').reduce((n, b) => n + b.cost, 0)

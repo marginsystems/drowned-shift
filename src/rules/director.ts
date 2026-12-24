@@ -66,7 +66,7 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>): Director {
 
   /** Nobody is still to come. Once, when only a few are left. */
   function hurry() {
-    if (hurried || alive.size > (tide < 3 ? HURRY.early : HURRY.last) || (tide < 3 && since < HURRY.wait)) return
+    if (hurried || alive.size === 0 || alive.size > (tide < 3 ? HURRY.early : HURRY.last) || (tide < 3 && since < HURRY.wait)) return
     hurried = true
     ctx.zombies.hurry?.()
   }

@@ -38,7 +38,7 @@ describe('a player who has settled', () => {
       for (const d of ['freezer', 'shutter']) { const s = c.world.doors.find(x => x.id === d)!; c.player.position.copy(s.position); c.play.lookAt = s.position.clone(); c.play.use = true; c.step(); c.play.use = false; c.step() }
       expect(c.rules.openDoors.size).toBe(2)
       c.player.position.set(-2, 0, 2)
-      for (let t = 0; t < 60 * 90; t++) { c.step(); if (t % 30 === 0) shoot(c) }
+      for (let t = 0; t < 30 * 90; t++) { c.step(1 / 30); if (t % 15 === 0) shoot(c) }
       const p = c.player.position, angles = c.of('zombie:spawn').slice(-12).map(e => { const w = windowOf(c, e.at).inside; return Math.atan2(w.x - p.x, w.z - p.z) })
       let widest = 0
       for (const a of angles) for (const b of angles) widest = Math.max(widest, Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))))
@@ -51,8 +51,15 @@ describe('the last few', () => {
   it('hurry once a tide, and not before nobody is still to come', async () => {
     for (let seed = 0; seed < 8; seed++) {
       const c = await startCannery(seed); let calls = 0, tide = 0; const { hurry } = c.zombies
-      c.zombies.hurry = () => { calls++; expect(c.rules.left).toBeLessThanOrEqual(HURRY.last + 1); expect(tide).not.toBe(c.rules.tide); tide = c.rules.tide; hurry() }
-      clearTo(c, 8); expect(calls).toBeGreaterThanOrEqual(6)
+      c.zombies.hurry = () => {
+        calls++; expect(tide).not.toBe(c.rules.tide); tide = c.rules.tide
+        expect(c.zombies.alive).toBeGreaterThan(0); expect(c.zombies.alive).toBeLessThanOrEqual(HURRY.last); expect(arrivals(c, tide)).toHaveLength(c.of('tide:start').at(-1)!.total)
+        hurry()
+      }
+      // On the first two tides they are shot before it is time. After that the last few are left alone until they hurry.
+      c.player.hurt = () => {}
+      for (let i = 0; c.rules.tide < 8 || c.rules.phase === 'rising'; i++) { c.step(1 / 30); if (i % 10 === 0 && (c.rules.tide < 3 || c.zombies.alive > HURRY.last || tide === c.rules.tide)) shoot(c) }
+      expect(calls).toBe(6)
     }
   })
   it('are left alone for a while on the first two tides', async () => {
@@ -80,15 +87,15 @@ describe('special tides', () => {
     }
     expect(kinds).toEqual(new Set(['fog', 'rush']))
   })
-  it('can be read in the slack water before, and leave a Full Crate at the end', async () => {
+  it.each([['inside', true], ['in the water', false]])('can be read in the slack water before, and leave a Full Crate at the end when the last one falls %s', async (_, inside) => {
     for (let seed = 0; seed < 6; seed++) {
       const c = await startCannery(seed)
       c.player.hurt = () => {}
       while (!c.of('tide:clear').at(-1)?.next) { c.step(); shoot(c, 1e9, 'torso', 'gun', true) }
       const { next } = c.of('tide:clear').at(-1)!; expect(c.rules.special).toBe(next); expect(c.rules.phase).toBe('slack')
       c.run(SPECIAL.slack + 0.1); expect(c.rules.special).toBe(next); expect(c.rules.phase).toBe('rising')
-      while (c.rules.phase === 'rising') { c.step(); shoot(c, 1e9, 'torso', 'gun', true) }
-      expect(c.of('pickup:drop').at(-1)!.pickup).toBe('fullcrate'); expect(c.rules.special).toBeNull()
+      while (c.rules.phase === 'rising') { c.step(); shoot(c, 1e9, 'torso', 'gun', inside) }
+      const left = c.of('pickup:drop').at(-1)!; expect(left.pickup).toBe('fullcrate'); expect(c.world.zoneAt(left.at)).toBe('packing'); expect(c.rules.special).toBeNull()
     }
   })
 })

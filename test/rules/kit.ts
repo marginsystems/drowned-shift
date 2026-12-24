@@ -20,7 +20,7 @@ export async function risen(seed = 1) { const c = await startCannery(seed); c.ru
 /** Kills whoever is up, or only who is inside, some a second, until the tide with this number is over. */
 export function clearTo(c: Cannery, tide: number, inside = false, seconds = 900) {
   c.player.hurt = () => {}
-  for (let t = 0; t < seconds * 60; t++) { c.step(); if (t % 20 === 0) shoot(c, 1e9, 'torso', 'gun', inside); if (c.rules.tide >= tide && c.rules.phase === 'slack') return true }
+  for (let t = 0; t < seconds * 30; t++) { c.step(1 / 30); if (t % 10 === 0) shoot(c, 1e9, 'torso', 'gun', inside); if (c.rules.tide >= tide && c.rules.phase === 'slack') return true }
   return false
 }
 /** Everything rules shows of itself, for comparing. */
