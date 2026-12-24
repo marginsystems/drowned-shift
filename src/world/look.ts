@@ -4,6 +4,7 @@ import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAir } from './air.ts'
 import { createLamps, type Lamps } from './lamps.ts'
+import { createMirror, type Mirror } from './mirror.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 
@@ -18,7 +19,7 @@ export interface Look {
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
   light(root: THREE.Object3D): void
   /** For the tests and the page of this part. */
-  building: THREE.Group; lamps: Lamps
+  building: THREE.Group; lamps: Lamps; mirror: Mirror
 }
 
 const SURFACES = 16, PROP_LAYERS = 16
@@ -98,6 +99,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   // ---- the building
   surfaces.fill(); props.fill()
   const building = new THREE.Group(); building.name = 'cannery'
+  const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high', building, new Set(['outside', 'stations', 'drowned']))
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; open: boolean; now: number; way: THREE.Vector3 }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
   const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<number>, number][] = [] // whose light follows the power of which zone
@@ -189,7 +191,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   }
 
   return {
-    building, lamps,
+    building, lamps, mirror,
     step(dt, level) {
       tide = level; lamps.step(dt, level)
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
