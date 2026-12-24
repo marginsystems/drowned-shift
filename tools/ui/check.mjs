@@ -54,7 +54,7 @@ const steps = [
     let all = await fed(); const last = k => all.filter(f => f[0] === k).at(-1)
     same('walks ahead', last('move').map(v => typeof v === 'number' ? Math.round(v * 100) / 100 + 0 : v), ['move', 0, 1]); same('runs at the edge', last('sprint'), ['sprint', true]); same('shoots', last('fire'), ['fire', true])
     if (!(last('look')[1] > 0.2)) bad.push('a swipe to the left turns left: ' + last('look'))
-    await touch('touchMove', [1, 120, 200], [2, 450, 150], [3, fire[0] + 20, fire[1]]); await page.waitForTimeout(100); all = await fed(); if (!(last('look')?.[1] < 0)) bad.push('dragging on the trigger looks')
+    await touch('touchMove', [1, 120, 200], [2, 450, 150], [3, fire[0] + 20, fire[1]]); await page.waitForFunction(() => window.fake.fed.some(f => f[0] === 'look'), null, { timeout: 8000, polling: 30 }).catch(() => {}); all = await fed(); if (!(last('look')?.[1] < 0)) bad.push('dragging on the trigger looks')
     // A second finger on the trigger, and the first one leaves: still shooting. Made-up fingers, because the browser's own lift together.
     await touch('touchEnd'); await fed(); const finger = (type, id) => page.evaluate(([type, id]) => { document.querySelector('.fire').dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true })) }, [type, id]), shots = async () => (await fed()).filter(f => f[0] === 'fire').map(f => f[1])
     await finger('pointerdown', 71); await finger('pointerdown', 72); await shots(); await finger('pointerup', 71); same('one of two fingers leaves the trigger', await shots(), [])
@@ -122,10 +122,11 @@ const steps = [
   async function pad() {
     // The game itself with nothing but a gamepad: into the settings, one of them changed, back, a walk, the pause and on.
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 30 }), until = (what, f) => page.waitForFunction(f, null, { timeout: 8000, polling: 30 }).catch(() => bad.push('gamepad: ' + what))
-    page.on('pageerror', e => bad.push(e.message)); await page.addInitScript(() => { window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; navigator.getGamepads = () => [window.pad] })
+    page.on('pageerror', e => bad.push(e.message)); await page.addInitScript(() => { window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.reads = 0; navigator.getGamepads = () => { window.reads++; return [window.pad] } })
     const hold = (i, down) => page.evaluate(([i, down]) => { Object.assign(window.pad.buttons[i], { pressed: down, value: Number(down) }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }, [i, down]), tap = async (...all) => { for (const i of all) { await hold(i, true); await hold(i, false) } }
     const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, RIGHT = 15
-    await page.goto(server.resolvedUrls.local[0]); await on('menu'); await tap(DOWN, A); await until('the settings open', () => document.querySelector('.menus').dataset.page === 'settings')
+    // What is held when the menu first looks at the gamepad is no press, so the first press waits for that look.
+    await page.goto(server.resolvedUrls.local[0]); await on('menu'); await page.waitForFunction(() => window.reads > 2, null, { timeout: 45000, polling: 30 }); await tap(DOWN, A); await until('the settings open', () => document.querySelector('.menus').dataset.page === 'settings')
     const range = () => page.evaluate(() => { const at = document.activeElement; return at.type === 'range' ? Number(at.value) : null }); for (let i = 0; i < 12 && await range() === null; i++) await tap(DOWN)
     const was = await range(); await page.evaluate(() => { const at = document.activeElement; if (Number(at.value) >= Number(at.max)) { at.value = at.min; at.dispatchEvent(new Event('input', { bubbles: true })) } }); const low = await range(), kept = await page.evaluate(() => JSON.stringify(__shift.ctx.settings)); await tap(RIGHT)
     if (was === null || !(await range() > low)) bad.push('gamepad: a slider does not move'); if (kept === await page.evaluate(() => JSON.stringify(__shift.ctx.settings))) bad.push('gamepad: the slider changes no setting')
@@ -134,6 +135,28 @@ const steps = [
     await tap(START); await on('pause'); await tap(B); await on('play'); await tap(START); await on('pause')
     // Nothing has the focus, as in a frame that nobody has clicked into: A still goes on.
     await page.evaluate(() => { document.hasFocus = () => false; document.activeElement.blur() }); await tap(A); await on('play'); await page.close()
+  },
+  async function pale() {
+    // In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.
+    for (const [name, options] of [['1280', {}], ['phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
+      const page = await open('play', { ...options, deviceScaleFactor: 2 })
+      await page.evaluate(() => { const { fake } = window; fake.busy(); fake.clear(18); fake.run(1); const s = document.createElement('style'); s.textContent = '#world{background:#d9d4c4!important}'; document.head.append(s) }); await page.waitForTimeout(500)
+      const weak = await page.evaluate(async png => {
+        const picture = new Image(); picture.src = 'data:image/png;base64,' + png; await picture.decode()
+        const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d'); pen.drawImage(picture, 0, 0)
+        const linear = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, light = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b), weak = []
+        for (const [what, least] of Object.entries({ '.float b': 4, '.float span': 4, '.purse > b': 3, '.news b': 3, '.news span': 3, '.gun .name': 3, '.spare b': 3, '.spare span': 3, '.prompt .what': 6, '.cross i': 3 })) {
+          const node = document.querySelector(what), box = node.getBoundingClientRect(), style = getComputedStyle(node), ink = (what === '.cross i' ? style.backgroundColor : style.color).match(/[\d.]+/g).map(Number)
+          const w = Math.ceil(box.width * 2) + 12, h = Math.ceil(box.height * 2) + 12, { data } = pen.getImageData(Math.floor(box.x * 2) - 6, Math.floor(box.y * 2) - 6, w, h), is = i => Math.abs(data[i * 4] - ink[0]) + Math.abs(data[i * 4 + 1] - ink[1]) + Math.abs(data[i * 4 + 2] - ink[2]) < 24
+          let sum = 0, n = 0
+          for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) { const i = y * w + x; if (!is(i) && (is(i - 3) || is(i + 3) || is(i - 3 * w) || is(i + 3 * w))) { sum += light(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]); n++ } }
+          if (!n) { weak.push(`${what} is not to be seen in the picture`); continue }
+          const contrast = (light(...ink) + 0.05) / (sum / n + 0.05); if (contrast < least) weak.push(`${what} ${contrast.toFixed(1)}, not ${least}`)
+        }
+        return weak
+      }, (await page.screenshot()).toString('base64'))
+      same(`${name}: too weak in front of a bright wall`, weak, []); await page.close()
+    }
   },
   async function real() {
     // The game itself, not the pretend one: a phone starts it, walks, pauses, goes on and is turned.
