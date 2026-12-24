@@ -1,7 +1,7 @@
 // Capsules on the bones of the pose that is drawn. What you hit is what you see.
 import type * as THREE from 'three'
 import type { HitPart } from '../contract.ts'
-import { B, type Body } from './motion.ts'
+import { B, type Body, long } from './motion.ts'
 import type { Drowned } from './sim.ts'
 
 // bone, the joint it runs to (-1: the crown of the head, -2: on past the hand), radius, how far it runs there
@@ -52,7 +52,7 @@ export function boneAt(z: Drowned, body: Body, p: THREE.Vector3): number {
   let best = Infinity, at: number = B.spine2
   for (const [b, to, r, share] of SHAPE) {
     if (z.gone[b]) continue; const e = tip(z, body, b, to, share), v = b * 3, x = z.wp[v], y = z.wp[v + 1], w = z.wp[v + 2], ux = e[0] - x, uy = e[1] - y, uz = e[2] - w, t = Math.max(0, Math.min(1, ((p.x - x) * ux + (p.y - y) * uy + (p.z - w) * uz) / (ux * ux + uy * uy + uz * uz || 1)))
-    const d = Math.hypot(p.x - x - ux * t, p.y - y - uy * t, p.z - w - uz * t) - r * z.size; if (d < best) { best = d; at = b }
+    const d = long(p.x - x - ux * t, p.y - y - uy * t, p.z - w - uz * t) - r * z.size; if (d < best) { best = d; at = b }
   }
   return at
 }

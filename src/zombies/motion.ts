@@ -48,7 +48,7 @@ export function readRig(f: RigFile): Rig {
       b.joints.forEach((j, i) => { rest.set(j, i * 3); const p = f.parent[i]; for (let k = 0; k < 3; k++) off[i * 3 + k] = j[k] - (p < 0 ? 0 : b.joints[p][k]) })
       const curl = new Float32Array(6)
       for (const [s, a, z, m] of [[0, B.indexL, B.pinkyL, B.middleL], [1, B.indexR, B.pinkyR, B.middleR]]) {
-        let x = rest[a * 3] - rest[z * 3], y = rest[a * 3 + 1] - rest[z * 3 + 1], w = rest[a * 3 + 2] - rest[z * 3 + 2]; const l = Math.hypot(x, y, w) || 1; x /= l; y /= l; w /= l
+        let x = rest[a * 3] - rest[z * 3], y = rest[a * 3 + 1] - rest[z * 3 + 1], w = rest[a * 3 + 2] - rest[z * 3 + 2]; const l = long(x, y, w) || 1; x /= l; y /= l; w /= l
         // Bending must take the fingertip towards the palm, which looks down and inwards.
         const dx = off[(m + 1) * 3], dy = off[(m + 1) * 3 + 1], dz = off[(m + 1) * 3 + 2], cx = y * dz - w * dy, cy = w * dx - x * dz, side = s ? 1 : -1
         const sign = cx * side - cy > 0 ? 1 : -1; curl[s * 3] = x * sign; curl[s * 3 + 1] = y * sign; curl[s * 3 + 2] = w * sign
@@ -162,21 +162,23 @@ export function fingers(rig: Rig, body: Body, curlL: number, curlR: number, size
 export function follow(rig: Rig, body: Body, size: number, wq: Float32Array, wp: Float32Array, from: number, to: number) {
   for (let i = from; i <= to; i++) { const p = rig.parent[i], o = p * 3, v = i * 3; rotate(wq, p * 4, body.off[v] * size, body.off[v + 1] * size, body.off[v + 2] * size, T, 0); wp[v] = wp[o] + T[0]; wp[v + 1] = wp[o + 1] + T[1]; wp[v + 2] = wp[o + 2] + T[2] }
 }
+/** Length. Math.hypot makes garbage at every call, and this runs thousands of times a step. */
+export const long = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z)
 /** Shortest turn from direction a to b, unit vectors. */
 export function arc(ax: number, ay: number, az: number, bx: number, by: number, bz: number, o: Float32Array, k: number) {
   const w = 1 + ax * bx + ay * by + az * bz
   if (w < 1e-5) { // Straight back: half a turn about any axis that is square to a.
-    const flat = Math.abs(ax) < 0.9, m = 1 / (flat ? Math.hypot(ay, az) : Math.hypot(ax, az)); o[k] = flat ? 0 : -az * m; o[k + 1] = flat ? az * m : 0; o[k + 2] = flat ? -ay * m : ax * m; o[k + 3] = 0; return
+    const flat = Math.abs(ax) < 0.9, m = 1 / (flat ? long(ay, az) : long(ax, az)); o[k] = flat ? 0 : -az * m; o[k + 1] = flat ? az * m : 0; o[k + 2] = flat ? -ay * m : ax * m; o[k + 3] = 0; return
   }
   const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, n = 1 / Math.sqrt(x * x + y * y + z * z + w * w); o[k] = x * n; o[k + 1] = y * n; o[k + 2] = z * n; o[k + 3] = w * n
 }
 /** Two-bone reach. a, a+1, a+2 are the joints of the limb; the last one goes to x, y, z as far as weight says. The end keeps its own turn. */
 export function limb(wq: Float32Array, wp: Float32Array, a: number, x: number, y: number, z: number, weight: number, poleX: number, poleY: number, poleZ: number, end = a + 2) {
   const A = a * 3, M = A + 3, E = A + 6; x = wp[E] + (x - wp[E]) * weight; y = wp[E + 1] + (y - wp[E + 1]) * weight; z = wp[E + 2] + (z - wp[E + 2]) * weight
-  const l1 = Math.hypot(wp[M] - wp[A], wp[M + 1] - wp[A + 1], wp[M + 2] - wp[A + 2]), l2 = Math.hypot(wp[E] - wp[M], wp[E + 1] - wp[M + 1], wp[E + 2] - wp[M + 2])
-  let dx = x - wp[A], dy = y - wp[A + 1], dz = z - wp[A + 2]; const len = Math.hypot(dx, dy, dz) || 1e-6, d = Math.min(len, (l1 + l2) * 0.999); dx /= len; dy /= len; dz /= len
+  const l1 = long(wp[M] - wp[A], wp[M + 1] - wp[A + 1], wp[M + 2] - wp[A + 2]), l2 = long(wp[E] - wp[M], wp[E + 1] - wp[M + 1], wp[E + 2] - wp[M + 2])
+  let dx = x - wp[A], dy = y - wp[A + 1], dz = z - wp[A + 2]; const len = long(dx, dy, dz) || 1e-6, d = Math.min(len, (l1 + l2) * 0.999); dx /= len; dy /= len; dz /= len
   // The knee or elbow stays on the side it is on, pulled towards the pole.
-  let kx = wp[M] - wp[A] + poleX, ky = wp[M + 1] - wp[A + 1] + poleY, kz = wp[M + 2] - wp[A + 2] + poleZ; let s = kx * dx + ky * dy + kz * dz; kx -= dx * s; ky -= dy * s; kz -= dz * s; s = Math.hypot(kx, ky, kz)
+  let kx = wp[M] - wp[A] + poleX, ky = wp[M + 1] - wp[A + 1] + poleY, kz = wp[M + 2] - wp[A + 2] + poleZ; let s = kx * dx + ky * dy + kz * dz; kx -= dx * s; ky -= dy * s; kz -= dz * s; s = long(kx, ky, kz)
   if (s < 1e-5) { kx = 0; ky = 0; kz = 1; s = 1 } kx /= s; ky /= s; kz /= s
   const c = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), n = Math.sqrt(1 - c * c), mx = dx * c + kx * n, my = dy * c + ky * n, mz = dz * c + kz * n
   arc((wp[M] - wp[A]) / l1, (wp[M + 1] - wp[A + 1]) / l1, (wp[M + 2] - wp[A + 2]) / l1, mx, my, mz, T, 0); mul(T, 0, wq, a * 4, wq, a * 4); mul(T, 0, wq, a * 4 + 4, wq, a * 4 + 4)
