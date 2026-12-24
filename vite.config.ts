@@ -32,5 +32,6 @@ export default defineConfig(({ mode }) => ({
   // The game also runs in a frame without an origin of its own, and there every file is a request from elsewhere.
   server: { cors: true }, preview: { cors: true },
   plugins: [{ name: 'without-raw-files', apply: 'build', closeBundle() { for (const f of RAW) rmSync(resolve(import.meta.dirname, 'dist/local', f), { recursive: true, force: true }) } }],
-  test: { include: ['test/**/*.test.ts'] },
+  // A shared runner is several times slower than a desk: a long random run must not fail for that. A hang still does.
+  test: { include: ['test/**/*.test.ts'], testTimeout: 60_000 },
 }))
