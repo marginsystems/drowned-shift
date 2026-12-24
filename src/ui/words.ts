@@ -17,9 +17,9 @@ export const FINDS: Record<PickupId, { name: string; does: string }> = {
 }
 export const FIND_ORDER: readonly PickupId[] = ['doublescrip', 'fullcrate', 'deadcalm', 'boards']
 
-export const SPECIALS: Record<SpecialTide, { now: string; soon: string }> = {
-  fog: { now: 'Fog: you see less far', soon: 'Fog comes with the next tide' },
-  rush: { now: 'Spring tide: fewer, and fast', soon: 'A spring tide is next: fewer, and fast' },
+export const SPECIALS: Record<SpecialTide, { name: string; now: string; soon: string }> = {
+  fog: { name: 'Fog', now: 'You see less far', soon: 'It comes with the next tide' },
+  rush: { name: 'Spring tide', now: 'Fewer, and fast', soon: 'The next one: fewer, and fast' },
 }
 
 /** 1240 is 1,240. Not toLocaleString: the numbers must look the same everywhere. */
