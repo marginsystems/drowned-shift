@@ -6,7 +6,8 @@
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Body } from '../player/index.ts'
-import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
+import { Spring, clamp, ease, lerp } from '../player/spring.ts'
+import type { Frame, Now, Offset } from './moves.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
 const GUN_FOV = 52
@@ -31,9 +32,23 @@ export interface Model {
   /** On the line of the sights, at the rear one. */
   sight: THREE.Vector3
   muzzle: THREE.Object3D
-  parts: Record<string, THREE.Object3D>
+  /** Where the empty case comes out. */
+  eject: THREE.Object3D | null
+  /** What moves, with where it rests and how far from there it is drawn. */
+  parts: Map<string, { node: THREE.Object3D; home: THREE.Vector3; turn: THREE.Euler; now: Offset; want: Offset; hidden: boolean }>
   hold: Hold
 }
+export function assemble(root: THREE.Object3D, hold: Hold): Model {
+  const parts: Model['parts'] = new Map()
+  for (const name of PARTS) {
+    const node = root.getObjectByName(name)
+    if (node) parts.set(name, { node, home: node.position.clone(), turn: node.rotation.clone(), now: [0, 0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0, 0], hidden: false })
+  }
+  return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
+}
+const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right']
+/** These snap, everything else is drawn towards where it should be. */
+const QUICK = new Set(['bolt', 'hammer'])
 
 const uniforms = { gunView: { value: 1 } }
 /** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. */
@@ -53,17 +68,22 @@ export function createRig(ctx: Ctx, body: () => Body) {
   root.name = 'gun in hand'; root.add(arm); root.visible = false
   const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.4), side = new Spring(5, 0.5)
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
-  let model: Model | null = null, run = 0, low = 0, tuck = 0, crouch = 0, hold = 0, time = 0
-  const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3()
+  let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true
+  const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
+  const mover: Frame = {
+    gun: extra,
+    part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] = x; w[1] = y; w[2] = z; w[3] = rx; w[4] = ry; w[5] = rz } },
+    hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
+  }
 
   return {
     root, arm,
     get model() { return model },
     show(next: Model | null) {
       if (model === next) return
-      if (model) arm.remove(model.root)
-      model = next
-      if (next) { arm.add(next.root); back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp }
+      if (model) model.root.visible = false
+      model = next; settle = true
+      if (next) { next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp }
     },
     /** A shot. Part of it is there at once, so the frame of the click already shows it. */
     kick(yaw: number, aimed: number) {
@@ -75,18 +95,28 @@ export function createRig(ctx: Ctx, body: () => Body) {
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt(z: number, up: number, roll = 0) { back.v += z; climb.v += up; twist.v += roll },
-    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = low = tuck = crouch = 0 },
+    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = 0 },
 
     /**
-     * @param aimed 0..1 @param down 0..1 how far it is put away @param extra what the reload does to the whole gun
+     * @param aimed 0..1 @param low 0..1 how far it is put away
      */
-    frame(dt: number, aimed: number, down: number, extra: Pose) {
+    frame(dt: number, aimed: number, low: number, now: Now, move: (n: Now, f: Frame) => void) {
       const cam = ctx.camera, b = body()
       root.position.copy(cam.position); root.quaternion.copy(cam.quaternion)
       uniforms.gunView.value = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(GUN_FOV) / 2)
       const turned = b.turned
       if (!model) { turned.yaw = turned.pitch = 0; return }
       time += dt
+      for (const c in extra) extra[c as keyof Pose] = 0
+      for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
+      move(now, mover)
+      for (const [name, p] of model.parts) {
+        const k = settle || QUICK.has(name) ? 1 : 1 - Math.exp(-32 * dt), v = p.now
+        for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
+        p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
+      }
+      for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
+      settle = false
       const h = model.hold, free = 1 - aimed, step = Math.max(dt, 1e-4)
 
       // It lags behind the turn and swings past it a little.
@@ -94,7 +124,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       turned.yaw = turned.pitch = 0
       fall.step(dt, b.grounded ? 0 : clamp(b.velocity.y * 0.0065, -0.045, 0.03))
       back.step(dt); climb.step(dt); twist.step(dt); side.step(dt)
-      run = ease(run, b.sprinting ? 1 : 0, b.sprinting ? 9 : 20, dt); low = ease(low, down, 16, dt); crouch = ease(crouch, b.crouch, 10, dt)
+      run = ease(run, b.sprinting ? 1 : 0, b.sprinting ? 9 : 20, dt); crouch = ease(crouch, b.crouch, 10, dt)
 
       // Close to a wall the arms come in and the muzzle goes up.
       cam.getWorldDirection(look); eye.copy(cam.position)
@@ -114,20 +144,19 @@ export function createRig(ctx: Ctx, body: () => Body) {
       p.y += (Math.cos(stride * 2) - 1) * 0.0048 * pace - swayY.x * 0.3 * lerp(1, 0.16, a) + breath * 0.0014 * idle + fall.x * lerp(1, 0.4, a) - crouch * 0.006 * free
       p.z += back.x + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace
       p.y -= low * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035
-      p.x += extra.x; p.y += extra.y; p.z += extra.z
+      p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
-        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + extra.rx,
-        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + extra.ry,
-        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + extra.rz)
-      hold = low
+        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
+        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
+        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
     },
-    get lowered() { return hold },
 
-    /** Where the muzzle is seen, as a point of the world: the gun has its own field of view, so its own coordinates would miss it. */
-    muzzle(out: THREE.Vector3): boolean {
-      if (!model || !root.visible) return false
+    /** Where the muzzle or the ejection port is seen, as a point of the world: the gun has its own field of view, so its own coordinates would miss it. */
+    seen(out: THREE.Vector3, what: 'muzzle' | 'eject'): boolean {
+      const node = model?.[what]
+      if (!node || !root.visible) return false
       root.updateMatrixWorld(true)
-      model.muzzle.getWorldPosition(tip)
+      node.getWorldPosition(tip)
       tip.applyMatrix4(ctx.camera.matrixWorldInverse)
       tip.x *= uniforms.gunView.value; tip.y *= uniforms.gunView.value
       out.copy(tip).applyMatrix4(ctx.camera.matrixWorld)
@@ -135,4 +164,3 @@ export function createRig(ctx: Ctx, body: () => Body) {
     },
   }
 }
-export { smooth }

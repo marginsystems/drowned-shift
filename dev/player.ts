@@ -40,8 +40,8 @@ ctx.assets = { gltf: p => gltf.loadAsync('/' + p), texture: p => new THREE.Textu
 // What src/fx will do much better: a light and a mark, so that a shot can be seen.
 const flash = new THREE.PointLight(0xffc27a, 0, 14, 1.8), marks: THREE.Mesh[] = []; scene.add(flash)
 const spark = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2ac })); spark.visible = false; scene.add(spark)
-let glow = 0, clicked = 0, latency = 0, kills = 0
-bus.on('weapon:fire', e => { glow = 1; flash.position.copy(e.muzzle); spark.position.copy(e.muzzle); if (clicked) { latency = performance.now() - clicked; clicked = 0 } })
+let glow = 0, clicked = 0, latency = 0, late = 0, lit = false, kills = 0
+bus.on('weapon:fire', e => { glow = 1; flash.position.copy(e.muzzle); spark.position.copy(e.muzzle); lit = clicked > 0 })
 bus.on('weapon:impact', e => { const m = marks.length < 60 ? new THREE.Mesh(new THREE.CircleGeometry(0.018, 10), new THREE.MeshBasicMaterial({ color: 0x101312 })) : marks.shift()!; marks.push(m); m.position.copy(e.point).addScaledVector(e.normal, 0.004); m.lookAt(m.position.clone().add(e.normal)); scene.add(m) })
 bus.on('zombie:die', () => kills++)
 
@@ -56,12 +56,13 @@ const guns = Object.keys(ctx.weapons.stats)
 addEventListener('keydown', e => { if (e.repeat) return; if ('KeyWKeyAKeySKeyD'.includes(e.code)) { wasd.add(e.code); steer() } else if (bound[e.code]) keys.press(bound[e.code]); else if (e.code.startsWith('Digit')) { const g = guns[(+e.code[5] + 7) % 10]; if (g) ctx.weapons.give(g) } })
 addEventListener('keyup', e => { wasd.delete(e.code); steer(); if (bound[e.code]) keys.release(bound[e.code]) })
 addEventListener('mousemove', e => { if (document.pointerLockElement) { keys.look.yaw -= e.movementX * 0.0022; keys.look.pitch -= e.movementY * 0.0022 } })
-canvas.addEventListener('mousedown', e => { if (!document.pointerLockElement && !dev.hold) { void canvas.requestPointerLock(); return } if (e.button === 0) { clicked = performance.now(); keys.press('fire') } else keys.press('aim') })
+canvas.addEventListener('mousedown', e => { if (!document.pointerLockElement && !dev.hold) { void canvas.requestPointerLock(); return } if (e.button === 0) { clicked = e.timeStamp; late = 0; keys.press('fire') } else keys.press('aim') })
 addEventListener('mouseup', e => keys.release(e.button === 0 ? 'fire' : 'aim')); addEventListener('contextmenu', e => e.preventDefault())
 function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
 addEventListener('resize', resize); resize()
 
 let owed = 0
+const record: [ms: number, late: number][] = []
 function advance(dt: number, paint = true) {
   owed += dt; while (owed >= STEP - 1e-9) { owed -= STEP; ctx.now += STEP; ctx.player.step(STEP); ctx.weapons.step(STEP) }
   ctx.player.frame(dt, owed / STEP); ctx.weapons.frame(dt, owed / STEP)
@@ -69,12 +70,14 @@ function advance(dt: number, paint = true) {
   dummies.list.forEach((d, i) => { d.flash = Math.max(0, d.flash - dt * 6); shapes[i].m.emissive.setRGB(d.flash * 0.5, d.flash * 0.06, 0); shapes[i].g.visible = d.health > 0 })
   if (!paint) return
   renderer.render(scene, camera)
+  // From the click to the frame that shows the flash being handed to the screen, and how many frames went by without it.
+  if (lit) { latency = performance.now() - clicked; clicked = 0; lit = false; record.push([latency, late]) } else if (clicked) late++
   const w = ctx.weapons, s = w.slots[w.active], gap = Math.tan(w.spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * innerHeight / 2 + 2
   cross.forEach((c, i) => { const a = i < 2, sign = i % 2 ? 1 : -1; c.style.cssText = `width:${a ? 8 : 1.5}px;height:${a ? 1.5 : 8}px;left:${a ? (sign > 0 ? gap : -gap - 8) : -0.75}px;top:${a ? -0.75 : (sign > 0 ? gap : -gap - 8)}px;opacity:${(1 - w.aiming) * 0.8}` })
   say.textContent = `${s ? w.stats[s.id].name : ''}  ${s?.mag} / ${s?.reserve}   health ${Math.round(ctx.player.health)}   speed ${Math.hypot(ctx.player.velocity.x, ctx.player.velocity.z).toFixed(1)}   kills ${kills}   click to flash ${latency.toFixed(1)} ms`
 }
 /** For pictures: hold the clock and move it by hand. */
-const dev = { hold: false, run(n: number) { for (let i = 0; i < n; i++) advance(1 / 60, i === n - 1) }, ctx, keys, dummies, advance, latency: () => latency, clean() { say.hidden = true } }
+const dev = { hold: false, run(n: number) { for (let i = 0; i < n; i++) advance(1 / 60, i === n - 1) }, ctx, keys, dummies, advance, record, clean() { say.hidden = true } }
 Object.assign(window, { dev })
 if (new URLSearchParams(location.search).has('hold')) { dev.hold = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true }
 let last = performance.now()

@@ -7,6 +7,9 @@ export type Reload =
   /** One at a time. each repeats and moves one round; a shot stops it after any of them. */
   | { kind: 'single'; open: number; each: number; close: number }
 
+/** A round that takes time to get there. Metres per second, and how fast it drops. */
+export interface Flight { speed: number; drop: number; blast?: { radius: number; damage: number; self: number } }
+
 export interface Feel {
   reload: Reload
   /** Seconds to bring the sights up, to raise the gun and to put it away. */
@@ -16,10 +19,10 @@ export interface Feel {
   /** Walking speed with it in hand. */
   weight: number
   /** The kick, shot by shot, as shares of stats.recoil. After the last one it goes round from `loop`. Learnable on purpose. */
-  pattern: [pitch: number, yaw: number][]; loop: number
+  pattern: readonly (readonly [pitch: number, yaw: number])[]; loop: number
   /** Seconds without a shot after which the pattern starts again. */
   calm: number
-  /** Cone added by one shot, the most it can add, and how fast it goes away. */
+  /** Cone added by one shot, the most it can add, and how fast it goes away in a second. */
   bloom: number; bloomMax: number; bloomBack: number
   /** Metres per second given to what is hit. */
   push: number
@@ -27,11 +30,14 @@ export interface Feel {
   far: number; through: number
   /** Camera shake of a shot. */
   shake: number
+  /** The pump or lever is worked this long after a shot. */
+  cycle?: number
+  flight?: Flight
 }
 export interface Gun { stats: WeaponStats; feel: Feel }
 
 export const GUNS: Record<string, Gun> = {
-  // What the night watchman hands over with the keys.
+  // What the night watchman hands over with the keys. Quick, honest, a head shot kills on the first tide.
   sidearm: {
     stats: {
       id: 'sidearm', name: 'Tallyman', kind: 'pistol', damage: 34, head: 2.8, pellets: 1, rpm: 400, auto: false,
@@ -44,9 +50,103 @@ export const GUNS: Record<string, Gun> = {
       push: 2.2, far: 0.55, through: 0.6, shake: 0.004,
     },
   },
+  // Meant for the gulls on the drying racks. One wide slap, then the pump.
+  pump: {
+    stats: {
+      id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 25, head: 1.6, pellets: 8, rpm: 72, auto: false,
+      mag: 6, reserve: 42, reload: 3.6, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
+      recoil: { pitch: 0.082, yaw: 0.016 }, cost: 900, ammoCost: 450, crateOdds: 2,
+    },
+    feel: {
+      reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
+      pattern: [[1, 0.5], [1, -0.35], [1, 0.7], [1, -0.6]], loop: 0, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 6.5, far: 0.16, through: 0.45, shake: 0.016, cycle: 0.27,
+    },
+  },
+  // Straight and calm. Rewards a finger that keeps time.
+  carbine: {
+    stats: {
+      id: 'carbine', name: 'Breakwater', kind: 'rifle', damage: 56, head: 2.4, pellets: 1, rpm: 390, auto: false,
+      mag: 15, reserve: 105, reload: 1.9, range: 42, pierce: 2, spread: 0.022, aimSpread: 0.0005,
+      recoil: { pitch: 0.017, yaw: 0.005 }, cost: 600, ammoCost: 300, crateOdds: 2,
+    },
+    feel: {
+      reload: { kind: 'mag', out: 0.45, in: 1.25, end: 1.9, rack: 0.42 }, aim: 0.19, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
+      pattern: [[1, 0.3], [0.9, 0.4], [1, -0.6], [0.9, -0.5], [1.05, 0.4]], loop: 0, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
+      push: 3, far: 0.7, through: 0.65, shake: 0.004,
+    },
+  },
+  // Small rounds, very many. Climbs for six shots, then walks to the right and back.
+  smg: {
+    stats: {
+      id: 'smg', name: 'Netmender', kind: 'smg', damage: 24, head: 2, pellets: 1, rpm: 840, auto: true,
+      mag: 34, reserve: 204, reload: 1.75, range: 13, pierce: 1, spread: 0.027, aimSpread: 0.007,
+      recoil: { pitch: 0.013, yaw: 0.0085 }, cost: 1200, ammoCost: 600, crateOdds: 3,
+    },
+    feel: {
+      reload: { kind: 'mag', out: 0.38, in: 1.12, end: 1.75, rack: 0.36 }, aim: 0.15, raise: 0.27, lower: 0.14, zoom: 1.2, weight: 1,
+      pattern: [[1.5, 0], [1.3, 0.1], [1.15, -0.1], [1, 0.25], [0.95, 0.4], [0.8, 0.6], [0.5, 1], [0.4, 1.1], [0.35, 1], [0.4, 0.6], [0.45, -0.3], [0.4, -0.9], [0.35, -1.2], [0.4, -1.1], [0.45, -0.7], [0.4, 0.2]], loop: 6,
+      calm: 0.22, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0035,
+    },
+  },
+  // One round, one body, or three in a row. Everything about it is slow except what it does.
+  lever: {
+    stats: {
+      id: 'lever', name: 'Longshoreman', kind: 'rifle', damage: 210, head: 2.6, pellets: 1, rpm: 76, auto: false,
+      mag: 7, reserve: 49, reload: 3.9, range: 50, pierce: 3, spread: 0.034, aimSpread: 0.0002,
+      recoil: { pitch: 0.058, yaw: 0.013 }, cost: 1400, ammoCost: 700, crateOdds: 3,
+    },
+    feel: {
+      reload: { kind: 'single', open: 0.3, each: 0.42, close: 0.42 }, aim: 0.22, raise: 0.36, lower: 0.18, zoom: 1.55, weight: 0.95,
+      pattern: [[1, 0.6], [1, -0.4]], loop: 0, calm: 1.5, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 7, far: 0.8, through: 0.8, shake: 0.011, cycle: 0.24,
+    },
+  },
+  // Off the harbour defence boat. Heavy to lift and to turn. Throws up for four shots, then sits down and hums.
+  lmg: {
+    stats: {
+      id: 'lmg', name: 'Foghorn', kind: 'heavy', damage: 54, head: 1.8, pellets: 1, rpm: 560, auto: true,
+      mag: 90, reserve: 270, reload: 4.4, range: 34, pierce: 2, spread: 0.048, aimSpread: 0.0055,
+      recoil: { pitch: 0.018, yaw: 0.009 }, cost: 1800, ammoCost: 900, crateOdds: 2,
+    },
+    feel: {
+      reload: { kind: 'mag', out: 1.05, in: 2.9, end: 4.4, rack: 0.55 }, aim: 0.33, raise: 0.62, lower: 0.28, zoom: 1.3, weight: 0.82,
+      pattern: [[1.9, 0.3], [1.6, -0.3], [1.3, 0.5], [1, -0.4], [0.55, -0.7], [0.45, -0.4], [0.5, 0.5], [0.45, 0.9], [0.5, 0.4], [0.45, -0.5]], loop: 4,
+      calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.0075,
+    },
+  },
+  // For seals, once. A bolt as long as an arm that goes through whoever stands in line and nails the last one down.
+  harpoon: {
+    stats: {
+      id: 'harpoon', name: 'Gaffer', kind: 'special', damage: 900, head: 1.5, pellets: 1, rpm: 90, auto: false,
+      mag: 1, reserve: 16, reload: 1.5, range: 40, pierce: 6, spread: 0.012, aimSpread: 0,
+      recoil: { pitch: 0.036, yaw: 0.004 }, cost: 1800, ammoCost: 900, crateOdds: 1.5,
+    },
+    feel: {
+      reload: { kind: 'mag', out: 0.3, in: 1, end: 1.5, rack: 0.12 }, aim: 0.24, raise: 0.42, lower: 0.2, zoom: 1.35, weight: 0.93,
+      pattern: [[1, 1]], loop: 0, calm: 1, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 10, far: 0.9, through: 0.85, shake: 0.007, flight: { speed: 62, drop: 5 },
+    },
+  },
+  // Says that somebody is still alive in here. Also a very good way to clear a doorway.
+  flare: {
+    stats: {
+      id: 'flare', name: 'Distress Call', kind: 'special', damage: 120, head: 1.5, pellets: 1, rpm: 90, auto: false,
+      mag: 1, reserve: 18, reload: 1.45, range: 40, pierce: 1, spread: 0.02, aimSpread: 0.004,
+      recoil: { pitch: 0.05, yaw: 0.01 }, cost: 1800, ammoCost: 900, crateOdds: 1.5,
+    },
+    feel: {
+      reload: { kind: 'mag', out: 0.32, in: 0.98, end: 1.45, rack: 0 }, aim: 0.17, raise: 0.28, lower: 0.15, zoom: 1.15, weight: 1,
+      pattern: [[1, 0.6], [1, -0.6]], loop: 0, calm: 1.5, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 4, far: 1, through: 1, shake: 0.008, flight: { speed: 33, drop: 7, blast: { radius: 3.4, damage: 700, self: 30 } },
+    },
+  },
 }
 
-/** Seconds from the start of a reload until the gun can fire, for a gun that is empty. */
+/** The gutting knife. A lunge of at most `lunge` metres at a body within `find`, and the blade lands after `hit` seconds. */
+export const KNIFE = { damage: 160, push: 3.2, find: 2.7, cone: 0.5, reach: 1.9, wide: 0.75, keep: 1, lunge: 1.1, dash: 0.13, hit: 0.13, ready: 0.42, all: 0.56 }
+
+/** Seconds from the start of a reload until the gun can fire, with `missing` rounds to put in one by one. */
 export function reloadTime(gun: Gun, empty: boolean, missing = 1): number {
   const r = gun.feel.reload
   return r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + r.each * missing + r.close

@@ -3,7 +3,8 @@
 // Position moves in steps of 1/60 s and is drawn between the last two. Look does not wait for a step: it goes straight into yaw
 // and pitch on the frame it arrives, so that aiming has no lag on a fast screen.
 import * as THREE from 'three'
-import type { Ctx, PerkId, Player, Surface } from '../contract.ts'
+import { STEP, type Ctx, type PerkId, type Player, type Surface } from '../contract.ts'
+import { createHelp } from './help.ts'
 import { Spring, clamp, ease, lerp, smooth, toward } from './spring.ts'
 import { TUNE as T } from './tune.ts'
 
@@ -24,8 +25,8 @@ export interface Body extends Player {
   down: number
   /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
   steady(seconds: number): void
-  /** A push in metres per second, for the lunge. */
-  shove(x: number, z: number): void
+  /** Goes at this speed for so many seconds, for the lunge of the knife. */
+  dash(x: number, z: number, seconds: number): void
 }
 
 export function createPlayer(ctx: Ctx): Body {
@@ -40,7 +41,8 @@ export function createPlayer(ctx: Ctx): Body {
   // Only for the eye, never for the aim.
   const dip = new Spring(3.2, 0.62), roll = new Spring(2.6, 0.55), nod = new Spring(3.4, 0.5), lean = new Spring(2.4, 1)
   const shakes = { amount: 0, left: 0, long: 1, t: 0 }
-  let fov = 0
+  const dashing = { x: 0, z: 0, left: 0 }, help = createHelp(ctx), pull = { yaw: 0, pitch: 0 }
+  let fov = 0, drawn = 0
 
   const body: Body = {
     position, velocity, yaw: 0, pitch: 0, health: T.health, maxHealth: T.health, alive: true, radius: T.radius,
@@ -56,7 +58,7 @@ export function createPlayer(ctx: Ctx): Body {
       crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; nextStep = T.strideWalk / 2; lift = liftBefore = 0; dead = 0
       aim.pitch = aim.yaw = shown.pitch = shown.yaw = 0; aim.still = 9
       for (const s of [dip, roll, nod, lean]) s.rest()
-      shakes.left = shakes.amount = 0
+      shakes.left = shakes.amount = dashing.left = 0; help.reset()
     },
 
     eye(out) { return out.copy(position).setY(position.y + eyeHeight(body.crouch)) },
@@ -99,11 +101,11 @@ export function createPlayer(ctx: Ctx): Body {
       shakes.amount = amount; shakes.left = shakes.long = Math.max(seconds, 0.02)
     },
     steady(seconds) { calm = Math.max(calm, seconds) },
-    shove(x, z) { velocity.x += x; velocity.z += z },
+    dash(x, z, seconds) { dashing.x = x; dashing.z = z; dashing.left = seconds },
 
     step(dt) {
       before.copy(position); crouchBefore = body.crouch; strideBefore = body.stride; liftBefore = lift
-      turn(); settleAim(dt)
+      turn(); assist(dt); settleAim(dt)
       if (!body.alive) dead += dt
       heal(dt); walk(dt)
     },
@@ -111,7 +113,9 @@ export function createPlayer(ctx: Ctx): Body {
     frame(dt, alpha) {
       if (screen === 'play') turn()
       if (screen === 'loading') return
-      draw(dt, screen === 'play' ? alpha : 1)
+      // Everything the camera does by itself goes by the clock of the simulation: it holds its breath with a hit stop and in the pause.
+      const at = ctx.now + alpha * STEP, passed = clamp(at - drawn, 0, 0.1); drawn = at
+      draw(passed, alpha)
     },
   }
 
@@ -126,16 +130,21 @@ export function createPlayer(ctx: Ctx): Body {
     const l = ctx.input.takeLook()
     if (!l.yaw && !l.pitch) return
     if (!body.alive) return
-    let { yaw, pitch } = l
+    const slow = help.slow
+    let yaw = l.yaw * slow, pitch = l.pitch * slow
     body.turned.yaw += yaw; body.turned.pitch += pitch
     if (pitch * aim.pitch < 0) { const eat = Math.sign(pitch) * Math.min(Math.abs(pitch), Math.abs(aim.pitch)); aim.pitch += eat; shown.pitch += eat; pitch -= eat }
     if (yaw * aim.yaw < 0) { const eat = Math.sign(yaw) * Math.min(Math.abs(yaw), Math.abs(aim.yaw)); aim.yaw += eat; shown.yaw += eat; yaw -= eat }
     body.yaw += yaw
     body.pitch = clamp(body.pitch + pitch, -T.pitchMax, T.pitchMax)
   }
+  function assist(dt: number) {
+    pull.yaw = pull.pitch = 0; help.step(dt, pull)
+    body.yaw += pull.yaw; body.pitch = clamp(body.pitch + pull.pitch, -T.pitchMax, T.pitchMax)
+  }
   function settleAim(dt: number) {
     aim.still += dt
-    const rate = aim.still < 0.05 ? 1.5 : 9.5
+    const rate = aim.still < 0.12 ? 1.5 : 9.5
     aim.pitch = ease(aim.pitch, 0, rate, dt); aim.yaw = ease(aim.yaw, 0, rate, dt)
     aim.pitch = Math.min(aim.pitch, T.pitchMax - body.pitch)
   }
@@ -173,6 +182,7 @@ export function createPlayer(ctx: Ctx): Body {
     if (y < 0) top *= T.back
     if (!body.sprinting) top = lerp(top, Math.min(top, T.aim), ctx.weapons.aiming)
     if (body.down > 0) top = T.down
+    top *= (ctx.weapons as { weight?: number }).weight ?? 1
     const sin = Math.sin(body.yaw), cos = Math.cos(body.yaw)
     wish.set((x * cos - y * sin) * top, 0, (-x * sin - y * cos) * top)
 
@@ -182,6 +192,10 @@ export function createPlayer(ctx: Ctx): Body {
     const gap = flat.length(), by = rate * dt
     if (gap > by && gap > 0) flat.multiplyScalar(by / gap)
     if (body.grounded || more) { velocity.x += flat.x; velocity.z += flat.z }
+    if (dashing.left > 0) {
+      const last = dashing.left <= dt; dashing.left -= dt
+      velocity.x = dashing.x * (last ? 0.35 : 1); velocity.z = dashing.z * (last ? 0.35 : 1)
+    }
 
     wantJump = can && input.pressed('jump') ? 0 : wantJump + dt
     offGround = body.grounded ? 0 : offGround + dt

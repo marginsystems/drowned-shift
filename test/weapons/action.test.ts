@@ -9,7 +9,7 @@ const single = (stats: Partial<Gun['stats']> = {}) => like({ stats: { mag: 6, ..
 function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve) {
   const log: string[] = [], shots: number[] = [], slot: Slot = { id: gun.stats.id, mag, reserve }
   let now = 0
-  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s) })
+  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle') })
   action.take(gun, slot)
   return { action, slot, log, shots, step(seconds: number, held = false, pressed = false, dt = STEP, rate = 1) { for (let i = Math.round(seconds / dt); i > 0; i--) { now += dt; action.step(dt, pressed, held, true, rate); pressed = false } } }
 }
@@ -29,6 +29,20 @@ describe('rate of fire', () => {
     expect(h.shots.length).toBeLessThanOrEqual(67); expect(h.shots.length).toBeGreaterThanOrEqual(66)
   })
   it('a click just before it is ready counts', () => { const g = hold(GUNS.sidearm); g.step(0.06, true, true); g.step(0.2, false, true); expect(g.shots).toHaveLength(2) })
+})
+
+describe('every weapon', () => {
+  for (const [id, gun] of Object.entries(GUNS)) it(`${id} keeps its own time and is empty after its last round`, () => {
+    const g = hold(gun, gun.stats.mag, 0); let i = 0
+    while (g.slot.mag > 0 && i++ < 60 * 40) g.step(STEP, true, i % 2 === 0)
+    expect(g.shots).toHaveLength(gun.stats.mag)
+    const each = 60 / gun.stats.rpm; for (let n = 1; n < g.shots.length; n++) { const gap = g.shots[n] - g.shots[n - 1]; expect(gap).toBeGreaterThan(each - 1e-6); expect(gap).toBeLessThan(each + STEP * 3) }
+    if (gun.feel.cycle) expect(gun.feel.cycle).toBeLessThan(each)
+    expect(gun.feel.pattern[gun.feel.loop]).toBeDefined(); expect(gun.stats.reload).toBeCloseTo(reloadTime(gun, false, gun.stats.mag), 0)
+  })
+  it('the pump is worked once after each shot, and a reload waits for it', () => {
+    const g = hold(GUNS.pump, 6, 10); g.step(STEP, true, true); g.action.start(); expect(g.action.busy).toBe(false); g.step(0.4); expect(g.log).toEqual(['shot', 'cycle', 'start']); expect(g.action.busy).toBe(true)
+  })
 })
 
 describe('reload', () => {
