@@ -87,6 +87,8 @@ export function crateSunk(d: Dsp): Wave { const x = d.buf(3); d.add(x, d.env(d.p
 
 /** Small and glowing: a wet finger on a glass rim. */
 export function glint(d: Dsp): Wave { const x = d.buf(1.5); for (const [f, v] of [[1318, .6], [1331, .5], [1980, .35], [2637, .2]]) { const s = d.sine(1.5, f); d.gain(s, swell([0, 0], [.18, 1], [.6, .5], [1.5, 0])); d.add(x, s, v) } d.add(x, d.gain(d.bubbles(1, 30, 1200, 3800, .1), t => Math.exp(-t * 2)), .3); return d.seal(x, .004, .15) }
+/** The same glass, three seconds that go round, for as long as it lies there. */
+export function lure(d: Dsp): Wave { const s = 3, x = d.buf(s), k = d.pick([1, 1.122]); for (const [f, v, beat] of [[660, .5, 1], [990, .4, 2], [1320, .3, 1], [1329, .3, 2]] as const) { const hz = Math.round(f * k * s) / s; d.add(x, d.fill(s, t => Math.sin(6.28318530718 * hz * t) * (.6 + .4 * Math.sin(6.28318530718 * beat * t / s))), v) } return x }
 export function pickup(d: Dsp, id: 'fullcrate' | 'deadcalm' | 'doublescrip' | 'boards'): Wave {
   const x = d.buf(2.4), chord = (notes: number[], when: number, fade: number, v: number) => { for (const n of notes) d.add(x, d.modes(fade * 1.1, [[n, .6, fade], [n * 2.76, .2, fade * .4]], .002), v / notes.length, when) }
   if (id === 'fullcrate') { for (let i = 0; i < 30; i++) d.add(x, casing(d, d.rand(.8, 1.7), .25), d.rand(.15, .5), Math.pow(d.r(), .8) * .8); d.add(x, clack(d, 1.5, 1), 1, .85); d.add(x, clack(d, 1.3, 1.1), 1.1, 1.01); chord([196, 294], 0, 1.4, .9) }

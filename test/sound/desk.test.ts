@@ -6,7 +6,8 @@ import { createBus } from '../../src/core/bus.ts'
 import type { Bank } from '../../src/sound/bank.ts'
 import { CUES, SURFACES } from '../../src/sound/cues.ts'
 import { createSound, type Desk } from '../../src/sound/index.ts'
-import { BODIES } from '../../src/sound/crowd.ts'
+import { BODIES, Crowd } from '../../src/sound/crowd.ts'
+import { KINDS } from '../../src/sound/make/dead.ts'
 import type { Strip } from '../../src/sound/mixer.ts'
 
 interface Param { value: number; [k: string]: unknown }
@@ -47,6 +48,11 @@ it('the nearest of the drowned get a throat, and lose it when they are gone', ()
 it('a voice behind you is louder than the same one in front', () => {
   const z: ZombieView = { id: 1, position: v(0, 0, -2), yaw: 0, gait: 'walk', state: 'chase', health: 100 }; list.push(z); wake(); run(1); const b = desk.crowd!.find(1)!, front = b.gain.gain.value; z.position.set(0, 0, 2); run(1); expect(desk.crowd!.find(1)!.gain.gain.value / front).toBeGreaterThan(1.3)
 })
+it('24 of them have 24 throats', () => {
+  const of = (id: number) => [Math.log2(Crowd.pitch(id)) * 12, Math.log2(3.6) * Crowd.own(id, 1) * 4, Math.floor(Crowd.own(id, 3) * KINDS.length) * 3]; let least = 99
+  for (let from = 1; from < 400; from += 24) for (let i = from; i < from + 24; i++) for (let k = from; k < i; k++) least = Math.min(least, Math.hypot(...of(i).map((v, n) => v - of(k)[n]))); expect(least).toBeGreaterThan(.1)
+  expect(new Set(Array.from({ length: 24 }, (_, i) => of(i + 1)[2])).size).toBe(KINDS.length)
+})
 it('a wall takes the edge off', () => { list.push({ id: 1, position: v(0, 0, -5), yaw: 0, gait: 'walk', state: 'chase', health: 100 }); wake(); run(1); const open = desk.crowd!.find(1)!.low.frequency.value; ctx.world.ray = () => ({ point: v(), normal: v(), distance: 2, surface: 'brick' }); run(1); expect(desk.crowd!.find(1)!.low.frequency.value).toBeLessThan(open / 8) })
 it('a wall is there for every sound of a frame, though only a few rays are sent', () => {
   let rays = 0; ctx.world.ray = () => { rays++; return { point: v(), normal: v(), distance: 2, surface: 'brick' } }; wake(); run(1); rays = 0; const was = new Set(made.filter(n => n.kind === 'BufferSource'))
@@ -73,11 +79,20 @@ it('a sound that found no voice may try again at once, and one that was heard ma
   wake(); run(1); const m = desk.mixer!, own = m as unknown as { lend?: () => null }; own.lend = () => null; expect(m.play('kill', v(1, 1, 0))).toBeNull(); delete own.lend
   expect(m.play('kill', v(1, 1, 0))).not.toBeNull(); expect(m.play('kill', v(1, 1, 0))).toBeNull(); run(.1); expect(m.play('kill', v(1, 1, 0))).not.toBeNull()
 })
+it('a hit is heard after the shot that covers it, and a knife at once', () => {
+  wake(); run(1); const flesh = () => (desk.mixer as unknown as { spots: Strip[] }).spots.filter(s => s.name === 'flesh').map(s => s.until - s.src!.buffer!.duration / s.src!.playbackRate.value - card.currentTime)
+  const hit = (weapon: 'pump' | 'knife') => ctx.bus.emit('zombie:hit', { id: 1, part: 'torso', damage: 10, point: v(1, 1, 0), dir: v(), weapon, lethal: false })
+  hit('knife'); expect(flesh()[0]).toBeLessThan(.02); run(3); hit('pump'); expect(Math.max(...flesh())).toBeGreaterThan(.04); expect(Math.max(...flesh())).toBeLessThan(.07)
+})
+it('a scream is rare: the next ones within five seconds are only a chase', () => {
+  const moods: string[] = []; wake(); run(1); const c = desk.crowd!, say = c.say.bind(c); c.say = (id, mood, at) => { moods.push(mood); return say(id, mood, at) }
+  const scream = (id: number) => ctx.bus.emit('zombie:growl', { id, at: v(3, 1, 0), mood: 'scream' }); scream(1); scream(2); expect(moods.slice(0, 2)).toEqual(['scream', 'chase']); run(5.1); moods.length = 0; scream(3); expect(moods[0]).toBe('scream')
+})
 it('the building holds its breath before a tide', () => { wake(); run(2); ctx.bus.emit('tide:clear', { tide: 1, slack: 6 }); run(1); expect(desk.air!.hush).toBeLessThan(.01); run(4.6); expect(desk.air!.hush).toBeGreaterThan(.9); const n = sources().length; ctx.bus.emit('tide:start', { tide: 2, total: 14 }); run(1); expect(desk.air!.hush).toBeLessThan(.1); expect(sources().length).toBeGreaterThan(n) })
 it('every event can happen before anything else is ready', () => {
   wake(); const at = v(1, 1, 1), dir = v(0, 0, 1), { bus } = ctx
   for (const stage of ['start', 'out', 'in', 'rack', 'done'] as const) for (const weapon of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare', 'something new']) bus.emit('weapon:reload', { weapon, seconds: 2, stage })
-  bus.emit('weapon:dry', { weapon: 'smg' }); bus.emit('weapon:swap', { from: null, to: 'smg' }); bus.emit('melee', { hit: true }); bus.emit('zombie:spawn', { id: 1, gait: 'walk', at }); bus.emit('zombie:swing', { id: 1, at, hit: true })
+  for (const weapon of ['pump', 'lever']) bus.emit('weapon:cycle', { weapon, eject: at }); bus.emit('blast', { at, radius: 5, weapon: 'flare' }); for (const next of ['fog', 'rush'] as const) bus.emit('tide:clear', { tide: 1, slack: 9, next }); bus.emit('pickup:gone', { id: 1 }); bus.emit('weapon:dry', { weapon: 'smg' }); bus.emit('weapon:swap', { from: null, to: 'smg' }); bus.emit('melee', { hit: true }); bus.emit('zombie:spawn', { id: 1, gait: 'walk', at }); bus.emit('zombie:swing', { id: 1, at, hit: true })
   for (const mood of ['idle', 'chase', 'attack', 'hurt', 'scream'] as const) bus.emit('zombie:growl', { id: 1, at, mood }); for (const gait of ['walk', 'run', 'sprint', 'crawl'] as const) bus.emit('zombie:step', { id: 1, at, gait })
   for (const surface of ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick'] as const) { bus.emit('player:step', { at, surface, speed: 4 }); bus.emit('weapon:impact', { point: at, normal: dir, surface, weapon: 'smg' }) }
   bus.emit('board:break', { window: 'w', left: 0, at, dir }); bus.emit('board:fix', { window: 'w', left: 6, at }); for (const door of ['freezer', 'net', 'x']) bus.emit('door:open', { door, at }); for (const kind of ['weapon', 'ammo', 'door', 'perk', 'crate'] as const) bus.emit('buy', { kind, id: 'x', cost: 5, at }); bus.emit('buy:refused', { reason: 'scrip', at })

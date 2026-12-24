@@ -1,6 +1,6 @@
 // The voices of the drowned. A throat with water in it: pulses that stumble, breath, three or four resonances that move
 // like a mouth does, and bubbles that open and close the sound. Then what is left of the body: feet, cloth and water.
-import { Dsp, glide, path, swell, type Curve, type Mode, type Wave } from '../dsp.ts'
+import { deal, Dsp, glide, path, swell, type Curve, type Mode, type Wave } from '../dsp.ts'
 
 type Mood = 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' | 'die'
 interface Throat { sec: number; pitch: Curve; loud: Curve; rough: number; breath: number; wet: number; push: number; mouth: [t: number, f1: number, f2: number, f3: number][]; size: number }
@@ -27,24 +27,40 @@ function voice(d: Dsp, v: Throat): Wave {
 /** The small sticky knock of a wet mouth or a joint. */
 function click(d: Dsp, f: number): Wave { return d.mix([d.modes(.03, [[f, 1, .012], [f * 1.9, .5, .008], [f * 3.1, .3, .006]], .05), 1], [d.env(d.band(d.white(.02), f * 2, 1), .0005, .012), .5]) }
 
+/** A voice that gives way: once or twice it falls or jumps for a moment, and finds its note again. */
+function breaks(d: Dsp, sec: number, line: (t: number) => number): (t: number) => number { const at = d.rand(.25, .75) * sec, len = d.rand(.05, .14), to = d.r() < .5 ? d.rand(1.5, 1.9) : d.rand(.5, .66), next = at + d.rand(.15, .4); return t => line(t) * ((t > at && t < at + len) || (t > next && t < next + len * .6) ? to : 1) }
+/** The jaw works by itself. */
+function teeth(d: Dsp, out: Wave, from: number) { for (let k = 0, t = from, n = 3 + d.r() * 5; k < n; k++, t += d.rand(.05, .16)) d.add(out, click(d, d.hz(900, 2100)), d.rand(.15, .4), t) }
+
+/** Kinds of idle throat, in the order of the takes: take i is of kind i % 4. */
+export const KINDS = ['gargle', 'wheeze', 'rattle', 'moan'] as const
 const SIZE = [.86, 1.02, .93, 1.12, .8, 1.06, .97, 1.18]
 export function growl(d: Dsp, mood: Mood, i: number): Wave {
   const size = SIZE[i % SIZE.length] * d.about(1, .04), deep = 1 / Math.sqrt(size), up = (hz: number) => hz * size * d.about(1, .06)
   if (mood === 'idle') {
-    // A long breath out over water, not aimed at anybody. Some draw it in first, some end in clicks.
-    const sec = d.rand(1.5, 2.5) * deep, f = up(56), x = voice(d, { sec, size, rough: .75, breath: .72, wet: 1, push: 1.5, pitch: swell([0, f * 1.12], [sec * .4, f], [sec, f * .74]), loud: swell([0, 0], [sec * .18, .7], [sec * .55, 1], [sec * .8, .5], [sec, 0]), mouth: [[0, 380, 940, 2300], [.5, 520, 1080, 2450], [1, 340, 820, 2250]] })
+    // A long breath out over water, not aimed at anybody. There are four kinds (see KINDS), and one that stands there keeps to its own.
+    const kind = KINDS[i % KINDS.length], sec = d.rand(1.5, 2.5) * deep, f = up(kind === 'moan' ? 104 : kind === 'rattle' ? 27 : 56), sigh = swell([0, 0], [sec * .18, .7], [sec * .55, 1], [sec * .8, .5], [sec, 0]), base = { sec, size, loud: sigh }
+    const x = kind === 'moan' ? voice(d, { ...base, rough: .3, breath: .5, wet: .55, push: 1.6, pitch: breaks(d, sec, swell([0, f * .9], [sec * .3, f * 1.18], [sec, f * .62])), mouth: [[0, 330, 780, 2300], [.4, 560, 960, 2450], [1, 300, 700, 2200]] })
+      : kind === 'wheeze' ? voice(d, { ...base, rough: .9, breath: 1, wet: .35, push: 1.4, pitch: swell([0, f], [sec, f * .8]), mouth: [[0, 520, 1650, 2900], [.45, 640, 2050, 3200], [1, 420, 1350, 2700]] })
+      : kind === 'rattle' ? voice(d, { ...base, rough: .85, breath: .3, wet: .6, push: 2, pitch: t => f * (1.25 - .45 * t / sec), mouth: [[0, 480, 1150, 2500], [.5, 610, 1290, 2600], [1, 380, 980, 2350]] })
+      : voice(d, { ...base, rough: .75, breath: .72, wet: 1, push: 1.5, pitch: swell([0, f * 1.12], [sec * .4, f], [sec, f * .74]), mouth: [[0, 380, 940, 2300], [.5, 520, 1080, 2450], [1, 340, 820, 2250]] })
     const out = d.buf(sec + 1); let at = 0
-    if (i % 2) { const pull = d.band(d.white(.6), path([0, 900], [.5, 1700]), 2.2); d.gain(pull, swell([0, 0], [.38, 1], [.55, 0])); d.add(out, d.peak(pull), .34); at = .5 }
-    d.add(out, x, .9, at); if (i % 3 === 0) for (let k = 0, t = at + sec * .75; k < 5; k++, t += d.rand(.06, .15)) d.add(out, click(d, d.hz(700, 1500)), .3, t)
+    if (i % 8 > 3) { const pull = d.band(d.white(.6), path([0, 900], [.5, 1700]), 2.2); d.gain(pull, swell([0, 0], [.38, 1], [.55, 0])); d.add(out, d.peak(pull), .34); at = .5 }
+    d.add(out, x, .9, at); if (i % 3 === 0) teeth(d, out, at + sec * .75)
     return d.seal(out, .01, .12)
   }
   if (mood === 'chase') {
     const sec = d.rand(.85, 1.45) * deep, f = up(82), bend = d.rand(1.25, 1.7), top = d.rand(.3, .6)
+    // Every third one comes in two or three shoves, as running shakes it out of the chest.
+    if (i % 3 === 1) {
+      const out = d.buf(sec * 1.5), n = d.r() < .5 ? 2 : 3; for (let k = 0, t = 0; k < n; k++) { const s = sec * d.rand(.36, .5), g = f * d.rand(1, 1.35); d.add(out, voice(d, { sec: s, size, rough: .6, breath: .5, wet: .6, push: 3, pitch: swell([0, g * 1.15], [s * .4, g], [s, g * .7]), loud: swell([0, 0], [.03, 1], [s * .6, .7], [s, 0]), mouth: [[0, 560, 1080, 2450], [.4, 720, 1260, 2600], [1, 430, 930, 2300]] }), d.rand(.7, 1), t); t += s + d.rand(.03, .11) }
+      return d.seal(out, .006, .08)
+    }
     return d.seal(voice(d, { sec, size, rough: .6, breath: .42, wet: .75, push: 2.6, pitch: swell([0, f * .85], [sec * top, f * bend], [sec, f * .8]), loud: swell([0, 0], [.07, .75], [sec * top, 1], [sec * .85, .6], [sec, 0]), mouth: [[0, 420, 900, 2350], [top, 700, 1240, 2600], [1, 450, 980, 2300]] }), .006, .1)
   }
   if (mood === 'attack') {
     const sec = d.rand(.5, .78) * deep, f = up(118)
-    return d.seal(d.mix([voice(d, { sec, size, rough: .62, breath: .4, wet: .45, push: 4.2, pitch: swell([0, f], [sec * .3, f * 1.55], [sec, f * .72]), loud: swell([0, 0], [.03, 1], [sec * .5, .95], [sec, 0]), mouth: [[0, 560, 1050, 2500], [.3, 860, 1420, 2750], [1, 520, 1000, 2350]] }), 1], [d.env(d.bubbles(.4, 60, 240, 1700, .2), .01, .3), .2, sec * .5]), .003, .07)
+    return d.seal(d.mix([voice(d, { sec, size, rough: .62, breath: .4, wet: .45, push: 4.2, pitch: breaks(d, sec, swell([0, f], [sec * .3, f * 1.55], [sec, f * .72])), loud: swell([0, 0], [.03, 1], [sec * .5, .95], [sec, 0]), mouth: [[0, 560, 1050, 2500], [.3, 860, 1420, 2750], [1, 520, 1000, 2350]] }), 1], [d.env(d.bubbles(.4, 60, 240, 1700, .2), .01, .3), .2, sec * .5]), .003, .07)
   }
   if (mood === 'hurt') {
     // Struck in the middle of a breath: it catches, and spits.
@@ -74,13 +90,13 @@ export function breath(d: Dsp, i: number): Wave {
   return d.loop(out, .3)
 }
 
-const palm = (d: Dsp): Wave => d.mix([d.env(d.low(d.white(.09), glide(2600, 420, .05)), .0008, .06), 1], [d.env(d.sine(.12, glide(115, 62, .06)), .002, .09), 1.1])
+const palm = (d: Dsp, k = 1): Wave => d.mix([d.env(d.low(d.white(.09), glide(2600, 420, .05)), .0008, .06), 1], [d.env(d.sine(.12, glide(115 * k, 62 * k, .06)), .002, .09), d.rand(.8, 1.2)])
 /** A foot that gives, and lets go of the floor again with a smack. */
 const squelch = (d: Dsp, sec: number): Wave => { const x = d.band(d.white(sec), glide(d.hz(420, 700), d.hz(1300, 2300), sec), 2.6), much = d.rand(.4, 1); d.gain(x, t => Math.pow(t / sec, 1.6) * much); return d.mix([x, 1], [click(d, d.hz(800, 1700)), .5, sec * .94]) }
-export function step(d: Dsp, gait: 'walk' | 'run' | 'sprint' | 'crawl', wet: boolean): Wave {
-  const x = d.buf(.9), hard = gait === 'sprint' ? 1.25 : gait === 'run' ? 1.05 : .8
-  if (gait === 'crawl') { d.add(x, palm(d), .8); drag(d, x, .1, .55, 1) }
-  else { d.add(x, palm(d), hard); d.add(x, squelch(d, d.rand(.08, .14)), .4, d.rand(.05, .08)); if (gait === 'walk') drag(d, x, d.rand(.2, .3), d.rand(.25, .4), .55) }
+export function step(d: Dsp, gait: 'walk' | 'run' | 'sprint' | 'crawl', wet: boolean, i: number): Wave {
+  const x = d.buf(.9), k = 1 + deal(i, wet ? 4 : 6) * .2, hard = gait === 'sprint' ? 1.25 : gait === 'run' ? 1.05 : .8
+  if (gait === 'crawl') { d.add(x, palm(d, k), .8); drag(d, x, .1, .55, 1) }
+  else { d.add(x, palm(d, k), hard); d.add(x, squelch(d, d.rand(.08, .14)), .4, d.rand(.05, .08)); if (gait === 'walk') drag(d, x, d.rand(.2, .3), d.rand(.25, .4), .55) }
   if (wet) d.add(x, splash(d, .35, .5), .75, .004)
   // What it carries drips off with every step.
   d.add(x, d.gain(d.bubbles(.5, 26, 700, 3400, .1), t => Math.exp(-t * 4)), .16, .06)

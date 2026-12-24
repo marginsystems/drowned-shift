@@ -2,9 +2,11 @@
 // HRTF, with breath going in and out, muffled by walls and planks, drier and louder close behind you. The rest are heard
 // from where they stand, but only when they speak.
 import type { Ctx, Gait, ZombieView } from '../contract.ts'
+import type { Take } from './bank.ts'
 import { CUES } from './cues.ts'
 import { clamp, lerp, type Rand } from './dsp.ts'
 import type { Cover } from './cover.ts'
+import { KINDS } from './make/dead.ts'
 import { db, put, type Mixer, type Place } from './mixer.ts'
 
 export const BODIES = 8
@@ -17,6 +19,8 @@ interface Body {
 }
 /** What one may interrupt in another: a scream is not cut off by a mutter. */
 const RANK: Record<string, number> = { idle: 0, chase: 1, hurt: 2, attack: 3, scream: 4, die: 5 }
+/** Walls take the top off a voice, and so does wet air over a distance. */
+const dull = (cover: number, d: number) => Math.min(OPEN / (1 + Math.pow(d / 13, 2)), cover > .02 ? lerp(5200, 620, Math.sqrt(cover)) : OPEN)
 const height = (g: Gait) => g === 'crawl' ? .35 : 1.55
 
 export class Crowd {
@@ -66,7 +70,7 @@ export class Crowd {
       const dot = d > .01 ? ((b.x - this.mix.at.x) * look.x + (b.y - this.mix.at.y) * look.y + (b.z - this.mix.at.z) * look.z) / d : 1
       // Behind you and close: that is the one you should fear, so it is louder, and nothing of the room is left in it.
       const close = clamp(1 - (d - 1) / 5, 0, 1), behind = clamp(-dot + .15, 0, 1), up = 1 + behind * close * .9, dying = v.state === 'dying'
-      this.dial(b, 'gain', b.gain.gain, up * db(-9 * b.cover), .08, .03); this.dial(b, 'low', b.low.frequency, b.cover > .02 ? lerp(5200, 620, Math.sqrt(b.cover)) : OPEN, .09, 60)
+      this.dial(b, 'gain', b.gain.gain, up * db(-9 * b.cover), .08, .03); this.dial(b, 'low', b.low.frequency, dull(b.cover, d), .09, 60)
       this.dial(b, 'send', b.send.gain, .1 + .5 * clamp((d - 2) / 12, 0, 1), .1, .02); const talk = b.until > t
       this.dial(b, 'air', b.air.gain, dying || !b.breath ? 0 : this.airOf(v) * (talk ? .15 : 1), .12, .001)
     })
@@ -88,12 +92,14 @@ export class Crowd {
     for (const n of near) { if (n.d === Infinity || this.find(n.v.id)) continue; const b = this.bodies.find(x => x.id < 0 && x.free <= t); if (b) this.take(b, n.v) }
   }
 
+  /** Standing about, each keeps to its own kind of throat. In a hurry anything comes out. */
+  private own(name: string, id: number): Take | null { const list = this.mix.bank.get(name), n = KINDS.length, i = Math.floor(Crowd.own(id, 3) * n); if (!list || i >= list.length) return this.mix.take(name); return list[i + n * Math.floor(this.rand() * Math.ceil((list.length - i) / n))] }
   /** It makes itself heard. */
   say(id: number, mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' | 'die', at: Place, more = 0) {
     const name = `voice.${mood}`, cue = CUES[name], b = this.find(id), t = this.mix.now, own = Crowd.pitch(id)
-    if (!b) { const v = this.view(id), p = { x: at.x, y: at.y < .8 ? at.y + (v ? height(v.gait) : 1.4) : at.y, z: at.z }, c = this.cover.of(p); this.mix.play(name, p, more - 9 * c, own, 0, c > .02 ? lerp(5200, 620, Math.sqrt(c)) : OPEN); return }
+    if (!b) { const v = this.view(id), p = { x: at.x, y: at.y < .8 ? at.y + (v ? height(v.gait) : 1.4) : at.y, z: at.z }, c = this.cover.of(p); this.mix.play(name, p, more - 9 * c, own, 0, dull(c, this.mix.distance(p))); return }
     if (b.until > t && RANK[mood] < b.mood) return; if (mood === 'idle' && this.mix.soon('idle', .25)) return
-    const take = this.mix.take(name); if (!take) return
+    const take = mood === 'idle' ? this.own(name, id) : this.mix.take(name); if (!take) return
     // Two gains take turns, so that the old word fades while the new one starts.
     const old = b.flip ? b.says1 : b.says0, now = b.flip ? b.says0 : b.says1; b.flip = !b.flip
     old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, .012); if (b.says && b.until > t) b.says.stop(t + .08)

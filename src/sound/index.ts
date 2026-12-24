@@ -14,6 +14,14 @@ import { Mixer, type Place, type Strip } from './mixer.ts'
 const OPEN = 21000
 /** For each gun: how much of the building it wakes in dB, and how deep that sounds. */
 const WAKES: Record<string, [level: number, pitch: number]> = { sidearm: [-3, 1.12], pump: [4, .84], carbine: [2, 1], smg: [-5, 1.2], lever: [3.5, .9], lmg: [.5, .92], harpoon: [-15, 1.1], flare: [-8, .95] }
+/**
+ * A bullet hits at the instant of the shot, and the shot covers it up (measured: under the pump nothing of a body hit was
+ * left). So the mark of a hit comes a little later, when the shot has fallen, and louder by this many dB. What flies slower is
+ * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
+ */
+const THROUGH: Record<string, number | undefined> = { sidearm: 0, pump: 4, carbine: 1.5, smg: 0, lever: 3, lmg: 3 }, LATE = .045
+/** What does not work by itself after a shot: weapon:cycle says when. */
+const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
 
 export interface Options {
@@ -47,7 +55,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   function gate() { if (mix) mix.gate.gain.setTargetAtTime(silent() ? 0 : 1, mix.now, silent() ? .025 : .06) }
   function loudness(tau = .012) {
     if (!mix) return; const t = mix.now, set = (p: AudioParam, v: number) => { p.cancelScheduledValues(t); if (tau) p.setTargetAtTime(v, t, tau); else p.setValueAtTime(v, t) }
-    set(mix.out.gain, muted ? 0 : clamp(volume, 0, 1) ** 1.6); set(mix.bus.music.gain, clamp(music, 0, 1) ** 1.6 * 1.6)
+    set(mix.out.gain, muted ? 0 : clamp(volume, 0, 1) ** 1.6); set(mix.bus.music.gain, clamp(music, 0, 1) ** 1.6 * 2.5)
   }
   if (page) { for (const e of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(e, () => { if (!options.card) wake() }, { capture: true, passive: true }); document.addEventListener('visibilitychange', () => { if (mix) { gate(); run() } }) }
 
@@ -57,10 +65,10 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   /** Plays a thing in the world, dull and faint when there is a wall between. */
   function there(name: string, at: Place, more = 0, rate = 1, delay = 0): Strip | null { if (!mix) return null; const c = mix.distance(at) > 3 ? cover.of(at) : 0; return mix.play(name, at, more - 8 * c, rate, delay, c > .02 ? lerp(6000, 700, Math.sqrt(c)) : OPEN) }
   function where(p: THREE.Vector3): Room | null { const id = ctx.world.zoneAt(p); if (id === null) return null; const s = id + ' ' + (ctx.world.zones.find(z => z.id === id)?.label ?? ''); return /cold|freez|frost/i.test(s) ? 'cold' : /boil|furnace/i.test(s) ? 'boiler' : /slip|dock|ramp/i.test(s) ? 'slip' : 'floor' }
-  function blast(at: Place) {
+  function blast(at: Place, radius: number) {
     if (!mix || !mix.play('blast', at)) return; const d = mix.distance(at); mix.play(`tail.${room}`, null, 5 - d * .3, .7)
     for (const b of ['place', 'music', 'dead', 'world'] as const) mix.duck(b, clamp(20 - d, 4, 18), .35, .5)
-    if (d < 7) { deaf = Math.max(deaf, 1 - d / 9); mix.play('whine', null, -d * 1.6) }
+    const close = Math.max(5, radius * 1.4); if (d < close) { deaf = Math.max(deaf, 1 - d / (close * 1.3)); mix.play('whine', null, -d * 1.6) }
   }
 
   // ------------------------------------------------------------ what is heard when
@@ -68,26 +76,35 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   ctx.bus.on('screen', e => { screen = e.screen; gate(); run(); if (e.screen === 'menu') quiet() })
   ctx.bus.on('run:start', () => quiet())
   on('weapon:fire', (e, m) => {
-    const id = gun(e.weapon), [wakes, deep] = WAKES[id], quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300)
-    m.play(`crack.${id}`); m.play(`body.${id}`); m.play(`action.${id}`, null, 0, 1, id === 'pump' || id === 'lever' ? clamp(quick * .36, .16, .34) : 0)
-    m.play(`tail.${room}`, null, wakes - (quick < .15 ? 3 : 0), deep, .012)
-    if (id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') m.play('casing', eyes(e.muzzle, -1.2), 0, 1, .34 + rand() * .16)
+    const id = gun(e.weapon), [wakes, deep] = WAKES[id], quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300), auto = quick < .15
+    // Held down, the shots lean on each other: the crack gives a little, the body gains, and the room only answers in full
+    // to the first and, once the trigger is let go, to the last (see frame).
+    burst = auto && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
+    m.play(`crack.${id}`, null, -1.8 * lean); m.play(`body.${id}`, null, .9 * lean); m.play(`thump.${id}`, null, burst % 3 === 1 ? -3 : 0); if (!BY_HAND[id]) m.play(`action.${id}`)
+    m.play(`tail.${room}`, null, wakes - (burst ? 7 : 0), deep, .012)
+    if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') m.play('casing', eyes(e.eject ?? e.muzzle, -1.2), 0, 1, .34 + rand() * .16)
     const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25); m.duck('dead', loud * .35, .05, .12)
   })
+  // The hand on the pump or the lever. The case that falls then is part of the sound.
+  on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`) })
+  let burst = 0, shotAt = -9, owed = 0, owedBy = ''
   on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
   on('weapon:reload', (e, m) => { m.play(`${e.stage}.${gun(e.weapon)}`) })
   on('weapon:swap', (_, m) => { m.play('swap') })
   on('weapon:impact', e => { there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point) })
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
-  on('zombie:hit', (e, m) => { m.play(e.part === 'head' ? 'head' : 'flesh', e.point) })
-  on('blast', e => blast(e.at))
+  on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE) })
   on('zombie:die', (e, m) => {
-    if (e.by !== 'pickup') { m.play('kill', e.point); if (e.part === 'head') m.play('headkill', e.point, 0, 1, .02) }
+    if (e.by !== 'pickup') { const up = e.by === 'gun' ? THROUGH[e.weapon] : undefined, late = up === undefined ? 0 : LATE; m.play('kill', e.point, up ?? 0, 1, late); if (e.part === 'head') m.play('headkill', e.point, up ?? 0, 1, late + .02) }
     const fall = eyes(e.point); fall.y = Math.max(ctx.player.position?.y ?? 0, e.point.y - 1) + .2
     if (e.gibbed) there('burst', fall); else { there('fall', fall, 0, 1, .32 + rand() * .3); if (e.part !== 'head') crowd!.say(e.id, 'die', e.point) }
   })
-  on('zombie:growl', e => { crowd!.say(e.id, e.mood, e.at); if (e.mood === 'scream') crowd!.answer(e.id, e.at) })
-  on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, ctx.world.zoneAt(e.at) === null))
+  on('blast', e => blast(e.at, e.radius))
+  // A scream is worth something only while it is rare.
+  on('zombie:growl', (e, m) => { const scream = e.mood === 'scream' && m.now > quietTill; if (scream) quietTill = m.now + 5; crowd!.say(e.id, e.mood === 'scream' && !scream ? 'chase' : e.mood, e.at); if (scream) crowd!.answer(e.id, e.at) })
+  let quietTill = 0
+  // Outside there is water on the ground, and on the slip below the edge.
+  on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, e.at.y < -.2 || ctx.world.zoneAt(e.at) === null))
   on('zombie:spawn', e => { there('rise', e.at) })
   on('zombie:swing', e => { there('swing', eyes(e.at, 1.2), e.hit ? 2 : 0) })
   on('board:break', e => { there('board.break', e.at, 0, .92 + e.left * .025); if (e.left === 0) there('board.break', e.at, -2, .72, .09) })
@@ -104,8 +121,11 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   })
   let stopHoist = 0
   on('perk', (e, m) => { m.play(e.owned ? 'tin' : 'tin.lost') })
-  on('pickup:drop', e => { there('glint', e.at) })
-  on('pickup:take', (e, m) => { m.play(`pickup.${e.pickup}`) })
+  // It hums until somebody has it or it is gone.
+  const lures = new Map<number, Strip>(), unlure = (id: number) => { const s = lures.get(id); if (s?.name === 'lure') mix?.stop(s, .3); lures.delete(id) }
+  on('pickup:drop', e => { there('glint', e.at); const s = there('lure', e.at); if (s) lures.set(e.id, s) })
+  ctx.bus.on('pickup:gone', e => unlure(e.id))
+  ctx.bus.on('pickup:take', e => { unlure(e.id); mix?.play(`pickup.${e.pickup}`) })
   on('player:hurt', (e, m) => {
     // One metre away on the side it came from, so that you know where to turn.
     const x = e.from.x - m.at.x, z = e.from.z - m.at.z, l = Math.hypot(x, z) || 1; spot.x = m.at.x + x / l; spot.y = m.at.y - .2; spot.z = m.at.z + z / l
@@ -114,14 +134,14 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('player:down', (e, m) => { m.play('down'); stun = 1; if (e.revives) m.play('gasp', null, 0, 1, 1.7) })
   on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4), clamp(.94 + e.speed * .015, .9, 1.06)) })
   on('player:land', (e, m) => { m.play('land', null, clamp(e.speed * 1.4 - 7, -8, 5)) })
-  on('tide:start', (_, m) => {
-    tide = true; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
+  on('tide:start', (e, m) => {
+    tide = true; air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
     m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
   })
-  on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4) })
+  on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0 })
   on('run:over', (_, m) => { m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { crowd?.clear(); mix?.stopAll(.25); hoist = null; left = -1; tide = false; dip = deaf = hurt = beat = stun = over = 0; if (air) { air.hushTo = air.hush = 0; air.dipLamps(1); air.look() } }
+  function quiet() { crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); hoist = null; left = -1; tide = false; dip = deaf = hurt = beat = stun = over = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
 
   // ------------------------------------------------------------ every frame
   function frame(dt: number) {
@@ -131,6 +151,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     const playing = screen === 'play', slow = ctx.fx.timeScale; mix.slow = slow > 0 && slow < 1 ? .7 + .3 * slow : 1
     if ((wait -= dt) <= 0) { wait = .2; const r = where(ear); if (r) room = r; mix.setRoom(room) }
     if (playing) crowd.frame(dt, look); else if (over > 0 && (over -= dt) <= 0) crowd.clear(1.5); else if (over > 0) crowd.frame(dt, look)
+    if (owed > 0 && mix.now - shotAt > owed) { owed = 0; if (burst) { const [wakes, deep] = WAKES[owedBy]; mix.play(`tail.${room}`, null, wakes, deep) } }
     const { health, maxHealth } = ctx.player, part = maxHealth > 0 ? clamp(health / maxHealth, 0, 1) : 1, want = playing && ctx.player.alive !== false ? clamp((.55 - part) / .45, 0, 1) : 0
     hurt += (want - hurt) * Math.min(1, dt * (want > hurt ? 8 : 1.4)); deaf = Math.max(0, deaf - dt / 3.6); stun = Math.max(0, stun - dt * 1.7)
     if (hurt > .05) { if ((beat -= dt) <= 0) { beat = lerp(.98, .52, hurt); mix.play('heart', null, lerp(-9, 2, hurt)) } } else beat = 0

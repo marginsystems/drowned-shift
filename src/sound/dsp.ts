@@ -17,6 +17,8 @@ export function seedOf(name: string): number { let h = 2166136261; for (let i = 
 
 const at = (c: Curve, t: number) => typeof c === 'number' ? c : c(t)
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k
+/** -1 .. 1, dealt out evenly over n takes: by chance alone two of them would come out nearly the same. */
+export const deal = (i: number, n: number) => n < 2 ? 0 : (i % n) / (n - 1) * 2 - 1
 export const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v
 /** From a to b over d seconds on a scale the ear finds even, then b. */
 export const glide = (a: number, b: number, d: number) => (t: number) => t >= d ? b : a * Math.pow(b / a, t / d)

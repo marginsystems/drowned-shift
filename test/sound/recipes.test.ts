@@ -1,8 +1,9 @@
 // Every sound of the game, made here in node: sound numbers, clean ends, the same each time, and apart from each other.
 import { describe, expect, it } from 'vitest'
 import { bake, order, type Baked } from '../../src/sound/bake.ts'
-import { CUES } from '../../src/sound/cues.ts'
+import { CUES, STAGES } from '../../src/sound/cues.ts'
 import { Dsp } from '../../src/sound/dsp.ts'
+import { GUN_IDS } from '../../src/sound/make/guns.ts'
 import { loudest, truePeak, weigh } from '../../src/sound/measure.ts'
 
 const all = order().map(([name, i]) => bake(name, i)), of = (name: string) => all.filter(b => b.name === name)
@@ -31,4 +32,11 @@ describe('told apart with closed eyes', () => {
     const low = (n: string) => mean(n, b => part(b, 'low', 130)), high = (n: string) => mean(n, b => part(b, 'high', 1800)); console.info(['kill', 'flesh', 'head'].map(n => `${n}: ${low(n).toFixed(3)} low, ${high(n).toFixed(3)} high`).join('; '))
     expect(low('kill')).toBeGreaterThan(.5); expect(low('kill') / low('flesh')).toBeGreaterThan(2.5); expect(high('head') / high('flesh')).toBeGreaterThan(3); expect(high('head') / high('kill')).toBeGreaterThan(6)
   })
+})
+describe('many of a kind', () => {
+  const dots = (a: Float32Array, b: Float32Array) => { let ab = 0, aa = 0, bb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] } return Math.abs(ab / Math.sqrt(aa * bb)) }
+  it('no stage of a reload is the same for two guns', () => {
+    for (const stage of STAGES) { const at = GUN_IDS.map(id => of(`${stage}.${id}`)[0]); for (let i = 0; i < at.length; i++) for (let k = 0; k < i; k++) { const a = at[i], b = at[k]; expect(dots(a.channels[0], b.channels[0]), `${a.name} and ${b.name}`).toBeLessThan(.75) } }
+  })
+  it('takes of one sound are not copies', () => { for (const name of Object.keys(CUES)) { const l = of(name); for (let i = 0; i < l.length; i++) for (let k = 0; k < i; k++) expect(dots(l[i].channels[0], l[k].channels[0]), `${name} ${k} and ${i}`).toBeLessThan(.96) } })
 })

@@ -34,6 +34,8 @@ const every = (tick: number, sec: number, at = 0) => tick % Math.max(1, Math.rou
 const shot = (tick: number, rpm: number) => Math.floor(tick * rpm / 3600) > Math.floor((tick - 1) * rpm / 3600)
 const MUZZLE = new THREE.Vector3(.1, 1.5, -.6), AHEAD = new THREE.Vector3(0, 0, -1)
 const shoot = (emit: Emit, weapon: WeaponId) => emit('weapon:fire', { weapon, origin: MUZZLE, dir: AHEAD, muzzle: MUZZLE })
+/** Pump and lever are worked by hand, a moment after the shot. */
+const work = (emit: Emit, weapon: WeaponId, tick: number) => { if ((weapon === 'pump' || weapon === 'lever') && tick > 14 && shot(tick - 14, RPM[weapon])) emit('weapon:cycle', { weapon, eject: MUZZLE }) }
 /** A crowd that circles in on you, mutters, steps and swings. */
 function crowd(s: Stage, n: number) { for (let i = 0; i < n; i++) drowned(s, i + 1, (['walk', 'run', 'sprint', 'crawl', 'run'] as Gait[])[i % 5], Math.cos(i * 2.4) * (2 + i * .6), Math.sin(i * 2.4) * (2 + i * .6)) }
 function mill(s: Stage, emit: Emit, tick: number) {
@@ -45,7 +47,7 @@ function mill(s: Stage, emit: Emit, tick: number) {
 }
 const at = (s: Stage, r = 5) => new THREE.Vector3((s.r() - .5) * 2 * r, 1.1, -2 - s.r() * r)
 function fight(s: Stage, emit: Emit, weapon: WeaponId, tick: number) {
-  if (!shot(tick, RPM[weapon])) return; shoot(emit, weapon); const point = at(s), v = s.zombies[Math.floor(s.r() * s.zombies.length)], part = s.r() < .25 ? 'head' : 'torso', lethal = s.r() < .3
+  work(emit, weapon, tick); if (!shot(tick, RPM[weapon])) return; shoot(emit, weapon); const point = at(s), v = s.zombies[Math.floor(s.r() * s.zombies.length)], part = s.r() < .25 ? 'head' : 'torso', lethal = s.r() < .3
   if (!v || s.r() < .3) { for (let i = 0; i < (weapon === 'pump' ? 8 : 1); i++) emit('weapon:impact', { point: at(s), normal: AHEAD, surface: (['concrete', 'metal', 'wood', 'glass'] as const)[Math.floor(s.r() * 4)], weapon }); return }
   emit('zombie:hit', { id: v.id, part, damage: 40, point, dir: AHEAD, weapon, lethal }); emit('scrip', { amount: 10, total: 0, reason: 'hit' }); if (lethal) { emit('zombie:die', { id: v.id, part, point, dir: AHEAD, weapon, by: 'gun', gibbed: s.r() < .2 }); emit('scrip', { amount: 50, total: 0, reason: 'kill' }) }
 }
@@ -59,20 +61,20 @@ export const SCENES: Record<string, Scene> = {
   /** Slack water ends: the hush, the horn, the first of them at the windows. */
   tide: { seconds: 24, start(_s, emit) { emit('tide:clear', { tide: 1, slack: 9 }) }, step(s, t, emit, tick) { if (every(tick, 24, 9)) emit('tide:start', { tide: 2, total: 14 }); if (t > 13 && s.zombies.length < 4 && every(tick, 1.5)) { const v = drowned(s, s.zombies.length + 1, 'walk', (s.zombies.length - 1) * 6, -10.5); emit('zombie:spawn', { id: v.id, gait: v.gait, at: v.position }) } if (t > 13) for (const v of s.zombies) if ((tick + v.id * 40) % 160 === 0) emit('zombie:growl', { id: v.id, at: v.position, mood: 'idle' }) } },
   /** Each gun by itself: 1.5 s (90 frames) in every room, with a burst of .7 s that starts anew in each. */
-  ...Object.fromEntries(WEAPONS.map(w => [`gun.${w}`, { seconds: 6, step(s, t, emit, tick) { s.zone = t < 1.5 ? 'packing' : t < 3 ? 'cold' : t < 4.5 ? 'boiler' : 'slipway'; if (t % 1.5 < .7 && shot(tick % 90, RPM[w])) shoot(emit, w) } } satisfies Scene])),
+  ...Object.fromEntries(WEAPONS.map(w => [`gun.${w}`, { seconds: 6, step(s, t, emit, tick) { s.zone = t < 1.5 ? 'packing' : t < 3 ? 'cold' : t < 4.5 ? 'boiler' : 'slipway'; if (t % 1.5 < .7 && shot(tick % 90, RPM[w])) shoot(emit, w); if (t % 1.5 < 1) work(emit, w, tick % 90) } } satisfies Scene])),
 }
 
 // ---------------------------------------------------------------- through an offline card
 const bank = new Bank()
 export interface Measured { peak: number; loudest: number; average: number; bad: number; click: number; voices: number; played: number; dropped: number; perFrame: number; worst: number; left: Float32Array; right: Float32Array }
-export async function render(name: string, o: { seconds?: number; only?: (s: Stage, emit: Emit, desk: Desk) => void; volume?: number; muted?: boolean; look?: (desk: Desk, t: number) => void; rate?: number } = {}): Promise<Measured> {
+export async function render(name: string, o: { seconds?: number; only?: (s: Stage, emit: Emit, desk: Desk) => void; volume?: number; muted?: boolean; /** Called after every frame. May take its time: the card waits. */ look?: (desk: Desk, t: number) => void | Promise<void>; rate?: number } = {}): Promise<Measured> {
   bank.fill(); const scene = SCENES[name], sec = o.seconds ?? scene.seconds, rate = o.rate ?? 48000, card = new OfflineAudioContext(2, Math.round(sec * rate), rate), s = stage(7), desk = createSound(s.ctx, { card, bank }), emit: Emit = (n, e) => s.ctx.bus.emit(n, e)
   desk.setVolume(o.volume ?? 1, .6, o.muted ?? false); await desk.init(); desk.wake(); emit('screen', { screen: 'play', from: 'menu' }); scene.start?.(s, emit); o.only?.(s, emit, desk)
   let tick = 0, voices = 0, spent = 0, worst = 0, out!: AudioBuffer
   await new Promise<void>((done, fail) => {
-    const next = () => {
-      const t = tick / 60; s.now = t; try { scene.step(s, t, emit, tick); const a = performance.now(); desk.step(1 / 60); desk.frame(1 / 60, 0); const b = performance.now() - a; spent += b; if (tick > 30) worst = Math.max(worst, b); voices = Math.max(voices, desk.mixer!.voices); o.look?.(desk, t) } catch (e) { fail(e) }
-      tick++; if (tick / 60 < sec - .01) void card.suspend(tick / 60).then(next); if (t > 0) void card.resume()
+    const next = async () => {
+      const t = tick / 60; s.now = t; let wait: void | Promise<void>; try { scene.step(s, t, emit, tick); const a = performance.now(); desk.step(1 / 60); desk.frame(1 / 60, 0); const b = performance.now() - a; spent += b; if (tick > 30) worst = Math.max(worst, b); voices = Math.max(voices, desk.mixer!.voices); wait = o.look?.(desk, t) } catch (e) { fail(e); return }
+      tick++; if (tick / 60 < sec - .01) void card.suspend(tick / 60).then(next); if (wait) try { await wait } catch (e) { fail(e); return } if (t > 0) void card.resume()
     }
     next(); card.startRendering().then(b => { out = b; done() }, fail)
   })
@@ -99,7 +101,7 @@ export function sheet(rows: { name: string; x: Float32Array; rate: number }[], s
   return c.toDataURL('image/png')
 }
 function fft(re: Float64Array, im: Float64Array) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { const a = re[i]; re[i] = re[j]; re[j] = a; const c = im[i]; im[i] = im[j]; im[j] = c } } for (let len = 2; len <= n; len <<= 1) { const w = -2 * Math.PI / len; for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(w * k), s = Math.sin(w * k), a = i + k, b = a + len / 2, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y } } }
-export const lab = { take, sheet, SCENES, WEAPONS, CUES, render, stage, createSound, Bank, bank, loudest, truePeak, average }
+export const lab = { take, sheet, SCENES, WEAPONS, RPM, CUES, render, stage, createSound, Bank, bank, loudest, truePeak, average }
 declare global { interface Window { lab: typeof lab } }
 window.lab = lab
 

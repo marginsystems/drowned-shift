@@ -1,13 +1,14 @@
-// Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body you feel in the
-// chest, the thump under it, and the action working. The room adds its own tail (see rooms.ts). No two shots are alike,
+// Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body, the
+// thump you feel in the chest, and the action working. The room adds its own tail (see rooms.ts). No two shots are alike,
 // because the layers are picked, pitched and levelled one by one.
-import { Dsp, glide, type Mode, type Wave } from '../dsp.ts'
+import { deal, Dsp, glide, type Mode, type Wave } from '../dsp.ts'
 
 interface Gun {
   /** Muzzle blast: ms to zero pressure, bite of the hiss in Hz, its fade in s, how hard it is pushed. */
   crack: { ms: number; bite: number; fade: number; push: number }
   /** What rings in barrel and room air: bands [Hz, level], fade in s. */
   body: { bands: [number, number][]; fade: number; push: number; close: [number, number] }
+  /** One low note that falls: Hz from and to, fade in s, how hard. */
   thump: { from: number; to: number; fade: number; level: number }
   /** The action, in seconds after the shot. */
   action: [when: number, kind: 'bolt' | 'slide' | 'pump' | 'lever' | 'belt' | 'case', level: number][]
@@ -47,9 +48,7 @@ export function body(d: Dsp, id: string): Wave {
   const g = GUNS[id].body, sec = g.fade * 1.7, src = d.white(sec), out = d.buf(sec)
   for (const [f, level] of g.bands) d.add(out, d.env(d.band(src.slice(), d.about(f, .08), 1.5), .0009, d.about(g.fade * Math.pow(400 / f, .16), .12)), level * d.about(1, .15))
   d.drive(d.peak(out, 1), g.push, .08); d.low(out, glide(g.close[0], g.close[1], g.fade), .8)
-  const t = GUNS[id].thump, low = d.env(d.sine(t.fade * 1.9, glide(d.about(t.from, .07), t.to, t.fade * .55), .6), .0016, t.fade * 1.5)
-  d.drive(low, 1.8)
-  const all = d.mix([d.peak(out), .75], [low, .8 * t.level])
+  const all = d.mix([d.peak(out), .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), .35])
   if (id === 'harpoon') {
     // The tube rings, the spring settles, the line runs out behind it and slows down.
     d.add(all, d.modes(.4, [[208, .5, .3], [521, .35, .22], [1127, .22, .16], [1893, .14, .1]], .02), .7)
@@ -62,6 +61,12 @@ export function body(d: Dsp, id: string): Wave {
     const long = d.buf(1.55); d.add(long, all); d.add(long, burn, .34, .05); return d.seal(long, .0002, .12)
   }
   return d.seal(all, .0002, .03)
+}
+
+/** What you feel rather than hear: the gun pushing you, one note that falls. It is its own layer, so that it can vary by itself. */
+export function thump(d: Dsp, id: string, i: number): Wave {
+  const t = GUNS[id].thump, up = 1 + deal(i, 3) * .13, x = d.env(d.sine(t.fade * 2, glide(d.about(t.from * up, .04), d.about(t.to * up, .04), t.fade * d.rand(.4, .7)), .6), .0014, t.fade * 1.5); d.drive(x, 1.6 + t.level * .5)
+  return d.seal(d.mix([x, 1], [d.env(d.low(d.white(.05), 700), .0005, .03), .35]), .0004, .05)
 }
 
 const STEEL: Mode[] = [[1870, .7, .05], [2960, .9, .06], [4130, .6, .045], [5720, .45, .035], [7480, .25, .02]]
@@ -102,7 +107,9 @@ export function reload(d: Dsp, id: string, stage: 'start' | 'out' | 'in' | 'rack
   const s = heavy(id), x = d.buf(id === 'pump' && stage === 'rack' ? .9 : .7), put = (w: Wave, level: number, when = 0) => d.add(x, w, level, when)
   const cloth = () => { const c = d.band(d.pink(.2), glide(700, 1500, .18), .6); return d.env(c, .05, .16) }
   if (stage === 'start') { put(cloth(), .8); put(rattle(d, .06, 3, s), .22, .04); if (id === 'lmg') put(d.modes(.3, [[340, .5, .2], [905, .5, .18], [1710, .35, .14]], .04), .6, .09) }
-  else if (stage === 'done') { put(cloth(), .6); put(d.env(d.sine(.09, glide(190, 110, .05)), .002, .07), .5, .03); put(clack(d, s, .3), .25, .05) }
+  else if (stage === 'done') {
+    // Both hands close on it: how low that sounds is how heavy it is, and what rings along is its own steel.
+    const hz = GUNS[id].thump.from * 1.5; put(cloth(), .6); put(d.env(d.sine(.1, glide(hz, hz * .6, .05)), .002, .075), .5, d.rand(.02, .045)); put(clack(d, s, .3, GUNS[id].crack.bite / 1700), .32, d.rand(.045, .07)) }
   else if (id === 'pump' || id === 'lever') {
     if (stage === 'out') { put(slide(d, .06, 900, 2100), .6); put(clack(d, s, .6), .8, .05); put(casing(d, id === 'pump' ? 1.7 : 1.1, .5), .25, .13) }
     if (stage === 'in') { put(slide(d, .05, 1200, 2600), .55); put(clack(d, s * .9, .35, .9), .8, .045); put(d.env(d.sine(.07, 300), .001, .045), .5, .045); put(clack(d, s * .6, .25, 1.2), .35, .085) }
@@ -113,11 +120,11 @@ export function reload(d: Dsp, id: string, stage: 'start' | 'out' | 'in' | 'rack
     if (stage === 'rack') for (let i = 0; i < 5; i++) { put(clack(d, 1.1, .3, 1 + i * .05), .6, i * .075); put(slide(d, .05, 800 + i * 160, 1300 + i * 200), .3, i * .075 + .015) }
   } else if (id === 'flare') {
     if (stage === 'out') { put(clack(d, 1.35, .9), .9); put(d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .5, .06); put(casing(d, 1.9, .5), .22, .14) }
-    if (stage === 'in') { put(slide(d, .09, 500, 1300), .6); put(d.env(d.sine(.09, glide(260, 190, .05)), .001, .07), .9, .08); put(clack(d, 1.2, .2, .7), .4, .08) }
+    if (stage === 'in') { put(slide(d, .09, 500, 1300), .6); const f = d.rand(215, 300); put(d.env(d.sine(.09, glide(f, f * .73, .05)), .001, .07), .9, d.rand(.07, .095)); put(clack(d, 1.2, .2, .7), .4, .08) }
     if (stage === 'rack') { put(clack(d, 1.45, .8), 1); put(d.env(d.sine(.1, 175), .001, .06), .7) }
   } else {
     if (stage === 'out') { put(clack(d, s * .75, .3, 1.2), .6); put(slide(d, .11, 2300 / s, 1100 / s), .75, .02); put(d.env(d.sine(.06, 210 / s), .001, .04), .35, .11) }
-    if (stage === 'in') { put(slide(d, .07, 1000 / s, 1900 / s), .6); put(clack(d, s * 1.15, .45, .9), 1, .065); put(d.env(d.sine(.1, glide(260 / s, 150 / s, .05)), .0008, .06), .9, .065); put(rattle(d, .04, 3, s), .2, .1) }
+    if (stage === 'in') { put(slide(d, .07, 1000 / s, 1900 / s), .6); const f = d.rand(215, 300) / s, at = d.rand(.055, .08); put(clack(d, s * 1.15, .45, .9), 1, at); put(d.env(d.sine(.1, glide(f, f * .58, .05)), .0008, .06), .9, at); put(rattle(d, .04, 3, s), .2, .1) }
     if (stage === 'rack') { put(slide(d, .06, 1500 / s, 2900 / s), .5); put(clack(d, s, .7), .85, .05); put(slide(d, .035, 2900 / s, 1500 / s), .4, d.about(.125, .05)); put(clack(d, s * 1.1, .8, .95), 1.1, d.about(.155, .04)) }
     if (id === 'lmg' && stage !== 'rack') put(rattle(d, .22, 11, 1.1), .45, .08)
   }

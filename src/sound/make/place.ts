@@ -13,7 +13,7 @@ export const rain = (d: Dsp): [Wave, Wave] => pair(() => {
   for (let i = 0; i < 6200; i++) d.add(x, d.pick(drops), Math.pow(d.r(), 3) + .06, d.r() * (s - .06)); d.peak(x, .8); d.add(x, d.high(d.low(d.pink(s), 5200), 420), .42); return d.loop(x, .5)
 })
 /** Fifty times a second, and all that rattles with it. */
-export const lamps = (d: Dsp): Wave => d.loop(d.fill(2.2, t => { const p = t * 2 * Math.PI * 100; return (Math.sin(p) + .5 * Math.sin(p * 2 + .4) + .42 * Math.sin(p * 3 + 1) + .2 * Math.sin(p * 5) + .16 * Math.sin(p * 7 + 2) + .09 * Math.sin(p * 11)) * (.9 + .1 * Math.sin(t * Math.PI * 2 * 1.5)) * .4 }), .2)
+export const lamps = (d: Dsp): Wave => d.fill(2, t => { const p = t * 2 * Math.PI * 100; return (Math.sin(p) + .5 * Math.sin(p * 2 + .4) + .42 * Math.sin(p * 3 + 1) + .2 * Math.sin(p * 5) + .16 * Math.sin(p * 7 + 2) + .09 * Math.sin(p * 11)) * (.9 + .1 * Math.sin(t * Math.PI * 2 * 1.5)) * .4 })
 /** The furnace breathes; behind it water knocks in a pipe. */
 export const boiler = (d: Dsp): [Wave, Wave] => pair(side => { const s = 8.6, x = d.low(d.brown(s), 170); d.gain(x, t => 3 * (.8 + .2 * Math.sin(t * Math.PI * 2 / 4))); const roar = d.band(d.pink(s), 380, .6); d.gain(roar, t => .6 + .4 * Math.sin(t * Math.PI + side)); d.add(x, roar, .7); const steam = d.high(d.white(s), 4200); d.add(x, steam, .02); for (let t = .5; t < s - .8; t += d.rand(.35, 1.6)) d.add(x, d.modes(.3, [[d.about(418, .04), .5, .2], [d.about(1033, .04), .4, .14], [d.about(1870, .04), .2, .09]]), d.rand(.02, .11), t); return d.loop(x, .6) })
 /** Cold pipes and a compressor two walls away. */
@@ -39,5 +39,12 @@ export function horn(d: Dsp): Wave {
 }
 /** Slack water: the sea lets its breath go, the last of it runs out between stones, and it is quiet. */
 export function release(d: Dsp): Wave { const s = 5.5, x = d.low(d.pink(s), path([0, 380], [.9, 2200], [2.6, 700], [s, 180])); d.gain(x, swell([0, 0], [.9, 1], [2.4, .4], [s, 0])); d.add(x, d.gain(d.bubbles(4.5, t => 120 * Math.exp(-t * .9), 380, 2600, .08), t => Math.min(1, t) * Math.exp(-t * .7)), .3, .8); for (const [f, v] of [[98, .5], [146.8, .4], [220, .28], [246.9, .16]]) d.add(x, d.gain(d.sine(s, f), swell([0, 0], [1.4, 1], [3, .6], [s, 0])), v * .5); return d.seal(x, .02, .6) }
+/** Fog on the way, told in slack water: another ship, very far out, that calls twice and gets no answer. */
+export function fogComes(d: Dsp): Wave { const s = 7, x = d.buf(s), call = (sec: number, f: number) => { const r = d.pulses(sec, path([0, f * .9], [.3, f], [sec - .4, f], [sec, f * .86]), .03, .4), y = d.mix([d.band(r.slice(), f * 2, 2), 1], [d.band(r, f * 4, 3), .4]); return d.gain(d.peak(y), swell([0, 0], [.35, 1], [sec - .5, .8], [sec, 0])) }; d.add(x, call(1.5, 65.4), 1); d.add(x, call(2.1, 58.3), .8, 2); d.low(x, 520); return d.seal(d.slap(x, [.7, .9], .45, 300, .2), .02, .8) }
+/** A rush on the way: the sea is drawn out over stones, much too fast, and chains go slack all along the quay. */
+export function rushComes(d: Dsp): Wave {
+  const s = 3.6, x = d.band(d.white(s), path([0, 900], [.5, 2600], [2.6, 420], [s, 260]), .5); d.gain(x, swell([0, 0], [.5, 1], [2.2, .7], [3, 0])); let g = 0; const stones = d.high(d.white(s), 1500); d.gain(stones, t => { if (d.r() < .006) g = d.r(); g *= .985; return g * swell([0, 0], [.6, 1], [2.6, 0])(t) }); d.add(x, stones, 1.6)
+  for (let k = 0; k < 26; k++) d.add(x, d.modes(.12, [[d.about(840, .2), .5, .09], [d.about(2100, .2), .4, .06]]), d.rand(.1, .4), .7 + d.r() * 1.9); d.add(x, d.gain(d.sine(s, path([0, 62], [2.6, 34])), swell([0, 0], [1.8, 1], [2.9, 0])), .8); return d.seal(x, .01, .3)
+}
 /** The water reaches the sill. */
 export const swash = (d: Dsp): Wave => d.seal(d.mix([splash(d, 1.8, 2.4), .8], [d.gain(d.low(d.pink(2.4), path([0, 500], [.7, 2400], [2.4, 500])), swell([0, 0], [.6, 1], [2.4, 0])), 1.4]), .02, .3)

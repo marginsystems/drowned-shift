@@ -4,15 +4,19 @@
 import { Dsp, path, swell, type Wave } from '../dsp.ts'
 
 const D = 36.71
+const TAU = 2 * Math.PI
+/** A note that comes back to where it began after `sec`, wobble and all, so that the loop needs no seam. */
+const round = (d: Dsp, sec: number, f: number, wob: number) => { const p = d.r() * TAU, hz = Math.round(f * sec) / sec, w = TAU * Math.max(1, Math.round(wob * sec / TAU)) / sec, depth = .0025 * f * TAU / w; return d.fill(sec, t => Math.sin(TAU * hz * t + p + depth * Math.sin(w * t + p * 3))) }
+const slow = (sec: number, turns: number, low: number, at = 0) => (t: number) => 1 - low + low * Math.sin(TAU * turns * t / sec + at)
 const tone = (d: Dsp, sec: number, f: number, wob: number) => { const p = d.r() * 6.28, q = d.r() * 6.28; return d.sine(sec, t => f * (1 + .0025 * Math.sin(t * wob + p) + .0011 * Math.sin(t * wob * 2.7 + q)), p) }
 /** Under everything: the building's own note. */
-export function under(d: Dsp): Wave { const s = 19, x = d.buf(s); for (const [r, v] of [[1, .5], [2, 1], [2.006, .7], [3, .32], [4.01, .2]]) d.add(x, tone(d, s, D * r, .31), v); d.gain(x, t => .8 + .2 * Math.sin(t * .66)); return d.loop(d.peak(x), 2) }
+export function under(d: Dsp): Wave { const s = 17, x = d.buf(s); for (const [r, v] of [[1, .5], [2, 1], [2.006, .7], [3, .32], [4.01, .2]]) d.add(x, round(d, s, D * r, .31), v); return d.gain(d.peak(x), slow(s, 2, .2)) }
 /** They are near: a bowed plate, a flat second that rubs. */
-export function near(d: Dsp): Wave { const s = 15, bow = d.pulses(s, t => D * 4 * (1 + .004 * Math.sin(t * 1.3)), .06, .2), x = d.ring(bow, [[146.8, 1, .3], [155.6, .8, .3], [293.7, .5, .2], [415, .5, .2], [622, .3, .15], [987, .15, .1]], .002); d.peak(x); for (const f of [146.8, 155.6, 220]) d.add(x, tone(d, s, f, .8), .25); d.gain(x, t => .7 + .3 * Math.sin(t * 1.26 + 1)); return d.loop(d.low(d.peak(x), 1500), 1.6) }
+export function near(d: Dsp): Wave { const s = 15, bow = d.pulses(s, t => D * 4 * (1 + .004 * Math.sin(t * 1.3)), .06, .2), x = d.ring(bow, [[146.8, 1, .3], [155.6, .8, .3], [293.7, .5, .2], [415, .5, .2], [622, .3, .15], [987, .15, .1]], .002); d.peak(x); const y = d.loop(d.low(d.peak(x), 1500), 1.6), len = y.length / d.rate; for (const f of [146.8, 155.6, 220]) d.add(y, round(d, len, f, .8), .25); return d.gain(y, slow(len, 3, .3, 1)) }
 /** Many of them: a slow tread that will not settle on a beat. */
 export function tread(d: Dsp): Wave { const s = 13.2, x = d.buf(s); for (let i = 0, t = .05; t < s - 1; i++) { const f = i % 4 === 3 ? 41 : 36.7, w = d.env(d.sine(.8, path([0, f * 2.4], [.05, f * 1.2], [.8, f]), 0), .008, .7); d.add(x, w, i % 2 ? .55 : 1, t); d.add(x, d.env(d.low(d.pink(.3), 700), .004, .16), i % 2 ? .3 : .5, t); t += [.82, .55, .82, 1.1][i % 4] } return d.loop(d.peak(x), .3) }
 /** You are nearly gone: glass, very high, and thin. */
-export function thin(d: Dsp): Wave { const s = 11, x = d.buf(s); for (const [f, v] of [[1174.7, .5], [1244.5, .5], [1760, .3], [2489, .14]]) d.add(x, d.gain(tone(d, s, f, 2.1), t => .5 + .5 * Math.sin(t * (.7 + f / 3000))), v); return d.loop(d.peak(x), 1.4) }
+export function thin(d: Dsp): Wave { const s = 10, x = d.buf(s); [[1174.7, .5], [1244.5, .5], [1760, .3], [2489, .14]].forEach(([f, v], i) => d.add(x, d.gain(round(d, s, f, 2.1), slow(s, i + 2, .5, i)), v)); return d.peak(x) }
 
 const bowed = (d: Dsp, f: number, sec: number): Wave => { const x = d.mix([tone(d, sec, f, 4), 1], [tone(d, sec, f * 2.003, 3.1), .5], [tone(d, sec, f * 3.01, 3.7), .24], [tone(d, sec, f * 4.98, 2), .1], [d.band(d.white(sec), f * 3, 4), .1]); return d.gain(x, swell([0, 0], [sec * .4, 1], [sec * .7, .7], [sec, 0])) }
 /** The tide comes: out of the low note, a fifth, and the half step above it that should not be there. */

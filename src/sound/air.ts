@@ -21,6 +21,8 @@ export class Air {
   private gust = .5; private gustTo = .5; private wait = 0; private lamp = 1; private lampTo = 1; private danger = 0
   /** 0 as usual .. 1 nearly silent. */
   hush = 0; hushTo = 0
+  /** 0 clear .. 1 fog: everything outside is further away and has no edges. */
+  fogTo = 0; private fog = 0
   readonly seaward: Place = { x: 0, y: 1, z: -1 }
   constructor(private readonly ctx: Ctx, private readonly mix: Mixer, private readonly rand: Rand) {
     for (const id of [...BEDS, ...TUNES]) { const gain = mix.ac.createGain(), low = mix.ac.createBiquadFilter(); gain.gain.value = 0; low.type = 'lowpass'; low.Q.value = .4; low.frequency.value = 3000; low.connect(gain).connect(mix.bus[id.startsWith('music') ? 'music' : 'place']); this.lines.set(id, { gain, low, src: null, was: -1, hz: 0, base: 0 }) }
@@ -38,12 +40,12 @@ export class Air {
   private out(d: number): Place { const { x, z } = this.seaward, a = (this.rand() - .5) * .5; return { x: this.mix.at.x + (x * Math.cos(a) - z * Math.sin(a)) * d, y: 1, z: this.mix.at.z + (x * Math.sin(a) + z * Math.cos(a)) * d } }
   /** hurt is 0 well .. 1 nearly gone. alone when one of them is left. */
   frame(dt: number, o: { playing: boolean; room: Room; tide: boolean; danger: number; hurt: number; alone: boolean }) {
-    this.hush += (this.hushTo - this.hush) * Math.min(1, dt * (this.hushTo > this.hush ? 2.2 : 5)); this.lamp += (this.lampTo - this.lamp) * Math.min(1, dt * 1.6); this.danger += (o.danger - this.danger) * Math.min(1, dt * (o.danger > this.danger ? .7 : .22))
+    this.hush += (this.hushTo - this.hush) * Math.min(1, dt * (this.hushTo > this.hush ? 2.2 : 5)); this.lamp += (this.lampTo - this.lamp) * Math.min(1, dt * 1.6); this.fog += (this.fogTo - this.fog) * Math.min(1, dt * .5); this.danger += (o.danger - this.danger) * Math.min(1, dt * (o.danger > this.danger ? .7 : .22))
     for (const k in this.due) this.due[k] -= dt
     if ((this.wait -= dt) > 0) return; this.wait = .12; if (this.rand() < .05) this.gustTo = this.rand(); this.gust += (this.gustTo - this.gust) * .05
     const { mix } = this, open = (1 - .94 * this.hush) * (o.alone ? .5 : 1), here = HERE[o.room]
     for (const id of BEDS) {
-      let [v, hz] = here[id]; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp
+      let [v, hz] = here[id]; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp; else if (id !== 'boiler' && id !== 'frost') { hz *= 1 - .65 * this.fog; v *= 1 - .3 * this.fog }
       this.set(id, v * open, hz, id === 'lamps' ? .05 : .4)
     }
     if (this.lines.get('lamps')!.src) this.lines.get('lamps')!.src!.playbackRate.setTargetAtTime(.72 + .28 * this.lamp, mix.now, .08)
@@ -51,7 +53,7 @@ export class Air {
     this.set('music.under', (o.playing ? .45 + .55 * s(.05, .6) : .4) * quiet, 420 + 900 * d, .8); this.set('music.near', o.playing ? s(.3, .85) * quiet : 0, 500 + 1500 * d, .8); this.set('music.tread', o.playing ? s(.55, .95) * quiet : 0, 900, .8); this.set('music.thin', o.playing ? o.hurt * o.hurt : 0, 6000, .5)
     if (this.hush > .25) return
     const due = (k: string, a: number, b: number) => { if (this.due[k] > 0) return false; this.due[k] = lerp(a, b, this.rand()); return true }
-    if (due('drip', .5, o.room === 'boiler' ? 6 : 3.4)) mix.play('drip', this.near(2.5, 10, this.rand() * 1.5 - 1)); if (due('buoy', 17, 34)) mix.play('buoy', this.out(70), o.room === 'slip' ? 3 : -2, 1, 0, o.room === 'slip' ? 4000 : 900)
+    if (due('drip', .5, o.room === 'boiler' ? 6 : 3.4)) mix.play('drip', this.near(2.5, 10, this.rand() * 1.5 - 1)); if (due('buoy', 17, 34)) mix.play('buoy', this.out(70), o.room === 'slip' ? 3 : -2, 1, 0, (o.room === 'slip' ? 4000 : 900) * (1 - .7 * this.fog))
     if (due('groan', 13, 38)) mix.play('groan', this.near(8, 18, 4), o.tide ? 2 : 0); if (due('thunder', 45, 110)) mix.play('thunder', this.out(90), 0, 1, 0, o.room === 'slip' ? 2200 : 500)
     if (o.playing && due('swash', o.tide ? 5 : 16, o.tide ? 12 : 30)) mix.play('swash', this.out(o.room === 'slip' ? 9 : 14), o.tide ? 3 : 0, 1, 0, o.room === 'slip' ? 9000 : 1100)
   }

@@ -1,7 +1,7 @@
 // What a bullet meets, and what it did. A miss is dry and has a material. Flesh is a wet slap in the middle, the head a
 // bright bone crack over it, a kill drops the floor away underneath: three places on the scale, so eyes shut still works.
 import type { Surface } from '../../contract.ts'
-import { Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
+import { deal, Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { casing, clack } from './guns.ts'
 import { BONE, splash } from './dead.ts'
 
@@ -39,8 +39,8 @@ export function head(d: Dsp): Wave {
   d.drive(x, 1.6); return d.seal(x, .0001, .04)
 }
 /** It stops. A drop you feel, a gulp of water let go, and no more. */
-export function kill(d: Dsp): Wave {
-  const x = d.buf(.7), drop = d.env(d.sine(.55, glide(d.about(104, .05), 40, .16)), .003, .42); d.drive(drop, 1.9)
+export function kill(d: Dsp, i: number): Wave {
+  const x = d.buf(.7), k = 1 + deal(i, 4) * .12, drop = d.env(d.sine(.55, glide(d.about(104, .03) * k, 40 * k, d.rand(.12, .19))), .003, .42); d.drive(drop, 1.9)
   d.add(x, drop, 1); d.add(x, d.env(d.low(d.white(.2), glide(1300, 240, .12)), .001, .14), .55); d.add(x, d.gain(d.bubbles(.45, t => 90 * Math.exp(-t * 5) + 6, 240, 900, .3), t => Math.exp(-t * 5)), .4, .05)
   return d.seal(x, .0006, .06)
 }
