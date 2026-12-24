@@ -84,6 +84,20 @@ async function hits() {
     return { quality: c.quality, hit: [...seen.hit].sort(), die: [...seen.die].sort(), left: z.alive }
   })
   assert.deepEqual(r, { quality: 'high', hit: ['arm', 'head', 'leg', 'torso'], die: ['blast', 'gun', 'melee', 'pickup'], left: 0 }); console.log('ok  answers every hit and every kill, on high quality')
+
+  // Only what fx throws into the air is drawn, on the frame of the click and one step later.
+  const flash = await page.evaluate(() => {
+    const s = __shift, c = s.ctx, r = c.renderer, V = c.player.position.constructor, air = c.scene.getObjectByName('fx:particles'); s.start(3); s.run(0.2); s.draw(0)
+    const lit = () => {
+      const target = c.fx.target.clone(), size = 64, half = new Uint16Array(size * size * 4); target.setSize(size, size)
+      r.setRenderTarget(target); r.setClearColor(0, 0); r.clear(); r.render(air, c.camera); r.readRenderTargetPixels(target, 0, 0, size, size, half); r.setRenderTarget(null); target.dispose()
+      let n = 0; for (let i = 0; i < half.length; i += 4) if (half[i] > 0x3c00) n++; return n // brighter than 1
+    }
+    const before = lit(), eye = c.player.eye(new V()), dir = c.player.look(new V()), muzzle = eye.clone().addScaledVector(dir, 0.6)
+    c.bus.emit('weapon:fire', { weapon: 'carbine', origin: eye, dir, muzzle }); s.draw(0); const click = lit()
+    s.run(1 / 60); s.draw(0); return { before, click, next: lit() }
+  })
+  assert.ok(flash.before === 0 && flash.click > 12 && flash.click > flash.next * 0.7, `points of the muzzle flash, before, at and after the click: ${JSON.stringify(flash)}`); console.log('ok  shows the flash on the frame of the click')
   await page.close()
 }
 

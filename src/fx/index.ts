@@ -22,8 +22,8 @@ const TAU = Math.PI * 2
 const grain = (o: Partial<Grain>): Readonly<Grain> => ({ ...GRAIN, ...o })
 // One table for everything that flies. Metres, seconds, linear colour.
 const G = {
-  flash: grain({ life: 0.05, size: 0.07, grow: 0.13, r: 11, g: 6.4, b: 2.5, glow: 1, fall: 0, tile: TILE.flash, soft: 0 }),
-  flashB: grain({ life: 0.045, size: 0.09, grow: 0.15, r: 7, g: 3.6, b: 1.3, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
+  flash: grain({ life: 0.05, size: 0.12, grow: 0.14, r: 11, g: 6.4, b: 2.5, glow: 1, fall: 0, tile: TILE.flash, soft: 0 }),
+  flashB: grain({ life: 0.045, size: 0.138, grow: 0.159, r: 7, g: 3.6, b: 1.3, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
   glow: grain({ life: 0.07, size: 0.13, grow: 0.2, r: 0.9, g: 0.48, b: 0.18, glow: 1, fall: 0, tile: TILE.glow, soft: 0 }),
   tracer: grain({ life: 0.3, size: 0.009, grow: 0.012, r: 6, g: 4, b: 1.8, a: 0.9, glow: 1, fall: 0, drag: 0, tile: TILE.streak, stretch: 0.016, soft: 0 }),
   gunsmoke: grain({ life: 0.9, size: 0.03, grow: 0.26, r: 0.8, g: 0.82, b: 0.85, a: 0.16, fall: -0.5, drag: 5, tile: TILE.puff, spin: 0.8, soft: 0.15 }),

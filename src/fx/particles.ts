@@ -66,17 +66,20 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       if(i5.y>.5){at=viewMatrix*vec4(p+vec3(c.x,.004,c.y)*size,1.);}
       else{
         at=viewMatrix*vec4(p,1.);
-        vec3 w=(viewMatrix*vec4(v,0.)).xyz;
-        // Seen from the front a streak is a dot, so it is measured the way the eye sees it.
-        vec2 way=w.xy-at.xy/min(at.z,-.05)*w.z;float len=length(way)*i4.z;
-        if(i4.z>0.&&len>size*.25){vec2 d=normalize(way);at.xy+=d*c.y*(size+len*.5)+vec2(-d.y,d.x)*c.x*size;}
+        // A streak lies in space, half before the point and half behind it, but never behind the place where it began. Seen from
+        // the front it is a dot, so its length is measured the way the eye sees it.
+        vec3 w=(viewMatrix*vec4(v,0.)).xyz,tail=at.xyz-w*min(i4.z*.5,age),head=at.xyz+w*i4.z*.5;
+        if(tail.z>-.05)tail+=(head-tail)*clamp((-.05-tail.z)/min(head.z-tail.z,-1e-4),0.,1.);
+        if(head.z>-.05)head+=(tail-head)*clamp((-.05-head.z)/min(tail.z-head.z,-1e-4),0.,1.);
+        vec2 way=tail.xy/min(tail.z,-.05)-head.xy/min(head.z,-.05);
+        if(i4.z>0.&&length(way)*-at.z>size*.25){vec2 d=normalize(way);at.xyz=mix(tail,head,c.y*.5+.5);at.xy+=d*c.y*size+vec2(-d.y,d.x)*c.x*size;}
         else{float s=sin(angle),o=cos(angle);at.xy+=vec2(c.x*o-c.y*s,c.x*s+c.y*o)*size;}
       }
       gl_Position=projectionMatrix*at;vFogDepth=-at.z;
       vUv=c*.5+.5;vTile=vec2(mod(i4.x,${TILES}.),floor(i4.x/${TILES}.));vGlow=i5.x;vColor=i2;
       vOld=smoothstep(.2,1.,t)*.7;
-      // In fast, out slowly. Close to the eye big ones would fill the picture, so they go.
-      vColor.a*=smoothstep(0.,max(i5.z,.0001),t)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
+      // In fast, or at once: a flash belongs to the frame of the click, when its age is 0. Out slowly. Close to the eye big ones would fill the picture, so they go.
+      vColor.a*=(i5.z>0.?smoothstep(0.,i5.z,t):1.)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
     }`,
     fragmentShader: `
     uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;
