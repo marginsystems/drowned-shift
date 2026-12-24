@@ -41,10 +41,10 @@ function place(ctx: Ctx, look: Look, spot: Spot): Place {
   for (let x = ends[0] + 0.5; x < ends[1]; x += 1.6) { const up = Math.min(ceiling, rail + 2.4) - rail - 0.16; if (up > 0.02) { k.box('steel', 0.05, up, 0.05, { at: [x, rail + 0.16 + up / 2, 0] }); k.box('steel', 0.16, 0.02, 0.16, { at: [x, rail + 0.18, 0] }) } }
   for (const s of [0, 1]) {
     const x = ends[s], way = s ? -1 : 1
-    k.box('steel', 0.05, 0.95, 0.9, { at: [x + way * 0.03, rail - 0.3, 0], shade: 0.35, color: 0x222222 })
+    k.box('plain', 0.05, 0.95, 0.9, { at: [x + way * 0.03, rail - 0.3, 0], color: 0x050505 })
     for (const z of [-0.45, 0.45]) k.box('paint', 0.1, 1.05, 0.06, { at: [x + way * 0.05, rail - 0.3, z], color: yellow, shade: 0.7 })
     k.box('paint', 0.1, 0.06, 0.96, { at: [x + way * 0.05, rail + 0.24, 0], color: yellow, shade: 0.7 })
-    for (let i = 0; i < 7; i++) k.box('steel', 0.006, 0.86, 0.115, { at: [x + way * (0.08 + (i % 2) * 0.008), rail - 0.32, (i - 3) * 0.12], rot: [0, 0, jitter(i + s) * 0.03], color: 0x4b3f2e, shade: 0.7 })
+    for (let i = 0; i < 7; i++) k.box('plain', 0.006, 0.86, 0.115, { at: [x + way * (0.08 + (i % 2) * 0.008), rail - 0.32, (i - 3) * 0.12], rot: [0, 0, jitter(i + s) * 0.03], color: 0x2c2620, rough: 0.7 })
   }
   // The hatch: an angle-iron frame let into the floor, painted against stumbling.
   const hw = hatch.w / 2 + 0.05, hd = hatch.d / 2 + 0.05
@@ -63,14 +63,14 @@ function place(ctx: Ctx, look: Look, spot: Spot): Place {
     letters(g, 'Salvage', w / 2, h / 2 + 28, { size: 57, weight: 0.2, align: 'center', hand: 0.8 })
   })
   k.box('steel', 0.76, 0.2, 0.012, { at: [cradle.x, cradle.y - 0.17, crate.d / 2 + 0.035], shade: 0.6 }).add('sign', picture(0.74, 0.185, pic), { at: [cradle.x, cradle.y - 0.17, crate.d / 2 + 0.0425] })
-  root.add(k.mesh(look.mats, `crane:${spot.id}`))
+  root.add(k.mesh(look, `crane:${spot.id}`))
   // While the crane is somewhere else, a plate is bolted over the hatch.
   const c = new Kit(); c.box('steel', hatch.w + 0.02, 0.014, hatch.d + 0.02, { at: [hatch.x, 0.028, 0] }); for (const s of [-1, 1]) c.box('steel', hatch.w + 0.1, 0.02, 0.05, { at: [hatch.x, 0.045, s * 0.25], shade: 0.8 }).bolt(hatch.x + s * 0.62, 0.05, 0.25, 0.014, { rot: [0, 0, 0] }).bolt(hatch.x + s * 0.62, 0.05, -0.25, 0.014, { rot: [0, 0, 0] })
-  const cover = c.mesh(look.mats, 'hatch-cover'); root.add(cover); show(ctx, root)
+  const cover = c.mesh(look, 'hatch-cover'); root.add(cover); show(look, root)
   return { spot, root, cover, rail, ends }
 }
 
-function hoist(look: Look): THREE.Group {
+function hoist(look: Look): THREE.Object3D {
   const k = new Kit(), red = 0x9c3423
   // A trolley with four wheels on the lower flange, the motor on one side, the gearbox and brake on the other.
   for (const x of [-0.17, 0.17]) for (const z of [-1, 1]) { k.add('steel', lathe([[0, -0.014], [0.05, -0.014], [0.05, -0.014], [0.042, 0.012], [0, 0.012]], 16), { at: [x, 0.058, z * 0.04], rot: [z * Math.PI / 2, 0, 0] }); k.box('steel', 0.03, 0.22, 0.012, { at: [x, -0.04, z * 0.075] }) }
@@ -84,64 +84,64 @@ function hoist(look: Look): THREE.Group {
   // The lamp on its bracket, and the cable of the push buttons.
   k.box('steel', 0.03, 0.14, 0.03, { at: [-0.44, -0.33, 0] }).box('steel', 0.1, 0.02, 0.03, { at: [-0.4, -0.27, 0] }).add('steel', lathe([[0.03, 0.03], [0.055, 0.02], [0.055, 0], [0.03, 0]], 16), { at: [-0.44, -0.41, 0] })
   const cable: V3[] = [[0.02, -0.4, 0.12], [0.03, -0.7, 0.24], [0.05, -1.1, 0.27], [0.05, -1.42, 0.27]]
-  k.add('steel', pipe(cable, 0.007, 6), { color: 0x15150f }).box('paint', 0.06, 0.19, 0.05, { at: [0.05, -1.5, 0.27], color: 0xc7982b, bevel: 0.01 })
+  k.add('plain', pipe(cable, 0.007, 6), { color: 0x15150f, rough: 0.6 }).box('paint', 0.06, 0.19, 0.05, { at: [0.05, -1.5, 0.27], color: 0xc7982b, bevel: 0.01 })
   for (const [y, c] of [[0.04, 0x2c6b3a], [-0.03, 0x8f2f1f]] as const) k.rod('paint', 0.014, 0.014, { at: [0.05, -1.5 + y, 0.3], rot: [Math.PI / 2, 0, 0], color: c })
-  return k.mesh(look.mats, 'hoist')
+  return k.mesh(look, 'hoist')
 }
 
 /** The crate without its lid, its foot at the origin. */
-function crateBody(look: Look): THREE.Group {
+function crateBody(look: Look): THREE.Object3D {
   const { w, h, d } = CRANE.crate, k = new Kit(), t = 0.022, tone = 0xb9b3a0
   for (let i = 0; i < 4; i++) {
     const y = (i + 0.5) * h / 4
-    for (const s of [-1, 1]) { k.box('wood', w, h / 4 - 0.006, t, { at: [0, y, s * (d / 2 - t / 2)], plank: i * 2 + s, color: tone, shade: 0.8 + noise(i + s) * 0.3 }); k.box('wood', t, h / 4 - 0.006, d - t * 2, { at: [s * (w / 2 - t / 2), y, 0], plank: i + 4, color: tone, shade: 0.75 + noise(i * s) * 0.3 }) }
-    k.box('wood', w - t * 2, t, d / 4 - 0.004, { at: [0, t / 2 + 0.02, (i - 1.5) * d / 4], plank: i + 2, color: tone, shade: 0.35 })
+    for (const s of [-1, 1]) { k.box('wet', w, h / 4 - 0.006, t, { at: [0, y, s * (d / 2 - t / 2)], plank: i * 2 + s, color: tone, shade: 0.8 + noise(i + s) * 0.3 }); k.box('wet', t, h / 4 - 0.006, d - t * 2, { at: [s * (w / 2 - t / 2), y, 0], plank: i + 4, color: tone, shade: 0.75 + noise(i * s) * 0.3 }) }
+    k.box('wet', w - t * 2, t, d / 4 - 0.004, { at: [0, t / 2 + 0.02, (i - 1.5) * d / 4], plank: i + 2, color: tone, shade: 0.35 })
   }
-  for (const s of [-1, 1]) for (const z of [-1, 1]) { k.box('wood', 0.09, h, 0.02, { at: [s * (w / 2 - 0.05), h / 2, z * (d / 2 + 0.01)], plank: 5, color: tone, shade: 0.9 }); for (const y of [0.05, h / 2, h - 0.05]) k.bolt(s * (w / 2 - 0.05), y, z * (d / 2 + 0.02), 0.007, { rot: [z * Math.PI / 2, 0, 0] }) }
+  for (const s of [-1, 1]) for (const z of [-1, 1]) { k.box('wet', 0.09, h, 0.02, { at: [s * (w / 2 - 0.05), h / 2, z * (d / 2 + 0.01)], plank: 5, color: tone, shade: 0.9 }); for (const y of [0.05, h / 2, h - 0.05]) k.bolt(s * (w / 2 - 0.05), y, z * (d / 2 + 0.02), 0.007, { rot: [z * Math.PI / 2, 0, 0] }) }
   // Two steel straps with rings: the chains of the spreader hang in them.
   for (const s of [-1, 1]) { k.box('steel', 0.005, h * 0.8, 0.06, { at: [s * (w / 2 + 0.003), h * 0.55, 0] }).add('steel', pipe([[0, 0.03, 0], [0, 0, 0.03], [0, -0.03, 0], [0, 0, -0.03]], 0.006, 6, 14, true), { at: [s * (w / 2 + 0.03), h - 0.07, 0] }) }
   const mark = look.sheet.picture('crate', 512, 160, (g, W, H) => { g.strokeStyle = '#241d16'; letters(g, 'Drowned Shift', W / 2, 78, { size: 50, weight: 0.17, align: 'center', cap: 'butt', fit: W - 30 }); letters(g, '1961 · lost at sea', W / 2, 132, { size: 29, weight: 0.15, align: 'center', cap: 'butt' }); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 240; i++) { g.globalAlpha = noise(i) * 0.8; g.fillRect(noise(i * 2) * W, noise(i * 3) * H, 3 + noise(i * 5) * 22, 1 + noise(i * 7) * 2) } })
   k.add('decal', picture(0.74, 0.23, mark), { at: [0, h / 2, d / 2 + 0.002] })
   // Weed that came up with it.
-  for (let i = 0; i < 9; i++) { const side = i % 3, x = side === 2 ? w / 2 + 0.012 : jitter(i * 3.3) * w * 0.45, l = 0.2 + noise(i * 5) * 0.45, front = side === 1 ? -1 : 1, pts: V3[] = []; for (let j = 0; j < 5; j++) { const u = j / 4; pts.push(side === 2 ? [x + 0.008 + Math.sin(u * 5 + i) * 0.006, h + 0.01 - u * l, jitter(i) * 0.2 + Math.sin(u * 4) * 0.03] : [x + Math.sin(u * 4 + i) * 0.03, h + 0.01 - u * l, front * (d / 2 + 0.028 + Math.sin(u * 5) * 0.006)]) } k.add('paint', pipe(pts, 0.011, 4), { color: i % 2 ? 0x24301a : 0x3a3a18, scale: [1, 1, 1] }) }
-  return k.mesh(look.mats, 'crate')
+  for (let i = 0; i < 9; i++) { const side = i % 3, x = side === 2 ? w / 2 + 0.012 : jitter(i * 3.3) * w * 0.45, l = 0.2 + noise(i * 5) * 0.45, front = side === 1 ? -1 : 1, pts: V3[] = []; for (let j = 0; j < 5; j++) { const u = j / 4; pts.push(side === 2 ? [x + 0.008 + Math.sin(u * 5 + i) * 0.006, h + 0.01 - u * l, jitter(i) * 0.2 + Math.sin(u * 4) * 0.03] : [x + Math.sin(u * 4 + i) * 0.03, h + 0.01 - u * l, front * (d / 2 + 0.028 + Math.sin(u * 5) * 0.006)]) } k.add('plain', pipe(pts, 0.011, 4), { color: i % 2 ? 0x24301a : 0x3a3a18, rough: 0.28 }) }
+  return k.mesh(look, 'crate')
 }
 /** Its hinge is along its back edge, at the origin. */
-function crateLid(look: Look): THREE.Group {
+function crateLid(look: Look): THREE.Object3D {
   const { w, d } = CRANE.crate, k = new Kit(), tone = 0xb9b3a0
-  for (let i = 0; i < 4; i++) k.box('wood', w + 0.02, 0.022, d / 4 - 0.004, { at: [0, 0.011, (i + 0.5) * d / 4], plank: i * 2 + 1, color: tone, shade: 0.85 + noise(i) * 0.25 })
-  for (const s of [-1, 1]) k.box('wood', 0.08, 0.02, d - 0.02, { at: [s * (w / 2 - 0.12), 0.032, d / 2], plank: 6, color: tone })
-  return k.mesh(look.mats, 'crate-lid')
+  for (let i = 0; i < 4; i++) k.box('wet', w + 0.02, 0.022, d / 4 - 0.004, { at: [0, 0.011, (i + 0.5) * d / 4], plank: i * 2 + 1, color: tone, shade: 0.85 + noise(i) * 0.25 })
+  for (const s of [-1, 1]) k.box('wet', 0.08, 0.02, d - 0.02, { at: [s * (w / 2 - 0.12), 0.032, d / 2], plank: 6, color: tone })
+  return k.mesh(look, 'crate-lid')
 }
 /** What is left of somebody from 1961: bowed over the edge, hair in the face, one arm out. A first shape. */
-function drownedOne(look: Look): THREE.Group {
+function drownedOne(look: Look): THREE.Object3D {
   const k = new Kit(), skin = 0x5f6d62, coat = 0x4c4524
-  k.add('paint', lathe([[0, -0.13], [0.055, -0.12], [0.075, -0.06], [0.098, 0.02], [0.1, 0.07], [0.07, 0.13], [0, 0.15]], 16), { at: [0, 0.36, 0.1], rot: [0.62, 0, 0.32], scale: [0.86, 1, 1.02], color: skin })
-  for (const s of [-1, 1]) k.add('paint', lathe([[0, -0.006], [0.02, 0], [0.024, 0.006]], 10), { at: [s * 0.036 - 0.03, 0.34, 0.2], rot: [1.9, 0, 0], color: 0x050707 })
-  k.add('paint', lathe([[0, -0.3], [0.17, -0.28], [0.24, -0.1], [0.23, 0.06], [0.1, 0.17], [0, 0.18]], 18), { at: [0, 0.12, -0.03], rot: [0.35, 0, 0], scale: [1.15, 1, 0.75], color: coat })
-  k.add('paint', pipe([[0.2, 0.2, 0], [0.3, 0.2, 0.18], [0.33, 0.06, 0.34], [0.31, -0.14, 0.38]], 0.043, 10), { color: coat }).add('paint', pipe([[0.312, -0.1, 0.38], [0.305, -0.2, 0.385], [0.3, -0.25, 0.39]], 0.03, 8), { color: skin })
-  for (let i = 0; i < 4; i++) k.add('paint', pipe([[0.275 + i * 0.017, -0.24, 0.395], [0.272 + i * 0.018, -0.3, 0.4], [0.274 + i * 0.017, -0.335 - noise(i) * 0.02, 0.39]], 0.0085, 6), { color: skin })
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; k.add('paint', pipe([[Math.cos(a) * 0.05 - 0.03, 0.5, 0.14 + Math.sin(a) * 0.05], [Math.cos(a) * 0.1 - 0.03, 0.42, 0.17 + Math.sin(a) * 0.1], [Math.cos(a) * 0.105 - 0.03, 0.26 - noise(i) * 0.08, 0.2 + Math.sin(a) * 0.1]], 0.009, 4), { color: i % 3 ? 0x0f1410 : 0x2a3216 }) }
-  return k.mesh(look.mats, 'drowned')
+  k.add('plain', lathe([[0, -0.13], [0.055, -0.12], [0.075, -0.06], [0.098, 0.02], [0.1, 0.07], [0.07, 0.13], [0, 0.15]], 16), { at: [0, 0.36, 0.1], rot: [0.62, 0, 0.32], scale: [0.86, 1, 1.02], color: skin, rough: 0.36 })
+  for (const s of [-1, 1]) k.add('plain', lathe([[0, -0.006], [0.02, 0], [0.024, 0.006]], 10), { at: [s * 0.036 - 0.03, 0.34, 0.2], rot: [1.9, 0, 0], color: 0x050707, rough: 0.2 })
+  k.add('plain', lathe([[0, -0.3], [0.17, -0.28], [0.24, -0.1], [0.23, 0.06], [0.1, 0.17], [0, 0.18]], 18), { at: [0, 0.12, -0.03], rot: [0.35, 0, 0], scale: [1.15, 1, 0.75], color: coat, rough: 0.5 })
+  k.add('plain', pipe([[0.2, 0.2, 0], [0.3, 0.2, 0.18], [0.33, 0.06, 0.34], [0.31, -0.14, 0.38]], 0.043, 10), { color: coat, rough: 0.5 }).add('plain', pipe([[0.312, -0.1, 0.38], [0.305, -0.2, 0.385], [0.3, -0.25, 0.39]], 0.03, 8), { color: skin, rough: 0.36 })
+  for (let i = 0; i < 4; i++) k.add('plain', pipe([[0.275 + i * 0.017, -0.24, 0.395], [0.272 + i * 0.018, -0.3, 0.4], [0.274 + i * 0.017, -0.335 - noise(i) * 0.02, 0.39]], 0.0085, 6), { color: skin, rough: 0.36 })
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; k.add('plain', pipe([[Math.cos(a) * 0.05 - 0.03, 0.5, 0.14 + Math.sin(a) * 0.05], [Math.cos(a) * 0.1 - 0.03, 0.42, 0.17 + Math.sin(a) * 0.1], [Math.cos(a) * 0.105 - 0.03, 0.26 - noise(i) * 0.08, 0.2 + Math.sin(a) * 0.1]], 0.009, 4), { color: i % 3 ? 0x0f1410 : 0x2a3216, rough: 0.3 }) }
+  return k.mesh(look, 'drowned')
 }
 
 export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   if (!ctx.world.crates.length) return null
   const { hatch, crate: C } = CRANE, places = ctx.world.crates.map(s => place(ctx, look, s)), root = new THREE.Group(), v = new THREE.Vector3(), w = new THREE.Vector3(), down = new THREE.Vector3(0, -0.4, 0)
   root.name = 'crane'
-  const machine = hoist(look), body = crateBody(look), lid = crateLid(look), flaps = [-1, 1].map(s => { const k = new Kit(); k.box('steel', hatch.w / 2 - 0.004, 0.012, hatch.d, { at: [-s * hatch.w / 4, 0, 0] }).box('steel', 0.03, 0.03, hatch.d - 0.1, { at: [-s * (hatch.w / 2 - 0.1), -0.02, 0], shade: 0.6 }); for (const z of [-0.3, 0.3]) k.rod('steel', 0.014, 0.12, { at: [0, 0.004, z], rot: [Math.PI / 2, 0, 0] }); const g = k.mesh(look.mats, 'flap'); g.position.set(hatch.x + s * hatch.w / 2, 0.03, 0); return g })
+  const machine = hoist(look), body = crateBody(look), lid = crateLid(look), flaps = [-1, 1].map(s => { const k = new Kit(); k.box('steel', hatch.w / 2 - 0.004, 0.012, hatch.d, { at: [-s * hatch.w / 4, 0, 0] }).box('steel', 0.03, 0.03, hatch.d - 0.1, { at: [-s * (hatch.w / 2 - 0.1), -0.02, 0], shade: 0.6 }); for (const z of [-0.3, 0.3]) k.rod('steel', 0.014, 0.12, { at: [0, 0.004, z], rot: [Math.PI / 2, 0, 0] }); const g = k.mesh(look, 'flap'); g.position.set(hatch.x + s * hatch.w / 2, 0.03, 0); return g })
   // The hook with its block, and a spreader that keeps the chains clear of the lid.
   const hook = new Kit(), S = CRANE.spread, H = CRANE.hook
   hook.add('steel', lathe([[0, 0.02], [0.05, 0.02], [0.062, 0], [0.062, -0.07], [0.03, -0.1], [0, -0.1]], 16), { at: [0, H, 0], color: 0xc7982b }).add('steel', pipe([[0, H - 0.09, 0], [0, H - 0.13, 0], [0.036, H - 0.17, 0], [0.03, H - 0.22, 0], [-0.012, H - 0.235, 0], [-0.042, H - 0.2, 0], [-0.04, H - 0.175, 0]], 0.012, 8))
   const spreader = new Kit(); spreader.box('steel', C.w + 0.1, 0.05, 0.05, { at: [0, 0, 0] }).add('steel', pipe([[0, -0.0, 0.034], [0, 0.034, 0], [0, 0, -0.034], [0, -0.034, 0]], 0.009, 6, 16, true), { at: [0, 0.04, 0], rot: [0, Math.PI / 2, 0] })
   for (const s of [-1, 1]) for (let i = 0; i < 17; i++) spreader.add('steel', box(i % 2 ? 0.008 : 0.024, 0.05, i % 2 ? 0.024 : 0.008, 0.003), { at: [s * (C.w / 2 + 0.03), -0.03 - i * 0.0455, 0] })
-  const hookMesh = hook.mesh(look.mats, 'hook'), bar = spreader.mesh(look.mats, 'spreader')
+  const hookMesh = hook.mesh(look, 'hook'), bar = spreader.mesh(look, 'spreader')
   const load = new THREE.Group(); lid.position.set(0, C.h, -C.d / 2); bar.position.y = C.h + S - 0.0; load.add(body, lid, bar); root.add(machine, hookMesh, load, ...flaps)
   const one = drownedOne(look); one.position.set(0, C.h * 0.35, 0.02); one.visible = false; load.add(one)
   const holder = new THREE.Group(); load.add(holder)
   // The chain. Every second link is turned by a quarter.
   const linkKit = new Kit(); linkKit.add('steel', pipe([[0, 0.03, 0], [0.0135, 0.016, 0], [0.0135, -0.016, 0], [0, -0.03, 0], [-0.0135, -0.016, 0], [-0.0135, 0.016, 0]], 0.0052, 5, 12, true), { shade: 0.9 })
-  const MOST = 110, PITCH = 0.046, chain = new THREE.InstancedMesh(linkKit.geometry('steel')!, look.mats.steel, MOST); chain.castShadow = true; chain.frustumCulled = false; chain.name = 'crane:chain'; root.add(chain)
+  const MOST = 110, PITCH = 0.046, chain = new THREE.InstancedMesh(linkKit.geometry(), look.own('chain'), MOST); chain.castShadow = true; chain.frustumCulled = false; chain.name = 'crane:chain'; root.add(chain)
   // The sea under the floor: black, and it moves.
   const NX = 16, NZ = 12, sea = new THREE.PlaneGeometry(hatch.w, hatch.d, NX, NZ); sea.rotateX(-Math.PI / 2)
   const seaPos = sea.getAttribute('position') as THREE.BufferAttribute, seaNor = sea.getAttribute('normal') as THREE.BufferAttribute
@@ -149,15 +149,16 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   const water = new THREE.Mesh(sea, seaMat); water.position.set(hatch.x, 0.012, 0); water.receiveShadow = true; water.name = 'crane:sea'; root.add(water)
   // The lamp: seen from the other end of the hall, in the fog too.
   const lampKit = new Kit(); lampKit.add('glow', lathe([[0, -0.09], [0.03, -0.085], [0.042, -0.05], [0.042, 0]], 14), { color: new THREE.Color(7, 2.6, 0.5) })
-  const lamp = lampKit.mesh(look.mats, 'crane-lamp'); lamp.position.set(-0.44, -0.41, 0); machine.add(lamp)
+  const lamp = lampKit.mesh(look, 'crane-lamp'); lamp.position.set(-0.44, -0.41, 0); machine.add(lamp)
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: spot(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 })); halo.scale.setScalar(1.1); halo.position.copy(lamp.position); halo.position.y -= 0.05; machine.add(halo)
   const light = new THREE.PointLight(0xffb060, 0, 7, 1.8); light.name = 'crane:light'; root.add(light)
   // Everything that can turn over in the crate.
-  const goods = new Map<WeaponId, THREE.Object3D>(), order: WeaponId[] = []
+  const goods = new Map<WeaponId, THREE.Object3D>(), order: WeaponId[] = []; let late = false
   for (const s of Object.values(ctx.weapons.stats)) if (s.crateOdds > 0) add(s.id)
+  late = true
   /** A weapon without a model yet is left out, and tried again when rules names it. */
-  function add(id: WeaponId) { const g = hang(ctx, id, 0.92); if (g) { g.object.visible = false; holder.add(g.object); goods.set(id, g.object); order.push(id) } }
-  ctx.scene.add(root); ctx.world.light(root)
+  function add(id: WeaponId) { const g = hang(ctx, id, 0.92); if (g) { g.object.visible = false; holder.add(g.object); goods.set(id, g.object); order.push(id); if (late) ctx.world.light(g.object) } }
+  look.root.add(root)
 
   let here = places[0], next: Place | null = null, stage: Stage = 'idle', since = 0, long = 0, prize: WeaponId | null = null, face: WeaponId | null = null, bad = false
   let s = 0, s0 = 0, open = 0, open0 = 0, drive = 0, drive0 = 0, swing = 0, swing0 = 0, turn = 0, tilt = 0, tilt0 = 0, tiltV = 0, vx = 0, drip = 0, stir = 0, wet = 0, handed = false

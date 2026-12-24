@@ -70,8 +70,7 @@ function lightHung(o: THREE.Object3D, at: THREE.Vector3, l: Lamp) {
       let n = own.get(old); if (n || !(old as THREE.MeshStandardMaterial).isMeshStandardMaterial) return n ?? old
       n = old.clone(); const before = old.onBeforeCompile, key = old.customProgramCacheKey(), place = { value: at }
       n.onBeforeCompile = function (shader, r) {
-        before.call(this, shader, r); lampLit(shader); shader.uniforms.lampAt = place
-        shader.vertexShader = shader.vertexShader.replace('attribute vec4 lamp; attribute vec3 lampColor;', 'uniform vec3 lampAt;').replace('vLamp = vec4( mat3( modelViewMatrix ) * lamp.xyz, lamp.w ); vLampColor = lampColor;', `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, ${l.power.toFixed(2)} ); vLampColor = vec3( ${tint} );`)
+        before.call(this, shader, r); lampLit(shader, { power: l.power, tint }); shader.uniforms.lampAt = place
       }
       n.customProgramCacheKey = () => `hung${l.power}${tint}|${key}`; own.set(old, n); return n
     }
@@ -98,9 +97,9 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     board.add('steel', pipe([[0, h / 2 + 0.1, 0], [0, h / 2 + 0.17, 0.09], [0, h / 2 + 0.2, 0.2], [0, h / 2 + 0.17, 0.28]], 0.009, 8), {}).add('steel', lathe([[0, 0], [0.04, 0], [0.04, 0.012], [0, 0.012]], 14), { at: [0, h / 2 + 0.1, 0.0], rot: [Math.PI / 2, 0, 0] })
     board.add('paint', lathe([[0, 0.05], [0.022, 0.048], [0.03, 0.03], [0.1, -0.03], [0.104, -0.036]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0x35544d, rust: 0.2 }).add('paint', lathe([[0.104, -0.036], [0.098, -0.03], [0.028, 0.026], [0, 0.03]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0xe9e2cc, rust: 0.1 })
     board.add('glow', lathe([[0, -0.032], [0.016, -0.026], [0.022, -0.01], [0.012, 0.014], [0, 0.016]], 10), { at: [0, h / 2 + 0.13, 0.288], rot: [0.35, 0, 0], color: new THREE.Color(5, 3.4, 1.7) })
-    const lamp = { at: [0, h / 2 + 0.1, 0.3] as const, color: 0xffbd73, power: 1.5 }, group = board.mesh(look.mats, `wall:${spot.id}`, lamp); group.position.set(0, y, z); root.add(group)
+    const lamp = { at: [0, h / 2 + 0.1, 0.3] as const, color: 0xffbd73, power: 1.5 }, group = board.mesh(look, `wall:${spot.id}`, lamp); group.position.set(0, y, z); root.add(group)
     if (hung) { hung.object.position.set(0, y + 0.02, z + 0.1); hung.object.rotation.z = 0.03; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
-    show(ctx, root)
+    show(look, root)
   }
   return { missing, reset() {}, step() {}, frame() {} }
 }

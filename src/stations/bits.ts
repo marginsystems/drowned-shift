@@ -27,7 +27,6 @@ export function createBits(ctx: Ctx): Bits {
   const color = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3()
   for (let i = 0; i < MOST; i++) mesh.setColorAt(i, color.set(0xffffff))
   let next = 0, seed = 0, alive = 0
-  ctx.scene.add(mesh)
   return {
     mesh,
     burst(kind, n, at, dir, spread, floor, area = 0.05) {

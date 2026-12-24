@@ -1,0 +1,42 @@
+// Every rigid piece of the part in one draw call. A piece stays an ordinary object in the scene graph, so that whoever moves
+// it moves an object. Once per frame its place is copied into the batch.
+import * as THREE from 'three'
+
+export interface Piece { o: THREE.Object3D; g: THREE.BufferGeometry; id: number; seen: boolean; at: THREE.Matrix4 }
+
+export class Batch {
+  mesh: THREE.BatchedMesh | null = null
+  private readonly pieces: Piece[] = []
+  get placed(): readonly Readonly<Piece>[] { return this.pieces }
+  constructor(private readonly material: THREE.Material, private readonly name: string, private readonly casts: boolean) {}
+  /** From now on `o` is drawn as `g`. The same shape may be used by many. Only before seal(). */
+  add(o: THREE.Object3D, g: THREE.BufferGeometry) {
+    if (this.mesh) throw new Error(`stations: ${o.name} came too late for ${this.name}`)
+    this.pieces.push({ o, g, id: -1, seen: true, at: new THREE.Matrix4() })
+  }
+  /** Copies all shapes to one place. They are not needed after this. */
+  seal(root: THREE.Object3D) {
+    const shapes = new Map<THREE.BufferGeometry, number>(); let points = 0, corners = 0
+    for (const { g } of this.pieces) if (!shapes.has(g)) { shapes.set(g, -1); points += g.getAttribute('position').count; corners += g.index!.count }
+    if (!shapes.size) return
+    const mesh = this.mesh = new THREE.BatchedMesh(this.pieces.length, points, corners, this.material)
+    mesh.name = this.name; mesh.castShadow = this.casts; mesh.receiveShadow = true
+    // Pieces move, so each is tested against the camera, and never the whole.
+    mesh.frustumCulled = false; mesh.perObjectFrustumCulled = true
+    for (const p of this.pieces) {
+      let shape = shapes.get(p.g)!; if (shape < 0) shapes.set(p.g, (shape = mesh.addGeometry(p.g)))
+      p.id = mesh.addInstance(shape)
+    }
+    for (const g of shapes.keys()) g.dispose()
+    root.add(mesh); this.sync(root, true)
+  }
+  /** Follows the objects. The matrices below root must be up to date. */
+  sync(root: THREE.Object3D, all = false) {
+    const mesh = this.mesh; if (!mesh) return
+    for (const p of this.pieces) {
+      let seen = true; for (let o: THREE.Object3D | null = p.o; o && o !== root; o = o.parent) if (!o.visible) { seen = false; break }
+      if (seen !== p.seen) { p.seen = seen; mesh.setVisibleAt(p.id, seen) }
+      if (all || (seen && !p.at.equals(p.o.matrixWorld))) { p.at.copy(p.o.matrixWorld); mesh.setMatrixAt(p.id, p.at) }
+    }
+  }
+}

@@ -1,6 +1,7 @@
-// Six materials for the whole part, and one drawn sheet with every sign, tag and label on it.
+// One material for the whole part, whatever a shape is made of, and one drawn sheet with every sign, tag and label on it.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
+import { Batch } from './batch.ts'
 import type { Mat } from './build.ts'
 
 /** A rectangle of the sheet, in uv. */
@@ -38,56 +39,100 @@ export class Sheet {
   }
 }
 
+/** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8 }
+
+const SURFACE = /* glsl */`
+  int kind = int( vKind + .5 );
+  vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st );
+  vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
+  float rough = 1., metal = 0., bump = 1.;
+  if ( kind == 0 || kind == 7 ) {
+    skin *= textureGrad( woodA, st, gx, gy ).rgb; relief = textureGrad( woodB, st, gx, gy ).rgb; rough = relief.b;
+    if ( kind == 7 ) { skin *= .5; rough = .14 + .5 * smoothstep( .55, 1., rough ); } // soaked: darker, and it shines
+  } else if ( kind == 1 ) {
+    // vColor.a is how much of it is rust. The tint goes on the paint and not on the rust.
+    vec3 scan = textureGrad( paintA, st, gx, gy ).rgb; relief = textureGrad( paintB, st, gx, gy ).rgb;
+    float hi = max( max( scan.r, scan.g ), scan.b ), orange = smoothstep( .3, .8, ( hi - min( min( scan.r, scan.g ), scan.b ) ) / max( hi, .001 ) );
+    float cut = 1. - vColor.a, rust = smoothstep( cut - .03, cut + .03, relief.b ) * step( .002, vColor.a ), stain = smoothstep( cut - .34, cut, relief.b ) * step( .002, vColor.a );
+    vec3 paint = mix( scan, vec3( .5 ), orange ) * skin * mix( vec3( 1. ), vec3( .6, .43, .3 ), stain * .6 );
+    skin = mix( paint, mix( vec3( .2, .075, .025 ), scan * vec3( .5, .5, .6 ) + .008, orange ) * ( .3 + .7 * max( max( skin.r, skin.g ), skin.b ) ), rust );
+    rough = mix( .4 + .2 * stain, .88, rust ); bump = mix( .3, 1., rust );
+  } else if ( kind == 2 ) {
+    vec3 scan = textureGrad( steelA, st, gx, gy ).rgb; relief = textureGrad( steelB, st, gx, gy ).rgb; rough = relief.b;
+    float hi = max( max( scan.r, scan.g ), scan.b ); metal = .7 * ( 1. - smoothstep( .1, .8, ( hi - min( min( scan.r, scan.g ), scan.b ) ) / max( hi, .001 ) ) );
+    skin *= scan;
+  } else if ( kind == 3 ) {
+    relief = textureGrad( paintB, st * 1.7, gx * 1.7, gy * 1.7 ).rgb; float dull = smoothstep( .45, 1., relief.b );
+    skin *= mix( vec3( .60, .36, .085 ), vec3( .23, .13, .045 ), dull ); rough = .24 + .3 * dull; metal = .92; bump = .25;
+  } else if ( kind == 4 ) { skin *= textureGrad( map, st, gx, gy ).rgb; rough = .6; }
+  else if ( kind == 5 ) skin = vec3( 0. );
+  else if ( kind == 6 ) rough = vColor.a;
+  else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
+  diffuseColor.rgb *= skin;`
+const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;'
+
 /**
- * Paint: the tint goes on the paint and not on the rust, and on nothing twice.
- * Both kinds of patch run before one that somebody else adds later (world.light), because that one calls what was here.
+ * Adds the light of a station's own lamp. Its place comes with every vertex (see Lamp in build.ts), and where a shape has
+ * none its colour is black. What hangs under a lamp but is not of this part gets one lamp for all of it, at lampAt in the world.
  */
-function patch(m: THREE.MeshStandardMaterial, paint: boolean) {
-  m.onBeforeCompile = shader => {
-    if (paint) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', RUST)
-    lampLit(shader)
-  }
-  m.customProgramCacheKey = () => paint ? 'stations-paint' : 'stations'
-}
-const RUST = `
-  { float hi = max( max( diffuseColor.r, diffuseColor.g ), diffuseColor.b ), lo = min( min( diffuseColor.r, diffuseColor.g ), diffuseColor.b );
-    float rust = smoothstep( .3, .8, ( hi - lo ) / max( hi, .001 ) ), keep = smoothstep( 1. - vColor.a, 1.35 - vColor.a, rust );
-    diffuseColor.rgb = mix( mix( diffuseColor.rgb, vec3( .5 ), rust ) * vColor.rgb, diffuseColor.rgb * ( .2 + .5 * max( max( vColor.r, vColor.g ), vColor.b ) ), keep ); }`
-/** Adds the light of a station's own lamp (see Lamp in build.ts). Where a shape has none the attribute is absent, and zero. */
-export function lampLit(shader: { vertexShader: string; fragmentShader: string }) {
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lamp; attribute vec3 lampColor; varying vec4 vLamp; varying vec3 vLampColor;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = vec4( mat3( modelViewMatrix ) * lamp.xyz, lamp.w ); vLampColor = lampColor;')
+export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung?: { power: number; tint: string }) {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${hung ? 'uniform vec3 lampAt;' : 'attribute vec4 lamp; attribute vec3 lampColor;'} varying vec4 vLamp; varying vec3 vLampColor;`).replace('#include <project_vertex>', `#include <project_vertex>\n` + (hung
+    ? `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, ${hung.power.toFixed(2)} ); vLampColor = vec3( ${hung.tint} );`
+    : `vec3 toLamp = lamp.xyz;
+    #ifdef USE_BATCHING
+      toLamp = mat3( batchingMatrix ) * toLamp;
+    #endif
+    vLamp = vec4( mat3( modelViewMatrix ) * toLamp, lamp.w ); vLampColor = lampColor;`))
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLamp; varying vec3 vLampColor;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     if ( vLamp.w > 0. ) { float d2 = max( dot( vLamp.xyz, vLamp.xyz ), .004 ); vec3 way = vLamp.xyz / sqrt( d2 ), half_ = normalize( way + normalize( vViewPosition ) );
       float lit = vLamp.w * max( dot( normal, way ), 0. ) / d2, gloss = 1. - material.roughness;
       reflectedLight.directDiffuse += vLampColor * lit * ( material.diffuseColor * .32 + material.specularColor * pow( max( dot( normal, half_ ), 0. ), 4. + 60. * gloss * gloss ) * ( .2 + 1.6 * gloss ) ); }`)
 }
 
-export type Mats = Record<Mat, THREE.Material>
-export interface Look { mats: Mats; sheet: Sheet; load(): Promise<void> }
+export interface Look {
+  /** Everything that does not see through, and what is painted on it. */
+  solid: Batch; decal: Batch
+  sheet: Sheet
+  /** Every station hangs below this. */
+  root: THREE.Group
+  /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
+  own(name: string, o?: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial
+  load(): Promise<void>
+}
 
+const SURFACES = ['woodA', 'woodB', 'paintA', 'paintB', 'steelA', 'steelB'] as const
 export function createLook(ctx: Ctx): Look {
   const sheet = new Sheet(2048, ctx.quality === 'low' ? 0.5 : 1)
-  const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o })
-  const wood = std({ roughness: 0.9, metalness: 0 }), paint = std({ roughness: 0.55, metalness: 0 }), steel = std({ roughness: 0.6, metalness: 0.75 })
-  const brass = std({ color: 0xc79a45, roughness: 0.36, metalness: 0.95 })
-  const sign = std({ map: sheet.texture, roughness: 0.6, metalness: 0 })
-  const decal = std({ map: sheet.texture, roughness: 0.85, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-  const glow = new THREE.MeshBasicMaterial({ vertexColors: true })
-  for (const m of [wood, paint, steel, brass, sign, decal]) patch(m, m === paint)
-  const all: Mats = { wood, paint, steel, brass, sign, decal, glow }
-  for (const [name, m] of Object.entries(all)) m.name = `stations:${name}`
-  const quiet = (path: string, srgb = false) => ctx.assets.texture(path, { srgb, repeat: true }).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }, () => null)
+  const one = (r: number, g: number, b: number, srgb: boolean) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t }
+  const flat = one(128, 128, 200, false), uniforms = Object.fromEntries(SURFACES.map(k => [k, { value: (k.endsWith('A') ? one(150, 146, 140, true) : flat) as THREE.Texture }])) as Record<(typeof SURFACES)[number], { value: THREE.Texture }>
+  function own(name: string, o: THREE.MeshStandardMaterialParameters = {}) {
+    // The two maps are there for what three.js prepares because of them: the uv and the tangent frame.
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o }); m.name = `stations:${name}`
+    m.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, uniforms)
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+        .replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );')
+        .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb;')
+      lampLit(shader)
+    }
+    m.customProgramCacheKey = () => 'stations'
+    return m
+  }
+  const paint = new THREE.MeshStandardMaterial({ name: 'stations:decal', vertexColors: true, map: sheet.texture, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  paint.onBeforeCompile = shader => lampLit(shader); paint.customProgramCacheKey = () => 'stations-decal'
+  const root = new THREE.Group(); root.name = 'stations'
   return {
-    mats: all, sheet,
+    solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
     async load() {
-      await Promise.all(([['wood', wood], ['paint', paint], ['steel', steel]] as const).map(async ([name, m]) => {
-        const [map, normal, arm] = await Promise.all([quiet(`stations/${name}.webp`, true), quiet(`stations/${name}_n.webp`), quiet(`stations/${name}_arm.webp`)])
-        if (map) m.map = map
-        if (normal) m.normalMap = normal
-        if (arm) { m.roughnessMap = m.metalnessMap = arm; m.roughness = 1; m.metalness = name === 'steel' ? 1 : name === 'paint' ? 0.35 : 0 }
-        m.needsUpdate = true
+      await Promise.all(SURFACES.map(async k => {
+        const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = await ctx.assets.texture(path, { srgb: colour, repeat: true }).catch(() => null)
+        if (!t) return
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
+        uniforms[k].value = t
       }))
-      brass.roughnessMap = paint.roughnessMap; brass.roughness = brass.roughnessMap ? 0.85 : 0.36; brass.needsUpdate = true
     },
   }
 }

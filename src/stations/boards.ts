@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { MAX_BOARDS, type Ctx, type WindowId, type WindowSpot } from '../contract.ts'
 import type { Bits } from './bits.ts'
 import { clamp, jitter, lathe, mix, noise, plankU, smooth } from './build.ts'
-import type { Look } from './materials.ts'
+import { KIND, type Look } from './materials.ts'
 import { along, anchor, facing, show, wallAt, type Station } from './place.ts'
 
 /** Tuned by eye. Seconds, metres. */
@@ -32,7 +32,7 @@ export interface Boards extends Station {
 const v = new THREE.Vector3(), n = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), f = new THREE.Vector3(), r = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
 
 /** One plank along x, its front to +z, with chamfered edges, broken ends and four nails. */
-function plankShape(long: number, high: number, k: number, out: { p: number[]; n: number[]; uv: number[]; c: number[]; i: number[] }) {
+function plankShape(long: number, high: number, k: number, out: { p: number[]; n: number[]; uv: number[]; c: number[]; k: number[]; i: number[] }) {
   const { rings, thick } = BOARDS, base = out.p.length / 3, h = high / 2, t = thick / 2, e = 0.004, [u0, u1] = plankU(k * 4 + 1), shift = noise(k + 3)
   const ring: [number, number, number, number, number][] = [ // y, z, ny, nz, u
     [-h + e, t, 0, 1, 0], [h - e, t, 0, 1, 1], [h, t - e, 1, 0, 1], [h, -t + e, 1, 0, 0.92], [h - e, -t, 0, -1, 1], [-h + e, -t, 0, -1, 0], [-h, -t + e, -1, 0, 0.08], [-h, t - e, -1, 0, 0]]
@@ -42,7 +42,7 @@ function plankShape(long: number, high: number, k: number, out: { p: number[]; n
     const x = (s / (rings - 1) - 0.5) * long, end = s === 0 ? -1 : s === rings - 1 ? 1 : 0
     ring.forEach(([y, z, ny, nz, u], j) => {
       const px = x + (end ? rag(end, y) : 0), wave = Math.sin(x * 5 + k) * 0.003
-      out.p.push(px, y + wave, z); out.n.push(0, ny, nz); out.uv.push(mix(u0, u1, u), px / 2 + shift); out.c.push(tint.r, tint.g, tint.b)
+      out.p.push(px, y + wave, z); out.n.push(0, ny, nz); out.uv.push(mix(u0, u1, u), px / 2 + shift); out.c.push(tint.r, tint.g, tint.b, 1); out.k.push(KIND.wood)
       if (s) { const a = base + (s - 1) * 8 + j, b = base + (s - 1) * 8 + (j + 1) % 8; out.i.push(a, a + 8, b, b, a + 8, b + 8) }
     })
   }
@@ -50,14 +50,14 @@ function plankShape(long: number, high: number, k: number, out: { p: number[]; n
     const cap = out.p.length / 3, src = base + (side < 0 ? 0 : (rings - 1) * 8)
     for (let j = 0; j < 8; j++) {
       out.p.push(out.p[(src + j) * 3], out.p[(src + j) * 3 + 1], out.p[(src + j) * 3 + 2]); out.n.push(side, 0, 0)
-      out.uv.push(mix(u0, u1, ring[j][4]), shift + ring[j][1] * 2); out.c.push(tint.r * 0.75, tint.g * 0.7, tint.b * 0.6)
+      out.uv.push(mix(u0, u1, ring[j][4]), shift + ring[j][1] * 2); out.c.push(tint.r * 0.75, tint.g * 0.7, tint.b * 0.6, 1); out.k.push(KIND.wood)
       if (j > 1) out.i.push(cap, side < 0 ? cap + j - 1 : cap + j, side < 0 ? cap + j : cap + j - 1)
     }
   }
   const nail = lathe([[0.0085, 0], [0.0085, 0.002], [0.005, 0.0045], [0, 0.005]], 6)
   for (const [sx, sy] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
     const at = out.p.length / 3, x = sx * (long / 2 - 0.055 - noise(k * 7 + sx + sy * 2) * 0.03), y = sy * h * (0.35 + noise(k + sx * sy) * 0.25)
-    for (let j = 0; j < nail.p.length; j += 3) { out.p.push(x + nail.p[j], y + nail.p[j + 2], t + nail.p[j + 1]); out.n.push(nail.n[j], nail.n[j + 2], nail.n[j + 1]); out.uv.push(u0 + 0.01, 0.52); out.c.push(0.2, 0.19, 0.18) }
+    for (let j = 0; j < nail.p.length; j += 3) { out.p.push(x + nail.p[j], y + nail.p[j + 2], t + nail.p[j + 1]); out.n.push(nail.n[j], nail.n[j + 2], nail.n[j + 1]); out.uv.push(k * 0.1 + nail.uv[j / 3 * 2], nail.uv[j / 3 * 2 + 1]); out.c.push(0.8, 0.8, 0.8, 1); out.k.push(KIND.steel) }
     for (let j = 0; j < nail.i.length; j += 3) out.i.push(at + nail.i[j], at + nail.i[j + 2], at + nail.i[j + 1])
   }
 }
@@ -70,13 +70,13 @@ class Window {
   readonly near: THREE.Vector3
   private readonly rest: Float32Array; private readonly restN: Float32Array
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute
-  constructor(ctx: Ctx, look: Look, readonly spot: WindowSpot, index: number) {
+  constructor(ctx: Ctx, look: Look, material: THREE.Material, readonly spot: WindowSpot, index: number) {
     this.root = anchor(spot, `boards:${spot.id}`)
     const side = spot.width / 2 + 0.12, wall = Math.max(wallAt(ctx.world, spot, side, spot.sill + 0.5), wallAt(ctx.world, spot, -side, spot.sill + 0.5))
     // The contract gives the sill. The top is where a ray up through the opening meets the lintel.
     const up = ctx.world.ray(v.copy(spot.position).setY(spot.position.y + spot.sill + 0.2), UP, 2.4), top = spot.sill + (up ? 0.2 + up.distance : 1.25)
     this.near = spot.position.clone().addScaledVector(facing(spot.yaw, f), wall)
-    const out = { p: [] as number[], n: [] as number[], uv: [] as number[], c: [] as number[], i: [] as number[] }, pitch = (top - spot.sill) / MAX_BOARDS
+    const out = { p: [] as number[], n: [] as number[], uv: [] as number[], c: [] as number[], k: [] as number[], i: [] as number[] }, pitch = (top - spot.sill) / MAX_BOARDS
     for (let i = 0; i < MAX_BOARDS; i++) {
       const k = index * 6 + i, long = spot.width + mix(BOARDS.lap[0], BOARDS.lap[1], noise(k * 1.3 + 5)), high = clamp(pitch * (0.72 + noise(k * 2.1) * 0.2), 0.09, 0.24), start = out.p.length / 3
       plankShape(long, high, k, out)
@@ -89,10 +89,10 @@ class Window {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array(out.p), 3).setUsage(THREE.DynamicDrawUsage)))
     g.setAttribute('normal', (this.nor = new THREE.BufferAttribute(new Float32Array(out.n), 3).setUsage(THREE.DynamicDrawUsage)))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(out.c, 3)); g.setIndex(out.i)
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(out.c, 4)); g.setAttribute('kind', new THREE.Float32BufferAttribute(out.k, 1)); g.setIndex(out.i)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, spot.sill * 0.6, 0.4), 3)
-    this.mesh = new THREE.Mesh(g, look.mats.wood); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.name = this.root.name
-    this.root.add(this.mesh); show(ctx, this.root); this.write()
+    this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.name = this.root.name
+    this.root.add(this.mesh); show(look, this.root); this.write()
   }
   get count() { let c = 0; for (const p of this.planks) if (p.state === At.On || (p.state === At.Hands && p.auto)) c++; return c }
   /** Puts the vertices of every plank where the plank is, bent by its own bend. */
@@ -112,8 +112,8 @@ class Window {
 }
 
 export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
-  const windows = new Map<WindowId, Window>(); let index = 0
-  for (const s of ctx.world.windows) if (!s.open) windows.set(s.id, new Window(ctx, look, s, index++))
+  const windows = new Map<WindowId, Window>(), material = look.own('boards'); let index = 0
+  for (const s of ctx.world.windows) if (!s.open) windows.set(s.id, new Window(ctx, look, material, s, index++))
   const work: NonNullable<Boards['work']> = { point: new THREE.Vector3(), normal: new THREE.Vector3(), p: 0 }
   const hint = new Map<WindowId, THREE.Vector3>()
   let holding: Plank | null = null, holdAt: Window | null = null
