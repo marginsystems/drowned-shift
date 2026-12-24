@@ -12,5 +12,6 @@ Every file that was not written for this game, with where it came from. Each one
 | `public/ui/fonts/plex-condensed-500.woff2`, `plex-condensed-700.woff2` | [IBM Plex Sans Condensed](https://fontsource.org/fonts/ibm-plex-sans-condensed) | IBM | SIL OFL 1.1 | none, the Latin files as published |
 | `public/ui/fonts/stardos-stencil.woff2` | [Stardos Stencil](https://fontsource.org/fonts/stardos-stencil) | Vernon Adams | SIL OFL 1.1 | none, the Latin file as published |
 | `public/ui/fonts/courier-prime.woff2` | [Courier Prime](https://fontsource.org/fonts/courier-prime) | The Courier Prime Project Authors | SIL OFL 1.1 | none, the Latin file as published |
+| `public/weapons/*.glb` | Made for this game from code: shapes, textures and hands, by `tools/weapons/build.py` in Blender. No other source, no real gun or maker | Margin Systems | MIT | |
 
 The build on Open Web Arcade can also contain motion capture from Mixamo (Adobe), which is free to use inside a game but not to pass on as files. It is not in this repository. See [AGENTS.md](AGENTS.md).

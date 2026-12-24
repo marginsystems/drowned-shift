@@ -81,8 +81,9 @@ describe('reload', () => {
         const r = dice()
         if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3)
         g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
-        expect(g.slot.mag).toBeGreaterThanOrEqual(0); expect(g.slot.reserve).toBeGreaterThanOrEqual(0); expect(g.slot.mag).toBeLessThanOrEqual(gun.stats.mag)
-        expect(g.slot.mag + g.slot.reserve + g.shots.length).toBe(all)
+        // Checked by hand: 90,000 steps with four calls of expect() each take longer than a test may.
+        const { mag, reserve } = g.slot
+        if (mag < 0 || reserve < 0 || mag > gun.stats.mag || mag + reserve + g.shots.length !== all) expect.fail(`seed ${seed}, step ${i}: ${mag} in the gun, ${reserve} spare, ${g.shots.length} fired of ${all}`)
       }
     }
   })
