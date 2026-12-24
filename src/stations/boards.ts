@@ -134,7 +134,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     if (holding === k) holding = null
     w.root.localToWorld(v.copy(k.pos)); facing(w.spot.yaw, f).multiplyScalar(inward * 1.6); f.y = 0.8
     for (const side of [-1, 1]) { r.copy(v).addScaledVector(along(w.spot.yaw, n), side * k.long * 0.45); bits.burst('splinter', 7, r, f, 1.2, w.spot.position.y) }
-    w.rattle = 1; w.since = 0
+    w.rattle = 1; w.since = w.strain = 0
   }
   /** Into the hands: from the floor if it lies there, else from beside the player. */
   function lift(w: Window, k: Plank, auto: boolean, wait: number) {
@@ -221,10 +221,13 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         // Somebody at the window: the next plank to go bulges more and more until it cracks.
         let hands = 0
         for (const z of ctx.zombies.list) if (z.state === 'window' && (z.position.distanceToSquared(w.spot.outside) < 2.6 || z.position.distanceToSquared(w.spot.position) < 2.6)) hands++
-        w.since = hands && c ? w.since + dt : 0; const pull = hands && c ? clamp(0.35 + w.since * 0.35) : 0
+        const held = hands > 0 && c > 0; if (held) w.since += dt
+        const pull = held ? clamp(0.35 + w.since * 0.35) : 0
         w.strain += (pull - w.strain) * (1 - Math.exp(-6 * dt)); if (w.strain < 0.004) w.strain = 0
+        // Let go in the middle of a pull, the plank sinks back from where it is. Only then does the next pull start from the beginning.
+        if (!held && !w.strain) w.since = 0
         // Every pull shakes the window, and the end that comes loose spits splinters.
-        if (w.since > dt && w.strain > 0.3 && Math.floor(w.since / PULL) !== Math.floor((w.since - dt) / PULL)) {
+        if (held && w.strain > 0.3 && Math.floor(w.since / PULL) !== Math.floor((w.since - dt) / PULL)) {
           const k = w.planks[c - 1]; w.rattle = Math.max(w.rattle, 0.35 * w.strain)
           v.set(loose(k) * k.long * 0.45, 0, BOARDS.thick).applyQuaternion(k.q).add(k.pos); w.root.localToWorld(r.copy(v)); facing(w.spot.yaw, f).multiplyScalar(0.7); f.y = 0.3; bits.burst('splinter', 2 + Math.round(3 * w.strain), r, f, 0.8, w.spot.position.y)
         }
