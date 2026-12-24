@@ -5,7 +5,8 @@
 #
 # Needs the add-on MPFB 2.0.18 (extensions.blender.org) and the CC0 asset packs listed in ASSETS.md, unpacked into the
 # user data folder of MPFB. Every body comes from MakeHuman's base mesh, wears CC0 clothes, is aged, soaked and torn by
-# the shaders below, and is baked to one atlas. The result has no Blender skeleton: only joint positions in rig.json and
+# the shaders in bodies_look.py, and is baked to one atlas. Coats, aprons, hats, hair, weed and barnacles are made in
+# bodies_extra.py from the shape of the body itself. The result has no Blender skeleton: only joint positions in rig.json and
 # joint numbers with weights on the vertices, because the game poses them itself.
 import bpy, os, sys, json, math, struct, io, gzip, argparse
 import numpy as np
@@ -14,14 +15,14 @@ from mathutils import Vector
 ap = argparse.ArgumentParser()
 ap.add_argument('--only', default=''); ap.add_argument('--size', type=int, default=1024); ap.add_argument('--samples', type=int, default=8)
 ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '../../public/zombies')); ap.add_argument('--work', default='/tmp/drowned-bodies')
-ap.add_argument('--assemble', action='store_true', help='only join what is in --work into bodies.glb')
+ap.add_argument('--preview', default='', help='only draw the body into this file, without baking'); ap.add_argument('--assemble', action='store_true', help='only join what is in --work into bodies.glb')
 args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
 os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
-from bodies_list import BODIES, BONES, PARENT, MERGE
+from bodies_list import BODIES, BONES, FACE, PARENT, MERGE
 from bodies_look import dress
 
-LODS = [9000, 3200, 1000]
+LODS = [10000, 3600, 1100]
 
 def log(*a): print('[bodies]', *a, flush=True)
 
@@ -44,8 +45,8 @@ def make(i):
     macro = TargetService.get_default_macro_info_dict()
     macro.update({k: v for k, v in spec['shape'].items()}); macro['race'].update(spec.get('race', {'african': 0, 'asian': 0, 'caucasian': 1}))
     human = HumanService.create_human(macro_detail_dict=macro, scale=0.1)
-    for t, w in spec.get('targets', {}).items():
-        TargetService.load_target(human, os.path.join(own, 'targets', t + '.target.gz'), weight=w)
+    for t, w in {**FACE, **spec.get('face', {})}.items():
+        if w: TargetService.load_target(human, os.path.join(own, 'targets', t + '.target.gz'), weight=w)
     rig = HumanService.add_builtin_rig(human, 'game_engine')
     parts = [(human, 'skin')]
     for kind, name, look in spec['wear']:
@@ -85,6 +86,9 @@ def join(parts):
     bpy.ops.object.join()
     return body
 
+# Strands and shells all use one piece of the atlas, this large in metres.
+SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12)
+
 def atlas(o, spec):
     me = o.data
     new = me.uv_layers.new(name='atlas'); src = me.uv_layers['src']
@@ -116,17 +120,18 @@ def atlas(o, spec):
                     if r.vert == l.vert: c, d = r[L].uv, r.link_loop_next[L].uv
                     else: d, c = r[L].uv, r.link_loop_next[L].uv
                     if (a - c).length < 1e-5 and (b - d).length < 1e-5: seen[h.index] = True; stack.append(h)
-        ids = [l.index for g in faces for l in g.loops]
+        ids = [l.index for g in faces for l in g.loops]; shared = me.materials[faces[0].material_index].name.split('.')[0]
+        if shared in SHARED: out[ids] = uv[ids] * SHARED[shared] + 4 + 3 * list(SHARED).index(shared); continue
         z = np.mean([v.co.z for g in faces for v in g.verts]); name = me.materials[faces[0].material_index].name
         k = float(np.median(dens[ids]))
-        if name.startswith('skin'): k *= 2.0 if z > hz else 1.15
+        if name.startswith('skin'): k *= 2.3 if z > hz else 1.2
         elif name.startswith('eyes'): k *= 1.6
         elif name.startswith(('teeth', 'hair', 'boots')): k *= 0.7
-        out[ids] = uv[ids] * k + n * 5; n += 1
+        out[ids] = uv[ids] * k + 30 + n * 5; n += 1
     bm.free()
     new.data.foreach_set('uv', out.ravel()); me.uv_layers.active = new
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.004, shape_method='CONCAVE')
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.004, shape_method='CONCAVE', merge_overlap=True)
     bpy.ops.object.mode_set(mode='OBJECT'); log('islands', n)
 
 def bake(o, spec):
@@ -185,8 +190,24 @@ def lod(o, tris):
     bpy.data.objects.remove(c)
     return dict(P=P[first], N=N[first], UV=UV[first], J=J[first], K=K[first], I=inv.reshape(-1).astype(np.uint32))
 
+def draw(o, spec, path):
+    """The body from four sides and its face, with the materials as they will be baked."""
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 10; sc.cycles.use_denoising = False; sc.view_settings.view_transform = 'Standard'
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.32, .36, .42, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .5
+    for at, e in (((-2.5, -3, 3.4), 260), ((2.6, 2, 2.6), 160)):
+        l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = .8; x = bpy.data.objects.new('l', l); sc.collection.objects.link(x); x.location = at; x.rotation_euler = (Vector((0, 0, 1)) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
+    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; top = spec['joints']['top'].z; from PIL import Image; shots = []
+    for a, far, at, lens, wide in ((.35, 5.2, top * .5, 90, 250), (2.0, 5.2, top * .5, 90, 250), (3.5, 5.2, top * .5, 90, 250), (.3, 1.25, top - .13, 85, 540)):
+        sc.render.resolution_x = wide; sc.render.resolution_y = 540; c.data.lens = lens; c.data.sensor_width = 36; c.data.sensor_fit = 'VERTICAL'; c.data.sensor_height = 36
+        p = Vector((math.sin(a) * far, -math.cos(a) * far, at)); c.location = p; c.rotation_euler = (Vector((0, spec['joints']['pelvis'].y, at)) - p).to_track_quat('-Z', 'Y').to_euler(); f = f'{args.work}/shot{len(shots)}_{spec["index"]}.png'; sc.render.filepath = f; bpy.ops.render.render(write_still=True); shots.append(Image.open(f).convert('RGB'))
+    out = Image.new('RGB', (sum(s.width for s in shots), 540)); x = 0
+    for s in shots: out.paste(s, (x, 0)); x += s.width
+    out.save(path)
+
 def one(i):
-    parts, joints, spec = make(i); o = join(parts); atlas(o, spec); maps = bake(o, spec)
+    parts, joints, spec = make(i); o = join(parts); log(spec['name'], 'faces', len(o.data.polygons))
+    if args.preview: draw(o, spec, args.preview); return
+    atlas(o, spec); maps = bake(o, spec)
     from PIL import Image
     for k, a in maps.items(): Image.fromarray(a).save(f'{args.work}/{i}_{k}.png')
     for l, t in enumerate(LODS):
