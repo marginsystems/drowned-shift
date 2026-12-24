@@ -37,11 +37,16 @@ export interface Events {
   'tide:clear': { tide: number; slack: number; next?: SpecialTide }
   // amount is below zero when it was spent.
   'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
-  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3 }
+  // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
+  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; eject?: THREE.Vector3 }
+  // The pump or the lever is worked after a shot. Comes in the moment the hand moves.
+  'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 }
   'weapon:dry': { weapon: WeaponId }
   'weapon:reload': { weapon: WeaponId; seconds: number; stage: 'start' | 'out' | 'in' | 'rack' | 'done' }
   'weapon:swap': { from: WeaponId | null; to: WeaponId }
   'weapon:impact': { point: THREE.Vector3; normal: THREE.Vector3; surface: Surface; weapon: WeaponId }
+  // Something went up, like the round of the flare launcher. The damage is already done, through zombies.blast.
+  'blast': { at: THREE.Vector3; radius: number; weapon: WeaponId }
   'melee': { hit: boolean }
   'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
   'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
@@ -240,6 +245,8 @@ export interface Zombies extends Part {
   damage(hit: ZombieHit, amount: number, o: { weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup' }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void
+  /** The harpoon holds this one at a point of the world, for so long. Alive it cannot walk, dead it hangs there. Call it after damage(). */
+  pin?(id: number, to: THREE.Vector3, seconds: number): void
   /** Whoever is up and still walks starts to run. Rules calls it for the last few of a tide, so that nobody has to search for them. */
   hurry?(): void
 }
