@@ -41,8 +41,8 @@ function layout() {
       win('slip-1', 'slipway', 22, 4, W), win('slip-2', 'slipway', 22, 12, W), win('slip-3', 'slipway', 4, 17, N), win('slip', 'slipway', 13, 17, N, true),
     ],
     doors: [
-      door('freezer', 'packing', 'cold', -14, 0, S, 750, 'Open the freezer door'), door('shutter', 'packing', 'slipway', 0, 9, W, 1000, 'Raise the shutter'),
-      door('hatch', 'cold', 'boiler', 0, -9, W, 1250, 'Open the boiler house'), door('net', 'boiler', 'slipway', 12, 0, S, 1500, 'Lift the net gate'),
+      door('freezer', 'packing', 'cold', -14, 0, S, 750, 'Freezer door'), door('shutter', 'packing', 'slipway', 0, 9, W, 1000, 'Dock shutter'),
+      door('hatch', 'cold', 'boiler', 0, -9, W, 1250, 'Boiler house shutter'), door('net', 'boiler', 'slipway', 12, 0, S, 1500, 'Net gate'),
     ],
     wallWeapons: [
       { ...spot('wall-lever', 'packing', -22, 5, E), weapon: 'lever' }, { ...spot('wall-pump', 'packing', -22, 12, E), weapon: 'pump' },

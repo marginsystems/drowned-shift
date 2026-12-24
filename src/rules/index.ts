@@ -226,7 +226,10 @@ export function createRules(ctx: Ctx): Rules {
     if (kind === 'perk') return `Open a tin of ${TIN.name[(spot as PerkSpot).perk]}`
     if (kind === 'take') return `Take the ${nameOf(crane.weapon!)}`
     if (kind === 'crate') return crane.stage === 'idle' ? 'Work the salvage crane' : 'The crane is at work'
-    return kind === 'door' ? (spot as DoorSpot).label : 'Nail up a plank'
+    if (kind === 'board') return 'Nail up a plank'
+    // A door is called what it is, "Freezer door".
+    const { label } = spot as DoorSpot
+    return `Open the ${label.charAt(0).toLowerCase()}${label.slice(1)}`
   }
   function describe(t: Thing) {
     if (t.kind === 'board') setPrompt(t, 'board', 0, true, USE.hold.board * (perks.has('quickhands') ? TIN.quick : 1))

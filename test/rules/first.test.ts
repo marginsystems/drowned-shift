@@ -113,6 +113,12 @@ describe('scrip', () => {
 })
 
 describe('buying', () => {
+  it('says what the key does, without the key or the price', async () => {
+    const c = await startCannery(); c.rules.earn(9000, 'kill'); c.rules.breakBoard('pack-1', new Vector3())
+    const says = [...c.world.doors, ...c.world.wallWeapons, ...c.world.perks, c.world.crates[0]!, by(c.world.windows, 'pack-1')].map(s => { standAt(c, s); c.step(); return c.rules.prompt!.label })
+    expect(says).toContain('Open the freezer door'); expect(says).toContain('Open the net gate')
+    for (const l of says) expect(l).toMatch(/^(Open|Sign out|Take|Work|Nail up) [^0-9\[\]]+$/)
+  })
   it('shows a door from both sides, opens it once and takes the price once', async () => {
     const c = await startCannery(), door = by(c.world.doors, 'freezer')
     for (const side of [1.2, -1.2]) { standAt(c, door, side); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'door', id: 'freezer', cost: 750, can: false }) }
