@@ -13,7 +13,9 @@ import { hang } from './wall.ts'
 /** Metres and seconds, in the space of a crane spot: +z to the player, the hatch on the left, the cradle on the right. */
 export const CRANE = {
   hatch: { x: -0.86, w: 1.3, d: 0.96 }, cradle: { x: 0.78, y: 0.4 },
-  crate: { w: 1.06, h: 0.52, d: 0.64 }, spread: 0.74, hook: 0.2, rail: 3.35, under: -1.1, over: 0.86,
+  crate: { w: 1.06, h: 0.52, d: 0.64 }, spread: 0.74, hook: 0.2, rail: 3.35, under: -1.56, over: 0.86, rest: 0.95,
+  /** The first share of the way up: the hatch opens and the empty hook goes down into the water. */
+  dip: 0.2,
   /** Used while an event does not say how long its stage is. */
   lift: 3.2, roll: 3.4, offer: 9, down: 2.6, move: 5,
 }
@@ -21,13 +23,18 @@ export const CRANE = {
 const JACK = { x: 0.4, long: 0.62, top: CRANE.cradle.y + CRANE.crate.h - 0.002, down: 0.3 }
 type Stage = Events['crate']['stage'] | 'idle'
 
-/** Where the crate is on its way from the sea (0) to the cradle (1). Pure. */
-export function crateWay(s: number): { x: number; y: number } {
-  const { hatch, cradle, under, over } = CRANE
+/** Where the crate is on the way from a closed hatch (0) to the cradle (1). It hangs on the hook from `dip` on. Pure. */
+export function crateWay(way: number): { x: number; y: number } {
+  const { hatch, cradle, under, over, dip } = CRANE, s = clamp((way - dip) / (1 - dip))
   return { x: mix(hatch.x, cradle.x, smooth(s, 0.46, 0.8)), y: s < 0.7 ? mix(under, over, smooth(s, 0, 0.52)) : mix(over, cradle.y, smooth(s, 0.76, 1)) }
 }
-/** How far a flap of the hatch stands open when the crate's top is at height y above the floor, in radians. */
-export const flap = (top: number) => top <= 0 ? 0 : Math.min(1.72, Math.atan2(top, (CRANE.hatch.w - CRANE.crate.w) / 2) * 1.12)
+/** How high the hook hangs above the floor on that way. high is where it waits while the hatch is shut. Pure. */
+export function hookWay(way: number, high: number): number {
+  const { crate, spread, under, dip } = CRANE, grip = crate.h + spread + 0.04
+  return way < dip ? mix(high, under + grip, smooth(way, 0.04, dip)) : crateWay(way).y + grip
+}
+/** How far the flaps of the hatch stand open on that way, in radians: wide before the hook is down there, and until it is out again. */
+export const flap = (way: number) => 1.72 * smooth(way, 0, CRANE.dip * 0.5)
 
 interface Place { spot: Spot; root: THREE.Group; cover: THREE.Object3D; rail: number; ends: [number, number] }
 export interface Crane extends Station { at: Spot; readonly stage: Stage; readonly crate: number; readonly lid: number; readonly shown: WeaponId | null; readonly drowned: boolean; readonly moving: boolean }
@@ -198,7 +205,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
       const goal = wants(), was = crateWay(s).x
       // Fast enough for the stage it is in, and faster when rules is already further.
       if (goal) s = Math.min(1, s + dt / (stage === 'lift' ? Math.max(0.8, long * 0.94) : 0.5))
-      else if (open < 0.02) s = Math.max(0, s - dt / (stage === 'move' ? 1.2 : Math.max(0.8, long * 0.7)))
+      else if (open < 0.02) s = Math.max(0, s - dt / (stage === 'move' ? 1.2 : Math.max(0.8, long * 0.9)))
       const lift = s === 1 && (stage === 'roll' || stage === 'offer') ? 1 : 0
       open = lift ? Math.min(1, open + dt / 0.75) : Math.max(0, open - dt / 0.4)
       // The machine drives off only when the hook is empty.
@@ -208,9 +215,11 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
       }
       // What hangs swings: a damped pendulum that the trolley drags about.
       const x = s > 0 ? crateWay(s).x : railX(drive, here), speed = (x - (s > 0 ? was : railX(drive0, here))) / dt, push = clamp((speed - vx) / dt, -9, 9); vx = speed
-      const L = Math.max(0.5, here.rail - 0.7 - crateWay(s).y - C.h - S - H), rest = smooth(s, 0.93, 1)
-      turn += (-(9.8 / L) * swing - push / L * 0.2 - turn * (0.7 + rest * 14)) * dt; swing = clamp((swing + turn * dt) * (1 - rest * 0.2), -0.2, 0.2)
-      tiltV += (-(9.8 / L) * tilt + jitter(ctx.now * 7) * (s > 0 && s < 0.95 ? 0.5 : 0.06) - tiltV * (0.6 + rest * 14)) * dt; tilt = clamp((tilt + tiltV * dt) * (1 - rest * 0.2), -0.12, 0.12)
+      const L = Math.max(0.5, here.rail - 0.7 - hookWay(s, CRANE.rest) - H)
+      // It hangs still on the cradle, and in the hatch, whose sides guide it.
+      const calm = Math.max(smooth(s, 0.93, 1), s > 0 ? 1 - smooth(crateWay(s).y, 0.1, 0.8) : 0)
+      turn += (-(9.8 / L) * swing - push / L * 0.2 - turn * (0.7 + calm * 14)) * dt; swing = clamp((swing + turn * dt) * (1 - calm * 0.2), -0.2, 0.2)
+      tiltV += (-(9.8 / L) * tilt + jitter(ctx.now * 7) * (s > 0 && s < 0.95 ? 0.5 : 0.06) - tiltV * (0.6 + calm * 14)) * dt; tilt = clamp((tilt + tiltV * dt) * (1 - calm * 0.2), -0.12, 0.12)
       // The one that stays, and the ones before it.
       if (stage === 'roll' && !bad && prize && open > 0.25) {
         const k = clamp(since / long), n = order.length; let tick = 0; for (let t = 0, d = 0.07; t < Math.max(0, since); t += d, d *= 1.085) tick++
@@ -221,23 +230,24 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
       one.visible = (bad && open > 0.2 && (stage === 'roll' || stage === 'sunk' || stage === 'move')) || (one.visible && open > 0)
       // Water runs off it.
       const out = crateWay(s).y, wet0 = wet; wet = s > 0 && out > -0.4 ? Math.max(wet, 1) : wet; wet = Math.max(0, wet - dt * (s === 0 ? 1 : 0.16))
-      if (s > 0 && s < 0.45 && Math.abs(s - s0) > 0) stir = 1; else stir *= Math.exp(-0.9 * dt)
+      if (s > CRANE.dip * 0.6 && s < 0.55 && s !== s0) stir = 1; else stir *= Math.exp(-0.9 * dt)
       drip += dt * wet * 26
       while (drip > 1) { drip--; if (s > 0 && out > 0) { load.localToWorld(v.set(jitter(ctx.now * 91) * C.w * 0.5, 0, jitter(ctx.now * 57) * C.d * 0.5)); bits.burst('drop', 1, v, down, 0.1, here.spot.position.y, 0.02) } }
+      if (s0 < CRANE.dip * 0.7 && s >= CRANE.dip * 0.7) { root.localToWorld(v.set(hatch.x, 0.05, 0)); bits.burst('drop', 7, v, w.set(0, 1.3, 0), 0.5, here.spot.position.y, 0.08) }
       if (wet0 < 0.5 && wet > 0.5) { root.localToWorld(v.set(hatch.x, 0.05, 0)); bits.burst('drop', 24, v, w.set(0, 1.6, 0), 0.8, here.spot.position.y, 0.4) }
     },
     frame(t) {
       const a = clamp(1 - (ctx.now - t) * 60), k = mix(s0, s, a), o = mix(open0, open, a), d = mix(drive0, drive, a), th = mix(swing0, swing, a), tz = mix(tilt0, tilt, a), way = crateWay(k)
-      const x = k > 0 ? way.x : railX(d, here), top = here.rail - 0.68, rest = smooth(k, 0.93, 1), loaded = k > 0
+      const x = k > 0 ? way.x : railX(d, here), top = here.rail - 0.68, rest = smooth(k, 0.93, 1), loaded = k > CRANE.dip
       machine.position.set(x, here.rail, 0)
-      const hookY = loaded ? way.y + C.h + S + 0.04 : mix(0.55 * top, top - 0.4, smooth(d, 0, 0.12)), L = top - hookY, hx = x + Math.sin(th) * L, hz = Math.sin(tz) * L, hy = top - L * Math.cos(th) * Math.cos(tz)
+      const hookY = hookWay(k, mix(CRANE.rest, top - 0.4, smooth(d, 0, 0.12))), L = top - hookY, hx = x + Math.sin(th) * L, hz = Math.sin(tz) * L, hy = top - L * Math.cos(th) * Math.cos(tz)
       load.visible = loaded; load.position.set(mix(hx, way.x, rest), hy - C.h - S - 0.04, mix(hz, 0, rest)); load.rotation.set(-tz * 1.2, 0, th * 1.15)
       hookMesh.position.set(hx, hy, hz); hookMesh.rotation.set(-tz, 0, th)
       // Links from the hoist to the hook, bowed a little by their own weight when the load turns back.
       const n = Math.min(MOST, Math.max(2, Math.ceil((L - H) / PITCH))), bow = -turn * 0.05 * L
       for (let i = 0; i < n; i++) { const u = Math.min(1, i * PITCH / Math.max(0.01, L - H)); v.set(mix(x, hx, u) + Math.sin(u * Math.PI) * bow, mix(top, hy + H, u), mix(0, hz, u)); m.compose(v, q.setFromEuler(e.set(-tz, (i % 2 ? Math.PI / 2 : 0) + u * 0.5, th)), ones); chain.setMatrixAt(i, m) }
       chain.count = n; chain.instanceMatrix.needsUpdate = true
-      const over = way.y + C.h, ang = k > 0 && k < 0.999 || s > 0 ? flap(over) : 0
+      const ang = flap(k)
       flaps[0].rotation.z = ang; flaps[1].rotation.z = -ang; water.visible = ang > 0
       // First it is levered up a hand's breadth, then it goes over.
       lid.rotation.x = -(0.16 * smooth(o, 0, 0.35) + (o > 0 && o < 0.4 ? Math.sin(o * 70) * 0.012 : 0) + 1.75 * smooth(o, 0.4, 1))
