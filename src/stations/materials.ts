@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { Batch } from './batch.ts'
 import type { Mat } from './build.ts'
+import { readShapes, type Shapes } from './sculpt.ts'
 
 /** A rectangle of the sheet, in uv. */
 export interface Rect { u0: number; v0: number; u1: number; v1: number }
@@ -30,7 +31,7 @@ export class Sheet {
     for (const r of this.rows) if (r.h >= h && r.x + w + 4 <= this.size && (!row || r.h < row.h)) row = r
     // Far too low for that row: better a row of its own, while there is room for one.
     if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.size) { row = { x: 4, y: this.bottom, h }; this.rows.push(row); this.bottom += h + 6 }
-    if (!row) { console.warn(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
+    if (!row) { console.error(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
     const { x, y } = row, g = this.g; row.x += w + 6
     if (g) { g.save(); g.scale(this.scale, this.scale); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); this.texture.needsUpdate = true }
     const s = this.size, r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / s, v1: 1 - y / s }
@@ -40,7 +41,7 @@ export class Sheet {
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9 }
 
 const SURFACE = /* glsl */`
   int kind = int( vKind + .5 );
@@ -69,6 +70,9 @@ const SURFACE = /* glsl */`
   else if ( kind == 5 ) skin = vec3( 0. );
   else if ( kind == 6 ) rough = vColor.a;
   else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
+  else if ( kind == 9 ) { // grown out of small crystals: rough, and lit a little from within
+    vec3 one = textureGrad( paintB, st * 2.3, gx * 2.3, gy * 2.3 ).rgb, two = textureGrad( steelB, st * 7., gx * 7., gy * 7. ).rgb;
+    relief.xy = .5 + ( one.xy + two.xy - 1. ) * .9; skin *= .78 + .4 * two.b; rough = .42 + .3 * one.b; bump = .9; }
   diffuseColor.rgb *= skin;`
 const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;'
 
@@ -94,6 +98,8 @@ export interface Look {
   /** Everything that does not see through, and what is painted on it. */
   solid: Batch; decal: Batch
   sheet: Sheet
+  /** The modelled shapes. Empty until load() is done, and when the file is missing. */
+  shapes: Shapes
   /** Every station hangs below this. */
   root: THREE.Group
   /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
@@ -129,15 +135,18 @@ export function createLook(ctx: Ctx): Look {
   }
   paint.customProgramCacheKey = () => 'stations-decal'
   const root = new THREE.Group(); root.name = 'stations'
+  const shapes: Shapes = new Map()
   return {
-    solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
+    shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
     async load() {
+      const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
         const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = await ctx.assets.texture(path, { srgb: colour, repeat: true }).catch(() => null)
         if (!t) return
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         uniforms[k].value = t
       }))
+      await file
     },
   }
 }

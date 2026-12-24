@@ -1,9 +1,17 @@
+import { CRANE, crateWay, flap, hookWay } from '../../src/stations/crane.ts'
+import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
+import { BOARDS } from '../../src/stations/boards.ts'
 import { freeAt, kindOf } from '../../src/stations/doors.ts'
+import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
+import { crust } from '../../src/stations/rime.ts'
+import { readShapes } from '../../src/stations/sculpt.ts'
+import { order, TOOLS } from '../../src/stations/tools.ts'
+import { WALL } from '../../src/stations/wall.ts'
 import { createFake } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
@@ -120,12 +128,85 @@ describe('doors', () => {
     for (const id of kinds) expect(stations.doors.openness(id)).toBe(0)
     run(1); fake.open('net'); run(4); expect(fake.blocked.has('net')).toBe(false)
   })
+  it('shed the rime of the freezer: it falls to the floor in front of the door, some stays, and a new run has it back', () => {
+    const { fake, stations, run } = start(), plates: THREE.Object3D[] = [], v = new THREE.Vector3(); fake.ctx.scene.traverse(o => { if (o.name === 'freezer-rime') plates.push(o) })
+    run(STEP); expect(plates.length).toBeGreaterThan(12); expect(plates.every(o => o.visible)).toBe(true)
+    const door = plates[0].parent!, room = door.parent!, rest = plates.map(o => o.position.clone()), last = plates.map(o => room.worldToLocal(o.getWorldPosition(new THREE.Vector3())))
+    fake.open('freezer')
+    for (let i = 0; i < 180; i++) {
+      run(STEP); door.updateWorldMatrix(true, true)
+      plates.forEach((o, k) => {
+        if (!o.visible) return
+        room.worldToLocal(o.getWorldPosition(v))
+        expect(v.y, 'above the floor').toBeGreaterThan(-0.02); expect(o.position.z, 'in front of the door').toBeGreaterThanOrEqual(rest[k].z)
+        // Once it is off the door it goes straight down and is not dragged along.
+        if (o.position.y < rest[k].y - 0.005 && last[k].y < rest[k].y) expect(Math.abs(v.x - last[k].x), 'straight down').toBeLessThan(0.002)
+        last[k].copy(v)
+      })
+    }
+    const left = plates.filter(o => o.visible).length; expect(left).toBeGreaterThan(2); expect(left).toBeLessThan(plates.length * 0.6)
+    stations.reset(); run(STEP); expect(plates.every((o, k) => o.visible && o.position.distanceTo(rest[k]) < 1e-6)).toBe(true)
+  })
+  it('let no corner of a plate go through the floor before it shatters', () => {
+    const v = new THREE.Vector3(), turn = new THREE.Euler(); let fell = 0
+    for (const lead of [1, -1] as const) for (const p of crust(2.2, 2.4, lead, () => false)) {
+      if (p.lands === Infinity) continue
+      fell++; let low = Infinity; const all = p.lands - p.loose; expect(all).toBeGreaterThan(0)
+      for (let k = 0; k <= 40; k++) { const f = all * k / 40; turn.set(p.spin[0] * f, p.spin[1] * f, p.spin[2] * f); for (let i = 0; i < p.geo.p.length; i += 3) low = Math.min(low, v.fromArray(p.geo.p, i).applyEuler(turn).y + p.at[1] - 4.9 * f * f) }
+      expect(low, 'not through it').toBeGreaterThan(-0.06); expect(low, 'and not in the air').toBeLessThan(0.01)
+    }
+    expect(fell).toBeGreaterThan(20)
+  })
   it('ignore an event that rules does not stand behind', () => {
     const { fake, run } = start(); fake.ctx.bus.emit('door:open', { door: 'net', at: new THREE.Vector3() }); run(4); expect(fake.doorCalls).toEqual([])
   })
 })
 
+describe('the tools on a board', () => {
+  it('fit between its edge, the tag and each other, below the weapon, and in front of the wood', () => {
+    const nails = [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57], slack = 0.02, sizes = Object.entries(TOOLS).map(([name, make]) => { const g = make().geometry(); return { name, box: g.boundingBox! } })
+    expect(sizes.length).toBe(7)
+    for (const { name, box: b } of sizes) {
+      const half = Math.max(-b.min.x, b.max.x); expect(b.min.z, name).toBeGreaterThan(-0.001)
+      expect(0.57 + half + slack, `${name} at the edge`).toBeLessThan(WALL.w / 2); expect(0.255 - half - slack, `${name} at the tag`).toBeGreaterThan(0.14)
+      expect(WALL.nails + b.min.y - slack, `${name} at the foot`).toBeGreaterThan(-WALL.h / 2); expect(WALL.nails + b.max.y + slack, `${name} at the weapon`).toBeLessThan(0)
+      for (const o of sizes) if (o.name !== name) expect(half + Math.max(-o.box.min.x, o.box.max.x) + slack, `${name} beside ${o.name}`).toBeLessThan(nails[1] - nails[0] + slack)
+    }
+  })
+  it('hang in another order on every board, any two of them either way round', () => {
+    const names = Object.keys(TOOLS), boards = Array.from({ length: 60 }, (_, i) => order(i * 1.37 - 20))
+    for (const b of boards) expect([...b].sort()).toEqual([...names].sort())
+    for (const a of names) for (const b of names) if (a !== b) expect(boards.some(x => x.indexOf(a) < x.indexOf(b)), `${a} before ${b}`).toBe(true)
+    expect(new Set(boards.map(b => b.slice(0, 6).join())).size).toBeGreaterThan(50)
+  })
+  it('leave the weapon at the height where it always hung', () => {
+    const { fake, run } = start(); run(STEP); let n = 0
+    fake.ctx.scene.traverse(o => { if (o.name === 'hung') { n++; expect(o.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(1.44) } }); expect(n).toBe(fake.ctx.world.wallWeapons.length)
+  })
+})
+
 describe('the salvage crane', () => {
+  it('opens the hatch before anything goes through it, and never jumps on its way', () => {
+    const { hatch, crate, dip, rest, spread, hook } = CRANE; let y0 = rest, x0 = crateWay(0).x, a0 = 0
+    for (let s = 0; s <= 1; s += 0.001) {
+      const a = flap(s), y = hookWay(s, rest), { x, y: low } = crateWay(s), half = hatch.w / 2
+      // The tips of the flaps leave room for the hook's block, and the open hatch for the crate and the bar above it.
+      if (y - 0.08 < half * Math.sin(a) && s < dip) expect(half * (1 - Math.cos(a)), `hook at ${s}`).toBeGreaterThan(0.07)
+      if (y < 0) expect(a, `open at ${s}`).toBeGreaterThan(Math.PI / 2)
+      if (s >= dip) expect(a).toBe(1.72)
+      if (low < half) expect(Math.abs(x - hatch.x) + crate.w / 2 + 0.05 < half || x - hatch.x > half + crate.w / 2 + 0.1, `crate at ${s}`).toBe(true)
+      expect(Math.abs(y - y0), `hook moves at ${s}`).toBeLessThan(0.02); expect(Math.abs(x - x0)).toBeLessThan(0.02); expect(a - a0).toBeLessThan(0.03); y0 = y; x0 = x; a0 = a
+    }
+    // All of it is under the floor when the crate is hung on, and nothing is through the hatch when it is shut.
+    expect(crateWay(dip).y + crate.h + spread + hook + 0.06).toBeLessThan(0); expect(flap(0)).toBe(0); expect(rest - 0.06).toBeGreaterThan(hatch.w / 2)
+  })
+  it('hangs straight while it is in the hatch, however it swung before', () => {
+    const { fake, stations, run } = start(), hook = fake.ctx.scene.getObjectByName('hook')!, { hatch } = CRANE; let far = 0, seen = 0
+    for (const [stage, seconds] of [['lift', 2.4], ['roll', 3.2], ['taken', 3.4], ['lift', 1.2], ['sunk', 2.6]] as const) {
+      fake.crate(stage, { seconds }); for (let t = 0; t < seconds; t += STEP) { run(STEP); if (hook.position.y < 0.5) { seen++; far = Math.max(far, Math.abs(hook.position.x - hatch.x)) } }
+    }
+    expect(stations.crane!.crate).toBe(0); expect(seen).toBeGreaterThan(60); expect(far).toBeLessThan(0.12)
+  })
   it('lands the crate in the time rules gives, opens it and leaves one weapon', () => {
     const { fake, stations, run } = start(), crane = stations.crane!
     fake.crate('lift', { seconds: 3 }); run(3); expect(crane.crate).toBe(1); expect(crane.lid).toBe(0)
@@ -246,11 +327,46 @@ describe('the budget', () => {
 
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
-    const sheet = new Sheet(), all: Rect[] = [], none = () => {}
-    const put = (n: number, w: number, h: number) => { for (let i = 0; i < n; i++) all.push(sheet.picture(`${all.length}`, w, h, none)) }
-    // Doors, rime, chalk and tags, the crane, lockers and tins, pickups: in the order in which they are asked for.
-    put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
-    put(10, 64, 86); put(4, 256, 192); put(1, 128, 160); put(4, 500, 200); put(1, 160, 160)
+    // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
+    const many: Record<string, number> = { door: 4, price: 4, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
+    const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
+    const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
+    const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()]).toEqual(expect.arrayContaining(Object.keys(many)))
+    const sheet = new Sheet(), all: Rect[] = []
+    for (const [kind, [w, h]] of kinds) for (let i = 0; i < (many[kind] ?? 1); i++) all.push(sheet.picture(`${kind} ${i}`, w, h, () => {}))
+    expect(all.length).toBeGreaterThan(40)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
+  })
+})
+
+describe('the hands', () => {
+  const file = readFileSync('public/stations/sculpt.bin'), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
+  it('are read from the file whole', () => {
+    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'pinch', 'drowned'])
+    for (const [name, s] of shapes) {
+      const points = s.p.length / 3; expect(s.c!.length / 4, name).toBe(points); expect(s.k.length, name).toBe(points); expect(Math.max(...s.i), name).toBe(points - 1)
+      for (let i = 0; i < s.n.length; i += 3) expect(Math.hypot(s.n[i], s.n[i + 1], s.n[i + 2]), name).toBeCloseTo(1, 1)
+    }
+  })
+  it('hit the nail with each blow, and are there only while a plank is nailed', async () => {
+    const { fake, stations } = start({ binary: async () => bytes }); await stations.init()
+    const root = fake.ctx.scene.getObjectByName('stations:hands')!, hammer = root.getObjectByName('hammer')!, face = new THREE.Vector3(), eye = new THREE.Vector3(-6.4, 1.6, -5.6), way = new THREE.Vector3()
+    fake.ctx.camera.position.copy(eye); fake.ctx.camera.rotation.set(-0.1, 0, 0); fake.ctx.camera.updateMatrixWorld(); fake.ctx.player.position.set(eye.x, 0, eye.z)
+    fake.tear('w2'); fake.run(stations, 2); expect(root.visible).toBe(false)
+    let hits = 0
+    for (let p = 0.01, was = 0; p < 1; was = p, p += 0.01) {
+      fake.rules.prompt = { id: 'w2', kind: 'board', label: '', cost: 0, can: true, hold: 1 }; fake.rules.progress = p; fake.run(stations, STEP)
+      if (!BOARDS.blows.some(b => was < b && p >= b - 1e-9)) continue
+      hits++; const work = stations.boards.work!; hammer.localToWorld(face.set(...HAMMER.face)).sub(eye); way.copy(work.point).sub(eye)
+      expect(face.angleTo(way), `blow at ${p}`).toBeLessThan(0.09); expect(face.length()).toBeLessThan(way.length() + 0.02)
+    }
+    expect(hits).toBe(3)
+    fake.rules.prompt = null; fake.rules.progress = 0; fake.run(stations, 1); expect(root.visible).toBe(false)
+  })
+  it('swing back between the blows', () => { for (const b of BOARDS.blows) expect(swing(b)).toBeCloseTo(0); expect(swing(0.65)).toBeGreaterThan(0.6) })
+  it('hold a tin only for as long as it takes, and never when the player is down', () => {
+    const { fake, stations, run } = start(), hand = fake.ctx.scene.getObjectByName('stations:eat')!
+    fake.perk('sealegs'); run(1); expect(hand.visible).toBe(true); run(2); expect(hand.visible).toBe(false)
+    fake.perk('ironbelly'); run(1); fake.ctx.player.alive = false; run(0.1); expect(hand.visible).toBe(false); expect(stations.lockers.eating).toBe(false)
   })
 })

@@ -17,6 +17,9 @@ more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('w
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
+for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
+for (const id of ['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg']) more(`near-${id}`, id, [1.15, 0.1, 1.55, 1.36], () => {})
+for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
 more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })
@@ -27,6 +30,10 @@ for (const id of ['crane-dock', 'crane-cold', 'crane-boiler']) {
   more(`${id}-offer`, id, [2.6, 0.7, 1.65, 1.1], new Function('s', `(${go.toString().replaceAll('id', `'${id}'`)})(s); s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { weapon: 'pump', seconds: 3.5 }); s.run(3.5); s.crate('offer', { weapon: 'pump', seconds: 8 }); s.run(1.2)`))
 }
 more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { seconds: 3.5 }); s.run(3) })
+// The whole show from where the player stands: up, over, down, open, the weapons turning over, the one that stays, and down again.
+// rules says 'taken' when the player takes the weapon, in the middle of the offer: here after two of its ten seconds.
+for (const [i, [stage, t]] of [['lift', 0.15], ['lift', 0.35], ['lift', 0.7], ['lift', 1.1], ['lift', 1.7], ['lift', 2.35], ['roll', 0.4], ['roll', 1.4], ['roll', 2.6], ['offer', 3], ['taken', 1.2], ['taken', 2.2], ['taken', 2.6]].entries())
+  more(`show-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', [2.3, 0.35, 1.65, 1.15], new Function('s', `const o = { lift: 2.4, roll: 3.2, offer: 10 }; for (const k of ['lift', 'roll', 'offer', 'taken']) { s.crate(k, { weapon: 'lever', seconds: o[k] }); if (k === '${stage}') { s.run(${t}); break } s.run(k === 'offer' ? 2 : o[k]) }`))
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
 more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
@@ -36,6 +43,8 @@ for (const [i, t] of [1.0, 1.45, 1.75].entries()) more(`eat-${i + 1}`, 'tin-quic
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
 for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
 more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
+more('pickups-near', 'start', [-1.1, 0, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.45 - 0.68, -0.2)); s.run(1) })
+more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
 const browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
@@ -56,7 +65,7 @@ async function prices() {
 }
 async function work() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
-  await page.goto(`http://localhost:5232/?check&seed=7${process.env.LOW ? '&quality=low' : ''}`)
+  await page.goto(`http://localhost:5232/?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
@@ -85,7 +94,7 @@ async function work() {
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
-        drop: (n, pickup, x) => { const q = at.clone(); q.x += x - f.x * 0; q.z += -2.6; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
+        drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
       // The player stands where the eye is, so that what follows them is right.
       function put() { const q = c.player.position; q.set(at.x + f.x * out - f.z * side, at.y, at.z + f.z * out + f.x * side); const dx = at.x - q.x, dz = at.z - q.z; c.player.yaw = Math.atan2(-dx, -dz); if ('pitch' in c.player) c.player.pitch = Math.atan2(look - eye, Math.hypot(dx, dz)); if (c.player.velocity) c.player.velocity.set(0, 0, 0) }

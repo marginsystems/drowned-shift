@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { KIND, type Look } from './materials.ts'
 
 /** wet is soaked wood, bright is tinplate and clean steel, plain has no texture: skin, cloth, rubber, rope. */
-export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow'
+export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow' | 'frost'
 export type V3 = readonly [number, number, number]
 export interface Put {
   at?: V3
@@ -115,6 +115,40 @@ export function from(geometry: THREE.BufferGeometry, uv = 1): Geo {
   const out: Geo = { p, n: get('normal'), uv: geometry.getAttribute('uv') ? get('uv').map(x => x * uv) : new Array(p.length / 3 * 2).fill(0), i: geometry.index ? Array.from(geometry.index.array) : p.slice(0, p.length / 3).map((_, i) => i) }
   geometry.dispose()
   return out
+}
+/** A leaf: a flat strip along points, which lie on a surface that looks towards out. Seen from both sides. */
+export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
+  const g: Geo = { p: [], n: [], uv: [], i: [] }, curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), steps = points.length * 2, way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(...out).normalize(), at = new THREE.Vector3()
+  for (let s = 0; s <= steps; s++) {
+    const u = s / steps, w = wide / 2 * Math.min(1, (1 - u) * 5 + 0.12) * (1 + 0.25 * Math.sin(u * 23)), curl = Math.sin(u * 17) * 0.5
+    curve.getPoint(u, at); curve.getTangent(u, way); side.crossVectors(way, up).normalize()
+    // Its middle stands a little off the surface and its edges curl.
+    for (const [x, h, face] of [[-1, 0, 1], [0, 0.18, 1], [1, 0, 1], [-1, 0, -1], [0, 0.18, -1], [1, 0, -1]] as const) {
+      g.p.push(at.x + side.x * x * w + up.x * h * w, at.y + side.y * x * w + up.y * h * w, at.z + side.z * x * w + up.z * h * w)
+      const lean = x * 0.35 + curl * 0.4; g.n.push((up.x + side.x * lean) * face, (up.y + side.y * lean) * face, (up.z + side.z * lean) * face); g.uv.push(x * w, u)
+    }
+    if (s) for (const [q, r, front] of [[0, 1, true], [1, 2, true], [3, 4, false], [4, 5, false]] as const) { const i = s * 6, j = i - 6; if (front) g.i.push(j + q, i + q, j + r, j + r, i + q, i + r); else g.i.push(j + q, j + r, i + q, j + r, i + r, i + q) }
+  }
+  return g
+}
+/** A dent: where, how wide and how deep. */
+export type Dent = readonly [x: number, y: number, r: number, deep: number]
+/** Sheet metal that has been kicked: a plate whose front, at z 0, is pushed in here and there. Its edges reach back by thick. */
+export function sheetMetal(w: number, h: number, thick: number, dents: readonly Dent[], seed = 0, cell = 0.03): Geo {
+  const g: Geo = { p: [], n: [], uv: [], i: [] }, nx = Math.max(2, Math.round(w / cell)), ny = Math.max(2, Math.round(h / cell)), shift = seed * 0.37 % 1
+  const deep = (x: number, y: number) => { let d = 0; for (const [a, b, r, k] of dents) { const q = Math.hypot(x - a, (y - b) * 0.75) / r; if (q < 1) d += k * (1 - q * q) * (1 - q * q) } return Math.min(d, thick) }
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const x = (i / nx - 0.5) * w, y = (j / ny - 0.5) * h, e = 0.004, a = (deep(x + e, y) - deep(x - e, y)) / (2 * e), b = (deep(x, y + e) - deep(x, y - e)) / (2 * e), l = Math.hypot(a, b, 1)
+    const rim = i === 0 || j === 0 || i === nx || j === ny
+    g.p.push(x, y, rim ? 0 : -deep(x, y)); g.n.push(a / l, b / l, 1 / l); g.uv.push(x + shift, y + shift * 1.7)
+    if (i && j) { const q = g.p.length / 3 - 1, r = q - nx - 1; g.i.push(r - 1, r, q, r - 1, q, q - 1) }
+  }
+  for (const [ax, s] of [[0, -1], [0, 1], [1, -1], [1, 1]] as const) {
+    const o = g.p.length / 3, H = [w / 2, h / 2]
+    for (const t of [-1, 1]) for (const z of [0, -thick]) { const p = [0, 0]; p[ax] = s * H[ax]; p[1 - ax] = t * H[1 - ax]; g.p.push(p[0], p[1], z); g.n.push(ax ? 0 : s, ax ? s : 0, 0); g.uv.push(p[0] + z + shift, p[1] + z + shift * 1.7) }
+    if ((ax === 0) === (s > 0)) g.i.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); else g.i.push(o, o + 2, o + 1, o + 2, o + 3, o + 1)
+  }
+  return g
 }
 /** A flat outline pushed out along z. The outline runs anticlockwise. */
 export function plate(outline: readonly (readonly [number, number])[], depth: number, bevel = 0, holes: readonly (readonly (readonly [number, number])[])[] = []): Geo {
