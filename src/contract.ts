@@ -15,6 +15,8 @@ export type PerkId = 'ironbelly' | 'quickhands' | 'sealegs' | 'secondwind'
 export type PickupId = 'fullcrate' | 'deadcalm' | 'doublescrip' | 'boards'
 export type HitPart = 'head' | 'torso' | 'arm' | 'leg'
 export type Gait = 'walk' | 'run' | 'sprint' | 'crawl'
+/** A tide with something about it. fog: you see less far. rush: fewer of them, and fast. Rules decides, and warns in the slack water before it. */
+export type SpecialTide = 'fog' | 'rush'
 export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
 
 // ---------------------------------------------------------------- events
@@ -22,10 +24,12 @@ export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
 export interface Events {
   'screen': { screen: Screen; from: Screen }
   'run:start': { seed: number }
+  // scrip is all that was earned in the run, not what is left of it.
   'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
   // Rounds are called tides. Between two of them is slack water.
-  'tide:start': { tide: number; total: number }
-  'tide:clear': { tide: number; slack: number }
+  'tide:start': { tide: number; total: number; special?: SpecialTide }
+  'tide:clear': { tide: number; slack: number; next?: SpecialTide }
+  // amount is below zero when it was spent.
   'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
   'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3 }
   'weapon:dry': { weapon: WeaponId }
@@ -44,10 +48,15 @@ export interface Events {
   'door:open': { door: DoorId; at: THREE.Vector3 }
   'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3 }
   'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
-  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId; at: THREE.Vector3 }
+  // lift: the crate comes up. roll: it opens, weapon is what it will show, and none means something drowned. offer: weapon can be taken.
+  // sunk: it goes down again, with a weapon that nobody took or, without one, with something drowned. move: at is the new place, a spot of world.crates.
+  // seconds is how long the stage lasts.
+  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId; at: THREE.Vector3; seconds?: number }
   'perk': { perk: PerkId; owned: boolean }
-  'pickup:drop': { id: number; pickup: PickupId; at: THREE.Vector3 }
+  // seconds is how long it lies there. After that comes pickup:gone, unless it was taken.
+  'pickup:drop': { id: number; pickup: PickupId; at: THREE.Vector3; seconds?: number }
   'pickup:take': { id: number; pickup: PickupId; at: THREE.Vector3 }
+  'pickup:gone': { id: number }
   'player:hurt': { damage: number; health: number; from: THREE.Vector3 }
   'player:down': { revives: boolean }
   'player:step': { at: THREE.Vector3; surface: Surface; speed: number }
@@ -128,7 +137,9 @@ export interface Settings {
 export type Surface = 'concrete' | 'metal' | 'wood' | 'water' | 'ice' | 'flesh' | 'glass' | 'brick'
 export interface Hit { point: THREE.Vector3; normal: THREE.Vector3; distance: number; surface: Surface }
 export interface Spot { id: string; zone: ZoneId; position: THREE.Vector3; yaw: number }
-export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE.Vector3; width: number; sill: number }
+export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE.Vector3; width: number; sill: number
+  /** A way in that is never boarded, like the slip. It has no entry in rules.boards. */
+  open?: boolean }
 export interface DoorSpot extends Spot { cost: number; joins: [ZoneId, ZoneId]; label: string; size: { w: number; h: number } }
 export interface World extends Part {
   /** Yaw of a spot faces into the room: the side a player stands on. position is on the floor, centred. */
@@ -217,18 +228,25 @@ export interface Zombies extends Part {
   damage(hit: ZombieHit, amount: number, o: { weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup' }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void
+  /** Whoever is up and still walks starts to run. Rules calls it for the last few of a tide, so that nobody has to search for them. */
+  hurry?(): void
 }
 
 // ---------------------------------------------------------------- rules: src/rules (numbers only, no three.js meshes, runs in node)
+/** label is a whole sentence without the key or the price: "Nail up a plank". hold is how many seconds use is held, 0 for a press. */
 export interface Prompt { id: string; kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'board'; label: string; cost: number; can: boolean; hold: number }
 export interface Rules extends Part {
   tide: number
   phase: 'slack' | 'rising'
+  /** What is special about this tide, or about the next one in slack water. */
+  special?: SpecialTide | null
   /** Still to come plus still alive. */
   left: number
   scrip: number
   kills: number
   headshots: number
+  /** The best of all runs on this computer. */
+  best?: Readonly<{ tide: number; scrip: number }>
   perks: ReadonlySet<PerkId>
   boards: ReadonlyMap<WindowId, number>
   openDoors: ReadonlySet<DoorId>
