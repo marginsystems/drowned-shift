@@ -31,7 +31,7 @@ export class Sheet {
     for (const r of this.rows) if (r.h >= h && r.x + w + 4 <= this.size && (!row || r.h < row.h)) row = r
     // Far too low for that row: better a row of its own, while there is room for one.
     if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.size) { row = { x: 4, y: this.bottom, h }; this.rows.push(row); this.bottom += h + 6 }
-    if (!row) { console.warn(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
+    if (!row) { console.error(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
     const { x, y } = row, g = this.g; row.x += w + 6
     if (g) { g.save(); g.scale(this.scale, this.scale); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); this.texture.needsUpdate = true }
     const s = this.size, r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / s, v1: 1 - y / s }
