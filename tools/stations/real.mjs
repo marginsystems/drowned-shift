@@ -7,7 +7,7 @@ import { launch, watch } from '../browser.mjs'
 const [folder = 'shots/real', ...only] = process.argv.slice(2)
 mkdirSync(folder, { recursive: true })
 // Where the eye stands: the thing it looks at, metres in front of it, metres to its side, height of the eye, height it looks at.
-// Then what happens before the picture. s is the game's own way in, with two helpers: use() and wait().
+// Then what happens before the picture: s has run(seconds) and what rules would do, see `const s` below. The ids are those of src/world/layout.ts.
 const shots = {}
 const spots = { 'window-packing-2': 'window', 'window-cold-1': 'window', 'window-boiler-1': 'window', 'freezer-door': 'door', 'dock-shutter': 'door', 'boiler-shutter': 'door', 'net-gate': 'door', 'wall-lever': 'wall', 'wall-pump': 'wall', 'wall-smg': 'wall', 'wall-carbine': 'wall', 'wall-lmg': 'wall', 'tin-secondwind': 'tin', 'tin-quickhands': 'tin', 'tin-ironbelly': 'tin', 'tin-sealegs': 'tin', 'crane-dock': 'crane', 'crane-cold': 'crane', 'crane-boiler': 'crane' }
 const cams = { window: [2.6, 0.9, 1.6, 1.55], door: [3.4, 1.2, 1.6, 1.4], wall: [1.7, 0.4, 1.6, 1.5], tin: [2, 0.6, 1.6, 1.05], crane: [4.2, 1.4, 1.65, 1.5] }
@@ -65,7 +65,8 @@ async function work() {
       // Nobody comes: the pictures are about the stations.
       c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
       const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
-      const p = spot(id), f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
+      const p = spot(id); if (!p) throw new Error(`the map has no spot ${id}`)
+      const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
       if (out === 10) {
         let best = 0; const from = new V(at.x, at.y + 1.5, at.z).addScaledVector(new V(f.x, 0, f.z), 0.3)
         for (let a = -0.9; a <= 0.91; a += 0.1) { const d = new V(f.x * Math.cos(a) - f.z * Math.sin(a), 0, f.z * Math.cos(a) + f.x * Math.sin(a)), h = Math.min(10, (w.ray(from, d, 11)?.distance ?? 11) - 0.4); e = from.clone().addScaledVector(d, h), floor = w.ray(e, new V(0, -1, 0), 4)?.distance ?? 9; if (h > best + 0.3 && w.zoneAt(e) && Math.abs(floor - 1.5) < 0.1) { best = h; out = h * Math.cos(a) + 0.3; side = h * Math.sin(a) } }
