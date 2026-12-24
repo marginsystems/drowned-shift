@@ -15,6 +15,7 @@ for (const [id, kind] of Object.entries(spots)) shots[id] = { id, cam: cams[kind
 const more = (name, id, cam, act) => { shots[name] = { id, cam, act } }
 more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('window-packing-2', 3); s.run(2) })
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
+for (const [i, t] of [0.65, 1.3, 1.95].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, 0.5, 1.6, 1.5], new Function('s', `s.pull('window-packing-2', ${t})`))
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
@@ -94,6 +95,8 @@ async function work() {
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
+        // Somebody works at the window, whether the part of the drowned is there or not.
+        pull: (id, seconds) => { const was = Object.getOwnPropertyDescriptor(c.zombies, 'list'), w = c.world.windows.find(x => x.id === id); Object.defineProperty(c.zombies, 'list', { configurable: true, value: [{ id: 1, position: w.outside.clone(), yaw: 0, gait: 'walk', state: 'window', health: 100 }] }); s.run(seconds); if (was) Object.defineProperty(c.zombies, 'list', was); else delete c.zombies.list },
         drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
       // The player stands where the eye is, so that what follows them is right.
