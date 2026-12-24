@@ -189,7 +189,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	{ float relief = clamp(1.0 + dot(normal - wFlat, normalize(vec3(0.3, 0.8, 0.4))) * 0.9, 0.4, 1.7); wA *= relief; wB *= relief; }`}
 	float wBakedA = wLum(wA), wBakedB = wLum(wB);
 	vec3 wIrr = (wA + wB) * wTexel.a, wTaken = vec3(0.0);
-	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) : 0.0; \\
+	// A wall that is turned away from a lamp gets nothing from it, even where the ridges of its relief just look around the corner: they would glitter.
+	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) * smoothstep(0.0, 0.12, dot(wFlat, directLight.direction)) : 0.0; \\
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
 ` + lights(), t)
