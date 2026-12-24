@@ -11,6 +11,7 @@ export interface Now {
 }
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
+/** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
 export interface Frame { gun: Pose; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void }
 
 /** Through points in time, soft at each: key(t, [0, 0], [0.4, 1], [1, 0]). */
@@ -87,12 +88,13 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     tip(n, f, { rz: 0.3, rx: 0.16, ry: -0.12, y: 0.05, x: -0.05, z: 0.03 })
     const open = n.stage === 'out' ? key(n.part, [0.15, 0], [0.4, 1]) : n.stage === 'in' ? 1 : n.stage === 'rack' ? 0 : n.stage === 'end' && !n.empty ? key(n.part, [0.1, 1], [0.3, 0]) : 0
     let gone = 0, reach = 0
-    if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0, 1], [0.6, 1], [0.8, 1]); gone = key(n.part, [0.15, 1], [0.6, 0.06], [0.7, 0]) } else if (n.stage === 'end') reach = n.empty ? 0 : key(n.part, [0.3, 1], [0.9, 0])
-    const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.38, 1], [0.6, 0]) : n.stage === 'in' ? key(n.part, [0.72, 0], [0.9, 1]) : n.stage === 'end' && !n.empty ? key(n.part, [0, 1], [0.32, 1], [0.6, 0]) : 0
+    if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0, 1], [0.6, 1], [0.8, 1]); gone = key(n.part, [0.15, 1], [0.6, 0.06], [0.7, 0]) } else if (n.stage === 'rack') reach = key(n.part, [0, 1], [0.4, 0]); else if (n.stage === 'end') reach = n.empty ? 0 : key(n.part, [0.3, 1], [0.9, 0])
+    const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.38, 1], [0.6, 0]) : n.stage === 'in' ? key(n.part, [0.72, 0], [0.9, 1]) : n.stage === 'rack' ? key(n.part, [0, 1], [0.3, 0]) : n.stage === 'end' && !n.empty ? key(n.part, [0, 1], [0.32, 1], [0.6, 0]) : 0
     f.part('cover', 0, 0, 0, 1.15 * open); f.part('mag', -0.14 * gone, -0.26 * gone, 0.06 * gone, 0, 0, 0.4 * gone)
     f.part('left', -0.03 * reach - 0.14 * gone + 0.01 * lid, -0.05 * reach - 0.26 * gone + 0.18 * lid, 0.2 * reach + 0.06 * gone + 0.1 * lid)
     const pull = n.stage === 'rack' ? key(n.part, [0.25, 0], [0.5, 1], [0.6, 1], [0.7, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075)
+    if (n.stage === 'rack') { const k = key(n.part, [0, 0], [0.22, 1], [0.72, 1], [1, 0]); f.part('right', 0.035 * k, 0.055 * k, -0.1 * k + pull * 0.075) }
     if (n.stage === 'none' && n.since < 0.12) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
   },
   harpoon(n, f) {
@@ -100,7 +102,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     // A new one from below, in over the muzzle, and pressed home.
     const away = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0.1, 1], [0.55, 0.42], [1, 0]) : 0, side = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0, 1], [0.5, 0]) : 0
     f.hide('round', n.mag === 0 && (n.stage === 'none' || n.stage === 'out')); f.part('round', -0.1 * side, -0.24 * side, -0.4 * away, -0.4 * side)
-    const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'rack' ? key(n.part, [0, 1], [1, 0.6]) : n.stage === 'end' ? key(n.part, [0, 0.6], [0.7, 0]) : 0
+    const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'rack' ? key(n.part, [0, 1], [1, 0.6]) : n.stage === 'end' ? key(n.part, [0, n.empty ? 0.6 : 1], [0.7, 0]) : 0
     f.part('left', (-0.02 - 0.1 * side) * reach, (0.05 - 0.24 * side) * reach, (-0.2 - 0.34 * away) * reach)
     f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03, 0)
   },
@@ -112,7 +114,8 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     const out = n.stage === 'out' ? key(n.part, [0.5, 0], [1, 1]) : n.stage === 'in' ? key(n.part, [0.15, 1], [0.7, 0.12], [1, 0]) : 0
     f.part('shell', 0, n.stage === 'out' ? -out * 0.02 : -out * 0.1, out * 0.14); f.hide('shell', n.mag === 0 && (n.stage === 'none') || n.stage === 'out' && n.part > 0.97)
     const reach = n.stage === 'out' ? key(n.part, [0.3, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? key(n.part, [0.3, 1], [0.9, 0]) : 0
-    f.part('left', -0.02 * reach, (0.06 - 0.09 * (n.stage === 'in' ? out : reach)) * reach, (0.02 + 0.06 * (n.stage === 'in' ? out : 1)) * reach)
+    const low = n.stage === 'in' ? out : n.stage === 'end' ? 0 : 1
+    f.part('left', -0.02 * reach, (0.06 - 0.09 * low) * reach, (0.02 + 0.06 * low) * reach)
     f.part('hammer', 0, 0, 0, n.since < 0.25 || n.mag === 0 ? -0.6 : 0)
   },
 }

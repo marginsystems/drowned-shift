@@ -5,6 +5,8 @@ import { createPlayer } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { createFlight } from '../../src/weapons/flight.ts'
 import { createShot, falloff } from '../../src/weapons/shot.ts'
+import { MOVES } from '../../src/weapons/moves.ts'
+import { pose } from '../../src/weapons/rig.ts'
 import { GUNS, type Gun } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
 
@@ -106,9 +108,17 @@ describe('in the hand', () => {
     const { keys, run, w } = await armed(); keys.press('fire'); run(0.2); keys.clear(); w.give('sidearm'); expect(w.slots).toEqual([{ id: 'sidearm', mag: 9, reserve: 72 }, null])
     keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.3); w.refill('smg'); expect(w.reloading).toBeGreaterThan(0)
   })
-  it('has a stand-in with every part for all eight, and each kills on the first tide with a shot to the chest or three', async () => {
+  it('has a stand-in with every part for all eight, and each kills on the first tide with at most four shots to the chest', async () => {
     const { w } = await armed(); expect(Object.keys(w.stats)).toHaveLength(8)
     for (const id in w.stats) { const s = w.stats[id], m = w.model(id); expect(m.getObjectByName('muzzle'), id).toBeDefined(); expect(m.getObjectByName('right')).toBeUndefined(); expect(new THREE.Box3().setFromObject(m).getSize(V(0, 0, 0)).length()).toBeGreaterThan(0.2); expect(Math.ceil(90 / (s.damage * s.pellets))).toBeLessThanOrEqual(4) }
+  })
+  it('a hand never jumps while a reload goes from one stage to the next', () => {
+    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0]; MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return V(v[0], v[1], v[2]) }
+    for (const [id, gun] of Object.entries(GUNS)) {
+      const steps = gun.feel.reload.kind === 'single' ? [['open', 'each'], ['each', 'close']] : gun.feel.reload.rack ? [['out', 'in'], ['in', 'rack'], ['rack', 'end']] : [['out', 'in'], ['in', 'end']]
+      for (const [a, b] of steps) expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)
+      if (gun.feel.reload.kind === 'mag') expect(at(id, 'in', 1, false).distanceTo(at(id, 'end', 0, false)), `${id} in to end`).toBeLessThan(0.05)
+    }
   })
   it('the same burst climbs the same way every time', async () => {
     const climb = async () => { const { ctx, keys, run, w } = await armed(), out: number[] = [], d = V(0, 0, 0); w.give('smg'); run(1); keys.press('aim'); run(0.4); keys.press('fire'); for (let i = 0; i < 60; i++) { run(STEP); ctx.player.look(d); out.push(d.x, d.y) } return out }

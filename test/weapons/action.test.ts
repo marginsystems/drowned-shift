@@ -38,7 +38,7 @@ describe('every weapon', () => {
     expect(g.shots).toHaveLength(gun.stats.mag)
     const each = 60 / gun.stats.rpm; for (let n = 1; n < g.shots.length; n++) { const gap = g.shots[n] - g.shots[n - 1]; expect(gap).toBeGreaterThan(each - 1e-6); expect(gap).toBeLessThan(each + STEP * 3) }
     if (gun.feel.cycle) expect(gun.feel.cycle).toBeLessThan(each)
-    expect(gun.feel.pattern[gun.feel.loop]).toBeDefined(); expect(gun.stats.reload).toBeCloseTo(reloadTime(gun, false, gun.stats.mag), 0)
+    expect(gun.feel.pattern[gun.feel.loop]).toBeDefined(); expect(gun.stats.reload).toBeCloseTo(reloadTime(gun, false, gun.stats.mag), 6)
   })
   it('the pump is worked once after each shot, and a reload waits for it', () => {
     const g = hold(GUNS.pump, 6, 10); g.step(STEP, true, true); g.action.start(); expect(g.action.busy).toBe(false); g.step(0.4); expect(g.log).toEqual(['shot', 'cycle', 'start']); expect(g.action.busy).toBe(true)

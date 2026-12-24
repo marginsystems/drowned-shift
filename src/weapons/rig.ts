@@ -72,7 +72,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
   const mover: Frame = {
     gun: extra,
-    part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] = x; w[1] = y; w[2] = z; w[3] = rx; w[4] = ry; w[5] = rz } },
+    part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
     hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
   }
 

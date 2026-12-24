@@ -54,7 +54,7 @@ export const GUNS: Record<string, Gun> = {
   pump: {
     stats: {
       id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 25, head: 1.6, pellets: 8, rpm: 72, auto: false,
-      mag: 6, reserve: 42, reload: 3.6, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
+      mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
       recoil: { pitch: 0.082, yaw: 0.016 }, cost: 900, ammoCost: 450, crateOdds: 2,
     },
     feel: {
@@ -93,7 +93,7 @@ export const GUNS: Record<string, Gun> = {
   lever: {
     stats: {
       id: 'lever', name: 'Longshoreman', kind: 'rifle', damage: 210, head: 2.6, pellets: 1, rpm: 76, auto: false,
-      mag: 7, reserve: 49, reload: 3.9, range: 50, pierce: 3, spread: 0.034, aimSpread: 0.0002,
+      mag: 7, reserve: 49, reload: 3.66, range: 50, pierce: 3, spread: 0.034, aimSpread: 0.0002,
       recoil: { pitch: 0.058, yaw: 0.013 }, cost: 1400, ammoCost: 700, crateOdds: 3,
     },
     feel: {
