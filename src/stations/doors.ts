@@ -229,7 +229,7 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
   }
 }
 
-/** How far in front of the wall the plate hangs on each kind of door, seen from the front and from behind. */
+/** How far the plate is in front of the wall's plane, on the front and on the back of each kind of door. It hangs in the opening, so there is no wall round it: the one at the back only has to clear the door. */
 const FACE = { shutter: [0.075, 0.008], freezer: [0.198, 0.034], net: [0.18, 0.06] } as const
 
 export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {

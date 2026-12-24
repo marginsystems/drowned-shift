@@ -171,7 +171,9 @@ describe('doors', () => {
       fake.ctx.scene.getObjectByName(`door:${id}`)!.traverse(o => { if (o.name === 'door-plate') plates.push(o) }); expect(plates.length, id).toBe(2)
       const box = (o: THREE.Object3D) => { const b = new THREE.Box3(); o.updateWorldMatrix(true, false); for (const x of [-0.5, 0.5]) for (const y of [0, 1]) for (const z of [0, 0.022]) b.expandByPoint(o.localToWorld(at.set(x * PLATE.w, y * PLATE.h, z))); return b }
       const hangs = () => { for (const o of plates) { const b = box(o); expect(b.min.y - floor, id).toBeGreaterThan(1); expect(b.max.y - floor, id).toBeLessThan(spot.size.h); expect(b.max.y - b.min.y, id).toBeCloseTo(PLATE.h, 2) } }
-      hangs(); expect(PLATE.w, id).toBeLessThan(spot.size.w); run(1); hangs()
+      hangs(); run(1); hangs()
+      // They hang in the middle of the opening, 0.4 m and more from the wall on either side, one before the other and with the door between them.
+      expect(plates.map(o => o.position.x), id).toEqual([0, 0]); expect((spot.size.w - PLATE.w) / 2, id).toBeGreaterThan(0.4); expect(plates[0].position.z - plates[1].position.z, id).toBeGreaterThan(0.06)
       // One looks into the room in front, the other into the room behind.
       const [front, rear] = plates.map(o => o.getWorldDirection(new THREE.Vector3())); expect(front.dot(rear), id).toBeCloseTo(-1, 5)
       fake.open(id)
