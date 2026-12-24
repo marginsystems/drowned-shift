@@ -1,7 +1,7 @@
 import { CRANE, crateWay, flap, hookWay } from '../../src/stations/crane.ts'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
 import { BOARDS } from '../../src/stations/boards.ts'
 import { freeAt, kindOf } from '../../src/stations/doors.ts'
@@ -306,11 +306,14 @@ describe('the budget', () => {
 
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
-    const sheet = new Sheet(), all: Rect[] = [], none = () => {}
-    const put = (n: number, w: number, h: number) => { for (let i = 0; i < n; i++) all.push(sheet.picture(`${all.length}`, w, h, none)) }
-    // Doors, rime, chalk and tags, the crane, lockers and tins, pickups: in the order in which they are asked for.
-    put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
-    put(10, 64, 86); put(4, 256, 192); put(1, 128, 160); put(4, 500, 200); put(1, 160, 160)
+    // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
+    const many: Record<string, number> = { door: 4, price: 4, rime: 1, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
+    const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
+    const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
+    const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()]).toEqual(expect.arrayContaining(Object.keys(many)))
+    const sheet = new Sheet(), all: Rect[] = []
+    for (const [kind, [w, h]] of kinds) for (let i = 0; i < (many[kind] ?? 1); i++) all.push(sheet.picture(`${kind} ${i}`, w, h, () => {}))
+    expect(all.length).toBeGreaterThan(40)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
   })
 })
