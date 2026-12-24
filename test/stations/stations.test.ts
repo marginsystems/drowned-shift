@@ -1,0 +1,209 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
+import { freeAt, kindOf } from '../../src/stations/doors.ts'
+import { createStations } from '../../src/stations/index.ts'
+import { Sheet, type Rect } from '../../src/stations/materials.ts'
+import { createFake } from './fake.ts'
+
+function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
+let hall: ReturnType<typeof build> | null = null
+/** A new run. Modelling the hall takes longer than most tests, so they share one, as all runs of the game do: whatever reset leaves behind shows up in the next test. */
+function start(o?: Parameters<typeof createFake>[0]) {
+  const { fake, stations } = o ? build(o) : hall ??= build()
+  fake.clear(); stations.reset(); fake.doorCalls.length = fake.busy.length = 0
+  return { fake, stations, run: (s: number) => fake.run(stations, s), quick: (s: number) => fake.run(stations, s, 5) }
+}
+/** A small generator of its own, so that a failing order can be played again. */
+const dice = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
+/** Counts the planks in the mesh itself: those whose points lie flat on the wall over the opening. */
+function hanging(fake: ReturnType<typeof createFake>, id: string) {
+  const root = fake.ctx.scene.getObjectByName(`boards:${id}`)!, mesh = root.children[0] as THREE.Mesh, p = mesh.geometry.getAttribute('position'), w = fake.ctx.world.windows.find(x => x.id === id)!, each = p.count / MAX_BOARDS
+  let n = 0
+  for (let k = 0; k < MAX_BOARDS; k++) { let near = 0; for (let i = k * each; i < (k + 1) * each; i++) if (p.getY(i) > w.sill - 0.15 && p.getZ(i) > 0.1 && p.getZ(i) < 0.26) near++; if (near === each) n++ }
+  return n
+}
+
+describe('boards', () => {
+  it('hang as many as rules says after any order of events, in the mesh too', () => {
+    const { fake, stations, quick: run } = start()
+    for (let seed = 1; seed <= 12; seed++) {
+      const roll = dice(seed); if (seed % 2) stations.reset()
+      for (let i = 0; i < 60; i++) {
+        const id = ['w1', 'w2', 'w3'][Math.floor(roll() * 3)], what = roll()
+        if (what < 0.5) { if (fake.rules.boards.get(id)! > 0) fake.tear(id, roll() < 0.5) } else if (what < 0.8) fake.fix(id)
+        // Rules may change its numbers without a word, and may be reset in the middle of anything.
+        else if (what < 0.9) fake.rules.boards.set(id, Math.floor(roll() * 7)); else if (what < 0.93) stations.reset()
+        else { fake.rules.prompt = { id, kind: 'board', label: '', cost: 0, can: true, hold: 1 }; fake.rules.progress = roll() }
+        run(roll() * 0.3)
+      }
+      fake.rules.prompt = null; fake.rules.progress = 0; run(3)
+      for (const [id, n] of fake.rules.boards) { expect(stations.boards.nailed(id), `seed ${seed} ${id}`).toBe(n); expect(hanging(fake, id), `mesh, seed ${seed} ${id}`).toBe(n) }
+    }
+  })
+  it('agree at once after reset', () => {
+    const { fake, stations } = start()
+    for (let i = 0; i < 4; i++) fake.tear('w1')
+    stations.step(STEP); fake.rules.boards.set('w1', MAX_BOARDS); stations.reset()
+    expect(hanging(fake, 'w1')).toBe(MAX_BOARDS)
+  })
+  it('nail a plank up while use is held, and drop it when use is let go', () => {
+    const { fake, stations, run } = start()
+    fake.tear('w2'); run(2); fake.ctx.player.position.set(-6.4, 0, -5.4)
+    const hold = (p: number) => { fake.rules.prompt = { id: 'w2', kind: 'board', label: '', cost: 0, can: true, hold: 1 }; fake.rules.progress = p; run(STEP) }
+    for (let p = 0.02; p < 0.7; p += 0.02) hold(p)
+    expect(stations.boards.work).not.toBeNull(); expect(stations.boards.nailed('w2')).toBe(5)
+    fake.rules.prompt = null; fake.rules.progress = 0; run(2.5)
+    expect(stations.boards.work).toBeNull(); expect(hanging(fake, 'w2')).toBe(5)
+    for (let p = 0.02; p < 1; p += 0.02) hold(p)
+    fake.rules.progress = 0; fake.rules.prompt = null; fake.fix('w2'); run(0.3)
+    expect(hanging(fake, 'w2')).toBe(6)
+  })
+})
+
+describe('doors', () => {
+  const kinds = ['shutter', 'freezer', 'net']
+  /** Metres that are free: beside the freezer door, whose leaf laps 12 cm over each side, or under the others. */
+  const free = (id: string, k: number, size: { w: number; h: number }) => id === 'freezer' ? k * (size.w + 0.14) - 0.12 : k * (size.h - 0.06)
+  /**
+   * What must be free, to the millimetre, from the moment the way is cleared. The rule of freeAt: the whole width beside a
+   * freezer door, 2 m for a standing person under the others. An opening that is itself lower than that can never give
+   * 2 m, and must not stay shut for ever: it is free when its door is all the way up, and not before.
+   */
+  const clear = (id: string, size: { w: number; h: number }) => (id === 'freezer' ? size.w : Math.min(2, size.h - 0.06)) - 0.001
+  it('are free by the same rule for every size of opening, and one that is lower than a person only when all the way up', () => {
+    /** The first moment at which the way counts as free. Stops at the end of the movement, also when it never does. */
+    const first = (kind: 'freezer' | 'net' | 'shutter', size: { w: number; h: number }) => {
+      let k = 0; while (k < 1 && !freeAt(kind, k, size)) k = Math.min(1, k + 0.0005)
+      expect(freeAt(kind, k, size), kind).toBe(true); return k
+    }
+    for (const w of [1, 2.2, 4]) { const size = { w, h: 2.4 }; expect(free('freezer', first('freezer', size), size)).toBeGreaterThan(clear('freezer', size)) }
+    for (const h of [1.8, 2.3, 3]) for (const kind of ['net', 'shutter'] as const) { const size = { w: 2, h }, k = first(kind, size); expect(free(kind, k, size)).toBeGreaterThan(clear(kind, size)); if (h < 2) expect(k).toBe(1) }
+  })
+  it('are what the world calls them', () => {
+    const say = (id: string, label: string, joins: [string, string]) => kindOf({ id, label, joins } as unknown as DoorSpot)
+    expect([say('freezer-door', 'Freezer door', ['packing', 'cold']), say('dock-shutter', 'Dock shutter', ['packing', 'slipway']), say('boiler-shutter', 'Boiler house shutter', ['cold', 'boiler']), say('net-gate', 'Net gate', ['boiler', 'slipway'])]).toEqual(['freezer', 'shutter', 'shutter', 'net'])
+  })
+  it('clear the way once, and only when a standing person fits', () => {
+    // No door here is lower than a person, so for all of them that means 2 m.
+    for (const d of start().fake.ctx.world.doors) if (d.id !== 'freezer') expect(clear(d.id, d.size)).toBeCloseTo(1.999, 9)
+    for (const id of kinds) {
+      const { fake, stations, run } = start(), size = fake.ctx.world.doors.find(d => d.id === id)!.size
+      fake.open(id)
+      for (let i = 0; i < 240; i++) {
+        run(STEP); const k = stations.doors.openness(id), call = fake.doorCalls.filter(c => c.id === id)
+        if (call.length) expect(free(id, k, size), id).toBeGreaterThan(clear(id, size))
+      }
+      expect(fake.doorCalls, id).toEqual([{ id, open: true, now: expect.any(Number) }]); expect(stations.doors.openness(id)).toBe(1)
+    }
+  })
+  it('never move back over anybody while a run goes on', () => {
+    for (const id of kinds) {
+      const { fake, stations, run } = start(), size = fake.ctx.world.doors.find(d => d.id === id)!.size; let last = 0
+      fake.open(id)
+      for (let i = 0; i < 400; i++) {
+        run(STEP); const k = stations.doors.openness(id)
+        // The curtain may shiver by a finger's breadth on its way up, but once the way is clear it stays clear.
+        expect(k).toBeGreaterThan(last - 0.02); last = Math.max(last, k)
+        if (fake.doorCalls.length) expect(free(id, k, size), id).toBeGreaterThan(clear(id, size))
+        if (i === 200) fake.ctx.bus.emit('door:open', { door: id, at: new THREE.Vector3() })
+      }
+      expect(fake.doorCalls.filter(c => !c.open)).toEqual([])
+    }
+  })
+  it('follow rules without an event, close only in reset, and open again in the next run', () => {
+    const { fake, stations, run } = start()
+    for (const id of kinds) fake.rules.openDoors.add(id)
+    run(4); expect(fake.blocked.size).toBe(0)
+    fake.rules.openDoors.clear(); run(1); expect(fake.blocked.size).toBe(0)
+    stations.reset(); expect([...fake.blocked].sort()).toEqual([...kinds].sort())
+    for (const id of kinds) expect(stations.doors.openness(id)).toBe(0)
+    run(1); fake.open('net'); run(4); expect(fake.blocked.has('net')).toBe(false)
+  })
+  it('ignore an event that rules does not stand behind', () => {
+    const { fake, run } = start(); fake.ctx.bus.emit('door:open', { door: 'net', at: new THREE.Vector3() }); run(4); expect(fake.doorCalls).toEqual([])
+  })
+})
+
+describe('the salvage crane', () => {
+  it('lands the crate in the time rules gives, opens it and leaves one weapon', () => {
+    const { fake, stations, run } = start(), crane = stations.crane!
+    fake.crate('lift', { seconds: 3 }); run(3); expect(crane.crate).toBe(1); expect(crane.lid).toBe(0)
+    fake.crate('roll', { weapon: 'lever', seconds: 3 }); run(3); expect(crane.lid).toBe(1)
+    fake.crate('offer', { weapon: 'lever', seconds: 8 }); run(1); expect(crane.shown).toBe('lever'); expect(crane.drowned).toBe(false)
+    fake.crate('taken', { weapon: 'lever' }); run(STEP); expect(crane.shown).toBeNull(); run(4); expect(crane.crate).toBe(0); expect(crane.lid).toBe(0)
+  })
+  it('shows somebody drowned, sinks the crate and moves to the spot rules names', () => {
+    const { fake, stations, run } = start(), crane = stations.crane!, [a, b] = fake.ctx.world.crates
+    expect(stations.crateAt).toBe(a)
+    fake.crate('lift', { seconds: 3 }); run(3); fake.crate('roll', { seconds: 3 }); run(2); expect(crane.drowned).toBe(true); expect(crane.shown).toBeNull()
+    fake.crate('sunk', { seconds: 2.5 }); run(2.5); fake.crate('move', { seconds: 5, at: b.position }); expect(stations.crateAt).toBe(b)
+    run(8); expect(crane.moving).toBe(false); expect(crane.drowned).toBe(false); expect(stations.crateAt).toBe(b); expect(fake.ctx.scene.getObjectByName('crane')!.position.x).toBe(b.position.x)
+  })
+  it('gets to where rules is, whatever order the stages come in', () => {
+    const stages = ['lift', 'roll', 'offer', 'taken', 'sunk', 'move'] as const
+    const { fake, stations, quick: run } = start(), crane = stations.crane!, spots = fake.ctx.world.crates
+    for (let seed = 1; seed <= 15; seed++) {
+      const roll = dice(seed)
+      for (let i = 0; i < 14; i++) { const stage = stages[Math.floor(roll() * 6)]; fake.crate(stage, { weapon: roll() < 0.7 ? 'smg' : undefined, seconds: 0.3 + roll() * 4, at: spots[Math.floor(roll() * 2)].position }); run(roll() * 2.5) }
+      fake.crate('taken', { weapon: 'smg' }); run(9); expect([crane.crate, crane.lid, crane.shown, crane.drowned, crane.moving], `seed ${seed}`).toEqual([0, 0, null, false, false])
+      fake.crate('lift', { seconds: 2 }); run(2); fake.crate('roll', { weapon: 'smg', seconds: 2 }); run(2); fake.crate('offer', { weapon: 'smg', seconds: 5 }); run(0.5)
+      expect([crane.crate, crane.lid, crane.shown], `seed ${seed}`).toEqual([1, 1, 'smg'])
+      const root = fake.ctx.scene.getObjectByName('crane')!; expect(root.position.x).toBe(stations.crateAt.position.x)
+      stations.reset(); expect([crane.crate, crane.lid, crane.moving, stations.crateAt]).toEqual([0, 0, false, spots[0]])
+    }
+  })
+})
+
+describe('tins and pickups', () => {
+  it('open the locker of every tin rules says is eaten, and no other', () => {
+    const all: PerkId[] = ['ironbelly', 'quickhands', 'sealegs', 'secondwind']
+    const { fake, stations, quick: run } = start()
+    for (let seed = 1; seed <= 10; seed++) {
+      const roll = dice(seed)
+      for (let i = 0; i < 20; i++) { const p = all[Math.floor(roll() * 4)]; if (roll() < 0.9) fake.perk(p, roll() < 0.6); else stations.reset(); run(roll()) }
+      run(3); for (const p of all) expect(stations.lockers.open(p), `${seed} ${p}`).toBe(fake.rules.perks.has(p))
+      fake.rules.perks.clear(); stations.reset(); for (const p of all) expect(stations.lockers.open(p)).toBe(false)
+    }
+  })
+  it('keep both hands busy while a tin is eaten, and always let go', () => {
+    const { fake, stations, run } = start()
+    fake.perk('sealegs'); run(1); expect(fake.busy).toEqual([true]); run(2); expect(fake.busy).toEqual([true, false])
+    fake.perk('ironbelly'); run(0.5); stations.reset(); expect(fake.busy.at(-1)).toBe(false); expect(stations.lockers.eating).toBe(false)
+  })
+  it('show what lies there until it is taken or gone', () => {
+    const { fake, stations, run } = start(), kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards']
+    kinds.forEach((k, i) => fake.drop(i, k, new THREE.Vector3(i, 0, 0), 10)); run(1); expect(stations.pickups.shown()).toEqual([0, 1, 2, 3])
+    fake.take(1); fake.gone(2); run(STEP); expect(stations.pickups.shown()).toEqual([0, 3])
+    run(9.5); expect(stations.pickups.shown()).toEqual([])
+    fake.drop(9, 'boards'); stations.reset(); expect(stations.pickups.shown()).toEqual([])
+    for (let i = 20; i < 40; i++) fake.drop(i, 'boards'); expect(stations.pickups.shown().length).toBe(8)
+  })
+})
+
+describe('the whole part', () => {
+  it('works while every other part is a stub', () => {
+    const { fake, stations, run } = start({ guns: false })
+    fake.open('shutter'); fake.crate('lift'); run(3); fake.crate('roll', { weapon: 'pump' }); run(3); expect(stations.crane!.crate).toBe(1)
+    const bare = createFake(); Object.assign(bare.ctx.world, { windows: [], doors: [], wallWeapons: [], perks: [], crates: [] })
+    const none = createStations(bare.ctx); none.reset(); bare.run(none, 1); bare.crate('lift', { at: new THREE.Vector3() }); bare.run(none, 1); expect(none.crateAt).toBe(bare.ctx.world.start)
+  })
+  it('stands still in a pause', () => {
+    const { fake, stations, run } = start()
+    fake.open('shutter'); fake.tear('w1', true); run(0.6)
+    const mesh = fake.ctx.scene.getObjectByName('boards:w1')!.children[0] as THREE.Mesh, now = () => Array.from(mesh.geometry.getAttribute('position').array.slice(0, 5000)), was = now()
+    for (let i = 0; i < 30; i++) stations.frame(1 / 60, 1)
+    expect(now()).toEqual(was)
+  })
+})
+
+describe('the sheet of signs', () => {
+  it('has room for every sign of the real map, each in its own place', () => {
+    const sheet = new Sheet(), all: Rect[] = [], none = () => {}
+    const put = (n: number, w: number, h: number) => { for (let i = 0; i < n; i++) all.push(sheet.picture(`${all.length}`, w, h, none)) }
+    // Doors, rime, chalk and tags, the crane, lockers and tins, pickups: in the order in which they are asked for.
+    put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
+    put(4, 256, 192); put(4, 640, 200); put(1, 160, 160)
+    for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
+  })
+})

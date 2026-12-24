@@ -1,0 +1,39 @@
+// Where a station stands. Every station is built with its front to +z, its foot at y 0 and the wall behind it at z 0.
+import * as THREE from 'three'
+import type { Ctx, Spot, World } from '../contract.ts'
+
+/** One kind of station. step runs with the simulation, frame draws the time t between two steps. */
+export interface Station {
+  reset(): void
+  step(dt: number): void
+  /** t is simulation time, dt how much of it passed since the last frame: 0 in a pause. */
+  frame(t: number, dt: number): void
+}
+
+const from = new THREE.Vector3(), dir = new THREE.Vector3()
+/** Unit vector out of the wall, into the room. */
+export const facing = (yaw: number, out = new THREE.Vector3()) => out.set(-Math.sin(yaw), 0, -Math.cos(yaw))
+/** To the right of somebody who looks at the station, so that it is +x of the model. */
+export const along = (yaw: number, out = new THREE.Vector3()) => out.set(-Math.cos(yaw), 0, Math.sin(yaw))
+
+export function anchor(spot: Spot, name: string): THREE.Group {
+  const g = new THREE.Group()
+  g.name = name; g.position.copy(spot.position); g.rotation.y = spot.yaw + Math.PI; g.updateMatrixWorld()
+  return g
+}
+/** z of the wall in front of which the spot stands, measured where nothing hangs: the spot may be in the middle of the wall. */
+export function wallAt(world: World, spot: Spot, x: number, y: number, reach = 1): number {
+  const f = facing(spot.yaw, dir)
+  along(spot.yaw, from).multiplyScalar(x).add(spot.position).addScaledVector(f, reach); from.y = spot.position.y + y
+  const hit = world.ray(from, f.negate(), reach * 2)
+  return hit ? reach - hit.distance : 0
+}
+/** How far it is to something solid from a point in the station's own space, or max. */
+export function clearance(world: World, spot: Spot, at: readonly [number, number, number], way: readonly [number, number, number], max: number): number {
+  const c = Math.cos(spot.yaw + Math.PI), s = Math.sin(spot.yaw + Math.PI)
+  from.set(at[0] * c + at[2] * s, at[1], -at[0] * s + at[2] * c).add(spot.position)
+  dir.set(way[0] * c + way[2] * s, way[1], -way[0] * s + way[2] * c)
+  return world.ray(from, dir, max)?.distance ?? max
+}
+/** Bounce light for a whole station, and the end of it. */
+export function show(ctx: Ctx, root: THREE.Object3D) { ctx.scene.add(root); ctx.world.light(root) }

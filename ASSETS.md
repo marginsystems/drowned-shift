@@ -5,6 +5,9 @@ Every file that was not written for this game, with where it came from. Each one
 | File | Source | Author | Licence | Changes |
 | --- | --- | --- | --- | --- |
 | `.claude/skills/` | [threejs-game-rendering](https://github.com/marginsystems/threejs-game-rendering) | Margin Systems | MIT | none |
+| `public/stations/wood*.webp` | [Weathered Planks](https://polyhaven.com/a/weathered_planks), Poly Haven | Dario Barresi, Dimitrios Savva | CC0 | paler and greyer, WebP |
+| `public/stations/paint*.webp` | [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Poly Haven | Rob Tuytel | CC0 | WebP |
+| `public/stations/steel*.webp` | [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04), Poly Haven | Amal Kumar | CC0 | brighter, WebP |
 | `public/ui/fonts/bowlby-one.woff2` | [Bowlby One](https://fontsource.org/fonts/bowlby-one) | Vernon Adams | SIL OFL 1.1 | none, the Latin file as published |
 | `public/ui/fonts/plex-condensed-500.woff2`, `plex-condensed-700.woff2` | [IBM Plex Sans Condensed](https://fontsource.org/fonts/ibm-plex-sans-condensed) | IBM | SIL OFL 1.1 | none, the Latin files as published |
 | `public/ui/fonts/stardos-stencil.woff2` | [Stardos Stencil](https://fontsource.org/fonts/stardos-stencil) | Vernon Adams | SIL OFL 1.1 | none, the Latin file as published |
