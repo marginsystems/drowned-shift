@@ -41,7 +41,7 @@ export class Sheet {
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9 }
 
 const SURFACE = /* glsl */`
   int kind = int( vKind + .5 );
@@ -70,6 +70,9 @@ const SURFACE = /* glsl */`
   else if ( kind == 5 ) skin = vec3( 0. );
   else if ( kind == 6 ) rough = vColor.a;
   else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
+  else if ( kind == 9 ) { // grown out of small crystals: rough, and lit a little from within
+    vec3 one = textureGrad( paintB, st * 2.3, gx * 2.3, gy * 2.3 ).rgb, two = textureGrad( steelB, st * 7., gx * 7., gy * 7. ).rgb;
+    relief.xy = .5 + ( one.xy + two.xy - 1. ) * .9; skin *= .78 + .4 * two.b; rough = .42 + .3 * one.b; bump = .9; }
   diffuseColor.rgb *= skin;`
 const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;'
 

@@ -8,6 +8,7 @@ import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo,
 import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
 import { anchor, clearance, show, wallAt, type Station } from './place.ts'
+import { crust, hoar } from './rime.ts'
 
 /** Seconds from the first movement to fully open, and the height a standing person needs. */
 export const DOORS = { shutter: 2, freezer: 2.3, net: 2.6, head: 2 }
@@ -33,7 +34,11 @@ export const freeAt = (kind: DoorKind, k: number, size: { w: number; h: number }
 /** The world names its doors after what they are: freezer-door, dock-shutter, net-gate. */
 export const kindOf = (d: DoorSpot): DoorKind => { const s = `${d.id} ${d.label}`.toLowerCase(); return /shutter/.test(s) ? 'shutter' : /freez|cold/.test(s) ? 'freezer' : /\bnet\b/.test(s) ? 'net' : 'shutter' }
 
-interface Leaf { kind: DoorKind; group: THREE.Object3D; set(k: number, t: number): void }
+interface Leaf {
+  kind: DoorKind; group: THREE.Object3D; set(k: number, t: number): void
+  /** What falls off it: when it hits the floor, and where. */
+  lands?: readonly { t: number; x: number; z: number }[]
+}
 interface Door { spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; tag: THREE.Object3D; burst: number }
 export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
 
@@ -116,7 +121,7 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
 
 /** An insulated door on rollers, white under rust and rime. */
 function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number, side: number): Leaf {
-  const W = w + LAP * 2, H = h + 0.12, D = 0.13, run = w + LAP + PAST, rail = new Kit(), leaf = new Kit(), white = 0xd8e2e0, ry = H + 0.16
+  const W = w + LAP * 2, H = h + 0.12, D = 0.13, run = w + LAP + PAST, rail = new Kit(), leaf = new Kit(), white = 0xc3dcf2, ry = H + 0.16
   rail.box('steel', W + run + 0.1, 0.1, 0.02, { at: [side * run / 2, ry, z + 0.06] }).box('steel', W + run + 0.1, 0.016, 0.05, { at: [side * run / 2, ry + 0.05, z + 0.08] })
   for (let i = 0; i < 5; i++) { const x = side * run / 2 + (i / 4 - 0.5) * (W + run - 0.2); rail.box('steel', 0.07, 0.16, 0.05, { at: [x, ry, z + 0.025], shade: 0.7 }).bolt(x, ry + 0.045, z + 0.072).bolt(x, ry - 0.045, z + 0.072) }
   for (const s of [-1, 1]) rail.box('steel', 0.03, 0.14, 0.12, { at: [side * run / 2 + s * (W + run + 0.08) / 2, ry, z + 0.09], color: 0x9b7a2c })
@@ -138,27 +143,34 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   const lever = new Kit()
   lever.rod('steel', 0.035, 0.05, { rot: [Math.PI / 2, 0, 0], at: [0, 0, 0.02] }).add('steel', pipe([[0, 0, 0.045], [0, 0.1, 0.06], [0, 0.3, 0.085], [0, 0.46, 0.085]], 0.014, 8), {}).add('steel', lathe([[0, 0], [0.02, 0.01], [0.024, 0.05], [0.02, 0.12], [0, 0.13]], 10), { at: [0, 0.42, 0.085], color: 0x7c2418 })
   leaf.box('steel', 0.14, 0.2, 0.012, { at: [-side * (W / 2 - 0.2), 1.05, D / 2 + 0.008] })
-  // Rime grows in from the edges and icicles hang from the top. The ice breaks off when the seal goes, the rime stays.
-  const rime = look.sheet.picture('rime', 300, 420, (g, a, b) => {
-    for (let i = 0; i < 1500; i++) {
-      const e = i % 4, d = Math.pow(noise(i * 1.3), 2.6) * 95, u = noise(i * 2.7), x = e === 0 ? d : e === 1 ? a - d : u * a, y = e === 2 ? d * 0.8 : e === 3 ? b - d * 1.3 : u * b, r = 1 + noise(i * 3.9) * 7 * (1 - d / 110)
-      g.fillStyle = `rgba(${225 + noise(i) * 30},${240 + noise(i) * 15},250,${0.05 + noise(i * 5.1) * 0.3})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill()
-      if (i % 5 === 0) { g.strokeStyle = 'rgba(238,248,255,.28)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + jitter(i * 7) * 16, y + jitter(i * 9) * 16); g.stroke() }
-    }
-  })
+  // Hoarfrost lies on it, and at the edges a thick crust. The icicles and most of the crust fall when the seal breaks.
+  const lead = side > 0 ? -1 : 1, rime = look.sheet.picture(`rime:${lead}`, 300, 420, (g, a, b) => { if (lead > 0) { g.translate(a, 0); g.scale(-1, 1) } hoar(g, a, b, W, H) })
   leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, D / 2 + 0.0085] })
+  const face = D / 2 + 0.009, plates = crust(W, H, lead, (x, y) => Math.abs(x - lead * (W / 2 - 0.2)) < 0.13 && y > 0.9 && y < 1.72)
+  // The cold side: straps, a knob that opens it from within, and rime that grew in from the edges of the opening. It all stays.
+  const back = -D / 2 - 0.002, turned = [0, Math.PI, 0] as const, out = lead * (W / 2 - 0.34)
+  for (const y of [0.32, H * 0.55, H - 0.42]) leaf.box('steel', W - 0.06, 0.08, 0.006, { at: [0, y, back - 0.002] })
+  leaf.box('steel', 0.16, 0.22, 0.008, { at: [out, 1.05, back - 0.004] }).add('steel', lathe([[0.012, 0], [0.012, 0.03], [0.045, 0.034], [0.05, 0.04], [0.045, 0.048], [0, 0.052]], 18), { at: [out, 1.05, back - 0.004], rot: [-Math.PI / 2, 0, 0], color: 0x7c2418 })
+  leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, back - 0.007], rot: turned })
+  for (const p of crust(w + 0.03, h + 0.02, lead > 0 ? -1 : 1, (x, y) => Math.abs(x + out) < 0.16 && Math.abs(y - 1.05) < 0.2)) leaf.add('frost', p.geo, { at: [-p.at[0], p.at[1] + 0.02, back - 0.006], rot: turned })
   const ice = new Kit()
   for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
   for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('plain', lathe([[r, 0], [r * 0.8, r * 0.3], [r * 0.3, r * 0.5], [0, r * 0.55]], 7), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2, rough: 0.18 }) }
   const group = leaf.mesh(look, 'freezer'), handle = lever.mesh(look, 'freezer-lever'), cold = ice.mesh(look, 'freezer-ice')
   handle.position.set(-side * (W / 2 - 0.2), 1.05, D / 2 + 0.012)
+  const crusts = plates.map(p => { const o = new Kit().add('frost', p.geo).mesh(look, 'freezer-rime'); group.add(o); return o })
   group.add(handle, cold); root.add(group)
   return {
-    kind: 'freezer', group,
+    kind: 'freezer', group, lands: plates.filter(p => p.lands < Infinity).map(p => ({ t: p.lands, x: p.at[0] + side * travel.freezer(p.loose) * run, z: z + 0.08 + D / 2 + face + (p.lands - p.loose) * 0.5 })),
     set(k, t) {
       const pull = smooth(t, 0, 0.3), free = smooth(t, 0.3, 0.5)
       handle.rotation.z = side * pull * 1.15; cold.visible = t < 0.42
       group.position.set(side * k * run, free * 0.014, z + 0.05 + D / 2 + free * 0.03 + (t > 0.3 && t < 0.55 ? Math.sin(t * 80) * 0.0015 : 0))
+      // A plate falls straight down in the room, while the door slides on behind it.
+      for (let i = 0; i < plates.length; i++) {
+        const p = plates[i], o = crusts[i], f = Math.max(0, t - p.loose); o.visible = t < p.lands
+        o.position.set(p.at[0] - (f ? side * (k - travel.freezer(p.loose)) * run : 0), p.at[1] + 0.02 - 4.9 * f * f, face + f * 0.5); o.rotation.set(p.spin[0] * f, p.spin[1] * f, p.spin[2] * f)
+      }
     },
   }
 }
@@ -219,7 +231,7 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
 }
 
 export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
-  const doors = new Map<DoorId, Door>(), v = new THREE.Vector3(), up = new THREE.Vector3(0, -1, 0)
+  const doors = new Map<DoorId, Door>(), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
   for (const spot of ctx.world.doors) {
     const kind = kindOf(spot), { w, h } = spot.size, root = anchor(spot, `door:${spot.id}`), off = w / 2 + 0.3
     const z = Math.max(wallAt(ctx.world, spot, off, 1.2), wallAt(ctx.world, spot, -off, 1.2))
@@ -252,8 +264,9 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
         if (!d.told && freeAt(d.kind, d.k, d.spot.size)) { d.told = true; ctx.world.setDoor(d.spot.id, true) }
         if (d.kind === 'freezer' && d.burst < 3 && d.since > [0.3, 0.42, 1][d.burst]) {
           d.burst++; const { w, h } = d.spot.size
-          for (let i = 0; i < 7; i++) { d.leaf.group.localToWorld(v.set((i / 6 - 0.5) * w * 1.1, i % 2 ? h * noise(i) : h, 0.1)); bits.burst('frost', 5, v, up, 0.5, d.spot.position.y, 0.12) }
+          for (let i = 0; i < 7; i++) { d.leaf.group.localToWorld(v.set((i / 6 - 0.5) * w * 1.1, i % 2 ? h * noise(i) : h, 0.1)); bits.burst('frost', 3, v, down, 0.5, d.spot.position.y, 0.12) }
         }
+        for (const l of d.leaf.lands ?? []) if (l.t <= d.since && l.t > d.since - dt) { d.leaf.group.parent!.localToWorld(v.set(l.x, 0.05, l.z)); bits.burst('frost', 9, v, hop, 1, d.spot.position.y, 0.1) }
       }
     },
     frame(t) {

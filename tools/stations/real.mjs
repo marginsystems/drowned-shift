@@ -17,6 +17,8 @@ more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('w
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
+for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
+for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
 more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })
@@ -27,6 +29,10 @@ for (const id of ['crane-dock', 'crane-cold', 'crane-boiler']) {
   more(`${id}-offer`, id, [2.6, 0.7, 1.65, 1.1], new Function('s', `(${go.toString().replaceAll('id', `'${id}'`)})(s); s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { weapon: 'pump', seconds: 3.5 }); s.run(3.5); s.crate('offer', { weapon: 'pump', seconds: 8 }); s.run(1.2)`))
 }
 more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { seconds: 3.5 }); s.run(3) })
+// The whole show from where the player stands: up, over, down, open, the weapons turning over, the one that stays, and down again.
+// rules says 'taken' when the player takes the weapon, in the middle of the offer: here after two of its ten seconds.
+for (const [i, [stage, t]] of [['lift', 0.15], ['lift', 0.35], ['lift', 0.7], ['lift', 1.1], ['lift', 1.7], ['lift', 2.35], ['roll', 0.4], ['roll', 1.4], ['roll', 2.6], ['offer', 3], ['taken', 1.2], ['taken', 2.2], ['taken', 2.6]].entries())
+  more(`show-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', [2.3, 0.35, 1.65, 1.15], new Function('s', `const o = { lift: 2.4, roll: 3.2, offer: 10 }; for (const k of ['lift', 'roll', 'offer', 'taken']) { s.crate(k, { weapon: 'lever', seconds: o[k] }); if (k === '${stage}') { s.run(${t}); break } s.run(k === 'offer' ? 2 : o[k]) }`))
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
 more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
