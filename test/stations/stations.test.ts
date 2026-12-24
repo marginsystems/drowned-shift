@@ -55,6 +55,22 @@ describe('boards', () => {
     stations.step(STEP); fake.rules.boards.set('w1', MAX_BOARDS); stations.reset()
     expect(hanging(fake, 'w1')).toBe(MAX_BOARDS)
   })
+  it('show which plank goes next: one end of it comes off the wall, never into it, and goes back when nobody pulls any more', () => {
+    const { fake, run } = start(); run(STEP)
+    const mesh = fake.ctx.scene.getObjectByName('boards:w2')!.children[0] as THREE.Mesh, at = mesh.geometry.getAttribute('position'), each = at.count / MAX_BOARDS, w = fake.ctx.world.windows.find(x => x.id === 'w2')!
+    const copy = () => Float32Array.from(at.array), still = copy()
+    /** How far the points of plank k are from where they hang at rest: the most, and the most towards the wall. */
+    const off = (k: number) => { let far = 0, back = 0; for (let i = k * each; i < (k + 1) * each; i++) { const x = at.getX(i) - still[i * 3], y = at.getY(i) - still[i * 3 + 1], z = at.getZ(i) - still[i * 3 + 2]; far = Math.max(far, Math.hypot(x, y, z)); back = Math.min(back, z) } return { far, back } }
+    fake.list.push({ id: 1, position: w.outside.clone(), yaw: 0, gait: 'walk', state: 'window', health: 100 })
+    let most = 0, early = 0
+    for (let i = 0; i < 130; i++) {
+      run(STEP); const next = off(MAX_BOARDS - 1); most = Math.max(most, next.far); if (i < 30) early = most
+      expect(next.back, 'into the wall').toBeGreaterThan(-0.02); for (let k = 0; k < MAX_BOARDS - 1; k++) expect(off(k).far, `plank ${k}`).toBeLessThan(0.015)
+    }
+    expect(early).toBeLessThan(0.09); expect(most).toBeGreaterThan(0.2); expect(most).toBeLessThan(0.45)
+    fake.list.length = 0; run(2); for (let k = 0; k < MAX_BOARDS; k++) expect(off(k).far).toBeLessThan(1e-3)
+    expect(hanging(fake, 'w2')).toBe(MAX_BOARDS)
+  })
   it('nail a plank up while use is held, and drop it when use is let go', () => {
     const { fake, stations, run } = start()
     fake.tear('w2'); run(2); fake.ctx.player.position.set(-6.4, 0, -5.4)
