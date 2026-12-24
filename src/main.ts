@@ -7,7 +7,8 @@ import { createClock } from './core/clock.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
-import { createFx } from './fx/index.ts'
+import { createFx, type CoreFx } from './fx/index.ts'
+import { weak } from './fx/pace.ts'
 import { createPlayer } from './player/index.ts'
 import { createRules } from './rules/index.ts'
 import { createSound } from './sound/index.ts'
@@ -29,6 +30,7 @@ renderer.info.autoReset = false
 
 const bus = createBus(), dice = createDice(), clock = createClock()
 const settings = createSettings(() => window.localStorage, takeSettings)
+let chosen = settings.quality
 const input = createInput(canvas, settings, onPauseKey, () => { if (screen === 'play' && input.device === 'mouse' && !input.bot) show('pause') })
 
 const LABELS: Record<string, string> = { world: 'Lighting the cannery', zombies: 'Listening to the water', weapons: 'Signing out the tools', player: 'Signing out the tools', stations: 'Oiling the crane', sound: 'Tuning the horn', local: 'Listening to the water' }
@@ -37,7 +39,7 @@ const assets = createAssets(renderer, path => tell(LABELS[path.split('/')[0] ?? 
 
 const ctx = {
   scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(settings.fov, 1, 0.03, 200), renderer, bus, input, settings, assets,
-  quality: settings.quality === 'low' ? 'low' : 'high', now: 0, random: dice.random,
+  quality: firstQuality(), now: 0, random: dice.random,
 } as unknown as Ctx
 ctx.scene.background = new THREE.Color(0x0a1216)
 ctx.scene.add(ctx.camera)
@@ -92,10 +94,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 
 function takeSettings() {
   ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
-  setQuality(settings.quality === 'low' ? 'low' : 'high')
+  // Automatic starts from the guess again, and from there follows the frame time.
+  const q = settings.quality === chosen ? ctx.quality : firstQuality()
+  chosen = settings.quality
+  if (q !== ctx.quality) { ctx.quality = q; bus.emit('quality', { quality: q }) }
   stale = true
 }
-function setQuality(q: 'high' | 'low') { if (ctx.quality !== q) { ctx.quality = q; stale = true } }
+function firstQuality(): 'high' | 'low' { return settings.quality === 'auto' ? (weak(renderer.getContext()) ? 'low' : 'high') : settings.quality }
+bus.on('quality', () => { stale = true })
 
 // ---------------------------------------------------------------- the picture's size
 let stale = true
@@ -113,7 +119,7 @@ addEventListener('resize', () => { stale = true })
 
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; if (screen === 'play') show('pause') })
-canvas.addEventListener('webglcontextrestored', () => { lostContext = false; stale = true })
+canvas.addEventListener('webglcontextrestored', () => { lostContext = false; stale = true; bus.emit('graphics:restored', {}) })
 
 // ---------------------------------------------------------------- the loop
 // One part that fails must not stop the others. It says so once a second at most, and the checks fail on that.
@@ -166,8 +172,13 @@ try {
   ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
   reset()
   resize()
-  // Shaders are built now, behind the loading screen, and not at the first shot.
-  await renderer.compileAsync(ctx.scene, ctx.camera)
+  // Shaders are built now, behind the loading screen, and not at the first shot. The ones for fx's own target are others
+  // than the ones for the canvas.
+  renderer.setRenderTarget((ctx.fx as CoreFx).target)
+  const built = renderer.compileAsync(ctx.scene, ctx.camera)
+  renderer.setRenderTarget(null)
+  await built
+  try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) }
   if (import.meta.env.DEV || query.has('check')) {
     const { openHatch } = await import('./core/hatch.ts')
     openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on } })

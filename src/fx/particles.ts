@@ -1,0 +1,121 @@
+// Everything small that flies: sparks, dust, smoke, splinters, drops, flashes, tracers. A particle is written once, when it
+// is born. After that the graphics card works out where it is from the time, so a thousand of them cost nothing here.
+import * as THREE from 'three'
+import { TILES } from './atlas.ts'
+
+const FLOATS = 24
+export interface Grain {
+  life: number
+  /** Metres at the start and at the end. */
+  size: number; grow: number
+  r: number; g: number; b: number; a: number
+  /** 1 adds light, 0 covers what is behind it. */
+  glow: number
+  /** m/s², down. Smoke that rises has it below zero. */
+  fall: number
+  /** Per second: 0 flies on for ever, 10 stops at once. */
+  drag: number
+  tile: number
+  /** rad/s. */
+  spin: number
+  /** Seconds of its way that the picture is pulled out over. 0 keeps it square. */
+  stretch: number
+  /** 1 lies flat, like a ring on water. */
+  flat: number
+  /** Part of its life in which it appears. */
+  soft: number
+}
+export const GRAIN: Readonly<Grain> = { life: 1, size: 0.1, grow: 0.1, r: 1, g: 1, b: 1, a: 1, glow: 0, fall: 9.8, drag: 0.2, tile: 0, spin: 0, stretch: 0, flat: 0, soft: 0.02 }
+
+export interface Particles {
+  mesh: THREE.Mesh
+  /** It does not fall below floor. */
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, g: Readonly<Grain>, angle: number, floor?: number): void
+  /** For the shader: simulation time, and the light that falls on dust. */
+  time: { value: number }; light: { value: THREE.Color }
+  readonly next: number; readonly room: number
+  clear(): void
+}
+
+export function createParticles(atlas: THREE.Texture, room: number, now: () => number): Particles {
+  const data = new Float32Array(room * FLOATS), buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS)
+  buffer.setUsage(THREE.DynamicDrawUsage)
+  const geometry = new THREE.InstancedBufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
+  for (let i = 0; i < FLOATS / 4; i++) geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
+  geometry.instanceCount = room
+  const time = { value: 0 }, light = { value: new THREE.Color(0.2, 0.24, 0.28) }
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light },
+    fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    // Colour comes in already multiplied by its cover. So light that adds and dust that covers fit in one draw.
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+    vertexShader: `
+    attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
+    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth;
+    void main(){
+      float age=time-i0.w,life=i1.w;
+      if(life<=0.||age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);return;}
+      float t=age/life,k=max(i3.w,.02),e=exp(-k*age),fall=i3.z;vec3 drop=vec3(0.,-fall/k,0.);
+      vec3 p=i0.xyz+(i1.xyz-drop)*(1.-e)/k+drop*age,v=(i1.xyz-drop)*e+drop;
+      float floorY=i4.w;if(p.y<floorY){p.y=floorY;v*=.05;}
+      float size=mix(i3.x,i3.y,sqrt(t)),angle=i5.w+i4.y*age;vec2 c=position.xy;
+      vec4 at;
+      if(i5.y>.5){at=viewMatrix*vec4(p+vec3(c.x,.004,c.y)*size,1.);}
+      else{
+        at=viewMatrix*vec4(p,1.);
+        vec3 w=(viewMatrix*vec4(v,0.)).xyz;
+        // Seen from the front a streak is a dot, so it is measured the way the eye sees it.
+        vec2 way=w.xy-at.xy/min(at.z,-.05)*w.z;float len=length(way)*i4.z;
+        if(i4.z>0.&&len>size*.25){vec2 d=normalize(way);at.xy+=d*c.y*(size+len*.5)+vec2(-d.y,d.x)*c.x*size;}
+        else{float s=sin(angle),o=cos(angle);at.xy+=vec2(c.x*o-c.y*s,c.x*s+c.y*o)*size;}
+      }
+      gl_Position=projectionMatrix*at;vFogDepth=-at.z;
+      vUv=c*.5+.5;vTile=vec2(mod(i4.x,${TILES}.),floor(i4.x/${TILES}.));vGlow=i5.x;vColor=i2;
+      // In fast, out slowly. Close to the eye big ones would fill the picture, so they go.
+      vColor.a*=smoothstep(0.,max(i5.z,.0001),t)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
+    }`,
+    fragmentShader: `
+    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow;
+    uniform vec3 fogColor;varying float vFogDepth;
+    #ifdef FOG_EXP2
+    uniform float fogDensity;
+    #else
+    uniform float fogNear,fogFar;
+    #endif
+    void main(){
+      vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);float a=s.a*s.a*vColor.a;if(a<.0004)discard;
+      vec3 c=s.rgb*vColor.rgb*mix(light,vec3(1.),vGlow);
+      #ifdef USE_FOG
+      #ifdef FOG_EXP2
+      float f=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
+      #else
+      float f=smoothstep(fogNear,fogFar,vFogDepth);
+      #endif
+      c=mix(c,fogColor*(1.-vGlow),f);
+      #endif
+      gl_FragColor=vec4(c*a,a*(1.-vGlow));
+    }`,
+  })
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.frustumCulled = false; mesh.renderOrder = 20; mesh.name = 'fx:particles'
+  mesh.matrixAutoUpdate = false
+  let next = 0
+  return {
+    mesh, time, light, room,
+    get next() { return next },
+    add(x, y, z, vx, vy, vz, g, angle, floor = -1e3) {
+      const o = next * FLOATS
+      data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = now()
+      data[o + 4] = vx; data[o + 5] = vy; data[o + 6] = vz; data[o + 7] = g.life
+      data[o + 8] = g.r; data[o + 9] = g.g; data[o + 10] = g.b; data[o + 11] = g.a
+      data[o + 12] = g.size; data[o + 13] = g.grow; data[o + 14] = g.fall; data[o + 15] = g.drag
+      data[o + 16] = g.tile; data[o + 17] = g.spin; data[o + 18] = g.stretch; data[o + 19] = floor
+      data[o + 20] = g.glow; data[o + 21] = g.flat; data[o + 22] = g.soft; data[o + 23] = angle
+      next = (next + 1) % room // the oldest makes room
+      buffer.needsUpdate = true
+    },
+    clear() { data.fill(0); next = 0; buffer.needsUpdate = true },
+  }
+}
