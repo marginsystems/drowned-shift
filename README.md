@@ -1,6 +1,6 @@
 <h1 align="center">Drowned Shift</h1>
 
-<p align="center"><img src="cover.jpg" alt="First person: the drowned close in around the winch of a dark slipway, with the sea behind them, towards the flash of a gun"></p>
+<p align="center"><img src="cover.jpg" alt="First person: five of the drowned, in oilskins and torn aprons, two of them crawling, come up a dark slipway towards the flash of a gun, with the open sea behind them"></p>
 
 You are alone on the night shift in a fish cannery on a tidal island. In 1961 a storm tide took the whole shift. Tonight the tide is coming in again, and they are coming in with it to clock on.
 

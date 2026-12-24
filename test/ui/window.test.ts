@@ -10,7 +10,7 @@ describe('the arcade entry', () => {
   it('says everything the arcade asks for', () => {
     expect(Object.keys(entry).sort()).toEqual(['controls', 'cover', 'description', 'developer', 'developer_url', 'engine', 'genre', 'license', 'license_url', 'source_url', 'summary', 'title'])
     expect(entry).toMatchObject({ title: 'Drowned Shift', engine: 'three-js', license: 'mit', developer: 'Margin Systems', source_url: 'https://github.com/marginsystems/drowned-shift' })
-    expect(entry.summary.length).toBeGreaterThanOrEqual(20); expect(entry.summary.length).toBeLessThanOrEqual(160); expect(entry.description.length).toBeGreaterThan(100)
+    expect(entry.summary.length).toBeGreaterThanOrEqual(20); expect(entry.summary.length).toBeLessThanOrEqual(160); expect(entry.description.length).toBeGreaterThan(100); expect(entry.controls.length).toBeLessThanOrEqual(400) /* the arcade takes no more */
     expect(entry.description).toContain('Built with AI agents')
   })
   it('has a cover that is big enough', () => {

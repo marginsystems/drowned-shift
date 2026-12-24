@@ -25,14 +25,20 @@ try {
     }
     weapons.give(gun); const turn = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, m) => Math.max(-m, Math.min(m, v))
     const inView = () => zombies.list.filter(z => z.alive !== false).map(z => { const dx = z.position.x - player.position.x, dz = z.position.z - player.position.z; return { z, d: Math.hypot(dx, dz), off: turn(Math.atan2(-dx, -dz) - player.yaw) } }).filter(o => o.d < 14).sort((a, b) => a.d - b.d)
+    const away = () => Math.hypot(player.position.x - 10.6, player.position.z + 3.4)
     let shot = 0, struck = false; ctx.bus.on('zombie:hit', () => { struck = true })
+    // A blow, or a body that bursts close by, leaves drops on the lens for a while. They belong to the game, but in a picture that stands still they look like a mistake.
+    let wet = 0; ctx.bus.on('player:hurt', () => { wet = ctx.now }); ctx.bus.on('zombie:die', e => { if (e.point.distanceTo(player.position) < 2.6) wet = ctx.now })
     // Aims at the chest: the arcade writes over the lower half, so the heads have to be above the middle.
     // Plays until a shot hits while several are close in front. Answers how full the picture is, or 0 when the time is over.
     window.moment = seconds => {
       for (const end = ctx.now + seconds; ctx.now < end;) {
+        if (room === 'slipway' && away() > 4) { player.position.set(10.6, 0, -3.4); player.yaw = 0 }
         const all = inView(), near = all[0]; bot.yaw = bot.pitch = 0; bot.move.x = bot.move.y = 0; struck = false
         const front = all.filter(o => Math.abs(o.off) < 0.6 && o.d < 9)
-        if (near) {
+        // On the slipway it looks at the sea and holds its fire until three are in front. Whoever gets too close is shot at once.
+        if (near && room === 'slipway' && front.length < 3 && near.d > 2.8) { bot.yaw = clamp(turn(-player.yaw) * 0.25, 0.07); bot.pitch = clamp(-player.pitch * 0.25, 0.05) }
+        else if (near) {
           bot.yaw = clamp(near.off * 0.25, 0.07); bot.pitch = clamp((Math.atan2(near.z.position.y + 1.05 - player.position.y - 1.62, near.d) - player.pitch) * 0.25, 0.05)
           if (near.d < 2.4) bot.move.y = -1
           if ((front.length > 2 && near.d < 5 || near.d < 2.8) && Math.abs(near.off) < 0.06 && ctx.now > shot) { bot.tap.add('fire'); shot = ctx.now + 0.9 }
@@ -40,7 +46,7 @@ try {
         const slot = weapons.slots[weapons.active]; if (slot) { slot.reserve = 90; if (!slot.mag) bot.tap.add('reload') }
         player.health = player.maxHealth; run(1 / 60)
         // On the slipway the sea has to be in the picture.
-        if (struck && front.length > 1 && near.d > 1.9 && (room !== 'slipway' || Math.abs(turn(player.yaw)) < 0.45)) return front.reduce((n, o) => n + 1 / Math.max(1.5, o.d), 0)
+        if (struck && front.length > 2 && near.d > 1.9 && ctx.now - wet > 3 && (room !== 'slipway' || Math.abs(turn(player.yaw)) < 0.45)) return front.reduce((n, o) => n + 1 / Math.max(1.5, o.d), 0)
       }
       return 0
     }

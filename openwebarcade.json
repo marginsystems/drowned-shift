@@ -9,6 +9,6 @@
  "license": "mit",
  "source_url": "https://github.com/marginsystems/drowned-shift",
  "license_url": "https://github.com/marginsystems/drowned-shift/blob/main/LICENSE",
- "controls": "WASD or arrows to walk, mouse to look, left button to shoot, right button to aim, R to reload, E to use and hold to nail planks, Q or the wheel to change weapon, V for the gutting knife, Shift to run, Space to jump, C to crouch, Escape to pause, M for sound. A gamepad works too. On touchscreens the left thumb walks, the right thumb looks, and buttons shoot, aim, reload, change weapon, use things and use the knife.",
+ "controls": "WASD or arrows to walk, mouse to look, left button to shoot, right button to aim, R to reload, E to use and hold to nail planks, Q or wheel to change weapon, V for the gutting knife, Shift to run, Space to jump, C to crouch, Escape to pause, M for sound. A gamepad works too. On touchscreens: left thumb walks, right thumb looks, and buttons shoot, aim, reload, change weapon, stab and use things.",
  "cover": "cover.jpg"
 }
