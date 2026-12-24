@@ -10,7 +10,7 @@ describe('a hit', () => {
   // An endless loop would hang here, so this is about coming back at all.
   for (const quality of ['high', 'low'] as const) for (const gore of [true, false]) it(`is answered on ${quality}, with blood ${gore ? 'on' : 'off'}`, async () => {
     const bus = createBus(), scene = new THREE.Scene(), player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, renderer: { getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality, settings: { gore, quality }, now: 1, player, zombies: { alive: 1 }, world: { ...floor, light() {}, zoneAt: () => null } }
+    const ctx = { bus, scene, renderer: { getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality, settings: { gore, quality }, now: 1, player, rules: { special: null, phase: 'slack' }, zombies: { alive: 1 }, world: { ...floor, light() {}, zoneAt: () => null } }
     const fx = createFx(ctx as unknown as Ctx); await fx.init()
     const point = new THREE.Vector3(0, 1.5, -3), dir = new THREE.Vector3(0, 0, -1), data = (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute
     for (const part of ['head', 'torso', 'arm', 'leg'] as HitPart[]) for (const gibbed of [true, false]) {
