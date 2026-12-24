@@ -8,6 +8,7 @@ import { freeAt, kindOf } from '../../src/stations/doors.ts'
 import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
+import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { TOOLS } from '../../src/stations/tools.ts'
 import { WALL } from '../../src/stations/wall.ts'
@@ -145,6 +146,16 @@ describe('doors', () => {
     }
     const left = plates.filter(o => o.visible).length; expect(left).toBeGreaterThan(2); expect(left).toBeLessThan(plates.length * 0.6)
     stations.reset(); run(STEP); expect(plates.every((o, k) => o.visible && o.position.distanceTo(rest[k]) < 1e-6)).toBe(true)
+  })
+  it('let no corner of a plate go through the floor before it shatters', () => {
+    const v = new THREE.Vector3(), turn = new THREE.Euler(); let fell = 0
+    for (const lead of [1, -1] as const) for (const p of crust(2.2, 2.4, lead, () => false)) {
+      if (p.lands === Infinity) continue
+      fell++; let low = Infinity; const all = p.lands - p.loose; expect(all).toBeGreaterThan(0)
+      for (let k = 0; k <= 40; k++) { const f = all * k / 40; turn.set(p.spin[0] * f, p.spin[1] * f, p.spin[2] * f); for (let i = 0; i < p.geo.p.length; i += 3) low = Math.min(low, v.fromArray(p.geo.p, i).applyEuler(turn).y + p.at[1] - 4.9 * f * f) }
+      expect(low, 'not through it').toBeGreaterThan(-0.06); expect(low, 'and not in the air').toBeLessThan(0.01)
+    }
+    expect(fell).toBeGreaterThan(20)
   })
   it('ignore an event that rules does not stand behind', () => {
     const { fake, run } = start(); fake.ctx.bus.emit('door:open', { door: 'net', at: new THREE.Vector3() }); run(4); expect(fake.doorCalls).toEqual([])

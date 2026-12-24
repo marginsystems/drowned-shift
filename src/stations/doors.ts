@@ -161,7 +161,7 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   const crusts = plates.map(p => { const o = new Kit().add('frost', p.geo).mesh(look, 'freezer-rime'); group.add(o); return o })
   group.add(handle, cold); root.add(group)
   return {
-    kind: 'freezer', group, lands: plates.filter(p => p.lands < Infinity).map(p => ({ t: p.lands, x: p.at[0] + side * travel.freezer(p.loose) * run, z: z + 0.25 })),
+    kind: 'freezer', group, lands: plates.filter(p => p.lands < Infinity).map(p => ({ t: p.lands, x: p.at[0] + side * travel.freezer(p.loose) * run, z: z + 0.08 + D / 2 + face + (p.lands - p.loose) * 0.5 })),
     set(k, t) {
       const pull = smooth(t, 0, 0.3), free = smooth(t, 0.3, 0.5)
       handle.rotation.z = side * pull * 1.15; cold.visible = t < 0.42
