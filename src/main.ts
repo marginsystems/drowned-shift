@@ -177,8 +177,9 @@ try {
   reset()
   resize()
   if (!blind) {
-    // Shaders are built now, behind the loading screen, and not at the first shot. The ones for fx's own target are others
-    // than the ones for the canvas.
+    // Shaders are built now, behind the loading screen, and not at the first shot. Every part draws a frame first, without a
+    // picture: what it sets there, like the light all round, makes another shader. So does fx's own target beside the canvas.
+    frame(0, false)
     renderer.setRenderTarget((ctx.fx as CoreFx).target)
     const built = renderer.compileAsync(ctx.scene, ctx.camera)
     renderer.setRenderTarget(null)

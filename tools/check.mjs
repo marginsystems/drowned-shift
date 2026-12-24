@@ -120,6 +120,7 @@ async function screens() {
   const [width, height] = shots ? [1440, 900] : [480, 270], page = await browser.newPage({ viewport: { width, height } })
   watch(page, bad)
   await page.goto(url + '?check&seed=7'); await at(page, 'menu'); await ok('loads and reaches the menu', page)
+  await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
   await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play')
   const from = await page.evaluate(() => __shift.ctx.now)
@@ -129,6 +130,16 @@ async function screens() {
   await page.waitForFunction(() => __shift.input.move.y === 1, null, { timeout: 5000 })
   await page.keyboard.up('KeyW')
   assert.equal(await page.evaluate(() => __shift.input.move.y), 0); await ok('keys reach the game')
+
+  // Shaders are built behind the loading screen. One that is built during play is a stutter, at the first shot of a gun for instance.
+  // Those for shadows are small and come when the first shadow of their kind does. three keeps the kind of material in `type`;
+  // `name` is what a part has called its material, and is empty for these.
+  const { late, silent } = await page.evaluate(() => {
+    const s = __shift, { weapons, renderer, bus } = s.ctx, guns = Object.keys(weapons.stats), shot = new Set(), off = bus.on('weapon:fire', e => shot.add(e.weapon)), bot = { move: { x: 0, y: 0 }, held: new Set(['fire']), tap: new Set(['fire']), yaw: 0, pitch: 0, think() {} }
+    s.hold(); for (const gun of guns) { weapons.give(gun); s.run(1.2); bot.tap.add('fire'); s.input.bot = bot; s.run(0.1); s.input.bot = null; s.draw(0.016) }
+    s.hold(false); off?.(); return { late: renderer.info.programs.filter(p => !window.built.has(p.id) && p.type !== 'MeshDepthMaterial').map(p => p.name || p.type), silent: guns.filter(g => !shot.has(g)) }
+  })
+  assert.deepEqual(silent, [], 'guns that did not shoot'); assert.deepEqual(late, [], 'shaders that are built during play'); await ok('builds no shader at the first shot of a gun')
 
   // The first click catches the mouse, the next one is a shot, and losing the mouse is a pause.
   await page.mouse.click(width / 2, height / 2); await page.waitForFunction(() => __shift.input.locked, null, { timeout: 10000 })
