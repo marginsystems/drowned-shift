@@ -55,7 +55,7 @@ export const GUNS: Record<string, Gun> = {
     stats: {
       id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 25, head: 1.6, pellets: 8, rpm: 72, auto: false,
       mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
-      recoil: { pitch: 0.082, yaw: 0.016 }, cost: 900, ammoCost: 450, crateOdds: 2,
+      recoil: { pitch: 0.082, yaw: 0.016 }, cost: 700, ammoCost: 350, crateOdds: 2,
     },
     feel: {
       reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
@@ -66,9 +66,9 @@ export const GUNS: Record<string, Gun> = {
   // Straight and calm. Rewards a finger that keeps time.
   carbine: {
     stats: {
-      id: 'carbine', name: 'Breakwater', kind: 'rifle', damage: 56, head: 2.4, pellets: 1, rpm: 390, auto: false,
-      mag: 15, reserve: 105, reload: 1.9, range: 42, pierce: 2, spread: 0.022, aimSpread: 0.0005,
-      recoil: { pitch: 0.017, yaw: 0.005 }, cost: 600, ammoCost: 300, crateOdds: 2,
+      id: 'carbine', name: 'Breakwater', kind: 'rifle', damage: 68, head: 2.4, pellets: 1, rpm: 390, auto: false,
+      mag: 15, reserve: 120, reload: 1.9, range: 42, pierce: 2, spread: 0.022, aimSpread: 0.0005,
+      recoil: { pitch: 0.017, yaw: 0.005 }, cost: 1200, ammoCost: 600, crateOdds: 2,
     },
     feel: {
       reload: { kind: 'mag', out: 0.45, in: 1.25, end: 1.9, rack: 0.42 }, aim: 0.19, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
@@ -81,7 +81,7 @@ export const GUNS: Record<string, Gun> = {
     stats: {
       id: 'smg', name: 'Netmender', kind: 'smg', damage: 24, head: 2, pellets: 1, rpm: 840, auto: true,
       mag: 34, reserve: 204, reload: 1.75, range: 13, pierce: 1, spread: 0.027, aimSpread: 0.007,
-      recoil: { pitch: 0.013, yaw: 0.0085 }, cost: 1200, ammoCost: 600, crateOdds: 3,
+      recoil: { pitch: 0.013, yaw: 0.0085 }, cost: 1000, ammoCost: 500, crateOdds: 3,
     },
     feel: {
       reload: { kind: 'mag', out: 0.38, in: 1.12, end: 1.75, rack: 0.36 }, aim: 0.15, raise: 0.27, lower: 0.14, zoom: 1.2, weight: 1,
@@ -89,12 +89,12 @@ export const GUNS: Record<string, Gun> = {
       calm: 0.22, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0035,
     },
   },
-  // One round, one body, or three in a row. Everything about it is slow except what it does.
+  // One round, one body, or two in a row. Everything about it is slow except what it does.
   lever: {
     stats: {
-      id: 'lever', name: 'Longshoreman', kind: 'rifle', damage: 210, head: 2.6, pellets: 1, rpm: 76, auto: false,
-      mag: 7, reserve: 49, reload: 3.66, range: 50, pierce: 3, spread: 0.034, aimSpread: 0.0002,
-      recoil: { pitch: 0.058, yaw: 0.013 }, cost: 1400, ammoCost: 700, crateOdds: 3,
+      id: 'lever', name: 'Longshoreman', kind: 'rifle', damage: 150, head: 2.6, pellets: 1, rpm: 76, auto: false,
+      mag: 7, reserve: 42, reload: 3.66, range: 50, pierce: 2, spread: 0.034, aimSpread: 0.0002,
+      recoil: { pitch: 0.058, yaw: 0.013 }, cost: 500, ammoCost: 250, crateOdds: 3,
     },
     feel: {
       reload: { kind: 'single', open: 0.3, each: 0.42, close: 0.42 }, aim: 0.22, raise: 0.36, lower: 0.18, zoom: 1.55, weight: 0.95,
