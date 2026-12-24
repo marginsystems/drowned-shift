@@ -4,7 +4,7 @@ import { MeshBVH } from 'three-mesh-bvh'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
-import { CRADLE, HIGH, LOCKER, PROPS, SLIP, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { CRADLE, HIGH, LOCKER, PROPS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
 
 const RADIUS = 0.32, TALL = 1.8
 const down = new THREE.Vector3(0, -1, 0)
@@ -55,6 +55,16 @@ describe('places', () => {
       expect(pushed(s.at), s.id).toBeLessThan(0.02)
       const way = world.path(world.start.position, s.at)
       expect(way.length, s.id).toBeGreaterThan(1); expect(way.at(-1)!.distanceTo(s.at), s.id).toBeLessThan(0.05)
+    }
+  })
+  it('shows head and shoulders of whoever stands at a window', () => {
+    for (const w of world.windows) {
+      if (w.id === 'slip') continue
+      const out = w.outside.clone().sub(w.position).setY(0).normalize()
+      for (const far of [0.7, 1.4]) {
+        const at = w.position.clone().addScaledVector(out, far), ground = outsideGround(at.x, at.z)
+        expect(ground + 1.45, w.id + ' shoulders').toBeGreaterThan(w.sill + 0.25); expect(ground + 1.8, w.id + ' head').toBeLessThan(WINDOW.top)
+      }
     }
   })
   it('has windows that open to the ground outside, which rises out of the sea', () => {

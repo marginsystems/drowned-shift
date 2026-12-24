@@ -674,7 +674,7 @@ def icicle(b, x, y, z, l):
 def boiler(b, L):
     rng = b.rng
     with b.room("boiler"):
-        for x in (4.8, 10.65, 16.0, 20.2): truss(b, "z", x, 5.4, 17.4, 6.75, 7.5)
+        for x in (4.8, 10.65, 14.25, 19.0): truss(b, "z", x, 5.4, 17.4, 6.75, 7.5)  # between the chimneys, and never in front of a window
         truss(b, "z", -0.4, 1.4, 17.4, 6.75, 7.5)
         purlins(b, "x", np.arange(6.6, 17, 2.1), -3.6, 22.4, 7.5)
         for x in (7.9, 13.4): a_boiler(b, x)
@@ -1027,7 +1027,8 @@ def outside(b, L):
 def outside_ground(L, x, z):
     B, S = L["BUILDING"], L["SLIP"]
     d = np.hypot(np.maximum(np.maximum(B["x0"] - x, 0), x - B["x1"]), np.maximum(np.maximum(B["z0"] - z, 0), z - B["z1"]))
-    return np.maximum(L["SEABED"], L["APRON"] - np.maximum(0, d - 1.6) * 0.4525), d
+    flat, end = L["SHORE"]["flat"], L["SHORE"]["end"]
+    return np.maximum(L["SEABED"], L["APRON"] - np.maximum(0, d - flat) * (L["APRON"] - L["SEABED"]) / (end - flat)), d
 
 
 def noise(x, z, f, seed):

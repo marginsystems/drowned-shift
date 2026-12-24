@@ -388,14 +388,13 @@ def write(out, a, parts, points, light, gs, npoints):
     info = dict(size=a.size, meshes=[], zones=[])
     for k, (m, v) in light.items():
         reach[k] = float(max(0.05, np.percentile(m[m.sum(-1) > 0].max(-1), 99.9)))
-        c = np.sqrt(within(m / reach[k])) * 255
-        c = np.clip(c + np.random.default_rng(1961).uniform(-0.5, 0.5, c.shape), 0, 255)
-        Image.fromarray(np.rint(c[::-1]).astype("uint8")).save(out / f"light-{k}.webp", quality=93, method=6)
+        # Without loss: WebP with loss keeps colour at half the size, and on dark walls that shows as red and green patches. The cube root spends the steps on the dark.
+        Image.fromarray(np.rint(np.cbrt(within(m / reach[k]))[::-1] * 255).astype("uint8")).save(out / f"light-{k}.webp", lossless=True, quality=80, method=5)
         say(f"light-{k}.webp", round((out / f"light-{k}.webp").stat().st_size / 1e6, 2), "MB, range", round(reach[k], 3))
     info["reach"] = reach
     at = 0
     for q in points:
-        q["light"] = [np.sqrt(within(light[k][1][at : at + q["k"]] / reach[k])) for k in ("moon", "lamps")]
+        q["light"] = [np.cbrt(within(light[k][1][at : at + q["k"]] / reach[k])) for k in ("moon", "lamps")]
         at += q["k"]
     tex, dims = pack_probes(gs, {k: light[k][1][npoints:].reshape(-1, 6, 3) for k in light})
     body, offset = [], 0

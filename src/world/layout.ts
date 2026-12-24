@@ -23,7 +23,9 @@ export const FACE = { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 } as con
 export const WALL = 0.4
 export const DECK = 3.2 // the gantry floor
 /** Ground around the building, and the sea bed. */
-export const APRON = -0.35, SEABED = -3.2
+export const APRON = 0, SEABED = -3.2
+/** How far from the wall the ground stays level, and where it has come down to the sea bed. The drowned rise there. */
+export const SHORE = { flat: 1.6, end: 7.9 }
 export const WATER = { calm: -1.2, high: -0.15 }
 /** Outer faces of the walls. */
 export const BUILDING = { x0: -22.4, x1: 22.8, z0: -17.4, z1: 17.8 }
@@ -44,7 +46,7 @@ export interface Place { id: string; zone: ZoneId; at: V3; yaw: number }
 export const START: Place = { id: 'start', zone: 'packing', at: [-11, 0, -1.2], yaw: FACE.N }
 
 export interface WindowPlace extends Place { id: WindowId; outside: V3; inside: V3; width: number; sill: number; open?: boolean }
-const OUT = 7.9, IN = 1.2 // how far from the wall they rise from the sea, and where they land in the room
+const OUT = SHORE.end, IN = 1.2 // how far from the wall they rise from the sea, and where they land in the room
 function onWall(id: string, zone: ZoneId, side: 'N' | 'S' | 'E' | 'W', along: number): WindowPlace {
   const f = { width: WINDOW.width, sill: WINDOW.sill, id, zone }
   const { x0, x1, z0, z1 } = BUILDING
@@ -270,7 +272,7 @@ export function outsideGround(x: number, z: number): number {
   const { x0, x1, z0, z1 } = BUILDING
   if (x > SLIP.x0 && x < SLIP.x1 && z < z0 + 1) return slipFloor(z)
   const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
-  return Math.max(SEABED, APRON - Math.max(0, d - 1.6) * 0.4525)
+  return Math.max(SEABED, APRON - Math.max(0, d - SHORE.flat) * (APRON - SEABED) / (SHORE.end - SHORE.flat))
 }
 
 /** The highest floor under a point that is not above y. null outside. */

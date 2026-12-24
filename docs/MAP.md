@@ -49,7 +49,7 @@ Walls are 0.4 thick. A closed door is a 0.3 thick block in `ray`, `move` and `pa
 
 ## Windows
 
-1.6 wide, sill 1.0, top 2.4. `position` is on the floor at the inner face of the wall, so boards go on that face. `outside` lies 7.9 m out on the sea bed (`y = -3.2`, under water even at low tide); the ground rises from there to `-0.35` at the wall, so the drowned come up out of the sea and walk straight to the window. `inside` is 1.2 m into the room.
+1.6 wide, sill 1.0, top 2.4. `position` is on the floor at the inner face of the wall, so boards go on that face. `outside` lies 7.9 m out on the sea bed (`y = -3.2`, under water even at low tide); the ground rises from there to the height of the floor inside, level for the last 1.6 m to the wall, so the drowned come up out of the sea and walk straight to the window. `inside` is 1.2 m into the room.
 
 `window-packing-1`, `-2`, `-3` (north) · `window-cold-1` (west), `-2` (south) · `window-boiler-1`, `-2` (south) · `window-slipway-1`, `-2` (east), `-3` (north)
 
@@ -99,7 +99,7 @@ python tools/world/signs.py public/world   # also needs fonttools and brotli
 python tools/world/build.py layout.json scans public/world --size 2048 --samples 96
 ```
 
-- **Two sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same two sets in their vertices.
+- **Two sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same two sets in their vertices. Both are stored as a cube root and without loss: a picture with loss put red and green patches on dark walls.
 - **`ctx.world.light(root)`** gives your materials the light of the place they are in: probes every 0.8 m, one box for each zone, which look six ways. Call it once for each new object. It works on every `MeshStandardMaterial` and `MeshPhysicalMaterial`, skinned and instanced ones too. Do not add lights of your own for the room: ambient light and `scene.environment` are left out on purpose.
 - **Shadows.** The building never casts one while the game runs, that is baked. Whatever moves should have `castShadow` and `receiveShadow`: the two lamps nearest to the player and the moon are live and take their own light out of the bake where something stands in it. Low quality has one live lamp and no live moon.
 - A light **without** a shadow map (a muzzle flash, an explosion) shines on everything as usual.
