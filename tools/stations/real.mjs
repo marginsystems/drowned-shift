@@ -32,6 +32,7 @@ more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift'
 for (const [i, [stage, t]] of [['lift', 0.15], ['lift', 0.35], ['lift', 0.7], ['lift', 1.1], ['lift', 1.7], ['lift', 2.35], ['roll', 0.4], ['roll', 1.4], ['roll', 2.6], ['offer', 3], ['taken', 1.2], ['taken', 2.2], ['taken', 2.6]].entries())
   more(`show-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', [2.3, 0.35, 1.65, 1.15], new Function('s', `const o = { lift: 2.4, roll: 3.2, offer: 10 }; for (const k of ['lift', 'roll', 'offer', 'taken']) { s.crate(k, { weapon: 'lever', seconds: o[k] }); if (k === '${stage}') { s.run(${t}); break } s.run(k === 'offer' ? 2 : o[k]) }`))
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
+more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
 more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
 for (const [i, t] of [0.35, 0.66, 0.9].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
@@ -72,11 +73,16 @@ async function work() {
       const p = spot(id); if (!p) throw new Error(`the map has no spot ${id}`)
       const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
       if (out === 10) {
-        let best = 0; const from = new V(at.x, at.y + 1.5, at.z).addScaledVector(new V(f.x, 0, f.z), 0.3)
-        for (let a = -0.9; a <= 0.91; a += 0.1) { const d = new V(f.x * Math.cos(a) - f.z * Math.sin(a), 0, f.z * Math.cos(a) + f.x * Math.sin(a)), h = Math.min(10, (w.ray(from, d, 11)?.distance ?? 11) - 0.4); e = from.clone().addScaledVector(d, h), floor = w.ray(e, new V(0, -1, 0), 4)?.distance ?? 9; if (h > best + 0.3 && w.zoneAt(e) && Math.abs(floor - 1.5) < 0.1) { best = h; out = h * Math.cos(a) + 0.3; side = h * Math.sin(a) } }
+        const from = new V(at.x, at.y + 1.5, at.z).addScaledVector(new V(f.x, 0, f.z), 0.3); let best = 0
+        for (let a = -0.9; a <= 0.91; a += 0.1) {
+          const d = new V(f.x * Math.cos(a) - f.z * Math.sin(a), 0, f.z * Math.cos(a) + f.x * Math.sin(a)), h = Math.min(10, (w.ray(from, d, 11)?.distance ?? 11) - 0.4)
+          const eyes = from.clone().addScaledVector(d, h), floor = w.ray(eyes, new V(0, -1, 0), 4)?.distance ?? 9
+          if (h > best + 0.3 && w.zoneAt(eyes) && Math.abs(floor - 1.5) < 0.1) { best = h; out = h * Math.cos(a) + 0.3; side = h * Math.sin(a) }
+        }
+        if (!best) throw new Error(`nowhere to stand in front of ${id}`)
       }
       const s = {
-        spot, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
+        spot, price: (p, n) => { const ask = r.priceOf; r.priceOf = q => q === p ? n : ask(q) }, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
         boards: (i, n) => r.boards.set(i, n), tear: i => { r.boards.set(i, r.boards.get(i) - 1); c.bus.emit('board:tear', { window: i, left: r.boards.get(i), at: spot(i).position }) },
         open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),

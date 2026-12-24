@@ -215,11 +215,15 @@ describe('tins and pickups', () => {
     const { fake, stations, run } = start(), kinds = ['secondwind', 'sealegs', 'quickhands', 'ironbelly'] as const, prices: Record<string, number> = { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 }
     const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(stations.look.solid.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
     // Nobody has named a price: the hooks are empty.
-    expect(kinds.map(cards)).toEqual(['    ', '    ', '    ', '    '])
-    fake.rules.prompt = { id: 'tin-sealegs', kind: 'perk', label: '', cost: 750, can: true, hold: 0 }; run(STEP); expect(kinds.map(cards)).toEqual(['    ', ' 750', '    ', '    '])
-    fake.rules.prompt = null; fake.rules.priceOf = p => prices[p]; run(STEP); expect(kinds.map(cards)).toEqual(['1500', '2000', '2500', '3000'])
-    prices.secondwind = 3000; fake.perk('secondwind'); run(STEP); expect(cards('secondwind')).toBe('3000')
-    prices.secondwind = 1500; fake.rules.perks.clear(); stations.reset(); expect(kinds.map(cards)).toEqual(['1500', '2000', '2500', '3000'])
+    expect(kinds.map(cards)).toEqual(['     ', '     ', '     ', '     '])
+    fake.rules.prompt = { id: 'tin-sealegs', kind: 'perk', label: '', cost: 750, can: true, hold: 0 }; run(STEP); expect(kinds.map(cards)).toEqual(['     ', '  750', '     ', '     '])
+    // The prompt is gone and nobody else says: better no price than an old one.
+    fake.rules.prompt = null; run(STEP); expect(cards('sealegs')).toBe('     ')
+    fake.rules.priceOf = p => prices[p]; run(STEP); expect(kinds.map(cards)).toEqual([' 1500', ' 2000', ' 2500', ' 3000'])
+    prices.secondwind = 3000; fake.perk('secondwind'); run(STEP); expect(cards('secondwind')).toBe(' 3000')
+    // It gets dearer with every purchase, and a long run goes past 9999.
+    prices.secondwind = 10500; run(STEP); expect(cards('secondwind')).toBe('10500')
+    prices.secondwind = 1500; fake.rules.perks.clear(); stations.reset(); expect(kinds.map(cards)).toEqual([' 1500', ' 2000', ' 2500', ' 3000'])
   })
   it('keep both hands busy while a tin is eaten, and always let go', () => {
     const { fake, stations, run } = start()

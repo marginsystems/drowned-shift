@@ -92,13 +92,13 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       g.fillStyle = t.color; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = t.ink; g.lineCap = g.lineJoin = 'round'; g.lineWidth = 4; g.strokeRect(9, 9, w - 18, h - 18)
       g.save(); g.translate(w / 2, 74); g.scale(1.25, 1.25); emblem(g, spot.perk, 0, 0); g.restore(); letters(g, t.name, w / 2, 160, { size: 33, weight: 0.2, align: 'center', fit: w - 40 }); weather(g, w, h, k)
     })
-    leaf.add('sign', picture(0.25, 0.1875, pic), { at: [W / 2, 1.05, 0.017] }).rod('bright', 0.0025, 0.215, { at: [W / 2 - 0.015, 0.934, 0.022], rot: [0, 0, Math.PI / 2], seg: 6 })
+    leaf.add('sign', picture(0.25, 0.1875, pic), { at: [W / 2, 1.05, 0.017] }).rod('bright', 0.0025, 0.25, { at: [W / 2 - 0.026, 0.934, 0.022], rot: [0, 0, Math.PI / 2], seg: 6 })
     const door = leaf.mesh(look, 'locker-door', { at: [W / 2, 1.5, 0.3], color: new THREE.Color(t.glow).lerp(new THREE.Color(0xffffff), 0.45), power: 0.16 }); door.position.set(-W / 2, base, front); root.add(door)
     const kk = new Kit(); kk.rod('brass', 0.0035, 0.05, { rot: [Math.PI / 2, 0, 0] }).add('brass', lathe([[0.011, -0.0025], [0.02, -0.0025], [0.02, 0.0025], [0.011, 0.0025], [0.011, -0.0025]], 16), { at: [0, 0, 0.042], rot: [0, 0, Math.PI / 2] })
     kk.add('steel', pipe([[0, 0, 0.056], [0, -0.03, 0.06], [0, -0.05, 0.058]], 0.0015, 5)).add('plain', lathe([[0, -0.0012], [0.019, -0.0012], [0.019, 0.0012], [0, 0.0012]], 16), { at: [0, -0.066, 0.058], rot: [Math.PI / 2, 0, 0], color: t.color, rough: 0.5 })
     const key = kk.mesh(look, 'locker-key'); key.position.set(W - 0.055, 0.93, 0.022); door.add(key)
-    // The price hangs under it: four number cards on a rail, each with ten faces and an empty one.
-    const cards = Array.from({ length: 4 }, (_, i) => { const o = new THREE.Object3D(); o.name = 'locker-card'; o.position.set(W / 2 - 0.015 + (i - 1.5) * 0.052, 0.934, 0.0235); o.rotation.z = jitter(k * 5 + i) * 0.09; door.add(o); return look.solid.add(o, ...faces) })
+    // The price hangs under it: five number cards on a rail, each with ten faces and an empty one.
+    const cards = Array.from({ length: 5 }, (_, i) => { const o = new THREE.Object3D(); o.name = 'locker-card'; o.position.set(W / 2 - 0.026 + (i - 2) * 0.0485, 0.934, 0.0235); o.rotation.z = jitter(k * 5 + i) * 0.09; door.add(o); return look.solid.add(o, ...faces) })
     spill(look, spot, front, t.glow, ctx.world, root)
     const can = tin(look, spot.perk).mesh(look, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.326, z + D * 0.55); can.rotation.y = 1.9; root.add(can)
     show(look, root)
@@ -158,10 +158,10 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     },
   }
   /** What rules asks for this tin now, or -1 while nobody says: then the hooks are empty. */
-  function asked(l: Locker): number { const { rules } = ctx, p = rules.prompt; return rules.priceOf?.(l.perk) ?? (p?.kind === 'perk' && p.id === l.spot.id ? p.cost : l.cost) }
+  function asked(l: Locker): number { const { rules } = ctx, p = rules.prompt; return rules.priceOf?.(l.perk) ?? (p?.kind === 'perk' && p.id === l.spot.id ? p.cost : -1) }
   function price(l: Locker, cost: number) {
     if (l.cost === cost) return
-    l.cost = cost; const digits = (cost < 0 ? '' : String(cost)).padStart(4).slice(-4); l.cards.forEach((c, i) => look.solid.turn(c, digits[i] === ' ' ? 10 : +digits[i]))
+    l.cost = cost; const digits = (cost < 0 ? '' : String(Math.min(cost, 99999))).padStart(5); l.cards.forEach((c, i) => look.solid.turn(c, digits[i] === ' ' ? 10 : +digits[i]))
   }
   function put(l: Locker, k: number) {
     const turn = l.since < 0 ? 0 : smooth(l.since, 0, EAT.key)
