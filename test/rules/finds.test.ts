@@ -93,6 +93,22 @@ describe('the odd tins', () => {
     c.run(4); expect(c.rules.prompt!.cost).toBe(3000)
     c.player.hurt(500, new Vector3()); expect(c.count('run:over')).toBe(1)
   })
+  it('cost what priceOf, the prompt and the purse say: one price', async () => {
+    const c = await rich()
+    for (const spot of c.world.perks) {
+      standAt(c, spot); c.step()
+      const price = c.rules.priceOf!(spot.perk), was = c.rules.scrip
+      expect(c.rules.prompt).toMatchObject({ kind: 'perk', cost: price }); hold(c, 2); expect(was - c.rules.scrip, spot.perk).toBe(price)
+    }
+    expect(c.rules.perks.size).toBe(4)
+  })
+  it('tell the next price of Second Wind as soon as it is bought, and the first one again in a new run', async () => {
+    const c = await rich(), said: number[] = []; c.step()
+    c.bus.on('perk', () => said.push(c.rules.priceOf!('secondwind'))); c.bus.on('run:start', () => said.push(c.rules.priceOf!('secondwind')))
+    expect(c.rules.priceOf!('secondwind')).toBe(1500)
+    standAt(c, by(c.world.perks, 'tin-secondwind')); hold(c, 2); c.reset(); c.step()
+    expect(said).toEqual([3000, 1500])
+  })
 })
 
 describe('what the dead still carry', () => {
