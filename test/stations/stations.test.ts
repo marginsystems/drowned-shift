@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { MAX_BOARDS, STEP, type DoorSpot, type PerkId, type PickupId } from '../../src/contract.ts'
+import { BOARDS } from '../../src/stations/boards.ts'
 import { freeAt, kindOf } from '../../src/stations/doors.ts'
+import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { Sheet, type Rect } from '../../src/stations/materials.ts'
+import { readShapes } from '../../src/stations/sculpt.ts'
 import { createFake } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
@@ -248,5 +252,37 @@ describe('the sheet of signs', () => {
     put(4, 512, 128); put(4, 256, 128); put(1, 300, 420); put(1, 16, 16); put(1, 512, 128); put(1, 512, 160); for (let i = 0; i < 5; i++) { put(1, 640, 339); put(1, 384, 192) }
     put(10, 64, 86); put(4, 256, 192); put(1, 128, 160); put(4, 500, 200); put(1, 160, 160)
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
+  })
+})
+
+describe('the hands', () => {
+  const file = readFileSync('public/stations/sculpt.bin'), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
+  it('are read from the file whole', () => {
+    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'pinch', 'drowned'])
+    for (const [name, s] of shapes) {
+      const points = s.p.length / 3; expect(s.c!.length / 4, name).toBe(points); expect(s.k.length, name).toBe(points); expect(Math.max(...s.i), name).toBe(points - 1)
+      for (let i = 0; i < s.n.length; i += 3) expect(Math.hypot(s.n[i], s.n[i + 1], s.n[i + 2]), name).toBeCloseTo(1, 1)
+    }
+  })
+  it('hit the nail with each blow, and are there only while a plank is nailed', async () => {
+    const { fake, stations } = start({ binary: async () => bytes }); await stations.init()
+    const root = fake.ctx.scene.getObjectByName('stations:hands')!, hammer = root.getObjectByName('hammer')!, face = new THREE.Vector3(), eye = new THREE.Vector3(-6.4, 1.6, -5.6), way = new THREE.Vector3()
+    fake.ctx.camera.position.copy(eye); fake.ctx.camera.rotation.set(-0.1, 0, 0); fake.ctx.camera.updateMatrixWorld(); fake.ctx.player.position.set(eye.x, 0, eye.z)
+    fake.tear('w2'); fake.run(stations, 2); expect(root.visible).toBe(false)
+    let hits = 0
+    for (let p = 0.01, was = 0; p < 1; was = p, p += 0.01) {
+      fake.rules.prompt = { id: 'w2', kind: 'board', label: '', cost: 0, can: true, hold: 1 }; fake.rules.progress = p; fake.run(stations, STEP)
+      if (!BOARDS.blows.some(b => was < b && p >= b - 1e-9)) continue
+      hits++; const work = stations.boards.work!; hammer.localToWorld(face.set(...HAMMER.face)).sub(eye); way.copy(work.point).sub(eye)
+      expect(face.angleTo(way), `blow at ${p}`).toBeLessThan(0.09); expect(face.length()).toBeLessThan(way.length() + 0.02)
+    }
+    expect(hits).toBe(3)
+    fake.rules.prompt = null; fake.rules.progress = 0; fake.run(stations, 1); expect(root.visible).toBe(false)
+  })
+  it('swing back between the blows', () => { for (const b of BOARDS.blows) expect(swing(b)).toBeCloseTo(0); expect(swing(0.65)).toBeGreaterThan(0.6) })
+  it('hold a tin only for as long as it takes, and never when the player is down', () => {
+    const { fake, stations, run } = start(), hand = fake.ctx.scene.getObjectByName('stations:eat')!
+    fake.perk('sealegs'); run(1); expect(hand.visible).toBe(true); run(2); expect(hand.visible).toBe(false)
+    fake.perk('ironbelly'); run(1); fake.ctx.player.alive = false; run(0.1); expect(hand.visible).toBe(false); expect(stations.lockers.eating).toBe(false)
   })
 })

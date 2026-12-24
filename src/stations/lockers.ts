@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { Ctx, PerkId, World } from '../contract.ts'
 import type { Piece } from './batch.ts'
-import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth } from './build.ts'
+import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, sheetMetal, smooth, type Dent } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
 import { anchor, clearance, show, wallAt, type Station } from './place.ts'
@@ -48,6 +48,13 @@ export function tin(look: Look, id: PerkId, lid = true): Kit {
   k.add('sign', side)
   k.add('bright', lathe([[0, 0.002], [r - 0.003, 0.002], [r - 0.003, 0.002], [r + 0.0015, 0], [r + 0.002, 0.004], [r, 0.008]], 28), { color: 0xe8e6dd })
   k.add('bright', lathe([[r, h - 0.008], [r + 0.002, h - 0.004], [r + 0.0015, h], [r - 0.003, h - 0.002], [r - 0.003, h - 0.004], ...(lid ? [[r - 0.003, h - 0.004], [0, h - 0.004]] as [number, number][] : [])], 28), { color: 0xe8e6dd })
+  return k
+}
+/** The same tin without its lid, and with something in it. */
+function opened(look: Look, id: PerkId): Kit {
+  const k = tin(look, id, false), r = 0.034, h = 0.078, food = { ironbelly: [0x4a1f0c, 0x7a4a22], quickhands: [0x8a6414, 0xaab0ae], sealegs: [0x3e4a24, 0x23302a], secondwind: [0x5a3a16, 0xc9a86a] }[id]
+  k.add('bright', lathe([[r, 0.0965], [r, h]], 28), { color: 0xb8b4a6 }).add('plain', lathe([[r, h], [r * 0.6, h + 0.002], [0, h + 0.0025]], 20), { color: food[0], rough: 0.2 })
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, d = r * 0.72 * Math.sqrt(noise(i + food[0])); k.add('plain', lathe([[0.0085, -0.004], [0.007, 0.003], [0.003, 0.0055], [0, 0.006]], 8), { at: [Math.cos(a) * d, h + 0.001, Math.sin(a) * d], rot: [0, i, 0], scale: [id === 'ironbelly' ? 1 : 1.9, 1, 0.8], color: i % 3 ? food[1] : food[0], rough: 0.25 }) }
   return k
 }
 
@@ -97,14 +104,20 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     show(look, root)
     lockers.push({ spot, cards, cost: 0, perk: spot.perk, root, door, key, tin: can, open: 0, was: 0, owned: false, since: -1 })
   }
-  // The short moment in the hands: the tin comes up, the key winds its lid off, it is tipped and gone.
-  const hand = new THREE.Group(); hand.name = 'stations:eat'; hand.visible = false; look.root.add(hand)
-  const cans = new Map<PerkId, THREE.Object3D>(), winder = new Kit()
-  for (const l of lockers) if (!cans.has(l.perk)) { const g = tin(look, l.perk, false).mesh(look, `eat:${l.perk}`); g.visible = false; g.scale.setScalar(1.1); hand.add(g); cans.set(l.perk, g) }
-  winder.rod('bright', 0.003, 0.09, {}).add('bright', lathe([[0.004, -0.0015], [0.036, -0.0015], [0.036, 0.0015], [0.004, 0.0015]], 24), { at: [0, -0.03, 0], color: 0xf0eee6 }).add('bright', pipe([[-0.014, 0.05, 0], [0, 0.066, 0], [0.014, 0.05, 0], [0, 0.043, 0]], 0.0028, 6, 16, true), {})
-  const wind = winder.mesh(look, 'eat:key'); hand.add(wind)
+  // The short moment in the hands: the left one brings the tin, the right one winds its lid off with the key, and it is tipped and gone.
+  // Both groups look away from the player, as the modelled hands do.
+  const hand = new THREE.Group(), left = new THREE.Group(), right = new THREE.Group(); hand.name = 'stations:eat'; hand.visible = false; hand.add(left, right); look.root.add(hand)
+  const cans = new Map<PerkId, THREE.Object3D>(), winder = new Kit(), holds = new Kit(), pinches = new Kit(), hold = look.shapes.get('hold'), pinch = look.shapes.get('pinch')
+  for (const l of lockers) if (!cans.has(l.perk)) { const g = opened(look, l.perk).mesh(look, `eat:${l.perk}`, { at: [0, 0.24, 0], color: TINS[l.perk].glow, power: 0.035 }); g.visible = false; g.scale.setScalar(1.1); g.position.y = -0.055; left.add(g); cans.set(l.perk, g) }
+  if (hold) holds.add('plain', hold)
+  if (pinch) pinches.add('plain', pinch)
+  left.add(holds.mesh(look, 'eat:left hand'))
+  winder.rod('bright', 0.003, 0.09, {}).add('bright', lathe([[0.004, -0.0015], [0.016, -0.0015], [0.016, 0.0015], [0.004, 0.0015]], 24), { at: [0, -0.03, 0], color: 0xf0eee6 }).add('bright', pipe([[-0.014, 0.05, 0], [0, 0.066, 0], [0.014, 0.05, 0], [0, 0.043, 0]], 0.0028, 6, 16, true), {})
+  const wind = winder.mesh(look, 'eat:key'), fingers = pinches.mesh(look, 'eat:right hand'); wind.position.y = -0.056; right.add(wind, fingers)
+  const cap = new Kit(); cap.add('plain', lathe([[0, -0.0015], [0.034, -0.0015], [0.038, 0.002], [0.036, 0.003], [0.034, 0], [0.034, 0], [0.024, 0], [0.023, 0.0012], [0.021, 0], [0, 0]], 28), { color: 0x8f8d84, rough: 0.35 })
+  const top = cap.mesh(look, 'eat:lid'); hand.add(top)
   let eat = -1, what: PerkId = 'ironbelly', busy = false
-  const eye = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3()
+  const eye = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3(), v = new THREE.Vector3()
   const setBusy = (b: boolean) => { if (b !== busy) { busy = b; ctx.weapons.setBusy(b) } }
   const stop = () => { eat = -1; hand.visible = false; setBusy(false) }
   ctx.bus.on('perk', e => {
@@ -132,12 +145,16 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       if (!hand.visible) return
       const u = clamp((s - EAT.key - 0.15) / (EAT.total - EAT.key - 0.15)), up = smooth(u, 0, 0.2), drink = smooth(u, 0.5, 0.68), gone = smooth(u, 0.86, 1), can = cans.get(what)
       ctx.camera.getWorldPosition(eye); ctx.camera.getWorldQuaternion(q); hand.position.copy(eye); hand.quaternion.copy(q)
-      const turn = clamp((u - 0.18) / 0.3) * Math.PI * 5
-      if (can) {
-        away.set(mix(-0.05, 0, drink), mix(-0.42, -0.17, up) + drink * 0.05 - gone * 0.4, mix(-0.3, -0.27, drink) + drink * 0.05); can.position.copy(away); can.rotation.set(0.25 - drink * 0 + drink * 1.15 + Math.sin(u * 60) * 0.02 * drink, 1.2 + jitter(1) * 0.1, 0, 'XYZ')
-        const off = smooth(u, 0.46, 0.56); wind.visible = u > 0.12 && off < 1
-        wind.position.set(away.x + 0.012 + off * 0.12, away.y + 0.14 + off * 0.02 - off * off * 0.3, away.z + 0.03); wind.rotation.set(0.25, turn, off * 1.4)
-      }
+      if (!can) return
+      away.set(mix(-0.045, 0, drink), mix(-0.5, -0.125, up) + drink * 0.05 - gone * 0.45, mix(-0.36, -0.29, drink))
+      left.position.copy(away); left.rotation.set(0.22 + drink * 1.15 + Math.sin(u * 60) * 0.02 * drink, Math.PI, -0.1)
+      // The key turns in strokes of the fingers. The tin turns with it, so that the strip comes off all the way round.
+      const work = clamp((u - 0.17) / 0.3), stroke = work * 4, n = Math.min(3, Math.floor(stroke)), part = stroke - n, pull = smooth(part, 0, 0.65), off = smooth(u, 0.47, 0.58)
+      can.rotation.y = 1.9 - (n + pull) / 4 * 4.6; wind.rotation.y = (n + pull) * 1.5; fingers.rotation.set(-0.5, (pull - smooth(part, 0.65, 1)) * 0.8 - 0.75, 0)
+      right.visible = u > 0.06 && off < 1; const come = 1 - smooth(u, 0.06, 0.18), dx = come * 0.16 + off * 0.24, dy = off * 0.04 - off * off * 0.4 - come * 0.3
+      right.position.set(away.x + 0.05 + dx, away.y + 0.118 + dy, away.z + 0.012); right.rotation.set(0.22, Math.PI, -off * 0.8)
+      top.visible = off < 1; v.set(0, 0.055, 0).applyEuler(left.rotation); top.position.copy(away).add(v); top.rotation.set(0.22, 0, 0.1 - off * 1.1)
+      if (off > 0) { top.position.x += dx; top.position.y += dy + 0.01 }
     },
   }
   /** What rules asks for this tin now, or -1 while nobody says: then the hooks are empty. */
@@ -187,13 +204,14 @@ function spill(look: Look, spot: PerkSpot, front: number, color: number, world: 
 function lockerDoor(k: Kit, x: number, y: number, z: number, w: number, h: number, color: number, seed: number, lit: boolean) {
   const iw = w - 0.012, ih = h - 0.02, slot = (n: number) => y + h - 0.16 - n * 0.032
   // The leaf has real slots, so that light inside shows through them.
-  k.box('paint', iw, ih - 0.36, 0.016, { at: [x, y + (ih - 0.36) / 2 + 0.01, z], color }).box('paint', iw, 0.1, 0.016, { at: [x, y + h - 0.06, z], color })
+  // Its lower part is one sheet, and somebody's boots have been at it.
+  const dents: Dent[] = []; for (let i = 0; i < 5; i++) dents.push([jitter(seed * 3 + i) * iw * 0.36, (noise(seed + i * 5) - 0.56) * ih * 0.7, 0.05 + noise(seed * 7 + i) * 0.09, 0.005 + noise(seed * 5 + i) * 0.009])
+  k.add('paint', sheetMetal(iw, ih - 0.36, 0.014, dents, seed), { at: [x, y + (ih - 0.36) / 2 + 0.01, z + 0.008], color }).box('paint', iw - 0.004, ih - 0.364, 0.003, { at: [x, y + (ih - 0.36) / 2 + 0.01, z - 0.0065], color, shade: 0.8 }).box('paint', iw, 0.1, 0.016, { at: [x, y + h - 0.06, z], color })
   for (const s of [-1, 1]) k.box('paint', 0.06, 0.27, 0.016, { at: [x + s * (iw / 2 - 0.03), y + h - 0.24, z], color })
   for (let i = 0; i < 8; i++) k.box('paint', iw - 0.1, 0.028, 0.004, { at: [x, slot(i) + 0.022 - 0.012, z + 0.006], rot: [-0.75, 0, 0], color, shade: lit ? 1 : 0.7, bevel: 0.001 })
   if (!lit) k.box('paint', iw - 0.09, 0.27, 0.004, { at: [x, y + h - 0.24, z - 0.008], color: 0x0c0f10 })
-  // Stiffening ribs and dents that somebody's boots made.
+  // Stiffening ribs.
   for (const s of [-1, 1]) k.box('paint', 0.012, ih - 0.44, 0.008, { at: [x + s * (iw / 2 - 0.03), y + (ih - 0.4) / 2, z + 0.01], color, shade: 0.9 })
-  for (let i = 0; i < 3; i++) k.add('paint', lathe([[0, -0.004], [0.03 + noise(seed + i) * 0.03, 0.0005], [0.05 + noise(seed + i) * 0.05, 0.001]], 14), { at: [x + jitter(seed * 3 + i) * 0.08, y + 0.2 + noise(seed + i * 5) * 0.5, z + 0.0088], rot: [Math.PI / 2, 0, noise(i) * 6], scale: [1, 1, 1.5], color, shade: 0.72 })
   k.box('steel', 0.03, 0.1, 0.01, { at: [x + w / 2 - 0.055, y + 0.95, z + 0.012] })
   for (const v of [0.18, h - 0.42]) k.rod('steel', 0.008, 0.09, { at: [x - w / 2 + 0.006, y + v, z + 0.008], seg: 8 })
 }
