@@ -1,9 +1,9 @@
-// A reload as a strip of pictures, twelve moments a weapon: node tools/weapons/film.mjs <out folder> [weapon ...]
+// A reload as a strip of pictures, twelve moments a weapon: node tools/weapons/film.mjs <out folder> [--moments=24] [weapon ...]
 // The gun is empty, so that every stage is in it. dev/player.html, 960 x 600.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.mjs'
-const [out = 'shots', ...only] = process.argv.slice(2), MOMENTS = 12
+const [out = 'shots', ...only] = process.argv.slice(2).filter(a => !a.startsWith('--')), MOMENTS = +(process.argv.find(a => a.startsWith('--moments='))?.slice(10) ?? 12)
 mkdirSync(out, { recursive: true })
 const server = await createServer({ server: { port: 5213 }, logLevel: 'warn' }); await server.listen()
 const browser = await launch(), bad = []

@@ -14,6 +14,8 @@ import { createParticles, GRAIN, type Grain } from './particles.ts'
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
   readonly target: THREE.WebGLRenderTarget
+  /** One point: how bright the eye takes the picture to be, in stops. For checks. */
+  seen(): THREE.WebGLRenderTarget
 }
 
 const TAU = Math.PI * 2
@@ -65,7 +67,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low')
-  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   const light = { inside: new THREE.Color(0.2, 0.22, 0.22), cold: new THREE.Color(0.16, 0.24, 0.34), warm: new THREE.Color(0.34, 0.2, 0.1), sea: new THREE.Color(0.13, 0.18, 0.23) }
@@ -204,7 +206,10 @@ export function createFx(ctx: Ctx): CoreFx {
     on('tide:start', e => { tide = e.tide })
     on('tide:clear', () => { hold = 0.32; slow = 0.25 })
     on('run:over', () => { over = true })
-    on('screen', e => { playing = e.screen === 'play'; if (e.screen === 'menu') over = false })
+    on('screen', e => { playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
+    // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
+    // to picture. It is gone with the card's memory, and it is ours to make again.
+    on('graphics:restored', () => frame.blink())
   }
 
   function place() {
@@ -216,7 +221,7 @@ export function createFx(ctx: Ctx): CoreFx {
   }
 
   const fx: CoreFx = {
-    target: frame.target, timeScale: 1,
+    target: frame.target, seen: frame.seen, timeScale: 1,
     hitStop(s) { stop = Math.max(stop, s) },
     takeStop() { const s = stop; stop = 0; return s },
     async init() {
@@ -230,7 +235,7 @@ export function createFx(ctx: Ctx): CoreFx {
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
-      look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
+      frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
       dice.seed(99)
     },
     step(dt) {
@@ -282,7 +287,8 @@ export function createFx(ctx: Ctx): CoreFx {
       air.uniforms.wind.value.set(sea ? 0.35 : 0.04, sea ? -0.12 : -0.015, sea ? 0.2 : 0.02)
       if (playing && dt > 0 && dt < 0.1) measure(dt * 1000)
     },
-    render() { frame.render(ctx.scene, ctx.camera, look, real) },
+    // The picture stands still in the pause, and so does the eye.
+    render(dt) { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) },
     resize() {
       frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)
       air.uniforms.tall.value = frame.target.height

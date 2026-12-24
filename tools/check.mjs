@@ -10,7 +10,7 @@ const browser = await launch(), shots = process.argv.includes('--shots')
 if (shots) mkdirSync('shots', { recursive: true })
 let n = 0
 const ok = async (name, page) => { console.log('ok  ' + name); if (shots && page) await page.screenshot({ path: `shots/${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png` }) }
-const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 120000, polling: 50 })
+const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 240000, polling: 50 })
 const bad = []
 /** The part of the drowned began as one file that does nothing. As soon as it is more than that, they have to come. */
 const drowned = readdirSync('src/zombies').length > 1
@@ -87,6 +87,19 @@ async function hits() {
   await page.close()
 }
 
+/** What the eye makes of the picture after so many seconds of drawing, in stops: somewhere between a dark corner and a bright lamp. */
+async function meter(page, seconds = 1, turn = 0) {
+  const stops = await page.evaluate(([seconds, turn]) => {
+    const s = __shift, half = new Uint16Array(4); s.hold(); s.ctx.player.yaw += turn
+    for (let i = 0; i < seconds; i++) s.draw(1)
+    s.ctx.renderer.readRenderTargetPixels(s.ctx.fx.seen(), 0, 0, 1, 1, half); s.ctx.player.yaw -= turn; s.hold(false)
+    const e = (half[0] >> 10) & 31, f = (half[0] & 1023) / 1024
+    return (half[0] & 32768 ? -1 : 1) * (e === 31 ? NaN : e ? 2 ** (e - 15) * (1 + f) : 2 ** -14 * f)
+  }, [seconds, turn])
+  assert.ok(stops > -11.5 && stops < 1 && stops !== 0, `the light meter reads ${stops} stops`)
+  return stops
+}
+
 /** Screens, keys, the mouse, the pause, a graphics reset and the frame of the arcade. */
 async function screens() {
   // Small, because the processor draws it. Only pictures for people are large.
@@ -96,7 +109,7 @@ async function screens() {
 
   await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play')
   const from = await page.evaluate(() => __shift.ctx.now)
-  await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await ok('starts a run, and time goes on', page)
+  await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await meter(page); await ok('starts a run, and time goes on', page)
 
   await page.keyboard.down('KeyW')
   await page.waitForFunction(() => __shift.input.move.y === 1, null, { timeout: 5000 })
@@ -114,6 +127,7 @@ async function screens() {
   await page.keyboard.press('KeyP'); await at(page, 'pause')
   const still = await page.evaluate(async () => { const t = __shift.ctx.now; await new Promise(r => setTimeout(r, 400)); return __shift.ctx.now - t })
   assert.equal(still, 0, 'time goes on in the pause')
+  const before = await meter(page, 0); assert.equal(await meter(page, 1, 2), before, 'the eye goes on in the pause')
   await page.keyboard.press('KeyP'); await at(page, 'play'); await ok('pauses, and time stands still')
 
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
@@ -124,31 +138,39 @@ async function screens() {
     const gone = on('webglcontextlost'), back = on('webglcontextrestored')
     x.loseContext(); await gone; await new Promise(r => setTimeout(r, 100)); x.restoreContext(); await back
   })
-  await at(page, 'pause'); await page.evaluate(() => __shift.ctx.ui.on.resume()); await at(page, 'play')
-  await page.waitForTimeout(500); await ok('goes on after a graphics reset', page)
+  // The first picture after it is right, and not on its way from black.
+  await at(page, 'pause'); const first = await meter(page); await page.evaluate(() => __shift.ctx.ui.on.resume()); await at(page, 'play')
+  const later = await meter(page, 4); assert.ok(Math.abs(first - later) < 0.8, `the eye reads ${first} stops after a graphics reset, and ${later} later`)
+  await ok('goes on after a graphics reset, and the light meter too', page)
 
   // The same seed is the same run, to the last digit.
   const twice = await page.evaluate(() => { __shift.hold(); const one = () => { __shift.start(41); __shift.run(20); const c = __shift.ctx; return [c.now, c.random(), ...c.player.position.toArray(), c.rules.tide, c.rules.left, c.zombies.alive] }; const r = [one(), one()]; __shift.hold(false); return r })
   assert.deepEqual(twice[0], twice[1]); await ok('plays the same seed the same way')
 
-  await page.evaluate(() => __shift.ctx.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 })); await at(page, 'over'); await ok('ends a run', page)
+  // The last seconds are played at once. In real time they take this machine a quarter of a minute.
+  await page.evaluate(() => { __shift.hold(); __shift.ctx.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 }); __shift.run(20); __shift.hold(false) }); await at(page, 'over'); await ok('ends a run', page)
   await page.evaluate(() => __shift.ctx.ui.on.restart()); await at(page, 'play')
   await page.evaluate(() => __shift.ctx.ui.on.quit()); await at(page, 'menu'); await ok('starts again, and goes back to the menu')
   await page.close()
-
-  // The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere.
-  const outer = await browser.newPage({ viewport: { width: 320, height: 180 } })
-  watch(outer, bad)
-  await outer.route('**/frame.html', r => r.fulfill({ contentType: 'text/html', body: `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts allow-pointer-lock" src="${url}?check" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>` }))
-  await outer.goto(url + 'frame.html')
-  const inner = outer.frames().find(f => f !== outer.mainFrame()) ?? await outer.waitForEvent('frameattached')
-  await inner.waitForFunction(() => document.body?.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
-  await inner.evaluate(() => __shift.ctx.ui.on.play()); await inner.waitForFunction(() => document.body.dataset.screen === 'play', null, { timeout: 20000 })
-  await ok('runs in a sandboxed frame')
 }
 
-// Both go on to their end, so that one failure never hides the other.
-const failed = (await Promise.allSettled([screens(), wholeRun(), hits()])).filter(r => r.status === 'rejected').map(r => r.reason)
+/** The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere. */
+async function framed() {
+  const outer = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  watch(outer, bad)
+  await outer.route('**/frame.html', r => r.fulfill({ contentType: 'text/html', body: `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts allow-pointer-lock" src="${url}?check=blind" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>` }))
+  await outer.goto(url + 'frame.html')
+  const inner = outer.frames().find(f => f !== outer.mainFrame()) ?? await outer.waitForEvent('frameattached')
+  await inner.waitForFunction(() => document.body?.dataset.screen === 'menu', null, { timeout: 240000, polling: 50 })
+  await inner.evaluate(() => __shift.ctx.ui.on.play()); await inner.waitForFunction(() => document.body.dataset.screen === 'play', null, { timeout: 20000 })
+  await ok('runs in a sandboxed frame')
+  await outer.close()
+}
+
+// Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
+// never hides the other.
+const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
+await Promise.all([turns(screens), turns(wholeRun, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')
