@@ -11,6 +11,7 @@ import { order, TOOLS } from './tools.ts'
 
 /** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
 export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.12, tag: -0.25, nails: -0.105 }
+const FRONT = new THREE.Vector3(0, 0, 1)
 
 export interface Hung { object: THREE.Object3D; w: number; h: number }
 /** A weapon turned side on, its barrel to the left, its middle at the origin. Null while its part is still a stub. */
@@ -50,11 +51,11 @@ class Shade {
   }
 }
 /** The outlines of a hung weapon and of the tools, drawn round them with chalk. w and h are the board in metres, y is where the weapon hangs. */
-function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: readonly { shape: THREE.BufferGeometry; x: number; y: number }[], w: number, h: number): Rect {
+function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: readonly { shape: THREE.BufferGeometry; x: number; y: number; turn: number }[], w: number, h: number): Rect {
   const px = 544, py = Math.round(px * h / w)
   return look.sheet.picture(`chalk:${key}`, px, py, g => {
     const gun = new Shade(px, py, w, h), rest = new Shade(px, py, w, h)
-    for (const t of tools) rest.add(t.shape, a => { a.x += t.x; a.y += t.y })
+    for (const t of tools) rest.add(t.shape, a => { a.applyAxisAngle(FRONT, t.turn); a.x += t.x; a.y += t.y })
     if (hung) {
       hung.object.updateMatrixWorld(true); const back = hung.object.matrixWorld.clone().invert(), scale = hung.object.scale.x, to = new THREE.Matrix4()
       hung.object.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position')) { to.multiplyMatrices(back, m.matrixWorld); gun.add(m.geometry, a => { a.applyMatrix4(to).multiplyScalar(scale); a.y += y }) } })
@@ -115,9 +116,9 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     for (const s of [-1, 1]) { board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] }); for (let i = 0; i < 6; i++) board.bolt(s * (w / 2 - 0.12), (i - 2.5) * h / 6, 0.044, 0.007) }
     // Six tools of the seven, in another order on every board. One of them somebody took and never brought back.
     const names = order(k).slice(0, 6), out = Math.floor(noise(k * 5.1) * 6)
-    const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014 }))
-    tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, jitter(k * 3 + i) * 0.05] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
-    board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y })), w, h)), { at: [0, 0, 0.0455] })
+    const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014, turn: jitter(k * 3 + i) * 0.05 }))
+    tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, t.turn] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
+    board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y, turn: t.turn })), w, h)), { at: [0, 0, 0.0455] })
     board.box('sign', 0.28, 0.14, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(0.28, 0.14, tag(look, spot.weapon, [s?.name ?? spot.weapon, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, WALL.tag, 0.049] })
     for (const x of [-0.128, 0.128]) for (const e of [-0.058, 0.058]) board.bolt(x, WALL.tag + e, 0.0488, 0.004)
     // Two hooks under the weapon.
@@ -128,7 +129,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     board.add('paint', lathe([[0, 0.05], [0.022, 0.048], [0.03, 0.03], [0.1, -0.03], [0.104, -0.036]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0x35544d, rust: 0.2 }).add('paint', lathe([[0.104, -0.036], [0.098, -0.03], [0.028, 0.026], [0, 0.03]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0xe9e2cc, rust: 0.1 })
     board.add('glow', lathe([[0, -0.032], [0.016, -0.026], [0.022, -0.01], [0.012, 0.014], [0, 0.016]], 10), { at: [0, h / 2 + 0.13, 0.288], rot: [0.35, 0, 0], color: new THREE.Color(5, 3.4, 1.7) })
     const lamp = { at: [0, h / 2 + 0.1, 0.3] as const, color: 0xffbd73, power: 1.5 }, group = board.mesh(look, `wall:${spot.id}`, lamp); group.position.set(0, y, z); root.add(group)
-    if (hung) { hung.object.position.set(0, y + gun + 0.02, z + 0.1); hung.object.rotation.z = 0.03; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
+    if (hung) { hung.object.name = 'hung'; hung.object.position.set(0, y + gun + 0.02, z + 0.1); hung.object.rotation.z = 0.03; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
     show(look, root)
   }
   return { missing, reset() {}, step() {}, frame() {} }

@@ -179,7 +179,10 @@ describe('the tools on a board', () => {
     for (const a of names) for (const b of names) if (a !== b) expect(boards.some(x => x.indexOf(a) < x.indexOf(b)), `${a} before ${b}`).toBe(true)
     expect(new Set(boards.map(b => b.slice(0, 6).join())).size).toBeGreaterThan(50)
   })
-  it('leave the weapon at the height where it always hung', () => { expect(WALL.y + WALL.gun + 0.02).toBeCloseTo(1.44) })
+  it('leave the weapon at the height where it always hung', () => {
+    const { fake, run } = start(); run(STEP); let n = 0
+    fake.ctx.scene.traverse(o => { if (o.name === 'hung') { n++; expect(o.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(1.44) } }); expect(n).toBe(fake.ctx.world.wallWeapons.length)
+  })
 })
 
 describe('the salvage crane', () => {
@@ -325,7 +328,7 @@ describe('the budget', () => {
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
     // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
-    const many: Record<string, number> = { door: 4, price: 4, rime: 1, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
+    const many: Record<string, number> = { door: 4, price: 4, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10 }, asked = new Map<string, [number, number]>()
     const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
     const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
     const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()]).toEqual(expect.arrayContaining(Object.keys(many)))
