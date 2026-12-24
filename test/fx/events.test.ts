@@ -8,13 +8,13 @@ const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | nu
 
 describe('what answers an event', () => {
   async function room() {
-    const bus = createBus(), scene = new THREE.Scene()
+    const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0 }, world: { ...floor, light() {}, zoneAt: () => 'packing' } }
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0 }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -41,5 +41,12 @@ describe('what answers an event', () => {
     for (const quick of ['smg', 'lmg'] as const) expect(light(quick), quick).toBeCloseTo(SHOT.quick)
     for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
     expect(SHOT.quick).toBeLessThan(SHOT.slow); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+  })
+  it('lights smoke and dust by the room, half a second after the player has come in', async () => {
+    const r = await room(), look = (zone: string) => { r.at.zone = zone; r.run(0.5); const { r: red, g, b } = r.smoke; return { bright: red * 0.27 + g * 0.6 + b * 0.13, warm: red / b } }
+    const packing = look('packing'), boiler = look('boiler'), cold = look('cold')
+    expect(boiler.bright).toBeLessThan(packing.bright * 0.6); expect(boiler.warm).toBeGreaterThan(2); expect(cold.warm).toBeLessThan(0.8)
+    // No brighter than a white sheet in the lamp light of the room, or it seems to glow.
+    for (const l of [packing, boiler, cold]) expect(l.bright).toBeLessThan(0.1)
   })
 })

@@ -32,18 +32,18 @@ const G = {
   dust: grain({ life: 1.1, size: 0.05, grow: 0.36, r: 0.95, g: 0.92, b: 0.86, a: 0.34, fall: 0.3, drag: 5, tile: TILE.puff, spin: 0.6, soft: 0.04 }),
   chip: grain({ life: 0.85, size: 0.013, grow: 0.011, r: 0.75, g: 0.72, b: 0.68, drag: 0.6, tile: TILE.chip, spin: 14 }),
   splinter: grain({ life: 0.9, size: 0.03, grow: 0.028, r: 0.72, g: 0.52, b: 0.32, drag: 1, tile: TILE.splinter, spin: 11 }),
-  shard: grain({ life: 0.8, size: 0.015, grow: 0.014, r: 1.6, g: 1.9, b: 2.1, a: 0.8, drag: 0.4, tile: TILE.shard, spin: 13 }),
-  frost: grain({ life: 1.5, size: 0.06, grow: 0.45, r: 1.4, g: 1.6, b: 1.8, a: 0.3, fall: 0.4, drag: 4, tile: TILE.puff, spin: 0.4, soft: 0.05 }),
-  drop: grain({ life: 0.7, size: 0.009, grow: 0.007, r: 1.5, g: 1.8, b: 2, a: 0.75, drag: 0.5, tile: TILE.drop, stretch: 0.02 }),
-  splash: grain({ life: 0.5, size: 0.08, grow: 0.3, r: 1.3, g: 1.5, b: 1.6, a: 0.4, fall: 5, drag: 2, tile: TILE.ember, spin: 1 }),
-  ring: grain({ life: 1.4, size: 0.06, grow: 0.75, r: 1.1, g: 1.3, b: 1.4, a: 0.3, fall: 0, drag: 20, tile: TILE.ring, flat: 1, soft: 0.05 }),
-  blood: grain({ life: 0.6, size: 0.014, grow: 0.01, r: 0.42, g: 0.03, b: 0.02, a: 0.95, drag: 0.8, tile: TILE.drop, stretch: 0.028 }),
-  clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.32, g: 0.025, b: 0.02, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
-  haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.4, g: 0.035, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
-  brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 0.62, g: 0.72, b: 0.66, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
-  breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 1.5, g: 1.65, b: 1.8, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
-  fog: grain({ life: 9, size: 0.9, grow: 2, r: 0.85, g: 0.95, b: 1, a: 0.05, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
-  spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 1.3, g: 1.5, b: 1.6, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
+  shard: grain({ life: 0.8, size: 0.015, grow: 0.014, r: 2.56, g: 3.04, b: 3.36, a: 0.8, drag: 0.4, tile: TILE.shard, spin: 13 }),
+  frost: grain({ life: 1.5, size: 0.06, grow: 0.45, r: 1.68, g: 1.92, b: 2.16, a: 0.3, fall: 0.4, drag: 4, tile: TILE.puff, spin: 0.4, soft: 0.05 }),
+  drop: grain({ life: 0.7, size: 0.009, grow: 0.007, r: 2.88, g: 3.456, b: 3.84, a: 0.75, drag: 0.5, tile: TILE.drop, stretch: 0.02 }),
+  splash: grain({ life: 0.5, size: 0.08, grow: 0.3, r: 2.288, g: 2.64, b: 2.816, a: 0.4, fall: 5, drag: 2, tile: TILE.ember, spin: 1 }),
+  ring: grain({ life: 1.4, size: 0.06, grow: 0.75, r: 1.936, g: 2.288, b: 2.464, a: 0.3, fall: 0, drag: 20, tile: TILE.ring, flat: 1, soft: 0.05 }),
+  blood: grain({ life: 0.6, size: 0.014, grow: 0.01, r: 0.712, g: 0.038, b: 0.026, a: 0.95, drag: 0.8, tile: TILE.drop, stretch: 0.028 }),
+  clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.45, g: 0.026, b: 0.022, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
+  haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.6, g: 0.038, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
+  brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 1.116, g: 1.296, b: 1.188, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
+  breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 2.88, g: 3.168, b: 3.456, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
+  fog: grain({ life: 9, size: 0.9, grow: 2, r: 2.04, g: 2.28, b: 2.4, a: 0.05, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
+  spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 2.496, g: 2.88, b: 3.072, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
   ember: grain({ life: 1.6, size: 0.008, grow: 0.003, r: 10, g: 2.2, b: 0.7, glow: 1, fall: 2.5, drag: 0.9, tile: TILE.glow, soft: 0 }),
   boom: grain({ life: 0.12, size: 1.6, grow: 2.6, r: 16, g: 8, b: 3.4, glow: 1, fall: 0, tile: TILE.flash, soft: 0.1 }),
   fire: grain({ life: 0.6, size: 0.35, grow: 1.1, r: 4.4, g: 1.7, b: 0.5, glow: 1, fall: -1.6, drag: 5, tile: TILE.ember, spin: 2.4, soft: 0.04 }),
@@ -76,7 +76,12 @@ export function createFx(ctx: Ctx): CoreFx {
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
+  // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
+  // by what the eye measures there. A white sheet in it is about six times as bright as the place on the whole.
   const light = { inside: new THREE.Color(0.2, 0.22, 0.22), cold: new THREE.Color(0.16, 0.24, 0.34), warm: new THREE.Color(0.34, 0.2, 0.1), sea: new THREE.Color(0.13, 0.18, 0.23) }
+  const lit = { inside: new THREE.Color(0.099, 0.087, 0.066), cold: new THREE.Color(0.051, 0.068, 0.084), warm: new THREE.Color(0.054, 0.032, 0.017), sea: new THREE.Color(0.06, 0.075, 0.087) }
+  const haze = light.inside.clone(), near = lit.inside.clone()
+  let kind: keyof typeof light = 'inside'
 
   const tracer: Grain = { ...G.tracer }
   const many = (n: number) => whole(n, ctx.quality === 'low')
@@ -219,12 +224,17 @@ export function createFx(ctx: Ctx): CoreFx {
     on('graphics:restored', () => frame.blink())
   }
 
+  /** Follows the light of the place: at once for what is close by, and slowly for the air of a whole room. */
+  function adjust(dt: number) {
+    haze.lerp(light[kind], 1 - Math.exp(-dt * 0.8)); near.lerp(lit[kind], 1 - Math.exp(-dt * 5))
+    // In thick fog what is close by is lit by the fog.
+    particles.light.value.copy(near).lerp(haze, fog.level * 0.5)
+  }
   function place() {
     const id = ctx.world.zoneAt(ctx.player.position)
     if (id !== null && id !== zone) zone = id
     sea = /slip|dock|sea/i.test(zone) ? 1 : 0; cold = /cold|freez/i.test(zone) ? 1 : 0
-    const warm = /boil|furnace/i.test(zone)
-    particles.light.value.lerp(sea ? light.sea : cold ? light.cold : warm ? light.warm : light.inside, 0.05)
+    kind = sea ? 'sea' : cold ? 'cold' : /boil|furnace/i.test(zone) ? 'warm' : 'inside'
   }
 
   const fx: CoreFx = {
@@ -246,7 +256,7 @@ export function createFx(ctx: Ctx): CoreFx {
       dice.seed(99)
     },
     step(dt) {
-      debris.step(dt, ctx.world); fog.step(dt, ctx.rules)
+      debris.step(dt, ctx.world); fog.step(dt, ctx.rules); adjust(dt)
       if ((puffs += dt) > 0.25) {
         puffs = 0; place()
         // Low mist around the player, never on the other side of a wall.
@@ -290,14 +300,14 @@ export function createFx(ctx: Ctx): CoreFx {
       lens(playing ? dt : 0)
 
       air.uniforms.time.value = t; ctx.camera.getWorldPosition(air.uniforms.eye.value)
-      air.uniforms.light.value.copy(particles.light.value); air.uniforms.amount.value = sea ? 0.5 : 0.75
+      air.uniforms.light.value.copy(haze); air.uniforms.amount.value = sea ? 0.5 : 0.75
       air.uniforms.wind.value.set(sea ? 0.35 : 0.04, sea ? -0.12 : -0.015, sea ? 0.2 : 0.02)
       if (playing && dt > 0 && dt < 0.1) measure(dt * 1000)
     },
     // The picture stands still in the pause, and so does the eye.
     render(dt) {
       const f = ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog : null
-      if (f) fog.put(f, particles.light.value)
+      if (f) fog.put(f, haze)
       try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) } finally { if (f) fog.back(f) }
     },
     resize() {
