@@ -35,11 +35,11 @@ function still(name, take, o = {}) {
   const l = findLoop(rig, frames, { min: 3, max: 5, step: 3 }), f = forward(rig, closeLoop(rig, frames, l, 20), { face: true }); ground(rig, f); centre(f); void o
   console.log(name.padEnd(14), take.padEnd(18), 'score', l.score.toFixed(2), 'seconds', ((f.length - 1) / 30).toFixed(2)); return { name, frames: f, loop: true }
 }
-/** A keyed clip of Mesh2Motion. from and to in seconds. */
+/** A keyed clip of Mesh2Motion. from and to in seconds. back: played backwards, so that a fall becomes a way up that no living man has. */
 async function keyed(name, file, o = {}) {
   const g = await glb(file), clip = g.animations[0], src = readObject(g.scene, clip, 30, 1, bind), last = src.frames - 1
   let frames = fit(rig, src, UE, { from: Math.round((o.from ?? 0) * 30), to: o.to ? Math.min(last, Math.round(o.to * 30)) : last, mirror: o.mirror })
-  let root = null
+  let root = null; if (o.back) frames.reverse()
   if (o.loop) { ground(rig, frames); const v = o.speed ?? strideSpeed(rig, frames); console.log('  stride', v.toFixed(2)); root = frames.map((_, i) => v * i / 30); centre(frames); if (o.close) frames = closeLoop(rig, frames, { from: 0, to: frames.length - 1 }, 6) } else if (o.root) { forward(rig, frames); root = split(frames) }
   if (o.lie) rest(rig, frames); else if (o.stand !== false) ground(rig, frames)
   console.log(name.padEnd(14), file.padEnd(18), 'seconds', ((frames.length - 1) / 30).toFixed(2), o.loop ? 'loop' : ''); return { name, frames, root, loop: !!o.loop, marks: o.marks }
@@ -54,6 +54,14 @@ const clips = [
   await keyed('rise', 'zombie-rise', { stand: false }), await keyed('climb', 'ledge-climb-up', { from: 1.0, lie: true }), 
   await keyed('swipe', 'zombie-scratch'), await keyed('hook', 'melee-hook'), await keyed('slam', 'two-handed-overhead-slam'), await keyed('scream', 'zombie-yell'),
   await keyed('hit_chest', 'hit-chest'), await keyed('hit_head', 'hit-head'), await keyed('knock', 'hit-knockback'),
-  await keyed('die_a', 'death-a'), await keyed('die_b', 'death-b'), await keyed('die_c', 'death-c'), await keyed('die_d', 'death-d'), 
+  await keyed('die_a', 'death-a'), await keyed('die_b', 'death-b'), await keyed('die_c', 'death-c'), await keyed('die_d', 'death-d'),
+  await keyed('up_back', 'laytoidle', { lie: true }), await keyed('up_front', 'death-a', { back: true, lie: true }),
 ]
-const { bin, table } = pack(rig, clips); writeFileSync(join(out, 'clips.bin'), bin); writeFileSync(join(out, 'clips.json'), JSON.stringify(table)); console.log('clips.bin', (bin.length / 1e6).toFixed(2), 'MB', clips.length, 'clips')
+// Which clip plays which part. hit: the moment the blow lands. end: where the clip may be left.
+const swipe = { clip: 'swipe', hit: 0.3, end: 1.15 }, slam = { clip: 'slam', hit: 0.82, end: 1.45 }, hook = { clip: 'hook', hit: 0.2, end: 0.46 }
+const cast = {
+  idle: ['idle', 'sway'], walk: ['walk_reach', 'walk_drag', 'walk_drag2', 'walk_limp'], run: ['run_reach', 'run_limp'], sprint: ['sprint', 'run_low'], crawl: ['crawl'], stare: ['scream'],
+  blow: { walk: [swipe, swipe, slam], run: [swipe, slam, hook], crawl: [] }, flinch: { head: ['hit_head'], body: ['hit_chest'], knock: ['knock'] },
+  death: { forward: ['die_a'], backward: ['die_b', 'die_c', 'die_d'], left: ['die_a', 'die_c'], right: ['die_a', 'die_b'], head: ['die_b', 'die_d'] }, up: ['up_back', 'up_front'], climb: { up: 'climb', from: 0.62, to: 1.02 },
+}
+const { bin, table } = pack(rig, clips); table.cast = cast; writeFileSync(join(out, 'clips.bin'), bin); writeFileSync(join(out, 'clips.json'), JSON.stringify(table)); console.log('clips.bin', (bin.length / 1e6).toFixed(2), 'MB', clips.length, 'clips')

@@ -38,10 +38,12 @@ export function makeLevel(open = new Set<string>()) {
     out[out.length - 1].copy(b); return out
   }
   function ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null {
-    let best = max, n = 0, s = 0, hit: Box | null = null
-    for (const b of solid()) { let t0 = 0, t1 = best, a = -1, g = 0; const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], O = [o.x, o.y, o.z], R = [d.x, d.y, d.z]; let ok = true
-      for (let k = 0; k < 3; k++) { if (Math.abs(R[k]) < 1e-9) { if (O[k] < lo[k] || O[k] > hi[k]) { ok = false; break } continue } const u = (lo[k] - O[k]) / R[k], v = (hi[k] - O[k]) / R[k], p = Math.min(u, v), q = Math.max(u, v); if (p > t0) { t0 = p; a = k; g = R[k] > 0 ? -1 : 1 } t1 = Math.min(t1, q); if (t0 > t1) { ok = false; break } }
-      if (ok && a >= 0 && t0 < best) { best = t0; n = a; s = g; hit = b } }
+    let best = max, n = 0, s = 0, hit: Box | null = null, t0 = 0, t1 = 0, a = -1, g = 0
+    const slab = (k: number, at: number, by: number, lo: number, hi: number) => {
+      if (Math.abs(by) < 1e-9) return at >= lo && at <= hi
+      const u = (lo - at) / by, v = (hi - at) / by, p = Math.min(u, v); if (p > t0) { t0 = p; a = k; g = by > 0 ? -1 : 1 } t1 = Math.min(t1, Math.max(u, v)); return t0 <= t1
+    }
+    for (const b of solid()) { t0 = 0; t1 = best; a = -1; g = 0; if (slab(0, o.x, d.x, b.x0, b.x1) && slab(1, o.y, d.y, b.y0, b.y1) && slab(2, o.z, d.z, b.z0, b.z1) && a >= 0 && t0 < best) { best = t0; n = a; s = g; hit = b } }
     if (!hit) return null; const normal = new THREE.Vector3(); normal.setComponent(n, s)
     return { point: new THREE.Vector3().copy(d).multiplyScalar(best).add(o), normal, distance: best, surface: 'concrete' }
   }

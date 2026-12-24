@@ -23,7 +23,7 @@ const player = { position, velocity: new THREE.Vector3(), yaw: num('yaw', 0), pi
 const boards = new Map(level.world.windows.filter(w => w.sill > 0).map(w => [w.id, num('boards', 3)])), planks = new THREE.Group(); scene.add(planks)
 function drawBoards() { planks.clear(); for (const w of level.world.windows) for (let i = 0; i < (boards.get(w.id) ?? 0); i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(w.width + 0.25, 0.13, 0.03), mats.sill); m.position.set(w.position.x, w.position.y + w.sill + 0.12 + (i + 0.5) * 0.17, w.position.z); m.rotation.set(0, w.yaw, (i % 2 ? 1 : -1) * 0.06); m.castShadow = true; planks.add(m) } }
 const rules = { tide: num('tide', 1), boards, breakBoard(id: string) { boards.set(id, Math.max(0, (boards.get(id) ?? 0) - 1)); drawBoards(); return boards.get(id)! } } as unknown as Rules
-const ctx = { scene, camera, renderer, bus: stubBus(), quality: q.get('q') ?? 'high', now: 0, random, world: level.world, player, rules, assets: stubAssets() } as unknown as Ctx
+const ctx = { scene, camera, renderer, bus: stubBus(), quality: q.get('q') ?? 'high', now: 0, random, world: level.world, player, rules, settings: { gore: !q.has('clean') }, assets: stubAssets(q.has('captured') ? ['zombies/clips.json'] : []) } as unknown as Ctx
 const zombies = ctx.zombies = createZombies(ctx); await zombies.init(); drawBoards()
 const n = num('n', 6), gait = (q.get('gait') ?? 'walk') as Gait, at = q.get('windows')?.split(','), wins = level.world.windows.filter(w => at ? at.includes(w.id) : true); let sent = 0
 const shots = (q.get('shoot')?.split(',') ?? []).map(s => { const [part, t] = s.split('@'); return { part, t: +t, done: false } }), dir = new THREE.Vector3(), eye = new THREE.Vector3()

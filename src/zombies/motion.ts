@@ -11,7 +11,20 @@ export const B = {
 } as const
 
 export interface RigFile { bones: string[]; parent: number[]; lods: number; bodies: { name: string; joints: number[][]; top: number[]; toe: number[][]; girth: number }[] }
-export interface ClipFile { fps: number; bones: number; per: number; clips: { name: string; at: number; frames: number; loop: boolean; travel: number; marks?: Record<string, number> }[] }
+/** A blow: the clip, the moment it lands, and where the clip may be left. */
+export interface Blow { clip: string; hit: number; end: number }
+/** Which clip plays which part. A set of clips brings its own; what it leaves out comes from the set below it. */
+export interface Cast {
+  idle: string[]; walk: string[]; run: string[]; sprint: string[]; crawl: string[]
+  stare: string[]; blow: { walk: Blow[]; run: Blow[]; crawl: Blow[] }
+  flinch: { head: string[]; body: string[]; knock: string[] }
+  death: { forward: string[]; backward: string[]; left: string[]; right: string[]; head: string[] }
+  /** Getting up from the floor. */
+  up: string[]
+  /** up: onto the sill, from and to: the seconds of it that are used. over: from it into the room, made for a sill of this height, with this share of its own way. */
+  climb: { up: string; from?: number; to?: number; over?: string; sill?: number; way?: number }
+}
+export interface ClipFile { fps: number; bones: number; per: number; cast?: Partial<Cast>; clips: { name: string; at: number; frames: number; loop: boolean; travel: number; marks?: Record<string, number> }[] }
 
 export interface Body {
   name: string
@@ -48,6 +61,21 @@ export function readClips(f: ClipFile, bin: ArrayBuffer): Map<string, Clip> {
   const data = new Int16Array(bin), out = new Map<string, Clip>()
   for (const c of f.clips) { const seconds = (c.frames - 1) / f.fps; out.set(c.name, { name: c.name, frames: c.frames, loop: c.loop, seconds, travel: c.travel, speed: c.travel / seconds, data, at: c.at, per: f.per, marks: c.marks ?? {} }) }
   return out
+}
+
+/** A set that lies over the free one, or null when it is not whole: a bad file costs only itself. */
+export function readSet(f: ClipFile, bin: ArrayBuffer, per: number): Map<string, Clip> | null {
+  try { const set = readClips(f, bin); for (const c of set.values()) if (c.per !== per || !(c.frames > 1) || !(c.at >= 0) || !(c.at + c.frames * c.per <= c.data.length)) return null; return set.size ? set : null } catch { return null }
+}
+
+/** The parts of `top`, and what is missing there, or names a clip that is not there, from `base`. */
+export function castOf(base: Cast, top: Partial<Cast> | undefined, clips: Map<string, Clip>): Cast {
+  const pick = (a: unknown, b: unknown): unknown => {
+    if (Array.isArray(b)) { const n = (Array.isArray(a) ? a : []).filter(x => clips.has(typeof x === 'string' ? x : (x as Blow).clip)); return n.length ? n : b }
+    if (b && typeof b === 'object') { if ('up' in b && typeof (b as Cast['climb']).up === 'string') { const c = a as Cast['climb'] | undefined; return c && clips.has(c.up) && (!c.over || clips.has(c.over)) ? c : b } return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, pick((a as Record<string, unknown> | undefined)?.[k], v)])) }
+    return a ?? b
+  }
+  return pick(top, base) as Cast
 }
 
 /** Turns relative to the parent, and where the pelvis is. */

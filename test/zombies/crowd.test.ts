@@ -2,11 +2,11 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
 import { Mode, type Drowned } from '../../src/zombies/sim.ts'
-import { stage } from './stage.ts'
+import { captured, stage } from './stage.ts'
 
 /** Several tides, up to 24 at once, and a player who walks through both rooms and shoots now and then. */
-function tides(seed: number, total: number, o: { walk: boolean; kill: number }) {
-  const s = stage({ seed, walk: o.walk, boards: 6 }), ids = s.world.windows.map(w => w.id), gaits: Gait[] = ['walk', 'walk', 'run', 'sprint', 'run']
+function tides(seed: number, total: number, o: { walk: boolean; kill: number; captured?: boolean }) {
+  const s = stage({ seed, captured: o.captured, walk: o.walk, boards: 6 }), ids = s.world.windows.map(w => w.id), gaits: Gait[] = ['walk', 'walk', 'run', 'sprint', 'run']
   let sent = 0, dead = 0, worst = 0, wall = 0, door = 0, close = 0, pairs = 0, still = 0, moved = 0, read = 0, t = 0; const mark = new Map<number, { x: number; z: number; at: number; mode: string }>(), max = { up: 0 }, bad: string[] = []
   while (dead < total && t < 1500) {
     if (sent < total && s.sim.alive < 24 && Math.floor(t * 60) % 24 === 0) { s.rules.tide = 1 + Math.floor(sent / 40); s.spawn(ids[Math.floor(s.ctx.random() * ids.length)], gaits[Math.min(4, Math.floor(sent / 40))], 100); sent++ }
@@ -34,6 +34,9 @@ describe('crowds', () => {
     const r = tides(7, 200, { walk: true, kill: 1.1 })
     expect(r.bad.slice(0, 3)).toEqual([]); expect(r.door).toBe(0); expect(r.dead).toBe(200); expect(r.max).toBeLessThanOrEqual(24)
     expect(r.worst).toBeLessThan(6.5); expect(r.close / Math.max(1, r.pairs)).toBeLessThan(0.02)
+  }, 60000)
+  it.skipIf(!captured)('100 with the captured motion: none stuck, none through a wall', () => {
+    const r = tides(8, 100, { walk: true, kill: 1.1, captured: true }); expect(r.bad.slice(0, 3)).toEqual([]); expect(r.door).toBe(0); expect(r.dead).toBe(100); expect(r.worst).toBeLessThan(6.5); expect(r.close / Math.max(1, r.pairs)).toBeLessThan(0.02)
   }, 60000)
   it('a crowd in front of a player who stands still keeps apart and goes on striking', () => {
     const r = tides(3, 40, { walk: false, kill: 3 }); expect(r.dead).toBe(40); expect(r.bad.slice(0, 3)).toEqual([]); expect(r.s.stats.hurt).toBeGreaterThan(20); expect(r.close / Math.max(1, r.pairs)).toBeLessThan(0.03)

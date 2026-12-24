@@ -47,6 +47,15 @@ export function sweep(z: Drowned, body: Body, o: THREE.Vector3, d: THREE.Vector3
   if (bone < 0) return false
   out.bone = bone; out.distance = best; normal.set(o.x + d.x * best - normal.x, o.y + d.y * best - normal.y, o.z + d.z * best - normal.z).normalize(); return true
 }
+/** The bone whose flesh is nearest to this point. */
+export function boneAt(z: Drowned, body: Body, p: THREE.Vector3): number {
+  let best = Infinity, at: number = B.spine2
+  for (const [b, to, r, share] of SHAPE) {
+    if (z.gone[b]) continue; const e = tip(z, body, b, to, share), v = b * 3, x = z.wp[v], y = z.wp[v + 1], w = z.wp[v + 2], ux = e[0] - x, uy = e[1] - y, uz = e[2] - w, t = Math.max(0, Math.min(1, ((p.x - x) * ux + (p.y - y) * uy + (p.z - w) * uz) / (ux * ux + uy * uy + uz * uz || 1)))
+    const d = Math.hypot(p.x - x - ux * t, p.y - y - uy * t, p.z - w - uz * t) - r * z.size; if (d < best) { best = d; at = b }
+  }
+  return at
+}
 /** For the knife: the part closest to where the player looks, within reach and the angle. */
 export function reachOf(z: Drowned, body: Body, p: THREE.Vector3, d: THREE.Vector3, reach: number, half: number, out: { distance: number; bone: number }, tmp: THREE.Vector3): boolean {
   let best = -Infinity; out.bone = -1; const least = Math.cos(half)

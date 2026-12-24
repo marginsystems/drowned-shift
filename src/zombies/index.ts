@@ -1,8 +1,8 @@
 // The drowned: loads their files, runs the simulation and draws it. The mind is in sim.ts, the bones in motion.ts.
 import type { Ctx, Zombies } from '../contract.ts'
 import { bodiesFrom } from './files.ts'
-import { plainBody, plainClips, plainRig } from './fallback.ts'
-import { readClips, readRig, type ClipFile, type RigFile } from './motion.ts'
+import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
+import { castOf, readClips, readRig, readSet, type ClipFile, type RigFile } from './motion.ts'
 import { createSim, type Sim } from './sim.ts'
 import { MAX, SLOTS } from './tuning.ts'
 import { View } from './view.ts'
@@ -10,19 +10,24 @@ import { View } from './view.ts'
 export function createZombies(ctx: Ctx): Zombies {
   // Until the files are here, and if they never come, the plain ones are used, so that nothing waits for them.
   const plain = plainClips()
-  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin)), view: View | null = null
+  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null
   return {
     async init() {
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([ctx.assets.json<RigFile>('zombies/rig.json'), ctx.assets.json<ClipFile>('zombies/clips.json'), ctx.assets.binary('zombies/clips.bin'), ctx.assets.gltf('zombies/bodies.glb')])
-        const rig = readRig(rigFile); view = new View(rig, bodiesFrom(scene, rig.bodies.length, rigFile.lods), SLOTS); sim = createSim(ctx, rig, readClips(table, bin))
+        const rig = readRig(rigFile); view = new View(rig, bodiesFrom(scene, rig.bodies.length, rigFile.lods), SLOTS)
+        // The captured set, where there is one: its own clips for the parts it plays, and the free ones for the rest.
+        const more = await ctx.assets.optional(() => Promise.all([ctx.assets.json<ClipFile>('local/zombies/clips.json'), ctx.assets.binary('local/zombies/clips.bin')]), 'zombies/clips.json')
+        const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
+        const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
+        sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast)
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
       ctx.scene.add(view.group); ctx.world.light(view.group)
     },
     reset() { sim.reset() },
     step(dt) { sim.step(dt) },
-    frame(_dt, alpha) { view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now) },
+    frame(_dt, alpha) { view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
     max: MAX,
     get alive() { return sim.alive }, get list() { return sim.list },
     spawn: (at, o) => sim.spawn(at, o), ray: (o, d, m) => sim.ray(o, d, m), near: (p, d, r, h) => sim.near(p, d, r, h),

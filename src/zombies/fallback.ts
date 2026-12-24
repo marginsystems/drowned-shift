@@ -1,13 +1,18 @@
 // What the drowned are made of when no file can be read: a skeleton, a few clips from sines and a body from capsules.
 // Plain, but it rises, climbs, hunts and dies. The tests run on it too.
 import * as THREE from 'three'
-import { B, BODY, BONES, type ClipFile, type RigFile } from './motion.ts'
+import { B, BODY, BONES, type Cast, type ClipFile, type RigFile } from './motion.ts'
 import { shapes } from './hits.ts'
 
 const JOINTS = [[0,0.969,0.007],[0,1.058,-0.026],[0,1.129,-0.017],[0,1.19,-0.035],[0,1.537,0.013],[0,1.63,0.042],[0,1.68,0.053],[0.024,1.46,0.029],[0.187,1.432,0.015],[0.357,1.242,0.022],[0.485,1.122,0.202],[-0.024,1.46,0.029],[-0.187,1.432,0.015],[-0.357,1.242,0.022],[-0.485,1.122,0.202],[0.116,0.951,-0.004],[0.156,0.528,0.03],[0.19,0.072,0.007],[0.192,0.009,0.139],[-0.116,0.951,-0.004],[-0.156,0.528,0.03],[-0.19,0.072,0.007],[-0.192,0.009,0.139],[0.514,1.083,0.303],[0.518,1.067,0.326],[0.531,1.07,0.285],[0.539,1.043,0.308],[0.539,1.062,0.267],[0.549,1.036,0.283],[0.54,1.051,0.247],[0.547,1.032,0.256],[0.486,1.115,0.249],[0.464,1.107,0.272],[-0.514,1.083,0.303],[-0.518,1.067,0.326],[-0.531,1.07,0.285],[-0.539,1.043,0.308],[-0.539,1.062,0.267],[-0.549,1.036,0.283],[-0.54,1.051,0.247],[-0.547,1.032,0.256],[-0.486,1.115,0.249],[-0.464,1.107,0.272]]
 const PARENT = [-1,0,1,2,3,4,5,3,7,8,9,3,11,12,13,0,15,16,17,0,19,20,21,10,23,10,25,10,27,10,29,10,31,14,33,14,35,14,37,14,39,14,41]
 export const plainRig: RigFile = { bones: [], parent: PARENT, lods: 1, bodies: [{ name: 'plain', joints: JOINTS, top: [0.0, 1.789, 0.045], toe: [[0.188, 0.014, 0.212], [-0.188, 0.014, 0.212]], girth: 1 }] }
 
+const swipe = [{ clip: 'swipe', hit: 0.3, end: 1.15 }]
+export const plainCast: Cast = {
+  idle: ['idle'], walk: ['walk_drag'], run: ['run_plain'], sprint: ['sprint'], crawl: ['crawl'], stare: ['idle'], blow: { walk: swipe, run: swipe, crawl: [] },
+  flinch: { head: ['hit_chest'], body: ['hit_chest'], knock: ['hit_chest'] }, death: { forward: ['die_a'], backward: ['die_b'], left: ['die_b'], right: ['die_b'], head: ['die_b'] }, up: ['idle'], climb: { up: 'climb' },
+}
 type Key = (u: number, set: (bone: number, x: number, y: number, z: number) => void) => { y?: number; sole?: number }
 const PER = 3 + BODY * 4 + 2, TAU = Math.PI * 2
 const legs = (u: number, a: number, set: (b: number, x: number, y: number, z: number) => void) => { const s = Math.sin(u * TAU) * a; set(B.thighL, -s, 0, 0); set(B.thighR, s, 0, 0); set(B.calfL, Math.max(0, Math.cos(u * TAU)) * a * 1.3, 0, 0); set(B.calfR, Math.max(0, -Math.cos(u * TAU)) * a * 1.3, 0, 0); return { y: -0.02 * a, sole: Math.cos(u * TAU) < 0 ? 1 : 2 } }

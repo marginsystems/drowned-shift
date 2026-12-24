@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { arc, rotate } from '../../src/zombies/motion.ts'
+import { arc, B, readSet, rotate, type ClipFile } from '../../src/zombies/motion.ts'
+import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { captured, dir, read, stage } from './stage.ts'
 import { joint, leg, readRig } from '../../tools/zombies/motion.mjs'
 
 let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
@@ -20,5 +22,31 @@ describe('turns', () => {
       const goal = h.clone().add(new THREE.Vector3(r() * 0.4, -1, r() * 0.8).normalize().multiplyScalar(near + (r() + 1) / 2 * ((l1 + l2) * 0.999 - near))); leg(rig, f, 'l', goal); worst = Math.max(worst, joint(rig, f, F).distanceTo(goal))
     }
     expect(worst).toBeLessThan(1e-9)
+  })
+})
+
+describe('a set of clips that is laid over the free one', () => {
+  it('is left out when it is not whole, and does no harm', () => {
+    const { table, bin } = read(dir), odd = bin.slice(0, 101)
+    expect(readSet(table, bin, table.per)?.size).toBe(table.clips.length)
+    expect(readSet(table, odd, table.per)).toBe(null); expect(readSet(table, bin.slice(0, 2000), table.per)).toBe(null); expect(readSet({} as ClipFile, bin, table.per)).toBe(null); expect(readSet({ ...table, per: 96 }, bin, table.per)).toBe(null); expect(readSet({ ...table, clips: [] }, bin, table.per)).toBe(null)
+  })
+})
+describe.each([['free', false], ...(captured ? [['captured', true] as [string, boolean]] : [])] as [string, boolean][])('feet with the %s motion', (_n, own) => {
+  it.each(['walk', 'run', 'sprint'] as const)('stand where they stand, or step: %s', gait => {
+    const slides: number[] = []; let jump = 0
+    for (let seed = 1; seed <= 3; seed++) {
+      const s = stage({ seed, captured: own, walk: true, boards: 0 }), old = new Map<number, { f: number[]; soles: number; step: number[] }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, gait, 100)
+      for (let i = 0; i < 60 * 25; i++) {
+        s.step(); s.player.health = 100
+        for (const z of s.sim.list as Drowned[]) {
+          if (z.mode !== Mode.Chase) { old.delete(z.id); continue }
+          const o = old.get(z.id), f = [B.footL, B.footR].flatMap(b => [z.wp[b * 3], z.wp[b * 3 + 2]])
+          if (o) for (let k = 0; k < 2; k++) { const d = Math.hypot(f[k * 2] - o.f[k * 2], f[k * 2 + 1] - o.f[k * 2 + 1]); jump = Math.max(jump, d); if (z.soles & o.soles & (1 << k) && !z.step[k] && !o.step[k]) slides.push(d * 60) }
+          old.set(z.id, { f, soles: z.soles, step: [...z.step] })
+        }
+      }
+    }
+    slides.sort((a, b) => a - b); expect(slides.length).toBeGreaterThan(500); expect(slides[Math.floor(slides.length * 0.5)]).toBeLessThan(0.02); expect(slides[Math.floor(slides.length * 0.9)]).toBeLessThan(0.3); expect(jump).toBeLessThan(0.5)
   })
 })
