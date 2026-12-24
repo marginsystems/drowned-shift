@@ -61,7 +61,7 @@ async function prices() {
 }
 async function work() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
-  await page.goto(`http://localhost:5232/?check&seed=7${process.env.LOW ? '&quality=low' : ''}`)
+  await page.goto(`http://localhost:5232/?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
