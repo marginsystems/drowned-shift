@@ -71,6 +71,19 @@ describe('boards', () => {
     fake.list.length = 0; run(2); for (let k = 0; k < MAX_BOARDS; k++) expect(off(k).far).toBeLessThan(1e-3)
     expect(hanging(fake, 'w2')).toBe(MAX_BOARDS)
   })
+  it('never jump: not when the one who pulls is gone in the middle of a pull, and not when the next plank is seized', () => {
+    for (const gone of [1.3, 1.36, 1.42, 1.5]) {
+      const { fake, run } = start(); run(STEP)
+      const mesh = fake.ctx.scene.getObjectByName('boards:w2')!.children[0] as THREE.Mesh, at = mesh.geometry.getAttribute('position'), each = at.count / MAX_BOARDS, w = fake.ctx.world.windows.find(x => x.id === 'w2')!, still = Float32Array.from(at.array)
+      const off = (k: number) => { let far = 0; for (let i = k * each; i < (k + 1) * each; i++) far = Math.max(far, Math.hypot(at.getX(i) - still[i * 3], at.getY(i) - still[i * 3 + 1], at.getZ(i) - still[i * 3 + 2])); return far }
+      fake.list.push({ id: 1, position: w.outside.clone(), yaw: 0, gait: 'walk', state: 'window', health: 100 })
+      run(gone); let was = off(MAX_BOARDS - 1); expect(was, `after ${gone} s`).toBeGreaterThan(0.05)
+      const one = fake.list.pop()!
+      for (let i = 0; i < 40; i++) { run(STEP); const now = off(MAX_BOARDS - 1); expect(now, `after ${gone} s, step ${i}`).toBeLessThan(was + 1e-3); expect(was - now, `after ${gone} s, step ${i}`).toBeLessThan(0.25 * was + 2e-3); was = now }
+      fake.list.push(one); run(1.4); fake.tear('w2'); was = 0
+      for (let i = 0; i < 20; i++) { run(STEP); const now = off(MAX_BOARDS - 2); expect(now - was, `the next one, step ${i}`).toBeLessThan(0.012); was = now }
+    }
+  })
   it('are pulled off to the last one by somebody who then climbs in, and are put back while the next one comes', () => {
     const { fake, stations, run } = start(), w = fake.ctx.world.windows.find(x => x.id === 'w2')!; run(STEP)
     fake.list.push({ id: 1, position: w.outside.clone(), yaw: 0, gait: 'run', state: 'window', health: 100 })
