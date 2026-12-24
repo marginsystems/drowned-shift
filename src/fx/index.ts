@@ -6,6 +6,7 @@ import { createDice } from '../core/random.ts'
 import { createAir } from './air.ts'
 import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
 import { createDebris } from './debris.ts'
+import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createMarks } from './marks.ts'
 import { createPace, whole } from './pace.ts'
@@ -60,7 +61,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const frame = createFrame(ctx.renderer), look = createLook()
   const now = () => ctx.now
   const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
-  const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420)
+  const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
   const lamps = [new THREE.PointLight(0xffb468, 0, 16, 2), new THREE.PointLight(0xff5a30, 0, 14, 2)]
@@ -235,15 +236,15 @@ export function createFx(ctx: Ctx): CoreFx {
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
-      frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
+      fog.reset(); frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
       dice.seed(99)
     },
     step(dt) {
-      debris.step(dt, ctx.world)
+      debris.step(dt, ctx.world); fog.step(dt, ctx.rules)
       if ((puffs += dt) > 0.25) {
         puffs = 0; place()
         // Low mist around the player, never on the other side of a wall.
-        mist += 0.25 * (sea ? MIST[0]! : cold ? MIST[1]! : MIST[2]! * Math.min(tide, 6)) * 4
+        mist += (sea ? MIST[0]! : cold ? MIST[1]! : MIST[2]! * Math.min(tide, 6)) + fog.level * 0.5
         if (mist > 1) {
           mist = 0; ctx.player.eye(a); dir.set(spread(1), 0, spread(1)).normalize()
           const far = rnd(1.5, 7), hit = ctx.world.ray(a, dir, far + 1.2), d = hit ? hit.distance - 1.2 : far
@@ -288,7 +289,11 @@ export function createFx(ctx: Ctx): CoreFx {
       if (playing && dt > 0 && dt < 0.1) measure(dt * 1000)
     },
     // The picture stands still in the pause, and so does the eye.
-    render(dt) { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) },
+    render(dt) {
+      const f = ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog : null
+      if (f) fog.put(f, particles.light.value)
+      try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) } finally { if (f) fog.back(f) }
+    },
     resize() {
       frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)
       air.uniforms.tall.value = frame.target.height
