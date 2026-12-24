@@ -289,7 +289,8 @@ def weeds():
 WEED = weeds()
 
 # ---------------------------------------------------------------- what they are made of: colour and roughness
-TONE = {GLOVE: ('8a5a2c', .52), CLOTH: ('3a4431', .82), SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22)}
+# The gloves and the sleeve have the colours of those that hold the weapons (tools/weapons/kit.py): they are the same arms.
+TONE = {GLOVE: ('396580', .50), CLOTH: ('434a3b', .62), SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22)}
 
 
 def skin_of(P, N, fn, k):
@@ -309,7 +310,9 @@ def skin_of(P, N, fn, k):
             s = np.clip(grain(P[m], 48, 8) * 1.4, -1, 1)[:, None]
             rgb = rgb * (1 + s * V(.10, -.10, .02))
         if i == GLOVE:
-            rgb *= (1 - .28 * np.clip(grain(P[m], 60, 9) * 1.6 - .1, 0, 1))[:, None]
+            # Fish and oil, most of it in the creases.
+            dirt = np.clip(.5 * np.clip(grain(P[m], 60, 9) * 1.6 - .1, 0, 1) + .8 * (1 - ao[m]) - .1, 0, .8)[:, None]
+            rgb = rgb * (1 - dirt) + V(.22, .19, .15) * dirt
         out[m, :3] = rgb * (.30 + .70 * ao[m])[:, None]
         out[m, 3] = rough + .10 * grain(P[m], 70, 7)
     return np.clip(out, 0, 1)
