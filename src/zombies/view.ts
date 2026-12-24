@@ -54,14 +54,19 @@ export const EYE = { near: 0.6, far: 4, low: 0.06 }
 export const eyeFade = (d: number) => { const t = Math.min(1, Math.max(0, (d - EYE.near) / (EYE.far - EYE.near))); return EYE.low + (1 - EYE.low) * t * t * (3 - 2 * t) }
 const DISSOLVE = 'if (vOne.y > 0.0 && lump(vBind * 34.0) * 0.8 + lump(vBind * 9.0) * 0.2 < vOne.y * 1.05) discard;'
 
+/** After so many pictures without a shadow there is no light that throws one. */
+const LATEST = 30
+
 export class View {
   group = new THREE.Group()
   private data: Float32Array; private map: THREE.DataTexture; private meshes: THREE.Mesh[][] = []; private inst: THREE.InstancedBufferAttribute[][] = []
   private join = new Uint8Array(BONES); private rows: number; private centre = new THREE.Vector3(); private lods: number
   readonly mats: THREE.MeshStandardMaterial[] = []
+  /** For each mesh: in how many pictures it was, and whether it has thrown a shadow. */
+  private drawn: Uint8Array; private shaded: Uint8Array
   constructor(private rig: Rig, bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], slots: number) {
-    this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.data = new Float32Array(WIDE * 4 * slots)
-    this.map = new THREE.DataTexture(this.data, WIDE, slots, THREE.RGBAFormat, THREE.FloatType); this.map.minFilter = this.map.magFilter = THREE.NearestFilter; this.map.needsUpdate = true
+    this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.data = new Float32Array(WIDE * 4 * (slots + 1)); this.drawn = new Uint8Array(bodies.length * this.lods); this.shaded = new Uint8Array(bodies.length * this.lods) // The last row stays empty: whoever is drawn with it is a point.
+    this.map = new THREE.DataTexture(this.data, WIDE, slots + 1, THREE.RGBAFormat, THREE.FloatType); this.map.minFilter = this.map.magFilter = THREE.NearestFilter; this.map.needsUpdate = true
     const bones = { value: this.map }; this.group.name = 'drowned'
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), far = new THREE.MeshDistanceMaterial()
     for (const m of [depth, far]) { m.onBeforeCompile = s => { s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, false); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>') }; m.customProgramCacheKey = () => 'drowned-shadow' }
@@ -100,9 +105,21 @@ export class View {
         g.setAttribute('position', at.position); g.setAttribute('normal', at.normal); g.setAttribute('uv', at.uv); g.setAttribute('boneAt', at.skinIndex); g.setAttribute('boneBy', at.skinWeight)
         const one = new THREE.InstancedBufferAttribute(new Float32Array(slots * 4), 4); one.setUsage(THREE.DynamicDrawUsage); g.setAttribute('one', one); g.instanceCount = 0
         const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = depth; m.customDistanceMaterial = far; m.name = `drowned-${b}-${i}`; m.visible = false
+        const k = b * this.lods + i; m.onAfterRender = () => { if (this.drawn[k] < LATEST) this.drawn[k]++ }; m.onAfterShadow = () => { this.shaded[k] = 1 }
         this.group.add(m); this.meshes[b].push(m); this.inst[b].push(one)
       })
     })
+    this.show()
+  }
+  /** Shaders, maps and meshes go to the graphics card when a thing is drawn for the first time, and that takes longer than a picture may.
+   *  So all of them are in the first pictures, behind the loading screen, as a point, and the first of the drowned comes without a jolt. */
+  warm() { this.drawn.fill(0); this.shaded.fill(0) }
+  private show() {
+    for (let b = 0; b < this.meshes.length; b++) for (let i = 0; i < this.meshes[b].length; i++) {
+      const m = this.meshes[b][i], g = m.geometry as THREE.InstancedBufferGeometry, a = this.inst[b][i], k = b * this.lods + i
+      if (!g.instanceCount && (!this.drawn[k] || (!this.shaded[k] && this.drawn[k] < LATEST))) { g.instanceCount = 1; const one = a.array as Float32Array; one[0] = this.rows; one[1] = one[2] = one[3] = 0 }
+      const n = g.instanceCount; m.visible = n > 0; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true }
+    }
   }
   /** alpha: how far between the last two steps. near: distance in metres to which the best level is used. */
   frame(list: readonly Shown[], alpha: number, camera: THREE.Camera, near: number, now: number, gore = true) {
@@ -125,7 +142,7 @@ export class View {
       one[i * 4] = s; one[i * 4 + 1] = z.fade > 0 ? z.fade : -z.moon; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
     }
     if (used) this.map.needsUpdate = true
-    this.meshes.forEach((l, b) => l.forEach((m, i) => { const n = (m.geometry as THREE.InstancedBufferGeometry).instanceCount; m.visible = n > 0; if (n) { const a = this.inst[b][i]; a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } }))
+    this.show()
     void this.centre
   }
 }
