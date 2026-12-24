@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build --base=./",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "pilot": "node tools/pilot.mjs"
   },
   "dependencies": {
     "three": "^0.180.0",

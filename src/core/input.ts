@@ -13,7 +13,8 @@ const PER_PIXEL = 0.0021 // rad per mouse count at sensitivity 1
 const TURN = { x: 3.6, y: 2.2 } // rad/s with the stick all the way over
 const DEAD = 0.14, JUMP = 500 // stick travel that counts as rest; mouse counts in one event that can only be a driver's mistake
 
-export interface Bot { move: { x: number; y: number }; held: Set<Action>; tap: Set<Action>; yaw: number; pitch: number }
+/** What the pilot wants. think() is asked before every step. */
+export interface Bot { move: { x: number; y: number }; held: Set<Action>; tap: Set<Action>; yaw: number; pitch: number; think?(): void }
 export interface Touch { move(x: number, y: number): void; look(yaw: number, pitch: number): void; press(a: Action, down: boolean): void }
 export interface CoreInput extends Input {
   touch: Touch
@@ -74,6 +75,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     begin() {
       const b = input.bot
       if (!b) return
+      b.think?.()
       input.move.x = b.move.x; input.move.y = b.move.y; yaw += b.yaw; pitch += b.pitch; b.yaw = b.pitch = 0
       for (const a of b.tap) fresh.add(a)
       b.tap.clear()
