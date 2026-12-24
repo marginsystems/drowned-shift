@@ -1,6 +1,6 @@
 # What sixty years under water did to them: the shaders that are baked into the atlas.
 import bpy
-from bodies_extra import Fit, cap, coat, gumboots, skirt, souwester, apron, rope, scarf, scalp, hair, beard, weed, barnacles, cut, tear, coords, BVHTree, Vector
+from bodies_extra import Fit, cap, coat, gumboots, skirt, souwester, apron, rope, scarf, scalp, hair, beard, weed, barnacles, cut, tear, coords, BVHTree, Vector, corselet, lead, specs
 
 class G:
     """A short way to write a node graph."""
@@ -87,21 +87,23 @@ def look(o, kind, spec):
         color = g.mix(g.step(side, .47, .56), shell, (.012, .009, .008)); rough = g.math('SUBTRACT', .62, g.math('MULTIPLY', g.step(side, .3, 0), .3)); height = plate; dist = .004
     elif kind in ('hair', 'weed'):
         v = g.n('UVMap', uv_map='src'); st = g.noise(1, 3, .6, at=v.outputs[0], stretch=(40, 1.5, 1)); a = tint if kind == 'hair' else (.035, .05, .012); color = g.mix(g.step(st, .3, .7), tuple(x * .45 for x in a), tuple(x * 1.5 for x in a)); rough = .22 if kind == 'hair' else .16; height = st; dist = .003
+    elif kind == 'brass': # Dull metal on what stands out, verdigris in the rest.
+        old = g.step(g.math('ADD', g.math('MULTIPLY', big, .6), g.math('MULTIPLY', mid, .5)), .42, .60); color = g.mix(g.math('MULTIPLY', old, .9), g.mix(g.step(fine, .35, .65), tuple(x * .6 for x in tint), tuple(x * 1.3 for x in tint)), g.mix(g.step(mid, .4, .6), (.05, .15, .115), (.12, .24, .18))); rough = g.math('ADD', .24, g.math('MULTIPLY', old, .4)); height = g.math('ADD', g.math('MULTIPLY', mid, .5), g.math('MULTIPLY', old, .5)); dist = .003
     elif kind == 'eyes':
         color = g.mix(.88, base, g.mix(g.step(mid, .4, .65), (.62, .66, .60), (.40, .42, .36))); rough = .07; height = None; dist = 0
     elif kind == 'teeth':
         color = g.mix(.75, base, g.mix(g.step(fine, .4, .6), (.22, .19, .11), (.07, .05, .03))); rough = .25; dist = 0
     else:
-        lum = g.step(g.grey(base), 0, .62) if base and kind != 'cotton' else g.math('ADD', .45, g.math('MULTIPLY', g.step(big, .3, .7), .35)) # the cotton shirt has a print: plain cloth instead
+        lum = g.step(g.grey(base), 0, .62) if base and kind not in ('cotton', 'twill') else g.math('ADD', .45, g.math('MULTIPLY', g.step(big, .3, .7), .35)) # the cotton shirt has a print: plain cloth instead
         shade = g.mix(lum, tuple(x * .22 for x in tint), tuple(min(1, x * 1.35) for x in tint)); fade = g.mix(g.math('MULTIPLY', g.step(big, .45, .7), .4), shade, tuple(.5 * x + .5 * sum(tint) / 3 for x in tint))
         rot = g.mix(g.math('MULTIPLY', g.step(mid, .46, .7), .82), fade, (.03, .038, .02))
         silt = g.step(g.math('ADD', z, g.math('MULTIPLY', big, .55)), .85, .25); color = g.mix(g.math('MULTIPLY', silt, .62), rot, (.06, .052, .036))
         slime = g.math('MULTIPLY', g.step(g.noise(7, 6, .7, stretch=(1, 1, .25), off=sd + 11), .52, .68), .85); color = g.mix(slime, color, (.03, .042, .015))
-        gloss = dict(oilskin=.2, apron=.24, rag=.5, rope=.6, rubber=.22, boots=.22, wool=.62, cotton=.42, canvas=.46, felt=.7).get(kind, .5)
+        gloss = dict(oilskin=.2, apron=.24, rag=.5, rope=.6, rubber=.22, boots=.22, wool=.62, cotton=.42, twill=.5, lead=.5, hose=.3, specs=.12, canvas=.46, felt=.7).get(kind, .5)
         rough = g.math('ADD', gloss, g.math('MULTIPLY', g.step(mid, .4, .7), .22)); fold = g.noise(9, 3, .5, stretch=(1, 1, .45), off=sd + 17)
-        weave = dict(oilskin=.03, apron=.03, rag=.25, rope=.4, rubber=.03, boots=.04, wool=.22, cotton=.12, canvas=.14, felt=.2).get(kind, .1)
+        weave = dict(oilskin=.03, apron=.03, rag=.25, rope=.4, rubber=.03, boots=.04, wool=.22, cotton=.12, twill=.3, lead=.12, hose=.05, specs=0, canvas=.14, felt=.2).get(kind, .1)
         height = g.math('ADD', g.math('MULTIPLY', fold, 1.6), g.math('ADD', g.math('MULTIPLY', fine, weave), g.math('MULTIPLY', slime, .25))); dist = .011
-    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = 1. if kind in ('hair', 'weed', 'barnacle', 'rope') else g.math('POWER', ao.outputs['AO'], 1.4) # those share one piece of the atlas
+    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = 1. if kind in ('hair', 'weed', 'barnacle', 'rope') else g.math('MAXIMUM', g.math('POWER', ao.outputs['AO'], 1.4), spec.get('open', 0) if kind in ('twill', 'cloth') else 0) # those share one piece of the atlas. open: what lies under stiff things comes out from under them when the body moves, so it must not be black
     color = g.mix(g.math('MULTIPLY', g.math('SUBTRACT', 1, aov), .55), color, (.01, .01, .012))
     e = g.n('Emission', 'E_COLOR'); g.put(e.inputs[0], color)
     orm = g.n('CombineColor'); g.put(orm.inputs[0], aov); g.put(orm.inputs[1], rough); orm.inputs[2].default_value = 1 if kind == 'eyes' else 0
@@ -124,6 +126,8 @@ def dress(parts, spec):
     if x.get('coat'): c = coat(fit); new += [(c[0], 'oilskin'), (c[1], 'oilskin'), (c[2], 'rope')]; hide.append(c[0])
     if x.get('skirt'): c = skirt(fit, spec['joints']['spine_01'].z + .02, spec['joints']['calf_l'].z - .2, .012, .05, name='dress'); new.append((c, 'dress'))
     if x.get('apron'): c = apron(fit); new += [(c[0], 'apron'), (c[1], 'apron'), (c[2], 'rope')]
+    if x.get('corselet'): new += [(o, 'brass') for o in corselet(fit)] + lead(fit)
+    if x.get('specs'): fit.eye = spec['eyes'][0]; new.append((specs(fit), 'specs'))
     if x.get('cap'): new.append((cap(fit), 'felt'))
     if x.get('gumboots'): c = gumboots(fit); new.append((c, 'boots')); hide.append(c)
     if x.get('hat'): new.append((souwester(fit), 'oilskin'))
@@ -131,7 +135,7 @@ def dress(parts, spec):
     if x.get('rope') and not x.get('coat'): new.append((rope(fit, spec['joints']['pelvis'].z + .06, .012), 'rope'))
     if x.get('beard'): new.append((beard(fit), 'hair'))
     if x.get('hair'): new += [(scalp(fit), 'hair'), (hair(fit, *x['hair']), 'hair')]
-    if x.get('weed'): new.append((weed(fit, x['weed']), 'weed'))
+    if x.get('weed'): new.append((weed(fit, x['weed'], sunk=x.get('sunk', False)), 'weed'))
     if x.get('barnacles'): new.append((barnacles(fit, x['barnacles']), 'barnacle'))
     print('[bodies] cut away', cut(human, hide), 'faces of skin', flush=True)
     parts += new

@@ -34,19 +34,21 @@ describe('a set of clips that is laid over the free one', () => {
 })
 describe.each([['free', false], ...(captured ? [['captured', true] as [string, boolean]] : [])] as [string, boolean][])('feet with the %s motion', (_n, own) => {
   it.each(['walk', 'run', 'sprint'] as const)('stand where they stand, or step: %s', gait => {
-    const slides: number[] = []; let jump = 0
-    for (let seed = 1; seed <= 3; seed++) {
-      const s = stage({ seed, captured: own, walk: true, boards: 0 }), old = new Map<number, { f: number[]; soles: number; step: number[] }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, gait, 100)
+    const slides: number[] = []; let jump = 0, spike = 0
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = stage({ seed, captured: own, walk: true, boards: 0 }), old = new Map<number, { f: number[]; soles: number; step: number[]; d: number[] }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, gait, 100)
       for (let i = 0; i < 60 * 25; i++) {
         s.step(); s.player.health = 100
         for (const z of s.sim.list as Drowned[]) {
           if (z.mode !== Mode.Chase) { old.delete(z.id); continue }
           const o = old.get(z.id), f = [B.footL, B.footR].flatMap(b => [z.wp[b * 3], z.wp[b * 3 + 2]])
-          if (o) for (let k = 0; k < 2; k++) { const d = Math.hypot(f[k * 2] - o.f[k * 2], f[k * 2 + 1] - o.f[k * 2 + 1]); jump = Math.max(jump, d); if (z.soles & o.soles & (1 << k) && !z.step[k] && !o.step[k]) slides.push(d * 60) }
-          old.set(z.id, { f, soles: z.soles, step: [...z.step] })
+          const d2 = o ? o.d : [9, 9, 9, 9]
+          if (o) for (let k = 0; k < 2; k++) { const d = Math.hypot(f[k * 2] - o.f[k * 2], f[k * 2 + 1] - o.f[k * 2 + 1]); jump = Math.max(jump, d); spike = Math.max(spike, o.d[k] - Math.max(o.d[k + 2], d)); d2[k + 2] = o.d[k]; d2[k] = d; if (z.soles & o.soles & (1 << k) && !z.step[k] && !o.step[k]) slides.push(d * 60) }
+          old.set(z.id, { f, soles: z.soles, step: [...z.step], d: d2 })
         }
       }
     }
-    slides.sort((a, b) => a - b); expect(slides.length).toBeGreaterThan(500); expect(slides[Math.floor(slides.length * 0.5)]).toBeLessThan(0.02); expect(slides[Math.floor(slides.length * 0.9)]).toBeLessThan(0.3); expect(jump).toBeLessThan(0.5)
+    slides.sort((a, b) => a - b); expect(slides.length).toBeGreaterThan(500); expect(slides[Math.floor(slides.length * 0.5)]).toBeLessThan(0.02); expect(slides[Math.floor(slides.length * 0.9)]).toBeLessThan(0.3); expect(jump).toBeLessThan(0.6)
+    expect(spike).toBeLessThan(0.2) // The legs of a gallop whip round fast, frame after frame. A foot that jumps does it in one frame, and the frames beside it are slow.
   })
 })
