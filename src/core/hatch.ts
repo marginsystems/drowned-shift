@@ -3,6 +3,9 @@ import { STEP, type Ctx, type Part, type Screen } from '../contract.ts'
 import type { CoreInput } from './input.ts'
 import { createPilot, type Pilot } from './pilot.ts'
 
+/** Milliseconds after which one call counts as a hang. */
+const SLOW = 2000
+
 interface Inside {
   ctx: Ctx; parts: [string, Part][]; input: CoreInput
   start(seed?: number): void; resume(): void; quit(): void
@@ -12,8 +15,19 @@ interface Inside {
 export function openHatch(inside: Inside) {
   const { input, step, frame, screen } = inside
   let pilot: Pilot | null = null
+  // Which part is at work and since when, so that a call that never comes back has a name. See guard() in tools/browser.mjs.
+  const busy = { what: '', since: 0, calls: 0 }
+  for (const [name, p] of inside.parts) for (const kind of ['step', 'frame'] as const) {
+    const was = p[kind].bind(p) as (dt: number, alpha: number) => void, what = `${name}.${kind}`
+    p[kind] = (dt: number, alpha?: number) => {
+      const began = busy.since = performance.now(); busy.what = what
+      try { was(dt, alpha!) } finally { busy.what = ''; busy.calls++ }
+      const took = performance.now() - began
+      if (took > SLOW) console.error(`${what} hung for ${(took / 1000).toFixed(1)} s`)
+    }
+  }
   const hatch = {
-    ...inside,
+    ...inside, busy,
     /** Plays `seconds` of the game at once, without drawing. frame() still runs, `fps` times per game second. */
     run(seconds: number, fps = 20): number {
       const every = Math.max(1, Math.round(1 / STEP / fps))
