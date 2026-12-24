@@ -8,7 +8,7 @@ import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
 import { createDebris } from './debris.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createMarks } from './marks.ts'
-import { createPace } from './pace.ts'
+import { createPace, whole } from './pace.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 
 export interface CoreFx extends Fx {
@@ -70,7 +70,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const light = { inside: new THREE.Color(0.2, 0.22, 0.22), cold: new THREE.Color(0.16, 0.24, 0.34), warm: new THREE.Color(0.34, 0.2, 0.1), sea: new THREE.Color(0.13, 0.18, 0.23) }
 
   const tracer: Grain = { ...G.tracer }
-  const many = (n: number) => ctx.quality === 'high' ? n : Math.ceil(n * 0.5)
+  const many = (n: number) => whole(n, ctx.quality === 'low')
   /** n of a kind out of a point, along `d` and up to `wide` away from it. */
   function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0) {
     // The floor the player stands on stops what falls near them. Below it, on a lower floor, nothing does.

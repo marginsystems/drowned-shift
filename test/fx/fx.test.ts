@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Hit, World } from '../../src/contract.ts'
 import { createDebris } from '../../src/fx/debris.ts'
 import { createMarks } from '../../src/fx/marks.ts'
-import { createPace, SCALES, weak } from '../../src/fx/pace.ts'
+import { createPace, SCALES, weak, whole } from '../../src/fx/pace.ts'
 import { createParticles, GRAIN } from '../../src/fx/particles.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
@@ -90,5 +90,13 @@ describe('pace', () => {
     const gl = (name: string) => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) as unknown as WebGLRenderingContext
     for (const n of ['ANGLE (Intel, Intel(R) UHD Graphics 620)', 'Google SwiftShader', 'Mali-G78', 'ANGLE (AMD, AMD Radeon(TM) Graphics)']) expect(weak(gl(n)), n).toBe(true)
     for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4060)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2)', 'AMD Radeon RX 7600', 'ANGLE (AMD, AMD Radeon(TM) RX 6800 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel(R) Arc(TM) A750', 'who knows']) expect(weak(gl(n)), n).toBe(false)
+  })
+})
+
+describe('how many', () => {
+  it('is a whole number on both qualities, so that a loop that counts down ends', () => {
+    // A head bleeds 1.5 times as much: 4.5 of them froze the game on high.
+    for (const n of [0, 1, 3 * 1.5, 6 * 1.5, 11, 0.2]) for (const half of [false, true]) { const k = whole(n, half); expect(Number.isInteger(k)).toBe(true); expect(k).toBeGreaterThanOrEqual(0) }
+    expect([whole(4.5, false), whole(4.5, true), whole(4, false), whole(4, true)]).toEqual([5, 3, 4, 2])
   })
 })
