@@ -30,6 +30,7 @@ for (const id of ['crane-dock', 'crane-cold', 'crane-boiler']) {
 }
 more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift', { seconds: 3 }); s.run(3); s.crate('roll', { seconds: 3.5 }); s.run(3) })
 // The whole show from where the player stands: up, over, down, open, the weapons turning over, the one that stays, and down again.
+// rules says 'taken' when the player takes the weapon, in the middle of the offer: here after two of its ten seconds.
 for (const [i, [stage, t]] of [['lift', 0.15], ['lift', 0.35], ['lift', 0.7], ['lift', 1.1], ['lift', 1.7], ['lift', 2.35], ['roll', 0.4], ['roll', 1.4], ['roll', 2.6], ['offer', 3], ['taken', 1.2], ['taken', 2.2], ['taken', 2.6]].entries())
   more(`show-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', [2.3, 0.35, 1.65, 1.15], new Function('s', `const o = { lift: 2.4, roll: 3.2, offer: 10 }; for (const k of ['lift', 'roll', 'offer', 'taken']) { s.crate(k, { weapon: 'lever', seconds: o[k] }); if (k === '${stage}') { s.run(${t}); break } s.run(k === 'offer' ? 2 : o[k]) }`))
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})

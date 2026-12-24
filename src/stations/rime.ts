@@ -30,6 +30,15 @@ export function hoar(g: CanvasRenderingContext2D, a: number, b: number, w: numbe
   q.putImageData(img, 0, 0); g.drawImage(c, 0, 0)
 }
 
+/** Seconds until the lowest corner of a plate meets the floor. It starts y above it and tumbles by spin, in radians a second. */
+function falling(p: readonly number[], y: number, spin: Plate['spin']): number {
+  for (let f = 0; ; f += 1 / 120) {
+    // The second row of the rotation that Object3D makes of the same three angles.
+    const [a, b, c, d, e, g] = spin.flatMap(v => [Math.cos(v * f), Math.sin(v * f)]), rx = a * g + b * e * d, ry = a * e - b * g * d, rz = -b * c
+    let low = 0; for (let i = 0; i < p.length; i += 3) low = Math.min(low, rx * p[i] + ry * p[i + 1] + rz * p[i + 2])
+    if (y + low - 4.9 * f * f <= 0) return f
+  }
+}
 /** One plate of the crust. Its shape is around `at`, which is a place on the door, from its middle and from its foot. */
 export interface Plate { geo: Geo; at: readonly [number, number]; loose: number; lands: number; spin: readonly [number, number, number] }
 const CELL = 0.036, DEEP = 0.03
@@ -61,9 +70,9 @@ export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: n
   const out: Plate[] = []
   parts.forEach((tris, s) => {
     if (!tris.length) return
-    let cx = 0, cy = 0; for (const n of tris) { cx += X[n]; cy += Y[n] } cx /= tris.length; cy /= tris.length
+    let cx = 0, cy = 0, foot = h; for (const n of tris) { cx += X[n]; cy += Y[n]; foot = Math.min(foot, Y[n]) } cx /= tris.length; cy /= tris.length
     // The one that hangs on at the back or low down stays, and so does a crumb.
-    const from = w / 2 - lead * cx, stays = tris.length < 24 || (cy < h - 0.4 && noise(s * 4.3) > (from > w * 0.6 ? 0.45 : 0.8)) || cy < 0.14
+    const from = w / 2 - lead * cx, stays = tris.length < 24 || (cy < h - 0.4 && noise(s * 4.3) > (from > w * 0.6 ? 0.45 : 0.8)) || foot < 0.1
     const g: Geo = { p: [], n: [], uv: [], i: [], c: [] }, known = new Map<number, number>(), rim = new Map<string, [number, number]>()
     const put = (n: number, z: number, nor: readonly [number, number, number], tone: number) => { g.p.push(X[n] - cx, Y[n] - cy, z); g.n.push(...nor); g.uv.push(X[n], Y[n]); g.c!.push(mix(0.42, 0.9, tone), mix(0.55, 0.95, tone), mix(0.64, 1, tone)); return g.p.length / 3 - 1 }
     const top = (n: number) => {
@@ -82,7 +91,8 @@ export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: n
     }
     if (!stays) { const back = new Map<number, number>(), low = (n: number) => { let k = back.get(n); if (k === undefined) back.set(n, k = put(n, 0, [0, 0, -1], 0.2)); return k }; for (let i = 0; i < tris.length; i += 3) g.i.push(low(tris[i]), low(tris[i + 2]), low(tris[i + 1])) }
     const loose = stays ? Infinity : 0.3 + from * 0.3 + noise(s * 9.7) * 0.4
-    out.push({ geo: g, at: [cx, cy], loose, lands: loose + Math.sqrt(Math.max(0, cy - 0.03) / 4.9), spin: [0.8 + noise(s * 3.7) * 1.8, (noise(s * 6.1) - 0.5) * 1.4, (noise(s * 8.3) - 0.5) * 2.4] })
+    const spin: Plate['spin'] = [0.8 + noise(s * 3.7) * 1.8, (noise(s * 6.1) - 0.5) * 1.4, (noise(s * 8.3) - 0.5) * 2.4]
+    out.push({ geo: g, at: [cx, cy], loose, lands: loose + falling(g.p, cy, spin), spin })
   })
   return out
 }
