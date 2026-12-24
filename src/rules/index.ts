@@ -5,6 +5,7 @@ import type { Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, SpecialTid
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
+import { beat, readBest, report, type Best } from './record.ts'
 import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
@@ -38,7 +39,7 @@ export function createRules(ctx: Ctx): Rules {
   let tidying = false
 
   const rules: Rules = {
-    tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, perks, boards, openDoors, buffs, prompt: null, progress: 0,
+    tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, best: { tide: 0, scrip: 0 } as Best, perks, boards, openDoors, buffs, prompt: null, progress: 0,
     earn(amount, reason, at) {
       if (over || !(amount > 0) || !Number.isFinite(amount)) return
       amount = Math.round(amount) * (buffs.has('doublescrip') ? 2 : 1)
@@ -60,6 +61,7 @@ export function createRules(ctx: Ctx): Rules {
       return left - 1
     },
     async init() {
+      rules.best = readBest()
       ctx.bus.on('run:start', () => { started = true })
       ctx.bus.on('zombie:spawn', e => { quiet = 0; if (laid && !over) director.came(e.id) })
       ctx.bus.on('zombie:hit', e => { quiet = 0; if (e.damage > 0) hit(e.id, e.point) })
@@ -178,6 +180,7 @@ export function createRules(ctx: Ctx): Rules {
     if (over) return
     over = true
     rules.prompt = null; rules.progress = 0; target = null; setBusy(false)
+    if (rules.tide > 0) { rules.best = beat(rules.best!, rules.tide, earned); report(earned) }
     ctx.bus.emit('run:over', { tide: rules.tide, kills: rules.kills, headshots: rules.headshots, scrip: earned, seconds: ctx.now - startedAt })
   }
 
