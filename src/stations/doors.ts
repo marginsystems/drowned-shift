@@ -147,6 +147,12 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   const lead = side > 0 ? -1 : 1, rime = look.sheet.picture(`rime:${lead}`, 300, 420, (g, a, b) => { if (lead > 0) { g.translate(a, 0); g.scale(-1, 1) } hoar(g, a, b, W, H) })
   leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, D / 2 + 0.0085] })
   const face = D / 2 + 0.009, plates = crust(W, H, lead, (x, y) => Math.abs(x - lead * (W / 2 - 0.2)) < 0.13 && y > 0.9 && y < 1.72)
+  // The cold side: straps, a knob that opens it from within, and rime that grew in from the edges of the opening. It all stays.
+  const back = -D / 2 - 0.002, turned = [0, Math.PI, 0] as const, out = lead * (W / 2 - 0.34)
+  for (const y of [0.32, H * 0.55, H - 0.42]) leaf.box('steel', W - 0.06, 0.08, 0.006, { at: [0, y, back - 0.002] })
+  leaf.box('steel', 0.16, 0.22, 0.008, { at: [out, 1.05, back - 0.004] }).add('steel', lathe([[0.012, 0], [0.012, 0.03], [0.045, 0.034], [0.05, 0.04], [0.045, 0.048], [0, 0.052]], 18), { at: [out, 1.05, back - 0.004], rot: [-Math.PI / 2, 0, 0], color: 0x7c2418 })
+  leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, back - 0.007], rot: turned })
+  for (const p of crust(w + 0.03, h + 0.02, lead > 0 ? -1 : 1, (x, y) => Math.abs(x + out) < 0.16 && Math.abs(y - 1.05) < 0.2)) leaf.add('frost', p.geo, { at: [-p.at[0], p.at[1] + 0.02, back - 0.006], rot: turned })
   const ice = new Kit()
   for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
   for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('plain', lathe([[r, 0], [r * 0.8, r * 0.3], [r * 0.3, r * 0.5], [0, r * 0.55]], 7), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2, rough: 0.18 }) }
