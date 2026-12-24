@@ -116,6 +116,24 @@ describe('ways', () => {
       }
     }
   })
+  it('is found from right in front of a shut door, on both sides, and back', () => {
+    const side = new THREE.Vector3(), push = new THREE.Vector3(), at = new THREE.Vector3(), start = world.start.position
+    for (const d of world.doors) for (const k of [1, -1]) for (const off of [-0.6, 0, 0.6]) {
+      openAll()
+      // Pressed against the door, the way a player stands who wants it open.
+      side.set(Math.sin(d.yaw), 0, Math.cos(d.yaw)); at.copy(d.position).addScaledVector(side, 1.1 * k).add(new THREE.Vector3(side.z, 0, -side.x).multiplyScalar(off))
+      world.setDoor(d.id, false)
+      for (let i = 0; i < 40; i++) world.move(at, push.copy(side).multiplyScalar(-0.05 * k).setY(-0.05), RADIUS, TALL)
+      const name = `${d.id} ${k} ${off} at ${at.toArray().map(v => v.toFixed(2))}`
+      expect(Math.abs(at.clone().sub(d.position).dot(side)), name).toBeLessThan(0.75)
+      for (const way of [world.path(at, start), world.path(start, at)]) {
+        expect(way.length, name).toBeGreaterThan(1)
+        // No leg of it goes through the door.
+        for (let i = 1; i < way.length; i++) { const a = way[i - 1]!.clone().setY(way[i - 1]!.y + 1), dir = way[i]!.clone().setY(way[i]!.y + 1).sub(a); if (dir.length() > 0.01) expect(world.ray(a, dir, dir.length()), `${name} leg ${i}`).toBeNull() }
+      }
+    }
+    openAll()
+  })
   it('can be walked: a body that follows it arrives', () => {
     openAll()
     const rand = rng(7), ends = stands(), p = new THREE.Vector3(), d = new THREE.Vector3()

@@ -68,6 +68,7 @@ export function createNav(col: Collider) {
   interface Field { root: number; dist: Float32Array; used: number }
   const fields: Field[] = []
   let uses = 0
+  const barred = (n: number) => door[n]! >= 0 && !col.isOpen(DOORS[door[n]!]!.id)
   const ring: number[][] = Array.from({ length: 64 }, () => []) // buckets of a quarter cell
   function build(f: Field, root: number) {
     const { dist } = f
@@ -81,9 +82,10 @@ export function createNav(col: Collider) {
         const n = b.pop()!; left--
         const d = dist[n]!
         if (Math.floor(d * 4) !== slot) continue // a shorter way was found since
+        if (n !== root && barred(n)) continue // the step in front of a shut door: a way may start here, none leads on
         for (let k = 0; k < 8; k++) {
           const m = link[n * 8 + k]!
-          if (m < 0 || (door[m]! >= 0 && !col.isOpen(DOORS[door[m]!]!.id))) continue
+          if (m < 0) continue
           const e = d + LEN[k]! * (cost[m]! + cost[n]!) / 2
           if (e < dist[m]! - 1e-4) { dist[m] = e; ring[Math.floor(e * 4) & 63]!.push(m); left++ }
         }
@@ -109,7 +111,7 @@ export function createNav(col: Collider) {
     for (let i = 0; i <= n; i++) {
       const k = n ? i / n : 0, m = at(Math.round((a.x + dx * k - X0) / CELL), Math.round((a.z + dz * k - Z0) / CELL), y, 0.45)
       if (m < 0) return false
-      if (door[m]! >= 0 && !col.isOpen(DOORS[door[m]!]!.id)) return false
+      if (barred(m)) return false
       y = py[m]!
     }
     return Math.abs(y - b.y) < 0.5
@@ -128,7 +130,7 @@ export function createNav(col: Collider) {
     trail.length = 0; trail.push(s)
     for (let n = s; n !== f.root;) {
       let next = -1, least = f.dist[n]!
-      for (let k = 0; k < 8; k++) { const m = link[n * 8 + k]!; if (m >= 0 && f.dist[m]! < least) { least = f.dist[m]!; next = m } }
+      for (let k = 0; k < 8; k++) { const m = link[n * 8 + k]!; if (m >= 0 && f.dist[m]! < least && (m === f.root || !barred(m))) { least = f.dist[m]!; next = m } }
       if (next < 0) break
       trail.push(n = next)
     }
