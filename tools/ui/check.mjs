@@ -100,7 +100,13 @@ const steps = [
     await press('ArrowRight', 'ArrowRight'); same('quality at once', await page.evaluate(() => window.fake.ctx.settings.quality), 'low')
     same('a ring around the focus', await page.evaluate(() => getComputedStyle(document.activeElement.nextElementSibling).outlineStyle), 'solid')
     await press('Escape'); same('back where it came from', await at(), 'Settings')
-    await press('ArrowUp', 'Enter'); same('started', await page.evaluate(() => [document.body.dataset.screen, document.querySelector('.menus').dataset.page]), ['play', 'none'])
+    // Each page of its own stands under water, without the title over it, and gives the focus back.
+    for (const [name, down, has] of [['Controls', 1, 'Gutting knife'], ['Credits', 1, 'CC BY 4.0']]) {
+      for (let i = 0; i < down; i++) await press('ArrowDown'); await press('Enter'); await page.waitForTimeout(900)
+      same(`the page ${name}`, await page.evaluate(has => { const p = document.querySelector('.page.on'), w = document.querySelector('.water').getBoundingClientRect().top; return [p.querySelector('h2').textContent, p.innerText.includes(has), [...document.querySelectorAll('.title')].map(t => getComputedStyle(t).opacity).join(), w < innerHeight * 0.1] }, has), [name, true, '0,0', true])
+      await press('Escape'); same(`back from ${name}`, await at(), name)
+    }
+    await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'); same('started', await page.evaluate(() => [document.body.dataset.screen, document.querySelector('.menus').dataset.page]), ['play', 'none'])
     await page.close()
   },
   async function still() {

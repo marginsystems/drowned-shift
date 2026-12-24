@@ -1,12 +1,82 @@
-# Drowned Shift
+<h1 align="center">Drowned Shift</h1>
 
-You are alone on the night shift in a fish cannery on a tidal island. The tide is coming in, and the drowned are coming in with it.
+<p align="center"><img src="cover.jpg" alt="First person: the drowned close in around the winch of a dark slipway, with the sea behind them, towards the flash of a gun"></p>
 
-A first-person, round-based zombie survival game for the browser, built with Three.js. In development.
+You are alone on the night shift in a fish cannery on a tidal island. In 1961 a storm tide took the whole shift. Tonight the tide is coming in again, and they are coming in with it to clock on.
+
+Drowned Shift is an open-source, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
+
+## A night at work
+
+Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. Now and then a tide is special: one brings **fog**, another is a **spring tide**, with fewer of them, and none of those walks. You are told one tide ahead.
+
+- **Scrip** is the company's own money. A hit pays 10, a kill 50 more, the head 40 on top, the knife 70 on top. A nailed plank pays 10.
+- **Shutters, a freezer door and a net gate** open the rest of the building, and with it a way round.
+- **Tool boards** on the walls hold the guns that the workers signed out. Come back for ammunition at half the price.
+- **The salvage crane** hauls a crate out of the sea and opens it. It can be anything. Sometimes it is only something drowned.
+- **Odd tins** from the canteen lockers change what you can do: Ironbelly, Quick Hands, Sea Legs and Second Wind.
+- **What the dead still carry** glows for a while where they fell: a full crate of ammunition, a dead calm, double scrip or fresh boards.
+
+Your time card is punched for every tide. It is also your result.
+
+<p align="center"><img src="docs/pictures/board.jpg" width="49%" alt="A pump gun hangs in its painted outline on a wooden tool board, with a brass price tag. Below it stands: Sign out the Gullscare, 700"> <img src="docs/pictures/card.jpg" width="49%" alt="The end of a run: the word Drowned under water, and a time card with a punch for every tide"></p>
+
+## Controls
+
+| Action | Keyboard and mouse | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Walk | WASD or arrow keys | Left stick | Left thumb |
+| Look | Mouse | Right stick | Right thumb |
+| Shoot | Left button | Right trigger | Big button, drag on it to aim |
+| Aim | Right button | Left trigger | The sight |
+| Reload | R | X | The magazine |
+| Use, hold to nail planks | E or F | LB | The hand |
+| Change weapon | Q, 1, 2 or the wheel | Y | The arrows |
+| Gutting knife | V or middle button | RB | The knife |
+| Run | Hold Shift | Press the left stick | Push the stick past its edge |
+| Jump, crouch | Space, C | A, B | |
+| Pause | Escape or P | Start | Top right |
+| Sound | M | | Top right in the menus |
+
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, camera shake, blood and picture quality are in the settings.
+
+## Inside the game
+
+| What you see | How it works |
+| --- | --- |
+| Light that belongs to the place | [Baked in Blender in two sets](src/world/shade.ts), the moon and the lamps, so that the light on the walls dips with its lamp. Whatever moves takes the same light from probes. |
+| Drowned that hunt in a crowd | [One search for all of them](src/world/nav.ts): a distance field from the player over a grid of floor points, instead of a path for each. |
+| Hits that land where you aim | [Capsules on the bones of the pose that is drawn](src/zombies/hits.ts), not on a box around the body. |
+| Many bodies, few draw calls | [Every bone is a few texels](src/zombies/view.ts), so one call draws a whole body type. A bone of size zero takes a limb off. |
+| Guns with weight | [Springs that are solved exactly](src/player/spring.ts), so the kick is the same at 30 and at 144 frames a second. The [hands and the action](src/weapons/moves.ts) follow the state of the gun and cannot say anything else. |
+| Planks that crack and tumble | [All planks of a window are one mesh](src/stations/boards.ts) that is bent in code. |
+| Signs, tags and labels | [Lettering made for this game](src/stations/letters.ts): strokes of a flat brush, no font file. |
+| Smoke, sparks and splinters | [Written once when they are born](src/fx/particles.ts). After that the graphics card works out where they are. |
+| A picture that keeps up | [Sharpness goes down only when that makes the game run better](src/fx/pace.ts), and comes back when things are calm. |
+| Sound | [Made in the browser](src/sound/cues.ts), every one of them. There are no audio files. The [nearest eight drowned have a throat of their own](src/sound/crowd.ts) that moves with them. |
+| Rules you can test | [Tides, scrip, doors and boards](src/rules/index.ts) are numbers without a picture and run in Node. [The same seed is the same night](src/core/random.ts). |
+| The interface | The water is its clock: it rises while the game loads, stands in the title of the [menu](src/ui/menus.ts), and closes over everything at the end. What the HUD shows is [read from the game each frame](src/ui/model.ts), never added up from events. |
+| Help when you need it | [A line comes when it is useful](src/ui/teach.ts), in the words of the device in your hands, and never again once you have done it. |
+
+The parts only talk through [one file](src/contract.ts), so several people, or several agents, can build them at the same time. [How to work on it](AGENTS.md) says more, and [the design](docs/DESIGN.md) says what we were after.
+
+## Build from source
+
+Use Node.js 22.12 or newer.
 
 ```sh
+git clone https://github.com/marginsystems/drowned-shift.git
+cd drowned-shift
 npm ci
 npm run dev
 ```
 
-Then open <http://localhost:5210>. [What we are making](docs/DESIGN.md) · [How to work on it](AGENTS.md) · [Assets and licences](ASSETS.md) · [MIT](LICENSE)
+Then open <http://localhost:5210>.
+
+`npm test` plays the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. Serve `dist/` over HTTP.
+
+## Credits and licence
+
+Made by [Margin Systems](https://github.com/marginsystems), and written by AI agents that worked on it at the same time. Every change is reviewed and landed by [Mergestorm](https://mergestorm.ai/), a cloud software factory for AI agents.
+
+The code is [MIT](LICENSE). Every file that was not made for this game is listed in [ASSETS.md](ASSETS.md) with its author and licence, and each of them may be passed on. The walks and runs of the drowned come from [100STYLE](https://doi.org/10.5281/zenodo.8127870) by Ian Mason, Sebastian Starke and Taku Komura ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut to loops and fitted to our skeleton. The bodies come from the [MakeHuman](https://static.makehumancommunity.org/) community, more motion from [Mesh2Motion](https://mesh2motion.org/) and [Quaternius](https://quaternius.com/), and the surfaces, scanned things and the sky from [Poly Haven](https://polyhaven.com/), all CC0. The fonts of the interface are under the SIL Open Font License; the texts lie [beside them](public/ui/fonts).

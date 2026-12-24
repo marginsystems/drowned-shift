@@ -8,13 +8,23 @@ import type { Model } from './model.ts'
 import { createSettings } from './settings.ts'
 import { TINS, TIN_ORDER, length, money } from './words.ts'
 
-type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'none'
+type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'credits' | 'none'
 
 /** What it does, with keys and mouse, on a pad, on glass. */
 const CONTROLS: [string, string, string, string][] = [
   ['Walk', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'], ['Look', 'Mouse', 'Right stick', 'Right thumb, anywhere on the right'], ['Shoot', 'Left button', 'Right trigger', 'The big button. Drag on it to aim'], ['Aim', 'Right button', 'Left trigger', 'The sight'],
   ['Reload', 'R', 'X', 'The magazine'], ['Use, hold to nail planks', 'E or F', 'LB', 'The hand'], ['Change weapon', 'Q, 1, 2, wheel', 'Y', 'The arrows'], ['Gutting knife', 'V, middle button', 'RB', 'The knife'],
   ['Run', 'Shift', 'Left stick, press', 'Push the stick past its edge'], ['Jump', 'Space', 'A', ''], ['Crouch', 'C', 'B', ''], ['Pause', 'Escape', 'Start', 'Top right'], ['Sound', 'M', '', 'Top right, in the menus'],
+]
+
+/** Who made what is not ours. ASSETS.md has every file. The first motion row has to be here: its licence asks for the names. */
+const CREDITS: [string, string][] = [
+  ['The game', 'Margin Systems. Built with AI agents. Open source under the MIT licence: github.com/marginsystems/drowned-shift'],
+  ['Walks and runs of the drowned', '100STYLE by Ian Mason, Sebastian Starke and Taku Komura, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Cut to loops and fitted to our skeleton'],
+  ['Falls, blows and climbs', 'Mesh2Motion and Quaternius, CC0'],
+  ['Bodies and clothes', 'The MakeHuman community, CC0'],
+  ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
+  ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
 
 /** A frame may be refused the pads, and then asking throws. */
@@ -38,7 +48,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   // Menu
   const record = el('p', 'record')
-  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls'))), record)
+  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits'))), record)
 
   // Pause
   const owned = el('ul', 'owned')
@@ -54,7 +64,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const again = button('Show the first-run help again', () => { teachAgain(); again.firstElementChild!.textContent = 'The help starts over with your next step' })
   const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts wide', button('Back', () => open(back)), again))
 
-  const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage }
+  const credits = el('dl', 'credits', ...CREDITS.flatMap(([what, who]) => [el('dt', '', what), el('dd', '', who)]))
+  const creditsPage = el('section', 'page sub', el('h2', '', 'Credits'), el('div', 'scroll', credits), el('div', 'acts', button('Back', () => open(back))))
+
+  const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage, credits: creditsPage }
   // The top left corner belongs to the arcade.
   const sound = el('button', 'sound', svg(ICONS.sound)); sound.type = 'button'
   const quiet = () => { sound.setAttribute('aria-pressed', String(!ctx.settings.muted)); sound.setAttribute('aria-label', ctx.settings.muted ? 'Turn sound on' : 'Turn sound off') }
@@ -70,7 +83,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
     // Coming back, the button that led away has the focus again.
-    const node = pages[next], again = (from === 'settings' || from === 'controls') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
+    const node = pages[next], again = (from === 'settings' || from === 'controls' || from === 'credits') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
   const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input')].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
@@ -117,7 +130,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     else if (at.type === 'checkbox') at.click()
     else { const all = [...at.closest('.choice')!.querySelectorAll('input')], to = all[Math.min(all.length - 1, Math.max(0, all.indexOf(at) + by))]; if (to !== at) { to.focus(); to.click() } }
   }
-  function leave() { if (page === 'settings' || page === 'controls') open(back) }
+  const isSub = () => page === 'settings' || page === 'controls' || page === 'credits'
+  function leave() { if (isSub()) open(back) }
   // Before the first click into the arcade's frame nothing has the focus. The pad then means the main button.
   function press() { const at = document.activeElement; if (at instanceof HTMLElement && root.contains(at)) at.click(); else if (page !== 'none') pages[page].querySelector<HTMLElement>('.main')?.click() }
   const byKeys = (on: boolean) => { document.documentElement.classList.toggle('keys', on) }
@@ -126,7 +140,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     if (e.code === 'KeyM' && !e.repeat) { mute(); return }
     if (page === 'none' || page === 'loading') return
     if (e.code === 'Tab') { byKeys(true); return }
-    const sub = page === 'settings' || page === 'controls'
+    const sub = isSub()
     const act = ({ ArrowUp: () => step(-1), ArrowDown: () => step(1), ArrowLeft: () => change(-1), ArrowRight: () => change(1), KeyW: () => step(-1), KeyS: () => step(1), Escape: leave } as Record<string, () => void>)[e.code]
     // On a page inside the pause, Escape goes back to the pause. Core would take it for the end of the pause.
     if (act) { byKeys(true); act(); e.preventDefault(); if (e.code !== 'Escape' || sub) e.stopPropagation() }

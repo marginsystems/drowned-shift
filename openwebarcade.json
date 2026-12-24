@@ -1,0 +1,14 @@
+{
+ "title": "Drowned Shift",
+ "summary": "Hold a drowned cannery against the dead, tide after tide. A first-person zombie survival game for your browser.",
+ "description": "In 1961 a storm tide took the whole night shift of a fish cannery. Tonight the tide is coming in again, and they are coming in with it to clock on. Hold the building in first person, tide after tide: shoot what climbs in, nail the windows up with crate planks, open shutters for a way round, sign guns out from the tool boards, and pay the salvage crane to haul a crate out of the sea. Odd tins from the canteen lockers make you tougher or faster. Your time card is punched for every tide you hold. Contains blood, which can be turned off. Built with AI agents, and open source under the MIT licence.",
+ "developer": "Margin Systems",
+ "developer_url": "https://github.com/marginsystems",
+ "engine": "three-js",
+ "genre": "shooter",
+ "license": "mit",
+ "source_url": "https://github.com/marginsystems/drowned-shift",
+ "license_url": "https://github.com/marginsystems/drowned-shift/blob/main/LICENSE",
+ "controls": "WASD or arrows to walk, mouse to look, left button to shoot, right button to aim, R to reload, E to use and hold to nail planks, Q or the wheel to change weapon, V for the gutting knife, Shift to run, Space to jump, C to crouch, Escape to pause, M for sound. A gamepad works too. On touchscreens the left thumb walks, the right thumb looks, and buttons shoot, aim, reload, change weapon, use things and use the knife.",
+ "cover": "cover.jpg"
+}
