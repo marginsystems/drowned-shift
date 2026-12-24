@@ -71,6 +71,13 @@ describe('boards', () => {
     fake.list.length = 0; run(2); for (let k = 0; k < MAX_BOARDS; k++) expect(off(k).far).toBeLessThan(1e-3)
     expect(hanging(fake, 'w2')).toBe(MAX_BOARDS)
   })
+  it('are pulled off to the last one by somebody who then climbs in, and are put back while the next one comes', () => {
+    const { fake, stations, run } = start(), w = fake.ctx.world.windows.find(x => x.id === 'w2')!; run(STEP)
+    fake.list.push({ id: 1, position: w.outside.clone(), yaw: 0, gait: 'run', state: 'window', health: 100 })
+    for (let k = MAX_BOARDS - 1; k >= 0; k--) { run(1.9); fake.tear('w2'); run(STEP); expect(stations.boards.nailed('w2')).toBe(k) }
+    run(2); expect(hanging(fake, 'w2')).toBe(0)
+    fake.fix('w2'); run(1); expect(stations.boards.nailed('w2')).toBe(1); fake.tear('w2'); run(1.5); fake.list.length = 0; run(1); expect(stations.boards.nailed('w2')).toBe(0)
+  })
   it('nail a plank up while use is held, and drop it when use is let go', () => {
     const { fake, stations, run } = start()
     fake.tear('w2'); run(2); fake.ctx.player.position.set(-6.4, 0, -5.4)

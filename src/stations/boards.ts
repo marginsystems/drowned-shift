@@ -224,7 +224,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         w.since = hands && c ? w.since + dt : 0; const pull = hands && c ? clamp(0.35 + w.since * 0.35) : 0
         w.strain += (pull - w.strain) * (1 - Math.exp(-6 * dt)); if (w.strain < 0.004) w.strain = 0
         // Every pull shakes the window, and the end that comes loose spits splinters.
-        if (w.strain > 0.3 && Math.floor(w.since / PULL) !== Math.floor((w.since - dt) / PULL)) {
+        if (w.since > dt && w.strain > 0.3 && Math.floor(w.since / PULL) !== Math.floor((w.since - dt) / PULL)) {
           const k = w.planks[c - 1]; w.rattle = Math.max(w.rattle, 0.35 * w.strain)
           v.set(loose(k) * k.long * 0.45, 0, BOARDS.thick).applyQuaternion(k.q).add(k.pos); w.root.localToWorld(r.copy(v)); facing(w.spot.yaw, f).multiplyScalar(0.7); f.y = 0.3; bits.burst('splinter', 2 + Math.round(3 * w.strain), r, f, 0.8, w.spot.position.y)
         }
