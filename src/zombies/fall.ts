@@ -30,6 +30,8 @@ export class Fall {
   on = false; still = 0; time = 0; asleep = false; limp = 0.6; tick = 0; size = 1
   /** The last place of the chest that was not in a wall. */
   air = new Float32Array(3)
+  /** Points that are still on their way out of a wall, one bit each. */
+  hidden = 0
   /** Held by the chest, by a harpoon. */
   pin: THREE.Vector3 | null = null
 }
@@ -80,7 +82,7 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
 export interface Hurt { x: number; y: number; z: number; dx: number; dy: number; dz: number; push: number }
 /** From the pose that is shown (wq, wp) and the one a step before (pp), with the push of the blow. limp: seconds until the muscle has let go. */
 export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: Float32Array, pp: Float32Array, h: Hurt, limp: number, crown: ArrayLike<number>, stand: THREE.Vector3, dt: number) {
-  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
+  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
   for (let i = 0; i < POINTS; i++) {
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
@@ -107,7 +109,7 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     for (let n = 0; n < 7; n++) { links(x, build, size, f.pin !== null); bends(x) }
-    land(f, world); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) x[i * 3 + 1] = Math.max(x[i * 3 + 1], f.floor[i] + THICK[i] * size)
+    land(f, world); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && up < PULL) x[i * 3 + 1] += up }
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - o[k]) + Math.abs(x[k + 1] - o[k + 1]) + Math.abs(x[k + 2] - o[k + 2])) }
     f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5)) f.asleep = true
   }
@@ -132,19 +134,23 @@ function bends(x: Float32Array) {
   frame(x, P.armL, P.armR, P.chest, P.neck, q1); fx = f0[6]; fy = f0[7]; fz = f0[8]
   for (const t of [P.armL, P.armR]) { const a = t * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz; if (d > 0) { d *= 0.12; x[k] -= fx * d; x[k + 1] -= fy * d; x[k + 2] -= fz * d; x[e] += fx * d; x[e + 1] += fy * d; x[e + 2] += fz * d } }
 }
+/** How far a limb is drawn out of a wall, or lifted onto what it slid under, in one step. */
+const PULL = 0.09
 /** The world: the chest never goes through a wall, and a third of the points look in each step for the floor, and for a wall between them and the chest. */
 function land(f: Fall, world: Pick<World, 'ray'>) {
   const x = f.x, o = f.o, a = f.air
   V.set(a[0], a[1], a[2]); D.set(x[3] - V.x, x[4] - V.y, x[5] - V.z); const go = D.length(); if (go > 1e-4) { D.multiplyScalar(1 / go); const r = THICK[P.chest] * f.size, h = world.ray(V, D, go + r); if (h && h.normal.y < 0.6) { const c = Math.max(0, h.distance - r); x[3] = V.x + D.x * c; x[4] = V.y + D.y * c; x[5] = V.z + D.z * c; o[3] = x[3]; o[5] = x[5] } } a[0] = x[3]; a[1] = x[4]; a[2] = x[5]
   for (let i = 0; i < POINTS; i++) {
     const k = i * 3, r = THICK[i] * f.size
-    if ((i + f.tick) % 3 === 0 || f.tick === 1) {
+    if ((i + f.tick) % 3 === 0 || f.tick === 1 || f.hidden & 1 << i) {
       if (i !== P.chest) { // Between the chest and this point there is air.
-        V.set(x[3], x[4], x[5]); D.set(x[k] - V.x, x[k + 1] - V.y, x[k + 2] - V.z); const d = D.length(); if (d > 1e-3) { D.multiplyScalar(1 / d); const h = world.ray(V, D, d + r * 0.5); if (h && h.normal.y < 0.6) { const c = Math.max(0, h.distance - r * 0.6); x[k] = V.x + D.x * c + h.normal.x * r * 0.4; x[k + 1] = V.y + D.y * c; x[k + 2] = V.z + D.z * c + h.normal.z * r * 0.4; o[k] = x[k]; o[k + 2] = x[k + 2] } }
+        V.set(x[3], x[4], x[5]); D.set(x[k] - V.x, x[k + 1] - V.y, x[k + 2] - V.z); const d = D.length(); if (d > 1e-3) { D.multiplyScalar(1 / d); const h = world.ray(V, D, d + r * 0.5); if (h && h.normal.y < 0.6) { const c = Math.max(0, h.distance - r * 0.6), dx = V.x + D.x * c + h.normal.x * r * 0.4 - x[k], dy = V.y + D.y * c - x[k + 1], dz = V.z + D.z * c + h.normal.z * r * 0.4 - x[k + 2], l = long(dx, dy, dz), s = Math.min(1, PULL / (l || 1))
+          // A corner that comes between them lies far from a hand: it is drawn round it, it does not jump.
+          x[k] += dx * s; x[k + 1] += dy * s; x[k + 2] += dz * s; o[k] = x[k] - dx * s * 0.2; o[k + 2] = x[k + 2] - dz * s * 0.2; if (s < 1) f.hidden |= 1 << i; else f.hidden &= ~(1 << i) } else f.hidden &= ~(1 << i) }
       }
       const h = world.ray(V.set(x[k], Math.max(x[k + 1], o[k + 1]) + 0.35, x[k + 2]), D.set(0, -1, 0), 4); f.floor[i] = h ? h.point.y : -1e9
     }
-    const y = f.floor[i] + r; if (x[k + 1] < y) { const deep = y - x[k + 1]; x[k + 1] = y; const g = Math.min(0.9, 0.45 + deep * 30); o[k] += (x[k] - o[k]) * g; o[k + 2] += (x[k + 2] - o[k + 2]) * g; if (o[k + 1] < y) o[k + 1] = y }
+    const y = f.floor[i] + r; if (x[k + 1] < y) { const deep = y - x[k + 1]; x[k + 1] += Math.min(deep, PULL); const g = Math.min(0.9, 0.45 + deep * 30); o[k] += (x[k] - o[k]) * g; o[k + 2] += (x[k + 2] - o[k + 2]) * g; if (o[k + 1] < x[k + 1]) o[k + 1] = x[k + 1] }
   }
 }
 function write(f: Fall, rig: Rig, body: Body, build: Build, wq: Float32Array, wp: Float32Array) {

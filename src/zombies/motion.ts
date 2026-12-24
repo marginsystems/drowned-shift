@@ -175,13 +175,18 @@ export function arc(ax: number, ay: number, az: number, bx: number, by: number, 
   const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, n = 1 / Math.sqrt(x * x + y * y + z * z + w * w); o[k] = x * n; o[k + 1] = y * n; o[k + 2] = z * n; o[k + 3] = w * n
 }
 /** Two-bone reach. a, a+1, a+2 are the joints of the limb; the last one goes to x, y, z as far as weight says. The end keeps its own turn. */
-export function limb(wq: Float32Array, wp: Float32Array, a: number, x: number, y: number, z: number, weight: number, poleX: number, poleY: number, poleZ: number, end = a + 2) {
+export function limb(wq: Float32Array, wp: Float32Array, a: number, x: number, y: number, z: number, weight: number, poleX: number, poleY: number, poleZ: number, end = a + 2, side: Float32Array | null = null, at = 0) {
   const A = a * 3, M = A + 3, E = A + 6; x = wp[E] + (x - wp[E]) * weight; y = wp[E + 1] + (y - wp[E + 1]) * weight; z = wp[E + 2] + (z - wp[E + 2]) * weight
   const l1 = long(wp[M] - wp[A], wp[M + 1] - wp[A + 1], wp[M + 2] - wp[A + 2]), l2 = long(wp[E] - wp[M], wp[E + 1] - wp[M + 1], wp[E + 2] - wp[M + 2])
   let dx = x - wp[A], dy = y - wp[A + 1], dz = z - wp[A + 2]; const len = long(dx, dy, dz) || 1e-6, d = Math.min(len, (l1 + l2) * 0.999); dx /= len; dy /= len; dz /= len
   // The knee or elbow stays on the side it is on, pulled towards the pole.
   let kx = wp[M] - wp[A] + poleX, ky = wp[M + 1] - wp[A + 1] + poleY, kz = wp[M + 2] - wp[A + 2] + poleZ; let s = kx * dx + ky * dy + kz * dz; kx -= dx * s; ky -= dy * s; kz -= dz * s; s = long(kx, ky, kz)
   if (s < 1e-5) { kx = 0; ky = 0; kz = 1; s = 1 } kx /= s; ky /= s; kz /= s
+  if (side) { // Which way the elbow pointed in the step before, and the arm: it swings round to the other side, it does not jump there.
+    arc(side[at + 3], side[at + 4], side[at + 5], dx, dy, dz, T, 0); rotate(T, 0, side[at], side[at + 1], side[at + 2], T, 4)
+    const old = 0.85 * Math.min(1, Math.sqrt(Math.max(0, weight)) * 4), nx = T[4] * old + kx * (1 - old), ny = T[5] * old + ky * (1 - old), nz = T[6] * old + kz * (1 - old), l = long(nx, ny, nz)
+    if (l > 1e-3) { kx = nx / l; ky = ny / l; kz = nz / l } side[at] = kx; side[at + 1] = ky; side[at + 2] = kz; side[at + 3] = dx; side[at + 4] = dy; side[at + 5] = dz
+  }
   const c = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), n = Math.sqrt(1 - c * c), mx = dx * c + kx * n, my = dy * c + ky * n, mz = dz * c + kz * n
   arc((wp[M] - wp[A]) / l1, (wp[M + 1] - wp[A + 1]) / l1, (wp[M + 2] - wp[A + 2]) / l1, mx, my, mz, T, 0); mul(T, 0, wq, a * 4, wq, a * 4); mul(T, 0, wq, a * 4 + 4, wq, a * 4 + 4)
   const ex = wp[A] + dx * d, ey = wp[A + 1] + dy * d, ez = wp[A + 2] + dz * d, ox = (wp[E] - wp[M]) / l2, oy = (wp[E + 1] - wp[M + 1]) / l2, oz = (wp[E + 2] - wp[M + 2]) / l2
