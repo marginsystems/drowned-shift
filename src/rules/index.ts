@@ -2,17 +2,22 @@
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
 import type { Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
-import { DIRECTOR, PRICE, SCRIP, TIDE, USE } from './table.ts'
+import { createFinds } from './finds.ts'
+import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, TIDE, TIN, USE } from './table.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
 type WeaponSpot = Spot & { weapon: WeaponId }
+type PerkSpot = Spot & { perk: PerkId }
 
 export function createRules(ctx: Ctx): Rules {
   const perks = new Set<PerkId>(), boards = new Map<WindowId, number>(), openDoors = new Set<DoorId>(), buffs = new Map<PickupId, number>()
   const openZones = new Set<ZoneId>()
-  const director = createDirector(ctx, openZones)
+  const director = createDirector(ctx, openZones), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found)
   let things: Thing[] = [], target: Thing | null = null
+  /** How many Second Winds this run has had, and whether one has just been used up. */
+  let winds = 0, spent = false
   /** The world is known and the boards are up. The world fills its lists in init, so not before the first frame. */
   let laid = false
   /** Somebody has sent run:start, and the run is over. */
@@ -34,7 +39,7 @@ export function createRules(ctx: Ctx): Rules {
     tide: 0, phase: 'slack', left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, perks, boards, openDoors, buffs, prompt: null, progress: 0,
     earn(amount, reason, at) {
       if (over || !(amount > 0) || !Number.isFinite(amount)) return
-      amount = Math.round(amount)
+      amount = Math.round(amount) * (buffs.has('doublescrip') ? 2 : 1)
       rules.scrip += amount; earned += amount
       ctx.bus.emit('scrip', { amount, total: rules.scrip, reason, at })
     },
@@ -60,21 +65,23 @@ export function createRules(ctx: Ctx): Rules {
         paid.delete(e.id); quiet = 0
         if (!director.died(e.id) || over || tidying) return
         rules.kills++
+        if (e.by !== 'pickup') finds.died(e.id, e.point)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
         else if (e.by !== 'pickup') rules.earn(SCRIP.kill, 'kill', e.point)
       })
       ctx.bus.on('player:hurt', () => { quiet = 0 })
-      ctx.bus.on('player:down', e => { if (e.revives) upBy = ctx.now + DIRECTOR.getUp; else end() })
+      ctx.bus.on('player:down', e => { if (e.revives) { spent = true; upBy = ctx.now + DIRECTOR.getUp } else end() })
     },
     reset() {
       rules.tide = 0; rules.phase = 'slack'; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
       perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear()
-      director.reset()
+      director.reset(); crane.reset(); finds.reset()
       things = []; target = null
-      laid = started = over = armed = tidying = false; upBy = -1
+      laid = started = over = armed = tidying = spent = false; winds = 0; upBy = -1
+      handTins()
       slack = TIDE.first; level = 0; sentLevel = -1; earned = boardPay = quiet = steps = 0
       setBusy(false)
       layOut()
@@ -86,6 +93,9 @@ export function createRules(ctx: Ctx): Rules {
         startedAt = ctx.now
         if (!started) ctx.bus.emit('run:start', { seed: Math.floor(ctx.random() * 2 ** 32) })
       }
+      if (spent) loseTins()
+      tick(dt)
+      crane.step(dt); finds.step(dt)
       water(dt); use(dt)
       if (!ctx.player.alive && ctx.now > upBy) end()
     },
@@ -101,7 +111,8 @@ export function createRules(ctx: Ctx): Rules {
     findZones()
     things = [
       ...boarded.map(w => thing('board', w, w.width)), ...world.doors.map(d => thing('door', d, d.size.w)),
-      ...world.wallWeapons.map(w => thing('weapon', w, USE.width.weapon)),
+      ...world.wallWeapons.map(w => thing('weapon', w, USE.width.weapon)), ...world.perks.map(p => thing('perk', p, USE.width.perk)),
+      ...world.crates.map(c => thing('crate', c, USE.width.crate)),
     ]
   }
 
@@ -135,7 +146,7 @@ export function createRules(ctx: Ctx): Rules {
   }
   function rise() {
     rules.tide++; rules.phase = 'rising'; quiet = 0
-    director.start(rules.tide)
+    director.start(rules.tide); finds.tide(rules.tide)
     rules.left = director.pending
     ctx.bus.emit('tide:start', { tide: rules.tide, total: director.pending })
   }
@@ -184,7 +195,13 @@ export function createRules(ctx: Ctx): Rules {
     for (const slot of ctx.weapons.slots) if (s && slot?.id === id) return slot.mag >= s.mag && slot.reserve >= s.reserve
     return false
   }
-  const usable = (t: Thing) => t.kind === 'board' ? (boards.get(t.spot.id) ?? MAX_BOARDS) < MAX_BOARDS : t.kind === 'door' ? !openDoors.has(t.spot.id) : true
+  function usable(t: Thing) {
+    if (t.kind === 'board') return (boards.get(t.spot.id) ?? MAX_BOARDS) < MAX_BOARDS
+    if (t.kind === 'door') return !openDoors.has(t.spot.id)
+    if (t.kind === 'perk') return !perks.has((t.spot as PerkSpot).perk)
+    return t.kind === 'weapon' || t.spot === crane.spot
+  }
+  const tinPrice = (p: PerkId) => TIN.price[p] + (p === 'secondwind' ? winds * TIN.again : 0)
 
   /** A new object only when something has changed: this runs in every step. */
   function setPrompt(t: Thing, kind: Prompt['kind'], cost: number, can: boolean, hold: number) {
@@ -195,12 +212,20 @@ export function createRules(ctx: Ctx): Rules {
   function labelOf(kind: Prompt['kind'], spot: Spot) {
     if (kind === 'weapon') return `Sign out the ${nameOf((spot as WeaponSpot).weapon)}`
     if (kind === 'ammo') return `Take rounds for the ${nameOf((spot as WeaponSpot).weapon)}`
+    if (kind === 'perk') return `Open a tin of ${TIN.name[(spot as PerkSpot).perk]}`
+    if (kind === 'take') return `Take the ${nameOf(crane.weapon!)}`
+    if (kind === 'crate') return crane.stage === 'idle' ? 'Work the salvage crane' : 'The crane is at work'
     return kind === 'door' ? (spot as DoorSpot).label : 'Nail up a plank'
   }
   function describe(t: Thing) {
-    if (t.kind === 'board') setPrompt(t, 'board', 0, true, USE.hold.board)
+    if (t.kind === 'board') setPrompt(t, 'board', 0, true, USE.hold.board * (perks.has('quickhands') ? TIN.quick : 1))
     else if (t.kind === 'door') { const { cost } = t.spot as DoorSpot; setPrompt(t, 'door', cost, rules.scrip >= cost, 0) }
-    else {
+    else if (t.kind === 'perk') { const cost = tinPrice((t.spot as PerkSpot).perk); setPrompt(t, 'perk', cost, rules.scrip >= cost, USE.hold.perk) }
+    else if (t.kind === 'crate') {
+      if (crane.weapon) setPrompt(t, 'take', 0, true, 0)
+      else if (crane.stage !== 'idle') setPrompt(t, 'crate', 0, false, 0)
+      else setPrompt(t, 'crate', CRANE.price, rules.scrip >= CRANE.price && crane.stocked(), 0)
+    } else {
       const { weapon } = t.spot as WeaponSpot, owned = ctx.weapons.has(weapon), cost = owned ? ammoOf(weapon) : priceOf(weapon)
       setPrompt(t, owned ? 'ammo' : 'weapon', cost, rules.scrip >= cost && !(owned && full(weapon)), 0)
     }
@@ -209,14 +234,18 @@ export function createRules(ctx: Ctx): Rules {
   function use(dt: number) {
     const pressed = ctx.input.pressed('use'), held = ctx.input.held('use')
     if (pressed) armed = true
-    const next = ctx.player.alive ? lookedAt(ctx, things, usable, target) : null
+    // Nobody buys anything on the floor: getting up again counts as alive with no health.
+    const next = ctx.player.alive && ctx.player.health > 0 ? lookedAt(ctx, things, usable, target) : null
     if (next !== target) rules.progress = 0
     target = next
     if (!target) { rules.prompt = null; rules.progress = 0 } else describe(target)
     const p = rules.prompt
     if (target && p && armed && (p.hold === 0 ? pressed : held || pressed)) {
-      if (p.hold === 0) { armed = false; buy(target, p) }
-      else if ((rules.progress += dt / p.hold) >= 1) { rules.progress = 0; nail(target.spot as WindowSpot) }
+      if (p.hold === 0 || !p.can) { armed = false; if (pressed) buy(target, p) }
+      else if ((rules.progress += dt / p.hold) >= 1) {
+        rules.progress = 0
+        if (target.kind === 'board') nail(target.spot as WindowSpot); else { armed = false; buy(target, p) }
+      }
     } else rules.progress = 0
     if (!held) armed = false
     setBusy(rules.progress > 0)
@@ -225,12 +254,25 @@ export function createRules(ctx: Ctx): Rules {
 
   function buy(t: Thing, p: Prompt) {
     const at = t.spot.position.clone()
-    if (!p.can) { ctx.bus.emit('buy:refused', { reason: rules.scrip < p.cost ? 'scrip' : 'owned', at }); return }
+    if (!p.can) { ctx.bus.emit('buy:refused', { reason: rules.scrip < p.cost ? 'scrip' : t.kind === 'crate' && crane.stage !== 'idle' ? 'busy' : 'owned', at }); return }
     if (!rules.spend(p.cost)) return
     if (t.kind === 'door') {
       openDoors.add(t.spot.id); findZones()
       ctx.bus.emit('buy', { kind: 'door', id: t.spot.id, cost: p.cost, at })
       ctx.bus.emit('door:open', { door: t.spot.id, at })
+    } else if (t.kind === 'perk') {
+      const { perk } = t.spot as PerkSpot
+      if (perk === 'secondwind') winds++
+      perks.add(perk); handTins()
+      ctx.bus.emit('buy', { kind: 'perk', id: perk, cost: p.cost, at })
+      ctx.bus.emit('perk', { perk, owned: true })
+    } else if (p.kind === 'take') {
+      const weapon = crane.take()!
+      // Bought off a wall while the crane was at work: then it is rounds for it.
+      if (ctx.weapons.has(weapon)) ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
+    } else if (t.kind === 'crate') {
+      ctx.bus.emit('buy', { kind: 'crate', id: t.spot.id, cost: p.cost, at })
+      crane.start()
     } else {
       const { weapon } = t.spot as WeaponSpot
       if (p.kind === 'ammo') ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
@@ -238,6 +280,30 @@ export function createRules(ctx: Ctx): Rules {
     }
     // What it says now is already another thing: the next press must not read the old one.
     if (usable(t)) describe(t); else { target = null; rules.prompt = null }
+  }
+
+  // ---------------------------------------------------------------- tins and finds
+  function handTins() { ctx.player.setPerks(perks); ctx.weapons.setPerks(perks) }
+  /** Second Wind has got the player up. It is used up, and the others are gone with it. */
+  function loseTins() {
+    spent = false
+    const lost = [...perks]
+    perks.clear(); handTins()
+    for (const perk of lost) ctx.bus.emit('perk', { perk, owned: false })
+  }
+  function tick(dt: number) {
+    const double = buffs.get('doublescrip')
+    if (double !== undefined) { if (double > dt) buffs.set('doublescrip', double - dt); else buffs.delete('doublescrip') }
+  }
+  function found(pickup: PickupId) {
+    if (pickup === 'fullcrate') ctx.weapons.refill()
+    else if (pickup === 'doublescrip') buffs.set('doublescrip', FIND.double)
+    else if (pickup === 'boards') { for (const [id, n] of boards) if (n < MAX_BOARDS) { boards.set(id, MAX_BOARDS); ctx.bus.emit('board:fix', { window: id, left: MAX_BOARDS, at: plank(id, MAX_BOARDS - 1) }) } }
+    else {
+      const { kills } = rules
+      ctx.zombies.killAll('pickup')
+      rules.earn((rules.kills - kills) * FIND.calm, 'pickup')
+    }
   }
 
   // ---------------------------------------------------------------- boards
