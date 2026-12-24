@@ -42,13 +42,15 @@ const G = {
   fog: grain({ life: 9, size: 0.9, grow: 2, r: 0.85, g: 0.95, b: 1, a: 0.05, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
   spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 1.3, g: 1.5, b: 1.6, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
   ember: grain({ life: 1.6, size: 0.008, grow: 0.003, r: 10, g: 2.2, b: 0.7, glow: 1, fall: 2.5, drag: 0.9, tile: TILE.glow, soft: 0 }),
-  burn: grain({ life: 0.35, size: 0.12, grow: 0.5, r: 8, g: 2.2, b: 1, glow: 1, fall: -1.4, drag: 3, tile: TILE.ember, spin: 2, soft: 0 }),
-  smoke: grain({ life: 2.6, size: 0.2, grow: 1.3, r: 0.5, g: 0.48, b: 0.46, a: 0.35, fall: -0.7, drag: 2.2, tile: TILE.puffB, spin: 0.4, soft: 0.08 }),
+  boom: grain({ life: 0.12, size: 1.6, grow: 2.6, r: 16, g: 8, b: 3.4, glow: 1, fall: 0, tile: TILE.flash, soft: 0.1 }),
+  fire: grain({ life: 0.6, size: 0.35, grow: 1.1, r: 4.4, g: 1.7, b: 0.5, glow: 1, fall: -1.6, drag: 5, tile: TILE.ember, spin: 2.4, soft: 0.04 }),
+  burn: grain({ life: 0.5, size: 0.17, grow: 0.3, r: 5, g: 1.9, b: 0.5, glow: 1, fall: -1.4, drag: 3, tile: TILE.ember, spin: 2, soft: 0 }),
+  smoke: grain({ life: 3, size: 0.2, grow: 1.2, r: 0.34, g: 0.32, b: 0.31, a: 0.3, fall: -0.7, drag: 2.2, tile: TILE.puffB, spin: 0.4, soft: 0.08 }),
 }
 const BLOOD = { r: 0.34, g: 0.05, b: 0.04 }, BRINE = { r: 0.6, g: 0.66, b: 0.6 }
 const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
-/** Seconds between the shot and the empty case: these are worked by hand. */
-const LATE: Record<string, number> = { pump: 0.32, lever: 0.3 }
+/** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
+const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 export function createFx(ctx: Ctx): CoreFx {
@@ -66,16 +68,15 @@ export function createFx(ctx: Ctx): CoreFx {
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
-  const cases = Array.from({ length: 6 }, () => ({ at: -1, kind: 'brass' as 'brass' | 'shell' }))
   const light = { inside: new THREE.Color(0.2, 0.22, 0.22), cold: new THREE.Color(0.16, 0.24, 0.34), warm: new THREE.Color(0.34, 0.2, 0.1), sea: new THREE.Color(0.13, 0.18, 0.23) }
 
   const tracer: Grain = { ...G.tracer }
   const many = (n: number) => whole(n, ctx.quality === 'low')
-  /** n of a kind out of a point, along `d` and up to `wide` away from it. */
-  function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0) {
+  /** n of a kind out of a point or from `around` it, along `d` and up to `wide` away from that way. */
+  function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0, around = 0) {
     // The floor the player stands on stops what falls near them. Below it, on a lower floor, nothing does.
     const y = ctx.player.position.y, floor = at.y > y - 0.05 ? y + 0.01 : -1e3
-    for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x, at.y, at.z, d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
+    for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x + spread(around), at.y + spread(around), at.z + spread(around), d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
   }
   function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
@@ -83,20 +84,47 @@ export function createFx(ctx: Ctx): CoreFx {
 
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
-    const big = weapon === 'pump' ? 0.75 : weapon === 'lmg' || weapon === 'lever' ? 1.25 : 1
+    if (weapon === 'flare') return // goes up a moment later, and that covers it
+    const big = HOLE[weapon] ?? 1
     a.copy(at).addScaledVector(n, 0.02)
+    if (weapon === 'knife') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
     const mark = (tile: number, size: number, r = 1, g = 1, bl = 1) => marks.add(at, n, size * big * rnd(0.85, 1.15), rnd(0, TAU), tile, r, g, bl, 0, 0)
     switch (surface) {
-      case 'metal': burst(9, G.spark, a, n, 5.5 * big, 2.2, 0.6); burst(1, G.glow, a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); mark(MARK.dent, 0.07); break
-      case 'wood': burst(5, G.splinter, a, n, 3 * big, 1.3, 0.8); burst(2, G.dust, a, n, 1.3, 0.3); mark(MARK.torn, 0.11); break
+      case 'metal': burst(9, G.spark, a, n, 5.5 * big, 2.2, 0.6); burst(1, G.glow, a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); mark(MARK.dent, 0.045); break
+      case 'wood': burst(5, G.splinter, a, n, 3 * big, 1.3, 0.8); burst(2, G.dust, a, n, 1.3, 0.3); mark(MARK.torn, 0.07); break
       case 'water': burst(9, G.drop, a, up, 3.4 * big, 0.7, 1); burst(2, G.splash, a, up, 1.8, 0.2); burst(1, G.ring, a, up, 0, 0); break
-      case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.19); break
-      case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.14); break
+      case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.13); break
+      case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.12); break
       case 'flesh': burst(4, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5); break
-      case 'brick': burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4, 2); mark(MARK.brick, 0.1, 1.05, 0.92, 0.85); break
-      default: burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.095)
+      case 'brick': burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4, 2); mark(MARK.brick, 0.07, 1.05, 0.92, 0.85); break
+      default: burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.06)
     }
-    if (weapon === 'flare') { flames = 3; flame.copy(a); flare(1, a, 60, 3); burst(14, G.ember, a, n, 4, 2.4, 1); marks.add(at, n, 0.5, rnd(0, TAU), MARK.burn, 1, 1, 1, 0, 0) }
+  }
+  /** An empty case, out of the port and to the right. */
+  function eject(weapon: WeaponId, at: THREE.Vector3) {
+    const kind = CASE[weapon]
+    if (!kind) return
+    ctx.player.look(dir); b.crossVectors(dir, up).normalize(); c.crossVectors(b, dir)
+    const v = ctx.player.velocity, out = rnd(1.4, 2.4), high = rnd(1.1, 2)
+    debris.add(kind, at.x, at.y, at.z, b.x * out + c.x * high + v.x + spread(0.3), b.y * out + c.y * high + spread(0.2), b.z * out + c.z * high + v.z + spread(0.3), rnd(12, 34) * (dice.random() < 0.5 ? -1 : 1), 1, 24, dice.random)
+  }
+  /** Something goes up: light first, then fire, then what it throws, and smoke that stays. */
+  function boom(at: THREE.Vector3, radius: number) {
+    const k = radius / 3
+    particles.add(at.x, at.y, at.z, 0, 0, 0, G.boom, rnd(0, TAU))
+    burst(14 * k, G.fire, at, up, 2.4, 2.8 * k, 0, 0.3); burst(26 * k, G.spark, at, up, 5, 7, 1.5); burst(16 * k, G.ember, at, up, 3.5, 3.4, 1.5); burst(10 * k, G.smoke, at, up, 1.8, 1.8, 0, 0.5)
+    flare(1, a.copy(at).setY(at.y + 0.25), 320 * k, 1.1)
+    // What it touches: straight down, and four ways round. A ring of dust runs along the floor.
+    for (let i = 0; i < 5; i++) {
+      c.set(i ? Math.cos(i * 1.57 + 0.4) : 0, i ? -0.25 : -1, i ? Math.sin(i * 1.57 + 0.4) : 0).normalize()
+      const hit = ctx.world.ray(at, c, radius * 0.6)
+      if (!hit || hit.surface === 'water') { if (hit) burst(14, G.drop, hit.point, up, 5, 1.6, 1.5); continue }
+      marks.add(hit.point, hit.normal, 1.5 * k * (1 - 0.6 * (hit.distance / (radius * 0.6))), rnd(0, TAU), MARK.burn, 1, 1, 1, 0, 0)
+      if (!i) { flames = 2.4; flame.copy(hit.point).y += 0.06 } // what is left of it burns on the floor
+      if (!i) for (let n = many(18), m = n; n--;) { const t = (n / m) * TAU, v = rnd(5, 7.5) * k; particles.add(hit.point.x, hit.point.y + 0.08, hit.point.z, Math.cos(t) * v, 0.35, Math.sin(t) * v, G.dust, rnd(0, TAU), hit.point.y + 0.01) }
+    }
+    const far = at.distanceTo(ctx.player.position)
+    if (far < radius * 1.6) { look.jolt = Math.max(look.jolt, 0.6 * (1 - far / (radius * 1.6))); wet = Math.min(1, wet + 0.4) }
   }
   /** What flies out of the back of a body lands on whatever is behind it. */
   function stain(from: THREE.Vector3, way: THREE.Vector3, reach: number, size: number, gore: boolean) {
@@ -136,9 +164,10 @@ export function createFx(ctx: Ctx): CoreFx {
           particles.add(a.x, a.y, a.z, b.x, b.y, b.z, tracer, 0)
         }
       }
-      const kind = CASE[e.weapon]
-      if (kind) for (const s of cases) if (s.at < 0) { s.at = ctx.now + (LATE[e.weapon] ?? 0.02); s.kind = kind; break }
+      if (e.eject) eject(e.weapon, e.eject)
     })
+    on('weapon:cycle', e => { if (e.eject) eject(e.weapon, e.eject) })
+    on('blast', e => boom(e.at, e.radius))
     on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
     on('zombie:hit', e => bleed(e.point, e.dir, e.part, e.lethal))
     on('zombie:die', e => {
@@ -201,20 +230,11 @@ export function createFx(ctx: Ctx): CoreFx {
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
-      for (const s of cases) s.at = -1
       look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
       dice.seed(99)
     },
     step(dt) {
       debris.step(dt, ctx.world)
-      // Empty cases, out to the right.
-      for (const s of cases) if (s.at >= 0 && ctx.now >= s.at) {
-        s.at = -1
-        ctx.player.eye(a); ctx.player.look(dir); b.crossVectors(dir, up).normalize(); c.crossVectors(b, dir)
-        a.addScaledVector(dir, 0.32).addScaledVector(b, 0.13).addScaledVector(c, -0.13)
-        const v = ctx.player.velocity, out = rnd(1.4, 2.4), high = rnd(1.1, 2)
-        debris.add(s.kind, a.x, a.y, a.z, b.x * out + c.x * high + v.x + spread(0.3), b.y * out + c.y * high + spread(0.2), b.z * out + c.z * high + v.z + spread(0.3), rnd(12, 34) * (dice.random() < 0.5 ? -1 : 1), 1, 24, dice.random)
-      }
       if ((puffs += dt) > 0.25) {
         puffs = 0; place()
         // Low mist around the player, never on the other side of a wall.
@@ -232,7 +252,7 @@ export function createFx(ctx: Ctx): CoreFx {
         ctx.player.eye(a); ctx.player.look(dir); a.addScaledVector(dir, 0.3); a.y -= 0.1
         burst(4, G.breath, a, dir, 0.9, 0.14)
       }
-      if (flames > 0) { flames -= dt; burst(1, G.burn, flame, up, 0.5, 0.2); if (dice.random() < 0.3) burst(1, G.smoke, flame, up, 1, 0.2); if (dice.random() < 0.5) burst(1, G.ember, flame, up, 2, 1.4, 1) }
+      if (flames > 0) { flames -= dt; if (dice.random() < 0.75) burst(1, G.burn, flame, up, 1.3, 0.25, 0.2, 0.2); if (dice.random() < 0.16) burst(1, G.smoke, flame, up, 1.3, 0.7, 0, 0.3); if (dice.random() < 0.5) burst(1, G.ember, flame, up, 2, 1.4, 1) }
     },
     frame(dt, alpha) {
       real += dt
