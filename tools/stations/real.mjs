@@ -17,6 +17,7 @@ more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('w
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
+for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
 more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })

@@ -125,6 +125,25 @@ describe('doors', () => {
     for (const id of kinds) expect(stations.doors.openness(id)).toBe(0)
     run(1); fake.open('net'); run(4); expect(fake.blocked.has('net')).toBe(false)
   })
+  it('shed the rime of the freezer: it falls to the floor in front of the door, some stays, and a new run has it back', () => {
+    const { fake, stations, run } = start(), plates: THREE.Object3D[] = [], v = new THREE.Vector3(); fake.ctx.scene.traverse(o => { if (o.name === 'freezer-rime') plates.push(o) })
+    run(STEP); expect(plates.length).toBeGreaterThan(12); expect(plates.every(o => o.visible)).toBe(true)
+    const door = plates[0].parent!, room = door.parent!, rest = plates.map(o => o.position.clone()), last = plates.map(o => room.worldToLocal(o.getWorldPosition(new THREE.Vector3())))
+    fake.open('freezer')
+    for (let i = 0; i < 180; i++) {
+      run(STEP); door.updateWorldMatrix(true, true)
+      plates.forEach((o, k) => {
+        if (!o.visible) return
+        room.worldToLocal(o.getWorldPosition(v))
+        expect(v.y, 'above the floor').toBeGreaterThan(-0.02); expect(o.position.z, 'in front of the door').toBeGreaterThanOrEqual(rest[k].z)
+        // Once it is off the door it goes straight down and is not dragged along.
+        if (o.position.y < rest[k].y - 0.005 && last[k].y < rest[k].y) expect(Math.abs(v.x - last[k].x), 'straight down').toBeLessThan(0.002)
+        last[k].copy(v)
+      })
+    }
+    const left = plates.filter(o => o.visible).length; expect(left).toBeGreaterThan(2); expect(left).toBeLessThan(plates.length * 0.6)
+    stations.reset(); run(STEP); expect(plates.every((o, k) => o.visible && o.position.distanceTo(rest[k]) < 1e-6)).toBe(true)
+  })
   it('ignore an event that rules does not stand behind', () => {
     const { fake, run } = start(); fake.ctx.bus.emit('door:open', { door: 'net', at: new THREE.Vector3() }); run(4); expect(fake.doorCalls).toEqual([])
   })
