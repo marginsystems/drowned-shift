@@ -82,6 +82,15 @@ describe('boards', () => {
       for (let i = 0; i < 40; i++) { run(STEP); const now = off(MAX_BOARDS - 1); expect(now, `after ${gone} s, step ${i}`).toBeLessThan(was + 1e-3); expect(was - now, `after ${gone} s, step ${i}`).toBeLessThan(0.25 * was + 2e-3); was = now }
       fake.list.push(one); run(1.4); fake.tear('w2'); was = 0
       for (let i = 0; i < 20; i++) { run(STEP); const now = off(MAX_BOARDS - 2); expect(now - was, `the next one, step ${i}`).toBeLessThan(0.012); was = now }
+      // The player nails a plank up while the one below it is pulled: the hands take hold of the new one, and the other sinks back.
+      run(1.1); was = off(MAX_BOARDS - 2); expect(was, `after ${gone} s`).toBeGreaterThan(0.05); fake.fix('w2'); let seen = false, before = 0
+      for (let i = 0; i < 150; i++) {
+        run(STEP); const now = off(MAX_BOARDS - 2); expect(Math.abs(now - was), `the one let go, step ${i}`).toBeLessThan(0.25 * was + 0.012); was = now
+        if (!seen && hanging(fake, 'w2') < MAX_BOARDS) continue
+        // It stands off the wall by the length of its nails until they are driven in. From then on it is pulled, from rest.
+        const top = off(MAX_BOARDS - 1); if (seen) expect(top - before, `the new one, step ${i}`).toBeLessThan(before < 0.004 ? 0.015 : 0.075); else expect(top, 'the new one at first').toBeLessThan(0.04); seen = true; before = top
+      }
+      expect(seen).toBe(true); expect(was, 'only trembles with the window').toBeLessThan(0.008); expect(before).toBeGreaterThan(0.03)
     }
   })
   it('are pulled off to the last one by somebody who then climbs in, and are put back while the next one comes', () => {
