@@ -5,13 +5,14 @@ import { createBits, type Bits } from './bits.ts'
 import { createBoards, type Boards } from './boards.ts'
 import { createCrane, type Crane } from './crane.ts'
 import { createDoors, type Doors } from './doors.ts'
+import { createHands, type Hands } from './hands.ts'
 import { createLockers, type Lockers } from './lockers.ts'
 import { createLook, type Look } from './materials.ts'
 import { createPickups, type Pickups } from './pickups.ts'
 import type { Station } from './place.ts'
 import { createWall } from './wall.ts'
 
-export interface AllStations extends Stations { boards: Boards; doors: Doors; crane: Crane | null; lockers: Lockers; pickups: Pickups; look: Look; bits: Bits }
+export interface AllStations extends Stations { boards: Boards; doors: Doors; crane: Crane | null; lockers: Lockers; pickups: Pickups; hands: Hands; look: Look; bits: Bits }
 
 export function createStations(ctx: Ctx): AllStations {
   const look = createLook(ctx)
@@ -24,7 +25,8 @@ export function createStations(ctx: Ctx): AllStations {
     it.bits = createBits(ctx)
     it.boards = createBoards(ctx, look, it.bits); it.doors = createDoors(ctx, look, it.bits); it.crane = createCrane(ctx, look, it.bits)
     it.lockers = createLockers(ctx, look); it.pickups = createPickups(ctx, look, it.bits)
-    all = [it.boards, it.doors, createWall(ctx, look), it.lockers, it.pickups]
+    it.hands = createHands(ctx, look, it.boards)
+    all = [it.boards, it.doors, createWall(ctx, look), it.lockers, it.pickups, it.hands]
     if (it.crane) all.push(it.crane)
     look.root.add(it.bits.mesh); ctx.scene.add(look.root)
     // From here on nothing new comes: all that is rigid becomes one mesh.

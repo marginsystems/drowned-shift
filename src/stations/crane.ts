@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import type { Ctx, Events, Spot, WeaponId } from '../contract.ts'
 import type { Bits } from './bits.ts'
-import { box, clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type V3 } from './build.ts'
+import { box, clamp, jitter, Kit, lathe, mix, noise, picture, pipe, plate, ribbon, smooth, type V3 } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
 import { anchor, clearance, show, type Station } from './place.ts'
@@ -17,6 +17,8 @@ export const CRANE = {
   /** Used while an event does not say how long its stage is. */
   lift: 3.2, roll: 3.4, offer: 9, down: 2.6, move: 5,
 }
+/** The jacks of the lid: how far from the middle, how long, and how high their claws stand when they touch the lid. */
+const JACK = { x: 0.4, long: 0.62, top: CRANE.cradle.y + CRANE.crate.h - 0.002, down: 0.3 }
 type Stage = Events['crate']['stage'] | 'idle'
 
 /** Where the crate is on its way from the sea (0) to the cradle (1). Pure. */
@@ -103,28 +105,33 @@ function crateBody(look: Look): THREE.Object3D {
   const mark = look.sheet.picture('crate', 512, 160, (g, W, H) => { g.strokeStyle = '#241d16'; letters(g, 'Drowned Shift', W / 2, 78, { size: 50, weight: 0.17, align: 'center', cap: 'butt', fit: W - 30 }); letters(g, '1961 · lost at sea', W / 2, 132, { size: 29, weight: 0.15, align: 'center', cap: 'butt' }); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 240; i++) { g.globalAlpha = noise(i) * 0.8; g.fillRect(noise(i * 2) * W, noise(i * 3) * H, 3 + noise(i * 5) * 22, 1 + noise(i * 7) * 2) } })
   k.add('decal', picture(0.74, 0.23, mark), { at: [0, h / 2, d / 2 + 0.002] })
   // Weed that came up with it.
-  for (let i = 0; i < 9; i++) { const side = i % 3, x = side === 2 ? w / 2 + 0.012 : jitter(i * 3.3) * w * 0.45, l = 0.2 + noise(i * 5) * 0.45, front = side === 1 ? -1 : 1, pts: V3[] = []; for (let j = 0; j < 5; j++) { const u = j / 4; pts.push(side === 2 ? [x + 0.008 + Math.sin(u * 5 + i) * 0.006, h + 0.01 - u * l, jitter(i) * 0.2 + Math.sin(u * 4) * 0.03] : [x + Math.sin(u * 4 + i) * 0.03, h + 0.01 - u * l, front * (d / 2 + 0.028 + Math.sin(u * 5) * 0.006)]) } k.add('plain', pipe(pts, 0.011, 4), { color: i % 2 ? 0x24301a : 0x3a3a18, rough: 0.28 }) }
+  for (let i = 0; i < 14; i++) {
+    const side = i % 3, x = side === 2 ? w / 2 + 0.004 : jitter(i * 3.3) * w * 0.45, l = 0.16 + noise(i * 5) * 0.36, front = side === 1 ? -1 : 1, pts: V3[] = []
+    for (let j = 0; j < 6; j++) { const u = j / 5, y = h + 0.004 - u * l; pts.push(side === 2 ? [x + 0.012, y, jitter(i) * 0.2 + Math.sin(u * 4 + i) * 0.03] : [x + Math.sin(u * 4 + i) * 0.035, y, front * (d / 2 + 0.024)]) }
+    k.add('plain', ribbon(pts, 0.024 + noise(i * 9) * 0.022, side === 2 ? [1, 0, 0] : [0, 0, front]), { color: [0x24301a, 0x3a3a18, 0x31280f][i % 3], rough: 0.2 })
+  }
   return k.mesh(look, 'crate')
 }
 /** Its hinge is along its back edge, at the origin. */
 function crateLid(look: Look): THREE.Object3D {
   const { w, d } = CRANE.crate, k = new Kit(), tone = 0xb9b3a0
-  for (let i = 0; i < 4; i++) k.box('wet', w + 0.02, 0.022, d / 4 - 0.004, { at: [0, 0.011, (i + 0.5) * d / 4], plank: i * 2 + 1, color: tone, shade: 0.85 + noise(i) * 0.25 })
+  for (let i = 0; i < 4; i++) k.box('wet', w + 0.02, 0.022, i === 3 ? d / 4 + 0.056 : d / 4 - 0.004, { at: [0, 0.011, (i + 0.5) * d / 4 + (i === 3 ? 0.03 : 0)], plank: i * 2 + 1, color: tone, shade: 0.85 + noise(i) * 0.25 })
   for (const s of [-1, 1]) k.box('wet', 0.08, 0.02, d - 0.02, { at: [s * (w / 2 - 0.12), 0.032, d / 2], plank: 6, color: tone })
   return k.mesh(look, 'crate-lid')
 }
-/** What is left of somebody from 1961: bowed over the edge, hair in the face, one arm out. A first shape. */
-function drownedOne(look: Look): THREE.Object3D {
-  const k = new Kit(), skin = 0x5f6d62, coat = 0x4c4524
-  k.add('plain', lathe([[0, -0.13], [0.055, -0.12], [0.075, -0.06], [0.098, 0.02], [0.1, 0.07], [0.07, 0.13], [0, 0.15]], 16), { at: [0, 0.36, 0.1], rot: [0.62, 0, 0.32], scale: [0.86, 1, 1.02], color: skin, rough: 0.36 })
-  for (const s of [-1, 1]) k.add('plain', lathe([[0, -0.006], [0.02, 0], [0.024, 0.006]], 10), { at: [s * 0.036 - 0.03, 0.34, 0.2], rot: [1.9, 0, 0], color: 0x050707, rough: 0.2 })
-  k.add('plain', lathe([[0, -0.3], [0.17, -0.28], [0.24, -0.1], [0.23, 0.06], [0.1, 0.17], [0, 0.18]], 18), { at: [0, 0.12, -0.03], rot: [0.35, 0, 0], scale: [1.15, 1, 0.75], color: coat, rough: 0.5 })
-  k.add('plain', pipe([[0.2, 0.2, 0], [0.3, 0.2, 0.18], [0.33, 0.06, 0.34], [0.31, -0.14, 0.38]], 0.043, 10), { color: coat, rough: 0.5 }).add('plain', pipe([[0.312, -0.1, 0.38], [0.305, -0.2, 0.385], [0.3, -0.25, 0.39]], 0.03, 8), { color: skin, rough: 0.36 })
-  for (let i = 0; i < 4; i++) k.add('plain', pipe([[0.275 + i * 0.017, -0.24, 0.395], [0.272 + i * 0.018, -0.3, 0.4], [0.274 + i * 0.017, -0.335 - noise(i) * 0.02, 0.39]], 0.0085, 6), { color: skin, rough: 0.36 })
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; k.add('plain', pipe([[Math.cos(a) * 0.05 - 0.03, 0.5, 0.14 + Math.sin(a) * 0.05], [Math.cos(a) * 0.1 - 0.03, 0.42, 0.17 + Math.sin(a) * 0.1], [Math.cos(a) * 0.105 - 0.03, 0.26 - noise(i) * 0.08, 0.2 + Math.sin(a) * 0.1]], 0.009, 4), { color: i % 3 ? 0x0f1410 : 0x2a3216, rough: 0.3 }) }
-  return k.mesh(look, 'drowned')
+/** Who else was in there. Modelled by tools/stations/sculpt.py, so that the rim of the crate is 0.2 above its origin. */
+function drownedOne(look: Look): THREE.Object3D { const k = new Kit(), body = look.shapes.get('drowned'); if (body) k.add('plain', body); return k.mesh(look, 'drowned') }
+/** Two jacks in front of the cradle. Their claws go under the lip of the lid and lever it up. The origin is on the floor under the middle of the crate. */
+function jacks(look: Look): THREE.Object3D {
+  const k = new Kit(), z = CRANE.crate.d / 2 + 0.062
+  for (const s of [-1, 1]) {
+    const x = s * JACK.x; k.box('steel', 0.03, JACK.long, 0.022, { at: [x, JACK.top - JACK.long / 2, z] }).box('paint', 0.062, 0.05, 0.034, { at: [x, JACK.top - 0.07, z], color: 0xc7982b })
+    // A rack of teeth, and the claw that bends in under the lid.
+    for (let i = 0; i < 20; i++) k.box('steel', 0.024, 0.01, 0.008, { at: [x, JACK.top - 0.13 - i * 0.022, z + 0.014], shade: 0.8, bevel: 0.002 })
+    k.add('steel', plate([[-0.012, -0.05], [0.012, -0.05], [0.012, -0.006], [-0.03, 0], [-0.034, -0.006], [-0.012, -0.018]], 0.05, 0.001), { at: [x, JACK.top, z], rot: [0, -Math.PI / 2, 0] })
+  }
+  return k.mesh(look, 'jacks')
 }
-
 export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   if (!ctx.world.crates.length) return null
   const { hatch, crate: C } = CRANE, places = ctx.world.crates.map(s => place(ctx, look, s)), root = new THREE.Group(), v = new THREE.Vector3(), w = new THREE.Vector3(), down = new THREE.Vector3(0, -0.4, 0)
@@ -137,6 +144,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   for (const s of [-1, 1]) for (let i = 0; i < 17; i++) spreader.add('steel', box(i % 2 ? 0.008 : 0.024, 0.05, i % 2 ? 0.024 : 0.008, 0.003), { at: [s * (C.w / 2 + 0.03), -0.03 - i * 0.0455, 0] })
   const hookMesh = hook.mesh(look, 'hook'), bar = spreader.mesh(look, 'spreader')
   const load = new THREE.Group(); lid.position.set(0, C.h, -C.d / 2); bar.position.y = C.h + S - 0.0; load.add(body, lid, bar); root.add(machine, hookMesh, load, ...flaps)
+  const jack = jacks(look); jack.position.x = CRANE.cradle.x; root.add(jack)
   const one = drownedOne(look); one.position.set(0, C.h * 0.35, 0.02); one.visible = false; load.add(one)
   const holder = new THREE.Group(); load.add(holder)
   // The chain. Every second link is turned by a quarter.
@@ -233,6 +241,8 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
       flaps[0].rotation.z = ang; flaps[1].rotation.z = -ang; water.visible = ang > 0
       // First it is levered up a hand's breadth, then it goes over.
       lid.rotation.x = -(0.16 * smooth(o, 0, 0.35) + (o > 0 && o < 0.4 ? Math.sin(o * 70) * 0.012 : 0) + 1.75 * smooth(o, 0.4, 1))
+      // The jacks come up as the crate settles, follow the lid while it is levered, and sink away when it goes over.
+      jack.position.y = -JACK.down * (1 - smooth(k, 0.94, 1) * (1 - smooth(o, 0.4, 0.75))) + Math.sin(0.16 * smooth(o, 0, 0.35)) * C.d * (o < 0.4 ? 1 : 0.9)
       const left = stage === 'offer' ? clamp((since - long * 0.45) / (long * 0.55)) : 0, up = smooth(o, 0.5, 1)
       holder.position.set(0, mix(C.h * 0.4, C.h + 0.24, up) - left * 0.34 + Math.sin(t * 1.7) * 0.012, 0.02); holder.rotation.set(0.18, stage === 'offer' ? Math.sin(t * 0.8) * 0.5 : t * 2.6 % 6.283, 0)
       if (one.visible) { const r = smooth(since, 0.2, 0.9); one.position.y = C.h * mix(0.1, 0.62, up * r); one.rotation.z = Math.sin(t * 1.9) * 0.03; one.rotation.x = Math.sin(t * 23) * 0.012 * r }
@@ -244,7 +254,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
       const beat = 0.55 + 0.45 * Math.sin(t * 3.4), seen = d < 0.97 ? 1 : 0
       machine.visible = seen > 0; chain.visible = hookMesh.visible = seen > 0
       ;(halo.material as THREE.SpriteMaterial).opacity = 0.28 + beat * 0.32; halo.scale.setScalar(0.8 + beat * 0.5)
-      if (o > 0.05) { light.position.set(way.x, way.y + C.h + 0.55, 0.25); light.color.set(bad ? 0x7fd0c0 : 0xffd9a0); light.intensity = 5 * o * (bad ? 0.7 : 1) } else { light.position.set(x - 0.44, here.rail - 0.6, 0.1); light.color.set(0xff9a3c); light.intensity = 3.2 * beat * seen }
+      if (o > 0.05) { light.position.set(way.x - (bad ? 0.35 : 0), way.y + C.h + (bad ? 0.75 : 0.55), bad ? 0.8 : 0.25); light.color.set(bad ? 0xbfd8cc : 0xffd9a0); light.intensity = 5 * o * (bad ? 0.8 : 1) } else { light.position.set(x - 0.44, here.rail - 0.6, 0.1); light.color.set(0xff9a3c); light.intensity = 3.2 * beat * seen }
     },
   }
 }
