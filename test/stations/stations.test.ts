@@ -263,8 +263,12 @@ describe('tins and pickups', () => {
   })
   it('keep both hands busy while a tin is eaten, and always let go', () => {
     const { fake, stations, run } = start()
-    fake.perk('sealegs'); run(1); expect(fake.busy).toEqual([true]); run(2); expect(fake.busy).toEqual([true, false])
+    fake.perk('sealegs'); run(1); expect(fake.busy).not.toContain(false); run(2); expect(fake.busy.filter(b => !b).length).toBe(1); expect(fake.busy.at(-1)).toBe(false)
     fake.perk('ironbelly'); run(0.5); stations.reset(); expect(fake.busy.at(-1)).toBe(false); expect(stations.lockers.eating).toBe(false)
+    // Rules lets go of the gun right after the purchase. It has to stay down all the same.
+    fake.perk('quickhands'); fake.ctx.weapons.setBusy(false); run(STEP); expect(fake.busy.at(-1)).toBe(true); run(1); expect(fake.busy.at(-1)).toBe(true); run(2); expect(fake.busy.at(-1)).toBe(false)
+    // And when the next thing has begun before the meal is over, it is up to rules when the gun comes back.
+    fake.perk('secondwind'); run(1); fake.rules.progress = 0.4; run(2); expect(stations.lockers.eating).toBe(false); expect(fake.busy.at(-1)).toBe(true); fake.rules.progress = 0
   })
   it('show what lies there until it is taken or gone', () => {
     const { fake, stations, run } = start(), kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards']

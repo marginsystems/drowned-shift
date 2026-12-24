@@ -118,7 +118,9 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
   const top = cap.mesh(look, 'eat:lid'); hand.add(top)
   let eat = -1, what: PerkId = 'ironbelly', busy = false
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), away = new THREE.Vector3(), v = new THREE.Vector3()
-  const setBusy = (b: boolean) => { if (b !== busy) { busy = b; ctx.weapons.setBusy(b) } }
+  // Rules lowers the gun too, while something is held, and lets it go in the very step in which the tin is bought. So this is said
+  // again in every step, and the end of the meal does not raise a gun that rules has lowered for the next thing.
+  const setBusy = (b: boolean) => { if (b || (busy && !(ctx.rules.progress > 0))) ctx.weapons.setBusy(b); busy = b }
   const stop = () => { eat = -1; hand.visible = false; setBusy(false) }
   ctx.bus.on('perk', e => {
     if (!e.owned) return
@@ -137,7 +139,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
         l.was = l.open; const to = own ? smooth(l.since, EAT.key, EAT.key + EAT.door) : 0
         l.open = own ? Math.max(l.open, to) : Math.max(0, l.open - dt * 1.6)
       }
-      if (eat >= 0) { eat += dt; if (eat >= EAT.total || !ctx.player.alive) stop() }
+      if (eat >= 0) { eat += dt; if (eat >= EAT.total || !ctx.player.alive) stop(); else setBusy(true) }
     },
     frame(t) {
       for (const l of lockers) put(l, mix(l.was, l.open, clamp(1 - (ctx.now - t) * 60)))
