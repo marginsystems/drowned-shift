@@ -14,13 +14,17 @@ const SLOT = [0, 5, 1, 4, 2, 3]
 // Old fish boxes: most are bare wood, some still carry the colour of the boat they came from.
 const TINT = [0xffffff, 0xc3d2cf, 0xece4d2, 0xf6f4ee, 0xd2c0b0, 0xb8c6cc]
 
+/** Seconds from one pull at a plank to the next. */
+const PULL = 0.62
 const enum At { Off, On, Hands, Loose }
 interface Plank {
   state: At; i: number; long: number; high: number
   home: THREE.Vector3; homeQ: THREE.Quaternion
   pos: THREE.Vector3; q: THREE.Quaternion; from: THREE.Vector3; fromQ: THREE.Quaternion; vel: THREE.Vector3; spin: THREE.Vector3
-  p: number; auto: boolean; wait: number; settle: number; bend: number; still: boolean; inside: boolean
+  p: number; auto: boolean; wait: number; settle: number; bend: number; buckle: number; at: number; still: boolean; inside: boolean
   start: number; count: number
+  /** How hard it is pulled at, 0 to 1, and for how long: every plank has its own, so that none takes over what was done to another. */
+  strain: number; since: number
 }
 export interface Boards extends Station {
   /** Planks that hang on a window now, or are on their way up to it. */
@@ -66,7 +70,8 @@ class Window {
   readonly root: THREE.Group
   readonly mesh: THREE.Mesh
   readonly planks: Plank[] = []
-  strain = 0; since = 0; rattle = 0; dirty = true
+  /** The most that any of its planks is pulled at. */
+  strain = 0; rattle = 0; dirty = true
   readonly near: THREE.Vector3
   private readonly rest: Float32Array; private readonly restN: Float32Array
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute
@@ -83,7 +88,7 @@ class Window {
       const over = i > 3 ? 1 : 0
       const home = new THREE.Vector3(jitter(k + 0.5) * 0.05, spot.sill + pitch * (SLOT[i] + 0.5) + jitter(k * 1.9) * pitch * 0.1, wall + BOARDS.thick * (0.5 + over) + over * 0.003)
       const homeQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), jitter(k * 3.7 + 1) * (over ? 0.13 : 0.055))
-      this.planks.push({ state: At.On, i, long, high, home, homeQ, pos: home.clone(), q: homeQ.clone(), from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), vel: new THREE.Vector3(), spin: new THREE.Vector3(), p: 1, auto: false, wait: 0, settle: 0, bend: 0, still: true, inside: false, start, count: out.p.length / 3 - start })
+      this.planks.push({ strain: 0, since: 0, state: At.On, i, long, high, home, homeQ, pos: home.clone(), q: homeQ.clone(), from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), vel: new THREE.Vector3(), spin: new THREE.Vector3(), p: 1, auto: false, wait: 0, settle: 0, bend: 0, buckle: 0, at: jitter(k * 5.3) * 0.45, still: true, inside: false, start, count: out.p.length / 3 - start })
     }
     this.rest = new Float32Array(out.p); this.restN = new Float32Array(out.n)
     const g = new THREE.BufferGeometry()
@@ -102,14 +107,18 @@ class Window {
       const half = k.long / 2, off = k.state === At.Off
       for (let i = k.start * 3, e = i + k.count * 3; i < e; i += 3) {
         if (off) { P[i] = P[i + 1] = P[i + 2] = 0; continue }
-        const x = R[i] / half, sag = k.bend * (1 - x * x)
+        // A bow, or a kink at the place where it is about to break.
+        const x = R[i] / half, left = x < k.at, sag = k.bend * mix(1 - x * x, left ? (x + 1) / (k.at + 1) : (1 - x) / (1 - k.at), k.buckle), slope = k.bend * mix(-2 * x, left ? 1 / (k.at + 1) : -1 / (1 - k.at), k.buckle) / half
         v.set(R[i], R[i + 1], R[i + 2] + sag).applyQuaternion(k.q); P[i] = v.x + k.pos.x; P[i + 1] = v.y + k.pos.y; P[i + 2] = v.z + k.pos.z
-        n.set(RN[i] + RN[i + 2] * 2 * k.bend * x / half, RN[i + 1], RN[i + 2]).applyQuaternion(k.q).normalize(); N[i] = n.x; N[i + 1] = n.y; N[i + 2] = n.z
+        n.set(RN[i] - RN[i + 2] * slope, RN[i + 1], RN[i + 2]).applyQuaternion(k.q).normalize(); N[i] = n.x; N[i + 1] = n.y; N[i + 2] = n.z
       }
     }
     this.pos.needsUpdate = this.nor.needsUpdate = true; this.dirty = false
   }
 }
+
+/** The end of a plank that comes loose first, 1 or -1. */
+const loose = (k: Plank) => k.at > 0 ? 1 : -1
 
 export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   const windows = new Map<WindowId, Window>(), material = look.own('boards'); let index = 0
@@ -119,16 +128,16 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   let holding: Plank | null = null, holdAt: Window | null = null
   const want = (w: Window) => clamp(ctx.rules.boards.get(w.spot.id) ?? MAX_BOARDS, 0, MAX_BOARDS)
 
-  function rest(k: Plank) { k.state = At.On; k.pos.copy(k.home); k.q.copy(k.homeQ); k.bend = 0; k.p = 1; k.still = true; k.auto = false }
+  function rest(k: Plank) { k.state = At.On; k.pos.copy(k.home); k.q.copy(k.homeQ); k.bend = k.buckle = k.strain = k.since = 0; k.p = 1; k.still = true; k.auto = false }
   /** Off the wall with a crack. dir is where it is pulled, in the world. */
   function tear(w: Window, k: Plank, dir: THREE.Vector3 | null) {
     const inward = dir ? Math.sign(dir.dot(facing(w.spot.yaw, f)) || 1) : 1, s = k.i * 3.3 + ctx.now
-    k.state = At.Loose; k.inside = inward > 0; k.still = false; k.settle = 0; k.auto = false
+    k.state = At.Loose; k.inside = inward > 0; k.still = false; k.settle = 0; k.auto = false; k.strain = k.since = 0
     k.vel.set(jitter(s) * 0.7, 0.7 + noise(s + 1) * 0.9, inward * (1.7 + noise(s + 2) * 1.3)); k.spin.set(inward * (3 + noise(s + 3) * 4), jitter(s + 4) * 2.4, jitter(s + 5) * 3.5)
     if (holding === k) holding = null
     w.root.localToWorld(v.copy(k.pos)); facing(w.spot.yaw, f).multiplyScalar(inward * 1.6); f.y = 0.8
     for (const side of [-1, 1]) { r.copy(v).addScaledVector(along(w.spot.yaw, n), side * k.long * 0.45); bits.burst('splinter', 7, r, f, 1.2, w.spot.position.y) }
-    w.rattle = 1; w.since = 0
+    w.rattle = 1
   }
   /** Into the hands: from the floor if it lies there, else from beside the player. */
   function lift(w: Window, k: Plank, auto: boolean, wait: number) {
@@ -138,7 +147,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
       else v.set(v.x + 0.35, v.y + 0.75, Math.max(v.z - 0.35, 0.35))
       k.from.copy(v); k.fromQ.setFromAxisAngle(n.set(0.3, 0.4, 1).normalize(), 1.1)
     }
-    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = 0; k.still = false
+    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = k.buckle = 0; k.still = false
   }
   /** p from 0 in the hands to 1 driven home. */
   function pose(k: Plank) {
@@ -146,8 +155,17 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     k.pos.lerpVectors(k.from, k.home, up); k.pos.y += Math.sin(up * Math.PI) * 0.12; k.pos.z += stand * up + Math.sin(up * Math.PI) * 0.1
     k.q.slerpQuaternions(k.fromQ, k.homeQ, up)
   }
+  /** The next plank to go. One end holds; with every pull the other one comes further off the wall and higher or lower, and the wood kinks. */
+  function strained(k: Plank) {
+    const a = k.strain * k.strain, x = (k.since / PULL) % 1, jerk = x < 0.18 ? smooth(x / 0.18) : Math.pow(1 - smooth((x - 0.18) / 0.82), 1.6), end = loose(k), half = k.long / 2
+    const swing = a * (0.04 + 0.13 * jerk), tilt = a * (0.055 + 0.05 * jerk) * (jitter(k.i * 2.7 + k.long) > 0 ? 1 : -1)
+    k.bend = a * (0.018 + 0.05 * jerk); k.buckle = smooth(k.strain, 0.55, 0.95)
+    // Turned about the nails of the end that holds.
+    k.q.setFromAxisAngle(v.set(0, 1, 0), -end * swing).multiply(q1.setFromAxisAngle(v.set(0, 0, 1), tilt)).multiply(k.homeQ).multiply(q1.setFromAxisAngle(v.set(1, 0, 0), a * jerk * 0.22))
+    k.pos.set(-end * half, 0, 0).applyQuaternion(k.homeQ).add(k.home).sub(v.set(-end * half, 0, 0).applyQuaternion(k.q))
+  }
   function fly(w: Window, k: Plank, dt: number) {
-    k.vel.y -= 9.8 * dt; k.pos.addScaledVector(k.vel, dt); k.settle += 0
+    k.vel.y -= 9.8 * dt; k.pos.addScaledVector(k.vel, dt); k.bend *= Math.exp(-5 * dt)
     const spin = k.spin.length(); if (spin > 1e-4) k.q.premultiply(q1.setFromAxisAngle(v.copy(k.spin).divideScalar(spin), spin * dt))
     // How far the plank reaches below its middle, the way it lies now.
     const low = Math.abs(v.set(k.long / 2, 0, 0).applyQuaternion(k.q).y) + Math.abs(v.set(0, k.high / 2, 0).applyQuaternion(k.q).y) + BOARDS.thick / 2
@@ -180,7 +198,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     nailed: id => windows.get(id)?.count ?? 0,
     reset() {
       holding = holdAt = null; hint.clear()
-      for (const w of windows.values()) { const c = want(w); for (const k of w.planks) { rest(k); if (k.i >= c) k.state = At.Off } w.strain = w.rattle = w.since = 0; w.write() }
+      for (const w of windows.values()) { const c = want(w); for (const k of w.planks) { rest(k); if (k.i >= c) k.state = At.Off } w.strain = w.rattle = 0; w.write() }
     },
     step(dt) {
       for (const w of windows.values()) {
@@ -206,22 +224,34 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         // Somebody at the window: the next plank to go bulges more and more until it cracks.
         let hands = 0
         for (const z of ctx.zombies.list) if (z.state === 'window' && (z.position.distanceToSquared(w.spot.outside) < 2.6 || z.position.distanceToSquared(w.spot.position) < 2.6)) hands++
-        w.since += dt; const pull = hands && c ? clamp(0.35 + w.since * 0.35) : 0
-        w.strain += (pull - w.strain) * (1 - Math.exp(-6 * dt)); if (w.strain < 0.004) w.strain = 0
+        const held = hands > 0 ? c - 1 : -1
+        if (held >= 0 || w.strain) {
+          w.strain = 0
+          for (const k of w.planks) {
+            const on = k.i === held && k.state === At.On; if (on) k.since += dt
+            // Let go in the middle of a pull, it sinks back from where it is. Only then does the next pull start from the beginning.
+            k.strain += ((on ? clamp(0.35 + k.since * 0.35) : 0) - k.strain) * (1 - Math.exp(-6 * dt)); if (!on && k.strain < 0.004) k.strain = k.since = 0
+            w.strain = Math.max(w.strain, k.strain)
+            // Every pull shakes the window, and the end that comes loose spits splinters.
+            if (!on || k.strain <= 0.3 || Math.floor(k.since / PULL) === Math.floor((k.since - dt) / PULL)) continue
+            w.rattle = Math.max(w.rattle, 0.35 * k.strain)
+            v.set(loose(k) * k.long * 0.45, 0, BOARDS.thick).applyQuaternion(k.q).add(k.pos); w.root.localToWorld(r.copy(v)); facing(w.spot.yaw, f).multiplyScalar(0.7); f.y = 0.3; bits.burst('splinter', 2 + Math.round(3 * k.strain), r, f, 0.8, w.spot.position.y)
+          }
+        }
         w.rattle *= Math.exp(-7 * dt); if (w.rattle < 0.01) w.rattle = 0
       }
     },
     frame(t, dt) {
       for (const w of windows.values()) {
-        let move = w.dirty || w.strain > 0 || w.rattle > 0; const c = want(w)
+        let move = w.dirty || w.strain > 0 || w.rattle > 0
         for (const k of w.planks) {
           if (k.state === At.Loose && !k.still) { fly(w, k, dt); move = true }
           else if (k.state === At.Hands) { pose(k); move = true }
           else if (k.state === At.On) {
-            const last = k.i === c - 1 ? 1 : 0.16, beat = Math.pow(Math.max(0, Math.sin(t * (last === 1 ? 8.3 : 11) + k.i * 2)), 3)
-            const bend = (w.strain * (0.012 + 0.05 * beat) * (Math.sin(t * 2.3 + k.i) > -0.4 ? 1 : -0.7)) * last + w.rattle * 0.007 * Math.sin(t * 95 + k.i * 2)
-            if (Math.abs(bend - k.bend) > 1e-5) { k.bend = bend; move = true }
-            const lean = w.strain * beat * 0.02 * last; k.pos.copy(k.home); k.pos.z += Math.max(0, bend) * 0.25; k.q.copy(k.homeQ).multiply(q1.setFromAxisAngle(v.set(1, 0, 0), lean))
+            if (k.strain) { strained(k); move = true; continue }
+            const bend = w.strain * 0.004 * Math.sin(t * 11 + k.i * 2) + w.rattle * 0.007 * Math.sin(t * 95 + k.i * 2)
+            if (k.buckle || Math.abs(bend - k.bend) > 1e-5) { k.bend = bend; k.buckle = 0; move = true }
+            k.pos.copy(k.home); k.q.copy(k.homeQ)
           }
         }
         if (move) w.write()
