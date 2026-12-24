@@ -1,3 +1,4 @@
+import { CRANE, crateWay, flap, hookWay } from '../../src/stations/crane.ts'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -130,6 +131,27 @@ describe('doors', () => {
 })
 
 describe('the salvage crane', () => {
+  it('opens the hatch before anything goes through it, and never jumps on its way', () => {
+    const { hatch, crate, dip, rest, spread, hook } = CRANE; let y0 = rest, x0 = crateWay(0).x, a0 = 0
+    for (let s = 0; s <= 1; s += 0.001) {
+      const a = flap(s), y = hookWay(s, rest), { x, y: low } = crateWay(s), half = hatch.w / 2
+      // The tips of the flaps leave room for the hook's block, and the open hatch for the crate and the bar above it.
+      if (y - 0.08 < half * Math.sin(a) && s < dip) expect(half * (1 - Math.cos(a)), `hook at ${s}`).toBeGreaterThan(0.07)
+      if (y < 0) expect(a, `open at ${s}`).toBeGreaterThan(Math.PI / 2)
+      if (s >= dip) expect(a).toBe(1.72)
+      if (low < half) expect(Math.abs(x - hatch.x) + crate.w / 2 + 0.05 < half || x - hatch.x > half + crate.w / 2 + 0.1, `crate at ${s}`).toBe(true)
+      expect(Math.abs(y - y0), `hook moves at ${s}`).toBeLessThan(0.02); expect(Math.abs(x - x0)).toBeLessThan(0.02); expect(a - a0).toBeLessThan(0.03); y0 = y; x0 = x; a0 = a
+    }
+    // All of it is under the floor when the crate is hung on, and nothing is through the hatch when it is shut.
+    expect(crateWay(dip).y + crate.h + spread + hook + 0.06).toBeLessThan(0); expect(flap(0)).toBe(0); expect(rest - 0.06).toBeGreaterThan(hatch.w / 2)
+  })
+  it('hangs straight while it is in the hatch, however it swung before', () => {
+    const { fake, stations, run } = start(), hook = fake.ctx.scene.getObjectByName('hook')!, { hatch } = CRANE; let far = 0, seen = 0
+    for (const [stage, seconds] of [['lift', 2.4], ['roll', 3.2], ['taken', 3.4], ['lift', 1.2], ['sunk', 2.6]] as const) {
+      fake.crate(stage, { seconds }); for (let t = 0; t < seconds; t += STEP) { run(STEP); if (hook.position.y < 0.5) { seen++; far = Math.max(far, Math.abs(hook.position.x - hatch.x)) } }
+    }
+    expect(stations.crane!.crate).toBe(0); expect(seen).toBeGreaterThan(60); expect(far).toBeLessThan(0.12)
+  })
   it('lands the crate in the time rules gives, opens it and leaves one weapon', () => {
     const { fake, stations, run } = start(), crane = stations.crane!
     fake.crate('lift', { seconds: 3 }); run(3); expect(crane.crate).toBe(1); expect(crane.lid).toBe(0)
