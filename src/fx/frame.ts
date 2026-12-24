@@ -4,6 +4,8 @@ import * as THREE from 'three'
 
 export const DROPS = 14, HITS = 3
 const LEVELS = 5
+/** How far the eye opens. at: stops at which it does nothing. share: how much of the difference it makes up for. most: stops. */
+const EYE = { at: -4.1, share: 0.55, most: 2.6 }
 const full = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const u = <T>(value: T) => ({ value })
 
@@ -55,11 +57,32 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   vec3 s(float x,float y){return texture2D(map,vUv+vec2(x,y)*pixel).rgb;}
   void main(){gl_FragColor=vec4((s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.*.9+texture2D(base,vUv).rgb,1.);}`)
 
+  // The eye gets used to the dark. A small picture of how bright things are, in stops, is averaged by its own mipmaps down to
+  // one point, and `seen` follows that point. What the player looks at counts, the gun in the corner hardly does.
+  const meter = new THREE.WebGLRenderTarget(64, 64, { ...flat, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true })
+  const seen = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...flat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }))
+  const measure = pass({ map: u(scene.texture) }, `
+  uniform sampler2D map;
+  float stops(float x,float y){return log2(clamp(dot(texture2D(map,vUv+vec2(x,y)/256.).rgb,vec3(.27,.6,.13)),.0005,8.));}
+  void main(){
+    vec2 p=vUv-.5;float w=exp(-dot(p,p)*5.)*mix(1.,.15,smoothstep(.45,.6,vUv.x)*(1.-smoothstep(.3,.45,vUv.y)));
+    gl_FragColor=vec4((stops(-1.,-1.)+stops(1.,-1.)+stops(-1.,1.)+stops(1.,1.))*.25*w,w,0.,1.);
+  }`)
+  const adapt = pass({ map: u(meter.texture), last: u<THREE.Texture | null>(null), k: u(1) }, `
+  uniform sampler2D map,last;uniform float k;
+  void main(){
+    vec2 m=textureLod(map,vec2(.5),6.).rg;float l=m.r/max(m.g,1e-4),was=texture2D(last,vec2(.5)).r;
+    // Into the light it goes twice as fast as into the dark.
+    gl_FragColor=vec4(mix(was,l,l>was?min(1.,k*2.):k),0.,0.,1.);
+  }`)
+  let odd = 0, fresh = true
+
   const end = pass({
+    seen: u<THREE.Texture | null>(null),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, `
-  uniform sampler2D map,bloom;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt;uniform vec4 wash;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
+  uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt;uniform vec4 wash;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
   // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
   vec3 agx(vec3 v){
@@ -90,7 +113,9 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     else c=texture2D(map,q).rgb;
     c=max(c,0.)*dim+texture2D(bloom,q).rgb*.05;
     c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
-    c*=exposure*(1.-.5*smoothstep(.22,1.05,r));
+    // Part of the way only: a dark room stays a dark room.
+    float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
+    c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r));
 
     // Losing blood: colour goes first, then the sides.
     float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
@@ -119,6 +144,9 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
 
   return {
     target: scene,
+    /** The next picture is a new place: the eye is used to it at once. */
+    blink() { fresh = true },
+    seen: () => seen[odd]!,
     get samples() { return scene.samples },
     /** scale: how much of the canvas' own sharpness the scene is drawn with. */
     resize(scale: number, quality: 'high' | 'low') {
@@ -131,7 +159,8 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       end.uniforms.pixel!.value.set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
     },
-    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number) {
+    /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
+    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number) {
       renderer.setRenderTarget(scene); renderer.render(world, camera)
       const auto = renderer.shadowMap.autoUpdate
       renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
@@ -144,7 +173,15 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
         up.uniforms.map!.value = from.texture; up.uniforms.base!.value = downs[i]!.texture; up.uniforms.pixel!.value.set(1 / from.width, 1 / from.height)
         draw(up, ups[i]!); from = ups[i]!
       }
+      // A fresh eye looks once, in the pause too. After a graphics reset the pause is on, what it was used to is lost, and
+      // without this look the picture would be a dark one until the game goes on.
+      if (fresh || watched > 0) {
+        draw(measure, meter)
+        adapt.uniforms.last!.value = seen[odd]!.texture; adapt.uniforms.k!.value = fresh ? 1 : 1 - Math.exp(-watched * 0.9); odd = 1 - odd; fresh = false
+        draw(adapt, seen[odd]!)
+      }
       const e = end.uniforms
+      e.seen!.value = seen[odd]!.texture
       e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt
       e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount
       draw(end, null)
