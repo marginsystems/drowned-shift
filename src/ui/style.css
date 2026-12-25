@@ -85,11 +85,32 @@
 .gun.loading .strip{opacity:.35}.wheels{position:relative}.wheels:after{content:"";position:absolute;left:3px;bottom:3px;height:3px;width:calc(var(--load,0%) - 6px);background:var(--bone);opacity:0}.gun.loading .wheels:after{opacity:1}
 .other{display:flex;align-items:center;gap:.45em;color:var(--dim);visibility:hidden}.other.on{visibility:visible}.other kbd{font-size:.8em}
 
+/* A small window: health gives way to the prompt, and the panel under the gauge is wide and low. */
+@media(max-width:900px){.tin{--one:2.4em}.prompt{font-size:1em;width:max-content;max-width:calc(100vw - 2*(var(--left) + 12em));white-space:normal}.prompt .what{line-height:1.2}.prompt :is(.price,em){white-space:nowrap}}@media(max-height:560px){.special{width:max-content;max-width:17em}}
+/* A narrow one with a mouse: whatever is said stands above health and gun, not between them. */
+@media(max-width:600px){.hud:not(.thumbs) :is(.prompt,.help){bottom:calc(var(--bottom) + 9.5em);max-width:calc(100vw - 2*var(--left))}.hud:not(.thumbs) .help{width:max-content}}
+
 .finds{position:absolute;left:50%;top:max(1.6em,env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:.6em}
 .tag{display:none;align-items:center;gap:.5em;position:relative;padding:.4em .8em .5em .6em;background:#071013b0;border-radius:.3em;overflow:hidden}.tag.on{display:flex}.tag svg{width:1.4em;height:1.4em;color:var(--brass)}.tag b{min-width:2.2em;text-align:right}
 .tag:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--left,100%);background:var(--brass)}.tag.soon b{color:var(--red)}.tag.soon:after{background:var(--red)}
 .news{position:absolute;left:50%;top:21%;transform:translate(-50%,-.5em);display:grid;justify-items:center;text-align:center;opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}.news.on{opacity:1;transform:translate(-50%,0)}
 .news b{font:400 1.9em/1.1 Crate,serif}.news span{font-size:1.1em}
+
+/* What has gone is gone for a screen reader too. The box itself stays, or it would not read out what comes next. */
+.news:not(.on)>*{visibility:hidden;transition:visibility 0s .25s}.call:not(.on)>*{visibility:hidden;transition:visibility 0s .7s}.help:not(.on)>*{visibility:hidden;transition:visibility 0s .3s}
+/* A tide comes in or was held. The letters stand twice, and the lower half of the second ones is seen through a window that moves the other way: so the water needs no clipping, only transforms. */
+.call{--call:min(7.4vw,11.5vh);position:absolute;left:50%;top:15%;transform:translateX(-50%);display:grid;justify-items:center;gap:.5em;text-align:center;white-space:nowrap;opacity:0;transition:opacity .7s}.call.on{opacity:1;transition-duration:.3s}
+.big{position:relative;font:400 var(--call)/1.06 Tin,Impact,sans-serif;letter-spacing:-.02em;text-shadow:0 0 3px #000,0 0 3px #000,0 0 .07em #000d,0 .03em .3em #000b}
+.word span+span:empty{display:none}
+.lo{position:absolute;inset:0;overflow:hidden;color:#6fb0a8;text-shadow:0 0 2px #000,0 0 2px #000;transform:translateY(46%)}.lo .word{height:100%;transform:translateY(-46%)}
+.top{position:absolute;inset:0 -.35em;transform:translateY(46%)}.top:before{content:"";position:absolute;inset:0 0 auto;height:max(2px,.03em);background:linear-gradient(90deg,#a9d6cd00,#a9d6cd 14% 86%,#a9d6cd00)}
+.call.held :is(.lo,.top){transform:translateY(95%)}.call.held .lo .word{transform:translateY(-95%)}
+.call.on .big{animation:push 4.4s linear both}.call.on :is(.lo,.top){animation:flood 1.7s .1s cubic-bezier(.3,.1,.2,1) both}.call.on .lo .word{animation:stay 1.7s .1s cubic-bezier(.3,.1,.2,1) both}
+.call.on.held :is(.lo,.top){animation-name:ebb}.call.on.held .lo .word{animation-name:keep}
+@keyframes push{from{transform:scale(.96)}to{transform:scale(1.03)}}
+@keyframes flood{from{transform:translateY(95%)}}@keyframes stay{from{transform:translateY(-95%)}}
+@keyframes ebb{from{transform:translateY(46%)}}@keyframes keep{from{transform:translateY(-46%)}}
+.more{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:0 .6em;font-size:1.3em}.more b{font:400 1.2em/1.1 Crate,serif;color:var(--foam)}.more b:empty{display:none}
 
 .help{position:absolute;left:50%;bottom:5.5%;transform:translate(-50%,.5em);max-width:min(40em,86vw);padding:.5em .95em;border-radius:.3em;background:#071013c7;font-size:1.12em;line-height:1.7;text-align:center;opacity:0;transition:opacity .3s,transform .3s}.help.on{opacity:1;transform:translate(-50%,0)}
 .help kbd{height:1.5em;min-width:1.5em;margin:0 .18em;vertical-align:.02em;font-size:.95em}.help.done{color:var(--foam)}
@@ -114,7 +135,7 @@
 .thumbs .gun{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .gun .name{font-size:1.1em}.thumbs .wheel{font-size:1.9em}.thumbs .other{display:none}.thumbs .spare{padding:0}
 .thumbs .prompt{bottom:max(14px,env(safe-area-inset-bottom));font-size:1em}#ui .thumbs .prompt kbd{display:none}/* Between the stick and the buttons. A long one breaks. */
 .thumbs .prompt{padding-left:.85em;width:max-content;max-width:calc(100vw - 2*(var(--safe) + 164*var(--t)));white-space:normal}.thumbs .prompt .what{line-height:1.2}.thumbs .prompt :is(.price,em){white-space:nowrap}#ui .thumbs .prompt.hold>svg{display:block;flex:none;width:1.4em;height:1.4em}.thumbs .prompt.hold .long{padding:0}#ui .thumbs .prompt.broke :is(.long,.long~svg){display:none}
-.thumbs .finds{top:max(8px,env(safe-area-inset-top))}.thumbs .news{top:26%}.thumbs .news b{font-size:1.5em}
+.thumbs .finds{top:max(8px,env(safe-area-inset-top))}.thumbs .news{top:26%}.thumbs .news b{font-size:1.5em}.thumbs .call{--call:min(6.4vw,11vh);top:calc(max(10px,env(safe-area-inset-top)) + 50px);gap:.3em}.thumbs .more{font-size:1.15em}
 .thumbs .help{top:46px;bottom:auto;max-width:min(21em,34vw);font-size:1em;line-height:1.35;padding:.4em .7em}
 .thumbs .slot{top:100px;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .slot .card{font-size:.8em}.thumbs .slot .row:not(.last):not(:has(+.last)){display:none}
 /* Held upright: health at the top, the gun under the pause button, then a find, and under it whatever is said, one thing at a time beside the tide staff. The prompt stands above the buttons. */
@@ -123,6 +144,7 @@
   .thumbs .gun{top:calc(max(10px,env(safe-area-inset-top)) + 50px);right:var(--right)}.thumbs .staff{top:calc(max(10px,env(safe-area-inset-top)) + 86px)}.thumbs .staff.slack .float span{display:none}
   .thumbs .finds{top:calc(max(10px,env(safe-area-inset-top)) + 112px);left:auto;right:var(--right);transform:none}.thumbs .slot{display:none}
   .thumbs :is(.help,.news){top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 6em);right:var(--right);max-width:none;transform:none}.thumbs .news.on~.help{opacity:0}
+  .thumbs .call{--call:min(12vw,4.4vh);top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 5.4em);right:var(--right);transform:none;white-space:normal}.thumbs .more{font-size:1em}.thumbs .call .word span+span{display:block}.thumbs .call .word span+span:empty{display:none}
   .thumbs .prompt{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 200*var(--t));max-width:calc(100vw - 24px)}
 }
 

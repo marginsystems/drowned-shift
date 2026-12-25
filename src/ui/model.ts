@@ -13,6 +13,8 @@ export interface Result extends Tale { scrip: number; seconds: number; streak: n
 
 export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
 export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4, NO_LIFE = 0.32
+/** The announcement of a tide: how long it stands, how much longer with something to read, and how long after the last kill it comes. */
+export const CALL = { life: 2.8, read: 0.8, after: 0.8 } as const
 /** Scrip that comes within this time is one number that grows. Shorter, and a fast gun writes its numbers on top of each other: they need this long to drift clear. */
 export const TOGETHER = 0.6
 /** Is the magazine nearly empty: a quarter of its rounds or fewer, or the last one? Never while it is full, as a gun that holds a single round is with that one. */
@@ -53,6 +55,8 @@ export function createModel(ctx: Ctx) {
     mark: 'hit' as MarkKind, markAge: GONE,
     news: '', newsMore: '', newsAge: GONE,
     cardAge: GONE,
+    /** A tide has come in or was held: "Tide 7" and "held", and below it what goes with that. */
+    call: '', callTail: '', callHead: '', callMore: '', callAge: GONE, callLife: 0,
   }
   const arcs: Arc[] = Array.from({ length: 4 }, () => ({ age: GONE, x: 0, z: 0, bearing: 0, hard: 0 }))
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
@@ -60,9 +64,12 @@ export function createModel(ctx: Ctx) {
   let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
   let nextGain = 0, version = 0, told = '', planks = 0, learned: Habit | null = null
   let result: Result | null = null
+  /** The announcement that is due, in how many seconds, whether one stands, and the headlines that wait for its end. */
+  let next: 'in' | 'held' | null = null, due = 0, calling = false
+  const waiting: { head: string; more: string; seconds: number }[] = []
 
   function clear() {
-    hud.markAge = hud.newsAge = hud.cardAge = hud.noAge = GONE; hud.news = hud.newsMore = ''
+    hud.markAge = hud.newsAge = hud.cardAge = hud.noAge = hud.callAge = GONE; hud.news = hud.newsMore = hud.call = hud.callTail = hud.callHead = hud.callMore = ''; next = null; calling = false; waiting.length = 0
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
     rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = planks = 0
@@ -74,7 +81,24 @@ export function createModel(ctx: Ctx) {
     hud.mark = kind; hud.markAge = 0
   }
   /** A headline. It stands for NEWS_LIFE, or for so many seconds. */
-  function news(head: string, more: string, seconds = NEWS_LIFE) { hud.news = head; hud.newsMore = more; hud.newsAge = NEWS_LIFE - seconds }
+  function news(head: string, more: string, seconds = NEWS_LIFE) {
+    // It stands where a tide is announced, so it waits for that, and for those that wait already.
+    if (next || calling || waiting.length) { waiting.push({ head, more, seconds }); return }
+    say(head, more, seconds)
+  }
+  function say(head: string, more: string, seconds: number) {
+    hud.news = head; hud.newsMore = more; hud.newsAge = NEWS_LIFE - seconds
+  }
+  function call(what: 'in' | 'held') {
+    next = null; calling = true
+    // A headline that has only just come is said again afterwards.
+    if (hud.newsAge < NEWS_LIFE - 2) waiting.unshift({ head: hud.news, more: hud.newsMore, seconds: NEWS_LIFE })
+    hud.newsAge = GONE
+    const held = what === 'held', special = hud.specialMore !== ''; if (special) told = hud.specialMore
+    hud.call = 'Tide ' + (held ? seenTide : hud.tide); hud.callTail = held ? 'held' : ''; hud.callHead = special ? hud.special : ''
+    hud.callMore = special ? hud.specialMore : held ? hud.slack ? `Slack water for ${Math.round(slackFor)} seconds` : '' : hud.left ? `${hud.left} ${hud.left === 1 ? 'is' : 'are'} coming in` : ''
+    hud.callAge = 0; hud.callLife = CALL.life + (special ? CALL.read : 0)
+  }
   function gain(amount: number) {
     if (!amount) return
     for (const g of gains) if (g.age < TOGETHER && Math.sign(g.amount) === Math.sign(amount)) { g.amount += amount; return }
@@ -125,12 +149,12 @@ export function createModel(ctx: Ctx) {
     const open = rows.length && rows[rows.length - 1].out === null ? rows[rows.length - 1] : null
     const kills = Math.max(0, r.kills - killsBefore)
     if (open && open.kills !== kills) { open.kills = kills; version++ }
-    if (open && (!rising || open.tide !== r.tide)) { open.out = at; hud.cardAge = 0; version++ }
+    if (open && (!rising || open.tide !== r.tide)) { open.out = at; version++ }
     if (rising && (!seenRising || seenTide !== r.tide)) {
       killsBefore = r.kills; total = 0
-      rows.push({ tide: r.tide, in: at, out: null, kills: 0 }); hud.cardAge = 0; ends = null; version++
+      rows.push({ tide: r.tide, in: at, out: null, kills: 0 }); ends = null; version++; next = 'in'; due = 0; hud.cardAge = GONE
     }
-    if (!rising && seenRising) total = 0
+    if (!rising && seenRising) { total = 0; next = 'held'; due = CALL.after }
     seenRising = rising; seenTide = r.tide
   }
 
@@ -156,14 +180,17 @@ export function createModel(ctx: Ctx) {
     }
     const special = rules.special ? SPECIALS[rules.special] : undefined, habit = learned && !special ? HABITS[learned] : undefined
     hud.special = (special ?? habit)?.name ?? ''; hud.specialMore = (hud.rising ? special?.now : (special ?? habit)?.soon) ?? ''
-    // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge.
-    if (hud.specialMore !== told) { told = hud.specialMore; if (told) news(hud.special, told) }
     hud.over = result !== null
+    if (calling && hud.callAge >= hud.callLife) { calling = false; if (hud.callTail) hud.cardAge = 0 }
+    if (waiting.length && !next && !calling && hud.newsAge >= NEWS_LIFE) { const w = waiting.shift()!; say(w.head, w.more, w.seconds) }
+    // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge: with the tide it belongs to, or alone.
+    if (next && (due -= dt) <= 0) call(next)
+    else if (!next && hud.specialMore !== told) { told = hud.specialMore; if (told) news(hud.special, told) }
     const p = hud.down ? null : rules.prompt
     hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
     hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
 
-    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt; hud.noAge += dt
+    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt; hud.noAge += dt; hud.callAge += dt
     for (const a of arcs) { a.age += dt; if (a.age < ARC_LIFE) a.bearing = bearing(a.x, a.z, player.position.x, player.position.z, player.yaw) }
     for (const g of gains) g.age += dt
   }

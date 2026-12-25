@@ -23,6 +23,8 @@ Your time card is punched for every tide. It is also your result.
 
 <p align="center"><img src="docs/pictures/board.jpg" width="49%" alt="A pump gun hangs in its painted outline on a wooden tool board, with a brass price tag. Below it stands: Sign out the Gullscare, 700"> <img src="docs/pictures/card.jpg" width="49%" alt="The end of a run: the word Drowned under water, and a time card with a punch for every tide"></p>
 
+<p align="center"><img src="docs/pictures/tide.jpg" alt="Two moments: water rises through the words Tide 1 while a plank is nailed up, and it has run off below Tide 2 held"></p>
+
 ## Controls
 
 | Action | Keyboard and mouse | Gamepad | Touch |

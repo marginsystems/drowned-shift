@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
-import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
+import { ARC_LIFE, CALL, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
 import { clock, length, money, tell, type Tale } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
@@ -17,6 +17,9 @@ function game() {
   }
 }
 const gains = (m: ReturnType<typeof createModel>) => m.gains.filter(g => g.age < GAIN_LIFE).map(g => g.amount).sort((a, b) => a - b)
+/** The announcement that stands now, and the headline that does. */
+const said = (h: ReturnType<typeof createModel>['hud']) => h.callAge < h.callLife ? [h.call, h.callTail, h.callHead, h.callMore].filter(Boolean).join(' | ') : ''
+const news = (h: ReturnType<typeof createModel>['hud']) => h.newsAge < NEWS_LIFE ? h.news : ''
 const arcs = (m: ReturnType<typeof createModel>) => m.arcs.filter(a => a.age < ARC_LIFE)
 
 describe('aim', () => {
@@ -113,8 +116,45 @@ describe('tides', () => {
   it('warns of a special tide before it comes, and says so while it lasts', () => {
     const g = game(); g.rules.special = 'rush'; g.run(DT); expect(g.hud.specialMore).toContain('next'); expect([g.hud.news, g.hud.newsAge < 0.1]).toEqual(['Spring tide', true])
     g.run(5); expect(g.hud.newsAge).toBeGreaterThan(4)
-    g.rise(5, 12); g.run(DT); expect(g.hud.specialMore).not.toContain('next'); expect(g.hud.special).toBe('Spring tide'); expect(g.hud.newsAge).toBeLessThan(0.1)
+    g.rise(5, 12); g.run(DT); expect(g.hud.specialMore).not.toContain('next'); expect(g.hud.special).toBe('Spring tide'); expect([said(g.hud), news(g.hud)]).toEqual(['Tide 5 | Spring tide | Fewer, and fast', ''])
     g.clear(); g.rules.special = null; g.run(DT); expect(g.hud.special + g.hud.specialMore).toBe('')
+  })
+  it('announces a tide that comes in and one that was held, once each, and nothing at the start of a run', () => {
+    const g = game(), heard: string[] = []; let last = ''
+    const run = (seconds: number) => { for (let i = 0; i < Math.round(seconds / DT); i++) { g.run(DT); const now = said(g.hud); if (now !== last && now) heard.push(now); last = now } }
+    run(9); expect(heard).toEqual([])
+    g.rise(1, 10); run(DT); expect(heard).toEqual(['Tide 1 | 10 are coming in']); run(40); g.rules.left = 1; run(5); g.clear(12); run(CALL.after - 0.1); expect(heard).toHaveLength(1); run(11)
+    g.rise(2, 1, false); run(20); g.rules.special = 'fog'; g.clear(20); run(20); g.rise(3, 9); run(20); g.rules.special = null; g.clear(null); run(12)
+    expect(heard).toEqual(['Tide 1 | 10 are coming in', 'Tide 1 | held | Slack water for 12 seconds', 'Tide 2 | 1 is coming in', 'Tide 2 | held | Fog | It comes with the next tide', 'Tide 3 | Fog | You see less far', 'Tide 3 | held'])
+  })
+  it('lets a headline wait until the tide is announced, and shows the card after one that was held', () => {
+    const g = game(), find = () => g.bus.emit('pickup:take', { id: 1, pickup: 'fullcrate', at: at() }); g.rise(1, 10); g.run(20); expect(g.hud.cardAge).toBeGreaterThan(CARD_LIFE)
+    // Taken in the pause before it, and while it stands: never two in one place.
+    for (const when of [0.3, CALL.after + 1]) {
+      g.clear(); for (let t = 0; t < CALL.after + CALL.life - 0.1; t += DT) { if (Math.abs(t - when) < DT / 2) find(); g.run(DT); expect([news(g.hud), g.hud.cardAge > CARD_LIFE]).toEqual(['', true]) }
+      g.run(0.2); expect([said(g.hud), news(g.hud)]).toEqual(['', 'Full Crate']); expect(g.hud.cardAge).toBeLessThan(0.3); g.run(9); g.rise(g.rules.tide + 1, 10); g.run(9)
+    }
+    // One that has just come is said again, one that was read is not.
+    for (const [read, again] of [[0.4, 'Full Crate'], [2, '']] as const) { find(); g.run(read); g.rise(g.rules.tide + 1, 10); g.run(DT); expect([said(g.hud) !== '', news(g.hud)]).toEqual([true, '']); g.run(CALL.life + 0.1); expect(news(g.hud)).toBe(again); g.run(5); g.clear(); g.run(12) }
+  })
+  it('takes the card away when the next tide comes before it was read', () => {
+    const g = game(); g.rise(12, 10); g.run(20); g.bus.emit('tide:clear', { tide: 12, slack: 7, learned: 'rest' }); g.clear(null); g.run(6.9); expect(g.hud.cardAge).toBeLessThan(CARD_LIFE)
+    g.rise(13, 10); g.run(DT); expect([said(g.hud), g.hud.cardAge > CARD_LIFE]).toEqual(['Tide 13 | 10 are coming in', true])
+  })
+  it('loses no headline that has to wait, and says them one after the other', () => {
+    const g = game(), heard: string[] = [], run = (seconds: number) => { for (let i = 0; i < Math.round(seconds / DT); i++) { g.run(DT); const now = news(g.hud); if (now && now !== heard.at(-1)) heard.push(now) } }
+    const take = (pickup: 'fullcrate' | 'boards') => g.bus.emit('pickup:take', { id: 1, pickup, at: at() })
+    g.rise(1, 10); run(20); take('fullcrate'); run(0.2); g.clear(20); run(CALL.after + 0.5); expect(said(g.hud)).not.toBe('')
+    g.bus.emit('crate', { stage: 'move', at: at(9) }); run(0.5); take('boards'); run(CALL.life); expect(news(g.hud)).toBe('Full Crate')
+    // One that comes while others wait takes its turn.
+    g.bus.emit('perk', { perk: 'sealegs', owned: true }); run(4 * NEWS_LIFE + 0.5); expect(heard).toEqual(['Full Crate', 'The crane rolls on', 'Fresh Boards', 'Sea Legs']); expect(news(g.hud)).toBe('')
+  })
+  it('takes nothing of an announcement into the next run', () => {
+    for (const wait of [0.2, CALL.after + 0.5]) {
+      const g = game(); g.rise(1, 10); g.run(20); g.clear(); g.run(wait); g.bus.emit('pickup:take', { id: 1, pickup: 'boards', at: at() })
+      Object.assign(g.rules, { tide: 0, phase: 'slack', left: 0 }); g.bus.emit('run:start', { seed: 2 }); for (let i = 0; i < 300; i++) { g.run(DT); expect(said(g.hud) + news(g.hud)).toBe('') }
+      expect(g.hud.cardAge).toBeGreaterThan(CARD_LIFE)
+    }
   })
   it('lets the water fall with what is left, without the event too', () => {
     for (const say of [true, false]) { const g = game(); g.rise(3, 20, say); g.run(DT); expect(g.hud.level).toBe(1); g.rules.left = 5; g.run(DT); expect(g.hud.level).toBe(0.25) }
@@ -180,13 +220,13 @@ describe('any order', () => {
     for (const reason of ['owned', 'scrip', 'busy'] as const) { g.bus.emit('buy:refused', { reason, at: at() }); g.run(DT); expect([reason, g.hud.noAge < NO_LIFE, g.hud.noScrip]).toEqual([reason, true, reason === 'scrip']) }
     g.bus.emit('buy:refused', { reason: 'scrip', at: at() }); g.bus.emit('run:start', { seed: 2 }); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE)
   })
-  it('tells what the drowned have learned for as long as slack water lasts, and once as a headline', () => {
+  it('tells what the drowned have learned for as long as slack water lasts, and once with the tide that was held', () => {
     const g = game(), told = new Set<string>()
     for (const [n, learned] of (['planks', 'sides', 'low', 'rest'] as const).entries()) {
       g.rise(10 + n, 5); g.run(DT); expect(g.hud.special + g.hud.specialMore).toBe('')
-      g.rules.phase = 'slack'; g.rules.left = 0; g.bus.emit('tide:clear', { tide: 10 + n, slack: 12, learned }); g.run(DT)
-      expect(g.hud.special).not.toBe(''); expect([g.hud.news, g.hud.newsMore, g.hud.newsAge < 0.1]).toEqual([g.hud.special, g.hud.specialMore, true]); told.add(g.hud.specialMore)
-      g.run(8); expect(g.hud.special).toBe(g.hud.news); expect(g.hud.newsAge).toBeGreaterThan(7)
+      g.rules.phase = 'slack'; g.rules.left = 0; g.bus.emit('tide:clear', { tide: 10 + n, slack: 12, learned }); g.run(CALL.after + 0.1)
+      expect(g.hud.special).not.toBe(''); expect(said(g.hud)).toBe(`Tide ${10 + n} | held | ${g.hud.special} | ${g.hud.specialMore}`); told.add(g.hud.specialMore)
+      g.run(8); expect(g.hud.special).toBe(g.hud.callHead); expect([said(g.hud), news(g.hud)]).toEqual(['', ''])
     }
     expect(told.size).toBe(4); g.bus.emit('run:start', { seed: 2 }); g.run(DT); expect(g.hud.special + g.hud.specialMore + g.hud.news).toBe('')
   })

@@ -70,23 +70,30 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const finds = el('div', 'finds'), findView = FIND_ORDER.map(id => { const secs = el('b'), n = el('div', 'tag', svg(ICONS[id]), el('span', '', FINDS[id].name), secs); finds.append(n); return { id, on: toggler(n, 'on'), set: counter(secs, v => v + ' s'), part: styler(n, '--left', 0.005, percent), most: 0, soon: toggler(n, 'soon') } })
   const newsHead = el('b'), newsMore = el('span'), news = el('div', 'news', newsHead, newsMore), setNews = writer(newsHead), setMore = writer(newsMore), newsOn = toggler(news, 'on')
   news.setAttribute('role', 'status')
+  // A tide comes in, or was held: its number in the letters of the title, and the water rises through them or runs off.
+  const words = [0, 1].map(() => { const word = el('span'), tail = el('span'); return { word: writer(word), tail: writer(tail), line: el('div', 'word', word, ' ', tail) } })
+  const wet = el('div', 'lo', words[1].line), callHead = el('b'), callMore = el('span'), call = el('div', 'call', el('div', 'big', words[0].line, wet, el('div', 'top')), el('div', 'more', callHead, callMore))
+  const callOn = toggler(call, 'on'), callHeld = toggler(call, 'held'), setCallHead = writer(callHead), setCallMore = writer(callMore)
+  call.setAttribute('role', 'status'); wet.setAttribute('aria-hidden', 'true')
   const card = createCard(5), cardBox = el('div', 'slot', card.root), cardOn = toggler(cardBox, 'on'); let drawn = -1
 
   // One line of help. {R} in it is a key.
-  const help = el('div', 'help'), helpOn = toggler(help, 'on'), helpDone = toggler(help, 'done'); let said = ''
+  const helpLine = el('span'), help = el('div', 'help', helpLine), helpOn = toggler(help, 'on'), helpDone = toggler(help, 'done'); let said = ''
   help.setAttribute('role', 'status')
   function teach(line: string) {
     helpOn(line !== ''); helpDone(teacher.done)
     if (!line || line === said) return
-    said = line; help.replaceChildren(...line.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? el('kbd', '', t.slice(1, -1)) : t))
+    said = line; helpLine.replaceChildren(...line.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? el('kbd', '', t.slice(1, -1)) : t))
   }
 
-  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, help, cardBox)
+  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, call, help, cardBox)
 
   const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
   function draw(dt: number) {
-    gone(hud.over); thumbs(ctx.input.device === 'touch'); teach(hud.down ? '' : teacher.line)
+    const touch = ctx.input.device === 'touch', calls = hud.callAge < hud.callLife
+    // With thumbs a tide is announced where the help stands.
+    gone(hud.over); thumbs(touch); teach(hud.down || touch && calls ? '' : teacher.line)
     // Aim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
     setCross(hud.down ? 0 : hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
@@ -133,6 +140,8 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     }
     if (hud.newsAge < NEWS_LIFE) { setNews(hud.news); setMore(hud.newsMore) }
     newsOn(hud.newsAge < NEWS_LIFE)
+    if (calls) { for (const w of words) { w.word(hud.call); w.tail(hud.callTail) } setCallHead(hud.callHead); setCallMore(hud.callMore); callHeld(hud.callTail !== '') }
+    callOn(calls)
     cardOn(hud.cardAge < CARD_LIFE)
     if (drawn !== model.version && hud.cardAge < CARD_LIFE) { drawn = model.version; card.draw(model.rows) }
   }
