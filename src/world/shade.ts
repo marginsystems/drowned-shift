@@ -180,7 +180,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, t)
     t = swap('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vTint.rgb * 2.0 * vData.w * wGlow * wLamp;', t)
     t = swap('#include <lights_fragment_begin>', /* glsl */`
-	vec3 wA = vLa.a > 0.5 ? vLa.rgb : texture(wMapA, vLm).rgb, wB = vLb.a > 0.5 ? vLb.rgb : texture(wMapB, vLm).rgb;
+	// The light at the corners is stored as bytes, 0 to 1. On a sliver that the floor of the mirror cuts it was measured at 48, and the cube of that burns streaks into the puddles.
+	vec3 wA = vLa.a > 0.5 ? clamp(vLa.rgb, 0.0, 1.0) : texture(wMapA, vLm).rgb, wB = vLb.a > 0.5 ? clamp(vLb.rgb, 0.0, 1.0) : texture(wMapB, vLm).rgb;
 	wA = wA * wA * wA * wReachA * PI * (1.0 + wFlash * 5.0); wB = wB * wB * wB * wReachB * PI * wLamp;
 	vec3 wN = inverseTransformDirection(normal, viewMatrix);
 	${high() ? /* glsl */`{ // Which way the light comes from, so that the relief shows in it.
