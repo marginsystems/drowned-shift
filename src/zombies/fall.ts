@@ -3,7 +3,7 @@
 // lets go. When it lies still it costs nothing. Plain arrays, no allocation while it runs.
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
-import { B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
+import { arc, B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
 
 const P = { pelvis: 0, chest: 1, neck: 2, top: 3, armL: 4, foreL: 5, handL: 6, armR: 7, foreR: 8, handR: 9, thighL: 10, calfL: 11, footL: 12, toeL: 13, thighR: 14, calfR: 15, footR: 16, toeR: 17 } as const
 export const POINTS = 18
@@ -27,6 +27,8 @@ const V = new THREE.Vector3(), D = new THREE.Vector3(), q0 = new Float32Array(4)
 
 export class Fall {
   x = new Float32Array(POINTS * 3); o = new Float32Array(POINTS * 3); floor = new Float32Array(POINTS); offs = new Float32Array(BONES * 4)
+  /** The turns of the step before, once there is one. */
+  was = new Float32Array(BONES * 4); goes = false
   on = false; still = 0; time = 0; asleep = false; limp = 0.6; tick = 0; size = 1
   /** The last place of the chest that was not in a wall. */
   air = new Float32Array(3)
@@ -36,14 +38,14 @@ export class Fall {
   pin: THREE.Vector3 | null = null
 }
 /** Lengths of the links and the frames of hips and chest in the bind pose, for each body once. */
-interface Build { rest: Float32Array; len: Float32Array; low: Float32Array; high: Float32Array; hips: Float32Array; ribs: Float32Array }
+interface Build { rest: Float32Array; bones: ArrayLike<number>; len: Float32Array; low: Float32Array; high: Float32Array; hips: Float32Array; ribs: Float32Array }
 const builds = new WeakMap<Body, Build>()
 function buildOf(body: Body): Build {
   let b = builds.get(body); if (b) return b
   const rest = new Float32Array(POINTS * 3); BONE.forEach((bone, i) => { for (let k = 0; k < 3; k++) rest[i * 3 + k] = bone < 0 ? body.top[k] : body.rest[bone * 3 + k] })
   const far = (a: number, c: number) => long(rest[a * 3] - rest[c * 3], rest[a * 3 + 1] - rest[c * 3 + 1], rest[a * 3 + 2] - rest[c * 3 + 2])
   const len = Float32Array.from(LINKS, ([a, c, , , via]) => via === undefined ? far(a, c) : far(a, via) + far(via, c))
-  b = { rest, len, low: Float32Array.from(LINKS, (l, i) => l[2] * len[i]), high: Float32Array.from(LINKS, (l, i) => l[3] * len[i]), hips: new Float32Array(4), ribs: new Float32Array(4) }
+  b = { rest, bones: body.rest, len, low: Float32Array.from(LINKS, (l, i) => l[2] * len[i]), high: Float32Array.from(LINKS, (l, i) => l[3] * len[i]), hips: new Float32Array(4), ribs: new Float32Array(4) }
   frame(rest, P.thighL, P.thighR, -1, P.chest, b.hips); frame(rest, P.armL, P.armR, P.chest, P.neck, b.ribs); builds.set(body, b); return b
 }
 /** Turn whose X runs from r to l and whose Y goes from `from` (or the middle of both, for -1) towards `to`. */
@@ -59,8 +61,27 @@ function frame(x: Float32Array, l: number, r: number, from: number, to: number, 
 function swing(build: Build, x: Float32Array, a: number, b: number, from: Float32Array, i: number, out: Float32Array, o: number) {
   const r = build.rest; a *= 3; b *= 3; rotate(from, i, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2], v0, 0); let n = 1 / (long(v0[0], v0[1], v0[2]) || 1); const ax = v0[0] * n, ay = v0[1] * n, az = v0[2] * n
   let bx = x[b] - x[a], by = x[b + 1] - x[a + 1], bz = x[b + 2] - x[a + 2]; n = 1 / (long(bx, by, bz) || 1); bx *= n; by *= n; bz *= n
-  const w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-4) { q1[0] = 1; q1[1] = q1[2] = q1[3] = 0 } else { const X = ay * bz - az * by, Y = az * bx - ax * bz, Z = ax * by - ay * bx, k = 1 / Math.sqrt(X * X + Y * Y + Z * Z + w * w); q1[0] = X * k; q1[1] = Y * k; q1[2] = Z * k; q1[3] = w * k }
+  // Folded all the way it takes half a turn, about something square to the limb: about any other axis it ends up on the wrong side.
+  const w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-10) { const flat = Math.abs(ax) < 0.7, k = 1 / (flat ? long(ay, az) : long(ax, ay)); q1[0] = flat ? 0 : ay * k; q1[1] = flat ? az * k : -ax * k; q1[2] = flat ? -ay * k : 0; q1[3] = 0 } else { const X = ay * bz - az * by, Y = az * bx - ax * bz, Z = ax * by - ay * bx, k = 1 / Math.sqrt(X * X + Y * Y + Z * Z + w * w); q1[0] = X * k; q1[1] = Y * k; q1[2] = Z * k; q1[3] = w * k }
   mul(q1, 0, from, i, out, o)
+}
+
+/** How far a limb may turn about itself in one step, in radians. */
+const SPIN = 0.2
+/** An arm or a leg goes with its points and keeps its own turn about itself: swing() finds that turn anew in each step, and for a limb folded back on its parent the
+ *  answer springs round by up to half a circle. So it goes on from the step before, and comes round to that answer little by little. */
+function carry(f: Fall, build: Build, wq: Float32Array, b: number) {
+  const i = b * 4, c = b * 3, was = f.was
+  if (f.goes) {
+    const r = build.bones, x = r[c + 3] - r[c], y = r[c + 4] - r[c + 1], z = r[c + 5] - r[c + 2], n = 1 / (long(x, y, z) || 1); rotate(was, i, x * n, y * n, z * n, v0, 0); rotate(wq, i, x * n, y * n, z * n, v1, 0)
+    arc(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], q1, 0); mul(q1, 0, was, i, q0, 0); const by = 2 * Math.acos(Math.min(1, Math.abs(q0[0] * wq[i] + q0[1] * wq[i + 1] + q0[2] * wq[i + 2] + q0[3] * wq[i + 3])))
+    if (by > SPIN) toward(q0, wq, i, SPIN / by, by / 2)
+  }
+  was[i] = wq[i]; was[i + 1] = wq[i + 1]; was[i + 2] = wq[i + 2]; was[i + 3] = wq[i + 3]
+}
+/** From a towards q (at i), that share of the way, evenly by the angle. half: half of the angle between them. Into q. */
+function toward(a: Float32Array, q: Float32Array, i: number, share: number, half: number) {
+  const s = 1 / Math.sin(half), k = Math.sin(half * (1 - share)) * s, m = Math.sin(half * share) * s * (a[0] * q[i] + a[1] * q[i + 1] + a[2] * q[i + 2] + a[3] * q[i + 3] < 0 ? -1 : 1); for (let j = 0; j < 4; j++) q[i + j] = a[j] * k + q[i + j] * m
 }
 
 /** Points to bones. offs: what the points cannot tell, like the twist of an arm. Kept from the moment of the start. */
@@ -74,15 +95,15 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
   for (let s = 0; s < 2; s++) {
     const clav = s ? B.clavR : B.clavL, a = s ? P.armR : P.armL, t = s ? P.thighR : P.thighL, arm = clav + 1, thigh = s ? B.thighR : B.thighL
     wq.copyWithin(clav * 4, B.spine3 * 4, B.spine3 * 4 + 4); mul(wq, clav * 4, off, clav * 4, wq, clav * 4)
-    swing(build, x, a, a + 1, wq, B.spine3 * 4, wq, arm * 4); mul(wq, arm * 4, off, arm * 4, wq, arm * 4); swing(build, x, a + 1, a + 2, wq, arm * 4, wq, arm * 4 + 4); mul(wq, (arm + 1) * 4, off, (arm + 1) * 4, wq, (arm + 1) * 4); wq.copyWithin(arm * 4 + 8, arm * 4 + 4, arm * 4 + 8); mul(wq, (arm + 2) * 4, off, (arm + 2) * 4, wq, (arm + 2) * 4)
-    swing(build, x, t, t + 1, wq, B.pelvis * 4, wq, thigh * 4); mul(wq, thigh * 4, off, thigh * 4, wq, thigh * 4); swing(build, x, t + 1, t + 2, wq, thigh * 4, wq, thigh * 4 + 4); mul(wq, (thigh + 1) * 4, off, (thigh + 1) * 4, wq, (thigh + 1) * 4); swing(build, x, t + 2, t + 3, wq, thigh * 4 + 4, wq, thigh * 4 + 8); mul(wq, (thigh + 2) * 4, off, (thigh + 2) * 4, wq, (thigh + 2) * 4); wq.copyWithin(thigh * 4 + 12, thigh * 4 + 8, thigh * 4 + 12); mul(wq, (thigh + 3) * 4, off, (thigh + 3) * 4, wq, (thigh + 3) * 4)
+    swing(build, x, a, a + 1, wq, B.spine3 * 4, wq, arm * 4); mul(wq, arm * 4, off, arm * 4, wq, arm * 4); carry(f, build, wq, arm); swing(build, x, a + 1, a + 2, wq, arm * 4, wq, arm * 4 + 4); mul(wq, (arm + 1) * 4, off, (arm + 1) * 4, wq, (arm + 1) * 4); carry(f, build, wq, arm + 1); wq.copyWithin(arm * 4 + 8, arm * 4 + 4, arm * 4 + 8); mul(wq, (arm + 2) * 4, off, (arm + 2) * 4, wq, (arm + 2) * 4)
+    swing(build, x, t, t + 1, wq, B.pelvis * 4, wq, thigh * 4); mul(wq, thigh * 4, off, thigh * 4, wq, thigh * 4); carry(f, build, wq, thigh); swing(build, x, t + 1, t + 2, wq, thigh * 4, wq, thigh * 4 + 4); mul(wq, (thigh + 1) * 4, off, (thigh + 1) * 4, wq, (thigh + 1) * 4); carry(f, build, wq, thigh + 1); swing(build, x, t + 2, t + 3, wq, thigh * 4 + 4, wq, thigh * 4 + 8); mul(wq, (thigh + 2) * 4, off, (thigh + 2) * 4, wq, (thigh + 2) * 4); carry(f, build, wq, thigh + 2); wq.copyWithin(thigh * 4 + 12, thigh * 4 + 8, thigh * 4 + 12); mul(wq, (thigh + 3) * 4, off, (thigh + 3) * 4, wq, (thigh + 3) * 4)
   }
 }
 
 export interface Hurt { x: number; y: number; z: number; dx: number; dy: number; dz: number; push: number }
 /** From the pose that is shown (wq, wp) and the one a step before (pp), with the push of the blow. limp: seconds until the muscle has let go. */
 export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: Float32Array, pp: Float32Array, h: Hurt, limp: number, crown: ArrayLike<number>, stand: THREE.Vector3, dt: number) {
-  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
+  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.goes = false; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
   for (let i = 0; i < POINTS; i++) {
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
@@ -93,6 +114,7 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }
   // What the points say about each bone, next to what it was: the difference is the twist, and stays. Parents first.
   raw.set(wq); for (const b of ORDER) { turns(f, build, raw); conj(raw, b * 4, q0, 0); mul(q0, 0, wq, b * 4, f.offs, b * 4) }
+  f.was.set(wq); f.goes = true
 }
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
 
