@@ -1,0 +1,67 @@
+// Listens to four moments of the built game the way a person would. Run `npm run build` first, then:
+//   node tools/sound/listen.mjs [folder] [moment ...]     moments: quiet fight crane death
+// Each one is played through an offline card and written to a WAV. Then it says how loud it is and how high it peaks, how
+// the weight is spread from the lowest to the highest, what sticks out between 2 and 5 kHz and who makes it, and for each
+// bus how much of the time it is on can be heard over all the others.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { preview } from 'vite'
+import { average, loudest, truePeak, weigh } from '../../src/sound/measure.ts'
+import { launch, watch } from '../browser.mjs'
+import { Bands } from './bands.mjs'
+import { floats, wav } from './wav.mjs'
+
+const RATE = 48000, BUSES = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'], MOMENTS = { quiet: 60, fight: 60, crane: 24, death: 26 }
+const [folder = 'shots', ...asked] = process.argv.slice(2), names = asked.length ? asked : Object.keys(MOMENTS); for (const n of names) if (!MOMENTS[n]) { console.error(`no moment is called ${n}: ${Object.keys(MOMENTS).join(', ')}`); process.exit(1) }
+
+/** Runs in the page: plays one moment, and gives back what went to the ear and to each bus, and what was played when. */
+async function play([name, seconds, RATE, BUSES]) {
+  const s = __shift, c = s.ctx, card = new OfflineAudioContext(2 + BUSES.length, seconds * RATE, RATE), bot = { held: new Set(), tap: new Set(), yaw: 0, pitch: 0, move: { x: 0, y: 0 } }
+  s.hold(); s.start(1); const still = c.rules.step.bind(c.rules), hurt = c.player.hurt.bind(c.player), nobody = () => { c.rules.step = dt => { still(dt); for (const z of c.zombies.list) z.state = 'gone' } }
+  if (name === 'crane') { nobody(); s.run(16) } window.AudioContext = function () { return card }; c.sound.setVolume(1, .6, false); c.sound.wake(); while (!c.sound.bank.done) await new Promise(r => setTimeout(r, 100))
+  const all = card.createChannelMerger(2 + BUSES.length), { mixer, crowd } = c.sound, log = []; card.destination.channelInterpretation = 'discrete'; BUSES.forEach((id, i) => mixer.dip[id].connect(all, 0, 2 + i)); all.connect(card.destination)
+  const was = mixer.play.bind(mixer); mixer.play = (n, ...a) => { const x = was(n, ...a); if (x) log.push([+(card.currentTime + (a[3] ?? 0)).toFixed(3), n, x.bus]); return x }; const say = crowd.say.bind(crowd); crowd.say = (id, mood, ...a) => { log.push([+card.currentTime.toFixed(3), 'voice.' + mood, 'dead']); return say(id, mood, ...a) }
+  const p = c.player.position, to = (at, back = 1.5) => { p.set(at.position.x - Math.sin(at.yaw) * back, at.position.y, at.position.z - Math.cos(at.yaw) * back); c.player.yaw = at.yaw + Math.PI }; const use = on => { if (on) { bot.held.add('use'); bot.tap.add('use') } else bot.held.delete('use') }
+  let n = 0, tick = () => {}
+  // Nobody comes, and every quarter of the minute is spent in another room.
+  if (name === 'quiet') { c.rules.step = () => {}; const spots = ['packing', 'cold', 'boiler', 'slipway'].map(id => [...c.world.wallWeapons, ...c.world.perks, ...c.world.crates].find(x => x.zone?.startsWith(id)) ?? c.world.start); tick = () => { if (n % (seconds * 15) === 0) to(spots[Math.floor(n / (seconds * 15))] ?? spots[0]) } }
+  // Twenty-four at once, three guns in turn, and somebody who cannot die.
+  if (name === 'fight') { s.pilot(true, { help: true, seed: 1 }); c.player.hurt = (d, from) => { hurt(Math.min(d, 20), from); c.player.heal?.(100) }; const guns = ['lmg', 'smg', 'pump']; tick = () => { if (n % 1200 === 0 && guns[n / 1200]) c.weapons.give(guns[n / 1200]); const g = c.weapons.slots[c.weapons.active]; if (g) g.reserve = 300; if (n % 12 === 0) for (let k = c.zombies.alive; k < 24 && k < c.zombies.alive + 2; k++) c.zombies.spawn(c.world.windows[(n / 12 + k) % c.world.windows.length], { health: 260, gait: ['run', 'walk', 'sprint'][k % 3], damage: 10 }) } }
+  // A pull at the crane, watched from in front of it.
+  if (name === 'crane') { c.rules.earn(20000, 'pickup'); s.input.bot = bot; const at = c.stations.crateAt; tick = () => { if (n === 0) to(at, 1.4); if (n === 60 || n === 60 * 16) use(true); if (n === 90 || n === 60 * 17) use(false) } }
+  // Four blows with the heart in between, the last one, and the screen after it.
+  if (name === 'death') { s.input.bot = bot; tick = () => { if ([120, 240, 360].includes(n)) hurt(28, { x: p.x + 1, y: p.y + 1, z: p.z + 1 }); if (n === 720) while (c.player.alive && c.player.health > 0) hurt(40, { x: p.x - 1, y: p.y + 1, z: p.z }) } }
+  const out = await new Promise((done, fail) => { const next = () => { try { tick(); if (s.screen() === 'play') s.run(1 / 60, 60); else s.frame(1 / 60, false) } catch (e) { fail(e) } n++; if (n / 60 < seconds - .01) card.suspend(n / 60).then(next); if (n > 1) card.resume() }; next(); card.startRendering().then(done, fail) })
+  const pack = x => { const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t) }
+  return { sound: BUSES.concat(0, 0).map((_, i) => pack(out.getChannelData(i))), log, up: c.zombies.alive, screen: s.screen(), zone: c.world.zoneAt(p) }
+}
+
+const RANGES = [['20-60', 20, 60], ['60-250', 60, 250], ['250-800', 250, 800], ['0.8-2k', 800, 2000], ['2-5k', 2000, 5000], ['5-12k', 5000, 12000]], dB = v => 10 * Math.log10(v + 1e-14)
+const server = await preview({ preview: { port: 0 }, logLevel: 'warn' }), browser = await launch(), bad = []; mkdirSync(folder, { recursive: true })
+try {
+  for (const name of names) {
+    const page = await browser.newPage({ viewport: { width: 320, height: 180 } }); watch(page, bad); await page.addInitScript(() => { window.AudioContext = undefined })
+    await page.goto(server.resolvedUrls.local[0] + '?check=blind'); await page.waitForFunction(() => document.body.dataset.screen === 'menu' && window.__shift, null, { timeout: 120000 })
+    const r = await page.evaluate(play, [name, MOMENTS[name], RATE, BUSES]); await page.close(); const [left, right, ...buses] = r.sound.map(floats), x = [left, right]; writeFileSync(join(folder, `${name}.wav`), wav(x, RATE))
+    console.log(`\n=== ${name}: ${MOMENTS[name]} s, ${r.up} up at the end, ${r.screen}\n  ${average(x, RATE).toFixed(1)} LUFS, loudest ${loudest(x, RATE, .4).toFixed(1)}, peak ${Math.max(...x.map(truePeak)).toFixed(2)} dBTP`)
+    // Loudness, not power: weighed as an ear does. Each band in tenths of a second.
+    const mid = left.map((v, i) => (v + right[i]) / 2), ear = new Bands(weigh(mid, RATE), RATE), stems = buses.map(b => new Bands(weigh(b, RATE), RATE)), total = ear.sum(0, ear.hz.length)
+    console.log('  weight    ' + RANGES.map(([n, a, b]) => `${n} ${(dB(ear.range(a, b)) - dB(total)).toFixed(0)}`).join('   ') + '  dB of the whole')
+    console.log('  thirds    ' + ear.hz.map((hz, k) => `${hz < 1000 ? Math.round(hz) : (hz / 1000).toFixed(1) + 'k'}:${(dB(ear.sum(k, k + 1)) - dB(total)).toFixed(0)}`).join(' '))
+    // Sharp: a tenth of a second in which one third of an octave from 2 to 5 kHz is well over both its neighbours and carries the
+    // moment. Bright: one in which 2 to 5 kHz outweighs everything below. Thin: one with a gun in it and hardly anything under 200 Hz.
+    const hz = ear.hz, part = (e, t, a, b) => { let v = 0; for (let k = 0; k < hz.length; k++) if (hz[k] >= a && hz[k] < b) v += e.e[k][t]; return v }, sharp = []; let bright = 0, thin = 0, shots = 0, loud = 0
+    for (let t = 0; t < ear.n; t++) {
+      const now = ear.at(t); if (dB(now) < -34) continue; loud++; if (part(ear, t, 1900, 5200) > part(ear, t, 20, 1900)) bright++; if (dB(stems[0].at(t)) > -24) { shots++; if (dB(part(ear, t, 40, 200)) < dB(now) - 12) thin++ }
+      for (let k = 1; k < hz.length - 1; k++) { if (hz[k] < 1900 || hz[k] > 5200) continue; const v = dB(ear.e[k][t]), over = v - Math.max(dB(ear.e[k - 1][t]), dB(ear.e[k + 1][t])); if (over > 4 && v > dB(now) - 6) sharp.push([v, t / 10, hz[k], BUSES[stems.map((s, i) => [s.e[k][t], i]).sort((a, b) => b[0] - a[0])[0][1]]]) }
+    }
+    sharp.sort((a, b) => b[0] - a[0]); console.log(`  of ${loud} loud tenths: sharp ${sharp.length}, bright ${bright}, thin ${thin} of ${shots} with a gun` + sharp.slice(0, 5).map(([v, t, f, who]) => `; ${t.toFixed(1)} s ${(f / 1000).toFixed(1)}k ${v.toFixed(0)} dB ${who} (${[...new Set(r.log.filter(([at]) => at > t - .35 && at <= t + .1).map(l => l[1]))].slice(-4).join(' ')})`).join(''))
+    // How far a bus stands out over all the others in the best third of an octave: over 0 dB an ear has it.
+    const out = stems.map((s, i) => Float64Array.from({ length: s.n }, (_, t) => { let best = -99; if (dB(s.at(t)) > -60) for (let k = 0; k < hz.length; k++) { let rest = 1e-8; stems.forEach((o, j) => { if (j !== i) rest += o.e[k][t] }); best = Math.max(best, dB(s.e[k][t]) - dB(rest)) } return best }))
+    console.log('  buses     ' + BUSES.map((b, i) => { const on = [...out[i]].filter(v => v > -99); return `${b} ${dB(stems[i].sum(0, hz.length) / ear.n).toFixed(0)}` + (on.length ? ` out ${Math.round(on.filter(v => v > 0).length / on.length * 100)} % of ${(on.length / 10).toFixed(0)} s` : '') }).join('   '))
+    const cues = {}; for (const [at, cue, bus] of r.log) { const i = BUSES.indexOf(bus), t = Math.round(at * 10); if (i < 0) continue; const v = Math.max(...[0, 1, 2].map(k => out[i][t + k] ?? -99)); (cues[cue] ??= []).push(v) }
+    console.log('  heard     ' + Object.entries(cues).filter(([n]) => !/^(crack|body|thump|action|tail|casing|boot|drip)/.test(n)).sort((a, b) => b[1].length - a[1].length).map(([n, l]) => `${n} ${l.filter(v => v > 0).length}/${l.length}`).join(', '))
+    writeFileSync(join(folder, `${name}.json`), JSON.stringify({ log: r.log }))
+  }
+  if (bad.length) throw new Error(bad.join('\n'))
+} finally { await browser.close(); await server.close() }

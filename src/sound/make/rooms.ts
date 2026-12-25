@@ -9,8 +9,9 @@ export const ROOMS: Record<Room, Shape> = {
   floor: { sec: 1.25, first: [.011, .019, .027, .034, .046, .061], top: [8500, 1700], low: 140, dense: 1 },
   // Full of hanging fish and frost: it swallows everything.
   cold: { sec: .26, first: [.007, .013, .021], top: [2600, 500], low: 170, dense: .8 },
-  // Pipes, a gantry, a furnace: long, brown, and the iron answers.
-  boiler: { sec: 1.95, first: [.015, .031, .044, .068, .09], top: [3600, 500], low: 70, dense: 1, ring: [[131, .5, 1.3], [233, .4, 1.1], [377, .3, .9], [611, .2, .6]] },
+  // Pipes, a gantry, a furnace: long, brown, and the iron answers. It rings between the notes of the horn and the music
+  // (73, 87, 110, 131, 147, 220, 233 Hz), never on one: a note held for seconds would swell up in it by 20 dB.
+  boiler: { sec: 1.95, first: [.015, .031, .044, .068, .09], top: [3600, 500], low: 70, dense: 1, ring: [[139, .3, .8], [251, .3, .7], [391, .3, .7], [617, .2, .6]] },
   // A tin roof over water and one end missing: thin, with a gap, then the sea wall.
   slip: { sec: 1.5, first: [.024, .051, .093, .152], top: [5200, 900], low: 210, dense: .35 },
 }

@@ -22,6 +22,13 @@ describe('every sound', () => {
   it('comes out at the loudness the table asks for', () => { for (const b of all) { const cue = CUES[b.name]; if (b.name.startsWith('room.')) continue; const x = b.channels.map(c => c.map(v => v * b.gain)); expect(loudest(x, b.rate, cue.loop ? 1 : .2), b.name).toBeCloseTo(cue.level, 1); expect(truePeak(x[0]), `${b.name} ${b.i}`).toBeLessThan(7.5) } })
   it('is the same again from the same seed, and another from another', () => { for (const name of ['crack.lmg', 'voice.idle', 'board.break']) { expect(bake(name, 1).channels[0]).toEqual(of(name)[1].channels[0]); expect(bake(name, 0).channels[0].slice(0, 400)).not.toEqual(of(name)[1].channels[0].slice(0, 400)) } })
 })
+describe('a room', () => {
+  it('does not boom on a note that the horn or the music holds', () => {
+    for (const id of ['floor', 'cold', 'boiler', 'slip']) for (const x of of(`room.${id}`)[0].channels) for (const hz of [73.4, 87.3, 110, 116.5, 130.8, 146.8, 155.6, 220, 233.1]) {
+      let re = 0, im = 0; const w = 2 * Math.PI * hz / CUES[`room.${id}`].rate; for (let i = 0; i < x.length; i++) { re += x[i] * Math.cos(w * i); im += x[i] * Math.sin(w * i) } expect(10 * Math.log10(re * re + im * im), `${id} at ${hz} Hz`).toBeLessThan(16)
+    }
+  })
+})
 describe('told apart with closed eyes', () => {
   it('no two guns have the same body and crack', () => {
     const ids = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'], at = ids.map(id => [Math.log2(mean(`body.${id}`, centre)), Math.log2(mean(`crack.${id}`, centre)), Math.log2(mean(`body.${id}`, b => b.channels[0].length / b.rate))])

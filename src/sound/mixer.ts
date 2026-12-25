@@ -6,6 +6,7 @@ import { CUES, type BusId, type Cue } from './cues.ts'
 import { clamp, type Rand } from './dsp.ts'
 import type { Room } from './make/rooms.ts'
 import { ROOM_IDS } from './make/rooms.ts'
+const BUSES: readonly BusId[] = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self']
 
 export interface Place { x: number; y: number; z: number }
 export const db = (v: number) => Math.pow(10, v / 20)
@@ -44,7 +45,7 @@ export class Mixer {
   constructor(readonly ac: BaseAudioContext, readonly bank: Bank, private readonly rand: Rand) {
     const g = (v = 1) => { const n = ac.createGain(); n.gain.value = v; return n }
     this.outer = g(); this.gate = g(0); this.out = g(0); this.room = g(); this.ear = ac.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = OPEN; this.ear.Q.value = .5
-    for (const id of ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'] as BusId[]) { this.bus[id] = g(); this.dip[id] = g(); this.bus[id].connect(this.dip[id]).connect(id === 'self' || id === 'music' ? this.gate : this.outer) }
+    for (const id of BUSES) { this.bus[id] = g(); this.dip[id] = g(); this.bus[id].connect(this.dip[id]).connect(id === 'self' || id === 'music' ? this.gate : this.outer) }
     this.outer.connect(this.ear).connect(this.gate)
     // The compressor turns itself up to make up for what it takes away, by a sum in the standard. PRE takes that out again.
     const lim = ac.createDynamicsCompressor(); lim.threshold.value = -11; lim.knee.value = 8; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .14
@@ -133,8 +134,17 @@ export class Mixer {
   /** Lets a loop or a long sound go without a click. */
   stop(s: Strip | null, over = .1) { if (!s?.src) return; const t = this.now; if (s.until <= t) return; s.gain.gain.cancelScheduledValues(t); s.gain.gain.setTargetAtTime(0, t, over / 4); s.src.stop(t + over * 1.6); s.until = t + over * 1.6 }
   stopAll(over = .1) { for (const s of this.spots) this.stop(s, over); for (const s of this.flats) this.stop(s, over) }
-  /** Pushes a bus down by some dB for a while, for something that must be heard over it. */
-  duck(id: BusId, by: number, hold: number, back: number) { const p = this.dip[id].gain, t = this.now; p.cancelScheduledValues(t); p.setTargetAtTime(db(-by), t, .006); p.setTargetAtTime(1, t + hold, back) }
+  /** What pushes each bus down now. Three at once are enough: a scream, a blast and the shots. */
+  private readonly held = Object.fromEntries(BUSES.map(id => [id, [0, 1, 2].map(() => ({ by: 0, until: 0, back: 0 }))])) as Record<BusId, { by: number; until: number; back: number }[]>
+  /** Pushes a bus down by some dB for a while, for something that must be heard over it. The deepest of those that last counts, so that
+   *  a shot does not end what a scream or a blast has asked for: when the deeper one is over, the bus goes back to the longer one. */
+  duck(id: BusId, by: number, hold: number, back: number) {
+    const p = this.dip[id].gain, t = this.now, end = t + hold, held = this.held[id]; let own = held[0]
+    for (const h of held) if (h.by >= by && h.until >= end) return
+    for (const h of held) { if (h.until <= t || (h.by <= by && h.until <= end)) { own = h; break } if (h.until < own.until) own = h }
+    own.by = by; own.until = end; own.back = back; p.cancelScheduledValues(t)
+    for (let from = t, over = .006; ;) { let deep = null; for (const h of held) if (h.until > from && (!deep || h.by > deep.by)) deep = h; p.setTargetAtTime(deep ? db(-deep.by) : 1, from, over); if (!deep) return; from = deep.until; over = deep.back }
+  }
   /** For the tests: voices that sound now. */
   get voices() { const t = this.now; let n = 0; for (const s of this.spots) if (s.until > t && s.name) n++; for (const s of this.flats) if (s.until > t && s.name) n++; return n }
 }

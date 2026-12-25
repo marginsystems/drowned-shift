@@ -91,7 +91,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
   on('weapon:reload', (e, m) => { m.play(`${e.stage}.${gun(e.weapon)}`) })
   on('weapon:swap', (_, m) => { m.play('swap') })
-  on('weapon:impact', e => { there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point) })
+  // The wall answers after the shot as well, or a miss sounds like nothing at all.
+  on('weapon:impact', e => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) })
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
   on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE) })
   on('zombie:die', (e, m) => {
@@ -105,7 +106,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     // Whatever you are firing, one that goes for you from close by gets through it.
     if (e.mood === 'attack' && m.now > warned && m.distance(e.at) < 4.5) { warned = m.now + .8; m.duck('gun', 6, .32, .2) }
     const over = e.mood === 'attack' && m.now - shotAt < .2 ? 5 : 0
-    const scream = e.mood === 'scream' && m.now > quietTill; if (scream) quietTill = m.now + 5; crowd!.say(e.id, e.mood === 'scream' && !scream ? 'chase' : e.mood, e.at, over); if (scream) crowd!.answer(e.id, e.at)
+    // And everything makes room for a scream.
+    const scream = e.mood === 'scream' && m.now > quietTill; if (scream) { quietTill = m.now + 5; m.duck('gun', 4, .7, .3); m.duck('music', 5, .9, .5); m.duck('place', 5, .9, .5) } crowd!.say(e.id, e.mood === 'scream' && !scream ? 'chase' : e.mood, e.at, over); if (scream) crowd!.answer(e.id, e.at)
   })
   let quietTill = 0, warned = 0
   // Outside there is water on the ground, and on the slip below the edge.
