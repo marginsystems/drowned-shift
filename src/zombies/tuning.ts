@@ -47,6 +47,10 @@ export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }
 export const FAN = { wide: 2.4, share: 0.5, sway: 0.35, ahead: 3.5, off: 0.6, turn: 0.9 }
 /** Close by it looks you in the face, however low it is bent: from how far, from where in full, how far up, down and to the side its neck gives (radians), how fast, and below what height of the head (metres) its back holds against its own blow, and how hard. */
 export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 9, low: 1.3, most: 1.45, sight: 0.45, back: 170 }
+/** Further off they watch you too. from: how far away, much and hard: how much of the turn the neck takes on, always and when it jerks round to you, lag and jerk: how fast
+ *  it follows you (per second), every and forgets: how often it loses you, and for what share of that. From close on it never does. eye: where the eyes are, above and ahead of
+ *  the joint of the head, side and updown: how far they turn in it, dart: how fast. */
+export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every: 4.6, forgets: 0.24, lost: 5, close: 3.2, eye: [0.09, 0.09], side: 0.5, updown: 0.35, behind: 1.9, dart: 24 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */

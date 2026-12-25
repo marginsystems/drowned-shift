@@ -6,6 +6,7 @@ import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
 import { APART, ATTACK, BROKEN, CLAW, SWIPE, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { attend, eyes } from './scare.ts'
 import { twist, WRONGS } from './wrong.ts'
 
 export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'>
@@ -28,6 +29,8 @@ export class Drowned implements ZombieView {
   wrong = 0; mirror = false; shows = 0; lane = 0
   /** How much of the storm outside lies on it. */
   moon = 1
+  /** Where the eyes look, in the space of the head: to its left and up, in radians. And the point in the world that the head follows. */
+  gaze = new Float32Array(2); see = new Float32Array(3)
   // mind
   way = new Float32Array(WAYS * 3); ways = 0; leg = 0; wayAt = 0; left = 0; direct = false
   win: Win | null = null; spotIx = -1; rowX = 0; until = 0; struck = false; wind = 0; nextBlow = 0; stared = false; stareAt = 0; staggerAt = -9; growlAt = 0; pulled = 0
@@ -101,7 +104,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.94 + ctx.random() * 0.1
     z.quick = Math.min(QUICKER.most, 1 + QUICKER.perTide * Math.max(0, ctx.rules.tide - 1)); z.speed = between(g.speed) * z.quick
     z.layer.fill(0); z.spring.fill(0); z.fling.fill(0); z.gone.fill(0); z.dip = z.dipping = 0; z.look = z.raise = z.across = 0; z.tilt = (ctx.random() - 0.5) * 0.9; z.twitchAt = ctx.now + ctx.random() * 3; z.grope = 0; z.wrong = Math.floor(z.seed * 311) % WRONGS.length; z.mirror = (Math.floor(z.seed * 1999) & 1) === 1; z.shows = BROKEN[z.gait].shows; z.lane = 0; z.moon = 1; z.lost = 0; z.hurtLeg[0] = z.hurtLeg[1] = 0; z.fade = 0; z.wet = 1; z.hands = z.grip = z.pitch = z.slips = 0; z.vy = 0
-    z.pushX = z.pushZ = 0; z.stared = o.gait === 'walk'; z.struck = false; z.nextBlow = 0; z.staggerAt = -9; z.planted.fill(0); z.step.fill(0); z.soles = 0; z.growlAt = ctx.now + 1 + ctx.random() * 4; z.pulled = 0; z.win = null; z.spotIx = -1; z.fadeIn.left = 0; z.pinned = 0; z.fall.on = false; z.wounds.fill(0); z.nextWound = 0
+    z.pushX = z.pushZ = 0; z.stared = o.gait === 'walk'; z.struck = false; z.nextBlow = 0; z.staggerAt = -9; z.planted.fill(0); z.step.fill(0); z.soles = 0; z.growlAt = ctx.now + 1 + ctx.random() * 4; z.pulled = 0; z.win = null; z.spotIx = -1; z.fadeIn.left = 0; z.pinned = 0; z.fall.on = false; z.wounds.fill(0); z.nextWound = 0; z.gaze.fill(0); z.see.fill(-99)
     z.clip = clip(gaitClip(z)); z.at = z.seed * z.clip.seconds; z.rate = 0.6; z.pace = z.going = 0; z.bent.fill(-9); z.curlL = z.curlR = 0.5; sample(z.clip, z.at, z.shown)
     begin(z, at); list.push(z); alive++; pose(z, 0)
     ctx.bus.emit('zombie:spawn', { id: z.id, gait: z.gait, at: point(z.position.x, at.outside.y, z.position.z) }); return z.id
@@ -431,6 +434,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       if (z.slips === 1) for (let i = 0; i < z.slip.length; i++) z.slip[i] = z.pp[i] - wp[i]
       const k = smooth(z.slips); for (let i = 0; i < z.slip.length; i++) wp[i] += z.slip[i] * k; z.slips = Math.max(0, z.slips - dt * 3)
     }
+    if (z.alive) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) }
     if (z.snap) { z.pq.set(wq); z.pp.set(wp); z.snap = false }
   }
   /** Pitches the whole body about its hips and puts those over the root, at this height. */
@@ -451,11 +455,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** The head follows the player, as far as a neck goes. Kept in the layer, so it is one step late and never jumps. */
   function gaze(z: Drowned, s: number, co: number, dt: number) {
-    const e = ctx.player.eye(V), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
+    const e = ctx.player.eye(V), watch = attend(z, e, long(e.x - z.position.x, e.z - z.position.z), ctx.now, z.mode === Mode.Attack, dt), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
     const fx = 2 * (q[h] * q[h + 2] + q[h + 3] * q[h + 1]), fy = 2 * (q[h + 1] * q[h + 2] - q[h + 3] * q[h]), fz = 1 - 2 * (q[h] * q[h] + q[h + 1] * q[h + 1])
     let yaw = wrap(Math.atan2(x, w) - Math.atan2(fx, fz)), pitch = Math.asin(Math.max(-1, Math.min(1, fy))) - Math.atan2(y, long(x, w)); if (Math.abs(Math.atan2(x, w)) > 1.9) yaw = 0
     // Close by, however low it is bent, it works its face up until the eyes meet yours: further off the neck stays as broken as it is.
-    const near = z.look * smooth((FACE.from - long(x, w)) / (FACE.from - FACE.full)) * (z.mode === Mode.Stagger ? 0.2 : 1), go = FACE.quick * near * dt, back = FACE.quick * 0.4 * (1 - near) * dt
+    const near = z.look * Math.max(watch, smooth((FACE.from - long(x, w)) / (FACE.from - FACE.full))) * (z.mode === Mode.Stagger ? 0.2 : 1), go = FACE.quick * near * dt, back = FACE.quick * 0.4 * (1 - near) * dt
     z.raise = Math.max(-FACE.up, Math.min(FACE.down, z.raise + pitch * go - z.raise * back)); z.across = Math.max(-FACE.side, Math.min(FACE.side, z.across + yaw * go - z.across * back))
     // A blow carries it down with it, but not out of your sight: the back holds against that, the harder the lower the head is, and the nearer it is the higher that has to be. Never over backwards.
     if (z.mode === Mode.Attack && z.blows) { const high = e.y - z.position.y, low = Math.max(FACE.low, Math.min(FACE.most, high - FACE.sight * long(x - z.wp[B.head * 3], w - z.wp[B.head * 3 + 2]))), hold = smooth((low - z.wp[B.head * 3 + 1]) / 0.2) * smooth((z.wp[B.head * 3 + 2] - z.wp[B.pelvis * 3 + 2]) / 0.3) * near * FACE.back * dt; z.fling[B.spine1 * 3] -= hold; z.fling[B.spine2 * 3] -= hold }
