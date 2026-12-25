@@ -6,7 +6,7 @@ import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
 import { beat, readBest, report } from './record.ts'
-import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
+import { CRANE, DIRECTOR, FIND, LEFT, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
 import { createTale } from './tale.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
@@ -115,7 +115,7 @@ export function createRules(ctx: Ctx): Rules {
     if (laid || !world.windows.length) return
     laid = true
     const boarded = world.windows.filter(w => !w.open)
-    for (const w of boarded) boards.set(w.id, MAX_BOARDS)
+    boarded.forEach((w, i) => boards.set(w.id, LEFT[i % LEFT.length]!))
     findZones()
     things = [
       ...boarded.map(w => thing('board', w, w.width)), ...world.doors.map(d => thing('door', d, d.size.w)),
@@ -164,7 +164,7 @@ export function createRules(ctx: Ctx): Rules {
     if (!specialAt) specialAt = SPECIAL.from + Math.floor(ctx.random() * SPECIAL.first)
     const next = rules.tide + 1 === specialAt ? (ctx.random() < 0.5 ? 'fog' : 'rush') : null
     if (next) specialAt += SPECIAL.every + Math.floor(ctx.random() * SPECIAL.spread)
-    rules.special = next; slack = next ? SPECIAL.slack : TIDE.slack
+    rules.special = next; slack = next ? SPECIAL.slack : TIDE.slack(rules.tide)
     ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}) })
   }
   /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. */

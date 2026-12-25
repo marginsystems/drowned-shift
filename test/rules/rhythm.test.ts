@@ -76,7 +76,7 @@ describe('special tides', () => {
     for (let seed = 0; seed < 14; seed++) {
       const c = await startCannery(seed); clearTo(c, 17)
       const starts = c.of('tide:start'), clears = c.of('tide:clear')
-      for (const e of clears) { const next = starts.find(s => s.tide === e.tide + 1); if (next) { expect(next.special).toBe(e.next); expect(e.slack).toBe(e.next ? SPECIAL.slack : TIDE.slack) } }
+      for (const e of clears) { const next = starts.find(s => s.tide === e.tide + 1); if (next) { expect(next.special).toBe(e.next); expect(e.slack).toBe(e.next ? SPECIAL.slack : TIDE.slack(e.tide)) } }
       const special = starts.filter(s => s.special), tides = special.map(s => s.tide)
       expect(tides[0]).toBeGreaterThanOrEqual(5); expect(tides[0]).toBeLessThanOrEqual(7); expect(tides.length).toBeGreaterThan(1)
       for (let i = 1; i < tides.length; i++) { expect(tides[i]! - tides[i - 1]!).toBeGreaterThanOrEqual(4); expect(tides[i]! - tides[i - 1]!).toBeLessThanOrEqual(6) }

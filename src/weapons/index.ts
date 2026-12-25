@@ -177,14 +177,28 @@ export function createWeapons(ctx: Ctx): Arms {
     if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : 1), 0) }
   }
 
-  /** The blade comes from one side, goes across the middle where it lands, and leaves on the other. The next cut goes back. */
+  /**
+   * The blade comes from one side, goes across the middle where it lands, and leaves on the other. The next cut goes back.
+   * It lands where the body is seen that it is for, stays in it for a moment and is pulled out the way it came.
+   * It is the left arm both ways, so the forearm always comes from below: only the blade is turned over in the hand, to lead with its edge.
+   */
   function cut(alpha: number) {
-    const t = blade.time < 0 ? -1 : blade.time + (alpha - 1) * STEP
+    // Not a step behind like the rest: a hit stops the world in the frame of the blow, and there the blade has to be in the body.
+    const t = blade.time < 0 ? -1 : blade.time + alpha * STEP
     knife.visible = t >= 0
     if (t < 0) return
-    const side = blade.side, x = key(t, [0, 0.3], [KNIFE.hit * 0.75, 0.13], [KNIFE.hit * 1.35, -0.1], [KNIFE.all, -0.42]) * side, reach = key(t, [0, 0], [KNIFE.hit, 1], [KNIFE.hit * 1.8, 0.85], [KNIFE.all, 0])
-    knife.position.set(x, -0.3 + reach * 0.21 - Math.abs(x) * 0.12, -0.24 - reach * 0.27)
-    knife.rotation.set(0.25 - reach * 0.1, side * key(t, [0, -1.15], [KNIFE.hit, 0.35], [KNIFE.all, 1.35]), side * key(t, [0, -0.5], [KNIFE.hit, -1.15], [KNIFE.all, -1.5]))
+    const side = blade.side, went = blade.struck, stuck = went >= 0 && t > went, out = stuck ? Math.max(0, t - went - KNIFE.stick) / (KNIFE.all - went - KNIFE.stick) : 0
+    const at = stuck ? went + Math.min(t - went, KNIFE.stick) * 0.12 : t, back = smooth(out)
+    const x = lerp(key(at, [0, 0.3], [KNIFE.hit * 0.75, 0.13], [KNIFE.hit, 0], [KNIFE.hit * 1.35, -0.1], [KNIFE.all, -0.42]), 0.2, back) * side, reach = key(at, [0, 0], [KNIFE.hit, 1], [KNIFE.hit * 1.8, 0.85], [KNIFE.all, 0]) * (1 - back)
+    knife.position.set(x, -0.3 + reach * 0.21 - Math.abs(x) * 0.12, -0.24 - reach * 0.4)
+    knife.rotation.set(0.25 - reach * 0.1, side * lerp(key(at, [0, -1.15], [KNIFE.hit, 0.35], [KNIFE.all, 1.35]), -0.5, back), lerp(key(at, [0, 0.5], [KNIFE.hit, 1.15], [KNIFE.all, 1.5]), 0.7, back))
+    const steel = knife.getObjectByName('body'); if (steel) { steel.rotation.z = side > 0 ? Math.PI : 0; steel.position.y = side > 0 ? -0.004 : 0 }
+    // Turned about the eye towards the body. The gun has its own field of view, so the same place in the picture is another angle for it.
+    const to = blade.at; if (!to) return
+    aside.copy(to).applyMatrix4(ctx.camera.matrixWorldInverse); if (aside.z > -0.2) return
+    const wide = rig.wide, home = key(at, [0, 0], [KNIFE.hit * 0.8, 1]) * (1 - back)
+    turn.set(clamp(Math.atan2(aside.y / wide, -aside.z) + 0.08, -0.85, 0.4) * home, clamp(-Math.atan2(aside.x / wide, -aside.z) - 0.074 * side, -0.7, 0.7) * home, 0, 'YXZ')
+    knife.position.applyEuler(turn); knife.quaternion.premultiply(turned.setFromEuler(turn))
   }
 
   function add(id: WeaponId, root: THREE.Object3D) {
@@ -210,3 +224,5 @@ export function createWeapons(ctx: Ctx): Arms {
   }
   return me
 }
+
+const aside = new THREE.Vector3(), turn = new THREE.Euler(), turned = new THREE.Quaternion()

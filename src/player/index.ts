@@ -15,12 +15,14 @@ export interface Body extends Player {
   crouch: number
   /** 0..1, what is left of the sprint. */
   breath: number
-  /** Metres walked, and the same between two steps, for everything that swings with the stride. */
+  /** Steps walked: a foot lands at every whole number. And the same between two steps of the clock, for everything that swings with the stride. */
   stride: number; strideDrawn: number
   /** 0 standing still .. 1 walking .. about 1.5 sprinting, softened. */
   pace: number
   /** Radians turned since the last drawn frame, for the sway of the gun. */
   turned: { yaw: number; pitch: number }
+  /** Metres per second gained since the last drawn frame, along the view and to its right, for what trails behind the body. */
+  surge: { along: number; side: number }
   /** Seconds left on the floor with Second Wind. */
   down: number
   /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
@@ -39,7 +41,9 @@ export function createPlayer(ctx: Ctx): Body {
   const perks = new Set<PerkId>()
   let screen = 'loading'
   let ground: Surface = 'concrete', offGround = 0, wantJump = 9, jumped = false, sinceHurt = 99, calm = 0, grace = 0, resting = false
-  let crouched = false, crouchBefore = 0, strideBefore = 0, nextStep = 0, lift = 0, liftBefore = 0, dead = 0
+  let crouched = false, crouchBefore = 0, strideBefore = 0, lift = 0, liftBefore = 0, dead = 0
+  // The weight of the head: it trails the legs. How much of a sprint the eye shows, and the speed at the end of the last step.
+  const carry = new Spring(2.6, 0.5); let rush = 0, hadX = 0, hadZ = 0
   // Aim: where the kick wants the view, and how much of it is on screen.
   const aim = { pitch: 0, yaw: 0, still: 0, hold: 0.12, rate: 9.5 }, shown = { pitch: 0, yaw: 0 }
   // Only for the eye, never for the aim.
@@ -50,7 +54,7 @@ export function createPlayer(ctx: Ctx): Body {
 
   const body: Body = {
     position, velocity, yaw: 0, pitch: 0, health: T.health, maxHealth: T.health, alive: true, radius: T.radius,
-    grounded: true, sprinting: false, crouch: 0, breath: 1, stride: 0, strideDrawn: 0, pace: 0, turned: { yaw: 0, pitch: 0 }, down: 0,
+    grounded: true, sprinting: false, crouch: 0, breath: 1, stride: 0, strideDrawn: 0, pace: 0, turned: { yaw: 0, pitch: 0 }, surge: { along: 0, side: 0 }, down: 0,
 
     async init() { ctx.bus.on('screen', e => { screen = e.screen }); body.reset() },
 
@@ -58,8 +62,9 @@ export function createPlayer(ctx: Ctx): Body {
       position.copy(ctx.world.start.position); before.copy(position); velocity.set(0, 0, 0)
       body.yaw = ctx.world.start.yaw; body.pitch = 0
       perks.clear(); body.maxHealth = T.health; body.health = T.health; body.alive = true; body.down = 0
-      body.grounded = true; body.sprinting = false; body.crouch = crouchBefore = 0; body.breath = 1; body.stride = strideBefore = body.strideDrawn = 0; body.pace = 0
-      crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; nextStep = T.strideWalk / 2; lift = liftBefore = 0; dead = 0
+      body.grounded = true; body.sprinting = false; body.crouch = crouchBefore = 0; body.breath = 1; body.stride = strideBefore = body.strideDrawn = 0.5; body.pace = 0
+      carry.rest(); rush = hadX = hadZ = body.surge.along = body.surge.side = 0
+      crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; lift = liftBefore = 0; dead = 0
       aim.pitch = aim.yaw = shown.pitch = shown.yaw = 0; aim.still = 9
       for (const s of [dip, roll, nod, tilt, lean]) s.rest()
       closer = shakes.left = shakes.amount = dashing.left = 0; help.reset()
@@ -192,14 +197,15 @@ export function createPlayer(ctx: Ctx): Body {
     wish.set((x * cos - y * sin) * top, 0, (-x * sin - y * cos) * top)
 
     // Speed goes to the wanted one along a straight line, so that a turn does not swing wide.
-    const more = wish.lengthSq() > 0.01, rate = body.grounded ? (more ? T.ground : T.stop) : (more ? T.air : 0)
+    const more = wish.lengthSq() > 0.01, gathers = body.sprinting && velocity.x * wish.x + velocity.z * wish.z > T.walk * top
+    const rate = body.grounded ? (more ? (gathers ? T.gather : T.ground) : T.stop) : (more ? T.air : 0)
     flat.set(wish.x - velocity.x, 0, wish.z - velocity.z)
     const gap = flat.length(), by = rate * dt
     if (gap > by && gap > 0) flat.multiplyScalar(by / gap)
     if (body.grounded || more) { velocity.x += flat.x; velocity.z += flat.z }
     if (dashing.left > 0) {
       const last = dashing.left <= dt; dashing.left -= dt
-      velocity.x = dashing.x * (last ? 0.35 : 1); velocity.z = dashing.z * (last ? 0.35 : 1)
+      velocity.x = dashing.x * (last ? 0.2 : 1); velocity.z = dashing.z * (last ? 0.2 : 1)
     }
 
     wantJump = can && input.pressed('jump') ? 0 : wantJump + dt
@@ -214,13 +220,14 @@ export function createPlayer(ctx: Ctx): Body {
     const speed = Math.hypot(velocity.x, velocity.z)
     body.pace = ease(body.pace, body.grounded ? speed / T.walk : 0, 9, dt)
     if (body.grounded && speed > 0.4) {
-      body.stride += speed * dt
-      nextStep -= speed * dt
-      if (nextStep <= 0) {
-        nextStep += body.sprinting ? T.strideSprint : crouched ? T.strideCrouch : T.strideWalk
-        ctx.bus.emit('player:step', { at: position, surface: ground, speed })
-      }
+      const had = Math.floor(body.stride)
+      body.stride += speed * dt / (body.sprinting ? T.strideSprint : crouched ? T.strideCrouch : T.strideWalk)
+      if (Math.floor(body.stride) > had) ctx.bus.emit('player:step', { at: position, surface: ground, speed })
     }
+    // What was gained in this step: no more than legs can do, so that a wall or a lunge is not a blow to the neck, and little at the pace of a walk.
+    const gainX = velocity.x - hadX, gainZ = velocity.z - hadZ, hard = clamp(Math.max(speed, Math.hypot(hadX, hadZ)) / T.sprint, 0.25, 1), along = clamp(-gainX * sin - gainZ * cos, -1, 1) * hard; hadX = velocity.x; hadZ = velocity.z
+    body.surge.along += along; body.surge.side += clamp(gainX * cos - gainZ * sin, -1, 1) * hard
+    carry.v -= along * T.carry
     lift = ease(lift, 0, 16, dt); if (Math.abs(lift) < 1e-4) lift = 0
   }
 
@@ -264,7 +271,7 @@ export function createPlayer(ctx: Ctx): Body {
     }
     if (on && velocity.y <= 0) {
       ground = on
-      if (!was) { const hit = -falling; if (hit > 1.5) { dip.v -= clamp(hit * 0.16, 0.2, 1.5); ctx.bus.emit('player:land', { speed: hit }) } }
+      if (!was) { const hit = -falling; if (hit > 1.5) { dip.v -= Math.min(hit * T.land + hit * hit * T.landHard, T.landMost); ctx.bus.emit('player:land', { speed: hit }) } }
       body.grounded = true; jumped = false; velocity.y = 0
     } else body.grounded = false
     if (head && velocity.y > 0) velocity.y = 0
@@ -280,15 +287,16 @@ export function createPlayer(ctx: Ctx): Body {
     const cam = ctx.camera, k = ctx.settings.shake
     shown.pitch = ease(shown.pitch, aim.pitch, 55, dt); shown.yaw = ease(shown.yaw, aim.yaw, 55, dt)
     dip.step(dt); roll.step(dt); nod.step(dt); tilt.step(dt); closer = ease(closer, 0, 15, dt)
-    const stride = body.strideDrawn = lerp(strideBefore, body.stride, alpha), phase = stride / T.strideWalk * Math.PI
+    const stride = body.strideDrawn = lerp(strideBefore, body.stride, alpha), phase = stride * Math.PI
     const side = velocity.x * Math.cos(body.yaw) - velocity.z * Math.sin(body.yaw)
-    lean.step(dt, -clamp(side / T.walk, -1, 1) * 0.011)
-    // A few millimetres of the stride: enough to feel feet, not enough to read as shaking.
+    lean.step(dt, -clamp(side / T.walk, -1, 1) * 0.011 * k)
+    rush = ease(rush, body.sprinting ? 1 : 0, 9, dt); const ahead = carry.step(dt, body.sprinting ? T.sprintLean : 0) * k * (1 - 0.85 * ctx.weapons.aiming)
+    // A few millimetres of the stride: enough to feel feet, not enough to read as shaking. The eye is lowest when a foot lands.
     const bob = body.pace * (1 - 0.75 * ctx.weapons.aiming) * k
-    const eye = eyeHeight(lerp(crouchBefore, body.crouch, alpha)) + lerp(liftBefore, lift, alpha) + dip.x * 0.16 + Math.abs(Math.sin(phase)) * 0.011 * bob
+    const eye = eyeHeight(lerp(crouchBefore, body.crouch, alpha)) + lerp(liftBefore, lift, alpha) + (dip.x - Math.abs(ahead) * 0.55) * k + Math.abs(Math.sin(phase)) * (0.011 + 0.004 * rush) * bob
     cam.position.lerpVectors(before, position, alpha); cam.position.y += eye
     const sway = Math.sin(phase) * 0.0055 * bob
-    cam.position.x += Math.cos(body.yaw) * sway; cam.position.z -= Math.sin(body.yaw) * sway
+    cam.position.x += Math.cos(body.yaw) * sway - Math.sin(body.yaw) * ahead; cam.position.z -= Math.sin(body.yaw) * sway + Math.cos(body.yaw) * ahead
 
     let sp = 0, sy = 0, sr = 0
     if (shakes.left > 0) {
@@ -299,7 +307,7 @@ export function createPlayer(ctx: Ctx): Body {
     const fallen = body.alive ? 0 : smooth(dead / 0.75), floor = body.down > 0 ? smooth(Math.min((T.downFor - body.down) / 0.35, body.down / 0.7)) : 0
     cam.rotation.order = 'YXZ'
     cam.rotation.set(
-      clamp(body.pitch + shown.pitch + nod.x * 0.12 + sp + dip.x * 0.03 + Math.cos(phase * 2) * 0.0007 * bob, -1.56, 1.56),
+      clamp(body.pitch + shown.pitch + nod.x * 0.12 + sp + dip.x * 0.03 * k - ahead * 0.1 + Math.cos(phase * 2) * 0.0007 * bob, -1.56, 1.56),
       body.yaw + shown.yaw + sy,
       lean.x + roll.x * 0.12 + tilt.x + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35)
 
