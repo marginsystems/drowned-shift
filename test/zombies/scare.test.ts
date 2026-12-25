@@ -121,7 +121,7 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
         s.sim.damage(h, 20, { weapon: 'x', dir: new THREE.Vector3(0, -1, 0), push: 1, by: 'gun' }); expect(z.health).toBeLessThan(health); expect(z.feign).toBe(0); expect(s.sim.alive).toBe(alive); shot++; continue
       }
       step(s, z, 0.6); for (let i = 0; i < 60 && z.feign === 1; i++) s.step(); if ((z.feign as number) !== 2) continue
-      s.log.length = 0; s.run(0.3); const p = s.player.position, x = p.x - z.position.x, w = p.z - z.position.z, l = Math.hypot(x, w) || 1; for (let i = 0; i < 24; i++) { p.x += x / l * 0.05; p.z += w / l * 0.05; s.step() } s.run(0.5)
+      s.log.length = 0; s.run(0.3); const p = s.player.position, a = (z.palm ? B.armR : B.armL) * 3, x = p.x - z.wp[a], w = p.z - z.wp[a + 2], l = Math.hypot(x, w) || 1; for (let i = 0; i < 24; i++) { p.x += x / l * 0.05; p.z += w / l * 0.05; s.step() } s.run(0.5)
       expect(s.log.filter(o => o.name === 'zombie:swing' && (o.e as { id: number }).id === z.id && (o.e as { hit: boolean }).hit).length).toBe(0); away++
     }
     expect(away).toBeGreaterThan(1); expect(shot).toBeGreaterThan(1); expect(left).toBeGreaterThan(1)
