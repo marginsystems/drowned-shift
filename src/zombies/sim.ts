@@ -50,6 +50,11 @@ export class Drowned implements ZombieView {
   perched = false; pitch = 0; perch = 0; pourY = 0; pourP = 0; hoist = 0; blows: Blow | null = null
   get alive() { return this.mode !== Mode.Dying }
 }
+const NEW = new Drowned()
+/** Makes one that is used again like a new one, in everything it has and without a new object: a list of what to clear would miss the next thing that is added. */
+function renew<T extends object>(old: T, from: T) {
+  for (const k in from) { const a = old[k], b = from[k]; if (b instanceof Float32Array) (a as Float32Array).set(b); else if (b && typeof b === 'object') renew(a as object, b); else old[k] = b }
+}
 
 const DOING: Doing = { alive: true, attack: false, stare: false, hurt: false, feign: false, pace: 0 }
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), NEXT = new Pose(), TQ = new Float32Array(BONES * 4), TP = new Float32Array(BONES * 3), HURT: Hurt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, push: 0 }
@@ -114,7 +119,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     let z = all.find(a => a.body < 0)
     if (!z) { const dead = list.filter(a => !a.alive).sort((a, b) => a.deadAt - b.deadAt)[0]; if (!dead) return null; free(dead); z = dead }
     const g = GAITS[o.gait]
-    z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.92 + ctx.random() * 0.14
+    renew(z, NEW); z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.92 + ctx.random() * 0.14
     z.quick = Math.min(QUICKER.most, 1 + QUICKER.perTide * Math.max(0, ctx.rules.tide - 1)); z.speed = between(g.speed) * z.quick
     z.layer.fill(0); z.spring.fill(0); z.fling.fill(0); z.gone.fill(0); z.dip = z.dipping = 0; z.look = z.raise = z.across = 0; z.tilt = (ctx.random() - 0.5) * 0.9; z.twitchAt = ctx.now + ctx.random() * 3; z.grope = 0; z.wrong = unlike(z, WRONGS.length, Math.floor(z.seed * 311), o => o.wrong); z.outfit = unlike(z, LOOKS, Math.floor(z.seed * 523), o => o.outfit); z.mirror = (Math.floor(z.seed * 1999) & 1) === 1; z.shows = BROKEN[z.gait].shows; z.lane = 0; z.moon = 1; z.lost = 0; z.hurtLeg[0] = z.hurtLeg[1] = 0; z.fade = 0; z.wet = 1; z.hands = z.grip = z.pitch = z.slips = 0; z.vy = 0
     z.pushX = z.pushZ = 0; z.stared = o.gait === 'walk'; z.struck = false; z.nextBlow = 0; z.staggerAt = -9; z.planted.fill(0); z.step.fill(0); z.soles = 0; z.growlAt = ctx.now + 1 + ctx.random() * 4; z.pulled = 0; z.win = null; z.spotIx = -1; z.fadeIn.left = 0; z.pinned = 0; z.fall.on = false; z.wounds.fill(0); z.nextWound = 0; z.gaze.fill(0); z.face.reset(z.seed); z.see.fill(-99); z.hark = z.cock = z.keen = z.creep = z.feign = z.grab = z.grabs = 0; z.seen = z.caught = false
@@ -673,7 +678,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (corpse && (corpse.mode !== Mode.Down || !corpse.feign)) { corpse.feign = 0; corpse = null; feignAt = ctx.now + between(CORPSE.pause) }
     for (let i = list.length - 1; i >= 0; i--) { const z = list[i]; z.since += dt; if (z.pinned > ctx.now && z.alive && !z.fall.on && z.mode !== Mode.Climb) held(z, dt); else run[z.mode](z, dt); if (z.body < 0) continue; if (z.alive && z.mode >= Mode.Approach && z.mode !== Mode.Climb) { if (z.mode === Mode.Pull) z.markAt = ctx.now; else if (z.mode < Mode.Down) watch(z) } pose(z, dt) }
   }
-  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; hi = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null }
+  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; tick = 0; hi = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null }
   return { all, list, step, reset, spawn, ray, near, damage: damage as Zombies['damage'], blast, killAll, pin, hurry, get alive() { return alive }, get tick() { return tick } }
 }
 export type Sim = ReturnType<typeof createSim>
