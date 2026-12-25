@@ -109,17 +109,28 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
       for (let seed = 1; seed <= 24; seed++) {
         const t = thrown(seed, tide); if (!t) continue; const { s, z } = t; if (tide > 1) expect(z.quick).toBe(QUICKER.most)
         s.player.position.set(z.position.x, 0, z.position.z + (z.position.z > 0 ? -4 : 4)); s.run(1.6); if (z.feign !== 1) continue
-        const old = z.wp.slice(); let growl = -1, blow = -1, hit = false, moved = 0
+        const old = z.wp.slice(); let growl = -1, blow = -1, hit = false, moved = 0 // the pose before the step in which it growls
         for (let i = 0; i < 60 * 5 && blow < 0; i++) {
-          if (z.feign === 1) step(s, z, 0.6); s.log.length = 0; s.step()
-          for (const l of s.log) { const e = l.e as { id: number; mood?: string; hit?: boolean }; if (e.id !== z.id) continue; if (l.name === 'zombie:growl' && e.mood === 'attack' && growl < 0) { growl = l.t; old.set(z.wp) } if (l.name === 'zombie:swing') { blow = l.t; hit = !!e.hit } }
-          if (growl >= 0 && s.ctx.now - growl < 0.3) for (let b = 0; b < 69; b++) moved = Math.max(moved, Math.abs(z.wp[b] - old[b])) // the twitch is there to be seen, right with the growl
+          if (z.feign === 1) { step(s, z, 0.6); old.set(z.wp) } s.log.length = 0; s.step()
+          for (const l of s.log) { const e = l.e as { id: number; mood?: string; hit?: boolean }; if (e.id !== z.id) continue; if (l.name === 'zombie:growl' && e.mood === 'attack' && growl < 0) growl = l.t; if (l.name === 'zombie:swing') { blow = l.t; hit = !!e.hit } }
+          if (growl >= 0 && s.ctx.now - growl < 0.1) for (let b = B.thighL * 3; b < 69; b++) moved = Math.max(moved, Math.abs(z.wp[b] - old[b])) // the twitch, right with the growl: in the legs, which the lifted hand does not move
         }
         if (growl < 0) continue
-        times++; if (hit) hits++; expect(z.alive).toBe(true); expect(blow).toBeGreaterThan(0); expect(blow - growl).toBeGreaterThanOrEqual(0.6); least = Math.min(least, blow - growl); expect(moved).toBeGreaterThan(0.05)
+        times++; if (hit) hits++; expect(z.alive).toBe(true); expect(blow).toBeGreaterThan(0); expect(blow - growl).toBeGreaterThanOrEqual(0.6); least = Math.min(least, blow - growl); expect(moved).toBeGreaterThan(0.03)
       }
       expect(times).toBeGreaterThanOrEqual(8); expect(hits).toBeGreaterThan(times / 2); expect(least).toBeGreaterThanOrEqual(CORPSE.wind - 0.02)
     }
+  })
+
+  it.skipIf(own && !captured)('a shot from right above does not shove one that lies there', () => {
+    let seen = 0
+    for (let seed = 1; seed <= 24 && seen < 4; seed++) {
+      const shove = (dir: THREE.Vector3) => { const t = thrown(seed); if (!t) return -1; const { s, z } = t; s.player.position.set(z.position.x, 0, z.position.z + (z.position.z > 0 ? -4 : 4)); s.run(1.6); if (z.feign !== 1) return -1
+        const hit = s.sim.ray(new THREE.Vector3(z.wp[9], z.wp[10] + 1, z.wp[11]), new THREE.Vector3(0, -1, 0), 2).find(o => o.id === z.id); if (!hit) return -1; const x = z.fall.x[0], q = z.fall.x[2]
+        s.sim.damage(hit, 1, { weapon: 'x', dir, push: 9, by: 'gun' }); s.run(0.15); return Math.hypot(z.fall.x[0] - x, z.fall.x[2] - q) }
+      const level = shove(new THREE.Vector3(1, 0, 0)), steep = shove(new THREE.Vector3(0.05, -1, 0).normalize()); if (level < 0) continue; seen++; expect(steep).toBeLessThan(level * 0.3)
+    }
+    expect(seen).toBe(4)
   })
 
   it.skipIf(own && !captured)('you can step out of its reach, shoot it where it lies, or leave it: then it gets up by itself', () => {
