@@ -59,7 +59,7 @@ function frame(x: Float32Array, l: number, r: number, from: number, to: number, 
 function swing(build: Build, x: Float32Array, a: number, b: number, from: Float32Array, i: number, out: Float32Array, o: number) {
   const r = build.rest; a *= 3; b *= 3; rotate(from, i, r[b] - r[a], r[b + 1] - r[a + 1], r[b + 2] - r[a + 2], v0, 0); let n = 1 / (long(v0[0], v0[1], v0[2]) || 1); const ax = v0[0] * n, ay = v0[1] * n, az = v0[2] * n
   let bx = x[b] - x[a], by = x[b + 1] - x[a + 1], bz = x[b + 2] - x[a + 2]; n = 1 / (long(bx, by, bz) || 1); bx *= n; by *= n; bz *= n
-  const w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-4) { q1[0] = 1; q1[1] = q1[2] = q1[3] = 0 } else { const X = ay * bz - az * by, Y = az * bx - ax * bz, Z = ax * by - ay * bx, k = 1 / Math.sqrt(X * X + Y * Y + Z * Z + w * w); q1[0] = X * k; q1[1] = Y * k; q1[2] = Z * k; q1[3] = w * k }
+  const w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-4) { /* straight back: half a turn about an axis that is square to it, or the limb lies mirrored */ const flat = Math.abs(ax) < 0.9, m = 1 / (flat ? long(ay, az) : long(ax, az)); q1[0] = flat ? 0 : -az * m; q1[1] = flat ? -az * m : 0; q1[2] = (flat ? ay : ax) * m; q1[3] = 0 } else { const X = ay * bz - az * by, Y = az * bx - ax * bz, Z = ax * by - ay * bx, k = 1 / Math.sqrt(X * X + Y * Y + Z * Z + w * w); q1[0] = X * k; q1[1] = Y * k; q1[2] = Z * k; q1[3] = w * k }
   mul(q1, 0, from, i, out, o)
 }
 
