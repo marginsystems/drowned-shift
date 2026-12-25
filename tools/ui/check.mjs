@@ -71,7 +71,7 @@ const steps = [
   },
   async function room() {
     // Everything at once with the longest prompt, then a line of help in its place: nothing may lie on something else, on any phone.
-    await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900]].map(async ([width, height]) => {
+    await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       await page.evaluate(() => { window.fake.busy(); window.fake.ctx.weapons.slots[1].mag = 0; window.fake.run(0.6) }); await page.waitForTimeout(700)
       for (const what of ['news and card', 'help']) {
@@ -136,7 +136,8 @@ const steps = [
     same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Credits')
     for (const screen of ['loading', 'play', 'pause', 'over', 'settings']) same('the maker in ' + screen, await page.evaluate(screen => {
       const { fake } = window, line = document.querySelector('.maker'); if (screen === 'settings') { fake.show('menu'); [...document.querySelectorAll('.page.menu button')].find(b => b.textContent === 'Settings').click() } else fake.show(screen)
-      return new Promise(r => setTimeout(() => r([line.checkVisibility({ visibilityProperty: true }), !!line.closest('[inert]')]), 500))
+      // It fades with its page: a busy machine draws the frames of that late.
+      return new Promise(r => { const from = performance.now(); (function look() { const there = line.checkVisibility({ visibilityProperty: true }); if (there && performance.now() - from < 5000) setTimeout(look, 50); else r([there, !!line.closest('[inert]')]) })() })
     }, screen), [false, true])
     await page.close()
   },

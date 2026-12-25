@@ -84,6 +84,18 @@ it('a hit is heard after the shot that covers it, and a knife at once', () => {
   const hit = (weapon: 'pump' | 'knife') => ctx.bus.emit('zombie:hit', { id: 1, part: 'torso', damage: 10, point: v(1, 1, 0), dir: v(), weapon, lethal: false })
   hit('knife'); expect(flesh()[0]).toBeLessThan(.02); run(3); hit('pump'); expect(Math.max(...flesh())).toBeGreaterThan(.04); expect(Math.max(...flesh())).toBeLessThan(.07)
 })
+it('a bullet in the wall is heard after the shot as well, and the guns make room for a scream', () => {
+  wake(); run(.1); const hole = { point: v(0, 1, -5), normal: v(0, 0, 1), surface: 'brick' as const }; shot(); ctx.bus.emit('weapon:impact', { ...hole, weapon: 'lmg' }); const t = card.currentTime, last = () => sources().at(-1)!.started!; expect(last() - t).toBeCloseTo(.045, 3)
+  run(.1); ctx.bus.emit('weapon:impact', { ...hole, weapon: 'harpoon' }); expect(last() - card.currentTime).toBeCloseTo(0, 3)
+  const ducked: string[] = [], duck = desk.mixer!.duck.bind(desk.mixer); desk.mixer!.duck = (id, ...a) => { ducked.push(id); duck(id, ...a) }; ctx.bus.emit('zombie:growl', { id: 1, at: v(6, 1, 0), mood: 'chase' }); expect(ducked).toEqual([]); ctx.bus.emit('zombie:growl', { id: 1, at: v(6, 1, 0), mood: 'scream' }); expect(ducked).toEqual(['gun', 'music', 'place'])
+})
+it('a shot does not end what a scream or a blast has pushed down', () => {
+  wake(); run(1); const plan: [at: number, to: number][] = [], p = (desk.mixer as unknown as { dip: { place: { gain: Param } } }).dip.place.gain, m = desk.mixer!, dB = (v: number) => Math.round(20 * Math.log10(v) * 10) / 10
+  p.cancelScheduledValues = (t: number) => { while (plan.length && plan.at(-1)![0] >= t) plan.pop() }; p.setTargetAtTime = (v: number, t: number) => { plan.push([t, dB(v)]) }; const down = (after: number) => 0 - (plan.filter(([t]) => t <= t0 + after).at(-1)?.[1] ?? 0)
+  const t0 = card.currentTime; m.duck('place', 5, .9, .5); for (let i = 1; i <= 6; i++) { card.currentTime = t0 + i * .08; m.duck('place', 7, .09, .22) }
+  expect([.04, .5, .62, .89, .91].map(down)).toEqual([5, 7, 5, 5, 0]); card.currentTime = t0 + 2; m.duck('place', 18, .35, .5); m.duck('place', 7, .09, .22); expect([2.01, 2.2, 2.36].map(down)).toEqual([18, 18, 0])
+  card.currentTime = t0 + 3; m.duck('place', 7, .09, .2); m.duck('place', 5, .9, .5); m.duck('place', 8, .1, .4); expect([3.05, 3.2, 3.95].map(down)).toEqual([8, 5, 0])
+})
 it('a scream is rare: the next ones within five seconds are only a chase', () => {
   const moods: string[] = []; wake(); run(1); const c = desk.crowd!, say = c.say.bind(c); c.say = (id, mood, at) => { moods.push(mood); return say(id, mood, at) }
   const scream = (id: number) => ctx.bus.emit('zombie:growl', { id, at: v(3, 1, 0), mood: 'scream' }); scream(1); scream(2); expect(moods.slice(0, 2)).toEqual(['scream', 'chase']); run(5.1); moods.length = 0; scream(3); expect(moods[0]).toBe('scream')

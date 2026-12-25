@@ -47,7 +47,8 @@ const smooth = (u: number) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3
 const span = (r: [number, number], k: number) => r[0] + (r[1] - r[0]) * k
 const SPRUNG = [B.spine1, B.spine2, B.spine3, B.neck, B.head, B.armL, B.armR, B.thighL, B.thighR, B.calfL, B.calfR]
 
-export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast: Cast) {
+/** `even`: the set whose gaits set the pace, when `cast` brings others. Whoever has the other clips gets the same game. */
+export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast: Cast, even: Cast = cast) {
   const all = Array.from({ length: SLOTS }, () => new Drowned()), list: Drowned[] = [], wins = new Map<string, Win>()
   let ids = 0, alive = 0, tick = 0, blowAt = 0
   const pool = Array.from({ length: 96 }, () => new THREE.Vector3()); let pi = 0
@@ -58,15 +59,17 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   // ---------------------------------------------------------- clips
   function play(z: Drowned, name: string, seconds: number, at = 0, rate = 1) { const c = clip(name); sample(c, at, NEXT); z.fadeIn.begin(z.shown, NEXT, seconds); z.clip = c; z.at = at; z.rate = rate }
   const oneOf = <T>(a: T[]) => a[Math.floor(ctx.random() * a.length)]
-  function gaitClip(z: Drowned) { const names = cast[z.gait]; return names[Math.floor(z.seed * 977) % names.length] }
+  function gaitClip(z: Drowned, from = cast) { const names = from[z.gait]; return names[Math.floor(z.seed * 977) % names.length] }
   /** The pace at which this clip covers the ground as fast as the body goes already. */
   function kept(z: Drowned, c: Clip) { const own = c.speed * z.size * rig.bodies[z.body].hip; return own > 0.05 ? Math.min(RATE[1], z.going / own) : 1 }
+  /** How long the strides are that this one has in the even set, against those of c. How fast and how slow it can go, and how soon it is that fast or stands, are measured in those: a gait with longer strides must not bring it sooner. */
+  function like(z: Drowned, c: Clip) { return c.speed > 0.05 && cast !== even ? clip(gaitClip(z, even)).speed / c.speed : 1 }
   /** Goes on, or into, the gait at about this many metres a second. What slows or hurries it takes a moment to do so. */
   const PACE = 8 * STEP, BRAKE = 14
   function stride(z: Drowned, speed: number, fade = 0.28) {
     const name = z.clip.travel > 0.05 && z.clip.loop && cast[z.gait].includes(z.clip.name) ? z.clip.name : gaitClip(z), c = clip(name)
     const fresh = z.clip !== c; if (fresh) { play(z, name, fade, c.loop ? match(c, z.shown) : 0); z.pace = kept(z, c) }
-    const own = c.speed * z.size * rig.bodies[z.body].hip, to = Math.min(RATE[1], Math.max(RATE[0], own > 0.05 ? speed / own : 1)); z.pace += Math.max(-PACE, Math.min(PACE, to - z.pace)); z.rate = z.pace * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
+    const l = like(z, c), own = c.speed * z.size * rig.bodies[z.body].hip, to = Math.min(RATE[1], RATE[1] * l, Math.max(RATE[0] * l, own > 0.05 ? speed / own : 1)), step = PACE * l; z.pace += Math.max(-step, Math.min(step, to - z.pace)); z.rate = z.pace * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
   }
   function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); if (c) z.rate = z.pace = 0; else z.rate = 1 }
   function enter(z: Drowned, m: Mode) { z.mode = m; z.since = 0; z.state = VIEW[m] }
@@ -107,13 +110,13 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     begin(z, at); list.push(z); alive++; pose(z, 0)
     ctx.bus.emit('zombie:spawn', { id: z.id, gait: z.gait, at: point(z.position.x, at.outside.y, z.position.z) }); return z.id
   }
-  /** Which figure comes next: one of those of whom the fewest are about. Two of the same beside each other look like copies. */
   /** One of n that no other of the same body has just now, or the one that fewest have. */
   function unlike(z: Drowned, n: number, from: number, of: (o: Drowned) => number) {
     let best = from % n, few = Infinity
     for (let i = 0; i < n; i++) { const k = (from + i) % n; let same = 0; for (const o of list) if (o !== z && o.body === z.body && of(o) === k) same += o.alive ? 2 : 1; if (same < few) { few = same; best = k } }
     return best
   }
+  /** Which figure comes next: one of those of whom the fewest are about. Two of the same beside each other look like copies. */
   function figure() {
     const n = rig.bodies.length, from = Math.floor(ctx.random() * n); let best = from, few = Infinity
     for (let i = 0; i < n; i++) { const b = (from + i) % n; let same = 0; for (const o of list) if (o.body === b) same++; if (same < few) { few = same; best = b } }
@@ -151,7 +154,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x, z.position.z - w))) / dt; return m
   }
   /** Nobody stops dead out of a run. It slows down on its legs first, and stands when they hardly move any more. */
-  function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25) { z.rate = z.pace -= PACE; go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
+  function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25 * like(z, z.clip)) { z.rate = z.pace -= PACE * like(z, z.clip); go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
   /** How far a blow out of a run still carries it in this step. */
   function out(z: Drowned, dt: number) { return Math.max(0, z.going - BRAKE * dt) * dt }
   function findWay(z: Drowned) {
@@ -315,7 +318,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     let speed = z.speed * (turn > 1.2 ? 0.35 : 1); if (level && d < 1 && z.nextBlow > ctx.now) speed *= 0.3
     for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, od = long(ox, oz); if (od < 0.85 && ox * -Math.sin(z.yaw) + oz * -Math.cos(z.yaw) > od * 0.7) { speed = Math.min(speed, Math.max(0.35, o.speed * 0.85)); break } }
     // Out of a run it brakes in time to stand there, and does not start again for a hand's width.
-    if (level && d < (z.clip.travel > 0.05 ? 0.9 + z.going * z.pace / 16 : 0.95)) halt(z, dt, 0.3); else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
+    if (level && d < (z.clip.travel > 0.05 ? 0.9 + z.going * z.pace / like(z, z.clip) / 16 : 0.95)) halt(z, dt, 0.3); else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
     if (ctx.now > z.growlAt) growl(z, d < 6 ? 'chase' : 'idle')
   }
   function stare(z: Drowned, dt: number) {

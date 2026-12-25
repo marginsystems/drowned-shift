@@ -164,7 +164,7 @@ export class View {
         d[o + 4] = X - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = Y - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = Z - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
-      const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.stain : 0; d[eyes + 3] = rest[MOUTH]
+      const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const px = z.wp[0] - cx, py = z.wp[1] - cy, pz = z.wp[2] - cz, dist = long(px, py, pz), front = px * fx + py * fy + pz * fz
       const level = Math.min(this.lods - 1, front < -1.2 ? 2 : dist < near ? 0 : dist < near * 2.4 ? 1 : 2), m = this.meshes[z.body][level], g = m.geometry as THREE.InstancedBufferGeometry, i = g.instanceCount++, one = this.inst[z.body][level].array as Float32Array
       one[i * 4] = s; one[i * 4 + 1] = z.fade > 0 ? z.fade : -z.moon; one[i * 4 + 2] = now + z.seed * 17; one[i * 4 + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
