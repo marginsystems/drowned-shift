@@ -190,6 +190,12 @@ describe('any order', () => {
     }
     expect(told.size).toBe(4); g.bus.emit('run:start', { seed: 2 }); g.run(DT); expect(g.hud.special + g.hud.specialMore + g.hud.news).toBe('')
   })
+  it('names a gun with how often it was overhauled, and says so when it is done', () => {
+    const g = game(); g.weapons.slots = [{ id: 'pump', mag: 6, reserve: 9, level: 2 }, { id: 'harpoon', mag: 1, reserve: 4 }]; g.run(DT); expect([g.hud.weapon, g.hud.other]).toEqual(['Pump +2', 'Harpoon'])
+    g.weapons.active = 1; g.run(DT); expect([g.hud.weapon, g.hud.other]).toEqual(['Harpoon', 'Pump +2'])
+    g.bus.emit('buy', { kind: 'weapon', id: 'harpoon', cost: 500, at: at() }); expect(g.hud.news).toBe('')
+    g.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 12000, at: at(), level: 3 }); expect([g.hud.news, g.hud.newsMore]).toEqual(['Pump +3', 'Overhauled. It hits harder'])
+  })
   it('tells where the crane has gone, and nothing about its other stages', () => {
     const g = game(); for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk'] as const) g.bus.emit('crate', { stage, at: at(9) }); expect(g.hud.news).toBe('')
     g.bus.emit('crate', { stage: 'move', at: at(9) }); expect([g.hud.news, g.hud.newsMore]).toEqual(['The crane rolls on', 'Now at the slipway'])

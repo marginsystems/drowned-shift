@@ -88,6 +88,14 @@ export function createModel(ctx: Ctx) {
     use.x = x; use.z = z; use.age = 0; use.hard = hard
   }
 
+  /** What a gun is called, with how often it was overhauled: Longshoreman +2. */
+  const named = (id: string, level = 0) => {
+    const name = ctx.weapons.stats[id]?.name ?? id; if (!level) return name
+    // Asked on every frame, so each name is put together once.
+    let all = names.get(id); if (!all) names.set(id, all = [])
+    return all[level] ??= `${name} +${level}`
+  }, names = new Map<string, string[]>()
+
   const bus = ctx.bus
   bus.on('run:start', clear)
   bus.on('zombie:hit', e => mark(e.part === 'head' ? 'head' : 'hit'))
@@ -98,6 +106,7 @@ export function createModel(ctx: Ctx) {
   bus.on('tide:start', () => { learned = null })
   bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
   bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
+  bus.on('buy', e => { if (e.level) news(named(e.id, e.level), 'Overhauled. It hits harder') })
   bus.on('buy:refused', e => { hud.noAge = 0; hud.noScrip = e.reason === 'scrip' })
   bus.on('crate', e => {
     if (e.stage !== 'move') return
@@ -132,10 +141,10 @@ export function createModel(ctx: Ctx) {
     const slot = weapons.slots[weapons.active] ?? null
     if (slot) {
       const stats = weapons.stats[slot.id]
-      hud.weapon = stats?.name ?? slot.id; hud.mag = slot.mag; hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)
+      hud.weapon = named(slot.id, slot.level); hud.mag = slot.mag; hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)
     } else { hud.weapon = null; hud.mag = hud.reserve = hud.magSize = 0 }
     let other: string | null = null
-    for (let i = 0; i < weapons.slots.length; i++) { const s = weapons.slots[i]; if (s && i !== weapons.active) { other = weapons.stats[s.id]?.name ?? s.id; break } }
+    for (let i = 0; i < weapons.slots.length; i++) { const s = weapons.slots[i]; if (s && i !== weapons.active) { other = named(s.id, s.level); break } }
     hud.other = other
     hud.reload = Math.min(1, Math.max(0, weapons.reloading))
     hud.spread = weapons.spread; hud.aiming = Math.min(1, Math.max(0, weapons.aiming))
