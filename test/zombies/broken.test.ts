@@ -33,7 +33,7 @@ describe.each(captured ? [['free', false], ['captured', true]] as const : [['fre
   })
   it('a blow comes across your sight: hand and face stay in it, and the hand goes where you were, not where you are', () => {
     const eye = new THREE.Vector3(), low: number[] = [], face: number[] = [], high: number[] = []; let blows = 0, off = 0
-    for (const gait of ['walk', 'run', 'sprint'] as const) for (let seed = 1; seed <= 4; seed++) {
+    for (const gait of ['walk', 'run', 'sprint'] as const) for (let seed = 1; seed <= 10; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }); s.spawn(s.world.windows[0].id, gait, 100); let was = false
       s.run(30, () => {
         s.player.health = 100; const z = s.sim.list[0]; if (z.mode !== Mode.Attack) { was = z.struck; return }

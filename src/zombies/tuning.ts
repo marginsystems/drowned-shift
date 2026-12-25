@@ -47,6 +47,23 @@ export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }
 export const FAN = { wide: 2.4, share: 0.5, sway: 0.35, ahead: 3.5, off: 0.6, turn: 0.9 }
 /** Close by it looks you in the face, however low it is bent: from how far, from where in full, how far up, down and to the side its neck gives (radians), how fast, and below what height of the head (metres) its back holds against its own blow, and how hard. */
 export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 9, low: 1.3, most: 1.45, sight: 0.45, back: 170 }
+/** Further off they watch you too. from: how far away, much and hard: how much of the turn the neck takes on, always and when it jerks round to you, lag and jerk: how fast
+ *  it follows you (per second), every and forgets: how often it loses you, and for what share of that. From close on it never does. eye: where the eyes are, above and ahead of
+ *  the joint of the head, side and updown: how far they turn in it, dart: how fast. */
+export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every: 4.6, forgets: 0.24, lost: 5, close: 3.2, eye: [0.09, 0.09], side: 0.5, updown: 0.35, behind: 1.9, dart: 24 }
+/** One stops and listens that has not seen you yet: you are behind a wall, or it faces away from you by more than side (radians). share: how many of them ever do, pause: seconds until the next one may, up: with fewer than
+ *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, keen, after: how
+ *  much faster it then is, and for how long. */
+export const LISTEN = { share: 0.6, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 8, side: 0.6, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
+/** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under, arm: how far the joints
+ *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the inner face of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
+ *  come up behind it, quick: how much shorter the climb after it is. */
+export const SILL = { share: 0.2, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, off: 0.37, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
+/** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, dead, lie: how long at
+ *  least and at most, reach: from how
+ *  near to its shoulder it tries to take hold, arm: how near you still have to be for it to get you, wind: seconds from the growl and the twitch to the blow, whatever the tide, hold, back: how long the hand stays there and takes to let go, step: how far
+ *  you have to have gone to be out of it, prop: how high chest, neck and crown come off the floor for it, face, mouth: how far the head turns to you and the jaw opens. */
+export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, dead: 2, lie: [4.5, 6.5] as [number, number], reach: 1.05, arm: 0.98, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55, prop: [0.3, 0.42, 0.56], face: 1.15, mouth: 0.4 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */
