@@ -76,6 +76,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
   root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), sound, turn)
 
+  // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
+  const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
+  for (const l of lists) { l.addEventListener('scroll', fade, { passive: true }); sized.observe(l); sized.observe(l.firstElementChild!) }
+
   function open(next: Page) {
     const from = page
     page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet()
