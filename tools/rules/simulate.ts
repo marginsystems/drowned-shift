@@ -12,7 +12,7 @@ import { createPlayer, SKILLS, type Skill } from './player.ts'
 export const LAST = 60
 const STEP = 1 / 30
 
-export interface Run { tide: number; seconds: number; kills: number; scrip: number; /** Scrip earned until the start of tide n, the 500 at the start with it. */ earned: number[]; bought: string[]; at: number[] }
+export interface Run { tide: number; seconds: number; kills: number; scrip: number; /** Scrip earned until the start of tide n, the 500 at the start with it. */ earned: number[]; bought: string[]; /** When tide n started. */ at: number[]; /** Damage taken in tide n. */ hurt: number[] }
 /** Every way of playing that is tried: the three players, and what somebody might find to win forever. */
 const good = SKILLS.good
 export const PLAYERS: Record<string, Skill> = {
@@ -25,11 +25,12 @@ export const PLAYERS: Record<string, Skill> = {
 }
 
 export async function play(skill: Skill, seed: number, last = LAST): Promise<Run> {
-  const c = await startCannery(seed), step = createPlayer(c, skill, seed), run: Run = { tide: 0, seconds: 0, kills: 0, scrip: 0, earned: [], bought: [], at: [] }
+  const c = await startCannery(seed), step = createPlayer(c, skill, seed), run: Run = { tide: 0, seconds: 0, kills: 0, scrip: 0, earned: [], bought: [], at: [], hurt: [] }
   c.keep = false
   let earned = 500, over = false
   c.bus.on('scrip', e => { if (e.reason !== 'spend') earned += e.amount })
   c.bus.on('tide:start', e => { run.earned[e.tide] = earned; run.at[e.tide] = c.ctx.now })
+  c.bus.on('player:hurt', e => { run.hurt[c.rules.tide] = (run.hurt[c.rules.tide] ?? 0) + e.damage })
   c.bus.on('buy', e => { if (e.kind !== 'ammo') run.bought.push(`${c.rules.tide}:${e.id}`) })
   c.bus.on('run:over', e => { over = true; Object.assign(run, { tide: e.tide, seconds: e.seconds, kills: e.kills, scrip: e.scrip }) })
   while (!over && c.rules.tide < last) { step(STEP); c.step(STEP) }
@@ -37,7 +38,7 @@ export async function play(skill: Skill, seed: number, last = LAST): Promise<Run
   return run
 }
 
-const pick = (list: number[], share: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0
+export const pick = (list: number[], share: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0
 export function summary(runs: Run[]) {
   const tides = runs.map(r => r.tide), got = (n: number) => runs.filter(r => r.earned[n] !== undefined).map(r => r.earned[n]!)
   /** NaN when nobody got that far. */

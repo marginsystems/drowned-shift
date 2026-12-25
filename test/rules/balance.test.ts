@@ -55,7 +55,7 @@ describe('balance', () => {
     }
   })
   it('nobody who got that far is not the same as no scrip', () => {
-    const run: Run = { tide: 4, seconds: 60, kills: 9, scrip: 900, earned: [0, 500, 700, 900, 1400], bought: [], at: [] }
+    const run: Run = { tide: 4, seconds: 60, kills: 9, scrip: 900, earned: [0, 500, 700, 900, 1400], bought: [], at: [], hurt: [] }
     expect(summary([run]).by3).toBe(900); expect(summary([run]).by6).toBeNaN()
   })
   it('a shut door stops the drowned and their blows', async () => {
@@ -80,6 +80,15 @@ describe('balance', () => {
     }
     // Measured in the browser on 24 December 2026: 24 walkers, 10% 12.1 s, median 13.8 s, 90% 15.7 s.
     seconds.sort((x, y) => x - y); expect(seconds[0]).toBeGreaterThan(10.5); expect(seconds[4]).toBeGreaterThan(11.8); expect(seconds[4]).toBeLessThan(15.8); expect(seconds[8]).toBeLessThan(18)
+  })
+  it('the lever throws them on the floor, and again while they get up, but not one that crawls', async () => {
+    const c = await startCannery(1, { spawns: true }), hit = (b: (typeof c.zombies.bodies)[number]) => c.zombies.damage(c.aim(b), 10, { weapon: 'lever', dir: new Vector3(0, 0, -1), push: FEEL.lever!.push, by: 'gun' })
+    const up = (gait: 'run' | 'crawl') => { c.zombies.spawn(c.world.windows[0]!, { health: 1e6, gait, damage: 0 }); const b = c.zombies.bodies.at(-1)!; b.state = 'chase'; b.timer = 0; return b }
+    c.step(1 / 60); const b = up('run'); hit(b); const first = b.timer; expect(first).toBeGreaterThan(1.7); expect(first).toBeLessThan(3.8)
+    hit(b); expect(b.timer, 'it lies already').toBe(first)
+    while (c.ctx.now < b.lies) c.step(1 / 60)
+    const left = b.timer; hit(b); expect(b.timer, 'thrown down again').toBeGreaterThan(left)
+    const low = up('crawl'); hit(low); expect(low.timer).toBe(0)
   })
   it('a gun that pushes hard makes them stagger, a light one does not', async () => {
     const c = await startCannery(), stop = (weapon: 'lever' | 'smg') => {

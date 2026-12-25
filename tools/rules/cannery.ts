@@ -90,8 +90,8 @@ export const HEAL = { wait: 3, time: 1 }
 export const DROWNED = {
   /** Metres per second, seconds for one plank, for the climb, until a blow lands and from there until it can move on: the mean of its blows. */
   gait: {
-    walk: { speed: [0.72, 1.02], board: 2.1, climb: 1.9, windup: 0.62, after: 0.63 }, run: { speed: [2.3, 3.1], board: 1.45, climb: 1.35, windup: 0.5, after: 0.46 },
-    sprint: { speed: [4.3, 5], board: 1.05, climb: 1.05, windup: 0.42, after: 0.46 }, crawl: { speed: [0.75, 1], board: 2.4, climb: 2.2, windup: 0.6, after: 0.7 },
+    walk: { speed: [0.72, 1.02], board: 2.1, climb: 1.9, windup: 0.62, after: 0.82 }, run: { speed: [2.3, 3.1], board: 1.45, climb: 1.35, windup: 0.5, after: 0.61 },
+    sprint: { speed: [4.3, 5], board: 1.05, climb: 1.05, windup: 0.42, after: 0.61 }, crawl: { speed: [0.75, 1], board: 2.4, climb: 2.2, windup: 0.6, after: 0.7 },
   } as Record<Gait, { speed: [number, number]; board: number; climb: number; windup: number; after: number }>,
   /** Each tide after the first a little quicker, up to this much. */
   quicker: 0.015, most: 1.22,
@@ -105,8 +105,10 @@ export const DROWNED = {
   start: 1.32, reach: 1.62, atOnce: 3, apart: 0.3, pause: [0.5, 1.3],
   /** A hit that takes this share of the health or pushes harder than this makes it stagger, longer for a harder one, and not again at once. One that crawls does not. */
   stagger: 0.34, push: 3.2, stun: (share: number) => 0.42 + Math.min(0.5, share * 0.6), steady: 1.1, body: 0.62,
+  /** A hit that pushes harder than this, or a blast that takes this share of its health, throws it on the floor, however little it hurts. It lies, then gets up, and can be thrown down again while it does. Seconds measured in the browser. */
+  down: { push: 5.5, share: 0.3, lie: [0.7, 1.3], up: [1.1, 2.4] },
 }
-interface Body extends ZombieView { state: ZombieView['state']; damage: number; at: WindowSpot; timer: number; swing: boolean; rest: number; health: number; full: number; speed: number; quick: number; stared: boolean; way: number; glance: number; steady: number }
+interface Body extends ZombieView { state: ZombieView['state']; damage: number; at: WindowSpot; timer: number; swing: boolean; rest: number; health: number; full: number; speed: number; quick: number; stared: boolean; way: number; glance: number; steady: number; lies: number; up: number }
 
 export interface Play { move: { x: number; z: number }; sprint: boolean; use: boolean; lookAt: Vector3 | null }
 export interface Cannery extends ReturnType<typeof build> {}
@@ -229,7 +231,7 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
     spawn(at: WindowSpot, o: { health: number; gait: Gait; damage: number }) {
       if (!spawns || list.length >= zombies.max) return null
       const quick = Math.min(DROWNED.most, 1 + DROWNED.quicker * Math.max(0, rules.tide - 1))
-      const b: Body = { id: nextId++, position: at.outside.clone(), yaw: 0, gait: o.gait, state: 'outside', health: o.health, damage: o.damage, at, timer: between(DROWNED.rise) + between(DROWNED.look), swing: false, rest: 0, full: o.health, quick, speed: between(DROWNED.gait[o.gait].speed) * quick, stared: o.gait === 'walk', way: between(at.open ? DROWNED.slip : DROWNED.way), glance: 0, steady: 0 }
+      const b: Body = { id: nextId++, position: at.outside.clone(), yaw: 0, gait: o.gait, state: 'outside', health: o.health, damage: o.damage, at, timer: between(DROWNED.rise) + between(DROWNED.look), swing: false, rest: 0, full: o.health, quick, speed: between(DROWNED.gait[o.gait].speed) * quick, stared: o.gait === 'walk', way: between(at.open ? DROWNED.slip : DROWNED.way), glance: 0, steady: 0, lies: 0, up: 0 }
       list.push(b); zombies.alive = list.length
       bus.emit('zombie:spawn', { id: b.id, gait: o.gait, at: b.position.clone() })
       return b.id
@@ -241,7 +243,9 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       b.health -= amount
       bus.emit('zombie:hit', { id: b.id, part: hit.part, damage: amount, point: hit.point.clone(), dir: o.dir.clone(), weapon: o.weapon, lethal: b.health <= 0 })
       if (b.health <= 0) die(b, hit, o.weapon, o.dir, o.by)
-      else if ((amount > b.full * DROWNED.stagger || o.push > DROWNED.push) && b.gait !== 'crawl' && ctx.now > b.steady && (b.state === 'chase' || b.state === 'attack')) { const stun = DROWNED.stun(amount / b.full); b.steady = ctx.now + DROWNED.steady; b.state = 'chase'; b.rest = Math.max(b.rest, stun); b.timer = stun }
+      else if (b.gait !== 'crawl' && (b.state === 'chase' || b.state === 'attack') && ctx.now >= b.lies && (o.push > DROWNED.down.push || (o.by === 'blast' && amount > b.full * DROWNED.down.share))) {
+        const lie = between(DROWNED.down.lie); b.lies = ctx.now + lie; b.timer = b.rest = lie + between(DROWNED.down.up); b.up = ctx.now + b.timer; b.state = 'chase'
+      } else if (ctx.now >= b.up && (amount > b.full * DROWNED.stagger || o.push > DROWNED.push) && b.gait !== 'crawl' && ctx.now > b.steady && (b.state === 'chase' || b.state === 'attack')) { const stun = DROWNED.stun(amount / b.full); b.steady = ctx.now + DROWNED.steady; b.state = 'chase'; b.rest = Math.max(b.rest, stun); b.timer = stun }
     },
     blast(at: Vector3, radius: number, amount: number, weapon: WeaponId) {
       for (const b of [...list]) {
