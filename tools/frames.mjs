@@ -35,20 +35,21 @@ for (const quality of arg('quality', 'high,low').split(',')) {
       stay(); s.run(0.3); const each = more?.() ?? (() => {}), ms = []
       for (let i = 0; i < warm + count; i++) { stay(); each(i); const t = picture(); if (i >= warm) ms.push(t) }
       ms.sort((a, b) => a - b); const { calls, triangles } = c.renderer.info.render
-      rows.push({ name, middle: ms[ms.length >> 1], slow: ms[Math.floor(ms.length * 0.95)], calls, triangles, up: c.zombies.alive })
+      rows.push({ name, middle: ms[ms.length >> 1], slow: ms[Math.floor(ms.length * 0.95)], calls, triangles, up: c.zombies.alive, inside: c.zombies.list.filter(z => ['chase', 'attack', 'stagger'].includes(z.state)).length })
     }
-    // Two dozen of them, spread over the floor in front of the player.
+    // Two dozen of them. The boards are gone, or they would stand outside and hardly be seen, and after half a minute most are in the rooms.
     const crowd = () => {
       let n = 0; const w = c.world.windows, top = () => { while (c.zombies.alive < 24 && c.zombies.spawn(w[n++ % w.length], { health: 1e6, gait: n % 3 ? 'walk' : 'run', damage: 0 }) !== null); }
-      for (let i = 0; i < 12; i++) { top(); s.run(1) }
+      for (const id of c.rules.boards.keys()) c.rules.boards.set(id, 0)
+      for (let i = 0; i < 30; i++) { c.player.health = c.player.maxHealth; top(); s.run(1) }
       return top
     }
     scene('packing floor', -6, -4, 0.6); scene('cold store', -15.5, 6, 2.65); scene('boiler house', 10, 11, 0.6); scene('slipway', 12, 0, 0.4)
     scene('packing floor, 24 of them', -6, -4, 0.6, crowd); scene('slipway, 24 of them', 12, 0, 0.4, crowd)
     return rows
   }, software)
-  console.log('| scene | middle | slowest twentieth | draw calls | triangles | up |\n| --- | --- | --- | --- | --- | --- |')
-  for (const r of still) console.log(`| ${r.name} | ${r.middle.toFixed(1)} ms | ${r.slow.toFixed(1)} ms | ${r.calls} | ${r.triangles} | ${r.up} |`)
+  console.log('| scene | middle | slowest twentieth | draw calls | triangles | up, inside |\n| --- | --- | --- | --- | --- | --- |')
+  for (const r of still) console.log(`| ${r.name} | ${r.middle.toFixed(1)} ms | ${r.slow.toFixed(1)} ms | ${r.calls} | ${r.triangles} | ${r.up ? `${r.up}, ${r.inside}` : 0} |`)
   out.still.push({ quality, menu, rows: still })
 
   if (play > 0) {
