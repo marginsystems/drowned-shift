@@ -80,6 +80,8 @@ more('pickups-near', 'start', [-1.1, 0, 1.65, 1.0], s => { ['fullcrate', 'deadca
 // The end of one, from seven seconds before it, and the gesture of taking it, moment by moment.
 for (const [i, t] of [0.5, 3.5, 5.2, 6.6].entries()) more(`pickup-end-${i + 1}`, 'start', [-1.1, 0, 1.65, 0.8], new Function('s', `['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.45 - 0.68, -0.2, 7)); s.run(${t})`))
 for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [i, t] of [0.01, 0.07, 0.14, 0.21, 0.28, 0.4].entries()) more(`take-${kind}-${i + 1}`, 'start', [-1.1, 0, 1.65, 1.1], new Function('s', `s.drop(900, '${kind}', 0, 0.2); s.run(1); s.take(900, '${kind}'); s.run(${t})`))
+// One of each, the way they are found.
+for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [name, at] of [['near', [-0.9, 0, 1.65, 0.75]], ['far', [2.6, 10, 1.65, 1.0]]]) more(`find-${kind}-${name}`, 'start', at, new Function('s', `s.drop(900, '${kind}', 0, ${name === 'far' ? -3.8 : 0}); s.run(2)`))
 more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()

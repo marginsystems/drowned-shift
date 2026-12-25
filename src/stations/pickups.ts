@@ -3,14 +3,13 @@
 import * as THREE from 'three'
 import type { Ctx, PickupId } from '../contract.ts'
 import type { Bits } from './bits.ts'
-import { spot } from './crane.ts'
 import { clamp, from, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type Lamp } from './build.ts'
 import { letters } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
 import { eyes, type Station } from './place.ts'
 
-/** life is only for as long as an event does not say seconds. For the last `end` seconds of it the drop sinks from `height` to `low`. A taken one is gone after `take`. */
-export const PICKUPS = { most: 8, life: 30, end: 7, height: 0.95, low: 0.3, take: 0.32, glow: { fullcrate: 0x6fe08a, deadcalm: 0x9fd8ff, doublescrip: 0xffc552, boards: 0xff8a4a } as Record<PickupId, number> }
+/** life is only for as long as an event does not say seconds. For the last `end` seconds of it the drop sinks from `height` to `low`. A taken one is gone after `take`. It leans so far, in metres, towards a player who comes near. */
+export const PICKUPS = { most: 8, life: 30, end: 7, height: 0.95, low: 0.3, take: 0.32, lean: 0.14, glow: { fullcrate: 0x6fe08a, deadcalm: 0x9fd8ff, doublescrip: 0xffc552, boards: 0xff8a4a } as Record<PickupId, number> }
 
 /** How much of its light a drop still has, 0 to 1. At the end it swells and fades, a little faster all the time but never twice a second, and never goes out. With calm it only fades. Pure. */
 export function light(left: number, calm: boolean): number {
@@ -23,19 +22,11 @@ const LAMP: Lamp = { at: [0.14, 0.24, 0.34], color: 0xfff1de, power: 1.6 }
 /** How much larger than life they are, to fill the drop. */
 const THING = 1.4
 
-interface Drop { id: number; kind: PickupId; at: THREE.Vector3; left: number; age: number; group: THREE.Group; items: THREE.Object3D[]; shell: THREE.Mesh; halo: THREE.Sprite; pool: THREE.Mesh; tone: THREE.Color; /** The gloss on its skin, 0 to 1. */ wet: { value: number }; used: boolean; /** Seconds since it was taken, less than 0 while it was not. */ taken: number; from: THREE.Vector3 }
+interface Drop { id: number; kind: PickupId; at: THREE.Vector3; left: number; age: number; group: THREE.Group; items: THREE.Object3D[]; shell: THREE.Mesh; air: THREE.Mesh; pool: THREE.Mesh; tone: THREE.Color; /** wet: how much of its water is there, 0 to 1. high: over the floor. size: of its glow. near: how strong its light is on the floor. spread: how far the puddle has run. */ u: Record<'wet' | 'high' | 'size' | 'near' | 'spread' | 'seed', { value: number }>; /** How far it hangs from over the middle of its puddle, along x and z. */ lean: THREE.Vector2; used: boolean; /** Seconds since it was taken, less than 0 while it was not. */ taken: number; from: THREE.Vector3 }
 export interface Pickups extends Station { shown(): number[] }
 
 /** A round part of the sheet with signs, that faces +z. */
 function round(r: number, at: Rect): Geo { const g = from(new THREE.CircleGeometry(r, 28)); g.uv = g.uv.map((x, i) => i % 2 ? mix(at.v0, at.v1, x) : mix(at.u0, at.u1, x)); return g }
-/** Light on the floor: no bright middle, and no edge. */
-function pale(): THREE.Texture {
-  if (typeof document === 'undefined') return new THREE.Texture()
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-  for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, `rgba(255,255,255,${(0.5 * (1 - smooth(i / 12)) ** 1.6).toFixed(4)})`)
-  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c)
-}
-
 /** One for each place in the pool, all of the same shape. */
 function things(look: Look, kind: PickupId): THREE.Object3D[] {
   const k = new Kit()
@@ -56,29 +47,83 @@ function things(look: Look, kind: PickupId): THREE.Object3D[] {
   return k.meshes(look, `pickup:${kind}`, PICKUPS.most, LAMP)
 }
 
+/** Blended so that a thing can both darken what is behind it, as water does at its edge, and add light. */
+const WATER = { transparent: true, depthWrite: false, premultipliedAlpha: true } as const
+/** The drop itself: clear in the middle, dark at the rim, and with the light that came in at the top gathered low inside, as in a real one. What shines on it comes from behind and above, so that the glint is never in front of the thing. */
+const SKIN = {
+  vertexShader: /* glsl */`
+uniform float time; varying vec3 vFace, vEye;
+void main() {
+  vec3 p = position; p *= 1. + sin( p.y * 21. + time * 3.1 ) * .035 + sin( p.x * 17. - time * 2.3 + p.z * 13. ) * .035;
+  vec4 at = modelMatrix * vec4( p, 1. ); vEye = cameraPosition - at.xyz;
+  vFace = mat3( modelMatrix ) * ( normalize( position ) + vec3( cos( p.x * 17. - time * 2.3 ), cos( p.y * 21. + time * 3.1 ), cos( p.z * 13. ) ) * .1 ); gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+  fragmentShader: /* glsl */`
+uniform vec3 tone; uniform float wet; varying vec3 vFace, vEye;
+void main() {
+  vec3 n = normalize( vFace ), v = normalize( vEye ), r = reflect( - v, n ); float edge = max( 1. - abs( dot( n, v ) ), 0. ); // rounding can make it less than 0
+  float low = smoothstep( .3, .86, edge ) * ( 1. - smoothstep( -.8, .05, n.y ) ), lamp = pow( max( dot( r, normalize( vec3( .45 * v.z - v.x, 1.1, - .45 * v.x - v.z ) ) ), 0. ), 60. ), sky = smoothstep( -.1, .9, r.y ) * pow( edge, 2. );
+  gl_FragColor = vec4( tone * ( low * .95 + pow( edge, 5. ) * .5 + .012 ) + vec3( .5, .58, .62 ) * wet * ( sky * .22 + lamp * 2.6 ), wet * ( .05 + .62 * smoothstep( .45, 1., edge ) ) );
+}`,
+}
+/** The air round it, on one plane that turns to the eye: its glow, and the beads of water that rise out of the puddle into it, and from afar on over it. */
+const AIR = {
+  vertexShader: /* glsl */`
+uniform float high; uniform vec2 lean; varying vec2 vAt;
+void main() {
+  // It stands on the puddle and leans with the drop, so that the beads go from the one to the other.
+  vec3 foot = modelMatrix[ 3 ].xyz, to = cameraPosition - foot, side = vec3( to.z, 0., - to.x ); float off = length( side ); side = off > .001 ? side / off : vec3( 1., 0., 0. ); // from right above, any way will do
+  vAt = vec2( position.x * 2.3, position.y * ( high + 1.5 ) ); gl_Position = projectionMatrix * viewMatrix * vec4( foot + side * vAt.x + vec3( lean.x * vAt.y / high, vAt.y, lean.y * vAt.y / high ), 1. );
+}`,
+  fragmentShader: /* glsl */`
+uniform vec3 tone; uniform float time, high, size, seed; varying vec2 vAt;
+float h( float x ) { return fract( sin( x * 91.7 + seed * 7.3 ) * 437.5 ); }
+void main() {
+  // away: 0 close by, 1 from the other end of the hall. Then its light also stands over it, higher than the tables.
+  float away = ( size - 1. ) / 1.2, tall = high + 1.5, up = vAt.y / high, far = length( vAt - vec2( 0., high ) ) / ( .5 * size ), l = pow( max( 1. - far, 0. ), 2.4 ) * ( .2 + .5 * away );
+  l += exp( - vAt.x * vAt.x * 260. / ( size * size ) ) * ( smoothstep( 0., .15, up ) * ( 1. - smoothstep( .7, 1., up ) ) * .02 + away * .8 * pow( max( 1. - vAt.y / tall, 0. ), 1.2 ) );
+  // Hot in the middle, right behind the thing, whose shape stands before it.
+  float hot = away * ( 1.5 * ( 1. - smoothstep( .06, .26, far * .5 * size ) ) + .5 * exp( - vAt.x * vAt.x * 900. / ( size * size ) ) * pow( max( 1. - vAt.y / tall, 0. ), 1.5 ) ); float bead = 0.;
+  for ( int i = 0; i < 9; i ++ ) {
+    float k = float( i ), over = step( 6.5, k ), way = fract( time * ( .22 + .12 * h( k ) ) + h( k + 9. ) ), y = mix( way * way * ( high - .1 ), high + .2 + way * 1.1, over ), r = ( .0065 + .006 * h( k + 20. ) ) * size;
+    vec2 to = vAt - vec2( ( h( k + 40. ) - .5 ) * .34 * ( 1. - way ) + sin( way * 9. + k ) * .012, y ); to.y *= .55 + .3 * ( 1. - way );
+    bead += ( 1. - smoothstep( r * .35, r, length( to ) ) ) * smoothstep( 0., .12, way ) * ( 1. - smoothstep( .9, 1., way ) ) * mix( 1., away, over );
+  }
+  gl_FragColor = vec4( tone * ( l + bead * 1.5 + hot ) + dot( tone, vec3( .3, .5, .2 ) ) * hot * .45, 0. );
+}`,
+}
+/** What ran out of it: a puddle that is darker than the floor and mirrors the drop above it. Every bead that leaves sends a ring through the mirror. */
+const POOL = {
+  vertexShader: 'varying vec2 vAt; varying vec3 vEye; void main() { vAt = position.xz; vec4 at = modelMatrix * vec4( position, 1. ); vEye = cameraPosition - at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
+  fragmentShader: /* glsl */`
+uniform vec3 tone; uniform vec2 lean; uniform float time, high, near, seed, spread; varying vec2 vAt; varying vec3 vEye;
+void main() {
+  float d = length( vAt ), a = d > .0001 ? atan( vAt.y, vAt.x ) : 0., shore = ( .3 + .04 * sin( a * 2. + seed ) + .03 * sin( a * 3. - seed * 2. ) + .014 * sin( a * 7. + seed * 5. ) ) * spread, wet = 1. - smoothstep( shore - .012, shore, d );
+  float tilt = - .5 * smoothstep( shore - .035, shore, d ); // it is round at its shore
+  for ( int i = 0; i < 2; i ++ ) { float t = fract( time * .55 + float( i ) * .5 + seed ), x = ( d - t * .4 ) / .03; tilt += .16 * sin( x * 3. ) * exp( - x * x ) * ( 1. - t ) * smoothstep( 0., .1, t ); }
+  vec2 out_ = vAt / max( d, .001 ); vec3 n = normalize( vec3( - out_.x * tilt, 1., - out_.y * tilt ) ), v = normalize( vEye ), r = reflect( - v, n ), to = vec3( lean.x - vAt.x, high, lean.y - vAt.y );
+  float past = length( to - r * max( dot( to, r ), 0. ) ), film = .16 + .84 * pow( clamp( 1. - dot( n, v ), 0., 1. ), 3. ), lit = pow( max( 1. - d / .85, 0. ), 2.6 ) * near;
+  float drop = ( 1. - smoothstep( .15, .19, past ) ) * ( .25 + .75 * smoothstep( .08, .17, past ) ) + .3 * exp( - past * 7. );
+  gl_FragColor = vec4( tone * ( lit * .13 * ( 1. - .5 * wet ) + wet * drop * film ) + vec3( .5, .58, .62 ) * wet * film * smoothstep( .1, .9, r.y ) * .02, wet * .45 );
+}`,
+}
+
 export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
   const kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], base = kinds.map(k => things(look, k)), drops: Drop[] = []
   const ball = new THREE.IcosahedronGeometry(0.17, 4), flat = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), up = new THREE.Vector3(0, 1.5, 0), eye = new THREE.Vector3(), ahead = new THREE.Vector3(), turn = new THREE.Quaternion(), time = { value: 0 }
-  // Every place in the pool has a skin and a light of its own, because each fades for itself. The programs are shared.
-  const skin = (tone: THREE.Color, wet: { value: number }) => {
-    // A skin of water: clear in the middle, bright at the rim, never still.
-    const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time, wet, tone: { value: tone } },
-      vertexShader: 'uniform float time; varying vec3 N; varying vec3 V; void main() { vec3 p = position; float w = sin(p.y * 21. + time * 3.1) * .035 + sin(p.x * 17. - time * 2.3 + p.z * 13.) * .035; p *= 1. + w; vec4 v = modelViewMatrix * vec4(p, 1.); N = normalMatrix * normalize(normal + vec3(cos(p.x * 17. - time * 2.3), cos(p.y * 21. + time * 3.1), cos(p.z * 13.)) * .12); V = -v.xyz; gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'uniform vec3 tone; uniform float wet; varying vec3 N; varying vec3 V; void main() { vec3 n = normalize(N), v = normalize(V); float rim = pow(max(1. - abs(dot(n, v)), 0.), 2.6), top = pow(max(dot(reflect(-v, n), normalize(vec3(.3, .9, .35))), 0.), 34.); gl_FragColor = vec4(tone * (rim * 1.5 + .07) + vec3(top * 1.4 * wet), 1.); }',
-    })
-    m.name = 'stations:drop'; return m
-  }
-  const floor = pale(), glow = { map: spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }
+  // Every place in the pool has its own, because each fades for itself. The programs are shared.
+  const water = (name: string, of: { vertexShader: string; fragmentShader: string }, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ name: `stations:${name}`, ...of, ...WATER, uniforms: { time, ...uniforms } })
+  const sheet = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); sheet.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.25, 0), 1.8)
   // Each place in the pool has all four things in it from the start, so that a drop makes nothing new.
   for (let i = 0; i < PICKUPS.most; i++) {
-    const group = new THREE.Group(), items = base.map(b => b[i]), tone = new THREE.Color(), wet = { value: 1 }, shell = new THREE.Mesh(ball, skin(tone, wet)), halo = new THREE.Sprite(new THREE.SpriteMaterial(glow)), pool = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ ...glow, map: floor }))
-    group.name = 'pickup'; group.visible = false; shell.renderOrder = 3; halo.scale.setScalar(0.95); halo.renderOrder = 2; group.add(...items, shell, halo)
-    pool.name = 'pickup-pool'; pool.visible = false; pool.renderOrder = 1; look.root.add(group, pool)
-    drops.push({ id: -1, kind: 'fullcrate', at: new THREE.Vector3(), left: 0, age: 0, group, items, shell, halo, pool, tone, wet, used: false, taken: -1, from: new THREE.Vector3() })
+    const group = new THREE.Group(), items = base.map(b => b[i]), tone = new THREE.Color(), u = { tone: { value: tone }, wet: { value: 1 }, high: { value: 1 }, size: { value: 1 }, near: { value: 1 }, spread: { value: 1 }, seed: { value: i * 1.7 } }, lean = { value: new THREE.Vector2() }
+    const shell = new THREE.Mesh(ball, water('drop', SKIN, { tone: u.tone, wet: u.wet })), air = new THREE.Mesh(sheet, water('air', AIR, { lean, tone: u.tone, high: u.high, size: u.size, seed: u.seed })), pool = new THREE.Mesh(flat, water('pool', POOL, { lean, tone: u.tone, high: u.high, near: u.near, seed: u.seed, spread: u.spread }))
+    group.name = 'pickup'; group.visible = false; shell.renderOrder = 3; air.renderOrder = 2; group.add(...items, shell)
+    pool.name = 'pickup-pool'; air.name = 'pickup-air'; pool.visible = air.visible = false; pool.renderOrder = 1; look.root.add(group, pool, air)
+    drops.push({ id: -1, kind: 'fullcrate', at: new THREE.Vector3(), left: 0, age: 0, group, items, shell, air, pool, tone, u, lean: lean.value, used: false, taken: -1, from: new THREE.Vector3() })
   }
   const free = (id: number) => { for (const d of drops) if (d.used && d.id === id) return d; return null }
-  const clear = (d: Drop) => { d.used = d.group.visible = d.pool.visible = false; d.taken = -1 }
+  const clear = (d: Drop) => { d.used = d.group.visible = d.pool.visible = d.air.visible = false; d.taken = -1 }
   /** Its time is up: what is left of it falls on the floor. */
   function lost(d: Drop) { bits.burst('drop', 10, d.group.position, up, 0.8, d.at.y, 0.08); clear(d) }
   ctx.bus.on('pickup:drop', e => {
@@ -96,7 +141,7 @@ export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
     // In front of the eye and under it, which is out of the picture.
     eyes(ctx, eye, turn); eye.add(ahead.set(0, 0, -0.35).applyQuaternion(turn)); eye.y -= 0.6; eye.sub(d.from)
     for (const o of d.items) o.position.set(eye.x * go, eye.y * go + 0.35 * Math.sin(Math.PI * Math.min(1, p * 1.15)) * (1 - p), eye.z * go)
-    d.wet.value = 1 - out; return (1 - out) * 0.8
+    d.u.wet.value = 1 - out; return (1 - out) * 0.8
   }
   return {
     shown: () => drops.filter(d => d.used).map(d => d.id),
@@ -110,17 +155,23 @@ export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
         if (d.taken >= 0) bright = give(d, clamp((d.taken - late) / PICKUPS.take))
         else {
           const high = mix(PICKUPS.low, PICKUPS.height, smooth(left, 0, PICKUPS.end))
-          d.group.position.set(d.at.x, d.at.y + 0.25 + (high - 0.25) * rise + Math.sin(t * 1.8 + noise(d.id) * 6) * 0.04 * rise, d.at.z); d.shell.scale.setScalar(1); d.wet.value = 1
+          d.group.position.set(d.at.x, d.at.y + 0.25 + (high - 0.25) * rise + Math.sin(t * 1.8 + noise(d.id) * 6) * 0.04 * rise, d.at.z)
+          // It wants to be taken: from 2.6 m on it leans towards whoever comes.
+          const p = ctx.player.position, dx = p.x - d.at.x, dz = p.z - d.at.z, off = Math.hypot(dx, dz), lean = PICKUPS.lean * rise * smooth(off, 2.6, 1) / Math.max(off, 1e-3) * smooth(off, 0, 0.3); d.group.position.x += dx * lean; d.group.position.z += dz * lean
+          d.shell.scale.setScalar(1); d.u.wet.value = 1
           bright = light(left, calm) * rise
         }
-        d.group.visible = d.pool.visible = true; d.group.scale.setScalar((0.3 + 0.7 * rise) * (d.taken >= 0 ? 1 : 0.75 + 0.25 * smooth(left, 0, PICKUPS.end)))
+        d.group.visible = d.pool.visible = d.air.visible = true
+        // From the other end of the hall it is drawn larger, and its glow more so, or it would be four pixels among the lamps.
+        const far = d.group.position.distanceTo(ctx.camera.position), grow = 1 + 0.6 * smooth(far, 4, 14); d.u.size.value = 1 + 1.2 * smooth(far, 4, 14)
+        d.group.scale.setScalar(grow * (0.3 + 0.7 * rise) * (d.taken >= 0 ? 1 : 0.75 + 0.25 * smooth(left, 0, PICKUPS.end)))
         // The thing looks at the player, and sways.
         const { x, y, z } = d.group.position, c = ctx.camera.position, yaw = Math.atan2(c.x - x, c.z - z) + Math.sin(t * 1.3 + d.id) * 0.38, tip = clamp(Math.atan2(c.y - y, Math.hypot(c.x - x, c.z - z)), -0.5, 0.5)
         for (const o of d.items) { o.rotation.set(-tip * 0.8, yaw, Math.sin(t * 0.9 + d.id * 2) * 0.09, 'YXZ'); o.scale.setScalar(THING) }
-        d.tone.setHex(PICKUPS.glow[d.kind]); d.halo.material.color.copy(d.tone); (d.pool.material as THREE.MeshBasicMaterial).color.copy(d.tone); d.tone.multiplyScalar(bright)
-        // The nearer it hangs to the floor, the smaller and stronger is its pool.
-        d.halo.material.opacity = 0.36 * bright; const near = clamp((y - d.at.y) / PICKUPS.height, 0.3, 1.2); (d.pool.material as THREE.MeshBasicMaterial).opacity = 0.13 * bright / Math.sqrt(near)
-        d.pool.position.set(d.at.x, d.at.y + 0.014, d.at.z); d.pool.scale.setScalar(0.45 + 0.55 * near)
+        d.tone.setHex(PICKUPS.glow[d.kind]).multiplyScalar(bright)
+        // The nearer it hangs to the floor, the stronger is its light there. The puddle runs out of it in its first second.
+        d.u.high.value = Math.max(0.15, y - d.at.y); d.u.near.value = 1 / Math.sqrt(clamp((y - d.at.y) / PICKUPS.height, 0.3, 1.2)); d.u.spread.value = (0.25 + 0.75 * smooth(d.age - late, 0.1, 1.2)) * (d.taken >= 0 ? d.u.wet.value : 1)
+        d.pool.position.set(d.at.x, d.at.y + 0.014, d.at.z); d.air.position.copy(d.at); d.lean.set(x - d.at.x, z - d.at.z)
       }
     },
   }
