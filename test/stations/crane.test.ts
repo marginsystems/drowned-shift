@@ -6,6 +6,7 @@ import { STEP, type WeaponId } from '../../src/contract.ts'
 import { CRANE, knock } from '../../src/stations/crane.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { grade, NET, parade, sitUp, TEASE } from '../../src/stations/salvage.ts'
+import { ribbon } from '../../src/stations/build.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { createFake } from './fake.ts'
 
@@ -87,5 +88,41 @@ describe('a pull of the crane', () => {
     }
     expect(out, where).toBeLessThanOrEqual(0)
   })
+  it('keeps every find inside the crate until it is over the rim, and hangs the last one on two lines that reach it', () => {
+    const { h, w, d } = CRANE.crate, box = new THREE.Box3(), c = new THREE.Vector3(), inner = new THREE.Matrix4()
+    for (const id of ['carbine', 'smg', 'lever', 'pump'] as const) {
+      start(); play('lift'); const load = find('crate').parent!, holder = find('weed').parent!, lines = load.children.filter(o => o.name === 'line'), nooses = holder.children.filter(o => o.name === 'noose'); expect([lines.length, nooses.length]).toEqual([2, 2]); let hung = 0
+      const look = () => {
+        scene.updateMatrixWorld(true); inner.copy(load.matrixWorld).invert()
+        for (const g of holder.children) if (g.visible && !['weed', 'noose'].includes(g.name)) g.traverse(o => {
+          const m = o as THREE.Mesh; if (!m.isMesh) return; const at = m.geometry.getAttribute('position'); box.makeEmpty()
+          for (let i = 0; i < at.count; i++) { c.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).applyMatrix4(inner); if (c.y < h) box.expandByPoint(c) }
+          if (!box.isEmpty()) { expect(Math.max(-box.min.z, box.max.z), `${id} to the front or the back`).toBeLessThan(d / 2 - 0.02); expect(Math.max(-box.min.x, box.max.x), `${id} to a side`).toBeLessThan(w / 2 - 0.02) }
+        })
+        const on = lines.filter(l => l.visible); expect(nooses.map(n => n.visible)).toEqual(lines.map(l => l.visible)); if (!on.length) return
+        hung++; for (const [i, l] of lines.entries()) { const end = l.localToWorld(new THREE.Vector3(0, -1, 0)), loop = nooses[i].localToWorld(new THREE.Vector3(0, 1, 0)); expect(end.distanceTo(loop), `${id}, line ${i}`).toBeLessThan(0.012); expect(l.scale.y, `${id} does not touch the spreader`).toBeGreaterThan(0.1) }
+      }
+      play('roll', id, look); play('offer', id, look); expect(hung, id).toBeGreaterThan(500); fake.crate('taken', { weapon: id, seconds: 1.6 }); run(0.1); expect([...lines, ...nooses].some(o => o.visible)).toBe(false)
+    }
+  })
+  it('lets a hand come over the rim before anybody sits up, only for somebody drowned, and it is gone before the lid is shut', () => {
+    const hand = () => find('crate-hand').visible
+    start(); play('lift', undefined, () => expect(hand()).toBe(false)); play('roll', 'smg', () => expect(hand()).toBe(false))
+    const crane = start(); let first = 0, shut = 0; play('lift'); fake.crate('roll', { seconds: LONG.roll }); const began = fake.ctx.now, low = new THREE.Vector3(); let sits = 0; run(LONG.roll, () => { if (hand()) first ||= fake.ctx.now; const one = find('drowned'); if (one.visible) { if (!low.lengthSq()) low.copy(one.position); else if (!sits && one.position.distanceTo(low) > 0.004) sits = fake.ctx.now } })
+    expect(first).toBeGreaterThan(0); expect(hand()).toBe(true); expect(sits, 'the hand comes first').toBeGreaterThan(first)
+    // The sound of it is timed by the same share.
+    expect((sits - began) / LONG.roll).toBeGreaterThan(TEASE.sits - 0.01); expect((sits - began) / LONG.roll).toBeLessThan(TEASE.sits + 0.05); expect(TEASE.sits).toBe(0.46)
+    fake.crate('sunk', { seconds: 1.6 }); run(1.6, () => { if (hand()) expect(crane.lid).toBeGreaterThan(0.4); else shut++ }); expect(shut).toBeGreaterThan(60)
+  })
+  it('shows water only while the crate is out of the sea, and none of it when nothing goes on', () => {
+    const power = () => stations.crane!.water
+    start(); run(1); expect(power()).toBe(0); play('lift'); expect(power()).toBeGreaterThan(0); play('roll', 'smg'); expect(power()).toBeGreaterThan(0.5); play('offer', 'smg'); fake.crate('sunk', { weapon: 'smg', seconds: 1.6 }); run(12); expect(power()).toBe(0)
+    start(); play('lift'); play('roll', 'smg'); stations.reset(); run(STEP); expect(power()).toBe(0)
+  })
   it('does not wait for a move that never comes', () => { const crane = start(); play('lift'); play('roll'); play('sunk'); expect(crane.crate).toBe(CRANE.dip); run(3); expect(crane.crate).toBe(0) })
+})
+
+it('weed looks the way that its light falls on it', () => {
+  const V = (a: readonly number[], i: number) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]), { p, n, i: ix } = ribbon([[0, 1, 0], [0.02, 0.6, 0.01], [-0.01, 0.3, 0], [0, 0, 0]], 0.03, [0, 0, 1])
+  for (let t = 0; t < ix.length; t += 3) { const [a, b, c] = ix.slice(t, t + 3), out = V(p, b).sub(V(p, a)).cross(V(p, c).sub(V(p, a))); expect(out.dot(V(n, a)), `face ${t / 3}`).toBeGreaterThan(0) }
 })

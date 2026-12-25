@@ -127,7 +127,7 @@ export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
       g.p.push(at.x + side.x * x * w + up.x * h * w, at.y + side.y * x * w + up.y * h * w, at.z + side.z * x * w + up.z * h * w)
       const lean = x * 0.35 + curl * 0.4; g.n.push((up.x + side.x * lean) * face, (up.y + side.y * lean) * face, (up.z + side.z * lean) * face); g.uv.push(x * w, u)
     }
-    if (s) for (const [q, r, front] of [[0, 1, true], [1, 2, true], [3, 4, false], [4, 5, false]] as const) { const i = s * 6, j = i - 6; if (front) g.i.push(j + q, i + q, j + r, j + r, i + q, i + r); else g.i.push(j + q, j + r, i + q, j + r, i + r, i + q) }
+    if (s) for (const [q, r, front] of [[0, 1, false], [1, 2, false], [3, 4, true], [4, 5, true]] as const) { const i = s * 6, j = i - 6; if (front) g.i.push(j + q, i + q, j + r, j + r, i + q, i + r); else g.i.push(j + q, j + r, i + q, j + r, i + r, i + q) }
   }
   return g
 }
