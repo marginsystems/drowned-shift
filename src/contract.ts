@@ -35,14 +35,15 @@ export interface Events {
   'run:start': { seed: number }
   /** From rules. main.ts keeps the simulation running for a moment and then shows the screen 'over'.
    *  scrip is all that was earned in the run, not what is left of it. special is the kind of the tide it ended in, left how many of
-   *  that tide were still to come or still up, streak the most put down in a row without being hurt, before the best of all earlier runs. */
-  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number; special?: SpecialTide; left?: number; streak?: number; before?: Best; blow?: LastBlow }
+   *  that tide were still to come or still up, streak the most put down in a row without being hurt, combo the longest combo,
+   *  before the best of all earlier runs. */
+  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number; special?: SpecialTide; left?: number; streak?: number; combo?: number; before?: Best; blow?: LastBlow }
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
   'tide:clear': { tide: number; slack: number; next?: SpecialTide; learned?: Habit }
   // amount is below zero when it was spent.
-  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
+  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
   'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; eject?: THREE.Vector3 }
   // The pump or the lever is worked after a shot. Comes in the moment the hand moves.
@@ -57,8 +58,9 @@ export interface Events {
   'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
   'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
   'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
-  /** From rules. count of them went down in a row. over comes once, when the row has ended. */
-  'combo': { count: number; at: THREE.Vector3; over?: boolean }
+  /** From rules. count of them went down in a row. over comes once, when the row has ended. seconds is how long there
+   *  is for the next one, in ctx.now, and is not there with over. */
+  'combo': { count: number; at: THREE.Vector3; over?: boolean; seconds?: number }
   /** From rules: something worth slowing down for, see "Moments" in docs/DESIGN.md. multi: several down at almost the same time. close: a kill at
    *  arm's length with little health left. last: the last kill of a tide. id is the one that matters, dir the way the shot went. safe: nobody else is
    *  up and nobody comes for some seconds. Sent whatever the settings say, and as often as it happens: fx decides whether anything is shown. */
