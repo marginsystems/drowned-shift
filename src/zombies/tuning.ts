@@ -51,10 +51,10 @@ export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 
  *  it follows you (per second), every and forgets: how often it loses you, and for what share of that. From close on it never does. eye: where the eyes are, above and ahead of
  *  the joint of the head, side and updown: how far they turn in it, dart: how fast. */
 export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every: 4.6, forgets: 0.24, lost: 5, close: 3.2, eye: [0.09, 0.09], side: 0.5, updown: 0.35, behind: 1.9, dart: 24 }
-/** One stops and listens, the first time it could see you or when you are behind a wall. share: how many of them ever do, pause: seconds until the next one may, up: with fewer than
+/** One stops and listens that has not seen you yet: you are behind a wall, or it faces away from you by more than side (radians). share: how many of them ever do, pause: seconds until the next one may, up: with fewer than
  *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, keen, after: how
  *  much faster it then is, and for how long. */
-export const LISTEN = { share: 0.3, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 7, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
+export const LISTEN = { share: 0.6, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 8, side: 0.6, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
 /** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under, arm: how far the joints
  *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the inner face of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
  *  come up behind it, quick: how much shorter the climb after it is. */
