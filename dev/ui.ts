@@ -12,7 +12,7 @@ const ctx = {
   bus: createBus(), camera: new THREE.PerspectiveCamera(75, innerWidth / innerHeight), now: 0, quality: 'high', random: Math.random,
   input: { device: query.has('thumbs') ? 'touch' : 'mouse', touch: { move: (x: number, y: number) => fed.push(['move', x, y]), look: (x: number, y: number) => fed.push(['look', x, y]), press: (a: string, down: boolean) => { fed.push([a, down]); if (a === 'pause' && down) show(screen === 'play' ? 'pause' : 'play') } } },
   zombies: { alive: 0, list: [] },
-  settings: { volume: 0.8, music: 0.6, muted: false, sensitivity: 1, fov: 75, shake: 1, gore: true, quality: 'auto', save() {} },
+  settings: { volume: 0.8, music: 0.6, muted: false, sensitivity: 1, fov: 75, shake: 1, gore: true, quality: 'auto', fewerFlashes: false, save() {} },
   player: { position: v(), yaw: 0, health: 100, maxHealth: 100 },
   weapons: { stats: { sidearm: stat('sidearm', 'Foreman', 9, 72), pump: stat('pump', 'Gutter', 6, 36), lmg: stat('lmg', 'Net Hauler', 120, 240) }, slots: [{ id: 'sidearm', mag: 9, reserve: 72 }, null], active: 0, aiming: 0, spread: 0.02, reloading: 0 },
   rules: { tide: 0, phase: 'slack', left: 0, scrip: 500, kills: 0, headshots: 0, perks: new Set<PerkId>(), boards: new Map(), openDoors: new Set(), buffs: new Map<PickupId, number>(), prompt: null, progress: 0, special: null, best: { tide: 6, scrip: 5210 } },

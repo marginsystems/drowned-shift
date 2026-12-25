@@ -147,6 +147,8 @@ export interface Input {
 // ui changes a value and calls save(): that keeps it, and hands volume and quality to the parts that need them.
 export interface Settings {
   volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
+  /** For people whom flashing light harms. Whoever draws light that flashes reads it when it does, and keeps the light steady or leaves it out. What the player needs to see stays. */
+  fewerFlashes: boolean
   save(): void
 }
 
