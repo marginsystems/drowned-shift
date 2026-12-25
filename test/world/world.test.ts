@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { CRADLE, HIGH, LOCKER, PROPS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
 import { createNav } from '../../src/world/nav.ts'
 
 const RADIUS = 0.32, TALL = 1.8
@@ -311,6 +311,19 @@ describe('what is drawn', () => {
     }
     expect(holes.length / looks, holes.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
     expect(out.length / looks, out.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
+  })
+  it('hangs every sign on a wall, with nothing before the writing', () => {
+    const meshes = drawn(() => true), ray = new THREE.Ray(), wide = 24, high = 12
+    for (const s of SIGNS) {
+      const x = Math.sin(s.yaw), z = Math.cos(s.yaw); let hidden = 0, loose = 0
+      ray.direction.set(x, 0, z)
+      for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) {
+        const k = ((i + 0.5) / wide - 0.5) * s.w; ray.origin.set(s.at[0] + k * z - 0.6 * x, s.at[1] + ((j + 0.5) / high - 0.5) * s.w * 0.5, s.at[2] - k * x - 0.6 * z)
+        let d = Infinity; for (const m of meshes) d = Math.min(d, m.raycastFirst(ray, THREE.DoubleSide)?.distance ?? Infinity)
+        if (d < 0.595) hidden++; else if (d > 0.72) loose++
+      }
+      expect(hidden / wide / high, `something stands before the sign at ${s.at}`).toBeLessThan(0.025); expect(loose, `no wall behind the sign at ${s.at}`).toBe(0)
+    }
   })
   it('fits the budget', () => {
     const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)

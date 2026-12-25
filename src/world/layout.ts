@@ -337,10 +337,10 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
   { cell: 2, at: [1.97, 4.3, -2.6], yaw: FACE.W, w: 1.6 }, { cell: 1, at: [2.46, 3.4, -2.6], yaw: FACE.E, w: 1.5 },
   { cell: 3, at: [-4.03, 2.05, 14.95], yaw: FACE.W, w: 1.1 }, { cell: 0, at: [-3.57, 3.15, 13], yaw: FACE.E, w: 1.3 },
   { cell: 2, at: [3.6, 6.6, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 3, at: [3.6, 5.95, 4.94], yaw: FACE.N, w: 1.2 },
-  { cell: 4, at: [4.4, 2.75, -16.94], yaw: FACE.S, w: 1.7 }, { cell: 10, at: [15.1, 3.1, -16.94], yaw: FACE.S, w: 1.9 },
-  { cell: 5, at: [1.98, 4.1, -12.6], yaw: FACE.W, w: 4.2 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
+  { cell: 4, at: [4.4, 3.5, -16.94], yaw: FACE.S, w: 1.7 }, { cell: 10, at: [15.1, 3.55, -16.94], yaw: FACE.S, w: 1.9 },
+  { cell: 5, at: [1.98, 4.65, -12.6], yaw: FACE.W, w: 3.4 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
   { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
-  { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [2.4, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.4, 9.2], yaw: FACE.E, w: 2 },
+  { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [3.2, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.6, 9.2], yaw: FACE.E, w: 2 },
 ]
 /** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
 export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25
