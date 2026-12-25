@@ -58,10 +58,18 @@ for (const [end, weapon, times] of [
 for (const [n, k, t] of [['lift', 'lift', 0.95], ['great', 'offer', 1.4]]) more(`pull-far-${n}`, 'crane-dock', [10, -3.4, 1.65, 1.9], new Function('s', `const o = ${JSON.stringify(LONG)}; s.paid(900); for (const k of ['lift', 'roll', 'offer']) { s.crate(k, { weapon: 'harpoon', seconds: o[k] }); if (k === '${k}') { s.run(${t}); break } s.run(o[k]) }`))
 more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
-more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
 // Held askew, after the first blow, after the second, and home.
 for (const [i, t] of [0.4, 0.52, 0.8, 1].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
-for (const [i, t] of [0.25, 0.6, 1.0, 1.45, 1.8, 2.6].entries()) more(`eat-${i + 1}`, 'tin-quickhands', [1.3, 0.1, 1.65, 1.5], new Function('s', `s.buy('quickhands'); s.run(${t})`))
+// The four lockers from 10 m and from 2 m, their tins in the hand, a whole meal, and what is left of it on the floor.
+for (const [name, far] of Object.entries({ ironbelly: [9.9, 0.8], quickhands: [8.9, -4], sealegs: [9.9, -0.2], secondwind: [9.9, 0] })) {
+  const buy = t => new Function('s', `s.buy('${name}'); s.run(${t})`)
+  more(`ten-${name}`, `tin-${name}`, [...far, 1.65, 1.5], () => {}); more(`two-${name}`, `tin-${name}`, [2.15, 0.25, 1.65, 1.5], () => {}); more(`side-${name}`, `tin-${name}`, [1.5, name === 'sealegs' ? -1.5 : 1.7, 1.65, 1.6], () => {})
+  // Use is held: the key goes round.
+  more(`key-${name}`, `tin-${name}`, [0.95, 0.15, 1.65, 1.1], new Function('s', `s.half('tin-${name}')`))
+  more(`hand-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(0.28))
+  for (const [i, t] of [0.08, 0.22, 0.72, 1.24, 1.6, 1.95].entries()) more(`meal-${name}-${i + 1}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(t))
+  more(`empty-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 0.1], buy(3.5))
+}
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
 for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
 more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
@@ -117,8 +125,10 @@ async function work() {
         paid: cost => c.bus.emit('buy', { kind: 'crate', id: 'crane-dock', cost, at: at.clone() }),
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; const was = r.boards.get(i), home = () => r.boards.get(i) > was; for (let n = 0; n < 400 && r.progress < to && !home(); n++) { put(); g.run(1 / 60, 60) } if (home()) s.run(0.05); else if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
+        // Use is held for half of the time that it takes.
+        half: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 240 && r.progress < 0.55; n++) { put(); g.run(1 / 60, 60) } if (r.progress < 0.55) throw new Error(`nothing to hold use for at ${i}`) },
         // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
-        buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 90 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
+        buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 240 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         // A real one comes to the window, and has pulled at the plank for so long. The others are kept away.
         pull: (id, seconds) => {
