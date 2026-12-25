@@ -121,6 +121,7 @@ void main() {
 
   return {
     group, part: wPart.value,
-    frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide; dome.position.copy(ctx.camera.position); if (ctx.scene.fog instanceof THREE.FogExp2) haze.value = ctx.scene.fog.density },
+    frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide },
+    follow(eye: THREE.Vector3, density: number) { dome.position.copy(eye); dome.updateMatrixWorld(); haze.value = density },
   }
 }

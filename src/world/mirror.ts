@@ -39,8 +39,9 @@ export function looksDown(eye: THREE.PerspectiveCamera): boolean {
 export interface Mirror { target: THREE.WebGLRenderTarget; draws: number }
 
 /** `shows`: the names of what stands in the scene beside the building and is worth a second drawing. What holds a lamp stays too: one lamp less would build every shader again.
- *  `before` is told each camera just before its picture, first that of the puddles and then the eye. */
-export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => void = () => {}): Mirror {
+ *  `before` is told each camera just before its picture, first that of the puddles and then the eye. It says whether the shadows are of another place,
+ *  after a cut: then the puddles need them drawn before the eye does. */
+export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => boolean = () => false): Mirror {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true })
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true
   const from = new THREE.PerspectiveCamera(); from.matrixAutoUpdate = from.matrixWorldAutoUpdate = false
@@ -79,14 +80,14 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
     busy = true
     try {
       for (const o of scene.children) if (!keep(o)) hide(o); else if (o !== building) for (const q of weight(o)) hide(q)
-      before(from)
+      renderer.shadowMap.needsUpdate = before(from)
       scene.matrixWorldAutoUpdate = false; renderer.shadowMap.autoUpdate = false // both are for the picture itself to do
       renderer.setRenderTarget(target); if (!renderer.autoClear) renderer.clear()
       renderer.render(scene, from)
       self.draws++; on.value = 1; picture.value = target.texture
     } finally {
       for (const o of hidden) o.visible = true
-      hidden.length = 0; scene.matrixWorldAutoUpdate = auto; renderer.shadowMap.autoUpdate = shadows; busy = false
+      hidden.length = 0; scene.matrixWorldAutoUpdate = auto; renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = false; busy = false
       renderer.setRenderTarget(into, face, level)
     }
   }

@@ -38,6 +38,7 @@ export function createStations(ctx: Ctx): AllStations {
   Object.defineProperty(it, 'crateAt', { enumerable: true, get(): Spot { return it.crane?.at ?? ctx.world.crates[0] ?? ctx.world.start } })
   return Object.assign(it, {
     look,
+    grip: (id: number) => it.boards?.gripOf(id) ?? null,
     init: () => look.load(),
     reset() { build(); it.bits.clear(); for (const s of all) s.reset(); follow(); last = ctx.now },
     step(dt: number) { build(); for (const s of all) s.step(dt) },

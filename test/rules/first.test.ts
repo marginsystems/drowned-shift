@@ -65,10 +65,11 @@ describe('tides', () => {
   it.each([[false], [true]])('end when the last one hangs somewhere, and nobody earns it (cannot be hurt: %s)', async deaf => {
     const c = await risen(); c.player.hurt = () => {}
     while (c.rules.left > 1 || !c.zombies.alive) { c.step(); if (c.rules.left > 1) shoot(c) }
-    const { scrip, kills } = c.rules
     c.zombies.bodies[0]!.timer = 1e9; c.zombies.bodies[0]!.state = 'outside'
+    // What the kills in a row pay comes when they have ended.
+    c.run(4); const { scrip, kills } = c.rules
     if (deaf) c.zombies.damage = () => {}
-    c.run(80)
+    c.run(76)
     expect(c.rules.phase).toBe('slack'); expect([c.rules.scrip, c.rules.kills]).toEqual([scrip, kills])
   })
   it('come in only through zones that are open', async () => {
@@ -200,7 +201,7 @@ describe('a run', () => {
     shoot(c); c.rules.spend(400)
     c.player.hurt(500, new Vector3()); c.player.hurt(500, new Vector3()); c.run(5)
     expect(c.of('run:over')).toEqual([{
-      tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number), streak: 1, left: 9, before: { tide: 0, scrip: 0, streak: 0 }, blow: { by: 'walk', near: 0, behind: false },
+      tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number), streak: 1, combo: 0, left: 9, before: { tide: 0, scrip: 0, streak: 0 }, blow: { by: 'walk', near: 0, behind: false },
     }])
     const { scrip } = c.rules; c.rules.earn(50, 'kill'); expect(c.rules.spend(10)).toBe(false); expect(c.rules.scrip).toBe(scrip)
   })

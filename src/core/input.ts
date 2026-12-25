@@ -24,6 +24,8 @@ export interface CoreInput extends Input {
   begin(): void
   /** Presses this step has seen are over. After every step. */
   end(): void
+  /** Somebody pressed something that no step has seen yet. */
+  readonly waiting: boolean
   /** Lets go of everything: a key that is released out of sight never says so. */
   clear(): void
   /** Only while the game is played. Otherwise keys and clicks belong to the menus. */
@@ -81,6 +83,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
       b.tap.clear()
     },
     end() { fresh.clear() },
+    get waiting() { return fresh.size > 0 },
     clear() { down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
     lock() {
       // One question at a time: with two on the way the browser lets go of the mouse in between.

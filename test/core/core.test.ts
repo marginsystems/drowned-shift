@@ -47,6 +47,25 @@ describe('chance', () => {
   })
 })
 
+describe('a press in slow motion', () => {
+  const steps = (scale: number, press: number, stop = 0) => { const c = createClock(), out: number[] = []; for (let i = 0; i < 12; i++) out.push(c.advance(1 / 60, i === press ? stop : 0, scale, i >= press && !out.slice(press).some(Boolean))); return out }
+  it('is answered with the next frame, and takes no more time in the end', () => {
+    for (let press = 0; press < 8; press++) expect(steps(0.3, press)[press]).toBe(1)
+    const calm = steps(0.3, 99).reduce((a, b) => a + b); for (let press = 0; press < 8; press++) expect(steps(0.3, press).reduce((a, b) => a + b) - calm).toBeLessThanOrEqual(1)
+  })
+  it('gives no more time to somebody who presses in every frame', () => {
+    for (const scale of [0.25, 0.3, 0.7]) {
+      const c = createClock(); let n = 0
+      for (let i = 1; i <= 240; i++) { n += c.advance(1 / 60, 0, scale, true); expect(n).toBeLessThanOrEqual(i * scale + 1 + 1e-6); expect(c.alpha).toBeGreaterThanOrEqual(0) }
+      expect(n).toBeGreaterThanOrEqual(Math.floor(240 * scale))
+    }
+  })
+  it('changes nothing at full speed, and waits for the end of a hit stop', () => {
+    expect(steps(1, 3)).toEqual(steps(1, 99))
+    const held = steps(0.3, 2, 0.05); expect(held.slice(2, 5)).toEqual([0, 0, 0]); expect(held[5]).toBe(1)
+  })
+})
+
 describe('settings', () => {
   const store = (held: Record<string, string> = {}) => ({ getItem: (k: string) => held[k] ?? null, setItem: (k: string, v: string) => { held[k] = v } }) as unknown as Storage
   it('comes back as it was saved', () => {

@@ -30,6 +30,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 - From 10 on they learn, one thing at a time: planks go two at a time (10), each lot comes in at two ends (11), one in eight crawls in (13), slack water is 7 s (15). A tide later when a special tide is in the way.
 - Special tides, the first on 5 to 7 and then every four to six: in fog they come without bursts and from all around, half as many run and none sprint. A spring tide has 60% of them, with less health, none walks, in packs that each come from one side.
 - Scrip: 10 a hit, 50 more for a kill, 40 more for the head, 70 more for a melee kill, 10 a board (at most 60 a tide). Start with 500.
+- Combo: each kill within 3 s of the one before, a tenth of a second less with each, never under 1.5 s. Being hurt ends it. It pays 10 for each kill from the third on. A moment of slow motion at 5, 10 and every ten after that, for three down within 0.4 s, for a kill within 2 m with 35 health or less, and for the last of a tide. One in 12 s at most.
 - Doors 750 to 1500. Wall weapons 500 to 1800, ammo at half. Salvage crane 900. Tins 1500 to 3000.
 - Tins: **Ironbelly** (health 200), **Quick Hands** (reload and boarding 45% faster), **Sea Legs** (longer, faster sprint), **Second Wind** (get up once where you fall, then it is used up).
 - Found on the dead: **Full Crate** (all ammo), **Dead Calm** (every one of them drops), **Double Scrip** (30 s), **Fresh Boards** (every window nailed up).

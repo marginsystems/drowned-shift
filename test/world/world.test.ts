@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { DOORS, CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { BUILDING, DOORS, CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
 import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
 import { createSight, slice, type Part } from '../../src/world/sight.ts'
@@ -359,9 +359,14 @@ describe('what is drawn', () => {
     const first = () => { let near = Infinity, name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, THREE.FrontSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name } } return { near, name } }
     const on = new THREE.Vector3(), holds = (part: Part | undefined, from: THREE.Camera, at: THREE.Vector3) => { if (!part) return false; on.copy(at).project(from); return on.x > part[0] - 0.04 && on.x < part[2] + 0.04 && on.y > part[1] - 0.04 && on.y < part[3] + 0.04 }
     let drawnRooms = 0, pictures = 0, behind = 0, kept = 0; const seen: string[] = []
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 2000; i++) {
       const at = points[Math.floor(random() * points.length)]!
-      eye.position.set(at.x, at.y + 1.65, at.z); eye.rotation.set((random() - 0.6) * 1.2, random() * 6.3, 0, 'YXZ'); eye.updateMatrixWorld(); mirrored(eye, below, place)
+      eye.position.set(at.x, at.y + 1.65, at.z); eye.rotation.set((random() - 0.6) * 1.2, random() * 6.3, 0, 'YXZ')
+      if (i >= 1500) { // a camera on its own, from a hand above the floor to under the roof
+        const zone = ZONES.find(z => z.id === world.zoneAt(eye.position)); if (!zone) continue
+        eye.position.y = at.y > 1 ? at.y + 0.1 + random() * 2 : 0.1 + random() * (zone.ceiling - 0.4); eye.rotation.x = (random() - 0.5) * 2.4; eye.fov = 30 + random() * 60; eye.updateProjectionMatrix()
+      }
+      eye.updateMatrixWorld(); mirrored(eye, below, place)
       const through = i % 2 ? shut : () => true; meshes = i % 2 ? [...rooms, ...leaves] : rooms
       sight.look(below, through, true); const puddle = new Map([...sight.parts].map(([k, v]) => [k, [...v] as Part]))
       sight.look(eye, through)
@@ -382,6 +387,31 @@ describe('what is drawn', () => {
     expect(behind).toBeGreaterThan(500) // looks that a shut door stopped
     expect(kept).toBeGreaterThan(200); expect(seen).toEqual([]) // and no room behind it was drawn
     expect(drawnRooms / pictures).toBeLessThan(2.2) // it was all four before, with the doors open
+  })
+  it('shows an eye outside the building whatever is behind its windows and in the mouth of the slip, and no other room', () => {
+    const random = rng(21), ray = new THREE.Ray(), meshes = info.meshes.filter(m => !/glass/.test(m.name)).map(m => ({ name: m.name, bvh: treeOf(m) }))
+    const eye = new THREE.PerspectiveCamera(60, 1.6, 0.05, 200), sight = createSight(), p = new THREE.Vector3(), on = new THREE.Vector3(), missed: string[] = [], shut = (id: string, from: string) => id === 'net-gate' || DOORS.find(d => d.id === id)!.zone !== from
+    // The wall in the step between the lower roof and the higher one is not built yet. These are its three pieces, between the edges of the
+    // roofs in outside() of tools/world/cannery.py. Whatever a look would meet behind one of them does not count.
+    const step = [[2, -17.4, 2, 1.2], [-4, 1.2, -4, 17.8], [-4, 1.2, 2, 1.2]].map(([x0, z0, x1, z1]) => new THREE.Box3(new THREE.Vector3(x0! - 0.01, 5.8, z0! - 0.01), new THREE.Vector3(x1! + 0.01, 7.7, z1! + 0.01)))
+    let rooms = 0, pictures = 0, inside = 0, gap = 0
+    for (let i = 0; i < 900; i++) {
+      const a = random() * Math.PI * 2, far = random() ** 2 * 26; let x = Math.cos(a) * 60, z = Math.sin(a) * 60 // round the outline, from an arm's length away to far out
+      x = Math.max(BUILDING.x0 - 0.5 - far, Math.min(BUILDING.x1 + 0.5 + far, x)); z = Math.max(BUILDING.z0 - 0.5 - far, Math.min(BUILDING.z1 + 0.5 + far, z))
+      eye.position.set(x, 0.2 + random() * 5, z); eye.lookAt((random() - 0.5) * 40, 1 + random() * 4, (random() - 0.5) * 30); eye.fov = 25 + random() * 60; eye.updateProjectionMatrix(); eye.updateMatrixWorld()
+      sight.look(eye, shut); pictures++; rooms += sight.parts.size - 1; expect(sight.parts.has('outside')).toBe(true)
+      for (let k = 0; k < 60; k++) {
+        ray.origin.copy(eye.position); ray.direction.copy(p.set(random() * 2 - 1, random() * 2 - 1, 0.5).unproject(eye).sub(eye.position).normalize())
+        let near = Infinity, name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, m.name === 'outside' ? THREE.DoubleSide : THREE.FrontSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name } }
+        if (!name || name.startsWith('door:')) continue
+        if (step.some(wall => ray.intersectBox(wall, on) && on.distanceTo(ray.origin) < near)) { gap++; continue }
+        if (name !== 'outside') inside++
+        const part = sight.parts.get(name); on.copy(ray.at(near, p)).project(eye)
+        if (!part || on.x < part[0] - 0.02 || on.x > part[2] + 0.02 || on.y < part[1] - 0.02 || on.y > part[3] + 0.02) missed.push(`${name} from ${eye.position.toArray().map(v => v.toFixed(2))} to ${p.toArray().map(v => v.toFixed(2))}`)
+      }
+    }
+    expect(missed.length, missed.slice(0, 10).join(' | ')).toBe(0)
+    expect(inside).toBeGreaterThan(1500); expect(rooms / pictures).toBeLessThan(2); expect(gap).toBeLessThan(inside * 0.05)
   })
   it('draws every triangle that is in view, and few that are not', () => {
     const points = createNav(createCollider()).points(), random = rng(9), eye = new THREE.PerspectiveCamera(78, 1.6, 0.05, 200), sight = createSight(), range: [number, number] = [0, 0], m = new THREE.Matrix4(), p = new THREE.Vector4()

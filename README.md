@@ -13,6 +13,7 @@ Drowned Shift is an open-source, first-person, round-based zombie survival game 
 Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. Now and then a tide is special: one brings **fog**, out of which they come one by one and from all sides, another is a **spring tide**, with fewer of them, in packs, and none of those walks. You are told one tide ahead. From the tenth tide on they also learn, one thing at a time: how to take planks off two at once, to come in at two ends, to crawl, and to leave you less slack water.
 
 - **Scrip** is the company's own money. A hit pays 10, a kill 50 more, the head 40 on top, the knife 70 on top. A nailed plank pays 10.
+- **Combos** are kills in a row, each within three seconds of the last, and less the longer it goes. A brass tag counts them while the water rises over it. When it is under, or when you are hurt, you are paid 10 for each from the third on.
 - **Shutters, a freezer door and a net gate** open the rest of the building, and with it a way round.
 - **Tool boards** on the walls hold the guns that the workers signed out. Come back for ammunition at half the price.
 - **The salvage crane** hauls a crate out of the sea and opens it. It can be anything. Sometimes it is only something drowned.
@@ -22,6 +23,10 @@ Each round is a **tide**. The water rises, the lamps dip, and the drowned climb 
 Your time card is punched for every tide. It is also your result.
 
 <p align="center"><img src="docs/pictures/board.jpg" width="49%" alt="A pump gun hangs in its painted outline on a wooden tool board, with a brass price tag. Below it stands: Sign out the Gullscare, 700"> <img src="docs/pictures/card.jpg" width="49%" alt="The end of a run: the word Drowned under water, and a time card with a punch for every tide"></p>
+
+<p align="center"><img src="docs/pictures/tide.jpg" alt="Two moments: water rises through the words Tide 1 while a plank is nailed up, and it has run off below Tide 2 held"></p>
+
+<p align="center"><img src="docs/pictures/combo.jpg" alt="In the cold store a brass tag above the gun counts five in a row, half under water. Beside it the same tag with 4, with 5, and at the end with 11 and 90 scrip"></p>
 
 ## Controls
 
@@ -40,7 +45,7 @@ Your time card is punched for every tide. It is also your result.
 | Pause | Escape or P | Start | Top right |
 | Sound | M | | Top right in the menus |
 
-The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes and picture quality are in the settings.
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes, cinematic moments and picture quality are in the settings. "Cinematic moments" is the switch for slow motion and short camera shots.
 
 ## Inside the game
 

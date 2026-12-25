@@ -84,9 +84,9 @@ export const THROUGH = 'normal = normalize( normal + .6 * normalize( vViewPositi
  * Adds the light of a station's own lamp. Its place comes with every vertex (see Lamp in build.ts), and where a shape has
  * none its colour is black. What hangs under a lamp but is not of this part gets one lamp for all of it, at lampAt in the world.
  */
-export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung?: { power: number; tint: string }) {
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${hung ? 'uniform vec3 lampAt;' : 'attribute vec4 lamp; attribute vec3 lampColor;'} varying vec4 vLamp; varying vec3 vLampColor;`).replace('#include <project_vertex>', `#include <project_vertex>\n` + (hung
-    ? `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, ${hung.power.toFixed(2)} ); vLampColor = vec3( ${hung.tint} );`
+export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung = false) {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${hung ? 'uniform vec3 lampAt; uniform vec4 lampGlow;' : 'attribute vec4 lamp; attribute vec3 lampColor;'} varying vec4 vLamp; varying vec3 vLampColor;`).replace('#include <project_vertex>', `#include <project_vertex>\n` + (hung
+    ? `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, lampGlow.w ); vLampColor = lampGlow.rgb;`
     : `vec3 toLamp = lamp.xyz;
     #ifdef USE_BATCHING
       toLamp = mat3( batchingMatrix ) * toLamp;

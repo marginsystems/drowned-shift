@@ -97,6 +97,29 @@ export const SCRIP = {
   hitsPerBody: 10,
 }
 
+/** Kills in a row, each soon after the one before. All times are ctx.now. */
+export const COMBO = {
+  /** Seconds there are for the next one after n of them. */
+  window: (n: number) => Math.max(1.5, 3 - 0.1 * (n - 1)),
+  /** Scrip when it ends. */
+  pay: (n: number) => 10 * Math.max(0, n - 2),
+}
+/** What earns a moment of slow motion or a shot from elsewhere. fx decides what it looks like. */
+export const MOMENT = {
+  /** A combo of so many, and then of every ten. */
+  first: 5, every: 10,
+  /** So many down within so many seconds. */
+  multi: 3, span: 0.4,
+  /** A kill this near, in metres, with this much health or less. A blow lands from 1.6 m. */
+  near: 2, health: 35,
+  /** Seconds between two. Slow motion only stretches time, so for the player it is never less. */
+  apart: 12,
+  /** The end of tide n is not to go without one because of another shortly before: with so few left the others are left out. */
+  keep: (n: number) => n < 4 ? 0 : Math.min(n, 10),
+  /** Seconds in which nobody may come when the camera leaves the eyes of the player. */
+  safe: 4,
+}
+
 export const PRICE = {
   /** Only used when the weapons part gives no price. */
   weapon: { pump: 700, smg: 1000, lever: 500, carbine: 1200, lmg: 1800, harpoon: 1500, flare: 1500 } as Record<WeaponId, number>,

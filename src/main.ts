@@ -165,7 +165,7 @@ function step() {
 }
 function frame(dt: number, draw = true) {
   if (screen === 'play') {
-    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale)
+    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, input.waiting)
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
   for (const [name, p] of named) try { p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }

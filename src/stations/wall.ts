@@ -7,7 +7,7 @@ import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud
 import type { Piece } from './batch.ts'
 import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
-import { anchor, show, wallAt, type Station } from './place.ts'
+import { anchor, eyes, show, wallAt, type Station } from './place.ts'
 import { cloud } from './rime.ts'
 import { order, TOOLS } from './tools.ts'
 
@@ -95,19 +95,19 @@ export function tag(look: Look, key: string, lines: readonly [string, string], s
   })
 }
 
-/** The lamp over the board shines on what hangs there too, whatever material it has. */
-function lightHung(o: THREE.Object3D, at: THREE.Vector3, l: Lamp) {
-  const c = new THREE.Color(l.color), tint = [c.r, c.g, c.b].map(x => x.toFixed(4)).join(', ')
+const glowOf = (l: Lamp) => { const c = new THREE.Color(l.color); return new THREE.Vector4(c.r, c.g, c.b, l.power) }
+/** A lamp at `at` in the world shines on what hangs there too, whatever material it has. glow: its colour and its power, and both may change. */
+export function lightHung(o: THREE.Object3D, at: THREE.Vector3, glow: THREE.Vector4) {
   const own = new Map<THREE.Material, THREE.Material>()
   o.traverse(c => {
     const m = c as THREE.Mesh; if (!m.isMesh) return
     const swap = (old: THREE.Material) => {
       let n = own.get(old); if (n || !(old as THREE.MeshStandardMaterial).isMeshStandardMaterial) return n ?? old
-      n = old.clone(); const before = old.onBeforeCompile, key = old.customProgramCacheKey(), place = { value: at }
+      n = old.clone(); const before = old.onBeforeCompile, key = old.customProgramCacheKey(), place = { value: at }, lamp = { value: glow }
       n.onBeforeCompile = function (shader, r) {
-        before.call(this, shader, r); lampLit(shader, { power: l.power, tint }); shader.uniforms.lampAt = place
+        before.call(this, shader, r); lampLit(shader, true); shader.uniforms.lampAt = place; shader.uniforms.lampGlow = lamp
       }
-      n.customProgramCacheKey = () => `hung${l.power}${tint}|${key}`; own.set(old, n); return n
+      n.customProgramCacheKey = () => `hung|${key}`; own.set(old, n); return n
     }
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material)
   })
@@ -159,7 +159,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       .add('sign', picture(tw, th, tag(look, spot.weapon, [name, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, th / 2, thick + 0.0005] })
       .add('sign', picture(tw, th, tag(look, 'out', ['SIGNED OUT', ''], undefined, 2 / 3)), { at: [0, th / 2, -0.0005], rot: [Math.PI, 0, 0] })
     const piece = look.solid.add(leaf, side.geometry({ ...lamp, at: way }), side.geometry({ ...lamp, at: [0, -way[1], -way[2]] }))
-    if (hung) { hung.object.name = 'hung'; hung.object.position.set(0, y + gun, z + 0.1); hung.object.rotation.z = WALL.lean; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
+    if (hung) { hung.object.name = 'hung'; hung.object.position.set(0, y + gun, z + 0.1); hung.object.rotation.z = WALL.lean; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), glowOf(lamp)) }
     boards.push({ weapon: spot.weapon, root, hung, leaf: piece, y: y + gun, z: z + 0.1, out: false, since: -1, open: 0, open0: 0 })
     show(look, root)
   }
@@ -169,7 +169,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
   /** The gun on its way from the hooks to the hands, p from 0 to 1. It stays side on, and turns no further than the wall lets its barrel. */
   function lift(b: Board, p: number) {
     const { object: o, w } = b.hung!, up = smooth(p, 0, 0.35), go = clamp((p - 0.15) / 0.85) ** 1.7
-    b.root.worldToLocal(eye.copy(ctx.camera.position))
+    b.root.worldToLocal(eyes(ctx, eye))
     o.position.set(mix(0, eye.x + 0.1, go), mix(b.y + up * 0.05, eye.y - 0.66, go), mix(b.z + up * 0.06, Math.max(b.z + 0.06, eye.z - 0.3), go))
     o.rotation.set(0, -go * Math.min(0.8, Math.asin(clamp((o.position.z - b.z) / w))), WALL.lean + go * 0.25)
   }

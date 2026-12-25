@@ -5,6 +5,7 @@ import type { Ctx, PerkId } from '../contract.ts'
 import type { Piece } from './batch.ts'
 import { clamp, jitter, Kit, mix, noise, picture, smooth } from './build.ts'
 import { KIND, type Look, type Rect } from './materials.ts'
+import { away, eyes } from './place.ts'
 import { FORM, HELD, LIDS, pieces, TINS, type OpenTin } from './tins.ts'
 import { createVeins, traceVeins } from './veins.ts'
 
@@ -77,7 +78,7 @@ export function createMeal(ctx: Ctx, look: Look, ids: readonly PerkId[], puff: R
   let eat = -1, since = 99, last = 0, mine: Can | null = null
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), shelf = new THREE.Vector3(), lay = new THREE.Quaternion(), size = { from: 1 }
   const v = new THREE.Vector3(), w = new THREE.Vector3(), r = new THREE.Quaternion(), e = new THREE.Euler(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), m = new THREE.Matrix4(), m1 = new THREE.Vector3(), m2 = new THREE.Vector3(), m3 = new THREE.Vector3()
-  const seeing = () => { ctx.camera.getWorldPosition(eye); ctx.camera.getWorldQuaternion(q) }
+  const seeing = () => { eyes(ctx, eye, q) }
   /** The place of the tin in the hands, in the world: into v and r. */
   function held(id: PerkId, s: number) { const c = cradle(id, s); r.copy(q).multiply(lay2.setFromEuler(e.set(c[3], 0, c[4]))); v.set(c[0], c[1], c[2]).applyQuaternion(q).add(eye) }
   const lay2 = new THREE.Quaternion()
@@ -149,9 +150,9 @@ export function createMeal(ctx: Ctx, look: Look, ids: readonly PerkId[], puff: R
       for (const c of cans) if (c.state === 'floor' && ctx.now - c.at > EMPTY.lies && (ctx.now - c.at > EMPTY.most || ctx.player.look(v).dot(w.copy(c.o.position).sub(ctx.player.eye(m1)).normalize()) < 0.3)) c.state = 'gone'
     },
     frame(t) {
-      const back = Math.max(0, ctx.now - t), s = eat - back, gone = since - back; hand.visible = eat >= 0
-      for (const c of cans) { c.o.visible = c.state !== 'gone' && (c.state === 'floor' || s > 0.03); if (c.state !== 'floor') continue; fallen(c, Math.max(0, t - c.at)); c.o.position.copy(v); c.o.quaternion.copy(r); c.o.scale.setScalar(HELD[c.id].scale); show(c, 1, 1, true) }
-      if (gone < 5) steam(gone); else for (const p of puffs) p.o.visible = false
+      const back = Math.max(0, ctx.now - t), s = eat - back, gone = since - back, hidden = away(ctx); hand.visible = eat >= 0 && !hidden
+      for (const c of cans) { c.o.visible = c.state !== 'gone' && (c.state === 'floor' || s > 0.03 && !hidden); if (c.state !== 'floor') continue; fallen(c, Math.max(0, t - c.at)); c.o.position.copy(v); c.o.quaternion.copy(r); c.o.scale.setScalar(HELD[c.id].scale); show(c, 1, 1, true) }
+      if (gone < 5 && !hidden) steam(gone); else for (const p of puffs) p.o.visible = false
       if (!hand.visible) return
       seeing(); hand.position.copy(eye); hand.quaternion.copy(q); const id = mine?.id ?? 'ironbelly', c = cradle(id, s), grip = holds.get(id)
       left.position.set(c[0], c[1], c[2]); left.rotation.set(c[3], 0, c[4]); if (grip) grip.visible = s < EAT.toss + 0.12

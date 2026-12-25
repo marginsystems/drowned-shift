@@ -1,6 +1,6 @@
 // The staff canteen lockers. One of each row still has a key in it, and behind it is a tin.
 import * as THREE from 'three'
-import type { Ctx, PerkId, World } from '../contract.ts'
+import { STEP, type Ctx, type PerkId, type World } from '../contract.ts'
 import type { Piece } from './batch.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, sheetMetal, smooth, type Dent, type Lamp } from './build.ts'
 import { gear, ROW, sign, SIGN } from './gear.ts'
@@ -95,7 +95,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     l.cost = cost; const digits = (cost < 0 ? '' : String(Math.min(cost, 99999))).padStart(5); l.cards.forEach((c, i) => look.solid.turn(c, digits[i] === ' ' ? 10 : +digits[i]))
   }
   function put(l: Locker, k: number, part: number) {
-    const turn = mix(l.key0, l.key1, part), s = l.since - EAT.door
+    const turn = mix(l.key0, l.key1, part), s = l.since - (1 - part) * STEP - EAT.door
     // It springs open, goes too far and swings back a little.
     l.key.rotation.z = -turn * Math.PI / 2; l.door.rotation.y = -k * 1.95 - (l.owned && s > 0 && s < 2 ? 0.2 * Math.exp(-s * 4.5) * Math.sin(s * 15) : 0)
     l.tin.visible = !(l.owned && l.since > 0.03)

@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
 import type { Best, Ctx, DoorId, DoorSpot, Habit, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import { createCombo, type Water } from './combo.ts'
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
@@ -19,6 +20,7 @@ export function createRules(ctx: Ctx): Rules {
   /** What the drowned have learned in this run. */
   const learned = new Set<Habit>()
   const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found), tale = createTale(ctx)
+  const combo = createCombo(ctx, (scrip, at) => { rules.earn(scrip, 'combo', at) }), sea: Water = { tide: 0, pending: 0, up: 0, slack: 0 }
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
   let winds = 0, spent = false
@@ -73,23 +75,27 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.on('zombie:die', e => {
         paid.delete(e.id); quiet = 0
         if (!director.died(e.id) || over || tidying) return
+        const last = director.pending + director.alive.size === 0
         rules.kills++; tale.kill()
+        // Dead Calm is luck and no deed, but it may end a tide.
+        if (e.by !== 'pickup') combo.kill(e)
+        if (last) combo.last(e)
         // The last one of a special tide leaves something for certain, inside the window when it fell outside.
-        if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && director.pending + director.alive.size === 0 ? 'fullcrate' : undefined)
+        if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && last ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
         else if (e.by !== 'pickup') rules.earn(SCRIP.kill, 'kill', e.point)
       })
       ctx.bus.on('blast', e => { tale.blast(e.at) })
-      ctx.bus.on('player:hurt', e => { quiet = 0; tale.hurt(e.from, e.health) })
+      ctx.bus.on('player:hurt', e => { quiet = 0; tale.hurt(e.from, e.health); if (!over) combo.end() })
       ctx.bus.on('player:down', e => { if (e.revives) { spent = true; upBy = ctx.now + DIRECTOR.getUp } else end() })
     },
     reset() {
       rules.tide = specialAt = 0; rules.phase = 'slack'; rules.special = null; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
       perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear(); learned.clear()
-      director.reset(); crane.reset(); finds.reset(); tale.reset()
+      director.reset(); crane.reset(); finds.reset(); tale.reset(); combo.reset()
       things = []; target = null
       laid = started = over = armed = tidying = spent = false; winds = 0; upBy = -1
       handTins()
@@ -107,7 +113,9 @@ export function createRules(ctx: Ctx): Rules {
       if (spent) loseTins()
       tick(dt)
       crane.step(dt); finds.step(dt)
-      water(dt); use(dt)
+      water(dt)
+      sea.tide = rules.tide; sea.pending = director.pending; sea.up = director.alive.size; sea.slack = rules.phase === 'slack' ? slack : 0; combo.step(sea)
+      use(dt)
       if (!ctx.player.alive && ctx.now > upBy) end()
     },
     frame() { layOut() },
@@ -186,13 +194,14 @@ export function createRules(ctx: Ctx): Rules {
   }
   function end() {
     if (over) return
+    combo.end()
     over = true
     rules.prompt = null; rules.progress = 0; target = null; setBusy(false)
     const before = rules.best!, blow = tale.blow(), { streak } = tale, rising = rules.phase === 'rising'
     if (rules.tide > 0) { rules.best = beat(before, rules.tide, earned, streak); report(earned) }
     ctx.bus.emit('run:over', {
       tide: rules.tide, kills: rules.kills, headshots: rules.headshots, scrip: earned, seconds: ctx.now - startedAt,
-      streak, before, left: rising ? director.pending + director.alive.size : 0,
+      streak, combo: combo.best, before, left: rising ? director.pending + director.alive.size : 0,
       // In slack water rules.special is about the next tide, and the run did not end in that one.
       ...(rising && rules.special ? { special: rules.special } : {}), ...(blow ? { blow } : {}),
     })

@@ -18,16 +18,16 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 13 | 2,470 | 10,370 | 11,820 |
-| decent | 200 | 8 | 12 | **13** | 16 | 18 | 21 | 30 | 2,470 | 9,920 | 61,610 |
-| good | 200 | 19 | 23 | **29** | 33 | 37 | 45 | 73 | 2,540 | 10,550 | 274,830 |
-| never misses | 20 | 25 | 27 | **31** | 35 | 40 | 41 | 63 | 2,860 | 11,220 | 308,220 |
-| only circles | 20 | 18 | 21 | **23** | 25 | 29 | 37 | 54 | 2,630 | 10,260 | 191,850 |
-| holds a corner | 20 | 4 | 4 | **5** | 5 | 5 | 6 | 6 | 3,130 | 13,320 | 9,490 |
-| only melee | 20 | 6 | 8 | **10** | 15 | 19 | 24 | 96 | 1,280 | 4,750 | 20,850 |
-| only Second Wind | 20 | 11 | 12 | **13** | 14 | 15 | 19 | 91 | 2,850 | 4,680 | 19,430 |
+| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 14 | 2,490 | 10,320 | 12,660 |
+| decent | 200 | 9 | 12 | **13** | 16 | 18 | 22 | 31 | 2,500 | 10,200 | 63,470 |
+| good | 200 | 20 | 24 | **29** | 34 | 37 | 50 | 73 | 2,560 | 10,850 | 291,840 |
+| never misses | 20 | 14 | 25 | **30** | 38 | 41 | 45 | 68 | 2,870 | 12,120 | 320,300 |
+| only circles | 20 | 21 | 21 | **26** | 29 | 32 | 37 | 71 | 2,560 | 10,470 | 250,240 |
+| holds a corner | 20 | 4 | 4 | **5** | 5 | 5 | 6 | 6 | 3,200 | 13,640 | 9,760 |
+| only melee | 20 | 7 | 8 | **9** | 12 | 15 | 18 | 74 | 1,280 | 5,390 | 17,910 |
+| only Second Wind | 20 | 11 | 12 | **13** | 14 | 16 | 19 | 104 | 2,890 | 4,680 | 21,900 |
 
-85% of the runs of a beginner end on tides 4 to 7, 59% of the runs of a decent player end on tides 10 to 15, 86% of the runs of a very good one get past tide 20. No run got to tide 60.
+79% of the runs of a beginner end on tides 4 to 7, 61% of the runs of a decent player end on tides 10 to 15, 87% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
 
 The overhaul of a gun at its tool board is counted in. As long as `src/weapons` has no `overhaul`, the game does not sell it, and a very good player ends on tide 20 in the median, a decent one on 12 and a beginner on 6.

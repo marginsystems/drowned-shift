@@ -2,7 +2,7 @@
 // All planks of one window are one mesh that the processor bends, so that a plank can bulge, crack and tumble.
 // Every plank is modelled in two pieces that fit into each other at its weakest place: whole, one sees no seam.
 import * as THREE from 'three'
-import { MAX_BOARDS, type Ctx, type Gait, type WindowId, type WindowSpot, type ZombieView } from '../contract.ts'
+import { MAX_BOARDS, STEP, type Ctx, type Gait, type Stations, type WindowId, type WindowSpot, type ZombieView } from '../contract.ts'
 import type { Bits } from './bits.ts'
 import { clamp, jitter, lathe, mix, noise, plankU, smooth } from './build.ts'
 import { KIND, type Look } from './materials.ts'
@@ -57,7 +57,21 @@ interface Plank {
   nails: [number, number][]; live: boolean
   /** Its first point, and where the points of the stump, of the rest and of the nails in each end. */
   start: number; parts: number[]
+  /** The numbers of MOVES as they were a step ago. What is drawn lies between those and the ones of now. */
+  was: number[]; now: number[]
 }
+/** What of a plank changes with every step, and so has to be drawn between two of them. */
+const MOVES = ['p', 'seat', 'strain', 'beat', 'gape', 'hang'] as const
+/** A step has passed, or it is somewhere else all at once. */
+const keep = (k: Plank) => { for (let i = 0; i < MOVES.length; i++) k.was[i] = k[MOVES[i]] }
+/** Puts in what is to be drawn at `a`, from 0, a step ago, to 1, now. True when that differs from the step before. */
+function between(k: Plank, a: number): boolean {
+  let moved = false
+  // A pull that begins anew is no way back through the last one.
+  for (let i = 0; i < MOVES.length; i++) { const m = MOVES[i], now = k.now[i] = k[m], was = m === 'beat' && now < k.was[i] ? now : k.was[i]; if (was !== now) { moved = true; k[m] = mix(was, now, a) } }
+  return moved
+}
+const restore = (k: Plank) => { for (let i = 0; i < MOVES.length; i++) k[MOVES[i]] = k.now[i] }
 /** Where the fingers of the drowned lie, in the space of the window. on: 0 away, 1 holds. */
 export interface Grip { id: WindowId; root: THREE.Object3D; plank: number; who: number; x: number; apart: number; on: [number, number]; at: [THREE.Vector3, THREE.Vector3]; q: [THREE.Quaternion, THREE.Quaternion]; from: THREE.Vector3 }
 export interface Boards extends Station {
@@ -67,7 +81,10 @@ export interface Boards extends Station {
   work: { point: THREE.Vector3; hold: THREE.Vector3; normal: THREE.Vector3; p: number } | null
   /** One pair of drowned hands for each window. */
   grips: readonly Grip[]
+  /** For the zombies: where that one of them holds a plank, as of the last step and in the world. */
+  gripOf(id: number): Held | null
 }
+export type Held = NonNullable<ReturnType<NonNullable<Stations['grip']>>>
 
 const v = new THREE.Vector3(), n = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), f = new THREE.Vector3(), r = new THREE.Vector3(), O = new THREE.Vector3(), Q = new THREE.Quaternion()
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), FLIP = new THREE.Quaternion(0, 0, 1, 0), turn = new THREE.Matrix4()
@@ -142,14 +159,23 @@ const newBody = (long: number, high: number): Body => ({ pos: new THREE.Vector3(
 const held = (seat: number) => { const i = Math.min(2, Math.floor(seat)); return mix(HELD.left_[i], HELD.left_[i + 1], seat - i) }
 const landed = (p: number) => { let c = 0; for (const b of BOARDS.blows) if (p >= b) c++; return c }
 
+interface Reach { plank: number; who: number; x: number; apart: number; on: [number, number]; from: THREE.Vector3 }
+const reach = (): Reach => ({ plank: -1, who: -1, x: 0, apart: 0.16, on: [0, 0], from: new THREE.Vector3(0, 1.6, -0.35) })
+function copy(to: Reach, from: Reach) { to.plank = from.plank; to.who = from.who; to.x = from.x; to.apart = from.apart; to.on[0] = from.on[0]; to.on[1] = from.on[1]; to.from.copy(from.from) }
+
 class Window {
   readonly root: THREE.Group
   readonly mesh: THREE.Mesh
   readonly planks: Plank[] = []
   /** The most that any of its planks is pulled at. pull: seconds from one pull to the next, take: seconds for one plank. */
   strain = 0; rattle = 0; pull = PULL.walk[0]; take = PULL.walk[1]
+  /** strain and rattle a step ago. */
+  strain0 = 0; rattle0 = 0
   readonly near: THREE.Vector3
-  readonly grip: Grip
+  /** The hands as they are drawn, and as they are in this step and were in the one before. */
+  readonly grip: Grip; readonly hand = reach(); readonly hand0 = reach()
+  /** What the zombies are told about it. */
+  readonly told: Held = { on: [0, 0], at: [new THREE.Vector3(), new THREE.Vector3()], turn: [new THREE.Quaternion(), new THREE.Quaternion()] }
   private readonly rest: Float32Array; private readonly restN: Float32Array
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute
   constructor(ctx: Ctx, look: Look, material: THREE.Material, readonly spot: WindowSpot, index: number) {
@@ -158,7 +184,7 @@ class Window {
     // The contract gives the sill. The top is where a ray up through the opening meets the lintel.
     const up = ctx.world.ray(v.copy(spot.position).setY(spot.position.y + spot.sill + 0.2), Y, 2.4), top = spot.sill + (up ? 0.2 + up.distance : 1.25)
     this.near = spot.position.clone().addScaledVector(facing(spot.yaw, f), wall)
-    this.grip = { id: spot.id, root: this.root, plank: -1, who: -1, x: 0, apart: 0.16, on: [0, 0], at: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()], from: new THREE.Vector3(0, 1.6, -0.35) }
+    this.grip = { ...reach(), id: spot.id, root: this.root, at: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()] }
     const out: Out = { p: [], n: [], uv: [], c: [], k: [], i: [] }, pitch = (top - spot.sill) / MAX_BOARDS, odd = noise(index * 3.1) > 0.5 ? 1 : -1
     for (let i = 0; i < MAX_BOARDS; i++) {
       const k = index * 6 + i, long = spot.width + mix(BOARDS.lap[0], BOARDS.lap[1], noise(k * 1.3 + 5)), high = clamp(pitch * (0.72 + noise(k * 2.1) * 0.2), 0.09, 0.24), start = out.p.length / 3
@@ -170,7 +196,7 @@ class Window {
       const homeQ = new THREE.Quaternion().setFromAxisAngle(Z, jitter(k * 3.7 + 1) * (over ? 0.13 : 0.055))
       this.planks.push({
         state: At.On, i, long, high, home, homeQ, from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), body: newBody(long, high), stub: newBody(stump + 0.03, high), apart: false, left: 0, droop: 0, stubFrom: new THREE.Vector3(), stubQ: new THREE.Quaternion(),
-        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, firm: false, nails, live: true, start, parts,
+        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, firm: false, nails, live: true, start, parts, was: MOVES.map(() => 0), now: MOVES.map(() => 0),
       })
     }
     // In a full window the fingers take the side on which there is more room between the planks.
@@ -239,6 +265,11 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     O.set(x, y, 0).applyQuaternion(k.homeQ).add(k.home).sub(v.set(x, y, 0).applyQuaternion(Q)); O.z += gape * 0.42
     if (h > 0) { Q.premultiply(q1.setFromAxisAngle(Z, h * HELD.turn)).premultiply(q1.setFromAxisAngle(Y, -h * (HELD.right - HELD.left) / k.long)); O.z += h * (HELD.right + HELD.left) / 2 }
   }
+  /** The same at time t, with c planks left: it trembles with whoever pulls, and the one on a single nail sways in the draught. */
+  function loose(k: Plank, c: number, t: number, strain: number) {
+    const shiver = slack(k, c) * strain, sway = slack(k, c) > 0 && single(k, c)
+    hung(k, k.gape + shiver * 0.009 * Math.sin(t * 31 + k.i * 2), k.hang + shiver * 0.012 * Math.sin(t * 23 + k.i) + (sway ? (k.i ? 0.012 : 0.005) * Math.sin(t * 1.9 + k.long * 9) : 0))
+  }
   /** The next plank to go, from where it hangs. One end holds and cracks; with every pull the other one comes further off the wall and higher or lower. */
   function strained(k: Plank) {
     const { body, stub, end, strain } = k, a = strain * strain, x = k.beat % 1, jerk = x < 0.18 ? smooth(x / 0.18) : Math.pow(1 - smooth((x - 0.18) / 0.82), 1.6), open = smooth(strain, SPLIT, 0.95) * (0.012 + 0.02 * jerk)
@@ -287,7 +318,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     k.state = At.Loose; let_(b); b.inside = inward > 0; k.auto = false; k.strain = k.work = k.beat = 0; k.firm = false
     // Into the room it flies. Outwards it is pulled through the opening, one end first.
     b.vel.set(inward > 0 ? jitter(s) * 0.7 : k.end * 0.5, 0.7 + noise(s + 1) * 0.9, inward > 0 ? 1.7 + noise(s + 2) * 1.3 : 0.2); b.spin.set(inward * (inward > 0 ? 3 + noise(s + 3) * 4 : 1), jitter(s + 4) * (inward > 0 ? 2.4 : 0.5), inward > 0 ? jitter(s + 5) * 3.5 : -k.end * (3.6 + noise(s + 3) * 1.4))
-    k.apart = true; k.droop = 0; k.left = mix(STUMP.hangs[0], STUMP.hangs[1], noise(s + 6)); let_(k.stub); k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q)
+    keep(k); k.apart = true; k.droop = 0; k.left = mix(STUMP.hangs[0], STUMP.hangs[1], noise(s + 6)); let_(k.stub); k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q)
     if (holding === k) holding = null
     w.root.localToWorld(r.set(k.crack, 0, BOARDS.thick).applyQuaternion(Q).add(O)); facing(w.spot.yaw, f).multiplyScalar(1.5); f.y = 0.9
     bits.burst('splinter', 9, r, f, 1.4, floor, 0.06); bits.burst('chip', 9, r, f, 1.1, floor, 0.07); bits.burst('dust', 10, r, f.multiplyScalar(0.35), 0.4, floor, 0.1)
@@ -305,7 +336,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
       k.from.copy(v); k.fromQ.setFromAxisAngle(n.set(0.3, 0.4, 1).normalize(), 1.1)
     }
     if (k.apart) { k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q) }
-    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = 0; k.struck = k.seat = 0; k.gape = k.gapeV = k.hang = k.hangV = 0; k.firm = true
+    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = 0; k.struck = k.seat = 0; k.gape = k.gapeV = k.hang = k.hangV = 0; k.firm = true; keep(k)
   }
   /** Out of the hands, onto the floor. */
   function drop(k: Plank) { if (holding === k) holding = null; k.state = At.Loose; let_(k.body); if (k.apart) { k.left = 0; let_(k.stub); k.stub.vel.set(0, 0, 0.3); k.stub.spin.set(1, 0, 1) } }
@@ -333,17 +364,19 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     for (const z of ctx.zombies.list) {
       if (z.state !== 'window' || (z.position.distanceToSquared(w.spot.outside) > 2.6 && z.position.distanceToSquared(w.spot.position) > 2.6)) continue
       v.copy(z.position); w.root.worldToLocal(v); if (v.z > -0.25) continue // it is on its way in
-      const d = z.id === w.grip.who ? -1 : Math.abs(v.x); if (d < far) { far = d; best = z }
+      const d = z.id === w.hand.who ? -1 : Math.abs(v.x); if (d < far) { far = d; best = z }
     }
     return best
   }
   /** The hands: they let go of a plank that is gone, draw back, and come over the edge of the next one. */
   function seize(w: Window, z: ZombieView | null, next: number, dt: number) {
     // Who crawls lies below the sill. With two planks left nothing would hide that no body hangs on those arms.
-    const g = w.grip, low = z?.gait === 'crawl', on = z && w.planks[next].state === At.On && !(low && next === 1) ? next : -1
+    const g = w.hand, low = z?.gait === 'crawl', on = z && w.planks[next].state === At.On && !(low && next === 1) ? next : -1
     if (z) {
       v.copy(z.position); w.root.worldToLocal(v); const x = clamp(v.x, -w.spot.width / 2 + 0.32, w.spot.width / 2 - 0.32), here = z.id !== g.who && g.on[0] + g.on[1] === 0
       g.x += (x - g.x) * (here ? 1 : 1 - Math.exp(-6 * dt)); v.x = x; v.y += low ? 0.9 : 1.46; v.z += 0.33; if (here) g.from.copy(v); else g.from.lerp(v, 1 - Math.exp(-6 * dt)); g.who = z.id
+      // Nobody has seen those hands yet: they come from here, and not from where the last ones went.
+      if (here) { w.hand0.x = x; w.hand0.from.copy(v) }
     } else if (g.on[0] + g.on[1] === 0) g.who = -1
     if (g.plank !== on && g.on[0] + g.on[1] === 0) g.plank = on
     // One hand is a little quicker than the other. Through a wide gap they feel their way in with one arm: then a single hand holds, and the other one comes for the last pulls.
@@ -353,14 +386,26 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     for (let s = 0; s < 2; s++) g.on[s] = clamp(g.on[s] + (on >= 0 && g.plank === on && s !== free ? dt / (s ? 0.34 : 0.26) : -dt / (s ? 0.13 : 0.16)))
   }
   /** Lays them on the plank that they hold. When that has gone they stay where they were. */
-  function hold(w: Window) {
-    const g = w.grip, k = w.planks[g.plank]; if (!k || k.state !== At.On) return
+  function hold(w: Window, a: number) {
+    const g = w.grip, now = w.hand, was = w.hand0; copy(g, now); g.x = mix(was.x, now.x, a); g.apart = mix(was.apart, now.apart, a); g.from.lerpVectors(was.from, now.from, a); for (let s = 0; s < 2; s++) g.on[s] = mix(was.on[s], now.on[s], a)
+    const k = w.planks[g.plank]; if (k?.state === At.On) lay(g, k, g.at, g.q)
+  }
+  /** Where the hands lie on plank k as it is now: on its edge, x along it, y over the edge and z into the room. */
+  function lay(g: Reach, k: Plank, at: readonly THREE.Vector3[], q: readonly THREE.Quaternion[]) {
     const far = k.long - Math.abs(k.crack + k.end * k.long / 2)
     for (let s = 0; s < 2; s++) {
       const x = clamp(g.x + (s ? -g.apart : g.apart), -k.long / 2 + 0.25, k.long / 2 - 0.25), u = clamp((x - k.crack) * k.end / far)
-      g.at[s].set(x, k.edge * k.high / 2 + Math.sin(x * 5) * 0.002, k.bend * 4 * u * (1 - u)).applyQuaternion(k.body.q).add(k.body.pos)
-      g.q[s].copy(k.body.q); if (k.edge < 0) g.q[s].multiply(FLIP); g.q[s].multiply(q1.setFromAxisAngle(Z, (s ? -1 : 1) * 0.1 + jitter(k.i * 5 + s) * 0.1))
+      at[s].set(x, k.edge * k.high / 2 + Math.sin(x * 5) * 0.002, k.bend * 4 * u * (1 - u)).applyQuaternion(k.body.q).add(k.body.pos)
+      q[s].copy(k.body.q); if (k.edge < 0) q[s].multiply(FLIP); q[s].multiply(q1.setFromAxisAngle(Z, (s ? -1 : 1) * 0.1 + jitter(k.i * 5 + s) * 0.1))
     }
+  }
+
+  /** The same for the zombies, of this step and in the world. It does not depend on what is drawn, so a run plays the same every time. */
+  function tell(w: Window) {
+    const g = w.hand, k = w.planks[g.plank], { on, at, turn } = w.told; on[0] = g.on[0]; on[1] = g.on[1]
+    if (k?.state !== At.On) return
+    loose(k, want(w), ctx.now, w.strain); if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k) }
+    lay(g, k, at, turn); w.root.getWorldQuaternion(q2); for (let s = 0; s < 2; s++) { w.root.localToWorld(at[s]); turn[s].premultiply(q2) }
   }
 
   const off = [
@@ -371,11 +416,12 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     grips,
     get work() { return holding ? work : null },
     nailed: id => windows.get(id)?.count ?? 0,
+    gripOf(id) { for (const w of windows.values()) if (w.hand.who === id && w.hand.on[0] + w.hand.on[1] > 0) return w.told; return null },
     reset() {
       holding = holdAt = null; linger = 0; hint.clear()
       for (const w of windows.values()) {
-        const c = want(w), g = w.grip; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; w.strain = w.rattle = 0
-        for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); w.write(k) }
+        const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
+        for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
         w.flush()
       }
     },
@@ -383,6 +429,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
       if (linger > 0 && (linger -= dt) <= 0 && holding?.state === At.On) holding = null
       for (const w of windows.values()) {
         const c = want(w), dir = hint.get(w.spot.id) ?? null; let queue = 0
+        for (const k of w.planks) keep(k); copy(w.hand0, w.hand); w.strain0 = w.strain; w.rattle0 = w.rattle
         // The numbers of rules are the truth. A plank that should not hang is torn off, one that should is brought.
         for (const k of w.planks) {
           if (k.i >= c && k.state === At.On) tear(w, k, dir)
@@ -428,33 +475,34 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
           k.gapeV += ((gape - k.gape) * 130 - k.gapeV * 7) * dt; k.gape = clamp(k.gape + k.gapeV * dt, 0, LOOSE.off * 1.1); if (k.gape === 0) k.gapeV = 0
           k.hangV += ((hang - k.hang) * 38 - k.hangV * 2.6) * dt; k.hang += k.hangV * dt
         }
+        tell(w)
       }
     },
     frame(t, dt) {
+      const a = clamp(1 - (ctx.now - t) / STEP)
       for (const w of windows.values()) {
-        const c = want(w), g = w.grip; let move = false
+        const c = want(w), strain = mix(w.strain0, w.strain, a), rattle = mix(w.rattle0, w.rattle, a); let move = false
         for (const k of w.planks) {
-          let live = k.live; k.live = false
+          const moved = between(k, a); let live = k.live || moved; k.live = moved
           if (k.state === At.On) {
             const s = slack(k, c), sway = s > 0 && single(k, c)
-            if (k.strain || w.strain || w.rattle || k.gapeV || k.hangV || k.seat < 3 || sway) live = k.live = true
+            if (k.strain || strain || rattle || k.gapeV || k.hangV || k.seat < 3 || sway) live = k.live = true
             if (live) {
-              // It trembles with whoever pulls, and the one on a single nail sways in the draught.
-              const shiver = s * w.strain; hung(k, k.gape + shiver * 0.009 * Math.sin(t * 31 + k.i * 2), k.hang + shiver * 0.012 * Math.sin(t * 23 + k.i) + (sway ? (k.i ? 0.012 : 0.005) * Math.sin(t * 1.9 + k.long * 9) : 0))
-              if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k); k.bend = w.strain * 0.004 * Math.sin(t * 11 + k.i * 2) + w.rattle * 0.007 * Math.sin(t * 95 + k.i * 2) }
+              loose(k, c, t, strain)
+              if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k); k.bend = strain * 0.004 * Math.sin(t * 11 + k.i * 2) + rattle * 0.007 * Math.sin(t * 95 + k.i * 2) }
             }
           } else if (k.state === At.Hands) { pose(k); live = true }
           else if (k.state === At.Loose && !k.body.still) { fall(k.body, k.i, k.home.z, dt); k.bend *= Math.exp(-5 * dt); if (!k.body.inside && k.body.pos.y < -2) k.state = At.Off; if (!k.apart) join(k); live = true }
           if (k.apart && k.state !== At.Hands && !k.stub.still) {
             // The nails give slowly: it leans, and then it drops.
-            if (k.left > 0) { k.droop += (0.22 - k.droop) * (1 - Math.exp(-1.3 * dt)); const [x, y] = k.nails[1]; k.stub.q.setFromAxisAngle(Z, -k.end * k.droop + w.rattle * 0.03 * Math.sin(t * 80)).multiply(k.stubQ); k.stub.pos.set(x - k.middle, y, 0).applyQuaternion(k.stubQ).add(k.stubFrom).sub(v.set(x - k.middle, y, 0).applyQuaternion(k.stub.q)) }
+            if (k.left > 0) { k.droop += (0.22 - k.droop) * (1 - Math.exp(-1.3 * dt)); const [x, y] = k.nails[1]; k.stub.q.setFromAxisAngle(Z, -k.end * k.droop + rattle * 0.03 * Math.sin(t * 80)).multiply(k.stubQ); k.stub.pos.set(x - k.middle, y, 0).applyQuaternion(k.stubQ).add(k.stubFrom).sub(v.set(x - k.middle, y, 0).applyQuaternion(k.stub.q)) }
             else fall(k.stub, k.i + 6, k.home.z + 0.05, dt)
             live = true
           }
           if (live) { w.write(k); move = true }
         }
         if (move) w.flush()
-        if (g.on[0] || g.on[1]) hold(w)
+        hold(w, a)
       }
       if (holding && holdAt) {
         // The hammer is in the right hand, so its nail is the lower one at the right end. It is the same one for every blow, and one sees it go in.
@@ -462,6 +510,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         work.p = k.p; holdAt.root.localToWorld(work.point.set(x, y, BOARDS.thick / 2 + 0.005 + held(k.seat) * HELD.nail).applyQuaternion(b.q).add(b.pos))
         holdAt.root.localToWorld(work.hold.set(-k.long * 0.16, -0.02, BOARDS.thick / 2 + 0.002).applyQuaternion(b.q).add(b.pos)); facing(holdAt.spot.yaw, work.normal)
       }
+      for (const w of windows.values()) for (const k of w.planks) restore(k)
     },
   }
 }

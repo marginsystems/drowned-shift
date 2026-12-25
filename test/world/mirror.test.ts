@@ -84,6 +84,20 @@ describe('the mirror in the floor', () => {
     expect([t.r.shadowMap.autoUpdate, t.scene.matrixWorldAutoUpdate]).toEqual([true, true])
   })
 
+  it('has the shadows drawn for the puddles after a cut, and leaves the renderer as it was', () => {
+    const scene = new THREE.Scene(), c = eye([0, 1.65, 0], -0.2, 0), building = new THREE.Group(), told: string[] = [], drawn: boolean[] = []; let cut = true
+    scene.add(building)
+    const mirror = createMirror(scene, c, {}, () => true, building, new Set(), camera => { const was = cut; told.push(camera === c ? 'eye' : 'puddles'); if (camera === c) cut = false; return was })
+    const into = new THREE.WebGLRenderTarget(1440, 900); let now: unknown = into
+    const r = {
+      domElement: { width: 1440, height: 900 }, shadowMap: { autoUpdate: true, needsUpdate: false }, autoClear: true, clear() {}, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, setRenderTarget(t: unknown) { now = t },
+      render(s: THREE.Scene, camera: THREE.Camera) { (s.onBeforeRender as unknown as (...a: unknown[]) => void)(r, s, camera, now); drawn.push(r.shadowMap.autoUpdate || r.shadowMap.needsUpdate) },
+    }
+    r.render(scene, c); expect(told).toEqual(['puddles', 'eye']); expect(drawn).toEqual([true, true]); expect(r.shadowMap).toEqual({ autoUpdate: true, needsUpdate: false })
+    r.render(scene, c); expect(drawn.slice(2)).toEqual([false, true]); expect(r.shadowMap).toEqual({ autoUpdate: true, needsUpdate: false }) // and no more after that
+    expect(mirror.draws).toBe(2)
+  })
+
   it('draws nothing more on low quality, for another camera, or with the floor out of view', () => {
     const low = stage(false); low.r.render(low.scene, low.c)
     expect(low.log.length).toBe(1); expect(low.uniforms.wMirrorOn!.value).toBe(0)
