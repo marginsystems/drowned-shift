@@ -57,15 +57,22 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   // ---------------------------------------------------------- clips
   function play(z: Drowned, name: string, seconds: number, at = 0, rate = 1) { const c = clip(name); sample(c, at, NEXT); z.fadeIn.begin(z.shown, NEXT, seconds); z.clip = c; z.at = at; z.rate = rate }
   const oneOf = <T>(a: T[]) => a[Math.floor(ctx.random() * a.length)]
-  function gaitClip(z: Drowned) { const names = cast[z.gait]; return names[Math.floor(z.seed * 977) % names.length] }
+  /** How fast this clip carries this body when it is neither slowed nor hurried. */
+  const own = (z: Drowned, c: Clip) => c.speed * z.size * rig.bodies[z.body].hip
+  /** Its own way to go: the first, from where its seed points, that can be hurried to its speed. How fast one is, is for the tuning to say and not for the clip. */
+  function gaitClip(z: Drowned) {
+    const names = cast[z.gait], n = names.length, from = Math.floor(z.seed * 977) % n; let best = names[from]
+    for (let i = 0; i < n; i++) { const name = names[(from + i) % n], v = own(z, clip(name)); if (v * RATE[1] >= z.speed) return name; if (v > own(z, clip(best))) best = name }
+    return best
+  }
   /** The pace at which this clip covers the ground as fast as the body goes already. */
-  function kept(z: Drowned, c: Clip) { const own = c.speed * z.size * rig.bodies[z.body].hip; return own > 0.05 ? Math.min(RATE[1], z.going / own) : 1 }
+  function kept(z: Drowned, c: Clip) { const v = own(z, c); return v > 0.05 ? Math.min(RATE[1], z.going / v) : 1 }
   /** Goes on, or into, the gait at about this many metres a second. What slows or hurries it takes a moment to do so. */
   const PACE = 8 * STEP, BRAKE = 14
   function stride(z: Drowned, speed: number, fade = 0.28) {
     const name = z.clip.travel > 0.05 && z.clip.loop && cast[z.gait].includes(z.clip.name) ? z.clip.name : gaitClip(z), c = clip(name)
     const fresh = z.clip !== c; if (fresh) { play(z, name, fade, c.loop ? match(c, z.shown) : 0); z.pace = kept(z, c) }
-    const own = c.speed * z.size * rig.bodies[z.body].hip, to = Math.min(RATE[1], Math.max(RATE[0], own > 0.05 ? speed / own : 1)); z.pace += Math.max(-PACE, Math.min(PACE, to - z.pace)); z.rate = z.pace * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
+    const v = own(z, c), to = Math.min(RATE[1], Math.max(RATE[0], v > 0.05 ? speed / v : 1)); z.pace += Math.max(-PACE, Math.min(PACE, to - z.pace)); z.rate = z.pace * (1 + BROKEN[z.gait].lurch * Math.sin(ctx.now * 1.7 + z.seed * 60) * Math.sin(ctx.now * 0.73 + z.seed * 170))
   }
   function stand(z: Drowned, fade = 0.35) { const c = z.gait === 'crawl', n = c ? gaitClip(z) : cast.idle[Math.floor(z.seed * 631) % cast.idle.length]; if (z.clip !== clip(n)) play(z, n, fade, z.seed * 2); if (c) z.rate = z.pace = 0; else z.rate = 1 }
   function enter(z: Drowned, m: Mode) { z.mode = m; z.since = 0; z.state = VIEW[m] }
