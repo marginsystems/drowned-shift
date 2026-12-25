@@ -43,9 +43,22 @@ The pilot aims well, but it runs away badly and does not lead them in a circle a
 | Draw calls and triangles on low, with 24 of them up | | 87 calls and 0.48 million triangles in the packing hall, 94 and 0.70 million on the slipway |
 | Shaders that are still built during play | none | none, `npm run check` holds it |
 | Memory over twelve new starts and then eleven minutes of play ¹ | does not grow | Meshes, textures and shaders stay the same in number. The JavaScript heap creeps: 19.8 MB after the third start, 20.5 MB after the twelfth, 21.2 MB at the end |
-| Flash of a shot, for the guns that can shoot more than three times a second: how much of the worst 10 degrees of the view (341 × 256 points) gets brighter by 0.1 and dark again ¹ | 25 % at most, the limit in WCAG 2.3.1 | **Missed**: 17 to 84 %, worst in the cold store. Of the whole picture it is 1 to 18 % |
+| Flash of a shot, for the guns that can shoot more than three times a second: how much of the worst 10 degrees of the view gets brighter by 0.1 and dark again ¹ | 25 % at most, the limit in WCAG 2.3.1 | 18 % at most, see [Flashes](#flashes) |
 
 ¹ From scripts that are not in the repository, run on the built game: one loads it over a line that the browser holds to 50 Mbit, one times each part's `step` and `frame` with 24 of the drowned up, one starts twelve runs and plays on and reads the heap after a collection each time, one takes five pictures in a row around a shot at 1440 × 900, for four guns in four places, marks each point that rises by 0.1 in relative luminance and falls by 0.1 again with its darker state under 0.8, and looks for the window of 341 × 256 points (what WCAG gives for 10 degrees) with the most of them, and one puts the player at one place after the other. Draw calls come from `npm run frames -- --software`.
+
+## Flashes
+
+The fast guns were far over the limit until the last night ([issue 231](https://github.com/marginsystems/drowned-shift/issues/231)). Now they light the room less and have a smaller flash. How much of the worst window goes up and down again around one shot, in percent, where 25 is the limit:
+
+| Place | Netmender (smg) | Tallyman (sidearm) | Foghorn (lmg) | Breakwater (carbine) |
+| --- | --- | --- | --- | --- |
+| Cold store, next to the fish | 80 → 4 | 84 → 16 | 79 → under 17 * | 76 → under 14 * |
+| Boiler house, next to a boiler | 74 → 15 | 69 → 18 | 54 → 11 | 74 → 17 |
+| Packing hall | 45 → 5 | 57 → 9 | 40 → 6 | 43 → 5 |
+| Slipway | 33 → 4 | 44 → 12 | 24 → under 9 * | 17 → under 11 * |
+
+Before at 1440 × 900 and after at 720 × 450 with a window of half the size, one or two shots each, from the hip, on high. * Measured with a flash that was stronger than the one the game has now, not again after that.
 
 ## What was looked at
 
@@ -64,7 +77,7 @@ Pictures on high, most of them at 1440 × 900, taken over the evening and so not
 
 ## What is still weak
 
-- **The flashes are not safe for people with photosensitive epilepsy.** The fast guns light up too much of the middle of the view, see the table, and the game neither warns of it nor has a setting for it.
+- **Nobody can say yet that the game is safe for people with photosensitive epilepsy.** Single shots keep to the limit where they were measured, see [Flashes](#flashes). The storm, the lamps that fail, explosions and long bursts were not measured, and the game neither warns of flashes nor has a setting for them.
 - **The balance is only calculated.** A simulated decent player gets to tide 13 in the median of 40 runs. The pilot, when it may die (`npm run pilot -- --honest`), gets to tide 9 in the median of 16 in the real game, where the first sprinters come. Both are from an earlier commit, `855f64b`, and not from the table above ([the comparison](../tools/rules/README.md)). Nobody knows yet where a person ends.
 - **With the uploaded motion the pilot dies earlier.** The rules are the same, only the motion of the drowned differs. Over the three runs above it took 12,467 damage with it and 5,686 with the free one, and needed 48 % more time. The agent that made the drowned looked into it with 64 runs, also at an earlier commit, `4952e1b`: about half of that is the pilot, which aims at a fixed height and shoots over heads that hang lower. About one tide of it looks real, and nobody knows why yet ([issue 210](https://github.com/marginsystems/drowned-shift/issues/210)).
 - **The slipway with all 24 in it is the heaviest place**: 139 draw calls and 1.17 million triangles on high. If a picture comes late anywhere, look there first.

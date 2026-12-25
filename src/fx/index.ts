@@ -57,9 +57,12 @@ const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
- *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less: no
- *  more than a quarter of the picture may jump by 0.1 in relative luminance, which is the limit for flashes in WCAG 2.3.1. */
-export const SHOT = { decay: 1.2, often: 180, quick: 7, slow: 16 }
+ *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less and has
+ *  a smaller flash, or it is a danger to people with photosensitive epilepsy. WCAG 2.3.1 lets a quarter of any 10 degrees of the
+ *  view (341 x 256 points) go up and down by 0.1 in relative luminance. Whoever turns this up measures it again, see docs/STATUS.md. */
+export const SHOT = { decay: 1.2, often: 180, quick: 0.9, slow: 16, small: 0.42 }
+const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
+const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 
 export function createFx(ctx: Ctx): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
@@ -161,9 +164,9 @@ export function createFx(ctx: Ctx): CoreFx {
       const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often
       a.copy(e.muzzle)
       if (!quiet) {
-        const k = heavy ? 1.35 : 1
-        particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? G.flash : G.flashB, rnd(0, TAU))
-        burst(1, G.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
+        const k = heavy ? 1.35 : 1, g = often ? SMALL : G
+        particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? g.flash : g.flashB, rnd(0, TAU))
+        burst(1, g.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
         flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045)
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
