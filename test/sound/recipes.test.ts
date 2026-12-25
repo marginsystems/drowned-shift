@@ -4,7 +4,9 @@ import { bake, order, type Baked } from '../../src/sound/bake.ts'
 import { CUES, STAGES } from '../../src/sound/cues.ts'
 import { Dsp } from '../../src/sound/dsp.ts'
 import { GUN_IDS } from '../../src/sound/make/guns.ts'
+import { MEAL } from '../../src/sound/make/things.ts'
 import { loudest, truePeak, weigh } from '../../src/sound/measure.ts'
+import { EAT } from '../../src/stations/meal.ts'
 
 const all = order().map(([name, i]) => bake(name, i)), of = (name: string) => all.filter(b => b.name === name)
 /** Where the weight of a sound lies, in Hz, from how much is left above each octave. */
@@ -63,6 +65,16 @@ describe('told apart with closed eyes', () => {
 })
 describe('many of a kind', () => {
   const dots = (a: Float32Array, b: Float32Array) => { let ab = 0, aa = 0, bb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] } return Math.abs(ab / Math.sqrt(aa * bb)) }
+  it('an odd tin is heard as it is seen: the lid in two pulls, both gulps while it is eaten, and the empty one on the floor', () => {
+    expect(MEAL.catch).toBe(EAT.catch); expect(MEAL.toss).toBe(EAT.toss); const [from, to] = EAT.lid; MEAL.pulls.forEach((t, k) => { expect(t).toBeCloseTo(from + (to - from) * [0, .54][k], 1); expect(t + MEAL.pull).toBeLessThan(from + (to - from) * [.54, 1.02][k]) }); expect(MEAL.air).toBe(to)
+    // On the wave itself: from 150 to 320 Hz there is nothing as strong as the gulps, and nothing of them outside of 1.1 to 1.45 s.
+    for (const b of of('tin')) {
+      const x = b.channels[0], hop = Math.round(b.rate * .02), low = Array.from({ length: Math.floor(x.length / hop) }, (_, k) => { let most = 0; for (const hz of [160, 200, 240, 280]) { let re = 0, im = 0; for (let i = 0; i < hop * 2; i++) { const v = (x[k * hop + i] ?? 0) * Math.sin(Math.PI * i / hop / 2) ** 2, a = 2 * Math.PI * hz * i / b.rate; re += v * Math.cos(a); im += v * Math.sin(a) } most = Math.max(most, Math.hypot(re, im)) } return most })
+      const top = Math.max(...low), strong = low.map((v, k) => v > top * .6 ? (k + 1) * .02 : 0).filter(t => t > 0); expect(Math.min(...strong)).toBeGreaterThan(1.1); expect(Math.max(...strong)).toBeLessThan(1.45); expect(strong.some(t => t < 1.27)).toBe(true); expect(strong.some(t => t > 1.3)).toBe(true)
+      // The empty tin lands with a clear edge.
+      const e = (a: number, z: number) => { let v = 0; for (let i = Math.round(a * b.rate); i < z * b.rate; i++) v += x[i] * x[i]; return v / (z - a) }; for (const t of MEAL.floor) expect(e(t, t + .03) / e(t - .04, t - .01), `${t}`).toBeGreaterThan(5)
+    }
+  })
   it('no stage of a reload is the same for two guns', () => {
     for (const stage of STAGES) { const at = GUN_IDS.map(id => of(`${stage}.${id}`)[0]); for (let i = 0; i < at.length; i++) for (let k = 0; k < i; k++) { const a = at[i], b = at[k]; expect(dots(a.channels[0], b.channels[0]), `${a.name} and ${b.name}`).toBeLessThan(.75) } }
   })
