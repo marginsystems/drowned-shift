@@ -95,7 +95,8 @@
 .help kbd{height:1.5em;min-width:1.5em;margin:0 .18em;vertical-align:.02em;font-size:.95em}.help.done{color:var(--foam)}
 
 /* ------------------------------------------------------------ two thumbs */
-.touch{--t:clamp(.86,calc(100vh/440px),1.3);--safe:max(20px,env(safe-area-inset-right));position:fixed;inset:0;display:none;touch-action:none}
+/* --t is a length, and --x, --y and --w are numbers: not every browser can divide a length by a length. */
+.touch{--t:clamp(.86px,100vh/440,1.3px);--safe:max(20px,env(safe-area-inset-right));position:fixed;inset:0;display:none;touch-action:none}
 [data-screen=play] .touch.on{display:block}
 .half{position:absolute;top:0;bottom:0;pointer-events:auto;touch-action:none}.half.left{left:0;width:44%}.half.right{left:44%;right:0}
 .stick{position:absolute;left:calc(max(24px,env(safe-area-inset-left)) + 52px);top:auto;bottom:calc(76px - 52px);width:0;height:0}
@@ -103,8 +104,8 @@
 .stick i{position:absolute;left:-23px;top:-75px;width:46px;height:46px;border-radius:50%;background:#e9e6d8b0}.stick.held i{top:-23px}
 .thumb{position:absolute;right:calc(var(--safe) + var(--x)*var(--t));bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--y)*var(--t));width:calc(var(--w)*var(--t));height:calc(var(--w)*var(--t));display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #e9e6d859;background:#07101373;color:var(--bone);pointer-events:auto;touch-action:none;transition:transform .08s,background .1s}
 .thumb svg{width:52%;height:52%}.thumb.down{transform:scale(.92);background:#e9e6d840}.thumb.held{border-color:var(--brass);color:var(--brass)}
-.fire{--x:0px;--y:30px;--w:86px;border-color:#e9e6d8a0}.aim{--x:98px;--y:0px;--w:58px}.reload{--x:104px;--y:70px;--w:52px}.knife{--x:76px;--y:134px;--w:52px}.swap{--x:6px;--y:130px;--w:52px}
-.use{--x:172px;--y:56px;--w:62px;display:none;background:#e6e6dcd9;color:#17304f;border-color:#17304f}.use.on{display:grid}.use.down{background:#fff}
+.fire{--x:0;--y:30;--w:86;border-color:#e9e6d8a0}.aim{--x:98;--y:0;--w:58}.reload{--x:104;--y:70;--w:52}.knife{--x:76;--y:134;--w:52}.swap{--x:6;--y:130;--w:52}
+.use{--x:172;--y:56;--w:62;display:none;background:#e6e6dcd9;color:#17304f;border-color:#17304f}.use.on{display:grid}.use.down{background:#fff}
 .halt{top:max(10px,env(safe-area-inset-top));bottom:auto;right:var(--safe);width:44px;height:44px;border-radius:.4em;border:0}.halt svg{width:26px;height:26px}
 /* With thumbs on the glass the numbers go to the top. The first 56 px belong to the arcade's button. */
 .thumbs .body{left:calc(max(12px,env(safe-area-inset-left)) + 54px);top:max(10px,env(safe-area-inset-top));bottom:auto;gap:.45em;flex-direction:column}.thumbs .tin{--one:2.6em}.thumbs .tins{order:3}.thumbs .tins .lid{width:1.7em;height:1.7em}.thumbs .purse{font-size:1.3em}.thumbs .gain.minus{transform:translate(calc(var(--y,0)*1.6em),0)}

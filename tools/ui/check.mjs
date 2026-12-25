@@ -136,7 +136,8 @@ const steps = [
     same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Credits')
     for (const screen of ['loading', 'play', 'pause', 'over', 'settings']) same('the maker in ' + screen, await page.evaluate(screen => {
       const { fake } = window, line = document.querySelector('.maker'); if (screen === 'settings') { fake.show('menu'); [...document.querySelectorAll('.page.menu button')].find(b => b.textContent === 'Settings').click() } else fake.show(screen)
-      return new Promise(r => setTimeout(() => r([line.checkVisibility({ visibilityProperty: true }), !!line.closest('[inert]')]), 500))
+      // It fades with its page: a busy machine draws the frames of that late.
+      return new Promise(r => { const from = performance.now(); (function look() { const there = line.checkVisibility({ visibilityProperty: true }); if (there && performance.now() - from < 5000) setTimeout(look, 50); else r([there, !!line.closest('[inert]')]) })() })
     }, screen), [false, true])
     await page.close()
   },
