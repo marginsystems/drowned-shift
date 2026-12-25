@@ -311,6 +311,11 @@ export interface Rules extends Part {
   prompt: Prompt | null
   /** What a tin costs right now. Second Wind gets dearer each time it is bought: ask at run:start and at every perk event. */
   priceOf?(perk: PerkId): number
+  /**
+   * What use would cost at the spot with this id right now, or -1 when nothing is for sale there: the door is open, the tin is eaten, the gun has all it can get,
+   * the crane is at work, empty or somewhere else. A prompt there has `can` when this is 0 or more and not more than the scrip. Allocates nothing: ask in every step.
+   */
+  asks?(spot: string): number
   /** 0..1 while use is held. */
   progress: number
   earn(amount: number, reason: Events['scrip']['reason'], at?: THREE.Vector3): void
