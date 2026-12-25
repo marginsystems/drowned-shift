@@ -1,6 +1,6 @@
 // The HUD. It is built once; after that only what has changed is written.
 import type { Ctx, PickupId } from '../contract.ts'
-import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, fewLeft, type Model } from './model.ts'
+import { ARC_LIFE, CARD_LIFE, COMBO, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, fewLeft, type Model } from './model.ts'
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
@@ -30,7 +30,7 @@ function createWheels(most: number) {
 }
 
 export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
-  const { hud, arcs, gains } = model
+  const { hud, arcs, gains, combo } = model
 
   // Aim
   const cross = el('div', 'cross', el('i'), el('i'), el('i'), el('i'), el('u'))
@@ -66,6 +66,11 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const gun = el('div', 'gun', gunName, el('div', 'count', wheels.root, el('div', 'spare', reserve, el('span', '', 'spare'))), second)
   const setReserve = counter(reserve), setGun = writer(gunName), setOther = writer(other), gunOn = toggler(gun, 'on'), otherOn = toggler(second, 'on'), few = toggler(gun, 'few'), dry = toggler(gun, 'dry'), loading = toggler(gun, 'loading'), setLoad = styler(gun, '--load', 0.01, percent)
 
+  // A combo: a brass tag with the number stamped in. The water rises over it, and when it is under, the time is up.
+  const tagNo = el('b'), tagPaid = el('b'), tagPay = el('div', 'pay', svg(ICONS.token), tagPaid), tag = el('div', 'combo', el('div', 'disc', el('div', 'flood'), tagNo), el('span', '', 'in a row'), tagPay)
+  const setTag = counter(tagNo), setPaid = counter(tagPaid, n => '+' + money(n)), tagWasPaid = toggler(tag, 'paid'), tagOn = toggler(tag, 'on'), tagOver = toggler(tag, 'over'), tagMany = toggler(tag, 'many'), setTime = styler(tag, '--time', 0.004, plain), setGrow = styler(tag, '--grow', 0.005, plain), setKick = styler(tag, '--kick', 0.005, plain)
+  tag.setAttribute('aria-hidden', 'true')
+
   // Finds that run, news, card
   const finds = el('div', 'finds'), findView = FIND_ORDER.map(id => { const secs = el('b'), n = el('div', 'tag', svg(ICONS[id]), el('span', '', FINDS[id].name), secs); finds.append(n); return { id, on: toggler(n, 'on'), set: counter(secs, v => v + ' s'), part: styler(n, '--left', 0.005, percent), most: 0, soon: toggler(n, 'soon') } })
   const newsHead = el('b'), newsMore = el('span'), news = el('div', 'news', newsHead, newsMore), setNews = writer(newsHead), setMore = writer(newsMore), newsOn = toggler(news, 'on')
@@ -86,7 +91,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     said = line; helpLine.replaceChildren(...line.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? el('kbd', '', t.slice(1, -1)) : t))
   }
 
-  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, call, help, cardBox)
+  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, tag, finds, news, call, help, cardBox)
 
   const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
@@ -131,6 +136,15 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     gunOn(!!hud.weapon)
     if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(fewLeft(hud.mag, hud.magSize)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
     otherOn(!!hud.other); if (hud.other) setOther(hud.other)
+
+    // Combo
+    tagOn(combo.count > 0)
+    if (combo.count) {
+      const kick = Math.max(0, 1 - combo.kick / 0.24)
+      setTag(combo.count); tagMany(combo.count > 99); tagOver(combo.over); setTime(combo.over ? 1 : combo.left)
+      setGrow(1 + 0.3 * Math.min(1, (combo.count - COMBO.from) / 12)); setKick(1 + 0.24 * kick * kick)
+      tagWasPaid(combo.over && combo.paid > 0); setPaid(combo.paid)
+    }
 
     // Finds, news, card
     for (const v of findView) {

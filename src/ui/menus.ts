@@ -4,7 +4,7 @@ import type { Ctx, Screen, Ui } from '../contract.ts'
 import { createCard } from './card.ts'
 import { el, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
-import type { Model } from './model.ts'
+import { COMBO, type Model } from './model.ts'
 import { createSettings } from './settings.ts'
 import { TINS, TIN_ORDER, length, money, tell } from './words.ts'
 
@@ -108,7 +108,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
     told = model.version
     said.textContent = t.said; how.textContent = t.how; mark.textContent = t.mark; hint.textContent = t.next
-    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Scrip', money(r.scrip)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ...(r.streak > 1 ? [['Longest streak', money(r.streak)]] : [])] as [string, string][]).map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))))
+    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Scrip', money(r.scrip)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ...(r.combo >= COMBO.from ? [['Best combo', money(r.combo)]] : []), ...(r.streak > 1 ? [['Longest streak', money(r.streak)]] : [])] as [string, string][]).map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))))
     card.draw(model.rows, true)
   }
 

@@ -32,7 +32,7 @@ const steps = [
       const { fake } = window, { ctx, v } = fake; let made = 0, twice = 0
       const help = document.querySelector('.help'); const line = help.firstChild; let first = line.firstChild, text = help.textContent
       const watch = new MutationObserver(all => { for (const m of all) for (const n of [...m.addedNodes, ...m.removedNodes]) if (n.nodeType === 1 && !m.target.closest('.help')) made++ /* lines of help are counted below, in twice */ }); watch.observe(document.querySelector('#ui'), { subtree: true, childList: true })
-      for (let i = 0; i < 300; i++) { ctx.bus.emit('scrip', { amount: 10, total: 0, reason: 'hit' }); ctx.rules.scrip += 10; ctx.player.yaw += 0.1; ctx.bus.emit('player:hurt', { damage: 9, health: 50, from: v(i % 7, 0, 3) }); ctx.bus.emit('zombie:hit', { part: i % 2 ? 'head' : 'arm' }); ctx.rules.prompt = i % 3 ? ctx.rules.prompt : { id: 'b', kind: 'board', label: 'Nail up a board', cost: 0, can: true, hold: 0.6 }; fake.run(0.2); if (line.firstChild !== first && help.textContent === text) twice++; first = line.firstChild; text = help.textContent }
+      for (let i = 0; i < 300; i++) { ctx.bus.emit('scrip', { amount: 10, total: 0, reason: 'hit' }); ctx.rules.scrip += 10; fake.combo(i % 40); if (i % 40 === 39) fake.comboOver(39); ctx.player.yaw += 0.1; ctx.bus.emit('player:hurt', { damage: 9, health: 50, from: v(i % 7, 0, 3) }); ctx.bus.emit('zombie:hit', { part: i % 2 ? 'head' : 'arm' }); ctx.rules.prompt = i % 3 ? ctx.rules.prompt : { id: 'b', kind: 'board', label: 'Nail up a board', cost: 0, can: true, hold: 0.6 }; fake.run(0.2); if (line.firstChild !== first && help.textContent === text) twice++; first = line.firstChild; text = help.textContent }
       await new Promise(r => setTimeout(r)); watch.disconnect(); return [made, twice]
     }), [0, 0])
     await page.evaluate(() => { window.fake.tide(5, 20); window.fake.run(0.1) }); same('no card while a tide comes in', (await seen(page)).card, false)
@@ -89,15 +89,15 @@ const steps = [
     // Everything at once with the longest prompt, then a line of help in its place: nothing may lie on something else, on any phone.
     await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [768, 480], [420, 700], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440 && height !== 480 && width !== 420, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
-      await page.evaluate(() => { const { fake } = window, { ctx } = fake; fake.busy(); Object.assign(ctx.weapons.slots[1], { mag: 0, level: 3 }); ctx.rules.prompt = { id: 'x', kind: 'weapon', label: 'Overhaul the Longshoreman to hit harder', cost: 12000, can: false, hold: 1.8 }; fake.run(0.6) }); await page.waitForTimeout(700)
+      await page.evaluate(() => { const { fake } = window, { ctx } = fake; fake.busy(); fake.combo(15, 99); Object.assign(ctx.weapons.slots[1], { mag: 0, level: 3 }); ctx.rules.prompt = { id: 'x', kind: 'weapon', label: 'Overhaul the Longshoreman to hit harder', cost: 12000, can: false, hold: 1.8 }; fake.run(0.6) }); await page.waitForTimeout(700)
       for (const what of ['news and card', 'help', 'something learned', 'a tide comes in', 'a tide was held']) {
         if (what === 'something learned') { await page.evaluate(() => { const { fake } = window; fake.run(8); fake.ctx.rules.special = null; fake.clear(12, 'sides'); fake.run(1.2) }); await page.waitForTimeout(500) }
         // The widest number, with a find and the panel of a special tide beside it.
         if (what === 'a tide comes in') { await page.evaluate(() => { const { fake } = window; fake.run(10); fake.ctx.rules.buffs.set('doublescrip', 20); fake.ctx.rules.special = 'rush'; fake.tide(28, 46); fake.run(0.6) }); await page.waitForTimeout(500) }
-        if (what === 'a tide was held') { await page.evaluate(() => { const { fake } = window; fake.run(10); fake.ctx.rules.special = 'fog'; fake.clear(20); fake.run(1.4) }); await page.waitForTimeout(500) }
+        if (what === 'a tide was held') { await page.evaluate(() => { const { fake } = window; fake.run(10); fake.ctx.rules.special = 'fog'; fake.clear(20); fake.run(0.9); fake.combo(124); fake.comboOver(124); fake.run(0.5) }); await page.waitForTimeout(500) }
         if (what === 'help') await page.evaluate(() => { window.fake.run(4); const early = document.querySelector('.help.on'); window.fake.ctx.rules.prompt = null; window.fake.run(4); window.early = !!early }).then(() => page.waitForTimeout(400))
         const over = await page.evaluate(([phone, what]) => {
-          const parts = ['.plate', '.float', '.special', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.call.on .big', '.call.on .more', '.help.on', '.prompt.on', '.slot.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility({ opacityProperty: true })).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
+          const parts = ['.plate', '.float', '.special', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.call.on .big', '.call.on .more', '.help.on', '.prompt.on', '.slot.on', '.combo.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility({ opacityProperty: true })).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
           for (const [s, r] of parts) { if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) hits.push(s + ' leaves the screen'); if (r.left < 56 && r.top < 56) hits.push(s + ' is in the corner of the arcade') }
           for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [a, p] = parts[i], [b, q] = parts[j]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) hits.push(a + ' lies on ' + b) }
           // One bar at a time, and what somebody buys hangs in the middle of the picture.
@@ -282,7 +282,7 @@ const steps = [
       for (const [when, act, parts] of [
         ['a tide comes in', () => { window.fake.tide(5, 20); window.fake.run(0.6) }, { '.call .word > span': 3, '.call .lo .word > span': 3, '.call .more b': 3, '.call .more > span': 3 }],
         ['a tide was held', () => { window.fake.run(9); window.fake.clear(18); window.fake.run(1.2) }, { '.call .word > span + span': 3, '.call .more > span': 3 }],
-        ['slack water', () => { const { ctx, run, v } = window.fake; ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); run(4) }, { '.float b': 4, '.float span': 4, '.purse > b': 3, '.news b': 3, '.news span': 3, '.gun .name': 3, '.spare b': 3, '.spare span': 3, '.prompt .what': 6, '.cross i': 3 }],
+        ['slack water', () => { const { ctx, run, v } = window.fake; ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); window.fake.combo(88, 8); run(4) }, { '.float b': 4, '.float span': 4, '.purse > b': 3, '.news b': 3, '.news span': 3, '.gun .name': 3, '.disc > b': 3, '.combo > span': 3, '.spare b': 3, '.spare span': 3, '.prompt .what': 6, '.cross i': 3 }],
       ]) {
       await page.evaluate(act); await page.waitForTimeout(2000)
       const weak = await page.evaluate(async ([png, parts]) => {
@@ -293,10 +293,10 @@ const steps = [
           const node = document.querySelector(what), box = node.getBoundingClientRect(), style = getComputedStyle(node), ink = (what === '.cross i' ? style.backgroundColor : style.color).match(/[\d.]+/g).map(Number)
           const w = Math.ceil(box.width * 2) + 12, h = Math.ceil(box.height * 2) + 12, { data } = pen.getImageData(Math.floor(box.x * 2) - 6, Math.floor(box.y * 2) - 6, w, h), is = i => Math.abs(data[i * 4] - ink[0]) + Math.abs(data[i * 4 + 1] - ink[1]) + Math.abs(data[i * 4 + 2] - ink[2]) < 24
           // Where the water stands in the letters one ink meets the other: that line says nothing about the wall.
-          const line = (document.querySelector('.call.on .top')?.getBoundingClientRect().top ?? -99) * 2 - Math.floor(box.y * 2) + 6; let sum = 0, n = 0
+          const line = (document.querySelector(/disc|flood/.test(what) ? '.flood' : '.call.on .top')?.getBoundingClientRect().top ?? -99) * 2 - Math.floor(box.y * 2) + 6; let sum = 0, n = 0
           for (let y = 3; y < h - 3; y++) if (y < line - 8 || y > line + 12) for (let x = 3; x < w - 3; x++) { const i = y * w + x; if (!is(i) && (is(i - 3) || is(i + 3) || is(i - 3 * w) || is(i + 3 * w))) { sum += light(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]); n++ } }
           if (!n) { weak.push(`${what} is not to be seen in the picture`); continue }
-          const contrast = (light(...ink) + 0.05) / (sum / n + 0.05); if (contrast < least) weak.push(`${what} ${contrast.toFixed(1)}, not ${least}`)
+          const both = [light(...ink) + 0.05, sum / n + 0.05], contrast = Math.max(...both) / Math.min(...both); if (contrast < least) weak.push(`${what} ${contrast.toFixed(1)}, not ${least}`)
         }
         return weak
       }, [(await page.screenshot()).toString('base64'), parts])

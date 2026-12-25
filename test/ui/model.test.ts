@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
-import { ARC_LIFE, CALL, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
+import { ARC_LIFE, CALL, CARD_LIFE, COMBO, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
 import { clock, length, money, tell, type Tale } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
@@ -187,6 +187,37 @@ describe('shots and bullet time', () => {
   })
 })
 
+describe('a combo', () => {
+  const combo = () => {
+    const g = game()
+    return { ...g, row: g.model.combo, kill: (count: number, seconds = 3) => g.bus.emit('combo', { count, at: at(), seconds }), end: (count: number) => g.bus.emit('combo', { count, at: at(), over: true }), pay: (amount: number) => g.bus.emit('scrip', { amount, total: 0, reason: 'combo' }) }
+  }
+  it('shows itself from three on, with what is left of the time', () => {
+    const g = combo(); g.kill(1); g.run(0.2); g.kill(2); g.run(0.2); expect(g.row.count).toBe(0); g.end(2); g.run(DT); expect(g.row.count).toBe(0)
+    g.kill(3); g.run(0.75); expect(g.row.count).toBe(3); expect(g.row.left).toBeCloseTo(0.75, 2); g.kill(4, 2.6); g.run(DT); expect(g.row.count).toBe(4); expect(g.row.left).toBeGreaterThan(0.98); g.run(1.3); expect(g.row.left).toBeCloseTo(0.5, 1)
+    // It goes by the time of the game, so it stands still in the pause and runs slowly in bullet time.
+    const { left } = g.row; for (let i = 0; i < 300; i++) g.model.update(DT); expect(g.row.left).toBe(left); expect(g.row.over).toBe(false)
+  })
+  it('stands for a moment with what it paid, whichever of the two is told first', () => {
+    for (const first of ['end', 'pay'] as const) {
+      const g = combo(); for (let n = 1; n <= 7; n++) { g.kill(n); g.run(0.3) }
+      if (first === 'end') { g.end(7); g.pay(50) } else { g.pay(50); g.end(7) }
+      g.run(DT); expect([g.row.count, g.row.over, g.row.paid]).toEqual([7, true, 50]); expect(gains(g.model)).toEqual([50]); g.run(COMBO.life - 0.1); expect(g.row.count).toBe(7); g.run(0.2); expect(g.row.count).toBe(0)
+      // The next one does not have it any more.
+      g.kill(3); g.run(DT); expect([g.row.count, g.row.over, g.row.paid]).toEqual([3, false, 0]); g.end(3); g.run(DT); expect([g.row.over, g.row.paid]).toEqual([true, 0])
+    }
+  })
+  it('gives its place to the next one only when that is worth showing', () => {
+    const g = combo(); g.kill(5); g.run(0.2); g.end(5); g.pay(30); g.run(0.2); g.kill(1); g.kill(2); g.run(DT); expect([g.row.count, g.row.over, g.row.paid]).toEqual([5, true, 30]); g.kill(3); g.run(DT); expect([g.row.count, g.row.over, g.row.paid]).toEqual([3, false, 0])
+  })
+  it('ends by itself when nobody says so, waits behind a shot, and is not there in the next run', () => {
+    const g = combo(); g.kill(4, 2); g.run(2 + COMBO.late - 0.05); expect([g.row.left, g.row.over]).toEqual([0, false]); g.run(0.1); expect(g.row.over).toBe(true); g.run(COMBO.life); expect(g.row.count).toBe(0)
+    g.kill(6); g.end(6); g.fx.shot = { kind: 'last', seconds: 2.4, k: 0 }; g.run(4); expect(g.row.count).toBe(6); g.fx.shot = null; g.run(COMBO.life + 0.05); expect(g.row.count).toBe(0)
+    g.kill(9); g.run(DT); g.bus.emit('run:start', { seed: 2 }); g.run(DT); expect(g.row.count).toBe(0)
+  })
+  it('stands in the result', () => { const g = combo(); g.bus.emit('run:over', { tide: 3, kills: 40, headshots: 9, scrip: 900, seconds: 47, combo: 14 }); expect(g.model.result().combo).toBe(14) })
+})
+
 /** Everything that can happen to the HUD, from a small generator with a fixed seed. */
 function chaos(seed: number) {
   let s = seed >>> 0; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -202,17 +233,18 @@ describe('any order', () => {
         () => { g.rules.scrip = n(9000) }, () => g.bus.emit('scrip', { amount: n(200), total: n(9000), reason: rnd() < 0.3 ? 'spend' : 'hit' }), () => { g.player.health = n(200); g.player.maxHealth = rnd() < 0.5 ? 100 : 200 },
         () => { g.weapons.slots[1] = rnd() < 0.7 ? { id: 'pump', mag: n(7), reserve: n(40) } : null; g.weapons.active = n(2) }, () => { g.weapons.reloading = rnd() * 1.1 }, () => { g.rules.special = rnd() < 0.5 ? null : 'fog' },
         () => { g.rules.prompt = rnd() < 0.5 ? null : { id: 'p', kind: 'door', label: 'Door', cost: n(3000), can: rnd() < 0.5, hold: n(2) } }, () => g.bus.emit('perk', { perk: 'sealegs', owned: rnd() < 0.5 }), () => g.bus.emit('pickup:take', { id: 1, pickup: 'boards', at: at() }),
-        () => g.bus.emit('run:over', { tide: 1, kills: 1, headshots: 1, scrip: 1, seconds: 1 }), () => { g.rules.left = n(40) }, () => { g.rules.kills += n(5) }, () => { if (rnd() < 0.3) g.bus.emit('run:start', { seed: 1 }) }, () => { if (rnd() < 0.3) g.model.clear() },
+        () => g.bus.emit('run:over', { tide: 1, kills: 1, headshots: 1, scrip: 1, seconds: 1 }), () => g.bus.emit('combo', { count: 1 + n(9), at: at(), seconds: 1.5 + rnd() }), () => g.bus.emit('combo', { count: 1 + n(9), at: at(), over: true }), () => { g.rules.left = n(40) }, () => { g.rules.kills += n(5) }, () => { if (rnd() < 0.3) g.bus.emit('run:start', { seed: 1 }) }, () => { if (rnd() < 0.3) g.model.clear() },
       ]
       for (let i = 0; i < 120; i++) { acts[n(acts.length)](); if (rnd() < 0.5) g.run(DT * n(40)) }
       g.run(DT)
-      const { hud, rules, player, weapons } = g, slot = weapons.slots[weapons.active]
-      expect([hud.health, hud.scrip, hud.tide, hud.left, hud.prompt]).toEqual([player.health, rules.scrip, rules.tide, rules.left, rules.prompt])
+      const { hud, rules, player, weapons } = g, slot = weapons.slots[weapons.active], prompt = player.health > 0 ? rules.prompt : null
+      expect([hud.health, hud.scrip, hud.tide, hud.left, hud.prompt]).toEqual([player.health, rules.scrip, rules.tide, rules.left, prompt])
       expect([hud.mag, hud.reserve, hud.weapon]).toEqual(slot ? [slot.mag, slot.reserve, slot.id === 'pump' ? 'Pump' : 'Sidearm'] : [0, 0, null])
       expect(hud.rising).toBe(rules.phase === 'rising'); if (hud.rising) expect(hud.slack).toBeNull()
       expect(hud.special === '').toBe(!rules.special)
-      expect(hud.short).toBe(Math.max(0, (rules.prompt?.cost ?? 0) - rules.scrip))
+      expect(hud.short).toBe(Math.max(0, (prompt?.cost ?? 0) - rules.scrip))
       for (const v of [hud.level, hud.reload, hud.progress]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1) }
+      const { combo } = g.model; expect(combo.count === 0 || combo.count >= COMBO.from).toBe(true); expect(combo.left).toBeGreaterThanOrEqual(0); expect(combo.left).toBeLessThanOrEqual(1); g.run(5); expect(combo.count).toBe(0)
       expect(g.model.rows.slice(0, -1).every(r => r.out !== null && r.out >= r.in)).toBe(true)
       expect(g.model.rows.at(-1)?.out === null).toBe(hud.rising)
     }
@@ -269,10 +301,10 @@ describe('any order', () => {
     g.ctx.player.health = 100; g.run(DT); expect(g.hud.down).toBe(false); expect(g.hud.prompt).not.toBeNull()
   })
   it('knows at the end where it was, what was not spent and whether a plank was nailed', () => {
-    const g = game(), end = { tide: 3, kills: 20, headshots: 9, scrip: 900, seconds: 47, streak: 7, left: 2, before: { tide: 5, scrip: 1 }, blow: { by: 'crawl', near: 1, behind: false } } as const
+    const g = game(), end = { tide: 3, kills: 20, headshots: 9, scrip: 900, seconds: 47, streak: 7, combo: 5, left: 2, before: { tide: 5, scrip: 1 }, blow: { by: 'crawl', near: 1, behind: false } } as const
     g.rise(1, 10); g.bus.emit('scrip', { amount: 10, total: 510, reason: 'board' }); g.rules.scrip = 1450; g.ctx.player.position.x = 9
     g.bus.emit('run:over', end); g.rules.scrip = 0; g.run(DT); expect(g.model.result()).toEqual({ ...end, zone: 'slipway', spare: 1450, planks: 1 })
-    g.bus.emit('run:start', { seed: 2 }); g.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 5 }); expect(g.model.result()).toMatchObject({ planks: 0, blow: null, before: null, streak: 0, left: 0, spare: 0 })
+    g.bus.emit('run:start', { seed: 2 }); g.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 5 }); expect(g.model.result()).toMatchObject({ planks: 0, blow: null, before: null, streak: 0, combo: 0, left: 0, spare: 0 })
   })
   it('has a result even when nobody announced it', () => {
     const g = game(); g.rise(1, 10); g.run(20); g.rules.kills = 4

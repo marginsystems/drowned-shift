@@ -43,9 +43,12 @@ const fake = {
     ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); ctx.bus.emit('player:hurt', { damage: 34, health: 88, from: v(5, 0, 2) })
     ctx.bus.emit('scrip', { amount: 110, total: 1240, reason: 'headshot' }); ctx.bus.emit('zombie:die', { id: 1, part: 'head', point: v(), dir: v(), weapon: 'pump', by: 'gun', gibbed: false }); run(0.05)
   },
+  /** One more in a row, and the end of it with what it paid. */
+  combo(count: number, seconds = 3) { ctx.bus.emit('combo', { count, at: v(), seconds }) },
+  comboOver(count: number) { const amount = Math.max(0, count - 2) * 10; ctx.bus.emit('combo', { count, at: v(), over: true }); if (amount) { ctx.rules.scrip += amount; ctx.bus.emit('scrip', { amount, total: ctx.rules.scrip, reason: 'combo' }) } },
   /** The camera goes away, or comes back. */
   shot(on = true) { ctx.fx.shot = on ? { kind: 'last', seconds: 2.5, k: 0 } : null },
-  over() { const r = ctx.rules; r.best = { tide: Math.max(6, r.tide), scrip: 8420 }; ctx.bus.emit('run:over', { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: 8420, seconds: ctx.now, streak: 23, left: 3, before: { tide: 11, scrip: 9120, streak: 31 }, blow: { by: 'sprint', near: 6, behind: true } }); show('over') },
+  over() { const r = ctx.rules; r.best = { tide: Math.max(6, r.tide), scrip: 8420 }; ctx.bus.emit('run:over', { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: 8420, seconds: ctx.now, streak: 23, combo: 14, left: 3, before: { tide: 11, scrip: 9120, streak: 31 }, blow: { by: 'sprint', near: 6, behind: true } }); show('over') },
 }
 export type Fake = typeof fake
 Object.assign(window, { fake })
