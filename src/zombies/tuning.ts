@@ -51,6 +51,17 @@ export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 
  *  it follows you (per second), every and forgets: how often it loses you, and for what share of that. From close on it never does. eye: where the eyes are, above and ahead of
  *  the joint of the head, side and updown: how far they turn in it, dart: how fast. */
 export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every: 4.6, forgets: 0.24, lost: 5, close: 3.2, eye: [0.09, 0.09], side: 0.5, updown: 0.35, behind: 1.9, dart: 24 }
+/** One stops and listens, the first time it could see you or when you are behind a wall. share: how many of them ever do, pause: seconds until the next one may, up: with fewer than
+ *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, keen, after: how
+ *  much faster it then is, and for how long. */
+export const LISTEN = { share: 0.3, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 7, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
+/** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under: how far the top of
+ *  the joint of the head is below the sill then, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to come up behind it, quick: the climb after it. */
+export const SILL = { share: 0.32, seen: 13, sink: 0.45, under: 0.32, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
+/** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, lie: how long, reach: from how
+ *  near to its shoulder it takes hold, wind: seconds from the growl and the twitch to the blow, whatever the tide, hold, back: how long the hand stays there and takes to let go, step: how far
+ *  you have to have gone to be out of it. */
+export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, lie: [4.5, 6.5] as [number, number], reach: 1.1, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */

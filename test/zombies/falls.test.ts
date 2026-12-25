@@ -40,7 +40,7 @@ describe('falls', () => {
     for (const from of [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)]) {
       const { s, z } = hunter({ captured: own }); shoot(s, z, B.spine3, from, 30, 8); s.run(0.9); expect(z.state).toBe('stagger'); expect(z.wp[B.spine3 * 3 + 1]).toBeLessThan(0.6)
       let jump = 0; const last = z.wp.slice(); s.run(9, () => { if (z.state === 'stagger') for (let b = 0; b < 23; b++) jump = Math.max(jump, Math.hypot(z.wp[b * 3] - last[b * 3], z.wp[b * 3 + 1] - last[b * 3 + 1], z.wp[b * 3 + 2] - last[b * 3 + 2])); last.set(z.wp) })
-      expect(jump).toBeLessThan(0.3); expect(z.state).not.toBe('stagger'); expect(z.wp[B.pelvis * 3 + 1]).toBeGreaterThan(0.7) // on its legs: the head of one that walks bent over is lower
+      let up = 0; s.run(1, () => { up = Math.max(up, z.wp[B.pelvis * 3 + 1]) }); expect(jump).toBeLessThan(0.3); expect(z.state).not.toBe('stagger'); expect(up).toBeGreaterThan(0.7) // on its legs: the head of one that walks bent over is lower, and in a blow so are its hips
     }
   })
   it('without a leg it crawls on, and still gets to the player', () => {
