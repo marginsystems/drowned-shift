@@ -15,25 +15,34 @@ export function watch(page, bad) {
 /**
  * Notices code that never comes back. A page in an endless loop answers nothing, so this looks in through the debugger:
  * it says which part it is, shows the code it goes round in, and ends it. For pages with window.__shift.
+ * Call it before the page is opened. It never goes by how long a step has taken: the clock runs on while the page is paused, and a busy machine answers late.
  */
 export async function guard(page, bad, every = 3000) {
+  // A page that is held gives no part its turn and is well all the same. This goes on as long as nothing keeps the page.
+  await page.addInitScript(() => { window.__beat = 0; setInterval(() => window.__beat++, 200) })
   const cdp = await page.context().newCDPSession(page)
-  let calls = 0, same = 0
+  let last = null, same = 0, timer = 0
+  const next = () => { timer = setTimeout(() => cdp.send('Debugger.pause').catch(() => {}), every) }
   await cdp.send('Debugger.enable')
   cdp.on('Debugger.paused', async ({ callFrames }) => {
+    let stuck = false
     try {
-      const { result: { value: b } } = await cdp.send('Runtime.evaluate', { expression: '(b => b ? { calls: b.calls, what: b.what, age: performance.now() - b.since } : null)(window.__shift?.busy)', returnByValue: true })
-      // Either one step of a part takes this long, or something beside them does, and no part gets its turn any more.
-      same = b?.calls && b.calls === calls ? same + 1 : 0; calls = b?.calls ?? 0
-      if (b && callFrames.length && (b.what ? b.age > 2000 : same >= 2)) {
-        const code = await Promise.all(callFrames.slice(0, 3).map(async ({ location: l }) => (await cdp.send('Debugger.getScriptSource', { scriptId: l.scriptId })).scriptSource.split('\n')[l.lineNumber].slice(Math.max(0, l.columnNumber - 90), l.columnNumber + 90)))
-        clearInterval(timer)
+      const { result: { value: b } } = await cdp.send('Runtime.evaluate', { expression: '(b => b ? { calls: b.calls, what: b.what, since: b.since, beat: window.__beat } : null)(window.__shift?.busy)', returnByValue: true })
+      // Either the page is still in the very same call, or it is in something beside the steps and no part gets its turn any more.
+      same = b && last && b.calls === last.calls && b.what === last.what && b.since === last.since && b.beat === last.beat ? same + 1 : 0; last = b
+      stuck = !!b && callFrames.length > 0 && same >= (b.what ? 1 : 2)
+      if (stuck) {
+        // The report comes with or without the code.
+        const code = await Promise.all(callFrames.slice(0, 3).map(async ({ location: l, functionName }) => {
+          try { return (await cdp.send('Debugger.getScriptSource', { scriptId: l.scriptId })).scriptSource.split('\n')[l.lineNumber].slice(Math.max(0, l.columnNumber - 90), l.columnNumber + 90) } catch { return `${functionName || 'a function'}, whose code cannot be read` }
+        }))
         bad.push(`${b.what ? b.what + ', or what it calls,' : 'Something outside the steps'} does not come back. It goes round here:\n  ${code.join('\n  called from ')}`)
         cdp.send('Runtime.terminateExecution').catch(() => {}) // answers only after the page goes on
       }
-      await cdp.send('Debugger.resume')
-    } catch { /* the page has been closed */ }
+    } catch { /* the page has been closed, or is on its way to another one */ }
+    await cdp.send('Debugger.resume').catch(() => {})
+    if (!stuck) next() // from now on, so that the page has this long to get on
   })
-  const timer = setInterval(() => cdp.send('Debugger.pause').catch(() => clearInterval(timer)), every)
-  page.on('close', () => clearInterval(timer))
+  next()
+  page.on('close', () => clearTimeout(timer))
 }

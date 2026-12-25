@@ -3,8 +3,6 @@ import { STEP, type Ctx, type Part, type Screen } from '../contract.ts'
 import type { CoreInput } from './input.ts'
 import { createPilot, type Pilot } from './pilot.ts'
 
-/** Milliseconds after which one call counts as a hang. */
-const SLOW = 2000
 
 interface Inside {
   ctx: Ctx; parts: [string, Part][]; input: CoreInput
@@ -20,10 +18,8 @@ export function openHatch(inside: Inside) {
   for (const [name, p] of inside.parts) for (const kind of ['step', 'frame'] as const) {
     const was = p[kind].bind(p) as (dt: number, alpha: number) => void, what = `${name}.${kind}`
     p[kind] = (dt: number, alpha?: number) => {
-      const began = busy.since = performance.now(); busy.what = what
+      busy.since = performance.now(); busy.what = what
       try { was(dt, alpha!) } finally { busy.what = ''; busy.calls++ }
-      const took = performance.now() - began
-      if (took > SLOW) console.error(`${what} hung for ${(took / 1000).toFixed(1)} s`)
     }
   }
   const hatch = {
