@@ -4,7 +4,7 @@ import type { Settings } from '../contract.ts'
 
 const KEY = 'drowned-shift'
 type Values = Omit<Settings, 'save'>
-export const DEFAULTS: Values = { volume: 0.9, music: 0.6, muted: false, sensitivity: 1, fov: 78, shake: 1, gore: true, quality: 'auto' }
+export const DEFAULTS: Values = { volume: 0.9, music: 0.6, muted: false, sensitivity: 1, fov: 78, shake: 1, gore: true, quality: 'auto', fewerFlashes: false }
 const RANGE: { [K in keyof Values]?: [number, number] } = { volume: [0, 1], music: [0, 1], sensitivity: [0.1, 5], fov: [60, 110], shake: [0, 1] }
 
 export function clean(raw: unknown): Values {

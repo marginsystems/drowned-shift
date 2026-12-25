@@ -30,8 +30,9 @@ export interface Events {
   'graphics:restored': {}
   'run:start': { seed: number }
   /** From rules. main.ts keeps the simulation running for a moment and then shows the screen 'over'.
-   *  scrip is all that was earned in the run, not what is left of it. */
-  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
+   *  scrip is all that was earned in the run, not what is left of it. special is the kind of the tide it ended in, left how many of
+   *  that tide were still to come or still up, streak the most put down in a row without being hurt, before the best of all earlier runs. */
+  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number; special?: SpecialTide; left?: number; streak?: number; before?: Best; blow?: LastBlow }
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   'tide:clear': { tide: number; slack: number; next?: SpecialTide }
@@ -147,6 +148,8 @@ export interface Input {
 // ui changes a value and calls save(): that keeps it, and hands volume and quality to the parts that need them.
 export interface Settings {
   volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
+  /** For people whom flashing light harms. Whoever draws light that flashes reads it when it does, and keeps the light steady or leaves it out. What the player needs to see stays. */
+  fewerFlashes: boolean
   save(): void
 }
 
@@ -254,6 +257,11 @@ export interface Zombies extends Part {
 // ---------------------------------------------------------------- rules: src/rules (numbers only, no three.js meshes, runs in node)
 /** label is a whole sentence without the key or the price: "Nail up a plank". hold is how many seconds use is held, 0 for a press. */
 export interface Prompt { id: string; kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'board'; label: string; cost: number; can: boolean; hold: number }
+/** Each its own maximum, and not all from the same run. streak: the most put down in a row without being hurt. */
+export type Best = Readonly<{ tide: number; scrip: number; streak?: number }>
+/** What ended the run. by: the gait of the one that struck, or the player's own blast. near: how many of the drowned were within 4 m,
+ *  the one that struck included. behind: it came from outside the front half of the view. */
+export interface LastBlow { by: Gait | 'blast'; near: number; behind: boolean }
 export interface Rules extends Part {
   tide: number
   phase: 'slack' | 'rising'
@@ -265,7 +273,7 @@ export interface Rules extends Part {
   kills: number
   headshots: number
   /** The best of all runs on this computer. */
-  best?: Readonly<{ tide: number; scrip: number }>
+  best?: Best
   perks: ReadonlySet<PerkId>
   boards: ReadonlyMap<WindowId, number>
   openDoors: ReadonlySet<DoorId>

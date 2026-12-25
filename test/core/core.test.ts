@@ -50,10 +50,10 @@ describe('settings', () => {
   const store = (held: Record<string, string> = {}) => ({ getItem: (k: string) => held[k] ?? null, setItem: (k: string, v: string) => { held[k] = v } }) as unknown as Storage
   it('comes back as it was saved', () => {
     const held = {}, saved = vi.fn(), a = createSettings(() => store(held), saved)
-    a.volume = 0.3; a.quality = 'low'; a.save()
+    a.volume = 0.3; a.quality = 'low'; a.fewerFlashes = true; a.save()
     expect(saved).toHaveBeenCalledOnce()
     const { save, ...values } = createSettings(() => store(held))
-    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low' })
+    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low', fewerFlashes: true })
     expect(save).toBeTypeOf('function')
   })
   it('does without a store, and with nonsense in it', () => {
@@ -61,6 +61,9 @@ describe('settings', () => {
     none.fov = 90; none.save()
     expect(none.fov).toBe(90)
     for (const bad of ['{', '4', 'null', '[]', '{"volume":"loud","fov":null}']) expect(createSettings(() => store({ 'drowned-shift': bad })).volume).toBe(DEFAULTS.volume)
+  })
+  it('flashes as always for who saved before there was a choice, and for nonsense', () => {
+    for (const old of ['{"volume":0.5}', '{"fewerFlashes":"yes"}', '{"fewerFlashes":1}']) expect(createSettings(() => store({ 'drowned-shift': old })).fewerFlashes).toBe(false)
   })
   it('keeps numbers inside what the game can use', () => {
     expect(clean({ volume: 9, fov: 5, sensitivity: -1, quality: 'ultra', gore: 'yes', extra: 1 })).toEqual({ ...DEFAULTS, volume: 1, fov: 60, sensitivity: 0.1 })
