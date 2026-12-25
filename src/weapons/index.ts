@@ -54,7 +54,7 @@ export function createWeapons(ctx: Ctx): Arms {
     get reloading() { return hands.done },
 
     async init() {
-      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
+      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
       ctx.bus.on('zombie:hit', e => { const f = GUNS[e.weapon]?.feel; if (f) bite(f, e.lethal) })
       made = await loadModels(ctx, Object.keys(GUNS))

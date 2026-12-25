@@ -136,8 +136,8 @@ describe('in the hand', () => {
         const one = await range60(id, aimed); one.keys.tap('fire'); const thrown = Math.max(...Array.from({ length: 10 }, one.more).map(l => l.back))
         const { ctx, keys, more } = await range60(id, aimed); let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })
         const clicks: { before: number; up: number; most: number }[] = []; let was = more(), n = 0
-        while (shots < 8) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; clicks.push({ before: was.back, up: was.up, most: now.back }) } else clicks.at(-1)!.most = Math.max(clicks.at(-1)!.most, now.back); was = now }
-        for (let k = 1; k < 7; k++) expect(clicks[k].most - clicks[k + 1].before, `aimed ${aimed}, after shot ${k}`).toBeGreaterThan(thrown * 0.66)
+        for (let i = 0; i < 90 && shots < 8; i++) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; clicks.push({ before: was.back, up: was.up, most: now.back }) } else clicks.at(-1)!.most = Math.max(clicks.at(-1)!.most, now.back); was = now }
+        expect(shots, `aimed ${aimed}`).toBe(8); for (let k = 1; k < 7; k++) expect(clicks[k].most - clicks[k + 1].before, `aimed ${aimed}, after shot ${k}`).toBeGreaterThan(thrown * 0.66)
         if (aimed) for (const c of clicks) expect(Math.abs(c.up)).toBeLessThan(0.5); else expect(clicks[7].before, 'held in the shoulder').toBeGreaterThan(0.004)
         keys.release('fire'); for (let i = 0; i < 30; i++) was = more(); expect(Math.abs(was.back)).toBeLessThan(0.0015)
       }
@@ -180,6 +180,11 @@ describe('in the hand', () => {
       moved = Math.max(moved, part.position.distanceTo(home) / 0.08, Math.abs(part.rotation.x - turn) / 0.8)
     }
     expect(moved).toBeGreaterThan(1); expect(worst).toBeLessThan(12)
+  })
+  it('leaves no smoke hanging in the picture when the run is over', async () => {
+    const { ctx, keys, run, w } = await armed([]), dye = (ctx.scene.getObjectByName('smoke') as THREE.Mesh).geometry.attributes.color, thick = () => { let sum = 0; for (let i = 0; i < dye.count; i++) sum += dye.getW(i); return sum }
+    w.give('pump'); for (let i = 0; i < 90; i++) { run(STEP); w.frame(STEP, 1) } keys.tap('fire'); for (let i = 0; i < 20; i++) { run(STEP); ctx.player.frame(STEP, 1); w.frame(STEP, 1) } expect(thick()).toBeGreaterThan(0.5)
+    ctx.bus.emit('screen', { screen: 'over', from: 'play' }); expect(thick()).toBe(0)
   })
   it('opens the cone with moving and firing, and closes it again', async () => {
     const { keys, run, w } = await armed(); run(0.5); const rest = w.spread; keys.press('fire'); run(STEP); expect(w.spread).toBeGreaterThan(rest); keys.clear(); run(1); expect(w.spread).toBeCloseTo(rest, 6)
