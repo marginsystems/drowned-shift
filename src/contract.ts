@@ -17,6 +17,9 @@ export type HitPart = 'head' | 'torso' | 'arm' | 'leg'
 export type Gait = 'walk' | 'run' | 'sprint' | 'crawl'
 /** A tide with something about it. fog: you see less far. rush: fewer of them, and fast. Rules decides, and warns in the slack water before it. */
 export type SpecialTide = 'fog' | 'rush'
+/** Something the drowned learn on a late tide and keep for the rest of the run. planks: they pull them off two at a time. sides: each lot comes
+ *  in at two ends at once. low: some crawl in from the start. rest: slack water is short from now on. */
+export type Habit = 'planks' | 'sides' | 'low' | 'rest'
 export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
 
 // ---------------------------------------------------------------- events
@@ -35,7 +38,8 @@ export interface Events {
   'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number; special?: SpecialTide; left?: number; streak?: number; before?: Best; blow?: LastBlow }
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
-  'tide:clear': { tide: number; slack: number; next?: SpecialTide }
+  // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
+  'tide:clear': { tide: number; slack: number; next?: SpecialTide; learned?: Habit }
   // amount is below zero when it was spent.
   'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
