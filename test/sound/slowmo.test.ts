@@ -22,11 +22,11 @@ const made: Src[] = []
 class Card { currentTime = 0; sampleRate = 48000; destination = {}; listener = Object.fromEntries(['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [k, { value: 0 }])); createBufferSource() { const s = new Src(this); made.push(s); return s } }
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'WaveShaper']) (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = function (this: Card) { const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {} }; for (const k of ['gain', 'frequency', 'Q', 'threshold', 'ratio', 'knee', 'attack', 'release', 'positionX', 'positionY', 'positionZ']) n[k] = new Dial(this); return n }
 const bank = { get: (name: string) => CUES[name] && Array.from({ length: CUES[name].n }, () => ({ buffer: { duration: 1, sampleRate: 48000 }, gain: 1 })), start() {} } as unknown as Bank, v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-let ctx: Ctx, desk: Desk, card: Card, list: ZombieView[], heard: { name: string; t: number }[]
+let ctx: Ctx, desk: Desk, card: Card, list: ZombieView[], heard: { name: string; t: number; after: number }[]
 beforeEach(() => {
   made.length = 0; list = []; card = new Card()
   ctx = { now: 0, bus: createBus(), camera: new THREE.PerspectiveCamera(), settings: { volume: 1, music: .6, muted: false }, random: () => { throw new Error('sound drew from the simulation') }, fx: { timeScale: 1, shot: null }, world: { start: { zone: 'a' }, windows: [], zones: [], zoneAt: () => 'a', ray: () => null, crates: [], doors: [], perks: [], wallWeapons: [] }, player: { position: v(), health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(3, 1.7, 0), look: (o: THREE.Vector3) => o.set(1, 0, 0) }, weapons: { stats: {} }, zombies: { list }, rules: { left: 5, tide: 1, phase: 'rising', boards: new Map() } } as unknown as Ctx
-  desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank }); void desk.init(); desk.wake(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' }); heard = []; const m = desk.mixer!, play = m.play.bind(m); m.play = (name, ...a) => { heard.push({ name, t: card.currentTime }); return play(name, ...a) }
+  desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank }); void desk.init(); desk.wake(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' }); heard = []; const m = desk.mixer!, play = m.play.bind(m); m.play = (name, ...a) => { heard.push({ name, t: card.currentTime, after: a[3] ?? 0 }); return play(name, ...a) }
 })
 const F = 1 / 60
 /** One picture. stop: it stands. */
@@ -70,6 +70,10 @@ describe('a freeze frame', () => {
   it('makes nothing of a moment that fx refuses in the middle of another slow motion, where the clock often stands still', () => {
     run(.5); moment(); frame(.9); for (let i = 0; i < 6; i++) frame(.5, true); run(.3, .3); expect(said('slow.shot')).toBe(1)
     moment(); for (let i = 0; i < 30; i++) { frame(.3, i % 3 > 0); expect(hole()).toBeGreaterThan(.98) } for (let k = .34; k < 1; k += .05) { if (k > .5 && k < .56) moment(); frame(k, k > .6 && k < .7); expect(hole()).toBeGreaterThan(.98) } run(.3); expect(said('slow.shot')).toBe(1)
+  })
+  it('is over before the knock for the kill comes, which waits for it only then', () => {
+    const kill = () => { ctx.bus.emit('combo', { count: 4, at: v() }); moment() }, last = () => heard.findLast(h => h.name === 'combo.2')!, wait = () => last().after
+    run(.5); kill(); frame(.95); expect(wait()).toBeGreaterThan(TIMES.hole + .1); run(1.5); kill(); frame(); expect(wait()).toBeCloseTo(.09); run(.5); run(.5, .3); kill(); frame(.3); expect(wait()).toBeCloseTo(.09)
   })
   it('comes without a hole when the picture does not stand', () => { run(.5); moment(); for (const k of [.9, .6, .4]) { frame(k); expect(hole()).toBe(1) } expect(said('slow.shot')).toBe(1) })
 })

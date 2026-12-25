@@ -33,6 +33,8 @@ export class SlowMotion {
 
   /** Rules says that something was worth it. Whether it is shown, the time scale tells: see hit(). */
   moment() { this.waits = TIMES.wait; this.fresh = true }
+  /** One has just come, and it is shown: a hole may follow, or is there already. */
+  get shown() { return this.waits > 0 }
   reset() { this.waits = this.held = this.shut = 0; this.fresh = false; this.edge = this.before = 1; this.was = -1; this.open(false); this.mix.hole.gain.setTargetAtTime(1, this.mix.now, .004) }
 
   /** dt in real seconds. now is the time of the simulation, scale the one of fx. fights: the player is up and in play.

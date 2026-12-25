@@ -11,6 +11,7 @@ import { Crowd } from './crowd.ts'
 import { clamp, lerp, seeded } from './dsp.ts'
 import type { Room } from './make/rooms.ts'
 import { Mixer, type Place, type Strip } from './mixer.ts'
+import { Feats } from './feats.ts'
 import { SHUT, SlowMotion } from './slowmo.ts'
 
 const OPEN = 21000
@@ -36,7 +37,7 @@ export interface Desk extends Sound { readonly mixer: Mixer | null; readonly cro
 
 export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
-  let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, slow: SlowMotion | null = null, screen: Screen = 'loading', sleep = 0
+  let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, slow: SlowMotion | null = null, feats: Feats | null = null, screen: Screen = 'loading', sleep = 0
   let volume = 1, music = 1, muted = false, told = false
   let left = -1, tide = false, total = 1, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', over = 0
   const ear = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), spot: Place = { x: 0, y: 0, z: 0 }
@@ -45,7 +46,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   function wake() {
     if (!mix) {
       let card = options.card; if (!card) { if (!page || !window.AudioContext) return; card = new AudioContext({ latencyHint: 'interactive' }) }
-      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand); slow = new SlowMotion(mix, crowd, air); tide = ctx.rules.phase === 'rising'
+      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand); slow = new SlowMotion(mix, crowd, air); feats = new Feats(mix); tide = ctx.rules.phase === 'rising'
       if (!told) { volume = ctx.settings.volume; music = ctx.settings.music; muted = ctx.settings.muted } loudness(0); gate()
     }
     run()
@@ -131,7 +132,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('buy', (e, m) => { m.play('pay', e.at); if (e.kind === 'weapon') m.play('unhook', e.at, 0, 1, .28); if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, .28) })
   on('buy:refused', (e, m) => { m.play('refused', e.at) })
   on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
-  ctx.bus.on('moment', () => slow?.moment())
+  ctx.bus.on('moment', e => { slow?.moment(); feats?.worth(e.kind === 'last') })
+  ctx.bus.on('combo', e => { if (!e.over || ctx.player.alive !== false) feats?.row(e.count, !!e.over) })
   const crane = new Crane(ctx, there, (s, over) => mix?.stop(s, over))
   ctx.bus.on('buy', e => { if (e.kind === 'crate') crane.pay(e.cost) }); on('crate', e => crane.event(e))
   /** How far this tide has come, 0..1: by those that are dead already, and more in later tides. */
@@ -141,7 +143,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const lures = new Map<number, Strip>(), unlure = (id: number) => { const s = lures.get(id); if (s?.name === 'lure') mix?.stop(s, .3); lures.delete(id) }
   on('pickup:drop', e => { there('glint', e.at); const s = there('lure', e.at); if (s) lures.set(e.id, s) })
   ctx.bus.on('pickup:gone', e => unlure(e.id))
-  ctx.bus.on('pickup:take', e => { unlure(e.id); mix?.play(`pickup.${e.pickup}`) })
+  ctx.bus.on('pickup:take', e => { unlure(e.id); if (e.pickup === 'deadcalm') feats?.calmed(); mix?.play(`pickup.${e.pickup}`) })
   on('player:hurt', (e, m) => {
     // One metre away on the side it came from, so that you know where to turn.
     const x = e.from.x - m.at.x, z = e.from.z - m.at.z, l = Math.hypot(x, z) || 1; spot.x = m.at.x + x / l; spot.y = m.at.y - .2; spot.z = m.at.z + z / l
@@ -154,10 +156,10 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     tide = true; total = Math.max(1, e.total); air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
     m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
   })
-  on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0 })
+  on('tide:clear', (e, m) => { feats?.tide(); tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0 })
   on('run:over', (_, m) => { m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { slow?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
+  function quiet() { slow?.reset(); feats?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
 
   /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
   const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)
@@ -169,7 +171,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     if (ctx.fx.shot) { ctx.player.eye(ear); ctx.player.look(look).normalize(); up.set(0, 1, 0) }
     else { ctx.camera.matrixWorld.decompose(ear, turn, size); look.set(0, 0, -1).applyQuaternion(turn); up.set(0, 1, 0).applyQuaternion(turn) }
     mix.at.x = ear.x; mix.at.y = ear.y; mix.at.z = ear.z; hear(mix.ac.listener); cover.begin(ear); mix.tidy()
-    const playing = screen === 'play', deep = slow!; deep.frame(dt, ctx.now, ctx.fx.timeScale, playing && ctx.player.alive !== false, tide)
+    const playing = screen === 'play', deep = slow!; deep.frame(dt, ctx.now, ctx.fx.timeScale, playing && ctx.player.alive !== false, tide); feats!.frame(deep.shown)
     if ((wait -= dt) <= 0) { wait = .2; const r = where(ear); if (r) room = r; mix.setRoom(room) }
     if (playing) crowd.frame(dt, look); else if (over > 0 && (over -= dt) <= 0) crowd.clear(1.5); else if (over > 0) crowd.frame(dt, look)
     if (owed > 0 && mix.now - shotAt > owed) settle(mix)

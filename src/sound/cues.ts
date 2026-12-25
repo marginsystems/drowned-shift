@@ -3,6 +3,7 @@
 import type { Surface } from '../contract.ts'
 import type { Dsp, Wave } from './dsp.ts'
 import * as dead from './make/dead.ts'
+import * as feats from './make/feats.ts'
 import * as guns from './make/guns.ts'
 import * as hits from './make/hits.ts'
 import * as music from './make/music.ts'
@@ -100,6 +101,10 @@ cue('sea', 'place', -34, d => place.sea(d), { ...loop, rate: 24000 }); cue('wind
 cue('music.under', 'music', -36, d => music.under(d), { ...loop, rate: 8000 }); cue('music.near', 'music', -33, d => music.near(d), { ...loop, rate: 12000 }); cue('music.tread', 'music', -29, d => music.tread(d), { ...loop, rate: 8000 }); cue('music.thin', 'music', -38, d => music.thin(d), { ...loop, rate: 16000 })
 cue('music.climb', 'music', -34.5, d => music.climb(d, 1.35), { ...loop, rate: 8000 }); cue('music.quick', 'music', -33, d => music.climb(d, .72), { ...loop, rate: 8000 }); cue('music.strain', 'music', -37, d => music.strain(d), { ...loop, rate: 8000 })
 cue('motif.rising', 'music', -20, d => music.rising(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 }); cue('motif.over', 'music', -18, d => music.over(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 })
+// ---- what the player has earned. Each step a little softer than the one below it: high notes carry further.
+feats.RUNGS.forEach((_, k) => cue(`combo.${k}`, 'self', -22 - .5 * k, (d, i) => feats.rung(d, k, i), { n: 2, max: 2, bend: .004, vary: 1, room: .16 }))
+for (const k of [0, 1, 2]) cue(`combo.end.${k}`, 'self', -22 + .5 * k, d => feats.rungs(d, k), { n: 2, max: 1, bend: .01, room: .2 })
+cue('tide.held', 'music', -17, d => feats.held(d), { max: 1, bend: 0, vary: 0, room: 0, rate: 32000 })
 // ---- slow motion, see slowmo.ts
 cue('slow.shot', 'self', -17, d => slow.shot(d), { n: 3, max: 1, bend: .04, vary: 1, room: .25 }); cue('slow.water', 'self', -31, d => slow.water(d), { ...loop, max: 1, rate: 12000, room: 0 }); cue('slow.back', 'self', -28, d => slow.back(d), { n: 2, max: 1, room: .1 })
 
