@@ -51,6 +51,15 @@ describe('deaths', () => {
     for (const [push, thrown] of [[DOWN.push - 0.1, false], [DOWN.push + 0.1, true]] as const) { const h = hunter(4, 'walk', false)!; kill(h.s, h.z, B.spine3, false, push); expect(h.z.fall.way === Way.Thrown).toBe(thrown) }
     const { s, z } = hunter(4, 'walk', false)!; z.gait = 'crawl'; s.run(1); s.sim.damage({ id: z.id, part: 'torso', point: new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11]), normal: new THREE.Vector3(0, 1, 0), distance: 1 }, 5000, { weapon: 'x', dir: new THREE.Vector3(0, 0, 1), push: 2, by: 'gun' }); expect(z.fall.way).toBe(Way.Weight); expect(z.fall.legs).toBe(0)
   })
+  it('throws one that a grenade takes a leg from, too, and lets one that is only weight hold on as long as the push says', () => {
+    let torn = 0; for (let seed = 1; seed < 12; seed++) { const h = hunter(seed, 'run', false); if (!h) continue; const { s, z } = h; s.sim.blast(new THREE.Vector3(z.wp[0] + 0.8, 0.6, z.wp[2] + 0.4), 4, 5000, 'x'); expect(z.alive).toBe(false); expect(z.fall.way).toBe(Way.Thrown); if (z.gone[B.calfL] || z.gone[B.calfR]) torn++ }
+    expect(torn).toBeGreaterThan(2)
+    const { s, z } = hunter(4, 'walk', false)!; z.lost = 1; kill(s, z, B.spine3, false, 2.2); expect(z.fall.way).toBe(Way.Weight); expect(z.fall.limp).toBeGreaterThan(0.2)
+  })
+  it('falls the same way whoever lay in its place in the pool before', () => {
+    const lies = (dirt: boolean) => { const { s, z } = hunter(4, 'walk', false)!, f = z.fall; if (dirt) { f.faceX = 0.6; f.faceZ = -0.8; f.goX = -1; f.goZ = 0; f.side = -1; f.over = 1; f.turn = 7; f.hold = 3; f.tall = f.hip = 0.2; f.low = 2; f.rest = 2; f.loose = 0 } z.lost = 1; kill(s, z, B.spine3, false, 2.2); expect(f.way).toBe(Way.Weight); s.run(3); return Array.from(z.wp) }
+    expect(lies(true)).toEqual(lies(false))
+  })
   it('does not walk into the player: what is still up keeps its distance', () => {
     let steps = 0; for (let seed = 1; seed < 30; seed++) {
       const h = hunter(seed, 'sprint', false); if (!h) continue; const { s, z } = h, p = s.player.position, a = z.yaw + Math.PI; p.set(z.wp[0] + Math.sin(a) * 1.1, 0, z.wp[2] + Math.cos(a) * 1.1); if (!kill(s, z, B.thighL, false, 2.2) || z.fall.way !== Way.Stumble) continue

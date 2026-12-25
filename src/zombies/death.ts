@@ -26,16 +26,16 @@ export function choose(c: Case, dice: number, before: ArrayLike<number>): Way {
 }
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0)
-const FEET = [P.footL, P.footR], CORE = [P.pelvis, P.thighL, P.thighR], UPPER = [P.chest, P.neck, P.top, P.armL, P.armR, P.foreL, P.foreR, P.handL, P.handR], ARMS = [P.armL, P.armR], TRUNK = [P.pelvis, P.chest, P.neck, P.armL, P.armR, P.thighL, P.thighR]
+const FEET = [P.footL, P.footR], CORE = [P.pelvis, P.thighL, P.thighR], UPPER = [P.chest, P.neck, P.top, P.armL, P.armR, P.foreL, P.foreR, P.handL, P.handR], ARMS = [P.armL, P.armR], HIGH = [P.pelvis, P.chest, P.top], TRUNK = [P.pelvis, P.chest, P.neck, P.armL, P.armR, P.thighL, P.thighR]
 /** Adds speed, in m/s, to a point. */
 function kick(f: Fall, i: number, x: number, y: number, z: number, dt: number) { const k = i * 3; f.o[k] -= x * dt; f.o[k + 1] -= y * dt; f.o[k + 2] -= z * dt }
 /** After begin() of fall.ts. face: which way it looks (x, z). dir: which way the shot goes. side: 1 or -1, more: 0..1, both from the dice. */
 export function start(f: Fall, way: Way, faceX: number, faceZ: number, dirX: number, dirZ: number, side: number, more: number, floor: number, dt: number) {
-  const x = f.x, s = f.size; f.way = way; f.legs = 0; f.steps = 0; f.gave = 0; f.over = 0; f.low = 0; f.rest = 0; f.loose = 1; f.swing.fill(-2); if (way === Way.Weight) return
+  const x = f.x, s = f.size; f.way = way; f.legs = 0; f.steps = 0; f.gave = 0; f.over = 0; f.low = 0; f.rest = 0; f.loose = 1; f.hold = f.turn = 0; f.ground = floor; f.swing.fill(-2)
   const across = faceZ * dirX - faceX * dirZ, along = faceX * dirX + faceZ * dirZ; if (Math.abs(across) > 0.35) side = Math.sign(across) // it goes over on the side away from the shot
-  f.over = more < DEATH.side ? -side : 0; more = more < DEATH.side ? more / DEATH.side : (more - DEATH.side) / (1 - DEATH.side); f.ground = floor
+  f.faceX = faceX; f.faceZ = faceZ; f.side = side; f.goX = dirX; f.goZ = dirZ; f.tall = f.hip = x[1] - floor; if (way === Way.Weight) return // all of it, or a body from the pool goes over as the one before it did
+  f.over = more < DEATH.side ? -side : 0; more = more < DEATH.side ? more / DEATH.side : (more - DEATH.side) / (1 - DEATH.side)
   if (way === Way.Thrown) { const up = Math.min(DEATH.off, long(x[3] - f.o[3], 0, x[5] - f.o[5]) / dt * 0.35); for (let i = 0; i < 18; i++) kick(f, i, 0, i === P.footL || i === P.footR || i === P.toeL || i === P.toeR ? up * 2 : up, 0, dt); return }
-  f.faceX = faceX; f.faceZ = faceZ; f.side = side; f.tall = f.hip = x[1] - floor; f.hold = 0
   let vx = (x[0] - f.o[0]) / dt, vz = (x[2] - f.o[2]) / dt; const v = long(vx, vz, 0) || 1e-3
   // Which way it goes: on with its own speed, and with the shot. Standing still it goes with the shot alone.
   let gx = vx + dirX * 0.6, gz = vz + dirZ * 0.6; const g = long(gx, gz, 0) || 1; f.goX = gx /= g; f.goZ = gz /= g
@@ -116,9 +116,9 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
     if (n >= 1) { f.swing[air] = -1; for (const i of CORE) { const k = i * 3; o[k] += (x[k] - o[k]) * 0.2; o[k + 2] += (x[k + 2] - o[k + 2]) * 0.2 } }
   }
 }
-/** Between the rounds that draw the links tight: soles stay where they stand. On its knees only the toes do. */
+/** Between the rounds that draw the links tight: soles stay where they stand, also while the legs give way. Of one that goes to its knees only the toes do. */
 export function hold(f: Fall) {
-  const x = f.x, toes = f.legs <= 0 || f.way === Way.Knees || f.way === Way.Fold; for (let i = 0; i < 2; i++) { if (f.swing[i] < -1) continue; const k = FEET[i] * 3, a = i * 6; for (let n = toes ? 3 : 0; n < 6; n++) x[k + n] = f.stand[a + n] }
+  const x = f.x, toes = f.way === Way.Knees || f.way === Way.Fold; for (let i = 0; i < 2; i++) { if (f.swing[i] < -1) continue; const k = FEET[i] * 3, a = i * 6; for (let n = toes ? 3 : 0; n < 6; n++) x[k + n] = f.stand[a + n] }
 }
 /** Flesh does not slide and does not roll like a barrel. What lies on the floor holds on to it, and a trunk that has come down on its side stays there if it is not far over. Once a step, after all else. */
 export function grip(f: Fall) {
@@ -154,6 +154,6 @@ function brake(x: Float32Array, o: Float32Array, k: number, much: number) { cons
 /** What is still up keeps its distance from the player, who may stand in the way. */
 export function apart(f: Fall, p: { x: number; y: number; z: number }, far: number) {
   const x = f.x, o = f.o; if (x[4] - p.y < 0.6 || x[4] - p.y > 2.4) return
-  let dx = 0, dz = 0; for (const i of [P.pelvis, P.chest, P.top]) { const k = i * 3, ax = x[k] - p.x, az = x[k + 2] - p.z, d = long(ax, az, 0); if (d < far && d > 1e-3) { const q = (far - d) / d * 0.3; if (Math.abs(ax * q) > Math.abs(dx)) dx = ax * q; if (Math.abs(az * q) > Math.abs(dz)) dz = az * q } }
+  let dx = 0, dz = 0; for (const i of HIGH) { const k = i * 3, ax = x[k] - p.x, az = x[k + 2] - p.z, d = long(ax, az, 0); if (d < far && d > 1e-3) { const q = (far - d) / d * 0.3; if (Math.abs(ax * q) > Math.abs(dx)) dx = ax * q; if (Math.abs(az * q) > Math.abs(dz)) dz = az * q } }
   if (dx || dz) for (let i = 0; i < 18; i++) { const k = i * 3; if (f.legs > 0 && i >= P.footL && (i === P.footL || i === P.toeL || i === P.footR || i === P.toeR)) continue; x[k] += dx; x[k + 2] += dz; o[k] += dx * 0.9; o[k + 2] += dz * 0.9 }
 }
