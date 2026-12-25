@@ -122,11 +122,16 @@ export class Fade {
   apply(pose: Pose, dt: number) {
     if (this.left <= 0) return
     this.left -= dt; const u = Math.max(0, this.left / this.span), w = u * u * (3 - 2 * u); if (w <= 0) return
-    for (let i = 0; i < BODY * 4; i += 4) { ID[3] = 1; nlerp(ID, 0, this.q, i, w, T, 0); mul(T, 0, pose.q, i, pose.q, i) }
+    for (let i = 0; i < BODY * 4; i += 4) { share(this.q, i, w); mul(T, 0, pose.q, i, pose.q, i) }
     for (let k = 0; k < 3; k++) pose.p[k] += this.p[k] * w
   }
 }
 const ID = new Float32Array([0, 0, 0, 1]), T = new Float32Array(8)
+/** That share of a turn, into T. A small turn goes the cheap way. A large one goes evenly by its angle: near half a circle the cheap way does most of it in one step, and an arm of one that gets up jerks. */
+function share(q: Float32Array, i: number, w: number) {
+  const c = Math.abs(q[i + 3]); if (c > 0.8) { ID[3] = 1; nlerp(ID, 0, q, i, w, T, 0); return }
+  const half = Math.acos(c), k = Math.sin(half * w) / Math.sin(half) * (q[i + 3] < 0 ? -1 : 1); T[0] = q[i] * k; T[1] = q[i + 1] * k; T[2] = q[i + 2] * k; T[3] = Math.cos(half * w)
+}
 export function mul(a: Float32Array, i: number, b: Float32Array, j: number, o: Float32Array, k: number) {
   const ax = a[i], ay = a[i + 1], az = a[i + 2], aw = a[i + 3], bx = b[j], by = b[j + 1], bz = b[j + 2], bw = b[j + 3]
   o[k] = aw * bx + ax * bw + ay * bz - az * by; o[k + 1] = aw * by - ax * bz + ay * bw + az * bx; o[k + 2] = aw * bz + ax * by - ay * bx + az * bw; o[k + 3] = aw * bw - ax * bx - ay * by - az * bz
