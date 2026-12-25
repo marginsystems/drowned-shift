@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WindowSpot } from '../../src/contract.ts'
-import { BURST, HURRY, LEARN, SPECIAL, TIDE } from '../../src/rules/table.ts'
+import { BURST, CREST, DIRECTOR, HURRY, LEARN, SPECIAL, STRAGGLER, TIDE } from '../../src/rules/table.ts'
 import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { clearTo, shoot } from './kit.ts'
 
@@ -48,12 +48,12 @@ describe('a player who has settled', () => {
 })
 
 describe('the last few', () => {
-  it('hurry once a tide, and not before nobody is still to come', async () => {
+  it('hurry once a tide, and not before nobody is still to come but the straggler', async () => {
     for (let seed = 0; seed < 8; seed++) {
       const c = await startCannery(seed); let calls = 0, tide = 0; const { hurry } = c.zombies
       c.zombies.hurry = () => {
         calls++; expect(tide).not.toBe(c.rules.tide); tide = c.rules.tide
-        expect(c.zombies.alive).toBeGreaterThan(0); expect(c.zombies.alive).toBeLessThanOrEqual(HURRY.last); expect(arrivals(c, tide)).toHaveLength(c.of('tide:start').at(-1)!.total)
+        expect(c.zombies.alive).toBeGreaterThan(0); expect(c.zombies.alive).toBeLessThanOrEqual(HURRY.last); expect(arrivals(c, tide)).toHaveLength(c.of('tide:start').at(-1)!.total - +(tide >= STRAGGLER.from && !c.rules.special))
         hurry()
       }
       // On the first two tides they are shot before it is time. After that the last few are left alone until they hurry.
@@ -67,6 +67,82 @@ describe('the last few', () => {
     while (c.rules.left !== 2 || c.zombies.alive !== 2) { c.step(); if (c.rules.left > 2) shoot(c) }
     const came = c.log.findLast(l => l.name === 'zombie:spawn')!.now; c.run(25)
     expect(at - came).toBeGreaterThan(HURRY.wait - 0.02)
+  })
+})
+
+describe('the straggler', () => {
+  it('is the last one of every tide from the third on, comes behind the others and walks to its end', async () => {
+    const others = new Set<number>()
+    for (let seed = 0; seed < 8; seed++) {
+      const c = await startCannery(seed); c.player.hurt = () => {}; let from = 0, seen = 0
+      c.bus.on('zombie:spawn', () => { if (c.rules.left === 1 || arrivals(c, c.rules.tide).length === c.of('tide:start').at(-1)!.total) from = c.ctx.now })
+      // Some are shot early and some late, so that it comes behind nobody as well as behind four.
+      for (let i = 0; c.rules.tide < 10; i++) {
+        c.step(1 / 30); const { tide, special, phase } = c.rules, all = arrivals(c, tide).length === c.of('tide:start').at(-1)?.total, z = c.zombies.bodies.at(-1)
+        if (phase !== 'rising' || tide < STRAGGLER.from || special || !all) { if (i % (seed % 2 ? 4 : 40) === 0) shoot(c); continue }
+        if (seen !== tide) { seen = tide; others.add(c.zombies.alive - 1); expect(c.zombies.alive - 1).toBeLessThanOrEqual(HURRY.last) }
+        expect(z!.gait).toBe('walk')
+        if (c.zombies.alive > 1) { if (i % 40 === 0) shoot(c) } else if (c.ctx.now > from + 12) shoot(c)
+      }
+    }
+    expect(others.has(0)).toBe(true); expect(others.has(HURRY.last)).toBe(true)
+  })
+  it('sets out at once, and is waited for when no window lets it in for a while', async () => {
+    for (const shut of [0, 10]) {
+      const c = await startCannery(2); clearTo(c, 2); let told = 0; const { hurry, spawn } = c.zombies; c.zombies.hurry = () => { told = c.ctx.now; hurry() }
+      c.zombies.spawn = (at, o) => told && c.ctx.now < told + shut ? null : spawn(at, o)
+      for (let i = 0; !told || c.zombies.bodies.length < 1 || c.log.findLast(l => l.name === 'zombie:spawn')!.now < told; i++) { c.step(); if (told) expect(c.rules.left).toBeGreaterThan(0); if (c.zombies.alive > HURRY.last && i % 20 === 0) shoot(c) }
+      expect(c.log.findLast(l => l.name === 'zombie:spawn')!.now - told).toBeLessThan(shut + 0.3); expect(arrivals(c, 3)).toHaveLength(TIDE.count(3))
+    }
+  })
+  it('does not come on a special tide, nor on the first two', async () => {
+    const last: string[] = []
+    for (let seed = 0; seed < 12; seed++) { const c = await startCannery(seed); clearTo(c, 9); for (const t of c.of('tide:start')) if (t.special === 'rush') last.push(c.log.filter(l => l.name === 'zombie:spawn' && l.now >= arrivals(c, t.tide)[0]! && l.now <= arrivals(c, t.tide).at(-1)!).map(l => (l.e as { gait: string }).gait).at(-1)!) }
+    expect(last.length).toBeGreaterThan(5); expect(last).not.toContain('walk'); expect(STRAGGLER.from).toBe(3)
+  })
+  /** Only the last one of tide 3 is left, and it does what the test says. */
+  async function alone() {
+    const c = await startCannery(5); clearTo(c, 2); while (c.rules.tide < 3 || c.rules.left > 1 || !c.zombies.alive) { c.step(); if (c.rules.left > 1) shoot(c) }
+    c.zombies.step = () => {}; return { c, z: c.zombies.bodies[0]!, from: c.ctx.now }
+  }
+  it('can be led around for minutes, but not for ever', async () => {
+    const { c, z, from } = await alone()
+    while (c.rules.phase === 'rising') { c.step(); z.position.x = 6 * Math.sin(c.ctx.now / 4) }
+    expect(c.ctx.now - from).toBeGreaterThan(DIRECTOR.patience - 1); expect(c.ctx.now - from).toBeLessThan(DIRECTOR.patience + 1)
+  })
+  it('goes back into the sea as soon as ever when it hangs somewhere, also when it trembles there', async () => {
+    const { c, z, from } = await alone(), x = z.position.x
+    while (c.rules.phase === 'rising') { c.step(); z.position.x = x + Math.sin(c.ctx.now * 9) }
+    expect(c.ctx.now - from).toBeLessThan(DIRECTOR.stuck + 1); expect(c.ctx.now - from).toBeGreaterThan(DIRECTOR.stuck - 1)
+    // One that stops after a while has as long from then on.
+    const o = await alone(); while (o.c.rules.phase === 'rising') { o.c.step(); if (o.c.ctx.now < o.from + 100) o.z.position.x = 6 * Math.sin(o.c.ctx.now / 4) }
+    expect(o.c.ctx.now - o.from).toBeGreaterThan(100 + DIRECTOR.stuck - 5); expect(o.c.ctx.now - o.from).toBeLessThan(100 + DIRECTOR.stuck + 1)
+  })
+})
+
+describe('the crest', () => {
+  /** When they came on tide n, with five of them left up all the time until the last part, and the most that were up. */
+  async function come(n: number, seed: number) {
+    const c = await startCannery(seed); clearTo(c, n - 1); let most = 0
+    while (c.rules.tide < n || arrivals(c, n).length < c.of('tide:start').at(-1)!.total - 1) { c.step(1 / 30); if (c.rules.tide === n) { most = Math.max(most, c.zombies.alive); if (arrivals(c, n).length <= TIDE.count(n) / 2 && c.zombies.alive > 5) shoot(c) } }
+    return { at: arrivals(c, n), most, special: c.rules.special }
+  }
+  it('is the second half of tides 4 and 5 in one go, after a moment of quiet', async () => {
+    for (const n of [4, 5]) for (let seed = 0, seen = 0; seen < 4; seed++) {
+      const { at, most, special } = await come(n, seed), half = Math.round(TIDE.count(n) * (1 - CREST.share)), gaps = at.slice(1).map((t, i) => t - at[i]!)
+      // Tide 5 may be a special one, and then it has none.
+      if (special) continue
+      seen++; const crest = gaps.slice(half), quiet = gaps[half - 1]!
+      expect(quiet).toBeGreaterThan(CREST.lull - 0.1); expect(Math.max(...crest)).toBeLessThan(BURST.gap(n) * CREST.gap * 1.3 + 0.07)
+      expect(most).toBeGreaterThan(TIDE.crowd(n)); expect(most).toBeLessThanOrEqual(TIDE.crowd(n) + CREST.more)
+    }
+  })
+  it('is not on the tides before and after', async () => {
+    for (const n of [3, 6]) for (let seed = 0; seed < 4; seed++) {
+      const { at, most } = await come(n, seed), gaps = at.slice(1).map((t, i) => t - at[i]!); let row = 0, longest = 0
+      for (const g of gaps) longest = Math.max(longest, row = g < BURST.gap(n) * CREST.gap * 1.3 + 0.07 ? row + 1 : 0)
+      expect(longest).toBeLessThan(3); expect(most).toBeLessThanOrEqual(TIDE.crowd(n))
+    }
   })
 })
 

@@ -1,7 +1,7 @@
 // Decides when and where the next one comes in. It knows windows and numbers, nothing of money or doors.
 import { Vector3 } from 'three'
 import type { Ctx, Habit, SpecialTide, WindowSpot, ZoneId } from '../contract.ts'
-import { BURST, DIRECTOR, HURRY, SETTLED, SPECIAL, TIDE, pickGait } from './table.ts'
+import { BURST, CREST, DIRECTOR, HURRY, SETTLED, SPECIAL, STRAGGLER, TIDE, pickGait } from './table.ts'
 
 export interface Director {
   /** Still to come in this tide. */
@@ -23,6 +23,8 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
   let tide = 0, special: SpecialTide | null = null, wait = 0, refused = 0, check = 0, last: WindowSpot | null = null
   /** Still to come in this burst, whether it is over and for how long, seconds since the last one came in, and whether the last few run. */
   let burst = 0, first = true, resting = false, lull = 0, since = 0, hurried = false
+  /** How many are left when the crest comes in, 0 without one, and whether it has. Whether the last one walks behind the others. */
+  let crest = 0, high = false, straggler = false
   /** Where the player was when they last moved on, and for how long that is true. */
   const anchor = new Vector3()
   let still = 0
@@ -33,7 +35,7 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
   function pause(end: boolean) {
     if (special === 'fog') return ((BURST.size(tide) - 1) * BURST.gap(tide) + BURST.lull(tide)) / BURST.size(tide)
     if (special === 'rush') return end ? SPECIAL.pack.lull : BURST.gap(tide) * SPECIAL.pack.gap
-    return end ? BURST.lull(tide) : BURST.gap(tide)
+    return end ? BURST.lull(tide) : BURST.gap(tide) * (high ? CREST.gap : 1)
   }
 
   /** A window in an open zone, the nearer the likelier, seldom the same twice. Behind the back of a player who has settled, from all around in fog,
@@ -75,7 +77,7 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
     }
   }
 
-  /** Nobody is still to come. Once, when only a few are left. */
+  /** Nobody is still to come but the straggler. Once, when only a few are left. */
   function hurry() {
     if (hurried || alive.size === 0 || alive.size > (tide < 3 ? HURRY.early : HURRY.last) || (tide < 3 && since < HURRY.wait)) return
     hurried = true
@@ -87,8 +89,9 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
     start(n, kind = null) {
       tide = n; special = kind; wait = 1; refused = lull = since = 0; hurried = resting = false; first = true; burst = size()
       director.pending = Math.max(1, Math.round(TIDE.count(n) * (kind ? SPECIAL.count[kind] : 1)))
+      crest = !kind && n >= CREST.from && n <= CREST.to ? Math.round(director.pending * CREST.share) : 0; high = false; straggler = !kind && n >= STRAGGLER.from
     },
-    reset() { alive.clear(); missing.clear(); director.pending = 0; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = 0; hurried = resting = false; first = true; anchor.set(0, -1e3, 0) },
+    reset() { alive.clear(); missing.clear(); director.pending = 0; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = crest = 0; hurried = resting = high = straggler = false; first = true; anchor.set(0, -1e3, 0) },
     ready() { for (const w of ctx.world.windows) if (open.has(w.zone)) return true; return false },
     came(id) { alive.add(id) },
     died(id) { missing.delete(id); return alive.delete(id) },
@@ -97,13 +100,18 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
       since += dt
       const p = ctx.player.position
       if (p.distanceToSquared(anchor) > SETTLED.room ** 2) { anchor.copy(p); still = 0 } else still += dt
-      if (director.pending <= 0) { hurry(); return }
+      if (director.pending <= (straggler ? 1 : 0)) {
+        hurry()
+        if (director.pending <= 0 || (!hurried && alive.size > 0)) return
+        // The others have been told to run, or there are none. Nobody tells the straggler to.
+        hurried = true; wait = Math.min(wait, DIRECTOR.retry)
+      }
       wait -= dt; lull += dt
       // Nobody waits out a lull with an empty floor. The special tides keep their own time: that is what makes them special.
       if (resting && special === null && lull > BURST.breath && alive.size < BURST.few) { resting = false; wait = 0 }
-      if (wait > 0 || alive.size >= Math.min(ctx.zombies.max, TIDE.crowd(tide))) return
+      if (wait > 0 || alive.size >= Math.min(ctx.zombies.max, TIDE.crowd(tide) + (high ? CREST.more : 0))) return
       const at = pick()
-      const id = at && ctx.zombies.spawn(at, { health: Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1)), gait: pickGait(tide, ctx.random(), special, learned.has('low')), damage: TIDE.damage(tide) })
+      const id = at && ctx.zombies.spawn(at, { health: Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1)), gait: straggler && director.pending === 1 ? 'walk' : pickGait(tide, ctx.random(), special, learned.has('low')), damage: TIDE.damage(tide) })
       if (id === null) {
         wait = DIRECTOR.retry; resting = false
         // Refused again and again, whoever else is up: the rest of the tide stays in the sea.
@@ -115,6 +123,7 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
       resting = first = --burst <= 0; lull = 0
       wait = pause(resting) * (0.7 + 0.6 * ctx.random())
       if (resting) burst = size()
+      if (!high && director.pending <= crest) { high = first = true; resting = false; burst = director.pending; wait = CREST.lull }
     },
   }
   return director

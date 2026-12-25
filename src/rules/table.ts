@@ -53,6 +53,15 @@ export const LEARN = {
 /** A player who stays within `room` metres for `after` seconds has settled. */
 export const SETTLED = { room: 4, after: 10, near: 22 }
 
+/** The second half of these tides comes in one go. Between the first door and the first special tide that is the first time it is a lot. */
+export const CREST = {
+  from: 4, to: 5, share: 0.5,
+  /** Seconds of quiet before it, so many times as close together as usual, and so many more up at once. */
+  lull: 3, gap: 0.25, more: 6,
+}
+/** From this tide on the very last one sets out behind the others and always walks: one that can be left alive for a breath. */
+export const STRAGGLER = { from: 3 }
+
 /** The last of a tide run, so that nobody has to look for them. Where all of them walk only the very last do, after a while. */
 export const HURRY = { last: 4, early: 2, wait: 20 }
 
@@ -81,6 +90,8 @@ export const DIRECTOR = {
   retry: 0.25, giveUp: 20,
   /** Seconds without anybody coming in, a plank, a hit, a death or a wound, after which the sea takes back whoever is up. */
   stuck: 75,
+  /** But the last one of a tide is not stuck while it keeps going so many metres. Then it is so many seconds. */
+  roam: 3, patience: 300,
   /** Seconds in which a player who is getting up again may count as not alive. */
   getUp: 10,
 }
