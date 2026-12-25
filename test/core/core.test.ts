@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createAssets } from '../../src/core/assets.ts'
 import { createClock, LONGEST } from '../../src/core/clock.ts'
 import { get } from '../../src/core/fetch.ts'
 import { stick } from '../../src/core/input.ts'
@@ -100,6 +101,13 @@ describe('downloads', () => {
     let n = 0
     expect(new TextDecoder().decode(await get('a', { pause: 1, onBytes: b => { n += b } }))).toBe('salt')
     expect(n).toBe(4); expect(fetch).toHaveBeenCalledTimes(3)
+  })
+  it('decodes a picture anew for each who asks, from one download', async () => {
+    answer(() => new Response('jpeg'))
+    vi.stubGlobal('createImageBitmap', vi.fn(async (b: Blob) => ({ bytes: b.size, close() {} })))
+    const assets = createAssets({ capabilities: { getMaxAnisotropy: () => 1 } } as never, () => {})
+    const [one, two] = await Promise.all([assets.pixels('a.jpg'), assets.pixels('a.jpg')])
+    expect(one).toMatchObject({ bytes: 4 }); expect(two).not.toBe(one); expect(fetch).toHaveBeenCalledTimes(1)
   })
   it('gives up at once on a file that is not there', async () => {
     answer(() => new Response('', { status: 404 }))

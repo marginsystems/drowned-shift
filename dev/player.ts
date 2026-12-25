@@ -35,7 +35,7 @@ const shapes = dummies.list.map(d => {
   g.children.forEach((c, i) => { c.position.y = [1.62, 1.15, 0.42][i]; c.castShadow = c.receiveShadow = true }); g.position.copy(d.at); scene.add(g); return { g, m }
 })
 const gltf = new GLTFLoader()
-ctx.assets = { gltf: p => gltf.loadAsync('/' + p), texture: p => new THREE.TextureLoader().loadAsync('/' + p), json: async p => (await fetch('/' + p)).json(), binary: async p => (await fetch('/' + p)).arrayBuffer(), optional: async () => null } as Assets
+ctx.assets = { gltf: p => gltf.loadAsync('/' + p), texture: p => new THREE.TextureLoader().loadAsync('/' + p), json: async p => (await fetch('/' + p)).json(), binary: async p => (await fetch('/' + p)).arrayBuffer(), pixels: async p => createImageBitmap(await (await fetch('/' + p)).blob()), optional: async () => null } as Assets
 
 // What src/fx will do much better: a light and a mark, so that a shot can be seen.
 const flash = new THREE.PointLight(0xffc27a, 0, 14, 1.8), marks: THREE.Mesh[] = []; scene.add(flash)

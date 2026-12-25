@@ -174,7 +174,7 @@ async function screens() {
   await page.evaluate(async () => {
     const canvas = document.querySelector('#world'), x = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'), on = name => new Promise(r => canvas.addEventListener(name, r, { once: true }))
     const gone = on('webglcontextlost'), back = on('webglcontextrestored')
-    x.loseContext(); await gone; await new Promise(r => setTimeout(r, 100)); x.restoreContext(); await back
+    x.loseContext(); await gone; await new Promise(r => setTimeout(r, 100)); x.restoreContext(); await back; while (__shift.lost()) await new Promise(r => setTimeout(r, 20))
   })
   // The first picture after it is right, and not on its way from black.
   await at(page, 'pause'); const first = await meter(page); await page.evaluate(() => __shift.ctx.ui.on.resume()); await at(page, 'play')

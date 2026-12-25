@@ -40,7 +40,7 @@ The pilot aims well, but it runs away badly and does not lead them in a circle a
 | What | Goal | Measured |
 | --- | --- | --- |
 | Size of the build, all files in `dist` | 60 MB at most | 37.1 MB as Margin Systems uploads it, 36.7 MB from a clone |
-| From the click on the link to the menu, on a line held to 50 Mbit ¹ | 15 s | Missed here: 23 to 27 s in four runs. Without the shaders 12 and 14 s. The shaders are built on the processor here, which a graphics card does not do. Not measured on one |
+| From the click on the link to the menu, on a line held to 50 Mbit ¹ | 15 s | Missed here: 37 to 40 s in three runs on 25 December 2026. Without drawing 14.0 to 14.6 s. It depends on the container: a version that took 23 to 27 s in the morning took 37 and 38 s later that day. The shaders are built on the processor here, which a graphics card does not do. Not measured on one |
 | Work of the game itself with 24 of them up, without drawing ¹ | | 1.2 to 1.5 ms for a step, nearly all of it for the drowned, and 0.9 to 1.1 ms for a frame, both for all parts together |
 | Draw calls and triangles on low, with 24 of them up | | 87 calls and 0.48 million triangles in the packing hall, 94 and 0.70 million on the slipway |
 | Shaders that are still built during play | none | none, `npm run check` holds it |
@@ -90,7 +90,7 @@ Pictures on high, most of them at 1440 × 900, taken over the evening and so not
 - **The balance is only calculated.** A simulated decent player gets to tide 13 in the median of 40 runs. The pilot, when it may die (`npm run pilot -- --honest`), gets to tide 9 in the median of 16 in the real game, where the first sprinters come. Both are from an earlier commit, `855f64b`, and not from the table above ([the comparison](../tools/rules/README.md)). Nobody knows yet where a person ends.
 - **The slipway with all 24 in it is the heaviest place**: 139 draw calls and 1.17 million triangles on high. If a picture comes late anywhere, look there first.
 - There are six different drowned. When 24 are up, each of them is there about four times.
-- **Loading is long on a slow processor**: twenty seconds and more in this container, most of it for shaders. The loading screen says what it is doing.
+- **Loading is long on a slow processor**: 37 to 40 seconds in this container, most of it for shaders. The loading screen says what it is doing.
 - On a phone held upright the menu asks to turn it. One can play upright as well, but then the first hints cover part of the health and of the counter.
 
 ## Where it came from

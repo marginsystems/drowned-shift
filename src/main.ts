@@ -57,7 +57,7 @@ const parts = named.map(([, p]) => p), drift = createDrift(ctx)
 Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
 
 // ---------------------------------------------------------------- screens
-let screen: Screen = 'loading', seed = Number(query.get('seed')) || 0, ending = 0, lostContext = false
+let screen: Screen = 'loading', seed = Number(query.get('seed')) || 0, ending = 0, lostContext = false, losses = 0
 function show(next: Screen) {
   const from = screen
   if (from === next) return
@@ -124,8 +124,21 @@ function resize() {
 addEventListener('resize', () => { stale = true })
 
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; if (screen === 'play') show('pause') })
-canvas.addEventListener('webglcontextrestored', () => { lostContext = false; stale = true; bus.emit('graphics:restored', {}) })
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; losses++; if (screen === 'play') show('pause') })
+canvas.addEventListener('webglcontextrestored', () => {
+  const now = losses, jobs: Promise<unknown>[] = []
+  bus.emit('graphics:restored', { wait: p => { jobs.push(p) } })
+  // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
+  void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = true } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
+})
+
+/** Nothing goes on from here, and the loading screen says why. */
+function giveUp(e: unknown, label: string) {
+  console.error(e, (e as Error).cause ?? '')
+  document.body.dataset.failed = ''
+  show('loading')
+  ctx.ui.setProgress(assets.progress, label)
+}
 
 /** One picture with all there is, so that nothing has to go to the graphics card when it first comes into view. */
 function sendAll() {
@@ -203,12 +216,10 @@ try {
   }
   if (import.meta.env.DEV || query.has('check')) {
     const { openHatch } = await import('./core/hatch.ts')
-    openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on } })
+    openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on }, lost: () => lostContext })
   }
   show('menu')
   requestAnimationFrame(t => { last = t; loop(t) })
 } catch (e) {
-  console.error(e, (e as Error).cause ?? '')
-  document.body.dataset.failed = ''
-  ctx.ui.setProgress(assets.progress, 'Something did not load. Check the connection, then reload the page.')
+  giveUp(e, 'Something did not load. Check the connection, then reload the page.')
 }

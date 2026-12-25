@@ -29,8 +29,9 @@ export interface Events {
   /** ctx.quality has changed while the game runs. */
   'quality': { quality: Ctx['quality'] }
   /** The browser took the graphics card away and gave it back. Textures and meshes come back by themselves. What was drawn
-   *  into a target once, like an environment map, has to be made again by its owner. */
-  'graphics:restored': {}
+   *  into a target once, like an environment map, has to be made again by its owner. Whoever needs time for that hands in a
+   *  promise: nothing is drawn, and nobody can go on, until all of them are done. */
+  'graphics:restored': { wait(until: Promise<unknown>): void }
   'run:start': { seed: number }
   /** From rules. main.ts keeps the simulation running for a moment and then shows the screen 'over'.
    *  scrip is all that was earned in the run, not what is left of it. special is the kind of the tide it ended in, left how many of
@@ -132,12 +133,15 @@ export interface Part {
   frame(dt: number, alpha: number): void
 }
 
-// One shared result per path and options: clone a scene (SkeletonUtils.clone for a skinned one) before you change it.
+// One shared result per path and options, but for pixels(): clone a scene (SkeletonUtils.clone for a skinned one) before you change it.
 export interface Assets {
   gltf(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>
   texture(path: string, opts?: { srgb?: boolean; repeat?: boolean }): Promise<THREE.Texture>
   json<T>(path: string): Promise<T>
   binary(path: string): Promise<ArrayBuffer>
+  /** A picture to read or cut up, already decoded, the first row at the top. Every call decodes it anew and gives you your own:
+   *  close() it when you are done, since a large one is 64 MB. To put a picture on a surface, take texture(). */
+  pixels(path: string): Promise<ImageBitmap>
   /** null when the file is not there (the optional files in public/local/), never an error in the console. */
   optional<T>(load: () => Promise<T>, manifestKey: string): Promise<T | null>
 }
