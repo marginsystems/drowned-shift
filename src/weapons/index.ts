@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type WeaponId, type WeaponStats, type Weapons } from '../contract.ts'
 import type { Body } from '../player/index.ts'
 import { clamp, lerp, smooth, toward } from '../player/spring.ts'
+import { jump } from '../player/tune.ts'
 import { createAction, type Slot } from './action.ts'
 import * as blocks from './blocks.ts'
 import { createFlight } from './flight.ts'
@@ -151,21 +152,23 @@ export function createWeapons(ctx: Ctx): Arms {
     const g = gun(), { stats: s, feel: f } = g, b = body()
     let far = 0
     b.eye(origin); b.look(dir)
+    // Through the sights all is larger, a jump of the picture as well. With fewer flashes it is half of that again, or the setting would do nothing here.
+    const near = lerp(1, 0.5, me.aiming)
     const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch), up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
     round = round + 1 < f.pattern.length ? round + 1 : f.loop
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
     rig.kick(s.recoil.yaw * yaw, me.aiming, slot()!.mag === 0)
-    if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * ctx.settings.shake).applyAxisAngle(UP, turn * 0.8 * ctx.settings.shake)
+    if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * jump(ctx)).applyAxisAngle(UP, turn * 0.8 * jump(ctx))
     else tip.copy(dir).multiplyScalar(0.5)
     // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
-    tip.addScaledVector(dir, -(far = tip.dot(dir))).multiplyScalar(1 - f.punch * 0.8 * ctx.settings.shake).addScaledVector(dir, far).add(origin)
+    tip.addScaledVector(dir, -(far = tip.dot(dir))).multiplyScalar(1 - f.punch * near * 0.8 * jump(ctx)).addScaledVector(dir, far).add(origin)
     ctx.bus.emit('weapon:fire', {
       weapon: s.id, origin: shot.ring().copy(origin), dir: shot.ring().copy(dir), muzzle: shot.ring().copy(tip),
       eject: !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake, 0.12); b.steady(0.3); b.punch(f.punch, f.tilt * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
+    b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake * near * (ctx.settings.fewerFlashes ? 0.5 : 1), 0.12); b.steady(0.3); b.punch(f.punch * near, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }

@@ -104,7 +104,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     },
     /** @param now simulation time of this picture. */
     frame(now: number, alpha: number) {
-      let power = 0
+      let power = 0; const calm = ctx.settings.fewerFlashes
       for (const r of rounds) {
         if (r.live === 'no') continue
         out.lerpVectors(r.before, r.at, alpha)
@@ -114,9 +114,9 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
           if (r.live === 'stuck') { r.mesh.rotateX(Math.sin(r.age * 95) * 0.05 * r.shake); r.mesh.rotateY(Math.sin(r.age * 81 + 1) * 0.04 * r.shake); const s = r.age > STAY - 0.5 ? Math.max(0.001, (STAY - r.age) * 2) : 1; r.mesh.scale.setScalar(s) } else r.mesh.scale.setScalar(1)
         }
         if (r.gun.feel.flight!.blast) {
-          // It spits rather than shines: two waves that never meet.
-          const spit = 0.82 + 0.1 * Math.sin(now * 47) + 0.08 * Math.sin(now * 31 + 1)
-          const p = r.live === 'flying' ? 16 * spit : (r.age < 0.09 ? 95 : 22 * (1 - r.age / BURN) ** 1.5) * spit
+          // It spits rather than shines: two waves that never meet. With fewer flashes it burns quietly, and where it hits it only burns out.
+          const spit = calm ? 0.82 : 0.82 + 0.1 * Math.sin(now * 47) + 0.08 * Math.sin(now * 31 + 1)
+          const p = r.live === 'flying' ? 16 * spit : (r.age < 0.09 && !calm ? 95 : 22 * (1 - r.age / BURN) ** 1.5) * spit
           if (p > power) { power = p; glow.position.copy(out).y += r.live === 'burning' ? 0.25 : 0 }
         }
       }

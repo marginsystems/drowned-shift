@@ -54,7 +54,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.2, in: 0.82, end: 1.35, rack: 0.3 }, aim: 0.13, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
-      pattern: [[1, 0.2], [0.95, -0.5], [1.05, 0.6], [1, -0.2]], loop: 0, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
+      pattern: [[1, 0.2], [0.9, -0.5], [0.62, 0.6], [0.55, -0.2], [0.5, 0.5], [0.55, -0.4]], loop: 2, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
       push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16,
     },
   },
@@ -80,7 +80,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.48, in: 1.42, end: 1.9, rack: 0.42 }, aim: 0.19, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
-      pattern: [[1, 0.3], [0.9, 0.4], [1, -0.6], [0.9, -0.5], [1.05, 0.4]], loop: 0, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
+      pattern: [[1, 0.3], [0.9, 0.4], [0.65, -0.6], [0.6, -0.5], [0.65, 0.4], [0.6, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
       push: 3, far: 0.7, through: 0.65, shake: 0.006, punch: 0.015, tilt: 0.005, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2,
     },
   },
@@ -120,7 +120,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 1.55, in: 3.1, end: 4.4, rack: 0.55 }, aim: 0.33, raise: 0.62, lower: 0.28, zoom: 1.3, weight: 0.82,
       pattern: [[1.9, 0.3], [1.6, -0.3], [1.3, 0.5], [1, -0.4], [0.55, -0.7], [0.45, -0.4], [0.5, 0.5], [0.45, 0.9], [0.5, 0.4], [0.45, -0.5]], loop: 4,
-      settle: { hold: 0.2, rate: 5 }, calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.009, punch: 0.011, tilt: 0.008, bite: { punch: 0.004, hold: 0, kill: 0.04 }, heat: 0.12,
+      settle: { hold: 0.2, rate: 5 }, calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.006, punch: 0.007, tilt: 0.008, bite: { punch: 0.004, hold: 0, kill: 0.04 }, heat: 0.12,
     },
   },
   // For seals, once. A bolt as long as an arm that goes through whoever stands in line and nails the last one down.

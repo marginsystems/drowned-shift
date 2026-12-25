@@ -113,6 +113,25 @@ describe('in the hand', () => {
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
     }
   })
+  it('follows the setting for fewer flashes: no glare, a flare that burns quietly, half of the kick, the flash still on the barrel, and all of it back with the setting off', async () => {
+    const { ctx, keys, run, w } = await armed([]), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, glare = ctx.scene.getObjectByName('glare') as THREE.Mesh, light = ctx.scene.getObjectByName('flare light') as THREE.PointLight
+    const told = V(0, 0, 0), drawn = V(0, 0, 0), aim = V(0, 0, 0), high = () => ctx.player.look(aim).y; ctx.bus.on('weapon:fire', e => told.copy(e.muzzle))
+    const shot = (id: string, fewer: boolean, aimed = false) => {
+      ctx.settings.fewerFlashes = fewer; keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
+      const rest = high(), wide = ctx.camera.fov; keys.press('fire'); run(STEP); keys.release('fire'); show(); ctx.scene.updateMatrixWorld(true); const off = told.distanceTo(glare.getWorldPosition(drawn)), closer = 1 - Math.tan(ctx.camera.fov * Math.PI / 360) / Math.tan(wide * Math.PI / 360)
+      const bright = glare.scale.x, up = high() - rest, lamp: number[] = []; for (let i = 0; i < 90; i++) { run(STEP); show(); lamp.push(light.intensity) }
+      return { off, bright, up, closer, lamp }
+    }
+    for (const id in GUNS) {
+      const was = shot(id, false), calm = shot(id, true), again = shot(id, false); expect(calm.bright, id).toBeLessThan(0.001); expect(calm.off, id).toBeLessThan(0.012); if (id !== 'harpoon') expect(was.bright, id).toBeGreaterThan(0.02)
+      expect(calm.up / was.up, id).toBeCloseTo(0.5, 3); expect(again.bright).toBeCloseTo(was.bright, 6); expect(again.up).toBeCloseTo(was.up, 6)
+      expect(calm.closer / was.closer, id).toBeCloseTo(0.5, 1)
+      const sights = shot(id, false, true), quiet = shot(id, true, true); expect(quiet.up / sights.up, `${id} aimed`).toBeCloseTo(0.5, 3); expect(quiet.closer / sights.closer, `${id} aimed`).toBeCloseTo(0.5, 1); expect(quiet.off, `${id} aimed`).toBeLessThan(0.012)
+      if (id !== 'flare') continue
+      // Once lit it may only get darker, or a little brighter where it bursts, once.
+      const rises = (l: number[]) => l.filter((x, i) => i && x > l[i - 1]! + 1e-6).length; expect(Math.max(...calm.lamp)).toBeLessThan(20); expect(rises(calm.lamp)).toBeLessThanOrEqual(2); expect(Math.max(...was.lamp)).toBeGreaterThan(60); expect(rises(was.lamp)).toBeGreaterThan(5)
+    }
+  })
   describe('the kick', () => {
     /** Frame by frame: how far back the gun is, in metres, and how high its muzzle stands in the picture, in % of its height. */
     async function range60(id: keyof typeof GUNS & string, aimed: boolean) {

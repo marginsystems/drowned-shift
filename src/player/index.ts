@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type Player, type Surface } from '../contract.ts'
 import { createHelp } from './help.ts'
 import { Spring, clamp, ease, lerp, smooth, toward } from './spring.ts'
-import { TUNE as T } from './tune.ts'
+import { TUNE as T, jump } from './tune.ts'
 
 /** What src/weapons needs to know as well. Both folders have one owner; everybody else uses Player. */
 export interface Body extends Player {
@@ -100,7 +100,7 @@ export function createPlayer(ctx: Ctx): Body {
 
     // Half of the kick is on screen in the very frame of the shot, the rest follows within three.
     kick(pitch, yaw, hold = 0.12, rate = 9.5) {
-      const k = ctx.settings.shake
+      const k = jump(ctx)
       aim.pitch += pitch * k; aim.yaw += yaw * k; aim.still = 0; aim.hold = hold; aim.rate = rate
       shown.pitch += pitch * k * 0.5; shown.yaw += yaw * k * 0.5
     },
@@ -109,7 +109,7 @@ export function createPlayer(ctx: Ctx): Body {
       if (amount < left) return
       shakes.amount = amount; shakes.left = shakes.long = Math.max(seconds, 0.02)
     },
-    punch(by, turn) { const k = ctx.settings.shake; closer = Math.min(T.punchMost, closer + by * k); tilt.x += turn * k * 0.4; tilt.v += turn * k * 45 },
+    punch(by, turn) { const k = jump(ctx); closer = Math.min(T.punchMost, closer + by * k); tilt.x += turn * k * 0.4; tilt.v += turn * k * 45 },
     steady(seconds) { calm = Math.max(calm, seconds) },
     dash(x, z, seconds) { dashing.x = x; dashing.z = z; dashing.left = seconds },
 
