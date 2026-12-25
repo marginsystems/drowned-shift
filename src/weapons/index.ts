@@ -148,7 +148,7 @@ export function createWeapons(ctx: Ctx): Arms {
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; move = MOVES[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next) { now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = MOVES[g.stats.id] ?? MOVES.sidearm }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)

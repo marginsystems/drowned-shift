@@ -317,7 +317,8 @@ describe('in the hand', () => {
     }
   })
   it('a hand never jumps while a reload goes from one stage to the next', () => {
-    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0]; MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, swap() {}, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return V(v[0], v[1], v[2]) }
+    // What it holds is part of where it is: each grip counts as 30 cm to a side of its own.
+    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0], far = new Map<string, number>(); MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, swap() {}, open() {}, hold(hand, grip, k) { if (hand === 'left') far.set(grip, k * 0.3) }, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return { distanceTo: (o: { v: number[]; far: Map<string, number> }) => Math.hypot(...v.map((a, i) => a - o.v[i]), ...[...new Set([...far.keys(), ...o.far.keys()])].map(g => (far.get(g) ?? 0) - (o.far.get(g) ?? 0))), v, far } }
     for (const [id, gun] of Object.entries(GUNS)) {
       const steps = gun.feel.reload.kind === 'single' ? [['open', 'each'], ['each', 'close']] : gun.feel.reload.rack ? [['out', 'in'], ['in', 'rack'], ['rack', 'end']] : [['out', 'in'], ['in', 'end']]
       for (const [a, b] of steps) expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)

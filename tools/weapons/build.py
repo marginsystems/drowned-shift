@@ -3,6 +3,7 @@
     python -m venv .venv && .venv/bin/pip install bpy
     .venv/bin/python tools/weapons/build.py                  every gun, the knife and the hands
     .venv/bin/python tools/weapons/build.py pump hands       only these
+    .venv/bin/python tools/weapons/build.py joints           only where the fingers of the hands bend, without a new bake
 
 Set THREADS=1 to run several at once. The result is the same for the same version of Blender.
 """
@@ -18,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
+import guns
 import kit
 from guns import GUNS
 from kit import v
@@ -146,11 +148,24 @@ def export(name, obs, tint=False):
     return os.path.getsize(path)
 
 
-def slim(path):
-    """A direction needs three bytes and not twelve: a sixth of the file (KHR_mesh_quantization, which three.js reads)."""
+def opened(path):
+    """The words and the numbers of a file."""
     data = open(path, 'rb').read()
     n = struct.unpack_from('<I', data, 12)[0]
-    j, old = json.loads(data[20:20 + n]), data[28 + n:]
+    return json.loads(data[20:20 + n]), data[28 + n:]
+
+
+def closed(path, j, numbers):
+    text = json.dumps(j, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(numbers)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(numbers), b'BIN\0') + numbers)
+    return os.path.getsize(path)
+
+
+def slim(path):
+    """A direction needs three bytes and not twelve: a sixth of the file (KHR_mesh_quantization, which three.js reads)."""
+    j, old = opened(path)
     turned = {j['accessors'][p['attributes']['NORMAL']]['bufferView'] for m in j['meshes'] for p in m['primitives']}
     new = bytearray()
     for i, view in enumerate(j['bufferViews']):
@@ -170,11 +185,28 @@ def slim(path):
     j['buffers'][0]['byteLength'] = len(new)
     for k in ('extensionsUsed', 'extensionsRequired'):
         j[k] = [*j.get(k, []), 'KHR_mesh_quantization']
-    text = json.dumps(j, separators=(',', ':')).encode()
-    text += b' ' * (-len(text) % 4)
-    with open(path, 'wb') as f:
-        f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(new)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(new), b'BIN\0') + new)
-    return os.path.getsize(path)
+    return closed(path, j, new)
+
+
+def joints(path):
+    """Writes to each hand where it bends, for src/weapons/fingers.ts: the points that it was built from, in the space of its gun."""
+    short = lambda p: [round(float(x), 5) for x in p]
+    real, found = (guns.glove, guns.pivot), {}
+    for name in GUNS:
+        kit.clean()
+        kit.MATS.clear()
+        holds = GUNS[name]()[2]
+        guns.glove = lambda _, wrist, fingers, thumb, way: dict(at=[0, 0, 0], wrist=short(wrist), way=short(way), chains=[[short(p) for p in f] for f in [*fingers, thumb]])
+        guns.pivot = lambda hand, *at: {**hand, 'at': short(at)}
+        for k, make in holds.items():
+            found[f'{name}_{k}'] = make()
+        guns.glove, guns.pivot = real
+    j, numbers = opened(path)
+    for n in j['nodes']:
+        if n.get('name') in found:
+            n['extras'] = dict(joints=found.pop(n['name']))
+    assert not found, f'no such hands: {[*found]}'
+    return closed(path, j, numbers)
 
 
 def gun(name):
@@ -322,11 +354,16 @@ def hands():
         o.data.attributes.remove(o.data.attributes['detail'])
         kit.looking(o)
     export('hands', done, tint=True)
-    return slim(os.path.join(OUT, 'hands.glb')), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
+    path = os.path.join(OUT, 'hands.glb')
+    slim(path)
+    return joints(path), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
 
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or [*GUNS, 'hands']:
         t = time.time()
+        if name == 'joints':
+            print(f"JOINTS: {joints(os.path.join(OUT, 'hands.glb')) / 1e6:.2f} MB")
+            continue
         size, faces = hands() if name == 'hands' else gun(name)
         print(f'BUILT {name}: {faces} triangles, {size / 1e6:.2f} MB, {time.time() - t:.0f} s', flush=True)
