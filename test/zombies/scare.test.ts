@@ -52,20 +52,21 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
   })
 
   it.skipIf(own && !captured)('a hand comes over the sill and lies there before the body follows', () => {
-    let times = 0
-    for (let seed = 1; seed <= 30 && times < 6; seed++) {
+    let times = 0, right = 0
+    for (let seed = 1; seed <= 90 && times < 12; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }), w = s.world.windows.find(o => o.sill > 0.6)!; s.player.position.copy(w.inside); s.player.position.lerp(new THREE.Vector3(0, w.inside.y, 0), 0.3)
       if (s.player.position.distanceTo(w.inside) < 2.4) s.player.position.copy(w.inside).addScaledVector(v.copy(w.inside).sub(w.position).setY(0).normalize(), 2.4)
       s.spawn(w.id, 'walk', 1e9); const z = s.sim.list[0] as Drowned, sill = w.position.y + w.sill, nx = w.inside.x - w.position.x, nz = w.inside.z - w.position.z, l = Math.hypot(nx, nz); let alone = 0, hold = 0, began = false
       for (let i = 0; i < 60 * 25 && z.state !== 'chase'; i++) {
-        s.step(); if (z.creep <= 0) { if (began) break; continue } began = true
+        s.step(); if (z.creep <= 0) { if (began) break; continue }
+        const deep = (b: number) => (z.wp[b * 3] - w.position.x) * nx + (z.wp[b * 3 + 2] - w.position.z) * nz; if (!began) { began = true; expect(z.palm).toBe(deep(B.armR) > deep(B.armL)); if (z.palm) right++ } // the arm that is nearer
         const h = (z.palm ? B.handR : B.handL) * 3, inside = ((z.wp[h] - w.position.x) * nx + (z.wp[h + 2] - w.position.z) * nz) / l, on = inside > -0.25 && inside < 0.1 && Math.abs(z.wp[h + 1] - sill) < 0.16, head = z.wp[B.head * 3 + 1]
         for (const b of [B.handL, B.handR, B.foreL, B.foreR, B.head]) expect(z.creep > 0.45 && ((z.wp[b * 3] - w.position.x) * nx + (z.wp[b * 3 + 2] - w.position.z) * nz) / l > -0.04 && z.wp[b * 3 + 1] < sill - 0.07).toBe(false) // nothing comes through the wall below it
         if (on) { hold += 1 / 60; if (head < sill - 0.1) alone += 1 / 60 }
       }
       if (began) { times++; expect(hold).toBeGreaterThan(0.8); expect(alone).toBeGreaterThan(0.6); for (let i = 0; i < 60 * 8 && z.state !== 'chase'; i++) s.step(); expect(z.state).toBe('chase') }
     }
-    expect(times).toBeGreaterThanOrEqual(4)
+    expect(times).toBe(12); expect(right).toBeGreaterThan(0); expect(right).toBeLessThan(12)
   })
 
   it.skipIf(own && !captured)('wherever you stand inside an open window, its hand comes once at most, and it comes in unless it can reach you from there', () => {
