@@ -6,6 +6,7 @@ import { DOORS, FLOORS, START, floorAt, heightOn } from './layout.ts'
 
 const CELL = 0.3, X0 = -22.05, Z0 = -24.15, NX = 150, NZ = 140, LEVELS = 2
 const BODY = 0.42, TALL = 1.75 // room a way has around its middle
+const SLIM = 0.3 // and what a person needs at the least
 const NEAR = 1.3 // a wall this close costs extra, so that a way does not scrape along corners
 
 export function createNav(col: Collider) {
@@ -53,16 +54,40 @@ export function createNav(col: Collider) {
   while (todo.length) { const n = todo.pop()!; for (let k = 0; k < 8; k++) { const m = link[n * 8 + k]!; if (m >= 0 && !known[m]) { known[m] = 1; todo.push(m) } } }
   for (let c = 0; c < cells.length; c++) if (cells[c]! >= 0 && !known[cells[c]!]) cells[c] = -1
   // ---- the nearest point a body can stand on
-  function nearest(x: number, y: number, z: number, reach = 1.2): number {
+  /** Points round a place, the nearest first. Kept, not made anew. */
+  const around: number[] = [], away = new Float64Array(count)
+  function gather(x: number, y: number, z: number, reach: number) {
     const ci = Math.round((x - X0) / CELL), cj = Math.round((z - Z0) / CELL), span = Math.ceil(reach / CELL)
-    let best = -1, least = reach * reach
+    around.length = 0
     for (let j = cj - span; j <= cj + span; j++) for (let i = ci - span; i <= ci + span; i++) {
       const n = at(i, j, y, 0.9)
       if (n < 0) continue
       const dx = px[n]! - x, dz = pz[n]! - z, dy = py[n]! - y, d = dx * dx + dz * dz + dy * dy * 0.25
-      if (d < least) { least = d; best = n }
+      if (d < reach * reach) { away[n] = d; around.push(n) }
     }
-    return best
+  }
+  /** Can a slim body walk from here to that point in a line? It asks the walls and the shut doors and not the grid: a gap has no points. */
+  function slips(x: number, y: number, z: number, n: number): boolean {
+    const dx = px[n]! - x, dz = pz[n]! - z, dy = py[n]! - y, steps = Math.ceil(Math.hypot(dx, dz) / 0.2)
+    for (let i = steps - 1; i > 0; i--) { const k = i / steps; if (col.overlap(x + dx * k, y + dy * k, z + dz * k, SLIM, TALL) > 0.05) return false }
+    return true
+  }
+  /** A person is slimmer than a way is wide, and gets into gaps that have no point, like the one behind the cradle of a crane. From there
+      the nearest point may be behind a wall, or too far off. Then the nearest that one can walk to in a line is the one that counts. */
+  function search(x: number, y: number, z: number): number {
+    gather(x, y, z, 1.2)
+    let first = -1
+    for (const n of around) if (first < 0 || away[n]! < away[first]!) first = n
+    if (first >= 0 && slips(x, y, z, first)) return first
+    gather(x, y, z, 2.7); around.sort((a, b) => away[a]! - away[b]! || a - b)
+    for (let i = 0, end = Math.min(around.length, 40); i < end; i++) if (slips(x, y, z, around[i]!)) return around[i]!
+    return first
+  }
+  // Everyone asks for the way to the same player: the last place that was looked for is kept, until a door moves.
+  const last = { x: NaN, y: 0, z: 0, n: -1 }
+  function nearest(x: number, y: number, z: number): number {
+    if (last.x !== x || last.y !== y || last.z !== z) { last.n = search(x, y, z); last.x = x; last.y = y; last.z = z }
+    return last.n
   }
   // ---- fields
   interface Field { root: number; dist: Float32Array; used: number }
@@ -121,7 +146,7 @@ export function createNav(col: Collider) {
 
   function path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[] {
     const from = floorPoint(a), to = floorPoint(b)
-    const s = nearest(from.x, from.y, from.z), e = nearest(to.x, to.y, to.z)
+    const s = search(from.x, from.y, from.z), e = nearest(to.x, to.y, to.z)
     if (s < 0 || e < 0) return []
     if (straight(from, to)) return [from, to]
     const f = fieldTo(e)
@@ -152,7 +177,7 @@ export function createNav(col: Collider) {
   return {
     path, count,
     /** After a door opened or shut. */
-    changed() { for (const f of fields) f.root = -1 },
+    changed() { last.x = NaN; for (const f of fields) f.root = -1 },
     /** Every point, for tests and the debug view. */
     points: () => px.map((x, i) => new THREE.Vector3(x, py[i]!, pz[i]!)).filter((_, i) => known[i]),
   }

@@ -29,6 +29,12 @@ it('names in the game whoever has to be named', () => {
   expect(menus).toContain('creativecommons.org/licenses/by/4.0')
 })
 
+it('says in the menu who built the game', () => {
+  // In the menu itself: the page "Credits" is one that hardly anybody opens.
+  const menus = readFileSync(join(root, 'src/ui/menus.ts'), 'utf8')
+  expect(menus).toContain("'Built by ', el('b', '', 'Mergestorm')"); expect(menus).toContain("maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&"); expect(menus).toMatch(/const menu = el\('section', 'page menu',.*, maker\)/)
+})
+
 it('has no link in the README that leads nowhere', () => {
   const text = readFileSync(join(root, 'README.md'), 'utf8'), links = [...text.matchAll(/\]\(([^)\s]+)\)|(?:src|href|srcset)="([^"]+)"/g)].map(m => m[1] ?? m[2]).filter(l => !/^(https?:|#|mailto:)/.test(l))
   expect(links.length).toBeGreaterThan(3)

@@ -168,7 +168,17 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 .turn{display:none;position:absolute;left:var(--pad);top:max(5em,12vh);margin:0;align-items:center;gap:.6em;font-size:1.3em}.turn svg{width:2em;height:2em;color:var(--foam)}
 @media(pointer:coarse){.menus button{min-height:44px;min-width:44px}}
 @media(pointer:coarse) and (orientation:portrait){:is([data-page=menu],[data-page=pause])>.turn{display:flex}}
+@media(orientation:portrait) and (max-height:800px){.turn{top:max(14px,env(safe-area-inset-top))}}
+/* Beside the buttons, and left of the words that rise with the water while the game loads. In the lower left corner of a low screen, over the title on a narrow one. */
+.flashes{position:absolute;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
+:is([data-page=loading],[data-page=menu])>.flashes{opacity:1;visibility:visible}[data-failed] .flashes{display:none}
 .record{margin:1.2em 0 0;color:var(--dim);font-size:1.05em}
+/* Who built it: in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it stands beside the last button. */
+.page.menu{bottom:0}
+.maker{position:absolute;right:calc(max(16px,env(safe-area-inset-right)) - var(--pad));bottom:max(8px,env(safe-area-inset-bottom));padding:.6em .5em;color:var(--dim);font-size:1.05em;text-decoration:none;transition:color .15s}
+@media(hover:hover){.maker:hover{color:var(--bone);text-decoration:underline;text-underline-offset:.2em}}.maker:focus-visible{color:var(--bone);outline:3px solid var(--brass);outline-offset:-1px;border-radius:.25em}
+@media(max-width:440px){.menu .acts{position:relative}.maker{bottom:0}}@media(max-width:440px) and (pointer:coarse){.maker{bottom:.38em}}
+@media(max-height:220px),(max-width:343px) and (max-height:480px){.maker{display:none}}
 .owned{position:absolute;left:min(24em,46vw);top:.4em;margin:0;padding:0;list-style:none;display:grid;gap:.5em}.owned li{display:grid}.owned span{color:var(--dim)}
 
 .page.pause{top:calc(var(--rest) + .72*var(--big))}
@@ -179,7 +189,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 .page.over.on .row:not(.blank) i:not(:empty){animation:punch .16s calc(.7s + var(--i)*.09s) both cubic-bezier(.2,1.6,.4,1)}.page.over.on .stamp{animation:slam .2s 2s both cubic-bezier(.2,1.5,.4,1)}
 @keyframes slam{from{opacity:0;scale:1.8}to{opacity:.82;scale:1}}
 
-.page.sub{top:7vh;bottom:0;padding:2.4em 0 1.8em;display:grid;grid-template-rows:auto minmax(0,max-content) auto;align-content:start;gap:1.1em}.sub h2{font:400 2.7em/1 Tin,sans-serif;margin:0}.scroll{overflow:auto;padding:0 .8em 0 0;scrollbar-width:thin;scrollbar-color:#e9e6d850 #0000;pointer-events:auto}
+.page.sub{top:7vh;bottom:0;padding:2.4em 0 1.8em;display:grid;grid-template-rows:auto minmax(0,max-content) auto;align-content:start;gap:1.1em}.sub h2{font:400 2.7em/1 Tin,sans-serif;margin:0}.scroll{overflow:auto;padding:0 .8em 0 0;scrollbar-width:thin;scrollbar-color:#e9e6d850 #0000;pointer-events:auto}.scroll.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002);mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002)}
 .settings{display:grid;max-width:38em}.line{display:grid;grid-template-columns:11em 1fr 4em;align-items:center;gap:1.2em;min-height:2.6em;border-bottom:1px solid #e9e6d81f;font-size:1.08em}.line output{text-align:right;font-weight:700}
 .line input[type=range]{--at:50%;appearance:none;-webkit-appearance:none;width:100%;height:1.5em;margin:0;background:linear-gradient(90deg,var(--bone) var(--at),#e9e6d840 0) 0 50%/100% 3px no-repeat;border-radius:.2em;cursor:pointer}
 .line input::-webkit-slider-thumb{-webkit-appearance:none;width:1.15em;height:1.15em;border-radius:50%;border:0;background:radial-gradient(circle,#071013 0 18%,var(--brass) 21%)}.line input::-moz-range-thumb{width:1.15em;height:1.15em;border-radius:50%;border:0;background:radial-gradient(circle,#071013 0 18%,var(--brass) 21%)}
@@ -197,6 +207,14 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .page.pause{top:calc(var(--rest) + .8*var(--big))}.owned{position:static;display:flex;flex-wrap:wrap;gap:.4em 1.8em;margin-top:1em}
   .page.sub{padding:1.3em 0 .6em;gap:.6em}.sub h2{font-size:1.9em}
   .slot{top:3.6em}
+  .flashes{left:var(--pad);top:auto;bottom:max(.8em,env(safe-area-inset-bottom));max-width:calc(100vw - 2*var(--pad) - 11em)}
+  /* The water starts above the warning, or the words that rise with it would begin in it. */
+  .menus[data-page=loading]{--level:calc(100vh - 6.6em - (100vh - 6.6em - var(--rest))*var(--done))}
 }
+@media(max-height:480px) and (max-width:440px){.flashes{max-width:calc(100vw - 2*var(--pad))}}
+@media(max-height:340px){.record{display:none}}
+/* Here the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu. */
+@media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto}[data-page=menu]>.flashes span{display:none}}
+@media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}
 @media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
 @media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip{transition-duration:.01s!important}}

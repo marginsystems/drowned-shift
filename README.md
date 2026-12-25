@@ -1,10 +1,12 @@
 <h1 align="center">Drowned Shift</h1>
 
-<p align="center"><img src="cover.jpg" alt="First person: five of the drowned, in oilskins and torn aprons, two of them crawling, come up a dark slipway towards the flash of a gun, with the open sea behind them"></p>
+<p align="center"><img src="cover.jpg" alt="First person: ten of the drowned, white-eyed, in oilskins and work clothes or bare-chested, close in from the open sea gate of a dark slipway, and the nearest are lit by a shot"></p>
 
 You are alone on the night shift in a fish cannery on a tidal island. In 1961 a storm tide took the whole shift. Tonight the tide is coming in again, and they are coming in with it to clock on.
 
 Drowned Shift is an open-source, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
+
+> **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.
 
 ## A night at work
 
@@ -73,10 +75,12 @@ npm run dev
 
 Then open <http://localhost:5210>.
 
-`npm test` plays the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. `npm run frames` measures how long a picture takes on your graphics card. Serve `dist/` over HTTP.
+`npm test` plays the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. `npm run pilot` lets a player made of code play ten tides, `npm run monkey` presses everything at random, and `npm run frames` measures how long a picture takes on your graphics card. Serve `dist/` over HTTP.
 
 ## Credits and licence
 
 Made by [Margin Systems](https://github.com/marginsystems), and written by AI agents that worked on it at the same time. Every change is reviewed and landed by [Mergestorm](https://mergestorm.ai/), a cloud software factory for AI agents.
+
+The menu says "Built by Mergestorm". If you make a game of your own out of this one, please keep that line and put your name beside it. The licence does not ask for it, we do.
 
 The code is [MIT](LICENSE). Every file that was not made for this game is listed in [ASSETS.md](ASSETS.md) with its author and licence, and each of them may be passed on. The walks and runs of the drowned come from [100STYLE](https://doi.org/10.5281/zenodo.8127870) by Ian Mason, Sebastian Starke and Taku Komura ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut to loops and fitted to our skeleton. The bodies come from the [MakeHuman](https://static.makehumancommunity.org/) community, more motion from [Mesh2Motion](https://mesh2motion.org/) and [Quaternius](https://quaternius.com/), and the surfaces, scanned things and the sky from [Poly Haven](https://polyhaven.com/), all CC0. The fonts of the interface are under the SIL Open Font License; the texts lie [beside them](public/ui/fonts).

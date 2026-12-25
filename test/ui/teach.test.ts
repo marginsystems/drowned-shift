@@ -31,6 +31,10 @@ describe('first-run help', () => {
     for (const device of ['mouse', 'pad', 'touch'] as const) { g.ctx.input.device = device; g.run(DT); seen.add(g.teacher.line) }
     expect(seen.size).toBe(3)
   })
+  it('does not ask to reload a gun that holds one round and has it', () => {
+    const g = game(['walk']); g.weapons.slots[0] = { id: 'harpoon', mag: 1, reserve: 16 }; g.run(3); expect(g.shown).not.toContain('reload')
+    g.weapons.slots[0].mag = 0; g.run(2); expect(g.teacher.current).toBe('reload')
+  })
   it('puts what is urgent first', () => {
     const g = game(); g.zombies.alive = 3; g.weapons.slots[0]!.mag = 1; g.run(2); expect(g.teacher.current).toBe('reload')
     g.bus.emit('weapon:reload', { weapon: 'sidearm', seconds: 1, stage: 'start' }); g.weapons.slots[0]!.mag = 9; g.run(3); expect(g.teacher.current).toBe('shoot')

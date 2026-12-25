@@ -47,8 +47,12 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const setPercent = writer(percent), setWhat = writer(what), warms = toggler(loading, 'warming'); let done = 0
 
   // Menu
-  const record = el('p', 'record')
-  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits'))), record)
+  const record = el('p', 'record'), maker = el('a', 'maker', 'Built by ', el('b', '', 'Mergestorm'))
+  maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by'; maker.target = '_blank'; maker.rel = 'noopener'
+  // The arcade's frame may open no tab. The page around it may, and OWA.open says true when it has passed the address on. Without it, or after a no, the link opens itself.
+  // The link lets go of the focus, so that whoever comes back stands on the main button again.
+  maker.addEventListener('click', e => { maker.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(maker.href)) e.preventDefault() })
+  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')), maker), record)
 
   // Pause
   const owned = el('ul', 'owned')
@@ -74,7 +78,14 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const mute = () => { ctx.settings.muted = !ctx.settings.muted; ctx.settings.save(); quiet(); settings.read() }
   sound.addEventListener('click', mute)
   const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
-  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), sound, turn)
+  // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
+  // already. It is not a part of the loading page, whose content a screen reader leaves out.
+  const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', 'Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.'))
+  root.append(warp, el('div', 'shade'), air, water, flashes, ...Object.values(pages), sound, turn)
+
+  // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
+  const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
+  for (const l of lists) { l.addEventListener('scroll', fade, { passive: true }); sized.observe(l); sized.observe(l.firstElementChild!) }
 
   function open(next: Page) {
     const from = page

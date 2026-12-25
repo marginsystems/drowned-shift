@@ -93,6 +93,24 @@ describe('places', () => {
 })
 
 describe('ways', () => {
+  it('leads to every gap a person fits in, so that no place is safe', () => {
+    openAll()
+    const col = createCollider(), from = world.start.position, STEP = 0.1, seen = new Set<string>(), gaps: THREE.Vector3[] = []
+    for (const d of world.doors) col.setDoor(d.id, true)
+    const todo: [number, number, number][] = [[Math.round(from.x / STEP), Math.round(from.z / STEP), from.y]]
+    while (todo.length) {
+      const [i, j, y] = todo.pop()!
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const x = (i + a) * STEP, z = (j + b) * STEP, h = floorAt(x, z, y + 0.36)?.y, key = `${i + a},${j + b},${Math.round((h ?? 0) * 5)}`
+        if (h === undefined || h < y - 0.36 || h < -1.2 || seen.has(key)) continue
+        seen.add(key)
+        if (col.overlap(x, h, z, RADIUS, TALL) > 0.01) continue
+        todo.push([i + a, j + b, h]); if (col.overlap(x, h, z, 0.42, TALL) > 0) gaps.push(new THREE.Vector3(x, h, z))
+      }
+    }
+    expect(gaps.length).toBeGreaterThan(5000)
+    expect(gaps.filter(p => !world.path(from, p).length).map(p => p.toArray().map(n => n.toFixed(1)).join())).toEqual([])
+  })
   it('joins every zone with every other when the doors are open', () => {
     openAll()
     const inside = world.windows.map(w => w.inside)

@@ -40,7 +40,8 @@ describe('what answers an event', () => {
     const r = await room(), light = (weapon: WeaponId) => { r.run(1); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
     for (const quick of ['smg', 'lmg'] as const) expect(light(quick), quick).toBeCloseTo(SHOT.quick)
     for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
-    expect(SHOT.quick).toBeLessThan(SHOT.slow); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+    // Measured in pictures of the built game: with more than this the flash is over the limit of WCAG 2.3.1, see docs/STATUS.md.
+    expect(SHOT.quick).toBeLessThan(SHOT.slow); expect(SHOT.quick).toBeLessThanOrEqual(0.9); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
   })
   it('lights smoke and dust by the room, half a second after the player has come in', async () => {
     const r = await room(), look = (zone: string) => { r.at.zone = zone; r.run(0.5); const { r: red, g, b } = r.smoke; return { bright: red * 0.27 + g * 0.6 + b * 0.13, warm: red / b } }

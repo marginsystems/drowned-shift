@@ -1,6 +1,6 @@
 // The HUD. It is built once; after that only what has changed is written.
 import type { Ctx, PickupId } from '../contract.ts'
-import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, type Model } from './model.ts'
+import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, fewLeft, type Model } from './model.ts'
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
@@ -122,7 +122,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
 
     // Gun
     gunOn(!!hud.weapon)
-    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(hud.mag <= Math.max(1, hud.magSize * 0.25)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
+    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(fewLeft(hud.mag, hud.magSize)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
     otherOn(!!hud.other); if (hud.other) setOther(hud.other)
 
     // Finds, news, card

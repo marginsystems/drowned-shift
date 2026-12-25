@@ -86,7 +86,8 @@ async function hits() {
   assert.deepEqual(r, { quality: 'high', hit: ['arm', 'head', 'leg', 'torso'], die: ['blast', 'gun', 'melee', 'pickup'], left: 0 }); console.log('ok  answers every hit and every kill, on high quality')
 
   // Only what fx throws into the air is drawn, on the frame of the click and one step later.
-  const flash = await page.evaluate(() => {
+  // A gun that shoots fast has a small one (`SHOT` in src/fx), so the lever gun has to pass the whole test, and the carbine has to be seen.
+  const shoot = weapon => page.evaluate(weapon => {
     const s = __shift, c = s.ctx, r = c.renderer, V = c.player.position.constructor, air = c.scene.getObjectByName('fx:particles'); s.start(3); s.run(0.2); s.draw(0)
     const lit = () => {
       const target = c.fx.target.clone(), size = 64, half = new Uint16Array(size * size * 4); target.setSize(size, size)
@@ -94,10 +95,12 @@ async function hits() {
       let n = 0; for (let i = 0; i < half.length; i += 4) if (half[i] > 0x3c00) n++; return n // brighter than 1
     }
     const before = lit(), eye = c.player.eye(new V()), dir = c.player.look(new V()), muzzle = eye.clone().addScaledVector(dir, 0.6)
-    c.bus.emit('weapon:fire', { weapon: 'carbine', origin: eye, dir, muzzle }); s.draw(0); const click = lit()
+    c.bus.emit('weapon:fire', { weapon, origin: eye, dir, muzzle }); s.draw(0); const click = lit()
     s.run(1 / 60); s.draw(0); return { before, click, next: lit() }
-  })
-  assert.ok(flash.before === 0 && flash.click > 12 && flash.click > flash.next * 0.7, `points of the muzzle flash, before, at and after the click: ${JSON.stringify(flash)}`); console.log('ok  shows the flash on the frame of the click')
+  }, weapon)
+  const flash = await shoot('lever'), fast = await shoot('carbine')
+  assert.ok(flash.before === 0 && flash.click > 12 && flash.click > flash.next * 0.7, `points of the muzzle flash, before, at and after the click: ${JSON.stringify(flash)}`)
+  assert.ok(fast.before === 0 && fast.click > 2 && fast.click < flash.click, `the same for a gun that shoots fast: ${JSON.stringify(fast)}`); console.log('ok  shows the flash on the frame of the click')
   await page.close()
 }
 
@@ -119,10 +122,14 @@ async function screens() {
   // Small, because the processor draws it. Only pictures for people are large.
   const [width, height] = shots ? [1440, 900] : [480, 270], page = await browser.newPage({ viewport: { width, height } })
   watch(page, bad)
-  await page.goto(url + '?check&seed=7'); await at(page, 'menu'); await ok('loads and reaches the menu', page)
+  await page.goto(url + '?check&seed=7')
+  // There is lightning behind the menu, so the warning has to stand before that.
+  const warned = () => page.evaluate(() => [document.body.dataset.screen, document.querySelector('.flashes')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && /flashing lights/.test(document.querySelector('.flashes').innerText)])
+  await page.waitForSelector('.flashes'); assert.deepEqual(await warned(), ['loading', true])
+  await at(page, 'menu'); await ok('loads and reaches the menu', page); assert.deepEqual(await warned(), ['menu', true]); await ok('warns of flashing lights while it loads and in the menu')
   await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
-  await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play')
+  await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play'); assert.deepEqual(await warned(), ['play', false])
   const from = await page.evaluate(() => __shift.ctx.now)
   await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await meter(page); await ok('starts a run, and time goes on', page)
 

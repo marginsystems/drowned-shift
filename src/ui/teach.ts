@@ -1,6 +1,7 @@
 // First-run help: one line at a time, when it is needed, gone once it was done. No DOM in here.
 // In the words, {R} is a key. Each line is written for the device in use.
 import type { Ctx } from '../contract.ts'
+import { fewLeft } from './model.ts'
 
 type Device = Ctx['input']['device']
 export type LessonId = 'reload' | 'shoot' | 'melee' | 'run' | 'walk' | 'aim' | 'swap' | 'spend'
@@ -14,7 +15,7 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
   const near = () => { const p = ctx.player.position; for (const z of ctx.zombies.list) if (z.state === 'chase' || z.state === 'attack') { const dx = z.position.x - p.x, dz = z.position.z - p.z; if (dx * dx + dz * dz < 4.84) return true } return false }
   // What needs a hand now stands before what can wait.
   const LESSONS: Lesson[] = [
-    { id: 'reload', needs: () => { const s = slot(); return !!s && s.reserve > 0 && s.mag <= Math.max(1, (ctx.weapons.stats[s.id]?.mag ?? 8) * 0.25) && ctx.weapons.reloading === 0 }, say: { mouse: '{R} to reload', pad: '{X} to reload', touch: 'Tap the magazine to reload' } },
+    { id: 'reload', needs: () => { const s = slot(), full = (s && ctx.weapons.stats[s.id]?.mag) ?? 8; return !!s && s.reserve > 0 && fewLeft(s.mag, full) && ctx.weapons.reloading === 0 }, say: { mouse: '{R} to reload', pad: '{X} to reload', touch: 'Tap the magazine to reload' } },
     { id: 'melee', needs: near, say: { mouse: '{V} cuts what is close, and pays the most', pad: '{RB} cuts what is close, and pays the most', touch: 'Tap the knife to cut what is close' } },
     { id: 'shoot', needs: () => ctx.zombies.alive > 0, say: { mouse: 'They are at the windows. Shoot for the head: it pays more', pad: 'They are at the windows. Shoot for the head: it pays more', touch: 'They are at the windows. Hold the big button to shoot, drag on it to aim' } },
     { id: 'run', needs: () => hurt, say: { mouse: 'Hold {Shift} to run. Do not let them close in', pad: 'Press the left stick to run. Do not let them close in', touch: 'Push the stick to its edge to run' } },

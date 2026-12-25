@@ -27,12 +27,40 @@ describe('the air of the harpoon gun', () => {
     expect(size(blast)).toBeGreaterThan(0.2); expect(Math.min(...blast.map(o => o.alpha))).toBeGreaterThan(0.3); for (const o of blast) expect(o.at.distanceTo(muzzle)).toBeLessThan(0.4)
     b.frame(1.5, eye, 0.1, true); expect(size(seen(b.mesh, 'blast')) + size(seen(b.mesh, 'streak'))).toBe(0)
   })
-  it('goes left and right of the target when aimed', () => {
-    const b = createBreath(), low = V(0, -0.05, -0.8); b.fire(0, eye, speed, low, 5, 1)
+  it('leaves as two jets when aimed, longer than they are high, and the target between them stays clear', () => {
+    const b = createBreath(), low = V(0, -0.05, -0.8); b.fire(0, eye, speed, low, 5, 1); let before = 0
     for (const t of [0, 0.03, 0.1, 0.2]) {
-      b.frame(t, eye, t, false); const blast = seen(b.mesh, 'blast'), middle = (k: number) => blast.slice(k * 4, k * 4 + 4).reduce((sum, o) => sum + o.at.x / 4, 0), half = (k: number) => blast[k * 4].at.distanceTo(blast[k * 4 + 3].at) / 2 / Math.SQRT2
-      expect(Math.abs(middle(0)) - half(0), `${t}`).toBeGreaterThan(0.04); expect(Math.abs(middle(1)) - half(1), `${t}`).toBeGreaterThan(0.04); expect(middle(0) * middle(1)).toBeLessThan(0)
+      b.frame(t, eye, t, false); const blast = seen(b.mesh, 'blast'), jets = [0, 1].map(k => blast.slice(k * 4, k * 4 + 4))
+      for (const c of jets) { expect(Math.abs(c[0].at.x + c[2].at.x) / 2, `${t}`).toBeGreaterThan(0.025); expect(new Set(c.map(o => Math.sign(o.at.x))).size).toBe(1); expect(c[0].at.distanceTo(c[1].at), `${t}`).toBeGreaterThan(c[0].at.distanceTo(c[2].at) * 1.2) }
+      expect(Math.sign(jets[0][0].at.x)).toBe(-Math.sign(jets[1][0].at.x))
+      const far = Math.max(...jets.flat().map(o => Math.abs(o.at.x))); expect(far).toBeGreaterThan(before); before = far
     }
+  })
+  it('shows its front to the eye wherever it is shot, because the back is not drawn', () => {
+    const b = createBreath(), index = b.mesh.geometry.index!, place = b.mesh.geometry.attributes.position, corner = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], face = new THREE.Triangle(), n = V(0, 0, 0)
+    expect((b.mesh.material as THREE.Material).side).toBe(THREE.FrontSide)
+    for (const aimed of [0, 1]) for (let yaw = 0; yaw < 6; yaw += 0.7) for (const pitch of [-1.2, 0, 0.9]) {
+      const turn = new THREE.Euler(pitch, yaw, 0, 'YXZ'), away = speed.clone().applyEuler(turn), muzzle = (aimed ? V(0, -0.05, -0.8) : off.clone()).applyEuler(turn)
+      b.fire(0, eye, away, muzzle, 5, aimed)
+      for (const t of [0.017, 0.1]) {
+        b.frame(t, eye, t, false); let faces = 0
+        for (let i = 0; i < index.count; i += 3) {
+          corner.forEach((c, k) => c.fromBufferAttribute(place, index.getX(i + k))); face.set(corner[0], corner[1], corner[2]); if (face.getArea() < 1e-7) continue
+          // The streak is seen from one side of its line. Aimed, the eye sits all but on that line, and the gun hides it.
+          if (aimed && index.getX(i) < STREAK) continue
+          faces++; expect(face.getNormal(n).dot(corner[0].clone().sub(eye)), `aimed ${aimed} yaw ${yaw} pitch ${pitch} at ${t}, face ${i / 3}`).toBeLessThan(0)
+        }
+        expect(faces).toBeGreaterThanOrEqual(6)
+      }
+    }
+  })
+  it('has no edge and no hole in its pictures', () => {
+    const image = (createBreath().mesh.material as THREE.MeshStandardMaterial).map!.image as { data: Uint8Array; width: number; height: number }, side = image.height, a = (k: number, x: number, y: number) => image.data[(y * image.width + k * side + x) * 4 + 3]
+    expect(image.width).toBe(side * 3)
+    for (const k of [0, 2]) for (let i = 0; i < side; i++) for (const [x, y] of [[i, 0], [i, side - 1], [0, i], [side - 1, i]]) expect(a(k, x, y), `picture ${k} at ${x}, ${y}`).toBeLessThan(26)
+    let least = 255, most = 0
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) if (Math.hypot(x - side / 2, y - side / 2) < side * 0.15) { least = Math.min(least, a(0, x, y)); most = Math.max(most, a(0, x, y)) }
+    expect(most).toBeGreaterThan(120); expect(least).toBeGreaterThan(most * 0.25)
   })
   for (const fps of [25, 60, 144]) it(`leads from the muzzle to the spear and never through the wall it sticks in, at ${fps} frames a second`, () => {
     const ctx = hall(-9), flight = createFlight(ctx, createShot(ctx), { harpoon: () => new THREE.Group(), flare: () => new THREE.Group() })
