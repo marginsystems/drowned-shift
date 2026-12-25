@@ -180,6 +180,16 @@ describe('any order', () => {
     for (const reason of ['owned', 'scrip', 'busy'] as const) { g.bus.emit('buy:refused', { reason, at: at() }); g.run(DT); expect([reason, g.hud.noAge < NO_LIFE, g.hud.noScrip]).toEqual([reason, true, reason === 'scrip']) }
     g.bus.emit('buy:refused', { reason: 'scrip', at: at() }); g.bus.emit('run:start', { seed: 2 }); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE)
   })
+  it('tells what the drowned have learned for as long as slack water lasts, and once as a headline', () => {
+    const g = game(), told = new Set<string>()
+    for (const [n, learned] of (['planks', 'sides', 'low', 'rest'] as const).entries()) {
+      g.rise(10 + n, 5); g.run(DT); expect(g.hud.special + g.hud.specialMore).toBe('')
+      g.rules.phase = 'slack'; g.rules.left = 0; g.bus.emit('tide:clear', { tide: 10 + n, slack: 12, learned }); g.run(DT)
+      expect(g.hud.special).not.toBe(''); expect([g.hud.news, g.hud.newsMore, g.hud.newsAge < 0.1]).toEqual([g.hud.special, g.hud.specialMore, true]); told.add(g.hud.specialMore)
+      g.run(8); expect(g.hud.special).toBe(g.hud.news); expect(g.hud.newsAge).toBeGreaterThan(7)
+    }
+    expect(told.size).toBe(4); g.bus.emit('run:start', { seed: 2 }); g.run(DT); expect(g.hud.special + g.hud.specialMore + g.hud.news).toBe('')
+  })
   it('tells where the crane has gone, and nothing about its other stages', () => {
     const g = game(); for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk'] as const) g.bus.emit('crate', { stage, at: at(9) }); expect(g.hud.news).toBe('')
     g.bus.emit('crate', { stage: 'move', at: at(9) }); expect([g.hud.news, g.hud.newsMore]).toEqual(['The crane rolls on', 'Now at the slipway'])

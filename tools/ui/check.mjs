@@ -84,16 +84,17 @@ const steps = [
     await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       await page.evaluate(() => { window.fake.busy(); window.fake.ctx.weapons.slots[1].mag = 0; window.fake.run(0.6) }); await page.waitForTimeout(700)
-      for (const what of ['news and card', 'help']) {
+      for (const what of ['news and card', 'help', 'something learned']) {
+        if (what === 'something learned') { await page.evaluate(() => { const { fake } = window; fake.run(8); fake.ctx.rules.special = null; fake.clear(12, 'sides'); fake.run(0.6) }); await page.waitForTimeout(500) }
         if (what === 'help') await page.evaluate(() => { window.fake.run(4); const early = document.querySelector('.help.on'); window.fake.ctx.rules.prompt = null; window.fake.run(4); window.early = !!early }).then(() => page.waitForTimeout(400))
-        const over = await page.evaluate(phone => {
-          const parts = ['.plate', '.float', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.help.on', '.prompt.on', '.slot.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
+        const over = await page.evaluate(([phone, what]) => {
+          const parts = ['.plate', '.float', '.special', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.help.on', '.prompt.on', '.slot.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
           for (const [s, r] of parts) { if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) hits.push(s + ' leaves the screen'); if (r.left < 56 && r.top < 56) hits.push(s + ' is in the corner of the arcade') }
           for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [a, p] = parts[i], [b, q] = parts[j]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) hits.push(a + ' lies on ' + b) }
           // One bar at a time, and what somebody buys hangs in the middle of the picture.
-          if (window.early) hits.push('help beside a prompt'); const bar = document.querySelector('.prompt.on, .help.on'); if (!bar) hits.push('neither prompt nor help'); else if (!phone && bar.getBoundingClientRect().top < innerHeight * 0.85) hits.push('a bar over the middle')
+          if (window.early) hits.push('help beside a prompt'); const bar = document.querySelector('.prompt.on, .help.on'); if (!bar && what !== 'something learned') hits.push('neither prompt nor help'); else if (bar && !phone && bar.getBoundingClientRect().top < innerHeight * 0.85) hits.push('a bar over the middle')
           return [...hits, ...(document.querySelector('.help.on') || document.querySelector('.news.on') ? [] : ['neither news nor help'])]
-        }, phone)
+        }, [phone, what])
         same(`${width} by ${height}, ${what}`, over, [])
       }
       await page.close()

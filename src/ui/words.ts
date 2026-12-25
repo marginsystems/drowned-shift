@@ -1,5 +1,5 @@
 // Everything the interface says about things that other parts own by id.
-import type { Best, LastBlow, PerkId, PickupId, SpecialTide, ZoneId } from '../contract.ts'
+import type { Best, Habit, LastBlow, PerkId, PickupId, SpecialTide, ZoneId } from '../contract.ts'
 
 export const TINS: Record<PerkId, { name: string; does: string; lost: string }> = {
   ironbelly: { name: 'Ironbelly', does: 'Twice the health', lost: 'Ironbelly has worn off' },
@@ -20,6 +20,13 @@ export const FIND_ORDER: readonly PickupId[] = ['doublescrip', 'fullcrate', 'dea
 export const SPECIALS: Record<SpecialTide, { name: string; now: string; soon: string }> = {
   fog: { name: 'Fog', now: 'You see less far', soon: 'It comes with the next tide' },
   rush: { name: 'Spring tide', now: 'Fewer, and fast', soon: 'The next one: fewer, and fast' },
+}
+/** What the drowned learn on late tides and keep. Told in the slack water before it first shows. */
+export const HABITS: Record<Habit, { name: string; soon: string }> = {
+  planks: { name: 'They have learned', soon: 'They pull planks off in pairs' },
+  sides: { name: 'From two sides', soon: 'They come in at two ends at once' },
+  low: { name: 'Look down', soon: 'Some crawl in from now on' },
+  rest: { name: 'No rest', soon: 'Slack water is short from now on' },
 }
 
 const PLACES: Record<ZoneId, string> = { packing: 'on the packing floor', cold: 'in the cold store', boiler: 'in the boiler house', slipway: 'on the slipway' }

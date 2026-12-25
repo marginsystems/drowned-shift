@@ -2,8 +2,8 @@
 //
 // Numbers are read from ctx on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts
 // away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
-import type { Ctx, Events, PerkId, PickupId, Prompt } from '../contract.ts'
-import { FINDS, SPECIALS, TINS, type Tale } from './words.ts'
+import type { Ctx, Events, Habit, PerkId, PickupId, Prompt } from '../contract.ts'
+import { FINDS, HABITS, SPECIALS, TINS, type Tale } from './words.ts'
 
 export type MarkKind = 'hit' | 'head' | 'kill'
 export interface Arc { age: number; x: number; z: number; bearing: number; hard: number }
@@ -42,7 +42,7 @@ export function createModel(ctx: Ctx) {
     level: 0,
     /** Seconds until the next tide, null when nobody has said. */
     slack: null as number | null,
-    /** What is special about this tide, or in slack water about the next. Empty when nothing is. */
+    /** What is special about this tide, or in slack water about the next or what they have learned for it. Empty when nothing is. */
     special: '', specialMore: '',
     /** The run is lost, and the simulation goes on for a moment. */
     over: false,
@@ -58,7 +58,7 @@ export function createModel(ctx: Ctx) {
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
   const rows: Row[] = []
   let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
-  let nextGain = 0, version = 0, told = '', planks = 0
+  let nextGain = 0, version = 0, told = '', planks = 0, learned: Habit | null = null
   let result: Result | null = null
 
   function clear() {
@@ -66,7 +66,7 @@ export function createModel(ctx: Ctx) {
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
     rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = planks = 0
-    seenRising = false; begun = ends = null; result = null; told = ''; version++
+    seenRising = false; begun = ends = null; result = null; told = ''; learned = null; version++
   }
   function mark(kind: MarkKind) {
     // One shot can be a hit and a kill: the stronger one stays, whichever comes first.
@@ -94,7 +94,8 @@ export function createModel(ctx: Ctx) {
   bus.on('zombie:die', e => { if (e.by !== 'pickup') mark('kill') })
   bus.on('player:hurt', hurt)
   bus.on('scrip', e => { gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount); if (e.reason === 'board') planks++ })
-  bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack })
+  bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack; learned = e.learned ?? null })
+  bus.on('tide:start', () => { learned = null })
   bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
   bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
   bus.on('buy:refused', e => { hud.noAge = 0; hud.noScrip = e.reason === 'scrip' })
@@ -144,10 +145,10 @@ export function createModel(ctx: Ctx) {
       hud.slack = ends === null ? null : Math.max(0, ends - ctx.now)
       hud.level = hud.slack === null || !slackFor ? 0 : 1 - Math.min(1, hud.slack / slackFor)
     }
-    const special = rules.special ? SPECIALS[rules.special] : undefined
-    hud.special = special ? special.name : ''; hud.specialMore = !special ? '' : hud.rising ? special.now : special.soon
+    const special = rules.special ? SPECIALS[rules.special] : undefined, habit = learned && !special ? HABITS[learned] : undefined
+    hud.special = (special ?? habit)?.name ?? ''; hud.specialMore = (hud.rising ? special?.now : (special ?? habit)?.soon) ?? ''
     // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge.
-    if (hud.specialMore !== told) { told = hud.specialMore; if (special) news(hud.special, told) }
+    if (hud.specialMore !== told) { told = hud.specialMore; if (told) news(hud.special, told) }
     hud.over = result !== null
     const p = hud.down ? null : rules.prompt
     hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
