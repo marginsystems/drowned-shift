@@ -172,6 +172,53 @@ def beard(fit, count=130, length=.17):
         paths.append(hang(fit, hit + n * .002, length * fit.rnd.uniform(.5, 1) * (1.1 - abs(a) * .45), .008, 6, .12, d + Vector((0, -.4, -.6))))
     return tube(fit, paths, lambda t: .0046 * (1 - .9 * t ** 2), 'beard', 3, lambda p: {'jaw': .85, 'head': .15}, .4)
 
+def ribbon(fit, paths, wide, name, weigh, free=False):
+    """Flat strips along paths, seen from both sides. free: only every fourth of them may hang before the face, or nobody sees it. All of them share one strip of the atlas: across it u, from root to tip v."""
+    V = []; F = []; UV = []; G = []; O = []; face = 0; e = fit.eye
+    for path in paths:
+        if free and any(abs(p.x) < .058 and p.y < e.y + .01 and e.z - .1 < p.z < e.z + .03 for p in path):
+            face += 1
+            if face % 4: continue
+        n = len(path); base = len(V); turn = fit.rnd.uniform(-.6, .6)
+        for i, p in enumerate(path):
+            d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); _, m, _, _ = fit.over.find_nearest(p); out = m - d * m.dot(d); out = out.normalized() if out.length > 1e-3 else d.orthogonal().normalized(); side = d.cross(out); a = turn * i / n; side = side * math.cos(a) + out * math.sin(a); t = i / (n - 1); w = wide * (1 - .55 * t)
+            for s in (-1, 1): O.extend((m * .8 + side * s * .35 + Vector((0, 0, .25))).normalized()); V.append(p + side * s * w); UV.append((.03 + .94 * (s * .5 + .5), .03 + .94 * t)); G.append(weigh(p))
+        for i in range(n - 1): a = base + i * 2; F.append((a, a + 1, a + 3, a + 2))
+    o = mesh(name, V, F, UV, G); o['out'] = O; return o
+
+def locks(fit, kind, count=0, length=0, width=0, front=.35, back_only=False):
+    """Hair and beard again for the close version: more and thinner strands, each a ribbon that the atlas splits into threads."""
+    kept = globals()['tube']; got = []
+    def catch(f, paths, thick, name, sides=5, weigh=None, *a, **k): got.append((paths, weigh)); return None
+    globals()['tube'] = catch
+    try: hair(fit, count * 3, length, width, front) if kind == 'hair' else beard(fit, 330, .18)
+    finally: globals()['tube'] = kept
+    def held(p): # Mostly by the head. Tied to the chest further down, as the thick strands are, they break where the one ends and the other begins as soon as it tilts.
+        w = {k: x * .4 for k, x in got[0][1](p).items()}; w['head'] = w.get('head', 0) + .6; return w
+    def round_(q): # twice as many corners, on a curve through the old ones
+        n = len(q); out = []
+        for i in range(n - 1): a, b, c, d = q[max(0, i - 1)], q[i], q[i + 1], q[min(n - 1, i + 2)]; out += [b, (b + c) * .5625 - (a + d) * .0625]
+        return [*out, q[-1]]
+    if kind == 'hair': return ribbon(fit, [round_([Vector(p) for p in q]) for q in got[0][0]], width * .95, 'locks', held, True)
+    return ribbon(fit, got[0][0], .0062, 'locks', got[0][1])
+
+def lower_teeth(teeth, tongue):
+    """The lower row and the tongue go with the jaw."""
+    me = teeth.data; at = list(range(len(me.vertices)))
+    def root(i):
+        while at[i] != i: at[i] = at[at[i]]; i = at[i]
+        return i
+    for e in me.edges: a, b = root(e.vertices[0]), root(e.vertices[1]); at[a] = b
+    sets = {}
+    for v in me.vertices: sets.setdefault(root(v.index), []).append(v.index)
+    # 32 of the pieces are teeth, which come in two rows, and the largest is the gum of both: each corner of it goes with the nearest tooth.
+    gum = max(sets, key=lambda k: len(sets[k])); mid = {k: sum((me.vertices[i].co for i in s), Vector()) / len(s) for k, s in sets.items() if k != gum}; order = sorted(mid, key=lambda k: mid[k].z); below = set(order[:len(order) // 2])
+    assert len(order) == 32 and max(mid[k].z for k in below) < min(mid[k].z for k in order[16:]), 'the rows of teeth cannot be told apart'
+    low = [i for k in below for i in sets[k]] + [i for i in sets[gum] if min(mid, key=lambda k: (mid[k] - me.vertices[i].co).length) in below]; print('[bodies] teeth:', len(low), 'of', len(me.vertices), 'corners go with the jaw', flush=True)
+    for o, ids in ((teeth, low), (tongue, range(len(tongue.data.vertices)))):
+        for g in o.vertex_groups: g.remove(list(ids))
+        (o.vertex_groups.get('jaw') or o.vertex_groups.new(name='jaw')).add(list(ids), 1, 'REPLACE')
+
 def skull(fit, n, up):
     """How wide the head is all round, above a share `up` of its height."""
     J = fit.J; band = J['head'].z + (J['top'].z - J['head'].z) * up; pts = fit.P[(fit.P[:, 2] > band - .02)]; cy = float((pts[:, 1].max() + pts[:, 1].min()) / 2); R = []

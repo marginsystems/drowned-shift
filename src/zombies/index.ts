@@ -1,6 +1,7 @@
 // The drowned: loads their files, runs the simulation and draws it. The mind is in sim.ts, the bones in motion.ts.
+import type * as THREE from 'three'
 import type { Ctx, Zombies } from '../contract.ts'
-import { bodiesFrom } from './files.ts'
+import { bodiesFrom, closeFrom } from './files.ts'
 import { readSheet } from './fine.ts'
 import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
 import { castOf, readClips, readRig, readSet, type ClipFile, type RigFile } from './motion.ts'
@@ -11,27 +12,28 @@ import { View } from './view.ts'
 export function createZombies(ctx: Ctx): Zombies {
   // Until the files are here, and if they never come, the plain ones are used, so that nothing waits for them.
   const plain = plainClips()
-  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null, fine = false
+  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null, fine = false, whole = 0
   return {
     async init() {
-      const sheet = ctx.assets.binary('zombies/detail.webp').then(readSheet); sheet.catch(() => {}) // It comes along with the others, and nobody waits for it.
+      const sheet = ctx.assets.binary('zombies/detail.webp').then(readSheet), close = ctx.assets.gltf('zombies/close.glb'); sheet.catch(() => {}); close.catch(() => {}) // They come along with the others, and nobody waits for them.
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([ctx.assets.json<RigFile>('zombies/rig.json'), ctx.assets.json<ClipFile>('zombies/clips.json'), ctx.assets.binary('zombies/clips.bin'), ctx.assets.gltf('zombies/bodies.glb')])
-        const rig = readRig(rigFile); view = new View(rig, bodiesFrom(scene, rig.bodies.length, rigFile.lods), SLOTS)
+        const rig = readRig(rigFile); view = new View(rig, bodiesFrom(scene, rig.bodies.length, rigFile.lods), SLOTS); whole = rig.bodies.length
         // The captured set, where there is one: its own clips for the parts it plays, and the free ones for the rest.
         const more = await ctx.assets.optional(() => Promise.all([ctx.assets.json<ClipFile>('local/zombies/clips.json'), ctx.assets.binary('local/zombies/clips.bin')]), 'zombies/clips.json')
         const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
-      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
-      const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
-      view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => seen.warm()) // Other lights, other shaders.
+      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS); whole = 0 }
+      const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
+      view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
       void sheet.then(t => { seen.sheet.value.dispose(); seen.sheet.value = t; fine = true }, e => console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e))
+      if (whole) void close.then(({ scene }) => { const list = closeFrom(scene, whole); sharp(list.map(c => c.material)); ctx.world.light(seen.refine(list)) }).catch(e => console.warn('The drowned go without their close version:', e instanceof Error ? e.message : e))
     },
     reset() { sim.reset() },
     step(dt) { sim.step(dt) },
-    frame(_dt, alpha) { if (view) view.fineOn.value = fine && ctx.quality !== 'low' ? 1 : 0; view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
+    frame(_dt, alpha) { if (view) { view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0 } view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
     max: MAX,
     get alive() { return sim.alive }, get list() { return sim.list },
     spawn: (at, o) => sim.spawn(at, o), ray: (o, d, m) => sim.ray(o, d, m), near: (p, d, r, h) => sim.near(p, d, r, h),
