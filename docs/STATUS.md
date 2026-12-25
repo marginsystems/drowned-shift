@@ -16,16 +16,18 @@ It opens a window, takes a few minutes and prints two tables. Put them here, wit
 
 `npm run pilot -- --tides 10 --seeds 1,2,3 --wall 1500` lets a player made of code play ten tides. A blow that would end the run is called off and counted, so that every run gets to the end.
 
-There are two sets of motion for the drowned: the free one that is in a clone, and the one that Margin Systems uploads its game with. With both, all three seeds went through ten tides without an error, and nothing hung. Before the first run the pilot walks to 26 places on the map, and it reached all of them.
+There are two sets of motion for the drowned: the free one that is in a clone, and the one that Margin Systems uploads its game with. With both, all three seeds went through ten tides without an error, and nothing hung. Before the first run the pilot walks to places all over the map, and with both it reached all of them.
 
 | Motion | Seed | Ten tides took | First blow that would have ended it | More such blows |
 | --- | --- | --- | --- | --- |
-| free | 1 | 21 min 37 s | tide 9 | 5 |
-| free | 2 | 21 min 48 s | none | 0 |
-| free | 3 | 22 min 24 s | tide 8 | 11 |
-| uploaded | 1 | 30 min 46 s | tide 5 | 39 |
-| uploaded | 2 | 32 min 24 s | tide 4 | 20 |
-| uploaded | 3 | 33 min 48 s | tide 6 | 22 |
+| free | 1 | 22 min 5 s | none | 0 |
+| free | 2 | 20 min 9 s | tide 9 | 8 |
+| free | 3 | 21 min 6 s | tide 6 | 1 |
+| uploaded | 1 | 24 min 25 s | tide 7 | 8 |
+| uploaded | 2 | 23 min 26 s | tide 10 | 1 |
+| uploaded | 3 | 25 min 47 s | tide 6 | 17 |
+
+On 25 December 2026, at `1880a92`. The uploaded motion used to be much harder for the pilot, up to 33 min 48 s and 39 such blows, because it aimed at a fixed height and shot over heads that hang lower. Now it aims at the head where it is, and the drowned keep the same pace with both sets ([issue 210](https://github.com/marginsystems/drowned-shift/issues/210)). Damage over the three runs: 4,456 with the free one and 5,834 with the uploaded one. In the three runs before these, when the pilot could still shoot at a wall with one of them behind it, it was the other way round: 7,723 and 5,485. So three runs each are too few to say that one is harder.
 
 `npm run monkey` presses everything at random, pauses, starts again and changes the settings in the middle of it all, and looks after each half second whether everything is still in its bounds. Three seeds of ten minutes, and two of a quarter of an hour with `--late`, in which it got to tide 6: nothing wrong.
 
@@ -88,7 +90,6 @@ Pictures on high, most of them at 1440 × 900, taken over the evening and so not
 
 - **Nobody can say that the game is safe for people with photosensitive epilepsy.** The guns are over the limit for flashes in two rooms because the picture jumps and, next to the boiler, because of their light, see [Flashes](#flashes), and what keeps to it was measured in a few places only. The game warns of flashing lights while it loads and in the menu ([issue 233](https://github.com/marginsystems/drowned-shift/issues/233)).
 - **The balance is only calculated.** A simulated decent player gets to tide 13 in the median of 40 runs. The pilot, when it may die (`npm run pilot -- --honest`), gets to tide 9 in the median of 16 in the real game, where the first sprinters come. Both are from an earlier commit, `855f64b`, and not from the table above ([the comparison](../tools/rules/README.md)). Nobody knows yet where a person ends.
-- **With the uploaded motion the pilot dies earlier.** The rules are the same, only the motion of the drowned differs. Over the three runs above it took 12,467 damage with it and 5,686 with the free one, and needed 48 % more time. The agent that made the drowned looked into it with 64 runs, also at an earlier commit, `4952e1b`: about half of that is the pilot, which aims at a fixed height and shoots over heads that hang lower. About one tide of it looks real, and nobody knows why yet ([issue 210](https://github.com/marginsystems/drowned-shift/issues/210)).
 - **The slipway with all 24 in it is the heaviest place**: 139 draw calls and 1.17 million triangles on high. If a picture comes late anywhere, look there first.
 - There are six different drowned. When 24 are up, each of them is there about four times.
 - **Loading is long on a slow processor**: twenty seconds and more in this container, most of it for shaders. The loading screen says what it is doing.
