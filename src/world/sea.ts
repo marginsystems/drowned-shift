@@ -19,15 +19,24 @@ vec3 wSkyAt(vec3 d, float blur) {
 }
 `
 
+/** How much air there is in front of the sky, in metres. At a fog tide's thickest one sees 16. */
+const FAR = 15
+
 export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: THREE.Vector3) {
   const group = new THREE.Group(); group.name = 'outside'
   sky.wrapS = THREE.RepeatWrapping; sky.wrapT = THREE.ClampToEdgeWrapping; sky.needsUpdate = true
   const u: Shared = { wSky: { value: sky }, wMoonDir: { value: toMoon }, wFlash: shared.wFlash!, wTime: shared.wTime!, wGrain: shared.wGrain!, wLevel: { value: WATER.calm }, wTide: { value: 0 } }
 
+  // The haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at
+  // the horizon: as much as `FAR` metres of it would, and a third of that straight up. Without a fog tide it is nothing.
+  const haze = { value: 0 }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
-    uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, wHaze: haze }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: true,
     vertexShader: 'varying vec3 vWay; void main() { vWay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: SKY + 'varying vec3 vWay; void main() { gl_FragColor = vec4(wSkyAt(normalize(vWay), 0.0), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    fragmentShader: SKY + `varying vec3 vWay; uniform vec3 fogColor; uniform float fogDensity, wHaze;
+void main() {
+	vec3 d = normalize(vWay); float lies = max(0.0, fogDensity - wHaze) * ${FAR.toFixed(1)} * mix(1.0, 0.33, smoothstep(0.05, 0.8, d.y));
+	gl_FragColor = vec4(mix(fogColor, wSkyAt(d, 0.0), exp(-lies * lies)), 1.0);` + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }))
   dome.frustumCulled = false; dome.renderOrder = -1; group.add(dome)
 
@@ -109,6 +118,6 @@ void main() {
 
   return {
     group,
-    frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide; dome.position.copy(ctx.camera.position) },
+    frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide; dome.position.copy(ctx.camera.position); if (ctx.scene.fog instanceof THREE.FogExp2) haze.value = ctx.scene.fog.density },
   }
 }
