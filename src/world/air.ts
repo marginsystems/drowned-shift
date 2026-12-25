@@ -50,12 +50,18 @@ void main() {
   return m
 }
 
+/** How far from the middle of the wall the light in the air begins. The wall ends at 0.2 m, and the planks on a window lie on it. */
+const CLEAR = 0.26
 /** Moonlight through each window: a slanted box from the opening down to the floor. What is added is the way the look goes through it, so it has no edges. */
 function shafts(shared: Shared): THREE.Mesh {
   const way = new THREE.Vector3(...MOON).normalize(), from: number[] = [], wide: number[] = [], high: number[] = [], strong: number[] = []
   const add = (axis: 'x' | 'z', wall: number, x: number, w: number, y0: number, y1: number, k: number) => {
-    if ((axis === 'x' ? way.z : way.x) * -Math.sign(wall) < 0.2) return // the moon does not get in here
-    from.push(...(axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2])); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y)
+    const inward = (axis === 'x' ? way.z : way.x) * -Math.sign(wall)
+    if (inward < 0.2) return // the moon does not get in here
+    // It begins before the planks. For an eye in the light the far face draws, and where that face lies in the wall the planks would hide all the haze before them.
+    const s = CLEAR / inward
+    const [fx, fy, fz] = axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2]
+    from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y - s)
   }
   for (const w of WINDOWS) if (!w.open) { const x = Math.abs(Math.sin(w.yaw)) < 0.5; add(x ? 'x' : 'z', w.at[x ? 2 : 0], w.at[x ? 0 : 2], w.width, WINDOW.sill, WINDOW.top, 0.007) }
   for (const h of HIGH) add(h.axis, h.wall, h.at, h.w, h.y0, h.y1, 0.012)
