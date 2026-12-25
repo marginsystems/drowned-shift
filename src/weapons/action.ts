@@ -4,7 +4,8 @@
 // step length. And rounds move from the reserve into the gun in exactly one place, so no order of cancelling can lose or double one.
 import type { Gun } from './table.ts'
 
-export interface Slot { id: string; mag: number; reserve: number }
+/** level: how often it has been overhauled, gun: what it does since then, fresh: nobody has looked at the new ring yet. */
+export interface Slot { id: string; mag: number; reserve: number; level?: number; gun?: Gun; fresh?: boolean }
 export type Stage = 'start' | 'out' | 'in' | 'rack' | 'done'
 export interface Hands {
   /** One shot, `late` seconds before the end of this step. */
