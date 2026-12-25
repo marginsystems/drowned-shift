@@ -350,7 +350,7 @@ def main():
     if a.view:
         return views(a, L, sets, bg)
 
-    keep = Path(a.keep or out)
+    keep = Path(a.keep or out); keep.mkdir(parents=True, exist_ok=True)  # now, not after a quarter of an hour of baking
     gs = grids(L)
     centres = np.concatenate([np.stack(np.meshgrid(*[g["low"][i] + (np.arange(g["count"][i]) + 0.5) * g["step"][i] for i in range(3)], indexing="ij"), -1).transpose(1, 2, 0, 3).reshape(-1, 3) for g in gs])  # y, z, x
     axes = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)

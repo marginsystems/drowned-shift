@@ -32,6 +32,17 @@ Metres, Y up, floor at `y = 0`, the gantry at `y = 3.2`. North is `-Z`, the sea 
 | `boiler` | Boiler house | 7.5, gantry at 3.2 |
 | `slipway` | Slipway | 7.5, landing at 3.2 |
 
+Each room has one thing that frightens and one light that rules it. Keep it at one of each.
+
+| Zone | What one sees | The strongest light |
+| --- | --- | --- |
+| `packing` | hooded oilskins on the hooks over the north-east table | the lamp in the west, the moon in the east |
+| `cold` | the one on the racks that is no fish | the tube in the middle |
+| `slipway` | the net in the mouth of the slip, with somebody in it | the sea and the sky outside |
+| `boiler` | the open fire door | the fire |
+
+None of the three is in `ray` or `move`: they hang over a table, inside a rack and above the boom, where nobody walks.
+
 The way round: packing, `freezer-door`, cold store, `boiler-shutter`, boiler house, up the east stairs, over the gantry, `net-gate`, landing, down the stairs, slipway, `dock-shutter`, packing.
 
 ## Doors
