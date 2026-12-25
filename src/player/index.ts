@@ -25,6 +25,8 @@ export interface Body extends Player {
   down: number
   /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
   steady(seconds: number): void
+  /** A kick, as in the contract. The aim then hangs for `hold` seconds and comes back by `rate`. */
+  kick(pitch: number, yaw: number, hold?: number, rate?: number): void
   /** A blow to the eye that turns nothing: the picture jumps closer by this share and tilts by so many radians, and is back within a tenth of a second. */
   punch(closer: number, tilt: number): void
   /** Goes at this speed for so many seconds, for the lunge of the knife. */
@@ -39,7 +41,7 @@ export function createPlayer(ctx: Ctx): Body {
   let ground: Surface = 'concrete', offGround = 0, wantJump = 9, jumped = false, sinceHurt = 99, calm = 0, grace = 0, resting = false
   let crouched = false, crouchBefore = 0, strideBefore = 0, nextStep = 0, lift = 0, liftBefore = 0, dead = 0
   // Aim: where the kick wants the view, and how much of it is on screen.
-  const aim = { pitch: 0, yaw: 0, still: 0 }, shown = { pitch: 0, yaw: 0 }
+  const aim = { pitch: 0, yaw: 0, still: 0, hold: 0.12, rate: 9.5 }, shown = { pitch: 0, yaw: 0 }
   // Only for the eye, never for the aim.
   const dip = new Spring(3.2, 0.62), roll = new Spring(2.6, 0.55), nod = new Spring(3.4, 0.5), tilt = new Spring(7, 0.55), lean = new Spring(2.4, 1)
   const shakes = { amount: 0, left: 0, long: 1, t: 0 }
@@ -92,9 +94,9 @@ export function createPlayer(ctx: Ctx): Body {
     },
 
     // Half of the kick is on screen in the very frame of the shot, the rest follows within three.
-    kick(pitch, yaw) {
+    kick(pitch, yaw, hold = 0.12, rate = 9.5) {
       const k = ctx.settings.shake
-      aim.pitch += pitch * k; aim.yaw += yaw * k; aim.still = 0
+      aim.pitch += pitch * k; aim.yaw += yaw * k; aim.still = 0; aim.hold = hold; aim.rate = rate
       shown.pitch += pitch * k * 0.5; shown.yaw += yaw * k * 0.5
     },
     shake(amount, seconds) {
@@ -147,7 +149,7 @@ export function createPlayer(ctx: Ctx): Body {
   }
   function settleAim(dt: number) {
     aim.still += dt
-    const rate = aim.still < 0.12 ? 1.5 : 9.5
+    const rate = aim.still < aim.hold ? 1.5 : aim.rate
     aim.pitch = ease(aim.pitch, 0, rate, dt); aim.yaw = ease(aim.yaw, 0, rate, dt)
     aim.pitch = Math.min(aim.pitch, T.pitchMax - body.pitch)
   }

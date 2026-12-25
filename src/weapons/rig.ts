@@ -18,6 +18,8 @@ const SLICE = 0.06
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
 export const pose = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Pose => ({ x, y, z, rx, ry, rz })
 
+/** A blow through the arms, as speeds: back (metres a second), up and roll (radians a second). */
+export type Blow = readonly [back: number, up: number, roll: number]
 /** How a gun is carried and how it throws. All lengths in metres from the eye, the gun looking along -z. */
 export interface Hold {
   hip: Pose; run: Pose
@@ -27,6 +29,10 @@ export interface Hold {
   kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
+  /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
+  last: { kick: number; after: number; fall: Blow }
+  /** What the arms feel of a reload when the old one comes out, when the new one goes in, and when it is ready to fire: the strongest. */
+  blows: { out: Blow; in: Blow; ready: Blow }
   /** From the grip to the muzzle. */
   length: number
   /** How wide the light of a shot is, in metres. None: 0. */
@@ -108,6 +114,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
   // How far a burst has pushed it back, 0..1, how much of that is shown, and the seconds since its last shot.
   let ride = 0, pushed = 0, ridden = 9
+  // Seconds until the empty gun falls forward. 0: it does not.
+  let falls = 0
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
   const mover: Frame = {
@@ -131,12 +139,12 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (model === next) return
       if (model) model.root.visible = false
       model = next; settle = true
-      if (next) { ride = pushed = 0; next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
+      if (next) { ride = pushed = falls = 0; next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
     },
     /** A shot. Part of it is there at once, so the frame of the click already shows it. */
-    kick(yaw: number, aimed: number) {
+    kick(yaw: number, aimed: number, last = false) {
       if (!model) return
-      const k = model.hold.kick, soft = lerp(1, 0.7, aimed), rise = lerp(1, k.sights ?? 0.62, aimed)
+      const k = model.hold.kick, hard = last ? model.hold.last.kick : 1, soft = lerp(1, 0.7, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       const z = k.back * 0.65 * soft, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * soft
@@ -144,12 +152,13 @@ export function createRig(ctx: Ctx, body: () => Body) {
       twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 5.2 * side.hz * soft
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       arm.position.z += ahead(back) - was.back; arm.rotation.x += ahead(climb) - was.climb; arm.rotation.y += ahead(side) - was.side; arm.rotation.z += ahead(twist) - was.twist
-      ride += (1 - ride) * model.hold.ride.take; ridden = 0
+      ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
       glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
-    jolt(z: number, up: number, roll = 0) { back.v += z; climb.v += up; twist.v += roll },
-    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = 0; ridden = 9; glare.clear() },
+    jolt([z, up, roll]: Blow, share = 1) { back.v += z * share; climb.v += up * share; twist.v += roll * share },
+    strike(at: keyof Hold['blows']) { if (model) this.jolt(model.hold.blows[at]) },
+    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; glare.clear() },
 
     /**
      * @param aimed 0..1 @param low 0..1 how far it is put away
@@ -181,6 +190,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       swayX.step(dt, clamp(turned.yaw / step * 0.011, -0.055, 0.055)); swayY.step(dt, clamp(turned.pitch / step * 0.011, -0.045, 0.045))
       turned.yaw = turned.pitch = 0
       fall.step(dt, b.grounded ? 0 : clamp(b.velocity.y * 0.0065, -0.045, 0.03))
+      if (falls > 0 && (falls -= dt) <= 0) { falls = 0; ridden = 9; this.jolt(h.last.fall, lerp(1, 0.45, aimed)) }
       back.step(dt); climb.step(dt); twist.step(dt); side.step(dt)
       // Held back for as long as the finger stays on it, then let forward again.
       ridden += dt; if (ridden > now.interval * 1.35) ride = ease(ride, 0, 9, dt)
