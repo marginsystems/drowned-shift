@@ -124,7 +124,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
       if (misty) breath.frame(now, ctx.camera.position, misty.live === 'flying' ? Math.max(0, misty.flew - (1 - alpha) / 60) : misty.flew, misty.live !== 'flying')
     },
     /** Out of every picture and built before the first shot. */
-    warm() { for (const id of Object.keys(meshes)) mesh(id).visible = false },
+    warm() { ctx.world.light(breath.mesh); for (const id of Object.keys(meshes)) mesh(id).visible = false },
   }
 }
 export { FAR }
