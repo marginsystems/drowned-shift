@@ -29,22 +29,26 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
 
   it.skipIf(own && !captured)('one stops and listens, quite still, then its face is on you and it comes', () => {
     let times = 0, calm = 0
-    for (let seed = 1; seed <= 6; seed++) {
-      const s = stage({ seed, captured: own, boards: 0, walk: true }), was = new Map<number, { at: number; turn: number }>(), gone = new Map<number, THREE.Vector3>(); let n = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = stage({ seed, captured: own, boards: 0, walk: true }), was = new Map<number, { at: number; turn: number }>(), gone = new Map<number, THREE.Vector3>(); const about = new Set<number>(); let n = 0, over = -99
       for (let i = 0; i < 60 * 60; i++) {
         if (i % 90 === 0 && s.sim.alive < 6) s.spawn(s.world.windows[n++ % 3].id, 'walk', 1e9)
         s.step(); let at = 0
         for (const z of s.sim.list as Drowned[]) {
           let w = was.get(z.id)
-          if (z.hark === 2) { at++; if (!w) { was.set(z.id, w = { at: s.ctx.now, turn: past(s, z).face }); expect(s.sim.alive).toBeGreaterThanOrEqual(LISTEN.up) } expect(z.state).toBe('chase'); const g = gone.get(z.id); if (g && s.ctx.now - w!.at > 0.5) expect(Math.hypot(z.position.x - g.x, z.position.z - g.z) * 60).toBeLessThan(0.25); gone.set(z.id, z.position.clone()) }
+          if (z.hark === 1 && !about.has(z.id)) { // It has not seen you: something is between you, or it faces away.
+            about.add(z.id); s.player.eye(eye); v.set(z.wp[B.head * 3], z.wp[B.head * 3 + 1], z.wp[B.head * 3 + 2]); const far = v.sub(eye).length(), wall = s.world.ray(eye, v.normalize(), far), x = s.player.position.x - z.position.x, w = s.player.position.z - z.position.z, ahead = -(x * Math.sin(z.yaw) + w * Math.cos(z.yaw)) / Math.hypot(x, w)
+            expect(!!wall || Math.acos(ahead) > LISTEN.side - 0.05).toBe(true)
+          } else if (!z.hark) about.delete(z.id)
+          if (z.hark === 2) { at++; if (!w) { was.set(z.id, w = { at: s.ctx.now, turn: past(s, z).face }); expect(s.ctx.now - over).toBeGreaterThan(LISTEN.pause[0]); expect(s.sim.alive).toBeGreaterThanOrEqual(LISTEN.up) } expect(z.state).toBe('chase'); const g = gone.get(z.id); if (g && s.ctx.now - w!.at > 0.5) expect(Math.hypot(z.position.x - g.x, z.position.z - g.z) * 60).toBeLessThan(0.25); gone.set(z.id, z.position.clone()) }
           else if (w) { // It is over: how long it took, and whether it growled before it came.
-            const took = s.ctx.now - w.at; was.delete(z.id); gone.delete(z.id); times++; expect(took).toBeLessThan(LISTEN.still[1] + LISTEN.snap + 0.1); if (z.state === 'chase') { calm++; expect(s.log.some(l => l.name === 'zombie:growl' && (l.e as { id: number }).id === z.id && s.ctx.now - l.t < LISTEN.snap + 0.1)).toBe(true); expect(past(s, z).face).toBeLessThan(0.75) }
+            const took = s.ctx.now - w.at; was.delete(z.id); gone.delete(z.id); over = s.ctx.now; times++; expect(took).toBeLessThan(LISTEN.still[1] + LISTEN.snap + 0.1); if (z.state === 'chase') { calm++; expect(s.log.some(l => l.name === 'zombie:growl' && (l.e as { id: number }).id === z.id && s.ctx.now - l.t < LISTEN.snap + 0.1)).toBe(true); expect(past(s, z).face).toBeLessThan(0.75) }
           }
         }
         expect(at).toBeLessThanOrEqual(1)
       }
     }
-    expect(times).toBeGreaterThan(3); expect(times).toBeLessThan(6 * 5); expect(calm).toBeGreaterThan(times / 2)
+    expect(times).toBeGreaterThan(3); expect(times).toBeLessThan(12 * 5); expect(calm).toBeGreaterThan(times / 2)
   })
 
   it.skipIf(own && !captured)('a hand comes over the sill and lies there before the body follows', () => {
@@ -74,15 +78,15 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
   })
 
   it.skipIf(own && !captured)('you at the window, a board or a shot end that, without a jump', () => {
-    let times = 0
-    for (let seed = 1; seed <= 30 && times < 6; seed++) {
+    let times = 0, shot = 0
+    for (let seed = 1; seed <= 90 && times < 6; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }), w = s.world.windows.find(o => o.sill > 0.6)!; v.copy(w.inside).sub(w.position).setY(0).normalize(); s.player.position.copy(w.inside).addScaledVector(v, 2.4)
       s.spawn(w.id, 'walk', 1e9); const z = s.sim.list[0] as Drowned; for (let i = 0; i < 60 * 25 && z.creep < 1; i++) s.step(); if (z.creep < 1) continue
-      const how = times++ % 3; if (how === 0) s.player.position.copy(w.position).addScaledVector(v, 0.9); else if (how === 1) s.boards.set(w.id, 1); else { z.health = 1; const h = (z.palm ? B.handR : B.handL) * 3, hit = s.sim.ray(new THREE.Vector3(z.wp[h], z.wp[h + 1] + 1, z.wp[h + 2]), new THREE.Vector3(0, -1, 0), 2).find(o => o.id === z.id); if (!hit) continue; s.sim.damage(hit, 50, { weapon: 'x', dir: v.clone().negate(), push: 3, by: 'gun' }); expect(z.alive).toBe(false) }
-      const last = z.wp.slice(); let jump = 0; for (let i = 0; i < 90 && s.sim.list.includes(z); i++) { s.step(); for (let b = 0; b < 23; b++) jump = Math.max(jump, Math.hypot(z.wp[b * 3] - last[b * 3], z.wp[b * 3 + 1] - last[b * 3 + 1], z.wp[b * 3 + 2] - last[b * 3 + 2])); last.set(z.wp) }
+      const how = times % 3; if (how === 0) s.player.position.copy(w.position).addScaledVector(v, 0.9); else if (how === 1) s.boards.set(w.id, 1); else { z.health = 1; const h = (z.palm ? B.handR : B.handL) * 3, hit = s.sim.ray(new THREE.Vector3(z.wp[h], z.wp[h + 1] + 1, z.wp[h + 2]), new THREE.Vector3(0, -1, 0), 2).find(o => o.id === z.id); if (!hit) continue; shot++; s.sim.damage(hit, 50, { weapon: 'x', dir: v.clone().negate(), push: 3, by: 'gun' }); expect(z.alive).toBe(false) }
+      times++; const last = z.wp.slice(); let jump = 0; for (let i = 0; i < 90 && s.sim.list.includes(z); i++) { s.step(); for (let b = 0; b < 23; b++) jump = Math.max(jump, Math.hypot(z.wp[b * 3] - last[b * 3], z.wp[b * 3 + 1] - last[b * 3 + 1], z.wp[b * 3 + 2] - last[b * 3 + 2])); last.set(z.wp) }
       expect(jump).toBeLessThan(0.3); for (const x of z.wp) expect(Number.isFinite(x)).toBe(true); if (how < 2) { expect(z.creep).toBe(0); expect(z.state).toBe('window'); expect(z.position.y).toBeGreaterThan(w.position.y - 0.02) }
     }
-    expect(times).toBeGreaterThanOrEqual(4)
+    expect(times).toBe(6); expect(shot).toBe(2)
   })
 
   /** A few of them, late enough, and one of those on its feet is thrown down and plays dead. Null when none came to be thrown. */
