@@ -248,7 +248,7 @@ export function createFx(ctx: Ctx): CoreFx {
   }
 
   const fx: CoreFx = {
-    target: frame.target, seen: frame.seen, timeScale: 1,
+    target: frame.target, seen: frame.seen, timeScale: 1, shot: null,
     hitStop(s) { stop = Math.max(stop, s) },
     takeStop() { const s = stop; stop = 0; return s },
     async init() {
@@ -298,7 +298,7 @@ export function createFx(ctx: Ctx): CoreFx {
       if (flames > 0) { const l = lamps[1]!, k = Math.min(1, flames) * (13 + 2 * Math.sin(real * 11) * Math.sin(real * 6.7)); if (l.intensity < k) { l.intensity = k; l.position.copy(flame).y += 0.45 } }
 
       // Slow motion belongs to real time, or it would slow itself down.
-      if (hold > 0) { hold -= dt; fx.timeScale = slow } else fx.timeScale = over ? Math.max(0.3, fx.timeScale - dt * 2) : Math.min(1, fx.timeScale + dt * 2.2)
+      if (!ctx.settings.cinematic) { hold = 0; fx.timeScale = 1 } else if (hold > 0) { hold -= dt; fx.timeScale = slow } else fx.timeScale = over ? Math.max(0.3, fx.timeScale - dt * 2) : Math.min(1, fx.timeScale + dt * 2.2)
 
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))

@@ -14,7 +14,7 @@ describe('what answers an event', () => {
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, at, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -55,6 +55,15 @@ describe('what answers an event', () => {
     r.bus.emit('blast', { at: at(0, 0.6, -5), radius: 3.5, weapon: 'flare' }); r.run(0.05); expect(light()).toBeLessThan(16); expect(r.marks()).toBeGreaterThan(0)
     r.run(2); expect(light()).toBeGreaterThan(2) // The floor still burns, or one walks into it.
     r.run(3); r.settings.fewerFlashes = false; r.bus.emit('weapon:fire', { weapon: 'pump', ...shot }); expect(light()).toBeCloseTo(SHOT.slow)
+  })
+  it('slows down for the end of a tide, Second Wind and the end of a run, but not for who turned that off, and hit stop stays', async () => {
+    const r = await room(), least = (tell: () => void) => { r.fx.reset(); tell(); let low = 1; for (let i = 0; i < 60; i++) { r.fx.frame(STEP, 1); low = Math.min(low, r.fx.timeScale) } return low }
+    const all = [() => r.bus.emit('tide:clear', { tide: 1, slack: 7 }), () => r.bus.emit('player:down', { revives: true }), () => r.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 })]
+    r.settings.cinematic = true; for (const tell of all) expect(least(tell)).toBeLessThan(0.4)
+    r.settings.cinematic = false; for (const tell of all) expect(least(tell)).toBe(1)
+    r.fx.takeStop(); r.fx.hitStop(0.04); expect(r.fx.takeStop()).toBe(0.04); expect(r.fx.shot).toBeNull()
+    // Turned off in the middle of it, it ends with the next frame.
+    r.settings.cinematic = true; r.fx.reset(); all[0]!(); r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBeLessThan(0.4); r.settings.cinematic = false; r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
   })
   it('lights smoke and dust by the room, half a second after the player has come in', async () => {
     const r = await room(), look = (zone: string) => { r.at.zone = zone; r.run(0.5); const { r: red, g, b } = r.smoke; return { bright: red * 0.27 + g * 0.6 + b * 0.13, warm: red / b } }

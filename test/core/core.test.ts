@@ -65,6 +65,18 @@ describe('settings', () => {
   it('flashes as always for who saved before there was a choice, and for nonsense', () => {
     for (const old of ['{"volume":0.5}', '{"fewerFlashes":"yes"}', '{"fewerFlashes":1}']) expect(createSettings(() => store({ 'drowned-shift': old })).fewerFlashes).toBe(false)
   })
+  it('has slow motion and shots from the start, but not for who wants less motion, and a choice goes before both', () => {
+    const cinematic = (held?: string) => createSettings(() => store(held ? { 'drowned-shift': held } : {})).cinematic
+    expect(cinematic()).toBe(true); expect(cinematic('{"cinematic":false}')).toBe(false); expect(cinematic('{"cinematic":"no"}')).toBe(true)
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduced-motion: reduce') }))
+    try {
+      expect(cinematic()).toBe(false); expect(cinematic('{"volume":0.5}')).toBe(false); expect(cinematic('{"cinematic":1}')).toBe(false); expect(cinematic('{"cinematic":true}')).toBe(true)
+      const held = {}, a = createSettings(() => store(held)); a.cinematic = true; a.save(); a.cinematic = false; a.save(); vi.unstubAllGlobals(); expect(createSettings(() => store(held)).cinematic).toBe(false)
+      // Nobody chose: another setting is saved, and later the browser no longer asks for less motion.
+      vi.stubGlobal('matchMedia', () => ({ matches: true })); const other = {}, b = createSettings(() => store(other)); b.volume = 0.2; b.save(); expect(b.cinematic).toBe(false)
+      vi.unstubAllGlobals(); const c = createSettings(() => store(other)); expect([c.volume, c.cinematic]).toEqual([0.2, true])
+    } finally { vi.unstubAllGlobals() }
+  })
   it('keeps numbers inside what the game can use', () => {
     expect(clean({ volume: 9, fov: 5, sensitivity: -1, quality: 'ultra', gore: 'yes', extra: 1 })).toEqual({ ...DEFAULTS, volume: 1, fov: 60, sensitivity: 0.1 })
   })
