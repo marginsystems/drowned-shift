@@ -43,7 +43,7 @@
 .prompt:is(.broke,.no) em{display:inline}.prompt.broke .price,.prompt.broke .price b{color:var(--red)}
 .prompt.no{color:var(--dim)}.prompt.no kbd{opacity:.5}
 .prompt:after{content:"";position:absolute;left:0;bottom:0;height:3px;border-radius:0 0 0 .3em;width:var(--held,0%);background:var(--bone)}
-.prompt .long,.prompt>svg{display:none}.prompt.hold .long{display:inline;padding-left:.35em}
+.prompt .long,#ui .prompt>svg{display:none}.prompt.hold .long{display:inline;padding-left:.35em}
 
 /* The tide staff on the left: a painted gauge, and the sea against it. */
 .staff{--tall:min(15em,42vh);position:absolute;left:var(--left);top:46%;transform:translateY(-50%);width:9em;transition:opacity .4s}
@@ -96,7 +96,8 @@
 
 /* ------------------------------------------------------------ two thumbs */
 /* --t is a length, and --x, --y and --w are numbers: not every browser can divide a length by a length. */
-.touch{--t:clamp(.86px,100vh/440,1.3px);--safe:max(20px,env(safe-area-inset-right));position:fixed;inset:0;display:none;touch-action:none}
+.touch,.thumbs{--t:clamp(.86px,100vh/440,1.3px)}
+.touch{--safe:max(20px,env(safe-area-inset-right));position:fixed;inset:0;display:none;touch-action:none}
 [data-screen=play] .touch.on{display:block}
 .half{position:absolute;top:0;bottom:0;pointer-events:auto;touch-action:none}.half.left{left:0;width:44%}.half.right{left:44%;right:0}
 .stick{position:absolute;left:calc(max(24px,env(safe-area-inset-left)) + 52px);top:auto;bottom:calc(76px - 52px);width:0;height:0}
@@ -108,13 +109,21 @@
 .use{--x:172;--y:56;--w:62;display:none;background:#e6e6dcd9;color:#17304f;border-color:#17304f}.use.on{display:grid}.use.down{background:#fff}
 .halt{top:max(10px,env(safe-area-inset-top));bottom:auto;right:var(--safe);width:44px;height:44px;border-radius:.4em;border:0}.halt svg{width:26px;height:26px}
 /* With thumbs on the glass the numbers go to the top. The first 56 px belong to the arcade's button. */
-.thumbs .body{left:calc(max(12px,env(safe-area-inset-left)) + 54px);top:max(10px,env(safe-area-inset-top));bottom:auto;gap:.45em;flex-direction:column}.thumbs .tin{--one:2.6em}.thumbs .tins{order:3}.thumbs .tins .lid{width:1.7em;height:1.7em}.thumbs .purse{font-size:1.3em}.thumbs .gain.minus{transform:translate(calc(var(--y,0)*1.6em),0)}
+.thumbs .body{left:calc(max(12px,env(safe-area-inset-left)) + 54px);top:max(10px,env(safe-area-inset-top));bottom:auto;gap:.45em;flex-direction:column}.thumbs .tin{--one:2.6em}.thumbs .tins{order:3}.thumbs .tins .lid{width:1.7em;height:1.7em}.thumbs .purse{font-size:1.3em}.thumbs .gain,.thumbs .gain.minus{transform:translate(calc(var(--y,0)*4.2em),0)}
 .thumbs .staff{--tall:min(6.5em,22vh);top:112px;transform:none}.thumbs .special{display:none}
 .thumbs .gun{top:max(10px,env(safe-area-inset-top));bottom:auto;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .gun .name{font-size:1.1em}.thumbs .wheel{font-size:1.9em}.thumbs .other{display:none}.thumbs .spare{padding:0}
-.thumbs .prompt{bottom:max(14px,env(safe-area-inset-bottom));font-size:1em}#ui .thumbs .prompt kbd{display:none}.thumbs .prompt{padding-left:.85em}.thumbs .prompt.hold>svg{display:block;width:1.4em;height:1.4em}.thumbs .prompt.hold .long{padding:0}
+.thumbs .prompt{bottom:max(14px,env(safe-area-inset-bottom));font-size:1em}#ui .thumbs .prompt kbd{display:none}.thumbs .prompt{padding-left:.85em}#ui .thumbs .prompt.hold>svg{display:block;flex:none;width:1.4em;height:1.4em}.thumbs .prompt.hold .long{padding:0}
 .thumbs .finds{top:max(8px,env(safe-area-inset-top))}.thumbs .news{top:26%}.thumbs .news b{font-size:1.5em}
 .thumbs .help{top:46px;bottom:auto;max-width:min(21em,34vw);font-size:1em;line-height:1.35;padding:.4em .7em}
 .thumbs .slot{top:100px;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .slot .card{font-size:.8em}.thumbs .slot .row:not(.last):not(:has(+.last)){display:none}
+/* Held upright: health at the top, the gun under the pause button, then a find, and under it whatever is said, one thing at a time beside the tide staff. The prompt stands above the buttons. */
+@media(orientation:portrait){
+  .touch,.thumbs{--t:clamp(.86px,100vw/390,1.2px)}.use{--x:140;--y:128}
+  .thumbs .gun{top:calc(max(10px,env(safe-area-inset-top)) + 50px);right:var(--right)}.thumbs .staff{top:calc(max(10px,env(safe-area-inset-top)) + 86px)}.thumbs .staff.slack .float span{display:none}
+  .thumbs .finds{top:calc(max(10px,env(safe-area-inset-top)) + 112px);left:auto;right:var(--right);transform:none}.thumbs .slot{display:none}
+  .thumbs :is(.help,.news){top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 6em);right:var(--right);max-width:none;transform:none}.thumbs .news.on~.help{opacity:0}
+  .thumbs .prompt{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 200*var(--t));width:max-content;max-width:calc(100vw - 24px);white-space:normal}.thumbs .prompt :is(.price,em){white-space:nowrap}
+}
 
 /* ------------------------------------------------------------ the time card */
 .card{position:relative;width:15em;padding:.8em .8em .9em;background:var(--manila);color:#3a2a1a;text-shadow:none;clip-path:polygon(0 0,calc(100% - 1.5em) 0,100% 1.5em,100% 100%,0 100%);line-height:1.2}
