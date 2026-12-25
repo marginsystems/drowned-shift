@@ -8,6 +8,8 @@
 # the shaders in bodies_look.py, and is baked to one atlas. Coats, aprons, hats, hair, weed and barnacles are made in
 # bodies_extra.py from the shape of the body itself. The result has no Blender skeleton: only joint positions in rig.json and
 # joint numbers with weights on the vertices, because the game poses them itself.
+# Besides the three levels each body gets a close version for the nearest few (public/zombies/close.glb): head and hands as fine as they
+# were made, with an atlas of their own, a tongue and hair of thin ribbons, and the rest of the body cut off along the same edge.
 #   python3 tools/zombies/bodies.py --sizes   writes only girth and hem from bodies_list.py into rig.json, without a bake
 import bpy, os, sys, json, math, struct, io, gzip, argparse
 import numpy as np
@@ -23,9 +25,11 @@ os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
 from bodies_list import BODIES, BONES, FACE, PARENT, MERGE
 from bodies_look import dress
-from bodies_parts import mark
+from bodies_parts import pieces
 
 LODS = [10000, 3600, 1100]
+ROUND = .0003
+REST, TEETH_TRIS, CLOSE_SIZE = 7500, 1700, 1024 # the close version: triangles of all that is neither head nor hand, of the teeth, and its atlas
 
 def log(*a): print('[bodies]', *a, flush=True)
 
@@ -52,7 +56,7 @@ def make(i):
         if w: TargetService.load_target(human, os.path.join(own, 'targets', t + '.target.gz'), weight=w)
     rig = HumanService.add_builtin_rig(human, 'game_engine')
     parts = [(human, 'skin')]
-    for kind, name, look in spec['wear']:
+    for kind, name, look in [*spec['wear'], ('tongue', 'tongue01', 'tongue')]:
         o = HumanService.add_mhclo_asset(find(kind, name, '.mhclo'), human, asset_type=kind.capitalize(), subdiv_levels=0)
         parts.append((o, look))
     HumanService.set_character_skin(find('skins', spec['skin'], '.mhmat'), human, skin_type='MAKESKIN')
@@ -76,7 +80,7 @@ def make(i):
         o.data = me; o.parent = None; o.matrix_world.identity()
     bpy.data.objects.remove(rig)
     spec = dict(spec, index=i, joints=joints)
-    parts = dress(parts, spec)
+    parts, fine = dress(parts, spec); spec['fine'] = fine
     return parts, joints, spec
 
 def join(parts):
@@ -90,10 +94,11 @@ def join(parts):
     return body
 
 # Strands and shells all use one piece of the atlas, this large in metres.
-SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12)
+SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12, locks=.3)
 
-def atlas(o, spec):
+def atlas(o, spec, close=False):
     me = o.data
+    if close: me.uv_layers.remove(me.uv_layers['atlas'])
     new = me.uv_layers.new(name='atlas'); src = me.uv_layers['src']
     buf = np.empty(len(me.loops) * 2, np.float32); src.data.foreach_get('uv', buf)
     # Texel density by what the player sees close up: the face and hands get more, boots and hair less.
@@ -109,7 +114,7 @@ def atlas(o, spec):
     # One factor per island keeps the islands whole: take the middle value inside each connected UV island.
     import bmesh
     bm = bmesh.new(); bm.from_mesh(me); L = bm.loops.layers.uv['src']; bm.faces.ensure_lookup_table()
-    seen = np.zeros(len(bm.faces), bool); out = uv.copy(); n = 0
+    seen = np.zeros(len(bm.faces), bool); out = uv.copy(); n = 0; heads = []
     for f in bm.faces:
         if seen[f.index]: continue
         stack = [f]; seen[f.index] = True; faces = []
@@ -130,19 +135,28 @@ def atlas(o, spec):
         if name.startswith('skin'): k *= 2.3 if z > hz else 1.2
         elif name.startswith('eyes'): k *= 1.6
         elif name.startswith(('teeth', 'hair', 'boots')): k *= 0.7
+        if close: k *= .5 if name.startswith(('oilskin', 'felt', 'rag', 'rubber', 'cloth', 'canvas', 'cotton', 'twill')) else 1.1 if name.startswith('skin') and z < hz else 1
+        if close and name.startswith('skin') and z > hz: heads.append((sum(g.calc_area() for g in faces), ids, 30 + n * 5))
         out[ids] = uv[ids] * k + 30 + n * 5; n += 1
+    # The inside of the mouth and what lies behind the eyes is in the dark: small, so that the face gets the room.
+    heads.sort(key=lambda h: -h[0])
+    for _, ids, at in heads[1:]: out[ids] = (out[ids] - at) * .35 + at
+    for _, ids, _ in heads[:1]: # Twice as fine at the nose, and coarser towards the back of the head, where nobody looks.
+        nose = out[min(ids, key=lambda l: co[me.loops[l].vertex_index][1])]; d = out[ids] - nose; r = np.linalg.norm(d, axis=1, keepdims=True); out[ids] = nose + d * 2 / (1 + r / r.max())
     bm.free()
     new.data.foreach_set('uv', out.ravel()); me.uv_layers.active = new
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.004, shape_method='CONCAVE', merge_overlap=True)
     bpy.ops.object.mode_set(mode='OBJECT'); log('islands', n)
 
-def bake(o, spec):
+def bake(o, spec, close=False):
+    size = CLOSE_SIZE if close else args.size
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = args.samples; sc.cycles.use_denoising = False
     sc.render.bake.margin = 8; sc.render.bake.use_clear = True
     out = {}
+    for m in o.data.materials: m.node_tree.nodes['MARKS'].outputs[0].default_value = int(close)
     for kind in ('color', 'orm', 'normal'):
-        img = bpy.data.images.new(kind, args.size, args.size, float_buffer=True, is_data=True)
+        img = bpy.data.images.new(kind, size, size, float_buffer=True, is_data=True)
         for m in o.data.materials:
             nt = m.node_tree; n = nt.nodes.get('BAKE') or nt.nodes.new('ShaderNodeTexImage'); n.name = 'BAKE'; n.image = img; nt.nodes.active = n
             surf = nt.nodes['OUT'].inputs['Surface']
@@ -151,7 +165,7 @@ def bake(o, spec):
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
         o.data.uv_layers.active = o.data.uv_layers['atlas']; o.data.uv_layers['atlas'].active_render = True
         bpy.ops.object.bake(type='NORMAL' if kind == 'normal' else 'EMIT')
-        px = np.empty(args.size * args.size * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(args.size, args.size, 4)[::-1, :, :3]
+        px = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(size, size, 4)[::-1, :, :3]
         if kind == 'color': px = np.where(px <= 0.0031308, px * 12.92, 1.055 * np.maximum(px, 1e-9) ** (1 / 2.4) - 0.055)
         out[kind] = (np.clip(px, 0, 1) * 255 + 0.5).astype(np.uint8); bpy.data.images.remove(img)
     return out
@@ -179,19 +193,84 @@ def lod(o, tris):
     if now > tris:
         m = c.modifiers.new('d', 'DECIMATE'); m.ratio = tris / now; m.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier='d')
+    g = arrays(c); bpy.data.objects.remove(c); return g
+
+def arrays(c, keep=None):
+    """What the game needs of a mesh. keep: for each corner whether it takes the normal that was stored with it."""
     me = c.data; W = weights(c)
     n = len(me.loops); uv = np.empty(n * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     vi = np.empty(n, np.int32); me.loops.foreach_get('vertex_index', vi)
     nor = np.array([cn.vector[:] for cn in me.corner_normals], np.float32)
+    if keep is not None: was = np.empty(n * 3, np.float32); me.attributes['was'].data.foreach_get('vector', was); was = was.reshape(-1, 3); ok = keep & (np.linalg.norm(was, axis=1) > .5); nor[ok] = was[ok]
+    mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); slot = np.repeat(mi, 3)
     co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     P = co[vi][:, [0, 2, 1]] * [1, 1, -1]; N = nor[:, [0, 2, 1]] * [1, 1, -1]; UV = np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
     top = np.argsort(-W, 1)[:, :4]; w4 = np.take_along_axis(W, top, 1); w4 /= w4.sum(1, keepdims=True)
     w8 = np.round(w4 * 255).astype(int); w8[:, 0] += 255 - w8.sum(1)
     J = top[vi].astype(np.uint8); J[w8[vi] == 0] = 0; K = w8[vi].astype(np.uint8)
-    key = np.concatenate([np.round(P * 2e4), np.round(N * 60), np.round(UV * 4096)], 1).astype(np.int64)
+    key = np.concatenate([np.round(P * 2e4), np.round(N * 60), np.round(UV * 4096), slot[:, None]], 1).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    bpy.data.objects.remove(c)
-    return dict(P=P[first], N=N[first], UV=UV[first], J=J[first], K=K[first], I=inv.reshape(-1).astype(np.uint32))
+    return dict(S=slot[first].astype(np.uint8), P=P[first], N=N[first], UV=UV[first], J=J[first], K=K[first], I=inv.reshape(-1).astype(np.uint32))
+
+HEAD_BONES = {BONES.index(b) for b in ('head', 'jaw', 'neck_01')}; HAND_BONES = {k for k, b in enumerate(BONES) if b.startswith('hand') or b.split('_')[0] in ('index', 'middle', 'ring', 'pinky', 'thumb')}
+def close(o, spec, out):
+    """Cuts the joined body in two: head and hands as they are, with what sits on them, and the rest, thinned out. Both keep the corners along the cut."""
+    names = [m.name for m in o.data.materials]; whole = ('eyes', 'teeth', 'felt', 'rag', 'specs'); hat = {k for k, p in enumerate(spec['order']) if p in ('hat', 'scalp')}; strands = {k for k, p in enumerate(spec['order']) if p in ('hair', 'beard')}
+    me = o.data; nor = np.array([cn.vector[:] for cn in me.corner_normals], np.float32); a = me.attributes.new('was', 'FLOAT_VECTOR', 'CORNER'); a.data.foreach_set('vector', nor.ravel())
+    W = weights(o); head = W[:, sorted(HEAD_BONES)].sum(1); hand = W[:, sorted(HAND_BONES)].sum(1); here = np.zeros(len(me.polygons), bool); gone = here.copy()
+    for p in me.polygons:
+        k = p.material_index; v = list(p.vertices); gone[p.index] = k in strands
+        here[p.index] = k in hat or names[k].startswith(whole) or names[k].startswith(('skin', 'rubber')) and (head[v].mean() > .5 or hand[v].mean() > .5)
+    def part(keep, name):
+        import bmesh
+        c = o.copy(); c.data = me.copy(); c.name = name; bpy.context.collection.objects.link(c); bm = bmesh.new(); bm.from_mesh(c.data); bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep[f.index]], context='FACES'); bm.to_mesh(c.data); bm.free(); return c
+    def only(c):
+        bpy.ops.object.select_all(action='DESELECT'); c.select_set(True); bpy.context.view_layer.objects.active = c
+    near, far = part(here & ~gone, 'near'), part(~here & ~gone, 'far'); o.hide_render = True
+    # The corners along the cut, and those next to them, stay where they are.
+    def key(co): return tuple(int(round(x * 1e5)) for x in co)
+    edge = {key(v.co) for v in near.data.vertices} & {key(v.co) for v in far.data.vertices}
+    only(far); c = far; t = c.modifiers.new('t', 'TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t'); hold = {v.index for v in c.data.vertices if key(v.co) in edge}
+    for _ in range(2): hold |= {v for e in c.data.edges if e.vertices[0] in hold or e.vertices[1] in hold for v in e.vertices}
+    free = c.vertex_groups.new(name='free'); free.add([v.index for v in c.data.vertices if v.index not in hold], 1, 'REPLACE'); d = c.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, REST / len(c.data.polygons)); d.vertex_group = 'free'; d.vertex_group_factor = 1; d.use_collapse_triangulate = True; bpy.ops.object.modifier_apply(modifier='d')
+    left = {key(v.co) for v in c.data.vertices}; log(spec['name'], 'corners along the cut', len(edge), 'lost', len(edge - left))
+    vi = np.empty(len(c.data.loops), np.int32); c.data.loops.foreach_get('vertex_index', vi); rim = np.array([key(v.co) in edge for v in c.data.vertices]); np.savez(f'{out}_far.npz', **arrays(c, rim[vi]))
+    # Where the mesh is coarse, on the skull and the hats, its outline has corners. An edge that lies more than a third of a millimetre beside the curve through its ends is split, and the new corner put on the curve.
+    import bmesh
+    for _ in range(2):
+        bm = bmesh.new(); bm.from_mesh(near.data); bm.normal_update(); soft = {k for k in range(len(names)) if names[k].startswith(('skin', 'hair', 'rubber', 'oilskin', 'felt'))}; long_ = []
+        for e in bm.edges:
+            if e.is_boundary or not e.is_manifold or key(e.verts[0].co) in edge and key(e.verts[1].co) in edge: continue
+            turn = e.verts[0].normal.angle(e.verts[1].normal, 9)
+            if e.link_faces[0].material_index in soft and turn < 1 and e.calc_length() * turn / 8 > ROUND: long_.append(e)
+        bmesh.ops.subdivide_edges(bm, edges=long_, cuts=1, smooth=1.0, smooth_falloff='LINEAR', use_grid_fill=True); bm.to_mesh(near.data); bm.free(); log(spec['name'], 'split', len(long_), 'edges')
+    # The cap of hair ends in the skin and not above it, or it looks like one that can be taken off.
+    bm = bmesh.new(); bm.from_mesh(near.data); bm.normal_update(); rim = {v for e in bm.edges if e.is_boundary and names[e.link_faces[0].material_index].startswith('hair') for v in e.verts}; ring = {e.other_vert(v) for v in rim for e in v.link_edges} - rim
+    for v in rim: v.co -= v.normal * .008
+    for v in ring: v.co -= v.normal * .002
+    bm.to_mesh(near.data); bm.free()
+    # The teeth are finer than anyone sees.
+    only(near); k = next(i for i, x in enumerate(names) if x.startswith('teeth')); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT'); t = near.modifiers.new('t', 'TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t')
+    teeth = {v for p in near.data.polygons if p.material_index == k for v in p.vertices}; n = sum(p.material_index == k for p in near.data.polygons); g = near.vertex_groups.new(name='teeth'); g.add(sorted(teeth), 1, 'REPLACE')
+    if n > TEETH_TRIS: d = near.modifiers.new('d', 'DECIMATE'); d.ratio = 1 - (n - TEETH_TRIS) / len(near.data.polygons); d.vertex_group = 'teeth'; d.vertex_group_factor = 1; bpy.ops.object.modifier_apply(modifier='d')
+    if spec['fine']:
+        for x, _ in spec['fine']:
+            uv = x.data.uv_layers.active; uv.name = 'src'; x.data.uv_layers.new(name='atlas'); was = x.data.attributes.new('was', 'FLOAT_VECTOR', 'CORNER'); x.hide_render = False
+            if 'out' in x: out_ = np.array(x['out']).reshape(-1, 3)[[l.vertex_index for l in x.data.loops]]; was.data.foreach_set('vector', out_.astype(np.float32).ravel()) # hair is lit like the head it lies on
+        bpy.ops.object.select_all(action='DESELECT')
+        for x, _ in spec['fine']: x.select_set(True)
+        near.select_set(True); bpy.context.view_layer.objects.active = near; bpy.ops.object.join(); only(near); t = near.modifiers.new('t', 'TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t')
+    # Each ribbon is threads with gaps between them, but to the bake it is a board that keeps the light from the face. So they are somewhere else meanwhile.
+    k = next((i for i, m in enumerate(near.data.materials) if m.name.startswith('locks')), -1); hairs = sorted({v for p in near.data.polygons if p.material_index == k for v in p.vertices})
+    atlas(near, spec, True)
+    for v in hairs: near.data.vertices[v].co.x += 50
+    maps = bake(near, spec, True)
+    for v in hairs: near.data.vertices[v].co.x -= 50
+    np.savez(f'{out}_near.npz', **arrays(near, np.ones(len(near.data.loops), bool)))
+    from PIL import Image
+    for q, m in maps.items(): Image.fromarray(m).save(f'{out}_near_{q}.png')
+    order = [*spec['order'], *[p for _, p in spec['fine']]]; json.dump({'order': order, 'slots': [m.name for m in near.data.materials]}, open(f'{out}_near.json', 'w')); count = np.bincount([p.material_index for p in near.data.polygons]); log(spec['name'], 'close', len(near.data.polygons), dict(zip([m.name for m in near.data.materials], count.tolist())), 'rest', len(far.data.polygons))
 
 def draw(o, spec, path):
     """The body from four sides and its face, with the materials as they will be baked."""
@@ -208,13 +287,16 @@ def draw(o, spec, path):
     out.save(path)
 
 def one(i):
-    parts, joints, spec = make(i); o = join(parts); log(spec['name'], 'faces', len(o.data.polygons))
+    parts, joints, spec = make(i)
+    for x, _ in spec['fine']: x.hide_render = True
+    o = join(parts); log(spec['name'], 'faces', len(o.data.polygons))
     if args.preview: draw(o, spec, args.preview); return
     atlas(o, spec); maps = bake(o, spec)
     from PIL import Image
     for k, a in maps.items(): Image.fromarray(a).save(f'{args.work}/{i}_{k}.png')
     for l, t in enumerate(LODS):
         g = lod(o, t); np.savez(f'{args.work}/{i}_{l}.npz', **g); log(spec['name'], 'lod', l, 'triangles', len(g['I']) // 3, 'vertices', len(g['P']))
+    close(o, spec, f'{args.work}/{i}')
     conv = lambda v: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)]
     json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
 
@@ -238,45 +320,61 @@ def upright(m):
             if lost[v] and size[f] > 0: N[v] = F[f] / size[f]
     still = np.linalg.norm(N, axis=1) < .5; N[still] = [0, 1, 0]; log('normals set anew', int(lost.sum()), 'without a face', int(still.sum())); return N
 
-def assemble():
-    from PIL import Image
-    ids = range(len(BODIES)); missing = [i for i in ids if not os.path.exists(f'{args.work}/{i}.json')]
-    if missing: raise SystemExit(f'{args.work} has no body {missing}: make them first with --only ' + ','.join(map(str, missing)))
-    blob = bytearray(); views = []; acc = []; g = {'asset': {'version': '2.0', 'generator': 'drowned-shift tools/zombies/bodies.py'}, 'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}]}
-    def view(b, **k):
-        while len(blob) % 4: blob.append(0)
-        views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(b), **k)); blob.extend(b); return len(views) - 1
-    def accessor(a, ctype, kind, norm=False, target=34962, mm=False):
+class Glb:
+    """A file of meshes that share a few maps, with only what the game reads."""
+    def __init__(s):
+        s.blob = bytearray(); s.views = []; s.acc = []
+        s.g = {'asset': {'version': '2.0', 'generator': 'drowned-shift tools/zombies/bodies.py'}, 'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp'], 'scene': 0, 'scenes': [{'nodes': []}], 'nodes': [], 'meshes': [], 'materials': [], 'textures': [], 'images': [], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}]}
+    def view(s, b, **k):
+        while len(s.blob) % 4: s.blob.append(0)
+        s.views.append(dict(buffer=0, byteOffset=len(s.blob), byteLength=len(b), **k)); s.blob.extend(b); return len(s.views) - 1
+    def accessor(s, a, ctype, kind, norm=False, target=34962, mm=False):
         rows = np.ascontiguousarray(a); size = rows.dtype.itemsize * (rows.shape[1] if rows.ndim > 1 else 1)
         k = {'target': target}
         if target == 34962: k['byteStride'] = size
-        d = dict(bufferView=view(rows.tobytes(), **k), componentType=ctype, count=len(rows), type=kind)
+        d = dict(bufferView=s.view(rows.tobytes(), **k), componentType=ctype, count=len(rows), type=kind)
         if norm: d['normalized'] = True
         if mm: d['min'] = [float(x) for x in rows.min(0)]; d['max'] = [float(x) for x in rows.max(0)]
-        acc.append(d); return len(acc) - 1
-    bodies = []
-    for n, i in enumerate(ids):
-        bodies.append({**json.load(open(f'{args.work}/{i}.json')), **sizes(BODIES[i])})
-        tex = []
+        s.acc.append(d); return len(s.acc) - 1
+    def material(s, name, path):
+        from PIL import Image
+        g = s.g; tex = []
         for k, q in (('color', 86), ('orm', 80), ('normal', 88)):
-            f = io.BytesIO(); Image.open(f'{args.work}/{i}_{k}.png').save(f, 'WEBP', quality=q, method=6)
-            g['images'].append({'bufferView': view(f.getvalue()), 'mimeType': 'image/webp', 'name': f'{i}_{k}'}); g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); tex.append(len(g['textures']) - 1)
-        g['materials'].append({'name': bodies[-1]['name'], 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex[0]}, 'metallicRoughnessTexture': {'index': tex[1]}, 'metallicFactor': 0}, 'occlusionTexture': {'index': tex[1]}, 'normalTexture': {'index': tex[2]}})
+            f = io.BytesIO(); Image.open(f'{path}_{k}.png').save(f, 'WEBP', quality=q, method=6)
+            g['images'].append({'bufferView': s.view(f.getvalue()), 'mimeType': 'image/webp', 'name': f'{os.path.basename(path)}_{k}'}); g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); tex.append(len(g['textures']) - 1)
+        g['materials'].append({'name': name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex[0]}, 'metallicRoughnessTexture': {'index': tex[1]}, 'metallicFactor': 0}, 'occlusionTexture': {'index': tex[1]}, 'normalTexture': {'index': tex[2]}}); return len(g['materials']) - 1
+    def mesh(s, name, m, material, piece):
+        """piece: which piece of clothing each corner is. A normal needs three bytes and has four, so it goes into the last, and _PART reads the same bytes."""
+        nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127); nn[:, 3] = piece
+        at = {'POSITION': s.accessor(m['P'].astype(np.float32), 5126, 'VEC3', mm=True), 'NORMAL': s.accessor(nn, 5120, 'VEC3', True), 'TEXCOORD_0': s.accessor(np.round(np.clip(m['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True), 'JOINTS_0': s.accessor(m['J'], 5121, 'VEC4'), 'WEIGHTS_0': s.accessor(m['K'], 5121, 'VEC4', True)}
+        s.acc.append({'bufferView': s.acc[at['NORMAL']]['bufferView'], 'componentType': 5120, 'count': len(nn), 'type': 'VEC4'}); at['_PART'] = len(s.acc) - 1
+        ix = s.accessor(m['I'].astype(np.uint16), 5123, 'SCALAR', target=34963); g = s.g; prim = {'attributes': at, 'indices': ix}
+        if material is not None: prim['material'] = material
+        g['meshes'].append({'name': name, 'primitives': [prim]}); g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
+    def save(s, path):
+        g, blob = s.g, s.blob
+        while len(blob) % 4: blob.append(0)
+        g['bufferViews'] = s.views; g['accessors'] = s.acc; g['buffers'] = [{'byteLength': len(blob)}]
+        j = json.dumps({k: v for k, v in g.items() if v != []}, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
+        with open(path, 'wb') as f:
+            f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob))); f.write(struct.pack('<II', len(j), 0x4E4F534A)); f.write(j); f.write(struct.pack('<II', len(blob), 0x004E4942)); f.write(blob)
+        log(os.path.basename(path), round(os.path.getsize(path) / 1e6, 2), 'MB')
+
+def assemble():
+    ids = range(len(BODIES)); missing = [i for i in ids if not os.path.exists(f'{args.work}/{i}.json')]
+    if missing: raise SystemExit(f'{args.work} has no body {missing}: make them first with --only ' + ','.join(map(str, missing)))
+    from PIL import Image
+    os.makedirs(args.out, exist_ok=True); f = Glb(); c = Glb(); bodies = []
+    for n, i in enumerate(ids):
+        W = f'{args.work}/{i}'; bodies.append({**json.load(open(f'{W}.json')), **sizes(BODIES[i])}); name = bodies[-1]['name']; f.material(name, W); slots = json.load(open(f'{W}_near.json'))['slots']; best = None
         for l in range(len(LODS)):
-            m = np.load(f'{args.work}/{i}_{l}.npz')
-            nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127) # a normal needs three bytes and has four: the last is for mark()
-            at = {'POSITION': accessor(m['P'].astype(np.float32), 5126, 'VEC3', mm=True), 'NORMAL': accessor(nn, 5120, 'VEC3', True), 'TEXCOORD_0': accessor(np.round(np.clip(m['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True), 'JOINTS_0': accessor(m['J'], 5121, 'VEC4'), 'WEIGHTS_0': accessor(m['K'], 5121, 'VEC4', True)}
-            ix = accessor(m['I'].astype(np.uint16), 5123, 'SCALAR', target=34963)
-            g['meshes'].append({'name': f'body{n}_{l}', 'primitives': [{'attributes': at, 'indices': ix, 'material': n}]}); g['nodes'].append({'name': f'body{n}_{l}', 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
-    while len(blob) % 4: blob.append(0)
-    g['bufferViews'] = views; g['accessors'] = acc; g['buffers'] = [{'byteLength': len(blob)}]
-    j = json.dumps(g, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
-    os.makedirs(args.out, exist_ok=True)
-    with open(f'{args.out}/bodies.glb', 'wb') as f:
-        f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob))); f.write(struct.pack('<II', len(j), 0x4E4F534A)); f.write(j); f.write(struct.pack('<II', len(blob), 0x004E4942)); f.write(blob)
-    mark(f'{args.out}/bodies.glb')
+            m = np.load(f'{W}_{l}.npz'); q = pieces(name, slots, m, np.asarray(Image.open(f'{W}_color.png').convert('RGB')), best); best = best or (m['P'], q, m['S']); f.mesh(f'body{n}_{l}', m, n, q)
+        near = dict(np.load(f'{W}_near.npz')); far = np.load(f'{W}_far.npz'); I = near['I'].reshape(-1, 3)
+        thin = np.array([x == 'locks' for x in slots])[near['S'][I[:, 0]]]; near['I'] = np.concatenate([I, I[thin][:, ::-1]]).ravel() # a ribbon is seen from both sides
+        c.mesh(f'close{n}_near', near, c.material(name, f'{W}_near'), pieces(name, slots, near, None, best)); c.mesh(f'close{n}_far', far, None, pieces(name, slots, far, None, best))
+        log(name, 'close', len(near['I']) // 3, '+', len(far['I']) // 3, 'triangles,', len(near['P']), '+', len(far['P']), 'corners')
+    f.save(f'{args.out}/bodies.glb'); c.save(f'{args.out}/close.glb')
     json.dump({'bones': BONES, 'parent': [BONES.index(PARENT[b]) if b in PARENT else -1 for b in BONES], 'lods': len(LODS), 'bodies': bodies}, open(f'{args.out}/rig.json', 'w'), separators=(',', ':'))
-    log('bodies.glb', round(os.path.getsize(f'{args.out}/bodies.glb') / 1e6, 2), 'MB', len(ids), 'bodies')
 
 if args.sizes: resize()
 elif not args.assemble:

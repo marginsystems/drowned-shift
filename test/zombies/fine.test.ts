@@ -23,7 +23,7 @@ it('slopes run on over the edge of a tile, layer by layer, and the edges between
 
 it('without the picture it is flat and not looked into, and it is off on low quality', () => {
   const t = plainSheet(); expect([t.image.width, t.image.height, t.image.depth]).toEqual([1, 1, 1]); const index = readFileSync('src/zombies/index.ts', 'utf8')
-  expect(own).toContain('fineOn = { value: 0 }'); expect(index).toContain("fine && ctx.quality !== 'low' ? 1 : 0"); expect(index).toMatch(/void sheet\.then\(t => \{.*fine = true \}, e => console\.warn/); expect(index).not.toMatch(/await (sheet|readSheet)/)
+  expect(own).toContain('fineOn = { value: 0 }'); expect(index).toContain("view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0"); expect(index).toMatch(/void sheet\.then\(t => \{.*fine = true \}, e => console\.warn/); expect(index).not.toMatch(/await (sheet|readSheet)/)
   const all = index.slice(index.indexOf('Promise.all(['), index.indexOf('])', index.indexOf('Promise.all(['))); expect(all).toContain('bodies.glb'); expect(all).not.toContain('detail.webp')
 })
 
