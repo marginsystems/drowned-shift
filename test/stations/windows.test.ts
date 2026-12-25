@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { MAX_BOARDS, STEP } from '../../src/contract.ts'
 import { BOARDS } from '../../src/stations/boards.ts'
+import { mix } from '../../src/stations/build.ts'
 import { createStations, type AllStations } from '../../src/stations/index.ts'
 import { KIND } from '../../src/stations/materials.ts'
 import { createFake, type Fake } from './fake.ts'
@@ -37,6 +38,11 @@ function onWall(id: string, k: number) {
 const WALL = 0.15
 /** How far the farthest point of a plank is out of the wall. */
 const out = (id: string, k: number) => ends(points(id, k).map(q => q[2]))[1] - WALL
+/** How far a plank that is still whole bows, between its two ends. */
+function arch(id: string, k: number) {
+  const p = points(id, k, false), [from, to] = ends(p.map(q => q[0])), at = (x: number) => { let z = 0, n = 0; for (const q of p) if (Math.abs(q[0] - x) < 0.08) { z += q[2]; n++ } return n ? z / n : NaN }
+  let most = 0; for (let u = 0.2; u < 0.9; u += 0.1) { const z = at(mix(from, to, u)); if (z) most = Math.max(most, z - mix(at(from), at(to), u)) } return most
+}
 const claws = (id: string) => fake.ctx.scene.getObjectByName(`boards:${id}`)!.getObjectByName('drowned hands')!
 /** The hands that one sees at a window, in its space. */
 const hands = (id: string) => { const c = claws(id); return c.visible ? ['drowned hand left', 'drowned hand right'].map(n => c.getObjectByName(n)!).filter(h => h.visible) : [] }
@@ -46,12 +52,26 @@ function flying() { const m = fake.ctx.scene.getObjectByName('stations:bits') as
 describe('a plank that breaks', () => {
   it('leaves a jagged stump of 10 to 20 cm on its nails, which counts for nothing and drops after a while', () => {
     start(); come('w2')
-    for (let k = MAX_BOARDS - 1; k >= 0; k--) {
+    for (let k = MAX_BOARDS - 1; k > 0; k--) { // the last one takes its stump along, see below
       run(1.8); fake.tear('w2'); run(1.4, 3)
       expect(stations.boards.nailed('w2')).toBe(k); const s = onWall('w2', k); expect(s.some, `stump ${k}`).toBeGreaterThan(50)
       expect(s.long, `stump ${k}`).toBeGreaterThan(0.1); expect(s.long, `stump ${k}`).toBeLessThan(0.2)
     }
-    fake.list.length = 0; run(5, 5); for (let k = 0; k < MAX_BOARDS; k++) expect(onWall('w2', k).some, `stump ${k}`).toBe(0)
+    fake.list.length = 0; run(5, 5); for (let k = 1; k < MAX_BOARDS; k++) expect(onWall('w2', k).some, `stump ${k}`).toBe(0)
+  })
+  it('gives way at the last plank: that bows and cracks more, comes into the room whichever way it is pulled, and takes along what still hung there', () => {
+    start(); come('w2'); let before = 0
+    for (let k = MAX_BOARDS - 1; k >= 0; k--) {
+      let most = 0; for (let t = 0; t < 1.75; t += STEP) { run(STEP); most = Math.max(most, arch('w2', k)) } if (k) before = Math.max(before, most); else expect(most, 'the last one bows more').toBeGreaterThan(before * 1.5)
+      if (k) { fake.tear('w2'); run(0.1) }
+    }
+    fake.tear('w2'); let near = Infinity, far = 0, high = 0
+    for (let t = 0; t < 2.4; t += STEP) { run(STEP); const p = points('w2', 0); if (t > 0.4) near = Math.min(near, ends(p.map(q => q[2]))[0]); for (const [, y, z] of p) { far = Math.max(far, z); if (z > 1.3) high = Math.max(high, y) } }
+    expect(near, 'all of it is in the room').toBeGreaterThan(0.1); expect(far, 'and does not fly through it').toBeLessThan(3); expect(high, 'or into the eyes of somebody who may stand there').toBeLessThan(1.35)
+    // Nobody pulls, but all of them go in a moment: the first five leave their stumps on the wall, and those come down with the last one.
+    start(); for (let k = MAX_BOARDS - 1; k > 0; k--) { fake.tear('w2'); run(0.1) }
+    for (let k = 1; k < MAX_BOARDS; k++) expect(onWall('w2', k).some, `stump ${k}`).toBeGreaterThan(50)
+    fake.tear('w2'); run(1); for (let k = 0; k < MAX_BOARDS; k++) expect(onWall('w2', k).some, `stump ${k}`).toBe(0)
   })
   it('is never more than rules says, whatever happens and in whatever order, and after a new start nothing is left of it', () => {
     start(); const roll = dice(5)
