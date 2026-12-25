@@ -40,11 +40,18 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)), ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
   const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) => new THREE.ShaderMaterial({ uniforms, defines, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false })
 
+  // A pixel that is not a number must not get past the first look at the scene: the bloom would spread it over the whole picture, and the
+  // eye would keep it for good. min and max give one or the other of two values for it, each renderer its own, so this looks at the bits.
+  // A highlight that is too bright for the picture is infinite and no mistake: it is held to `top` like every other.
+  const SANE = `
+  bool odd(float x){return (floatBitsToUint(x)&0x7fffffffu)>0x7f800000u;}
+  vec3 sane(vec3 c,float top){return odd(c.r)||odd(c.g)||odd(c.b)?vec3(0.):clamp(c,0.,top);}`
+
   // 13 taps, so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels
   // and lets only light through that is brighter than a lit wall.
-  const down = pass({ map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) }, `
+  const down = pass({ map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) }, SANE + `
   uniform sampler2D map;uniform vec2 pixel;uniform float first;
-  vec3 s(float x,float y){return min(texture2D(map,vUv+vec2(x,y)*pixel).rgb,vec3(48.));}
+  vec3 s(float x,float y){return sane(texture2D(map,vUv+vec2(x,y)*pixel).rgb,48.);}
   vec3 lit(vec3 c){float l=max(c.r,max(c.g,c.b));return first>.5?c*smoothstep(.55,2.6,l)/(1.+l*.12):c;}
   void main(){
     vec3 c=lit((s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))*.25)*.5;
@@ -61,17 +68,18 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   // one point, and `seen` follows that point. What the player looks at counts, the gun in the corner hardly does.
   const meter = new THREE.WebGLRenderTarget(64, 64, { ...flat, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true })
   const seen = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...flat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }))
-  const measure = pass({ map: u(scene.texture) }, `
+  const measure = pass({ map: u(scene.texture) }, SANE + `
   uniform sampler2D map;
-  float stops(float x,float y){return log2(clamp(dot(texture2D(map,vUv+vec2(x,y)/256.).rgb,vec3(.27,.6,.13)),.0005,8.));}
+  float stops(float x,float y){return log2(clamp(dot(sane(texture2D(map,vUv+vec2(x,y)/256.).rgb,999.),vec3(.27,.6,.13)),.0005,8.));}
   void main(){
     vec2 p=vUv-.5;float w=exp(-dot(p,p)*5.)*mix(1.,.15,smoothstep(.45,.6,vUv.x)*(1.-smoothstep(.3,.45,vUv.y)));
     gl_FragColor=vec4((stops(-1.,-1.)+stops(1.,-1.)+stops(-1.,1.)+stops(1.,1.))*.25*w,w,0.,1.);
   }`)
-  const adapt = pass({ map: u(meter.texture), last: u<THREE.Texture | null>(null), k: u(1) }, `
+  const adapt = pass({ map: u(meter.texture), last: u<THREE.Texture | null>(null), k: u(1) }, SANE + `
   uniform sampler2D map,last;uniform float k;
   void main(){
     vec2 m=textureLod(map,vec2(.5),6.).rg;float l=m.r/max(m.g,1e-4),was=texture2D(last,vec2(.5)).r;
+    if(odd(was))was=l;
     // Into the light it goes twice as fast as into the dark.
     gl_FragColor=vec4(mix(was,l,l>was?min(1.,k*2.):k),0.,0.,1.);
   }`)
@@ -81,7 +89,7 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     seen: u<THREE.Texture | null>(null),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
-  }, `
+  }, SANE + `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt;uniform vec4 wash;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
   // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
@@ -116,15 +124,15 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     // beside each other as copies and turn windows and tiles into a rainbow.
     if(jolt>.002){
       vec2 off=(q-.5)*jolt*.014;vec3 all=vec3(0.);c=vec3(0.);
-      for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=texture2D(map,q+off*(f*2.-1.)).rgb*w;all+=w;}
+      for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=sane(texture2D(map,q+off*(f*2.-1.)).rgb,999.)*w;all+=w;}
       c/=all;
     }
     else if(blur>.0005){
-      c=vec3(0.);for(int i=0;i<9;i++){float f=float(i);c+=min(texture2D(map,q+vec2(cos(f*2.4)/aspect,sin(f*2.4))*blur*sqrt(f/8.)).rgb,vec3(6.));}
+      c=vec3(0.);for(int i=0;i<9;i++){float f=float(i);c+=sane(texture2D(map,q+vec2(cos(f*2.4)/aspect,sin(f*2.4))*blur*sqrt(f/8.)).rgb,6.);}
       c/=9.;
     }
-    else c=texture2D(map,q).rgb;
-    c=max(c,0.)*dim+texture2D(bloom,q).rgb*.05;
+    else c=sane(texture2D(map,q).rgb,999.);
+    c=c*dim+texture2D(bloom,q).rgb*.05;
     c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
     // Part of the way only: a dark room stays a dark room.
     float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
