@@ -34,6 +34,9 @@ export const POUR: [number, number, number, number][] = [[0, 0, 0, -1.5], [0.26,
 export const POURED: [number, number] = [0.05, 0.5] // how long it lies there
 // hoist: how far it hauls itself up on the ledge at most, lean: how hard it pushes its face into the opening, further, nearer: how much harder and closer when an arm feels its way in
 export const WINDOW = { front: 0.66, gap: 0.58, queue: 0.75, through: 1.55, hoist: 0.8, lean: 0.35, further: 1.2, nearer: 0.16 }
+// Hands on a plank. off: seconds until one has let go. next: how long the body waits for the next plank. tilt: how far a hand leans about the edge, from below (-) and from above, how much it follows the arm, and how it lies by itself. slant: and aslant.
+// stretch: how straight an arm gets before the body comes nearer, and by how much that does at most: ahead, up (down and up on its toes), how far the back bends for a plank that is low, and how far a shoulder goes up for one that is high. fast: the longest way of a hand in one step.
+export const GRIP = { off: 0.2, next: 0.4, tilt: [-1.35, 0.35, 0.8, -0.2] as [number, number, number, number], slant: 0.5, over: 0.05, below: 0.1, back: 0.2, open: 0.12, elbow: [0.1, -0.16] as [number, number], stretch: 0.95, quick: 12, ahead: 0.34, up: [-0.2, 0.16] as [number, number], bow: 0.5, shrug: 0.5, fast: 0.11 }
 /** At which sixth of the window the last, the second last .. the sixth plank hangs: the middle ones come off first. */
 export const PLANKS = [0, 5, 1, 4, 2, 3]
 export const RISE = { under: 1.95, seconds: [2.4, 3.6] as [number, number], stare: [0.3, 1.6] as [number, number] }

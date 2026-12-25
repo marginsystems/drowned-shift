@@ -1,19 +1,20 @@
 // The life of the drowned: rise, window, chase, attack, death. No drawing, no clock, no Math.random: it runs in Node.
 import * as THREE from 'three'
-import type { Ctx, Gait, HitPart, WindowSpot, Zombies, ZombieHit, ZombieView } from '../contract.ts'
+import type { Ctx, Gait, HitPart, Stations, WindowSpot, Zombies, ZombieHit, ZombieView } from '../contract.ts'
 import { STEP } from '../contract.ts'
+import { Clasp, clasp, follow, lean } from './clasp.ts'
 import { choose, start as startDeath, Way, type Case } from './death.ts'
 import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
-import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DEATH, DOWN, FACE, FAN, GAITS, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DEATH, DOWN, FACE, FAN, GAITS, GRIP, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
 import { LOOKS } from './outfits.ts'
 import { type Doing, Face } from './face.ts'
 import { Swings } from './swing.ts'
 import { attend, eyes, luck, prop, rouse } from './scare.ts'
 import { twist, WRONGS } from './wrong.ts'
 
-export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'>
+export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'> & { stations?: Pick<Stations, 'grip'> }
 export const enum Mode { Rise, Approach, Pull, Climb, Chase, Stare, Attack, Stagger, Down, Up, Dying }
 const VIEW = ['outside', 'outside', 'window', 'window', 'chase', 'chase', 'attack', 'stagger', 'stagger', 'stagger', 'dying'] as const
 const WAYS = 48
@@ -35,6 +36,8 @@ export class Drowned implements ZombieView {
   moon = 1
   /** Where the eyes look, in the space of the head: to its left and up, in radians. And the point in the world that the head follows. */
   gaze = new Float32Array(2); see = new Float32Array(3)
+  /** Its hands on a plank. And how high its head is without what the body does for them. */
+  clasp = new Clasp(); brow = 0; holds = false
   face = new Face(); swings = new Swings()
   /** Where it was a step ago and which way it faced, how fast it went and turned: x, z, yaw, and the speeds of those. */
   went = new Float32Array(6)
@@ -244,10 +247,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.spotIx >= 0 && d <= 0.09 && Math.abs(wrap(s.yaw - z.yaw)) < 0.25) { enter(z, Mode.Pull); z.until = 0; z.pulled = -1; z.hoist = 0 }
   }
   function pull(z: Drowned, dt: number) {
-    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; if (z.creep !== 0 && creep(z, w, dt)) return
+    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; z.holds = false; if (z.creep !== 0 && creep(z, w, dt)) return
     stand(z); turnTo(z, s.yaw, dt * 3); z.look = Math.min(1, z.look + dt * 2); const low = haul(z, w, dt); feel(z, w, -dt * 5)
     const in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz, across = Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz), near = in1 > -0.2 && in1 < WINDOW.through && across < s.width / 2 + 0.7 && Math.abs(p.y - s.position.y) < 1.2
     const off = slotX(w, z.spotIx), hx = s.position.x + w.sx * off, hz = s.position.z + w.sz * off
+    if (n === 0 || near) z.clasp.since = Math.max(z.clasp.since, GRIP.next) // no plank after this one: it stands up again, or goes for you
     if (n === 0 && !w.climber && !near) { let first = true; for (const o of w.front) if (o && o !== z && o.mode === Mode.Pull && o.id < z.id) first = false; if (first) { w.climber = z; if (creeps(z, w)) { z.creep = STEP; z.until = between(SILL.hold); z.palm = inside(z, w, B.armR) > inside(z, w, B.armL); z.look = 1 } else enterWindow(z); return } }
     if (near && n < 6) { // Hands through the gap.
       if (z.pulled !== 1) { z.pulled = 1; z.until = z.since + g.windup * 1.2; z.struck = false; growl(z, 'attack') }
@@ -260,9 +264,12 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (n > 0) { // One plank: grip, strain, off.
       if (z.pulled !== 0) { z.pulled = 0; z.since = 0; z.until = g.board / z.quick * (0.85 + ctx.random() * 0.3) }
       const u = z.since / z.until, grip = smooth(u / 0.25), strain = u > 0.3 ? smooth((u - 0.3) / 0.5) : 0, jerk = strain * Math.sin(z.since * 23 + z.seed * 40) * 0.045, slot = PLANKS[n - 1], edge = s.position.y + s.sill + (slot > 3 ? slot * w.pitch - 0.09 : (slot + 1) * w.pitch + 0.065), at = w.deep - 0.015 - strain * 0.035 - jerk * 0.6 // the wrist outside, the fingers over the edge that lies free
+      const held = z.gait === 'crawl' ? null : ctx.stations?.grip?.(z.id) ?? null; z.holds = held !== null
       z.hands = z.gait === 'crawl' ? 1 : grip; z.handX = hx + w.ix * at; z.handY = edge - strain * 0.02; z.handZ = hz + w.iz * at; z.curlL = z.curlR = 0.15 + grip * 0.55 + strain * 0.3
       if (n <= 4 && u < 0.8 && low < 0.12) { // Two are off: one arm comes in and feels for whoever is there.
-        const out = w.deep + 0.12 + 0.34 * smooth(0.5 + 0.5 * Math.sin(z.since * 2.3 + z.seed * 30)), aside = 0.16 * Math.sin(z.since * 1.7 + z.seed * 11); feel(z, w, dt * 7.5); z.palm = z.mirror; z.gropeX = hx + w.ix * out + w.sx * aside; z.gropeZ = hz + w.iz * out + w.sz * aside; z.gropeY = s.position.y + s.sill + 2.65 * w.pitch + 0.07 * Math.sin(z.since * 3.1 + z.seed * 5); if (z.mirror) z.curlR = 0.3 + 0.3 * Math.sin(z.since * 4); else z.curlL = 0.3 + 0.3 * Math.sin(z.since * 4)
+        const out = w.deep + 0.12 + 0.34 * smooth(0.5 + 0.5 * Math.sin(z.since * 2.3 + z.seed * 30)), sway = 0.12 * Math.sin(z.since * 1.7 + z.seed * 11), most = s.width / 2 - 0.12; if (held && Math.abs(held.on[0] - held.on[1]) === 1) z.palm = held.on[1] === 0; else if (z.grope < 0.1) z.palm = ctx.stations?.grip ? (z.id & 1) === 1 : z.mirror // the one that does not hold
+        const aside = Math.max(-most, Math.min(most, off + sway - (z.palm ? 0.3 : -0.3))) // past its face, not before it
+        feel(z, w, dt * 7.5); z.gropeX = s.position.x + w.ix * out + w.sx * aside; z.gropeZ = s.position.z + w.iz * out + w.sz * aside; z.gropeY = s.position.y + s.sill + 3.1 * w.pitch + 0.07 * Math.sin(z.since * 3.1 + z.seed * 5); if (z.palm) z.curlR = 0.3 + 0.3 * Math.sin(z.since * 4); else z.curlL = 0.3 + 0.3 * Math.sin(z.since * 4)
       }
       z.fling[B.spine2 * 3] -= strain * dt * 14; if (u >= 1) { ctx.rules.breakBoard(s.id, point(-w.ix, 0.25, -w.iz)); z.pulled = -1; z.hands = 0.5; z.fling[B.spine1 * 3] -= 3.2; z.fling[B.spine3 * 3 + 1] += (z.seed - 0.5) * 6 }
     } else if (z.gait === 'crawl') { z.hands = 1; z.handX = hx; z.handY = s.position.y + s.sill + 0.04; z.handZ = hz } // it holds on to the sill, or its arms would lie in the wall
@@ -273,7 +280,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** It hauls itself up on the ledge until its eyes are in the gap the first plank leaves, and puts its face into the opening. Returns how much is missing. */
   function haul(z: Drowned, w: Win, dt: number) {
     if (z.gait === 'crawl') return 1
-    const s = w.spot, y = ground(w, WINDOW.front), eyes = z.wp[B.head * 3 + 1] + 0.09 * z.size, by = s.position.y + s.sill + w.pitch * (boards(w) === 5 ? 3.55 : 3) - eyes
+    const s = w.spot, y = ground(w, WINDOW.front), eyes = z.brow + 0.09 * z.size, by = s.position.y + s.sill + w.pitch * (boards(w) === 5 ? 3.55 : 3) - eyes
     z.hoist = Math.max(0, Math.min(WINDOW.hoist, z.hoist + Math.max(-0.5, Math.min(0.9, by * 4)) * dt * z.quick)); z.position.y = y + z.hoist
     const lean = WINDOW.lean * (1 - 0.8 * smooth(by * 5)) * Math.min(1, z.since * 1.5 + z.hoist * 4) * (1 + WINDOW.further * z.grope); z.fling[B.spine1 * 3] += lean; z.fling[B.spine2 * 3] += lean; z.fling[B.spine3 * 3 + 1] += (z.mirror ? 0.5 : -0.5) * z.grope; z.fling[B.spine2 * 3 + 2] += Math.sin(ctx.now * 1.1 + z.seed * 40) * 0.12; return by
   }
@@ -518,9 +525,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const wq = z.wq, wp = z.wp, a = z.yaw + Math.PI, s = Math.sin(a), co = Math.cos(a), px = z.position.x, py = z.position.y + z.lift, pz = z.position.z
     if (hung) turnOver(z, z.pitch, z.perch - py)
     if (z.look > 0 && z.alive && !z.fall.on) gaze(z, s, co, dt); else { const k = Math.max(0, 1 - 4 * dt); z.raise *= k; z.across *= k }
+    // What the body does to bring its hands to a plank is only seen. Where it stands and how far it hauls itself up go by the pose without it.
+    const brow = Math.fround(wp[B.head * 3 + 1] + py), W = z.clasp; follow(W, z.holds && z.mode === Mode.Pull && z.alive ? ctx.stations?.grip?.(z.id) ?? null : null, dt); lean(W, wq, wp)
     // World to body axes: undo the place, then the turn.
     // The hands follow what they are to hold, fast but not at once: they let go when a board breaks, they do not vanish from it.
-    const on = z.grip > 0.01 ? Math.min(1, dt * 22) : 1; z.gripX += (z.handX - z.gripX) * on; z.gripY += (z.handY - z.gripY) * on; z.gripZ += (z.handZ - z.gripZ) * on; z.grip += Math.max(-10 * dt, Math.min(10 * dt, z.hands - z.grip))
+    const on = z.grip > 0.01 ? Math.min(1, dt * 22) : 1; z.gripX += (z.handX - z.gripX) * on; z.gripY += (z.handY - z.gripY) * on; z.gripZ += (z.handZ - z.gripZ) * on; z.grip += Math.max(-10 * dt, Math.min(10 * dt, (W.busy ? 0 : z.hands) - z.grip))
     if (z.grip > 0.01) for (let k = 0; k < 2; k++) {
       const side = (k ? -1 : 1) * 0.19, wx = z.gripX - px, wz = z.gripZ - pz, bx = wx * co - wz * s + side * 0.75, bz = wx * s + wz * co, arm = k ? B.armR : B.armL
       reach(z, body, 0, arm, bx, z.gripY - py + (k ? 0.03 : -0.02), bz, z.grip)
@@ -534,6 +543,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.dip > 0.004) for (let k = 0; k < 2; k++) { const f = (k ? B.footR : B.footL) * 3; limb(wq, wp, k ? B.thighR : B.thighL, wp[f], wp[f + 1] + z.dip * z.size, wp[f + 2], 1, 0, 0, 0.1, k ? B.ballR : B.ballL) }
     if (dt > 0) feet(z, z.perched ? 0 : soles, s, co, dt)
     place(wq, wp, px, py, pz, a); if (z.fall.on) fall(z.fall, rig, body, ctx.world, wq, wp, dt, z.alive ? null : ctx.player.position)
+    if (W.since < 9) clasp(W, rig, body, z.size, wq, wp, z.position, s, co, dt)
     if (z.feign !== 2 && z.grabs > 0) z.grabs = Math.max(0, z.grabs - dt * 6)
     if (z.grabs > 0) { if (z.alive) { const e = ctx.player.eye(V); rouse(wq, wp, e.x, e.y, e.z, z.grabs) } const a = z.palm ? B.armR : B.armL; limb(wq, wp, a, z.gropeX, z.gropeY, z.gropeZ, z.grabs, 0, 0.1 * z.grabs, 0, a + 2); fingersOf(z, body, z.palm) }
     if (z.slips > 0) { // The joints of a heap are a little out of place. They slide back as it gets up.
@@ -542,6 +552,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     }
     if (z.alive) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) }
     mouth(z, 1 - z.grabs) // on top of what the fall made of it, and the one that plays dead opens its mouth itself
+    z.brow = W.ahead || W.up || W.bow ? brow : wp[B.head * 3 + 1]
     if (z.snap) z.swings.reset(); trail(z, dt)
     if (z.snap) { z.pq.set(wq); z.pp.set(wp); z.snap = false }
   }
