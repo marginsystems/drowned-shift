@@ -1,8 +1,9 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
 import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
-import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
+import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES } from './layout.ts'
 import { createAir } from './air.ts'
+import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
@@ -205,17 +206,23 @@ export async function createLook(ctx: Ctx): Promise<Look> {
 
   // ---- fog, and which zones can be seen
   const fog = new THREE.FogExp2(0x070c10, 0.012); scene.fog = fog; scene.background = null
-  const HAZE: Record<string, THREE.Color> = { packing: new THREE.Color(0.012, 0.0125, 0.0115), cold: new THREE.Color(0.01, 0.018, 0.025), boiler: new THREE.Color(0.02, 0.0095, 0.0045), slipway: new THREE.Color(0.009, 0.014, 0.017) }
-  const THICK: Record<string, number> = { packing: 0.016, cold: 0.034, boiler: 0.02, slipway: 0.018 }
-  let here = 'packing', tide = 0
+  const eye = createEye(ctx.camera, fog); let tide = 0
   /** Whether one can look through a door: at the net always, and at the others from the moment they are paid for. Stations begins to open
    *  them then, and says so with setDoor only when somebody fits through. From behind, a shut door stands at the far end of its opening,
    *  and the threshold before it belongs to the other room. */
   const through = (id: string, from: string) => { const d = doors.get(id)!; return id === 'net-gate' || d.now > 0.001 || from !== d.zone || !!ctx.rules?.openDoors.has(id) }
+  /** All that goes by where the eye is, and not by the time: the air, the lamps that are live, the sky, what shines back. */
+  let cutTo = false // the shadow maps are of the place before the cut, until the eye has had its picture
+  function place(dt: number, cut: boolean, drawing: boolean) {
+    cutTo ||= cut
+    eye.place(dt, tide, cut, drawing); lamps.frame(dt, eye.zone, cut); sea.follow(eye.at, eye.density)
+    const env = seen.get(eye.zone) ?? seen.get('slipway'); if (env) scene.environment = env.texture
+  }
   const range: [number, number] = [0, 0], sight = createSight(), rooms = [...zones].filter(([k]) => k === 'outside' || ZONES.some(z => z.id === k)), leaves = [...zones].filter(([k]) => k.startsWith('door:'))
-  /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. */
+  /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. Says whether the shadows have to be drawn for it. */
   const inPicture = (zone: string) => zones.get(zone)!.visible
-  function show(camera: THREE.Camera) {
+  function show(camera: THREE.Camera): boolean {
+    if (eye.jumped()) place(0, true, true)
     sight.look(camera, through, camera !== ctx.camera)
     for (const [k, g] of rooms) g.visible = sight.parts.has(k)
     for (const p of pieces) {
@@ -224,8 +231,10 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
-    if (camera === ctx.camera) life.show(inPicture) // the mirror leaves it out
+    if (camera === ctx.camera) life.show(inPicture, eye.zone) // the mirror leaves it out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
+    const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
+    return fresh
   }
 
   return {
@@ -238,13 +247,9 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     frame(dt, alpha) {
       time.value = ctx.now + alpha / 60; wTide.value = tide
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
-      here = zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!) ?? 'outside'
-      lamps.frame(dt, here); flash.value = lamps.flash
+      place(dt, eye.jumped(), false); flash.value = lamps.flash
       for (const [u, z] of lit) u.value = power[z]!
-      const c = HAZE[here] ?? HAZE.slipway!, k = 1 - Math.exp(-dt * 2.5)
-      fog.color.lerp(c, k); fog.density += ((THICK[here] ?? 0.014) * (1 + tide * 0.9) - fog.density) * k
-      const env = seen.get(here) ?? seen.get('slipway'); if (env) scene.environment = env.texture
-      life.frame(alpha, here)
+      life.frame(alpha, eye.zone)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
     reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },

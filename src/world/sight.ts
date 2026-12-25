@@ -1,5 +1,6 @@
 // Which rooms can be in a picture. One looks from room to room through a doorway and out of the building through a window, so what lies
-// behind an opening is drawn only if that opening is in view, and then no more of it than the opening shows.
+// behind an opening is drawn only if that opening is in view, and then no more of it than the opening shows. The same holds for an eye
+// outside, in a shot from the sea: it looks in through the windows on its side of the building.
 import * as THREE from 'three'
 import { BUILDING, DOORS, HIGH, SEABED, SLIP, WALL, WINDOW, WINDOWS, ZONES, zoneOf } from './layout.ts'
 
@@ -7,7 +8,9 @@ import { BUILDING, DOORS, HIGH, SEABED, SLIP, WALL, WINDOW, WINDOWS, ZONES, zone
 export type Part = [number, number, number, number]
 /** x0, y0, z0, x1, y1, z1. */
 export type Box = readonly [number, number, number, number, number, number]
-interface Opening { door: string; from: string; to: string; box: Box }
+interface Opening { door: string; from: string; to: string; box: Box
+  /** For a look in from outside: the axis across the wall, where its outer face stands on it, and which way is out. */
+  face?: readonly [axis: 0 | 2, wall: number, out: number] }
 
 /** Frames stand a little before the wall, and an eye that sways must not come before its room. */
 const LOOSE = 0.25
@@ -18,17 +21,20 @@ for (const d of DOORS) {
   const [x, y, z] = d.at, a = d.w / 2, t = WALL / 2, box = loose(d.axis === 'x' ? [x - a, y, z - t, x + a, y + d.h, z + t] : [x - t, y, z - a, x + t, y + d.h, z + a])
   OPENINGS.push({ door: d.id, from: d.joins[0], to: d.joins[1], box }, { door: d.id, from: d.joins[1], to: d.joins[0], box })
 }
-const out = (from: string, box: Box) => OPENINGS.push({ door: '', from, to: 'outside', box: loose(box) })
+const out = (room: string, b: Box, axis: 0 | 2) => {
+  const low = axis ? BUILDING.z0 : BUILDING.x0, high = axis ? BUILDING.z1 : BUILDING.x1, north = b[axis] - low < high - b[axis + 3]!, box = loose(b)
+  OPENINGS.push({ door: '', from: room, to: 'outside', box }, { door: '', from: 'outside', to: room, box, face: [axis, north ? low : high, north ? -1 : 1] })
+}
 for (const w of WINDOWS) if (!w.open) {
   const [x, , z] = w.at, dx = Math.sin(w.yaw), dz = Math.cos(w.yaw), a = w.width / 2, along = Math.abs(dz) > 0.5 // the wall is behind whoever looks out of it into the room
   const far = along ? z + Math.sign(dz) * WALL : x + Math.sign(dx) * WALL
-  out(w.zone, along ? [x - a, w.sill, Math.min(z, far), x + a, WINDOW.top, Math.max(z, far)] : [Math.min(x, far), w.sill, z - a, Math.max(x, far), WINDOW.top, z + a])
+  out(w.zone, along ? [x - a, w.sill, Math.min(z, far), x + a, WINDOW.top, Math.max(z, far)] : [Math.min(x, far), w.sill, z - a, Math.max(x, far), WINDOW.top, z + a], along ? 2 : 0)
 }
 for (const h of HIGH) {
   const inward = Math.sign((h.axis === 'x' ? BUILDING.z0 + BUILDING.z1 : BUILDING.x0 + BUILDING.x1) / 2 - h.wall), a = h.w / 2, t = WALL / 2, room = h.axis === 'x' ? zoneOf(h.at, h.wall + inward) : zoneOf(h.wall + inward, h.at)
-  out(room!, h.axis === 'x' ? [h.at - a, h.y0, h.wall - t, h.at + a, h.y1, h.wall + t] : [h.wall - t, h.y0, h.at - a, h.wall + t, h.y1, h.at + a])
+  out(room!, h.axis === 'x' ? [h.at - a, h.y0, h.wall - t, h.at + a, h.y1, h.wall + t] : [h.wall - t, h.y0, h.at - a, h.wall + t, h.y1, h.at + a], h.axis === 'x' ? 2 : 0)
 }
-out('slipway', [SLIP.x0, SEABED, BUILDING.z0, SLIP.x1, SLIP.mouth, BUILDING.z0 + WALL])
+out('slipway', [SLIP.x0, SEABED, BUILDING.z0, SLIP.x1, SLIP.mouth, BUILDING.z0 + WALL], 2)
 
 /** The same openings, and the image of each in the floor. A look into a puddle comes through an image on its way down to the floor, or
  *  through the opening itself on its way up from there. */
@@ -63,8 +69,8 @@ export interface Sight { parts: Map<string, Part>;
   range(slices: Slice[], part: Part, into: [number, number]): void
 }
 export function createSight(): Sight {
-  const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ZONES.map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
-  const spare: Part = [0, 0, 0, 0]
+  const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
+  const spare: Part = [0, 0, 0, 0], eye = [0, 0, 0]
   let openings = OPENINGS
   const add = (room: string, p: Part) => {
     const old = parts.get(room), k = kept.get(room)!
@@ -72,16 +78,17 @@ export function createSight(): Sight {
   }
   function go(room: string, within: Part, through: (door: string, from: string) => boolean): void {
     const depth = way.push(room) - 1, part = steps[depth]!
-    for (const o of openings) if (o.from === room && !way.includes(o.to) && (!o.door || through(o.door, room)) && covers(m.elements, o.box, within, part)) { add(o.to, part); if (o.door) go(o.to, part, through) }
+    for (const o of openings) if (o.from === room && !way.includes(o.to) && (!o.face || (eye[o.face[0]]! - o.face[1]) * o.face[2] > 0) && (!o.door || through(o.door, room)) && covers(m.elements, o.box, within, part)) { add(o.to, part); if (o.to !== 'outside') go(o.to, part, through) }
     way.pop()
   }
   return {
     parts,
     look(camera, through, puddle) {
       openings = puddle ? DEEP : OPENINGS
-      const e = camera.matrixWorld.elements, here = e[14]! > BUILDING.z0 ? zoneOf(e[12]!, e[14]!) : null // the ramp goes on out in the sea
+      const e = camera.matrixWorld.elements, x = eye[0] = e[12]!, z = eye[2] = e[14]!, here = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
+      const room = here ?? (x < BUILDING.x0 - LOOSE || x > BUILDING.x1 + LOOSE || z < BUILDING.z0 - LOOSE || z > BUILDING.z1 + LOOSE ? 'outside' : null)
       parts.clear(); m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      if (here) { add(here, ALL); go(here, ALL, through) } else for (const k of kept.keys()) add(k, ALL)
+      if (room) { add(room, ALL); go(room, ALL, through) } else for (const k of kept.keys()) add(k, ALL) // inside a wall
     },
     range(slices, part, into) {
       into[0] = Infinity; into[1] = 0

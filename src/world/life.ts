@@ -16,7 +16,7 @@ export interface Life {
   step(dt: number, tide: number): void
   frame(alpha: number, zone: string): void
   /** Right before a picture: only what hangs in a room that is in it. */
-  show(seen: (zone: string) => boolean): void
+  show(seen: (zone: string) => boolean, zone?: string): void
   reset(): void
 }
 const dice = (n: number) => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; return s - Math.floor(s) }
@@ -287,7 +287,8 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
         middle = Math.max(-0.9, Math.min(0.9, ((w.at[along]! - e[12 + along]!) * OUTSIDE) / Math.max(1.5, off))) // where the look through the middle of the window meets his way
       }
     },
-    show(seen) {
+    show(seen, zone = here) {
+      here = zone
       chain.only(seen); weed.visible = seen('slipway')
       for (const [z, m] of drop) m.visible = z === here && !(on && weed.visible) // while somebody goes past and the slip is in view too, four draw calls are enough
     },

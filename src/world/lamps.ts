@@ -9,7 +9,10 @@ export interface Lamps {
   /** 0..1, lightning over the sea. */
   flash: number
   step(dt: number, tide: number): void
-  frame(dt: number, zone: string): void
+  /** `cut`: the eye has jumped to another place. Then nothing fades, and every shadow map is new. */
+  frame(dt: number, zone: string, cut?: boolean): void
+  /** Has every shadow map drawn anew with the next picture. */
+  renew(): void
   reset(): void
 }
 /** A number that belongs to a moment, the same in every replay. */
@@ -54,6 +57,7 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
   // Low quality has one live lamp and no live moon. What they would add there comes from the probes.
   const grade = () => { live[1]!.light.visible = moon.visible = high() }
   grade(); ctx.bus?.on('quality', grade)
+  const maps = () => high() ? [live[0]!.light, live[1]!.light, moon] : [live[0]!.light]
   let dip = -1
   ctx.bus?.on('tide:start', () => { dip = ctx.now })
   let turn = 0
@@ -79,16 +83,17 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
         flick[i] = p
       })
     },
-    frame(dt, zone) {
+    frame(dt, zone, cut = false) {
       // One shadow map a frame, in turns. Nobody sees a shadow that is a sixtieth of a second late.
-      const maps = high() ? [live[0]!.light, live[1]!.light, moon] : [live[0]!.light]; maps[turn++ % maps.length]!.shadow.needsUpdate = true
+      const list = maps(); list[turn++ % list.length]!.shadow.needsUpdate = true
+      if (cut) self.renew()
       for (let i = 0; i < power.length; i++) power[i] = flick[i] || 1
       // The lamps nearest to the eye are the live ones.
       const e = ctx.camera.matrixWorld.elements, x = e[12]!, y = e[13]!, z = e[14]!
       let best: Lamp | null = null, second: Lamp | null = null, s1 = -1, s2 = -1
       for (const l of good) {
         const d = (l.at[0] - x) ** 2 + (l.at[1] - y) ** 2 + (l.at[2] - z) ** 2
-        const held = live.some(v => v.lamp === l) ? 1.35 : 1, s = (held * l.power * (l.zone === zone ? 1 : 0.15)) / (d + 9)
+        const held = !cut && live.some(v => v.lamp === l) ? 1.35 : 1, s = (held * l.power * (l.zone === zone ? 1 : 0.15)) / (d + 9)
         if (s > s1) { second = best; s2 = s1; best = l; s1 = s } else if (s > s2) { second = l; s2 = s }
       }
       const want = high() ? [best, second] : [best, null]
@@ -96,13 +101,14 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
       for (const v of live) if (!v.next) { const i = want.findIndex(Boolean); if (i >= 0) { v.next = want[i]!; want[i] = null } }
       for (const v of live) {
         if (v.lamp !== v.next) {
-          v.fade = Math.max(0, v.fade - dt * 4)
+          v.fade = cut ? 0 : Math.max(0, v.fade - dt * 4)
           if (v.fade === 0 && v.next) {
             const l = (v.lamp = v.next)
             v.light.position.set(...l.at); v.light.target.position.set(l.at[0] + l.dir[0], l.at[1] + l.dir[1], l.at[2] + l.dir[2])
             v.light.color.setRGB(...l.color); v.light.angle = Math.min(l.cone / 2, 1.12)
+            if (cut) v.fade = 1
           }
-        } else v.fade = Math.min(1, v.fade + dt * 4)
+        } else v.fade = cut ? 1 : Math.min(1, v.fade + dt * 4)
         const i = v.lamp ? ZONES.findIndex(q => q.id === v.lamp!.zone) : 0
         v.light.intensity = v.lamp ? (v.lamp.power / (4 * Math.PI)) * v.fade * power[i]! : 0
       }
@@ -112,7 +118,9 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
         const k = 22 / 1024, gx = Math.round(x / k) * k, gz = Math.round(z / k) * k
         moon.target.position.set(gx, 0, gz); moon.position.copy(moon.target.position).addScaledVector(way, -30)
       }
+      if (cut) group.updateMatrixWorld(true) // the picture is being drawn already
     },
+    renew() { for (const l of maps()) l.shadow.needsUpdate = true },
     reset() { dip = -1; self.flash = 0; flick.fill(1) },
   }
   flick.fill(1)
