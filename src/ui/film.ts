@@ -17,7 +17,8 @@ export function createFilm(ctx: Ctx) {
     frame() {
       const { shot = null } = ctx.fx ?? {}, k = shot?.kind === 'opening' ? shot.k : 1, on = k < TITLE.gone
       place(on && k >= TITLE.place); hour(on && k >= TITLE.hour)
-      if (shot) say(SKIP[ctx.input.device])
+      // Keys to walk with end the opening, but not the shot for the last of a tide: whoever fights taps them all the time.
+      if (shot) say(shot.kind === 'last' && ctx.input.device === 'mouse' ? 'Click to skip' : SKIP[ctx.input.device])
     },
   }
 }

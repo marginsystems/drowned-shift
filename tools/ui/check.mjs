@@ -258,7 +258,7 @@ const steps = [
       const phone = width === 844 || width === 390, name = `a shot at ${width} by ${height}`, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film i span').getBoundingClientRect()
         return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film i span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
-      const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Any key skips', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
+      const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Click to skip', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
       await soon(`before ${name}`, look, plain)
       await page.evaluate(() => { window.fake.shot(); window.fake.run(0.1) }); await soon(name, look, { hud: 0, glass: 0, bars, says, fits: true })
       if (phone) { await page.evaluate(() => { window.fake.fed.length = 0 }); const { x, y, width: w, height: h } = await page.locator('.fire').boundingBox(); await page.touchscreen.tap(x + w / 2, y + h / 2); same(`${name}, a tap still arrives`, await page.evaluate(() => window.fake.fed), [['fire', true], ['fire', false]]) }
@@ -275,6 +275,8 @@ const steps = [
       const titled = async (what, shot, lines) => { await page.evaluate(shot => { window.fake.shot(...shot); window.fake.run(0.02); for (const a of document.querySelector('.film').getAnimations({ subtree: true })) a.finish() }, shot); same(`the title at ${width}, ${what}`, await title(), lines) }
       const place = 'Kelpholm Cannery', hour = 'Night shift, 22:00'
       for (const [kind, k, lines] of [['opening', 0.03, []], ['opening', 0.2, [place]], ['opening', 0.5, [place, hour]], ['opening', 0.63, [place, hour]], ['opening', 0.65, []], ['opening', 0.8, []], ['last', 0.5, []], ['opening', 0.5, [place, hour]]]) await titled(`${kind} at ${k}`, [true, kind, k], lines)
+      if ((await look()).says !== (phone ? 'Tap to skip' : 'Any key skips')) bad.push(`the opening at ${width} says ${(await look()).says}`)
+      same(`the title at ${width}, in the picture after a press`, await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02); return getComputedStyle(document.querySelector('.where b')).visibility }), 'hidden')
       await titled('after a press', [false], []); await titled('as the next opening starts', [true, 'opening', 0], [])
       await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after the openings at ${width}`, look, plain)
       // Bullet time: only what does not matter now steps back, and the card of the end never does.
@@ -336,6 +338,9 @@ const steps = [
 ]
 // node tools/ui/check.mjs [step ...] : all of them, or only those named
 const only = process.argv.slice(2); for (const name of only) if (!steps.some(s => s.name === name)) bad.push(`there is no step ${name}, only ${steps.map(s => s.name).join(', ')}`)
-try { await Promise.all(steps.filter(s => !only.length || only.includes(s.name)).map(s => s().catch(e => bad.push(s.name + ': ' + e.message)))) } finally { await browser.close(); await server.close() }
+// These two play the real game, which draws with the processor here and leaves all other pages two frames a second, so that a short fade is not
+// over after seconds. They come last, one after the other.
+const alone = ['pad', 'real'], run = s => s().catch(e => bad.push(s.name + ': ' + e.message)), all = steps.filter(s => !only.length || only.includes(s.name))
+try { await Promise.all(all.filter(s => !alone.includes(s.name)).map(run)); for (const s of all) if (alone.includes(s.name)) await run(s) } finally { await browser.close(); await server.close() }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1) }
 console.log('ok  the interface shows what is true, starts again clean, works by keys and builds nothing while playing')
