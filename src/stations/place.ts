@@ -11,6 +11,10 @@ export interface Station {
   frame(t: number, dt: number): void
 }
 
+/** The stations have one real light between them, on the crane. While the crane rests it lends it to whoever asks: dim is 1 for as long as that is, the rest is what the light shall be. It goes out before it is somewhere else. */
+export interface Loan { dim: number; power: number; readonly at: THREE.Vector3; readonly color: THREE.Color }
+export const loan = (): Loan => ({ dim: 0, power: 0, at: new THREE.Vector3(), color: new THREE.Color() })
+
 const from = new THREE.Vector3(), dir = new THREE.Vector3()
 /** Unit vector out of the wall, into the room. */
 export const facing = (yaw: number, out = new THREE.Vector3()) => out.set(-Math.sin(yaw), 0, -Math.cos(yaw))

@@ -7,7 +7,7 @@ import type { Bit, Bits } from './bits.ts'
 import { box, clamp, jitter, Kit, lathe, mix, noise, picture, pipe, plate, ribbon, smooth, type V3 } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
-import { anchor, clearance, show, type Station } from './place.ts'
+import { anchor, clearance, show, type Loan, type Station } from './place.ts'
 import { BEAM, createBeams, grade, NET, netOf, parade, TEASE, weedOf, type Grade, sitUp } from './salvage.ts'
 import { hang } from './wall.ts'
 
@@ -164,7 +164,7 @@ function jacks(look: Look): THREE.Object3D {
   }
   return k.mesh(look, 'jacks')
 }
-export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
+export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane | null {
   if (!ctx.world.crates.length) return null
   const { hatch, crate: C } = CRANE, places = ctx.world.crates.map(s => place(ctx, look, s)), root = new THREE.Group(), v = new THREE.Vector3(), w = new THREE.Vector3(), down = new THREE.Vector3(0, -0.4, 0)
   root.name = 'crane'
@@ -206,7 +206,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   let here = places[0], next: Place | null = null, stage: Stage = 'idle', since = 0, long = 0, prize: WeaponId | null = null, face: WeaponId | null = null, bad = false, paid = 0, worth: Grade | null = null, netted = false
   let s = 0, s0 = 0, open = 0, open0 = 0, drive = 0, drive0 = 0, swing = 0, swing0 = 0, turn = 0, tilt = 0, tilt0 = 0, tiltV = 0, vx = 0, drip = 0, stir = 0, wet = 0, handed = false
   /** 0 to 1: the lamp, the light in the crate (a great find gets more), the sea that glows, the shaft of light, how calm the lamp burns, how far the last find has come up, how much of the lamp falls on who sits in the crate. */
-  let lamplit = 1, lamplit0 = 1, glow = 0, glow0 = 0, swell = 0, swell0 = 0, shaft = 0, shaft0 = 0, steady = 0, steady0 = 0, rise = 0, rise0 = 0, him = 0, him0 = 0, near = 0, push = 0, push0 = 0, pushV = 0, grit = 0
+  let lamplit = 1, lamplit0 = 1, glow = 0, glow0 = 0, swell = 0, swell0 = 0, shaft = 0, shaft0 = 0, steady = 0, steady0 = 0, rise = 0, rise0 = 0, him = 0, him0 = 0, near = 0, push = 0, push0 = 0, pushV = 0, grit = 0, lent = 0, lent0 = 0
   const to = (x: number, goal: number, most: number) => x < goal ? Math.min(goal, x + most) : Math.max(goal, x - most)
   const railX = (k: number, p: Place) => k <= 0 ? hatch.x : mix(hatch.x, p.ends[0] - 0.7, k ** 1.5)
   function settle(p: Place) {
@@ -234,10 +234,11 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
     get grade() { return stage === 'offer' ? worth : null }, get netted() { return net.visible }, get lamp() { return lamplit }, get glow() { return glow },
     reset() {
       stage = 'idle'; since = 0; next = null; prize = worth = null; bad = netted = false; s = s0 = open = open0 = drive = drive0 = swing = swing0 = turn = tilt = tilt0 = tiltV = vx = stir = wet = 0; appear(null); one.visible = net.visible = false; settle(places[0])
-      lamplit = lamplit0 = 1; glow = glow0 = swell = swell0 = shaft = shaft0 = steady = steady0 = rise = rise0 = him = him0 = push = push0 = pushV = 0
+      lamplit = lamplit0 = 1; glow = glow0 = swell = swell0 = shaft = shaft0 = steady = steady0 = rise = rise0 = him = him0 = push = push0 = pushV = lent = lent0 = 0
     },
     step(dt) {
-      const was0 = since; since += dt; s0 = s; open0 = open; drive0 = drive; swing0 = swing; tilt0 = tilt; lamplit0 = lamplit; glow0 = glow; swell0 = swell; shaft0 = shaft; steady0 = steady; rise0 = rise; him0 = him; push0 = push
+      const was0 = since; since += dt; s0 = s; open0 = open; drive0 = drive; swing0 = swing; tilt0 = tilt; lamplit0 = lamplit; glow0 = glow; swell0 = swell; shaft0 = shaft; steady0 = steady; rise0 = rise; him0 = him; push0 = push; lent0 = lent
+      lent = to(lent, s === 0 && !next && stage !== 'lift' ? loan.dim : 0, dt / 0.3)
       const goal = stage === 'lift' || stage === 'roll' || stage === 'offer', was = crateWay(s).x, share = stage === 'roll' ? clamp(since / long) : 0
       // Fast enough for the stage it is in, and faster when rules is already further.
       if (goal) s = Math.min(1, s + dt / (stage === 'lift' ? Math.max(0.8, long * 0.94) : 0.5))
@@ -340,6 +341,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
         const over = smooth(o, 0.4, 0.9); light.position.set(way.x, way.y + mix(C.h * 0.7, C.h + 0.7, over), mix(0, 0.72, over)); light.color.set(worth === 'great' && up > 0 ? 0xffc46a : worth === 'poor' && up > 0 ? 0xc9c2a4 : 0xffd9a0); light.intensity = 6 * warm
       // Its beam falls on whoever sits up in the crate, and more of it than lamps give, or nobody would see who it is.
       } else { const h = smooth(mix(him0, him, a)); light.position.set(mix(x - 0.44, way.x - 0.35, h), mix(here.rail - 0.6, CRANE.cradle.y + C.h + 0.85, h), mix(0.1, 0.7, h)); light.color.set(0xff9a3c).lerp(pale, h); light.intensity = mix(3.2 * beat + calm, 8, h) * lit * seen }
+      const gone = mix(lent0, lent, a); if (gone > 0.5) { root.worldToLocal(light.position.copy(loan.at)); light.color.copy(loan.color); light.intensity = loan.power * smooth(gone, 0.5, 1) } else light.intensity *= 1 - smooth(gone, 0, 0.5)
       P[BEAM.lamp] = mix(0.19, 0.06, mix(him0, him, a)) * calm * lit * seen; beams.at(BEAM.lamp).set(x - 0.44, here.rail - 0.42, 0)
       P[BEAM.seep] = 1.5 * warm * smooth(o, 0.02, 0.25) * (1 - smooth(o, 0.4, 0.75)); beams.at(BEAM.seep).copy(load.position); beams.at(BEAM.shaft).copy(load.position)
       P[BEAM.shaft] = 0.4 * mix(shaft0, shaft, a); beams.tint(BEAM.shaft).set(worth === 'great' ? 0xffb347 : 0xffd9a0)

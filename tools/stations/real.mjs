@@ -25,6 +25,8 @@ for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'fre
 for (const id of ['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg']) more(`near-${id}`, id, [1.15, 0.1, 1.55, 1.36], () => {})
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) for (const [n, t] of [['hangs', 0], ['falls', 0.4], ['tips', 0.85], ['lies', 1.6]]) more(`plate-${id}-${n}`, id, [2, 0.5, 1.6, 1.1], new Function('s', t ? `s.open('${id}'); s.run(${t})` : ''))
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
+// A door opens: five moments from the front, one from behind.
+for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { for (const t of [0.35, 0.8, 1.2, 1.7, 2.4]) more(`opens-${id}-${t}`, id, [id === 'net-gate' ? 2.4 : 3.2, 0.6, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(${t})`)); more(`opens-${id}-behind`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(1.3)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
 more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })
