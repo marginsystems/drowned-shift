@@ -20,8 +20,8 @@ export interface Cue {
   level: number
   /** How many different ones are made. */
   n: number
-  /** At most this many at once, and at least this many seconds apart. */
-  max: number; gap: number
+  /** At most this many at once, and at least this many seconds apart. kin: whoever has the same shares that number of voices, else it is its own name. */
+  max: number; gap: number; kin: string
   /** Drawn again for every play: pitch up or down by this part, level by this many dB. */
   bend: number; vary: number
   /** Metres at which it is as loud as `level`, and how fast it falls beyond that (1 is open air). */
@@ -33,7 +33,7 @@ export interface Cue {
 }
 const BASE = { n: 1, max: 4, gap: 0, bend: .05, vary: 1.2, near: 2, fall: 1, room: .35, rate: 48000, loop: false }
 const cues: Record<string, Cue> = {}
-const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: Partial<Cue> = {}) => { if (cues[name]) throw new Error(`two sounds are called ${name}`); cues[name] = { ...BASE, make, bus, level, ...more } }
+const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: Partial<Cue> = {}) => { if (cues[name]) throw new Error(`two sounds are called ${name}`); cues[name] = { ...BASE, kin: name, make, bus, level, ...more } }
 
 const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -16.5, -19], pump: [-14, -11, -10], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
 export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
@@ -79,6 +79,9 @@ for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', 
 cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
 
 cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })
+// The hands at a plank, and what each heave does to it, see planks.ts.
+cue('plank.hand', 'world', -26.5, d => things.plankHand(d), { n: 6, max: 3, gap: .05, bend: .08, vary: 1.5, near: 2.5, fall: .9, room: .3 })
+for (const k of [0, 1, 2]) cue(`plank.creak.${k}`, 'world', -25.5 + 2.5 * k, d => things.plankCreak(d, k), { n: 5, max: 3, kin: 'plank.creak', gap: .06, bend: .07, vary: 1.2, near: 3, fall: .85, room: .45 })
 cue('board.last', 'world', -13, d => things.lastPlank(d), { n: 3, max: 2, bend: .04, near: 4.5, fall: .75, room: .6 })
 cue('board.fix', 'world', -18, (d, i) => things.hammer(d, i % 6 + 1), { n: 6, max: 2, bend: .02, vary: .6, near: 2.5, room: .5 })
 cue('door.shutter', 'world', -13.5, d => things.shutter(d), { max: 2, near: 5, fall: .8, room: .6 }); cue('door.freezer', 'world', -14, d => things.freezer(d), { max: 2, near: 5, fall: .8, room: .5 }); cue('door.net', 'world', -15, d => things.netGate(d), { max: 2, near: 5, fall: .8, room: .5 })

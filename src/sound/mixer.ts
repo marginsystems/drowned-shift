@@ -16,7 +16,7 @@ const OPEN = 21000, SPOTS = 26, FLATS = 18, SPARE = 8, QUIET = -64
 
 export interface Strip {
   readonly gain: GainNode; readonly low: BiquadFilterNode; readonly pan: PannerNode | null; readonly send: GainNode
-  bus: BusId | null; src: AudioBufferSourceNode | null; name: string; loud: number; from: number; until: number
+  bus: BusId | null; src: AudioBufferSourceNode | null; name: string; kin: string; loud: number; from: number; until: number
   /** When its source starts, and the pitch it has at full speed: 0 once it has been told to stop. */
   starts: number; pitch: number
 }
@@ -64,7 +64,7 @@ export class Mixer {
     const { ac } = this, gain = ac.createGain(), low = ac.createBiquadFilter(), send = ac.createGain(); gain.gain.value = 0; low.type = 'lowpass'; low.frequency.value = OPEN; low.Q.value = .4; send.gain.value = 0
     let pan: PannerNode | null = null; if (placed) { pan = ac.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.maxDistance = 400 }
     gain.connect(low).connect(send).connect(this.room); if (pan) low.connect(pan)
-    return { gain, low, pan, send, bus: null, src: null, name: '', loud: -999, from: 0, until: 0, starts: 0, pitch: 0 }
+    return { gain, low, pan, send, bus: null, src: null, name: '', kin: '', loud: -999, from: 0, until: 0, starts: 0, pitch: 0 }
   }
   get now() { return this.ac.currentTime }
 
@@ -122,14 +122,14 @@ export class Mixer {
     const cue = CUES[name]; if (!cue || !this.bank.get(name)) return null
     const t = this.now, loud = cue.level + more + (at ? fade(cue, this.distance(at)) : 0)
     if (loud < QUIET || t - (this.last.get(name)?.t ?? -99) < cue.gap) { this.dropped++; return null }
-    const s = this.lend(at ? this.spots : this.flats, at ? SPOTS : FLATS, name, cue, loud, t); if (!s) { this.dropped++; return null }
+    const s = this.lend(at ? this.spots : this.flats, at ? SPOTS : FLATS, cue, loud, t); if (!s) { this.dropped++; return null }
     const take = this.take(name)!; this.last.get(name)!.t = t; const k = mine(cue.bus) ? 1 : this.slow, when = t + delay / k, src = this.ac.createBufferSource(), pitch = this.bend(cue) * rate
     if (s.bus !== cue.bus) { const tail = s.pan ?? s.low; if (s.pan) s.pan.disconnect(); else { s.low.disconnect(); s.low.connect(s.send) } tail.connect(this.bus[cue.bus]); s.bus = cue.bus }
     s.gain.gain.cancelScheduledValues(t); s.gain.gain.setValueAtTime(take.gain * db(more + this.vary(cue)), when)
     s.low.frequency.cancelScheduledValues(t); s.low.frequency.setValueAtTime(clamp(cut, 60, OPEN), when); s.send.gain.cancelScheduledValues(t); s.send.gain.setValueAtTime(cue.room, when)
     if (s.pan && at) { s.pan.refDistance = cue.near; s.pan.rolloffFactor = cue.fall; put(s.pan, at.x, at.y, at.z) }
     src.buffer = take.buffer; src.loop = cue.loop; src.playbackRate.value = pitch * k; src.connect(s.gain); src.start(when)
-    s.src = src; s.name = name; s.loud = loud; s.from = t; s.starts = when; s.pitch = pitch; s.until = cue.loop ? Infinity : when + take.buffer.duration / (pitch * k) + .01; this.played++; return s
+    s.src = src; s.name = name; s.kin = cue.kin; s.loud = loud; s.from = t; s.starts = when; s.pitch = pitch; s.until = cue.loop ? Infinity : when + take.buffer.duration / (pitch * k) + .01; this.played++; return s
   }
   /**
    * A free strip. When as many sound as may, the one that matters least makes room, if it matters less than this: it
@@ -137,13 +137,13 @@ export class Mixer {
    * The fade takes 10 ms, less than a frame, so eight may be taken over in one frame. A ninth is left out, on purpose:
    * nobody hears it among the other 44, and the worst scene of dev/sound.ts never gets there.
    */
-  private lend(pool: Strip[], most: number, name: string, cue: Cue, loud: number, t: number): Strip | null {
+  private lend(pool: Strip[], most: number, cue: Cue, loud: number, t: number): Strip | null {
     let same = 0, busy = 0, free: Strip | null = null, least: Strip | null = null, low = Infinity, mine: Strip | null = null, mineLow = Infinity
     for (const s of pool) {
       if (s.until <= t) { free ??= s; continue } if (!s.name) continue; busy++
       // What has nearly ended counts for less.
       const worth = s.until === Infinity ? Infinity : s.loud - 24 * clamp((t - s.from) / (s.until - s.from), 0, 1)
-      if (s.name === name) { same++; if (worth < mineLow) { mineLow = worth; mine = s } } if (worth < low) { low = worth; least = s }
+      if (s.kin === cue.kin) { same++; if (worth < mineLow) { mineLow = worth; mine = s } } if (worth < low) { low = worth; least = s }
     }
     if (!free) return null; const full = same >= cue.max; if (!full && busy < most) return free
     const gone = full ? mine : least; if (!gone || (full ? mineLow : low) > loud) return null

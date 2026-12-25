@@ -14,6 +14,7 @@ import { Mixer, type Place, type Strip } from './mixer.ts'
 import { Feats } from './feats.ts'
 import { Lessons } from './lessons.ts'
 import { Opening } from './opening.ts'
+import { Planks } from './planks.ts'
 import { SHUT, SlowMotion } from './slowmo.ts'
 
 const OPEN = 21000
@@ -131,6 +132,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('zombie:step', e => crowd!.step(e.id, e.gait, e.at, crowd!.wet(e.at), true))
   on('zombie:spawn', e => { there('rise', e.at) })
   on('zombie:swing', e => { there('swing', eyes(e.at, 1.2), e.hit ? 2 : 0) })
+  const planks = new Planks(ctx, there, at => mix?.distance(at) ?? 99)
   on('board:break', e => { if (e.left > 0) there('board.break', e.at, 0, .92 + e.left * .025); else there('board.last', e.at) })
   on('board:fix', (e, m) => { m.play('board.fix', e.at, 0, .9 + e.left * .03) })
   on('door:open', e => { there(/freez|cold/i.test(e.door) ? 'door.freezer' : /net|slip|gate/i.test(e.door) ? 'door.net' : 'door.shutter', eyes(e.at, 1)) })
@@ -164,7 +166,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('tide:clear', (e, m) => { feats?.tide(); tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0; if (e.learned && !e.next) lessons!.tell(e.learned, Math.min(4.2, e.slack * .3), look) })
   on('run:over', (_, m) => { lessons?.reset(); m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
+  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
 
   /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
   const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)
@@ -202,7 +204,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)
-      if (mix) crane.step(dt)
+      if (mix) { crane.step(dt); planks.step(dt) }
       // The last three seconds of slack water: the sea draws back, the building listens, and then the horn.
       if (left > 0 && (left -= dt) < 3.2 && air) air.hushTo = 1
     },

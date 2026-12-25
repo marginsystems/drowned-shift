@@ -62,7 +62,7 @@ describe('the last plank', () => {
     const last = loud(['board.last']); expect(last).toBeGreaterThan(plank + 1); expect(shot('harpoon')).toBeLessThan(plank); for (const id of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'flare']) expect(last, id).toBeLessThan(shot(id))
   })
   it('gives at once, comes down after it, and the wind stands in the window for two seconds', () => {
-    for (let i = 0; i < CUES['board.last'].n; i++) { const { channels: [x], rate } = bake('board.last', i), power = (a: number, b: number) => { let e = 0; for (let k = a * rate | 0; k < b * rate; k++) e += x[k] * x[k]; return Math.sqrt(e / ((b - a) * rate)) }; let top = 0; x.forEach((s, k) => { if (Math.abs(s) > Math.abs(x[top])) top = k }); expect(top / rate).toBeLessThan(.3); expect(power(.1, .45)).toBeGreaterThan(power(.9, 1.4) * 4); expect(power(1.6, 2)).toBeGreaterThan(power(.1, .45) * .008); expect(power(1.6, 2)).toBeGreaterThan(power(2.75, 2.8) * 1.5) }
+    for (let i = 0; i < CUES['board.last'].n; i++) { const { channels: [x], rate } = bake('board.last', i), power = (a: number, b: number) => { let e = 0; for (let k = a * rate | 0; k < b * rate; k++) e += x[k] * x[k]; return Math.sqrt(e / ((b - a) * rate)) }; let top = 0; x.forEach((s, k) => { if (Math.abs(s) > Math.abs(x[top])) top = k }); expect(top / rate).toBeLessThan(.3); expect(power(.02, .37)).toBeGreaterThan(power(.9, 1.4) * 4); expect(power(1.6, 2)).toBeGreaterThan(power(.02, .37) * .008); expect(power(1.6, 2)).toBeGreaterThan(power(2.66, 2.71) * 1.5) }
   })
 })
 describe('what they learn', () => {

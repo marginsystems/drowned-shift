@@ -12,17 +12,35 @@ export function creak(d: Dsp, sec: number, from: number, to: number, body: reado
 }
 const knock = (d: Dsp, size = 1): Wave => d.mix([d.modes(.13, BOARD.map(([f, g, t]) => [f / size, g, t] as Mode), .07), 1], [d.env(d.band(d.white(.03), 1700, .7), .0003, .018), .7])
 
-/** A plank comes off: nails squeal, wood tears along the grain, it cracks and clatters down. */
+/** A wet hand takes hold of a plank: the palm lands, and the fingers come down behind it, one after the other. */
+export function plankHand(d: Dsp): Wave {
+  const x = d.buf(.42), tap = (f: number, v: number, t: number) => d.add(x, d.mix([d.modes(.07, [[f, 1, .03], [f * 1.93, .6, .02], [f * 3.4, .35, .012]], .06), 1], [d.env(d.low(d.white(.02), 2600), .0004, .012), .6]), v, t)
+  d.add(x, d.mix([d.env(d.low(d.white(.08), glide(2300, 420, .05)), .001, .055), 1], [d.modes(.12, BOARD, .08), .9], [d.env(d.sine(.1, glide(150, 84, .05)), .002, .07), .5]), .8)
+  let t = d.rand(.03, .045); for (let i = 0; i < 4; i++) { tap(d.hz(340, 620), d.rand(.3, .6), t); t += d.rand(.014, .03) }
+  d.add(x, d.gain(d.bubbles(.3, 40, 700, 3000, .1), t => Math.exp(-t * 9)), .14, .03); return d.seal(x, .0006, .06)
+}
+const SQUEAL: Mode[] = [[1460, 1, .02], [2550, .8, .016], [3900, .5, .012]]
+/** A plank gives under one heave, as long as the heave is. bad 0: it groans along the grain, 1: the nails squeal as they come, 2: it splits. */
+export function plankCreak(d: Dsp, bad: number): Wave {
+  const s = d.rand(.3, .42) + bad * .04, x = d.buf(s + .22), low = d.hz(62, 88) * (1 + bad * .12)
+  d.add(x, creak(d, s, low, low * d.rand(1.5, 1.9), [[240, .8, .06], [505, .9, .045], [890, .5, .03], [1600, .22, .02]], .55), 1)
+  if (bad) d.add(x, creak(d, s * .8, d.hz(300, 440), d.hz(620, 980), SQUEAL, .35), .6 + .15 * bad, d.rand(.02, .06))
+  const many = [3, 7, 18][bad]; for (let i = 0; i < many; i++) d.add(x, d.env(d.band(d.white(.03), d.hz(500, 2600), 1.6), .0004, d.rand(.006, .018)), d.rand(.15, .45) * (1 + bad * .35), s * Math.pow((i + d.r()) / many, .8))
+  // Something inside lets go, but not yet all of it.
+  if (bad > 1) d.add(x, d.drive(knock(d, d.rand(1, 1.3)), 1.4), .75, s * d.rand(.35, .6))
+  return d.seal(x, .004, .08)
+}
+/** A plank comes off: it cracks, wood tears along the grain, the nails squeal out and it clatters down. The heaves before it are plankCreak(). */
 export function plankTear(d: Dsp): Wave {
-  const x = d.buf(1.35), s = d.rand(.2, .34); d.add(x, creak(d, s, d.hz(420, 640), d.hz(900, 1500), [[1460, 1, .02], [2550, .8, .016], [3900, .5, .012]], .3), .4)
-  for (let i = 0; i < 16; i++) d.add(x, d.env(d.band(d.white(.03), d.hz(600, 3200), 1.6), .0004, d.rand(.008, .02)), d.rand(.2, .7), s * Math.pow((i + d.r()) / 16, .6))
+  const x = d.buf(1.15), s = d.rand(.012, .03); d.add(x, creak(d, .16, d.hz(700, 1000), d.hz(1200, 1700), SQUEAL, .3), .3, s)
+  for (let i = 0; i < 16; i++) d.add(x, d.env(d.band(d.white(.03), d.hz(600, 3200), 1.6), .0004, d.rand(.008, .02)), d.rand(.2, .7) * (1 - i / 26), .2 * Math.pow((i + d.r()) / 16, 1.3))
   const snap = d.mix([knock(d, .85), 1.1], [d.env(d.high(d.white(.05), 1200), .0002, .035), .9], [d.env(d.sine(.14, glide(190, 85, .05)), .0008, .1), .9]); d.drive(snap, 1.8); d.add(x, snap, 1, s)
   let t = s + d.rand(.3, .42), v = .6; for (let i = 0; i < 4; i++) { d.add(x, knock(d, d.rand(.9, 1.25)), v, t); t += d.rand(.05, .13); v *= .62 } d.add(x, d.modes(.1, NAIL, .1), .12, t)
   return d.seal(x, .002, .05)
 }
 /** The last plank of a window: all of it gives at once, under more weight than any before. The stumps come down after it, the sea comes over the sill, and the wind stands in the hole. */
 export function lastPlank(d: Dsp): Wave {
-  const x = d.buf(3.1), tear = d.rand(.09, .13); d.add(x, creak(d, tear + .05, 260, 720, [[640, 1, .03], [1180, .8, .02], [2050, .4, .014]], .4), .5)
+  const x = d.buf(3.05), tear = d.rand(.02, .04); d.add(x, creak(d, tear + .12, 260, 720, [[640, 1, .03], [1180, .8, .02], [2050, .4, .014]], .4), .5)
   const snap = d.mix([knock(d, 1.9), 1.2], [knock(d, 1.1), .9, .012], [d.env(d.band(d.white(.09), glide(2100, 700, .08), .5), .0003, .06), .9], [d.env(d.sine(.34, glide(128, 44, .09)), .001, .26), 1.3]); d.drive(d.peak(snap), 2.6); d.add(x, snap, 1.7, tear)
   // It tears along the whole window: the grain lets go from one end to the other.
   for (let i = 0; i < 34; i++) d.add(x, d.env(d.band(d.white(.04), d.hz(420, 2200), 1.4), .0004, d.rand(.01, .03)), d.rand(.25, .7) * (1 - i / 48), tear + .3 * Math.pow((i + d.r()) / 34, .8))
