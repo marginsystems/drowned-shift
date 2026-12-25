@@ -263,14 +263,14 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const t = z.creep += dt, end = SILL.slap + z.until, in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz
     if (boards(w) > 0 || in1 > -0.2 && in1 < WINDOW.through + 0.3 && Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz) < s.width / 2 + 0.7) { z.creep = -1; w.climber = null; return true }
     const wp = z.wp, inside = (b: number) => (wp[b * 3] - s.position.x) * w.ix + (wp[b * 3 + 2] - s.position.z) * w.iz; if (t < dt * 1.5) { z.palm = inside(B.armR) > inside(B.armL); z.look = 1 }
-    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), rise = Math.max(0, (t - end) / SILL.rise), side = z.palm ? 1 : -1, near = Math.max(inside(B.armL), inside(B.armR), inside(B.head), inside(B.spine3) + 0.1), low = Math.min(top - SILL.arm - wp[(z.palm ? B.armR : B.armL) * 3 + 1], top - SILL.under - wp[B.head * 3 + 1])
+    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), rise = Math.max(0, (t - end) / SILL.rise), side = z.palm ? 1 : -1, near = Math.max(inside(B.armL), inside(B.armR), inside(B.head) - 0.08, inside(B.spine3) + 0.1), low = Math.min(top - SILL.arm - wp[(z.palm ? B.armR : B.armL) * 3 + 1], top - SILL.under - wp[B.head * 3 + 1])
     move(Math.max(-1.6, Math.min(1.6, (-SILL.off - 0.12 * smooth(rise) - near) * 7)) * dt * smooth(t / 0.2), down > 0.02 ? Math.max(-3.2, Math.min(3.2, low * 9)) * down * dt + (y - z.position.y) * (1 - down) * Math.min(1, dt * 4) : (y - z.position.y) * Math.min(1, dt * 8))
     // The shoulder of that arm goes up and forward with it.
     z.fling[B.spine3 * 3 + 1] += 0.5 * side * z.grope; z.fling[B.spine2 * 3 + 2] -= 0.45 * side * z.grope; z.fling[B.spine3 * 3 + 2] -= 0.45 * side * z.grope
     // That hand: up outside, over the edge, down. The other one waits below, and comes up when the head does.
-    const u = smooth((t - SILL.sink * 0.6) / (SILL.slap - SILL.sink * 0.6 - 0.12)), slap = smooth((t - SILL.slap + 0.12) / 0.12), mid = slotX(w, z.spotIx) * 0.8, off = mid - 0.17 * side, d = -0.24 + 0.27 * smooth((u - 0.45) / 0.55)
+    const u = smooth((t - SILL.sink * 0.6) / (SILL.slap - SILL.sink * 0.6 - 0.12)), slap = smooth((t - SILL.slap + 0.12) / 0.12), mid = slotX(w, z.spotIx) * 0.8, off = mid - 0.17 * side, d = -0.34 + 0.25 * smooth((u - 0.45) / 0.55)
     z.grope = Math.max(z.grope, u); z.gropeX = s.position.x + w.ix * d + w.sx * off; z.gropeY = top - 0.42 * (1 - smooth(u / 0.6)) + 0.15 * u * (1 - slap) + 0.04 * slap; z.gropeZ = s.position.z + w.iz * d + w.sz * off
-    const over = -0.22 + 0.27 * smooth((rise - 0.5) / 0.5); z.hands = Math.min(1, z.hands + dt * 5); z.handX = s.position.x + w.ix * over + w.sx * mid; z.handZ = s.position.z + w.iz * over + w.sz * mid; z.handY = top - 0.55 + 0.7 * smooth(rise / 0.6) - 0.11 * smooth((rise - 0.7) / 0.3)
+    const over = -0.42 + 0.47 * smooth((rise - 0.5) / 0.5); z.hands = Math.min(1, z.hands + dt * 5); z.handX = s.position.x + w.ix * over + w.sx * mid; z.handZ = s.position.z + w.iz * over + w.sz * mid; z.handY = top - 0.85 + smooth(rise / 0.6) - 0.11 * smooth((rise - 0.7) / 0.3)
     const curl = 0.05 + 0.3 * slap + 0.22 * slap * Math.max(0, Math.sin(t * 5 + z.seed * 9)); z.curlL = z.curlR = curl
     if (t >= SILL.slap && t - dt < SILL.slap) ctx.bus.emit('zombie:step', { id: z.id, at: point(z.gropeX, top, z.gropeZ), gait: 'walk' })
     if (t >= end && t - dt < end) growl(z, 'idle')

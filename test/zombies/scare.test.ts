@@ -55,8 +55,8 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
       s.spawn(w.id, 'walk', 1e9); const z = s.sim.list[0] as Drowned, sill = w.position.y + w.sill, nx = w.inside.x - w.position.x, nz = w.inside.z - w.position.z, l = Math.hypot(nx, nz); let alone = 0, hold = 0, began = false
       for (let i = 0; i < 60 * 25 && z.state !== 'chase'; i++) {
         s.step(); if (z.creep <= 0) { if (began) break; continue } began = true
-        const h = (z.palm ? B.handR : B.handL) * 3, inside = ((z.wp[h] - w.position.x) * nx + (z.wp[h + 2] - w.position.z) * nz) / l, on = inside > -0.12 && Math.abs(z.wp[h + 1] - sill) < 0.16, head = z.wp[B.head * 3 + 1]
-        expect(inside > 0.12 && z.wp[h + 1] < sill - 0.06).toBe(false) // never through the wall
+        const h = (z.palm ? B.handR : B.handL) * 3, inside = ((z.wp[h] - w.position.x) * nx + (z.wp[h + 2] - w.position.z) * nz) / l, on = inside > -0.25 && inside < 0.1 && Math.abs(z.wp[h + 1] - sill) < 0.16, head = z.wp[B.head * 3 + 1]
+        for (const b of [B.handL, B.handR, B.foreL, B.foreR, B.head]) expect(z.creep > 0.45 && ((z.wp[b * 3] - w.position.x) * nx + (z.wp[b * 3 + 2] - w.position.z) * nz) / l > -0.04 && z.wp[b * 3 + 1] < sill - 0.07).toBe(false) // nothing comes through the wall below it
         if (on) { hold += 1 / 60; if (head < sill - 0.1) alone += 1 / 60 }
       }
       if (began) { times++; expect(hold).toBeGreaterThan(0.8); expect(alone).toBeGreaterThan(0.6); for (let i = 0; i < 60 * 8 && z.state !== 'chase'; i++) s.step(); expect(z.state).toBe('chase') }
