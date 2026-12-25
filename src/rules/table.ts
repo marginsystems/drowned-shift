@@ -92,6 +92,12 @@ export const PRICE = {
   ammo: 0.5,
 }
 
+/**
+ * A gun that one owns is overhauled at its own tool board, once its rounds are full. What each level costs, and how many times
+ * the damage it came with it does from then on. A gun that is given up takes its levels with it.
+ */
+export const OVERHAUL = { price: [3000, 6000, 12000], damage: [1.5, 2.2, 3.2] }
+
 export const USE = {
   /** Metres from the feet to the nearest point of the thing. */
   reach: { weapon: 1.9, door: 2, perk: 1.9, crate: 2.6, board: 1.7 },
@@ -106,7 +112,7 @@ export const USE = {
   /** Seconds a look through world.ray stays true. */
   fresh: 0.2,
   /** Seconds of holding use. */
-  hold: { board: 0.75, perk: 1.4 },
+  hold: { board: 0.75, perk: 1.4, overhaul: 1.8 },
 }
 
 export const CRANE = {

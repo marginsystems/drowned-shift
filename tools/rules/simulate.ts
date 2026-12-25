@@ -19,7 +19,7 @@ export const PLAYERS: Record<string, Skill> = {
   ...SKILLS,
   'never misses': { ...good, name: 'never misses', hit: 1, far: 200, head: 0.9, react: 0.12 },
   'only circles': { ...good, name: 'only circles', only: 'circle', lead: 1 },
-  'holds a corner': { ...good, name: 'holds a corner', only: 'corner', wish: [{ gun: 'lever' }, { gun: 'pump' }] },
+  'holds a corner': { ...good, name: 'holds a corner', only: 'corner', wish: [{ gun: 'lever' }, { gun: 'pump' }, { overhaul: 3 }] },
   'only melee': { ...good, name: 'only melee', only: 'melee' },
   'only Second Wind': { ...good, name: 'only Second Wind', wish: [{ tin: 'secondwind' }] },
 }
