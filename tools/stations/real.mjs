@@ -36,6 +36,7 @@ for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate'])
 // A door opens: five moments from the front, one from behind.
 // As near as the camera comes: 1 m.
 for (const [id, at] of [['freezer-door', [1.0, 0.75, 1.6, 1.3]], ['dock-shutter', [1.0, 0.75, 1.6, 1.3]], ['boiler-shutter', [1.0, 0.75, 1.6, 1.3]], ['net-gate', [1.0, -0.4, 1.6, 1.4]]]) more(`close-${id}`, id, at, () => {})
+for (const [name, at] of [['quickhands', [0.8, -0.5, 1.6, 1.65]], ['ironbelly', [1.0, -0.5, 1.6, 1.2]], ['sealegs', [1.1, -0.4, 1.7, 2.1]]]) more(`close-${name}`, `tin-${name}`, at, () => {})
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { for (const t of [0.35, 0.8, 1.2, 1.7, 2.4]) more(`opens-${id}-${t}`, id, [id === 'net-gate' ? 2.4 : 3.2, 0.6, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(${t})`)); more(`opens-${id}-behind`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(1.3)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })

@@ -41,7 +41,23 @@ export class Sheet {
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11 }
+
+/**
+ * A lump of noise in space with its slope, for things that no picture lies flat on: x is 0 to 1, and yzw how fast it grows along each axis.
+ * The slope times how the place changes from pixel to pixel bends the normal, and that is right for every pixel by itself.
+ */
+const LUMPS = /* glsl */`
+float die( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
+vec4 lump( vec3 p ) {
+  vec3 i = floor( p + 400. ), f = p + 400. - i, u = f * f * ( 3. - 2. * f ), d = 6. * f * ( 1. - f );
+  float a = die( i ), b = die( i + vec3( 1., 0., 0. ) ), c = die( i + vec3( 0., 1., 0. ) ), e = die( i + vec3( 1., 1., 0. ) ), g = die( i + vec3( 0., 0., 1. ) ), h = die( i + vec3( 1., 0., 1. ) ), j = die( i + vec3( 0., 1., 1. ) ), k = die( i + 1. );
+  float x = b - a, y = c - a, z = g - a, xy = a - b - c + e, yz = a - c - g + j, zx = a - b - g + h, all = b + c + g - a - e - j - h + k;
+  return vec4( a + x * u.x + y * u.y + z * u.z + xy * u.x * u.y + yz * u.y * u.z + zx * u.z * u.x + all * u.x * u.y * u.z,
+    d * vec3( x + xy * u.y + zx * u.z + all * u.y * u.z, y + yz * u.z + xy * u.x + all * u.z * u.x, z + zx * u.x + yz * u.y + all * u.x * u.y ) );
+}
+/** The same as sharp ridges: 1 on top of one. */
+vec4 ridge( vec3 p ) { vec4 n = lump( p ); float s = n.x > .5 ? - 2. : 2.; return vec4( 1. - abs( n.x * 2. - 1. ), s * n.yzw ); }`
 
 /** How many metres of a surface a pixel shows, from what its place changes by to the next one. */
 const PIXEL = (x: string, y: string) => `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
@@ -61,6 +77,7 @@ const SURFACE = /* glsl */`
   vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st ); float px = ${PIXEL('gx', 'gy')};
   vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
   float rough = 1., metal = 0., bump = 1.;
+  vec3 grow = vec3( 0. ), sx = dFdx( vSpot ), sy = dFdy( vSpot ); float wide = ${PIXEL('sx', 'sy')}; // how a relief in space rises along each axis
   if ( kind == 0 || kind == 7 ) {
     skin *= textureGrad( woodA, st, gx, gy ).rgb; relief = textureGrad( woodB, st, gx, gy ).rgb; rough = relief.b;
     if ( kind == 7 ) { skin *= .5; rough = .14 + .5 * smoothstep( .55, 1., rough ); } // soaked: darker, and it shines
@@ -86,8 +103,28 @@ const SURFACE = /* glsl */`
   else if ( kind == 9 ) { // grown out of small crystals, large ones and small ones on them
     vec2 big, fine; float gap, chink, one, two; grains( st, px, 62., big, gap, one ); grains( st, px, 210., fine, chink, two );
     relief.xy = clamp( .5 + ( big * .3 + fine * .46 ) * .5, 0., 1. ); skin *= mix( vec3( .3, .42, .52 ), vec3( .78, .82, .84 ), .3 + .22 * gap + .48 * chink ) * ( .7 + .36 * two + .1 * one ); rough = .25 + .5 * two; bump = 1.; }
+  else if ( kind == 10 ) { // thick rubber out of a mould: soft wrinkles, pips on palm and fingers to grip with, ribs over the hem. Its uv is where it lies in the glove. vColor.a is how wrinkled
+    float close = 1. - smoothstep( .3, 1., wide * 90. ), mid = 1. - smoothstep( .3, 1., wide * 40. ), near = 1. - smoothstep( .2, .7, px * 150. );
+    vec4 dent = lump( vSpot * 17. ), fold = lump( vSpot.yzx * vec3( 62., 34., 34. ) + dent.x * 2. ), fine = lump( ( vSpot.zxy + vSpot.xyz * .6 ) * 90. + dent.x * 3. ), film = lump( vSpot * vec3( 9., 4., 9. ) + 7. ), run = lump( vSpot * vec3( 60., 7., 60. ) + 31. );
+    grow = dent.yzw * 17. * .004 + vColor.a * ( ( fold.yzw * vec3( 62., 34., 34. ) ).zxy * .0018 * mid + ( ( fine.yzw * 90. ).yzx + fine.yzw * 54. ) * .0004 * close );
+    // Pips in rows that stand between each other, 6 mm apart.
+    vec2 q = vec2( st.x * 165., st.y * 190. ); q.x += .5 * mod( floor( q.y ), 2. ); q = fract( q ) - .5; float r = length( q ), grip = near * smoothstep( .44, .48, st.y ) * smoothstep( .3, .5, vColor.a ), pip = 1. - smoothstep( .2, .36, r );
+    float rib = near * ( 1. - smoothstep( .118, .124, st.y ) ) * smoothstep( .055, .06, st.y ) * smoothstep( .3, .5, vColor.a );
+    relief.xy = clamp( .5 + vec2( q / max( r, .05 ) * smoothstep( .16, .26, r ) * ( 1. - smoothstep( .3, .42, r ) ) * grip * .3 ) + vec2( 0., - .3 * cos( st.y * 560. ) * rib ), 0., 1. );
+    float dirt = clamp( .75 * smoothstep( .5, .85, run.x ) + .5 * ( 1. - smoothstep( .1, .45, fold.x ) ) * mid * vColor.a, 0., 1. ) * .55 + .3 * grip * ( 1. - pip ) + .2 * rib * ( .5 - .5 * sin( st.y * 560. ) );
+    skin = mix( skin * ( .92 + .16 * dent.x ), skin * vec3( .34, .28, .22 ), clamp( dirt, 0., 1. ) ); skin = mix( skin, vec3( .5, .46, .38 ), .26 * smoothstep( .55, .85, film.x ) );
+    rough = mix( .3, .58, smoothstep( .35, .8, film.x ) ) + .25 * dirt; }
+  else if ( kind == 11 ) { // thick leather: a grain of small cells, long creases, scuffs, burns, and fat where hands were wiped. Past 5 along u lies its binding, with a seam in it
+    float bound = step( 5., st.x ), close = 1. - smoothstep( .3, 1., px * 260. ), gap, one; vec2 lie; grains( st, px, 260., lie, gap, one );
+    vec4 crease = ridge( vSpot * vec3( 11., 7., 11. ) + 3. ), thin = ridge( vSpot * vec3( 42., 26., 42. ) + crease.x * 2. ), blot = lump( vSpot * vec3( 8., 5., 8. ) + 21. ), spark = lump( vSpot * 34. + 50. );
+    float line = smoothstep( .8, 1., crease.x ), hair = smoothstep( .86, 1., thin.x ), fat = smoothstep( .45, .8, blot.x ), burn = smoothstep( .8, .9, spark.x ) * ( 1. - bound );
+    relief.xy = clamp( .5 + lie * .16 * close, 0., 1. ); grow = - crease.yzw * vec3( 11., 7., 11. ) * .008 * line - thin.yzw * vec3( 42., 26., 42. ) * .002 * hair;
+    skin *= mix( .55, 1., gap ) * ( .85 + .3 * one ) * mix( 1., .55, fat ) * ( 1. - .8 * burn ); skin = mix( skin, skin * 1.5 + vec3( .035, .026, .018 ), max( line, .6 * hair ) * ( 1. - fat ) );
+    rough = mix( .74, .38, fat ) + .1 * ( 1. - gap );
+    if ( bound > .5 ) { skin *= .55; float along = abs( fract( st.y * 95. ) - .5 ), off = abs( st.x - 10. ) , stitch = ( 1. - smoothstep( .3, .38, along ) ) * ( 1. - smoothstep( .0009, .0017, off ) ) * ( 1. - smoothstep( .3, 1., px * 200. ) ); skin = mix( skin * ( 1. - .5 * ( 1. - smoothstep( .001, .004, off ) ) ), vec3( .42, .34, .2 ), stitch ); }
+  }
   diffuseColor.rgb *= skin;`
-const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;' + GRAINS
+const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS
 
 /** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
 const HOAR = /* glsl */`
@@ -146,10 +183,10 @@ export function createLook(ctx: Ctx): Look {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o }); m.name = `stations:${name}`
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;')
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
+        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN ); vec3 ex = - dFdx( vViewPosition ), ey = - dFdy( vViewPosition );\nif ( kind > 9 ) { vec3 one = cross( ey, normal ), two = cross( normal, ex ); float det = dot( ex, one ) * faceDirection; if ( abs( det ) > 1e-12 ) normal = normalize( abs( det ) * normal - sign( det ) * ( dot( grow, sx ) * one + dot( grow, sy ) * two ) ); }\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
         .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb;')
       lampLit(shader)
     }
