@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAir } from './air.ts'
+import { createFeet } from './feet.ts'
 import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
 import { createLife } from './life.ts'
@@ -165,7 +166,8 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
-  scene.add(createAir(shared, wTide))
+  const air = createAir(shared, wTide); scene.add(air.group)
+  const feet = createFeet(ctx); scene.add(feet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
@@ -252,7 +254,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.flash
       for (const [u, z] of lit) u.value = power[z]!
-      life.frame(alpha, eye.zone)
+      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
     reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
