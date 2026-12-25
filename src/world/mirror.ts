@@ -38,8 +38,9 @@ export function looksDown(eye: THREE.PerspectiveCamera): boolean {
 
 export interface Mirror { target: THREE.WebGLRenderTarget; draws: number }
 
-/** `shows`: the names of what stands in the scene beside the building and is worth a second drawing. What holds a lamp stays too: one lamp less would build every shader again. */
-export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>): Mirror {
+/** `shows`: the names of what stands in the scene beside the building and is worth a second drawing. What holds a lamp stays too: one lamp less would build every shader again.
+ *  `before` is told each camera just before its picture, first that of the puddles and then the eye. */
+export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => void = () => {}): Mirror {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true })
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true
   const from = new THREE.PerspectiveCamera(); from.matrixAutoUpdate = from.matrixWorldAutoUpdate = false
@@ -65,6 +66,9 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
   const hook: Hook = (renderer, s, camera, into) => {
     was.call(scene, renderer, s, camera, into)
     if (busy || camera !== eye) return
+    try { reflect(renderer, into) } finally { before(eye) }
+  }
+  function reflect(renderer: THREE.WebGLRenderer, into: THREE.WebGLRenderTarget | null) {
     on.value = 0; picture.value = none // while it is drawn into, nobody may look at it
     if (!high() || !looksDown(eye)) return
     const full = into ? into.width : renderer.domElement.width, tall = into ? into.height : renderer.domElement.height
@@ -75,6 +79,7 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
     busy = true
     try {
       for (const o of scene.children) if (!keep(o)) hide(o); else if (o !== building) for (const q of weight(o)) hide(q)
+      before(from)
       scene.matrixWorldAutoUpdate = false; renderer.shadowMap.autoUpdate = false // both are for the picture itself to do
       renderer.setRenderTarget(target); if (!renderer.autoClear) renderer.clear()
       renderer.render(scene, from)

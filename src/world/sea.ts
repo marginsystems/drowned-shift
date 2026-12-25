@@ -30,11 +30,14 @@ export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: 
   // The haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at
   // the horizon: as much as `FAR` metres of it would, and a third of that straight up. Without a fog tide it is nothing.
   const haze = { value: 0 }
+  // `wPart`: the part of the picture in which the outside can be. In the puddles one looks under the foot of a wall, and there must be no sky.
+  const wPart = { value: new THREE.Vector4(-1, -1, 1, 1) }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, wHaze: haze }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: true,
-    vertexShader: 'varying vec3 vWay; void main() { vWay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: SKY + `varying vec3 vWay; uniform vec3 fogColor; uniform float fogDensity, wHaze;
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, wHaze: haze, wPart }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: true,
+    vertexShader: 'varying vec3 vWay, vOn; void main() { vWay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); vOn = p.xyw; gl_Position = p.xyww; }',
+    fragmentShader: SKY + `varying vec3 vWay, vOn; uniform vec3 fogColor; uniform float fogDensity, wHaze; uniform vec4 wPart;
 void main() {
+	vec2 on = vOn.xy / vOn.z; if (any(lessThan(on, wPart.xy)) || any(greaterThan(on, wPart.zw))) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 	vec3 d = normalize(vWay); float lies = max(0.0, fogDensity - wHaze) * ${FAR.toFixed(1)} * mix(1.0, 0.33, smoothstep(0.05, 0.8, d.y));
 	gl_FragColor = vec4(mix(fogColor, wSkyAt(d, 0.0), exp(-lies * lies)), 1.0);` + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }))
@@ -117,7 +120,7 @@ void main() {
   rain.frustumCulled = false; rain.renderOrder = 1.5; group.add(rain)
 
   return {
-    group,
+    group, part: wPart.value,
     frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide; dome.position.copy(ctx.camera.position); if (ctx.scene.fog instanceof THREE.FogExp2) haze.value = ctx.scene.fog.density },
   }
 }

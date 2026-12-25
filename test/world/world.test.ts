@@ -5,8 +5,10 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { DOORS, CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
+import { createSight, slice, type Part } from '../../src/world/sight.ts'
 
 const RADIUS = 0.32, TALL = 1.8
 const down = new THREE.Vector3(0, -1, 0)
@@ -246,11 +248,14 @@ describe('what is drawn', () => {
   // The files of tools/world/build.py against layout.ts, so that nobody changes one and forgets the other.
   const file = readFileSync(new URL('../../public/world/cannery.bin', import.meta.url)), data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
   const head = new DataView(data).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as { meshes: { name: string; vertices: number; triangles: number; index: number; p: number }[]; probes: { boxes: { zone: string; low: number[]; step: number[]; count: number[]; first: number }[]; width: number; height: number; depth: number; moon: number; lamps: number }; reach: { moon: number; lamps: number } }
-  const drawn = (which: (name: string) => boolean) => info.meshes.filter(m => which(m.name)).map(m => {
+  const drawn = (which: (name: string) => boolean) => info.meshes.filter(m => which(m.name)).map(treeOf)
+  function positions(m: (typeof info.meshes)[number]): Float32Array { return new Float32Array(data, 4 + head + m.p, m.vertices * 3) }
+  function indices(m: (typeof info.meshes)[number]): Uint32Array { return new Uint32Array(data, 4 + head + m.index, m.triangles * 3) }
+  function treeOf(m: (typeof info.meshes)[number]): MeshBVH {
     const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data, 4 + head + m.p, m.vertices * 3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, 4 + head + m.index, m.triangles * 3), 1))
+    g.setAttribute('position', new THREE.BufferAttribute(positions(m), 3)); g.setIndex(new THREE.BufferAttribute(indices(m), 1))
     return new MeshBVH(g)
-  })
+  }
   it('stands where the walls, the floors and the furniture are', () => {
     openAll()
     const all = drawn(n => !n.startsWith('door:')), random = rng(5), way = new THREE.Vector3(), near = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }
@@ -342,6 +347,65 @@ describe('what is drawn', () => {
       }
       expect(hidden / wide / high, `something stands before the sign at ${s.at}`).toBeLessThan(0.025); expect(loose, `no wall behind the sign at ${s.at}`).toBe(0)
     }
+  })
+  it('leaves out no room that is in the picture or in a puddle, and takes away those behind the eye', () => {
+    // Doors open, and every other time shut. What a look meets first has to belong to a room that would be drawn, in the part that would be.
+    const points = createNav(createCollider()).points(), random = rng(5), ray = new THREE.Ray(), rooms = info.meshes.filter(m => !/door|glass/.test(m.name)).map(m => ({ name: m.name, bvh: treeOf(m) })), leaves = info.meshes.filter(m => m.name.startsWith('door:')).map(m => ({ name: m.name, bvh: treeOf(m) }))
+    const shut = (id: string, from: string) => id === 'net-gate' || DOORS.find(d => d.id === id)!.zone !== from // as in look.ts, with nothing paid for
+    /** The rooms one could ever see from here with the doors shut. */
+    const beyond = (from: string) => { const all = new Set([from, 'outside']); for (let n = 0; n < 3; n++) for (const d of DOORS) for (const [a, b] of [d.joins, [d.joins[1], d.joins[0]]] as const) if (all.has(a) && shut(d.id, a)) all.add(b); return all }
+    let meshes = rooms
+    const eye = new THREE.PerspectiveCamera(78, 1.6, 0.05, 200), below = new THREE.PerspectiveCamera(), place = new THREE.Matrix4(), sight = createSight(), p = new THREE.Vector3(), missed: string[] = []
+    const first = () => { let near = Infinity, name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, THREE.FrontSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name } } return { near, name } }
+    const on = new THREE.Vector3(), holds = (part: Part | undefined, from: THREE.Camera, at: THREE.Vector3) => { if (!part) return false; on.copy(at).project(from); return on.x > part[0] - 0.04 && on.x < part[2] + 0.04 && on.y > part[1] - 0.04 && on.y < part[3] + 0.04 }
+    let drawnRooms = 0, pictures = 0, behind = 0, kept = 0; const seen: string[] = []
+    for (let i = 0; i < 1500; i++) {
+      const at = points[Math.floor(random() * points.length)]!
+      eye.position.set(at.x, at.y + 1.65, at.z); eye.rotation.set((random() - 0.6) * 1.2, random() * 6.3, 0, 'YXZ'); eye.updateMatrixWorld(); mirrored(eye, below, place)
+      const through = i % 2 ? shut : () => true; meshes = i % 2 ? [...rooms, ...leaves] : rooms
+      sight.look(below, through, true); const puddle = new Map([...sight.parts].map(([k, v]) => [k, [...v] as Part]))
+      sight.look(eye, through)
+      if (!(i % 2)) { pictures++; drawnRooms += [...sight.parts.keys()].filter(k => k !== 'outside').length } else {
+        const here = world.zoneAt(eye.position); if (here && eye.position.z > -17) { const may = beyond(here); for (const k of [...puddle.keys(), ...sight.parts.keys()]) if (!may.has(k)) seen.push(`${k} from ${here}`); if (may.size < 5) kept++ }
+      }
+      for (let k = 0; k < 40; k++) {
+        ray.origin.copy(eye.position); ray.direction.copy(p.set(random() * 2 - 1, random() * 2 - 1, 0.5).unproject(eye).sub(eye.position).normalize())
+        const { near, name } = first(); if (!name) continue
+        if (name.startsWith('door:')) { behind++; continue }
+        if (!holds(sight.parts.get(name), eye, ray.at(near, p))) missed.push(`${name} from ${eye.position.toArray().map(v => v.toFixed(2))} to ${ray.at(near, p).toArray().map(v => v.toFixed(2))}`)
+        ray.at(near, p); if (Math.abs(p.y) > 0.01 || ray.direction.y > 0) continue
+        ray.origin.copy(p).addScaledVector(ray.direction, -0.02); ray.direction.y *= -1; const up = first() // a little before the floor, or at the foot of a wall it starts behind it
+        if (up.name && !up.name.startsWith('door:') && !holds(puddle.get(up.name), below, ray.at(up.near, p))) missed.push(`in a puddle ${up.name} from ${eye.position.toArray().map(v => v.toFixed(2))}, ${p.toArray().map(v => v.toFixed(2))}`)
+      }
+    }
+    expect(missed.length, missed.slice(0, 10).join(' | ')).toBe(0)
+    expect(behind).toBeGreaterThan(500) // looks that a shut door stopped
+    expect(kept).toBeGreaterThan(200); expect(seen).toEqual([]) // and no room behind it was drawn
+    expect(drawnRooms / pictures).toBeLessThan(2.2) // it was all four before, with the doors open
+  })
+  it('draws every triangle that is in view, and few that are not', () => {
+    const points = createNav(createCollider()).points(), random = rng(9), eye = new THREE.PerspectiveCamera(78, 1.6, 0.05, 200), sight = createSight(), range: [number, number] = [0, 0], m = new THREE.Matrix4(), p = new THREE.Vector4()
+    const lists = info.meshes.filter(q => !/door|glass/.test(q.name)).flatMap(q => ([0, 2] as const).map(axis => {
+      const at = positions(q), old = indices(q), list = old.slice(), slices = slice(at, list, axis), sum = (l: Uint32Array) => l.reduce((n, v) => n + v, 0)
+      expect(slices.reduce((n, v) => n + v.count, 0)).toBe(old.length); expect(sum(list)).toBe(sum(old)) // none lost, none twice
+      return { room: q.name, at, list, slices }
+    }))
+    let left = 0, all = 0; const missed: string[] = []
+    for (let i = 0; i < 300; i++) {
+      const at = points[Math.floor(random() * points.length)]!
+      eye.position.set(at.x, at.y + 1.65, at.z); eye.rotation.set((random() - 0.6) * 1.2, random() * 6.3, 0, 'YXZ'); eye.updateMatrixWorld(); m.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
+      sight.look(eye, () => true)
+      for (const l of lists) {
+        const part = sight.parts.get(l.room); all += l.list.length; if (!part) continue
+        sight.range(l.slices, part, range); left += range[1] - range[0]
+        for (let t = i % 111; t < l.list.length; t += 111) {
+          const v = l.list[t]! * 3; p.set(l.at[v]!, l.at[v + 1]!, l.at[v + 2]!, 1).applyMatrix4(m); if (p.w < 0.05) continue
+          const x = p.x / p.w, y = p.y / p.w; if (x > part[0] && x < part[2] && y > part[1] && y < part[3] && (t < range[0] || t >= range[1])) missed.push(`${l.room} ${t}`)
+        }
+      }
+    }
+    expect(missed.length, missed.slice(0, 5).join(' | ')).toBe(0)
+    expect(left / all).toBeLessThan(0.4)
   })
   it('fits the budget', () => {
     const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)
