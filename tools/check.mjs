@@ -129,8 +129,15 @@ async function screens() {
   await at(page, 'menu'); await ok('loads and reaches the menu', page); assert.deepEqual(await warned(), ['menu', true]); await ok('warns of flashing lights while it loads and in the menu')
   await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
-  await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play'); assert.deepEqual(await warned(), ['play', false])
-  assert.ok(await page.evaluate(() => __shift.ctx.fx.shot?.kind === 'opening' && __shift.ctx.now < 0), 'a run from the menu begins with the opening shot')
+  // The opening takes its 5 seconds, however few pictures this machine draws in them.
+  const lead = await page.evaluate(() => new Promise(done => {
+    const { ctx } = __shift, began = performance.now(); let last = began, longest = 0
+    ctx.ui.on.play(); const kind = ctx.fx.shot?.kind, from = ctx.now
+    const tick = () => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; if (ctx.now < 0) requestAnimationFrame(tick); else done({ kind, from, took: now - began, longest }) }
+    requestAnimationFrame(tick)
+  }))
+  assert.deepEqual([lead.kind, lead.from], ['opening', -5], 'a run from the menu begins with the opening shot'); assert.ok(lead.took < 5500 + 2 * lead.longest, `the opening took ${Math.round(lead.took)} ms, and its longest picture ${Math.round(lead.longest)} ms`)
+  await at(page, 'play'); assert.deepEqual(await warned(), ['play', false])
   await page.waitForFunction(() => __shift.ctx.now > 0.5, null, { timeout: 120000 }); assert.equal(await page.evaluate(() => __shift.ctx.fx.shot), null); await meter(page); await ok('starts a run, and time goes on', page)
 
   // Stations draws the doors. The map has leaves of its own, for its page, with the same names, and they must not stand behind them.

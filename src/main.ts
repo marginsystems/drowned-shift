@@ -88,7 +88,7 @@ function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'm
   show('play')
   input.lock()
   begun = performance.now()
-  if (open) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead } }
+  if (open) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead; last = performance.now() } }
 }
 function resume() {
   if (screen !== 'pause' || lostContext) return
@@ -180,14 +180,16 @@ function lead() {
   clock.reset(); input.end(); input.takeLook()
   if (screen === 'play') step()
 }
-function frame(dt: number, draw = true) {
+/** real: the time that has really gone by, where dt counts a long picture as a tenth of a second. The run goes slower on a computer that cannot
+ *  follow, but nobody waits longer for it to begin: the opening takes its 5 seconds everywhere. */
+function frame(dt: number, draw = true, real = dt) {
   const fx = ctx.fx as CoreFx, pressed = input.waiting
   if (screen === 'play' && !early) {
     const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed)
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
   // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end the opening only.
-  try { fx.film(dt, input.takeAny() > (early ? 0 : 1)) } catch (e) { trouble('fx.film', e) }
+  try { fx.film(early ? real : dt, input.takeAny() > (early ? 0 : 1)) } catch (e) { trouble('fx.film', e) }
   if (early) lead()
   for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)
@@ -200,11 +202,11 @@ function frame(dt: number, draw = true) {
 let last = 0, running = true
 function loop(t: number) {
   requestAnimationFrame(loop)
-  const dt = Math.min(Math.max((t - last) / 1000, 0), 0.1)
+  const real = Math.max((t - last) / 1000, 0), dt = Math.min(real, 0.1)
   last = t
   if (!running) return
   input.poll(dt)
-  frame(dt)
+  frame(dt, true, real)
 }
 
 // ---------------------------------------------------------------- getting going

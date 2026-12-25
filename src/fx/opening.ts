@@ -8,8 +8,8 @@ import { upright, type Loan } from './loan.ts'
  *  goes at an even speed. `focus`: how far the sides are dark and out of focus in the hall, until it opens up in the last `clear` seconds. Without
  *  that the floor and the tables sweep past the eye so close that 42 % of a window of 10 degrees flashes more than three times a second, and 25 %
  *  is the limit. Whoever changes any of this, or the light in the hall, measures again, also with `--size 768x480`:
- *  `node tools/flashes.mjs --only opening`. */
-export const OPENING = { ways: [2, 1.5, 1.5], into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8 }
+ *  `node tools/flashes.mjs --only opening`. `last`: a long picture does not take these last seconds with it, see frame(). */
+export const OPENING = { ways: [2, 1.5, 1.5], into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8, last: 0.1 }
 
 export interface Opening {
   readonly shot: Fx['shot']
@@ -40,7 +40,9 @@ export function createOpening(ctx: Ctx, loan: Loan): Opening {
     },
     frame(dt, pressed) {
       if (!on) return
-      t += dt; shot.k = Math.min(1, t / shot.seconds)
+      // dt is the time that has really gone by. A picture that took long brings it to its end at most, so that the view of the player comes before
+      // the run, and the last step is one of a tenth of a second like all others in the game: by that sound tells the end from a press.
+      const end = shot.seconds - OPENING.last; t = t < end && t + dt >= shot.seconds ? end : t + dt; shot.k = Math.min(1, t / shot.seconds)
       if (t >= shot.seconds - 1e-6) { on = false; return }
       if (pressed || !ctx.settings.cinematic) { on = false; jump = true; return }
       while (way < count() - 1 && t >= since + long(way)) { since += long(way); way++; jump = true }
