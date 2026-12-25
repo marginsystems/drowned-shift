@@ -45,6 +45,8 @@ None of those that hang is in `ray` or `move`: they are over a table, inside a r
 
 **The sea stood 1.4 m deep in here in 1961.** Every wall says so at the same height: mud below, a hem of salt where the water stopped, two fainter ones where it rested on its way out. It is in the shader ([src/world/shade.ts](../src/world/shade.ts)), so it needs no bake, and it leaves out what is round or hangs. The rest of that night is told by things too: tins that were packed and never shipped, open ones still on the belt, the wet trail from the slip to the dock shutter.
 
+**What they left** is in [src/world/traces.ts](../src/world/traces.ts), as prints on the walls and the floor. The shift was in the cold store when the water came, and the freezer door opens from the other side: hands round it, the higher the fewer, and the last two under the ceiling. The empty canvas on the rack by the boiler shutter hangs open, and bare feet go from it through the shutter to the one place at the bench without boots, and not back. Over that place somebody counted in chalk and stopped in the middle of a bundle. At the windows of the packing floor hands in mud took hold from outside. No words, no numbers and no blood: keep it so. Nothing of it can be hit or heard. It is one mesh and one draw call, written once, and no file: the prints are worked out from numbers when the game starts. Each of them multiplies the wall behind it by a factor, so it has the light of its wall and needs none of its own.
+
 The way round: packing, `freezer-door`, cold store, `boiler-shutter`, boiler house, up the east stairs, over the gantry, `net-gate`, landing, down the stairs, slipway, `dock-shutter`, packing.
 
 ## Doors

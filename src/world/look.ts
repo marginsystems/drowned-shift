@@ -12,6 +12,7 @@ import { createNight } from './night.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, grain, lightMaterial, type Shared } from './shade.ts'
+import { createTraces } from './traces.ts'
 
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
@@ -167,7 +168,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
   const air = createAir(shared, wTide); scene.add(air.group)
-  const feet = createFeet(ctx); scene.add(feet.mesh)
+  const feet = createFeet(ctx); scene.add(feet.mesh, createTraces())
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
