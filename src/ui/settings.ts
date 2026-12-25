@@ -12,7 +12,7 @@ const RANGES: { key: NumberKey; name: string; min: number; max: number; step: nu
   { key: 'shake', name: 'Shake and vibration', min: 0, max: 1, step: 0.1, say: percent },
 ]
 const SWITCHES: { key: 'muted' | 'gore' | 'fewerFlashes' | 'cinematic'; name: string; does?: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }, { key: 'fewerFlashes', name: 'Fewer flashes' },
-  { key: 'cinematic', name: 'Cinematic moments', does: 'Slow motion and short camera shots, at the start and when you do well.' }]
+  { key: 'cinematic', name: 'Cinematic moments', does: 'Slow motion when you do something well.' }]
 const QUALITIES: { value: Settings['quality']; name: string }[] = [{ value: 'auto', name: 'Auto' }, { value: 'high', name: 'High' }, { value: 'low', name: 'Low' }]
 
 export function createSettings(ctx: Ctx, muted: () => void) {
