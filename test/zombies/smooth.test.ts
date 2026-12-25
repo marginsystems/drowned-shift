@@ -39,14 +39,14 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
   it.skipIf(own && !captured)('one that starts to run gathers speed, and one that stops slows down first', () => {
     let starts = 0, stops = 0, faster = 0, slower = 0
     for (let seed = 1; seed <= 8; seed++) {
-      const s = stage({ seed, captured: own, boards: 0 }), was = new Map<number, { x: number; z: number; v: number; clip: string }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, 'run', 1e6)
+      const s = stage({ seed, captured: own, boards: 0 }), was = new Map<number, { x: number; z: number; v: number; clip: string; state: string }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, 'run', 1e6)
       for (let i = 0; i < 60 * 25; i++) {
         s.player.health = 100; if (i % 240 === 0) s.player.position.set(i % 480 ? 8 : -3, 0, i % 480 ? 2.5 : 1); s.step()
         for (const z of s.sim.list as Drowned[]) {
-          // Shoves by others do not count, nor that the root is put under the hips after the climb.
+          // Shoves by others do not count, nor that the root is put under the hips after the climb and after getting up.
           const w = was.get(z.id), v = w ? Math.hypot(z.position.x - w.x - z.pushX / 60, z.position.z - w.z - z.pushZ / 60) * 60 : 0
-          if (w && ['chase', 'attack', 'stare'].includes(z.state) && z.clip.name !== w.clip && v < 20 && w.v < 20) { if (v > w.v) { starts++; faster = Math.max(faster, v - w.v) } else { stops++; slower = Math.max(slower, w.v - v) } }
-          was.set(z.id, { x: z.position.x, z: z.position.z, v, clip: z.clip.name })
+          if (w && w.state !== 'stagger' && ['chase', 'attack', 'stare'].includes(z.state) && z.clip.name !== w.clip && v < 20 && w.v < 20) { if (v > w.v) { starts++; faster = Math.max(faster, v - w.v) } else { stops++; slower = Math.max(slower, w.v - v) } }
+          was.set(z.id, { x: z.position.x, z: z.position.z, v, clip: z.clip.name, state: z.state })
         }
       }
     }
