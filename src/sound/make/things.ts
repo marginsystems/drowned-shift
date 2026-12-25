@@ -20,6 +20,17 @@ export function plankTear(d: Dsp): Wave {
   let t = s + d.rand(.3, .42), v = .6; for (let i = 0; i < 4; i++) { d.add(x, knock(d, d.rand(.9, 1.25)), v, t); t += d.rand(.05, .13); v *= .62 } d.add(x, d.modes(.1, NAIL, .1), .12, t)
   return d.seal(x, .002, .05)
 }
+/** The last plank of a window: all of it gives at once, under more weight than any before. The stumps come down after it, the sea comes over the sill, and the wind stands in the hole. */
+export function lastPlank(d: Dsp): Wave {
+  const x = d.buf(3.1), tear = d.rand(.09, .13); d.add(x, creak(d, tear + .05, 260, 720, [[640, 1, .03], [1180, .8, .02], [2050, .4, .014]], .4), .5)
+  const snap = d.mix([knock(d, 1.9), 1.2], [knock(d, 1.1), .9, .012], [d.env(d.band(d.white(.09), glide(2100, 700, .08), .5), .0003, .06), .9], [d.env(d.sine(.34, glide(128, 44, .09)), .001, .26), 1.3]); d.drive(d.peak(snap), 2.6); d.add(x, snap, 1.7, tear)
+  // It tears along the whole window: the grain lets go from one end to the other.
+  for (let i = 0; i < 34; i++) d.add(x, d.env(d.band(d.white(.04), d.hz(420, 2200), 1.4), .0004, d.rand(.01, .03)), d.rand(.25, .7) * (1 - i / 48), tear + .3 * Math.pow((i + d.r()) / 34, .8))
+  for (const [t, size, v] of [[.12, 1.1, .5], [.2, .95, .42], [.29, 1.3, .5]]) d.add(x, knock(d, size), v, tear + t * d.rand(.85, 1.02))
+  let t = tear + d.rand(.5, .58), v = .6; for (let i = 0; i < 5; i++) { d.add(x, knock(d, d.rand(1.3, 1.9)), v, t); t += d.rand(.07, .16); v *= .6 } d.add(x, d.modes(.1, NAIL, .1), .1, t)
+  d.add(x, splash(d, 1.5, 2), .5, tear + .1); const wind = d.band(d.pink(2.6), path([0, 340], [.5, 720], [1.4, 420], [2.6, 300]), 1.5); d.gain(wind, swell([0, 0], [.4, 1], [1.3, .55], [2.6, 0])); d.add(x, d.peak(wind), .3, tear + .15)
+  return d.seal(x, .002, .3)
+}
 /** Two blows that send the nail home: the second higher and harder. step tunes both a little. index.ts bends the pitch by how many boards hang. */
 export function hammer(d: Dsp, step: number): Wave {
   const x = d.buf(.62), blow = (tune: number, hard: number) => d.mix([d.modes(.08, NAIL.map(([f, g, t]) => [f * tune, g, t] as Mode), .02), .55], [knock(d, 1.1), 1], [d.env(d.sine(.1, glide(210, 120, .04)), .0006, .07), .8 * hard])
@@ -58,6 +69,18 @@ export function pay(d: Dsp): Wave { const x = d.buf(.75); d.add(x, tokens(d, 5),
 export function refused(d: Dsp): Wave { const x = d.buf(.4), shut = () => d.mix([d.modes(.08, [[128, 1, .07], [247, .8, .05], [530, .3, .03]], .02), 1], [clack(d, 1.6, .15, .6), .4]); d.add(x, shut(), 1); d.add(x, shut(), .8, .115); return d.seal(x, .0008, .04) }
 /** A tool comes off its hook. */
 export function unhook(d: Dsp): Wave { const x = d.buf(.7); d.add(x, clack(d, 1.5, 1.6, .9), .8); d.add(x, d.modes(.5, [[705, .5, .35], [1533, .4, .28], [2610, .3, .2]], .04), .5, .01); d.add(x, rattle(d, .12, 5, 1.2), .5, .16); d.add(x, clack(d, 1.2, .6), .9, .36); return d.seal(x, .0004, .06) }
+/** A gun on the bench: the bolt comes out, a brass ring for each level is driven on with two blows of a mallet, oil, and the bolt goes home. */
+export function overhaul(d: Dsp, level: number): Wave {
+  const x = d.buf(2.3), pace = [.46, .34, .27][level - 1]; let t = .27; d.add(x, slide(d, .12, 1700, 800), .5); d.add(x, clack(d, 1.5, .6, .9), .8, .09)
+  for (let k = 0; k < level; k++, t += pace) for (const [after, tune, v] of [[0, 1, .75], [pace * .42, 1.12, 1]]) {
+    // As it gets tight it sounds higher, and shorter: it is no loose ring any more.
+    const f = 610 * tune * (1 + k * .09); d.add(x, d.modes(.34, [[f, 1, .2 / tune], [f * 2.71, .6, .11], [f * 4.9, .25, .05]], .01), .5 * v, t + after); d.add(x, d.env(d.sine(.12, glide(190, 105, .04)), .0008, .07), .9 * v, t + after); d.add(x, d.env(d.low(d.white(.04), 1500), .0005, .014), .6 * v, t + after)
+  }
+  t += .02; d.add(x, slide(d, .16, 700, 1500), .3, t); d.add(x, slide(d, .16, 1500, 700), .34, t + .17); d.add(x, slide(d, .07, 900, 2100), .5, t + .37); d.add(x, clack(d, 2.1, .9, .85), 1.1, t + .43); d.add(x, d.env(d.sine(.12, glide(150, 78, .05)), .001, .08), .8, t + .435)
+  return d.seal(x.subarray(0, Math.ceil((t + .85) * d.rate)) as Wave, .0006, .12)
+}
+/** What the rings of an overhauled gun do after a shot. */
+export function ringing(d: Dsp): Wave { const f = d.hz(560, 610), x = d.modes(.9, [[f, 1, .62], [f * 1.49, .7, .5], [f * 2.76, .28, .26], [f * 4.05, .08, .12]], .01); return d.seal(d.gain(x, t => Math.min(1, t / .006)), .002, .2) }
 export function ammo(d: Dsp): Wave { const x = d.buf(.8); d.add(x, knock(d, 1.3), .8); for (let i = 0; i < 14; i++) d.add(x, casing(d, d.rand(.8, 1.5), .2), d.rand(.12, .4), .04 + d.r() * .4); d.add(x, clack(d, 1.3, .5), .9, .52); return d.seal(x, .0006, .05) }
 
 /** When what of an odd tin is heard, in seconds after the sale: as one sees it (EAT in src/stations/meal.ts; test/sound/recipes.test.ts holds the two together). */
