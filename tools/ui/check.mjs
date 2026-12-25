@@ -185,13 +185,17 @@ const steps = [
     // The warning about flashing lights stands while the game loads and in the menu, in one place, whole, and over nothing else.
     // Only in a window up to 300 high the menu has no room for all of it, and shows its first line.
     const phone = { hasTouch: true, isMobile: true }, sizes = [[1440, 900], [960, 600], [800, 600], [640, 480], [700, 700], [844, 390, phone], [667, 375, phone], [390, 844, phone], [360, 640, phone], [320, 568, phone],
-      [568, 320, phone], [480, 320], [480, 270], [366, 229], [320, 200], [340, 460], [500, 400], [440, 470], [600, 500], [500, 490], [720, 600], [799, 700], [800, 500], [375, 553], [320, 520, phone], [480, 200], [600, 720, phone]]
+      [568, 320, phone], [480, 320], [480, 270], [366, 229], [320, 200], [340, 460], [500, 400], [440, 470], [600, 500], [500, 490], [720, 600], [799, 700], [800, 500], [375, 553], [320, 520, phone], [480, 200], [600, 720, phone], [568, 232, phone], [412, 785, phone]]
     const look = () => {
       const box = document.querySelector('.flashes'), r = box.getBoundingClientRect(), seen = n => n.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       const hits = [...document.querySelectorAll('.menus button, .menus .maker, .menus .record, .menus .turn, .menus .tidemark b, .menus .tidemark span, .air .title span')].filter(seen).filter(n => {
         const line = document.createRange(); line.selectNodeContents(n); const o = n.matches('button, .maker, .title span') ? n.getBoundingClientRect() : line.getBoundingClientRect()
         return n.textContent + n.className && o.width && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top
       }).map(n => 'over ' + (n.textContent || n.className))
+      // The arcade has a button of its own in the top left corner of the game's page.
+      for (const n of document.querySelectorAll('.flashes b, .flashes span, .turn svg, .turn span')) if (seen(n) && n.getClientRects().length) { const o = n.getBoundingClientRect(); if (o.left < 56 && o.top < 56) hits.push(`${n.textContent || 'the picture of the phone'} in the corner of the arcade`) }
+      const words = document.querySelector('.turn span'), sound = document.querySelector('.menus .sound')
+      if (seen(words) && seen(sound)) { const o = words.getBoundingClientRect(), q = sound.getBoundingClientRect(); if (o.right > q.left && o.left < q.right && o.bottom > q.top && o.top < q.bottom) hits.push('the turned phone on the sound') }
       if (!seen(box)) hits.push('not to be seen'); if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) hits.push('not wholly in the window')
       return { hits, at: [r.left, r.top, r.right, r.bottom].map(Math.round) }
     }
