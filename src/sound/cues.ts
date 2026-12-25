@@ -55,8 +55,10 @@ for (const s of SURFACES) cue(`impact.${s}`, 'world', -18.5, d => hits.impact(d,
 for (const s of SURFACES) cue(`boot.${s}`, 'self', -35, (d, i) => self.boot(d, s, i), { n: 5, max: 3, bend: .07, vary: 2, room: .25 })
 
 // The dead lead whenever no gun is fired: at 10 m one that mutters is still above the room, and above your own boots.
-const VOICE: [string, number, number, number][] = [['idle', -18, 12, 4], ['chase', -14, 9, 6], ['attack', -13.5, 7, 4], ['hurt', -15.5, 7, 4], ['scream', -10.5, 5, 2], ['die', -15, 7, 4]]
+const VOICE: [string, number, number, number][] = [['idle', -18, 12, 4], ['chase', -14, 9, 6], ['attack', -13.5, 7, 4], ['hurt', -15.5, 7, 4], ['run', -12.5, 6, 3], ['scream', -10.5, 5, 2], ['die', -15, 7, 4]]
 for (const [mood, level, n, max] of VOICE) cue(`voice.${mood}`, 'dead', level, (d, i) => dead.growl(d, mood as 'idle', i), { n, max, gap: .03, bend: .06, near: 1.6, fall: mood === 'scream' ? .65 : .8, room: mood === 'scream' ? .7 : .3 })
+// The one that runs: a breath with its feet, so that you know what is coming, and how fast, before it is there.
+for (const g of ['run', 'sprint'] as const) cue(`pant.${g}`, 'dead', g === 'run' ? -20 : -18.5, (d, i) => dead.pant(d, g === 'sprint', i), { n: 8, max: 5, gap: .02, bend: .06, vary: 2, near: 1.7, fall: .9, room: .3 })
 cue('breath', 'dead', -22, (d, i) => dead.breath(d, i), { n: 6, near: 1.3, fall: 1.4, room: .1, loop: true, rate: 32000 })
 for (const g of GAITS) { cue(`step.${g}`, 'dead', g === 'walk' ? -26 : g === 'crawl' ? -25 : g === 'run' ? -23 : -21.5, (d, i) => dead.step(d, g, false, i), { n: 6, max: 6, gap: .02, bend: .12, vary: 2.5, near: 1.8, fall: 1.1, room: .3 }); cue(`wade.${g}`, 'dead', -23, (d, i) => dead.step(d, g, true, i), { n: 4, max: 4, gap: .03, bend: .12, vary: 2.5, near: 2, fall: 1.2, room: .3 }) }
 cue('swing', 'dead', -22, d => dead.swing(d), { n: 5, max: 4, bend: .12, near: 1.8, room: .15 })

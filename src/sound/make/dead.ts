@@ -2,7 +2,7 @@
 // like a mouth does, and bubbles that open and close the sound. Then what is left of the body: feet, cloth and water.
 import { deal, Dsp, glide, path, swell, type Curve, type Mode, type Wave } from '../dsp.ts'
 
-type Mood = 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' | 'die'
+type Mood = 'idle' | 'chase' | 'attack' | 'hurt' | 'run' | 'scream' | 'die'
 interface Throat { sec: number; pitch: Curve; loud: Curve; rough: number; breath: number; wet: number; push: number; mouth: [t: number, f1: number, f2: number, f3: number][]; size: number }
 
 /** One utterance. size stretches the resonances: a big chest is below 1, a small one above. */
@@ -67,6 +67,13 @@ export function growl(d: Dsp, mood: Mood, i: number): Wave {
     const sec = d.rand(.3, .55) * deep, f = up(135), spit = d.env(d.band(d.white(.12), d.hz(900, 1900), .9), .002, .09)
     return d.seal(d.mix([voice(d, { sec, size: size * 1.05, rough: .5, breath: .5, wet: .65, push: 3, pitch: swell([0, f * 1.35], [sec * .25, f * 1.1], [sec, f * .55]), loud: swell([0, .5], [.02, 1], [sec * .35, .6], [sec, 0]), mouth: [[0, 720, 1300, 2600], [.4, 520, 1150, 2450], [1, 340, 880, 2250]] }), 1], [spit, .4, sec * .3], [click(d, 900), .5, sec * .82]), .002, .06)
   }
+  if (mood === 'run') {
+    // The one that runs, at the moment it starts: air torn in, then a bark that climbs away from you, in one or two shoves.
+    const sec = d.rand(.55, .85) * deep, f = up(168), climb = d.rand(1.5, 1.95), pull = d.band(d.white(.24), path([0, 800 * size], [.22, 2700 * size]), 1.8); d.gain(pull, swell([0, 0], [.19, 1], [.235, 0]))
+    const bark = (s: number, g: number, loud: Curve) => voice(d, { sec: s, size, rough: .52, breath: .4, wet: .35, push: 3.8, pitch: swell([0, g], [s * .7, g * climb], [s, g * climb * .8]), loud, mouth: [[0, 520, 1050, 2450], [.35, 900, 1500, 2850], [1, 640, 1180, 2550]] })
+    const out = d.mix([d.peak(pull), .34], [bark(sec, f, swell([0, 0], [.03, .9], [sec * .7, 1], [sec, 0])), .9, .2]); if (i % 2) { const s = sec * .5; return d.seal(d.mix([out, 1], [bark(s, f * climb * .8, swell([0, 0], [.025, 1], [s, 0])), .75, .2 + sec + d.rand(.02, .07)]), .004, .08) }
+    return d.seal(out, .004, .08)
+  }
   if (mood === 'scream') {
     // Breath in, then two pitches at once that pull apart, breaking into water at the end.
     const sec = d.rand(1.5, 2.2), f = up(300), rise = d.rand(1.45, 1.85), wob = d.rand(5, 8)
@@ -88,6 +95,17 @@ export function breath(d: Dsp, i: number): Wave {
   d.add(out, voice(d, { sec: c - b, size, rough: 1, breath: .85, wet: 1, push: 1.3, pitch: 48 * size, loud: swell([0, 0], [.2, 1], [(c - b) * .6, .55], [c - b, 0]), mouth: [[0, 430, 1000, 2350], [1, 330, 850, 2250]] }), .8, b)
   for (let k = 0; k < 4; k++) d.add(out, click(d, d.hz(500, 1300)), d.rand(.06, .2), c + d.rand(0, len - c))
   return d.loop(out, .3)
+}
+
+/**
+ * One breath of one that runs, short enough to end before the next foot: even takes go out, hoarse and torn, odd ones are the
+ * gasp between. In a sprint there is hardly any air left in it.
+ */
+export function pant(d: Dsp, sprint: boolean, i: number): Wave {
+  const size = SIZE[(i * 3 + 2) % SIZE.length] * d.about(1, .05), sec = d.rand(.19, .25) * (sprint ? .84 : 1)
+  if (i % 2) { const x = d.mix([d.band(d.white(sec), path([0, 850 * size], [sec, 2100 * size]), 2.2), 1], [d.band(d.white(sec), 3100 * size, 3), .35], [voice(d, { sec, size, rough: 1, breath: 1, wet: .3, push: 1.2, pitch: 60, loud: .5, mouth: [[0, 480, 1500, 2700], [1, 620, 1900, 3000]] }), .35]); return d.seal(d.gain(d.peak(x), swell([0, 0], [sec * .7, 1], [sec, 0])), .004, .03) }
+  const f = (sprint ? 124 : 92) * size * d.about(1, .1)
+  return d.seal(d.mix([d.low(voice(d, { sec, size, rough: .72, breath: sprint ? .4 : .5, wet: .55, push: 2.6, pitch: swell([0, f * 1.3], [sec * .3, f * 1.1], [sec, f * .7]), loud: swell([0, 0], [.022, 1], [sec * .45, .6], [sec, 0]), mouth: [[0, 680, 1240, 2550], [.4, 600, 1120, 2450], [1, 400, 900, 2300]] }), 2900), 1], [click(d, d.hz(700, 1500)), .18, sec * .8]), .003, .03)
 }
 
 const palm = (d: Dsp, k = 1): Wave => d.mix([d.env(d.low(d.white(.09), glide(2600, 420, .05)), .0008, .06), 1], [d.env(d.sine(.12, glide(115 * k, 62 * k, .06)), .002, .09), d.rand(.8, 1.2)])

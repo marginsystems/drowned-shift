@@ -20,6 +20,8 @@ export class Cover {
     if (c < .5 && (state === 'outside' || state === 'window')) { let best = 3.2, id = ''; for (const w of world.windows) { const d = Math.hypot(w.position.x - p.x, w.position.z - p.z); if (d < best) { best = d; id = w.id } } if (id) c = Math.max(c, .5 * (rules.boards.get(id) ?? 0) / MAX_BOARDS) }
     return c
   }
+  /** The same, never by guess: with a ray of its own when those of the frame are spent. */
+  sure(p: Place, state?: ZombieView['state']) { this.left = Math.max(this.left, 1); return this.of(p, state) }
   /** What was true of the nearest place asked about lately. */
   private guess(p: Place) { let best = 1e9, c = 0; for (let k = 0; k < this.known.length; k += 3) { const d = (this.known[k] - p.x) ** 2 + (this.known[k + 1] - p.z) ** 2; if (d < best) { best = d; c = this.known[k + 2] } } return best < 1e9 ? c : 0 }
 }

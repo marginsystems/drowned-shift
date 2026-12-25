@@ -33,7 +33,7 @@ try {
     const says = c.sound.crowd.say.bind(c.sound.crowd); c.sound.crowd.say = (id, mood, ...a) => { (heard['say ' + mood] ??= [0, 0])[0]++; return says(id, mood, ...a) }
     const steps = c.sound.crowd.step.bind(c.sound.crowd); c.sound.crowd.step = (id, gait, ...a) => { (heard['steps ' + gait] ??= [0, 0])[0]++; return steps(id, gait, ...a) }
     // What the sound costs in a frame: its own step and frame, and whatever the events of other parts make it play.
-    let spent = 0, deep = 0, voices = 0, n = 0; const zones = [], ups = [], near = [], cost = []
+    let spent = 0, deep = 0, voices = 0, n = 0; const zones = [], ups = [], near = [], cost = [], back = [0, 0, 0], eye = c.camera.getWorldDirection(c.player.position.clone())
     const timed = (o, k) => { const was = o[k].bind(o); o[k] = (...a) => { if (deep++) try { return was(...a) } finally { deep-- } const t = performance.now(); try { return was(...a) } finally { deep--; spent += performance.now() - t } } }
     for (const k of ['step', 'frame']) timed(c.sound, k); timed(mixer, 'play'); for (const k of ['say', 'step', 'answer']) timed(c.sound.crowd, k)
     const out = await new Promise((done, fail) => {
@@ -42,13 +42,15 @@ try {
         const on = s.screen() === 'play'; spent = 0; try { if (on) s.run(1 / 60, 60); else s.frame(1 / 60, false) } catch (e) { fail(e) } n++; if (on) cost.push(spent); voices = Math.max(voices, mixer.voices)
         // In the middle of every half second and every second, since that is what the levels are taken over.
         if (n % 30 === 15) { const p = c.player.position; near.push(!on ? 99 : Math.min(99, ...c.zombies.list.filter(z => z.state !== 'gone' && z.state !== 'dying').map(z => z.position.distanceTo(p)))) }
+        // Of those behind you and near, how many have a place of their own in the mix.
+        if (on && n % 30 === 15) { c.camera.getWorldDirection(eye); const p = c.player.position, flat = Math.hypot(eye.x, eye.z) || 1; let k = 0; for (const z of c.zombies.list) { const x = z.position.x - p.x, w = z.position.z - p.z, d = Math.hypot(x, w); if (z.state === 'gone' || z.state === 'dying' || d > 10 || x * eye.x + w * eye.z > -.2 * d * flat) continue; back[1]++; if (c.sound.crowd.find(z.id)) back[0]++; k++ } back[2] += Math.max(0, k - 8) }
         if (n % 60 === 30) { zones.push(!on ? 'over' : c.world.zoneAt(c.player.position) ?? 'outside'); ups.push(c.zombies.list.length) }
         if (n / 60 < seconds - .01) card.suspend(n / 60).then(next); if (n > 1) card.resume()
       }
       next(); card.startRendering().then(done, fail)
     })
     const pack = x => { const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t) }
-    return { sound: BUSES.concat(0, 0).map((_, i) => pack(out.getChannelData(i))), heard, zones, ups, voices, near, cost, tide: c.rules.tide, guns: c.weapons.slots.map(x => x?.id), screen: s.screen(), dropped: mixer.dropped, played: mixer.played }
+    return { sound: BUSES.concat(0, 0).map((_, i) => pack(out.getChannelData(i))), heard, zones, ups, voices, near, cost, back, tide: c.rules.tide, guns: c.weapons.slots.map(x => x?.id), screen: s.screen(), dropped: mixer.dropped, played: mixer.played }
   }, [seconds, RATE, BUSES])
   const [left, right, ...buses] = r.sound.map(floats), x = [left, right]; mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'game.wav'), wav(x, RATE))
   const slow = r.cost.slice(r.cost.length > 120 ? 60 : 0).sort((a, b) => a - b), worst = p => (slow[Math.floor(p * (slow.length - 1))] ?? 0).toFixed(1)
@@ -64,6 +66,7 @@ try {
   for (const [name, is] of [['with shots', true], ['without', false]]) console.log(`  the drowned, ${name}: ` + far.map(([a, b]) => {
     const l = [...over].filter((_, i) => r.near[i] >= a && r.near[i] < b && average([buses[0].subarray(i * RATE / 2, (i + 1) * RATE / 2)], RATE) > -35 === is).sort((x, y) => x - y)
     return `${a} to ${b} m ` + (l.length ? `${l[l.length >> 1].toFixed(0)} dB over the rest, heard in ${Math.round(l.filter(x => x > 0).length / l.length * 100)} % of ${l.length / 2} s` : '-') }).join('   '))
+  console.log(`  behind and within 10 m, counted anew every half second: ${r.back[0]} of ${r.back[1]} had a throat of their own, ${r.back[2]} were too many for the eight there are`)
   const by = {}; r.zones.forEach((z, i) => (by[z] ??= []).push(average(cut(i, i + 1), RATE)))
   for (const z in by) { const l = by[z].sort((a, b) => a - b), q = p => l[Math.floor(p * (l.length - 1))].toFixed(1); console.log(`  ${z.padEnd(9)} ${String(l.length).padStart(4)} s   quietest ${q(0)}   half ${q(.5)}   loudest ${q(1)} LUFS a second`) }
   // A second counts as busy when a gun was fired in it. What the dead have over the place is how well they are heard.

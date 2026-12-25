@@ -30,6 +30,15 @@ it('close behind you it is louder and drier than the same one in front', async (
   })
   console.info(`front ${front.toFixed(1)} LUFS, behind ${behind.toFixed(1)} LUFS`); expect(behind - front).toBeGreaterThan(3)
 }, 60000)
+it('behind you it is darker than in front, and not only louder', async () => {
+  const [front, behind] = await desk.page.evaluate(async () => {
+    // The same call from both sides, without the building: how much lies over 5 kHz, against 700 Hz to 1.5 kHz.
+    const part = (x: Float32Array, lo: number, hi: number) => { let s = 0; for (let hz = lo; hz < hi; hz *= 1.03) for (let at = 48000; at < 96000; at += 4800) { let re = 0, im = 0; const w = 2 * Math.PI * hz / 48000; for (let i = 0; i < 4800; i++) { const u = x[at + i] * (.5 - .5 * Math.cos(2 * Math.PI * i / 4800)); re += u * Math.cos(w * i); im += u * Math.sin(w * i) } s += (re * re + im * im) * hz } return s }
+    const one = async (z: number) => { let say!: () => void; const m = await lab.render('quiet', { seconds: 3, only: (s, emit, d) => { d.mixer!.bus.place.disconnect(); d.mixer!.bus.music.disconnect(); const v = { id: 5, position: s.ctx.player.position.clone().set(.05, 0, z), yaw: 0, gait: 'walk' as const, state: 'chase' as const, health: 100 }; s.zombies.push(v); say = () => emit('zombie:growl', { id: 5, at: v.position, mood: 'attack' }) }, look: (_, t) => { if (Math.abs(t - 1) < .001) say() } }); return 10 * Math.log10(part(m.left, 5000, 11000) / part(m.left, 700, 1500)) }
+    return [await one(-2), await one(2)]
+  })
+  console.info(`over 5 kHz against 1 kHz: front ${front.toFixed(1)} dB, behind ${behind.toFixed(1)} dB`); expect(front - behind).toBeGreaterThan(4)
+}, 90000)
 it('a measurement that fails says so, and does not hang', async () => {
   for (const at of [0, .5]) await expect(desk.page.evaluate(at => lab.render('quiet', { seconds: 1, look: async (_, t) => { await null; if (t >= at) throw new Error('no good') } }), at)).rejects.toThrow('no good')
 }, 20000)
