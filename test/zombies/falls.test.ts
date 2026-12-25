@@ -43,6 +43,15 @@ describe('falls', () => {
       expect(jump).toBeLessThan(0.3); expect(z.state).not.toBe('stagger'); expect(z.wp[B.pelvis * 3 + 1]).toBeGreaterThan(0.7) // on its legs: the head of one that walks bent over is lower
     }
   })
+  it.each(captured ? [false, true] : [false])('thrown down again and again, no arm or leg changes sides from one step to the next (captured: %s)', own => {
+    let falls = 0; for (const seed of [10, 35, 58, 1, 2, 3, 4, 5, 6, 7, 8]) for (const side of [1, -1]) { // the first three once did
+      const s = stage({ seed, captured: own, boards: 0 }); s.spawn('w1', 'walk', 200); const z = s.sim.list[0]; for (let i = 0; i < 1500 && z.state !== 'chase'; i++) s.step(); s.run(1.5)
+      const o = new THREE.Vector3(z.wp[B.spine3 * 3], z.wp[B.spine3 * 3 + 1] + 0.03, z.wp[B.spine3 * 3 + 2] + side * 1.2), dir = new THREE.Vector3(0, 0, -side), hit = s.sim.ray(o, dir, 3)[0]; if (z.state !== 'chase' || !hit) continue
+      s.sim.damage(hit, 30, { weapon: 'x', dir, push: 8, by: 'gun' }); s.run(0.9); falls++; const last = z.wp.slice(); let jump = 0
+      s.run(7, () => { if (z.state === 'stagger') for (let b = 0; b < 69; b += 3) jump = Math.max(jump, Math.hypot(z.wp[b] - last[b], z.wp[b + 1] - last[b + 1], z.wp[b + 2] - last[b + 2])); last.set(z.wp) }); expect(jump, `seed ${seed}, side ${side}`).toBeLessThan(0.27)
+    }
+    expect(falls).toBeGreaterThan(15)
+  })
   it('without a leg it crawls on, and still gets to the player', () => {
     const { s, z } = hunter(); expect(shoot(s, z, B.calfL, new THREE.Vector3(0, 0, 1), 60, 2)).toBe('leg'); expect(z.gait).toBe('crawl'); expect(z.gone[B.calfL] + z.gone[B.footL]).toBe(2)
     for (let i = 0; i < 60 * 60 && !s.stats.hurt; i++) s.step(); expect(s.stats.hurt).toBeGreaterThan(0); expect(z.wp[B.head * 3 + 1]).toBeLessThan(1)
