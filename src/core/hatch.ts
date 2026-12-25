@@ -9,6 +9,8 @@ interface Inside {
   start(seed?: number): void; resume(): void; quit(): void
   step(): void; frame(dt: number, draw?: boolean): void
   screen(): Screen; setRunning(on: boolean): void
+  /** The graphics card is gone, or not all is back on it. */
+  lost(): boolean
 }
 export function openHatch(inside: Inside) {
   const { input, step, frame, screen } = inside

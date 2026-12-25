@@ -13,14 +13,16 @@ import type { Room } from './make/rooms.ts'
 import { Mixer, type Place, type Strip } from './mixer.ts'
 
 const OPEN = 21000
-/** For each gun: how much of the building it wakes in dB, and how deep that sounds. */
-const WAKES: Record<string, [level: number, pitch: number]> = { sidearm: [-3, 1.12], pump: [4, .84], carbine: [2, 1], smg: [-5, 1.2], lever: [3.5, .9], lmg: [.5, .92], harpoon: [-15, 1.1], flare: [-8, .95] }
+/** For each gun: how much of the building it wakes in dB, how deep that sounds, how soon in seconds, and how bright in Hz. */
+const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [-3, 1.14, .01, 9000], pump: [4, .82, .022, 4200], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
+/** The cold store swallows most of a shot, the boiler house and the open water keep it. */
+const KEEPS: Record<Room, number> = { floor: 0, cold: -2, boiler: 1.5, slip: 1 }
 /**
  * A bullet hits at the instant of the shot, and the shot covers it up (measured: under the pump nothing of a body hit was
  * left). So the mark of a hit comes a little later, when the shot has fallen, and louder by this many dB. What flies slower is
  * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
  */
-const THROUGH: Record<string, number | undefined> = { sidearm: 0, pump: 4, carbine: 1.5, smg: 0, lever: 3, lmg: 3 }, LATE = .045
+const THROUGH: Record<string, number | undefined> = { sidearm: .5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045
 /** What does not work by itself after a shot: weapon:cycle says when. */
 const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
@@ -77,20 +79,25 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   ctx.bus.on('screen', e => { screen = e.screen; gate(); run(); if (e.screen === 'menu') quiet() })
   ctx.bus.on('run:start', () => quiet())
   on('weapon:fire', (e, m) => {
-    const id = gun(e.weapon), [wakes, deep] = WAKES[id], quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300), auto = quick < .15
-    // Held down, the shots lean on each other: the crack gives a little, the body gains, and the room only answers in full
-    // to the first and, once the trigger is let go, to the last (see frame).
-    burst = auto && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
-    m.play(`crack.${id}`, null, -1.8 * lean); m.play(`body.${id}`, null, .9 * lean); m.play(`thump.${id}`, null, burst % 3 === 1 ? -3 : 0); if (!BY_HAND[id]) m.play(`action.${id}`)
-    m.play(`tail.${room}`, null, wakes - (burst ? 7 : 0), deep, .012)
+    const id = gun(e.weapon), quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300), auto = quick < .15
+    // Held down, the first shots push hardest. Then crack and push give a little, and what fills the gaps, the action and
+    // the room, is only heard in full with the first shot and once the trigger is let go (see frame): the drowned are heard in the gaps.
+    if (owedBy !== id) settle(m); burst = auto && owedBy === id && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
+    // And no two are alike: each one leans a little to the crack or to the body.
+    const tilt = rand() * 2 - 1; m.play(`crack.${id}`, null, 1.2 * tilt - 1.8 * lean); m.play(`body.${id}`, null, -1.5 * lean - tilt); m.play(`thump.${id}`, null, (burst % 3 === 1 ? -3 : 0) - 6 * lean); if (!BY_HAND[id]) m.play(`action.${id}`, null, burst ? -8 : 0)
+    tail(m, id, burst ? 11 : 0)
     if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') m.play('casing', eyes(e.eject ?? e.muzzle, -1.2), 0, 1, .34 + rand() * .16)
-    const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25); m.duck('dead', loud * .35, .05, .12)
+    // The place and the music make room for a shot. The drowned do not: you have to hear them through it.
+    const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25)
   })
   // The hand on the pump or the lever. The case that falls then is part of the sound.
   on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`) })
   /** 0 .. 1 silent: one is close, you cannot see it, and nobody has made a noise for a while. */
   let still = 0
+  function tail(m: Mixer, id: string, less: number) { const [level, pitch, after, top] = WAKES[id]; m.play(`tail.${room}`, null, level + KEEPS[room] - less, pitch, after, top) }
   let burst = 0, shotAt = -9, owed = 0, owedBy = ''
+  /** The trigger is let go, or another gun speaks: now the room answers in full to the last shot, and the action comes to rest. */
+  function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); m.play(`action.${owedBy}`) } owed = 0 }
   on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
   on('weapon:reload', (e, m) => { m.play(`${e.stage}.${gun(e.weapon)}`) })
   on('weapon:swap', (_, m) => { m.play('swap') })
@@ -159,7 +166,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     const playing = screen === 'play', slow = ctx.fx.timeScale; mix.slow = slow > 0 && slow < 1 ? .7 + .3 * slow : 1
     if ((wait -= dt) <= 0) { wait = .2; const r = where(ear); if (r) room = r; mix.setRoom(room) }
     if (playing) crowd.frame(dt, look); else if (over > 0 && (over -= dt) <= 0) crowd.clear(1.5); else if (over > 0) crowd.frame(dt, look)
-    if (owed > 0 && mix.now - shotAt > owed) { owed = 0; if (burst) { const [wakes, deep] = WAKES[owedBy]; mix.play(`tail.${room}`, null, wakes, deep) } }
+    if (owed > 0 && mix.now - shotAt > owed) settle(mix)
     const { health, maxHealth } = ctx.player, part = maxHealth > 0 ? clamp(health / maxHealth, 0, 1) : 1, want = playing && ctx.player.alive !== false ? clamp((.55 - part) / .45, 0, 1) : 0
     hurt += (want - hurt) * Math.min(1, dt * (want > hurt ? 8 : 1.4)); deaf = Math.max(0, deaf - dt / 3.6); stun = Math.max(0, stun - dt * 1.7)
     if (hurt > .05) { if ((beat -= dt) <= 0) { beat = lerp(.98, .52, hurt); mix.play('heart', null, lerp(-9, 2, hurt)) } } else beat = 0

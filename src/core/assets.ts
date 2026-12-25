@@ -35,7 +35,7 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     tell(path)
     return unpack(data)
   })
-  // Files are held once, by whoever parsed them, not a second time as raw bytes.
+  // Files are held once, by whoever parsed them, not a second time as raw bytes. Those for pixels() are held here, since nobody else does.
   const release = (path: string) => kept.delete('bytes:' + path)
 
   // The Basis decoder has a fixed name in the loader and a hashed one in the build. It is only fetched when a .ktx2 is.
@@ -74,6 +74,9 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     }),
     json: <T>(path: string) => once('json:' + path, async () => { const data = await bytes(path); release(path); return JSON.parse(new TextDecoder().decode(data)) as T }),
     binary: bytes,
+    // Not from an <img>: the browser soon forgets what it decoded for one, and does it again on the main thread, half a second for a large one.
+    // The file stays: it is asked for again when the graphics card was lost, maybe with no connection by then.
+    pixels: async path => createImageBitmap(new Blob([await bytes(path)])),
     optional: async (load, key) => {
       if (!local.has(key)) return null
       try { return await load() } catch (e) { console.info(`Doing without ${key}: ${(e as Error).message}`); return null }

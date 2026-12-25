@@ -27,14 +27,15 @@ export function answer(d: Dsp, room: Room): [Wave, Wave] {
   const a = one(-1), b = one(1); let e = 0; for (let i = 0; i < a.length; i++) e += a[i] * a[i] + b[i] * b[i]
   const g = 1 / Math.sqrt(e / 2); d.gain(a, g); d.gain(b, g); return [a, b]
 }
-/** What comes back after a shot. */
+/** What comes back after a shot. Each room has a floor under it: the air in it is pushed once, and gives way slowly. */
 export function gunTail(d: Dsp, room: Room): [Wave, Wave] {
+  const push = (from: number, to: number, sec: number) => d.drive(d.env(d.sine(sec * 1.6, glide(d.about(from, .05), d.about(to, .05), sec * .4)), .012, sec * 1.3), 1.6, .3)
   const one = (side: number): Wave => {
-    if (room === 'cold') { const x = d.low(d.env(d.white(.34), .004, .24), glide(1500, 260, .22)); d.add(x, d.env(d.sine(.3, 74), .01, .2), .5); return x }
-    if (room === 'floor') { const x = d.env(d.high(d.low(d.white(1.5), glide(6500, 900, .8)), 160), .003, 1.15); for (let k = 0; k < 9; k++) d.add(x, d.env(d.band(d.white(.03), 2400 - k * 140, .8), .0006, .02), 1.4 * .78 ** k, .021 * (k + 1) * (1 + side * .04)); return x }
+    if (room === 'cold') { const x = d.buf(.4); d.add(x, d.low(d.env(d.white(.34), .004, .24), glide(1500, 260, .22))); d.add(x, push(96, 71, .24), .2); return x }
+    if (room === 'floor') { const x = d.env(d.high(d.low(d.white(1.5), glide(5600, 700, .7)), 110), .003, 1.1); d.add(x, push(104, 61, .62), .24); d.add(x, d.env(d.low(d.brown(1), 260), .02, .7), .6); for (let k = 0; k < 9; k++) d.add(x, d.env(d.band(d.white(.03), 2400 - k * 140, .8), .0006, .02), 1.4 * .78 ** k, .021 * (k + 1) * (1 + side * .04)); return x }
     if (room === 'boiler') { const src = d.env(d.low(d.white(2.1), glide(2600, 260, 1.1)), .006, 1.8); const x = d.ring(src, [[88, 1, .6], [131, .9, .7], [233, .7, .6], [377, .5, .5], [905, .25, .3]], .02); d.peak(x, .7); d.add(x, src, .8); d.add(x, d.modes(1.6, [[512, .3, 1.2], [1177, .2, .9], [1893, .12, .6]], .02), .3, .03); return x }
     // Out over the water: the roof first, then the harbour wall, then the hill behind the town, each later and darker.
-    const x = d.buf(2.9); d.add(x, d.env(d.high(d.low(d.white(.5), 4600), 350), .002, .32), .75); for (const [t, f, v] of [[.21, 2300, .62], [.38, 1500, .4], [.74, 900, .42], [1.22, 560, .26]]) { const w = d.low(d.white(1.3), glide(f, f * .45, .8)); d.env(w, .05 + t * .06, .5 + t * .75); d.add(x, w, v, t * (1 + side * .035)) } return x
+    const x = d.buf(2.9); d.add(x, d.env(d.high(d.low(d.white(.5), 4600), 350), .002, .32), .75); d.add(x, push(88, 47, .5), .2); d.add(x, push(62, 41, 1.2), .1, .4 * (1 + side * .03)); for (const [t, f, v] of [[.21, 2300, .62], [.38, 1500, .4], [.74, 900, .42], [1.22, 560, .26]]) { const w = d.low(d.white(1.3), glide(f, f * .45, .8)); d.env(w, .05 + t * .06, .5 + t * .75); d.add(x, w, v, t * (1 + side * .035)) } return x
   }
   const a = d.seal(one(-1), .0015, .1), b = d.seal(one(1), .0015, .1), n = Math.max(a.length, b.length), pad = (x: Wave) => { const y: Wave = new Float32Array(n); y.set(x); return y }
   return [pad(a), pad(b)]

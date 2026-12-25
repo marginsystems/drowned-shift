@@ -45,6 +45,20 @@ it('the nearest of the drowned get a throat, and lose it when they are gone', ()
   wake(); run(1); const ids = () => desk.crowd!.bodies.map(b => b.id).filter(id => id > 0).sort((a, b) => a - b); expect(ids()).toEqual(Array.from({ length: BODIES }, (_, i) => i + 1))
   list[23].position.set(.5, 0, 0); run(1); expect(ids()).toContain(24); list.length = 0; run(1); expect(ids()).toEqual([])
 })
+it('a burst ends with the full answer of the room, also when another gun speaks right after it', () => {
+  ctx.weapons.stats = { lmg: { rpm: 600 }, sidearm: { rpm: 300 } } as unknown as Ctx['weapons']['stats']; wake(); const m = desk.mixer!, play = m.play.bind(m), heard: [string, number][] = []; m.play = (name, at, more = 0, ...a) => { heard.push([name, more]); return play(name, at, more, ...a) }
+  const burst = () => { for (let i = 0; i < 4; i++) { shot(); run(.1) } heard.length = 0 }, other = () => ctx.bus.emit('weapon:fire', { weapon: 'sidearm' as const, origin: v(), dir: v(0, 0, -1), muzzle: v() })
+  burst(); run(.3); expect(heard.filter(([n]) => /^(tail|action)/.test(n)).map(([n]) => n)).toEqual(['tail.floor', 'action.lmg']); const full = heard.find(([n]) => n === 'tail.floor')![1]; run(1)
+  burst(); other(); expect(heard.filter(([n]) => /^(tail|action)/.test(n)).map(([n]) => n)).toEqual(['tail.floor', 'action.lmg', 'action.sidearm', 'tail.floor']); expect(heard.find(([n]) => n === 'tail.floor')![1]).toBe(full); heard.length = 0; run(1); expect(heard.filter(([n]) => /^(tail|action)/.test(n))).toEqual([])
+})
+it('a room answers each gun in its own way: how much, how deep, how soon and how bright', () => {
+  wake(); run(1); const play = desk.mixer!.play.bind(desk.mixer!), seen: { name: string; more: number; rate: number; delay: number; cut?: number }[] = []
+  desk.mixer!.play = (name, at = null, more = 0, rate = 1, delay = 0, cut) => { if (/^tail/.test(name)) seen.push({ name, more, rate, delay, cut }); return play(name, at, more, rate, delay, cut) }
+  const guns = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'] as const; for (const weapon of guns) { ctx.bus.emit('weapon:fire', { weapon, origin: v(), dir: v(0, 0, -1), muzzle: v() }); run(1) }
+  expect(seen.length).toBeGreaterThanOrEqual(guns.length); const first = guns.map((_, i) => seen.filter(s => s.delay > 0)[i])
+  for (const key of ['rate', 'cut'] as const) expect(new Set(first.map(s => s[key])).size, key).toBe(guns.length); for (const s of first) { expect(s.delay).toBeGreaterThan(0); expect(s.delay).toBeLessThan(.05) }
+  expect(first[1].more).toBeGreaterThan(first[3].more + 6); expect(first[1].rate).toBeLessThan(first[3].rate - .2)
+})
 it('a voice behind you is louder than the same one in front', () => {
   const z: ZombieView = { id: 1, position: v(0, 0, -2), yaw: 0, gait: 'walk', state: 'chase', health: 100 }; list.push(z); wake(); run(1); const b = desk.crowd!.find(1)!, front = b.gain.gain.value; z.position.set(0, 0, 2); run(1); expect(desk.crowd!.find(1)!.gain.gain.value / front).toBeGreaterThan(1.3)
 })

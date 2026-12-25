@@ -13,7 +13,7 @@ export function stubAssets(local: readonly string[] = []): Assets {
   const get = async (p: string) => { const r = await fetch(p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r }
   return {
     gltf: p => new GLTFLoader().loadAsync(p), texture: () => Promise.reject(new Error('no textures here')),
-    json: async p => (await get(p)).json(), binary: async p => (await get(p)).arrayBuffer(),
+    json: async p => (await get(p)).json(), binary: async p => (await get(p)).arrayBuffer(), pixels: async p => createImageBitmap(await (await get(p)).blob()),
     optional: async (load, key) => { if (!local.includes(key)) return null; try { return await load() } catch { return null } },
   }
 }

@@ -67,6 +67,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
   let goal: Goal | null = null, offer: { weapon: string; at: Vector3 } | null = null, crane = false
   let target: ZombieView | null = null, onIt = 0, missed = 0, offX = 0, offY = 0, nextShot = 0, nextUse = 0, nextBlow = 0, swapped = -9
   let route: Vector3[] = [], routeAt = -9, arrived = 0, bumps = 0, bumpUntil = 0, side = 1, fleeUntil = 0, wants = false
+  const head = { id: -1, off: new Vector3(), seen: false, next: 0 }
   const routeTo = new Vector3(1e9, 0, 0), was = new Vector3(), dodge = new Vector3()
   let wasAt = 0, n = 0
 
@@ -105,6 +106,29 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
   function nearest() { let d = Infinity; for (const z of ctx.zombies.list) if (up(z) && z.state !== 'outside' && Math.abs(z.position.y - player.position.y) < 2) d = Math.min(d, flat(z.position, player.position)); return d }
   function crowd(r: number) { let c = 0; for (const z of ctx.zombies.list) if (up(z) && z.state !== 'outside' && z.position.distanceTo(player.position) < r) c++; return c }
   function height(z: ZombieView) { return z.position.y + UP[z.gait] + TRY[missed % TRY.length]! }
+  /** Would a bullet towards p get to this body's head? The ray through the drowned knows nothing of walls. */
+  function meets(z: ZombieView, p: Vector3) {
+    to.copy(p).sub(eye); const d = to.length(), hit = ctx.zombies.ray(eye, to.divideScalar(d), d + 1).find(h => h.id === z.id && h.part === 'head')
+    if (!hit) return false
+    const wall = ctx.world.ray(eye, to, d + 1); return !wall || wall.distance > hit.distance
+  }
+  /** Where its head is, into `aim`. How low and how far to the front they carry it depends on the motion, so it is looked for with
+   *  rays, as a bullet flies: the middle of all that meet it, kept beside the body until a ray through it meets no head any more. */
+  function sight(z: ZombieView) {
+    if (head.id !== z.id) { head.id = z.id; head.seen = false; head.next = 0 }
+    if (head.seen && meets(z, aim.copy(z.position).add(head.off))) return
+    head.seen = false // a plank or the head has moved: until the next look the body is what there is
+    if (ctx.now >= head.next) {
+      head.next = ctx.now + 0.1; head.off.set(0, 0, 0); let n = 0
+      const x = z.position.x - eye.x, w = z.position.z - eye.z, l = Math.hypot(x, w) || 1
+      for (let up = 0.1; up < 2; up += 0.07) for (let side = -0.42; side < 0.43; side += 0.07) {
+        probe.set(-w / l * side, up, x / l * side)
+        if (meets(z, aim.copy(z.position).add(probe))) { head.off.add(probe); n++ }
+      }
+      head.seen = n > 0; if (n) head.off.divideScalar(n)
+    }
+    aim.copy(z.position); if (head.seen) aim.add(head.off); else aim.setY(height(z))
+  }
   function clear(p: Vector3) {
     to.copy(p).sub(eye); const d = to.length()
     const hit = ctx.world.ray(eye, to.divideScalar(d), d); return !hit || hit.distance > d - 0.3
@@ -159,13 +183,14 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     if (g.reserve > 0 && (g.mag === 0 || (g.mag < mag * 0.45 && near > 9) || (g.mag < mag && !target && near > 14))) { if (n % 20 === 0) bot.tap.add('reload') }
   }
   function shoot(z: ZombieView) {
-    aim.copy(z.position).setY(height(z)).sub(eye)
+    sight(z); aim.sub(eye)
     const d = aim.length(), stats = ctx.weapons.stats[gun()?.id ?? '']
     const err = turn(Math.atan2(-aim.x, -aim.z) + offX, Math.asin(Math.max(-1, Math.min(1, aim.y / d))) + offY)
     if (d > 7) bot.held.add('aim')
     onIt = err < 0.05 ? onIt + STEP : 0
     if (!stats || !gun()?.mag || ctx.weapons.reloading > 0) return
-    const [hit] = err < 0.25 ? ctx.zombies.ray(eye, look, d + 1.5) : []
+    // As the shot flies: what stands behind a wall is not hit, and not on the cross either.
+    const reach = Math.min(d + 1.5, ctx.world.ray(eye, look, d + 1.5)?.distance ?? Infinity), [hit] = err < 0.25 ? ctx.zombies.ray(eye, look, reach) : []
     // The cross is on it and nothing is there: it holds its head somewhere else.
     if (!hit) { if (onIt > 0.35) { missed++; onIt = 0 } return }
     if (stats.auto) { bot.held.add('fire'); if (ctx.now > nextShot) { bot.tap.add('fire'); nextShot = ctx.now + 0.4 } }

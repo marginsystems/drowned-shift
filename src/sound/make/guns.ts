@@ -1,5 +1,5 @@
 // Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body, the
-// thump you feel in the chest, and the action working. The room adds its own tail (see rooms.ts). No two shots are alike,
+// thump you feel in the chest, and the action working, each of its own steel. The room adds its own tail (see rooms.ts). No two shots are alike,
 // because the layers are picked, pitched and levelled one by one.
 import { deal, Dsp, glide, type Mode, type Wave } from '../dsp.ts'
 
@@ -8,28 +8,33 @@ interface Gun {
   crack: { ms: number; bite: number; fade: number; push: number }
   /** What rings in barrel and room air: bands [Hz, level], fade in s. */
   body: { bands: [number, number][]; fade: number; push: number; close: [number, number] }
-  /** One low note that falls: Hz from and to, fade in s, how hard. */
-  thump: { from: number; to: number; fade: number; level: number }
-  /** The action, in seconds after the shot. */
-  action: [when: number, kind: 'bolt' | 'slide' | 'pump' | 'lever' | 'belt' | 'case', level: number][]
+  /**
+   * What pushes you: a low note that falls from one pitch to another, holds, and fades (s). grit bends it, which gives it the
+   * overtones that carry it on speakers too small for the note itself.
+   */
+  thump: { from: number; to: number; fade: number; grit: number }
+  /** What the working parts are made of: Hz, level, seconds. No two guns share it. */
+  steel: Mode[]
+  /** The action, in seconds after the shot: late enough that the shot no longer covers it. */
+  action: [when: number, kind: 'knock' | 'spring' | 'belt' | 'air', level: number][]
 }
 export const GUNS: Record<string, Gun> = {
   // A small, quick, dry snap with a slide.
-  sidearm: { crack: { ms: .55, bite: 2300, fade: .05, push: 3.2 }, body: { bands: [[430, 1], [820, .7], [1700, .4]], fade: .13, push: 2.4, close: [5200, 700] }, thump: { from: 175, to: 68, fade: .12, level: .75 }, action: [[.018, 'slide', .8], [.062, 'slide', 1]] },
+  sidearm: { crack: { ms: .55, bite: 2300, fade: .04, push: 3.2 }, body: { bands: [[430, 1], [760, .6], [1700, .4]], fade: .1, push: 2.4, close: [4800, 600] }, thump: { from: 190, to: 86, fade: .1, grit: 1.4 }, steel: [[2350, 1, .035], [3920, .8, .03], [6240, .45, .02]], action: [[.036, 'knock', .7], [.082, 'knock', 1]] },
   // A wide, slow roar. The pump is part of it.
-  pump: { crack: { ms: 2.6, bite: 1100, fade: .12, push: 4.5 }, body: { bands: [[135, 1.2], [290, 1], [640, .6]], fade: .34, push: 3.6, close: [3600, 260] }, thump: { from: 118, to: 34, fade: .34, level: 1.25 }, action: [] },
-  // A hard, high whip crack over a tight body.
-  carbine: { crack: { ms: .38, bite: 4300, fade: .055, push: 5 }, body: { bands: [[255, 1], [560, .8], [2400, .5]], fade: .16, push: 3.2, close: [7800, 600] }, thump: { from: 150, to: 50, fade: .17, level: .95 }, action: [[.022, 'bolt', .9], [.071, 'bolt', .75]] },
-  // Light, papery and dry: mostly tat, hardly any chest.
-  smg: { crack: { ms: .42, bite: 1500, fade: .03, push: 2.6 }, body: { bands: [[980, 1], [1450, .7], [520, .5]], fade: .062, push: 2, close: [4400, 1100] }, thump: { from: 215, to: 105, fade: .06, level: .5 }, action: [[.012, 'bolt', .75], [.04, 'bolt', .6]] },
+  pump: { crack: { ms: 2.6, bite: 1000, fade: .12, push: 4.5 }, body: { bands: [[135, 1.3], [270, 1.1], [560, .6]], fade: .36, push: 3.6, close: [3000, 220] }, thump: { from: 118, to: 50, fade: .38, grit: 2.6 }, steel: [], action: [] },
+  // A hard, high whip crack over a tight body, and the spring in the stock that sings after it.
+  carbine: { crack: { ms: .38, bite: 4600, fade: .06, push: 5 }, body: { bands: [[230, 1], [520, .7], [2700, .5]], fade: .15, push: 3.2, close: [8200, 480] }, thump: { from: 150, to: 62, fade: .17, grit: 2 }, steel: [[1640, .8, .05], [2870, 1, .045], [4720, .5, .03]], action: [[.04, 'knock', .8], [.05, 'spring', .75], [.1, 'knock', .9]] },
+  // Light and papery: a tin box that chatters. What chest it has lies above 150 Hz, because running feet are heard under it, at 60 to 130 Hz.
+  smg: { crack: { ms: .5, bite: 1500, fade: .028, push: 2.6 }, body: { bands: [[290, 1], [610, .75], [1250, .7]], fade: .055, push: 2.2, close: [3800, 700] }, thump: { from: 240, to: 178, fade: .05, grit: 1.2 }, steel: [[690, .9, .03], [1180, 1, .028], [1930, .8, .025], [3140, .5, .018]], action: [[.03, 'knock', 1], [.052, 'knock', .7]] },
   // A long hunting rifle: a clang in the crack, a slow bloom under it, brass and steel by hand after.
-  lever: { crack: { ms: .8, bite: 3000, fade: .1, push: 5 }, body: { bands: [[178, 1.1], [390, .7], [1180, .8]], fade: .3, push: 3.4, close: [6000, 320] }, thump: { from: 135, to: 42, fade: .27, level: 1.1 }, action: [] },
+  lever: { crack: { ms: .8, bite: 3200, fade: .1, push: 5 }, body: { bands: [[165, 1.2], [350, .7], [1180, .8]], fade: .32, push: 3.4, close: [6400, 260] }, thump: { from: 138, to: 55, fade: .31, grit: 1.5 }, steel: [], action: [] },
   // Heavy and square, with a belt that rattles through it.
-  lmg: { crack: { ms: 1.1, bite: 2700, fade: .06, push: 4.4 }, body: { bands: [[122, 1.2], [330, 1], [760, .55]], fade: .17, push: 4, close: [5000, 380] }, thump: { from: 128, to: 47, fade: .19, level: 1.15 }, action: [[.016, 'bolt', 1], [.035, 'belt', .8], [.07, 'belt', .55]] },
+  lmg: { crack: { ms: 1.2, bite: 2100, fade: .045, push: 4.4 }, body: { bands: [[118, 1.4], [255, 1], [540, .55]], fade: .13, push: 4, close: [3600, 300] }, thump: { from: 116, to: 54, fade: .15, grit: 3.2 }, steel: [[470, 1, .06], [1010, .9, .05], [1730, .7, .04], [3300, .35, .02]], action: [[.034, 'knock', 1], [.05, 'belt', .8]] },
   // No powder at all: a valve, a steel tube and a line that runs out.
-  harpoon: { crack: { ms: 3.5, bite: 3400, fade: .2, push: 1.4 }, body: { bands: [[208, 1], [415, .7], [930, .35]], fade: .2, push: 1.5, close: [2600, 900] }, thump: { from: 98, to: 58, fade: .16, level: .9 }, action: [] },
+  harpoon: { crack: { ms: 3.5, bite: 4200, fade: .2, push: 1.4 }, body: { bands: [[208, 1], [415, .7], [930, .35]], fade: .2, push: 1.5, close: [2600, 900] }, thump: { from: 98, to: 58, fade: .2, grit: .8 }, steel: [[612, 1, .16], [1231, .7, .12], [2510, .4, .07]], action: [[.03, 'air', .9], [.06, 'knock', .9], [.075, 'spring', .5]] },
   // A hollow tube that coughs, then something that burns.
-  flare: { crack: { ms: 4.2, bite: 900, fade: .09, push: 1.8 }, body: { bands: [[232, 1.2], [478, .8], [715, .3]], fade: .2, push: 1.7, close: [1700, 420] }, thump: { from: 142, to: 60, fade: .2, level: 1 }, action: [] },
+  flare: { crack: { ms: 4.2, bite: 650, fade: .1, push: 1.6 }, body: { bands: [[232, 1.2], [478, .8], [715, .3]], fade: .22, push: 1.7, close: [1300, 360] }, thump: { from: 142, to: 66, fade: .17, grit: 1 }, steel: [[840, 1, .07], [1490, .7, .05], [2600, .3, .03]], action: [[.07, 'knock', .6]] },
 }
 export const GUN_IDS = Object.keys(GUNS)
 
@@ -40,7 +45,7 @@ export function crack(d: Dsp, id: string): Wave {
   const tear = d.env(d.band(d.white(g.fade * 1.4), d.about(g.bite, .12), .8), .0008, g.fade * .7)
   let out = d.drive(d.mix([x, 1.5], [hiss, .75], [tear, .8, d.rand(.002, .005)]), g.push, .12)
   if (id === 'lever') out = d.mix([out, 1], [d.modes(.16, [[2140, .3, .14], [3275, .2, .1], [4610, .1, .07]], .015), .8, .001])
-  if (id === 'harpoon') out = d.mix([d.env(d.band(d.white(.3), glide(5200, 2100, .2), .7), .004, .22), 1], [d.high(out, 700), .25])
+  if (id === 'harpoon') out = d.mix([d.env(d.band(d.white(.5), glide(5200, 1900, .3), .7), .004, .26), 1], [d.high(out, 700), .25])
   return d.seal(d.high(out, id === 'pump' || id === 'flare' || id === 'harpoon' ? 120 : 260), .0001, .01)
 }
 
@@ -48,7 +53,8 @@ export function body(d: Dsp, id: string): Wave {
   const g = GUNS[id].body, sec = g.fade * 1.7, src = d.white(sec), out = d.buf(sec)
   for (const [f, level] of g.bands) d.add(out, d.env(d.band(src.slice(), d.about(f, .08), 1.5), .0009, d.about(g.fade * Math.pow(400 / f, .16), .12)), level * d.about(1, .15))
   d.drive(d.peak(out, 1), g.push, .08); d.low(out, glide(g.close[0], g.close[1], g.fade), .8)
-  const all = d.mix([d.peak(out), .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), .35])
+  // The lowest octave is the thump's: here it would be noise on top of it.
+  const all = d.high(d.mix([d.peak(out), .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), .35]), g.bands[0][0] * .4)
   if (id === 'harpoon') {
     // The tube rings, the spring settles, the line runs out behind it and slows down.
     d.add(all, d.modes(.4, [[208, .5, .3], [521, .35, .22], [1127, .22, .16], [1893, .14, .1]], .02), .7)
@@ -63,10 +69,14 @@ export function body(d: Dsp, id: string): Wave {
   return d.seal(all, .0002, .03)
 }
 
-/** What you feel rather than hear: the gun pushing you, one note that falls. It is its own layer, so that it can vary by itself. */
+/** What you feel rather than hear: the gun pushing you, one note that falls and stays a moment. It is its own layer, so that it can vary by itself. */
 export function thump(d: Dsp, id: string, i: number): Wave {
-  const t = GUNS[id].thump, up = 1 + deal(i, 3) * .13, x = d.env(d.sine(t.fade * 2, glide(d.about(t.from * up, .04), d.about(t.to * up, .04), t.fade * d.rand(.4, .7)), .6), .0014, t.fade * 1.5); d.drive(x, 1.6 + t.level * .5)
-  return d.seal(d.mix([x, 1], [d.env(d.low(d.white(.05), 700), .0005, .03), .35]), .0004, .05)
+  const t = GUNS[id].thump, up = 1 + deal(i, 4) * .1, sec = t.fade * 2.1, x = d.sine(sec, glide(d.about(t.from * up, .04), d.about(t.to * up, .04), t.fade * d.rand(.3, .55)), .5); d.env(x, .0018, t.fade * 1.7, t.fade * .22)
+  // Bent more one way than the other, it has its octave as well as its fifth above that.
+  d.drive(x, 1.1 + t.grit, .45); d.low(x, 520)
+  // It begins 3 ms into the shot, a moment after the crack.
+  // Nothing is left under the note itself: that would only cover the feet of the drowned.
+  return d.seal(d.high(d.high(d.mix([d.peak(x), 1, .003], [d.env(d.low(d.white(.07), 420), .0008, .05), .5, .002]), t.to * .6), t.to * .6), .0004, .05)
 }
 
 const STEEL: Mode[] = [[1870, .7, .05], [2960, .9, .06], [4130, .6, .045], [5720, .45, .035], [7480, .25, .02]]
@@ -82,10 +92,13 @@ export function action(d: Dsp, id: string): Wave {
   const x = d.buf(id === 'pump' ? .9 : id === 'lever' ? .5 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
   if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)); put(casing(d, 1.6, .55), .18, .3) }
   else if (id === 'lever') { put(clack(d, 1.05, 1.1, 1.1), .8, 0); put(slide(d, .06, 1700, 3400), .35, .02); put(d.modes(.12, [[1510, .5, .1], [2660, .4, .08], [3890, .3, .06]], .03), .5, .085); put(clack(d, 1.2, 1.2), 1.05, d.about(.2, .05)) }
-  else for (const [when, kind, level] of GUNS[id].action) put(kind === 'belt' ? rattle(d, .07, 6, 1.1) : clack(d, kind === 'slide' ? .85 : id === 'lmg' ? 1.3 : 1, kind === 'slide' ? .8 : .65), level, d.about(when, .12))
-  if (id === 'flare') put(clack(d, 1.2, .6), .5, .03); if (id === 'harpoon') { put(clack(d, 1.6, 1.4, .8), .9, .012); put(d.modes(.18, [[612, .6, .14], [1231, .4, .1]], .02), .5, .05) }
+  else for (const [when, kind, level] of GUNS[id].action) put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), level, d.about(when, .1))
   return d.seal(x, .0004, .02)
 }
+/** One part of a gun against another: what it is made of rings, over a short dry tap. */
+function knock(d: Dsp, steel: readonly Mode[]): Wave { const f = steel[0][0]; return d.mix([d.modes(.02 + steel[0][2] * 1.2, steel, .04), .7], [d.env(d.band(d.white(.02), f * 1.6, .8), .0003, .01), .7], [d.env(d.sine(.04, Math.min(300, f * .3)), .0005, .022), .4]) }
+/** A coil that is pushed together and sings as it opens. */
+function twang(d: Dsp, f: number): Wave { const x = d.modes(.16, [[f, .8, .12], [f * 1.94, 1, .1], [f * 3.07, .7, .075], [f * 5.4, .4, .05]], .02); return d.gain(x, t => .65 + .35 * Math.sin(t * 6.283 * 46)) }
 /** Loose metal shaken: many little knocks. */
 export function rattle(d: Dsp, sec: number, count: number, size: number): Wave { const x = d.buf(sec + .08); for (let i = 0; i < count; i++) d.add(x, clack(d, size * d.rand(.6, 1.1), .5, d.rand(.8, 1.3)), d.rand(.25, .8), sec * (i + d.r()) / count); return x }
 /** A spent case, dropped: it rings, bounces quicker and quicker, and rolls. */

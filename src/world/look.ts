@@ -29,8 +29,7 @@ const SURFACES = 16, PROP_LAYERS = 16
 const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
 
 /** Cuts the three atlases of a set into two array textures: colour with occlusion, and slope with roughness and metal. */
-async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): void }> {
-  const [c, n, r] = await Promise.all(['color', 'normal', 'arm'].map(k => assets.texture(`world/${name}-${k}.jpg`)))
+async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): Promise<void> }> {
   const make = (srgb: boolean) => {
     const t = new THREE.DataArrayTexture(null, size, size, count)
     t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
@@ -38,22 +37,33 @@ async function layers(assets: Assets, name: string, count: number, size: number)
     return t
   }
   const color = make(true), shape = make(false)
-  function fill() {
-    const a = new Uint8Array(size * size * 4 * count), b = new Uint8Array(size * size * 4 * count)
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
-    const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!
-    g.setTransform(1, 0, 0, -1, 0, size) // the first row is the bottom one
-    const read = (t: THREE.Texture, i: number) => { const im = t.image as HTMLImageElement, w = im.width / 4; g.drawImage(im, (i % 4) * w, Math.floor(i / 4) * w, w, w, 0, 0, size, size); return g.getImageData(0, 0, size, size).data }
-    for (let i = 0; i < count; i++) {
-      if (Math.floor(i / 4) * (c!.image as HTMLImageElement).width / 4 >= (c!.image as HTMLImageElement).height) break
-      const at = i * size * size * 4
-      a.set(read(c!, i), at)
-      const slope = read(n!, i); b.set(slope, at)
-      const arm = read(r!, i)
-      for (let k = 0; k < arm.length; k += 4) { a[at + k + 3] = arm[k]!; b[at + k + 2] = arm[k + 1]!; b[at + k + 3] = arm[k + 2]! }
-    }
-    color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
+  let turn = 0
+  async function fill() {
+    const mine = ++turn
+    const got = await Promise.allSettled(['color', 'normal', 'arm'].map(k => assets.pixels(`world/${name}-${k}.jpg`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
+    try {
+      const bad = got.find(g => g.status === 'rejected')
+      if (bad) throw bad.reason
+      if (mine !== turn) return // the graphics card went a second time, and a newer one is at it
+      const [c, n, r] = ready as [ImageBitmap, ImageBitmap, ImageBitmap]
+      const a = new Uint8Array(size * size * 4 * count), b = new Uint8Array(size * size * 4 * count)
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
+      const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!
+      const read = (im: ImageBitmap, i: number) => { const w = im.width / 4; g.drawImage(im, (i % 4) * w, Math.floor(i / 4) * w, w, w, 0, 0, size, size); return g.getImageData(0, 0, size, size).data }
+      const row = size * 4
+      for (let i = 0; i < count; i++) {
+        if (Math.floor(i / 4) * c.width / 4 >= c.height) break
+        const tint = read(c, i), slope = read(n, i), arm = read(r, i)
+        for (let y = 0; y < size; y++) { // the first row of a texture is the bottom one
+          const from = y * row, to = ((i + 1) * size - 1 - y) * row
+          a.set(tint.subarray(from, from + row), to); b.set(slope.subarray(from, from + row), to)
+          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
+        }
+      }
+      color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
+    } finally { for (const im of ready) im.close() }
   }
+  await fill()
   return { color, shape, fill }
 }
 
@@ -99,7 +109,6 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   }
 
   // ---- the building
-  surfaces.fill(); props.fill()
   const building = new THREE.Group(); building.name = 'cannery'
   const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high', building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3 }>()
@@ -187,7 +196,11 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     scene.environment = seen.get('slipway')!.texture // here and not at the first picture, or every plain material gets its shader built twice
   }
   settle()
-  ctx.bus?.on('graphics:restored', () => { surfaces.fill(); props.fill(); settle() })
+  let returns = 0
+  ctx.bus?.on('graphics:restored', ({ wait }) => {
+    const mine = ++returns
+    wait(Promise.all([surfaces.fill(), props.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) settle() }))
+  })
   ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
 
   // ---- fog, and which zones can be seen

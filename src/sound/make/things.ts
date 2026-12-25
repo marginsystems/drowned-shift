@@ -60,13 +60,19 @@ export function refused(d: Dsp): Wave { const x = d.buf(.4), shut = () => d.mix(
 export function unhook(d: Dsp): Wave { const x = d.buf(.7); d.add(x, clack(d, 1.5, 1.6, .9), .8); d.add(x, d.modes(.5, [[705, .5, .35], [1533, .4, .28], [2610, .3, .2]], .04), .5, .01); d.add(x, rattle(d, .12, 5, 1.2), .5, .16); d.add(x, clack(d, 1.2, .6), .9, .36); return d.seal(x, .0004, .06) }
 export function ammo(d: Dsp): Wave { const x = d.buf(.8); d.add(x, knock(d, 1.3), .8); for (let i = 0; i < 14; i++) d.add(x, casing(d, d.rand(.8, 1.5), .2), d.rand(.12, .4), .04 + d.r() * .4); d.add(x, clack(d, 1.3, .5), .9, .52); return d.seal(x, .0006, .05) }
 
-/** An odd tin: the key bites, a strip of lid curls round, the air goes in, and it is eaten. */
+/** When what of an odd tin is heard, in seconds after the sale: as one sees it (EAT in src/stations/meal.ts; test/sound/recipes.test.ts holds the two together). */
+export const MEAL = { catch: .2, pulls: [.36, .71], pull: .29, air: 1, gulps: [1.15, 1.3], toss: 1.46, floor: [2.09, 2.43, 2.57] } as const
+/** An odd tin: the locker springs open and the tin leaps into the hand, the lid comes off in two pulls, the air goes in, it is eaten, and the empty one lands on the floor. */
 export function tin(d: Dsp): Wave {
-  const x = d.buf(2.5); d.add(x, clack(d, 1, .9, 1.2), .6)
-  for (let k = 0, t = .16; k < 3; k++, t += .33) d.add(x, creak(d, .3, d.hz(170, 210) + k * 26, d.hz(230, 280) + k * 34, [[1240, .7, .03], [2380, 1, .03], [3710, .8, .022], [5200, .5, .015]], .22), .5, t)
-  d.add(x, d.env(d.sine(.09, glide(330, 720, .05)), .001, .06), .8, 1.17); d.add(x, d.env(d.band(d.white(.12), glide(900, 2600, .08), 1.5), .003, .08), .6, 1.16); d.add(x, d.modes(.3, [[1105, .6, .22], [1960, .5, .18], [3240, .4, .12]], .02), .5, 1.22)
-  for (let k = 0; k < 2; k++) { const g = d.env(d.sine(.12, path([0, 170], [.05, 290], [.12, 130])), .01, .12); d.add(x, g, .8, 1.62 + k * .26); d.add(x, d.env(d.band(d.white(.08), 700, 2), .01, .06), .4, 1.6 + k * .26) }
-  return d.seal(x, .0004, .08)
+  const x = d.buf(3), { floor } = MEAL; d.add(x, clack(d, 1, .9, 1.2), .6); d.add(x, d.env(d.sine(.16, glide(190, 420, .1)), .001, .09), .3, .01); d.add(x, knock(d, .8), .4, .07)
+  d.add(x, d.env(d.low(d.white(.06), 1300), .0008, .03), .5, MEAL.catch); d.add(x, d.modes(.18, [[930, .6, .05], [1720, .4, .04]], .03), .3, MEAL.catch)
+  MEAL.pulls.forEach((t, k) => d.add(x, creak(d, MEAL.pull, d.hz(170, 210) + k * 40, d.hz(240, 290) + k * 60, [[1240, .7, .03], [2380, 1, .03], [3710, .8, .022], [5200, .5, .015]], .22), .55 + .1 * k, t))
+  d.add(x, d.env(d.sine(.09, glide(330, 720, .05)), .001, .06), .8, MEAL.air + .01); d.add(x, d.env(d.band(d.white(.12), glide(900, 2600, .08), 1.5), .003, .08), .6, MEAL.air); d.add(x, d.modes(.3, [[1105, .6, .1], [1960, .5, .08], [3240, .4, .06]], .02), .4, MEAL.air + .03)
+  for (const t of MEAL.gulps) { d.add(x, d.env(d.sine(.11, path([0, 170], [.045, 290], [.11, 130])), .008, .1), .85, t); d.add(x, d.env(d.band(d.white(.07), 700, 2), .008, .05), .4, t - .01) }
+  d.add(x, d.gain(d.band(d.white(.24), path([0, 500], [.1, 1300], [.24, 600]), .9), swell([0, 0], [.1, 1], [.24, 0])), .16, MEAL.toss)
+  // It is empty and light: hardly any body, all of it rim. Then it rolls a little and lies still.
+  floor.forEach((t, k) => { const v = [1, .5, .22][k]; d.add(x, d.modes(.34, [[d.about(1190, .05), .8, .09], [d.about(2080, .05), .7, .08], [d.about(3370, .05), .45, .05], [d.about(4900, .05), .2, .03]], .02), .55 * v, t); d.add(x, d.env(d.low(d.white(.03), 1800), .0004, .012), .45 * v, t) })
+  for (let t = 2.62, v = .16; t < 2.85; t += d.rand(.03, .05), v *= .75) d.add(x, d.modes(.08, [[d.about(1320, .08), .8, .03], [d.about(2240, .08), .5, .02]], .02), v, t); return d.seal(x, .0004, .08)
 }
 /** A tin's strength leaves you. */
 export function tinLost(d: Dsp): Wave { const x = d.modes(1.1, [[1105, .5, .9], [1960, .4, .6], [3240, .2, .3]], .01), y = d.env(d.sine(1, glide(220, 82, .8)), .03, 1); return d.seal(d.mix([x, .35], [y, .7], [d.env(d.low(d.pink(.9), glide(1800, 220, .8)), .02, .9), .6]), .002, .12) }

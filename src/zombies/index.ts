@@ -1,6 +1,7 @@
 // The drowned: loads their files, runs the simulation and draws it. The mind is in sim.ts, the bones in motion.ts.
 import type { Ctx, Zombies } from '../contract.ts'
 import { bodiesFrom } from './files.ts'
+import { readSheet } from './fine.ts'
 import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
 import { castOf, readClips, readRig, readSet, type ClipFile, type RigFile } from './motion.ts'
 import { createSim, type Sim } from './sim.ts'
@@ -10,7 +11,7 @@ import { View } from './view.ts'
 export function createZombies(ctx: Ctx): Zombies {
   // Until the files are here, and if they never come, the plain ones are used, so that nothing waits for them.
   const plain = plainClips()
-  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null
+  let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null, fine = false
   return {
     async init() {
       try {
@@ -23,12 +24,13 @@ export function createZombies(ctx: Ctx): Zombies {
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
+      try { view.sheet.value = await readSheet(await ctx.assets.binary('zombies/detail.webp')); fine = true } catch (e) { console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e) }
       view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => seen.warm()) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
     },
     reset() { sim.reset() },
     step(dt) { sim.step(dt) },
-    frame(_dt, alpha) { view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
+    frame(_dt, alpha) { if (view) view.fineOn.value = fine && ctx.quality !== 'low' ? 1 : 0; view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
     max: MAX,
     get alive() { return sim.alive }, get list() { return sim.list },
     spawn: (at, o) => sim.spawn(at, o), ray: (o, d, m) => sim.ray(o, d, m), near: (p, d, r, h) => sim.near(p, d, r, h),

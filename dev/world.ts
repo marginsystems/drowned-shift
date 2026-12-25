@@ -18,7 +18,7 @@ const ctx = {
   assets: {
     texture: async (path: string, o?: { srgb?: boolean; repeat?: boolean }) => { const t = await textures.loadAsync(url(path)); if (o?.srgb) t.colorSpace = THREE.SRGBColorSpace; if (o?.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t },
     gltf: async (path: string) => { const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); return new GLTFLoader().loadAsync(url(path)) },
-    json: async (path: string) => (await get(path)).json(), binary: async (path: string) => (await get(path)).arrayBuffer(), optional: async (load: () => Promise<unknown>) => load().catch(() => null),
+    json: async (path: string) => (await get(path)).json(), binary: async (path: string) => (await get(path)).arrayBuffer(), pixels: async (path: string) => createImageBitmap(await (await get(path)).blob()), optional: async (load: () => Promise<unknown>) => load().catch(() => null),
   },
 } as unknown as Ctx
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap

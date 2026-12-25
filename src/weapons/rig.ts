@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Body } from '../player/index.ts'
-import { Spring, clamp, ease, lerp } from '../player/spring.ts'
+import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
 import { createGlare } from './glare.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 
@@ -17,6 +17,8 @@ const SLICE = 0.06
 
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
 export const pose = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Pose => ({ x, y, z, rx, ry, rz })
+/** A look at the gun: how it is turned for it, on top of how it is held, and for how long. */
+const LOOK = { pose: pose(-0.05, 0.035, -0.09, 0.2, 0.55, 0.12), long: 1.5 }
 
 /** A blow through the arms, as speeds: back (metres a second), up and roll (radians a second). */
 export type Blow = readonly [back: number, up: number, roll: number]
@@ -25,8 +27,9 @@ export interface Hold {
   hip: Pose; run: Pose
   /** Eye to the rear sight when aimed. */
   eye: number
-  /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights. */
-  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number }
+  /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights.
+   *  `pinned`: share of the whole kick for a shot in the middle of a burst, see APART. */
+  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number; pinned?: number }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -62,6 +65,11 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
 const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right', 'pinch']
+/** A gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1).
+ *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
+ *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
+ *  the whole of it, up to three in a second. */
+const APART = 0.34
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -70,6 +78,8 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
  * A soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only
  * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
  * a little below what the eye can still read, and in a bright room it adds next to nothing.
+ * Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn
+ * out to a pale shape that flashes with every kick. So above 0.6 each bit of light adds less.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -81,6 +91,9 @@ const FILL = /* glsl */`
 	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
 	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
 	radiance += gunAdd * (0.22 + 4.0 * gunBox + 2.4 * gunRim);
+	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.6);
+	float gunDims = gunOver > 0.0 ? (0.6 + gunOver / (1.0 + 2.0 * gunOver)) / gunAll : 1.0;
+	irradiance *= gunDims; radiance *= gunDims; reflectedLight.directDiffuse *= gunDims; reflectedLight.directSpecular *= gunDims;
 }
 #endif
 `
@@ -108,6 +121,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
   const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.5), side = new Spring(5, 0.5)
+  /** When the last three shots were that threw the gun all the way, the newest first. And whether the last shot did, 1 or 0. */
+  const thrown = [-9, -9, -9]; let loose = 1, shotAt = -9
   const was = { back: 0, climb: 0, side: 0, twist: 0 }
   /** Where a spring will be a frame from now. */
   const ahead = (s: Spring) => { const x = s.x, v = s.v, to = s.step(tick); s.x = x; s.v = v; return to }
@@ -118,6 +133,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   let ride = 0, pushed = 0, ridden = 9
   // Seconds until the empty gun falls forward. 0: it does not.
   let falls = 0
+  // Seconds since the hands began to turn the gun for a look at its new ring. Negative: they do not.
+  let gaze = -1
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
   const mover: Frame = {
@@ -145,24 +162,35 @@ export function createRig(ctx: Ctx, body: () => Body) {
       model = next; settle = true
       if (next) { ride = pushed = falls = 0; next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
     },
-    /** A shot. Part of it is there at once, so the frame of the click already shows it. */
-    kick(yaw: number, aimed: number, last = false) {
+    /** A shot. Part of it is there at once, so the frame of the click already shows it.
+     *  @param more how much harder an overhauled gun kicks. Not behind the sights: there it fills the picture, and a burst would flash too often. */
+    kick(yaw: number, aimed: number, last = false, more = 1) {
       if (!model) return
-      const k = model.hold.kick, hard = last ? model.hold.last.kick : 1, soft = lerp(1, 0.7, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
-      const z = k.back * 0.65 * soft, up = k.up * 0.45 * rise
+      // Turned to its side for a look, it is in its place again for the shot.
+      if (gaze >= 0) { gaze = -1; arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz; for (const c in soft) soft[c as keyof Pose] = 0 }
+      // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
+      const t = ctx.now, k = model.hold.kick; loose = !k.pinned || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
+      if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
+      const hard = (last ? model.hold.last.kick : 1) * (loose ? lerp(more, 1, aimed) : k.pinned!), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      const z = k.back * 0.65 * give, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
-      back.x += z; back.v += k.back * 14 * soft
+      back.x += z; back.v += k.back * 14 * give
       climb.x += up; climb.v += k.up * 17 * rise
-      twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 5.2 * side.hz * soft
+      twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * give; side.v += yaw * 5.2 * side.hz * give
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       arm.position.z += ahead(back) - was.back; arm.rotation.x += ahead(climb) - was.climb; arm.rotation.y += ahead(side) - was.side; arm.rotation.z += ahead(twist) - was.twist
       ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
-      glare.fire(model.hold.glare, aimed)
+      // With fewer flashes the small one of fx at the muzzle has to do.
+      if (!ctx.settings.fewerFlashes) glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt([z, up, roll]: Blow, share = 1) { back.v += z * share; climb.v += up * share; twist.v += roll * share },
     strike(at: keyof Hold['blows']) { if (model) this.jolt(model.hold.blows[at]) },
-    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; glare.clear() },
+    /** Turns the gun to its side for a moment, for a look at it. Whatever else the hands have to do ends that. */
+    admire() { gaze = 0 },
+    reset() { gaze = -1; for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; thrown.fill(-9); loose = 1; shotAt = -9; glare.clear() },
+    /** The share of its kick that the last shot had: 1, or `pinned`. */
+    get share() { return loose ? 1 : model?.hold.kick.pinned ?? 1 },
 
     /**
      * @param aimed 0..1 @param low 0..1 how far it is put away
@@ -180,6 +208,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const c in extra) extra[c as keyof Pose] = 0
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       move(now, mover)
+      if (gaze >= 0) {
+        gaze += dt
+        if (gaze > LOOK.long || aimed > 0 || low > 0.5 || now.stage !== 'none' || b.sprinting) gaze = -1
+        else { const t = smooth(gaze / 0.3) * smooth((LOOK.long - gaze) / 0.35), h = LOOK.pose; for (const c in extra) { const k = c as keyof Pose; extra[k] += h[k] * t } extra.rz += Math.sin(gaze * 3.4) * 0.12 * t }
+      }
       // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
       const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed
       for (const [name, p] of model.parts) {

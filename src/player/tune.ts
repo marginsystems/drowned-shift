@@ -1,4 +1,9 @@
 // Every number of the player in one place. Metres, seconds, radians.
+import type { Ctx } from '../contract.ts'
+
+/** How much of the kick of a gun the view takes. An edge that jumps flashes as a lamp does, so with fewer flashes it is half. */
+export const jump = ({ settings }: Ctx) => settings.shake * (settings.fewerFlashes ? 0.5 : 1)
+
 export const TUNE = {
   radius: 0.32, tall: 1.8, short: 1.15, eyeTall: 1.65, eyeShort: 1.02,
   walk: 4.2, sprint: 6.4, crouch: 2.2, aim: 2.7, down: 0.9, back: 0.86,

@@ -113,6 +113,25 @@ describe('in the hand', () => {
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
     }
   })
+  it('follows the setting for fewer flashes: no glare, a flare that burns quietly, half of the kick, the flash still on the barrel, and all of it back with the setting off', async () => {
+    const { ctx, keys, run, w } = await armed([]), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, glare = ctx.scene.getObjectByName('glare') as THREE.Mesh, light = ctx.scene.getObjectByName('flare light') as THREE.PointLight
+    const told = V(0, 0, 0), drawn = V(0, 0, 0), aim = V(0, 0, 0), high = () => ctx.player.look(aim).y; ctx.bus.on('weapon:fire', e => told.copy(e.muzzle))
+    const shot = (id: string, fewer: boolean, aimed = false) => {
+      ctx.settings.fewerFlashes = fewer; keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
+      const rest = high(), wide = ctx.camera.fov; keys.press('fire'); run(STEP); keys.release('fire'); show(); ctx.scene.updateMatrixWorld(true); const off = told.distanceTo(glare.getWorldPosition(drawn)), closer = 1 - Math.tan(ctx.camera.fov * Math.PI / 360) / Math.tan(wide * Math.PI / 360)
+      const bright = glare.scale.x, up = high() - rest, lamp: number[] = []; for (let i = 0; i < 90; i++) { run(STEP); show(); lamp.push(light.intensity) }
+      return { off, bright, up, closer, lamp }
+    }
+    for (const id in GUNS) {
+      const was = shot(id, false), calm = shot(id, true), again = shot(id, false); expect(calm.bright, id).toBeLessThan(0.001); expect(calm.off, id).toBeLessThan(0.012); if (id !== 'harpoon') expect(was.bright, id).toBeGreaterThan(0.02)
+      expect(calm.up / was.up, id).toBeCloseTo(0.5, 3); expect(again.bright).toBeCloseTo(was.bright, 6); expect(again.up).toBeCloseTo(was.up, 6)
+      expect(calm.closer / was.closer, id).toBeCloseTo(0.5, 1)
+      const sights = shot(id, false, true), quiet = shot(id, true, true); expect(quiet.up / sights.up, `${id} aimed`).toBeCloseTo(0.5, 3); expect(quiet.closer / sights.closer, `${id} aimed`).toBeCloseTo(0.5, 1); expect(quiet.off, `${id} aimed`).toBeLessThan(0.012)
+      if (id !== 'flare') continue
+      // Once lit it may only get darker, or a little brighter where it bursts, once.
+      const rises = (l: number[]) => l.filter((x, i) => i && x > l[i - 1]! + 1e-6).length; expect(Math.max(...calm.lamp)).toBeLessThan(20); expect(rises(calm.lamp)).toBeLessThanOrEqual(2); expect(Math.max(...was.lamp)).toBeGreaterThan(60); expect(rises(was.lamp)).toBeGreaterThan(5)
+    }
+  })
   describe('the kick', () => {
     /** Frame by frame: how far back the gun is, in metres, and how high its muzzle stands in the picture, in % of its height. */
     async function range60(id: keyof typeof GUNS & string, aimed: boolean) {
@@ -131,7 +150,42 @@ describe('in the hand', () => {
         expect(Math.max(...back)).toBeGreaterThan(aimed ? 0.013 : 0.018); expect(Math.max(...up)).toBeGreaterThan(aimed ? 1 : 2.7)
       }
     })
-    for (const id of ['sidearm', 'carbine', 'smg', 'lmg'] as const) it(`of the ${id} stays one shot after the other in a burst that is held in the shoulder, and the sights are back in line before each`, async () => {
+    for (const id of ['sidearm', 'carbine', 'lmg'] as const) it(`of the ${id} thumps in a burst: at most two shots in any second throw it all the way, the others are felt as well, and the sights are back in line before each`, async () => {
+      for (const aimed of [false, true]) {
+        const one = await range60(id, aimed); one.keys.tap('fire'); const whole = one.more().back
+        const { ctx, keys, more } = await range60(id, aimed); let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })
+        // How far each click moves the gun in its own frame. Half of a whole kick or more is one that counts.
+        const clicks: { at: number; by: number; up: number }[] = []; let was = more(), n = 0
+        for (let i = 0; i < 240 && shots < 14; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; clicks.push({ at: ctx.now, by: (now.back - was.back) / whole, up: was.up }) } was = now }
+        const full = clicks.filter(c => c.by > 0.5), say = `aimed ${aimed}: ${clicks.map(c => c.by.toFixed(2))}`
+        expect(clicks.length).toBe(14); expect(clicks[0]!.by, say).toBeCloseTo(1, 1); expect(clicks[1]!.by, say).toBeGreaterThan(0.8)
+        for (const c of clicks) { const second = full.filter(f => f.at > c.at - 1 && f.at <= c.at).length; expect(second, say).toBeLessThanOrEqual(2); expect(second, say).toBeGreaterThan(0); expect(c.by, say).toBeGreaterThan(0.1) }
+        if (aimed) for (const c of clicks) expect(Math.abs(c.up), say).toBeLessThan(0.5)
+        keys.release('fire'); for (let i = 0; i < 30; i++) was = more(); expect(Math.abs(was.back)).toBeLessThan(0.0015)
+      }
+    })
+    it('counts the kicks of the gun before, so that a swap after a burst does not bring a fourth whole one in the same second', async () => {
+      const { ctx, keys, w, more } = await range60('smg', false); let shots = 0, was = more(); ctx.bus.on('weapon:fire', () => { shots++ })
+      const click = () => { const n = shots, before = was.back; keys.press('fire'); was = more(); keys.release('fire'); return shots > n ? was.back - before : 0 }
+      const inHand = () => w.slots[w.active]!.id
+      keys.tap('swap'); for (let i = 0; i < 120; i++) was = more(); const whole = click(); expect(whole).toBeGreaterThan(0.01)
+      keys.tap('swap'); for (let i = 0; i < 120; i++) was = more(); expect(inHand()).toBe('smg')
+      keys.press('fire'); for (let i = 0; i < 40; i++) was = more(); keys.release('fire'); const ended = ctx.now; keys.tap('swap')
+      let first = 0; while (!first && ctx.now - ended < 2) first = click(); expect(inHand()).toBe('sidearm'); expect(ctx.now - ended).toBeLessThan(0.75); expect(first / whole).toBeLessThan(0.5)
+      for (let i = 0; i < 65; i++) was = more(); expect(click() / whole).toBeGreaterThan(0.9)
+    })
+    it('is whole for each shot that comes by itself, never more than three times in any second, and whole again after a burst', async () => {
+      for (const id of ['sidearm', 'carbine', 'lmg'] as const) {
+        const { ctx, keys, more } = await range60(id, false), clicks: { at: number; by: number }[] = []; let shots = 0, was = more(), whole = 0; ctx.bus.on('weapon:fire', () => { shots++ })
+        const shoot = (wait: number) => { const n = shots; ctx.weapons.slots[ctx.weapons.active]!.mag = 9; keys.press('fire'); const now = more(); keys.release('fire'); expect(shots).toBe(n + 1); whole ||= now.back - was.back; clicks.push({ at: ctx.now, by: (now.back - was.back) / whole }); was = now; for (let i = 0; i < wait; i++) was = more() }
+        for (let i = 0; i < 5; i++) shoot(21); for (const c of clicks) expect(c.by, `${id}, shot by shot`).toBeGreaterThan(0.8)
+        // Slow and fast ones mixed.
+        for (const wait of [21, 9, 9, 21, 9, 9, 9, 60]) shoot(wait)
+        for (const c of clicks) expect(clicks.filter(f => f.by > 0.5 && f.at > c.at - 1 && f.at <= c.at).length, `${id}: ${clicks.map(c => c.by.toFixed(2))}`).toBeLessThanOrEqual(3)
+        shoot(0); expect(clicks.at(-1)!.by, `${id}, after a second`).toBeGreaterThan(0.9)
+      }
+    })
+    for (const id of ['smg'] as const) it(`of the ${id} stays one shot after the other in a burst that is held in the shoulder, and the sights are back in line before each`, async () => {
       for (const aimed of [false, true]) {
         const one = await range60(id, aimed); one.keys.tap('fire'); const thrown = Math.max(...Array.from({ length: 10 }, one.more).map(l => l.back))
         const { ctx, keys, more } = await range60(id, aimed); let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })

@@ -23,7 +23,11 @@ export function createWorld(ctx: Ctx): World {
   const doors: DoorSpot[] = DOORS.map(d => ({ ...spot(d), cost: d.cost, joins: d.joins, label: d.label, size: { w: d.w, h: d.h } }))
   apply(0)
   return {
-    async init() { look = await createLook(ctx); for (const o of waiting.splice(0)) look.light(o); ways() },
+    async init() {
+      // The ways take half a second and need no file, so they are worked out while the files of all parts are on their way.
+      ;[look] = await Promise.all([createLook(ctx), new Promise<void>(r => setTimeout(r)).then(ways)])
+      for (const o of waiting.splice(0)) look.light(o)
+    },
     reset() { for (const d of DOORS) collider.setDoor(d.id, false); ways().changed(); level = shown = 0; apply(0); look?.reset() },
     step(dt) {
       if (shown !== level) {

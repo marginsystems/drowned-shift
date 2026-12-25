@@ -29,8 +29,9 @@ export interface Events {
   /** ctx.quality has changed while the game runs. */
   'quality': { quality: Ctx['quality'] }
   /** The browser took the graphics card away and gave it back. Textures and meshes come back by themselves. What was drawn
-   *  into a target once, like an environment map, has to be made again by its owner. */
-  'graphics:restored': {}
+   *  into a target once, like an environment map, has to be made again by its owner. Whoever needs time for that hands in a
+   *  promise: nothing is drawn, and nobody can go on, until all of them are done. */
+  'graphics:restored': { wait(until: Promise<unknown>): void }
   'run:start': { seed: number }
   /** From rules. main.ts keeps the simulation running for a moment and then shows the screen 'over'.
    *  scrip is all that was earned in the run, not what is left of it. special is the kind of the tide it ended in, left how many of
@@ -56,6 +57,12 @@ export interface Events {
   'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
   'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
   'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
+  /** From rules. count of them went down in a row. over comes once, when the row has ended. */
+  'combo': { count: number; at: THREE.Vector3; over?: boolean }
+  /** From rules: something worth slowing down for, see "Moments" in docs/DESIGN.md. multi: several down at almost the same time. close: a kill at
+   *  arm's length with little health left. last: the last kill of a tide. id is the one that matters, dir the way the shot went. safe: nobody else is
+   *  up and nobody comes for some seconds. Sent whatever the settings say, and as often as it happens: fx decides whether anything is shown. */
+  'moment': { kind: 'combo' | 'multi' | 'close' | 'last'; at: THREE.Vector3; id?: number; dir?: THREE.Vector3; safe: boolean }
   'zombie:growl': { id: number; at: THREE.Vector3; mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' }
   'zombie:step': { id: number; at: THREE.Vector3; gait: Gait }
   'zombie:swing': { id: number; at: THREE.Vector3; hit: boolean }
@@ -126,12 +133,15 @@ export interface Part {
   frame(dt: number, alpha: number): void
 }
 
-// One shared result per path and options: clone a scene (SkeletonUtils.clone for a skinned one) before you change it.
+// One shared result per path and options, but for pixels(): clone a scene (SkeletonUtils.clone for a skinned one) before you change it.
 export interface Assets {
   gltf(path: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>
   texture(path: string, opts?: { srgb?: boolean; repeat?: boolean }): Promise<THREE.Texture>
   json<T>(path: string): Promise<T>
   binary(path: string): Promise<ArrayBuffer>
+  /** A picture to read or cut up, already decoded, the first row at the top. Every call decodes it anew and gives you your own:
+   *  close() it when you are done, since a large one is 64 MB. To put a picture on a surface, take texture(). */
+  pixels(path: string): Promise<ImageBitmap>
   /** null when the file is not there (the optional files in public/local/), never an error in the console. */
   optional<T>(load: () => Promise<T>, manifestKey: string): Promise<T | null>
 }
@@ -155,6 +165,8 @@ export interface Settings {
   volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
   /** For people whom flashing light harms. Whoever draws light that flashes reads it when it does, and keeps the light steady or leaves it out. What the player needs to see stays. */
   fewerFlashes: boolean
+  /** Off: no slow motion and no shots, and the camera stays in the player's eyes. The short hit stop stays. fx keeps to it, so nobody else has to ask. */
+  cinematic: boolean
   save(): void
 }
 
@@ -185,6 +197,8 @@ export interface World extends Part {
   setDoor(id: DoorId, open: boolean): void
   /** Bounce light at a point, for things that move. Attach once to a material set. */
   light(root: THREE.Object3D): void
+  /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
+  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
   setTide(level: number): void
 }
@@ -318,8 +332,11 @@ export interface Fx extends Part {
   /** Freezes the simulation for a few hundredths of a second. main.ts reads and clears it. */
   hitStop(seconds: number): void
   takeStop(): number
-  /** Slow motion factor for the last kill of a tide and the end of a run, 0.2..1. */
+  /** Slow motion factor, 0.2..1. It only changes how fast steps are taken, never what happens in one. */
   timeScale: number
+  /** Set while the camera is away from the player's eyes, for whoever has to hide or hush something meanwhile. seconds is how long the shot is, k
+   *  how far it is, 0..1. Any press ends it at once. */
+  shot: { kind: string; seconds: number; k: number } | null
 }
 
 // ---------------------------------------------------------------- sound: src/sound

@@ -61,6 +61,31 @@ describe('the pilot', () => {
     expect(r.log.turned).toBeLessThanOrEqual(7 * STEP + 1e-9)
     expect(r.log.shots).toBeGreaterThan(9); expect(r.gun.reserve).toBeLessThan(72)
   })
+  it('aims at the head where it hangs, and at the body when there is none', () => {
+    for (const head of [new Vector3(0.24, 1.05, 0.2), new Vector3(-0.1, 1.62, 0), new Vector3(0, 0.3, 0.35), null]) {
+      const r = room(), z = r.drowned(1, -9), at = { head: 0, body: 0 }
+      // A ball for the head, and a post under it.
+      const off = (p: Vector3, o: Vector3, d: Vector3) => p.clone().sub(o).cross(d).length()
+      r.ctx.zombies.ray = ((o: Vector3, d: Vector3) => head && off(z.position.clone().add(head), o, d) < 0.11 ? [{ id: z.id, part: 'head' }] : off(new Vector3(z.position.x, 1.2, z.position.z), o, d) < 0.25 ? [{ id: z.id, part: 'torso' }] : []) as never
+      for (let i = 0, last = 0; i < 60; i++) { r.run(0.1); z.position.x += 0.02; if (r.log.shots > last) { last = r.log.shots; const [hit] = r.ctx.zombies.ray(r.player.eye(new Vector3()), r.player.look(new Vector3())) as { part?: string }[]; if (hit) at[hit.part === 'head' ? 'head' : 'body']++ } }
+      if (head) expect(at.head, `head at ${head.toArray()}`).toBeGreaterThan(4 * Math.max(1, at.body)); else expect(at.body).toBeGreaterThan(4)
+    }
+  })
+  it('does not aim at a head behind a plank', () => {
+    const r = room(), z = r.drowned(0, -9), high = new Vector3(0, 1.62, 0), y = () => r.player.eye(new Vector3()).y + 9 * Math.tan(r.player.pitch)
+    r.ctx.zombies.ray = ((o: Vector3, d: Vector3) => [{ id: z.id, distance: 9, part: z.position.clone().add(high).sub(o).cross(d).length() < 0.11 ? 'head' : 'torso' }]) as never
+    r.run(2); expect(Math.abs(y() - 1.62)).toBeLessThan(0.25)
+    // The plank covers everything over 1.55 m, two metres in front of it.
+    r.ctx.world.ray = ((o: Vector3, d: Vector3) => o.y + d.y * 7 > 1.55 ? { distance: 7 } : null) as never
+    r.run(2); expect(y()).toBeLessThan(1.6)
+  })
+  it('does not shoot at a wall with a drowned behind it', () => {
+    const r = room(), z = r.drowned(0, -9)
+    r.ctx.zombies.ray = ((o: Vector3, d: Vector3, max: number) => { const distance = Math.hypot(z.position.x - o.x, z.position.z - o.z); return max > distance ? [{ id: z.id, distance, part: 'torso' }] : [] }) as never
+    r.ctx.world.ray = (() => ({ distance: 7 })) as never
+    r.run(4); expect(r.log.shots).toBe(0)
+    r.ctx.world.ray = (() => null) as never; r.run(2); expect(r.log.shots).toBeGreaterThan(3)
+  })
   it('steps back from one that is close', () => {
     const r = room(); r.drowned(0, -2); r.run(1.5)
     expect(r.player.position.distanceTo(new Vector3(0, 0, -2))).toBeGreaterThan(4)
