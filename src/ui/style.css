@@ -180,8 +180,13 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(pointer:coarse) and (orientation:portrait){:is([data-page=menu],[data-page=pause])>.turn{display:flex}}
 @media(orientation:portrait) and (max-height:800px){.turn{top:max(14px,env(safe-area-inset-top));left:max(var(--pad),56px);font-size:1.15em}}
 /* Beside the buttons, and left of the words that rise with the water while the game loads. In the lower left corner of a low screen, over the title on a narrow one. */
-.flashes{position:absolute;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
+.flashes{position:absolute;z-index:1;pointer-events:none;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
 :is([data-page=loading],[data-page=menu])>.flashes{opacity:1;visibility:visible}[data-failed] .flashes{display:none}
+/* Its switch stands below the words, and where there is no height for that beside the heading. A finger's 44 px go upwards there. */
+.flashes{grid-template-columns:auto 1fr}.flashes :is(span,button){grid-column:1/-1}.flashes button{justify-self:start;margin-top:.35em;white-space:nowrap;visibility:hidden}[data-page=menu]>.flashes button{visibility:visible;pointer-events:auto}
+@media(max-height:480px),(max-aspect-ratio:1/1),(max-width:799px){.flashes button{grid-area:1/2;align-self:end;font-size:1.15em;padding:.3em .5em;margin:-4em 0 -.12em .5em}}
+@media(max-height:480px) and (pointer:coarse),(max-aspect-ratio:1/1) and (pointer:coarse),(max-width:799px) and (pointer:coarse){.flashes button{padding-top:calc(44px - 1.3em)}}
+@media(max-height:339px),(max-width:339px){.flashes button{display:none}}
 .record{margin:1.2em 0 0;color:var(--dim);font-size:1.05em}
 /* Who built it: in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it stands beside the last button. */
 .page.menu{bottom:0}
@@ -193,8 +198,8 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 
 .page.pause{top:calc(var(--rest) + .72*var(--big))}
 .page.over{top:calc(9vh + 1.15*min(7vw,13vh));bottom:0;display:grid;grid-template-columns:minmax(18em,1fr) auto;gap:3em}
-.said{font-size:1.35em;margin:.2em 0 1.1em;max-width:24em;text-wrap:pretty}
-.sums{display:grid;grid-template-columns:auto 1fr;gap:.3em 1.6em;margin:0 0 1.8em;font-size:1.15em;align-items:baseline}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.35em}
+.said{font-size:1.35em;margin:.2em 0 .5em;max-width:24em;text-wrap:pretty}.how,.mark-to-beat,.hint{max-width:33em;margin:0 0 .5em;text-wrap:pretty}:is(.how,.mark-to-beat,.hint):empty{display:none}.how{color:var(--foam)}.mark-to-beat{color:var(--brass);font-weight:700}.hint{margin:0 0 1.3em}
+.sums{display:flex;flex-wrap:wrap;gap:.7em 2em;margin:1.2em 0 1.3em}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.55em;line-height:1.2}
 .desk{margin:-8vh 7vw 0 0;transform:rotate(1.6deg);filter:drop-shadow(0 .5em 1.4em #000a)}.desk .card{font-size:1.42em}
 .page.over.on .row:not(.blank) i:not(:empty){animation:punch .16s calc(.7s + var(--i)*.09s) both cubic-bezier(.2,1.6,.4,1)}.page.over.on .stamp{animation:slam .2s 2s both cubic-bezier(.2,1.5,.4,1)}
 @keyframes slam{from{opacity:0;scale:1.8}to{opacity:.82;scale:1}}
@@ -206,6 +211,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 .line input[type=checkbox]{appearance:none;-webkit-appearance:none;width:2.7em;height:1.45em;margin:0;border-radius:.8em;border:2px solid #e9e6d899;background:radial-gradient(circle at .52em 50%,var(--bone) 0 .36em,#0000 .41em);cursor:pointer}.line input[type=checkbox]:checked{border-color:var(--brass);background:radial-gradient(circle at calc(100% - .52em) 50%,#071013 0 .36em,#0000 .41em),var(--brass)}
 .choice{display:flex;gap:.35em;grid-column:2/4}.choice input{position:absolute;opacity:0;pointer-events:none}.choice span{display:block;padding:.3em .8em .35em;border-radius:.25em;border:1.5px solid #e9e6d859;cursor:pointer}.choice input:checked+span{background:var(--bone);border-color:var(--bone);color:var(--ink);font-weight:700}
 .keys .choice input:focus+span{outline:3px solid var(--brass);outline-offset:3px}
+@media(max-width:400px){.line{grid-template-columns:8.6em 1fr 3em;gap:.8em}.choice{gap:.25em}.choice span{padding:.3em .55em .35em}}
 .credits{margin:0;max-width:46em;font-size:1.05em;line-height:1.45}.credits dt{color:var(--dim)}.credits dd{margin:0 0 .75em;overflow-wrap:anywhere}
 .sub table{border-collapse:collapse;font-size:1.05em}.sub :is(th,td){padding:.34em 2.4em .34em 0;text-align:left;border-bottom:1px solid #e9e6d81f}.sub thead th{color:var(--dim);font-weight:500}.sub tbody th{font-weight:500}.sub td{font-weight:700}
 .sub .glass,[data-device=touch] .sub :is(.desk-keys,.pad-keys){display:none}[data-device=touch] .sub .glass{display:table-cell}[data-device=touch] .sub thead{display:none}
@@ -213,7 +219,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(max-height:480px){
   .menus{--rest:33vh;--big:min(8vw,19vh)}
   .page{top:calc(var(--rest) + 1.3*var(--big))}.menu .acts,.pause .acts{flex-direction:row;flex-wrap:wrap;align-items:center;gap:.5em 1.4em}.menus button.main{margin:0}.menu .acts{margin-top:.7em}.record{margin-top:.8em}
-  .menus[data-page=over] .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh))}.said{margin-bottom:.6em}.sums{margin-bottom:.8em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
+  .menus[data-page=over] .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh))}.said{margin-bottom:.35em}.sums{margin:.7em 0;gap:.3em 1.5em}.hint{margin-bottom:.8em}.how,.mark-to-beat{margin-bottom:.25em}.over .acts{flex-direction:row;align-items:center;gap:1.4em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
   .page.pause{top:calc(var(--rest) + .8*var(--big))}.owned{position:static;display:flex;flex-wrap:wrap;gap:.4em 1.8em;margin-top:1em}
   .page.sub{padding:1.3em 0 .6em;gap:.6em}.sub h2{font-size:1.9em}
   .slot{top:3.6em}
@@ -222,7 +228,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .menus[data-page=loading]{--level:calc(100vh - 6.6em - (100vh - 6.6em - var(--rest))*var(--done))}
 }
 @media(max-height:480px) and (max-width:440px){.flashes{max-width:calc(100vw - 2*var(--pad))}}
-@media(max-height:340px){.record{display:none}}
+@media(max-height:340px){.record,.hint,.sums>:nth-child(n+4){display:none}}
 /* Here the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu. */
 @media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto;left:max(var(--pad),56px)}[data-page=menu]>.flashes span{display:none}}
 @media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}

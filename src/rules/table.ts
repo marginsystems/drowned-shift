@@ -1,5 +1,5 @@
 // Every number of the rules, in one place. docs/DESIGN.md says where they started.
-import type { Gait, PerkId, PickupId, SpecialTide, WeaponId } from '../contract.ts'
+import type { Gait, Habit, PerkId, PickupId, SpecialTide, WeaponId } from '../contract.ts'
 
 export const TIDE = {
   /** Seconds before the first tide, and of slack water after tide n: short while there is little to buy and nobody was hurt yet. */
@@ -23,9 +23,12 @@ export function GAIT(n: number): { sprint: number; run: number } {
   const sprint = n < 9 ? 0 : Math.min(0.1 + 0.04 * (n - 9), 0.45)
   return { sprint, run: n < 3 ? 0 : n < 6 ? 0.15 * (n - 2) : Math.min(0.65, 0.95 - sprint) }
 }
-export function pickGait(n: number, roll: number, special?: SpecialTide | null): Gait {
+/** low: some crawl, whatever else this tide is. In fog nobody comes faster than they can be heard. */
+export function pickGait(n: number, roll: number, special?: SpecialTide | null, low = false): Gait {
   const { sprint, run } = GAIT(n)
+  if (low && roll >= 1 - LEARN.low) return 'crawl'
   if (special === 'rush') return roll < sprint + SPECIAL.sprint ? 'sprint' : 'run'
+  if (special === 'fog') return roll < (sprint + run) * SPECIAL.slow ? 'run' : 'walk'
   return roll < sprint ? 'sprint' : roll < sprint + run ? 'run' : 'walk'
 }
 
@@ -37,6 +40,14 @@ export const BURST = {
   lull: (n: number) => Math.max(2.5, 7 - 0.35 * n),
   /** With fewer than this many up a lull is over after a breath. */
   few: 3, breath: 1.5,
+}
+
+/** What the drowned learn late in a run and keep, one thing at a time and in this order, each for this tide at the earliest.
+ *  Before a special tide nobody learns anything: then it is a tide later. */
+export const HABITS: readonly { habit: Habit; from: number }[] = [{ habit: 'planks', from: 10 }, { habit: 'sides', from: 11 }, { habit: 'low', from: 13 }, { habit: 'rest', from: 15 }]
+export const LEARN = {
+  /** Planks that go at one pull, the share of them that crawl in, and the seconds of slack water that are left. */
+  planks: 2, low: 0.12, rest: 7,
 }
 
 /** A player who stays within `room` metres for `after` seconds has settled. */
@@ -51,8 +62,10 @@ export const SPECIAL = {
   slack: 18,
   count: { fog: 0.9, rush: 0.6 } as Record<SpecialTide, number>,
   health: { fog: 1, rush: 0.7 } as Record<SpecialTide, number>,
-  /** So many more of a rush sprint than usual. The others run. */
-  sprint: 0.1,
+  /** So many more of a rush sprint than usual. The others run. Of those who would run or sprint in fog only this part runs. */
+  sprint: 0.1, slow: 0.5,
+  /** A rush comes in packs, each on one side: so many times the size of a burst, so many times as close together, and seconds between two. */
+  pack: { size: 2, gap: 0.5, lull: 7 },
 }
 
 export const DIRECTOR = {

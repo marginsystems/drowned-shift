@@ -1,8 +1,10 @@
 // The tool boards where the workers signed out what hangs there now: a chalk outline, a brass tag and a small lamp,
-// and around it the tools that nobody has taken.
+// and around it the tools that nobody has taken. A gun that one carries is not on its board: there is its outline, and the tag
+// has fallen open and says what its rounds cost.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
-import { jitter, Kit, lathe, noise, picture, pipe, rod, smooth, type Lamp } from './build.ts'
+import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud, type Lamp } from './build.ts'
+import type { Piece } from './batch.ts'
 import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
 import { anchor, show, wallAt, type Station } from './place.ts'
@@ -11,7 +13,11 @@ import { order, TOOLS } from './tools.ts'
 
 /** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
 export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.14, lean: 0.03, tag: -0.25, nails: -0.105 }
-const FRONT = new THREE.Vector3(0, 0, 1)
+/** Seconds. The gun comes off its hooks and goes down to the hands, and is there by the time the one in hand has gone. Then the tag falls open. */
+export const SIGN = { take: 0.38, wait: 0.2, fall: 0.27 }
+/** The leaf of the tag, and the axis at its lower edge about which it falls: it lies in front of the plate, and then flat on the board. */
+const LEAF = { w: 0.28, h: 0.14, thick: 0.003, z: 0.0535 }
+const FRONT = new THREE.Vector3(0, 0, 1), eye = new THREE.Vector3()
 
 export interface Hung { object: THREE.Object3D; w: number; h: number }
 /** A weapon turned side on, its barrel to the left, its middle at the origin. Null while its part is still a stub. */
@@ -73,9 +79,11 @@ function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: rea
     c.putImageData(img, 0, 0); g.drawImage(layer, 0, 0)
   })
 }
-/** A stamped brass tag. */
-export function tag(look: Look, key: string, lines: readonly [string, string], small?: string): Rect {
-  return look.sheet.picture(`tag:${key}`, 384, 192, (g, w, h) => {
+/** A stamped brass tag. size is how fine its picture is: the sheet has little room left. */
+export function tag(look: Look, key: string, lines: readonly [string, string], small?: string, size = 1): Rect {
+  const w = 384, h = 192
+  return look.sheet.picture(`tag:${key}`, w * size, h * size, g => {
+    g.scale(size, size)
     const m = g.createLinearGradient(0, 0, w, h); m.addColorStop(0, '#a67c34'); m.addColorStop(0.45, '#d9b160'); m.addColorStop(1, '#8a642a'); g.fillStyle = m; g.fillRect(-2, -2, w + 4, h + 4)
     for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${i % 2 ? '60,38,12' : '255,226,150'},${noise(i) * 0.12})`; g.fillRect(noise(i * 2) * w, noise(i * 3) * h, 4 + noise(i * 5) * 60, 1) }
     g.strokeStyle = 'rgba(50,30,8,.75)'; g.lineWidth = 3; g.strokeRect(9, 9, w - 18, h - 18)
@@ -105,10 +113,22 @@ function lightHung(o: THREE.Object3D, at: THREE.Vector3, l: Lamp) {
   })
 }
 
+interface Board {
+  weapon: WeaponId; root: THREE.Object3D; hung: Hung | null; leaf: Piece
+  /** Where the gun hangs, in the space of the board. */
+  y: number; z: number
+  out: boolean
+  /** Seconds since the player took the gun off, or less than 0 when nobody just did. */
+  since: number
+  /** How far the tag has fallen, 1 when it strikes the board, and more while it comes to rest. Below 0 it waits. */
+  open: number; open0: number
+}
+
 export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean } {
-  let missing = false
+  let missing = false, fresh = true
+  const boards: Board[] = []
   for (const spot of ctx.world.wallWeapons) {
-    const root = anchor(spot, `wall:${spot.id}`), { w, h, y, gun } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon)
+    const root = anchor(spot, `wall:${spot.id}`), { w, h, y, gun } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon), name = s?.name ?? spot.weapon
     if (!hung) missing = true
     const z = wallAt(ctx.world, spot, 0, y), board = new Kit(), k = spot.id.length + spot.position.x
     // Six boards on two battens, painted years ago.
@@ -119,7 +139,11 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014, turn: jitter(k * 3 + i) * 0.05 }))
     tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, t.turn] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
     board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y, turn: t.turn })), w, h)), { at: [0, 0, 0.0455] })
-    board.box('sign', 0.28, 0.14, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(0.28, 0.14, tag(look, spot.weapon, [s?.name ?? spot.weapon, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, WALL.tag, 0.049] })
+    // The tag: a plate that says what the rounds cost, and in front of it a leaf with the price of the gun, on two rings and held by a pin.
+    const { w: tw, h: th, thick } = LEAF, foot = WALL.tag - th / 2
+    board.box('sign', tw, th, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(tw, th, tag(look, `${spot.weapon}:rounds`, [name, `ROUNDS ${s?.ammoCost ?? 0}`], undefined, 2 / 3)), { at: [0, WALL.tag, 0.049] })
+    for (const x of [-0.09, 0.09]) board.add('steel', pipe([[x, foot - 0.007, 0.046], [x, foot - 0.006, 0.058], [x, foot + 0.006, 0.0595], [x, foot + 0.007, 0.05]], 0.0016, 5), {})
+    board.bolt(0, foot + th + 0.005, 0.045, 0.006)
     for (const x of [-0.128, 0.128]) for (const e of [-0.058, 0.058]) board.bolt(x, WALL.tag + e, 0.0488, 0.004)
     // Two hooks under the weapon.
     const hw = hung ? hung.w : 0.7
@@ -129,8 +153,48 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     board.add('paint', lathe([[0, 0.05], [0.022, 0.048], [0.03, 0.03], [0.1, -0.03], [0.104, -0.036]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0x35544d, rust: 0.2 }).add('paint', lathe([[0.104, -0.036], [0.098, -0.03], [0.028, 0.026], [0, 0.03]], 20), { at: [0, h / 2 + 0.135, 0.29], rot: [0.35, 0, 0], color: 0xe9e2cc, rust: 0.1 })
     board.add('glow', lathe([[0, -0.032], [0.016, -0.026], [0.022, -0.01], [0.012, 0.014], [0, 0.016]], 10), { at: [0, h / 2 + 0.13, 0.288], rot: [0.35, 0, 0], color: new THREE.Color(5, 3.4, 1.7) })
     const lamp = { at: [0, h / 2 + 0.1, 0.3] as const, color: 0xffbd73, power: 1.5 }, group = board.mesh(look, `wall:${spot.id}`, lamp); group.position.set(0, y, z); root.add(group)
+    // The light on a shape is worked out where it is at rest, and the leaf has two such places: up, and hanging the other way round below.
+    const leaf = new THREE.Object3D(), side = new Kit(), way = [0, lamp.at[1] - foot, lamp.at[2] - LEAF.z] as const; leaf.name = `tag:${spot.id}`; leaf.position.set(0, foot, LEAF.z); group.add(leaf)
+    side.box('sign', tw, th, thick, { at: [0, th / 2, thick / 2], color: 0x000000 })
+      .add('sign', picture(tw, th, tag(look, spot.weapon, [name, String(s?.cost ?? 0)], s ? `AMMO ${s.ammoCost}` : undefined)), { at: [0, th / 2, thick + 0.0005] })
+      .add('sign', picture(tw, th, tag(look, 'out', ['SIGNED OUT', ''], undefined, 2 / 3)), { at: [0, th / 2, -0.0005], rot: [Math.PI, 0, 0] })
+    const piece = look.solid.add(leaf, side.geometry({ ...lamp, at: way }), side.geometry({ ...lamp, at: [0, -way[1], -way[2]] }))
     if (hung) { hung.object.name = 'hung'; hung.object.position.set(0, y + gun, z + 0.1); hung.object.rotation.z = WALL.lean; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), lamp) }
+    boards.push({ weapon: spot.weapon, root, hung, leaf: piece, y: y + gun, z: z + 0.1, out: false, since: -1, open: 0, open0: 0 })
     show(look, root)
   }
-  return { missing, reset() {}, step() {}, frame() {} }
+  // Only this one moves a gun. One that comes out of the crane, or goes because another took its place, does so while nobody is at the board.
+  ctx.bus.on('buy', e => { if (e.kind === 'weapon' && !e.level) for (const b of boards) if (b.weapon === e.id) { b.since = 0; if (b.open <= 0) b.open = b.open0 = -SIGN.wait / SIGN.fall } })
+
+  /** The gun on its way from the hooks to the hands, p from 0 to 1. It stays side on, and turns no further than the wall lets its barrel. */
+  function lift(b: Board, p: number) {
+    const { object: o, w } = b.hung!, up = smooth(p, 0, 0.35), go = clamp((p - 0.15) / 0.85) ** 1.7
+    b.root.worldToLocal(eye.copy(ctx.camera.position))
+    o.position.set(mix(0, eye.x + 0.1, go), mix(b.y + up * 0.05, eye.y - 0.66, go), mix(b.z + up * 0.06, Math.max(b.z + 0.06, eye.z - 0.3), go))
+    o.rotation.set(0, -go * Math.min(0.8, Math.asin(clamp((o.position.z - b.z) / w))), WALL.lean + go * 0.25)
+  }
+  return {
+    missing,
+    reset() { fresh = true; for (const b of boards) { b.out = false; b.since = -1; b.open = b.open0 = 0 } },
+    step(dt) {
+      for (const b of boards) {
+        // What rules sells here follows from what the player carries, and so does what one sees.
+        b.out = ctx.weapons.has(b.weapon); b.open0 = b.open
+        if (!b.out) b.since = -1; else if (b.since >= 0 && (b.since += dt) >= SIGN.take) b.since = -1
+        b.open = b.out ? Math.min(1.45, b.open + dt / SIGN.fall) : Math.max(0, Math.min(1, b.open) - dt / SIGN.fall)
+        if (fresh && b.since < 0) b.open = b.open0 = b.out ? 1.45 : 0
+      }
+      fresh = false
+    },
+    frame(t) {
+      const late = ctx.now - t, a = clamp(1 - late * 60)
+      for (const b of boards) {
+        const fallen = thud(Math.max(0, mix(b.open0, b.open, a)))
+        b.leaf.o.rotation.x = fallen * Math.PI; look.solid.turn(b.leaf, fallen > 0.3 ? 1 : 0)
+        const o = b.hung?.object; if (!o) continue
+        o.visible = !b.out || b.since >= 0
+        if (b.since >= 0) lift(b, clamp((b.since - late) / SIGN.take)); else if (o.visible) { o.position.set(0, b.y, b.z); o.rotation.set(0, 0, WALL.lean) }
+      }
+    },
+  }
 }

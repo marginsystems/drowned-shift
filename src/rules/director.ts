@@ -1,6 +1,6 @@
 // Decides when and where the next one comes in. It knows windows and numbers, nothing of money or doors.
 import { Vector3 } from 'three'
-import type { Ctx, SpecialTide, WindowSpot, ZoneId } from '../contract.ts'
+import type { Ctx, Habit, SpecialTide, WindowSpot, ZoneId } from '../contract.ts'
 import { BURST, DIRECTOR, HURRY, SETTLED, SPECIAL, TIDE, pickGait } from './table.ts'
 
 export interface Director {
@@ -18,33 +18,44 @@ export interface Director {
   died(id: number): boolean
 }
 
-export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>): Director {
+export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: ReadonlySet<Habit>): Director {
   const alive = new Set<number>(), missing = new Set<number>(), here = new Set<number>()
   let tide = 0, special: SpecialTide | null = null, wait = 0, refused = 0, check = 0, last: WindowSpot | null = null
   /** Still to come in this burst, whether it is over and for how long, seconds since the last one came in, and whether the last few run. */
-  let burst = 0, resting = false, lull = 0, since = 0, hurried = false
+  let burst = 0, first = true, resting = false, lull = 0, since = 0, hurried = false
   /** Where the player was when they last moved on, and for how long that is true. */
   const anchor = new Vector3()
   let still = 0
   let weights = new Float64Array(0)
 
-  /** A window in an open zone, the nearer the likelier, seldom the same twice. Behind the back of a player who has settled. */
+  const size = () => BURST.size(tide) * (special === 'rush' ? SPECIAL.pack.size : 1)
+  /** Seconds until the next one, after the last of a burst or in it. In fog there are no bursts: as many a minute, one after the other. */
+  function pause(end: boolean) {
+    if (special === 'fog') return ((BURST.size(tide) - 1) * BURST.gap(tide) + BURST.lull(tide)) / BURST.size(tide)
+    if (special === 'rush') return end ? SPECIAL.pack.lull : BURST.gap(tide) * SPECIAL.pack.gap
+    return end ? BURST.lull(tide) : BURST.gap(tide)
+  }
+
+  /** A window in an open zone, the nearer the likelier, seldom the same twice. Behind the back of a player who has settled, from all around in fog,
+   *  and a pack of a rush all on one side. Once they have learned it, always on the other side of the last one, if a window there is open.
+   *  After a refusal the side does not count: any window that lets one in is right. */
   function pick(): WindowSpot | null {
     const { windows } = ctx.world, p = ctx.player.position
     if (weights.length < windows.length) weights = new Float64Array(windows.length)
-    const settled = still > SETTLED.after && last !== null, near = settled ? SETTLED.near : DIRECTOR.near
+    const pack = special === 'rush' && !first, around = last !== null && refused === 0 && (pack || still > SETTLED.after || special !== null || learned.has('sides')), near = around ? SETTLED.near : DIRECTOR.near
     const lx = last ? last.inside.x - p.x : 0, lz = last ? last.inside.z - p.z : 0, ll = Math.hypot(lx, lz)
-    let sum = 0
+    let sum = 0, across = false
+    if (around && special === null && learned.has('sides')) for (const w of windows) if (open.has(w.zone) && (w.inside.x - p.x) * lx + (w.inside.z - p.z) * lz < 0) { across = true; break }
     for (let i = 0; i < windows.length; i++) {
       const w = windows[i]!
       weights[i] = 0
-      if (!open.has(w.zone)) continue
+      if (!open.has(w.zone) || (across && (w.inside.x - p.x) * lx + (w.inside.z - p.z) * lz >= 0)) continue
       const dx = w.inside.x - p.x, dz = w.inside.z - p.z, flat = Math.hypot(dx, dz), d = flat + (Math.abs(w.inside.y - p.y) > 2 ? DIRECTOR.floor : 0)
       let weight = Math.exp(-d / near)
       if (d < DIRECTOR.tooNear) weight *= DIRECTOR.tooNearWeight
-      if (w === last) weight *= DIRECTOR.again
-      // 1 straight across from the last one, next to nothing on its side.
-      if (settled && ll > 0 && flat > 0) weight *= 0.03 + ((1 - (dx * lx + dz * lz) / (ll * flat)) / 2) ** 2
+      if (w === last && !pack) weight *= DIRECTOR.again
+      // 1 straight across from the last one, next to nothing on its side. For a pack the other way round.
+      if (around && ll > 0 && flat > 0) weight *= 0.03 + ((1 - (pack ? -1 : 1) * (dx * lx + dz * lz) / (ll * flat)) / 2) ** 2
       sum += weights[i] = weight
     }
     if (sum <= 0) return null
@@ -74,10 +85,10 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>): Director {
   const director: Director = {
     pending: 0, alive,
     start(n, kind = null) {
-      tide = n; special = kind; wait = 1; refused = lull = since = 0; hurried = resting = false; burst = BURST.size(n)
+      tide = n; special = kind; wait = 1; refused = lull = since = 0; hurried = resting = false; first = true; burst = size()
       director.pending = Math.max(1, Math.round(TIDE.count(n) * (kind ? SPECIAL.count[kind] : 1)))
     },
-    reset() { alive.clear(); missing.clear(); director.pending = 0; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = 0; hurried = resting = false; anchor.set(0, -1e3, 0) },
+    reset() { alive.clear(); missing.clear(); director.pending = 0; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = 0; hurried = resting = false; first = true; anchor.set(0, -1e3, 0) },
     ready() { for (const w of ctx.world.windows) if (open.has(w.zone)) return true; return false },
     came(id) { alive.add(id) },
     died(id) { missing.delete(id); return alive.delete(id) },
@@ -88,11 +99,11 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>): Director {
       if (p.distanceToSquared(anchor) > SETTLED.room ** 2) { anchor.copy(p); still = 0 } else still += dt
       if (director.pending <= 0) { hurry(); return }
       wait -= dt; lull += dt
-      // Nobody waits out a lull with an empty floor.
-      if (resting && lull > BURST.breath && alive.size < BURST.few) { resting = false; wait = 0 }
+      // Nobody waits out a lull with an empty floor. The special tides keep their own time: that is what makes them special.
+      if (resting && special === null && lull > BURST.breath && alive.size < BURST.few) { resting = false; wait = 0 }
       if (wait > 0 || alive.size >= Math.min(ctx.zombies.max, TIDE.crowd(tide))) return
       const at = pick()
-      const id = at && ctx.zombies.spawn(at, { health: Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1)), gait: pickGait(tide, ctx.random(), special), damage: TIDE.damage(tide) })
+      const id = at && ctx.zombies.spawn(at, { health: Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1)), gait: pickGait(tide, ctx.random(), special, learned.has('low')), damage: TIDE.damage(tide) })
       if (id === null) {
         wait = DIRECTOR.retry; resting = false
         // Refused again and again, whoever else is up: the rest of the tide stays in the sea.
@@ -101,9 +112,9 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>): Director {
       }
       refused = since = 0
       director.came(id); director.pending--; last = at
-      resting = --burst <= 0; lull = 0
-      wait = (resting ? BURST.lull(tide) : BURST.gap(tide)) * (0.7 + 0.6 * ctx.random())
-      if (resting) burst = BURST.size(tide)
+      resting = first = --burst <= 0; lull = 0
+      wait = pause(resting) * (0.7 + 0.6 * ctx.random())
+      if (resting) burst = size()
     },
   }
   return director

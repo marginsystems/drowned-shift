@@ -1,13 +1,16 @@
-// Splinters, flakes of frost, drops of sea water and grit off old steel: one pool, one draw call.
+// Splinters, chips and dust of wood, flakes of frost, drops of sea water and grit off old steel: one pool, one draw call.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { jitter, noise } from './build.ts'
 import { THROUGH } from './materials.ts'
 
 const MOST = 220
-export type Bit = 'splinter' | 'frost' | 'drop' | 'grit'
-const LOOK: Record<Bit, { size: [number, number, number]; color: number; drag: number; bounce: number }> = {
+export type Bit = 'splinter' | 'chip' | 'dust' | 'frost' | 'drop' | 'grit'
+/** heavy: how much of its weight pulls it down. Dust hangs in the air and sinks. */
+const LOOK: Record<Bit, { size: [number, number, number]; color: number; drag: number; bounce: number; heavy?: number }> = {
   splinter: { size: [0.007, 0.05, 0.004], color: 0xb39a78, drag: 0.6, bounce: 0.25 },
+  chip: { size: [0.007, 0.003, 0.021], color: 0xcfa977, drag: 0.7, bounce: 0.3 },
+  dust: { size: [0.0035, 0.0035, 0.0035], color: 0xd2c4aa, drag: 3.2, bounce: 0, heavy: 0.09 },
   frost: { size: [0.016, 0.012, 0.014], color: 0xe8f4fa, drag: 0.8, bounce: 0.15 },
   drop: { size: [0.006, 0.02, 0.006], color: 0x9fc4c8, drag: 0.1, bounce: 0 },
   grit: { size: [0.006, 0.005, 0.007], color: 0x8a5230, drag: 1.2, bounce: 0.1 },
@@ -50,7 +53,7 @@ export function createBits(ctx: Ctx): Bits {
       for (let i = 0; i < MOST; i++) {
         if (life[i] > 0) {
           const L = LOOK[kinds[i]], j = i * 3; life[i] -= dt; alive++
-          vel[j + 1] -= 9.8 * dt; const drag = Math.exp(-L.drag * dt)
+          vel[j + 1] -= 9.8 * (L.heavy ?? 1) * dt; const drag = Math.exp(-L.drag * dt)
           for (let a = 0; a < 3; a++) { vel[j + a] *= drag; pos[j + a] += vel[j + a] * dt }
           turn[i] += spin[i] * dt
           if (pos[j + 1] < ground[i]) {

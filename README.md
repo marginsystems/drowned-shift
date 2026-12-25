@@ -6,11 +6,11 @@ You are alone on the night shift in a fish cannery on a tidal island. In 1961 a 
 
 Drowned Shift is an open-source, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
 
-> **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.
+> **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing. The switch "Fewer flashes" in the menu and in the settings turns some of them down, not all.
 
 ## A night at work
 
-Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. Now and then a tide is special: one brings **fog**, another is a **spring tide**, with fewer of them, and none of those walks. You are told one tide ahead.
+Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. Now and then a tide is special: one brings **fog**, out of which they come one by one and from all sides, another is a **spring tide**, with fewer of them, in packs, and none of those walks. You are told one tide ahead. From the tenth tide on they also learn, one thing at a time: how to take planks off two at once, to come in at two ends, to crawl, and to leave you less slack water.
 
 - **Scrip** is the company's own money. A hit pays 10, a kill 50 more, the head 40 on top, the knife 70 on top. A nailed plank pays 10.
 - **Shutters, a freezer door and a net gate** open the rest of the building, and with it a way round.
@@ -40,7 +40,7 @@ Your time card is punched for every tide. It is also your result.
 | Pause | Escape or P | Start | Top right |
 | Sound | M | | Top right in the menus |
 
-The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, camera shake, blood and picture quality are in the settings.
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes and picture quality are in the settings.
 
 ## Inside the game
 

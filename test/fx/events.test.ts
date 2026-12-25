@@ -14,7 +14,7 @@ describe('what answers an event', () => {
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, at, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -42,6 +42,14 @@ describe('what answers an event', () => {
     for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
     // Measured in pictures of the built game: with more than this the flash is over the limit of WCAG 2.3.1, see docs/STATUS.md.
     expect(SHOT.quick).toBeLessThan(SHOT.slow); expect(SHOT.quick).toBeLessThanOrEqual(0.9); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+  })
+  it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
+    const r = await room(), light = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
+    r.settings.fewerFlashes = true
+    for (const weapon of ['sidearm', 'smg', 'pump'] as const) { r.bus.emit('weapon:fire', { weapon, ...shot }); expect(light(), weapon).toBe(0) }
+    r.bus.emit('blast', { at: at(0, 0.6, -5), radius: 3.5, weapon: 'flare' }); r.run(0.05); expect(light()).toBeLessThan(16); expect(r.marks()).toBeGreaterThan(0)
+    r.run(2); expect(light()).toBeGreaterThan(2) // The floor still burns, or one walks into it.
+    r.run(3); r.settings.fewerFlashes = false; r.bus.emit('weapon:fire', { weapon: 'pump', ...shot }); expect(light()).toBeCloseTo(SHOT.slow)
   })
   it('lights smoke and dust by the room, half a second after the player has come in', async () => {
     const r = await room(), look = (zone: string) => { r.at.zone = zone; r.run(0.5); const { r: red, g, b } = r.smoke; return { bright: red * 0.27 + g * 0.6 + b * 0.13, warm: red / b } }

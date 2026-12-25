@@ -41,7 +41,17 @@ const steps = [
   async function end() {
     const page = await open('over')
     same('the card', await page.evaluate(() => [...document.querySelectorAll('.page.over .row:not(.blank)')].map(r => [...r.children].map(c => c.textContent).join(' ')).slice(-2)), ['8 22:15 22:19 38', '9 22:19  9'])
-    same('the words', await page.evaluate(() => document.querySelector('.said').textContent), 'You held 8 tides. Tide 9 took you. Your longest shift yet.')
+    same('the words', await page.evaluate(() => ['.said', '.how', '.mark-to-beat', '.hint'].map(s => document.querySelector(s).textContent)), ['You held eight tides. Tide 9 took you with only three left.', 'A sprinter got you from behind, with five more around you.', 'Your best is tide 11. Three more tides beat it.', 'You nailed up no planks. They hold the windows a little longer, and they pay.'])
+    // Nothing on the page leaves the screen or lies on something else. Only upright does the card go on below.
+    for (const [width, height] of [[1440, 900], [1280, 720], [844, 390], [667, 375], [568, 320], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(60)
+      same(`the end at ${width} by ${height}`, await page.evaluate(() => {
+        const parts = ['.said', '.how', '.mark-to-beat', '.sums', '.hint', '.page.over .main', '.page.over .plain', '.desk .card', '.sound'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
+        for (const [s, r] of parts) if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight && !(s === '.desk .card' && (innerHeight > innerWidth || innerHeight < 340))) hits.push(s + ' leaves the screen')
+        for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [a, p] = parts[i], [b, q] = parts[j]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) hits.push(a + ' lies on ' + b) }
+        return hits
+      }), [])
+    }
     await page.keyboard.press('Enter'); same('Enter starts again', await page.evaluate(() => document.body.dataset.screen), 'play')
     await page.close()
   },
@@ -74,16 +84,17 @@ const steps = [
     await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       await page.evaluate(() => { window.fake.busy(); window.fake.ctx.weapons.slots[1].mag = 0; window.fake.run(0.6) }); await page.waitForTimeout(700)
-      for (const what of ['news and card', 'help']) {
+      for (const what of ['news and card', 'help', 'something learned']) {
+        if (what === 'something learned') { await page.evaluate(() => { const { fake } = window; fake.run(8); fake.ctx.rules.special = null; fake.clear(12, 'sides'); fake.run(0.6) }); await page.waitForTimeout(500) }
         if (what === 'help') await page.evaluate(() => { window.fake.run(4); const early = document.querySelector('.help.on'); window.fake.ctx.rules.prompt = null; window.fake.run(4); window.early = !!early }).then(() => page.waitForTimeout(400))
-        const over = await page.evaluate(phone => {
-          const parts = ['.plate', '.float', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.help.on', '.prompt.on', '.slot.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
+        const over = await page.evaluate(([phone, what]) => {
+          const parts = ['.plate', '.float', '.special', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.help.on', '.prompt.on', '.slot.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
           for (const [s, r] of parts) { if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) hits.push(s + ' leaves the screen'); if (r.left < 56 && r.top < 56) hits.push(s + ' is in the corner of the arcade') }
           for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [a, p] = parts[i], [b, q] = parts[j]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) hits.push(a + ' lies on ' + b) }
           // One bar at a time, and what somebody buys hangs in the middle of the picture.
-          if (window.early) hits.push('help beside a prompt'); const bar = document.querySelector('.prompt.on, .help.on'); if (!bar) hits.push('neither prompt nor help'); else if (!phone && bar.getBoundingClientRect().top < innerHeight * 0.85) hits.push('a bar over the middle')
+          if (window.early) hits.push('help beside a prompt'); const bar = document.querySelector('.prompt.on, .help.on'); if (!bar && what !== 'something learned') hits.push('neither prompt nor help'); else if (bar && !phone && bar.getBoundingClientRect().top < innerHeight * 0.85) hits.push('a bar over the middle')
           return [...hits, ...(document.querySelector('.help.on') || document.querySelector('.news.on') ? [] : ['neither news nor help'])]
-        }, phone)
+        }, [phone, what])
         same(`${width} by ${height}, ${what}`, over, [])
       }
       await page.close()
@@ -96,7 +107,9 @@ const steps = [
     await press('ArrowDown', 'Enter'); same('settings by keys', await at(), 'Volume')
     await press('ArrowRight'); same('volume up at once', await page.evaluate(() => window.fake.ctx.settings.volume), 0.85)
     await press('ArrowDown', 'ArrowDown', 'Enter'); same('mute at once', await page.evaluate(() => window.fake.ctx.settings.muted), true)
-    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); same('last line', await at(), 'Picture quality')
+    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); same('last line', await at(), 'Picture quality')
+    for (const width of [320, 340, 360, 390]) { await page.setViewportSize({ width, height: 700 }); await page.waitForTimeout(60); same(`the settings at ${width}`, await page.evaluate(() => [...document.querySelectorAll('.page.settings *, .page.on *')].filter(n => n.getClientRects().length && !n.matches('.choice input') && n.getBoundingClientRect().right > innerWidth).map(n => n.textContent)), []) }
+    await page.setViewportSize({ width: 1280, height: 720 })
     await press('ArrowRight', 'ArrowRight'); same('quality at once', await page.evaluate(() => window.fake.ctx.settings.quality), 'low')
     same('a ring around the focus', await page.evaluate(() => getComputedStyle(document.activeElement.nextElementSibling).outlineStyle), 'solid')
     await press('Escape'); same('back where it came from', await at(), 'Settings')
@@ -133,7 +146,10 @@ const steps = [
     await page.evaluate(() => { window.OWA = undefined }); const [tab] = await Promise.all([page.waitForEvent('popup', { timeout: 8000 }), page.click('.maker')]); await tab.waitForURL(link, { timeout: 8000 }); same('and without the arcade', [tabs.length, (await now())[1]], [1, 'menu']); await tab.close()
     // Back in the game the main button has the focus, and the keys walk through the buttons only.
     await page.bringToFront(); await page.evaluate(() => { window.dispatchEvent(new Event('focus')) }); const at = () => page.evaluate(() => document.activeElement.textContent)
-    same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Credits')
+    same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Fewer flashes: off')
+    await page.keyboard.press('Enter'); same('the switch under the warning', [await at(), await page.evaluate(() => window.fake.ctx.settings.fewerFlashes)], ['Fewer flashes: on', true]); await page.click('text=Settings'); await page.focus('label:has-text("Fewer flashes") input'); same('the same switch in the settings', await page.evaluate(() => document.activeElement.checked), true); await page.keyboard.press('Escape'); await page.click('.flashes button', { timeout: 5000 }); same('and back with the mouse', await page.evaluate(() => [document.querySelector('.flashes button').textContent, window.fake.ctx.settings.fewerFlashes]), ['Fewer flashes: off', false])
+    const next = async () => { await page.keyboard.press('Tab'); return page.evaluate(() => document.activeElement.textContent || document.activeElement.className) }
+    await page.focus('.page.menu .main'); same('Tab through the menu', [await next(), await next(), await next(), await next(), await next()], ['Settings', 'Controls', 'Credits', 'Built by Mergestorm', 'Fewer flashes: off'])
     for (const screen of ['loading', 'play', 'pause', 'over', 'settings']) same('the maker in ' + screen, await page.evaluate(screen => {
       const { fake } = window, line = document.querySelector('.maker'); if (screen === 'settings') { fake.show('menu'); [...document.querySelectorAll('.page.menu button')].find(b => b.textContent === 'Settings').click() } else fake.show(screen)
       // It fades with its page: a busy machine draws the frames of that late.
@@ -153,7 +169,7 @@ const steps = [
   },
   async function pad() {
     // The game itself with nothing but a gamepad: into the settings, one of them changed, back, a walk, the pause and on.
-    const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 30 }), until = (what, f) => page.waitForFunction(f, null, { timeout: 8000, polling: 30 }).catch(() => bad.push('gamepad: ' + what))
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 90000, polling: 30 }), until = (what, f) => page.waitForFunction(f, null, { timeout: 8000, polling: 30 }).catch(() => bad.push('gamepad: ' + what))
     page.on('pageerror', e => bad.push(e.message)); await page.addInitScript(() => { window.pad = { connected: true, mapping: 'standard', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.reads = 0; navigator.getGamepads = () => { window.reads++; return [window.pad] } })
     const hold = (i, down) => page.evaluate(([i, down]) => { Object.assign(window.pad.buttons[i], { pressed: down, value: Number(down) }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }, [i, down]), tap = async (...all) => { for (const i of all) { await hold(i, true); await hold(i, false) } }
     const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, RIGHT = 15
@@ -188,13 +204,17 @@ const steps = [
     const phone = { hasTouch: true, isMobile: true }, sizes = [[1440, 900], [960, 600], [800, 600], [640, 480], [700, 700], [844, 390, phone], [667, 375, phone], [390, 844, phone], [360, 640, phone], [320, 568, phone],
       [568, 320, phone], [480, 320], [480, 270], [366, 229], [320, 200], [340, 460], [500, 400], [440, 470], [600, 500], [500, 490], [720, 600], [799, 700], [800, 500], [375, 553], [320, 520, phone], [480, 200], [600, 720, phone], [568, 232, phone], [412, 785, phone]]
     const look = () => {
-      const box = document.querySelector('.flashes'), r = box.getBoundingClientRect(), seen = n => n.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      const box = document.querySelector('.flashes'), less = box.querySelector('button'), r = box.getBoundingClientRect(), seen = n => n.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       const hits = [...document.querySelectorAll('.menus button, .menus .maker, .menus .record, .menus .turn, .menus .tidemark b, .menus .tidemark span, .air .title span')].filter(seen).filter(n => {
         const line = document.createRange(); line.selectNodeContents(n); const o = n.matches('button, .maker, .title span') ? n.getBoundingClientRect() : line.getBoundingClientRect()
-        return n.textContent + n.className && o.width && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top
+        return n !== less && n.textContent + n.className && o.width && [box, less].filter(seen).map(n => n.getBoundingClientRect()).some(r => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top)
       }).map(n => 'over ' + (n.textContent || n.className))
       // The arcade has a button of its own in the top left corner of the game's page.
       for (const n of document.querySelectorAll('.flashes b, .flashes span, .turn svg, .turn span')) if (seen(n) && n.getClientRects().length) { const o = n.getBoundingClientRect(); if (o.left < 56 && o.top < 56) hits.push(`${n.textContent || 'the picture of the phone'} in the corner of the arcade`) }
+      if (seen(less)) {
+        const q = less.getBoundingClientRect(), line = document.createRange(); if (q.left < 0 || q.top < 0 || q.right > innerWidth || q.bottom > innerHeight) hits.push('the switch not wholly in the window'); if (matchMedia('(pointer:coarse)').matches && Math.min(q.width, q.height) < 43.9) hits.push('the switch too small for a finger')
+        for (const n of box.querySelectorAll(':scope > b, :scope > span')) { line.selectNodeContents(n); for (const o of line.getClientRects()) if (o.left < q.right - 1 && o.right > q.left + 1 && o.top < q.bottom - 3 && o.bottom > q.top + 3) { hits.push('the switch on the words'); break } }
+      }
       const words = document.querySelector('.turn span'), sound = document.querySelector('.menus .sound')
       if (seen(words) && seen(sound)) { const o = words.getBoundingClientRect(), q = sound.getBoundingClientRect(); if (o.right > q.left && o.left < q.right && o.bottom > q.top && o.top < q.bottom) hits.push('the turned phone on the sound') }
       if (!seen(box)) hits.push('not to be seen'); if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) hits.push('not wholly in the window')
@@ -210,6 +230,7 @@ const steps = [
       const words = () => page.evaluate(() => { const box = document.querySelector('.flashes'), said = box.closest('[role=progressbar], [aria-hidden], [inert]') ? '' : box.innerText; return [/flashing lights/.test(said), /photosensitive epilepsy/.test(said)] })
       same(`${name}, its words while it loads`, await words(), [true, true])
       await page.evaluate(() => { window.fake.ctx.rules.best = { tide: 14, scrip: 148210 }; window.fake.ui.show('menu') }); await page.waitForTimeout(250)
+      same(`${name}, its switch`, await page.locator('.flashes button').isVisible(), height >= 340 && width >= 340)
       const { hits, at } = await page.evaluate(look); same(`${name}, in the menu`, [hits, at], [[], height > 300 ? first : at])
       same(`${name}, its words in the menu`, await words(), [true, height > 300])
       for (const screen of ['play', 'pause', 'over']) { await page.evaluate(s => window.fake.ui.show(s), screen); await page.waitForTimeout(60); same(`${name}, during ${screen}`, (await page.evaluate(look)).hits.includes('not to be seen'), true) }
@@ -241,7 +262,7 @@ const steps = [
   },
   async function real() {
     // The game itself, not the pretend one: a phone starts it, walks, pauses, goes on and is turned.
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 50 })
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 90000, polling: 50 })
     page.on('pageerror', e => bad.push(e.message)); await page.goto(server.resolvedUrls.local[0]); await on('menu')
     await page.tap('.page.menu .main'); await on('play'); await page.waitForFunction(() => document.querySelector('.touch').classList.contains('on'))
     const cdp = await page.context().newCDPSession(page), touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) })

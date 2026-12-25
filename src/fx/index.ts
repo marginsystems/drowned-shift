@@ -63,6 +63,10 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
 export const SHOT = { decay: 1.2, often: 180, quick: 0.9, slow: 16, small: 0.42 }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
+/** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
+ *  that the gun went off, and the fire of an explosion, which swells and does not flash. */
+const dim = (g: Readonly<Grain>, k: number): Grain => ({ ...g, r: g.r * k, g: g.g * k, b: g.b * k })
+const CALM = { flash: dim(SMALL.flash, 0.12), flashB: dim(SMALL.flashB, 0.18), glow: dim(SMALL.glow, 0.4), fire: dim(G.fire, 0.3) }
 
 export function createFx(ctx: Ctx): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
@@ -126,10 +130,10 @@ export function createFx(ctx: Ctx): CoreFx {
   }
   /** Something goes up: light first, then fire, then what it throws, and smoke that stays. */
   function boom(at: THREE.Vector3, radius: number) {
-    const k = radius / 3
-    particles.add(at.x, at.y, at.z, 0, 0, 0, G.boom, rnd(0, TAU))
-    burst(14 * k, G.fire, at, up, 2.4, 2.8 * k, 0, 0.3); burst(26 * k, G.spark, at, up, 5, 7, 1.5); burst(16 * k, G.ember, at, up, 3.5, 3.4, 1.5); burst(10 * k, G.smoke, at, up, 1.8, 1.8, 0, 0.5)
-    flare(1, a.copy(at).setY(at.y + 0.25), 320 * k, 1.1)
+    const k = radius / 3, calm = ctx.settings.fewerFlashes
+    if (!calm) particles.add(at.x, at.y, at.z, 0, 0, 0, G.boom, rnd(0, TAU))
+    burst(14 * k, calm ? CALM.fire : G.fire, at, up, 2.4, 2.8 * k, 0, 0.3); burst(26 * k, G.spark, at, up, 5, 7, 1.5); burst(16 * k, G.ember, at, up, 3.5, 3.4, 1.5); burst(10 * k, G.smoke, at, up, 1.8, 1.8, 0, 0.5)
+    if (!calm) flare(1, a.copy(at).setY(at.y + 0.25), 320 * k, 1.1)
     // What it touches: straight down, and four ways round. A ring of dust runs along the floor.
     for (let i = 0; i < 5; i++) {
       c.set(i ? Math.cos(i * 1.57 + 0.4) : 0, i ? -0.25 : -1, i ? Math.sin(i * 1.57 + 0.4) : 0).normalize()
@@ -161,14 +165,14 @@ export function createFx(ctx: Ctx): CoreFx {
   function listen() {
     on('weapon:fire', e => {
       const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
-      const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often
+      const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often, calm = ctx.settings.fewerFlashes
       a.copy(e.muzzle)
       if (!quiet) {
-        const k = heavy ? 1.35 : 1, g = often ? SMALL : G
+        const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
         particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? g.flash : g.flashB, rnd(0, TAU))
         burst(1, g.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
-        flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045)
+        if (!calm) flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045)
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
       if (!quiet && e.weapon !== 'pump') {

@@ -78,10 +78,32 @@ export function hoist(d: Dsp): Wave {
 }
 /** The crate breaks the surface: a heavy pull, water off all four sides. */
 export function crateUp(d: Dsp): Wave { const x = d.buf(2.6); d.add(x, splash(d, 1.5, 3), 1, .05); const pour = d.band(d.white(2.2), path([0, 900], [2.2, 2400]), .5); d.gain(pour, swell([0, 0], [.25, 1], [1, .5], [2.2, 0])); d.add(x, pour, .4, .15); d.add(x, d.gain(d.bubbles(2.2, t => 170 * Math.exp(-t) + 10, 300, 2400), t => Math.exp(-t * .9)), .5, .2); d.add(x, d.modes(.8, [[86, 1, .6], [173, .7, .5], [402, .4, .3]], .03), .8); return d.seal(x, .004, .25) }
-/** Things in it turn over while you wait: wood, chain, something that is not wood. */
-export function crateRoll(d: Dsp): Wave { const x = d.buf(2.1); for (let i = 0, t = 0; t < 1.75; i++) { d.add(x, knock(d, d.rand(.7, 1.6)), d.rand(.35, .8), t); if (i % 2) d.add(x, clack(d, d.rand(1, 1.9), 1, d.rand(.8, 1.2)), d.rand(.2, .5), t + .03); t += .1 + .14 * t / 1.7 + d.r() * .03 } return d.seal(x, .0006, .06) }
-/** The lid is off and there is something in it for you. */
-export function crateOffer(d: Dsp): Wave { const x = d.buf(1.8); d.add(x, creak(d, .4, 170, 330, BOARD, .4), .5); d.add(x, knock(d, 1.3), 1, .4); d.add(x, clack(d, 1.5, 1.2), .6, .46); d.add(x, d.modes(1.2, [[294, .6, 1], [441, .5, .9], [660, .4, .7], [1108, .2, .4]], .004), .4, .42); return d.seal(x, .002, .2) }
+/** The jacks take hold of the lid: a ratchet, five teeth, and the wood under it gives a little. */
+export function crateJack(d: Dsp): Wave { const x = d.buf(.8); for (let i = 0, t = .02; i < 5; i++, t += .062) d.add(x, clack(d, 1.1, .7, .8), .5 + .1 * i, t); d.add(x, creak(d, .36, 74, 118, BOARD, .5), .55, .2); return d.seal(x, .002, .12) }
+/** Something in there wants out: a fist on thick wet planks, heard through them. */
+export function crateKnock(d: Dsp): Wave {
+  const x = d.buf(.62); d.add(x, d.modes(.34, [[94, 1, .1], [167, .95, .085], [312, .65, .055], [574, .35, .03]], .05), 1); d.add(x, d.env(d.low(d.white(.06), 820), .0008, .035), .7)
+  d.add(x, d.low(d.bubbles(.4, t => 60 * Math.exp(-t * 6), 160, 620, .2), 900), .22, .03); d.add(x, d.modes(.16, [[1190, .7, .04], [1870, .5, .03]], .08), .09, .012); return d.seal(d.drive(d.peak(d.low(x, 2600)), 2.4), .001, .1)
+}
+/** The lid goes over: hinges that have been under water, then all of it lands on its back. .48 s from one to the other. */
+export function crateLid(d: Dsp): Wave {
+  const x = d.buf(1.55); d.add(x, creak(d, .47, 58, 168, BOARD, .45), .8); d.add(x, d.modes(.7, [[71, 1, .22], [118, .9, .17], [233, .7, .11], [466, .4, .06], [905, .25, .04]], .03), 1.3, .48); d.add(x, d.env(d.low(d.white(.12), 2100), .0007, .06), .9, .48)
+  d.add(x, clack(d, 1.7, 1.3, .7), .5, .495); d.add(x, knock(d, 1.4), .34, .66); d.add(x, knock(d, 1.2), .16, .77); return d.seal(x, .003, .2)
+}
+/** One more find comes up and sinks back: a tick, so that you hear them get slower. */
+export function crateFind(d: Dsp): Wave { const x = d.buf(.45); d.add(x, d.modes(.36, [[d.about(262, .02), d.rand(.3, .8), .075], [d.about(655, .02), d.rand(.5, .9), .085], [d.about(1310, .06), d.rand(.3, .8), .06], [d.about(2130, .1), d.rand(.15, .6), .04]], .015), 1); d.add(x, d.env(d.low(d.white(.03), 2600), .0006, .014), .3); d.add(x, d.gain(d.bubbles(.3, 40, 700, 2200, .1), t => Math.exp(-t * 9)), .22, .02); return d.seal(d.drive(d.peak(x), 1.8), .001, .08) }
+const bell = (d: Dsp, f: number, long: number): Wave => d.modes(long * 1.25, [[f * .5, .45, long], [f, .9, long * .85], [f * 1.189, .22, long * .6], [f * 1.5, .3, long * .65], [f * 2.003, .4, long * .5], [f * 2.74, .16, long * .3], [f * 4.1, .06, long * .16]], .002)
+/** What no wall sells: the ship's bell under the hoist, struck twice, and the water thrown off. To be heard across the hall. */
+export function crateGreat(d: Dsp): Wave { const x = d.buf(3.1); d.add(x, bell(d, 587.3, 2.1), 1, .01); d.add(x, bell(d, 880, 2.1), .95, .2); d.add(x, d.env(d.sine(1.1, glide(116, 73.4, .1)), .004, .8), .8, .01); d.add(x, splash(d, .7, .8), .3, .03); d.add(x, tokens(d, 3), .22, .3); d.low(x, 6200); return d.seal(x, .001, .5) }
+/** A fair one: one stroke, short. */
+export function crateGood(d: Dsp): Wave { const x = d.buf(1.1); d.add(x, bell(d, 440, .62), .8, .01); d.add(x, knock(d, 1.1), .6); d.add(x, splash(d, .4, .5), .16, .02); return d.seal(x, .0008, .2) }
+/** A poor one: wet, flat, and full of weed. */
+export function cratePoor(d: Dsp): Wave { const x = d.buf(.95); d.add(x, d.env(d.sine(.3, glide(126, 66, .07)), .002, .14), 1); d.add(x, d.env(d.low(d.pink(.24), glide(1500, 320, .1)), .002, .12), 1.1); d.add(x, d.low(splash(d, .45, 1.1), 1500), .5, .02); d.add(x, d.gain(d.bubbles(.6, 22, 240, 900, .25), t => Math.exp(-t * 4)), .4, .22); d.low(x, 2400); return d.seal(x, .001, .12) }
+/** The trolley on its rail with somebody in the net: wheels, joints, a rope that turns, water that drips off him. Goes round. */
+export function rail(d: Dsp): Wave {
+  const s = 2.4, x = d.buf(s); d.add(x, d.peak(d.ring(d.high(d.low(d.brown(s), 700), 60), [[83, 1, .06], [207, .8, .05], [523, .5, .03], [1310, .25, .02]])), .55); for (let t = .02; t < s - .2; t += .4) for (const k of [0, .07]) d.add(x, d.modes(.2, [[d.about(286, .03), .8, .07], [d.about(741, .03), .6, .05], [d.about(1530, .03), .3, .03]]), k ? .35 : .6, t + k)
+  d.add(x, creak(d, .8, 21, 34, [[262, 1, .04], [471, .8, .035], [838, .4, .02]], .5), .45, .7); d.add(x, d.gain(d.bubbles(s, 9, 700, 2300, .12), .4), .5); return d.loop(d.peak(x), .15)
+}
 /** Only something drowned: it sighs, and goes back down. */
 export function crateSunk(d: Dsp): Wave { const x = d.buf(3); d.add(x, d.env(d.pulses(1.4, glide(74, 41, 1.2), .6), .2, 1.6), .25); const y = d.ring(x, [[290, 1, .02], [690, .7, .016], [1900, .3, .01]]); d.peak(y, .5); d.add(y, splash(d, 1.4, 3), 1, .75); d.add(y, d.gain(d.bubbles(2, t => 60 * Math.exp(-t * .8), 130, 700, .2), t => Math.exp(-t * .8)), .7, .95); d.add(y, d.modes(1, [[233, .5, .9], [277, .5, .8]], .004), .35, .05); return d.seal(y, .004, .3) }
 

@@ -9,7 +9,7 @@ import { createHands, type Hands } from './hands.ts'
 import { createLockers, type Lockers } from './lockers.ts'
 import { createLook, type Look } from './materials.ts'
 import { createPickups, type Pickups } from './pickups.ts'
-import type { Station } from './place.ts'
+import { loan, type Station } from './place.ts'
 import { createWall } from './wall.ts'
 
 export interface AllStations extends Stations { boards: Boards; doors: Doors; crane: Crane | null; lockers: Lockers; pickups: Pickups; hands: Hands; look: Look; bits: Bits }
@@ -22,8 +22,8 @@ export function createStations(ctx: Ctx): AllStations {
   // So nothing is built before everybody is ready: at the first reset, step or frame.
   function build() {
     if (all.length) return
-    it.bits = createBits(ctx)
-    it.boards = createBoards(ctx, look, it.bits); it.doors = createDoors(ctx, look, it.bits); it.crane = createCrane(ctx, look, it.bits)
+    const lamp = loan(); it.bits = createBits(ctx)
+    it.boards = createBoards(ctx, look, it.bits); it.doors = createDoors(ctx, look, it.bits, lamp); it.crane = createCrane(ctx, look, it.bits, lamp)
     it.lockers = createLockers(ctx, look); it.pickups = createPickups(ctx, look, it.bits)
     it.hands = createHands(ctx, look, it.boards)
     all = [it.boards, it.doors, createWall(ctx, look), it.lockers, it.pickups, it.hands]

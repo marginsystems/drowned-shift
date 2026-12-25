@@ -4,6 +4,7 @@ import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAir } from './air.ts'
 import { createLamps, type Lamps } from './lamps.ts'
+import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
@@ -153,6 +154,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
   scene.add(createAir(shared, wTide))
+  const life = createLife(ctx, shared); scene.add(life.group)
 
   // ---- what shines back: one small picture all round for each zone
   const pmrem = new THREE.PMREMGenerator(renderer), round = new THREE.WebGLCubeRenderTarget(high ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: false }), camera = new THREE.CubeCamera(0.05, 150, round)
@@ -199,6 +201,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   const through = (id: string, from: string) => { const d = doors.get(id)!; return id === 'net-gate' || d.now > 0.001 || from !== d.zone || !!ctx.rules?.openDoors.has(id) }
   const range: [number, number] = [0, 0], sight = createSight(), rooms = [...zones].filter(([k]) => k === 'outside' || ZONES.some(z => z.id === k)), leaves = [...zones].filter(([k]) => k.startsWith('door:'))
   /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. */
+  const inPicture = (zone: string) => zones.get(zone)!.visible
   function show(camera: THREE.Camera) {
     sight.look(camera, through, camera !== ctx.camera)
     for (const [k, g] of rooms) g.visible = sight.parts.has(k)
@@ -208,6 +211,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
+    if (camera === ctx.camera) life.show(inPicture) // the mirror leaves it out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
   }
 
@@ -215,6 +219,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     building, lamps, mirror,
     step(dt, level) {
       tide = level; lamps.step(dt, level)
+      life.step(dt, level)
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
     },
     frame(dt, alpha) {
@@ -226,9 +231,10 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       const c = HAZE[here] ?? HAZE.slipway!, k = 1 - Math.exp(-dt * 2.5)
       fog.color.lerp(c, k); fog.density += ((THICK[here] ?? 0.014) * (1 + tide * 0.9) - fog.density) * k
       const env = seen.get(here) ?? seen.get('slipway'); if (env) scene.environment = env.texture
-      sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide, tide)
+      life.frame(alpha, here)
+      sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
+    reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
     light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
   }

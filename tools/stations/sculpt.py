@@ -1,7 +1,10 @@
-"""Models the round shapes of the stations: gloved hands, and who else came up in the crate. Made here, from nothing but numbers.
+"""Models the round shapes of the stations: gloved hands, the bare ones that come through the windows, and who else came up in the
+crate. Made here, from nothing but numbers.
 
   pip install numpy scikit-image fast-simplification
   python3 tools/stations/sculpt.py public/stations/sculpt.bin [name ...]
+
+With names only those are made anew, and the others stay in the file as they are.
 
 A shape is a distance function: smooth unions of capsules and balls. Marching cubes gives the surface, the function itself
 gives the normals and how deep a point lies in a fold, so few triangles look round. Metres.
@@ -173,6 +176,90 @@ def hand(P, pose, sleeve=.40, bare=0., bend=None):
     return d, k
 
 
+# ---------------------------------------------------------------- the ones outside
+# A left hand that comes over the edge of a plank from outside. The edge runs along x at y 0, the plank is below it from z -.012
+# to .012, the room is at +z and the thumb at -x. Thin, with thick joints: skin that has hung on its bones in the sea for years.
+SEA, NAIL, RAG = 9, 10, 11
+REACH = [-.040, -.0135, .0125, .0375]  # index, middle, ring, little finger
+BONE = [(.052, .036, .030), (.056, .040, .031), (.053, .037, .030), (.044, .028, .025)]
+LEAN = [-.10, -.02, .05, .16]  # how far each one is spread
+WRIST = V(.002, .004, -.112)
+
+
+def claw(shut):
+    """shut 1: the fingers lie over the edge and press on the front of the plank. 0: they come over it, open."""
+    chains = []
+    for i, (x, long, s) in enumerate(zip(REACH, BONE, LEAN)):
+        p = V(x * 1.02, .026 - .004 * abs(i - 1.2), -.040)
+        chain = [p]
+        # The angle under the horizontal of each bone. Every finger does it a little otherwise.
+        grip = ((-.10, 1.30, 1.74), (.00, 1.24, 1.66), (-.06, 1.36, 1.70), (-.16, 1.12, 1.82))[i]
+        wide = ((-.42, .22, .85), (-.52, .10, .62), (-.44, .20, .80), (-.30, .38, 1.05))[i]
+        for l, a, b in zip(long, grip, wide):
+            t = b + (a - b) * shut
+            lean = s * (2.1 - 1.1 * shut)
+            p = p + V(np.sin(lean) * (np.cos(t) if t < 1.2 else .35), -np.sin(t), np.cos(t)) * l
+            chain.append(p)
+        if shut:
+            for j in (2, 3):  # on the wood, not in it
+                chain[j][2] = max(chain[j][2], .012 + .0088)
+        chains.append(chain)
+    thumb = [V(-.030, .004, -.088), V(-.052, -.010, -.062), V(-.056, -.036, -.040), V(-.046, -.060, -.024)]
+    if not shut:
+        thumb = [V(-.030, .004, -.088), V(-.062, .004, -.066), V(-.078, -.006, -.034), V(-.080, -.018, -.006)]
+    return chains, thumb
+
+
+def sea_hand(P, shut):
+    chains, thumb = claw(shut)
+    d, nails = None, np.full(len(P), 1.)
+    for i, chain in enumerate(chains):
+        f, one = (.0086, .0088, .0084, .0076)[i], None
+        for j in range(3):
+            part = rod(P, chain[j], chain[j + 1], f * (.98 - .08 * j), f * (.92 - .10 * j))
+            one = part if one is None else melt(one, part, .003)
+        for j, r in ((0, 1.32), (1, 1.26), (2, 1.13)):
+            one = melt(one, ball(P, chain[j], f * r), .0045)
+        # The bone behind it, with a hollow on each side, and the sinew that stands out over it.
+        back = WRIST + V((REACH[i]) * .36, .006, .010)
+        one = melt(one, rod(P, chain[0], back, .0088, .0110), .007)
+        one = melt(one, rod(P, chain[0] + V(0, .0062, -.004), back + V(0, .0080, 0), .0030, .0026), .004)
+        d = one if d is None else melt(d, one, .0040)
+        way = chain[3] - chain[2]
+        way = way / np.linalg.norm(way)
+        side = np.cross(way, V(1, 0, 0))
+        side = side / np.linalg.norm(side) * (1 if side[2] + side[1] > 0 else -1)
+        nails = np.minimum(nails, egg(P, chain[3] + side * f * .52 + way * .0035, (f * .62, .0062 if abs(way[1]) < .7 else .0092, .0062 if abs(way[1]) > .7 else .0092)))
+    t = None
+    for j, (ra, rb) in enumerate(((.0125, .0105), (.0098, .0088), (.0090, .0072))):
+        part = rod(P, thumb[j], thumb[j + 1], ra, rb)
+        t = part if t is None else melt(t, part, .004)
+    t = melt(t, ball(P, thumb[2], .0112), .004)
+    palm = melt(rod(P, V(-.026, .006, -.052), WRIST + V(-.010, 0, .012), .0105, .0130), rod(P, V(.026, .006, -.052), WRIST + V(.010, 0, .012), .0105, .0125), .012)
+    d = melt(melt(d, palm, .010), t, .010)
+    d = melt(d, melt(rod(P, WRIST + V(-.011, 0, .010), WRIST + V(-.009, 0, -.02), .0145, .0140), rod(P, WRIST + V(.012, .002, .008), WRIST + V(.011, 0, -.02), .0130, .0130), .010), .012)
+    d = melt(d, ball(P, WRIST + V(.019, .010, -.004), .0085), .008)  # the knob of the wrist
+    d = d + .0006 * grain(P, 210, 21)
+    k = np.where(nails < d + .0004, NAIL, SEA)
+    return np.minimum(d, nails), k
+
+
+def sea_arm(P):
+    """Goes on from the wrist at the origin along -z: two bones under the skin, and what is left of a sleeve."""
+    z = -P[:, 2]
+    d = melt(rod(P, V(-.010, 0, .012), V(-.013, .002, -.33), .0135, .0215), rod(P, V(.011, 0, .012), V(.014, -.002, -.33), .0125, .0205), .016)
+    d = melt(d, rod(P, V(-.002, .010, -.02), V(-.004, .016, -.26), .0040, .0060), .010)
+    a = np.arctan2(P[:, 1], P[:, 0])
+    hem = .105 + .022 * np.sin(a * 2 + 1.1) + .016 * np.sin(a * 5 + .4) + .008 * np.sin(a * 11)
+    fold = .0042 * np.sin(z * 70 + 1.8 * np.sin(a * 2)) + .0026 * np.sin(a * 6 + z * 25) + .002 * grain(P, 70, 22)
+    R = np.hypot(P[:, 0], (P[:, 1] + .006 * np.clip((z - .1) / .1, 0, 1)) * .94)
+    sleeve = np.abs(R - (.040 + .055 * np.clip(z - .10, 0, .3) + fold)) - .0030
+    sleeve = np.maximum(np.maximum(sleeve, (hem - z) * .8), z - .335)
+    end = np.maximum(np.maximum(R - (.050 + fold), z - .335), .30 - z)
+    sleeve = np.minimum(sleeve, end)
+    return np.minimum(d, sleeve), np.where(sleeve < d, RAG, SEA)
+
+
 # ---------------------------------------------------------------- the one from 1961
 def drowned(P):
     """Sits in the crate with bent back, looks up, and one arm hangs over the edge. The rim of the crate is at y .2, z .3."""
@@ -290,7 +377,8 @@ WEED = weeds()
 
 # ---------------------------------------------------------------- what they are made of: colour and roughness
 # The gloves and the sleeve have the colours of those that hold the weapons (tools/weapons/kit.py): they are the same arms.
-TONE = {GLOVE: ('396580', .50), CLOTH: ('434a3b', .62), SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22)}
+TONE = {GLOVE: ('396580', .50), CLOTH: ('434a3b', .62), SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22),
+        SEA: ('b4bcab', .30), NAIL: ('3b3a2c', .22), RAG: ('2c2f2a', .42)}
 
 
 def skin_of(P, N, fn, k):
@@ -309,6 +397,10 @@ def skin_of(P, N, fn, k):
         if i == SKIN:  # blotches of purple and green under the skin
             s = np.clip(grain(P[m], 48, 8) * 1.4, -1, 1)[:, None]
             rgb = rgb * (1 + s * V(.10, -.10, .02))
+        if i == SEA:  # white and swollen, blue over the joints, brown where it has begun to go
+            s = np.clip(grain(P[m], 42, 23) * 1.6, 0, 1)[:, None]
+            b = np.clip(grain(P[m], 75, 24) * 1.7 - .35, 0, 1)[:, None]
+            rgb = rgb * (1 - .30 * s * V(1.0, .55, .35)) * (1 - .42 * b * V(.55, .85, 1.0))
         if i == GLOVE:
             # Fish and oil, most of it in the creases.
             dirt = np.clip(.5 * np.clip(grain(P[m], 60, 9) * 1.6 - .1, 0, 1) + .8 * (1 - ao[m]) - .1, 0, .8)[:, None]
@@ -329,6 +421,9 @@ SHAPES = {
     'palm': (mirror(lambda P: hand(P, flat_hand(), sleeve=.58, bend=('y', 1.05))), (-.03, -.09, -.46), (.68, .12, .15), .0018, 3000),
     'hold': (mirror(lambda P: hand(P, round_grip(.0405, 1.04), bend=('x', -.70))), (-.07, -.38, -.47), (.14, .08, .11), .0018, 2600),
     'pinch': (lambda P: hand(P, pinch(), bend=('x', -.35)), (-.13, -.25, -.47), (.05, .075, .08), .0017, 2600),
+    'claw': (lambda P: sea_hand(P, 1), (-.085, -.10, -.150), (.075, .060, .060), .0014, 2200),
+    'reach': (lambda P: sea_hand(P, 0), (-.110, -.10, -.150), (.100, .085, .110), .0014, 2200),
+    'forearm': (sea_arm, (-.075, -.075, -.345), (.075, .075, .035), .0018, 1100),
     'drowned': (drowned, (-.34, -.17, -.21), (.36, .62, .47), .0033, 9500),
 }
 
@@ -367,9 +462,19 @@ def build(name):
 
 if __name__ == '__main__':
     out, only = sys.argv[1], sys.argv[2:]
-    scale, head, body = 1 / 40000, [], b''
+    scale, head, body, old = 1 / 40000, [], b'', {}
+    if only:
+        file = open(out, 'rb').read()
+        at = 4 + struct.unpack('<I', file[:4])[0]
+        for s in json.loads(file[4:at])['shapes']:
+            size = sum(b + -b % 4 for b in (s['points'] * 6, s['points'] * 3, s['points'] * 4, s['corners'] * 2))
+            old[s['name']] = s, file[at:at + size]
+            at += size
     for name in SHAPES:
         if only and name not in only:
+            if name in old:
+                head.append(old[name][0])
+                body += old[name][1]
             continue
         p, n, c, f = build(name)
         head.append({'name': name, 'points': len(p), 'corners': f.size})

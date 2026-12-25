@@ -32,6 +32,17 @@ Metres, Y up, floor at `y = 0`, the gantry at `y = 3.2`. North is `-Z`, the sea 
 | `boiler` | Boiler house | 7.5, gantry at 3.2 |
 | `slipway` | Slipway | 7.5, landing at 3.2 |
 
+Each room has one thing that frightens and one light that rules it. Keep it at one of each.
+
+| Zone | What one sees | The strongest light |
+| --- | --- | --- |
+| `packing` | hooded oilskins on the hooks over the north-east table | the lamp in the west, the moon in the east |
+| `cold` | the one on the racks that is no fish | the tube in the middle |
+| `slipway` | the net in the mouth of the slip, with somebody in it | the sea and the sky outside |
+| `boiler` | the open fire door | the fire |
+
+None of the three is in `ray` or `move`: they hang over a table, inside a rack and above the boom, where nobody walks.
+
 The way round: packing, `freezer-door`, cold store, `boiler-shutter`, boiler house, up the east stairs, over the gantry, `net-gate`, landing, down the stairs, slipway, `dock-shutter`, packing.
 
 ## Doors
@@ -103,6 +114,7 @@ python tools/world/build.py layout.json scans public/world --size 2048 --samples
 - **`ctx.world.light(root)`** gives your materials the light of the place they are in: probes every 0.8 m, one box for each zone, which look six ways. Call it once for each new object. It works on every `MeshStandardMaterial` and `MeshPhysicalMaterial`, skinned and instanced ones too. Do not add lights of your own for the room: ambient light and `scene.environment` are left out on purpose.
 - **Shadows.** The building never casts one while the game runs, that is baked. Whatever moves should have `castShadow` and `receiveShadow`: the two lamps nearest to the player and the moon are live and take their own light out of the bake where something stands in it. Low quality has one live lamp and no live moon.
 - A light **without** a shadow map (a muzzle flash, an explosion) shines on everything as usual.
+- **What moves by itself** is in [src/world/life.ts](../src/world/life.ts): somebody in oilskins who goes past outside the window one looks at, about once a minute; drops that fall where the rings in the puddles begin; chains that swing in the gusts; and the line of weed each tide leaves on the slip. It is picture only: nothing in it can be hit, heard or walked into. The water between tides rests up to 17 cm higher as the night goes on, always below the ground at the boom, and the collider does not know of it. At most 4 draw calls and 6,000 triangles, which `test/world/life.test.ts` holds.
 - **The floor is a mirror** on high quality ([src/world/mirror.ts](../src/world/mirror.ts)). At the start of each picture what stands above height 0 is drawn once more from below, 0.4 of the picture wide and 800 pixels at most, and the wet floor shows it: sharp in a puddle, soft where it is only damp. In it are the building, the sea, the stations and the drowned. It leaves out what is called otherwise in the scene, and single meshes of more than 50,000 triangles that are not the building. The ramp of the slip and the gantry have no mirror.
 - **Only what can be seen is drawn** ([src/world/sight.ts](../src/world/sight.ts)). A room is in the picture only if one can look into it from here, through doorways and out of windows, and then no more of it than the opening shows. This happens twice for each picture, once for the mirror and once for the eye. A new opening in a wall has to be in `layout.ts`, or what is behind it stays black.
 - Pictures from fixed places, drawn by the game, with what each costs: `node tools/world/shots.mjs shots --quality high`.

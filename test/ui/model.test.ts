@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
 import { ARC_LIFE, GAIN_LIFE, MARK_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
-import { clock, length, money } from '../../src/ui/words.ts'
+import { clock, length, money, tell, type Tale } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
 const DT = 1 / 60
@@ -180,6 +180,16 @@ describe('any order', () => {
     for (const reason of ['owned', 'scrip', 'busy'] as const) { g.bus.emit('buy:refused', { reason, at: at() }); g.run(DT); expect([reason, g.hud.noAge < NO_LIFE, g.hud.noScrip]).toEqual([reason, true, reason === 'scrip']) }
     g.bus.emit('buy:refused', { reason: 'scrip', at: at() }); g.bus.emit('run:start', { seed: 2 }); expect(g.hud.noAge).toBeGreaterThan(NO_LIFE)
   })
+  it('tells what the drowned have learned for as long as slack water lasts, and once as a headline', () => {
+    const g = game(), told = new Set<string>()
+    for (const [n, learned] of (['planks', 'sides', 'low', 'rest'] as const).entries()) {
+      g.rise(10 + n, 5); g.run(DT); expect(g.hud.special + g.hud.specialMore).toBe('')
+      g.rules.phase = 'slack'; g.rules.left = 0; g.bus.emit('tide:clear', { tide: 10 + n, slack: 12, learned }); g.run(DT)
+      expect(g.hud.special).not.toBe(''); expect([g.hud.news, g.hud.newsMore, g.hud.newsAge < 0.1]).toEqual([g.hud.special, g.hud.specialMore, true]); told.add(g.hud.specialMore)
+      g.run(8); expect(g.hud.special).toBe(g.hud.news); expect(g.hud.newsAge).toBeGreaterThan(7)
+    }
+    expect(told.size).toBe(4); g.bus.emit('run:start', { seed: 2 }); g.run(DT); expect(g.hud.special + g.hud.specialMore + g.hud.news).toBe('')
+  })
   it('tells where the crane has gone, and nothing about its other stages', () => {
     const g = game(); for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk'] as const) g.bus.emit('crate', { stage, at: at(9) }); expect(g.hud.news).toBe('')
     g.bus.emit('crate', { stage: 'move', at: at(9) }); expect([g.hud.news, g.hud.newsMore]).toEqual(['The crane rolls on', 'Now at the slipway'])
@@ -191,9 +201,37 @@ describe('any order', () => {
     g.ctx.player.health = 0; g.run(DT); expect(g.hud.down).toBe(true); expect(g.hud.prompt).toBeNull(); expect(g.hud.broke || g.hud.refused).toBe(false)
     g.ctx.player.health = 100; g.run(DT); expect(g.hud.down).toBe(false); expect(g.hud.prompt).not.toBeNull()
   })
+  it('knows at the end where it was, what was not spent and whether a plank was nailed', () => {
+    const g = game(), end = { tide: 3, kills: 20, headshots: 9, scrip: 900, seconds: 47, streak: 7, left: 2, before: { tide: 5, scrip: 1 }, blow: { by: 'crawl', near: 1, behind: false } } as const
+    g.rise(1, 10); g.bus.emit('scrip', { amount: 10, total: 510, reason: 'board' }); g.rules.scrip = 1450; g.ctx.player.position.x = 9
+    g.bus.emit('run:over', end); g.rules.scrip = 0; g.run(DT); expect(g.model.result()).toEqual({ ...end, zone: 'slipway', spare: 1450, planks: 1 })
+    g.bus.emit('run:start', { seed: 2 }); g.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 5 }); expect(g.model.result()).toMatchObject({ planks: 0, blow: null, before: null, streak: 0, left: 0, spare: 0 })
+  })
   it('has a result even when nobody announced it', () => {
     const g = game(); g.rise(1, 10); g.run(20); g.rules.kills = 4
     expect(g.model.result()).toMatchObject({ tide: 1, kills: 4, scrip: 500 }); expect(g.model.result().seconds).toBeCloseTo(20, 0)
+  })
+})
+
+describe('the end of a run', () => {
+  const base: Tale = { tide: 5, kills: 30, headshots: 15, left: 12, before: { tide: 7, scrip: 0 }, blow: { by: 'run', near: 1, behind: false }, zone: 'cold', spare: 90, planks: 3 }, say = (t: Partial<Tale>) => tell({ ...base, ...t })
+  it('says how far it went, and how close it was', () => {
+    expect(say({}).said).toBe('You held four tides. Tide 5 took you.'); expect(say({ tide: 2, left: 1 }).said).toBe('You held one tide. Tide 2 took you with only one left.')
+    expect(say({ tide: 1 }).said).toBe('The first tide took you.'); expect(say({ tide: 1, left: 5 }).said).toBe('The first tide took you with only five left.'); expect(say({ tide: 0, left: 0 }).said).toBe('The first tide took you.')
+  })
+  it('says what it was, and where', () => {
+    expect(say({}).how).toBe('A runner got you in the cold store.'); expect(say({ blow: { by: 'walk', near: 7, behind: true }, zone: 'slipway' }).how).toBe('A slow one got you from behind on the slipway, with six more around you.')
+    expect(say({ blow: { by: 'crawl', near: 2, behind: true }, zone: null }).how).toBe('A crawler got you from behind.'); expect(say({ blow: { by: 'blast', near: 4, behind: true } }).how).toBe('Your own shot went up too close in the cold store.')
+    expect(say({ blow: null }).how).toBe(''); expect(say({ zone: 'attic' }).how).toBe('A runner got you.')
+  })
+  it('says how far the best was', () => {
+    const best = (tide: number, before: number | null) => say({ tide, before: before === null ? null : { tide: before, scrip: 0 } }).mark
+    expect([best(1, 0), best(4, 0), best(4, null)]).toEqual(['', 'Tide 4 is the one to beat now.', 'Tide 4 is the one to beat now.']); expect(best(6, 4)).toBe('Your longest shift yet. Until now it was tide 4.')
+    expect(best(4, 4)).toBe('As far as your best. One more tide beats it.'); expect(best(4, 5)).toBe('Your best is tide 5. Two more tides beat it.'); expect(best(2, 20)).toBe('Your best is tide 20. 19 more tides beat it.')
+  })
+  it('gives one thing to do better, or none', () => {
+    expect(say({}).next).toBe(''); expect(say({ spare: 2350, planks: 0, headshots: 0 }).next).toContain('2,350 scrip'); expect(say({ planks: 0, headshots: 0 }).next).toContain('no planks'); expect(say({ tide: 1, planks: 0 }).next).toBe('')
+    expect(say({ headshots: 3 }).next).toContain('Only three of 30 in the head'); expect(say({ headshots: 0 }).next).toContain('None of 30'); expect(say({ kills: 6, headshots: 0 }).next).toBe('')
   })
 })
 

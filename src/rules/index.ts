@@ -1,12 +1,12 @@
 // The rules of a run: tides, scrip, what can be bought, boards, start and end. Numbers only: no meshes, and it runs in node.
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
-import type { Best, Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import type { Best, Ctx, DoorId, DoorSpot, Habit, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
 import { beat, readBest, report } from './record.ts'
-import { CRANE, DIRECTOR, FIND, LEFT, OVERHAUL, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
+import { CRANE, DIRECTOR, FIND, HABITS, LEARN, LEFT, OVERHAUL, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
 import { createTale } from './tale.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
@@ -16,7 +16,9 @@ type PerkSpot = Spot & { perk: PerkId }
 export function createRules(ctx: Ctx): Rules {
   const perks = new Set<PerkId>(), boards = new Map<WindowId, number>(), openDoors = new Set<DoorId>(), buffs = new Map<PickupId, number>()
   const openZones = new Set<ZoneId>()
-  const director = createDirector(ctx, openZones), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found), tale = createTale(ctx)
+  /** What the drowned have learned in this run. */
+  const learned = new Set<Habit>()
+  const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found), tale = createTale(ctx)
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
   let winds = 0, spent = false
@@ -56,11 +58,12 @@ export function createRules(ctx: Ctx): Rules {
     },
     priceOf: perk => tinPrice(perk),
     breakBoard(id, dir) {
-      const left = boards.get(id) ?? 0
-      if (left <= 0) return 0
-      boards.set(id, left - 1); quiet = 0
-      ctx.bus.emit('board:break', { window: id, left: left - 1, at: plank(id, left - 1), dir: dir.clone() })
-      return left - 1
+      let left = boards.get(id) ?? 0
+      for (let n = learned.has('planks') ? LEARN.planks : 1; n > 0 && left > 0; n--) {
+        boards.set(id, --left); quiet = 0
+        ctx.bus.emit('board:break', { window: id, left, at: plank(id, left), dir: dir.clone() })
+      }
+      return left
     },
     async init() {
       rules.best = readBest()
@@ -85,7 +88,7 @@ export function createRules(ctx: Ctx): Rules {
     reset() {
       rules.tide = specialAt = 0; rules.phase = 'slack'; rules.special = null; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
-      perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear()
+      perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear(); learned.clear()
       director.reset(); crane.reset(); finds.reset(); tale.reset()
       things = []; target = null
       laid = started = over = armed = tidying = spent = false; winds = 0; upBy = -1
@@ -164,8 +167,10 @@ export function createRules(ctx: Ctx): Rules {
     if (!specialAt) specialAt = SPECIAL.from + Math.floor(ctx.random() * SPECIAL.first)
     const next = rules.tide + 1 === specialAt ? (ctx.random() < 0.5 ? 'fog' : 'rush') : null
     if (next) specialAt += SPECIAL.every + Math.floor(ctx.random() * SPECIAL.spread)
-    rules.special = next; slack = next ? SPECIAL.slack : TIDE.slack(rules.tide)
-    ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}) })
+    const lesson = next ? undefined : HABITS[learned.size], news = lesson && rules.tide + 1 >= lesson.from ? lesson.habit : null
+    if (news) learned.add(news)
+    rules.special = next; slack = next ? SPECIAL.slack : learned.has('rest') ? LEARN.rest : TIDE.slack(rules.tide)
+    ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}), ...(news ? { learned: news } : {}) })
   }
   /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. */
   function stuck(dt: number) {

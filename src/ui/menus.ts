@@ -6,7 +6,7 @@ import { el, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
 import type { Model } from './model.ts'
 import { createSettings } from './settings.ts'
-import { TINS, TIN_ORDER, length, money } from './words.ts'
+import { TINS, TIN_ORDER, length, money, tell } from './words.ts'
 
 type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'credits' | 'none'
 
@@ -59,8 +59,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const pause = el('section', 'page pause', el('div', 'acts', button('Back to work', () => ui.on.resume(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Start over', () => ui.on.restart()), button('Main menu', () => ui.on.quit())), owned)
 
   // The end
-  const card = createCard(12), said = el('p', 'said'), sums = el('dl', 'sums')
-  const over = el('section', 'page over', el('div', 'tally', said, sums, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
+  const card = createCard(12), said = el('p', 'said'), how = el('p', 'how'), mark = el('p', 'mark-to-beat'), hint = el('p', 'hint'), sums = el('dl', 'sums')
+  const over = el('section', 'page over', el('div', 'tally', said, how, mark, sums, hint, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
 
   const settings = createSettings(ctx, () => quiet())
   const settingsPage = el('section', 'page sub', el('h2', '', 'Settings'), el('div', 'scroll', settings.root), el('div', 'acts', button('Back', () => open(back))))
@@ -81,7 +81,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
   // already. It is not a part of the loading page, whose content a screen reader leaves out.
   const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', 'Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.'))
-  root.append(warp, el('div', 'shade'), air, water, flashes, ...Object.values(pages), sound, turn)
+  // The switch of the settings again, where those it is for read about the flashes. Only in the menu, and where there is room.
+  const less = button('', () => { ctx.settings.fewerFlashes = !ctx.settings.fewerFlashes; ctx.settings.save(); dim() }), dim = () => { less.firstElementChild!.textContent = 'Fewer flashes: ' + (ctx.settings.fewerFlashes ? 'on' : 'off') }
+  flashes.append(less)
+  // Tab goes by this order: from the menu to the switch.
+  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), flashes, sound, turn)
 
   // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
   const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
@@ -89,7 +93,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   function open(next: Page) {
     const from = page
-    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet()
+    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet(); dim(); less.inert = next !== 'menu'
     for (const [name, node] of Object.entries(pages)) { const on = name === next; node.classList.toggle('on', on); node.inert = !on }
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
@@ -97,15 +101,14 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     const node = pages[next], again = (from === 'settings' || from === 'controls' || from === 'credits') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
-  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input')].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
+  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input'), ...(node === menu && less.checkVisibility() ? [less] : [])].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
   const first = (node: HTMLElement) => stops(node)[0]
 
-  const tides = (n: number) => n === 1 ? '1 tide' : n + ' tides'
-  function tell() {
-    const r = model.result(), held = Math.max(0, r.tide - 1)
+  function tellEnd() {
+    const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
     told = model.version
-    said.textContent = !held ? 'The first tide took you.' : `You held ${tides(held)}. Tide ${r.tide} took you.` + (before && r.tide > before ? ' Your longest shift yet.' : '')
-    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ['Scrip', money(r.scrip)]] as const).flatMap(([a, b]) => [el('dt', '', a), el('dd', '', b)]))
+    said.textContent = t.said; how.textContent = t.how; mark.textContent = t.mark; hint.textContent = t.next
+    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Scrip', money(r.scrip)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ...(r.streak > 1 ? [['Longest streak', money(r.streak)]] : [])] as [string, string][]).map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))))
     card.draw(model.rows, true)
   }
 
@@ -119,14 +122,14 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       title('Paused', '')
       owned.replaceChildren(...TIN_ORDER.filter(id => ctx.rules.perks.has(id)).map(id => el('li', '', el('b', '', TINS[id].name), el('span', '', TINS[id].does))))
     }
-    if (next === 'over') { title('Drowned', ''); tell() }
+    if (next === 'over') { title('Drowned', ''); tellEnd() }
     back = next === 'pause' ? 'pause' : 'menu'
     open(next === 'play' ? 'none' : next)
   }
 
   // The arcade's frame may only take the focus once somebody has clicked into it. Until then nothing asks for it.
   function aim(to: HTMLElement | null | undefined) { if (document.hasFocus()) to?.focus({ preventScroll: true }) }
-  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement)) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
+  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement) && document.activeElement !== less) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
 
   // Keys and pad walk through the page the same way.
   function step(by: number) {
@@ -194,6 +197,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       // All is here, and the shaders are built. Nobody knows how far that is, so there is no number. A word about a failure comes first.
       const warming = done === 1 && !('failed' in document.body.dataset); warms(warming); if (warming) setWhat('Warming up the lamps'); else if (label) setWhat(label)
     },
-    frame(dt: number) { pad(dt); if (screen === 'over' && told !== model.version) tell() },
+    frame(dt: number) { pad(dt); if (screen === 'over' && told !== model.version) tellEnd() },
   }
 }

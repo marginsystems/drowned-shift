@@ -11,7 +11,7 @@ import { launch, watch } from '../browser.mjs'
 import { Bands } from './bands.mjs'
 import { floats, wav } from './wav.mjs'
 
-const RATE = 48000, BUSES = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'], MOMENTS = { quiet: 60, fight: 60, crane: 24, death: 26 }
+const RATE = 48000, BUSES = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'], MOMENTS = { quiet: 60, fight: 60, crane: 66, death: 26 }
 const [folder = 'shots', ...asked] = process.argv.slice(2), names = asked.length ? asked : Object.keys(MOMENTS); for (const n of names) if (!MOMENTS[n]) { console.error(`no moment is called ${n}: ${Object.keys(MOMENTS).join(', ')}`); process.exit(1) }
 
 /** Runs in the page: plays one moment, and gives back what went to the ear and to each bus, and what was played when. */
@@ -27,8 +27,11 @@ async function play([name, seconds, RATE, BUSES]) {
   if (name === 'quiet') { c.rules.step = () => {}; const spots = ['packing', 'cold', 'boiler', 'slipway'].map(id => [...c.world.wallWeapons, ...c.world.perks, ...c.world.crates].find(x => x.zone?.startsWith(id)) ?? c.world.start); tick = () => { if (n % (seconds * 15) === 0) to(spots[Math.floor(n / (seconds * 15))] ?? spots[0]) } }
   // Twenty-four at once, three guns in turn, and somebody who cannot die.
   if (name === 'fight') { s.pilot(true, { help: true, seed: 1 }); c.player.hurt = (d, from) => { hurt(Math.min(d, 20), from); c.player.heal?.(100) }; const guns = ['lmg', 'smg', 'pump']; tick = () => { if (n % 1200 === 0 && guns[n / 1200]) c.weapons.give(guns[n / 1200]); const g = c.weapons.slots[c.weapons.active]; if (g) g.reserve = 300; if (n % 12 === 0) for (let k = c.zombies.alive; k < 24 && k < c.zombies.alive + 2; k++) c.zombies.spawn(c.world.windows[(n / 12 + k) % c.world.windows.length], { health: 260, gait: ['run', 'walk', 'sprint'][k % 3], damage: 10 }) } }
-  // A pull at the crane, watched from in front of it.
-  if (name === 'crane') { c.rules.earn(20000, 'pickup'); s.input.bot = bot; const at = c.stations.crateAt; tick = () => { if (n === 0) to(at, 1.4); if (n === 60 || n === 60 * 16) use(true); if (n === 90 || n === 60 * 17) use(false) } }
+  // A pull at the crane, watched from in front of it. Then the four ways it can end, told by hand, the last one with the move after it.
+  if (name === 'crane') { c.rules.earn(20000, 'pickup'); s.input.bot = bot; const at = c.stations.crateAt, wall = id => c.world.wallWeapons.some(w => w.weapon === id), cost = id => c.weapons.stats[id].cost, ids = Object.keys(c.weapons.stats), tell = [], pull = (from, weapon) => { const more = weapon ? { weapon } : {}; tell.push([from, 'pay'], [from, 'lift', 2.4, more], [from + 2.4, 'roll', 3.2, more], [from + 5.6, weapon ? 'offer' : 'sunk', weapon ? 10 : 1.6, more], [from + 7.2, weapon ? 'taken' : 'move', 4, more]) }
+    const find = (what, good) => { const id = ids.find(good); if (!id) throw new Error(`no gun would be a ${what} find`); return id }
+    pull(24, find('great', id => !wall(id) && c.weapons.stats[id].crateOdds > 0)); pull(33, find('good', id => wall(id) && cost(id) >= 900)); pull(42, find('poor', id => wall(id) && cost(id) < 900)); pull(51)
+    tick = () => { for (const [t, stage, seconds, more] of tell) if (n === Math.round(t * 60)) if (stage === 'pay') c.bus.emit('buy', { kind: 'crate', id: at.id, cost: 900, at: at.position }); else c.bus.emit('crate', { stage, seconds, at: (stage === 'move' ? c.world.crates.find(x => x !== at) : at).position, ...more }); if (n === 0) to(at, 1.4); if (n === 60 || n === 60 * 16) use(true); if (n === 90 || n === 60 * 17) use(false) } }
   // Four blows with the heart in between, the last one, and the screen after it.
   if (name === 'death') { s.input.bot = bot; tick = () => { if ([120, 240, 360].includes(n)) hurt(28, { x: p.x + 1, y: p.y + 1, z: p.z + 1 }); if (n === 720) while (c.player.alive && c.player.health > 0) hurt(40, { x: p.x - 1, y: p.y + 1, z: p.z }) } }
   const out = await new Promise((done, fail) => { const next = () => { try { tick(); if (s.screen() === 'play') s.run(1 / 60, 60); else s.frame(1 / 60, false) } catch (e) { fail(e) } n++; if (n / 60 < seconds - .01) card.suspend(n / 60).then(next); if (n > 1) card.resume() }; next(); card.startRendering().then(done, fail) })
@@ -59,6 +62,7 @@ try {
     // How far a bus stands out over all the others in the best third of an octave: over 0 dB an ear has it.
     const out = stems.map((s, i) => Float64Array.from({ length: s.n }, (_, t) => { let best = -99; if (dB(s.at(t)) > -60) for (let k = 0; k < hz.length; k++) { let rest = 1e-8; stems.forEach((o, j) => { if (j !== i) rest += o.e[k][t] }); best = Math.max(best, dB(s.e[k][t]) - dB(rest)) } return best }))
     console.log('  buses     ' + BUSES.map((b, i) => { const on = [...out[i]].filter(v => v > -99); return `${b} ${dB(stems[i].sum(0, hz.length) / ear.n).toFixed(0)}` + (on.length ? ` out ${Math.round(on.filter(v => v > 0).length / on.length * 100)} % of ${(on.length / 10).toFixed(0)} s` : '') }).join('   '))
+    if (name === 'crane') for (const end of ['great', 'good', 'poor', 'sits']) if (!r.log.some(l => l[1] === `crane.${end}`)) bad.push(`the crane never ended with crane.${end}`)
     const cues = {}; for (const [at, cue, bus] of r.log) { const i = BUSES.indexOf(bus), t = Math.round(at * 10); if (i < 0) continue; const v = Math.max(...[0, 1, 2].map(k => out[i][t + k] ?? -99)); (cues[cue] ??= []).push(v) }
     console.log('  heard     ' + Object.entries(cues).filter(([n]) => !/^(crack|body|thump|action|tail|casing|boot|drip)/.test(n)).sort((a, b) => b[1].length - a[1].length).map(([n, l]) => `${n} ${l.filter(v => v > 0).length}/${l.length}`).join(', '))
     writeFileSync(join(folder, `${name}.json`), JSON.stringify({ log: r.log }))

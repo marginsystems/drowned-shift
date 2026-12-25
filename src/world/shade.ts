@@ -125,10 +125,10 @@ export function buildingMaterial(own: Shared, shared: Shared, high: () => boolea
     s.vertexShader = /* glsl */`
 attribute float aSway; attribute vec2 aLm; attribute vec4 aLa, aLb, aData, aTint;
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
-uniform float wTime;
+uniform float wTime, wGust;
 ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 	vSurf = uv; vLm = aLm; vLa = aLa; vLb = aLb; vData = aData; vTint = aTint;
-	{ float at = position.z * 2.7 + position.x * 5.1; transformed.x += aSway * aSway * (sin(wTime * 0.9 + at) * 0.05 + sin(wTime * 1.7 + at * 1.7) * 0.02); transformed.z += aSway * aSway * sin(wTime * 0.7 + at * 1.3) * 0.03; }`)
+	{ float at = position.z * 2.7 + position.x * 5.1; float hangs = aSway * aSway * (1.0 + wGust); transformed.x += hangs * (sin(wTime * 0.9 + at) * 0.05 + sin(wTime * 1.7 + at * 1.7) * 0.02); transformed.z += hangs * sin(wTime * 0.7 + at * 1.3) * 0.03; }`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n	vWorldAt = (modelMatrix * vec4(transformed, 1.0)).xyz; vFace = normalize(mat3(modelMatrix) * normal);')
     const f = s.fragmentShader
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }

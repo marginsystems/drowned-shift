@@ -7,21 +7,22 @@ import type { Bits } from './bits.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type V3 } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
-import { anchor, clearance, show, wallAt, type Station } from './place.ts'
+import { anchor, clearance, facing, show, wallAt, type Loan, type Station } from './place.ts'
 import { crust, hoar } from './rime.ts'
 
-/** Seconds from the first movement to fully open, and the height a standing person needs. */
-export const DOORS = { shutter: 2, freezer: 2.3, net: 2.6, head: 2 }
+/** Seconds from paying until it hits its stop, which is when one hears it do so. The height a standing person needs, and how long nobody may go through however far it is: one looks first. */
+export const DOORS = { shutter: 1.98, freezer: 1.79, net: 1.4, head: 2, look: 1 }
 export type DoorKind = 'shutter' | 'freezer' | 'net'
 
-/** What a door does at time t after it was bought. Pure, so that the tests can ask when the way is clear. */
+/** What a door does at time t after it was bought. Pure, so that the tests can ask when the way is clear. Once it has hit its stop it springs back by a finger's breadth, less each time. */
+const spring = (t: number, wide: number, fast: number) => t > 0 && t < 1 ? wide * Math.abs(Math.sin(t * fast)) * Math.exp(-t * 5) : 0
 export const travel: Record<DoorKind, (t: number) => number> = {
-  // The chain takes up its slack, then the curtain rattles up and stops hard. It has stopped shaking before anybody fits under it.
-  shutter: t => { const k = clamp((t - 0.22) / (DOORS.shutter - 0.22)); return k >= 1 ? 1 : k < 0.86 ? 0.93 * smooth(k / 0.86) + 0.004 * Math.sin(k * 90) * k * (1 - smooth(k, 0.45, 0.65)) : 0.93 + 0.07 * smooth((k - 0.86) / 0.14) },
-  // The lever breaks the seal, then half a tonne of door gathers way and runs into its stop.
-  freezer: t => { const k = clamp((t - 0.55) / (DOORS.freezer - 0.55)); return k >= 1 ? 1 : k < 0.9 ? 1.012 * k * k * (3 - 2 * k / 0.9) / (0.9 * 0.9) : 1.012 - 0.012 * ((k - 0.9) / 0.1) },
-  // A ratchet: it goes up in pulls, and hangs still between them.
-  net: t => { const k = clamp((t - 0.15) / (DOORS.net - 0.15)) * 6, i = Math.floor(k); return Math.min(1, (i + smooth((k - i) / 0.72)) / 6) },
+  // The bolt gives and the curtain shudders in its rails. Then it starts to roll, slowly, and gets faster all the way into its box.
+  shutter: t => { const u = clamp((t - 0.3) / (DOORS.shutter - 0.3)); return u * u * (1.7 - 0.7 * u) + (t < 0.4 ? 0.006 * Math.sin(t * 75) ** 2 * smooth(t, 0, 0.04) * (1 - smooth(t, 0.2, 0.4)) : 0) - spring(t - DOORS.shutter, 0.018, 16) },
+  // The lever breaks the seal, then half a tonne of door gathers way and runs into its buffer.
+  freezer: t => { const u = clamp((t - 0.45) / (DOORS.freezer - 0.45)); return u * u * (1.45 - 0.45 * u) * 1.012 - (t > DOORS.freezer ? 0.012 * smooth(t - DOORS.freezer, 0, 0.16) : 0) },
+  // A ratchet: it goes up in pulls and hangs still between them. The last one lets it drop into its hooks.
+  net: t => { const u = clamp((t - 0.08) / (DOORS.net - 0.16)) * 6, i = Math.floor(u); return Math.min(1, (i + smooth((u - i) / 0.75)) / 6) * 1.018 - 0.018 * smooth(t, DOORS.net - 0.06, DOORS.net + 0.04) },
 }
 /** The freezer door overlaps its opening by this much on each side, and slides on by a little more. */
 const LAP = 0.12, PAST = 0.02
@@ -34,12 +35,24 @@ export const freeAt = (kind: DoorKind, k: number, size: { w: number; h: number }
 /** The world names its doors after what they are: freezer-door, dock-shutter, net-gate. */
 export const kindOf = (d: DoorSpot): DoorKind => { const s = `${d.id} ${d.label}`.toLowerCase(); return /shutter/.test(s) ? 'shutter' : /freez|cold/.test(s) ? 'freezer' : /\bnet\b/.test(s) ? 'net' : 'shutter' }
 
+/** The part of the opening that is free, in metres: from x to x and from y to y. The freezer door runs to the side side. */
+export function gap(kind: DoorKind, k: number, size: { w: number; h: number }, side = 1, out = new THREE.Vector4()) {
+  const { w, h } = size; if (kind !== 'freezer') return out.set(-w / 2, w / 2, 0, Math.max(0, k * (h - LEFT)))
+  const free = clamp(k * (w + LAP + PAST) - LAP, 0, w); return side > 0 ? out.set(-w / 2, -w / 2 + free, 0, h) : out.set(w / 2 - free, w / 2, 0, h)
+}
+/** How bright it shines out of the room behind, t seconds after paying: it comes up once and goes down once, and takes its time. */
+export const shine = (t: number) => smooth(t, 0.4, 1.35) * (1 - smooth(t, 2, 3.5))
+/** After this many seconds the air is clear again. */
+const CLEAR = 4.4
+
 interface Leaf {
+  /** To which side it runs, if it does. */
+  side?: number
   kind: DoorKind; group: THREE.Object3D; set(k: number, t: number): void
   /** What falls off it: when it hits the floor, and where. */
   lands?: readonly { t: number; x: number; z: number }[]
 }
-interface Door { spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number }
+interface Door { z: number; /** 1 when it was paid for from its front, -1 from behind. */ from: number; light: THREE.Color; spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number }
 export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
 
 const INK = '#1b1a17', PAPER = '#d9cfb4'
@@ -72,7 +85,7 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
   frame.box('paint', w + 0.24, 0.1, 0.012, { at: [0, h + 0.07, z + hood - 0.045], rot: [0.75, 0, 0], color: green, shade: 0.8 }).box('paint', w + 0.24, 0.012, 0.2, { at: [0, h + 0.035, z + hood - 0.17], color: green, shade: 0.5 })
   frame.rod('steel', 0.12, w + 0.2, { at: [0, h + 0.2, z + 0.17], rot: [0, 0, Math.PI / 2], shade: 0.5 })
   frame.rod('steel', 0.1, 0.03, { at: [w / 2 + 0.17, h + 0.2, z + 0.2], rot: [0, 0, Math.PI / 2], seg: 20 })
-  root.add(frame.mesh(look, 'shutter'))
+  const box = frame.mesh(look, 'shutter'); root.add(box)
   // The curtain: rows of points down the slats. Rows above the opening are wound onto the drum inside the box.
   const pitch = 0.095, slats = Math.ceil(h / pitch) + 1, prof: V3[] = [[0, 0, 0], [0.012, 0.016, 0.8], [0.045, 0.024, 0], [0.078, 0.016, -0.8], [0.09, 0, 0]]
   const kit = { p: [] as number[], n: [] as number[], uv: [] as number[], i: [] as number[], c: [] as number[] }, xs = 5, c = new THREE.Color(green)
@@ -109,6 +122,7 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
   return {
     kind: 'shutter', group,
     set(k, t) {
+      const hit = t - DOORS.shutter; box.position.y = hit > 0 && hit < 0.6 ? 0.006 * Math.sin(hit * 55) * Math.exp(-hit * 9) : 0
       if (k !== shown) {
         const rise = k * (h - LEFT), a = at.array as Float32Array
         for (let i = 0; i < a.length; i += 3) { const y = rest[i + 1] + rise, over = y - h - 0.12; a[i + 1] = over > 0 ? h + 0.12 + Math.min(over, 0.1) : y; a[i + 2] = over > 0 ? z + 0.09 : rest[i + 2] }
@@ -160,7 +174,7 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   const crusts = plates.map(p => { const o = new Kit().add('frost', p.geo).mesh(look, 'freezer-rime'); group.add(o); return o })
   group.add(handle, cold); root.add(group)
   return {
-    kind: 'freezer', group, lands: plates.filter(p => p.lands < Infinity).map(p => ({ t: p.lands, x: p.at[0] + side * travel.freezer(p.loose) * run, z: z + 0.08 + D / 2 + face + (p.lands - p.loose) * 0.5 })),
+    kind: 'freezer', group, side, lands: plates.filter(p => p.lands < Infinity).map(p => ({ t: p.lands, x: p.at[0] + side * travel.freezer(p.loose) * run, z: z + 0.08 + D / 2 + face + (p.lands - p.loose) * 0.5 })),
     set(k, t) {
       const pull = smooth(t, 0, 0.3), free = smooth(t, 0.3, 0.5)
       handle.rotation.z = side * pull * 1.15; cold.visible = t < 0.42
@@ -216,15 +230,83 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
     set(k, t) {
       const rise = k * (h - 0.02), foot = 0.05 + rise, topY = h + 0.24, a = at.array as Float32Array, full = topY - 0.05, left = topY - foot
       for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) {
-        const i = (y * (nx + 1) + x) * 3, u = x / nx, down = y / ny, slack = 1 - left / full, X = (u - 0.5) * w
+        const i = (y * (nx + 1) + x) * 3, u = x / nx, down = y / ny, slack = 1 - left / full, sway = k > 0.9 && t > DOORS.net ? 0.07 * Math.sin((t - DOORS.net) * 6) * Math.exp((DOORS.net - t) * 1.2) * down : 0, X = (u - 0.5) * w
         // Gathered net hangs in folds that grow deeper as there is less height to hang in.
         const fold = Math.sin(down * 34 + u * 3) * 0.13 * slack * Math.sin(down * Math.PI) + Math.sin(u * Math.PI) * Math.sin(down * Math.PI) * (0.05 + 0.1 * slack)
-        a[i] = X * (1 - 0.03 * Math.sin(down * Math.PI)); a[i + 1] = topY - left * down - Math.sin(u * Math.PI * 3) * 0.012; a[i + 2] = fold + Math.sin(t * 1.1 + u * 5 + down * 2) * 0.006
+        a[i] = X * (1 - 0.03 * Math.sin(down * Math.PI)); a[i + 1] = topY - left * down - Math.sin(u * Math.PI * 3) * 0.012; a[i + 2] = fold + Math.sin(t * 1.1 + u * 5 + down * 2) * 0.006 + sway
       }
       at.needsUpdate = true
       if (k !== 0 && k !== 1 || roll.rotation.x !== k * 24) g.computeVertexNormals()
       for (let i = 0; i < 7; i++) { const c = ((3 + Math.floor(noise(i * 3) * (ny - 4))) * (nx + 1) + 2 + Math.floor((i + noise(i)) / 7 * (nx - 3))) * 3; m.makeRotationZ(jitter(i)); m.setPosition(a[c], a[c + 1], a[c + 2] + zc + 0.02); corks.setMatrixAt(i, m) }
-      corks.instanceMatrix.needsUpdate = true; group.position.y = foot; lines.scale.y = Math.max(0.05, left); roll.rotation.x = wheel.rotation.x = k * 24
+      corks.instanceMatrix.needsUpdate = true; group.position.set(0, foot, zc + (k > 0.9 && t > DOORS.net ? 0.07 * Math.sin((t - DOORS.net) * 6) * Math.exp((DOORS.net - t) * 1.2) : 0)); lines.scale.y = Math.max(0.05, left); roll.rotation.x = wheel.rotation.x = k * 24
+    },
+  }
+}
+
+/** What light comes out of each room when a door to it opens, and what is in the air: dust, or the cold that sinks out of the store. */
+const BEYOND: Record<string, number> = { packing: 0xd6d8bc, cold: 0x9ed2f0, boiler: 0xff8c38, slipway: 0x9cbcd2 }
+/** Seconds after paying at which frost breaks off the freezer door. */
+const BURSTS = [0.3, 0.42, 1] as const
+/** What hangs in the air of a door: its colour, and how much of it there is. */
+const DUST = new THREE.Vector4(0.5, 0.42, 0.32, 0.55), COLD = new THREE.Vector4(0.62, 0.8, 0.9, 0.42)
+interface Air { readonly mesh: THREE.Mesh; show(size: { w: number; h: number }, open: THREE.Vector4, light: THREE.Color, power: number, cold: boolean, since: number, stop: number, t: number): void }
+/** The air before the door that opens: light that falls through the gap, as a stack of thin sheets and a patch on the floor, dust that trickles from the head of the door, and what rolls out over the floor. One draw call, for one door at a time. */
+function createAir(ctx: Ctx): Air {
+  const p: number[] = [], kind: number[] = [], ix: number[] = []
+  const quad = (what: number, u: number, X = 1, Y = 1) => { const b = p.length / 3; for (let j = 0; j <= Y; j++) for (let i = 0; i <= X; i++) { p.push(i / X * 2 - 1, j / Y, u); kind.push(what); if (i && j) { const q = b + j * (X + 1) + i, o = q - X - 1; ix.push(o - 1, o, q, o - 1, q, q - 1) } } }
+  quad(1, 0); for (let i = 0; i < 4; i++) quad(2, i / 3); for (let i = 0; i < 2; i++) quad(3, i); for (let i = 9; i >= 0; i--) quad(0, i / 9)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1)); g.setIndex(ix)
+  const u = { uSize: { value: new THREE.Vector2() }, uGap: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector3() }, uDust: { value: new THREE.Vector4() }, uT: { value: 0 }, uStop: { value: 2 }, uTime: { value: 0 }, uFew: { value: 0 } }
+  const mat = new THREE.ShaderMaterial({
+    name: 'stations:air', uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: /* glsl */`
+attribute float kind; uniform vec2 uSize; uniform float uFew; varying vec3 vP, vAt; varying float vKind, vU;
+void main() {
+  float u = position.z, z, y, x = position.x; vKind = kind; vU = u;
+  if ( kind < .5 ) { z = .1 + 2.6 * u * u; float s = ( .05 + .21 * z ) * ( 1. + z / 3. ); y = position.y * ( 1.3 + ( uSize.y - 1.3 ) * ( 1. + z / 3. ) + s ); x *= uSize.x * .5 * ( 1. + z / 3. ) + s; }
+  else if ( kind < 1.5 ) { z = position.y * 3.4; y = .012; x *= uSize.x * .5 * ( 1. + z / 3. ) + ( .05 + .21 * z ) * ( 1. + z / 3. ); }
+  else if ( kind < 2.5 ) { z = position.y * 3.6 - .1; y = .04 + .3 * u; x *= uSize.x * .5 + 1.1; }
+  else { z = .04 + .1 * u; y = position.y * uSize.y; x *= uSize.x * .5; }
+  vP = vec3( x, y, z ); vec4 w = modelMatrix * vec4( vP, 1. ); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+  // On low every second sheet is left out, and the others are brighter for it.
+  if ( uFew > .5 && kind < .5 && mod( floor( u * 9. + .5 ), 2. ) > .5 ) gl_Position = vec4( 0. );
+}`,
+    fragmentShader: /* glsl */`
+uniform vec2 uSize; uniform vec4 uGap, uDust; uniform vec3 uGlow; uniform float uT, uStop, uTime, uFew; varying vec3 vP, vAt; varying float vKind, vU;
+float hash( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
+float n( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f *= f * ( 3. - 2. * f );
+  return mix( mix( mix( hash( i ), hash( i + vec3( 1, 0, 0 ) ), f.x ), mix( hash( i + vec3( 0, 1, 0 ) ), hash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), f.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+// A lamp hangs 3 m behind the opening, 1.3 m high. A point is lit when the line from there to it goes through the gap. q is where it does.
+float lit( vec3 p, out vec2 q ) {
+  float k = 3. / ( 3. + max( p.z, 0. ) ), s = .04 + .21 * max( p.z, 0. ); q = vec2( p.x * k, 1.3 + ( p.y - 1.3 ) * k );
+  return smoothstep( uGap.x - s, uGap.x + s, q.x ) * ( 1. - smoothstep( uGap.y - s, uGap.y + s, q.x ) ) * ( 1. - smoothstep( uGap.w - s, uGap.w + s, q.y ) ) * k * k * step( .001, ( uGap.y - uGap.x ) * uGap.w );
+}
+void main() {
+  vec2 q; float l = lit( vP, q ), near = smoothstep( .2, 1.1, length( cameraPosition - vAt ) ), left = 1. - smoothstep( 2.6, 4.3, uT ), a = 0.; vec3 c = vec3( 0. );
+  if ( vKind < .5 ) {
+    float ray = .5 + .9 * n( vec3( atan( q.y - 1.3, q.x ) * 5., 0., uTime * .15 ) ), air = .3 + 1.2 * n( vAt * 1.9 + vec3( 0., uTime * .2, uTime * .1 ) );
+    c = uGlow * l * ray * air * exp( - vP.z * .5 ) * near * mix( 1., .35, smoothstep( .2, 2.2, vP.y ) ) * ( uFew > .5 ? .05 : .025 );
+  } else if ( vKind < 1.5 ) c = uGlow * l * exp( - vP.z * .6 ) * ( 1. - smoothstep( 2.4, 3.4, vP.z ) ) * .1 * ( .6 + .7 * n( vAt * 5. ) );
+  else if ( vKind < 2.5 ) {
+    // It rolls out over the floor, thick at the bottom, and thins out.
+    float far = 3.4 * ( 1. - exp( - max( uT - .42, 0. ) * 1.1 ) ), swirl = n( vec3( vAt.xz * 1.7, uTime * .3 ) + vec3( 0., - uT * .7, vU ) ) * .65 + n( vec3( vAt.xz * 4.6, uTime * .5 - uT ) ) * .35;
+    a = ( 1. - smoothstep( far - 1.3, far, vP.z + swirl * .8 ) ) * ( 1. - smoothstep( uSize.x * .32, uSize.x * .5 + .25 + vP.z * .25, abs( vP.x ) + swirl * .3 ) ) * smoothstep( .28 + vU * .3, .8, swirl ) * left * uDust.a * near * step( 0., vP.z );
+    c = uDust.rgb * a * ( .1 + .5 * l * uGlow );
+  } else {
+    float fall = max( uT - .06, 0. ), on = smoothstep( uSize.y - 4.2 * fall * fall - .25, uSize.y - 4.2 * fall * fall, vP.y ) * ( 1. - smoothstep( uStop + .1, uStop + .9, uT ) );
+    float grain = n( vec3( vP.x * 5., vP.y * 2.2 + uT * 3.2, vU * 9. ) ) * .62 + n( vec3( vP.x * 26., vP.y * 17. + uT * 24., vU * 5. ) ) * .38;
+    a = on * smoothstep( .42, .95, grain + .16 * n( vec3( vP.x * 2.3, uT * 1.4, vU ) ) ) * smoothstep( 0., uSize.y, vP.y + .4 ) * .42 * uDust.a * near; c = uDust.rgb * a * ( .12 + .3 * l * uGlow );
+  }
+  gl_FragColor = vec4( c, a );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  })
+  const mesh = new THREE.Mesh(g, mat); mesh.name = 'doors:air'; mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.visible = false
+  return {
+    mesh,
+    show(size, open, light, power, cold, since, stop, t) {
+      u.uSize.value.set(size.w, size.h); u.uGap.value.copy(open); u.uGlow.value.set(light.r, light.g, light.b).multiplyScalar(power); u.uDust.value.copy(cold ? COLD : DUST); u.uT.value = since; u.uStop.value = stop; u.uTime.value = t; u.uFew.value = Number(ctx.quality === 'low'); mesh.visible = true
     },
   }
 }
@@ -232,8 +314,9 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
 /** How far the plate is in front of the wall's plane, on the front and on the back of each kind of door. It hangs in the opening, so there is no wall round it: the one at the back only has to clear the door. */
 const FACE = { shutter: [0.075, 0.008], freezer: [0.198, 0.034], net: [0.18, 0.06] } as const
 
-export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
-  const doors = new Map<DoorId, Door>(), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
+export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors {
+  const air = createAir(ctx), open = new THREE.Vector4(); look.root.add(air.mesh)
+  const doors = new Map<DoorId, Door>(), up = new THREE.Vector3(0, 0.5, 0), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
   for (const spot of ctx.world.doors) {
     const kind = kindOf(spot), { w, h } = spot.size, root = anchor(spot, `door:${spot.id}`), off = w / 2 + 0.3
     const z = Math.max(wallAt(ctx.world, spot, off, 1.2), wallAt(ctx.world, spot, -off, 1.2))
@@ -252,21 +335,31 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
     root.add(lining.mesh(look, 'door-lining'))
     show(look, root)
     leaf.set(0, 0)
-    doors.set(spot.id, { spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0 })
+    doors.set(spot.id, { z, from: 1, light: new THREE.Color(), spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0 })
   }
   function hang(d: Door, s: number) { const { y, lean } = fallen(s); for (const o of d.plates) { o.position.y = y + 0.004 + 0.028 * Math.sin(lean); o.rotation.x = o.rotation.y ? -lean : lean } }
   for (const d of doors.values()) hang(d, 0)
-  function start(d: Door) { d.since = 0; d.burst = 0 }
+  function start(d: Door) {
+    d.since = 0; d.burst = 0
+    // Whoever paid sees the light of the other room.
+    const f = facing(d.spot.yaw, v), p = ctx.player.position, at = d.spot.position; d.from = (p.x - at.x) * f.x + (p.z - at.z) * f.z < 0 ? -1 : 1
+    v.multiplyScalar(-1.5 * d.from).add(at); d.light.set(BEYOND[ctx.world.zoneAt(v) ?? ''] ?? BEYOND.packing)
+  }
+  /** Grit falls from the head of the door, n pieces along its whole width. */
+  const shed = (d: Door, n: number) => { for (let i = 0; i < n; i++) { d.leaf.group.parent!.localToWorld(v.set((noise(i * 3.7 + d.since * 91) - 0.5) * d.spot.size.w, d.spot.size.h - 0.03, d.z + 0.1)); bits.burst('grit', 2, v, down, 0.35, d.spot.position.y, 0.06) } }
   ctx.bus.on('door:open', e => { const d = doors.get(e.door); if (d && d.since < 0 && ctx.rules.openDoors.has(e.door)) start(d) })
   return {
     openness: id => doors.get(id)?.k ?? 0, told: id => doors.get(id)?.told ?? false,
-    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; hang(d, 0); d.leaf.set(0, 0) } },
+    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; hang(d, 0); d.leaf.set(0, 0) } lamp.dim = lamp.power = 0; air.mesh.visible = false },
     step(dt) {
+      lamp.dim = 0
       for (const d of doors.values()) {
         if (d.since < 0) { if (!ctx.rules.openDoors.has(d.spot.id)) continue; start(d) }
-        d.was = d.k; d.since += dt; d.k = travel[d.kind](d.since)
-        if (!d.told && freeAt(d.kind, d.k, d.spot.size)) { d.told = true; ctx.world.setDoor(d.spot.id, true) }
-        if (d.kind === 'freezer' && d.burst < 3 && d.since > [0.3, 0.42, 1][d.burst]) {
+        const was = d.since; d.was = d.k; d.since += dt; d.k = travel[d.kind](d.since)
+        if (d.since < 3.5) lamp.dim = 1
+        if (d.kind !== 'freezer') { const stop = DOORS[d.kind]; if (was === 0 || (was < stop && d.since >= stop)) shed(d, 9); else if (d.since < stop && Math.floor(was * 9) !== Math.floor(d.since * 9)) shed(d, 1) }
+        if (!d.told && d.since >= DOORS.look && freeAt(d.kind, d.k, d.spot.size)) { d.told = true; ctx.world.setDoor(d.spot.id, true) }
+        if (d.kind === 'freezer' && d.burst < 3 && d.since > BURSTS[d.burst]) {
           d.burst++; const { w, h } = d.spot.size
           for (let i = 0; i < 7; i++) { d.leaf.group.localToWorld(v.set((i / 6 - 0.5) * w * 1.1, i % 2 ? h * noise(i) : h, 0.1)); bits.burst('frost', 3, v, down, 0.5, d.spot.position.y, 0.12) }
         }
@@ -274,11 +367,20 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits): Doors {
       }
     },
     frame(t) {
+      let now: Door | null = null; for (const d of doors.values()) if (d.since >= 0 && d.since < CLEAR && (!now || d.since < now.since)) now = d
+      air.mesh.visible = false; lamp.power = 0
       for (const d of doors.values()) {
         const s = d.since < 0 ? 0 : Math.max(0, d.since - (ctx.now - t)), k = d.since < 0 ? 0 : travel[d.kind](s)
         if (d.since < 0 && d.kind !== 'net') continue
         if (d.since >= 0) hang(d, s)
         d.leaf.set(k, d.kind === 'net' && d.since < 0 ? t : s)
+        if (d !== now) continue
+        const { size, position: at, yaw } = d.spot, bright = shine(s); gap(d.kind, k, size, d.leaf.side ?? 1, open)
+        // The light stands in the other room and gets as much of the opening as is free.
+        const share = clamp((open.y - open.x) * (open.w - open.z) / (size.w * size.h)); lamp.power = 14 * bright * share; lamp.color.copy(d.light); facing(yaw, lamp.at).multiplyScalar(-d.from).add(at).setY(at.y + 1.5)
+        if (d.from < 0) open.set(-open.y, -open.x, open.z, open.w)
+        air.mesh.position.copy(at).addScaledVector(facing(yaw, v), d.from * (Math.abs(d.z) + 0.02)); air.mesh.rotation.y = yaw + (d.from > 0 ? Math.PI : 0)
+        air.show(size, open, d.light, bright, d.kind === 'freezer', s, DOORS[d.kind], t)
       }
     },
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WindowSpot } from '../../src/contract.ts'
-import { BURST, HURRY, SPECIAL, TIDE } from '../../src/rules/table.ts'
+import { BURST, HURRY, LEARN, SPECIAL, TIDE } from '../../src/rules/table.ts'
 import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { clearTo, shoot } from './kit.ts'
 
@@ -76,14 +76,14 @@ describe('special tides', () => {
     for (let seed = 0; seed < 14; seed++) {
       const c = await startCannery(seed); clearTo(c, 17)
       const starts = c.of('tide:start'), clears = c.of('tide:clear')
-      for (const e of clears) { const next = starts.find(s => s.tide === e.tide + 1); if (next) { expect(next.special).toBe(e.next); expect(e.slack).toBe(e.next ? SPECIAL.slack : TIDE.slack(e.tide)) } }
+      for (const e of clears) { const next = starts.find(s => s.tide === e.tide + 1); if (next) { expect(next.special).toBe(e.next); expect(e.slack).toBe(e.next ? SPECIAL.slack : clears.some(l => l.learned === 'rest' && l.tide <= e.tide) ? LEARN.rest : TIDE.slack(e.tide)) } }
       const special = starts.filter(s => s.special), tides = special.map(s => s.tide)
       expect(tides[0]).toBeGreaterThanOrEqual(5); expect(tides[0]).toBeLessThanOrEqual(7); expect(tides.length).toBeGreaterThan(1)
       for (let i = 1; i < tides.length; i++) { expect(tides[i]! - tides[i - 1]!).toBeGreaterThanOrEqual(4); expect(tides[i]! - tides[i - 1]!).toBeLessThanOrEqual(6) }
       for (const s of special) { kinds.add(s.special!); expect(s.total).toBe(Math.round(TIDE.count(s.tide) * SPECIAL.count[s.special!])) }
       // Nobody walks in a rush.
       let rush = false
-      for (const l of c.log) { if (l.name === 'tide:start') rush = (l.e as { special?: string }).special === 'rush'; if (rush && l.name === 'zombie:spawn') expect((l.e as { gait: string }).gait).not.toBe('walk') }
+      for (const l of c.log) { if (l.name === 'tide:start') rush = (l.e as { special?: string }).special === 'rush'; if (rush && l.name === 'zombie:spawn') expect((l.e as { gait: string }).gait).not.toBe('walk') } // and what crawls is in late.test.ts
     }
     expect(kinds).toEqual(new Set(['fog', 'rush']))
   })

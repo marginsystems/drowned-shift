@@ -41,13 +41,15 @@ export interface Fake {
   tear(id: string, inward?: boolean): void; fix(id: string): void; open(id: string): void; perk(id: PerkId, owned?: boolean): void
   drop(id: number, pickup: PickupId, at?: THREE.Vector3, seconds?: number): void; take(id: number): void; gone(id: number): void
   crate(stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move', o?: { weapon?: WeaponId; seconds?: number; at?: THREE.Vector3 }): void
+  /** Signs a gun out at its board, or takes one from elsewhere. It lands in the empty slot, else in the first one. */
+  sign(id: WeaponId): void; give(id: WeaponId): void
   /** A new run: rules has nothing, nobody is there, the player stands in the middle. The stations are not told. */
   clear(): void
   /** Steps everything and draws after every so many steps. */
   run(part: { step(dt: number): void; frame(dt: number, alpha: number): void }, seconds: number, every?: number): void
 }
 export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveCamera; renderer?: THREE.WebGLRenderer; guns?: boolean; texture?: (path: string) => Promise<THREE.Texture>; binary?: (path: string) => Promise<ArrayBuffer> } = {}): Fake {
-  const bus = createBus(), blocks = walls(), blocked = new Set(['shutter', 'freezer', 'net']), doorCalls: Fake['doorCalls'] = [], busy: boolean[] = [], list: ZombieView[] = []
+  const bus = createBus(), blocks = walls(), blocked = new Set(['shutter', 'freezer', 'net']), doorCalls: Fake['doorCalls'] = [], busy: boolean[] = [], list: ZombieView[] = [], slots: ({ id: WeaponId } | null)[] = [{ id: 'sidearm' }, null]
   const windows = [window_('w1', -9.4, -HALL.z, Math.PI, 1.3, 0.85), window_('w2', -6.4, -HALL.z, Math.PI, 1.5, 0.95), window_('w3', -HALL.x, 0, -Math.PI / 2, 1.4, 0.9)]
   const doors = [door('shutter', -2, 2, 2.4, 750, 'Boiler house'), door('freezer', 3, 1.6, 2.3, 1000, 'Cold store'), door('net', 8.6, 2.2, 2.5, 1250, 'Slipway')]
   const spotAt = (id: string, x: number, z: number, yaw: number): Spot => ({ id, zone: 'a', position: V(x, 0, z), yaw })
@@ -80,7 +82,7 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
       setDoor(id: string, open: boolean) { doorCalls.push({ id, open, now: ctx.now }); if (open) blocked.delete(id); else blocked.add(id) },
     },
     player: { position, alive: true, radius: 0.32, eye: (v: THREE.Vector3) => v.copy(position).setY(1.65), look: (v: THREE.Vector3) => v.set(0, 0, -1) },
-    weapons: { stats: table, /* Like the real one: it does not care to hear the same twice. */ setBusy: (b: boolean) => { if (b !== (busy.at(-1) ?? false)) busy.push(b) }, model: (id: string) => o.guns === false ? new THREE.Group() : gun(long[id] ?? 0.8) },
+    weapons: { stats: table, slots, has: (id: WeaponId) => slots.some(s => s?.id === id), give(id: WeaponId) { const free = slots.indexOf(null); slots[free < 0 ? 0 : free] = { id } }, /* Like the real one: it does not care to hear the same twice. */ setBusy: (b: boolean) => { if (b !== (busy.at(-1) ?? false)) busy.push(b) }, model: (id: string) => o.guns === false ? new THREE.Group() : gun(long[id] ?? 0.8) },
     zombies: { list, max: 24, alive: 0 }, rules, fx: null, sound: null, ui: null, stations: null,
   } as unknown as Ctx
   const win = (id: string) => windows.find(w => w.id === id)!, emit = bus.emit as (n: string, e: unknown) => void
@@ -92,7 +94,9 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
     perk(id, owned = true) { if (owned) rules.perks.add(id); else rules.perks.delete(id); bus.emit('perk', { perk: id, owned }) },
     drop(id, pickup, at = V(0, 0, 0), seconds) { emit('pickup:drop', { id, pickup, at, seconds }) }, take(id) { emit('pickup:take', { id, pickup: 'boards', at: V(0, 0, 0) }) }, gone(id) { emit('pickup:gone', { id }) },
     crate(stage, x = {}) { emit('crate', { stage, weapon: x.weapon, seconds: x.seconds, at: x.at ?? ctx.world.crates[0].position }) },
-    clear() { rules.openDoors.clear(); for (const d of doors) blocked.add(d.id); doorCalls.length = busy.length = 0; rules.perks.clear(); for (const w of windows) rules.boards.set(w.id, MAX_BOARDS); rules.prompt = null; rules.progress = 0; rules.priceOf = undefined; list.length = 0; position.set(0, 0, 0); ctx.now = 0; (ctx.player as { alive: boolean }).alive = true },
+    give(id) { ctx.weapons.give(id) },
+    sign(id) { ctx.weapons.give(id); bus.emit('buy', { kind: 'weapon', id, cost: table[id as keyof typeof table].cost, at: ctx.world.wallWeapons.find(w => w.weapon === id)!.position }) },
+    clear() { slots[0] = { id: 'sidearm' }; slots[1] = null; rules.openDoors.clear(); for (const d of doors) blocked.add(d.id); doorCalls.length = busy.length = 0; rules.perks.clear(); for (const w of windows) rules.boards.set(w.id, MAX_BOARDS); rules.prompt = null; rules.progress = 0; rules.priceOf = undefined; list.length = 0; position.set(0, 0, 0); ctx.now = 0; (ctx.player as { alive: boolean }).alive = true },
     run(part, seconds, every = 1) { for (let i = 1, n = Math.round(seconds / STEP); i <= n; i++) { ctx.now += STEP; part.step(STEP); if (i % every === 0 || i === n) part.frame(STEP * every, 1) } },
   }
 }

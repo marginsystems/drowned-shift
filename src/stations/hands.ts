@@ -1,11 +1,13 @@
-// The player's own hands at a window: one holds the plank, the other swings the hammer. The weapons part has lowered the gun.
+// The hands at a window. The player's own: one holds the plank, the other swings the hammer. The weapons part has lowered the gun.
 // They hang from the camera and reach for the place boards.ts names. What is further away than an arm is only pointed at.
+// And those of the drowned, which come round the edge of a plank from outside. boards.ts says where they lie.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
-import { BOARDS, type Boards } from './boards.ts'
+import { BOARDS, type Boards, type Grip } from './boards.ts'
 import { clamp, Kit, lathe, mix, plate, smooth } from './build.ts'
 import type { Look } from './materials.ts'
 import type { Station } from './place.ts'
+import { WRIST } from './sculpt.ts'
 
 /** Metres and radians. face is the middle of the hammer's face, turn is where the arm turns. */
 export const HAMMER = { face: [0, 0.232, 0.066], turn: [-0.03, -0.05, -0.2], back: 1.05, reach: 0.84, hold: 0.7 } as const
@@ -14,7 +16,7 @@ export const HAMMER = { face: [0, 0.232, 0.066], turn: [-0.03, -0.05, -0.2], bac
 export function swing(p: number): number {
   let was = BOARDS.raise * 0.7
   for (const b of BOARDS.blows) { if (p <= b) { const x = clamp((p - was) / (b - was)); return x < 0.62 ? smooth(x, 0, 0.62) : 1 - ((x - 0.62) / 0.38) ** 2 } was = b }
-  return smooth(p, was, 1) * 0.4
+  return smooth(p, was, 1) * 0.12
 }
 
 function hammerShape(look: Look): Kit {
@@ -28,6 +30,41 @@ function hammerShape(look: Look): Kit {
   return k
 }
 
+/** How a drowned hand comes: from behind the plank and below its edge, up over it, and down onto the front. Metres, and from when on it is shut. arm is how long its sleeve is made. */
+export const CLAW = { back: 0.3, below: 0.13, over: 0.055, shut: 0.72, size: 1.12, arm: 0.375 }
+/** One pair for each window, made with the map and hidden until somebody is there. */
+function createClaws(look: Look, grips: readonly Grip[]) {
+  const shape = (name: 'claw' | 'reach' | 'forearm', side: number) => { const s = look.shapes.get(name), k = new Kit(), z = CLAW.size; if (s) k.add('plain', s, { scale: [side * z, z, z] }); return s ? k.geometry() : null }
+  const forms = [1, -1].map(side => [shape('claw', side), shape('reach', side), shape('forearm', side)])
+  const pairs = grips.map(grip => {
+    const root = new THREE.Group(); root.name = 'drowned hands'; root.visible = false; grip.root.add(root)
+    return { grip, root, hands: forms.map(([shut, open, arm], s) => {
+      const hand = new THREE.Object3D(), fore = new THREE.Object3D(); hand.name = `drowned hand ${s ? 'right' : 'left'}`; fore.name = 'drowned arm'; root.add(hand, fore)
+      const piece = shut && open ? look.solid.add(hand, shut, open) : null; if (arm) look.solid.add(fore, arm)
+      return { hand, fore, piece }
+    }) }
+  })
+  const D = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), m = new THREE.Matrix4()
+  return {
+    hide() { for (const p of pairs) p.root.visible = false },
+    frame() {
+      for (const { grip, root, hands } of pairs) {
+        root.visible = grip.on[0] > 0 || grip.on[1] > 0; if (!root.visible) continue
+        for (let s = 0; s < 2; s++) {
+          const { hand, fore, piece } = hands[s], on = grip.on[s], u = 1 - smooth(on), side = s ? -1 : 1; hand.visible = fore.visible = on > 0; if (!on) continue
+          D.set(side * 0.03 * u, CLAW.over * Math.sin(Math.PI * Math.min(1, u * 1.35)) - CLAW.below * u * u, -CLAW.back * u).applyQuaternion(grip.q[s])
+          hand.position.copy(grip.at[s]).add(D); hand.quaternion.copy(grip.q[s]); if (piece) look.solid.turn(piece, on > CLAW.shut ? 0 : 1)
+          // The sleeve ends where the hands of the drowned really are, so that it goes on from their own arm. It always goes outwards.
+          fore.position.set(side * WRIST[0], WRIST[1], WRIST[2]).multiplyScalar(CLAW.size).applyQuaternion(hand.quaternion).add(hand.position)
+          z.set(grip.from.x + side * grip.apart, Math.min(grip.from.y, fore.position.y - 0.06), Math.min(grip.from.z, fore.position.z - 0.12)).sub(fore.position)
+          fore.scale.z = clamp(z.length() / CLAW.arm, 0.55, 1.6); z.normalize()
+          z.negate(); y.set(0, 1, 0).applyQuaternion(hand.quaternion); x.crossVectors(y, z).normalize(); y.crossVectors(z, x); fore.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z))
+        }
+      }
+    },
+  }
+}
+
 export interface Hands extends Station { readonly up: number }
 export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
   const root = new THREE.Group(), right = hammerShape(look).mesh(look, 'hammer'), flat = new Kit(), palm = look.shapes.get('palm')
@@ -35,20 +72,21 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
   const left = flat.mesh(look, 'left hand'); root.name = 'stations:hands'; root.visible = false; root.add(right, left); look.root.add(root)
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3(), D = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), m = new THREE.Matrix4(), back = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0)
   const nail = new THREE.Vector3(), hold = new THREE.Vector3(), out = new THREE.Vector3(), face = new THREE.Vector3(...HAMMER.face), turn = new THREE.Vector3(...HAMMER.turn), a = new THREE.Vector3()
-  let up = 0, p = 0
+  const claws = createClaws(look, boards.grips); let up = 0, p = 0
   /** The way from the eye to a place, but never further to the side than a hand would go. */
   const towards = (to: THREE.Vector3) => { D.copy(to).sub(eye); const far = D.length() || 1; D.divideScalar(far); const side = D.dot(F); if (side < 0.62) D.addScaledVector(F, 0.62 - side + 0.1).normalize(); return far }
   return {
     get up() { return up },
-    reset() { up = p = 0; root.visible = false },
+    reset() { up = p = 0; root.visible = false; claws.hide() },
     step() {},
     frame(_t, dt) {
+      claws.frame()
       const w = ctx.player.alive ? boards.work : null
       if (w) {
         if (up < 0.02) { nail.copy(w.point); hold.copy(w.hold) }
-        p = w.p; const near = 1 - Math.exp(-16 * dt); nail.lerp(w.point, near); hold.lerp(w.hold, near); out.copy(w.normal)
+        p = w.p; const near = 1 - Math.exp(-26 * dt); nail.lerp(w.point, near); hold.lerp(w.hold, near); out.copy(w.normal)
       }
-      up += ((w ? smooth(w.p, 0.02, 0.24) : 0) - up) * (1 - Math.exp(-15 * dt)); root.visible = up > 0.02
+      up += ((w ? smooth(w.p, 0.08, 0.27) : 0) - up) * (1 - Math.exp(-15 * dt)); root.visible = up > 0.02
       if (!root.visible) return
       ctx.camera.getWorldPosition(eye); ctx.camera.getWorldQuaternion(q); R.set(1, 0, 0).applyQuaternion(q); U.set(0, 1, 0).applyQuaternion(q); F.set(0, 0, -1).applyQuaternion(q)
       // The hammer: its face to the nail, its handle down to the right.
