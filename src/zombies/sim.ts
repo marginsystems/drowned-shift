@@ -5,9 +5,10 @@ import { STEP } from '../contract.ts'
 import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
-import { APART, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
 import { LOOKS } from './outfits.ts'
 import { type Doing, Face } from './face.ts'
+import { Swings } from './swing.ts'
 import { attend, eyes, luck, prop, rouse } from './scare.ts'
 import { twist, WRONGS } from './wrong.ts'
 
@@ -33,7 +34,9 @@ export class Drowned implements ZombieView {
   moon = 1
   /** Where the eyes look, in the space of the head: to its left and up, in radians. And the point in the world that the head follows. */
   gaze = new Float32Array(2); see = new Float32Array(3)
-  face = new Face()
+  face = new Face(); swings = new Swings()
+  /** Where it was a step ago and which way it faced, how fast it went and turned: x, z, yaw, and the speeds of those. */
+  went = new Float32Array(6)
   /** Listening: 1 about to, 2 at it. How far its head is tilted, until when it is in more of a hurry, and whether it has seen you yet. */
   hark = 0; cock = 0; keen = 0; seen = false
   /** Seconds since its hand is on its way to the sill, before the body. And whether you have caught it at that: then it comes the ordinary way. */
@@ -58,11 +61,13 @@ function renew<T extends object>(old: T, from: T) {
 
 const DOING: Doing = { alive: true, attack: false, stare: false, hurt: false, feign: false, pace: 0 }
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), NEXT = new Pose(), TQ = new Float32Array(BONES * 4), TP = new Float32Array(BONES * 3), HURT: Hurt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, push: 0 }
+/** No change of speed in one step counts for more than this. */
+const jerk = (v: number) => Math.min(ARMS.most, Math.max(-ARMS.most, v))
 const wrap = (a: number) => a > Math.PI ? a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI)) : a < -Math.PI ? a + 2 * Math.PI * Math.ceil((-a - Math.PI) / (2 * Math.PI)) : a
 const NECK = [B.spine3, B.neck, B.head], BEND = [0.16, 0.4, 0.44] // what carries the face, and how much of its turn each takes
 const smooth = (u: number) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u) }
 const span = (r: [number, number], k: number) => r[0] + (r[1] - r[0]) * k
-const SPRUNG = [B.spine1, B.spine2, B.spine3, B.neck, B.head, B.armL, B.armR, B.thighL, B.thighR, B.calfL, B.calfR]
+const SPRUNG = [B.spine1, B.spine2, B.spine3, B.neck, B.head, B.armL, B.armR, B.foreL, B.foreR, B.thighL, B.thighR, B.calfL, B.calfR]
 
 /** `even`: the set whose gaits set the pace, when `cast` brings others. Whoever has the other clips gets the same game. */
 export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast: Cast, even: Cast = cast) {
@@ -486,12 +491,12 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     wear(z, dt)
     if (z.fall.on) z.fall.pin = z.pinned > ctx.now ? z.pin : null
     if (z.fall.on && z.fall.asleep && !z.fall.pin && z.grabs <= 0 && z.feign !== 2) { // Nothing of it moves any more but the face.
-      z.pq.set(z.wq); z.pp.set(z.wp); for (let i = 0; i < 4; i++) z.wq[B.jaw * 4 + i] = z.wq[B.head * 4 + i]; mouth(z, 1); if (z.feign) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) } return
+      z.pq.set(z.wq); z.pp.set(z.wp); for (let i = 0; i < 4; i++) z.wq[B.jaw * 4 + i] = z.wq[B.head * 4 + i]; mouth(z, 1); if (z.feign) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) } trail(z, dt, true); return
     }
     const body = rig.bodies[z.body], c = z.clip; if (!z.snap) { z.pq.set(z.wq); z.pp.set(z.wp) }
     z.at += dt * z.rate; if (c.loop && z.at > c.seconds * 64) z.at -= c.seconds * 64
     const soles = sample(c, z.at, z.shown); z.fadeIn.apply(z.shown, dt); const L = z.layer, sp = z.spring, fl = z.fling; L.fill(0)
-    for (const b of SPRUNG) for (let k = b * 3; k < b * 3 + 3; k++) { fl[k] += (-150 * sp[k] - 13 * fl[k]) * dt; sp[k] += fl[k] * dt; L[k] = sp[k] }
+    dangle(z, dt); for (const b of SPRUNG) for (let k = b * 3; k < b * 3 + 3; k++) { fl[k] += (-150 * sp[k] - 13 * fl[k]) * dt; sp[k] += fl[k] * dt; L[k] = sp[k] }
     z.dipping += (-130 * z.dip - 15 * z.dipping) * dt; z.dip = Math.max(0, z.dip + z.dipping * dt)
     z.moon = z.mode <= Mode.Pull || z.win !== null && z.mode === Mode.Climb && z.since < z.until * 0.6 ? 1 : Math.max(0, z.moon - dt * 1.2)
     { // Death does not straighten it at once either: it lets go in a quarter of a second.
@@ -535,8 +540,22 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     }
     if (z.alive) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) }
     mouth(z, 1 - z.grabs) // on top of what the fall made of it, and the one that plays dead opens its mouth itself
+    if (z.snap) z.swings.reset(); trail(z, dt)
     if (z.snap) { z.pq.set(wq); z.pp.set(wp); z.snap = false }
   }
+  /** Arms are heavy and nobody holds them: they stay behind when it starts or turns, and go on when it stops. */
+  function dangle(z: Drowned, dt: number) {
+    const w = z.went, fresh = z.snap, vx = (z.position.x - w[0]) / dt, vz = (z.position.z - w[1]) / dt, vy = wrap(z.yaw - w[2]) / dt, much = fresh || !z.alive || z.fall.on || z.perched ? 0 : ARMS.lag * (1 - z.hands) * (z.mode === Mode.Attack ? 0.35 : 1) * smooth((z.wp[B.head * 3 + 1] - z.wp[1] - 0.25) / 0.2) // one on all fours stands on them
+    const ax = jerk(vx - w[3]), az = jerk(vz - w[4]), turned = jerk((vy - w[5]) * 0.2) / 0.2, a = z.yaw + Math.PI, s = Math.sin(a), co = Math.cos(a); w[0] = z.position.x; w[1] = z.position.z; w[2] = z.yaw; w[3] = fresh ? 0 : vx; w[4] = fresh ? 0 : vz; w[5] = fresh ? 0 : vy; if (much <= 0) return
+    for (let k = 0; k < 2; k++) {
+      const b = (k ? B.armR : B.armL) * 3, h = b + 6, wp = z.wp, x = wp[h] - wp[b], y = wp[h + 1] - wp[b + 1], q = wp[h + 2] - wp[b + 2], l = long(x, y, q) || 1, sp = z.spring, out = long(sp[b], sp[b + 1], sp[b + 2]) / ARMS.far, free = much * smooth((wp[h + 1] - z.position.y - 0.3) / 0.3) / (1 + out * out) // not a hand that carries it, and the further out it is, the less
+      // The shoulder is pushed this way, so the hand turns about it the other way.
+      const px = ax + turned * (wp[b + 2] - z.position.z), pz = az - turned * (wp[b] - z.position.x), tx = -y * pz / l, ty = (x * pz - q * px) / l, tz = y * px / l, fx = (tx * co - tz * s) * free, fz = (tx * s + tz * co) * free
+      z.fling[b] += fx; z.fling[b + 1] += ty * free; z.fling[b + 2] += fz; z.fling[b + 3] += Math.min(0, fx) * ARMS.whip // an elbow bends one way only
+    }
+  }
+  /** What hangs on it swings after it. */
+  function trail(z: Drowned, dt: number, still = false) { z.swings.step(rig.bodies[z.body], z.size, z.wq, z.wp, z.fall.on && z.fall.floor[0] > -1e8 ? z.fall.floor[0] : z.position.y, dt, still) }
   function mouth(z: Drowned, much: number) { turn(z.face.jaw * much, 0, 0, TQ, 0); mul(z.wq, B.jaw * 4, TQ, 0, z.wq, B.jaw * 4) }
   /** What the body is at shows in its face. */
   function wear(z: Drowned, dt: number) {

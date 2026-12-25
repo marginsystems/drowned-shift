@@ -2,6 +2,7 @@
 //
 // Bind pose rule: every bone's rotation is the identity in the bind pose. A clip holds each bone's turn relative to its
 // parent. Body axes: +X left, +Y up, +Z forward. `solve` works in body axes; `place` puts the result into the world.
+import { type Hang, readSwings, type SwingFile } from './swing.ts'
 export const BODY = 23, BONES = 43
 export const B = {
   pelvis: 0, spine1: 1, spine2: 2, spine3: 3, neck: 4, head: 5, jaw: 6,
@@ -10,7 +11,7 @@ export const B = {
   indexL: 23, middleL: 25, ringL: 27, pinkyL: 29, thumbL: 31, indexR: 33, middleR: 35, ringR: 37, pinkyR: 39, thumbR: 41,
 } as const
 
-export interface RigFile { bones: string[]; parent: number[]; lods: number; bodies: { name: string; joints: number[][]; top: number[]; toe: number[][]; girth: number; hem?: number[] }[] }
+export interface RigFile { bones: string[]; parent: number[]; lods: number; bodies: { name: string; joints: number[][]; top: number[]; toe: number[][]; girth: number; hem?: number[]; swings?: SwingFile[] }[] }
 /** A blow: the clip, the moment it lands, and where the clip may be left. */
 export interface Blow { clip: string; hit: number; end: number }
 /** Which clip plays which part. A set of clips brings its own; what it leaves out comes from the set below it. */
@@ -37,6 +38,8 @@ export interface Body {
   hem: number[]
   /** Axis a finger bends about, for the left and the right hand, and the palm it bends to. */
   curl: Float32Array
+  /** What hangs on it: hair, hems, ropes, weed. */
+  swings: Hang[]
 }
 export interface Rig { parent: Int8Array; bodies: Body[] }
 export interface Clip { name: string; frames: number; loop: boolean; seconds: number; travel: number; speed: number; data: Int16Array; at: number; per: number; marks: Record<string, number> }
@@ -55,7 +58,7 @@ export function readRig(f: RigFile): Rig {
         const dx = off[(m + 1) * 3], dy = off[(m + 1) * 3 + 1], dz = off[(m + 1) * 3 + 2], cx = y * dz - w * dy, cy = w * dx - x * dz, side = s ? 1 : -1
         const sign = cx * side - cy > 0 ? 1 : -1; curl[s * 3] = x * sign; curl[s * 3 + 1] = y * sign; curl[s * 3 + 2] = w * sign
       }
-      return { name: b.name, rest, off, hip: b.joints[0][1] / hip0, top: Float32Array.from(b.top), girth: b.girth, hem: b.hem ?? [1, 1], curl }
+      return { name: b.name, rest, off, hip: b.joints[0][1] / hip0, top: Float32Array.from(b.top), girth: b.girth, hem: b.hem ?? [1, 1], curl, swings: readSwings(b.swings, rest) }
     }),
   }
 }

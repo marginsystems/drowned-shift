@@ -25,11 +25,12 @@ os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
 from bodies_list import BODIES, BONES, FACE, PARENT, MERGE, SHAPES
 from bodies_look import dress
+from bodies_extra import SWINGS
 from bodies_parts import pieces
 
 LODS = [10000, 3600, 1100]
 ROUND = .0003
-REST, TEETH_TRIS, CLOSE_SIZE = 7500, 1700, 1024 # the close version: triangles of all that is neither head nor hand, of the teeth, and its atlas
+REST, TEETH_TRIS, CLOSE_SIZE = 6500, 1700, 1024 # the close version: triangles of all that is neither head nor hand, of the teeth, and its atlas
 
 def log(*a): print('[bodies]', *a, flush=True)
 
@@ -106,7 +107,7 @@ def join(parts):
     return body
 
 # Strands and shells all use one piece of the atlas, this large in metres.
-SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12, locks=.3)
+SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12, locks=.3, kelp=.24)
 
 def atlas(o, spec, close=False):
     me = o.data
@@ -183,9 +184,10 @@ def bake(o, spec, close=False):
     return out
 
 def weights(o):
-    names = [g.name for g in o.vertex_groups]; idx = {b: k for k, b in enumerate(BONES)}
+    """By the bones, and behind them by the points that swing."""
+    names = [g.name for g in o.vertex_groups]; idx = {b: k for k, b in enumerate([*BONES, *[f's{k}' for k in range(SWINGS)]])}
     to = [idx.get(MERGE.get(n, n), -1) for n in names]
-    W = np.zeros((len(o.data.vertices), len(BONES)), np.float32); jw = idx['jaw']; hd = idx['head']
+    W = np.zeros((len(o.data.vertices), len(idx)), np.float32); jw = idx['jaw']; hd = idx['head']
     for v in o.data.vertices:
         for g in v.groups:
             b = to[g.group]
@@ -236,7 +238,7 @@ def arrays(c, keep=None, faces=False):
 HEAD_BONES = {BONES.index(b) for b in ('head', 'jaw', 'neck_01')}; HAND_BONES = {k for k, b in enumerate(BONES) if b.startswith('hand') or b.split('_')[0] in ('index', 'middle', 'ring', 'pinky', 'thumb')}
 def close(o, spec, out):
     """Cuts the joined body in two: head and hands as they are, with what sits on them, and the rest, thinned out. Both keep the corners along the cut."""
-    names = [m.name for m in o.data.materials]; whole = ('eyes', 'teeth', 'felt', 'rag', 'specs'); hat = {k for k, p in enumerate(spec['order']) if p in ('hat', 'scalp')}; strands = {k for k, p in enumerate(spec['order']) if p in ('hair', 'beard')}
+    names = [m.name for m in o.data.materials]; whole = ('eyes', 'teeth', 'felt', 'rag', 'specs'); hat = {k for k, p in enumerate(spec['order']) if p in ('hat', 'scalp')}; strands = {k for k, p in enumerate(spec['order']) if p in ('hair', 'beard', 'weed', 'rope')}
     me = o.data; nor = np.array([cn.vector[:] for cn in me.corner_normals], np.float32); a = me.attributes.new('was', 'FLOAT_VECTOR', 'CORNER'); a.data.foreach_set('vector', nor.ravel())
     W = weights(o); head = W[:, sorted(HEAD_BONES)].sum(1); hand = W[:, sorted(HAND_BONES)].sum(1); here = np.zeros(len(me.polygons), bool); gone = here.copy()
     for p in me.polygons:
@@ -293,7 +295,7 @@ def close(o, spec, out):
     for k in range(len(SHAPES)):
         a = near.data.attributes[f'shape{k}'].data; buf = np.empty(n * 3, np.float32); a.foreach_get('vector', buf); buf = buf.reshape(-1, 3); buf[grown] = buf[on] * by[:, None] if len(grown) else 0; a.foreach_set('vector', buf.ravel())
     # Each ribbon is threads with gaps between them, but to the bake it is a board that keeps the light from the face. So they are somewhere else meanwhile.
-    ribbons = {i for i, m in enumerate(near.data.materials) if m.name.startswith('locks')}; hairs = sorted({v for p in near.data.polygons if p.material_index in ribbons for v in p.vertices})
+    ribbons = {i for i, m in enumerate(near.data.materials) if m.name.startswith(('locks', 'kelp'))}; hairs = sorted({v for p in near.data.polygons if p.material_index in ribbons for v in p.vertices})
     atlas(near, spec, True)
     for v in hairs: near.data.vertices[v].co.x += 50
     maps = bake(near, spec, True)
@@ -329,7 +331,7 @@ def one(i):
         g = lod(o, t); np.savez(f'{args.work}/{i}_{l}.npz', **g); log(spec['name'], 'lod', l, 'triangles', len(g['I']) // 3, 'vertices', len(g['P']))
     close(o, spec, f'{args.work}/{i}')
     conv = lambda v: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)]
-    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
+    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], 'swings': [{'name': k, 'on': len(BONES) + int(s['on'][1:]) if s['on'][1:].isdigit() else BONES.index(MERGE.get(s['on'], s['on'])), 'at': conv(s['at']), 'tip': conv(s['tip'])} for k, s in spec['swings'].items()], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
 
 def sizes(spec):
     """What the game widens its hit capsules by. Not baked, so it can be changed alone."""
@@ -435,7 +437,7 @@ def assemble():
         for l in range(len(LODS)):
             m = np.load(f'{W}_{l}.npz'); q = pieces(name, slots, m, np.asarray(Image.open(f'{W}_color.png').convert('RGB')), best); best = best or (m['P'], q, m['S']); f.mesh(f'body{n}_{l}', m, n, q)
         near = dict(np.load(f'{W}_near.npz')); far = np.load(f'{W}_far.npz'); relax(near, far); I = near['I'].reshape(-1, 3)
-        thin = np.array([x.startswith('locks') for x in slots])[near['S'][I[:, 0]]]; near['I'] = np.concatenate([I, I[thin][:, ::-1]]).ravel() # a ribbon is seen from both sides
+        thin = np.array([x.startswith(('locks', 'kelp')) for x in slots])[near['S'][I[:, 0]]]; near['I'] = np.concatenate([I, I[thin][:, ::-1]]).ravel() # a ribbon is seen from both sides
         c.mesh(f'close{n}_near', near, c.material(name, f'{W}_near'), pieces(name, slots, near, None, best), {'eyes': balls(near, slots.index('eyes'))}); c.mesh(f'close{n}_far', far, None, pieces(name, slots, far, None, best))
         log(name, 'close', len(near['I']) // 3, '+', len(far['I']) // 3, 'triangles,', len(near['P']), '+', len(far['P']), 'corners')
     f.save(f'{args.out}/bodies.glb'); c.save(f'{args.out}/close.glb')

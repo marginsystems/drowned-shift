@@ -5,7 +5,8 @@
 import * as THREE from 'three'
 import { SHAPES } from './face.ts'
 import { FINE, LAYERS, plainSheet } from './fine.ts'
-import { B, BONES, nlerp, type Rig, long } from './motion.ts'
+import { B, BONES, nlerp, type Rig, long, rotate } from './motion.ts'
+import { SWINGS } from './swing.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
 import { WOUNDS } from './tuning.ts'
 
@@ -24,8 +25,13 @@ export interface Shown {
   gaze?: Float32Array
   /** How much of each shape its face has, a step ago and now. */
   face?: { was: Float32Array; now: Float32Array }
+  /** How what hangs on it is turned. */
+  swings?: { pq: Float32Array; wq: Float32Array }
 }
-const WORN = BONES * 2 + WOUNDS, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
+const ROOT = new Float32Array(6)
+/** All that a corner can hang on: the bones, and behind them what swings. */
+const JOINTS = BONES + SWINGS
+const WORN = JOINTS * 2 + WOUNDS, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -72,7 +78,7 @@ vec2 hurt() {
   float raw = smoothstep(0.02, 0.35, vStump), stain = smoothstep(0.0, 0.05, vStump); int row = int(vOne.x + 0.5);
   float rough = lump(vBind * 60.0) - 0.5, thin = lump(vec3(vBind.x * 55.0, vBind.y * 7.0, vBind.z * 55.0));
   for (int i = 0; i < ${WOUNDS}; i++) {
-    vec4 w = texelFetch(boneMap, ivec2(${BONES * 2} + i, row), 0); if (w.w <= 0.0) continue; vec3 d = vBind - w.xyz; float l = length(d) + rough * w.w * 0.9;
+    vec4 w = texelFetch(boneMap, ivec2(${JOINTS * 2} + i, row), 0); if (w.w <= 0.0) continue; vec3 d = vBind - w.xyz; float l = length(d) + rough * w.w * 0.9;
     raw = max(raw, 1.0 - smoothstep(w.w * 0.55, w.w * 0.95, l)); stain = max(stain, 0.85 * (1.0 - smoothstep(w.w * 0.9, w.w * 2.6, l)));
     float side = length(d.xz), under = -d.y; stain = max(stain, step(0.0, under) * smoothstep(0.42, 0.6, thin) * (1.0 - smoothstep(w.w * 0.5, w.w * 1.5, side)) * (1.0 - smoothstep(0.1, 0.42, under)));
   }
@@ -121,7 +127,10 @@ const CLOSE = /* glsl */`
               else { vec4 a = fine(2.0, 0.42, w, acrossX, acrossY), b = fine(1.0, 0.075, w, acrossX, acrossY); slope = a.xyz * 9.0 + b.xyz * 1.3; high = a.w * 0.55 + b.w * 0.45; deep = 0.9; }
               slope *= close; diffuseColor.rgb *= 1.0 + close * deep * (high - 0.55); roughnessFactor = clamp(roughnessFactor + close * (0.5 - high) * 0.35, 0.12, 1.0); // dirt in the depths, water on what stands out
             }
-            if (close > 0.0) roughnessFactor = mix(roughnessFactor, 0.05, close * eye);`
+            if (close > 0.0) roughnessFactor = mix(roughnessFactor, 0.05, close * eye);
+            #ifdef NEAR
+            if (abs(vPiece - 6.0) < 0.5) roughnessFactor = max(roughnessFactor, 0.5); // blades as thin as these would glitter under a lamp
+            #endif`
 /** How much of the colour of a warm lamp their skin does not take, and what a white light looks like on it instead: a little brighter, a little green. */
 export const PALE = { much: 0.8, tint: [1.3, 1.4, 1.27] }
 // The dead stay pale. Living skin turns brown under a warm lamp, theirs keeps the brightness and only a part of the colour. All light is added up by then, the baked
@@ -196,9 +205,9 @@ export class View {
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
             #if defined(NEAR) && defined(USE_ROUGHNESSMAP)
-              // Its blue says more: 1 an eye, 0.7 teeth and tongue, and up to 0.4 how thin the flesh is. In the red of a ribbon of hair is where its threads are.
+              // Its blue says more: 1 an eye, 0.7 teeth and tongue, and up to 0.4 how thin the flesh is. In the red of a ribbon of hair or weed is where there is something of it.
               float thread = max(fwidth(texelRoughness.r), 0.02), eye = smoothstep(0.78, 0.95, texelRoughness.b); tooth = smoothstep(0.5, 0.6, texelRoughness.b) * (1.0 - eye); thin = texelRoughness.b < 0.5 ? saturate(texelRoughness.b * 3.4 - 0.36) : 0.0; // the file's own noise is up to 0.1
-              if (abs(vPiece - 5.0) < 0.5) { diffuseColor.a = clamp((texelRoughness.r - 0.42) / thread + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard; hollow = 0.35; } else hollow = max(smoothstep(0.04, 0.4, texelRoughness.r), min(vBare * 1.4, 1.0));
+              if (abs(vPiece - 5.5) < 1.0) { diffuseColor.a = clamp((texelRoughness.r - 0.42) / thread + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard; hollow = vPiece > 5.5 ? 0.06 : 0.35; } else hollow = max(smoothstep(0.04, 0.4, texelRoughness.r), min(vBare * 1.4, 1.0));
             #elif defined(USE_ROUGHNESSMAP)
               float eye = texelRoughness.b;
             #else
@@ -218,7 +227,8 @@ export class View {
               diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92); }
             }
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;${CLOSE}`)
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (close > 0.0 && eye < 0.5) normal = tilt(normal, slope, acrossX, acrossY, seenX, seenY);')
+          // Ribbons have the normals of what they hang on, so that they are lit like that. From behind those point away, and weed that is seen along the body has them square to the eye: all of it would shine like tin.
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef NEAR\nif (abs(vPiece - 5.5) < 1.0) { vec3 to = normalize(vViewPosition); normal = normalize(normal + ((vPiece > 5.5 ? 0.9 : 0.2) + 2.0 * max(0.0, -dot(normal, to))) * to); }\n#endif\nif (close > 0.0 && eye < 0.5) normal = tilt(normal, slope, acrossX, acrossY, seenX, seenY);')
           .replace('#include <opaque_fragment>', WAN)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -324,7 +334,11 @@ export class View {
         if (g === 0 && par[j / 3] >= 0) { const k = par[j / 3] * 3, dx = z.pp[k] + (z.wp[k] - z.pp[k]) * alpha - X, dy = z.pp[k + 1] + (z.wp[k + 1] - z.pp[k + 1]) * alpha - Y, dz = z.pp[k + 2] + (z.wp[k + 2] - z.pp[k + 2]) * alpha - Z, f = Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1)); X += dx * f; Y += dy * f; Z += dz * f }
         d[o + 4] = X - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = Y - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = Z - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g; reach = Math.max(reach, (X - x0) * (X - x0) + (Y - y0) * (Y - y0) + (Z - z0) * (Z - z0))
       }
-      const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
+      const hung = bodies[z.body].swings; if (z.swings) for (let k = 0; k < hung.length; k++) { // It begins where its bone holds it, as thick as that is and as far out.
+        const h = hung[k], a = row + h.on * 8, o = row + (BONES + k) * 8, g = d[a + 7]; d[o + 7] = g; if (g === 0) { d[o + 3] = 1; d[o] = d[o + 1] = d[o + 2] = 0; for (let i = 4; i < 7; i++) d[o + i] = d[a + i]; continue }
+        nlerp(z.swings.pq, k * 4, z.swings.wq, k * 4, alpha, d, o); const x = h.at[0] * g, y = h.at[1] * g, w = h.at[2] * g; rotate(d, a, x, y, w, ROOT, 0); rotate(d, o, x, y, w, ROOT, 3); for (let i = 0; i < 3; i++) d[o + 4 + i] = d[a + 4 + i] + ROOT[i] - ROOT[3 + i]
+      }
+      const at = row + JOINTS * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0
       const r = ball[s * 4 + 3] = Math.sqrt(reach) + SEEN.flesh; ball[s * 4] = x0; ball[s * 4 + 1] = y0; ball[s * 4 + 2] = z0; let seen = true, shown = y0 + r > 0

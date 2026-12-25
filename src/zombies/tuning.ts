@@ -65,6 +65,8 @@ export const SILL = { share: 0.2, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, 
  *  you have to have gone to be out of it, prop: how high chest, neck and crown come off the floor for it, face, mouth: how far the head turns to you and the jaw opens. */
 export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, dead: 2, lie: [4.5, 6.5] as [number, number], reach: 1.05, arm: 0.98, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55, prop: [0.3, 0.42, 0.56], face: 1.15, mouth: 0.4 }
 export const DEAD = { lie: 7, fade: 1.6 }
+/** Loose arms: how far a change of speed throws them, how much more the forearm, from how far out on (radians) it takes more and more, and the largest change that counts, in metres per second a step. */
+export const ARMS = { lag: 8, whip: 0.6, far: 0.3, most: 0.35 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */
 export const DOWN = { push: 5.5, share: 0.3, lie: [0.5, 1.1] as [number, number], legs: 0.55, blast: 0.4, rate: 1.7 }

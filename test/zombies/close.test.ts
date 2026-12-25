@@ -33,7 +33,7 @@ describe('the close version', () => {
     const { bodies } = files().rig; expect(close.g.meshes.map(m => m.name)).toEqual(bodies.flatMap((_, b) => [`close${b}_near`, `close${b}_far`])); expect(close.g.materials).toHaveLength(bodies.length); expect(close.g.images).toHaveLength(bodies.length * 3)
     expect(statSync('public/zombies/close.glb').size).toBeLessThan(9e6); expect(readFileSync('ASSETS.md', 'utf8')).toContain('public/zombies/close.glb')
     let more = 0; for (const b of bodies.keys()) { const near = mesh(close, `close${b}_near`), far = mesh(close, `close${b}_far`); expect(near.material).toBe(b); expect(far.material).toBeUndefined(); more = Math.max(more, (near.corners.length + far.corners.length) / 3 - 10000) }
-    expect(more * CLOSEST.most).toBeLessThan(100000)
+    expect(more * CLOSEST.most).toBeLessThan(105000)
   })
 
   it.each(files().rig.bodies.map((b, i) => [b.name, i] as const))('%s: head and hands sit on the rest without a gap, a step in the light or a joint that opens', (_n, b) => {

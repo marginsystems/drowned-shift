@@ -62,7 +62,7 @@ BODIES = [
          wear=[EYES, TEETH, ('clothes', 'male_casualsuit02', 'twill'), ('clothes', 'toigo_ankle_boots_male', 'boots')],
          extra=dict(corselet=True, hair=(22, .2, .008, .25), rope=True, sunk=True, weed=[(.7, .8, .7, 3), (-2.6, .82, .8, 4), (-.5, .55, .4, 2)], barnacles=[(.5, .79, .08, 26), (-1.9, .8, .1, 30), (-.6, .4, .08, 16), (.3, .6, .06, 14)]),
          face={'expression/units/caucasian/mouth-open': .45, 'asym/asym-jaw-1-r': .9, 'neck/neck-double-incr': .4},
-         gash=[(.05, .05, .06, .02)], tint=dict(twill=(.30, .235, .13), brass=(.34, .20, .055), lead=(.075, .08, .09), hose=(.05, .03, .022), boots=(.045, .04, .035), rope=(.2, .16, .09), hair=(.16, .15, .13)), hem=(1.05, 1.1), girth=1.08, open=.5, seed=5),
+         gash=[(.05, .05, .06, .02)], tint=dict(twill=(.30, .235, .13), brass=(.34, .20, .055), lead=(.075, .08, .09), hose=(.05, .03, .022), boots=(.045, .04, .035), rope=(.11, .088, .05), hair=(.16, .15, .13)), hem=(1.05, 1.1), girth=1.08, open=.5, seed=5),
     dict(name='clerk', shape=dict(gender=0, age=.62, muscle=.36, weight=.16, height=.6), skin='sohh_female_zombie_skin',
          wear=[EYES, TEETH, ('clothes', 'female_elegantsuit01', 'cloth')],
          extra=dict(hair=(70, .2, .012, .42), specs=True, sunk=True, weed=[(-1.4, .8, .7, 3), (2.4, .78, .6, 3), (.5, .5, .4, 2)], barnacles=[(-1.0, .83, .06, 18), (2.0, .66, .08, 20)]),

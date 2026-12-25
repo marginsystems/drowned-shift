@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { STEP, type ZombieHit } from '../../src/contract.ts'
 import { type Doing, Face, SHAPES } from '../../src/zombies/face.ts'
 import { facesOf } from '../../src/zombies/files.ts'
-import { B } from '../../src/zombies/motion.ts'
+import { B, BONES } from '../../src/zombies/motion.ts'
 import { FEEL } from '../../src/zombies/tuning.ts'
 import { ACROSS } from '../../src/zombies/view.ts'
 import { stage } from './stage.ts'
@@ -115,7 +115,7 @@ describe('the shapes in the file', () => {
       const P = bytes(g.accessors[p.attributes.POSITION].bufferView!), J = bytes(g.accessors[p.attributes.JOINTS_0].bufferView!), W = bytes(g.accessors[p.attributes.WEIGHTS_0].bufferView!), at = new Set(p.targets!.flatMap(t => moved(t.POSITION).map(m => m.at)))
       expect(Math.max(...at)).toBeLessThan(at.size * 1.6); expect(Math.max(...at)).toBeLessThan(9000)
       const far = g.meshes.find(m => m.primitives[0].attributes !== p.attributes && m.name === g.meshes.find(x => x.primitives[0] === p)!.name.replace('near', 'far'))!.primitives[0], F = bytes(g.accessors[far.attributes.POSITION].bufferView!), key = (b: Buffer, i: number) => [0, 4, 8].map(o => Math.round(b.readFloatLE(i * 12 + o) * 1e5)).join(), rim = new Set(Array.from({ length: F.length / 12 }, (_, i) => key(F, i)))
-      for (const i of at) { expect(rim.has(key(P, i))).toBe(false); let limb = 0; for (let q = 0; q < 4; q++) { const j = J[i * 4 + q]; if (W[i * 4 + q] > 0 && (j >= B.armL && j <= B.handL || j >= B.armR)) limb++ }; expect(limb).toBe(0) // from the right arm on the skeleton has only limbs: arm, legs and all fingers
+      for (const i of at) { expect(rim.has(key(P, i))).toBe(false); let limb = 0; for (let q = 0; q < 4; q++) { const j = J[i * 4 + q]; if (W[i * 4 + q] > 0 && (j >= B.armL && j <= B.handL || j >= B.armR && j < BONES)) limb++ }; expect(limb).toBe(0) // from the right arm on the skeleton has only limbs: arm, legs and all fingers
       }
     }
   })

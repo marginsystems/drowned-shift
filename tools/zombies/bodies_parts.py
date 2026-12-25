@@ -7,9 +7,9 @@ import numpy as np
 
 REST, MAIN, OTHER, HEAD, LOOSE, HAIR, WEED, SHOES = range(8) # what stays as it is; two cloths; what they wear on the head; what hangs on them; strands; kelp; boots and gloves
 MADE_OF = dict(skin=REST, eyes=REST, teeth=REST, tongue=REST, rope=REST, wool=OTHER, dress=OTHER, oilskin=MAIN, cotton=MAIN, canvas=MAIN, twill=MAIN, cloth=MAIN, boots=SHOES, rubber=SHOES,
-    apron=LOOSE, rag=LOOSE, brass=LOOSE, lead=LOOSE, hose=LOOSE, felt=HEAD, specs=HEAD, hair=HAIR, locks=HAIR, weed=WEED, barnacle=REST)
+    apron=LOOSE, rag=LOOSE, brass=LOOSE, lead=LOOSE, hose=LOOSE, felt=HEAD, specs=HEAD, hair=HAIR, locks=HAIR, weed=WEED, kelp=WEED, barnacle=REST)
 # The same cloth or cord, another piece: by body and by the name of its material. The oilskin hat; the cord round the apron; the cords that hold the lead.
-BUT = {('gutter', 'oilskin.002'): HEAD, ('packer', 'rope'): LOOSE, ('diver', 'rope'): LOOSE}
+BUT = {('gutter', 'oilskin.002'): HEAD, ('packer', 'rope'): LOOSE, ('packer', 'rope.001'): LOOSE, ('diver', 'rope'): LOOSE}
 
 def islands(I, n):
     """Corners that hang together. The atlas has cut the mesh at every seam."""
