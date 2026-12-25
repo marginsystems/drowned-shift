@@ -43,9 +43,22 @@ export class Sheet {
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
 export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9 }
 
+/** How many metres of a surface a pixel shows, from what its place changes by to the next one. */
+const PIXEL = (x: string, y: string) => `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
+/**
+ * Rime close by: grains of a few millimetres, each with a face of its own that glints for itself, and dark blue between them. m is the place in metres.
+ * tilt is which way its face leans, gap 0 between the grains and 1 on them, one a number of its own for each. From afar the grains go and leave their mean: px is how many metres a pixel is wide there, taken outside of any branch.
+ */
+const GRAINS = /* glsl */`
+vec2 dice( vec2 p ) { p = fract( p * vec2( .1031, .1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.xx + p.yx ) * p.xy ); }
+void grains( vec2 m, float px, float many, out vec2 tilt, out float gap, out float one ) {
+  vec2 p = m * many + 300., i = floor( p ), f = p - i, way = vec2( 0. ), own = way; float a = 9., b = 9.;
+  for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) { vec2 g = vec2( x, y ), o = dice( i + g ), r = g + o - f; float d = dot( r, r ); if ( d < a ) { b = a; a = d; way = r; own = o; } else b = min( b, d ); }
+  float near = 1. - smoothstep( .35, 1.1, px * many ); one = mix( .5, own.x, near ); tilt = ( ( own - .5 ) * 1.3 - way * .9 ) * near; gap = mix( .8, smoothstep( .02, .3, sqrt( b ) - sqrt( a ) ), near );
+}`
 const SURFACE = /* glsl */`
   int kind = int( vKind + .5 );
-  vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st );
+  vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st ); float px = ${PIXEL('gx', 'gy')};
   vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
   float rough = 1., metal = 0., bump = 1.;
   if ( kind == 0 || kind == 7 ) {
@@ -70,11 +83,21 @@ const SURFACE = /* glsl */`
   else if ( kind == 5 ) skin = vec3( 0. );
   else if ( kind == 6 ) rough = vColor.a;
   else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
-  else if ( kind == 9 ) { // grown out of small crystals: rough, and lit a little from within
-    vec3 one = textureGrad( paintB, st * 2.3, gx * 2.3, gy * 2.3 ).rgb, two = textureGrad( steelB, st * 7., gx * 7., gy * 7. ).rgb;
-    relief.xy = .5 + ( one.xy + two.xy - 1. ) * .9; skin *= .78 + .4 * two.b; rough = .42 + .3 * one.b; bump = .9; }
+  else if ( kind == 9 ) { // grown out of small crystals, large ones and small ones on them
+    vec2 big, fine; float gap, chink, one, two; grains( st, px, 62., big, gap, one ); grains( st, px, 210., fine, chink, two );
+    relief.xy = clamp( .5 + ( big * .3 + fine * .46 ) * .5, 0., 1. ); skin *= mix( vec3( .3, .42, .52 ), vec3( .78, .82, .84 ), .3 + .22 * gap + .48 * chink ) * ( .7 + .36 * two + .1 * one ); rough = .25 + .5 * two; bump = 1.; }
   diffuseColor.rgb *= skin;`
-const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;'
+const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind;' + GRAINS
+
+/** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
+const HOAR = /* glsl */`
+  vec2 lean = vec2( 0. ), m = vMapUv * vKind * 10., mx = dFdx( m ), my = dFdy( m ); float px = ${PIXEL('mx', 'my')};
+  if ( vKind > .5 && vKind < 4.5 && diffuseColor.a > .004 ) {
+    vec2 clump, big, fine; float a, b, gap, chink, one, two, much = diffuseColor.a; grains( m + 1.3, px, 24., clump, a, b ); much = smoothstep( .22, .78, much + ( b - .5 ) * .5 * smoothstep( 0., .3, much ) );
+    grains( m, px, 62., big, gap, one ); grains( m + 3.7, px, 210., fine, chink, two );
+    float some = smoothstep( -.1, .1, much * 1.2 - one ) * ( .55 + .45 * gap ), dust = smoothstep( -.12, .12, much * 1.35 - two ) * chink, near = 1. - smoothstep( .35, 1.1, px * 62. );
+    diffuseColor.a = mix( much, max( some * ( .6 + .4 * chink ), dust * .85 ), near ) * smoothstep( .02, .14, much ); diffuseColor.rgb *= mix( vec3( .6, .7, .78 ), vec3( .92 ), max( .3 * gap + .7 * chink, 1. - much ) ) * ( .78 + .3 * two ); lean = ( big * some * .5 + fine ) * .4;
+  }`
 
 /** How rough weed is. Nothing else that is plain is so wet, and light goes through it as through ice. */
 export const WEED = 0.2
@@ -106,6 +129,8 @@ export interface Look {
   shapes: Shapes
   /** Every station hangs below this. */
   root: THREE.Group
+  /** False on a slow machine, where pictures are half as wide. */
+  fine: boolean
   /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
   own(name: string, o?: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial
   load(): Promise<void>
@@ -124,7 +149,7 @@ export function createLook(ctx: Ctx): Look {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );\nif ( kind == 9 || kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} }`)
+        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN );\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
         .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb;')
       lampLit(shader)
     }
@@ -134,14 +159,14 @@ export function createLook(ctx: Ctx): Look {
   const paint = new THREE.MeshStandardMaterial({ name: 'stations:decal', vertexColors: true, map: sheet.texture, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   paint.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nflat varying float vKind;').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nflat varying float vKind; ${GRAINS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`).replace('#include <normal_fragment_maps>', 'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
     lampLit(shader)
   }
   paint.customProgramCacheKey = () => 'stations-decal'
   const root = new THREE.Group(); root.name = 'stations'
   const shapes: Shapes = new Map()
   return {
-    shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own,
+    shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own, fine: ctx.quality !== 'low',
     async load() {
       const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {

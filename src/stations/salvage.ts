@@ -125,7 +125,7 @@ void main() {
   bool shaft = vData.x > .5 && vData.x < 1.5; if ( shaft && dot( vFace, cameraPosition - vAt ) > 0. ) discard;
   vec3 eye = cameraPosition - vAt; float d = length( eye ), left = 1. - vData.y, s = 1.;
   if ( vData.z < .5 ) { float flat_ = abs( dot( normalize( vFace ), eye / d ) ); s = flat_ * flat_ * pow( left, 1.3 ) * ( shaft ? smoothstep( 0., .3, vData.y ) * 2.6 : smoothstep( 0., .12, vData.y ) ) * ( .45 + 1.1 * n( vAt * 2.6 + vec3( uTime * .1, - uTime * .16, uTime * .07 ) ) * ( .5 + n( vAt * 9. - vec3( 0., uTime * .3, 0. ) ) ) ); }
-  else if ( vData.z < 1.5 ) s = left * left * smoothstep( 0., .12, vData.w ) * smoothstep( 1., .88, vData.w ) * ( .4 + 1.1 * smoothstep( .25, .8, n( vec3( vData.w * 9., uTime * .25, vData.y * .8 ) ) ) );
+  else if ( vData.z < 1.5 ) s = left * left * smoothstep( 0., .12, vData.w ) * ( 1. - smoothstep( .88, 1., vData.w ) ) * ( .4 + 1.1 * smoothstep( .25, .8, n( vec3( vData.w * 9., uTime * .25, vData.y * .8 ) ) ) );
   // The seams between the planks of a shut crate glow evenly.
   else if ( vData.z < 2.5 ) s = 1.;
   // A thread of water: beads that fall faster the further they are.
@@ -136,8 +136,8 @@ void main() {
     s = ( .16 + 2.4 * pow( a * b, 5. ) ) * left * ( .7 + .6 * n( vAt * 3. + uTime * .3 ) );
   }
   // What goes over the rim: a sheet that tears into strings as it falls.
-  else if ( vData.z < 5.5 ) { float fall = sqrt( vData.y ) * 2.6 - uTime * 4.2; s = ( .08 + 1.6 * pow( n( vec3( vData.w * 44., fall * .9, uTime * .6 ) ) * .65 + n( vec3( vData.w * 13., fall * 2.1, 7. ) ) * .5, 3. + 3. * vData.y ) * 2. ) * smoothstep( .0, .12, vData.w + .06 * n( vec3( vData.y * 6., fall, 3. ) ) ) * smoothstep( 1., .88, vData.w ) * ( .35 + .65 * left ); }
-  else { float flat_ = abs( dot( normalize( vFace ), eye / d ) ); s = 1.5 * smoothstep( .12, .95, flat_ ) * smoothstep( 0., .3, vData.y ) * left * smoothstep( 0., .22, vData.w ) * smoothstep( 1., .78, vData.w ) * smoothstep( .28, .78, n( vAt * 3.1 + vec3( uTime * .06, uTime * .42, - uTime * .1 ) ) * .7 + .3 * n( vAt * 8. + vec3( 0., uTime * .7, 0. ) ) ); }
+  else if ( vData.z < 5.5 ) { float fall = sqrt( vData.y ) * 2.6 - uTime * 4.2; s = ( .08 + 1.6 * pow( n( vec3( vData.w * 44., fall * .9, uTime * .6 ) ) * .65 + n( vec3( vData.w * 13., fall * 2.1, 7. ) ) * .5, 3. + 3. * vData.y ) * 2. ) * smoothstep( .0, .12, vData.w + .06 * n( vec3( vData.y * 6., fall, 3. ) ) ) * ( 1. - smoothstep( .88, 1., vData.w ) ) * ( .35 + .65 * left ); }
+  else { float flat_ = abs( dot( normalize( vFace ), eye / d ) ); s = 1.5 * smoothstep( .12, .95, flat_ ) * smoothstep( 0., .3, vData.y ) * left * smoothstep( 0., .22, vData.w ) * ( 1. - smoothstep( .78, 1., vData.w ) ) * smoothstep( .28, .78, n( vAt * 3.1 + vec3( uTime * .06, uTime * .42, - uTime * .1 ) ) * .7 + .3 * n( vAt * 8. + vec3( 0., uTime * .7, 0. ) ) ); }
   gl_FragColor = vec4( vLit * s * smoothstep( .15, 1.1, d ), 1. );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
