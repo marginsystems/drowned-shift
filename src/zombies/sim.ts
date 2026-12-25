@@ -219,7 +219,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.spotIx >= 0 && d <= 0.09 && Math.abs(wrap(s.yaw - z.yaw)) < 0.25) { enter(z, Mode.Pull); z.until = 0; z.pulled = -1; z.hoist = 0 }
   }
   function pull(z: Drowned, dt: number) {
-    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; if (z.creep > 0 && creep(z, w, dt)) return
+    const w = z.win!, s = w.spot, n = boards(w), g = GAITS[z.gait], p = ctx.player.position; if (z.creep !== 0 && creep(z, w, dt)) return
     stand(z); turnTo(z, s.yaw, dt * 3); z.look = Math.min(1, z.look + dt * 2); const low = haul(z, w, dt); feel(z, w, -dt * 5)
     const in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz, across = Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz), near = in1 > -0.2 && in1 < WINDOW.through && across < s.width / 2 + 0.7 && Math.abs(p.y - s.position.y) < 1.2
     const off = slotX(w, z.spotIx), hx = s.position.x + w.sx * off, hz = s.position.z + w.sz * off
@@ -254,21 +254,27 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** Does this one send its hand in first? Only over a sill that hides the rest of it, and only where you can see it. */
   function creeps(z: Drowned, w: Win) { const s = w.spot, p = ctx.player.position; return z.gait !== 'crawl' && s.sill > 0.6 && luck(z, 6113) < SILL.share && ctx.player.alive && Math.abs(p.y - s.inside.y) < 1.5 && long(p.x - s.position.x, p.z - s.position.z) < SILL.seen }
-  /** It goes down behind the wall. One hand comes over the sill, slaps down and lies there. Then the head comes up behind it, slowly, and then all of it.
-   *  You at the window, or a new board, and it does what it does there anyway. */
+  /** It goes down behind the wall, close to it. One hand comes over the sill, slaps down and lies there. Then the head comes up behind it, slowly, the other hand, and all of it.
+   *  You at the window, or a new board, and it is up again at once and does what it does there anyway. */
   function creep(z: Drowned, w: Win, dt: number) {
-    const s = w.spot, p = ctx.player.position, t = z.creep += dt, end = SILL.slap + z.until, in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz, top = s.position.y + s.sill
-    if (boards(w) > 0 || in1 > -0.2 && in1 < WINDOW.through + 0.3 && Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz) < s.width / 2 + 0.7) { z.creep = 0; w.climber = null; z.position.x += w.ix * z.grope * WINDOW.nearer; z.position.z += w.iz * z.grope * WINDOW.nearer; return false }
-    stand(z); turnTo(z, s.yaw, dt * 3); z.look = 1
-    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), low = top - SILL.under - z.wp[B.head * 3 + 1], y = ground(w, WINDOW.front)
-    z.position.y += down > 0.02 ? Math.max(-3.2, Math.min(3.2, low * 9)) * down * dt + (y - z.position.y) * (1 - down) * Math.min(1, dt * 4) : (y - z.position.y) * Math.min(1, dt * 8); z.hoist = Math.max(0, z.position.y - y)
-    // The hand: up outside, over the edge, down.
-    const u = smooth((t - SILL.sink * 0.6) / (SILL.slap - SILL.sink * 0.6 - 0.12)), slap = smooth((t - SILL.slap + 0.12) / 0.12), off = slotX(w, z.spotIx) * 0.8 + (z.mirror ? -0.17 : 0.17), d = -0.3 + 0.38 * u
-    if (t < SILL.sink * 0.6) feel(z, w, -dt * 6); else { z.palm = z.mirror; z.grope = Math.max(z.grope, u); z.gropeX = s.position.x + w.ix * d + w.sx * off; z.gropeY = top - 0.4 * (1 - u) + 0.17 * u * (1 - slap) + 0.045 * slap; z.gropeZ = s.position.z + w.iz * d + w.sz * off }
-    const curl = 0.05 + 0.3 * slap + 0.22 * slap * Math.max(0, Math.sin(t * 5 + z.seed * 9)); z.curlL = z.curlR = curl; z.hands = 0
+    const s = w.spot, p = ctx.player.position, y = ground(w, WINDOW.front), at = (z.position.x - s.position.x) * w.ix + (z.position.z - s.position.z) * w.iz, top = s.position.y + s.sill; stand(z); turnTo(z, s.yaw, dt * 3)
+    const move = (by: number, up: number) => { z.position.x += w.ix * by; z.position.z += w.iz * by; z.position.y += up; z.hoist = Math.max(0, z.position.y - y) }
+    if (z.creep < 0) { const f = -WINDOW.front - at, u = y - z.position.y, k = 3.4 * dt; z.grope = Math.max(0, z.grope - dt * 6); z.hands = Math.max(0, z.hands - dt * 6); move(Math.max(-k, Math.min(k, f)), Math.max(-k, Math.min(k, u))); if (Math.abs(f) < 0.01 && Math.abs(u) < 0.01) z.creep = 0; return true }
+    const t = z.creep += dt, end = SILL.slap + z.until, in1 = (p.x - s.position.x) * w.ix + (p.z - s.position.z) * w.iz
+    if (boards(w) > 0 || in1 > -0.2 && in1 < WINDOW.through + 0.3 && Math.abs((p.x - s.position.x) * w.sx + (p.z - s.position.z) * w.sz) < s.width / 2 + 0.7) { z.creep = -1; w.climber = null; return true }
+    const wp = z.wp, inside = (b: number) => (wp[b * 3] - s.position.x) * w.ix + (wp[b * 3 + 2] - s.position.z) * w.iz; if (t < dt * 1.5) { z.palm = inside(B.armR) > inside(B.armL); z.look = 1 }
+    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), rise = Math.max(0, (t - end) / SILL.rise), side = z.palm ? 1 : -1, near = Math.max(inside(B.armL), inside(B.armR), inside(B.head), inside(B.spine3) + 0.1), low = Math.min(top - SILL.arm - wp[(z.palm ? B.armR : B.armL) * 3 + 1], top - SILL.under - wp[B.head * 3 + 1])
+    move(Math.max(-1.6, Math.min(1.6, (-SILL.off - 0.12 * smooth(rise) - near) * 7)) * dt * smooth(t / 0.2), down > 0.02 ? Math.max(-3.2, Math.min(3.2, low * 9)) * down * dt + (y - z.position.y) * (1 - down) * Math.min(1, dt * 4) : (y - z.position.y) * Math.min(1, dt * 8))
+    // The shoulder of that arm goes up and forward with it.
+    z.fling[B.spine3 * 3 + 1] += 0.5 * side * z.grope; z.fling[B.spine2 * 3 + 2] -= 0.45 * side * z.grope; z.fling[B.spine3 * 3 + 2] -= 0.45 * side * z.grope
+    // That hand: up outside, over the edge, down. The other one waits below, and comes up when the head does.
+    const u = smooth((t - SILL.sink * 0.6) / (SILL.slap - SILL.sink * 0.6 - 0.12)), slap = smooth((t - SILL.slap + 0.12) / 0.12), mid = slotX(w, z.spotIx) * 0.8, off = mid - 0.17 * side, d = -0.24 + 0.27 * smooth((u - 0.45) / 0.55)
+    z.grope = Math.max(z.grope, u); z.gropeX = s.position.x + w.ix * d + w.sx * off; z.gropeY = top - 0.42 * (1 - smooth(u / 0.6)) + 0.15 * u * (1 - slap) + 0.04 * slap; z.gropeZ = s.position.z + w.iz * d + w.sz * off
+    const over = -0.22 + 0.27 * smooth((rise - 0.5) / 0.5); z.hands = Math.min(1, z.hands + dt * 5); z.handX = s.position.x + w.ix * over + w.sx * mid; z.handZ = s.position.z + w.iz * over + w.sz * mid; z.handY = top - 0.55 + 0.7 * smooth(rise / 0.6) - 0.11 * smooth((rise - 0.7) / 0.3)
+    const curl = 0.05 + 0.3 * slap + 0.22 * slap * Math.max(0, Math.sin(t * 5 + z.seed * 9)); z.curlL = z.curlR = curl
     if (t >= SILL.slap && t - dt < SILL.slap) ctx.bus.emit('zombie:step', { id: z.id, at: point(z.gropeX, top, z.gropeZ), gait: 'walk' })
     if (t >= end && t - dt < end) growl(z, 'idle')
-    if (t >= end + SILL.rise) { z.creep = 0; enterWindow(z); z.until *= SILL.quick; if (!z.perched) z.rate /= SILL.quick }
+    if (rise >= 1) { z.creep = 0; enterWindow(z); z.until *= SILL.quick; if (!z.perched) z.rate /= SILL.quick }
     return true
   }
   /** Two ways in. Slow ones hang over the sill and pour in headfirst, fast ones spring onto it and are inside. */

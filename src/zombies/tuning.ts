@@ -55,9 +55,10 @@ export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every
  *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, keen, after: how
  *  much faster it then is, and for how long. */
 export const LISTEN = { share: 0.3, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 7, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
-/** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under: how far the top of
- *  the joint of the head is below the sill then, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to come up behind it, quick: the climb after it. */
-export const SILL = { share: 0.32, seen: 13, sink: 0.45, under: 0.32, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
+/** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under, arm: how far the joints
+ *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the middle of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
+ *  come up behind it, quick: how much shorter the climb after it is. */
+export const SILL = { share: 0.32, seen: 13, sink: 0.45, under: 0.18, arm: 0.35, off: 0.25, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
 /** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, lie: how long, reach: from how
  *  near to its shoulder it takes hold, wind: seconds from the growl and the twitch to the blow, whatever the tide, hold, back: how long the hand stays there and takes to let go, step: how far
  *  you have to have gone to be out of it. */
