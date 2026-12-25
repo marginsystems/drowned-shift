@@ -23,13 +23,13 @@ it('slopes run on over the edge of a tile, layer by layer, and the edges between
 
 it('without the picture it is flat and not looked into, and it is off on low quality', () => {
   const t = plainSheet(); expect([t.image.width, t.image.height, t.image.depth]).toEqual([1, 1, 1]); const index = readFileSync('src/zombies/index.ts', 'utf8')
-  expect(own).toContain('fineOn = { value: 0 }'); expect(index).toContain("fine && ctx.quality !== 'low' ? 1 : 0"); expect(index).toMatch(/try \{ view\.sheet\.value = await readSheet\(.*\); fine = true \} catch/)
+  expect(own).toContain('fineOn = { value: 0 }'); expect(index).toContain("fine && ctx.quality !== 'low' ? 1 : 0"); expect(index).toMatch(/void sheet\.then\(t => \{.*fine = true \}, e => console\.warn/); expect(index).not.toMatch(/await (sheet|readSheet)/)
   const all = index.slice(index.indexOf('Promise.all(['), index.indexOf('])', index.indexOf('Promise.all(['))); expect(all).toContain('bodies.glb'); expect(all).not.toContain('detail.webp')
 })
 
 it('it fades out before it ends, asks for no derivative inside a branch, and three still has the places where it goes in', () => {
   expect(FINE.near).toBeGreaterThan(1); expect(FINE.far).toBeGreaterThan(FINE.near + 1); expect(FINE.far).toBeLessThanOrEqual(5)
-  const look = LAYERS.slice(LAYERS.indexOf('vec4 fine('), LAYERS.indexOf('vec3 tilt(')); expect(look).toContain('textureGrad('); expect(look).not.toMatch(/dFd[xy]|texture\(/)
+  expect(LAYERS).toContain('textureGrad('); expect(LAYERS).not.toMatch(/dFd[xy]|texture\(/) // both functions are called inside one
   const lit = THREE.ShaderLib.standard.fragmentShader, rough = lit.indexOf('#include <roughnessmap_fragment>'), maps = lit.indexOf('#include <normal_fragment_maps>'); expect(rough).toBeGreaterThan(0); expect(maps).toBeGreaterThan(rough); expect(lit.indexOf('#include <lights_physical_fragment>')).toBeGreaterThan(maps)
   expect(own).toContain("replace('#include <normal_fragment_maps>'"); expect(THREE.ShaderChunk.aomap_fragment).toContain('float ambientOcclusion ='); expect(THREE.ShaderLib.standard.fragmentShader).toContain('varying vec3 vViewPosition;')
 })

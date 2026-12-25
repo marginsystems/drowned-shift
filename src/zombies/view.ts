@@ -95,7 +95,7 @@ void eyeball(inout vec3 c, float ahead, vec3 way, inout float iris, inout float 
 }`
 /** What is only seen from close by. Skin: creases, and the same again smaller for the pores. Hair and weed: threads. Metal: pits. All else is cloth: small folds, and the weave in them. */
 const CLOSE = /* glsl */`
-            close *= 1.0 - open.x; vec3 slope = vec3(0.0), acrossX = dFdx(vBind), acrossY = dFdy(vBind);
+            close *= 1.0 - open.x; vec3 slope = vec3(0.0), acrossX = dFdx(vBind), acrossY = dFdy(vBind), seenX = dFdx(-vViewPosition), seenY = dFdy(-vViewPosition); // no branch may ask for these
             if (close > 0.0 && eye < 0.5) {
               vec3 w = vFace * vFace; w *= w; w /= max(w.x + w.y + w.z, 1e-6); float high, deep;
               if (vPiece < 0.5) { vec4 a = fine(0.0, 0.085, w, acrossX, acrossY), b = fine(0.0, 0.028, w, acrossX, acrossY); slope = a.xyz * 2.0 + b.xyz * 1.5; high = a.w * 0.6 + b.w * 0.4; deep = 0.8; }
@@ -177,7 +177,7 @@ export class View {
               diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92); }
             }
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;${CLOSE}`)
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (close > 0.0 && eye < 0.5) normal = tilt(normal, slope, acrossX, acrossY);')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (close > 0.0 && eye < 0.5) normal = tilt(normal, slope, acrossX, acrossY, seenX, seenY);')
           .replace('#include <opaque_fragment>', WAN)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

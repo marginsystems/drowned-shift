@@ -42,9 +42,10 @@ vec4 fine(float layer, float tile, vec3 w, vec3 dx, vec3 dy) {
   if (w.z > 0.02) { vec3 t = textureGrad(fineMap, vec3(p.xy, layer), dx.xy, dy.xy).xyz; s += w.z * vec4(t.x - 0.502, t.y - 0.502, 0.0, t.z); }
   return s;
 }
-/** Tilts a normal by a slope that is known in the bind pose: how much higher the next pixel is follows from where on the body it lies. */
-vec3 tilt(vec3 n, vec3 slope, vec3 dx, vec3 dy) {
-  vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), a = cross(py, n), b = cross(n, px); float det = dot(px, a); if (!gl_FrontFacing) det = -det;
+/** Tilts a normal by a slope that is known in the bind pose: how much higher the next pixel is follows from where on the body it lies. px and py: the steps
+ *  across a pixel in the space of the camera. */
+vec3 tilt(vec3 n, vec3 slope, vec3 dx, vec3 dy, vec3 px, vec3 py) {
+  vec3 a = cross(py, n), b = cross(n, px); float det = dot(px, a); if (!gl_FrontFacing) det = -det;
   vec3 t = abs(det) * n - sign(det) * (dot(slope, dx) * a + dot(slope, dy) * b); float l = length(t); return l > 1e-12 ? t / l : n;
 }
 `

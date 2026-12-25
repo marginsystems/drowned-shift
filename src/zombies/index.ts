@@ -14,6 +14,7 @@ export function createZombies(ctx: Ctx): Zombies {
   let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast), view: View | null = null, fine = false
   return {
     async init() {
+      const sheet = ctx.assets.binary('zombies/detail.webp').then(readSheet); sheet.catch(() => {}) // It comes along with the others, and nobody waits for it.
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([ctx.assets.json<RigFile>('zombies/rig.json'), ctx.assets.json<ClipFile>('zombies/clips.json'), ctx.assets.binary('zombies/clips.bin'), ctx.assets.gltf('zombies/bodies.glb')])
         const rig = readRig(rigFile); view = new View(rig, bodiesFrom(scene, rig.bodies.length, rigFile.lods), SLOTS)
@@ -24,9 +25,9 @@ export function createZombies(ctx: Ctx): Zombies {
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
-      try { view.sheet.value = await readSheet(await ctx.assets.binary('zombies/detail.webp')); fine = true } catch (e) { console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e) }
       view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => seen.warm()) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
+      void sheet.then(t => { seen.sheet.value.dispose(); seen.sheet.value = t; fine = true }, e => console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e))
     },
     reset() { sim.reset() },
     step(dt) { sim.step(dt) },
