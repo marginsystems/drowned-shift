@@ -186,7 +186,9 @@ describe('a run', () => {
     const c = await startCannery(); c.run(12); expect(c.count('run:start')).toBe(1)
     shoot(c); c.rules.spend(400)
     c.player.hurt(500, new Vector3()); c.player.hurt(500, new Vector3()); c.run(5)
-    expect(c.of('run:over')).toEqual([{ tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number) }])
+    expect(c.of('run:over')).toEqual([{
+      tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number), streak: 1, left: 9, before: { tide: 0, scrip: 0, streak: 0 }, blow: { by: 'walk', near: 0, behind: false },
+    }])
     const { scrip } = c.rules; c.rules.earn(50, 'kill'); expect(c.rules.spend(10)).toBe(false); expect(c.rules.scrip).toBe(scrip)
   })
   it('goes on while the player gets up again, and ends when nobody says why they are dead', async () => {
