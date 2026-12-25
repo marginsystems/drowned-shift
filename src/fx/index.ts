@@ -1,11 +1,12 @@
 // The picture and everything in it that answers something: a shot, a hit, a board that breaks, water on the lens.
 // It listens to the bus and asks no other part for anything but world.ray, where the player is, and where the last of a tide fell.
 import * as THREE from 'three'
-import { STEP, type Ctx, type Fx, type HitPart, type Surface, type WeaponId } from '../contract.ts'
+import { STEP, type Ctx, type Events, type Fx, type HitPart, type Surface, type WeaponId } from '../contract.ts'
 import { createDice } from '../core/random.ts'
 import { createAir } from './air.ts'
 import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
 import { createDebris } from './debris.ts'
+import { createFocus, FOCUS } from './focus.ts'
 import { createFilm, FILM, FILM_TIME, SEA } from './film.ts'
 import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
@@ -51,6 +52,8 @@ const G = {
   clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.45, g: 0.026, b: 0.022, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
   haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.6, g: 0.038, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
   brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 1.116, g: 1.296, b: 1.188, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
+  strand: grain({ life: 0.9, size: 0.007, grow: 0.004, r: 1.7, g: 2.05, b: 2.3, a: 0.5, fall: 7, drag: 1.4, tile: TILE.drop, stretch: 0.034 }),
+  bead: grain({ life: 1, size: 0.02, grow: 0.014, r: 1.5, g: 1.8, b: 2, a: 0.5, fall: 7, drag: 1, tile: TILE.drop }),
   breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 2.88, g: 3.168, b: 3.456, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
   fog: grain({ life: 9, size: 0.9, grow: 2, r: 2.04, g: 2.28, b: 2.4, a: 0.066, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
   spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 2.496, g: 2.88, b: 3.072, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
@@ -96,7 +99,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
@@ -116,6 +119,13 @@ export function createFx(ctx: Ctx): CoreFx {
     for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x + spread(around), at.y + spread(around), at.z + spread(around), d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
   }
   function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
+  /** What flies off the one that matters, and hangs in the air as long as time is slow. */
+  function beads(e: Events['moment']) {
+    const way = e.dir ?? up
+    a.copy(e.at); a.y -= 0.25
+    burst(26, G.strand, a, way, 2.6, 1.5, 0.9, 0.22); burst(12, G.bead, a, way, 2, 1.3, 1.1, 0.25)
+    if (ctx.settings.gore) burst(14, G.blood, e.at, way, 3, 1.2, 0.8, 0.08)
+  }
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
   const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = 0.01 + 0.026 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
 
@@ -247,7 +257,7 @@ export function createFx(ctx: Ctx): CoreFx {
     on('tide:start', e => { tide = e.tide })
     // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
     // The end of a tide has its own, which rules sends in the same step: `last`.
-    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e) } })
+    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e); focus.ask(e); beads(e) } })
     on('run:over', () => { over = true })
     on('screen', e => { cut(); playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
@@ -342,6 +352,8 @@ export function createFx(ctx: Ctx): CoreFx {
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))
       look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
+      // From outside the body is in the middle anyway, and the shot has a focus of its own.
+      focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)

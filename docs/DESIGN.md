@@ -61,6 +61,7 @@ Now and then the game slows down for something the player did: bullet time, a fr
 Rules says when, with the events `combo` and `moment`. What the picture does belongs to fx: `timeScale`, `hitStop` and `shot`. What they promise:
 
 - In bullet time the player keeps full control, and looking around stays as smooth as always.
+- In bullet time the picture looks at the one that matters: they and the sights stay sharp, the rest loses some focus, light and colour, but never so much that somebody who comes from the side is missed.
 - The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any key, any button and any tap ends it at once. Only the keys to walk with do not end the shot of the last: whoever fights taps them all the time, and would never see it. It never goes through a wall: with no free way it stays in the eyes.
 - One moment in 12 s of real time at most.
 - A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without. One thing is added in a shot: while the camera is away nothing that is pressed, held or turned counts, so nobody walks blind and the press that ends it costs no round.
