@@ -1,8 +1,8 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import type { HitPart } from '../../src/contract.ts'
+import { MAX_BOARDS, type HitPart } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
-import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
+import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
 
 describe('the table', () => {
@@ -26,8 +26,8 @@ describe('tides', () => {
     c.run(TIDE.first + 0.1)
     expect(c.of('tide:start')).toEqual([{ tide: 1, total: 10 }]); expect(c.rules.left).toBe(10)
     expect(clearTo(c, 1)).toBe(true)
-    expect(c.of('tide:clear')).toEqual([{ tide: 1, slack: 12 }]); expect(c.rules.left).toBe(0); expect(c.rules.kills).toBe(10)
-    c.run(TIDE.slack - 0.5); expect(c.rules.tide).toBe(1)
+    expect(c.of('tide:clear')).toEqual([{ tide: 1, slack: TIDE.slack(1) }]); expect(c.rules.left).toBe(0); expect(c.rules.kills).toBe(10)
+    c.run(TIDE.slack(1) - 0.5); expect(c.rules.tide).toBe(1)
     c.run(1); expect(c.rules.tide).toBe(2)
   })
   it('never have more up than zombies.max', async () => {
@@ -153,13 +153,24 @@ describe('buying', () => {
 })
 
 describe('boards', () => {
+  const nailedUp = (c: Cannery) => { for (const id of c.rules.boards.keys()) (c.rules.boards as Map<string, number>).set(id, MAX_BOARDS) }
+  it('are not all there when a run starts, and the same in every run', async () => {
+    const c = await startCannery(1), first = [...c.rules.boards], full = first.filter(([, n]) => n >= MAX_BOARDS)
+    expect(full).toEqual([]); expect(Math.min(...first.map(([, n]) => n))).toBeGreaterThanOrEqual(2)
+    // Something to nail in the room where it starts, for all that boards pay before the first tide.
+    const here = first.filter(([id]) => by(c.world.windows, id).zone === 'packing').reduce((sum, [, n]) => sum + MAX_BOARDS - n, 0)
+    expect(here * SCRIP.board).toBeGreaterThanOrEqual(SCRIP.boardsPerTide)
+    expect([...(await startCannery(2)).rules.boards]).toEqual(first)
+    for (const id of c.rules.boards.keys()) c.rules.breakBoard(id, new Vector3())
+    c.rules.reset(); c.step(); expect([...c.rules.boards]).toEqual(first)
+  })
   it('come off one by one and never below none', async () => {
-    const c = await startCannery(), dir = new Vector3(0, 0, -1)
+    const c = await startCannery(), dir = new Vector3(0, 0, -1); nailedUp(c)
     expect(Array.from({ length: 8 }, () => c.rules.breakBoard('pack-1', dir))).toEqual([5, 4, 3, 2, 1, 0, 0, 0])
     expect(c.count('board:break')).toBe(6); expect(c.rules.breakBoard('no such window', dir)).toBe(0)
   })
   it('go back while use is held, with both hands, and pay up to 60 a tide', async () => {
-    const c = await startCannery(), w = by(c.world.windows, 'pack-1'), dir = new Vector3()
+    const c = await startCannery(), w = by(c.world.windows, 'pack-1'), dir = new Vector3(); nailedUp(c)
     c.zombies.max = 0; c.run(TIDE.first + 0.5)
     standAt(c, w); c.step(); expect(c.rules.prompt).toBeNull()
     for (let i = 0; i < 6; i++) c.rules.breakBoard('pack-1', dir)

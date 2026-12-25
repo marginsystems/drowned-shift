@@ -18,16 +18,16 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 13 | 2,470 | 10,190 | 11,600 |
-| decent | 200 | 8 | 11 | **13** | 14 | 15 | 17 | 32 | 2,450 | 9,930 | 57,130 |
-| good | 200 | 17 | 21 | **26** | 31 | 34 | 39 | 110 | 2,530 | 10,450 | 269,140 |
-| never misses | 20 | 24 | 26 | **31** | 33 | 37 | 39 | 117 | 2,820 | 11,190 | 362,120 |
-| only circles | 20 | 17 | 20 | **21** | 25 | 29 | 32 | 87 | 2,630 | 10,960 | 197,750 |
-| holds a corner | 20 | 3 | 3 | **4** | 5 | 5 | 6 | 5 | 3,150 | 10,610 | 7,370 |
-| only melee | 20 | 6 | 7 | **9** | 21 | 22 | 25 | 75 | 1,410 | 5,830 | 18,550 |
-| only Second Wind | 20 | 11 | 12 | **14** | 15 | 15 | 17 | 110 | 2,830 | 4,840 | 25,290 |
+| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 12 | 2,470 | 10,330 | 11,710 |
+| decent | 200 | 8 | 11 | **13** | 14 | 16 | 18 | 32 | 2,470 | 10,000 | 60,060 |
+| good | 200 | 18 | 22 | **25** | 29 | 33 | 44 | 110 | 2,540 | 10,580 | 257,370 |
+| never misses | 20 | 22 | 24 | **28** | 34 | 40 | 44 | 84 | 2,860 | 11,210 | 303,130 |
+| only circles | 20 | 20 | 22 | **23** | 29 | 31 | 31 | 107 | 2,630 | 10,200 | 223,180 |
+| holds a corner | 20 | 4 | 4 | **5** | 5 | 5 | 6 | 6 | 3,130 | 13,320 | 9,490 |
+| only melee | 20 | 6 | 7 | **10** | 17 | 20 | 21 | 86 | 1,280 | 4,660 | 19,710 |
+| only Second Wind | 20 | 13 | 14 | **15** | 16 | 16 | 18 | 141 | 2,850 | 4,740 | 38,850 |
 
-82% of the runs of a beginner end on tides 4 to 7, 79% of the runs of a decent player end on tides 10 to 15, 79% of the runs of a very good one get past tide 20. No run got to tide 60.
+87% of the runs of a beginner end on tides 4 to 7, 71% of the runs of a decent player end on tides 10 to 15, 80% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
 
 The last five are ways of playing that somebody might find and stick to, with a tenth of the seeds. *Minutes* and the three columns of scrip are medians. Scrip by a tide is all earned until it starts, the 500 at the start with it, in the runs that got that far. A dash means that none did.
@@ -58,9 +58,25 @@ The left columns are `tools/pilot.mjs --honest` on seeds 1 to 16 of `main` at 85
 - **What is left open:** whether people do better, or whether the real rooms are tighter than the ones here. Only people who play can tell, so no number of the rules was changed for the pilot.
 - **What was tried:** a gentler crowd, 7 + 1.5 *n* up at once instead of 6 + 2 *n* (16 instead of 18 on tide 6, 20 instead of 24 on tide 9). On 0f364a6 the same sixteen seeds ended on tide 9.2 on average and not on 8.7, both with a median of 9. That is no more than chance (p = 0.45), so the number of the design stays.
 
+## The first five tides, with both sets of motion
+
+The game that people play uses motion that is not in this repository, and with it the pilot of 25 December (9db8c00) met its first deadly blow on tides 4 to 6 instead of 8 to 9. Most of that is how the pilot aims. It holds a fixed height for each gait, and with the uploaded motion a ray at that height met nobody in 536 of 758 looks at walkers, because their heads hang lower. A ray at the head itself met one in all 758.
+
+So the runs below were made with a copy of the pilot that looks up where the head is, and with a beginner made from it: aims at the chest, is off by up to 0.05 instead of 0.014 radians, needs 0.6 seconds for everybody new, and pulls the trigger less than half as fast. Seeds 1 to 16, honest, on 327430a, before anything was changed, free / uploaded:
+
+| | Alive after tide 5 | Median end | Damage on tides 1 to 5, mean |
+| --- | ---: | ---: | --- |
+| aims well | 14 / 15 of 16 | tide 9 / 8 | 0 0 2 19 12 / 0 0 2 28 7 |
+| beginner | 15 / 15 of 16 | tide 8 / 7.5 | 0 0 0 23 21 / 0 0 0 23 5 |
+
+- **The first five tides are as fair with one set as with the other**, so nothing was made gentler.
+- **They were slow.** From the end of a tide to the next kill it took 21 to 29 seconds on tides 1 to 5, in the median of 16 runs: slack water, and then the way in. So slack water is shorter after the first tides, 7 seconds after tide 1 and 12 again from tide 6, and a run starts with windows that are only half nailed up, so that there is something to do at once.
+- **With that, on the uploaded set:** the first kill on tides 2, 3 and 4 comes 4 and 5 seconds sooner and 1 later for the one who aims well, and 5, 3 and 4 sooner for the beginner. What is left is the way from the sea to the window. On tide 1 they nail 9 and 8 planks and not 1 and 6. Alive after tide 5 are now 16 of 16 who aim well and 14 of 16 beginners, 15 and 15 before the change (the table above). The median end is tide 7 for both, half a tide to a tide earlier, which with 16 runs can be chance.
+- The copy of the pilot is not in the repository. The aim is part of `src/core/pilot.ts`, and the change was sent to those who own it.
+
 ## How far to trust it
 
-- The numbers of the rules are still those of `docs/DESIGN.md`. None had to change to get here.
+- The numbers of the rules are still those of `docs/DESIGN.md`, but for the slack water after tides 1 to 5, see above.
 - The guns were copied from `src/weapons/table.ts`, breath, healing and Second Wind from `src/player/tune.ts`, the drowned from `src/zombies/tuning.ts`, their blows from `public/zombies/clips.json`, and how they rise, walk up, stare, stagger and fall from `src/zombies/sim.ts`, all as on `main` at 855f64b (25 December 2026). When those parts change, copy it again and run it again. A walker takes as long from the water to the window as one measured in the browser: 14 seconds in the middle.
 - Left out of the guns: spread and recoil. Whether a shot hits is decided by the skill of the simulated player and the distance, so a precise gun has no advantage over a wild one beyond its range. Left out of the drowned: they do not slow down in a turn, behind each other or before they stop, do not spread out to come abreast, never lose their legs, and all blows of one gait take the same time.
 - How well a simulated player sees, aims and moves is a guess, and the guesses were set so that the three players land where they should with the numbers of the design. So the table does not prove that people will do as well. It shows what a change does to all of them, what they can afford and when, and that no way of playing goes on forever.

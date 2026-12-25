@@ -2,8 +2,8 @@
 import type { Gait, PerkId, PickupId, SpecialTide, WeaponId } from '../contract.ts'
 
 export const TIDE = {
-  /** Seconds before the first tide, and of slack water between two. */
-  first: 6, slack: 12,
+  /** Seconds before the first tide, and of slack water after tide n: short while there is little to buy and nobody was hurt yet. */
+  first: 6, slack: (n: number) => Math.min(6 + n, 12),
   /** How many drowned come in on tide n. */
   count: (n: number) => Math.min(6 + 4 * n + Math.floor((n * n) / 6), 90),
   /** 90 + 55 a tide up to the ninth, then 9% more each. */
@@ -71,6 +71,9 @@ export const DIRECTOR = {
   /** Seconds in which a player who is getting up again may count as not alive. */
   getUp: 10,
 }
+
+/** Planks on the windows when a run starts, one window after the other: the last shift left before it was done. */
+export const LEFT = [3, 4, 2, 5, 3, 4]
 
 export const SCRIP = {
   start: 500,

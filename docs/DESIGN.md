@@ -25,7 +25,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 
 - Player: 100 health, back to full 4 s after the last hit. A hit takes 34 at first. Walk 4.2 m/s, sprint 6.4 m/s for 4 s.
 - Tide *n* has `min(6 + 4n + floor(n² / 6), 90)` drowned, at most 24 up at once.
-- Health `90 + 55(n - 1)` to tide 9, then 9% more each tide. Slack water is 12 s.
+- Health `90 + 55(n - 1)` to tide 9, then 9% more each tide. Slack water is 7 s after the first tide and a second more after each, up to 12.
 - Gaits: all walk on tides 1 and 2; runners from 3; from 6 most run; sprinters from 9. Losing both legs makes a crawler.
 - Scrip: 10 a hit, 50 more for a kill, 40 more for the head, 70 more for a melee kill, 10 a board (at most 60 a tide). Start with 500.
 - Doors 750 to 1500. Wall weapons 500 to 1800, ammo at half. Salvage crane 900. Tins 1500 to 3000.
