@@ -9,6 +9,7 @@ import { createDebris } from './debris.ts'
 import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createMarks } from './marks.ts'
+import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 
@@ -64,6 +65,8 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
  *  rust red. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
 export const SHOT = { decay: 1.2, flat: 0.3, often: 180, quick: 0.45, slow: 16, small: 0.42 }
 const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
+/** Seconds that the picture stands still for the kill that makes a moment: a head shot, or one that is torn apart nearer than `near` metres. */
+export const BIG = { head: 0.1, torn: 0.09, near: 2.5 }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -82,8 +85,8 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low')
-  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), killed = { big: 0, at: -9 }
+  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -195,6 +198,8 @@ export function createFx(ctx: Ctx): CoreFx {
     on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
     on('zombie:hit', e => bleed(e.point, e.dir, e.part, e.lethal))
     on('zombie:die', e => {
+      if (killed.at !== ctx.now) { killed.at = ctx.now; killed.big = 0 }
+      killed.big = Math.max(killed.big, e.by === 'gun' && e.part === 'head' ? BIG.head : e.by === 'blast' || (e.by === 'gun' && e.gibbed && e.point.distanceTo(ctx.player.eye(a)) < BIG.near) ? BIG.torn : 0)
       if (e.by === 'gun') freeze(e.part === 'head' ? 0.05 : 0.034); else if (e.by === 'melee') freeze(0.06); else if (e.by === 'blast') freeze(0.045)
       const gore = ctx.settings.gore
       if (gore && e.gibbed) {
@@ -226,7 +231,9 @@ export function createFx(ctx: Ctx): CoreFx {
     on('pickup:take', e => { if (e.pickup === 'deadcalm') look.wash.set(0.65, 0.95, 1.1, 0.8) })
     on('perk', e => { if (e.owned) look.wash.set(1.2, 0.85, 0.35, 0.28) })
     on('tide:start', e => { tide = e.tide })
-    on('tide:clear', () => { hold = 0.32; slow = 0.25 })
+    // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
+    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) began = ctx.now })
+    on('tide:clear', () => { if (ctx.settings.cinematic) moments.start('last') })
     on('run:over', () => { over = true })
     on('screen', e => { playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
@@ -258,11 +265,12 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
+      moments.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
-      fog.reset(); frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; fx.timeScale = 1
+      fog.reset(); frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; pull = fx.timeScale = 1
       dice.seed(99)
     },
     step(dt) {
@@ -289,16 +297,23 @@ export function createFx(ctx: Ctx): CoreFx {
     frame(dt, alpha) {
       real += dt
       const t = Math.max(0, ctx.now - STEP + alpha * STEP)
-      particles.time.value = marks.time.value = t
       // Between two steps a new particle is not born yet. It must be there on the frame of the click.
-      if (playing) particles.time.value = marks.time.value = ctx.now
+      // In slow motion there are few steps, so there it also gets the time that has gone by since the last one.
+      const shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : t
+      particles.time.value = marks.time.value = shown
       debris.frame(alpha)
-      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = ctx.now - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
+      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = (playing ? shown : ctx.now) - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
       // What burns on the floor keeps the lamp of the explosion on.
       if (flames > 0) { const l = lamps[1]!, k = Math.min(1, flames) * (13 + 2 * Math.sin(real * 11) * Math.sin(real * 6.7)); if (l.intensity < k) { l.intensity = k; l.position.copy(flame).y += 0.45 } }
 
       // Slow motion belongs to real time, or it would slow itself down.
-      if (!ctx.settings.cinematic) { hold = 0; fx.timeScale = 1 } else if (hold > 0) { hold -= dt; fx.timeScale = slow } else fx.timeScale = over ? Math.max(0.3, fx.timeScale - dt * 2) : Math.min(1, fx.timeScale + dt * 2.2)
+      if (playing) moments.frame(dt)
+      if (!ctx.settings.cinematic) { moments.stop(); hold = 0; pull = fx.timeScale = 1 } else {
+        if (hold > 0) { hold -= dt; pull = slow } else pull = over ? Math.max(0.3, pull - dt * 2) : Math.min(1, pull + dt * 2.2)
+        fx.timeScale = Math.min(pull, moments.scale)
+        if (began === killed.at && killed.big > 0) fx.hitStop(killed.big)
+      }
+      began = -8
 
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))

@@ -193,6 +193,31 @@ async function screens() {
   await page.close()
 }
 
+/** Slow motion and frozen frames change when a step is taken, and nothing in it: the pilot plays the same seed with them and without, frame by frame. */
+async function sameRun() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  watch(page, bad); await guard(page, bad)
+  await page.goto(url + '?check=blind'); await at(page, 'menu')
+  const [on, off] = await page.evaluate(() => {
+    const s = __shift, c = s.ctx, step = c.rules.step; let sum = [], steps = 0
+    s.hold(); c.settings.quality = 'high'
+    const all = () => [c.now, c.player.health, c.player.yaw, c.player.pitch, ...c.player.position.toArray(), c.rules.scrip, c.rules.tide, c.rules.left, c.weapons.slots[c.weapons.active]?.mag, ...c.zombies.list.flatMap(z => [z.id, z.state, z.position.x, z.position.z])]
+    c.rules.step = dt => { step.call(c.rules, dt); if (++steps % 120 === 0) sum.push(all()) }
+    // Rules is stingy with them, so here every kill is one.
+    c.bus.on('zombie:die', e => c.bus.emit('moment', { kind: 'multi', at: e.point, id: e.id, safe: false }))
+    const play = cinematic => {
+      c.settings.cinematic = cinematic; sum = []; steps = 0
+      s.start(41); s.pilot(true, { help: true, seed: 7 }); s.run(30)
+      let frames = 0, slow = 0; while (steps < 5400 && frames < 9000 && s.screen() === 'play') { s.frame(1 / 60, false); frames++; if (c.fx.timeScale < 0.5) slow++ }
+      s.pilot(false); return { sum, steps, frames, slow, last: c.random() }
+    }
+    return [play(true), play(false)]
+  })
+  assert.ok(on.slow > 60 && off.slow === 0, `slow motion in ${on.slow} pictures with moments, and in ${off.slow} without`); assert.ok(on.frames > off.frames)
+  assert.equal(on.steps, 5400); assert.deepEqual(on.sum, off.sum); assert.equal(on.last, off.last)
+  await page.close(); console.log(`ok  plays the same run with moments and without (${on.sum.at(-1)[7]} scrip, ${on.frames - off.frames} pictures more)`)
+}
+
 /** The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere. */
 async function framed() {
   const outer = await browser.newPage({ viewport: { width: 320, height: 180 } })
@@ -221,7 +246,7 @@ async function refused() {
 // Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
 // never hides the other.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens), turns(refused, wholeRun, hits, framed)])
+await Promise.all([turns(screens), turns(refused, wholeRun, sameRun, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')

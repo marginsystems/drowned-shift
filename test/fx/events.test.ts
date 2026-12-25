@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { createFx, SHOT } from '../../src/fx/index.ts'
+import { BIG, createFx, SHOT } from '../../src/fx/index.ts'
+import { MOMENTS } from '../../src/fx/moments.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
 
@@ -14,7 +15,7 @@ describe('what answers an event', () => {
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, at, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -59,11 +60,33 @@ describe('what answers an event', () => {
   it('slows down for the end of a tide, Second Wind and the end of a run, but not for who turned that off, and hit stop stays', async () => {
     const r = await room(), least = (tell: () => void) => { r.fx.reset(); tell(); let low = 1; for (let i = 0; i < 60; i++) { r.fx.frame(STEP, 1); low = Math.min(low, r.fx.timeScale) } return low }
     const all = [() => r.bus.emit('tide:clear', { tide: 1, slack: 7 }), () => r.bus.emit('player:down', { revives: true }), () => r.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 })]
-    r.settings.cinematic = true; for (const tell of all) expect(least(tell)).toBeLessThan(0.4)
+    r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.settings.cinematic = true; for (const tell of all) expect(least(tell)).toBeLessThan(0.4)
     r.settings.cinematic = false; for (const tell of all) expect(least(tell)).toBe(1)
     r.fx.takeStop(); r.fx.hitStop(0.04); expect(r.fx.takeStop()).toBe(0.04); expect(r.fx.shot).toBeNull()
     // Turned off in the middle of it, it ends with the next frame.
-    r.settings.cinematic = true; r.fx.reset(); all[0]!(); r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBeLessThan(0.4); r.settings.cinematic = false; r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+    r.settings.cinematic = true; r.fx.reset(); all[0]!(); for (let i = 0; i < 12; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBeLessThan(0.4); r.settings.cinematic = false; r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+  })
+  it('slows down for a moment, stands still longer for the biggest kills only, and waits in the pause', async () => {
+    const r = await room(), die = { id: 4, point: at(0, 1.6, -6), dir: at(0, 0, -1), weapon: 'lever', part: 'head', by: 'gun', gibbed: false } as const, moment = { kind: 'combo', at: die.point, id: 4, safe: false } as const
+    const stops = (kill: object, first = true, on = true) => { r.settings.cinematic = on; r.fx.reset(); r.run(1); r.fx.takeStop(); if (first) r.bus.emit('zombie:die', { ...die, ...kill }); r.bus.emit('moment', moment); if (!first) r.bus.emit('zombie:die', { ...die, ...kill }); r.fx.frame(STEP, 1); return r.fx.takeStop() }
+    r.bus.emit('screen', { screen: 'play', from: 'menu' })
+    for (const first of [true, false]) { expect(stops({}, first)).toBe(BIG.head); expect(stops({ part: 'torso' }, first)).toBeLessThan(0.05); expect(stops({}, first, false)).toBeLessThan(0.06) }
+    const torn = { part: 'torso', gibbed: true, weapon: 'pump' }; expect(stops({ ...torn, point: at(0, 1.4, -1.5) })).toBe(BIG.torn); expect(stops(torn)).toBeLessThan(0.05); expect(stops({ part: 'torso', by: 'blast' })).toBe(BIG.torn)
+    // Two in one step: the bigger one counts, whichever comes last.
+    r.settings.cinematic = true; r.fx.reset(); r.run(1); r.fx.takeStop(); r.bus.emit('zombie:die', die); r.bus.emit('zombie:die', { ...die, id: 5, part: 'leg' }); r.bus.emit('moment', { ...moment, kind: 'multi' }); r.fx.frame(STEP, 1); expect(r.fx.takeStop()).toBe(BIG.head)
+    for (let i = 0; i < 12; i++) r.fx.frame(STEP, 1)
+    const low = r.fx.timeScale; expect(low).toBeCloseTo(MOMENTS.multi.to)
+    r.bus.emit('screen', { screen: 'pause', from: 'play' }); for (let i = 0; i < 300; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(low)
+    r.bus.emit('screen', { screen: 'play', from: 'pause' }); for (let i = 0; i < 90; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+    // The end of the tide comes with its own moment, and only when there was none.
+    r.bus.emit('tide:clear', { tide: 3, slack: 9 }); r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+  })
+  it('moves what flies between two steps in slow motion', async () => {
+    const r = await room(); r.settings.cinematic = true; r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.fx.reset(); r.run(1)
+    const steps = (n: number) => { const out: number[] = []; for (let i = 0; i <= n; i++) { r.fx.frame(STEP, i / n); out.push(r.time()) } return out }
+    const still = steps(4); expect(new Set(still).size).toBe(1) // at full speed there is a step for every picture
+    r.bus.emit('moment', { kind: 'multi', at: at(0, 1, -5), safe: false }); for (let i = 0; i < 12; i++) r.fx.frame(STEP, 0)
+    const slow = steps(4); for (let i = 1; i < slow.length; i++) expect(slow[i]! - slow[i - 1]!).toBeCloseTo(STEP / 4)
   })
   it('lights smoke and dust by the room, half a second after the player has come in', async () => {
     const r = await room(), look = (zone: string) => { r.at.zone = zone; r.run(0.5); const { r: red, g, b } = r.smoke; return { bright: red * 0.27 + g * 0.6 + b * 0.13, warm: red / b } }
