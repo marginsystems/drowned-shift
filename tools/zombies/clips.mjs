@@ -53,7 +53,7 @@ const clips = [
   await keyed('crawl', 'crawl', { loop: true, speed: 0.9, lie: true }),
   await keyed('rise', 'zombie-rise', { stand: false }), await keyed('climb', 'ledge-climb-up', { from: 1.0, lie: true }), 
   await keyed('swipe', 'zombie-scratch'), await keyed('hook', 'melee-hook'), await keyed('slam', 'two-handed-overhead-slam'), await keyed('scream', 'zombie-yell'),
-  await keyed('hit_chest', 'hit-chest'), await keyed('hit_head', 'hit-head'), await keyed('knock', 'hit-knockback'),
+  await keyed('hit_chest', 'hit-chest'), await keyed('hit_head', 'hit-head'),
   await keyed('die_a', 'death-a'), await keyed('die_b', 'death-b'), await keyed('die_c', 'death-c'), await keyed('die_d', 'death-d'),
   await keyed('up_back', 'laytoidle', { lie: true }), await keyed('up_front', 'death-a', { back: true, lie: true }),
 ]
@@ -61,7 +61,7 @@ const clips = [
 const swipe = { clip: 'swipe', hit: 0.3, end: 1.15 }, slam = { clip: 'slam', hit: 0.82, end: 1.45 }, hook = { clip: 'hook', hit: 0.2, end: 0.46 }
 const cast = {
   idle: ['idle', 'sway'], walk: ['walk_reach', 'walk_drag', 'walk_drag2', 'walk_limp'], run: ['run_reach', 'run_limp'], sprint: ['sprint', 'run_low'], crawl: ['crawl'], stare: ['scream'],
-  blow: { walk: [swipe, swipe, slam], run: [swipe, slam, hook], crawl: [] }, flinch: { head: ['hit_head'], body: ['hit_chest'], knock: ['knock'] },
+  blow: { walk: [swipe, swipe, slam], run: [swipe, slam, hook], crawl: [] }, flinch: { head: ['hit_head'], body: ['hit_chest'], knock: ['hit_chest'] }, // knock: a hard push from the front. It keeps its feet: hit-knockback throws the body flat through the air.
   death: { forward: ['die_a'], backward: ['die_b', 'die_c', 'die_d'], left: ['die_a', 'die_c'], right: ['die_a', 'die_b'], head: ['die_b', 'die_d'] }, up: ['up_back', 'up_front'], climb: { up: 'climb', from: 0.62, to: 1.02 },
 }
 const { bin, table } = pack(rig, clips); table.cast = cast; writeFileSync(join(out, 'clips.bin'), bin); writeFileSync(join(out, 'clips.json'), JSON.stringify(table)); console.log('clips.bin', (bin.length / 1e6).toFixed(2), 'MB', clips.length, 'clips')
