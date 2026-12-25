@@ -40,7 +40,7 @@ export class Air {
   look() { const { windows, start } = this.ctx.world; let x = 0, z = 0; for (const w of windows) if (w.zone === start.zone) { x += w.outside.x - w.inside.x; z += w.outside.z - w.inside.z } const l = Math.hypot(x, z); if (l > .1) { this.seaward.x = x / l; this.seaward.z = z / l } }
   private set(id: string, level: number, hz: number, tau: number) {
     const l = this.lines.get(id)!, t = this.mix.now
-    if (!l.src) { const k = this.mix.bank.get(id)?.[0]; if (!k || level <= .0005) return; const s = this.mix.ac.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.connect(l.low); s.start(t, this.rand() * k.buffer.duration); l.src = s; l.base = k.gain; l.was = -1 }
+    if (!l.src) { const k = this.mix.bank.get(id)?.[0]; if (!k || level <= .0005) return; const s = this.mix.ac.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.playbackRate.value = id.startsWith('music') ? 1 : this.mix.slow; s.connect(l.low); s.start(t, this.rand() * k.buffer.duration); l.src = s; l.base = k.gain; l.was = -1 }
     const v = level * l.base; if (Math.abs(v - l.was) > .0004 + l.was * .02) { l.was = v; l.gain.gain.setTargetAtTime(v, t, tau) } if (Math.abs(hz - l.hz) > l.hz * .04) { l.hz = hz; l.low.frequency.setTargetAtTime(hz, t, tau) }
   }
   /** Lamps go down with the water coming up. */
@@ -61,7 +61,7 @@ export class Air {
       let [v, hz] = here[id]; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain' || id === 'roof') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp; else if (id !== 'boiler' && id !== 'frost') { hz *= 1 - .65 * this.fog; v *= 1 - .3 * this.fog }
       this.set(id, v * open, hz, id === 'lamps' ? .05 : .4)
     }
-    if (this.lines.get('lamps')!.src) this.lines.get('lamps')!.src!.playbackRate.setTargetAtTime(.72 + .28 * this.lamp, mix.now, .08)
+    if (this.lines.get('lamps')!.src) this.lines.get('lamps')!.src!.playbackRate.setTargetAtTime((.72 + .28 * this.lamp) * mix.slow, mix.now, .08)
     const d = this.danger, s = (a: number, b: number) => { const u = clamp((d - a) / (b - a), 0, 1); return u * u * (3 - 2 * u) }, quiet = (1 - .9 * this.hush) * (1 - .85 * o.still)
     // Slack water has no music, only the building. The menu keeps the note under it. With one of them left all of it stops but the strain.
     const on = o.playing && o.tide ? quiet : 0, most = o.alone ? 0 : on, c = this.climb, rise = (a: number, b: number) => { const u = clamp((c - a) / (b - a), 0, 1); return u * u * (3 - 2 * u) }, slow = o.playing ? .9 : .8
@@ -74,6 +74,8 @@ export class Air {
     if (due('groan', 13, 38) && o.room !== 'cold' && o.room !== 'slip') mix.play('groan', this.near(8, 18, 4), o.tide ? 2 : 0); if (due('thunder', 45, 110)) mix.play('thunder', this.out(90), 0, 1, 0, o.room === 'slip' ? 2200 : 500)
     if (o.playing && due('swash', o.tide ? 5 : 16, o.tide ? 12 : 30)) mix.play('swash', this.out(o.room === 'slip' ? 9 : 14), o.tide ? 3 : 0, 1, 0, o.room === 'slip' ? 9000 : 1100)
   }
+  /** Slow motion, see Mixer.tape(): the sea and the wind go with it, the music does not. */
+  tape(k: number, tau: number) { for (const id of BEDS) this.lines.get(id)!.src?.playbackRate.setTargetAtTime(id === 'lamps' ? (.72 + .28 * this.lamp) * k : k, this.mix.now, tau) }
   /** Stops the loops, for the end of the page's life or a test. */
   stop() { for (const l of this.lines.values()) { l.src?.stop(); l.src = null } }
 }

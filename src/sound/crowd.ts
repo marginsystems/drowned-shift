@@ -15,7 +15,7 @@ const REACH = 24, OPEN = 21000
 interface Body {
   gain: GainNode; mouth: BiquadFilterNode; back: BiquadFilterNode; low: BiquadFilterNode; pan: PannerNode; send: GainNode; air: GainNode
   id: number; view: ZombieView | null; free: number; breath: AudioBufferSourceNode | null
-  says: AudioBufferSourceNode | null; says0: GainNode; says1: GainNode; flip: boolean; until: number; mood: number; feet: GainNode[]; foot: number; puffs: GainNode[]; ends: (AudioBufferSourceNode | null)[]; beat: number; ran: number; last: number
+  says: AudioBufferSourceNode | null; says0: GainNode; says1: GainNode; flip: boolean; until: number; mood: number; feet: GainNode[]; foot: number; puffs: GainNode[]; ends: (AudioBufferSourceNode | null)[]; tones: number[]; beat: number; ran: number; last: number
   pitch: number; cover: number; next: number; x: number; y: number; z: number; set: Record<string, number>
 }
 /** What one may interrupt in another: a scream is not cut off by a mutter. */
@@ -51,7 +51,7 @@ export class Crowd {
     mouth.type = 'peaking'; mouth.Q.value = 1.4; mouth.gain.value = 5; back.type = 'peaking'; back.frequency.value = 1050; back.Q.value = .8; back.gain.value = 0; low.type = 'lowpass'; low.Q.value = .4; low.frequency.value = OPEN
     pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1.5; pan.rolloffFactor = 1.05; pan.maxDistance = 200
     air.connect(mouth); says0.connect(mouth); says1.connect(mouth); for (const p of puffs) p.connect(mouth); mouth.connect(gain); for (const f of feet) f.connect(gain); gain.connect(back).connect(low).connect(pan).connect(this.mix.bus.dead); low.connect(send).connect(this.mix.room)
-    return { gain, mouth, back, low, pan, send, air, id: -1, view: null, free: 0, breath: null, says: null, says0, says1, flip: false, until: 0, mood: -1, feet, foot: 0, puffs, ends: [null, null, null, null], beat: 0, ran: -9, last: 0, pitch: 1, cover: 0, next: 0, x: 0, y: 0, z: 0, set: {} }
+    return { gain, mouth, back, low, pan, send, air, id: -1, view: null, free: 0, breath: null, says: null, says0, says1, flip: false, until: 0, mood: -1, feet, foot: 0, puffs, ends: [null, null, null, null], tones: [1, 1, 1, 1, 1], beat: 0, ran: -9, last: 0, pitch: 1, cover: 0, next: 0, x: 0, y: 0, z: 0, set: {} }
   }
   /** Each one has its own throat for as long as it lives: k picks a side of it, 0..1 comes back. */
   static own(id: number, k: number) { let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); return ((h ^ (h >>> 13)) >>> 0) / 4294967296 }
@@ -72,6 +72,13 @@ export class Crowd {
     // Its last steps and breaths go with it, or they would end where the next one stands.
     for (let i = 0; i < b.ends.length; i++) { b.ends[i]?.stop(t + over * 1.5); b.ends[i] = null }
     b.breath = null; b.says = null; b.id = -1; b.view = null; b.free = t + over * 1.6
+  }
+  /** Slow motion, see Mixer.tape(): the throats and the feet go with it. */
+  tape(k: number, was: number, tau: number) {
+    const t = this.mix.now; for (const b of this.bodies) {
+      if (b.id < 0) continue; b.breath?.playbackRate.setTargetAtTime(b.pitch * k, t, tau); for (let i = 0; i < b.ends.length; i++) b.ends[i]?.playbackRate.setTargetAtTime(b.tones[i] * k, t, tau)
+      if (b.says && b.until > t) { b.says.playbackRate.setTargetAtTime(b.tones[4] * k, t, tau); b.until = this.mix.later(t, b.until, was, k, tau) }
+    }
   }
   clear(over = .2) { for (const b of this.bodies) this.drop(b, over); this.calls.length = 0; this.danger = this.stalked = this.others = 0; this.nearest = 99 }
   private place(b: Body, v: ZombieView) { b.x = v.position.x; b.y = v.position.y + height(v.gait); b.z = v.position.z; put(b.pan, b.x, b.y, b.z) }
@@ -148,8 +155,8 @@ export class Crowd {
     // Two gains take turns, so that the old word fades while the new one starts.
     const old = b.flip ? b.says1 : b.says0, now = b.flip ? b.says0 : b.says1; b.flip = !b.flip
     old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, .012); if (b.says && b.until > t) b.says.stop(t + .08)
-    const s = this.mix.ac.createBufferSource(), pitch = own * this.mix.bend(cue); s.buffer = take.buffer; s.playbackRate.value = pitch; now.gain.cancelScheduledValues(t); now.gain.setValueAtTime(take.gain * db(more + this.mix.vary(cue)), t); s.connect(now); s.start(t)
-    b.says = s; b.until = t + take.buffer.duration / pitch; b.mood = RANK[mood]; this.mix.played++
+    const s = this.mix.ac.createBufferSource(), pitch = own * this.mix.bend(cue); s.buffer = take.buffer; s.playbackRate.value = pitch * this.mix.slow; b.tones[4] = pitch; now.gain.cancelScheduledValues(t); now.gain.setValueAtTime(take.gain * db(more + this.mix.vary(cue)), t); s.connect(now); s.start(t)
+    b.says = s; b.until = t + take.buffer.duration / (pitch * this.mix.slow); b.mood = RANK[mood]; this.mix.played++
   }
   /** One cries out, and another further off takes it up. */
   answer(id: number, at: Place) { let first = 0; for (const v of this.ctx.zombies.list) { if (v.id === id || v.state === 'dying' || v.state === 'gone' || first > 1) continue; if (Math.hypot(v.position.x - at.x, v.position.z - at.z) < 5 || this.rand() < .6) continue; this.calls.push({ t: this.mix.now + .7 + this.rand() * 1.1 + first * .6, id: v.id }); first++ } }
@@ -161,7 +168,7 @@ export class Crowd {
     if (told) for (const d of this.drags) if (d.id === id) d.told = this.mix.now
     if (told && (gait === 'run' || gait === 'sprint')) this.pant(b, id, gait, at)
     if (!b) { const p = { x: at.x, y: at.y + .1, z: at.z }; if (this.mix.distance(p) < 16) this.mix.play(name, p, this.cover.of(p) * -9, pitch); return }
-    const take = this.mix.take(name); if (!take) return; const t = this.mix.now, g = b.feet[b.foot ^= 1], s = this.mix.ac.createBufferSource(); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .003); g.gain.setValueAtTime(take.gain * db(this.mix.vary(cue) + 5 * b.last), t + .012); s.buffer = take.buffer; s.playbackRate.value = pitch * this.mix.bend(cue); s.connect(g); s.start(t + .012); b.ends[b.foot]?.stop(t + .012); b.ends[b.foot] = s; this.mix.played++
+    const take = this.mix.take(name); if (!take) return; const t = this.mix.now, g = b.feet[b.foot ^= 1], s = this.mix.ac.createBufferSource(); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .003); g.gain.setValueAtTime(take.gain * db(this.mix.vary(cue) + 5 * b.last), t + .012); s.buffer = take.buffer; s.playbackRate.value = (b.tones[b.foot] = pitch * this.mix.bend(cue)) * this.mix.slow; s.connect(g); s.start(t + .012); b.ends[b.foot]?.stop(t + .012); b.ends[b.foot] = s; this.mix.played++
   }
   /** It runs, or would if you let it. */
   runs(id: number) { const g = this.view(id)?.gait; return g === 'run' || g === 'sprint' }
@@ -175,6 +182,6 @@ export class Crowd {
     const n = b.beat++ % (gait === 'run' ? 3 : 2); b.ran = t; if (n > 1 || b.until > t) return
     // Its own lungs: two of the takes, now one and now the other.
     const pairs = list.length >> 1, take = list[(Math.floor(Crowd.own(id, 4) * pairs) + (this.rand() < .5 ? 1 : 0)) % pairs * 2 + n], g = b.puffs[n], s = this.mix.ac.createBufferSource()
-    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(take.gain * db(this.mix.vary(cue) - (n ? 4 : 0) + 3 * b.last), t); s.buffer = take.buffer; s.playbackRate.value = Crowd.pitch(id) * this.mix.bend(cue); s.connect(g); s.start(t); b.ends[2 + n]?.stop(t); b.ends[2 + n] = s; this.mix.played++
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(take.gain * db(this.mix.vary(cue) - (n ? 4 : 0) + 3 * b.last), t); s.buffer = take.buffer; s.playbackRate.value = (b.tones[2 + n] = Crowd.pitch(id) * this.mix.bend(cue)) * this.mix.slow; s.connect(g); s.start(t); b.ends[2 + n]?.stop(t); b.ends[2 + n] = s; this.mix.played++
   }
 }

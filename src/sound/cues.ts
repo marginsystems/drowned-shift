@@ -9,6 +9,7 @@ import * as music from './make/music.ts'
 import * as place from './make/place.ts'
 import { answer, gunTail, ROOM_IDS } from './make/rooms.ts'
 import * as self from './make/self.ts'
+import * as slow from './make/slow.ts'
 import * as things from './make/things.ts'
 
 export type BusId = 'gun' | 'mark' | 'dead' | 'world' | 'place' | 'music' | 'self'
@@ -99,6 +100,9 @@ cue('sea', 'place', -34, d => place.sea(d), { ...loop, rate: 24000 }); cue('wind
 cue('music.under', 'music', -36, d => music.under(d), { ...loop, rate: 8000 }); cue('music.near', 'music', -33, d => music.near(d), { ...loop, rate: 12000 }); cue('music.tread', 'music', -29, d => music.tread(d), { ...loop, rate: 8000 }); cue('music.thin', 'music', -38, d => music.thin(d), { ...loop, rate: 16000 })
 cue('music.climb', 'music', -34.5, d => music.climb(d, 1.35), { ...loop, rate: 8000 }); cue('music.quick', 'music', -33, d => music.climb(d, .72), { ...loop, rate: 8000 }); cue('music.strain', 'music', -37, d => music.strain(d), { ...loop, rate: 8000 })
 cue('motif.rising', 'music', -20, d => music.rising(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 }); cue('motif.over', 'music', -18, d => music.over(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 })
+// ---- slow motion, see slowmo.ts
+cue('slow.shot', 'self', -17, d => slow.shot(d), { n: 3, max: 1, bend: .04, vary: 1, room: .25 }); cue('slow.water', 'self', -31, d => slow.water(d), { ...loop, max: 1, rate: 12000, room: 0 }); cue('slow.back', 'self', -28, d => slow.back(d), { n: 2, max: 1, room: .1 })
+
 for (const r of ROOM_IDS) cue(`room.${r}`, 'world', -18, d => answer(d, r), { ...loop, n: 1 })
 
 export const CUES: Readonly<Record<string, Cue>> = cues
