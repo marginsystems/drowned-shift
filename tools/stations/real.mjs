@@ -77,6 +77,9 @@ for (const [name, far] of Object.entries({ ironbelly: [9.9, 0.8], quickhands: [8
 for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
 more('pickups', 'start', [-2, 0, 1.65, 0.6], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.8 - 1.2)); s.run(1) })
 more('pickups-near', 'start', [-1.1, 0, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.45 - 0.68, -0.2)); s.run(1) })
+// The end of one, from seven seconds before it, and the gesture of taking it, moment by moment.
+for (const [i, t] of [0.5, 3.5, 5.2, 6.6].entries()) more(`pickup-end-${i + 1}`, 'start', [-1.1, 0, 1.65, 0.8], new Function('s', `['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.45 - 0.68, -0.2, 7)); s.run(${t})`))
+for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [i, t] of [0.01, 0.07, 0.14, 0.21, 0.28, 0.4].entries()) more(`take-${kind}-${i + 1}`, 'start', [-1.1, 0, 1.65, 1.1], new Function('s', `s.drop(900, '${kind}', 0, 0.2); s.run(1); s.take(900, '${kind}'); s.run(${t})`))
 more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
@@ -145,7 +148,8 @@ async function work() {
         },
         // Until it has that plank off.
         gone: id => { const n = r.boards.get(id); for (let k = 0; k < 300 && r.boards.get(id) === n; k++) { put(); g.run(1 / 60, 60) } if (r.boards.get(id) === n) throw new Error(`the plank at ${id} stays`) },
-        drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
+        drop: (n, pickup, x, z = -2.6, seconds = 30) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds }) },
+        take: (n, pickup) => c.bus.emit('pickup:take', { id: n, pickup, at: at.clone() }),
       }
       // The player stands where the eye is, so that what follows them is right.
       function put() { const q = c.player.position; q.set(at.x + f.x * out - f.z * side, at.y, at.z + f.z * out + f.x * side); const dx = at.x - q.x, dz = at.z - q.z; c.player.yaw = Math.atan2(-dx, -dz); if ('pitch' in c.player) c.player.pitch = Math.atan2(look - eye, Math.hypot(dx, dz)); if (c.player.velocity) c.player.velocity.set(0, 0, 0) }
