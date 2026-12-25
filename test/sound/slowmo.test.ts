@@ -41,6 +41,23 @@ describe('into slow motion and out again', () => {
     expect(sea.filter((x, i) => Math.abs(x.playbackRate.value / was[i] - DEEP) < .01).length).toBeGreaterThan(2); expect(sea.filter((x, i) => x.playbackRate.value === was[i]).length).toBeGreaterThan(0)
   })
   it('is open again before full speed is back', () => { run(.5); run(.8, .3); for (let k = .3; k < .96; k += .035) frame(k); expect(desk.mixer!.slow).toBe(1); expect(dim()).toBeGreaterThan(9000); expect(said('slow.back')).toBe(1); run(.2); expect(dim()).toBeGreaterThan(18000) })
+  /** Down, a second there, and back in so many seconds. How long before full speed the world has its pitch again. */
+  const early = (back: number, fps: number, curve: (x: number) => number, breaks = 2) => {
+    ctx.bus.emit('run:start', { seed: 1 }); run(.5); let t = 0; const dt = 1 / fps, now = (scale: number) => { card.currentTime += dt; ctx.now += dt * scale; ctx.fx.timeScale = scale; desk.step(dt); desk.frame(dt, 0) }
+    for (; t < 1; t += dt) now(1 - .75 * Math.min(1, t / .1)); expect(desk.mixer!.slow).toBe(DEEP); for (t = 0; t < back * 1.2; t += dt) { const x = t / back; now(x < breaks ? .25 + .75 * curve(Math.min(1, x)) : 1); if (desk.mixer!.slow === 1) return back - t } return -1
+  }, smooth = (x: number) => x * x * (3 - 2 * x)
+  it('opens just before full speed, however long the way back is', () => {
+    for (const fps of [30, 60, 144]) for (const back of [.35, .55, 1, 1.6]) { const s = early(back, fps, smooth), name = `${back} s at ${fps}`; expect(s, name).toBeGreaterThan(.18); expect(s, name).toBeLessThan(.4) }
+    for (const back of [.35, 1.6]) { const s = early(back, 60, x => x); expect(s, 'a straight line').toBeGreaterThan(.03); expect(s).toBeLessThan(.6) }
+  })
+  it('does not open on the way down, however small the steps are, and goes in and comes out once', () => {
+    for (const fps of [24, 30, 60, 100, 144, 240]) for (const down of [.1, .4]) {
+      ctx.bus.emit('run:start', { seed: 1 }); run(.5); heard = []; const dt = 1 / fps, went: number[] = [], m = desk.mixer!, tape = m.tape.bind(m); m.tape = (k, tau) => { went.push(k); tape(k, tau) }
+      for (let t = 0; t < 2.5; t += dt) { const scale = t < 1 ? 1 - .75 * smooth(Math.min(1, t / down)) : .25 + .75 * smooth(Math.min(1, t - 1)); card.currentTime += dt; ctx.now += dt * scale; ctx.fx.timeScale = scale; desk.step(dt); desk.frame(dt, 0) }
+      m.tape = tape; expect(went, `${fps} pictures a second, ${down} s`).toEqual([DEEP, 1]); expect(said('slow.back')).toBe(1)
+    }
+  })
+  it('opens at once when a long one is broken off', () => { const s = early(1.6, 60, smooth, .25); expect(1.6 - s).toBeLessThan(.4 + 2 * F); expect(1.6 - s).toBeGreaterThan(.4 - F) })
   it('what is yours keeps its pitch: the heart, the hit, the music', () => { run(.5); run(.3, .3); for (const n of ['heart', 'slow.shot', 'motif.rising']) expect(desk.mixer!.play(n)!.src!.playbackRate.value, n).toBeGreaterThan(.9); expect(desk.mixer!.play('buoy', v(0, 0, -4))!.src!.playbackRate.value).toBeLessThan(.7) })
   it('leaves a heart and water, for as long as it lasts', () => { run(.5); run(2, .3); expect(said('heart')).toBeGreaterThanOrEqual(2); expect(said('slow.water')).toBe(1); heard = []; run(3); expect(said('heart') + said('slow.water')).toBe(0) })
   it('goes in again when it slows down while it still opens', () => { run(.5); run(.5, .3); for (const k of [.4, .5, .6]) frame(k); expect(desk.mixer!.slow).toBe(1); for (const k of [.5, .4, .3]) frame(k); expect(desk.mixer!.slow).toBe(DEEP) })

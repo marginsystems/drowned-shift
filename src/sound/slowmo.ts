@@ -16,6 +16,10 @@ export const TIMES = { in: .035, out: .08, open: .3, hole: .13, wait: .25 } as c
 const BACK = [['place', 9], ['world', 5], ['gun', 4], ['mark', 4], ['dead', 2]] as const
 /** The time scale has turned round when it has moved this far the other way. */
 const TURN = .04
+/** So near to full speed the ear is open, whatever the way back looks like. */
+const NEAR = .9
+/** Seconds until full speed, when a part d of the way back has taken t. fx goes x * x * (3 - 2 * x); this asks which x that was. */
+const rest = (d: number, t: number) => t * (1 / Math.max(1e-3, .5 - Math.sin(Math.asin(1 - 2 * Math.min(1, d)) / 3)) - 1)
 
 export class SlowMotion {
   /** The world is slow. */
@@ -24,6 +28,8 @@ export class SlowMotion {
   shut = 0
   /** Lowest time scale while it is slow, highest while it is not. */
   private edge = 1
+  /** Seconds since the time scale was last at that lowest. */
+  private rising = 0
   /** The time scale of the frame before. */
   private before = 1
   /** Seconds in which a moment may still be shown. fresh: it came with the steps of this very frame. */
@@ -42,7 +48,11 @@ export class SlowMotion {
    *  is left on its bus are the sounds that tell of a tide. The slow motion there is the one for its end, so they keep their level. */
   frame(dt: number, now: number, scale: number, fights: boolean, tide: boolean) {
     const stands = now === this.was; this.was = now
-    if (this.deep) { this.edge = Math.min(this.edge, scale); if (scale > this.edge + TURN || scale >= 1) { this.open(fights); this.edge = scale } }
+    if (this.deep) {
+      if (scale <= this.edge + .002) { this.edge = Math.min(this.edge, scale); this.rising = 0 } else this.rising += dt
+      // A shot from outside comes back slowly. The ear opens with the end of the way, not at its beginning.
+      if (scale >= 1 || scale > this.edge + TURN && (scale >= NEAR || rest((scale - this.edge) / (1 - this.edge), this.rising) <= TIMES.open)) { this.open(fights); this.edge = scale }
+    }
     else { this.edge = Math.max(this.edge, scale); if (scale < this.edge - TURN) { this.close(); this.edge = scale } }
     if (this.waits > 0) this.hit(dt, stands, scale < this.before)
     this.before = scale
@@ -62,7 +72,7 @@ export class SlowMotion {
     if (this.deep && stands && this.held < TIMES.hole) { if (!this.held) { gain.cancelScheduledValues(t); gain.setTargetAtTime(0, t, .002) } this.held += dt; return }
     if (this.deep || this.held) { gain.cancelScheduledValues(t); gain.setTargetAtTime(1, t, .003); this.mix.play('slow.shot'); this.waits = this.held = 0 } else this.waits -= dt
   }
-  private close() { this.deep = true; this.again = 0; this.turn(DEEP, TIMES.in) }
+  private close() { this.deep = true; this.again = this.rising = 0; this.turn(DEEP, TIMES.in) }
   private open(heard: boolean) { if (!this.deep) return; this.deep = false; this.turn(1, TIMES.out); this.dry(); if (heard) this.mix.play('slow.back') }
   private dry() { if (this.water?.name === 'slow.water') this.mix.stop(this.water, .4); this.water = null }
   private turn(k: number, tau: number) { const was = this.mix.slow; this.mix.tape(k, tau); this.crowd.tape(k, was, tau); this.air.tape(k, tau) }
