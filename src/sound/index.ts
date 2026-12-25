@@ -37,14 +37,14 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
   let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, screen: Screen = 'loading', sleep = 0
   let volume = 1, music = 1, muted = false, told = false
-  let left = -1, tide = false, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', over = 0
+  let left = -1, tide = false, total = 1, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', over = 0
   const ear = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), spot: Place = { x: 0, y: 0, z: 0 }
 
   // ------------------------------------------------------------ the sound card
   function wake() {
     if (!mix) {
       let card = options.card; if (!card) { if (!page || !window.AudioContext) return; card = new AudioContext({ latencyHint: 'interactive' }) }
-      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand)
+      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand); tide = ctx.rules.phase === 'rising'
       if (!told) { volume = ctx.settings.volume; music = ctx.settings.music; muted = ctx.settings.muted } loudness(0); gate()
     }
     run()
@@ -132,6 +132,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
   const crane = new Crane(ctx, there, (s, over) => mix?.stop(s, over))
   ctx.bus.on('buy', e => { if (e.kind === 'crate') crane.pay(e.cost) }); on('crate', e => crane.event(e))
+  /** How far this tide has come, 0..1: by those that are dead already, and more in later tides. */
+  const climb = () => tide ? clamp(1 - (ctx.rules.left - 1) / (total = Math.max(total, ctx.rules.left)), 0, 1) * (.55 + .45 * clamp(((ctx.rules.tide || 1) - 1) / 8, 0, 1)) : 0
   on('perk', (e, m) => { m.play(e.owned ? 'tin' : 'tin.lost') })
   // It hums until somebody has it or it is gone.
   const lures = new Map<number, Strip>(), unlure = (id: number) => { const s = lures.get(id); if (s?.name === 'lure') mix?.stop(s, .3); lures.delete(id) }
@@ -147,7 +149,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4) - 3 * near() - 4 * still, clamp(.94 + e.speed * .015, .9, 1.06)) })
   on('player:land', (e, m) => { m.play('land', null, clamp(e.speed * 1.4 - 7, -8, 5)) })
   on('tide:start', (e, m) => {
-    tide = true; air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
+    tide = true; total = Math.max(1, e.total); air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
     m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
   })
   on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0 })
@@ -171,7 +173,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     hurt += (want - hurt) * Math.min(1, dt * (want > hurt ? 8 : 1.4)); deaf = Math.max(0, deaf - dt / 3.6); stun = Math.max(0, stun - dt * 1.7)
     if (hurt > .05) { if ((beat -= dt) <= 0) { beat = lerp(.98, .52, hurt); mix.play('heart', null, lerp(-9, 2, hurt)) } } else beat = 0
     const lurks = playing && ctx.player.alive !== false && mix.now - shotAt > 2.5 && stun + deaf < .05 ? crowd.stalked : 0; still += (lurks - still) * Math.min(1, dt * (lurks > still ? 1.5 : 7))
-    air.frame(dt, { playing, room, tide, danger: playing ? crowd.danger : 0, hurt, alone: playing && tide && ctx.rules.left === 1, close: playing ? near() : 0, still })
+    air.frame(dt, { playing, room, tide, climb: climb(), danger: playing ? crowd.danger : 0, hurt, alone: playing && tide && ctx.rules.left === 1, close: playing ? near() : 0, still })
     // The dull ear: low health, a blow, a blast. All three close the same filter, and the worst one wins.
     const shut = Math.max(hurt * .72, stun * .6, Math.min(1, deaf * 1.25)), hz = OPEN * Math.pow(380 / OPEN, shut), v = 1 - .72 * Math.min(1, deaf * 1.2) - .12 * hurt
     if (Math.abs(hz - cut) > cut * .03) { cut = hz; mix.ear.frequency.setTargetAtTime(hz, mix.now, .05) } if (Math.abs(v - level) > .01) { level = v; mix.outer.gain.setTargetAtTime(v, mix.now, .04) }

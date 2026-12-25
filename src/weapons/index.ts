@@ -24,8 +24,9 @@ import { GUNS, KNIFE, type Gun } from './table.ts'
 const QUICK = 1.45
 const START: WeaponId = 'sidearm'
 
-/** What src/player needs to know as well: magnification of the sights and how fast one walks with the gun. */
-export interface Arms extends Weapons { zoom: number; weight: number }
+/** What src/player needs to know as well: magnification of the sights, how fast one walks with the gun, and how far the sights are up in this
+ *  picture, between two steps. */
+export interface Arms extends Weapons { zoom: number; weight: number; aimed(alpha: number): number }
 
 export function createWeapons(ctx: Ctx): Arms {
   const stats: Record<string, WeaponStats> = {}
@@ -38,6 +39,8 @@ export function createWeapons(ctx: Ctx): Arms {
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = ''
+  // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
+  let out = false, pulled = false
 
   const slot = () => (me.slots[me.active] ?? null) as Slot | null
   const gun = () => slot()?.gun ?? GUNS[slot()?.id ?? START]
@@ -59,9 +62,10 @@ export function createWeapons(ctx: Ctx): Arms {
   const me: Arms = {
     stats, slots: [null, null], active: 0, aiming: 0, spread: 0.02, zoom: 1, weight: 1,
     get reloading() { return hands.done },
+    aimed: alpha => smooth(lerp(upBefore, up, alpha)),
 
     async init() {
-      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
+      ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; out = rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
       ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? GUNS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
       made = await loadModels(ctx, Object.keys(GUNS))
@@ -72,7 +76,7 @@ export function createWeapons(ctx: Ctx): Arms {
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = false; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = false; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
@@ -96,7 +100,7 @@ export function createWeapons(ctx: Ctx): Arms {
     model: id => (plain.get(id) ?? plain.get(START) ?? new THREE.Group()).clone(true),
 
     step(dt) {
-      const { input } = ctx, b = body(), can = b.alive
+      const { input } = ctx, b = body(), can = b.alive && !b.away
       rumble.step(); since += dt; upBefore = up; change = Math.max(0, change - dt)
       if (can && !busy) {
         if (input.pressed('swap')) choose(1 - me.active)
@@ -105,15 +109,16 @@ export function createWeapons(ctx: Ctx): Arms {
         if (input.pressed('reload') && blade.time < 0) hands.start()
         if (input.pressed('melee') && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
       }
-      if (can) blade.step(dt, b)
+      if (b.alive) blade.step(dt, b)
       const g = gun(), pull = can && !busy && input.pressed('fire')
+      pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
-      hands.step(dt, pull, can && input.held('fire'), can && !busy && change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready), perks.has('quickhands') ? QUICK : 1)
+      hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready), perks.has('quickhands') ? QUICK : 1)
       flight.step(dt)
 
       const aim = can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
       if (aim) b.steady(0.1)
-      up = toward(up, aim ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
+      if (!b.away) up = toward(up, aim ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
       me.aiming = smooth(up); me.zoom = g.feel.zoom; me.weight = g.feel.weight
 
       bloom = Math.max(0, bloom - g.feel.bloomBack * dt * (since < 60 / g.stats.rpm + 0.02 ? 0.25 : 1))
@@ -121,12 +126,14 @@ export function createWeapons(ctx: Ctx): Arms {
       me.spread = cone()
     },
 
-    frame(_dt, alpha) {
+    frame(real, alpha) {
       // By the clock of the simulation: a hit stop holds the gun as well.
       const at = ctx.now + alpha * STEP, dt = clamp(at - drawn, 0, 0.1); drawn = at
       if (screen === 'loading' || screen === 'menu') return
       flight.frame(at, alpha)
-      if (!rig.root.visible) return
+      if (!out) return
+      // Nobody sees hands that hang in the air. What they do goes on.
+      rig.root.visible = smoke.mesh.visible = !ctx.fx.shot
       const g = gun(), next = models.get(g.stats.id) ?? null, cutting = blade.time >= 0
       if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { smoke.cool(); rig.show(next); low = 1 }
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
@@ -134,7 +141,7 @@ export function createWeapons(ctx: Ctx): Arms {
       const away = busy || !body().alive || rig.model !== next
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.since = since + alpha * STEP; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0
-      rig.frame(dt, smooth(lerp(upBefore, up, alpha)), smooth(low), now, MOVES[g.stats.id] ?? MOVES.sidearm)
+      rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, MOVES[g.stats.id] ?? MOVES.sidearm)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
     },

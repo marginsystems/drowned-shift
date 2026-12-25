@@ -95,6 +95,11 @@ describe('who is drawn close', () => {
     const w = ready(), who = new Set<string>(); for (let i = 0; i < 40; i++) { const k = i % 2 ? 0.02 : -0.02; who.add(lists(w, [one(0, -1), one(0.3, -1.4), one(-0.4, -2 + k), one(0.4, -2 - k)]).seen.join()) } expect(who.size).toBe(1)
   })
 
+  it('its hair has soft edges, and the noise of a compressed map is not thin flesh', () => {
+    const v = ready(); expect(v.mats[0].alphaToCoverage).toBe(false); expect(v.mats[v.mats.length - 1].alphaToCoverage).toBe(true)
+    const [, k, less] = /saturate\(texelRoughness\.b \* ([\d.]+) - ([\d.]+)\)/.exec(readFileSync('src/zombies/view.ts', 'utf8'))!.map(Number); expect(25 / 255 * k - less).toBeLessThan(0); expect(0.4 * k - less).toBeCloseTo(1, 2)
+  })
+
   it('nobody waits for the file, and without it the game goes on', () => {
     const index = readFileSync('src/zombies/index.ts', 'utf8'), all = index.slice(index.indexOf('Promise.all(['), index.indexOf('])', index.indexOf('Promise.all([')))
     expect(all).not.toContain('close.glb'); expect(index).toContain('close.catch(() => {})'); expect(index).not.toMatch(/await close/); expect(index).toMatch(/void close\.then\(.*\)\.catch\(e => console\.warn/)

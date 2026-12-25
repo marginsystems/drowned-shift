@@ -193,9 +193,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
     get share() { return loose ? 1 : model?.hold.kick.pinned ?? 1 },
 
     /**
+     * @param real seconds this picture took, or 0 while time stands still: the player turns as fast in slow motion as ever, and the gun has to keep up
      * @param aimed 0..1 @param low 0..1 how far it is put away
      */
-    frame(dt: number, aimed: number, low: number, now: Now, move: (n: Now, f: Frame) => void) {
+    frame(dt: number, real: number, aimed: number, low: number, now: Now, move: (n: Now, f: Frame) => void) {
       const cam = ctx.camera, b = body()
       root.position.copy(cam.position); root.quaternion.copy(cam.quaternion)
       uniforms.gunView.value = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(GUN_FOV) / 2)
@@ -223,10 +224,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
       }
       for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
       settle = false
-      const h = model.hold, free = 1 - aimed, step = Math.max(dt, 1e-4), heavy = 0.7 + h.length * 0.5
+      const h = model.hold, free = 1 - aimed, step = Math.max(real, 1e-4), heavy = 0.7 + h.length * 0.5
 
       // It lags behind the turn and swings past it a little.
-      swayX.step(dt, clamp(turned.yaw / step * 0.012, -0.06, 0.06)); swayY.step(dt, clamp(turned.pitch / step * 0.012, -0.05, 0.05))
+      swayX.step(real, clamp(turned.yaw / step * 0.012, -0.06, 0.06)); swayY.step(real, clamp(turned.pitch / step * 0.012, -0.05, 0.05))
       turned.yaw = turned.pitch = 0
       // In the air it comes up as the body drops away, and the landing drives it down, the harder the longer the fall.
       if (!b.grounded) falling = Math.max(0, -b.velocity.y); else { if (falling > 1.5) fall.v -= Math.min(falling * 0.22 + falling * falling * 0.002, 3); falling = 0 }

@@ -6,6 +6,7 @@ import { createBus } from '../../src/core/bus.ts'
 import type { Bank } from '../../src/sound/bank.ts'
 import { CUES, SURFACES } from '../../src/sound/cues.ts'
 import { createSound, type Desk } from '../../src/sound/index.ts'
+import { HOME } from '../../src/sound/air.ts'
 import { BODIES, Crowd } from '../../src/sound/crowd.ts'
 import { KINDS } from '../../src/sound/make/dead.ts'
 import type { Strip } from '../../src/sound/mixer.ts'
@@ -183,7 +184,7 @@ it('one behind a wall is found out in a crowd, however many are asked about befo
   wake(); run(1); const c = desk.crowd!; expect(c.find(21)).toBeNull(); expect(c.stalked).toBeGreaterThan(.05); expect(rays / 60).toBeLessThan(10)
 })
 it('the building falls silent for one that is close and out of sight, and only then, and a shot ends it', () => {
-  wake(); run(4); const rain = () => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get('rain')!.was, under = () => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get('music.under')!.was
+  wake(); ctx.bus.emit('tide:start', { tide: 1, total: 6 }); run(12); const rain = () => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get('rain')!.was, under = () => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get('music.under')!.was
   const alone = [rain(), under()], z = one(1, 0, -4); run(3); const seen = [rain(), under()]; z.position.z = 4; run(3); const behind = [rain(), under()]
   // In front of you the rain steps back a little, as before. Behind you hardly anything of it is left, and the music goes too.
   expect(seen[0]).toBeGreaterThan(alone[0] * .4); expect(seen[1]).toBeGreaterThan(alone[1] * .8); expect(behind[0]).toBeLessThan(seen[0] * .4); expect(behind[1]).toBeLessThan(seen[1] * .4)
@@ -200,4 +201,32 @@ it('every event can happen before anything else is ready', () => {
   for (const stage of ['lift', 'roll', 'offer', 'taken', 'sunk', 'move'] as const) bus.emit('crate', { stage, at }); bus.emit('perk', { perk: 'sealegs', owned: true }); bus.emit('perk', { perk: 'sealegs', owned: false }); for (const pickup of ['fullcrate', 'deadcalm', 'doublescrip', 'boards'] as const) { bus.emit('pickup:drop', { id: 1, pickup, at }); bus.emit('pickup:take', { id: 1, pickup, at }) }
   bus.emit('player:hurt', { damage: 34, health: 66, from: at }); bus.emit('player:down', { revives: true }); bus.emit('player:land', { speed: 5 }); bus.emit('scrip', { amount: 10, total: 10, reason: 'hit' }); bus.emit('tide:start', { tide: 1, total: 10 }); bus.emit('run:over', { tide: 1, kills: 1, headshots: 0, scrip: 1, seconds: 1 }); run(1); desk.reset(); run(1)
   expect(desk.mixer!.played).toBeGreaterThan(60)
+})
+const line = (name: string) => (desk.air as unknown as { lines: Map<string, { was: number }> }).lines.get(name)?.was ?? 0
+it('the tension climbs as a tide runs out, and lets go when it is over', () => {
+  const rules = ctx.rules as unknown as { left: number; tide: number }; wake(); run(3); for (const n of ['music.under', 'music.climb', 'music.quick', 'music.strain']) expect(line(n), n).toBeLessThan(.02)
+  rules.tide = 6; rules.left = 20; ctx.bus.emit('tide:start', { tide: 6, total: 20 }); run(12); const early = line('music.climb') + line('music.quick') + line('music.strain'); rules.left = 11; run(12); const half = line('music.climb') + line('music.quick') + line('music.strain'); rules.left = 3; run(14); const late = line('music.quick') + line('music.strain')
+  expect(early).toBeLessThan(.05); expect(half).toBeGreaterThan(early + .3); expect(late).toBeGreaterThan(half + .2); expect(line('music.quick')).toBeGreaterThan(line('music.climb'))
+  rules.left = 0; ctx.bus.emit('tide:clear', { tide: 6, slack: 30 }); run(4); for (const n of ['music.under', 'music.climb', 'music.quick', 'music.strain']) expect(line(n), n).toBeLessThan(.02)
+})
+it('with one of them left all music stops but the strain', () => {
+  const rules = ctx.rules as unknown as { left: number; tide: number }; wake(); rules.tide = 9; rules.left = 20; ctx.bus.emit('tide:start', { tide: 9, total: 20 }); rules.left = 2; ctx.player.health = 20; run(14); expect(line('music.quick')).toBeGreaterThan(.5); expect(line('music.thin')).toBeGreaterThan(.1)
+  rules.left = 1; run(6); for (const n of ['music.under', 'music.near', 'music.tread', 'music.climb', 'music.quick', 'music.thin']) expect(line(n), n).toBeLessThan(.02); expect(line('music.strain')).toBeGreaterThan(.5)
+})
+it('low health has its glass in a tide, and slack water has no music at all', () => { wake(); ctx.player.health = 8; run(4); expect(line('music.thin')).toBeLessThan(.02); ctx.bus.emit('tide:start', { tide: 2, total: 9 }); run(4); expect(line('music.thin')).toBeGreaterThan(.2) })
+it('knows of a tide that began before it was woken', () => { Object.assign(ctx.rules, { phase: 'rising', left: 5, tide: 3 }); wake(); run(4); expect(line('music.under')).toBeGreaterThan(.3) })
+it('a room keeps to itself in a tide, and does not make up for it afterwards', () => {
+  const own = HOME.floor.map(h => h[0]), all: string[] = []; wake(); const m = desk.mixer!, play = m.play.bind(m); m.play = (n, ...a) => { if (own.includes(n)) all.push(n); return play(n, ...a) }
+  run(1); ctx.bus.emit('tide:start', { tide: 2, total: 9 }); run(1); all.length = 0; run(90); expect(all).toEqual([]); ctx.bus.emit('tide:clear', { tide: 2, slack: 30 }); run(1); expect(all.length).toBeLessThan(own.length); run(60); expect(new Set(all).size).toBe(own.length)
+})
+it('what a room was about to say while it held its breath does not come all at once afterwards', () => {
+  const all: string[] = []; wake(); const m = desk.mixer!, play = m.play.bind(m); m.play = (n, ...a) => { if (/^(hooks|flap|drip|buoy|groan|thunder|swash)$/.test(n)) all.push(n); return play(n, ...a) }
+  run(1); desk.air!.hush = desk.air!.hushTo = 1; run(1); all.length = 0; run(120); expect(all).toEqual([]); desk.air!.hush = desk.air!.hushTo = 0; run(.5); expect(new Set(all).size).toBeLessThan(4)
+})
+it('every room has sounds of its own, and none of another', () => {
+  const ids = Object.keys(HOME) as (keyof typeof HOME)[], names = ids.flatMap(id => HOME[id].map(h => h[0])); expect(new Set(names).size).toBe(names.length); const zones = { floor: 'floor', cold: 'cold', boiler: 'boiler', slip: 'slip' }; wake(); const m = desk.mixer!, play = m.play.bind(m); let heard = new Set<string>(); m.play = (n, ...a) => { heard.add(n); return play(n, ...a) }
+  for (const id of ids) {
+    (ctx.world as unknown as { zoneAt: () => string }).zoneAt = () => zones[id]; run(1.5); heard = new Set(); run(120); const own = HOME[id].map(h => h[0]); expect(own.filter(n => !heard.has(n)), id).toEqual([])
+    expect(ids.flatMap(o => HOME[o].map(h => h[0])).filter(n => heard.has(n) && !own.includes(n)), id).toEqual([])
+  }
 })

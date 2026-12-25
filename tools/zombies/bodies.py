@@ -247,6 +247,10 @@ def close(o, spec, out):
         bmesh.ops.subdivide_edges(bm, edges=long_, cuts=1, smooth=1.0, smooth_falloff='LINEAR', use_grid_fill=True); bm.to_mesh(near.data); bm.free(); log(spec['name'], 'split', len(long_), 'edges')
     # The cap of hair ends in the skin and not above it, or it looks like one that can be taken off.
     bm = bmesh.new(); bm.from_mesh(near.data); bm.normal_update(); rim = {v for e in bm.edges if e.is_boundary and names[e.link_faces[0].material_index].startswith('hair') for v in e.verts}; ring = {e.other_vert(v) for v in rim for e in v.link_edges} - rim
+    more = {e.other_vert(v) for v in ring for e in v.link_edges} - rim - ring; mean = lambda v, edges: sum((e.other_vert(v).co for e in edges), Vector()) / max(1, len(edges))
+    for _ in range(16): # and its edge is a curve, not the steps of the mesh: so the first three rows go to the middle of their neighbours
+        to = {v: mean(v, [e for e in v.link_edges if e.is_boundary]) for v in rim} | {v: mean(v, v.link_edges) for v in ring | more}
+        for v, q in to.items(): v.co = v.co.lerp(q, .5)
     for v in rim: v.co -= v.normal * .008
     for v in ring: v.co -= v.normal * .002
     bm.to_mesh(near.data); bm.free()

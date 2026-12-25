@@ -168,7 +168,7 @@ export class View {
     list.forEach((c, b) => { this.skin(c.material, b, true); this.add(c.near, c.material, true, `drowned-${b}-near`, all); this.add(c.far, this.bodies[b][0].material, true, `drowned-${b}-far`, all) }); this.group.add(all); this.show(); return all
   }
   private skin(mat: THREE.MeshStandardMaterial, b: number, near: boolean) {
-      this.mats.push(mat)
+      this.mats.push(mat); if (near) mat.alphaToCoverage = true // so that hair has soft edges: how much of it is in a point goes into the samples of the picture
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true)
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + HURT + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
@@ -177,8 +177,8 @@ export class View {
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
             #if defined(NEAR) && defined(USE_ROUGHNESSMAP)
               // Its blue says more: 1 an eye, 0.7 teeth and tongue, and up to 0.4 how thin the flesh is. In the red of a ribbon of hair is where its threads are.
-              float eye = smoothstep(0.78, 0.95, texelRoughness.b); tooth = smoothstep(0.5, 0.6, texelRoughness.b) * (1.0 - eye); thin = texelRoughness.b < 0.5 ? texelRoughness.b * 2.5 : 0.0;
-              if (abs(vPiece - 5.0) < 0.5) { if (texelRoughness.r < 0.42) discard; hollow = 0.35; } else hollow = max(smoothstep(0.04, 0.4, texelRoughness.r), min(vBare * 1.4, 1.0));
+              float thread = max(fwidth(texelRoughness.r), 0.02), eye = smoothstep(0.78, 0.95, texelRoughness.b); tooth = smoothstep(0.5, 0.6, texelRoughness.b) * (1.0 - eye); thin = texelRoughness.b < 0.5 ? saturate(texelRoughness.b * 3.4 - 0.36) : 0.0; // the file's own noise is up to 0.1
+              if (abs(vPiece - 5.0) < 0.5) { diffuseColor.a = clamp((texelRoughness.r - 0.42) / thread + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard; hollow = 0.35; } else hollow = max(smoothstep(0.04, 0.4, texelRoughness.r), min(vBare * 1.4, 1.0));
             #elif defined(USE_ROUGHNESSMAP)
               float eye = texelRoughness.b;
             #else

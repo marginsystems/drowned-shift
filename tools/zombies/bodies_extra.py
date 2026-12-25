@@ -191,9 +191,16 @@ def locks(fit, kind, count=0, length=0, width=0, front=.35, back_only=False):
     kept = globals()['tube']; got = []
     def catch(f, paths, thick, name, sides=5, weigh=None, *a, **k): got.append((paths, weigh)); return None
     globals()['tube'] = catch
-    try: hair(fit, int(count * 3.2), length, width, front) if kind == 'hair' else beard(fit, 330, .18)
+    try: hair(fit, count * 3, length, width, front) if kind == 'hair' else beard(fit, 330, .18)
     finally: globals()['tube'] = kept
-    return ribbon(fit, got[0][0], width * .95 if kind == 'hair' else .0062, 'locks', got[0][1], kind == 'hair')
+    def held(p): # Mostly by the head. Tied to the chest further down, as the thick strands are, they break where the one ends and the other begins as soon as it tilts.
+        w = {k: x * .4 for k, x in got[0][1](p).items()}; w['head'] = w.get('head', 0) + .6; return w
+    def round_(q): # twice as many corners, on a curve through the old ones
+        n = len(q); out = []
+        for i in range(n - 1): a, b, c, d = q[max(0, i - 1)], q[i], q[i + 1], q[min(n - 1, i + 2)]; out += [b, (b + c) * .5625 - (a + d) * .0625]
+        return [*out, q[-1]]
+    if kind == 'hair': return ribbon(fit, [round_([Vector(p) for p in q]) for q in got[0][0]], width * .95, 'locks', held, True)
+    return ribbon(fit, got[0][0], .0062, 'locks', got[0][1])
 
 def lower_teeth(teeth, tongue):
     """The lower row and the tongue go with the jaw."""

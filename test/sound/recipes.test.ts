@@ -1,5 +1,6 @@
 // Every sound of the game, made here in node: sound numbers, clean ends, the same each time, and apart from each other.
 import { describe, expect, it } from 'vitest'
+import { HERE } from '../../src/sound/air.ts'
 import { bake, order, type Baked } from '../../src/sound/bake.ts'
 import { CUES, STAGES } from '../../src/sound/cues.ts'
 import { Dsp } from '../../src/sound/dsp.ts'
@@ -26,9 +27,15 @@ describe('every sound', () => {
 })
 describe('a room', () => {
   it('does not boom on a note that the horn or the music holds', () => {
-    for (const id of ['floor', 'cold', 'boiler', 'slip']) for (const x of of(`room.${id}`)[0].channels) for (const hz of [73.4, 87.3, 110, 116.5, 130.8, 146.8, 155.6, 220, 233.1]) {
+    for (const id of ['floor', 'cold', 'boiler', 'slip']) for (const x of of(`room.${id}`)[0].channels) for (const hz of [73.4, 77.8, 87.3, 110, 116.5, 130.8, 146.8, 155.6, 220, 233.1]) {
       let re = 0, im = 0; const w = 2 * Math.PI * hz / CUES[`room.${id}`].rate; for (let i = 0; i < x.length; i++) { re += x[i] * Math.cos(w * i); im += x[i] * Math.sin(w * i) } expect(10 * Math.log10(re * re + im * im), `${id} at ${hz} Hz`).toBeLessThan(16)
     }
+  })
+  it('has an air of its own, told by its thirds of an octave from 80 Hz to 10 kHz', () => {
+    const hz = Array.from({ length: 22 }, (_, k) => 80 * 2 ** (k / 3)), beds = Object.keys(HERE.floor) as (keyof typeof HERE.floor)[], ids = Object.keys(HERE) as (keyof typeof HERE)[], through = (f: number, cut: number) => 1 / ((1 - (f / cut) ** 2) ** 2 + (f / cut / .4) ** 2)
+    const weight = new Map(beds.map(id => { const b = of(id)[0], d = new Dsp(b.rate, () => .5); return [id, hz.map(f => f > b.rate / 2.4 ? 0 : d.band(Float32Array.from(b.channels[0]), f, 4.3).reduce((s, v) => s + v * v, 0) * b.gain ** 2 / b.channels[0].length)] }))
+    const shapes = ids.map(r => { const dB = hz.map((f, k) => 10 * Math.log10(beds.reduce((s, id) => s + weight.get(id)![k] * HERE[r][id][0] ** 2 * through(f, HERE[r][id][1]), 1e-14))), mid = dB.reduce((s, v) => s + v) / dB.length; return dB.map(v => v - mid) })
+    shapes.forEach((a, i) => shapes.slice(0, i).forEach((b, k) => expect(Math.sqrt(a.reduce((s, v, n) => s + (v - b[n]) ** 2, 0) / a.length), `${ids[k]} and ${ids[i]}`).toBeGreaterThan(4.5)))
   })
 })
 describe('told apart with closed eyes', () => {

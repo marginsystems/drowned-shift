@@ -29,6 +29,8 @@ const RAW = [2.9, 2.35, 1.6] as const
 
 /** How hard a plank is pulled at when it begins to split, 0 to 1. */
 const SPLIT = 0.45
+/** The last plank: how much more it bows and cracks, how much more of a pull is one long heave, how much more its stump leans, and how fast it comes into the room (metres per second) when it goes. */
+const LAST = { bow: 1.4, heave: 0.1, crack: 1.4, lean: 0.4, up: 0.8, in: 1.6 }
 /** Seconds from one pull at a plank to the next, and about how long whoever goes like this needs for a plank. */
 const PULL: Record<Gait, [number, number]> = { walk: [0.62, 1.83], run: [0.46, 1.25], sprint: [0.35, 0.9], crawl: [0.7, 2.1] }
 /** Who stands so near to a window with a gap is what they reach for, and no plank is pulled. Metres into the room and to each side of the opening. */
@@ -52,6 +54,8 @@ interface Plank {
   struck: number; seat: number
   /** How hard it is pulled at, 0 to 1, for how long as a part of the time it takes, and how many pulls: every plank has its own, so that none takes over what was done to another. */
   strain: number; work: number; beat: number
+  /** How far it is the last one that keeps them out, 0 to 1: it bows and cracks more than any before it. */
+  brink: number
   /** How far the loose end stands off the wall and how far it hangs down (radians), and how fast that changes. firm: nailed by hand, and nobody has pulled since. */
   gape: number; gapeV: number; hang: number; hangV: number; firm: boolean
   nails: [number, number][]; live: boolean
@@ -61,7 +65,7 @@ interface Plank {
   was: number[]; now: number[]
 }
 /** What of a plank changes with every step, and so has to be drawn between two of them. */
-const MOVES = ['p', 'seat', 'strain', 'beat', 'gape', 'hang'] as const
+const MOVES = ['p', 'seat', 'strain', 'beat', 'brink', 'gape', 'hang'] as const
 /** A step has passed, or it is somewhere else all at once. */
 const keep = (k: Plank) => { for (let i = 0; i < MOVES.length; i++) k.was[i] = k[MOVES[i]] }
 /** Puts in what is to be drawn at `a`, from 0, a step ago, to 1, now. True when that differs from the step before. */
@@ -174,6 +178,8 @@ class Window {
   readonly near: THREE.Vector3
   /** The hands as they are drawn, and as they are in this step and were in the one before. */
   readonly grip: Grip; readonly hand = reach(); readonly hand0 = reach()
+  /** How high the lintel is over the floor. */
+  readonly top: number
   /** What the zombies are told about it. */
   readonly told: Held = { on: [0, 0], at: [new THREE.Vector3(), new THREE.Vector3()], turn: [new THREE.Quaternion(), new THREE.Quaternion()] }
   private readonly rest: Float32Array; private readonly restN: Float32Array
@@ -183,6 +189,7 @@ class Window {
     const side = spot.width / 2 + 0.12, wall = Math.max(wallAt(ctx.world, spot, side, spot.sill + 0.5), wallAt(ctx.world, spot, -side, spot.sill + 0.5))
     // The contract gives the sill. The top is where a ray up through the opening meets the lintel.
     const up = ctx.world.ray(v.copy(spot.position).setY(spot.position.y + spot.sill + 0.2), Y, 2.4), top = spot.sill + (up ? 0.2 + up.distance : 1.25)
+    this.top = top
     this.near = spot.position.clone().addScaledVector(facing(spot.yaw, f), wall)
     this.grip = { ...reach(), id: spot.id, root: this.root, at: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()] }
     const out: Out = { p: [], n: [], uv: [], c: [], k: [], i: [] }, pitch = (top - spot.sill) / MAX_BOARDS, odd = noise(index * 3.1) > 0.5 ? 1 : -1
@@ -196,7 +203,7 @@ class Window {
       const homeQ = new THREE.Quaternion().setFromAxisAngle(Z, jitter(k * 3.7 + 1) * (over ? 0.13 : 0.055))
       this.planks.push({
         state: At.On, i, long, high, home, homeQ, from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), body: newBody(long, high), stub: newBody(stump + 0.03, high), apart: false, left: 0, droop: 0, stubFrom: new THREE.Vector3(), stubQ: new THREE.Quaternion(),
-        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, firm: false, nails, live: true, start, parts, was: MOVES.map(() => 0), now: MOVES.map(() => 0),
+        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, brink: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, firm: false, nails, live: true, start, parts, was: MOVES.map(() => 0), now: MOVES.map(() => 0),
       })
     }
     // In a full window the fingers take the side on which there is more room between the planks.
@@ -272,11 +279,11 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   }
   /** The next plank to go, from where it hangs. One end holds and cracks; with every pull the other one comes further off the wall and higher or lower. */
   function strained(k: Plank) {
-    const { body, stub, end, strain } = k, a = strain * strain, x = k.beat % 1, jerk = x < 0.18 ? smooth(x / 0.18) : Math.pow(1 - smooth((x - 0.18) / 0.82), 1.6), open = smooth(strain, SPLIT, 0.95) * (0.012 + 0.02 * jerk)
+    const { body, stub, end, strain, brink } = k, a = strain * strain, x = k.beat % 1, heave = 0.18 + LAST.heave * brink, jerk = x < heave ? smooth(x / heave) : Math.pow(1 - smooth((x - heave) / (1 - heave)), 1.6), open = smooth(strain, SPLIT, 0.95) * (0.012 + 0.02 * jerk) * (1 + LAST.crack * brink)
     const swing = a * (0.045 + 0.135 * jerk), tilt = a * (0.05 + 0.05 * jerk), twist = a * jerk * 0.2
-    k.bend = a * (0.012 + 0.045 * jerk)
+    k.bend = a * (0.012 + 0.045 * jerk) * (1 + LAST.bow * brink)
     // The stump leans along a little. The rest turns about the crack, and the crack opens.
-    stub.q.copy(q1.setFromAxisAngle(Y, -end * swing * 0.12)).multiply(Q); stub.pos.set(k.middle, 0, 0).applyQuaternion(Q).add(O)
+    stub.q.copy(q1.setFromAxisAngle(Y, -end * swing * (0.12 + LAST.lean * brink))).multiply(Q); stub.pos.set(k.middle, 0, 0).applyQuaternion(Q).add(O)
     body.q.setFromAxisAngle(Y, -end * swing).multiply(q1.setFromAxisAngle(Z, end * k.up * tilt)).multiply(Q).multiply(q1.setFromAxisAngle(X, twist))
     body.pos.set(k.crack, 0, 0).applyQuaternion(Q).add(O).sub(v.set(k.crack - end * open, 0, 0).applyQuaternion(body.q)); body.pos.z += twist * k.high / 2
   }
@@ -310,20 +317,35 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   function let_(b: Body) { b.settle = 0; b.still = false; b.inside = true }
 
   // ---------------------------------------------------------------- what happens to it
-  function rest(k: Plank) { k.state = At.On; k.strain = k.work = k.beat = k.bend = 0; k.p = 1; k.auto = false; k.apart = false; k.live = true }
+  function rest(k: Plank) { k.state = At.On; k.strain = k.work = k.beat = k.brink = k.bend = 0; k.p = 1; k.auto = false; k.apart = false; k.live = true }
   /** Off the wall with a crack: it breaks at its weakest place. dir is where it is pulled, in the world. */
   function tear(w: Window, k: Plank, dir: THREE.Vector3 | null) {
-    const inward = dir ? Math.sign(dir.dot(facing(w.spot.yaw, f)) || 1) : 1, s = k.i * 3.3 + ctx.now, b = k.body, floor = w.spot.position.y
+    // Behind the last one they push, so it bursts into the room with whoever held it.
+    const last = !k.i && !want(w), inward = dir && !last ? Math.sign(dir.dot(facing(w.spot.yaw, f)) || 1) : 1, s = k.i * 3.3 + ctx.now, b = k.body, floor = w.spot.position.y
     hung(k, k.gape, k.hang); if (k.strain) strained(k); else { b.pos.copy(O); b.q.copy(Q); join(k) }
-    k.state = At.Loose; let_(b); b.inside = inward > 0; k.auto = false; k.strain = k.work = k.beat = 0; k.firm = false
+    k.state = At.Loose; let_(b); b.inside = inward > 0; k.auto = false; k.strain = k.work = k.beat = k.brink = 0; k.firm = false
     // Into the room it flies. Outwards it is pulled through the opening, one end first.
     b.vel.set(inward > 0 ? jitter(s) * 0.7 : k.end * 0.5, 0.7 + noise(s + 1) * 0.9, inward > 0 ? 1.7 + noise(s + 2) * 1.3 : 0.2); b.spin.set(inward * (inward > 0 ? 3 + noise(s + 3) * 4 : 1), jitter(s + 4) * (inward > 0 ? 2.4 : 0.5), inward > 0 ? jitter(s + 5) * 3.5 : -k.end * (3.6 + noise(s + 3) * 1.4))
     keep(k); k.apart = true; k.droop = 0; k.left = mix(STUMP.hangs[0], STUMP.hangs[1], noise(s + 6)); let_(k.stub); k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q)
+    if (last) { b.vel.set(jitter(s) * 0.4, LAST.up + noise(s + 1) * 0.5, LAST.in + noise(s + 2) * 0.5); b.spin.set(4.5 + noise(s + 3) * 2, jitter(s + 4) * 1.6, -k.end * (1.6 + noise(s + 5) * 1.4)); burstOpen(w, k) }
     if (holding === k) holding = null
     w.root.localToWorld(r.set(k.crack, 0, BOARDS.thick).applyQuaternion(Q).add(O)); facing(w.spot.yaw, f).multiplyScalar(1.5); f.y = 0.9
     bits.burst('splinter', 9, r, f, 1.4, floor, 0.06); bits.burst('chip', 9, r, f, 1.1, floor, 0.07); bits.burst('dust', 10, r, f.multiplyScalar(0.35), 0.4, floor, 0.1)
     w.root.localToWorld(r.set(k.end * k.long * 0.45, 0, 0).applyQuaternion(Q).add(O)); facing(w.spot.yaw, f).multiplyScalar(inward * 1.4); f.y = 0.7; bits.burst('splinter', 6, r, f, 1.2, floor)
     w.rattle = 1; shake(w, k, 0.75)
+  }
+  /** The window is open. What was left on the wall comes down with the last plank, sea water comes in with them, and dirt falls out of the lintel. */
+  function burstOpen(w: Window, last: Plank) {
+    const floor = w.spot.position.y
+    last.left = 0; last.stub.vel.set(-last.end * 0.5, 0.9, 1.2); last.stub.spin.set(5, 2, last.end * 6)
+    for (const o of w.planks) if (o !== last && o.apart && o.left > 0) o.left = 0.04 + 0.22 * noise(o.i * 3 + ctx.now)
+    w.root.localToWorld(r.copy(last.body.pos)); r.y += 0.12; facing(w.spot.yaw, f).multiplyScalar(1.9); f.y = 1.1
+    bits.burst('splinter', 14, r, f, 1.7, floor, 0.22); bits.burst('chip', 10, r, f, 1.5, floor, 0.25); bits.burst('drop', 26, r, f, 1.3, floor, 0.24); lintel(w, 9)
+  }
+  /** Dirt trickles out of the joint over the window. */
+  function lintel(w: Window, n: number) {
+    f.set(0, -0.2, 0)
+    for (const x of [-0.36, -0.1, 0.16, 0.4]) { w.root.localToWorld(r.set(x * w.spot.width, w.top + 0.02, w.planks[0].home.z + 0.02)); bits.burst('dust', n, r, f, 0.16, w.spot.position.y, 0.07); bits.burst('grit', Math.ceil(n / 3), r, f, 0.22, w.spot.position.y, 0.07) }
   }
   /** What hangs loosely in this window gets a knock. */
   function shake(w: Window, but: Plank | null, much: number) { const c = want(w); for (const o of w.planks) if (o !== but && o.state === At.On) { const a = slack(o, c) * much; o.gapeV += a * (0.7 + 0.6 * noise(o.i)); o.hangV += a * jitter(o.i * 3 + o.beat + ctx.now) * 0.9 } }
@@ -454,7 +476,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
           for (const k of w.planks) {
             const on = k.i === pulled && k.state === At.On, was = k.beat; if (on) { k.work += dt / w.take; k.beat += dt / w.pull }
             // Let go in the middle of a pull, it sinks back from where it is. Only then does the next pull start from the beginning.
-            k.strain += ((on ? clamp(0.35 + k.work * 0.65) : 0) - k.strain) * (1 - Math.exp(-6 * dt)); if (!on && k.strain < 0.004) k.strain = k.work = k.beat = 0
+            k.strain += ((on ? clamp(0.35 + k.work * 0.65) : 0) - k.strain) * (1 - Math.exp(-6 * dt)); k.brink += ((on && c === 1 ? 1 : 0) - k.brink) * (1 - Math.exp(-6 * dt)); if (!on && k.strain < 0.004) k.strain = k.work = k.beat = k.brink = 0
             w.strain = Math.max(w.strain, k.strain); if (!on || k.strain <= 0.3) continue
             // From the crack it crumbles all the time. Every pull shakes the window, and the end that comes loose spits splinters.
             const crumbs = k.strain > SPLIT && Math.floor(k.beat * 5) > Math.floor(was * 5), yank = Math.floor(k.beat) > Math.floor(was); if (!crumbs && !yank) continue
@@ -462,6 +484,8 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
             w.rattle = Math.max(w.rattle, 0.35 * k.strain); shake(w, k, 0.5 * k.strain); for (const o of w.planks) o.firm = false
             bits.burst('chip', Math.round(5 * k.strain), r, f, 0.7, w.spot.position.y, 0.07); bits.burst('dust', 5, r, f, 0.3, w.spot.position.y, 0.1)
             w.root.localToWorld(r.set(k.end * k.long * 0.45, 0, BOARDS.thick).applyQuaternion(k.body.q).add(k.body.pos)); facing(w.spot.yaw, f).multiplyScalar(0.7); f.y = 0.3; bits.burst('splinter', 2 + Math.round(3 * k.strain), r, f, 0.8, w.spot.position.y)
+            // At the last one the whole window gives: dirt from above with every pull, and one stump after the other lets go, the oldest first.
+            if (k.brink > 0.5) { w.rattle = Math.max(w.rattle, 0.6 * k.strain); lintel(w, 3); for (let i = MAX_BOARDS - 1; i > 0; i--) { const o = w.planks[i]; if (o.apart && o.left > 0) { o.left = 0.02; break } } }
           }
         }
         w.rattle *= Math.exp(-7 * dt); if (w.rattle < 0.01) w.rattle = 0

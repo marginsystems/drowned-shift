@@ -116,7 +116,11 @@ def look(o, kind, spec):
     # Blue says what it is: 1 an eye, and in the close version .7 teeth and tongue, and up to .4 how thin the flesh is there, so that light comes through ears and nose.
     orm = g.n('CombineColor'); g.put(orm.inputs[0], rough if kind == 'locks' else aov); g.put(orm.inputs[1], rough); orm.inputs[2].default_value = 1 if kind == 'eyes' else 0; marks = g.n('Value', 'MARKS') # 1 while the close version is baked
     if kind in ('teeth', 'tongue'): g.put(orm.inputs[2], g.math('MULTIPLY', marks.outputs[0], .7))
-    if kind == 'skin': thin = g.n('AmbientOcclusion', samples=16, inside=True); thin.inputs['Distance'].default_value = .014; g.put(orm.inputs[2], g.math('MULTIPLY', g.math('MULTIPLY', g.step(thin.outputs['AO'], .75, .25), .4), marks.outputs[0]))
+    if kind == 'skin': # Lids, lips and cheeks are thin too, for the head is hollow. But behind them is no lamp, only the skull: so the ears and the nose alone.
+        P = coords(o); e = spec['eyes'][0]; ears = P[(abs(P[:, 2] - e.z + .01) < .05) & (P[:, 1] > e.y + .04)]; front = P[(abs(P[:, 0]) < .012) & (P[:, 2] < e.z - .015) & (P[:, 2] > e.z - .075)]; tip = front[front[:, 1].argmin()]
+        there = g.near(tuple(tip), .014, .026)
+        for q in (ears[ears[:, 0].argmin()], ears[ears[:, 0].argmax()]): there = g.math('MAXIMUM', there, g.near(tuple(q), .026, .042))
+        thin = g.n('AmbientOcclusion', samples=16, inside=True); thin.inputs['Distance'].default_value = .014; g.put(orm.inputs[2], g.math('MULTIPLY', g.math('MULTIPLY', g.math('MULTIPLY', g.step(thin.outputs['AO'], .75, .25), .4), there), marks.outputs[0]))
     e2 = g.n('Emission', 'E_ORM'); g.put(e2.inputs[0], orm)
     b = g.n('BsdfPrincipled', 'BSDF'); g.put(b.inputs['Roughness'], .3 if kind == 'locks' else rough); nor = None
     if n:

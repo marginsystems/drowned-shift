@@ -1,6 +1,6 @@
-// Hardly music: four long loops of different length that never line up the same way twice, faded by how bad it is. The
-// notes are D, a flat second that beats against it, and a fifth. The two motifs are the horn's own fifth, once
-// climbing out of the water, once going under.
+// Hardly music: loops of different length that never line up the same way twice, faded by how bad it is and by how far the
+// tide has come. The notes are D, a flat second that beats against it, and a fifth, A. The horn stands on F, the third
+// between them, so that it belongs. The two motifs are D and A, once climbing out of the water, once going under.
 import { Dsp, path, swell, type Wave } from '../dsp.ts'
 
 const D = 36.71
@@ -15,6 +15,16 @@ export function under(d: Dsp): Wave { const s = 17, x = d.buf(s); for (const [r,
 export function near(d: Dsp): Wave { const s = 15, bow = d.pulses(s, t => D * 4 * (1 + .004 * Math.sin(t * 1.3)), .06, .2), x = d.ring(bow, [[146.8, 1, .3], [155.6, .8, .3], [293.7, .5, .2], [415, .5, .2], [622, .3, .15], [987, .15, .1]], .002); d.peak(x); const y = d.loop(d.low(d.peak(x), 1500), 1.6), len = y.length / d.rate; for (const f of [146.8, 155.6, 220]) d.add(y, round(d, len, f, .8), .25); return d.gain(y, slow(len, 3, .3, 1)) }
 /** Many of them: a slow tread that will not settle on a beat. */
 export function tread(d: Dsp): Wave { const s = 13.2, x = d.buf(s); for (let i = 0, t = .05; t < s - 1; i++) { const f = i % 4 === 3 ? 41 : 36.7, w = d.env(d.sine(.8, path([0, f * 2.4], [.05, f * 1.2], [.8, f]), 0), .008, .7); d.add(x, w, i % 2 ? .55 : 1, t); d.add(x, d.env(d.low(d.pink(.3), 700), .004, .16), i % 2 ? .3 : .5, t); t += [.82, .55, .82, 1.1][i % 4] } return d.loop(d.peak(x), .3) }
+/** Adds a note that goes on over the end of a loop into its start. */
+const wrap = (out: Wave, x: Wave, level: number, at: number) => { for (let i = 0; i < x.length; i++) out[(at + i) % out.length] += x[i] * level }
+/** The tide wears on: one low note after another, each leaning into the next, D with the horn's F in it now and then. gap is the time between two. */
+export function climb(d: Dsp, gap: number): Wave {
+  const line = [73.4, 73.4, 87.3, 73.4, 73.4, 110, 87.3, 77.8], n = 16, x = d.buf(n * gap), long = gap * 1.7
+  for (let i = 0; i < n; i++) { const f = line[(i * 3 + (i > 7 ? 1 : 0)) % line.length], w = d.mix([tone(d, long, f, 3.3), 1], [tone(d, long, f * 2.002, 2.6), .55], [tone(d, long, f * 3.004, 3.9), .4], [tone(d, long, f * 4.006, 4.4), .3], [tone(d, long, f * 6.01, 5.1), .14], [d.band(d.white(long), f * 4, 3), .05]); d.gain(w, swell([0, 0], [gap * .16, 1], [gap * .6, .5], [long, 0])); wrap(x, w, i % 4 === 0 ? 1 : d.rand(.6, .8), Math.round(i * gap * d.rate)) }
+  return d.peak(x)
+}
+/** It is nearly over, and that is the worst of it: A and the half step above, high up and hardly there. */
+export function strain(d: Dsp): Wave { const s = 11, x = d.buf(s); [[220, .34], [233.1, .28], [440, .5], [466.2, .44], [698.5, .2]].forEach(([f, v], i) => d.add(x, d.gain(round(d, s, f, 1.7), slow(s, i + 1, .45, i * 1.9)), v)); return d.peak(x) }
 /** You are nearly gone: glass, very high, and thin. */
 export function thin(d: Dsp): Wave { const s = 10, x = d.buf(s); [[1174.7, .5], [1244.5, .5], [1760, .3], [2489, .14]].forEach(([f, v], i) => d.add(x, d.gain(round(d, s, f, 2.1), slow(s, i + 2, .5, i)), v)); return d.peak(x) }
 
