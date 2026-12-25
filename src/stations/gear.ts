@@ -39,39 +39,64 @@ function boilerPlate(k: Kit) {
   k.add('paint', pipe([[-0.085, R + 0.155, 0], [0.085, R + 0.155, 0]], 0.011, 8, 4), { color: 0xa8321f }); k.rod('brass', 0.008, 0.06, { at: [0, R + 0.135, 0], seg: 8 })
 }
 const ringAt = (r: number, x: number, y: number, z: number, n = 14): V3[] => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z] })
-/** A stoker's apron of thick leather on a hook. Its hook is at the origin, and it hangs down in front of z 0. */
+/** A stoker's apron of thick leather on a hook. Its hook is at the origin, and it hangs down in front of z 0. Its uv is in metres, and past 5 along u lies the binding round its edge. */
 function apron(): Geo {
-  const g: Geo = { p: [], n: [], uv: [], i: [], c: [] }, nx = 18, ny = 22, H = 1.12
-  const wide = (v: number) => mix(0.115, 0.235, smooth(v, 0.2, 0.4)) * (1 - 0.06 * smooth(v, 0.6, 1)), at = (u: number, v: number): V3 => {
-    const w = wide(v), hang = smooth(v, 0, 0.5)
-    return [u * w + 0.012 * Math.sin(v * 5), -0.06 - v * H - 0.02 * u * u * (1 - hang) + 0.012 * Math.cos(u * 4 + 1), 0.05 + 0.03 * hang * Math.cos(u * 8.5 + 0.7 + v) + 0.018 * Math.cos(u * 17 + v * 2) * hang - 0.035 * u * u * (1 - hang * 0.5)]
+  const g: Geo = { p: [], n: [], uv: [], i: [], c: [] }, nx = 22, ny = 28, H = 1.12
+  const wide = (v: number) => mix(0.115, 0.235, smooth(v, 0.2, 0.42)) * (1 - 0.05 * smooth(v, 0.6, 1))
+  // It is too stiff for pleats: a few broad bends that never repeat, a dent where it is folded at the waist, and a hem that turns up at one corner.
+  const at = (u: number, v: number): V3 => {
+    const w = wide(v), hang = smooth(v, 0.05, 0.6), hem = smooth(v, 0.82, 1), dent = Math.exp(-(((v - 0.4 - 0.03 * u) / 0.028) ** 2))
+    const deep = 0.052 + 0.026 * hang * Math.cos(u * 4.3 + 0.9 + v * 1.2) + 0.013 * hang * Math.cos(u * 9.7 + 2.4 - v * 3.1) + 0.006 * Math.sin(v * 17 + u * 6) * hang - 0.035 * u * u * (1 - hang * 0.6) - 0.011 * dent + 0.024 * hem * smooth(u, 0.35, 1)
+    // Where it touches the locker it lies flat on it.
+    return [u * w + 0.012 * Math.sin(v * 5) + 0.006 * Math.sin(v * 23 + u * 2) * Math.abs(u), -0.06 - v * H - 0.024 * u * u * (1 - hang) + 0.014 * Math.cos(u * 3.1 + 1) * hang + 0.02 * hem * smooth(u, 0.4, 1), 0.5 * (deep + 0.03 + Math.sqrt((deep - 0.03) ** 2 + 0.0002))]
   }
+  const face = (u: number, v: number): V3 => { const p = at(u, v), a = at(u + 0.02, v), b = at(u, v + 0.02), x = [a[0] - p[0], a[1] - p[1], a[2] - p[2]], y = [b[0] - p[0], b[1] - p[1], b[2] - p[2]], n = [y[1] * x[2] - y[2] * x[1], y[2] * x[0] - y[0] * x[2], y[0] * x[1] - y[1] * x[0]], l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l] }
+  const shade = (p: V3) => clamp(0.68 + (p[2] - 0.05) * 7, 0.35, 1) * (1 - 0.3 * clamp(cloud(p[0], p[1], 3, 9)))
+  const put = (p: V3, n: V3, lift: number, s: number, u: number, v: number, dark: number) => { g.p.push(p[0] + n[0] * lift, p[1] + n[1] * lift, p[2] + n[2] * lift); g.n.push(n[0] * s, n[1] * s, n[2] * s); g.uv.push(u, v); for (const c of [1, 0.93, 0.85]) g.c!.push(shade(p) * dark * c) }
   for (const s of [1, -1]) {
     const o = g.p.length / 3
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-      const u = i / nx * 2 - 1, v = j / ny, p = at(u, v), a = at(u + 0.02, v), b = at(u, v + 0.02), x = [a[0] - p[0], a[1] - p[1], a[2] - p[2]], y = [b[0] - p[0], b[1] - p[1], b[2] - p[2]]
-      const n = [y[1] * x[2] - y[2] * x[1], y[2] * x[0] - y[0] * x[2], y[0] * x[1] - y[1] * x[0]], l = Math.hypot(n[0], n[1], n[2]) || 1, fold = clamp(0.62 + (p[2] - 0.05) * 9, 0.3, 1), worn = 1 + 0.25 * cloud(p[0], p[1], 0, 19) - 0.35 * clamp(cloud(p[0], p[1], 3, 9))
-      g.p.push(p[0], p[1], p[2] + (s - 1) * 0.0025); g.n.push(n[0] / l * s, n[1] / l * s, n[2] / l * s); g.uv.push(u, v); for (const c of [1, 0.93, 0.85]) g.c!.push(fold * worn * (s < 0 ? 0.6 : 1) * c)
+      const u = i / nx * 2 - 1, v = j / ny; put(at(u, v), face(u, v), (s - 1) * 0.0025, s, u * wide(v), v * H, s < 0 ? 0.6 : 1)
       if (i && j) { const q = o + j * (nx + 1) + i, r = q - nx - 1; if (s > 0) g.i.push(r - 1, q - 1, q, r - 1, q, r); else g.i.push(r - 1, q, q - 1, r - 1, r, q) }
     }
   }
+  // The binding: a strap folded round the edge, down the left side, along the hem, up the right one and back over the top.
+  const way: P2[] = [], strap = 0.021; for (let j = 0; j < 40; j++) way.push([-1, j / 40]); for (let i = 0; i < 16; i++) way.push([i / 8 - 1, 1]); for (let j = 0; j < 40; j++) way.push([1, 1 - j / 40]); for (let i = 0; i <= 10; i++) way.push([1 - i / 5, 0])
+  let along = 0
+  way.forEach(([u, v], k) => {
+    const o = g.p.length / 3, p = at(u, v), n = face(u, v), w = wide(v), before = way[k ? k - 1 : 0], q = at(before[0], before[1]); along += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+    const iu = u - (Math.abs(u) === 1 ? Math.sign(u) * strap / w : 0), iv = v + (v === 0 ? strap / H : v === 1 ? -strap / H : 0)
+    put(at(iu, iv), face(iu, iv), 0.0006, 1, 9.9875, along, 0.9); put(at(iu, iv), face(iu, iv), 0.003, 1, 9.989, along, 1); put(p, n, 0.0034, 1, 10 + strap - 0.011, along, 1); put(p, n, -0.0085, -1, 10.02, along, 0.5)
+    if (k) for (let c = 0; c < 3; c++) { const a = o - 4 + c, b = o + c; g.i.push(a, a + 1, b + 1, a, b + 1, b) }
+  })
   return g
 }
 
 // ---------------------------------------------------------------- Quick Hands
-/** A long rubber glove that dries on its peg, all five fingers up. Its hem is at the origin and its palm looks along +z. */
-function glove(): Geo {
-  const fingers: [V3, V3, number, number][] = [[[-0.044, 0.565, 0], [-0.1, 0.7, 0.012], 0.0205, 0.017], [[-0.017, 0.585, 0], [-0.037, 0.755, 0.004], 0.0215, 0.018], [[0.014, 0.58, 0], [0.029, 0.745, 0.008], 0.021, 0.0175], [[0.043, 0.555, 0], [0.092, 0.68, 0.018], 0.0185, 0.0155]]
+/** A long rubber glove that dries on its peg, all five fingers up and nobody in it: flat, dented and folded at the joints. Its hem is at the origin and its palm looks along +z. One finger has fallen over: the ring finger where which is less than 0, and else the little one. Never the first one, which would make a sign with the thumb. */
+function glove(which: number): Geo {
+  // Root, joint and tip of each finger, and how thick it is.
+  const fingers: [V3, V3, V3, number, number][] = [[[-0.044, 0.565, 0], [-0.077, 0.643, 0.004], [-0.1, 0.7, 0.012], 0.0205, 0.017], [[-0.017, 0.585, 0], [-0.03, 0.68, 0.003], [-0.037, 0.755, -0.006], 0.0215, 0.018], [[0.014, 0.58, 0], [0.024, 0.672, 0.002], [0.029, 0.745, 0.01], 0.021, 0.0175], [[0.043, 0.555, 0], [0.071, 0.626, 0.006], [0.092, 0.68, 0.018], 0.0185, 0.0155]]
+  const fallen = fingers[which < 0 ? 2 : 3]; fallen[2] = [fallen[1][0] + 0.008, fallen[1][1] + 0.03, fallen[1][2] + 0.05]
   const f = (x: number, y: number, z: number) => {
-    let d = 1; for (const [a, b, ra, rb] of fingers) d = melt(d, bar(x, y, z, a, b, ra, rb), 0.012)
-    d = melt(d, melt(bar(x, y, z, [-0.03, 0.47, 0], [-0.088, 0.53, 0.018], 0.03, 0.021), bar(x, y, z, [-0.088, 0.53, 0.018], [-0.143, 0.602, 0.026], 0.021, 0.0165), 0.012), 0.02)
-    d = melt(d, Math.max(span(x / 1.45, z) - 0.036 - 0.006 * Math.cos(y * 40), Math.abs(y - 0.51) - 0.062) * 0.9, 0.03)
-    const t = clamp(y / 0.46), fold = 0.0045 * Math.sin(y * 74 + 1.6 * Math.sin(x * 22)) * Math.exp(-(((y - 0.4) / 0.07) ** 2)) + 0.005 * Math.sin(y * 52 - x * 24) * Math.exp(-(((y - 0.2) / 0.07) ** 2))
-    d = melt(d, Math.max((span(x, z * 1.22) - mix(0.088, 0.037, t ** 0.85) - fold) * 0.92, y - 0.47, -y), 0.035)
+    // Empty rubber is wider than it is deep. Hand and sleeve are asked only where they can be nearest, which halves the work.
+    const flat = z * mix(1.05, 1.32, smooth(y, 0.36, 0.5)); let d = 1
+    if (y > 0.4) {
+      for (const [a, b, c, ra, rc] of fingers) { const m = (ra + rc) / 2; d = melt(d, melt(bar(x, y, flat, a, b, ra, m * 0.93), bar(x, y, flat, b, c, m * 0.95, rc), 0.004), 0.011) }
+      d = melt(d, melt(bar(x, y, flat, [-0.03, 0.47, 0], [-0.088, 0.53, 0.018], 0.03, 0.021), bar(x, y, flat, [-0.088, 0.53, 0.018], [-0.143, 0.602, 0.026], 0.0205, 0.0165), 0.006), 0.02)
+      d = melt(d, Math.max(span(x / 1.45, flat) - 0.036 - 0.004 * Math.cos(y * 40), Math.abs(y - 0.51) - 0.062) * 0.9, 0.03)
+    }
+    if (y < 0.56) {
+      const sleeve = span(x, flat * 1.22) - mix(0.088, 0.037, clamp(y / 0.46) ** 0.85)
+      const fold = Math.abs(sleeve) > 0.03 ? 0 : 0.008 * (Math.abs(Math.sin(y * 37 + 1.6 * Math.sin(x * 22 + which))) - 0.5) * Math.exp(-(((y - 0.4) / 0.08) ** 2)) + 0.009 * (Math.abs(Math.sin(y * 26 - x * 14 + which)) - 0.6) * Math.exp(-(((y - 0.2) / 0.09) ** 2))
+      d = melt(d, Math.max((sleeve - fold) * 0.9, y - 0.47, -y), 0.03)
+    }
+    // Dents where the air has gone out of it, least at the hem that stands on the locker.
+    if (Math.abs(d) < 0.025) d += 0.0042 * cloud(x + which, y, z, 34) * smooth(y, 0.05, 0.2) + 0.003 * cloud(x, y + which, z, 71) * smooth(y, 0.3, 0.45)
     return Math.min(d, span(span(x, z * 1.22) - 0.089, y - 0.012) - 0.009)
   }
   const rubber = C(0xc98f08), dirt = C(0x3a2f1a), cuff = C(0x2c3a3c), out = C(0)
-  return tint(mould(f, [-0.18, -0.012, -0.1], [0.13, 0.79, 0.1], 0.0125), (x, y, z) => out.copy(y < 0.055 ? cuff : rubber).lerp(dirt, soiled(x, y, z, smooth(y, 0.2, 0.06) * 0.5 + smooth(y, 0.66, 0.74) * 0.25)))
+  return tint(mould(f, [-0.18, -0.012, -0.1], [0.13, 0.79, 0.12], 0.0098), (x, y, z) => out.copy(y < 0.055 ? cuff : rubber).lerp(dirt, soiled(x, y, z, smooth(y, 0.2, 0.06) * 0.5 + smooth(y, 0.66, 0.74) * 0.25)))
 }
 
 // ---------------------------------------------------------------- Sea Legs
@@ -109,13 +134,13 @@ export function gear(id: PerkId, W: number, base: number, z: number, front: numb
   const k = new Kit(), mid = (z + front) / 2, top = base + ROW[id][1] + 0.03
   if (id === 'ironbelly') {
     const b = new Kit(); boilerPlate(b); k.join(b, { at: [0, top, mid + 0.02] })
-    k.add('plain', apron(), { at: [-W - 0.075, base + 1.68, front], color: 0x74492a, rough: 0.5 }).add('steel', pipe([[0, 0.02, 0], [0, 0.022, 0.03], [0, -0.012, 0.05], [0, -0.02, 0.066], [0, 0, 0.074]], 0.0045, 6), { at: [-W - 0.075, base + 1.68, front] })
+    k.add('hide', apron(), { at: [-W - 0.075, base + 1.68, front], color: 0x74492a }).add('steel', pipe([[0, 0.02, 0], [0, 0.022, 0.03], [0, -0.012, 0.05], [0, -0.02, 0.066], [0, 0, 0.074]], 0.0045, 6), { at: [-W - 0.075, base + 1.68, front] })
     for (const s of [-1, 1]) k.add('plain', pipe([[s * 0.1, -0.075, 0.045], [s * 0.05, -0.02, 0.052], [0, 0.0, 0.055]], 0.006, 6), { at: [-W - 0.075, base + 1.68, front], color: 0x6b4526 })
   } else if (id === 'quickhands') {
-    const g = glove(), low = base + ROW[id][0] + 0.03
-    for (const s of [-1, 1]) k.add('plain', g, { at: [s * (W + 0.045), low, mid + 0.06], rot: [0.03, s * -0.12, s * -0.1], scale: [s * 1.34, s > 0 ? 1.27 : 1.34, 1.34], rough: 0.42 })
+    const low = base + ROW[id][0] + 0.03
+    for (const s of [-1, 1]) k.add('rubber', glove(s), { at: [s * (W + 0.045), low, mid + 0.06], rot: [0.03, s * -0.12, s * -0.1], scale: [s * 1.34, s > 0 ? 1.27 : 1.34, 1.34] })
   } else if (id === 'sealegs') {
-    const g = boot(); k.add('plain', g, { at: [-W - 0.02, top, mid + 0.03], rot: [0, -0.16, 0.035], rough: 0.35 }).add('plain', g, { at: [0.0, top, mid - 0.03], rot: [0, 0.12, -0.05], scale: [1, 0.97, 1], rough: 0.35 })
+    const g = boot(); k.add('rubber', g, { at: [-W - 0.02, top, mid + 0.03], rot: [0, -0.16, 0.035], rough: 0.25 }).add('rubber', g, { at: [0.0, top, mid - 0.03], rot: [0, 0.12, -0.05], scale: [1, 0.97, 1], rough: 0.25 })
     // Where the third locker would stand: a crate to sit on, with a wet line on it.
     const c = W + 0.0; for (let i = 0; i < 3; i++) for (const s of [0, 1]) k.box('wet', 0.335, 0.1, 0.018, { at: [c, 0.065 + i * 0.112, s ? front - 0.03 : z + 0.06], color: 0xd8c4a0 })
     for (let i = 0; i < 4; i++) k.box('wet', 0.082, 0.018, front - z - 0.06, { at: [c - 0.126 + i * 0.084, 0.348, (z + front) / 2 + 0.01], color: 0xd8c4a0 }); for (const s of [-1, 1]) k.box('wet', 0.018, 0.32, front - z - 0.09, { at: [c + s * 0.15, 0.172, (z + front) / 2 + 0.01], shade: 0.5 })

@@ -10,7 +10,7 @@ Drowned Shift is an open-source, first-person, round-based zombie survival game 
 
 ## A night at work
 
-Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. Now and then a tide is special: one brings **fog**, out of which they come one by one and from all sides, another is a **spring tide**, with fewer of them, in packs, and none of those walks. You are told one tide ahead. From the tenth tide on they also learn, one thing at a time: how to take planks off two at once, to come in at two ends, to crawl, and to leave you less slack water.
+Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. The very last one usually only walks: let it live, and you have a few minutes more. Now and then a tide is special: one brings **fog**, out of which they come one by one and from all sides, another is a **spring tide**, with fewer of them, in packs, and none of those walks. You are told one tide ahead. From the tenth tide on they also learn, one thing at a time: how to take planks off two at once, to come in at two ends, to crawl, and to leave you less slack water.
 
 - **Scrip** is the company's own money. A hit pays 10, a kill 50 more, the head 40 on top, the knife 70 on top. A nailed plank pays 10.
 - **Combos** are kills in a row, each within three seconds of the last, and less the longer it goes. A brass tag counts them while the water rises over it. When it is under, or when you are hurt, you are paid 10 for each from the third on.
@@ -45,7 +45,7 @@ Your time card is punched for every tide. It is also your result.
 | Pause | Escape or P | Start | Top right |
 | Sound | M | | Top right in the menus |
 
-The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes, cinematic moments and picture quality are in the settings. "Cinematic moments" is the switch for slow motion and short camera shots.
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes, cinematic moments and picture quality are in the settings. "Cinematic moments" is the switch for slow motion.
 
 ## Inside the game
 

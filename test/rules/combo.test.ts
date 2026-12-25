@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
 import { createCombo } from '../../src/rules/combo.ts'
-import { COMBO, MOMENT, TIDE } from '../../src/rules/table.ts'
+import { COMBO, MOMENT, STRAGGLER, TIDE } from '../../src/rules/table.ts'
 import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { createPlayer, SKILLS } from '../../tools/rules/player.ts'
 import { clearTo } from './kit.ts'
@@ -109,7 +109,7 @@ describe('a moment', () => {
     for (let seed = 1; seed <= 6; seed++) { const c = await startCannery(seed); clearTo(c, 14); const m = moments(c); expect(m.length).toBeGreaterThan(20); m.slice(1).forEach((e, i) => { expect(e.now - m[i]!.now).toBeGreaterThanOrEqual(MOMENT.apart - 1e-6) }) }
   })
   it('of another kind gives way when few are left, from tide 4 on', async () => {
-    const until = async (c: Cannery, left: number) => { while (c.rules.left > left) { while (!c.zombies.bodies.length) c.step(); c.run(3.1); fell(c) } while (c.zombies.bodies.length < left) c.step(); rest(c) }
+    const until = async (c: Cannery, left: number) => { while (c.rules.left > left) { while (!c.zombies.bodies.length) c.step(); c.run(3.1); fell(c) } while (c.zombies.bodies.length < left - +(c.rules.tide >= STRAGGLER.from)) c.step(); rest(c) }
     // Three at once: with seven left four stay, with eight one more.
     for (const [tide, left, yes] of [[4, 7, false], [4, 8, true], [3, 7, true]] as const) { const c = await calm(tide); await until(c, left); const n = moments(c).length; fell(c, 3); expect(moments(c).slice(n).map(m => m.kind)).toEqual(yes ? ['multi'] : []) }
   })
@@ -134,7 +134,7 @@ describe('safe', () => {
   it('is not when somebody comes sooner than in four seconds, and a new run starts without a wait', async () => {
     const c = await calm(), combo = createCombo(c.ctx, () => {}), e = { id: 1, part: 'head', point: new Vector3(), dir: new Vector3(), weapon: 'sidearm', by: 'gun', gibbed: false } as const, at = c.ctx.now
     c.zombies.bodies.length = 0; const n = moments(c).length
-    for (const slack of [MOMENT.safe - 0.1, MOMENT.safe]) { combo.reset(); combo.last(e); combo.step({ tide: 1, pending: 0, up: 0, slack }) }
+    for (const slack of [MOMENT.safe - 0.1, MOMENT.safe]) { combo.reset(); combo.last(e); combo.step({ tide: 1, left: 0, slack }) }
     expect(moments(c).slice(n).map(m => m.safe)).toEqual([false, true]); expect(c.ctx.now).toBe(at)
   })
   it('is never wrong: nobody is up, nobody comes in and nobody is hurt for four seconds, in whole runs of three players', async () => {

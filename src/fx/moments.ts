@@ -17,6 +17,8 @@ const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k 
 export interface Moments {
   /** Asks for a moment. False when there was one a short while ago. */
   start(kind: Kind): boolean
+  /** Another length for the one that is on: it begins to get faster `hold` seconds after its start, and is over `out` later. */
+  stretch(hold: number, out: number): void
   /** Once per drawn frame while the game is played. dt in real seconds. */
   frame(dt: number): void
   /** Ends it at once. The next one still has to wait. */
@@ -28,24 +30,26 @@ export interface Moments {
   readonly depth: number
 }
 export function createMoments(): Moments {
-  let now: { to: number; hold: number } | null = null, at = 0, since = TIMES.gap, depth = 0
+  const now = { to: 1, end: 0, out: TIMES.out }
+  let on = false, at = 0, since = TIMES.gap, depth = 0
+  const stop = () => { on = false; depth = 0 }
   return {
     start(kind) {
       if (since < TIMES.gap) return false
-      now = MOMENTS[kind]; at = since = 0
+      now.to = MOMENTS[kind].to; now.end = TIMES.in + MOMENTS[kind].hold; now.out = TIMES.out; on = true; at = since = 0
       return true
     },
+    stretch(hold, out) { now.end = hold; now.out = out },
     frame(dt) {
       since += dt
-      if (!now) return
+      if (!on) return
       at += dt
-      const end = TIMES.in + now.hold
-      depth = at < end ? smooth(at / TIMES.in) : 1 - smooth((at - end) / TIMES.out)
-      if (at >= end + TIMES.out) { now = null; depth = 0 }
+      depth = at < now.end ? smooth(at / TIMES.in) : 1 - smooth((at - now.end) / now.out)
+      if (at >= now.end + now.out) stop()
     },
-    stop() { now = null; depth = 0 },
-    reset() { now = null; depth = 0; since = TIMES.gap },
-    get scale() { return now ? 1 + (now.to - 1) * depth : 1 },
+    stop,
+    reset() { stop(); since = TIMES.gap },
+    get scale() { return on ? 1 + (now.to - 1) * depth : 1 },
     get depth() { return depth },
   }
 }

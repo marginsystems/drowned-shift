@@ -116,6 +116,20 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
   m.needsUpdate = true
 }
 
+/** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). cannery.py writes both from 0 to 2 and build.py stores the half of every tint, so here 1 is all of it. */
+export function glassMaterial(shared: Shared): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0x35424a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), edge = { value: new THREE.Color(0x9fb4c6) }
+  m.onBeforeCompile = s => {
+    s.uniforms.wEdge = edge
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec2 vGlass;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGlass = vec2(aTint.r, min(1.0, aTint.g * 1.7));')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGlass; uniform vec3 wEdge;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a = mix(mix(diffuseColor.a, 0.72, vGlass.y), 0.85, vGlass.x);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * (1.0 - 0.9 * vGlass.y) + wEdge * vGlass.x;\n#include <opaque_fragment>')
+  }
+  lightMaterial(m, shared)
+  return m
+}
+
 /** The building: layers of an array texture, light from the map or from the vertices, water, frost and dirt. */
 export function buildingMaterial(own: Shared, shared: Shared, high: () => boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 })
@@ -151,9 +165,31 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
 	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), wDirt);
+	// In 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out.
+	vec2 wIn = step(vec2(-22.2, -17.2), vWorldAt.xz) * step(vWorldAt.xz, vec2(22.6, 17.6));
+	float wSea = wWall * wIn.x * wIn.y * step(vLa.a, 0.5) * step(0.995, max(abs(wFace.x), abs(wFace.z))) * step(dot(fwidth(vFace), vec3(1.0)), 1e-4); // the last: flat, and not a strip of a round tank
+	float wLine = 1.4 - vWorldAt.y + (wFine - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 19.0, 5.0)) - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 71.0, 9.0)) - 0.5) * 0.008;
+	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.64, 0.52), wSea * (1.0 - vData.z) * smoothstep(-0.004, 0.012, wLine) * (0.75 + 0.5 * wNoise(wAt * vec2(7.0, 1.3)))); // frost has covered it in the cold store, where a coat is as brown
+	vec3 wSalt = wLine - vec3(0.0, 0.17, 0.41); wSalt = smoothstep(vec3(-0.004), vec3(0.004), wSalt) * exp(-max(wSalt, 0.0) / vec3(0.045, 0.02, 0.028)) * vec3(0.6, 0.22, 0.32);
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.45, 0.4), wSea * (wSalt.x + wSalt.y + wSalt.z) * smoothstep(0.25, 0.75, wNoise(wAt * vec2(1.7, 3.0)) * 0.6 + wNoise(wAt * vec2(29.0, 13.0)) * 0.5));
 	// Water: everything damp is darker and smoother, and in the hollows of a floor it stands.
 	float wWet = vData.y, wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep); // it runs off a grating
 	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.6, wWet * wSoak);
+	// The storm finds its way in: here and there water runs down the walls, a dark film with threads in it that wander a little, and drops that slide down them.
+	float wRun = 0.0, wFilm = 0.0, wLean = 0.0, wTip = 0.0;
+	if (wWall * wIn.x * wIn.y * step(vLa.a, 0.5) > 0.5 && vData.z == 0.0 && vWorldAt.z < 8.5) { // it comes from the sea: the boilers and the wall opposite the fires are dry
+		float edge = (wNoise(vec2(wAt.x * 2.3, vWorldAt.y * 0.5 + 40.0)) - 0.5) * 0.3 + (wNoise(vec2(wAt.x * 9.0, vWorldAt.y * 1.1 + 80.0)) - 0.5) * 0.12;
+		wFilm = smoothstep(0.6, 0.68, wNoise(vec2(wAt.x * 0.55, 21.0)) * 0.7 + wNoise(vec2(wAt.x * 1.7, 55.0)) * 0.34 + edge - 0.6 * smoothstep(5.5, 8.5, vWorldAt.z));
+		if (wFilm > 0.0) for (float k = 0.0; k < 2.0; k++) {
+			float row = wAt.x * (3.7 + k * 3.1) + k * 0.37, cell = floor(row); vec4 own = texture(wGrain, (vec2(cell * 5.0, 11.0 + k * 7.0) + 0.5) / 512.0);
+			float wide = mix(0.05, 0.13, own.z), off = (fract(row) - 0.5 - (own.x - 0.5) * 0.4 - (wNoise(vec2(cell * 3.7, vWorldAt.y * 1.6)) - 0.5) * 0.4) / wide;
+			float drop = fract(vWorldAt.y * 0.8 + wTime * mix(0.12, 0.4, own.y) + own.w * 7.0), bead = exp(-drop * 14.0) + 0.35 * exp(-fract(drop + 0.43) * 9.0);
+			float thread = wFilm * exp(-off * off) * (0.5 + 0.5 * bead);
+			if (thread > wRun) { wRun = thread; wLean = -off * (0.7 + 1.3 * bead); }
+		}
+		wTip = (wNoise(vec2(wAt.x * 8.0, vWorldAt.y * 1.7 + wTime * 0.7)) * 0.7 + wNoise(vec2(wAt.x * 23.0, vWorldAt.y * 6.0 + wTime * 1.9)) * 0.3 - 0.45) * 0.8 * wFilm; // small waves run down it, and in them the lamps above are to be seen
+		diffuseColor.rgb *= 1.0 - 0.42 * wFilm;
+	}
 	float wIce = 0.0;
 	if (vData.z > 0.0) { // Frost grows from the corners, in fine needles, and thickest where the surface is rough.
 		float needles = wNoise(wAt * vec2(38.0, 41.0)) * 0.5 + wNoise(wAt * 97.0) * 0.5, grown = wBroad * 0.34 + wFine * 0.2 + wNoise(wAt * 7.0) * 0.14 + needles * 0.2 + (0.4 - wLum(wTexel.rgb)) * 0.35;
@@ -162,7 +198,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.7, 0.76) * (0.55 + 0.6 * needles), wIce * 0.8);
 	}
 `, t)
-    t = swap('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(wPool, wSoak * 0.8)), 0.6, wIce);', t)
+    t = swap('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));', t)
     t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = wForm.a * 0.55 * (1.0 - wIce) * (1.0 - wDirt);', t)
     t = swap('#include <normal_fragment_maps>', /* glsl */`
 	vec3 wFlat = normal;
@@ -175,6 +211,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		vec2 away = (fract(vWorldAt.xz / 1.4) - 0.5) * 1.4 - (texture(wGrain, ((cell + floor(beat) * vec2(17.0, 29.0)) * 8.0 + 0.5) / 512.0).yz - 0.5) * 0.4;
 		float far = length(away), off = far - age * 0.45, wave = step(0.5, own.w) * (1.0 - age) * (1.0 - age) * exp(-off * off * 900.0) * sin(off * 90.0);
 		normal = normalize(normal + (viewMatrix * vec4(away.x, 0.0, away.y, 0.0)).xyz * (wave * 0.35 * wPool / max(far, 0.01))); }` : ''}
+	if (wFilm > 0.0) normal = normalize(mix(normal, wFlat, min(1.0, wRun * 1.5)) + (viewMatrix * vec4(abs(wFace.z) * wLean * wRun, wTip, abs(wFace.x) * wLean * wRun, 0.0)).xyz);
 	// Relief that is finer than a pixel becomes roughness, or it would glitter.
 	{ vec3 d = max(abs(dFdx(normal)), abs(dFdy(normal))); float g = max(max(d.x, d.y), d.z); roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + min(0.5, g * g))); }
 `, t)
@@ -202,7 +239,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		vec3 r = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, material.roughness * material.roughness)), viewMatrix);
 		vec3 far = max((wBoxHigh - vWorldAt) / r, (wBoxLow - vWorldAt) / r);
 		vec3 hit = vWorldAt + r * max(0.0, min(min(far.x, far.y), far.z)) - wEye;
-		vec3 shine = textureCubeUV(envMap, normalize(hit), material.roughness).rgb * envMapIntensity * mix(clamp(wLum(irradiance) * 1.2 + 0.15, 0.0, 1.0), 1.0, wPool * 0.6);
+		vec3 shine = textureCubeUV(envMap, normalize(hit), material.roughness).rgb * envMapIntensity * mix(clamp(wLum(irradiance) * 1.2 + 0.15, 0.0, 1.0), 1.0, max(wPool * 0.6, wFilm * 0.7));
 		${high() ? /* glsl */`float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
 		if (low > 0.0) { // The floor shows what stands on it: sharp where water stands, soft where it is only damp.
 			vec4 at = wMirrorAt * vec4(vWorldAt, 1.0); vec2 bent = (wN.xz - wFace.xz) * vec2(0.12, 0.2) / (1.0 + 0.3 * at.w);

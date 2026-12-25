@@ -2,7 +2,7 @@
 // sixtieth of a second of it (every thirtieth where nothing is faster) and counts, as WCAG 2.3.1 says: a flash is a pair of opposing changes of 0.1 or more in relative
 // luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
-//   node tools/flashes.mjs [--only storm,power,stutter,blast,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
+//   node tools/flashes.mjs [--only storm,power,stutter,blast,last,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
 // with the view, or on the gun in the hand, count too. --light holds the view still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
@@ -10,14 +10,14 @@
 // four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
 // A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
 // whenever a room gets darker, since the same light counts for more there.
-// smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
+// last is the shot of the camera for the last of a tide, with the way there and the cut back. smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
 import { writeFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
 /** Where the player stands: the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
 const PLACES = Object.entries({ hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
@@ -90,6 +90,12 @@ async function look(page, place, at) {
       stand(); s.run(1.5)
       if (name === 'power') { window.begin = () => c.bus.emit('tide:start', { tide: 1 }); return 104 }
       if (name === 'blast') { const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), hit = c.world.ray(e, d, 5); e.addScaledVector(d, hit ? hit.distance - 0.4 : 5); e.y = 0.6; window.begin = () => c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' }); return 100 } // its light takes 1.1 s to go
+      if (name === 'last') { // somebody who is not there falls 4 to 8 m away, the way with the most room
+        const e = c.player.eye(c.player.position.clone()), d = e.clone(); let far = 0, way = 0
+        for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, hit = c.world.ray(e, d.set(-Math.sin(a), 0, -Math.cos(a)), 11), l = Math.min(8, (hit ? hit.distance : 11) - 1.5); if (l > far && c.world.zoneAt(e.clone().addScaledVector(d, l)) !== null) { far = l; way = a } }
+        bot.yaw = way - c.player.yaw; s.run(0.5); s.draw(0); e.x -= Math.sin(way) * far; e.z -= Math.cos(way) * far; e.y -= 0.2; c.settings.cinematic = true
+        window.begin = () => c.bus.emit('moment', { kind: 'last', at: e, safe: true }); return 190
+      }
       const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
@@ -99,18 +105,19 @@ async function look(page, place, at) {
       // Under the floor, or pushed out of a wall, it would look at something nobody sees.
       const at = s.ctx.player.position; if (at.distanceTo(window.stood) > 0.5) throw new Error(`the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`)
       if (!frames) return null
-      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, slow = !gun && scene !== 'blast', count = window.counter(slow ? 30 : 60)
-      if (!gun && scene !== 'power' && scene !== 'blast') s.draw(0) // the eye gets used to the place first
+      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, slow = !gun && scene !== 'blast' && scene !== 'last', count = window.counter(slow ? 30 : 60)
+      if (!gun && scene !== 'power' && scene !== 'blast' && scene !== 'last') s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
-      count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
+      let shown = 0; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
       for (let i = 0; i < frames; i++) {
         if (gun) { if (i === 4 || !stats.auto && i % 8 === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
         if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
         if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
+        if (s.ctx.fx.shot) shown++
         count.look() // before the page gets a turn: the browser wipes the picture then
         if (i % 10 === 9) await new Promise(r => setTimeout(r))
       }
-      bot.held.clear(); return count.result
+      bot.held.clear(); return scene === 'last' && !shown ? null : count.result // no way was free for the camera
     }, [scene, moment])
     if (!r) { rows.push({ place, scene, missing: true }); continue }
     if (Math.min(...r.mean) === 0) bad.push(`${place}, ${scene}: a picture was black, so this counts for nothing`)

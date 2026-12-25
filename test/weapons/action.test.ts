@@ -77,10 +77,13 @@ describe('reload', () => {
   it('no order of firing, reloading and cancelling loses, doubles or overdraws a round', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const dice = createDice(seed), gun = seed % 2 ? single({ auto: seed % 3 === 0 }) : like({ stats: { auto: seed % 3 === 0, rpm: 700 } }), g = hold(gun, Math.floor(dice() * 7), Math.floor(dice() * 40)), all = g.slot.mag + g.slot.reserve
+      let fired = 0
       for (let i = 0; i < 1500; i++) {
         const r = dice()
-        if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3)
-        g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
+        if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3); else if (r < 0.105) g.action.hurry(); else if (r < 0.11) g.action.forget()
+        const was = g.action.stage; g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
+        if (g.shots.length > fired && was === 'in') expect.fail(`seed ${seed}, step ${i}: a shot with the magazine out`)
+        fired = g.shots.length
         // Checked by hand: 90,000 steps with four calls of expect() each take longer than a test may.
         const { mag, reserve } = g.slot
         if (mag < 0 || reserve < 0 || mag > gun.stats.mag || mag + reserve + g.shots.length !== all) expect.fail(`seed ${seed}, step ${i}: ${mag} in the gun, ${reserve} spare, ${g.shots.length} fired of ${all}`)

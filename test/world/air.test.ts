@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import type { Ctx } from '../../src/contract.ts'
 import { createAir } from '../../src/world/air.ts'
 import { HIGH, MOON, WALL, WINDOW, WINDOWS } from '../../src/world/layout.ts'
 
 describe('the moonlight in the air', () => {
-  const air = createAir({}, { value: 0 }), g = (air.getObjectByName('shafts') as THREE.Mesh).geometry as THREE.InstancedBufferGeometry
+  const air = createAir({}, { value: 0 }), g = (air.group.getObjectByName('shafts') as THREE.Mesh).geometry as THREE.InstancedBufferGeometry
   const way = new THREE.Vector3(...MOON).normalize(), at = new THREE.Vector3(), get = (name: string) => g.getAttribute(name) as THREE.BufferAttribute
   /** Every opening that the moon could shine through: its wall, and its lower corner. */
   const open = [
@@ -22,5 +23,33 @@ describe('the moonlight in the air', () => {
       expect(at.y + (o.top - o.y) + way.y * get('strong').getY(i)).toBeCloseTo(0, 4) // its upper edge ends on the floor
     }
     expect(met.size).toBe(g.instanceCount); expect(met.size).toBe(open.filter(o => (o.x ? way.z : way.x) * -Math.sign(o.wall) >= 0.2).length)
+  })
+
+  describe('and the planks', () => {
+    const boards = new Map(WINDOWS.filter(w => !w.open).map(w => [w.id, 6])), list: { state: string; position: THREE.Vector3 }[] = [], ctx = { rules: { boards }, zombies: { list } } as unknown as Ctx
+    const gaps = get('gaps'), low = [...Array(g.instanceCount).keys()].filter(i => gaps.getX(i) > 0), run = () => { for (let i = 0; i < 90; i++) air.frame(1 / 60, ctx) }
+    const near = (id: string) => { const w = WINDOWS.find(q => q.id === id)!; return low.find(i => { at.fromBufferAttribute(get('origin'), i); return Math.hypot(at.x - w.at[0], at.z - w.at[2]) < 1.6 })! }
+    it('hang in the light of the five low windows the moon looks into, and in no other', () => {
+      expect(low.length).toBe(5); expect(g.instanceCount).toBe(10); run(); for (let i = 0; i < 10; i++) if (!low.includes(i)) expect(gaps.getY(i), 'a high pane is glass').toBe(0)
+      for (const id of ['window-packing-1', 'window-packing-2', 'window-packing-3', 'window-cold-1', 'window-slipway-3']) expect(near(id), id).toBeGreaterThanOrEqual(0)
+    })
+    it('are as many as rules says, and nothing goes to the graphics card while nothing changes', () => {
+      run(); for (const i of low) expect(gaps.getY(i)).toBe(6)
+      const before = gaps.version; run(); expect(gaps.version).toBe(before)
+      boards.set('window-packing-2', 1); air.frame(1 / 60, ctx); const i = near('window-packing-2'); expect(gaps.getY(i)).toBeGreaterThan(5); expect(gaps.version).toBeGreaterThan(before)
+      run(); expect(gaps.getY(i)).toBe(1); expect(gaps.getY(near('window-packing-1'))).toBe(6)
+    })
+    it('each take light away from the whole, though there is more of it in every gap that is left', () => {
+      const i = near('window-packing-3'), whole: number[] = [], gap: number[] = [], pane = [...Array(10).keys()].find(k => !low.includes(k))!, was = get('strong').getX(pane)
+      for (let n = 0; n <= 6; n++) { boards.set('window-packing-3', n); run(); expect(gaps.getY(i)).toBe(n); gap.push(get('strong').getX(i)); whole.push(get('strong').getX(i) * (1 - 0.82 * n / 6)) }
+      for (let n = 1; n <= 6; n++) { expect(whole[n]!, `${n} planks`).toBeLessThan(whole[n - 1]!); expect(gap[n]!).toBeGreaterThan(gap[n - 1]!) }
+      expect(get('strong').getX(pane)).toBe(was)
+    })
+    it('let whoever stands before the window take his part of the light, and nobody who is in the room or far out', () => {
+      const w = WINDOWS.find(q => q.id === 'window-packing-2')!, i = near(w.id), one = { state: 'outside', position: new THREE.Vector3(w.at[0], 0, w.at[2] - 0.6) }
+      list.push(one); run(); expect(gaps.getW(i)).toBeGreaterThan(0.9); expect(gaps.getZ(i)).toBeGreaterThan(0.5); expect(gaps.getZ(i)).toBeLessThan(0.9); expect(gaps.getW(near('window-packing-1'))).toBe(0)
+      one.position.z = w.at[2] - 4; run(); expect(gaps.getW(i)).toBe(0)
+      one.position.z = w.at[2] + 0.2; one.state = 'chase'; run(); expect(gaps.getW(i)).toBe(0)
+    })
   })
 })

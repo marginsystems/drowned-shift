@@ -90,11 +90,14 @@ const steps = [
     await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [768, 480], [420, 700], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440 && height !== 480 && width !== 420, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       await page.evaluate(() => { const { fake } = window, { ctx } = fake; fake.busy(); fake.combo(15, 99); Object.assign(ctx.weapons.slots[1], { mag: 0, level: 3 }); ctx.rules.prompt = { id: 'x', kind: 'weapon', label: 'Overhaul the Longshoreman to hit harder', cost: 12000, can: false, hold: 1.8 }; fake.run(0.6) }); await page.waitForTimeout(700)
-      for (const what of ['news and card', 'help', 'something learned', 'a tide comes in', 'a tide was held']) {
+      for (const what of ['news and card', 'help', 'something learned', 'a tide comes in', 'a tide was held', 'the last one', 'the longest line']) {
         if (what === 'something learned') { await page.evaluate(() => { const { fake } = window; fake.run(8); fake.ctx.rules.special = null; fake.clear(12, 'sides'); fake.run(1.2) }); await page.waitForTimeout(500) }
         // The widest number, with a find and the panel of a special tide beside it.
         if (what === 'a tide comes in') { await page.evaluate(() => { const { fake } = window; fake.run(10); fake.ctx.rules.buffs.set('doublescrip', 20); fake.ctx.rules.special = 'rush'; fake.tide(28, 46); fake.run(0.6) }); await page.waitForTimeout(500) }
         if (what === 'a tide was held') { await page.evaluate(() => { const { fake } = window; fake.run(10); fake.ctx.rules.special = 'fog'; fake.clear(20); fake.run(0.9); fake.combo(124); fake.comboOver(124); fake.run(0.5) }); await page.waitForTimeout(500) }
+        // The line about the last one, and then the longest there is, with everything else that stands there while a tide is on.
+        if (what === 'the last one') { await page.evaluate(() => { const { fake } = window, { ctx } = fake; fake.run(12); fake.tide(29, 46); ctx.rules.prompt = null; fake.run(9); Object.assign(ctx.weapons.slots[1], { mag: 6 }); Object.assign(ctx.rules, { special: null, left: 1 }); ctx.rules.buffs.set('doublescrip', 20); ctx.zombies.alive = 1; ctx.zombies.list = [{ id: 7, position: { x: 9, y: 0, z: 9 }, state: 'chase', gait: 'walk' }]; fake.run(2); fake.combo(88, 9); fake.run(0.3) }); await page.waitForTimeout(500); same(`${width} by ${height}, its line`, await page.evaluate(() => document.querySelector('.help.on')?.textContent.slice(0, 8)), 'The last') }
+        if (what === 'the longest line') { await page.evaluate(line => { document.querySelector('.help > span').textContent = line }, phone ? 'They are at the windows. Hold the big button to shoot, drag on it to aim' : 'Hits and kills pay scrip, for doors and the guns on the walls') }
         if (what === 'help') await page.evaluate(() => { window.fake.run(4); const early = document.querySelector('.help.on'); window.fake.ctx.rules.prompt = null; window.fake.run(4); window.early = !!early }).then(() => page.waitForTimeout(400))
         const over = await page.evaluate(([phone, what]) => {
           const parts = ['.plate', '.float', '.special', '.purse', '.tin', '.tins', '.gun', '.tag.on', '.news.on', '.call.on .big', '.call.on .more', '.help.on', '.prompt.on', '.slot.on', '.combo.on', '.fire', '.aim', '.reload', '.swap', '.knife', '.use', '.halt', '.stick i'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n && n.checkVisibility({ opacityProperty: true })).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
@@ -253,8 +256,8 @@ const steps = [
     // A shot has the picture for itself, and afterwards everything is back at once.
     await Promise.all([[1440, 900], [768, 480], [844, 390], [390, 844]].map(async ([width, height]) => {
       const phone = width === 844 || width === 390, name = `a shot at ${width} by ${height}`, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
-      const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film span').getBoundingClientRect()
-        return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
+      const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film i span').getBoundingClientRect()
+        return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film i span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
       const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Any key skips', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
       await soon(`before ${name}`, look, plain)
       await page.evaluate(() => { window.fake.shot(); window.fake.run(0.1) }); await soon(name, look, { hud: 0, glass: 0, bars, says, fits: true })
@@ -265,6 +268,15 @@ const steps = [
       await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after ${name}`, look, plain)
       const slowest = await page.evaluate(() => Math.max(...['.hud', '.touch', '.film', '.film i'].flatMap(s => { const c = getComputedStyle(document.querySelector(s)), all = v => v.split(',').map(parseFloat), late = all(c.transitionDelay); return all(c.transitionDuration).map((t, i) => t + late[i % late.length]) })))
       if (!(slowest <= 0.2)) bad.push(`${name}: the display takes ${slowest} s to come back`)
+      // The opening says where one is and when, and no other shot does. It lies in the picture: inside the edges, between the bars.
+      const title = () => page.evaluate(() => { const film = document.querySelector('.film'), top = film.querySelector('i').getBoundingClientRect().bottom, low = film.querySelector('i + i').getBoundingClientRect().top; if (getComputedStyle(film).visibility === 'hidden') return []
+        return [...film.querySelectorAll('.where > *')].filter(n => +getComputedStyle(n).opacity > 0).map(n => { const r = n.getBoundingClientRect(); return n.textContent + (+getComputedStyle(n).opacity < 1 ? ', not all there' : '') + (r.left >= 12 && r.right <= innerWidth - 12 && r.top >= top && r.bottom <= low ? '' : ', not in the picture') }) })
+      // Every fade is brought to its end before the look: at its start a line that should not come is not there either.
+      const titled = async (what, shot, lines) => { await page.evaluate(shot => { window.fake.shot(...shot); window.fake.run(0.02); for (const a of document.querySelector('.film').getAnimations({ subtree: true })) a.finish() }, shot); same(`the title at ${width}, ${what}`, await title(), lines) }
+      const place = 'Kelpholm Cannery', hour = 'Night shift, 22:00'
+      for (const [kind, k, lines] of [['opening', 0.03, []], ['opening', 0.2, [place]], ['opening', 0.5, [place, hour]], ['opening', 0.63, [place, hour]], ['opening', 0.65, []], ['opening', 0.8, []], ['last', 0.5, []], ['opening', 0.5, [place, hour]]]) await titled(`${kind} at ${k}`, [true, kind, k], lines)
+      await titled('after a press', [false], []); await titled('as the next opening starts', [true, 'opening', 0], [])
+      await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after the openings at ${width}`, look, plain)
       // Bullet time: only what does not matter now steps back, and the card of the end never does.
       await page.evaluate(() => { window.fake.ctx.fx.timeScale = 0.3; window.fake.run(0.05) })
       const strength = () => page.evaluate(() => Object.fromEntries(['.staff', '.purse', '.finds', '.gun', '.wheels', '.tin', '.cross', '.prompt', '.desk .card'].map(s => [s, +getComputedStyle(document.querySelector(s)).opacity])))
@@ -283,8 +295,10 @@ const steps = [
         ['a tide comes in', () => { window.fake.tide(5, 20); window.fake.run(0.6) }, { '.call .word > span': 3, '.call .lo .word > span': 3, '.call .more b': 3, '.call .more > span': 3 }],
         ['a tide was held', () => { window.fake.run(9); window.fake.clear(18); window.fake.run(1.2) }, { '.call .word > span + span': 3, '.call .more > span': 3 }],
         ['slack water', () => { const { ctx, run, v } = window.fake; ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); window.fake.combo(88, 8); run(4) }, { '.float b': 4, '.float span': 4, '.purse > b': 3, '.news b': 3, '.news span': 3, '.gun .name': 3, '.disc > b': 3, '.combo > span': 3, '.spare b': 3, '.spare span': 3, '.prompt .what': 6, '.cross i': 3 }],
+        ['the opening', () => { window.fake.shot(true, 'opening', 0.5); window.fake.run(0.02) }, { '.where b': 3, '.where span': 3 }],
       ]) {
-      await page.evaluate(act); await page.waitForTimeout(2000)
+      // On a busy machine 2 s may not be enough for the water in the headline, so that and the title are brought to their end.
+      await page.evaluate(act); await page.evaluate(() => { for (const part of document.querySelectorAll('.call, .film')) for (const a of part.getAnimations({ subtree: true })) a.finish() }); await page.waitForTimeout(2000)
       const weak = await page.evaluate(async ([png, parts]) => {
         const picture = new Image(); picture.src = 'data:image/png;base64,' + png; await picture.decode()
         const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d'); pen.drawImage(picture, 0, 0)

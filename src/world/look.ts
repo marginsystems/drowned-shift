@@ -1,15 +1,18 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
 import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
-import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES } from './layout.ts'
+import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAir } from './air.ts'
+import { createFeet } from './feet.ts'
 import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
+import { createNight } from './night.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
-import { buildingMaterial, grain, lightMaterial, type Shared } from './shade.ts'
+import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
+import { createTraces } from './traces.ts'
 
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
@@ -111,7 +114,8 @@ export async function createLook(ctx: Ctx): Promise<Look> {
 
   // ---- the building
   const building = new THREE.Group(); building.name = 'cannery'
-  const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high', building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
+  const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high' && !!zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!), // from outside one sees no floor
+     building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3 }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
   const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<number>, number][] = [] // whose light follows the power of which zone
@@ -133,23 +137,23 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     const home = door ? DOORS.find(d => d.id === door)!.zone : kind
     const zone = ZONES.find(z => z.id === home)
     let mat: THREE.Material
-    if (kind === 'glass') mat = new THREE.MeshStandardMaterial({ color: 0x35424a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), lightMaterial(mat, shared)
+    if (kind === 'glass') mat = glassMaterial(shared)
     else {
       const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
       const set = m.props ? props : surfaces, wLamp = { value: 1 }
-      if (zone) lit.push([wLamp, index(home)])
+      lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
         wLamp, wGlow, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
       }, shared, () => ctx.quality === 'high')
-      if (kind === 'outside') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
+      if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
       mat = b
     }
     const mesh = new THREE.Mesh(g, mat); mesh.name = m.name + (m.props ? ' scans' : '')
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = !!door
-    if (kind === 'glass') mesh.renderOrder = 2
-    if (kind === 'outside' || zone && !door) {
+    if (kind === 'glass') mesh.renderOrder = 2.55 // after the mist, which hangs outside
+    if (kind === 'outside' || kind === 'above' || zone && !door) {
       const other = new THREE.BufferGeometry(), turned = list.slice(), p = g.getAttribute('position').array
       for (const k in g.attributes) other.setAttribute(k, g.attributes[k]!)
       other.setIndex(new THREE.BufferAttribute(turned, 1)); other.boundingBox = g.boundingBox; other.boundingSphere = g.boundingSphere
@@ -163,8 +167,10 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
-  scene.add(createAir(shared, wTide))
+  const air = createAir(shared, wTide); scene.add(air.group)
+  const feet = createFeet(ctx); scene.add(feet.mesh, createTraces())
   const life = createLife(ctx, shared); scene.add(life.group)
+  const night = createNight(shared); scene.add(night.group)
 
   // ---- what shines back: one small picture all round for each zone
   const pmrem = new THREE.PMREMGenerator(renderer), round = new THREE.WebGLCubeRenderTarget(high ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: false }), camera = new THREE.CubeCamera(0.05, 150, round)
@@ -184,7 +190,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       seen.get(z.id)?.dispose()
       const t = pmrem.fromCubemap(round.texture); seen.set(z.id, t)
     }
-    for (const [zone, list] of materials) for (const m of list) { m.envMap = (seen.get(zone) ?? seen.get('slipway')!).texture; m.envMapIntensity = zone === 'outside' ? 0.6 : 1 }
+    for (const [zone, list] of materials) for (const m of list) { m.envMap = (seen.get(zone) ?? seen.get('slipway')!).texture; m.envMapIntensity = zone === 'outside' || zone === 'above' ? 0.6 : 1 }
     empty.dispose()
     for (const [, g, was] of visible) g.visible = was
     for (const o of others) o.visible = true
@@ -218,7 +224,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     eye.place(dt, tide, cut, drawing); lamps.frame(dt, eye.zone, cut); sea.follow(eye.at, eye.density)
     const env = seen.get(eye.zone) ?? seen.get('slipway'); if (env) scene.environment = env.texture
   }
-  const range: [number, number] = [0, 0], sight = createSight(), rooms = [...zones].filter(([k]) => k === 'outside' || ZONES.some(z => z.id === k)), leaves = [...zones].filter(([k]) => k.startsWith('door:'))
+  const range: [number, number] = [0, 0], sight = createSight(), rooms = [...zones].filter(([k]) => k === 'outside' || k === 'above' || ZONES.some(z => z.id === k)), leaves = [...zones].filter(([k]) => k.startsWith('door:'))
   /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. Says whether the shadows have to be drawn for it. */
   const inPicture = (zone: string) => zones.get(zone)!.visible
   function show(camera: THREE.Camera): boolean {
@@ -231,7 +237,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
-    if (camera === ctx.camera) life.show(inPicture, eye.zone) // the mirror leaves it out
+    if (camera === ctx.camera) { life.show(inPicture, eye.zone); night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
     return fresh
@@ -249,7 +255,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.flash
       for (const [u, z] of lit) u.value = power[z]!
-      life.frame(alpha, eye.zone)
+      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
     reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },

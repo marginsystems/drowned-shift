@@ -9,6 +9,7 @@ import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
 import { anchor, clearance, facing, show, wallAt, type Loan, type Station } from './place.ts'
 import { crust, hoar } from './rime.ts'
+import { HOLE, netting, TWINE } from './twine.ts'
 
 /** Seconds from paying until it hits its stop, which is when one hears it do so. The height a standing person needs, and how long nobody may go through however far it is: one looks first. */
 export const DOORS = { shutter: 1.98, freezer: 1.79, net: 1.4, head: 2, look: 1 }
@@ -158,13 +159,15 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   leaf.box('steel', 0.14, 0.2, 0.012, { at: [-side * (W / 2 - 0.2), 1.05, D / 2 + 0.008] })
   // Hoarfrost lies on it, and at the edges a thick crust. The icicles and most of the crust fall when the seal breaks.
   const lead = side > 0 ? -1 : 1, rime = look.sheet.picture(`rime:${lead}`, 300, 420, (g, a, b) => { if (lead > 0) { g.translate(a, 0); g.scale(-1, 1) } hoar(g, a, b, W, H) })
-  leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, D / 2 + 0.0085] })
+  // Its kind tells the shader how many metres the sheet would be, for grains of the right size.
+  const thin = { ...picture(W - 0.01, H - 0.01, rime), k: Array(4).fill((W - 0.01) / (rime.u1 - rime.u0) / 10) as number[] }
+  leaf.add('decal', thin, { at: [0, H / 2 + 0.02, D / 2 + 0.0085] })
   const face = D / 2 + 0.009, plates = crust(W, H, lead, (x, y) => Math.abs(x - lead * (W / 2 - 0.2)) < 0.13 && y > 0.9 && y < 1.72)
   // The cold side: straps, a knob that opens it from within, and rime that grew in from the edges of the opening. It all stays.
   const back = -D / 2 - 0.002, turned = [0, Math.PI, 0] as const, out = lead * (W / 2 - 0.34)
   for (const y of [0.32, H * 0.55, H - 0.42]) leaf.box('steel', W - 0.06, 0.08, 0.006, { at: [0, y, back - 0.002] })
   leaf.box('steel', 0.16, 0.22, 0.008, { at: [out, 1.05, back - 0.004] }).add('steel', lathe([[0.012, 0], [0.012, 0.03], [0.045, 0.034], [0.05, 0.04], [0.045, 0.048], [0, 0.052]], 18), { at: [out, 1.05, back - 0.004], rot: [-Math.PI / 2, 0, 0], color: 0x7c2418 })
-  leaf.add('decal', picture(W - 0.01, H - 0.01, rime), { at: [0, H / 2 + 0.02, back - 0.007], rot: turned })
+  leaf.add('decal', thin, { at: [0, H / 2 + 0.02, back - 0.007], rot: turned })
   for (const p of crust(w + 0.03, h + 0.02, lead > 0 ? -1 : 1, (x, y) => Math.abs(x + out) < 0.16 && Math.abs(y - 1.05) < 0.2)) leaf.add('frost', p.geo, { at: [-p.at[0], p.at[1] + 0.02, back - 0.006], rot: turned })
   const ice = new Kit()
   for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
@@ -201,17 +204,9 @@ function net(look: Look, root: THREE.Group, w: number, h: number, z: number): Le
   for (let i = 0; i < 9; i++) drum.add('steel', lathe([[0.078, -0.014], [0.094, 0], [0.078, 0.014]], 14), { at: [(i / 8 - 0.5) * w * 0.44, 0, 0], rot: [0, 0, Math.PI / 2], color: 0x8a7a55 })
   const crank = new Kit(); crank.rod('steel', 0.16, 0.03, { rot: [0, 0, Math.PI / 2], seg: 24, shade: 0.8 }).box('steel', 0.016, 0.34, 0.035, { at: [0.03, 0.12, 0] }).rod('wood', 0.018, 0.13, { at: [0.1, 0.27, 0], rot: [0, 0, Math.PI / 2], seg: 8 })
   const roll = drum.mesh(look, 'net-drum'), wheel = crank.mesh(look, 'net-crank'); roll.position.set(0, h + 0.3, zc); wheel.position.set(w / 2 + 0.2, h - 0.75 > 1.4 ? 1.35 : h * 0.55, zc); root.add(roll, wheel)
-  const tile = 256, rope = typeof document === 'undefined' ? null : document.createElement('canvas')
-  if (rope) {
-    rope.width = rope.height = tile; const g = rope.getContext('2d')!
-    g.lineCap = 'round'
-    for (const [style, width] of [['#39452f', 30], ['#7f8a62', 19], ['#a9ad84', 7]] as const) { g.strokeStyle = style; g.lineWidth = width; for (const o of [-1, 0, 1]) { g.beginPath(); g.moveTo(o * tile, 0); g.lineTo((o + 1) * tile, tile); g.moveTo((o + 1) * tile, 0); g.lineTo(o * tile, tile); g.stroke() } }
-    for (const [x, y] of [[0, 0], [tile, 0], [0, tile], [tile, tile], [tile / 2, tile / 2]]) { g.fillStyle = '#3c4a36'; g.beginPath(); g.arc(x, y, 31, 0, 7); g.fill(); g.fillStyle = '#8f966c'; g.beginPath(); g.arc(x - 3, y - 4, 20, 0, 7); g.fill() }
-  }
-  const map = rope ? new THREE.CanvasTexture(rope) : new THREE.Texture(); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
-  const mesh = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 }); mesh.name = 'stations:net'
+  const mesh = new THREE.MeshStandardMaterial({ ...netting(look.fine ? 512 : 256), alphaTest: HOLE, side: THREE.DoubleSide, roughness: 0.92 }); mesh.name = 'stations:net'
   const nx = 18, ny = 16, g = new THREE.PlaneGeometry(w, h + 0.1, nx, ny), uv = g.getAttribute('uv') as THREE.BufferAttribute, at = g.getAttribute('position') as THREE.BufferAttribute
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 0.2, uv.getY(i) * h / 0.2)
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / TWINE.piece, uv.getY(i) * h / TWINE.piece)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h / 2, 0), h)
   const cloth = new THREE.Mesh(g, mesh); cloth.castShadow = cloth.receiveShadow = true; cloth.position.z = zc; root.add(cloth)
   const bar = new Kit()

@@ -7,7 +7,9 @@ import { createFake } from './fake.ts'
 
 const fake = createFake(), stations = createStations(fake.ctx), { scene, camera } = fake.ctx, KINDS: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], v = new THREE.Vector3()
 const run = (s: number) => fake.run(stations, s), groups = () => { const all: THREE.Object3D[] = []; scene.traverse(o => { if (o.name === 'pickup' && o.visible) all.push(o) }); return all }
-const pools = () => { let n = 0; scene.traverse(o => { if (o.name === 'pickup-pool' && o.visible) n++ }); return n }
+const named = (name: string) => { const all: THREE.Object3D[] = []; scene.traverse(o => { if (o.name === name && o.visible) all.push(o) }); return all }
+/** The puddles. Each has its glow and its beads over it. */
+const pools = () => { const n = named('pickup-pool').length; expect(named('pickup-air').length).toBe(n); return n }
 /** What is in a drop: the one thing of the four that is seen. */
 const thing = (g: THREE.Object3D) => { const seen = g.children.filter(o => o.name.startsWith('pickup:') && o.visible); expect(seen.length).toBe(1); return seen[0] }
 /** How much of its light the skin of a drop has. */
@@ -46,6 +48,19 @@ describe('what the dead carried', () => {
     fake.drop(1, 'deadcalm', new THREE.Vector3(0, 0, 0), PICKUPS.end + 2); run(1.9); const g = groups()[0]; let high = g.position.y, was = bright(g); expect(high).toBeGreaterThan(PICKUPS.height - 0.06)
     for (let t = 0; t < PICKUPS.end - 0.1; t += STEP) { run(STEP); expect(Math.abs(g.position.y - high)).toBeLessThan(0.01); expect(Math.abs(bright(g) - was), `light at ${t.toFixed(2)}`).toBeLessThan(0.1); high = g.position.y; was = bright(g); expect(g.visible).toBe(true) }
     expect(high).toBeLessThan(PICKUPS.low + 0.06); run(0.3); expect(groups().length).toBe(0)
+  })
+  it('is drawn larger from the other end of the hall, with more light round it, and grows without a leap on the way there', () => {
+    fake.drop(1, 'fullcrate', new THREE.Vector3(0, 0, 0), 25); run(1); const g = groups()[0], glow = () => ((named('pickup-air')[0] as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.size.value as number; let size = 1, light = 1
+    for (let far = 1.5; far < 20; far += 6 * STEP) { look(0, far); run(STEP); expect(g.scale.x, `at ${far.toFixed(1)}`).toBeGreaterThanOrEqual(size - 1e-6); expect(g.scale.x - size).toBeLessThan(0.02); expect(glow() - light).toBeLessThan(0.04); size = g.scale.x; light = glow(); if (far < 3.9) expect(size).toBeCloseTo(1, 5) }
+    expect(size).toBeGreaterThan(1.5); expect(size).toBeLessThan(1.7); expect(light).toBeGreaterThan(2)
+  })
+  it('leans towards a player who comes near, never farther than it may, and its beads go from the puddle to it', () => {
+    const p = fake.ctx.player.position, was = p.clone()
+    for (let a = 0; a < 6.3; a += 0.7) {
+      stations.reset(); p.set(Math.sin(a) * 4, 0, Math.cos(a) * 4); fake.drop(1, 'boards', new THREE.Vector3(0, 0, 0), 25); run(1); const g = groups()[0], at = v.clone(); expect(Math.hypot(g.position.x, g.position.z)).toBeLessThan(1e-6); at.copy(g.position)
+      for (let far = 4; far > -1; far -= 6 * STEP) { p.set(Math.sin(a) * far, 0, Math.cos(a) * far); run(STEP); expect(g.position.distanceTo(at), `at ${far.toFixed(2)}`).toBeLessThan(0.09); at.copy(g.position); expect(Math.hypot(at.x, at.z)).toBeLessThan(PICKUPS.lean + 1e-6); for (const name of ['pickup-air', 'pickup-pool']) { const o = named(name)[0] as THREE.Mesh, lean = (o.material as THREE.ShaderMaterial).uniforms.lean.value as THREE.Vector2; expect(Math.hypot(o.position.x, o.position.z), `${name} stays`).toBe(0); expect(Math.hypot(lean.x - at.x, lean.y - at.z), `${name} knows where the drop is`).toBeLessThan(1e-6) } if (far > 0.9 && far < 1.1) expect(at.x * Math.sin(a) + at.z * Math.cos(a)).toBeGreaterThan(PICKUPS.lean * 0.9) }
+    }
+    p.copy(was)
   })
   it('goes to the hands when it is taken: at once, without a leap, and out of the picture below', () => {
     for (const kind of KINDS) for (const [far, wait] of [[1.3, 1], [0.4, 3], [1.2, 0], [1.3, 24.5]]) {

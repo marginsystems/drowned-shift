@@ -27,6 +27,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 - Tide *n* has `min(6 + 4n + floor(n² / 6), 90)` drowned, at most 24 up at once.
 - Health `90 + 55(n - 1)` to tide 9, then 9% more each tide. Slack water is 7 s after the first tide and a second more after each, up to 12.
 - Gaits: all walk on tides 1 and 2; runners from 3; from 6 most run; sprinters from 9. Losing both legs makes a crawler.
+- From 3 on the very last one of a tide sets out behind the others and always walks, so that it can be left alive for a breath. It stays for five minutes as long as it keeps moving. On 4 and 5 the second half comes in one go. Special tides have neither.
 - From 10 on they learn, one thing at a time: planks go two at a time (10), each lot comes in at two ends (11), one in eight crawls in (13), slack water is 7 s (15). A tide later when a special tide is in the way.
 - Special tides, the first on 5 to 7 and then every four to six: in fog they come without bursts and from all around, half as many run and none sprint. A spring tide has 60% of them, with less health, none walks, in packs that each come from one side.
 - Scrip: 10 a hit, 50 more for a kill, 40 more for the head, 70 more for a melee kill, 10 a board (at most 60 a tide). Start with 500.
@@ -62,7 +63,7 @@ Rules says when, with the events `combo` and `moment`. What the picture does bel
 - In bullet time the player keeps full control, and looking around stays as smooth as always.
 - The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any press ends it at once. It never goes through a wall: with no free way it stays in the eyes.
 - One moment in 12 s of real time at most.
-- A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without.
+- A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without. One thing is added in a shot: while the camera is away nothing that is pressed, held or turned counts, so nobody walks blind and the press that ends it costs no round.
 - The limit for flashes, three in a second, holds here too.
 - The player has no body, so a shot never looks at where the player stands.
 - `settings.cinematic` turns slow motion and shots off. The short hit stop stays. It starts off where the browser asks for reduced motion.

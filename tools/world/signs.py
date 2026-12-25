@@ -39,6 +39,7 @@ SIGNS = [
     (None, WHITE, STENCIL, [("SLIP", 0.44), ("No. 2", 0.36)]),
     (None, WHITE, STENCIL, [("COAL", 0.6)]),
     (CREAM, BLACK, PLAIN, [("DAYS SINCE THE LAST ACCIDENT", 0.14), ("0", 0.62)]),
+    (None, WHITE, STENCIL, [("KELPHOLM", 0.46), ("CANNERY", 0.3)]),  # the name of the place, which nobody bears
 ]
 
 

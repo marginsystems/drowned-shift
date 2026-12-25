@@ -14,6 +14,8 @@ export const HERE: Record<Room, Record<Bed, [number, number]>> = {
   boiler: { sea: [.12, 300], wind: [.14, 600], rain: [.1, 1300], roof: [.16, 900], lamps: [.5, 4000], boiler: [1.15, 6500], frost: [0, 500] },
   slip: { sea: [1.15, 12000], wind: [1.1, 9000], rain: [1.1, 20000], roof: [0, 500], lamps: [.35, 4000], boiler: [.06, 200], frost: [0, 500] },
 }
+/** The same out in the storm, high over the water, for the opening shot. */
+export const OUTSIDE: Record<Bed, [number, number]> = { sea: [2.5, 14000], wind: [2.6, 9000], rain: [1.5, 16000], roof: [0, 500], lamps: [0, 500], boiler: [0, 200], frost: [0, 500] }
 /** What a room does by itself: name, seconds from one to the next at least and at most, metres away, height over the ear. */
 export const HOME: Record<Room, [name: string, from: number, to: number, far: number, up: number][]> = {
   floor: [['hooks', 9, 24, 6, 2.5], ['flap', 13, 34, 9, 4], ['drip', .5, 3.4, 5, 0]],
@@ -40,28 +42,29 @@ export class Air {
   look() { const { windows, start } = this.ctx.world; let x = 0, z = 0; for (const w of windows) if (w.zone === start.zone) { x += w.outside.x - w.inside.x; z += w.outside.z - w.inside.z } const l = Math.hypot(x, z); if (l > .1) { this.seaward.x = x / l; this.seaward.z = z / l } }
   private set(id: string, level: number, hz: number, tau: number) {
     const l = this.lines.get(id)!, t = this.mix.now
-    if (!l.src) { const k = this.mix.bank.get(id)?.[0]; if (!k || level <= .0005) return; const s = this.mix.ac.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.connect(l.low); s.start(t, this.rand() * k.buffer.duration); l.src = s; l.base = k.gain; l.was = -1 }
+    if (!l.src) { const k = this.mix.bank.get(id)?.[0]; if (!k || level <= .0005) return; const s = this.mix.ac.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.playbackRate.value = id.startsWith('music') ? 1 : this.mix.slow; s.connect(l.low); s.start(t, this.rand() * k.buffer.duration); l.src = s; l.base = k.gain; l.was = -1 }
     const v = level * l.base; if (Math.abs(v - l.was) > .0004 + l.was * .02) { l.was = v; l.gain.gain.setTargetAtTime(v, t, tau) } if (Math.abs(hz - l.hz) > l.hz * .04) { l.hz = hz; l.low.frequency.setTargetAtTime(hz, t, tau) }
   }
   /** Lamps go down with the water coming up. */
   dipLamps(to: number) { this.lampTo = to }
   private near(from: number, to: number, y: number): Place { const a = this.rand() * 6.283, r = lerp(from, to, this.rand()); return { x: this.mix.at.x + Math.cos(a) * r, y: this.mix.at.y + y, z: this.mix.at.z + Math.sin(a) * r } }
-  private out(d: number): Place { const { x, z } = this.seaward, a = (this.rand() - .5) * .5; return { x: this.mix.at.x + (x * Math.cos(a) - z * Math.sin(a)) * d, y: 1, z: this.mix.at.z + (x * Math.sin(a) + z * Math.cos(a)) * d } }
+  out(d: number): Place { const { x, z } = this.seaward, a = (this.rand() - .5) * .5; return { x: this.mix.at.x + (x * Math.cos(a) - z * Math.sin(a)) * d, y: 1, z: this.mix.at.z + (x * Math.sin(a) + z * Math.cos(a)) * d } }
   /** climb 0..1: how far the tide has come, see index.ts. In slack water there is no music at all.
+   *  storm and dark 1 outside .. 0 in the room, for the weather and for the lamps; quick when they have just jumped: see opening.ts.
    *  hurt is 0 well .. 1 nearly gone. alone when one of them is left. close 0..1 when one is near: the rain steps back, so that you hear it. still 0..1 when it is close and out of sight: all of it falls away. */
-  frame(dt: number, o: { playing: boolean; room: Room; tide: boolean; climb: number; danger: number; hurt: number; alone: boolean; close: number; still: number }) {
+  frame(dt: number, o: { playing: boolean; room: Room; tide: boolean; climb: number; danger: number; hurt: number; alone: boolean; close: number; still: number; storm: number; dark: number; quick: boolean }) {
     this.hush += (this.hushTo - this.hush) * Math.min(1, dt * (this.hushTo > this.hush ? 2.2 : 5)); this.lamp += (this.lampTo - this.lamp) * Math.min(1, dt * 1.6); this.fog += (this.fogTo - this.fog) * Math.min(1, dt * .5); this.danger += (o.danger - this.danger) * Math.min(1, dt * (o.danger > this.danger ? .7 : .22))
     this.climb += (o.climb - this.climb) * Math.min(1, dt * (o.climb > this.climb ? .25 : .9));
     const own = HOME[o.room], mine = this.mine[ROOM_IDS.indexOf(o.room)]
     // While the building holds its breath, all times stand still, and those of the room itself in a tide too, where you are to hear who comes: nothing is made up for afterwards.
-    const held = this.hush > .25 || o.still > .5; if (!held) { for (const k in this.due) this.due[k] -= dt; if (!o.tide) for (let i = 0; i < mine.length; i++) mine[i] -= dt }
-    if ((this.wait -= dt) > 0) return; this.wait = .12; if (this.rand() < .05) this.gustTo = this.rand(); this.gust += (this.gustTo - this.gust) * .05
+    const held = this.hush > .25 || o.still > .5 || o.storm > 0 || o.dark > 0; if (!held) { for (const k in this.due) this.due[k] -= dt; if (!o.tide) for (let i = 0; i < mine.length; i++) mine[i] -= dt }
+    if ((this.wait -= dt) > 0 && !o.quick) return; this.wait = .12; if (this.rand() < .05) this.gustTo = this.rand(); this.gust += (this.gustTo - this.gust) * .05
     const { mix } = this, open = (1 - .94 * this.hush) * (o.alone ? .5 : 1) * (1 - .44 * o.close) * (1 - .8 * o.still), here = HERE[o.room]
     for (const id of BEDS) {
-      let [v, hz] = here[id]; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain' || id === 'roof') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp; else if (id !== 'boiler' && id !== 'frost') { hz *= 1 - .65 * this.fog; v *= 1 - .3 * this.fog }
-      this.set(id, v * open, hz, id === 'lamps' ? .05 : .4)
+      const far = id === 'lamps' ? o.dark : o.storm; let v = lerp(here[id][0], OUTSIDE[id][0], far), hz = here[id][1] * (OUTSIDE[id][1] / here[id][1]) ** far; if (id === 'sea') v *= o.tide ? 1.35 : .85; if (id === 'wind') { v *= .35 + 1.1 * this.gust; hz *= .45 + .9 * this.gust } if (id === 'rain' || id === 'roof') v *= .75 + .4 * this.gust; if (id === 'lamps') v *= this.lamp * this.lamp; else if (id !== 'boiler' && id !== 'frost') { hz *= 1 - .65 * this.fog; v *= 1 - .3 * this.fog }
+      this.set(id, v * open, hz, id === 'lamps' ? .05 : o.quick ? .07 : .4)
     }
-    if (this.lines.get('lamps')!.src) this.lines.get('lamps')!.src!.playbackRate.setTargetAtTime(.72 + .28 * this.lamp, mix.now, .08)
+    if (this.lines.get('lamps')!.src) this.lines.get('lamps')!.src!.playbackRate.setTargetAtTime((.72 + .28 * this.lamp) * mix.slow, mix.now, .08)
     const d = this.danger, s = (a: number, b: number) => { const u = clamp((d - a) / (b - a), 0, 1); return u * u * (3 - 2 * u) }, quiet = (1 - .9 * this.hush) * (1 - .85 * o.still)
     // Slack water has no music, only the building. The menu keeps the note under it. With one of them left all of it stops but the strain.
     const on = o.playing && o.tide ? quiet : 0, most = o.alone ? 0 : on, c = this.climb, rise = (a: number, b: number) => { const u = clamp((c - a) / (b - a), 0, 1); return u * u * (3 - 2 * u) }, slow = o.playing ? .9 : .8
@@ -74,6 +77,8 @@ export class Air {
     if (due('groan', 13, 38) && o.room !== 'cold' && o.room !== 'slip') mix.play('groan', this.near(8, 18, 4), o.tide ? 2 : 0); if (due('thunder', 45, 110)) mix.play('thunder', this.out(90), 0, 1, 0, o.room === 'slip' ? 2200 : 500)
     if (o.playing && due('swash', o.tide ? 5 : 16, o.tide ? 12 : 30)) mix.play('swash', this.out(o.room === 'slip' ? 9 : 14), o.tide ? 3 : 0, 1, 0, o.room === 'slip' ? 9000 : 1100)
   }
+  /** Slow motion, see Mixer.tape(): the sea and the wind go with it, the music does not. */
+  tape(k: number, tau: number) { for (const id of BEDS) this.lines.get(id)!.src?.playbackRate.setTargetAtTime(id === 'lamps' ? (.72 + .28 * this.lamp) * k : k, this.mix.now, tau) }
   /** Stops the loops, for the end of the page's life or a test. */
   stop() { for (const l of this.lines.values()) { l.src?.stop(); l.src = null } }
 }

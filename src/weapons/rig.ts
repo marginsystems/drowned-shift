@@ -7,7 +7,9 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Body } from '../player/index.ts'
 import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
+import { limb, palm, type Joints, type Limb } from './fingers.ts'
 import { createGlare } from './glare.ts'
+import { CARRY, GRIPS } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
@@ -52,19 +54,33 @@ export interface Model {
   eject: THREE.Object3D | null
   /** What moves, with where it rests and how far from there it is drawn. */
   parts: Map<string, { node: THREE.Object3D; home: THREE.Vector3; turn: THREE.Euler; now: Offset; want: Offset; hidden: boolean }>
+  /** The hands whose fingers move. */
+  hands: Map<string, Limb>
+  /** The stand-ins of blocks.ts have no fingers: how far it is to where the palm lies on what they take, and the part that this goes with. */
+  stiff: Map<string, Map<string, { by: THREE.Vector3; to: { want: Offset } | undefined }>>
   hold: Hold
 }
 export function assemble(root: THREE.Object3D, hold: Hold): Model {
-  const parts: Model['parts'] = new Map()
+  const parts: Model['parts'] = new Map(), grips = GRIPS[root.name] ?? {}
+  // Places that a hand goes with and nobody sees. The lid, which it does not lift all the way up, and the next round while the empty one still jumps out.
+  for (const [name, like] of [['lid', 'cover'], ['next', 'barrel']]) { const p = root.getObjectByName(like), q = name === 'lid' ? p : p?.getObjectByName('shell'); if (q) { const o = new THREE.Object3D(); o.name = name; o.position.copy(q.position); o.quaternion.copy(q.quaternion); q.parent!.add(o) } }
   for (const name of PARTS) {
     // Below the gun only: its own name is its id, and the lever rifle and the pump gun share theirs with the part that moves.
     let node: THREE.Object3D | undefined
     for (const c of root.children) node ??= c.getObjectByName(name)
     if (node) parts.set(name, { node, home: node.position.clone(), turn: node.rotation.clone(), now: [0, 0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0, 0], hidden: false })
   }
-  return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
+  const hands: Model['hands'] = new Map(), stiff: Model['stiff'] = new Map(), part = (name: string) => parts.get(name)?.node ?? null
+  for (const name of HANDS) {
+    const p = parts.get(name), j = p?.node.userData.joints as Joints | undefined, takes = grips[name as 'left'] ?? {}
+    if (p && j) hands.set(name, limb(p.node, j, takes, part, CARRY[root.name]?.[name as 'left']))
+    else if (p) stiff.set(name, new Map(Object.entries(takes).map(([k, g]) => [k, { by: palm(g.joints).sub(p.home), to: parts.get(g.to) }])))
+  }
+  return { root, hold, parts, hands, stiff, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
-const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right', 'pinch']
+/** The elbows of the shooter, from the eye. */
+const LEFT = new THREE.Vector3(-0.4, -0.56, -0.14), RIGHT = new THREE.Vector3(0.36, -0.46, 0.02)
+const HANDS = ['left', 'right', 'pinch'], PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'next', ...HANDS]
 /** A gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1).
  *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
  *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
@@ -136,11 +152,16 @@ export function createRig(ctx: Ctx, body: () => Body) {
   // Seconds since the hands began to turn the gun for a look at its new ring. Negative: they do not.
   let gaze = -1
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
-  const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
+  const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose(), elbow = new THREE.Vector3(), unturn = new THREE.Quaternion()
   const mover: Frame = {
     gun: extra,
     part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
     hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
+    hold(hand, name, k, x = 0, y = 0, z = 0) {
+      const r = model?.hands.get(hand)?.by.get(name); if (r) { r.want = k; r.off.set(x, y, z) }
+      const s = model?.stiff.get(hand)?.get(name), w = model?.parts.get(hand)?.want; if (s && w) { const t = s.to?.want; w[0] += (s.by.x + x + (t ? t[0] : 0)) * k; w[1] += (s.by.y + y + (t ? t[1] : 0)) * k; w[2] += (s.by.z + z + (t ? t[2] : 0)) * k }
+    },
+    open(hand, k) { const h = model?.hands.get(hand); if (h) h.want = k },
     swap(name, other, on) { const p = model?.parts.get(name), q = model?.parts.get(other); if (q) { q.hidden = !on; if (p) p.hidden = on } },
   }
 
@@ -208,6 +229,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (dt > 0) tick = Math.min(dt, 1 / 30)
       for (const c in extra) extra[c as keyof Pose] = 0
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
+      for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
       move(now, mover)
       if (gaze >= 0) {
         gaze += dt
@@ -222,6 +244,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
       }
+      // What a hand holds is in its place by now, so the hand can be there too.
+      for (const [name, h] of model.hands) { h.press = now.since < (now.held ?? 0) ? 1 : 0; elbow.copy(name === 'right' ? RIGHT : LEFT).sub(arm.position).applyQuaternion(unturn.copy(arm.quaternion).invert()); h.frame(dt, settle || model.parts.get(name)!.hidden, elbow, smooth((Math.abs(soft.rz) + Math.abs(soft.ry)) * 1.5)) }
       for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
       settle = false
       const h = model.hold, free = 1 - aimed, step = Math.max(real, 1e-4), heavy = 0.7 + h.length * 0.5

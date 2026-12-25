@@ -23,13 +23,14 @@ ap.add_argument('--sizes', action='store_true', help='only write girth and hem f
 args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
 os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
-from bodies_list import BODIES, BONES, FACE, PARENT, MERGE
+from bodies_list import BODIES, BONES, FACE, PARENT, MERGE, SHAPES
 from bodies_look import dress
+from bodies_extra import SWINGS
 from bodies_parts import pieces
 
 LODS = [10000, 3600, 1100]
 ROUND = .0003
-REST, TEETH_TRIS, CLOSE_SIZE = 7500, 1700, 1024 # the close version: triangles of all that is neither head nor hand, of the teeth, and its atlas
+REST, TEETH_TRIS, CLOSE_SIZE = 6500, 1700, 1024 # the close version: triangles of all that is neither head nor hand, of the teeth, and its atlas
 
 def log(*a): print('[bodies]', *a, flush=True)
 
@@ -38,6 +39,17 @@ def clear():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     for c in (bpy.data.meshes, bpy.data.materials, bpy.data.armatures, bpy.data.images):
         for x in list(c): c.remove(x)
+
+def express(human, folder):
+    """How far each shape of the face moves each corner of the skin goes with the mesh from here on, through every cut and split."""
+    n = len(human.data.vertices); basis = human.data.shape_keys.key_blocks[0].data; X = np.array([v.co.x for v in basis])
+    for k, name in enumerate(SHAPES):
+        D = np.zeros((n, 3), np.float32)
+        for unit, much, *side in SHAPES[name]:
+            with gzip.open(f'{folder}/{unit}.target.gz', 'rt') as f: rows = np.array([[float(x) for x in l.split()] for l in f if l.strip() and l[0] != '#'])
+            at = rows[:, 0].astype(int); by = much * np.clip(.5 + X[at] / .012, 0, 1) if side else much # its left is +x
+            D[at] += (rows[:, [1, 3, 2]] * [.1, -.1, .1]) * np.reshape(by, (-1, 1)) if side else (rows[:, [1, 3, 2]] * [.1, -.1, .1]) * much
+        human.data.attributes.new(f'shape{k}', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', D.ravel())
 
 def make(i):
     clear()
@@ -54,6 +66,7 @@ def make(i):
     human = HumanService.create_human(macro_detail_dict=macro, scale=0.1)
     for t, w in {**FACE, **spec.get('face', {})}.items():
         if w: TargetService.load_target(human, os.path.join(own, 'targets', t + '.target.gz'), weight=w)
+    express(human, os.path.join(own, 'targets/expression/units/caucasian'))
     rig = HumanService.add_builtin_rig(human, 'game_engine')
     parts = [(human, 'skin')]
     for kind, name, look in [*spec['wear'], ('tongue', 'tongue01', 'tongue')]:
@@ -94,7 +107,7 @@ def join(parts):
     return body
 
 # Strands and shells all use one piece of the atlas, this large in metres.
-SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12, locks=.3)
+SHARED = dict(hair=.16, weed=.22, barnacle=.09, rope=.12, locks=.3, kelp=.24)
 
 def atlas(o, spec, close=False):
     me = o.data
@@ -171,9 +184,10 @@ def bake(o, spec, close=False):
     return out
 
 def weights(o):
-    names = [g.name for g in o.vertex_groups]; idx = {b: k for k, b in enumerate(BONES)}
+    """By the bones, and behind them by the points that swing."""
+    names = [g.name for g in o.vertex_groups]; idx = {b: k for k, b in enumerate([*BONES, *[f's{k}' for k in range(SWINGS)]])}
     to = [idx.get(MERGE.get(n, n), -1) for n in names]
-    W = np.zeros((len(o.data.vertices), len(BONES)), np.float32); jw = idx['jaw']; hd = idx['head']
+    W = np.zeros((len(o.data.vertices), len(idx)), np.float32); jw = idx['jaw']; hd = idx['head']
     for v in o.data.vertices:
         for g in v.groups:
             b = to[g.group]
@@ -195,7 +209,7 @@ def lod(o, tris):
         bpy.ops.object.modifier_apply(modifier='d')
     g = arrays(c); bpy.data.objects.remove(c); return g
 
-def arrays(c, keep=None):
+def arrays(c, keep=None, faces=False):
     """What the game needs of a mesh. keep: for each corner whether it takes the normal that was stored with it."""
     me = c.data; W = weights(c)
     n = len(me.loops); uv = np.empty(n * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
@@ -210,12 +224,21 @@ def arrays(c, keep=None):
     J = top[vi].astype(np.uint8); J[w8[vi] == 0] = 0; K = w8[vi].astype(np.uint8)
     key = np.concatenate([np.round(P * 2e4), np.round(N * 60), np.round(UV * 4096), slot[:, None]], 1).astype(np.int64)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    return dict(S=slot[first].astype(np.uint8), P=P[first], N=N[first], UV=UV[first], J=J[first], K=K[first], I=inv.reshape(-1).astype(np.uint32))
+    more = {}
+    if faces: # The shapes of the face, and what each does to the normals. Corners at one place are one here, whatever the maps do there.
+        T = vi.reshape(-1, 3); _, one = np.unique(np.round(co * 1e5).astype(np.int64), axis=0, return_inverse=True); one = one.reshape(-1); D = np.empty((len(SHAPES), len(co), 3), np.float32); buf = np.empty(len(co) * 3, np.float32)
+        def normals(c):
+            f = np.cross(c[T[:, 1]] - c[T[:, 0]], c[T[:, 2]] - c[T[:, 0]]); v = np.zeros((one.max() + 1, 3)); [np.add.at(v, one[T[:, j]], f) for j in range(3)]; return (v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12))[one]
+        for k in range(len(SHAPES)): me.attributes[f'shape{k}'].data.foreach_get('vector', buf); D[k] = buf.reshape(-1, 3)
+        flat = normals(co); turn = np.stack([normals(co + d) - flat for d in D]); game = lambda a: (a[:, vi[first]][:, :, [0, 2, 1]] * [1, 1, -1]).astype(np.float32)
+        moves = ((np.abs(D) > 1 / 65534).any((0, 2)) | (np.abs(turn) > 1 / 127).any((0, 2)))[vi[first]]; order = np.argsort(~moves, kind='stable'); at = np.empty(len(order), int); at[order] = np.arange(len(order)); first = first[order]; inv = at[inv.reshape(-1)] # the corners that move come first
+        more = dict(D=game(D), T=game(turn))
+    return dict(**more, S=slot[first].astype(np.uint8), P=P[first], N=N[first], UV=UV[first], J=J[first], K=K[first], I=inv.reshape(-1).astype(np.uint32))
 
 HEAD_BONES = {BONES.index(b) for b in ('head', 'jaw', 'neck_01')}; HAND_BONES = {k for k, b in enumerate(BONES) if b.startswith('hand') or b.split('_')[0] in ('index', 'middle', 'ring', 'pinky', 'thumb')}
 def close(o, spec, out):
     """Cuts the joined body in two: head and hands as they are, with what sits on them, and the rest, thinned out. Both keep the corners along the cut."""
-    names = [m.name for m in o.data.materials]; whole = ('eyes', 'teeth', 'felt', 'rag', 'specs'); hat = {k for k, p in enumerate(spec['order']) if p in ('hat', 'scalp')}; strands = {k for k, p in enumerate(spec['order']) if p in ('hair', 'beard')}
+    names = [m.name for m in o.data.materials]; whole = ('eyes', 'teeth', 'felt', 'rag', 'specs'); hat = {k for k, p in enumerate(spec['order']) if p in ('hat', 'scalp')}; strands = {k for k, p in enumerate(spec['order']) if p in ('hair', 'beard', 'weed', 'rope')}
     me = o.data; nor = np.array([cn.vector[:] for cn in me.corner_normals], np.float32); a = me.attributes.new('was', 'FLOAT_VECTOR', 'CORNER'); a.data.foreach_set('vector', nor.ravel())
     W = weights(o); head = W[:, sorted(HEAD_BONES)].sum(1); hand = W[:, sorted(HAND_BONES)].sum(1); here = np.zeros(len(me.polygons), bool); gone = here.copy()
     for p in me.polygons:
@@ -265,13 +288,19 @@ def close(o, spec, out):
         bpy.ops.object.select_all(action='DESELECT')
         for x, _ in spec['fine']: x.select_set(True)
         near.select_set(True); bpy.context.view_layer.objects.active = near; bpy.ops.object.join(); only(near); t = near.modifiers.new('t', 'TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t')
+    # What grows on the face goes where the skin under it goes, and what is far from it does not.
+    from mathutils.kdtree import KDTree
+    n = len(near.data.vertices); at = np.empty(n * 3, np.float32); near.data.vertices.foreach_get('co', at); at = at.reshape(-1, 3); skin = np.unique([v for p in near.data.polygons if near.data.materials[p.material_index].name.startswith('skin') for v in p.vertices]); tree = KDTree(len(skin)); [tree.insert(at[v], int(v)) for v in skin]; tree.balance()
+    grown = np.unique([v for p in near.data.polygons if near.data.materials[p.material_index].name.startswith(('locks', 'hair')) for v in p.vertices]).astype(int); got = [tree.find(at[v]) for v in grown]; on = np.array([g[1] for g in got], int); by = np.exp(-np.array([g[2] for g in got]) / .03)
+    for k in range(len(SHAPES)):
+        a = near.data.attributes[f'shape{k}'].data; buf = np.empty(n * 3, np.float32); a.foreach_get('vector', buf); buf = buf.reshape(-1, 3); buf[grown] = buf[on] * by[:, None] if len(grown) else 0; a.foreach_set('vector', buf.ravel())
     # Each ribbon is threads with gaps between them, but to the bake it is a board that keeps the light from the face. So they are somewhere else meanwhile.
-    k = next((i for i, m in enumerate(near.data.materials) if m.name.startswith('locks')), -1); hairs = sorted({v for p in near.data.polygons if p.material_index == k for v in p.vertices})
+    ribbons = {i for i, m in enumerate(near.data.materials) if m.name.startswith(('locks', 'kelp'))}; hairs = sorted({v for p in near.data.polygons if p.material_index in ribbons for v in p.vertices})
     atlas(near, spec, True)
     for v in hairs: near.data.vertices[v].co.x += 50
     maps = bake(near, spec, True)
     for v in hairs: near.data.vertices[v].co.x -= 50
-    np.savez(f'{out}_near.npz', **arrays(near, np.ones(len(near.data.loops), bool)))
+    np.savez(f'{out}_near.npz', **arrays(near, np.ones(len(near.data.loops), bool), True))
     from PIL import Image
     for q, m in maps.items(): Image.fromarray(m).save(f'{out}_near_{q}.png')
     order = [*spec['order'], *[p for _, p in spec['fine']]]; json.dump({'order': order, 'slots': [m.name for m in near.data.materials]}, open(f'{out}_near.json', 'w')); count = np.bincount([p.material_index for p in near.data.polygons]); log(spec['name'], 'close', len(near.data.polygons), dict(zip([m.name for m in near.data.materials], count.tolist())), 'rest', len(far.data.polygons))
@@ -302,7 +331,7 @@ def one(i):
         g = lod(o, t); np.savez(f'{args.work}/{i}_{l}.npz', **g); log(spec['name'], 'lod', l, 'triangles', len(g['I']) // 3, 'vertices', len(g['P']))
     close(o, spec, f'{args.work}/{i}')
     conv = lambda v: [round(v.x, 5), round(v.z, 5), round(-v.y, 5)]
-    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
+    json.dump({'name': spec['name'], 'joints': [conv(joints[b]) for b in BONES], 'top': conv(joints['top']), 'toe': [conv(joints['toe_l']), conv(joints['toe_r'])], 'swings': [{'name': k, 'on': len(BONES) + int(s['on'][1:]) if s['on'][1:].isdigit() else BONES.index(MERGE.get(s['on'], s['on'])), 'at': conv(s['at']), 'tip': conv(s['tip'])} for k, s in spec['swings'].items()], **sizes(spec)}, open(f'{args.work}/{i}.json', 'w'))
 
 def sizes(spec):
     """What the game widens its hit capsules by. Not baked, so it can be changed alone."""
@@ -340,6 +369,10 @@ class Glb:
         if norm: d['normalized'] = True
         if mm: d['min'] = [float(x) for x in rows.min(0)]; d['max'] = [float(x) for x in rows.max(0)]
         s.acc.append(d); return len(s.acc) - 1
+    def few(s, a, ctype, kind, one):
+        """An accessor of which only the rows that are not 0 are in the file."""
+        q = np.round(np.clip(a, -1, 1) * one).astype(kind); at = np.flatnonzero(q.any(1)); at = at if len(at) else np.zeros(1, int); part = q[at]
+        s.acc.append({'componentType': ctype, 'normalized': True, 'count': len(q), 'type': 'VEC3', 'min': [int(x) for x in q.min(0)], 'max': [int(x) for x in q.max(0)], 'sparse': {'count': len(at), 'indices': {'bufferView': s.view(at.astype(np.uint16).tobytes()), 'componentType': 5123}, 'values': {'bufferView': s.view(np.ascontiguousarray(part).tobytes())}}}); return len(s.acc) - 1
     def material(s, name, path):
         from PIL import Image
         g = s.g; tex = []
@@ -347,14 +380,15 @@ class Glb:
             f = io.BytesIO(); Image.open(f'{path}_{k}.png').save(f, 'WEBP', quality=q, method=6)
             g['images'].append({'bufferView': s.view(f.getvalue()), 'mimeType': 'image/webp', 'name': f'{os.path.basename(path)}_{k}'}); g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); tex.append(len(g['textures']) - 1)
         g['materials'].append({'name': name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex[0]}, 'metallicRoughnessTexture': {'index': tex[1]}, 'metallicFactor': 0}, 'occlusionTexture': {'index': tex[1]}, 'normalTexture': {'index': tex[2]}}); return len(g['materials']) - 1
-    def mesh(s, name, m, material, piece):
+    def mesh(s, name, m, material, piece, extras=None):
         """piece: which piece of clothing each corner is. A normal needs three bytes and has four, so it goes into the last, and _PART reads the same bytes."""
         nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127); nn[:, 3] = piece
         at = {'POSITION': s.accessor(m['P'].astype(np.float32), 5126, 'VEC3', mm=True), 'NORMAL': s.accessor(nn, 5120, 'VEC3', True), 'TEXCOORD_0': s.accessor(np.round(np.clip(m['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True), 'JOINTS_0': s.accessor(m['J'], 5121, 'VEC4'), 'WEIGHTS_0': s.accessor(m['K'], 5121, 'VEC4', True)}
         s.acc.append({'bufferView': s.acc[at['NORMAL']]['bufferView'], 'componentType': 5120, 'count': len(nn), 'type': 'VEC4'}); at['_PART'] = len(s.acc) - 1
         ix = s.accessor(m['I'].astype(np.uint16), 5123, 'SCALAR', target=34963); g = s.g; prim = {'attributes': at, 'indices': ix}
+        if 'D' in m: prim['targets'] = [{'POSITION': s.few(d, 5122, np.int16, 32767), 'NORMAL': s.few(t / 2, 5120, np.int8, 127)} for d, t in zip(m['D'], m['T'])] # a normal can turn by more than 1, so half of it
         if material is not None: prim['material'] = material
-        g['meshes'].append({'name': name, 'primitives': [prim]}); g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
+        g['meshes'].append({'name': name, 'primitives': [prim], **({'extras': extras} if extras else {})}); g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
     def save(s, path):
         g, blob = s.g, s.blob
         while len(blob) % 4: blob.append(0)
@@ -363,6 +397,35 @@ class Glb:
         with open(path, 'wb') as f:
             f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob))); f.write(struct.pack('<II', len(j), 0x4E4F534A)); f.write(j); f.write(struct.pack('<II', len(blob), 0x004E4942)); f.write(blob)
         log(os.path.basename(path), round(os.path.getsize(path) / 1e6, 2), 'MB')
+
+def balls(m, slot):
+    """Middle and radius of the left and the right eye, so that the game can lay a lid on top of it: a lid that moves in a straight line would go through."""
+    out = []; P = m['P'][m['S'] == slot]
+    for side in (1, -1):
+        q = np.unique(np.round(P[P[:, 0] * side > 0], 6), axis=0); x = np.linalg.lstsq(np.c_[2 * q, np.ones(len(q))], (q ** 2).sum(1), rcond=None)[0]; out.append([round(float(v), 5) for v in (*x[:3], np.linalg.norm(q - x[:3], axis=1).max())])
+    return out
+
+def relax(m, far):
+    """Nothing moves along the cut to the rest of the body, or it would gape. And two units pull the same skin over itself beside the nose: a hard bright edge. There the movement is spread over the neighbours until no triangle turns over. Not the lids, which have to fold."""
+    P, D, T, N = m['P'].astype(float), m['D'].astype(float), m['T'].astype(float), m['N'].astype(float); _, one, same = np.unique(np.round(P, 6), axis=0, return_index=True, return_inverse=True); same = same.reshape(-1); I = m['I'].reshape(-1, 3); I = I[(np.abs(D) > 1e-5).any((0, 2))[I].any(1)]; J = same[I]; n = len(one)
+    rim = P[one][np.isin(np.round(P[one] * 1e5).astype(np.int64) @ (1, 1 << 20, 1 << 40), np.round(far['P'].astype(float) * 1e5).astype(np.int64) @ (1, 1 << 20, 1 << 40))]; u = np.clip(np.array([np.sqrt(((rim - p) ** 2).sum(1).min()) for p in P[one]]) / .035, 0, 1)[same][:, None]; u = u * u * (3 - 2 * u); D *= u; T *= u
+    e = np.unique(np.sort(np.concatenate([J[:, :2], J[:, 1:], J[:, ::2]]), axis=1), axis=0); e = e[e[:, 0] != e[:, 1]]; a = np.concatenate([e[:, 0], e[:, 1]]); b = np.concatenate([e[:, 1], e[:, 0]]); deg = np.maximum(np.bincount(a, minlength=n), 1)[:, None]
+    def flat(Q): return np.cross(Q[J[:, 1]] - Q[J[:, 0]], Q[J[:, 2]] - Q[J[:, 0]])
+    def spread(x): return np.stack([np.bincount(a, x[b, c], n) for c in range(x.shape[1])], 1) / deg
+    def unit(x): return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
+    def normals(Q): f = flat(Q); return unit(np.stack([sum(np.bincount(J[:, k], f[:, c], n) for k in range(3)) for c in range(3)], 1))
+    base = P[one]; before = unit(flat(base)); rest = normals(base); report = []
+    for k in range(2, len(D)):
+        d = D[k][one]; still = np.abs(d).max(1) < 1e-6; hit = np.zeros(n)
+        for turn in range(120):
+            bad = (unit(flat(base + d)) * before).sum(1) < .35
+            if turn == 0: first = int(bad.sum())
+            if not bad.any(): break
+            w = np.zeros(n); w[J[bad]] = 1
+            for _ in range(3): w = np.maximum(w, spread(w[:, None])[:, 0])
+            w[still] = 0; d += (spread(d) - d) * (w * .7)[:, None]; d *= 1 - (.06 * w[:, None] if turn > 30 else 0); hit = np.maximum(hit, w)
+        t = normals(base + d) - rest; h = hit[same][:, None]; D[k] = np.where(h > 0, d[same], D[k]); T[k] = T[k] * (1 - h) + (unit(N + t[same]) - N) * h; report.append(f'{first}>{int(bad.sum())}')
+    m['D'], m['T'] = D, T; log('relaxed', *report)
 
 def assemble():
     ids = range(len(BODIES)); missing = [i for i in ids if not os.path.exists(f'{args.work}/{i}.json')]
@@ -373,9 +436,9 @@ def assemble():
         W = f'{args.work}/{i}'; bodies.append({**json.load(open(f'{W}.json')), **sizes(BODIES[i])}); name = bodies[-1]['name']; f.material(name, W); slots = json.load(open(f'{W}_near.json'))['slots']; best = None
         for l in range(len(LODS)):
             m = np.load(f'{W}_{l}.npz'); q = pieces(name, slots, m, np.asarray(Image.open(f'{W}_color.png').convert('RGB')), best); best = best or (m['P'], q, m['S']); f.mesh(f'body{n}_{l}', m, n, q)
-        near = dict(np.load(f'{W}_near.npz')); far = np.load(f'{W}_far.npz'); I = near['I'].reshape(-1, 3)
-        thin = np.array([x == 'locks' for x in slots])[near['S'][I[:, 0]]]; near['I'] = np.concatenate([I, I[thin][:, ::-1]]).ravel() # a ribbon is seen from both sides
-        c.mesh(f'close{n}_near', near, c.material(name, f'{W}_near'), pieces(name, slots, near, None, best)); c.mesh(f'close{n}_far', far, None, pieces(name, slots, far, None, best))
+        near = dict(np.load(f'{W}_near.npz')); far = np.load(f'{W}_far.npz'); relax(near, far); I = near['I'].reshape(-1, 3)
+        thin = np.array([x.startswith(('locks', 'kelp')) for x in slots])[near['S'][I[:, 0]]]; near['I'] = np.concatenate([I, I[thin][:, ::-1]]).ravel() # a ribbon is seen from both sides
+        c.mesh(f'close{n}_near', near, c.material(name, f'{W}_near'), pieces(name, slots, near, None, best), {'eyes': balls(near, slots.index('eyes'))}); c.mesh(f'close{n}_far', far, None, pieces(name, slots, far, None, best))
         log(name, 'close', len(near['I']) // 3, '+', len(far['I']) // 3, 'triangles,', len(near['P']), '+', len(far['P']), 'corners')
     f.save(f'{args.out}/bodies.glb'); c.save(f'{args.out}/close.glb')
     json.dump({'bones': BONES, 'parent': [BONES.index(PARENT[b]) if b in PARENT else -1 for b in BONES], 'lods': len(LODS), 'bodies': bodies}, open(f'{args.out}/rig.json', 'w'), separators=(',', ':'))

@@ -24,7 +24,7 @@ export function createZombies(ctx: Ctx): Zombies {
         const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
-      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
+      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS); whole = 0 }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
       view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)

@@ -8,11 +8,17 @@ export interface Now {
   stage: string; part: number; empty: boolean
   /** Seconds since the last shot, and rounds in the gun. */
   since: number; mag: number; interval: number; cycle: number
+  /** For how long after a shot the finger stays on the trigger. */
+  held?: number
 }
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
 export interface Frame { gun: Pose; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+  /** A hand lets go and takes something else: one of the grips in grips.ts, `k` of the way there, held off it by x, y, z. A later one goes over an earlier one. */
+  hold(hand: 'left' | 'right', grip: string, k: number, x?: number, y?: number, z?: number): void
+  /** The fingers of a hand let go, `k` of the way. */
+  open(hand: 'left' | 'right' | 'pinch', k: number): void
   /** Shows `other` in the place of `name`, or the other way round. A gun without `other` keeps `name`. */
   swap(name: string, other: string, on: boolean): void }
 
@@ -39,24 +45,26 @@ function alone(n: Now, f: Frame, from: number, to: number, share: number, size =
   const k = Math.sin(u * Math.PI) * size, rock = Math.sin(u * Math.PI * 2) * k
   f.gun.rz -= 0.17 * k; f.gun.ry += 0.07 * k; f.gun.y += 0.012 * k; f.gun.x -= 0.006 * k; f.gun.rx += 0.06 * rock; f.gun.z += 0.008 * rock
 }
-/** A magazine and the left hand. `hand`: from where it rests to the magazine, `pull`: the way out. Each gun has its own way with it.
+/** A magazine and the left hand. `pull`: the way out. Each gun has its own way with it.
  *  drop: it falls out by itself while the hand is on its way for the next, and that goes home in one push.
  *  rock: pulled out, and the new one is hooked in at the front and swung back until it catches.
  *  slap: pulled out, slid in, and then the palm hits it from below. */
-function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', hand: [number, number, number], pull: [number, number, number]) {
-  let gone = 0, reach = 0, falls = 0, lean = 0, palm = 0
+function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: [number, number, number]) {
+  // `under`: how far the hand has gone from the side of the magazine to its foot.
+  let gone = 0, reach = 0, falls = 0, lean = 0, under = 0, palm = 0
   if (n.stage === 'out') {
     reach = way === 'drop' ? key(n.part, [0, 0], [1, 1]) : key(n.part, [0, 0], [0.42, 1]); gone = way === 'drop' ? reach : key(n.part, [0.46, 0], [1, 1])
     falls = way === 'drop' ? n.part * n.part : gone; lean = falls * 0.25
   } else if (n.stage === 'in') {
     reach = 1; falls = gone = way === 'drop' ? key(n.part, [0, 1], [0.7, 0.16], [0.86, 0.13], [1, 0]) : way === 'rock' ? key(n.part, [0, 1], [0.6, 0.12], [0.72, 0.05], [0.84, 0.05], [1, 0]) : key(n.part, [0, 1], [0.6, 0.12], [0.72, 0])
     lean = way === 'rock' ? key(n.part, [0, 0.25], [0.5, 0.3], [0.84, 0.3], [1, 0]) : gone * 0.25
-    palm = way === 'slap' ? key(n.part, [0.72, 0], [0.88, 1], [1, 0]) : 0
+    under = way === 'drop' ? key(n.part, [0.52, 0], [0.74, 1]) : way === 'slap' ? key(n.part, [0.56, 0], [0.78, 1]) : 0; palm = way === 'slap' ? key(n.part, [0.56, 0], [0.8, 1], [0.94, 0]) : 0
   }
   else if (n.stage === 'rack') reach = key(n.part, [0, 1], [0.3, 0])
   else if (n.stage === 'end') reach = n.empty ? 0 : key(n.part, [0.1, 1], [0.8, 0])
   f.part('mag', pull[0] * falls, pull[1] * falls, pull[2] * falls, lean)
-  f.part('left', hand[0] * reach + pull[0] * gone, hand[1] * reach + pull[1] * gone - 0.055 * palm, hand[2] * reach + pull[2] * gone, 0, 0, reach * -0.15)
+  if (n.stage === 'rack' || n.stage === 'end') under = way === 'rock' ? 0 : 1
+  f.hold('left', 'mag', reach * (1 - under)); f.hold('left', 'foot', reach * under, 0, -0.05 * palm, 0)
   alone(n, f, 0.6, 0.85, 0.2)
   // The pull takes the gun along, and it comes down to meet the new one.
   const down = n.stage === 'out' ? key(n.part, [0.4, 0], [0.56, 1], [0.8, 0]) : n.stage === 'in' ? key(n.part, [0.62, 0], [0.86, 0.8], [1, 0]) : 0
@@ -78,6 +86,7 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   // The thumb pushes the round on, further than the hand goes. It stays in there when the thumb comes back, and is put away only once all of it is in.
   const sunk = n.stage === 'each' ? key(n.part, [0.42, 0], [0.6, 1]) : 0, lies = (i: number) => shell[i] + out[i] * away + into[i] * sunk
   f.hide('shell', !(n.stage === 'each' && n.part < 0.74)); f.part('shell', lies(0), lies(1), lies(2))
+  f.open('left', there); f.open('pinch', n.stage === 'each' ? key(n.part, [0.5, 0], [0.72, 0.5], [1, 0]) : 0)
   return there
 }
 /** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. */
@@ -89,17 +98,18 @@ function stroke(n: Now, long: number, wait: number): { open: number; rock: numbe
 
 /** 0..1: the right hand off the grip and at the bolt. It lets the bolt run home at the very end of 'rack', and goes back in 'end'. */
 const over = (n: Now) => n.stage === 'rack' ? key(n.part, [0, 0], [0.24, 1]) : n.stage === 'end' && n.empty ? key(n.part, [0, 1], [0.35, 0]) : 0
-/** The right hand lets go of the grip and pulls the bolt. The gun rolls back for it, so that its right side comes into sight. */
-function reachOver(n: Now, f: Frame, pull: number, to: Three) {
+/** The right hand lets go of the grip and hooks the bolt. The gun rolls back for it, so that its right side comes into sight.
+ *  `left`: how far the bolt has run away from the hand that let go of it. */
+function reachOver(n: Now, f: Frame, left: number) {
   const k = over(n)
   if (k <= 0) return
-  f.part('right', to[0] * k, to[1] * k, (to[2] + pull) * k); f.gun.rz += 0.85 * k; f.gun.ry -= 0.3 * k; f.gun.y -= 0.02 * k
+  f.hold('right', 'bolt', k, 0, 0, left); f.gun.rz += 0.85 * k; f.gun.ry -= 0.3 * k; f.gun.y -= 0.02 * k
 }
 
 export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   sidearm(n, f) {
     // The foot of the grip swings up to the left, where the magazine is seen coming and going.
-    tip(n, f, { rz: -0.62, ry: 0.35, rx: 0.3, y: 0.085, x: -0.045, z: -0.02 }); magazine(n, f, 'drop', [0, -0.045, 0.02], [0, -0.24, 0.06])
+    tip(n, f, { rz: -0.62, ry: 0.4, rx: 0.34, y: 0.115, x: -0.05, z: -0.03 }); magazine(n, f, 'drop', [0, -0.24, 0.06])
     // Caught open by the last round: the thumb lets it go, with a flick of the wrist.
     const pull = n.stage === 'rack' ? key(n.part, [0.84, 1], [1, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.075, 0.45), n.mag === 0 && n.stage !== 'end' ? 1 : 0, pull) * (n.stage === 'end' ? 0 : 1) * 0.034)
@@ -116,17 +126,17 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.07; f.gun.rz += k * -0.06; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
   },
   carbine(n, f) {
-    tip(n, f, { rz: -0.6, ry: 0.5, rx: 0.14, x: -0.015, y: 0.055 }); magazine(n, f, 'rock', [0, -0.09, 0.2], [0, -0.24, 0.02])
+    tip(n, f, { rz: -0.78, ry: 0.62, rx: 0.2, x: -0.03, y: 0.1, z: -0.03 }); magazine(n, f, 'rock', [0, -0.24, 0.02])
     // Caught open by the last round. The hand draws it a little further, and it runs home.
     const pull = n.stage === 'rack' ? key(n.part, [0.26, 1], [0.6, 1.12], [0.86, 1.12], [1, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.35), n.mag === 0 && n.stage !== 'end' ? 1 : 0, pull) * 0.062)
-    reachOver(n, f, pull * 0.062, [0.036, 0.054, -0.085])
+    reachOver(n, f, n.stage === 'end' ? 0.069 : n.part > 0.86 ? (1.12 - pull) * 0.062 : 0)
   },
   smg(n, f) {
-    tip(n, f, { rz: -0.55, ry: 0.5, rx: 0.14, x: -0.015, y: 0.06 }); magazine(n, f, 'slap', [0, -0.17, 0.13], [0, -0.26, 0.03])
+    tip(n, f, { rz: -0.72, ry: 0.62, rx: 0.22, x: -0.03, y: 0.12, z: -0.04 }); magazine(n, f, 'slap', [0, -0.26, 0.03])
     const pull = n.stage === 'rack' ? key(n.part, [0.24, 0], [0.56, 1], [0.86, 1], [1, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.068, 0.4), pull) * 0.06)
-    reachOver(n, f, pull * 0.06, [0.036, 0.054, -0.095])
+    reachOver(n, f, n.stage === 'end' ? 0.06 : n.part > 0.86 ? (1 - pull) * 0.06 : 0)
   },
   lever(n, f) {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
@@ -136,27 +146,27 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
   lmg(n, f) {
-    tip(n, f, { rz: -0.22, ry: 0.62, rx: 0.1, x: 0.01, y: 0.05 })
+    tip(n, f, { rz: -0.24, ry: 0.62, rx: 0.12, x: 0.01, y: 0.075 })
     const open = n.stage === 'out' ? key(n.part, [0.15, 0], [0.4, 1]) : n.stage === 'in' ? key(n.part, [0.88, 1], [1, 0]) : 0
     let gone = 0, reach = 0
     if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0.66, 1], [0.84, 0]); gone = key(n.part, [0.1, 1], [0.54, 0.06], [0.64, 0]) }
     const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.24, 1], [0.44, 0]) : n.stage === 'in' ? key(n.part, [0.68, 0], [0.86, 1]) : n.stage === 'rack' ? key(n.part, [0, 1], [0.3, 0]) : n.stage === 'end' && !n.empty ? key(n.part, [0, 1], [0.12, 1], [0.4, 0]) : 0
     f.part('cover', 0, 0, 0, 1.15 * open); f.part('mag', -0.14 * gone, -0.26 * gone, 0.06 * gone, 0, 0, 0.4 * gone)
-    // The fingers flick the lid up by its front edge and let go: all the way up, the arm would be in the eye. Shut, it gets a slap from above.
-    const lean = Math.min(1.15 * open, 0.3), rise = 0.142 * Math.sin(lean), back = 0.155 * (1 - Math.cos(lean))
-    f.part('left', -0.05 * reach - 0.14 * gone + 0.021 * lid, -0.09 * reach - 0.26 * gone + (0.146 + rise) * lid, 0.2 * reach + 0.06 * gone + (0.115 + back) * lid, 0.45 * lid, -0.95 * lid) // the arm comes from the lower left, not out of the eye
+    // The fingers lift the lid by its front edge and let go: all the way up, the arm would be in the eye. An open hand shuts it from above.
+    const shuts = n.stage === 'in' || n.stage === 'rack' || n.stage === 'end'; f.part('lid', 0, 0, 0, Math.min(1.15 * open, shuts ? 0.26 : 0.3))
+    f.hold('left', 'lid', shuts ? 0 : lid); f.hold('left', 'box', reach); f.hold('left', 'shut', shuts ? lid : 0)
     const pull = n.stage === 'rack' ? key(n.part, [0.24, 0], [0.56, 1], [0.86, 1], [1, 0]) : 0, k = over(n)
-    f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075); f.part('right', 0.035 * k, 0.055 * k, (pull * 0.075 - 0.1) * k)
+    f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075); f.hold('right', 'bolt', k, 0, 0, n.stage === 'end' ? 0.075 : n.part > 0.86 ? (1 - pull) * 0.075 : 0)
     alone(n, f, 0.8, 0.45, 0.2, 0.75)
     if (n.stage === 'none' && n.since < 0.12) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
   },
   harpoon(n, f) {
-    tip(n, f, { rx: 0.34, ry: 0.32, y: 0.03, x: -0.05, z: 0.05 })
+    tip(n, f, { rx: 0.1, ry: 0.78, rz: -0.12, y: 0.045, x: 0.05, z: 0.1 })
     // A new one from below, in over the muzzle, and pressed home.
-    const away = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0.1, 1], [0.55, 0.42], [1, 0]) : 0, side = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0, 1], [0.5, 0]) : 0
-    f.hide('round', n.mag === 0 && (n.stage === 'none' || n.stage === 'out')); f.part('round', -0.1 * side, -0.24 * side, -0.4 * away, -0.4 * side)
+    const away = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0.1, 1], [0.55, 0.55], [1, 0]) : 0, side = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0, 1], [0.5, 0]) : 0
+    f.hide('round', n.mag === 0 && (n.stage === 'none' || n.stage === 'out')); f.part('round', -0.1 * side, -0.24 * side, -0.26 * away, -0.4 * side)
     const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'rack' ? key(n.part, [0, 1], [1, 0.6]) : n.stage === 'end' ? key(n.part, [0, n.empty ? 0.6 : 1], [0.7, 0]) : 0
-    f.part('left', (-0.02 - 0.1 * side) * reach, (0.05 - 0.24 * side) * reach, (-0.2 - 0.34 * away) * reach)
+    f.hold('left', 'spear', reach)
     f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03, 0)
   },
   flare(n, f) {
@@ -167,10 +177,12 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     // The empty one jumps out by itself. The new one comes with the hand from below, over the breech, and down into it.
     const slide = n.stage === 'out' ? key(n.part, [0.5, 0], [1, 1]) * 0.16 : n.stage === 'in' ? key(n.part, [0.5, 1], [0.86, 0]) * 0.085 : 0, belt = n.stage === 'in' ? key(n.part, [0, 1], [0.5, 0]) : 0
     f.part('shell', -0.1 * belt, -0.181 * belt, slide - 0.116 * belt, n.stage === 'out' ? slide * -5 : 0)
-    f.hide('shell', n.mag === 0 && n.stage === 'none' || n.stage === 'out' && n.part > 0.97)
-    const reach = n.stage === 'out' ? key(n.part, [0.2, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? key(n.part, [0, 1], [0.6, 0]) : 0
-    const hold = n.stage === 'out' ? 0.085 : slide, low = n.stage === 'out' ? 1 : belt
-    f.part('left', (0.002 - 0.1 * low) * reach, (0.0725 + hold * 0.813 - 0.2 * low) * reach, (-0.0857 + hold * 0.582 + 0.08 * low) * reach, 0.62 * reach)
+    f.hide('shell', n.mag === 0 && n.stage === 'none' || n.stage === 'out' && n.part > 0.92)
+    const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [0.8, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? key(n.part, [0, 1], [0.6, 0]) : 0
+    // While the empty one jumps out, the hand is on its way to the next. The thumb pushes that down, the fingers close around the barrel, and the hand swings it shut.
+    const low = n.stage === 'out' ? key(n.part, [0, 0], [0.12, 1]) : belt
+    f.part('next', -0.1 * low, -0.181 * low, n.stage === 'in' ? slide - 0.116 * belt : -0.031 * low)
+    const push = n.stage === 'in' ? key(n.part, [0.3, 0], [0.6, 1]) : n.stage === 'end' ? 1 : 0; f.hold('left', 'shell', reach * (1 - push)); f.hold('left', 'push', reach * push)
     f.part('hammer', 0, 0, 0, n.since < 0.25 || n.mag === 0 ? -0.6 : 0)
   },
 }

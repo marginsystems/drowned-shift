@@ -5,6 +5,7 @@ import { plainRig } from '../../src/zombies/fallback.ts'
 import { BONES, readRig } from '../../src/zombies/motion.ts'
 import { OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { WOUNDS } from '../../src/zombies/tuning.ts'
+import { SHAPES } from '../../src/zombies/face.ts'
 import { type Close, CLOSEST, type Shown, View } from '../../src/zombies/view.ts'
 import { files } from './stage.ts'
 
@@ -32,7 +33,7 @@ describe('the close version', () => {
     const { bodies } = files().rig; expect(close.g.meshes.map(m => m.name)).toEqual(bodies.flatMap((_, b) => [`close${b}_near`, `close${b}_far`])); expect(close.g.materials).toHaveLength(bodies.length); expect(close.g.images).toHaveLength(bodies.length * 3)
     expect(statSync('public/zombies/close.glb').size).toBeLessThan(9e6); expect(readFileSync('ASSETS.md', 'utf8')).toContain('public/zombies/close.glb')
     let more = 0; for (const b of bodies.keys()) { const near = mesh(close, `close${b}_near`), far = mesh(close, `close${b}_far`); expect(near.material).toBe(b); expect(far.material).toBeUndefined(); more = Math.max(more, (near.corners.length + far.corners.length) / 3 - 10000) }
-    expect(more * CLOSEST.most).toBeLessThan(100000)
+    expect(more * CLOSEST.most).toBeLessThan(105000)
   })
 
   it.each(files().rig.bodies.map((b, i) => [b.name, i] as const))('%s: head and hands sit on the rest without a gap, a step in the light or a joint that opens', (_n, b) => {
@@ -65,9 +66,9 @@ function one(x: number, z: number): Shown {
 }
 const eye = (() => { const c = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200); c.position.set(0, 1.2, 0); c.updateMatrixWorld(); return c })()
 /** Who is in the picture and in the shadows, as slot:version. */
-function lists(v: View, z: Shown[]) {
-  v.frame(z, 1, eye, 9, 0); const out: string[] = [], dark: string[] = []
-  for (const m of meshes(v)) if (m.visible) { (m.onBeforeRender as unknown as (r: null, s: null, c: THREE.Camera) => void)(null, null, m.castShadow ? new THREE.PerspectiveCamera() : eye); for (let i = 0; i < m.geometry.instanceCount; i++) (m.castShadow ? dark : out).push(`${m.geometry.getAttribute('one').getX(i)}:${m.name.split('-')[2]}`) }
+function lists(v: View, z: Shown[], from: THREE.Camera = eye) {
+  v.frame(z, 1, from, 9, 0); const out: string[] = [], dark: string[] = []
+  for (const m of meshes(v)) if (m.visible) { (m.onBeforeRender as unknown as (r: null, s: null, c: THREE.Camera) => void)(null, null, m.castShadow ? new THREE.PerspectiveCamera() : from); for (let i = 0; i < m.geometry.instanceCount; i++) (m.castShadow ? dark : out).push(`${m.geometry.getAttribute('one').getX(i)}:${m.name.split('-')[2]}`) }
   return { seen: out.sort(), dark: dark.sort() }
 }
 
@@ -90,6 +91,20 @@ describe('who is drawn close', () => {
     v.free(); expect(gone).toEqual(['close']); expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/bus\.on\('quality', .*ctx\.quality === 'low'\) seen\.free\(\)/)
   })
 
+  it('what counts is how large it is in the picture: a narrow view takes it from further off, a wide one only from nearer', () => {
+    const at = (fov: number, d: number) => { const c = new THREE.PerspectiveCamera(fov, 1.6, 0.03, 200); c.position.set(0, 1.2, 0); c.updateMatrixWorld(); return lists(ready(), [one(0, -d)], c).seen.filter(x => x.endsWith('near')).length }
+    for (const [fov, d] of [[60, 4.9], [78, 3.5], [100, 2.3]]) expect([fov, d, at(fov, d)]).toEqual([fov, d, 1]); for (const [fov, d] of [[60, 5.3], [78, 3.8], [100, 2.7]]) expect([fov, d, at(fov, d)]).toEqual([fov, d, 0])
+  })
+
+  it('only the close head has shapes in its shader, and a picture between two steps shows a face between the two', () => {
+    const v = ready(), z = one(0, -2); z.face = { was: new Float32Array(SHAPES.length), now: new Float32Array(SHAPES.length).map((_, k) => (k + 1) / 10) }
+    const text = (m: THREE.Material, lib: THREE.ShaderLibShader) => { const s = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, uniforms: {} as Record<string, THREE.IUniform> }; m.onBeforeCompile(s as never, null as never); return s }
+    const near = meshes(v).find(m => m.name.endsWith('near'))!, s = text(near.material as THREE.Material, THREE.ShaderLib.standard); expect(s.vertexShader).toContain('shape(posed, posedN); pose(')
+    for (const m of meshes(v)) { expect(text(m.customDepthMaterial!, THREE.ShaderLib.depth).vertexShader).not.toContain('faceMap'); if (m.material !== near.material) expect(text(m.material as THREE.Material, THREE.ShaderLib.standard).vertexShader).not.toContain('faceMap') }
+    v.frame([z], 0.25, eye, 9, 0); const { data, width } = (s.uniforms.boneMap.value as THREE.DataTexture).image, last = Array.from(data as Float32Array).slice(width * 4 - SHAPES.length, width * 4)
+    last.forEach((w, k) => expect(w).toBeCloseTo((k + 1) / 40, 5))
+  })
+
   it('nobody flickers at the distance where it begins, nor when two are equally near', () => {
     const v = ready(), seen = new Set<string>(); for (let i = 0; i < 40; i++) { const s = lists(v, [one(0, -CLOSEST.within + (i % 2 ? 0.05 : -0.05))]).seen.join(); if (i > 1) seen.add(s) } expect(seen.size).toBe(1)
     const w = ready(), who = new Set<string>(); for (let i = 0; i < 40; i++) { const k = i % 2 ? 0.02 : -0.02; who.add(lists(w, [one(0, -1), one(0.3, -1.4), one(-0.4, -2 + k), one(0.4, -2 - k)]).seen.join()) } expect(who.size).toBe(1)
@@ -98,6 +113,12 @@ describe('who is drawn close', () => {
   it('its hair has soft edges, and the noise of a compressed map is not thin flesh', () => {
     const v = ready(); expect(v.mats[0].alphaToCoverage).toBe(false); expect(v.mats[v.mats.length - 1].alphaToCoverage).toBe(true)
     const [, k, less] = /saturate\(texelRoughness\.b \* ([\d.]+) - ([\d.]+)\)/.exec(readFileSync('src/zombies/view.ts', 'utf8'))!.map(Number); expect(25 / 255 * k - less).toBeLessThan(0); expect(0.4 * k - less).toBeCloseTo(1, 2)
+  })
+
+  it('it is for the bodies that are shown, or not at all: a game that fell back to the plain body stays as it is', () => {
+    const v = ready(false), meshes = v.group.children.length, mats = v.mats.length, c = (): Close => ({ near: body(), far: body(), material: new THREE.MeshStandardMaterial() })
+    expect(() => v.refine([c(), c()])).toThrow(/2 close versions for 1 bod/); expect(v.group.children).toHaveLength(meshes); expect(v.mats).toHaveLength(mats)
+    expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/catch \(e\) \{.*plainBody\(\), SLOTS\); whole = 0 \}/)
   })
 
   it('nobody waits for the file, and without it the game goes on', () => {

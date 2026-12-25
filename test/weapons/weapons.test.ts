@@ -290,8 +290,8 @@ describe('in the hand', () => {
     const { keys, run, w } = await armed(); run(0.5); const rest = w.spread; keys.press('fire'); run(STEP); expect(w.spread).toBeGreaterThan(rest); keys.clear(); run(1); expect(w.spread).toBeCloseTo(rest, 6)
     keys.input.move.y = 1; run(0.5); expect(w.spread).toBeGreaterThan(rest); keys.press('aim'); run(0.5); expect(w.spread).toBeLessThan(0.002)
   })
-  it('does nothing while both hands are busy, and drops a reload', async () => {
-    const { keys, run, w } = await armed(); keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.3); expect(w.reloading).toBeGreaterThan(0)
+  it('does nothing while both hands are busy, and drops a reload that has only begun', async () => {
+    const { keys, run, w } = await armed(); keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.12); expect(w.reloading).toBeGreaterThan(0)
     w.setBusy(true); keys.press('fire'); run(1); expect(w.reloading).toBe(0); expect(w.slots[0]).toMatchObject({ mag: 8, reserve: 72 }); keys.clear(); w.setBusy(false); run(0.5); keys.press('fire'); run(STEP); expect(w.slots[0]!.mag).toBe(7)
   })
   it('a gun that is owned is filled up, not taken twice, and ammo for another gun leaves a reload alone', async () => {
@@ -317,7 +317,8 @@ describe('in the hand', () => {
     }
   })
   it('a hand never jumps while a reload goes from one stage to the next', () => {
-    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0]; MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, swap() {}, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return V(v[0], v[1], v[2]) }
+    // What it holds is part of where it is: each grip counts as 30 cm to a side of its own.
+    const at = (id: string, stage: string, part: number, empty: boolean) => { const v = [0, 0, 0], far = new Map<string, number>(); MOVES[id]({ stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 }, { gun: pose(), hide() {}, swap() {}, open() {}, hold(hand, grip, k) { if (hand === 'left') far.set(grip, k * 0.3) }, part(name, x = 0, y = 0, z = 0) { if (name === 'left') { v[0] += x; v[1] += y; v[2] += z } } }); return { distanceTo: (o: { v: number[]; far: Map<string, number> }) => Math.hypot(...v.map((a, i) => a - o.v[i]), ...[...new Set([...far.keys(), ...o.far.keys()])].map(g => (far.get(g) ?? 0) - (o.far.get(g) ?? 0))), v, far } }
     for (const [id, gun] of Object.entries(GUNS)) {
       const steps = gun.feel.reload.kind === 'single' ? [['open', 'each'], ['each', 'close']] : gun.feel.reload.rack ? [['out', 'in'], ['in', 'rack'], ['rack', 'end']] : [['out', 'in'], ['in', 'end']]
       for (const [a, b] of steps) expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)
@@ -333,8 +334,8 @@ describe('in the hand', () => {
     keys.clear(); keys.tap('swap'); run(STEP); expect(w.active).toBe(0); expect(swaps).toEqual(['sidearm>lmg', 'lmg>sidearm'])
     w.give('pump'); expect(w.slots.map(s => s!.id)).toEqual(['pump', 'lmg'])
   })
-  it('the knife lunges at a body in reach and cuts it once, and stops a reload', async () => {
-    const { ctx, keys, run, dummies, w } = await armed([V(0, 0, -2.4)]), cuts: boolean[] = []; ctx.bus.on('melee', e => cuts.push(e.hit)); keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.3)
+  it('the knife lunges at a body in reach and cuts it once, and stops a reload that has only begun', async () => {
+    const { ctx, keys, run, dummies, w } = await armed([V(0, 0, -2.4)]), cuts: boolean[] = []; ctx.bus.on('melee', e => cuts.push(e.hit)); keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.12)
     dummies.list[0].took.length = 0; keys.tap('melee'); run(0.6); expect(cuts).toEqual([true]); expect(dummies.list[0].took).toEqual([{ part: 'torso', amount: 160 }]); expect(w.reloading).toBe(0); expect(w.slots[0]).toMatchObject({ mag: 8, reserve: 72 })
     expect(-ctx.player.position.z).toBeGreaterThan(0.5); expect(-ctx.player.position.z).toBeLessThan(1.6) // the blade reaches 0.8 m, so 1.1 m of arm and blade would cut the air
   })

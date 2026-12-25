@@ -34,6 +34,9 @@ for (const [id, w] of [['wall-lever', 'lever'], ['wall-lmg', 'lmg']]) more(`far-
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) for (const [n, t] of [['hangs', 0], ['falls', 0.4], ['tips', 0.85], ['lies', 1.6]]) more(`plate-${id}-${n}`, id, [2, 0.5, 1.6, 1.1], new Function('s', t ? `s.open('${id}'); s.run(${t})` : ''))
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
 // A door opens: five moments from the front, one from behind.
+// As near as the camera comes: 1 m.
+for (const [id, at] of [['freezer-door', [1.0, 0.75, 1.6, 1.3]], ['dock-shutter', [1.0, 0.75, 1.6, 1.3]], ['boiler-shutter', [1.0, 0.75, 1.6, 1.3]], ['net-gate', [1.0, -0.4, 1.6, 1.4]]]) more(`close-${id}`, id, at, () => {})
+for (const [name, at] of [['quickhands', [0.8, -0.5, 1.6, 1.65]], ['ironbelly', [1.0, -0.5, 1.6, 1.2]], ['sealegs', [1.1, -0.4, 1.7, 2.1]]]) more(`close-${name}`, `tin-${name}`, at, () => {})
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { for (const t of [0.35, 0.8, 1.2, 1.7, 2.4]) more(`opens-${id}-${t}`, id, [id === 'net-gate' ? 2.4 : 3.2, 0.6, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(${t})`)); more(`opens-${id}-behind`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(1.3)`)) }
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
@@ -80,6 +83,8 @@ more('pickups-near', 'start', [-1.1, 0, 1.65, 1.0], s => { ['fullcrate', 'deadca
 // The end of one, from seven seconds before it, and the gesture of taking it, moment by moment.
 for (const [i, t] of [0.5, 3.5, 5.2, 6.6].entries()) more(`pickup-end-${i + 1}`, 'start', [-1.1, 0, 1.65, 0.8], new Function('s', `['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, i * 0.45 - 0.68, -0.2, 7)); s.run(${t})`))
 for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [i, t] of [0.01, 0.07, 0.14, 0.21, 0.28, 0.4].entries()) more(`take-${kind}-${i + 1}`, 'start', [-1.1, 0, 1.65, 1.1], new Function('s', `s.drop(900, '${kind}', 0, 0.2); s.run(1); s.take(900, '${kind}'); s.run(${t})`))
+// One of each, the way they are found.
+for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [name, at] of [['near', [-0.9, 0, 1.65, 0.75]], ['far', [2.6, 10, 1.65, 1.0]]]) more(`find-${kind}-${name}`, 'start', at, new Function('s', `s.drop(900, '${kind}', 0, ${name === 'far' ? -3.8 : 0}); s.run(2)`))
 more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()

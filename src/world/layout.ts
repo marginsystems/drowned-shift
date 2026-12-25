@@ -238,6 +238,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
   prop('conveyor', 'metal', -20, -12.6, -12.8, -11.9, 0.85); prop('scales', 'metal', -9.4, -5.6, -12.8, -11.8, 1.0)
   prop('fish-crates', 'wood', -0.6, 2, -0.6, 1, 1.5); prop('barrels', 'metal', 0.3, 2, -17, -15.3, 1.0); prop('barrels', 'metal', -22, -20.5, -17, -15.5, 1.0)
   prop('fish-crates', 'wood', -22, -20.4, -1, 1, 1.9); prop('pallets', 'wood', -2.6, -1.2, 0, 1, 0.7)
+  prop('tins', 'metal', 0.4, 2, -13.6, -11.4, 1.4); prop('trough', 'metal', -22, -21.45, -14.9, -11.7, 0.95)
   // Cold store: rows of hanging fish on racks, with one long look from the west window through the middle.
   for (const x of [-19.4, -15, -11.2, -7.4]) for (const z of [4.2, 11]) {
     PROPS.push({ look: 'fish-rack', surface: 'flesh', x0: x - 0.45, x1: x + 0.45, y0: 0, y1: 2.3, z0: z, z1: z + 4 })
@@ -245,7 +246,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
     put('fish', 'flesh', x - 0.3, x + 0.3, 0.75, 2.0, z + 0.2, z + 3.8, 'none'); put('rack', 'metal', x - 0.03, x + 0.03, 2.2, 2.26, z, z + 4, 'none')
     for (const zz of [z + 0.05, z + 3.95]) for (const xx of [x - 0.4, x + 0.4]) put('rack', 'metal', xx - 0.03, xx + 0.03, 0, 2.26, zz - 0.03, zz + 0.03, 'none')
   }
-  prop('ice-blocks', 'ice', -22, -20.6, 15.8, 17.4, 1.1)
+  prop('ice-blocks', 'ice', -22, -20.6, 15.8, 17.4, 1.1); prop('ice-boxes', 'wood', -5.4, -4, 16.1, 17.4, 1.5)
   // Boiler house: two boilers with their fire doors to the south, the gantry runs over them.
   for (const x of [7.9, 13.4]) {
     SOLIDS.push({ look: 'boiler', surface: 'metal', blocks: 'none', tube: { from: [x, 1.5, 7.4], to: [x, 1.5, 13.2], r: 1.4 } })
@@ -254,6 +255,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
   }
   SOLIDS.push({ look: 'tank', surface: 'metal', blocks: 'solid', tube: { from: [17.9, 0, 12.4], to: [17.9, 3.6, 12.4], r: 1.05 } }); PROPS.push({ look: 'tank', surface: 'metal', x0: 16.85, x1: 18.95, y0: 0, y1: 3.6, z0: 11.35, z1: 13.45 })
   prop('coal-bunker', 'wood', -0.6, 1.8, 8.4, 11.4, 1.2); prop('workbench', 'wood', 1.1, 2, 2.2, 4.4, 0.95); prop('coal-sacks', 'wood', -3.6, -2.4, 15.9, 17.4, 0.9)
+  prop('barrow', 'metal', 1.8, 2.5, 8.9, 10.5, 0.75); prop('bench', 'wood', 6.6, 10.4, 16.7, 17.4, 0.45) // the bench where the shift changed: 0.35 m of seat at the wall, and the row of their boots before it, which is in the box so that nobody walks through them
   // Slipway: a boat on its cradle, the winch above the slip.
   prop('boat', 'wood', 16, 18.6, -10.6, -4.4, 1.9); prop('winch', 'metal', 9.1, 10.9, -1.1, 0.3, 1.2)
   prop('fish-crates', 'wood', 20.8, 22.4, 3.4, 5, 1.7); prop('nets', 'wood', 2.4, 3.5, -9, -6.6, 0.9); prop('barrels', 'metal', 4.7, 6.2, 3.4, 5, 1.0)
@@ -330,6 +332,16 @@ export const LAMPS: Lamp[] = [
   { id: 'slipway-gate', zone: 'slipway', kind: 'wall', at: [5.05, 5.7, 4.78], color: WARM, power: 200, dir: [0, -0.6, -0.8], cone: 2.7 },
   { id: 'slipway-west', zone: 'slipway', kind: 'wall', at: [2.62, 3.1, -14.6], color: WARM, power: 210, dir: [0.8, -0.6, 0], cone: 2.7 },
   { id: 'slipway-red', zone: 'slipway', kind: 'red', at: [14.2, 4.4, -16.75], color: [1, 0.06, 0.03], power: 156, dir: [-0.4, -0.4, 0.8], cone: 3 },
+  { id: 'slipway-outside', zone: 'slipway', kind: 'wall', at: [14.9, 4.75, -17.64], color: WARM, power: 420, dir: [0, -0.7, -0.7], cone: 2.8 }, // over the arm of the slip, for whoever comes home by sea
+]
+/** Ways for the camera at the start of a run, to be shown in this order: in from the sea, along the lit windows, and down to where the
+ *  player's eyes are. The last one ends there, with the same look, so that nothing jumps when the player takes over. They are short: a
+ *  camera that rushes past glittering water and lit tables makes them flash. At 2, 1.5 and 1.5 s they keep to three flashes a second. */
+export const EYE = 1.65
+export const SHOTS: { id: string; from: V3; to: V3; look: V3; fov: number }[] = [
+  { id: 'sea', from: [25, 3.2, 51], to: [22.5, 3.3, 49], look: [4, 8.6, 12], fov: 56 },
+  { id: 'windows', from: [-21.5, 1.9, -20.3], to: [-14.5, 1.75, -19.4], look: [-3.5, 1.9, -17.2], fov: 52 },
+  { id: 'floor', from: [START.at[0], 2.1, -4.8], to: [START.at[0], EYE, START.at[2]], look: [START.at[0], EYE, -17], fov: 78 },
 ]
 /** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). */
 export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
@@ -341,6 +353,7 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
   { cell: 5, at: [1.98, 4.65, -12.6], yaw: FACE.W, w: 3.4 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
   { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
   { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [3.2, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.6, 9.2], yaw: FACE.E, w: 2 },
+  { cell: 13, at: [12.4, 8.4, -17.43], yaw: FACE.N, w: 6.6 }, // on the gable, for whoever comes by sea
 ]
 /** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
 export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25

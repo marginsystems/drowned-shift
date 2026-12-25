@@ -47,7 +47,7 @@ const fake = {
   combo(count: number, seconds = 3) { ctx.bus.emit('combo', { count, at: v(), seconds }) },
   comboOver(count: number) { const amount = Math.max(0, count - 2) * 10; ctx.bus.emit('combo', { count, at: v(), over: true }); if (amount) { ctx.rules.scrip += amount; ctx.bus.emit('scrip', { amount, total: ctx.rules.scrip, reason: 'combo' }) } },
   /** The camera goes away, or comes back. */
-  shot(on = true) { ctx.fx.shot = on ? { kind: 'last', seconds: 2.5, k: 0 } : null },
+  shot(on = true, kind = 'last', k = 0) { ctx.fx.shot = on ? { kind, seconds: kind === 'opening' ? 5 : 2.5, k } : null },
   over() { const r = ctx.rules; r.best = { tide: Math.max(6, r.tide), scrip: 8420 }; ctx.bus.emit('run:over', { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: 8420, seconds: ctx.now, streak: 23, combo: 14, left: 3, before: { tide: 11, scrip: 9120, streak: 31 }, blow: { by: 'sprint', near: 6, behind: true } }); show('over') },
 }
 export type Fake = typeof fake

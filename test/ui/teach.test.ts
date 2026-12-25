@@ -14,6 +14,8 @@ function game(known: LessonId[] = []) {
   }
 }
 const lines = (s: (LessonId | null)[]) => s.filter(x => x !== null)
+/** Nobody of tide 3 is left but one, far away, and that one walks. */
+const lastOne = (g: ReturnType<typeof game>) => { Object.assign(g.rules, { tide: 3, phase: 'rising', left: 1, special: null }); g.zombies.alive = 1; g.zombies.list = [{ id: 7, position: at(9, 0, 9), state: 'chase', gait: 'walk' }] }
 
 describe('first-run help', () => {
   it('begins with walking, and is content once it was done', () => {
@@ -51,7 +53,7 @@ describe('first-run help', () => {
     const g = game(), order: Record<LessonId, () => void> = {
       walk: () => g.run(2, g.walk), shoot: () => { g.zombies.alive = 0; g.die() }, reload: () => { g.weapons.slots[0]!.mag = 9; g.bus.emit('weapon:reload', { weapon: 'sidearm', seconds: 1, stage: 'start' }) },
       aim: () => { g.weapons.aiming = 1; g.run(DT); g.weapons.aiming = 0 },
-      run: () => g.run(1, () => { g.player.position.x += 6.4 * DT }), melee: () => { g.zombies.list = []; g.bus.emit('melee', { hit: true }) }, spend: () => g.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 500, at: at() }), goal: () => {}, board: () => g.bus.emit('scrip', { amount: 10, total: 910, reason: 'board' }), swap: () => g.bus.emit('weapon:swap', { from: 'pump', to: 'sidearm' }),
+      run: () => g.run(1, () => { g.player.position.x += 6.4 * DT }), melee: () => { g.zombies.list = []; g.bus.emit('melee', { hit: true }) }, spend: () => g.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 500, at: at() }), goal: () => {}, board: () => { g.bus.emit('scrip', { amount: 10, total: 910, reason: 'board' }); lastOne(g) }, last: () => g.run(7.5), swap: () => g.bus.emit('weapon:swap', { from: 'pump', to: 'sidearm' }),
     }
     g.zombies.alive = 2; g.zombies.list = [{ id: 1, position: at(1, 0, 1), state: 'chase' }]; g.weapons.slots = [{ id: 'sidearm', mag: 1, reserve: 9 }, { id: 'pump', mag: 6, reserve: 9 }]
     Object.assign(g.rules, { tide: 1, phase: 'slack', scrip: 900 }); g.rules.boards.set('w1', 3)
@@ -84,6 +86,23 @@ describe('first-run help', () => {
     g.rules.boards.set('w2', 4); g.run(3); expect(g.teacher.line).toBe('')
     g.rules.tide = 1; g.rules.phase = 'rising'; g.run(3); expect(g.teacher.line).toBe('')
     g.rules.phase = 'slack'; g.run(1); expect(g.teacher.line).toContain('{E}'); g.bus.emit('scrip', { amount: 10, total: 510, reason: 'board' }); g.run(2); expect(g.teacher.line).toBe(''); g.run(60); expect(lines(g.shown)).toEqual(['board'])
+  })
+  it('says once that the last one of a tide can be left alive', () => {
+    const known: LessonId[] = ['walk', 'shoot', 'spend'], g = game(known); lastOne(g); g.run(2); expect(g.teacher.current).toBe('last'); expect(g.teacher.line).toContain('while it lives')
+    g.run(8); expect([g.teacher.line, g.learned.has('last')]).toEqual(['', true]); g.run(60); expect(lines(g.shown)).toEqual(['last'])
+    // Shot before anybody could read it: then the next time.
+    const h = game(known); lastOne(h); h.run(2); expect(h.teacher.current).toBe('last'); Object.assign(h.rules, { left: 0, phase: 'slack' }); h.zombies.alive = 0; h.zombies.list = []; h.run(2); expect([h.teacher.line, h.learned.has('last')]).toEqual(['', false])
+    lastOne(h); h.rules.tide = 4; h.run(3); expect(h.teacher.current).toBe('last')
+    // Its moment is short, so what can wait makes way, and what is urgent does not.
+    const k = game(['walk', 'shoot', 'spend']); k.die(); k.run(3); expect(k.teacher.current).toBe('aim'); lastOne(k); k.run(DT * 2); expect(k.teacher.current).toBe('last'); k.weapons.slots[0]!.mag = 1; k.run(DT * 2); expect(k.teacher.current).toBe('reload')
+  })
+  it('promises that only of one that walks and is waited for', () => {
+    const but: [string, (g: ReturnType<typeof game>) => void][] = [
+      ['tide 2', g => { g.rules.tide = 2 }], ['a special tide', g => { g.rules.special = 'fog' }], ['slack water', g => { g.rules.phase = 'slack' }], ['two left', g => { g.rules.left = 2; g.zombies.alive = 2 }],
+      ['one still to come', g => { g.zombies.alive = 0; g.zombies.list = [] }], ['one that runs', g => { g.zombies.list[0]!.gait = 'run' }], ...['chase', 'window', 'outside', 'stagger'].map((state): [string, (g: ReturnType<typeof game>) => void] => ['one that is close: ' + state, g => { Object.assign(g.zombies.list[0]!, { position: at(1, 0, 1), state }) }]),
+      ['a runner beside one that falls', g => { g.zombies.list = [{ id: 6, position: at(9, 0, 9), state: 'dying', gait: 'walk' }, { id: 7, position: at(9, 0, 9), state: 'chase', gait: 'run' }] }],
+    ]
+    for (const [what, change] of but) { const g = game(['walk', 'shoot', 'spend', 'melee']); lastOne(g); change(g); g.run(6); expect([what, lines(g.shown)]).toEqual([what, []]) }
   })
   it('finds room for the boards in slack water, whatever else could be said', () => {
     // A kill without aiming, and then slack water: the line about aiming would fill all of it.

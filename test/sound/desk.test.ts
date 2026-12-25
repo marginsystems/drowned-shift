@@ -230,3 +230,10 @@ it('every room has sounds of its own, and none of another', () => {
     expect(ids.flatMap(o => HOME[o].map(h => h[0])).filter(n => heard.has(n) && !own.includes(n)), id).toEqual([])
   }
 })
+it('a row of kills knocks, has an end unless the player is down, and a tide that is held rings once', () => {
+  const heard: string[] = [], at = new THREE.Vector3(), row = (count: number, over = false) => { ctx.bus.emit('combo', { count, at, over }); run(.3) }, feats = () => heard.filter(n => /^combo|held/.test(n))
+  row(2); wake(); run(1); const m = desk.mixer!, play = m.play.bind(m); m.play = (name, ...a) => { heard.push(name); return play(name, ...a) }
+  row(2); row(3); row(3, true); expect(feats()).toEqual(['combo.0', 'combo.1', 'combo.end.0']); heard.length = 0
+  ctx.bus.emit('tide:clear', { tide: 1, slack: 20 }); run(2); expect(feats()).toEqual(['tide.held']); expect(heard).toContain('release'); heard.length = 0
+  ctx.player.alive = false; row(12, true); expect(feats()).toEqual([])
+})

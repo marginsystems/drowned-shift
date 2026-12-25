@@ -3,13 +3,14 @@
 // lets go. When it lies still it costs nothing. Plain arrays, no allocation while it runs.
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
+import { apart, carry as bear, grip, hold, settle } from './death.ts'
 import { arc, B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
+import { P, THICK } from './points.ts'
+import { APART, DEATH } from './tuning.ts'
 
-const P = { pelvis: 0, chest: 1, neck: 2, top: 3, armL: 4, foreL: 5, handL: 6, armR: 7, foreR: 8, handR: 9, thighL: 10, calfL: 11, footL: 12, toeL: 13, thighR: 14, calfR: 15, footR: 16, toeR: 17 } as const
 export const POINTS = 18
 /** The bone whose joint each point is. The crown is no joint: it rides on the head. */
 const BONE = [B.pelvis, B.spine3, B.neck, -1, B.armL, B.foreL, B.handL, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
-const THICK = [0.12, 0.13, 0.075, 0.085, 0.075, 0.05, 0.045, 0.075, 0.05, 0.045, 0.1, 0.062, 0.05, 0.035, 0.1, 0.062, 0.05, 0.035]
 const HEAVY = [3, 3, 1.6, 1.3, 1.4, 0.8, 0.5, 1.4, 0.8, 0.5, 2, 1.1, 0.7, 0.5, 2, 1.1, 0.7, 0.5]
 // from, to, shortest, longest (as a share of the length in the bind pose), and a point between: then the length runs over it.
 const LINKS: [number, number, number, number, number?][] = [
@@ -23,6 +24,7 @@ const LINKS: [number, number, number, number, number?][] = [
   // Parts that would pass through each other.
   [P.foreL, P.pelvis, 0.55, 9], [P.foreR, P.pelvis, 0.55, 9], [P.handL, P.chest, 0.42, 9], [P.handR, P.chest, 0.42, 9], [P.calfL, P.calfR, 0.9, 9], [P.footL, P.footR, 0.7, 9], [P.calfL, P.chest, 0.42, 9], [P.calfR, P.chest, 0.42, 9],
 ]
+const THIGH = LINKS.findIndex(l => l[0] === P.thighL && l[1] === P.calfL)
 const V = new THREE.Vector3(), D = new THREE.Vector3(), q0 = new Float32Array(4), q1 = new Float32Array(4), f0 = new Float32Array(9), v0 = new Float32Array(3), v1 = new Float32Array(3)
 
 export class Fall {
@@ -36,6 +38,19 @@ export class Fall {
   hidden = 0
   /** Held by the chest, by a harpoon. */
   pin: THREE.Vector3 | null = null
+  // Of a dead one, see death.ts.
+  /** The way it goes down, or -1 for one that lives. legs: 1 while they carry it, steps: how many it may still take, hold: until when they do at most, gave: when they gave way. */
+  way = -1; legs = 0; steps = 0; hold = 0; gave = 0
+  /** The floor it stood on, how high the hips were and are over it, and the lengths of thigh and shin. */
+  tall = 0; hip = 0; ground = 0; thigh = 0; shin = 0
+  /** Which way it looks and which way it goes, and to which side it turns or tips. */
+  faceX = 0; faceZ = 1; goX = 0; goZ = 1; side = 1; turn = 0
+  /** The shoulder it goes down over: 1 with the right one below, -1 with the left one, 0: as it comes. */
+  over = 0
+  /** For how long the chest, or the hips, have been down, and for how long the trunk has been lying on something. loose: 1, and 0 once it has come to rest. */
+  low = 0; rest = 0; loose = 1
+  /** Where ankle and toes of both feet are, how far a foot is on its way (-1: it stands, -2: it is loose), from where and to where. */
+  stand = new Float32Array(12); swing = new Float32Array(2); from = new Float32Array(12); to = new Float32Array(6)
 }
 /** Lengths of the links and the frames of hips and chest in the bind pose, for each body once. */
 interface Build { rest: Float32Array; bones: ArrayLike<number>; len: Float32Array; low: Float32Array; high: Float32Array; hips: Float32Array; ribs: Float32Array }
@@ -103,7 +118,7 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
 export interface Hurt { x: number; y: number; z: number; dx: number; dy: number; dz: number; push: number }
 /** From the pose that is shown (wq, wp) and the one a step before (pp), with the push of the blow. limp: seconds until the muscle has let go. */
 export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: Float32Array, pp: Float32Array, h: Hurt, limp: number, crown: ArrayLike<number>, stand: THREE.Vector3, dt: number) {
-  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.goes = false; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
+  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.goes = false; f.way = -1; f.legs = 0; f.over = 0; f.low = 0; f.swing.fill(-2); f.thigh = build.len[THIGH]; f.shin = build.len[THIGH + 1]; f.ground = stand.y; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
   for (let i = 0; i < POINTS; i++) {
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
@@ -114,26 +129,29 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }
   // What the points say about each bone, next to what it was: the difference is the twist, and stays. Parents first.
   raw.set(wq); for (const b of ORDER) { turns(f, build, raw); conj(raw, b * 4, q0, 0); mul(q0, 0, wq, b * 4, f.offs, b * 4) }
+  const j = B.jaw * 4; f.offs[j] = f.offs[j + 1] = f.offs[j + 2] = 0; f.offs[j + 3] = 1 // the mouth belongs to face.ts, open or shut
   f.was.set(wq); f.goes = true
 }
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
 
 /** One step. wq and wp come in as the pose of the clip, which the muscle follows, and go out as the body that falls. */
-export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number) {
-  const x = f.x, o = f.o, build = buildOf(body), size = f.size; f.time += dt; f.tick++
+export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number, player: THREE.Vector3 | null = null) {
+  const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++
   if (!f.asleep) {
-    const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cz = x[2] - wp[2]
+    const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cy = x[1] - wp[1], cz = x[2] - wp[2], up = f.legs > 0
     let moved = 0
     for (let i = 0; i < POINTS; i++) {
       const k = i * 3, vx = (x[k] - o[k]) * 0.994, vy = (x[k + 1] - o[k + 1]) * 0.994, vz = (x[k + 2] - o[k + 2]) * 0.994; o[k] = x[k]; o[k + 1] = x[k + 1]; o[k + 2] = x[k + 2]; x[k] += vx; x[k + 1] += vy - 9.8 * dt * dt; x[k + 2] += vz
       // The clip gives the shape, the points say where: so a push carries the whole body along.
-      const b = BONE[i] * 3; if (muscle > 0 && b >= 0) { const w = muscle * (i < 3 ? 0.6 : 1), dx = (wp[b] + cx - x[k]) * w, dy = (wp[b + 1] - x[k + 1]) * w, dz = (wp[b + 2] + cz - x[k + 2]) * w; x[k] += dx; x[k + 1] += dy; x[k + 2] += dz; o[k] += dx * 0.55; o[k + 1] += dy * 0.55; o[k + 2] += dz * 0.55 }
+      const b = BONE[i] * 3; if (muscle > 0 && b >= 0 && !(up && (i === P.pelvis || i >= P.thighL))) { const w = muscle * (i < 3 ? 0.6 : 1), dx = (wp[b] + cx - x[k]) * w, high = (wp[b + 1] + (up ? cy : 0) - x[k + 1]) * w, dy = dead && !up && high > 0 ? 0 : high, dz = (wp[b + 2] + cz - x[k + 2]) * w; x[k] += dx; x[k + 1] += dy; x[k + 2] += dz; o[k] += dx * 0.55; o[k + 1] += dy * 0.55; o[k + 2] += dz * 0.55 }
     }
+    if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
-    for (let n = 0; n < 7; n++) { links(x, build, size, f.pin !== null); bends(x) }
-    land(f, world); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && up < PULL) x[i * 3 + 1] += up }
+    for (let n = 0; n < 7; n++) { links(x, build, size, f.pin !== null); bends(x); hold(f) }
+    land(f, world); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
+    if (dead) { grip(f); settle(f, dt) }
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - o[k]) + Math.abs(x[k + 1] - o[k + 1]) + Math.abs(x[k + 2] - o[k + 2])) }
-    f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5)) f.asleep = true
+    f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5 || dead && f.rest > DEATH.rest[1] + 0.4)) f.asleep = true
   }
   write(f, rig, body, build, wq, wp)
 }

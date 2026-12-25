@@ -210,9 +210,9 @@ def bake(ob, w, h, margin=2):
     return out.reshape(h, w, 4)[..., :3]
 
 
-def denoise(m):
+def denoise(m, islands):
     """Blender's own denoiser over a light map. The gaps between the islands are filled first, so that no black creeps in."""
-    m, full = m.copy(), m.sum(-1) > 0
+    raw = m; m, full = m.copy(), m.sum(-1) > 0
     for _ in range(12):
         total, n = np.zeros_like(m), np.zeros(full.shape)
         for ax in (0, 1):
@@ -242,6 +242,18 @@ def denoise(m):
     bpy.data.scenes.remove(s)
     out = np.maximum(out.reshape(h, w, 4)[..., :3], 0)
     if abs(out.mean() / m.mean() - 1) > 0.1: raise RuntimeError(f"the denoiser changed the light: {m.mean()} became {out.mean()}")
+    return at_home(out, raw, islands)
+
+
+def at_home(clean, raw, islands, pad=2):
+    """The denoiser knows no borders: a dark wall outside got the glow of whatever lay beside it in the map. No texel keeps more than twice
+    what the bake found round it on its own island, and the gap round an island takes its edge."""
+    out = clean.copy()
+    for x, y, w, h, _ in islands:
+        r = np.pad(raw[y : y + h, x : x + w], ((3, 2), (3, 2), (0, 0)), "edge").cumsum(0).cumsum(1)
+        near = (r[5:, 5:] - r[:-5, 5:] - r[5:, :-5] + r[:-5, :-5]) / 25
+        c = np.minimum(clean[y : y + h, x : x + w], near * 2 + 1e-4)
+        out[y - pad : y + h + pad, x - pad : x + w + pad] = np.pad(c, ((pad, pad), (pad, pad), (0, 0)), "edge")
     return out
 
 
@@ -368,7 +380,7 @@ def main():
             only(sets, bg, which, L)
             ob.hide_render = True
             settings(a.samples)
-            m = denoise(bake(big, a.size, a.size)); say(which, "map, mean", m.mean(), "highest", m.max())
+            m = denoise(bake(big, a.size, a.size), [q["lm"].lm for q in flat]); say(which, "map, mean", m.mean(), "highest", m.max())
             ob.hide_render = False
             settings(a.samples * 4)
             v = bake(ob, w, h, 0).reshape(-1, 3)[: len(p)]; say(which, len(p), "points, mean", v.mean())

@@ -7,7 +7,9 @@ import math
 import random
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector
+from hand import Glove
 
 TAU = math.tau
 
@@ -277,53 +279,47 @@ def empty(name, x, y, z):
 
 
 # ---------------------------------------------------------------- hands
-def glove(name, wrist, fingers, thumb, way, cuff=0.085, sleeve=0.42, fat=1.0):
-    """A hand in a thick work glove, laid around whatever it holds: every joint is given as a point of the game.
+def glove(name, wrist, fingers, thumb, way, cuff=0.085, sleeve=0.42, faces=4900):
+    """A hand in a work glove, laid around whatever it holds: every joint is given as a point of the game. See hand.py.
 
     fingers: index, middle, ring, little, each [knuckle, joint, joint, tip]. thumb: [base, joint, joint, tip].
-    way: where the forearm goes from the wrist. Capsules along the bones are fused and smoothed, like rubber over a hand.
+    way: where the forearm goes from the wrist.
     """
-    bm = bmesh.new()
+    shape = Glove(wrist, fingers, thumb, way, cuff, name)
+    points, squares = shape.net()
+    # Its end is up the sleeve, where nobody sees it.
+    squares = squares[((points - shape.wrist) @ shape.way < cuff - 0.010)[squares].all(1)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([v(*p) for p in points], [], squares.tolist())
+    hand = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(hand)
+    me.materials.append(material('rubber'))
+    tidy(hand, faces)
+    me = hand.data
+    # What the net has lost of the folds stays in the light on them: each corner looks the way the shape does there.
+    turn, at = np.array([v(*e) for e in np.eye(3)]), np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', at)
+    at = at.reshape(-1, 3) @ turn.T
+    me.attributes.new('looks', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', (shape.normals(at) @ turn).ravel())
+    me.attributes.new('curve', 'FLOAT', 'POINT').data.foreach_set('value', shape.curve(at))
+    way = Vector(way).normalized()
+    # The rolled hems of the cuff.
+    hems = [ring_at(Vector(wrist) + way * (cuff - at), way, 0.0385 - 0.0157 * at / (cuff - 0.024) + 0.0004, 0.0016, 'rubber', 24, 4) for at in (0.026, 0.034, 0.042)]
+    return join(name, hand, *hems, arm(name + ' sleeve', Vector(wrist) + way * (cuff - 0.02), way, sleeve))
 
-    def ball(p, r):
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r * fat, matrix=Matrix.Translation(v(*p)))
 
-    def bone(a, b, ra, rb):
-        a, b = Vector(a), Vector(b)
-        n = max(2, int((b - a).length / (min(ra, rb) * 0.35)))
-        for i in range(n + 1):
-            ball(a.lerp(b, i / n), ra + (rb - ra) * i / n)
-
-    wrist, way = Vector(wrist), Vector(way).normalized()
-    roots = [Vector(f[0]) for f in fingers]
-    across = (roots[0] - roots[3]).normalized()
-    for k, f in enumerate(fingers):
-        r = (0.0100, 0.0104, 0.0100, 0.0090)[k]
-        # The back of the hand, from the wrist to the knuckle.
-        root = wrist + across * (0.016 - 0.0105 * k)
-        bone(root, f[0], 0.0150, r * 1.24)
-        for i in range(3):
-            bone(f[i], f[i + 1], r * (1.12 - i * 0.06), r * (1.02 - i * 0.06))
-            # Rubber gathers at the joints.
-            if i:
-                ball(f[i], r * (1.17 - i * 0.05))
-    # The pad of the thumb fills the inside of the hand.
-    base = Vector(thumb[0])
-    bone(wrist + across * 0.012, base, 0.0175, 0.0168)
-    bone(base, roots[0].lerp(wrist, 0.35), 0.013, 0.012)
-    bone(base, thumb[1], 0.0162, 0.0128)
-    bone(thumb[1], thumb[2], 0.0128, 0.0116)
-    bone(thumb[2], thumb[3], 0.0116, 0.0100)
-    ball(thumb[2], 0.0126)
-    # Over the wrist into the wide cuff.
-    end = wrist + way * cuff
-    bone(wrist, wrist + way * 0.022, 0.0275, 0.0285)
-    bone(wrist + way * 0.022, end, 0.0285, 0.0385)
-    hand = finish(bm, name, 'rubber', 180)
-    fuse(hand, 0.0019, 7)
-    tidy(hand, 3800)
-    rim = [ring_at(end - way * d, way, r, t, 'rubber') for d, r, t in ((0.024, 0.0372, 0.0030), (0.035, 0.0348, 0.0019), (0.043, 0.0332, 0.0019))]
-    return join(name, hand, rim, arm(name + ' sleeve', end - way * 0.02, way, sleeve))
+def looking(ob):
+    """Gives the corners of a hand their own directions. The last thing before it is written: everything else would throw them away."""
+    me = ob.data
+    n, now, whose = np.empty(len(me.vertices) * 3), np.empty(len(me.loops) * 3), np.empty(len(me.loops), int)
+    me.attributes['looks'].data.foreach_get('vector', n)
+    me.corner_normals.foreach_get('vector', now)
+    me.loops.foreach_get('vertex_index', whose)
+    n, now = n.reshape(-1, 3)[whose], now.reshape(-1, 3)
+    # The hems and the sleeve have none of their own and keep what they had.
+    me.normals_split_custom_set(np.where(np.abs(n).sum(1, keepdims=True) > 0.5, n, now).tolist())
+    for name in ('looks', 'curve'):
+        me.attributes.remove(me.attributes[name])
 
 
 def frame_of(way):
@@ -355,9 +351,10 @@ def arm(name, start, way, long):
     n, rows = 28, []
     rnd = random.Random(name)
     folds = [(rnd.uniform(0.03, long), rnd.uniform(0, TAU), rnd.uniform(0.004, 0.0085), rnd.uniform(0.008, 0.018), rnd.uniform(-0.03, 0.03)) for _ in range(24)]
-    steps = 44
+    # Close together at the opening, which one sees, and far apart towards the elbow.
+    steps = 26
     for i in range(steps + 1):
-        t = i / steps * long
+        t = (i / steps) ** 1.5 * long
         base = 0.047 + 0.016 * min(1, t / 0.12)
         row = []
         for j in range(n):
@@ -378,16 +375,6 @@ def arm(name, start, way, long):
         k = (j + 1) % n
         bm.faces.new((inner[j], inner[k], rows[0][k], rows[0][j]))
     return finish(bm, name, 'oilskin', 70)
-
-
-def fuse(ob, voxel, smooth):
-    m = ob.modifiers.new('fuse', 'REMESH')
-    m.mode, m.voxel_size = 'VOXEL', voxel
-    s = ob.modifiers.new('soft', 'SMOOTH')
-    s.factor, s.iterations = 0.5, smooth
-    apply(ob)
-    for p in ob.data.polygons:
-        p.use_smooth = True
 
 
 def tidy(ob, faces):
@@ -589,13 +576,15 @@ def brass(name):
 
 
 def rubber(name):
-    """The blue gloves everybody on the packing floor has, with fish and oil in the creases. The grain is a tile."""
+    """The blue gloves everybody on the packing floor has: rubbed pale over the knuckles, fish, oil and rust in the creases. The grain is a tile."""
     n = Nodes(name)
-    cloud = n.noise(28, 5, 0.6)
-    color = n.mix(cloud, (0.024, 0.085, 0.150), (0.050, 0.150, 0.235))
-    grime = n.fit(n.sum(n.mul(n.hollow(0.012), 0.9), n.mul(n.noise(60, 6, 0.7), 0.6)), 0.40, 1.0)
-    color = n.mix(n.mul(grime, 0.85), color, (0.040, 0.030, 0.020))
-    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.004, 0.007, 0.010))
+    curve = n.add('ShaderNodeAttribute', attribute_name='curve').outputs['Fac']
+    color = n.mix(n.noise(28, 5, 0.6), (0.013, 0.062, 0.128), (0.028, 0.104, 0.190))
+    color = n.mix(n.mul(n.fit(curve, 0.62, 1.15), n.fit(n.noise(90, 4, 0.7), 0.30, 0.66)), color, (0.058, 0.158, 0.245))
+    patch = n.fit(n.noise(34, 6, 0.75), 0.50, 0.68)
+    dirt = n.math('MAXIMUM', n.fit(n.sub(0.0, curve), -0.02, 0.60), n.mul(n.hollow(0.010), 0.8))
+    color = n.mix(n.math('MINIMUM', n.sum(n.mul(dirt, 0.60), n.mul(patch, 0.20)), 0.88), color, (0.013, 0.012, 0.011))
+    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.003, 0.005, 0.007))
     return n.done(color, 0.55, 0.0, None, 0.0, 0.0)
 
 

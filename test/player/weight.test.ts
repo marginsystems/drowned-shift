@@ -72,7 +72,7 @@ describe('weight', () => {
       const calm = await stage(id); calm.keys.press('aim'); calm.run(1.5); const rest = calm.seen('muzzle').clone()
       for (const how of ['stand', 'walk', 'turn', 'sprint']) {
         const { keys, run, seen } = await stage(id); if (how === 'walk' || how === 'sprint') keys.input.move.y = 1; if (how === 'sprint') keys.press('sprint'); run(0.8)
-        let worst = 0, n = 0; keys.press('aim'); run(Math.ceil(GUNS[id].feel.aim / STEP) * STEP)
+        let worst = 0, n = 0; keys.press('aim'); run(Math.ceil((GUNS[id].feel.aim + (how === 'sprint' ? GUNS[id].feel.wake : 0)) / STEP) * STEP) // out of a sprint they begin a little later
         run(1.2, () => { if (how === 'turn') keys.look.yaw = 0.02 * Math.cos(n++ / 8); worst = Math.max(worst, seen('sight').length(), seen('muzzle').sub(rest).length()) })
         expect(worst, `${id}, ${how}`).toBeLessThan(0.3)
       }

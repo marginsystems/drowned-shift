@@ -3,12 +3,14 @@
 import type { Surface } from '../contract.ts'
 import type { Dsp, Wave } from './dsp.ts'
 import * as dead from './make/dead.ts'
+import * as feats from './make/feats.ts'
 import * as guns from './make/guns.ts'
 import * as hits from './make/hits.ts'
 import * as music from './make/music.ts'
 import * as place from './make/place.ts'
 import { answer, gunTail, ROOM_IDS } from './make/rooms.ts'
 import * as self from './make/self.ts'
+import * as slow from './make/slow.ts'
 import * as things from './make/things.ts'
 
 export type BusId = 'gun' | 'mark' | 'dead' | 'world' | 'place' | 'music' | 'self'
@@ -77,17 +79,19 @@ for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', 
 cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
 
 cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })
+cue('board.last', 'world', -13, d => things.lastPlank(d), { n: 3, max: 2, bend: .04, near: 4.5, fall: .75, room: .6 })
 cue('board.fix', 'world', -18, (d, i) => things.hammer(d, i % 6 + 1), { n: 6, max: 2, bend: .02, vary: .6, near: 2.5, room: .5 })
 cue('door.shutter', 'world', -13.5, d => things.shutter(d), { max: 2, near: 5, fall: .8, room: .6 }); cue('door.freezer', 'world', -14, d => things.freezer(d), { max: 2, near: 5, fall: .8, room: .5 }); cue('door.net', 'world', -15, d => things.netGate(d), { max: 2, near: 5, fall: .8, room: .5 })
 cue('token', 'mark', -35, d => things.tokens(d, 1), { n: 5, max: 4, gap: .045, bend: .05, room: .1 }); cue('tokens', 'mark', -28, d => things.tokens(d, 5), { n: 3, max: 2, gap: .1, bend: .04, room: .15 })
 cue('pay', 'world', -21, d => things.pay(d), { n: 2, max: 2, room: .2 }); cue('refused', 'world', -21, d => things.refused(d), { max: 1, gap: .25, bend: .03, room: .2 }); cue('unhook', 'world', -19, d => things.unhook(d), { max: 2, room: .3 }); cue('ammo', 'world', -19, d => things.ammo(d), { max: 2, room: .3 })
+for (const k of [1, 2, 3]) cue(`overhaul.${k}`, 'world', -18, d => things.overhaul(d, k), { max: 1, bend: .01, room: .3 }); cue('ring', 'gun', -33, d => things.ringing(d), { n: 4, max: 2, gap: .12, bend: .012, room: .4 })
 cue('tin', 'world', -18, d => things.tin(d), { n: 2, max: 2, room: .2 }); cue('tin.lost', 'self', -21, d => things.tinLost(d), { gap: .3, max: 1 })
 cue('crane.hoist', 'world', -20, d => things.hoist(d), { max: 1, near: 4, fall: .8, room: .5, loop: true }); cue('crane.lift', 'world', -15, d => things.crateUp(d), { max: 1, near: 5, fall: .8, room: .5 }); cue('crane.jack', 'world', -22, d => things.crateJack(d), { max: 1, near: 4, room: .4, rate: 32000 }); cue('crane.knock', 'world', -16, d => things.crateKnock(d), { n: 4, max: 3, bend: .03, vary: .4, near: 5, room: .55, rate: 24000 }); cue('crane.lid', 'world', -14, d => things.crateLid(d), { max: 1, near: 5, room: .5, rate: 32000 }); cue('crane.find', 'world', -21, d => things.crateFind(d), { n: 5, max: 3, bend: .01, vary: 1, near: 4, room: .4, rate: 32000 })
 cue('crane.great', 'world', -10, d => things.crateGreat(d), { max: 1, bend: 0, near: 10, fall: .6, room: .7, rate: 32000 }); cue('crane.good', 'world', -15.5, d => things.crateGood(d), { max: 1, bend: 0, near: 5, room: .45, rate: 32000 }); cue('crane.poor', 'world', -13, d => things.cratePoor(d), { max: 1, near: 4, room: .3, rate: 24000 }); cue('crane.sits', 'world', -13, d => dead.sits(d), { max: 1, bend: .02, near: 5, fall: .8, room: .35, rate: 32000 })
 cue('crane.rail', 'world', -17, d => things.rail(d), { max: 1, near: 5, fall: .7, room: .5, loop: true, rate: 24000 }); cue('crane.sunk', 'world', -14, d => things.crateSunk(d), { max: 1, near: 5, fall: .8, room: .5 })
 cue('glint', 'world', -25, d => things.glint(d), { max: 3, near: 3, room: .5 }); cue('lure', 'world', -33, d => things.lure(d), { max: 4, bend: .02, near: 1.6, fall: 1.3, room: .4, loop: true, rate: 16000 }); for (const p of ['fullcrate', 'deadcalm', 'doublescrip', 'boards'] as const) cue(`pickup.${p}`, 'mark', p === 'deadcalm' ? -13 : -17, d => things.pickup(d, p), { max: 1, bend: 0, room: .35 })
 
-cue('horn', 'place', -13, d => place.horn(d), { max: 1, bend: 0, vary: 0, near: 30, fall: .5, room: .22, rate: 32000 }); cue('release', 'place', -21, d => place.release(d), { max: 1, bend: 0, vary: 0, room: .1, rate: 32000 }); cue('omen.fog', 'place', -22, d => place.fogComes(d), { max: 1, bend: 0, near: 30, fall: .4, room: .5, rate: 16000 }); cue('omen.rush', 'place', -19, d => place.rushComes(d), { max: 1, bend: 0, room: .2, rate: 32000 }); cue('buoy', 'place', -30, d => place.buoy(d), { n: 3, max: 2, bend: .01, vary: 2, near: 30, fall: .4, room: .15, rate: 32000 })
+cue('horn', 'place', -13, d => place.horn(d), { max: 1, bend: 0, vary: 0, near: 30, fall: .5, room: .22, rate: 32000 }); cue('release', 'place', -21, d => place.release(d), { max: 1, bend: 0, vary: 0, room: .1, rate: 32000 }); cue('omen.fog', 'place', -22, d => place.fogComes(d), { max: 1, bend: 0, near: 30, fall: .4, room: .5, rate: 16000 }); cue('omen.rush', 'place', -19, d => place.rushComes(d), { max: 1, bend: 0, room: .2, rate: 32000 }); cue('learned', 'place', -19, d => dead.drawn(d), { max: 1, bend: 0, near: 30, fall: .4, room: .5, rate: 24000 }); cue('buoy', 'place', -30, d => place.buoy(d), { n: 3, max: 2, bend: .01, vary: 2, near: 30, fall: .4, room: .15, rate: 32000 })
 cue('drip', 'place', -33, d => place.drip(d), { n: 8, max: 4, bend: .15, vary: 3, near: 3, room: .8 }); cue('sizzle', 'place', -35, d => place.sizzle(d), { n: 5, max: 2, bend: .15, vary: 3, near: 3, room: .5 }); cue('groan', 'place', -28, d => place.groan(d), { n: 5, max: 2, bend: .1, vary: 2, near: 8, fall: .6, room: .7, rate: 24000 }); cue('thunder', 'place', -24, d => place.thunder(d), { n: 2, max: 2, bend: .15, vary: 2, near: 40, fall: .4, room: .1, rate: 16000 }); cue('swash', 'place', -27, d => place.swash(d), { n: 3, max: 2, bend: .1, vary: 2, near: 6, fall: .7, room: .3 })
 // What a room does by itself, and no other (see HOME in air.ts).
 const home = { max: 1, bend: .08, vary: 2, near: 5, fall: .7, room: .5 }
@@ -99,6 +103,13 @@ cue('sea', 'place', -34, d => place.sea(d), { ...loop, rate: 24000 }); cue('wind
 cue('music.under', 'music', -36, d => music.under(d), { ...loop, rate: 8000 }); cue('music.near', 'music', -33, d => music.near(d), { ...loop, rate: 12000 }); cue('music.tread', 'music', -29, d => music.tread(d), { ...loop, rate: 8000 }); cue('music.thin', 'music', -38, d => music.thin(d), { ...loop, rate: 16000 })
 cue('music.climb', 'music', -34.5, d => music.climb(d, 1.35), { ...loop, rate: 8000 }); cue('music.quick', 'music', -33, d => music.climb(d, .72), { ...loop, rate: 8000 }); cue('music.strain', 'music', -37, d => music.strain(d), { ...loop, rate: 8000 })
 cue('motif.rising', 'music', -20, d => music.rising(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 }); cue('motif.over', 'music', -18, d => music.over(d), { max: 1, bend: 0, vary: 0, room: .25, rate: 16000 })
+// ---- what the player has earned. Each step a little softer than the one below it: high notes carry further.
+feats.RUNGS.forEach((_, k) => cue(`combo.${k}`, 'self', -22 - .5 * k, (d, i) => feats.rung(d, k, i), { n: 2, max: 2, bend: .004, vary: 1, room: .16 }))
+for (const k of [0, 1, 2]) cue(`combo.end.${k}`, 'self', -22 + .5 * k, d => feats.rungs(d, k), { n: 2, max: 1, bend: .01, room: .2 })
+cue('tide.held', 'music', -17, d => feats.held(d), { max: 1, bend: 0, vary: 0, room: 0, rate: 32000 })
+// ---- slow motion, see slowmo.ts
+cue('slow.shot', 'self', -17, d => slow.shot(d), { n: 3, max: 1, bend: .04, vary: 1, room: .25 }); cue('slow.water', 'self', -31, d => slow.water(d), { ...loop, max: 1, rate: 12000, room: 0 }); cue('slow.back', 'self', -28, d => slow.back(d), { n: 2, max: 1, room: .1 })
+
 for (const r of ROOM_IDS) cue(`room.${r}`, 'world', -18, d => answer(d, r), { ...loop, n: 1 })
 
 export const CUES: Readonly<Record<string, Cue>> = cues

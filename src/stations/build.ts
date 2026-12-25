@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { KIND, type Look } from './materials.ts'
 
 /** wet is soaked wood, bright is tinplate and clean steel, plain has no texture: skin, cloth, rubber, rope. */
-export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow' | 'frost'
+export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow' | 'frost' | 'rubber' | 'hide'
 export type V3 = readonly [number, number, number]
 export interface Put {
   at?: V3
@@ -20,7 +20,7 @@ export interface Put {
   plank?: number
   /** How much of the paint has rusted away, 0..1. */
   rust?: number
-  /** For plain: how rough it is, 0..1. */
+  /** For plain: how rough it is, 0..1. For rubber: how wrinkled, 0..1. Pips and ribs come with it: none up to 0.3, and all of them from 0.5 on. */
   rough?: number
 }
 /** A lamp that belongs to a station. It is not a light of the scene: its light is worked out in the material of what stands near it. */
@@ -169,7 +169,7 @@ export class Kit {
   private readonly solid: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private readonly decal: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private count = 0
-  add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? o.lit ? KIND.glow : 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : 1) }
+  add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? o.lit ? KIND.glow : 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : mat === 'rubber' ? o.rough ?? 1 : 1) }
   private take(to: Gathered, kind: number, g: Geo & { k?: number[] }, o: Put, alpha: number): this {
     matrix(o, m4); m3.getNormalMatrix(m4); col.set(o.color ?? 0xffffff).multiplyScalar(o.shade ?? 1)
     const base = to.p.length / 3, flip = m4.determinant() < 0, four = !!g.k

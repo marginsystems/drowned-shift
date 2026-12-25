@@ -20,6 +20,19 @@ FACE = {**both(eyes__eye_push1_in=.8, eyes__eye_push2_in=.7, eyes__eye_height2_i
         'mouth/mouth-upperlip-height-decr': .8, 'mouth/mouth-lowerlip-height-decr': .8, 'mouth/mouth-upperlip-volume-decr': 1, 'mouth/mouth-lowerlip-volume-decr': 1, 'mouth/mouth-upperlip-middle-up': .7, 'mouth/mouth-lowerlip-middle-down': .9,
         'mouth/mouth-scale-horiz-incr': .4, 'forehead/forehead-temple-decr': .8, 'head/head-fat-decr': .8, 'nose/nose-volume-decr': .5, 'expression/units/caucasian/mouth-retraction': .5, 'expression/units/caucasian/mouth-parling': .45}
 
+# What a face does, for the close version: expression units of MakeHuman and how much of each. src/zombies/face.ts mixes them in this order.
+# With a side, only that half of the face follows.
+def pair(name, k): return [(name.replace('*', s), k) for s in ('left', 'right')]
+SHAPES = {
+    'lidL': [('eye-left-closure', 1)], 'lidR': [('eye-right-closure', 1)],
+    'wide': [*pair('eye-*-opened-up', 1.2), *pair('eyebrows-*-up', .9), *pair('eyebrows-*-extern-up', .5)],
+    'rage': [*pair('eyebrows-*-down', 1.3), *pair('nose-*-elevation', 1), *pair('nose-*-dilatation', 1.5), ('nose-compression', 1), ('mouth-upward-retraction', .75), *pair('eye-*-slit', .25)],
+    'scream': [('mouth-retraction', .9), ('mouth-depression-retraction', .8), ('neck-platysma', 1.3), ('mouth-elevation', .5), *pair('nose-*-dilatation', 1)],
+    'pain': [*pair('eyebrows-*-inner-up', 1.2), *pair('eye-*-slit', .9), ('mouth-depression', .8), *pair('nose-*-elevation', .6), ('neck-platysma', .5)],
+    'breath': [('mouth-protusion', .25), ('mouth-eversion', .7), *pair('nose-*-dilatation', 1.5)],
+    'crooked': [('mouth-corner-puller', .7, 'left'), ('mouth-elevation', .7, 'left'), ('nose-left-elevation', 1), ('eye-left-slit', .5), ('eyebrows-right-up', 1)],
+}
+
 # hem: how much wider than the leg the cloth is for a shot, at thigh and calf.
 # shape: MakeHuman macros, 0..1. wear: (kind, asset, look). face: what differs from FACE. extra: what bodies_extra.py hangs on them.
 # The looks are in bodies_look.py.
@@ -49,7 +62,7 @@ BODIES = [
          wear=[EYES, TEETH, ('clothes', 'male_casualsuit02', 'twill'), ('clothes', 'toigo_ankle_boots_male', 'boots')],
          extra=dict(corselet=True, hair=(22, .2, .008, .25), rope=True, sunk=True, weed=[(.7, .8, .7, 3), (-2.6, .82, .8, 4), (-.5, .55, .4, 2)], barnacles=[(.5, .79, .08, 26), (-1.9, .8, .1, 30), (-.6, .4, .08, 16), (.3, .6, .06, 14)]),
          face={'expression/units/caucasian/mouth-open': .45, 'asym/asym-jaw-1-r': .9, 'neck/neck-double-incr': .4},
-         gash=[(.05, .05, .06, .02)], tint=dict(twill=(.30, .235, .13), brass=(.34, .20, .055), lead=(.075, .08, .09), hose=(.05, .03, .022), boots=(.045, .04, .035), rope=(.2, .16, .09), hair=(.16, .15, .13)), hem=(1.05, 1.1), girth=1.08, open=.5, seed=5),
+         gash=[(.05, .05, .06, .02)], tint=dict(twill=(.30, .235, .13), brass=(.34, .20, .055), lead=(.075, .08, .09), hose=(.05, .03, .022), boots=(.045, .04, .035), rope=(.11, .088, .05), hair=(.16, .15, .13)), hem=(1.05, 1.1), girth=1.08, open=.5, seed=5),
     dict(name='clerk', shape=dict(gender=0, age=.62, muscle=.36, weight=.16, height=.6), skin='sohh_female_zombie_skin',
          wear=[EYES, TEETH, ('clothes', 'female_elegantsuit01', 'cloth')],
          extra=dict(hair=(70, .2, .012, .42), specs=True, sunk=True, weed=[(-1.4, .8, .7, 3), (2.4, .78, .6, 3), (.5, .5, .4, 2)], barnacles=[(-1.0, .83, .06, 18), (2.0, .66, .08, 20)]),

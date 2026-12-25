@@ -38,6 +38,20 @@ describe('the modelled guns', () => {
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
     expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(25000)
   })
+  it('the hands leave the sights free, and light falls on them the right way round', () => {
+    const file = readFileSync(path('hands')), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)
+    expect(file.length / 1e6).toBeLessThan(6); expect(g.extensionsRequired).toContain('KHR_mesh_quantization')
+    for (const n of g.nodes) {
+      if (n.mesh === undefined) continue
+      const [id, grip] = n.name.split('_'), gun = id === 'knife' ? null : read(id).json, sight = gun?.nodes.find(o => o.name === 'sight')!.translation, [x0, y0, z0] = n.translation ?? [0, 0, 0]
+      const glove = g.meshes[n.mesh].primitives[0], P = g.accessors[glove.attributes.POSITION], N = g.accessors[glove.attributes.NORMAL], I = g.accessors[glove.indices], from = (a: { bufferView: number }) => start + (g.bufferViews[a.bufferView].byteOffset ?? 0)
+      const at = (i: number) => new THREE.Vector3(...[0, 4, 8].map(o => file.readFloatLE(from(P) + i * 12 + o)) as [number, number, number]), out = (i: number) => new THREE.Vector3(...[0, 1, 2].map(o => file.readInt8(from(N) + i * 4 + o) / 127) as [number, number, number])
+      expect(N.componentType, n.name).toBe(5120); let inTheWay = 0, wrong = 0, dull = 0
+      for (let i = 0; i < P.count; i++) { const p = at(i); if (Math.abs(out(i).length() - 1) > 0.02) dull++; if (sight && grip !== 'pinch' && Math.abs(p.x + x0) < 0.006 && p.y + y0 > sight[1] - 0.001 && p.z + z0 < 0.25) inTheWay++ }
+      for (let i = 0; i < I.count; i += 3) { const [a, b, c] = [0, 1, 2].map(k => file.readUInt16LE(from(I) + (i + k) * 2)), p = at(a), face = at(b).sub(p).cross(at(c).sub(p)); if (face.dot(out(a).add(out(b)).add(out(c))) < 0) wrong++ }
+      expect(inTheWay, `${n.name} in front of the sights`).toBe(0); expect(dull, `${n.name} without a direction`).toBe(0); expect(wrong / (I.count / 3), `${n.name} inside out`).toBeLessThan(0.01)
+    }
+  })
   it('all files together stay small, and none is missing', () => {
     let all = 0; for (const id of [...Object.keys(GUNS), 'knife', 'hands']) { expect(existsSync(path(id)), id).toBe(true); all += statSync(path(id)).size }
     expect(all / 1e6).toBeLessThan(14)

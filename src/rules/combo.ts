@@ -8,7 +8,7 @@ type Kind = Events['moment']['kind']
 /** When several fall together the first of these is the one that counts. */
 const ORDER: readonly Kind[] = ['last', 'multi', 'close', 'combo']
 /** What the tide is doing, asked at the end of a step. */
-export interface Water { tide: number; /** Still to come, and up. */ pending: number; up: number; /** Seconds until the next one, 0 while it is on, so that nothing is safe then. */ slack: number }
+export interface Water { tide: number; /** Still to come or up. */ left: number; /** Seconds until the next one, 0 while it is on, so that nothing is safe then. */ slack: number }
 
 export function createCombo(ctx: Ctx, pay: (scrip: number, at: Vector3) => void) {
   const at = new Vector3()
@@ -72,7 +72,7 @@ export function createCombo(ctx: Ctx, pay: (scrip: number, at: Vector3) => void)
       const kind = ORDER[earned]
       if (!kind) return
       earned = ORDER.length
-      if (ctx.now < free || (kind !== 'last' && water.pending === 0 && water.up <= MOMENT.keep(water.tide))) return
+      if (ctx.now < free || (kind !== 'last' && water.left <= MOMENT.keep(water.tide))) return
       free = ctx.now + MOMENT.apart
       ctx.bus.emit('moment', { kind, at: place.clone(), id, dir: dir.clone(), safe: safe(water) })
     },

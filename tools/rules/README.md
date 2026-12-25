@@ -18,16 +18,16 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 14 | 2,490 | 10,320 | 12,660 |
-| decent | 200 | 9 | 12 | **13** | 16 | 18 | 22 | 31 | 2,500 | 10,200 | 63,470 |
-| good | 200 | 20 | 24 | **29** | 34 | 37 | 50 | 73 | 2,560 | 10,850 | 291,840 |
-| never misses | 20 | 14 | 25 | **30** | 38 | 41 | 45 | 68 | 2,870 | 12,120 | 320,300 |
-| only circles | 20 | 21 | 21 | **26** | 29 | 32 | 37 | 71 | 2,560 | 10,470 | 250,240 |
-| holds a corner | 20 | 4 | 4 | **5** | 5 | 5 | 6 | 6 | 3,200 | 13,640 | 9,760 |
-| only melee | 20 | 7 | 8 | **9** | 12 | 15 | 18 | 74 | 1,280 | 5,390 | 17,910 |
-| only Second Wind | 20 | 11 | 12 | **13** | 14 | 16 | 19 | 104 | 2,890 | 4,680 | 21,900 |
+| beginner | 200 | 5 | 5 | **6** | 7 | 8 | 9 | 13 | 2,490 | 9,950 | 10,740 |
+| decent | 200 | 8 | 10 | **13** | 15 | 17 | 20 | 33 | 2,500 | 9,980 | 58,440 |
+| good | 200 | 19 | 23 | **29** | 35 | 38 | 46 | 83 | 2,560 | 10,920 | 301,680 |
+| never misses | 20 | 19 | 25 | **30** | 34 | 36 | 38 | 63 | 2,870 | 11,420 | 311,300 |
+| only circles | 20 | 16 | 19 | **23** | 27 | 29 | 29 | 63 | 2,560 | 10,980 | 202,080 |
+| holds a corner | 20 | 4 | 4 | **4** | 5 | 5 | 6 | 5 | 3,200 | 13,100 | 7,550 |
+| only melee | 20 | 6 | 7 | **9** | 15 | 20 | 20 | 90 | 1,280 | 5,120 | 16,860 |
+| only Second Wind | 20 | 12 | 12 | **14** | 16 | 18 | 20 | 150 | 2,890 | 4,560 | 27,530 |
 
-79% of the runs of a beginner end on tides 4 to 7, 61% of the runs of a decent player end on tides 10 to 15, 87% of the runs of a very good one get past tide 20. No run got to tide 60.
+82% of the runs of a beginner end on tides 4 to 7, 60% of the runs of a decent player end on tides 10 to 15, 84% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
 
 The overhaul of a gun at its tool board is counted in. As long as `src/weapons` has no `overhaul`, the game does not sell it, and a very good player ends on tide 20 in the median, a decent one on 12 and a beginner on 6.
@@ -75,6 +75,28 @@ So the runs below were made with a copy of the pilot that looks up where the hea
 - **They were slow.** From the end of a tide to the next kill it took 21 to 29 seconds on tides 1 to 5, in the median of 16 runs: slack water, and then the way in. So slack water is shorter after the first tides, 7 seconds after tide 1 and 12 again from tide 6, and a run starts with windows that are only half nailed up, so that there is something to do at once.
 - **With that, on the uploaded set:** the first kill on tides 2, 3 and 4 comes 4 and 5 seconds sooner and 1 later for the one who aims well, and 5, 3 and 4 sooner for the beginner. What is left is the way from the sea to the window. On tide 1 they nail 9 and 8 planks and not 1 and 6. Alive after tide 5 are now 16 of 16 who aim well and 14 of 16 beginners, 15 and 15 before the change (the table above). The median end is tide 7 for both, half a tide to a tide earlier, which with 16 runs can be chance.
 - The copy of the pilot is not in the repository. The aim is part of `src/core/pilot.ts`, and the change was sent to those who own it.
+
+## The curve over ten tides
+
+What a tide costs the honest pilot in the built game, in health, and how long the last one of it lives alone. Before is ba20e1e with combos, 48 runs, after is 2751a25 with this change, the same 48 seeds, 24 with each set of motion:
+
+| Tide | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Damage before, mean | 0 | 0 | 3 | 4 | 10 | 62 | 112 | 240 | 460 | 519 |
+| Damage after | 0 | 0 | 3 | 8 | 25 | 86 | 122 | 236 | 377 | 547 |
+| Runs with a wound before, % | 0 | 0 | 8 | 10 | 17 | 60 | 79 | 95 | 100 | 100 |
+| Runs with a wound after, % | 0 | 0 | 8 | 15 | 31 | 76 | 85 | 97 | 97 | 100 |
+| Most inside at once before, mean | 0 | 3 | 9 | 9 | 12 | 15 | 18 | 21 | 24 | 24 |
+| Most inside after | 0 | 3 | 9 | 12 | 14 | 16 | 18 | 21 | 24 | 24 |
+| Last one alone before, median seconds | 4 | 4 | 2 | 3 | 2 | 2 | 2 | 2 | 1 | 3 |
+| Last one alone after | 4 | 4 | 10 | 12 | 5 | 8 | 5 | 9 | 9 | 8 |
+
+- **It was flat from the first door to the first wound**, minute 2 to 7.5, and the last few of every tide ran, so nobody could leave one alive. Now the second half of tides 4 and 5 comes in one go, and the last one of an ordinary tide always walks.
+- **The crest is felt by number first, and it costs some blood.** 12 and not 9 are inside at once on tide 4. The pilot loses 8 and 25 health on tides 4 and 5 and not 4 and 10, most of its runs nothing at all. The simulated decent player is hurt on 13 and 26% of these tides and not on 7 and 13%.
+- **Tide 6 has no crest and costs 86 and not 62.** In the first 16 runs it was 119 and not 45, in the 32 after them there was no difference, so most of that was chance. From tide 7 on nothing points one way.
+- **Runs end where they did:** the pilot on tide 9 in the median before and after (mean 9.0 and 8.8), the three simulated players on 6, 13 and 29. The mean of the decent one fell from 13.4 to 12.5. Why is not certain. It loses a little more on every tide from 4 to 9 (3, 9, 26, 43, 111, 212 before and 6, 10, 31, 49, 116, 232 after, 400 runs), hardly any of it to the last one, and it buys in another order in the calm: it is at the second place of the crane on tide 8 and not 11, and has the big gun on 11 and not 10.
+- **Tried and dropped:** a crest in which everybody runs. It ended one pilot run on tide 3, with three blows in 1.5 seconds.
+- **The last one can be led around.** In the built game it followed a player who kept away from it for 150 seconds and 109 metres, always at a walk. The pilot never does that. It shoots the last one as soon as it sees it.
 
 ## How far to trust it
 

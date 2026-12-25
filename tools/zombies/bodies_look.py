@@ -1,6 +1,6 @@
 # What sixty years under water did to them: the shaders that are baked into the atlas.
-import bpy
-from bodies_extra import Fit, locks, lower_teeth, cap, coat, gumboots, skirt, souwester, apron, rope, scarf, scalp, hair, beard, weed, barnacles, cut, tear, coords, BVHTree, Vector, corselet, lead, specs
+import bpy, math
+from bodies_extra import Fit, locks, kelp, cords, lower_teeth, cap, coat, gumboots, skirt, souwester, apron, rope, scarf, scalp, hair, beard, weed, barnacles, cut, tear, coords, BVHTree, Vector, corselet, lead, specs
 
 class G:
     """A short way to write a node graph."""
@@ -58,7 +58,7 @@ def look(o, kind, spec):
     d, n = pictures(o); J = spec['joints']; sd = spec['seed'] * 7.3
     o.data.materials.clear(); m = bpy.data.materials.new(kind); o.data.materials.append(m)
     for p in o.data.polygons: p.material_index = 0
-    g = G(m); base = g.image(d) if d else None; z = g.z(); height = None; tint = spec['tint'].get(kind, (.1, .1, .1))
+    g = G(m); base = g.image(d) if d else None; z = g.z(); height = None; tint = spec['tint'].get(kind, (.085, .066, .038) if kind == 'rope' else (.1, .1, .1))
     big = g.noise(3.1, 5, off=sd); mid = g.noise(14, 6, .62, off=sd + 3); fine = g.noise(90, 5, .6, off=sd + 5)
     if kind == 'skin':
         pit = None
@@ -90,8 +90,12 @@ def look(o, kind, spec):
         color = g.mix(g.step(fine_, .3, .7), tuple(x * .4 for x in tint), tuple(x * 1.7 for x in tint)); side = g.math('ABSOLUTE', g.math('SUBTRACT', y.outputs[0], .5)); thin = g.math('ADD', g.math('MULTIPLY', g.math('POWER', y.outputs[1], 2.2), .34), g.math('MULTIPLY', g.step(side, .22, .48), .3))
         thin = g.math('ADD', thin, g.math('ADD', g.math('MULTIPLY', g.step(y.outputs[1], .12, .03), .3), g.math('ADD', g.step(side, .40, .46), g.step(y.outputs[1], .90, .96)))) # The root is as ragged as the tip, and the edge of the strip is empty, or its outline shows.
         rough = g.step(g.math('SUBTRACT', g.math('ADD', g.math('MULTIPLY', st, .75), g.math('MULTIPLY', fine_, .25)), thin), .24, .36); height = fine_; dist = .002
+    elif kind == 'kelp': # A blade: dark olive, a paler rib, thinner and lighter towards a torn edge, with holes where it rots. What is there goes where the roughness is, as with the hair.
+        v = g.n('UVMap', uv_map='src'); y = g.n('SeparateXYZ'); g.put(y.inputs[0], v); st = g.noise(1, 3, .6, at=v.outputs[0], stretch=(9, 2.2, 1)); side = g.math('ABSOLUTE', g.math('SUBTRACT', y.outputs[0], .5)); torn = g.noise(1, 3, .65, at=v.outputs[0], stretch=(3, 13, 1)); hole = g.noise(1, 2, .5, at=v.outputs[0], stretch=(5, 17, 1))
+        color = g.mix(g.step(st, .3, .7), (.014, .021, .006), (.040, .046, .012)); color = g.mix(g.math('MULTIPLY', g.step(side, .07, .02), .55), color, (.062, .062, .020)); color = g.mix(g.math('MULTIPLY', g.step(side, .24, .44), .5), color, (.062, .054, .012)) # the edge lets light through
+        wide = g.math('SUBTRACT', g.math('ADD', .30, g.math('MULTIPLY', torn, .34)), g.math('MULTIPLY', g.math('POWER', y.outputs[1], 3), .30)); there = g.math('MULTIPLY', g.step(g.math('SUBTRACT', wide, side), -.012, .012), g.step(hole, .29, .32)); rough = g.math('MULTIPLY', there, g.step(y.outputs[1], .985, .955)); height = g.math('ADD', st, g.math('MULTIPLY', g.step(side, .07, .02), .7)); dist = .003
     elif kind in ('hair', 'weed'):
-        v = g.n('UVMap', uv_map='src'); st = g.noise(1, 3, .6, at=v.outputs[0], stretch=(40, 1.5, 1)); a = tint if kind == 'hair' else (.035, .05, .012); color = g.mix(g.step(st, .3, .7), tuple(x * .45 for x in a), tuple(x * 1.5 for x in a)); rough = .22 if kind == 'hair' else .16; height = st; dist = .003
+        v = g.n('UVMap', uv_map='src'); st = g.noise(1, 3, .6, at=v.outputs[0], stretch=(40, 1.5, 1)); a = tint if kind == 'hair' else (.022, .027, .008); color = g.mix(g.step(st, .3, .7), tuple(x * .45 for x in a), tuple(x * 1.5 for x in a)); rough = .22 if kind == 'hair' else .16; height = st; dist = .003
     elif kind == 'brass': # Dull metal on what stands out, verdigris in the rest.
         old = g.step(g.math('ADD', g.math('MULTIPLY', big, .6), g.math('MULTIPLY', mid, .5)), .42, .60); color = g.mix(g.math('MULTIPLY', old, .9), g.mix(g.step(fine, .35, .65), tuple(x * .6 for x in tint), tuple(x * 1.3 for x in tint)), g.mix(g.step(mid, .4, .6), (.05, .15, .115), (.12, .24, .18))); rough = g.math('ADD', .24, g.math('MULTIPLY', old, .4)); height = g.math('ADD', g.math('MULTIPLY', mid, .5), g.math('MULTIPLY', old, .5)); dist = .003
     elif kind == 'eyes':
@@ -100,6 +104,9 @@ def look(o, kind, spec):
         rgb = g.n('SeparateColor', mode='HSV'); g.put(rgb.inputs[0], base); gum = g.step(rgb.outputs[1], .35, .6); bone = g.mix(g.step(mid, .4, .62), (.42, .36, .22), (.24, .17, .08)); bone = g.mix(g.math('MULTIPLY', g.step(fine, .5, .66), .7), bone, (.07, .045, .025)); color = g.mix(gum, bone, (.10, .028, .03)); rough = g.math('ADD', .3, g.math('MULTIPLY', gum, -.1)); dist = 0
     elif kind == 'tongue':
         color = g.mix(g.step(mid, .4, .6), (.12, .045, .05), (.07, .05, .055)); rough = .24; height = fine; dist = .002
+    elif kind == 'rope': # Tarred hemp: three strands laid round each other, each of fine yarn that runs across the lay, and slime where they touch. The pattern ends as it begins, for every step of a rope has all of it.
+        v = g.n('UVMap', uv_map='src'); y = g.n('SeparateXYZ'); g.put(y.inputs[0], v); turn = g.math('ADD', g.math('MULTIPLY', y.outputs[0], 3), g.math('MULTIPLY', y.outputs[1], 3)); lay = g.math('ABSOLUTE', g.math('SINE', g.math('MULTIPLY', turn, math.pi))); yarn = g.math('ABSOLUTE', g.math('SINE', g.math('MULTIPLY', g.math('SUBTRACT', g.math('MULTIPLY', y.outputs[0], 12), g.math('MULTIPLY', y.outputs[1], 9)), math.pi)))
+        color = g.mix(g.step(lay, .08, .62), tuple(x * .16 for x in tint), g.mix(g.step(yarn, .15, .7), tuple(x * .62 for x in tint), tuple(min(1, x * 1.25) for x in tint))); color = g.mix(g.math('MULTIPLY', g.step(mid, .48, .66), .6), color, (.026, .034, .014)); rough = g.math('ADD', .42, g.math('MULTIPLY', lay, .25)); height = g.math('ADD', lay, g.math('MULTIPLY', yarn, .22)); dist = .0045
     else:
         lum = g.step(g.grey(base), 0, .62) if base and kind not in ('cotton', 'twill') else g.math('ADD', .45, g.math('MULTIPLY', g.step(big, .3, .7), .35)) # the cotton shirt has a print: plain cloth instead
         shade = g.mix(lum, tuple(x * .22 for x in tint), tuple(min(1, x * 1.35) for x in tint)); fade = g.mix(g.math('MULTIPLY', g.step(big, .45, .7), .4), shade, tuple(.5 * x + .5 * sum(tint) / 3 for x in tint))
@@ -110,11 +117,11 @@ def look(o, kind, spec):
         rough = g.math('ADD', gloss, g.math('MULTIPLY', g.step(mid, .4, .7), .22)); fold = g.noise(9, 3, .5, stretch=(1, 1, .45), off=sd + 17)
         weave = dict(oilskin=.03, apron=.03, rag=.25, rope=.4, rubber=.03, boots=.04, wool=.22, cotton=.12, twill=.3, lead=.12, hose=.05, specs=0, canvas=.14, felt=.2).get(kind, .1)
         height = g.math('ADD', g.math('MULTIPLY', fold, 1.6), g.math('ADD', g.math('MULTIPLY', fine, weave), g.math('MULTIPLY', slime, .25))); dist = .011
-    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = 1. if kind in ('hair', 'locks', 'weed', 'barnacle', 'rope') else g.math('MAXIMUM', g.math('POWER', ao.outputs['AO'], 1.4), spec.get('open', 0) if kind in ('twill', 'cloth') else .3 if kind in ('teeth', 'tongue') else 0) # those share one piece of the atlas. open: what lies under stiff things comes out from under them when the body moves, so it must not be black
+    ao = g.n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .12; aov = 1. if kind in ('hair', 'locks', 'weed', 'kelp', 'barnacle', 'rope') else g.math('MAXIMUM', g.math('POWER', ao.outputs['AO'], 1.4), spec.get('open', 0) if kind in ('twill', 'cloth') else .3 if kind in ('teeth', 'tongue') else 0) # those share one piece of the atlas. open: what lies under stiff things comes out from under them when the body moves, so it must not be black
     color = g.mix(g.math('MULTIPLY', g.math('SUBTRACT', 1, aov), .55), color, (.01, .01, .012))
     e = g.n('Emission', 'E_COLOR'); g.put(e.inputs[0], color)
     # Blue says what it is: 1 an eye, and in the close version .7 teeth and tongue, and up to .4 how thin the flesh is there, so that light comes through ears and nose.
-    orm = g.n('CombineColor'); g.put(orm.inputs[0], rough if kind == 'locks' else aov); g.put(orm.inputs[1], rough); orm.inputs[2].default_value = 1 if kind == 'eyes' else 0; marks = g.n('Value', 'MARKS') # 1 while the close version is baked
+    orm = g.n('CombineColor'); g.put(orm.inputs[0], rough if kind in ('locks', 'kelp') else aov); g.put(orm.inputs[1], .2 if kind == 'kelp' else rough); orm.inputs[2].default_value = 1 if kind == 'eyes' else 0; marks = g.n('Value', 'MARKS') # 1 while the close version is baked
     if kind in ('teeth', 'tongue'): g.put(orm.inputs[2], g.math('MULTIPLY', marks.outputs[0], .7))
     if kind == 'skin': # Lids, lips and cheeks are thin too, for the head is hollow. But behind them is no lamp, only the skull: so the ears and the nose alone.
         P = coords(o); e = spec['eyes'][0]; ears = P[(abs(P[:, 2] - e.z + .01) < .05) & (P[:, 1] > e.y + .04)]; front = P[(abs(P[:, 0]) < .012) & (P[:, 2] < e.z - .015) & (P[:, 2] > e.z - .075)]; tip = front[front[:, 1].argmin()]
@@ -122,7 +129,7 @@ def look(o, kind, spec):
         for q in (ears[ears[:, 0].argmin()], ears[ears[:, 0].argmax()]): there = g.math('MAXIMUM', there, g.near(tuple(q), .026, .042))
         thin = g.n('AmbientOcclusion', samples=16, inside=True); thin.inputs['Distance'].default_value = .014; g.put(orm.inputs[2], g.math('MULTIPLY', g.math('MULTIPLY', g.math('MULTIPLY', g.step(thin.outputs['AO'], .75, .25), .4), there), marks.outputs[0]))
     e2 = g.n('Emission', 'E_ORM'); g.put(e2.inputs[0], orm)
-    b = g.n('BsdfPrincipled', 'BSDF'); g.put(b.inputs['Roughness'], .3 if kind == 'locks' else rough); nor = None
+    b = g.n('BsdfPrincipled', 'BSDF'); g.put(b.inputs['Roughness'], .3 if kind in ('locks', 'kelp') else rough); nor = None
     if n:
         x = g.n('NormalMap', uv_map='src'); g.put(x.inputs['Color'], g.image(n, True)); nor = x.outputs[0]
     if height is not None:
@@ -158,7 +165,9 @@ def dress(parts, spec):
     fine = [(tongue, 'tongue')]
     if x.get('beard'): fine.append((locks(fit, 'beard'), 'locks'))
     if x.get('hair'): fine.append((locks(fit, 'hair', *x['hair']), 'locks'))
-    parts += new
+    if x.get('weed'): fine.append((kelp(fit, x['weed'], x.get('sunk', False)), 'kelp'))
+    if fit.cords: fine.append((cords(fit), 'rope'))
+    spec['swings'] = fit.swings; parts += new
     for o, k in parts + fine: look(o, k, spec)
     spec['order'] = [o.name.split('.')[0] for o, _ in parts]
     return parts, fine

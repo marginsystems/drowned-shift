@@ -97,6 +97,14 @@ export function breath(d: Dsp, i: number): Wave {
   return d.loop(out, .3)
 }
 
+/** Many of them, far out in the water, who breathe in together and hold it: they have understood something. */
+export function drawn(d: Dsp): Wave {
+  const s = 2.3, x = d.buf(s + .5); for (let i = 0; i < 9; i++) {
+    const size = SIZE[i % SIZE.length], from = d.rand(0, .6), sec = s - from - d.rand(0, .05), air = d.white(sec), y = d.mix([d.band(air.slice(), path([0, 380 * size], [sec, 900 * size]), 3.4), 1], [d.band(air, path([0, 1050 * size], [sec, 1900 * size]), 4), .45]); d.gain(d.peak(y), t => (t / sec) ** 1.7 * Math.min(1, (sec - t) / .04)); d.add(x, y, d.rand(.5, 1), from)
+    const low = d.pulses(sec, path([0, 41 * size], [sec, 57 * size]), .9, .5); d.band(low, 210 * size, 1.6); d.gain(d.peak(low), t => (t / sec) ** 1.4 * Math.min(1, (sec - t) / .05)); d.add(x, low, .35, from)
+  }
+  return d.seal(d.slap(d.low(x, 2600), [.31, .47], .3, 700, .4), .02, .25)
+}
 /** Somebody who was drowned sits up in a crate and breathes in, for the first time in a long while. */
 export function sits(d: Dsp): Wave {
   const s = 1.9, x = d.mix([d.band(d.white(s), path([0, 340], [1.5, 1250], [s, 700]), 2.1), 1], [d.band(d.white(s), path([0, 1100], [1.5, 2700], [s, 1900]), 3), .4], [voice(d, { sec: s, size: .84, rough: 1, breath: .85, wet: .8, push: 1.6, pitch: path([0, 31], [1.4, 58], [s, 40]), loud: 1, mouth: [[0, 330, 900, 2200], [.75, 690, 1250, 2500], [1, 430, 1000, 2300]] }), .9])

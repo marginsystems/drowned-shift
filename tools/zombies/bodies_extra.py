@@ -5,19 +5,21 @@ import numpy as np
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
 
+SWINGS = 10 # how many things of one body may swing, each on a point of its own
 ARM = ('upperarm', 'lowerarm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')
 
 def coords(o): a = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', a); return a.reshape(-1, 3)
 def part_of(w, bones): return sum(x for k, x in w.items() if k.startswith(bones))
 def smooth(x, a, b): t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
 
+SWUNG = {f's{k}' for k in range(SWINGS)}
 class Fit:
     """The body as something to hang things on: the nearest place on it, the weights there, and how wide it is all round."""
     def __init__(s, human, spec):
         s.J = spec['joints']; s.rnd = random.Random(spec['seed'] * 101); s.P = coords(human); s.polys = [tuple(p.vertices) for p in human.data.polygons]; s.solid = []; s.add(human)
-        s.W = s.solid[0][2]; s.arm = np.array([part_of(w, ARM) for w in s.W]); s.N = np.array([v.normal[:] for v in human.data.vertices]); s.skin = s.over
+        s.swings = {}; s.cords = []; s.W = s.solid[0][2]; s.arm = np.array([part_of(w, ARM) for w in s.W]); s.N = np.array([v.normal[:] for v in human.data.vertices]); s.skin = s.over
     def weights(s, o):
-        ids = {g.index: g.name for g in o.vertex_groups if g.name in s.J or g.name[-5:] in ('_03_l', '_03_r')}; out = []
+        ids = {g.index: g.name for g in o.vertex_groups if g.name in s.J or g.name[-5:] in ('_03_l', '_03_r') or g.name in SWUNG}; out = []
         for v in o.data.vertices: w = {ids[g.group]: g.weight for g in v.groups if g.group in ids and g.weight > 0}; t = sum(w.values()) or 1; out.append({k: x / t for k, x in w.items()})
         return out
     def add(s, o):
@@ -30,6 +32,9 @@ class Fit:
         for i, x in zip(q, d):
             for k, y in s.allW[i].items(): w[k] = w.get(k, 0) + y * x / t
         return w
+    def swing(s, name, on, ats, tips):
+        """A point that hangs on a bone, or on another such point, for the game to swing: from the middle of `ats` to the middle of `tips`. The second time, for the close version, it is there already."""
+        mid = lambda q: sum(q[1:], q[0].copy()) / len(q); s.swings.setdefault(name, dict(on=on, at=mid(ats), tip=mid(tips))); assert len(s.swings) <= SWINGS, list(s.swings); return f's{list(s.swings).index(name)}'
     def round(s, z, n, half=.045):
         """Radius all round at height z: the hull of torso and legs, with whatever is worn. Angle 0 is in front."""
         p = s.trunk; p = p[abs(p[:, 2] - z) < half]; cy = float(s.J['pelvis'].y)
@@ -37,6 +42,31 @@ class Fit:
         for i in range(n):
             c = np.cos(i * math.tau / n - a); out.append(float((h[c > .2] / c[c > .2]).min()))
         return out, cy
+
+def tied(weigh, tie, path, i):
+    """The weights of a corner of a strand. What swings hangs on what is at its root, and not on what it lies on further down.
+    tie: for a path, a place on it and the length up to there and of all, which points and how much."""
+    if not tie: return weigh(path[i])
+    far = [0.]; [far.append(far[-1] + (b - a).length) for a, b in zip(path, path[1:])]; got = tie(path, path[i], far[i], far[-1])
+    if not got: return weigh(path[i])
+    return {**{k: x * (1 - sum(got.values())) for k, x in weigh(path[0]).items() if k not in SWUNG}, **got}
+
+def strands(fit, name, on, paths):
+    """Strands that hang from one place: fast at the root, free from a third of their length on."""
+    k = fit.swing(name, on, [p[0] for p in paths], [p[-1] for p in paths]); return lambda path, p, l, all_: {k: .97 * smooth(l, 0, all_ * .42)}
+
+def links(fit, name, on, paths):
+    """Cords that hang from one place and bend half way: two points, the second on the first."""
+    def at(q, l):
+        for a, b in zip(q, q[1:]):
+            d = (b - a).length
+            if l <= d: return a.lerp(b, l / d)
+            l -= d
+        return q[-1].copy()
+    last = max(paths, key=lambda q: sum((b - a).length for a, b in zip(q, q[1:]))); half = .5 * sum((b - a).length for a, b in zip(last, last[1:])); mid = [at(q, half) for q in paths]
+    k = fit.swing(name, on, [p[0] for p in paths], mid); m = fit.swing(name + '2', k, mid, [last[-1]])
+    def tie(path, p, l, all_): t = .97 * smooth(l, 0, half * .7); far = smooth(l, half * .72, half * 1.28); return {k: t * (1 - far), m: t * far}
+    return tie
 
 def mesh(name, verts, faces, uvs, groups):
     """groups: for each vertex a dictionary of bone and weight. uvs: for each vertex, or a function of face and corner."""
@@ -90,7 +120,12 @@ def project(o):
     o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=.01); bpy.ops.object.mode_set(mode='OBJECT')
 
 def skirt(fit, top, low, gap, flare, slit=0., n=44, rows=9, span=None, torn=.09, name='skirt'):
-    """Cloth that hangs all round, or over the angle `span` in front."""
+    """Cloth that hangs all round, or over the angle `span` in front. The thighs push it, and a point before and one behind let it swing.
+    An apron over a dress lies on it and goes with it: it hangs on the same two points, for with a pair of its own it would swing through the dress."""
+    hip = fit.J['pelvis'].z + .02; knee = fit.J['calf_l'].z; end = fit.round(low, 72)[0]; mid = fit.J['pelvis'].y; hems = []
+    for k, d, a in (('F', -1, 0), ('B', 1, 36)):
+        at = Vector((0, mid + d * fit.round(hip, 72)[0][a], hip)); tip = Vector((0, mid + d * (end[a] + flare * .6 + gap), low)); hems.append(fit.swing('hem' + k, 'pelvis', [at], [tip])); far = (fit.swings['hem' + k]['tip'] - tip).length
+        if far > .2: raise ValueError(f'{name}: its hem is {far:.2f} m from that of the skirt under it, too far to swing with it')
     V = []; F = []; U = []; G = []; last = None; cols = n + 1
     for r in range(rows + 1):
         t = r / rows; z = top + (low - top) * t; R, cy = fit.round(z, 72); last = R = [max(a, b * .985) for a, b in zip(R, last)] if last else R
@@ -100,7 +135,8 @@ def skirt(fit, top, low, gap, flare, slit=0., n=44, rows=9, span=None, torn=.09,
             else: g = slit * t; a = g + f * (math.tau - 2 * g)
             i = a / math.tau * 72 % 72; k = int(i); rr = R[k] + (R[(k + 1) % 72] - R[k]) * (i - k); e = noise.noise(Vector((math.sin(a) * 2.6, math.cos(a) * 2.6, z * .8)))
             rr += gap + flare * t * t * .6 + .035 * t * e + .012 * noise.noise(Vector((a * 5, z * 6, 1))); hem = torn * t ** 3 * (noise.noise(Vector((a * 2.4, 3, 0))) + .6 * noise.noise(Vector((a * 9, 7, 0))))
-            p = Vector((math.sin(a) * rr, cy - math.cos(a) * rr, z + hem)); V.append(p); U.append((f * 1.3, z)); G.append(legs(fit, p, fit.J['pelvis'].z + .03, fit.J['calf_l'].z) if p.z < fit.J['pelvis'].z + .06 else fit.weigh(p))
+            p = Vector((math.sin(a) * rr, cy - math.cos(a) * rr, z + hem)); V.append(p); U.append((f * 1.3, z)); w = legs(fit, p, fit.J['pelvis'].z + .03, knee) if p.z < fit.J['pelvis'].z + .06 else fit.weigh(p); much = .62 * smooth(hip - p.z, 0, hip - knee); ahead = .5 + .5 * math.cos(a)
+            G.append({**{k: x * (1 - much) for k, x in w.items()}, hems[0]: much * ahead, hems[1]: much * (1 - ahead)})
     gone = set() # Below a hole nothing hangs.
     for r in range(rows):
         for c in range(n):
@@ -111,21 +147,21 @@ def skirt(fit, top, low, gap, flare, slit=0., n=44, rows=9, span=None, torn=.09,
 
 def rope(fit, z, thick=.009, loose=True):
     R, cy = fit.round(z, 72, .02); path = [Vector((math.sin(i * math.tau / 28) * (R[int(i * 72 / 28) % 72] + .008), cy - math.cos(i * math.tau / 28) * (R[int(i * 72 / 28) % 72] + .008), z + .008 * math.sin(i * 1.9))) for i in range(29)]
-    parts = [tube(fit, [path], thick, 'rope')]
-    if loose: parts[0] = tube(fit, [path, hang(fit, path[2], .34, .012), hang(fit, path[3], .22, .012)], thick, 'rope')
-    return parts[0]
+    if not loose: return tube(fit, [path], thick, 'rope', tile=True)
+    ends = [hang(fit, path[2], .38, .012), hang(fit, path[3], .24, .012)]; tie = links(fit, 'rope', 'pelvis', ends); return tube(fit, [path, *ends], thick, 'rope', tie=lambda q, *a: None if q is path else tie(q, *a), tile=True)
 
-def tube(fit, paths, thick, name, sides=5, weigh=None, flat=1., taper=False):
-    """Round or flat strands along paths. All of them share one strip of the atlas."""
+def tube(fit, paths, thick, name, sides=5, weigh=None, flat=1., taper=False, tie=None, tile=False):
+    """Round or flat strands along paths. All of them share one strip of the atlas. tile: every step has all of it, for a rope, whose twist begins again after each. Ropes are made once more for the close version."""
+    if tile: fit.cords.append((paths, thick, weigh, tie))
     V = []; F = []; UV = []; G = []
     for path in paths:
         n = len(path); base = len(V)
         for i, p in enumerate(path):
             d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); q, m, _, _ = fit.over.find_nearest(p); out = (m - d * m.dot(d)); out = out.normalized() if out.length > 1e-3 else d.orthogonal().normalized(); side = d.cross(out).normalized()
-            w = (thick(i / (n - 1)) if callable(thick) else thick) * ((1 - (i / (n - 1)) ** 2 * .9) if taper else 1)
-            for s in range(sides): a = s * math.tau / sides; V.append(p + side * math.cos(a) * w + out * math.sin(a) * w * flat); G.append(weigh(p) if weigh else fit.weigh(p))
+            held = tied(weigh or fit.weigh, tie, path, i); w = (thick(i / (n - 1)) if callable(thick) else thick) * ((1 - (i / (n - 1)) ** 2 * .9) if taper else 1)
+            for s in range(sides): a = s * math.tau / sides; V.append(p + side * math.cos(a) * w + out * math.sin(a) * w * flat); G.append(held)
         for i in range(n - 1):
-            for s in range(sides): a = base + i * sides + s; b = base + i * sides + (s + 1) % sides; F.append((a + sides, b + sides, b, a)); UV.append([(s / sides, (i + 1) / (n - 1)), ((s + 1) / sides, (i + 1) / (n - 1)), ((s + 1) / sides, i / (n - 1)), (s / sides, i / (n - 1))])
+            for s in range(sides): a = base + i * sides + s; b = base + i * sides + (s + 1) % sides; F.append((a + sides, b + sides, b, a)); v0, v1 = (0, 1) if tile else (i / (n - 1), (i + 1) / (n - 1)); UV.append([(s / sides, v1), ((s + 1) / sides, v1), ((s + 1) / sides, v0), (s / sides, v0)])
         F.append(tuple(base + s for s in range(sides))); UV.append([(s / sides, 0) for s in range(sides)]); F.append(tuple(base + (n - 1) * sides + s for s in reversed(range(sides)))); UV.append([(s / sides, 1) for s in reversed(range(sides))])
     return mesh(name, V, F, lambda f, k: (.04 + .92 * UV[f][k][0], .04 + .92 * UV[f][k][1]), G) # clear of what lies beside it in the atlas
 
@@ -150,8 +186,10 @@ def hair(fit, count, length, width, front=.35, back_only=False, name='hair'):
         face = d.y < -.1 and abs(d.x) < .62
         if face and fit.rnd.random() > front: d.x += .9 * (1 if d.x > 0 else -1)
         paths.append(hang(fit, hit + n * .004, length * fit.rnd.uniform(.55, 1.1) * (.7 if face else 1), .006, 8, .18, Vector((d.x, d.y * (1 if d.y > 0 else 1.2), .1))))
-    def weigh(p): t = smooth(J['head'].z - p.z, .0, .22); w = fit.weigh(p) if t > 0 else {}; w = {k: x * t for k, x in w.items() if not k.startswith(ARM)}; s = sum(w.values()); w['head'] = w.get('head', 0) + 1 - s; w.pop('jaw', None); return w
-    return tube(fit, paths, lambda t: width * (1 - .35 * t) * (1 - .92 * t ** 4), name, 3, weigh, .3)
+    ear = J['head'].z + .085; back = lambda q: abs(math.atan2(q[-1].x, J['head'].y - q[-1].y)) > 2.1; part = lambda q: 'hairB' if back(q) else 'hairL' if q[-1].x > 0 else 'hairR'; sets = {k: [q for q in paths if part(q) == k] for k in ('hairL', 'hairR', 'hairB')}
+    root = dict(hairL=Vector((.07, J['head'].y, ear)), hairR=Vector((-.07, J['head'].y, ear)), hairB=Vector((0, J['head'].y + .07, ear))); at = {k: fit.swing(k, 'head', [root[k]], [q[-1] for q in v]) for k, v in sets.items() if v}
+    def tie(path, p, l, all_): k = at.get(part(path)); return k and {k: .96 * smooth(ear - p.z, 0, .15)}
+    return tube(fit, paths, lambda t: width * (1 - .35 * t) * (1 - .92 * t ** 4), name, 3, lambda p: {'head': 1}, .3, tie=tie)
 
 def scalp(fit, low=.45):
     """A cap of hair close to the skull, so that no skin shows between the strands."""
@@ -170,9 +208,9 @@ def beard(fit, count=130, length=.17):
         a = fit.rnd.uniform(-1.2, 1.2); up = fit.rnd.uniform(-.92, -.3) * (1 - .2 * abs(a)); r = math.sqrt(1 - up * up); d = Vector((math.sin(a) * r, -math.cos(a) * r, up)); hit, n, _, _ = fit.skin.ray_cast(mid + d * .3, -d)
         if hit is None or (abs(hit.x) < .03 and hit.z > fit.mouth.z - .012): continue
         paths.append(hang(fit, hit + n * .002, length * fit.rnd.uniform(.5, 1) * (1.1 - abs(a) * .45), .008, 6, .12, d + Vector((0, -.4, -.6))))
-    return tube(fit, paths, lambda t: .0046 * (1 - .9 * t ** 2), 'beard', 3, lambda p: {'jaw': .85, 'head': .15}, .4)
+    k = fit.swing('beard', 'jaw', [q[0] for q in paths], [q[-1] for q in paths]); return tube(fit, paths, lambda t: .0046 * (1 - .9 * t ** 2), 'beard', 3, lambda p: {'jaw': .85, 'head': .15}, .4, tie=lambda path, p, l, all_: {k: .8 * smooth(l, .02, .13)})
 
-def ribbon(fit, paths, wide, name, weigh, free=False):
+def ribbon(fit, paths, wide, name, weigh, free=False, tie=None):
     """Flat strips along paths, seen from both sides. free: only every fourth of them may hang before the face, or nobody sees it. All of them share one strip of the atlas: across it u, from root to tip v."""
     V = []; F = []; UV = []; G = []; O = []; face = 0; e = fit.eye
     for path in paths:
@@ -181,26 +219,53 @@ def ribbon(fit, paths, wide, name, weigh, free=False):
             if face % 4: continue
         n = len(path); base = len(V); turn = fit.rnd.uniform(-.6, .6)
         for i, p in enumerate(path):
-            d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); _, m, _, _ = fit.over.find_nearest(p); out = m - d * m.dot(d); out = out.normalized() if out.length > 1e-3 else d.orthogonal().normalized(); side = d.cross(out); a = turn * i / n; side = side * math.cos(a) + out * math.sin(a); t = i / (n - 1); w = wide * (1 - .55 * t)
-            for s in (-1, 1): O.extend((m * .8 + side * s * .35 + Vector((0, 0, .25))).normalized()); V.append(p + side * s * w); UV.append((.03 + .94 * (s * .5 + .5), .03 + .94 * t)); G.append(weigh(p))
+            d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); _, m, _, _ = fit.over.find_nearest(p); out = m - d * m.dot(d); out = out.normalized() if out.length > 1e-3 else d.orthogonal().normalized(); side = d.cross(out); a = turn * i / n; held = tied(weigh, tie, path, i); side = side * math.cos(a) + out * math.sin(a); t = i / (n - 1); w = wide * (1 - .55 * t)
+            for s in (-1, 1): O.extend((m * .8 + side * s * .35 + Vector((0, 0, .25))).normalized()); V.append(p + side * s * w); UV.append((.03 + .94 * (s * .5 + .5), .03 + .94 * t)); G.append(held)
         for i in range(n - 1): a = base + i * 2; F.append((a, a + 1, a + 3, a + 2))
     o = mesh(name, V, F, UV, G); o['out'] = O; return o
 
 def locks(fit, kind, count=0, length=0, width=0, front=.35, back_only=False):
     """Hair and beard again for the close version: more and thinner strands, each a ribbon that the atlas splits into threads."""
+    paths, weigh, tie = caught(lambda: hair(fit, count * 3, length, width, front) if kind == 'hair' else beard(fit, 330, .18))
+    if kind == 'hair': return ribbon(fit, [curve(q) for q in paths], width * .95, 'locks', weigh, True, tie)
+    return ribbon(fit, paths, .0062, 'locks', weigh, tie=tie)
+
+def kelp(fit, spots, sunk=False):
+    """The weed again for the close version: flat blades that lie and turn as they like, with a torn edge from the atlas."""
+    paths, weigh, tie = caught(lambda: weed(fit, [(a, z, length, k * 2) for a, z, length, k in spots], sunk=sunk)); out = []
+    for q in paths:
+        q = curve(q); side = Vector((q[-1].y - fit.J['pelvis'].y, -q[-1].x, 0)).normalized(); f = fit.rnd.uniform(1.1, 2.1); a = fit.rnd.uniform(0, 6); out.append([p + side * .010 * math.sin(a + i * f * .5) * min(1, i / 5) for i, p in enumerate(q)])
+    return ribbon(fit, out, .021, 'kelp', weigh, tie=tie)
+
+def caught(make):
+    """What `make` would build as tubes: the paths, who holds them, and what swings them."""
     kept = globals()['tube']; got = []
-    def catch(f, paths, thick, name, sides=5, weigh=None, *a, **k): got.append((paths, weigh)); return None
+    def catch(f, paths, thick, name, sides=5, weigh=None, *a, tie=None, **k): got.append((paths, weigh, tie)); return None
     globals()['tube'] = catch
-    try: hair(fit, count * 3, length, width, front) if kind == 'hair' else beard(fit, 330, .18)
+    try: make()
     finally: globals()['tube'] = kept
-    def held(p): # Mostly by the head. Tied to the chest further down, as the thick strands are, they break where the one ends and the other begins as soon as it tilts.
-        w = {k: x * .4 for k, x in got[0][1](p).items()}; w['head'] = w.get('head', 0) + .6; return w
-    def round_(q): # twice as many corners, on a curve through the old ones
-        n = len(q); out = []
-        for i in range(n - 1): a, b, c, d = q[max(0, i - 1)], q[i], q[i + 1], q[min(n - 1, i + 2)]; out += [b, (b + c) * .5625 - (a + d) * .0625]
-        return [*out, q[-1]]
-    if kind == 'hair': return ribbon(fit, [round_([Vector(p) for p in q]) for q in got[0][0]], width * .95, 'locks', held, True)
-    return ribbon(fit, got[0][0], .0062, 'locks', got[0][1])
+    return got[0]
+
+def cords(fit):
+    """Every rope again for the close version: three strands laid round each other, and ends that come apart."""
+    V = []; F = []; UV = []; G = []; sides = 9
+    for paths, thick, weigh, tie in list(fit.cords):
+        for path in paths:
+            q = curve(path); far = 0; n = len(q); base = len(V); up = None
+            for i, p in enumerate(q):
+                d = (q[min(n - 1, i + 1)] - q[max(0, i - 1)]).normalized(); up = (up - d * up.dot(d)).normalized() if up else d.orthogonal().normalized(); side = d.cross(up); far += (p - q[i - 1]).length if i else 0; turn = far / (thick * 7) * math.tau; held = tied(weigh or fit.weigh, tie, path, i // 2) if i % 2 == 0 else None
+                if held is None: a, b = (tied(weigh or fit.weigh, tie, path, k) for k in (i // 2, i // 2 + 1)); t = .5; held = {k: a.get(k, 0) * (1 - t) + b.get(k, 0) * t for k in {*a, *b}}
+                for s in range(sides): a = s * math.tau / sides; r = thick * (.74 + .3 * abs(math.cos(1.5 * (a - turn)))) * (1 + .25 * smooth(i, n - 5, n - 1) if len(paths) > 1 and path is not paths[0] else 1); V.append(p + (up * math.cos(a) + side * math.sin(a)) * r); G.append(held)
+            for i in range(n - 1):
+                for s in range(sides): a = base + i * sides + s; b = base + i * sides + (s + 1) % sides; F.append((a, b, b + sides, a + sides)); UV.append([(s / sides, i % 2 / 2), ((s + 1) / sides, i % 2 / 2), ((s + 1) / sides, i % 2 / 2 + .5), (s / sides, i % 2 / 2 + .5)])
+            for at, order in ((base, reversed(range(sides))), (base + (n - 1) * sides, range(sides))): order = list(order); F.append(tuple(at + s for s in order)); UV.append([(s / sides, 0) for s in order])
+    return mesh('cords', V, F, lambda f, k: (.04 + .92 * UV[f][k][0], .04 + .92 * UV[f][k][1]), G)
+
+def curve(q):
+    """Twice as many corners, on a curve through the old ones."""
+    q = [Vector(p) for p in q]; n = len(q); out = []
+    for i in range(n - 1): a, b, c, d = q[max(0, i - 1)], q[i], q[i + 1], q[min(n - 1, i + 2)]; out += [b, (b + c) * .5625 - (a + d) * .0625]
+    return [*out, q[-1]]
 
 def lower_teeth(teeth, tongue):
     """The lower row and the tongue go with the jaw."""
@@ -279,12 +344,12 @@ def apron(fit):
         path = []
         for i in range(10): e = i / 9 * 2.3; d = Vector((0, -math.cos(e), math.sin(e))); at = c + Vector((side * (.085 + .012 * i / 9), 0, 0)); hit, n, _, _ = fit.over.ray_cast(at + d * .6, -d); path.append((hit or at + d * .12) + d * .005)
         bands.append(path)
-    return [o, tube(fit, bands, .012, 'rope', 4, flat=.14), rope(fit, z, .008)]
+    return [o, tube(fit, bands, .012, 'band', 4, flat=.14), rope(fit, z, .008)]
 
 def scarf(fit):
     J = fit.J; c = J['neck_01'].lerp(J['head'], .35); path = []
     for i in range(25): a = i * math.tau / 24; d = Vector((math.sin(a), -math.cos(a), 0)); hit, n, _, _ = fit.over.ray_cast(c + d * .4 + Vector((0, 0, -.02 * math.cos(a))), -d); path.append((hit or c + d * .07) + d * .012 + Vector((0, 0, -.018 * math.cos(a) + .006 * math.sin(i * 2.7))))
-    return tube(fit, [path, hang(fit, path[2], .3, .012), hang(fit, path[1], .22, .012)], .021, 'rag', 6, flat=.8)
+    ends = [hang(fit, path[2], .3, .012), hang(fit, path[1], .22, .012)]; tie = strands(fit, 'scarf', 'spine_03', ends); return tube(fit, [path, *ends], .021, 'rag', 6, flat=.8, tie=lambda q, *a: None if q is path else tie(q, *a))
 
 def corselet(fit):
     """The breastplate of a hard-hat diver: a stiff shell over the shoulders, the ring where the helmet was screwed on, a rim with nuts."""
@@ -324,8 +389,10 @@ def lead(fit):
         for q in o.data.polygons: q.use_smooth = False
         out.append((o, 'lead'))
         for x in (-1, 1): a = side * (x * w * .7) + Vector((0, d.y * (at + thick * .5), z + h * .9)); b = Vector((x * d.y * -.105, J['neck_01'].y, J['neck_01'].z + .05)); cords.append([a, a.lerp(b, .5) + d * .045 + Vector((0, 0, .02)), b])
-    out.append((tube(fit, cords, .006, 'rope', 4, lambda p: {'spine_03': 1}), 'rope'))
-    s = fit.over.ray_cast(Vector((.055, 1, J['neck_01'].z - .075)), Vector((0, -1, 0)))[0]; hose = hang(fit, s, .95, .022, 12, .3, Vector((.2, 1, .5))); out.append((tube(fit, [hose], .015, 'hose', 7), 'hose')); return out
+    out.append((tube(fit, cords, .006, 'cord', 4, lambda p: {'spine_03': 1}), 'rope'))
+    s = fit.over.ray_cast(Vector((.055, 1, J['neck_01'].z - .075)), Vector((0, -1, 0)))[0]; hose = hang(fit, s, .95, .022, 14, .3, Vector((.2, 1, .5)))
+    for i, p in enumerate(hose): t = i / (len(hose) - 1); p += Vector((.05 * math.sin(t * 5.2) * smooth(t, .1, .5) + .09 * smooth(t, .72, 1), .055 * smooth(t, .15, .5) * (1 - smooth(t, .5, .8)) + .05 * smooth(t, .8, 1), .05 * smooth(t, .8, 1))) # rubber keeps the bend that it had on its reel
+    out.append((tube(fit, [hose], .015, 'hose', 7, tie=links(fit, 'hose', 'spine_03', [hose])), 'hose')); return out
 
 def specs(fit):
     """What is left of a pair of glasses."""
@@ -340,13 +407,19 @@ def weed(fit, spots, width=.017, sunk=False):
     paths = []
     def trunk(p):
         w = {}
-        for k, x in fit.weigh(p).items(): b = 'clavicle' + k[-2:] if k.startswith(ARM) else k; w[b] = w.get(b, 0) + x
+        for k, x in fit.weigh(p).items(): b = 'clavicle' + k[-2:] if sunk and k.startswith(ARM) else k; w[b] = w.get(b, 0) + x
         return w
-    for a, z, length, k in spots:
+    own = {}; key = lambda p: tuple(round(x, 5) for x in p)
+    for n_, (a, z, length, k) in enumerate(spots):
+        mine = []
         for _ in range(k):
             b = a + fit.rnd.uniform(-.25, .25); h = z * fit.J['top'].z + fit.rnd.uniform(-.03, .03); d = Vector((math.sin(b), -math.cos(b), .55)).normalized(); hit, n, _, _ = fit.over.ray_cast(Vector((0, fit.J['pelvis'].y, h)) + d * 1.2, -d)
-            if hit: paths.append(hang(fit, hit + n * (-.003 if sunk else .006), length * fit.rnd.uniform(.6, 1.15), .009, 9, .5))
-    return tube(fit, paths, lambda t: (min(1, .08 + t * 5) if sunk else 1) * width * (.35 + 1.1 * math.sin(math.pi * min(1, t * .85 + .12)) * (1 + .35 * math.sin(t * 21))), 'weed', 3, trunk if sunk else None, .22)
+            if hit: mine.append(hang(fit, hit + n * (-.003 if sunk else .006), length * fit.rnd.uniform(.6, 1.15), .009, 9, .5))
+        if mine: # each bunch swings by itself, on the bone that holds most of it
+            hold = {}; [hold.update({b: hold.get(b, 0) + x}) for q in mine for b, x in trunk(q[0]).items() if b not in SWUNG]; tie = strands(fit, f'weed{n_}', max(hold, key=hold.get), mine)
+            for q in mine: own[key(q[0])] = tie
+        paths += mine
+    return tube(fit, paths, lambda t: (min(1, .08 + t * 5) if sunk else 1) * width * (.35 + 1.1 * math.sin(math.pi * min(1, t * .85 + .12)) * (1 + .35 * math.sin(t * 21))), 'weed', 3, trunk, .22, tie=lambda q, *a: own[key(q[0])](q, *a))
 
 def barnacles(fit, spots):
     """spots: (from which side, height as a share of the body, how wide the patch, how many)."""

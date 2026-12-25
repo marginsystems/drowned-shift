@@ -20,7 +20,7 @@ export function createRules(ctx: Ctx): Rules {
   /** What the drowned have learned in this run. */
   const learned = new Set<Habit>()
   const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found), tale = createTale(ctx)
-  const combo = createCombo(ctx, (scrip, at) => { rules.earn(scrip, 'combo', at) }), sea: Water = { tide: 0, pending: 0, up: 0, slack: 0 }
+  const combo = createCombo(ctx, (scrip, at) => { rules.earn(scrip, 'combo', at) }), sea: Water = { tide: 0, left: 0, slack: 0 }
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
   let winds = 0, spent = false
@@ -35,6 +35,9 @@ export function createRules(ctx: Ctx): Rules {
   let startedAt = 0, slack = TIDE.first as number, level = 0, sentLevel = -1
   /** All scrip earned in this run, what boards paid in this tide, and seconds since anything last happened. */
   let earned = 0, boardPay = 0, quiet = 0
+  /** Where the last one of a tide was when it last moved on, and when. */
+  const roamed = new Vector3()
+  let movedAt = -Infinity
   /** use is down since a press that has not bought anything yet. */
   let armed = false, busy = false
   /** Steps since the start, and in which of them a body last paid for a hit, and how often it did. */
@@ -99,7 +102,7 @@ export function createRules(ctx: Ctx): Rules {
       things = []; target = null
       laid = started = over = armed = tidying = spent = false; winds = 0; upBy = -1
       handTins()
-      slack = TIDE.first; level = 0; sentLevel = -1; earned = boardPay = quiet = steps = 0
+      slack = TIDE.first; level = 0; sentLevel = -1; earned = boardPay = quiet = steps = 0; movedAt = -Infinity
       setBusy(false)
       layOut()
     },
@@ -114,7 +117,7 @@ export function createRules(ctx: Ctx): Rules {
       tick(dt)
       crane.step(dt); finds.step(dt)
       water(dt)
-      sea.tide = rules.tide; sea.pending = director.pending; sea.up = director.alive.size; sea.slack = rules.phase === 'slack' ? slack : 0; combo.step(sea)
+      sea.tide = rules.tide; sea.left = director.pending + director.alive.size; sea.slack = rules.phase === 'slack' ? slack : 0; combo.step(sea)
       use(dt)
       if (!ctx.player.alive && ctx.now > upBy) end()
     },
@@ -180,9 +183,10 @@ export function createRules(ctx: Ctx): Rules {
     rules.special = next; slack = next ? SPECIAL.slack : learned.has('rest') ? LEARN.rest : TIDE.slack(rules.tide)
     ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}), ...(news ? { learned: news } : {}) })
   }
-  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. */
+  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. The last one may be led around for longer. */
   function stuck(dt: number) {
-    if ((quiet += dt) < DIRECTOR.stuck) return
+    if (director.pending === 0 && director.alive.size === 1) for (const z of ctx.zombies.list) if (director.alive.has(z.id) && z.position.distanceTo(roamed) > DIRECTOR.roam) { roamed.copy(z.position); movedAt = ctx.now }
+    if ((quiet += dt) < DIRECTOR.stuck || (ctx.now - movedAt < DIRECTOR.stuck && quiet < DIRECTOR.patience)) return
     quiet = 0; tidying = true
     for (const z of [...ctx.zombies.list]) if (director.alive.has(z.id)) {
       const point = z.position.clone().setY(z.position.y + 1)
