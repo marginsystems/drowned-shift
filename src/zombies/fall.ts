@@ -114,6 +114,7 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }
   // What the points say about each bone, next to what it was: the difference is the twist, and stays. Parents first.
   raw.set(wq); for (const b of ORDER) { turns(f, build, raw); conj(raw, b * 4, q0, 0); mul(q0, 0, wq, b * 4, f.offs, b * 4) }
+  const j = B.jaw * 4; f.offs[j] = f.offs[j + 1] = f.offs[j + 2] = 0; f.offs[j + 3] = 1 // the mouth belongs to face.ts, open or shut
   f.was.set(wq); f.goes = true
 }
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]

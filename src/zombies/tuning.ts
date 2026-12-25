@@ -69,3 +69,14 @@ export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */
 export const DOWN = { push: 5.5, share: 0.3, lie: [0.5, 1.1] as [number, number], legs: 0.55, blast: 0.4, rate: 1.7 }
 export const WOUNDS = 4
+/** The face. Angles of the jaw in radians. hang, drop: how far it is open in one that lives and in one that is dead, from and to: where in between belongs to each of them.
+ *  pant: how much more with a breath, breath: breaths a second, standing and at a sprint, open, snap, fall: radians a second as it moves, as it bites and as it falls open,
+ *  most: further it never opens. shut, bite: where the jaw is when the teeth meet, and for how many seconds. quick, slow, lids: how much of a shape comes or goes in a second, in the living, in the dead, and
+ *  of a lid. last: seconds of the last breath, wince: of the pain after a shot. slack, heavy: how far a lid is down in the dead and in the living. follow: how much further when the eye looks down, per radian.
+ *  blink: seconds between two. lips: the most of rage, scream and pain together. voice: for each voice its seconds, then jaw, rage, scream, pain and wide eyes, and how
+ *  many seconds of breath come before it. */
+export const FEEL = {
+  hang: [0.04, 0.16] as [number, number], drop: [0.2, 0.42] as [number, number], pant: 0.1, breath: [0.27, 1.15] as [number, number], open: 5, snap: 16, fall: 2.2, most: 0.8, shut: -0.02, bite: 0.17,
+  quick: 9, slow: 3.2, lids: 14, last: 0.5, wince: 0.4, slack: [0.15, 0.75] as [number, number], heavy: [0.02, 0.3] as [number, number], follow: 0.9, blink: [5, 13] as [number, number], lips: 1.25,
+  voice: { idle: [1.9, 0.14, 0.2, 0, 0, 0, 0], chase: [1.1, 0.26, 0.55, 0.15, 0, 0, 0], attack: [0.65, 0.42, 1, 0.3, 0, 0, 0], hurt: [0.45, 0.28, 0.1, 0.1, 1, 0, 0], scream: [1.85, 0.64, 0.35, 1, 0, 0.6, 0.34] } as Record<'idle' | 'chase' | 'attack' | 'hurt' | 'scream', [number, number, number, number, number, number, number]>,
+}

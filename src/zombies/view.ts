@@ -3,6 +3,7 @@
 // looks like, and where the eyes look. A bone of size 0 pulls its flesh into the joint: that is how a
 // head or a leg goes.
 import * as THREE from 'three'
+import { SHAPES } from './face.ts'
 import { FINE, LAYERS, plainSheet } from './fine.ts'
 import { B, BONES, nlerp, type Rig, long } from './motion.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
@@ -21,8 +22,10 @@ export interface Shown {
   outfit: number
   /** Where its eyes look, seen from the head: to its left and up, in radians. */
   gaze?: Float32Array
+  /** How much of each shape its face has, a step ago and now. */
+  face?: { was: Float32Array; now: Float32Array }
 }
-const WORN = BONES * 2 + WOUNDS, EYES = WORN + PIECES, WIDE = EYES + 1, SUNK = 0.07 // metres
+const WORN = BONES * 2 + WOUNDS, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -32,16 +35,30 @@ void pose(inout vec3 p, inout vec3 n) {
   vWorn = texelFetch(boneMap, ivec2(${WORN} + int(piece.w + 0.5), row), 0); if (vWorn.a < 0.0) sp = texelFetch(boneMap, ivec2(1, row), 0).xyz; // a piece the sea has taken: all of it in one point, and nothing of a point is drawn
   p = sp; n = dot(sn, sn) > 1e-6 ? sn : vec3(0.0, 1.0, 0.0); // one without a length is not a number once it is normalized, and the wet floor spreads that
 }`
+/** How the shapes of the face lie in their texture: ACROSS corners in a row of blocks, each block as high as there are shapes, and in it for each shape a change of place and one of the normal. */
+export const ACROSS = 512
+const LID = 0.0004 // metres a lid that moves stays above the eye
+const SHAPED = /* glsl */`
+#ifdef NEAR
+uniform highp sampler2D faceMap; uniform int faceCount; uniform vec4 faceEyes[2];
+void shape(inout vec3 p, inout vec3 n) {
+  if (gl_VertexID >= faceCount) return;
+  int row = int(one.x + 0.5); ivec2 at = ivec2((gl_VertexID % ${ACROSS}) * 2, (gl_VertexID / ${ACROSS}) * ${SHAPES.length});
+  for (int k = 0; k < ${SHAPES.length}; k++) { float w = texelFetch(boneMap, ivec2(${FACE} + k / 4, row), 0)[k % 4]; if (w < 0.002) continue; p += w * texelFetch(faceMap, at + ivec2(0, k), 0).xyz; n += w * texelFetch(faceMap, at + ivec2(1, k), 0).xyz; }
+  n = dot(n, n) > 1e-6 ? normalize(n) : normal;
+  vec4 ball = position.x > 0.0 ? faceEyes[0] : faceEyes[1]; vec3 off = p - ball.xyz; float r = length(off), rest = distance(position, ball.xyz); // a lid slides over the eye: not through it, and not off it
+  p += off / max(r, 1e-4) * (max(ball.w + ${LID}, mix(rest, r, smoothstep(1.1, 1.4, rest / max(ball.w, 1e-4)))) - r) * smoothstep(0.0, 0.0015, distance(p, position));
+}
+#endif`
 // Under a hat or an apron no light was baked in. Where it is gone, light comes in again.
 const BARE = /* glsl */`{ int row = int(one.x + 0.5); float mouth = texelFetch(boneMap, ivec2(${EYES}, row), 0).w; vBare = 0.0;
   if (texelFetch(boneMap, ivec2(${WORN + PIECE.head}, row), 0).a < 0.0) vBare = 0.75 * smoothstep(0.03, 0.06, position.y - mouth);
   if (texelFetch(boneMap, ivec2(${WORN + PIECE.loose}, row), 0).a < 0.0) vBare = max(vBare, 0.7 * smoothstep(0.03, 0.07, mouth - position.y)); }`
 /** three's line that reads the occlusion. */
 export const COVERED = 'texture2D( aoMap, vAoMapUv ).r'
-const OPEN = THREE.ShaderChunk.aomap_fragment.replace(COVERED, `max( ${COVERED}, vBare )`)
-const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
-  
-  .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal; pose(posed, posedN);\nvec3 objectNormal = posedN;')
+const OPEN = THREE.ShaderChunk.aomap_fragment.replace(COVERED, `max( ${COVERED}, vBare )`), WIDER = OPEN.replace('vBare )', 'max( vBare, 0.85 * eye ) )') // under a lid the eye is black in the map, and a lid that goes up shows it
+const patchVertex = (s: string, lit: boolean, near = false) => s.replace('#include <common>', (near ? '#define NEAR\n' : '') + '#include <common>\n' + VERTEX + (near ? SHAPED : ''))
+  .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal;' + (near ? ' shape(posed, posedN);' : '') + ' pose(posed, posedN);\nvec3 objectNormal = posedN;')
   .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; vPiece = piece.w; float own = floor(one.w) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0)); if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }\n' + BARE)
 const NOISE = /* glsl */`
 varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
@@ -120,10 +137,11 @@ export const WAN = `{ vec3 lamp = (reflectedLight.directDiffuse + reflectedLight
  *  further than its distance a version stays, so that nobody flickers between two. turn: what the eye may turn, as a sine, until a shadow map is drawn
  *  again. deep: how far below the feet of one its shadow may land. */
 export const SEEN = { flesh: 0.35, wide: 78, second: 2.4, keep: 0.05, turn: 0.35, deep: 3 }
-/** The close version: for how many at most, up to which distance in metres, and how much longer one keeps it that has it. Head and hands are a mesh of their own with
+/** The close version: for how many at most, up to which distance in metres (at the field of view SEEN.wide: what counts is how large it is in the picture, so a narrower view has them from further off), and how much longer one keeps it that has it. Head and hands are a mesh of their own with
  *  a map of their own, the rest is another with the map of the body. */
 export const CLOSEST = { most: 3, within: 3.6, keep: 0.1 }
-export interface Close { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
+/** faces: what each shape of the face does to the first `count` corners of near. */
+export interface Close { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; faces?: { map: THREE.DataTexture; count: number; /** middle and radius of the left and the right eye */ eyes: THREE.Vector4[] } }
 /** Behind a wall: how many rays a picture may ask, how far eye and body may move until it is asked again, how far to the side of the eye it looks from
  *  as well, and nearer than what nobody is hidden. */
 export const WALL = { rays: 6, moved: 0.5, eye: 0.55, near: 2.5 }
@@ -137,7 +155,7 @@ export class View {
   private data: Float32Array; private map: THREE.DataTexture; private join = new Uint8Array(BONES); private rows: number; private lods: number; private rough: number
   /** First the versions of every body for the picture, then those for shadows and mirror: a coarser one does there, and other ones are in them. Each has its own list. */
   private meshes: THREE.Mesh[] = []; private inst: Float32Array[] = []; private fine: number
-  readonly mats: THREE.MeshStandardMaterial[] = []
+  readonly mats: THREE.MeshStandardMaterial[] = []; private faces: THREE.DataTexture[] = []
   /** What fine.ts reads, and 1 where it is used. */
   readonly sheet: { value: THREE.DataArrayTexture } = { value: plainSheet() }; readonly fineOn = { value: 0 }
   /** Whether the nearest get their close version, if it is here. Where its meshes begin, and who has it in this picture. */
@@ -165,14 +183,15 @@ export class View {
   /** Takes the close versions in, one for each body. They come after all others, and nobody waits for them. The group is what still needs the light of the world. */
   refine(list: Close[]): THREE.Group {
     if (list.length !== this.bodies.length) throw new Error(`${list.length} close versions for ${this.bodies.length} bodies`)
-    const all = new THREE.Group(); all.name = 'drowned-close'
-    list.forEach((c, b) => { this.skin(c.material, b, true); this.add(c.near, c.material, true, `drowned-${b}-near`, all); this.add(c.far, this.bodies[b][0].material, true, `drowned-${b}-far`, all) }); this.group.add(all); this.show(); return all
+    const all = new THREE.Group(); all.name = 'drowned-close'; for (const c of list) if (c.faces) this.faces.push(c.faces.map)
+    list.forEach((c, b) => { this.skin(c.material, b, true, c.faces); this.add(c.near, c.material, true, `drowned-${b}-near`, all); this.add(c.far, this.bodies[b][0].material, true, `drowned-${b}-far`, all) }); this.group.add(all); this.show(); return all
   }
-  private skin(mat: THREE.MeshStandardMaterial, b: number, near: boolean) {
+  private skin(mat: THREE.MeshStandardMaterial, b: number, near: boolean, faces?: Close['faces']) {
       this.mats.push(mat); if (near) mat.alphaToCoverage = true // so that hair has soft edges: how much of it is in a point goes into the samples of the picture
       mat.onBeforeCompile = s => {
-        s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true)
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + HURT + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true, near)
+        if (near) { s.uniforms.faceMap = { value: faces?.map ?? this.map }; s.uniforms.faceCount = { value: faces?.count ?? 0 }; s.uniforms.faceEyes = { value: faces?.eyes ?? [new THREE.Vector4(), new THREE.Vector4()] } }
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + HURT + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
@@ -226,7 +245,7 @@ export class View {
    *  So all of them are in the first pictures, behind the loading screen, as a point, and the first of the drowned comes without a jolt. */
   warm() { this.drawn.fill(0); this.shaded.fill(0) }
   /** On low quality the maps of the close versions leave the graphics card. Should they be needed again, they go there again. */
-  free() { for (const m of this.mats.slice(this.bodies.length)) for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) t?.dispose() }
+  free() { for (const m of this.mats.slice(this.bodies.length)) for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) t?.dispose(); for (const f of this.faces) f.dispose() }
   private show() {
     for (let k = 0; k < this.meshes.length; k++) {
       const m = this.meshes[k], g = m.geometry as THREE.InstancedBufferGeometry, a = g.getAttribute('one') as THREE.InstancedBufferAttribute; let n = this.count[k]
@@ -307,6 +326,7 @@ export class View {
       }
       const at = row + BONES * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
+      const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0
       const r = ball[s * 4 + 3] = Math.sqrt(reach) + SEEN.flesh; ball[s * 4] = x0; ball[s * 4 + 1] = y0; ball[s * 4 + 2] = z0; let seen = true, shown = y0 + r > 0
       for (const p of this.sees.planes) { const n = p.normal, flat = n.x * x0 + n.z * z0 + p.constant + r; if (flat + n.y * y0 < 0) seen = false; if (flat - n.y * y0 < 0) shown = false } // the mirror is the floor, at height 0
       this.inView[s] = seen ? 1 : 0; this.inMirror[s] = shown ? 1 : 0
