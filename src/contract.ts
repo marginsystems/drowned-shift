@@ -343,7 +343,8 @@ export interface Fx extends Part {
   /** Slow motion factor, 0.2..1. It only changes how fast steps are taken, never what happens in one. */
   timeScale: number
   /** Set while the camera is away from the player's eyes, for whoever has to hide or hush something meanwhile. seconds is how long the shot is, k
-   *  how far it is, 0..1. Any press ends it at once. */
+   *  how far it is, 0..1. Any press ends it at once. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
+   *  so that nobody walks blind and the press that ends it costs no round. Nothing else in a step may depend on it. */
   shot: { kind: string; seconds: number; k: number } | null
 }
 

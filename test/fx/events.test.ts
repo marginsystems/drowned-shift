@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
 import { BIG, createFx, SHOT } from '../../src/fx/index.ts'
+import { FILM } from '../../src/fx/film.ts'
 import { MOMENTS } from '../../src/fx/moments.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
@@ -11,7 +12,7 @@ describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0 }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
@@ -59,7 +60,7 @@ describe('what answers an event', () => {
   })
   it('slows down for the end of a tide, Second Wind and the end of a run, but not for who turned that off, and hit stop stays', async () => {
     const r = await room(), least = (tell: () => void) => { r.fx.reset(); tell(); let low = 1; for (let i = 0; i < 60; i++) { r.fx.frame(STEP, 1); low = Math.min(low, r.fx.timeScale) } return low }
-    const all = [() => r.bus.emit('tide:clear', { tide: 1, slack: 7 }), () => r.bus.emit('player:down', { revives: true }), () => r.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 })]
+    const all = [() => { r.bus.emit('tide:clear', { tide: 1, slack: 7 }); r.bus.emit('moment', { kind: 'last', at: at(0, 1, -6), id: 4, safe: false }) }, () => r.bus.emit('player:down', { revives: true }), () => r.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 })]
     r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.settings.cinematic = true; for (const tell of all) expect(least(tell)).toBeLessThan(0.4)
     r.settings.cinematic = false; for (const tell of all) expect(least(tell)).toBe(1)
     r.fx.takeStop(); r.fx.hitStop(0.04); expect(r.fx.takeStop()).toBe(0.04); expect(r.fx.shot).toBeNull()
@@ -78,8 +79,17 @@ describe('what answers an event', () => {
     const low = r.fx.timeScale; expect(low).toBeCloseTo(MOMENTS.multi.to)
     r.bus.emit('screen', { screen: 'pause', from: 'play' }); for (let i = 0; i < 300; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(low)
     r.bus.emit('screen', { screen: 'play', from: 'pause' }); for (let i = 0; i < 90; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
-    // The end of the tide comes with its own moment, and only when there was none.
-    r.bus.emit('tide:clear', { tide: 3, slack: 9 }); r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+    // The end of the tide comes first, and must not take the moment from the kill that ended it.
+    r.settings.cinematic = true; r.fx.reset(); r.run(1); r.fx.takeStop(); r.bus.emit('zombie:die', die); r.bus.emit('tide:clear', { tide: 3, slack: 9 }); r.bus.emit('moment', { ...moment, kind: 'last' }); r.fx.frame(STEP, 1); expect(r.fx.takeStop()).toBe(BIG.head)
+  })
+  it('shows the last of a tide from outside, tells the others, and is back in the eyes with a press, a blow, the pause and a new run', async () => {
+    const r = await room(), last = { kind: 'last', at: at(0, 1.5, -7), id: 4, safe: true } as const, frame = (press = false) => { r.fx.film(STEP, press); r.fx.frame(STEP, 1) }
+    const begin = () => { r.settings.cinematic = true; r.fx.reset(); r.run(1); r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.bus.emit('moment', last); for (let i = 0; i < 40; i++) frame(); expect(r.fx.shot).toMatchObject({ kind: 'last', seconds: FILM.seconds }); expect(r.fx.timeScale).toBeCloseTo(MOMENTS.last.to) }
+    begin(); let n = 40, before = r.fx.timeScale; while (r.fx.shot && n < 400) { frame(); n++; if (r.fx.shot) { expect(r.fx.timeScale).toBeGreaterThanOrEqual(before - 1e-9); before = r.fx.timeScale } }
+    expect(n * STEP).toBeGreaterThan(2.5); expect(n * STEP).toBeLessThan(2.8); expect(before).toBeGreaterThan(0.95); expect(r.fx.timeScale).toBe(1)
+    begin(); frame(true); expect(r.fx.shot).toBeNull(); expect(r.fx.timeScale).toBe(1)
+    begin(); r.bus.emit('player:hurt', { amount: 20, from: at(0, 0, 3), health: 60 } as never); expect(r.fx.shot).toBeNull()
+    begin(); r.bus.emit('screen', { screen: 'pause', from: 'play' }); expect(r.fx.shot).toBeNull(); begin(); r.fx.reset(); expect(r.fx.shot).toBeNull(); expect(r.fx.timeScale).toBe(1)
   })
   it('moves what flies between two steps in slow motion', async () => {
     const r = await room(); r.settings.cinematic = true; r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.fx.reset(); r.run(1)

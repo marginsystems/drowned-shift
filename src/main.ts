@@ -163,18 +163,23 @@ function step() {
   input.end()
   if (ending && ctx.now >= ending) { ending = 0; show('over') }
 }
+/** Who draws what the camera sees has it on its way during a shot. The player, the gun, the ear and the screen keep the eyes, and so
+ *  do the steps: they never see that the camera was away. */
+const OUTSIDE = new Set(['world', 'zombies', 'rules', 'stations', 'fx'])
 function frame(dt: number, draw = true) {
+  const fx = ctx.fx as CoreFx, pressed = input.waiting
   if (screen === 'play') {
-    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, input.waiting)
+    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed)
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
-  for (const [name, p] of named) try { p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
+  try { fx.film(dt, pressed) } catch (e) { trouble('fx.film', e) }
+  for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
   if (stale) resize()
   if (unsent && screen !== 'play') sendAll()
   renderer.info.reset()
-  try { ctx.fx.render(dt) } catch (e) { trouble('fx.render', e) }
+  try { fx.away(true); fx.render(dt) } catch (e) { trouble('fx.render', e) } finally { fx.away(false) }
 }
 let last = 0, running = true
 function loop(t: number) {

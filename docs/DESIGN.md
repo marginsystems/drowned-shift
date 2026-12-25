@@ -63,7 +63,7 @@ Rules says when, with the events `combo` and `moment`. What the picture does bel
 - In bullet time the player keeps full control, and looking around stays as smooth as always.
 - The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any press ends it at once. It never goes through a wall: with no free way it stays in the eyes.
 - One moment in 12 s of real time at most.
-- A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without.
+- A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without. One thing is added in a shot: while the camera is away nothing that is pressed, held or turned counts, so nobody walks blind and the press that ends it costs no round.
 - The limit for flashes, three in a second, holds here too.
 - The player has no body, so a shot never looks at where the player stands.
 - `settings.cinematic` turns slow motion and shots off. The short hit stop stays. It starts off where the browser asks for reduced motion.

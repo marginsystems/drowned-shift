@@ -1,11 +1,12 @@
 // The picture and everything in it that answers something: a shot, a hit, a board that breaks, water on the lens.
-// It listens to the bus and asks no other part for anything but world.ray and where the player is.
+// It listens to the bus and asks no other part for anything but world.ray, where the player is, and where the last of a tide fell.
 import * as THREE from 'three'
 import { STEP, type Ctx, type Fx, type HitPart, type Surface, type WeaponId } from '../contract.ts'
 import { createDice } from '../core/random.ts'
 import { createAir } from './air.ts'
 import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
 import { createDebris } from './debris.ts'
+import { createFilm, FILM, FILM_TIME, SEA } from './film.ts'
 import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createMarks } from './marks.ts'
@@ -16,6 +17,10 @@ import { createParticles, GRAIN, type Grain } from './particles.ts'
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
   readonly target: THREE.WebGLRenderTarget
+  /** Before the parts have their frame: whether the camera is away in this picture. pressed: since the last one. */
+  film(dt: number, pressed: boolean): void
+  /** The camera is taken to its place in the shot, for those who draw what it sees, or back into the eyes. */
+  away(on: boolean): void
   /** One point: how bright the eye takes the picture to be, in stops. For checks. */
   seen(): THREE.WebGLRenderTarget
 }
@@ -65,6 +70,8 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
  *  rust red. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
 export const SHOT = { decay: 1.2, flat: 0.3, often: 180, quick: 0.45, slow: 16, small: 0.42 }
 const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
+/** The lamp of a shot from outside: cold, as from the sea. */
+const MOON = new THREE.Color(0xa9c6e6)
 /** Seconds that the picture stands still for the kill that makes a moment: a head shot, or one that is torn apart nearer than `near` metres. */
 export const BIG = { head: 0.1, torn: 0.09, near: 2.5 }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
@@ -85,7 +92,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), killed = { big: 0, at: -9 }
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), film = createFilm(ctx), killed = { big: 0, at: -9 }
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
@@ -167,6 +174,8 @@ export function createFx(ctx: Ctx): CoreFx {
     if (hard || dice.random() < 0.45) { c.copy(way); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(at, c.normalize(), 3.2, hard ? 0.55 : 0.3, gore) }
   }
 
+  /** Back into the eyes, and at full speed again. */
+  const cut = () => { film.back(); if (film.stop()) moments.stop(); fx.shot = null }
   const on = ctx.bus.on
   function listen() {
     on('weapon:fire', e => {
@@ -221,6 +230,7 @@ export function createFx(ctx: Ctx): CoreFx {
     on('door:open', e => { for (let i = 0; i < 3; i++) { a.copy(e.at); a.x += spread(0.8); a.y += rnd(0.1, 2.2); a.z += spread(0.8); burst(3, G.dust, a, up, 0.5, 0.6) } })
     on('crate', e => { if (e.stage === 'lift' || e.stage === 'sunk') burst(10, G.spray, e.at, up, 2, 0.8, 0.6); else if (e.stage === 'roll') { burst(6, G.splinter, e.at, up, 2, 1.2, 1); burst(5, G.brine, e.at, up, 1.6, 1) } })
     on('player:hurt', e => {
+      cut()
       c.copy(e.from).sub(ctx.player.position).setY(0)
       const yaw = ctx.player.yaw, x = c.x * Math.cos(yaw) - c.z * Math.sin(yaw), y = -(c.x * Math.sin(yaw) + c.z * Math.cos(yaw)), n = Math.hypot(x, y) || 1
       const h = hits.reduce((m, v) => v.left < m.left ? v : m)
@@ -232,10 +242,10 @@ export function createFx(ctx: Ctx): CoreFx {
     on('perk', e => { if (e.owned) look.wash.set(1.2, 0.85, 0.35, 0.28) })
     on('tide:start', e => { tide = e.tide })
     // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
-    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) began = ctx.now })
-    on('tide:clear', () => { if (ctx.settings.cinematic) moments.start('last') })
+    // The end of a tide has its own, which rules sends in the same step: `last`.
+    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e) } })
     on('run:over', () => { over = true })
-    on('screen', e => { playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
+    on('screen', e => { cut(); playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
     // to picture. It is gone with the card's memory, and it is ours to make again.
     on('graphics:restored', () => frame.blink())
@@ -250,7 +260,7 @@ export function createFx(ctx: Ctx): CoreFx {
   function place() {
     const id = ctx.world.zoneAt(ctx.player.position)
     if (id !== null && id !== zone) zone = id
-    sea = /slip|dock|sea/i.test(zone) ? 1 : 0; cold = /cold|freez/i.test(zone) ? 1 : 0
+    sea = SEA.test(zone) ? 1 : 0; cold = /cold|freez/i.test(zone) ? 1 : 0
     kind = sea ? 'sea' : cold ? 'cold' : /boil|furnace/i.test(zone) ? 'warm' : 'inside'
   }
 
@@ -258,6 +268,12 @@ export function createFx(ctx: Ctx): CoreFx {
     target: frame.target, seen: frame.seen, timeScale: 1, shot: null,
     hitStop(s) { stop = Math.max(stop, s) },
     takeStop() { const s = stop; stop = 0; return s },
+    film(dt, pressed) {
+      if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
+      if (fx.shot && !film.shot) moments.stop()
+      fx.shot = film.shot
+    },
+    away(on) { if (on) film.put(); else film.back() },
     async init() {
       ctx.scene.add(particles.mesh, marks.mesh, debris.group, air.points, ...lamps)
       ctx.world.light(debris.group)
@@ -265,7 +281,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      moments.reset(); killed.at = -9; began = -8
+      film.back(); film.stop(); fx.shot = null; moments.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -303,6 +319,8 @@ export function createFx(ctx: Ctx): CoreFx {
       particles.time.value = marks.time.value = shown
       debris.frame(alpha)
       for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = (playing ? shown : ctx.now) - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
+      // In a shot nobody fires, and the lamp of the muzzle lights the one who falls.
+      if (film.glow > 0) { const l = lamps[0]!; l.position.copy(film.lamp); l.color.copy(MOON); l.decay = 2; l.intensity = film.glow }
       // What burns on the floor keeps the lamp of the explosion on.
       if (flames > 0) { const l = lamps[1]!, k = Math.min(1, flames) * (13 + 2 * Math.sin(real * 11) * Math.sin(real * 6.7)); if (l.intensity < k) { l.intensity = k; l.position.copy(flame).y += 0.45 } }
 
@@ -317,11 +335,12 @@ export function createFx(ctx: Ctx): CoreFx {
 
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))
-      look.low = low
+      look.rush = film.rush; look.focus = film.focus; look.lift = film.dark ? film.focus : 0
+      look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
       look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w))
-      hits.forEach((h, i) => { h.left = Math.max(0, h.left - dt * 1.15); look.hits[i]!.set(h.x, h.y, Math.min(1, h.left * 1.3)) })
+      hits.forEach((h, i) => { h.left = Math.max(0, h.left - dt * 1.15); look.hits[i]!.set(h.x, h.y, fx.shot ? 0 : Math.min(1, h.left * 1.3)) })
       lens(playing ? dt : 0)
 
       air.uniforms.time.value = t; ctx.camera.getWorldPosition(air.uniforms.eye.value)
