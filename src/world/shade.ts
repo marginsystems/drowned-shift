@@ -116,6 +116,20 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
   m.needsUpdate = true
 }
 
+/** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). cannery.py writes both from 0 to 2 and build.py stores the half of every tint, so here 1 is all of it. */
+export function glassMaterial(shared: Shared): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0x35424a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), edge = { value: new THREE.Color(0x9fb4c6) }
+  m.onBeforeCompile = s => {
+    s.uniforms.wEdge = edge
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec2 vGlass;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGlass = vec2(aTint.r, min(1.0, aTint.g * 1.7));')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGlass; uniform vec3 wEdge;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.a = mix(mix(diffuseColor.a, 0.72, vGlass.y), 0.85, vGlass.x);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * (1.0 - 0.9 * vGlass.y) + wEdge * vGlass.x;\n#include <opaque_fragment>')
+  }
+  lightMaterial(m, shared)
+  return m
+}
+
 /** The building: layers of an array texture, light from the map or from the vertices, water, frost and dirt. */
 export function buildingMaterial(own: Shared, shared: Shared, high: () => boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 })

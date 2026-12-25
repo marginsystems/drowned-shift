@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SOLIDS, SIGNS, SLIP, WATER, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SOLIDS, SIGNS, SLIP, WATER, WINDOW, WINDOWS, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
 import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
 import { createSight, slice, type Part } from '../../src/world/sight.ts'
@@ -310,6 +310,17 @@ describe('what is drawn', () => {
       }
     }
     expect(wrong).toEqual([])
+  })
+  it('has splinters of glass in the frame of every low window, with a bright rim and dirt, and clear panes in the high ones', () => {
+    const glass = info.meshes.filter(m => m.name === 'glass') as ((typeof info.meshes)[number] & { t: number })[]; expect(glass.length).toBe(1)
+    const m = glass[0]!, p = positions(m), tint = new Uint8Array(data, 4 + head + m.t, m.vertices * 4), low = new Map(WINDOWS.filter(w => !w.open).map(w => [w.id, { n: 0, rim: 0, dirt: 0 }])); let high = 0
+    for (let i = 0; i < m.vertices; i++) {
+      const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!], rim = tint[i * 4]!, dirt = tint[i * 4 + 1]!; if (y > 2.6) { high++; if (rim || dirt) expect.fail(`a high pane has a rim or dirt at ${[x, y, z]}`); continue }
+      const w = WINDOWS.find(w => !w.open && Math.hypot(w.at[0] - x, w.at[2] - z) < 1.2), where = `${[x, y, z].map(v => v.toFixed(2))}`; if (!w) expect.fail(`a splinter outside a window at ${where}`)
+      const along = w.yaw % Math.PI ? z - w.at[2] : x - w.at[0]; expect(Math.abs(along), where).toBeLessThan(WINDOW.width / 2 + 0.02); expect(y, where).toBeGreaterThan(WINDOW.sill - 0.02); expect(y, where).toBeLessThan(WINDOW.top + 0.02)
+      const q = low.get(w.id)!; q.n++; q.rim = Math.max(q.rim, rim); q.dirt = Math.max(q.dirt, dirt)
+    }
+    expect(high).toBeGreaterThan(100); for (const [id, q] of low) { expect(q.n, id).toBeGreaterThan(60); expect(q.rim, id).toBeGreaterThan(100); expect(q.dirt, id).toBeGreaterThan(200) }
   })
   it('has a light probe within reach of every place', () => {
     for (const s of stands()) {

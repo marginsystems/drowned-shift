@@ -11,7 +11,7 @@ import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
-import { buildingMaterial, grain, lightMaterial, type Shared } from './shade.ts'
+import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
 
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
@@ -137,7 +137,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     const home = door ? DOORS.find(d => d.id === door)!.zone : kind
     const zone = ZONES.find(z => z.id === home)
     let mat: THREE.Material
-    if (kind === 'glass') mat = new THREE.MeshStandardMaterial({ color: 0x35424a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), lightMaterial(mat, shared)
+    if (kind === 'glass') mat = glassMaterial(shared)
     else {
       const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
       const set = m.props ? props : surfaces, wLamp = { value: 1 }
@@ -152,7 +152,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     }
     const mesh = new THREE.Mesh(g, mat); mesh.name = m.name + (m.props ? ' scans' : '')
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = !!door
-    if (kind === 'glass') mesh.renderOrder = 2
+    if (kind === 'glass') mesh.renderOrder = 2.55 // after the mist, which hangs outside
     if (kind === 'outside' || kind === 'above' || zone && !door) {
       const other = new THREE.BufferGeometry(), turned = list.slice(), p = g.getAttribute('position').array
       for (const k in g.attributes) other.setAttribute(k, g.attributes[k]!)
