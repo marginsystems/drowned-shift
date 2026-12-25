@@ -48,7 +48,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   const down = { keys: new Set<string>(), mouse: new Set<Action>(), pad: new Set<Action>(), touch: new Set<Action>() }
   const fresh = new Set<Action>(), thumb = { x: 0, y: 0 }, left = { x: 0, y: 0 }, was: boolean[] = []
   const quit = new AbortController(), listen = { signal: quit.signal }
-  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true
+  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true, asking = false, silent = false
   let again: ReturnType<typeof setTimeout> | undefined
 
   const press = (a: Action) => { if (a === 'pause') onPause(); else if (input.active) fresh.add(a) }
@@ -83,10 +83,16 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     end() { fresh.clear() },
     clear() { down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
     lock() {
-      if (input.device !== 'mouse' || input.bot || isLocked()) return
+      // One question at a time: with two on the way the browser lets go of the mouse in between.
+      if (input.device !== 'mouse' || input.bot || isLocked() || asking) return
       // Raw counts where the system offers them: no acceleration, the same turn for the same hand every time.
       const ask = () => (canvas.requestPointerLock as (o?: object) => Promise<void> | undefined).call(canvas, raw ? { unadjustedMovement: true } : undefined)
-      try { ask()?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; ask()?.catch(() => {}) } }) } catch { refused++ }
+      asking = true
+      try {
+        const answer = ask()
+        silent = !answer // older browsers give no promise: there the events below are the answer
+        answer?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; return ask() } }).catch(() => {}).finally(() => { asking = false })
+      } catch { refused++; asking = false }
     },
     unlock() { if (isLocked()) document.exitPointerLock() },
     get locked() { return isLocked() },
@@ -153,9 +159,15 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   }, { passive: true, ...listen })
   addEventListener('contextmenu', e => { if (input.active) e.preventDefault() }, listen)
   addEventListener('blur', () => input.clear(), listen)
-  document.addEventListener('pointerlockchange', () => { if (isLocked()) { refused = 0; skip = true } else { down.mouse.clear(); onLost() } }, listen)
+  document.addEventListener('pointerlockchange', () => {
+    if (silent) asking = false
+    if (!isLocked()) { down.mouse.clear(); if (!asking) onLost(); return }
+    refused = 0; skip = true
+    if (!input.active) input.unlock() // the game was paused before the browser said yes: a menu needs the cursor
+  }, listen)
   // Right after Escape the browser refuses for about a second, so one refusal says nothing yet.
   document.addEventListener('pointerlockerror', () => {
+    if (silent) asking = false
     refused++; clearTimeout(again)
     again = setTimeout(() => { if (input.active) input.lock() }, 1300)
   }, listen)
