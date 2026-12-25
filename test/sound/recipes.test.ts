@@ -34,6 +34,27 @@ describe('told apart with closed eyes', () => {
     const ids = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'], at = ids.map(id => [Math.log2(mean(`body.${id}`, centre)), Math.log2(mean(`crack.${id}`, centre)), Math.log2(mean(`body.${id}`, b => b.channels[0].length / b.rate))])
     for (let i = 0; i < ids.length; i++) for (let k = 0; k < i; k++) expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${ids[i]} and ${ids[k]}`).toBeGreaterThan(.3)
   })
+  // The whole shot as it is played, all layers at their level. Pump and lever are worked by hand, later.
+  const APART = .9, RATE = 48000, d = new Dsp(RATE, () => 0), sum = (x: Float32Array) => { let s = 0; for (const v of x) s += v * v; return s }, dB = (v: number) => 10 * Math.log10(v)
+  const shot = (id: string, k: number) => { const x = new Float32Array(RATE * 1.8); for (const l of id === 'pump' || id === 'lever' ? ['crack', 'body', 'thump'] : ['crack', 'body', 'thump', 'action']) { const list = of(`${l}.${id}`), b = list[k % list.length]; b.channels[0].forEach((v, i) => { x[i] += v * b.gain }) } return weigh(x, RATE) }
+  const below = (x: Float32Array, hz: number) => dB(sum(d.low(d.low(new Float32Array(x), hz), hz)) / sum(x)), above = (x: Float32Array, hz: number) => dB(sum(d.high(d.high(new Float32Array(x), hz), hz)) / sum(x))
+  it('a shot has weight, the heavy guns most of all', () => {
+    const low = Object.fromEntries(GUN_IDS.map(id => [id, [0, 1, 2].reduce((s, k) => s + below(shot(id, k), 200) / 3, 0)])); console.info('under 200 Hz: ' + GUN_IDS.map(id => `${id} ${low[id].toFixed(1)} dB`).join(', '))
+    // The submachine gun is light on purpose: seventy milliseconds apart, a low layer would cover the feet of the drowned.
+    for (const id of GUN_IDS) expect(low[id], id).toBeGreaterThan(id === 'smg' ? -14 : -10); for (const id of ['pump', 'lever', 'lmg']) expect(low[id], id).toBeGreaterThan(-5.5); expect(low.smg).toBeLessThan(low.lmg - 3); expect(low.sidearm).toBeLessThan(low.pump - 3)
+  })
+  it('the eight whole shots are apart in weight, brightness, length and bite', () => {
+    const at = GUN_IDS.map(id => [0, 1, 2].map(k => { const x = shot(id, k), all = sum(x); let part = 0, n = 0; while (part < .9 * all) part += x[n++] ** 2; return [below(x, 200) / 3, above(x, 2000) / 3, Math.log2(n), dB(sum(x.slice(0, RATE * .01)) / all) / 3] }).reduce((a, b) => a.map((v, i) => v + b[i] / 3), [0, 0, 0, 0]))
+    const pairs = at.flatMap((a, i) => at.slice(0, i).map((b, k): [string, number] => [`${GUN_IDS[i]} and ${GUN_IDS[k]}`, Math.hypot(...a.map((v, n) => v - b[n]))])).sort((a, b) => a[1] - b[1]); console.info(pairs.slice(0, 4).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', '))
+    for (const [name, far] of pairs) expect(far, name).toBeGreaterThan(APART)
+  })
+  it('two whole shots of one gun are not copies', () => {
+    for (const id of GUN_IDS) { const list = [0, 1, 2, 3].map(k => shot(id, k)); for (let i = 0; i < 4; i++) for (let k = 0; k < i; k++) { let ab = 0; list[i].forEach((v, n) => { ab += v * list[k][n] }); expect(ab / Math.sqrt(sum(list[i]) * sum(list[k])), `${id} ${k} and ${i}`).toBeLessThan(.6) } }
+  })
+  it('the action is heard after the shot, and is made of other steel in each gun', () => {
+    for (const id of ['sidearm', 'carbine', 'smg', 'lmg', 'harpoon']) for (const b of of(`action.${id}`)) { const x = b.channels[0], all = sum(x); let part = 0, n = 0; while (part < .05 * all) part += x[n++] ** 2; expect(n / b.rate, b.name).toBeGreaterThan(.02) }
+    const list = ['sidearm', 'carbine', 'smg', 'lmg', 'harpoon'].map(id => Math.log2(mean(`action.${id}`, centre))); for (let i = 0; i < list.length; i++) for (let k = 0; k < i; k++) expect(Math.abs(list[i] - list[k]), `${i} and ${k}`).toBeGreaterThan(.05)
+  })
   it('a kill is felt below 130 Hz, bone is heard above 1800 Hz, and flesh is neither', () => {
     const part = (b: Baked, side: 'low' | 'high', hz: number) => { const d = new Dsp(b.rate, () => 0), sum = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0), x = b.channels[0].slice(); return sum(d[side](d[side](x.slice(), hz), hz)) / sum(x) }
     const low = (n: string) => mean(n, b => part(b, 'low', 130)), high = (n: string) => mean(n, b => part(b, 'high', 1800)); console.info(['kill', 'flesh', 'head'].map(n => `${n}: ${low(n).toFixed(3)} low, ${high(n).toFixed(3)} high`).join('; '))

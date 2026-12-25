@@ -33,7 +33,7 @@ const BASE = { n: 1, max: 4, gap: 0, bend: .05, vary: 1.2, near: 2, fall: 1, roo
 const cues: Record<string, Cue> = {}
 const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: Partial<Cue> = {}) => { cues[name] = { ...BASE, make, bus, level, ...more } }
 
-const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -15, -20], pump: [-11.5, -9.5, -14], carbine: [-12.5, -12, -17], smg: [-17, -17, -25], lever: [-12, -11.5, -15.5], lmg: [-13, -11.5, -16], harpoon: [-20, -16, -20], flare: [-19, -15, -19] }
+const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -16.5, -19], pump: [-14, -11, -10], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
 export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
 export const GAITS = ['walk', 'run', 'sprint', 'crawl'] as const
 export const STAGES = ['start', 'out', 'in', 'rack', 'done'] as const
@@ -43,8 +43,8 @@ for (const id of guns.GUN_IDS) {
   const [c, b, t] = SHOT[id]
   cue(`crack.${id}`, 'gun', c, d => guns.crack(d, id), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
   cue(`body.${id}`, 'gun', b, d => guns.body(d, id), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
-  cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 3, max: 4, bend: .07, vary: 1.5, room: .1 })
-  cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -21 : -25, d => guns.action(d, id), { n: 3, max: 4, bend: .04, room: .2 })
+  cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
+  cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, d => guns.action(d, id), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
 cue('flesh', 'mark', -19, d => hits.flesh(d), { n: 6, max: 4, gap: .012, bend: .1, room: .12, near: 6 })
