@@ -96,7 +96,7 @@
 /* A small window: health gives way to the prompt, and the panel under the gauge is wide and low. */
 @media(max-width:900px){.tin{--one:2.4em}.prompt{font-size:1em;width:max-content;max-width:calc(100vw - 2*(var(--left) + 12em));white-space:normal}.prompt .what{line-height:1.2}.prompt :is(.price,em){white-space:nowrap}}@media(max-height:560px){.special{width:max-content;max-width:17em}}
 /* A narrow one with a mouse: whatever is said stands above health and gun, not between them. */
-@media(max-width:600px){.hud:not(.thumbs) :is(.prompt,.help){bottom:calc(var(--bottom) + 9.5em);max-width:calc(100vw - 2*var(--left))}.hud:not(.thumbs) .help{width:max-content}.hud:not(.thumbs) .combo{bottom:calc(var(--bottom) + 14.5em)}}
+@media(max-width:600px){.hud:not(.thumbs) :is(.prompt,.help){bottom:calc(var(--bottom) + 9.5em);max-width:calc(100vw - 2*var(--left))}.hud:not(.thumbs) .combo{bottom:calc(var(--bottom) + 16.5em)}}
 
 /* A combo: water rises over a brass tag. The number is stamped in and stays dark, over and under water, so that one look is enough. */
 .combo{--time:1;--grow:1;--kick:1;position:absolute;right:var(--right);bottom:calc(var(--bottom) + 8.6em);width:4.4em;display:grid;justify-items:center;gap:.3em;white-space:nowrap;opacity:0;transform:translateY(.7em) scale(calc(var(--grow)*var(--kick)));transform-origin:100% 100%;transition:opacity .3s}.combo.on{opacity:1;transform:scale(calc(var(--grow)*var(--kick)));transition-duration:.1s}
@@ -127,7 +127,7 @@
 @keyframes ebb{from{transform:translateY(46%)}}@keyframes keep{from{transform:translateY(-46%)}}
 .more{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:0 .6em;font-size:1.3em}.more b{font:400 1.2em/1.1 Crate,serif;color:var(--foam)}.more b:empty{display:none}
 
-.help{position:absolute;left:50%;bottom:5.5%;transform:translate(-50%,.5em);max-width:min(40em,86vw);padding:.5em .95em;border-radius:.3em;background:#071013c7;font-size:1.12em;line-height:1.7;text-align:center;opacity:0;transition:opacity .3s,transform .3s}.help.on{opacity:1;transform:translate(-50%,0)}
+.help{position:absolute;left:50%;bottom:5.5%;transform:translate(-50%,.5em);width:max-content;max-width:min(34em,100vw - 2*(var(--left) + 9.6em));padding:.5em .95em;border-radius:.3em;background:#071013c7;font-size:1.12em;line-height:1.7;text-align:center;opacity:0;transition:opacity .3s,transform .3s}.help.on{opacity:1;transform:translate(-50%,0)}
 .help kbd{height:1.5em;min-width:1.5em;margin:0 .18em;vertical-align:.02em;font-size:.95em}.help.done{color:var(--foam)}
 
 /* ------------------------------------------------------------ two thumbs */
@@ -159,7 +159,7 @@
   .thumbs .gun{top:calc(max(10px,env(safe-area-inset-top)) + 50px);right:var(--right)}.thumbs .staff{top:calc(max(10px,env(safe-area-inset-top)) + 86px)}.thumbs .staff.slack .float span{display:none}
   .thumbs .finds{top:calc(max(10px,env(safe-area-inset-top)) + 112px);left:auto;right:var(--right);transform:none}.thumbs .slot{display:none}
   .thumbs .combo{left:var(--left);right:auto;top:calc(max(10px,env(safe-area-inset-top)) + 218px);transform-origin:0 0}
-  .thumbs :is(.help,.news){top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 6em);right:var(--right);max-width:none;transform:none}.thumbs .news.on~.help{opacity:0}
+  .thumbs :is(.help,.news){width:auto;top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 6em);right:var(--right);max-width:none;transform:none}.thumbs .news.on~.help{opacity:0}
   .thumbs .call{--call:min(12vw,4.4vh);top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 5.4em);right:var(--right);transform:none;white-space:normal}.thumbs .more{font-size:1em}.thumbs .call .word span+span{display:block}.thumbs .call .word span+span:empty{display:none}
   .thumbs .prompt{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 200*var(--t));max-width:calc(100vw - 24px)}
 }
