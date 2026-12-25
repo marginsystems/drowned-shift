@@ -169,6 +169,12 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(pointer:coarse){.menus button{min-height:44px;min-width:44px}}
 @media(pointer:coarse) and (orientation:portrait){:is([data-page=menu],[data-page=pause])>.turn{display:flex}}
 .record{margin:1.2em 0 0;color:var(--dim);font-size:1.05em}
+/* Who built it: in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it stands beside the last button. */
+.page.menu{bottom:0}
+.maker{position:absolute;right:calc(max(16px,env(safe-area-inset-right)) - var(--pad));bottom:max(8px,env(safe-area-inset-bottom));padding:.6em .5em;color:var(--dim);font-size:1.05em;text-decoration:none;transition:color .15s}
+@media(hover:hover){.maker:hover{color:var(--bone);text-decoration:underline;text-underline-offset:.2em}}.maker:focus-visible{color:var(--bone);outline:3px solid var(--brass);outline-offset:-1px;border-radius:.25em}
+@media(max-width:440px){.menu .acts{position:relative}.maker{bottom:0}}@media(max-width:440px) and (pointer:coarse){.maker{bottom:.38em}}
+@media(max-height:220px),(max-width:343px) and (max-height:480px){.maker{display:none}}
 .owned{position:absolute;left:min(24em,46vw);top:.4em;margin:0;padding:0;list-style:none;display:grid;gap:.5em}.owned li{display:grid}.owned span{color:var(--dim)}
 
 .page.pause{top:calc(var(--rest) + .72*var(--big))}

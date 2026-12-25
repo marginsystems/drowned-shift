@@ -47,8 +47,12 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const setPercent = writer(percent), setWhat = writer(what), warms = toggler(loading, 'warming'); let done = 0
 
   // Menu
-  const record = el('p', 'record')
-  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits'))), record)
+  const record = el('p', 'record'), maker = el('a', 'maker', 'Built by ', el('b', '', 'Mergestorm'))
+  maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by'; maker.target = '_blank'; maker.rel = 'noopener'
+  // The arcade's frame may open no tab. The page around it may, and OWA.open says true when it has passed the address on. Without it, or after a no, the link opens itself.
+  // The link lets go of the focus, so that whoever comes back stands on the main button again.
+  maker.addEventListener('click', e => { maker.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(maker.href)) e.preventDefault() })
+  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')), maker), record)
 
   // Pause
   const owned = el('ul', 'owned')

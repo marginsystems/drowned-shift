@@ -79,4 +79,6 @@ Then open <http://localhost:5210>.
 
 Made by [Margin Systems](https://github.com/marginsystems), and written by AI agents that worked on it at the same time. Every change is reviewed and landed by [Mergestorm](https://mergestorm.ai/), a cloud software factory for AI agents.
 
+The menu says "Built by Mergestorm". If you make a game of your own out of this one, please keep that line and put your name beside it. The licence does not ask for it, we do.
+
 The code is [MIT](LICENSE). Every file that was not made for this game is listed in [ASSETS.md](ASSETS.md) with its author and licence, and each of them may be passed on. The walks and runs of the drowned come from [100STYLE](https://doi.org/10.5281/zenodo.8127870) by Ian Mason, Sebastian Starke and Taku Komura ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut to loops and fitted to our skeleton. The bodies come from the [MakeHuman](https://static.makehumancommunity.org/) community, more motion from [Mesh2Motion](https://mesh2motion.org/) and [Quaternius](https://quaternius.com/), and the surfaces, scanned things and the sky from [Poly Haven](https://polyhaven.com/), all CC0. The fonts of the interface are under the SIL Open Font License; the texts lie [beside them](public/ui/fonts).

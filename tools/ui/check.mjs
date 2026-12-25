@@ -109,6 +109,37 @@ const steps = [
     await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'); same('started', await page.evaluate(() => [document.body.dataset.screen, document.querySelector('.menus').dataset.page]), ['play', 'none'])
     await page.close()
   },
+  async function maker() {
+    // Who built the game stands in the menu: inside the window and on nothing else. Where the buttons leave no room for it, it is not there at all.
+    const sizes = [[1440, 900], [1280, 720], [960, 600], [800, 600], [640, 480], [700, 700], [844, 390], [667, 375], [480, 270], [366, 229], [390, 844], [360, 640], [375, 553], [320, 568], [320, 454], [320, 200]]
+    const one = async ([width, height]) => {
+      const phone = width < 640 || height < 480, page = await open('menu', { viewport: { width, height }, hasTouch: phone, isMobile: phone }); await page.waitForTimeout(1500)
+      same(`the maker at ${width} by ${height}`, await page.evaluate(() => {
+        const line = document.querySelector('.maker'), seen = n => n.checkVisibility({ visibilityProperty: true, opacityProperty: true }), wrong = [], range = document.createRange(), texts = document.createTreeWalker(document.querySelector('.menus'), NodeFilter.SHOW_TEXT)
+        if (!seen(line)) return 'hidden'
+        const r = line.getBoundingClientRect(), on = (q, what) => { if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0) wrong.push('lies on ' + what) }
+        if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) wrong.push('leaves the window')
+        for (let t; (t = texts.nextNode());) if (t.data.trim() && !line.contains(t) && seen(t.parentElement)) { range.selectNodeContents(t); on(range.getBoundingClientRect(), t.data) }
+        for (const b of document.querySelectorAll('.menus button')) if (seen(b)) on(b.getBoundingClientRect(), 'the button ' + (b.textContent || b.className))
+        return wrong
+      }), height < 220 || (width < 344 && height <= 480) ? 'hidden' : []); await page.close()
+    }
+    await Promise.all([0, 1, 2].map(async () => { for (let next; (next = sizes.shift());) await one(next) }))
+    // A link that starts nothing. In the arcade its script opens it, anywhere else the browser does.
+    const page = await open('menu'), link = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by', now = () => page.evaluate(() => [window.asked?.splice(0), document.body.dataset.screen, document.querySelector('.menus').dataset.page]), tabs = []
+    await page.context().route('https://mergestorm.ai/**', r => r.fulfill({ contentType: 'text/html', body: '' })); page.context().on('page', p => { tabs.push(p) })
+    await page.evaluate(() => { window.asked = []; window.OWA = { open: url => window.asked.push(url) > 0 } })
+    await page.click('.maker'); same('a click on the maker', await now(), [[link], 'menu', 'menu']); await page.focus('.maker'); await page.keyboard.press('Enter'); same('Enter on the maker', await now(), [[link], 'menu', 'menu']); same('tabs in the arcade', tabs.length, 0)
+    await page.evaluate(() => { window.OWA = undefined }); const [tab] = await Promise.all([page.waitForEvent('popup', { timeout: 8000 }), page.click('.maker')]); await tab.waitForURL(link, { timeout: 8000 }); same('and without the arcade', [tabs.length, (await now())[1]], [1, 'menu']); await tab.close()
+    // Back in the game the main button has the focus, and the keys walk through the buttons only.
+    await page.bringToFront(); await page.evaluate(() => { window.dispatchEvent(new Event('focus')) }); const at = () => page.evaluate(() => document.activeElement.textContent)
+    same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Credits')
+    for (const screen of ['loading', 'play', 'pause', 'over', 'settings']) same('the maker in ' + screen, await page.evaluate(screen => {
+      const { fake } = window, line = document.querySelector('.maker'); if (screen === 'settings') { fake.show('menu'); [...document.querySelectorAll('.page.menu button')].find(b => b.textContent === 'Settings').click() } else fake.show(screen)
+      return new Promise(r => setTimeout(() => r([line.checkVisibility({ visibilityProperty: true }), !!line.closest('[inert]')]), 500))
+    }, screen), [false, true])
+    await page.close()
+  },
   async function still() {
     // Somebody who asked their computer for less motion gets water that stands still.
     for (const screen of ['menu', 'play', 'over']) {
