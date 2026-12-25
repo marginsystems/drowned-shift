@@ -19,8 +19,16 @@
 #ui kbd{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .45em;border-radius:.22em;border:1px solid #e9e6d880;border-bottom-width:3px;background:#071013b3;font:700 1em/1 Form,sans-serif;color:var(--bone)}
 
 /* ------------------------------------------------------------ HUD */
-.hud{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .25s;text-shadow:0 0 2px #000,0 1px 2px #000,0 0 .3em #000c,0 0 .7em #000b;pointer-events:none}
+.hud{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .16s;text-shadow:0 0 2px #000,0 1px 2px #000,0 0 .3em #000c,0 0 .7em #000b;pointer-events:none}
 [data-screen=play] .hud{opacity:1}[data-screen=play] .hud.gone{opacity:0;transition-duration:1.2s}
+
+/* A shot: the camera is somewhere else, so nothing of this is to be seen. The thumbs still end it. */
+.film{position:fixed;inset:0;overflow:hidden;pointer-events:none;visibility:hidden;transition:visibility 0s .16s}[data-screen=play].away .film{visibility:visible;transition:none}
+.film i{position:absolute;left:0;right:0;top:0;height:9vh;background:#000;transform:translateY(-101%);transition:transform .16s ease-in}.film i+i{top:auto;bottom:0;transform:translateY(101%)}[data-screen=play].away .film i{transform:none;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+.film span{position:absolute;right:var(--right);top:50%;transform:translateY(-50%);font-style:normal;color:var(--dim)}
+#ui.away :is(.hud,.touch){opacity:0;transition:opacity .25s}
+/* Bullet time: health, ammunition, the aim and what to do now stay as they are. */
+:is(.purse,.tins,.finds,.other){transition:opacity .2s}#ui.slow :is(.staff,.purse,.tins,.finds,.other,.slot,.help.on){opacity:.25}
 
 .cross,.mark,.arc{position:absolute;left:50%;top:50%;width:0;height:0}
 .cross{--r:10px}
@@ -118,7 +126,7 @@
 /* ------------------------------------------------------------ two thumbs */
 /* --t is a length, and --x, --y and --w are numbers: not every browser can divide a length by a length. */
 .touch,.thumbs{--t:clamp(.86px,100vh/440,1.3px);--safe:max(20px,env(safe-area-inset-right))}
-.touch{position:fixed;inset:0;display:none;touch-action:none}
+.touch{position:fixed;inset:0;display:none;touch-action:none;transition:opacity .16s}
 [data-screen=play] .touch.on{display:block}
 .half{position:absolute;top:0;bottom:0;pointer-events:auto;touch-action:none}.half.left{left:0;width:44%}.half.right{left:44%;right:0}
 .stick{position:absolute;left:calc(max(24px,env(safe-area-inset-left)) + 52px);top:auto;bottom:calc(76px - 52px);width:0;height:0}
@@ -157,7 +165,7 @@
 .card .row i{font:700 1.12em/1 Ribbon,monospace;color:var(--violet);transform:rotate(-1.4deg) translateY(.06em);mix-blend-mode:multiply}.card .row i+i{transform:rotate(1.1deg) translateY(-.02em)}
 .card .row em{font-style:normal;justify-content:flex-end}.card :is(.cols span:last-child){text-align:right;padding-right:.3em}.card .cols span{padding-left:.3em}
 .stamp{position:absolute;left:0;right:0;top:calc(4.3em + 1.7em*(var(--n,0) + .5));display:none;justify-content:center;color:#b0301b;mix-blend-mode:multiply}.stamp span{padding:.12em .45em .2em;border:.13em solid;border-radius:.2em;font:400 2.1em/1 Tin,sans-serif;rotate:-7deg;opacity:.82}.card.lost .stamp{display:flex}
-.slot{position:absolute;right:var(--right);top:max(4.6em,12vh);transform:translateX(calc(100% + 130px + env(safe-area-inset-right))) rotate(4deg);transition:transform .45s cubic-bezier(.3,.9,.3,1);filter:brightness(.72) drop-shadow(0 .3em .8em #000b)}
+.slot{position:absolute;right:var(--right);top:max(4.6em,12vh);transform:translateX(calc(100% + 130px + env(safe-area-inset-right))) rotate(4deg);transition:transform .45s cubic-bezier(.3,.9,.3,1),opacity .2s;filter:brightness(.72) drop-shadow(0 .3em .8em #000b)}
 .slot.on{transform:rotate(.6deg)}.slot .card{font-size:.92em}
 .slot.on .row.last i:not(:empty){animation:punch .2s .32s both cubic-bezier(.2,1.6,.4,1)}
 @keyframes punch{from{opacity:0;scale:1.7}to{opacity:1;scale:1}}
@@ -228,13 +236,13 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @keyframes slam{from{opacity:0;scale:1.8}to{opacity:.82;scale:1}}
 
 .page.sub{top:7vh;bottom:0;padding:2.4em 0 1.8em;display:grid;grid-template-rows:auto minmax(0,max-content) auto;align-content:start;gap:1.1em}.sub h2{font:400 2.7em/1 Tin,sans-serif;margin:0}.scroll{overflow:auto;padding:0 .8em 0 0;scrollbar-width:thin;scrollbar-color:#e9e6d850 #0000;pointer-events:auto}.scroll.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002);mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002)}
-.settings{display:grid;max-width:38em}.line{display:grid;grid-template-columns:11em 1fr 4em;align-items:center;gap:1.2em;min-height:2.6em;border-bottom:1px solid #e9e6d81f;font-size:1.08em}.line output{text-align:right;font-weight:700}
+.settings{display:grid;max-width:38em}.line{display:grid;grid-template-columns:11em 1fr 4em;align-items:center;gap:0 1.2em;min-height:2.6em;border-bottom:1px solid #e9e6d81f;font-size:1.08em}.line output{text-align:right;font-weight:700}.line:has(small){grid-template-rows:2.4em auto}.line small{grid-column:1/-1;margin:0 0 .6em;font-size:.9em;color:var(--dim)}
 .line input[type=range]{--at:50%;appearance:none;-webkit-appearance:none;width:100%;height:1.5em;margin:0;background:linear-gradient(90deg,var(--bone) var(--at),#e9e6d840 0) 0 50%/100% 3px no-repeat;border-radius:.2em;cursor:pointer}
 .line input::-webkit-slider-thumb{-webkit-appearance:none;width:1.15em;height:1.15em;border-radius:50%;border:0;background:radial-gradient(circle,#071013 0 18%,var(--brass) 21%)}.line input::-moz-range-thumb{width:1.15em;height:1.15em;border-radius:50%;border:0;background:radial-gradient(circle,#071013 0 18%,var(--brass) 21%)}
 .line input[type=checkbox]{appearance:none;-webkit-appearance:none;width:2.7em;height:1.45em;margin:0;border-radius:.8em;border:2px solid #e9e6d899;background:radial-gradient(circle at .52em 50%,var(--bone) 0 .36em,#0000 .41em);cursor:pointer}.line input[type=checkbox]:checked{border-color:var(--brass);background:radial-gradient(circle at calc(100% - .52em) 50%,#071013 0 .36em,#0000 .41em),var(--brass)}
 .choice{display:flex;gap:.35em;grid-column:2/4}.choice input{position:absolute;opacity:0;pointer-events:none}.choice span{display:block;padding:.3em .8em .35em;border-radius:.25em;border:1.5px solid #e9e6d859;cursor:pointer}.choice input:checked+span{background:var(--bone);border-color:var(--bone);color:var(--ink);font-weight:700}
 .keys .choice input:focus+span{outline:3px solid var(--brass);outline-offset:3px}
-@media(max-width:400px){.line{grid-template-columns:8.6em 1fr 3em;gap:.8em}.choice{gap:.25em}.choice span{padding:.3em .55em .35em}}
+@media(max-width:400px){.line{grid-template-columns:8.6em 1fr 3em;gap:0 .8em}.choice{gap:.25em}.choice span{padding:.3em .55em .35em}}
 .credits{margin:0;max-width:46em;font-size:1.05em;line-height:1.45}.credits dt{color:var(--dim)}.credits dd{margin:0 0 .75em;overflow-wrap:anywhere}
 .sub table{border-collapse:collapse;font-size:1.05em}.sub :is(th,td){padding:.34em 2.4em .34em 0;text-align:left;border-bottom:1px solid #e9e6d81f}.sub thead th{color:var(--dim);font-weight:500}.sub tbody th{font-weight:500}.sub td{font-weight:700}
 .sub .glass,[data-device=touch] .sub :is(.desk-keys,.pad-keys){display:none}[data-device=touch] .sub .glass{display:table-cell}[data-device=touch] .sub thead{display:none}
@@ -256,4 +264,4 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto;left:max(var(--pad),56px)}[data-page=menu]>.flashes span{display:none}}
 @media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}
 @media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
-@media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip{transition-duration:.01s!important}}
+@media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip,.film i{transition-duration:.01s!important}}

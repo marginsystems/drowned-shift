@@ -1,5 +1,7 @@
 // The interface: what is on the screen besides the world. model.ts knows what is true, hud.ts and menus.ts draw it.
 import type { Ctx, Screen, Ui } from '../contract.ts'
+import { toggler } from './dom.ts'
+import { createFilm } from './film.ts'
 import { createHud } from './hud.ts'
 import { createMenus } from './menus.ts'
 import { createModel } from './model.ts'
@@ -20,14 +22,20 @@ export function createUi(ctx: Ctx): Ui {
     reset() { model.clear(); teacher.clear() },
     step() {},
     frame(dt) {
-      if (screen === 'play') { model.update(dt); teacher.update(dt); hud.draw(dt); touch.frame() }
+      if (screen === 'play') {
+        model.update(dt); away(model.hud.away); slow(model.hud.slow)
+        // Nobody learns anything from a shot.
+        if (model.hud.away) film.frame(); else teacher.update(dt)
+        hud.draw(dt); touch.frame()
+      }
       menus.frame(dt)
     },
     setProgress(done, label) { menus.progress(done, label) },
     show(next) { if (next !== 'play') touch.letGo(); screen = next; host.dataset.screen = next; menus.show(next) },
   }
+  const away = toggler(host, 'away'), slow = toggler(host, 'slow'), film = createFilm(ctx)
   const hud = createHud(ctx, model, teacher), menus = createMenus(ctx, model, ui, () => teacher.forget()), touch = createTouch(ctx, () => screen === 'play')
   host.dataset.screen = 'loading'
-  host.append(touch.root, hud.root, menus.root)
+  host.append(touch.root, hud.root, film.root, menus.root)
   return ui
 }

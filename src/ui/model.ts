@@ -48,6 +48,10 @@ export function createModel(ctx: Ctx) {
     special: '', specialMore: '',
     /** The run is lost, and the simulation goes on for a moment. */
     over: false,
+    /** The camera is away from the player's eyes, so nothing of this is to be seen, and nothing runs out meanwhile. */
+    away: false,
+    /** Bullet time: what does not matter now steps back. */
+    slow: false,
     spread: 0, aiming: 0,
     prompt: null as Prompt | null, broke: false, short: 0,
     /** Not possible now, and not because of the price. */
@@ -181,18 +185,22 @@ export function createModel(ctx: Ctx) {
     const special = rules.special ? SPECIALS[rules.special] : undefined, habit = learned && !special ? HABITS[learned] : undefined
     hud.special = (special ?? habit)?.name ?? ''; hud.specialMore = (hud.rising ? special?.now : (special ?? habit)?.soon) ?? ''
     hud.over = result !== null
+    const { shot = null, timeScale = 1 } = ctx.fx ?? {}
+    // Two thresholds, so that nothing flickers between them.
+    hud.away = shot !== null && !hud.over; hud.slow = !hud.over && !hud.away && timeScale < (hud.slow ? 0.85 : 0.6)
     if (calling && hud.callAge >= hud.callLife) { calling = false; if (hud.callTail) hud.cardAge = 0 }
     if (waiting.length && !next && !calling && hud.newsAge >= NEWS_LIFE) { const w = waiting.shift()!; say(w.head, w.more, w.seconds) }
     // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge: with the tide it belongs to, or alone.
-    if (next && (due -= dt) <= 0) call(next)
+    if (next && !hud.away && (due -= dt) <= 0) call(next)
     else if (!next && hud.specialMore !== told) { told = hud.specialMore; if (told) news(hud.special, told) }
     const p = hud.down ? null : rules.prompt
     hud.prompt = p; hud.short = p ? Math.max(0, p.cost - rules.scrip) : 0; hud.broke = hud.short > 0; hud.refused = !!p && !p.can && !hud.broke
     hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
 
-    hud.markAge += dt; hud.newsAge += dt; hud.cardAge += dt; hud.noAge += dt; hud.callAge += dt
+    const seen = hud.away ? 0 : dt
+    hud.markAge += dt; hud.noAge += dt; hud.newsAge += seen; hud.cardAge += seen; hud.callAge += seen
     for (const a of arcs) { a.age += dt; if (a.age < ARC_LIFE) a.bearing = bearing(a.x, a.z, player.position.x, player.position.z, player.yaw) }
-    for (const g of gains) g.age += dt
+    for (const g of gains) g.age += seen
   }
 
   return {

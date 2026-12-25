@@ -10,6 +10,7 @@ export function fake() {
   const weapons = { stats: { sidearm: { id: 'sidearm', name: 'Sidearm', mag: 9 }, pump: { id: 'pump', name: 'Pump', mag: 6 }, harpoon: { id: 'harpoon', name: 'Harpoon', mag: 1 } }, slots: [{ id: 'sidearm', mag: 9, reserve: 72 }, null] as (null | { id: string; mag: number; reserve: number; level?: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0 }
   const zombies = { alive: 0, list: [] as { id: number; position: THREE.Vector3; state: string }[] }, input = { device: 'mouse' }
   const world = { zones: [{ id: 'cold', label: 'Cold store' }, { id: 'slipway', label: 'Slipway' }], zoneAt: (p: THREE.Vector3) => p.x > 5 ? 'slipway' : p.x < -5 ? 'cold' : null }
-  const ctx = { bus: createBus(), now: 0, rules, player, weapons, zombies, input, world } as unknown as Ctx
-  return { ctx, bus: ctx.bus, rules, player, weapons, zombies }
+  const fx = { shot: null as Ctx['fx']['shot'], timeScale: 1 }
+  const ctx = { bus: createBus(), now: 0, fx, rules, player, weapons, zombies, input, world } as unknown as Ctx
+  return { ctx, bus: ctx.bus, fx, rules, player, weapons, zombies }
 }

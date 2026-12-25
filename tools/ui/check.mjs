@@ -4,6 +4,8 @@ import { launch } from './browser.mjs'
 const server = await createServer({ server: { port: 5232 }, logLevel: 'warn' }); await server.listen()
 const browser = await launch().catch(async e => { await server.close(); throw e }), bad = [], base = server.resolvedUrls.local[0] + 'dev/ui.html'
 const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }
+/** Like same(), for what comes with a transition: a busy machine is given time. */
+async function soon(what, look, want) { let got; for (const end = Date.now() + 9000; Date.now() < end;) { got = await look(); if (JSON.stringify(got) === JSON.stringify(want)) return; await new Promise(r => setTimeout(r, 60)) } same(what, got, want) }
 async function open(screen, options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, ...options })
   page.on('pageerror', e => bad.push(e.message)); page.on('console', m => { if (m.type() === 'error') bad.push(m.text() + ' ' + m.location().url) })
@@ -37,8 +39,8 @@ const steps = [
     await page.evaluate(() => { window.fake.run(9); window.fake.clear(); window.fake.run(5) }); same('the card comes once a tide was held', (await seen(page)).card, true)
     // What was said is gone, also for a screen reader, and the places for it are still there.
     const read = () => page.evaluate(() => ['.call .word', '.call .more', '.news b', '.help > span'].map(s => document.querySelector(s).checkVisibility({ visibilityProperty: true })).concat([...document.querySelectorAll('.call, .news, .help')].every(n => n.getAttribute('role') === 'status' && n.checkVisibility({ visibilityProperty: true }))))
-    await page.evaluate(() => { window.fake.run(9); window.fake.tide(6, 20); window.fake.run(0.5) }); same('read out with the tide', (await read()).filter((_, i) => i !== 3), [true, true, false, true])
-    await page.evaluate(() => { window.fake.start(); window.fake.run(0.1) }); await page.waitForTimeout(900); same('read out after a restart', await read(), [false, false, false, false, true])
+    await page.evaluate(() => { window.fake.run(9); window.fake.tide(6, 20); window.fake.run(0.5) }); await soon('read out with the tide', async () => (await read()).filter((_, i) => i !== 3), [true, true, false, true])
+    await page.evaluate(() => { window.fake.start(); window.fake.run(0.1) }); await soon('read out after a restart', read, [false, false, false, false, true])
     same('after a restart', await seen(page), { scrip: '500', health: '100', tide: '0', left: '', gun: 'Gutter', spare: '24', mag: '2', prompt: null, tins: 0, finds: 0, news: false, card: false })
     await page.close()
   },
@@ -115,7 +117,8 @@ const steps = [
     await press('ArrowDown', 'Enter'); same('settings by keys', await at(), 'Volume')
     await press('ArrowRight'); same('volume up at once', await page.evaluate(() => window.fake.ctx.settings.volume), 0.85)
     await press('ArrowDown', 'ArrowDown', 'Enter'); same('mute at once', await page.evaluate(() => window.fake.ctx.settings.muted), true)
-    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); same('last line', await at(), 'Picture quality')
+    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); same('under the flashes', await at(), 'Cinematic moments')
+    await press('Enter'); same('no cinematic moments, at once', await page.evaluate(() => [window.fake.ctx.settings.cinematic, document.activeElement.closest('.line').querySelector('output').textContent]), [false, 'Off']); await press('ArrowDown'); same('last line', await at(), 'Picture quality')
     for (const width of [320, 340, 360, 390]) { await page.setViewportSize({ width, height: 700 }); await page.waitForTimeout(60); same(`the settings at ${width}`, await page.evaluate(() => [...document.querySelectorAll('.page.settings *, .page.on *')].filter(n => n.getClientRects().length && !n.matches('.choice input') && n.getBoundingClientRect().right > innerWidth).map(n => n.textContent)), []) }
     await page.setViewportSize({ width: 1280, height: 720 })
     await press('ArrowRight', 'ArrowRight'); same('quality at once', await page.evaluate(() => window.fake.ctx.settings.quality), 'low')
@@ -245,6 +248,30 @@ const steps = [
       await page.close()
     }
     await Promise.all([0, 1].map(async () => { for (let next; (next = sizes.shift());) await one(next) }))
+  },
+  async function film() {
+    // A shot has the picture for itself, and afterwards everything is back at once.
+    await Promise.all([[1440, 900], [768, 480], [844, 390], [390, 844]].map(async ([width, height]) => {
+      const phone = width === 844 || width === 390, name = `a shot at ${width} by ${height}`, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
+      const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film span').getBoundingClientRect()
+        return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
+      const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Any key skips', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
+      await soon(`before ${name}`, look, plain)
+      await page.evaluate(() => { window.fake.shot(); window.fake.run(0.1) }); await soon(name, look, { hud: 0, glass: 0, bars, says, fits: true })
+      if (phone) { await page.evaluate(() => { window.fake.fed.length = 0 }); const { x, y, width: w, height: h } = await page.locator('.fire').boundingBox(); await page.touchscreen.tap(x + w / 2, y + h / 2); same(`${name}, a tap still arrives`, await page.evaluate(() => window.fake.fed), [['fire', true], ['fire', false]]) }
+      for (const other of ['pause', 'menu', 'over']) { await page.evaluate(s => window.fake.ui.show(s), other); await soon(`${name}, during ${other}`, async () => { const { bars, says } = await look(); return [bars, says] }, [0, '']) }
+      await page.evaluate(() => { window.fake.ui.show('play'); window.fake.run(0.1) }); await soon(`${name}, after them`, async () => (await look()).hud, 0)
+      // How long it takes to come back is read from the style: the clock of a busy machine says nothing about it.
+      await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after ${name}`, look, plain)
+      const slowest = await page.evaluate(() => Math.max(...['.hud', '.touch', '.film', '.film i'].flatMap(s => { const c = getComputedStyle(document.querySelector(s)), all = v => v.split(',').map(parseFloat), late = all(c.transitionDelay); return all(c.transitionDuration).map((t, i) => t + late[i % late.length]) })))
+      if (!(slowest <= 0.2)) bad.push(`${name}: the display takes ${slowest} s to come back`)
+      // Bullet time: only what does not matter now steps back, and the card of the end never does.
+      await page.evaluate(() => { window.fake.ctx.fx.timeScale = 0.3; window.fake.run(0.05) })
+      const strength = () => page.evaluate(() => Object.fromEntries(['.staff', '.purse', '.finds', '.gun', '.wheels', '.tin', '.cross', '.prompt', '.desk .card'].map(s => [s, +getComputedStyle(document.querySelector(s)).opacity])))
+      await soon(`bullet time at ${width}`, async () => Object.entries(await strength()).filter(([, v]) => v < 0.5).map(([s, v]) => s + ' ' + v), ['.staff 0.25', '.purse 0.25', '.finds 0.25'])
+      await page.evaluate(() => { window.fake.over(); window.fake.run(0.1) }); await soon(`the card of the end at ${width}`, () => page.evaluate(() => { let o = 1; for (let n = document.querySelector('.desk .card'); n; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o }), 1)
+      await page.close()
+    }))
   },
   async function pale() {
     // In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.

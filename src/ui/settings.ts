@@ -11,7 +11,8 @@ const RANGES: { key: NumberKey; name: string; min: number; max: number; step: nu
   { key: 'fov', name: 'Field of view', min: 60, max: 100, step: 1, say: v => Math.round(v) + '°' },
   { key: 'shake', name: 'Shake and vibration', min: 0, max: 1, step: 0.1, say: percent },
 ]
-const SWITCHES: { key: 'muted' | 'gore' | 'fewerFlashes'; name: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }, { key: 'fewerFlashes', name: 'Fewer flashes' }]
+const SWITCHES: { key: 'muted' | 'gore' | 'fewerFlashes' | 'cinematic'; name: string; does?: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }, { key: 'fewerFlashes', name: 'Fewer flashes' },
+  { key: 'cinematic', name: 'Cinematic moments', does: 'Slow motion and short camera shots when you do something well.' }]
 const QUALITIES: { value: Settings['quality']; name: string }[] = [{ value: 'auto', name: 'Auto' }, { value: 'high', name: 'High' }, { value: 'low', name: 'Low' }]
 
 export function createSettings(ctx: Ctx, muted: () => void) {
@@ -33,9 +34,9 @@ export function createSettings(ctx: Ctx, muted: () => void) {
     const show = () => { out.textContent = input.checked ? 'On' : 'Off' }
     input.addEventListener('change', () => { ctx.settings[s.key] = input.checked; show(); keep(); if (s.key === 'muted') muted() })
     reads.push(() => { input.checked = ctx.settings[s.key]; show() })
-    line(s.name, input, out)
+    line(s.name, input, out, ...(s.does ? [el('small', '', s.does)] : []))
   }
-  range(RANGES[0]); range(RANGES[1]); toggle(SWITCHES[0]); range(RANGES[2]); range(RANGES[3]); range(RANGES[4]); toggle(SWITCHES[1]); toggle(SWITCHES[2])
+  range(RANGES[0]); range(RANGES[1]); toggle(SWITCHES[0]); range(RANGES[2]); range(RANGES[3]); range(RANGES[4]); toggle(SWITCHES[1]); toggle(SWITCHES[2]); toggle(SWITCHES[3])
   const choice = el('div', 'choice'); choice.setAttribute('role', 'radiogroup'); choice.setAttribute('aria-label', 'Picture quality')
   for (const q of QUALITIES) {
     const input = el('input'); input.type = 'radio'; input.name = 'quality'; input.value = q.value

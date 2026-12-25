@@ -166,6 +166,27 @@ describe('tides', () => {
   })
 })
 
+describe('shots and bullet time', () => {
+  const shot = { kind: 'last', seconds: 2.4, k: 0 }
+  it('lets everything that is due wait for the end of a shot, and stand for its whole time then', () => {
+    const g = game(); g.rise(1, 10); g.run(20); g.clear(20); g.bus.emit('scrip', { amount: 50, total: 550, reason: 'kill' }); g.run(0.3)
+    g.fx.shot = shot; g.bus.emit('pickup:take', { id: 1, pickup: 'boards', at: at() })
+    for (let i = 0; i < 180; i++) { g.run(DT); expect([g.hud.away, said(g.hud), news(g.hud), g.hud.cardAge > CARD_LIFE]).toEqual([true, '', '', true]) }
+    expect(gains(g.model)).toEqual([50])
+    g.fx.shot = null; g.run(CALL.after - 0.2); expect(said(g.hud)).toContain('Tide 1 | held'); g.run(CALL.life - 0.2); expect(said(g.hud)).not.toBe('')
+    g.run(0.3); expect([said(g.hud), news(g.hud), g.hud.cardAge < 0.5]).toEqual(['', 'Fresh Boards', true])
+    // One that begins while something stands does not use it up.
+    const left = NEWS_LIFE - g.hud.newsAge; g.fx.shot = shot; g.run(9); g.fx.shot = null; g.run(left - 0.1); expect(news(g.hud)).toBe('Fresh Boards'); g.run(0.2); expect(news(g.hud)).toBe('')
+  })
+  it('knows bullet time by two thresholds, so that nothing flickers between them', () => {
+    const g = game(), at = (k: number) => { g.fx.timeScale = k; g.run(DT); return g.hud.slow }
+    expect([1, 0.7, 0.59, 0.7, 0.8, 0.86, 0.7, 0.3].map(at)).toEqual([false, false, true, true, true, false, false, true])
+    g.fx.shot = shot; expect(at(0.3)).toBe(false); g.fx.shot = null; expect(at(0.3)).toBe(true)
+    // After the end of a run time stays slow, and that is no bullet time.
+    g.bus.emit('run:over', { tide: 1, kills: 1, headshots: 1, scrip: 1, seconds: 1 }); expect(at(0.3)).toBe(false); g.fx.shot = shot; g.run(DT); expect(g.hud.away).toBe(false)
+  })
+})
+
 /** Everything that can happen to the HUD, from a small generator with a fixed seed. */
 function chaos(seed: number) {
   let s = seed >>> 0; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
