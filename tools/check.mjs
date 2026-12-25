@@ -194,12 +194,14 @@ async function screens() {
 }
 
 /** Slow motion, frozen frames and shots from outside change when a step is taken and what one sees, and nothing in it: the pilot plays the same seed with them and without, frame by frame.
- *  In a shot no press counts. So the run without them has the keys taken away in the very steps in which the other one was shown from outside. */
+ *  In a shot no press counts. So the run without them has the keys taken away in the very steps in which the other one was shown from outside.
+ *  How often the camera leaves in a run is up to the dice, once or three times. So it goes on with the next seed until there was enough of it, and every run has to be the same. */
 async function sameRun() {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
   watch(page, bad); await guard(page, bad)
   await page.goto(url + '?check=blind'); await at(page, 'menu')
-  const [on, off] = await page.evaluate(() => {
+  const runs = [], all = (which, what) => runs.reduce((n, r) => n + r[which][what], 0), enough = () => all('on', 'slow') > 60 && all('on', 'shots') > 100 && all('on', 'shut') > 100
+  await page.evaluate(() => {
     const s = __shift, c = s.ctx, step = c.rules.step; let sum = [], steps = 0
     s.hold(); c.settings.quality = 'high'
     const all = () => [c.now, c.player.health, c.player.yaw, c.player.pitch, ...c.player.position.toArray(), c.rules.scrip, c.rules.tide, c.rules.left, c.weapons.slots[c.weapons.active]?.mag, ...c.zombies.list.flatMap(z => [z.id, z.state, z.position.x, z.position.z])]
@@ -208,18 +210,22 @@ async function sameRun() {
     let kills = 0; c.bus.on('zombie:die', e => c.bus.emit('moment', { kind: kills++ % 2 ? 'multi' : 'last', at: e.point, id: e.id, dir: e.dir, safe: true }))
     const eye = c.camera.position.clone(), walk = c.player.step, shut = new Set()
     c.player.step = dt => { if (c.settings.cinematic) { if (c.fx.shot) shut.add(steps) } else c.fx.shot = shut.has(steps) ? { kind: 'last', seconds: 1, k: 0 } : null; walk.call(c.player, dt) }
-    const play = cinematic => {
+    const play = (seed, cinematic) => {
       c.settings.cinematic = cinematic; sum = []; steps = kills = 0
-      s.start(41); s.pilot(true, { help: true, seed: 7 }); s.run(30)
+      s.start(seed); s.pilot(true, { help: true, seed: 7 }); s.run(30)
       let frames = 0, slow = 0, shots = 0, lost = 0; while (steps < 5400 && frames < 9000 && s.screen() === 'play') { s.frame(1 / 60, false); frames++; if (c.fx.timeScale < 0.5) slow++; if (c.fx.shot) shots++; if (c.camera.position.distanceTo(c.player.eye(eye)) > 0.5) lost++ }
       s.pilot(false); return { sum, steps, frames, slow, shots, lost, shut: shut.size, last: c.random() }
     }
-    return [play(true), play(false)]
+    window.both = seed => { shut.clear(); return { on: play(seed, true), off: play(seed, false) } }
   })
-  assert.ok(on.slow > 60 && off.slow === 0, `slow motion in ${on.slow} pictures with moments, and in ${off.slow} without`); assert.ok(on.frames > off.frames)
-  assert.ok(on.shots > 100 && off.shots === 0, `the camera was away in ${on.shots} pictures with moments, and in ${off.shots} without`); assert.equal(on.lost, 0, 'after each picture the camera is back in the eyes')
-  assert.ok(on.shut > 100, `${on.shut} steps in shots`); assert.equal(on.steps, 5400); assert.deepEqual(on.sum, off.sum); assert.equal(on.last, off.last)
-  await page.close(); console.log(`ok  plays the same run with moments and without (${on.sum.at(-1)[7]} scrip, ${on.frames - off.frames} pictures more, ${on.shots} from outside)`)
+  for (let seed = 41; seed < 46 && !enough(); seed++) {
+    const run = await page.evaluate(seed => both(seed), seed), { on, off } = run, name = `seed ${seed}`; runs.push(run)
+    assert.ok(on.frames > off.frames, name); assert.equal(on.lost, 0, `${name}: after each picture the camera is back in the eyes`)
+    assert.equal(on.steps, 5400, name); assert.deepEqual(on.sum, off.sum, name); assert.equal(on.last, off.last, name)
+  }
+  assert.ok(enough(), `in ${runs.length} runs with moments: slow motion in ${all('on', 'slow')} pictures, the camera away in ${all('on', 'shots')} and for ${all('on', 'shut')} steps`)
+  assert.deepEqual([all('off', 'slow'), all('off', 'shots')], [0, 0], 'without moments there is no slow motion and no shot')
+  await page.close(); console.log(`ok  plays the same run with moments and without (${runs.length} seed${runs.length > 1 ? 's' : ''}, ${all('on', 'frames') - all('off', 'frames')} pictures more, ${all('on', 'shots')} from outside)`)
 }
 
 /** The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere. */
