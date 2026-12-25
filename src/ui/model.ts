@@ -15,6 +15,8 @@ export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
 export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4, NO_LIFE = 0.32
 /** Scrip that comes within this time is one number that grows. Shorter, and a fast gun writes its numbers on top of each other: they need this long to drift clear. */
 export const TOGETHER = 0.6
+/** Is the magazine nearly empty: a quarter of its rounds or fewer, or the last one? Never while it is full, as a gun that holds a single round is with that one. */
+export const fewLeft = (mag: number, full: number) => mag < full && mag <= Math.max(1, full * 0.25)
 const RANK = { hit: 0, head: 1, kill: 2 } as const
 const GONE = 1e9
 
