@@ -115,6 +115,6 @@ export function createStage(boxes: Box[], places: THREE.Vector3[] = [], start = 
     assets: { gltf: () => Promise.reject(new Error('no files here')) },
   } as unknown as Ctx
   const dummies = createDummies(() => ctx, places, health)
-  ctx.zombies = dummies.zombies
+  ctx.zombies = dummies.zombies; ctx.fx = { hitStop() {} } as unknown as Ctx['fx']
   return { ctx, keys, dummies }
 }

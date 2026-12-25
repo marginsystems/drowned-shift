@@ -30,6 +30,12 @@ export interface Feel {
   far: number; through: number
   /** Camera shake of a shot. */
   shake: number
+  /** What a shot does to the eye besides: how much closer the picture jumps, as a share, and how far it tilts, now to one side and now to the other. */
+  punch: number; tilt: number
+  /** A body that is hit gives some of that back: the same share, and seconds that the picture holds. `kill`: seconds for the shot that ends it. */
+  bite: { punch: number; hold: number; kill: number }
+  /** How much one shot heats the barrel, 0..1. That is what smokes afterwards. */
+  heat: number
   /** The pump or lever is worked this long after a shot. */
   cycle?: number
   flight?: Flight
@@ -47,7 +53,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 0.3, in: 0.85, end: 1.35, rack: 0.3 }, aim: 0.13, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
       pattern: [[1, 0.2], [0.95, -0.5], [1.05, 0.6], [1, -0.2]], loop: 0, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
-      push: 2.2, far: 0.55, through: 0.6, shake: 0.004,
+      push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16,
     },
   },
   // Meant for the gulls on the drying racks. One wide slap, then the pump.
@@ -60,7 +66,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
       pattern: [[1, 0.5], [1, -0.35], [1, 0.7], [1, -0.6]], loop: 0, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 6.5, far: 0.16, through: 0.45, shake: 0.016, cycle: 0.27,
+      push: 6.5, far: 0.16, through: 0.45, shake: 0.018, punch: 0.034, tilt: 0.014, bite: { punch: 0.012, hold: 0.022, kill: 0.075 }, heat: 0.6, cycle: 0.27,
     },
   },
   // Straight and calm. Rewards a finger that keeps time.
@@ -73,7 +79,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 0.45, in: 1.25, end: 1.9, rack: 0.42 }, aim: 0.19, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
       pattern: [[1, 0.3], [0.9, 0.4], [1, -0.6], [0.9, -0.5], [1.05, 0.4]], loop: 0, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
-      push: 3, far: 0.7, through: 0.65, shake: 0.004,
+      push: 3, far: 0.7, through: 0.65, shake: 0.006, punch: 0.015, tilt: 0.005, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2,
     },
   },
   // Small rounds, very many. Climbs for six shots, then walks to the right and back.
@@ -86,7 +92,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 0.38, in: 1.12, end: 1.75, rack: 0.36 }, aim: 0.15, raise: 0.27, lower: 0.14, zoom: 1.2, weight: 1,
       pattern: [[1.5, 0], [1.3, 0.1], [1.15, -0.1], [1, 0.25], [0.95, 0.4], [0.8, 0.6], [0.5, 1], [0.4, 1.1], [0.35, 1], [0.4, 0.6], [0.45, -0.3], [0.4, -0.9], [0.35, -1.2], [0.4, -1.1], [0.45, -0.7], [0.4, 0.2]], loop: 6,
-      calm: 0.22, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0035,
+      calm: 0.22, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0045, punch: 0.0065, tilt: 0.0045, bite: { punch: 0.0025, hold: 0, kill: 0.034 }, heat: 0.09,
     },
   },
   // One round, one body, or two in a row. Everything about it is slow except what it does.
@@ -99,7 +105,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'single', open: 0.3, each: 0.42, close: 0.42 }, aim: 0.22, raise: 0.36, lower: 0.18, zoom: 1.55, weight: 0.95,
       pattern: [[1, 0.6], [1, -0.4]], loop: 0, calm: 1.5, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 7, far: 0.8, through: 0.8, shake: 0.011, cycle: 0.24,
+      push: 7, far: 0.8, through: 0.8, shake: 0.013, punch: 0.03, tilt: 0.011, bite: { punch: 0.014, hold: 0.026, kill: 0.08 }, heat: 0.5, cycle: 0.24,
     },
   },
   // Off the harbour defence boat. Heavy to lift and to turn. Throws up for four shots, then sits down and hums.
@@ -112,7 +118,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 1.05, in: 2.9, end: 4.4, rack: 0.55 }, aim: 0.33, raise: 0.62, lower: 0.28, zoom: 1.3, weight: 0.82,
       pattern: [[1.9, 0.3], [1.6, -0.3], [1.3, 0.5], [1, -0.4], [0.55, -0.7], [0.45, -0.4], [0.5, 0.5], [0.45, 0.9], [0.5, 0.4], [0.45, -0.5]], loop: 4,
-      calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.0075,
+      calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.009, punch: 0.011, tilt: 0.008, bite: { punch: 0.004, hold: 0, kill: 0.04 }, heat: 0.12,
     },
   },
   // For seals, once. A bolt as long as an arm that goes through whoever stands in line and nails the last one down.
@@ -125,7 +131,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 0.3, in: 1, end: 1.5, rack: 0.12 }, aim: 0.24, raise: 0.42, lower: 0.2, zoom: 1.35, weight: 0.93,
       pattern: [[1, 1]], loop: 0, calm: 1, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 10, far: 0.9, through: 0.85, shake: 0.007, flight: { speed: 62, drop: 5 },
+      push: 10, far: 0.9, through: 0.85, shake: 0.009, punch: 0.028, tilt: 0.009, bite: { punch: 0.012, hold: 0.03, kill: 0.085 }, heat: 0, flight: { speed: 62, drop: 5 },
     },
   },
   // Says that somebody is still alive in here. Also a very good way to clear a doorway.
@@ -138,7 +144,7 @@ export const GUNS: Record<string, Gun> = {
     feel: {
       reload: { kind: 'mag', out: 0.32, in: 0.98, end: 1.45, rack: 0 }, aim: 0.17, raise: 0.28, lower: 0.15, zoom: 1.15, weight: 1,
       pattern: [[1, 0.6], [1, -0.6]], loop: 0, calm: 1.5, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 4, far: 1, through: 1, shake: 0.008, flight: { speed: 33, drop: 7, blast: { radius: 3.4, damage: 700, self: 30 } },
+      push: 4, far: 1, through: 1, shake: 0.009, punch: 0.018, tilt: 0.01, bite: { punch: 0, hold: 0, kill: 0.07 }, heat: 0.75, flight: { speed: 33, drop: 7, blast: { radius: 3.4, damage: 700, self: 30 } },
     },
   },
 }
