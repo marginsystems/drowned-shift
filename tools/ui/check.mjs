@@ -256,8 +256,8 @@ const steps = [
     // A shot has the picture for itself, and afterwards everything is back at once.
     await Promise.all([[1440, 900], [768, 480], [844, 390], [390, 844]].map(async ([width, height]) => {
       const phone = width === 844 || width === 390, name = `a shot at ${width} by ${height}`, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
-      const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film span').getBoundingClientRect()
-        return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
+      const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film i span').getBoundingClientRect()
+        return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film i span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
       const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Any key skips', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
       await soon(`before ${name}`, look, plain)
       await page.evaluate(() => { window.fake.shot(); window.fake.run(0.1) }); await soon(name, look, { hud: 0, glass: 0, bars, says, fits: true })
@@ -268,6 +268,15 @@ const steps = [
       await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after ${name}`, look, plain)
       const slowest = await page.evaluate(() => Math.max(...['.hud', '.touch', '.film', '.film i'].flatMap(s => { const c = getComputedStyle(document.querySelector(s)), all = v => v.split(',').map(parseFloat), late = all(c.transitionDelay); return all(c.transitionDuration).map((t, i) => t + late[i % late.length]) })))
       if (!(slowest <= 0.2)) bad.push(`${name}: the display takes ${slowest} s to come back`)
+      // The opening says where one is and when, and no other shot does. It lies in the picture: inside the edges, between the bars.
+      const title = () => page.evaluate(() => { const film = document.querySelector('.film'), top = film.querySelector('i').getBoundingClientRect().bottom, low = film.querySelector('i + i').getBoundingClientRect().top; if (getComputedStyle(film).visibility === 'hidden') return []
+        return [...film.querySelectorAll('.where > *')].filter(n => +getComputedStyle(n).opacity > 0).map(n => { const r = n.getBoundingClientRect(); return n.textContent + (+getComputedStyle(n).opacity < 1 ? ', not all there' : '') + (r.left >= 12 && r.right <= innerWidth - 12 && r.top >= top && r.bottom <= low ? '' : ', not in the picture') }) })
+      // Every fade is brought to its end before the look: at its start a line that should not come is not there either.
+      const titled = async (what, shot, lines) => { await page.evaluate(shot => { window.fake.shot(...shot); window.fake.run(0.02); for (const a of document.querySelector('.film').getAnimations({ subtree: true })) a.finish() }, shot); same(`the title at ${width}, ${what}`, await title(), lines) }
+      const place = 'Kelpholm Cannery', hour = 'Night shift, 22:00'
+      for (const [kind, k, lines] of [['opening', 0.03, []], ['opening', 0.2, [place]], ['opening', 0.5, [place, hour]], ['opening', 0.63, [place, hour]], ['opening', 0.65, []], ['opening', 0.8, []], ['last', 0.5, []], ['opening', 0.5, [place, hour]]]) await titled(`${kind} at ${k}`, [true, kind, k], lines)
+      await titled('after a press', [false], []); await titled('as the next opening starts', [true, 'opening', 0], [])
+      await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after the openings at ${width}`, look, plain)
       // Bullet time: only what does not matter now steps back, and the card of the end never does.
       await page.evaluate(() => { window.fake.ctx.fx.timeScale = 0.3; window.fake.run(0.05) })
       const strength = () => page.evaluate(() => Object.fromEntries(['.staff', '.purse', '.finds', '.gun', '.wheels', '.tin', '.cross', '.prompt', '.desk .card'].map(s => [s, +getComputedStyle(document.querySelector(s)).opacity])))
@@ -286,8 +295,10 @@ const steps = [
         ['a tide comes in', () => { window.fake.tide(5, 20); window.fake.run(0.6) }, { '.call .word > span': 3, '.call .lo .word > span': 3, '.call .more b': 3, '.call .more > span': 3 }],
         ['a tide was held', () => { window.fake.run(9); window.fake.clear(18); window.fake.run(1.2) }, { '.call .word > span + span': 3, '.call .more > span': 3 }],
         ['slack water', () => { const { ctx, run, v } = window.fake; ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); window.fake.combo(88, 8); run(4) }, { '.float b': 4, '.float span': 4, '.purse > b': 3, '.news b': 3, '.news span': 3, '.gun .name': 3, '.disc > b': 3, '.combo > span': 3, '.spare b': 3, '.spare span': 3, '.prompt .what': 6, '.cross i': 3 }],
+        ['the opening', () => { window.fake.shot(true, 'opening', 0.5); window.fake.run(0.02) }, { '.where b': 3, '.where span': 3 }],
       ]) {
-      await page.evaluate(act); await page.waitForTimeout(2000)
+      // On a busy machine 2 s may not be enough for the water in the headline, so that and the title are brought to their end.
+      await page.evaluate(act); await page.evaluate(() => { for (const part of document.querySelectorAll('.call, .film')) for (const a of part.getAnimations({ subtree: true })) a.finish() }); await page.waitForTimeout(2000)
       const weak = await page.evaluate(async ([png, parts]) => {
         const picture = new Image(); picture.src = 'data:image/png;base64,' + png; await picture.decode()
         const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d'); pen.drawImage(picture, 0, 0)

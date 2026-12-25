@@ -25,7 +25,10 @@
 /* A shot: the camera is somewhere else, so nothing of this is to be seen. The thumbs still end it. */
 .film{position:fixed;inset:0;overflow:hidden;pointer-events:none;visibility:hidden;transition:visibility 0s .16s}[data-screen=play].away .film{visibility:visible;transition:none}
 .film i{position:absolute;left:0;right:0;top:0;height:9vh;background:#000;transform:translateY(-101%);transition:transform .16s ease-in}.film i+i{top:auto;bottom:0;transform:translateY(101%)}[data-screen=play].away .film i{transform:none;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
-.film span{position:absolute;right:var(--right);top:50%;transform:translateY(-50%);font-style:normal;color:var(--dim)}
+.film i span{position:absolute;right:var(--right);top:50%;transform:translateY(-50%);font-style:normal;color:var(--dim)}
+.where{position:absolute;left:max(var(--left),env(safe-area-inset-left));bottom:calc(9vh + 1.6em);display:grid;gap:.4em;text-shadow:0 0 3px #000,0 0 3px #000,0 0 .5em #000d,0 0 1.2em #000a}
+.where b{font:400 min(3.4em,7.8vw)/1 Tin,Impact,sans-serif;letter-spacing:-.01em}.where span{font:700 1.5em/1 Ribbon,monospace}
+.where :is(b,span){opacity:0;transition:opacity .3s}.where.place b,.where.hour span{opacity:1;transition-duration:.8s}
 #ui.away :is(.hud,.touch){opacity:0;transition:opacity .25s}
 /* Bullet time: health, ammunition, the aim and what to do now stay as they are. */
 :is(.purse,.tins,.finds,.other){transition:opacity .2s}#ui.slow :is(.staff,.purse,.tins,.finds,.other,.slot,.help.on){opacity:.25}

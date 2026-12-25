@@ -24,8 +24,9 @@ export function createUi(ctx: Ctx): Ui {
     frame(dt) {
       if (screen === 'play') {
         model.update(dt); away(model.hud.away); slow(model.hud.slow)
+        film.frame()
         // Nobody learns anything from a shot.
-        if (model.hud.away) film.frame(); else teacher.update(dt)
+        if (!model.hud.away) teacher.update(dt)
         hud.draw(dt); touch.frame()
       }
       menus.frame(dt)
