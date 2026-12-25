@@ -193,8 +193,8 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 
 .page.pause{top:calc(var(--rest) + .72*var(--big))}
 .page.over{top:calc(9vh + 1.15*min(7vw,13vh));bottom:0;display:grid;grid-template-columns:minmax(18em,1fr) auto;gap:3em}
-.said{font-size:1.35em;margin:.2em 0 1.1em;max-width:24em;text-wrap:pretty}
-.sums{display:grid;grid-template-columns:auto 1fr;gap:.3em 1.6em;margin:0 0 1.8em;font-size:1.15em;align-items:baseline}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.35em}
+.said{font-size:1.35em;margin:.2em 0 .5em;max-width:24em;text-wrap:pretty}.how,.mark-to-beat,.hint{max-width:33em;margin:0 0 .5em;text-wrap:pretty}:is(.how,.mark-to-beat,.hint):empty{display:none}.how{color:var(--foam)}.mark-to-beat{color:var(--brass);font-weight:700}.hint{margin:0 0 1.3em}
+.sums{display:flex;flex-wrap:wrap;gap:.7em 2em;margin:1.2em 0 1.3em}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.55em;line-height:1.2}
 .desk{margin:-8vh 7vw 0 0;transform:rotate(1.6deg);filter:drop-shadow(0 .5em 1.4em #000a)}.desk .card{font-size:1.42em}
 .page.over.on .row:not(.blank) i:not(:empty){animation:punch .16s calc(.7s + var(--i)*.09s) both cubic-bezier(.2,1.6,.4,1)}.page.over.on .stamp{animation:slam .2s 2s both cubic-bezier(.2,1.5,.4,1)}
 @keyframes slam{from{opacity:0;scale:1.8}to{opacity:.82;scale:1}}
@@ -213,7 +213,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(max-height:480px){
   .menus{--rest:33vh;--big:min(8vw,19vh)}
   .page{top:calc(var(--rest) + 1.3*var(--big))}.menu .acts,.pause .acts{flex-direction:row;flex-wrap:wrap;align-items:center;gap:.5em 1.4em}.menus button.main{margin:0}.menu .acts{margin-top:.7em}.record{margin-top:.8em}
-  .menus[data-page=over] .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh))}.said{margin-bottom:.6em}.sums{margin-bottom:.8em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
+  .menus[data-page=over] .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh))}.said{margin-bottom:.35em}.sums{margin:.7em 0;gap:.3em 1.5em}.hint{margin-bottom:.8em}.how,.mark-to-beat{margin-bottom:.25em}.over .acts{flex-direction:row;align-items:center;gap:1.4em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
   .page.pause{top:calc(var(--rest) + .8*var(--big))}.owned{position:static;display:flex;flex-wrap:wrap;gap:.4em 1.8em;margin-top:1em}
   .page.sub{padding:1.3em 0 .6em;gap:.6em}.sub h2{font-size:1.9em}
   .slot{top:3.6em}
@@ -222,7 +222,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .menus[data-page=loading]{--level:calc(100vh - 6.6em - (100vh - 6.6em - var(--rest))*var(--done))}
 }
 @media(max-height:480px) and (max-width:440px){.flashes{max-width:calc(100vw - 2*var(--pad))}}
-@media(max-height:340px){.record{display:none}}
+@media(max-height:340px){.record,.hint,.sums>:nth-child(n+4){display:none}}
 /* Here the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu. */
 @media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto;left:max(var(--pad),56px)}[data-page=menu]>.flashes span{display:none}}
 @media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}

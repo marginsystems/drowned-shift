@@ -42,7 +42,7 @@ const fake = {
     ctx.bus.emit('pickup:take', { id: 1, pickup: 'doublescrip', at: v() }); ctx.bus.emit('player:hurt', { damage: 34, health: 88, from: v(5, 0, 2) })
     ctx.bus.emit('scrip', { amount: 110, total: 1240, reason: 'headshot' }); ctx.bus.emit('zombie:die', { id: 1, part: 'head', point: v(), dir: v(), weapon: 'pump', by: 'gun', gibbed: false }); run(0.05)
   },
-  over() { const r = ctx.rules; r.best = { tide: Math.max(6, r.tide), scrip: 8420 }; ctx.bus.emit('run:over', { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: 8420, seconds: ctx.now }); show('over') },
+  over() { const r = ctx.rules; r.best = { tide: Math.max(6, r.tide), scrip: 8420 }; ctx.bus.emit('run:over', { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: 8420, seconds: ctx.now, streak: 23, left: 3, before: { tide: 11, scrip: 9120, streak: 31 }, blow: { by: 'sprint', near: 6, behind: true } }); show('over') },
 }
 export type Fake = typeof fake
 Object.assign(window, { fake })

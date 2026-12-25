@@ -3,13 +3,13 @@
 // Numbers are read from ctx on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts
 // away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
 import type { Ctx, Events, PerkId, PickupId, Prompt } from '../contract.ts'
-import { FINDS, SPECIALS, TINS } from './words.ts'
+import { FINDS, SPECIALS, TINS, type Tale } from './words.ts'
 
 export type MarkKind = 'hit' | 'head' | 'kill'
 export interface Arc { age: number; x: number; z: number; bearing: number; hard: number }
 export interface Gain { age: number; amount: number }
 export interface Row { tide: number; in: number; out: number | null; kills: number }
-export interface Result { tide: number; kills: number; headshots: number; scrip: number; seconds: number }
+export interface Result extends Tale { scrip: number; seconds: number; streak: number }
 
 export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
 export const ARC_LIFE = 1.6, GAIN_LIFE = 1.1, NEWS_LIFE = 3.2, CARD_LIFE = 3.4, NO_LIFE = 0.32
@@ -58,14 +58,14 @@ export function createModel(ctx: Ctx) {
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
   const rows: Row[] = []
   let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
-  let nextGain = 0, version = 0, told = ''
+  let nextGain = 0, version = 0, told = '', planks = 0
   let result: Result | null = null
 
   function clear() {
     hud.markAge = hud.newsAge = hud.cardAge = hud.noAge = GONE; hud.news = hud.newsMore = ''
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
-    rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = 0
+    rows.length = 0; total = seenTide = killsBefore = slackFor = nextGain = planks = 0
     seenRising = false; begun = ends = null; result = null; told = ''; version++
   }
   function mark(kind: MarkKind) {
@@ -93,7 +93,7 @@ export function createModel(ctx: Ctx) {
   bus.on('zombie:hit', e => mark(e.part === 'head' ? 'head' : 'hit'))
   bus.on('zombie:die', e => { if (e.by !== 'pickup') mark('kill') })
   bus.on('player:hurt', hurt)
-  bus.on('scrip', e => gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount))
+  bus.on('scrip', e => { gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount); if (e.reason === 'board') planks++ })
   bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack })
   bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
   bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
@@ -103,7 +103,9 @@ export function createModel(ctx: Ctx) {
     const id = ctx.world?.zoneAt(e.at), place = ctx.world?.zones.find(z => z.id === id)
     news('The crane rolls on', place ? `Now at the ${place.label.toLowerCase()}` : '')
   })
-  bus.on('run:over', e => { result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds }; version++ })
+  /** What only this part knows of the end: where it was, what was left in the pocket and whether a plank was nailed. */
+  const last = () => ({ zone: ctx.world?.zoneAt(ctx.player.position) ?? null, spare: ctx.rules.scrip, planks })
+  bus.on('run:over', e => { result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds, streak: e.streak ?? 0, left: e.left ?? 0, before: e.before ?? null, blow: e.blow ?? null, ...last() }; version++ })
 
   /** The card is punched from what rules says is going on, not from the events. */
   function punch() {
@@ -164,7 +166,7 @@ export function createModel(ctx: Ctx) {
     result(): Result {
       if (result) return result
       const r = ctx.rules
-      return { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: r.scrip, seconds: begun === null ? 0 : Math.max(0, ctx.now - begun) }
+      return { tide: r.tide, kills: r.kills, headshots: r.headshots, scrip: r.scrip, seconds: begun === null ? 0 : Math.max(0, ctx.now - begun), streak: 0, left: 0, before: null, blow: null, ...last() }
     },
   }
 }

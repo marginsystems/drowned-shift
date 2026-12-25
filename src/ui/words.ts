@@ -1,5 +1,5 @@
 // Everything the interface says about things that other parts own by id.
-import type { PerkId, PickupId, SpecialTide } from '../contract.ts'
+import type { Best, LastBlow, PerkId, PickupId, SpecialTide, ZoneId } from '../contract.ts'
 
 export const TINS: Record<PerkId, { name: string; does: string; lost: string }> = {
   ironbelly: { name: 'Ironbelly', does: 'Twice the health', lost: 'Ironbelly has worn off' },
@@ -20,6 +20,32 @@ export const FIND_ORDER: readonly PickupId[] = ['doublescrip', 'fullcrate', 'dea
 export const SPECIALS: Record<SpecialTide, { name: string; now: string; soon: string }> = {
   fog: { name: 'Fog', now: 'You see less far', soon: 'It comes with the next tide' },
   rush: { name: 'Spring tide', now: 'Fewer, and fast', soon: 'The next one: fewer, and fast' },
+}
+
+const PLACES: Record<ZoneId, string> = { packing: 'on the packing floor', cold: 'in the cold store', boiler: 'in the boiler house', slipway: 'on the slipway' }
+const KINDS: Record<LastBlow['by'], string> = { walk: 'A slow one', run: 'A runner', sprint: 'A sprinter', crawl: 'A crawler', blast: 'Your own shot' }
+const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], count = (n: number) => NUMBERS[n] ?? String(n)
+const tides = (n: number) => n === 1 ? 'one tide' : count(n) + ' tides'
+
+/** What the end of a run is told from. */
+export interface Tale { tide: number; kills: number; headshots: number; left: number; before: Best | null; blow: LastBlow | null; zone: ZoneId | null
+  /** Scrip that was not spent, and planks that were paid for. */
+  spare: number; planks: number }
+/** How far it went, how it ended, how that compares, and one thing to do better. Every sentence may be empty but the first. */
+export function tell(t: Tale) {
+  const held = Math.max(0, t.tide - 1), close = t.left > 0 && t.left <= 5 ? ` with only ${count(t.left)} left` : ''
+  const said = held ? `You held ${tides(held)}. Tide ${t.tide} took you${close}.` : `The first tide took you${close}.`
+  let how = ''
+  if (t.blow) {
+    const place = t.zone && PLACES[t.zone] ? ' ' + PLACES[t.zone] : '', others = t.blow.near - 1
+    how = t.blow.by === 'blast' ? `${KINDS.blast} went up too close${place}.` : `${KINDS[t.blow.by]} got you${t.blow.behind ? ' from behind' : ''}${place}${others > 1 ? `, with ${count(others)} more around you` : ''}.`
+  }
+  const best = t.before?.tide ?? 0, more = best - t.tide + 1
+  const mark = !best ? held ? `Tide ${t.tide} is the one to beat now.` : '' : more <= 0 ? `Your longest shift yet. Until now it was tide ${best}.` : more === 1 ? `As far as your best. One more tide beats it.` : `Your best is tide ${best}. ${more === 2 ? 'Two' : count(more)[0].toUpperCase() + count(more).slice(1)} more tides beat it.`
+  const next = t.spare >= 1000 ? `You went under with ${money(t.spare)} scrip in your pocket. Doors, guns and tins take it.`
+    : t.tide > 1 && !t.planks ? 'You nailed up no planks. They hold the windows a little longer, and they pay.'
+    : t.kills >= 12 && t.headshots * 4 < t.kills ? `${t.headshots ? 'Only ' + count(t.headshots) : 'None'} of ${t.kills} in the head. It takes fewer rounds and pays more.` : ''
+  return { said, how, mark, next }
 }
 
 /** 1240 is 1,240. Not toLocaleString: the numbers must look the same everywhere. */

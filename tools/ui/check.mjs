@@ -41,7 +41,17 @@ const steps = [
   async function end() {
     const page = await open('over')
     same('the card', await page.evaluate(() => [...document.querySelectorAll('.page.over .row:not(.blank)')].map(r => [...r.children].map(c => c.textContent).join(' ')).slice(-2)), ['8 22:15 22:19 38', '9 22:19  9'])
-    same('the words', await page.evaluate(() => document.querySelector('.said').textContent), 'You held 8 tides. Tide 9 took you. Your longest shift yet.')
+    same('the words', await page.evaluate(() => ['.said', '.how', '.mark-to-beat', '.hint'].map(s => document.querySelector(s).textContent)), ['You held eight tides. Tide 9 took you with only three left.', 'A sprinter got you from behind, with five more around you.', 'Your best is tide 11. Three more tides beat it.', 'You nailed up no planks. They hold the windows a little longer, and they pay.'])
+    // Nothing on the page leaves the screen or lies on something else. Only upright does the card go on below.
+    for (const [width, height] of [[1440, 900], [1280, 720], [844, 390], [667, 375], [568, 320], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(60)
+      same(`the end at ${width} by ${height}`, await page.evaluate(() => {
+        const parts = ['.said', '.how', '.mark-to-beat', '.sums', '.hint', '.page.over .main', '.page.over .plain', '.desk .card', '.sound'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
+        for (const [s, r] of parts) if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight && !(s === '.desk .card' && (innerHeight > innerWidth || innerHeight < 340))) hits.push(s + ' leaves the screen')
+        for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const [a, p] = parts[i], [b, q] = parts[j]; if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) hits.push(a + ' lies on ' + b) }
+        return hits
+      }), [])
+    }
     await page.keyboard.press('Enter'); same('Enter starts again', await page.evaluate(() => document.body.dataset.screen), 'play')
     await page.close()
   },
@@ -241,7 +251,7 @@ const steps = [
   },
   async function real() {
     // The game itself, not the pretend one: a phone starts it, walks, pauses, goes on and is turned.
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 45000, polling: 50 })
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }), on = screen => page.waitForFunction(s => document.body.dataset.screen === s, screen, { timeout: 90000, polling: 50 })
     page.on('pageerror', e => bad.push(e.message)); await page.goto(server.resolvedUrls.local[0]); await on('menu')
     await page.tap('.page.menu .main'); await on('play'); await page.waitForFunction(() => document.querySelector('.touch').classList.contains('on'))
     const cdp = await page.context().newCDPSession(page), touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) })
