@@ -41,7 +41,7 @@ export class Sheet {
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11, pane: 12 }
 
 /**
  * A lump of noise in space with its slope, for things that no picture lies flat on: x is 0 to 1, and yzw how fast it grows along each axis.
@@ -96,7 +96,7 @@ const SURFACE = /* glsl */`
   } else if ( kind == 3 ) {
     relief = textureGrad( paintB, st * 1.7, gx * 1.7, gy * 1.7 ).rgb; float dull = smoothstep( .45, 1., relief.b );
     skin *= mix( vec3( .60, .36, .085 ), vec3( .23, .13, .045 ), dull ); rough = .24 + .3 * dull; metal = .92; bump = .25;
-  } else if ( kind == 4 ) { skin *= textureGrad( map, st, gx, gy ).rgb; rough = .6; }
+  } else if ( kind == 4 || kind == 12 ) { skin *= textureGrad( map, st, gx, gy ).rgb; rough = kind == 4 ? .6 : .24; }
   else if ( kind == 5 ) skin = vec3( 0. );
   else if ( kind == 6 ) rough = vColor.a;
   else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
@@ -123,7 +123,8 @@ const SURFACE = /* glsl */`
     rough = mix( .74, .38, fat ) + .1 * ( 1. - gap );
     if ( bound > .5 ) { skin *= .55; float along = abs( fract( st.y * 95. ) - .5 ), off = abs( st.x - 10. ) , stitch = ( 1. - smoothstep( .3, .38, along ) ) * ( 1. - smoothstep( .0009, .0017, off ) ) * ( 1. - smoothstep( .3, 1., px * 200. ) ); skin = mix( skin * ( 1. - .5 * ( 1. - smoothstep( .001, .004, off ) ) ), vec3( .42, .34, .2 ), stitch ); }
   }
-  diffuseColor.rgb *= skin;`
+  // Milk glass with no light behind it is grey: most of what falls on it goes through.
+  diffuseColor.rgb *= kind == 12 ? skin * vec3( .27, .29, .3 ) : skin;`
 const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS
 
 /** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
@@ -138,6 +139,15 @@ const HOAR = /* glsl */`
 
 /** How rough weed is. Nothing else that is plain is so wet, and light goes through it as through ice. */
 export const WEED = 0.2
+/**
+ * In place of the colours of three.js: each piece of the batch has one of its own (see Batch.dim), and that is not for its paint. It says how much the lamp gives
+ * that it was made with, and how much glows on it what glows. A picture that is nothing but light gets thinner by it and not black.
+ */
+const DIMMED = /* glsl */`vColor = color; vec3 dim = vec3( 1. );
+#ifdef USE_BATCHING_COLOR
+  dim = getBatchingColor( getIndirectIndex( gl_DrawID ) );
+#endif
+if ( kind > 4.5 && kind < 5.5 ) vColor.rgb *= dim;`
 /** For what light goes through, ice and thin splinters: what is turned away from the lamp still gets some, from above and from where it is seen. */
 export const THROUGH = 'normal = normalize( normal + .6 * normalize( vViewPosition ) + .6 * viewMatrix[ 1 ].xyz );'
 /**
@@ -151,7 +161,7 @@ export function lampLit(shader: { vertexShader: string; fragmentShader: string }
     #ifdef USE_BATCHING
       toLamp = mat3( batchingMatrix ) * toLamp;
     #endif
-    vLamp = vec4( mat3( modelViewMatrix ) * toLamp, lamp.w ); vLampColor = lampColor;`))
+    vLamp = vec4( mat3( modelViewMatrix ) * toLamp, lamp.w ); vLampColor = lampColor * dim;`))
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLamp; varying vec3 vLampColor;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     if ( vLamp.w > 0. ) { float d2 = max( dot( vLamp.xyz, vLamp.xyz ), .004 ); vec3 way = vLamp.xyz / sqrt( d2 ), half_ = normalize( way + normalize( vViewPosition ) );
       float lit = vLamp.w * max( dot( normal, way ), 0. ) / d2, gloss = 1. - material.roughness;
@@ -166,6 +176,8 @@ export interface Look {
   shapes: Shapes
   /** Every station hangs below this. */
   root: THREE.Group
+  /** Finds every piece that hangs on one of these by now, and gives back what sets the light of all of them: see Batch.dim. */
+  dimmer(...on: THREE.Object3D[]): (c: THREE.Color) => void
   /** False on a slow machine, where pictures are half as wide. */
   fine: boolean
   /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
@@ -183,11 +195,11 @@ export function createLook(ctx: Ctx): Look {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o }); m.name = `stations:${name}`
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;')
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;').replace('#include <color_vertex>', DIMMED)
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
         .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN ); vec3 ex = - dFdx( vViewPosition ), ey = - dFdy( vViewPosition );\nif ( kind > 9 ) { vec3 one = cross( ey, normal ), two = cross( normal, ex ); float det = dot( ex, one ) * faceDirection; if ( abs( det ) > 1e-12 ) normal = normalize( abs( det ) * normal - sign( det ) * ( dot( grow, sx ) * one + dot( grow, sy ) * two ) ); }\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
-        .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb;')
+        .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb; if ( kind == 12 ) totalEmissiveRadiance += skin * vLampColor * vColor.a;')
       lampLit(shader)
     }
     m.customProgramCacheKey = () => 'stations'
@@ -196,6 +208,7 @@ export function createLook(ctx: Ctx): Look {
   const paint = new THREE.MeshStandardMaterial({ name: 'stations:decal', vertexColors: true, map: sheet.texture, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   paint.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
+      .replace('#include <color_vertex>', `${DIMMED}\nif ( kind > 4.5 ) { float most = max( dim.r, max( dim.g, dim.b ) ); vColor = vec4( color.rgb * dim / max( most, .001 ), color.a * most ); }`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nflat varying float vKind; ${GRAINS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`).replace('#include <normal_fragment_maps>', 'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
     lampLit(shader)
   }
@@ -204,6 +217,10 @@ export function createLook(ctx: Ctx): Look {
   const shapes: Shapes = new Map()
   return {
     shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own, fine: ctx.quality !== 'low',
+    dimmer(...on) {
+      const under = (o: THREE.Object3D | null): boolean => !!o && (on.includes(o) || under(o.parent)), { solid, decal } = this, all = [solid, decal].map(b => b.placed.filter(p => under(p.o)))
+      return c => { for (const p of all[0]) solid.dim(p, c); for (const p of all[1]) decal.dim(p, c) }
+    },
     async load() {
       const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {

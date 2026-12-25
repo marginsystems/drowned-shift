@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { Ctx, Events, Spot, WeaponId } from '../contract.ts'
 import type { Bit, Bits } from './bits.ts'
 import { box, clamp, jitter, Kit, lathe, mix, noise, picture, pipe, plate, ribbon, smooth, type V3 } from './build.ts'
+import { BEHIND, BOX, payLamp, price, priceBox, type PayLamp } from './lamps.ts'
 import { letters, weather } from './letters.ts'
 import { CLAW } from './hands.ts'
 import type { Look } from './materials.ts'
@@ -51,9 +52,11 @@ export function knock(since: number, long: number): number {
   return x
 }
 
-interface Place { spot: Spot; root: THREE.Group; cover: THREE.Object3D; rail: number; ends: [number, number]; strips: THREE.Object3D[] }
+interface Place { spot: Spot; root: THREE.Group; cover: THREE.Object3D; rail: number; ends: [number, number]; strips: THREE.Object3D[]; pays: PayLamp; box: (c: THREE.Color) => void }
 export interface Crane extends Station { at: Spot; readonly stage: Stage; readonly crate: number; readonly lid: number; readonly shown: WeaponId | null; readonly drowned: boolean; readonly moving: boolean; readonly grade: Grade | null; readonly netted: boolean; readonly lamp: number; readonly glow: number; /** How much water one sees, in all. */ readonly water: number }
 
+/** Where the foot of the box with the price hangs, to the right of the cradle. */
+const PRICE = { x: 1.76, y: 2.3 } as const
 /** How far a casing at the end of the rail reaches: the hoist and a net go in altogether. */
 const CASE = 1.4
 function place(ctx: Ctx, look: Look, spot: Spot): Place {
@@ -105,8 +108,11 @@ function place(ctx: Ctx, look: Look, spot: Spot): Place {
   root.add(k.mesh(look, `crane:${spot.id}`))
   // While the crane is somewhere else, a plate is bolted over the hatch.
   const c = new Kit(); c.box('steel', hatch.w + 0.02, 0.014, hatch.d + 0.02, { at: [hatch.x, 0.028, 0] }); for (const s of [-1, 1]) c.box('steel', hatch.w + 0.1, 0.02, 0.05, { at: [hatch.x, 0.045, s * 0.25], shade: 0.8 }).bolt(hatch.x + s * 0.62, 0.05, 0.25, 0.014, { rot: [0, 0, 0] }).bolt(hatch.x + s * 0.62, 0.05, -0.25, 0.014, { rot: [0, 0, 0] })
-  const cover = c.mesh(look, 'hatch-cover'); root.add(cover); show(look, root)
-  return { spot, root, cover, rail, ends, strips: strip }
+  const cover = c.mesh(look, 'hatch-cover'); root.add(cover)
+  // What it costs hangs on two rods from the rail, out of the way of the crate and over everybody's head, so that one sees it across the hall. The number goes with the crane.
+  const tag = priceBox(look, 'Salvage'); for (const s of [-1, 1]) tag.rod('steel', 0.006, rail - PRICE.y - BOX.h, { at: [s * (BOX.w / 2 - 0.06), (rail - PRICE.y + BOX.h) / 2, 0.01] }).box('steel', 0.03, 0.05, 0.012, { at: [s * (BOX.w / 2 - 0.06), BOX.h + 0.01, 0.01], shade: 0.8 }).box('steel', 0.05, 0.02, 0.14, { at: [s * (BOX.w / 2 - 0.06), rail - PRICE.y - 0.012, 0], shade: 0.8 })
+  const box = tag.mesh(look, 'crane-price', BEHIND); box.position.set(PRICE.x, PRICE.y, -0.01); root.add(box); show(look, root)
+  return { spot, root, cover, rail, ends, strips: strip, pays: payLamp(ctx, spot.id), box: look.dimmer(box) }
 }
 
 function hoist(look: Look): THREE.Object3D {
@@ -213,6 +219,9 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane
   const lampKit = new Kit(); lampKit.add('glow', lathe([[0, -0.09], [0.03, -0.085], [0.042, -0.05], [0.042, 0]], 14), { color: new THREE.Color(7, 2.6, 0.5) })
   const lamp = lampKit.mesh(look, 'crane-lamp'); lamp.position.set(-0.44, -0.41, 0); machine.add(lamp)
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: spot(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 })); halo.scale.setScalar(1.1); halo.position.copy(lamp.position); halo.position.y -= 0.05; machine.add(halo)
+  // Too poor for a pull: then it does not breathe, and it is as red as embers.
+  const filament = look.dimmer(lamp), black = new THREE.Color(0, 0, 0), tone1 = new THREE.Color(), white = new THREE.Color(1, 1, 1), digits = new THREE.Group(), asked = price(look, digits, 4, 0.25, 'crane-digit'), number = look.dimmer(digits)
+  digits.position.set(PRICE.x, PRICE.y + BOX.h / 2 + BOX.field, -0.01 + BOX.deep - 0.0058); root.add(digits)
   // One real light for the lamp and for the crate: it goes over from one to the other only while both are dark.
   const light = new THREE.PointLight(0xffb060, 0, 7, 1.8); light.name = 'crane:light'; root.add(light)
   const beams = createBeams(C, hatch, CRANE.rail); root.add(beams.mesh)
@@ -229,6 +238,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane
 
   let here = places[0], next: Place | null = null, stage: Stage = 'idle', since = 0, long = 0, prize: WeaponId | null = null, face: WeaponId | null = null, bad = false, paid = 0, worth: Grade | null = null, netted = false
   let s = 0, s0 = 0, open = 0, open0 = 0, drive = 0, drive0 = 0, swing = 0, swing0 = 0, turn = 0, tilt = 0, tilt0 = 0, tiltV = 0, vx = 0, drip = 0, stir = 0, wet = 0, handed = false
+  const warmth = new THREE.Color(0xff9a3c)
   /** 0 to 1: the lamp, the light in the crate (a great find gets more), the sea that glows, the shaft of light, how calm the lamp burns, how far the last find has come up, how much runs over the rim, how wet the find still is, how thick the mist is, and how far a hand has come over the rim. */
   let lamplit = 1, lamplit0 = 1, glow = 0, glow0 = 0, swell = 0, swell0 = 0, shaft = 0, shaft0 = 0, steady = 0, steady0 = 0, rise = 0, rise0 = 0, gush = 0, gush0 = 0, run = 0, run0 = 0, mist = 0, mist0 = 0, grab = 0, grab0 = 0, near = 0, push = 0, push0 = 0, pushV = 0, grit = 0, lent = 0, lent0 = 0
   /** The colour of the light in the crate, now and a step ago. */
@@ -261,8 +271,11 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane
     reset() {
       stage = 'idle'; since = 0; next = null; prize = worth = null; bad = netted = false; s = s0 = open = open0 = drive = drive0 = swing = swing0 = turn = tilt = tilt0 = tiltV = vx = stir = wet = 0; appear(null); one.visible = net.visible = false; settle(places[0])
       lamplit = lamplit0 = 1; glow = glow0 = swell = swell0 = shaft = shaft0 = steady = steady0 = rise = rise0 = gush = gush0 = run = run0 = mist = mist0 = grab = grab0 = push = push0 = pushV = lent = lent0 = 0; tone.copy(GLOW.shut); tone0.copy(tone)
+      for (const p of places) p.pays.reset(); asked.set(ctx.rules.asks?.(here.spot.id) ?? -1)
     },
     step(dt) {
+      // The one sign that does not follow asks: while the crane is at work asks is -1, and the last price stays up, unlit, as on any price board. A pull costs the same before and after. The number goes when the crane does.
+      for (const p of places) p.pays.step(dt); const cost = ctx.rules.asks?.(here.spot.id) ?? -1; if (next || cost >= 0) asked.set(next ? -1 : cost)
       const was0 = since; since += dt; s0 = s; open0 = open; drive0 = drive; swing0 = swing; tilt0 = tilt; lamplit0 = lamplit; glow0 = glow; swell0 = swell; shaft0 = shaft; steady0 = steady; rise0 = rise; gush0 = gush; run0 = run; mist0 = mist; grab0 = grab; tone0.copy(tone); push0 = push; lent0 = lent
       lent = to(lent, s === 0 && !next && stage !== 'lift' ? loan.dim : 0, dt / 0.3)
       const goal = stage === 'lift' || stage === 'roll' || stage === 'offer', was = crateWay(s).x, share = stage === 'roll' ? clamp(since / long) : 0
@@ -377,13 +390,14 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane
       }
       seaMat.emissiveIntensity = dome
       // While it waits the lamp breathes, so that one finds it. At work it burns steadily and its beam stands in the air.
-      const calm = mix(steady0, steady, a), beat = mix(0.55 + 0.45 * Math.sin(t * 3.4), 1, calm), seen = d < 0.97 ? 1 : 0, lit = mix(lamplit0, lamplit, a), warm = mix(glow0, glow, a), P = beams.power; hue.copy(tone0).lerp(tone, a)
+      const calm = mix(steady0, steady, a), pays = here.pays.light(a), much = Math.max(calm, pays.g), beat = mix(mix(0.13, 0.55 + 0.45 * Math.sin(t * 3.4), pays.g), 1, calm), seen = d < 0.97 ? 1 : 0, lit = mix(lamplit0, lamplit, a), warm = mix(glow0, glow, a), P = beams.power; hue.copy(tone0).lerp(tone, a)
+      for (const p of places) p.box(p === here && !next ? pays : black); number(pays); filament(tone1.copy(pays).lerp(white, calm))
       machine.visible = seen > 0; chain.visible = hookMesh.visible = seen > 0; if (!seen) net.visible = false
       ;(halo.material as THREE.SpriteMaterial).opacity = (0.28 + beat * 0.32) * mix(0.4, 1, lit); halo.scale.setScalar(0.8 + beat * 0.5)
       if (warm > 0) {
         // From before and above on a find, so that it stands out from the wall. From low before the rim on somebody who sits up.
         const over = smooth(o, 0.4, 0.9); light.position.set(way.x + 0.16 * over, way.y + mix(C.h * 0.7, C.h + (bad ? 0.12 : 0.62), over), mix(0, bad ? 0.5 : 0.62, over)); light.color.copy(hue); light.intensity = (bad ? mix(4.6, 3.2, over) : 4.6) * warm
-      } else { light.position.set(x - 0.44, here.rail - 0.6, 0.1); light.color.set(0xff9a3c); light.intensity = (3.2 * beat + calm) * lit * seen }
+      } else { light.position.set(x - 0.44, here.rail - 0.6, 0.1); light.color.set(0xff6a20).lerp(warmth, much); light.intensity = (3.2 * beat + calm) * lit * seen }
       under.copy(load.position); under.y += C.h * FULL; under.z += 0.06; root.localToWorld(under); underGlow.set(hue.r, hue.g, hue.b, 0.1 * warm)
       const gone = mix(lent0, lent, a); if (gone > 0.5) { root.worldToLocal(light.position.copy(loan.at)); light.color.copy(loan.color); light.intensity = loan.power * smooth(gone, 0.5, 1) } else light.intensity *= 1 - smooth(gone, 0, 0.5)
       P[BEAM.lamp] = 0.19 * calm * lit * seen; beams.at(BEAM.lamp).set(x - 0.44, here.rail - 0.42, 0)
