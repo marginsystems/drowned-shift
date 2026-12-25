@@ -264,19 +264,21 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** Are you so close inside a window that one sees over its sill what is behind the wall? */
   function atSill(w: Win) { const s = w.spot, p = ctx.player.position, x = p.x - s.position.x, z = p.z - s.position.z, deep = x * w.ix + z * w.iz; return deep > -0.2 && deep < WINDOW.through + 0.3 && Math.abs(x * w.sx + z * w.sz) < s.width / 2 + 0.7 }
+  /** How far one of its joints is inside a window. And a step towards it, and up, from the ground there (y). */
+  function inside(z: Drowned, w: Win, b: number) { const s = w.spot.position; return (z.wp[b * 3] - s.x) * w.ix + (z.wp[b * 3 + 2] - s.z) * w.iz }
+  function sidle(z: Drowned, w: Win, y: number, by: number, up: number) { z.position.x += w.ix * by; z.position.z += w.iz * by; z.position.y += up; z.hoist = Math.max(0, z.position.y - y) }
   /** Does this one send its hand in first? Only over a sill that hides the rest of it, and only where you can see it. */
   function creeps(z: Drowned, w: Win) { const s = w.spot, p = ctx.player.position; return z.gait !== 'crawl' && !z.caught && !atSill(w) && s.sill > 0.6 && luck(z, 6113) < SILL.share && ctx.player.alive && Math.abs(p.y - s.inside.y) < 1.5 && long(p.x - s.position.x, p.z - s.position.z) < SILL.seen }
   /** It goes down behind the wall, close to it. One hand comes over the sill, slaps down and lies there. Then the head comes up behind it, slowly, the other hand, and all of it.
    *  You at the window, or a new board, and it is up again at once and does what it does there anyway. */
   function creep(z: Drowned, w: Win, dt: number) {
     const s = w.spot, y = ground(w, WINDOW.front), at = (z.position.x - s.position.x) * w.ix + (z.position.z - s.position.z) * w.iz, top = s.position.y + s.sill; stand(z); turnTo(z, s.yaw, dt * 3)
-    const move = (by: number, up: number) => { z.position.x += w.ix * by; z.position.z += w.iz * by; z.position.y += up; z.hoist = Math.max(0, z.position.y - y) }
-    if (z.creep < 0) { const f = -WINDOW.front - at, u = y - z.position.y, k = 3.4 * dt; z.grope = Math.max(0, z.grope - dt * 6); z.hands = Math.max(0, z.hands - dt * 6); move(Math.max(-k, Math.min(k, f)), Math.max(-k, Math.min(k, u))); if (Math.abs(f) < 0.01 && Math.abs(u) < 0.01) z.creep = 0; return true }
+    if (z.creep < 0) { const f = -WINDOW.front - at, u = y - z.position.y, k = 3.4 * dt; z.grope = Math.max(0, z.grope - dt * 6); z.hands = Math.max(0, z.hands - dt * 6); sidle(z, w, y, Math.max(-k, Math.min(k, f)), Math.max(-k, Math.min(k, u))); if (Math.abs(f) < 0.01 && Math.abs(u) < 0.01) z.creep = 0; return true }
     const t = z.creep += dt, end = SILL.slap + z.until
     if (boards(w) > 0 || atSill(w)) { z.creep = -1; z.caught = true; w.climber = null; return true }
-    const wp = z.wp, inside = (b: number) => (wp[b * 3] - s.position.x) * w.ix + (wp[b * 3 + 2] - s.position.z) * w.iz; if (t < dt * 1.5) { z.palm = inside(B.armR) > inside(B.armL); z.look = 1 }
-    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), rise = Math.max(0, (t - end) / SILL.rise), side = z.palm ? 1 : -1, near = Math.max(inside(B.armL), inside(B.armR), inside(B.head) - 0.08, inside(B.spine3) + 0.1), low = Math.min(top - SILL.arm - wp[(z.palm ? B.armR : B.armL) * 3 + 1], top - SILL.under - wp[B.head * 3 + 1])
-    move(Math.max(-1.6, Math.min(1.6, (-SILL.off - 0.12 * smooth(rise) - near) * 7)) * dt * smooth(t / 0.2), down > 0.02 ? Math.max(-3.2, Math.min(3.2, low * 9)) * down * dt + (y - z.position.y) * (1 - down) * Math.min(1, dt * 4) : (y - z.position.y) * Math.min(1, dt * 8))
+    const wp = z.wp; if (t < dt * 1.5) { z.palm = inside(z, w, B.armR) > inside(z, w, B.armL); z.look = 1 }
+    const down = smooth(t / SILL.sink) * (1 - smooth((t - end) / SILL.rise)), rise = Math.max(0, (t - end) / SILL.rise), side = z.palm ? 1 : -1, near = Math.max(inside(z, w, B.armL), inside(z, w, B.armR), inside(z, w, B.head) - 0.08, inside(z, w, B.spine3) + 0.1), low = Math.min(top - SILL.arm - wp[(z.palm ? B.armR : B.armL) * 3 + 1], top - SILL.under - wp[B.head * 3 + 1])
+    sidle(z, w, y, Math.max(-1.6, Math.min(1.6, (-SILL.off - 0.12 * smooth(rise) - near) * 7)) * dt * smooth(t / 0.2), down > 0.02 ? Math.max(-3.2, Math.min(3.2, low * 9)) * down * dt + (y - z.position.y) * (1 - down) * Math.min(1, dt * 4) : (y - z.position.y) * Math.min(1, dt * 8))
     // The shoulder of that arm goes up and forward with it.
     z.fling[B.spine3 * 3 + 1] += 0.5 * side * z.grope; z.fling[B.spine2 * 3 + 2] -= 0.45 * side * z.grope; z.fling[B.spine3 * 3 + 2] -= 0.45 * side * z.grope
     // That hand: up outside, over the edge, down. The other one waits below, and comes up when the head does.
@@ -343,6 +345,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const p = ctx.player.position, g = GAITS[z.gait], dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), level = Math.abs(p.y - z.position.y) < ATTACK.high; z.look = Math.min(1, z.look + dt * 1.5); z.hands = 0; z.curlL += (0.5 - z.curlL) * 4 * dt; z.curlR += (0.5 - z.curlR) * 4 * dt
     if (ctx.now >= z.wayAt) findWay(z)
     if (z.hark === 1) { if (d < 2.6) z.hark = 0; else { if (halt(z, dt, 0.4)) { enter(z, Mode.Stare); z.hark = 2; z.until = between(LISTEN.still) } return } }
+    // It sees you when nothing is between you and you are ahead of it: its eyes are clouded, and what is to the side it only hears.
     else if (!z.seen && ((tick + z.id) % 8 === 0 || !z.stared || ctx.now > z.stareAt) && d < LISTEN.far && !inDoor(z)) { const sight = sees(z), away = Math.abs(wrap(yawTo(dx, dz) - z.yaw)) > LISTEN.side; z.seen = sight && !away; if (!z.seen && (sight || d < LISTEN.heard) && harks(z, d)) return }
     // Fast ones do not start fast: they stop, look, then run. Slow ones stop to look now and then. Never in a doorway.
     if (!ctx.player.alive) { halt(z, dt); turnTo(z, yawTo(dx, dz), dt); return }
