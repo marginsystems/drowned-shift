@@ -72,7 +72,8 @@ async function look(page, place, at) {
     const stand = () => {
       s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
-      if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.position.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
+      if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
+      window.stood = c.player.position.clone()
       s.input.bot = window.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw, pitch: 0 }
     }
     /** Runs to a moment and back, since the same seed and the same steps always play the same. */
@@ -90,7 +91,10 @@ async function look(page, place, at) {
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {
     const r = await page.evaluate(async scene => {
-      const s = __shift, frames = window.scene(scene); if (!frames) return null
+      const s = __shift, frames = window.scene(scene)
+      // Under the floor, or pushed out of a wall, it would look at something nobody sees.
+      const at = s.ctx.player.position; if (at.distanceTo(window.stood) > 0.5) throw new Error(`the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`)
+      if (!frames) return null
       const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, slow = !gun && scene !== 'blast', count = window.counter(slow ? 30 : 60)
       if (!gun && scene !== 'power' && scene !== 'blast') s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
