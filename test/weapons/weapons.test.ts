@@ -77,6 +77,10 @@ describe('rounds in flight', () => {
     const { dummies, blasts, hurt, flight, go } = launch('flare', [V(-0.6, 0, -9.4), V(2.2, 0, -9.4), V(5, 0, -9.4)], -10); go()
     expect(blasts).toHaveLength(1); expect(took(dummies.list[0])).toBeGreaterThan(took(dummies.list[1])); expect(took(dummies.list[1])).toBeGreaterThan(0); expect(took(dummies.list[2])).toBe(0); expect(hurt).toEqual([]); expect(flight.rounds[0].live).toBe('no')
   })
+  it('the flare hardly shakes the view, for the room is bright red then: least from far away', () => {
+    const shaken = (wall: number) => { const { ctx, go } = launch('flare', [], wall), by: number[] = [], shake = ctx.player.shake.bind(ctx.player); ctx.player.shake = (amount, seconds) => { by.push(amount); shake(amount, seconds) }; go(); expect(by).toHaveLength(1); return by[0]! }
+    const near = shaken(-2), far = shaken(-9); expect(near).toBeLessThanOrEqual(0.003); expect(far).toBeLessThan(near); expect(far).toBeGreaterThan(0); expect(shaken(-20)).toBe(0)
+  })
   it('the flare hurts who fires it at their own feet, but does not kill', () => {
     const { ctx, hurt, go } = launch('flare', []); go(V(0, -1, -0.6).normalize()); expect(hurt).toHaveLength(1); expect(hurt[0]).toBeGreaterThan(5); expect(ctx.player.health).toBeGreaterThan(65)
   })
@@ -260,7 +264,9 @@ describe('in the hand', () => {
         keys.tap('fire'); run(STEP); const most = up(); let t = STEP; while (up() > most * 0.1 && t < 3) { run(STEP); t += STEP } back[id] = t
       }
       expect(back.sidearm).toBeLessThan(60 / GUNS.sidearm.stats.rpm + STEP); expect(back.carbine).toBeLessThan(60 / GUNS.carbine.stats.rpm + STEP)
-      expect(back.lmg).toBeGreaterThan(back.smg * 1.4); expect(back.pump).toBeGreaterThan(back.sidearm * 2.5); expect(back.lever).toBeGreaterThan(back.carbine * 2.5); expect(back.flare).toBeGreaterThan(back.harpoon * 1.5)
+      expect(back.lmg).toBeGreaterThan(back.smg * 1.4); expect(back.pump).toBeGreaterThan(back.sidearm * 2.5); expect(back.lever).toBeGreaterThan(back.carbine * 2.5)
+      // Nearly there before the round has flown ten metres: the room turns red then, and what still moves in it flashes.
+      expect(back.flare).toBeLessThan(10 / GUNS.flare.feel.flight!.speed)
     })
     it('the last round throws harder, and the two automatic guns fall forward after it', async () => {
       for (const id of ['sidearm', 'carbine', 'smg', 'lmg', 'pump', 'lever'] as const) {

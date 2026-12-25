@@ -4,8 +4,9 @@ import * as THREE from 'three'
 import type { WeaponId } from '../contract.ts'
 import { GUNS, type Gun } from './table.ts'
 
-/** Rings there are, and how much more of a blow a gun of this level gives to the hand: a fifth with all of them. */
-export const RINGS = 3, heft = (level = 0) => 1 + Math.min(level, RINGS) * 0.2 / RINGS
+/** Rings there are, and how much more of a blow a gun of this level gives to the hand: a fifth with all of them. Not the smg:
+ *  it is so fast, and with its rings and oiled steel so bright, that a burst with any more of it flashes too often. */
+export const RINGS = 3, heft = (level = 0, id?: WeaponId) => id === 'smg' ? 1 : 1 + Math.min(level, RINGS) * 0.2 / RINGS
 /** What is left of the roughness and of the light of the surface with each level. */
 const OILED = 0.86, DARKER = 0.95
 
@@ -21,7 +22,7 @@ export const PLACES: Record<string, Place> = {
 
 /** The gun with `damage` times the force it came with, and a little more of a blow in the hand for each level. Everything else is the same gun. */
 export function overhauled(id: WeaponId, damage: number, level: number): Gun {
-  const { stats, feel } = GUNS[id], more = heft(level), { flight } = feel
+  const { stats, feel } = GUNS[id], more = heft(level, id), { flight } = feel
   return {
     stats: { ...stats, damage: stats.damage * damage },
     feel: {

@@ -29,7 +29,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
   const root = new THREE.Group(); root.name = 'rounds in flight'
   // One light, dark between shots. It stands in the scene by itself and is never hidden: one light more or less, and every shader of the
   // room is built again. The rest is hidden in the menu.
-  const glow = new THREE.PointLight(0xff3a22, 0, 13, 1.7); glow.name = 'flare light'
+  const glow = new THREE.PointLight(0xff6a44, 0, 13, 1.7); glow.name = 'flare light'
   // The mist of the last spear. The next one takes longer to load than it hangs.
   const breath = createBreath(); let misty: Round | null = null; root.add(breath.mesh)
   const meshes: Record<string, THREE.Object3D[]> = { harpoon: [], flare: [] }
@@ -52,7 +52,8 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     ctx.bus.emit('blast', { at: shot.ring().copy(at), radius: b.radius, weapon: r.gun.stats.id })
     const far = chest.copy(player.position).setY(player.position.y + 1).distanceTo(at)
     if (far < b.radius * 0.75) player.hurt(b.self * (1 - far / b.radius), shot.ring().copy(at))
-    player.shake(0.03 * Math.max(0, 1 - far / 16), 0.45)
+    // Hardly at all: the room is bright red for as long as it burns, and each edge that jumps in that light counts as a flash.
+    player.shake(0.003 * Math.max(0, 1 - far / 16), 0.6)
   }
 
   function advance(r: Round, dt: number) {

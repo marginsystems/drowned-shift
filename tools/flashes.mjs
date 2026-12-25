@@ -17,7 +17,7 @@ import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump'], SCENES = ['storm', 'power', 'stutter', 'blast', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
 /** Where the player stands: the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
 const PLACES = Object.entries({ hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
@@ -90,7 +90,7 @@ async function look(page, place, at) {
       stand(); s.run(1.5)
       if (name === 'power') { window.begin = () => c.bus.emit('tide:start', { tide: 1 }); return 104 }
       if (name === 'blast') { const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), hit = c.world.ray(e, d, 5); e.addScaledVector(d, hit ? hit.distance - 0.4 : 5); e.y = 0.6; window.begin = () => c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' }); return 100 } // its light takes 1.1 s to go
-      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return 72
+      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {
