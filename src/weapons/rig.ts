@@ -111,7 +111,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
   const was = { back: 0, climb: 0, side: 0, twist: 0 }
   /** Where a spring will be a frame from now. */
   const ahead = (s: Spring) => { const x = s.x, v = s.v, to = s.step(tick); s.x = x; s.v = v; return to }
-  const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
+  const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3.2, 0.45)
+  // What trails behind the body when it starts, stops or steps aside, and the speed of a fall that has not landed yet.
+  const drag = new Spring(2.8, 0.45), drift = new Spring(3, 0.5); let falling = 0
   // How far a burst has pushed it back, 0..1, how much of that is shown, and the seconds since its last shot.
   let ride = 0, pushed = 0, ridden = 9
   // Seconds until the empty gun falls forward. 0: it does not.
@@ -135,6 +137,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   return {
     root, arm,
     get model() { return model },
+    /** How much wider the world is drawn than the gun: the same place in the picture is a smaller angle for the gun. */
+    get wide() { return uniforms.gunView.value },
     show(next: Model | null) {
       if (model === next) return
       if (model) model.root.visible = false
@@ -168,6 +172,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
       root.position.copy(cam.position); root.quaternion.copy(cam.quaternion)
       uniforms.gunView.value = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(GUN_FOV) / 2)
       const turned = b.turned
+      // The way up to the eye is quick at first and has no slow end: the sights are there before the hand has quite come to rest.
+      aimed = 1 - (1 - aimed) ** 2
       if (!model) { turned.yaw = turned.pitch = 0; return }
       time += dt
       if (dt > 0) tick = Math.min(dt, 1 / 30)
@@ -184,12 +190,16 @@ export function createRig(ctx: Ctx, body: () => Body) {
       }
       for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
       settle = false
-      const h = model.hold, free = 1 - aimed, step = Math.max(dt, 1e-4)
+      const h = model.hold, free = 1 - aimed, step = Math.max(dt, 1e-4), heavy = 0.7 + h.length * 0.5
 
       // It lags behind the turn and swings past it a little.
-      swayX.step(dt, clamp(turned.yaw / step * 0.011, -0.055, 0.055)); swayY.step(dt, clamp(turned.pitch / step * 0.011, -0.045, 0.045))
+      swayX.step(dt, clamp(turned.yaw / step * 0.012, -0.06, 0.06)); swayY.step(dt, clamp(turned.pitch / step * 0.012, -0.05, 0.05))
       turned.yaw = turned.pitch = 0
-      fall.step(dt, b.grounded ? 0 : clamp(b.velocity.y * 0.0065, -0.045, 0.03))
+      // In the air it comes up as the body drops away, and the landing drives it down, the harder the longer the fall.
+      if (!b.grounded) falling = Math.max(0, -b.velocity.y); else { if (falling > 1.5) fall.v -= Math.min(falling * 0.22 + falling * falling * 0.002, 3); falling = 0 }
+      fall.step(dt, b.grounded ? 0 : clamp(-b.velocity.y * 0.004, -0.022, 0.03))
+      drag.v -= b.surge.along * 0.4 * heavy; drift.v -= b.surge.side * 0.16 * heavy; b.surge.along = b.surge.side = 0
+      drag.step(dt); drift.step(dt)
       if (falls > 0 && (falls -= dt) <= 0) { falls = 0; ridden = 9; this.jolt(h.last.fall, lerp(1, 0.45, aimed)) }
       back.step(dt); climb.step(dt); twist.step(dt); side.step(dt)
       // Held back for as long as the finger stays on it, then let forward again.
@@ -202,7 +212,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
       tuck = ease(tuck, near, 12, dt)
 
-      const stride = b.strideDrawn / 0.78 * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.1, aimed)
+      const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
+      // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.
+      const foot = Math.abs(Math.sin(stride - 0.42)), thud = 1 + 0.7 * run * free
       const breath = Math.sin(time * 1.7), idle = lerp(1, 0.22, aimed)
       const s = model.sight, a = aimed, r = run * free, p = arm.position
       p.set(
@@ -211,15 +223,15 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.z, -h.eye - s.z, a) + (h.run.z - h.hip.z) * r)
       // Coming up to the eye it swings in from below instead of sliding along a line.
       p.y -= Math.sin(a * Math.PI) * 0.012
-      p.x += Math.sin(stride) * 0.0085 * pace + swayX.x * 0.34 * lerp(1, 0.16, a) + Math.sin(time * 0.9) * 0.0011 * idle
-      p.y += (Math.cos(stride * 2) - 1) * 0.0048 * pace - swayY.x * 0.3 * lerp(1, 0.16, a) + breath * 0.0014 * idle + fall.x * lerp(1, 0.4, a) - crouch * 0.006 * free
-      p.z += back.x + h.ride.back * pushed + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace
+      p.x += Math.sin(stride) * 0.0085 * pace + swayX.x * 0.34 * heavy * lerp(1, 0.03, a) + drift.x * lerp(1, 0.04, a) + Math.sin(time * 0.9) * 0.0011 * idle
+      p.y += (foot - 1) * 0.0096 * thud * pace - swayY.x * 0.3 * heavy * lerp(1, 0.04, a) + breath * 0.0014 * idle + fall.x * lerp(1, 0.12, a) + Math.min(0, -Math.abs(drag.x)) * 0.5 * free - crouch * 0.006 * free
+      p.z += back.x + h.ride.back * pushed + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace - drag.x * lerp(1, 0.1, a)
       p.y -= low * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035
       p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
-        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
-        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
-        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
+        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
+        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
+        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
       root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 

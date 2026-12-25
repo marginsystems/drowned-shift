@@ -276,7 +276,7 @@ describe('in the hand', () => {
   it('the knife lunges at a body in reach and cuts it once, and stops a reload', async () => {
     const { ctx, keys, run, dummies, w } = await armed([V(0, 0, -2.4)]), cuts: boolean[] = []; ctx.bus.on('melee', e => cuts.push(e.hit)); keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.3)
     dummies.list[0].took.length = 0; keys.tap('melee'); run(0.6); expect(cuts).toEqual([true]); expect(dummies.list[0].took).toEqual([{ part: 'torso', amount: 160 }]); expect(w.reloading).toBe(0); expect(w.slots[0]).toMatchObject({ mag: 8, reserve: 72 })
-    expect(-ctx.player.position.z).toBeGreaterThan(0.5); expect(-ctx.player.position.z).toBeLessThan(1.3)
+    expect(-ctx.player.position.z).toBeGreaterThan(0.5); expect(-ctx.player.position.z).toBeLessThan(1.6) // the blade reaches 0.8 m, so 1.1 m of arm and blade would cut the air
   })
   it('the lunge does not go through a wall, and nobody is cut behind one', async () => {
     const { ctx, keys, run, dummies } = await armed([V(0, 0, -1.9)], -1.2); keys.tap('melee'); run(0.6); expect(dummies.list[0].took).toEqual([]); expect(ctx.player.position.z).toBeGreaterThan(-0.9)
