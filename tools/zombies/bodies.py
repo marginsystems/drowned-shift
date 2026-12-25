@@ -23,6 +23,7 @@ os.makedirs(args.work, exist_ok=True)
 sys.path.insert(0, os.path.dirname(__file__))
 from bodies_list import BODIES, BONES, FACE, PARENT, MERGE
 from bodies_look import dress
+from bodies_parts import parts
 
 LODS = [10000, 3600, 1100]
 
@@ -261,10 +262,13 @@ def assemble():
             f = io.BytesIO(); Image.open(f'{args.work}/{i}_{k}.png').save(f, 'WEBP', quality=q, method=6)
             g['images'].append({'bufferView': view(f.getvalue()), 'mimeType': 'image/webp', 'name': f'{i}_{k}'}); g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); tex.append(len(g['textures']) - 1)
         g['materials'].append({'name': bodies[-1]['name'], 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex[0]}, 'metallicRoughnessTexture': {'index': tex[1]}, 'metallicFactor': 0}, 'occlusionTexture': {'index': tex[1]}, 'normalTexture': {'index': tex[2]}})
+        color = np.asarray(Image.open(f'{args.work}/{i}_color.png').convert('RGB')); fine = None
         for l in range(len(LODS)):
             m = np.load(f'{args.work}/{i}_{l}.npz')
-            nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127)
+            piece = parts(bodies[-1]['name'], m, color, fine); fine = fine or (m['P'], m['UV'], piece)
+            nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127); nn[:, 3] = piece # a normal needs three bytes and has four: the last says which piece of clothing this is
             at = {'POSITION': accessor(m['P'].astype(np.float32), 5126, 'VEC3', mm=True), 'NORMAL': accessor(nn, 5120, 'VEC3', True), 'TEXCOORD_0': accessor(np.round(np.clip(m['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True), 'JOINTS_0': accessor(m['J'], 5121, 'VEC4'), 'WEIGHTS_0': accessor(m['K'], 5121, 'VEC4', True)}
+            acc.append(dict(acc[at['NORMAL']], type='VEC4')); acc[-1].pop('normalized', None); at['_PART'] = len(acc) - 1 # the same bytes, all four of them
             ix = accessor(m['I'].astype(np.uint16), 5123, 'SCALAR', target=34963)
             g['meshes'].append({'name': f'body{n}_{l}', 'primitives': [{'attributes': at, 'indices': ix, 'material': n}]}); g['nodes'].append({'name': f'body{n}_{l}', 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
     while len(blob) % 4: blob.append(0)
