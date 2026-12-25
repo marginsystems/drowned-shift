@@ -41,7 +41,7 @@ describe('what answers an event', () => {
     for (const quick of ['smg', 'lmg'] as const) expect(light(quick), quick).toBeCloseTo(SHOT.quick)
     for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
     // Measured in pictures of the built game: with more than this the flash is over the limit of WCAG 2.3.1, see docs/STATUS.md.
-    expect(SHOT.quick).toBeLessThan(SHOT.slow); expect(SHOT.quick).toBeLessThanOrEqual(0.9); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+    expect(SHOT.quick).toBeLessThan(SHOT.slow); expect(SHOT.quick).toBeLessThanOrEqual(0.45); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
     const r = await room(), light = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }

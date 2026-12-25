@@ -43,29 +43,31 @@ The pilot aims well, but it runs away badly and does not lead them in a circle a
 | Draw calls and triangles on low, with 24 of them up | | 87 calls and 0.48 million triangles in the packing hall, 94 and 0.70 million on the slipway |
 | Shaders that are still built during play | none | none, `npm run check` holds it |
 | Memory over twelve new starts and then eleven minutes of play ¹ | does not grow | Meshes, textures and shaders stay the same in number. The JavaScript heap creeps: 19.8 MB after the third start, 20.5 MB after the twelfth, 21.2 MB at the end |
-| Flashes in any second, over a quarter of the worst 10 degrees of the view | 3 at most, the limit in WCAG 2.3.1 | Missed by two guns in the packing hall, 6 and 4. All else that was measured has 2 or 3 at most, see [Flashes](#flashes) |
+| Flashes in any second, over a quarter of the worst 10 degrees of the view | 3 at most, the limit in WCAG 2.3.1 | Missed: up to 6 from the light of a gun next to the boiler, and up to 7 from the view and the gun that jump at each shot, see [Flashes](#flashes) |
 
 ¹ From scripts that are not in the repository, run on the built game: one loads it over a line that the browser holds to 50 Mbit, one times each part's `step` and `frame` with 24 of the drowned up, one starts twelve runs and plays on and reads the heap after a collection each time, and one puts the player at one place after the other. Draw calls come from `npm run frames -- --software`.
 
 ## Flashes
 
-WCAG 2.3.1 allows three flashes in any second. A flash is a point that gets brighter by 0.1 and dark again, or the other way round, and it counts when a quarter of a window of 10 degrees does so. `npm run build && node tools/flashes.mjs` plays what flashes in the built game and counts it, in some minutes without a graphics card. These are the flashes in the worst second, on 25 December 2026, on high at 256 × 160, in the packing hall / the cold store / the slipway:
+WCAG 2.3.1 allows three flashes in any second. A flash is a point that gets brighter by 0.1 and dark again, or the other way round, and it counts when a quarter of a window of 10 degrees does so. Saturated red has a stricter rule of its own. `npm run build && node tools/flashes.mjs` plays what flashes in the built game and counts both, in a quarter of an hour without a graphics card. All numbers are from 25 December 2026, on high at 256 × 160.
 
-| | As it comes | With the setting for fewer flashes |
-| --- | --- | --- |
-| Lightning | 2 / 0 / 2 | 0 / 0 / 0 |
-| The current fails when a tide comes in | 0 / 1 / 0 | 0 / 0 / 0 |
-| A lamp stutters | 0 / 2 / 0 | none does |
-| An explosion a few metres away | 1 / 1 / 1 | 1 / 1 / 1, over a third of the window and not over all of it |
-| Tallyman (sidearm), as fast as it goes | **6** / 1 / – | **6** / 1 / – |
-| Foghorn (lmg) | **4** / 1 / – | **4** / 1 / – |
-| Breakwater (carbine) | 3 / 0 / – | 3 / 0 / – |
-| Netmender (smg) | 2 / 1 / – | 2 / 1 / – |
-| Pump gun | 2 / 2 / – | 2 / 2 / – |
+**The light** keeps to the limit at that size of the picture, and next to the boiler it does not in a larger one, see below. These are the flashes in the worst second, and with `--light`, so with the view held still and no gun in the picture, for the guns:
 
-**Two guns are over the limit in the packing hall.** It is not their light: with camera shake at 0 all but the pump gun are at 0. Each shot throws the view up by about a degree, and the bright edges of the windows and of the wet floor go with it. At three quarters of the shake both are at 3. The kick came with the change of the guns on 25 December; before it the two were at 2 and 3. Until it is put right, camera shake in the settings is what helps.
+| | Packing hall | Cold store | Boiler house | Slipway |
+| --- | --- | --- | --- | --- |
+| Lightning | 2 | 0 | 0 | 2 |
+| The current fails when a tide comes in | 0 | 1 | 0 | 0 |
+| A lamp stutters | 0 | 2 | none did in four minutes | 0 |
+| An explosion a few metres away | 1, and 1 of red | 1, and 1 of red | 1, and 1 of red | 1, and 1 of red |
+| Sidearm, carbine and lmg, from the hip and aimed | 0 | 0 | 1 to 3, and 0 to 2 of red | 0 |
+| Smg, from the hip and aimed | 0 | 0 | 2 and 3, and 1 of red | 0 |
+| Pump gun, from the hip and aimed | 2 | 2 | 3, and 2 of red | 0 and 1 |
 
-The setting `fewerFlashes` is for the storm, the lamps, the muzzle and explosions. The light of the flare launcher and the glare on the gun do not follow it yet.
+**Close to the boiler the light of the guns is still over it.** At 768 × 480, which is nearer to what a player sees, small patches of rust no longer run into the dark ones beside them: the carbine aimed has 6, and 5 of red, the lmg aimed 4 and 4 of red, and the sidearm 5 of red. The smg keeps to 3. The other rooms were not measured at that size.
+
+**What moves is over it.** Each shot throws up the view and the gun in the hand, and their bright edges get light and dark as well. In the packing hall the sidearm has 6 that way, as fast as it goes, and the lmg 4, both from the view. Close to the boiler the gun in the hand does it even with the view held still: 5 for the lmg from the hip and 7 aimed, 5 for the carbine aimed, 4 for the sidearm. This came with the change of the guns on 25 December and is being put right ([issue 305](https://github.com/marginsystems/drowned-shift/issues/305)). Until then a lower camera shake in the settings helps in the packing hall.
+
+**With the setting for fewer flashes** lightning is a glow, the current fades, no lamp stutters, and shots and explosions do not light the room: 0 for storm and current in the packing hall, the cold store and the slipway, and 1 for an explosion, over a third of the window and not over all of it. The light of the flare launcher and the glare on the gun do not follow it yet.
 
 ## What was looked at
 
@@ -78,13 +80,13 @@ Pictures on high, most of them at 1440 × 900, taken over the evening and so not
 - A gamepad and a phone in the hand. Both had made-up input only.
 - Safari and Firefox.
 - How much memory it takes on a graphics card.
-- Whether saturated red, which WCAG has a stricter rule for, keeps to the limit. An explosion turns the room red for a second. Nor has anyone counted the flashes in the boiler house, or several things at once: a burst under lightning.
+- How several things that flash add up: a burst under lightning, or two explosions in a second.
 - **The sound.** It is made in the browser and its levels were measured, but no one has listened to it.
 - A whole run by a person.
 
 ## What is still weak
 
-- **Nobody can say that the game is safe for people with photosensitive epilepsy.** Two guns are over the limit for flashes in one room, see [Flashes](#flashes), and what keeps to it was measured in a few places only. The game warns of flashing lights while it loads and in the menu ([issue 233](https://github.com/marginsystems/drowned-shift/issues/233)).
+- **Nobody can say that the game is safe for people with photosensitive epilepsy.** The guns are over the limit for flashes in two rooms because the picture jumps and, next to the boiler, because of their light, see [Flashes](#flashes), and what keeps to it was measured in a few places only. The game warns of flashing lights while it loads and in the menu ([issue 233](https://github.com/marginsystems/drowned-shift/issues/233)).
 - **The balance is only calculated.** A simulated decent player gets to tide 13 in the median of 40 runs. The pilot, when it may die (`npm run pilot -- --honest`), gets to tide 9 in the median of 16 in the real game, where the first sprinters come. Both are from an earlier commit, `855f64b`, and not from the table above ([the comparison](../tools/rules/README.md)). Nobody knows yet where a person ends.
 - **With the uploaded motion the pilot dies earlier.** The rules are the same, only the motion of the drowned differs. Over the three runs above it took 12,467 damage with it and 5,686 with the free one, and needed 48 % more time. The agent that made the drowned looked into it with 64 runs, also at an earlier commit, `4952e1b`: about half of that is the pilot, which aims at a fixed height and shoots over heads that hang lower. About one tide of it looks real, and nobody knows why yet ([issue 210](https://github.com/marginsystems/drowned-shift/issues/210)).
 - **The slipway with all 24 in it is the heaviest place**: 139 draw calls and 1.17 million triangles on high. If a picture comes late anywhere, look there first.

@@ -59,8 +59,9 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
  *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less and has
  *  a smaller flash, or it is a danger to people with photosensitive epilepsy. WCAG 2.3.1 lets a quarter of any 10 degrees of the
- *  view (341 x 256 points) go up and down by 0.1 in relative luminance. Whoever turns this up measures it again, see docs/STATUS.md. */
-export const SHOT = { decay: 1.2, often: 180, quick: 0.9, slow: 16, small: 0.42 }
+ *  view (341 x 256 points) go up and down by 0.1 in relative luminance, and is as strict with saturated red. `quick` is so low because
+ *  of the rust on the boilers, which this orange light turns red. Whoever turns it up measures again: `node tools/flashes.mjs --light`. */
+export const SHOT = { decay: 1.2, often: 180, quick: 0.45, slow: 16, small: 0.42 }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
