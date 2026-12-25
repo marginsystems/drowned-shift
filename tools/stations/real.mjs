@@ -1,6 +1,6 @@
 // Pictures of every station in the real map: the whole game, its own light and its own rules. Uses the dev server.
 //   node tools/stations/real.mjs <folder> [name…]
-// QUALITY=high for the best quality. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen.
+// QUALITY=high for the best quality. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen. PAGES=1 when the machine is busy: three are open at once else.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.mjs'
@@ -40,6 +40,15 @@ more('crane-drowned', 'crane-dock', [2.6, 0.7, 1.65, 1.1], s => { s.crate('lift'
 for (const [i, [stage, t]] of [['lift', 0.15], ['lift', 0.35], ['lift', 0.7], ['lift', 1.1], ['lift', 1.7], ['lift', 2.35], ['roll', 0.4], ['roll', 1.4], ['roll', 2.6], ['offer', 3], ['taken', 1.2], ['taken', 2.2], ['taken', 2.6]].entries())
   more(`show-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', [2.3, 0.35, 1.65, 1.15], new Function('s', `const o = { lift: 2.4, roll: 3.2, offer: 10 }; for (const k of ['lift', 'roll', 'offer', 'taken']) { s.crate(k, { weapon: 'lever', seconds: o[k] }); if (k === '${stage}') { s.run(${t}); break } s.run(k === 'offer' ? 2 : o[k]) }`))
 more('crane-far', 'crane-dock', [11, -6, 1.65, 2.6], () => {})
+// The four ways a pull can end, moment by moment: what no wall sells, what a wall sells for more than the pull, for less, and somebody drowned.
+const LONG = { lift: 2.4, roll: 3.2, offer: 10, sunk: 1.6, move: 4 }, near = [2.45, -0.65, 1.65, 1.35], hall = [6.2, 1.2, 1.65, 1.9]
+for (const [end, weapon, times] of [
+  ['great', 'harpoon', [['lift', 0.5], ['lift', 0.95], ['lift', 1.5], ['roll', 0.5], ['roll', 0.95], ['roll', 1.25], ['roll', 1.65], ['roll', 2.4], ['offer', 0.2], ['offer', 1.4], ['offer', 9]]],
+  ['good', 'lmg', [['offer', 1.4]]], ['poor', 'pump', [['offer', 1.4]]],
+  ['none', undefined, [['roll', 0.95], ['roll', 1.5], ['roll', 2], ['roll', 2.5], ['roll', 3.1], ['sunk', 0.2], ['move', 0.7], ['move', 1.3], ['move', 2], ['move', 2.7], ['move', 3.2]]]
+]) for (const [i, [stage, t]] of times.entries())
+  more(`pull-${end}-${String(i + 1).padStart(2, '0')}-${stage}`, 'crane-dock', stage === 'move' ? hall : near, new Function('s', `const o = ${JSON.stringify(LONG)}; s.paid(900); for (const k of ${JSON.stringify(weapon ? ['lift', 'roll', 'offer'] : ['lift', 'roll', 'sunk', 'move'])}) { s.crate(k, { weapon: ${weapon ? `'${weapon}'` : 'undefined'}, seconds: o[k], ...(k === 'move' ? { at: s.spot('crane-boiler').position } : {}) }); if (k === '${stage}') { s.run(${t}); break } s.run(o[k]) }`))
+for (const [n, k, t] of [['lift', 'lift', 0.95], ['great', 'offer', 1.4]]) more(`pull-far-${n}`, 'crane-dock', [10, -3.4, 1.65, 1.9], new Function('s', `const o = ${JSON.stringify(LONG)}; s.paid(900); for (const k of ['lift', 'roll', 'offer']) { s.crate(k, { weapon: 'harpoon', seconds: o[k] }); if (k === '${k}') { s.run(${t}); break } s.run(o[k]) }`))
 more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
 more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
@@ -52,11 +61,11 @@ more('pickups-near', 'start', [-1.1, 0, 1.65, 1.0], s => { ['fullcrate', 'deadca
 more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
 const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
-const browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
+const home = server.resolvedUrls.local[0], browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
 // Stands before everything that has a price and compares what is on it with what rules asks.
 async function prices() {
   const page = await browser.newPage({ viewport: { width: 320, height: 200 } }); watch(page, bad)
-  await page.goto('http://localhost:5232/?check&seed=7&quality=low'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  await page.goto(home + '?check&seed=7&quality=low'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   const list = await page.evaluate(() => {
     const g = window.__shift, c = g.ctx, w = c.world, out = []; g.hold(); g.start(7); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
     const see = (p, high, far) => { const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, q = c.player.position; for (let i = 0; i < 6; i++) { q.set(p.position.x + f.x * far, p.position.y, p.position.z + f.z * far); c.player.yaw = Math.atan2(f.x, f.z); c.player.pitch = Math.atan2(high - 1.65, far); c.player.velocity?.set(0, 0, 0); g.run(1 / 30, 30) } return c.rules.prompt }
@@ -70,7 +79,7 @@ async function prices() {
 }
 async function work() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
-  await page.goto(`http://localhost:5232/?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
+  await page.goto(`${home}?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
@@ -97,6 +106,7 @@ async function work() {
         boards: (i, n) => r.boards.set(i, n), tear: i => { r.boards.set(i, r.boards.get(i) - 1); c.bus.emit('board:tear', { window: i, left: r.boards.get(i), at: spot(i).position }) },
         open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
+        paid: cost => c.bus.emit('buy', { kind: 'crate', id: 'crane-dock', cost, at: at.clone() }),
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
@@ -117,5 +127,5 @@ async function work() {
     await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
   }
 }
-try { if (!only.length || only.includes('prices')) await prices(); await Promise.all([work(), work(), work()]); console.log([...new Set(bad)].join('\n') || 'no errors') } finally { await browser.close(); await server.close() }
+try { if (!only.length || only.includes('prices')) await prices(); await Promise.all(Array.from({ length: +(process.env.PAGES ?? 3) }, work)); console.log([...new Set(bad)].join('\n') || 'no errors') } finally { await browser.close(); await server.close() }
 process.exit(bad.length ? 1 : 0)
