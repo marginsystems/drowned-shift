@@ -97,6 +97,11 @@ export function breath(d: Dsp, i: number): Wave {
   return d.loop(out, .3)
 }
 
+/** Somebody who was drowned sits up in a crate and breathes in, for the first time in a long while. */
+export function sits(d: Dsp): Wave {
+  const s = 1.9, x = d.mix([d.band(d.white(s), path([0, 340], [1.5, 1250], [s, 700]), 2.1), 1], [d.band(d.white(s), path([0, 1100], [1.5, 2700], [s, 1900]), 3), .4], [voice(d, { sec: s, size: .84, rough: 1, breath: .85, wet: .8, push: 1.6, pitch: path([0, 31], [1.4, 58], [s, 40]), loud: 1, mouth: [[0, 330, 900, 2200], [.75, 690, 1250, 2500], [1, 430, 1000, 2300]] }), .9])
+  d.gain(d.peak(x), swell([0, 0], [.35, .3], [1.45, 1], [1.62, .25], [s, 0])); d.add(x, d.gain(d.bubbles(s, 26, 180, 760, .2), swell([0, .2], [1.2, 1], [s, 0])), .3); return d.seal(x, .01, .15)
+}
 /**
  * One breath of one that runs, short enough to end before the next foot: even takes go out, hoarse and torn, odd ones are the
  * gasp between. In a sprint there is hardly any air left in it.

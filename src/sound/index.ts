@@ -6,6 +6,7 @@ import { Air } from './air.ts'
 import { Bank } from './bank.ts'
 import { CUES } from './cues.ts'
 import { Cover } from './cover.ts'
+import { Crane } from './crane.ts'
 import { Crowd } from './crowd.ts'
 import { clamp, lerp, seeded } from './dsp.ts'
 import type { Room } from './make/rooms.ts'
@@ -34,7 +35,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
   let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, screen: Screen = 'loading', sleep = 0
   let volume = 1, music = 1, muted = false, told = false
-  let left = -1, tide = false, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', hoist: Strip | null = null, over = 0
+  let left = -1, tide = false, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', over = 0
   const ear = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), spot: Place = { x: 0, y: 0, z: 0 }
 
   // ------------------------------------------------------------ the sound card
@@ -122,13 +123,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('buy', (e, m) => { m.play('pay', e.at); if (e.kind === 'weapon') m.play('unhook', e.at, 0, 1, .28); if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, .28) })
   on('buy:refused', (e, m) => { m.play('refused', e.at) })
   on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
-  on('crate', (e, m) => {
-    m.stop(hoist, .3); hoist = null
-    if (e.stage === 'lift' || e.stage === 'move') { const up = e.stage === 'lift'; hoist = there('crane.hoist', e.at, up ? 0 : 2, up ? 1 : .8); stopHoist = Math.max(.5, (e.seconds ?? (up ? 6 : 5)) - .3); if (up) there('crane.lift', e.at, 0, 1, .4) }
-    // What was only drowned sighs as it goes. A weapon that nobody took just sinks.
-    if (e.stage === 'roll') there('crane.roll', e.at); if (e.stage === 'offer') there('crane.offer', e.at); if (e.stage === 'taken') m.play('unhook', e.at); if (e.stage === 'sunk') { if (e.weapon) there('swash', e.at, 8, .85); else there('crane.sunk', e.at) }
-  })
-  let stopHoist = 0
+  const crane = new Crane(ctx, there, (s, over) => mix?.stop(s, over))
+  ctx.bus.on('buy', e => { if (e.kind === 'crate') crane.pay(e.cost) }); on('crate', e => crane.event(e))
   on('perk', (e, m) => { m.play(e.owned ? 'tin' : 'tin.lost') })
   // It hums until somebody has it or it is gone.
   const lures = new Map<number, Strip>(), unlure = (id: number) => { const s = lures.get(id); if (s?.name === 'lure') mix?.stop(s, .3); lures.delete(id) }
@@ -150,7 +146,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('tide:clear', (e, m) => { tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0 })
   on('run:over', (_, m) => { m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); hoist = null; left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
+  function quiet() { crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); crane.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
 
   /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
   const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)
@@ -184,7 +180,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)
-      if (hoist && (stopHoist -= dt) <= 0) { mix?.stop(hoist, .5); hoist = null }
+      if (mix) crane.step(dt)
       // The last three seconds of slack water: the sea draws back, the building listens, and then the horn.
       if (left > 0 && (left -= dt) < 3.2 && air) air.hushTo = 1
     },
