@@ -22,6 +22,11 @@ more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('win
 for (const [i, t] of [0.6, 1.2, 1.8].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', ${t})`))
 for (const [i, t] of [0.06, 0.2, 0.7].entries()) more(`window-break-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', 0.5); s.gone('window-packing-2'); s.run(${t})`))
 for (const n of [4, 3, 2, 1]) more(`window-gap-${n}`, 'window-packing-2', [2.4, -0.5, 1.6, 1.7], new Function('s', `s.boards('window-packing-2', ${n}); s.pull('window-packing-2', 1.2)`))
+// Whose hands hold it: one that stands, one that crawls, and what is left of either after the last plank.
+for (const gait of ['walk', 'crawl']) {
+  for (const n of [6, 4, 3, 1]) more(`hold-${gait}-${n}`, 'window-packing-2', [1.7, -0.45, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${n}); s.pull('window-packing-2', 1.2, '${gait}')`))
+  for (const [i, t] of [0.05, 0.12, 0.3].entries()) more(`hold-${gait}-gone-${i + 1}`, 'window-packing-2', [1.7, -0.45, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 1); s.pull('window-packing-2', 0.5, '${gait}'); s.gone('window-packing-2'); s.run(${t})`))
+}
 // What one sees out of the corner of the eye: a full window, half a one and one that is about to fall, along the wall from both sides.
 for (const [n, k] of [['full', 6], ['half', 3], ['falling', 2], ['last', 1]]) for (const [way, side] of [['a', 3.4], ['b', -3.4]]) more(`window-along-${n}-${way}`, 'window-packing-2', [0.75, side, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${k}); s.run(7)`))
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
@@ -146,8 +151,8 @@ async function work() {
         sign: (i, far) => { r.scrip = 20000; if (far) { c.weapons.give(i); return } c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 120 && !c.weapons.has(i); n++) { c.input.bot.tap.add('use'); put(); g.run(1 / 60, 60) } if (!c.weapons.has(i)) throw new Error(`nobody signs out ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         // A real one comes to the window, and has pulled at the plank for so long. The others are kept away.
-        pull: (id, seconds) => {
-          const full = r.boards.get(id); spawn(spot(id), { health: 1e6, gait: 'walk', damage: 1 }); for (let n = 0; n < 300 && !c.zombies.list.some(z => z.state === 'window'); n++) s.run(0.1)
+        pull: (id, seconds, gait = 'walk') => {
+          const full = r.boards.get(id); spawn(spot(id), { health: 1e6, gait, damage: 1 }); for (let n = 0; n < 300 && !c.zombies.list.some(z => z.state === 'window'); n++) s.run(0.1)
           if (!c.zombies.list.some(z => z.state === 'window')) throw new Error(`nobody comes to ${id}`)
           r.boards.set(id, full); s.run(seconds); if (!c.stations.boards.grips.find(g => g.id === id).on.some(x => x > 0)) throw new Error(`nobody holds a plank at ${id}`)
         },

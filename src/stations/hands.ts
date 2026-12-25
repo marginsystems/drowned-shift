@@ -1,6 +1,6 @@
 // The hands at a window. The player's own: one holds the plank, the other swings the hammer. The weapons part has lowered the gun.
 // They hang from the camera and reach for the place boards.ts names. What is further away than an arm is only pointed at.
-// And those of the drowned, which come round the edge of a plank from outside. boards.ts says where they lie.
+// And those of the drowned that crawl, which come round the edge of a plank from outside. boards.ts says where they lie. Who stands at a window holds the plank with the hands of its own body, see src/zombies.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { BOARDS, type Boards, type Grip } from './boards.ts'
@@ -30,9 +30,9 @@ function hammerShape(look: Look): Kit {
   return k
 }
 
-/** How a drowned hand comes: from behind the plank and below its edge, up over it, and down onto the front. Metres, and from when on it is shut. arm is how long its sleeve is made. */
+/** How a drowned hand comes: from so far behind the plank, and at least from the middle of the wall, and below its edge, up over it, and down onto the front. Metres, and from when on it is shut. arm is how long its sleeve is made. */
 export const CLAW = { back: 0.3, below: 0.13, over: 0.055, shut: 0.72, size: 1.12, arm: 0.375 }
-/** One pair for each window, made with the map and hidden until somebody is there. */
+/** One pair for each window, made with the map and hidden until somebody crawls there. */
 function createClaws(look: Look, grips: readonly Grip[]) {
   const shape = (name: 'claw' | 'reach' | 'forearm', side: number) => { const s = look.shapes.get(name), k = new Kit(), z = CLAW.size; if (s) k.add('plain', s, { scale: [side * z, z, z] }); return s ? k.geometry() : null }
   const forms = [1, -1].map(side => [shape('claw', side), shape('reach', side), shape('forearm', side)])
@@ -49,10 +49,10 @@ function createClaws(look: Look, grips: readonly Grip[]) {
     hide() { for (const p of pairs) p.root.visible = false },
     frame() {
       for (const { grip, root, hands } of pairs) {
-        root.visible = grip.on[0] > 0 || grip.on[1] > 0; if (!root.visible) continue
+        root.visible = grip.low && (grip.on[0] > 0 || grip.on[1] > 0); if (!root.visible) continue
         for (let s = 0; s < 2; s++) {
           const { hand, fore, piece } = hands[s], on = grip.on[s], u = 1 - smooth(on), side = s ? -1 : 1; hand.visible = fore.visible = on > 0; if (!on) continue
-          D.set(side * 0.03 * u, CLAW.over * Math.sin(Math.PI * Math.min(1, u * 1.35)) - CLAW.below * u * u, -CLAW.back * u).applyQuaternion(grip.q[s])
+          D.set(side * 0.03 * u, CLAW.over * Math.sin(Math.PI * Math.min(1, u * 1.35)) - CLAW.below * u * u, -Math.max(CLAW.back, grip.at[s].z) * u).applyQuaternion(grip.q[s])
           hand.position.copy(grip.at[s]).add(D); hand.quaternion.copy(grip.q[s]); if (piece) look.solid.turn(piece, on > CLAW.shut ? 0 : 1)
           // The sleeve ends where the hands of the drowned really are, so that it goes on from their own arm. It always goes outwards.
           fore.position.set(side * WRIST[0], WRIST[1], WRIST[2]).multiplyScalar(CLAW.size).applyQuaternion(hand.quaternion).add(hand.position)
