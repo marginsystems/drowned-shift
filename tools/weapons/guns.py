@@ -90,7 +90,7 @@ def right(lean=0.0, w=0.0155, d=0.0225, trig=(-0.018, -0.040), name='right'):
     for t, long in ((0.030, 1.0), (0.0515, 0.97), (0.0715, 0.86)):
         fingers.append([at(t - 0.002, w + 0.0180, -0.007), at(t, w + 0.0085, d + 0.0108 * long), at(t + 0.001, -0.0035, d + 0.0118 * long), at(t + 0.001, -w - 0.0072 * long, d - 0.0045)])
     thumb = [at(0.014, 0.001, -d - 0.013), at(0.005, -w - 0.0065, -0.012), at(0.001, -w - 0.0100, 0.017), at(0.004, -w - 0.0085, 0.040)]
-    return pivot(glove(name, at(0.044, 0.014, -d - 0.064), fingers, thumb, (0.34, -0.50, 0.80)), 0, 0, 0)
+    return pivot(glove(name, at(0.044, 0.014, -d - 0.064), fingers, thumb, (0.34 + 0.24 * lean, -0.50 + 0.45 * lean, 0.80 + 0.12 * lean)), 0, 0, 0)
 
 
 def under(x, y, z, w, h=0.036, way=(-0.52, -0.46, 0.72), name='left'):

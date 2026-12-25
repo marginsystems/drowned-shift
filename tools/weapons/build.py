@@ -6,9 +6,11 @@
 
 Set THREADS=1 to run several at once. The result is the same for the same version of Blender.
 """
+import json
 import math
 import os
 import random
+import struct
 import sys
 import time
 
@@ -144,6 +146,37 @@ def export(name, obs, tint=False):
     return os.path.getsize(path)
 
 
+def slim(path):
+    """A direction needs three bytes and not twelve: a sixth of the file (KHR_mesh_quantization, which three.js reads)."""
+    data = open(path, 'rb').read()
+    n = struct.unpack_from('<I', data, 12)[0]
+    j, old = json.loads(data[20:20 + n]), data[28 + n:]
+    turned = {j['accessors'][p['attributes']['NORMAL']]['bufferView'] for m in j['meshes'] for p in m['primitives']}
+    new = bytearray()
+    for i, view in enumerate(j['bufferViews']):
+        a = view.get('byteOffset', 0)
+        part = old[a:a + view['byteLength']]
+        if i in turned:
+            x = np.frombuffer(part, '<f4').reshape(-1, 3)
+            part = np.pad(np.round(np.clip(x, -1, 1) * 127).astype(np.int8), ((0, 0), (0, 1))).tobytes()
+            view['byteStride'] = 4
+        new += bytes(-len(new) % 4)
+        view['byteOffset'], view['byteLength'] = len(new), len(part)
+        new += part
+    new += bytes(-len(new) % 4)
+    for a in j['accessors']:
+        if a.get('bufferView') in turned:
+            a['componentType'], a['normalized'] = 5120, True
+    j['buffers'][0]['byteLength'] = len(new)
+    for k in ('extensionsUsed', 'extensionsRequired'):
+        j[k] = [*j.get(k, []), 'KHR_mesh_quantization']
+    text = json.dumps(j, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(new)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(new), b'BIN\0') + new)
+    return os.path.getsize(path)
+
+
 def gun(name):
     kit.clean()
     kit.MATS.clear()
@@ -207,15 +240,15 @@ def tile(name, height, shade, rough):
 
 
 def glove_tile():
-    # Wide folds where the rubber gives, a fine pebbled grip, thin film of water in patches. No thin lines: they read as worms up close.
-    folds = 1 - soft(np.abs(noise(7, 20, 1, (1, 0.38))), 0.0, 1.1)
-    small = 1 - soft(np.abs(noise(26, 60, 7, (1, 0.5))), 0.0, 1.0)
+    # The shape has the large folds. Here are the shallow ones between them, a fine pebbled grip, a thin film of water in patches. No thin lines: they read as worms up close.
+    folds = 1 - soft(np.abs(noise(8, 24, 1, (1, 0.6))), 0.0, 1.1)
+    small = 1 - soft(np.abs(noise(30, 70, 7)), 0.0, 1.0)
     pebble, wide_, wet = noise(120, 260, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
     folds *= soft(wide_, -1.0, 1.0)
     dirt = soft(noise(8, 90, 5), 0.9, 2.6)
-    height = -folds * 0.00016 - small * 0.000022 + pebble * 0.000011 * (1 - wet * 0.6) + wide_ * 0.00006
+    height = -folds * 0.00007 - small * 0.000026 + pebble * 0.000015 * (1 - wet * 0.6) + wide_ * 0.00006
     shade = 0.93 - folds * 0.10 - small * 0.03 - soft(noise(10, 40, 6), 0.6, 2.2) * 0.12 - dirt * 0.16 + pebble * 0.012
-    return tile('glove', height, shade, 0.56 - wet * 0.26 + folds * 0.07 + dirt * 0.14 + pebble * 0.02)
+    return tile('glove', height, shade, 0.42 - wet * 0.20 + folds * 0.06 + dirt * 0.18 + pebble * 0.02)
 
 
 def oilskin_tile():
@@ -287,8 +320,9 @@ def hands():
         for s in o.material_slots:
             s.material = looks[0 if s.material.name == 'rubber' else 1]
         o.data.attributes.remove(o.data.attributes['detail'])
-    size = export('hands', done, tint=True)
-    return size, sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
+        kit.looking(o)
+    export('hands', done, tint=True)
+    return slim(os.path.join(OUT, 'hands.glb')), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
 
 
 if __name__ == '__main__':
