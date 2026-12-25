@@ -1,6 +1,7 @@
 // What the hand feels: the motors of a gamepad, or those of a phone. It only listens to the game and never changes anything in it.
 import type { Ctx, WeaponId } from '../contract.ts'
 import { clamp } from '../player/spring.ts'
+import { heft } from './overhaul.ts'
 
 /** Shares of the heavy motor, a dull push, and of the light one, a sharp buzz, and for how long. */
 export interface Pulse { heavy: number; light: number; ms: number }
@@ -64,7 +65,7 @@ export function createRumble(ctx: Ctx) {
     init() {
       const { bus } = ctx
       bus.on('screen', e => { playing = e.screen === 'play'; if (!playing) still() })
-      bus.on('weapon:fire', e => feel(SHOTS[e.weapon as WeaponId], ctx.weapons.slots[ctx.weapons.active]?.mag === 0 ? LAST : 1))
+      bus.on('weapon:fire', e => { const s = ctx.weapons.slots[ctx.weapons.active]; feel(SHOTS[e.weapon as WeaponId], (s?.mag === 0 ? LAST : 1) * heft(s?.level)) })
       bus.on('weapon:cycle', () => feel(HANDS.cycle)); bus.on('weapon:dry', () => feel(HANDS.dry))
       bus.on('zombie:die', e => { if (e.by !== 'pickup') feel(BODIES.kill) })
       bus.on('melee', e => { if (e.hit) feel(BODIES.knife) })
