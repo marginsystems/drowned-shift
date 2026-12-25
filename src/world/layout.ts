@@ -330,6 +330,16 @@ export const LAMPS: Lamp[] = [
   { id: 'slipway-gate', zone: 'slipway', kind: 'wall', at: [5.05, 5.7, 4.78], color: WARM, power: 200, dir: [0, -0.6, -0.8], cone: 2.7 },
   { id: 'slipway-west', zone: 'slipway', kind: 'wall', at: [2.62, 3.1, -14.6], color: WARM, power: 210, dir: [0.8, -0.6, 0], cone: 2.7 },
   { id: 'slipway-red', zone: 'slipway', kind: 'red', at: [14.2, 4.4, -16.75], color: [1, 0.06, 0.03], power: 156, dir: [-0.4, -0.4, 0.8], cone: 3 },
+  { id: 'slipway-outside', zone: 'slipway', kind: 'wall', at: [14.9, 4.75, -17.64], color: WARM, power: 420, dir: [0, -0.7, -0.7], cone: 2.8 }, // over the arm of the slip, for whoever comes home by sea
+]
+/** Ways for the camera at the start of a run, to be shown in this order: in from the sea, along the lit windows, and down to where the
+ *  player's eyes are. The last one ends there, with the same look, so that nothing jumps when the player takes over. They are short: a
+ *  camera that rushes past glittering water and lit tables makes them flash. At 2, 1.5 and 1.5 s they keep to three flashes a second. */
+export const EYE = 1.65
+export const SHOTS: { id: string; from: V3; to: V3; look: V3; fov: number }[] = [
+  { id: 'sea', from: [25, 3.2, 51], to: [22.5, 3.3, 49], look: [4, 8.6, 12], fov: 56 },
+  { id: 'windows', from: [-21.5, 1.9, -20.3], to: [-14.5, 1.75, -19.4], look: [-3.5, 1.9, -17.2], fov: 52 },
+  { id: 'floor', from: [START.at[0], 2.1, -4.8], to: [START.at[0], EYE, START.at[2]], look: [START.at[0], EYE, -17], fov: 78 },
 ]
 /** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). */
 export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
@@ -341,6 +351,7 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
   { cell: 5, at: [1.98, 4.65, -12.6], yaw: FACE.W, w: 3.4 }, { cell: 9, at: [-9.2, 4.2, 0.98], yaw: FACE.N, w: 4.6 },
   { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
   { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [3.2, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.6, 9.2], yaw: FACE.E, w: 2 },
+  { cell: 13, at: [12.4, 8.4, -17.43], yaw: FACE.N, w: 6.6 }, // on the gable, for whoever comes by sea
 ]
 /** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
 export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25

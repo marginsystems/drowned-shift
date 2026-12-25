@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { Ctx, DoorSpot, Spot, WindowSpot, World } from '../contract.ts'
 import { createCollider } from './collide.ts'
-import { CRATES, DOORS, PERKS, START, WALL_WEAPONS, WATER, WINDOWS, ZONES, zoneOf, type Place, type V3 } from './layout.ts'
+import { CRATES, DOORS, PERKS, SHOTS, START, WALL_WEAPONS, WATER, WINDOWS, ZONES, zoneOf, type Place, type V3 } from './layout.ts'
 import { createLook, type Look } from './look.ts'
 import { createNav, type Nav } from './nav.ts'
 
@@ -41,6 +41,7 @@ export function createWorld(ctx: Ctx): World {
     wallWeapons: WALL_WEAPONS.map(w => ({ ...spot(w), weapon: w.weapon })),
     perks: PERKS.map(p => ({ ...spot(p), perk: p.perk })),
     crates: CRATES.map(spot),
+    shots: SHOTS.map(s => ({ id: s.id, from: v(s.from), to: v(s.to), look: v(s.look), fov: s.fov })),
     zones: ZONES.map(({ id, label }) => ({ id, label })),
     zoneAt: p => zoneOf(p.x, p.z),
     ray: collider.ray,

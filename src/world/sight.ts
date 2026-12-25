@@ -1,6 +1,7 @@
 // Which rooms can be in a picture. One looks from room to room through a doorway and out of the building through a window, so what lies
 // behind an opening is drawn only if that opening is in view, and then no more of it than the opening shows. The same holds for an eye
-// outside, in a shot from the sea: it looks in through the windows on its side of the building.
+// outside, in a shot from the sea: it looks in through the windows on its side of the building. Only such an eye sees what is `above`: the
+// roofs, the gables and the stacks, which no look from inside can meet.
 import * as THREE from 'three'
 import { BUILDING, DOORS, HIGH, SEABED, SLIP, WALL, WINDOW, WINDOWS, ZONES, zoneOf } from './layout.ts'
 
@@ -69,7 +70,7 @@ export interface Sight { parts: Map<string, Part>;
   range(slices: Slice[], part: Part, into: [number, number]): void
 }
 export function createSight(): Sight {
-  const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
+  const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside', 'above'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
   const spare: Part = [0, 0, 0, 0], eye = [0, 0, 0]
   let openings = OPENINGS
   const add = (room: string, p: Part) => {
@@ -88,7 +89,7 @@ export function createSight(): Sight {
       const e = camera.matrixWorld.elements, x = eye[0] = e[12]!, z = eye[2] = e[14]!, here = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
       const room = here ?? (x < BUILDING.x0 - LOOSE || x > BUILDING.x1 + LOOSE || z < BUILDING.z0 - LOOSE || z > BUILDING.z1 + LOOSE ? 'outside' : null)
       parts.clear(); m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      if (room) { add(room, ALL); go(room, ALL, through) } else for (const k of kept.keys()) add(k, ALL) // inside a wall
+      if (room) { add(room, ALL); if (room === 'outside') add('above', ALL); go(room, ALL, through) } else for (const k of kept.keys()) add(k, ALL) // inside a wall
     },
     range(slices, part, into) {
       into[0] = Infinity; into[1] = 0

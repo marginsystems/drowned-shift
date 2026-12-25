@@ -5,10 +5,12 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { BUILDING, DOORS, CRADLE, HIGH, LOCKER, PROPS, SIGNS, SLIP, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SIGNS, SLIP, WATER, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
 import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
 import { createSight, slice, type Part } from '../../src/world/sight.ts'
+import { CHAINS } from '../../src/world/life.ts'
+import { LIT, STACKS } from '../../src/world/night.ts'
 
 const RADIUS = 0.32, TALL = 1.8
 const down = new THREE.Vector3(0, -1, 0)
@@ -317,7 +319,7 @@ describe('what is drawn', () => {
   it('has nothing one sees through, and no way for a look out of the rooms but through a window or the gate', () => {
     // From everywhere a body can stand, in every direction, all doors shut. The back of a surface is not drawn: what shows it first is a hole.
     const col = createCollider(), points = createNav(col).points().filter(p => p.z > -16.5), random = rng(11), ray = new THREE.Ray(), meshes = info.meshes.map((m, i) => ({ name: m.name, bvh: drawn(n => n === m.name)[info.meshes.slice(0, i).filter(q => q.name === m.name).length]! }))
-    const holes: string[] = [], out: string[] = [], looks = 40000, e = new THREE.Vector3()
+    const holes: string[] = [], out: string[] = [], roofs: string[] = [], looks = 40000, e = new THREE.Vector3()
     const opening = (x: number, y: number, z: number, room = 0.35) => (Math.abs(x - 10) < SLIP.x1 - 10 + room && z < -16 && y < SLIP.mouth + room)
       || HIGH.some(h => Math.abs((h.axis === 'x' ? x : z) - h.at) < h.w / 2 + room && Math.abs((h.axis === 'x' ? z : x) - h.wall) < 0.5 && y > h.y0 - room && y < h.y1 + room)
       || world.windows.some(w => Math.abs(x - w.position.x) < (Math.abs(Math.sin(w.yaw)) > 0.5 ? 0.5 : WINDOW.width / 2 + room) && Math.abs(z - w.position.z) < (Math.abs(Math.sin(w.yaw)) > 0.5 ? WINDOW.width / 2 + room : 0.5) && y > WINDOW.sill - room && y < WINDOW.top + room)
@@ -327,6 +329,7 @@ describe('what is drawn', () => {
       let near = Infinity, name = '', back = false
       for (const m of meshes) { const h = m.bvh.raycastFirst(ray, THREE.DoubleSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name; back = h.face!.normal.dot(ray.direction) > 0 } }
       const place = `${name} ${ray.at(Math.min(near, 99), e).toArray().map(v => v.toFixed(2))} from ${ray.origin.toArray().map(v => v.toFixed(2))}`
+      if (name === 'above') roofs.push(place) // it is only drawn for an eye outside
       if (near === Infinity || name === 'outside') { // where the look meets the inside of the outer walls
         const d = ray.direction, o = ray.origin, t = Math.min(d.x < 0 ? (-22.1 - o.x) / d.x : (22.5 - o.x) / d.x, d.z < 0 ? (-17.1 - o.z) / d.z : (17.5 - o.z) / d.z, d.y > 0 ? (7.6 - o.y) / d.y : Infinity)
         ray.at(t, e); if (!opening(e.x, e.y, e.z)) out.push(`${e.toArray().map(v => v.toFixed(2))} from ${o.toArray().map(v => v.toFixed(2))}`)
@@ -334,6 +337,7 @@ describe('what is drawn', () => {
     }
     expect(holes.length / looks, holes.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
     expect(out.length / looks, out.slice(0, 12).join(' | ')).toBeLessThan(0.0003)
+    expect(roofs).toEqual([])
   })
   it('hangs every sign on a wall, with nothing before the writing', () => {
     const meshes = drawn(() => true), ray = new THREE.Ray(), wide = 24, high = 12
@@ -391,27 +395,75 @@ describe('what is drawn', () => {
   it('shows an eye outside the building whatever is behind its windows and in the mouth of the slip, and no other room', () => {
     const random = rng(21), ray = new THREE.Ray(), meshes = info.meshes.filter(m => !/glass/.test(m.name)).map(m => ({ name: m.name, bvh: treeOf(m) }))
     const eye = new THREE.PerspectiveCamera(60, 1.6, 0.05, 200), sight = createSight(), p = new THREE.Vector3(), on = new THREE.Vector3(), missed: string[] = [], shut = (id: string, from: string) => id === 'net-gate' || DOORS.find(d => d.id === id)!.zone !== from
-    // The wall in the step between the lower roof and the higher one is not built yet. These are its three pieces, between the edges of the
-    // roofs in outside() of tools/world/cannery.py. Whatever a look would meet behind one of them does not count.
-    const step = [[2, -17.4, 2, 1.2], [-4, 1.2, -4, 17.8], [-4, 1.2, 2, 1.2]].map(([x0, z0, x1, z1]) => new THREE.Box3(new THREE.Vector3(x0! - 0.01, 5.8, z0! - 0.01), new THREE.Vector3(x1! + 0.01, 7.7, z1! + 0.01)))
-    let rooms = 0, pictures = 0, inside = 0, gap = 0
+    let rooms = 0, pictures = 0, inside = 0, above = 0
     for (let i = 0; i < 900; i++) {
       const a = random() * Math.PI * 2, far = random() ** 2 * 26; let x = Math.cos(a) * 60, z = Math.sin(a) * 60 // round the outline, from an arm's length away to far out
       x = Math.max(BUILDING.x0 - 0.5 - far, Math.min(BUILDING.x1 + 0.5 + far, x)); z = Math.max(BUILDING.z0 - 0.5 - far, Math.min(BUILDING.z1 + 0.5 + far, z))
-      eye.position.set(x, 0.2 + random() * 5, z); eye.lookAt((random() - 0.5) * 40, 1 + random() * 4, (random() - 0.5) * 30); eye.fov = 25 + random() * 60; eye.updateProjectionMatrix(); eye.updateMatrixWorld()
-      sight.look(eye, shut); pictures++; rooms += sight.parts.size - 1; expect(sight.parts.has('outside')).toBe(true)
+      eye.position.set(x, 0.2 + random() * 5, z); eye.lookAt((random() - 0.5) * 40, 1 + random() * 8, (random() - 0.5) * 30); eye.fov = 25 + random() * 60; eye.updateProjectionMatrix(); eye.updateMatrixWorld()
+      sight.look(eye, shut); pictures++; rooms += sight.parts.size - 2; expect(sight.parts.has('outside') && sight.parts.has('above')).toBe(true)
       for (let k = 0; k < 60; k++) {
         ray.origin.copy(eye.position); ray.direction.copy(p.set(random() * 2 - 1, random() * 2 - 1, 0.5).unproject(eye).sub(eye.position).normalize())
-        let near = Infinity, name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, m.name === 'outside' ? THREE.DoubleSide : THREE.FrontSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name } }
+        let near = Infinity, name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, /outside|above/.test(m.name) ? THREE.DoubleSide : THREE.FrontSide, 0, near); if (h && h.distance < near) { near = h.distance; name = m.name } }
         if (!name || name.startsWith('door:')) continue
-        if (step.some(wall => ray.intersectBox(wall, on) && on.distanceTo(ray.origin) < near)) { gap++; continue }
-        if (name !== 'outside') inside++
+        if (name === 'above') above++; else if (name !== 'outside') inside++
         const part = sight.parts.get(name); on.copy(ray.at(near, p)).project(eye)
         if (!part || on.x < part[0] - 0.02 || on.x > part[2] + 0.02 || on.y < part[1] - 0.02 || on.y > part[3] + 0.02) missed.push(`${name} from ${eye.position.toArray().map(v => v.toFixed(2))} to ${p.toArray().map(v => v.toFixed(2))}`)
       }
     }
     expect(missed.length, missed.slice(0, 10).join(' | ')).toBe(0)
-    expect(inside).toBeGreaterThan(1500); expect(rooms / pictures).toBeLessThan(2); expect(gap).toBeLessThan(inside * 0.05)
+    expect(inside).toBeGreaterThan(1500); expect(above).toBeGreaterThan(1500); expect(rooms / pictures).toBeLessThan(2)
+  })
+  it('keeps the wreck and everything else out there out of the way of whoever climbs in', () => {
+    const above = drawn(n => /outside|above/.test(n)), still = new THREE.Matrix4(), box = new THREE.Box3(), at = new THREE.Vector3()
+    expect(above.length).toBeGreaterThan(0)
+    for (const w of world.windows) for (let k = 0; k <= 1; k += 0.02) {
+      at.lerpVectors(w.outside, w.position, k); if (Math.hypot(at.x - w.position.x, at.z - w.position.z) < 1.1) break // from here on it is in the opening
+      at.y = w.open ? Math.max(at.y, world.windows.at(-1)!.outside.y) : outsideGround(at.x, at.z)
+      box.min.set(at.x - 0.45, at.y + 0.5, at.z - 0.45); box.max.set(at.x + 0.45, at.y + 1.8, at.z + 0.45)
+      expect(above.some(m => m.intersectsBox(box, still)), `${w.id} at ${at.toArray().map(v => v.toFixed(1))}`).toBe(false)
+    }
+  })
+  it('has three ways for the camera, free on all sides, that show nothing unfinished and end in the eyes of the player', () => {
+    const shots = world.shots!, col = createCollider(), meshes = info.meshes.map((m, i) => ({ name: m.name, bvh: drawn(n => n === m.name)[info.meshes.slice(0, i).filter(q => q.name === m.name).length]! }))
+    expect(shots.map(s => s.id)).toEqual(['sea', 'windows', 'floor'])
+    const last = shots[2]!, start = world.start, ahead = last.look.clone().sub(last.to)
+    expect(last.to.distanceTo(start.position.clone().setY(start.position.y + 1.65))).toBeLessThan(1e-6) // eyeTall in src/player/tune.ts
+    expect(ahead.normalize().distanceTo(facing(start.yaw))).toBeLessThan(1e-6)
+    const at = new THREE.Vector3(), near = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }, eye = new THREE.PerspectiveCamera(60, 1.6, 0.05, 200), ray = new THREE.Ray(), p = new THREE.Vector3(), bad: string[] = []
+    const NEAR = 0.5, lineTo = (x: number, y0: number, y1: number, z: number) => Math.hypot(at.x - x, at.z - z, at.y - Math.max(y0, Math.min(y1, at.y)))
+    for (const s of shots) for (let k = 0; k <= 1.0001; k += 0.02) {
+      at.lerpVectors(s.from, s.to, k); const say = (what: string) => bad.push(`${s.id} ${k.toFixed(2)}: ${what}`)
+      for (const m of meshes) if (m.bvh.closestPointToPoint(at, near, 0, NEAR)) say(`${m.name} ${near.point.toArray().map(v => v.toFixed(2))}`)
+      for (const l of LAMPS) if (at.distanceTo(p.set(...l.at)) < NEAR + 0.3) say(l.id)
+      for (const [, x, y, z, long] of CHAINS) if (lineTo(x, y - long, y, z) < NEAR + 0.1) say(`chain ${x} ${z}`)
+      if (col.overlap(at.x, at.y - NEAR, at.z, NEAR, NEAR * 2) > 0) say('a wall of ray')
+      if (at.y < WATER.high + 1) say('the sea') // as high as a wave
+      if (s.id === 'floor') continue
+      // What a look meets is the front of something, or the sea, or the sky.
+      eye.position.copy(at); eye.fov = s.fov; eye.lookAt(s.look); eye.updateProjectionMatrix(); eye.updateMatrixWorld()
+      for (let i = 0; i < 24; i++) for (let j = 0; j < 15; j++) {
+        ray.origin.copy(at); ray.direction.copy(p.set((i + 0.5) / 12 - 1, (j + 0.5) / 7.5 - 1, 0.5).unproject(eye).sub(at).normalize())
+        let far = Infinity, back = '', name = ''; for (const m of meshes) { const h = m.bvh.raycastFirst(ray, THREE.DoubleSide, 0, far); if (h && h.distance < far) { far = h.distance; name = m.name; back = !/outside|above/.test(m.name) && h.face!.normal.dot(ray.direction) > 0 ? m.name : '' } }
+        if (back && back !== 'glass' && !meshes.some(m => m.bvh.raycastFirst(ray, THREE.FrontSide, 0, far + 0.03))) say(`the back of ${back} at ${ray.at(far, p).toArray().map(v => v.toFixed(2))}`)
+        if (name === 'outside' && ray.at(far, p).y < WATER.calm - 1 && ray.direction.y > -0.02) say(`under the sea at ${p.toArray().map(v => v.toFixed(2))}`)
+      }
+    }
+    expect(bad.slice(0, 12)).toEqual([])
+  })
+  it('has light in every window that is one, and smoke where the stacks end', () => {
+    const above = drawn(n => n === 'above'), outer = drawn(n => n === 'outside'), ray = new THREE.Ray(), near = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }
+    expect(LIT.length).toBe(world.windows.length + HIGH.length) // the mouth of the slip is the window that is open
+    for (const o of LIT) { // free in the middle, and the wall a little beside it
+      const hit = (along: number, up: number) => { ray.origin.set(o.at[0] + o.out[0] * 0.3 - o.out[1] * along, o.at[1] + up, o.at[2] + o.out[1] * 0.3 + o.out[0] * along); ray.direction.set(-o.out[0], 0, -o.out[1]); return Math.min(...outer.map(m => m.raycastFirst(ray, THREE.DoubleSide)?.distance ?? Infinity)) }
+      expect(world.zoneAt(new THREE.Vector3(o.at[0] - o.out[0], 1, o.at[2] - o.out[1])), `${o.at}`).toBe(o.zone)
+      expect(Math.min(hit(-o.w - 0.35, 0), hit(o.w + 0.35, 0)), `the wall beside ${o.at}`).toBeLessThan(0.45)
+      expect(Math.min(hit(-o.w * 0.3, 0.05), hit(o.w * 0.3, 0.05)), `the opening at ${o.at}`).toBeGreaterThan(0.5)
+    }
+    for (const [x, y, z] of STACKS) {
+      expect(above.some(m => m.closestPointToPoint(new THREE.Vector3(x, y, z), near, 0, 0.6)), `stack ${x}`).toBe(true)
+      expect(above.some(m => m.closestPointToPoint(new THREE.Vector3(x, y + 1.5, z), near, 0, 0.6)), `over stack ${x}`).toBe(false)
+    }
+    expect(SHORE.flat).toBeGreaterThan(1.6 - 1e-9) // what falls out of a window lies on the flat of it
   })
   it('draws every triangle that is in view, and few that are not', () => {
     const points = createNav(createCollider()).points(), random = rng(9), eye = new THREE.PerspectiveCamera(78, 1.6, 0.05, 200), sight = createSight(), range: [number, number] = [0, 0], m = new THREE.Matrix4(), p = new THREE.Vector4()

@@ -1,6 +1,6 @@
 // The air in the cannery: moonlight and lamp light that shows in the damp, and mist that lies on the floor and thickens with the tide.
 import * as THREE from 'three'
-import { HIGH, LAMPS, MOON, WINDOW, WINDOWS, ZONES, type V3 } from './layout.ts'
+import { BUILDING, HIGH, LAMPS, MOON, WINDOW, WINDOWS, ZONES, type V3 } from './layout.ts'
 import { PROBES, type Shared } from './shade.ts'
 
 const zone = (id: string) => ZONES.findIndex(z => z.id === id)
@@ -129,6 +129,8 @@ void main() {
 	vec3 p = c + side * position.x * how.z + vec3(0.0, position.y * (bank ? 1.9 : 0.95), 0.0);
 	Baked k = wProbe(c + vec3(0.0, 0.5, 0.0));
 	vTone = bank ? vec4(vec3(0.12, 0.165, 0.2) * (1.0 + 5.0 * wFlash), -mix(how.x, how.y, wTide)) : vec4((k.a + k.b) * 0.9, mix(how.x, how.y, wTide) * smoothstep(0.8, 3.5, d)); vUv2 = position.xy; vY = p.y; vSeed = how.w;
+	// For an eye outside they are only blobs before the windows.
+	vec2 past = max(vec2(${BUILDING.x0.toFixed(1)}, ${BUILDING.z0.toFixed(1)}) - cameraPosition.xz, cameraPosition.xz - vec2(${BUILDING.x1.toFixed(1)}, ${BUILDING.z1.toFixed(1)})); if (bank && max(past.x, past.y) > 0.0) vTone.a = 0.0;
 	gl_Position = vTone.a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
     fragmentShader: /* glsl */`
