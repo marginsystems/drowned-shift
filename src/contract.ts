@@ -322,6 +322,12 @@ export const MAX_BOARDS = 6
 // ---------------------------------------------------------------- stations: src/stations
 // What stands in the world and answers to rules: boards, doors, wall weapons, the salvage crane, the tin lockers, pickups.
 export interface Stations extends Part {
+  /**
+   * Where one of the drowned holds the plank that it pulls at, as of the last step, or null when it holds none. Left hand first.
+   * on: 0 away, 1 holds. at: the place on the edge of the plank. turn: x along the plank to its left, y over the edge, z into the room. In the world.
+   * The same object each time: read it, do not keep it.
+   */
+  grip?(id: number): { on: [number, number]; at: readonly [THREE.Vector3, THREE.Vector3]; turn: readonly [THREE.Quaternion, THREE.Quaternion] } | null
   /** Rules asks the crane for a weapon to be shown; stations plays it out and rules gives the weapon. */
   crateAt: Spot
 }
