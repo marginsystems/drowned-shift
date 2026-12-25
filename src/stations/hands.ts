@@ -6,7 +6,7 @@ import type { Ctx } from '../contract.ts'
 import { BOARDS, type Boards, type Grip } from './boards.ts'
 import { clamp, Kit, lathe, mix, plate, smooth } from './build.ts'
 import type { Look } from './materials.ts'
-import type { Station } from './place.ts'
+import { away, type Station } from './place.ts'
 import { WRIST } from './sculpt.ts'
 
 /** Metres and radians. face is the middle of the hammer's face, turn is where the arm turns. */
@@ -86,7 +86,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
         if (up < 0.02) { nail.copy(w.point); hold.copy(w.hold) }
         p = w.p; const near = 1 - Math.exp(-26 * dt); nail.lerp(w.point, near); hold.lerp(w.hold, near); out.copy(w.normal)
       }
-      up += ((w ? smooth(w.p, 0.08, 0.27) : 0) - up) * (1 - Math.exp(-15 * dt)); root.visible = up > 0.02
+      up += ((w ? smooth(w.p, 0.08, 0.27) : 0) - up) * (1 - Math.exp(-15 * dt)); root.visible = up > 0.02 && !away(ctx)
       if (!root.visible) return
       ctx.camera.getWorldPosition(eye); ctx.camera.getWorldQuaternion(q); R.set(1, 0, 0).applyQuaternion(q); U.set(0, 1, 0).applyQuaternion(q); F.set(0, 0, -1).applyQuaternion(q)
       // The hammer: its face to the nail, its handle down to the right.

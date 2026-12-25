@@ -7,7 +7,7 @@ import { spot } from './crane.ts'
 import { clamp, from, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type Lamp } from './build.ts'
 import { letters } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
-import type { Station } from './place.ts'
+import { eyes, type Station } from './place.ts'
 
 /** life is only for as long as an event does not say seconds. For the last `end` seconds of it the drop sinks from `height` to `low`. A taken one is gone after `take`. */
 export const PICKUPS = { most: 8, life: 30, end: 7, height: 0.95, low: 0.3, take: 0.32, glow: { fullcrate: 0x6fe08a, deadcalm: 0x9fd8ff, doublescrip: 0xffc552, boards: 0xff8a4a } as Record<PickupId, number> }
@@ -58,7 +58,7 @@ function things(look: Look, kind: PickupId): THREE.Object3D[] {
 
 export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
   const kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], base = kinds.map(k => things(look, k)), drops: Drop[] = []
-  const ball = new THREE.IcosahedronGeometry(0.17, 4), flat = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), up = new THREE.Vector3(0, 1.5, 0), eye = new THREE.Vector3(), time = { value: 0 }
+  const ball = new THREE.IcosahedronGeometry(0.17, 4), flat = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), up = new THREE.Vector3(0, 1.5, 0), eye = new THREE.Vector3(), ahead = new THREE.Vector3(), turn = new THREE.Quaternion(), time = { value: 0 }
   // Every place in the pool has a skin and a light of its own, because each fades for itself. The programs are shared.
   const skin = (tone: THREE.Color, wet: { value: number }) => {
     // A skin of water: clear in the middle, bright at the rim, never still.
@@ -94,7 +94,7 @@ export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
     const go = clamp(p) ** 1.6, out = smooth(p, 0, 0.75)
     d.group.position.copy(d.from); d.shell.scale.setScalar(1 + 1.3 * out)
     // In front of the eye and under it, which is out of the picture.
-    ctx.camera.getWorldDirection(eye).multiplyScalar(0.35).add(ctx.camera.position); eye.y -= 0.6; eye.sub(d.from)
+    eyes(ctx, eye, turn); eye.add(ahead.set(0, 0, -0.35).applyQuaternion(turn)); eye.y -= 0.6; eye.sub(d.from)
     for (const o of d.items) o.position.set(eye.x * go, eye.y * go + 0.35 * Math.sin(Math.PI * Math.min(1, p * 1.15)) * (1 - p), eye.z * go)
     d.wet.value = 1 - out; return (1 - out) * 0.8
   }

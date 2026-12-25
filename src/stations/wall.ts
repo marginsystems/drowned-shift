@@ -7,7 +7,7 @@ import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud
 import type { Piece } from './batch.ts'
 import { letters } from './letters.ts'
 import { lampLit, type Look, type Rect } from './materials.ts'
-import { anchor, show, wallAt, type Station } from './place.ts'
+import { anchor, eyes, show, wallAt, type Station } from './place.ts'
 import { cloud } from './rime.ts'
 import { order, TOOLS } from './tools.ts'
 
@@ -169,7 +169,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
   /** The gun on its way from the hooks to the hands, p from 0 to 1. It stays side on, and turns no further than the wall lets its barrel. */
   function lift(b: Board, p: number) {
     const { object: o, w } = b.hung!, up = smooth(p, 0, 0.35), go = clamp((p - 0.15) / 0.85) ** 1.7
-    b.root.worldToLocal(eye.copy(ctx.camera.position))
+    b.root.worldToLocal(eyes(ctx, eye))
     o.position.set(mix(0, eye.x + 0.1, go), mix(b.y + up * 0.05, eye.y - 0.66, go), mix(b.z + up * 0.06, Math.max(b.z + 0.06, eye.z - 0.3), go))
     o.rotation.set(0, -go * Math.min(0.8, Math.asin(clamp((o.position.z - b.z) / w))), WALL.lean + go * 0.25)
   }
