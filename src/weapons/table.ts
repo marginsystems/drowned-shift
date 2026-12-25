@@ -151,8 +151,14 @@ export const GUNS: Record<string, Gun> = {
   },
 }
 
-/** The gutting knife. A lunge of at most `lunge` metres at a body within `find`, and the blade lands after `hit` seconds. */
-export const KNIFE = { damage: 160, push: 3.2, find: 2.7, cone: 0.5, reach: 1.9, wide: 0.75, keep: 1, lunge: 1.1, dash: 0.13, hit: 0.13, ready: 0.42, all: 0.56 }
+/**
+ * The gutting knife. All lengths go along the floor, from the eye to the middle of a body, and all angles from the middle of the view.
+ * The arm is out after `hit` seconds and cuts what stands within `reach`, as far as the blade is seen to go, and for `late` seconds more what walks into it.
+ * A body further off is met by a lunge that ends at `keep`: from `find` away if it is within `cone`, from `beside` out to the edge of `wide`.
+ * `high` is how far above or below the view a body may be.
+ * A hit holds the blade in the body for `stick` seconds and the world for `stop`.
+ */
+export const KNIFE = { damage: 160, push: 3.2, find: 2.5, cone: 0.5, beside: 1.9, reach: 1.25, wide: 0.75, high: 0.75, keep: 0.95, lunge: 1.55, dash: 0.13, hit: 0.13, late: 0.07, stick: 0.09, stop: 0.05, ready: 0.42, all: 0.56 }
 
 /** Seconds from the start of a reload until the gun can fire, with `missing` rounds to put in one by one. */
 export function reloadTime(gun: Gun, empty: boolean, missing = 1): number {
