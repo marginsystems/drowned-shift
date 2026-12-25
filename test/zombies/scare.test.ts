@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { B } from '../../src/zombies/motion.ts'
 import type { Drowned } from '../../src/zombies/sim.ts'
-import { CORPSE, LISTEN, QUICKER, WATCH } from '../../src/zombies/tuning.ts'
+import { CORPSE, LISTEN, QUICKER, SILL, WATCH, WINDOW } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
 const eye = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), middle = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]
@@ -37,8 +37,8 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
         for (const z of s.sim.list as Drowned[]) {
           let w = was.get(z.id)
           if (z.hark === 2) { at++; if (!w) { was.set(z.id, w = { at: s.ctx.now, turn: past(s, z).face }); expect(s.sim.alive).toBeGreaterThanOrEqual(LISTEN.up) } expect(z.state).toBe('chase'); const g = gone.get(z.id); if (g && s.ctx.now - w!.at > 0.5) expect(Math.hypot(z.position.x - g.x, z.position.z - g.z) * 60).toBeLessThan(0.25); gone.set(z.id, z.position.clone()) }
-          else if (w && w.at > 0) { // It is over: how long it took, and whether it growled before it came.
-            const took = s.ctx.now - w.at; w.at = -1; times++; expect(took).toBeLessThan(LISTEN.still[1] + LISTEN.snap + 0.1); if (z.state === 'chase') { calm++; expect(s.log.some(l => l.name === 'zombie:growl' && (l.e as { id: number }).id === z.id && s.ctx.now - l.t < LISTEN.snap + 0.1)).toBe(true); expect(past(s, z).face).toBeLessThan(0.75) }
+          else if (w) { // It is over: how long it took, and whether it growled before it came.
+            const took = s.ctx.now - w.at; was.delete(z.id); gone.delete(z.id); times++; expect(took).toBeLessThan(LISTEN.still[1] + LISTEN.snap + 0.1); if (z.state === 'chase') { calm++; expect(s.log.some(l => l.name === 'zombie:growl' && (l.e as { id: number }).id === z.id && s.ctx.now - l.t < LISTEN.snap + 0.1)).toBe(true); expect(past(s, z).face).toBeLessThan(0.75) }
           }
         }
         expect(at).toBeLessThanOrEqual(1)
@@ -62,6 +62,15 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
       if (began) { times++; expect(hold).toBeGreaterThan(0.8); expect(alone).toBeGreaterThan(0.6); for (let i = 0; i < 60 * 8 && z.state !== 'chase'; i++) s.step(); expect(z.state).toBe('chase') }
     }
     expect(times).toBeGreaterThanOrEqual(4)
+  })
+
+  it.skipIf(own && !captured)('wherever you stand inside an open window, its hand comes once at most, and it comes in unless it can reach you from there', () => {
+    for (const far of [0.9, 1.5, 1.6, 1.7, 1.8, 1.9, 2.4]) for (let seed = 1; seed <= 6; seed++) {
+      const s = stage({ seed, captured: own, boards: 0 }), w = s.world.windows.find(o => o.sill > 0.6)!; v.copy(w.inside).sub(w.position).setY(0).normalize(); s.player.position.copy(w.position).addScaledVector(v, far)
+      s.spawn(w.id, 'walk', 1e9); const z = s.sim.list[0] as Drowned; z.seed = seed / 7 * SILL.share / 6113 // the one that sends its hand first
+      let starts = 0, was = 0; for (let i = 0; i < 60 * 40 && z.state !== 'chase'; i++) { s.player.health = 100; s.step(); if (z.creep > 0 && was <= 0) starts++; was = z.creep }
+      expect(starts, `from ${far} m`).toBeLessThanOrEqual(1); if (far > WINDOW.through) expect(z.state, `from ${far} m`).toBe('chase')
+    }
   })
 
   it.skipIf(own && !captured)('you at the window, a board or a shot end that, without a jump', () => {
