@@ -13,7 +13,7 @@ interface Outfit { wear?: Partial<Record<Piece, Colour>>; off?: Piece[]; skin?: 
 const BLACK: Colour = [0.02, 0.021, 0.023], BOTTLE: Colour = [0.03, 0.05, 0.037], BRICK: Colour = [0.088, 0.034, 0.024], SLATE: Colour = [0.055, 0.072, 0.09], CANVAS: Colour = [0.24, 0.225, 0.18], TAR: Colour = [0.045, 0.031, 0.02], NAVY: Colour = [0.022, 0.029, 0.046], KHAKI: Colour = [0.12, 0.1, 0.055], WINE: Colour = [0.062, 0.022, 0.027], MOSS: Colour = [0.058, 0.066, 0.038]
 const GREY: Colour = [0.17, 0.165, 0.155], DARK: Colour = [0.018, 0.014, 0.011], RED: Colour = [0.085, 0.036, 0.018], STRAW: Colour = [0.17, 0.138, 0.085]
 /** How the water left the skin, as a factor: green, blue, yellow, livid, and one that lay in the peat. */
-const GREEN: Colour = [0.83, 0.92, 0.78], BLUE: Colour = [0.76, 0.86, 0.96], YELLOW: Colour = [0.98, 0.93, 0.77], LIVID: Colour = [0.82, 0.76, 0.86], PEAT: Colour = [0.55, 0.46, 0.37]
+const GREEN: Colour = [0.83, 0.92, 0.78], BLUE: Colour = [0.8, 0.87, 0.94], YELLOW: Colour = [0.98, 0.93, 0.77], LIVID: Colour = [0.82, 0.76, 0.86], PEAT: Colour = [0.55, 0.46, 0.37]
 
 /** The first of each body is as it was made. */
 const WARDROBE: Outfit[][] = [
