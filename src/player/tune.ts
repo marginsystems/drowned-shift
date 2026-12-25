@@ -15,4 +15,6 @@ export const TUNE = {
   downFor: 2.6, graceFor: 1.6,
   strideWalk: 0.78, strideSprint: 1.15, strideCrouch: 0.62,
   pitchMax: 1.52,
+  /** The most that shots may pull the picture closer, as a share. */
+  punchMost: 0.06,
 }

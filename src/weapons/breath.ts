@@ -15,7 +15,7 @@ const JET = { from: 0.03, long: 0.13, longer: 0.3, wide: 0.045, wider: 0.085, th
 
 /** Water in the air, pale. How bright it is, the room decides: `LEAST` in the dark, where it would not be seen at all, and never more than a little over half,
  *  or it would glare right under a lamp. */
-const TONE = [0.78, 0.87, 0.92], LEAST = [0.085, 0.1, 0.108]
+export const TONE = [0.78, 0.87, 0.92], LEAST = [0.085, 0.1, 0.108]
 
 /** Three pictures side by side: a puff, the streak, soft across and torn along, and a jet that leaves on the left and spreads. Only the alpha counts, and it never
  *  ends at an edge or a hole: seen alone in front of something dark, that would be a ball of cotton and not air. */
@@ -34,6 +34,13 @@ function picture() {
   return t
 }
 
+/** Paint for anything that hangs in the air. It takes the light of the room like the guns do, from above whichever way it is turned. */
+export function mist(map: THREE.Texture) {
+  const paint = new THREE.MeshStandardMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, roughness: 1, metalness: 0, envMapIntensity: 0, emissive: new THREE.Color().fromArray(LEAST) })
+  paint.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight /= 1.0 + 1.7 * outgoingLight;\n#include <opaque_fragment>') }
+  return paint
+}
+
 export function createBreath() {
   const count = (STEPS + 1) * 2 + PUFFS.length * 4, place = new Float32Array(count * 3), tint = new Float32Array(count * 4), uv = new Float32Array(count * 2), index: number[] = []
   for (let i = 0; i <= STEPS; i++) { uv.set([1 / 3, i / STEPS, 2 / 3, i / STEPS], i * 4); if (i < STEPS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3) }
@@ -45,11 +52,8 @@ export function createBreath() {
   const show = (k: number, jet: boolean) => { const v = (STEPS + 1) * 2 + k * 4, a = jet ? 2 / 3 : 0, b = a + 1 / 3; for (let i = 0; i < 4; i++) cut.setXY(v + i, i % 2 ? b : a, i < 2 ? 0 : 1) }
   for (let k = 0; k < PUFFS.length; k++) show(k, false)
   shape.setAttribute('position', at); shape.setAttribute('color', dye); shape.setAttribute('uv', cut); shape.setAttribute('normal', new THREE.BufferAttribute(above, 3)); shape.setIndex(index)
-  // Always drawn, all of it in one point between shots: the first shot must not wait for a shader. It takes the light of the room like the
-  // guns do, from above whichever way it is turned. Every piece shows its front to the eye.
-  const paint = new THREE.MeshStandardMaterial({ map: picture(), vertexColors: true, transparent: true, depthWrite: false, roughness: 1, metalness: 0, envMapIntensity: 0, emissive: new THREE.Color().fromArray(LEAST) })
-  paint.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight /= 1.0 + 1.7 * outgoingLight;\n#include <opaque_fragment>') }
-  const mesh = new THREE.Mesh(shape, paint)
+  // Always drawn, all of it in one point between shots: the first shot must not wait for a shader. Every piece shows its front to the eye.
+  const mesh = new THREE.Mesh(shape, mist(picture()))
   mesh.name = 'breath'; mesh.frustumCulled = false; mesh.renderOrder = 6
 
   const from = new THREE.Vector3(), way = new THREE.Vector3(), aside = new THREE.Vector3(), p = new THREE.Vector3(), next = new THREE.Vector3(), see = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3()

@@ -14,7 +14,8 @@ import { loadModels, type Models } from './models.ts'
 import { MOVES, key, type Now } from './moves.ts'
 import { assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createShot } from './shot.ts'
-import { GUNS, KNIFE } from './table.ts'
+import { createSmoke } from './smoke.ts'
+import { GUNS, KNIFE, type Gun } from './table.ts'
 
 /** Quick Hands: 45% faster. */
 const QUICK = 1.45
@@ -27,13 +28,13 @@ export function createWeapons(ctx: Ctx): Arms {
   const stats: Record<string, WeaponStats> = {}
   for (const id in GUNS) stats[id] = GUNS[id].stats
   const body = () => ctx.player as Body
-  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star })
+  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke()
   const models = new Map<WeaponId, Model>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
-  const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+  const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null
-  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0
+  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9
 
   const slot = () => me.slots[me.active] ?? null
   const gun = () => GUNS[slot()?.id ?? START]
@@ -54,7 +55,8 @@ export function createWeapons(ctx: Ctx): Arms {
 
     async init() {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
-      ctx.scene.add(rig.root, flight.root, flight.glow)
+      ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
+      ctx.bus.on('zombie:hit', e => { const f = GUNS[e.weapon]?.feel; if (f) bite(f, e.lethal) })
       made = await loadModels(ctx, Object.keys(GUNS))
       for (const id in GUNS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
@@ -64,7 +66,7 @@ export function createWeapons(ctx: Ctx): Arms {
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
       perks.clear(); busy = false; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
-      rig.reset(); blade.reset(); flight.clear(); take(); rig.show(models.get(START) ?? null)
+      rig.reset(); blade.reset(); flight.clear(); smoke.clear(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
@@ -115,11 +117,12 @@ export function createWeapons(ctx: Ctx): Arms {
       flight.frame(at, alpha)
       if (!rig.root.visible) return
       const g = gun(), next = models.get(g.stats.id) ?? null, cutting = blade.time >= 0
-      if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { rig.show(next); low = 1 }
+      if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { smoke.cool(); rig.show(next); low = 1 }
       const away = busy || !body().alive || rig.model !== next
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.since = since + alpha * STEP; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0
       rig.frame(dt, smooth(lerp(upBefore, up, alpha)), smooth(low), now, MOVES[g.stats.id] ?? MOVES.sidearm)
+      smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
     },
   }
@@ -142,22 +145,33 @@ export function createWeapons(ctx: Ctx): Arms {
 
   function shoot() {
     const g = gun(), { stats: s, feel: f } = g, b = body()
+    let far = 0
     b.eye(origin); b.look(dir)
     const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch), up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
     round = round + 1 < f.pattern.length ? round + 1 : f.loop
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
     rig.kick(s.recoil.yaw * yaw, me.aiming)
-    if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * ctx.settings.shake).applyAxisAngle(UP, turn * 0.8 * ctx.settings.shake).add(origin)
-    else tip.copy(origin).addScaledVector(dir, 0.5)
+    if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * ctx.settings.shake).applyAxisAngle(UP, turn * 0.8 * ctx.settings.shake)
+    else tip.copy(dir).multiplyScalar(0.5)
+    // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
+    tip.addScaledVector(dir, -(far = tip.dot(dir))).multiplyScalar(1 - f.punch * 0.8 * ctx.settings.shake).addScaledVector(dir, far).add(origin)
     ctx.bus.emit('weapon:fire', {
       weapon: s.id, origin: shot.ring().copy(origin), dir: shot.ring().copy(dir), muzzle: shot.ring().copy(tip),
       eject: !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    b.kick(up, turn); b.shake(f.shake, 0.12); b.steady(0.3)
+    b.kick(up, turn); b.shake(f.shake, 0.12); b.steady(0.3); b.punch(f.punch, f.tilt * (tilted = -tilted)); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
+  }
+
+  /** A body took the shot. The guns that shoot once a second make time stand still for a blink; for the fast ones only a kill does, and not every one. */
+  function bite(f: Gun['feel'], lethal: boolean) {
+    const kill = lethal && ctx.now - held > 0.25, hold = kill ? f.bite.kill : f.bite.hold
+    if (kill) held = ctx.now
+    if (hold > 0) ctx.fx.hitStop(hold)
+    if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : 1), 0) }
   }
 
   /** The blade comes from one side, goes across the middle where it lands, and leaves on the other. The next cut goes back. */

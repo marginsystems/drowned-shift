@@ -25,6 +25,8 @@ export interface Body extends Player {
   down: number
   /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
   steady(seconds: number): void
+  /** A blow to the eye that turns nothing: the picture jumps closer by this share and tilts by so many radians, and is back within a tenth of a second. */
+  punch(closer: number, tilt: number): void
   /** Goes at this speed for so many seconds, for the lunge of the knife. */
   dash(x: number, z: number, seconds: number): void
 }
@@ -39,10 +41,10 @@ export function createPlayer(ctx: Ctx): Body {
   // Aim: where the kick wants the view, and how much of it is on screen.
   const aim = { pitch: 0, yaw: 0, still: 0 }, shown = { pitch: 0, yaw: 0 }
   // Only for the eye, never for the aim.
-  const dip = new Spring(3.2, 0.62), roll = new Spring(2.6, 0.55), nod = new Spring(3.4, 0.5), lean = new Spring(2.4, 1)
+  const dip = new Spring(3.2, 0.62), roll = new Spring(2.6, 0.55), nod = new Spring(3.4, 0.5), tilt = new Spring(7, 0.55), lean = new Spring(2.4, 1)
   const shakes = { amount: 0, left: 0, long: 1, t: 0 }
   const dashing = { x: 0, z: 0, left: 0 }, help = createHelp(ctx), pull = { yaw: 0, pitch: 0 }
-  let fov = 0, drawn = 0
+  let fov = 0, drawn = 0, closer = 0
 
   const body: Body = {
     position, velocity, yaw: 0, pitch: 0, health: T.health, maxHealth: T.health, alive: true, radius: T.radius,
@@ -57,8 +59,8 @@ export function createPlayer(ctx: Ctx): Body {
       body.grounded = true; body.sprinting = false; body.crouch = crouchBefore = 0; body.breath = 1; body.stride = strideBefore = body.strideDrawn = 0; body.pace = 0
       crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; nextStep = T.strideWalk / 2; lift = liftBefore = 0; dead = 0
       aim.pitch = aim.yaw = shown.pitch = shown.yaw = 0; aim.still = 9
-      for (const s of [dip, roll, nod, lean]) s.rest()
-      shakes.left = shakes.amount = dashing.left = 0; help.reset()
+      for (const s of [dip, roll, nod, tilt, lean]) s.rest()
+      closer = shakes.left = shakes.amount = dashing.left = 0; help.reset()
     },
 
     eye(out) { return out.copy(position).setY(position.y + eyeHeight(body.crouch)) },
@@ -100,6 +102,7 @@ export function createPlayer(ctx: Ctx): Body {
       if (amount < left) return
       shakes.amount = amount; shakes.left = shakes.long = Math.max(seconds, 0.02)
     },
+    punch(by, turn) { const k = ctx.settings.shake; closer = Math.min(T.punchMost, closer + by * k); tilt.x += turn * k * 0.4; tilt.v += turn * k * 45 },
     steady(seconds) { calm = Math.max(calm, seconds) },
     dash(x, z, seconds) { dashing.x = x; dashing.z = z; dashing.left = seconds },
 
@@ -274,7 +277,7 @@ export function createPlayer(ctx: Ctx): Body {
   function draw(dt: number, alpha: number) {
     const cam = ctx.camera, k = ctx.settings.shake
     shown.pitch = ease(shown.pitch, aim.pitch, 55, dt); shown.yaw = ease(shown.yaw, aim.yaw, 55, dt)
-    dip.step(dt); roll.step(dt); nod.step(dt)
+    dip.step(dt); roll.step(dt); nod.step(dt); tilt.step(dt); closer = ease(closer, 0, 15, dt)
     const stride = body.strideDrawn = lerp(strideBefore, body.stride, alpha), phase = stride / T.strideWalk * Math.PI
     const side = velocity.x * Math.cos(body.yaw) - velocity.z * Math.sin(body.yaw)
     lean.step(dt, -clamp(side / T.walk, -1, 1) * 0.011)
@@ -296,11 +299,11 @@ export function createPlayer(ctx: Ctx): Body {
     cam.rotation.set(
       clamp(body.pitch + shown.pitch + nod.x * 0.12 + sp + dip.x * 0.03 + Math.cos(phase * 2) * 0.0007 * bob, -1.56, 1.56),
       body.yaw + shown.yaw + sy,
-      lean.x + roll.x * 0.12 + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35)
+      lean.x + roll.x * 0.12 + tilt.x + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35)
 
     const zoom = (ctx.weapons as { zoom?: number }).zoom ?? 1, run = body.sprinting ? 1.045 : 1
     fov = ease(fov || ctx.settings.fov, ctx.settings.fov * run, 8, dt)
-    const now = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / lerp(1, zoom, ctx.weapons.aiming)))
+    const now = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / lerp(1, zoom, ctx.weapons.aiming) * (1 - closer)))
     if (Math.abs(cam.fov - now) > 1e-3) { cam.fov = now; cam.updateProjectionMatrix() }
     cam.updateMatrixWorld()
   }

@@ -23,8 +23,10 @@ export interface Hold {
   hip: Pose; run: Pose
   /** Eye to the rear sight when aimed. */
   eye: number
-  /** Back, up and roll of one shot, and how stiff the arms are. */
-  kick: { back: number; up: number; roll: number; hz: number; damp: number }
+  /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights. */
+  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number }
+  /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
+  ride: { back: number; up: number; take: number }
   /** From the grip to the muzzle. */
   length: number
   /** How wide the light of a shot is, in metres. None: 0. */
@@ -104,6 +106,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   /** Where a spring will be a frame from now. */
   const ahead = (s: Spring) => { const x = s.x, v = s.v, to = s.step(tick); s.x = x; s.v = v; return to }
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3, 0.5)
+  // How far a burst has pushed it back, 0..1, how much of that is shown, and the seconds since its last shot.
+  let ride = 0, pushed = 0, ridden = 9
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose()
   const mover: Frame = {
@@ -127,24 +131,25 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (model === next) return
       if (model) model.root.visible = false
       model = next; settle = true
-      if (next) { next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
+      if (next) { ride = pushed = 0; next.root.visible = true; back.hz = next.hold.kick.hz; back.damp = next.hold.kick.damp; climb.hz = next.hold.kick.hz * 0.85; climb.damp = next.hold.kick.damp; twist.hz = side.hz = next.hold.kick.hz * 0.8 } // all of it is still again before a fast gun fires the next one
     },
     /** A shot. Part of it is there at once, so the frame of the click already shows it. */
     kick(yaw: number, aimed: number) {
       if (!model) return
-      const k = model.hold.kick, soft = lerp(1, 0.62, aimed)
-      const z = k.back * 0.65 * soft, up = k.up * 0.45 * soft
+      const k = model.hold.kick, soft = lerp(1, 0.7, aimed), rise = lerp(1, k.sights ?? 0.62, aimed)
+      const z = k.back * 0.65 * soft, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * soft
-      climb.x += up; climb.v += k.up * 17 * soft
+      climb.x += up; climb.v += k.up * 17 * rise
       twist.v += k.roll * 24 * (yaw >= 0 ? 1 : -1) * soft; side.v += yaw * 5.2 * side.hz * soft
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       arm.position.z += ahead(back) - was.back; arm.rotation.x += ahead(climb) - was.climb; arm.rotation.y += ahead(side) - was.side; arm.rotation.z += ahead(twist) - was.twist
+      ride += (1 - ride) * model.hold.ride.take; ridden = 0
       glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt(z: number, up: number, roll = 0) { back.v += z; climb.v += up; twist.v += roll },
-    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = 0; glare.clear() },
+    reset() { for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = 0; ridden = 9; glare.clear() },
 
     /**
      * @param aimed 0..1 @param low 0..1 how far it is put away
@@ -177,6 +182,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       turned.yaw = turned.pitch = 0
       fall.step(dt, b.grounded ? 0 : clamp(b.velocity.y * 0.0065, -0.045, 0.03))
       back.step(dt); climb.step(dt); twist.step(dt); side.step(dt)
+      // Held back for as long as the finger stays on it, then let forward again.
+      ridden += dt; if (ridden > now.interval * 1.35) ride = ease(ride, 0, 9, dt)
+      pushed = ease(pushed, ride, 30, dt)
       run = ease(run, b.sprinting ? 1 : 0, b.sprinting ? 9 : 20, dt); crouch = ease(crouch, b.crouch, 10, dt)
 
       // Close to a wall the arms come in and the muzzle goes up.
@@ -195,11 +203,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
       p.y -= Math.sin(a * Math.PI) * 0.012
       p.x += Math.sin(stride) * 0.0085 * pace + swayX.x * 0.34 * lerp(1, 0.16, a) + Math.sin(time * 0.9) * 0.0011 * idle
       p.y += (Math.cos(stride * 2) - 1) * 0.0048 * pace - swayY.x * 0.3 * lerp(1, 0.16, a) + breath * 0.0014 * idle + fall.x * lerp(1, 0.4, a) - crouch * 0.006 * free
-      p.z += back.x + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace
+      p.z += back.x + h.ride.back * pushed + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace
       p.y -= low * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035
       p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
-        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
+        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.14, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + Math.cos(stride * 2) * 0.006 * pace + fall.x * 1.1 * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.16, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.3, a) + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
       root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
