@@ -14,7 +14,25 @@ export interface Lamps {
 }
 /** A number that belongs to a moment, the same in every replay. */
 const dice = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
+const smoothstep = (v: number) => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k) }
 const smooth = (t: number, seed: number) => { const i = Math.floor(t), f = t - i, k = f * f * (3 - 2 * f); return dice(i + seed) * (1 - k) + dice(i + 1 + seed) * k }
+
+// Everything here that goes bright and dark fills the view. More than three times in one second is a danger to people with photosensitive
+// epilepsy (WCAG 2.3.1), so each of these does it twice at most, and they keep out of each other's way: see step().
+// Whoever changes them runs `node tools/flashes.mjs`. With `calm`, for the setting fewerFlashes, they swell and fade instead.
+
+/** Lightning, 0..1: a flash, and an echo that rolls away. */
+export const lightning = (since: number, calm = false) => since < 0 || since > 1.2 + +calm ? 0 : calm ? 0.1 * Math.sin(Math.PI * since / 2.2) ** 2
+  : Math.max(Math.exp(-since * 16), 0.7 * Math.exp(-(since < 0.22 ? (0.22 - since) * 18 : (since - 0.22) * 5.5)))
+/** The current when a tide comes in, 0..1: it fails, catches once, fails again and comes back. */
+export const current = (since: number, calm = false) => since < 0 || since > 3.2 ? 1 : calm ? 1 - 0.6 * smoothstep(since / 0.9) * (1 - smoothstep((since - 1.3) / 1.9))
+  : since < 0.12 ? 0.4 : since < 1.1 ? 0.06 : since < 1.28 ? 0.8 : since < 1.65 ? 0.12 : 0.55 + 0.45 * ((since - 1.65) / 1.55)
+/** A lamp with a loose wire, for one slot of 1.3 s: it drops out twice. `seed` says when. */
+export const STUTTER = 1.3
+export function stutter(t: number, seed: number) {
+  const slot = Math.floor(t / STUTTER), u = t - slot * STUTTER, n = slot * 3.1 + seed, a = 0.1 + 0.25 * dice(n + 1), b = 0.6 + 0.25 * dice(n + 2)
+  return (u > a && u < a + 0.05 + 0.09 * dice(n + 3)) || (u > b && u < b + 0.05 + 0.09 * dice(n + 4)) ? 0.35 : 0.95
+}
 
 export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
   const group = new THREE.Group(); group.name = 'lamps'
@@ -36,7 +54,7 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
   // Low quality has one live lamp and no live moon. What they would add there comes from the probes.
   const grade = () => { live[1]!.light.visible = moon.visible = high() }
   grade(); ctx.bus?.on('quality', grade)
-  let dip = -1, storm = -1
+  let dip = -1
   ctx.bus?.on('tide:start', () => { dip = ctx.now })
   let turn = 0
   const flick = new Float32Array(ZONES.length)
@@ -44,24 +62,22 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
   const self: Lamps = {
     group, flash: 0,
     step(_dt, tide) {
-      const t = ctx.now
+      const t = ctx.now, calm = !!ctx.settings?.fewerFlashes, since = dip < 0 ? 1e9 : t - dip
+      // Lightning: twice a minute at slack water, oftener at high tide. Not while the current fails.
+      const sky = Math.floor(t / 9), strike = t - sky * 9 - 2 - dice(sky + 0.5) * 5, storm = dice(sky * 3.7 + 11) < 0.22 + tide * 0.3 && since - strike > 4.2
+      self.flash = storm ? lightning(strike, calm) : 0
+      // No lamp stutters around a flash of lightning or while the current fails.
+      const steady = calm || since < 4.2 || (storm && strike > -1.2 && strike < 1.8)
       ZONES.forEach((z, i) => {
         // Now and then a lamp stutters, oftener when the tide is in.
-        const slot = Math.floor(t / 1.3), bad = dice(slot * 7.3 + i * 31) < 0.05 + tide * 0.16
+        const slot = Math.floor(t / STUTTER), bad = !steady && dice(slot * 7.3 + i * 31) < 0.05 + tide * 0.16
         let p = 1 - 0.05 * smooth(t * 3, i * 50)
-        if (bad) p *= dice(Math.floor(t * 17) + i * 13) < 0.45 ? 0.35 : 0.95
-        p *= 1 - 0.28 * tide
-        // The current fails when a tide comes in, and comes back in jumps.
-        const since = t - dip
-        if (dip >= 0 && since < 3.2) p *= since < 0.12 ? 0.4 : since < 1.1 ? 0.06 : since < 2.4 ? (dice(Math.floor(t * 14) + i) < 0.55 ? 0.12 : 0.8) : 0.55 + 0.45 * ((since - 2.4) / 0.8)
+        if (bad) p *= stutter(t, i * 13)
+        p *= (1 - 0.28 * tide) * current(since, calm)
         // Fire does not need current.
         if (z.id === 'boiler') p = 0.82 + 0.3 * smooth(t * 5.5, 900) * smooth(t * 2.1, 300) + 0.08 * smooth(t * 13, 77) - 0.12 * (1 - Math.min(1, p))
         flick[i] = p
       })
-      // Lightning: twice a minute at slack water, oftener at high tide. A flash and its echo.
-      const slot = Math.floor(t / 9), when = slot * 9 + 2 + dice(slot + 0.5) * 5
-      storm = dice(slot * 3.7 + 11) < 0.22 + tide * 0.3 ? t - when : -1
-      self.flash = storm < 0 || storm > 0.9 ? 0 : Math.max(Math.exp(-storm * 16), 0.7 * Math.exp(-Math.abs(storm - 0.22) * 18), 0.35 * Math.exp(-Math.abs(storm - 0.5) * 9))
     },
     frame(dt, zone) {
       // One shadow map a frame, in turns. Nobody sees a shadow that is a sixtieth of a second late.
