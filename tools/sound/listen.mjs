@@ -1,5 +1,5 @@
-// Listens to five moments of the built game the way a person would. Run `npm run build` first, then:
-//   node tools/sound/listen.mjs [folder] [moment ...]     moments: quiet fight slow crane death
+// Listens to six moments of the built game the way a person would. Run `npm run build` first, then:
+//   node tools/sound/listen.mjs [folder] [moment ...]     moments: opening quiet fight slow crane death
 // Each one is played through an offline card and written to a WAV. Then it says how loud it is and how high it peaks, how
 // the weight is spread from the lowest to the highest, what sticks out between 2 and 5 kHz and who makes it, and for each
 // bus how much of the time it is on can be heard over all the others.
@@ -11,7 +11,7 @@ import { launch, watch } from '../browser.mjs'
 import { Bands } from './bands.mjs'
 import { floats, wav } from './wav.mjs'
 
-const RATE = 48000, BUSES = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'], MOMENTS = { quiet: 60, fight: 60, slow: 45, crane: 66, death: 26 }
+const RATE = 48000, BUSES = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'], MOMENTS = { opening: 28, quiet: 60, fight: 60, slow: 45, crane: 66, death: 26 }
 const [folder = 'shots', ...asked] = process.argv.slice(2), names = asked.length ? asked : Object.keys(MOMENTS); for (const n of names) if (!MOMENTS[n]) { console.error(`no moment is called ${n}: ${Object.keys(MOMENTS).join(', ')}`); process.exit(1) }
 
 /** Runs in the page: plays one moment, and gives back what went to the ear and to each bus, and what was played when. */
@@ -23,6 +23,8 @@ async function play([name, seconds, RATE, BUSES]) {
   const was = mixer.play.bind(mixer); mixer.play = (n, ...a) => { const x = was(n, ...a); if (x) log.push([+(card.currentTime + (a[3] ?? 0)).toFixed(3), n, x.bus]); return x }; const say = crowd.say.bind(crowd); crowd.say = (id, mood, ...a) => { log.push([+card.currentTime.toFixed(3), 'voice.' + mood, 'dead']); return say(id, mood, ...a) }
   const p = c.player.position, to = (at, back = 1.5) => { p.set(at.position.x - Math.sin(at.yaw) * back, at.position.y, at.position.z - Math.cos(at.yaw) * back); c.player.yaw = at.yaw + Math.PI }; const use = on => { if (on) { bot.held.add('use'); bot.tap.add('use') } else bot.held.delete('use') }
   let n = 0, tick = () => {}; const slowed = []
+  // The opening shot, from 1 s to 6 s. The same from 13 s on, broken off at 15 s. And at 21 s a tide, to compare it with.
+  if (name === 'opening') { c.rules.step = () => {}; Object.defineProperty(c.fx, 'shot', { set() {}, get() { const t = n / 60, k = t >= 1 && t < 6 ? (t - 1) / 5 : t >= 13 && t < 15 ? (t - 13) / 5 : -1; return k >= 0 ? { kind: 'opening', seconds: 5, k } : null } }); tick = () => { if (n === 21 * 60) c.bus.emit('tide:start', { tide: 1, total: 6 }) } }
   // Nobody comes, and every quarter of the minute is spent in another room.
   if (name === 'quiet') { c.rules.step = () => {}; const spots = ['packing', 'cold', 'boiler', 'slipway'].map(id => [...c.world.wallWeapons, ...c.world.perks, ...c.world.crates].find(x => x.zone?.startsWith(id)) ?? c.world.start); tick = () => { if (n % (seconds * 15) === 0) to(spots[Math.floor(n / (seconds * 15))] ?? spots[0]) } }
   // Twenty-four at once, three guns in turn, and somebody who cannot die.
@@ -65,6 +67,7 @@ try {
     // How far a bus stands out over all the others in the best third of an octave: over 0 dB an ear has it.
     const out = stems.map((s, i) => Float64Array.from({ length: s.n }, (_, t) => { let best = -99; if (dB(s.at(t)) > -60) for (let k = 0; k < hz.length; k++) { let rest = 1e-8; stems.forEach((o, j) => { if (j !== i) rest += o.e[k][t] }); best = Math.max(best, dB(s.e[k][t]) - dB(rest)) } return best }))
     console.log('  buses     ' + BUSES.map((b, i) => { const on = [...out[i]].filter(v => v > -99); return `${b} ${dB(stems[i].sum(0, hz.length) / ear.n).toFixed(0)}` + (on.length ? ` out ${Math.round(on.filter(v => v > 0).length / on.length * 100)} % of ${(on.length / 10).toFixed(0)} s` : '') }).join('   '))
+    if (name === 'opening') for (let t = 0; t < 26; t++) { const e = [[20, 250], [250, 800], [800, 2000], [2000, 5000], [5000, 12000]].map(([a, b]) => { let v = 0; for (let i = t * 10; i < t * 10 + 10; i++) v += part(ear, i, a, b); return dB(v / 10).toFixed(0) }); console.log(`  second ${String(t).padStart(2)}  ${average(x.map(c => c.subarray(t * RATE, (t + 1) * RATE)), RATE).toFixed(1)} LUFS   low to high ${e.join('  ')}   ${[...new Set(r.log.filter(([at]) => at >= t && at < t + 1).map(l => l[1]))].join(' ')}`) }
     // Before, in and after: how loud, and where the middle of the world without the player lies (by the bands of the drowned and the place).
     if (name === 'slow') {
       if (r.slowed.length < 3) bad.push(`only ${r.slowed.length} moments came`); const mids = (a, b) => { let e = 0, m = 0; for (const s of [stems[2], stems[4]]) for (let k = 0; k < hz.length; k++) for (let t = Math.round(a * 10); t < b * 10 && t < s.n; t++) { e += s.e[k][t]; m += s.e[k][t] * Math.log2(hz[k]) } return 2 ** (m / e) }, loud = (a, b) => average(x.map(c => c.subarray(a * RATE, b * RATE)), RATE)
