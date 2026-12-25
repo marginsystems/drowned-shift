@@ -238,6 +238,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
   prop('conveyor', 'metal', -20, -12.6, -12.8, -11.9, 0.85); prop('scales', 'metal', -9.4, -5.6, -12.8, -11.8, 1.0)
   prop('fish-crates', 'wood', -0.6, 2, -0.6, 1, 1.5); prop('barrels', 'metal', 0.3, 2, -17, -15.3, 1.0); prop('barrels', 'metal', -22, -20.5, -17, -15.5, 1.0)
   prop('fish-crates', 'wood', -22, -20.4, -1, 1, 1.9); prop('pallets', 'wood', -2.6, -1.2, 0, 1, 0.7)
+  prop('tins', 'metal', 0.4, 2, -13.6, -11.4, 1.4); prop('trough', 'metal', -22, -21.45, -14.9, -11.7, 0.95)
   // Cold store: rows of hanging fish on racks, with one long look from the west window through the middle.
   for (const x of [-19.4, -15, -11.2, -7.4]) for (const z of [4.2, 11]) {
     PROPS.push({ look: 'fish-rack', surface: 'flesh', x0: x - 0.45, x1: x + 0.45, y0: 0, y1: 2.3, z0: z, z1: z + 4 })
@@ -245,7 +246,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
     put('fish', 'flesh', x - 0.3, x + 0.3, 0.75, 2.0, z + 0.2, z + 3.8, 'none'); put('rack', 'metal', x - 0.03, x + 0.03, 2.2, 2.26, z, z + 4, 'none')
     for (const zz of [z + 0.05, z + 3.95]) for (const xx of [x - 0.4, x + 0.4]) put('rack', 'metal', xx - 0.03, xx + 0.03, 0, 2.26, zz - 0.03, zz + 0.03, 'none')
   }
-  prop('ice-blocks', 'ice', -22, -20.6, 15.8, 17.4, 1.1)
+  prop('ice-blocks', 'ice', -22, -20.6, 15.8, 17.4, 1.1); prop('ice-boxes', 'wood', -5.4, -4, 16.1, 17.4, 1.5)
   // Boiler house: two boilers with their fire doors to the south, the gantry runs over them.
   for (const x of [7.9, 13.4]) {
     SOLIDS.push({ look: 'boiler', surface: 'metal', blocks: 'none', tube: { from: [x, 1.5, 7.4], to: [x, 1.5, 13.2], r: 1.4 } })
@@ -254,6 +255,7 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
   }
   SOLIDS.push({ look: 'tank', surface: 'metal', blocks: 'solid', tube: { from: [17.9, 0, 12.4], to: [17.9, 3.6, 12.4], r: 1.05 } }); PROPS.push({ look: 'tank', surface: 'metal', x0: 16.85, x1: 18.95, y0: 0, y1: 3.6, z0: 11.35, z1: 13.45 })
   prop('coal-bunker', 'wood', -0.6, 1.8, 8.4, 11.4, 1.2); prop('workbench', 'wood', 1.1, 2, 2.2, 4.4, 0.95); prop('coal-sacks', 'wood', -3.6, -2.4, 15.9, 17.4, 0.9)
+  prop('barrow', 'metal', 1.8, 2.5, 8.9, 10.5, 0.75); prop('bench', 'wood', 6.6, 10.4, 16.7, 17.4, 0.45) // the bench where the shift changed: 0.35 m of seat at the wall, and the row of their boots before it, which is in the box so that nobody walks through them
   // Slipway: a boat on its cradle, the winch above the slip.
   prop('boat', 'wood', 16, 18.6, -10.6, -4.4, 1.9); prop('winch', 'metal', 9.1, 10.9, -1.1, 0.3, 1.2)
   prop('fish-crates', 'wood', 20.8, 22.4, 3.4, 5, 1.7); prop('nets', 'wood', 2.4, 3.5, -9, -6.6, 0.9); prop('barrels', 'metal', 4.7, 6.2, 3.4, 5, 1.0)

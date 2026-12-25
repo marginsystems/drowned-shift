@@ -17,7 +17,7 @@ CONCRETE = Mat("concrete", (1.25, 1.3, 1.4), wet=0.55)
 YARD = Mat("concrete", (1.1, 1.15, 1.25), wet=0.8)
 INSULATED = Mat("stained", (1.05, 1.15, 1.2), frost=0.75)
 RIME = Mat("stained", (1.0, 1.1, 1.2), frost=1.0)
-ICE_FLOOR = Mat("stained", (0.62, 0.7, 0.76), wet=0.5, frost=0.6)
+ICE_FLOOR = Mat("concrete", (0.95, 1.35, 1.75), wet=0.6, frost=0.5)
 STAINED = Mat("stained", (0.62, 0.62, 0.6))
 SLIME = Mat("slime", (1.0, 1.0, 1.2), wet=1.0)
 SHEET = Mat("corrugated", (0.62, 0.68, 0.72))
@@ -36,6 +36,8 @@ ROCK = Mat("rock", (0.95, 1.0, 1.1), wet=0.8)
 COAL = Mat("rock", (0.24, 0.24, 0.27), rough=0.7, scale=0.5)
 SACK = Mat("concrete", (1.6, 1.4, 1.1), scale=0.3)
 ODD = (-15, 4.2)  # the rack with one that is no fish: the middle of it, and where it begins
+SHIFT = (-7.4, 11)  # the rack with no fish at all
+TIN = Mat("corrugated", (0.95, 1.05, 1.1), rough=0.6, scale=0.16)
 RUBBER = Mat("flaking", (0.22, 0.22, 0.24), rough=0.9)
 ROPE = Mat("wood", (1.9, 1.7, 1.2), scale=0.3)
 NET = Mat("wood", (0.7, 1.1, 0.9), scale=0.35)
@@ -56,6 +58,7 @@ def build(L):
     outside(b, L)
     above(b, L)
     lamps(b, L)
+    left(b, L)
     return b
 
 
@@ -189,7 +192,7 @@ def shell(b, L):
         bands = P(5.6)
         face(b, L, "x", -17, -17.2, 1, -22, 2, bands); face(b, L, "z", -22, -22.2, 1, -17, 1, bands)
         face(b, L, "x", 1, 1.2, -1, -22, 2, bands); face(b, L, "z", 2, 2.2, -1, -17, 1, bands)
-        b.rect((-22, 0, 1), (24, 0, 0), (0, 0, -18), TILE_FLOOR, density=FLOOR)
+        floor(b, -22, 2, -17, 1, TILE_FLOOR, worn(L, "packing"))
         b.rect((-22, 5.6, -17), (24, 0, 0), (0, 0, 18), ROOF, density=CEILING)
         for h in holes(L, "x", -17.2):
             if h[1] < 2 and h[4] == "window": window(b, L, "x", -17.2, 1, h)
@@ -202,7 +205,7 @@ def shell(b, L):
         bands = [(0, 3.4, INSULATED)]
         face(b, L, "x", 1.4, 1.2, 1, -22, -4, bands); face(b, L, "z", -22, -22.2, 1, 1.4, 17.4, bands)
         face(b, L, "x", 17.4, 17.6, -1, -22, -4, bands); face(b, L, "z", -4, -3.8, -1, 1.4, 17.4, bands)
-        b.rect((-22, 0, 17.4), (18, 0, 0), (0, 0, -16), ICE_FLOOR, density=FLOOR)
+        floor(b, -22, -4, 1.4, 17.4, ICE_FLOOR, worn(L, "cold"))
         b.rect((-22, 3.4, 1.4), (18, 0, 0), (0, 0, 16), RIME, density=CEILING)
         for axis, mid, inner in (("z", -22.2, 1), ("x", 17.6, -1)):
             for h in holes(L, axis, mid):
@@ -215,7 +218,7 @@ def shell(b, L):
         face(b, L, "z", -3.6, -3.8, 1, 1.4, 17.4, bands); face(b, L, "x", 1.4, 1.2, 1, -3.6, 2, bands)
         face(b, L, "z", 2, 2.2, -1, 1.4, 5.4, bands); face(b, L, "x", 5.4, 5.2, 1, 2, 22.4, bands)
         face(b, L, "z", 22.4, 22.6, -1, 5.4, 17.4, bands); face(b, L, "x", 17.4, 17.6, -1, -3.6, 22.4, bands)
-        b.rect((-3.6, 0, 17.4), (26, 0, 0), (0, 0, -12), CONCRETE, density=FLOOR); b.rect((-3.6, 0, 5.4), (5.6, 0, 0), (0, 0, -4), CONCRETE, density=FLOOR)
+        floor(b, -3.6, 22.4, 5.4, 17.4, CONCRETE, worn(L, "boiler")); b.rect((-3.6, 0, 5.4), (5.6, 0, 0), (0, 0, -4), CONCRETE, density=FLOOR)
         b.rect((-3.6, 7.5, 5.4), (26, 0, 0), (0, 0, 12), ROOF, density=CEILING); b.rect((-3.6, 7.5, 1.4), (5.6, 0, 0), (0, 0, 4), ROOF, density=CEILING)
         for h in holes(L, "x", 17.6):
             if h[0] > -4 and h[4] == "window": window(b, L, "x", 17.6, -1, h)
@@ -225,7 +228,7 @@ def shell(b, L):
         face(b, L, "z", 2.4, 2.2, 1, -17, 5, bands); face(b, L, "x", 5, 5.2, -1, 2.4, 22.4, bands)
         face(b, L, "z", 22.4, 22.6, -1, -17, 5, bands); face(b, L, "x", -17, -17.2, 1, 2.4, 22.4, bands)
         S = L["SLIP"]
-        b.rect((2.4, 0, 5), (20, 0, 0), (0, 0, -10), YARD, density=FLOOR)
+        floor(b, 2.4, 22.4, -5, 5, YARD, worn(L, "slipway"))
         for x0, x1 in ((2.4, S["x0"]), (S["x1"], 22.4)):
             b.rect((x0, 0, -5), (x1 - x0, 0, 0), (0, 0, -12), PLANKS, density=FLOOR)
         drop = 3.2 / 19
@@ -256,8 +259,8 @@ def trim(b, L, axis, at, mid, side, a0, a1, y, h, d, mat):
         if q <= a0 or p >= a1 + 1e-6: continue
         if p - a > 0.05:
             lo, hi = sorted((at, at + side * d))
-            if axis == "x": b.box(a, p, y - h / 2, y + h / 2, lo, hi, mat, "yY" + ("Z" if side > 0 else "z"), step=0.8)
-            else: b.box(lo, hi, y - h / 2, y + h / 2, a, p, mat, "yY" + ("X" if side > 0 else "x"), step=0.8)
+            if axis == "x": b.box(a, p, y - h / 2, y + h / 2, lo, hi, mat, "yY" + ("Z" if side > 0 else "z"), step=0.8, along="x" if mat is WOOD else None)
+            else: b.box(lo, hi, y - h / 2, y + h / 2, a, p, mat, "yY" + ("X" if side > 0 else "x"), step=0.8, along="z" if mat is WOOD else None)
         a = max(a, q)
 
 
@@ -350,13 +353,13 @@ def crate(b, x, y, z, yaw=0, w=0.62, h=0.3, d=0.44, mat=CRATE, fish=0):
                 lo, hi = sorted((s * d / 2, s * (d / 2 - t)))
                 b.box(-w / 2, w / 2, y0, y1, lo, hi, m, step=1, along="x")
                 lo, hi = sorted((s * w / 2, s * (w / 2 - t)))
-                b.box(lo, hi, y0, y1, -d / 2, d / 2, m, faces="xX" + ("Y" if i == 2 else ""), step=1, along="z")
+                b.box(lo, hi, y0, y1, -d / 2, d / 2, m, faces="xXY", step=1, along="z")
         for sx in (-1, 1):
             for sz in (-1, 1):
                 b.box(*sorted((sx * (w / 2 - t), sx * (w / 2 - 0.05))), 0, h, *sorted((sz * (d / 2 - t), sz * (d / 2 - 0.05))), m, faces="xXzZY", step=1)
         b.rect((-w / 2 + t, 0.03, d / 2 - t), (w - 2 * t, 0, 0), (0, 0, 2 * t - d), m, lit="vertex", step=0.3)
         for i in range(fish):
-            with b.at(b.rng.uniform(-0.05, 0.05), 0.08 + 0.05 * (i // 4), -d / 2 + 0.08 + (i % 4) * 0.09, PI / 2 + (PI if i % 2 else 0) + b.rng.uniform(-0.15, 0.15), 0, PI / 2):
+            with b.at((0.25 if i % 2 else -0.25) + b.rng.uniform(-0.05, 0.05) * 0.4, 0.08 + 0.05 * (i // 4), -d / 2 + 0.085 + (i % 4) * 0.09, (PI if i % 2 else 0) + b.rng.uniform(-0.15, 0.15) * 0.6, 0, PI / 2):  # along the box, or they would stick out of it
                 a_fish(b, 0.5, plain=True)
 
 
@@ -595,7 +598,8 @@ def conveyor(b, q):
     # Motor and chain case.
     b.box(x1 - 0.9, x1 - 0.35, 0.12, 0.5, z0 + 0.1, z1 - 0.15, IRON, lit="map", density=THING)
     b.tube([(x1 - 0.35, 0.31, zc), (x1 - 0.05, 0.31, zc)], 0.15, PAINT, 14, caps=True)
-    for x in np.arange(x0 + 0.7, x1 - 0.6, 1.15):
+    b.on_belt = np.arange(x0 + 0.7, x1 - 0.6, 1.15)
+    for x in b.on_belt:
         if b.rng.random() < 0.6: crate(b, x, h, zc + b.rng.uniform(-0.05, 0.05), b.rng.normal(0, 0.12), h=0.22, fish=8 if b.rng.random() < 0.6 else 0)
         else:
             with b.at(x, h + 0.045, zc, PI / 2 + b.rng.normal(0, 0.3), 0, PI / 2): a_fish(b, 0.7)
@@ -704,8 +708,11 @@ def cold(b, L):
             for z in (z0 + 0.05, z1 - 0.05): b.beam((x - 0.4, 2.24, z), (x + 0.4, 2.24, z), 0.045, 0.045, STEEL.but(frost=0.8)); b.beam((x - 0.4, 0.18, z), (x + 0.4, 0.18, z), 0.035, 0.035, STEEL.but(frost=0.8))
             odd = z0 + 2.55 if (x, z0) == ODD else None
             if odd: shroud(b, x, 2.2, odd)
+            for xx in (x - 0.2, x + 0.2): b.tube([(xx, 2.22, z0), (xx, 2.22, z1)], 0.018, STEEL, 8, step=0.6)
+            if (x, z0) == SHIFT:
+                for i in range(6): shroud(b, x + (0.05, -0.04, 0.02, 0, -0.05, 0.04)[i], 2.2, z0 + 0.42 + i * 0.63, PI / 2 * (-1 if i in (1, 4) else 1) + (0.2, -0.3, 0.1, 0, 0.35, -0.15)[i], 4 + i, empty=i == 2, arm=i == 3)
+                continue
             for xx in (x - 0.2, x + 0.2):
-                b.tube([(xx, 2.22, z0), (xx, 2.22, z1)], 0.018, STEEL, 8, step=0.6)
                 for z in np.arange(z0 + 0.32, z1 - 0.2, 0.29):
                     if rng.random() < 0.09: continue
                     l = rng.uniform(0.78, 1.12)
@@ -736,20 +743,44 @@ def cold(b, L):
                     with b.at(x, k * 0.365, z, rng.normal(0, 0.05)): b.box(-0.31, 0.31, 0, 0.35, -0.36, 0.36, ICE, faces="xXzZY", lit="map", density=THING)
 
 
-def shroud(b, x, y, z):
-    """One among the fish that is none: as long as a man, sewn into canvas, and it hangs by the feet."""
-    r = np.random.default_rng(3)
-    down = np.array([0, 0.05, 0.13, 0.2, 0.36, 0.5, 0.58, 0.74, 0.9, 1.0, 1.12, 1.28, 1.42, 1.5, 1.56, 1.64, 1.74, 1.79]); wide = np.array([0.03, 0.075, 0.085, 0.06, 0.1, 0.09, 0.088, 0.125, 0.165, 0.158, 0.15, 0.185, 0.2, 0.15, 0.085, 0.1, 0.085, 0.02]); deep = np.array([0.03, 0.05, 0.09, 0.055, 0.075, 0.07, 0.068, 0.09, 0.112, 0.1, 0.095, 0.12, 0.105, 0.09, 0.072, 0.105, 0.09, 0.02])
-    a = np.linspace(0, 2 * PI, 17); n = r.normal(0, 0.035, (len(down), len(a))); n[:, -1] = n[:, 0]; n += np.outer(np.sin(down * 9), np.sin(a * 5) * 0.05)
-    p = np.stack([np.outer(wide, np.cos(a)) * (1 + n), np.repeat(-down[:, None], len(a), 1), np.outer(deep, np.sin(a)) * (1 + n) + (np.sin(down * 2.2) * 0.03)[:, None]], -1)
-    m = Mat("stained", (1.9, 1.9, 1.82), rough=0.95, scale=0.3, frost=0.85)  # frozen stiff, and the only pale thing on the racks
-    tint = np.broadcast_to(m.tint, p.shape) * (1 - 0.35 * np.clip(n * 9, 0, 1))[..., None]; low = np.clip((down - 1.3) / 0.4, 0, 1)[:, None, None]; tint = tint * (1 - low * (0.45, 0.72, 0.75))  # what ran down
-    s = np.repeat(np.minimum(down * 0.45, 0.8)[:, None], len(a), 1)
-    with b.at(x, y - 0.1, z, 0.5):
-        b.grid(p[::-1], np.stack(np.broadcast_arrays(down[:, None], a[None] * 0.12), -1)[::-1], m, tint=tint[::-1], sway=s[::-1])
-        for i in (3, 6, 10, 13):
-            for k in (0, 0.022): b.tube([(np.cos(t) * (wide[i] * 1.04 + 0.006), -down[i] - k + 0.012 * np.sin(t), np.sin(t) * (deep[i] * 1.06 + 0.006) + np.sin(down[i] * 2.2) * 0.03) for t in a[::1]], 0.008, ROPE, 4, step=None, sway=min(down[i] * 0.45, 0.8))
-        b.tube([(0, 0.1, 0), (0, 0.02, 0), (0, -0.2, 0.012)], 0.012, ROPE, 5, step=None)
+def shroud(b, x, y, z, yaw=0.5, seed=3, empty=False, arm=False):
+    """One among the fish that is none: as long as a man, sewn into canvas, and it hangs by the feet. empty: somebody cut it open, from the inside or not. arm: one has come out."""
+    r = np.random.default_rng(seed); size, broad = r.uniform(0.93, 1.02), r.uniform(0.94, 1.08); knots = (0.2, 0.55, 0.88, 1.31)
+    # From the feet down to the crown: how far, half as wide, half as deep, and how far the front stands out.
+    body = np.array([(0, 0.02, 0.02, 0), (0.03, 0.05, 0.05, 0.02), (0.1, 0.075, 0.085, 0.035), (0.2, 0.062, 0.055, 0), (0.36, 0.1, 0.08, -0.02), (0.54, 0.088, 0.075, 0.01), (0.74, 0.14, 0.098, 0), (0.92, 0.178, 0.118, 0), (1.08, 0.152, 0.1, 0.005), (1.26, 0.196, 0.13, 0.01),
+                     (1.39, 0.215, 0.115, 0), (1.45, 0.185, 0.095, 0), (1.49, 0.115, 0.08, 0), (1.53, 0.085, 0.078, 0.005), (1.585, 0.092, 0.108, 0.012), (1.67, 0.104, 0.124, 0.012), (1.745, 0.082, 0.1, 0.005), (1.79, 0.02, 0.02, 0)])
+    down = np.r_[np.linspace(0, 1.4, 20), np.linspace(1.44, 1.79, 13)]; a = np.linspace(0, 2 * PI, 19); c, f = np.cos(a), np.sin(a); front = np.clip(f, 0, 1)
+    wide, deep, out = (np.interp(down, body[:, 0], body[:, i]) for i in (1, 2, 3)); wide = wide * broad
+    bump = lambda at, w: np.exp(-(((down - at) / w) ** 2))
+    n = np.interp(down, np.linspace(0, 1.79, 14), r.normal(0, 1, 14))[:, None] * 0.02 + sum(np.outer(bump(k, 0.11), np.sin(a * m + r.uniform(0, 6))) * 0.055 for k, m in zip(knots, (6, 7, 9, 8)))  # the cloth gathers where it is tied
+    n -= sum(bump(k, 0.04) for k in knots)[:, None] * 0.1
+    n -= np.outer(np.clip((0.8 - down) * 4, 0, 1) * np.clip(down * 6, 0, 1), np.exp(-((c / 0.24) ** 2))) * 0.26  # between the legs
+    n += np.outer(bump(1.19, 0.045), front**2) * 0.2 + np.outer(bump(1.3, 0.04), front**2 * np.clip(c + 0.6, 0, 1)) * 0.13  # the arms, crossed
+    n[:, -1] = n[:, 0]; face = -0.02 * np.outer(bump(1.66, 0.02), np.exp(-(((np.abs(c) - 0.4) / 0.2) ** 2)) * front) + 0.02 * np.outer(bump(1.635, 0.022), np.exp(-((c / 0.2) ** 2)) * front) - 0.024 * np.outer(bump(1.585, 0.015), np.exp(-((c / 0.34) ** 2)) * front)  # and it was open, the mouth
+    if empty: wide, deep, out, face, n = np.interp(down, (0, 0.2, 1.8), (0.03, 0.09, 0.15)), np.interp(down, (0, 0.2, 1.8), (0.03, 0.035, 0.06)), out * 0, face * 0, np.outer(np.clip(down, 0, 1), np.sin(a * 5) * 0.32 + np.sin(a * 3 + 1) * 0.2)
+    p = np.stack([np.outer(wide, c) * (1 + n), np.repeat(-down[:, None], len(a), 1), np.outer(deep, f) * (1 + n) + out[:, None] + face], -1) * size
+    m = Mat("stained", (1.55, 1.62, 1.62), rough=0.95, scale=0.3, frost=0.8)  # frozen stiff, and the only pale thing on the racks
+    ran = np.clip(np.clip((down - 1.05) / 0.5, 0, 1)[:, None] * 1.1 - r.uniform(0, 0.8, len(a)) - 0.12, 0, 1); ran[:, -1] = ran[:, 0]; ran = (ran + np.roll(ran[:, :-1], 1, 1)[:, np.r_[0 : len(a) - 1, 0]]) / 2  # what ran down, and dried brown
+    tint = m.tint * (1 - 0.4 * np.clip(-n * 5, 0, 1))[..., None] * (1 - ran[..., None] * (0.8, 0.86, 0.88))
+    s = np.repeat(np.minimum(down * 0.45, 0.8)[:, None], len(a), 1); uv = np.stack(np.broadcast_arrays(down[:, None], a[None] * 0.12), -1)
+    with b.at(x, y - 0.1, z, yaw):
+        if empty:  # it ends in rags, and one sees into it
+            keep = 19; rag = r.uniform(-0.2, 0.2, len(a)); rag[-1] = rag[0]; p[: keep, :, 1] += rag * np.clip((down[:keep, None] - 0.95) / 0.35, 0, 1); p, tint, s, uv = p[:keep], tint[:keep], s[:keep], uv[:keep]
+            b.grid(p[::-1], uv[::-1], m, tint=tint[::-1], sway=s[::-1]); b.grid(p * (0.97, 1, 0.97), uv, m, tint=tint * 0.1, sway=s)
+            b.tube([(0.05, -0.5, 0.05), (0.09, -1.0, 0.07), (0.07, -1.55, 0.06)], 0.008, ROPE, 4, step=0.2, sway=0.6)
+        else:
+            b.grid(p[::-1], uv[::-1], m, tint=tint[::-1], sway=s[::-1])
+        for k in knots[:1] if empty else knots:
+            i = int(np.abs(down - k).argmin())
+            b.tube([(q[0] * 1.03, q[1] + 0.014 * np.sin(v), q[2] * 1.04) for q, v in zip(p[i], a)], 0.011, ROPE, 4, step=None, sway=min(k * 0.45, 0.8))
+        b.tube([(0, 0.1, 0), (0, 0.02, 0), (0, -0.2 * size, 0.012)], 0.012, ROPE, 5, step=None)
+        if arm:  # the fingers nearly reach the floor
+            cold = SKIN.but(tint=(0.85, 1.05, 1.15), wet=0.0, rough=0.8, frost=0.5)
+            line = [(-0.17, -1.36, 0.06), (-0.205, -1.44, 0.075), (-0.225, -1.56, 0.07), (-0.235, -1.7, 0.05), (-0.228, -1.76, 0.055), (-0.215, -1.86, 0.08), (-0.2, -1.965, 0.1)]
+            b.tube(line, [0.045, 0.052, 0.047, 0.037, 0.04, 0.036, 0.025], cold, 9, step=None, sway=0.62)
+            b.lump((-0.196, -1.998, 0.105), (0.05, 0.095, 0.085), cold, 9, 6, 0.02); b.patches[-1].sway[:] = 0.62
+            for i in range(4): b.tube([(-0.196, -2.025, 0.075 + i * 0.02), (-0.19 + 0.004 * i, -2.06, 0.07 + i * 0.023), (-0.178, -2.092 + abs(i - 1.4) * 0.008, 0.07 + i * 0.024)], [0.011, 0.0095, 0.006], cold, 5, step=None, sway=0.62)
+            b.tube([(-0.18, -1.985, 0.075), (-0.162, -2.02, 0.055), (-0.156, -2.045, 0.055)], [0.013, 0.011, 0.007], cold, 5, step=None, sway=0.62)
 
 
 def icicle(b, x, y, z, l):
@@ -1302,3 +1333,231 @@ def lamps(b, L):
                 f = np.round(f)
                 prop(b, "flood", x - f[0] * wall, y + 0.12, z - f[1] * wall, np.arctan2(-f[0], -f[1]), scale=1.25)
                 b.lump((x - f[0] * (wall - 0.3), y - 0.12, z - f[1] * (wall - 0.3)), (0.3, 0.07, 0.3), glow, 12, 6, 0)
+
+
+# ---------------------------------------------------------------- what the shift of 1961 left
+def floor(b, x0, x1, z0, z1, mat, stains):
+    """A floor in one piece. Where a stain lies its grid is fine enough to carry it. stains: x0, x1, z0, z1, step, and how much darker or paler the floor is at a place."""
+    lines = lambda lo, hi, k: np.unique(np.round(np.concatenate([[lo, hi], *(np.linspace(q[k], q[k + 1], max(2, round((q[k + 1] - q[k]) / q[4])) + 1) for q in stains)]), 4))
+    X, Z = np.meshgrid(lines(x0, x1, 0), lines(z0, z1, 2)[::-1], indexing="ij"); k = np.ones(X.shape + (3,))
+    for a0, a1, c0, c1, _, shade in stains:
+        q = np.asarray(shade(X, Z), float); q = q if q.ndim == 3 else q[..., None]
+        k *= np.where(((X > a0) & (X < a1) & (Z > c0) & (Z < c1))[..., None], q, 1)
+    p = np.stack([X, np.zeros_like(X), Z], -1)
+    b.grid(p, np.stack([X, -Z], -1), mat, "map", FLOOR, normal=np.broadcast_to((0, 1, 0), p.shape), tint=mat.tint * k)
+
+
+def trail(t):
+    """The way from the slip to the dock shutter."""
+    return np.stack([10 * (1 - t) ** 2 + 2 * 7.2 * t * (1 - t) + 2.5 * t**2, -4.9 * (1 - t) ** 2 + 2 * -3.0 * t * (1 - t) + -2.6 * t**2 + 0.12 * np.sin(t * 17)], -1)
+
+
+def worn(L, zone):
+    """What years, coal and salt water did to the floor of a room."""
+    clip = np.clip
+    if zone == "packing":  # worn pale where they went to and fro, and nobody has scrubbed along the wall since
+        return [(-22, 2, -3.3, 1, 0.3, lambda X, Z: 1 + 0.4 * np.exp(-(((Z + 2.05) / 0.5) ** 2)) * clip((X + 21) / 1.5, 0, 1) * clip((1.4 - X) / 1.5, 0, 1) * (0.6 + 0.8 * noise(X, Z, 1.6, 3)) - 0.45 * clip(1 - np.abs(Z - 1) / 0.9, 0, 1) * (0.5 + 0.8 * noise(X, Z, 1.1, 5)))]
+    if zone == "cold":  # along the gutter, and under the rack of the shift
+        run = lambda X, Z: 1 - 0.62 * clip(1.25 - np.abs(X + 13.1) / (0.45 + 0.5 * noise(X * 0 + 3, Z, 0.9, 8)), 0, 1) * (0.55 + 0.6 * noise(X, Z, 1.7, 4))
+        blood = lambda X, Z: 1 - clip(1.1 - np.hypot((X + 7.4) / 0.9, (Z - 13) / 2.2), 0, 1)[..., None] * (0.4, 0.78, 0.84) * clip(noise(X, Z, 2.2, 6) * 1.6, 0, 1)[..., None]
+        return [(-14.6, -11.6, 1.8, 17.0, 0.27, run), (-8.5, -6.3, 10.6, 15.4, 0.22, blood)]
+    if zone == "boiler":  # coal that they trod in, and ash before the doors of the fires
+        q = props_of(L, "coal-bunker")[0]; fires = [l["at"][0] for l in L["LAMPS"] if l["kind"] == "fire"]
+        def dust(X, Z):
+            coal = clip(1.25 - np.hypot(np.maximum(0, np.maximum(q["x0"] - X, X - q["x1"])), np.maximum(0, np.maximum(q["z0"] - Z, Z - q["z1"]))) / 1.9, 0, 1)
+            way = clip(1 - np.abs(Z - 14.6 - 0.35 * np.sin(X * 0.7)) / 0.95, 0, 1) * clip((X - 0.5) / 2, 0, 1) * clip((15.6 - X) / 1.6, 0, 1)
+            k = 1 - 0.78 * clip(np.maximum(coal, way * 0.72) * (0.5 + 0.9 * noise(X, Z, 1.9, 7)), 0, 1)[..., None] * np.ones(3)
+            for x in fires:
+                a = (clip(1.15 - np.hypot((X - x) / 0.75, (Z - 13.2) / 0.85), 0, 1) * clip(0.4 + noise(X, Z, 3.1, 9), 0, 1))[..., None]; k = k * (1 - a) + np.array((1.6, 1.5, 1.4)) * a
+            return 1 + (k - 1) * clip(np.minimum(np.minimum(X + 3.5, 17.5 - X), np.minimum(17.3 - Z, Z - 6.4)) / 0.7, 0, 1)[..., None]
+        return [(-3.5, 17.5, 6.4, 17.3, 0.4, dust)]
+    way = trail(np.linspace(0, 1, 60))  # something came up the slip and went in at the shutter, and it was not clean
+    def silt(X, Z):
+        d = np.sqrt(((np.stack([X, Z], -1)[..., None, :] - way) ** 2).sum(-1)).min(-1) / (0.75 + 0.5 * noise(X, Z, 2.6, 12))
+        edge = np.exp(-(((d - 0.62) / 0.22) ** 2)); wet = clip(1.3 - d * 2.4, 0, 1)
+        return 1 + edge[..., None] * (0.62, 0.68, 0.42) - wet[..., None] * (0.7, 0.62, 0.66)
+    return [(2.42, 11.2, -4.98, -1.2, 0.19, silt)]
+
+
+def tin(b, x, y, z, r=0.078, h=0.17, label=None, yaw=0, pitch=0, roll=0, inside=None):
+    """A tin for fish. label: the colour of the paper round it. inside: it is open, and this is what one sees in it."""
+    with b.at(x, y, z, yaw, pitch, roll):
+        b.turned([(r, 0), (r, h)], TIN, 8)
+        b.disc((0, h - (0.004 if inside is None else 0.008), 0), (0, 1, 0), r, TIN if inside is None else SKIN.but(tint=inside, rough=1.0, wet=0.0), 8)
+        if roll or pitch: b.disc((0, 0, 0), (0, -1, 0), r, TIN, 8)
+        if label is not None: b.turned([(r + 0.002, h * 0.16), (r + 0.002, h * 0.82)], Mat("concrete", label, rough=0.55, scale=0.2), 8)
+
+
+def boot(b, x, y, z, yaw, k=1.0, lies=False):
+    """A sea boot of rubber. It looks to -Z."""
+    m = RUBBER.but(tint=(0.2, 0.2, 0.21), rough=0.5)
+    with b.at(x, y + (0.055 if lies else 0), z, yaw, 0, PI / 2 if lies else 0, k):
+        b.lump((0, 0.045, -0.055), (0.105, 0.1, 0.27), m, 9, 6, 0.02)
+        b.box(-0.045, 0.045, 0, 0.03, 0.0, 0.085, m, faces="xXZ", step=1)
+        lean = b.rng.uniform(-0.02, 0.02)
+        b.tube([(0, 0.05, 0.03), (0, 0.13, 0.035), (0, 0.25, 0.035), (lean, 0.36, 0.04)], [0.05, 0.05, 0.062, 0.068], m, 10, step=None)
+        b.disc((lean, 0.35, 0.04), (0, 1, 0), 0.064, m.but(tint=0.02), 10)
+
+
+def left(b, L):
+    b.rng = rng = np.random.default_rng(6161)  # of its own, so that nothing else in the house moves for it
+    red, ochre = (1.5, 0.28, 0.16), (1.9, 1.25, 0.4)
+    with b.room("packing"):
+        # Tins, packed and never shipped, and the ones that were still on the belt under the windows.
+        q = props_of(L, "tins")[0]
+        x0, x1, z0, z1 = q["x0"], q["x1"], q["z0"], q["z1"]
+        for z in (z0 + (z1 - z0) / 4, z0 + (z1 - z0) * 3 / 4): pallet(b, (x0 + x1) / 2 + 0.06, 0, z, x1 - x0 - 0.12, (z1 - z0) / 2 - 0.04)
+        i, j = np.indices((8, 12)); high = 7 - (j < 3) * 2 - ((j < 5) & (i < 4)) - (i + j < 2) - (rng.random(i.shape) < 0.14)
+        near = np.pad(high, 1); near[-1] = 9  # how high they stand round each: the wall is behind the last row
+        low = np.minimum.reduce([near[:-2, 1:-1], near[2:, 1:-1], near[1:-1, :-2], near[1:-1, 2:]])
+        for i, j in np.ndindex(high.shape):
+            for k in range(high[i, j]):
+                if k < min(low[i, j], high[i, j] - 1): continue  # nobody sees this one
+                tin(b, x0 + 0.22 + i * 0.172 + rng.normal(0, 0.004), 0.147 + k * 0.171, z0 + 0.12 + j * 0.171 + rng.normal(0, 0.004), label=ochre if ((i + j) // 3 + k // 4) % 3 == 1 else red, yaw=rng.uniform(0, 6))
+        for x, z, yaw in ((0.5, -13.3, 0.4), (0.48, -12.2, 1.4)): tin(b, x, 0.079, z, yaw=yaw, pitch=PI / 2, label=red)
+        q = props_of(L, "conveyor")[0]; h = q["y1"]
+        for side in (-1, 1):
+            for x in np.arange(q["x0"] + 0.3, q["x1"] - 0.3, 0.176):
+                if np.abs(b.on_belt - x).min() < (0.43 if side < 0 else 0.4) or rng.random() < 0.1: continue
+                tin(b, x + rng.normal(0, 0.008), h, (q["z0"] + q["z1"]) / 2 + side * 0.13 + rng.normal(0, 0.012), 0.07, 0.11, inside=(0.55, 0.42, 0.34) if rng.random() < 0.7 else (0.1, 0.1, 0.1))
+        trough(b, props_of(L, "trough")[0])
+    with b.room("cold"):
+        ice_boxes = props_of(L, "ice-boxes")[0]
+        stack(b, ice_boxes, fish=True)
+        # Insulation comes in sheets: a batten on every joint, and frost along it.
+        joint = STEEL.but(tint=(0.5, 0.56, 0.6), frost=0.8)
+        for z in (1.4, 17.4):
+            s = 1 if z < 9 else -1
+            for x in np.arange(-20.2, -4.4, 1.8):
+                if any(abs(x - c) < w for c, w, at in ((-17.2, 1.35, 1.4), (-9.3, 0.75, 1.4), (-15.3, 0.3, 1.4), (-7.4, 0.3, 1.4), (-9.3, 1.1, 17.4), (-15, 0.1, 17.4)) if at == z): continue
+                b.beam((x, 0.17, z + s * 0.008), (x, 3.4, z + s * 0.008), 0.07, 0.016, joint, up=(0, 0, 1), step=0.5)
+        for x in (-22, -4):
+            s = 1 if x < -9 else -1
+            for z in np.arange(3.2, 17, 1.8):
+                if (x < -9 and abs(z - 9.7) < 1.15) or (x > -9 and (11.6 < z < 14.4 or abs(z - 11.2) < 0.4 or abs(z - 14.95) < 0.7 or abs(z - 5.4) < 1.2)): continue
+                b.beam((x + s * 0.008, 0.17, z), (x + s * 0.008, 3.4, z), 0.07, 0.016, joint, up=(1, 0, 0), step=0.5)
+        for z in np.arange(3.2, 17, 1.8): b.beam((-22, 3.392, z), (-4, 3.392, z), 0.07, 0.016, joint, step=0.6)
+        # A gutter down the middle aisle, and what ran into it.
+        b.rect((-13.1 - 0.14, 0.004, 17.0), (0.28, 0, 0), (0, 0, -15.2), TREAD.but(tint=(1.0, 1.2, 1.3), wet=1.0, frost=0.3), density=FLOOR)
+    with b.room("boiler"):
+        # The bench opposite the fires. The seat is at the wall. The boots stand before it, dry since 1961, and inside its box on purpose:
+        # whatever stands on the floor has to stop people.
+        q = props_of(L, "bench")[0]; x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
+        for z in (z1 - 0.34, z1 - 0.17): b.box(x0, x1, h - 0.035, h, z, z + 0.15, WOOD.but(tint=(1.3, 1.0, 0.75)), lit="map", density=THING, along="x")
+        for x in np.linspace(x0 + 0.15, x1 - 0.15, 4): b.beam((x, 0, z1 - 0.18), (x, h - 0.035, z1 - 0.18), 0.05, 0.28, WOOD, up=(0, 0, 1), step=0.3)
+        x = x0 + 0.2
+        for i in range(9):
+            turn = rng.normal(0, 0.12); z = z0 + 0.15 + rng.uniform(0, 0.03)
+            if i == 6: boot(b, x, 0, z, turn); boot(b, x + 0.2, 0, z + 0.05, 1.1, lies=True)
+            elif i != 4:  # one place in the row is empty
+                boot(b, x, 0, z, turn, k := rng.uniform(0.92, 1.06)); boot(b, x + 0.13, 0, z + rng.uniform(-0.02, 0.02), turn + rng.normal(0, 0.1), k)
+            x += 0.42
+        b.box(x0, x1, 1.72, 1.84, z1 - 0.03, z1, WOOD.but(tint=(1.1, 0.9, 0.7)), faces="xXyYz", lit="map", density=THING, along="x")
+        for i, x in enumerate(np.linspace(x0 + 0.25, x1 - 0.25, 9)):
+            b.tube([(x, 1.8, z1 - 0.03), (x, 1.78, z1 - 0.1), (x, 1.82, z1 - 0.12)], 0.007, IRON, 5, step=None)
+            if i in (0, 3, 7): lantern(b, x, 1.45, z1 - 0.12)
+            elif i in (1, 5, 8):  # a cap
+                m = Mat("concrete", [(0.3, 0.32, 0.4), (0.5, 0.42, 0.3), (0.22, 0.24, 0.24)][i % 3], scale=0.2)
+                b.lump((x, 1.74, z1 - 0.11), (0.26, 0.11, 0.2), m, 12, 6, 0.04); b.lump((x + 0.02, 1.69, z1 - 0.19), (0.2, 0.02, 0.12), m, 9, 4, 0.02)
+            elif i in (2, 6):  # a towel
+                s, t = np.meshgrid(np.linspace(0, 1, 8), np.linspace(0, 1, 9), indexing="ij")
+                p = np.stack([x + (t - 0.5) * (0.12 + 0.24 * np.minimum(1, s * 4)), 1.79 - s * 0.75 + 0.03 * np.sin(t * 7), z1 - 0.09 + 0.02 * np.sin(t * 15 + i) * s], -1)
+                b.grid(p[:, ::-1], np.stack([s, t], -1), Mat("concrete", (2.2, 2.1, 1.9), scale=0.3))
+        for x, lid in ((x0 + 0.9, 0), (x0 + 2.6, 1)):  # what they had with them to eat
+            with b.at(x, h, z1 - 0.18, 0.3 - lid): b.box(-0.12, 0.12, 0, 0.1, -0.075, 0.075, PAINT.but(rough=0.6, tint=(1.0, 1.1, 1.6)), faces="xXzZY", step=0.2)
+            with b.at(x + 0.24, h, z1 - 0.17): b.turned([(0.035, 0), (0.035, 0.085)], Mat("tiles", (1.0, 1.05, 1.1), rough=0.6, scale=0.3), 10); b.disc((0, 0.08, 0), (0, 1, 0), 0.033, DARK.but(tint=0.05), 10)
+        barrow(b, props_of(L, "barrow")[0])
+        # Coal that fell.
+        q = props_of(L, "coal-bunker")[0]
+        for _ in range(70):
+            side, t = rng.integers(3), rng.random(); far = rng.exponential(0.16) + 0.03
+            x, z = ((q["x0"] + t * 2.4, q["z1"] + far), (q["x0"] - far, q["z0"] + t * 3), (q["x1"] + far, q["z1"] - t * 0.9))[side]
+            k = rng.uniform(0.025, 0.055) if far > 0.12 else rng.uniform(0.04, 0.09)
+            b.lump((x, k * 0.32, z), (k * 1.2, k * 0.8, k), COAL, 6, 4, 0.14)
+    with b.room("slipway"):
+        drying(b, L)
+        # Two oars and a hook for boats, on brackets.
+        for i, y in enumerate((1.95, 2.2, 2.45)):
+            z0, z1, m = 1.6 + i * 0.07, 4.75 - i * 0.12, WOOD.but(tint=(1.5, 1.2, 0.85) if i < 2 else (0.8, 0.7, 0.6))
+            b.tube([(2.53, y, z0), (2.53, y, z1)], 0.024, m, 8, step=0.5, caps=True)
+            if i < 2: b.box(2.515, 2.545, y - 0.075, y + 0.075, z0 - 0.05, z0 + 0.62, m, step=0.3, along="z")
+            else: b.tube([(2.53, y, z0), (2.53, y, z0 - 0.12), (2.53, y - 0.05, z0 - 0.16), (2.53, y - 0.1, z0 - 0.12)], 0.011, RUST, 6, step=None)
+        for z in (2.35, 4.2): b.beam((2.46, 1.8, z), (2.46, 2.6, z), 0.06, 0.06, WOOD, up=(1, 0, 0)); [b.tube([(2.48, y - 0.035, z), (2.58, y - 0.035, z), (2.59, y + 0.02, z)], 0.008, IRON, 5, step=None) for y in (1.95, 2.2, 2.45)]
+        way = trail(np.linspace(0, 1, 60))
+        weed = Mat("slime", (0.9, 1.05, 0.6), rough=0.5, wet=1.0)
+        for k in rng.uniform(0.02, 0.98, 34):
+            x, z = way[int(k * 59)] + rng.normal(0, 0.13, 2); a, l = rng.uniform(0, 2 * PI), rng.uniform(0.25, 0.85); c = rng.normal(0, 0.5)
+            u = np.linspace(0, 1, 6); px, pz = x + np.cumsum(np.cos(a + c * u)) * l / 6, z + np.cumsum(np.sin(a + c * u)) * l / 6
+            w = rng.uniform(0.018, 0.045) * np.sin(u * 2.6 + 0.5); nx, nz = -np.sin(a + c * u), np.cos(a + c * u)
+            p = np.stack([np.stack([px + nx * w, 0.012 + 0.006 * np.sin(u * 9), pz + nz * w], -1), np.stack([px - nx * w, 0.012 + 0.006 * np.cos(u * 9), pz - nz * w], -1)], 1)
+            up = np.cross(p[1, 0] - p[0, 0], p[0, 1] - p[0, 0])[1] > 0
+            b.grid(p if up else p[:, ::-1], p[..., ::2] if up else p[:, ::-1, ::2], weed, normal=np.broadcast_to((0, 1, 0), p.shape))
+
+
+def trough(b, q):
+    """Where they washed: a trough of enamel under the pipes on the west wall, a tap for each."""
+    x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]; long, deep = z1 - z0, h - 0.3
+    white = Mat("tiles", (0.95, 1.0, 0.98), rough=0.7, wet=0.7); old = white.but(tint=(0.78, 0.75, 0.62))
+    b.box(x0, x1, deep, h, z0, z1, white, faces="XzZ", lit="map", density=THING)
+    b.rect((x0, deep + 0.03, z1 - 0.05), (x1 - x0 - 0.05, 0, 0), (0, 0, 0.1 - long), white.but(tint=(0.6, 0.55, 0.42), wet=1.0), density=THING)
+    b.rect((x1 - 0.05, deep, z0), (0, 0, long), (0, h - deep, 0), old, density=THING); b.rect((x1 - 0.05, h, z1), (0.05, 0, 0), (0, 0, -long), white, lit="vertex", step=0.4)
+    for z in (z0, z1 - 0.05): b.box(x0, x1 - 0.05, h - 0.001, h, z, z + 0.05, white, faces="Y", step=0.3)
+    b.rect((x0, deep, z0 + 0.05), (x1 - x0 - 0.05, 0, 0), (0, h - deep, 0), old, lit="vertex", step=0.3); b.rect((x0, deep, z1 - 0.05), (0, h - deep, 0), (x1 - x0 - 0.05, 0, 0), old, lit="vertex", step=0.3)
+    for z in np.linspace(z0 + 0.2, z1 - 0.2, 4): b.beam((x1 - 0.08, 0, z), (x1 - 0.08, deep, z), 0.05, 0.05, DARK, up=(1, 0, 0), step=0.3); b.beam((x0, deep - 0.03, z), (x1 - 0.05, deep - 0.03, z), 0.05, 0.05, DARK)
+    pipe(b, [(x0 + 0.06, 1.35, z0 + 0.15), (x0 + 0.06, 1.35, z1 - 0.15)], 0.022, STEEL)  # fed by the two that come down from the main
+    for i, z in enumerate(np.linspace(z0 + 0.35, z1 - 0.35, 5)):
+        b.tube([(x0 + 0.06, 1.35, z), (x0 + 0.06, 1.28, z), (x0 + 0.14, 1.25, z), (x0 + 0.2, 1.25, z), (x0 + 0.22, 1.18, z)], 0.011, STEEL, 6, step=None); valve(b, x0 + 0.06, 1.4, z, 0, 0, 0.035)
+        if i in (1, 3): b.lump((x1 - 0.03, h + 0.02, z + 0.2), (0.05, 0.035, 0.085), Mat("tiles", (1.0, 0.85, 0.5), rough=0.8, scale=0.1), 7, 5, 0.05)
+    pipe(b, [(x1 - 0.27, deep, z1 - 0.5), (x1 - 0.27, 0.12, z1 - 0.5), (x0, 0.12, z1 - 0.5)], 0.035, DARK)
+    prop(b, "tub", x1 - 0.27, 0, z0 + 0.8, 1.0)
+
+
+def lantern(b, x, y, z):
+    """A storm lantern, cold. It hangs by its bow from 0.33 m above y."""
+    with b.at(x, y, z):
+        b.turned([(0.06, 0), (0.065, 0.01), (0.065, 0.05), (0.03, 0.07)], RUST.but(rough=0.7), 12)
+        b.turned([(0.03, 0.07), (0.046, 0.11), (0.03, 0.17)], Mat("stained", (0.5, 0.6, 0.6), rough=0.15), 12)
+        b.turned([(0.035, 0.17), (0.04, 0.18), (0.022, 0.22), (0.03, 0.225), (0.0, 0.24)], RUST.but(rough=0.7), 12)
+        for s in (-1, 1): b.tube([(s * 0.062, 0.03, 0), (s * 0.062, 0.18, 0), (s * 0.03, 0.2, 0)], 0.005, RUST, 4, step=None)
+        a = np.linspace(0, PI, 7); b.tube([(np.cos(t) * 0.062, 0.18 + np.sin(t) * 0.15, 0) for t in a], 0.003, STEEL, 4, step=None)
+
+
+def barrow(b, q):
+    """An iron barrow, half full, and the shovel still in it. It stands along z, the wheel to the bunker's far end."""
+    x, z0, z1 = (q["x0"] + q["x1"]) / 2, q["z0"], q["z1"]
+    top, low = np.array([(x - 0.31, 0.62, z0 + 0.12), (x + 0.31, 0.62, z0 + 0.12), (x + 0.31, 0.58, z0 + 0.98), (x - 0.31, 0.58, z0 + 0.98)]), np.array([(x - 0.17, 0.3, z0 + 0.34), (x + 0.17, 0.3, z0 + 0.34), (x + 0.17, 0.3, z0 + 0.82), (x - 0.17, 0.3, z0 + 0.82)])
+    m = RUST.but(tint=(0.5, 0.42, 0.4))
+    for i in range(4):
+        j = (i + 1) % 4; p = np.array([[low[j], top[j]], [low[i], top[i]]]); w = np.linalg.norm(top[j] - top[i]); uv = np.array([[(0, 0), (0, 0.4)], [(w, 0), (w, 0.4)]])
+        b.grid(p, uv, m); b.grid(p[::-1], uv[::-1], m.but(tint=(0.25, 0.22, 0.22)))
+        b.tube([tuple(top[i]), tuple(top[j])], 0.012, DARK, 5, step=0.4)
+    b.box(x - 0.17, x + 0.17, 0.29, 0.3, z0 + 0.34, z0 + 0.82, m, faces="y", step=0.3)
+    i, j = np.meshgrid(np.linspace(0, 1, 9), np.linspace(0, 1, 11), indexing="ij"); y = 0.5 + 0.17 * (np.sin(i * PI) * np.sin(j * PI)) ** 0.7 + b.rng.normal(0, 0.012, i.shape)
+    p = np.stack([x - 0.27 + i * 0.54, y, z0 + 0.94 - j * 0.78], -1); b.grid(p, p[..., ::2], COAL)
+    for _ in range(12): b.lump((x + b.rng.uniform(-0.18, 0.18), 0.64 + b.rng.uniform(-0.03, 0.03), z0 + b.rng.uniform(0.35, 0.8)), (0.09, 0.07, 0.08), COAL, 6, 4, 0.14)
+    for s in (-1, 1):
+        b.beam((x + s * 0.12, 0.27, z0 + 0.16), (x + s * 0.27, 0.55, z1 - 0.02), 0.035, 0.035, WOOD, step=0.4); b.beam((x + s * 0.2, 0.3, z0 + 0.95), (x + s * 0.24, 0.0, z0 + 1.05), 0.03, 0.03, DARK)
+    b.tube([(x - 0.03, 0.17, z0 + 0.2), (x + 0.03, 0.17, z0 + 0.2)], 0.17, RUBBER, 16, caps=True); b.tube([(x - 0.14, 0.17, z0 + 0.2), (x + 0.14, 0.17, z0 + 0.2)], 0.014, STEEL, 6)
+    for s in (-1, 1): b.beam((x + s * 0.12, 0.17, z0 + 0.2), (x + s * 0.14, 0.3, z0 + 0.36), 0.02, 0.03, DARK)
+    b.tube([(x + 0.08, 0.55, z0 + 0.6), (x + 0.12, 0.74, z0 + 0.95), (x + 0.16, 0.9, z0 + 1.4)], 0.017, WOOD.but(tint=(1.6, 1.3, 0.9)), 7, step=0.3); b.beam((x + 0.09, 0.91, z0 + 1.42), (x + 0.24, 0.91, z0 + 1.41), 0.03, 0.03, WOOD, step=0.2)
+
+
+def drying(b, L):
+    """A net hung up to dry along the west wall of the slipway, from the rail under the roof down to the heap on the floor."""
+    q = props_of(L, "nets")[0]; r = np.random.default_rng(12); m = Mat("wood", (0.95, 1.4, 1.15), rough=0.8, scale=0.35)
+    za, zb, top = -10.35, -5.3, 4.9
+    def at(s, t):  # s along the wall, t down
+        sag = 0.42 * np.abs(np.sin(s * PI * 3)) ** 1.0 * (1 - t) ** 2; narrow = (s - 0.5) * (1 - 0.52 * np.minimum(1, t / 0.55) ** 1.4) + 0.5
+        y = (top - sag) * (1 - t) + (0.5 + 0.3 * np.sin(s * PI)) * t
+        x = 2.56 + 0.05 * np.sin(s * 19 + t * 3) * (1 - t) + 0.62 * np.clip((t - 0.55) / 0.45, 0, 1) ** 1.6 * (0.55 + 0.45 * np.sin(s * PI)) + 0.035 * np.sin(s * 47 + 2) * t
+        return np.stack([x, y, za + (zb - za) * narrow], -1)
+    n, k = 30, 20
+    for i in range(-k, n + 1, 2):  # two ways across, so that the holes are diamonds
+        for way in (1, -1):
+            j = np.arange(0, k + 1); s = (i + j) if way > 0 else (n - i - j); ok = (s >= 0) & (s <= n)
+            if ok.sum() > 1: b.tube(at(s[ok] / n, j[ok] / k), 0.008, m, 3, step=None)
+    t = np.linspace(0, 1, 37); edge = at(t, t * 0); b.tube(edge, 0.014, ROPE, 5, step=None)
+    for s in (0, 1): b.tube(at(np.full(14, float(s)), np.linspace(0, 1, 14)), 0.011, ROPE, 4, step=None)
+    for s in np.arange(0.03, 1, 0.055): b.lump(at(np.array(s), np.array(0.012)), (0.1, 0.1, 0.13), CORK, 8, 6, 0.03)
+    for s in (0, 1 / 3, 2 / 3, 1):
+        p = at(np.array(s), np.array(0.0)); b.tube([tuple(p), (2.5, 5.2, p[2])], 0.01, ROPE, 4, step=None)

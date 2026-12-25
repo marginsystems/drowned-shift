@@ -151,6 +151,13 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
 	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), wDirt);
+	// In 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out.
+	vec2 wIn = step(vec2(-22.2, -17.2), vWorldAt.xz) * step(vWorldAt.xz, vec2(22.6, 17.6));
+	float wSea = wWall * wIn.x * wIn.y * step(vLa.a, 0.5) * step(0.995, max(abs(wFace.x), abs(wFace.z))) * step(dot(fwidth(vFace), vec3(1.0)), 1e-4); // the last: flat, and not a strip of a round tank
+	float wLine = 1.4 - vWorldAt.y + (wFine - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 19.0, 5.0)) - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 71.0, 9.0)) - 0.5) * 0.008;
+	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.64, 0.52), wSea * (1.0 - vData.z) * smoothstep(-0.004, 0.012, wLine) * (0.75 + 0.5 * wNoise(wAt * vec2(7.0, 1.3)))); // frost has covered it in the cold store, where a coat is as brown
+	vec3 wSalt = wLine - vec3(0.0, 0.17, 0.41); wSalt = smoothstep(vec3(-0.004), vec3(0.004), wSalt) * exp(-max(wSalt, 0.0) / vec3(0.045, 0.02, 0.028)) * vec3(0.6, 0.22, 0.32);
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.45, 0.4), wSea * (wSalt.x + wSalt.y + wSalt.z) * smoothstep(0.25, 0.75, wNoise(wAt * vec2(1.7, 3.0)) * 0.6 + wNoise(wAt * vec2(29.0, 13.0)) * 0.5));
 	// Water: everything damp is darker and smoother, and in the hollows of a floor it stands.
 	float wWet = vData.y, wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep); // it runs off a grating
 	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.6, wWet * wSoak);

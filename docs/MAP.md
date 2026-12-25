@@ -37,11 +37,13 @@ Each room has one thing that frightens and one light that rules it. Keep it at o
 | Zone | What one sees | The strongest light |
 | --- | --- | --- |
 | `packing` | hooded oilskins on the hooks over the north-east table | the lamp in the west, the moon in the east |
-| `cold` | the one on the racks that is no fish | the tube in the middle |
+| `cold` | the rack by the shutter with no fish on it: the shift, sewn into canvas, one of them empty and one with an arm out. A single one far back among the fish is the hint | the tube in the middle, and the lamp by the shutter behind the rack |
 | `slipway` | the net in the mouth of the slip, with somebody in it | the sea and the sky outside |
-| `boiler` | the open fire door | the fire |
+| `boiler` | the bench opposite the fires, with eight pairs of boots before it, one place empty and nobody to wear them | the fire |
 
-None of the three is in `ray` or `move`: they hang over a table, inside a rack and above the boom, where nobody walks.
+None of those that hang is in `ray` or `move`: they are over a table, inside a rack and above the boom, where nobody walks.
+
+**The sea stood 1.4 m deep in here in 1961.** Every wall says so at the same height: mud below, a hem of salt where the water stopped, two fainter ones where it rested on its way out. It is in the shader ([src/world/shade.ts](../src/world/shade.ts)), so it needs no bake, and it leaves out what is round or hangs. The rest of that night is told by things too: tins that were packed and never shipped, open ones still on the belt, the wet trail from the slip to the dock shutter.
 
 The way round: packing, `freezer-door`, cold store, `boiler-shutter`, boiler house, up the east stairs, over the gantry, `net-gate`, landing, down the stairs, slipway, `dock-shutter`, packing.
 
@@ -110,6 +112,7 @@ python tools/world/signs.py public/world   # also needs fonttools and brotli
 python tools/world/build.py layout.json scans public/world --size 2048 --samples 96
 ```
 
+- **What stands in the way has a box.** Between ankle and eye nothing is drawn where no box of `layout.ts` stops anybody, but for what hangs close to a wall and the few old things a test names. Stains, coal dust and worn paths are in the colour of the floor (`worn` in `cannery.py`), so that blood and the marks of shots lie on them as on any floor.
 - **Two sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same two sets in their vertices. Both are stored as a cube root and without loss: a picture with loss put red and green patches on dark walls.
 - **`ctx.world.light(root)`** gives your materials the light of the place they are in: probes every 0.8 m, one box for each zone, which look six ways. Call it once for each new object. It works on every `MeshStandardMaterial` and `MeshPhysicalMaterial`, skinned and instanced ones too. Do not add lights of your own for the room: ambient light and `scene.environment` are left out on purpose.
 - **Shadows.** The building never casts one while the game runs, that is baked. Whatever moves should have `castShadow` and `receiveShadow`: the two lamps nearest to the player and the moon are live and take their own light out of the bake where something stands in it. Low quality has one live lamp and no live moon.

@@ -14,6 +14,7 @@ SET = json.loads((HERE / "surfaces.json").read_text())
 LAYERS = [s["id"] for s in SET["surfaces"]]
 METRES = {s["id"]: s["metres"] for s in SET["surfaces"]}
 PROPS = [p["id"] for p in SET["props"]]
+GRAIN = {"planks", "wood"}  # their boards run along v in the scan, not along u
 
 
 class Mat:
@@ -111,7 +112,7 @@ class Builder:
 
     # ------------------------------------------------ made of it
     def box(self, x0, x1, y0, y1, z0, z1, mat, faces="xXyYzZ", lit="vertex", density=None, step=None, along=None):
-        """faces: small letter for the low side, capital for the high side. along: 'x', 'y' or 'z' turns the grain."""
+        """faces: small letter for the low side, capital for the high side. along: the way the boards run, 'x', 'y' or 'z'."""
         w, h, d = x1 - x0, y1 - y0, z1 - z0
         X, Y, Z = np.array([w, 0, 0.0]), np.array([0, h, 0.0]), np.array([0, 0, d * 1.0])
         k = dict(lit=lit, density=density, step=step, shift=tuple(self.rng.uniform(0, 5, 2)) if along else None)
@@ -123,8 +124,8 @@ class Builder:
             o, u, v = todo[f]
             if along:
                 axis = {"x": 0, "y": 1, "z": 2}[along]
-                if abs(v[axis]) > 1e-9 and abs(u[axis]) < 1e-9:  # grain runs along u
-                    o, u, v = np.asarray(o, float) + v, -v, u
+                if abs(u[axis]) > 1e-9:  # the grain runs along v
+                    o, u, v = np.asarray(o, float) + u, v, -u
             self.rect(o, u, v, mat, **k)
 
     def beam(self, a, b, w, h, mat, up=(0, 1, 0), lit="vertex", step=0.7, ends=False):
@@ -142,7 +143,9 @@ class Builder:
         for n, e, wn, we in ((s, t, w, h), (-s, -t, w, h), (t, -s, h, w), (-t, s, h, w)):
             # u along the bar, v across. u x v has to be n, and f x e = n.
             e = e if np.dot(np.cross(f, e), n) > 0 else -e
-            self.rect(a + n * wn / 2 - e * we / 2, d, e * we, mat, lit=lit, step=step, shift=shift)
+            o = a + n * wn / 2 - e * we / 2
+            if mat.layer in GRAIN: self.rect(o + d, e * we, -d, mat, lit=lit, step=step, shift=shift)  # wood is sawn along its grain
+            else: self.rect(o, d, e * we, mat, lit=lit, step=step, shift=shift)
         if ends:
             self.rect(b - s * w / 2 - t * h / 2, s * w, t * h, mat, lit=lit, shift=shift) if np.dot(np.cross(s, t), f) > 0 else self.rect(b - s * w / 2 - t * h / 2, t * h, s * w, mat, lit=lit, shift=shift)
             self.rect(a - s * w / 2 - t * h / 2, t * h, s * w, mat, lit=lit, shift=shift) if np.dot(np.cross(t, s), -f) > 0 else self.rect(a - s * w / 2 - t * h / 2, s * w, t * h, mat, lit=lit, shift=shift)

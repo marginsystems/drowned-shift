@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
-import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SIGNS, SLIP, WATER, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SOLIDS, SIGNS, SLIP, WATER, WINDOW, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
 import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
 import { createSight, slice, type Part } from '../../src/world/sight.ts'
@@ -282,6 +282,34 @@ describe('what is drawn', () => {
       if (all.some(m => m.intersectsBox(box, still))) wrong.add(p.toArray().map(v => v.toFixed(2)).join(' '))
     }
     expect([...wrong]).toEqual([])
+  })
+  it('puts nothing in the way that does not stop anybody: what stands free has a box, or lies flat', () => {
+    // Between ankle and eye. What hangs on a wall may stand out from it by a hand's breadth, for no body comes closer than that.
+    const stops = SOLIDS.map(q => {
+      const ends = q.tube ? [q.tube.from, q.tube.to] : q.corners ?? [], r = q.tube?.r ?? 0, low = (i: 0 | 1 | 2) => Math.min(...ends.map(c => c[i])) - r, high = (i: 0 | 1 | 2) => Math.max(...ends.map(c => c[i])) + r
+      return { x0: low(0), x1: high(0), y0: low(1), y1: high(1), z0: low(2), z1: high(2) }
+    }).filter(q => q.y1 > 0.06 && q.y0 < 1.9)
+    const known: [what: string, zone: string, x0: number, x1: number, z0: number, z1: number, low: number, high: number][] = [
+      ['pipes with valves before the south wall', 'boiler', 5.2, 5.6, 16.6, 17.4, 0, 1.9], ['the same', 'boiler', 11.6, 12, 16.6, 17.4, 0, 1.9], ['the same', 'boiler', 20.2, 20.6, 16.6, 17.4, 0, 1.9],
+      ['a hose on the wall', 'packing', -22, -21.6, -10.9, -10.1, 1.2, 1.7], ['a hose on the wall', 'packing', 1.6, 2, -6, -5.2, 1.2, 1.7], ['the clock for the cards', 'packing', -10.5, -9.8, 0.6, 1, 1.1, 1.75],
+      ['a coil of rope', 'packing', -13.4, -12.2, -6.4, -5.2, 0, 0.15], ['a coil of rope', 'packing', -4.6, -2.6, -10.6, -8.7, 0, 0.15], ['fish over the edge of a table', 'packing', -17.3, -7.3, -13.4, -4.4, 0.85, 1.05],
+      ['floats on the wall', 'slipway', 2.4, 3, -12.6, -10.4, 1.8, 1.9], ['the ladder to the gantry', 'slipway', 2.4, 3, 3, 3.5, 0, 1.9],
+      ['the slip, its rails, its chain and the bollards', 'slipway', 4.6, 15.5, -17, -7.4, 0, 1.9], ['the cable of the winch', 'slipway', 8.5, 11.5, -5.5, -1.5, 0, 0.4],
+    ]
+    const seen = new Set<string>(), wrong: string[] = [], at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+    for (const m of info.meshes.filter(q => /^(packing|cold|boiler|slipway)$/.test(q.name))) {
+      const p = positions(m), t = indices(m)
+      for (let i = 0; i < t.length; i += 3) {
+        a.fromArray(p, t[i]! * 3); b.fromArray(p, t[i + 1]! * 3); c.fromArray(p, t[i + 2]! * 3)
+        for (const [u, v] of [[1, 0], [0, 1], [0, 0], [1 / 3, 1 / 3]] as const) {
+          at.copy(c).multiplyScalar(1 - u - v).addScaledVector(a, u).addScaledVector(b, v)
+          if (at.y < 0.06 || at.y > 1.9) continue
+          const cell = `${m.name} ${at.x.toFixed(1)} ${at.z.toFixed(1)}`; if (seen.has(cell) || known.some(([, zone, x0, x1, z0, z1, low, high]) => zone === m.name && at.x > x0 && at.x < x1 && at.z > z0 && at.z < z1 && at.y > low && at.y < high)) continue
+          if (!stops.some(q => at.x > q.x0 - 0.25 && at.x < q.x1 + 0.25 && at.z > q.z0 - 0.25 && at.z < q.z1 + 0.25)) { seen.add(cell); wrong.push(`${cell} at ${at.y.toFixed(2)}`) }
+        }
+      }
+    }
+    expect(wrong).toEqual([])
   })
   it('has a light probe within reach of every place', () => {
     for (const s of stands()) {
