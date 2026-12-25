@@ -63,6 +63,11 @@ it('says that somebody pressed something, also when it does nothing in the game,
   input.active = false; key('Enter'); at('pointerdown', { pointerType: 'mouse' }); expect(input.takeAny()).toBe(0)
   input.active = true; key('KeyQ'); input.clear(); expect(input.takeAny()).toBe(0)
 })
+it('keeps the keyboard when somebody presses Tab in the game, and leaves Tab to the browser in a menu', () => {
+  const input = setUp(), press = (code: string) => { const e = Object.assign(new Event('keydown', { cancelable: true }), { code }); input.page.dispatchEvent(e); return e.defaultPrevented }
+  expect(press('Tab')).toBe(true); expect(input.takeAny(), 'and it ends the opening like any key').toBe(2); expect(press('F5'), 'a key of the browser').toBe(false)
+  input.active = false; expect(press('Tab')).toBe(false)
+})
 it('hears any button of a gamepad once, and no stick', () => {
   const input = setUp(), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons }
   vi.stubGlobal('navigator', { getGamepads: () => [pad] }); input.poll(0.016); expect(input.takeAny()).toBe(0)

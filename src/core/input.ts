@@ -138,6 +138,9 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const a = KEYS[e.code], walks = e.code in WALK
     if (input.active && !e.repeat && !down.keys.has(e.code)) any = walks && any < 2 ? 1 : 2
+    // Tab does nothing in the game, but it would take the keyboard to the page around it, and the run would go on without anybody at the keys.
+    // Who wants to get there pauses first: in every menu Tab is the browser's.
+    if (input.active && e.code === 'Tab') e.preventDefault()
     if (!a && !walks) return
     if (input.active) { e.preventDefault(); input.device = 'mouse' }
     // A key held through the pause repeats: it counts as held again, but not as a new press.
