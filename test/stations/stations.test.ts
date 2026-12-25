@@ -25,11 +25,11 @@ function start(o?: Parameters<typeof createFake>[0]) {
 }
 /** A small generator of its own, so that a failing order can be played again. */
 const dice = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
-/** Counts the planks in the mesh itself: those whose points lie flat on the wall over the opening. */
+/** Counts the planks in the mesh itself: those whose points are all on the wall over the opening, or no more than 15 cm off it. The lowest one may hang down from a single nail. */
 function hanging(fake: ReturnType<typeof createFake>, id: string) {
   const root = fake.ctx.scene.getObjectByName(`boards:${id}`)!, mesh = root.children[0] as THREE.Mesh, p = mesh.geometry.getAttribute('position'), w = fake.ctx.world.windows.find(x => x.id === id)!, each = p.count / MAX_BOARDS
   let n = 0
-  for (let k = 0; k < MAX_BOARDS; k++) { let near = 0; for (let i = k * each; i < (k + 1) * each; i++) if (p.getY(i) > w.sill - 0.15 && p.getZ(i) > 0.1 && p.getZ(i) < 0.26) near++; if (near === each) n++ }
+  for (let k = 0; k < MAX_BOARDS; k++) { let near = 0; for (let i = k * each; i < (k + 1) * each; i++) if (p.getY(i) > w.sill - 0.3 && p.getZ(i) > 0.1 && p.getZ(i) < 0.3) near++; if (near === each) n++ }
   return n
 }
 
@@ -88,8 +88,8 @@ describe('boards', () => {
       for (let i = 0; i < 150; i++) {
         run(STEP); const now = off(MAX_BOARDS - 2); expect(Math.abs(now - was), `the one let go, step ${i}`).toBeLessThan(0.25 * was + 0.012); was = now
         if (!seen && hanging(fake, 'w2') < MAX_BOARDS) continue
-        // It stands off the wall by the length of its nails until they are driven in. From then on it is pulled, from rest.
-        const top = off(MAX_BOARDS - 1); if (seen) expect(Math.abs(top - before), `the new one, step ${i}`).toBeLessThan(before < 0.004 ? 0.015 : 0.075); else expect(top, 'the new one at first').toBeLessThan(0.04); seen = true; before = top
+        // It is held askew and stands off the wall until the hammer has driven it home. From then on it is pulled, from rest.
+        const top = off(MAX_BOARDS - 1); if (seen) expect(Math.abs(top - before), `the new one, step ${i}`).toBeLessThan(before < 0.004 ? 0.015 : 0.075); else expect(top, 'the new one at first').toBeLessThan(0.2); seen = true; before = top
       }
       expect(seen).toBe(true); expect(was, 'only trembles with the window').toBeLessThan(0.008); expect(before).toBeGreaterThan(0.03)
     }
@@ -432,7 +432,7 @@ describe('the sheet of signs', () => {
 describe('the hands', () => {
   const file = readFileSync('public/stations/sculpt.bin'), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
   it('are read from the file whole', () => {
-    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'pinch', 'drowned'])
+    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'pinch', 'claw', 'reach', 'forearm', 'drowned'])
     for (const [name, s] of shapes) {
       const points = s.p.length / 3; expect(s.c!.length / 4, name).toBe(points); expect(s.k.length, name).toBe(points); expect(Math.max(...s.i), name).toBe(points - 1)
       for (let i = 0; i < s.n.length; i += 3) expect(Math.hypot(s.n[i], s.n[i + 1], s.n[i + 2]), name).toBeCloseTo(1, 1)

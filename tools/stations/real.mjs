@@ -18,7 +18,12 @@ shots['boiler-shutter'].cam = [3.2, -0.8, 1.6, 1.4]
 const more = (name, id, cam, act) => { shots[name] = { id, cam, act } }
 more('window-half', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.boards('window-packing-2', 3); s.run(2) })
 more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('window-packing-2'); s.run(0.35) })
-for (const [i, t] of [0.65, 1.3, 1.95].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, 0.5, 1.6, 1.5], new Function('s', `s.pull('window-packing-2', ${t})`))
+// A real one comes out of the sea and pulls: at the first plank, while it goes, and through the gap that is left.
+for (const [i, t] of [0.6, 1.2, 1.8].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', ${t})`))
+for (const [i, t] of [0.06, 0.2, 0.7].entries()) more(`window-break-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', 0.5); s.gone('window-packing-2'); s.run(${t})`))
+for (const n of [4, 3, 2, 1]) more(`window-gap-${n}`, 'window-packing-2', [2.4, -0.5, 1.6, 1.7], new Function('s', `s.boards('window-packing-2', ${n}); s.pull('window-packing-2', 1.2)`))
+// What one sees out of the corner of the eye: a full window, half a one and one that is about to fall, along the wall from both sides.
+for (const [n, k] of [['full', 6], ['half', 3], ['falling', 2], ['last', 1]]) for (const [way, side] of [['a', 3.4], ['b', -3.4]]) more(`window-along-${n}-${way}`, 'window-packing-2', [0.75, side, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${k}); s.run(7)`))
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
@@ -54,7 +59,8 @@ for (const [n, k, t] of [['lift', 'lift', 0.95], ['great', 'offer', 1.4]]) more(
 more('tin-price', 'tin-secondwind', [0.8, 0.1, 1.35, 1.1], s => { s.price('secondwind', 10500); s.run(0.2) })
 more('tin-open', 'tin-secondwind', [2, 0.6, 1.6, 1.05], s => { s.perk('secondwind'); s.run(4) })
 more('tin-hand', 'tin-secondwind', [1.6, 0, 1.65, 1.6], s => { s.perk('secondwind'); s.run(1.6) })
-for (const [i, t] of [0.35, 0.66, 0.9].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
+// Held askew, after the first blow, after the second, and home.
+for (const [i, t] of [0.4, 0.52, 0.8, 1].entries()) more(`nail-${i + 1}`, 'window-packing-2', [1.15, 0.1, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 3); s.run(1.5); s.nail('window-packing-2', ${t})`))
 for (const [i, t] of [0.25, 0.6, 1.0, 1.45, 1.8, 2.6].entries()) more(`eat-${i + 1}`, 'tin-quickhands', [1.3, 0.1, 1.65, 1.5], new Function('s', `s.buy('quickhands'); s.run(${t})`))
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
 for (const id of Object.keys(spots)) more(`far-${id}`, id, [10, 0, 1.65, 1.4], () => {})
@@ -90,7 +96,7 @@ async function work() {
       g.hold(); c.input.bot = null; g.start(7)
       if (!leaves) for (const o of c.scene.getObjectByName('cannery').children) if (o.name.startsWith('door:')) o.traverse(m => m.layers.disableAll())
       // Nobody comes: the pictures are about the stations.
-      c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
+      const spawn = window.__spawn ??= c.zombies.spawn.bind(c.zombies); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
       const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
       const p = spot(id); if (!p) throw new Error(`the map has no spot ${id}`)
       const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
@@ -110,13 +116,18 @@ async function work() {
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
         paid: cost => c.bus.emit('buy', { kind: 'crate', id: 'crane-dock', cost, at: at.clone() }),
         // Use is held as a player holds it, and still is in the picture. The real rules count.
-        nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 200 && r.progress < to; n++) { put(); g.run(1 / 30, 30) } if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
+        nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; const was = r.boards.get(i), home = () => r.boards.get(i) > was; for (let n = 0; n < 400 && r.progress < to && !home(); n++) { put(); g.run(1 / 60, 60) } if (home()) s.run(0.05); else if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
         buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 90 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
-        // Somebody works at the window, whether the part of the drowned is there or not.
-        pull: (id, seconds) => { const was = Object.getOwnPropertyDescriptor(c.zombies, 'list'), w = c.world.windows.find(x => x.id === id); Object.defineProperty(c.zombies, 'list', { configurable: true, value: [{ id: 1, position: w.outside.clone(), yaw: 0, gait: 'walk', state: 'window', health: 100 }] }); const at = c.scene.getObjectByName(`boards:${id}`).children[0].geometry.getAttribute('position'), still = Float32Array.from(at.array); s.run(seconds); if (was) Object.defineProperty(c.zombies, 'list', was); else delete c.zombies.list
-          c.stations.frame(0, 1); let far = 0; for (let k = 0; k < at.count; k++) far = Math.max(far, Math.hypot(at.getX(k) - still[k * 3], at.getY(k) - still[k * 3 + 1], at.getZ(k) - still[k * 3 + 2])); if (far < 0.025) throw new Error(`nobody pulls at ${id}: ${far.toFixed(3)} m`) },
+        // A real one comes to the window, and has pulled at the plank for so long. The others are kept away.
+        pull: (id, seconds) => {
+          const full = r.boards.get(id); spawn(spot(id), { health: 1e6, gait: 'walk', damage: 1 }); for (let n = 0; n < 300 && !c.zombies.list.some(z => z.state === 'window'); n++) s.run(0.1)
+          if (!c.zombies.list.some(z => z.state === 'window')) throw new Error(`nobody comes to ${id}`)
+          r.boards.set(id, full); s.run(seconds); if (!c.stations.boards.grips.find(g => g.id === id).on.some(x => x > 0)) throw new Error(`nobody holds a plank at ${id}`)
+        },
+        // Until it has that plank off.
+        gone: id => { const n = r.boards.get(id); for (let k = 0; k < 300 && r.boards.get(id) === n; k++) { put(); g.run(1 / 60, 60) } if (r.boards.get(id) === n) throw new Error(`the plank at ${id} stays`) },
         drop: (n, pickup, x, z = -2.6) => { const q = at.clone(); q.x += x; q.z += z; c.bus.emit('pickup:drop', { id: n, pickup, at: q, seconds: 30 }) },
       }
       // The player stands where the eye is, so that what follows them is right.

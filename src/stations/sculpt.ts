@@ -1,10 +1,15 @@
-// Reads the round shapes that tools/stations/sculpt.py makes: gloved hands, and who else came up in the crate.
+// Reads the round shapes that tools/stations/sculpt.py makes: gloved hands, bare ones, and who else came up in the crate.
 import * as THREE from 'three'
 import type { Geo } from './build.ts'
 import { KIND } from './materials.ts'
 
-/** Hands are right hands, but palm and hold are left ones. Each lies along +z with its thumb to +y and its elbow behind it. */
-export type ShapeName = 'grip' | 'palm' | 'hold' | 'pinch' | 'drowned'
+/**
+ * Hands are right hands, but palm and hold are left ones. Each lies along +z with its thumb to +y and its elbow behind it.
+ * claw and reach are bare left hands from outside: shut over an edge that runs along x at y 0, and still open. forearm goes on
+ * from the wrist of both, which is at WRIST, along -z.
+ */
+export type ShapeName = 'grip' | 'palm' | 'hold' | 'pinch' | 'drowned' | 'claw' | 'reach' | 'forearm'
+export const WRIST = [0.002, 0.004, -0.112] as const
 export type Shapes = Map<ShapeName, Geo & { k: number[] }>
 
 export function readShapes(file: ArrayBuffer): Shapes {
