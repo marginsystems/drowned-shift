@@ -346,7 +346,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (ctx.now >= z.wayAt) findWay(z)
     if (z.hark === 1) { if (d < 2.6) z.hark = 0; else { if (halt(z, dt, 0.4)) { enter(z, Mode.Stare); z.hark = 2; z.until = between(LISTEN.still) } return } }
     // It sees you when nothing is between you and you are ahead of it: its eyes are clouded, and what is to the side it only hears.
-    else if (!z.seen && ((tick + z.id) % 8 === 0 || !z.stared || ctx.now > z.stareAt) && d < LISTEN.far && !inDoor(z)) { const sight = sees(z), away = Math.abs(wrap(yawTo(dx, dz) - z.yaw)) > LISTEN.side; z.seen = sight && !away; if (!z.seen && (sight || d < LISTEN.heard) && harks(z, d)) return }
+    else if (!z.seen && ((tick + z.id) % 8 === 0 || !z.stared || ctx.now > z.stareAt) && d < LISTEN.far && !inDoor(z)) { const open = sees(z), away = Math.abs(wrap(yawTo(dx, dz) - z.yaw)) > LISTEN.side; z.seen = open && !away; if (!z.seen && (open || d < LISTEN.heard) && harks(z, d)) return }
     // Fast ones do not start fast: they stop, look, then run. Slow ones stop to look now and then. Never in a doorway.
     if (!ctx.player.alive) { halt(z, dt); turnTo(z, yawTo(dx, dz), dt); return }
     if (((!z.stared && d > 3.2) || ctx.now > z.stareAt) && d > 2.4 && !inDoor(z)) { if (!halt(z, dt, 0.22)) return; z.stareAt = ctx.now + 9 + ctx.random() * 16; z.seen = true; z.until = z.stared ? 0.5 + ctx.random() * 0.9 : 0.8 + ctx.random() * 0.8; enter(z, Mode.Stare); if (!z.stared && z.gait !== 'crawl' && chance(0.4)) { const n = oneOf(cast.stare); play(z, n, 0.25, 0, 1.25); z.until = clip(n).loop ? z.until : clip(n).seconds / 1.25 * 0.9; z.stared = true; growl(z, 'scream') } return }
@@ -432,7 +432,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       if (z.since < CORPSE.dead || !f.asleep && z.since < 2.5) return // you have to believe it first
       const l = B.armL * 3, r = B.armR * 3, dl = long(z.wp[l] - p.x, z.wp[l + 2] - p.z), dr = long(z.wp[r] - p.x, z.wp[r + 2] - p.z)
       if (!ctx.player.alive || Math.min(dl, dr) > CORPSE.reach || Math.abs(p.y - z.position.y) > 0.6 || !clear(z)) return
-      z.feign = 2; z.grab = 0; z.struck = false; z.palm = dr < dl; growl(z, 'attack'); 
+      z.feign = 2; z.grab = 0; z.struck = false; z.palm = dr < dl; growl(z, 'attack')
       for (let i = 0; i < x.length; i += 3) { const a = Math.sin(i * 1.7 + z.seed * 50); o[i] -= a * 0.9 * STEP; o[i + 1] -= (0.5 + 0.5 * a) * 1.1 * STEP; o[i + 2] -= Math.cos(i * 2.3 + z.seed * 50) * 0.9 * STEP } // it jerks
       return
     }
@@ -614,8 +614,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       const f = cast.flinch, from = o.dir.x * -Math.sin(z.yaw) + o.dir.z * -Math.cos(z.yaw), n = oneOf(h.part === 'head' ? f.head : o.push > STAGGER.push && from < 0 ? f.knock : f.body); z.staggerAt = ctx.now; enter(z, Mode.Stagger); z.until = 0.42 + Math.min(0.5, share * 0.6); play(z, n, 0.09, 0, 1.15); growl(z, 'hurt')
     } else if (ctx.now > z.growlAt - 2) growl(z, 'hurt')
   }
-  /** A push for one that lies there. */
-  function jolt(z: Drowned, o: How, much: number) { const f = z.fall, k = o.push * much / (long(o.dir.x, o.dir.z) || 1) * STEP; f.asleep = false; for (let i = 0; i < f.o.length; i += 3) { f.o[i] -= o.dir.x * k; f.o[i + 2] -= o.dir.z * k } }
+  /** A push for one that lies there: along the floor, so less of it the steeper the shot. */
+  function jolt(z: Drowned, o: How, much: number) { const f = z.fall, k = o.push * much / (o.dir.length() || 1) * STEP; f.asleep = false; for (let i = 0; i < f.o.length; i += 3) { f.o[i] -= o.dir.x * k; f.o[i + 2] -= o.dir.z * k } }
   function knock(z: Drowned, h: ZombieHit, dir: THREE.Vector3, push: number, limp: number, lie: number) { throwDown(z, h, dir, push, limp); enter(z, Mode.Down); z.until = lie }
   function lose(z: Drowned, bone: number) { const n = bone === B.head ? 2 : bone >= B.thighL ? 3 : 2; for (let k = 0; k < n; k++) z.gone[bone + k] = 1; if (bone === B.foreL || bone === B.foreR) z.gone.fill(1, bone === B.foreL ? B.indexL : B.indexR, (bone === B.foreL ? B.indexL : B.indexR) + 10) }
   /** Keeps where it was hit, in the bind pose, so that the hole stays where it is on the body. */
