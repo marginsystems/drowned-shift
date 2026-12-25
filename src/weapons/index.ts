@@ -37,13 +37,17 @@ export function createWeapons(ctx: Ctx): Arms {
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
-  let made: Models | null = null
+  let made: Models | null = null, move = MOVES.sidearm
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = ''
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
-  let out = false, pulled = false
+  // late: seconds until the sights begin to come up after a sprint.
+  let out = false, pulled = false, late = 0
 
   const slot = () => (me.slots[me.active] ?? null) as Slot | null
   const gun = () => slot()?.gun ?? GUNS[slot()?.id ?? START]
+  /** The hands are at the gun, and it is up. */
+  const ready = () => change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready)
+  const fill = (s: Slot) => { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.left = undefined; if (s === slot()) hands.forget() }
   const carried = (id: WeaponId) => me.slots.find(s => s?.id === id) as Slot | undefined
   const full = (id: WeaponId): Slot => ({ id, mag: stats[id].mag, reserve: stats[id].reserve })
   const hands = createAction({
@@ -76,7 +80,7 @@ export function createWeapons(ctx: Ctx): Arms {
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = pulled = false; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = false; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
@@ -84,13 +88,13 @@ export function createWeapons(ctx: Ctx): Arms {
     give(id) {
       if (!GUNS[id]) return
       const own = me.slots.findIndex(s => s?.id === id), from = slot()?.id ?? null
-      if (own >= 0) { Object.assign(me.slots[own]!, full(id)); if (own !== me.active) choose(own); else take(); return }
+      if (own >= 0) { fill(me.slots[own]!); if (own !== me.active) choose(own); else take(); return }
       const free = me.slots.indexOf(null), at = free >= 0 ? free : me.active
       me.slots[at] = full(id); me.active = at
       ctx.bus.emit('weapon:swap', { from, to: id }); swapped()
     },
     has: id => me.slots.some(s => s?.id === id),
-    refill(id) { for (const s of me.slots) if (s && (!id || s.id === id)) { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; if (s === slot()) hands.cancel() } },
+    refill(id) { for (const s of me.slots) if (s && (!id || s.id === id)) fill(s) },
     overhaul(id, damage) {
       const s = carried(id); if (!s) return
       s.level = (s.level ?? 0) + 1; s.gun = overhauled(id, damage, s.level); s.fresh = true
@@ -106,19 +110,21 @@ export function createWeapons(ctx: Ctx): Arms {
         if (input.pressed('swap')) choose(1 - me.active)
         if (input.pressed('slot1')) choose(0)
         if (input.pressed('slot2')) choose(1)
-        if (input.pressed('reload') && blade.time < 0) hands.start()
+        if (input.pressed('reload')) hands.start(ready())
+        if (input.pressed('aim')) hands.hurry()
         if (input.pressed('melee') && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
       }
       if (b.alive) blade.step(dt, b)
       const g = gun(), pull = can && !busy && input.pressed('fire')
       pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
-      hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready), perks.has('quickhands') ? QUICK : 1)
+      hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
       flight.step(dt)
 
+      late = b.sprinting ? Math.min(g.feel.wake, late + dt) : Math.max(0, late - dt)
       const aim = can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
       if (aim) b.steady(0.1)
-      if (!b.away) up = toward(up, aim ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
+      if (!b.away) up = toward(up, aim && late <= 0 ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
       me.aiming = smooth(up); me.zoom = g.feel.zoom; me.weight = g.feel.weight
 
       bloom = Math.max(0, bloom - g.feel.bloomBack * dt * (since < 60 / g.stats.rpm + 0.02 ? 0.25 : 1))
@@ -140,8 +146,10 @@ export function createWeapons(ctx: Ctx): Arms {
       const own = slot(); if (own?.fresh && rig.model === next && low < 0.3) { own.fresh = false; rig.admire() }
       const away = busy || !body().alive || rig.model !== next
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
-      now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.since = since + alpha * STEP; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0
-      rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, MOVES[g.stats.id] ?? MOVES.sidearm)
+      // The gun that is put away goes down as it was, with the magazine out if it was out.
+      now.since = since + alpha * STEP
+      if (rig.model === next) { now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; move = MOVES[g.stats.id] ?? MOVES.sidearm }
+      rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
     },
