@@ -67,8 +67,8 @@ const LATEST = 30
 export const SEEN = { flesh: 0.35, wide: 78, second: 2.4, keep: 0.05, turn: 0.35, deep: 3 }
 /** Behind a wall: how many rays a picture may ask, how far eye and body may move until it is asked again, how far to the side of the eye it looks from
  *  as well, and nearer than what nobody is hidden. */
-export const WALL = { rays: 6, moved: 0.3, eye: 0.35, near: 2.5 }
-/** From the eye to the body, each beside the straight line: share of WALL.eye, share of how wide it is, head or hips. All of them must end in a wall. */
+export const WALL = { rays: 6, moved: 0.5, eye: 0.55, near: 2.5 }
+/** From the eye to the body, each beside the straight line: share of WALL.eye, share of how wide it is and may move, head or hips. All of them must end in a wall. */
 const LOOKS: [number, number, 0 | 1][] = [[0, 0, 0], [0, 0, 1], [1, 1, 0], [-1, -1, 0], [1, -1, 0], [-1, 1, 0], [0, 0.5, 0], [0, -0.5, 0], [0, 0.5, 1], [0, -0.5, 1], [1, 1, 1], [-1, -1, 1]]
 const HEAD = 5 // the joint of that name
 
@@ -183,7 +183,7 @@ export class View {
       const x = this.ball[b] - a.x, d = this.ball[b + 2] - a.z, far = Math.hypot(x, d); if (far < WALL.near) continue
       if (this.who[s] !== z.seed) { this.who[s] = z.seed; w[i] = a.x; w[i + 1] = a.y; w[i + 2] = a.z; w[i + 3] = this.ball[b]; w[i + 4] = this.ball[b + 1]; w[i + 5] = this.ball[b + 2]; this.asked[s] = 0 }
       while (rays > 0) {
-        const [e, side, low] = LOOKS[this.asked[s]], sx = -d / far, sz = x / far, j = low ? 0 : HEAD * 3, r = this.ball[b + 3]; rays--
+        const [e, side, low] = LOOKS[this.asked[s]], sx = -d / far, sz = x / far, j = low ? 0 : HEAD * 3, r = this.ball[b + 3] + WALL.moved; rays--
         FROM.set(a.x + sx * e * WALL.eye, a.y, a.z + sz * e * WALL.eye); TO.set(z.wp[j] + sx * side * r, z.wp[j + 1], z.wp[j + 2] + sz * side * r).sub(FROM); const l = TO.length(), hit = this.ray!(FROM, TO.multiplyScalar(1 / l), l)
         if (!hit || (hit.surface !== 'brick' && hit.surface !== 'concrete')) { this.asked[s] = 0; break } // seen, until one of the two has moved
         if (++this.asked[s] === LOOKS.length) { this.behind[s] = 1; break }

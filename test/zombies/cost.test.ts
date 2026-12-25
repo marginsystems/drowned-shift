@@ -86,7 +86,7 @@ it('one behind a wall is left out of the picture and the mirror and keeps his sh
 it('one who comes out from behind a wall, or whom you walk round to, is there at once', () => {
   const v = ready(ray('water')), eye = eyeAt(0, 1.6, 3.5), hid = one(-0.6, 0, -8.5, 0.3); wait(v, [hid], eye); expect(drawn(v, eye)).toEqual([])
   v.frame([one(0.4, 0, -8.5, 0.3)], 1, eye, NEAR, 0); expect(drawn(v, eye).length).toBe(1)
-  wait(v, [hid], eye); expect(drawn(v, eye)).toEqual([]); const moved = eyeAt(0.5, 1.6, 3.5); v.frame([hid], 1, moved, NEAR, 0); expect(drawn(v, moved).length).toBe(1)
+  wait(v, [hid], eye); expect(drawn(v, eye)).toEqual([]); const moved = eyeAt(0.6, 1.6, 3.5); v.frame([hid], 1, moved, NEAR, 0); expect(drawn(v, moved).length).toBe(1)
 })
 
 it('water hides nobody: one below the calm sea outside a window is still drawn', () => {
