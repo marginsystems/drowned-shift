@@ -5,6 +5,8 @@ import { B, BONES } from './motion.ts'
 /** The pieces that tools/zombies/bodies_parts.py finds, in its order. */
 export const PIECE = { rest: 0, main: 1, other: 2, head: 3, loose: 4, hair: 5, weed: 6, shoes: 7 } as const
 export const PIECES = 8
+/** For each body: which piece is metal and has no folds. The breastplate of the diver. */
+export const STIFF = [-1, -1, -1, -1, PIECE.loose, -1]
 type Piece = keyof typeof PIECE
 type Colour = [r: number, g: number, b: number]
 /** Colours are linear, as light: what the cloth has in the middle. */
