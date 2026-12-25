@@ -32,7 +32,7 @@ float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 `
 
 /** The chunk of three.js that adds up the live lights, with ours singled out. `own` is what happens with one of ours. */
-function lights(): string {
+function lights(point = ''): string {
   const re = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'
   let s = THREE.ShaderChunk.lights_fragment_begin
   const swap = (from: string, to: string) => { if (!s.includes(from)) throw new Error('three.js changed its light loop: ' + from); s = s.replace(from, to) }
@@ -42,6 +42,9 @@ function lights(): string {
     const i = s.indexOf(re, s.indexOf(at))
     s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${kind === 'spot' ? 'wBakedB' : 'wBakedA'})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
   }
+  // The points are the shots and the flare. point: what the surface does with their light.
+  const at = 'pointLight = pointLights[ i ];'; if (!s.includes(at)) throw new Error('three.js changed its light loop: ' + at)
+  const i = s.indexOf(re, s.indexOf(at)); s = s.slice(0, i) + (point || re) + s.slice(i + re.length)
   // Most live lights are off most of the time: a flare, a shot, the lamp of the crane. three.js works out a highlight for each of them all the same.
   return s.replaceAll(re, `if (directLight.visible) ${re}`)
 }
@@ -211,7 +214,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		vec2 away = (fract(vWorldAt.xz / 1.4) - 0.5) * 1.4 - (texture(wGrain, ((cell + floor(beat) * vec2(17.0, 29.0)) * 8.0 + 0.5) / 512.0).yz - 0.5) * 0.4;
 		float far = length(away), off = far - age * 0.45, wave = step(0.5, own.w) * (1.0 - age) * (1.0 - age) * exp(-off * off * 900.0) * sin(off * 90.0);
 		normal = normalize(normal + (viewMatrix * vec4(away.x, 0.0, away.y, 0.0)).xyz * (wave * 0.35 * wPool / max(far, 0.01))); }` : ''}
-	if (wFilm > 0.0) normal = normalize(mix(normal, wFlat, min(1.0, wRun * 1.5)) + (viewMatrix * vec4(abs(wFace.z) * wLean * wRun, wTip, abs(wFace.x) * wLean * wRun, 0.0)).xyz);
+	// The film fills the joints between the bricks. With their edges in it, it glitters, and jumps from edge to edge with every kick of a gun.
+	if (wFilm > 0.0) normal = normalize(mix(normal, wFlat, max(min(1.0, wRun * 1.5), 0.8 * wFilm)) + (viewMatrix * vec4(abs(wFace.z) * wLean * wRun, wTip, abs(wFace.x) * wLean * wRun, 0.0)).xyz);
 	// Relief that is finer than a pixel becomes roughness, or it would glitter.
 	{ vec3 d = max(abs(dFdx(normal)), abs(dFdy(normal))); float g = max(max(d.x, d.y), d.z); roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + min(0.5, g * g))); }
 `, t)
@@ -231,7 +235,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) * smoothstep(0.0, 0.12, dot(wFlat, directLight.direction)) : 0.0; \\
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
-` + lights(), t)
+` + lights(/* glsl */`{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
+			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`), t)
     t = swap('#include <lights_fragment_maps>', /* glsl */`
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
 	#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
