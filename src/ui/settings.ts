@@ -9,7 +9,7 @@ const RANGES: { key: NumberKey; name: string; min: number; max: number; step: nu
   { key: 'music', name: 'Music', min: 0, max: 1, step: 0.05, say: percent },
   { key: 'sensitivity', name: 'Look speed', min: 0.2, max: 3, step: 0.1, say: v => v.toFixed(1) + '×' },
   { key: 'fov', name: 'Field of view', min: 60, max: 100, step: 1, say: v => Math.round(v) + '°' },
-  { key: 'shake', name: 'Camera shake', min: 0, max: 1, step: 0.1, say: percent },
+  { key: 'shake', name: 'Shake and vibration', min: 0, max: 1, step: 0.1, say: percent },
 ]
 const SWITCHES: { key: 'muted' | 'gore' | 'fewerFlashes'; name: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }, { key: 'fewerFlashes', name: 'Fewer flashes' }]
 const QUALITIES: { value: Settings['quality']; name: string }[] = [{ value: 'auto', name: 'Auto' }, { value: 'high', name: 'High' }, { value: 'low', name: 'Low' }]

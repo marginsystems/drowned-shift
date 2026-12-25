@@ -40,7 +40,7 @@ Your time card is punched for every tide. It is also your result.
 | Pause | Escape or P | Start | Top right |
 | Sound | M | | Top right in the menus |
 
-The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, camera shake, blood and picture quality are in the settings.
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes and picture quality are in the settings.
 
 ## Inside the game
 

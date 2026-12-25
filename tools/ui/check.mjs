@@ -108,6 +108,8 @@ const steps = [
     await press('ArrowRight'); same('volume up at once', await page.evaluate(() => window.fake.ctx.settings.volume), 0.85)
     await press('ArrowDown', 'ArrowDown', 'Enter'); same('mute at once', await page.evaluate(() => window.fake.ctx.settings.muted), true)
     await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); same('last line', await at(), 'Picture quality')
+    for (const width of [320, 340, 360, 390]) { await page.setViewportSize({ width, height: 700 }); await page.waitForTimeout(60); same(`the settings at ${width}`, await page.evaluate(() => [...document.querySelectorAll('.page.settings *, .page.on *')].filter(n => n.getClientRects().length && !n.matches('.choice input') && n.getBoundingClientRect().right > innerWidth).map(n => n.textContent)), []) }
+    await page.setViewportSize({ width: 1280, height: 720 })
     await press('ArrowRight', 'ArrowRight'); same('quality at once', await page.evaluate(() => window.fake.ctx.settings.quality), 'low')
     same('a ring around the focus', await page.evaluate(() => getComputedStyle(document.activeElement.nextElementSibling).outlineStyle), 'solid')
     await press('Escape'); same('back where it came from', await at(), 'Settings')
