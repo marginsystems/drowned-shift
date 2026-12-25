@@ -130,8 +130,8 @@ async function screens() {
   await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
   await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play'); assert.deepEqual(await warned(), ['play', false])
-  const from = await page.evaluate(() => __shift.ctx.now)
-  await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await meter(page); await ok('starts a run, and time goes on', page)
+  assert.ok(await page.evaluate(() => __shift.ctx.fx.shot?.kind === 'opening' && __shift.ctx.now < 0), 'a run from the menu begins with the opening shot')
+  await page.waitForFunction(() => __shift.ctx.now > 0.5, null, { timeout: 120000 }); assert.equal(await page.evaluate(() => __shift.ctx.fx.shot), null); await meter(page); await ok('starts a run, and time goes on', page)
 
   // Stations draws the doors. The map has leaves of its own, for its page, with the same names, and they must not stand behind them.
   assert.deepEqual(await page.evaluate(() => { const { scene, world } = __shift.ctx, all = []; scene.traverseVisible(o => all.push(o.name)); return world.doors.map(d => all.filter(n => n === 'door:' + d.id).length) }), [1, 1, 1, 1])
@@ -188,7 +188,7 @@ async function screens() {
 
   // The last seconds are played at once. In real time they take this machine a quarter of a minute.
   await page.evaluate(() => { __shift.hold(); __shift.ctx.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 }); __shift.run(20); __shift.hold(false) }); await at(page, 'over'); await ok('ends a run', page)
-  await page.evaluate(() => __shift.ctx.ui.on.restart()); await at(page, 'play')
+  await page.evaluate(() => __shift.ctx.ui.on.restart()); await at(page, 'play'); assert.equal(await page.evaluate(() => __shift.ctx.fx.shot), null, 'who starts again wants to play')
   await page.evaluate(() => __shift.ctx.ui.on.quit()); await at(page, 'menu'); await ok('starts again, and goes back to the menu')
   await page.close()
 }
@@ -228,6 +228,36 @@ async function sameRun() {
   await page.close(); console.log(`ok  plays the same run with moments and without (${runs.length} seed${runs.length > 1 ? 's' : ''}, ${all('on', 'frames') - all('off', 'frames')} pictures more, ${all('on', 'shots')} from outside)`)
 }
 
+/** The opening shot comes before the run and changes nothing in it, and the press that ends it is no shot. */
+async function opening() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  watch(page, bad); await guard(page, bad)
+  await page.goto(url + '?check=blind'); await at(page, 'menu')
+  const [plain, whole, cut, skipped, paused] = await page.evaluate(() => {
+    const s = __shift, c = s.ctx, step = c.rules.step; let sum = [], steps = 0
+    s.hold(); c.settings.quality = 'high'; c.settings.cinematic = true
+    c.rules.step = dt => { step.call(c.rules, dt); if (++steps % 120 === 0) sum.push([c.now, c.player.health, c.player.yaw, ...c.player.position.toArray(), c.rules.scrip, c.rules.tide, c.rules.left, c.weapons.slots[c.weapons.active]?.mag, ...c.zombies.list.flatMap(z => [z.id, z.state, z.position.x, z.position.z, z.health])]) }
+    const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }))
+    const play = (open, press) => {
+      sum = []; steps = 0; s.pilot(false); s.start(41, open); const mag = c.weapons.slots[c.weapons.active].mag, began = c.now
+      let pictures = 0, away = 0; while (c.fx.shot) { if (pictures === press) document.querySelector('#world').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })), key('keydown', 'Space'); s.frame(1 / 60, false); pictures++; if (steps && c.fx.shot) away++ }
+      if (!open) s.step() // the first step comes with the end of the opening, and the pilot after it
+      const at = c.now, first = steps, full = c.weapons.slots[c.weapons.active].mag === mag && !c.weapons.reloading; key('keyup', 'Space')
+      s.input.clear(); s.pilot(true, { help: true, seed: 7 }); s.run(90 - at); s.pilot(false)
+      return { sum, steps, pictures, began, at, first, away, full, last: c.random() }
+    }
+    const skipped = code => { s.pilot(false); s.start(41, true); let n = 0; while (c.fx.shot && n < 400) { if (n === 9) key('keydown', code); s.frame(1 / 60, false); n++ } key('keyup', code); return n }
+    // The pause ends it too: time stands at 0 behind the menu, and the first step comes after it.
+    const paused = () => { s.pilot(false); s.start(41, true); steps = 0; for (let i = 0; i < 30; i++) s.frame(1 / 60, false); const early = c.now; key('keydown', 'KeyP'); key('keyup', 'KeyP'); const r = [early < 0, s.screen(), c.fx.shot]; for (let i = 0; i < 30; i++) s.frame(1 / 60, false); r.push(c.now, steps); s.resume(); s.frame(1 / 60, false); s.frame(1 / 60, false); return [...r, s.screen(), steps > 0] }
+    return [play(false), play(true), play(true, 90), ['KeyW', 'Enter', 'KeyZ'].map(skipped), paused()]
+  })
+  assert.equal(plain.pictures, 0); assert.equal(whole.began, -5); assert.ok(Math.abs(whole.pictures - 300) <= 1, `${whole.pictures} pictures`); assert.equal(cut.pictures, 91); assert.deepEqual(skipped, [10, 10, 10], 'any key ends it, also one that does nothing in the game')
+  assert.deepEqual(paused, [true, 'pause', null, 0, 0, 'play', true], 'the pause ends it, and the run begins after the pause')
+  for (const o of [whole, cut]) { assert.equal(o.first, 1, 'the first step comes with the end of it'); assert.ok(o.at > 0 && o.at < 0.02); assert.equal(o.away, 0); assert.ok(o.full, 'the press that ends it does nothing else') }
+  assert.ok(plain.sum.length > 40); assert.deepEqual(whole.sum, plain.sum); assert.equal(whole.last, plain.last); assert.deepEqual(cut.sum, plain.sum)
+  await page.close(); console.log(`ok  plays the opening before the run, and the same run after it (${plain.sum.at(-1)[6]} scrip)`)
+}
+
 /** The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere. */
 async function framed() {
   const outer = await browser.newPage({ viewport: { width: 320, height: 180 } })
@@ -256,7 +286,7 @@ async function refused() {
 // Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
 // never hides the other.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens), turns(refused, wholeRun, sameRun, hits, framed)])
+await Promise.all([turns(screens), turns(refused, wholeRun, sameRun, opening, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')

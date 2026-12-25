@@ -6,7 +6,7 @@ import { createPilot, type Pilot } from './pilot.ts'
 
 interface Inside {
   ctx: Ctx; parts: [string, Part][]; input: CoreInput
-  start(seed?: number): void; resume(): void; quit(): void
+  start(seed?: number, open?: boolean): void; resume(): void; quit(): void
   step(): void; frame(dt: number, draw?: boolean): void
   screen(): Screen; setRunning(on: boolean): void
   /** The graphics card is gone, or not all is back on it. */
@@ -26,6 +26,8 @@ export function openHatch(inside: Inside) {
   }
   const hatch = {
     ...inside, busy,
+    /** open: with the opening shot, which takes 5 s of pictures before the first step. */
+    start(seed?: number, open = false) { inside.start(seed, open) },
     /** Plays `seconds` of the game at once, without drawing. frame() still runs, `fps` times per game second. */
     run(seconds: number, fps = 20): number {
       const every = Math.max(1, Math.round(1 / STEP / fps))

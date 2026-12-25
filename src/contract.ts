@@ -105,7 +105,8 @@ export interface Ctx {
   input: Input
   settings: Settings
   quality: 'high' | 'low'
-  /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. */
+  /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. Below zero it is the time before
+   *  a run, while the opening shot plays: pictures are drawn and nobody takes a step. The first step is at 0. */
   now: number
   /** Seeded, 0..1. Rules and AI use this, never Math.random, so that a run can be replayed by the tests. */
   random(): number
@@ -343,7 +344,7 @@ export interface Fx extends Part {
   /** Slow motion factor, 0.2..1. It only changes how fast steps are taken, never what happens in one. */
   timeScale: number
   /** Set while the camera is away from the player's eyes, for whoever has to hide or hush something meanwhile. seconds is how long the shot is, k
-   *  how far it is, 0..1. Any press ends it at once. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
+   *  how far it is, 0..1. Any press ends it at once, only that of 'last' goes on when somebody just walks. The one of kind 'opening' is before the first step of a run. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
    *  so that nobody walks blind and the press that ends it costs no round. Nothing else in a step may depend on it. */
   shot: { kind: string; seconds: number; k: number } | null
 }

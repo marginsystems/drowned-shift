@@ -56,14 +56,15 @@ Now and then the game slows down for something the player did: bullet time, a fr
 | `multi` | several down at almost the same time | bullet time |
 | `close` | a kill at arm's length with little health left | bullet time |
 | `last` | the last of a tide goes down | a shot that shows it fall, when it is safe |
-| opening | a run starts, but not one that was started again at once | over the storm and into the cannery, ending in the player's eyes |
+| opening | a run starts from the menu, but not one that was started again within a minute | over the storm and into the cannery, ending in the player's eyes |
 
 Rules says when, with the events `combo` and `moment`. What the picture does belongs to fx: `timeScale`, `hitStop` and `shot`. What they promise:
 
 - In bullet time the player keeps full control, and looking around stays as smooth as always.
-- The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any press ends it at once. It never goes through a wall: with no free way it stays in the eyes.
+- The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any key, any button and any tap ends it at once. Only the keys to walk with do not end the shot of the last: whoever fights taps them all the time, and would never see it. It never goes through a wall: with no free way it stays in the eyes.
 - One moment in 12 s of real time at most.
 - A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without. One thing is added in a shot: while the camera is away nothing that is pressed, held or turned counts, so nobody walks blind and the press that ends it costs no round.
+- The opening is before the run and not in it: the sea and the rain move, and the first step comes when it is over. So nobody loses time before the first tide.
 - The limit for flashes, three in a second, holds here too.
 - The player has no body, so a shot never looks at where the player stands.
 - `settings.cinematic` turns slow motion and shots off. The short hit stop stays. It starts off where the browser asks for reduced motion.

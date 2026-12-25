@@ -57,6 +57,9 @@ const parts = named.map(([, p]) => p), drift = createDrift(ctx)
 Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
 
 // ---------------------------------------------------------------- screens
+/** Milliseconds. Whoever starts again so soon wants to play. */
+const AGAIN = 60_000
+let early = false, begun = -Infinity // early: the opening plays, and the run has not begun
 let screen: Screen = 'loading', seed = Number(query.get('seed')) || 0, ending = 0, lostContext = false, losses = 0
 function show(next: Screen) {
   const from = screen
@@ -70,12 +73,12 @@ function show(next: Screen) {
   bus.emit('screen', { screen: next, from })
 }
 function reset() {
-  ctx.now = 0; ending = 0
+  ctx.now = 0; ending = 0; early = false
   clock.reset(); ctx.fx.takeStop()
   for (const p of parts) p.reset()
 }
-/** A new run, also from the pause and from the end of the last one. */
-function start(n = seed || (Math.random() * 2 ** 32) >>> 0) {
+/** A new run, also from the pause and from the end of the last one. open: with the opening shot, but not for who has seen it a moment ago. */
+function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'menu' && performance.now() - begun > AGAIN) {
   if (screen === 'loading' || lostContext) return
   ctx.sound.wake()
   dice.seed(n)
@@ -84,6 +87,8 @@ function start(n = seed || (Math.random() * 2 ** 32) >>> 0) {
   if (screen === 'play') input.clear()
   show('play')
   input.lock()
+  begun = performance.now()
+  if (open) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead } }
 }
 function resume() {
   if (screen !== 'pause' || lostContext) return
@@ -166,13 +171,24 @@ function step() {
 /** Who draws what the camera sees has it on its way during a shot. The player, the gun, the ear and the screen keep the eyes, and so
  *  do the steps: they never see that the camera was away. */
 const OUTSIDE = new Set(['world', 'zombies', 'rules', 'stations', 'fx'])
+/** The time before a run, while the opening plays: the sea, the rain and the lamps go by ctx.now, and nobody takes a step. At its end the run
+ *  begins as it does without one. The press that ended it is forgotten, and a key that is held stays held. */
+function lead() {
+  const { shot } = ctx.fx
+  if (shot?.kind === 'opening') { ctx.now = (shot.k - 1) * shot.seconds; return }
+  early = false; ctx.now = 0
+  clock.reset(); input.end(); input.takeLook()
+  if (screen === 'play') step()
+}
 function frame(dt: number, draw = true) {
   const fx = ctx.fx as CoreFx, pressed = input.waiting
-  if (screen === 'play') {
+  if (screen === 'play' && !early) {
     const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed)
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
-  try { fx.film(dt, pressed) } catch (e) { trouble('fx.film', e) }
+  // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end the opening only.
+  try { fx.film(dt, input.takeAny() > (early ? 0 : 1)) } catch (e) { trouble('fx.film', e) }
+  if (early) lead()
   for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return

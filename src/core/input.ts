@@ -26,6 +26,9 @@ export interface CoreInput extends Input {
   end(): void
   /** Somebody pressed something that no step has seen yet. */
   readonly waiting: boolean
+  /** What was pressed since the last call, for whoever only has to know that somebody did: 2 for any key, any button and any tap, also those that do
+   *  nothing in the game, 1 when it was no more than a key to walk with, 0 for nothing. */
+  takeAny(): 0 | 1 | 2
   /** Lets go of everything: a key that is released out of sight never says so. */
   clear(): void
   /** Only while the game is played. Otherwise keys and clicks belong to the menus. */
@@ -50,10 +53,10 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   const down = { keys: new Set<string>(), mouse: new Set<Action>(), pad: new Set<Action>(), touch: new Set<Action>() }
   const fresh = new Set<Action>(), thumb = { x: 0, y: 0 }, left = { x: 0, y: 0 }, was: boolean[] = []
   const quit = new AbortController(), listen = { signal: quit.signal }
-  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true, asking = false, silent = false
+  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true, asking = false, silent = false, any: 0 | 1 | 2 = 0
   let again: ReturnType<typeof setTimeout> | undefined
 
-  const press = (a: Action) => { if (a === 'pause') onPause(); else if (input.active) fresh.add(a) }
+  const press = (a: Action) => { if (a === 'pause') onPause(); else if (input.active) { fresh.add(a); any = 2 } }
   const isLocked = () => document.pointerLockElement === canvas
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button,a,input,select,label,[data-ui]') !== null
 
@@ -84,7 +87,8 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     },
     end() { fresh.clear() },
     get waiting() { return fresh.size > 0 },
-    clear() { down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
+    takeAny() { const v = any; any = 0; return v },
+    clear() { any = 0; down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
     lock() {
       // One question at a time: with two on the way the browser lets go of the mouse in between.
       if (input.device !== 'mouse' || input.bot || isLocked() || asking) return
@@ -122,6 +126,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     if (input.active) turn(-r.x * bend * TURN.x * dt, -r.y * bend * TURN.y * dt)
     pad.buttons.forEach((b, i) => {
       const a = PAD[i], on = b.pressed || b.value > 0.35
+      if (on && !was[i] && input.active) any = 2
       if (a && on !== (was[i] ?? false)) {
         if (on) { input.device = 'pad'; press(a); if (input.active) down.pad.add(a) } else down.pad.delete(a)
       }
@@ -132,6 +137,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const a = KEYS[e.code], walks = e.code in WALK
+    if (input.active && !e.repeat && !down.keys.has(e.code)) any = walks && any < 2 ? 1 : 2
     if (!a && !walks) return
     if (input.active) { e.preventDefault(); input.device = 'mouse' }
     // A key held through the pause repeats: it counts as held again, but not as a new press.
@@ -139,7 +145,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     if (input.active) { down.keys.add(e.code); settle() }
   }, listen)
   addEventListener('keyup', e => { down.keys.delete(e.code); settle() }, listen)
-  addEventListener('pointerdown', e => { last = e.pointerType; if (last === 'touch') input.device = 'touch'; else if (input.device === 'touch') input.device = 'mouse' }, { capture: true, ...listen })
+  addEventListener('pointerdown', e => { last = e.pointerType; if (last === 'touch') input.device = 'touch'; else if (input.device === 'touch') input.device = 'mouse'; if (input.active) any = 2 }, { capture: true, ...listen })
   addEventListener('mousedown', e => {
     if (!input.active || last === 'touch' || onControl(e)) return
     e.preventDefault(); input.device = 'mouse'

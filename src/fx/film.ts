@@ -3,6 +3,7 @@
 // into the eyes for everybody else and for the steps of the game, which must not know of it.
 import * as THREE from 'three'
 import type { Ctx, Events, Fx } from '../contract.ts'
+import { upright, type Loan } from './loan.ts'
 
 const RAD = Math.PI / 180
 /** Metres, seconds and degrees. A faster flight, a longer way round, or a place nearer to the body draws bright edges over the
@@ -61,15 +62,13 @@ export interface Film {
   frame(dt: number, pressed: boolean): boolean
   /** Back into the eyes, now. True when there was a shot. */
   stop(): boolean
-  /** The camera to its place in the shot, and back to where the player's part has put it. Both can be called at any time. */
+  /** The camera to its place in the shot. */
   put(): void
-  back(): void
 }
-export function createFilm(ctx: Ctx): Film {
+export function createFilm(ctx: Ctx, loan: Loan): Film {
   const shot = { kind: 'last', seconds: FILM.seconds, k: 0 }, camera = ctx.camera
-  const eyes = { position: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 0, away: false }
   const from = new THREE.Vector3(), hit = new THREE.Vector3(), foot = new THREE.Vector3(), rest = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), down = new THREE.Vector3(0, -1, 0)
-  const at = new THREE.Vector3(), next = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), turn = new THREE.Matrix4()
+  const at = new THREE.Vector3(), next = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3()
   const lamp = new THREE.Vector3()
   let id = -1, since = -1, tried = 0, found = 0, on = false, calm = 1, long: number = FILM.seconds, start = 0, view = 78, base = 0
 
@@ -83,10 +82,7 @@ export function createFilm(ctx: Ctx): Film {
     // From where the round went in to the middle of the body on the floor.
     look.copy(hit).lerp(rest, calm < 1 ? 1 : smooth((t - 0.2) / 1.6))
   }
-  const fov = (t: number) => { // of the shorter side of the picture, so that a body fits a phone held upright too
-    const f = view + (FILM.fov - view) * flown(t)
-    return camera.aspect < 1 ? Math.min(80, 2 * Math.atan(Math.tan(f * RAD / 2) / camera.aspect) / RAD) : f
-  }
+  const fov = (t: number) => upright(view + (FILM.fov - view) * flown(t), camera.aspect)
   /** The way to a point is free, but for the last bit in front of it. */
   function clear(o: THREE.Vector3, to: THREE.Vector3, less = 0) {
     way.subVectors(to, o); const far = way.length() - less
@@ -158,17 +154,9 @@ export function createFilm(ctx: Ctx): Film {
     },
     stop() { const was = on; on = false; since = -1; return was },
     put() {
-      if (!on || eyes.away) return
-      eyes.away = true; eyes.position.copy(camera.position); eyes.turn.copy(camera.quaternion); eyes.fov = camera.fov
+      if (!on || !loan.take()) return
       const t = shot.k * long
-      place(t, found, at, aim)
-      camera.position.copy(at); camera.quaternion.setFromRotationMatrix(turn.lookAt(at, aim, up)); camera.fov = fov(t)
-      camera.updateProjectionMatrix(); camera.updateMatrixWorld()
-    },
-    back() {
-      if (!eyes.away) return
-      eyes.away = false; camera.position.copy(eyes.position); camera.quaternion.copy(eyes.turn); camera.fov = eyes.fov
-      camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+      place(t, found, at, aim); loan.aim(at, aim, fov(t)); loan.done()
     },
   }
   return film

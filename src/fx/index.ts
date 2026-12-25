@@ -9,14 +9,18 @@ import { createDebris } from './debris.ts'
 import { createFilm, FILM, FILM_TIME, SEA } from './film.ts'
 import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
+import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
 import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
+import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
   readonly target: THREE.WebGLRenderTarget
+  /** The opening shot begins with the next picture. Says how many seconds it takes, or 0 when there is none. */
+  open(): number
   /** Before the parts have their frame: whether the camera is away in this picture. pressed: since the last one. */
   film(dt: number, pressed: boolean): void
   /** The camera is taken to its place in the shot, for those who draw what it sees, or back into the eyes. */
@@ -92,7 +96,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), film = createFilm(ctx), killed = { big: 0, at: -9 }
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
@@ -175,7 +179,7 @@ export function createFx(ctx: Ctx): CoreFx {
   }
 
   /** Back into the eyes, and at full speed again. */
-  const cut = () => { film.back(); if (film.stop()) moments.stop(); fx.shot = null }
+  const cut = () => { loan.back(); if (opening.shot) frame.blink(); opening.stop(); if (film.stop()) moments.stop(); fx.shot = null }
   const on = ctx.bus.on
   function listen() {
     on('weapon:fire', e => {
@@ -271,9 +275,11 @@ export function createFx(ctx: Ctx): CoreFx {
     film(dt, pressed) {
       if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
       if (fx.shot && !film.shot) moments.stop()
-      fx.shot = film.shot
+      opening.frame(dt, pressed); if (opening.cut()) frame.blink()
+      fx.shot = opening.shot ?? film.shot
     },
-    away(on) { if (on) film.put(); else film.back() },
+    away(on) { if (on) { film.put(); opening.put() } else loan.back() },
+    open() { const seconds = opening.begin(); fx.shot = opening.shot; return seconds },
     async init() {
       ctx.scene.add(particles.mesh, marks.mesh, debris.group, air.points, ...lamps)
       ctx.world.light(debris.group)
@@ -281,7 +287,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      film.back(); film.stop(); fx.shot = null; moments.reset(); killed.at = -9; began = -8
+      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -312,7 +318,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     frame(dt, alpha) {
       real += dt
-      const t = Math.max(0, ctx.now - STEP + alpha * STEP)
+      const t = ctx.now < 0 ? ctx.now : Math.max(0, ctx.now - STEP + alpha * STEP) // below zero the opening plays
       // Between two steps a new particle is not born yet. It must be there on the frame of the click.
       // In slow motion there are few steps, so there it also gets the time that has gone by since the last one.
       const shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : t
@@ -335,7 +341,7 @@ export function createFx(ctx: Ctx): CoreFx {
 
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))
-      look.rush = film.rush; look.focus = film.focus; look.lift = film.dark ? film.focus : 0
+      look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)

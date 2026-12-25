@@ -20,7 +20,7 @@ function setUp() {
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
   const input = createInput(canvas as unknown as HTMLElement, { sensitivity: 1 }, () => {}, () => { lost++ })
   input.active = true
-  return input
+  return Object.assign(input, { page })
 }
 beforeEach(() => {
   asks = []; lost = 0; promises = true; vi.useFakeTimers()
@@ -52,4 +52,20 @@ it('tries again after a refusal, with and without promises', async () => {
     const input = setUp(); input.lock(); asks[0].no(); await tick(); vi.advanceTimersByTime(1400)
     expect(asks.length).toBe(2); asks[1].yes(); await tick(); expect(input.locked).toBe(true); input.dispose()
   }
+})
+it('says that somebody pressed something, also when it does nothing in the game, and once', () => {
+  const input = setUp(), at = (type: string, o: object) => input.page.dispatchEvent(Object.assign(new Event(type), o)), key = (code: string, o = {}) => at('keydown', { code, ...o })
+  expect(input.takeAny()).toBe(0)
+  for (const code of ['Enter', 'KeyZ', 'KeyR', 'Space']) { key(code); expect(input.takeAny(), code).toBe(2); expect(input.takeAny(), code).toBe(0) }
+  key('KeyW'); expect(input.takeAny()).toBe(1); key('KeyW'); key('KeyD', { repeat: true }); expect(input.takeAny()).toBe(0) // it is still held
+  key('KeyD'); key('Enter'); key('KeyA'); expect(input.takeAny()).toBe(2); expect(input.waiting).toBe(true) // the two with a use in the game wait for a step
+  at('pointerdown', { pointerType: 'touch' }); expect(input.takeAny()).toBe(2)
+  input.active = false; key('Enter'); at('pointerdown', { pointerType: 'mouse' }); expect(input.takeAny()).toBe(0)
+  input.active = true; key('KeyQ'); input.clear(); expect(input.takeAny()).toBe(0)
+})
+it('hears any button of a gamepad once, and no stick', () => {
+  const input = setUp(), buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons }
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] }); input.poll(0.016); expect(input.takeAny()).toBe(0)
+  pad.axes = [0, -1, 1, 0]; input.poll(0.016); expect(input.takeAny()).toBe(0)
+  for (const b of buttons) { if (b === buttons[9]) continue /* that is the pause */; b.pressed = true; input.poll(0.016); expect(input.takeAny()).toBe(2); input.poll(0.016); expect(input.takeAny()).toBe(0); b.pressed = false; input.poll(0.016); expect(input.takeAny()).toBe(0) }
 })
