@@ -105,7 +105,7 @@ export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
     frame(t) {
       time.value = t; const late = ctx.now - t, calm = !!ctx.settings.fewerFlashes
       for (const d of drops) if (d.used || d.taken >= 0) {
-        const rise = smooth(d.age, 0, 0.5), left = d.left + late
+        const rise = smooth(d.age - late, 0, 0.5), left = d.left + late
         let bright: number
         if (d.taken >= 0) bright = give(d, clamp((d.taken - late) / PICKUPS.take))
         else {
