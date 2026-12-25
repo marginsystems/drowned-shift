@@ -58,7 +58,7 @@ export const LISTEN = { share: 0.3, first: 8, pause: [14, 30] as [number, number
 /** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under, arm: how far the joints
  *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the inner face of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
  *  come up behind it, quick: how much shorter the climb after it is. */
-export const SILL = { share: 0.32, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, off: 0.37, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
+export const SILL = { share: 0.2, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, off: 0.37, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
 /** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, dead, lie: how long at
  *  least and at most, reach: from how
  *  near to its shoulder it tries to take hold, arm: how near you still have to be for it to get you, wind: seconds from the growl and the twitch to the blow, whatever the tide, hold, back: how long the hand stays there and takes to let go, step: how far
