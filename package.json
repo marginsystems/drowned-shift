@@ -12,7 +12,8 @@
     "test": "vitest run",
     "build": "vite build --base=./",
     "check": "node tools/check.mjs",
-    "pilot": "node tools/pilot.mjs"
+    "pilot": "node tools/pilot.mjs",
+    "frames": "node tools/frames.mjs"
   },
   "dependencies": {
     "three": "^0.180.0",
