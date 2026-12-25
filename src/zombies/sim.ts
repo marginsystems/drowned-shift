@@ -6,6 +6,7 @@ import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
 import { APART, ATTACK, BROKEN, CLAW, SWIPE, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { LOOKS } from './outfits.ts'
 import { twist, WRONGS } from './wrong.ts'
 
 export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'>
@@ -25,7 +26,7 @@ export class Drowned implements ZombieView {
   look = 0; tilt = 0; raise = 0; across = 0; twitchAt = 0; curlL = 0.5; curlR = 0.5; soles = 0; plant = new Float32Array(6); planted = new Float32Array(2); step = new Float32Array(2); vy = 0
   hands = 0; handX = 0; handY = 0; handZ = 0; grip = 0; gripX = 0; gripY = 0; gripZ = 0; elbows = new Float32Array(36); bent = new Float32Array(6); free = new Float32Array(6); pace = 0; going = 0; slip = new Float32Array(BONES * 3); slips = 0; grope = 0; gropeX = 0; gropeY = 0; gropeZ = 0; palm = false; faceX = 0; faceY = 0; faceZ = 0
   /** What is broken in it, on which side, and how much of that shows now. */
-  wrong = 0; mirror = false; shows = 0; lane = 0
+  outfit = 0; wrong = 0; mirror = false; shows = 0; lane = 0
   /** How much of the storm outside lies on it. */
   moon = 1
   // mind
@@ -98,13 +99,19 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     let z = all.find(a => a.body < 0)
     if (!z) { const dead = list.filter(a => !a.alive).sort((a, b) => a.deadAt - b.deadAt)[0]; if (!dead) return null; free(dead); z = dead }
     const g = GAITS[o.gait]
-    z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.94 + ctx.random() * 0.1
+    z.id = ++ids; z.gait = o.gait; z.health = z.full = o.health; z.damage = o.damage; z.seed = ctx.random(); z.body = figure(); z.size = 0.92 + ctx.random() * 0.14
     z.quick = Math.min(QUICKER.most, 1 + QUICKER.perTide * Math.max(0, ctx.rules.tide - 1)); z.speed = between(g.speed) * z.quick
-    z.layer.fill(0); z.spring.fill(0); z.fling.fill(0); z.gone.fill(0); z.dip = z.dipping = 0; z.look = z.raise = z.across = 0; z.tilt = (ctx.random() - 0.5) * 0.9; z.twitchAt = ctx.now + ctx.random() * 3; z.grope = 0; z.wrong = Math.floor(z.seed * 311) % WRONGS.length; z.mirror = (Math.floor(z.seed * 1999) & 1) === 1; z.shows = BROKEN[z.gait].shows; z.lane = 0; z.moon = 1; z.lost = 0; z.hurtLeg[0] = z.hurtLeg[1] = 0; z.fade = 0; z.wet = 1; z.hands = z.grip = z.pitch = z.slips = 0; z.vy = 0
+    z.layer.fill(0); z.spring.fill(0); z.fling.fill(0); z.gone.fill(0); z.dip = z.dipping = 0; z.look = z.raise = z.across = 0; z.tilt = (ctx.random() - 0.5) * 0.9; z.twitchAt = ctx.now + ctx.random() * 3; z.grope = 0; z.wrong = unlike(z, WRONGS.length, Math.floor(z.seed * 311), o => o.wrong); z.outfit = unlike(z, LOOKS, Math.floor(z.seed * 523), o => o.outfit); z.mirror = (Math.floor(z.seed * 1999) & 1) === 1; z.shows = BROKEN[z.gait].shows; z.lane = 0; z.moon = 1; z.lost = 0; z.hurtLeg[0] = z.hurtLeg[1] = 0; z.fade = 0; z.wet = 1; z.hands = z.grip = z.pitch = z.slips = 0; z.vy = 0
     z.pushX = z.pushZ = 0; z.stared = o.gait === 'walk'; z.struck = false; z.nextBlow = 0; z.staggerAt = -9; z.planted.fill(0); z.step.fill(0); z.soles = 0; z.growlAt = ctx.now + 1 + ctx.random() * 4; z.pulled = 0; z.win = null; z.spotIx = -1; z.fadeIn.left = 0; z.pinned = 0; z.fall.on = false; z.wounds.fill(0); z.nextWound = 0
     z.clip = clip(gaitClip(z)); z.at = z.seed * z.clip.seconds; z.rate = 0.6; z.pace = z.going = 0; z.bent.fill(-9); z.curlL = z.curlR = 0.5; sample(z.clip, z.at, z.shown)
     begin(z, at); list.push(z); alive++; pose(z, 0)
     ctx.bus.emit('zombie:spawn', { id: z.id, gait: z.gait, at: point(z.position.x, at.outside.y, z.position.z) }); return z.id
+  }
+  /** One of n that no other of the same body has just now, or the one that fewest have. */
+  function unlike(z: Drowned, n: number, from: number, of: (o: Drowned) => number) {
+    let best = from % n, few = Infinity
+    for (let i = 0; i < n; i++) { const k = (from + i) % n; let same = 0; for (const o of list) if (o !== z && o.body === z.body && of(o) === k) same += o.alive ? 2 : 1; if (same < few) { few = same; best = k } }
+    return best
   }
   /** Which figure comes next: one of those of whom the fewest are about. Two of the same beside each other look like copies. */
   function figure() {
