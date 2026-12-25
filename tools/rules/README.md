@@ -18,17 +18,19 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 12 | 2,470 | 10,330 | 11,710 |
-| decent | 200 | 8 | 11 | **13** | 14 | 16 | 18 | 32 | 2,470 | 10,000 | 60,060 |
-| good | 200 | 18 | 22 | **25** | 29 | 33 | 44 | 110 | 2,540 | 10,580 | 257,370 |
-| never misses | 20 | 22 | 24 | **28** | 34 | 40 | 44 | 84 | 2,860 | 11,210 | 303,130 |
-| only circles | 20 | 20 | 22 | **23** | 29 | 31 | 31 | 107 | 2,630 | 10,200 | 223,180 |
+| beginner | 200 | 5 | 6 | **6** | 7 | 8 | 9 | 13 | 2,470 | 10,370 | 11,820 |
+| decent | 200 | 8 | 12 | **13** | 16 | 18 | 21 | 30 | 2,470 | 9,920 | 61,610 |
+| good | 200 | 19 | 23 | **29** | 33 | 37 | 45 | 73 | 2,540 | 10,550 | 274,830 |
+| never misses | 20 | 25 | 27 | **31** | 35 | 40 | 41 | 63 | 2,860 | 11,220 | 308,220 |
+| only circles | 20 | 18 | 21 | **23** | 25 | 29 | 37 | 54 | 2,630 | 10,260 | 191,850 |
 | holds a corner | 20 | 4 | 4 | **5** | 5 | 5 | 6 | 6 | 3,130 | 13,320 | 9,490 |
-| only melee | 20 | 6 | 7 | **10** | 17 | 20 | 21 | 86 | 1,280 | 4,660 | 19,710 |
-| only Second Wind | 20 | 13 | 14 | **15** | 16 | 16 | 18 | 141 | 2,850 | 4,740 | 38,850 |
+| only melee | 20 | 6 | 8 | **10** | 15 | 19 | 24 | 96 | 1,280 | 4,750 | 20,850 |
+| only Second Wind | 20 | 11 | 12 | **13** | 14 | 15 | 19 | 91 | 2,850 | 4,680 | 19,430 |
 
-87% of the runs of a beginner end on tides 4 to 7, 71% of the runs of a decent player end on tides 10 to 15, 80% of the runs of a very good one get past tide 20. No run got to tide 60.
+85% of the runs of a beginner end on tides 4 to 7, 59% of the runs of a decent player end on tides 10 to 15, 86% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
+
+The overhaul of a gun at its tool board is counted in. As long as `src/weapons` has no `overhaul`, the game does not sell it, and a very good player ends on tide 20 in the median, a decent one on 12 and a beginner on 6.
 
 The last five are ways of playing that somebody might find and stick to, with a tenth of the seeds. *Minutes* and the three columns of scrip are medians. Scrip by a tide is all earned until it starts, the 500 at the start with it, in the runs that got that far. A dash means that none did.
 
