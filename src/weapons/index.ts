@@ -41,10 +41,13 @@ export function createWeapons(ctx: Ctx): Arms {
   const full = (id: WeaponId): Slot => ({ id, mag: stats[id].mag, reserve: stats[id].reserve })
   const hands = createAction({
     shoot: () => shoot(),
-    dry: () => ctx.bus.emit('weapon:dry', { weapon: gun().stats.id }),
+    dry() { ctx.bus.emit('weapon:dry', { weapon: gun().stats.id }); rig.jolt([0, -0.5, 0.25]) },
     stage(stage, seconds) {
       ctx.bus.emit('weapon:reload', { weapon: gun().stats.id, stage, seconds: seconds / (perks.has('quickhands') ? QUICK : 1) })
-      if (stage === 'in') rig.jolt(-0.22, 0.8, 0.5); else if (stage === 'out') rig.jolt(0.1, -0.5, -0.3); else if (stage === 'rack') rig.jolt(-0.3, 0.5)
+      if (stage === 'start' || stage === 'done') return
+      // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: the pump or the lever at the end.
+      const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
+      rig.strike(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() { ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined }) },
   })
@@ -150,7 +153,7 @@ export function createWeapons(ctx: Ctx): Arms {
     const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch), up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
     round = round + 1 < f.pattern.length ? round + 1 : f.loop
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
-    rig.kick(s.recoil.yaw * yaw, me.aiming)
+    rig.kick(s.recoil.yaw * yaw, me.aiming, slot()!.mag === 0)
     if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * ctx.settings.shake).applyAxisAngle(UP, turn * 0.8 * ctx.settings.shake)
     else tip.copy(dir).multiplyScalar(0.5)
     // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
@@ -161,7 +164,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    b.kick(up, turn); b.shake(f.shake, 0.12); b.steady(0.3); b.punch(f.punch, f.tilt * (tilted = -tilted)); smoke.shot(f.heat)
+    b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake, 0.12); b.steady(0.3); b.punch(f.punch, f.tilt * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }
