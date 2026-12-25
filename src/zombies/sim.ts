@@ -2,10 +2,11 @@
 import * as THREE from 'three'
 import type { Ctx, Gait, HitPart, WindowSpot, Zombies, ZombieHit, ZombieView } from '../contract.ts'
 import { STEP } from '../contract.ts'
+import { choose, start as startDeath, Way, type Case } from './death.ts'
 import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
 import { boneAt, part, reachOf, sweep } from './hits.ts'
-import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DOWN, FACE, FAN, GAITS, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
+import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DEATH, DOWN, FACE, FAN, GAITS, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUNDS } from './tuning.ts'
 import { LOOKS } from './outfits.ts'
 import { type Doing, Face } from './face.ts'
 import { Swings } from './swing.ts'
@@ -72,6 +73,7 @@ const SPRUNG = [B.spine1, B.spine2, B.spine3, B.neck, B.head, B.armL, B.armR, B.
 /** `even`: the set whose gaits set the pace, when `cast` brings others. Whoever has the other clips gets the same game. */
 export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast: Cast, even: Cast = cast) {
   const all = Array.from({ length: SLOTS }, () => new Drowned()), list: Drowned[] = [], wins = new Map<string, Win>()
+  const ways = new Uint8Array(2), CASE: Case = { part: 'chest', going: 0, behind: false, last: false } // the last two ways to die
   let ids = 0, alive = 0, tick = 0, blowAt = 0, harkAt = LISTEN.first, harker: Drowned | null = null, feignAt = CORPSE.first, corpse: Drowned | null = null // each of the two is one at a time
   const pool = Array.from({ length: 96 }, () => new THREE.Vector3()); let pi = 0
   const point = (x: number, y: number, z: number) => pool[pi++ % pool.length].set(x, y, z)
@@ -531,7 +533,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.grope > 0.01) { const wx = z.gropeX - px, wz = z.gropeZ - pz; reach(z, body, 2, z.palm ? B.armR : B.armL, wx * co - wz * s, z.gropeY - py, wx * s + wz * co, smooth(z.grope)) }
     if (z.dip > 0.004) for (let k = 0; k < 2; k++) { const f = (k ? B.footR : B.footL) * 3; limb(wq, wp, k ? B.thighR : B.thighL, wp[f], wp[f + 1] + z.dip * z.size, wp[f + 2], 1, 0, 0, 0.1, k ? B.ballR : B.ballL) }
     if (dt > 0) feet(z, z.perched ? 0 : soles, s, co, dt)
-    place(wq, wp, px, py, pz, a); if (z.fall.on) fall(z.fall, rig, body, ctx.world, wq, wp, dt)
+    place(wq, wp, px, py, pz, a); if (z.fall.on) fall(z.fall, rig, body, ctx.world, wq, wp, dt, z.alive ? null : ctx.player.position)
     if (z.feign !== 2 && z.grabs > 0) z.grabs = Math.max(0, z.grabs - dt * 6)
     if (z.grabs > 0) { if (z.alive) { const e = ctx.player.eye(V); rouse(wq, wp, e.x, e.y, e.z, z.grabs) } const a = z.palm ? B.armR : B.armL; limb(wq, wp, a, z.gropeX, z.gropeY, z.gropeZ, z.grabs, 0, 0.1 * z.grabs, 0, a + 2); fingersOf(z, body, z.palm) }
     if (z.slips > 0) { // The joints of a heap are a little out of place. They slide back as it gets up.
@@ -662,13 +664,21 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** Above 0: on its left. */
   function side(z: Drowned, p: THREE.Vector3) { const a = z.yaw + Math.PI; return (p.x - z.position.x) * Math.cos(a) - (p.z - z.position.z) * Math.sin(a) }
+  /** Which way a shot past its middle turns it about itself. */
+  function turnOf(z: Drowned, h: ZombieHit, d: THREE.Vector3) { return (h.point.z - z.wp[2]) * d.x - (h.point.x - z.wp[0]) * d.z > 0 ? 1 : -1 }
   function die(z: Drowned, h: ZombieHit, o: How) {
     const was = z.mode, a = z.yaw + Math.PI, l = long(o.dir.x, o.dir.z) || 1, on = (o.dir.x * Math.sin(a) + o.dir.z * Math.cos(a)) / l, aside = (o.dir.x * Math.cos(a) - o.dir.z * Math.sin(a)) / l, steady = onFeet(z) || was === Mode.Pull || was === Mode.Approach, d = cast.death
     leaveWindow(z); z.perched = false; z.health = 0; alive--; z.deadAt = ctx.now
     const gibbed = o.by === 'blast' ? o.push > 5 : h.part === 'head' && o.push > 5; if (gibbed) { if (h.part === 'head' || chance(0.35)) lose(z, B.head); if (o.by === 'blast') { if (chance(0.5)) lose(z, chance(0.5) ? B.calfL : B.calfR); if (chance(0.5)) lose(z, chance(0.5) ? B.foreL : B.foreR) } }
-    // The clip gives the first moment, the push says how soon it is only weight. Some drop like a sack.
-    const limp = !steady || z.gait === 'crawl' ? 0.1 : gibbed ? 0.14 : chance(0.25) ? 0.22 : Math.max(0.18, 1.15 - o.push * 0.13) * (0.75 + ctx.random() * 0.5)
-    if (!z.fall.on) { if (steady && z.gait !== 'crawl') play(z, oneOf(h.part === 'head' && on < -0.5 && chance(0.6) ? d.head : on > 0.6 ? d.forward : on < -0.6 ? d.backward : aside > 0 ? d.left : d.right), 0.12, 0, 1.15); throwDown(z, h, o.dir, Math.min(9, 0.3 + o.push), limp) } else jolt(z, o, 0.5)
+    // On its legs it has a way to go down, see death.ts. Thrown, or not on its legs, it is only weight: then the clip gives the first moment, and the push says for how long.
+    const legs = steady && z.gait !== 'crawl' && !z.fall.on && z.lost === 0 && z.pinned <= ctx.now && !z.gone[B.calfL] && !z.gone[B.calfR], thrown = gibbed || o.by === 'blast' || o.push > DOWN.push, dice = ctx.random(), side = ctx.random() < 0.5 ? -1 : 1, more = ctx.random()
+    CASE.part = h.part === 'torso' ? h.point.y < (z.wp[1] + z.wp[B.spine3 * 3 + 1]) / 2 ? 'belly' : 'chest' : h.part; CASE.going = z.going; CASE.behind = on > 0.6; CASE.last = alive === 0
+    const way = !legs ? Way.Weight : thrown ? Way.Thrown : choose(CASE, dice, ways), up = way >= Way.Stumble && way <= Way.Fold; if (legs) { ways[1] = ways[0]; ways[0] = way }
+    if (!z.fall.on) {
+      if (steady && z.gait !== 'crawl') play(z, up ? oneOf(h.part === 'head' ? cast.flinch.head : cast.flinch.body) : oneOf(h.part === 'head' && on < -0.5 && chance(0.6) ? d.head : on > 0.6 ? d.forward : on < -0.6 ? d.backward : aside > 0 ? d.left : d.right), 0.12, 0, 1.15)
+      throwDown(z, h, o.dir, Math.min(9, 0.3 + o.push), way === Way.Thrown ? gibbed ? 0.14 : Math.max(0.18, 1.15 - o.push * 0.13) * (0.75 + more * 0.5) : DEATH.limp[way])
+      startDeath(z.fall, way, Math.sin(a), Math.cos(a), o.dir.x / l, o.dir.z / l, way === Way.Spin && Math.abs(on) > 0.3 ? turnOf(z, h, o.dir) : side, more, z.position.y, STEP)
+    } else jolt(z, o, 0.5)
     enter(z, Mode.Dying); z.lift = 0; z.over = false
     ctx.bus.emit('zombie:die', { id: z.id, part: h.part, point: h.point, dir: o.dir, weapon: o.weapon, by: o.by, gibbed })
   }
@@ -697,7 +707,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (corpse && (corpse.mode !== Mode.Down || !corpse.feign)) { corpse.feign = 0; corpse = null; feignAt = ctx.now + between(CORPSE.pause) }
     for (let i = list.length - 1; i >= 0; i--) { const z = list[i]; z.since += dt; if (z.pinned > ctx.now && z.alive && !z.fall.on && z.mode !== Mode.Climb) held(z, dt); else run[z.mode](z, dt); if (z.body < 0) continue; if (z.alive && z.mode >= Mode.Approach && z.mode !== Mode.Climb) { if (z.mode === Mode.Pull) z.markAt = ctx.now; else if (z.mode < Mode.Down) watch(z) } pose(z, dt) }
   }
-  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; tick = 0; hi = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null }
+  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; tick = 0; hi = 0; ways[0] = ways[1] = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null }
   return { all, list, step, reset, spawn, ray, near, damage: damage as Zombies['damage'], blast, killAll, pin, hurry, get alive() { return alive }, get tick() { return tick } }
 }
 export type Sim = ReturnType<typeof createSim>

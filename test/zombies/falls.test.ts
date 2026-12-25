@@ -21,8 +21,8 @@ const LIMBS = [B.armL, B.foreL, B.armR, B.foreR, B.thighL, B.calfL, B.thighR, B.
 const CHAINS = [[B.armL, B.foreL], [B.foreL, B.handL], [B.armR, B.foreR], [B.foreR, B.handR], [B.thighL, B.calfL], [B.calfL, B.footL], [B.thighR, B.calfR], [B.calfR, B.footR]]
 
 describe('falls', () => {
-  it.each([[0, 1], [0, -1], [1, 0], [-1, 0]])('goes away from a shot from %i, %i, keeps its bones and lies still', (x, w) => {
-    const { s, z } = hunter(), from = new THREE.Vector3(x, 0, w), start = [z.wp[B.spine3 * 3], z.wp[B.spine3 * 3 + 2]], rest = files().rig.bodies[z.body].rest; shoot(s, z, B.spine3, from, 1000, 5)
+  it.each([[0, 1], [0, -1], [1, 0], [-1, 0]])('goes away from a hard shot from %i, %i, keeps its bones and lies still', (x, w) => {
+    const { s, z } = hunter(), from = new THREE.Vector3(x, 0, w), start = [z.wp[B.spine3 * 3], z.wp[B.spine3 * 3 + 2]], rest = files().rig.bodies[z.body].rest; shoot(s, z, B.spine3, from, 1000, 6)
     let worst = 0, walls = 0; s.run(4, () => { for (const [a, b] of CHAINS) { const d = Math.hypot(z.wp[a * 3] - z.wp[b * 3], z.wp[a * 3 + 1] - z.wp[b * 3 + 1], z.wp[a * 3 + 2] - z.wp[b * 3 + 2]), l = Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]) * z.size; worst = Math.max(worst, Math.abs(d / l - 1)) } for (let b = 0; b < 23; b++) if (inWall(z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2])) walls++ })
     const gone = (z.wp[B.spine3 * 3] - start[0]) * -x + (z.wp[B.spine3 * 3 + 2] - start[1]) * -w
     expect(gone).toBeGreaterThan(0.25); expect(worst).toBeLessThan(0.06); expect(walls / (240 * 23)).toBeLessThan(0.002); expect(z.wp[B.spine3 * 3 + 1]).toBeLessThan(0.45); expect(z.wp[B.head * 3 + 1]).toBeLessThan(0.45)
