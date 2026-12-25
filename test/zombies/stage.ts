@@ -15,11 +15,11 @@ export const read = (at: URL) => { const b = readFileSync(new URL('clips.bin', a
 const own = new URL('../../public/local/zombies/', import.meta.url)
 export const captured = existsSync(new URL('clips.json', own))
 export function files(plain = false, more = false) {
-  if (plain) { const c = plainClips(); return { rig: readRig(plainRig), clips: readClips(c.table, c.bin), cast: plainCast } }
+  if (plain) { const c = plainClips(); return { rig: readRig(plainRig), clips: readClips(c.table, c.bin), cast: plainCast, even: plainCast } }
   const p = plainClips(), free = read(dir), top = more ? read(own) : null, clips = new Map([...readClips(p.table, p.bin), ...readClips(free.table, free.bin), ...(top ? readClips(top.table, top.bin) : [])]), cast = castOf(plainCast, free.table.cast, clips)
-  return { rig: readRig(text('rig.json') as RigFile), clips, cast: top ? castOf(cast, top.table.cast, clips) : cast }
+  return { rig: readRig(text('rig.json') as RigFile), clips, cast: top ? castOf(cast, top.table.cast, clips) : cast, even: cast }
 }
-export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean; up?: number } = {}) {
+export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean; up?: number; /** other clips, laid over the free ones */ dress?(f: ReturnType<typeof files>): void } = {}) {
   const level = makeLevel(), up = o.up ?? 0, bus = stubBus(), log: { t: number; name: string; e: unknown }[] = []
   const hurt: number[] = [], position = new THREE.Vector3(0, up, 1), stats = { hurt: 0 }
   if (up) { // The same level on another storey.
@@ -30,7 +30,7 @@ export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; b
   const rules = { tide: 1, boards, breakBoard(id: string) { const n = Math.max(0, (boards.get(id) ?? 0) - 1); boards.set(id, n); return n } } as unknown as Rules & { tide: number }
   const ctx: SimCtx = { bus, now: 0, random: mulberry(o.seed ?? 1), world: level.world, player, rules }
   for (const n of ['zombie:spawn', 'zombie:hit', 'zombie:die', 'zombie:swing', 'zombie:growl', 'zombie:step'] as (keyof Events)[]) bus.on(n, e => { log.push({ t: ctx.now, name: n, e: structuredClone({ ...e }) }) })
-  const f = files(o.plain, o.captured), sim = createSim(ctx, f.rig, f.clips, f.cast), route = [[0, 1], [3.5, -3], [8, 2.5], [11, -3], [7, -3], [3, 2], [-3, -2.5], [-3, 2]]; let leg = 0
+  const f = files(o.plain, o.captured); o.dress?.(f); const sim = createSim(ctx, f.rig, f.clips, f.cast, f.even), route = [[0, 1], [3.5, -3], [8, 2.5], [11, -3], [7, -3], [3, 2], [-3, -2.5], [-3, 2]]; let leg = 0
   function step() {
     ctx.now += STEP
     if (o.walk) { const t = route[leg % route.length], dx = t[0] - position.x, dz = t[1] - position.z, d = Math.hypot(dx, dz); if (d < 0.3) leg++; else { const p = level.world.path(position, new THREE.Vector3(t[0], 0, t[1]))[0]; const x = p.x - position.x, z = p.z - position.z, l = Math.hypot(x, z) || 1; player.yaw = Math.atan2(-x, -z); level.world.move(position, new THREE.Vector3(x / l * 2.4 * STEP, 0, z / l * 2.4 * STEP), 0.32, 1.8) } }
