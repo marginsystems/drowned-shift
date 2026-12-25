@@ -59,10 +59,11 @@ export const LISTEN = { share: 0.3, first: 8, pause: [14, 30] as [number, number
  *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the inner face of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
  *  come up behind it, quick: how much shorter the climb after it is. */
 export const SILL = { share: 0.32, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, off: 0.37, slap: 0.85, hold: [0.9, 1.3] as [number, number], rise: 0.6, quick: 0.65 }
-/** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, lie: how long, reach: from how
+/** One that was thought dead. share: how many of those thrown down, first, pause: seconds until one may, up: with fewer than this many about none does, dead, lie: how long at
+ *  least and at most, reach: from how
  *  near to its shoulder it tries to take hold, arm: how near you still have to be for it to get you, wind: seconds from the growl and the twitch to the blow, whatever the tide, hold, back: how long the hand stays there and takes to let go, step: how far
  *  you have to have gone to be out of it, prop: how high chest, neck and crown come off the floor for it, face, mouth: how far the head turns to you and the jaw opens. */
-export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, lie: [4.5, 6.5] as [number, number], reach: 1.05, arm: 0.98, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55, prop: [0.3, 0.42, 0.56], face: 1.15, mouth: 0.4 }
+export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, dead: 2, lie: [4.5, 6.5] as [number, number], reach: 1.05, arm: 0.98, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55, prop: [0.3, 0.42, 0.56], face: 1.15, mouth: 0.4 }
 export const DEAD = { lie: 7, fade: 1.6 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 /** What throws one down that lives on, how long it lies, how much a pair of legs takes (as a share of its health), and how fast it gets up. */
