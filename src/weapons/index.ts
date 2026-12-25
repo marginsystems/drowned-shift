@@ -13,6 +13,7 @@ import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
 import { MOVES, key, type Now } from './moves.ts'
 import { assemble, createRig, onScreen, type Model } from './rig.ts'
+import { createRumble } from './rumble.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
 import { GUNS, KNIFE, type Gun } from './table.ts'
@@ -28,7 +29,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const stats: Record<string, WeaponStats> = {}
   for (const id in GUNS) stats[id] = GUNS[id].stats
   const body = () => ctx.player as Body
-  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke()
+  const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke(), rumble = createRumble(ctx)
   const models = new Map<WeaponId, Model>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
@@ -47,7 +48,7 @@ export function createWeapons(ctx: Ctx): Arms {
       if (stage === 'start' || stage === 'done') return
       // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: the pump or the lever at the end.
       const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
-      rig.strike(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
+      rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() { ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined }) },
   })
@@ -59,7 +60,7 @@ export function createWeapons(ctx: Ctx): Arms {
     async init() {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
-      ctx.bus.on('zombie:hit', e => { const f = GUNS[e.weapon]?.feel; if (f) bite(f, e.lethal) })
+      ctx.bus.on('zombie:hit', e => { const f = GUNS[e.weapon]?.feel; if (f) bite(f, e.lethal) }); rumble.init()
       made = await loadModels(ctx, Object.keys(GUNS))
       for (const id in GUNS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
@@ -69,7 +70,7 @@ export function createWeapons(ctx: Ctx): Arms {
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
       perks.clear(); busy = false; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
-      rig.reset(); blade.reset(); flight.clear(); smoke.clear(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
+      rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
@@ -89,7 +90,7 @@ export function createWeapons(ctx: Ctx): Arms {
 
     step(dt) {
       const { input } = ctx, b = body(), can = b.alive
-      since += dt; upBefore = up; change = Math.max(0, change - dt)
+      rumble.step(); since += dt; upBefore = up; change = Math.max(0, change - dt)
       if (can && !busy) {
         if (input.pressed('swap')) choose(1 - me.active)
         if (input.pressed('slot1')) choose(0)
