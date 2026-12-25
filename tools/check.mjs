@@ -122,10 +122,14 @@ async function screens() {
   // Small, because the processor draws it. Only pictures for people are large.
   const [width, height] = shots ? [1440, 900] : [480, 270], page = await browser.newPage({ viewport: { width, height } })
   watch(page, bad)
-  await page.goto(url + '?check&seed=7'); await at(page, 'menu'); await ok('loads and reaches the menu', page)
+  await page.goto(url + '?check&seed=7')
+  // There is lightning behind the menu, so the warning has to stand before that.
+  const warned = () => page.evaluate(() => [document.body.dataset.screen, document.querySelector('.flashes')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && /flashing lights/.test(document.querySelector('.flashes').innerText)])
+  await page.waitForSelector('.flashes'); assert.deepEqual(await warned(), ['loading', true])
+  await at(page, 'menu'); await ok('loads and reaches the menu', page); assert.deepEqual(await warned(), ['menu', true]); await ok('warns of flashing lights while it loads and in the menu')
   await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
-  await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play')
+  await page.evaluate(() => __shift.ctx.ui.on.play()); await at(page, 'play'); assert.deepEqual(await warned(), ['play', false])
   const from = await page.evaluate(() => __shift.ctx.now)
   await page.waitForFunction(t => __shift.ctx.now > t + 0.5, from, { timeout: 60000 }); await meter(page); await ok('starts a run, and time goes on', page)
 

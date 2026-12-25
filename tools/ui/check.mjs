@@ -181,6 +181,37 @@ const steps = [
       same(name + ': something did not load', await seen(1, 'Something did not load.', true), ['100%', 'Something did not load.', false, true]); await page.close()
     }
   },
+  async function flashes() {
+    // The warning about flashing lights stands while the game loads and in the menu, in one place, whole, and over nothing else.
+    // Only in a window up to 300 high the menu has no room for all of it, and shows its first line.
+    const phone = { hasTouch: true, isMobile: true }, sizes = [[1440, 900], [960, 600], [800, 600], [640, 480], [700, 700], [844, 390, phone], [667, 375, phone], [390, 844, phone], [360, 640, phone], [320, 568, phone],
+      [568, 320, phone], [480, 320], [480, 270], [366, 229], [320, 200], [340, 460], [500, 400], [440, 470], [600, 500], [500, 490], [720, 600], [799, 700], [800, 500], [375, 553], [320, 520, phone], [480, 200], [600, 720, phone]]
+    const look = () => {
+      const box = document.querySelector('.flashes'), r = box.getBoundingClientRect(), seen = n => n.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      const hits = [...document.querySelectorAll('.menus button, .menus .maker, .menus .record, .menus .turn, .menus .tidemark b, .menus .tidemark span, .air .title span')].filter(seen).filter(n => {
+        const line = document.createRange(); line.selectNodeContents(n); const o = n.matches('button, .maker, .title span') ? n.getBoundingClientRect() : line.getBoundingClientRect()
+        return n.textContent + n.className && o.width && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top
+      }).map(n => 'over ' + (n.textContent || n.className))
+      if (!seen(box)) hits.push('not to be seen'); if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) hits.push('not wholly in the window')
+      return { hits, at: [r.left, r.top, r.right, r.bottom].map(Math.round) }
+    }
+    const one = async ([width, height, more]) => {
+      const name = `the warning at ${width} by ${height}`, page = await open('loading', { viewport: { width, height }, reducedMotion: 'reduce', ...more }); let first
+      for (const part of [0, 0.25, 0.5, 0.75, 0.97, 1]) {
+        await page.evaluate(part => window.fake.ui.setProgress(part, 'Oiling the crane'), part); await page.waitForTimeout(60)
+        const { hits, at } = await page.evaluate(look); first ??= at; same(`${name}, ${part * 100}% loaded`, [hits, at], [[], first])
+      }
+      // What a screen reader gets too: innerText leaves out what is not shown.
+      const words = () => page.evaluate(() => { const box = document.querySelector('.flashes'), said = box.closest('[role=progressbar], [aria-hidden], [inert]') ? '' : box.innerText; return [/flashing lights/.test(said), /photosensitive epilepsy/.test(said)] })
+      same(`${name}, its words while it loads`, await words(), [true, true])
+      await page.evaluate(() => { window.fake.ctx.rules.best = { tide: 14, scrip: 148210 }; window.fake.ui.show('menu') }); await page.waitForTimeout(250)
+      const { hits, at } = await page.evaluate(look); same(`${name}, in the menu`, [hits, at], [[], height > 300 ? first : at])
+      same(`${name}, its words in the menu`, await words(), [true, height > 300])
+      for (const screen of ['play', 'pause', 'over']) { await page.evaluate(s => window.fake.ui.show(s), screen); await page.waitForTimeout(60); same(`${name}, during ${screen}`, (await page.evaluate(look)).hits.includes('not to be seen'), true) }
+      await page.close()
+    }
+    await Promise.all([0, 1].map(async () => { for (let next; (next = sizes.shift());) await one(next) }))
+  },
   async function pale() {
     // In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.
     for (const [name, options] of [['1280', {}], ['phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
@@ -219,6 +250,8 @@ const steps = [
     await page.close()
   },
 ]
-try { await Promise.all(steps.map(s => s().catch(e => bad.push(s.name + ': ' + e.message)))) } finally { await browser.close(); await server.close() }
+// node tools/ui/check.mjs [step ...] : all of them, or only those named
+const only = process.argv.slice(2); for (const name of only) if (!steps.some(s => s.name === name)) bad.push(`there is no step ${name}, only ${steps.map(s => s.name).join(', ')}`)
+try { await Promise.all(steps.filter(s => !only.length || only.includes(s.name)).map(s => s().catch(e => bad.push(s.name + ': ' + e.message)))) } finally { await browser.close(); await server.close() }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1) }
 console.log('ok  the interface shows what is true, starts again clean, works by keys and builds nothing while playing')

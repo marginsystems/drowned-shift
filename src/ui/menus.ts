@@ -78,7 +78,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const mute = () => { ctx.settings.muted = !ctx.settings.muted; ctx.settings.save(); quiet(); settings.read() }
   sound.addEventListener('click', mute)
   const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
-  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), sound, turn)
+  // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
+  // already. It is not a part of the loading page, whose content a screen reader leaves out.
+  const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', 'Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.'))
+  root.append(warp, el('div', 'shade'), air, water, flashes, ...Object.values(pages), sound, turn)
 
   // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
   const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)

@@ -168,6 +168,10 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 .turn{display:none;position:absolute;left:var(--pad);top:max(5em,12vh);margin:0;align-items:center;gap:.6em;font-size:1.3em}.turn svg{width:2em;height:2em;color:var(--foam)}
 @media(pointer:coarse){.menus button{min-height:44px;min-width:44px}}
 @media(pointer:coarse) and (orientation:portrait){:is([data-page=menu],[data-page=pause])>.turn{display:flex}}
+@media(orientation:portrait) and (max-height:800px){.turn{top:max(14px,env(safe-area-inset-top))}}
+/* Beside the buttons, and left of the words that rise with the water while the game loads. In the lower left corner of a low screen, over the title on a narrow one. */
+.flashes{position:absolute;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
+:is([data-page=loading],[data-page=menu])>.flashes{opacity:1;visibility:visible}[data-failed] .flashes{display:none}
 .record{margin:1.2em 0 0;color:var(--dim);font-size:1.05em}
 /* Who built it: in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it stands beside the last button. */
 .page.menu{bottom:0}
@@ -203,6 +207,14 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .page.pause{top:calc(var(--rest) + .8*var(--big))}.owned{position:static;display:flex;flex-wrap:wrap;gap:.4em 1.8em;margin-top:1em}
   .page.sub{padding:1.3em 0 .6em;gap:.6em}.sub h2{font-size:1.9em}
   .slot{top:3.6em}
+  .flashes{left:var(--pad);top:auto;bottom:max(.8em,env(safe-area-inset-bottom));max-width:calc(100vw - 2*var(--pad) - 11em)}
+  /* The water starts above the warning, or the words that rise with it would begin in it. */
+  .menus[data-page=loading]{--level:calc(100vh - 6.6em - (100vh - 6.6em - var(--rest))*var(--done))}
 }
+@media(max-height:480px) and (max-width:440px){.flashes{max-width:calc(100vw - 2*var(--pad))}}
+@media(max-height:340px){.record{display:none}}
+/* Here the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu. */
+@media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto}[data-page=menu]>.flashes span{display:none}}
+@media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}
 @media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
 @media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip{transition-duration:.01s!important}}
