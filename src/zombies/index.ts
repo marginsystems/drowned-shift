@@ -20,7 +20,7 @@ export function createZombies(ctx: Ctx): Zombies {
         const more = await ctx.assets.optional(() => Promise.all([ctx.assets.json<ClipFile>('local/zombies/clips.json'), ctx.assets.binary('local/zombies/clips.bin')]), 'zombies/clips.json')
         const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
-        sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast)
+        sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS) }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); for (const m of view.mats) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
       const seen = view; ctx.bus.on('quality', () => seen.warm()) // Other lights, other shaders.
