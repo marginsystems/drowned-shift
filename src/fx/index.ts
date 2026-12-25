@@ -59,9 +59,11 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
  *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less and has
  *  a smaller flash, or it is a danger to people with photosensitive epilepsy. WCAG 2.3.1 lets a quarter of any 10 degrees of the
- *  view (341 x 256 points) go up and down by 0.1 in relative luminance, and is as strict with saturated red. `quick` is so low because
- *  of the rust on the boilers, which this orange light turns red. Whoever turns it up measures again: `node tools/flashes.mjs --light`. */
-export const SHOT = { decay: 1.2, often: 180, quick: 0.45, slow: 16, small: 0.42 }
+ *  view (341 x 256 points) go up and down by 0.1 in relative luminance, and is as strict with saturated red. So the lamp of such a
+ *  gun hardly falls off at all (`flat`), or it burns a bright patch into a wall that is close, and it is white, since orange turns
+ *  rust red. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
+export const SHOT = { decay: 1.2, flat: 0.3, often: 180, quick: 0.45, slow: 16, small: 0.42 }
+const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -77,7 +79,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
-  const lamps = [new THREE.PointLight(0xffb468, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
+  const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low')
@@ -173,7 +175,7 @@ export function createFx(ctx: Ctx): CoreFx {
         particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? g.flash : g.flashB, rnd(0, TAU))
         burst(1, g.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
-        if (!calm) flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045)
+        if (!calm) { const l = lamps[0]!; l.decay = often ? SHOT.flat : SHOT.decay; l.color.copy(often ? MUZZLE.quick : MUZZLE.slow); flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045) }
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
       if (!quiet && e.weapon !== 'pump') {

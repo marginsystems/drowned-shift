@@ -5,7 +5,10 @@
 //   node tools/flashes.mjs [--only storm,power,stutter,blast,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--size 256x160] [--dist dir] [--json file]
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
 // with the view, or on the gun in the hand, count too. --light holds the view still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
-// Saturated red counts on its own, as WCAG says: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least four fifths red.
+// Saturated red counts on its own, as WCAG 2.0 and 2.1 say: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least
+// four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
+// A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
+// whenever a room gets darker, since the same light counts for more there.
 // smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
 import { writeFileSync } from 'node:fs'
 import { preview } from 'vite'
