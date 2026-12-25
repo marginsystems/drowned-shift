@@ -65,6 +65,13 @@ export const SILL = { share: 0.2, seen: 13, sink: 0.45, under: 0.18, arm: 0.32, 
  *  you have to have gone to be out of it, prop: how high chest, neck and crown come off the floor for it, face, mouth: how far the head turns to you and the jaw opens. */
 export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, number], up: 4, dead: 2, lie: [4.5, 6.5] as [number, number], reach: 1.05, arm: 0.98, wind: 0.8, hold: 0.4, back: 0.35, step: 0.55, prop: [0.3, 0.42, 0.56], face: 1.15, mouth: 0.4 }
 export const DEAD = { lie: 7, fade: 1.6 }
+/** How the dead go down. chance: for each place of the hit how often it drops, stumbles, goes to its knees, spins and folds. fast: from this speed on (m/s) it stumbles on. step, high: how long a stumbling step takes
+ *  and how high the foot comes, most: how long the legs carry it at most, kneel: seconds down to the knees, spin: turns about itself (radians a second), tip: how much to the side it tips over from its knees, lean, pace: how far over it is bent as it stumbles, at first and at last (radians), and how fast it gets at least (m/s), sink: how much lower its hips are at the end of that,
+ *  limp: seconds until the muscles have let go, for each of the ways. grip: how much of its way on the floor flesh loses in a step (metres), lies: the same for a trunk on its side, which does not roll over, side: how many go down over a shoulder, roll: how hard, off: how fast a heavy blow lifts one off its feet at most, slump: how hard hips tip over that stay up (m/s2), slip: how far the knees under them slide in a step, rise: how much hips and back, and all the rest, may go up in a step, rest: from when to when it comes to rest once its trunk has touched something (seconds). */
+export const DEATH = {
+  chance: { head: [5, 2, 2.5, 0.5, 0], arm: [1, 2, 1.5, 5, 0.5], chest: [1.5, 3, 3, 1, 1.5], belly: [1, 1.5, 2.5, 0, 5], leg: [1.5, 4.5, 3.5, 0.5, 0] } as Record<'head' | 'arm' | 'chest' | 'belly' | 'leg', [number, number, number, number, number]>,
+  fast: 1.6, step: 0.2, high: 0.06, most: 0.85, kneel: 0.34, spin: [5, 8.5] as [number, number], tip: 0.5, lean: [0.3, 0.85] as [number, number], pace: 1.5, sink: 0.3, limp: [0.1, 0.12, 0.55, 0.6, 0.15, 0.3, 0], grip: 0.006, lies: 0.004, side: 0.75, roll: 0.012, off: 1.5, slump: 5, slip: 0.008, rise: [0.0008, 0.006] as [number, number], rest: [0.5, 1.5] as [number, number],
+}
 /** Loose arms: how far a change of speed throws them, how much more the forearm, from how far out on (radians) it takes more and more, and the largest change that counts, in metres per second a step. */
 export const ARMS = { lag: 8, whip: 0.6, far: 0.3, most: 0.35 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
