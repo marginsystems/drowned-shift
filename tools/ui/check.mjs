@@ -83,7 +83,7 @@ const steps = [
     // Everything at once with the longest prompt, then a line of help in its place: nothing may lie on something else, on any phone.
     await Promise.all([[844, 390], [667, 375], [932, 430], [1024, 768], [1280, 720], [1440, 900], [320, 568], [360, 640], [390, 844], [412, 915], [768, 1024]].map(async ([width, height]) => {
       const phone = width !== 1280 && width !== 1440, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
-      await page.evaluate(() => { window.fake.busy(); window.fake.ctx.weapons.slots[1].mag = 0; window.fake.run(0.6) }); await page.waitForTimeout(700)
+      await page.evaluate(() => { const { fake } = window, { ctx } = fake; fake.busy(); Object.assign(ctx.weapons.slots[1], { mag: 0, level: 3 }); ctx.rules.prompt = { id: 'x', kind: 'weapon', label: 'Overhaul the Longshoreman to hit harder', cost: 12000, can: false, hold: 1.8 }; fake.run(0.6) }); await page.waitForTimeout(700)
       for (const what of ['news and card', 'help', 'something learned']) {
         if (what === 'something learned') { await page.evaluate(() => { const { fake } = window; fake.run(8); fake.ctx.rules.special = null; fake.clear(12, 'sides'); fake.run(0.6) }); await page.waitForTimeout(500) }
         if (what === 'help') await page.evaluate(() => { window.fake.run(4); const early = document.querySelector('.help.on'); window.fake.ctx.rules.prompt = null; window.fake.run(4); window.early = !!early }).then(() => page.waitForTimeout(400))
