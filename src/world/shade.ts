@@ -12,7 +12,7 @@ import * as THREE from 'three'
 export const PROBES = /* glsl */`
 uniform highp sampler3D wProbeA, wProbeB;
 uniform vec3 wLow[4], wStep[4], wCount[4], wProbeSize, wMoonDir, wMoonColor, wSkyColor;
-uniform float wFirst[4], wPower[4], wFlash;
+uniform float wFirst[4], wFlash; uniform vec3 wPower[4];
 int wZone(vec3 p) { return p.x > 2.2 ? (p.z < 5.2 ? 3 : 2) : p.z < 1.2 ? 0 : p.x < -3.8 ? 1 : 2; }
 float wOutside(vec3 p) { vec2 d = max(vec2(-22.2, -17.2) - p.xz, p.xz - vec2(22.6, 17.6)); return smoothstep(-0.3, 0.3, max(d.x, d.y)); }
 struct Baked { vec3 a, aSlope, b, bSlope; };
@@ -151,7 +151,7 @@ uniform float wTime, wGust;
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }
     let t = swap('#include <common>', `#include <common>
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
-uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wLamp, wGlow, wTime; uniform vec3 wBoxLow, wBoxHigh, wEye;
+uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp; uniform vec3 wBoxLow, wBoxHigh, wEye;
 ${PROBES}
 uniform sampler2D wGrain;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
@@ -176,13 +176,17 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	vec3 wSalt = wLine - vec3(0.0, 0.17, 0.41); wSalt = smoothstep(vec3(-0.004), vec3(0.004), wSalt) * exp(-max(wSalt, 0.0) / vec3(0.045, 0.02, 0.028)) * vec3(0.6, 0.22, 0.32);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.45, 0.4), wSea * (wSalt.x + wSalt.y + wSalt.z) * smoothstep(0.25, 0.75, wNoise(wAt * vec2(1.7, 3.0)) * 0.6 + wNoise(wAt * vec2(29.0, 13.0)) * 0.5));
 	// Water: everything damp is darker and smoother, and in the hollows of a floor it stands.
-	float wWet = vData.y, wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep); // it runs off a grating
-	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.6, wWet * wSoak);
+	// Each tide leaves more of it: the hollows run into each other, first on the side of the sea, and the foot of the walls soaks it up.
+	float wIndoors = wIn.x * wIn.y, wFlood = wAge * wIndoors * wUp * step(abs(vWorldAt.y), 0.1) * mix(1.0, 0.85, smoothstep(2.0, 9.0, vWorldAt.z));
+	float wDamp = wAge * wIndoors * wWall * step(-0.05, vWorldAt.y) * (1.0 - smoothstep(-0.1, 0.06, vWorldAt.y - 0.35 * wAge * (0.3 + 0.8 * wNoise(vec2(wAt.x * 1.9, 31.0)) + 0.5 * wNoise(wAt * vec2(9.0, 14.0)))));
+	float wWet = max(min(1.0, vData.y + 0.4 * wFlood), 0.45 * wDamp), wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet + 0.4 * wFlood, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep); // it runs off a grating
+	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.6, max(wWet * wSoak, wDamp));
+	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.58, 0.52) * mix(0.8, 1.15, wFine), wAge * wIndoors * wUp * (1.0 - smoothstep(-0.3, -0.03, vWorldAt.y))); // and on the slip the sea leaves its silt
 	// The storm finds its way in: here and there water runs down the walls, a dark film with threads in it that wander a little, and drops that slide down them.
 	float wRun = 0.0, wFilm = 0.0, wLean = 0.0, wTip = 0.0;
 	if (wWall * wIn.x * wIn.y * step(vLa.a, 0.5) > 0.5 && vData.z == 0.0 && vWorldAt.z < 8.5) { // it comes from the sea: the boilers and the wall opposite the fires are dry
 		float edge = (wNoise(vec2(wAt.x * 2.3, vWorldAt.y * 0.5 + 40.0)) - 0.5) * 0.3 + (wNoise(vec2(wAt.x * 9.0, vWorldAt.y * 1.1 + 80.0)) - 0.5) * 0.12;
-		wFilm = smoothstep(0.6, 0.68, wNoise(vec2(wAt.x * 0.55, 21.0)) * 0.7 + wNoise(vec2(wAt.x * 1.7, 55.0)) * 0.34 + edge - 0.6 * smoothstep(5.5, 8.5, vWorldAt.z));
+		wFilm = smoothstep(0.6, 0.68, 0.17 * wAge + wNoise(vec2(wAt.x * 0.55, 21.0)) * 0.7 + wNoise(vec2(wAt.x * 1.7, 55.0)) * 0.34 + edge - 0.6 * smoothstep(5.5, 8.5, vWorldAt.z));
 		if (wFilm > 0.0) for (float k = 0.0; k < 2.0; k++) {
 			float row = wAt.x * (3.7 + k * 3.1) + k * 0.37, cell = floor(row); vec4 own = texture(wGrain, (vec2(cell * 5.0, 11.0 + k * 7.0) + 0.5) / 512.0);
 			float wide = mix(0.05, 0.13, own.z), off = (fract(row) - 0.5 - (own.x - 0.5) * 0.4 - (wNoise(vec2(cell * 3.7, vWorldAt.y * 1.6)) - 0.5) * 0.4) / wide;

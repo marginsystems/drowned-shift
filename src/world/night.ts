@@ -34,7 +34,7 @@ function light(shared: Shared, wFog: THREE.IUniform<number>): THREE.Mesh {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...shared, wFog }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-attribute vec4 at, out4; attribute vec3 tone; varying vec2 vOn; varying vec4 vTone; varying float vSeed; uniform float wPower[4], wFog;
+attribute vec4 at, out4; attribute vec3 tone; varying vec2 vOn; varying vec4 vTone; varying float vSeed; uniform float wFog; uniform vec3 wPower[4];
 void main() {
 	vec3 way = vec3(out4.x, 0.0, out4.y), along = vec3(-out4.y, 0.0, out4.x), toEye = cameraPosition - at.xyz; float d = length(toEye), face = dot(toEye / d, way), far = d * wFog; vec3 p;
 	bool glow = position.z > 0.5, ground = position.z > 1.5; vOn = position.xy; vSeed = ground ? -2.0 : glow ? -1.0 : fract(at.x * 0.37 + at.z * 0.71 + at.y * 0.13) * 40.0;

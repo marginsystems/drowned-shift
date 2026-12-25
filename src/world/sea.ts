@@ -14,7 +14,7 @@ vec3 wSkyAt(vec3 d, float blur) {
 	// The moon itself, behind thin cloud.
 	float thin = smoothstep(0.1, 0.65, c.b);
 	c += vec3(0.62, 0.8, 1.0) * (smoothstep(0.99955, 0.9998, m) * (0.5 + 2.0 * thin) + pow(m, 260.0) * 0.45 + pow(m, 40.0) * 0.1);
-	c += vec3(0.75, 0.85, 1.0) * wFlash * (0.08 + 1.6 * c) * smoothstep(-0.05, 0.25, d.y);
+	c = max(vec3(0.0), c + vec3(0.75, 0.85, 1.0) * wFlash * (0.08 + 1.6 * c) * smoothstep(-0.05, 0.25, d.y));
 	return c;
 }
 `

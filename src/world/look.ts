@@ -2,10 +2,12 @@
 import * as THREE from 'three'
 import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
+import { createAge } from './age.ts'
 import { createAir } from './air.ts'
 import { createFeet } from './feet.ts'
 import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
+import { createLeaks } from './leaks.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
@@ -105,11 +107,11 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     return t
   }
   const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
-  const power = [1, 1, 1, 1], time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
+  const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
   const shared: Shared = {
     wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
-    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wGrain: { value: grain() },
+    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
   }
 
   // ---- the building
@@ -118,7 +120,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
      building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3 }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
-  const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<number>, number][] = [] // whose light follows the power of which zone
+  const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
   /** Every room twice, with the same corners, its triangles once in order along x and once along z. Each picture takes what is shorter. */
   const pieces: { room: string; mesh: THREE.Mesh; ways: { g: THREE.BufferGeometry; slices: Slice[] }[] }[] = []
   for (const m of info.meshes) {
@@ -140,7 +142,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     if (kind === 'glass') mat = glassMaterial(shared)
     else {
       const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
-      const set = m.props ? props : surfaces, wLamp = { value: 1 }
+      const set = m.props ? props : surfaces, wLamp = { value: new THREE.Vector3(1, 1, 1) }
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
@@ -166,9 +168,9 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   building.add(signs(paint, shared))
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
-  const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
+  const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
   const air = createAir(shared, wTide); scene.add(air.group)
-  const feet = createFeet(ctx); scene.add(feet.mesh, createTraces())
+  const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog); scene.add(feet.mesh, left.mesh, leaks.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
@@ -237,7 +239,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
-    if (camera === ctx.camera) { life.show(inPicture, eye.zone); night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
+    if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
     return fresh
@@ -246,19 +248,19 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   return {
     building, lamps, mirror,
     step(dt, level) {
-      tide = level; lamps.step(dt, level)
+      tide = level; age.step(dt); lamps.step(dt, level)
       life.step(dt, level)
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
     },
     frame(dt, alpha) {
-      time.value = ctx.now + alpha / 60; wTide.value = tide
+      time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
-      place(dt, eye.jumped(), false); flash.value = lamps.flash
-      for (const [u, z] of lit) u.value = power[z]!
-      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density)
+      place(dt, eye.jumped(), false); flash.value = lamps.sky
+      for (const [u, z] of lit) u.value.copy(power[z]!)
+      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame()
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
+    reset() { life.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
     light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
   }

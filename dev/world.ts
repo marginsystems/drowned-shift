@@ -1,5 +1,5 @@
 // The map on its own, for its owner: walk with WASD and the mouse, 1 to 4 opens a door, T brings the tide in, N shows the ways, G what is solid.
-// ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1 and ?open=1 set the scene, ?quality=low. For screenshots: tools/world/shots.mjs.
+// ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1, ?open=1 and ?night=1..10 (the tide that has just begun) set the scene, ?quality=low. For screenshots: tools/world/shots.mjs.
 import * as THREE from 'three'
 import { STEP, type Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -33,7 +33,7 @@ let yaw = world.start.yaw, pitch = 0, fixed = false, fall = 0, marks: THREE.Obje
 const at = q.get('at')?.split(',').map(Number)
 if (at) { fixed = true; eye.set(at[0]!, at[1]!, at[2]!); yaw = at[3] ?? 0; pitch = at[4] ?? 0 }
 if (q.get('open')) for (const d of world.doors) world.setDoor(d.id, true)
-const tide = Number(q.get('tide') ?? 0); world.setTide(tide); for (let i = 0; i < 60 * 20; i++) { ctx.now += STEP; world.step(STEP) }
+const tide = Number(q.get('tide') ?? 0); world.setTide(tide); if (q.get('night')) ctx.bus.emit('tide:start', { tide: Number(q.get('night')), total: 1 }); for (let i = 0; i < 60 * 20; i++) { ctx.now += STEP; world.step(STEP) }
 function ways() {
   if (marks) { ctx.scene.remove(marks); marks = null; return }
   marks = new THREE.Group()
