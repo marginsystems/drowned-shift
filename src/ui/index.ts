@@ -12,7 +12,7 @@ export function createUi(ctx: Ctx): Ui {
   const none = () => {}, host = document.querySelector<HTMLElement>('#ui')!
   const on: Ui['on'] = { play: none, resume: none, restart: none, quit: none }
   const model = createModel(ctx), known = load<LessonId[]>('learned', []), learned = new Set<LessonId>(Array.isArray(known) ? known : [])
-  const teacher = createTeacher(ctx, learned, () => save('learned', [...learned]))
+  const teacher = createTeacher(ctx, learned, () => save('learned', [...learned]), model.news)
   let screen: Screen = 'loading'
   const ui: Ui = {
     on,
