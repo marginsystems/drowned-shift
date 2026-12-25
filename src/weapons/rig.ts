@@ -27,8 +27,9 @@ export interface Hold {
   hip: Pose; run: Pose
   /** Eye to the rear sight when aimed. */
   eye: number
-  /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights. */
-  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number }
+  /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights.
+   *  `pinned`: share of the whole kick for a shot in the middle of a burst, see APART. */
+  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number; pinned?: number }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -64,6 +65,11 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
   return { root, hold, parts, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
 const PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'barrel', 'round', 'shell', 'left', 'right', 'pinch']
+/** A gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1).
+ *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
+ *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
+ *  the whole of it, up to three in a second. */
+const APART = 0.34
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -115,6 +121,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
   const back = new Spring(6, 0.55), climb = new Spring(5, 0.5), twist = new Spring(4.5, 0.5), side = new Spring(5, 0.5)
+  /** When the last three shots were that threw the gun all the way, the newest first. And whether the last shot did, 1 or 0. */
+  const thrown = [-9, -9, -9]; let loose = 1, shotAt = -9
   const was = { back: 0, climb: 0, side: 0, twist: 0 }
   /** Where a spring will be a frame from now. */
   const ahead = (s: Spring) => { const x = s.x, v = s.v, to = s.step(tick); s.x = x; s.v = v; return to }
@@ -160,7 +168,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (!model) return
       // Turned to its side for a look, it is in its place again for the shot.
       if (gaze >= 0) { gaze = -1; arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz; for (const c in soft) soft[c as keyof Pose] = 0 }
-      const k = model.hold.kick, hard = (last ? model.hold.last.kick : 1) * lerp(more, 1, aimed), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
+      const t = ctx.now, k = model.hold.kick; loose = !k.pinned || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
+      if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
+      const hard = (last ? model.hold.last.kick : 1) * (loose ? lerp(more, 1, aimed) : k.pinned!), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       const z = k.back * 0.65 * give, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * give
@@ -177,7 +188,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
     strike(at: keyof Hold['blows']) { if (model) this.jolt(model.hold.blows[at]) },
     /** Turns the gun to its side for a moment, for a look at it. Whatever else the hands have to do ends that. */
     admire() { gaze = 0 },
-    reset() { gaze = -1; for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; glare.clear() },
+    reset() { gaze = -1; for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; thrown.fill(-9); loose = 1; shotAt = -9; glare.clear() },
+    /** The share of its kick that the last shot had: 1, or `pinned`. */
+    get share() { return loose ? 1 : model?.hold.kick.pinned ?? 1 },
 
     /**
      * @param aimed 0..1 @param low 0..1 how far it is put away

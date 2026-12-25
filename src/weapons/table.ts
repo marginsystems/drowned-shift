@@ -80,7 +80,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.48, in: 1.42, end: 1.9, rack: 0.42 }, aim: 0.19, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
-      pattern: [[1, 0.3], [0.9, 0.4], [0.65, -0.6], [0.6, -0.5], [0.65, 0.4], [0.6, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
+      pattern: [[1, 0.3], [0.9, 0.4], [0.4, -0.6], [0.35, -0.5], [0.4, 0.4], [0.35, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
       push: 3, far: 0.7, through: 0.65, shake: 0.006, punch: 0.015, tilt: 0.005, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2,
     },
   },

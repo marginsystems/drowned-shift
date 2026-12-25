@@ -161,12 +161,15 @@ export function createWeapons(ctx: Ctx): Arms {
     let far = 0
     b.eye(origin); b.look(dir)
     // Through the sights all is larger, a jump of the picture as well. With fewer flashes it is half of that again, or the setting would do nothing here.
-    // What an overhauled gun gives more is for the hip: aimed, a long burst would flash too often.
-    const more = heft(slot()!.level), near = lerp(1, 0.5 / more, me.aiming)
+    // What an overhauled gun gives more (it is in `feel` already) is for the hip, and not for a shot that finds the gun pinned back: a long burst
+    // would flash too often.
+    const more = heft(slot()!.level)
     const [pitch, yaw] = f.pattern[round], calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch), up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
     round = round + 1 < f.pattern.length ? round + 1 : f.loop
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
     rig.kick(s.recoil.yaw * yaw, me.aiming, slot()!.mag === 0, more)
+    // A gun that is pinned back in a burst shakes the head less as well.
+    const near = lerp(rig.share < 1 ? 1 / more : 1, 0.5 / more, me.aiming) * rig.share
     if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * jump(ctx)).applyAxisAngle(UP, turn * 0.8 * jump(ctx))
     else tip.copy(dir).multiplyScalar(0.5)
     // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
