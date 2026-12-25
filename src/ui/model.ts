@@ -3,7 +3,7 @@
 // Numbers are read from ctx on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts
 // away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
 import type { Ctx, Events, Habit, PerkId, PickupId, Prompt } from '../contract.ts'
-import { FINDS, HABITS, SPECIALS, TINS, type Tale } from './words.ts'
+import { FINDS, HABITS, SPECIALS, TINS, type Past, type Tale } from './words.ts'
 
 export type MarkKind = 'hit' | 'head' | 'kill'
 export interface Arc { age: number; x: number; z: number; bearing: number; hard: number }
@@ -34,7 +34,8 @@ export function bearing(x: number, z: number, px: number, pz: number, yaw: numbe
   return Math.atan2(dx * c - dz * s, -dx * s - dz * c)
 }
 
-export function createModel(ctx: Ctx) {
+/** past: what this computer remembers of the last run. keep: called with every run that ends. */
+export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past) => void = () => {}) {
   const hud = {
     health: 0, maxHealth: 100,
     /** On the floor, for good or until Second Wind has done its work: nothing to aim at and nothing to buy. */
@@ -156,7 +157,10 @@ export function createModel(ctx: Ctx) {
   })
   /** What only this part knows of the end: where it was, what was left in the pocket and whether a plank was nailed. */
   const last = () => ({ zone: ctx.world?.zoneAt(ctx.player.position) ?? null, spare: ctx.rules.scrip, planks })
-  bus.on('run:over', e => { result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds, streak: e.streak ?? 0, combo: e.combo ?? 0, left: e.left ?? 0, before: e.before ?? null, blow: e.blow ?? null, ...last() }; version++ })
+  bus.on('run:over', e => {
+    result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds, streak: e.streak ?? 0, combo: e.combo ?? 0, left: e.left ?? 0, before: e.before ?? null, blow: e.blow ?? null, ...last(), past }
+    past = { tide: e.tide, seconds: e.seconds, scrip: e.scrip, kills: e.kills, headshots: e.headshots, combo: e.combo ?? 0, streak: e.streak ?? 0 }; keep(past); version++
+  })
 
   /** The card is punched from what rules says is going on, not from the events. */
   function punch() {

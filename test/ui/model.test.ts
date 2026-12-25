@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
 import { ARC_LIFE, CALL, CARD_LIFE, COMBO, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, TOGETHER, bearing, coneRadius, createModel } from '../../src/ui/model.ts'
-import { clock, length, money, tell, type Tale } from '../../src/ui/words.ts'
+import { clock, lastTime, length, money, tell, type Past, type Tale } from '../../src/ui/words.ts'
 import { at, fake } from './fake.ts'
 
 const DT = 1 / 60
@@ -303,7 +303,7 @@ describe('any order', () => {
   it('knows at the end where it was, what was not spent and whether a plank was nailed', () => {
     const g = game(), end = { tide: 3, kills: 20, headshots: 9, scrip: 900, seconds: 47, streak: 7, combo: 5, left: 2, before: { tide: 5, scrip: 1 }, blow: { by: 'crawl', near: 1, behind: false } } as const
     g.rise(1, 10); g.bus.emit('scrip', { amount: 10, total: 510, reason: 'board' }); g.rules.scrip = 1450; g.ctx.player.position.x = 9
-    g.bus.emit('run:over', end); g.rules.scrip = 0; g.run(DT); expect(g.model.result()).toEqual({ ...end, zone: 'slipway', spare: 1450, planks: 1 })
+    g.bus.emit('run:over', end); g.rules.scrip = 0; g.run(DT); expect(g.model.result()).toEqual({ ...end, zone: 'slipway', spare: 1450, planks: 1, past: null })
     g.bus.emit('run:start', { seed: 2 }); g.bus.emit('run:over', { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 5 }); expect(g.model.result()).toMatchObject({ planks: 0, blow: null, before: null, streak: 0, combo: 0, left: 0, spare: 0 })
   })
   it('has a result even when nobody announced it', () => {
@@ -327,6 +327,24 @@ describe('the end of a run', () => {
     const best = (tide: number, before: number | null) => say({ tide, before: before === null ? null : { tide: before, scrip: 0 } }).mark
     expect([best(1, 0), best(4, 0), best(4, null)]).toEqual(['', 'Tide 4 is the one to beat now.', 'Tide 4 is the one to beat now.']); expect(best(6, 4)).toBe('Your longest shift yet. Until now it was tide 4.')
     expect(best(4, 4)).toBe('As far as your best. One more tide beats it.'); expect(best(4, 5)).toBe('Your best is tide 5. Two more tides beat it.'); expect(best(2, 20)).toBe('Your best is tide 20. 19 more tides beat it.')
+  })
+  it('says when it was further than the last time', () => {
+    const past = (tide: number): Past => ({ tide, seconds: 90, scrip: 400, kills: 9, headshots: 2, combo: 0, streak: 3 }), mark = (tide: number, last: number, before = 9) => say({ tide, before: { tide: before, scrip: 0 }, past: past(last) }).mark
+    expect(mark(5, 4)).toBe('One tide further than last time. Your best is tide 9. Five more tides beat it.'); expect(mark(9, 2)).toBe('Seven tides further than last time. As far as your best. One more tide beats it.')
+    // Less far, or just as far, goes without a word. A new best says enough.
+    expect(mark(5, 5)).toBe('Your best is tide 9. Five more tides beat it.'); expect(mark(3, 5)).toBe('Your best is tide 9. Seven more tides beat it.'); expect(mark(10, 4)).toBe('Your longest shift yet. Until now it was tide 9.'); expect(mark(5, 0)).not.toContain('last time')
+  })
+  it('says what a number was the last time, if this one is more', () => {
+    expect([lastTime(41, 30), lastTime(30, 30), lastTime(12, 30), lastTime(30, 0), lastTime(30, undefined), lastTime(2400, 1200), lastTime(130, 65, length)]).toEqual(['was 30', '', '', '', '', 'was 1,200', 'was 1:05'])
+    expect(lastTime(65.9, 65.1, length)).toBe('') // both are 1:05
+    // What this computer kept may be anything.
+    expect(lastTime(30, '12' as unknown as number)).toBe(''); expect(lastTime(30, NaN)).toBe('')
+  })
+  it('keeps every run that ended for the next one', () => {
+    const g = fake(), kept: Past[] = [], first: Past = { tide: 2, seconds: 61, scrip: 700, kills: 12, headshots: 3, combo: 0, streak: 12 }, model = createModel(g.ctx, first, p => kept.push(p))
+    const end = (tide: number) => g.bus.emit('run:over', { tide, kills: tide * 10, headshots: 4, scrip: 900, seconds: 100, streak: 7 })
+    end(3); expect(model.result().past).toEqual(first); model.clear()
+    end(5); expect(model.result().past).toEqual({ tide: 3, seconds: 100, scrip: 900, kills: 30, headshots: 4, combo: 0, streak: 7 }); expect(kept.map(p => p.tide)).toEqual([3, 5])
   })
   it('gives one thing to do better, or none', () => {
     expect(say({}).next).toBe(''); expect(say({ spare: 2350, planks: 0, headshots: 0 }).next).toContain('2,350 scrip'); expect(say({ planks: 0, headshots: 0 }).next).toContain('no planks'); expect(say({ tide: 1, planks: 0 }).next).toBe('')

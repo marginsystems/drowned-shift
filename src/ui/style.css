@@ -189,6 +189,8 @@
 .menus[data-page=pause]{--level:var(--rest)}.menus[data-page=over]{--level:-3vh;transition-duration:2.2s}.menus[data-page=none]{--level:106vh;transition-duration:.7s,.3s}
 .defs{position:absolute;width:0;height:0}
 .shade{position:absolute;inset:0;background:linear-gradient(90deg,#05090bd9,#05090b80 45%,#05090b26);transition:opacity .5s}[data-page=none]>.shade{opacity:0}
+/* While the shaders are built the canvas shows loose parts of everything there is. The menu's picture then comes up out of the dark. */
+.shade:before{content:"";position:absolute;inset:0;background:#05080a;opacity:0;transition:opacity 1.2s}[data-page=loading]>.shade:before{opacity:1;transition:none}
 .air,.water{position:absolute;inset:0;overflow:hidden}
 .air{clip-path:inset(0 0 calc(100% - var(--level)) 0)}
 .water{bottom:-10vh;transform:translateY(var(--level));background:linear-gradient(#1b5a5ccc,#0a2d33e0 34%,#051517f2);overflow:visible}
@@ -200,7 +202,9 @@
 .air .title{text-shadow:0 .04em .35em #000a}
 .under .title{color:#6fb0a8;filter:url(#drowned);animation:sway 7s ease-in-out infinite alternate}
 @keyframes sway{from{transform:translateX(-.02em) skewX(-1.1deg)}to{transform:translateX(.03em) skewX(1.1deg)}}
-.menus[data-page=over] .title{top:9vh;--big:min(7vw,13vh)}
+/* It goes from where it stands, and on the way to the menu it comes up in its new place when the words of the page before are gone. */
+.menus:is([data-page=over],[data-page=none][data-from=over]) .title{top:9vh;--big:min(7vw,13vh)}
+.menus[data-page=menu]:is([data-from=over],[data-from=pause]) :is(.air,.under,.flashes){animation:appear .4s .2s both}@keyframes appear{from{opacity:0}}
 .menus:is([data-page=settings],[data-page=controls],[data-page=credits],[data-page=none]) .title{opacity:0}.title{transition:opacity .25s}
 
 .page{position:absolute;left:var(--pad);right:var(--pad);top:calc(var(--rest) + 1.5*var(--big));opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
@@ -242,9 +246,12 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 .page.pause{top:calc(var(--rest) + .72*var(--big))}
 .page.over{top:calc(9vh + 1.15*min(7vw,13vh));bottom:0;display:grid;grid-template-columns:minmax(18em,1fr) auto;gap:3em}
 .said{font-size:1.35em;margin:.2em 0 .5em;max-width:24em;text-wrap:pretty}.how,.mark-to-beat,.hint{max-width:33em;margin:0 0 .5em;text-wrap:pretty}:is(.how,.mark-to-beat,.hint):empty{display:none}.how{color:var(--foam)}.mark-to-beat{color:var(--brass);font-weight:700}.hint{margin:0 0 1.3em}
-.sums{display:flex;flex-wrap:wrap;gap:.7em 2em;margin:1.2em 0 1.3em}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.55em;line-height:1.2}
+.sums{display:flex;flex-wrap:wrap;gap:.7em 2em;margin:1.2em 0 1.3em}.sums dt{color:var(--dim)}.sums dd{margin:0;font-weight:700;font-size:1.55em;line-height:1.2}.sums .then{font-size:1em;font-weight:500;color:var(--brass)}
+/* The end begins with the water and one word. Then it says what happened, then the numbers come one by one, and the stamp is last. The button works from the first picture on. */
+.page.over.on :is(.said,.how,.mark-to-beat,.sums>div,.hint,.acts,.desk){animation:come .4s var(--at) both}@keyframes come{from{opacity:0;translate:0 .7em}}
+.over :is(.said,.acts,.desk){--at:.7s}.over .how{--at:1s}.over .mark-to-beat{--at:1.3s}.over .sums>div{--at:calc(1.5s + var(--i)*.1s)}.over .hint{--at:2.2s}
 .desk{margin:-8vh 7vw 0 0;transform:rotate(1.6deg);filter:drop-shadow(0 .5em 1.4em #000a)}.desk .card{font-size:1.42em}
-.page.over.on .row:not(.blank) i:not(:empty){animation:punch .16s calc(.7s + var(--i)*.09s) both cubic-bezier(.2,1.6,.4,1)}.page.over.on .stamp{animation:slam .2s 2s both cubic-bezier(.2,1.5,.4,1)}
+.page.over.on .row:not(.blank) i:not(:empty){animation:punch .16s calc(1.1s + var(--i)*.09s) both cubic-bezier(.2,1.6,.4,1)}.page.over.on .stamp{animation:slam .2s 2.6s both cubic-bezier(.2,1.5,.4,1)}
 @keyframes slam{from{opacity:0;scale:1.8}to{opacity:.82;scale:1}}
 
 .page.sub{top:7vh;bottom:0;padding:2.4em 0 1.8em;display:grid;grid-template-rows:auto minmax(0,max-content) auto;align-content:start;gap:1.1em}.sub h2{font:400 2.7em/1 Tin,sans-serif;margin:0}.scroll{overflow:auto;padding:0 .8em 0 0;scrollbar-width:thin;scrollbar-color:#e9e6d850 #0000;pointer-events:auto}.scroll.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002);mask-image:linear-gradient(#000 calc(100% - 3.6em),#0002)}
@@ -262,7 +269,7 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(max-height:480px){
   .menus{--rest:33vh;--big:min(8vw,19vh)}
   .page{top:calc(var(--rest) + 1.3*var(--big))}.menu .acts,.pause .acts{flex-direction:row;flex-wrap:wrap;align-items:center;gap:.5em 1.4em}.menus button.main{margin:0}.menu .acts{margin-top:.7em}.record{margin-top:.8em}
-  .menus[data-page=over] .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh))}.said{margin-bottom:.35em}.sums{margin:.7em 0;gap:.3em 1.5em}.hint{margin-bottom:.8em}.how,.mark-to-beat{margin-bottom:.25em}.over .acts{flex-direction:row;align-items:center;gap:1.4em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
+  .menus:is([data-page=over],[data-page=none][data-from=over]) .title{top:3vh}.page.over{top:calc(4vh + 1*min(7vw,13vh));gap:1.6em}.said{margin-bottom:.35em}.sums{margin:.7em 0;gap:.3em 1.3em}.hint{margin-bottom:.8em}.how,.mark-to-beat{margin-bottom:.25em}.over .acts{flex-direction:row;align-items:center;gap:1.4em}.desk{margin-top:-7vh}.desk .card{font-size:.92em}
   .page.pause{top:calc(var(--rest) + .8*var(--big))}.owned{position:static;display:flex;flex-wrap:wrap;gap:.4em 1.8em;margin-top:1em}
   .page.sub{padding:1.3em 0 .6em;gap:.6em}.sub h2{font-size:1.9em}
   .slot{top:3.6em}
@@ -271,9 +278,14 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
   .menus[data-page=loading]{--level:calc(100vh - 6.6em - (100vh - 6.6em - var(--rest))*var(--done))}
 }
 @media(max-height:480px) and (max-width:440px){.flashes{max-width:calc(100vw - 2*var(--pad))}}
+/* No height for a third line below a number, so what it was stands beside it, and on the lowest screens not at all. */
+@media(max-height:480px){.sums>div{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:.45em}.sums dt{grid-column:1/-1}}
+@media(max-height:374px){.sums .then{display:none}.over .sums{margin:.4em 0 .5em}.over .hint{margin-bottom:.4em}}
+@media(max-height:359px){.hint{display:none}}
 @media(max-height:340px){.record,.hint,.sums>:nth-child(n+4){display:none}}
 /* Here the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu. */
 @media(max-height:300px){.flashes{max-width:calc(100vw - 2*var(--pad))}[data-page=menu]>.flashes{top:.8em;bottom:auto;left:max(var(--pad),56px)}[data-page=menu]>.flashes span{display:none}}
 @media(min-height:481px) and (max-aspect-ratio:1/1),(min-height:481px) and (max-width:799px){.flashes{left:var(--pad);top:auto;bottom:calc(100% - var(--rest) + .56*var(--big) + 1.9em);max-width:min(30em,100vw - 2*var(--pad))}.tidemark b{font-size:1.8em}}
-@media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
+/* Upright the title takes the whole width, so the words of the loading stand below it, where the buttons will be. */
+@media(max-aspect-ratio:1/1){.menus{--big:min(15.4vw,12vh)}.page.loading{left:var(--pad);right:auto;top:calc(var(--rest) + 1.5*var(--big));transform:none}.tidemark{justify-items:start;text-align:left}.page.over{grid-template-columns:1fr;overflow:auto}.desk{margin:0}.owned{position:static;margin-top:1.5em}}
 @media(prefers-reduced-motion:reduce){.prompt{--no:0px!important}.combo{--kick:1!important}#ui *,#ui *:before,#ui *:after{animation:none!important}.menus,.slot,.news,.strip,.film i{transition-duration:.01s!important}}

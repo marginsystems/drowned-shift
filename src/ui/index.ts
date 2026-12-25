@@ -8,12 +8,13 @@ import { createModel } from './model.ts'
 import { load, save } from './store.ts'
 import { createTeacher, type LessonId } from './teach.ts'
 import { createTouch } from './touch.ts'
+import type { Past } from './words.ts'
 import './style.css'
 
 export function createUi(ctx: Ctx): Ui {
   const none = () => {}, host = document.querySelector<HTMLElement>('#ui')!
   const on: Ui['on'] = { play: none, resume: none, restart: none, quit: none }
-  const model = createModel(ctx), known = load<LessonId[]>('learned', []), learned = new Set<LessonId>(Array.isArray(known) ? known : [])
+  const model = createModel(ctx, load<Past | null>('last', null), run => save('last', run)), known = load<LessonId[]>('learned', []), learned = new Set<LessonId>(Array.isArray(known) ? known : [])
   const teacher = createTeacher(ctx, learned, () => save('learned', [...learned]), model.news)
   let screen: Screen = 'loading'
   const ui: Ui = {
