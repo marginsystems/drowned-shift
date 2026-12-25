@@ -28,6 +28,9 @@ more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('free
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
 for (const id of ['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg']) more(`near-${id}`, id, [1.15, 0.1, 1.55, 1.36], () => {})
+// Signed out, moment by moment: the gun comes off, the tag falls open, and what one sees while one carries it.
+for (const [id, w] of [['wall-lever', 'lever'], ['wall-pump', 'pump'], ['wall-smg', 'smg'], ['wall-carbine', 'carbine'], ['wall-lmg', 'lmg']]) for (const [i, t] of [0.05, 0.12, 0.2, 0.28, 0.36, 0.42, 0.5, 1.5].entries()) more(`signed-${id}-${i + 1}`, id, [1.35, 0.1, 1.65, 1.36], new Function('s', `s.sign('${w}'); s.run(${t})`))
+for (const [id, w] of [['wall-lever', 'lever'], ['wall-lmg', 'lmg']]) more(`far-out-${id}`, id, [10, 0, 1.65, 1.4], new Function('s', `s.sign('${w}', true); s.run(1.5)`))
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) for (const [n, t] of [['hangs', 0], ['falls', 0.4], ['tips', 0.85], ['lies', 1.6]]) more(`plate-${id}-${n}`, id, [2, 0.5, 1.6, 1.1], new Function('s', t ? `s.open('${id}'); s.run(${t})` : ''))
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { more(`back-${id}`, id, [-3.2, 0.8, 1.6, 1.3], () => {}); more(`back-open-${id}`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(3.5)`)) }
 // A door opens: five moments from the front, one from behind.
@@ -88,6 +91,8 @@ async function prices() {
     for (const p of w.perks) { const ask = see(p, 1.2, 1.3), root = c.scene.getObjectByName(`tin:${p.id}`), n = []; for (const k of c.stations.look.solid.placed) if (k.o.name === 'locker-card' && k.o.parent.parent === root) n.push(k.form > 9 ? '' : k.form); out.push([p.id, n.join(''), ask?.kind, ask?.cost]) }
     for (const p of w.doors) { const ask = see(p, 1.2, 1.4); out.push([p.id, p.cost, ask?.kind, ask?.cost]) }
     for (const p of w.wallWeapons) { const ask = see(p, 1.5, 1.2); out.push([p.id, c.weapons.stats[p.weapon].cost, ask?.kind, ask?.cost]) }
+    // The same boards once the gun is signed out: the tag has fallen open, and the plate behind it says what rounds cost.
+    for (const p of w.wallWeapons) { c.weapons.give(p.weapon); g.run(1, 30); const ask = see(p, 1.5, 1.2), leaf = c.scene.getObjectByName(`tag:${p.id}`), root = c.scene.getObjectByName(`wall:${p.id}`); let gone = false; root.traverse(o => { if (o.name === 'hung') gone = !o.visible }); out.push([`${p.id} out`, gone && leaf.rotation.x > 3.1 ? c.weapons.stats[p.weapon].ammoCost : 'not open', ask?.kind, ask?.cost]) }
     return out
   })
   for (const [id, sign, kind, ask] of list) { const ok = +sign === ask; if (!ok) bad.push(`${id} says ${sign}, rules asks ${ask} (${kind})`); console.log(id.padEnd(16), String(sign).padEnd(6), ok ? 'as rules asks' : `BUT RULES ASKS ${ask}`) }
@@ -129,6 +134,8 @@ async function work() {
         half: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 240 && r.progress < 0.55; n++) { put(); g.run(1 / 60, 60) } if (r.progress < 0.55) throw new Error(`nothing to hold use for at ${i}`) },
         // Bought as a player buys it, so that everything rules does in that step happens too. Then use is let go.
         buy: i => { r.scrip = 20000; c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 240 && !r.perks.has(i); n++) { put(); g.run(1 / 60, 60) } if (!r.perks.has(i)) throw new Error(`nobody buys ${i}`); c.input.bot = null },
+        // Signed out as a player does it. From too far away for that it is only given.
+        sign: (i, far) => { r.scrip = 20000; if (far) { c.weapons.give(i); return } c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 120 && !c.weapons.has(i); n++) { c.input.bot.tap.add('use'); put(); g.run(1 / 60, 60) } if (!c.weapons.has(i)) throw new Error(`nobody signs out ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         // A real one comes to the window, and has pulled at the plank for so long. The others are kept away.
         pull: (id, seconds) => {
