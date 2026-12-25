@@ -6,7 +6,7 @@ You are alone on the night shift in a fish cannery on a tidal island. In 1961 a 
 
 Drowned Shift is an open-source, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
 
-> **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.
+> **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing. The switch "Fewer flashes" in the menu and in the settings turns some of them down, not all.
 
 ## A night at work
 

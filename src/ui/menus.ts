@@ -81,7 +81,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
   // already. It is not a part of the loading page, whose content a screen reader leaves out.
   const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', 'Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.'))
-  root.append(warp, el('div', 'shade'), air, water, flashes, ...Object.values(pages), sound, turn)
+  // The switch of the settings again, where those it is for read about the flashes. Only in the menu, and where there is room.
+  const less = button('', () => { ctx.settings.fewerFlashes = !ctx.settings.fewerFlashes; ctx.settings.save(); dim() }), dim = () => { less.firstElementChild!.textContent = 'Fewer flashes: ' + (ctx.settings.fewerFlashes ? 'on' : 'off') }
+  flashes.append(less)
+  // Tab goes by this order: from the menu to the switch.
+  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), flashes, sound, turn)
 
   // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
   const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
@@ -89,7 +93,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   function open(next: Page) {
     const from = page
-    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet()
+    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet(); dim(); less.inert = next !== 'menu'
     for (const [name, node] of Object.entries(pages)) { const on = name === next; node.classList.toggle('on', on); node.inert = !on }
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
@@ -97,7 +101,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     const node = pages[next], again = (from === 'settings' || from === 'controls' || from === 'credits') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
-  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input')].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
+  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input'), ...(node === menu && less.checkVisibility() ? [less] : [])].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
   const first = (node: HTMLElement) => stops(node)[0]
 
   function tellEnd() {
@@ -125,7 +129,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   // The arcade's frame may only take the focus once somebody has clicked into it. Until then nothing asks for it.
   function aim(to: HTMLElement | null | undefined) { if (document.hasFocus()) to?.focus({ preventScroll: true }) }
-  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement)) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
+  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement) && document.activeElement !== less) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
 
   // Keys and pad walk through the page the same way.
   function step(by: number) {

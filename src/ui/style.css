@@ -180,8 +180,13 @@ html:not(.keys) .menus :is(button,input):focus{outline:none}
 @media(pointer:coarse) and (orientation:portrait){:is([data-page=menu],[data-page=pause])>.turn{display:flex}}
 @media(orientation:portrait) and (max-height:800px){.turn{top:max(14px,env(safe-area-inset-top));left:max(var(--pad),56px);font-size:1.15em}}
 /* Beside the buttons, and left of the words that rise with the water while the game loads. In the lower left corner of a low screen, over the title on a narrow one. */
-.flashes{position:absolute;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
+.flashes{position:absolute;z-index:1;pointer-events:none;left:calc(var(--pad) + 20em);top:calc(var(--rest) + 1.5*var(--big));margin:0;max-width:min(25em,100vw - 2*var(--pad) - 31em);display:grid;gap:.25em;opacity:0;visibility:hidden;text-shadow:0 1px 4px #000;text-wrap:pretty}.flashes b{color:var(--brass);font-size:1.15em}
 :is([data-page=loading],[data-page=menu])>.flashes{opacity:1;visibility:visible}[data-failed] .flashes{display:none}
+/* Its switch stands below the words, and where there is no height for that beside the heading. A finger's 44 px go upwards there. */
+.flashes{grid-template-columns:auto 1fr}.flashes :is(span,button){grid-column:1/-1}.flashes button{justify-self:start;margin-top:.35em;white-space:nowrap;visibility:hidden}[data-page=menu]>.flashes button{visibility:visible;pointer-events:auto}
+@media(max-height:480px),(max-aspect-ratio:1/1),(max-width:799px){.flashes button{grid-area:1/2;align-self:end;font-size:1.15em;padding:.3em .5em;margin:-4em 0 -.12em .5em}}
+@media(max-height:480px) and (pointer:coarse),(max-aspect-ratio:1/1) and (pointer:coarse),(max-width:799px) and (pointer:coarse){.flashes button{padding-top:calc(44px - 1.3em)}}
+@media(max-height:339px),(max-width:339px){.flashes button{display:none}}
 .record{margin:1.2em 0 0;color:var(--dim);font-size:1.05em}
 /* Who built it: in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it stands beside the last button. */
 .page.menu{bottom:0}
