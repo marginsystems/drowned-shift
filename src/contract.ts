@@ -58,7 +58,8 @@ export interface Events {
   'board:break': { window: WindowId; left: number; at: THREE.Vector3; dir: THREE.Vector3 }
   'board:fix': { window: WindowId; left: number; at: THREE.Vector3 }
   'door:open': { door: DoorId; at: THREE.Vector3 }
-  'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3 }
+  /** level only for a gun that was owned already and has been overhauled: the level it has now, from 1. */
+  'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3; level?: number }
   'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
   // lift: the crate comes up. roll: it opens, weapon is what it will show, and none means something drowned. offer: weapon can be taken.
   // sunk: it goes down again, with a weapon that nobody took or, without one, with something drowned. move: at is the new place, a spot of world.crates.
@@ -213,7 +214,8 @@ export interface WeaponStats {
 }
 export interface Weapons extends Part {
   stats: Readonly<Record<string, WeaponStats>>
-  slots: (null | { id: WeaponId; mag: number; reserve: number })[]
+  /** level: how often this gun has been overhauled, nothing when never. It goes with the slot when another gun takes its place. */
+  slots: (null | { id: WeaponId; mag: number; reserve: number; level?: number })[]
   active: number
   /** 0 hip .. 1 aimed, for the camera, the crosshair and the HUD. */
   aiming: number
@@ -224,6 +226,12 @@ export interface Weapons extends Part {
   give(id: WeaponId): void
   has(id: WeaponId): boolean
   refill(id?: WeaponId): void
+  /**
+   * One level more for a gun that is carried: from now on it does `damage` times what stats says, for body, head, blast and all.
+   * The factor belongs to the slot, like the level. stats stays what the gun came with.
+   * Rules sells it at the tool board of the gun and offers nothing while this is missing. The number comes from there.
+   */
+  overhaul?(id: WeaponId, damage: number): void
   setPerks(perks: ReadonlySet<PerkId>): void
   /** Both hands busy (boarding a window, opening a tin): the gun is lowered. */
   setBusy(busy: boolean): void
