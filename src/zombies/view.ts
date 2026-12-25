@@ -41,7 +41,7 @@ const OPEN = THREE.ShaderChunk.aomap_fragment.replace(COVERED, `max( ${COVERED},
 const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
   
   .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal; pose(posed, posedN);\nvec3 objectNormal = posedN;')
-  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; float own = floor(one.w) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0)); if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = 0.0; }\n' + BARE)
+  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; float own = floor(one.w) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0)); if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }\n' + BARE)
 const NOISE = /* glsl */`
 varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -81,6 +81,13 @@ const MOUTH = B.jaw * 3 + 1
 const M = new THREE.Matrix4(), FROM = new THREE.Vector3(), TO = new THREE.Vector3()
 /** After so many pictures without a shadow there is no light that throws one. */
 const LATEST = 30
+/** How much of the colour of a warm lamp their skin does not take, and what a white light looks like on it instead: a little brighter, a little green. */
+export const PALE = { much: 0.8, tint: [1.3, 1.4, 1.27] }
+// The dead stay pale. Living skin turns brown under a warm lamp, theirs keeps the brightness and only a part of the colour. All light is added up by then, the baked
+// lamps too, so it is read back from there. Clothes, blood, eyes, what shines and cold light are as they are.
+export const WAN = `{ vec3 lamp = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(1e-3)); float warm = smoothstep(0.0, 0.5, (lamp.r - lamp.b) / max(lamp.r, 1e-4));
+  outgoingLight += material.diffuseColor * (dot(lamp, vec3(0.3, 0.6, 0.1)) * vec3(${PALE.tint.join(', ')}) - lamp) * (${PALE.much.toFixed(2)} * warm * max(-vWorn.a, 0.0) * smoothstep(0.04, 0.12, dot(material.diffuseColor, vec3(0.3, 0.6, 0.1))) * (1.0 - open.x) * (1.0 - eye)); }
+#include <opaque_fragment>`
 /** Who is drawn, and how fine. flesh: how far it reaches past its joints. wide: the field of view (degrees) for which the distances are meant. keep: how much
  *  further than its distance a version stays, so that nobody flickers between two. turn: what the eye may turn, as a sine, until a shadow map is drawn
  *  again. deep: how far below the feet of one its shadow may land. */
@@ -139,6 +146,7 @@ export class View {
               diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92);
             }
             vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;`)
+          .replace('#include <opaque_fragment>', WAN)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * (1.0 - smoothstep(2.0, 16.0, length(vViewPosition))) * mix((1.0 - 0.6 * iris) * (1.0 - pupil) * ${EYE.low.toFixed(2)}, 1.0, smoothstep(${EYE.near.toFixed(1)}, ${EYE.far.toFixed(1)}, length(vViewPosition)));
