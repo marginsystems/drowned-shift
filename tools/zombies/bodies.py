@@ -226,6 +226,17 @@ def resize():
     for b, spec in zip(rig['bodies'], BODIES, strict=True): assert b['name'] == spec['name']; b.update(sizes(spec))
     json.dump(rig, open(at, 'w'), separators=(',', ':'))
 
+def upright(m):
+    """Where front and back of thin cloth were merged, their normals cancel each other out. A normal without a length is no light but a
+    hole: such a point takes the normal of the largest face it is in."""
+    N = m['N'] / np.maximum(np.linalg.norm(m['N'], axis=1, keepdims=True), 1e-6); lost = np.linalg.norm(N, axis=1) < .5
+    if not lost.any(): return N
+    I = m['I'].reshape(-1, 3); a, b, c = (m['P'][I[:, k]] for k in range(3)); F = np.cross(b - a, c - a); size = np.linalg.norm(F, axis=1)
+    for f in np.argsort(size): # the largest comes last, and stays
+        for v in I[f]:
+            if lost[v] and size[f] > 0: N[v] = F[f] / size[f]
+    still = np.linalg.norm(N, axis=1) < .5; N[still] = [0, 1, 0]; log('normals set anew', int(lost.sum()), 'without a face', int(still.sum())); return N
+
 def assemble():
     from PIL import Image
     ids = range(len(BODIES)); missing = [i for i in ids if not os.path.exists(f'{args.work}/{i}.json')]
@@ -252,7 +263,7 @@ def assemble():
         g['materials'].append({'name': bodies[-1]['name'], 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex[0]}, 'metallicRoughnessTexture': {'index': tex[1]}, 'metallicFactor': 0}, 'occlusionTexture': {'index': tex[1]}, 'normalTexture': {'index': tex[2]}})
         for l in range(len(LODS)):
             m = np.load(f'{args.work}/{i}_{l}.npz')
-            nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(m['N'] / np.maximum(np.linalg.norm(m['N'], axis=1, keepdims=True), 1e-6) * 127)
+            nn = np.zeros((len(m['N']), 4), np.int8); nn[:, :3] = np.round(upright(m) * 127)
             at = {'POSITION': accessor(m['P'].astype(np.float32), 5126, 'VEC3', mm=True), 'NORMAL': accessor(nn, 5120, 'VEC3', True), 'TEXCOORD_0': accessor(np.round(np.clip(m['UV'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', True), 'JOINTS_0': accessor(m['J'], 5121, 'VEC4'), 'WEIGHTS_0': accessor(m['K'], 5121, 'VEC4', True)}
             ix = accessor(m['I'].astype(np.uint16), 5123, 'SCALAR', target=34963)
             g['meshes'].append({'name': f'body{n}_{l}', 'primitives': [{'attributes': at, 'indices': ix, 'material': n}]}); g['nodes'].append({'name': f'body{n}_{l}', 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)

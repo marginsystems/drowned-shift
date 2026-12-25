@@ -22,7 +22,7 @@ vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w 
 void pose(inout vec3 p, inout vec3 n) {
   vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
   for (int i = 0; i < 4; i++) { float w = boneBy[i]; if (w <= 0.0) continue; int c = int(boneAt[i] + 0.5) * 2; vec4 q = texelFetch(boneMap, ivec2(c, row), 0), t = texelFetch(boneMap, ivec2(c + 1, row), 0); sp += w * (spin(q, p * t.w) + t.xyz); sn += w * spin(q, n); if (t.w < 0.01) vStump += w; }
-  p = sp; n = sn;
+  p = sp; n = dot(sn, sn) > 1e-6 ? sn : vec3(0.0, 1.0, 0.0); // one without a length is not a number once it is normalized, and the wet floor spreads that
 }`
 const patchVertex = (s: string, lit: boolean) => s.replace('#include <common>', '#include <common>\n' + VERTEX)
   

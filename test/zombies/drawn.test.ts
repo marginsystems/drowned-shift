@@ -24,3 +24,13 @@ describe('what is drawn is what is hit', () => {
     expect(both).toBeGreaterThan(250); expect(both / (both + missed)).toBeGreaterThan(0.9); expect(beside / (both + beside)).toBeLessThan(0.27)
   })
 })
+
+it('every point of every version has a normal: one without a length is not a number in the shader, and the wet floor spreads that over the picture', () => {
+  const file = readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)), n = file.readUInt32LE(12), g = JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf & { meshes: { name: string; primitives: { attributes: { NORMAL: number } }[] }[] }
+  expect(g.meshes.length).toBe(18)
+  for (const m of g.meshes) {
+    const a = g.accessors[m.primitives[0].attributes.NORMAL], from = 28 + n + g.bufferViews[a.bufferView].byteOffset; let short = 0; expect(a.componentType).toBe(5120)
+    for (let i = 0; i < a.count; i++) if (Math.hypot(file.readInt8(from + i * 4), file.readInt8(from + i * 4 + 1), file.readInt8(from + i * 4 + 2)) < 0.9 * 127) short++
+    expect(short, m.name).toBe(0)
+  }
+})
