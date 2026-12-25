@@ -61,7 +61,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** The pace at which this clip covers the ground as fast as the body goes already. */
   function kept(z: Drowned, c: Clip) { const own = c.speed * z.size * rig.bodies[z.body].hip; return own > 0.05 ? Math.min(RATE[1], z.going / own) : 1 }
   /** Goes on, or into, the gait at about this many metres a second. What slows or hurries it takes a moment to do so. */
-  const PACE = 8 * STEP
+  const PACE = 8 * STEP, BRAKE = 14
   function stride(z: Drowned, speed: number, fade = 0.28) {
     const name = z.clip.travel > 0.05 && z.clip.loop && cast[z.gait].includes(z.clip.name) ? z.clip.name : gaitClip(z), c = clip(name)
     const fresh = z.clip !== c; if (fresh) { play(z, name, fade, c.loop ? match(c, z.shown) : 0); z.pace = kept(z, c) }
@@ -140,9 +140,13 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     void dt
   }
   function go(z: Drowned, ahead: number, dt: number) {
-    const s = Math.sin(z.yaw), c = Math.cos(z.yaw); z.vy = Math.max(-6, z.vy - 9.8 * dt); z.going = Math.max(0, ahead) / dt
-    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; return m
+    const s = Math.sin(z.yaw), c = Math.cos(z.yaw), x = z.position.x, w = z.position.z; z.vy = Math.max(-6, z.vy - 9.8 * dt)
+    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x, z.position.z - w))) / dt; return m
   }
+  /** Nobody stops dead out of a run. It slows down on its legs first, and stands when they hardly move any more. */
+  function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25) { z.rate = z.pace -= PACE; go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
+  /** How far a blow out of a run still carries it in this step. */
+  function out(z: Drowned, dt: number) { return Math.max(0, z.going - BRAKE * dt) * dt }
   function findWay(z: Drowned) {
     const p = ctx.player.position; z.wayAt = ctx.now + 0.25
     const dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), level = Math.abs(p.y - z.position.y) < 0.6
@@ -291,9 +295,9 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const p = ctx.player.position, g = GAITS[z.gait], dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), level = Math.abs(p.y - z.position.y) < ATTACK.high; z.look = Math.min(1, z.look + dt * 1.5); z.hands = 0; z.curlL += (0.5 - z.curlL) * 4 * dt; z.curlR += (0.5 - z.curlR) * 4 * dt
     if (ctx.now >= z.wayAt) findWay(z)
     // Fast ones do not start fast: they stop, look, then run. Slow ones stop to look now and then. Never in a doorway.
-    if (!ctx.player.alive) { stand(z); go(z, 0, dt); turnTo(z, yawTo(dx, dz), dt); return }
-    if (((!z.stared && d > 3.2) || ctx.now > z.stareAt) && d > 2.4 && !inDoor(z)) { z.stareAt = ctx.now + 9 + ctx.random() * 16; z.until = z.stared ? 0.5 + ctx.random() * 0.9 : 0.8 + ctx.random() * 0.8; enter(z, Mode.Stare); if (!z.stared && z.gait !== 'crawl' && chance(0.4)) { const n = oneOf(cast.stare); play(z, n, 0.25, 0, 1.25); z.until = clip(n).loop ? z.until : clip(n).seconds / 1.25 * 0.9; z.stared = true; growl(z, 'scream') } else stand(z, 0.22); return }
-    if (level && d < ATTACK.start * (z.gait === 'crawl' ? 0.95 : 1) && ctx.now >= z.nextBlow && ctx.now >= blowAt && swinging() < ATTACK.atOnce && Math.abs(wrap(yawTo(dx, dz) - z.yaw)) < 0.8 && clear(z)) { attack(z); return }
+    if (!ctx.player.alive) { halt(z, dt); turnTo(z, yawTo(dx, dz), dt); return }
+    if (((!z.stared && d > 3.2) || ctx.now > z.stareAt) && d > 2.4 && !inDoor(z)) { if (!halt(z, dt, 0.22)) return; z.stareAt = ctx.now + 9 + ctx.random() * 16; z.until = z.stared ? 0.5 + ctx.random() * 0.9 : 0.8 + ctx.random() * 0.8; enter(z, Mode.Stare); if (!z.stared && z.gait !== 'crawl' && chance(0.4)) { const n = oneOf(cast.stare); play(z, n, 0.25, 0, 1.25); z.until = clip(n).loop ? z.until : clip(n).seconds / 1.25 * 0.9; z.stared = true; growl(z, 'scream') } return }
+    if (level && d < ATTACK.start * (z.gait === 'crawl' ? 0.95 : 1) && ctx.now >= z.nextBlow && ctx.now >= blowAt && swinging() < ATTACK.atOnce && Math.abs(wrap(yawTo(dx, dz) - z.yaw)) < 0.8 && clear(z)) { attack(z); go(z, out(z, dt), dt); return }
     let tx = p.x, tz = p.z
     while (z.leg < z.ways) { tx = z.way[z.leg * 3]; tz = z.way[z.leg * 3 + 2]; if (z.leg === z.ways - 1 || long(tx - z.position.x, tz - z.position.z) > 0.3) break; z.leg++ }
     let wx = tx - z.position.x, wz = tz - z.position.z; const far = long(wx, wz)
@@ -303,7 +307,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     // The one behind waits half a step for the one in front, and passes when there is room.
     let speed = z.speed * (turn > 1.2 ? 0.35 : 1); if (level && d < 1 && z.nextBlow > ctx.now) speed *= 0.3
     for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, od = long(ox, oz); if (od < 0.85 && ox * -Math.sin(z.yaw) + oz * -Math.cos(z.yaw) > od * 0.7) { speed = Math.min(speed, Math.max(0.35, o.speed * 0.85)); break } }
-    if (level && d < 0.95) { stand(z, 0.3); go(z, 0, dt) } else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
+    // Out of a run it brakes in time to stand there, and does not start again for a hand's width.
+    if (level && d < (z.clip.travel > 0.05 ? 0.9 + z.going * z.pace / 16 : 0.95)) halt(z, dt, 0.3); else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
     if (ctx.now > z.growlAt) growl(z, d < 6 ? 'chase' : 'idle')
   }
   function stare(z: Drowned, dt: number) {
@@ -322,7 +327,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     // It aims until just before the blow lands: a step aside at the right moment is a dodge.
     if (z.since < z.wind * 0.72) turnTo(z, yawTo(dx, dz), dt * 3.4)
     const own = b && z.clip.travel ? travel(z.clip, z.at + dt * z.rate) - travel(z.clip, z.at) : 0
-    go(z, d > ATTACK.stand ? Math.max(own, z.since < z.wind * 1.15 ? ATTACK.lunge[z.gait] * dt * smooth(z.since / z.wind * 1.6) : 0) : Math.min(0, own), dt); if (b) swipe(z, dt); else { stand(z); claw(z, dt) }
+    const room = Math.sqrt(2 * BRAKE * Math.max(0, d - ATTACK.stand)) * dt; go(z, d > ATTACK.stand ? Math.min(room, Math.max(own, out(z, dt), z.since < z.wind * 1.15 ? ATTACK.lunge[z.gait] * dt * smooth(z.since / z.wind * 1.6) : 0)) : out(z, dt) || Math.min(0, own), dt); if (b) swipe(z, dt); else { stand(z); claw(z, dt) }
     if (!z.struck && z.since >= z.wind) { z.struck = true; if (b) z.rate = ATTACK.after; strike(z, ATTACK.reach) }
     if (z.since > z.wind + (b ? (b.end - b.hit) / ATTACK.after : 0.7)) { z.nextBlow = ctx.now + between(ATTACK.pause); chase(z) }
   }

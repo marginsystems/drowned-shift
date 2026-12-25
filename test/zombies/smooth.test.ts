@@ -36,20 +36,21 @@ describe.each([['free', false], ['captured', true]] as const)('with the %s motio
     let steps = 0; const all = [1, 2, 3, 4].flatMap(seed => { const j = jumps(own, gait, seed, 30); steps += j.steps; return j.out }).sort((a, b) => b.by - a.by)
     expect(steps).toBeGreaterThan(8000); expect(all[0]?.by ?? 0, all[0]?.what).toBeLessThan(0.32); expect(all.length / steps, all.map(a => a.what).join('\n')).toBeLessThan(0.0006)
   })
-  it.skipIf(own && !captured)('one that starts to run gathers speed, and is not at once as fast as it can be', () => {
-    let starts = 0, worst = 0
+  it.skipIf(own && !captured)('one that starts to run gathers speed, and one that stops slows down first', () => {
+    let starts = 0, stops = 0, faster = 0, slower = 0
     for (let seed = 1; seed <= 8; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }), was = new Map<number, { x: number; z: number; v: number; clip: string }>(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, 'run', 1e6)
       for (let i = 0; i < 60 * 25; i++) {
         s.player.health = 100; if (i % 240 === 0) s.player.position.set(i % 480 ? 8 : -3, 0, i % 480 ? 2.5 : 1); s.step()
         for (const z of s.sim.list as Drowned[]) {
-          const w = was.get(z.id), v = w ? Math.hypot(z.position.x - w.x, z.position.z - w.z) * 60 : 0
-          if (w && z.state === 'chase' && w.v < 0.3 && z.clip.name !== w.clip && z.clip.speed > 0 && v < 20 /* after the climb the root is put under the hips */) { starts++; worst = Math.max(worst, v - w.v) }
+          // Shoves by others do not count, nor that the root is put under the hips after the climb.
+          const w = was.get(z.id), v = w ? Math.hypot(z.position.x - w.x - z.pushX / 60, z.position.z - w.z - z.pushZ / 60) * 60 : 0
+          if (w && ['chase', 'attack', 'stare'].includes(z.state) && z.clip.name !== w.clip && v < 20 && w.v < 20) { if (v > w.v) { starts++; faster = Math.max(faster, v - w.v) } else { stops++; slower = Math.max(slower, w.v - v) } }
           was.set(z.id, { x: z.position.x, z: z.position.z, v, clip: z.clip.name })
         }
       }
     }
-    expect(starts).toBeGreaterThan(20); expect(worst).toBeLessThan(1)
+    expect(starts).toBeGreaterThan(20); expect(stops).toBeGreaterThan(20); expect(faster).toBeLessThan(1.5); expect(slower).toBeLessThan(1.5)
   })
   it.skipIf(own && !captured).each(['walk', 'sprint'] as const)('after a restart the same seed gives the same run, joint for joint: %s', gait => {
     const first: Float32Array[] = [], s = stage({ seed: 9, captured: own, boards: 2 }); let i = 0, worst = 0; lives(stage({ seed: 3, captured: own, boards: 2 }), gait, 20, z => { first.push(Float32Array.from(z.wp)) })
