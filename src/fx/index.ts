@@ -286,9 +286,9 @@ export function createFx(ctx: Ctx): CoreFx {
       // Between two steps a new particle is not born yet. It must be there on the frame of the click.
       if (playing) particles.time.value = marks.time.value = ctx.now
       debris.frame(alpha)
-      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = ctx.now - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) * (0.8 + 0.2 * Math.sin(real * 47) * Math.sin(real * 31)) : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
+      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = ctx.now - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
       // What burns on the floor keeps the lamp of the explosion on.
-      if (flames > 0) { const l = lamps[1]!, k = Math.min(1, flames) * (13 + 4 * Math.sin(real * 23) * Math.sin(real * 13.7)); if (l.intensity < k) { l.intensity = k; l.position.copy(flame).y += 0.45 } }
+      if (flames > 0) { const l = lamps[1]!, k = Math.min(1, flames) * (13 + 2 * Math.sin(real * 11) * Math.sin(real * 6.7)); if (l.intensity < k) { l.intensity = k; l.position.copy(flame).y += 0.45 } }
 
       // Slow motion belongs to real time, or it would slow itself down.
       if (hold > 0) { hold -= dt; fx.timeScale = slow } else fx.timeScale = over ? Math.max(0.3, fx.timeScale - dt * 2) : Math.min(1, fx.timeScale + dt * 2.2)

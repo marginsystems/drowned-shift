@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { MAX_BOARDS, type HitPart } from '../../src/contract.ts'
+import { MAX_BOARDS, type HitPart, type Weapons } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
 import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
@@ -129,6 +129,8 @@ describe('buying', () => {
   })
   it('sells a weapon, then ammo for it at half price, and refuses when it is full', async () => {
     const c = await startCannery(), { cost, reserve } = GUNS.carbine!; standAt(c, by(c.world.wallWeapons, 'wall-carbine')); c.rules.earn(cost - 500, 'kill'); c.step()
+    // While the weapons part has no overhaul nothing else is offered.
+    delete (c.ctx.weapons as Weapons).overhaul
     expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost, can: true })
     press(c); expect(c.weapons.has('carbine')).toBe(true); expect(c.rules.scrip).toBe(0)
     c.rules.earn(1000, 'kill'); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'ammo', cost: cost / 2, can: false })

@@ -1,0 +1,91 @@
+// The show of the salvage crane: the same tease for every pull, an ending by what the find is worth, and no light that flickers.
+import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { STEP, type WeaponId } from '../../src/contract.ts'
+import { CRANE, knock } from '../../src/stations/crane.ts'
+import { createStations } from '../../src/stations/index.ts'
+import { grade, NET, parade, sitUp, TEASE } from '../../src/stations/salvage.ts'
+import { readShapes } from '../../src/stations/sculpt.ts'
+import { createFake } from './fake.ts'
+
+// In the hall the pump costs 900, the smg 1000 and the lever 800 on a wall. No wall sells the carbine.
+const fake = createFake(), stations = createStations(fake.ctx); fake.ctx.stations = stations
+const scene = fake.ctx.scene, find = (name: string) => scene.getObjectByName(name)!
+function start(paid = 900) { fake.clear(); stations.reset(); fake.ctx.bus.emit('buy', { kind: 'crate', id: 'crate-1', cost: paid, at: new THREE.Vector3() }); return stations.crane! }
+const run = (seconds: number, each?: () => void) => { for (let i = Math.round(seconds / STEP); i--;) { fake.run(stations, STEP); each?.() } }
+const LONG = { lift: 2.4, roll: 3.2, offer: 10, taken: 1.6, sunk: 1.6, move: 4 } as const
+const play = (stage: keyof typeof LONG, weapon?: WeaponId, each?: () => void) => { fake.crate(stage, { weapon, seconds: LONG[stage], at: stage === 'move' ? fake.ctx.world.crates[1].position : undefined }); run(LONG[stage], each) }
+const light = () => { const l = find('crane:light') as THREE.PointLight; return [l.intensity, ...l.position.toArray(), ...l.color.toArray()] }
+
+describe('a pull of the crane', () => {
+  it('teases in the same way whatever is in the crate, until the lid goes over', () => {
+    const seen = ([null, 'pump', 'lever', 'carbine'] as const).map(id => {
+      const crane = start(), out: number[][] = []; play('lift')
+      fake.crate('roll', { weapon: id ?? undefined, seconds: LONG.roll })
+      run(LONG.roll * TEASE.over - STEP, () => { expect(crane.lid).toBeLessThanOrEqual(CRANE.lever); expect(crane.drowned).toBe(false); const c = find('crate'), l = find('crate-lid'), j = find('jacks'); out.push([crane.lid, crane.glow, crane.lamp, l.rotation.x, j.position.y, ...c.parent!.position.toArray(), c.parent!.rotation.z, ...light(), find('weed').visible ? 1 : 0]) })
+      expect(crane.lid).toBe(CRANE.lever); run(0.7); expect(crane.lid).toBeGreaterThan(0.9); return out
+    })
+    expect(seen[0].length).toBeGreaterThan(50); for (const s of seen) expect(s).toEqual(seen[0])
+  })
+  it('knocks three times from inside, and is still again before the lid goes over', () => {
+    for (const k of TEASE.knocks) { let most = 0; for (let t = 0; t < 0.1; t += STEP) most = Math.max(most, Math.abs(knock(k * 3.2 + t, 3.2))); expect(most).toBeGreaterThan(0.4) }
+    expect(knock(0, 3.2)).toBe(0); expect(Math.abs(knock(TEASE.over * 3.2 + 0.2, 3.2))).toBe(0)
+  })
+  it('brings up a few finds, each slower than the one before, and then the one that stays', () => {
+    let last = -1, from = 0; const long: number[] = []
+    for (let k = 0; k <= 1; k += 0.0005) { const { i, u } = parade(k); expect(u >= 0 && u <= 1).toBe(true); if (i !== last) { if (last >= 0) long.push(k - from); from = k; last = i } }
+    expect(long).toHaveLength(TEASE.many); for (let i = 1; i < long.length; i++) expect(long[i]).toBeGreaterThan(long[i - 1])
+    expect(parade(TEASE.first - 0.01).i).toBe(-1); expect(parade(TEASE.last + 0.01).i).toBe(-1)
+  })
+  it('ends by what the walls sell and what was paid', () => {
+    expect([grade(fake.ctx, 'carbine', 900), grade(fake.ctx, 'smg', 900), grade(fake.ctx, 'pump', 900), grade(fake.ctx, 'lever', 900), grade(fake.ctx, 'pump', 950)]).toEqual(['great', 'good', 'good', 'poor', 'poor'])
+    const high = (id: WeaponId) => { const crane = start(); play('lift'); play('roll', id); fake.crate('offer', { weapon: id, seconds: 10 }); run(1); return { grade: crane.grade, glow: crane.glow, y: find('weed').parent!.position.y, weed: find('weed').visible } }
+    const great = high('carbine'), good = high('smg'), poor = high('lever')
+    expect([great.grade, good.grade, poor.grade]).toEqual(['great', 'good', 'poor']); expect([great.weed, good.weed, poor.weed]).toEqual([false, false, true])
+    expect(great.y).toBeGreaterThan(good.y + 0.1); expect(good.y).toBeGreaterThan(poor.y + 0.1); expect(great.glow).toBeGreaterThan(good.glow * 1.4); expect(good.glow).toBeGreaterThan(poor.glow * 1.4)
+  })
+  it('never flickers: each light goes up once and down once, and takes its time', () => {
+    for (const id of ['carbine', 'smg', 'lever', undefined] as const) {
+      const crane = start(); run(STEP); const was = { glow: crane.glow, lamp: crane.lamp }, way = { glow: 0, lamp: 0 }, turns = { glow: 0, lamp: 0 }; let before = light(), jumped = 0
+      const look = () => {
+        for (const k of ['glow', 'lamp'] as const) { const d = crane[k] - was[k]; expect(Math.abs(d), `${id} ${k}`).toBeLessThanOrEqual(STEP / 0.3); if (d && Math.sign(d) !== way[k]) { way[k] = Math.sign(d); turns[k]++ } was[k] = crane[k] }
+        // The one light may only be moved from the lamp to the crate while it is dark.
+        const now = light(), far = Math.hypot(now[1] - before[1], now[2] - before[2], now[3] - before[3]); if (far > 0.3) jumped = Math.max(jumped, now[0], before[0]); before = now
+      }
+      play('lift', undefined, look); play('roll', id, look); if (id) { play('offer', id, look); play('sunk', id, look) } else { play('sunk', undefined, look); fake.crate('move', { seconds: 4, at: fake.ctx.world.crates[1].position }); run(1.2, look) }
+      expect(turns.glow, `${id}`).toBeLessThanOrEqual(2); expect(turns.lamp, `${id}`).toBeLessThanOrEqual(2); expect(jumped, `${id}`).toBeLessThan(0.7)
+    }
+  })
+  it('carries off in a net who was in the crate, over the floor and through the curtain, and only then', () => {
+    const crane = start(), net = find('net'), { hatch } = CRANE, a = fake.ctx.world.crates[0], b = fake.ctx.world.crates[1]
+    play('lift'); play('roll'); expect(crane.netted).toBe(false); play('sunk'); expect(crane.crate).toBe(CRANE.dip); expect(crane.netted).toBe(false)
+    let up = 0, away = 0, out = 0
+    fake.crate('move', { seconds: LONG.move, at: b.position }); run(7, () => {
+      if (!crane.netted) return
+      const { x, y } = net.position, low = y - NET.long, root = find('crane'); expect(root.position.x).toBe(a.position.x)
+      // Until it is well above the floor it is in the hatch, and the hatch is open. It never comes down again.
+      if (low < 0.6) { up++; expect(Math.abs(x - hatch.x) + NET.wide).toBeLessThan(hatch.w / 2); expect(find('flap').rotation.z).toBeGreaterThan(1.3) } else away++
+      if (Math.abs(x - hatch.x) > 0.3) { out = Math.min(out, x); expect(low).toBeGreaterThan(0.6); expect(net.position.y).toBeLessThan(CRANE.rail) }
+    })
+    expect(up).toBeGreaterThan(10); expect(away).toBeGreaterThan(60); expect(out).toBeLessThan(-3)
+    expect([crane.netted, crane.moving, crane.drowned, crane.crate]).toEqual([false, false, false, 0]); expect(stations.crateAt).toBe(b)
+    // A find that nobody took goes down without a net, and so does an empty hook.
+    start(); play('lift'); play('roll', 'smg'); play('offer', 'smg'); play('sunk', 'smg'); run(1); expect(crane.crate).toBe(0); fake.crate('move', { seconds: 4, at: b.position }); run(1, () => expect(crane.netted).toBe(false))
+    // And a new run in the middle of it begins without one.
+    start(); play('lift'); play('roll'); play('sunk'); fake.crate('move', { seconds: 4, at: b.position }); run(1); expect(crane.netted).toBe(true); stations.reset(); expect(crane.netted).toBe(false); expect(stations.crateAt).toBe(a)
+  })
+  it('holds who sits up in the crate: nothing of him goes through the floor or a wall, only over the edge', () => {
+    const file = readFileSync('public/stations/sculpt.bin'), { p } = readShapes(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer).get('drowned')!, { w, h, d } = CRANE.crate, one = new THREE.Object3D(), v = new THREE.Vector3()
+    let out = 0, where = ''
+    for (let r = 0; r <= 1; r += 0.02) {
+      sitUp(one, h, r); one.updateMatrix()
+      for (let i = 0; i < p.length; i += 3) { v.fromArray(p, i).applyMatrix4(one.matrix); if (v.y > h - 0.01) continue
+        // His hand may hang down before the crate, but not through the planks.
+        const far = Math.max(0.022 - v.y, Math.abs(v.x) - w / 2 + 0.022, v.z < d / 2 ? Math.abs(v.z) - d / 2 + 0.022 : r < 0.6 ? v.z : 0); if (far > out) { out = far; where = `${r.toFixed(2)}: ${v.toArray().map(n => n.toFixed(3))}` } }
+      if (r === 0) { let top = 0; for (let i = 0; i < p.length; i += 3) top = Math.max(top, v.fromArray(p, i).applyMatrix4(one.matrix).y); expect(top, 'lies low').toBeLessThan(h + 0.1) }
+    }
+    expect(out, where).toBeLessThanOrEqual(0)
+  })
+  it('does not wait for a move that never comes', () => { const crane = start(); play('lift'); play('roll'); play('sunk'); expect(crane.crate).toBe(CRANE.dip); run(3); expect(crane.crate).toBe(0) })
+})

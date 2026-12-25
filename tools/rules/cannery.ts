@@ -203,10 +203,11 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
   // -------------------------------------------------------------- guns in the hands
   const fresh = (id: WeaponId) => ({ id, mag: GUNS[id]!.mag, reserve: GUNS[id]!.reserve })
   const weapons = {
-    ...part, stats: GUNS, slots: [fresh('sidearm'), null] as (null | { id: WeaponId; mag: number; reserve: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0, busy: false, cool: 0,
+    ...part, stats: GUNS, slots: [fresh('sidearm'), null] as (null | { id: WeaponId; mag: number; reserve: number; level?: number; /** How many times the damage it came with it does. */ times?: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0, busy: false, cool: 0,
     give(id: WeaponId) { const free = weapons.slots.indexOf(null); weapons.active = free >= 0 ? free : weapons.active; weapons.slots[weapons.active] = fresh(id); weapons.reloading = 0 },
     has: (id: WeaponId) => weapons.slots.some(s => s?.id === id),
     refill(id?: WeaponId) { for (const s of weapons.slots) if (s && (!id || s.id === id)) Object.assign(s, fresh(s.id)) },
+    overhaul(id: WeaponId, damage: number) { const s = weapons.slots.find(o => o?.id === id); if (s) { s.level = (s.level ?? 0) + 1; s.times = damage } },
     setPerks() {}, setBusy(on: boolean) { weapons.busy = on }, model: () => { throw new Error('no meshes here') },
     reset() { weapons.slots = [fresh('sidearm'), null]; weapons.active = 0; weapons.reloading = weapons.cool = 0; weapons.busy = false },
     step(dt: number) {

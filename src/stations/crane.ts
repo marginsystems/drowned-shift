@@ -3,11 +3,12 @@
 // whatever order the events come in and however short a stage is.
 import * as THREE from 'three'
 import type { Ctx, Events, Spot, WeaponId } from '../contract.ts'
-import type { Bits } from './bits.ts'
+import type { Bit, Bits } from './bits.ts'
 import { box, clamp, jitter, Kit, lathe, mix, noise, picture, pipe, plate, ribbon, smooth, type V3 } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look } from './materials.ts'
 import { anchor, clearance, show, type Station } from './place.ts'
+import { BEAM, createBeams, grade, NET, netOf, parade, TEASE, weedOf, type Grade, sitUp } from './salvage.ts'
 import { hang } from './wall.ts'
 
 /** Metres and seconds, in the space of a crane spot: +z to the player, the hatch on the left, the cradle on the right. */
@@ -18,6 +19,10 @@ export const CRANE = {
   dip: 0.2,
   /** Used while an event does not say how long its stage is. */
   lift: 3.2, roll: 3.4, offer: 9, down: 2.6, move: 5,
+  /** How far under the hoist the hook carries a net, and the shares of the time of a move: up out of the water, away, and in at the new place. */
+  carry: 0.25, haul: 0.3, leave: 0.55, enter: 0.35,
+  /** The lid is held here while something knocks. No light goes from dark to full, or back, in less than fade seconds. */
+  lever: 0.35, fade: 0.4,
 }
 /** The jacks of the lid: how far from the middle, how long, and how high their claws stand when they touch the lid. */
 const JACK = { x: 0.4, long: 0.62, top: CRANE.cradle.y + CRANE.crate.h - 0.002, down: 0.3 }
@@ -35,25 +40,49 @@ export function hookWay(way: number, high: number): number {
 }
 /** How far the flaps of the hatch stand open on that way, in radians: wide before the hook is down there, and until it is out again. */
 export const flap = (way: number) => 1.72 * smooth(way, 0, CRANE.dip * 0.5)
+/** The jolt that a knock from inside gives the crate, `since` seconds after the opening began. Pure. */
+export function knock(since: number, long: number): number {
+  let x = 0; for (const k of TEASE.knocks) { const t = since - k * long; if (t > 0 && t < 0.4) x += Math.exp(-t * 13) * Math.sin(t * 52) }
+  return x
+}
 
-interface Place { spot: Spot; root: THREE.Group; cover: THREE.Object3D; rail: number; ends: [number, number] }
-export interface Crane extends Station { at: Spot; readonly stage: Stage; readonly crate: number; readonly lid: number; readonly shown: WeaponId | null; readonly drowned: boolean; readonly moving: boolean }
+interface Place { spot: Spot; root: THREE.Group; cover: THREE.Object3D; rail: number; ends: [number, number]; strips: THREE.Object3D[] }
+export interface Crane extends Station { at: Spot; readonly stage: Stage; readonly crate: number; readonly lid: number; readonly shown: WeaponId | null; readonly drowned: boolean; readonly moving: boolean; readonly grade: Grade | null; readonly netted: boolean; readonly lamp: number; readonly glow: number }
 
+/** How far a casing at the end of the rail reaches: the hoist and a net go in altogether. */
+const CASE = 1.4
 function place(ctx: Ctx, look: Look, spot: Spot): Place {
   const root = anchor(spot, `crane:${spot.id}`), { hatch, cradle, crate } = CRANE, k = new Kit(), yellow = 0xc7982b
   const ceiling = clearance(ctx.world, spot, [0, 1, 0], [0, 1, 0], 9) + 1, rail = Math.min(CRANE.rail, Math.max(2.95, ceiling - 0.3))
   const ends: [number, number] = [-clearance(ctx.world, spot, [0, rail - 0.15, 0], [-1, 0, 0], 5.5), clearance(ctx.world, spot, [0, rail - 0.15, 0], [1, 0, 0], 5.5)]
+  const pic = look.sheet.picture('salvage', 512, 128, (g, w, h) => {
+    g.fillStyle = '#c7982b'; g.fillRect(-2, -2, w + 4, h + 4); weather(g, w, h, 9); g.strokeStyle = '#17140e'; g.lineWidth = 6; g.strokeRect(11, 11, w - 22, h - 22)
+    letters(g, 'Salvage', w / 2, h / 2 + 28, { size: 57, weight: 0.2, align: 'center', hand: 0.8 })
+  })
+  // Where no wall is right behind the left end, the hoist drives into a casing of sheet steel. In the open that one is short, so that nobody walks into it.
+  const back = clearance(ctx.world, spot, [0, rail - 0.15, 0], [-1, 0, 0], 5.5 + CASE), deep = back + ends[0], open = back >= 5.5 + CASE
   // The rail: a steel joist on hangers, and a rubber curtain at each end that the hoist runs through.
-  const long = ends[1] - ends[0], mid = (ends[0] + ends[1]) / 2
+  const long = ends[1] - ends[0] + deep, mid = (ends[0] - deep + ends[1]) / 2
   for (const y of [0, 0.16]) k.box('paint', long, 0.014, 0.12, { at: [mid, rail + y, 0], color: yellow, shade: 0.75 })
   k.box('paint', long, 0.15, 0.01, { at: [mid, rail + 0.08, 0], color: yellow, shade: 0.6 })
   for (let x = ends[0] + 0.5; x < ends[1]; x += 1.6) { const up = Math.min(ceiling, rail + 2.4) - rail - 0.16; if (up > 0.02) { k.box('steel', 0.05, up, 0.05, { at: [x, rail + 0.16 + up / 2, 0] }); k.box('steel', 0.16, 0.02, 0.16, { at: [x, rail + 0.18, 0] }) } }
+  // The hoist leaves through the left one, with whatever hangs on its hook: that one reaches down as far as a net does.
+  const tall = [0.68 + CRANE.carry + NET.long + 0.4, 1.02], strip = new Kit().box('plain', 0.006, tall[0] - 0.09, 0.115, { at: [0, -(tall[0] - 0.09) / 2, 0], color: 0x2c2620, rough: 0.7 }).meshes(look, 'strip', 7)
   for (const s of [0, 1]) {
-    const x = ends[s], way = s ? -1 : 1
-    k.box('plain', 0.05, 0.95, 0.9, { at: [x + way * 0.03, rail - 0.3, 0], color: 0x050505 })
-    for (const z of [-0.45, 0.45]) k.box('paint', 0.1, 1.05, 0.06, { at: [x + way * 0.05, rail - 0.3, z], color: yellow, shade: 0.7 })
+    const x = ends[s], way = s ? -1 : 1, h = open && !s ? 1.02 : tall[s], y = rail + 0.225 - h / 2, far = s ? 0 : deep
+    k.box('plain', 0.05, h - 0.07, 0.9, { at: [x + way * 0.03 - far, y, 0], color: 0x050505 })
+    if (far > 0.1) {
+      for (const z of [-0.47, 0.47]) for (let i = 0; i < 4; i++) k.box('paint', far / 4 - 0.004, h, 0.02, { at: [x - (i + 0.5) * far / 4, y, z + (i % 2) * 0.004], color: 0x46534a, shade: 0.75 + noise(i + z) * 0.3, rust: 0.3 })
+      for (const e of [-1, 1]) k.box('paint', far, 0.02, 0.96, { at: [x - far / 2, y + e * h / 2, 0], color: 0x46534a, shade: 0.7, rust: 0.35 }); if (open) k.box('paint', 0.02, h, 0.96, { at: [x - far, y, 0], color: 0x46534a, rust: 0.3 })
+      for (const e of [-1, 1]) k.box('steel', far, 0.05, 0.02, { at: [x - far / 2, y + e * (h / 2 - 0.05), 0.492] })
+      k.box('steel', 0.76, 0.2, 0.006, { at: [x - far / 2, rail - 0.32, 0.488], shade: 0.6 }).add('sign', picture(0.74, 0.185, pic), { at: [x - far / 2, rail - 0.32, 0.4925] })
+    }
+    for (const z of [-0.45, 0.45]) k.box('paint', 0.1, h, 0.06, { at: [x + way * 0.05, y, z], color: yellow, shade: 0.7 })
     k.box('paint', 0.1, 0.06, 0.96, { at: [x + way * 0.05, rail + 0.24, 0], color: yellow, shade: 0.7 })
-    for (let i = 0; i < 7; i++) k.box('plain', 0.006, 0.86, 0.115, { at: [x + way * (0.08 + (i % 2) * 0.008), rail - 0.32, (i - 3) * 0.12], rot: [0, 0, jitter(i + s) * 0.03], color: 0x2c2620, rough: 0.7 })
+    for (let i = 0; i < 7; i++) {
+      const at: V3 = [x + way * (0.08 + (i % 2) * 0.008), rail + 0.2, (i - 3) * 0.12]
+      if (s) k.box('plain', 0.006, h - 0.09, 0.115, { at: [at[0], at[1] - (h - 0.09) / 2, at[2]], rot: [0, 0, jitter(i + s) * 0.03], color: 0x2c2620, rough: 0.7 }); else { strip[i].position.set(...at); root.add(strip[i]) }
+    }
   }
   // The hatch: an angle-iron frame let into the floor, painted against stumbling.
   const hw = hatch.w / 2 + 0.05, hd = hatch.d / 2 + 0.05
@@ -67,16 +96,12 @@ function place(ctx: Ctx, look: Look, spot: Spot): Place {
     for (const z of [-1, 1]) { k.box('steel', 0.045, cradle.y - 0.07, 0.045, { at: [x, (cradle.y - 0.07) / 2, z * (crate.d / 2)] }); k.box('steel', 0.13, 0.01, 0.13, { at: [x, 0.005, z * (crate.d / 2)] }) }
     k.box('steel', 0.03, 0.04, crate.d, { at: [x, 0.13, 0] }); k.box('steel', 0.72, 0.035, 0.03, { at: [cradle.x, cradle.y - 0.13, s * crate.d / 2] })
   }
-  const pic = look.sheet.picture('salvage', 512, 128, (g, w, h) => {
-    g.fillStyle = '#c7982b'; g.fillRect(-2, -2, w + 4, h + 4); weather(g, w, h, 9); g.strokeStyle = '#17140e'; g.lineWidth = 6; g.strokeRect(11, 11, w - 22, h - 22)
-    letters(g, 'Salvage', w / 2, h / 2 + 28, { size: 57, weight: 0.2, align: 'center', hand: 0.8 })
-  })
   k.box('steel', 0.76, 0.2, 0.012, { at: [cradle.x, cradle.y - 0.17, crate.d / 2 + 0.035], shade: 0.6 }).add('sign', picture(0.74, 0.185, pic), { at: [cradle.x, cradle.y - 0.17, crate.d / 2 + 0.0425] })
   root.add(k.mesh(look, `crane:${spot.id}`))
   // While the crane is somewhere else, a plate is bolted over the hatch.
   const c = new Kit(); c.box('steel', hatch.w + 0.02, 0.014, hatch.d + 0.02, { at: [hatch.x, 0.028, 0] }); for (const s of [-1, 1]) c.box('steel', hatch.w + 0.1, 0.02, 0.05, { at: [hatch.x, 0.045, s * 0.25], shade: 0.8 }).bolt(hatch.x + s * 0.62, 0.05, 0.25, 0.014, { rot: [0, 0, 0] }).bolt(hatch.x + s * 0.62, 0.05, -0.25, 0.014, { rot: [0, 0, 0] })
   const cover = c.mesh(look, 'hatch-cover'); root.add(cover); show(look, root)
-  return { spot, root, cover, rail, ends }
+  return { spot, root, cover, rail, ends, strips: strip }
 }
 
 function hoist(look: Look): THREE.Object3D {
@@ -152,21 +177,24 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   const hookMesh = hook.mesh(look, 'hook'), bar = spreader.mesh(look, 'spreader')
   const load = new THREE.Group(); lid.position.set(0, C.h, -C.d / 2); bar.position.y = C.h + S - 0.0; load.add(body, lid, bar); root.add(machine, hookMesh, load, ...flaps)
   const jack = jacks(look); jack.position.x = CRANE.cradle.x; root.add(jack)
-  const one = drownedOne(look); one.position.set(0, C.h * 0.35, 0.02); one.visible = false; load.add(one)
-  const holder = new THREE.Group(); load.add(holder)
+  const one = drownedOne(look); sitUp(one, C.h, 0); one.visible = false; load.add(one)
+  const holder = new THREE.Group(), weed = weedOf(look), net = netOf(look); load.add(holder); holder.add(weed); root.add(net)
   // The chain. Every second link is turned by a quarter.
   const linkKit = new Kit(); linkKit.add('steel', pipe([[0, 0.03, 0], [0.0135, 0.016, 0], [0.0135, -0.016, 0], [0, -0.03, 0], [-0.0135, -0.016, 0], [-0.0135, 0.016, 0]], 0.0052, 5, 12, true), { shade: 0.9 })
   const MOST = 110, PITCH = 0.046, chain = new THREE.InstancedMesh(linkKit.geometry(), look.own('chain'), MOST); chain.castShadow = true; chain.frustumCulled = false; chain.name = 'crane:chain'; root.add(chain)
   // The sea under the floor: black, and it moves.
   const NX = 16, NZ = 12, sea = new THREE.PlaneGeometry(hatch.w, hatch.d, NX, NZ); sea.rotateX(-Math.PI / 2)
   const seaPos = sea.getAttribute('position') as THREE.BufferAttribute, seaNor = sea.getAttribute('normal') as THREE.BufferAttribute
-  const seaMat = new THREE.MeshStandardMaterial({ color: 0x03080a, roughness: 0.07, metalness: 0 }); seaMat.name = 'stations:sea'
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0x03080a, roughness: 0.07, metalness: 0, emissive: 0x031614, emissiveIntensity: 0 }); seaMat.name = 'stations:sea'
   const water = new THREE.Mesh(sea, seaMat); water.position.set(hatch.x, 0.012, 0); water.receiveShadow = true; water.name = 'crane:sea'; root.add(water)
   // The lamp: seen from the other end of the hall, in the fog too.
   const lampKit = new Kit(); lampKit.add('glow', lathe([[0, -0.09], [0.03, -0.085], [0.042, -0.05], [0.042, 0]], 14), { color: new THREE.Color(7, 2.6, 0.5) })
   const lamp = lampKit.mesh(look, 'crane-lamp'); lamp.position.set(-0.44, -0.41, 0); machine.add(lamp)
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: spot(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 })); halo.scale.setScalar(1.1); halo.position.copy(lamp.position); halo.position.y -= 0.05; machine.add(halo)
+  // One real light for the lamp and for the crate: it goes over from one to the other only while both are dark.
   const light = new THREE.PointLight(0xffb060, 0, 7, 1.8); light.name = 'crane:light'; root.add(light)
+  const beams = createBeams(C, hatch, CRANE.rail); root.add(beams.mesh)
+  beams.tint(BEAM.lamp).set(0xffa348); beams.tint(BEAM.sea).set(0x2f9c8c); beams.tint(BEAM.seep).set(0xffbd74); beams.at(BEAM.sea).set(hatch.x, 0.03, 0)
   // Everything that can turn over in the crate.
   const goods = new Map<WeaponId, THREE.Object3D>(), order: WeaponId[] = []; let late = false
   for (const s of Object.values(ctx.weapons.stats)) if (s.crateOdds > 0) add(s.id)
@@ -175,100 +203,151 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits): Crane | null {
   function add(id: WeaponId) { const g = hang(ctx, id, 0.92); if (g) { g.object.visible = false; holder.add(g.object); goods.set(id, g.object); order.push(id); if (late) ctx.world.light(g.object) } }
   look.root.add(root)
 
-  let here = places[0], next: Place | null = null, stage: Stage = 'idle', since = 0, long = 0, prize: WeaponId | null = null, face: WeaponId | null = null, bad = false
+  let here = places[0], next: Place | null = null, stage: Stage = 'idle', since = 0, long = 0, prize: WeaponId | null = null, face: WeaponId | null = null, bad = false, paid = 0, worth: Grade | null = null, netted = false
   let s = 0, s0 = 0, open = 0, open0 = 0, drive = 0, drive0 = 0, swing = 0, swing0 = 0, turn = 0, tilt = 0, tilt0 = 0, tiltV = 0, vx = 0, drip = 0, stir = 0, wet = 0, handed = false
-  const railX = (k: number, p: Place) => k <= 0 ? hatch.x : mix(hatch.x, p.ends[0] - 0.7, k)
+  /** 0 to 1: the lamp, the light in the crate (a great find gets more), the sea that glows, the shaft of light, how calm the lamp burns, how far the last find has come up, how much of the lamp falls on who sits in the crate. */
+  let lamplit = 1, lamplit0 = 1, glow = 0, glow0 = 0, swell = 0, swell0 = 0, shaft = 0, shaft0 = 0, steady = 0, steady0 = 0, rise = 0, rise0 = 0, him = 0, him0 = 0, near = 0, push = 0, push0 = 0, pushV = 0, grit = 0
+  const to = (x: number, goal: number, most: number) => x < goal ? Math.min(goal, x + most) : Math.max(goal, x - most)
+  const railX = (k: number, p: Place) => k <= 0 ? hatch.x : mix(hatch.x, p.ends[0] - 0.7, k ** 1.5)
   function settle(p: Place) {
     here = p; root.position.copy(p.spot.position); root.rotation.y = p.spot.yaw + Math.PI; root.updateMatrixWorld()
     for (const q of places) q.cover.visible = q !== p
   }
   function appear(id: WeaponId | null) { if (id === face) return; face = id; for (const [k, g] of goods) g.visible = k === id }
+  ctx.bus.on('buy', e => { if (e.kind === 'crate') paid = e.cost })
   ctx.bus.on('crate', e => {
     stage = e.stage; since = 0; long = e.seconds ?? CRANE[stage === 'taken' || stage === 'sunk' ? 'down' : stage]
-    if (stage === 'lift') { prize = null; bad = false; if (next) { settle(next); next = null; drive = drive0 = 0 } }
-    if (stage === 'roll') { prize = e.weapon ?? null; bad = !prize; if (prize && !order.includes(prize)) add(prize) }
-    if (stage === 'offer') { prize = e.weapon ?? prize; bad = false; if (prize && !order.includes(prize)) add(prize) }
+    if (stage === 'lift') { prize = worth = null; bad = netted = false; if (next) { settle(next); next = null; drive = drive0 = 0 } }
+    if (stage === 'roll') { bad = !e.weapon; name(e.weapon ?? null) }
+    if (stage === 'offer') { bad = false; name(e.weapon ?? prize) }
     if (stage === 'move') {
       let far = Infinity, to = places[(places.indexOf(here) + 1) % places.length]
       for (const p of places) { const d = p.spot.position.distanceToSquared(e.at); if (d < far && p !== here) { far = d; to = p } }
-      next = to === here ? null : to; handed = false
+      next = to === here ? null : to; handed = false; netted = bad && next !== null
     }
   })
-  const wants = () => stage === 'lift' || stage === 'roll' || stage === 'offer' ? 1 : 0
+  function name(id: WeaponId | null) { prize = id; worth = id && grade(ctx, id, paid); if (id && !order.includes(id)) add(id) }
+  /** Something fell or ran off a point of the crane's own space. */
+  const shed = (kind: Bit, n: number, x: number, y: number, z: number, up: number, spread: number, area: number) => { root.localToWorld(v.set(x, y, z)); bits.burst(kind, n, v, w.set(0, up, 0), spread, here.spot.position.y, area) }
   return {
     get at() { return (next ?? here).spot }, get stage() { return stage }, get crate() { return s }, get lid() { return open }, get shown() { return stage === 'offer' && face && goods.has(face) ? face : null }, get drowned() { return one.visible }, get moving() { return next !== null },
+    get grade() { return stage === 'offer' ? worth : null }, get netted() { return net.visible }, get lamp() { return lamplit }, get glow() { return glow },
     reset() {
-      stage = 'idle'; since = 0; next = null; prize = null; bad = false; s = s0 = open = open0 = drive = drive0 = swing = swing0 = turn = tilt = tilt0 = tiltV = vx = stir = wet = 0; appear(null); one.visible = false; settle(places[0])
+      stage = 'idle'; since = 0; next = null; prize = worth = null; bad = netted = false; s = s0 = open = open0 = drive = drive0 = swing = swing0 = turn = tilt = tilt0 = tiltV = vx = stir = wet = 0; appear(null); one.visible = net.visible = false; settle(places[0])
+      lamplit = lamplit0 = 1; glow = glow0 = swell = swell0 = shaft = shaft0 = steady = steady0 = rise = rise0 = him = him0 = push = push0 = pushV = 0
     },
     step(dt) {
-      since += dt; s0 = s; open0 = open; drive0 = drive; swing0 = swing; tilt0 = tilt
-      const goal = wants(), was = crateWay(s).x
+      const was0 = since; since += dt; s0 = s; open0 = open; drive0 = drive; swing0 = swing; tilt0 = tilt; lamplit0 = lamplit; glow0 = glow; swell0 = swell; shaft0 = shaft; steady0 = steady; rise0 = rise; him0 = him; push0 = push
+      const goal = stage === 'lift' || stage === 'roll' || stage === 'offer', was = crateWay(s).x, share = stage === 'roll' ? clamp(since / long) : 0
       // Fast enough for the stage it is in, and faster when rules is already further.
       if (goal) s = Math.min(1, s + dt / (stage === 'lift' ? Math.max(0.8, long * 0.94) : 0.5))
-      else if (open < 0.02) s = Math.max(0, s - dt / (stage === 'move' ? 1.2 : Math.max(0.8, long * 0.9)))
-      const lift = s === 1 && (stage === 'roll' || stage === 'offer') ? 1 : 0
-      open = lift ? Math.min(1, open + dt / 0.75) : Math.max(0, open - dt / 0.4)
-      // The machine drives off only when the hook is empty.
-      if (next && s === 0) {
-        const pace = dt / Math.max(0.6, (Math.max(long, 2) - 1.2) / 2)
-        if (!handed) { drive = Math.min(1, drive + pace); if (drive === 1) { settle(next); handed = true; drive0 = 1 } } else { drive = Math.max(0, drive - pace); if (drive === 0) { next = null; handed = false; if (stage === 'move') stage = 'idle' } }
+      else if (open < 0.02) {
+        // The net is hung on under water and hauled up when the crane moves. Without a move the empty hook comes up a little later.
+        const wait = bad && stage === 'sunk' && since < long + 0.5 ? CRANE.dip : 0, pace = netted && s <= CRANE.dip ? CRANE.dip / Math.max(0.5, long * CRANE.haul) : 1 / (stage === 'move' ? 1.2 : Math.max(0.8, long * 0.9))
+        s = Math.max(Math.min(s, wait), s - dt * pace)
       }
+      // The jacks lever the lid up a hand's breadth. There it stays while something knocks, and only then does it go over.
+      const lift = s === 1 && (stage === 'roll' || stage === 'offer'), held = stage === 'roll' && share < TEASE.over
+      open = lift ? held ? Math.max(open, Math.min(CRANE.lever, open + dt / 1.1)) : Math.min(1, open + dt / 0.75) : Math.max(0, open - dt / 0.4)
+      if (held && lift) for (let i = 0; i < TEASE.knocks.length; i++) if (was0 < TEASE.knocks[i] * long && since >= TEASE.knocks[i] * long) { shed('grit', 7, CRANE.cradle.x + (i - 1) * 0.3, CRANE.cradle.y + C.h, C.d / 2, 0.5, 0.5, 0.12); shed('drop', 4, CRANE.cradle.x, CRANE.cradle.y + C.h * 0.6, C.d / 2 + 0.03, 0.2, 0.7, 0.2) }
+      // The machine drives off when the hook is up, empty or with the net.
+      if (next && s === 0) {
+        const pace = dt / Math.max(0.5, Math.max(long, 2) * (handed ? CRANE.enter : CRANE.leave))
+        if (!handed) { drive = Math.min(1, drive + pace); if (drive === 1) { settle(next); handed = true; drive0 = 1; netted = false; push = push0 = pushV = 0 } } else { drive = Math.max(0, drive - pace); if (drive === 0) { next = null; handed = false; if (stage === 'move') stage = 'idle' } }
+      }
+      net.visible = netted && s <= CRANE.dip && open === 0
       // What hangs swings: a damped pendulum that the trolley drags about.
-      const x = s > 0 ? crateWay(s).x : railX(drive, here), speed = (x - (s > 0 ? was : railX(drive0, here))) / dt, push = clamp((speed - vx) / dt, -9, 9); vx = speed
+      const x = s > 0 ? crateWay(s).x : railX(drive, here), speed = (x - (s > 0 ? was : railX(drive0, here))) / dt, shove = clamp((speed - vx) / dt, -9, 9); vx = speed
       const L = Math.max(0.5, here.rail - 0.7 - hookWay(s, CRANE.rest) - H)
       // It hangs still on the cradle, and in the hatch, whose sides guide it.
       const calm = Math.max(smooth(s, 0.93, 1), s > 0 ? 1 - smooth(crateWay(s).y, 0.1, 0.8) : 0)
-      turn += (-(9.8 / L) * swing - push / L * 0.2 - turn * (0.7 + calm * 14)) * dt; swing = clamp((swing + turn * dt) * (1 - calm * 0.2), -0.2, 0.2)
+      turn += (-(9.8 / L) * swing - shove / L * 0.2 - turn * (0.7 + calm * 14)) * dt; swing = clamp((swing + turn * dt) * (1 - calm * 0.2), -0.2, 0.2)
       tiltV += (-(9.8 / L) * tilt + jitter(ctx.now * 7) * (s > 0 && s < 0.95 ? 0.5 : 0.06) - tiltV * (0.6 + calm * 14)) * dt; tilt = clamp((tilt + tiltV * dt) * (1 - calm * 0.2), -0.12, 0.12)
-      // The one that stays, and the ones before it.
-      if (stage === 'roll' && !bad && prize && open > 0.25) {
-        const k = clamp(since / long), n = order.length; let tick = 0; for (let t = 0, d = 0.07; t < Math.max(0, since); t += d, d *= 1.085) tick++
-        appear(k > 0.9 || n < 2 ? prize : order[(tick * 5 + Math.floor(tick / n)) % n])
-      } else if (stage === 'offer') appear(prize)
-      else if (stage === 'taken' || (open === 0 && stage !== 'roll')) appear(null)
-      else if (stage === 'roll' && bad) appear(null)
-      one.visible = (bad && open > 0.2 && (stage === 'roll' || stage === 'sunk' || stage === 'move')) || (one.visible && open > 0)
-      // Water runs off it.
-      const out = crateWay(s).y, wet0 = wet; wet = s > 0 && out > -0.4 ? Math.max(wet, 1) : wet; wet = Math.max(0, wet - dt * (s === 0 ? 1 : 0.16))
+      // The curtain gives way to what drives through it, and falls back.
+      near = clamp(1 - Math.abs(x - here.ends[0]) / 0.75); pushV += ((near * (handed ? 0.9 : -1) - push) * 90 - pushV * 7) * dt; push += pushV * dt
+      // A few finds come up and sink back, each slower than the one before. Then the one that stays.
+      const last = goal && prize !== null && open > 0.5 && (stage === 'offer' || share >= TEASE.last)
+      if (last) appear(prize)
+      else if (stage === 'roll' && !bad && open > 0.5) { const { i } = parade(share), n = order.length; let at = order.indexOf(prize!) + (i + 1) * 2 + 1; if (order[at % n] === prize) at++; appear(i < 0 || n < 2 ? null : order[at % n]) }
+      else if (stage === 'offer') appear(prize)
+      else appear(null)
+      rise = last ? Math.min(1, rise + dt / 0.65) : 0
+      one.visible = (bad && open > 0.45 && (stage === 'roll' || stage === 'sunk' || stage === 'move')) || (one.visible && open > 0.12 && s === 1)
+      // Light. What is worth more gets more of it. When something drowned is in there it sinks away as soon as the lid is over.
+      const ending = stage === 'offer' ? 1 - 0.75 * smooth(since, long * 0.6, long) : 1
+      const wish = !lift ? 0 : held ? CRANE.lever * smooth(share, 0, TEASE.over) : bad ? 0 : last && worth === 'great' ? 1.3 * ending : last && worth === 'poor' ? 0.4 * ending : 0.8 * ending
+      glow = lamplit > 0 ? 0 : to(glow, wish, dt / CRANE.fade)
+      lamplit = to(lamplit, glow > 0 || (goal && !(bad && open > 0.45) && s > 0.84) ? 0 : 1, dt / CRANE.fade)
+      shaft = to(shaft, last && worth !== 'poor' ? (worth === 'great' ? 1 : 0.22) * ending : 0, dt / CRANE.fade / 1.5)
+      swell = to(swell, stage === 'lift' && s > 0.05 && crateWay(s).y + C.h < 0 ? 1 : 0, dt / CRANE.fade)
+      him = to(him, one.visible && s === 1 && open > 0.4 ? 1 : 0, dt / 0.5)
+      steady = to(steady, stage === 'idle' ? 0 : 1, dt / 0.6)
+      // Water runs off it, and off the net. Rust trickles from the hangers of the rail while it works.
+      const out = crateWay(s).y, wet0 = wet; wet = s > 0 && out > -0.4 ? Math.max(wet, 1) : net.visible ? 1 : wet; wet = Math.max(0, wet - dt * (s === 0 ? 1 : 0.16))
       if (s > CRANE.dip * 0.6 && s < 0.55 && s !== s0) stir = 1; else stir *= Math.exp(-0.9 * dt)
       drip += dt * wet * 26
-      while (drip > 1) { drip--; if (s > 0 && out > 0) { load.localToWorld(v.set(jitter(ctx.now * 91) * C.w * 0.5, 0, jitter(ctx.now * 57) * C.d * 0.5)); bits.burst('drop', 1, v, down, 0.1, here.spot.position.y, 0.02) } }
-      if (s0 < CRANE.dip * 0.7 && s >= CRANE.dip * 0.7) { root.localToWorld(v.set(hatch.x, 0.05, 0)); bits.burst('drop', 7, v, w.set(0, 1.3, 0), 0.5, here.spot.position.y, 0.08) }
-      if (wet0 < 0.5 && wet > 0.5) { root.localToWorld(v.set(hatch.x, 0.05, 0)); bits.burst('drop', 24, v, w.set(0, 1.6, 0), 0.8, here.spot.position.y, 0.4) }
+      while (drip > 1) { drip--; if (s > 0 && out > 0) { load.localToWorld(v.set(jitter(ctx.now * 91) * C.w * 0.5, 0, jitter(ctx.now * 57) * C.d * 0.5)); bits.burst('drop', 1, v, down, 0.1, here.spot.position.y, 0.02) } else if (net.visible) shed('drop', 2, x, net.position.y - NET.long * 0.9, 0, -0.3, 0.12, 0.16) }
+      if ((stage === 'lift' && s < 0.8) || (drive > 0 && drive < 1)) { grit += dt * 22; while (grit > 1) { grit--; const span = here.ends[1] - here.ends[0], one = Math.floor(noise(ctx.now * 37) * span / 1.6); shed('grit', 1, here.ends[0] + 0.5 + one * 1.6, here.rail + 0.02, 0, -0.1, 0.12, 0.07) } }
+      if (s0 < CRANE.dip * 0.7 && s >= CRANE.dip * 0.7) shed('drop', 7, hatch.x, 0.05, 0, 1.3, 0.5, 0.08)
+      if (wet0 < 0.5 && wet > 0.5) shed('drop', 24, hatch.x, 0.05, 0, 1.6, 0.8, 0.4)
+      // A great find throws the water off as it comes up.
+      if (worth === 'great' && rise0 < 0.1 && rise >= 0.1) shed('drop', 26, CRANE.cradle.x, CRANE.cradle.y + C.h, 0, 2.6, 0.7, 0.3)
     },
     frame(t) {
       const a = clamp(1 - (ctx.now - t) * 60), k = mix(s0, s, a), o = mix(open0, open, a), d = mix(drive0, drive, a), th = mix(swing0, swing, a), tz = mix(tilt0, tilt, a), way = crateWay(k)
-      const x = k > 0 ? way.x : railX(d, here), top = here.rail - 0.68, rest = smooth(k, 0.93, 1), loaded = k > CRANE.dip
+      const x = k > 0 ? way.x : railX(d, here), top = here.rail - 0.68, rest = smooth(k, 0.93, 1), loaded = k > CRANE.dip, now = since + (a - 1) / 60
       machine.position.set(x, here.rail, 0)
-      const hookY = hookWay(k, mix(CRANE.rest, top - 0.4, smooth(d, 0, 0.12))), L = top - hookY, hx = x + Math.sin(th) * L, hz = Math.sin(tz) * L, hy = top - L * Math.cos(th) * Math.cos(tz)
-      load.visible = loaded; load.position.set(mix(hx, way.x, rest), hy - C.h - S - 0.04, mix(hz, 0, rest)); load.rotation.set(-tz * 1.2, 0, th * 1.15)
+      const high = net.visible ? top - CRANE.carry : mix(CRANE.rest, top - 0.4, smooth(d, 0, 0.12))
+      const hookY = hookWay(k, high), L = top - hookY, hx = x + Math.sin(th) * L, hz = Math.sin(tz) * L, hy = top - L * Math.cos(th) * Math.cos(tz)
+      // Whatever knocks in the crate shakes all of it.
+      const jolt = stage === 'roll' ? knock(now, long) * rest : 0
+      load.visible = loaded; load.position.set(mix(hx, way.x, rest) + jolt * 0.006, hy - C.h - S - 0.04, mix(hz, 0, rest)); load.rotation.set(-tz * 1.2, jolt * 0.012, th * 1.15 + jolt * 0.01)
       hookMesh.position.set(hx, hy, hz); hookMesh.rotation.set(-tz, 0, th)
+      if (net.visible) { net.position.set(hx, hy - 0.035, hz); net.rotation.set(-tz * 1.5, Math.sin(t * 0.9) * 0.5, th * 1.6) }
       // Links from the hoist to the hook, bowed a little by their own weight when the load turns back.
       const n = Math.min(MOST, Math.max(2, Math.ceil((L - H) / PITCH))), bow = -turn * 0.05 * L
       for (let i = 0; i < n; i++) { const u = Math.min(1, i * PITCH / Math.max(0.01, L - H)); v.set(mix(x, hx, u) + Math.sin(u * Math.PI) * bow, mix(top, hy + H, u), mix(0, hz, u)); m.compose(v, q.setFromEuler(e.set(-tz, (i % 2 ? Math.PI / 2 : 0) + u * 0.5, th)), ones); chain.setMatrixAt(i, m) }
       chain.count = n; chain.instanceMatrix.needsUpdate = true
-      const ang = flap(k)
+      const ang = flap(k), bent = mix(push0, push, a)
       flaps[0].rotation.z = ang; flaps[1].rotation.z = -ang; water.visible = ang > 0
+      for (let i = 0; i < 7; i++) here.strips[i].rotation.z = jitter(i) * 0.03 + bent * (0.8 + noise(i * 3) * 0.4)
       // First it is levered up a hand's breadth, then it goes over.
-      lid.rotation.x = -(0.16 * smooth(o, 0, 0.35) + (o > 0 && o < 0.4 ? Math.sin(o * 70) * 0.012 : 0) + 1.75 * smooth(o, 0.4, 1))
+      lid.rotation.x = -(0.16 * smooth(o, 0, CRANE.lever) + 1.75 * smooth(o, 0.4, 1)) - jolt * 0.045
       // The jacks come up as the crate settles, follow the lid while it is levered, and sink away when it goes over.
-      jack.position.y = -JACK.down * (1 - smooth(k, 0.94, 1) * (1 - smooth(o, 0.4, 0.75))) + Math.sin(0.16 * smooth(o, 0, 0.35)) * C.d * (o < 0.4 ? 1 : 0.9)
-      const left = stage === 'offer' ? clamp((since - long * 0.45) / (long * 0.55)) : 0, up = smooth(o, 0.5, 1)
-      holder.position.set(0, mix(C.h * 0.4, C.h + 0.24, up) - left * 0.34 + Math.sin(t * 1.7) * 0.012, 0.02); holder.rotation.set(0.18, stage === 'offer' ? Math.sin(t * 0.8) * 0.5 : t * 2.6 % 6.283, 0)
-      if (one.visible) { const r = smooth(since, 0.2, 0.9); one.position.y = C.h * mix(0.1, 0.62, up * r); one.rotation.z = Math.sin(t * 1.9) * 0.03; one.rotation.x = Math.sin(t * 23) * 0.012 * r }
+      jack.position.y = -JACK.down * (1 - smooth(k, 0.94, 1) * (1 - smooth(o, 0.4, 0.75))) + Math.sin(0.16 * smooth(o, 0, CRANE.lever)) * C.d * (o < 0.4 ? 1 : 0.9)
+      // Great finds rise high out of the crate and turn, poor ones hang low and askew.
+      const left = stage === 'offer' ? clamp((now - long * 0.6) / (long * 0.4)) : 0, up = smooth(mix(rise0, rise, a)), show = parade(stage === 'roll' ? clamp(now / long) : 0), hop = Math.sin(show.u * Math.PI)
+      if (up > 0) {
+        const poor = worth === 'poor' ? 1 : 0, great = worth === 'great' ? 1 : 0, sway = Math.sin(t * (great ? 0.95 : 0.8)) * (great ? 1.05 : poor ? 0.12 : 0.5) * (1 - left)
+        holder.position.set(0, mix(C.h * 0.35, C.h + (great ? 0.45 : poor ? 0.12 : 0.26), up) - left * (great ? 0.5 : 0.32) + Math.sin(t * 1.7) * 0.012, 0.02); holder.rotation.set(0.18, mix(great ? -2.2 : 0, sway, up), poor * -0.3)
+      } else { holder.position.set(0, mix(C.h * 0.3, C.h + 0.2, hop), 0.02); holder.rotation.set(0.18, (show.i % 2 ? 0.45 : -0.45) * (1 - show.u * 1.6), (show.i % 2 ? 0.14 : -0.14) * hop) }
+      weed.visible = up > 0 && worth === 'poor' && face !== null
+      if (one.visible) {
+        sitUp(one, C.h, stage === 'roll' ? clamp((now / long - 0.46) / 0.46) * smooth(o, 0.5, 1) : smooth(o, 0.6, 1)); one.rotation.x += Math.sin(t * 23) * 0.012 * smooth(o, 0.8, 1)
+      }
+      const dome = mix(swell0, swell, a)
       if (stir > 0.003 || water.visible) {
         const P = seaPos.array as Float32Array, N = seaNor.array as Float32Array
-        for (let i = 0; i < P.length; i += 3) { const px = P[i], pz = P[i + 2], r = Math.hypot(px, pz) + 0.05, c = Math.cos(r * 17 - t * 9) * 17 * 0.006 * stir, c2 = Math.cos(px * 9 + t * 1.4) * 0.03, c3 = Math.cos(pz * 11 - t * 1.1) * 0.03; P[i + 1] = Math.sin(r * 17 - t * 9) * 0.006 * stir; const nx = -(c * px / r + c2), nz = -(c * pz / r + c3), l = Math.hypot(nx, 1, nz); N[i] = nx / l; N[i + 1] = 1 / l; N[i + 2] = nz / l }
+        for (let i = 0; i < P.length; i += 3) { const px = P[i], pz = P[i + 2], r = Math.hypot(px, pz) + 0.05, round = Math.exp(-r * r * 9), bulge = dome * 0.1 * round, c = Math.cos(r * 17 - t * 9) * 17 * 0.006 * stir - dome * 1.8 * r * round, c2 = Math.cos(px * 9 + t * 1.4) * 0.03, c3 = Math.cos(pz * 11 - t * 1.1) * 0.03; P[i + 1] = Math.sin(r * 17 - t * 9) * 0.006 * stir + bulge; const nx = -(c * px / r + c2), nz = -(c * pz / r + c3), l = Math.hypot(nx, 1, nz); N[i] = nx / l; N[i + 1] = 1 / l; N[i + 2] = nz / l }
         seaPos.needsUpdate = seaNor.needsUpdate = true
       }
-      const beat = 0.55 + 0.45 * Math.sin(t * 3.4), seen = d < 0.97 ? 1 : 0
-      machine.visible = seen > 0; chain.visible = hookMesh.visible = seen > 0
-      ;(halo.material as THREE.SpriteMaterial).opacity = 0.28 + beat * 0.32; halo.scale.setScalar(0.8 + beat * 0.5)
-      if (o > 0.05) { light.position.set(way.x - (bad ? 0.35 : 0), way.y + C.h + (bad ? 0.75 : 0.55), bad ? 0.8 : 0.25); light.color.set(bad ? 0xbfd8cc : 0xffd9a0); light.intensity = 5 * o * (bad ? 0.8 : 1) } else { light.position.set(x - 0.44, here.rail - 0.6, 0.1); light.color.set(0xff9a3c); light.intensity = 3.2 * beat * seen }
+      seaMat.emissiveIntensity = dome
+      // While it waits the lamp breathes, so that one finds it. At work it burns steadily and its beam stands in the air.
+      const calm = mix(steady0, steady, a), beat = mix(0.55 + 0.45 * Math.sin(t * 3.4), 1, calm), seen = d < 0.97 ? 1 : 0, lit = mix(lamplit0, lamplit, a), warm = mix(glow0, glow, a), P = beams.power
+      machine.visible = seen > 0; chain.visible = hookMesh.visible = seen > 0; if (!seen) net.visible = false
+      ;(halo.material as THREE.SpriteMaterial).opacity = (0.28 + beat * 0.32) * mix(0.4, 1, lit); halo.scale.setScalar(0.8 + beat * 0.5)
+      if (warm > 0) {
+        const over = smooth(o, 0.4, 0.9); light.position.set(way.x, way.y + mix(C.h * 0.7, C.h + 0.7, over), mix(0, 0.72, over)); light.color.set(worth === 'great' && up > 0 ? 0xffc46a : worth === 'poor' && up > 0 ? 0xc9c2a4 : 0xffd9a0); light.intensity = 6 * warm
+      // Its beam falls on whoever sits up in the crate, and more of it than lamps give, or nobody would see who it is.
+      } else { const h = smooth(mix(him0, him, a)); light.position.set(mix(x - 0.44, way.x - 0.35, h), mix(here.rail - 0.6, CRANE.cradle.y + C.h + 0.85, h), mix(0.1, 0.7, h)); light.color.set(0xff9a3c).lerp(pale, h); light.intensity = mix(3.2 * beat + calm, 8, h) * lit * seen }
+      P[BEAM.lamp] = mix(0.19, 0.06, mix(him0, him, a)) * calm * lit * seen; beams.at(BEAM.lamp).set(x - 0.44, here.rail - 0.42, 0)
+      P[BEAM.seep] = 1.5 * warm * smooth(o, 0.02, 0.25) * (1 - smooth(o, 0.4, 0.75)); beams.at(BEAM.seep).copy(load.position); beams.at(BEAM.shaft).copy(load.position)
+      P[BEAM.shaft] = 0.4 * mix(shaft0, shaft, a); beams.tint(BEAM.shaft).set(worth === 'great' ? 0xffb347 : 0xffd9a0)
+      P[BEAM.sea] = 0.07 * dome; beams.frame(t)
     },
   }
 }
-const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), ones = new THREE.Vector3(1, 1, 1)
+const pale = new THREE.Color(0xe4d8b8), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), ones = new THREE.Vector3(1, 1, 1)
 let soft: THREE.Texture | null = null
 /** A soft round spot, for halos. */
 export function spot(): THREE.Texture {

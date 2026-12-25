@@ -1,15 +1,16 @@
-// Splinters, flakes of frost and drops of sea water: one pool, one draw call.
+// Splinters, flakes of frost, drops of sea water and grit off old steel: one pool, one draw call.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { jitter, noise } from './build.ts'
 import { THROUGH } from './materials.ts'
 
 const MOST = 220
-export type Bit = 'splinter' | 'frost' | 'drop'
+export type Bit = 'splinter' | 'frost' | 'drop' | 'grit'
 const LOOK: Record<Bit, { size: [number, number, number]; color: number; drag: number; bounce: number }> = {
   splinter: { size: [0.007, 0.05, 0.004], color: 0xb39a78, drag: 0.6, bounce: 0.25 },
   frost: { size: [0.016, 0.012, 0.014], color: 0xe8f4fa, drag: 0.8, bounce: 0.15 },
   drop: { size: [0.006, 0.02, 0.006], color: 0x9fc4c8, drag: 0.1, bounce: 0 },
+  grit: { size: [0.006, 0.005, 0.007], color: 0x8a5230, drag: 1.2, bounce: 0.1 },
 }
 export interface Bits {
   /** Throws n pieces from at, along dir and spread metres per second wide. floor is where they come to lie. */

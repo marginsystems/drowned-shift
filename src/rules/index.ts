@@ -6,7 +6,7 @@ import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
 import { beat, readBest, report } from './record.ts'
-import { CRANE, DIRECTOR, FIND, LEFT, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
+import { CRANE, DIRECTOR, FIND, LEFT, OVERHAUL, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
 import { createTale } from './tale.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
@@ -208,12 +208,14 @@ export function createRules(ctx: Ctx): Rules {
   const priceOf = (id: WeaponId) => ctx.weapons.stats[id]?.cost || PRICE.weapon[id] || PRICE.otherWeapon
   const ammoOf = (id: WeaponId) => ctx.weapons.stats[id]?.ammoCost || Math.round((priceOf(id) * PRICE.ammo) / 10) * 10
   const nameOf = (id: WeaponId) => ctx.weapons.stats[id]?.name ?? id
+  const slotOf = (id: WeaponId) => { for (const slot of ctx.weapons.slots) if (slot?.id === id) return slot; return null }
   /** Nothing left to fill up. */
   function full(id: WeaponId) {
-    const s = ctx.weapons.stats[id]
-    for (const slot of ctx.weapons.slots) if (s && slot?.id === id) return slot.mag >= s.mag && slot.reserve >= s.reserve
-    return false
+    const s = ctx.weapons.stats[id], slot = slotOf(id)
+    return !!s && !!slot && slot.mag >= s.mag && slot.reserve >= s.reserve
   }
+  /** What the next level of a gun that is owned costs, 0 when there is none or the weapons part cannot do it. */
+  const workOn = (id: WeaponId) => ctx.weapons.overhaul ? OVERHAUL.price[slotOf(id)?.level ?? 0] ?? 0 : 0
   function usable(t: Thing) {
     if (t.kind === 'board') return (boards.get(t.spot.id) ?? MAX_BOARDS) < MAX_BOARDS
     if (t.kind === 'door') return !openDoors.has(t.spot.id)
@@ -225,11 +227,11 @@ export function createRules(ctx: Ctx): Rules {
   /** A new object only when something has changed: this runs in every step. */
   function setPrompt(t: Thing, kind: Prompt['kind'], cost: number, can: boolean, hold: number) {
     const p = rules.prompt, { id } = t.spot
-    if (p && p.kind === kind && p.id === id && p.cost === cost && p.can === can) return
+    if (p && p.kind === kind && p.id === id && p.cost === cost && p.can === can && p.hold === hold) return
     rules.prompt = { kind, id, label: labelOf(kind, t.spot), cost, can, hold }
   }
   function labelOf(kind: Prompt['kind'], spot: Spot) {
-    if (kind === 'weapon') return `Sign out the ${nameOf((spot as WeaponSpot).weapon)}`
+    if (kind === 'weapon') { const { weapon } = spot as WeaponSpot; return ctx.weapons.has(weapon) ? `Overhaul the ${nameOf(weapon)} to hit harder` : `Sign out the ${nameOf(weapon)}` }
     if (kind === 'ammo') return `Take rounds for the ${nameOf((spot as WeaponSpot).weapon)}`
     if (kind === 'perk') return `Open a tin of ${TIN.name[(spot as PerkSpot).perk]}`
     if (kind === 'take') return `Take the ${nameOf(crane.weapon!)}`
@@ -248,8 +250,11 @@ export function createRules(ctx: Ctx): Rules {
       else if (crane.stage !== 'idle') setPrompt(t, 'crate', 0, false, 0)
       else setPrompt(t, 'crate', CRANE.price, rules.scrip >= CRANE.price && crane.stocked(), 0)
     } else {
-      const { weapon } = t.spot as WeaponSpot, owned = ctx.weapons.has(weapon), cost = owned ? ammoOf(weapon) : priceOf(weapon)
-      setPrompt(t, owned ? 'ammo' : 'weapon', cost, rules.scrip >= cost && !(owned && full(weapon)), 0)
+      const { weapon } = t.spot as WeaponSpot, owned = ctx.weapons.has(weapon), filled = owned && full(weapon), work = filled ? workOn(weapon) : 0
+      // Held and not pressed: a second press for rounds must not spend thousands.
+      if (work) { setPrompt(t, 'weapon', work, rules.scrip >= work, USE.hold.overhaul); return }
+      const cost = owned ? ammoOf(weapon) : priceOf(weapon)
+      setPrompt(t, owned ? 'ammo' : 'weapon', cost, rules.scrip >= cost && !filled, 0)
     }
   }
 
@@ -297,8 +302,14 @@ export function createRules(ctx: Ctx): Rules {
       crane.start()
     } else {
       const { weapon } = t.spot as WeaponSpot
-      if (p.kind === 'ammo') ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
-      ctx.bus.emit('buy', { kind: p.kind === 'ammo' ? 'ammo' : 'weapon', id: weapon, cost: p.cost, at })
+      if (p.kind === 'weapon' && ctx.weapons.has(weapon)) {
+        const level = (slotOf(weapon)!.level ?? 0) + 1
+        ctx.weapons.overhaul!(weapon, OVERHAUL.damage[level - 1]!)
+        ctx.bus.emit('buy', { kind: 'weapon', id: weapon, cost: p.cost, at, level })
+      } else {
+        if (p.kind === 'ammo') ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
+        ctx.bus.emit('buy', { kind: p.kind === 'ammo' ? 'ammo' : 'weapon', id: weapon, cost: p.cost, at })
+      }
     }
     // What it says now is already another thing: the next press must not read the old one.
     if (usable(t)) describe(t); else { target = null; rules.prompt = null }

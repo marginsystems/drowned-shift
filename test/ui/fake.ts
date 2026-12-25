@@ -5,7 +5,7 @@ import { createBus } from '../../src/core/bus.ts'
 
 export const at = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 export function fake() {
-  const rules = { tide: 0, phase: 'slack' as 'slack' | 'rising', left: 0, scrip: 500, kills: 0, headshots: 0, perks: new Set<PerkId>(), buffs: new Map<PickupId, number>(), prompt: null as Prompt | null, progress: 0, special: null as SpecialTide | null }
+  const rules = { tide: 0, phase: 'slack' as 'slack' | 'rising', left: 0, scrip: 500, kills: 0, headshots: 0, perks: new Set<PerkId>(), boards: new Map<string, number>([['w1', 6], ['w2', 6]]), buffs: new Map<PickupId, number>(), prompt: null as Prompt | null, progress: 0, special: null as SpecialTide | null }
   const player = { position: at(), yaw: 0, health: 100, maxHealth: 100 }
   const weapons = { stats: { sidearm: { id: 'sidearm', name: 'Sidearm', mag: 9 }, pump: { id: 'pump', name: 'Pump', mag: 6 }, harpoon: { id: 'harpoon', name: 'Harpoon', mag: 1 } }, slots: [{ id: 'sidearm', mag: 9, reserve: 72 }, null] as (null | { id: string; mag: number; reserve: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0 }
   const zombies = { alive: 0, list: [] as { id: number; position: THREE.Vector3; state: string }[] }, input = { device: 'mouse' }

@@ -49,7 +49,7 @@ const todo = Object.entries(shots).filter(([name]) => !only.length || only.some(
 async function work() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.on('pageerror', e => { bad++; console.log('error', e.message) }); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' && /stations|THREE/.test(m.text())) { bad++; console.log(m.type(), m.text()) } })
-  await page.goto(`http://localhost:5231/dev/stations.html?still${process.env.DARK ? '&dark' : ''}`); await page.waitForSelector('body[data-ready]', { timeout: 20000 })
+  await page.goto(`${server.resolvedUrls.local[0]}dev/stations.html?still${process.env.DARK ? '&dark' : ''}`); await page.waitForSelector('body[data-ready]', { timeout: 20000 })
   for (let next; (next = todo.shift());) {
     const [name, [cam, act]] = next
     const info = await page.evaluate(([cam, act]) => { const s = window.stations; s.buttons.reset(); s.at(...cam); s.play(0.1); (0, eval)(`(${act})`)(s); s.draw(); return s.renderer.info.render }, [cam, act.toString()])

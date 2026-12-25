@@ -73,7 +73,8 @@ export function createModel(ctx: Ctx) {
     if (hud.markAge < 0.05 && RANK[hud.mark] > RANK[kind]) return
     hud.mark = kind; hud.markAge = 0
   }
-  function news(head: string, more: string) { hud.news = head; hud.newsMore = more; hud.newsAge = 0 }
+  /** A headline. It stands for NEWS_LIFE, or for so many seconds. */
+  function news(head: string, more: string, seconds = NEWS_LIFE) { hud.news = head; hud.newsMore = more; hud.newsAge = NEWS_LIFE - seconds }
   function gain(amount: number) {
     if (!amount) return
     for (const g of gains) if (g.age < TOGETHER && Math.sign(g.amount) === Math.sign(amount)) { g.amount += amount; return }
@@ -156,7 +157,7 @@ export function createModel(ctx: Ctx) {
   }
 
   return {
-    hud, arcs, gains, rows: rows as readonly Row[], update, clear,
+    hud, arcs, gains, rows: rows as readonly Row[], update, clear, news,
     /** Goes up when the card or the result has changed, so that the view need not compare rows. */
     get version() { return version },
     /** The numbers of the run that just ended. Without the event they come from rules, which still has them. */
