@@ -49,6 +49,10 @@ vec2 hurt() {
 // Light creeps round wet flesh, and a little round soaked cloth. Only the diffuse part: what shines keeps its edge.
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );'
 const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor);')
+// Between corners whose normals are opposite, as on thin cloth, the normal runs through 0, and 0 normalized is not a number. The mirror of
+// the wet floor spreads one such pixel over a whole patch. There it takes the direction to the eye.
+export const PLAIN = 'normalize( vNormal )'
+const SURE = THREE.ShaderChunk.normal_fragment_begin.replace(PLAIN, '( dot( vNormal, vNormal ) > 1e-8 ? normalize( vNormal ) : normalize( vViewPosition ) )')
 /** From `far` on the eyes only glint; at `near` that much of the glint is left, and one sees the eye itself. In metres. */
 export const EYE = { near: 0.6, far: 4, low: 0.06 }
 export const eyeFade = (d: number) => { const t = Math.min(1, Math.max(0, (d - EYE.near) / (EYE.far - EYE.near))); return EYE.low + (1 - EYE.low) * t * t * (3 - 2 * t) }
@@ -74,7 +78,7 @@ export class View {
       this.meshes.push([]); this.inst.push([]); const mat = levels[0].material; this.mats.push(mat)
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, true)
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat creep = 0.15;\n' + NOISE + HURT).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat creep = 0.15;\n' + NOISE + HURT).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             #ifdef USE_ROUGHNESSMAP
@@ -88,7 +92,8 @@ export class View {
             // Under the cloud there is still an iris, and a pupil that has shrunk to a point: a circle where the ball of the eye faces forward.
             float iris = 0.0, pupil = 0.0;
             if (eye > 0.05) {
-              float ahead = normalize(vFace).z; iris = eye * smoothstep(0.80, 0.86, ahead); pupil = eye * smoothstep(0.965, 0.98, ahead);
+              // In the space of the bind pose. Without a length it is 0: no iris there, and no dot of a pupil.
+              float ahead = vFace.z / max(length(vFace), 1e-4); iris = eye * smoothstep(0.80, 0.86, ahead); pupil = eye * smoothstep(0.965, 0.98, ahead);
               diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.34, 0.20, 0.15), vec3(0.62, 0.58, 0.50), smoothstep(0.35, 0.85, ahead)) * (0.75 + 0.5 * lump(vBind * 900.0)), eye);
               diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92);
             }
