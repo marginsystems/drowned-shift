@@ -2,15 +2,16 @@
 // sixtieth of a second of it (every thirtieth where nothing is faster) and counts, as WCAG 2.3.1 says: a flash is a pair of opposing changes of 0.1 or more in relative
 // luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
-//   node tools/flashes.mjs [--only storm,power,stutter,blast,smg,...] [--at slip,...] [--fewer] [--size 256x160] [--dist dir] [--json file]
-// --fewer switches the setting for fewer flashes on. Exit code 1 when something is over the limit.
+//   node tools/flashes.mjs [--only storm,power,stutter,blast,smg,...] [--at slip,...] [--fewer] [--shake 1] [--size 256x160] [--dist dir] [--json file]
+// --fewer switches the setting for fewer flashes on, --shake is the one for camera shake: with 0 the view stands still when a gun goes off, and
+// what is left is light. Bright edges that jump with the view count too. Exit code 1 when something is over the limit.
 // It does not look for saturated red, and not at what the interface draws over the picture.
 import { writeFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
-const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), only = arg('only')?.split(','), where = arg('at')?.split(',')
+const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), shake = Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
 const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump'], SCENES = ['storm', 'power', 'stutter', 'blast', ...GUNS].filter(s => !only || only.includes(s))
 /** Where the player stands: the four rooms, and in front of the ways to the sea, where the storm is brightest. */
 const PLACES = Object.entries({ hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], boiler: [10, 7, 2.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
@@ -56,7 +57,7 @@ const visit = async ([place, at]) => {
 }
 async function look(page, place, at) {
   watch(page, bad); page.setDefaultTimeout(300000)
-  await page.addInitScript(fewer => localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', fewerFlashes: fewer })), fewer)
+  await page.addInitScript(o => localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', ...o })), { fewerFlashes: fewer, shake })
   await page.goto(server.resolvedUrls.local[0] + '?check'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 300000, polling: 100 })
   await page.evaluate(([at, counter, fewer]) => {
     const s = __shift, c = s.ctx, moon = c.scene.getObjectByName('lamps').children.find(l => l.isDirectionalLight), spots = c.scene.getObjectByName('lamps').children.filter(l => l.isSpotLight)
@@ -70,12 +71,13 @@ async function look(page, place, at) {
     /** Runs to a moment and back, since the same seed and the same steps always play the same. */
     const until = (tide, found, most, before = 0.1) => { stand(); c.world.setTide(tide); s.run(1); s.draw(0) /* or the lamps near the eye are still those of the menu */; s.run(15); let n = 0; while (!found() && n++ < most * 60) s.run(1 / 60, 60); if (n > most * 60) return false; const t = c.now; stand(); c.world.setTide(tide); s.run(t - before, 20); return true }
     window.scene = name => {
+      window.begin = () => {}
       // From the dark to the flash itself, and not to one of its echoes: the first step of it is six times as bright as the moon, or a third brighter with the setting on.
       if (name === 'storm') { let dark = 1e9, was = 1e9; return until(1, () => { const l = moon.intensity, up = l > dark * (fewer ? 1.3 : 4) && was < dark * 1.3; dark = Math.min(dark, l); was = l; return up }, 240, fewer ? 0.8 : 0.1) ? fewer ? 80 : 40 : 0 }
       if (name === 'stutter') { let last = 0, turns = []; return until(1, () => { const l = spots.reduce((a, b) => b.intensity && b.position.distanceTo(c.player.position) < a.position.distanceTo(c.player.position) ? b : a).intensity; if (last && Math.abs(l - last) > last * 0.3) turns.push(c.now); last = l; turns = turns.filter(t => c.now - t < 1); return turns.length >= 4 }, 240, 1.1) ? 66 : 0 }
       stand(); s.run(1.5)
-      if (name === 'power') { c.bus.emit('tide:start', { tide: 1 }); return 104 }
-      if (name === 'blast') { const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), hit = c.world.ray(e, d, 5); e.addScaledVector(d, hit ? hit.distance - 0.4 : 5); e.y = 0.6; c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' }); return 45 }
+      if (name === 'power') { window.begin = () => c.bus.emit('tide:start', { tide: 1 }); return 104 }
+      if (name === 'blast') { const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), hit = c.world.ray(e, d, 5); e.addScaledVector(d, hit ? hit.distance - 0.4 : 5); e.y = 0.6; window.begin = () => c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' }); return 100 } // its light takes 1.1 s to go
       if (c.weapons.current !== name) c.weapons.give(name); s.run(1.5); return 72
     }
   }, [at, counter.toString(), fewer])
@@ -85,6 +87,7 @@ async function look(page, place, at) {
       const gun = !!s.ctx.weapons.stats[scene], slow = !gun && scene !== 'blast', count = window.counter(slow ? 30 : 60)
       if (!gun && scene !== 'power' && scene !== 'blast') s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
+      count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
       for (let i = 0; i < frames; i++) {
         if (gun) { if (i === 4 || !s.ctx.weapons.stats[scene].auto && i % 8 === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!s.ctx.weapons.stats[scene].auto) bot.held.delete('fire') }
         if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
@@ -104,7 +107,7 @@ async function look(page, place, at) {
 try { const next = [...PLACES]; await Promise.all([0, 1, 2].map(async () => { while (next.length) await visit(next.shift()) })) } finally { await server.close() }
 
 const pc = v => String(Math.round(v * 100)).padStart(4) + ' %'
-console.log(`${fewer ? 'fewer flashes, ' : ''}${width} by ${height}. In the worst second and the worst window of 10 degrees: how many flashes a quarter of it gets (3 at most), and how much of it gets one, and more than three`)
+console.log(`${fewer ? 'fewer flashes, ' : ''}${shake === 1 ? '' : `camera shake ${shake}, `}${width} by ${height}. In the worst second and the worst window of 10 degrees: how many flashes a quarter of it gets (3 at most), and how much of it gets one, and more than three`)
 for (const s of SCENES) for (const [p] of PLACES) { const r = rows.find(r => r.scene === s && r.place === p); if (r) console.log(r.missing ? `--   ${s.padEnd(9)}${p.padEnd(8)} did not happen` : `${r.fine ? 'ok ' : 'OVER'} ${s.padEnd(9)}${p.padEnd(8)}${String(r.flashes).padStart(2)}   one ${pc(r.one)}   more than three ${pc(r.over)}   light of the picture ${r.mean.map(m => m.toFixed(3)).join(' to ')}`) }
 if (arg('json')) writeFileSync(arg('json'), JSON.stringify(rows, null, 1))
 if (bad.length) console.log('errors:\n' + bad.slice(0, 5).join('\n'))
