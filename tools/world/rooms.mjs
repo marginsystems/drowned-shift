@@ -1,5 +1,5 @@
 // Takes the pictures of the rooms that everything shiny shows: public/world/rooms.webp and rooms-soft.webp. See src/world/rooms.ts.
-// node tools/world/rooms.mjs [--out public/world] [--face 1024] [--quality 0.8]   after every bake, and when VIEWS in layout.ts changes. A quarter of an hour without a graphics card.
+// node tools/world/rooms.mjs [--out public/world] [--face 1024] [--quality 0.8]   after every bake, and when VIEWS in layout.ts changes. Two minutes without a graphics card.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch } from '../browser.mjs'

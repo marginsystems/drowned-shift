@@ -18,6 +18,7 @@ Every file that was not written for this game, with where it came from. Each one
 | `public/world/sky.jpg` | Poly Haven: [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky) | Jarod Guest, Sergej Majboroda | CC0 | made into a storm at night: darker, colder, cut off under the horizon |
 | `public/world/signs.webp` | made here with `tools/world/signs.py`: the shoal and the man in it are drawn there from numbers, the rest is lettered in Stardos Stencil and IBM Plex Sans Condensed (rows above) | this project | MIT | |
 | the building in `public/world/cannery.bin` (everything but the twenty things of the `props-*.jpg` row), and the baked light in `light-*.webp` | made here with `tools/world/cannery.py`, `shift.py` (what lies on the tables), `coats.py` and `cloth.py` (the clothes, hung by a simulation) and `build.py` | this project | MIT | |
+| `public/world/rooms.webp`, `public/world/rooms-soft.webp` | made here with `tools/world/rooms.mjs`: pictures of this map, taken in this game, for what shines. What is in them is in the rows above. | this project | MIT | |
 | `public/weapons/*.glb` | Made for this game from code: shapes, textures and hands, by `tools/weapons/build.py` in Blender. No other source, no real gun or maker | Margin Systems | MIT | |
 
 The build on Open Web Arcade can also contain motion capture from Mixamo (Adobe), which is free to use inside a game but not to pass on as files. It is not in this repository. See [AGENTS.md](AGENTS.md).
