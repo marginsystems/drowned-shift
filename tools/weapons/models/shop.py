@@ -7,12 +7,15 @@
 A recipe such as gullscare.py takes the parts apart, puts them on the axes of the game (metres, the muzzle along -z, y up, the grip at the origin),
 wipes out every mark of the real maker, cuts our own emblem, wears the finish down and writes the file. The sheet keeps its layout, and all work
 on it is done at 4096 dots with the place in space of every dot at hand: so wear follows the edges, and an emblem has the size it has in millimetres."""
+import base64
+import io
 import json
 import math
 import os
 import struct
 import subprocess
 import tempfile
+from urllib.parse import unquote
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -64,12 +67,29 @@ class Mesh:
         return self
 
 
+def inside(path, g, thing):
+    """What a buffer or a picture of a .gltf holds: from a file beside it, from its own text, or from a piece of the buffer."""
+    if 'uri' not in thing:
+        v = g['bufferViews'][thing['bufferView']]
+        at = v.get('byteOffset', 0)
+        return inside(path, g, g['buffers'][v['buffer']])[at:at + v['byteLength']]
+    if thing['uri'].startswith('data:'):
+        return base64.b64decode(thing['uri'].split(',', 1)[1])
+    with open(os.path.join(os.path.dirname(path), unquote(thing['uri'])), 'rb') as f:
+        return f.read()
+
+
+def called(g, i):
+    """The name of a material. It need not have one, and a mesh need not have a material: that one is called ''."""
+    return '' if i is None else g['materials'][i].get('name', f'material {i}')
+
+
 def read(path, by='material'):
     """name of the material -> Mesh, in the space of the file. by='node': name of the node -> Mesh, for files that have their parts as nodes.
     Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
-    raw = open(os.path.join(os.path.dirname(path), g['buffers'][0]['uri']), 'rb').read()
+    raw = inside(path, g, g['buffers'][0])
 
     def data(i):
         a = g['accessors'][i]
@@ -97,7 +117,9 @@ def read(path, by='material'):
                 i_ = (data(p['indices']).ravel().astype(int) if 'indices' in p else np.arange(g['accessors'][a['POSITION']]['count'])).reshape(-1, 3)
                 pos, nor = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3], data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
-                mesh, name = Mesh(pos[i_], nor[i_], data(a['TEXCOORD_0'])[i_]), g['materials'][p['material']]['name'] if by == 'material' else n.get('name', str(i))
+                if np.linalg.det(m[:3, :3]) < 0:  # a mirrored part: its triangles would face inwards
+                    i_ = i_[:, ::-1]
+                mesh, name = Mesh(pos[i_], nor[i_], data(a['TEXCOORD_0'])[i_]), called(g, p.get('material')) if by == 'material' else n.get('name', str(i))
                 out[name] = Mesh.join(out[name], mesh) if name in out else mesh
         for c in n.get('children', ()):
             walk(c, m)
@@ -119,9 +141,9 @@ def skins(path):
     def one(t, colour):
         if t is None:
             return np.ones((8, 8, 3), np.float32) * np.array(colour, np.float32)
-        return picture(os.path.join(os.path.dirname(path), g['images'][g['textures'][t['index']]['source']]['uri']))
+        return picture(io.BytesIO(inside(path, g, g['images'][g['textures'][t['index']]['source']])))
     out = {}
-    for m in g['materials']:
+    for i, m in [*enumerate(g.get('materials', ())), (None, {})]:
         pbr = m.get('pbrMetallicRoughness', {})
         # A file may turn each picture down with a factor. Without a picture the factor is all there is.
         base = one(pbr.get('baseColorTexture'), (1, 1, 1))
@@ -143,7 +165,7 @@ def skins(path):
             orm = np.concatenate([red, zoom_to(orm, red.shape)[..., 1:]], 2)
         if shade is not None:
             orm[..., 0] = 1 + shade.get('strength', 1) * (orm[..., 0] - 1)
-        out[m['name']] = base, normal, orm
+        out[called(g, i)] = base, normal, orm
     return out
 
 
