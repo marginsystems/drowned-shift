@@ -13,4 +13,4 @@ want=$open; [ -d public/local ] && want=$real
 if [ ! -d dist ] || [ "$(hash)" != "$want" ]; then npm run build 2>&1 | grep -E 'built|rror'; fi
 [ "$(hash)" = "$want" ] || { echo "NOT STARTED: this build is $(hash) and not $want"; exit 2; }
 echo "$(git rev-parse --short=7 "$c"), build $want$([ -d public/local ] && echo ', with the private motion'), share $share, $(date -u +%H:%M) UTC"
-bash tools/release/flashes.sh "$OUT" 3 "$share" > "$OUT.log" 2>&1; echo "RESULT of share $share on $(git rev-parse --short=7 "$c"), $(date -u +%H:%M) UTC"; node tools/release/sum.mjs "$OUT" 2>/dev/null | tail -40
+bash tools/release/flashes.sh "$OUT" 3 "$share" > "$OUT.log" 2>&1; echo "RESULT of share $share on $(git rev-parse --short=7 "$c"), $(date -u +%H:%M) UTC"; node tools/release/sum.mjs "$OUT" 2>&1 | grep -viE "undici|trace-warn" | tail -60
