@@ -46,9 +46,11 @@ Every log ends with its exit code, and every one has to be 0.
 bash tools/release/flashes.sh /tmp/release/flashes 3 2/8
 ```
 
-That is the second of eight shares, with three browsers side by side. All shares take about equally long. With four cores and 16 GB take three, not more: a browser that dies with "Target crashed" ran out of memory. After a stop, start it again with the same folder and it goes on. `ONLY=70-` takes only the runs with that in their name.
+That is the second of eight shares, with three browsers side by side. All shares take about equally long. With four cores and 16 GB take three, not more: a browser that dies with "Target crashed" ran out of memory. That counts everything: with the played part beside it, four browsers in all. The menu can then take over two minutes, and the pilot needs more than `--wall 2400` for ten tides. A run with 0 scenes may only have got port 5060 or 5061, which Chromium refuses: delete its files and start again. In the lines that `flashes.sh` prints on the way, runs with the tool `many` always say 0 over. Only the block at the end counts. After a stop, start it again with the same folder and it goes on. `ONLY=70-` takes only the runs with that in their name.
 
 `places.json` holds the places where a gun was ever over the limit, `spots.json` the windows and rooms, `random.json` 1600 places a player can stand at.
+
+`LIST=near-walls.txt` takes only the runs where a wall pulls the gun in. `--shake 0.5`, `--shake 0` and `--light` on a single run tell whether it is the jolt of the view, the gun or the light.
 
 Passed when the last line says 0 over and 0 missing. The limit is more than three flashes in one second over a quarter of a window of ten degrees, for light and for saturated red (WCAG 2.3.1). `node tools/release/sum.mjs <folder>` shows the result at any time.
 
