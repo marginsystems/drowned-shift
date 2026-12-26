@@ -215,7 +215,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   }
   return {
     get mixer() { return mix }, get crowd() { return crowd }, get air() { return air }, bank,
-    async init() { if (page && !options.card) bank.start(); air?.look() },
+    async init() { if (page && !options.card) bank.start(undefined, ctx.assets.binary('sound/guns.bin')); air?.look() },
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)

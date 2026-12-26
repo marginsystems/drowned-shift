@@ -9,6 +9,7 @@ import { CUES } from '../src/sound/cues.ts'
 import { seeded } from '../src/sound/dsp.ts'
 import { createSound, type Desk } from '../src/sound/index.ts'
 import { average, loudest, truePeak } from '../src/sound/measure.ts'
+import { insert } from '../src/sound/tape.ts'
 
 const RPM: Record<string, number> = { sidearm: 320, pump: 70, carbine: 420, smg: 850, lever: 90, lmg: 640, harpoon: 45, flare: 50 }
 export const WEAPONS = Object.keys(RPM) as WeaponId[]
@@ -65,6 +66,7 @@ export const SCENES: Record<string, Scene> = {
 }
 
 // ---------------------------------------------------------------- through an offline card
+insert(await fetch('../sound/guns.bin').then(r => r.arrayBuffer()))
 const bank = new Bank()
 export interface Measured { peak: number; loudest: number; average: number; bad: number; click: number; voices: number; played: number; dropped: number; perFrame: number; worst: number; left: Float32Array; right: Float32Array }
 export async function render(name: string, o: { seconds?: number; only?: (s: Stage, emit: Emit, desk: Desk) => void; volume?: number; muted?: boolean; /** Called after every frame. May take its time: the card waits. */ look?: (desk: Desk, t: number) => void | Promise<void>; rate?: number } = {}): Promise<Measured> {

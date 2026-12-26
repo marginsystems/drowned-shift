@@ -2,6 +2,7 @@
 // thump you feel in the chest, and the action working, each of its own steel. The room adds its own tail (see rooms.ts). No two shots are alike,
 // because the layers are picked, pitched and levelled one by one.
 import { deal, Dsp, glide, swell, type Mode, type Wave } from '../dsp.ts'
+import { cut, TAPE_RATE } from '../tape.ts'
 import { under, type Floor } from './dead.ts'
 
 interface Gun {
@@ -39,23 +40,46 @@ export const GUNS: Record<string, Gun> = {
 }
 export const GUN_IDS = Object.keys(GUNS)
 
-export function crack(d: Dsp, id: string): Wave {
-  const g = GUNS[id].crack, ms = d.about(g.ms, .14)
+/** A cut of the tape at another pitch, or null where there is no tape. */
+function played(d: Dsp, name: string, i: number, pitch: number): Wave | null {
+  const x = cut(name, i); if (!x) return null
+  const step = pitch * TAPE_RATE / d.rate, n = x.length, y: Wave = new Float32Array(Math.floor((n - 3) / step))
+  for (let k = 0; k < y.length; k++) { const p = k * step, j = p | 0, u = p - j, a = j ? x[j - 1] : 0, b = x[j], c = x[j + 1], e = x[j + 2] ?? 0; y[k] = b + .5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - e + u * (3 * (b - c) + e - a))) }
+  return y
+}
+/** The recorded gun under each of ours, how fast it runs (slower is bigger), and how much torn gas is heard over its blast. Null: only
+ *  the body is recorded. A flare coughs, so its crack is made, and a dull shotgun blast lies under it. */
+const REAL: Record<string, [name: string, pitch: number, breath: number | null]> = { sidearm: ['sidearm', 1.04, .14], pump: ['pump', .84, .1], carbine: ['carbine', 1.1, .5], smg: ['smg', 1, .12], lever: ['lever', 1.02, .2], lmg: ['lmg', .92, .12], flare: ['pump', .7, null] }
+
+/** The long receiver of the lever gun rings on after its shot, as a bell that was hit with a rag around it. */
+const ring = (d: Dsp) => d.modes(.16, [[2140, .3, .14], [3275, .2, .1], [4610, .1, .07]], .015)
+
+export function crack(d: Dsp, id: string, i = 0): Wave {
+  const g = GUNS[id].crack, ms = d.about(g.ms, .14), [from, pitch, gas] = REAL[id] ?? [id, 1, null], real = gas !== null ? played(d, `${from}.near`, i, pitch * d.about(1, .05)) : null
+  if (real) {
+    // The blast as a microphone at the muzzle got it, and only a breath of torn gas over it. The push makes it as dense as an ear that is hit by it.
+    const breath = d.env(d.high(d.white(.01 + g.fade * 1.4), d.about(g.bite * .6, .1)), .0008, g.fade * .8)
+    return d.seal(d.drive(d.peak(d.high(d.mix([d.env(real, .00008, g.fade * 2.2, .004), 1], [breath, gas ?? 0, d.rand(.001, .003)], ...id === 'lever' ? [[ring(d), .3, .001] as [Wave, number, number]] : []), id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
+  }
   const x = d.blast(.012 + g.fade * 1.6, ms), hiss = d.env(d.high(d.white(.01 + g.fade * 1.6), d.about(g.bite * .55, .1)), .00025, g.fade)
   // The gas is torn, not smooth: it comes in two or three breaths.
   const tear = d.env(d.band(d.white(g.fade * 1.4), d.about(g.bite, .12), .8), .0008, g.fade * .7)
   let out = d.drive(d.mix([x, 1.5], [hiss, .75], [tear, .8, d.rand(.002, .005)]), g.push, .12)
-  if (id === 'lever') out = d.mix([out, 1], [d.modes(.16, [[2140, .3, .14], [3275, .2, .1], [4610, .1, .07]], .015), .8, .001])
+  if (id === 'lever') out = d.mix([out, 1], [ring(d), .8, .001])
   if (id === 'harpoon') out = d.mix([d.env(d.band(d.white(.5), glide(5200, 1900, .3), .7), .004, .26), 1], [d.high(out, 700), .25])
   return d.seal(d.high(out, id === 'pump' || id === 'flare' || id === 'harpoon' ? 120 : 260), .0001, .01)
 }
 
-export function body(d: Dsp, id: string): Wave {
+export function body(d: Dsp, id: string, i = 0): Wave {
   const g = GUNS[id].body, sec = g.fade * 1.7, src = d.white(sec), out = d.buf(sec)
   for (const [f, level] of g.bands) d.add(out, d.env(d.band(src.slice(), d.about(f, .08), 1.5), .0009, d.about(g.fade * Math.pow(400 / f, .16), .12)), level * d.about(1, .15))
   d.drive(d.peak(out, 1), g.push, .08); d.low(out, glide(g.close[0], g.close[1], g.fade), .8)
   // The lowest octave is the thump's: here it would be noise on top of it.
-  const all = d.high(d.mix([d.peak(out), .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), .35]), g.bands[0][0] * .4)
+  const [from, pitch] = REAL[id] ?? [id, 1], real = played(d, `${from}.back`, i, pitch * d.about(1, .06))
+  // Recorded behind the shooter: the shot as it leans on the air. It grows dull as it fades, as every body here does, because its upper part is the
+  // crack's. played() gave us a copy of our own, so it is shaped in place. What is made lies quieter under it, for the lowest bands a field does not give back.
+  if (real) { d.low(d.env(real, .0004, g.fade * 1.9, .01), glide(g.close[0] * 1.6, g.close[1] * 1.8, g.fade * 1.6), .7); d.drive(d.peak(real), g.push * 1.3, .08) }
+  const all = d.high(d.mix([d.peak(out), real ? .42 : .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), real ? .2 : .35], ...real ? [[d.peak(real), .9] as [Wave, number]] : []), g.bands[0][0] * .4)
   if (id === 'harpoon') {
     // The tube rings, the spring settles, the line runs out behind it and slows down.
     d.add(all, d.modes(.4, [[208, .5, .3], [521, .35, .22], [1127, .22, .16], [1893, .14, .1]], .02), .7)

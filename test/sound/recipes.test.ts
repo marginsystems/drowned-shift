@@ -1,5 +1,6 @@
 // Every sound of the game, made here in node: sound numbers, clean ends, the same each time, and apart from each other.
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { HERE } from '../../src/sound/air.ts'
 import { bake, order, type Baked } from '../../src/sound/bake.ts'
 import { CUES, STAGES } from '../../src/sound/cues.ts'
@@ -7,9 +8,13 @@ import { Dsp } from '../../src/sound/dsp.ts'
 import { GUN_IDS } from '../../src/sound/make/guns.ts'
 import { MEAL } from '../../src/sound/make/things.ts'
 import { loudest, truePeak, weigh } from '../../src/sound/measure.ts'
+import { cut, insert, read } from '../../src/sound/tape.ts'
 import { EAT } from '../../src/stations/meal.ts'
 
-const all = order().map(([name, i]) => bake(name, i)), of = (name: string) => all.filter(b => b.name === name)
+// Once as they are played, on the recorded guns, and the guns once more as they are where the file did not come.
+const file = readFileSync('public/sound/guns.bin'), tape = file.buffer.slice(file.byteOffset, file.byteOffset + file.length), guns = new RegExp(`\\.(${GUN_IDS.join('|')})$`)
+insert(tape); const taped = order().map(([name, i]) => bake(name, i)); insert(null); const made = order().filter(([name]) => guns.test(name)).map(([name, i]) => bake(name, i)); insert(tape)
+let all = taped; const of = (name: string) => all.filter(b => b.name === name)
 /** Where the weight of a sound lies, in Hz, from how much is left above each octave. */
 function centre(b: Baked): number { const x = weigh(b.channels[0], b.rate); let a = 0, d = 0; for (let i = 1; i < x.length; i++) { a += x[i] * x[i]; d += (x[i] - x[i - 1]) ** 2 } return Math.sqrt(d / a) * b.rate / (2 * Math.PI) }
 const mean = (name: string, f: (b: Baked) => number) => of(name).reduce((s, b) => s + f(b), 0) / of(name).length
@@ -38,7 +43,18 @@ describe('a room', () => {
     shapes.forEach((a, i) => shapes.slice(0, i).forEach((b, k) => expect(Math.sqrt(a.reduce((s, v, n) => s + (v - b[n]) ** 2, 0) / a.length), `${ids[k]} and ${ids[i]}`).toBeGreaterThan(4.5)))
   })
 })
-describe('told apart with closed eyes', () => {
+describe('the tape', () => {
+  it('is small, and every cut on it is a sound with clean ends', () => {
+    expect(file.length).toBeLessThan(2e6); const cuts = read(tape); for (const id of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg']) { expect(cuts.get(`${id}.near`), id).toHaveLength(4); expect(cuts.get(`${id}.back`), id).toHaveLength(3) }
+    for (const [name, list] of cuts) list.forEach((x, i) => { let peak = 0; for (const v of x) { if (!Number.isFinite(v)) throw new Error(`${name} ${i} has ${v}`); peak = Math.max(peak, Math.abs(v)) } expect(peak, `${name} ${i}`).toBeGreaterThan(.85); expect(Math.abs(x[0]), `${name} ${i} starts`).toBeLessThan(.05); expect(Math.abs(x[x.length - 1]), `${name} ${i} ends`).toBeLessThan(.02) })
+  })
+  it('that is cut off or is something else counts as none, and says so', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); for (const bad of [tape.slice(0, tape.byteLength / 2), new TextEncoder().encode('<!doctype html>').buffer]) { insert(bad); expect(cut('pump.near', 0)).toBeNull() } expect(warn).toHaveBeenCalledTimes(2); warn.mockRestore(); insert(tape); expect(cut('pump.near', 0)).not.toBeNull()
+  })
+  it('is heard in every gun that burns powder, and in no other', () => { for (const id of GUN_IDS) for (const l of ['crack', 'body']) { const same = taped.find(b => b.name === `${l}.${id}`)!.channels[0].every((v, i) => v === made.find(b => b.name === `${l}.${id}`)!.channels[0][i]); expect(same, `${l}.${id}`).toBe(id === 'harpoon' || id === 'flare' && l === 'crack') } })
+})
+describe.each([['with the tape', taped], ['without it', made]])('told apart with closed eyes, %s', (_, list) => {
+  beforeAll(() => { all = list }); afterAll(() => { all = taped })
   it('no two guns have the same body and crack', () => {
     const ids = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'], at = ids.map(id => [Math.log2(mean(`body.${id}`, centre)), Math.log2(mean(`crack.${id}`, centre)), Math.log2(mean(`body.${id}`, b => b.channels[0].length / b.rate))])
     for (let i = 0; i < ids.length; i++) for (let k = 0; k < i; k++) expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${ids[i]} and ${ids[k]}`).toBeGreaterThan(.3)
@@ -64,13 +80,13 @@ describe('told apart with closed eyes', () => {
     for (const id of ['sidearm', 'carbine', 'smg', 'lmg', 'harpoon']) for (const b of of(`action.${id}`)) { const x = b.channels[0], all = sum(x); let part = 0, n = 0; while (part < .05 * all) part += x[n++] ** 2; expect(n / b.rate, b.name).toBeGreaterThan(.02) }
     const list = ['sidearm', 'carbine', 'smg', 'lmg', 'harpoon'].map(id => Math.log2(mean(`action.${id}`, centre))); for (let i = 0; i < list.length; i++) for (let k = 0; k < i; k++) expect(Math.abs(list[i] - list[k]), `${i} and ${k}`).toBeGreaterThan(.05)
   })
+})
+describe('many of a kind', () => {
   it('a kill is felt below 130 Hz, bone is heard above 1800 Hz, and flesh is neither', () => {
     const part = (b: Baked, side: 'low' | 'high', hz: number) => { const d = new Dsp(b.rate, () => 0), sum = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0), x = b.channels[0].slice(); return sum(d[side](d[side](x.slice(), hz), hz)) / sum(x) }
     const low = (n: string) => mean(n, b => part(b, 'low', 130)), high = (n: string) => mean(n, b => part(b, 'high', 1800)); console.info(['kill', 'flesh', 'head'].map(n => `${n}: ${low(n).toFixed(3)} low, ${high(n).toFixed(3)} high`).join('; '))
     expect(low('kill')).toBeGreaterThan(.5); expect(low('kill') / low('flesh')).toBeGreaterThan(2.5); expect(high('head') / high('flesh')).toBeGreaterThan(3); expect(high('head') / high('kill')).toBeGreaterThan(6)
   })
-})
-describe('many of a kind', () => {
   const dots = (a: Float32Array, b: Float32Array) => { let ab = 0, aa = 0, bb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] } return Math.abs(ab / Math.sqrt(aa * bb)) }
   it('an odd tin is heard as it is seen: the lid in two pulls, both gulps while it is eaten, and the empty one on the floor', () => {
     expect(MEAL.catch).toBe(EAT.catch); expect(MEAL.toss).toBe(EAT.toss); const [from, to] = EAT.lid; MEAL.pulls.forEach((t, k) => { expect(t).toBeCloseTo(from + (to - from) * [0, .54][k], 1); expect(t + MEAL.pull).toBeLessThan(from + (to - from) * [.54, 1.02][k]) }); expect(MEAL.air).toBe(to)

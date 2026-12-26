@@ -43,8 +43,8 @@ export const STAGES = ['start', 'out', 'in', 'rack', 'done'] as const
 // ---- first what a run needs in its first seconds, because sounds are made in this order
 for (const id of guns.GUN_IDS) {
   const [c, b, t] = SHOT[id]
-  cue(`crack.${id}`, 'gun', c, d => guns.crack(d, id), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
-  cue(`body.${id}`, 'gun', b, d => guns.body(d, id), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
+  cue(`crack.${id}`, 'gun', c, (d, i) => guns.crack(d, id, i), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
+  cue(`body.${id}`, 'gun', b, (d, i) => guns.body(d, id, i), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
   cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
   cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, d => guns.action(d, id), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
