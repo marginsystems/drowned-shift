@@ -45,7 +45,7 @@ describe('the eye', () => {
 
 describe('the live lamps after a cut', () => {
   const run = (quality: 'high' | 'low') => {
-    const camera = new THREE.PerspectiveCamera(), power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), lamps = createLamps({ now: 0, quality, settings: {}, camera, bus: { on: () => () => {} } } as unknown as Ctx, power, {})
+    const camera = new THREE.PerspectiveCamera(), power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), lamps = createLamps({ now: 0, quality, settings: {}, camera, bus: { on: () => () => {}, emit() {} } } as unknown as Ctx, power, {})
     const spots = lamps.group.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[]
     return { spots, moon: lamps.group.children.find(o => (o as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, go(p: Place, dt: number, cut: boolean) { camera.position.set(...(AT[p] as unknown as [number, number, number])); camera.updateMatrixWorld(); lamps.frame(dt, p, cut) },
       now: () => spots.map(l => [l.intensity, ...l.position, ...l.target.position, l.color.r].map(v => +v.toFixed(4))) }
