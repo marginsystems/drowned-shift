@@ -16,18 +16,17 @@ let much = 0
 export class Elbows {
   to = new Float32Array(12); axis = new Float32Array(12); known = false
   /** Both arms of a body that stands. fresh: it was just put there, so there is nothing to go on from. */
-  step(wq: Float32Array, wp: Float32Array, fresh: boolean) { if (fresh) this.known = false; this.arm(0, wq, wp, true); this.arm(1, wq, wp, true); this.known = true }
-  /** Of a body that falls or lies: its arms are left as they are, and it goes on from there once it is up again. */
-  see(wq: Float32Array, wp: Float32Array) { this.arm(0, wq, wp, false); this.arm(1, wq, wp, false); this.known = true }
-  private arm(right: number, wq: Float32Array, wp: Float32Array, turns: boolean) {
-    const a = right ? B.armR : B.armL, first = a * 4; look(wp, a * 3); const nx = N[0], ny = N[1], nz = N[2]
+  step(wq: Float32Array, wp: Float32Array, fresh: boolean) { if (fresh) this.known = false; this.arm(0, wq, wp, B.armL); this.arm(1, wq, wp, B.armR); this.known = true }
+  /** One arm. right: 0 or 1. p: where its shoulder, elbow and wrist are, one after the other from number i on. */
+  arm(right: number, wq: Float32Array, p: Float32Array, i: number) {
+    const first = (right ? B.armR : B.armL) * 4; look(p, i * 3); const nx = N[0], ny = N[1], nz = N[2]
     for (let k = 0; k < 2; k++) {
       const d = k * 3, x = D[d], y = D[d + 1], z = D[d + 2], v = right * 6 + d, o = this.axis, t = this.to, b = first + k * 4; square(k, right, wq, b); let by = 0
-      if (turns && much > 0) { // How far the axis is from what the elbow bends about.
+      if (much > 0) { // How far the axis is from what the elbow bends about.
         const c = A[0] * nx + A[1] * ny + A[2] * nz
         if (c < NEAR[k]) { const off = Math.atan2((A[1] * nz - A[2] * ny) * x + (A[2] * nx - A[0] * nz) * y + (A[0] * ny - A[1] * nx) * z, c), free = ELBOW.free[k]; by = (off > 0 ? off - free : off + free) * much }
       }
-      if (turns && this.known) { // Where the axis would be, had the bone only swung from where it pointed before.
+      if (this.known) { // Where the axis would be, had the bone only swung from where it pointed before.
         const f = (o[v] * x + o[v + 1] * y + o[v + 2] * z) / Math.max(1e-4, 1 + t[v] * x + t[v + 1] * y + t[v + 2] * z), ox = o[v] - (t[v] + x) * f, oy = o[v + 1] - (t[v + 1] + y) * f, oz = o[v + 2] - (t[v + 2] + z) * f, c = ox * A[0] + oy * A[1] + oz * A[2]
         if (by || c < CALM) {
           let rolls = Math.atan2((oy * A[2] - oz * A[1]) * x + (oz * A[0] - ox * A[2]) * y + (ox * A[1] - oy * A[0]) * z, c) + by; if (rolls > Math.PI) rolls -= 2 * Math.PI; else if (rolls < -Math.PI) rolls += 2 * Math.PI
