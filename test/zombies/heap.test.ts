@@ -40,7 +40,7 @@ const LIES = 0.05
 /** Which try it was, so that nobody looks for the same pair twice. */
 const found = new Map<string, number>()
 function pair(seed: number, up = false) {
-  const key = `${seed} ${up}`; for (let t = found.get(key) ?? 0; t < 120; t++) {
+  const key = `${seed} ${up}`; for (let t = found.get(key) ?? 0; t < 360; t++) {
     const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3, 'run'), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0)
     if (up) { a.health = 1e6; s.sim.damage({ id: a.id, part: 'torso', point: at(a, B.spine3), normal: new V(-1, 0, 0), distance: 1 }, 10, { weapon: 'x', dir: new V(1, 0, 0), push: DOWN.push + 0.5, by: 'blast' }); a.feign = 0; a.until = 6 } else shoot(s, a, 1, 0)
     s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
