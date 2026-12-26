@@ -97,6 +97,11 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
     if (Math.min(x[4], x[1] + 0.12 * s) - f.ground < 0.45 * s) f.low += dt; const less = Math.max(0, 1 - f.low / 0.9)
     // Nor does it sit: with the hips down the trunk goes on to where it leans.
     if (f.low > 0.1 && x[4] - f.ground > 0.3 * s) { const c = P.chest * 3; let lx = x[c] - x[0], lz = x[c + 2] - x[2], l = long(lx, lz, 0); if (l < 0.02) { lx = f.faceZ * f.side; lz = -f.faceX * f.side; l = 1 } const w = DEATH.slump * f.loose * dt * dt / l; for (const i of UPPER) { const k = i * 3; x[k] += lx * w; x[k + 2] += lz * w } }
+    // Nor does a shin stand in the air: the thigh that is stretched pulls the knee straight, and the foot falls.
+    if (f.rest > 0) for (let i = 0; i < 2; i++) {
+      const e = FEET[i] * 3, k = e - 3, a = e - 6, gx = x[e] - x[k], gy = x[e + 1] - x[k + 1], gz = x[e + 2] - x[k + 2], hx = x[k] - x[a], hy = x[k + 1] - x[a + 1], hz = x[k + 2] - x[a + 2]; if (gy < 0.12 * s) continue
+      const c = (gx * hx + gy * hy + gz * hz) / (gx * gx + gy * gy + gz * gz), ux = hx - gx * c, uy = hy - gy * c, uz = hz - gz * c, w = DEATH.droop * dt * dt / (long(ux, uy, uz) || 1); for (let n = e; n <= e + 3; n += 3) { x[n] += ux * w; x[n + 1] += uy * w; x[n + 2] += uz * w }
+    }
     if (!less) return
     const rest = x[1] - f.ground - THICK[P.pelvis] * s; if (f.way !== Way.Thrown && rest > 0.05 && x[4] - f.ground < 0.55 * s) { const w = DEATH.slump * f.loose * dt * dt * f.side * less; for (const i of CORE) { const k = i * 3; x[k] += f.faceZ * w; x[k + 2] -= f.faceX * w } }
     // Over one shoulder: that one goes down first, and the hips turn with it.

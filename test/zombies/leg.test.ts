@@ -28,7 +28,7 @@ function standing() {
 }
 const HIPS = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), REST = new Float32Array([0, -1, 0, 1, 0, 0, 0, -1, 0, 1, 0, 0]), AXES = new Float32Array(12).fill(0).map((_, i) => i % 3 ? 0 : 1)
 /** So many rounds of the limits alone, as in a fall that lasts long enough for all that it began with to be over. */
-function rounds(x: Float32Array, stands = 0, n = 400) { const o = x.slice(), strain = new Float32Array(8); for (let i = 0; i < n; i++) legs(x, o, HIPS, REST, AXES, strain, stands, true, 1); return { x, o } }
+function rounds(x: Float32Array, stands = 0, n = 400) { const o = x.slice(), strain = new Float32Array(8); for (let i = 0; i < n; i++) legs(x, o, HIPS, REST, AXES, strain, stands, true, 1, LEGS.calm); return { x, o } }
 const point = (x: Bones, i: number) => at(x, i), turned = (x: Float32Array, from: number, to: number, axis: THREE.Vector3, by: number) => { const c = point(x, from); for (let i = from + 1; i <= to; i++) point(x, i).sub(c).applyAxisAngle(axis, by).add(c).toArray(x, i * 3); return x }
 /** The toes beside the front of the shin, of points alone: its axis is x. */
 const beside = (x: Float32Array, thigh: number) => { const g = point(x, thigh + 2).sub(point(x, thigh + 1)).normalize(); return flat(point(x, thigh + 3).sub(point(x, thigh + 2)), g).angleTo(g.clone().cross(new V(1, 0, 0)).normalize()) }
@@ -52,8 +52,8 @@ describe('the leg', () => {
     }
   })
   it('takes back what a fall began with little by little, and that is no speed', () => {
-    const x = turned(standing(), P.thighL, P.toeL, new V(1, 0, 0), -2.6), o = x.slice(), strain = new Float32Array(8).fill(2 * Math.PI), k = P.calfL * 3, was = point(x, P.calfL); legs(x, o, HIPS, REST, AXES, strain, 0, true, LEGS.close / 60); expect(point(x, P.calfL).distanceTo(was), 'at first it is let be').toBeLessThan(1e-6)
-    let most = 0; for (let i = 0; i < 60; i++) { const before = point(x, P.calfL); for (let n = 0; n < 7; n++) legs(x, o, HIPS, REST, AXES, strain, 0, n === 0, LEGS.close / 60); most = Math.max(most, point(x, P.calfL).distanceTo(before)) }
+    const x = turned(standing(), P.thighL, P.toeL, new V(1, 0, 0), -2.6), o = x.slice(), strain = new Float32Array(8).fill(2 * Math.PI), k = P.calfL * 3, was = point(x, P.calfL); legs(x, o, HIPS, REST, AXES, strain, 0, true, LEGS.close / 60, LEGS.calm); expect(point(x, P.calfL).distanceTo(was), 'at first it is let be').toBeLessThan(1e-6)
+    let most = 0; for (let i = 0; i < 60; i++) { const before = point(x, P.calfL); for (let n = 0; n < 7; n++) legs(x, o, HIPS, REST, AXES, strain, 0, n === 0, LEGS.close / 60, LEGS.calm); most = Math.max(most, point(x, P.calfL).distanceTo(before)) }
     const moved = point(x, P.calfL).distanceTo(was), speed = Math.hypot(x[k] - o[k], x[k + 1] - o[k + 1], x[k + 2] - o[k + 2]); expect(moved).toBeGreaterThan(0.2); expect(most, 'in one step').toBeLessThan(LEGS.step * 7 * 0.45); expect(speed, 'what of that would be speed').toBeLessThan(moved * (1 - LEGS.calm) * 1.1)
   })
   it.each(captured ? [false, true] : [false])('bends in the skin about the axis the clips have, with the toes to the front (captured: %s)', own => {

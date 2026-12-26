@@ -13,8 +13,8 @@ function past(strain: Float32Array, i: number, over: number, first: boolean, clo
 
 /** Both legs. f0: the axes of the hips, to the left, up and forward. rest: for each leg where the thigh points and the axis of its knee, in these axes, as it stands. axis: of the skin of
  *  each leg, see Knees. stands: 1 for the left foot, 2 for the right one that is held where it is, and 4 and 8 if only its toes are. first: once a step the limits close, by so much, or give way, for one that lies. */
-export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number) {
-  const calm = LEGS.calm, Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
+export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number, calm: number) {
+  const Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
   for (let i = 0; i < 2; i++) {
     const a = HIPS[i] * 3, k = a + 3, e = a + 6, t = a + 9, side = i ? -1 : 1, s = i * 4, r = i * 6
     let ux = x[k] - x[a], uy = x[k + 1] - x[a + 1], uz = x[k + 2] - x[a + 2]; const l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l
