@@ -97,7 +97,8 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     void main(){
       vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);// The thin places go first, so a cloud tears open instead of only getting fainter.
       float a=max(0.,s.a-vOld)/(1.-vOld);a*=a*vColor.a*mix(1.,smoothstep(0.,1.,vUp.x),vUp.y);if(a<.0004)discard;
-      vec3 c=s.rgb*vColor.rgb*mix(light,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
+      // Where a picture has more green than red, it is wet: that much of the light comes back white, whatever colour is under it.
+      vec3 c=(s.r*vColor.rgb+max(0.,s.g-s.r)*3.*(1.-vGlow))*mix(light,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
       #ifdef USE_FOG
       #ifdef FOG_EXP2
       float f=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);

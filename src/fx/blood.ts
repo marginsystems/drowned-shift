@@ -1,0 +1,101 @@
+// What comes out of a body that is hit: dark blood with sea water in it, thrown along the way of the shot. Many small drops that are
+// fast and soon stopped by the air, and a few heavy ones that fly on, fall, and leave a mark where they land.
+import * as THREE from 'three'
+import type { Ctx, Events } from '../contract.ts'
+import { MARK, TILE } from './atlas.ts'
+import type { Marks } from './marks.ts'
+import { whole } from './pace.ts'
+import { GRAIN, type Grain, type Particles } from './particles.ts'
+
+/** For each step of the game, however many bodies are hit in it: how many clouds of mist, drops and marks of heavy drops there are at most. A dozen
+ *  clouds on one spot fill up to a flat red disc. near: metres up to which a shotgun tears a body open. */
+export const SPILL = { mist: 5, drops: 110, marks: 9, near: 2.6 }
+/** How it is thrown when one body is hit, which is once for all pellets of a shot. fast: m/s. wide: how far off the way of the shot, 1 is 45
+ *  degrees. lift: m/s up. water: the part of it that is sea water. heavy: drops that leave a mark, when it kills. */
+interface Way { drops: number; mist: number; fast: number; wide: number; lift: number; water: number; heavy: number }
+export const WAYS = {
+  head: { drops: 46, mist: 3, fast: 7, wide: 0.3, lift: 1.5, water: 0.2, heavy: 3 },
+  body: { drops: 32, mist: 2, fast: 5, wide: 0.36, lift: 0.4, water: 0.45, heavy: 3 },
+  near: { drops: 60, mist: 3, fast: 7.5, wide: 0.62, lift: 0.9, water: 0.3, heavy: 6 },
+} satisfies Record<string, Way>
+
+const WATER = { r: 1.3, g: 1.55, b: 1.5 }, RED = { r: 0.5, g: 0.027, b: 0.02 }
+/** What a mark does to the light of the floor or the wall. */
+const STAIN = { r: 0.3, g: 0.045, b: 0.036 }, DAMP = { r: 0.6, g: 0.66, b: 0.6 }
+const MIST: Readonly<Grain> = { ...GRAIN, life: 0.36, size: 0.06, grow: 0.25, ...RED, g: 0.07, b: 0.055, a: 0.5, fall: 1.5, drag: 7, tile: TILE.mist, spin: 1.2, soft: 0.02 }
+const CLOT: Readonly<Grain> = { ...GRAIN, life: 0.8, size: 0.026, grow: 0.018, r: 0.2, g: 0.022, b: 0.018, drag: 0.6, tile: TILE.clot, spin: 8 }
+/** Up to here (s) a heavy drop is followed to where it lands. */
+const LONGEST = 1.3
+
+export interface Blood {
+  hit(e: Events['zombie:hit']): void
+  die(e: Events['zombie:die']): void
+  reset(): void
+}
+export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random: () => number): Blood {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3(), eye = new THREE.Vector3(), drop: Grain = { ...GRAIN }
+  let step = -1, mist = 0, drops = 0, landed = 0
+  const spread = (k: number) => (random() - 0.5) * 2 * k
+  const begin = () => { if (step !== ctx.now) { step = ctx.now; mist = drops = landed = 0 } }
+  const kind = (part: string, weapon: string, at: THREE.Vector3): Way => weapon === 'pump' && at.distanceTo(ctx.player.eye(eye)) < SPILL.near ? WAYS.near : part === 'head' ? WAYS.head : WAYS.body
+  /** One drop. heavy: 0 a speck of the spray .. 1 a drop that flies on. torn: a strand that is still being pulled out. */
+  function fling(at: THREE.Vector3, d: THREE.Vector3, way: Way, heavy: number, water: boolean, k = 1, torn = false) {
+    const speed = way.fast * k * (0.4 + 0.6 * random()) * (1.15 - 0.25 * heavy), tint = water ? WATER : RED
+    // Close together in the middle, and a few far out.
+    const wide = way.wide * (0.25 + 1.1 * random() * random()) * 1.5
+    v.set((d.x + spread(wide)) * speed, (d.y + spread(wide)) * speed + way.lift * random(), (d.z + spread(wide)) * speed)
+    drop.life = 0.6 + 0.4 * heavy + 0.2 * random(); drop.size = 0.005 + 0.022 * heavy; drop.grow = drop.size * 0.7; drop.drag = 4.2 - 3.6 * heavy
+    drop.r = tint.r; drop.g = tint.g; drop.b = tint.b; drop.a = water ? 0.6 : 0.96; drop.tile = water ? TILE.drop : TILE.blood; drop.stretch = 0.03 - 0.01 * heavy
+    if (torn) { drop.life *= 0.6; drop.size = 0.006 + 0.006 * random(); drop.grow = drop.size * 0.3; drop.stretch = 0.04 + 0.05 * random() }
+    const y = ctx.player.position.y
+    particles.add(at.x, at.y, at.z, v.x, v.y, v.z, drop, random() * Math.PI * 2, at.y > y - 0.05 ? y + 0.01 : -1e3)
+  }
+  /** Follows a drop of speed v, thrown just now, in two straight pieces to what it meets, and lets the mark appear when it is there. */
+  function land(at: THREE.Vector3, gore: boolean) {
+    const k = drop.drag, g = drop.fall / k, low = Math.min(ctx.player.position.y, at.y) - 0.4
+    const where = (t: number, out: THREE.Vector3) => { const e = (1 - Math.exp(-k * t)) / k; return out.set(at.x + v.x * e, at.y + (v.y + g) * e - g * t, at.z + v.z * e) }
+    let end = 0.1; while (end < LONGEST && where(end, b).y > low) end += 0.05
+    for (let i = 0; i < 2; i++) {
+      where(end * i / 2, a); where(end * (i + 1) / 2, b); c.copy(b).sub(a); const far = c.length(); if (far < 1e-3) return
+      const hit = ctx.world.ray(a, c.divideScalar(far), far); if (!hit) continue
+      if (hit.surface === 'water') return
+      const wall = Math.abs(hit.normal.y) < 0.4, tile = wall && random() < 0.35 ? MARK.run : MARK.blood + Math.floor(random() * 4), t = gore ? STAIN : DAMP
+      marks.add(hit.point, hit.normal, 0.05 + 0.1 * random(), tile === MARK.run ? 0 : random() * Math.PI * 2, tile, t.r, t.g, t.b, gore ? 0 : 25, 0.12, end * (i + hit.distance / far) / 2)
+      return
+    }
+  }
+  /** What flies out of the back of a body lands on whatever is behind it. */
+  function stain(from: THREE.Vector3, way: THREE.Vector3, reach: number, size: number, gore: boolean) {
+    const hit = ctx.world.ray(from, way, reach)
+    if (!hit || hit.surface === 'water') return
+    const t = gore ? STAIN : DAMP, tile = Math.abs(hit.normal.y) < 0.4 && random() < 0.3 ? MARK.run : MARK.blood + Math.floor(random() * 4)
+    marks.add(hit.point, hit.normal, size * (1 - 0.5 * (hit.distance / reach)), tile === MARK.run ? 0 : random() * Math.PI * 2, tile, t.r, t.g, t.b, gore ? 0 : 25, 0.25, 0)
+  }
+  return {
+    hit(e) {
+      begin()
+      const gore = ctx.settings.gore, low = ctx.quality === 'low', way = kind(e.part, e.weapon, e.point)
+      // The one that kills throws twice as much, and a gun that fires fast leaves room for the rest in the pool.
+      let n = Math.min(whole(e.lethal ? way.drops : way.drops / 2, low), SPILL.drops - drops); drops += n
+      // Few are heavy: the fourth power leaves one in six above a half.
+      for (; n > 0; n--) { const water = random() < way.water; if (gore || water) fling(e.point, e.dir, way, random() ** 4, water, 1, n % 6 === 0) }
+      if (gore) for (let i = whole(e.lethal ? way.mist : 1, low); i-- && mist < SPILL.mist; mist++) particles.add(e.point.x, e.point.y, e.point.z, e.dir.x * 1.8 + spread(0.4), e.dir.y * 1.8 + spread(0.4), e.dir.z * 1.8 + spread(0.4), MIST, random() * Math.PI * 2)
+      // They are full of water, and some of it comes back at the one who shoots.
+      n = Math.min(whole(gore ? 5 : 9, low), SPILL.drops - drops); drops += n; c.copy(e.dir).multiplyScalar(-0.45)
+      while (n-- > 0) fling(e.point, c, WAYS.body, random() ** 2 * 0.6, !gore || n > 1)
+      if (e.lethal || random() < 0.45) { c.copy(e.dir); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(e.point, c.normalize(), 3.2, e.lethal ? 0.5 : 0.28, gore) }
+    },
+    die(e) {
+      begin()
+      const gore = ctx.settings.gore, low = ctx.quality === 'low', way = kind(e.part, e.weapon, e.point)
+      for (let i = whole(e.gibbed ? way.heavy + 2 : way.heavy, low); i-- && landed < SPILL.marks; landed++) { fling(e.point, e.dir, way, 0.75 + 0.25 * random(), !gore, 0.9); land(e.point, gore) }
+      if (gore && e.gibbed) {
+        for (let i = whole(9, low); i--;) particles.add(e.point.x, e.point.y, e.point.z, e.dir.x * way.fast * 0.5 * random() + spread(1.5), e.dir.y * 2 + spread(1.5) + 1.6, e.dir.z * way.fast * 0.5 * random() + spread(1.5), CLOT, random() * Math.PI * 2, ctx.player.position.y + 0.01)
+        for (let i = 2; i--;) stain(e.point, c.set(e.dir.x + spread(1), spread(0.9) - 0.3, e.dir.z + spread(1)).normalize(), 3, 0.35 + 0.35 * random(), true)
+      }
+      // The floor under it, a little later than the hit: it grows while the body falls.
+      stain(e.point, c.set(spread(0.25), -1, spread(0.25)).normalize(), 3, gore ? 0.75 : 0.9, gore)
+    },
+    reset() { step = -1 },
+  }
+}
