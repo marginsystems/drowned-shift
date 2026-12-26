@@ -79,6 +79,21 @@ def inside(path, g, thing):
         return f.read()
 
 
+def refuse(path, g):
+    """read() and skins() take plain files. Anything else is named here at once, instead of a gun that is wrong somewhere."""
+    prims = [p for m in g['meshes'] for p in m['primitives']]
+    maps = [t for m in g.get('materials', ()) for p in (m, m.get('pbrMetallicRoughness', {})) for k, t in p.items() if k.endswith('Texture')]
+    no = [f'needs {e}' for e in g.get('extensionsRequired', ())]
+    no += [f'a mesh without {k}' for k in ('POSITION', 'NORMAL', 'TEXCOORD_0') if any(k not in p['attributes'] for p in prims)]
+    no += [what for what, found in {
+        'lines, points or strips': any(p.get('mode', 4) != 4 for p in prims), 'morphs': any('targets' in p for p in prims), 'skins': any('skin' in n for n in g['nodes']),
+        'sparse numbers': any('sparse' in a for a in g['accessors']), 'more than one buffer': len(g['buffers']) != 1,
+        'pictures on a second set of uv': any(t.get('texCoord', 0) for t in maps), 'pictures that are moved or turned': any('KHR_texture_transform' in t.get('extensions', {}) for t in maps),
+        'gloss instead of roughness': any('KHR_materials_pbrSpecularGlossiness' in m.get('extensions', {}) for m in g.get('materials', ()))}.items() if found]
+    if no:
+        raise ValueError(f'{path}: {", ".join(no)}. Open it in Blender once and export it plain')
+
+
 def called(g, i):
     """The name of a material. It need not have one, and a mesh need not have a material: that one is called ''."""
     return '' if i is None else g['materials'][i].get('name', f'material {i}')
@@ -89,6 +104,7 @@ def read(path, by='material'):
     Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
+    refuse(path, g)
     raw = inside(path, g, g['buffers'][0])
 
     def data(i):
@@ -115,7 +131,8 @@ def read(path, by='material'):
             for p in g['meshes'][n['mesh']]['primitives']:
                 a = p['attributes']
                 i_ = (data(p['indices']).ravel().astype(int) if 'indices' in p else np.arange(g['accessors'][a['POSITION']]['count'])).reshape(-1, 3)
-                pos, nor = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3], data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
+                pos = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3]
+                nor = data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
                 if np.linalg.det(m[:3, :3]) < 0:  # a mirrored part: its triangles would face inwards
                     i_ = i_[:, ::-1]
@@ -137,6 +154,7 @@ def skins(path):
     """name of the material -> (base, normal, orm), ready for Paint or relay(). A material without a picture gets an even one."""
     with open(path) as f:
         g = json.load(f)
+    refuse(path, g)
 
     def one(t, colour):
         if t is None:
@@ -154,7 +172,8 @@ def skins(path):
         steep = m.get('normalTexture', {}).get('scale', 1)
         if steep != 1:
             way = (normal * 2 - 1) * (steep, steep, 1)
-            normal = way / np.linalg.norm(way, axis=2, keepdims=True) * 0.5 + 0.5
+            length = np.linalg.norm(way, axis=2, keepdims=True)
+            normal = np.where(length > 1e-6, way / np.maximum(length, 1e-6), (0, 0, 1)) * 0.5 + 0.5
         orm = one(pbr.get('metallicRoughnessTexture'), (1, 1, 1)) * np.array((1, pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)), np.float32)
         # The red channel is only shade if the file says so. Otherwise it may hold anything, and the shade may lie in a picture of its own.
         shade = m.get('occlusionTexture')
