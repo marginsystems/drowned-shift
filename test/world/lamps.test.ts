@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx } from '../../src/contract.ts'
-import { createLamps } from '../../src/world/lamps.ts'
+import { createLamps, FIRST_STROKE } from '../../src/world/lamps.ts'
 import { ZONES } from '../../src/world/layout.ts'
 
 /** Plays so many seconds at a height of the tide, with a new tide every 40 s, and gives back the most changes that the light of one
@@ -41,5 +41,17 @@ describe('the lamps and the storm', () => {
   })
   it('flash not at all when that is asked for: they fade', () => {
     for (const age of [0, 1]) for (const tide of [0, 1]) { const r = changes(1800, tide, true, age); expect(r.most, `height ${tide}, age ${age}`).toBeLessThanOrEqual(2) }
+  })
+  it('show the cannery in one stroke before the run, while nobody takes a step', () => {
+    /** The light of the sky for every picture of the opening shot, and after the first step. */
+    const seen = (calm: boolean) => {
+      const ctx = { now: -5, quality: 'high', settings: { fewerFlashes: calm }, camera: new THREE.PerspectiveCamera(), bus: { on: () => () => {} } }, lamps = createLamps(ctx as unknown as Ctx, ZONES.map(() => new THREE.Vector3(1, 1, 1)), {}), all: [number, number][] = []
+      for (let n = 0; n < 300; n++) { ctx.now = -5 + n / 60; lamps.frame(1 / 60, 'packing'); all.push([ctx.now, lamps.sky]) }
+      ctx.now = 0; lamps.step(STEP, 0); lamps.frame(STEP, 'packing'); return { all, after: lamps.sky }
+    }
+    const { all, after } = seen(false), most = Math.max(...all.map(([, v]) => v)), peaks = all.filter(([, v], i) => i > 0 && i < all.length - 1 && v > all[i - 1]![1] && v >= all[i + 1]![1] && v > 0.3)
+    expect(most).toBeGreaterThan(0.6); expect(peaks.length, 'a flash and its echo').toBe(2); expect(after).toBe(0)
+    const swell = seen(true).all; for (const [t, v] of [...all, ...swell]) if (t < FIRST_STROKE - 1e-6 || t > FIRST_STROKE + 1.2 + 1e-6) expect(v, `at ${t.toFixed(2)} s`).toBe(0) // the camera is at the windows from -3 on
+    const calm = swell.map(([, v]) => v); expect(Math.max(...calm)).toBeGreaterThan(0.05); expect(Math.max(...calm)).toBeLessThanOrEqual(0.1)
   })
 })

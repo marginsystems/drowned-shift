@@ -39,6 +39,10 @@ export function stutter(t: number, seed: number) {
   return (u > a && u < a + 0.05 + 0.09 * dice(n + 3)) || (u > b && u < b + 0.05 + 0.09 * dice(n + 4)) ? 0.35 : 0.95
 }
 
+/** Before a run, while the opening shot plays and ctx.now is still under 0, nobody takes a step. One stroke of lightning then shows the cannery over the water,
+ *  this many seconds before the run: in the first way of the camera, and over before it is at the windows. `node tools/flashes.mjs --only opening` measures it. */
+export const FIRST_STROKE = -4.4
+
 /** What an old night leaves of the light of a lamp, by red, green and blue: a filament that gets too little current is weak and red. */
 const TIRED = [0.15, 0.45, 0.72] as const
 
@@ -94,6 +98,7 @@ export function createLamps(ctx: Ctx, power: THREE.Vector3[], _shared: Shared, a
       })
     },
     frame(dt, zone, cut = false) {
+      if (ctx.now < 0) { const calm = !!ctx.settings?.fewerFlashes; self.flash = lightning((ctx.now - FIRST_STROKE) * (calm ? 2.2 / 1.2 : 1), calm); self.sky = self.flash - CLOUDS * age.now } // the calm one is as short as the other here
       // One shadow map a frame, in turns. Nobody sees a shadow that is a sixtieth of a second late.
       const list = maps(); list[turn++ % list.length]!.shadow.needsUpdate = true
       if (cut) self.renew()
