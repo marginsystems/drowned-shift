@@ -37,7 +37,8 @@ def load(raw):
     for node in g['nodes'][:5]:
         m = m @ np.array(node.get('matrix', np.eye(4).ravel()), float).reshape(4, 4).T
     place, normal = place @ m[:3, :3].T + m[:3, 3], normal @ m[:3, :3].T
-    face = face[place[face[:, 0], 2] < 0]
+    # The file holds both hands, one on each side of z = 0.
+    face = face[(place[face, 2] < 0).all(1)]
     used, face = np.unique(face, return_inverse=True)
     place, normal, uv = place[used], normal[used], uv[used]
     turn = lambda a: np.stack([-a[:, 2], a[:, 1], a[:, 0]], 1)

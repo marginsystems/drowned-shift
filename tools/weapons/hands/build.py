@@ -33,8 +33,10 @@ def scans(folder):
         path = os.path.join(folder, f'fabric_leather_02_{name}_2k.png')
         if not os.path.exists(path):
             ask = urllib.request.Request(LEATHER.format(short), headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(ask) as a, open(path, 'wb') as b:
+            # Under its real name only when it is whole: a file cut off by the network must not stay for the next run.
+            with urllib.request.urlopen(ask) as a, open(path + '.part', 'wb') as b:
                 b.write(a.read())
+            os.replace(path + '.part', path)
 
 
 def kept(path, make):
@@ -62,6 +64,8 @@ def fit(parts, done):
     with ProcessPoolExecutor(4) as pool:
         while set(table) - set(done):
             ready = [(k, pads, done.get(g.like or g.over)) for k, g in table.items() if k not in done and (g.like or g.over or None) in (None, *done)]
+            if not ready:
+                raise ValueError(f'These grips start from one that is not there, or from each other: {sorted(set(table) - set(done))}')
             done.update(pool.map(one, ready))
     return done
 

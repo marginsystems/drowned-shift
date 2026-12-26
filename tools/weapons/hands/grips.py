@@ -56,9 +56,6 @@ class Pads:
         for p in parts:
             if p.name in ('sleeve', 'cuff', 'wrist', 'wrap'):
                 continue
-            if p.name in ('back', 'palm', 'thumb') and 'scale' in p.more:
-                keep = np.ones(len(p.p), bool)
-                keep[-1] = True
             places.append(p.p)
             tag += [('leather' if 'scale' in p.more else 'skin')] * len(p.p)
         p = np.concatenate(places)
