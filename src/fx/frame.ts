@@ -2,6 +2,7 @@
 // and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
 import * as THREE from 'three'
 import { FOCUS } from './focus.ts'
+import { toneCube, TONED } from './tone.ts'
 
 export const DROPS = 14, HITS = 3
 const LEVELS = 5
@@ -97,21 +98,11 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   let odd = 0, fresh = true
 
   const end = pass({
-    seen: u<THREE.Texture | null>(null),
+    seen: u<THREE.Texture | null>(null), tones: u(toneCube()),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
-  }, SANE + `
+  }, SANE + TONED + `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
-  // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
-  // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
-  vec3 agx(vec3 v){
-    v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
-    v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);
-    vec3 a=v*v,b=a*a;v=15.5*b*a-40.14*b*v+31.96*b-6.868*a*v+.4298*a+.1191*v-.00232;
-    float l=dot(v,vec3(.2126,.7152,.0722));v=pow(max(v,0.),vec3(1.1,1.09,1.07));v=l+1.12*(v-l);
-    v=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v;
-    return clamp(v,0.,1.);
-  }
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
@@ -178,7 +169,7 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       c=mix(c,vec3(g*.5+.018,g*.03,g*.02),clamp(m*1.2,0.,.94));
     }
     c=mix(c,wash.rgb*(g+.25),wash.a);
-    c=agx(c);
+    c=toned(c);
     float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));
     c+=n*(.012+.03*(1.-light)*smoothstep(0.,.12,light))+n*.004;
     gl_FragColor=vec4(c*(1.-fade),1.);
