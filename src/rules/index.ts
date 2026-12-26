@@ -19,7 +19,7 @@ export function createRules(ctx: Ctx): Rules {
   const openZones = new Set<ZoneId>()
   /** What the drowned have learned in this run. */
   const learned = new Set<Habit>()
-  const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found), tale = createTale(ctx)
+  const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found, starved), tale = createTale(ctx)
   const combo = createCombo(ctx, (scrip, at) => { rules.earn(scrip, 'combo', at) }), sea: Water = { tide: 0, left: 0, slack: 0 }
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
@@ -347,6 +347,15 @@ export function createRules(ctx: Ctx): Rules {
     }
     // What it says now is already another thing: the next press must not read the old one.
     if (usable(t)) describe(t); else { target = null; rules.prompt = null }
+  }
+
+  /** Both hands full of guns that nobody sells rounds for, and next to nothing left in either. */
+  function starved() {
+    for (const slot of ctx.weapons.slots) {
+      const s = slot && ctx.weapons.stats[slot.id]
+      if (!s || slot.mag + slot.reserve >= (s.mag + s.reserve) * FIND.low || ctx.world.wallWeapons.some(w => w.weapon === slot.id)) return false
+    }
+    return true
   }
 
   // ---------------------------------------------------------------- tins and finds

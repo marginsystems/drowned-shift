@@ -1,8 +1,9 @@
 // Pictures of every station in the real map: the whole game, its own light and its own rules. Uses the dev server.
 //   node tools/stations/real.mjs <folder> [name…]
-// QUALITY=high for the best quality. SCRIP=100 or SCRIP=9000 for what the player has: the lamps go by it. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen. PAGES=1 when the machine is busy: three are open at once else.
+// QUALITY=low for the other quality, high is what it takes else. Left to itself the game takes low where there is no graphics card. SCRIP=100 or SCRIP=9000 for what the player has: the lamps go by it. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen. PAGES=1 when the machine is busy: three are open at once else.
+// BUILT=dist takes the pictures from the game that `npm run build` has put there instead. SIZE=768x480 for a small window, UI=on for the picture with what the interface draws over it.
 import { mkdirSync } from 'node:fs'
-import { createServer } from 'vite'
+import { createServer, preview } from 'vite'
 import { launch, watch } from '../browser.mjs'
 
 const [folder = 'shots/real', ...only] = process.argv.slice(2)
@@ -81,6 +82,8 @@ for (const [i, t] of [0.4, 0.52, 0.8, 1].entries()) more(`nail-${i + 1}`, 'windo
 for (const [name, far] of Object.entries({ ironbelly: [9.9, 0.8], quickhands: [8.9, -4], sealegs: [9.9, -0.2], secondwind: [9.9, 0] })) {
   const buy = t => new Function('s', `s.buy('${name}'); s.run(${t})`)
   more(`ten-${name}`, `tin-${name}`, [...far, 1.65, 1.5], () => {}); more(`two-${name}`, `tin-${name}`, [2.15, 0.25, 1.65, 1.5], () => {}); more(`side-${name}`, `tin-${name}`, [1.5, name === 'sealegs' ? -1.5 : 1.7, 1.65, 1.6], () => {})
+  // What it costs, from as far away as one can use it, from where one stops and to one side.
+  for (const [n, out, side] of [['far', 1.9, 0.1], ['stop', 1.5, 0.1], ['side', 1.4, 1.1]]) more(`price-${name}-${n}`, `tin-${name}`, [out, side, 1.65, 1.4], () => {})
   // Use is held: the key goes round.
   more(`key-${name}`, `tin-${name}`, [0.95, 0.15, 1.65, 1.1], new Function('s', `s.half('tin-${name}')`))
   more(`hand-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(0.28))
@@ -98,12 +101,14 @@ for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (cons
 for (const kind of ['fullcrate', 'deadcalm', 'doublescrip', 'boards']) for (const [name, at] of [['near', [-0.9, 0, 1.65, 0.75]], ['far', [2.6, 10, 1.65, 1.0]]]) more(`find-${kind}-${name}`, 'start', at, new Function('s', `s.drop(900, '${kind}', 0, ${name === 'far' ? -3.8 : 0}); s.run(2)`))
 more('pickups-far', 'start', [2.6, 10, 1.65, 1.0], s => { ['fullcrate', 'deadcalm', 'doublescrip', 'boards'].forEach((p, i) => s.drop(900 + i, p, 0, i * 0.8 - 3.8)); s.run(1) })
 
-const server = await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); await server.listen()
+const { BUILT, SIZE = '1440x900', UI, QUALITY = 'high' } = process.env, [width, height] = SIZE.split('x').map(Number)
+if (!/^[1-9]\d*x[1-9]\d*$/.test(SIZE)) { console.error(`SIZE is a width and a height, like 768x480, and not ${SIZE}`); process.exit(1) }
+const server = BUILT ? await preview({ build: { outDir: BUILT }, preview: { port: 5232 }, logLevel: 'error' }) : await createServer({ server: { port: 5232, hmr: false }, logLevel: 'warn' }); if (!BUILT) await server.listen()
 const home = server.resolvedUrls.local[0], browser = await launch(), bad = [], todo = Object.entries(shots).filter(([n]) => !only.length || only.some(o => n.startsWith(o)))
 // Stands before everything that has a price and compares what is on it with what rules asks.
 async function prices() {
   const page = await browser.newPage({ viewport: { width: 320, height: 200 } }); watch(page, bad)
-  await page.goto(home + '?check&seed=7&quality=low'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  await page.goto(home + '?check&seed=7'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   const list = await page.evaluate(() => {
     const g = window.__shift, c = g.ctx, w = c.world, out = []; g.hold(); g.start(7); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
     const see = (p, high, far) => { const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, q = c.player.position; for (let i = 0; i < 6; i++) { q.set(p.position.x + f.x * far, p.position.y, p.position.z + f.z * far); c.player.yaw = Math.atan2(f.x, f.z); c.player.pitch = Math.atan2(high - 1.65, far); c.player.velocity?.set(0, 0, 0); g.run(1 / 30, 30) } return c.rules.prompt }
@@ -120,9 +125,10 @@ async function prices() {
 }
 async function work() {
   if (!todo.length) return
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
-  await page.goto(`${home}?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
-  await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+  const page = await browser.newPage({ viewport: { width, height } }); watch(page, bad)
+  await page.addInitScript(q => { try { localStorage.setItem('drowned-shift', JSON.stringify({ quality: q })) } catch { /* then it is checked below what the game chose */ } }, QUALITY); await page.goto(`${home}?check&seed=7`)
+  await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 240000, polling: 50 })
+  const got = await page.evaluate(() => __shift.ctx.quality); if (got !== QUALITY) throw new Error(`the game runs on ${got}, not on ${QUALITY}`)
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
     const info = await page.evaluate(([id, cam, act, leaves, scrip]) => {
@@ -177,7 +183,7 @@ async function work() {
       // A free camera for the picture itself, without the gun in the hands.
       return { yaw: c.player.yaw, cam: c.camera.position.toArray().map(x => +x.toFixed(2)), calls: c.renderer.info.render.calls, tri: c.renderer.info.render.triangles }
     }, [id, cam, act.toString(), process.env.LEAVES !== 'off', process.env.SCRIP])
-    await page.addStyleTag({ content: '#ui{display:none}' })
+    if (UI !== 'on') await page.addStyleTag({ content: '#ui{display:none}' }); else await page.waitForTimeout(2500) // the menu fades out
     await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
   }
 }

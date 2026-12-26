@@ -15,13 +15,15 @@ export interface Finds {
   step(dt: number): void
 }
 
-export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: ReadonlyMap<WindowId, number>, taken: (p: PickupId) => void): Finds {
+export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: ReadonlyMap<WindowId, number>, taken: (p: PickupId) => void, starved: () => boolean = () => false): Finds {
   const lying: Find[] = []
   let nextId = 1, last: PickupId | null = null, tide = 0, dropped = 0, wait = 0
   /** So many had something on them that could not be left there, or came too soon after another: the next ones have it. */
   let owed = 0
   /** So many bodies until the next one has something on them. */
   let until = 0
+  /** The Full Crate that came in this tide because there were no rounds left and nobody sells any. 0: none yet. */
+  let help = 0
   /** Bodies from one find to the next, so that about hope() of them turn up in a tide. */
   const share = () => TIDE.count(tide) / FIND.hope(tide)
   const floor = new Vector3()
@@ -58,20 +60,28 @@ export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: Readonl
   }
 
   return {
-    tide(n) { tide = n; dropped = owed = 0; until = ctx.random() * share() },
+    tide(n) { tide = n; dropped = owed = help = 0; until = ctx.random() * share() },
     died(id, point, sure) {
       // Counted by the body and not drawn for each: with a chance for each, one tide in ten had none, and forty could die between two.
       // Where one falls does not matter for the count, so it does not change the rest of the run.
       if (--until <= 0) { owed++; until += (0.5 + ctx.random()) * share() }
+      const rescue = !sure && help === 0 && wait <= 0 && dropped < FIND.most(tide) && starved() && !lying.some(f => f.pickup === 'fullcrate')
+      if (rescue) {
+        // Whatever the last one was: never the same twice in a row is for those that are drawn.
+        sure = 'fullcrate'
+        // The next find comes now, and the one after it a whole share later.
+        if (owed === 0) { owed = 1; until = (0.5 + ctx.random()) * share() }
+      }
       if (!sure && (owed === 0 || wait > 0 || dropped >= FIND.most(tide))) return
       const at = under(id, point) ?? (sure ? indoors(point) : null)
       if (!at) return
       const pickup = sure ?? draw(), find: Find = { id: nextId++, pickup, at: at.clone(), left: FIND.life }
+      if (rescue) help = find.id
       last = pickup; dropped++; wait = FIND.apart; if (owed > 0) owed--
       lying.push(find)
       ctx.bus.emit('pickup:drop', { id: find.id, pickup, at: find.at.clone(), seconds: FIND.life })
     },
-    reset() { lying.length = 0; nextId = 1; last = null; tide = dropped = wait = until = owed = 0 },
+    reset() { lying.length = 0; nextId = 1; last = null; tide = dropped = wait = until = owed = help = 0 },
     step(dt) {
       if (wait > 0) wait -= dt
       const p = ctx.player.position
@@ -83,6 +93,8 @@ export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: Readonl
           taken(f.pickup)
         } else if ((f.left -= dt) <= 0) {
           lying.splice(i, 1)
+          // It lay in the middle of them and could not be reached: that was no help.
+          if (f.id === help) help = 0
           ctx.bus.emit('pickup:gone', { id: f.id })
         }
       }

@@ -190,6 +190,9 @@ export const FIND = {
   /** Metres in which it is taken by walking over it. */
   reach: 1.3, height: 1.6,
   weight: { fullcrate: 1, deadcalm: 0.7, doublescrip: 1, boards: 0.7 } as Record<PickupId, number>,
+  /** Nobody sells rounds for what the crane brings up. Who carries only such guns, each with less than this part of its rounds,
+   *  gets a Full Crate from the next one down, one a tide, and another if that one could not be reached. It is one of the finds of its tide and does not come on top. */
+  low: 0.15,
   /** Fresh Boards only turn up when so many planks are missing. */
   missing: 6,
   double: 30, calm: 20,
