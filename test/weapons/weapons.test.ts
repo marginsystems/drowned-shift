@@ -146,8 +146,8 @@ describe('in the hand', () => {
   })
   describe('the kick', () => {
     /** Frame by frame: how far back the gun is, in metres, and how high its muzzle stands in the picture, in % of its height. */
-    async function range60(id: keyof typeof GUNS & string, aimed: boolean) {
-      const { ctx, keys, run, w } = await armed([]), arm = ctx.scene.getObjectByName('gun in hand')!.children[0], glare = ctx.scene.getObjectByName('glare')!, at = V(0, 0, 0)
+    async function range60(id: keyof typeof GUNS & string, aimed: boolean, wall = -30) {
+      const { ctx, keys, run, w } = await armed([], wall), arm = ctx.scene.getObjectByName('gun in hand')!.children[0], glare = ctx.scene.getObjectByName('glare')!, at = V(0, 0, 0)
       if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim')
       const look = () => { glare.getWorldPosition(at).applyMatrix4(ctx.camera.matrixWorldInverse); return { back: arm.position.z, up: at.y / -at.z / Math.tan(ctx.camera.fov * Math.PI / 360) * 50 } }
       const frame = () => { run(STEP); keys.input.pressed('fire'); ctx.player.frame(STEP, 1); w.frame(STEP, 1); ctx.scene.updateMatrixWorld(true); return look() }
@@ -174,6 +174,26 @@ describe('in the hand', () => {
         for (const c of clicks) { const second = full.filter(f => f.at > c.at - 1 && f.at <= c.at).length; expect(second, say).toBeLessThanOrEqual(2); expect(second, say).toBeGreaterThan(0); expect(c.by, say).toBeGreaterThan(0.1) }
         if (aimed) for (const c of clicks) expect(Math.abs(c.up), say).toBeLessThan(0.5)
         keys.release('fire'); for (let i = 0; i < 30; i++) was = more(); expect(Math.abs(was.back)).toBeLessThan(0.0015)
+      }
+    })
+    it('throws a gun that a wall holds back only twice a second, and barely moves it in between', async () => {
+      for (const id of ['smg', 'lmg', 'sidearm'] as const) for (const aimed of [false, true]) {
+        const burst = async (wall: number) => {
+          const { ctx, keys, more } = await range60(id, aimed, wall), by: { at: number; by: number }[] = []; let shots = 0, was = more(), n = 0; ctx.bus.on('weapon:fire', () => { shots++ })
+          for (let i = 0; i < 300 && shots < 24; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; by.push({ at: ctx.now, by: now.back - was.back }) } was = now }
+          return by
+        }
+        const free = await burst(-30), held = await burst(-0.5), whole = free[0]!.by, say = `${id} aimed ${aimed}: ${held.map(c => (c.by / whole).toFixed(2))}`, full = held.filter(c => c.by > whole * 0.5)
+        expect(held.length, say).toBe(24); expect(held[0]!.by / whole, say).toBeCloseTo(1, 1); expect(full.length, say).toBeGreaterThan(3)
+        for (const c of held) expect(full.filter(f => f.at > c.at - 1 && f.at <= c.at).length, say).toBeLessThanOrEqual(2)
+        for (const c of held) if (!full.includes(c)) expect(Math.abs(c.by), say).toBeLessThan(whole * 0.2)
+        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(whole * 0.5)
+      }
+    })
+    it('takes a gun that a wall holds back out of the sights, so that the eye is not behind or inside it', async () => {
+      for (const id in GUNS) {
+        const place = async (wall: number) => { const { ctx } = await range60(id, true, wall); expect(ctx.weapons.aiming, id).toBe(1); return ctx.scene.getObjectByName('gun in hand')!.children[0]!.position.x }
+        expect(Math.abs(await place(-30)), id).toBeLessThan(0.02); expect(await place(-0.5), id).toBeGreaterThan(0.08)
       }
     })
     it('counts the kicks of the gun before, so that a swap after a burst does not bring a fourth whole one in the same second', async () => {

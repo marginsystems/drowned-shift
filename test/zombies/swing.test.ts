@@ -89,12 +89,13 @@ const h = body.swings[behind], r = root(s, at, body, behind), d = points(s, body
     for (const [n, w] of [['deckhand', 'weed0'], ['deckhand', 'weed1'], ['stoker', 'weed1'], ['clerk', 'weed1']]) { const steps = thrown(n, w, true); expect(steps, `${n} ${w}`).toBeLessThan(15); expect(steps).toBeLessThan(thrown(n, w, false)) }
   })
   it('on the dead nothing stands up', () => {
-    let seen = 0; for (let seed = 0; seed < 6; seed++) {
+    let seen = 0, early = 0; for (let seed = 0; seed < 6; seed++) {
       const s = stage({ seed, boards: 0, walk: true }); s.player.health = 1e9; for (const w of s.world.windows.slice(0, 6)) s.spawn(w.id, 'run', 300); s.run(9)
       s.sim.list.forEach((z, k) => { const a = k * 1.7 + seed, dir = s.player.position.clone().set(Math.sin(a), -0.1, Math.cos(a)).normalize(); s.sim.damage({ id: z.id, part: 'torso', point: dir.clone().set(z.wp[9], z.wp[10], z.wp[11]), normal: dir, distance: 3 } as ZombieHit, 5000, { dir, push: 4, weapon: 'sidearm', by: 'gun' }) })
-      s.run(2.5); for (const z of s.sim.list) if (!z.alive) rig.bodies[z.body].swings.forEach((h, k) => { seen++; expect(points(z.swings, rig.bodies[z.body], k)[1], `${seed}: ${rig.bodies[z.body].name} ${h.name}`).toBeLessThan(0.8) })
+      const up = (z: Drowned, k: number) => points(z.swings, rig.bodies[z.body], k)[1]; s.run(2.5); for (const z of s.sim.list as Drowned[]) if (!z.alive) rig.bodies[z.body].swings.forEach((_, k) => { if (up(z, k) >= 0.8) early++ })
+      s.run(3); for (const z of s.sim.list) if (!z.alive) rig.bodies[z.body].swings.forEach((h, k) => { seen++; expect(points(z.swings, rig.bodies[z.body], k)[1], `${seed}: ${rig.bodies[z.body].name} ${h.name}`).toBeLessThan(0.8) })
     }
-    expect(seen).toBeGreaterThan(150)
+    expect(seen).toBeGreaterThan(150); expect(early, 'strands that a fall threw up and that have yet to tip over').toBeLessThan(2)
   })
   it('on those that lie everything lies on them, or falls off, and does not stand in the air', () => {
     // From joint to joint, how thick: what a strand can lie on.

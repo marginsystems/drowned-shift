@@ -48,7 +48,8 @@ export function rings(id: WeaponId, root: THREE.Object3D): (level: number) => vo
   const p = PLACES[id]; if (!p) return () => {}
   // The stand-ins of blocks.ts have no such part: there the ring goes on the whole gun.
   const on = root.getObjectByName(p.on) ?? root
-  const shape = band(p), brass = new THREE.MeshStandardMaterial({ color: 0xc4934a, metalness: 1, roughness: 0.3 }); brass.name = 'brass ring'
+  // Old, dark brass. On the Tallyman the rings run back and forth with the slide, and new brass flashed with each shot where a wall holds the gun close to the eye.
+  const shape = band(p), brass = new THREE.MeshStandardMaterial({ color: 0x755a2e, metalness: 1, roughness: 0.3 }); brass.name = 'brass ring'
   const all = Array.from({ length: RINGS }, (_, i) => { const m = new THREE.Mesh(shape, brass); m.name = 'ring'; m.position.set(0, p.y, p.from - i * p.step).sub(on.position); m.visible = false; on.add(m); return m })
   const metal = new Map<THREE.MeshStandardMaterial, { rough: number; color: THREE.Color }>()
   return level => {

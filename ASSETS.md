@@ -22,6 +22,14 @@ Every file that was not written for this game, with where it came from. Each one
 
 The build on Open Web Arcade can also contain motion capture from Mixamo (Adobe), which is free to use inside a game but not to pass on as files. It is not in this repository. See [AGENTS.md](AGENTS.md).
 
+## Sound
+
+Nearly every sound is made in the browser by `src/sound/`. What was recorded:
+
+| File | Source | Author | Licence | Changes |
+| --- | --- | --- | --- | --- |
+| `public/sound/guns.bin` | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library), raw tracks from [archive.org](https://archive.org/details/the-free-firearm-sound-effects-library-by-still-north-media) | Still North Media: Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney | CC0 | Short mono cuts at 48 kHz, evened out in loudness and packed to 4 or 8 bits a sample by `tools/sound/tape.py`, which names the track of each |
+
 ## The drowned
 
 | File | Source | Author | Licence | Changes |
