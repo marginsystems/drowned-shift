@@ -45,4 +45,13 @@ describe('the waist', () => {
       expect(back(x).turn).toBeGreaterThan(120); s.run(2); expect(z.fall.asleep).toBe(true); expect(back(x).turn, `${turn}`).toBeLessThan(60)
     }
   })
+  it('does not move the chest of one that hangs on a harpoon, however it is bent', () => {
+    const s = stage({ seed: 3, boards: 0 }); s.spawn('w1', 'walk', 100); const z = s.sim.list[0] as Drowned; for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
+    const to = z.position.clone().setY(1.3); s.sim.damage({ id: z.id, part: 'torso', point: new V().fromArray(z.wp, 9), normal: new V(0, 0, 1), distance: 1 }, 5000, { weapon: 'harpoon', dir: new V(0, 0, -1), push: 2, by: 'gun' }); s.sim.pin(z.id, to, 4); s.run(1); let bent = 0
+    for (let k = 0; k < 40; k++) { // neck and arms are thrown over backwards again and again
+      const { x, o } = z.fall, front = line(x, P.thighR, P.thighL).cross(line(x, P.pelvis, P.chest)).normalize(); for (const v of [x, o]) for (const i of [P.neck, P.top, P.armL, P.armR]) point(v, i).addScaledVector(front, -0.25).toArray(v, i * 3)
+      if (back(x).arch > 45) bent++; s.step(); expect(point(z.fall.x, P.chest).distanceTo(z.fall.pin!), `step ${k}`).toBeLessThan(0.001)
+    }
+    expect(bent).toBeGreaterThan(20)
+  })
 })
