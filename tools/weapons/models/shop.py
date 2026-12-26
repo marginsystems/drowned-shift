@@ -563,6 +563,7 @@ class Paint:
     """The three pictures while we work: light (linear), slopes of the normal, rough, metal, shade (ambient occlusion)."""
 
     def __init__(self, base, normal, orm):
+        base, normal, orm = (zoom_to(a, (N, N)) for a in (base, normal, orm))  # skins() gives a small even picture where the model has none
         self.base = linear(base)
         n = normal * 2 - 1
         z = np.maximum(n[..., 2], 0.08)
