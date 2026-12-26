@@ -333,8 +333,9 @@ class Sheet:
             out.append((np.where(ob, b, high) - np.where(oa, a, high)) / np.maximum(oa.astype(int) + ob, 1) / step)
         return -out[0].astype(np.float32), out[1].astype(np.float32)
 
-    def edges(self, sharp=28, only=None):
-        """Points along the outer edges that are sharper than so many degrees, one every half millimetre, and how sharp each is, 0 to 1."""
+    def edges(self, sharp=28, only=None, rims=False):
+        """Points along the outer edges that are sharper than so many degrees, one every half millimetre, and how sharp each is, 0 to 1.
+        A border where the surface just ends is left out: on a model that is mostly a joint, and wear would draw a line around every part. rims=True takes those too."""
         m = self.mesh
         use = np.ones(len(m.pos), bool) if only is None else only
         idx = np.nonzero(use)[0]
@@ -344,23 +345,30 @@ class Sheet:
         face /= np.maximum(size, 1e-15)[:, None]
         _, at = np.unique(np.round(pos.reshape(-1, 3) / 2e-5).astype(np.int64), axis=0, return_inverse=True)
         t, seen, points, much = at.reshape(-1, 3), {}, [], []
+
+        def line(i, k, strength):
+            A, B = pos[i, k], pos[i, (k + 1) % 3]
+            n = max(2, int(np.linalg.norm(B - A) / 5e-4))
+            points.append(A + (B - A) * np.linspace(0, 1, n)[:, None])
+            much.append(np.full(n, strength))
         for i in np.nonzero(size > 1e-12)[0]:
             for k in range(3):
                 a, b = int(t[i, k]), int(t[i, (k + 1) % 3])
-                j = seen.get((b, a))
-                if j is None:
-                    seen[(a, b)] = i
+                if (b, a) not in seen:
+                    seen[(a, b)] = i, k
                     continue
+                j = seen[(b, a)][0]
+                seen[(b, a)] = j, None      # it has a neighbour
                 turn = math.degrees(math.acos(float(np.clip(face[i] @ face[j], -1, 1))))
                 if turn < sharp:
                     continue
                 far = pos[j].mean(0) - pos[i].mean(0)
                 if face[i] @ far > 0:
                     continue    # it bends inward
-                A, B = pos[i, k], pos[i, (k + 1) % 3]
-                n = max(2, int(np.linalg.norm(B - A) / 5e-4))
-                points.append(A + (B - A) * np.linspace(0, 1, n)[:, None])
-                much.append(np.full(n, min(1, (turn - sharp) / 50 + 0.35)))
+                line(i, k, min(1, (turn - sharp) / 50 + 0.35))
+        for i, k in seen.values() if rims else ():
+            if k is not None:
+                line(i, k, 1)
         return np.concatenate(points), np.concatenate(much)
 
     def near(self, points, much, where, reach):

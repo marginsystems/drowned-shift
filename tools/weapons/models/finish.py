@@ -41,16 +41,17 @@ class Bench:
         self.edge, self.fine, self.steel_tone = np.zeros((N, N), np.float32), np.zeros((N, N), np.float32), None
         self.inside = sheet.on & (paint.shade < 0.25)     # where nothing reaches: neither sleeve nor rust nor paint
 
-    def wear(self, steel, mesh, timber=None, holes=None, sharp=30):
+    def wear(self, steel, mesh, timber=None, holes=None, sharp=30, rims=()):
         """Finds the edges that a sleeve, a hand or a table reaches. timber: a Mesh of the wood, steel that lies against it stays dark.
-        holes: (n, 4) places and radii that nothing gets into, such as the slots of screws."""
+        holes: (n, 4) places and radii that nothing gets into, such as the slots of screws.
+        rims: pieces whose open border can be touched, see Sheet.edges()."""
         tree = None if timber is None else cKDTree(timber.pos.reshape(-1, 3))
         for piece in np.unique(self.sheet.part[steel]):
             here = steel & (self.sheet.part == piece) & ~self.inside
             if not here.any():
                 continue
             try:
-                points, much = self.sheet.edges(sharp, only=mesh.part == piece)
+                points, much = self.sheet.edges(sharp, mesh.part == piece, piece in rims)
             except ValueError:
                 continue    # it has no sharp edge
             for h in [] if holes is None else holes:
