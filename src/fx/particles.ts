@@ -6,7 +6,7 @@ import { TILES } from './atlas.ts'
 const FLOATS = 24
 export interface Grain {
   life: number
-  /** Metres at the start and at the end. */
+  /** Metres at the start and at the end, from the middle to the edge: what is drawn is twice as wide. */
   size: number; grow: number
   r: number; g: number; b: number; a: number
   /** 1 adds light, 0 covers what is behind it. */
@@ -25,6 +25,8 @@ export interface Grain {
   /** Part of its life in which it appears. */
   soft: number
 }
+/** The `size` a streak of light has at most, as a part of its distance. `size` is half of what is drawn, so a spark of 0.006 is 12 mm wide, from 1.5 m on. */
+const LINE = '.004'
 export const GRAIN: Readonly<Grain> = { life: 1, size: 0.1, grow: 0.1, r: 1, g: 1, b: 1, a: 1, glow: 0, fall: 9.8, drag: 0.2, tile: 0, spin: 0, stretch: 0, flat: 0, soft: 0.02 }
 
 export interface Particles {
@@ -72,7 +74,9 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
         if(tail.z>-.05)tail+=(head-tail)*clamp((-.05-tail.z)/min(head.z-tail.z,-1e-4),0.,1.);
         if(head.z>-.05)head+=(tail-head)*clamp((-.05-head.z)/min(tail.z-head.z,-1e-4),0.,1.);
         vec2 way=tail.xy/min(tail.z,-.05)-head.xy/min(head.z,-.05);
-        if(i4.z>0.&&length(way)*-at.z>size*.25){vec2 d=normalize(way);at.xyz=mix(tail,head,c.y*.5+.5);at.xy+=d*c.y*size+vec2(-d.y,d.x)*c.x*size;}
+        if(i4.z>0.&&length(way)*-at.z>size*.25){vec2 d=normalize(way);at.xyz=mix(tail,head,c.y*.5+.5);
+          // A spark that flies past the eye stays a line: close by it would be a bar of light across the view, and every shot at metal throws nine.
+          float wide=i5.x>0.?min(size,-at.z*${LINE}):size;at.xy+=d*c.y*wide+vec2(-d.y,d.x)*c.x*wide;}
         else{
           float s=sin(angle),o=cos(angle);vec2 way=vec2(c.x*o-c.y*s,c.x*s+c.y*o)*size;at.xy+=way;
           // The floor would cut a big puff in a straight line, so it thins out in the last half metre. The size brings that in

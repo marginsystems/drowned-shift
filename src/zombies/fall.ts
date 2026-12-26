@@ -46,13 +46,15 @@ export class Fall {
   elbows = new Elbows()
   /** How far each shoulder may be turned beyond what it can do just now, in radians: as far as it was when the fall began, and then less and less. */
   strain = new Float32Array(2)
+  /** Where the toes of both feet point, from the ankle. */
+  toes = new Float32Array(6)
   /** Held by the chest, by a harpoon. */
   pin: THREE.Vector3 | null = null
   // Of a dead one, see death.ts.
   /** The way it goes down, or -1 for one that lives. legs: 1 while they carry it, steps: how many it may still take, hold: until when they do at most, gave: when they gave way. */
   way = -1; legs = 0; steps = 0; hold = 0; gave = 0
-  /** The floor it stood on, how high the hips were and are over it, and the lengths of thigh and shin. */
-  tall = 0; hip = 0; ground = 0; thigh = 0; shin = 0
+  /** The floor it stood on, how high the hips were and are over it, the lengths of thigh, shin and sole, and how high the ankle of a foot is that stands. */
+  tall = 0; hip = 0; ground = 0; thigh = 0; shin = 0; sole = 0; ankle = 0
   /** Which way it looks and which way it goes, and to which side it turns or tips. */
   faceX = 0; faceZ = 1; goX = 0; goZ = 1; side = 1; turn = 0
   /** The shoulder it goes down over: 1 with the right one below, -1 with the left one, 0: as it comes. */
@@ -135,7 +137,7 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
 export interface Hurt { x: number; y: number; z: number; dx: number; dy: number; dz: number; push: number }
 /** From the pose that is shown (wq, wp) and the one a step before (pp), with the push of the blow. limp: seconds until the muscle has let go. */
 export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: Float32Array, pp: Float32Array, h: Hurt, limp: number, crown: ArrayLike<number>, stand: THREE.Vector3, dt: number) {
-  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.high = f.fell = f.told = 0; f.goes = false; f.way = -1; f.legs = 0; f.over = 0; f.low = 0; f.beds = 0; f.swing.fill(-2); f.thigh = build.len[THIGH]; f.shin = build.len[THIGH + 1]; f.ground = stand.y; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
+  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.high = f.fell = f.told = 0; f.goes = false; f.way = -1; f.legs = 0; f.over = 0; f.low = 0; f.beds = 0; f.swing.fill(-2); f.thigh = build.len[THIGH]; f.shin = build.len[THIGH + 1]; f.sole = build.len[THIGH + 2]; f.ankle = build.rest[P.footL * 3 + 1]; f.ground = stand.y; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
   for (let i = 0; i < POINTS; i++) {
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
@@ -143,7 +145,7 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
     const o = i * 3, ox = f.x[o] - h.x, oy = f.x[o + 1] - h.y, oz = f.x[o + 2] - h.z, k = h.push * (0.42 + 1.5 * Math.exp(-(ox * ox + oy * oy + oz * oz) / 0.07) / Math.sqrt(HEAVY[i])) * dt, most = 9 * dt, s = Math.min(1, most / (long(mx, my, mz) || 1))
     f.o[o] = f.x[o] - mx * s - h.dx * k; f.o[o + 1] = f.x[o + 1] - my * s - h.dy * k; f.o[o + 2] = f.x[o + 2] - mz * s - h.dz * k; f.floor[i] = -1e9
   }
-  f.wrung = Math.abs(wrung(f.x)); f.strain.fill(2 * Math.PI) // from here on only as far as it really is
+  f.wrung = Math.abs(wrung(f.x)); f.strain.fill(2 * Math.PI); soles(f, 1) // from here on only as far as it really is
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }
   // What the points say about each bone, next to what it was: the difference is the twist, and stays. Parents first.
   raw.set(wq); for (const b of ORDER) { turns(f, build, raw); conj(raw, b * 4, q0, 0); mul(q0, 0, wq, b * 4, f.offs, b * 4) }
@@ -152,12 +154,13 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
 }
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
 
+const before = new Float32Array(POINTS * 3)
 /** One step. wq and wp come in as the pose of the clip, which the muscle follows, and go out as the body that falls. */
 export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number, player: THREE.Vector3 | null = null, heap: Heap | null = null) {
   const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++; f.fell = 0; f.borne = false
   if (!f.asleep) {
     const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cy = x[1] - wp[1], cz = x[2] - wp[2], up = f.legs > 0
-    let moved = 0; f.wrung = Math.max(WAIST.most, f.wrung - WAIST.back * dt)
+    let moved = 0; before.set(x); f.wrung = Math.max(WAIST.most, f.wrung - WAIST.back * dt)
     for (let i = 0; i < POINTS; i++) {
       const k = i * 3, vx = (x[k] - o[k]) * 0.994, vy = (x[k + 1] - o[k + 1]) * 0.994, vz = (x[k + 2] - o[k + 2]) * 0.994; o[k] = x[k]; o[k + 1] = x[k + 1]; o[k + 2] = x[k + 2]; x[k] += vx; x[k + 1] += vy - 9.8 * dt * dt; x[k + 2] += vz
       // The clip gives the shape, the points say where: so a push carries the whole body along.
@@ -166,10 +169,11 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x); shoulders(f, build, n === 0, dt); hold(f) }
-    land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); shoulders(f, build, n === 0, dt); hold(f) }
+    land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
-    for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - o[k]) + Math.abs(x[k + 1] - o[k + 1]) + Math.abs(x[k + 2] - o[k + 2])) }
+    soles(f, 1)
+    for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - before[k]) + Math.abs(x[k + 1] - before[k + 1]) + Math.abs(x[k + 2] - before[k + 2])) } // by its way, not by o: that is shifted along with what gives way
     f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5 || dead && f.rest > DEATH.rest[1] + 0.4)) { f.asleep = true; settled(f) }
   }
   write(f, rig, body, build, wq, wp)
@@ -182,15 +186,30 @@ function links(x: Float32Array, build: Build, size: number, pinned: boolean) {
     x[a] += dx * g * wa; x[a + 1] += dy * g * wa; x[a + 2] += dz * g * wa; x[b] -= dx * g * wb; x[b + 1] -= dy * g * wb; x[b + 2] -= dz * g * wb
   }
 }
-/** Knees bend forward, and a thigh does not go far behind the hips. */
-function bends(x: Float32Array) {
+/** Knees bend forward, and a thigh does not go far behind the hips. most: how far that moves a knee each time at most (metres), keep: how much of it is no speed: where forward is turns with the hips, and a stiff one would fling the leg after it. */
+export const KNEE = { most: 0.022, keep: 0.7 }
+function bends(x: Float32Array, o: Float32Array) {
   frame(x, P.thighL, P.thighR, -1, P.chest, q1); const fx = f0[6], fy = f0[7], fz = f0[8]
   for (let i = 0; i < 2; i++) {
     const a = THIGHS[i] * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz
-    if (d < 0.015) { d = (0.015 - d) * 0.3; x[k] += fx * d; x[k + 1] += fy * d; x[k + 2] += fz * d; x[a] -= fx * d * 0.4; x[a + 1] -= fy * d * 0.4; x[a + 2] -= fz * d * 0.4; x[e] -= fx * d; x[e + 1] -= fy * d; x[e + 2] -= fz * d }
-    d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = (-0.2 - d) * 0.25; x[k] += fx * d; x[k + 1] += fy * d; x[k + 2] += fz * d; x[0] -= fx * d * 0.3; x[1] -= fy * d * 0.3; x[2] -= fz * d * 0.3 }
+    if (d < 0.015) { d = Math.min(KNEE.most, (0.015 - d) * 0.3); shift(x, o, k, fx * d, fy * d, fz * d); shift(x, o, a, -fx * d * 0.4, -fy * d * 0.4, -fz * d * 0.4); shift(x, o, e, -fx * d, -fy * d, -fz * d) }
+    d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); shift(x, o, k, fx * d, fy * d, fz * d); shift(x, o, 0, -fx * d * 0.3, -fy * d * 0.3, -fz * d * 0.3) }
   }
 }
+function shift(x: Float32Array, o: Float32Array, k: number, dx: number, dy: number, dz: number) { const n = KNEE.keep; x[k] += dx; x[k + 1] += dy; x[k + 2] += dz; o[k] += dx * n; o[k + 1] += dy * n; o[k + 2] += dz * n }
+/** How far a foot turns in one step, in radians. */
+export const SOLE = { most: 0.35 }
+/** Ankle and toes are close together and weigh little, and what draws the leg tight would fling them round: a sole only turns so far, and the rest is taken from the speed of the toes. now: 1 to keep where they point, for the next step. */
+function soles(f: Fall, now: number) {
+  const x = f.x, o = f.o, was = f.toes
+  for (let i = 0; i < 2; i++) {
+    const a = (i ? P.footR : P.footL) * 3, b = a + 3, k = i * 3, l = long(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]) || 1e-6, dx = (x[b] - x[a]) / l, dy = (x[b + 1] - x[a + 1]) / l, dz = (x[b + 2] - x[a + 2]) / l; if (now) { was[k] = dx; was[k + 1] = dy; was[k + 2] = dz; continue }
+    const cos = dx * was[k] + dy * was[k + 1] + dz * was[k + 2]; if (cos > SURE) continue
+    let ex = dx - was[k] * cos, ey = dy - was[k + 1] * cos, ez = dz - was[k + 2] * cos; const n = long(ex, ey, ez); if (n < 1e-6) { ex = 0; ey = 1; ez = 0 } else { ex /= n; ey /= n; ez /= n } // square to where they pointed
+    const s = Math.sin(SOLE.most) * l, c = SURE * l, tx = x[a] + was[k] * c + ex * s - x[b], ty = x[a + 1] + was[k + 1] * c + ey * s - x[b + 1], tz = x[a + 2] + was[k + 2] * c + ez * s - x[b + 2]; x[b] += tx; x[b + 1] += ty; x[b + 2] += tz; o[b] += tx * 0.3; o[b + 1] += ty * 0.3; o[b + 2] += tz * 0.3
+  }
+}
+const SURE = Math.cos(SOLE.most)
 /** What a shoulder lets an arm do, as in the clips. cone: how far the upper arm swings from where it hangs at rest, so that it does not go past the neck to the other side (there 99 %
  *  are below 2.13). least, most: how far it turns about itself, for an elbow that bends elsewhere would wring it (nine poses in ten are between -1.3 and 0.7, hardly one is below -1.8).
  *  back: a fall may begin with more, for an arm that reaches does. How fast that goes, in radians a second. share, step: how much of what is over is taken back each time, and at most,

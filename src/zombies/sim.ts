@@ -6,7 +6,6 @@ import { Clasp, clasp, follow, lean } from './clasp.ts'
 import { choose, start as startDeath, Way, type Case } from './death.ts'
 import { P } from './points.ts'
 import { begin as startFall, BONE, fall, faceUp, Fall, type Hurt } from './fall.ts'
-import { Heft } from './heft.ts'
 import { Heap, held as lies, wake } from './heap.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
 import { boneAt, part, reachOf, sweep, thick, tip } from './hits.ts'
@@ -33,7 +32,7 @@ export class Drowned implements ZombieView {
   wq = new Float32Array(BONES * 4); wp = new Float32Array(BONES * 3); pq = new Float32Array(BONES * 4); pp = new Float32Array(BONES * 3); snap = true
   spring = new Float32Array(BODY * 3); fling = new Float32Array(BODY * 3); dip = 0; dipping = 0
   look = 0; tilt = 0; raise = 0; across = 0; twitchAt = 0; curlL = 0.5; curlR = 0.5; soles = 0; plant = new Float32Array(6); planted = new Float32Array(2); step = new Float32Array(2); vy = 0
-  hands = 0; handX = 0; handY = 0; handZ = 0; grip = 0; gripX = 0; gripY = 0; gripZ = 0; elbows = new Float32Array(36); heft = new Heft(); bent = new Float32Array(6); free = new Float32Array(6); pace = 0; going = 0; slip = new Float32Array(BONES * 3); slips = 0; grope = 0; gropeX = 0; gropeY = 0; gropeZ = 0; palm = false; faceX = 0; faceY = 0; faceZ = 0
+  hands = 0; handX = 0; handY = 0; handZ = 0; grip = 0; gripX = 0; gripY = 0; gripZ = 0; elbows = new Float32Array(36); bent = new Float32Array(6); free = new Float32Array(6); pace = 0; going = 0; slip = new Float32Array(BONES * 3); slips = 0; grope = 0; gropeX = 0; gropeY = 0; gropeZ = 0; palm = false; faceX = 0; faceY = 0; faceZ = 0
   /** What is broken in it, on which side, and how much of that shows now. */
   outfit = 0; wrong = 0; mirror = false; shows = 0; lane = 0
   /** How much of the storm outside lies on it. */
@@ -186,7 +185,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   function go(z: Drowned, ahead: number, dt: number) {
     const s = Math.sin(z.yaw), c = Math.cos(z.yaw), x = z.position.x, w = z.position.z; z.vy = Math.max(-6, z.vy - 9.8 * dt)
-    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x, z.position.z - w))) / dt; return m
+    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x - z.pushX * dt, z.position.z - w - z.pushZ * dt))) / dt; return m // a shove by another is not its own speed
   }
   /** Nobody stops dead out of a run. It slows down on its legs first, and stands when they hardly move any more. */
   function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25 * like(z, z.clip)) { z.rate = z.pace -= PACE * like(z, z.clip); go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
@@ -464,7 +463,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       const l = B.armL * 3, r = B.armR * 3, dl = long(z.wp[l] - p.x, z.wp[l + 2] - p.z), dr = long(z.wp[r] - p.x, z.wp[r + 2] - p.z)
       if (!ctx.player.alive || Math.min(dl, dr) > CORPSE.reach || Math.abs(p.y - z.position.y) > 0.6 || !clear(z)) return
       z.feign = 2; z.grab = 0; z.struck = false; z.palm = dr < dl; growl(z, 'attack')
-      for (let i = 0; i < x.length; i += 3) { const a = Math.sin(i * 1.7 + z.seed * 50); o[i] -= a * 0.9 * STEP; o[i + 1] -= (0.5 + 0.5 * a) * 1.1 * STEP; o[i + 2] -= Math.cos(i * 2.3 + z.seed * 50) * 0.9 * STEP } // it jerks
+      for (let i = 0; i < x.length; i += 3) { const a = Math.sin(i * 1.7 + z.seed * 50); o[i] -= a * STEP; o[i + 1] -= (0.5 + 0.5 * a) * 1.25 * STEP; o[i + 2] -= Math.cos(i * 2.3 + z.seed * 50) * STEP } // it jerks
       return
     }
     const t = z.grab += dt; f.asleep = false; f.still = 0; f.time = Math.min(f.time, 4); if (t < CORPSE.wind + CORPSE.hold) prop(f, dt)
@@ -562,9 +561,6 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (W.since < 9) clasp(W, rig, body, z.size, wq, wp, z.position, s, co, dt)
     if (z.feign !== 2 && z.grabs > 0) z.grabs = Math.max(0, z.grabs - dt * 6)
     if (z.grabs > 0) { if (z.alive) { const e = ctx.player.eye(V); rouse(wq, wp, e.x, e.y, e.z, z.grabs) } const a = z.palm ? B.armR : B.armL; limb(wq, wp, a, z.gropeX, z.gropeY, z.gropeZ, z.grabs, 0, 0.1 * z.grabs, 0, a + 2); fingersOf(z, body, z.palm) }
-    if (z.fall.on) z.heft.known = false; else { const h = z.heft, w = z.mode <= Mode.Climb ? z.win : null; if ((h.walled = w !== null && w.spot.sill > 0.3)) { const o = w!.spot, l = h.wall; l[0] = o.position.x; l[1] = o.position.z; l[2] = w!.ix; l[3] = w!.iz; l[4] = -w!.deep; l[5] = o.position.y + o.sill }
-      const m = h.step(wq, wp, s, co, dt, z.mode === Mode.Attack, z.snap); if (m & 1) fingersOf(z, body, false); if (m & 2) fingersOf(z, body, true)
-    }
     if (!z.fall.on) z.fall.elbows.step(wq, wp, z.snap)
     if (z.slips > 0) { // The joints of a heap are a little out of place. They slide back as it gets up.
       if (z.slips === 1) for (let i = 0; i < z.slip.length; i++) z.slip[i] = z.pp[i] - wp[i]
@@ -612,7 +608,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** The head follows the player, as far as a neck goes. Kept in the layer, so it is one step late and never jumps. */
   function gaze(z: Drowned, s: number, co: number, dt: number) {
-    const e = ctx.player.eye(V), watch = attend(z, e, long(e.x - z.position.x, e.z - z.position.z), ctx.now, z.mode === Mode.Attack, dt), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
+    const e = ctx.player.eye(V), watch = attend(z, e, long(e.x - z.position.x, e.z - z.position.z), ctx.now, z.mode === Mode.Attack || z.hark === 2 && z.since >= z.until, dt), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
     const fx = 2 * (q[h] * q[h + 2] + q[h + 3] * q[h + 1]), fy = 2 * (q[h + 1] * q[h + 2] - q[h + 3] * q[h]), fz = 1 - 2 * (q[h] * q[h] + q[h + 1] * q[h + 1])
     let yaw = wrap(Math.atan2(x, w) - Math.atan2(fx, fz)), pitch = Math.asin(Math.max(-1, Math.min(1, fy))) - Math.atan2(y, long(x, w)); if (Math.abs(Math.atan2(x, w)) > 1.9) yaw = 0
     // Close by, however low it is bent, it works its face up until the eyes meet yours: further off the neck stays as broken as it is.
