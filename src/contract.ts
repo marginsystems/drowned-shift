@@ -50,6 +50,11 @@ export interface Events {
   'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 }
   'weapon:dry': { weapon: WeaponId }
   'weapon:reload': { weapon: WeaponId; seconds: number; stage: 'start' | 'out' | 'in' | 'rack' | 'done' }
+  /** From weapons, for what the hands do with the gun between the stages of a reload. drop: an emptied magazine leaves the gun by itself and will fall.
+   *  knock: a hand hits the gun once more, at the contact. spin: a turn around the finger begins. throw: the gun is thrown shut with one hand, when it snaps
+   *  shut. On the pump and the lever it comes before weapon:reload 'rack'. On the flare gun it comes in the last stage, after 'rack' if the gun was empty and
+   *  with no 'rack' otherwise. Broken off, nothing more is sent. It is always the gun in the hand. */
+  'weapon:handle': { weapon: WeaponId; what: 'drop' | 'knock' | 'spin' | 'throw' }
   'weapon:swap': { from: WeaponId | null; to: WeaponId }
   'weapon:impact': { point: THREE.Vector3; normal: THREE.Vector3; surface: Surface; weapon: WeaponId }
   // Something went up, like the round of the flare launcher. The damage is already done, through zombies.blast.
