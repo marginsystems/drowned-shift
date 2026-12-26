@@ -117,42 +117,20 @@ export function nlerp(a: Float32Array, i: number, b: Float32Array, j: number, t:
   o[k] = x * n; o[k + 1] = y * n; o[k + 2] = z * n; o[k + 3] = w * n
 }
 
-/** A change of clip keeps the picture still, and it keeps it moving: what differs at that moment, and how fast that changes, is kept and fades away. So an arm that swings swings on into
- *  the next clip and is caught there; it does not stop dead or start at once. Interrupting a fade is safe. */
+/** A change of clip keeps the picture still: what differs at that moment is kept and fades away. Interrupting a fade is safe. */
 export class Fade {
   q = new Float32Array(BODY * 4); p = new Float32Array(3); left = 0; span = 1
-  /** How fast each turn and the place of the hips drift from the next clip, times the length of the fade. */
-  r = new Float32Array(BODY * 3); v = new Float32Array(BODY * 3); pv = new Float32Array(3); moves = false
-  /** `was`: what was shown `dt` before, `then`: the next clip as much later. Without them nothing moves on. */
-  begin(shown: Pose, next: Pose, seconds: number, was: Pose | null = null, then: Pose | null = null, dt = 0) {
-    this.left = this.span = Math.max(seconds, 1e-3); const go = this.moves = was !== null && then !== null && dt > 0 && seconds > 0.05, k = go ? this.span / dt : 0
-    for (let i = 0, n = 0; i < BODY * 4; i += 4, n += 3) {
-      conj(next.q, i, T, 0); mul(shown.q, i, T, 0, this.q, i); if (!go) continue
-      // How far it went in the last step, less how far the next clip goes in the coming one.
-      bow(this.q, i, this.r, n); conj(then!.q, i, T, 0); mul(next.q, i, T, 0, T, 4); const a = T[4], b = T[5], c = T[6], d = T[7]; conj(was!.q, i, T, 0); mul(shown.q, i, T, 0, T, 4)
-      const s = T[7] < 0 ? -2 : 2, e = d < 0 ? -2 : 2; let x = (T[4] * s + a * e) * k, y = (T[5] * s + b * e) * k, z = (T[6] * s + c * e) * k; const l = Math.sqrt(x * x + y * y + z * z); if (l > SWEEP) { const m = SWEEP / l; x *= m; y *= m; z *= m }
-      this.v[n] = x; this.v[n + 1] = y; this.v[n + 2] = z
-    }
-    for (let i = 0; i < 3; i++) { this.p[i] = shown.p[i] - next.p[i]; this.pv[i] = go ? Math.max(-0.6, Math.min(0.6, (shown.p[i] - was!.p[i] - then!.p[i] + next.p[i]) * k)) : 0 }
+  begin(shown: Pose, next: Pose, seconds: number) {
+    for (let i = 0; i < BODY * 4; i += 4) { conj(next.q, i, T, 0); mul(shown.q, i, T, 0, this.q, i) }
+    for (let k = 0; k < 3; k++) this.p[k] = shown.p[k] - next.p[k]
+    this.left = this.span = Math.max(seconds, 1e-3)
   }
   apply(pose: Pose, dt: number) {
     if (this.left <= 0) return
     this.left -= dt; const u = Math.max(0, this.left / this.span), w = u * u * (3 - 2 * u); if (w <= 0) return
-    const on = this.moves ? (1 - u) * u * u : 0 // begins as fast as it was, and has come to nothing at the end
-    if (on > 0) { const r = this.r, v = this.v; for (let i = 0, n = 0; n < BODY * 3; i += 4, n += 3) {
-      const x = r[n] * w + v[n] * on, y = r[n + 1] * w + v[n + 1] * on, z = r[n + 2] * w + v[n + 2] * on, h = (x * x + y * y + z * z) / 4; if (h < 1e-9) continue
-      if (h > 0.25) turn(x, y, z, T, 0); else { const s = 0.5 * (1 - h / 6 * (1 - h / 20)); T[0] = x * s; T[1] = y * s; T[2] = z * s; T[3] = 1 - h / 2 * (1 - h / 12 * (1 - h / 30)) } // up to 57 degrees the series is as good, and most are far below that
-      mul(T, 0, pose.q, i, pose.q, i)
-    } }
-    else for (let i = 0; i < BODY * 4; i += 4) { share(this.q, i, w); mul(T, 0, pose.q, i, pose.q, i) }
-    for (let k = 0; k < 3; k++) pose.p[k] += this.p[k] * w + this.pv[k] * on
+    for (let i = 0; i < BODY * 4; i += 4) { share(this.q, i, w); mul(T, 0, pose.q, i, pose.q, i) }
+    for (let k = 0; k < 3; k++) pose.p[k] += this.p[k] * w
   }
-}
-/** No joint is carried on further than this by the speed it had, times 4/27 (radians). */
-const SWEEP = 4
-/** Quaternion to rotation vector, the short way round. */
-function bow(q: Float32Array, i: number, o: Float32Array, n: number) {
-  const s = q[i + 3] < 0 ? -1 : 1, l = Math.sqrt(q[i] * q[i] + q[i + 1] * q[i + 1] + q[i + 2] * q[i + 2]), k = l > 1e-5 ? 2 * Math.atan2(l, q[i + 3] * s) / l * s : 2 * s; o[n] = q[i] * k; o[n + 1] = q[i + 1] * k; o[n + 2] = q[i + 2] * k
 }
 const ID = new Float32Array([0, 0, 0, 1]), T = new Float32Array(8)
 /** That share of a turn, into T. A small turn goes the cheap way. A large one goes evenly by its angle: near half a circle the cheap way does most of it in one step, and an arm of one that gets up jerks. */

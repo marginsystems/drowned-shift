@@ -6,15 +6,15 @@ import { P } from './points.ts'
  *  out: how far to the side, as a sine. least, most: how far the thigh is turned about itself, out is more: for a knee that bends elsewhere wrings it. toes: how far
  *  they point beside where the knee does. A fall may begin with more, and close is how fast that goes, in radians a second. share, step: how much of what is over is taken back
  *  each time, and at most, in radians. knee, hip: how much of it these do, and not the foot. calm: how much of it is no speed. */
-export const LEGS = { behind: -0.45, front: 1.9, across: -0.42, out: 0.8, least: -0.75, most: 1.1, toes: 0.65, close: 6, share: 0.3, step: 0.02, knee: 0.35, hip: 0.3, calm: 0.5 }
+export const LEGS = { behind: -0.45, front: 1.9, across: -0.42, out: 0.8, least: -0.75, most: 1.1, toes: 0.65, close: 6, share: 0.3, step: 0.02, knee: 0.35, hip: 0.3, calm: 0.8, lies: 0 }
 const HIPS = [P.thighL, P.thighR], HALF = (LEGS.behind + LEGS.front) / 2, HALFWAY = (LEGS.least + LEGS.most) / 2
 /** What is over a limit now, less what the fall began with. */
 function past(strain: Float32Array, i: number, over: number, first: boolean, close: number) { if (first) strain[i] = Math.min(over, Math.max(0, strain[i] - close)); over -= strain[i]; return over > 0 ? Math.min(LEGS.step, over * LEGS.share) : 0 }
 
 /** Both legs. f0: the axes of the hips, to the left, up and forward. rest: for each leg where the thigh points and the axis of its knee, in these axes, as it stands. axis: of the skin of
  *  each leg, see Knees. stands: 1 for the left foot, 2 for the right one that is held where it is, and 4 and 8 if only its toes are. first: once a step the limits close, by so much, or give way, for one that lies. */
-export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number) {
-  const calm = LEGS.calm, Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
+export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number, calm: number) {
+  const Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
   for (let i = 0; i < 2; i++) {
     const a = HIPS[i] * 3, k = a + 3, e = a + 6, t = a + 9, side = i ? -1 : 1, s = i * 4, r = i * 6
     let ux = x[k] - x[a], uy = x[k + 1] - x[a + 1], uz = x[k + 2] - x[a + 2]; const l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l
@@ -24,7 +24,7 @@ export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: F
     by = past(strain, s + 1, Math.max(0, out - LEGS.out, LEGS.across - out), first, close); if (by > 0) { by *= l * side * (out > 0 ? -1 : 1); dx += Xx * by; dy += Xy * by; dz += Xz * by }
     if (dx !== 0 || dy !== 0 || dz !== 0) {
       for (let p = k; p <= t; p += 3) { x[p] += dx; x[p + 1] += dy; x[p + 2] += dz; o[p] += dx * calm; o[p + 1] += dy * calm; o[p + 2] += dz * calm } dx *= LEGS.hip; dy *= LEGS.hip; dz *= LEGS.hip; x[a] -= dx; x[a + 1] -= dy; x[a + 2] -= dz; x[0] -= dx; x[1] -= dy; x[2] -= dz; o[a] -= dx * calm; o[a + 1] -= dy * calm; o[a + 2] -= dz * calm; o[0] -= dx * calm; o[1] -= dy * calm; o[2] -= dz * calm
-      ux = (x[k] - x[a]) / l; uy = (x[k + 1] - x[a + 1]) / l; uz = (x[k + 2] - x[a + 2]) / l
+      ux = x[k] - x[a]; uy = x[k + 1] - x[a + 1]; uz = x[k + 2] - x[a + 2]; const now = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= now; uy /= now; uz /= now // to the side it does not go square to the thigh
     }
     // About what the knee bends, from where that axis would be, had the thigh only swung.
     let gx = x[e] - x[k], gy = x[e + 1] - x[k + 1], gz = x[e + 2] - x[k + 2]; const m = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1, nx = uy * gz - uz * gy, ny = uz * gx - ux * gz, nz = ux * gy - uy * gx, bent = Math.sqrt(nx * nx + ny * ny + nz * nz) / m

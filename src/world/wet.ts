@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import type { Ctx, ZombieView } from '../contract.ts'
 import { SLIP, WATER, floorAt, slipFloor } from './layout.ts'
-import { PROBES, type Shared } from './shade.ts'
+import type { Shared } from './shade.ts'
 import { CELLS, SMEAR, SOAKED } from './traces.ts'
 
 /** A ring of marks: enough for 24 who walk in at once. The first steps are as wet as can be, and after STEPS the feet are dry: that is from the windows of the packing hall to the lamps over the tables. */
@@ -26,33 +26,24 @@ export function createWet(ctx: Ctx, map: THREE.Texture, shared: Shared = {}): We
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...shared, map: { value: map }, wFog: fog, wNow: now }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, // the colour is what it mirrors, alpha how much of the floor is seen through it
-    vertexShader: PROBES + /* glsl */`
-attribute vec4 place, form; uniform float wNow; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors; flat varying vec3 vTurn, vTone, vLamp; uniform mat4 wMirrorAt; uniform float wMirrorOn;
+    vertexShader: /* glsl */`
+attribute vec4 place, form; uniform float wNow; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors; uniform mat4 wMirrorAt; uniform float wMirrorOn;
 void main() {
 	float t = form.y > 0.0 ? (wNow - form.x) / form.y : 1.0; if (t >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // dry, or never there
 	float cell = abs(form.w), s = sin(place.w), c = cos(place.w); vec2 q = position.xz * (cell == ${SMEAR.toFixed(1)} ? vec2(0.62, 0.65) : vec2(0.58));
 	vAt = (vec2(mod(cell, ${CELLS}.0), floor(cell / ${CELLS}.0)) + 0.5 + position.xz * vec2(form.w < 0.0 ? 1.0 : -1.0, 1.0)) / ${CELLS}.0; vDry = mix(form.z, 1.0, max(0.0, t));
-	vTurn = vec3(s, c, form.w < 0.0 ? 1.0 : -1.0);
 	vAlong = cell == ${SMEAR.toFixed(1)} ? position.z : 0.0; vec3 p = vec3(q.x * c + q.y * s, 0.006, q.y * c - q.x * s); if (place.y < -0.001) p.y += p.z * ${RAMP.toFixed(5)}; // the ramp of the slip
 	vMirrors = wMirrorOn * step(abs(place.y), 0.04); // the picture is that of a floor at height 0
-	Baked k = wProbe(place.xyz + vec3(0.0, 0.5, 0.0)); vTone = k.a + k.b; vTone *= 3.2 / (1.0 + 6.0 * wLum(vTone)); vLamp = normalize(k.aSlope * wLum(k.a) + k.bSlope * wLum(k.b) + vec3(0.0, 1e-3, 0.0)); // how much light there is, held down where there is much of it, and where most of it comes from
 	p += place.xyz; vTo = cameraPosition - p; vMirror = wMirrorAt * vec4(p.x, 0.0, p.z, 1.0); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
     fragmentShader: /* glsl */`
-uniform sampler2D map, wMirror; uniform float wFog; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors; flat varying vec3 vTurn, vTone, vLamp;
-float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-float stands(vec2 at) { return smoothstep(vDry * 0.85, vDry * 0.85 + 0.45, texture(map, at, 1.5).r); } // softer than the edge itself, or one sees the points of the picture
+uniform sampler2D map, wMirror; uniform float wFog; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors;
 void main() {
 	float far = length(vTo), film = smoothstep(vDry * 0.85, vDry * 0.85 + 0.15, texture(map, vAt).r) * (1.0 - 0.6 * vDry * vDry) * exp(-wFog * wFog * far * far);
 	film *= min(1.0, (0.5 - abs(vAlong)) * 2.8); // where the end of one smear lies under the start of the next, both together are as wet as one
 	float low = 1.0 - max(0.0, vTo.y) / far, shine = 0.03 + 0.97 * low * low * low * low * low; // from above it is only dark, along the floor it is a mirror
-	// Water stands up at its edge and in its drops. Some of that always faces the lamps, wherever one stands, and glints. On a floor as dark as the mark that is all one sees of it.
-	const float e = 0.006; vec2 up = vec2(stands(vAt + vec2(e, 0.0)) - stands(vAt - vec2(e, 0.0)), stands(vAt + vec2(0.0, e)) - stands(vAt - vec2(0.0, e))) * 1.5; up.x *= vTurn.z;
-	vec3 n = normalize(vec3(-up.x * vTurn.y - up.y * vTurn.x, 1.0, up.x * vTurn.x - up.y * vTurn.y));
-	float face = max(0.0, dot(n, normalize(vLamp + vTo / far))), glint = pow(face, 7.0) * smoothstep(0.02, 0.4, length(up)) + 0.2 * pow(face, 4.0);
-	vec3 edge = vTone * glint; edge /= 1.0 + 23.0 * wLum(edge); // never a tenth of the brightest there is: from there on an edge that jumps with the view counts as a flash
 	vec3 seen = vMirrors > 0.0 ? textureLod(wMirror, vMirror.xy / vMirror.w, 1.5).rgb : vec3(0.0);
-	gl_FragColor = vec4((seen * shine + edge) * film, mix(1.0, mix(0.3, 1.3, vMirrors > 0.0 ? 0.0 : shine), film)); // without the picture it is the floor itself that gets lighter
+	gl_FragColor = vec4(seen * shine * film, mix(1.0, mix(0.3, 1.3, vMirrors > 0.0 ? 0.0 : shine), film)); // without the picture it is the floor itself that gets lighter
 }`,
   }))
   mesh.name = 'wet'; mesh.frustumCulled = false; mesh.renderOrder = 1.9; mesh.matrixAutoUpdate = false; mesh.visible = false
