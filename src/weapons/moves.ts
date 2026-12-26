@@ -157,7 +157,8 @@ function stroke(n: Now, long: number, wait: number): { open: number; rock: numbe
 }
 
 /** What is left of a stroke after a shot, right in front of a wall: the hand is close before the eye there and fills half of the picture, and a bright
- *  hand that goes back and forth in front of something dark flashes. A reload keeps the whole of it, because there the hand has to get somewhere. */
+ *  hand that goes back and forth in front of something dark flashes. A reload keeps the whole of it, because there the hand has to get somewhere.
+ *  Measured at the railing of the slipway, where no more than 25 % of the picture may flash: with 0.2 of the stroke and three rings it was 25 %. */
 const SHORT = 0.12, beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
 /** The pump or the lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
 const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
