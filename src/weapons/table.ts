@@ -66,7 +66,7 @@ export const GUNS: Record<string, Gun> = {
     stats: {
       id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 25, head: 1.6, pellets: 8, rpm: 72, auto: false,
       mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
-      recoil: { pitch: 0.082, yaw: 0.016 }, cost: 700, ammoCost: 350, crateOdds: 2,
+      recoil: { pitch: 0.062, yaw: 0.016 }, cost: 700, ammoCost: 350, crateOdds: 2,
     },
     feel: {
       reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, wake: 0.08, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
