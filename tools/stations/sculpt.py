@@ -454,6 +454,8 @@ SHAPES = {
     # Its arm reaches up to a plank, so more of it is in view: it goes back towards the shoulder.
     'palm': (Gloved(flat_hand(), 'palm', .52, ('y', 1.05), left=True), (-.04, -.10, -.48), (.70, .12, .15), .0010, 9000),
     'hold': (Gloved(round_grip(.0405, 1.04), 'hold', .32, ('x', -.70), left=True), (-.08, -.42, -.48), (.15, .08, .11), .0010, 8000),
+    # The same hand round the widest tin, Ironbelly, instead of a stretched one: its fingers are as thick as those of the other hand.
+    'hug': (Gloved(round_grip(.0517, 1.12), 'hug', .32, ('x', -.70), left=True), (-.08, -.42, -.48), (.17, .08, .13), .0010, 8000),
     'pinch': (Gloved(pinch(), 'pinch', .32, ('x', -.35)), (-.14, -.30, -.49), (.05, .075, .08), .0010, 8000),
     'claw': (lambda P: sea_hand(P, 1), (-.085, -.10, -.150), (.075, .060, .060), .0014, 2200),
     'reach': (lambda P: sea_hand(P, 0), (-.110, -.10, -.150), (.100, .085, .110), .0014, 2200),

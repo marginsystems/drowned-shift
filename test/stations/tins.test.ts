@@ -5,8 +5,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { STEP, type PerkId } from '../../src/contract.ts'
 import { createStations, type AllStations } from '../../src/stations/index.ts'
 import type { Piece } from '../../src/stations/batch.ts'
-import { BOX, EAT } from '../../src/stations/lockers.ts'
+import { BOX, CARD, EAT } from '../../src/stations/lockers.ts'
 import { Kit, mix } from '../../src/stations/build.ts'
+import { signShape } from '../../src/stations/gear.ts'
 import { FORM, HELD } from '../../src/stations/tins.ts'
 import { EMPTY } from '../../src/stations/meal.ts'
 import { createFake, HALL, type Fake } from './fake.ts'
@@ -63,7 +64,26 @@ describe('each of the four', () => {
       const r = root(p), gear = solid(r).find(q => q.o.name === 'locker-gear')!, points = gear.forms[0].getAttribute('position'), front = r.getObjectByName('locker-door')!.position.z, cards = solid(r).filter(q => q.o.name === 'locker-card')
       for (let i = 0; i < points.count; i++) { r.worldToLocal(gear.o.localToWorld(v.fromBufferAttribute(points, i))); expect(v.z, `${p} in the wall`).toBeGreaterThan(front - BOX.d - 0.001); expect(v.z, `${p} in the way`).toBeLessThan(front + 0.1); expect(Math.abs(v.x), `${p} at the side`).toBeLessThan(0.86); expect(v.y).toBeLessThan(2.8); expect(v.y).toBeGreaterThan(-0.001) }
       const box = new THREE.Box3().setFromBufferAttribute(points as THREE.BufferAttribute), ray = new THREE.Raycaster(), mesh = new THREE.Mesh(gear.forms[0], new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); expect(box.isEmpty()).toBe(false); mesh.matrixAutoUpdate = false; gear.o.updateWorldMatrix(true, false); mesh.matrixWorld.copy(gear.o.matrixWorld)
-      for (const x of [-0.6, 0, 0.6]) for (const c of cards) { r.localToWorld(eye.set(x, 1.65, 1.4)); c.o.getWorldPosition(v); v.y -= 0.034; const far = v.distanceTo(eye); ray.set(eye, v.clone().sub(eye).normalize()); ray.far = far; expect(ray.intersectObject(mesh).length, `${p} hides its price`).toBe(0) }
+      for (const x of [-0.6, 0, 0.6]) for (const c of cards) { r.localToWorld(eye.set(x, 1.65, 1.4)); c.o.getWorldPosition(v); v.y -= CARD.h / 2; const far = v.distanceTo(eye); ray.set(eye, v.clone().sub(eye).normalize()); ray.far = far; expect(ray.intersectObject(mesh).length, `${p} hides its price`).toBe(0) }
+    }
+  })
+})
+
+describe('the price', () => {
+  it('can be read in a small window from as far away as one can use the locker', () => {
+    // 480 lines, the usual field of view of 78 degrees and the 1.9 m of rules. Under a dozen lines a digit is a smudge.
+    expect(CARD.digit * 240 / Math.tan(39 * Math.PI / 180) / 1.9).toBeGreaterThan(12); expect(CARD.digit).toBeLessThan(CARD.h - 0.02)
+  })
+  it('hangs on the door under the sign and beside the key, and swings without leaving it', () => {
+    const v = new THREE.Vector3(), bounds = (q: Readonly<Piece>, door: THREE.Object3D, form: number) => { const g = q.forms[form].getAttribute('position'), b = new THREE.Box3(); q.o.updateWorldMatrix(true, false); for (let i = 0; i < g.count; i++) b.expandByPoint(door.worldToLocal(q.o.localToWorld(v.fromBufferAttribute(g, i)))); return b }
+    for (const p of ALL) {
+      start(p); run(1); const door = root(p).getObjectByName('locker-door')!, cards = solid(door).filter(q => q.o.name === 'locker-card'), key = solid(door).find(q => q.o.name === 'locker-key')!, spot = fake.ctx.world.perks.find(q => q.perk === p)!, sign = 1.145 + Math.min(...signShape(p).outline.map(q => q[1])); expect(cards.length).toBe(5)
+      const on = (when: string) => { const all = cards.map(c => bounds(c, door, 8)); for (const b of all) { expect(b.min.x, `${p} ${when}`).toBeGreaterThan(0.004); expect(b.max.x, `${p} ${when}`).toBeLessThan(BOX.w - 0.004); expect(b.max.y, `${p} ${when}: the sign`).toBeLessThan(sign); expect(b.min.z, `${p} ${when}: the latch`).toBeGreaterThan(0.017) } return all }
+      const rest = on('at rest'), tag = bounds(key, door, 0); expect(rest[4].max.x, `${p}: the key`).toBeLessThan(tag.min.x)
+      // One laps over the next, so they must not lie in one plane.
+      for (let i = 1; i < 5; i++) expect(Math.abs(rest[i].max.z - rest[i - 1].max.z), `${p}: cards ${i} and ${i + 1}`).toBeGreaterThan(0.0015)
+      const { rotation } = cards[0].o, hung = rotation.z; let far = 0; fake.ctx.bus.emit('buy:refused', { reason: 'scrip', at: spot.position.clone() }); for (let t = 0; t < 1; t += STEP) { run(STEP); on('swinging'); far = Math.max(far, Math.abs(rotation.z - hung)) }
+      expect(far * CARD.h, `metres that the foot of a card of ${p} swings`).toBeGreaterThan(0.008); expect(far * CARD.h).toBeLessThan(0.03)
     }
   })
 })
@@ -108,6 +128,13 @@ describe('a tin that rules has sold', () => {
       }
       expect(deep, `metres into ${p}`).toBeLessThan(0.0025)
     }
+  })
+  it('is as large as the hand that opens it, round the widest tin too, and lies on it', () => {
+    const { hand, put, scale } = HELD.ironbelly, f = FORM.ironbelly, v = new THREE.Vector3(); expect(put.scale ?? 1).toBe(1); expect(scale).toBe(1)
+    const points = new Kit().add('plain', stations.look.shapes.get(hand)!, put).geometry().getAttribute('position'), sides = new Set<number>()
+    // It touches the tin with the thumb in front and with the fingers behind.
+    for (let i = 0; i < points.count; i++) { v.fromBufferAttribute(points, i); if (v.y > 0.004 && v.y < f.h && Math.hypot(v.x, v.z) < f.a + 0.0015) sides.add(Math.sign(v.z)) }
+    expect([...sides].sort()).toEqual([-1, 1])
   })
   it('keeps the gun down no longer than it always did', () => {
     expect(EAT.total).toBeLessThanOrEqual(2.3)

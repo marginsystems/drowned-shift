@@ -6,7 +6,7 @@ import { readShapes, type ShapeName } from '../../src/stations/sculpt.ts'
 import { traceVeins } from '../../src/stations/veins.ts'
 
 const raw = readFileSync('public/stations/sculpt.bin'), shapes = readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
-const OWN: ShapeName[] = ['grip', 'palm', 'hold', 'pinch'], alpha = (name: ShapeName) => shapes.get(name)!.c!.filter((_, i) => i % 4 === 3)
+const OWN: ShapeName[] = ['grip', 'palm', 'hold', 'hug', 'pinch'], alpha = (name: ShapeName) => shapes.get(name)!.c!.filter((_, i) => i % 4 === 3)
 
 describe('the gloves', () => {
   it('are on the hands of the player and on nobody else', () => {

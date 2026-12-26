@@ -18,12 +18,14 @@ interface Locker { spot: PerkSpot; cards: Piece[]; cost: number; perk: PerkId; r
 export interface Lockers extends Station { open(p: PerkId): boolean; readonly eating: boolean; readonly meal: Meal }
 /** Metres: one locker of a row is so wide and so deep, and its foot is so high above the floor. */
 export const BOX = { w: 0.36, d: 0.46, foot: 0.12 } as const
+/** Metres: a number card is so wide and so high, hangs so far from the next one, and its digit is so high: 13 pixels from 1.9 m away in a window of 480 lines. Five of them fill the door up to the key, so they are narrow. rail is where they hang, in the space of the door, lap how far every second one hangs in front of its neighbours. */
+export const CARD = { w: 0.0505, h: 0.112, step: 0.052, digit: 0.083, rail: [BOX.w / 2 - 0.03, 0.934, 0.0225], lap: 0.002 } as const
 /** The light behind a door has so many strengths, from shut to open. */
 const LIGHTS = 16
 /** What is left of the light in a locker while one cannot pay. */
 const TUBE = 0.02
 /** What a locker does for somebody who cannot pay: the key turns by so much of its way, the door jerks and the cards swing, in radians. */
-const GIVES = { key: 0.35, door: 0.05, cards: 0.4 } as const
+const GIVES = { key: 0.35, door: 0.05, cards: 0.22 } as const
 /** And while one can. An open door shows the whole of the light, so there it needs less. */
 const ASKING = 1.9
 
@@ -57,13 +59,13 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     }
     const leaf = new Kit(); lockerDoor(leaf, W / 2, 0, 0, W, H, grey[1], k, true)
     const pic = look.sheet.picture(`locker:${spot.perk}`, 256, 192, (g, w, h) => { g.scale(w / 300, h / 300); signPicture(g, 300, 300, spot.perk) })
-    leaf.add('sign', sign(spot.perk, pic), { at: [W / 2, 1.145, 0.021] }).rod('bright', 0.0025, 0.25, { at: [W / 2 - 0.026, 0.934, 0.022], rot: [0, 0, Math.PI / 2], seg: 6 }); for (const s of [-1, 1]) leaf.bolt(W / 2 + s * 0.05, spot.perk === 'secondwind' ? 1.255 : 1.04, 0.0235, 0.004)
+    leaf.add('sign', sign(spot.perk, pic), { at: [W / 2, 1.145, 0.021] }).rod('bright', 0.0025, 0.264, { at: [CARD.rail[0], CARD.rail[1], 0.022], rot: [0, 0, Math.PI / 2], seg: 6 }); for (const s of [-1, 1]) leaf.bolt(W / 2 + s * 0.05, spot.perk === 'secondwind' ? 1.255 : 1.04, 0.0235, 0.004)
     const door = leaf.mesh(look, 'locker-door', { at: [W / 2, 1.5, 0.34], color: new THREE.Color(t.glow).lerp(new THREE.Color(0xffffff), 0.45), power: 0.2 }); door.position.set(-W / 2, base, front); root.add(door)
     const kk = new Kit(); kk.rod('brass', 0.0035, 0.05, { rot: [Math.PI / 2, 0, 0] }).add('brass', lathe([[0.011, -0.0025], [0.02, -0.0025], [0.02, 0.0025], [0.011, 0.0025], [0.011, -0.0025]], 16), { at: [0, 0, 0.042], rot: [0, 0, Math.PI / 2] })
     kk.add('steel', pipe([[0, 0, 0.056], [0, -0.03, 0.06], [0, -0.05, 0.058]], 0.0015, 5)).add('plain', lathe([[0, -0.0012], [0.019, -0.0012], [0.019, 0.0012], [0, 0.0012]], 16), { at: [0, -0.066, 0.058], rot: [Math.PI / 2, 0, 0], color: t.color, rough: 0.5 })
     const key = kk.mesh(look, 'locker-key'); key.position.set(W - 0.055, 0.93, 0.022); door.add(key)
     // The price hangs under it: five number cards on a rail, each with ten faces and an empty one.
-    const cards = Array.from({ length: 5 }, (_, i) => { const o = new THREE.Object3D(); o.name = 'locker-card'; o.position.set(W / 2 - 0.026 + (i - 2) * 0.0485, 0.934, 0.0235); o.rotation.z = jitter(k * 5 + i) * 0.09; door.add(o); return look.solid.add(o, ...faces) })
+    const cards = Array.from({ length: 5 }, (_, i) => { const o = new THREE.Object3D(); o.name = 'locker-card'; o.position.set(CARD.rail[0] + (i - 2) * CARD.step, CARD.rail[1], CARD.rail[2] + i % 2 * CARD.lap); o.rotation.z = jitter(k * 5 + i) * 0.045; door.add(o); return look.solid.add(o, ...faces) })
     const floor = spill(look, spot, front, t.glow, ctx.world, root, light)
     const can = shut(look, spot.perk).mesh(look, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.333, z + D * 0.62); can.rotation.y = 0.25; root.add(can)
     show(look, root)
@@ -130,13 +132,14 @@ function signPicture(g: CanvasRenderingContext2D, w: number, h: number, id: Perk
   }
   weather(g, w, h, id.length * 7)
 }
-/** An enamel card with a number, 46 by 62 mm, that hangs from its hole. A blank is no card at all, only its hook. */
+/** An enamel card with a number that hangs from its hole. A blank is no card at all, only its hook. */
 function card(look: Look, n: string): THREE.BufferGeometry {
-  const k = new Kit(); k.add('bright', pipe([[0, 0.004, 0], [0, 0, 0.004], [0, -0.006, 0.002]], 0.0012, 4))
-  if (n !== ' ') k.box('plain', 0.047, 0.063, 0.0016, { at: [0, -0.034, 0], color: 0xd9d0b8, bevel: 0.0004 }).add('sign', picture(0.046, 0.062, look.sheet.picture(`card:${n}`, 64, 86, (g, w, h) => {
-    g.fillStyle = '#e4dcc4'; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = '#1b1c1c'; g.lineWidth = 2.5; g.strokeRect(5, 5, w - 10, h - 10); g.beginPath(); g.arc(w / 2, 11, 3, 0, 7); g.fill()
-    letters(g, n, w / 2, 74, { size: 52, weight: 0.21, align: 'center' }); weather(g, w, h, +n * 31 + 5)
-  })), { at: [0, -0.034, 0.0012] })
+  const k = new Kit(), mid = -0.0025 - CARD.h / 2; k.add('bright', pipe([[0, 0.004, 0], [0, 0, 0.004], [0, -0.006, 0.002]], 0.0012, 4))
+  if (n !== ' ') k.box('plain', CARD.w, CARD.h, 0.0016, { at: [0, mid, 0], color: 0xd9d0b8, bevel: 0.0004 }).add('sign', picture(CARD.w - 0.001, CARD.h - 0.001, look.sheet.picture(`card:${n}`, 72, 160, (g, w, h) => {
+    g.fillStyle = '#e4dcc4'; g.fillRect(-2, -2, w + 4, h + 4); g.strokeStyle = g.fillStyle = '#1b1c1c'; g.lineWidth = 2.5; g.strokeRect(5, 5, w - 10, h - 10); g.beginPath(); g.arc(w / 2, 12, 3.5, 0, 7); g.fill()
+    // The brush adds its own width to the height.
+    const high = CARD.digit / CARD.h * h, brush = 17; letters(g, n, w / 2, h - 14 - brush / 2, { size: high - brush, weight: brush / (high - brush), align: 'center', fit: 33 }); weather(g, w, h, +n * 31 + 5)
+  })), { at: [0, mid, 0.0012] })
   return k.geometry({ at: [0, 0.57, 0.28], color: 0xfff2dc, power: 0.16 })
 }
 /** Metres: where the strip light hangs before the slots, the lowest and the highest slot, how far the light is seen to reach. */

@@ -4,14 +4,14 @@ import type { Geo } from './build.ts'
 import { KIND } from './materials.ts'
 
 /**
- * Hands are right hands, but palm and hold are left ones. Each lies along +z with its thumb to +y and its elbow behind it.
+ * Hands are right hands, but palm, hold and hug are left ones. hold goes round a tin, hug round the widest. Each lies along +z with its thumb to +y and its elbow behind it.
  * claw and reach are bare left hands from outside: shut over an edge that runs along x at y 0, and still open. forearm goes on
  * from the wrist of both, which is at WRIST, along -z.
  */
-export type ShapeName = 'grip' | 'palm' | 'hold' | 'pinch' | 'drowned' | 'claw' | 'reach' | 'forearm'
+export type ShapeName = 'grip' | 'palm' | 'hold' | 'hug' | 'pinch' | 'drowned' | 'claw' | 'reach' | 'forearm'
 export const WRIST = [0.002, 0.004, -0.112] as const
 /** The player's own hands: rubber and oilskin. */
-const GLOVED: readonly ShapeName[] = ['grip', 'palm', 'hold', 'pinch']
+const GLOVED: readonly ShapeName[] = ['grip', 'palm', 'hold', 'hug', 'pinch']
 export type Shapes = Map<ShapeName, Geo & { k: number[] }>
 
 export function readShapes(file: ArrayBuffer): Shapes {
