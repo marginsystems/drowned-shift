@@ -51,6 +51,7 @@ for (const id of guns.GUN_IDS) {
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
 cue('flesh', 'mark', -19, d => hits.flesh(d), { n: 6, max: 4, gap: .012, bend: .1, room: .12, near: 6 })
 cue('head', 'mark', -16, d => hits.head(d), { n: 5, max: 3, gap: .012, bend: .05, room: .15, near: 8 })
+cue('sever', 'mark', -17, d => dead.sever(d), { n: 4, max: 2, gap: .03, bend: .07, room: .2, near: 6 })
 cue('kill', 'mark', -15, (d, i) => hits.kill(d, i), { n: 4, max: 3, gap: .02, bend: .06, room: .12, near: 9 })
 cue('headkill', 'mark', -21, d => hits.headKill(d), { n: 3, max: 2, gap: .03, bend: .015, room: .3, near: 9 })
 for (const s of SURFACES) cue(`impact.${s}`, 'world', -18.5, d => hits.impact(d, s), { n: 4, max: 5, gap: .008, bend: .1, near: 7, room: .45 })

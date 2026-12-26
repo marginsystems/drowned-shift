@@ -182,6 +182,14 @@ export function rest(d: Dsp, i: number): Wave {
   const run = d.band(d.pink(1.5), glide(2600, 1500, 1.4), .7); let g = 0, to = 0; d.gain(run, t => { if (d.r() < .003) to = d.r(); g += (to - g) * .003; return g * Math.exp(-t * 2.1) }); d.add(x, run, .85, .1)
   d.add(x, d.gain(d.bubbles(2.1, t => 85 * Math.exp(-t * 2.2) + 5, 700, 3400, .1), t => Math.exp(-t * 1.1)), .38, .15); return d.seal(x, .01, .2)
 }
+/** A leg comes off below the knee: the bone breaks, once and once more, then wet cloth and what holds under it rip, thread by thread and faster, and it lets go. */
+export function sever(d: Dsp): Wave {
+  const x = d.buf(.8), snap = (f: number) => d.mix([d.modes(.07, BONE.map(([a, g, t]) => [a * f, g, t * 1.3] as Mode), .06), 1], [d.env(d.band(d.white(.05), 2300 * f, .8), .0002, .035), 1.6], [d.env(d.sine(.09, glide(230 * f, 96 * f, .04)), .0006, .07), .8])
+  const crack = (f: number) => { const c = d.peak(snap(f)); d.drive(c, 2.2); return d.peak(c) }; d.add(x, crack(d.rand(.62, .74)), .8); d.add(x, crack(d.rand(.86, 1)), .5, d.rand(.022, .04))
+  // Each thread that goes is a short rip of its own, higher and closer to the last one the more of them have gone.
+  const from = d.rand(.055, .08), sec = d.rand(.2, .29); let t = 0; while (t < sec) { const u = t / sec, s = d.rand(.007, .02); d.add(x, d.peak(d.env(d.band(d.white(s * 2), d.hz(520, 900) * (1 + u * 1.5), 1.2), .0005, s)), d.rand(.07, .4) * (.6 + .4 * Math.sin(Math.PI * u)), from + t); t += d.rand(.004, .02) * (1.3 - .8 * u) }
+  const end = from + sec; d.add(x, d.peak(squelch(d, d.rand(.09, .13))), .26, end - .06); d.add(x, d.peak(d.env(d.low(d.white(.2), glide(900, 260, .12)), .001, .13)), .3, end); d.add(x, d.peak(d.gain(d.bubbles(.4, t => 110 * Math.exp(-t * 5) + 8, 220, 1300, .22), t => Math.exp(-t * 4))), .16, end); return d.seal(x, .0002, .06)
+}
 /** Nothing left to fall. */
 export function burst(d: Dsp): Wave {
   const x = d.buf(1.3), wet = d.env(d.low(d.white(.5), glide(5200, 380, .3)), .001, .34); d.drive(wet, 2.4)

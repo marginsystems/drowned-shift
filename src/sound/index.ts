@@ -27,7 +27,7 @@ const KEEPS: Record<Room, number> = { floor: 0, cold: -2, boiler: 1.5, slip: 1 }
  * left). So the mark of a hit comes a little later, when the shot has fallen, and louder by this many dB. What flies slower is
  * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
  */
-const THROUGH: Record<string, number | undefined> = { sidearm: .5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045
+const THROUGH: Record<string, number | undefined> = { sidearm: .5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
 /** What does not work by itself after a shot: weapon:cycle says when. */
 const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
@@ -114,7 +114,11 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   // The wall answers after the shot as well, or a miss sounds like nothing at all.
   on('weapon:impact', e => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) })
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
-  on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE) })
+  on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE); if (e.part === 'leg' && !e.lethal) limps(e.id, e.point, up ?? 0) })
+  // Whether the leg stays on is only known after the hit: from the next step on it crawls, or it does not.
+  const legs = Array.from({ length: 8 }, () => ({ id: -1, x: 0, y: 0, z: 0, up: 0 })); let next = 0
+  function limps(id: number, at: Place, up: number) { const g = crowd!.view(id)?.gait; if (!g || g === 'crawl') return; let h = legs[next]; for (const l of legs) if (l.id === id) h = l; if (h.id !== id) next = (next + 1) % legs.length; h.id = id; h.x = at.x; h.y = at.y; h.z = at.z; h.up = up }
+  function severed() { for (const h of legs) { if (h.id < 0) continue; const v = crowd!.view(h.id); h.id = -1; if (v?.gait === 'crawl' && v.state !== 'dying' && v.state !== 'gone') there('sever', eyes(h), h.up, 1, AFTER) } }
   on('zombie:die', (e, m) => {
     if (e.by !== 'pickup') { const up = e.by === 'gun' ? THROUGH[e.weapon] : undefined, late = up === undefined ? 0 : LATE; m.play('kill', e.point, up ?? 0, 1, late); if (e.part === 'head') m.play('headkill', e.point, up ?? 0, 1, late + .02) }
     if (e.gibbed) { const fall = eyes(e.point); fall.y = Math.max(ctx.player.position?.y ?? 0, e.point.y - 1) + .2; there('burst', fall) } else if (e.part !== 'head') crowd!.say(e.id, 'die', e.point)
@@ -210,7 +214,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)
-      if (mix) { crane.step(dt); planks.step(dt) }
+      if (mix) { crane.step(dt); planks.step(dt); severed() }
       // The last three seconds of slack water: the sea draws back, the building listens, and then the horn.
       if (left > 0 && (left -= dt) < 3.2 && air) air.hushTo = 1
     },

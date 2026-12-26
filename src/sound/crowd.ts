@@ -57,7 +57,7 @@ export class Crowd {
   static own(id: number, k: number) { let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); return ((h ^ (h >>> 13)) >>> 0) / 4294967296 }
   static pitch(id: number) { return .82 + .4 * Crowd.own(id, 0) }
   find(id: number): Body | null { for (const b of this.bodies) if (b.id === id) return b; return null }
-  private view(id: number): ZombieView | null { for (const v of this.ctx.zombies.list) if (v.id === id) return v; return null }
+  view(id: number): ZombieView | null { for (const v of this.ctx.zombies.list) if (v.id === id) return v; return null }
 
   /** Moves a dial only when it has really moved: a mixer with 8 throats has too many to turn all of them every frame. */
   private dial(b: Body, name: string, p: AudioParam, v: number, tau: number, by: number) { const was = b.set[name]; if (was !== undefined && Math.abs(was - v) < by) return; b.set[name] = v; p.setTargetAtTime(v, this.mix.now, tau) }
