@@ -42,6 +42,9 @@ export interface Events {
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
   'tide:clear': { tide: number; slack: number; next?: SpecialTide; learned?: Habit }
+  /** From world: a stroke of lightning over the sea begins to flash. Once for every stroke that is drawn, and for nothing else. In a run it comes from
+   *  step(), and in the opening shot, where ctx.now is below zero, from frame(). With settings.fewerFlashes it comes for the slow swell as well. */
+  'lightning': Record<string, never>
   // amount is below zero when it was spent.
   'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
