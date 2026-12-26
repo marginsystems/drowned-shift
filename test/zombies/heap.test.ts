@@ -10,13 +10,21 @@ import { DOWN } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
-/** What they are made of here: from joint to joint, how thick. Written down anew, so that a mistake in heap.ts shows. */
-const BARS: [number, number, number][] = [[B.pelvis, B.spine3, 0.12], [B.neck, B.head, 0.075], [B.armL, B.foreL, 0.055], [B.foreL, B.handL, 0.045], [B.armR, B.foreR, 0.055], [B.foreR, B.handR, 0.045], [B.thighL, B.calfL, 0.08], [B.calfL, B.footL, 0.055], [B.thighR, B.calfR, 0.08], [B.calfR, B.footR, 0.055]]
-const V = THREE.Vector3, at = (z: Drowned, b: number) => new V().fromArray(z.wp, b * 3)
+/** What they are made of here: from joint to joint, how thick. Written down anew, all of them, so that a mistake in heap.ts shows. */
+const BARS: [number, number, number][] = [
+  [P.pelvis, P.chest, 0.12], [P.armL, P.armR, 0.09], [P.thighL, P.thighR, 0.1], [P.neck, P.top, 0.085], [P.armL, P.foreL, 0.055], [P.foreL, P.handL, 0.045], [P.armR, P.foreR, 0.055], [P.foreR, P.handR, 0.045],
+  [P.thighL, P.calfL, 0.08], [P.calfL, P.footL, 0.055], [P.footL, P.toeL, 0.04], [P.thighR, P.calfR, 0.08], [P.calfR, P.footR, 0.055], [P.footR, P.toeR, 0.04]]
+const V = THREE.Vector3, at = (z: Drowned, b: number) => new V().fromArray(z.wp, b * 3), point = (z: Drowned, p: number) => new V().fromArray(z.fall.x, p * 3)
+/** The least distance of two bars, exactly: between their ends and the other one, or where the two lines are nearest, if that is on both. */
+function between(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) {
+  const p = new THREE.Line3(a, b), q = new THREE.Line3(c, d), t = new V(), to = (l: THREE.Line3, v: THREE.Vector3) => l.closestPointToPoint(v, true, t).distanceTo(v), least = Math.min(to(q, a), to(q, b), to(p, c), to(p, d))
+  const u = b.clone().sub(a), v = d.clone().sub(c), n = u.clone().cross(v), w = c.clone().sub(a), l = n.lengthSq(); if (l < 1e-9) return least
+  const s = w.clone().cross(v).dot(n) / l, r = w.clone().cross(u).dot(n) / l; return s > 0 && s < 1 && r > 0 && r < 1 ? Math.min(least, Math.abs(w.dot(n)) / Math.sqrt(l)) : least
+}
 /** How far two of them are in each other, in metres: the deepest pair of bars, and the trunks alone. */
 function depth(a: Drowned, b: Drowned) {
-  let most = 0, trunk = 0; if (Math.hypot(a.wp[0] - b.wp[0], a.wp[2] - b.wp[2]) > 2.2) return { most, trunk }
-  BARS.forEach(([p, q, r], i) => BARS.forEach(([s, t, u], j) => { const c = new THREE.Line3(at(b, s), at(b, t)), f = at(a, p), g = at(a, q), m = new V(), n = new V(); let d = 9; for (let k = 0; k <= 10; k++) { m.lerpVectors(f, g, k / 10); d = Math.min(d, m.distanceTo(c.closestPointToPoint(m, true, n))) } most = Math.max(most, r + u - d); if (!i && !j) trunk = r + u - d })); return { most, trunk: Math.max(0, trunk) }
+  let most = 0, trunk = 0; if (Math.hypot(a.wp[0] - b.wp[0], a.wp[2] - b.wp[2]) > 2.6) return { most, trunk }
+  BARS.forEach(([p, q, r], i) => BARS.forEach(([s, t, u], j) => { const d = r * a.size + u * b.size - between(point(a, p), point(a, q), point(b, s), point(b, t)); most = Math.max(most, d); if (!i && !j) trunk = d })); return { most, trunk: Math.max(0, trunk) }
 }
 const lying = (s: Stage) => (s.sim.list as Drowned[]).filter(z => z.fall.on && z.fall.asleep && z.fade === 0)
 /** So many that are inside and hunt. */
@@ -79,6 +87,16 @@ describe('a heap', () => {
       h.gather(b, list); h.press(b.fall, true, STEP); return { beds: b.fall.beds, x: [...b.fall.x] }
     }
     const some = many(BEDS), more = many(BEDS + 6); expect(some.beds).toBe(BEDS); expect(more.beds).toBe(BEDS); expect(some.x).not.toEqual(many(1).x); expect(more.x).toEqual(some.x)
+  }, 60000)
+
+  it('measures how far two bars are apart, exactly', () => {
+    const v = (...a: number[]) => new V(...a as [number, number, number]); let n = 0; const r = (k: number) => { const q = Math.sin(++n * 12.9898 + k * 78.233) * 43758.5453; return q - Math.floor(q) }
+    expect(between(v(-1, 0, 0), v(1, 0, 0), v(0, 1, -1), v(0, 1, 1))).toBeCloseTo(1); expect(between(v(0, 0, 0), v(1, 0, 0), v(3, 0, 0), v(4, 0, 0))).toBeCloseTo(2); expect(between(v(0, 0, 0), v(1, 0, 0), v(0.3, 0.5, 0), v(2, 0.5, 0))).toBeCloseTo(0.5)
+    for (let i = 0; i < 40; i++) { const [a, b, c, d] = [0, 1, 2, 3].map(k => v(r(k), r(k + 4), r(k + 8))), l = new THREE.Line3(c, d), m = new V(), t = new V(); let fine = 9; for (let k = 0; k <= 2000; k++) { m.lerpVectors(a, b, k / 2000); fine = Math.min(fine, l.closestPointToPoint(m, true, t).distanceTo(m)) } expect(between(a, b, c, d)).toBeCloseTo(fine, 3) }
+  })
+
+  it('leaves none out, however many lie there', () => {
+    const { a, b } = pair(6), list: Lying[] = Array.from({ length: 12 }, (_, i) => ({ id: -1 - i, downAt: a.downAt - 1, fade: 0, size: a.size, gone: a.gone, fall: a.fall })), h = new Heap(); h.gather(b, list.slice(0, 1)); const one = h.count; expect(one).toBeGreaterThan(5); h.gather(b, list); expect(h.count).toBe(one * 12)
   }, 60000)
 
   it('has an order by when they went down, and one that dies where it lies keeps its place in it', () => {

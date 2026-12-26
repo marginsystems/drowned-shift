@@ -3,7 +3,7 @@
 import type { Fall } from './fall.ts'
 import { B, long } from './motion.ts'
 import { LOUD, P, THICK } from './points.ts'
-import { HEAP } from './tuning.ts'
+import { HEAP, SLOTS } from './tuning.ts'
 
 // from, to, how thick, the bone it goes with, and whether it is of the trunk, or a leg from the knee down: that stands on the floor while the legs still carry it.
 const enum Of { Limb, Trunk, Shin }
@@ -16,7 +16,8 @@ const N = BARS.length, FROM = Uint8Array.from(BARS, b => b[0] * 3), TO = Uint8Ar
 /** What there is to know of one that falls or lies. downAt: when it went down. */
 export interface Lying { id: number; downAt: number; fade: number; size: number; gone: ArrayLike<number>; fall: Fall }
 
-const MOST = 64
+/** All bars of all that there can be: none is ever left out. */
+const MOST = SLOTS * N
 /** On how many others one can lie. */
 export const BEDS = 8
 const bears = (a: Lying) => a.fall.on && !a.fall.pin && a.fade <= HEAP.gone
@@ -45,7 +46,7 @@ export class Heap {
       for (let b = 0; b < N; b++) {
         if (a.gone[BONE[b]]) continue; const u = FROM[b], v = TO[b]
         if (e[u] < x0 && e[v] < x0 || e[u] > x1 && e[v] > x1 || e[u + 1] < y0 && e[v + 1] < y0 || e[u + 1] > y1 && e[v + 1] > y1 || e[u + 2] < z0 && e[v + 2] < z0 || e[u + 2] > z1 && e[v + 2] > z1) continue
-        if (this.count >= MOST) return; whose[this.count] = a; const o = this.count++ * 7; for (let k = 0; k < 3; k++) { bars[o + k] = e[u + k]; bars[o + 3 + k] = e[v + k] } bars[o + 6] = WIDE[b] * a.size
+        whose[this.count] = a; const o = this.count++ * 7; for (let k = 0; k < 3; k++) { bars[o + k] = e[u + k]; bars[o + 3 + k] = e[v + k] } bars[o + 6] = WIDE[b] * a.size
       }
     }
   }
@@ -55,12 +56,12 @@ export class Heap {
     if (first) { // As balls round their middles, a little larger, for they move while the links are drawn tight.
       this.near = 0; for (let i = 0; i < N; i++) {
         if (z.gone[BONE[i]] || f.legs > 0 && PART[i] === Of.Shin) continue; const u = FROM[i], v = TO[i], mx = x[u] + x[v], my = x[u + 1] + x[v + 1], mz = x[u + 2] + x[v + 2], half = long(x[u] - x[v], x[u + 1] - x[v + 1], x[u + 2] - x[v + 2]), r = WIDE[i] * f.size
-        for (let j = 0; j < this.count; j++) { const b = j * 7, dx = mx - bars[b] - bars[b + 3], dy = my - bars[b + 1] - bars[b + 4], dz = mz - bars[b + 2] - bars[b + 5], reach = half + long(bars[b] - bars[b + 3], bars[b + 1] - bars[b + 4], bars[b + 2] - bars[b + 5]) + 2 * (r + bars[b + 6] + 0.04); if (dx * dx + dy * dy + dz * dz < reach * reach) pairs[this.near++] = i * MOST + j }
+        for (let j = 0; j < this.count; j++) { const b = j * 7, dx = mx - bars[b] - bars[b + 3], dy = my - bars[b + 1] - bars[b + 4], dz = mz - bars[b + 2] - bars[b + 5], reach = half + long(bars[b] - bars[b + 3], bars[b + 1] - bars[b + 4], bars[b + 2] - bars[b + 5]) + 2 * (r + bars[b + 6] + 0.04); if (dx * dx + dy * dy + dz * dz < reach * reach) pairs[this.near++] = i << 10 | j }
       }
     }
     const some = this.near, more = first ? 0.04 : 0; if (first) this.near = 0
     for (let n = 0; n < some; n++) {
-      const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; C[5] = all + more; if (!closest(x, u, v, b)) continue
+      const i = pairs[n] >> 10, j = pairs[n] & 1023, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; C[5] = all + more; if (!closest(x, u, v, b)) continue
       if (first) { pairs[this.near++] = pairs[n]; if (C[4] >= all) continue } // the next times only those that are really near
       const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds) { if (k === BEDS) continue /* one that is not remembered cannot wake it, so it does not bear it either */; f.bed[k] = a; f.name[k] = a.id; f.beds++ }
       const t = C[3], w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C[4], HEAP.push), a0 = (1 - t) * w, a1 = t * w
