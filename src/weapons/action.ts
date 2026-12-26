@@ -122,7 +122,8 @@ export function createAction(hands: Hands) {
       }
       // Empty: a click, once per pull, and the reload starts by itself.
       if (slot.mag === 0 && at === 'none' && free) {
-        idle += dt
+        // The time that goes by is not saved up: a crate would let all of it out in one step.
+        idle += dt; wait = Math.max(wait, 0)
         if (want && !clicked && wait <= 0) { clicked = true; press = 0; wanted = false; hands.dry(); if (action.start()) return }
         else if (idle > 0.32 && wait <= 0) action.start()
       }

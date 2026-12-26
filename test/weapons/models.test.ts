@@ -26,6 +26,8 @@ function read(id: string) {
   return { json, sizes, names: json.nodes.map(n => n.name), faces: json.nodes.reduce((n, o) => n + (o.mesh === undefined ? 0 : faces(o.mesh)), 0), of: (name: string) => { const n = json.nodes.find(o => o.name === name)!; return n.mesh === undefined ? (n.children ?? []).reduce((s, c) => s + faces(json.nodes[c].mesh!), 0) : faces(n.mesh) } }
 }
 const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
+/** These come from the workshop: maps of 2048 and a budget of their own. */
+const REAL = ['pump']
 
 describe('the modelled guns', () => {
   const hands = read('hands')
@@ -34,8 +36,7 @@ describe('the modelled guns', () => {
     for (const name of ['gun', 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]]) expect(g.names, name).toContain(name)
     expect(g.json.materials).toHaveLength(1)
     const m = g.json.materials[0]; expect(m.normalTexture && m.occlusionTexture && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.metallicRoughnessTexture).toBeTruthy()
-    // A gun from the workshop has maps of 2048 and a budget of its own.
-    const wide = g.sizes[0]![0] === 2048 ? 2048 : 1024; expect(g.sizes).toEqual([[wide, wide], [wide, wide], [wide, wide]])
+    const wide = REAL.includes(id) ? 2048 : 1024; expect(g.sizes).toEqual([[wide, wide], [wide, wide], [wide, wide]])
     if (wide === 2048) { expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(2) }
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
     if (wide === 1024) expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(25000)
