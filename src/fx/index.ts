@@ -17,6 +17,7 @@ import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
+import { createTaste } from './taste.ts'
 
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
@@ -99,7 +100,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
   let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
@@ -235,7 +236,8 @@ export function createFx(ctx: Ctx): CoreFx {
     })
     on('player:down', e => { if (e.revives) { look.wash.set(0.5, 0.75, 0.8, 0.75); hold = 0.5; slow = 0.35 } })
     on('pickup:take', e => { if (e.pickup === 'deadcalm') look.wash.set(0.65, 0.95, 1.1, 0.8) })
-    on('perk', e => { if (e.owned) look.wash.set(1.2, 0.85, 0.35, 0.28) })
+    on('perk', e => { if (e.owned) taste.ask(e.perk) })
+    on('player:down', () => taste.stop())
     on('tide:start', e => { tide = e.tide })
     // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
     // The end of a tide has its own, which rules sends in the same step: `last`.
@@ -279,7 +281,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); blood.reset(); killed.at = -9; began = -8
+      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -339,7 +341,7 @@ export function createFx(ctx: Ctx): CoreFx {
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
-      look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w))
+      look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w)); taste.frame(look.wash)
       hits.forEach((h, i) => { h.left = Math.max(0, h.left - dt * 1.15); look.hits[i]!.set(h.x, h.y, fx.shot ? 0 : Math.min(1, h.left * 1.3)) })
       lens(playing ? dt : 0)
 
