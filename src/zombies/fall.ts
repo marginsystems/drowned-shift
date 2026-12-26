@@ -165,8 +165,10 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
   if (!f.asleep) {
     const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cy = x[1] - wp[1], cz = x[2] - wp[2], up = f.legs > 0
     let moved = 0; before.set(x); f.wrung = Math.max(WAIST.most, f.wrung - WAIST.back * dt)
+    const hx = (x[0] - o[0]) * 0.994, hy = (x[1] - o[1]) * 0.994, hz = (x[2] - o[2]) * 0.994, whip = WHIP * dt
     for (let i = 0; i < POINTS; i++) {
-      const k = i * 3, vx = (x[k] - o[k]) * 0.994, vy = (x[k + 1] - o[k + 1]) * 0.994, vz = (x[k + 2] - o[k + 2]) * 0.994; o[k] = x[k]; o[k + 1] = x[k + 1]; o[k + 2] = x[k + 2]; x[k] += vx; x[k + 1] += vy - 9.8 * dt * dt; x[k + 2] += vz
+      const k = i * 3; let vx = (x[k] - o[k]) * 0.994, vy = (x[k + 1] - o[k + 1]) * 0.994, vz = (x[k + 2] - o[k + 2]) * 0.994; const fast = long(vx - hx, vy - hy, vz - hz) / whip; if (fast > 1) { vx = hx + (vx - hx) / fast; vy = hy + (vy - hy) / fast; vz = hz + (vz - hz) / fast }
+      o[k] = x[k]; o[k + 1] = x[k + 1]; o[k + 2] = x[k + 2]; x[k] += vx; x[k + 1] += vy - 9.8 * dt * dt; x[k + 2] += vz
       // The clip gives the shape, the points say where: so a push carries the whole body along.
       const b = BONE[i] * 3; if (muscle > 0 && b >= 0 && !(up && (i === P.pelvis || i >= P.thighL))) { const w = muscle * (i < 3 ? 0.6 : 1), dx = (wp[b] + cx - x[k]) * w, high = (wp[b + 1] + (up ? cy : 0) - x[k + 1]) * w, dy = dead && !up && high > 0 ? 0 : high, dz = (wp[b + 2] + cz - x[k + 2]) * w; x[k] += dx; x[k + 1] += dy; x[k + 2] += dz; o[k] += dx * 0.55; o[k + 1] += dy * 0.55; o[k + 2] += dz * 0.55 }
     }
@@ -201,6 +203,8 @@ function bends(x: Float32Array, o: Float32Array) {
     d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[0] -= px * 0.3; x[1] -= py * 0.3; x[2] -= pz * 0.3; o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[0] -= px * 0.3 * n; o[1] -= py * 0.3 * n; o[2] -= pz * 0.3 * n }
   }
 }
+/** So fast an arm or a leg goes round the hips at most, in m/s: flung about as it is, there is flesh between them. */
+export const WHIP = 10
 /** One that lives and lies is not turned for ever against a floor that is in the way, or it would never lie still (the dead have their own way to come to rest, see death.ts): from then on (seconds after the fall began) a limit takes on what is left, so fast (radians a second). */
 export const YIELD = { from: 1.5, by: 0.8 }
 /** How far a foot turns in one step, in radians. */
