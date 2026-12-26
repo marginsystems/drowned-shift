@@ -41,7 +41,7 @@ describe('the waist', () => {
     for (const turn of [2.8, -2.8]) {
       const s = stage({ seed: 3, boards: 0 }); s.spawn('w1', 'walk', 100); const z = s.sim.list[0] as Drowned; for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
       s.sim.damage({ id: z.id, part: 'torso', point: new V().fromArray(z.wp, 9), normal: new V(0, 0, 1), distance: 1 }, 5000, { weapon: 'x', dir: new V(0, 0, -1), push: 2.4, by: 'gun' }); s.run(0.6)
-      const { x, o } = z.fall, chest = point(x, P.chest), up = line(x, P.chest, P.neck).normalize(); for (const v of [x, o]) for (let i = P.armL as number; i <= P.handR; i++) point(v, i).sub(chest).applyAxisAngle(up, turn).add(chest).toArray(v, i * 3)
+      const { x, o } = z.fall; for (const v of [x, o]) { const chest = point(v, P.chest), up = line(v, P.chest, P.neck).normalize(); for (let i = P.armL as number; i <= P.handR; i++) point(v, i).sub(chest).applyAxisAngle(up, turn).add(chest).toArray(v, i * 3) } // each about its own chest: it is turned, and not pushed
       expect(back(x).turn).toBeGreaterThan(120); s.run(2); expect(z.fall.asleep).toBe(true); expect(back(x).turn, `${turn}`).toBeLessThan(60)
     }
   })
