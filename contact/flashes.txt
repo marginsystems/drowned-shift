@@ -1,0 +1,19 @@
+(node:4942) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+light only, 256 by 160. In the worst second and the worst window of 10 degrees: how many flashes a quarter of it gets (3 at most), and how much of it gets one, and more than three
+ok  storm          start    2   one   39 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.037 to 0.060
+ok  storm          hall     2   one  100 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.050 to 0.150
+ok  storm          cold     0   one    1 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.056 to 0.058
+ok  storm          boiler   0   one    1 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.031 to 0.042
+ok  smg            start    0   one   16 %   more than three    7 %   red 0, more than three    0 %   light of the picture 0.045 to 0.061
+ok  smg            hall     1   one   65 %   more than three    8 %   red 0, more than three    0 %   light of the picture 0.051 to 0.107
+ok  smg            cold     1   one   79 %   more than three    7 %   red 0, more than three    0 %   light of the picture 0.065 to 0.182
+ok  smg            boiler   2   one  100 %   more than three   17 %   red 1, more than three    0 %   light of the picture 0.029 to 0.230
+ok  sidearm        start    0   one   22 %   more than three   10 %   red 0, more than three    0 %   light of the picture 0.044 to 0.062
+ok  sidearm        hall     1   one   65 %   more than three   10 %   red 0, more than three    0 %   light of the picture 0.051 to 0.108
+ok  sidearm        cold     1   one   83 %   more than three    7 %   red 0, more than three    0 %   light of the picture 0.066 to 0.182
+ok  sidearm        boiler   2   one  100 %   more than three   14 %   red 1, more than three    0 %   light of the picture 0.027 to 0.242
+ok  pump           start    2   one   45 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.042 to 0.090
+ok  pump           hall     2   one   93 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.048 to 0.170
+ok  pump           cold     2   one   98 %   more than three    0 %   red 0, more than three    0 %   light of the picture 0.061 to 0.267
+ok  pump           boiler   3   one  100 %   more than three   13 %   red 2, more than three    0 %   light of the picture 0.022 to 0.323
