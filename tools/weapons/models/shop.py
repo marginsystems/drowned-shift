@@ -15,7 +15,7 @@ import os
 import struct
 import subprocess
 import tempfile
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_to_bytes
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -74,9 +74,29 @@ def inside(path, g, thing):
         at = v.get('byteOffset', 0)
         return inside(path, g, g['buffers'][v['buffer']])[at:at + v['byteLength']]
     if thing['uri'].startswith('data:'):
-        return base64.b64decode(thing['uri'].split(',', 1)[1])
+        head, text = thing['uri'].split(',', 1)
+        return base64.b64decode(text) if head.endswith(';base64') else unquote_to_bytes(text)
     with open(os.path.join(os.path.dirname(path), unquote(thing['uri'])), 'rb') as f:
         return f.read()
+
+
+def refuse(path, g, by='material'):
+    """read() and skins() take plain files. Anything else is named here at once, instead of a gun that is wrong somewhere."""
+    prims = [p for m in g['meshes'] for p in m['primitives']]
+    maps = [t for m in g.get('materials', ()) for p in (m, m.get('pbrMetallicRoughness', {})) for k, t in p.items() if k.endswith('Texture')]
+    twice = lambda names: len(set(names)) < len(names)
+    no = [f'needs {e}' for e in g.get('extensionsRequired', ())]
+    no += [f'a mesh without {k}' for k in ('POSITION', 'NORMAL', 'TEXCOORD_0') if any(k not in p['attributes'] for p in prims)]
+    no += [what for what, found in {
+        'lines, points or strips': any(p.get('mode', 4) != 4 for p in prims), 'morphs': any('targets' in p for p in prims), 'skins': any('skin' in n for n in g['nodes']),
+        'sparse or missing numbers': any('sparse' in a or 'bufferView' not in a for a in g['accessors']), 'no scene': not g.get('scenes'), 'colours at the corners': any('COLOR_0' in p['attributes'] for p in prims), 'more than one buffer': len(g['buffers']) != 1,
+        'pictures on a second set of uv': any(t.get('texCoord', 0) for t in maps), 'pictures that are moved or turned': any('KHR_texture_transform' in t.get('extensions', {}) for t in maps),
+        'pictures that do not repeat': any((s.get('wrapS', 10497), s.get('wrapT', 10497)) != (10497, 10497) for s in g.get('samplers', ())),
+        'glass or holes': any(m.get('alphaMode', 'OPAQUE') != 'OPAQUE' for m in g.get('materials', ())), 'materials that glow': any('emissiveTexture' in m or any(m.get('emissiveFactor', ())) for m in g.get('materials', ())),
+        'two materials of one name': twice([called(g, i) for i in (*range(len(g.get('materials', ()))), None)]), 'two parts of one name': by == 'node' and twice([n.get('name', str(i)) for i, n in enumerate(g['nodes']) if 'mesh' in n]),
+        'gloss instead of roughness': any('KHR_materials_pbrSpecularGlossiness' in m.get('extensions', {}) for m in g.get('materials', ()))}.items() if found]
+    if no:
+        raise ValueError(f'{path}: {", ".join(no)}. Open it in Blender once and export it plain')
 
 
 def called(g, i):
@@ -89,6 +109,7 @@ def read(path, by='material'):
     Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
+    refuse(path, g, by)
     raw = inside(path, g, g['buffers'][0])
 
     def data(i):
@@ -116,8 +137,6 @@ def read(path, by='material'):
                 a = p['attributes']
                 i_ = (data(p['indices']).ravel().astype(int) if 'indices' in p else np.arange(g['accessors'][a['POSITION']]['count'])).reshape(-1, 3)
                 pos = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3]
-                if 'NORMAL' not in a:
-                    raise ValueError(f'{path}: a mesh without normals. Open it in Blender once and export it with them')
                 nor = data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
                 if np.linalg.det(m[:3, :3]) < 0:  # a mirrored part: its triangles would face inwards
@@ -140,6 +159,7 @@ def skins(path):
     """name of the material -> (base, normal, orm), ready for Paint or relay(). A material without a picture gets an even one."""
     with open(path) as f:
         g = json.load(f)
+    refuse(path, g)
 
     def one(t, colour):
         if t is None:
@@ -270,6 +290,8 @@ class Sheet:
     """at: which triangle (-1: none). pos, nor: the place in metres and the way it faces. grain: metres per dot along u and v."""
 
     def __init__(self, mesh):
+        if mesh.uv.min() < -1e-4 or mesh.uv.max() > 1 + 1e-4:
+            raise ValueError('some triangles lie outside the sheet, on a repeat of it, and nothing done to the sheet would fit them. relay() lays them out anew')
         self.mesh, self.at = mesh, np.full((N, N), -1, np.int32)
         self.pos, self.nor = np.zeros((N, N, 3), np.float32), np.zeros((N, N, 3), np.float32)
         uv = mesh.uv * N
@@ -312,8 +334,9 @@ class Sheet:
             out.append((np.where(ob, b, high) - np.where(oa, a, high)) / np.maximum(oa.astype(int) + ob, 1) / step)
         return -out[0].astype(np.float32), out[1].astype(np.float32)
 
-    def edges(self, sharp=28, only=None):
-        """Points along the outer edges that are sharper than so many degrees, one every half millimetre, and how sharp each is, 0 to 1."""
+    def edges(self, sharp=28, only=None, rims=False):
+        """Points along the outer edges that are sharper than so many degrees, one every half millimetre, and how sharp each is, 0 to 1.
+        A border where the surface just ends is left out: on a model that is mostly a joint, and wear would draw a line around every part. rims=True takes those too."""
         m = self.mesh
         use = np.ones(len(m.pos), bool) if only is None else only
         idx = np.nonzero(use)[0]
@@ -323,23 +346,30 @@ class Sheet:
         face /= np.maximum(size, 1e-15)[:, None]
         _, at = np.unique(np.round(pos.reshape(-1, 3) / 2e-5).astype(np.int64), axis=0, return_inverse=True)
         t, seen, points, much = at.reshape(-1, 3), {}, [], []
+
+        def line(i, k, strength):
+            A, B = pos[i, k], pos[i, (k + 1) % 3]
+            n = max(2, int(np.linalg.norm(B - A) / 5e-4))
+            points.append(A + (B - A) * np.linspace(0, 1, n)[:, None])
+            much.append(np.full(n, strength))
         for i in np.nonzero(size > 1e-12)[0]:
             for k in range(3):
                 a, b = int(t[i, k]), int(t[i, (k + 1) % 3])
-                j = seen.get((b, a))
-                if j is None:
-                    seen[(a, b)] = i
+                if (b, a) not in seen:
+                    seen[(a, b)] = i, k
                     continue
+                j = seen[(b, a)][0]
+                seen[(b, a)] = j, None      # it has a neighbour
                 turn = math.degrees(math.acos(float(np.clip(face[i] @ face[j], -1, 1))))
                 if turn < sharp:
                     continue
                 far = pos[j].mean(0) - pos[i].mean(0)
                 if face[i] @ far > 0:
                     continue    # it bends inward
-                A, B = pos[i, k], pos[i, (k + 1) % 3]
-                n = max(2, int(np.linalg.norm(B - A) / 5e-4))
-                points.append(A + (B - A) * np.linspace(0, 1, n)[:, None])
-                much.append(np.full(n, min(1, (turn - sharp) / 50 + 0.35)))
+                line(i, k, min(1, (turn - sharp) / 50 + 0.35))
+        for i, k in seen.values() if rims else ():
+            if k is not None:
+                line(i, k, 1)
         return np.concatenate(points), np.concatenate(much)
 
     def near(self, points, much, where, reach):
@@ -548,6 +578,7 @@ class Paint:
     """The three pictures while we work: light (linear), slopes of the normal, rough, metal, shade (ambient occlusion)."""
 
     def __init__(self, base, normal, orm):
+        base, normal, orm = (zoom_to(a, (N, N)) for a in (base, normal, orm))  # skins() gives a small even picture where the model has none
         self.base = linear(base)
         n = normal * 2 - 1
         z = np.maximum(n[..., 2], 0.08)
