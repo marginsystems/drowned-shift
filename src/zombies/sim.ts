@@ -512,6 +512,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.fall.on && z.fall.asleep && !z.fall.pin && z.grabs <= 0 && z.feign !== 2) { // Nothing of it moves any more but the face.
       z.pq.set(z.wq); z.pp.set(z.wp); for (let i = 0; i < 4; i++) z.wq[B.jaw * 4 + i] = z.wq[B.head * 4 + i]; mouth(z, 1); if (z.feign) { const e = ctx.player.eye(V); eyes(z, e.x, e.y, e.z, dt) } trail(z, dt, true); return
     }
+    if (!z.alive && z.fall.on && z.fall.time > z.fall.limp && !z.fall.asleep && !z.fall.pin && !z.snap && z.feign === 0 && z.grabs <= 0 && z.slips <= 0 && z.clasp.since >= 9) { // No muscle follows a clip any more: the fall alone says how it lies, and its fingers stay as they are.
+      z.pq.set(z.wq); z.pp.set(z.wp); heap.gather(z, list); fall(z.fall, rig, rig.bodies[z.body], ctx.world, z.wq, z.wp, dt, ctx.player.position, heap); if (z.fall.fell) landed(z)
+      for (let i = BODY * 4; i < BONES * 4; i += 4) { const q = z.wq, n = 1 / Math.sqrt(q[i] * q[i] + q[i + 1] * q[i + 1] + q[i + 2] * q[i + 2] + q[i + 3] * q[i + 3]); q[i] *= n; q[i + 1] *= n; q[i + 2] *= n; q[i + 3] *= n } // step after step from the last one: rounding must not add up
+      mouth(z, 1); z.brow = z.wp[B.head * 3 + 1]; trail(z, dt); z.wounds.step(z.wq, dt); return
+    }
     const body = rig.bodies[z.body], c = z.clip; if (!z.snap) { z.pq.set(z.wq); z.pp.set(z.wp) }
     z.at += dt * z.rate; if (c.loop && z.at > c.seconds * 64) z.at -= c.seconds * 64
     const soles = sample(c, z.at, z.shown); z.fadeIn.apply(z.shown, dt); const L = z.layer, sp = z.spring, fl = z.fling; L.fill(0)
