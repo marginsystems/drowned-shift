@@ -42,7 +42,9 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
   function drop(r: Round) { r.live = 'no'; if (r.mesh) r.mesh.visible = false; r.mesh = null; r.last = null }
 
   function stick(r: Round, at: THREE.Vector3) {
-    r.live = 'stuck'; r.age = 0; r.shake = 1; r.flew += r.at.distanceTo(at) / r.v.length()
+    r.live = 'stuck'; r.age = 0; r.flew += r.at.distanceTo(at) / r.v.length()
+    // It trembles, but not right in front of the eye: its thick end fills the picture there, and would flash.
+    r.shake = Math.min(1, Math.max(0, (r.flew * r.v.length() - 0.5) / 2.5))
     r.at.copy(at).addScaledVector(r.dir, 0.06); r.before.copy(r.at)
   }
   function blow(r: Round, at: THREE.Vector3) {
