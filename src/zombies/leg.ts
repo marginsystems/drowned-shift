@@ -6,7 +6,7 @@ import { P } from './points.ts'
  *  out: how far to the side, as a sine. least, most: how far the thigh is turned about itself, out is more: for a knee that bends elsewhere wrings it. toes: how far
  *  they point beside where the knee does. A fall may begin with more, and close is how fast that goes, in radians a second. share, step: how much of what is over is taken back
  *  each time, and at most, in radians. knee, hip: how much of it these do, and not the foot. calm: how much of it is no speed. */
-export const LEGS = { behind: -0.45, front: 1.9, across: -0.42, out: 0.8, least: -0.75, most: 1.1, toes: 0.65, close: 6, share: 0.3, step: 0.02, knee: 0.35, hip: 0.3, calm: 0.5, lies: 0 }
+export const LEGS = { behind: -0.45, front: 1.9, across: -0.42, out: 0.8, least: -0.75, most: 1.1, toes: 0.65, close: 6, share: 0.3, step: 0.02, knee: 0.35, hip: 0.3, calm: 0.8, lies: 0 }
 const HIPS = [P.thighL, P.thighR], HALF = (LEGS.behind + LEGS.front) / 2, HALFWAY = (LEGS.least + LEGS.most) / 2
 /** What is over a limit now, less what the fall began with. */
 function past(strain: Float32Array, i: number, over: number, first: boolean, close: number) { if (first) strain[i] = Math.min(over, Math.max(0, strain[i] - close)); over -= strain[i]; return over > 0 ? Math.min(LEGS.step, over * LEGS.share) : 0 }
