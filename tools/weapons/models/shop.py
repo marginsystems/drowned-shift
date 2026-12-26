@@ -65,7 +65,8 @@ class Mesh:
 
 
 def read(path, by='material'):
-    """name of the material -> Mesh, in the space of the file. by='node': name of the node -> Mesh, for files that have their parts as nodes."""
+    """name of the material -> Mesh, in the space of the file. by='node': name of the node -> Mesh, for files that have their parts as nodes.
+    Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
     raw = open(os.path.join(os.path.dirname(path), g['buffers'][0]['uri']), 'rb').read()
@@ -76,7 +77,8 @@ def read(path, by='material'):
         kind, wide = {5126: ('<f4', 4), 5125: ('<u4', 4), 5123: ('<u2', 2), 5121: ('u1', 1)}[a['componentType']], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
         at, step = v.get('byteOffset', 0) + a.get('byteOffset', 0), v.get('byteStride') or kind[1] * wide
         rows = np.lib.stride_tricks.as_strided(np.frombuffer(raw, 'u1', offset=at), (a['count'], kind[1] * wide), (step, 1)) if a['count'] else np.zeros((0, 1), 'u1')
-        return np.ascontiguousarray(rows).view(kind[0]).reshape(a['count'], wide)
+        got = np.ascontiguousarray(rows).view(kind[0]).reshape(a['count'], wide)
+        return got / np.iinfo(got.dtype).max if a.get('normalized') else got
     out = {}
 
     def walk(i, m):
@@ -91,7 +93,8 @@ def read(path, by='material'):
             m = m @ t
         if 'mesh' in n:
             for p in g['meshes'][n['mesh']]['primitives']:
-                a, i_ = p['attributes'], data(p['indices']).ravel().astype(int).reshape(-1, 3)
+                a = p['attributes']
+                i_ = (data(p['indices']).ravel().astype(int) if 'indices' in p else np.arange(g['accessors'][a['POSITION']]['count'])).reshape(-1, 3)
                 pos, nor = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3], data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
                 mesh, name = Mesh(pos[i_], nor[i_], data(a['TEXCOORD_0'])[i_]), g['materials'][p['material']]['name'] if by == 'material' else n.get('name', str(i))
@@ -277,6 +280,8 @@ class Sheet:
         for axis, step in ((1, u), (0, v)):
             a, b = np.roll(high, 1, axis), np.roll(high, -1, axis)
             oa, ob = np.roll(on, 1, axis) & on, np.roll(on, -1, axis) & on
+            # The far border of the sheet is no neighbour.
+            np.moveaxis(oa, axis, 0)[0] = np.moveaxis(ob, axis, 0)[-1] = False
             out.append((np.where(ob, b, high) - np.where(oa, a, high)) / np.maximum(oa.astype(int) + ob, 1) / step)
         return -out[0].astype(np.float32), out[1].astype(np.float32)
 
