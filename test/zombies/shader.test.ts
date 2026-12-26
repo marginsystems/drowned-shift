@@ -3,10 +3,15 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import { OUTFITS } from '../../src/zombies/outfits.ts'
 import { EYE, PALE, PLAIN, WAN, eyeFade } from '../../src/zombies/view.ts'
+import { hurtBy } from '../../src/zombies/wounds.ts'
 
 it('every smoothstep in the shader has its edges in order: the other way round is undefined in GLSL', () => {
-  const pairs = [...readFileSync('src/zombies/view.ts', 'utf8').matchAll(/smoothstep\((?:w\.w \* )?([\d.]+), (?:w\.w \* )?([\d.]+),/g)].map(m => [+m[1], +m[2]])
+  const pairs = [...(readFileSync('src/zombies/view.ts', 'utf8') + readFileSync('src/zombies/wounds.ts', 'utf8')).matchAll(/smoothstep\((?:w\.w \* )?([\d.]+), (?:w\.w \* )?([\d.]+),/g)].map(m => [+m[1], +m[2]])
   expect(pairs.length).toBeGreaterThan(8); for (const [from, to] of pairs) expect(from).toBeLessThan(to)
+})
+
+it('no remark in the shader of the wounds swallows the end of a line of code', () => {
+  const text = hurtBy(1, 2, 3).replace(/\/\/.*$/gm, ''); for (const [open, close] of ['{}', '()', '[]']) expect(text.split(open).length).toBe(text.split(close).length)
 })
 
 it('from afar the eyes only glint, and at arm\'s length the glint gives way to the eye itself', () => {

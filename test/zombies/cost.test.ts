@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import type { Hit } from '../../src/contract.ts'
 import { plainRig } from '../../src/zombies/fallback.ts'
-import { WOUNDS } from '../../src/zombies/tuning.ts'
+import { Wounds } from '../../src/zombies/wounds.ts'
 import { BONES, readRig } from '../../src/zombies/motion.ts'
 import { SEEN, type Shown, View } from '../../src/zombies/view.ts'
 import { makeLevel } from './level.ts'
@@ -17,7 +17,7 @@ function bodies() {
 /** One who stands with his feet at x, y, z. */
 function one(x: number, y: number, z: number, seed = Math.abs(x * 0.137 + z * 0.0713) % 1): Shown {
   const wp = Float32Array.from(rig.bodies[0].rest), wq = new Float32Array(BONES * 4); for (let i = 0; i < BONES; i++) { wq[i * 4 + 3] = 1; wp[i * 3] += x; wp[i * 3 + 1] += y; wp[i * 3 + 2] += z }
-  return { body: 0, wp, wq, pp: wp.slice(), pq: wq.slice(), size: 1, gone: new Float32Array(BONES), wounds: new Float32Array(WOUNDS * 4), fade: 0, seed, wet: 0, moon: 0, outfit: 0 }
+  return { body: 0, wp, wq, pp: wp.slice(), pq: wq.slice(), size: 1, gone: new Float32Array(BONES), wounds: new Wounds(), fade: 0, seed, wet: 0, moon: 0, outfit: 0 }
 }
 const eyeAt = (x: number, y: number, z: number, yaw = 0, pitch = 0, fov = SEEN.wide) => { const c = new THREE.PerspectiveCamera(fov, 1.6, 0.03, 200); c.position.set(x, y, z); c.rotation.set(pitch, yaw, 0, 'YXZ'); c.updateMatrixWorld(); return c }
 /** A view whose first pictures, with every mesh in them, are over. */

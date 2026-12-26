@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { plainRig } from '../../src/zombies/fallback.ts'
 import { BONES, readRig } from '../../src/zombies/motion.ts'
 import { OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
-import { WOUNDS } from '../../src/zombies/tuning.ts'
+import { Wounds } from '../../src/zombies/wounds.ts'
 import { SHAPES } from '../../src/zombies/face.ts'
 import { type Close, CLOSEST, type Shown, View } from '../../src/zombies/view.ts'
 import { files } from './stage.ts'
@@ -62,7 +62,7 @@ const past = (v: View) => { for (const m of meshes(v)) for (let i = 0; i < 40; i
 function ready(close = true) { const material = new THREE.MeshStandardMaterial(), v = new View(rig, [[0, 1, 2].map(() => ({ geometry: body(), material }))], 8); v.closeOn = true; if (close) v.refine([{ near: body(), far: body(), material: new THREE.MeshStandardMaterial() } satisfies Close]); past(v); return v }
 function one(x: number, z: number): Shown {
   const wp = Float32Array.from(rig.bodies[0].rest), wq = new Float32Array(BONES * 4); for (let i = 0; i < BONES; i++) { wq[i * 4 + 3] = 1; wp[i * 3] += x; wp[i * 3 + 2] += z }
-  return { body: 0, wp, wq, pp: wp.slice(), pq: wq.slice(), size: 1, gone: new Float32Array(BONES), wounds: new Float32Array(WOUNDS * 4), fade: 0, seed: Math.abs(x * 0.137 + z * 0.0713) % 1, wet: 0, moon: 0, outfit: 0 }
+  return { body: 0, wp, wq, pp: wp.slice(), pq: wq.slice(), size: 1, gone: new Float32Array(BONES), wounds: new Wounds(), fade: 0, seed: Math.abs(x * 0.137 + z * 0.0713) % 1, wet: 0, moon: 0, outfit: 0 }
 }
 const eye = (() => { const c = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200); c.position.set(0, 1.2, 0); c.updateMatrixWorld(); return c })()
 /** Who is in the picture and in the shadows, as slot:version. */

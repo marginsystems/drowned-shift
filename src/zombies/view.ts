@@ -9,14 +9,16 @@ import { B, BONES, nlerp, type Rig, long, rotate } from './motion.ts'
 import { SWINGS } from './swing.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
 import { WOUNDS } from './tuning.ts'
+import { Skin } from './skin.ts'
+import { EACH, GRID, hurtBy, type Wounds } from './wounds.ts'
 
 export interface Shown {
   /** Which body, or -1 for an empty slot. */
   body: number
   wq: Float32Array; wp: Float32Array; pq: Float32Array; pp: Float32Array
   size: number; gone: Float32Array
-  /** WOUNDS times a place on the body in the bind pose, and how wide it is. 0: none. */
-  wounds: Float32Array
+  /** See wounds.ts. */
+  wounds: Wounds
   /** 0 there .. 1 dissolved. */
   fade: number; seed: number; wet: number; moon: number
   /** Which of the outfits of its body. */
@@ -31,7 +33,7 @@ export interface Shown {
 const ROOT = new Float32Array(6)
 /** All that a corner can hang on: the bones, and behind them what swings. */
 const JOINTS = BONES + SWINGS
-const WORN = JOINTS * 2 + WOUNDS, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
+const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -71,24 +73,6 @@ varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float lump(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y), mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z); }`
-// Holes with a wet rim, and what runs down from them. raw: how much of it is open flesh here.
-const HURT = /* glsl */`
-uniform highp sampler2D boneMap;
-vec2 hurt() {
-  float raw = smoothstep(0.02, 0.35, vStump), stain = smoothstep(0.0, 0.05, vStump); int row = int(vOne.x + 0.5);
-  float rough = lump(vBind * 60.0) - 0.5, thin = lump(vec3(vBind.x * 55.0, vBind.y * 7.0, vBind.z * 55.0));
-  for (int i = 0; i < ${WOUNDS}; i++) {
-    vec4 w = texelFetch(boneMap, ivec2(${JOINTS * 2} + i, row), 0); if (w.w <= 0.0) continue; vec3 d = vBind - w.xyz; float l = length(d) + rough * w.w * 0.9;
-    raw = max(raw, 1.0 - smoothstep(w.w * 0.55, w.w * 0.95, l)); stain = max(stain, 0.85 * (1.0 - smoothstep(w.w * 0.9, w.w * 2.6, l)));
-    float side = length(d.xz), under = -d.y; stain = max(stain, step(0.0, under) * smoothstep(0.42, 0.6, thin) * (1.0 - smoothstep(w.w * 0.5, w.w * 1.5, side)) * (1.0 - smoothstep(0.1, 0.42, under)));
-  }
-  // What it brought with it: from the mouth down the front, wide below, and long dry.
-  vec4 seen = texelFetch(boneMap, ivec2(${EYES}, row), 0); if (seen.z > 0.0 && vBind.z > 0.0) {
-    float under = seen.w - vBind.y, wide = 0.035 + 0.17 * smoothstep(0.0, 0.42, under) + rough * 0.09;
-    stain = max(stain, seen.z * smoothstep(-0.015, 0.03, under + rough * 0.03) * (1.0 - smoothstep(wide * 0.7, wide, abs(vBind.x))) * (1.0 - smoothstep(0.22, 0.62, under + (0.5 - thin) * 0.3)));
-  }
-  return vec2(raw, stain);
-}`
 // Light creeps round wet flesh, and a little round soaked cloth. Only the diffuse part: what shines keeps its edge.
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );'
 const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor); reflectedLight.directDiffuse += thin * pow(saturate(dot(-geometryNormal, directLight.direction)), 1.5) * directLight.color * vec3(0.30, 0.045, 0.03) * BRDF_Lambert(vec3(1.0));')
@@ -118,7 +102,7 @@ void eyeball(inout vec3 c, float ahead, vec3 way, inout float iris, inout float 
 }`
 /** What is only seen from close by. Skin: creases, and the same again smaller for the pores. Hair and weed: threads. Metal: pits. All else is cloth: small folds, and the weave in them. */
 const CLOSE = /* glsl */`
-            close *= (1.0 - open.x) * (1.0 - tooth); vec3 slope = vec3(0.0), acrossX = dFdx(vBind), acrossY = dFdy(vBind), seenX = dFdx(-vViewPosition), seenY = dFdy(-vViewPosition); // no branch may ask for these
+            close *= (1.0 - open.x) * (1.0 - torn.bare) * (1.0 - tooth); vec3 slope = vec3(0.0);
             if (close > 0.0 && eye < 0.5) {
               vec3 w = vFace * vFace; w *= w; w /= max(w.x + w.y + w.z, 1e-6); float high, deep;
               if (vPiece < 0.5) { vec4 a = fine(0.0, 0.085, w, acrossX, acrossY), b = fine(0.0, 0.028, w, acrossX, acrossY); slope = a.xyz * 2.0 + b.xyz * 1.5; high = a.w * 0.6 + b.w * 0.4; deep = 0.8; }
@@ -157,6 +141,9 @@ export const WALL = { rays: 6, moved: 0.5, eye: 0.55, near: 2.5 }
 /** From the eye to the body, each beside the straight line: share of WALL.eye, share of how wide it is and may move, head or hips. All of them must end in a wall. */
 const LOOKS: [number, number, 0 | 1][] = [[0, 0, 0], [0, 0, 1], [1, 1, 0], [-1, -1, 0], [1, -1, 0], [-1, 1, 0], [0, 0.5, 0], [0, -0.5, 0], [0, 0.5, 1], [0, -0.5, 1], [1, 1, 1], [-1, -1, 1]]
 
+/** For how many of them a picture looks where new wounds meet the skin. After a blast the others wait for the next pictures. */
+const SEARCH = 2
+
 export class View {
   group = new THREE.Group()
   /** What a ray meets first in the building. Without it nobody is hidden. */
@@ -175,6 +162,8 @@ export class View {
   private ball: Float32Array; private last: Uint8Array; private inView: Uint8Array; private inMirror: Uint8Array
   /** For each slot: who was asked about (its seed), whether a wall hides it, how many rays have met a wall, and where eye and body were then. */
   private who: Float64Array; private behind: Uint8Array; private asked: Uint8Array; private was: Float32Array; private next = 0
+  /** To find where a shot meets each body. Made here and not at the first hit, as it takes longer than a picture may. */
+  private skins: Skin[]
   private eye: THREE.Camera | null = null; private sees = new THREE.Frustum(); private lit = new THREE.Frustum(); private light: THREE.Camera | null = null; private at = new THREE.Vector3()
   constructor(private rig: Rig, private bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], private slots: number) {
     this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.rough = Math.max(1, this.lods - 1); this.fine = bodies.length * this.lods; this.data = new Float32Array(WIDE * 4 * (slots + 1)) // The last row stays empty: whoever is drawn with it is a point.
@@ -187,7 +176,7 @@ export class View {
     for (const m of [depth, far]) { m.onBeforeCompile = s => { s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, false); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>') }; m.customProgramCacheKey = () => 'drowned-shadow' }
     bodies.forEach((levels, b) => this.skin(levels[0].material, b, false))
     for (const own of [true, false]) bodies.forEach((levels, b) => levels.forEach((l, i) => { if (own || i >= this.lods - this.rough) this.add(l.geometry, levels[0].material, own, `drowned-${b}-${i}${own ? '' : '-rough'}`) }))
-    this.show()
+    this.skins = bodies.map(levels => new Skin(levels[0].geometry, JOINTS)); this.show()
   }
   /** Takes the close versions in, one for each body. They come after all others, and nobody waits for them. The group is what still needs the light of the world. */
   refine(list: Close[]): THREE.Group {
@@ -200,7 +189,7 @@ export class View {
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true, near)
         if (near) { s.uniforms.faceMap = { value: faces?.map ?? this.map }; s.uniforms.faceCount = { value: faces?.count ?? 0 }; s.uniforms.faceEyes = { value: faces?.eyes ?? [new THREE.Vector4(), new THREE.Vector4()] } }
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + HURT + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + hurtBy(HURT, EYES, WORN) + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
@@ -226,9 +215,11 @@ export class View {
               diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.34, 0.20, 0.15), vec3(0.62, 0.58, 0.50), smoothstep(0.35, 0.85, ahead)) * (0.75 + 0.5 * lump(vBind * 900.0)), eye);
               diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.16, 0.21, 0.21), iris * 0.75), vec3(0.01), pupil * 0.92); }
             }
-            vec2 open = hurt(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.006, 0.005), open.y * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.008, 0.006) * (0.4 + lump(vBind * 90.0)), open.x); roughnessFactor = mix(roughnessFactor, 0.22, max(open.x, open.y * 0.7)); eye *= 1.0 - open.x;${CLOSE}`)
+            vec3 acrossX = dFdx(vBind), acrossY = dFdy(vBind), seenX = dFdx(-vViewPosition), seenY = dFdy(-vViewPosition); // no branch may ask for these
+            float pixel = max(length(acrossX), length(acrossY)); Torn torn = hurt(acrossX, acrossY, seenX, seenY, pixel, 1.0 - smoothstep(3.0, 5.0, length(vViewPosition)), run); vec2 open = vec2(torn.raw, torn.stain);
+            bleed(diffuseColor.rgb, roughnessFactor, torn, pixel, run); eye *= 1.0 - open.x; hollow *= 1.0 - 0.95 * max(open.x, torn.bare); creep = mix(creep, 0.3, open.x);${CLOSE}`)
           // Ribbons have the normals of what they hang on, so that they are lit like that. From behind those point away, and weed that is seen along the body has them square to the eye: all of it would shine like tin.
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef NEAR\nif (abs(vPiece - 5.5) < 1.0) { vec3 to = normalize(vViewPosition); normal = normalize(normal + ((vPiece > 5.5 ? 0.9 : 0.2) + 2.0 * max(0.0, -dot(normal, to))) * to); }\n#endif\nif (close > 0.0 && eye < 0.5) normal = tilt(normal, slope, acrossX, acrossY, seenX, seenY);')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef NEAR\nif (abs(vPiece - 5.5) < 1.0) { vec3 to = normalize(vViewPosition); normal = normalize(normal + ((vPiece > 5.5 ? 0.9 : 0.2) + 2.0 * max(0.0, -dot(normal, to))) * to); }\n#endif\nif ((close > 0.0 || dot(torn.pit, torn.pit) > 1e-6) && eye < 0.5) normal = tilt(normal, slope + torn.pit, acrossX, acrossY, seenX, seenY);')
           .replace('#include <opaque_fragment>', WAN)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -322,7 +313,7 @@ export class View {
   frame(list: readonly Shown[], alpha: number, camera: THREE.Camera, near: number, now: number, gore = true) {
     const d = this.data, bodies = this.rig.bodies, par = this.rig.parent, join = this.join, ball = this.ball; this.count.fill(0); this.below.fill(0); this.light = null; this.eye = camera
     camera.updateWorldMatrix(true, false); this.at.setFromMatrixPosition(camera.matrixWorld); this.sees.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const e = this.at, zoom = 1 / (Math.tan(SEEN.wide * Math.PI / 360) * camera.projectionMatrix.elements[5]); let used = 0
+    const e = this.at, zoom = 1 / (Math.tan(SEEN.wide * Math.PI / 360) * camera.projectionMatrix.elements[5]); let used = 0, search = SEARCH
     for (let s = 0; s < list.length && s < this.rows; s++) {
       const z = list[s]; if (z.body < 0) continue
       const rest = bodies[z.body].rest, row = s * WIDE * 4, sz = z.size, wear = worn(z.body, z.outfit), build = wear.build, x0 = z.wp[0], y0 = z.wp[1], z0 = z.wp[2]; let reach = 0; used = s + 1
@@ -338,7 +329,7 @@ export class View {
         const h = hung[k], a = row + h.on * 8, o = row + (BONES + k) * 8, g = d[a + 7]; d[o + 7] = g; if (g === 0) { d[o + 3] = 1; d[o] = d[o + 1] = d[o + 2] = 0; for (let i = 4; i < 7; i++) d[o + i] = d[a + i]; continue }
         nlerp(z.swings.pq, k * 4, z.swings.wq, k * 4, alpha, d, o); const x = h.at[0] * g, y = h.at[1] * g, w = h.at[2] * g; rotate(d, a, x, y, w, ROOT, 0); rotate(d, o, x, y, w, ROOT, 3); for (let i = 0; i < 3; i++) d[o + 4 + i] = d[a + 4 + i] + ROOT[i] - ROOT[3 + i]
       }
-      const at = row + JOINTS * 8; if (gore) d.set(z.wounds, at); else d.fill(0, at, at + WOUNDS * 4)
+      const at = row + HURT * 4; if (gore) { if (z.wounds.fresh && search-- > 0) z.wounds.settle(this.skins[z.body], d, row, rest, sz); z.wounds.put(d, at, alpha) } else d.fill(0, at, at + (WOUNDS * EACH + GRID) * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0
       const r = ball[s * 4 + 3] = Math.sqrt(reach) + SEEN.flesh; ball[s * 4] = x0; ball[s * 4 + 1] = y0; ball[s * 4 + 2] = z0; let seen = true, shown = y0 + r > 0

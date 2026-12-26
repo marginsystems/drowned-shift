@@ -60,8 +60,8 @@ describe('falls', () => {
   })
   it('keeps the place of a hit on the body', () => {
     const { s, z } = hunter(); const from = new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11] + 2), hit = s.sim.ray(from, new THREE.Vector3(0, 0, -1), 5)[0]; s.sim.damage(hit, 10, { weapon: 'x', dir: new THREE.Vector3(0, 0, -1), push: 1, by: 'gun' })
-    const { rig } = files(), rest = rig.bodies[z.body].rest, w = z.wounds; let near = 9; for (let b = 0; b < 23; b++) near = Math.min(near, Math.abs(Math.hypot(w[0] - rest[b * 3], w[1] - rest[b * 3 + 1], w[2] - rest[b * 3 + 2]) - Math.hypot(hit.point.x - z.wp[b * 3], hit.point.y - z.wp[b * 3 + 1], hit.point.z - z.wp[b * 3 + 2]) / z.size))
-    expect(w[3]).toBeGreaterThan(0.01); expect(near).toBeLessThan(0.002); expect(z.wounds[7]).toBe(0)
+    const { rig } = files(), rest = rig.bodies[z.body].rest, w = z.wounds.data; let near = 9; for (let b = 0; b < 23; b++) near = Math.min(near, Math.abs(Math.hypot(w[0] - rest[b * 3], w[1] - rest[b * 3 + 1], w[2] - rest[b * 3 + 2]) - Math.hypot(hit.point.x - z.wp[b * 3], hit.point.y - z.wp[b * 3 + 1], hit.point.z - z.wp[b * 3 + 2]) / z.size))
+    expect(w[3]).toBeGreaterThan(0.01); expect(near).toBeLessThan(0.002); expect(z.wounds.count).toBe(1)
   })
 })
 describe('which clip plays which part', () => {
