@@ -32,7 +32,7 @@ describe('moves', () => {
       const stroke = (tuck: number | undefined, stage = 'none') => { const by: number[] = [], rock: number[] = []; for (let i = 0; i <= 160; i++) { const m = at(id, { stage, part: stage === 'none' ? 0 : i / 160, since: i / 120, mag: 3, tuck }); by.push(id === 'pump' ? m.p('pump')[2]! : m.p('lever')[3]!); if (id === 'pump' && stage === 'none') expect(m.p('left')[2]).toBe(by[i]); rock.push(Math.abs(m.gun.rx) + Math.abs(m.gun.rz)) } return { by, most: Math.max(...by), when: by.indexOf(Math.max(...by)), moves: by.filter(v => v > 1e-6).length, rock: Math.max(...rock) } }
       const free = stroke(0), held = stroke(1), half = stroke(0.5); expect(stroke(undefined)).toEqual(free)
       expect(held.when).toBe(free.when); expect(held.moves).toBe(free.moves); expect(free.rock).toBeGreaterThan(0.05); expect(held.rock).toBe(0); expect(half.rock).toBeCloseTo(free.rock / 2, 6)
-      if (id === 'pump') { expect(free.most).toBeCloseTo(0.088, 3); expect(held.most / free.most).toBeCloseTo(0.35, 6); expect(half.most).toBeGreaterThan(held.most) } else expect(held.by).toEqual(free.by)
+      if (id === 'pump') { expect(free.most).toBeCloseTo(0.088, 3); expect(held.most / free.most).toBeCloseTo(0.12, 6); expect(half.most).toBeGreaterThan(held.most) } else expect(held.by).toEqual(free.by)
       // Loading is the same in front of a wall: there the hand has to get somewhere.
       expect(stroke(1, 'close')).toEqual(stroke(0, 'close'))
     }

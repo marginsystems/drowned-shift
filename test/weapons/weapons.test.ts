@@ -187,11 +187,11 @@ describe('in the hand', () => {
           for (let i = 0; i < 300 && shots < 24; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; by.push({ at: ctx.now, by: now.back - was.back }) } was = now }
           return by
         }
-        const free = await burst(-30), held = await burst(-0.5), whole = held[0]!.by, say = `${id} aimed ${aimed}: ${held.map(c => (c.by / whole).toFixed(2))}`, full = held.filter(c => c.by > whole * 0.5)
-        expect(held.length, say).toBe(24); expect(whole / free[0]!.by, say).toBeGreaterThan(0.55); expect(whole / free[0]!.by, say).toBeLessThan(0.7); expect(full.length, say).toBeGreaterThan(3)
+        const free = await burst(-30), held = await burst(-0.5), whole = free[0]!.by, say = `${id} aimed ${aimed}: ${held.map(c => (c.by / whole).toFixed(2))}`, full = held.filter(c => c.by > whole * 0.5)
+        expect(held.length, say).toBe(24); expect(held[0]!.by / whole, say).toBeCloseTo(1, 1); expect(full.length, say).toBeGreaterThan(3)
         for (const c of held) expect(full.filter(f => f.at > c.at - 1 && f.at <= c.at).length, say).toBeLessThanOrEqual(2)
         for (const c of held) if (!full.includes(c)) expect(Math.abs(c.by), say).toBeLessThan(whole * 0.2)
-        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(free[0]!.by * 0.5)
+        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(whole * 0.5)
       }
     })
     it('takes a gun that a wall holds back out of the sights, so that the eye is not behind or inside it', async () => {

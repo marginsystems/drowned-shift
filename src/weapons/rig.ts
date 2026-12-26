@@ -92,10 +92,9 @@ const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump'
  *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
  *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
  *  the whole of it, up to three in a second.
- *  A wall close ahead pulls gun and hands in, where they fill much more of the picture. Then every gun is pinned like that, and moves next to nothing: HELD.
- *  And a shot that throws it has less room to do so: TIGHT. */
+ *  A wall close ahead pulls gun and hands in, where they fill much more of the picture. Then every gun is pinned like that, and moves next to nothing: HELD. */
 export const APART = 0.34
-const HELD = 0.05, TIGHT = 0.6
+const HELD = 0.05
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -229,7 +228,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
       const t = ctx.now, k = model.hold.kick, whole = lerp(more, 1, aimed); loose = !k.pinned && tuck === 0 || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
       if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
-      const hard = (last ? model.hold.last.kick : 1) * (loose ? whole * lerp(1, TIGHT, tuck) : lerp(k.pinned ?? whole, HELD, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      const hard = (last ? model.hold.last.kick : 1) * (loose ? whole : lerp(k.pinned ?? whole, HELD, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       const z = k.back * 0.65 * give, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * give
