@@ -68,6 +68,10 @@ const G = {
 const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
 /** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
+/** What glows for a moment gets smaller with the distance once it is closer to the eye than this many metres, so it never takes more of the view than
+ *  from there: where a bullet hits metal, and the flash at the muzzle, since a gun is held back in front of a wall. Else a fast gun fired at metal
+ *  right in front of one fills the view with light eight times a second. A gun held as usual has its muzzle at `arm` or further away. */
+export const CLOSE = { hit: 3, arm: 0.52 }
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
@@ -121,7 +125,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const haze = light.inside.clone(), near = lit.inside.clone()
   let kind: keyof typeof light = 'inside'
 
-  const tracer: Grain = { ...G.tracer }
+  const tracer: Grain = { ...G.tracer }, sized: Grain = { ...G.glow }
   const many = (n: number) => whole(n, ctx.quality === 'low')
   /** n of a kind out of a point or from `around` it, along `d` and up to `wide` away from that way. */
   function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0, around = 0) {
@@ -139,6 +143,9 @@ export function createFx(ctx: Ctx): CoreFx {
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
   const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = wetAt(spread(1), ctx.camera.aspect); d.y = rnd(-0.1, 0.5); d.r = 0.012 + 0.04 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
 
+  /** The same grain, smaller when `a` is closer to the eye than `from`. Good until the next call. */
+  const nearer = (g: Readonly<Grain>, from: number) => { const k = Math.min(1, a.distanceTo(ctx.player.eye(b)) / from); Object.assign(sized, g); sized.size *= k; sized.grow *= k; return sized }
+
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
     if (weapon === 'flare') return // goes up a moment later, and that covers it
@@ -147,7 +154,7 @@ export function createFx(ctx: Ctx): CoreFx {
     if (weapon === 'knife') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
     const mark = (tile: number, size: number, r = 1, g = 1, bl = 1) => marks.add(at, n, size * big * rnd(0.85, 1.15), rnd(0, TAU), tile, r, g, bl, 0, 0)
     switch (surface) {
-      case 'metal': burst(9, G.spark, a, n, 5.5 * big, 2.2, 0.6); burst(1, G.glow, a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); mark(MARK.dent, 0.045); break
+      case 'metal': burst(9, G.spark, a, n, 5.5 * big, 2.2, 0.6); if (!ctx.settings.fewerFlashes) burst(1, nearer(G.glow, CLOSE.hit), a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); mark(MARK.dent, 0.045); break
       case 'wood': burst(5, G.splinter, a, n, 3 * big, 1.3, 0.8); burst(2, G.dust, a, n, 1.3, 0.3); mark(MARK.torn, 0.07); break
       case 'water': burst(9, G.drop, a, up, 3.4 * big, 0.7, 1); burst(2, G.splash, a, up, 1.8, 0.2); burst(1, G.ring, a, up, 0, 0); break
       case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.13); break
@@ -194,8 +201,8 @@ export function createFx(ctx: Ctx): CoreFx {
       a.copy(e.muzzle)
       if (!quiet) {
         const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
-        particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? g.flash : g.flashB, rnd(0, TAU))
-        burst(1, g.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
+        particles.add(a.x, a.y, a.z, 0, 0, 0, nearer(dice.random() < 0.5 ? g.flash : g.flashB, CLOSE.arm), rnd(0, TAU))
+        burst(1, nearer(g.glow, CLOSE.arm), a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
         if (!calm) { const l = lamps[0]!, first = ctx.now - fired >= SHOT.rest; l.decay = first ? SHOT.decay : SHOT.flat; l.color.copy(first ? MUZZLE.slow : MUZZLE.quick); flare(0, c.copy(a).addScaledVector(e.dir, 0.12), !first ? SHOT.quick : often ? SHOT.first : SHOT.slow, 0.045) }
         fired = ctx.now

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { BIG, CLEAR, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
+import { BIG, CLEAR, CLOSE, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
 import { FILM } from '../../src/fx/film.ts'
 import { MOMENTS } from '../../src/fx/moments.ts'
 
@@ -60,6 +60,16 @@ describe('what answers an event', () => {
     const r = await room(), on = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); const l = r.lamps.find(l => l.intensity > 0)!; return { near: l.intensity * 0.2 ** -l.decay, far: l.intensity * 2 ** -l.decay, blue: l.color.b / l.color.r } }
     const lever = on('lever', 1), smg = on('smg', 0.1), again = on('lever', 1)
     expect(smg.near / smg.far).toBeLessThan(2); expect(smg.blue).toBeGreaterThan(0.5); expect(again).toEqual(lever); expect(lever.near / lever.far).toBeGreaterThan(10)
+  })
+  it('never fills the view with the glow of a hit on metal or with the flash at the muzzle, however close they are', async () => {
+    const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, eye = at(0, 1.65, 0)
+    // The largest thing that glows and is no spark: its size at the end, from the middle to the edge, as a part of its distance.
+    const widest = (then: () => void) => { r.fx.reset(); then(); let most = 0; for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (d[o + 7]! > 0 && d[o + 20]! && !d[o + 18]) most = Math.max(most, d[o + 13]! / eye.distanceTo(at(d[o]!, d[o + 1]!, d[o + 2]!))) } return most }
+    const hit = (z: number) => widest(() => r.bus.emit('weapon:impact', { point: at(0, 1.65, -z), normal: at(0, 0, 1), surface: 'metal', weapon: 'smg' })), fire = (z: number) => widest(() => r.bus.emit('weapon:fire', { weapon: 'smg', ...shot, muzzle: at(0, 1.65, -z) }))
+    expect(hit(6)).toBeGreaterThan(0.02); expect(hit(3.1) / hit(6)).toBeGreaterThan(1.8)
+    for (const z of [2, 1, 0.42, 0.2]) expect(hit(z), `${z} m`).toBeCloseTo(hit(3.02), 3)
+    expect(fire(0.8)).toBeLessThan(fire(CLOSE.arm)); for (const z of [0.4, 0.33, 0.2]) expect(fire(z), `${z} m`).toBeCloseTo(fire(CLOSE.arm), 3)
+    r.settings.fewerFlashes = true; expect(hit(0.42)).toBe(0); expect(hit(6)).toBe(0)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
     const r = await room(), light = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
