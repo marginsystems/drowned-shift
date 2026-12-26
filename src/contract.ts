@@ -68,6 +68,10 @@ export interface Events {
   'zombie:growl': { id: number; at: THREE.Vector3; mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' }
   'zombie:step': { id: number; at: THREE.Vector3; gait: Gait }
   'zombie:swing': { id: number; at: THREE.Vector3; hit: boolean }
+  /** From zombies. A part of a dead one has come down on something: a knee, a hand or the weight of the trunk. Always after its zombie:die, each knee and
+   *  each hand at most once and the trunk once. One that is gibbed sends it for what is still on it. What lay on the floor already, or is laid down gently,
+   *  sends nothing, so do not wait for one: a crawler may end without any. at is only good during the call. speed: downwards, in metres a second. */
+  'zombie:land': { id: number; part: 'knee' | 'hand' | 'body'; at: THREE.Vector3; surface: Surface; speed: number }
   'board:break': { window: WindowId; left: number; at: THREE.Vector3; dir: THREE.Vector3 }
   'board:fix': { window: WindowId; left: number; at: THREE.Vector3 }
   'door:open': { door: DoorId; at: THREE.Vector3 }
