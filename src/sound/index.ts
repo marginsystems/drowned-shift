@@ -37,6 +37,8 @@ export interface Options {
   card?: BaseAudioContext; bank?: Bank
 }
 export interface Desk extends Sound { readonly mixer: Mixer | null; readonly crowd: Crowd | null; readonly air: Air | null; readonly bank: Bank }
+/** How fast a knee, a hand and the body of a dead one usually come down, in metres a second: then they are as loud as their cue says. */
+const LANDS = { knee: 2.4, hand: 2.9, body: 2.4 } as const
 
 export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
@@ -115,8 +117,12 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE) })
   on('zombie:die', (e, m) => {
     if (e.by !== 'pickup') { const up = e.by === 'gun' ? THROUGH[e.weapon] : undefined, late = up === undefined ? 0 : LATE; m.play('kill', e.point, up ?? 0, 1, late); if (e.part === 'head') m.play('headkill', e.point, up ?? 0, 1, late + .02) }
-    const fall = eyes(e.point); fall.y = Math.max(ctx.player.position?.y ?? 0, e.point.y - 1) + .2
-    if (e.gibbed) there('burst', fall); else { there('fall', fall, 0, 1, .32 + rand() * .3); if (e.part !== 'head') crowd!.say(e.id, 'die', e.point) }
+    if (e.gibbed) { const fall = eyes(e.point); fall.y = Math.max(ctx.player.position?.y ?? 0, e.point.y - 1) + .2; there('burst', fall) } else if (e.part !== 'head') crowd!.say(e.id, 'die', e.point)
+  })
+  // A dead one goes down in stages: a knee, a hand, the weight of the body, and then what runs out of it.
+  on('zombie:land', e => {
+    const floor = e.surface === 'water' || crowd!.wet(e.at) ? 'water' : e.surface === 'metal' ? 'grate' : e.surface === 'wood' ? 'wood' : 'stone', at = eyes(e.at, .1), more = clamp(20 * Math.log10(Math.max(e.speed, .1) / LANDS[e.part]), -9, e.part === 'body' ? 0 : 2)
+    there(`${e.part === 'body' ? 'flop' : e.part === 'hand' ? 'slap' : 'knee'}.${floor}`, at, more); if (e.part === 'body') { crowd!.knocked(e.id); there('rest', at, 0, 1, .16 + rand() * .12) }
   })
   on('blast', e => blast(e.at, e.radius))
   // A scream is worth something only while it is rare.

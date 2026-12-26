@@ -162,6 +162,8 @@ export class Crowd {
   answer(id: number, at: Place) { let first = 0; for (const v of this.ctx.zombies.list) { if (v.id === id || v.state === 'dying' || v.state === 'gone' || first > 1) continue; if (Math.hypot(v.position.x - at.x, v.position.z - at.z) < 5 || this.rand() < .6) continue; this.calls.push({ t: this.mix.now + .7 + this.rand() * 1.1 + first * .6, id: v.id }); first++ } }
   /** Below the floor is the sea, and outside the walls everything is wet. */
   wet(at: THREE.Vector3) { return at.y < -.2 || this.ctx.world.zoneAt(at) === null }
+  /** The floor knocks the voice out of one that comes down on it, whatever it was still saying. */
+  knocked(id: number) { const b = this.find(id), t = this.mix.now; if (!b?.says || b.until <= t + .15) return; const { gain } = b.flip ? b.says1 : b.says0; gain.cancelScheduledValues(t); gain.setTargetAtTime(0, t, .03); b.says.stop(t + .15); b.until = t + .15 }
   /** told: an event says so, and it is not worked out from the way it has come. */
   step(id: number, gait: Gait, at: Place, wet: boolean, told = false) {
     const name = `${wet ? 'wade' : 'step'}.${gait}`, cue = CUES[name], b = this.find(id), pitch = .9 + (Crowd.pitch(id) - .82) * .5

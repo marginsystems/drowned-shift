@@ -64,7 +64,12 @@ for (const g of ['run', 'sprint'] as const) cue(`pant.${g}`, 'dead', g === 'run'
 cue('breath', 'dead', -22, (d, i) => dead.breath(d, i), { n: 6, near: 1.3, fall: 1.4, room: .1, loop: true, rate: 32000 })
 for (const g of GAITS) { cue(`step.${g}`, 'dead', g === 'walk' ? -26 : g === 'crawl' ? -25 : g === 'run' ? -23 : -21.5, (d, i) => dead.step(d, g, false, i), { n: 6, max: 6, gap: .02, bend: .12, vary: 2.5, near: 1.8, fall: 1.1, room: .3 }); cue(`wade.${g}`, 'dead', -23, (d, i) => dead.step(d, g, true, i), { n: 4, max: 4, gap: .03, bend: .12, vary: 2.5, near: 2, fall: 1.2, room: .3 }) }
 cue('swing', 'dead', -22, d => dead.swing(d), { n: 5, max: 4, bend: .12, near: 1.8, room: .15 })
-cue('fall', 'dead', -21, d => dead.fall(d), { n: 5, max: 4, gap: .04, bend: .1, near: 2.2, room: .35 })
+// A dead one goes down in stages, each when it happens: zombie:land. All knees and hands share three voices, and so do the bodies.
+for (const f of dead.FLOORS) {
+  cue(`knee.${f}`, 'dead', -25, d => dead.knee(d, f), { n: 3, max: 3, kin: 'limb', gap: .03, bend: .1, vary: 1.5, near: 2, fall: 1.1, room: .3 }); cue(`slap.${f}`, 'dead', -26, d => dead.slap(d, f), { n: 3, max: 3, kin: 'limb', gap: .03, bend: .1, vary: 1.5, near: 2, fall: 1.1, room: .3 })
+  cue(`flop.${f}`, 'dead', -21, d => dead.flop(d, f), { n: 3, max: 3, kin: 'flop', gap: .04, bend: .09, near: 2.2, room: .35 })
+}
+cue('rest', 'dead', -29, (d, i) => dead.rest(d, i), { n: 5, max: 2, gap: .12, bend: .08, near: 1.8, fall: 1.2, room: .2 })
 cue('burst', 'dead', -14, d => dead.burst(d), { n: 4, max: 3, gap: .03, bend: .1, near: 3, room: .4 })
 cue('rise', 'dead', -22, d => dead.rise(d), { n: 4, max: 4, gap: .1, bend: .12, near: 3, fall: .9, room: .4 })
 
