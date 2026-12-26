@@ -28,7 +28,7 @@ export function createCrowd(ctx: SimCtx, rig: Rig) {
   const met2 = (z: Drowned) => z.alive && !z.fall.on && z.mode !== Mode.Rise && (z.mode !== Mode.Climb || z.over)
   function step(list: readonly Drowned[], dt: number) {
     let n = 0, c = 0
-    for (const z of list) { if (z.place < 0) z.shoveX = z.shoveZ = 0; z.place = -1; z.touched = false; z.pushX = z.pushZ = 0; z.gap = Infinity; z.wall -= dt; if (n >= MAX || !met2(z)) continue; const p = z.wp, i = n * 6, h = B.head * 3, k = B.neck * 3; who[n] = z
+    for (const z of list) { if (z.place < 0) z.shoveX = z.shoveZ = 0; z.place = -1; z.touched = false; z.pushX = z.pushZ = 0; z.gap = Infinity; z.wall -= dt; if (n >= MAX || !met2(z)) { z.wasX = Infinity; continue } const p = z.wp, i = n * 6, h = B.head * 3, k = B.neck * 3; who[n] = z
       // The pose is from the last step, and so is the place.
       seg[i] = p[0]; seg[i + 1] = p[1]; seg[i + 2] = p[2]; seg[i + 3] = p[h] + (p[h] - p[k]); seg[i + 4] = p[h + 1] + (p[h + 1] - p[k + 1]); seg[i + 5] = p[h + 2] + (p[h + 2] - p[k + 2]); thick[n] = APART.trunk * z.size * rig.bodies[z.body].girth
       // Its own speed: what it walks, and what its chest does over its feet, as it bends into a blow or straightens up.
@@ -54,8 +54,8 @@ export function createCrowd(ctx: SimCtx, rig: Rig) {
         // A little to the side as well, so that two never lean on each other head on, and a fast one gets past.
         const s = (A.id < C.id ? 1 : -1) * APART.aside; push[a] += (x + z * s) * f * wa; push[a + 1] += (z - x * s) * f * wa; push[b] -= (x + z * s) * f * wb; push[b + 1] -= (z - x * s) * f * wb
       }
-      // Nobody is pushed into a wall: then the other one has to give way.
-      for (let i = 0; i < n; i++) { const z = who[i]!; if (z.wall <= 0) continue; const a = i * 2, v = (own[a] + push[a]) * z.wallX + (own[a + 1] + push[a + 1]) * z.wallZ, q = push[a] * z.wallX + push[a + 1] * z.wallZ, need = Math.min(-v, -q); if (need > 0) { push[a] += z.wallX * need; push[a + 1] += z.wallZ * need } }
+      // Nobody gets into a wall, neither pushed nor by walking: then the other one has to give way, and whoever comes behind has to stop.
+      for (let i = 0; i < n; i++) { const z = who[i]!; if (z.wall <= 0) continue; const a = i * 2, need = -(own[a] + push[a]) * z.wallX - (own[a + 1] + push[a + 1]) * z.wallZ; if (need > 0) { push[a] += z.wallX * need; push[a + 1] += z.wallZ * need } }
       // The player last: whatever pushes from behind, nobody is pushed into him.
       for (let k = first; k < c; k++) { const a = one[k] * 2, need = least[k] - (own[a] + push[a]) * nx[k] - (own[a + 1] + push[a + 1]) * nz[k]; if (need > 0) { if (need > more) more = need; push[a] += nx[k] * need; push[a + 1] += nz[k] * need } }
     }

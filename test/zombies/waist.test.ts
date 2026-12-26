@@ -22,20 +22,20 @@ describe('the waist', () => {
       expect(wrung(x), `${turn} ${lie}`).toBeCloseTo(turn, 1); expect(back(x).turn).toBeCloseTo(THREE.MathUtils.radToDeg(Math.abs(turn)), -1)
     }
   })
-  it.each(captured ? [false, true] : [false])('of the dead and of those thrown down is never wrung out, nor broken backwards (captured: %s)', own => {
-    let dead = 0, down = 0, over = 0, most = 0, arch = 0, far = 0
-    for (let seed = 1; seed <= 8; seed++) {
+  it.each(captured ? [false, true] : [false])('of the dead and of those thrown down is never wrung out, nor broken backwards (captured: %s)', async own => {
+    let dead = 0, down = 0, over = 0, most = 0, arch = 0
+    for (let seed = 1; seed <= 16; seed++) { await new Promise(r => { setTimeout(r) })
       const s = stage({ seed, captured: own, boards: 0 }), seen = new Set<number>(); s.player.health = 1e9; let n = 0
       s.run(30, () => {
         n++; const p = s.player.position, all = s.sim.list as Drowned[]; if (n % 60 === 1 && all.length < 18) s.spawn((n / 60 | 0) % 2 ? 'w1' : s.world.windows[s.world.windows.length - 1].id, (['walk', 'run', 'sprint', 'crawl'] as Gait[])[(n / 60 | 0) % 4], 300)
         const z = n % 25 ? undefined : all.find(z => z.alive && z.state === 'chase' && Math.hypot(z.wp[0] - p.x, z.wp[2] - p.z) < 3.5)
         if (z) { const dir = new V(z.wp[0] - p.x, 0, z.wp[2] - p.z).normalize(), hard = n % 100 === 0; s.sim.damage({ id: z.id, part: 'torso', point: new V().fromArray(z.wp, 9), normal: dir.clone().negate(), distance: 1 }, 120, { weapon: 'x', dir, push: hard ? 5 : 1.6, by: hard ? 'blast' : 'gun' }) }
         for (const z of all) if (z.fall.on && z.fall.time > 0.7) { // before that the blow and the muscles have their say
-          const b = back(z.fall.x); if (!z.fall.asleep) { down++; if (b.turn > 60 || b.arch > 45) over++ } else if (!z.alive && !seen.has(z.id)) { seen.add(z.id); dead++; most = Math.max(most, b.turn); if (b.turn > 60) far++; arch = Math.max(arch, b.arch) }
+          const b = back(z.fall.x); if (!z.fall.asleep) { down++; if (b.turn > 60 || b.arch > 45) over++ } else if (!z.alive && !seen.has(z.id)) { seen.add(z.id); dead++; most = Math.max(most, b.turn); arch = Math.max(arch, b.arch) }
         }
       })
     }
-    expect(dead).toBeGreaterThan(50); expect(down).toBeGreaterThan(4000); expect(over / down, 'on the way down').toBeLessThan(0.01); expect(far / dead, 'turned over 60 degrees, at rest').toBeLessThan(0.02); expect(most, 'turned, at rest').toBeLessThan(65); /* one of 300 lies at 62 or 63 */ expect(arch, 'bent backwards, at rest').toBeLessThan(45)
+    expect(dead).toBeGreaterThan(50); expect(down).toBeGreaterThan(4000); expect(over / down, 'on the way down').toBeLessThan(0.01); expect(most, 'turned, at rest').toBeLessThan(60); expect(arch, 'bent backwards, at rest').toBeLessThan(45)
   }, 60000)
   it('turns back from nearly half a turn as well, whichever way', () => {
     for (const turn of [2.8, -2.8]) {
