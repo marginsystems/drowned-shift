@@ -177,6 +177,10 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (f.pin) heap = null
     for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt, f.rest > 0 ? 0 : LEGS.calm); shoulders(f, build, n === 0, dt); hold(f) }
     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
+    { // What the limits push goes no faster either. A sole that is held stays where it is.
+      const gx = x[0] - before[0], gy = x[1] - before[1], gz = x[2] - before[2], hang = whip * 1.1, root = whip * 0.6
+      for (let i = P.armL as number; i < POINTS; i++) { if (f.legs > 0 && i >= P.thighL) break; const k = i * 3, ux = x[k] - before[k] - gx, uy = x[k + 1] - before[k + 1] - gy, uz = x[k + 2] - before[k + 2] - gz, l = long(ux, uy, uz), most = i === P.armL || i === P.armR || i === P.thighL || i === P.thighR ? root : hang; if (l > most) { const n = most / l - 1; x[k] += ux * n; x[k + 1] += uy * n; x[k + 2] += uz * n } }
+    }
     if (dead) { grip(f); settle(f, dt) }
     soles(f, 1)
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - before[k]) + Math.abs(x[k + 1] - before[k + 1]) + Math.abs(x[k + 2] - before[k + 2])) } // by its way, not by o: that is shifted along with what gives way

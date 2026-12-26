@@ -168,7 +168,8 @@ export function grip(f: Fall) {
 /** Once its trunk is on something it comes to rest: all of it moves less and less. Else limbs that lie on each other push for seconds. Last of all in a step. */
 export function settle(f: Fall, dt: number) {
   const x = f.x, o = f.o; let down = f.borne; for (const i of TRUNK) if (x[i * 3 + 1] - f.floor[i] - THICK[i] * f.size < 0.05 && f.floor[i] > -1e8) { down = true; break }
-  f.rest = down ? f.rest + (!f.borne && f.legs <= 0 && f.time < 1.7 && x[1] - f.floor[P.pelvis] > DEATH.sits * f.size ? dt * 0.2 : dt) : 0; const u = Math.min(1, Math.max(0, (f.rest - DEATH.rest[0]) / (DEATH.rest[1] - DEATH.rest[0]))); f.loose = 1 - u * u * (3 - 2 * u); if (!u) return
+  f.rest = down ? f.rest + (!f.borne && f.legs <= 0 && (f.time < 1.7 && x[1] - f.floor[P.pelvis] > DEATH.sits * f.size || f.time < DEATH.feet && Math.max(x[P.footL * 3 + 1] - f.floor[P.footL], x[P.footR * 3 + 1] - f.floor[P.footR]) > 0.2 * f.size) ? dt * 0.2 : f.time > DEATH.feet ? dt * 1.4 : dt) : 0; // hips and feet that are still up have a little time to come down, and what that took is made up for
+  const u = Math.min(1, Math.max(0, (f.rest - DEATH.rest[0]) / (DEATH.rest[1] - DEATH.rest[0]))); f.loose = 1 - u * u * (3 - 2 * u); if (!u) return
   const left = 0.1 + 0.9 * f.loose; for (let k = 0; k < 54; k++) x[k] = o[k] + (x[k] - o[k]) * left
 }
 /** Takes so much of its way in this step from a point, and never turns it round. */
