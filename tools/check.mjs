@@ -293,6 +293,28 @@ async function framed() {
   await outer.close()
 }
 
+/** On a first visit the map comes last, because it is the largest. On this machine every file is there at once, so here it is held back until the rest
+ *  has come. A part that counts on the map being there first shows it as an error in the console, most often of a shader, and is not drawn. */
+async function late() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } }), wrong = []; watch(page, wrong); await guard(page, wrong)
+  // It goes on when nothing else has come for a second and a half, so it does not hang on how fast this machine is.
+  let last = performance.now(), held = 0; const map = /\/world\//, rest = r => { if (!map.test(r.url())) last = performance.now() }
+  page.on('request', rest); page.on('requestfinished', rest)
+  await page.route(map, async route => { held++; while (performance.now() - last < 1500) await new Promise(r => setTimeout(r, 100)); await route.fallback() })
+  await page.goto(url + '?check'); await at(page, 'menu')
+  // Every gun in the hand, and a look all the way round with the drowned in the room.
+  const r = await page.evaluate(() => {
+    const s = __shift, c = s.ctx, guns = Object.keys(c.weapons.stats).filter(w => w !== 'knife'); s.hold(); s.start(5); s.run(8)
+    const bot = s.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 }
+    for (const gun of guns) { if (c.weapons.current !== gun) c.weapons.give(gun); bot.yaw = Math.PI * 2 / guns.length; s.run(1 / 60); bot.yaw = 0; s.run(1); s.frame(1 / 60, true) }
+    return { guns: guns.length, drowned: c.zombies.alive }
+  })
+  assert.ok(held && r.guns && (r.drowned || !drowned), `${held} files of the map held back, ${r.guns} guns, ${r.drowned} drowned`)
+  // Of a shader only its name and the first thing wrong with it: the whole text is long, and comes once for every material.
+  assert.deepEqual(wrong.map(e => { const name = /Material Name: (.*)/.exec(e); return name ? `${name[1]}: ${/ERROR: .*/.exec(e)?.[0]}` : e }), [], 'an error when the map comes last')
+  await ok('draws every gun and the room when the map comes last', page); await page.close()
+}
+
 /** A browser with hardware acceleration turned off gives no WebGL. The page has to say so, and not stay black. */
 async function refused() {
   // The refusal is an error, and here the right one. So this page has its own list, and nothing else may be on it.
@@ -308,7 +330,7 @@ async function refused() {
 // Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
 // never hides the other.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens), turns(refused, wholeRun, sameRun, opening, hits, framed)])
+await Promise.all([turns(screens), turns(refused, late, wholeRun, sameRun, opening, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')
