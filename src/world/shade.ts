@@ -249,6 +249,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		vec3 far = max((wBoxHigh - vWorldAt) / r, (wBoxLow - vWorldAt) / r);
 		vec3 hit = vWorldAt + r * max(0.0, min(min(far.x, far.y), far.z)) - wEye;
 		vec3 shine = textureCubeUV(envMap, normalize(hit), material.roughness).rgb * envMapIntensity * mix(clamp(wLum(irradiance) * 1.2 + 0.15, 0.0, 1.0), 1.0, max(wPool * 0.6, wFilm * 0.7));
+		// A thin film mirrors the open fires, and they are many times brighter than the wall under it: it looked like brass, with no brick behind it. The threads keep their shine.
+		shine /= 1.0 + wFilm * mix(9.0, 0.8, smoothstep(0.1, 0.5, wRun)) * wLum(shine);
 		${high() ? /* glsl */`float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
 		if (low > 0.0) { // The floor shows what stands on it: sharp where water stands, soft where it is only damp.
 			vec4 at = wMirrorAt * vec4(vWorldAt, 1.0); vec2 bent = (wN.xz - wFace.xz) * vec2(0.12, 0.2) / (1.0 + 0.3 * at.w);
