@@ -47,16 +47,18 @@ describe('what answers an event', () => {
     r.run(2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(2) // the fire on the floor
     r.run(3); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeLessThan(0.01); expect(r.lamps.length).toBe(lamps)
   })
-  it('lights the room less with a gun that shoots more than three times a second', async () => {
-    const r = await room(), light = (weapon: WeaponId) => { r.run(1); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
-    for (const quick of ['smg', 'lmg'] as const) expect(light(quick), quick).toBeCloseTo(SHOT.quick)
-    for (const slow of ['lever', 'pump'] as const) expect(light(slow), slow).toBeCloseTo(SHOT.slow)
-    // Measured in pictures of the built game: with more than this the flash is over the limit of WCAG 2.3.1, see docs/STATUS.md.
-    expect(SHOT.quick).toBeLessThan(SHOT.slow); expect(SHOT.quick).toBeLessThanOrEqual(0.45); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+  it('lights the room with the first shot after a rest, whatever the gun, and hardly with those that follow', async () => {
+    const r = await room(), light = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
+    for (const fast of ['smg', 'lmg'] as const) { expect(light(fast, 1), fast).toBeCloseTo(SHOT.first); for (let i = 0; i < 12; i++) expect(light(fast, 0.15), fast).toBeCloseTo(SHOT.quick) }
+    for (const slow of ['lever', 'pump'] as const) expect(light(slow, 0.8), slow).toBeCloseTo(SHOT.slow)
+    // Another gun in the hand is no rest, and a new run is one.
+    expect(light('smg', 0.3)).toBeCloseTo(SHOT.quick); expect(light('pump', 0.3)).toBeCloseTo(SHOT.quick); r.fx.reset(); expect(light('smg', 0)).toBeCloseTo(SHOT.first)
+    // Measured in pictures of the built game: with more than this, or more often, it is over the limit of WCAG 2.3.1, see docs/STATUS.md.
+    expect(SHOT.rest).toBeGreaterThanOrEqual(0.5); expect(SHOT.quick).toBeLessThanOrEqual(0.18); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
   })
-  it('does not burn a patch into a close wall with a fast gun, and leaves a slow one its own light', async () => {
-    const r = await room(), on = (weapon: WeaponId) => { r.run(1); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); const l = r.lamps.find(l => l.intensity > 0)!; return { near: l.intensity * 0.2 ** -l.decay, far: l.intensity * 2 ** -l.decay, blue: l.color.b / l.color.r } }
-    const lever = on('lever'), smg = on('smg'), again = on('lever')
+  it('does not burn a patch into a close wall with rapid fire, and leaves a single shot its own light', async () => {
+    const r = await room(), on = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); const l = r.lamps.find(l => l.intensity > 0)!; return { near: l.intensity * 0.2 ** -l.decay, far: l.intensity * 2 ** -l.decay, blue: l.color.b / l.color.r } }
+    const lever = on('lever', 1), smg = on('smg', 0.1), again = on('lever', 1)
     expect(smg.near / smg.far).toBeLessThan(2); expect(smg.blue).toBeGreaterThan(0.5); expect(again).toEqual(lever); expect(lever.near / lever.far).toBeGreaterThan(10)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {

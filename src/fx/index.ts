@@ -71,12 +71,14 @@ const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
- *  behind it gets nothing. A gun that shoots more than three times a second (`often`, in shots a minute) lights the room less and has
- *  a smaller flash, or it is a danger to people with photosensitive epilepsy. WCAG 2.3.1 lets a quarter of any 10 degrees of the
- *  view (341 x 256 points) go up and down by 0.1 in relative luminance, and is as strict with saturated red. So the lamp of such a
- *  gun hardly falls off at all (`flat`), or it burns a bright patch into a wall that is close, and it is white, since orange turns
+ *  behind it gets nothing. Fast fire that lights the room each time is a danger to people with photosensitive epilepsy. WCAG 2.3.1 lets a
+ *  quarter of any 10 degrees of the view (341 x 256 points) go up and down by 0.1 in relative luminance three times a second, and is as strict
+ *  with saturated red. So only the first shot after `rest` seconds without one lights the room, whatever the gun: `slow` for a gun that takes
+ *  its time, `first` for one that shoots more than three times a second (`often`, in shots a minute), which has a smaller flash as well.
+ *  That is twice a second at most. All shots after it give so little (`quick`) that even pale tiles beside the muzzle stay under the limit.
+ *  That light hardly falls off at all (`flat`), or it burns a bright patch into a wall that is close, and it is white, since orange turns
  *  rust red. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
-export const SHOT = { decay: 1.2, flat: 0.3, often: 180, quick: 0.45, slow: 16, small: 0.42 }
+export const SHOT = { decay: 1.2, flat: 0.3, often: 180, rest: 0.5, slow: 16, first: 7, quick: 0.18, small: 0.42 }
 const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
 /** The lamp of a shot from outside: cold, as from the sea. */
 const MOON = new THREE.Color(0xa9c6e6)
@@ -109,7 +111,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  let real = 0, stop = 0, lastStop = -9, fired = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -195,7 +197,8 @@ export function createFx(ctx: Ctx): CoreFx {
         particles.add(a.x, a.y, a.z, 0, 0, 0, dice.random() < 0.5 ? g.flash : g.flashB, rnd(0, TAU))
         burst(1, g.glow, a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
-        if (!calm) { const l = lamps[0]!; l.decay = often ? SHOT.flat : SHOT.decay; l.color.copy(often ? MUZZLE.quick : MUZZLE.slow); flare(0, c.copy(a).addScaledVector(e.dir, 0.12), often ? SHOT.quick : SHOT.slow, 0.045) }
+        if (!calm) { const l = lamps[0]!, first = ctx.now - fired >= SHOT.rest; l.decay = first ? SHOT.decay : SHOT.flat; l.color.copy(first ? MUZZLE.slow : MUZZLE.quick); flare(0, c.copy(a).addScaledVector(e.dir, 0.12), !first ? SHOT.quick : often ? SHOT.first : SHOT.slow, 0.045) }
+        fired = ctx.now
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
       if (!quiet && e.weapon !== 'pump') {
@@ -291,7 +294,7 @@ export function createFx(ctx: Ctx): CoreFx {
     reset() {
       particles.clear(); marks.clear(); debris.clear()
       loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
-      stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
+      stop = slow = hold = wet = low = tide = flames = 0; lastStop = fired = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
