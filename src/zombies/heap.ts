@@ -27,8 +27,8 @@ export function held(f: Fall) {
   for (let i = 0; i < f.beds; i++) { const a = f.bed[i]!; if (a.id !== f.name[i] || !bears(a)) return false; const x = a.fall.x, l = f.lay, k = i * 6; if (long(x[0] - l[k], x[1] - l[k + 1], x[2] - l[k + 2]) > HEAP.stir || long(x[3] - l[k + 3], x[4] - l[k + 4], x[5] - l[k + 5]) > HEAP.stir) return false }
   return true
 }
-/** It has lost its hold, or a part of it: for a moment it is loose again, and settles anew. */
-export function wake(f: Fall) { f.asleep = false; f.still = 0; f.time = Math.min(f.time, 3.5); f.rest = Math.min(f.rest, HEAP.again) }
+/** It has lost its hold, or a part of it: for a moment it is loose again, gives way as it did when it died, and settles anew. */
+export function wake(f: Fall) { f.asleep = false; f.still = 0; f.time = Math.min(f.time, 3.5); f.rest = Math.min(f.rest, HEAP.again); f.low = 0 }
 /** The bars under one body in this step: both ends and how thick. pairs: which of its own may touch which of these, looked for once a step. */
 const bars = new Float32Array(MOST * 7), pairs = new Uint16Array(MOST * N), whose = Array<Lying | null>(MOST).fill(null)
 /** What one body has under it. One of these is enough for all: it is filled for each in its turn. */
@@ -58,8 +58,10 @@ export class Heap {
         for (let j = 0; j < this.count; j++) { const b = j * 7, dx = mx - bars[b] - bars[b + 3], dy = my - bars[b + 1] - bars[b + 4], dz = mz - bars[b + 2] - bars[b + 5], reach = half + long(bars[b] - bars[b + 3], bars[b + 1] - bars[b + 4], bars[b + 2] - bars[b + 5]) + 2 * (r + bars[b + 6] + 0.04); if (dx * dx + dy * dy + dz * dz < reach * reach) pairs[this.near++] = i * MOST + j }
       }
     }
-    for (let n = 0; n < this.near; n++) {
-      const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; if (!closest(x, u, v, b, all)) continue
+    const some = this.near, more = first ? 0.04 : 0; if (first) this.near = 0
+    for (let n = 0; n < some; n++) {
+      const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; if (!closest(x, u, v, b, all + more)) continue
+      if (first) { pairs[this.near++] = pairs[n]; if (C.far >= all) continue } // the next times only those that are really near
       const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds && k < BEDS) { f.bed[k] = a; f.name[k] = a.id; f.beds++ }
       const t = C.t, w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C.far, HEAP.push), a0 = (1 - t) * w, a1 = t * w
       if (first) { // The speed towards it is gone, and of the rest a part.

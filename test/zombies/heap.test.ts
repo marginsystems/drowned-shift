@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
 import { held } from '../../src/zombies/heap.ts'
 import { B } from '../../src/zombies/motion.ts'
+import { P, THICK } from '../../src/zombies/points.ts'
 import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, stage } from './stage.ts'
 
@@ -22,12 +23,16 @@ function come(s: Stage, n: number, gait: Gait = 'walk') { s.player.position.set(
 /** One stands here and looks that way. */
 function put(s: Stage, d: Drowned, x: number, z: number, yaw: number, step = true) { d.position.set(x, 0, z); d.yaw = yaw; d.snap = true; if (step) s.step() }
 function shoot(s: Stage, z: Drowned, dx: number, dz: number, push = 2.4) { const dir = new V(dx, 0, dz).normalize(); s.sim.damage({ id: z.id, part: 'torso', point: at(z, B.spine3), normal: dir.clone().negate(), distance: 1 }, 5000, { weapon: 'x', dir, push, by: 'gun' }) }
+/** How much air there is under its trunk: from the skin of whichever of its points is the lowest down to the floor. */
+const air = (z: Drowned) => Math.min(...[P.pelvis, P.chest, P.neck, P.armL, P.armR, P.thighL, P.thighR].map(p => z.fall.x[p * 3 + 1] - z.fall.floor[p] - THICK[p] * z.size))
+/** With less than that it lies, see settle() in death.ts. */
+const LIES = 0.05
 /** One that lies, another that has come to lie on it, and a third one that hunts yet: tries until there is such a pair. */
 function pair(seed: number) {
   for (let t = 0; t < 120; t++) {
     const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0); shoot(s, a, 1, 0); s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
-    put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5); shoot(s, b, -1, 0); s.run(2.4); const raised = b.wp[1] + b.wp[10] > 0.42 && Math.min(b.wp[1], b.wp[10]) > 0.17 // both ends of the trunk are off the floor
-    if (raised && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) return { s, a, b, c, was, lands }
+    put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5); shoot(s, b, -1, 0); s.run(2.4);
+    if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) return { s, a, b, c, was, lands }
   } throw new Error('no pair')
 }
 
@@ -52,9 +57,9 @@ describe('a heap', () => {
 
   it('comes down when the one below is taken away: as it fades, when the pool needs it, and when a living one gets up from under it', () => {
     // It fades.
-    { const { s, a, b } = pair(1), high = b.wp[1] + b.wp[10]; expect(held(b.fall)).toBe(true); for (let i = 0; i < 1200 && a.body >= 0; i++) s.step(); expect(a.body).toBe(-1); if (b.body >= 0) { s.run(1.2); expect(b.wp[1] + b.wp[10]).toBeLessThan(high - 0.03); expect(Math.min(b.wp[1], b.wp[10])).toBeLessThan(0.15) } }
+    { const { s, a, b } = pair(1), high = air(b); expect(held(b.fall)).toBe(true); for (let i = 0; i < 1200 && a.body >= 0; i++) s.step(); expect(a.body).toBe(-1); if (b.body >= 0) { s.run(1.2); expect(air(b)).toBeLessThan(Math.min(LIES, high)) } }
     // It is gone from one step to the next.
-    { const { s, a, b } = pair(2), high = b.wp[1] + b.wp[10]; s.run(0.3); expect(b.fall.asleep).toBe(true); a.fall.on = false; a.body = -1; s.sim.list.splice(s.sim.list.indexOf(a), 1); s.step(); expect(b.fall.asleep, 'awake at once').toBe(false); let t = 0; while (!b.fall.asleep && t < 200) { s.step(); t++ } expect(t / 60, 'and lies again, as after any fall').toBeLessThan(3); expect(b.fall.asleep).toBe(true); expect(b.fall.beds).toBe(0); expect(b.wp[1] + b.wp[10]).toBeLessThan(high - 0.03) }
+    { const { s, a, b } = pair(2); s.run(0.3); expect(b.fall.asleep).toBe(true); a.fall.on = false; a.body = -1; s.sim.list.splice(s.sim.list.indexOf(a), 1); s.step(); expect(b.fall.asleep, 'awake at once').toBe(false); let t = 0; while (!b.fall.asleep && t < 200) { s.step(); t++ } expect(t / 60, 'and lies again, as after any fall').toBeLessThan(3); expect(b.fall.asleep).toBe(true); expect(b.fall.beds).toBe(0); expect(air(b)).toBeLessThan(LIES) }
     // It gets up.
     { const { s, a, b } = pair(3); expect(b.fall.asleep).toBe(true); a.fall.on = false; s.step(); expect(b.fall.asleep).toBe(false) }
   }, 60000)
