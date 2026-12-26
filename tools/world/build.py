@@ -199,6 +199,47 @@ def settings(samples):
     s.render.bake.margin = 2; s.render.bake.margin_type = "EXTEND"; s.render.bake.use_clear = True
 
 
+# How high each locker of a row is, from its own left to its right, and the size of one: ROW and BOX of src/stations.
+LOCKERS = dict(ironbelly=(1.82, 1.82, 1.82), quickhands=(0.98, 1.82, 0.98), sealegs=(1.82, 1.82, 0), secondwind=(1.42, 1.82, 1.42))
+
+
+def wall_behind(L, p, x, y=1.0, reach=1.0):
+    """How far before a place the wall behind it is, x metres to its side: as wallAt of src/stations finds it, from one metre in front of the place backwards."""
+    way = np.array([-np.sin(p["yaw"]), 0, -np.cos(p["yaw"])]).round(); eye = np.array(p["at"]) + way * reach + np.array([way[2], y, -way[0]]) * (x, 1, x)
+    k, near = int(np.abs(way).argmax()), reach * 2
+    for s in L["SOLIDS"]:
+        if s["blocks"] == "only" or "corners" not in s: continue
+        lo, hi = np.min(s["corners"], 0), np.max(s["corners"], 0)
+        if any(not lo[i] <= eye[i] <= hi[i] for i in range(3) if i != k): continue
+        far = (eye[k] - (hi[k] if way[k] > 0 else lo[k])) * way[k]
+        if 0 <= far < near: near = far
+    if near >= reach * 2: raise RuntimeError(f"no wall behind {p['id']}")
+    return reach - near
+
+
+def guests(L):
+    """The lockers with the tins belong to src/stations, and the game draws them. Here they only stand in the light, so that the floor and the wall are dark
+    where they stand. The light maps see them, the probes do not: those light the lockers themselves, and one inside a locker would make it black."""
+    at, faces = [], []
+    def box(x0, x1, y0, y1, z0, z1):
+        faces.extend([tuple(len(at) + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))])
+        at.extend((x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1))
+    for p in L["PERKS"]:
+        way = (round(-np.sin(p["yaw"])), round(-np.cos(p["yaw"]))); start = len(at)  # where it faces, and its own right is (way z, -way x)
+        back = max(wall_behind(L, p, 0), wall_behind(L, p, 0.5)); say(p["id"], "wall at", round(float(back), 4))
+        for i, h in zip((-1, 0, 1), LOCKERS[p["perk"]]):
+            if not h: continue
+            box(i * 0.36 - 0.175, i * 0.36 + 0.175, 0.125, 0.12 + h, back + 0.005, back + 0.455)
+            for x in (-0.13, 0.13):
+                for z in (back + 0.05, back + 0.41): box(i * 0.36 + x - 0.02, i * 0.36 + x + 0.02, 0, 0.125, z - 0.02, z + 0.02)
+        at[start:] = [(p["at"][0] + x * way[1] + z * way[0], p["at"][1] + y, p["at"][2] - x * way[0] + z * way[1]) for x, y, z in at[start:]]
+    me = bpy.data.meshes.new("guests"); me.from_pydata(B(np.array(at, float)).tolist(), [], faces); me.update()
+    mat = bpy.data.materials.new("guests"); mat.use_nodes = True; q = mat.node_tree.nodes.get("Principled BSDF")
+    q.inputs["Base Color"].default_value = (0.12, 0.21, 0.19, 1); q.inputs["Roughness"].default_value = 1; q.inputs["Specular IOR Level"].default_value = 0
+    me.materials.append(mat); ob = bpy.data.objects.new("guests", me); bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
 def bake(ob, w, h, margin=2):
     img = bpy.data.images.new("target", w, h, float_buffer=True); img.colorspace_settings.name = "Non-Color"
     t = ob.data.materials[0].node_tree
@@ -359,7 +400,7 @@ def main():
     settings(a.samples)
     mat = material()
     big, small = to_object("flat", flat, mat, a.size), to_object("points", points, mat)
-    sets, bg = lights(L, sky)
+    sets, bg = lights(L, sky); there = guests(L)
     if a.view:
         return views(a, L, sets, bg)
 
@@ -379,10 +420,10 @@ def main():
         ob, w, h = receivers(p, n)
         for which in ("moon", "lamps"):
             only(sets, bg, which, L)
-            ob.hide_render = True
+            ob.hide_render, there.hide_render = True, False
             settings(a.samples)
             m = denoise(bake(big, a.size, a.size), [q["lm"].lm for q in flat]); say(which, "map, mean", m.mean(), "highest", m.max())
-            ob.hide_render = False
+            ob.hide_render, there.hide_render = False, True
             settings(a.samples * 4)
             v = bake(ob, w, h, 0).reshape(-1, 3)[: len(p)]; say(which, len(p), "points, mean", v.mean())
             light[which] = (m, v)
