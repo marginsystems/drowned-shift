@@ -41,7 +41,7 @@ export class Sheet {
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11, pane: 12 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11, pane: 12, glove: 13 }
 
 /**
  * A lump of noise in space with its slope, for things that no picture lies flat on: x is 0 to 1, and yzw how fast it grows along each axis.
@@ -123,6 +123,14 @@ const SURFACE = /* glsl */`
     rough = mix( .74, .38, fat ) + .1 * ( 1. - gap );
     if ( bound > .5 ) { skin *= .55; float along = abs( fract( st.y * 95. ) - .5 ), off = abs( st.x - 10. ) , stitch = ( 1. - smoothstep( .3, .38, along ) ) * ( 1. - smoothstep( .0009, .0017, off ) ) * ( 1. - smoothstep( .3, 1., px * 200. ) ); skin = mix( skin * ( 1. - .5 * ( 1. - smoothstep( .001, .004, off ) ) ), vec3( .42, .34, .2 ), stitch ); }
   }
+  else if ( kind == 13 ) { // what the player wears, as near to the eye as the gun is. vColor.a: 1 is the rubber of the gloves, a fine pebbled grip under a film of water, and 0 the oilskin of the sleeves
+    float close = 1. - smoothstep( .25, .8, wide * 800. ), mid = 1. - smoothstep( .25, .8, wide * 230. ), sleeve = 1. - smoothstep( .4, .6, vColor.a );
+    vec4 film = lump( vSpot * 48. + 9. ), stain = lump( vSpot * 85. + 40. ), fold = lump( vSpot * vec3( 230., 150., 230. ) + film.x * 3. ), pebble = lump( vSpot * 800. );
+    float wet = smoothstep( .3, .8, film.x ), dirt = smoothstep( .62, .9, stain.x );
+    grow = fold.yzw * vec3( 230., 150., 230. ) * mix( .0003, .00035, sleeve ) * mid + pebble.yzw * 800. * .0001 * ( 1. - .5 * wet ) * close;
+    float worn = lump( vSpot * 310. + stain.x * 4. ).x, pale = smoothstep( .45, .8, worn ) * mid * smoothstep( .3, .7, stain.y * .5 + .5 );
+    skin *= ( 1. - .3 * dirt ) * ( .84 + .3 * fold.x * mid + .2 * ( pebble.x - .5 ) * close ) * ( 1. + .5 * pale * ( 1. - sleeve ) );
+    rough = mix( .42 - .2 * wet + .16 * dirt, .7 - .24 * wet, sleeve ) + .05 * ( pebble.x - .5 ) * close; }
   // Milk glass with no light behind it is grey: most of what falls on it goes through.
   diffuseColor.rgb *= kind == 12 ? skin * vec3( .27, .29, .3 ) : skin;`
 const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS

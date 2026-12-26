@@ -10,6 +10,8 @@ import { KIND } from './materials.ts'
  */
 export type ShapeName = 'grip' | 'palm' | 'hold' | 'pinch' | 'drowned' | 'claw' | 'reach' | 'forearm'
 export const WRIST = [0.002, 0.004, -0.112] as const
+/** The player's own hands: rubber and oilskin. */
+const GLOVED: readonly ShapeName[] = ['grip', 'palm', 'hold', 'pinch']
 export type Shapes = Map<ShapeName, Geo & { k: number[] }>
 
 export function readShapes(file: ArrayBuffer): Shapes {
@@ -19,7 +21,7 @@ export function readShapes(file: ArrayBuffer): Shapes {
   for (const s of head.shapes) {
     const p = take(Int16Array, s.points * 3), n = take(Int8Array, s.points * 3), rgba = take(Uint8Array, s.points * 4), i = take(Uint16Array, s.corners), tint: number[] = []
     for (let j = 0; j < rgba.length; j += 4) { c.setRGB(rgba[j] / 255, rgba[j + 1] / 255, rgba[j + 2] / 255, THREE.SRGBColorSpace); tint.push(c.r, c.g, c.b, rgba[j + 3] / 255) }
-    out.set(s.name, { p: Array.from(p, x => x * head.scale), n: Array.from(n, x => x / 127), uv: new Array(s.points * 2).fill(0), i: Array.from(i), c: tint, k: new Array(s.points).fill(KIND.plain) })
+    out.set(s.name, { p: Array.from(p, x => x * head.scale), n: Array.from(n, x => x / 127), uv: new Array(s.points * 2).fill(0), i: Array.from(i), c: tint, k: new Array(s.points).fill(GLOVED.includes(s.name) ? KIND.glove : KIND.plain) })
   }
   return out
 }

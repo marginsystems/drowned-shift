@@ -80,7 +80,7 @@ for (const [name, far] of Object.entries({ ironbelly: [9.9, 0.8], quickhands: [8
   // Use is held: the key goes round.
   more(`key-${name}`, `tin-${name}`, [0.95, 0.15, 1.65, 1.1], new Function('s', `s.half('tin-${name}')`))
   more(`hand-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(0.28))
-  for (const [i, t] of [0.08, 0.22, 0.72, 1.24, 1.6, 1.95].entries()) more(`meal-${name}-${i + 1}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(t))
+  for (const [i, t] of [0.08, 0.22, 0.72, 1.24, 1.6, 1.95, 2.08, 2.18].entries()) more(`meal-${name}-${i + 1}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(t))
   more(`empty-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 0.1], buy(3.5))
 }
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.

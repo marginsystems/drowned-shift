@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { KIND, type Look } from './materials.ts'
 
 /** wet is soaked wood, bright is tinplate and clean steel, plain has no texture: skin, cloth, rubber, rope. */
-export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow' | 'frost' | 'rubber' | 'hide' | 'pane'
+export type Mat = 'wood' | 'wet' | 'paint' | 'steel' | 'bright' | 'brass' | 'plain' | 'sign' | 'decal' | 'glow' | 'frost' | 'rubber' | 'hide' | 'pane' | 'glove'
 export type V3 = readonly [number, number, number]
 export interface Put {
   at?: V3
