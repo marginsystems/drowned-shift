@@ -15,6 +15,7 @@ import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
+import { createWet } from './wet.ts'
 
 /** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
@@ -173,7 +174,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
   const air = createAir(shared, wTide); scene.add(air.group)
-  const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog); scene.add(feet.mesh, left.mesh, leaks.mesh)
+  const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
@@ -252,7 +253,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     building, lamps, mirror,
     step(dt, level) {
       tide = level; age.step(dt); lamps.step(dt, level)
-      life.step(dt, level)
+      life.step(dt, level); wet.step()
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
     },
     frame(dt, alpha) {
@@ -260,10 +261,10 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.sky
       for (const [u, z] of lit) u.value.copy(power[z]!)
-      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame()
+      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { life.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
+    reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
     light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
   }

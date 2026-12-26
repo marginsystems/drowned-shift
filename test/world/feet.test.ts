@@ -5,7 +5,7 @@ import { createFeet } from '../../src/world/feet.ts'
 import { SLIP, STAIRS, slipFloor } from '../../src/world/layout.ts'
 
 describe('the dark under their feet', () => {
-  const one = (x: number, z: number, state = 'chase', gait = 'walk', y = 0) => ({ position: new THREE.Vector3(x, y, z), yaw: 0.4, gait, state })
+  const one = (x: number, z: number, state = 'chase', gait = 'walk', y = 0) => ({ id: 1, position: new THREE.Vector3(x, y, z), yaw: 0.4, gait, state })
   const under = (list: ReturnType<typeof one>[], eye = new THREE.Vector3(-11, 1.65, -1.2), fog = 0.012) => {
     const feet = createFeet({ zombies: { list } } as unknown as Ctx), g = feet.mesh.geometry as THREE.InstancedBufferGeometry; feet.frame(eye, fog)
     const get = (n: string, i: number) => new THREE.Vector4().fromBufferAttribute(g.getAttribute(n) as THREE.BufferAttribute, i)
@@ -22,6 +22,13 @@ describe('the dark under their feet', () => {
   it('gets weaker with the way and in fog, is gone far away, and is weakest under those who fall', () => {
     const near = under([one(-11, -5)]).place(0).w, far = under([one(-11, -15)]).place(0).w, foggy = under([one(-11, -15)], undefined, 0.08).place(0).w
     expect(far).toBeLessThan(near); expect(foggy).toBeLessThan(far); expect(under([one(20, 16)]).n).toBe(0); expect(under([one(-11, -5, 'dying')]).place(0).w).toBeLessThan(near * 0.6)
+  })
+  it('goes over from one who stands to one who lies within the fall, and never jumps', () => {
+    let die = (_: { id: number }) => {}; const z = { ...one(-11, -5), id: 5 as number }, ctx = { now: 10, zombies: { list: [z] }, bus: { on: (_: string, f: typeof die) => { die = f } } }, feet = createFeet(ctx as unknown as Ctx), g = feet.mesh.geometry as THREE.InstancedBufferGeometry, eye = new THREE.Vector3(-11, 1.65, -1.2)
+    const now = () => { feet.frame(eye, 0.012); return [g.getAttribute('place').getW(0), g.getAttribute('form').getY(0), g.getAttribute('form').getZ(0)] as const }, up = now()
+    die({ id: 5 }); z.state = 'dying'; expect(now()).toEqual(up); let was = up
+    for (let i = 1; i <= 30; i++) { ctx.now = 10 + i / 60; const is = now(); expect(is[0]).toBeLessThanOrEqual(was[0]); expect(was[0] - is[0]).toBeLessThan(0.03); expect(is[2]).toBeGreaterThanOrEqual(was[2]); was = is }
+    expect(was[0] / up[0]).toBeCloseTo(0.4 / 0.82, 4); expect(was[1]).toBeCloseTo(1.8, 5); expect(was[2]).toBeCloseTo(1.8, 5)
   })
   it('lies along the ramp of the slip and flat everywhere else', () => {
     const z = SLIP.top - 4, r = under([one(10, z, 'chase', 'walk', slipFloor(z)), one(-11, -5)], new THREE.Vector3(10, 1, -5))

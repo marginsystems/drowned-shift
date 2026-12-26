@@ -5,7 +5,8 @@ import { ageOf } from './age.ts'
 import { CRATES, DOORS, PERKS, PROPS, STAIRS, WALL_WEAPONS, WINDOWS, WINDOW, type V3 } from './layout.ts'
 
 export const MOST = 320
-const CELL = 128, CELLS = 4, SIZE = CELL * CELLS
+export const CELLS = 4, SMEAR = 10, SOAKED = [11, 12] // the last two are for wet.ts
+const CELL = 128, SIZE = CELL * CELLS
 const HAND = [0, 1, 2, 3], FOOT = [4, 5], NAILS = 6, CHALK = 7, RUN = 8, BOOT = 9
 /** at: the middle. out: away from the wall. up: where the top of the print points. The factor is by red, green and blue. tide: the one that leaves it, 0 for those of 1961. */
 export interface Trace { what: 'hand' | 'foot' | 'nails' | 'chalk' | 'run' | 'boot'; tide: number; cell: number; at: V3; out: V3; up: V3; w: number; h: number; mirrored: boolean; factor: V3 }
@@ -131,6 +132,18 @@ export function atlas(): Uint8Array<ArrayBuffer> {
       const wx = x + (soft(x * 6 + 71, y * 6) - 0.5) * 0.02, d = Math.min(join(blob(wx, y, 0.485, 0.68, 0.135, 0.2), limb(wx, y, 0.505, 0.5, 0.52, 0.36, 0.085, 0.07), 0.1), limb(wx, y, 0.52, 0.2, 0.52, 0.25, 0.1, 0.095))
       const bar = 0.5 + 0.5 * Math.sin(y * 95 + (x - 0.5) * (y > 0.35 ? 14 : 0)), waist = y > 0.32 && y < 0.5 ? 0.35 : 1
       return (1 - step(-0.014, 0.01, d)) * waist * (0.35 + 0.65 * step(0.25, 0.6, bar)) },
+    (x, y) => { // a wet belly and wet sleeves, dragged along: streaks with dry floor between them, the fewer the further out. wet.ts lays one piece over the end of the other
+      const out = Math.abs(x - 0.5) / 0.46 + 0.3 * (soft(5 + x * 3, y * 5) - 0.5), streak = 0.6 * soft(x * 17, y * 1.3 + 3) + 0.4 * soft(x * 41 + 9, y * 2.7)
+      return step(0.3, 0.62, streak + 0.24 - 0.55 * out * out) * (1 - step(0.85, 1, out)) },
+    ...[3, 8].map(seed => { // a soaked foot, in a rag or a boot or bare: a full shape that gets deeper towards the middle, so that it dries from the edge, and drops beside it
+      const q = row(seed), drops = Array.from({ length: 16 }, () => { const a = q(0, 6.283), far = q(0.16, 0.44); return [0.5 + Math.cos(a) * far, 0.5 + Math.sin(a) * far, q(0.006, 0.012) + 0.02 * q() ** 3] as const })
+      return (x: number, y: number) => {
+        const wx = 0.5 + (x - 0.5) * 1.6 + (soft(x * 11 + seed, y * 11) - 0.5) * 0.07, wy = 0.5 + (y - 0.5) * 1.6 + (soft(x * 11 + seed, y * 11 + 30) - 0.5) * 0.07
+        let d = join(blob(wx, wy, 0.51, 0.2, 0.095, 0.115), limb(wx, wy, 0.53, 0.25, 0.54, 0.55, 0.07, 0.09), 0.06); d = join(join(d, blob(wx, wy, 0.49, 0.65, 0.15, 0.14), 0.08), blob(wx, wy, 0.47, 0.79, 0.115, 0.1), 0.06)
+        let v = 1 - step(-0.085, 0.008, d); for (const [a, b, c] of drops) v = Math.max(v, 0.7 * (1 - step(c * 0.3, c, Math.hypot(x - a, y - b))))
+        return v
+      }
+    }),
   ]
   draw.forEach((f, cell) => {
     for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) {
@@ -144,7 +157,7 @@ export function atlas(): Uint8Array<ArrayBuffer> {
 
 const FADE = 0.09
 /** wAge: how long the night has been, see age.ts. What a tide leaves fades in while the house gets older. */
-export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): { mesh: THREE.Mesh; frame(): void } {
+export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): { mesh: THREE.Mesh; map: THREE.Texture; frame(): void } {
   const all = traces(), n = all.length, position = new Float32Array(n * 12), uv = new Float32Array(n * 8), factor = new Float32Array(n * 12), since = new Float32Array(n * 4), index: number[] = [], side = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3()
   all.forEach((q, i) => {
     up.set(...q.up); out.set(...q.out); side.crossVectors(up, out)
@@ -172,5 +185,5 @@ void main() { gl_FragColor = vec4(0.5 * mix(vec3(1.0), vFactor, texture(map, vAt
   const from = all.map(q => (q.tide ? ageOf(q.tide) - FADE : -1)); let shown = -1
   const frame = () => { let k = 0; while (k < n && from[k]! < wAge.value) k++; if (k !== shown) g.setDrawRange(0, (shown = k) * 6) }
   frame()
-  return { mesh, frame }
+  return { mesh, map, frame }
 }
