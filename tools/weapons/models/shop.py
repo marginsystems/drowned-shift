@@ -15,7 +15,7 @@ import os
 import struct
 import subprocess
 import tempfile
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_to_bytes
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -74,7 +74,8 @@ def inside(path, g, thing):
         at = v.get('byteOffset', 0)
         return inside(path, g, g['buffers'][v['buffer']])[at:at + v['byteLength']]
     if thing['uri'].startswith('data:'):
-        return base64.b64decode(thing['uri'].split(',', 1)[1])
+        head, text = thing['uri'].split(',', 1)
+        return base64.b64decode(text) if head.endswith(';base64') else unquote_to_bytes(text)
     with open(os.path.join(os.path.dirname(path), unquote(thing['uri'])), 'rb') as f:
         return f.read()
 
