@@ -1,6 +1,7 @@
 // The staff canteen lockers. One of each row still has a key in it, and behind it is a tin.
 import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type World } from '../contract.ts'
+import { balk, type Balk } from './balk.ts'
 import type { Piece } from './batch.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, sheetMetal, smooth, type Dent, type Lamp } from './build.ts'
 import { gear, ROW, sign, SIGN } from './gear.ts'
@@ -13,7 +14,7 @@ import { emblem, shut, TINS } from './tins.ts'
 export { EAT } from './meal.ts'
 
 type PerkSpot = World['perks'][number]
-interface Locker { spot: PerkSpot; cards: Piece[]; cost: number; perk: PerkId; root: THREE.Group; door: THREE.Object3D; key: THREE.Object3D; tin: THREE.Object3D; inside: Piece; stripes: Piece | null; pool: Piece | null; open: number; was: number; owned: boolean; since: number; light: number; pays: PayLamp; glow: (c: THREE.Color) => void; key0: number; key1: number }
+interface Locker { spot: PerkSpot; cards: Piece[]; cost: number; perk: PerkId; root: THREE.Group; door: THREE.Object3D; key: THREE.Object3D; tin: THREE.Object3D; inside: Piece; stripes: Piece | null; pool: Piece | null; open: number; was: number; owned: boolean; since: number; light: number; pays: PayLamp; no: Balk; /** How each card hangs. */ hung: number[]; glow: (c: THREE.Color) => void; key0: number; key1: number }
 export interface Lockers extends Station { open(p: PerkId): boolean; readonly eating: boolean; readonly meal: Meal }
 /** Metres: one locker of a row is so wide and so deep, and its foot is so high above the floor. */
 export const BOX = { w: 0.36, d: 0.46, foot: 0.12 } as const
@@ -21,6 +22,8 @@ export const BOX = { w: 0.36, d: 0.46, foot: 0.12 } as const
 const LIGHTS = 16
 /** What is left of the light in a locker while one cannot pay. */
 const TUBE = 0.02
+/** What a locker does for somebody who cannot pay: the key turns by so much of its way, the door jerks and the cards swing, in radians. */
+const GIVES = { key: 0.35, door: 0.05, cards: 0.4 } as const
 /** And while one can. An open door shows the whole of the light, so there it needs less. */
 const ASKING = 1.9
 
@@ -64,7 +67,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     const floor = spill(look, spot, front, t.glow, ctx.world, root, light)
     const can = shut(look, spot.perk).mesh(look, 'tin', { at: [0, 0.32, 0.14], color: t.glow, power: 0.35 }); can.scale.setScalar(1.35); can.position.set(0, base + 1.333, z + D * 0.62); can.rotation.y = 0.25; root.add(can)
     show(look, root)
-    lockers.push({ spot, cards, cost: 0, perk: spot.perk, root, door, key, tin: can, inside: look.solid.add(inside, ...Array.from({ length: LIGHTS }, (_, n) => shine(n))), ...floor, open: 0, was: 0, owned: false, since: -1, light: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(root), key0: 0, key1: 0 })
+    lockers.push({ spot, cards, cost: 0, perk: spot.perk, root, door, key, tin: can, inside: look.solid.add(inside, ...Array.from({ length: LIGHTS }, (_, n) => shine(n))), ...floor, open: 0, was: 0, owned: false, since: -1, light: 0, pays: payLamp(ctx, spot.id), no: balk(ctx, spot), hung: cards.map(c => c.o.rotation.z), glow: look.dimmer(root), key0: 0, key1: 0 })
   }
   const tube = new THREE.Color(), at = new THREE.Vector3(), clear = (x: number, y: number) => { for (const l of lockers) { l.root.worldToLocal(at.set(x, l.spot.position.y, y)); if (Math.abs(at.x) < W * 1.5 + 0.12 && Math.abs(at.z) < 0.42) return false } return true }
   const meal = createMeal(ctx, look, [...new Set(lockers.map(l => l.perk))], light.puff, clear)
@@ -72,11 +75,11 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
   ctx.bus.on('player:down', e => { if (!e.revives) meal.stop() })
   return {
     open: p => lockers.some(l => l.perk === p && l.open > 0.5), get eating() { return meal.eating }, meal,
-    reset() { meal.reset(); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.light = l.key0 = l.key1 = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; price(l, -1); price(l, asked(l)); l.pays.reset(); put(l, l.open, 1) } },
+    reset() { meal.reset(); for (const l of lockers) { l.owned = ctx.rules.perks.has(l.perk); l.open = l.was = l.light = l.key0 = l.key1 = l.owned ? 1 : 0; l.since = l.owned ? 9 : -1; price(l, -1); price(l, asked(l)); l.pays.reset(); l.no.reset(); put(l, l.open, 1, ctx.now) } },
     step(dt) {
       const { prompt, progress } = ctx.rules
       for (const l of lockers) {
-        price(l, asked(l)); l.pays.step(dt)
+        price(l, asked(l)); l.pays.step(dt); l.no.step(dt)
         const own = ctx.rules.perks.has(l.perk)
         if (own !== l.owned) { l.owned = own; l.since = own ? 0 : -1 }
         if (l.since >= 0) l.since += dt
@@ -89,7 +92,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     },
     frame(t) {
       const part = clamp(1 - (ctx.now - t) * 60)
-      for (const l of lockers) put(l, mix(l.was, l.open, part), part)
+      for (const l of lockers) put(l, mix(l.was, l.open, part), part, t)
       meal.frame(t)
     },
   }
@@ -99,10 +102,11 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     if (l.cost === cost) return
     l.cost = cost; const digits = (cost < 0 ? '' : String(Math.min(cost, 99999))).padStart(5); l.cards.forEach((c, i) => look.solid.turn(c, digits[i] === ' ' ? 10 : +digits[i]))
   }
-  function put(l: Locker, k: number, part: number) {
-    const turn = mix(l.key0, l.key1, part), s = l.since - (1 - part) * STEP - EAT.door
+  function put(l: Locker, k: number, part: number, t: number) {
+    const turn = mix(l.key0, l.key1, part), s = l.since - (1 - part) * STEP - EAT.door, no = l.owned ? 0 : l.no.give(t), sway = l.owned ? 0 : l.no.sway(part) * GIVES.cards
     // It springs open, goes too far and swings back a little.
-    l.key.rotation.z = -turn * Math.PI / 2; l.door.rotation.y = -k * 1.95 - (l.owned && s > 0 && s < 2 ? 0.2 * Math.exp(-s * 4.5) * Math.sin(s * 15) : 0)
+    l.key.rotation.z = -Math.min(1, turn + no * GIVES.key) * Math.PI / 2; for (let i = 0; i < l.cards.length; i++) l.cards[i].o.rotation.z = l.hung[i] + sway * (1 - 0.13 * i)
+    l.door.rotation.y = -k * 1.95 - no * GIVES.door - (l.owned && s > 0 && s < 2 ? 0.2 * Math.exp(-s * 4.5) * Math.sin(s * 15) : 0)
     l.tin.visible = !(l.owned && l.since > 0.03)
     // Shut, it says whether one can pay. Open, its light is what one has paid for. A tube with too little current is dim and keeps its colour.
     const shut = l.pays.light(part), much = mix(mix(TUBE, ASKING, shut.g), 1, l.light); l.glow(tube.setScalar(much))

@@ -3,6 +3,7 @@
 // has fallen open and says what its rounds cost.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
+import { balk, type Balk } from './balk.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud, type Lamp } from './build.ts'
 import type { Piece } from './batch.ts'
 import { payLamp, shade, type PayLamp } from './lamps.ts'
@@ -97,6 +98,8 @@ export function tag(look: Look, key: string, lines: readonly [string, string], s
   })
 }
 
+/** What a board does for somebody who cannot pay: the gun comes off its hooks by so many metres and turns by so much, and the tag claps. */
+const GIVES = { up: 0.022, turns: 0.03, claps: 0.2 } as const
 const glowOf = (l: Lamp) => { const c = new THREE.Color(l.color); return new THREE.Vector4(c.r, c.g, c.b, l.power) }
 /** A lamp at `at` in the world shines on what hangs there too, whatever material it has. glow: its colour and its power, and both may change. */
 export function lightHung(o: THREE.Object3D, at: THREE.Vector3, glow: THREE.Vector4) {
@@ -125,7 +128,7 @@ interface Board {
   /** How far the tag has fallen, 1 when it strikes the board, and more while it comes to rest. Below 0 it waits. */
   open: number; open0: number
   /** Its lamp, what sets how much light the board gets from that, and the light on the gun: all of it, and now. */
-  pays: PayLamp; glow: (c: THREE.Color) => void; full: THREE.Vector4; onGun: THREE.Vector4
+  pays: PayLamp; no: Balk; glow: (c: THREE.Color) => void; full: THREE.Vector4; onGun: THREE.Vector4
 }
 
 export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean } {
@@ -161,7 +164,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     const piece = look.solid.add(leaf, side.geometry({ ...lamp, at: way }), side.geometry({ ...lamp, at: [0, -way[1], -way[2]] }))
     const full = glowOf(lamp), glow = full.clone()
     if (hung) { hung.object.name = 'hung'; hung.object.position.set(0, y + gun, z + 0.1); hung.object.rotation.z = WALL.lean; root.add(hung.object); lightHung(hung.object, new THREE.Vector3(...lamp.at).add(new THREE.Vector3(0, y, z)).applyMatrix4(root.matrixWorld), glow) }
-    boards.push({ weapon: spot.weapon, root, hung, leaf: piece, y: y + gun, z: z + 0.1, out: false, since: -1, open: 0, open0: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(group), full, onGun: glow })
+    boards.push({ weapon: spot.weapon, root, hung, leaf: piece, y: y + gun, z: z + 0.1, out: false, since: -1, open: 0, open0: 0, pays: payLamp(ctx, spot.id), no: balk(ctx, spot), glow: look.dimmer(group), full, onGun: glow })
     show(look, root)
   }
   // Only this one moves a gun. One that comes out of the crane, or goes because another took its place, does so while nobody is at the board.
@@ -176,10 +179,10 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
   }
   return {
     missing,
-    reset() { fresh = true; for (const b of boards) { b.out = false; b.since = -1; b.open = b.open0 = 0; b.pays.reset() } },
+    reset() { fresh = true; for (const b of boards) { b.out = false; b.since = -1; b.open = b.open0 = 0; b.pays.reset(); b.no.reset() } },
     step(dt) {
       for (const b of boards) {
-        b.pays.step(dt)
+        b.pays.step(dt); b.no.step(dt)
         // What rules sells here follows from what the player carries, and so does what one sees.
         b.out = ctx.weapons.has(b.weapon); b.open0 = b.open
         if (!b.out) b.since = -1; else if (b.since >= 0 && (b.since += dt) >= SIGN.take) b.since = -1
@@ -192,11 +195,12 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       const late = ctx.now - t, a = clamp(1 - late * 60)
       for (const b of boards) {
         const light = b.pays.light(a); b.glow(light); b.onGun.set(b.full.x * light.r, b.full.y * light.g, b.full.z * light.b, b.full.w)
-        const fallen = thud(Math.max(0, mix(b.open0, b.open, a)))
-        b.leaf.o.rotation.x = fallen * Math.PI; look.solid.turn(b.leaf, fallen > 0.3 ? 1 : 0)
+        const fallen = thud(Math.max(0, mix(b.open0, b.open, a))), no = b.no.give(t)
+        // It claps away from the board, up as well as down, and on its way from one to the other less and less.
+        b.leaf.o.rotation.x = fallen * Math.PI + (1 - 2 * fallen) * no * GIVES.claps; look.solid.turn(b.leaf, fallen > 0.3 ? 1 : 0)
         const o = b.hung?.object; if (!o) continue
         o.visible = !b.out || b.since >= 0
-        if (b.since >= 0) lift(b, clamp((b.since - late) / SIGN.take)); else if (o.visible) { o.position.set(0, b.y, b.z); o.rotation.set(0, 0, WALL.lean) }
+        if (b.since >= 0) lift(b, clamp((b.since - late) / SIGN.take)); else if (o.visible) { o.position.set(0, b.y + no * GIVES.up, b.z); o.rotation.set(0, 0, WALL.lean + no * GIVES.turns) }
       }
     },
   }

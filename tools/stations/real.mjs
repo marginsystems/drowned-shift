@@ -31,6 +31,10 @@ for (const gait of ['walk', 'crawl']) {
 for (const [n, from, to] of [['on', 0, 9000], ['off', 9000, 0]]) for (const t of [0.1, 0.25, 0.5]) more(`lamp-${n}-${t}`, 'wall-lever', [1.3, 0.3, 1.6, 1.75], new Function('s', `s.scrip(${from}); s.run(1.5); s.scrip(${to}); s.run(${t})`))
 // What one sees out of the corner of the eye: a full window, half a one and one that is about to fall, along the wall from both sides.
 for (const [n, k] of [['full', 6], ['half', 3], ['falling', 2], ['last', 1]]) for (const [way, side] of [['a', 3.4], ['b', -3.4]]) more(`window-along-${n}-${way}`, 'window-packing-2', [0.75, side, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${k}); s.run(7)`))
+for (const [id, cam] of [['dock-shutter', [2.1, 0.3, 1.65, 1]], ['freezer-door', [1.9, 0.2, 1.65, 1.1]], ['net-gate', [2, 0.3, 1.65, 1]], ['wall-lever', [1.25, 0.1, 1.65, 1.35]], ['tin-sealegs', [1.2, 0.1, 1.65, 1.35]], ['crane-dock', [2.3, 0.4, 1.65, 1.6]]]) {
+  // How it is at rest, for comparison, and then so many seconds after the key.
+  more(`refused-${id}-rest`, id, cam, s => { s.scrip(0); s.run(1.5) }); for (const t of [0.05, 0.25, 0.4]) more(`refused-${id}-${t}`, id, cam, new Function('s', `s.refuse(${t})`))
+}
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
@@ -145,6 +149,8 @@ async function work() {
         open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
         paid: cost => c.bus.emit('buy', { kind: 'crate', id: 'crane-dock', cost, at: at.clone() }),
+        // Somebody without a coin pressed use there, t seconds ago, from 1.3 m. The real rules refuse.
+        refuse: t => { r.scrip = 0; s.run(1.2); let no = 0; const off = c.bus.on('buy:refused', () => { no++ }); c.input.active = true; for (let n = 0; n < 90 && !no; n++) { c.player.position.set(at.x + f.x * 1.3, at.y, at.z + f.z * 1.3); c.player.velocity?.set(0, 0, 0); c.player.yaw = Math.atan2(f.x, f.z); c.player.pitch = Math.atan2(-0.45, 1.3); c.input.bot = { move: { x: 0, y: 0 }, held: new Set(n % 2 ? ['use'] : []), tap: new Set(n % 2 ? ['use'] : []), yaw: 0, pitch: 0 }; g.run(1 / 60, 60) } off?.(); c.input.bot = null; if (!no) throw new Error(`nobody is refused at ${id}`); for (let left = t; left > 1e-6; left -= 1 / 60) { put(); g.run(1 / 60, 60) } },
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; const was = r.boards.get(i), home = () => r.boards.get(i) > was; for (let n = 0; n < 400 && r.progress < to && !home(); n++) { put(); g.run(1 / 60, 60) } if (home()) s.run(0.05); else if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         // Use is held for half of the time that it takes.

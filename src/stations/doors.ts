@@ -3,6 +3,7 @@
 // and a door closes only in reset, when a new run begins.
 import * as THREE from 'three'
 import type { Ctx, DoorId, DoorSpot } from '../contract.ts'
+import { balk, type Balk } from './balk.ts'
 import type { Bits } from './bits.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type V3 } from './build.ts'
 import { BEHIND, BOX, payLamp, priceBox, type PayLamp } from './lamps.ts'
@@ -53,9 +54,11 @@ interface Leaf {
   /** What falls off it: when it hits the floor, and where. */
   lands?: readonly { t: number; x: number; z: number }[]
 }
-interface Door { z: number; /** 1 when it was paid for from its front, -1 from behind. */ from: number; light: THREE.Color; spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number; pays: PayLamp; glow: (c: THREE.Color) => void }
+interface Door { z: number; /** 1 when it was paid for from its front, -1 from behind. */ from: number; light: THREE.Color; spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number; /** What happens to it when nobody pays: how far it has given way, and how far its boxes swing. */ no: Balk; gave: number; swung: number; pays: PayLamp; glow: (c: THREE.Color) => void }
 export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
 
+/** How far each kind gives way to somebody who cannot pay: metres that it comes up, and for the freezer the seconds of its opening that the lever gets. swings: radians of the box, about the bend of its wire. */
+const GIVES = { shutter: 0.03, net: 0.06, freezer: 0.12, swings: 0.14, wire: BOX.h + 0.17 } as const
 /** The box of light that hangs on a door. */
 export const PLATE = { w: BOX.w, h: BOX.h, y: 1.24, lies: 1 }
 /** Seconds until it strikes the floor, and then its bulb is gone. */
@@ -324,9 +327,16 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
     root.add(lining.mesh(look, 'door-lining'))
     show(look, root)
     leaf.set(0, 0)
-    doors.set(spot.id, { z, from: 1, light: new THREE.Color(), spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(...plates) })
+    doors.set(spot.id, { z, from: 1, light: new THREE.Color(), spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0, no: balk(ctx, spot, () => { if (kind === 'shutter') shed(doors.get(spot.id)!, 4) }), gave: 0, swung: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(...plates) })
   }
   function hang(d: Door, s: number) { const { y, lean } = fallen(s); for (const o of d.plates) { o.position.y = y + 0.004 + 0.028 * Math.sin(lean); o.rotation.x = o.rotation.y ? -lean : lean } }
+  function swing(d: Door, a: number) { if (a === d.swung) return; d.swung = a; for (const o of d.plates) { const r = o.rotation.y ? -a : a; o.rotation.z = r; o.position.x = GIVES.wire * Math.sin(a) } }
+  /** Shut, it can give way by k of what GIVES says. Nobody can look under it: the opening has a sill as deep as the wall. */
+  function yields(d: Door, k: number, t: number) {
+    const { h } = d.spot.size
+    if (d.kind === 'net') d.leaf.set(k * GIVES.net / h, t); else if (k !== d.gave) { if (d.kind === 'shutter') d.leaf.set(k * GIVES.shutter / h, 0); else d.leaf.set(k * 0.003, k * GIVES.freezer) }
+    d.gave = k
+  }
   for (const d of doors.values()) hang(d, 0)
   function start(d: Door) {
     d.since = 0; d.burst = 0
@@ -339,11 +349,11 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
   ctx.bus.on('door:open', e => { const d = doors.get(e.door); if (d && d.since < 0 && ctx.rules.openDoors.has(e.door)) start(d) })
   return {
     openness: id => doors.get(id)?.k ?? 0, told: id => doors.get(id)?.told ?? false,
-    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; d.pays.reset(); hang(d, 0); d.leaf.set(0, 0) } lamp.dim = lamp.power = 0; air.mesh.visible = false },
+    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; d.pays.reset(); d.no.reset(); d.gave = 0; swing(d, 0); hang(d, 0); d.leaf.set(0, 0) } lamp.dim = lamp.power = 0; air.mesh.visible = false },
     step(dt) {
       lamp.dim = 0
       for (const d of doors.values()) {
-        d.pays.step(dt)
+        d.pays.step(dt); d.no.step(dt)
         if (d.since < 0) { if (!ctx.rules.openDoors.has(d.spot.id)) continue; start(d) }
         const was = d.since; d.was = d.k; d.since += dt; d.k = travel[d.kind](d.since)
         if (d.since < 3.5) lamp.dim = 1
@@ -363,9 +373,9 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
       for (const d of doors.values()) {
         const s = d.since < 0 ? 0 : Math.max(0, d.since - (ctx.now - t)); d.glow(d.since < 0 ? d.pays.light(part) : dark.setScalar(1 - clamp((s - strikes) / LOST)))
         const k = d.since < 0 ? 0 : travel[d.kind](s)
-        if (d.since < 0 && d.kind !== 'net') continue
-        if (d.since >= 0) hang(d, s)
-        d.leaf.set(k, d.kind === 'net' && d.since < 0 ? t : s)
+        swing(d, GIVES.swings * d.no.sway(part) * (d.since < 0 ? 1 : 1 - clamp(s / strikes)))
+        if (d.since < 0) { yields(d, d.no.give(t), t); continue }
+        hang(d, s); d.leaf.set(k, s)
         if (d !== now) continue
         const { size, position: at, yaw } = d.spot, bright = shine(s); gap(d.kind, k, size, d.leaf.side ?? 1, open)
         // The light stands in the other room and gets as much of the opening as is free.
