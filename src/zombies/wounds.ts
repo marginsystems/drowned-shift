@@ -153,7 +153,7 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
 void bleed(inout vec3 c, inout float shine, Torn w, float pixel, float noise) {
   if (w.raw + w.stain + w.water + w.bare <= 0.0) return;
   if (pixel > ${AFAR}) { c = mix(mix(c, vec3(0.030, 0.0032, 0.0028) * (0.8 + 0.5 * noise), w.stain * 0.93), vec3(0.018, 0.0024, 0.0022), w.raw); shine = mix(shine, 0.15, max(w.raw, w.stain * 0.8)); return; }
-  float lumpy = lump(vBind * 130.0), fibre = lump(vBind * vec3(260.0, 90.0, 260.0)); vec3 skin = vec3(0.30, 0.31, 0.26) * texelFetch(boneMap, ivec2(${worn}, int(vOne.x + 0.5)), 0).rgb;
+  float lumpy = lump(vBind * 130.0), fibre = lump(vBind * vec3(260.0, 90.0, 260.0)); vec3 skin = vec3(0.17, 0.19, 0.16) * texelFetch(boneMap, ivec2(${worn}, int(vOne.x + 0.5)), 0).rgb;
   c = mix(c, skin * mix(0.62, 0.35, w.lip) * (0.8 + 0.4 * lumpy), w.bare); c *= 1.0 - 0.35 * w.water; c = mix(c, c * vec3(1.05, 0.62, 0.52), 0.6 * w.water);
   c = mix(c, vec3(0.030, 0.0032, 0.0028) * (0.8 + 0.5 * lumpy), w.stain * 0.93); vec3 flesh = mix(mix(vec3(0.100, 0.020, 0.017), vec3(0.050, 0.0055, 0.0048), smoothstep(0.0, 0.3, w.deep)), vec3(0.0045, 0.0008, 0.0008), smoothstep(0.25, 0.7, w.deep)) * (0.25 + 0.9 * lumpy + 0.7 * fibre);
   c = mix(c, mix(flesh, vec3(0.20, 0.145, 0.095) * (0.3 + 0.9 * fibre), w.bone), w.raw); shine = mix(shine, 0.15, max(max(w.raw * (1.0 - 0.5 * w.bone), w.stain * 0.8), w.water * 0.6)); shine = mix(shine, 0.55, w.bare * (1.0 - w.raw) * (1.0 - w.stain));

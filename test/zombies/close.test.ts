@@ -6,7 +6,7 @@ import { BONES, readRig } from '../../src/zombies/motion.ts'
 import { OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { Wounds } from '../../src/zombies/wounds.ts'
 import { SHAPES } from '../../src/zombies/face.ts'
-import { type Close, CLOSEST, type Shown, View } from '../../src/zombies/view.ts'
+import { type Close, CLOSEST, FILM, filmAt, type Shown, View } from '../../src/zombies/view.ts'
 import { files } from './stage.ts'
 
 interface Gltf { meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number; material?: number }[] }[]; accessors: { bufferView: number; count: number }[]; bufferViews: { byteOffset: number }[]; materials: Record<string, unknown>[]; images: unknown[] }
@@ -68,7 +68,7 @@ const eye = (() => { const c = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200); 
 /** Who is in the picture and in the shadows, as slot:version. */
 function lists(v: View, z: Shown[], from: THREE.Camera = eye) {
   v.frame(z, 1, from, 9, 0); const out: string[] = [], dark: string[] = []
-  for (const m of meshes(v)) if (m.visible) { (m.onBeforeRender as unknown as (r: null, s: null, c: THREE.Camera) => void)(null, null, m.castShadow ? new THREE.PerspectiveCamera() : from); for (let i = 0; i < m.geometry.instanceCount; i++) (m.castShadow ? dark : out).push(`${m.geometry.getAttribute('one').getX(i)}:${m.name.split('-')[2]}`) }
+  for (const m of meshes(v)) if (m.visible) { (m.onBeforeRender as unknown as (r: null, s: null, c: THREE.Camera) => void)(null, null, m.castShadow ? new THREE.PerspectiveCamera() : from); for (let i = 0; i < m.geometry.instanceCount; i++) (m.castShadow ? dark : out).push(`${Math.round(m.geometry.getAttribute('one').getX(i))}:${m.name.split('-')[2]}`) }
   return { seen: out.sort(), dark: dark.sort() }
 }
 
@@ -76,6 +76,14 @@ describe('who is drawn close', () => {
   it('the nearest three in view, as two parts, and nobody else', () => {
     const at = [one(0, -3), one(0.4, -1.6), one(0, 1.5), one(-0.5, -2.2), one(0.2, -2.6), one(0, -8)], { seen } = lists(ready(), at)
     expect(seen).toEqual(['0:0', '1:far', '1:near', '3:far', '3:near', '4:far', '4:near', '5:0']) // the third stands behind the camera
+  })
+
+  it('water runs down those three alone, on both of their parts alike, and it is gone before the close version is', () => {
+    const v = ready(), at = [one(0, -3), one(0.4, -1.6), one(-0.5, -2.2), one(0.2, -2.6), one(0, -8)]; lists(v, at)
+    const film = new Map<string, number>(); for (const m of meshes(v)) if (m.visible) for (let i = 0; i < m.geometry.instanceCount; i++) { const x = m.geometry.getAttribute('one').getX(i), row = Math.round(x); film.set(`${row}:${m.name.split('-')[2]}`, x - row); expect(x - row).toBeGreaterThanOrEqual(0); expect(x - row).toBeLessThan(0.45) }
+    for (const s of [1, 2, 3]) { expect(film.get(`${s}:near`)).toBeGreaterThan(0.1); expect(film.get(`${s}:far`)).toBe(film.get(`${s}:near`)) } // coat and trousers are drawn with the ordinary material
+    for (const [k, x] of film) if (!/near|far/.test(k)) expect([k, x]).toEqual([k, 0])
+    expect(FILM.far).toBeLessThan(CLOSEST.within); expect(filmAt(FILM.far)).toBe(0); expect(filmAt(CLOSEST.within)).toBe(0); expect(filmAt(FILM.near)).toBe(1); expect(filmAt(0)).toBe(1); for (let d = 0; d < 5; d += 0.02) expect(Math.abs(filmAt(d) - filmAt(d + 0.02))).toBeLessThan(0.04)
   })
 
   it('shadows and mirror stay as they are, and so does the picture without the file, on low quality and until the graphics card has it', () => {

@@ -1,6 +1,6 @@
 // The drowned: loads their files, runs the simulation and draws it. The mind is in sim.ts, the bones in motion.ts.
 import type * as THREE from 'three'
-import type { Ctx, Zombies } from '../contract.ts'
+import { STEP, type Ctx, type Zombies } from '../contract.ts'
 import { bodiesFrom, closeFrom } from './files.ts'
 import { readSheet } from './fine.ts'
 import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
@@ -33,7 +33,7 @@ export function createZombies(ctx: Ctx): Zombies {
     },
     reset() { sim.reset() },
     step(dt) { sim.step(dt) },
-    frame(_dt, alpha) { if (view) { view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0 } view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now, ctx.settings.gore) },
+    frame(_dt, alpha) { if (view) { view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0 } view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now - (1 - alpha) * STEP, ctx.settings.gore) },
     max: MAX,
     get alive() { return sim.alive }, get list() { return sim.list },
     spawn: (at, o) => sim.spawn(at, o), ray: (o, d, m) => sim.ray(o, d, m), near: (p, d, r, h) => sim.near(p, d, r, h),

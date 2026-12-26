@@ -73,9 +73,29 @@ varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float lump(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y), mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z); }`
+/** How wide a runnel is (metres), and from which size of a pixel on it thin ones are too fine to be drawn. */
+export const FILM = { thin: 0.0022, wide: 0.0055, near: 2.4, far: 3.4 }
+/** How much of it one has at a distance, 0 .. 1. Only the few that have the close version get any, and it is gone before that is exchanged for the ordinary one, so nobody sees it end. */
+export const filmAt = (d: number) => { const t = Math.min(1, Math.max(0, (FILM.far - d) / (FILM.far - FILM.near))); return t * t * (3 - 2 * t) }
+// Water on them. Where a noise that is drawn out along the body crosses its middle is a line that wanders and never ends: a runnel. It has a round back, so lamp and storm stand
+// in it as one narrow streak, and beads slide down it. xyz: how the surface leans there, w: how much water. The noise comes with its own slope, for the price of one.
+export const WATER = /* glsl */`
+vec4 rise(vec3 p) { vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+  float a = grain(i), b = grain(i + vec3(1,0,0)), c = grain(i + vec3(0,1,0)), e = grain(i + vec3(1,1,0)), g = grain(i + vec3(0,0,1)), h = grain(i + vec3(1,0,1)), k = grain(i + vec3(0,1,1)), l = grain(i + vec3(1,1,1));
+  float kx = b - a, ky = c - a, kz = g - a, xy = a - b - c + e, yz = a - c - g + k, zx = a - b - g + h, all_ = -a + b + c - e + g - h - k + l;
+  return vec4(d * vec3(kx + xy * u.y + zx * u.z + all_ * u.y * u.z, ky + yz * u.z + xy * u.x + all_ * u.z * u.x, kz + zx * u.x + yz * u.y + all_ * u.x * u.y), a + kx * u.x + ky * u.y + kz * u.z + xy * u.x * u.y + yz * u.y * u.z + zx * u.z * u.x + all_ * u.x * u.y * u.z); }
+vec4 runnel(vec3 p, vec3 by, float t, float wide) {
+  vec4 n = rise(p * by + vec3(0.0, t, 0.0)); vec3 up = n.xyz * by; float steep = max(length(up), 1e-3), at = (n.w - 0.5) / steep / wide, d = abs(at); if (d >= 1.0) return vec4(0.0);
+  float back = 1.0 - d * d; return vec4(-up / steep * at * 2.0 * back, back * back * smoothstep(0.0, 0.45, (up.x + 0.4 * up.z) / steep)); // at: how far from the middle of the line, -1 .. 1. Only the one side of each hill, or the lines would close to rings
+}
+vec4 water(vec3 p, float t, float pixel) {
+  float there = smoothstep(0.40, 0.62, lump(p * vec3(8.0, 1.6, 8.0) + 4.0)), bead = smoothstep(0.35, 0.75, lump(vec3(p.x * 30.0, p.y * 16.0 + t * 2.6, p.z * 30.0)));
+  vec4 a = runnel(p, vec3(38.0, 2.6, 38.0), t * 0.24, max(${FILM.wide}, pixel * 1.5) * (0.35 + 0.65 * bead)) * there, b = runnel(p + 3.7, vec3(90.0, 5.5, 90.0), t * 0.4, ${FILM.thin} * (0.5 + 0.8 * bead)) * (0.35 + 0.65 * there) * (1.0 - smoothstep(0.0012, 0.0030, pixel));
+  return a.w > b.w ? a : b;
+}`
 // Light creeps round wet flesh, and a little round soaked cloth. Only the diffuse part: what shines keeps its edge.
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );'
-const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor); reflectedLight.directDiffuse += thin * pow(saturate(dot(-geometryNormal, directLight.direction)), 1.5) * directLight.color * vec3(0.30, 0.045, 0.03) * BRDF_Lambert(vec3(1.0));')
+const CREEP = THREE.ShaderChunk.lights_physical_pars_fragment.replace(LAMBERT, 'reflectedLight.directDiffuse += saturate((dot(geometryNormal, directLight.direction) + creep) / (1.0 + creep)) * directLight.color * BRDF_Lambert(material.diffuseColor); reflectedLight.directDiffuse += thin * pow(saturate(dot(-geometryNormal, directLight.direction)), 1.5) * directLight.color * vec3(0.05, 0.014, 0.010) * BRDF_Lambert(vec3(1.0));')
 // Between corners whose normals are opposite, as on thin cloth, the normal runs through 0, and 0 normalized is not a number. The mirror of
 // the wet floor spreads one such pixel over a whole patch. There it takes the direction to the eye.
 export const PLAIN = 'normalize( vNormal )'
@@ -102,7 +122,7 @@ void eyeball(inout vec3 c, float ahead, vec3 way, inout float iris, inout float 
 }`
 /** What is only seen from close by. Skin: creases, and the same again smaller for the pores. Hair and weed: threads. Metal: pits. All else is cloth: small folds, and the weave in them. */
 const CLOSE = /* glsl */`
-            close *= (1.0 - open.x) * (1.0 - torn.bare) * (1.0 - tooth); vec3 slope = vec3(0.0);
+            close *= (1.0 - open.x) * (1.0 - torn.bare) * (1.0 - tooth); vec3 slope = vec3(0.0); vec4 film = vec4(0.0); float lean = 0.0; // how far the surface leans to the side, as one sees it
             if (close > 0.0 && eye < 0.5) {
               vec3 w = vFace * vFace; w *= w; w /= max(w.x + w.y + w.z, 1e-6); float high, deep;
               if (vPiece < 0.5) { vec4 a = fine(0.0, 0.085, w, acrossX, acrossY), b = fine(0.0, 0.028, w, acrossX, acrossY); slope = a.xyz * 2.0 + b.xyz * 1.5; high = a.w * 0.6 + b.w * 0.4; deep = 0.8; }
@@ -110,21 +130,33 @@ const CLOSE = /* glsl */`
               else if (abs(vPiece - stiff) < 0.5) { vec4 a = fine(0.0, 0.16, w, acrossX, acrossY); slope = a.xyz * 1.4; high = a.w; deep = 0.6; }
               else { vec4 a = fine(2.0, 0.42, w, acrossX, acrossY), b = fine(1.0, 0.075, w, acrossX, acrossY); slope = a.xyz * 9.0 + b.xyz * 1.3; high = a.w * 0.55 + b.w * 0.45; deep = 0.9; }
               slope *= close; diffuseColor.rgb *= 1.0 + close * deep * (high - 0.55); roughnessFactor = clamp(roughnessFactor + close * (0.5 - high) * 0.35, 0.12, 1.0); // dirt in the depths, water on what stands out
+              float wade = max(vOne.x - floor(vOne.x + 0.5), 0.0) * 2.5; // see put()
+              if (wade > 0.0 && (vPiece < 4.5 || vPiece > 6.5)) { film = water(vBind, vOne.z, pixel) * (close * wade * min(1.0, 1.4 * vOne.w) * (1.0 - smoothstep(0.35, 0.75, abs(vFace.y) / max(length(vFace), 1e-4)))); /* it runs down what stands, and lies flat on the rest */ slope = mix(slope, film.xyz * 1.1, film.w); roughnessFactor = mix(roughnessFactor, 0.07 + min(0.2, pixel * 40.0), film.w); diffuseColor.rgb *= 1.0 - 0.3 * film.w; } // hair and weed have water of their own
             }
             if (close > 0.0) roughnessFactor = mix(roughnessFactor, 0.05, close * eye);
             #ifdef NEAR
             if (abs(vPiece - 6.0) < 0.5) roughnessFactor = max(roughnessFactor, 0.5); // blades as thin as these would glitter under a lamp
             #endif`
-/** How much of the colour of a warm lamp their skin does not take, and what a white light looks like on it instead: a little brighter, a little green. */
-export const PALE = { much: 0.8, tint: [1.3, 1.4, 1.27] }
+/** much, tint: how much of the colour of a warm lamp their skin does not take, and what a white light looks like on it instead: a little brighter, a little green.
+ *  tame: how much a bright light of any colour is held back on skin. At 0.15 one of strength 1 loses 13 %, a dim one next to nothing. window: see below. */
+export const PALE = { much: 0.6, tint: [1.04, 1.07, 0.88], tame: 0.15, window: 0.6 }
 // The dead stay pale. Living skin turns brown under a warm lamp, theirs keeps the brightness and only a part of the colour. All light is added up by then, the baked
-// lamps too, so it is read back from there. Clothes, blood, eyes, what shines and cold light are as they are.
-export const WAN = `{ vec3 lamp = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(1e-3)); float warm = smoothstep(0.0, 0.5, (lamp.r - lamp.b) / max(lamp.r, 1e-4));
-  outgoingLight += material.diffuseColor * (dot(lamp, vec3(0.3, 0.6, 0.1)) * vec3(${PALE.tint.join(', ')}) - lamp) * (${PALE.much.toFixed(2)} * warm * max(-vWorn.a, 0.0) * smoothstep(0.04, 0.12, dot(material.diffuseColor, vec3(0.3, 0.6, 0.1))) * (1.0 - open.x) * (1.0 - eye));
+// lamps too, so it is read back from there. Clothes, blood, eyes and what shines keep their colour, and so does all in cold light. But skin right under a lamp, a cold
+// one as well, is held back a little: the faces in the cold store were white.
+export const WAN = `{ // Before a window it is the outline that one sees first, and the face when it is through: the light of the room is less there. What comes out of a barrel still lights them as it lights all.
+  float before = clamp(-vOne.y, 0.0, 1.0); vec3 found = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(1e-3)), lamp = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse * (1.0 - ${PALE.window} * before * (1.0 - eye))) / max(material.diffuseColor, vec3(1e-3));
+  float warm = smoothstep(0.0, 0.5, (lamp.r - lamp.b) / max(lamp.r, 1e-4));
+  // One factor after the other on the light there is, never one part of it taken off after another: so it cannot fall below nothing.
+  float much = dot(lamp, vec3(0.3, 0.6, 0.1)), skin = max(-vWorn.a, 0.0), wan = ${PALE.much.toFixed(2)} * warm * skin * smoothstep(0.04, 0.12, dot(material.diffuseColor, vec3(0.3, 0.6, 0.1))) * (1.0 - open.x) * (1.0 - eye);
+  float calm = mix(1.0, 1.0 / (1.0 + ${PALE.tame} * much), skin); // right under a lamp, warm or cold, it stays skin and does not go white
+  outgoingLight += material.diffuseColor * (mix(lamp, much * vec3(${PALE.tint.join(', ')}), wan) * calm - found);
   // The nearest lamp or window in a wet eye: a small sharp light, as bright as the light is where they stand.
   if (close * eye > 0.0) { vec3 back = reflect(-normalize(vViewPosition), normal); outgoingLight += close * eye * dot(lamp, vec3(0.3, 0.6, 0.1)) * (2.4 * smoothstep(0.988, 0.9985, dot(back, vec3(-0.41, 0.50, 0.763))) + 0.22 * pow(max(dot(back, vec3(0.42, 0.34, 0.841)), 0.0), 14.0)); }
   // They are wet through, and the lamps hang above them: what light there is lies on every ridge that turns up, and breaks on the fine surface.
-  else if (close > 0.0) { vec3 half_ = normalize(normalize(vViewPosition) + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 1.3 + vec3(-0.25, 0.0, 0.35)); float on = max(dot(normal, half_), 0.0), film = 1.0 - smoothstep(0.2, 0.75, roughnessFactor); outgoingLight += close * film * mix(lamp, vec3(dot(lamp, vec3(0.3, 0.6, 0.1))), 0.5) * (0.03 * pow(on, 12.0) + 0.34 * pow(on, 80.0)) * ambientOcclusion; } }
+  else if (close > 0.0) { vec3 half_ = normalize(normalize(vViewPosition) + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 1.3 + vec3(-0.25, 0.0, 0.35)); float on = max(dot(normal, half_), 0.0), sheen = 1.0 - smoothstep(0.2, 0.75, roughnessFactor); outgoingLight += close * sheen * mix(lamp, vec3(dot(lamp, vec3(0.3, 0.6, 0.1))), 0.5) * (0.03 * pow(on, 12.0) + 0.34 * pow(on, 80.0)) * ambientOcclusion;
+    // A runnel is a lens that stands upright: whatever is bright in the room, high or low, is one narrow line on its back, on the side where that is.
+    // The one of the storm is as strong as the storm is on them, like the wet edge, and in a place without any light there is none.
+    if (film.w > 0.0) { vec2 line = (vec2(lean) - vec2(-0.26, 0.32)) / vec2(0.15, 0.10); line = exp(-line * line); outgoingLight += film.w * ambientOcclusion * (line.x * 0.55 * mix(lamp, vec3(dot(lamp, vec3(0.3, 0.6, 0.1))), 0.4) + line.y * storm * min(1.0, 8.0 * dot(found, vec3(0.3, 0.6, 0.1))) * vec3(0.11, 0.165, 0.21)); } } }
 #include <opaque_fragment>`
 /** Who is drawn, and how fine. flesh: how far it reaches past its joints. wide: the field of view (degrees) for which the distances are meant. keep: how much
  *  further than its distance a version stays, so that nobody flickers between two. turn: what the eye may turn, as a sine, until a shadow map is drawn
@@ -189,7 +221,7 @@ export class View {
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true, near)
         if (near) { s.uniforms.faceMap = { value: faces?.map ?? this.map }; s.uniforms.faceCount = { value: faces?.count ?? 0 }; s.uniforms.faceEyes = { value: faces?.eyes ?? [new THREE.Vector4(), new THREE.Vector4()] } }
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + hurtBy(HURT, EYES, WORN) + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + WATER + hurtBy(HURT, EYES, WORN) + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
@@ -198,14 +230,14 @@ export class View {
               float thread = max(fwidth(texelRoughness.r), 0.02), eye = smoothstep(0.78, 0.95, texelRoughness.b); tooth = smoothstep(0.5, 0.6, texelRoughness.b) * (1.0 - eye); thin = texelRoughness.b < 0.5 ? saturate(texelRoughness.b * 3.4 - 0.36) : 0.0; // the file's own noise is up to 0.1
               if (abs(vPiece - 5.5) < 1.0) { diffuseColor.a = clamp((texelRoughness.r - 0.42) / thread + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.02) discard; hollow = vPiece > 5.5 ? 0.06 : 0.35; } else hollow = max(smoothstep(0.04, 0.4, texelRoughness.r), min(vBare * 1.4, 1.0));
             #elif defined(USE_ROUGHNESSMAP)
-              float eye = texelRoughness.b;
+              float eye = smoothstep(0.5, 0.9, texelRoughness.b); // the file's own noise is up to 0.1, and an eye glows: without this all of them did, in patches
             #else
               float eye = 0.0;
             #endif
-            float run = lump(vec3(vBind.x * 46.0, vBind.y * 5.0 + vOne.z * 0.55, vBind.z * 46.0)); float soak = vOne.w * smoothstep(0.42, 0.7, run);
+            float run = lump(vec3(vBind.x * 46.0, vBind.y * 5.0 + vOne.z * 0.55, vBind.z * 46.0)), flesh = 1.0 - step(0.5, vPiece);
             diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * vWorn.rgb, clamp(vWorn.a, 0.0, 1.0));
             // Cloth drinks the water and goes dark, pale skin only shines.
-            float pale = smoothstep(0.1, 0.34, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))); roughnessFactor = mix(max(roughnessFactor, mix(0.4, 0.5, pale)), 0.16, soak * mix(0.8, 0.6, pale)); diffuseColor.rgb *= vTone * (1.0 - (0.22 * vOne.w + 0.12 * soak) * (1.0 - 0.8 * pale)); creep = mix(0.18, 0.6, pale);
+            roughnessFactor = max(roughnessFactor, mix(0.30, 0.40, flesh)); diffuseColor.rgb *= vTone * (1.0 - 0.25 * vOne.w * (1.0 - 0.8 * flesh)); creep = mix(0.12, 0.3, flesh);
             // Under the cloud there is still an iris, and a pupil that has shrunk to a point: a circle where the ball of the eye faces forward.
             float iris = 0.0, pupil = 0.0, close = fineOn * (1.0 - smoothstep(${FINE.near.toFixed(1)}, ${FINE.far.toFixed(1)}, length(vViewPosition)));
             if (eye > 0.05) {
@@ -219,13 +251,14 @@ export class View {
             float pixel = max(length(acrossX), length(acrossY)); Torn torn = hurt(acrossX, acrossY, seenX, seenY, pixel, 1.0 - smoothstep(3.0, 5.0, length(vViewPosition)), run); vec2 open = vec2(torn.raw, torn.stain);
             bleed(diffuseColor.rgb, roughnessFactor, torn, pixel, run); eye *= 1.0 - open.x; hollow *= 1.0 - 0.95 * max(open.x, torn.bare); creep = mix(creep, 0.3, open.x);${CLOSE}`)
           // Ribbons have the normals of what they hang on, so that they are lit like that. From behind those point away, and weed that is seen along the body has them square to the eye: all of it would shine like tin.
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef NEAR\nif (abs(vPiece - 5.5) < 1.0) { vec3 to = normalize(vViewPosition); normal = normalize(normal + ((vPiece > 5.5 ? 0.9 : 0.2) + 2.0 * max(0.0, -dot(normal, to))) * to); }\n#endif\nif ((close > 0.0 || dot(torn.pit, torn.pit) > 1e-6) && eye < 0.5) normal = tilt(normal, slope + torn.pit, acrossX, acrossY, seenX, seenY);')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef NEAR\nif (abs(vPiece - 5.5) < 1.0) { vec3 to = normalize(vViewPosition); normal = normalize(normal + ((vPiece > 5.5 ? 0.9 : 0.2) + 2.0 * max(0.0, -dot(normal, to))) * to); }\n#endif\nif ((close > 0.0 || dot(torn.pit, torn.pit) > 1e-6) && eye < 0.5) { lean = normal.x; normal = tilt(normal, slope + torn.pit, acrossX, acrossY, seenX, seenY); lean = normal.x - lean; }')
           .replace('#include <opaque_fragment>', WAN)
           // Clouded eyes give light back towards where it came from.
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             float glint = pow(max(dot(normalize(vViewPosition), normal), 0.0), 3.0); totalEmissiveRadiance += eye * glint * vec3(0.50, 0.60, 0.54) * (1.0 - smoothstep(2.0, 16.0, length(vViewPosition))) * mix((1.0 - 0.6 * iris) * (1.0 - pupil) * ${EYE.low.toFixed(2)} * (1.0 - 0.85 * close), 1.0, smoothstep(${EYE.near.toFixed(1)}, ${EYE.far.toFixed(1)}, length(vViewPosition)));
             // The storm lies on every wet edge: outside, where it is behind them, and a little in the hall, or one on the floor is lost in the dark.
-            { float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y); float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * (1.0 - tooth) * hollow * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.10 + 0.55 * smoothstep(0.35, 0.75, run))); }`)
+            float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y); // WAN reads it as well
+            { float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0), over = 0.55 + 0.45 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); totalEmissiveRadiance += storm * (1.0 - tooth) * hollow * mix(vec3(0.40, 0.44, 0.47), vec3(0.30, 0.47, 0.60), clamp(-vOne.y, 0.0, 1.0)) * (edge * edge * edge * edge * over * over * (0.30 + 0.45 * film.w)); }`)
       }
       mat.customProgramCacheKey = () => near ? 'drowned-near' : 'drowned'
   }
@@ -254,9 +287,10 @@ export class View {
       g.instanceCount = n; m.visible = n > 0; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true }
     }
   }
-  private put(k: number, s: number, z: Shown, now: number) {
+  /** film: how much of the water that runs one sees on this one, 0 .. 1. It goes along with the row, which is rounded where it is read. */
+  private put(k: number, s: number, z: Shown, now: number, film = 0) {
     const i = this.count[k]++ * 4, one = this.inst[k]
-    one[i] = s; one[i + 1] = z.fade > 0 ? z.fade : -z.moon; one[i + 2] = now + z.seed * 17; one[i + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
+    one[i] = s + film * 0.4; one[i + 1] = z.fade > 0 ? z.fade : -z.moon; one[i + 2] = now + z.seed * 17; one[i + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
   }
   /** How much of a list this light needs: up to the last one that it shines on and whose shadow may fall into the picture. */
   private throwing(k: number, light: THREE.Camera) {
@@ -341,7 +375,7 @@ export class View {
     for (let turn = 0; turn < 2; turn++) for (let s = 0; s < used; s++) {
       const z = list[s], hidden = this.behind[s] === 1; if (z.body < 0 || (this.inMirror[s] === 1 && !hidden) !== (turn === 0)) continue
       const dist = long(ball[s * 4] - e.x, ball[s * 4 + 1] - e.y, ball[s * 4 + 2] - e.z) * zoom, was = this.last[s], level = this.last[s] = Math.min(this.lods - 1, dist < near * (was < 1 ? 1 + SEEN.keep : 1 - SEEN.keep) ? 0 : dist < near * SEEN.second * (was < 2 ? 1 + SEEN.keep : 1 - SEEN.keep) ? 1 : 2)
-      if (this.picked[s]) { this.put(this.closest + z.body * 2, s, z, now); this.put(this.closest + z.body * 2 + 1, s, z, now) } else if (this.inView[s] && !hidden) this.put(z.body * this.lods + level, s, z, now)
+      if (this.picked[s]) { const film = filmAt(dist); this.put(this.closest + z.body * 2, s, z, now, film); this.put(this.closest + z.body * 2 + 1, s, z, now, film) } else if (this.inView[s] && !hidden) this.put(z.body * this.lods + level, s, z, now)
       const k = this.fine + z.body * this.rough + Math.max(0, level - (this.lods - this.rough)); this.put(k, s, z, now); if (turn === 0) this.below[k]++
     }
     if (used) this.map.needsUpdate = true
