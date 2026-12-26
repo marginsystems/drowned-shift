@@ -62,13 +62,12 @@ export class Heap {
     const some = this.near, more = first ? 0.04 : 0; if (first) this.near = 0
     for (let n = 0; n < some; n++) {
       const i = pairs[n] >> 10, j = pairs[n] & 1023, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; C[5] = all + more; if (!closest(x, u, v, b)) continue
-      if (first) { pairs[this.near++] = pairs[n]; if (C[4] >= all) continue } // the next times only those that are really near
+      if (first) { pairs[this.near++] = pairs[n]; if (PART[i] === Of.Trunk) f.borne = true /* also a little above it, as on the floor: almost at rest it sinks too slowly to touch it again */; if (C[4] >= all) continue } // the next times only those that are really near
       const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds) { if (k === BEDS) continue /* one that is not remembered cannot wake it, so it does not bear it either */; f.bed[k] = a; f.name[k] = a.id; f.beds++ }
       const t = C[3], w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C[4], HEAP.push), a0 = (1 - t) * w, a1 = t * w
       if (first) { // The speed towards it is gone, and of the rest a part.
         const vx = (x[u] - o[u]) * (1 - t) + (x[v] - o[v]) * t, vy = (x[u + 1] - o[u + 1]) * (1 - t) + (x[v + 1] - o[v + 1]) * t, vz = (x[u + 2] - o[u + 2]) * (1 - t) + (x[v + 2] - o[v + 2]) * t, go = Math.min(0, vx * C[0] + vy * C[1] + vz * C[2]), g = HEAP.drag
         const dx = go * C[0] + (vx - go * C[0]) * g, dy = go * C[1] + (vy - go * C[1]) * g, dz = go * C[2] + (vz - go * C[2]) * g; o[u] += dx * a0; o[u + 1] += dy * a0; o[u + 2] += dz * a0; o[v] += dx * a1; o[v + 1] += dy * a1; o[v + 2] += dz * a1
-        if (PART[i] === Of.Trunk) f.borne = true
         const end = (t < 0.5 ? u : v) / 3, bit = 1 << end; if (f.high & bit && -go / dt >= LOUD) { f.fell |= bit; f.speed[end] = -go / dt; f.high &= ~bit } // one hears it as if the floor were there
       }
       const d = deep * HEAP.firm, dx = C[0] * d, dy = C[1] * d, dz = C[2] * d
