@@ -117,7 +117,7 @@ describe('what answers an event', () => {
   })
   it('shows the last of a tide from outside, tells the others, and is back in the eyes with a press, a blow, the pause and a new run', async () => {
     const r = await room(), last = { kind: 'last', at: at(0, 1.5, -7), id: 4, safe: true } as const, frame = (press = false) => { r.fx.film(STEP, press); r.fx.frame(STEP, 1) }
-    const begin = () => { r.settings.cinematic = true; r.fx.reset(); r.run(1); r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.bus.emit('moment', last); for (let i = 0; i < 40; i++) frame(); expect(r.fx.shot).toMatchObject({ kind: 'last', seconds: FILM.seconds }); expect(r.fx.timeScale).toBeCloseTo(MOMENTS.last.to) }
+    const begin = () => { r.settings.cinematic = true; r.fx.reset(); r.run(1); r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.bus.emit('tide:start', { tide: 5, total: 20, special: 'rush' }); r.bus.emit('moment', last); for (let i = 0; i < 40; i++) frame(); expect(r.fx.shot).toMatchObject({ kind: 'last', seconds: FILM.seconds }); expect(r.fx.timeScale).toBeCloseTo(MOMENTS.last.to) }
     begin(); let n = 40, before = r.fx.timeScale; while (r.fx.shot && n < 400) { frame(); n++; if (r.fx.shot) { expect(r.fx.timeScale).toBeGreaterThanOrEqual(before - 1e-9); before = r.fx.timeScale } }
     expect(n * STEP).toBeGreaterThan(2.5); expect(n * STEP).toBeLessThan(2.8); expect(before).toBeGreaterThan(0.95); expect(r.fx.timeScale).toBe(1)
     begin(); frame(true); expect(r.fx.shot).toBeNull(); expect(r.fx.timeScale).toBe(1)

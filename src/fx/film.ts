@@ -4,6 +4,8 @@
 import * as THREE from 'three'
 import type { Ctx, Events, Fx } from '../contract.ts'
 import { upright, type Loan } from './loan.ts'
+import type { Rare } from './moments.ts'
+import { createWay } from './way.ts'
 
 const RAD = Math.PI / 180
 /** Metres, seconds and degrees. A faster flight, a longer way round, or a place nearer to the body draws bright edges over the
@@ -13,8 +15,6 @@ export const FILM = {
   /** Real seconds in the eyes first: the frozen frame, and time for the click too many that comes after a kill. */
   wait: 0.25,
   seconds: 2.4,
-  /** Over sooner for one who falls out of a window: there is nobody left to look at. */
-  brief: 1.4,
   /** It starts so far in front of the eyes, and flies for so long. */
   ahead: 1.2, fly: 0.8,
   /** How far from the body it stands, how near the body may be, and from what height to what height it sinks. */
@@ -27,8 +27,6 @@ export const FILM = {
   calm: 0.5,
   /** So many places of a way are looked at, with so much room round each: little where it leaves the eyes, which may be close to a wall, and all of it round the body. */
   places: 24, tight: 0.12, room: 0.3,
-  /** The place of the player stays so far outside the picture: there is no body to be seen. */
-  margin: 10,
   /** How far the flight smears the picture at its fastest, and how dark the sides get. */
   rush: 0.14, focus: 0.85,
   /** The lamp of the shot, as on a film set: behind the body as the camera sees it in the end, a little to one side, so high and so strong, and so far from every wall, where it would burn a white spot. */
@@ -43,7 +41,7 @@ export const SEA = /slip|dock|sea/i
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k) }
 /** The speed of what goes the way of `smooth`, 1 at its fastest. */
 const bell = (x: number) => x <= 0 || x >= 1 ? 0 : 4 * x * (1 - x)
-const ROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const
+const FLAT = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 
 export interface Film {
   readonly shot: Fx['shot']
@@ -65,12 +63,12 @@ export interface Film {
   /** The camera to its place in the shot. */
   put(): void
 }
-export function createFilm(ctx: Ctx, loan: Loan): Film {
+export function createFilm(ctx: Ctx, loan: Loan, rare: Rare): Film {
   const shot = { kind: 'last', seconds: FILM.seconds, k: 0 }, camera = ctx.camera
   const from = new THREE.Vector3(), hit = new THREE.Vector3(), foot = new THREE.Vector3(), rest = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), down = new THREE.Vector3(0, -1, 0)
-  const at = new THREE.Vector3(), next = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3()
+  const at = new THREE.Vector3(), next = new THREE.Vector3(), aim = new THREE.Vector3(), side = new THREE.Vector3(), way = createWay(ctx)
   const lamp = new THREE.Vector3()
-  let id = -1, since = -1, tried = 0, found = 0, on = false, calm = 1, long: number = FILM.seconds, start = 0, view = 78, base = 0
+  let id = -1, since = -1, tried = 0, found = 0, on = false, calm = 1, start = 0, view = 78, base = 0
 
   /** How much of the flight is behind it. */
   const flown = (t: number) => calm < 1 ? 1 : smooth(t / FILM.fly)
@@ -83,37 +81,25 @@ export function createFilm(ctx: Ctx, loan: Loan): Film {
     look.copy(hit).lerp(rest, calm < 1 ? 1 : smooth((t - 0.2) / 1.6))
   }
   const fov = (t: number) => upright(view + (FILM.fov - view) * flown(t), camera.aspect)
-  /** The way to a point is free, but for the last bit in front of it. */
-  function clear(o: THREE.Vector3, to: THREE.Vector3, less = 0) {
-    way.subVectors(to, o); const far = way.length() - less
-    return far <= 1e-3 || !ctx.world.ray(o, way.normalize(), far)
-  }
   function free(round: number) {
-    const { x, y, z } = ctx.player.position
     for (let i = 0; i <= FILM.places; i++) {
-      const t = i / FILM.places * long
+      const t = i / FILM.places * FILM.seconds
       place(t, round, at, aim)
       if (ctx.world.zoneAt(at) === null) return false // not out of a window: the boards in it are in no ray
-      if (i < FILM.places) { place((i + 1) / FILM.places * long, round, next, side); if (!clear(at, next)) return false }
-      if (!clear(at, aim, 0.35)) return false
-      const room = FILM.tight + (FILM.room - FILM.tight) * flown(t)
-      for (const [dx, dy, dz] of ROUND) if (ctx.world.ray(at, side.set(dx, dy, dz), room)) return false
-      // Nobody stands where the player stands.
-      const half = Math.tan(fov(t) * RAD / 2), wide = Math.atan(half * Math.max(1, camera.aspect)) + FILM.margin * RAD
-      aim.sub(at).normalize(); side.set(x - at.x, y + 1 - at.y, z - at.z).normalize()
-      if (aim.dot(side) > Math.cos(wide)) return false
+      if (i < FILM.places) { place((i + 1) / FILM.places * FILM.seconds, round, next, side); if (!way.clear(at, next)) return false }
+      if (!way.clear(at, aim, 0.35) || !way.room(at, FILM.tight + (FILM.room - FILM.tight) * flown(t)) || !way.alone(at, aim, fov(t))) return false
     }
     return true
   }
   const film: Film = {
     get shot() { return on ? shot : null },
-    get rush() { return on && calm === 1 ? FILM.rush * bell(shot.k * long / FILM.fly) : 0 },
-    get focus() { return on ? FILM.focus * (calm < 1 ? 1 : smooth(shot.k * long / 0.3)) : 0 },
+    get rush() { return on && calm === 1 ? FILM.rush * bell(shot.k * FILM.seconds / FILM.fly) : 0 },
+    get focus() { return on ? FILM.focus * (calm < 1 ? 1 : smooth(shot.k * FILM.seconds / 0.3)) : 0 },
     get dark() { return calm === 1 },
     lamp,
-    get glow() { return on ? FILM.lamp.power * smooth((shot.k * long - 0.15) / 0.6) : 0 },
+    get glow() { return on ? FILM.lamp.power * smooth((shot.k * FILM.seconds - 0.15) / 0.6) : 0 },
     ask(e) {
-      if (e.kind !== 'last' || !e.safe || !ctx.settings.cinematic) return false
+      if (e.kind !== 'last' || !e.safe || !ctx.settings.cinematic || !rare.hard || !rare.free) return false
       ctx.player.eye(at); foot.copy(e.at); id = e.id ?? -1; let there = false
       for (const z of ctx.zombies.list) if (z.id === id) { foot.copy(z.position); there = true; break }
       if (!there) foot.y -= ctx.world.ray(e.at, down, 3)?.distance ?? 1.4
@@ -122,10 +108,9 @@ export function createFilm(ctx: Ctx, loan: Loan): Film {
       hit.copy(e.at); base = Math.min(foot.y, e.at.y); view = camera.fov
       from.copy(hit).sub(at).normalize().multiplyScalar(FILM.ahead).add(at)
       start = Math.atan2(at.x - foot.x, at.z - foot.z)
-      // Who hangs in a window does not come down on this side of the wall: then it goes on looking at the window.
+      // Who falls out of a window, or behind something, is not to be seen from here: a camera that flies there finds planks and a grey sky.
       rest.set(foot.x, base + 0.45, foot.z); at.set(foot.x + Math.sin(start) * FILM.stand, base + 1.1, foot.z + Math.cos(start) * FILM.stand)
-      long = FILM.seconds
-      if (!clear(at, rest, 0.1)) { rest.copy(hit).y -= 0.25; long = FILM.brief }
+      if (ctx.world.zoneAt(foot) === null || !way.clear(at, rest, 0.1)) return false
       calm = SEA.test(ctx.world.zoneAt(e.at) ?? ctx.world.zoneAt(ctx.player.position) ?? '') ? FILM.calm : 1
       since = tried = found = 0
       return true
@@ -134,7 +119,7 @@ export function createFilm(ctx: Ctx, loan: Loan): Film {
       if (since < 0) return false
       since += dt
       if (on) {
-        shot.k = Math.min(1, shot.k + dt / long)
+        shot.k = Math.min(1, shot.k + dt / FILM.seconds)
         if (pressed || shot.k >= 1 || !ctx.settings.cinematic) film.stop()
         return false
       }
@@ -144,18 +129,18 @@ export function createFilm(ctx: Ctx, loan: Loan): Film {
       }
       if (since < FILM.wait) return false
       if (!found) { if (tried >= FILM.turns.length * 2) since = -1; return false }
-      on = true; shot.k = 0; shot.seconds = long
+      on = true; shot.k = 0; rare.take()
       // First up and then out, each as far as the way is free: it must not hang behind a wall.
       const l = FILM.lamp, a = start + found + Math.PI + Math.sign(found) * l.aside * RAD
       const high = foot.y + l.high - rest.y, roof = ctx.world.ray(rest, up, high + 0.2); lamp.copy(rest).y += roof ? Math.max(0, roof.distance - 0.2) : high
       const wall = ctx.world.ray(lamp, side.set(Math.sin(a), 0, Math.cos(a)), l.away + 0.2); lamp.addScaledVector(side, wall ? Math.max(0, wall.distance - 0.2) : l.away)
-      for (const [dx, dy, dz] of ROUND) if (!dy) { const near = ctx.world.ray(lamp, side.set(dx, 0, dz), l.off); if (near) lamp.addScaledVector(side, near.distance - l.off) }
+      for (const [dx, dz] of FLAT) { const near = ctx.world.ray(lamp, side.set(dx, 0, dz), l.off); if (near) lamp.addScaledVector(side, near.distance - l.off) }
       return true
     },
     stop() { const was = on; on = false; since = -1; return was },
     put() {
       if (!on || !loan.take()) return
-      const t = shot.k * long
+      const t = shot.k * FILM.seconds
       place(t, found, at, aim); loan.aim(at, aim, fov(t)); loan.done()
     },
   }

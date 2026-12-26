@@ -188,8 +188,8 @@ function frame(dt: number, draw = true, real = dt) {
     const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed)
     for (let i = 0; i < steps && screen === 'play'; i++) step()
   }
-  // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end the opening only.
-  try { fx.film(early ? real : dt, input.takeAny() > (early ? 0 : 1)) } catch (e) { trouble('fx.film', e) }
+  // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end every shot but that one.
+  try { fx.film(early ? real : dt, input.takeAny() > (fx.shot?.kind === 'last' ? 1 : 0)) } catch (e) { trouble('fx.film', e) }
   if (early) lead()
   for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)

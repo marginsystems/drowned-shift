@@ -17,7 +17,7 @@ import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'door', 'find', 'opening', 'blood', 'sidearm-tapped', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
 /** Where the player stands: where every game starts, at a pale table under a lamp, close beside pale tiles in the dark, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, there with metal right in front of the eye, where the gun is held back and every hit glows, at a railing of the slipway (the fourth number is the height of the floor), where it is held back with the light of the window on it, and in front of the ways to the sea, where the storm is brightest. */
 const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], wall: [0.82, -10.5, -0.59], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], metal: [15.2, 10.2, 1.18], rail: [13.2, -9.8, -2.36, -0.81], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
@@ -95,7 +95,18 @@ async function look(page, place, at) {
         const e = c.player.eye(c.player.position.clone()), d = e.clone(); let far = 0, way = 0
         for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, hit = c.world.ray(e, d.set(-Math.sin(a), 0, -Math.cos(a)), 11), l = Math.min(8, (hit ? hit.distance : 11) - 1.5); if (l > far && c.world.zoneAt(e.clone().addScaledVector(d, l)) !== null) { far = l; way = a } }
         bot.yaw = way - c.player.yaw; s.run(0.5); s.draw(0); e.x -= Math.sin(way) * far; e.z -= Math.cos(way) * far; e.y -= 0.2; c.settings.cinematic = true
+        c.bus.emit('player:hurt', { damage: 0, health: 1, from: e }); s.run(1.5); s.draw(0) // the shot is for a hard tide only
         window.begin = () => c.bus.emit('moment', { kind: 'last', at: e, safe: true }); return 190
+      }
+      if (name === 'door' || name === 'find') { // each of them where it is, so only once for all places
+        const spots = name === 'door' ? c.world.doors : c.world.crates, spot = spots[['hall', 'cold', 'boiler', 'slip'].indexOf(place)]; if (!spot) return 0
+        const x = -Math.sin(spot.yaw), z = -Math.cos(spot.yaw); c.player.position.copy(spot.position).add({ x: x * 1.6 + z * 0.3, y: 0, z: z * 1.6 - x * 0.3 }); window.stood.copy(c.player.position); bot.yaw = spot.yaw + Math.PI - c.player.yaw
+        if (name === 'door') { c.rules.openDoors.delete(spot.id); c.world.setDoor(spot.id, false) }
+        s.run(1); s.draw(0); c.settings.cinematic = true; c.bus.emit('tide:clear', { tide: 1, slack: 12 })
+        const crate = (stage, seconds) => c.bus.emit('crate', { stage, seconds, at: spot.position.clone(), weapon: 'harpoon' })
+        if (name === 'door') window.begin = () => { c.rules.openDoors.add(spot.id); c.bus.emit('door:open', { door: spot.id, at: spot.position.clone() }) }
+        else { crate('lift', 2.4); s.run(2.4); crate('roll', 3.2); s.run(2); window.begin = () => {}; window.mid = i => { if (i === 72) crate('offer', 10) } }
+        return name === 'door' ? 200 : 210
       }
       if (name === 'blood') { // fourteen hits a second into bodies at arm's length, and three of them fall in a second, where one sees the floor
         const e = c.player.eye(c.player.position.clone()), dir = c.player.look(c.player.position.clone()), point = e.clone().addScaledVector(dir, 1.4), hit = { id: 1, part: 'head', point, dir, weapon: 'smg' }
@@ -112,7 +123,7 @@ async function look(page, place, at) {
       // Under the floor, or pushed out of a wall, it would look at something nobody sees.
       const at = s.ctx.player.position; if (at.distanceTo(window.stood) > 0.5) throw new Error(`the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`)
       if (!frames) return null
-      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, tap = scene.endsWith('-tapped') ? 31 : 8, still = scene === 'last' || scene === 'opening', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
+      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, tap = scene.endsWith('-tapped') ? 31 : 8, still = scene === 'last' || scene === 'opening' || scene === 'door' || scene === 'find', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
       if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
       let shown = 0; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
@@ -120,6 +131,7 @@ async function look(page, place, at) {
         if (gun) { if (i === 4 || !stats.auto && i % tap === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
         if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
         if (scene === 'blood') window.bleed(i)
+        if (scene === 'find') window.mid(i)
         if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
         if (s.ctx.fx.shot) shown++
         count.look() // before the page gets a turn: the browser wipes the picture then

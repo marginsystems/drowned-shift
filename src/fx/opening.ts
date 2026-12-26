@@ -8,8 +8,8 @@ import { upright, type Loan } from './loan.ts'
  *  goes at an even speed. `focus`: how far the sides are dark and out of focus in the hall, until it opens up in the last `clear` seconds. Without
  *  that the floor and the tables sweep past the eye so close that 42 % of a window of 10 degrees flashes more than three times a second, and 25 %
  *  is the limit. Whoever changes any of this, or the light in the hall, measures again, also with `--size 768x480`:
- *  `node tools/flashes.mjs --only opening`. `last`: a long picture does not take these last seconds with it, see frame(). */
-export const OPENING = { ways: [2, 1.5, 1.5], into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8, last: 0.1 }
+ *  `node tools/flashes.mjs --only opening`. `weight`: the other two get going and stop in this part of their time each. `last`: a long picture does not take these last seconds with it, see frame(). */
+export const OPENING = { ways: [2, 1.5, 1.5], weight: 0.2, into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8, last: 0.1 }
 
 export interface Opening {
   readonly shot: Fx['shot']
@@ -29,6 +29,8 @@ export function createOpening(ctx: Ctx, loan: Loan): Opening {
   const long = (i: number) => OPENING.ways[i] ?? 0, count = () => Math.min(ctx.world.shots?.length ?? 0, OPENING.ways.length)
   /** Even speed, and an end that slows down. */
   const slow = (u: number) => { const e = OPENING.ease, v = 2 / (1 + e); return u < e ? v * u : 1 - v * (1 - u) ** 2 / (2 * (1 - e)) }
+  /** Gets going, goes at an even speed, and stops. */
+  const glide = (u: number) => { const w = OPENING.weight, v = 1 / (1 - w); return u < w ? v * u * u / (2 * w) : u > 1 - w ? 1 - v * (1 - u) ** 2 / (2 * w) : v * (u - w / 2) }
   return {
     get shot() { return on ? shot : null },
     get focus() { return on && way === count() - 1 ? OPENING.focus * (1 - THREE.MathUtils.smoothstep(t, shot.seconds - OPENING.clear, shot.seconds)) : 0 },
@@ -52,7 +54,7 @@ export function createOpening(ctx: Ctx, loan: Loan): Opening {
     put() {
       if (!on || !loan.take()) return
       const s = ctx.world.shots![way]!, last = way === count() - 1, u = Math.min(1, (t - since) / long(way))
-      loan.aim(p.lerpVectors(s.from, s.to, last ? slow(u) : u), s.look, upright(s.fov, camera.aspect))
+      loan.aim(p.lerpVectors(s.from, s.to, last ? slow(u) : glide(u)), s.look, upright(s.fov, camera.aspect))
       // The end is the view of the player, whatever they have set and whichever way they look.
       const k = last ? THREE.MathUtils.smoothstep(t, shot.seconds - OPENING.into, shot.seconds) : 0
       if (k) { camera.position.lerp(loan.eyes.position, k); camera.quaternion.slerp(loan.eyes.turn, k); camera.fov += (loan.eyes.fov - camera.fov) * k }

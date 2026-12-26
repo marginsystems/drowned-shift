@@ -55,15 +55,19 @@ Now and then the game slows down for something the player did: bullet time, a fr
 | `combo` | many down in a row | bullet time |
 | `multi` | several down at almost the same time | bullet time |
 | `close` | a kill at arm's length with little health left | bullet time |
-| `last` | the last of a tide goes down | a shot that shows it fall, when it is safe |
+| `last` | the last of a tide goes down | bullet time; after a hard tide (a special one, or one that nearly killed the player) a shot that shows it fall, when it is safe and there is something to see |
+| `door` | the first door that opens in a run | from the floor in front of it: water runs out, and the light of the next room comes up |
+| `find` | the crane brings up what no wall sells | round it from below, as it comes up out of the crate |
+| breath | back from nearly dead, with nobody up | the player's own view: colour comes back in one long breath, and the light swells once |
 | opening | a run starts from the menu, but not one that was started again within a minute | over the storm and into the cannery, ending in the player's eyes |
 
 Rules says when, with the events `combo` and `moment`. What the picture does belongs to fx: `timeScale`, `hitStop` and `shot`. What they promise:
 
-- In bullet time the player keeps full control, and looking around stays as smooth as always.
+- In bullet time and in the breath the player keeps full control, and looking around stays as smooth as always.
 - In bullet time the picture looks at the one that matters: they and the sights stay sharp, the rest loses some focus, light and colour, but never so much that somebody who comes from the side is missed.
-- The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. 2.5 s at most, the opening 5 s. Any key, any button and any tap ends it at once. Only the keys to walk with do not end the shot of the last: whoever fights taps them all the time, and would never see it. It never goes through a wall: with no free way it stays in the eyes.
-- One moment in 12 s of real time at most.
+- The camera leaves the player's eyes only when nobody is up and nobody comes for some seconds, or in the opening. Less than 3 s, the opening 5 s. Any key, any button and any tap ends it at once. Only the keys to walk with do not end the shot of the last: whoever fights taps them all the time, and would never see it. It never goes through a wall: with no free way it stays in the eyes.
+- One moment in 12 s of real time at most. Of `door`, `find`, the shot of the `last` and the breath, all together, one in two tides at most.
+- A shot gets going and stops slowly. The camera never shakes in one.
 - A moment changes how fast steps are taken, and nothing in them. The same run gives the same result with moments and without. One thing is added in a shot: while the camera is away nothing that is pressed, held or turned counts, so nobody walks blind and the press that ends it costs no round.
 - The opening is before the run and not in it: the sea and the rain move, and the first step comes when it is over. So nobody loses time before the first tide.
 - The limit for flashes, three in a second, holds here too.

@@ -13,11 +13,12 @@ import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
-import { createMoments } from './moments.ts'
+import { createBreath, createMoments, createRare } from './moments.ts'
 import { createPace, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 import { createSplash } from './splash.ts'
+import { createRunoff, createStage } from './stage.ts'
 import { createTaste } from './taste.ts'
 
 export interface CoreFx extends Fx {
@@ -54,6 +55,8 @@ const G = {
   haze: grain({ life: 0.4, size: 0.05, grow: 0.22, r: 0.34, g: 0.05, b: 0.04, a: 0.4, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
   clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.2, g: 0.022, b: 0.018, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
   brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 1.116, g: 1.296, b: 1.188, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
+  /** Water along the floor, in one piece. */
+  trickle: grain({ life: 0.7, size: 0.035, grow: 0.05, r: 1.5, g: 1.8, b: 2, a: 0.28, fall: 0.6, drag: 1.2, tile: TILE.streak, stretch: 0.12, soft: 0 }),
   strand: grain({ life: 0.9, size: 0.007, grow: 0.004, r: 1.7, g: 2.05, b: 2.3, a: 0.5, fall: 7, drag: 1.4, tile: TILE.drop, stretch: 0.034 }),
   bead: grain({ life: 1, size: 0.015, grow: 0.012, r: 1.5, g: 1.8, b: 2, a: 0.5, fall: 7, drag: 1, tile: TILE.drop }),
   breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 2.88, g: 3.168, b: 3.456, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
@@ -115,7 +118,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), rare = createRare(ctx), film = createFilm(ctx, loan, rare), stage = createStage(ctx, loan, rare, moments), breath = createBreath(ctx, rare, moments), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
   let real = 0, stop = 0, lastStop = -9, fired = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
@@ -195,9 +198,11 @@ export function createFx(ctx: Ctx): CoreFx {
   }
 
   /** Back into the eyes, and at full speed again. */
-  const cut = () => { loan.back(); if (opening.shot) frame.blink(); opening.stop(); if (film.stop()) moments.stop(); fx.shot = null }
+  const runoff = createRunoff(ctx, (p, d, k) => { burst(3, G.drop, p, d, 2.4 * k, 0.4, 0.35, 0.12); burst(1, G.trickle, p, d, 1.5 * k, 0.12); const some = dice.random(); if (some < 0.3) burst(1, G.splash, p, d, 1.4 * k, 0.15); else if (some > 0.86) burst(1, G.ring, a.copy(p).addScaledVector(d, rnd(0.2, 1.1)), up, 0, 0) })
+  const cut = () => { loan.back(); if (opening.shot || stage.shot) frame.blink(); opening.stop(); stage.stop(); if (film.stop()) moments.stop(); fx.shot = null }
   const on = ctx.bus.on
   function listen() {
+    rare.listen()
     on('weapon:fire', e => {
       const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
       const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often, calm = ctx.settings.fewerFlashes
@@ -246,8 +251,8 @@ export function createFx(ctx: Ctx): CoreFx {
       for (let i = many(4); i--;) debris.add('plank', e.at.x + spread(0.35), e.at.y + spread(0.05), e.at.z + spread(0.35), dir.x * rnd(1, 3.2) + spread(0.8), rnd(0.4, 2.4), dir.z * rnd(1, 3.2) + spread(0.8), spread(12), rnd(0.8, 2.1), rnd(14, 22), dice.random)
     })
     on('board:fix', e => { burst(2, G.dust, e.at, up, 0.5, 0.4); burst(2, G.splinter, e.at, up, 0.8, 0.7) })
-    on('door:open', e => { for (let i = 0; i < 3; i++) { a.copy(e.at); a.x += spread(0.8); a.y += rnd(0.1, 2.2); a.z += spread(0.8); burst(3, G.dust, a, up, 0.5, 0.6) } })
-    on('crate', e => { if (e.stage === 'lift' || e.stage === 'sunk') burst(10, G.spray, e.at, up, 2, 0.8, 0.6); else if (e.stage === 'roll') { burst(6, G.splinter, e.at, up, 2, 1.2, 1); burst(5, G.brine, e.at, up, 1.6, 1) } })
+    on('door:open', e => { for (let i = 0; i < 3; i++) { a.copy(e.at); a.x += spread(0.8); a.y += rnd(0.1, 2.2); a.z += spread(0.8); burst(3, G.dust, a, up, 0.5, 0.6) } runoff.open(e.door); stage.door(e) })
+    on('crate', e => { stage.crate(e); if (e.stage === 'lift' || e.stage === 'sunk') burst(10, G.spray, e.at, up, 2, 0.8, 0.6); else if (e.stage === 'roll') { burst(6, G.splinter, e.at, up, 2, 1.2, 1); burst(5, G.brine, e.at, up, 1.6, 1) } })
     on('player:hurt', e => {
       cut()
       c.copy(e.from).sub(ctx.player.position).setY(0)
@@ -290,11 +295,12 @@ export function createFx(ctx: Ctx): CoreFx {
     takeStop() { const s = stop; stop = 0; return s },
     film(dt, pressed) {
       if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
-      if (fx.shot && !film.shot) moments.stop()
-      opening.frame(dt, pressed); if (opening.cut()) frame.blink()
-      fx.shot = opening.shot ?? film.shot
+      if (fx.shot?.kind === 'last' && !film.shot) moments.stop()
+      if (playing) stage.frame(dt, pressed)
+      opening.frame(dt, pressed); if (opening.cut() || stage.cut()) frame.blink()
+      fx.shot = opening.shot ?? film.shot ?? stage.shot
     },
-    away(on) { if (on) { film.put(); opening.put() } else loan.back() },
+    away(on) { if (on) { film.put(); stage.put(); opening.put() } else loan.back() },
     open() { const seconds = opening.begin(); fx.shot = opening.shot; return seconds },
     async init() {
       ctx.scene.add(particles.mesh, marks.mesh, debris.group, air.points, ...lamps)
@@ -303,7 +309,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
+      loan.back(); film.stop(); opening.stop(); stage.reset(); runoff.stop(); fx.shot = null; moments.reset(); rare.reset(); breath.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = fired = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -312,7 +318,7 @@ export function createFx(ctx: Ctx): CoreFx {
       dice.seed(99)
     },
     step(dt) {
-      debris.step(dt, ctx.world); fog.step(dt, ctx.rules); adjust(dt)
+      debris.step(dt, ctx.world); fog.step(dt, ctx.rules); adjust(dt); runoff.step(dt)
       if ((puffs += dt) > 0.25) {
         puffs = 0; place()
         // Low mist around the player, never on the other side of a wall.
@@ -360,7 +366,8 @@ export function createFx(ctx: Ctx): CoreFx {
       look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
       // From outside the body is in the middle anyway, and the shot has a focus of its own.
       focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
-      look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
+      const drained = playing ? breath.frame(dt, part, low) : low; look.exposure = playing && !fx.shot ? breath.light : 1
+      look.low = fx.shot ? 0 : drained // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
       look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w)); taste.frame(look.wash)
