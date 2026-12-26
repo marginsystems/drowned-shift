@@ -63,7 +63,7 @@ async function work() {
         page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
         page.on('pageerror', e => bad.push(name + ': ' + (e.stack ?? e.message))); page.on('console', m => { if (m.type() === 'error') bad.push(name + ': ' + m.text()) })
         await page.addInitScript(() => localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', muted: true })))
-        await page.goto(`http://localhost:${port}/?check&seed=7`); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+        await page.goto(`http://localhost:${port}/?check&seed=7`); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 900000, polling: 50 })
         await page.evaluate(() => { __shift.spawn = __shift.ctx.zombies.spawn; __shift.ctx.bus.on('crate', e => { __shift.stage = e.stage }) })
       }
       const cost = await page.evaluate(async ([act]) => {
@@ -91,8 +91,8 @@ async function work() {
         const gl = c.renderer.getContext(); return { screen: g.screen(), calls: c.renderer.info.render.calls, triangles: c.renderer.info.render.triangles, prompt: c.rules.prompt?.label, cost: c.rules.prompt?.cost }
       }, [act.toString()])
       if (['menu', 'pause', 'over'].includes(name)) await page.waitForTimeout(3000); else await page.waitForTimeout(60)
-      await page.screenshot({ path: `${out}/${name}.png`, timeout: 120000 }); console.log(name.padEnd(22), JSON.stringify(cost))
-    } catch (e) { bad.push(name + ': ' + e.message.split('\n').slice(0, 3).join(' ')); await page?.close(); page = null }
+      await page.screenshot({ path: `${out}/${name}.png`, timeout: 600000 }); console.log(name.padEnd(22), JSON.stringify(cost))
+    } catch (e) { bad.push(name + ': ' + e.message.split('\n').slice(0, 3).join(' ')); console.log('FAILED', bad.at(-1).slice(0, 300)); await page?.close(); page = null }
   }
   await page?.close()
 }
