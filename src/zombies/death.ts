@@ -39,7 +39,7 @@ export function start(f: Fall, way: Way, faceX: number, faceZ: number, dirX: num
   let vx = (x[0] - f.o[0]) / dt, vz = (x[2] - f.o[2]) / dt; const v = long(vx, vz, 0) || 1e-3
   // Which way it goes: on with its own speed, and with the shot. Standing still it goes with the shot alone.
   let gx = vx + dirX * 0.6, gz = vz + dirZ * 0.6; const g = long(gx, gz, 0) || 1; f.goX = gx /= g; f.goZ = gz /= g
-  for (let i = 0; i < 2; i++) { const k = FEET[i] * 3; for (let n = 0; n < 6; n++) f.stand[i * 6 + n] = x[k + n]; f.swing[i] = x[k + 1] - floor > 0.17 * s ? -2 : -1 }
+  for (let i = 0; i < 2; i++) { const k = FEET[i] * 3; for (let n = 0; n < 6; n++) f.stand[i * 6 + n] = x[k + n]; tread(f, i, Math.max(x[k + 4] - x[k + 1], floor + THICK[P.toeL] * s - x[k + 1])); f.swing[i] = x[k + 1] - floor > 0.17 * s || x[k + 4] - floor > (THICK[P.toeL] + 0.025) * s ? -2 : -1 } // in the air with one of them, it is put down first
   if (way === Way.Drop) { // The knees fold, and everything above comes straight down.
     for (const i of [P.calfL, P.calfR]) kick(f, i, faceX * 1.3, 0, faceZ * 1.3, dt); for (const i of CORE) kick(f, i, -vx * 0.35, -0.9, -vz * 0.35, dt); kick(f, P.top, faceX * side * 0.3, 0, faceZ * side * 0.3, dt); return
   }
@@ -54,12 +54,17 @@ export function start(f: Fall, way: Way, faceX: number, faceZ: number, dirX: num
     const a = f.over || Math.abs(across) > 0.7 ? 0.95 : DEATH.tip, b = (1 - a) * (along < -0.5 && more > 0.55 ? -1 : 1); f.goX = faceX * b + faceZ * side * a; f.goZ = faceZ * b - faceX * side * a
   }
 }
+/** The toes of a foot that stands are so far above its ankle, or below, and the sole is as long as it is. */
+function tread(f: Fall, i: number, up: number) {
+  const g = f.stand, a = i * 6, l = f.sole * f.size, dx = g[a + 3] - g[a], dz = g[a + 5] - g[a + 2], n = long(dx, dz, 0), own = n > 0.1 * l, k = Math.sqrt(Math.max(0, l * l - up * up)); up = Math.max(-l, Math.min(l, up))
+  g[a + 3] = g[a] + (own ? dx / n : f.faceX) * k; g[a + 4] = g[a + 1] + up; g[a + 5] = g[a + 2] + (own ? dz / n : f.faceZ) * k
+}
 /** Where a foot in the air comes down: in front of the hips, by so much more as they are faster, and never through a wall. */
 function aim(f: Fall, i: number, v: number, world: Pick<World, 'ray'> | null) {
-  const x = f.x, s = f.size, out = (i ? -1 : 1) * 0.09 * s, a = i * 6, tall = f.stand[a + 1]; let far = Math.min(0.5 * s, 0.12 + v * DEATH.step * 0.95)
+  const x = f.x, s = f.size, out = (i ? -1 : 1) * 0.09 * s, a = i * 6; let far = Math.min(0.5 * s, 0.12 + v * DEATH.step * 0.95)
   if (world) { V.set(x[0], f.ground + 0.35, x[2]); D.set(f.goX, 0, f.goZ); const h = world.ray(V, D, far + 0.15); if (h) far = Math.max(0, h.distance - 0.15) }
-  f.to[i * 3] = x[0] + f.goX * far + f.faceZ * out; f.to[i * 3 + 2] = x[2] + f.goZ * far - f.faceX * out; f.to[i * 3 + 1] = tall
-  if (world) { const h = world.ray(V.set(f.to[i * 3], f.ground + 0.5, f.to[i * 3 + 2]), DOWN, 1.2); if (h) f.to[i * 3 + 1] = h.point.y + THICK[FEET[i]] * s }
+  f.to[i * 3] = x[0] + f.goX * far + f.faceZ * out; f.to[i * 3 + 2] = x[2] + f.goZ * far - f.faceX * out; f.to[i * 3 + 1] = f.ground + f.ankle * s
+  if (world) { const h = world.ray(V.set(f.to[i * 3], f.ground + 0.5, f.to[i * 3 + 2]), DOWN, 1.2); if (h) f.to[i * 3 + 1] = h.point.y + f.ankle * s }
   for (let n = 0; n < 6; n++) f.from[a + n] = x[FEET[i] * 3 + n]
 }
 /** The legs let go. What tips it over is in which way it was leaning already, and a little to the side. */
@@ -77,10 +82,10 @@ function back(f: Fall, gx: number, gz: number, lean: number, w: number) {
 function ahead(f: Fall, i: number) { return (f.stand[i * 6] - f.x[0]) * f.goX + (f.stand[i * 6 + 2] - f.x[2]) * f.goZ }
 /** Before the links are drawn tight, once a step. */
 export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
-  const x = f.x, o = f.o, s = f.size
+  const x = f.x, o = f.o, s = f.size, t = f.time
   if (f.legs <= 0) {
-    // A sole holds on until the hips are down or the leg is stretched.
-    for (let i = 0; i < 2; i++) if (f.swing[i] === -1) { const a = i * 6; if (x[1] - f.ground < 0.4 * s || long(x[0] - f.stand[a], x[1] - f.stand[a + 1], x[2] - f.stand[a + 2]) > (f.thigh + f.shin) * 1.06 * s) f.swing[i] = -2 }
+    // A sole holds on until the hips are down, or the leg or the foot is stretched, and not for long.
+    for (let i = 0; i < 2; i++) if (f.swing[i] === -1) { const a = i * 6, k = FEET[i] * 3; if (t - f.gave > DEATH.stands || x[1] - f.ground < 0.4 * s || Math.abs(long(x[k] - x[k + 3], x[k + 1] - x[k + 4], x[k + 2] - x[k + 5]) - f.sole * s) > 0.2 * f.sole * s || long(x[0] - f.stand[a], x[1] - f.stand[a + 1], x[2] - f.stand[a + 2]) > (f.thigh + f.shin) * 1.06 * s) f.swing[i] = -2 }
     // Nobody dead stays on knees and forehead: the hips tip over to a side.
     if (Math.min(x[4], x[1] + 0.12 * s) - f.ground < 0.45 * s) f.low += dt; const less = Math.max(0, 1 - f.low / 0.9)
     // Nor does it sit: with the hips down the trunk goes on to where it leans.
@@ -91,7 +96,7 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
     const h = x[4] - f.ground; if (f.over && h < 1.05 * s) { const l = P.armL * 3, r = P.armR * 3, up = (x[l + 1] - x[r + 1]) / (long(x[l] - x[r], x[l + 1] - x[r + 1], x[l + 2] - x[r + 2]) || 1), d = Math.max(-1, Math.min(1, ((Math.abs(up) > 0.2 ? Math.sign(up) : f.over) - up) * 3)) * DEATH.roll * (h < 0.4 * s ? less : 0.6); for (let n = 0; n < 2; n++) { const w = n ? 0.6 : 1, a = (n ? P.thighL : P.armL) * 3 + 1, b = (n ? P.thighR : P.armR) * 3 + 1; x[a] += d * w; x[b] -= d * w; o[a] += d * w * 0.5; o[b] -= d * w * 0.5 } }
     return
   }
-  const vx = (x[0] - o[0]) / dt, vz = (x[2] - o[2]) / dt, v = long(vx, vz, 0), t = f.time
+  const vx = (x[0] - o[0]) / dt, vz = (x[2] - o[2]) / dt, v = long(vx, vz, 0)
   if (v > 0.4 && f.way !== Way.Knees) { f.goX += (vx / v - f.goX) * 0.15; f.goZ += (vz / v - f.goZ) * 0.15; const l = long(f.goX, f.goZ, 0) || 1; f.goX /= l; f.goZ /= l }
   if (t > f.hold) { give(f, dt); return }
   // How high the hips are: a stumble sinks from step to step, the others go down to the knees.
@@ -113,8 +118,9 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
     if (Math.max(a, b) < -0.05 * s || Math.min(a, b) < -0.42 * s) { if (f.steps <= 0) { give(f, dt); return } f.steps--; f.swing[hind] = 0; aim(f, hind, v, world); air = hind }
   }
   if (air >= 0) {
-    const n = f.swing[air] = Math.min(1, f.swing[air] + dt / DEATH.step), e = n * n * (3 - 2 * n), a = air * 6, b = air * 3, high = Math.sin(Math.PI * n) * DEATH.high * s, tx = f.from[a + 3] - f.from[a], ty = f.from[a + 4] - f.from[a + 1], tz = f.from[a + 5] - f.from[a + 2]
-    for (let k = 0; k < 3; k++) { const p = f.from[a + k] + (f.to[b + k] - f.from[a + k]) * e + (k === 1 ? high : 0); f.stand[a + k] = p; f.stand[a + 3 + k] = p + (k === 0 ? tx : k === 1 ? ty + (Math.min(ty, -0.02) - ty) * e : tz) }
+    const n = f.swing[air] = Math.min(1, f.swing[air] + dt / DEATH.step), e = n * n * (3 - 2 * n), a = air * 6, b = air * 3, high = Math.sin(Math.PI * n) * DEATH.high * s
+    // On the way down the sole turns flat, from as steep as it was.
+    const g = f.stand; for (let k = 0; k < 3; k++) { g[a + k] = f.from[a + k] + (f.to[b + k] - f.from[a + k]) * e; g[a + 3 + k] = g[a + k] + f.from[a + 3 + k] - f.from[a + k] } g[a + 1] += high; const was = f.from[a + 4] - f.from[a + 1]; tread(f, air, was + ((THICK[P.toeL] - f.ankle) * s - was) * e)
     if (n >= 1) { f.swing[air] = -1; for (const i of CORE) { const k = i * 3; o[k] += (x[k] - o[k]) * 0.2; o[k + 2] += (x[k + 2] - o[k + 2]) * 0.2 } }
   }
 }

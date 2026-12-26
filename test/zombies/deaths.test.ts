@@ -36,13 +36,13 @@ const share = (v: Seen[], f: (o: Seen) => boolean) => v.filter(f).length / v.len
 describe('deaths', () => {
   it.each(captured ? [false, true] : [false])('have weight, whatever the shot (captured: %s)', own => {
     const all: Seen[] = []; let n = 0
-    for (const gait of ['walk', 'run', 'sprint'] as Gait[]) for (const push of [2.2, 3, 6.5]) for (const bone of [B.head, B.spine3, B.pelvis, B.armL, B.thighR]) for (const back of [false, true]) for (let k = 0; k < 2; k++) { const h = hunter(++n, gait, own, 0.5 + (n % 5) * 0.13); if (h && kill(h.s, h.z, bone, back, push)) all.push(watch(h.s, h.z)) }
-    expect(all.length).toBeGreaterThan(160); const legs = all.filter(o => o.way >= Way.Drop && o.way <= Way.Fold); expect(legs.length).toBeGreaterThan(100)
+    for (const gait of ['walk', 'run', 'sprint'] as Gait[]) for (const push of [2.2, 3, 6.5]) for (const bone of [B.head, B.spine3, B.pelvis, B.armL, B.thighR]) for (const back of [false, true]) for (let k = 0; k < 4; k++) { const h = hunter(++n, gait, own, 0.5 + (n % 5) * 0.13); if (h && kill(h.s, h.z, bone, back, push)) all.push(watch(h.s, h.z)) }
+    expect(all.length).toBeGreaterThan(320); const legs = all.filter(o => o.way >= Way.Drop && o.way <= Way.Fold); expect(legs.length).toBeGreaterThan(200)
     expect(Math.max(...legs.map(o => o.rise)), 'hips that rise').toBeLessThan(0.05)
     expect(at(all.map(o => o.skate), 0.5), 'feet that slide, median').toBeLessThan(0.15); expect(at(legs.map(o => o.skate), 0.9), 'feet that slide, 90 %').toBeLessThan(0.4)
     expect(at(all.map(o => o.slid), 0.9), 'chests that slide on').toBeLessThan(0.2); expect(Math.max(...all.map(o => o.lies)), 'the last one lies').toBeLessThan(1.5); expect(at(all.map(o => o.hips), 0.95), 'hips at the end').toBeLessThan(0.25); expect(Math.min(...all.map(o => o.under)), 'joints under the floor').toBeGreaterThan(-0.08); expect(all.every(o => o.rests), 'come to rest').toBe(true)
     expect(share(all, o => Math.abs(o.up) <= 0.5), 'on a side').toBeGreaterThan(0.15); expect(share(all, o => o.up > 0.5), 'on the back').toBeLessThan(0.6); for (const w of [Way.Drop, Way.Stumble, Way.Knees, Way.Spin, Way.Fold, Way.Thrown]) expect(all.some(o => o.way === w), `way ${w}`).toBe(true)
-  }, 60000)
+  }, 90000)
   it('are chosen by the place of the hit, and never the same three times in a row', () => {
     const rnd = mulberry(3), count = (c: Partial<Case>) => { const n = new Array(7).fill(0), before = [0, 0]; let twice = 0; for (let i = 0; i < 3000; i++) { const w = choose({ part: 'chest', going: 1, behind: false, last: false, ...c }, rnd(), before); if (w === before[0] && w === before[1]) twice++; before[1] = before[0]; before[0] = w; n[w]++ } expect(twice).toBe(0); expect(n[Way.Weight] + n[Way.Thrown]).toBe(0); return n.map(v => v / 3000) }
     const most = (n: number[]) => n.indexOf(Math.max(...n)); expect(most(count({ part: 'head' }))).toBe(Way.Drop); expect(most(count({ part: 'arm' }))).toBe(Way.Spin); expect(most(count({ part: 'belly' }))).toBe(Way.Fold); expect(most(count({ part: 'leg' }))).toBe(Way.Stumble)
