@@ -81,6 +81,9 @@ const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c
 const MOON = new THREE.Color(0xa9c6e6)
 /** Seconds that the picture stands still for the kill that makes a moment: a head shot, or one that is torn apart nearer than `near` metres. */
 export const BIG = { head: 0.1, torn: 0.09, near: 2.5 }
+/** The end of a run is slow while one falls and no longer, or one waits for the end screen. After `falls` seconds of the game the eye is nearly on the
+ *  floor (it takes 0.75, see src/player), and time comes back by `back` a second. */
+export const DIE = { to: 0.3, falls: 0.6, back: 1.4 }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -101,7 +104,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -242,7 +245,7 @@ export function createFx(ctx: Ctx): CoreFx {
     // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
     // The end of a tide has its own, which rules sends in the same step: `last`.
     on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e); focus.ask(e); beads(e) } })
-    on('run:over', () => { over = true })
+    on('run:over', () => { if (!over) fell = ctx.now; over = true })
     on('screen', e => { cut(); playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
     // to picture. It is gone with the card's memory, and it is ours to make again.
@@ -327,7 +330,7 @@ export function createFx(ctx: Ctx): CoreFx {
       // Slow motion belongs to real time, or it would slow itself down.
       if (playing) moments.frame(dt)
       if (!ctx.settings.cinematic) { moments.stop(); hold = 0; pull = fx.timeScale = 1 } else {
-        if (hold > 0) { hold -= dt; pull = slow } else pull = over ? Math.max(0.3, pull - dt * 2) : Math.min(1, pull + dt * 2.2)
+        if (hold > 0) { hold -= dt; pull = slow } else pull = over && ctx.now - fell < DIE.falls ? Math.max(DIE.to, pull - dt * 2) : Math.min(1, pull + dt * (over ? DIE.back : 2.2))
         fx.timeScale = Math.min(pull, moments.scale)
         if (began === killed.at && killed.big > 0) fx.hitStop(killed.big)
       }

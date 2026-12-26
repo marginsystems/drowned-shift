@@ -17,6 +17,7 @@ describe('what answers an event', () => {
     const m = new THREE.Matrix4()
     return {
       bus, fx, at, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      step() { ctx.now += STEP; fx.step(STEP) },
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -66,6 +67,15 @@ describe('what answers an event', () => {
     r.fx.takeStop(); r.fx.hitStop(0.04); expect(r.fx.takeStop()).toBe(0.04); expect(r.fx.shot).toBeNull()
     // Turned off in the middle of it, it ends with the next frame.
     r.settings.cinematic = true; r.fx.reset(); all[0]!(); for (let i = 0; i < 12; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBeLessThan(0.4); r.settings.cinematic = false; r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
+  })
+  it('is slow while the player falls at the end of a run, and does not keep them waiting after that', async () => {
+    const r = await room(), over = { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 }
+    // As main.ts does it: steps by the time scale, and the end screen after 2.6 s of the game.
+    const die = (cinematic: boolean, twice = false) => { r.settings.cinematic = cinematic; r.fx.reset(); r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.fx.frame(STEP, 1); r.bus.emit('run:over', over); const start = r.time(), scales: number[] = []; let left = 0
+      while (r.time() - start < 2.6 - 1e-6 && scales.length < 1200) { if (twice && scales.length === 90) r.bus.emit('run:over', over); left += r.fx.timeScale; while (left >= 1) { left--; r.step() } r.fx.frame(STEP, 1); scales.push(r.fx.timeScale) } return scales }
+    const s = die(true); expect(s.length * STEP).toBeGreaterThan(3.5); expect(s.length * STEP).toBeLessThan(4); expect(s.filter(v => v < 0.35).length * STEP).toBeGreaterThan(1); expect(s.at(-1)).toBe(1)
+    const low = s.indexOf(Math.min(...s)); s.forEach((v, i) => { if (i > low) expect(v).toBeGreaterThanOrEqual(s[i - 1]!); if (i) expect(Math.abs(v - s[i - 1]!)).toBeLessThan(0.04) })
+    expect(Math.abs(die(true, true).length - s.length), 'said twice').toBeLessThan(6); const off = die(false); expect(off.length * STEP).toBeCloseTo(2.6, 1); expect(Math.min(...off)).toBe(1)
   })
   it('slows down for a moment, stands still longer for the biggest kills only, and waits in the pause', async () => {
     const r = await room(), die = { id: 4, point: at(0, 1.6, -6), dir: at(0, 0, -1), weapon: 'lever', part: 'head', by: 'gun', gibbed: false } as const, moment = { kind: 'combo', at: die.point, id: 4, safe: false } as const
