@@ -93,13 +93,13 @@ describe('a heap', () => {
     const some = many(BEDS), more = many(BEDS + 6); expect(some.beds).toBe(BEDS); expect(more.beds).toBe(BEDS); expect(some.x).not.toEqual(many(1).x); expect(more.x).toEqual(some.x)
   }, 60000)
 
-  it('lies also a little above the trunk of another, but only on one that it remembers', () => {
-    const { a, b } = pair(5), x = b.fall.x.slice(), o = b.fall.o.slice(), all = 0.24 * b.size - HEAP.soft, bones = (...on: number[]) => a.gone.map((_, i) => on.includes(i) ? 0 : 1)
+  it('lies on the trunk of another as soon as their skins touch, and remembers that one', () => {
+    const { a, b } = pair(5), x = b.fall.x.slice(), o = b.fall.o.slice(), back = point(b, P.chest).sub(point(b, P.pelvis)).normalize(), all = 0.24 * b.size - HEAP.soft, bones = (...on: number[]) => a.gone.map((_, i) => on.includes(i) ? 0 : 1)
     const own: Lying = { id: b.id, downAt: b.downAt, fade: 0, size: b.size, gone: bones(B.pelvis, B.calfL), fall: b.fall } // its trunk and a shin, for its arms may hang lower
-    /** Of these there is only one bone: the same as in b, so much lower. */
-    const only = (n: number, bone: number, down: number): Lying[] => Array.from({ length: n }, () => ({ id: -bone, downAt: a.downAt - 1, fade: 0, size: b.size, gone: bones(bone), fall: Object.assign(Object.create(Object.getPrototypeOf(a.fall) as object), a.fall, { x: x.map((v, i) => i % 3 === 1 ? v - down : v) }) as Lying['fall'] }))
+    /** Of these there is only one bone: the same as in b, so far under it, square to its back. */
+    const only = (n: number, bone: number, down: number): Lying[] => Array.from({ length: n }, () => ({ id: -bone, downAt: a.downAt - 1, fade: 0, size: b.size, gone: bones(bone), fall: Object.assign(Object.create(Object.getPrototypeOf(a.fall) as object), a.fall, { x: x.map((v, i) => i % 3 === 1 ? v - down / Math.hypot(back.x, back.z) : v) }) as Lying['fall'] }))
     const lie = (list: Lying[]) => { const h = new Heap(); b.fall.x.set(x); b.fall.o.set(o); b.fall.borne = false; h.gather(own, list); h.press(b.fall, true, STEP); return { borne: b.fall.borne, beds: b.fall.beds, moved: b.fall.x.some((v, i) => v !== x[i]) } }
-    expect(lie(only(1, B.pelvis, all + 0.02)), 'a little above').toEqual({ borne: true, beds: 1, moved: false }); expect(lie(only(1, B.pelvis, all + 0.06)), 'too far').toEqual({ borne: false, beds: 0, moved: false }); expect(lie(only(1, B.pelvis, all - 0.02)), 'on it').toEqual({ borne: true, beds: 1, moved: true })
+    expect(lie(only(1, B.pelvis, all + HEAP.soft - 0.002)), 'they touch').toEqual({ borne: true, beds: 1, moved: false }); expect(lie(only(1, B.pelvis, all + HEAP.soft + 0.002)), 'there is air between them').toEqual({ borne: false, beds: 0, moved: false }); expect(lie(only(1, B.pelvis, all - 0.02)), 'on it').toEqual({ borne: true, beds: 1, moved: true })
     // What it lies on with its trunk it remembers before anything else, however much there is under its legs.
     const shins = only(BEDS, B.calfL, 0.05), below = only(1, B.pelvis, all + 0.02); expect(lie(shins)).toMatchObject({ borne: false, beds: BEDS }); expect(lie([...shins, ...below])).toMatchObject({ borne: true, beds: BEDS }); expect(b.fall.bed).toContain(below[0])
   }, 60000)
