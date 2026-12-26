@@ -311,6 +311,8 @@ export interface Lamp {
   dir: V3; cone: number
 }
 const WARM: V3 = [1, 0.66, 0.34], COLD: V3 = [0.42, 0.74, 1], MERCURY: V3 = [0.74, 0.98, 0.9], FIRE: V3 = [1, 0.4, 0.1]
+/** Where the fires of the boilers burn, in z. */
+export const FIRES = 13.45
 export const LAMPS: Lamp[] = [
   { id: 'packing-west', zone: 'packing', kind: 'pendant', at: [-15.9, 3.75, -6.2], color: WARM, power: 1750, dir: [0, -1, 0], cone: 2.3 },
   { id: 'packing-east', zone: 'packing', kind: 'pendant', at: [-6.1, 3.75, -6.2], color: WARM, power: 420, dir: [0, -1, 0], cone: 2.3 },
@@ -320,8 +322,8 @@ export const LAMPS: Lamp[] = [
   { id: 'cold-freezer', zone: 'cold', kind: 'wall', at: [-15.3, 2.7, 1.62], color: WARM, power: 230, dir: [0, -0.6, 0.8], cone: 2.7 },
   { id: 'cold-shutter', zone: 'cold', kind: 'wall', at: [-4.22, 2.7, 11.2], color: WARM, power: 230, dir: [-0.8, -0.6, 0], cone: 2.7 },
   { id: 'cold-north', zone: 'cold', kind: 'wall', at: [-7.4, 2.7, 1.62], color: COLD, power: 220, dir: [0, -0.6, 0.8], cone: 2.7 },
-  { id: 'boiler-fire-west', zone: 'boiler', kind: 'fire', at: [7.9, 0.95, 13.45], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
-  { id: 'boiler-fire-east', zone: 'boiler', kind: 'fire', at: [13.4, 0.95, 13.45], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-fire-west', zone: 'boiler', kind: 'fire', at: [7.9, 0.95, FIRES], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-fire-east', zone: 'boiler', kind: 'fire', at: [13.4, 0.95, FIRES], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
   { id: 'boiler-gantry', zone: 'boiler', kind: 'pendant', at: [10.6, 5.75, 9.1], color: WARM, power: 700, dir: [0, -1, 0], cone: 2.4 },
   { id: 'boiler-nook', zone: 'boiler', kind: 'wall', at: [-3.35, 2.9, 3.6], color: WARM, power: 330, dir: [0.8, -0.6, 0], cone: 2.7 },
   { id: 'boiler-shutter', zone: 'boiler', kind: 'wall', at: [-3.38, 2.75, 11.2], color: WARM, power: 240, dir: [0.8, -0.6, 0], cone: 2.7 },
@@ -333,6 +335,20 @@ export const LAMPS: Lamp[] = [
   { id: 'slipway-west', zone: 'slipway', kind: 'wall', at: [2.62, 3.1, -14.6], color: WARM, power: 210, dir: [0.8, -0.6, 0], cone: 2.7 },
   { id: 'slipway-red', zone: 'slipway', kind: 'red', at: [14.2, 4.4, -16.75], color: [1, 0.06, 0.03], power: 156, dir: [-0.4, -0.4, 0.8], cone: 3 },
   { id: 'slipway-outside', zone: 'slipway', kind: 'wall', at: [14.9, 4.75, -17.64], color: WARM, power: 420, dir: [0, -0.7, -0.7], cone: 2.8 }, // over the arm of the slip, for whoever comes home by sea
+]
+/** Where the pictures all round were taken that shiny things show (rooms.ts): three in each zone, one in the nook of the boiler house and one out at sea.
+ *  The order is that of the layers in the files. After a change here, or a new bake: node tools/world/rooms.mjs */
+export const VIEWS: V3[] = [
+  [-17, 1.6, -6.2], [-4.6, 1.6, -6.2], [-11, 1.6, -14.3], // packing
+  [-17.2, 1.5, 9.6], [-9.3, 1.5, 9.6], [-13.1, 1.5, 2.7], // cold
+  [3.9, 1.6, 14.4], [10.65, 1.6, 15.4], [20.2, 1.6, 8.6], // boiler
+  [5, 1.7, -10], [12.4, 1.7, -1.6], [20.4, 1.7, -8.6], // slipway
+  [-0.7, 1.6, 3.2], [-6, 2.2, -25], // the nook, the sea
+]
+/** The box a picture is set right to: x, y and z from, then to. Its lid is at the height of the lamps and not at the ceiling, because the lamps are what one sees in a table, and over them it is dark. */
+export const VIEW_BOXES: [V3, V3][] = [
+  [[-22, 0, -17], [2, 3.8, 1]], [[-22, 0, 1.4], [-4, 2.75, 17.4]], [[-3.6, 0, 5.2], [22.4, 5.8, 17.4]], [[2.4, 0, -17], [22.4, 5.9, 5]],
+  [[-3.6, 0, 1.4], [2, 2.95, 7.4]], [[-60, -1.2, -80], [60, 30, -17.4]],
 ]
 /** Ways for the camera at the start of a run, to be shown in this order: in from the sea, along the lit windows, and down to where the
  *  player's eyes are. The last one ends there, with the same look, so that nothing jumps when the player takes over. They are short: a

@@ -1,7 +1,7 @@
 """Packs the scans into the files the game loads: atlases of layers that the game cuts into array textures, and the sky.
 
 python textures.py SCANS OUT [--only surfaces|props|sky]
-SCANS holds one folder for each Poly Haven asset, as .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py makes them.
+SCANS holds one folder for each asset: from Poly Haven as .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py makes them, from ambientCG as fetch_ambient.py does.
 """
 
 import io
@@ -29,6 +29,14 @@ def atlas(images, size):
     for i, im in enumerate(images):
         out.paste(im, ((i % 4) * size, (i // 4) * size))
     return out
+
+
+def even(im, share):
+    """Without its large light and dark places, by which one sees that a tile repeats."""
+    a = np.asarray(im, float); n = a.shape[0]
+    f = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.rfftfreq(n)[None] ** 2
+    blur = np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * np.exp(-2 * (np.pi * 0.05 * n) ** 2 * f)[..., None], s=(n, n), axes=(0, 1))  # round the edges, as the tile does
+    return Image.fromarray(np.clip(a * (a.mean(axis=(0, 1)) / np.maximum(blur, 1)) ** share, 0, 255).astype("u1"))
 
 
 def save(images, size, path, quality):
@@ -71,12 +79,11 @@ def surfaces(scans, out, size=1024):
         c = load(d / "Diffuse.jpg", size)
         if "saturation" in s:
             c = ImageEnhance.Color(c).enhance(s["saturation"])
+        if "even" in s:
+            c = even(c, s["even"])
         color.append(c)
         normal.append(load(d / "nor_gl.jpg", size))
-        a = load(d / "arm.jpg", size)
-        if "metal" in s:
-            a = Image.merge("RGB", [*a.split()[:2], a.split()[2].point(lambda v, k=s["metal"]: round(v * k))])
-        arm.append(a)
+        arm.append(load(d / "arm.jpg", size))
         linear = (np.asarray(c, dtype=np.float64) / 255) ** 2.2
         mean[s["id"]] = [round(float(v), 4) for v in linear.mean(axis=(0, 1))]
     save(color, size, out / "surfaces-color.webp", 80)

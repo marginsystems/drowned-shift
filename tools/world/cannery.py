@@ -15,7 +15,7 @@ NIGHT = Mat("brick", (0.27, 0.27, 0.3), wet=1.0)  # the walls outside: black wit
 TILE_FLOOR = Mat("tile-floor", (1.35, 1.35, 1.3), wet=0.85)
 CONCRETE = Mat("concrete", (1.25, 1.3, 1.4), wet=0.55)
 YARD = Mat("concrete", (1.1, 1.15, 1.25), wet=0.8)
-INSULATED = Mat("cladding", (1.7, 1.72, 1.8), frost=0.75)
+INSULATED = Mat("enamel", (0.39, 0.4, 0.36), frost=0.7)
 RIME = Mat("stained", (1.0, 1.1, 1.2), frost=1.0)
 ICE_FLOOR = Mat("concrete", (0.95, 1.35, 1.75), wet=0.6, frost=0.5)
 STAINED = Mat("stained", (0.62, 0.62, 0.6))
@@ -25,8 +25,8 @@ ROOF = Mat("corrugated", (0.5, 0.52, 0.54))
 PLANKS = Mat("planks", (1.25, 1.2, 1.15), wet=0.6)
 WOOD = Mat("wood", (1.5, 1.35, 1.15))
 CRATE = Mat("wood", (1.9, 1.5, 1.05), scale=0.6)
-STEEL = Mat("zinc", (1.35, 1.4, 1.42), rough=1.0)
-TOP = STEEL.but(tint=(0.86, 0.9, 0.92))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
+STEEL = Mat("stained", (0.75, 0.82, 0.86), rough=0.45, scale=0.7)
+TOP = STEEL.but(tint=(0.45, 0.49, 0.52))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
 IRON = Mat("flaking", (0.8, 0.8, 0.85))
 DARK = Mat("flaking", (0.42, 0.42, 0.45))
 RUST = Mat("rust", (0.9, 0.9, 0.9))
@@ -45,7 +45,7 @@ ROPE = Mat("wood", (1.9, 1.7, 1.2), scale=0.3)
 NET = Mat("sacking", (0.24, 0.42, 0.42), scale=3.2, wet=0.5)
 CORK = Mat("rust", (1.6, 1.1, 0.9))
 SKIN = Mat("stained", (0.9, 1.0, 1.05), rough=0.42, scale=0.5, wet=0.4)
-ICE = Mat("stained", (0.85, 1.12, 1.3), rough=0.25, frost=0.35)
+ICE = Mat("ice", (0.85, 1.05, 1.15), rough=0.6, frost=0.2)
 
 
 def build(L):
@@ -334,7 +334,7 @@ def doors(b, L):
             p, q = hole[:2]
             big = "zZ" if axis == "x" else "xX"
             if d["id"] == "freezer-door":
-                x(p, q, 0.01, h, -0.08, 0.08, INSULATED.but(tint=(0.95, 1.05, 1.1), frost=0.35), faces=big, lit="map", density=WALL)
+                x(p, q, 0.01, h, -0.08, 0.08, INSULATED.but(tint=(0.37, 0.38, 0.35), frost=0.35), faces=big, lit="map", density=WALL)
                 x(p, q, 0.01, 0.4, -0.09, 0.09, TREAD, faces=big + "Y", step=0.6)
                 for y in (0.75, 1.9): x(p, q, y, y + 0.09, -0.1, 0.1, DARK, faces=big + "yY")
                 for n in (-0.12, 0.12):
@@ -587,7 +587,7 @@ def table(b, q):
     b.box(x0, x1, h - 0.05, h, z0, z1, TOP.but(wet=0.7), faces="xXzZY", lit="map", density=22)
     b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, TOP, faces="y", lit="map", density=8)
     for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, TOP, step=0.9)  # the lip
-    b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.76, 0.78, 0.8)), lit="map", density=9)
+    b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.4, 0.42, 0.44)), lit="map", density=9)
     for x in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1):
         for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, TOP, 8, step=0.3)
         b.beam((x, h - 0.09, z0 + 0.1), (x, h - 0.09, z1 - 0.1), 0.04, 0.06, DARK)
@@ -715,7 +715,7 @@ def cold(b, L):
                     with b.at(xx, 2.0, z, PI / 2 + rng.normal(0, 0.35)): a_fish(b, l, sway=True)
         # Cold comes out of these.
         for x, z in ((-13.1, 3.0), (-13.1, 15.9)):
-            b.box(x - 1.3, x + 1.3, 2.82, 3.36, z - 0.45, z + 0.45, INSULATED.but(tint=(0.8, 0.88, 0.9), frost=1.0), lit="map", density=THING)
+            b.box(x - 1.3, x + 1.3, 2.82, 3.36, z - 0.45, z + 0.45, INSULATED.but(tint=(0.3, 0.32, 0.29), frost=1.0), lit="map", density=THING)
             s = 1 if z < 9 else -1
             for k in (-0.65, 0.65):
                 b.disc((x + k, 3.09, z + s * 0.455), (0, 0, s), 0.21, Mat("flaking", 0.12), 18)
@@ -1073,7 +1073,7 @@ def winch(b, q, fall):
         n = 22  # turns of wire
         for i in range(n):
             x = x0 + 0.3 + i * (x1 - x0 - 0.8) / n
-            b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.76, 0.76, 0.76)), 14, axis="x")
+            b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.4, 0.4, 0.4)), 14, axis="x")
         # The big wheel and its pinion.
         b.turned([(0.02, x1 - 0.1), (0.42, x1 - 0.1), (0.42, x1 - 0.04), (0.02, x1 - 0.04)], RUST, 26, axis="x", smooth=False)
         for i in range(26):
@@ -1082,7 +1082,7 @@ def winch(b, q, fall):
         b.tube([(x0, 0, 0), (x1, 0, 0)], 0.045, STEEL, 10, caps=True)
     b.tube([(x0 + 0.03, 0.86, zc), (x0 - 0.02, 0.86, zc), (x0 - 0.02, 1.12, zc + 0.05), (x0 - 0.16, 1.12, zc + 0.05)], 0.018, STEEL, 8, step=None)
     pts = [(10.0, 0.42, zc - 0.2), (10.0, 0.06, -4.8)] + [(10.0, fall(z) + 0.05, z) for z in (-5.2, -9, -13, -17)]
-    b.tube(pts, 0.013, STEEL.but(tint=(0.76, 0.76, 0.76)), 6, step=1.5)
+    b.tube(pts, 0.013, STEEL.but(tint=(0.4, 0.4, 0.4)), 6, step=1.5)
 
 
 def boat(b, q):
@@ -1418,7 +1418,7 @@ def left(b, L):
         ice_boxes = props_of(L, "ice-boxes")[0]
         stack(b, ice_boxes, fish=True)
         # Insulation comes in sheets: a batten on every joint, and frost along it.
-        joint = STEEL.but(tint=(0.95, 1.02, 1.08), frost=0.8)
+        joint = STEEL.but(tint=(0.5, 0.56, 0.6), frost=0.8)
         for z in (1.4, 17.4):
             s = 1 if z < 9 else -1
             for x in np.arange(-20.2, -4.4, 1.8):
@@ -1490,9 +1490,9 @@ def left(b, L):
 def trough(b, q):
     """Where they washed: a trough of enamel under the pipes on the west wall, a tap for each."""
     x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]; long, deep = z1 - z0, h - 0.3
-    white = Mat("tiles", (0.95, 1.0, 0.98), rough=0.7, wet=0.7); old = white.but(tint=(0.78, 0.75, 0.62))
+    white = Mat("enamel", (0.42, 0.44, 0.42), scale=0.6, wet=0.7); old = white.but(tint=(0.34, 0.33, 0.26))
     b.box(x0, x1, deep, h, z0, z1, white, faces="XzZ", lit="map", density=THING)
-    b.rect((x0, deep + 0.03, z1 - 0.05), (x1 - x0 - 0.05, 0, 0), (0, 0, 0.1 - long), white.but(tint=(0.6, 0.55, 0.42), wet=1.0), density=THING)
+    b.rect((x0, deep + 0.03, z1 - 0.05), (x1 - x0 - 0.05, 0, 0), (0, 0, 0.1 - long), white.but(tint=(0.26, 0.24, 0.18), wet=1.0), density=THING)
     b.rect((x1 - 0.05, deep, z0), (0, 0, long), (0, h - deep, 0), old, density=THING); b.rect((x1 - 0.05, h, z1), (0.05, 0, 0), (0, 0, -long), white, lit="vertex", step=0.4)
     for z in (z0, z1 - 0.05): b.box(x0, x1 - 0.05, h - 0.001, h, z, z + 0.05, white, faces="Y", step=0.3)
     b.rect((x0, deep, z0 + 0.05), (x1 - x0 - 0.05, 0, 0), (0, h - deep, 0), old, lit="vertex", step=0.3); b.rect((x0, deep, z1 - 0.05), (0, h - deep, 0), (x1 - x0 - 0.05, 0, 0), old, lit="vertex", step=0.3)

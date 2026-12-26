@@ -8,6 +8,7 @@
 // things that move, their part of the probe light is swapped for the real thing, with an edge and a shadow. Lights without a shadow map
 // (a muzzle flash) are not ours and do what they always do.
 import * as THREE from 'three'
+import { ROOMS } from './rooms.ts'
 
 export const PROBES = /* glsl */`
 uniform highp sampler3D wProbeA, wProbeB;
@@ -29,6 +30,12 @@ Baked wProbe(vec3 p) {
 /** Irradiance on a face that looks along n. */
 vec3 wLight(vec3 mean, vec3 slope, vec3 n) { return mean * max(0.0, 1.0 + dot(slope, n)) * 3.14159265; }
 float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+`
+
+/** What shines, for the shader of a pixel. */
+const SHINES = /* glsl */`${ROOMS}
+/** The way a rough surface looks: less and less like a mirror, and more straight ahead. */
+vec3 wGlance(vec3 v, vec3 n, float rough) { return inverseTransformDirection(normalize(mix(reflect(-v, n), n, rough * rough)), viewMatrix); }
 `
 
 /** The chunk of three.js that adds up the live lights, with ours singled out. `own` is what happens with one of ours. */
@@ -69,10 +76,10 @@ vec4 wBakedA = vec4(wBaked.aSlope, wLum(wBaked.a)), wBakedB = vec4(wBaked.bSlope
 `,
   after: /* glsl */`
 irradiance = wIrr; iblIrradiance = vec3(0.0);
-#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-	radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * clamp(wLum(wIrr) * 1.5, 0.12, 1.5);
+#ifdef RE_IndirectSpecular
+	radiance += wShine(vWorldAt, wN * 0.12, wGlance(geometryViewDir, geometryNormal, material.roughness), material.roughness) * clamp(wLum(wIrr) * 3.0 + 0.3, 0.3, 1.2);
 	#ifdef USE_CLEARCOAT
-		clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ) * clamp(wLum(wIrr) * 1.5, 0.12, 1.5);
+		clearcoatRadiance += wShine(vWorldAt, wN * 0.12, wGlance(geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness), material.clearcoatRoughness) * clamp(wLum(wIrr) * 3.0 + 0.3, 0.3, 1.2);
 	#endif
 #endif
 `,
@@ -114,7 +121,7 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
 		w = instanceMatrix * w;
 	#endif
 	vWorldAt = (modelMatrix * w).xyz; }`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES + SHINES)
       .replace('#include <lights_fragment_begin>', MOVING.before + lights()).replace('#include <lights_fragment_maps>', MOVING.after)
   }
   m.customProgramCacheKey = () => key + (there() ? ':cannery' : '')
@@ -157,9 +164,8 @@ uniform float wTime, wGust;
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }
     let t = swap('#include <common>', `#include <common>
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
-uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp; uniform vec3 wBoxLow, wBoxHigh, wEye;
-${PROBES}
-uniform sampler2D wGrain; uniform float wScans;
+uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp;
+${PROBES}${SHINES}uniform sampler2D wGrain; uniform float wScans;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
@@ -168,37 +174,36 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	vec3 wFace = normalize(vFace);
 	float wUp = smoothstep(0.7, 0.95, wFace.y), wWall = 1.0 - smoothstep(0.2, 0.5, abs(wFace.y));
 	vec2 wAt = wWall > 0.5 ? vec2(vWorldAt.x + vWorldAt.z, vWorldAt.y) : vWorldAt.xz;
-	float wBroad = wNoise(wAt * 0.55 + wLayer * 7.0), wFine = wNoise(wAt * 2.3 + 3.0);
+	vec2 wSpot = dot(fwidth(vFace), vec3(1.0)) > 1e-4 ? vWorldAt.xz + vWorldAt.y * vec2(0.9, -1.1) : wAt; // round a boiler there is no line where the side ends and the top begins
+	float wBroad = wNoise(wSpot * 0.55 + wLayer * 7.0), wFine = wNoise(wSpot * 2.3 + 3.0);
 	${high() ? /* glsl */`{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
 		vec2 du = dFdx(vSurf), dv = dFdy(vSurf);
-		if (wKind == 8.0 || wKind == 9.0 || wKind == 5.0 || wKind == 15.0 || wKind == 16.0 || wKind == 17.0 || wKind == 19.0) {
-			float lot = wNoise(wAt * 1.3 + 17.0) * 7.0, one = floor(lot);
+		if (wKind == 5.0 || wKind == 8.0 || wKind == 9.0 || wKind == 15.0 || wKind == 16.0) {
+			float lot = wNoise(wSpot * 1.3 + 17.0) * 7.0, one = floor(lot);
 			vec2 a = fract(sin(vec2(one * 12.99, one * 78.23) + 1.0) * 437.58), b = fract(sin(vec2((one + 1.0) * 12.99, (one + 1.0) * 78.23) + 1.0) * 437.58);
 			vec4 ca = textureGrad(wColor, vec3(vSurf + a, wLayer), du, dv), cb = textureGrad(wColor, vec3(vSurf + b, wLayer), du, dv);
 			float k = smoothstep(0.3, 0.7, lot - one + 0.8 * (ca.g - cb.g));
 			wTexel = mix(ca, cb, k); wForm = mix(textureGrad(wShape, vec3(vSurf + a, wLayer), du, dv), textureGrad(wShape, vec3(vSurf + b, wLayer), du, dv), k);
 		} }` : ''}
-	vec3 wCoat = vTint.rgb * 2.0; float wDull = 0.0, wRubbed = 0.0;
-	if (wKind == 17.0) wCoat = mix(wCoat, vec3(0.34), max(wForm.a, smoothstep(0.1, 0.28, wTexel.r - wTexel.b))); // where the enamel is off there is steel, or rust
+	vec3 wCoat = vTint.rgb * 2.0; float wDull = 0.0, wBare = 0.0;
+	if (wKind == 16.0) { wBare = max(wForm.a, smoothstep(0.1, 0.28, wTexel.r - wTexel.b)); wCoat = mix(wCoat, vec3(0.34), wBare); } // where the enamel is off there is steel, or rust
 	diffuseColor.rgb = wTexel.rgb * wCoat * mix(0.72, 1.2, wBroad);
-	if (wWall > 0.0 && (wKind == 17.0 || wKind == 9.0 || wKind == 19.0)) { // Rust runs down from each seam: every plate is as high as a sheet was wide.
-		float sheet = vWorldAt.y / 1.05, up = fract(sheet), own = wNoise(vec2(wAt.x * 13.0, floor(sheet) * 9.0 + 5.0)) * 0.7 + wNoise(vec2(wAt.x * 41.0, floor(sheet) * 9.0 + 25.0)) * 0.3;
-		float runs = smoothstep(0.42, 0.75, own) * smoothstep(1.0 - 1.3 * own, 1.0, up) * wWall * (wKind == 19.0 ? 0.4 : 0.8);
-		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.043, 0.016) * (0.5 + wFine), runs); wDull = runs;
+	if (wWall > 0.0 && (wKind == 16.0 || wKind == 9.0)) { // Rust runs down from each seam: every plate is as high as a sheet was wide.
+		float sheet = vWorldAt.y / 1.05, up = fract(sheet), row = floor(sheet) * 9.0, own = wNoise(vWorldAt.xz * 23.0 + row + 5.0) * 0.6 + wNoise(vWorldAt.xz * 61.0 + row + 25.0) * 0.4;
+		float runs = smoothstep(0.5, 0.78, own) * smoothstep(1.0 - 1.5 * own * wFine, 1.0, up) * wWall * smoothstep(0.3, 0.6, wBroad);
+		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.043, 0.016) * (0.5 + wFine), runs * 0.85); wDull = runs;
 	}
-	if (wKind == 16.0 && wUp > 0.0) { // The tables: thirty years of knives, and what was cut on them has dried in.
-		for (float i = 0.0; i < 3.0; i++) {
-			float t = i * 1.1 + 0.35 + (wNoise(wAt * 0.8 + i * 9.0) - 0.5) * 0.5; vec2 q = vec2(dot(wAt, vec2(cos(t), sin(t))), dot(wAt, vec2(-sin(t), cos(t))));
-			wRubbed = max(wRubbed, smoothstep(0.8, 0.92, wNoise(vec2(q.x * 150.0, q.y * 3.0 + i * 13.0))) * smoothstep(0.4, 0.7, wNoise(wAt * 1.9 + i * 21.0)));
-		}
-		float dried = smoothstep(0.5, 0.72, wBroad * 0.45 + wFine * 0.35 + wNoise(wAt * 9.0) * 0.25);
-		wDull = max(wDull, dried * 0.85 * wUp); wRubbed *= wUp * (1.0 - 0.7 * dried);
-		diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.36, 0.25), wDull) * (1.0 + 0.6 * wRubbed);
+	if (wKind == 11.0) { // Tread plate: rust in the hollows, bare where the boots go.
+		float eaten = smoothstep(0.42, 0.7, wBroad * 0.55 + wFine * 0.3 + wNoise(wAt * 11.0) * 0.25 - 0.9 * (wLum(wTexel.rgb) - 0.03));
+		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.036, 0.015) * (0.6 + 0.8 * wFine), eaten * 0.8); wDull = eaten;
 	}
-	// Dirt climbs up from the floor and runs down from above.
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
 	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), wDirt);
+	// The tables, trays and legs of the packing hall are steel (STEEL in cannery.py, told by how smooth it is): bright where they were wiped, with fine scratches, dull where the filth sits.
+	float wSteel = wLayer == 5.0 && abs(vTint.a * 2.0 - 0.45) < 0.012 && vData.z == 0.0 ? 1.0 : 0.0, wScratch = wNoise(vec2(vSurf.x * 9.0 + vSurf.y * 260.0, vSurf.x * 3.0));
+	wSteel *= smoothstep(0.02, 0.12, wLum(wTexel.rgb) - 0.06 * wFine) * (1.0 - 0.7 * smoothstep(0.55, 0.8, wBroad)) * (1.0 - wDirt);
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.45, 0.45) * mix(0.8, 1.1, wScratch), wSteel);
 	// In 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out.
 	vec2 wIn = step(vec2(-22.2, -17.2), vWorldAt.xz) * step(vWorldAt.xz, vec2(22.6, 17.6));
 	float wSea = wWall * wIn.x * wIn.y * step(vLa.a, 0.5) * step(0.995, max(abs(wFace.x), abs(wFace.z))) * step(dot(fwidth(vFace), vec3(1.0)), 1e-4); // the last: flat, and not a strip of a round tank
@@ -236,13 +241,17 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.7, 0.76) * (0.55 + 0.6 * needles), wIce * 0.8);
 	}
 `, t)
-    t = swap('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0); roughnessFactor = mix(mix(roughnessFactor, 0.8, wDull), 0.25, 0.5 * wRubbed); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));', t)
-    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = wForm.a * 0.55 * (1.0 - wIce) * (1.0 - wDirt) * (1.0 - wDull);', t)
+    t = swap('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0), 0.8, wDull);
+	// Glaze and paint: smooth where hands and water have been, dull where it is dirty, and gone where the rust came through.
+	float wGloss = (wLayer == 9.0 ? 1.0 - smoothstep(0.02, 0.12, wTexel.r - wTexel.g) : wLayer == 0.0 ? smoothstep(0.16, 0.34, wTexel.g) : wKind == 16.0 ? 0.8 * (1.0 - wBare) : 0.0) * (1.0 - max(max(wDirt, wIce), wDull));
+	roughnessFactor = mix(roughnessFactor, 0.16 + 0.14 * wScratch + 0.2 * wFine * wBroad, wSteel);
+	roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.16, 0.4, smoothstep(0.3, 0.75, wBroad * 0.6 + wFine * 0.4))), wGloss); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.34), wWet * 0.85); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));`, t)
+    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = max(wForm.a * 0.55, 0.85 * wSteel) * (1.0 - wIce) * (1.0 - wDirt) * (1.0 - wDull);', t)
     t = swap('#include <normal_fragment_maps>', /* glsl */`
 	vec3 wFlat = normal;
 	{ vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition); vec2 du1 = dFdx(vSurf), du2 = dFdy(vSurf);
 	vec3 a = cross(dp2, normal), b = cross(normal, dp1), T = a * du1.x + b * du2.x, B = a * du1.y + b * du2.y;
-	float k = max(dot(T, T), dot(B, B)); vec2 n = (wForm.rg * 2.0 - 1.0) * (1.0 - 0.92 * wPool) * (1.0 - 0.5 * wIce);
+	float k = max(dot(T, T), dot(B, B)); vec2 n = (wForm.rg * 2.0 - 1.0) * (1.0 - 0.92 * wPool) * (1.0 - 0.5 * wIce) * (1.0 - 0.85 * wSteel);
 	if (k > 0.0) { k = inversesqrt(k); normal = normalize(T * k * n.x * faceDirection + B * k * n.y * faceDirection + normal * sqrt(max(0.05, 1.0 - dot(n, n)))); } }
 	${high() ? /* glsl */`if (wPool > 0.0) { // The roof leaks. Under one place in four a drop falls now and then, and its ring runs out over the water.
 		vec2 cell = floor(vWorldAt.xz / 1.4); vec4 own = texture(wGrain, (cell * 8.0 + 0.5) / 512.0); float beat = wTime * 0.4 + own.x * 9.0, age = fract(beat);
@@ -274,18 +283,17 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`), t)
     t = swap('#include <lights_fragment_maps>', /* glsl */`
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
-	#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-	if (material.roughness < 0.72) { // The room in the reflection stands where the room stands.
-		vec3 r = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, material.roughness * material.roughness)), viewMatrix);
-		vec3 far = max((wBoxHigh - vWorldAt) / r, (wBoxLow - vWorldAt) / r);
-		vec3 hit = vWorldAt + r * max(0.0, min(min(far.x, far.y), far.z)) - wEye;
-		vec3 shine = textureCubeUV(envMap, normalize(hit), material.roughness).rgb * envMapIntensity * mix(clamp(wLum(irradiance) * 1.2 + 0.15, 0.0, 1.0), 1.0, max(wPool * 0.6, wFilm * 0.7));
+	#ifdef RE_IndirectSpecular
+	if (material.roughness < 0.72) {
+		vec3 shine = wShine(vWorldAt, wFace * 0.2, wGlance(geometryViewDir, geometryNormal, material.roughness), material.roughness) * wTexel.a * mix(clamp(wLum(irradiance) * 3.0 + 0.45, 0.0, 1.0), 1.0, max(wPool * 0.6, wFilm * 0.7)); // in a dark corner less of the room is to be seen
+		shine *= 1.0 + 3.5 * wGloss; // only the room, not the lights that are live: a shot must not flash more for it
 		// A thin film mirrors the open fires, and they are many times brighter than the wall under it: it looked like brass, with no brick behind it. The threads keep their shine.
 		shine /= 1.0 + wFilm * mix(9.0, 0.8, smoothstep(0.1, 0.5, wRun)) * wLum(shine);
 		${high() ? /* glsl */`float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
 		if (low > 0.0) { // The floor shows what stands on it: sharp where water stands, soft where it is only damp.
 			vec4 at = wMirrorAt * vec4(vWorldAt, 1.0); vec2 bent = (wN.xz - wFace.xz) * vec2(0.12, 0.2) / (1.0 + 0.3 * at.w);
 			shine = mix(shine, textureLod(wMirror, at.xy / at.w + bent, material.roughness * 9.0).rgb, low); }` : ''}
+		shine *= 1.0 + 1.6 * wWet * wUp * (1.0 - wPool); // a film of water on all of the floor, too thin to be a puddle
 		radiance += shine;
 	}
 	#endif
