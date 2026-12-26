@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { STEP, type ZombieHit } from '../../src/contract.ts'
 import { B, BONES, place, Pose, rotate, sample, solve, type Body } from '../../src/zombies/motion.ts'
+import { P } from '../../src/zombies/points.ts'
+import type { Drowned } from '../../src/zombies/sim.ts'
 import { readSwings, Swings, SWINGS } from '../../src/zombies/swing.ts'
 import { files, stage } from './stage.ts'
 
@@ -93,6 +96,27 @@ const h = body.swings[behind], r = root(s, at, body, behind), d = points(s, body
     }
     expect(seen).toBeGreaterThan(150)
   })
+  it('on those that lie everything lies on them, or falls off, and does not stand in the air', () => {
+    // From joint to joint, how thick: what a strand can lie on.
+    const flesh: [number, number, number][] = [[P.pelvis, P.chest, 0.12], [P.armL, P.armR, 0.09], [P.thighL, P.thighR, 0.1], [P.neck, P.top, 0.085], [P.armL, P.foreL, 0.055], [P.foreL, P.handL, 0.045], [P.armR, P.foreR, 0.055], [P.foreR, P.handR, 0.045], [P.thighL, P.calfL, 0.08], [P.calfL, P.footL, 0.055], [P.thighR, P.calfR, 0.08], [P.calfR, P.footR, 0.055]]
+    let seen = 0, stiff = 0, slept = 0, rested = 0, late = 0; const l = new THREE.Line3(), c = new THREE.Vector3(), end = new THREE.Vector3()
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = stage({ seed, boards: 0 }), since = new Map<number, number>(), done = new Set<number>(); let n = 0; s.run(20, () => {
+        const p = s.player.position, all = s.sim.list as Drowned[]; n++; if (n % 45 === 1) s.spawn('w1', 'run', 100)
+        if (n % 20 === 0) for (const z of all) if (z.alive && Math.hypot(z.wp[0] - p.x, z.wp[2] - p.z) < 2.6) { const dir = new THREE.Vector3(z.wp[0] - p.x, 0, z.wp[2] - p.z).normalize(); s.sim.damage({ id: z.id, part: 'torso', point: new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11]), normal: dir.clone().negate(), distance: 1 } as ZombieHit, 5000, { dir, push: 2.4, weapon: 'x', by: 'gun' }); break }
+        for (const z of all) if (!z.alive && z.fade === 0 && !done.has(z.id)) {
+          if (!z.fall.asleep) { since.delete(z.id); continue } if (!since.has(z.id)) { since.set(z.id, s.ctx.now); slept++ } if (!z.swings.rests) continue
+          done.add(z.id); rested++; if (s.ctx.now - since.get(z.id)! > 2.5) late++; const body = rig.bodies[z.body]; body.swings.forEach((h, k) => {
+            const d = points(z.swings, body, k), r = root(z.swings, z, body, k, z.size), floor = z.fall.floor[0]; end.set(r[0] + d[0] * h.long * z.size, r[1] + d[1] * h.long * z.size, r[2] + d[2] * h.long * z.size); let gap = end.y - floor
+            if (r[1] > floor + 0.02) expect(gap, `${body.name} ${h.name} under the floor`).toBeGreaterThan(-0.01)
+            for (const o of all) if (!o.alive && o.fade < 0.3) for (const [a, b, w] of flesh) { l.start.fromArray(o.fall.x, a * 3); l.end.fromArray(o.fall.x, b * 3); gap = Math.min(gap, l.closestPointToPoint(end, true, c).distanceTo(end) - w * o.size) }
+            seen++; if (gap > 0.08 && d[1] > -0.7) stiff++
+          })
+        }
+      })
+    }
+    expect(seen).toBeGreaterThan(300); expect(stiff / seen, `${stiff} of ${seen} stand in the air`).toBeLessThan(0.02); expect(rested / slept, 'come to rest while they lie').toBeGreaterThan(0.7); expect(late / rested).toBeLessThan(0.15)
+  }, 90000)
   it('whatever is done to the body, nothing breaks off, turns over or goes through the floor', () => {
     for (const body of rig.bodies) {
       const s = new Swings(), clip = clips.get('run') ?? [...clips.values()][0], p = new Pose(), wq = new Float32Array(BONES * 4), wp = new Float32Array(BONES * 3), layer = new Float32Array(69); let x = 0, y = 0, yaw = 0, worst = 0, under = 0, off = 0
