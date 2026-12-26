@@ -74,11 +74,11 @@ def read(path, by='material'):
     def data(i):
         a = g['accessors'][i]
         v = g['bufferViews'][a['bufferView']]
-        kind, wide = {5126: ('<f4', 4), 5125: ('<u4', 4), 5123: ('<u2', 2), 5121: ('u1', 1)}[a['componentType']], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        kind, wide = {5126: ('<f4', 4), 5125: ('<u4', 4), 5123: ('<u2', 2), 5122: ('<i2', 2), 5121: ('u1', 1), 5120: ('i1', 1)}[a['componentType']], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
         at, step = v.get('byteOffset', 0) + a.get('byteOffset', 0), v.get('byteStride') or kind[1] * wide
         rows = np.lib.stride_tricks.as_strided(np.frombuffer(raw, 'u1', offset=at), (a['count'], kind[1] * wide), (step, 1)) if a['count'] else np.zeros((0, 1), 'u1')
         got = np.ascontiguousarray(rows).view(kind[0]).reshape(a['count'], wide)
-        return got / np.iinfo(got.dtype).max if a.get('normalized') else got
+        return np.maximum(got / np.iinfo(got.dtype).max, -1) if a.get('normalized') else got
     out = {}
 
     def walk(i, m):
