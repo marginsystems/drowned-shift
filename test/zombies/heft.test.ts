@@ -57,6 +57,6 @@ describe('a hand', () => {
         }
       })
     }
-    expect(steps).toBeGreaterThan(50000); expect(most, 'the hardest').toBeLessThan(9.5) /* a grab for the sill */; expect(hard / steps, 'over 3.5 m/s in one step').toBeLessThan(0.0006); expect(near).toBeGreaterThan(10000); expect(through, 'hands or fingers through the wall').toBe(0)
+    expect(steps).toBeGreaterThan(50000); expect(most, 'the hardest').toBeLessThan(9.5) /* a grab for the sill, 1 of 100 */; expect(hard / steps, 'over 3.5 m/s in one step').toBeLessThan(0.0006); expect(near).toBeGreaterThan(10000); expect(through, 'hands or fingers through the wall').toBe(0)
   }, 90000)
 })
