@@ -175,13 +175,13 @@ function links(x: Float32Array, build: Build, size: number, pinned: boolean) {
 /** Knees bend forward, elbows back, and a thigh does not go far behind the hips. */
 function bends(x: Float32Array) {
   frame(x, P.thighL, P.thighR, -1, P.chest, q1); let fx = f0[6], fy = f0[7], fz = f0[8]
-  for (const t of [P.thighL, P.thighR]) {
-    const a = t * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz
+  for (let i = 0; i < 2; i++) {
+    const a = THIGHS[i] * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz
     if (d < 0.015) { d = (0.015 - d) * 0.3; x[k] += fx * d; x[k + 1] += fy * d; x[k + 2] += fz * d; x[a] -= fx * d * 0.4; x[a + 1] -= fy * d * 0.4; x[a + 2] -= fz * d * 0.4; x[e] -= fx * d; x[e + 1] -= fy * d; x[e + 2] -= fz * d }
     d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = (-0.2 - d) * 0.25; x[k] += fx * d; x[k + 1] += fy * d; x[k + 2] += fz * d; x[0] -= fx * d * 0.3; x[1] -= fy * d * 0.3; x[2] -= fz * d * 0.3 }
   }
   frame(x, P.armL, P.armR, P.chest, P.neck, q1); fx = f0[6]; fy = f0[7]; fz = f0[8]
-  for (const t of [P.armL, P.armR]) { const a = t * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz; if (d > 0) { d *= 0.12; x[k] -= fx * d; x[k + 1] -= fy * d; x[k + 2] -= fz * d; x[e] += fx * d; x[e + 1] += fy * d; x[e + 2] += fz * d } }
+  for (let i = 0; i < 2; i++) { const a = ARMS[i] * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz; if (d > 0) { d *= 0.12; x[k] -= fx * d; x[k + 1] -= fy * d; x[k + 2] -= fz * d; x[e] += fx * d; x[e + 1] += fy * d; x[e + 2] += fz * d } }
 }
 /** How far the ribs turn against the hips. A fall may begin with more, for a blow swings wider than a dead one lies: `back` is how fast that goes, in radians a
  *  second. share: how much of what is over the limit is taken back each time. arch: how far the ribs bend over backwards. */
@@ -202,17 +202,17 @@ export function wrung(x: Float32Array): number {
 function waist(x: Float32Array, most: number) {
   const by = wrung(x), l = P.thighL * 3, r = P.thighR * 3; arch(x); const over = Math.abs(by) - most; if (!(over > 0)) return
   const t = Math.sign(by) * Math.min(0.25, over * WAIST.share)
-  for (const i of [P.armL, P.armR]) spin(x, i * 3, 3, 3, -t * 0.55)
+  spin(x, P.armL * 3, 3, 3, -t * 0.55); spin(x, P.armR * 3, 3, 3, -t * 0.55)
   const half = t * 0.45, cx = (x[l] + x[r]) / 2, cy = (x[l + 1] + x[r + 1]) / 2, cz = (x[l + 2] + x[r + 2]) / 2; mid[0] = cx; mid[1] = cy; mid[2] = cz
   spin(x, l, 0, -1, half); spin(x, r, 0, -1, half); spin(x, 0, 0, -1, half)
 }
-const mid = new Float32Array(3)
+const mid = new Float32Array(3), TOP = [P.neck, P.armL, P.armR], THIGHS = [P.thighL, P.thighR], ARMS = [P.armL, P.armR]
 /** The back bends forward, and not far back: what is over that brings neck and shoulders forward and takes the chest back. The lengths between them bring the hips along. */
 function arch(x: Float32Array) {
   const l = P.thighL * 3, r = P.thighR * 3, sx = x[l] - x[r], sy = x[l + 1] - x[r + 1], sz = x[l + 2] - x[r + 2]; let fx = sy * back[2] - sz * back[1], fy = sz * back[0] - sx * back[2], fz = sx * back[1] - sy * back[0]; const n = 1 / (long(fx, fy, fz) || 1); fx *= n; fy *= n; fz *= n // to the front of the hips
   const over = -Math.atan2(back[3] * fx + back[4] * fy + back[5] * fz, back[3] * back[0] + back[4] * back[1] + back[5] * back[2]) - WAIST.arch; if (!(over > 0)) return
   const d = Math.min(0.25, over * WAIST.share) * 0.12
-  for (const i of [P.neck, P.armL, P.armR]) { x[i * 3] += fx * d; x[i * 3 + 1] += fy * d; x[i * 3 + 2] += fz * d }
+  for (let k = 0; k < 3; k++) { const i = TOP[k] * 3; x[i] += fx * d; x[i + 1] += fy * d; x[i + 2] += fz * d }
   x[3] -= fx * d; x[4] -= fy * d; x[5] -= fz * d
 }
 /** The point at i goes round the line through c (or the middle of the hips, for -1) along back[u]. */
