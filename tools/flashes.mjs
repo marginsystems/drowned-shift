@@ -4,7 +4,7 @@
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
 //   node tools/flashes.mjs [--only storm,power,stutter,blast,last,opening,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
-// with the view, or on the gun in the hand, count too. --light holds the view still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
+// with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
 // Saturated red counts on its own, as WCAG 2.0 and 2.1 say: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least
 // four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
@@ -73,6 +73,7 @@ async function look(page, place, at) {
     const s = __shift, c = s.ctx, moon = c.scene.getObjectByName('lamps').children.find(l => l.isDirectionalLight), spots = c.scene.getObjectByName('lamps').children.filter(l => l.isSpotLight)
     s.hold(); c.rules.step = () => {}; window.counter = (0, eval)('(' + counter + ')')
     const hide = () => { if (light) c.scene.getObjectByName('gun in hand').traverse(o => o.layers.set(9)) }
+    if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} }) // or through the sights every edge moves as the view goes in and out
     const stand = () => {
       s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
