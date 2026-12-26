@@ -109,7 +109,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   let burst = 0, shotAt = -9, owed = 0, owedBy = ''
   /** The trigger is let go, or another gun speaks: now the room answers in full to the last shot, and the action comes to rest. */
   function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
-  on('weapon:dry', (e, m) => { m.play(`dry.${gun(e.weapon)}`) })
+  on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
   /** What the ear can tell a floor by. Outside the walls everything is wet. */
   const floorOf = (surface: Surface | undefined, at: THREE.Vector3) => surface === 'water' || crowd!.wet(at) ? 'water' : surface === 'metal' ? 'grate' : surface === 'wood' ? 'wood' : 'stone'
   const hands = new Hands(ctx, floorOf, there); on('weapon:reload', (e, m) => hands.stage(m, gun(e.weapon), e.stage)); on('weapon:handle', (e, m) => hands.handle(m, gun(e.weapon), e.what))
@@ -215,7 +215,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   }
   return {
     get mixer() { return mix }, get crowd() { return crowd }, get air() { return air }, bank,
-    async init() { if (page && !options.card) bank.start(undefined, ctx.assets.binary('sound/guns.bin')); air?.look() },
+    async init() { if (page && !options.card) bank.start(); air?.look() },
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)

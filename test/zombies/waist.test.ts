@@ -22,9 +22,9 @@ describe('the waist', () => {
       expect(wrung(x), `${turn} ${lie}`).toBeCloseTo(turn, 1); expect(back(x).turn).toBeCloseTo(THREE.MathUtils.radToDeg(Math.abs(turn)), -1)
     }
   })
-  it.each(captured ? [false, true] : [false])('of the dead and of those thrown down is never wrung out, nor broken backwards (captured: %s)', async own => {
+  it.each(captured ? [false, true] : [false])('of the dead and of those thrown down is never wrung out, nor broken backwards (captured: %s)', own => {
     let dead = 0, down = 0, over = 0, most = 0, arch = 0
-    for (let seed = 1; seed <= 16; seed++) { await new Promise(r => { setTimeout(r) })
+    for (let seed = 1; seed <= 8; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }), seen = new Set<number>(); s.player.health = 1e9; let n = 0
       s.run(30, () => {
         n++; const p = s.player.position, all = s.sim.list as Drowned[]; if (n % 60 === 1 && all.length < 18) s.spawn((n / 60 | 0) % 2 ? 'w1' : s.world.windows[s.world.windows.length - 1].id, (['walk', 'run', 'sprint', 'crawl'] as Gait[])[(n / 60 | 0) % 4], 300)

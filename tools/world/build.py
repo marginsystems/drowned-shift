@@ -193,7 +193,7 @@ def settings(samples):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     c = s.cycles
-    c.device, c.samples, c.max_bounces, c.diffuse_bounces, c.transparent_max_bounces = "CPU", samples, 6, 6, 32
+    c.device, c.samples, c.max_bounces, c.diffuse_bounces = "CPU", samples, 6, 6
     c.use_adaptive_sampling = False
     c.sample_clamp_indirect = 4
     s.render.bake.margin = 2; s.render.bake.margin_type = "EXTEND"; s.render.bake.use_clear = True
@@ -201,10 +201,6 @@ def settings(samples):
 
 # How high each locker of a row is, from its own left to its right, and the size of one: ROW and BOX of src/stations.
 LOCKERS = dict(ironbelly=(1.82, 1.82, 1.82), quickhands=(0.98, 1.82, 0.98), sealegs=(1.82, 1.82, 0), secondwind=(1.42, 1.82, 1.42))
-
-# What `place` in src/stations/crane.ts finds out about the room of each crane: how far the rail goes to the left and to the right of the place, how high it hangs,
-# where its hangers end, and how deep and how high the casing is that the hoist drives into at the left end. 0 deep: a wall is right behind it.
-CRANES = {"crane-dock": (-5.5, 5.5, 3.35, 5.75, 1.3, 2.39), "crane-boiler": (-5.5, 4.8, 3.35, 5.75, 1.4, 1.02), "crane-cold": (-1.7, 5.5, 3.1, 3.4, 0, 2.39)}
 
 
 def wall_behind(L, p, x, y=1.0, reach=1.0):
@@ -222,58 +218,25 @@ def wall_behind(L, p, x, y=1.0, reach=1.0):
 
 
 def guests(L):
-    """The lockers with the tins and what stays of the crane in each of its three places belong to src/stations, and the game draws them. Here they only stand in the light,
-    so that the floor and the wall are dark where they stand. The light maps see them, the probes do not: those light the lockers themselves, and one inside a locker would make it black."""
-    at, faces, hangs = [], [], []  # hangs: the faces of what is overhead
-    def put(p, start):  # from the space of a place, where +z is to the one who stands before it, into the world
-        way = (round(-np.sin(p["yaw"])), round(-np.cos(p["yaw"])))  # where it faces, and its own right is (way z, -way x)
-        at[start:] = [(p["at"][0] + x * way[1] + z * way[0], p["at"][1] + y, p["at"][2] - x * way[0] + z * way[1]) for x, y, z in at[start:]]
+    """The lockers with the tins belong to src/stations, and the game draws them. Here they only stand in the light, so that the floor and the wall are dark
+    where they stand. The light maps see them, the probes do not: those light the lockers themselves, and one inside a locker would make it black."""
+    at, faces = [], []
     def box(x0, x1, y0, y1, z0, z1):
         faces.extend([tuple(len(at) + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))])
         at.extend((x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1))
     for p in L["PERKS"]:
-        start = len(at)
+        way = (round(-np.sin(p["yaw"])), round(-np.cos(p["yaw"]))); start = len(at)  # where it faces, and its own right is (way z, -way x)
         back = max(wall_behind(L, p, 0), wall_behind(L, p, 0.5)); say(p["id"], "wall at", round(float(back), 4))
         for i, h in zip((-1, 0, 1), LOCKERS[p["perk"]]):
             if not h: continue
             box(i * 0.36 - 0.175, i * 0.36 + 0.175, 0.125, 0.12 + h, back + 0.005, back + 0.455)
             for x in (-0.13, 0.13):
                 for z in (back + 0.05, back + 0.41): box(i * 0.36 + x - 0.02, i * 0.36 + x + 0.02, 0, 0.125, z - 0.02, z + 0.02)
-        put(p, start)
-    for p in L["CRATES"]:
-        start = len(at); left, right, rail, ceiling, deep, tall = CRANES[p["id"]]; top = rail + 0.225; first = len(faces)
-        for y in (0, 0.16): box(left - deep, right, rail + y - 0.007, rail + y + 0.007, -0.06, 0.06)  # the joist
-        box(left - deep, right, rail, rail + 0.16, -0.005, 0.005)
-        for x in np.arange(left + 0.5, right, 1.6): box(x - 0.025, x + 0.025, rail + 0.16, ceiling, -0.025, 0.025)
-        for x, way, far, h, low in ((left, 1, deep, tall, 2.3), (right, -1, 0, 1.02, 0.93)):  # a curtain of rubber at each end, its frame, and the dark behind it
-            for z in (-0.45, 0.45): box(*sorted((x, x + way * 0.1)), top - h, top, z - 0.03, z + 0.03)
-            box(*sorted((x, x + way * 0.1)), rail + 0.21, rail + 0.27, -0.48, 0.48); box(*sorted((x + way * 0.077, x + way * 0.091)), rail + 0.2 - low, rail + 0.2, -0.418, 0.418)
-            box(*sorted((x + way * 0.005 - far, x + way * 0.055 - far)), top - h + 0.035, top - 0.035, -0.45, 0.45)
-            if far:
-                for z in (-0.47, 0.47): box(x - far, x, top - h, top, z - 0.01, z + 0.01)
-                for y in (top - h, top): box(x - far, x, y - 0.01, y + 0.01, -0.48, 0.48)
-        hangs.extend(range(first, len(faces)))
-        for z in (-0.53, 0.53): box(-1.61, -0.11, 0, 0.035, z - 0.05, z + 0.05)  # the hatch, with the plate over it
-        for x in (-1.56, -0.16): box(x - 0.05, x + 0.05, 0, 0.035, -0.53, 0.53)
-        box(-1.52, -0.2, 0.021, 0.035, -0.49, 0.49)
-        for x in (0.42, 1.14):  # the two trestles that the crate is set down on
-            box(x - 0.05, x + 0.05, 0.33, 0.4, -0.38, 0.38); box(x - 0.015, x + 0.015, 0.11, 0.15, -0.32, 0.32)
-            for z in (-0.32, 0.32): box(x - 0.0225, x + 0.0225, 0, 0.33, z - 0.0225, z + 0.0225); box(x - 0.065, x + 0.065, 0, 0.01, z - 0.065, z + 0.065)
-        for z in (-0.32, 0.32): box(0.42, 1.14, 0.2525, 0.2875, z - 0.015, z + 0.015)
-        box(0.4, 1.16, 0.13, 0.33, 0.349, 0.361)
-        put(p, start)
+        at[start:] = [(p["at"][0] + x * way[1] + z * way[0], p["at"][1] + y, p["at"][2] - x * way[0] + z * way[1]) for x, y, z in at[start:]]
     me = bpy.data.meshes.new("guests"); me.from_pydata(B(np.array(at, float)).tolist(), [], faces); me.update()
-    # What hangs overhead lets a part of the light through. At full strength it turns whole pieces of wall almost black, the eye in src/fx opens for that by up to 4 %,
-    # and then every shot is brighter too: that is more flash than the limit has to spare.
-    for name, through in (("guests", 0), ("guests overhead", 0.85)):
-        mat = bpy.data.materials.new(name); mat.use_nodes = True; t = mat.node_tree; q = t.nodes.get("Principled BSDF")
-        q.inputs["Base Color"].default_value = (0.12, 0.21, 0.19, 1); q.inputs["Roughness"].default_value = 1; q.inputs["Specular IOR Level"].default_value = 0
-        if through:
-            mix = t.nodes.new("ShaderNodeMixShader"); mix.inputs["Fac"].default_value = through
-            t.links.new(q.outputs[0], mix.inputs[1]); t.links.new(t.nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2]); t.links.new(mix.outputs[0], t.nodes.get("Material Output").inputs["Surface"])
-        me.materials.append(mat)
-    for i in hangs: me.polygons[i].material_index = 1
-    ob = bpy.data.objects.new("guests", me); bpy.context.scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new("guests"); mat.use_nodes = True; q = mat.node_tree.nodes.get("Principled BSDF")
+    q.inputs["Base Color"].default_value = (0.12, 0.21, 0.19, 1); q.inputs["Roughness"].default_value = 1; q.inputs["Specular IOR Level"].default_value = 0
+    me.materials.append(mat); ob = bpy.data.objects.new("guests", me); bpy.context.scene.collection.objects.link(ob)
     return ob
 
 
