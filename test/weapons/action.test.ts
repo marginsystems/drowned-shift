@@ -72,6 +72,11 @@ describe('reload', () => {
     const g = hold(like({ stats: { auto: true } }), 1, 9); g.step(0.5, true, true); expect(g.log.slice(0, 3)).toEqual(['shot', 'dry', 'start'])
     const h = hold(GUNS.sidearm, 0, 0); h.step(1, true, true); expect(h.log).toEqual(['dry']); expect(h.slot.mag).toBe(0)
   })
+  it('a trigger held down on an empty gun saves up no shots for the crate that fills it', () => {
+    const g = hold(GUNS.smg, 0, 0); g.step(3, true, true); expect(g.shots).toHaveLength(0)
+    g.slot.mag = 34; const from = g.shots.length; g.step(STEP, true); expect(g.shots.length - from).toBe(1); g.step(1, true)
+    expect(g.shots.length).toBeLessThanOrEqual(1 + Math.ceil((1 + STEP) * GUNS.smg.stats.rpm / 60)); for (let i = 1; i < g.shots.length; i++) expect(g.shots[i]! - g.shots[i - 1]!).toBeCloseTo(60 / GUNS.smg.stats.rpm, 6)
+  })
   it('is 45% faster with Quick Hands', () => { const g = hold(GUNS.sidearm, 0, 30), all = reloadTime(GUNS.sidearm, true) / 1.45; g.action.start(); g.step(all - 0.03, false, false, STEP, 1.45); expect(g.action.busy).toBe(true); g.step(0.05, false, false, STEP, 1.45); expect(g.action.busy).toBe(false) })
 
   it('no order of firing, reloading and cancelling loses, doubles or overdraws a round', () => {
