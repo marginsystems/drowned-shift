@@ -75,6 +75,10 @@ export const DEATH = {
   chance: { head: [5, 2, 2.5, 0.5, 0], arm: [1, 2, 1.5, 5, 0.5], chest: [1.5, 3, 3, 1, 1.5], belly: [1, 1.5, 2.5, 0, 5], leg: [1.5, 4.5, 3.5, 0.5, 0] } as Record<'head' | 'arm' | 'chest' | 'belly' | 'leg', [number, number, number, number, number]>,
   fast: 1.6, step: 0.2, high: 0.06, most: 0.85, kneel: 0.34, spin: [5, 8.5] as [number, number], tip: 0.5, lean: [0.3, 0.85] as [number, number], pace: 1.5, sink: 0.3, limp: [0.1, 0.12, 0.55, 0.6, 0.15, 0.3, 0], grip: 0.006, lies: 0.004, side: 0.75, roll: 0.012, off: 1.5, slump: 5, slip: 0.008, rise: [0.0008, 0.006] as [number, number], rest: [0.5, 1.5] as [number, number],
 }
+/** One that lies on another. near: how far it looks for them (metres), soft: how far flesh gives way, push and firm: how far out it comes at most each time, and which share of the way, drag: how much of its speed
+ *  along the other one it loses in a step, up: how much more upwards than sideways it goes, gone: from which share of its fading on one bears nobody any more, stir: how far one
+ *  moves until it wakes those on top (metres), again: how far on they are with coming to rest as they wake (seconds, see DEATH.rest). */
+export const HEAP = { near: 0.25, soft: 0.025, push: 0.03, firm: 0.5, drag: 0.12, up: 0.02, gone: 0.3, stir: 0.02, again: 0.8 }
 /** Loose arms: how far a change of speed throws them, how much more the forearm, from how far out on (radians) it takes more and more, and the largest change that counts, in metres per second a step. */
 export const ARMS = { lag: 8, whip: 0.6, far: 0.3, most: 0.35 }
 export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
