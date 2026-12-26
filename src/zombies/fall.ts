@@ -156,7 +156,7 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung); bends(x); hold(f) }
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x); hold(f) }
     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - o[k]) + Math.abs(x[k + 1] - o[k + 1]) + Math.abs(x[k + 2] - o[k + 2])) }
@@ -199,21 +199,21 @@ export function wrung(x: Float32Array): number {
   return Math.atan2((hy * rz - hz * ry) * ux + (hz * rx - hx * rz) * uy + (hx * ry - hy * rx) * uz, hx * rx + hy * ry + hz * rz - hu * ru)
 }
 /** What is over the limit is turned back: the shoulders one way about the ribs, the hips the other way about the small of the back. */
-function waist(x: Float32Array, most: number) {
-  const by = wrung(x), l = P.thighL * 3, r = P.thighR * 3; arch(x); const over = Math.abs(by) - most; if (!(over > 0)) return
+function waist(x: Float32Array, most: number, pinned: boolean) {
+  const by = wrung(x), l = P.thighL * 3, r = P.thighR * 3; arch(x, pinned); const over = Math.abs(by) - most; if (!(over > 0)) return
   const t = Math.sign(by) * Math.min(0.25, over * WAIST.share)
   spin(x, P.armL * 3, 3, 3, -t * 0.55); spin(x, P.armR * 3, 3, 3, -t * 0.55)
   const half = t * 0.45, cx = (x[l] + x[r]) / 2, cy = (x[l + 1] + x[r + 1]) / 2, cz = (x[l + 2] + x[r + 2]) / 2; mid[0] = cx; mid[1] = cy; mid[2] = cz
   spin(x, l, 0, -1, half); spin(x, r, 0, -1, half); spin(x, 0, 0, -1, half)
 }
 const mid = new Float32Array(3), TOP = [P.neck, P.armL, P.armR], THIGHS = [P.thighL, P.thighR], ARMS = [P.armL, P.armR]
-/** The back bends forward, and not far back: what is over that brings neck and shoulders forward and takes the chest back. The lengths between them bring the hips along. */
-function arch(x: Float32Array) {
+/** The back bends forward, and not far back: what is over that brings neck and shoulders forward and takes the chest back. The lengths between them bring the hips along. pinned: the chest hangs on a harpoon and stays there. */
+function arch(x: Float32Array, pinned: boolean) {
   const l = P.thighL * 3, r = P.thighR * 3, sx = x[l] - x[r], sy = x[l + 1] - x[r + 1], sz = x[l + 2] - x[r + 2]; let fx = sy * back[2] - sz * back[1], fy = sz * back[0] - sx * back[2], fz = sx * back[1] - sy * back[0]; const n = 1 / (long(fx, fy, fz) || 1); fx *= n; fy *= n; fz *= n // to the front of the hips
   const over = -Math.atan2(back[3] * fx + back[4] * fy + back[5] * fz, back[3] * back[0] + back[4] * back[1] + back[5] * back[2]) - WAIST.arch; if (!(over > 0)) return
   const d = Math.min(0.25, over * WAIST.share) * 0.12
   for (let k = 0; k < 3; k++) { const i = TOP[k] * 3; x[i] += fx * d; x[i + 1] += fy * d; x[i + 2] += fz * d }
-  x[3] -= fx * d; x[4] -= fy * d; x[5] -= fz * d
+  if (!pinned) { x[3] -= fx * d; x[4] -= fy * d; x[5] -= fz * d }
 }
 /** The point at i goes round the line through c (or the middle of the hips, for -1) along back[u]. */
 function spin(x: Float32Array, i: number, u: number, c: number, t: number) {
