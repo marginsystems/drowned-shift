@@ -549,7 +549,7 @@ class Paint:
 
 # ---------------------------------------------------------------- new pieces
 def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
-    """Turned around z. points: (z, radius) from one end to the other, along the outside; the faces look away from the axis if z falls.
+    """Turned around z. points: (z, radius) from one end to the other, along the outside. The faces look away from the axis if z falls, and at it if z rises, as in a bore.
     rect: x0, y0, x1, y1 on the sheet in shares of it: around it goes along x, along it goes along y."""
     p = np.array(points, float)
     step = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]

@@ -35,7 +35,7 @@ raw = rounder(raw, np.isin(raw.part, (PUMP, STOCK, BARREL, CAP, BAND, GUARD, BUT
 print(f'  {was} triangles, {len(raw.pos)} with round things round')
 ROOM = (12, 772, 484, 1002)
 hull = [(-0.0205, 0.0), (-0.0205, 0.0072), (-0.0212, 0.0088), (-0.0204, 0.0098), (0.0215, 0.0099), (0.0218, 0.0102), (0.0350, 0.0102), (0.0354, 0.0111), (0.0364, 0.0111), (0.0367, 0.0104), (0.0367, 0.0036), (0.0364, 0.0034), (0.0364, 0.0)]
-shell = lathe(hull, 40, [v / 1500 for v in ROOM])
+shell = lathe(hull[::-1], 40, [v / 1500 for v in ROOM])
 shell.part[:] = SHELL
 HOME = np.array([-0.03, -0.12, -0.08])
 shell.move(HOME)
