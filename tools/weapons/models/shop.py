@@ -79,16 +79,20 @@ def inside(path, g, thing):
         return f.read()
 
 
-def refuse(path, g):
+def refuse(path, g, by='material'):
     """read() and skins() take plain files. Anything else is named here at once, instead of a gun that is wrong somewhere."""
     prims = [p for m in g['meshes'] for p in m['primitives']]
     maps = [t for m in g.get('materials', ()) for p in (m, m.get('pbrMetallicRoughness', {})) for k, t in p.items() if k.endswith('Texture')]
+    twice = lambda names: len(set(names)) < len(names)
     no = [f'needs {e}' for e in g.get('extensionsRequired', ())]
     no += [f'a mesh without {k}' for k in ('POSITION', 'NORMAL', 'TEXCOORD_0') if any(k not in p['attributes'] for p in prims)]
     no += [what for what, found in {
         'lines, points or strips': any(p.get('mode', 4) != 4 for p in prims), 'morphs': any('targets' in p for p in prims), 'skins': any('skin' in n for n in g['nodes']),
-        'sparse numbers': any('sparse' in a for a in g['accessors']), 'more than one buffer': len(g['buffers']) != 1,
+        'sparse or missing numbers': any('sparse' in a or 'bufferView' not in a for a in g['accessors']), 'no scene': not g.get('scenes'), 'colours at the corners': any('COLOR_0' in p['attributes'] for p in prims), 'more than one buffer': len(g['buffers']) != 1,
         'pictures on a second set of uv': any(t.get('texCoord', 0) for t in maps), 'pictures that are moved or turned': any('KHR_texture_transform' in t.get('extensions', {}) for t in maps),
+        'pictures that do not repeat': any((s.get('wrapS', 10497), s.get('wrapT', 10497)) != (10497, 10497) for s in g.get('samplers', ())),
+        'glass or holes': any(m.get('alphaMode', 'OPAQUE') != 'OPAQUE' for m in g.get('materials', ())), 'materials that glow': any('emissiveTexture' in m or any(m.get('emissiveFactor', ())) for m in g.get('materials', ())),
+        'two materials of one name': twice([called(g, i) for i in (*range(len(g.get('materials', ()))), None)]), 'two parts of one name': by == 'node' and twice([n.get('name', str(i)) for i, n in enumerate(g['nodes']) if 'mesh' in n]),
         'gloss instead of roughness': any('KHR_materials_pbrSpecularGlossiness' in m.get('extensions', {}) for m in g.get('materials', ()))}.items() if found]
     if no:
         raise ValueError(f'{path}: {", ".join(no)}. Open it in Blender once and export it plain')
@@ -104,7 +108,7 @@ def read(path, by='material'):
     Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
-    refuse(path, g)
+    refuse(path, g, by)
     raw = inside(path, g, g['buffers'][0])
 
     def data(i):
