@@ -10,6 +10,7 @@ import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
 import { ammo, type Ammo } from './ammo.ts'
 import { limb, palm, type Joints, type Limb } from './fingers.ts'
 import { createGlare } from './glare.ts'
+import { GRAIN } from './grain.ts'
 import { CARRY, GRIPS, PIVOT } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 
@@ -126,17 +127,18 @@ const NEAR = (() => {
   if (!all.includes(from)) throw new Error('three.js changed how light fades with distance')
   return all.replace(from, '( pow( lightDistance, decayExponent ) + 1.2 )')
 })()
-/** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. */
-export function onScreen(m: THREE.Material, reversed: boolean) {
-  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+/** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. `fine`: the grain of paint and metal, see grain.ts. */
+export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Texture | null = null) {
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), grain = { value: fine }
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
+    if (fine) { shader.uniforms.gunGrain = grain; shader.fragmentShader = 'uniform sampler2D gunGrain;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', GRAIN) }
     shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill
     const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
     shader.fragmentShader = 'uniform float gunFill;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
-  m.customProgramCacheKey = () => key() + '|gun'
+  m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
 }
 
 export function createRig(ctx: Ctx, body: () => Body) {
