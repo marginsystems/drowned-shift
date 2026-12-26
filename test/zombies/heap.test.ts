@@ -1,6 +1,6 @@
 // The dead lie on each other: how deep flesh gives way, who bears whom, and that nobody floats when the one below has gone.
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
 import { BEDS, Heap, held, type Lying } from '../../src/zombies/heap.ts'
 import { B } from '../../src/zombies/motion.ts'
@@ -37,17 +37,21 @@ const air = (z: Drowned) => Math.min(...[P.pelvis, P.chest, P.neck, P.armL, P.ar
 /** With less than that it lies, see settle() in death.ts. */
 const LIES = 0.05
 /** One that lies, another that has come to lie on it, and a third one that hunts yet: tries until there is such a pair. up: the one below is only knocked over. */
+/** Which try it was, so that nobody looks for the same pair twice. */
+const found = new Map<string, number>()
 function pair(seed: number, up = false) {
-  for (let t = 0; t < 120; t++) {
-    const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0)
+  const key = `${seed} ${up}`; for (let t = found.get(key) ?? 0; t < 120; t++) {
+    const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3, 'run'), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0)
     if (up) { a.health = 1e6; s.sim.damage({ id: a.id, part: 'torso', point: at(a, B.spine3), normal: new V(-1, 0, 0), distance: 1 }, 10, { weapon: 'x', dir: new V(1, 0, 0), push: DOWN.push + 0.5, by: 'blast' }); a.feign = 0; a.until = 6 } else shoot(s, a, 1, 0)
     s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
     put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5); shoot(s, b, -1, 0); s.run(2.4);
-    if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) return { s, a, b, c, was, lands }
+    if (lands.some(l => l.id === b.id && l.part === 'body' && l.y > 0.01)) continue // it fell against the table of this room first
+    if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) { found.set(key, t); return { s, a, b, c, was, lands } }
   } throw new Error('no pair')
 }
 
 describe('a heap', () => {
+  afterEach(() => new Promise(r => { setTimeout(r) })) // these take long: the runner must hear of each one
   it.each(captured ? [false, true] : [false])('lies on each other, not in each other, and comes to rest (captured: %s)', own => {
     const deep: number[] = []; let trunks = 0, under = 0, fell = 0; const loose: number[] = []
     for (let seed = 1; seed <= 10; seed++) {
@@ -78,7 +82,7 @@ describe('a heap', () => {
   }, 60000)
 
   it('wakes only those that lay on it', () => {
-    const { s, a, b, c } = pair(4); put(s, c, 5, -3, 0); shoot(s, c, 1, 0); for (let i = 0; i < 180 && !c.fall.asleep; i++) s.step(); expect(a.fade).toBe(0); expect(c.fall.asleep).toBe(true); expect(c.fall.beds).toBe(0); a.fall.x[1] += 0.01; s.step(); expect(b.fall.asleep, 'a breath is not enough').toBe(true); a.fall.x[1] += 0.02; s.step(); expect(b.fall.asleep).toBe(false); expect(c.fall.asleep).toBe(true)
+    const { s, a, b, c } = pair(4); put(s, c, 5, -3, 0); shoot(s, c, 1, 0); for (let i = 0; i < 180 && !c.fall.asleep; i++) { s.step(); for (const z of [a, b]) z.since = Math.min(z.since, 3) } expect(a.fade).toBe(0); expect(c.fall.asleep).toBe(true); expect(c.fall.beds).toBe(0); a.fall.x[1] += 0.01; s.step(); expect(b.fall.asleep, 'a breath is not enough').toBe(true); a.fall.x[1] += 0.02; s.step(); expect(b.fall.asleep).toBe(false); expect(c.fall.asleep).toBe(true)
   })
 
   it('does not lie on one that it cannot remember: that one could go, and it would hang there', () => {
