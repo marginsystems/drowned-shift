@@ -52,7 +52,6 @@
 28-boiler-empty-a	526	rings	--size 768x480 --reload empty --at boiler --only smg,carbine
 28-boiler-empty-b	526	rings	--size 768x480 --reload empty --at boiler --only lmg
 40-boiler-moment	525	rings	--moment --at boiler --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-40-boiler-moment	525	rings	--moment --at boiler --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
 31-slip-3-burst-a	515	rings	--size 768x480 --rings 3 --reload burst --at slip --only smg,carbine
 31-slip-3-burst-b	515	rings	--size 768x480 --rings 3 --reload burst --at slip --only lmg
 27-boiler-one-a	512	rings	--size 768x480 --reload one --at boiler --only smg,carbine
@@ -86,9 +85,6 @@
 50-small-b-hip	376	rings	--at cold,pale,boiler --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
 50-small-b-aimed	376	rings	--at cold,pale,boiler --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
 40-start-moment	374	rings	--moment --at start --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-40-start-moment	374	rings	--moment --at start --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-40-cold-moment-a	371	rings	--moment --at cold --only smg,sidearm,lmg,carbine,pump,flare
-40-cold-moment-b	371	rings	--moment --at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,flare-aimed
 40-cold-moment-a	371	rings	--moment --at cold --only smg,sidearm,lmg,carbine,pump,flare
 40-cold-moment-b	371	rings	--moment --at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,flare-aimed
 50-small-e-hip	355	rings	--at wall,quay,metal,rail --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
@@ -115,7 +111,6 @@
 60-packing-1	311	rings	--size 768x480 --spots spots.json --at packing-1 --only sidearm,smg,pump
 60-packing-5	311	rings	--size 768x480 --spots spots.json --at packing-5 --only sidearm,smg,pump
 50-small-e-rest	310	own-rings	--at wall,quay,metal,rail --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-40-hall-moment	290	rings	--moment --at hall --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
 40-hall-moment	290	rings	--moment --at hall --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
 60-win-slip	283	rings	--size 768x480 --spots spots.json --at win-slip --only sidearm,smg,pump
 50-small-c-rest	278	own-rings	--at slip,window --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
