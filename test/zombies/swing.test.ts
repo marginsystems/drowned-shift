@@ -117,6 +117,15 @@ const h = body.swings[behind], r = root(s, at, body, behind), d = points(s, body
     }
     expect(seen).toBeGreaterThan(300); expect(stiff / seen, `${stiff} of ${seen} stand in the air`).toBeLessThan(0.02); expect(rested / slept, 'come to rest while they lie').toBeGreaterThan(0.7); expect(late / rested).toBeLessThan(0.15)
   }, 90000)
+  it('goes over from one that stands to one that lies, and back, and nothing jumps', () => {
+    for (const body of rig.bodies) for (const thigh of [0, 0.9]) {
+      const s = new Swings(), at = stand(body, { thigh }), was = body.swings.map(() => new Float32Array(3)); let most = 0; const go = (n: number, down: boolean, count = true) => { for (let i = 0; i < n; i++) { s.step(body, 1, at.wq, at.wp, 0, STEP, false, down); body.swings.forEach((h, k) => { const d = points(s, body, k), w = was[k]; if (count) most = Math.max(most, Math.hypot(d[0] - w[0], d[1] - w[1], d[2] - w[2]) * h.long); w.set(d) }) } }
+      go(400, false, false); go(1, true); const first = most; go(120, true); go(1, false); go(120, false)
+      expect(first, `${body.name}: the first step`).toBeLessThan(0.006); expect(most, body.name).toBeLessThan(0.035)
+    }
+    // What is asked about while one stands is asked about at once, and just as thick.
+    for (const body of rig.bodies) for (const h of body.swings) for (const c of h.round) expect(h.lies.find(l => l.from === c.from && l.to === c.to)?.stood, `${body.name} ${h.name}`).toBe(c.r)
+  })
   it('whatever is done to the body, nothing breaks off, turns over or goes through the floor', () => {
     for (const body of rig.bodies) {
       const s = new Swings(), clip = clips.get('run') ?? [...clips.values()][0], p = new Pose(), wq = new Float32Array(BONES * 4), wp = new Float32Array(BONES * 3), layer = new Float32Array(69); let x = 0, y = 0, yaw = 0, worst = 0, under = 0, off = 0

@@ -30,7 +30,8 @@ export interface Hang extends Kind {
   /** The same for one that lies: all of the body that is near it, as round as it is, so that it lies on it or falls off its side. */
   lies: Bar[]
 }
-interface Bar { from: number; to: number; r: number }
+/** r: how thick. stood: the same while its owner stands, 0 for what is not asked about then. */
+interface Bar { from: number; to: number; r: number; stood: number }
 /** Where along a strand it is asked whether it touches the body. */
 const SPOTS = [0.4, 0.7, 1]
 /** What it may lie on when its owner is down, from joint to joint, and how thick that is at most. */
@@ -38,7 +39,7 @@ const flesh = (): [number, number, number][] => [[B.pelvis, B.spine3, 0.17], [B.
 /** For one that is down. free: how far a strand may turn there at least, in radians, bend: how
  *  far its middle may sink into the flesh, for a pendulum cannot bend round it, and an end that stands off is worse, pull: how much its own shape still pulls, wet: how it clings to what it is pressed
  *  against (it holds up to a slope of so much), drag: what a strand loses there besides, per second, down and up: how fast it goes over to all that and back, per second. */
-const LIES = { free: 2, bend: 0.7, pull: 0.25, wet: 0.8, drag: 3, down: 4, up: 2.5 }
+const LIES = { free: 2, bend: 0.7, pull: 0.25, wet: 0.8, drag: 3, down: 4, up: 1.8 }
 const G = 9.81, SHORT = 0.24, STILL = 0.0004, TRUNK = [0, 1, 2, 3]
 const unit = (x: number, y: number, z: number) => { const l = long(x, y, z) || 1; return Float32Array.of(x / l, y / l, z / l) }
 const C = new Float32Array(3)
@@ -55,8 +56,11 @@ export function readSwings(list: SwingFile[] | undefined, rest: Float32Array): H
     const [ax, ay, az] = s.at, x = s.tip[0] - ax, y = s.tip[1] - ay, z = s.tip[2] - az, hem = s.name.startsWith('hem'), high = s.on === B.neck || s.on === B.head || s.on === B.jaw, hair = s.name.startsWith('hair'), free = hem || hair || s.name === 'beard', back = s.on >= BONES ? all[s.on - BONES].back : hair ? B.neck : high ? B.spine3 : s.on, front = az > rest[back * 3 + 2] ? 1 : -1
     const under = free ? [] : [1 / 3, 2 / 3, 1].map(t => { const px = ax + x * t, py = ay + y * t, pz = az + z * t, bone = py < rest[1] - 0.08 ? px > 0 ? B.thighL : B.thighR : TRUNK.reduce((a, b) => rest[b * 3 + 1] < py + 0.02 ? b : a), o = bone * 3; return { bone, at: Float32Array.of(px - rest[o], py - rest[o + 1], pz - rest[o + 2]) } })
     // About the hips it goes round: as thick as in the bind pose, where it lies on them, but no thicker than hips, thighs and trunk are. Only a skirt stands off.
-    const about = !free && ay < rest[1] + 0.2, round = !about ? [] : [[B.thighL, B.thighR], [B.thighL, B.calfL], [B.thighR, B.calfR], [B.pelvis, B.spine3]].map(([from, to], i) => { let r = skirt ? 0.19 : [0.155, 0.125, 0.125, 0.17][i]; for (const t of [0, ...SPOTS]) { const px = ax + x * t, py = ay + y * t, pz = az + z * t; r = Math.min(r, off(px, py, pz, rest, from * 3, to * 3)) } return { from, to, r: r * 0.97 } })
-    const lies = flesh().filter(([from, to, thick]) => off(ax, ay, az, rest, from * 3, to * 3) < Math.max(SHORT, long(x, y, z)) + thick + 0.1).map(([from, to, thick]) => { let r = thick; for (const t of [0, ...SPOTS]) r = Math.min(r, off(ax + x * t, ay + y * t, az + z * t, rest, from * 3, to * 3) * 0.97); return { from, to, r } })
+    const about = !free && ay < rest[1] + 0.2, round = !about ? [] : [[B.thighL, B.thighR], [B.thighL, B.calfL], [B.thighR, B.calfR], [B.pelvis, B.spine3]].map(([from, to], i) => { let r = skirt ? 0.19 : [0.155, 0.125, 0.125, 0.17][i]; for (const t of [0, ...SPOTS]) { const px = ax + x * t, py = ay + y * t, pz = az + z * t; r = Math.min(r, off(px, py, pz, rest, from * 3, to * 3)) } return { from, to, r: r * 0.97, stood: r * 0.97 } })
+    const lies = flesh().flatMap(([from, to, thick]) => {
+      const stood = round.find(c => c.from === from && c.to === to)?.r ?? 0; if (!stood && off(ax, ay, az, rest, from * 3, to * 3) > Math.max(SHORT, long(x, y, z)) + thick + 0.1) return []
+      let r = thick; for (const t of [0, ...SPOTS]) r = Math.min(r, off(ax + x * t, ay + y * t, az + z * t, rest, from * 3, to * 3) * 0.97); return [{ from, to, r, stood }]
+    })
     // What falls from the head lies on the neck, the chest and the back, not on the head: that one can hang upside down.
     all.push({ ...kind, name: s.name, on: s.on, at: Float32Array.from(s.at), dir: unit(x, y, z), long: Math.max(SHORT, long(x, y, z)), out: hem || s.name === 'beard' ? Float32Array.of(0, 0, front) : unit(ax - rest[back * 3], 0, az - rest[back * 3 + 2]), back, hem, under: about ? [] : under, round, lies })
   }
@@ -111,10 +115,10 @@ export class Swings {
             N[0] = nx / w; N[1] = ny / w; N[2] = nz / w; least = 0
           }
         }
-        least -= 2 * loose; if (least > -1 && U[0] * N[0] + U[1] * N[1] + U[2] * N[2] < least) lean(N, least)
+        least = (least + 1) * (1 - loose) - 1; if (U[0] * N[0] + U[1] * N[1] + U[2] * N[2] < least) lean(N, least)
       }
-      const near = loose > 0 ? h.lies : h.round, grown = h.round.length ? 1 : loose; for (const at of SPOTS) for (const c of near) {
-        const s = L * at, l = off(P[0] + U[0] * s, P[1] + U[1] * s, P[2] + U[2] * s, wp, c.from * 3, c.to * 3), r = c.r * size * grown * (1 - (1 - at) * LIES.bend * loose); if (l >= r || l < 1e-4) continue
+      const near = loose > 0 ? h.lies : h.round; for (const at of SPOTS) for (const c of near) {
+        const s = L * at, l = off(P[0] + U[0] * s, P[1] + U[1] * s, P[2] + U[2] * s, wp, c.from * 3, c.to * 3), r = (c.stood + (c.r - c.stood) * loose) * size * (1 - (1 - at) * LIES.bend * loose); if (l >= r || l < 1e-4) continue
         const push = (r - l) / l; held = true; press += (r - l) * at; for (let k = 0; k < 3; k++) U[k] = U[k] * s + C[k] * push; const w = long(U[0], U[1], U[2]) || 1; U[0] /= w; U[1] /= w; U[2] /= w
       }
       const low = Math.min(0.98, (floor + 0.015 - P[1]) / L); if (U[1] < low && P[1] > floor) press += (low - U[1]) * L
