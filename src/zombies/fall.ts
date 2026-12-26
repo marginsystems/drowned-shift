@@ -207,7 +207,7 @@ function waist(x: Float32Array, most: number) {
   spin(x, l, 0, -1, half); spin(x, r, 0, -1, half); spin(x, 0, 0, -1, half)
 }
 const mid = new Float32Array(3)
-/** The back bends forward, and not far back: what is over that takes the neck forward and the hips with it, and the chest the other way. */
+/** The back bends forward, and not far back: what is over that brings neck and shoulders forward and takes the chest back. The lengths between them bring the hips along. */
 function arch(x: Float32Array) {
   const l = P.thighL * 3, r = P.thighR * 3, sx = x[l] - x[r], sy = x[l + 1] - x[r + 1], sz = x[l + 2] - x[r + 2]; let fx = sy * back[2] - sz * back[1], fy = sz * back[0] - sx * back[2], fz = sx * back[1] - sy * back[0]; const n = 1 / (long(fx, fy, fz) || 1); fx *= n; fy *= n; fz *= n // to the front of the hips
   const over = -Math.atan2(back[3] * fx + back[4] * fy + back[5] * fz, back[3] * back[0] + back[4] * back[1] + back[5] * back[2]) - WAIST.arch; if (!(over > 0)) return
