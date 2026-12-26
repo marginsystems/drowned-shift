@@ -94,7 +94,10 @@ describe('a heap', () => {
   }, 60000)
 
   it('lies on the trunk of another as soon as their skins touch, and remembers that one', () => {
-    const { a, b } = pair(5), x = b.fall.x.slice(), o = b.fall.o.slice(), back = point(b, P.chest).sub(point(b, P.pelvis)).normalize(), all = 0.24 * b.size - HEAP.soft, bones = (...on: number[]) => a.gone.map((_, i) => on.includes(i) ? 0 : 1)
+    const { a, b } = pair(5), x = b.fall.x.slice(), o = b.fall.o.slice()
+    // Laid out for it: the hips level and the shin well above, or one of those would touch first, however this one came to lie.
+    for (const p of [P.thighL, P.thighR]) x[p * 3 + 1] = x[P.pelvis * 3 + 1]; for (const p of [P.calfL, P.footL, P.toeL]) x[p * 3 + 1] += 0.6; b.fall.x.set(x)
+    const back = point(b, P.chest).sub(point(b, P.pelvis)).normalize(), all = 0.24 * b.size - HEAP.soft, bones = (...on: number[]) => a.gone.map((_, i) => on.includes(i) ? 0 : 1)
     const own: Lying = { id: b.id, downAt: b.downAt, fade: 0, size: b.size, gone: bones(B.pelvis, B.calfL), fall: b.fall } // its trunk and a shin, for its arms may hang lower
     /** Of these there is only one bone: the same as in b, so far under it, square to its back. */
     const only = (n: number, bone: number, down: number): Lying[] => Array.from({ length: n }, () => ({ id: -bone, downAt: a.downAt - 1, fade: 0, size: b.size, gone: bones(bone), fall: Object.assign(Object.create(Object.getPrototypeOf(a.fall) as object), a.fall, { x: x.map((v, i) => i % 3 === 1 ? v - down / Math.hypot(back.x, back.z) : v) }) as Lying['fall'] }))
