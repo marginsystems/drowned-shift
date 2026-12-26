@@ -60,31 +60,31 @@ export class Heap {
     }
     const some = this.near, more = first ? 0.04 : 0; if (first) this.near = 0
     for (let n = 0; n < some; n++) {
-      const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; if (!closest(x, u, v, b, all + more)) continue
-      if (first) { pairs[this.near++] = pairs[n]; if (C.far >= all) continue } // the next times only those that are really near
+      const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; C[5] = all + more; if (!closest(x, u, v, b)) continue
+      if (first) { pairs[this.near++] = pairs[n]; if (C[4] >= all) continue } // the next times only those that are really near
       const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds && k < BEDS) { f.bed[k] = a; f.name[k] = a.id; f.beds++ }
-      const t = C.t, w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C.far, HEAP.push), a0 = (1 - t) * w, a1 = t * w
+      const t = C[3], w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C[4], HEAP.push), a0 = (1 - t) * w, a1 = t * w
       if (first) { // The speed towards it is gone, and of the rest a part.
-        const vx = (x[u] - o[u]) * (1 - t) + (x[v] - o[v]) * t, vy = (x[u + 1] - o[u + 1]) * (1 - t) + (x[v + 1] - o[v + 1]) * t, vz = (x[u + 2] - o[u + 2]) * (1 - t) + (x[v + 2] - o[v + 2]) * t, go = Math.min(0, vx * C.x + vy * C.y + vz * C.z), g = HEAP.drag
-        const dx = go * C.x + (vx - go * C.x) * g, dy = go * C.y + (vy - go * C.y) * g, dz = go * C.z + (vz - go * C.z) * g; o[u] += dx * a0; o[u + 1] += dy * a0; o[u + 2] += dz * a0; o[v] += dx * a1; o[v + 1] += dy * a1; o[v + 2] += dz * a1
+        const vx = (x[u] - o[u]) * (1 - t) + (x[v] - o[v]) * t, vy = (x[u + 1] - o[u + 1]) * (1 - t) + (x[v + 1] - o[v + 1]) * t, vz = (x[u + 2] - o[u + 2]) * (1 - t) + (x[v + 2] - o[v + 2]) * t, go = Math.min(0, vx * C[0] + vy * C[1] + vz * C[2]), g = HEAP.drag
+        const dx = go * C[0] + (vx - go * C[0]) * g, dy = go * C[1] + (vy - go * C[1]) * g, dz = go * C[2] + (vz - go * C[2]) * g; o[u] += dx * a0; o[u + 1] += dy * a0; o[u + 2] += dz * a0; o[v] += dx * a1; o[v + 1] += dy * a1; o[v + 2] += dz * a1
         if (PART[i] === Of.Trunk) f.borne = true
         const end = (t < 0.5 ? u : v) / 3, bit = 1 << end; if (f.high & bit && -go / dt >= LOUD) { f.fell |= bit; f.speed[end] = -go / dt; f.high &= ~bit } // one hears it as if the floor were there
       }
-      const d = deep * HEAP.firm, dx = C.x * d, dy = C.y * d, dz = C.z * d
+      const d = deep * HEAP.firm, dx = C[0] * d, dy = C[1] * d, dz = C[2] * d
       x[u] += dx * a0; x[u + 1] += dy * a0; x[u + 2] += dz * a0; x[v] += dx * a1; x[v + 1] += dy * a1; x[v + 2] += dz * a1; const c = 0.95
       o[u] += dx * a0 * c; o[u + 1] += dy * a0 * c; o[u + 2] += dz * a0 * c; o[v] += dx * a1 * c; o[v + 1] += dy * a1 * c; o[v + 2] += dz * a1 * c
     }
   }
 }
-/** The nearest place on the body's bar (t, 0..1), how far it is from the other, and which way out. */
-const C = { t: 0, far: 0, x: 0, y: 1, z: 0 }
-/** Are the two bars nearer than that? Then C tells where and which way out: never downwards, for below is the floor. */
-function closest(x: Float32Array, u: number, v: number, b: number, near: number) {
+/** Which way out (three numbers), the nearest place on the body's bar (0..1), how far that is from the other, and how far it is asked for. In an array, because a fraction that is handed over is an object made anew each time. */
+const C = new Float64Array(6)
+/** Are the two bars nearer than C[5]? Then C tells where and which way out: never downwards, for below is the floor. */
+function closest(x: Float32Array, u: number, v: number, b: number) {
   const px = x[u], py = x[u + 1], pz = x[u + 2], ax = x[v] - px, ay = x[v + 1] - py, az = x[v + 2] - pz, qx = bars[b], qy = bars[b + 1], qz = bars[b + 2], bx = bars[b + 3] - qx, by = bars[b + 4] - qy, bz = bars[b + 5] - qz
   const rx = px - qx, ry = py - qy, rz = pz - qz, aa = ax * ax + ay * ay + az * az || 1e-9, bb = bx * bx + by * by + bz * bz || 1e-9
   const f = bx * rx + by * ry + bz * rz, c = ax * rx + ay * ry + az * rz, ab = ax * bx + ay * by + az * bz, den = aa * bb - ab * ab
   let t = den > 1e-9 * aa * bb ? Math.min(1, Math.max(0, (ab * f - c * bb) / den)) : 0.5, s = (ab * t + f) / bb
   if (s < 0) { s = 0; t = Math.min(1, Math.max(0, -c / aa)) } else if (s > 1) { s = 1; t = Math.min(1, Math.max(0, (ab - c) / aa)) }
-  let dx = rx + ax * t - bx * s, dy = ry + ay * t - by * s, dz = rz + az * t - bz * s; const d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= near) return false
-  C.t = t; C.far = d; if (dy < 0) dy = 0; dy += HEAP.up; const n = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz); dx *= n; dy *= n; dz *= n; C.x = dx; C.y = dy; C.z = dz; return true
+  let dx = rx + ax * t - bx * s, dy = ry + ay * t - by * s, dz = rz + az * t - bz * s; const d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= C[5]) return false
+  C[3] = t; C[4] = d; if (dy < 0) dy = 0; dy += HEAP.up; const n = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz); dx *= n; dy *= n; dz *= n; C[0] = dx; C[1] = dy; C[2] = dz; return true
 }
