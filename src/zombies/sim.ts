@@ -488,7 +488,9 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   function rebone(z: Drowned, c: Clip) {
     const body = rig.bodies[z.body], n = B.neck * 3, wp = z.wp, wq = z.wq; sample(c, 0, NEXT); solve(rig, body, NEXT, null, 0.5, 0.5, z.size, TQ, TP)
     const a = Math.atan2(wp[n] - wp[0], wp[n + 2] - wp[2]) - Math.atan2(TP[n] - TP[0], TP[n + 2] - TP[2]), s = Math.sin(a), co = Math.cos(a); z.yaw = wrap(a - Math.PI)
-    if (z.fall.floor[0] > -1e8) z.position.y = z.fall.floor[0]; shift(z, wp[0] - z.position.x, wp[2] - z.position.z)
+    // On the floor its hips lie on, if there is that floor under the root too: a railing can hold the root on the dock while the hips hang out over the slip.
+    const own = z.position.y; if (z.fall.floor[0] > -1e8) { z.position.y = z.fall.floor[0] + 0.02; if (!ctx.world.move(z.position, D.set(0, -0.04, 0), RADIUS, HEIGHT).ground) z.position.y = own }
+    shift(z, wp[0] - z.position.x, wp[2] - z.position.z)
     const dx = wp[0] - z.position.x, dz = wp[2] - z.position.z; z.shown.p[0] = (dx * co - dz * s) / z.size; z.shown.p[1] = (wp[1] - z.position.y) / (body.hip * z.size); z.shown.p[2] = (dx * s + dz * co) / z.size
     TQ[0] = 0; TQ[1] = -Math.sin(a / 2); TQ[2] = 0; TQ[3] = Math.cos(a / 2); mul(TQ, 0, wq, 0, z.shown.q, 0); for (let i = 1; i < BODY; i++) { conj(wq, rig.parent[i] * 4, TQ, 0); mul(TQ, 0, wq, i * 4, z.shown.q, i * 4) }
     z.fall.on = false; z.slips = 1; z.pitch = 0; z.fadeIn.left = 0; z.spring.fill(0); z.fling.fill(0); z.dip = z.dipping = 0; z.vy = 0

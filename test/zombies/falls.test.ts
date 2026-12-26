@@ -44,6 +44,10 @@ describe('falls', () => {
       expect(jump).toBeLessThan(0.3); expect(z.state).not.toBe('stagger'); for (let k = 0; k < 180 && z.state === 'attack'; k++) s.step(); s.run(0.3); expect(z.state).toBe('chase'); expect(z.wp[B.pelvis * 3 + 1]).toBeGreaterThan(0.7) // on its legs, once the blow is over in which it bends: the head of one that walks bent over is lower
     }
   })
+  it('one whose hips lie over a lower floor than the one it stands on gets up on its own', () => {
+    const { s, z } = hunter(); shoot(s, z, B.spine3, new THREE.Vector3(0, 0, 1), 30, 8); s.run(0.9); expect(z.fall.on).toBe(true); let low = 0
+    s.run(9, () => { if (z.fall.on) z.fall.floor[0] = -0.8; low = Math.min(low, z.position.y) }); expect(low).toBeGreaterThan(-0.05); expect(z.fall.on).toBe(false); expect(['chase', 'attack']).toContain(z.state)
+  })
   it.each(captured ? [false, true] : [false])('thrown down again and again, no arm or leg changes sides or spins round from one step to the next (captured: %s)', own => {
     let falls = 0; for (const seed of [10, 35, 58, 1, 2, 3, 4, 5, 6, 7, 8]) for (const side of [1, -1]) { // the first three once did
       const s = stage({ seed, captured: own, boards: 0 }); s.spawn('w1', 'walk', 200); const z = s.sim.list[0]; for (let i = 0; i < 1500 && z.state !== 'chase'; i++) s.step(); s.run(1.5)
