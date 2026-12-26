@@ -10,16 +10,16 @@
 // four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
 // A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
 // whenever a room gets darker, since the same light counts for more there.
-// last is the shot of the camera for the last of a tide, with the way there and the cut back. opening is the one before a run, with its cuts. It knows no place: it ends where a run begins, which is in the hall, so it is listed there. smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
+// last is the shot of the camera for the last of a tide, with the way there and the cut back. opening is the one before a run, with its cuts. It knows no place: it ends where a run begins, which is in the hall, so it is listed there. smg is from the hip and smg-aimed through the sights. sidearm-tapped shoots just twice a second, so that every shot lights the room. What the interface draws over the picture is not looked at.
 import { writeFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
-/** Where the player stands: where every game starts, at a pale table under a lamp, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
-const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+/** Where the player stands: where every game starts, at a pale table under a lamp, close beside pale tiles in the dark, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
+const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], wall: [0.82, -10.5, -0.59], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
 
 /** Runs in the page. Counts the changes of every point and keeps the worst second. */
@@ -103,7 +103,7 @@ async function look(page, place, at) {
         window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }); if (land && i > 20 && i % 20 === 8) for (const part of ['body', 'hand', 'hand', 'knee', 'knee']) c.bus.emit('zombie:land', { ...land, part }) }; return 80
       }
       if (name === 'opening') { if (place !== 'hall') return 0; c.settings.cinematic = true; window.begin = () => s.start(5, true); return 340 }
-      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
+      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed === 'aimed') bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {
@@ -112,12 +112,12 @@ async function look(page, place, at) {
       // Under the floor, or pushed out of a wall, it would look at something nobody sees.
       const at = s.ctx.player.position; if (at.distanceTo(window.stood) > 0.5) throw new Error(`the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`)
       if (!frames) return null
-      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, still = scene === 'last' || scene === 'opening', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
+      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, tap = scene.endsWith('-tapped') ? 31 : 8, still = scene === 'last' || scene === 'opening', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
       if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
       let shown = 0; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
       for (let i = 0; i < frames; i++) {
-        if (gun) { if (i === 4 || !stats.auto && i % 8 === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
+        if (gun) { if (i === 4 || !stats.auto && i % tap === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
         if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
         if (scene === 'blood') window.bleed(i)
         if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
@@ -139,7 +139,7 @@ try { const next = [...PLACES]; await Promise.all([0, 1, 2].map(async () => { wh
 
 const pc = v => String(Math.round(v * 100)).padStart(4) + ' %'
 console.log(`${fewer ? 'fewer flashes, ' : ''}${light ? 'light only, ' : shake === 1 ? '' : `camera shake ${shake}, `}${width} by ${height}. In the worst second and the worst window of 10 degrees: how many flashes a quarter of it gets (3 at most), and how much of it gets one, and more than three`)
-for (const s of SCENES) for (const [p] of PLACES) { const r = rows.find(r => r.scene === s && r.place === p); if (r) console.log(r.missing ? `--   ${s.padEnd(14)}${p.padEnd(8)} did not happen` : `${r.fine ? 'ok ' : 'OVER'} ${s.padEnd(14)}${p.padEnd(8)}${String(r.flashes).padStart(2)}   one ${pc(r.one)}   more than three ${pc(r.over)}   red ${r.red}, more than three ${pc(r.reds[4])}   light of the picture ${r.mean.map(m => m.toFixed(3)).join(' to ')}`) }
+for (const s of SCENES) for (const [p] of PLACES) { const r = rows.find(r => r.scene === s && r.place === p); if (r) console.log(r.missing ? `--   ${s.padEnd(15)}${p.padEnd(8)} did not happen` : `${r.fine ? 'ok ' : 'OVER'} ${s.padEnd(15)}${p.padEnd(8)}${String(r.flashes).padStart(2)}   one ${pc(r.one)}   more than three ${pc(r.over)}   red ${r.red}, more than three ${pc(r.reds[4])}   light of the picture ${r.mean.map(m => m.toFixed(3)).join(' to ')}`) }
 if (arg('json')) writeFileSync(arg('json'), JSON.stringify(rows, null, 1))
 if (bad.length) console.log('errors:\n' + bad.slice(0, 5).join('\n'))
 process.exitCode = bad.length || rows.some(r => !r.missing && !r.fine) ? 1 : 0
