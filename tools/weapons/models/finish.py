@@ -3,7 +3,7 @@
     b = Bench(sheet, paint)
     b.wear(steel, mesh)                                   first: where edges are worn
     b.blued(steel, hands=..., rub=..., damp=...)          then the steel
-    b.walnut(wood, grip=...)                              and the wood
+    b.walnut(wood, mesh, (1, 2), grip=...)                and the wood, with the numbers of its pieces
     b.relief(plate, where, a, b)                          an emblem, cut in, with brass for what was drawn with ink = 1
     b.letters(plate, where, a, b)                         engraved words
     b.stencil(plate, where, a, b)                         worn paint

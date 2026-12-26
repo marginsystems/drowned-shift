@@ -2,7 +2,7 @@
 
     python -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli
     git clone --depth 1 -b raw-models <the private repository with the raw files> <raw>       never into public/
-    .venv/bin/python tools/weapons/models/gullscare.py <raw> [out.glb]
+    .venv/bin/python tools/weapons/models/gullscare.py <raw> <out.glb>
 
 A recipe such as gullscare.py takes the parts apart, puts them on the axes of the game (metres, the muzzle along -z, y up, the grip at the origin),
 wipes out every mark of the real maker, cuts our own emblem, wears the finish down and writes the file. The sheet keeps its layout, and all work
@@ -22,7 +22,6 @@ from engrave import smooth
 Image.MAX_IMAGE_PIXELS = None
 N = 4096
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.normpath(os.path.join(HERE, '../../../public/weapons'))
 
 
 # ---------------------------------------------------------------- colours

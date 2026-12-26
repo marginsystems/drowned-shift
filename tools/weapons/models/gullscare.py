@@ -7,10 +7,10 @@ from scipy import ndimage
 import emblems
 from engrave import Plate, smooth
 from finish import Bench
-from shop import N, OUT, Mesh, Paint, Sheet, lathe, loose, picture, read, rounder, scratches, tone, write
+from shop import N, Mesh, Paint, Sheet, lathe, loose, picture, read, rounder, scratches, tone, write
 
 RAW = os.path.join(sys.argv[1], 'weapons/pump-gullscare')
-TO = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUT, 'pump.glb')
+TO = sys.argv[2]
 D = N / 1500    # the notes on where things lie on the sheet are for a picture of 1500 dots
 dots = lambda *v: [round(x * D) for x in v]
 

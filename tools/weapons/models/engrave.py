@@ -144,7 +144,7 @@ class Plate:
 
     def rope(self, points, width, base, dome=0.2, lay=1.9, touch=0.8):
         """Two strands laid around each other along a line."""
-        c = curve(points, 900) if len(points) > 2 else curve(points, 900)
+        c = curve(points, 900)
         at, X, Y = self.grid(c.min(0) - width, c.max(0) + width)
         q = np.stack([X.ravel(), Y.ravel()], 1)
         d, i = cKDTree(c).query(q)
