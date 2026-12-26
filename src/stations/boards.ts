@@ -76,14 +76,14 @@ function between(k: Plank, a: number): boolean {
   return moved
 }
 const restore = (k: Plank) => { for (let i = 0; i < MOVES.length; i++) k[MOVES[i]] = k.now[i] }
-/** Where the fingers of the drowned lie, in the space of the window. on: 0 away, 1 holds. */
-export interface Grip { id: WindowId; root: THREE.Object3D; plank: number; who: number; x: number; apart: number; on: [number, number]; at: [THREE.Vector3, THREE.Vector3]; q: [THREE.Quaternion, THREE.Quaternion]; from: THREE.Vector3 }
+/** Where the fingers of the drowned lie, in the space of the window. on: 0 away, 1 holds. low: they are those of one that crawls. Its body does not reach up here, so its hands are drawn by the stations; whoever stands brings their own. */
+export interface Grip { id: WindowId; root: THREE.Object3D; plank: number; who: number; low: boolean; x: number; apart: number; on: [number, number]; at: [THREE.Vector3, THREE.Vector3]; q: [THREE.Quaternion, THREE.Quaternion]; from: THREE.Vector3 }
 export interface Boards extends Station {
   /** Planks that hang on a window now, or are on their way up to it. */
   nailed(id: WindowId): number
   /** For the hands: where the next blow of the hammer lands, and where the other hand holds the plank. Null when nobody nails. */
   work: { point: THREE.Vector3; hold: THREE.Vector3; normal: THREE.Vector3; p: number } | null
-  /** One pair of drowned hands for each window. */
+  /** Where a pair of drowned hands is, for each window. */
   grips: readonly Grip[]
   /** For the zombies: where that one of them holds a plank, as of the last step and in the world. */
   gripOf(id: number): Held | null
@@ -163,9 +163,9 @@ const newBody = (long: number, high: number): Body => ({ pos: new THREE.Vector3(
 const held = (seat: number) => { const i = Math.min(2, Math.floor(seat)); return mix(HELD.left_[i], HELD.left_[i + 1], seat - i) }
 const landed = (p: number) => { let c = 0; for (const b of BOARDS.blows) if (p >= b) c++; return c }
 
-interface Reach { plank: number; who: number; x: number; apart: number; on: [number, number]; from: THREE.Vector3 }
-const reach = (): Reach => ({ plank: -1, who: -1, x: 0, apart: 0.16, on: [0, 0], from: new THREE.Vector3(0, 1.6, -0.35) })
-function copy(to: Reach, from: Reach) { to.plank = from.plank; to.who = from.who; to.x = from.x; to.apart = from.apart; to.on[0] = from.on[0]; to.on[1] = from.on[1]; to.from.copy(from.from) }
+interface Reach { plank: number; who: number; low: boolean; x: number; apart: number; on: [number, number]; from: THREE.Vector3 }
+const reach = (): Reach => ({ plank: -1, who: -1, low: false, x: 0, apart: 0.16, on: [0, 0], from: new THREE.Vector3(0, 1.6, -0.35) })
+function copy(to: Reach, from: Reach) { to.plank = from.plank; to.who = from.who; to.low = from.low; to.x = from.x; to.apart = from.apart; to.on[0] = from.on[0]; to.on[1] = from.on[1]; to.from.copy(from.from) }
 
 class Window {
   readonly root: THREE.Group
@@ -392,11 +392,13 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   }
   /** The hands: they let go of a plank that is gone, draw back, and come over the edge of the next one. */
   function seize(w: Window, z: ZombieView | null, next: number, dt: number) {
+    // From one that stands to one that crawls it is not the same pair of hands: the old ones go back before the new ones come, or claws would be on the plank from one step to the next.
+    const g = w.hand, low = z?.gait === 'crawl', fresh = low !== g.low; if (fresh && g.on[0] + g.on[1] > 0) z = null
     // Who crawls lies below the sill. With two planks left nothing would hide that no body hangs on those arms.
-    const g = w.hand, low = z?.gait === 'crawl', on = z && w.planks[next].state === At.On && !(low && next === 1) ? next : -1
+    const on = z && w.planks[next].state === At.On && !(low && next === 1) ? next : -1
     if (z) {
-      v.copy(z.position); w.root.worldToLocal(v); const x = clamp(v.x, -w.spot.width / 2 + 0.32, w.spot.width / 2 - 0.32), here = z.id !== g.who && g.on[0] + g.on[1] === 0
-      g.x += (x - g.x) * (here ? 1 : 1 - Math.exp(-6 * dt)); v.x = x; v.y += low ? 0.9 : 1.46; v.z += 0.33; if (here) g.from.copy(v); else g.from.lerp(v, 1 - Math.exp(-6 * dt)); g.who = z.id
+      v.copy(z.position); w.root.worldToLocal(v); const x = clamp(v.x, -w.spot.width / 2 + 0.32, w.spot.width / 2 - 0.32), here = (z.id !== g.who || fresh) && g.on[0] + g.on[1] === 0
+      g.x += (x - g.x) * (here ? 1 : 1 - Math.exp(-6 * dt)); v.x = x; v.y += low ? 0.9 : 1.46; v.z += 0.33; if (here) g.from.copy(v); else g.from.lerp(v, 1 - Math.exp(-6 * dt)); g.who = z.id; g.low = low
       // Nobody has seen those hands yet: they come from here, and not from where the last ones went.
       if (here) { w.hand0.x = x; w.hand0.from.copy(v) }
     } else if (g.on[0] + g.on[1] === 0) g.who = -1
@@ -442,7 +444,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     reset() {
       holding = holdAt = null; linger = 0; hint.clear()
       for (const w of windows.values()) {
-        const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
+        const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; g.low = false; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
         for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
         w.flush()
       }

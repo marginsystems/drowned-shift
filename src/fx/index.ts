@@ -1,22 +1,30 @@
 // The picture and everything in it that answers something: a shot, a hit, a board that breaks, water on the lens.
 // It listens to the bus and asks no other part for anything but world.ray, where the player is, and where the last of a tide fell.
 import * as THREE from 'three'
-import { STEP, type Ctx, type Fx, type HitPart, type Surface, type WeaponId } from '../contract.ts'
+import { STEP, type Ctx, type Events, type Fx, type Surface, type WeaponId } from '../contract.ts'
 import { createDice } from '../core/random.ts'
 import { createAir } from './air.ts'
 import { MARK, TILE, markSheet, particleSheet } from './atlas.ts'
 import { createDebris } from './debris.ts'
+import { createBlood } from './blood.ts'
+import { createFocus, FOCUS } from './focus.ts'
 import { createFilm, FILM, FILM_TIME, SEA } from './film.ts'
 import { createFog } from './fog.ts'
 import { createFrame, createLook, DROPS, HITS } from './frame.ts'
+import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
 import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
+import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
+import { createSplash } from './splash.ts'
+import { createTaste } from './taste.ts'
 
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
   readonly target: THREE.WebGLRenderTarget
+  /** The opening shot begins with the next picture. Says how many seconds it takes, or 0 when there is none. */
+  open(): number
   /** Before the parts have their frame: whether the camera is away in this picture. pressed: since the last one. */
   film(dt: number, pressed: boolean): void
   /** The camera is taken to its place in the shot, for those who draw what it sees, or back into the eyes. */
@@ -43,10 +51,11 @@ const G = {
   drop: grain({ life: 0.7, size: 0.009, grow: 0.007, r: 2.88, g: 3.456, b: 3.84, a: 0.75, drag: 0.5, tile: TILE.drop, stretch: 0.02 }),
   splash: grain({ life: 0.5, size: 0.08, grow: 0.3, r: 2.288, g: 2.64, b: 2.816, a: 0.4, fall: 5, drag: 2, tile: TILE.ember, spin: 1 }),
   ring: grain({ life: 1.4, size: 0.06, grow: 0.75, r: 1.936, g: 2.288, b: 2.464, a: 0.3, fall: 0, drag: 20, tile: TILE.ring, flat: 1, soft: 0.05 }),
-  blood: grain({ life: 0.6, size: 0.014, grow: 0.01, r: 0.712, g: 0.038, b: 0.026, a: 0.95, drag: 0.8, tile: TILE.drop, stretch: 0.028 }),
-  clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.45, g: 0.026, b: 0.022, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
-  haze: grain({ life: 0.55, size: 0.06, grow: 0.34, r: 0.6, g: 0.038, b: 0.03, a: 0.5, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
+  haze: grain({ life: 0.4, size: 0.05, grow: 0.22, r: 0.34, g: 0.05, b: 0.04, a: 0.4, fall: 1.2, drag: 6, tile: TILE.mist, spin: 1, soft: 0.03 }),
+  clot: grain({ life: 0.8, size: 0.03, grow: 0.02, r: 0.2, g: 0.022, b: 0.018, a: 1, drag: 0.6, tile: TILE.clot, spin: 8 }),
   brine: grain({ life: 0.75, size: 0.01, grow: 0.007, r: 1.116, g: 1.296, b: 1.188, a: 0.7, drag: 0.5, tile: TILE.drop, stretch: 0.024 }),
+  strand: grain({ life: 0.9, size: 0.007, grow: 0.004, r: 1.7, g: 2.05, b: 2.3, a: 0.5, fall: 7, drag: 1.4, tile: TILE.drop, stretch: 0.034 }),
+  bead: grain({ life: 1, size: 0.015, grow: 0.012, r: 1.5, g: 1.8, b: 2, a: 0.5, fall: 7, drag: 1, tile: TILE.drop }),
   breath: grain({ life: 2.1, size: 0.035, grow: 0.3, r: 2.88, g: 3.168, b: 3.456, a: 0.11, fall: -0.12, drag: 2.4, tile: TILE.wisp, spin: 0.35, soft: 0.2 }),
   fog: grain({ life: 9, size: 0.9, grow: 2, r: 2.04, g: 2.28, b: 2.4, a: 0.066, fall: 0, drag: 0.1, tile: TILE.puffB, spin: 0.05, soft: 0.35 }),
   spray: grain({ life: 1.3, size: 0.12, grow: 0.6, r: 2.496, g: 2.88, b: 3.072, a: 0.1, fall: 2.2, drag: 1.4, tile: TILE.ember, spin: 0.5, soft: 0.1 }),
@@ -56,7 +65,6 @@ const G = {
   burn: grain({ life: 0.5, size: 0.17, grow: 0.3, r: 5, g: 1.9, b: 0.5, glow: 1, fall: -1.4, drag: 3, tile: TILE.ember, spin: 2, soft: 0 }),
   smoke: grain({ life: 3, size: 0.2, grow: 1.2, r: 0.34, g: 0.32, b: 0.31, a: 0.3, fall: -0.7, drag: 2.2, tile: TILE.puffB, spin: 0.4, soft: 0.08 }),
 }
-const BLOOD = { r: 0.34, g: 0.05, b: 0.04 }, BRINE = { r: 0.6, g: 0.66, b: 0.6 }
 const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
 /** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
@@ -74,6 +82,13 @@ const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c
 const MOON = new THREE.Color(0xa9c6e6)
 /** Seconds that the picture stands still for the kill that makes a moment: a head shot, or one that is torn apart nearer than `near` metres. */
 export const BIG = { head: 0.1, torn: 0.09, near: 2.5 }
+/** The end of a run is slow while one falls and no longer, or one waits for the end screen. After `falls` seconds of the game the eye is nearly on the
+ *  floor (it takes 0.75, see src/player), and time comes back by `back` a second. */
+export const DIE = { to: 0.3, falls: 0.6, back: 1.4 }
+/** Water leaves the middle of the eye free, where one aims: so many heights of the picture to each side, and on an upright screen half of each side. */
+export const CLEAR = 0.26
+/** Where it gets on the eye, from the middle to the side, for a die from -1 to 1. It runs straight down, so it never gets to the middle later either. */
+export const wetAt = (die: number, aspect: number) => { const free = Math.min(CLEAR, aspect / 4); return (die < 0 ? -1 : 1) * (free + (Math.min(0.8, aspect / 2) - free) * Math.abs(die)) }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -86,14 +101,15 @@ export function createFx(ctx: Ctx): CoreFx {
   const frame = createFrame(ctx.renderer), look = createLook()
   const now = () => ctx.now
   const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
+  const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random)
   const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), film = createFilm(ctx), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
+  let real = 0, stop = 0, lastStop = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -112,8 +128,14 @@ export function createFx(ctx: Ctx): CoreFx {
     for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x + spread(around), at.y + spread(around), at.z + spread(around), d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
   }
   function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
+  /** What flies off the one that matters, and hangs in the air as long as time is slow. */
+  function beads(e: Events['moment']) {
+    const way = e.dir ?? up
+    a.copy(e.at); a.y -= 0.25
+    burst(26, G.strand, a, way, 2.6, 1.5, 0.9, 0.22); burst(10, G.bead, a, way, 2, 1.3, 1.1, 0.25)
+  }
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
-  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = 0.01 + 0.026 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
+  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = wetAt(spread(1), ctx.camera.aspect); d.y = rnd(-0.1, 0.5); d.r = 0.012 + 0.04 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
 
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
@@ -128,7 +150,7 @@ export function createFx(ctx: Ctx): CoreFx {
       case 'water': burst(9, G.drop, a, up, 3.4 * big, 0.7, 1); burst(2, G.splash, a, up, 1.8, 0.2); burst(1, G.ring, a, up, 0, 0); break
       case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.13); break
       case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.12); break
-      case 'flesh': burst(4, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5); break
+      case 'flesh': if (ctx.settings.gore) { burst(2, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5) } burst(ctx.settings.gore ? 3 : 7, G.brine, a, n, 1.8, 0.8, 0.5); break
       case 'brick': burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4, 2); mark(MARK.brick, 0.07, 1.05, 0.92, 0.85); break
       default: burst(6, G.chip, a, n, 3 * big, 1.3, 0.9); burst(3, G.dust, a, n, 1.5, 0.35); burst(2, G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.06)
     }
@@ -159,23 +181,9 @@ export function createFx(ctx: Ctx): CoreFx {
     const far = at.distanceTo(ctx.player.position)
     if (far < radius * 1.6) { look.jolt = Math.max(look.jolt, 0.6 * (1 - far / (radius * 1.6))); wet = Math.min(1, wet + 0.4) }
   }
-  /** What flies out of the back of a body lands on whatever is behind it. */
-  function stain(from: THREE.Vector3, way: THREE.Vector3, reach: number, size: number, gore: boolean) {
-    const hit = ctx.world.ray(from, way, reach)
-    if (!hit || hit.surface === 'water') return
-    const t = gore ? BLOOD : BRINE, k = 1 - 0.5 * (hit.distance / reach), tile = Math.abs(hit.normal.y) < 0.4 && dice.random() < 0.3 ? MARK.run : MARK.blood + Math.floor(dice.random() * 4)
-    marks.add(hit.point, hit.normal, size * k, tile === MARK.run ? 0 : rnd(0, TAU), tile, t.r, t.g, t.b, gore ? 0 : 25, 0.25)
-  }
-  function bleed(at: THREE.Vector3, way: THREE.Vector3, part: HitPart, hard: boolean) {
-    const gore = ctx.settings.gore, k = part === 'head' ? 1.5 : 1
-    b.copy(way).multiplyScalar(-1)
-    if (gore) { burst(3 * k, G.haze, at, way, 1.6, 0.5); burst(6 * k, G.blood, at, way, 4.2, 1.3, 0.8); burst(4, G.blood, at, b, 1.8, 0.8, 0.5) }
-    burst(gore ? 4 : 9, G.brine, at, b, 2, 1.1, 0.8) // they are full of water
-    if (hard || dice.random() < 0.45) { c.copy(way); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(at, c.normalize(), 3.2, hard ? 0.55 : 0.3, gore) }
-  }
 
   /** Back into the eyes, and at full speed again. */
-  const cut = () => { film.back(); if (film.stop()) moments.stop(); fx.shot = null }
+  const cut = () => { loan.back(); if (opening.shot) frame.blink(); opening.stop(); if (film.stop()) moments.stop(); fx.shot = null }
   const on = ctx.bus.on
   function listen() {
     on('weapon:fire', e => {
@@ -205,21 +213,19 @@ export function createFx(ctx: Ctx): CoreFx {
     on('weapon:cycle', e => { if (e.eject) eject(e.weapon, e.eject) })
     on('blast', e => boom(e.at, e.radius))
     on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
-    on('zombie:hit', e => bleed(e.point, e.dir, e.part, e.lethal))
+    on('zombie:hit', e => { blood.hit(e); splash.hit(e.id) })
     on('zombie:die', e => {
       if (killed.at !== ctx.now) { killed.at = ctx.now; killed.big = 0 }
       killed.big = Math.max(killed.big, e.by === 'gun' && e.part === 'head' ? BIG.head : e.by === 'blast' || (e.by === 'gun' && e.gibbed && e.point.distanceTo(ctx.player.eye(a)) < BIG.near) ? BIG.torn : 0)
       if (e.by === 'gun') freeze(e.part === 'head' ? 0.05 : 0.034); else if (e.by === 'melee') freeze(0.06); else if (e.by === 'blast') freeze(0.045)
       const gore = ctx.settings.gore
       if (gore && e.gibbed) {
-        burst(8, G.haze, e.point, e.dir, 2.2, 1.6, 0.6); burst(14, G.clot, e.point, e.dir, 3, 2.4, 1.6)
         for (let i = many(e.part === 'head' ? 6 : 11); i--;) debris.add(dice.random() < 0.24 ? 'bone' : 'gib', e.point.x + spread(0.08), e.point.y + spread(0.08), e.point.z + spread(0.08), e.dir.x * rnd(1, 4) + spread(2.2), rnd(0.8, 4), e.dir.z * rnd(1, 4) + spread(2.2), spread(14), rnd(0.022, 0.06), rnd(9, 15), dice.random)
-        for (let i = 3; i--;) stain(e.point, c.set(e.dir.x + spread(1), spread(0.9) - 0.3, e.dir.z + spread(1)).normalize(), 3, rnd(0.35, 0.7), true)
       }
-      // The floor under it, a little later than the hit: it grows while the body falls.
-      stain(e.point, c.set(spread(0.25), -1, spread(0.25)).normalize(), 3, gore ? 0.75 : 0.9, gore)
+      blood.die(e)
       if (e.point.distanceTo(ctx.player.position) < 2.6) wet = Math.min(1, wet + 0.35)
     })
+    on('zombie:land', e => splash.land(e))
     on('zombie:growl', e => { if (cold > 0.5 && ctx.zombies.alive) { a.copy(e.at); if (a.y < 0.8) a.y += 1.55; burst(2, G.breath, a, up, 0.25, 0.25) } })
     on('board:break', e => {
       dir.copy(e.dir).setY(0).normalize()
@@ -239,12 +245,13 @@ export function createFx(ctx: Ctx): CoreFx {
     })
     on('player:down', e => { if (e.revives) { look.wash.set(0.5, 0.75, 0.8, 0.75); hold = 0.5; slow = 0.35 } })
     on('pickup:take', e => { if (e.pickup === 'deadcalm') look.wash.set(0.65, 0.95, 1.1, 0.8) })
-    on('perk', e => { if (e.owned) look.wash.set(1.2, 0.85, 0.35, 0.28) })
+    on('perk', e => { if (e.owned) taste.ask(e.perk) })
+    on('player:down', () => taste.stop())
     on('tide:start', e => { tide = e.tide })
     // The kill and the moment it makes come in either order, so the frozen frame waits for frame().
     // The end of a tide has its own, which rules sends in the same step: `last`.
-    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e) } })
-    on('run:over', () => { over = true })
+    on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e); focus.ask(e); beads(e) } })
+    on('run:over', () => { if (!over) fell = ctx.now; over = true })
     on('screen', e => { cut(); playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
     // to picture. It is gone with the card's memory, and it is ours to make again.
@@ -271,9 +278,11 @@ export function createFx(ctx: Ctx): CoreFx {
     film(dt, pressed) {
       if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
       if (fx.shot && !film.shot) moments.stop()
-      fx.shot = film.shot
+      opening.frame(dt, pressed); if (opening.cut()) frame.blink()
+      fx.shot = opening.shot ?? film.shot
     },
-    away(on) { if (on) film.put(); else film.back() },
+    away(on) { if (on) { film.put(); opening.put() } else loan.back() },
+    open() { const seconds = opening.begin(); fx.shot = opening.shot; return seconds },
     async init() {
       ctx.scene.add(particles.mesh, marks.mesh, debris.group, air.points, ...lamps)
       ctx.world.light(debris.group)
@@ -281,7 +290,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      film.back(); film.stop(); fx.shot = null; moments.reset(); killed.at = -9; began = -8
+      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -312,7 +321,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     frame(dt, alpha) {
       real += dt
-      const t = Math.max(0, ctx.now - STEP + alpha * STEP)
+      const t = ctx.now < 0 ? ctx.now : Math.max(0, ctx.now - STEP + alpha * STEP) // below zero the opening plays
       // Between two steps a new particle is not born yet. It must be there on the frame of the click.
       // In slow motion there are few steps, so there it also gets the time that has gone by since the last one.
       const shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : t
@@ -327,7 +336,7 @@ export function createFx(ctx: Ctx): CoreFx {
       // Slow motion belongs to real time, or it would slow itself down.
       if (playing) moments.frame(dt)
       if (!ctx.settings.cinematic) { moments.stop(); hold = 0; pull = fx.timeScale = 1 } else {
-        if (hold > 0) { hold -= dt; pull = slow } else pull = over ? Math.max(0.3, pull - dt * 2) : Math.min(1, pull + dt * 2.2)
+        if (hold > 0) { hold -= dt; pull = slow } else pull = over && ctx.now - fell < DIE.falls ? Math.max(DIE.to, pull - dt * 2) : Math.min(1, pull + dt * (over ? DIE.back : 2.2))
         fx.timeScale = Math.min(pull, moments.scale)
         if (began === killed.at && killed.big > 0) fx.hitStop(killed.big)
       }
@@ -335,11 +344,13 @@ export function createFx(ctx: Ctx): CoreFx {
 
       const p = ctx.player, part = p.health / Math.max(1, p.maxHealth), want = playing || over ? 1 - THREE.MathUtils.smoothstep(part, 0.12, 0.55) : 0
       low += (want - low) * (1 - Math.exp(-dt * (want > low ? 9 : 2.2)))
-      look.rush = film.rush; look.focus = film.focus; look.lift = film.dark ? film.focus : 0
+      look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
+      // From outside the body is in the middle anyway, and the shot has a focus of its own.
+      focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
-      look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w))
+      look.wash.w = Math.max(0, look.wash.w - dt * 1.5 * (0.3 + look.wash.w)); taste.frame(look.wash)
       hits.forEach((h, i) => { h.left = Math.max(0, h.left - dt * 1.15); look.hits[i]!.set(h.x, h.y, fx.shot ? 0 : Math.min(1, h.left * 1.3)) })
       lens(playing ? dt : 0)
 

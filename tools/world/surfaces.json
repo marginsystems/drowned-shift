@@ -33,6 +33,11 @@
     { "id": "toolbox", "scan": "metal_toolbox", "tris": 1600 },
     { "id": "broom", "scan": "wooden_broom", "tris": 900, "parts": "0" },
     { "id": "ladder", "scan": "wooden_ladder_02", "tris": 1000 },
-    { "id": "lifebuoy", "scan": "lifebuoy", "tris": 1100 }
+    { "id": "lifebuoy", "scan": "lifebuoy", "tris": 1100 },
+    { "id": "knife", "scan": "fish_knife", "tris": 280 },
+    { "id": "gloves", "scan": "garden_gloves_01", "tris": 600 },
+    { "id": "thermos", "scan": "modified_thermos", "tris": 500 },
+    { "id": "board", "scan": "wooden_cutting_board", "tris": 200 },
+    { "id": "clipboard", "scan": "clipboard", "tris": 360 }
   ]
 }

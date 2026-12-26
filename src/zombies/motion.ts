@@ -38,6 +38,8 @@ export interface Body {
   hem: number[]
   /** Axis a finger bends about, for the left and the right hand, and the palm it bends to. */
   curl: Float32Array
+  /** The turn that lays a hand of the rest pose, left and right, with the axis its fingers bend about on x, the fingers on y and the palm to z. */
+  palm: Float32Array
   /** What hangs on it: hair, hems, ropes, weed. */
   swings: Hang[]
 }
@@ -51,14 +53,15 @@ export function readRig(f: RigFile): Rig {
     bodies: f.bodies.map(b => {
       const rest = new Float32Array(BONES * 3), off = new Float32Array(BONES * 3)
       b.joints.forEach((j, i) => { rest.set(j, i * 3); const p = f.parent[i]; for (let k = 0; k < 3; k++) off[i * 3 + k] = j[k] - (p < 0 ? 0 : b.joints[p][k]) })
-      const curl = new Float32Array(6)
+      const curl = new Float32Array(6), palm = new Float32Array(8)
       for (const [s, a, z, m] of [[0, B.indexL, B.pinkyL, B.middleL], [1, B.indexR, B.pinkyR, B.middleR]]) {
         let x = rest[a * 3] - rest[z * 3], y = rest[a * 3 + 1] - rest[z * 3 + 1], w = rest[a * 3 + 2] - rest[z * 3 + 2]; const l = long(x, y, w) || 1; x /= l; y /= l; w /= l
         // Bending must take the fingertip towards the palm, which looks down and inwards.
         const dx = off[(m + 1) * 3], dy = off[(m + 1) * 3 + 1], dz = off[(m + 1) * 3 + 2], cx = y * dz - w * dy, cy = w * dx - x * dz, side = s ? 1 : -1
         const sign = cx * side - cy > 0 ? 1 : -1; curl[s * 3] = x * sign; curl[s * 3 + 1] = y * sign; curl[s * 3 + 2] = w * sign
+        frame(curl[s * 3], curl[s * 3 + 1], curl[s * 3 + 2], rest[m * 3] - rest[(s ? B.handR : B.handL) * 3], rest[m * 3 + 1] - rest[(s ? B.handR : B.handL) * 3 + 1], rest[m * 3 + 2] - rest[(s ? B.handR : B.handL) * 3 + 2], palm, s * 4)
       }
-      return { name: b.name, rest, off, hip: b.joints[0][1] / hip0, top: Float32Array.from(b.top), girth: b.girth, hem: b.hem ?? [1, 1], curl, swings: readSwings(b.swings, rest) }
+      return { name: b.name, rest, off, hip: b.joints[0][1] / hip0, top: Float32Array.from(b.top), girth: b.girth, hem: b.hem ?? [1, 1], curl, palm, swings: readSwings(b.swings, rest) }
     }),
   }
 }
@@ -162,8 +165,13 @@ export function solve(rig: Rig, body: Body, pose: Pose, layer: Layer | null, cur
   fingers(rig, body, curlL, curlR, size, wq, wp)
 }
 export function fingers(rig: Rig, body: Body, curlL: number, curlR: number, size: number, wq: Float32Array, wp: Float32Array) {
-  for (let i = BODY; i < BONES; i++) {
-    const right = i >= B.indexR, s = right ? 3 : 0, k = i - (right ? B.indexR : B.indexL), thumb = k >= 8, c = (right ? curlR : curlL) * (1 + ((k >> 1) - 1.5) * 0.13) * (thumb ? 0.45 : k & 1 ? 1.35 : 0.95), p = rig.parent[i], o = p * 3, v = i * 3
+  hand(rig, body, false, curlL, size, wq, wp); hand(rig, body, true, curlR, size, wq, wp)
+}
+/** The fingers of one hand, wherever that is. */
+export function hand(rig: Rig, body: Body, right: boolean, curl: number, size: number, wq: Float32Array, wp: Float32Array) {
+  const from = right ? B.indexR : B.indexL, s = right ? 3 : 0
+  for (let i = from; i < from + 10; i++) {
+    const k = i - from, thumb = k >= 8, c = curl * (1 + ((k >> 1) - 1.5) * 0.13) * (thumb ? 0.45 : k & 1 ? 1.35 : 0.95), p = rig.parent[i], o = p * 3, v = i * 3
     turn(body.curl[s] * c, body.curl[s + 1] * c, body.curl[s + 2] * c, T, 4); mul(wq, p * 4, T, 4, wq, i * 4)
     rotate(wq, p * 4, body.off[v] * size, body.off[v + 1] * size, body.off[v + 2] * size, T, 0); wp[v] = wp[o] + T[0]; wp[v + 1] = wp[o + 1] + T[1]; wp[v + 2] = wp[o + 2] + T[2]
   }
@@ -181,6 +189,15 @@ export function arc(ax: number, ay: number, az: number, bx: number, by: number, 
     const flat = Math.abs(ax) < 0.9, m = 1 / (flat ? long(ay, az) : long(ax, az)); o[k] = flat ? 0 : -az * m; o[k + 1] = flat ? az * m : 0; o[k + 2] = flat ? -ay * m : ax * m; o[k + 3] = 0; return
   }
   const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, n = 1 / Math.sqrt(x * x + y * y + z * z + w * w); o[k] = x * n; o[k + 1] = y * n; o[k + 2] = z * n; o[k + 3] = w * n
+}
+/** The turn that takes x to a (a unit vector) and y as near to b as it can be. */
+export function frame(ax: number, ay: number, az: number, bx: number, by: number, bz: number, o: Float32Array, k: number) {
+  const d = ax * bx + ay * by + az * bz; bx -= ax * d; by -= ay * d; bz -= az * d; const l = long(bx, by, bz) || 1; bx /= l; by /= l; bz /= l
+  const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, t = ax + by + cz // a, b, c are the columns
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; o[k + 3] = s / 4; o[k] = (bz - cy) / s; o[k + 1] = (cx - az) / s; o[k + 2] = (ay - bx) / s }
+  else if (ax > by && ax > cz) { const s = Math.sqrt(1 + ax - by - cz) * 2; o[k + 3] = (bz - cy) / s; o[k] = s / 4; o[k + 1] = (bx + ay) / s; o[k + 2] = (cx + az) / s }
+  else if (by > cz) { const s = Math.sqrt(1 + by - ax - cz) * 2; o[k + 3] = (cx - az) / s; o[k] = (bx + ay) / s; o[k + 1] = s / 4; o[k + 2] = (cy + bz) / s }
+  else { const s = Math.sqrt(1 + cz - ax - by) * 2; o[k + 3] = (ay - bx) / s; o[k] = (cx + az) / s; o[k + 1] = (cy + bz) / s; o[k + 2] = s / 4 }
 }
 /** Two-bone reach. a, a+1, a+2 are the joints of the limb; the last one goes to x, y, z as far as weight says. The end keeps its own turn. */
 export function limb(wq: Float32Array, wp: Float32Array, a: number, x: number, y: number, z: number, weight: number, poleX: number, poleY: number, poleZ: number, end = a + 2, side: Float32Array | null = null, at = 0) {

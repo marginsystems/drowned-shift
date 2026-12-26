@@ -23,4 +23,13 @@ describe('the shaders of the stations', () => {
     const grains = [...kinds].filter(([k]) => k > 0.5 && k < 4.5)
     expect(kinds.get(0)).toBeGreaterThan(0); expect(grains).toHaveLength(1); expect(grains[0][1]).toBe(8)
   })
+  it('put the light level of a piece on its lamp and on what glows, and on no paint', () => {
+    const fake = createFake(), { look } = Object.assign(createStations(fake.ctx)), all = { solid: look.own('x'), decal: (look.decal as unknown as { material: THREE.Material }).material }
+    for (const [name, m] of Object.entries(all)) {
+      const { vertexShader, fragmentShader } = THREE.ShaderLib.standard, shader = { vertexShader, fragmentShader, uniforms: {} }; m.onBeforeCompile(shader as never, null as never)
+      // Three.js would multiply the paint by it. Its own line is gone, and with it the chunk that has it.
+      expect(shader.vertexShader, name).not.toContain('#include <color_vertex>'); expect(shader.vertexShader, name).toContain('vec3 dim = vec3( 1. );'); expect(shader.vertexShader, name).toContain('dim = getBatchingColor('); expect(shader.vertexShader, name).toContain('vLampColor = lampColor * dim')
+      expect(shader.vertexShader.indexOf('vec3 dim'), name).toBeLessThan(shader.vertexShader.indexOf('lampColor * dim'))
+    }
+  })
 })

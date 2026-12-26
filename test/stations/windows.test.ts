@@ -19,7 +19,7 @@ const run = (s: number, every = 1) => fake.run(stations, s, every)
 function start(n = MAX_BOARDS) { fake.clear(); fake.rules.boards.set('w2', n); stations.reset(); run(STEP) }
 const dice = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
 const spot = (id: string) => fake.ctx.world.windows.find(w => w.id === id)!
-const come = (id: string, gait: 'walk' | 'run' | 'crawl' = 'walk', who = 1) => fake.list.push({ id: who, position: spot(id).outside.clone(), yaw: 0, gait, state: 'window', health: 100 })
+const come = (id: string, gait: 'walk' | 'run' | 'sprint' | 'crawl' = 'walk', who = 1) => fake.list.push({ id: who, position: spot(id).outside.clone(), yaw: 0, gait, state: 'window', health: 100 })
 
 /** The points of one plank in the space of its window, those that are drawn at all, with or without its nails. z is out of the wall into the room. */
 function points(id: string, k: number, nails = true) {
@@ -44,8 +44,10 @@ function arch(id: string, k: number) {
   let most = 0; for (let u = 0.2; u < 0.9; u += 0.1) { const z = at(mix(from, to, u)); if (z) most = Math.max(most, z - mix(at(from), at(to), u)) } return most
 }
 const claws = (id: string) => fake.ctx.scene.getObjectByName(`boards:${id}`)!.getObjectByName('drowned hands')!
-/** The hands that one sees at a window, in its space. */
+/** The hands that the stations draw at a window, in its space: only those of one that crawls. */
 const hands = (id: string) => { const c = claws(id); return c.visible ? ['drowned hand left', 'drowned hand right'].map(n => c.getObjectByName(n)!).filter(h => h.visible) : [] }
+/** Where the hands of the one with this number are said to lie on the wood, in the space of a window: only those that are on it. */
+const told = (id: string, who = 1) => { const g = stations.grip!(who), root = fake.ctx.scene.getObjectByName(`boards:${id}`)!; return g ? g.at.filter((_, s) => g.on[s] > 0).map(at => ({ position: root.worldToLocal(at.clone()) })) : [] }
 /** How many bits are in the air. */
 function flying() { const m = fake.ctx.scene.getObjectByName('stations:bits') as THREE.InstancedMesh, e = m.instanceMatrix.array; let n = 0; if (m.visible) for (let i = 0; i < m.count; i++) if (Math.hypot(e[i * 16], e[i * 16 + 1], e[i * 16 + 2]) > 1e-6) n++; return n }
 
@@ -97,11 +99,14 @@ describe('a plank that breaks', () => {
 })
 
 describe('the hands of the drowned', () => {
-  it('hold the plank that goes next, on its edge, and move with it. Then they let go and take the next one', () => {
-    start(); expect(hands('w2').length).toBe(0); come('w2')
+  // Who stands holds it with the hands of its own body, which go where they are told. Who crawls has those that the stations draw.
+  it.each([['walk', told], ['crawl', hands]] as const)('hold the plank that goes next, on its edge, and move with it. Then they let go and take the next one: %s', (gait, hands) => {
+    start(); expect(hands('w2').length).toBe(0); come('w2', gait)
     for (let k = MAX_BOARDS - 1; k >= 0; k--) {
-      let held = 0, most = 0; const was = new THREE.Vector3()
-      for (let i = 0; i < 108; i++) {
+      // With two planks left one would see that no body hangs on those arms.
+      if (gait === 'crawl' && k === 1) { for (let i = 0; i < 108; i++) { run(STEP); if (i > 12) expect(hands('w2').length, 'two left').toBe(0) } fake.tear('w2'); continue }
+      let held = 0, most = 0; const was = new THREE.Vector3(), long = gait === 'crawl' ? 125 : 108 // who crawls is slower, and so is its second hand
+      for (let i = 0; i < long; i++) {
         run(STEP); const h = hands('w2'); if (i < 40 || !h.length) continue
         held = Math.max(held, h.length); const p = points('w2', k), at = h[0].position
         // Its fingers lie round an edge: the plank is right there, and the hand is above or below it, never in the middle of the wood.
@@ -130,20 +135,42 @@ describe('the hands of the drowned', () => {
     }
   })
   it('draw back when it dies in the middle of a pull, and do not come for one that walks past or climbs in', () => {
-    start(); come('w2'); run(1); expect(hands('w2').length).toBe(2); fake.list[0].state = 'dying'; run(0.2); expect(hands('w2').length).toBe(0)
-    fake.list[0].state = 'outside'; run(1); expect(hands('w2').length).toBe(0)
-    fake.list[0].state = 'window'; fake.list[0].position.copy(spot('w2').inside); run(1); expect(hands('w2').length).toBe(0)
+    for (const [gait, seen] of [['walk', told], ['crawl', hands]] as const) {
+      start(); come('w2', gait); run(1); expect(seen('w2').length).toBe(2); fake.list[0].state = 'dying'; run(STEP); expect(seen('w2').length, 'not from one step to the next').toBe(2); run(0.2); expect(seen('w2').length).toBe(0)
+      fake.list[0].state = 'outside'; run(1); expect(seen('w2').length).toBe(0)
+      fake.list[0].state = 'window'; fake.list[0].position.copy(spot('w2').inside); run(1); expect(seen('w2').length).toBe(0)
+    }
   })
-  it('come over the edge from outside and never leap', () => {
-    start(); come('w2'); const was = [new THREE.Vector3(), new THREE.Vector3()], seen = [false, false]
-    for (let i = 0; i < 700; i++) {
-      if (i % 110 === 109) fake.tear('w2'); run(STEP)
+  it('are drawn only for one that crawls: whoever stands has hands of its own, and is told where they go', () => {
+    for (const gait of ['walk', 'run', 'sprint'] as const) {
+      start(); come('w2', gait); let on = 0
+      for (let i = 0; i < 700; i++) { if (i % 110 === 109 && fake.rules.boards.get('w2')!) fake.tear('w2'); run(STEP); expect(hands('w2').length, `${gait}, step ${i}`).toBe(0); if (told('w2').length) on++ }
+      expect(on, gait).toBeGreaterThan(400)
+    }
+  })
+  /** Goes through so many steps, with something that happens before each. A hand that comes begins outside, one that is there never leaps. Gives how many steps one was seen in, and how often one came. */
+  function watch(steps: number, before: (i: number) => void) {
+    const was = [new THREE.Vector3(), new THREE.Vector3()], seen = [false, false]; let there = 0, came = 0
+    for (let i = 0; i < steps; i++) {
+      before(i); run(STEP)
       for (const [s, n] of ['drowned hand left', 'drowned hand right'].entries()) {
         const c = claws('w2'), h = c.getObjectByName(n)!, on = c.visible && h.visible
         if (on && !seen[s]) expect(h.position.z, 'outside at first').toBeLessThan(0.05); if (on && seen[s]) expect(was[s].distanceTo(h.position), `step ${i}`).toBeLessThan(0.09)
-        seen[s] = on; was[s].copy(h.position)
+        if (on) there++; if (on && !seen[s]) came++; seen[s] = on; was[s].copy(h.position)
       }
     }
+    return { there, came }
+  }
+  it('come over the edge from outside and never leap', () => {
+    start(); come('w2', 'crawl'); const { there, came } = watch(700, i => { if (i % 110 === 109) fake.tear('w2') }); expect(there).toBeGreaterThan(400); expect(came).toBeGreaterThan(5)
+  })
+  it('do not turn up on a plank that another one still holds, nor when one that stands falls and crawls on', () => {
+    // Each takes over from the one before while its hands are on the wood.
+    start(); let who = 1; const { there, came } = watch(900, i => {
+      if (i % 90) return; const low = i / 90 % 2 === 1; fake.list.length = 0; come('w2', low ? 'crawl' : 'run', ++who)
+    })
+    expect(there).toBeGreaterThan(300); expect(came).toBe(10); expect(told('w2', who).length + hands('w2').length).toBeGreaterThan(0)
+    start(); come('w2'); let standing = 0; const fell = watch(200, i => { if (i === 90) { standing = told('w2').length; fake.list[0].gait = 'crawl' } }); expect(standing).toBe(2); expect(fell.came).toBe(2)
   })
 })
 

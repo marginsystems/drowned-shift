@@ -8,6 +8,8 @@ export interface Lamps {
   group: THREE.Group
   /** 0..1, lightning over the sea. */
   flash: number
+  /** The same with the clouds, which close in the course of the night: under 0 the sky gives less than at the start. The light of the sky is 1 + 5 times this. */
+  sky: number
   step(dt: number, tide: number): void
   /** `cut`: the eye has jumped to another place. Then nothing fades, and every shadow map is new. */
   frame(dt: number, zone: string, cut?: boolean): void
@@ -37,7 +39,19 @@ export function stutter(t: number, seed: number) {
   return (u > a && u < a + 0.05 + 0.09 * dice(n + 3)) || (u > b && u < b + 0.05 + 0.09 * dice(n + 4)) ? 0.35 : 0.95
 }
 
-export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
+/** Before a run, while the opening shot plays and ctx.now is still under 0, nobody takes a step. One stroke of lightning then shows the cannery over the water,
+ *  this many seconds before the run: in the first way of the camera, and over before it is at the windows. `node tools/flashes.mjs --only opening` measures it. */
+export const FIRST_STROKE = -4.4
+
+/** What an old night leaves of the light of a lamp, by red, green and blue: a filament that gets too little current is weak and red. */
+const TIRED = [0.15, 0.45, 0.72] as const
+
+/** What the clouds take from the light of the sky by then, a good quarter of it. Without them the eye, which opens in the dark, makes the slip brighter with every
+ *  tide, and with the kick of an aimed gun its dark skids then flash more than three times a second. */
+const CLOUDS = 0.055
+
+/** power: the light of each zone by red, green and blue, 1 as it was baked. age: how long the night has been, see age.ts. */
+export function createLamps(ctx: Ctx, power: THREE.Vector3[], _shared: Shared, age: { readonly now: number } = { now: 0 }): Lamps {
   const group = new THREE.Group(); group.name = 'lamps'
   const high = () => ctx.quality === 'high'
   const good = LAMPS.filter(l => l.kind !== 'wall' && l.kind !== 'red')
@@ -61,20 +75,20 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
   let dip = -1
   ctx.bus?.on('tide:start', () => { dip = ctx.now })
   let turn = 0
-  const flick = new Float32Array(ZONES.length)
+  const flick = new Float32Array(ZONES.length), fire = ZONES.findIndex(z => z.id === 'boiler')
 
   const self: Lamps = {
-    group, flash: 0,
+    group, flash: 0, sky: 0,
     step(_dt, tide) {
       const t = ctx.now, calm = !!ctx.settings?.fewerFlashes, since = dip < 0 ? 1e9 : t - dip
-      // Lightning: twice a minute at slack water, oftener at high tide. Not while the current fails.
-      const sky = Math.floor(t / 9), strike = t - sky * 9 - 2 - dice(sky + 0.5) * 5, storm = dice(sky * 3.7 + 11) < 0.22 + tide * 0.3 && since - strike > 4.2
-      self.flash = storm ? lightning(strike, calm) : 0
+      // Lightning: twice a minute at slack water, oftener at high tide and late in the night. Not while the current fails.
+      const sky = Math.floor(t / 9), strike = t - sky * 9 - 2 - dice(sky + 0.5) * 5, storm = dice(sky * 3.7 + 11) < 0.22 + tide * 0.3 + age.now * 0.18 && since - strike > 4.2
+      self.flash = storm ? lightning(strike, calm) : 0; self.sky = self.flash - CLOUDS * age.now
       // No lamp stutters around a flash of lightning or while the current fails.
       const steady = calm || since < 4.2 || (storm && strike > -1.2 && strike < 1.8)
       ZONES.forEach((z, i) => {
         // Now and then a lamp stutters, oftener when the tide is in.
-        const slot = Math.floor(t / STUTTER), bad = !steady && dice(slot * 7.3 + i * 31) < 0.05 + tide * 0.16
+        const slot = Math.floor(t / STUTTER), bad = !steady && dice(slot * 7.3 + i * 31) < 0.05 + tide * 0.16 + age.now * 0.1
         let p = 1 - 0.05 * smooth(t * 3, i * 50)
         if (bad) p *= stutter(t, i * 13)
         p *= (1 - 0.28 * tide) * current(since, calm)
@@ -84,10 +98,11 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
       })
     },
     frame(dt, zone, cut = false) {
+      if (ctx.now < 0) { const calm = !!ctx.settings?.fewerFlashes; self.flash = lightning((ctx.now - FIRST_STROKE) * (calm ? 2.2 / 1.2 : 1), calm); self.sky = self.flash - CLOUDS * age.now } // the calm one is as short as the other here
       // One shadow map a frame, in turns. Nobody sees a shadow that is a sixtieth of a second late.
       const list = maps(); list[turn++ % list.length]!.shadow.needsUpdate = true
       if (cut) self.renew()
-      for (let i = 0; i < power.length; i++) power[i] = flick[i] || 1
+      for (let i = 0; i < power.length; i++) { const k = i === fire ? 0 : age.now, p = flick[i] || 1; power[i]!.set(p * (1 - TIRED[0] * k), p * (1 - TIRED[1] * k), p * (1 - TIRED[2] * k)) }
       // The lamps nearest to the eye are the live ones.
       const e = ctx.camera.matrixWorld.elements, x = e[12]!, y = e[13]!, z = e[14]!
       let best: Lamp | null = null, second: Lamp | null = null, s1 = -1, s2 = -1
@@ -105,23 +120,24 @@ export function createLamps(ctx: Ctx, power: number[], _shared: Shared): Lamps {
           if (v.fade === 0 && v.next) {
             const l = (v.lamp = v.next)
             v.light.position.set(...l.at); v.light.target.position.set(l.at[0] + l.dir[0], l.at[1] + l.dir[1], l.at[2] + l.dir[2])
-            v.light.color.setRGB(...l.color); v.light.angle = Math.min(l.cone / 2, 1.12)
+            v.light.angle = Math.min(l.cone / 2, 1.12)
             if (cut) v.fade = 1
           }
         } else v.fade = cut ? 1 : Math.min(1, v.fade + dt * 4)
         const i = v.lamp ? ZONES.findIndex(q => q.id === v.lamp!.zone) : 0
-        v.light.intensity = v.lamp ? (v.lamp.power / (4 * Math.PI)) * v.fade * power[i]! : 0
+        const p = power[i]!; v.light.intensity = v.lamp ? (v.lamp.power / (4 * Math.PI)) * v.fade * p.x : 0
+        if (v.lamp) { const c = v.lamp.color; v.light.color.setRGB(c[0], c[1] * p.y / p.x, c[2] * p.z / p.x) } // how strong is in the intensity, how red in the colour
       }
       if (moon.visible) {
         // The shadow map walks with the player, in whole texels, so that edges stand still.
-        moon.intensity = MOON_LIGHT * (1 + self.flash * 5)
+        moon.intensity = MOON_LIGHT * (1 + self.sky * 5)
         const k = 22 / 1024, gx = Math.round(x / k) * k, gz = Math.round(z / k) * k
         moon.target.position.set(gx, 0, gz); moon.position.copy(moon.target.position).addScaledVector(way, -30)
       }
       if (cut) group.updateMatrixWorld(true) // the picture is being drawn already
     },
     renew() { for (const l of maps()) l.shadow.needsUpdate = true },
-    reset() { dip = -1; self.flash = 0; flick.fill(1) },
+    reset() { dip = -1; self.flash = self.sky = 0; flick.fill(1) },
   }
   flick.fill(1)
   return self

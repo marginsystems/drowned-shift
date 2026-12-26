@@ -79,7 +79,8 @@ try {
     }
     if (name === 'crane') for (const end of ['great', 'good', 'poor', 'sits']) if (!r.log.some(l => l[1] === `crane.${end}`)) bad.push(`the crane never ended with crane.${end}`)
     const cues = {}; for (const [at, cue, bus] of r.log) { const i = BUSES.indexOf(bus), t = Math.round(at * 10); if (i < 0) continue; const v = Math.max(...[0, 1, 2].map(k => out[i][t + k] ?? -99)); (cues[cue] ??= []).push(v) }
-    console.log('  heard     ' + Object.entries(cues).filter(([n]) => !/^(crack|body|thump|action|tail|casing|boot|drip)/.test(n)).sort((a, b) => b[1].length - a[1].length).map(([n, l]) => `${n} ${l.filter(v => v > 0).length}/${l.length}`).join(', '))
+    // Whether the whole bus stands out when a sound begins, not whether that sound does.
+    console.log('  its bus   ' + Object.entries(cues).filter(([n]) => !/^(crack|body|thump|action|tail|casing|boot|drip)/.test(n)).sort((a, b) => b[1].length - a[1].length).map(([n, l]) => `${n} ${l.filter(v => v > 0).length}/${l.length}`).join(', '))
     writeFileSync(join(folder, `${name}.json`), JSON.stringify({ log: r.log }))
   }
   if (bad.length) throw new Error(bad.join('\n'))

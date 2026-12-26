@@ -1,5 +1,5 @@
 """Models the round shapes of the stations: gloved hands, the bare ones that come through the windows, and who else came up in the
-crate. Made here, from nothing but numbers.
+crate. Made here, from nothing but numbers. The gloves are those of the hands on the guns, from tools/weapons/hand.py: they are the same hands.
 
   pip install numpy scikit-image fast-simplification
   python3 tools/stations/sculpt.py public/stations/sculpt.bin [name ...]
@@ -10,14 +10,18 @@ A shape is a distance function: smooth unions of capsules and balls. Marching cu
 gives the normals and how deep a point lies in a fold, so few triangles look round. Metres.
 
 The file: u32 length of a JSON head, the head, then for each shape in it: positions (int16 x 3, times head.scale), normals
-(int8 x 3), colours in sRGB and roughness (uint8 x 4), index (uint16).
+(int8 x 3), colours in sRGB and roughness (uint8 x 4), index (uint16). On a gloved hand the fourth is not how rough it is but what
+it is: 1 for rubber, 0 for the sleeve. Their fine grain is made in the shader, see the kind glove in src/stations/materials.ts.
 """
 import json
 import struct
 import sys
+from pathlib import Path
 import numpy as np
 from skimage.measure import marching_cubes
 import fast_simplification
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'weapons')); sys.dont_write_bytecode = True
+from hand import Glove
 
 V = lambda *a: np.array(a, np.float64)
 rng = np.random.default_rng(1961)
@@ -129,23 +133,58 @@ def pinch():
     return chains, [V(-.046, .006, -.042), V(-.024, .026, -.030), V(-.008, .012, -.018), V(-.001, .001, -.0095)], V(-.052, -.002, -.060)
 
 
-def hand(P, pose, sleeve=.40, bare=0., bend=None):
-    """Distance, and what it is made of. bare makes it thin: a dead hand without a glove. bend: axis and angle of the wrist."""
+class Gloved:
+    """A hand in a work glove and the sleeve it comes out of. bend: axis and angle of the wrist. left: the pose is that of a right hand, and this is its mirror image."""
+    CUFF = .085
+
+    def __init__(self, pose, seed, sleeve, bend, left=False):
+        chains, thumb, self.wrist = pose
+        self.way = turn(V(0, 0, -1)[None], bend[0], -bend[1])[0]
+        self.glove, self.left, self.sleeve = Glove(self.wrist, chains, thumb, self.way, self.CUFF, seed), left, sleeve
+        self.a = np.cross(self.way, V(0, 1, 0)); self.a /= np.linalg.norm(self.a); self.b = np.cross(self.way, self.a)
+        r = np.random.default_rng(sum(map(ord, seed)))
+        # Folds of the cloth: how far up, on which side, how deep, how wide, how slanted. More of them near the hand, where one sees them.
+        self.folds = [(sleeve * r.uniform(.04, 1) ** 1.5, r.uniform(0, 6.3), r.uniform(.0028, .0062), r.uniform(.007, .016), r.uniform(-.026, .026)) for _ in range(26)]
+
+    def rubber(self, P):
+        q = P - self.wrist; z = q @ self.way; out = np.hypot(q @ self.a, q @ self.b)
+        d = np.maximum(self.glove(P), z - self.CUFF + .008)
+        # The rolled hems of the cuff.
+        for at in (.026, .034, .042):
+            d = np.minimum(d, np.hypot(out - (.0385 - .0157 * at / (self.CUFF - .024) + .0004), (z - self.CUFF + at) / 1.3) - .0016)
+        return d
+
+    def cloth(self, P):
+        q = P - self.wrist; u, s = q @ self.a, q @ self.b; z = q @ self.way - (self.CUFF - .020); round_ = np.arctan2(s, u)
+        r = .0400 + .006 * np.clip(z / .12, 0, 1) + .007 * np.clip((z - .12) / .4, 0, 1)
+        for at, side, deep, wide, slant in self.folds:
+            r = r + deep * np.exp(-((z - at - slant * np.sin(round_ - side)) / wide) ** 2) * (.35 + .65 * np.clip(np.cos(round_ - side), 0, 1))
+        d = np.hypot(u, s) - r
+        # It is hollow at its opening, where the cuff goes in, but not as far as that reaches: the two are one skin, and the veins find their way over it.
+        return np.maximum(np.maximum(d, z - self.sleeve), np.maximum(-z, np.where(z < .009, -(np.hypot(u, s) - r + .0035), -1)))
+
+    def __call__(self, P):
+        P = P * V(-1, 1, 1) if self.left else P
+        a, b = self.rubber(P), self.cloth(P)
+        return np.minimum(a, b), np.where(b < a, CLOTH, GLOVE)
+
+    def curve(self, P):
+        """Over 0 where the rubber is stretched over a knuckle, under 0 in a crease."""
+        return self.glove.curve(P * V(-1, 1, 1) if self.left else P)
+
+
+def bare_hand(P, pose):
+    """Distance, and what it is made of: the thin hand of a dead man, without a sleeve."""
     chains, thumb, wrist = pose
-    d, slim = None, 1 - .22 * bare
+    d, slim = None, .78
     for chain, f, y in zip(chains, THICK, Y):
         f *= slim
         one = None
         for i in range(3):
             part = rod(P, chain[i], chain[i + 1], f * (1.09 - .07 * i), f * (1.02 - .07 * i))
             one = part if one is None else melt(one, part, .0035)
-        if bare:
-            for j in (1, 2):
-                one = melt(one, ball(P, chain[j], f * 1.12), .004)
-        else:
-            # A glove creases where the finger bends.
-            for j in (1, 2):
-                one += .0007 * np.exp(-((np.linalg.norm(P - chain[j], axis=1) - f * 1.2) / .003) ** 2)
+        for j in (1, 2):
+            one = melt(one, ball(P, chain[j], f * 1.12), .004)
         back = rod(P, chain[0], wrist + V(0, y * .55, .012), .0125 * slim, .0150 * slim)
         one = melt(one, back, .008)
         d = one if d is None else melt(d, one, .0032)
@@ -154,26 +193,8 @@ def hand(P, pose, sleeve=.40, bare=0., bend=None):
         part = rod(P, thumb[i], thumb[i + 1], ra * slim, rb * slim)
         t = part if t is None else melt(t, part, .006)
     d = melt(d, melt(t, rod(P, thumb[0], wrist, .0165 * slim, .019 * slim), .010), .009)
-    q = (turn(P, *bend, about=wrist) if bend else P) - wrist
-    z = -q[:, 2]
-    if not bare:
-        # The gauntlet, wider towards its hem.
-        flare = np.hypot(q[:, 0] * 1.12, q[:, 1] * .9) - (.0265 + .13 * np.clip(z, 0, .075) + .0009 * np.sin(z * 260) * np.exp(-(z / .03) ** 2))
-        d = melt(d, np.maximum(flare, np.maximum(-z - .012, z - .062)), .010)
-        hem = np.hypot(np.hypot(q[:, 0] * 1.12, q[:, 1] * .9) - .0345, z - .060) - .0026
-        d = np.minimum(d, hem)
-    else:
-        d = melt(d, rod(P, wrist, wrist - V(0, 0, .024), .0175, .019), .014)
-    k = np.zeros(len(P), int) + (SKIN if bare else GLOVE)
-    if sleeve:
-        a = np.arctan2(q[:, 1], q[:, 0])
-        fold = .0030 * np.sin(z * 95 + 1.4 * np.sin(a * 2 + 1)) * np.exp(-((z - .11) / .10) ** 2) + .0016 * np.sin(z * 47 + a * 3)
-        # It goes into the gauntlet, narrower than that, and swells behind it.
-        arm = np.hypot(q[:, 0], q[:, 1] * .95) - (.0245 + .0090 * np.clip((z - .058) / .03, 0, 1) + .055 * np.clip(z - .07, 0, 1) + fold * np.clip((z - .06) / .03, 0, 1))
-        arm = np.maximum(np.maximum(arm, z - sleeve), .036 - z)
-        k = np.where(arm < d, CLOTH, k)
-        d = np.minimum(d, arm)
-    return d, k
+    d = melt(d, rod(P, wrist, wrist - V(0, 0, .024), .0175, .019), .014)
+    return d, np.zeros(len(P), int) + SKIN
 
 
 # ---------------------------------------------------------------- the ones outside
@@ -301,7 +322,7 @@ def drowned(P):
     # The hand that hangs out: the flat hand, turned so that its fingers point down.
     Q = turn(P - (cuff + V(-.002, -.070, -.022)), 'x', np.pi / 2 + .12)
     Q = turn(Q, 'z', -np.pi / 2)
-    fingers, _ = hand(Q * V(1, 1, 1), DEAD, sleeve=0, bare=1.)
+    fingers, _ = bare_hand(Q, DEAD)
     # Hair: a wet cap and locks that stick to the face.
     a = np.arctan2(H[:, 0], H[:, 2] - .01)
     cap = egg(H, (0, .036, -.016), (.080, .096, .097)) + .0022 * np.sin(a * 34 + H[:, 1] * 30) + .0016 * np.sin(a * 13)
@@ -376,12 +397,33 @@ def weeds():
 WEED = weeds()
 
 # ---------------------------------------------------------------- what they are made of: colour and roughness
-# The gloves and the sleeve have the colours of those that hold the weapons (tools/weapons/kit.py): they are the same arms.
-TONE = {GLOVE: ('396580', .50), CLOTH: ('434a3b', .62), SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22),
+TONE = {SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22),
         SEA: ('b4bcab', .30), NAIL: ('3b3a2c', .22), RAG: ('2c2f2a', .42)}
 
 
+def fit(x, lo, hi):
+    return np.clip((x - lo) / (hi - lo), 0, 1)
+
+
+def arm_of(P, N, fn, k):
+    """The paint of a gloved hand, that of the hands on the guns (rubber and oilskin in tools/weapons/kit.py): rubbed pale over the knuckles, fish, oil and rust in the creases."""
+    mix = lambda t, a, b: a + (b - a) * np.reshape(t, (-1, 1))
+    hollow = np.zeros(len(P))
+    for h, w in ((.004, .30), (.012, .40), (.030, .30)):
+        hollow += w * (1 - np.clip(fn(P + N * h)[0] / h, 0, 1))
+    curve, cloud = fn.curve(P), lambda f, seed: .5 + .5 * grain(P, f, seed) * 1.5
+    rubber = mix(cloud(130, 5), V(.013, .062, .128), V(.028, .104, .190))
+    rubber = mix(fit(curve, .55, 1.1) * fit(cloud(420, 6), .25, .7), rubber, V(.058, .158, .245))
+    rubber = mix(np.minimum(.6 * np.maximum(fit(-curve, -.02, .6), .8 * fit(hollow, .1, .6)) + .2 * fit(cloud(160, 9), .5, .75), .88), rubber, V(.013, .012, .011))
+    cloth = mix(cloud(75, 7), V(.034, .045, .030), V(.072, .085, .052))
+    c = np.where((k == GLOVE)[:, None], mix(fit(hollow, .40, 1.), rubber, V(.003, .005, .007)), mix(fit(hollow, .2, .95), cloth, V(.008, .009, .007)))
+    c = np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055)
+    return np.clip(np.column_stack([c, k == GLOVE]), 0, 1)
+
+
 def skin_of(P, N, fn, k):
+    if isinstance(fn, Gloved):
+        return arm_of(P, N, fn, k)
     out = np.zeros((len(P), 4))
     # How deep in a fold: the distance function a little way out, compared with an open surface.
     ao = np.ones(len(P))
@@ -401,26 +443,18 @@ def skin_of(P, N, fn, k):
             s = np.clip(grain(P[m], 42, 23) * 1.6, 0, 1)[:, None]
             b = np.clip(grain(P[m], 75, 24) * 1.7 - .35, 0, 1)[:, None]
             rgb = rgb * (1 - .30 * s * V(1.0, .55, .35)) * (1 - .42 * b * V(.55, .85, 1.0))
-        if i == GLOVE:
-            # Fish and oil, most of it in the creases.
-            dirt = np.clip(.5 * np.clip(grain(P[m], 60, 9) * 1.6 - .1, 0, 1) + .8 * (1 - ao[m]) - .1, 0, .8)[:, None]
-            rgb = rgb * (1 - dirt) + V(.22, .19, .15) * dirt
         out[m, :3] = rgb * (.30 + .70 * ao[m])[:, None]
         out[m, 3] = rough + .10 * grain(P[m], 70, 7)
     return np.clip(out, 0, 1)
 
 
-def mirror(fn):
-    return lambda P: fn(P * V(-1, 1, 1))
-
-
 SHAPES = {
     # name: function, lowest corner, highest corner, voxel, triangles
-    'grip': (lambda P: hand(P, round_grip(.0155), bend=('x', -.45)), (-.12, -.30, -.47), (.05, .075, .08), .0017, 2600),
+    'grip': (Gloved(round_grip(.0155), 'grip', .32, ('x', -.45)), (-.13, -.34, -.48), (.05, .075, .08), .0010, 8000),
     # Its arm reaches up to a plank, so more of it is in view: it goes back towards the shoulder.
-    'palm': (mirror(lambda P: hand(P, flat_hand(), sleeve=.58, bend=('y', 1.05))), (-.03, -.09, -.46), (.68, .12, .15), .0018, 3000),
-    'hold': (mirror(lambda P: hand(P, round_grip(.0405, 1.04), bend=('x', -.70))), (-.07, -.38, -.47), (.14, .08, .11), .0018, 2600),
-    'pinch': (lambda P: hand(P, pinch(), bend=('x', -.35)), (-.13, -.25, -.47), (.05, .075, .08), .0017, 2600),
+    'palm': (Gloved(flat_hand(), 'palm', .52, ('y', 1.05), left=True), (-.04, -.10, -.48), (.70, .12, .15), .0010, 9000),
+    'hold': (Gloved(round_grip(.0405, 1.04), 'hold', .32, ('x', -.70), left=True), (-.08, -.42, -.48), (.15, .08, .11), .0010, 8000),
+    'pinch': (Gloved(pinch(), 'pinch', .32, ('x', -.35)), (-.14, -.30, -.49), (.05, .075, .08), .0010, 8000),
     'claw': (lambda P: sea_hand(P, 1), (-.085, -.10, -.150), (.075, .060, .060), .0014, 2200),
     'reach': (lambda P: sea_hand(P, 0), (-.110, -.10, -.150), (.100, .085, .110), .0014, 2200),
     'forearm': (sea_arm, (-.075, -.075, -.345), (.075, .075, .035), .0018, 1100),

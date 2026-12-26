@@ -104,7 +104,7 @@ export interface Slice { start: number; count: number; box: Box }
 /** How thick a slice is, in metres. */
 const THICK = 1.2
 /** Puts the triangles of a mesh in order along x (0) or z (2), in `index` itself, so that what is in view is one piece of the list and one draw call. */
-export function slice(position: ArrayLike<number>, index: Uint32Array, axis: 0 | 2): Slice[] {
+export function slice(position: ArrayLike<number>, index: Uint16Array | Uint32Array, axis: 0 | 2): Slice[] {
   let low = Infinity, high = -Infinity
   for (let i = 0; i < index.length; i++) { const v = position[index[i]! * 3 + axis]!; if (v < low) low = v; if (v > high) high = v }
   const wide = Math.max(1e-3, high - low), n = Math.max(1, Math.ceil(wide / THICK)), old = index.slice(), key = new Uint16Array(index.length / 3), many = new Uint32Array(n)

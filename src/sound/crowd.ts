@@ -57,7 +57,7 @@ export class Crowd {
   static own(id: number, k: number) { let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); return ((h ^ (h >>> 13)) >>> 0) / 4294967296 }
   static pitch(id: number) { return .82 + .4 * Crowd.own(id, 0) }
   find(id: number): Body | null { for (const b of this.bodies) if (b.id === id) return b; return null }
-  private view(id: number): ZombieView | null { for (const v of this.ctx.zombies.list) if (v.id === id) return v; return null }
+  view(id: number): ZombieView | null { for (const v of this.ctx.zombies.list) if (v.id === id) return v; return null }
 
   /** Moves a dial only when it has really moved: a mixer with 8 throats has too many to turn all of them every frame. */
   private dial(b: Body, name: string, p: AudioParam, v: number, tau: number, by: number) { const was = b.set[name]; if (was !== undefined && Math.abs(was - v) < by) return; b.set[name] = v; p.setTargetAtTime(v, this.mix.now, tau) }
@@ -162,6 +162,8 @@ export class Crowd {
   answer(id: number, at: Place) { let first = 0; for (const v of this.ctx.zombies.list) { if (v.id === id || v.state === 'dying' || v.state === 'gone' || first > 1) continue; if (Math.hypot(v.position.x - at.x, v.position.z - at.z) < 5 || this.rand() < .6) continue; this.calls.push({ t: this.mix.now + .7 + this.rand() * 1.1 + first * .6, id: v.id }); first++ } }
   /** Below the floor is the sea, and outside the walls everything is wet. */
   wet(at: THREE.Vector3) { return at.y < -.2 || this.ctx.world.zoneAt(at) === null }
+  /** The floor knocks the voice out of one that comes down on it, whatever it was still saying. */
+  knocked(id: number) { const b = this.find(id), t = this.mix.now; if (!b?.says || b.until <= t + .15) return; const { gain } = b.flip ? b.says1 : b.says0; gain.cancelScheduledValues(t); gain.setTargetAtTime(0, t, .03); b.says.stop(t + .15); b.until = t + .15 }
   /** told: an event says so, and it is not worked out from the way it has come. */
   step(id: number, gait: Gait, at: Place, wet: boolean, told = false) {
     const name = `${wet ? 'wade' : 'step'}.${gait}`, cue = CUES[name], b = this.find(id), pitch = .9 + (Crowd.pitch(id) - .82) * .5

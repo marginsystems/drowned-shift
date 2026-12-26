@@ -35,7 +35,7 @@ export function gun(long = 0.8): THREE.Object3D {
 
 export interface Fake {
   ctx: Ctx; blocks: Block[]; doorCalls: { id: string; open: boolean; now: number }[]; busy: boolean[]
-  rules: { boards: Map<string, number>; openDoors: Set<string>; perks: Set<PerkId>; prompt: Prompt | null; progress: number; scrip: number; priceOf?: (p: PerkId) => number }
+  rules: { boards: Map<string, number>; openDoors: Set<string>; perks: Set<PerkId>; prompt: Prompt | null; progress: number; scrip: number; priceOf?: (p: PerkId) => number; asks?: (spot: string) => number }
   list: ZombieView[]; blocked: Set<string>
   /** What rules would do: change its numbers first, then tell the bus. */
   tear(id: string, inward?: boolean): void; fix(id: string): void; open(id: string): void; perk(id: PerkId, owned?: boolean): void
@@ -56,7 +56,7 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
   const face = HALL.z - HALL.t / 2, side = HALL.x - HALL.t / 2
   const table = { sidearm: stats('sidearm', 'Night Watch', 500), pump: stats('pump', 'Harbour Pump', 900), carbine: stats('carbine', 'Fogbound', 1200), smg: stats('smg', 'Herring Gun', 1000), lever: stats('lever', 'Lockkeeper', 800), lmg: stats('lmg', 'Winchman', 1800) }
   const long: Record<string, number> = { sidearm: 0.24, pump: 1, carbine: 0.85, smg: 0.6, lever: 0.98, lmg: 1.15 }
-  const rules = { tide: 1, phase: 'rising', left: 0, scrip: 500, kills: 0, headshots: 0, perks: new Set<PerkId>(), boards: new Map(windows.map(w => [w.id, MAX_BOARDS])), openDoors: new Set<string>(), buffs: new Map(), prompt: null as Prompt | null, progress: 0, priceOf: undefined as ((p: PerkId) => number) | undefined }
+  const rules = { tide: 1, phase: 'rising', left: 0, scrip: 500, kills: 0, headshots: 0, perks: new Set<PerkId>(), boards: new Map(windows.map(w => [w.id, MAX_BOARDS])), openDoors: new Set<string>(), buffs: new Map(), prompt: null as Prompt | null, progress: 0, priceOf: undefined as ((p: PerkId) => number) | undefined, asks: undefined as ((spot: string) => number) | undefined }
   const inv = V(0, 0, 0)
   const ray = (origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null => {
     let best = max, axis = -1; inv.set(1 / dir.x, 1 / dir.y, 1 / dir.z)
@@ -96,7 +96,7 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
     crate(stage, x = {}) { emit('crate', { stage, weapon: x.weapon, seconds: x.seconds, at: x.at ?? ctx.world.crates[0].position }) },
     give(id) { ctx.weapons.give(id) },
     sign(id) { ctx.weapons.give(id); bus.emit('buy', { kind: 'weapon', id, cost: table[id as keyof typeof table].cost, at: ctx.world.wallWeapons.find(w => w.weapon === id)!.position }) },
-    clear() { slots[0] = { id: 'sidearm' }; slots[1] = null; rules.openDoors.clear(); for (const d of doors) blocked.add(d.id); doorCalls.length = busy.length = 0; rules.perks.clear(); for (const w of windows) rules.boards.set(w.id, MAX_BOARDS); rules.prompt = null; rules.progress = 0; rules.priceOf = undefined; list.length = 0; position.set(0, 0, 0); ctx.now = 0; (ctx.player as { alive: boolean }).alive = true },
+    clear() { slots[0] = { id: 'sidearm' }; slots[1] = null; rules.openDoors.clear(); for (const d of doors) blocked.add(d.id); doorCalls.length = busy.length = 0; rules.perks.clear(); for (const w of windows) rules.boards.set(w.id, MAX_BOARDS); rules.prompt = null; rules.progress = 0; rules.priceOf = rules.asks = undefined; list.length = 0; position.set(0, 0, 0); ctx.now = 0; (ctx.player as { alive: boolean }).alive = true },
     run(part, seconds, every = 1) { for (let i = 1, n = Math.round(seconds / STEP); i <= n; i++) { ctx.now += STEP; part.step(STEP); if (i % every === 0 || i === n) part.frame(STEP * every, 1) } },
   }
 }

@@ -32,7 +32,7 @@ function cones(shared: Shared): THREE.Mesh {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-attribute vec3 tone; attribute vec4 data; varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform float wPower[4];
+attribute vec3 tone; attribute vec4 data; varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform vec3 wPower[4];
 void main() { vAt = position; vFace = normal; vTone = tone * wPower[int(data.z + 0.5)]; vData = data; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`
 varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform float wTime;

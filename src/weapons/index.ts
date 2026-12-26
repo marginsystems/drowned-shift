@@ -12,9 +12,9 @@ import { createFlight } from './flight.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
-import { MOVES, key, type Now } from './moves.ts'
+import { CUES, MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
-import { assemble, createRig, onScreen, type Model } from './rig.ts'
+import { APART, assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
@@ -35,10 +35,10 @@ export function createWeapons(ctx: Ctx): Arms {
   const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke(), rumble = createRumble(ctx)
   const models = new Map<WeaponId, Model>(), marks = new Map<WeaponId, (level: number) => void>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
-  const perks = new Set<PerkId>(), now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0 }
+  const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, move = MOVES.sidearm
-  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = ''
+  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
   let out = false, pulled = false, late = 0
@@ -54,6 +54,9 @@ export function createWeapons(ctx: Ctx): Arms {
     shoot: () => shoot(),
     dry() { ctx.bus.emit('weapon:dry', { weapon: gun().stats.id }); rig.jolt([0, -0.5, 0.25]) },
     stage(stage, seconds) {
+      // No two reloads are quite the same, and no two rounds. One that goes on after a break is still the same one.
+      const first = stage === 'start' && (hands.stage === 'out' || hands.stage === 'open')
+      if (first || stage === 'in') differ(++turns, own, first)
       ctx.bus.emit('weapon:reload', { weapon: gun().stats.id, stage, seconds: seconds / (perks.has('quickhands') ? QUICK : 1) })
       if (stage === 'start' || stage === 'done') return
       // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: the pump or the lever at the end.
@@ -80,15 +83,15 @@ export function createWeapons(ctx: Ctx): Arms {
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = pulled = false; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = false; turns = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
     give(id) {
       if (!GUNS[id]) return
-      const own = me.slots.findIndex(s => s?.id === id), from = slot()?.id ?? null
-      if (own >= 0) { fill(me.slots[own]!); if (own !== me.active) choose(own); else take(); return }
+      const has = me.slots.findIndex(s => s?.id === id), from = slot()?.id ?? null
+      if (has >= 0) { fill(me.slots[has]!); if (has !== me.active) choose(has); else take(); return }
       const free = me.slots.indexOf(null), at = free >= 0 ? free : me.active
       me.slots[at] = full(id); me.active = at
       ctx.bus.emit('weapon:swap', { from, to: id }); swapped()
@@ -119,7 +122,7 @@ export function createWeapons(ctx: Ctx): Arms {
       pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
       hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
-      flight.step(dt)
+      handle(); flight.step(dt)
 
       late = b.sprinting ? Math.min(g.feel.wake, late + dt) : Math.max(0, late - dt)
       const aim = can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
@@ -143,18 +146,25 @@ export function createWeapons(ctx: Ctx): Arms {
       const g = gun(), next = models.get(g.stats.id) ?? null, cutting = blade.time >= 0
       if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { smoke.cool(); rig.show(next); low = 1 }
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
-      const own = slot(); if (own?.fresh && rig.model === next && low < 0.3) { own.fresh = false; rig.admire() }
+      const mine = slot(); if (mine?.fresh && rig.model === next && low < 0.3) { mine.fresh = false; rig.admire() }
       const away = busy || !body().alive || rig.model !== next
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = hands.part; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = MOVES[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = MOVES[g.stats.id] ?? MOVES.sidearm }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
     },
   }
 
+  /** What the hands do between the ends of the stages is told in the step in which they are seen to do it. `through`: how far that was in the step before. */
+  function handle() {
+    const { stage } = hands, part = stage === 'none' ? 0 : paced(hands.part, own), before = stage === staged && part >= through ? through : 0
+    staged = stage; through = part; if (stage === 'none') return
+    const id = gun().stats.id, proud = (slot()?.level ?? 0) > 0
+    for (const c of CUES[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
+  }
   /** The gun in `active` is in hand from now on. */
   function take() { hands.take(gun(), slot()); bloom = 0; round = 0 }
   function swapped() { take(); blade.reset(); change = gun().feel.lower + gun().feel.raise; hands.hold(change) }
@@ -184,7 +194,8 @@ export function createWeapons(ctx: Ctx): Arms {
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
     rig.kick(s.recoil.yaw * yaw, me.aiming, slot()!.mag === 0, more)
     // A gun that is pinned back in a burst shakes the head less as well.
-    const near = lerp(rig.share < 1 ? 1 / more : 1, 0.5 / more, me.aiming) * rig.share
+    // And a shot that follows quickly finds the view still up from the last one: were it back each time, every edge in the room would flash with the gun.
+    const quick = since < APART, near = lerp(rig.share < 1 ? 1 / more : 1, 0.5 / more, me.aiming) * rig.share * (soft = quick ? 0.3 : 1)
     if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * jump(ctx)).applyAxisAngle(UP, turn * 0.8 * jump(ctx))
     else tip.copy(dir).multiplyScalar(0.5)
     // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
@@ -195,7 +206,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake * near * (ctx.settings.fewerFlashes ? 0.5 : 1), 0.12); b.steady(0.3); b.punch(f.punch * near, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
+    b.kick(up, turn, quick ? Math.max(f.settle.hold, APART) : f.settle.hold, f.settle.rate); b.shake(f.shake * near * (ctx.settings.fewerFlashes ? 0.5 : 1), 0.12); b.steady(0.3); b.punch(f.punch * near, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }
@@ -205,7 +216,7 @@ export function createWeapons(ctx: Ctx): Arms {
     const kill = lethal && ctx.now - held > 0.25, hold = kill ? f.bite.kill : f.bite.hold
     if (kill) held = ctx.now
     if (hold > 0) ctx.fx.hitStop(hold)
-    if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : 1), 0) }
+    if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : soft), 0) }
   }
 
   /**

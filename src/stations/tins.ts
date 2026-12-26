@@ -227,6 +227,6 @@ export function pieces(look: Look, id: PerkId, lamp: Lamp): OpenTin {
 export const HELD: Record<PerkId, { hand: ShapeName; put: Put; scale: number }> = {
   ironbelly: { hand: 'hold', put: { at: [-0.002, 0.07, 0], rot: [0, Math.PI, 0], scale: [1.31, 1.1, 1.31] }, scale: 1 },
   quickhands: { hand: 'palm', put: { at: [-0.004, -0.001, 0.02], rot: [Math.PI, 0, Math.PI / 2] }, scale: 1.12 },
-  sealegs: { hand: 'hold', put: { at: [0.001, 0.046, 0.002], rot: [0, Math.PI, 0], scale: [1.19, 1, 1] }, scale: 1 },
+  sealegs: { hand: 'hold', put: { at: [0.001, 0.046, 0.002], rot: [0, Math.PI, 0], scale: [1.21, 1, 1.02] }, scale: 1 },
   secondwind: { hand: 'hold', put: { at: [0, 0.036, 0], rot: [0, Math.PI, 0], scale: [1.075, 0.96, 1.075] }, scale: 1 },
 }

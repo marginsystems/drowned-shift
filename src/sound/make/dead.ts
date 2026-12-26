@@ -145,10 +145,50 @@ export function rise(d: Dsp): Wave {
 }
 /** An arm comes round. A miss is only air and sleeve. */
 export function swing(d: Dsp): Wave { const s = d.rand(.24, .34), x = d.band(d.pink(s), path([0, 260], [s * .6, 1250], [s, 420]), 1.1); d.gain(x, swell([0, 0], [s * .58, 1], [s, 0])); return d.seal(d.mix([x, 1.5], [d.gain(d.bubbles(s, 50, 900, 3500), .7), .15]), .004, .03) }
-/** The body goes down like a wet sack: knees, trunk, an arm after it. */
-export function fall(d: Dsp): Wave {
-  const x = d.buf(1.3), thud = (f: number, s: number) => d.mix([d.env(d.sine(s * 2, glide(f * 1.6, f, .05)), .003, s * 1.5), 1], [d.env(d.low(d.white(s), glide(1500, 260, s)), .001, s), .7])
-  d.add(x, thud(82, .12), .6); d.add(x, thud(58, .2), 1, d.rand(.13, .2)); d.add(x, splash(d, .5, .9), .28, .2); d.add(x, palm(d), .4, d.rand(.38, .5)); d.add(x, d.gain(d.bubbles(.8, 20, 300, 1500), t => Math.exp(-t * 3)), .2, .4); return d.seal(x, .001, .1)
+/** What a dead one can come down on, as far as the ear can tell. */
+export const FLOORS = ['stone', 'wood', 'grate', 'water'] as const
+export type Floor = typeof FLOORS[number]
+const HOLLOW: Mode[] = [[118, 1, .12], [186, .9, .09], [342, .6, .06], [655, .4, .035], [1130, .16, .02]], GRATING: Mode[] = [[312, .7, .16], [688, .8, .14], [1290, .55, .11], [2460, .35, .07]]
+const thud = (d: Dsp, f: number, s: number) => d.mix([d.env(d.sine(s * 2, glide(f * 1.6, f, .05)), .003, s * 1.5), 1], [d.env(d.low(d.white(s), glide(1500, 260, s)), .001, s), .7])
+/** How much of the deep part of a blow each floor lets through. Stone gives nothing back. */
+const BOOM: Record<Floor, number> = { stone: .42, wood: .6, grate: .42, water: .4 }
+/** What the floor adds, under so much weight: wood is hollow and its planks jump, a grating rings and rattles in its frame, stone only slaps. */
+export function under(d: Dsp, x: Wave, floor: Floor, much: number, when = 0) {
+  if (floor === 'wood') { d.add(x, d.modes(.3, HOLLOW.map(([f, g, t]) => [f * d.rand(.94, 1.06), g, t * (1 + much * .5)] as Mode), .07), 1.5 * much, when); for (let i = 0; i < much * 4; i++) d.add(x, d.modes(.08, HOLLOW.map(([f, g, t]) => [f * 1.7, g, t * .4] as Mode), .1), d.rand(.06, .2) * much, when + d.rand(.05, .19)) }
+  else if (floor === 'grate') { d.add(x, d.modes(.45, GRATING.map(([f, g, t]) => [f * d.rand(.95, 1.05), g, t * (1 + much * .8)] as Mode), .05), .62 * much, when); for (let i = 0; i < much * 6; i++) d.add(x, d.modes(.12, GRATING.map(([f, g, t]) => [f * 1.35, g, t * .5] as Mode), .12), d.rand(.05, .2) * much, when + d.rand(.03, .24)) }
+  else if (floor === 'water') d.add(x, splash(d, .3 + .35 * much, .4 + much * .9), 1.1 * much, when)
+  else { d.add(x, d.env(d.band(d.white(.09), glide(2700, 1100, .06), .7), .0006, .035 + .03 * much), 1.1 * much, when); d.add(x, d.env(d.band(d.white(.12), glide(760, 420, .08), .8), .001, .05 + .03 * much), 1.3 * much, when); for (let i = 0; i < 3; i++) d.add(x, d.env(d.band(d.white(.02), d.hz(1800, 4600), 2), .0004, .012), d.rand(.04, .14), when + d.rand(.01, .1)) }
+}
+/** A knee comes down: bone through wet cloth. */
+export function knee(d: Dsp, floor: Floor): Wave {
+  const x = d.buf(.6), soft = floor === 'water' ? .5 : 1; d.add(x, thud(d, d.rand(84, 104), .1), (floor === 'wood' ? .8 : .6) * BOOM[floor]); d.add(x, d.modes(.06, BONE.map(([f, g, t]) => [f * .62, g, t] as Mode), .1), .3 * soft); d.add(x, d.env(d.low(d.white(.1), 1500), .002, .06), .4)
+  under(d, x, floor, .55); d.add(x, squelch(d, d.rand(.07, .12)), .32, d.rand(.05, .08)); return d.seal(x, .0006, .06)
+}
+/** A hand slaps down flat to catch the weight, and slides off. */
+export function slap(d: Dsp, floor: Floor): Wave {
+  const x = d.buf(.6), f = d.rand(.92, 1.12); d.add(x, palm(d, 1.5), .22); d.add(x, d.env(d.band(d.white(.05), 1500 * f, .6), .0003, .024), 1.1); d.add(x, d.env(d.band(d.white(.08), 560 * f, .9), .0008, .045), .9); for (let i = 0; i < 3; i++) d.add(x, d.env(d.band(d.white(.02), d.hz(900, 2100), 1.2), .0004, .014), d.rand(.2, .45), .008 + i * d.rand(.006, .013))
+  under(d, x, floor, .38); drag(d, x, d.rand(.06, .1), d.rand(.16, .26), .3); return d.seal(x, .0004, .08)
+}
+/** The weight of all of it: a wet sack, and what follows a moment later, a shoulder or the head. */
+export function flop(d: Dsp, floor: Floor): Wave {
+  const x = d.buf(1.1), after = d.rand(.1, .19); d.add(x, thud(d, d.rand(52, 62), .2), 1.3 * BOOM[floor]); d.add(x, d.env(d.low(d.pink(.3), glide(900, 220, .2)), .004, .18), .8)
+  under(d, x, floor, 1); d.add(x, splash(d, .45, .8), .24, .02); d.add(x, thud(d, d.rand(88, 112), .08), .6 * BOOM[floor], after); under(d, x, floor, .3, after); return d.seal(x, .0008, .1)
+}
+/** What is left when it lies: the weight presses the last air through a throat that nobody closes any more, and the sea runs out of the coat, thick at first, then in drops. */
+export function rest(d: Dsp, i: number): Wave {
+  const x = d.buf(2.5), sec = d.rand(.55, .95), size = SIZE[(i * 3) % SIZE.length], from = d.rand(.02, .08)
+  const air = d.mix([d.band(d.white(sec), glide(1250 * size, 520 * size, sec), 1.7), 1], [d.band(d.white(sec), glide(2700 * size, 1700 * size, sec), 3), .35]); d.gain(air, swell([0, 0], [.07, 1], [sec * .45, .5], [sec, 0]))
+  d.add(x, d.peak(air), .5, from); d.add(x, d.gain(d.bubbles(sec, 34, 160, 620, .2), t => Math.sin(Math.PI * Math.min(1, t / sec))), .5, from + .05)
+  const run = d.band(d.pink(1.5), glide(2600, 1500, 1.4), .7); let g = 0, to = 0; d.gain(run, t => { if (d.r() < .003) to = d.r(); g += (to - g) * .003; return g * Math.exp(-t * 2.1) }); d.add(x, run, .85, .1)
+  d.add(x, d.gain(d.bubbles(2.1, t => 85 * Math.exp(-t * 2.2) + 5, 700, 3400, .1), t => Math.exp(-t * 1.1)), .38, .15); return d.seal(x, .01, .2)
+}
+/** A leg comes off below the knee: the bone breaks, once and once more, then wet cloth and what holds under it rip, thread by thread and faster, and it lets go. */
+export function sever(d: Dsp): Wave {
+  const x = d.buf(.8), snap = (f: number) => d.mix([d.modes(.07, BONE.map(([a, g, t]) => [a * f, g, t * 1.3] as Mode), .06), 1], [d.env(d.band(d.white(.05), 2300 * f, .8), .0002, .035), 1.6], [d.env(d.sine(.09, glide(230 * f, 96 * f, .04)), .0006, .07), .8])
+  const crack = (f: number) => { const c = d.peak(snap(f)); d.drive(c, 2.2); return d.peak(c) }; d.add(x, crack(d.rand(.62, .74)), .8); d.add(x, crack(d.rand(.86, 1)), .5, d.rand(.022, .04))
+  // Each thread that goes is a short rip of its own, higher and closer to the last one the more of them have gone.
+  const from = d.rand(.055, .08), sec = d.rand(.2, .29); let t = 0; while (t < sec) { const u = t / sec, s = d.rand(.007, .02); d.add(x, d.peak(d.env(d.band(d.white(s * 2), d.hz(520, 900) * (1 + u * 1.5), 1.2), .0005, s)), d.rand(.07, .4) * (.6 + .4 * Math.sin(Math.PI * u)), from + t); t += d.rand(.004, .02) * (1.3 - .8 * u) }
+  const end = from + sec; d.add(x, d.peak(squelch(d, d.rand(.09, .13))), .26, end - .06); d.add(x, d.peak(d.env(d.low(d.white(.2), glide(900, 260, .12)), .001, .13)), .3, end); d.add(x, d.peak(d.gain(d.bubbles(.4, t => 110 * Math.exp(-t * 5) + 8, 220, 1300, .22), t => Math.exp(-t * 4))), .16, end); return d.seal(x, .0002, .06)
 }
 /** Nothing left to fall. */
 export function burst(d: Dsp): Wave {

@@ -92,6 +92,8 @@ export const DIRECTOR = {
   stuck: 75,
   /** But the last one of a tide is not stuck while it keeps going so many metres. Then it is so many seconds. */
   roam: 3, patience: 300,
+  /** Whoever is this low has fallen out of the world and is not waited for. Nobody comes from deeper than 5.2 m below the floor. */
+  lost: -8,
   /** Seconds in which a player who is getting up again may count as not alive. */
   getUp: 10,
 }
@@ -180,8 +182,9 @@ export const TIN = {
 }
 
 export const FIND = {
-  /** Finds are spread over a tide so that about this many turn up, and never more than most() of them. */
-  hope: 2, most: (n: number) => n < 3 ? 1 : 3,
+  /** Finds are spread evenly over the dead of a tide so that about this many turn up, and never more than most() of them.
+   *  The long tides have more: with two on every tide there was only one in two minutes from the eighth on. */
+  hope: (n: number) => 2 + Math.min(2, Math.max(0, n - 6) * 0.35), most: (n: number) => n < 3 ? 1 : n < 8 ? 3 : n < 11 ? 4 : 5,
   /** Seconds between two, and how long one lies there. */
   apart: 8, life: 25,
   /** Metres in which it is taken by walking over it. */

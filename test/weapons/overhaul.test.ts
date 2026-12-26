@@ -77,6 +77,44 @@ describe('an overhauled gun', () => {
     let shots = 0; s.ctx.bus.on('weapon:fire', () => { shots++ }); s.w.overhaul!('carbine', 2); s.run(0.6); s.keys.press('fire'); s.run(STEP); s.keys.release('fire'); expect(shots).toBe(1); expect(Math.abs(turned() - rest)).toBeLessThan(0.12); s.run(1)
     // Half a second later the gun is where it would have been without the look.
     const at = (look: boolean, key: string, held: boolean) => { s.w.slots[1]!.mag = 3; if (look) s.w.overhaul!('carbine', 2); s.run(0.6); if (held) s.keys.press(key); else s.keys.tap(key); s.run(0.45); const y = turned(); s.keys.clear(); s.run(4); return y }
-    for (const [key, held] of [['aim', true], ['reload', false]] as const) expect(Math.abs(at(true, key, held) - at(false, key, held)), key).toBeLessThan(0.02)
+    // No two reloads tip it equally far: a tenth of 0.62 more or less.
+    for (const [key, held, far] of [['aim', true, 0.02], ['reload', false, 0.13]] as const) expect(Math.abs(at(true, key, held) - at(false, key, held)), key).toBeLessThan(far)
+  })
+  it('points where it shoots in the frame of a shot that breaks into a reload or its flourish', async () => {
+    for (const id in GUNS) {
+      const s = await range(), { w } = s; if (id !== 'sidearm') w.give(id); s.run(1.5); w.overhaul!(id, 2); w.overhaul!(id, 2); s.run(3)
+      const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!, metal = () => arm.getObjectByName(id)!.getObjectByName('metal')!, slot = w.slots[w.active]!, kind = GUNS[id].feel.reload.kind
+      const fire = () => { let shots = 0; const off = s.ctx.bus.on('weapon:fire', () => { shots++ }); s.keys.press('fire'); s.run(STEP); s.keys.release('fire'); off(); return { shots, turn: arm.rotation.toArray().slice(0, 3) as number[], at: arm.position.toArray(), spun: metal().rotation.x } }
+      slot.mag = 2; const plain = fire(); expect(plain.shots, id).toBe(1); s.run(6)
+      let stage = '', tried = 0, most = 0; s.ctx.bus.on('weapon:reload', e => { stage = e.stage })
+      // From the moment on that it can fire again: some of these are in the stage before the last, where it can not.
+      for (const late of [0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
+        slot.mag = 0; slot.reserve = kind === 'single' ? 1 : 99; stage = ''; s.keys.tap('reload'); for (let i = 0; i < 600 && slot.mag === 0; i++) s.run(STEP)
+        s.run(late); const now = arm.rotation.toArray(), tipped = Math.max(...plain.turn.map((v, i) => Math.abs(now[i] as number - v))), hit = fire(); if (hit.shots) { tried++; most = Math.max(most, tipped)
+          hit.turn.forEach((v, i) => expect(Math.abs(v - plain.turn[i]!), `${id} ${late} turn ${i}`).toBeLessThan(0.06)); hit.at.forEach((v, i) => expect(Math.abs(v - plain.at[i]!), `${id} ${late} at ${i}`).toBeLessThan(0.02)); expect(hit.spun, id).toBe(0) }
+        s.keys.clear(); s.run(6)
+      }
+      expect(tried, id).toBeGreaterThan(1); expect(most, `${id}: it was tipped just before`).toBeGreaterThan(0.2); expect(stage).not.toBe('')
+    }
+  }, 60000)
+  it('goes on with the same reload after a cut with the knife, and does not jump into another', async () => {
+    // How the gun lies when the new magazine is in: with and without a knife in between. The next reload lies differently.
+    const lies = async (cut: boolean) => {
+      const s = await range(), arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!; s.w.give('smg'); s.run(1.5); const slot = s.w.slots[1]!, at: number[] = [], stages: string[] = []
+      s.ctx.bus.on('weapon:reload', e => { stages.push(e.stage); if (e.stage === 'in') at.push(arm.rotation.z) })
+      for (let i = 0; i < 2; i++) { slot.mag = 0; slot.reserve = 99; s.keys.tap('reload'); for (let t = 0; t < 2 && stages.at(-1) !== 'out'; t += STEP) s.run(STEP); s.run(0.1); if (cut && !i) s.keys.tap('melee'); s.run(5) }
+      return { at, stages }
+    }
+    const plain = await lies(false), cut = await lies(true); expect(plain.stages.filter(x => x === 'start')).toHaveLength(2); expect(cut.stages.filter(x => x === 'start')).toHaveLength(3)
+    expect(Math.abs(plain.at[0]! - plain.at[1]!)).toBeGreaterThan(0.012); expect(Math.abs(cut.at[0]! - plain.at[0]!)).toBeLessThan(0.006); expect(Math.abs(cut.at[1]! - plain.at[1]!)).toBeLessThan(0.006)
+  })
+  it('shows another reload each time, the same ones in the same run, and draws no lot for it', async () => {
+    const film = async () => {
+      const s = await range(), arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!; s.w.give('smg'); s.run(1.5); s.w.overhaul!('smg', 2); s.run(3); const slot = s.w.slots[1]!, random = s.ctx.random; let lots = 0
+      s.ctx.random = () => { lots++; return random() }
+      const reload = () => { slot.mag = 0; slot.reserve = 99; s.keys.tap('reload'); const out: number[] = []; s.run(3, () => { out.push(arm.rotation.x, arm.rotation.y, arm.rotation.z) }); return out }
+      const both = [reload(), reload()]; expect(lots).toBe(0); return both
+    }
+    const [a, b] = await film(); expect(await film()).toEqual([a, b]); expect(Math.max(...a!.map((v, i) => Math.abs(v - b![i]!)))).toBeGreaterThan(0.01)
   })
 })

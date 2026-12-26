@@ -42,6 +42,9 @@ export interface Events {
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
   'tide:clear': { tide: number; slack: number; next?: SpecialTide; learned?: Habit }
+  /** From world: a stroke of lightning over the sea begins to flash. Once for every stroke that is drawn, and for nothing else. In a run it comes from
+   *  step(), and in the opening shot, where ctx.now is below zero, from frame(). With settings.fewerFlashes it comes for the slow swell as well. */
+  'lightning': Record<string, never>
   // amount is below zero when it was spent.
   'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
@@ -50,6 +53,11 @@ export interface Events {
   'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 }
   'weapon:dry': { weapon: WeaponId }
   'weapon:reload': { weapon: WeaponId; seconds: number; stage: 'start' | 'out' | 'in' | 'rack' | 'done' }
+  /** From weapons, for what the hands do with the gun between the stages of a reload. drop: an emptied magazine leaves the gun by itself and will fall.
+   *  knock: a hand hits the gun once more, at the contact. spin: a turn around the finger begins. throw: the gun is thrown shut with one hand, when it snaps
+   *  shut. On the pump and the lever it comes before weapon:reload 'rack'. On the flare gun it comes in the last stage, after 'rack' if the gun was empty and
+   *  with no 'rack' otherwise. Broken off, nothing more is sent. It is always the gun in the hand. */
+  'weapon:handle': { weapon: WeaponId; what: 'drop' | 'knock' | 'spin' | 'throw' }
   'weapon:swap': { from: WeaponId | null; to: WeaponId }
   'weapon:impact': { point: THREE.Vector3; normal: THREE.Vector3; surface: Surface; weapon: WeaponId }
   // Something went up, like the round of the flare launcher. The damage is already done, through zombies.blast.
@@ -68,6 +76,10 @@ export interface Events {
   'zombie:growl': { id: number; at: THREE.Vector3; mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' }
   'zombie:step': { id: number; at: THREE.Vector3; gait: Gait }
   'zombie:swing': { id: number; at: THREE.Vector3; hit: boolean }
+  /** From zombies. A part of a dead one has come down on something: a knee, a hand or the weight of the trunk. Always after its zombie:die, each knee and
+   *  each hand at most once and the trunk once. One that is gibbed sends it for what is still on it. What lay on the floor already, or is laid down gently,
+   *  sends nothing, so do not wait for one: a crawler may end without any. at is only good during the call. speed: downwards, in metres a second. */
+  'zombie:land': { id: number; part: 'knee' | 'hand' | 'body'; at: THREE.Vector3; surface: Surface; speed: number }
   'board:break': { window: WindowId; left: number; at: THREE.Vector3; dir: THREE.Vector3 }
   'board:fix': { window: WindowId; left: number; at: THREE.Vector3 }
   'door:open': { door: DoorId; at: THREE.Vector3 }
@@ -105,7 +117,8 @@ export interface Ctx {
   input: Input
   settings: Settings
   quality: 'high' | 'low'
-  /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. */
+  /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. Below zero it is the time before
+   *  a run, while the opening shot plays: pictures are drawn and nobody takes a step. The first step is at 0. */
   now: number
   /** Seeded, 0..1. Rules and AI use this, never Math.random, so that a run can be replayed by the tests. */
   random(): number
@@ -310,6 +323,11 @@ export interface Rules extends Part {
   prompt: Prompt | null
   /** What a tin costs right now. Second Wind gets dearer each time it is bought: ask at run:start and at every perk event. */
   priceOf?(perk: PerkId): number
+  /**
+   * What use would cost at the spot with this id right now, or -1 when nothing is for sale there: the door is open, the tin is eaten, the gun has all it can get,
+   * the crane is at work, empty or somewhere else. A prompt there has `can` when this is 0 or more and not more than the scrip. Allocates nothing: ask in every step.
+   */
+  asks?(spot: string): number
   /** 0..1 while use is held. */
   progress: number
   earn(amount: number, reason: Events['scrip']['reason'], at?: THREE.Vector3): void
@@ -343,7 +361,7 @@ export interface Fx extends Part {
   /** Slow motion factor, 0.2..1. It only changes how fast steps are taken, never what happens in one. */
   timeScale: number
   /** Set while the camera is away from the player's eyes, for whoever has to hide or hush something meanwhile. seconds is how long the shot is, k
-   *  how far it is, 0..1. Any press ends it at once. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
+   *  how far it is, 0..1. Any press ends it at once, only that of 'last' goes on when somebody just walks. The one of kind 'opening' is before the first step of a run. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
    *  so that nobody walks blind and the press that ends it costs no round. Nothing else in a step may depend on it. */
   shot: { kind: string; seconds: number; k: number } | null
 }

@@ -69,7 +69,7 @@ export function createMeal(ctx: Ctx, look: Look, ids: readonly PerkId[], puff: R
   if (pinch) pinches.add('plain', pinch)
   const fingers = pinches.mesh(look, 'eat:right hand', { at: [0.1, 0.3, -0.2], color: 0xe6eef0, power: 0.05 }); right.add(fingers)
   const open = new THREE.Group(), opens = new Kit(); if (palm) opens.add('plain', palm); open.add(opens.mesh(look, 'eat:open hand', { ...pale, at: [0.4, 0.25, 0.3] })); hand.add(open)
-  const veins = createVeins(palm ? traceVeins(palm, [0.36, 0, -0.2], [0.72, 0.1, 0.68], (x, _, z) => z > -0.035 && x < 0.1) : new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3))); open.add(veins.mesh)
+  const veins = createVeins(palm ? traceVeins(palm, [0.108, 0.004, -0.063], [0.72, 0.1, 0.68], (x, _, z) => z > -0.035 && x < 0.1) : new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3))); open.add(veins.mesh)
   // Steam from the tin, and the breath after it.
   const STEAM = 9, BREATH = 4, FAINT = 9, soft = (i: number) => i / (FAINT - 1) * 0.55, mist = new THREE.Color(0x8a9498), white = glows(puff, 1, 1, mist, soft, FAINT), tinted = ids.map(id => glows(puff, 1, 1, new THREE.Color(TINS[id].glow).multiplyScalar(0.4).lerp(mist, 0.4), soft, FAINT))
   const puffs = Array.from({ length: STEAM + BREATH }, (_, i) => { const o = new THREE.Object3D(); o.name = 'eat:puff'; o.visible = false; look.root.add(o); return { o, from: new THREE.Vector3(), way: new THREE.Vector3(), out: false, piece: i < STEAM ? look.decal.add(o, ...white) : look.decal.add(o, ...tinted.flat()) } })

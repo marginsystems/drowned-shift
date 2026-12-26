@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from cannery import build  # noqa: E402
 from mesh import LAYERS, PROPS, SET, light_uv, pack, triangles  # noqa: E402
+from shift import shift  # noqa: E402
 
 MEANS = json.loads((HERE / "means.json").read_text())
 B = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)  # the game's axes to Blender's
@@ -82,7 +83,7 @@ def load_prop(spec, scans):
     # Blender's axes back to the game's. The front of a scan looks along +Z here, so a turn of half a circle makes it look along -Z.
     back = lambda a: np.stack([-a[:, 0], a[:, 2], a[:, 1]], -1)
     v, n = back(v), back(n)
-    if spec["id"] in ("cask", "drum", "tub", "toolbox", "vice", "stool", "chest", "ladder", "broom"):
+    if spec["id"] in ("cask", "drum", "tub", "toolbox", "vice", "stool", "chest", "ladder", "broom", "thermos", "board"):
         v[:, 1] -= v[:, 1].min()
     say(spec["id"], len(tri), "triangles", len(v), "vertices", np.round(np.ptp(v, 0), 2), "low", np.round(v.min(0), 2))
     return v, n, uv, tri
@@ -196,6 +197,47 @@ def settings(samples):
     c.use_adaptive_sampling = False
     c.sample_clamp_indirect = 4
     s.render.bake.margin = 2; s.render.bake.margin_type = "EXTEND"; s.render.bake.use_clear = True
+
+
+# How high each locker of a row is, from its own left to its right, and the size of one: ROW and BOX of src/stations.
+LOCKERS = dict(ironbelly=(1.82, 1.82, 1.82), quickhands=(0.98, 1.82, 0.98), sealegs=(1.82, 1.82, 0), secondwind=(1.42, 1.82, 1.42))
+
+
+def wall_behind(L, p, x, y=1.0, reach=1.0):
+    """How far before a place the wall behind it is, x metres to its side: as wallAt of src/stations finds it, from one metre in front of the place backwards."""
+    way = np.array([-np.sin(p["yaw"]), 0, -np.cos(p["yaw"])]).round(); eye = np.array(p["at"]) + way * reach + np.array([way[2], y, -way[0]]) * (x, 1, x)
+    k, near = int(np.abs(way).argmax()), reach * 2
+    for s in L["SOLIDS"]:
+        if s["blocks"] == "only" or "corners" not in s: continue
+        lo, hi = np.min(s["corners"], 0), np.max(s["corners"], 0)
+        if any(not lo[i] <= eye[i] <= hi[i] for i in range(3) if i != k): continue
+        far = (eye[k] - (hi[k] if way[k] > 0 else lo[k])) * way[k]
+        if 0 <= far < near: near = far
+    if near >= reach * 2: raise RuntimeError(f"no wall behind {p['id']}")
+    return reach - near
+
+
+def guests(L):
+    """The lockers with the tins belong to src/stations, and the game draws them. Here they only stand in the light, so that the floor and the wall are dark
+    where they stand. The light maps see them, the probes do not: those light the lockers themselves, and one inside a locker would make it black."""
+    at, faces = [], []
+    def box(x0, x1, y0, y1, z0, z1):
+        faces.extend([tuple(len(at) + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))])
+        at.extend((x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1))
+    for p in L["PERKS"]:
+        way = (round(-np.sin(p["yaw"])), round(-np.cos(p["yaw"]))); start = len(at)  # where it faces, and its own right is (way z, -way x)
+        back = max(wall_behind(L, p, 0), wall_behind(L, p, 0.5)); say(p["id"], "wall at", round(float(back), 4))
+        for i, h in zip((-1, 0, 1), LOCKERS[p["perk"]]):
+            if not h: continue
+            box(i * 0.36 - 0.175, i * 0.36 + 0.175, 0.125, 0.12 + h, back + 0.005, back + 0.455)
+            for x in (-0.13, 0.13):
+                for z in (back + 0.05, back + 0.41): box(i * 0.36 + x - 0.02, i * 0.36 + x + 0.02, 0, 0.125, z - 0.02, z + 0.02)
+        at[start:] = [(p["at"][0] + x * way[1] + z * way[0], p["at"][1] + y, p["at"][2] - x * way[0] + z * way[1]) for x, y, z in at[start:]]
+    me = bpy.data.meshes.new("guests"); me.from_pydata(B(np.array(at, float)).tolist(), [], faces); me.update()
+    mat = bpy.data.materials.new("guests"); mat.use_nodes = True; q = mat.node_tree.nodes.get("Principled BSDF")
+    q.inputs["Base Color"].default_value = (0.12, 0.21, 0.19, 1); q.inputs["Roughness"].default_value = 1; q.inputs["Specular IOR Level"].default_value = 0
+    me.materials.append(mat); ob = bpy.data.objects.new("guests", me); bpy.context.scene.collection.objects.link(ob)
+    return ob
 
 
 def bake(ob, w, h, margin=2):
@@ -344,7 +386,7 @@ def main():
     scans, out = Path(a.scans), Path(a.out)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     props = {s["id"]: load_prop(s, scans) for s in SET["props"]}
-    b = build(L)
+    b = build(L); shift(b, L, MEANS["surfaces"])
     scale = a.size / 2048
     for q in b.patches:
         if q.lit == "map": q.density *= scale
@@ -358,7 +400,7 @@ def main():
     settings(a.samples)
     mat = material()
     big, small = to_object("flat", flat, mat, a.size), to_object("points", points, mat)
-    sets, bg = lights(L, sky)
+    sets, bg = lights(L, sky); there = guests(L)
     if a.view:
         return views(a, L, sets, bg)
 
@@ -378,10 +420,10 @@ def main():
         ob, w, h = receivers(p, n)
         for which in ("moon", "lamps"):
             only(sets, bg, which, L)
-            ob.hide_render = True
+            ob.hide_render, there.hide_render = True, False
             settings(a.samples)
             m = denoise(bake(big, a.size, a.size), [q["lm"].lm for q in flat]); say(which, "map, mean", m.mean(), "highest", m.max())
-            ob.hide_render = False
+            ob.hide_render, there.hide_render = False, True
             settings(a.samples * 4)
             v = bake(ob, w, h, 0).reshape(-1, 3)[: len(p)]; say(which, len(p), "points, mean", v.mean())
             light[which] = (m, v)
@@ -416,19 +458,19 @@ def write(out, a, parts, points, light, gs, npoints):
         body.append(raw); offset += len(raw)
         return offset - len(raw)
     names = sorted({(q["zone"], q["props"]) for q in parts})
-    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<f4", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
+    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
     u8 = lambda v: np.rint(np.clip(v, 0, 1) * 255).astype("u1")
     for zone, isprop in names:
         mine = [q for q in parts if (q["zone"], q["props"]) == (zone, isprop)]
         k = sum(q["k"] for q in mine)
-        v, tri, at = np.zeros(k, dt), [], 0
+        v, tri, at, uv = np.zeros(k, dt), [], 0, np.zeros((k, 2))
         for q in mine:
             s = slice(at, at + q["k"])
             v["p"][s] = q["p"]
             nn = q["n"] / np.maximum(np.linalg.norm(q["n"], axis=1, keepdims=True), 1e-9)
             v["n"][s] = np.rint(np.c_[nn, np.clip(q["sway"], 0, 1)] * 127).astype("i1")
             shift = np.floor(q["uv"].min(0)) if not isprop else 0
-            v["uv"][s] = q["uv"] - shift
+            uv[s] = q["uv"] - shift
             if q["lm"] is not None:
                 v["lm"][s] = np.rint(light_uv(q["lm"], a.size).reshape(-1, 2) * 65535)
             elif "light" in q:
@@ -439,8 +481,9 @@ def write(out, a, parts, points, light, gs, npoints):
             v["d"][s] = (q["layer"], *(int(round(255 * x)) for x in (m.wet, m.frost, m.glow))) if m else (q["layer"], 0, 0, 0)
             v["t"][s] = np.c_[u8(q["tint"] / 2), np.full(q["k"], int(round(np.clip((m.rough if m else 1) / 2, 0, 1) * 255)))]
             tri.append(q["t"] + at); at += q["k"]
-        tri = np.concatenate(tri).astype("<u4")
-        info["meshes"].append(dict(name=zone, props=isprop, vertices=k, triangles=len(tri), index=add(tri), **{f: add(v[f]) for f in dt.names}))
+        low, wide = uv.min(0), np.maximum(np.ptp(uv, 0), 1e-6); v["uv"] = np.rint((uv - low) / wide * 65535)  # in 65,535 steps from the first to the last: less than a texel each
+        short = k < 65536; tri = np.concatenate(tri).astype("<u2" if short else "<u4")  # most rooms need no more, and it saves a megabyte
+        info["meshes"].append(dict(name=zone, props=isprop, vertices=k, triangles=len(tri), short=short, low=[round(float(x), 6) for x in low], wide=[round(float(x), 6) for x in wide], index=add(tri), **{f: add(v[f]) for f in dt.names}))
     info["probes"] = dict(width=dims[0], height=dims[1], depth=dims[2], boxes=gs, **{k: add(tex[k].astype("<f2")) for k in tex})
     head = json.dumps(info, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
     (out / "cannery.bin").write_bytes(np.array([len(head)], "<u4").tobytes() + head + b"".join(body))

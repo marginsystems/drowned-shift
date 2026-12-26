@@ -45,7 +45,7 @@ Your time card is punched for every tide. It is also your result.
 | Pause | Escape or P | Start | Top right |
 | Sound | M | | Top right in the menus |
 
-The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes, cinematic moments and picture quality are in the settings. "Cinematic moments" is the switch for slow motion.
+The game explains itself while you play, one line at a time. Sound, sensitivity, field of view, shake and vibration, blood, fewer flashes, cinematic moments and picture quality are in the settings. "Cinematic moments" is the switch for slow motion and for the camera shots that may start a shift or end a tide.
 
 ## Inside the game
 

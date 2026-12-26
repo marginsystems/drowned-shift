@@ -7,9 +7,10 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Body } from '../player/index.ts'
 import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
+import { ammo, type Ammo } from './ammo.ts'
 import { limb, palm, type Joints, type Limb } from './fingers.ts'
 import { createGlare } from './glare.ts'
-import { CARRY, GRIPS } from './grips.ts'
+import { CARRY, GRIPS, PIVOT } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
@@ -54,6 +55,10 @@ export interface Model {
   eject: THREE.Object3D | null
   /** What moves, with where it rests and how far from there it is drawn. */
   parts: Map<string, { node: THREE.Object3D; home: THREE.Vector3; turn: THREE.Euler; now: Offset; want: Offset; hidden: boolean }>
+  /** All of it but the hands: what turns around the finger. */
+  metal: THREE.Group
+  /** The cartridges on the magazine, and whether they are to be seen. */
+  ammo: Ammo | null; spent: boolean
   /** The hands whose fingers move. */
   hands: Map<string, Limb>
   /** The stand-ins of blocks.ts have no fingers: how far it is to where the palm lies on what they take, and the part that this goes with. */
@@ -62,8 +67,9 @@ export interface Model {
 }
 export function assemble(root: THREE.Object3D, hold: Hold): Model {
   const parts: Model['parts'] = new Map(), grips = GRIPS[root.name] ?? {}
-  // Places that a hand goes with and nobody sees. The lid, which it does not lift all the way up, and the next round while the empty one still jumps out.
-  for (const [name, like] of [['lid', 'cover'], ['next', 'barrel']]) { const p = root.getObjectByName(like), q = name === 'lid' ? p : p?.getObjectByName('shell'); if (q) { const o = new THREE.Object3D(); o.name = name; o.position.copy(q.position); o.quaternion.copy(q.quaternion); q.parent!.add(o) } }
+  const metal = new THREE.Group(); metal.name = 'metal'; for (const c of [...root.children]) if (!HANDS.includes(c.name)) metal.add(c); root.add(metal)
+  // Places that a hand goes with and nobody sees. The lid, which it does not lift all the way up, and the next round or magazine while the empty one still flies.
+  for (const name of ['lid', 'next']) { const q = name === 'lid' ? metal.getObjectByName('cover') : metal.getObjectByName('barrel')?.getObjectByName('shell') ?? metal.getObjectByName('mag'); if (q) { const o = new THREE.Object3D(); o.name = name; o.position.copy(q.position); o.quaternion.copy(q.quaternion); q.parent!.add(o) } }
   for (const name of PARTS) {
     // Below the gun only: its own name is its id, and the lever rifle and the pump gun share theirs with the part that moves.
     let node: THREE.Object3D | undefined
@@ -76,16 +82,16 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
     if (p && j) hands.set(name, limb(p.node, j, takes, part, CARRY[root.name]?.[name as 'left']))
     else if (p) stiff.set(name, new Map(Object.entries(takes).map(([k, g]) => [k, { by: palm(g.joints).sub(p.home), to: parts.get(g.to) }])))
   }
-  return { root, hold, parts, hands, stiff, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
+  return { root, metal, ammo: ammo(parts.get('mag')?.node), spent: false, hold, parts, hands, stiff, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
 /** The elbows of the shooter, from the eye. */
 const LEFT = new THREE.Vector3(-0.4, -0.56, -0.14), RIGHT = new THREE.Vector3(0.36, -0.46, 0.02)
-const HANDS = ['left', 'right', 'pinch'], PARTS = ['bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'next', ...HANDS]
+const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'next', ...HANDS]
 /** A gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1).
  *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
  *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
  *  the whole of it, up to three in a second. */
-const APART = 0.34
+export const APART = 0.34
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -95,7 +101,8 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
  * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
  * a little below what the eye can still read, and in a bright room it adds next to nothing.
  * Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn
- * out to a pale shape that flashes with every kick. So above 0.6 each bit of light adds less.
+ * out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With
+ * twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -107,8 +114,8 @@ const FILL = /* glsl */`
 	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
 	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
 	radiance += gunAdd * (0.22 + 4.0 * gunBox + 2.4 * gunRim);
-	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.6);
-	float gunDims = gunOver > 0.0 ? (0.6 + gunOver / (1.0 + 2.0 * gunOver)) / gunAll : 1.0;
+	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.25);
+	float gunDims = gunOver > 0.0 ? (0.25 + gunOver / (1.0 + 3.5 * gunOver)) / gunAll : 1.0;
 	irradiance *= gunDims; radiance *= gunDims; reflectedLight.directDiffuse *= gunDims; reflectedLight.directSpecular *= gunDims;
 }
 #endif
@@ -151,18 +158,28 @@ export function createRig(ctx: Ctx, body: () => Body) {
   let falls = 0
   // Seconds since the hands began to turn the gun for a look at its new ring. Negative: they do not.
   let gaze = -1
+  // How far the gun has turned around the finger, and whether the hand still turns it.
+  let whirl = 0, twirled = false
   let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose(), elbow = new THREE.Vector3(), unturn = new THREE.Quaternion()
   const mover: Frame = {
     gun: extra,
     part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
-    hide(name, on) { const p = model?.parts.get(name); if (p) p.hidden = on },
+    hide(name, on) { if (name === 'ammo') { if (model) model.spent = on; return } const p = model?.parts.get(name); if (p) p.hidden = on },
     hold(hand, name, k, x = 0, y = 0, z = 0) {
       const r = model?.hands.get(hand)?.by.get(name); if (r) { r.want = k; r.off.set(x, y, z) }
       const s = model?.stiff.get(hand)?.get(name), w = model?.parts.get(hand)?.want; if (s && w) { const t = s.to?.want; w[0] += (s.by.x + x + (t ? t[0] : 0)) * k; w[1] += (s.by.y + y + (t ? t[1] : 0)) * k; w[2] += (s.by.z + z + (t ? t[2] : 0)) * k }
     },
     open(hand, k) { const h = model?.hands.get(hand); if (h) h.want = k },
+    spin(angle) { whirl = angle; twirled = true },
     swap(name, other, on) { const p = model?.parts.get(name), q = model?.parts.get(other); if (q) { q.hidden = !on; if (p) p.hidden = on } },
+  }
+
+  /** Turns the gun around the finger in its guard. */
+  function turnMetal() {
+    if (!model) return
+    const s = Math.sin(whirl), c = Math.cos(whirl), { y, z } = PIVOT
+    model.metal.rotation.x = whirl; model.metal.position.set(0, y - (y * c - z * s), z - (y * s + z * c))
   }
 
   /** A point of the gun in the space of the camera, where it is seen: the gun has its own field of view, so its own coordinates would miss it. */
@@ -187,8 +204,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
      *  @param more how much harder an overhauled gun kicks. Not behind the sights: there it fills the picture, and a burst would flash too often. */
     kick(yaw: number, aimed: number, last = false, more = 1) {
       if (!model) return
-      // Turned to its side for a look, it is in its place again for the shot.
-      if (gaze >= 0) { gaze = -1; arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz; for (const c in soft) soft[c as keyof Pose] = 0 }
+      // Turned to its side for a look, tipped for a reload or on its way around the finger, it is in its place again for the shot.
+      gaze = -1; if (whirl) { whirl = 0; turnMetal() }
+      arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz
+      for (const c in soft) soft[c as keyof Pose] = 0
       // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
       const t = ctx.now, k = model.hold.kick; loose = !k.pinned || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
       if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
@@ -228,9 +247,13 @@ export function createRig(ctx: Ctx, body: () => Body) {
       time += dt
       if (dt > 0) tick = Math.min(dt, 1 / 30)
       for (const c in extra) extra[c as keyof Pose] = 0
+      twirled = false
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
+      model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
       move(now, mover)
+      // Called off on its way round, it takes the shorter way home.
+      if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {
         gaze += dt
         if (gaze > LOOK.long || aimed > 0 || low > 0.5 || now.stage !== 'none' || b.sprinting) gaze = -1
@@ -244,8 +267,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
       }
+      turnMetal(); model.ammo?.show(!model.spent)
       // What a hand holds is in its place by now, so the hand can be there too.
-      for (const [name, h] of model.hands) { h.press = now.since < (now.held ?? 0) ? 1 : 0; elbow.copy(name === 'right' ? RIGHT : LEFT).sub(arm.position).applyQuaternion(unturn.copy(arm.quaternion).invert()); h.frame(dt, settle || model.parts.get(name)!.hidden, elbow, smooth((Math.abs(soft.rz) + Math.abs(soft.ry)) * 1.5)) }
+      for (const [name, h] of model.hands) { h.press = now.since < (now.held ?? 0) ? 1 : 0; elbow.copy(name === 'right' ? RIGHT : LEFT); for (const r of h.reaches) if (r.elbow) elbow.lerp(r.elbow, r.now); elbow.sub(arm.position).applyQuaternion(unturn.copy(arm.quaternion).invert()); h.frame(dt, settle || model.parts.get(name)!.hidden, elbow, smooth((Math.abs(soft.rz) + Math.abs(soft.ry)) * 1.5)) }
       for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
       settle = false
       const h = model.hold, free = 1 - aimed, step = Math.max(real, 1e-4), heavy = 0.7 + h.length * 0.5

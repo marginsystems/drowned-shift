@@ -2,24 +2,24 @@
 // sixtieth of a second of it (every thirtieth where nothing is faster) and counts, as WCAG 2.3.1 says: a flash is a pair of opposing changes of 0.1 or more in relative
 // luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
-//   node tools/flashes.mjs [--only storm,power,stutter,blast,last,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
+//   node tools/flashes.mjs [--only storm,power,stutter,blast,last,opening,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
-// with the view, or on the gun in the hand, count too. --light holds the view still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
+// with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
 // Saturated red counts on its own, as WCAG 2.0 and 2.1 say: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least
 // four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
 // A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
 // whenever a room gets darker, since the same light counts for more there.
-// last is the shot of the camera for the last of a tide, with the way there and the cut back. smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
+// last is the shot of the camera for the last of a tide, with the way there and the cut back. opening is the one before a run, with its cuts. It knows no place: it ends where a run begins, which is in the hall, so it is listed there. smg is from the hip and smg-aimed through the sights. What the interface draws over the picture is not looked at.
 import { writeFileSync } from 'node:fs'
 import { preview } from 'vite'
 import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
-/** Where the player stands: the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
-const PLACES = Object.entries({ hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+/** Where the player stands: where every game starts, at a pale table under a lamp, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
+const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
 
 /** Runs in the page. Counts the changes of every point and keeps the worst second. */
@@ -73,16 +73,17 @@ async function look(page, place, at) {
     const s = __shift, c = s.ctx, moon = c.scene.getObjectByName('lamps').children.find(l => l.isDirectionalLight), spots = c.scene.getObjectByName('lamps').children.filter(l => l.isSpotLight)
     s.hold(); c.rules.step = () => {}; window.counter = (0, eval)('(' + counter + ')')
     const hide = () => { if (light) c.scene.getObjectByName('gun in hand').traverse(o => o.layers.set(9)) }
+    if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} }) // or through the sights every edge moves as the view goes in and out
     const stand = () => {
       s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
-      if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
+      if (at === 'start') { c.player.position.copy(c.world.start.position); yaw = c.world.start.yaw } else if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
       window.stood = c.player.position.clone()
       s.input.bot = window.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw, pitch: 0 }
     }
     /** Runs to a moment and back, since the same seed and the same steps always play the same. */
     const until = (tide, found, most, before = 0.1) => { stand(); c.world.setTide(tide); s.run(1); s.draw(0) /* or the lamps near the eye are still those of the menu */; s.run(15); let n = 0; while (!found() && n++ < most * 60) s.run(1 / 60, 60); if (n > most * 60) return false; const t = c.now; stand(); c.world.setTide(tide); s.run(t - before, 20); return true }
-    window.scene = name => {
+    window.scene = (name, place) => {
       window.begin = () => {}
       // From the dark to the flash itself, and not to one of its echoes: the first step of it is six times as bright as the moon, or a third brighter with the setting on.
       if (name === 'storm') { let dark = 1e9, was = 1e9; return until(1, () => { const l = moon.intensity, up = l > dark * (fewer ? 1.3 : 4) && was < dark * 1.3; dark = Math.min(dark, l); was = l; return up }, 240, fewer ? 0.8 : 0.1) ? fewer ? 80 : 40 : 0 }
@@ -96,29 +97,36 @@ async function look(page, place, at) {
         bot.yaw = way - c.player.yaw; s.run(0.5); s.draw(0); e.x -= Math.sin(way) * far; e.z -= Math.cos(way) * far; e.y -= 0.2; c.settings.cinematic = true
         window.begin = () => c.bus.emit('moment', { kind: 'last', at: e, safe: true }); return 190
       }
+      if (name === 'blood') { // fourteen hits a second into bodies at arm's length, and three of them fall in a second, where one sees the floor
+        const e = c.player.eye(c.player.position.clone()), dir = c.player.look(c.player.position.clone()), point = e.clone().addScaledVector(dir, 1.4), hit = { id: 1, part: 'head', point, dir, weapon: 'smg' }
+        const down = c.world.ray(e.clone().addScaledVector(dir, 2.6), dir.clone().set(0, -1, 0), 4), land = down && { id: 1, at: down.point, surface: down.surface, speed: 6 }
+        window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }); if (land && i > 20 && i % 20 === 8) for (const part of ['body', 'hand', 'hand', 'knee', 'knee']) c.bus.emit('zombie:land', { ...land, part }) }; return 80
+      }
+      if (name === 'opening') { if (place !== 'hall') return 0; c.settings.cinematic = true; window.begin = () => s.start(5, true); return 340 }
       const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {
-    const r = await page.evaluate(async ([scene, moment]) => {
-      const s = __shift, frames = window.scene(scene)
+    const r = await page.evaluate(async ([scene, moment, place]) => {
+      const s = __shift, frames = window.scene(scene, place)
       // Under the floor, or pushed out of a wall, it would look at something nobody sees.
       const at = s.ctx.player.position; if (at.distanceTo(window.stood) > 0.5) throw new Error(`the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`)
       if (!frames) return null
-      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, slow = !gun && scene !== 'blast' && scene !== 'last', count = window.counter(slow ? 30 : 60)
-      if (!gun && scene !== 'power' && scene !== 'blast' && scene !== 'last') s.draw(0) // the eye gets used to the place first
+      const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, still = scene === 'last' || scene === 'opening', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
+      if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
       let shown = 0; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
       for (let i = 0; i < frames; i++) {
         if (gun) { if (i === 4 || !stats.auto && i % 8 === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
         if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
+        if (scene === 'blood') window.bleed(i)
         if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
         if (s.ctx.fx.shot) shown++
         count.look() // before the page gets a turn: the browser wipes the picture then
         if (i % 10 === 9) await new Promise(r => setTimeout(r))
       }
-      bot.held.clear(); return scene === 'last' && !shown ? null : count.result // no way was free for the camera
-    }, [scene, moment])
+      bot.held.clear(); return still && !shown ? null : count.result // no way was free for the camera
+    }, [scene, moment, place])
     if (!r) { rows.push({ place, scene, missing: true }); continue }
     if (Math.min(...r.mean) === 0) bad.push(`${place}, ${scene}: a picture was black, so this counts for nothing`)
     // How many flashes a quarter of a window gets in the worst second.

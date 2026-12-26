@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { PickupId } from '../../src/contract.ts'
-import { CRANE, FIND, TIN } from '../../src/rules/table.ts'
+import { createFinds } from '../../src/rules/finds.ts'
+import { CRANE, FIND, OVERHAUL, TIDE, TIN } from '../../src/rules/table.ts'
 import { GUNS, seeded, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, hold, press, risen, shoot, standAt, state } from './kit.ts'
 
@@ -146,7 +147,7 @@ describe('what the dead still carry', () => {
     const { c, e } = await find('boards'); const { scrip } = c.rules; c.player.position.copy(e.at); c.step()
     expect([...c.rules.boards.values()].every(n => n === 6)).toBe(true); expect(c.count('board:fix')).toBe(10); expect(c.rules.scrip).toBe(scrip)
   })
-  it('is at most one a tide at first and three later, and never the same twice in a row', async () => {
+  it('is at most one a tide at first and more later, and never the same twice in a row', async () => {
     let finds = 0
     for (let seed = 0; seed < 12; seed++) {
       const c = await startCannery(seed); clearTo(c, 9, true)
@@ -163,12 +164,59 @@ describe('what the dead still carry', () => {
     }
     expect(finds).toBeGreaterThan(60); expect(finds).toBeLessThan(12 * 25)
   })
+  it('turns up more often in the long tides, so that they do not get poorer by the minute', () => {
+    expect([1, 3, 6].map(FIND.hope)).toEqual([2, 2, 2]); expect(FIND.hope(12)).toBe(4); expect(FIND.hope(40)).toBe(4)
+    for (let n = 3; n < 40; n++) { expect(FIND.hope(n + 1)).toBeGreaterThanOrEqual(FIND.hope(n)); expect(FIND.most(n)).toBeGreaterThanOrEqual(FIND.hope(n)) }
+  })
+  it('loses none when many die at once: the others come later, one after the other', async () => {
+    for (let seed = 0; seed < 8; seed++) {
+      const c = await startCannery(seed), at = c.player.position.clone(), f = createFinds(c.ctx, new Set([c.world.zoneAt(at)!]), new Map(), () => {}), before = c.count('pickup:drop')
+      // Four shares die in one step. At least three of them had something, and there are 8 s between two.
+      f.tide(12); for (let i = 0; i < TIDE.count(12); i++) f.died(-1, at)
+      expect(c.count('pickup:drop') - before).toBe(1); f.died(-1, at); expect(c.count('pickup:drop') - before).toBe(1)
+      for (let n = 2; n <= 3; n++) { f.step(FIND.apart + 0.1); f.died(-1, at); expect(c.count('pickup:drop') - before).toBe(n) }
+    }
+  })
+  it('is spread evenly: no tide goes without, and nobody has to put down half a tide for the next one', async () => {
+    const mean = [0, 0], tides = [0, 0]
+    for (let seed = 0; seed < 10; seed++) {
+      const c = await startCannery(seed); clearTo(c, 12, true)
+      let tide = 0, total = 0, dead = 0, since = 0, here = 0, special = false
+      // Two seconds of a crowd may die at once and there are 8 s between two finds, so some more than one and a half shares are allowed.
+      const share = () => TIDE.count(tide) / FIND.hope(tide), done = () => { if (tide < 3 || dead < total) return; expect(here).toBeGreaterThan(0); if (!special) { const k = tide < 7 ? 0 : tide > 8 ? 1 : -1; if (k >= 0) { mean[k]! += here; tides[k]!++ } } }
+      for (const l of c.log) {
+        if (l.name === 'tide:start') { const e = l.e as { total: number; special?: string }; done(); tide++; total = e.total; special = !!e.special; dead = since = here = 0 }
+        if (l.name === 'zombie:die') { dead++; since++; if (tide > 2 && here < FIND.most(tide)) expect(since).toBeLessThanOrEqual(1.5 * share() + 14) }
+        if (l.name === 'pickup:drop') { here++; since = 0 }
+      }
+    }
+    expect(mean[0]! / tides[0]!).toBeGreaterThan(1.4); expect(mean[1]! / tides[1]!).toBeGreaterThan(mean[0]! / tides[0]! * 1.4)
+  })
+})
+
+describe('what a spot asks', () => {
+  const all = (c: Cannery) => [...c.world.doors, ...c.world.wallWeapons, ...c.world.perks, ...c.world.crates].map(s => c.rules.asks!(s.id))
+  it('is known from everywhere, and nothing where nothing is for sale', async () => {
+    const c = await startCannery(); c.zombies.max = 0; c.step(); const { doors, wallWeapons, perks, crates, windows } = c.world, first = all(c)
+    expect(first).toEqual([...doors.map(d => d.cost), ...wallWeapons.map(w => GUNS[w.weapon]!.cost), ...perks.map(p => TIN.price[p.perk]), ...crates.map((_, i) => i ? -1 : CRANE.price)])
+    expect(windows.map(w => c.rules.asks!(w.id))).toEqual(windows.map(() => -1)); expect(c.rules.asks!('nowhere')).toBe(-1)
+    // Scrip changes nothing about a price. A purchase does, in the very step.
+    c.rules.earn(100000, 'kill'); expect(all(c)).toEqual(first)
+    const buy = (s: { id: string; position: Vector3; yaw: number }, metres?: number) => { standAt(c, s, metres); c.step(); const was = c.rules.scrip, asks = c.rules.asks!(s.id); hold(c, 2); expect(was - c.rules.scrip, s.id).toBe(asks) }
+    buy(doors[0]!); expect(c.rules.asks!(doors[0]!.id)).toBe(-1)
+    buy(by(perks, 'tin-secondwind')); expect(c.rules.asks!('tin-secondwind')).toBe(-1); expect(c.rules.priceOf!('secondwind')).toBe(TIN.price.secondwind + TIN.again)
+    const gun = by(wallWeapons, 'wall-carbine'), slot = () => c.weapons.slots.find(s => s?.id === 'carbine')!; standAt(c, gun); c.step(); press(c)
+    for (const price of OVERHAUL.price) { expect(c.rules.asks!(gun.id)).toBe(price); slot().reserve--; expect(c.rules.asks!(gun.id)).toBe(GUNS.carbine!.ammoCost); slot().reserve++; buy(gun) }
+    expect(c.rules.asks!(gun.id)).toBe(-1)
+    atCrane(c); press(c); expect(c.rules.asks!(crates[0]!.id)).toBe(-1); c.run(CRANE.lift + CRANE.roll + 0.1); expect(c.rules.prompt!.kind).toBe('take'); expect(c.rules.asks!(crates[0]!.id)).toBe(-1); press(c); c.run(CRANE.sunk); expect(c.rules.asks!(crates[0]!.id)).toBe(CRANE.price)
+    c.reset(); c.step(); expect(all(c)).toEqual(first)
+  })
 })
 
 describe('whatever is pressed', () => {
   const spots = (c: Cannery) => [...c.world.doors, ...c.world.wallWeapons, ...c.world.perks, ...c.world.crates, ...c.world.windows]
   it.each(Array.from({ length: 24 }, (_, i) => [i]))('the books are right (seed %i)', async seed => {
-    const c = await startCannery(seed), dice = seeded(seed + 1000); let start = 500
+    const c = await startCannery(seed), dice = seeded(seed + 1000), seen = new Set<string>(); let start = 500
     c.player.hurt = (d, from) => { if (dice() < 0.1) { c.player.health = 0; c.bus.emit('player:hurt', { damage: d, health: 0, from }); if (c.rules.perks.has('secondwind')) c.bus.emit('player:down', { revives: true }) } }
     for (let i = 0; i < 900; i++) {
       const list = spots(c), s = list[Math.floor(dice() * list.length)]!
@@ -176,7 +224,12 @@ describe('whatever is pressed', () => {
       if (dice() < 0.02) c.rules.earn(Math.floor(dice() * 4000), 'kill')
       for (let n = Math.floor(dice() * 30) + 1; n > 0; n--) { c.step(1 / 30); if (dice() < 0.06) shoot(c); if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero') }
       c.play.use = false; c.step()
+      // One price: what is asked at a spot is what its prompt says there, and whether one can have it follows from that alone.
+      const p = c.rules.prompt; if (!p || p.kind === 'board' || p.kind === 'take') continue
+      const asks = c.rules.asks!(p.id); expect({ ...p, can: asks >= 0 && c.rules.scrip >= asks }).toEqual(p); if (asks >= 0) expect(asks).toBe(p.cost)
+      seen.add(`${p.kind} ${asks < 0 ? 'none' : p.can ? 'yes' : 'poor'}`)
     }
+    expect(seen.size).toBeGreaterThan(5)
     const paid = c.of('buy').reduce((n, b) => n + b.cost, 0)
     for (const e of c.of('scrip')) { start += e.amount; expect(e.total).toBe(start) }
     expect(c.rules.scrip).toBe(start); expect(-c.of('scrip').filter(e => e.amount < 0).reduce((n, e) => n + e.amount, 0)).toBe(paid)

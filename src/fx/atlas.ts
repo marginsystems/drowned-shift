@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 
 export const TILES = 4
-export const TILE = { glow: 0, streak: 1, puff: 2, puffB: 3, wisp: 4, chip: 5, chipB: 6, splinter: 7, drop: 8, flash: 9, flashB: 10, ring: 11, mist: 12, shard: 13, clot: 14, ember: 15 } as const
+export const TILE = { glow: 0, streak: 1, puff: 2, puffB: 3, wisp: 4, chip: 5, blood: 6, splinter: 7, drop: 8, flash: 9, flashB: 10, ring: 11, mist: 12, shard: 13, clot: 14, ember: 15 } as const
 export const MARK = { hole: 0, holeB: 1, dent: 2, torn: 3, frost: 4, crack: 5, brick: 6, burn: 7, blood: 8, bloodB: 9, bloodC: 10, bloodD: 11, run: 12, puddle: 13, spray: 14, smear: 15 } as const
 
 const N = 128
@@ -57,12 +57,28 @@ export function particleSheet() {
     (x, y) => white(Math.exp(-x * x * 14) * ease(1, 0.4, Math.abs(y)) * (0.55 + 0.45 * ease(-1, 1, y))),
     puff(11, 0.36), puff(23, 0.3),
     (x, y) => { const n = cloud(x * 3 + 3, y * 1.3 + 8, 37), r = Math.hypot(x, y * 0.9); return white(ease(1, 0.1, r) * ease(0.42, 0.78, n) * 0.8) },
-    chip(3, 5), chip(8, 6),
+    chip(3, 5),
+    // A drop of blood in flight: round in front, drawn out behind, uneven, and dark at its rim. Its wet shine goes into green and blue alone, see particles.ts.
+    (x, y) => {
+      const n = cloud(x * 2.4 + 5, y * 2.6 + 5, 63) - 0.5, wide = y > 0.3 ? 0.66 * Math.sqrt(Math.max(0, 1 - ((y - 0.3) / 0.62) ** 2)) : 0.66 * Math.pow(clamp((y + 0.98) / 1.28), 1.9), d = Math.abs(x + n * 0.55) - wide * (1 + n * 1.3)
+      const shade = 0.42 + 0.3 * ease(0, -0.5, d), shine = 0.28 * ease(0.15, 0.03, Math.hypot((x + 0.2) * 1.4, (y - 0.42) * 0.7))
+      return [shade, shade + shine, shade + shine, ease(0.04, -0.05, d)]
+    },
     (x, y) => white(ease(0.05, -0.02, Math.abs(x + 0.1 * Math.sin(y * 3)) - 0.16 * (1 - Math.abs(y) * 0.8)) * ease(0.98, 0.8, Math.abs(y)), 0.6 + 0.4 * noise(x * 14, y * 1.5 + 3, 5)),
-    (x, y) => { const r = Math.hypot(x, y); return white(ease(0.95, 0.6, r) * (0.35 + 0.65 * ease(0.2, 0.85, r) + ease(0.3, 0, Math.hypot(x + 0.3, y - 0.35))), 1) },
+    // A drop of water: one looks through it, and what light there is gathers low at its rim and in one small spot.
+    (x, y) => {
+      const n = cloud(x * 1.8 + 3, y * 1.8 + 3, 29) - 0.5, r = Math.hypot(x, y) * (1 + n * 0.5), low = ease(0.35, 0.85, r) * (0.3 + 0.7 * ease(0.4, -0.7, y)), spot = ease(0.2, 0.04, Math.hypot(x + 0.3, y - 0.34))
+      return [0.8, 0.8 + 0.2 * spot, 0.8 + 0.2 * spot, ease(0.92, 0.74, r) * clamp(0.1 + 0.75 * low + spot)]
+    },
     flash(1, 5), flash(4, 7),
     (x, y) => { const r = Math.hypot(x, y); return white(Math.exp(-Math.pow((r - 0.78) * 11, 2)) * (0.6 + 0.4 * noise(x * 5 + 6, y * 5 + 6, 2)) + Math.exp(-Math.pow((r - 0.5) * 14, 2)) * 0.35) },
-    puff(51, 0.2), chip(17, 3),
+    // Mist is not smoke: a thin veil, and in it drops too small to be flown one by one.
+    (x, y) => {
+      const r = Math.hypot(x, y), n = cloud(x * 2.4 + 9, y * 2.4 + 9, 51), veil = ease(1, 0.1, r + (n - 0.5) * 1.1) * ease(0.3, 0.8, n) * 0.4; let dots = 0
+      for (const k of [7, 13]) { const i = Math.floor(x * k), j = Math.floor(y * k), u = x * k - i - 0.25 - 0.5 * hash(i, j, 7 + k), v = y * k - j - 0.25 - 0.5 * hash(i, j, 8 + k); dots = Math.max(dots, ease(0.3 * hash(i, j, 9 + k), 0.02, Math.hypot(u, v)) * (hash(i, j, 10 + k) > 0.45 + 0.5 * r ? 1 : 0)) }
+      return white(clamp(veil + dots * 0.9 * ease(1, 0.75, r)))
+    },
+    chip(17, 3),
     (x, y) => { const r = Math.hypot(x, y), n = cloud(x * 3 + 4, y * 3 + 4, 71); return white(ease(0.55, 0.42, r + (n - 0.5) * 0.9), 0.5 + 0.5 * n) },
     (x, y) => { const n = cloud(x * 2.6 + 2, y * 1.9 + 2, 91); return white(ease(0.95, 0.05, Math.hypot(x, y) + (n - 0.5) * 0.7) * ease(0.18, 0.8, n)) },
   ], true)

@@ -25,6 +25,9 @@ export function tip(z: Drowned, body: Body, bone: number, to: number, share = 1)
 }
 export const shapes = SHAPE
 
+/** How far the flesh of a bone reaches from its middle. */
+export function thick(z: Drowned, body: Body, bone: number) { for (const s of SHAPE) if (s[0] === bone) return s[2] * z.size * body.girth; return 0.06 * z.size }
+
 /** Distance along the ray to a capsule, or -1. Writes the point on the axis into `axis`. */
 const axis = [0, 0, 0]
 function capsule(o: THREE.Vector3, d: THREE.Vector3, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): number {

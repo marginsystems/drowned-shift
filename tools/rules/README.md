@@ -18,16 +18,16 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 5 | **6** | 7 | 8 | 9 | 13 | 2,490 | 9,950 | 10,740 |
-| decent | 200 | 8 | 10 | **13** | 15 | 17 | 20 | 33 | 2,500 | 9,980 | 58,440 |
-| good | 200 | 19 | 23 | **29** | 35 | 38 | 46 | 83 | 2,560 | 10,920 | 301,680 |
-| never misses | 20 | 19 | 25 | **30** | 34 | 36 | 38 | 63 | 2,870 | 11,420 | 311,300 |
-| only circles | 20 | 16 | 19 | **23** | 27 | 29 | 29 | 63 | 2,560 | 10,980 | 202,080 |
-| holds a corner | 20 | 4 | 4 | **4** | 5 | 5 | 6 | 5 | 3,200 | 13,100 | 7,550 |
-| only melee | 20 | 6 | 7 | **9** | 15 | 20 | 20 | 90 | 1,280 | 5,120 | 16,860 |
-| only Second Wind | 20 | 12 | 12 | **14** | 16 | 18 | 20 | 150 | 2,890 | 4,560 | 27,530 |
+| beginner | 200 | 5 | 5 | **6** | 7 | 8 | 9 | 13 | 2,500 | 10,260 | 11,530 |
+| decent | 200 | 7 | 11 | **13** | 15 | 18 | 21 | 31 | 2,500 | 10,360 | 60,050 |
+| good | 200 | 18 | 23 | **30** | 34 | 38 | 43 | 77 | 2,560 | 10,830 | 294,980 |
+| never misses | 20 | 25 | 27 | **30** | 36 | 44 | 47 | 66 | 2,900 | 10,860 | 325,370 |
+| only circles | 20 | 14 | 20 | **25** | 26 | 34 | 34 | 67 | 2,650 | 10,260 | 214,710 |
+| holds a corner | 20 | 3 | 4 | **4** | 5 | 5 | 6 | 5 | 3,180 | 13,510 | 7,440 |
+| only melee | 20 | 5 | 8 | **8** | 10 | 12 | 13 | 68 | 1,280 | 4,780 | 9,700 |
+| only Second Wind | 20 | 11 | 12 | **14** | 15 | 17 | 19 | 152 | 3,030 | 5,310 | 29,170 |
 
-82% of the runs of a beginner end on tides 4 to 7, 60% of the runs of a decent player end on tides 10 to 15, 84% of the runs of a very good one get past tide 20. No run got to tide 60.
+80% of the runs of a beginner end on tides 4 to 7, 63% of the runs of a decent player end on tides 10 to 15, 82% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
 
 The overhaul of a gun at its tool board is counted in. As long as `src/weapons` has no `overhaul`, the game does not sell it, and a very good player ends on tide 20 in the median, a decent one on 12 and a beginner on 6.
@@ -94,9 +94,40 @@ What a tide costs the honest pilot in the built game, in health, and how long th
 - **It was flat from the first door to the first wound**, minute 2 to 7.5, and the last few of every tide ran, so nobody could leave one alive. Now the second half of tides 4 and 5 comes in one go, and the last one of an ordinary tide always walks.
 - **The crest is felt by number first, and it costs some blood.** 12 and not 9 are inside at once on tide 4. The pilot loses 8 and 25 health on tides 4 and 5 and not 4 and 10, most of its runs nothing at all. The simulated decent player is hurt on 13 and 26% of these tides and not on 7 and 13%.
 - **Tide 6 has no crest and costs 86 and not 62.** In the first 16 runs it was 119 and not 45, in the 32 after them there was no difference, so most of that was chance. From tide 7 on nothing points one way.
-- **Runs end where they did:** the pilot on tide 9 in the median before and after (mean 9.0 and 8.8), the three simulated players on 6, 13 and 29. The mean of the decent one fell from 13.4 to 12.5. Why is not certain. It loses a little more on every tide from 4 to 9 (3, 9, 26, 43, 111, 212 before and 6, 10, 31, 49, 116, 232 after, 400 runs), hardly any of it to the last one, and it buys in another order in the calm: it is at the second place of the crane on tide 8 and not 11, and has the big gun on 11 and not 10.
+- **Runs end where they did:** the pilot on tide 9 in the median before and after (mean 9.0 and 8.8), the three simulated players on 6, 13 and 29. The mean of the decent one fell from 13.4 to 12.5 over 200 seeds. Over 3000 it is 13.2 without the crest and the straggler and 12.9 with them, so a third of that was real and the rest was luck. It loses a little more on every tide from 4 to 9 (3, 9, 26, 43, 111, 212 before and 6, 10, 31, 49, 116, 232 after, 400 runs), hardly any of it to the last one, and it buys in another order in the calm: it is at the second place of the crane on tide 8 and not 11, and has the big gun on 11 and not 10.
 - **Tried and dropped:** a crest in which everybody runs. It ended one pilot run on tide 3, with three blows in 1.5 seconds.
 - **The last one can be led around.** In the built game it followed a player who kept away from it for 150 seconds and 109 metres, always at a walk. The pilot never does that. It shoots the last one as soon as it sees it.
+
+## Dull and unfair stretches, tides 1 to 12
+
+What was looked for on 25 December: time in which nobody can be seen, time without a find on the dead or a moment, purchases that come late, and blows that nobody could see coming. 40 honest runs of the pilot (seeds 1 to 20 with each set of motion), 16 with deaths called off so that they get to tide 12 (seeds 1 to 8 with each), 20 with a beginner's hand, and 100 of each simulated player, on de82019.
+
+**What was wrong: the finds.** Each of the dead had the same small chance, two in a tide on average, whatever its length. So one tide in ten had none, and the longer a tide got, the rarer they were by the minute. Now they are counted out, half to one and a half shares apart, and from tide 7 on there are more, four from tide 12. The longest time in a tide without a find or a moment, in seconds, and the finds in it, the same seeds before and after:
+
+| Tide | Median: before | after | Worst tenth: before | after | Finds: before | after | Tides without any: before | after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 58 | 49 | 95 | 73 | 1.8 | 2.1 | 10% | 0 |
+| 4 | 49 | 40 | 133 | 83 | 1.4 | 1.9 | 10% | 0 |
+| 5 | 44 | 43 | 56 | 61 | 1.7 | 2.2 | 6% | 0 |
+| 6 | 56 | 46 | 90 | 74 | 1.9 | 2.0 | 6% | 0 |
+| 7 | 67 | 54 | 109 | 75 | 1.9 | 2.4 | 13% | 0 |
+| 8 | 84 | 66 | 130 | 95 | 1.6 | 2.8 | 23% | 0 |
+| 9 * | 90 | 90 | 170 | 170 | 1.7 | 3.2 | 12% | 0 |
+| 10 * | 107 | 96 | 180 | 136 | 2.4 | 3.3 | 6% | 0 |
+| 11 * | 114 | 99 | 212 | 139 | 1.7 | 3.7 | 6% | 0 |
+| 12 * | 158 | 136 | 375 | 380 | 1.9 | 4.1 | 6% | 0 |
+
+Tides 3 to 8 are the honest runs, those with a star the runs with deaths called off, 16 of each. Tide 9 did not get better, and neither did the worst tenth of tide 12. More finds alone, still left to chance, were tried first: twice as many, and the gaps stayed about as long. Runs end where they did: the pilot on tide 9 in the median (mean 8.7 before, 8.6 after), the beginner on 6.2 and 6.2, the decent one on 12.9 and 13.2 (1500 seeds each), the very good one on 28.5 and 28.2 (200).
+
+**What else was wrong: somebody who fell out of the world.** In one of the 76 runs of the pilot the last one of tide 5 went through the floor beside the slip and fell for 300 seconds, until the sea took it back. It moved, so it did not count as hanging. Now whoever is 8 m below the floor is taken back at once. Why it fell is for `src/zombies`.
+
+**What was good and stayed:**
+
+- **Time without anybody in sight.** Between two tides it is 19 seconds in the median: slack water, and 7 to 12 seconds until the first one comes into view. Inside a tide the longest is 3 to 8 seconds in the median of the honest runs, and up to a minute when the last one walks in from the far side. In 58 of the 61 of those that lasted 20 seconds or more, the pilot bought something meanwhile, so it is the breath it was meant to be.
+- **What a run can buy.** The first gun from the wall before tide 1, the second in minute 1, a door in minute 2, the big gun in minute 4, a tin in minute 7.5 and the crane in minute 9, all in the median. The money for a door is there on tide 1, for the crane and the first tin on tide 2, so what comes when is a choice.
+- **What kills.** 42% of the blows that hit the pilot came from somebody who had not been in its view for a second or more. But half of those had been within 10 m for more than 6 seconds and in the open for more than 10, so whoever looks round sees them. From the first of the last blows to the end it takes 2.2 seconds in the median. In 7 of 40 deaths none of these blows came from somebody in view.
+
+**What stays open:** harpoon and flare hang on no wall, so nobody sells rounds for them. A simulated player with both in its hands and nothing in them does not think of buying a gun from the wall: 11% of the runs of the decent one end like that, on tide 9.5 and not 13.4. The pilot had both at the start of a tide in one run of 40.
 
 ## How far to trust it
 

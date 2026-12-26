@@ -2,12 +2,20 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { BIG, createFx, SHOT } from '../../src/fx/index.ts'
+import { BIG, CLEAR, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
 import { FILM } from '../../src/fx/film.ts'
 import { MOMENTS } from '../../src/fx/moments.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
 
+it('leaves the middle of the eye free of water, on every screen', () => {
+  for (const aspect of [0.45, 0.75, 4 / 3, 1.6, 2.2]) {
+    const all = Array.from({ length: 41 }, (_, i) => wetAt(i / 20 - 1, aspect)), far = all.map(Math.abs)
+    expect(Math.min(...far)).toBeCloseTo(aspect < 1 ? aspect / 4 : CLEAR); expect(Math.max(...far), 'on the screen').toBeLessThanOrEqual(aspect / 2 + 1e-9)
+    expect(all.filter(x => x < 0).length).toBeGreaterThan(15); expect(all.filter(x => x > 0).length).toBeGreaterThan(15)
+  }
+  expect(wetAt(-0.5, 1.6)).toBeCloseTo(-wetAt(0.5, 1.6))
+})
 describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
@@ -17,6 +25,7 @@ describe('what answers an event', () => {
     const m = new THREE.Matrix4()
     return {
       bus, fx, at, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      step() { ctx.now += STEP; fx.step(STEP) },
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -67,6 +76,15 @@ describe('what answers an event', () => {
     // Turned off in the middle of it, it ends with the next frame.
     r.settings.cinematic = true; r.fx.reset(); all[0]!(); for (let i = 0; i < 12; i++) r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBeLessThan(0.4); r.settings.cinematic = false; r.fx.frame(STEP, 1); expect(r.fx.timeScale).toBe(1)
   })
+  it('is slow while the player falls at the end of a run, and does not keep them waiting after that', async () => {
+    const r = await room(), over = { tide: 1, kills: 0, headshots: 0, scrip: 0, seconds: 1 }
+    // As main.ts does it: steps by the time scale, and the end screen after 2.6 s of the game.
+    const die = (cinematic: boolean, twice = false) => { r.settings.cinematic = cinematic; r.fx.reset(); r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.fx.frame(STEP, 1); r.bus.emit('run:over', over); const start = r.time(), scales: number[] = []; let left = 0
+      while (r.time() - start < 2.6 - 1e-6 && scales.length < 1200) { if (twice && scales.length === 90) r.bus.emit('run:over', over); left += r.fx.timeScale; while (left >= 1) { left--; r.step() } r.fx.frame(STEP, 1); scales.push(r.fx.timeScale) } return scales }
+    const s = die(true); expect(s.length * STEP).toBeGreaterThan(3.5); expect(s.length * STEP).toBeLessThan(4); expect(s.filter(v => v < 0.35).length * STEP).toBeGreaterThan(1); expect(s.at(-1)).toBe(1)
+    const low = s.indexOf(Math.min(...s)); s.forEach((v, i) => { if (i > low) expect(v).toBeGreaterThanOrEqual(s[i - 1]!); if (i) expect(Math.abs(v - s[i - 1]!)).toBeLessThan(0.04) })
+    expect(Math.abs(die(true, true).length - s.length), 'said twice').toBeLessThan(6); const off = die(false); expect(off.length * STEP).toBeCloseTo(2.6, 1); expect(Math.min(...off)).toBe(1)
+  })
   it('slows down for a moment, stands still longer for the biggest kills only, and waits in the pause', async () => {
     const r = await room(), die = { id: 4, point: at(0, 1.6, -6), dir: at(0, 0, -1), weapon: 'lever', part: 'head', by: 'gun', gibbed: false } as const, moment = { kind: 'combo', at: die.point, id: 4, safe: false } as const
     const stops = (kill: object, first = true, on = true) => { r.settings.cinematic = on; r.fx.reset(); r.run(1); r.fx.takeStop(); if (first) r.bus.emit('zombie:die', { ...die, ...kill }); r.bus.emit('moment', moment); if (!first) r.bus.emit('zombie:die', { ...die, ...kill }); r.fx.frame(STEP, 1); return r.fx.takeStop() }
@@ -104,6 +122,11 @@ describe('what answers an event', () => {
     expect(boiler.bright).toBeLessThan(packing.bright * 0.6); expect(boiler.warm).toBeGreaterThan(2); expect(cold.warm).toBeLessThan(0.8)
     // No brighter than a white sheet in the lamp light of the room, or it seems to glow.
     for (const l of [packing, boiler, cold]) expect(l.bright).toBeLessThan(0.1)
+  })
+  it('lets water fly off the one that matters when time slows down, and not without moments', async () => {
+    const r = await room(), moment = { kind: 'combo', at: at(0, 1.4, -6), dir: at(0, 0, -1), id: 4, safe: false } as const, data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, born = () => { let n = 0; for (let i = 0; i < data.count; i++) if (data.array[i * data.stride + 7]! > 0) n++; return n }
+    const more = (set: Partial<typeof r.settings>) => { Object.assign(r.settings, set); r.fx.reset(); r.run(0.1); const was = born(); r.bus.emit('moment', moment); const first = born() - was; r.bus.emit('moment', moment); expect(born() - was, 'one moment in 12 s').toBe(first); return first }
+    const all = more({ cinematic: true, gore: true }), clean = more({ cinematic: true, gore: false }); expect(clean).toBeGreaterThan(30); expect(all, 'the blood comes with the hit').toBe(clean); expect(more({ cinematic: false, gore: true })).toBe(0)
   })
   it('tells every puff of mist how high the floor is, or the floor cuts it in a straight line', async () => {
     const r = await room(); r.at.zone = 'slipway'; r.run(12)

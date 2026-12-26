@@ -10,7 +10,7 @@ const STEP = 1 / 60
 function setup() {
   const heard = new Map<string, (e: unknown) => void>(), camera = new THREE.PerspectiveCamera(), list: { position: THREE.Vector3 }[] = []
   const ctx = { now: 0, camera, scene: new THREE.Scene(), quality: 'high', bus: { on: (k: string, f: (e: unknown) => void) => { heard.set(k, f); return () => {} }, emit() {} }, zombies: { list } } as unknown as Ctx
-  const shared: Shared = { wGrain: { value: grain() }, wTime: { value: 0 }, wFlash: { value: 0 }, wPower: { value: [1, 1, 1, 1] } }, life = createLife(ctx, shared)
+  const shared: Shared = { wGrain: { value: grain() }, wTime: { value: 0 }, wFlash: { value: 0 }, wPower: { value: [1, 1, 1, 1].map(() => new THREE.Vector3(1, 1, 1)) } }, life = createLife(ctx, shared)
   let tide = 0
   return {
     ctx, life, list, shared, camera, tide(level: number) { if (level && !tide) heard.get('tide:start')!({}); tide = level },

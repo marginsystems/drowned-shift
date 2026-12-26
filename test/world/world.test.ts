@@ -249,10 +249,10 @@ describe('bodies', () => {
 describe('what is drawn', () => {
   // The files of tools/world/build.py against layout.ts, so that nobody changes one and forgets the other.
   const file = readFileSync(new URL('../../public/world/cannery.bin', import.meta.url)), data = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
-  const head = new DataView(data).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as { meshes: { name: string; vertices: number; triangles: number; index: number; p: number }[]; probes: { boxes: { zone: string; low: number[]; step: number[]; count: number[]; first: number }[]; width: number; height: number; depth: number; moon: number; lamps: number }; reach: { moon: number; lamps: number } }
+  const head = new DataView(data).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as { meshes: { name: string; props: boolean; vertices: number; triangles: number; short: boolean; index: number; p: number }[]; probes: { boxes: { zone: string; low: number[]; step: number[]; count: number[]; first: number }[]; width: number; height: number; depth: number; moon: number; lamps: number }; reach: { moon: number; lamps: number } }
   const drawn = (which: (name: string) => boolean) => info.meshes.filter(m => which(m.name)).map(treeOf)
   function positions(m: (typeof info.meshes)[number]): Float32Array { return new Float32Array(data, 4 + head + m.p, m.vertices * 3) }
-  function indices(m: (typeof info.meshes)[number]): Uint32Array { return new Uint32Array(data, 4 + head + m.index, m.triangles * 3) }
+  function indices(m: (typeof info.meshes)[number]): Uint32Array { return new Uint32Array(m.short ? new Uint16Array(data, 4 + head + m.index, m.triangles * 3) : new Uint32Array(data, 4 + head + m.index, m.triangles * 3)) }
   function treeOf(m: (typeof info.meshes)[number]): MeshBVH {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(positions(m), 3)); g.setIndex(new THREE.BufferAttribute(indices(m), 1))
@@ -310,6 +310,25 @@ describe('what is drawn', () => {
       }
     }
     expect(wrong).toEqual([])
+  })
+  it('keeps the ways free round the tables of the packing hall, and the view over them', () => {
+    // What lies on a table stays over it, and low enough to see who comes. A rag and a fish may hang over the edge by a hand's breadth. The clothes hang over the last table and nowhere else, clear of what lies there.
+    const tables = PROPS.filter(q => q.look === 'table' && q.x1 < 2), clothes = tables.findIndex(q => q.x0 > -10 && q.z0 < -8), m = info.meshes.find(q => q.name === 'packing' && !q.props)!, scans = info.meshes.find(q => q.name === 'packing' && q.props)!
+    expect(tables.length).toBe(4)
+    const wrong: string[] = [], lies = [0, 0, 0, 0]; let hangs = 0
+    for (const q of [m, scans]) {
+      const p = positions(q)
+      for (let i = 0; i < q.vertices; i++) {
+        const x = p[i * 3]!, y = p[i * 3 + 1]!, z = p[i * 3 + 2]!, where = `${q.props ? 'a scan' : 'something'} at ${[x, y, z].map(v => v.toFixed(2))}`
+        tables.forEach(({ x0, x1, y1, z0, z1 }, n) => {
+          if (x < x0 - 0.45 || x > x1 + 0.45 || z < z0 - 0.45 || z > z1 + 0.45 || y < y1 + 0.025 || y > 2.6) return
+          const out = Math.max(x0 - x, x - x1, z0 - z, z - z1), hung = n === clothes && y > y1 + 0.34
+          if (hung) hangs++; else lies[n]!++
+          if (out > (hung ? 0 : 0.12)) wrong.push(`${where} is ${out.toFixed(2)} outside table ${n}`); else if (!hung && y > y1 + 0.46) wrong.push(`${where} is too high over table ${n}`)
+        })
+      }
+    }
+    expect(wrong.slice(0, 12)).toEqual([]); for (const n of lies) expect(n).toBeGreaterThan(1000); expect(hangs).toBeGreaterThan(5000)
   })
   it('has splinters of glass in the frame of every low window, with a bright rim and dirt, and clear panes in the high ones', () => {
     const glass = info.meshes.filter(m => m.name === 'glass') as ((typeof info.meshes)[number] & { t: number })[]; expect(glass.length).toBe(1)
@@ -384,7 +403,7 @@ describe('what is drawn', () => {
       const x = Math.sin(s.yaw), z = Math.cos(s.yaw); let hidden = 0, loose = 0
       ray.direction.set(x, 0, z)
       for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) {
-        const k = ((i + 0.5) / wide - 0.5) * s.w; ray.origin.set(s.at[0] + k * z - 0.6 * x, s.at[1] + ((j + 0.5) / high - 0.5) * s.w * 0.5, s.at[2] - k * x - 0.6 * z)
+        const k = ((i + 0.5) / wide - 0.5) * s.w; ray.origin.set(s.at[0] + k * z - 0.6 * x, s.at[1] + ((j + 0.5) / high - 0.5) * s.w * 0.5 * (s.tall ?? 1), s.at[2] - k * x - 0.6 * z)
         let d = Infinity; for (const m of meshes) d = Math.min(d, m.raycastFirst(ray, THREE.DoubleSide)?.distance ?? Infinity)
         if (d < 0.595) hidden++; else if (d > 0.72) loose++
       }
@@ -527,6 +546,10 @@ describe('what is drawn', () => {
     }
     expect(missed.length, missed.slice(0, 5).join(' | ')).toBe(0)
     expect(left / all).toBeLessThan(0.4)
+  })
+  it('names every corner with two bytes where that is enough, and none that is not there', () => {
+    expect(info.meshes.some(m => m.short) && info.meshes.some(m => !m.short)).toBe(true)
+    for (const m of info.meshes) { expect(m.short, m.name).toBe(m.vertices < 65536); expect(indices(m).reduce((a, b) => Math.max(a, b), 0), m.name).toBe(m.vertices - 1) }
   })
   it('fits the budget', () => {
     const size = readdirSync(new URL('../../public/world/', import.meta.url)).reduce((n, f) => n + statSync(new URL('../../public/world/' + f, import.meta.url)).size, 0)

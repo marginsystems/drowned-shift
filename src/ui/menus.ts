@@ -6,7 +6,7 @@ import { el, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
 import { COMBO, type Model } from './model.ts'
 import { createSettings } from './settings.ts'
-import { TINS, TIN_ORDER, length, money, tell } from './words.ts'
+import { TINS, TIN_ORDER, length, money, tell, lastTime } from './words.ts'
 
 type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'credits' | 'none'
 
@@ -39,6 +39,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   const button = (text: string, run: () => void, cls = 'plain') => { const b = el('button', cls, el('span', '', text)); b.type = 'button'; b.addEventListener('click', run); return b }
   const root = el('div', 'menus')
+  const fresh = new Set<string>() // the keys that went down since this page opened
   let screen: Screen = 'loading', page: Page = 'loading', back: Page = 'menu', before = 0, told = -1
 
   // Loading
@@ -93,7 +94,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   function open(next: Page) {
     const from = page
-    page = next; root.dataset.page = next; root.dataset.device = ctx.input.device; quiet(); dim(); less.inert = next !== 'menu'
+    page = next; root.dataset.from = from; root.dataset.page = next; fresh.clear(); root.dataset.device = ctx.input.device; quiet(); dim(); less.inert = next !== 'menu'
     for (const [name, node] of Object.entries(pages)) { const on = name === next; node.classList.toggle('on', on); node.inert = !on }
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
@@ -108,7 +109,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
     told = model.version
     said.textContent = t.said; how.textContent = t.how; mark.textContent = t.mark; hint.textContent = t.next
-    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Scrip', money(r.scrip)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ...(r.combo >= COMBO.from ? [['Best combo', money(r.combo)]] : []), ...(r.streak > 1 ? [['Longest streak', money(r.streak)]] : [])] as [string, string][]).map(([a, b]) => el('div', '', el('dt', '', a), el('dd', '', b))))
+    // A number that beats the last run says what it was then.
+    const rows: [string, string, string][] = [['On shift', length(r.seconds), lastTime(r.seconds, r.past?.seconds, length)], ['Scrip', money(r.scrip), lastTime(r.scrip, r.past?.scrip)], ['Put down', money(r.kills), lastTime(r.kills, r.past?.kills)], ['In the head', money(r.headshots), lastTime(r.headshots, r.past?.headshots)]]
+    if (r.combo >= COMBO.from) rows.push(['Best combo', money(r.combo), lastTime(r.combo, r.past?.combo)])
+    if (r.streak > 1) rows.push(['Longest streak', money(r.streak), lastTime(r.streak, r.past?.streak)])
+    sums.replaceChildren(...rows.map(([what, now, then], i) => { const n = el('div', '', el('dt', '', what), el('dd', '', now), ...(then ? [el('dd', 'then', then)] : [])); n.style.setProperty('--i', String(i)); return n }))
     card.draw(model.rows, true)
   }
 
@@ -151,6 +156,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const byKeys = (on: boolean) => { document.documentElement.classList.toggle('keys', on) }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
+    // Whoever dies while they walk or jump still holds the key when the end comes, and the browser repeats it. It was not pressed
+    // on this page, so it does nothing here, or the next run would begin before anybody has seen how this one ended.
+    if (!e.repeat) fresh.add(e.code)
+    else if (page !== 'none' && !fresh.has(e.code)) { e.preventDefault(); return }
     if (e.code === 'KeyM' && !e.repeat) { mute(); return }
     if (page === 'none' || page === 'loading') return
     if (e.code === 'Tab') { byKeys(true); return }

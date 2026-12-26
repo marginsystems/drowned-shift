@@ -1,6 +1,7 @@
 // The camera: a linear half-float picture with several samples a pixel, a little bloom, a filmic curve, grain, a vignette,
 // and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
 import * as THREE from 'three'
+import { FOCUS } from './focus.ts'
 
 export const DROPS = 14, HITS = 3
 const LEVELS = 5
@@ -25,6 +26,10 @@ export interface Look {
   focus: number
   /** 0..1: the middle opens up while they do. For a dark room: a bright sky would flicker with everything that passes in front of it. */
   lift: number
+  /** What stays sharp in bullet time, see focus.ts. w is 0 at any other time. */
+  spot: THREE.Vector4
+  /** 0..1: colours go to grey, and what is clearly red hardly does. */
+  pale: number
   /** A tint that washes over everything for a moment: rgb and strength. */
   wash: THREE.Vector4
   /** x, y: from which side of the picture. z: how strong. */
@@ -34,7 +39,7 @@ export interface Look {
   dropCount: number
 }
 export function createLook(): Look {
-  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, lift: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0 }
+  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0 }
 }
 
 export function createFrame(renderer: THREE.WebGLRenderer) {
@@ -94,9 +99,9 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   const end = pass({
     seen: u<THREE.Texture | null>(null),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
-    exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
+    exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, SANE + `
-  uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift;uniform vec4 wash;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
+  uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
   // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
   vec3 agx(vec3 v){
@@ -110,7 +115,8 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
-    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),glint=0.,dim=1.,blur=0.;
+    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),dim=1.,blur=0.;
+    float side=spot.w>0.?spot.w*smoothstep(0.,${FOCUS.soft.toFixed(2)},min(length(p-spot.xy)-spot.z,length(p)-${FOCUS.centre.toFixed(2)})):0.;
     for(int i=0;i<${DROPS};i++){
       if(i>=dropCount)break;
       vec4 d=drops[i];vec2 o=(p-d.xy)/vec2(d.z,d.z*d.w);
@@ -119,10 +125,12 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       float l=dot(o,o);
       if(l<1.18){ // the widest that the uneven outline can be, so that nothing is worked out for the rest of the picture
         l*=.85+.4*soft(normalize(o+1e-4)*.8+d.xy*37.);
-        // It sits right in front of the lens, so it is out of focus: a soft rim, and the room in it is a blur, upside down.
-        float edge=1.-smoothstep(.05,1.,l);
-        q-=o*vec2(1./aspect,1.)*d.z*(1.1+2.2*l)*edge;blur=max(blur,edge*d.z*.45);
-        dim*=mix(1.,.72+.28*sqrt(max(1.-l,0.)),edge);glint+=(1.-smoothstep(0.,.3,length(o-vec2(-.28,.36))))*.12*edge;
+        // Water right in front of the eye has no outline: the room in it is blurred and a little larger. It must not bend so far
+        // that the picture folds over, or the folds stand there as rings and the drop looks like a plate that floats in the room.
+        float edge=1.-smoothstep(0.,1.,l);
+        q-=o*vec2(1./aspect,1.)*d.z*.42*edge;blur=max(blur,edge*d.z*.55);
+        // Light from above ends up at its lower side.
+        dim*=1.-.3*edge*o.y;
       }
     }
     vec3 c;
@@ -136,8 +144,8 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     // What a shutter that stays open does to the picture of a camera in flight, and what a lens does to all that is not in the middle.
     // The glitter of the sea must run together there: a camera that moves would make each spark of it a flash.
     // Each point starts somewhere else, so that the few steps never show, and a bright one counts for less, or it would be left as grains.
-    else if(rush+focus>.002){
-      float n=noise(gl_FragCoord.xy),wide=focus*.014*smoothstep(.09,.5,r),all=0.;c=vec3(0.);
+    else if(rush+focus+spot.w>.002){
+      float n=noise(gl_FragCoord.xy),wide=max(focus*.014*smoothstep(.09,.5,r)+side*.007,blur),all=0.;c=vec3(0.);
       for(int i=0;i<16;i++){
         float f=(float(i)+n)/16.,a=float(i)*2.4+n*6.283;
         vec3 s=sane(texture2D(map,q-(q-.5)*rush*f+vec2(cos(a)/aspect,sin(a))*wide*sqrt(f)).rgb,24.);float w=1./(1.+4.*max(s.r,max(s.g,s.b)));
@@ -146,19 +154,20 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       c/=all;
     }
     else if(blur>.0005){
-      c=vec3(0.);for(int i=0;i<9;i++){float f=float(i);c+=sane(texture2D(map,q+vec2(cos(f*2.4)/aspect,sin(f*2.4))*blur*sqrt(f/8.)).rgb,6.);}
-      c/=9.;
+      c=vec3(0.);for(int i=0;i<20;i++){float f=float(i)+.5,a=f*2.4;c+=sane(texture2D(map,q+vec2(cos(a)/aspect,sin(a))*blur*sqrt(f/20.)).rgb,6.);}
+      c/=20.;
     }
     else c=sane(texture2D(map,q).rgb,999.);
     c=c*dim+texture2D(bloom,q).rgb*.05;
-    c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
     // Part of the way only: a dark room stays a dark room.
     float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
-    c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r));
+    c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
 
     // Losing blood: colour goes first, then the sides.
     float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
     c=mix(c,vec3(g)*vec3(.94,1.,1.04),drained);
+    // Bullet time takes colour too, but blood stays red.
+    if(pale>0.)c=mix(c,vec3(g),pale*(1.-.67*smoothstep(.35,.75,(c.r-max(c.g,c.b))/max(c.r,1e-4))));
     float beat=.5+.5*sin(time*5.2);
     c*=1.-low*(.55+.2*beat)*smoothstep(.12,.95,r);
     c+=vec3(.05,.002,.001)*low*(.35+.65*beat)*smoothstep(.45,1.1,r);
@@ -221,7 +230,7 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       }
       const e = end.uniforms
       e.seen!.value = seen[odd]!.texture
-      e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt; e.rush!.value = look.rush; e.focus!.value = look.focus; e.lift!.value = look.lift
+      e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt; e.rush!.value = look.rush; e.focus!.value = look.focus; e.spot!.value = look.spot; e.pale!.value = look.pale; e.lift!.value = look.lift
       e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount
       draw(end, null)
       renderer.shadowMap.autoUpdate = auto

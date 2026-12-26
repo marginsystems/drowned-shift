@@ -18,8 +18,12 @@ export interface Finds {
 export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: ReadonlyMap<WindowId, number>, taken: (p: PickupId) => void): Finds {
   const lying: Find[] = []
   let nextId = 1, last: PickupId | null = null, tide = 0, dropped = 0, wait = 0
-  /** Somebody had something on them and it could not be left there: the next one has it. */
-  let owed = false
+  /** So many had something on them that could not be left there, or came too soon after another: the next ones have it. */
+  let owed = 0
+  /** So many bodies until the next one has something on them. */
+  let until = 0
+  /** Bodies from one find to the next, so that about hope() of them turn up in a tide. */
+  const share = () => TIDE.count(tide) / FIND.hope(tide)
   const floor = new Vector3()
 
   /** The floor under the body, if the player can walk there. */
@@ -54,19 +58,20 @@ export function createFinds(ctx: Ctx, open: ReadonlySet<ZoneId>, boards: Readonl
   }
 
   return {
-    tide(n) { tide = n; dropped = 0; owed = false },
+    tide(n) { tide = n; dropped = owed = 0; until = ctx.random() * share() },
     died(id, point, sure) {
-      // The chance is drawn for every body, so that where one falls does not change the rest of the run.
-      if (ctx.random() < FIND.hope / TIDE.count(tide)) owed = true
-      if (!sure && (!owed || wait > 0 || dropped >= FIND.most(tide))) return
+      // Counted by the body and not drawn for each: with a chance for each, one tide in ten had none, and forty could die between two.
+      // Where one falls does not matter for the count, so it does not change the rest of the run.
+      if (--until <= 0) { owed++; until += (0.5 + ctx.random()) * share() }
+      if (!sure && (owed === 0 || wait > 0 || dropped >= FIND.most(tide))) return
       const at = under(id, point) ?? (sure ? indoors(point) : null)
       if (!at) return
       const pickup = sure ?? draw(), find: Find = { id: nextId++, pickup, at: at.clone(), left: FIND.life }
-      last = pickup; dropped++; wait = FIND.apart; owed = false
+      last = pickup; dropped++; wait = FIND.apart; if (owed > 0) owed--
       lying.push(find)
       ctx.bus.emit('pickup:drop', { id: find.id, pickup, at: find.at.clone(), seconds: FIND.life })
     },
-    reset() { lying.length = 0; nextId = 1; last = null; tide = dropped = wait = 0; owed = false },
+    reset() { lying.length = 0; nextId = 1; last = null; tide = dropped = wait = until = owed = 0 },
     step(dt) {
       if (wait > 0) wait -= dt
       const p = ctx.player.position

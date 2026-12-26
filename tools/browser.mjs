@@ -7,8 +7,9 @@ export function launch(more = []) {
   const at = process.env.CHROME ?? own.find(p => statSync(p, { throwIfNoEntry: false })?.isFile())
   return chromium.launch({ ...(at ? { executablePath: at } : { channel: 'chrome' }), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...more] })
 }
-/** Collects everything that went wrong on a page into `bad`. */
+/** Collects everything that went wrong on a page into `bad`. Without a graphics card a page waits for the pictures of the others while it opens, so it has time for that. */
 export function watch(page, bad) {
+  page.setDefaultNavigationTimeout(240000)
   page.on('pageerror', e => bad.push(e.stack ?? e.message))
   page.on('console', m => { if (m.type() === 'error') bad.push(`${m.text()} ${m.location().url}`) })
 }

@@ -343,8 +343,8 @@ export const SHOTS: { id: string; from: V3; to: V3; look: V3; fov: number }[] = 
   { id: 'windows', from: [-21.5, 1.9, -20.3], to: [-14.5, 1.75, -19.4], look: [-3.5, 1.9, -17.2], fov: 52 },
   { id: 'floor', from: [START.at[0], 2.1, -4.8], to: [START.at[0], EYE, START.at[2]], look: [START.at[0], EYE, -17], fov: 78 },
 ]
-/** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). */
-export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
+/** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). tall: only so much of the height of the cell, from its middle. left: how much of the paint is left at its left and right end. */
+export const SIGNS: { cell: number; at: V3; yaw: number; w: number; tall?: number; left?: [number, number] }[] = [
   { cell: 0, at: [-17.2, 3.45, 0.97], yaw: FACE.N, w: 1.5 }, { cell: 1, at: [-17.2, 2.9, 1.43], yaw: FACE.S, w: 1.3 },
   { cell: 2, at: [1.97, 4.3, -2.6], yaw: FACE.W, w: 1.6 }, { cell: 1, at: [2.46, 3.4, -2.6], yaw: FACE.E, w: 1.5 },
   { cell: 3, at: [-4.03, 2.05, 14.95], yaw: FACE.W, w: 1.1 }, { cell: 0, at: [-3.57, 3.15, 13], yaw: FACE.E, w: 1.3 },
@@ -354,6 +354,10 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number }[] = [
   { cell: 6, at: [-12.9, 2.98, 0.97], yaw: FACE.N, w: 1.4 }, { cell: 12, at: [-5.6, 2.98, 0.97], yaw: FACE.N, w: 1.3 },
   { cell: 7, at: [-4.02, 2.1, 5.4], yaw: FACE.W, w: 2.2 }, { cell: 8, at: [3.2, 2.2, 5.43], yaw: FACE.S, w: 1.2 }, { cell: 11, at: [-3.58, 2.6, 9.2], yaw: FACE.E, w: 2 },
   { cell: 13, at: [12.4, 8.4, -17.43], yaw: FACE.N, w: 6.6 }, // on the gable, for whoever comes by sea
+  // The shoal on the wall of the packing hall, between the lower and the upper windows. Someone thought it would cheer the place up. The last one is no cod. It hangs before the beam of the last window hides the wall, and from where the shift begins it is behind a jacket.
+  // None of them is behind a post of the roof.
+  ...([[-19, 0.02, 0.45, 0.8], [-16.3, -0.04, 0.9, 1], [-13.15, 0.04, 1, 0.75], [-10.2, -0.03, 0.6, 1], [-7.3, 0.03, 1, 0.9]] as const)
+    .map(([x, y, a, b]) => ({ cell: 14, at: [x, 2.79 + y, -16.965] as V3, yaw: FACE.S, w: 2.2, tall: 0.64, left: [a, b] as [number, number] })), { cell: 15, at: [-4.75, 2.77, -16.965], yaw: FACE.S, w: 2.05, tall: 0.64 },
 ]
 /** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
 export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25

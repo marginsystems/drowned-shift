@@ -48,8 +48,17 @@ const steps = [
     const page = await open('over')
     same('the card', await page.evaluate(() => [...document.querySelectorAll('.page.over .row:not(.blank)')].map(r => [...r.children].map(c => c.textContent).join(' ')).slice(-2)), ['8 22:15 22:19 38', '9 22:19  9'])
     same('the words', await page.evaluate(() => ['.said', '.how', '.mark-to-beat', '.hint'].map(s => document.querySelector(s).textContent)), ['You held eight tides. Tide 9 took you with only three left.', 'A sprinter got you from behind, with five more around you.', 'Your best is tide 11. Three more tides beat it.', 'You nailed up no planks. They hold the windows a little longer, and they pay.'])
+    // The same end after a worse run: every number that is better says what it was, and there is no longer content than this.
+    const numbers = () => page.evaluate(() => [...document.querySelectorAll('.sums > div')].map(n => [...n.children].map(c => c.textContent).join(' '))), plain = await numbers()
+    await page.evaluate(() => { const { ctx, show, over } = window.fake; show('play'); ctx.bus.emit('run:over', { tide: 1, kills: 12, headshots: 3, scrip: 2150, seconds: 65, streak: 11, combo: 0 }); over() })
+    same('the numbers beside the last run', [plain.map(s => s.replace(/ [\d,:]+$/, '')), (await numbers()).map(s => s.split(' was ')[1] ?? '')], [['On shift', 'Scrip', 'Put down', 'In the head', 'Best combo', 'Longest streak'], ['1:05', '2,150', '12', '3', '', '11']])
+    same('further than the last run', await page.evaluate(() => document.querySelector('.mark-to-beat').textContent), 'Eight tides further than last time. Your best is tide 11. Three more tides beat it.')
+    // First the water and the one word, then what happened, then the numbers and the hint. The button has the focus from the start.
+    const order = ms => page.evaluate(ms => { for (const a of document.getAnimations()) if (/^(come|punch|slam)$/.test(a.animationName)) { a.pause(); a.currentTime = ms } return ['.said', '.how', '.mark-to-beat', '.sums > :first-child', '.sums > :last-child', '.hint', '.over .acts', '.over .stamp'].filter(s => Number(getComputedStyle(document.querySelector(s)).opacity) > 0.8) }, ms)
+    same('the end after 0.6 s', [await order(600), await page.evaluate(() => document.activeElement.textContent)], [[], 'Start another shift']); same('after 1.1 s', await order(1100), ['.said', '.over .acts'])
+    same('after 1.95 s', await order(1950), ['.said', '.how', '.mark-to-beat', '.sums > :first-child', '.over .acts']); same('after 3 s', await order(3000), ['.said', '.how', '.mark-to-beat', '.sums > :first-child', '.sums > :last-child', '.hint', '.over .acts', '.over .stamp'])
     // Nothing on the page leaves the screen or lies on something else. Only upright does the card go on below.
-    for (const [width, height] of [[1440, 900], [1280, 720], [844, 390], [667, 375], [568, 320], [390, 844], [360, 640]]) {
+    for (const [width, height] of [[1440, 900], [1280, 720], [768, 480], [844, 390], [667, 375], [740, 360], [640, 360], [568, 320], [390, 844], [360, 640]]) {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(60)
       same(`the end at ${width} by ${height}`, await page.evaluate(() => {
         const parts = ['.said', '.how', '.mark-to-beat', '.sums', '.hint', '.page.over .main', '.page.over .plain', '.desk .card', '.sound'].map(s => [s, document.querySelector(s)]).filter(([, n]) => n.checkVisibility()).map(([s, n]) => [s, n.getBoundingClientRect()]), hits = []
@@ -58,7 +67,14 @@ const steps = [
         return hits
       }), [])
     }
-    await page.keyboard.press('Enter'); same('Enter starts again', await page.evaluate(() => document.body.dataset.screen), 'play')
+    // The title goes from where it stands. It is not put in the place that it has in the menu.
+    const top = () => page.evaluate(() => { const r = document.querySelector('.air .title').getBoundingClientRect(); return [r.top, r.height].map(Math.round) }), stood = await top(); await page.evaluate(() => window.fake.show('play')); same('the title on its way out', await top(), stood)
+    // Whoever dies holds a key, and the browser repeats it. None of them does anything here before it is pressed again.
+    for (const key of ['Space', 'Enter', 'KeyW', 'KeyS']) {
+      await page.keyboard.down(key); await page.evaluate(() => window.fake.show('over')); await page.keyboard.down(key); await page.keyboard.down(key); await page.keyboard.up(key)
+      same(`${key} held over the end`, await page.evaluate(() => [document.body.dataset.screen, document.activeElement.textContent]), ['over', 'Start another shift']); await page.evaluate(() => window.fake.show('play'))
+    }
+    for (const key of ['Space', 'Enter']) { await page.evaluate(() => window.fake.show('over')); await page.keyboard.press(key); same(key + ' starts again', await page.evaluate(() => document.body.dataset.screen), 'play') }
     await page.close()
   },
   async function thumbs() {
@@ -231,6 +247,10 @@ const steps = [
       }
       const words = document.querySelector('.turn span'), sound = document.querySelector('.menus .sound')
       if (seen(words) && seen(sound)) { const o = words.getBoundingClientRect(), q = sound.getBoundingClientRect(); if (o.right > q.left && o.left < q.right && o.bottom > q.top && o.top < q.bottom) hits.push('the turned phone on the sound') }
+      // How far it is: never on the title. And behind it nothing of what the canvas shows while the shaders are built.
+      const lies = (p, q) => p.width && q.width && p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top
+      for (const n of document.querySelectorAll('.tidemark b, .tidemark span')) if (seen(n)) for (const t of document.querySelectorAll('.air .title span')) if (t.textContent && lies(n.getBoundingClientRect(), t.getBoundingClientRect())) hits.push(`${n.textContent} on ${t.textContent}`)
+      const cover = getComputedStyle(document.querySelector('.shade'), ':before'), dark = [cover.content !== 'none', cover.opacity, cover.backgroundColor].join(' '); if (document.querySelector('.menus').dataset.page === 'loading' && dark !== 'true 1 rgb(5, 8, 10)') hits.push('the canvas shows through')
       if (!seen(box)) hits.push('not to be seen'); if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) hits.push('not wholly in the window')
       return { hits, at: [r.left, r.top, r.right, r.bottom].map(Math.round) }
     }
@@ -258,7 +278,7 @@ const steps = [
       const phone = width === 844 || width === 390, name = `a shot at ${width} by ${height}`, page = await open('play', { viewport: { width, height }, hasTouch: phone, isMobile: phone })
       const look = () => page.evaluate(() => { const clear = s => { let o = 1; for (let n = document.querySelector(s); n; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n.matches('.film') ? 0 : +c.opacity } return +o.toFixed(2) }, bars = [...document.querySelectorAll('.film i')].map(n => n.getBoundingClientRect()), line = document.querySelector('.film i span').getBoundingClientRect()
         return { hud: clear('.hud'), glass: clear('.touch'), bars: clear('.film') && bars[0].bottom > 1 ? [Math.round(bars[0].top), Math.round(bars[0].bottom / innerHeight * 100), Math.round((innerHeight - bars[1].top) / innerHeight * 100), Math.round(innerHeight - bars[1].bottom)] : 0, says: clear('.film') ? document.querySelector('.film i span').textContent : '', fits: line.right <= innerWidth && line.top >= bars[1].top && line.bottom <= bars[1].bottom } })
-      const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Any key skips', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
+      const bars = [0, 9, 9, 0], says = phone ? 'Tap to skip' : 'Click to skip', plain = { hud: 1, glass: 1, bars: 0, says: '', fits: true }
       await soon(`before ${name}`, look, plain)
       await page.evaluate(() => { window.fake.shot(); window.fake.run(0.1) }); await soon(name, look, { hud: 0, glass: 0, bars, says, fits: true })
       if (phone) { await page.evaluate(() => { window.fake.fed.length = 0 }); const { x, y, width: w, height: h } = await page.locator('.fire').boundingBox(); await page.touchscreen.tap(x + w / 2, y + h / 2); same(`${name}, a tap still arrives`, await page.evaluate(() => window.fake.fed), [['fire', true], ['fire', false]]) }
@@ -275,6 +295,8 @@ const steps = [
       const titled = async (what, shot, lines) => { await page.evaluate(shot => { window.fake.shot(...shot); window.fake.run(0.02); for (const a of document.querySelector('.film').getAnimations({ subtree: true })) a.finish() }, shot); same(`the title at ${width}, ${what}`, await title(), lines) }
       const place = 'Kelpholm Cannery', hour = 'Night shift, 22:00'
       for (const [kind, k, lines] of [['opening', 0.03, []], ['opening', 0.2, [place]], ['opening', 0.5, [place, hour]], ['opening', 0.63, [place, hour]], ['opening', 0.65, []], ['opening', 0.8, []], ['last', 0.5, []], ['opening', 0.5, [place, hour]]]) await titled(`${kind} at ${k}`, [true, kind, k], lines)
+      if ((await look()).says !== (phone ? 'Tap to skip' : 'Any key skips')) bad.push(`the opening at ${width} says ${(await look()).says}`)
+      same(`the title at ${width}, in the picture after a press`, await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02); return getComputedStyle(document.querySelector('.where b')).visibility }), 'hidden')
       await titled('after a press', [false], []); await titled('as the next opening starts', [true, 'opening', 0], [])
       await page.evaluate(() => { window.fake.shot(false); window.fake.run(0.02) }); await soon(`after the openings at ${width}`, look, plain)
       // Bullet time: only what does not matter now steps back, and the card of the end never does.
@@ -336,6 +358,9 @@ const steps = [
 ]
 // node tools/ui/check.mjs [step ...] : all of them, or only those named
 const only = process.argv.slice(2); for (const name of only) if (!steps.some(s => s.name === name)) bad.push(`there is no step ${name}, only ${steps.map(s => s.name).join(', ')}`)
-try { await Promise.all(steps.filter(s => !only.length || only.includes(s.name)).map(s => s().catch(e => bad.push(s.name + ': ' + e.message)))) } finally { await browser.close(); await server.close() }
+// These two play the real game, which draws with the processor here and leaves all other pages two frames a second, so that a short fade is not
+// over after seconds. They come last, one after the other.
+const alone = ['pad', 'real'], run = s => s().catch(e => bad.push(s.name + ': ' + e.message)), all = steps.filter(s => !only.length || only.includes(s.name))
+try { await Promise.all(all.filter(s => !alone.includes(s.name)).map(run)); for (const s of all) if (alone.includes(s.name)) await run(s) } finally { await browser.close(); await server.close() }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1) }
 console.log('ok  the interface shows what is true, starts again clean, works by keys and builds nothing while playing')

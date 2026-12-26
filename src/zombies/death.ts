@@ -73,6 +73,8 @@ function back(f: Fall, gx: number, gz: number, lean: number, w: number) {
   const x = f.x, o = f.o, k = P.chest * 3, l = long(x[k] - x[0], x[k + 1] - x[1], x[k + 2] - x[2]), n = Math.sin(lean) * l / (long(gx, gz, 0) || 1)
   const ex = (x[0] + gx * n - x[k]) * w, ey = Math.max(0, x[1] + l * Math.cos(lean) - x[k + 1]) * w, ez = (x[2] + gz * n - x[k + 2]) * w; x[k] += ex; x[k + 1] += ey; x[k + 2] += ez; o[k] += ex * 0.8; o[k + 1] += ey * 0.8; o[k + 2] += ez * 0.8
 }
+/** How far a foot stands in front of the hips. */
+function ahead(f: Fall, i: number) { return (f.stand[i * 6] - f.x[0]) * f.goX + (f.stand[i * 6 + 2] - f.x[2]) * f.goZ }
 /** Before the links are drawn tight, once a step. */
 export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
   const x = f.x, o = f.o, s = f.size
@@ -107,7 +109,7 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
   // The feet. A step when the hips are past the front foot, or a leg is stretched.
   let air = -1; for (let i = 0; i < 2; i++) if (f.swing[i] >= 0) air = i
   if (air < 0) {
-    const ahead = (i: number) => (f.stand[i * 6] - x[0]) * f.goX + (f.stand[i * 6 + 2] - x[2]) * f.goZ, a = ahead(0), b = ahead(1), hind = a < b ? 0 : 1
+    const a = ahead(f, 0), b = ahead(f, 1), hind = a < b ? 0 : 1
     if (Math.max(a, b) < -0.05 * s || Math.min(a, b) < -0.42 * s) { if (f.steps <= 0) { give(f, dt); return } f.steps--; f.swing[hind] = 0; aim(f, hind, v, world); air = hind }
   }
   if (air >= 0) {
@@ -154,6 +156,6 @@ function brake(x: Float32Array, o: Float32Array, k: number, much: number) { cons
 /** What is still up keeps its distance from the player, who may stand in the way. */
 export function apart(f: Fall, p: { x: number; y: number; z: number }, far: number) {
   const x = f.x, o = f.o; if (x[4] - p.y < 0.6 || x[4] - p.y > 2.4) return
-  let dx = 0, dz = 0; for (const i of HIGH) { const k = i * 3, ax = x[k] - p.x, az = x[k + 2] - p.z, d = long(ax, az, 0); if (d < far && d > 1e-3) { const q = (far - d) / d * 0.3; if (Math.abs(ax * q) > Math.abs(dx)) dx = ax * q; if (Math.abs(az * q) > Math.abs(dz)) dz = az * q } }
+  let dx = 0, dz = 0; for (const i of HIGH) { const k = i * 3; let ax = x[k] - p.x, az = x[k + 2] - p.z, d = long(ax, az, 0); if (d < 1e-3) { ax = -f.faceX * 1e-3; az = -f.faceZ * 1e-3; d = 1e-3 /* right on top of you: backwards */ } if (d < far) { const q = (far - d) / d * 0.3; if (Math.abs(ax * q) > Math.abs(dx)) dx = ax * q; if (Math.abs(az * q) > Math.abs(dz)) dz = az * q } }
   if (dx || dz) for (let i = 0; i < 18; i++) { const k = i * 3; if (f.legs > 0 && i >= P.footL && (i === P.footL || i === P.toeL || i === P.footR || i === P.toeR)) continue; x[k] += dx; x[k + 2] += dz; o[k] += dx * 0.9; o[k + 2] += dz * 0.9 }
 }

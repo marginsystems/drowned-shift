@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Ctx, Hit } from '../../src/contract.ts'
 import { createFilm, FILM } from '../../src/fx/film.ts'
+import { createLoan } from '../../src/fx/loan.ts'
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), DT = 1 / 60
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => new THREE.Box3(at(x0, y0, z0), at(x1, y1, z1))
@@ -11,12 +12,12 @@ function set(walls: THREE.Box3[] = [], { body = at(0, 0, -7), aspect = 16 / 9, i
   camera.rotation.order = 'YXZ'; camera.position.copy(eye); camera.updateMatrixWorld()
   const world = { ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null { rays++; ray.set(o, d); for (const b of solid) if (b.containsPoint(o) || (ray.intersectBox(b, p) && p.distanceTo(o) <= max)) return { distance: p.distanceTo(o) } as Hit; return null }, zoneAt: (o: THREE.Vector3) => o.x > inside ? null : zone }
   const ctx = { camera, world, settings: { cinematic: true }, player: { position: at(eye.x, eye.y - 1.65, eye.z), eye: (o: THREE.Vector3) => o.copy(eye) }, zombies: { list: [{ id, position: body }] } }
-  const film = createFilm(ctx as unknown as Ctx), moment = { kind: 'last', at: at(body.x, body.y + 1.5, body.z), id, safe: true } as const
+  const loan = createLoan(camera), film = createFilm(ctx as unknown as Ctx, loan), moment = { kind: 'last', at: at(body.x, body.y + 1.5, body.z), id, safe: true } as const
   /** Goes on so long, and says where the camera was in each picture of the shot. */
   const go = (seconds: number, press = -1) => { const out: { p: THREE.Vector3; look: THREE.Vector3; fov: number; k: number }[] = []
     for (let i = 0; i < Math.round(seconds / DT); i++) { rays = 0; film.frame(DT, i === press); expect(rays).toBeLessThanOrEqual(210)
-      if (film.shot) { film.put(); out.push({ p: camera.position.clone(), look: camera.getWorldDirection(at(0, 0, 0)), fov: camera.fov, k: film.shot.k }); film.back() } } return out }
-  return { film, ctx, camera, moment, go }
+      if (film.shot) { film.put(); out.push({ p: camera.position.clone(), look: camera.getWorldDirection(at(0, 0, 0)), fov: camera.fov, k: film.shot.k }); loan.back() } } return out }
+  return { film, loan, ctx, camera, moment, go }
 }
 const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
 
@@ -35,7 +36,7 @@ describe('the shot of the last of a tide', () => {
   })
   it('leaves the camera as the player had it, picture by picture', () => {
     const s = set(); s.camera.rotation.set(-0.2, 0.7, 0.03); s.camera.updateMatrixWorld(); const was = s.camera.matrixWorld.toArray(), fov = s.camera.fov, lens = s.camera.projectionMatrix.toArray(); s.film.ask(s.moment); s.go(0.8)
-    expect(s.film.shot).not.toBeNull(); s.film.put(); s.film.put(); expect(s.camera.position.distanceTo(at(0, 1.65, 0))).toBeGreaterThan(1); s.film.back(); s.film.back()
+    expect(s.film.shot).not.toBeNull(); s.film.put(); s.film.put(); expect(s.camera.position.distanceTo(at(0, 1.65, 0))).toBeGreaterThan(1); s.loan.back(); s.loan.back()
     s.camera.matrixWorld.toArray().forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 12)); expect(s.camera.fov).toBe(fov); expect(s.camera.projectionMatrix.toArray()).toEqual(lens)
     s.film.stop(); s.film.put(); expect(s.camera.position.toArray()).toEqual([0, 1.65, 0])
   })

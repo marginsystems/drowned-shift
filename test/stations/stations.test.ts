@@ -419,7 +419,7 @@ describe('the budget', () => {
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
     // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
-    const many: Record<string, number> = { door: 4, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10, salvage: 1, crate: 1, spill: 1, token: 1 }, asked = new Map<string, [number, number]>()
+    const many: Record<string, number> = { box: 5, digit: 10, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10, salvage: 1, crate: 1, spill: 1, token: 1 }, asked = new Map<string, [number, number]>()
     const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
     const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
     const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()].sort(), 'a sign that is new or gone changes the list above').toEqual(Object.keys(many).sort())

@@ -2,10 +2,12 @@
 import * as THREE from 'three'
 import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
+import { createAge } from './age.ts'
 import { createAir } from './air.ts'
 import { createFeet } from './feet.ts'
 import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
+import { createLeaks } from './leaks.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
@@ -13,8 +15,10 @@ import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
+import { createWet } from './wet.ts'
 
-interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
+/** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
+interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
 interface Info { size: number; reach: { moon: number; lamps: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
 
@@ -28,7 +32,7 @@ export interface Look {
   building: THREE.Group; lamps: Lamps; mirror: Mirror
 }
 
-const SURFACES = 16, PROP_LAYERS = 16
+const SURFACES = 16, PROP_LAYERS = 20
 /** Where each zone is looked at from for its reflections. */
 const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
 
@@ -73,16 +77,16 @@ async function layers(assets: Assets, name: string, count: number, size: number)
 
 /** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
-  const at: number[] = [], normal: number[] = [], uv: number[] = [], tri: number[] = []
-  for (const { cell, at: [x, y, z], yaw, w } of SIGNS) {
+  const at: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], tri: number[] = []
+  for (const { cell, at: [x, y, z], yaw, w, tall = 1, left = [1, 1] } of SIGNS) {
     const c = Math.cos(yaw), s = Math.sin(yaw), u = (cell % 4) / 4, v = 1 - (Math.floor(cell / 4) + 1) / 4, first = at.length / 3
-    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) { const k = (0.5 - i) * w; at.push(x + k * c, y + (j - 0.5) * w * 0.5, z - k * s); normal.push(-s, 0, -c); uv.push(u + i / 4, v + j / 4) }
+    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) { const k = (0.5 - i) * w; at.push(x + k * c, y + (j - 0.5) * w * 0.5 * tall, z - k * s); normal.push(-s, 0, -c); uv.push(u + i / 4, v + (0.5 + (j - 0.5) * tall) / 4); color.push(1, 1, 1, left[i]) }
     tri.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tri)
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setIndex(tri)
   paint.anisotropy = 8
-  const m = new THREE.MeshStandardMaterial({ map: paint, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  const m = new THREE.MeshStandardMaterial({ map: paint, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   lightMaterial(m, shared)
   const mesh = new THREE.Mesh(g, m); mesh.name = 'signs'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false
   return mesh
@@ -105,11 +109,11 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     return t
   }
   const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
-  const power = [1, 1, 1, 1], time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
+  const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
   const shared: Shared = {
     wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
-    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wGrain: { value: grain() },
+    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
   }
 
   // ---- the building
@@ -118,7 +122,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
      building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3 }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
-  const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<number>, number][] = [] // whose light follows the power of which zone
+  const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
   /** Every room twice, with the same corners, its triangles once in order along x and once along z. Each picture takes what is shorter. */
   const pieces: { room: string; mesh: THREE.Mesh; ways: { g: THREE.BufferGeometry; slices: Slice[] }[] }[] = []
   for (const m of info.meshes) {
@@ -127,11 +131,13 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     for (let i = 0; i < n; i++) sway[i] = normal[i * 4 + 3]!
     g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, m.p, n * 3), 3))
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
-    g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, m.uv, n * 2), 2))
+    const steps = at(Uint16Array, m.uv, n * 2), uv = new Float32Array(n * 2)
+    for (let i = 0; i < uv.length; i++) uv[i] = m.low[i & 1]! + (steps[i]! / 65535) * m.wide[i & 1]!
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setAttribute('aLm', new THREE.BufferAttribute(at(Uint16Array, m.lm, n * 2), 2, true))
     for (const [k, o] of [['aLa', m.a], ['aLb', m.b], ['aData', m.d], ['aTint', m.t]] as const) g.setAttribute(k, new THREE.BufferAttribute(at(Uint8Array, o, n * 4), 4, true))
     g.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true))
-    const list = at(Uint32Array, m.index, m.triangles * 3); g.setIndex(new THREE.BufferAttribute(list, 1))
+    const list = m.short ? at(Uint16Array, m.index, m.triangles * 3) : at(Uint32Array, m.index, m.triangles * 3); g.setIndex(new THREE.BufferAttribute(list, 1))
     g.computeBoundingBox(); g.computeBoundingSphere()
     const [kind, door] = m.name.split(':') as [string, string?]
     const home = door ? DOORS.find(d => d.id === door)!.zone : kind
@@ -140,7 +146,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     if (kind === 'glass') mat = glassMaterial(shared)
     else {
       const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
-      const set = m.props ? props : surfaces, wLamp = { value: 1 }
+      const set = m.props ? props : surfaces, wLamp = { value: new THREE.Vector3(1, 1, 1) }
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
@@ -166,9 +172,9 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   building.add(signs(paint, shared))
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
-  const lamps = createLamps(ctx, power, shared); scene.add(lamps.group)
+  const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
   const air = createAir(shared, wTide); scene.add(air.group)
-  const feet = createFeet(ctx); scene.add(feet.mesh, createTraces())
+  const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
@@ -237,7 +243,7 @@ export async function createLook(ctx: Ctx): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
-    if (camera === ctx.camera) { life.show(inPicture, eye.zone); night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
+    if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
     return fresh
@@ -246,19 +252,19 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   return {
     building, lamps, mirror,
     step(dt, level) {
-      tide = level; lamps.step(dt, level)
-      life.step(dt, level)
+      tide = level; age.step(dt); lamps.step(dt, level)
+      life.step(dt, level); wet.step()
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
     },
     frame(dt, alpha) {
-      time.value = ctx.now + alpha / 60; wTide.value = tide
+      time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
-      place(dt, eye.jumped(), false); flash.value = lamps.flash
-      for (const [u, z] of lit) u.value = power[z]!
-      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density)
+      place(dt, eye.jumped(), false); flash.value = lamps.sky
+      for (const [u, z] of lit) u.value.copy(power[z]!)
+      life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { life.reset(); lamps.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
+    reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
     light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
   }

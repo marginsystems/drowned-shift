@@ -97,7 +97,7 @@ describe('the straggler', () => {
   })
   it('does not come on a special tide, nor on the first two', async () => {
     const last: string[] = []
-    for (let seed = 0; seed < 12; seed++) { const c = await startCannery(seed); clearTo(c, 9); for (const t of c.of('tide:start')) if (t.special === 'rush') last.push(c.log.filter(l => l.name === 'zombie:spawn' && l.now >= arrivals(c, t.tide)[0]! && l.now <= arrivals(c, t.tide).at(-1)!).map(l => (l.e as { gait: string }).gait).at(-1)!) }
+    for (let seed = 0; seed < 18; seed++) { const c = await startCannery(seed); clearTo(c, 9); for (const t of c.of('tide:start')) if (t.special === 'rush') last.push(c.log.filter(l => l.name === 'zombie:spawn' && l.now >= arrivals(c, t.tide)[0]! && l.now <= arrivals(c, t.tide).at(-1)!).map(l => (l.e as { gait: string }).gait).at(-1)!) }
     expect(last.length).toBeGreaterThan(5); expect(last).not.toContain('walk'); expect(STRAGGLER.from).toBe(3)
   })
   /** Only the last one of tide 3 is left, and it does what the test says. */
@@ -109,6 +109,19 @@ describe('the straggler', () => {
     const { c, z, from } = await alone()
     while (c.rules.phase === 'rising') { c.step(); z.position.x = 6 * Math.sin(c.ctx.now / 4) }
     expect(c.ctx.now - from).toBeGreaterThan(DIRECTOR.patience - 1); expect(c.ctx.now - from).toBeLessThan(DIRECTOR.patience + 1)
+  })
+  it('is not waited for when it has fallen out of the world, and nobody is paid for it', async () => {
+    const { c, z, from } = await alone(), { scrip, kills } = c.rules, finds = c.count('pickup:drop')
+    // Out of the sea at the window it comes from deep down, but not from that deep.
+    z.position.y = -5.2; c.run(5); expect(c.rules.left).toBe(1)
+    while (c.rules.phase === 'rising') { c.step(); z.position.y -= 0.1 }
+    expect(c.ctx.now - from).toBeLessThan(6); expect(z.position.y).toBeGreaterThan(DIRECTOR.lost - 0.2)
+    expect([c.rules.scrip, c.rules.kills, c.count('pickup:drop')]).toEqual([scrip, kills, finds])
+  })
+  it('and those who are still up are still waited for when one of them falls', async () => {
+    const c = await startCannery(5); clearTo(c, 2); while (c.rules.tide < 3 || c.zombies.alive < 3) c.step()
+    c.zombies.step = () => {}; const { left } = c.rules, up = c.zombies.alive; c.zombies.max = 0; c.zombies.bodies[1]!.position.y = -20; c.step()
+    expect(c.rules.left).toBe(left - 1); expect(c.zombies.alive).toBe(up - 1); expect(c.rules.phase).toBe('rising')
   })
   it('goes back into the sea as soon as ever when it hangs somewhere, also when it trembles there', async () => {
     const { c, z, from } = await alone(), x = z.position.x

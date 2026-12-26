@@ -1,6 +1,6 @@
 // Pictures of every station in the real map: the whole game, its own light and its own rules. Uses the dev server.
 //   node tools/stations/real.mjs <folder> [name…]
-// QUALITY=high for the best quality. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen. PAGES=1 when the machine is busy: three are open at once else.
+// QUALITY=high for the best quality. SCRIP=100 or SCRIP=9000 for what the player has: the lamps go by it. LEAVES=off leaves out the doors that the map draws, so that only those of stations are seen. PAGES=1 when the machine is busy: three are open at once else.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.mjs'
@@ -22,8 +22,19 @@ more('window-tear', 'window-packing-2', [2.2, 0.7, 1.6, 1.5], s => { s.tear('win
 for (const [i, t] of [0.6, 1.2, 1.8].entries()) more(`window-pull-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', ${t})`))
 for (const [i, t] of [0.06, 0.2, 0.7].entries()) more(`window-break-${i + 1}`, 'window-packing-2', [2.6, -0.5, 1.6, 1.7], new Function('s', `s.pull('window-packing-2', 0.5); s.gone('window-packing-2'); s.run(${t})`))
 for (const n of [4, 3, 2, 1]) more(`window-gap-${n}`, 'window-packing-2', [2.4, -0.5, 1.6, 1.7], new Function('s', `s.boards('window-packing-2', ${n}); s.pull('window-packing-2', 1.2)`))
+// Whose hands hold it: one that stands, one that crawls, and what is left of either after the last plank.
+for (const gait of ['walk', 'crawl']) {
+  for (const n of [6, 4, 3, 1]) more(`hold-${gait}-${n}`, 'window-packing-2', [1.7, -0.45, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${n}); s.pull('window-packing-2', 1.2, '${gait}')`))
+  for (const [i, t] of [0.05, 0.12, 0.3].entries()) more(`hold-${gait}-gone-${i + 1}`, 'window-packing-2', [1.7, -0.45, 1.6, 1.4], new Function('s', `s.boards('window-packing-2', 1); s.pull('window-packing-2', 0.5, '${gait}'); s.gone('window-packing-2'); s.run(${t})`))
+}
+// A lamp comes on the moment one can pay, and goes down when one cannot any more.
+for (const [n, from, to] of [['on', 0, 9000], ['off', 9000, 0]]) for (const t of [0.1, 0.25, 0.5]) more(`lamp-${n}-${t}`, 'wall-lever', [1.3, 0.3, 1.6, 1.75], new Function('s', `s.scrip(${from}); s.run(1.5); s.scrip(${to}); s.run(${t})`))
 // What one sees out of the corner of the eye: a full window, half a one and one that is about to fall, along the wall from both sides.
 for (const [n, k] of [['full', 6], ['half', 3], ['falling', 2], ['last', 1]]) for (const [way, side] of [['a', 3.4], ['b', -3.4]]) more(`window-along-${n}-${way}`, 'window-packing-2', [0.75, side, 1.6, 1.5], new Function('s', `s.boards('window-packing-2', ${k}); s.run(7)`))
+for (const [id, cam] of [['dock-shutter', [2.1, 0.3, 1.65, 1]], ['freezer-door', [1.9, 0.2, 1.65, 1.1]], ['net-gate', [2, 0.3, 1.65, 1]], ['wall-lever', [1.25, 0.1, 1.65, 1.35]], ['tin-sealegs', [1.2, 0.1, 1.65, 1.35]], ['crane-dock', [2.3, 0.4, 1.65, 1.6]]]) {
+  // How it is at rest, for comparison, and then so many seconds after the key.
+  more(`refused-${id}-rest`, id, cam, s => { s.scrip(0); s.run(1.5) }); for (const t of [0.05, 0.25, 0.4]) more(`refused-${id}-${t}`, id, cam, new Function('s', `s.refuse(${t})`))
+}
 more('freezer-moving', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(1.1) })
 more('freezer-open', 'freezer-door', [4.2, 1.2, 1.6, 1.3], s => { s.open('freezer-door'); s.run(4) })
 for (const [i, t] of [0.2, 0.6, 0.9, 1.3].entries()) more(`frost-${i + 1}`, 'freezer-door', [2.7, 0.4, 1.6, 1.2], new Function('s', `s.open('freezer-door'); s.run(${t})`))
@@ -73,7 +84,7 @@ for (const [name, far] of Object.entries({ ironbelly: [9.9, 0.8], quickhands: [8
   // Use is held: the key goes round.
   more(`key-${name}`, `tin-${name}`, [0.95, 0.15, 1.65, 1.1], new Function('s', `s.half('tin-${name}')`))
   more(`hand-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(0.28))
-  for (const [i, t] of [0.08, 0.22, 0.72, 1.24, 1.6, 1.95].entries()) more(`meal-${name}-${i + 1}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(t))
+  for (const [i, t] of [0.08, 0.22, 0.72, 1.24, 1.6, 1.95, 2.08, 2.18].entries()) more(`meal-${name}-${i + 1}`, `tin-${name}`, [1.35, 0.1, 1.65, 1.4], buy(t))
   more(`empty-${name}`, `tin-${name}`, [1.35, 0.1, 1.65, 0.1], buy(3.5))
 }
 // From 10 m, or from as far as the room lets anybody stand. The gun is away, and a rail or a crate in the way is stepped around.
@@ -99,22 +110,24 @@ async function prices() {
     for (const p of w.perks) { const ask = see(p, 1.2, 1.3), root = c.scene.getObjectByName(`tin:${p.id}`), n = []; for (const k of c.stations.look.solid.placed) if (k.o.name === 'locker-card' && k.o.parent.parent === root) n.push(k.form > 9 ? '' : k.form); out.push([p.id, n.join(''), ask?.kind, ask?.cost]) }
     for (const p of w.doors) { const ask = see(p, 1.2, 1.4); out.push([p.id, p.cost, ask?.kind, ask?.cost]) }
     for (const p of w.wallWeapons) { const ask = see(p, 1.5, 1.2); out.push([p.id, c.weapons.stats[p.weapon].cost, ask?.kind, ask?.cost]) }
-    // The same boards once the gun is signed out: the tag has fallen open, and the plate behind it says what rounds cost.
-    for (const p of w.wallWeapons) { c.weapons.give(p.weapon); g.run(1, 30); const ask = see(p, 1.5, 1.2), leaf = c.scene.getObjectByName(`tag:${p.id}`), root = c.scene.getObjectByName(`wall:${p.id}`); let gone = false; root.traverse(o => { if (o.name === 'hung') gone = !o.visible }); out.push([`${p.id} out`, gone && leaf.rotation.x > 3.1 ? c.weapons.stats[p.weapon].ammoCost : 'not open', ask?.kind, ask?.cost]) }
+    for (const p of w.crates) { const ask = see(p, 1.2, 1.3); if (ask?.kind !== 'crate') continue; const n = c.stations.look.solid.placed.filter(k => k.o.name === 'crane-digit' && k.o.visible).sort((a, b) => a.o.position.x - b.o.position.x).map(k => k.form); out.push([p.id, n.join(''), ask.kind, ask.cost]) }
+    // The same boards once the gun is signed out: the tag has fallen open, and the plate behind it says what rounds cost, as long as there is room for some.
+    for (const p of w.wallWeapons) { c.weapons.give(p.weapon); c.weapons.slots.find(s => s?.id === p.weapon).reserve = 0; g.run(1, 30); const ask = see(p, 1.5, 1.2), leaf = c.scene.getObjectByName(`tag:${p.id}`), root = c.scene.getObjectByName(`wall:${p.id}`); let gone = false; root.traverse(o => { if (o.name === 'hung') gone = !o.visible }); out.push([`${p.id} out`, gone && leaf.rotation.x > 3.1 ? c.weapons.stats[p.weapon].ammoCost : 'not open', ask?.kind, ask?.cost]) }
     return out
   })
   for (const [id, sign, kind, ask] of list) { const ok = +sign === ask; if (!ok) bad.push(`${id} says ${sign}, rules asks ${ask} (${kind})`); console.log(id.padEnd(16), String(sign).padEnd(6), ok ? 'as rules asks' : `BUT RULES ASKS ${ask}`) }
   await page.close()
 }
 async function work() {
+  if (!todo.length) return
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }); watch(page, bad)
   await page.goto(`${home}?check&seed=7${process.env.QUALITY ? '&quality=' + process.env.QUALITY : ''}`)
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
   for (let next; (next = todo.shift());) {
     const [name, { id, cam, act }] = next
-    const info = await page.evaluate(([id, cam, act, leaves]) => {
+    const info = await page.evaluate(([id, cam, act, leaves, scrip]) => {
       const g = window.__shift, c = g.ctx, w = c.world, r = c.rules
-      g.hold(); c.input.bot = null; g.start(7)
+      g.hold(); c.input.bot = null; g.start(7); if (scrip) r.scrip = +scrip
       if (!leaves) for (const o of c.scene.getObjectByName('cannery').children) if (o.name.startsWith('door:')) o.traverse(m => m.layers.disableAll())
       // Nobody comes: the pictures are about the stations.
       const spawn = window.__spawn ??= c.zombies.spawn.bind(c.zombies); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
@@ -130,12 +143,14 @@ async function work() {
         }
         if (!best) throw new Error(`nowhere to stand in front of ${id}`)
       }
-      const s = {
+      const s = { scrip: n => { r.scrip = n },
         spot, price: (p, n) => { const ask = r.priceOf; r.priceOf = q => q === p ? n : ask(q) }, run: t => { for (let left = t; left > 1e-6; left -= 0.1) { put(); g.run(Math.min(left, 0.1), 30) } put() },
         boards: (i, n) => r.boards.set(i, n), tear: i => { r.boards.set(i, r.boards.get(i) - 1); c.bus.emit('board:tear', { window: i, left: r.boards.get(i), at: spot(i).position }) },
         open: i => { r.openDoors.add(i); c.bus.emit('door:open', { door: i, at: spot(i).position }) },
         crate: (stage, o) => c.bus.emit('crate', { stage, at: o.at ?? c.stations.crateAt.position, ...o }),
         paid: cost => c.bus.emit('buy', { kind: 'crate', id: 'crane-dock', cost, at: at.clone() }),
+        // Somebody without a coin pressed use there, t seconds ago, from 1.3 m. The real rules refuse.
+        refuse: t => { r.scrip = 0; s.run(1.2); let no = 0; const off = c.bus.on('buy:refused', () => { no++ }); c.input.active = true; for (let n = 0; n < 90 && !no; n++) { c.player.position.set(at.x + f.x * 1.3, at.y, at.z + f.z * 1.3); c.player.velocity?.set(0, 0, 0); c.player.yaw = Math.atan2(f.x, f.z); c.player.pitch = Math.atan2(-0.45, 1.3); c.input.bot = { move: { x: 0, y: 0 }, held: new Set(n % 2 ? ['use'] : []), tap: new Set(n % 2 ? ['use'] : []), yaw: 0, pitch: 0 }; g.run(1 / 60, 60) } off?.(); c.input.bot = null; if (!no) throw new Error(`nobody is refused at ${id}`); for (let left = t; left > 1e-6; left -= 1 / 60) { put(); g.run(1 / 60, 60) } },
         // Use is held as a player holds it, and still is in the picture. The real rules count.
         nail: (i, to) => { c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(['use']), tap: new Set(['use']), yaw: 0, pitch: 0 }; const was = r.boards.get(i), home = () => r.boards.get(i) > was; for (let n = 0; n < 400 && r.progress < to && !home(); n++) { put(); g.run(1 / 60, 60) } if (home()) s.run(0.05); else if (r.progress < to) throw new Error(`nobody nails at ${i}`) },
         // Use is held for half of the time that it takes.
@@ -146,8 +161,8 @@ async function work() {
         sign: (i, far) => { r.scrip = 20000; if (far) { c.weapons.give(i); return } c.input.active = true; c.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(['use']), yaw: 0, pitch: 0 }; for (let n = 0; n < 120 && !c.weapons.has(i); n++) { c.input.bot.tap.add('use'); put(); g.run(1 / 60, 60) } if (!c.weapons.has(i)) throw new Error(`nobody signs out ${i}`); c.input.bot = null },
         perk: i => { r.perks.add(i); c.bus.emit('perk', { perk: i, owned: true }) },
         // A real one comes to the window, and has pulled at the plank for so long. The others are kept away.
-        pull: (id, seconds) => {
-          const full = r.boards.get(id); spawn(spot(id), { health: 1e6, gait: 'walk', damage: 1 }); for (let n = 0; n < 300 && !c.zombies.list.some(z => z.state === 'window'); n++) s.run(0.1)
+        pull: (id, seconds, gait = 'walk') => {
+          const full = r.boards.get(id); spawn(spot(id), { health: 1e6, gait, damage: 1 }); for (let n = 0; n < 300 && !c.zombies.list.some(z => z.state === 'window'); n++) s.run(0.1)
           if (!c.zombies.list.some(z => z.state === 'window')) throw new Error(`nobody comes to ${id}`)
           r.boards.set(id, full); s.run(seconds); if (!c.stations.boards.grips.find(g => g.id === id).on.some(x => x > 0)) throw new Error(`nobody holds a plank at ${id}`)
         },
@@ -161,7 +176,7 @@ async function work() {
       s.run(0.3); (0, eval)(`(${act})`)(s); g.draw()
       // A free camera for the picture itself, without the gun in the hands.
       return { yaw: c.player.yaw, cam: c.camera.position.toArray().map(x => +x.toFixed(2)), calls: c.renderer.info.render.calls, tri: c.renderer.info.render.triangles }
-    }, [id, cam, act.toString(), process.env.LEAVES !== 'off'])
+    }, [id, cam, act.toString(), process.env.LEAVES !== 'off', process.env.SCRIP])
     await page.addStyleTag({ content: '#ui{display:none}' })
     await page.screenshot({ path: `${folder}/${name}.png` }); console.log(name.padEnd(22), info.calls, 'draws,', info.tri, 'triangles, eye', info.cam.join(' '))
   }
