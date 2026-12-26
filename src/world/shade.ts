@@ -218,9 +218,9 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	}
 `, t)
     t = swap('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0);
-	// Paint and glaze: smooth where hands and water have been, dull where it is dirty, and gone where the rust came through.
-	float wGloss = wLayer == 9.0 ? 1.0 - smoothstep(0.02, 0.12, wTexel.r - wTexel.g) : 0.0; wGloss *= 1.0 - max(wDirt, wIce);
-	roughnessFactor = mix(roughnessFactor, mix(0.2, 0.42, smoothstep(0.3, 0.75, wBroad * 0.6 + wFine * 0.4)), wGloss); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));`, t)
+	// Glaze and paint: smooth where hands and water have been, dull where it is dirty, and gone where the rust came through.
+	float wGloss = (wLayer == 9.0 ? 1.0 - smoothstep(0.02, 0.12, wTexel.r - wTexel.g) : wLayer == 0.0 ? smoothstep(0.16, 0.34, wTexel.g) : 0.0) * (1.0 - max(wDirt, wIce));
+	roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.16, 0.4, smoothstep(0.3, 0.75, wBroad * 0.6 + wFine * 0.4))), wGloss); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));`, t)
     t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = wForm.a * 0.55 * (1.0 - wIce) * (1.0 - wDirt);', t)
     t = swap('#include <normal_fragment_maps>', /* glsl */`
 	vec3 wFlat = normal;
@@ -261,6 +261,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	#ifdef RE_IndirectSpecular
 	if (material.roughness < 0.72) {
 		vec3 shine = wShine(vWorldAt, wFace * 0.2, wGlance(geometryViewDir, geometryNormal, material.roughness), material.roughness) * wTexel.a * mix(clamp(wLum(irradiance) * 3.0 + 0.45, 0.0, 1.0), 1.0, max(wPool * 0.6, wFilm * 0.7)); // in a dark corner less of the room is to be seen
+		shine *= 1.0 + 3.5 * wGloss; // only the room, not the lights that are live: a shot must not flash more for it
 		// A thin film mirrors the open fires, and they are many times brighter than the wall under it: it looked like brass, with no brick behind it. The threads keep their shine.
 		shine /= 1.0 + wFilm * mix(9.0, 0.8, smoothstep(0.1, 0.5, wRun)) * wLum(shine);
 		${high() ? /* glsl */`float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
