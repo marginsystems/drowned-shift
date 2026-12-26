@@ -149,6 +149,20 @@ class Glove:
         """Over 0 where it bulges, about 0.5 along a finger and 1 over a knuckle. Under 0 in a crease."""
         return np.clip((sum(self(p + e) + self(p - e) for e in np.eye(3) * h) - 6 * self(p)) / (h * h * 200), -1, 1.5)
 
+    def work(self, p, n):
+        """1 where a hand does its work: the ends of the fingers and the thumb, and most of what looks inwards. 0 on its back. n: the normals there."""
+        near, much = np.full(len(p), 0.024), np.clip(0.75 * -(n @ self.z), 0, 1) * np.clip(1.4 - (p - self.wrist) @ self.way / 0.012, 0, 1)
+        for f in [*self.fingers, self.thumb]:
+            for i, (a, b) in enumerate(zip(f.p, f.p[1:])):
+                t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+                far = np.linalg.norm(p - a - t[:, None] * (b - a), axis=1)
+                one = np.clip(0.8 * -(n @ f.up[i]) + 0.1, 0, 1)
+                if i == 2:
+                    one = np.maximum(one, np.clip((t - 0.15) / 0.6, 0, 1) * np.clip(1.15 - 0.8 * (n @ f.up[i]), 0, 1))
+                much = np.where(far < near, one, much)
+                near = np.minimum(near, far)
+        return much
+
     def net(self, step=0.0008):
         """Points and squares of a net over it: surface nets on a grid that is only looked at near the surface."""
         ends = np.array([self.wrist, self.wrist + self.way * self.cuff, *[q for f in self.fingers + [self.thumb] for q in f.p]])

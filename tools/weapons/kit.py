@@ -341,11 +341,17 @@ def glove(name, wrist, fingers, thumb, way, cuff=0.085, sleeve=0.42, faces=4900)
     me.vertices.foreach_get('co', at)
     at = at.reshape(-1, 3) @ turn.T
     me.attributes.new('looks', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', (shape.normals(at) @ turn).ravel())
-    me.attributes.new('curve', 'FLOAT', 'POINT').data.foreach_set('value', shape.curve(at))
+    note(hand, curve=shape.curve(at), work=shape.work(at, shape.normals(at)), up=(at - shape.wrist) @ shape.way, skin=np.ones(len(at)))
     way = Vector(way).normalized()
     # The rolled hems of the cuff.
     hems = [ring_at(Vector(wrist) + way * (cuff - at), way, 0.0385 - 0.0157 * at / (cuff - 0.024) + 0.0004, 0.0016, 'rubber', 24, 4) for at in (0.026, 0.034, 0.042)]
     return join(name, hand, *hems, arm(name + ' sleeve', Vector(wrist) + way * (cuff - 0.02), way, sleeve))
+
+
+def note(ob, **what):
+    """Numbers for each corner of a hand or a sleeve, which its colours are made from. They go before it is written."""
+    for name, x in what.items():
+        ob.data.attributes.new(name, 'FLOAT', 'POINT').data.foreach_set('value', np.asarray(x, np.float32))
 
 
 def looking(ob):
@@ -358,8 +364,9 @@ def looking(ob):
     n, now = n.reshape(-1, 3)[whose], now.reshape(-1, 3)
     # The hems and the sleeve have none of their own and keep what they had.
     me.normals_split_custom_set(np.where(np.abs(n).sum(1, keepdims=True) > 0.5, n, now).tolist())
-    for name in ('looks', 'curve'):
-        me.attributes.remove(me.attributes[name])
+    for name in ('looks', 'curve', 'work', 'up', 'skin', 'seed'):
+        if name in me.attributes:
+            me.attributes.remove(me.attributes[name])
 
 
 def frame_of(way):
@@ -414,7 +421,14 @@ def arm(name, start, way, long):
     for j in range(n):
         k = (j + 1) % n
         bm.faces.new((inner[j], inner[k], rows[0][k], rows[0][j]))
-    return finish(bm, name, 'oilskin', 70)
+    ob = finish(bm, name, 'oilskin', 70)
+    # How far from the opening, and how high on a fold.
+    at = np.empty(len(ob.data.vertices) * 3)
+    ob.data.vertices.foreach_get('co', at)
+    q = at.reshape(-1, 3) - np.array(c)
+    up = q @ np.array(d)
+    note(ob, up=up, curve=(np.linalg.norm(q - np.outer(up, np.array(d)), axis=1) - 0.047 - 0.016 * np.clip(up / 0.12, 0, 1)) / 0.006)
+    return ob
 
 
 def tidy(ob, faces):
@@ -716,24 +730,48 @@ def brass(name):
     return n.done(color, n.sum(n.sum(0.33, n.mul(tarnish, 0.35)), n.mul(n.sub(fine, 0.5), 0.15)), n.sub(1.0, n.mul(tarnish, 0.5)), n.mul(fine, 0.3), 0.00015)
 
 
+def mine(n):
+    """What note() wrote, and a place in the noise that no other hand has: left and right are not the same pair."""
+    of = lambda name: n.add('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
+    push, there = n.add('ShaderNodeCombineXYZ'), n.add('ShaderNodeVectorMath', operation='ADD')
+    for socket, by in zip(push.inputs, (7.0, 11.0, 5.0)):
+        n.put(socket, n.mul(of('seed'), by))
+    n.put(there.inputs[0], n.at)
+    n.put(there.inputs[1], push.outputs[0])
+    return of, there.outputs[0]
+
+
 def rubber(name):
-    """The blue gloves everybody on the packing floor has: rubbed pale over the knuckles, fish, oil and rust in the creases. The grain is a tile."""
+    """The blue gloves everybody on the packing floor has, years later: washed out, pale over the knuckles, black with oil where they hold, a stain
+    of rust, a line of dried salt over the wrist. The rolled hems have the colour of raw rubber. The grain is a tile."""
     n = Nodes(name)
-    curve = n.add('ShaderNodeAttribute', attribute_name='curve').outputs['Fac']
-    color = n.mix(n.noise(28, 5, 0.6), (0.013, 0.062, 0.128), (0.028, 0.104, 0.190))
-    color = n.mix(n.mul(n.fit(curve, 0.62, 1.15), n.fit(n.noise(90, 4, 0.7), 0.30, 0.66)), color, (0.058, 0.158, 0.245))
-    patch = n.fit(n.noise(34, 6, 0.75), 0.50, 0.68)
-    dirt = n.math('MAXIMUM', n.fit(n.sub(0.0, curve), -0.02, 0.60), n.mul(n.hollow(0.010), 0.8))
-    color = n.mix(n.math('MINIMUM', n.sum(n.mul(dirt, 0.60), n.mul(patch, 0.20)), 0.88), color, (0.013, 0.012, 0.011))
-    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.003, 0.005, 0.007))
+    of, at = mine(n)
+    curve, work, up = of('curve'), of('work'), of('up')
+    fine = n.noise(95, 5, 0.7, at)
+    color = n.mix(n.fit(n.noise(17, 4, 0.55, at), 0.40, 0.66), (0.012, 0.054, 0.094), (0.050, 0.086, 0.103))
+    color = n.mix(n.mul(n.fit(curve, 0.60, 1.15), n.fit(fine, 0.36, 0.64, 0.0, 0.8)), color, (0.128, 0.160, 0.163))
+    rust = n.mul(n.fit(n.noise(30, 6, 0.65, at, 0.6), 0.52, 0.66), n.fit(n.sum(work, n.mul(n.hollow(0.02, False), 0.6)), 0.15, 0.7))
+    color = n.mix(n.mul(rust, 0.8), color, (0.115, 0.046, 0.018))
+    grime = n.top(n.mul(n.fit(n.sum(work, n.mul(n.sub(fine, 0.5), 1.3)), 0.30, 0.95), 0.80), n.mul(n.fit(n.noise(42, 6, 0.75, at), 0.54, 0.70), 0.30))
+    crease = n.top(n.fit(n.sub(0.0, curve), -0.02, 0.60), n.mul(n.hollow(0.010), 0.8))
+    color = n.mix(n.math('MINIMUM', n.sum(grime, n.mul(crease, 0.55)), 0.90), color, (0.015, 0.013, 0.011))
+    # Where the water stood last: it wanders up and down, and is gone in places.
+    line = n.math('ABSOLUTE', n.sub(up, n.sum(0.004, n.mul(n.noise(26, 3, 0.5, at), 0.028))))
+    color = n.mix(n.mul(n.sub(1.0, n.fit(line, 0.0010, 0.0055)), n.mul(n.fit(fine, 0.36, 0.60), 0.62)), color, (0.270, 0.280, 0.260))
+    raw = n.mix(n.fit(fine, 0.35, 0.65), (0.060, 0.044, 0.026), (0.185, 0.145, 0.090))
+    color = n.mix(of('skin'), raw, color)
+    color = n.mix(n.fit(n.hollow(0.03, False), 0.35, 1.0), color, (0.004, 0.005, 0.006))
     return n.done(color, 0.55, 0.0, None, 0.0, 0.0)
 
 
 def oilskin(name):
-    """The sleeve of the coat: tarred cloth, darker in its folds."""
+    """The sleeve of the coat: tarred cloth, black with water from the opening on, bleached on its folds and dark between them."""
     n = Nodes(name)
-    cloud = n.noise(16, 5, 0.6)
-    color = n.mix(cloud, (0.034, 0.045, 0.030), (0.072, 0.085, 0.052))
+    of, at = mine(n)
+    cloud, fine = n.noise(16, 5, 0.6, at), n.noise(60, 6, 0.7, at)
+    color = n.mix(cloud, (0.036, 0.042, 0.030), (0.082, 0.086, 0.056))
+    color = n.mix(n.mul(n.fit(of('curve'), 0.25, 1.1), n.fit(fine, 0.36, 0.62)), color, (0.150, 0.146, 0.104))
+    color = n.mix(n.mul(n.sub(1.0, n.fit(n.sum(of('up'), n.mul(n.sub(cloud, 0.5), 0.10)), 0.012, 0.085)), 0.68), color, (0.013, 0.014, 0.012))
     color = n.mix(n.fit(n.hollow(0.025, False), 0.2, 0.95), color, (0.008, 0.009, 0.007))
     return n.done(color, 0.6, 0.0, None, 0.0, 0.0)
 

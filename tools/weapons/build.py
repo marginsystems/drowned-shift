@@ -315,10 +315,11 @@ def glove_tile():
     small = 1 - soft(np.abs(noise(30, 70, 7)), 0.0, 1.0)
     pebble, wide_, wet = noise(120, 260, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
     folds *= soft(wide_, -1.0, 1.0)
+    dull = soft(noise(3, 16, 8), 0.0, 1.5) * (1 - wet)
     dirt = soft(noise(8, 90, 5), 0.9, 2.6)
     height = -folds * 0.00007 - small * 0.000026 + pebble * 0.000015 * (1 - wet * 0.6) + wide_ * 0.00006
     shade = 0.93 - folds * 0.10 - small * 0.03 - soft(noise(10, 40, 6), 0.6, 2.2) * 0.12 - dirt * 0.16 + pebble * 0.012
-    return tile('glove', height, shade, 0.42 - wet * 0.20 + folds * 0.06 + dirt * 0.18 + pebble * 0.02)
+    return tile('glove', height, shade, 0.42 - wet * 0.22 + dull * 0.24 + folds * 0.06 + dirt * 0.18 + pebble * 0.02)
 
 
 def oilskin_tile():
@@ -367,6 +368,7 @@ def hands():
             o = make()
             o.name = o.data.name = f'{name}_{k}'
             wrap(o)
+            kit.note(o, seed=np.full(len(o.data.vertices), random.Random(o.name).random()))
             tinted(o)
             mine.append(o)
         cycles(48)
@@ -394,7 +396,8 @@ def hands():
     export('hands', done, tint=True)
     path = os.path.join(OUT, 'hands.glb')
     slim(path)
-    return joints(path), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
+    faces = sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
+    return joints(path), faces
 
 
 if __name__ == '__main__':
