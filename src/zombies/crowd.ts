@@ -82,7 +82,7 @@ export function createCrowd(ctx: SimCtx, rig: Rig) {
       one[c] = a; nx[c] = x; nz[c] = z; least[c] = gap; A.touched = gap < 0.05; c++
     }
     // Whoever he touches on his way takes from it.
-    if (held > 0) { const back = held * load / (load + APART.strong); PUSH.x = -mx * back; PUSH.y = -0.001; PUSH.z = -mz * back; ctx.world.move(ctx.player.position, PUSH, ctx.player.radius, Math.min(HEIGHT, top + 0.15)) ; mx *= 1 - back; mz *= 1 - back }
+    if (held > 0) { const back = held * load / (load + APART.strong); PUSH.x = -mx * back; PUSH.y = -0.001; PUSH.z = -mz * back; ctx.world.move(ctx.player.position, PUSH, ctx.player.radius, Math.min(HEIGHT, top + 0.15)); mx = p.x - px; mz = p.z - pz /* so far did he get: there may be a wall behind him */ }
     for (let k = from; k < c; k++) least[k] = Math.min(APART.fastest, (mx * nx[k] + mz * nz[k]) / dt * (least[k] < 0.05 ? 1 : 0) - least[k] / APART.near)
     px = p.x; pz = p.z; return c
   }
