@@ -1,0 +1,1 @@
+S=/tmp/claude-0/s/404393145752/scratchpad; cd $S; URL=http://localhost:$1/ timeout 580 node film3f.mjs art/$2.png "$OPT $(cat crowd2_s.js)" "for (let i = 0; i < (G.t < (G.first ?? 700) ? G.first ?? 700 : G.every ?? 12); i++) G.one(); s.draw(0); return [G.t]" $3 $4 $5 $6 "&seed=${SEED:-5}" 2>&1 | grep -v "UNDICI\|trace\|stall\|parallel" | cut -c1-300
