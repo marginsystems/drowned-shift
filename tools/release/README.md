@@ -12,6 +12,18 @@ bash tools/release/build.sh <commit>
 
 It needs the private motion in `public/local` (see `AGENTS.md`), at the commit you were told. It prints a hash of `dist`. Compare it with the one you were sent before you measure anything. A different hash means a different build: stop and say so.
 
+## One share of the flash runs, on a machine that has never seen this
+
+```bash
+git fetch origin claude/stoic-fermat-e7em01 && git worktree add --detach /tmp/release/src FETCH_HEAD
+```
+
+```bash
+bash /tmp/release/src/tools/release/share.sh <commit> 3/8 <hash> <hash with the private motion> <private commit>
+```
+
+The second line takes about 45 minutes. Run it in the background, as a program your session is told about when it ends, or the machine goes to sleep. It builds the commit in a checkout of its own, stops when the hash is another one, and prints the result at the end: send all of that. After a stop the same line goes on where it was. The share `own` holds the scenes that are not guns; it stays with the release session.
+
 ## What is played: about 50 minutes
 
 ```bash
@@ -31,10 +43,10 @@ Every log ends with its exit code, and every one has to be 0.
 ## Flashes: about 5 hours on one machine, so it is dealt out
 
 ```bash
-bash tools/release/flashes.sh /tmp/release/flashes 3 2/4
+bash tools/release/flashes.sh /tmp/release/flashes 3 2/8
 ```
 
-That is the second of four shares, with three browsers side by side. All shares take about equally long. With four cores and 16 GB take three, not more: a browser that dies with "Target crashed" ran out of memory. After a stop, start it again with the same folder and it goes on. `ONLY=70-` takes only the runs with that in their name.
+That is the second of eight shares, with three browsers side by side. All shares take about equally long. With four cores and 16 GB take three, not more: a browser that dies with "Target crashed" ran out of memory. After a stop, start it again with the same folder and it goes on. `ONLY=70-` takes only the runs with that in their name.
 
 `places.json` holds the places where a gun was ever over the limit, `spots.json` the windows and rooms, `random.json` 1600 places a player can stand at.
 
