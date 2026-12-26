@@ -24,7 +24,7 @@ export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: F
     by = past(strain, s + 1, Math.max(0, out - LEGS.out, LEGS.across - out), first, close); if (by > 0) { by *= l * side * (out > 0 ? -1 : 1); dx += Xx * by; dy += Xy * by; dz += Xz * by }
     if (dx !== 0 || dy !== 0 || dz !== 0) {
       for (let p = k; p <= t; p += 3) { x[p] += dx; x[p + 1] += dy; x[p + 2] += dz; o[p] += dx * calm; o[p + 1] += dy * calm; o[p + 2] += dz * calm } dx *= LEGS.hip; dy *= LEGS.hip; dz *= LEGS.hip; x[a] -= dx; x[a + 1] -= dy; x[a + 2] -= dz; x[0] -= dx; x[1] -= dy; x[2] -= dz; o[a] -= dx * calm; o[a + 1] -= dy * calm; o[a + 2] -= dz * calm; o[0] -= dx * calm; o[1] -= dy * calm; o[2] -= dz * calm
-      ux = (x[k] - x[a]) / l; uy = (x[k + 1] - x[a + 1]) / l; uz = (x[k + 2] - x[a + 2]) / l
+      ux = x[k] - x[a]; uy = x[k + 1] - x[a + 1]; uz = x[k + 2] - x[a + 2]; const now = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= now; uy /= now; uz /= now // to the side it does not go square to the thigh
     }
     // About what the knee bends, from where that axis would be, had the thigh only swung.
     let gx = x[e] - x[k], gy = x[e + 1] - x[k + 1], gz = x[e + 2] - x[k + 2]; const m = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1, nx = uy * gz - uz * gy, ny = uz * gx - ux * gz, nz = ux * gy - uy * gx, bent = Math.sqrt(nx * nx + ny * ny + nz * nz) / m
