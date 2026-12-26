@@ -91,7 +91,7 @@ const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump'
  *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
  *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
  *  the whole of it, up to three in a second. */
-const APART = 0.34
+export const APART = 0.34
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 

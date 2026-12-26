@@ -287,6 +287,20 @@ describe('in the hand', () => {
         if (GUNS[id].stats.auto) expect(last.least, id).toBeLessThan(usual.least - 0.004)
       }
     })
+    it('no way to pull the trigger throws the view up and lets it down again more than three times in a second', async () => {
+      for (const id of all) for (const every of [0, 12, 15, 18, 20, 21, 24, 30]) {
+        const { ctx, keys, run, w } = await armed([]), dir = V(0, 0, 0), up = () => ctx.player.look(dir).y; if (id !== 'sidearm') w.give(id); run(1.5)
+        const rest = up(), turns: number[] = []; let top = rest, low = rest, rising = false
+        for (let i = 0; i < 150; i++) {
+          w.slots[w.active]!.mag = 5; const auto = GUNS[id].stats.auto && !every
+          if (auto) keys.press('fire'); else if (i % (every || Math.ceil(3600 / GUNS[id].stats.rpm)) === 0) keys.tap('fire')
+          run(STEP); const now = up()
+          // Half a degree or less does not show in tools/flashes.mjs. Up and down again is one flash, so eight turns in a second are too many.
+          if (rising) { top = Math.max(top, now); if (top - now > 0.01) { rising = false; low = now; turns.push(i) } } else { low = Math.min(low, now); if (now - low > 0.01) { rising = true; top = now; turns.push(i) } }
+        }
+        expect(turns.length, id).toBeGreaterThan(0); for (let i = 7; i < turns.length; i++) expect(turns[i]! - turns[i - 7]!, `${id}, a shot every ${every} steps`).toBeGreaterThanOrEqual(60)
+      }
+    })
     it('the pump always shoves to the right, the lever to the left', () => { for (const [, yaw] of GUNS.pump.feel.pattern) expect(yaw).toBeLessThan(-0.3); for (const [, yaw] of GUNS.lever.feel.pattern) expect(yaw).toBeGreaterThan(0.3) })
   })
   it('leaves no smoke hanging in the picture when the run is over', async () => {
@@ -335,7 +349,10 @@ describe('in the hand', () => {
   })
   it('the same burst climbs the same way every time', async () => {
     const climb = async () => { const { ctx, keys, run, w } = await armed(), out: number[] = [], d = V(0, 0, 0); w.give('smg'); run(1); keys.press('aim'); run(0.4); keys.press('fire'); for (let i = 0; i < 60; i++) { run(STEP); ctx.player.look(d); out.push(d.x, d.y) } return out }
-    const a = await climb(); expect(await climb()).toEqual(a); expect(Math.max(...a)).toBeGreaterThan(0.05)
+    const a = await climb(); expect(await climb()).toEqual(a)
+    // What the shots before the loop throw up together, 0.8 of it behind the sights. The view sinks a little in between, by a quarter in this time.
+    const { stats, feel } = GUNS.smg, thrown = feel.pattern.slice(0, feel.loop).reduce((n, [pitch]) => n + pitch, 0) * stats.recoil.pitch * 0.8, most = Math.max(...a.filter((_, i) => i % 2))
+    expect(most).toBeGreaterThan(thrown * 0.7); expect(most).toBeLessThan(thrown * 0.8)
   })
   it('swaps, and the new gun has to be up before it fires', async () => {
     const { ctx, keys, run, w } = await armed(), swaps: string[] = []; ctx.bus.on('weapon:swap', e => swaps.push(`${e.from}>${e.to}`)); w.give('lmg'); keys.press('fire'); run(0.6); expect(w.slots[1]!.mag).toBe(90); run(0.5); expect(w.slots[1]!.mag).toBeLessThan(90)

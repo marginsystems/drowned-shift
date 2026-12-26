@@ -14,7 +14,7 @@ import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
 import { MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
-import { assemble, createRig, onScreen, type Model } from './rig.ts'
+import { APART, assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
@@ -38,7 +38,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, move = MOVES.sidearm
-  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0
+  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
   let out = false, pulled = false, late = 0
@@ -187,7 +187,8 @@ export function createWeapons(ctx: Ctx): Arms {
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
     rig.kick(s.recoil.yaw * yaw, me.aiming, slot()!.mag === 0, more)
     // A gun that is pinned back in a burst shakes the head less as well.
-    const near = lerp(rig.share < 1 ? 1 / more : 1, 0.5 / more, me.aiming) * rig.share
+    // And a shot that follows quickly finds the view still up from the last one: were it back each time, every edge in the room would flash with the gun.
+    const quick = since < APART, near = lerp(rig.share < 1 ? 1 / more : 1, 0.5 / more, me.aiming) * rig.share * (soft = quick ? 0.3 : 1)
     if (rig.seen(tip, 'muzzle')) tip.sub(origin).applyAxisAngle(side.setFromMatrixColumn(ctx.camera.matrixWorld, 0), up * 0.8 * jump(ctx)).applyAxisAngle(UP, turn * 0.8 * jump(ctx))
     else tip.copy(dir).multiplyScalar(0.5)
     // The picture jumps closer in the same frame, and the gun does not: what stands in the room at its muzzle has to be as much nearer to the middle.
@@ -198,7 +199,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake * near * (ctx.settings.fewerFlashes ? 0.5 : 1), 0.12); b.steady(0.3); b.punch(f.punch * near, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
+    b.kick(up, turn, quick ? Math.max(f.settle.hold, APART) : f.settle.hold, f.settle.rate); b.shake(f.shake * near * (ctx.settings.fewerFlashes ? 0.5 : 1), 0.12); b.steady(0.3); b.punch(f.punch * near, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }
@@ -208,7 +209,7 @@ export function createWeapons(ctx: Ctx): Arms {
     const kill = lethal && ctx.now - held > 0.25, hold = kill ? f.bite.kill : f.bite.hold
     if (kill) held = ctx.now
     if (hold > 0) ctx.fx.hitStop(hold)
-    if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : 1), 0) }
+    if (ctx.now - bitten > 0.05) { bitten = ctx.now; body().punch(f.bite.punch * (lethal ? 1.6 : soft), 0) }
   }
 
   /**

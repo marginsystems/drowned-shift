@@ -22,7 +22,8 @@ export interface Feel {
   weight: number
   /** The kick, shot by shot, as shares of stats.recoil. After the last one it goes round from `loop`. Learnable on purpose. */
   pattern: readonly (readonly [pitch: number, yaw: number])[]; loop: number
-  /** How the aim comes back: it hangs for `hold` seconds after a shot and then falls by `rate`. High and it snaps, low and it sinks. */
+  /** How the aim comes back: it hangs for `hold` seconds after a shot and then falls by `rate`. High and it snaps, low and it sinks.
+   *  Shots that follow quickly keep it up between them, see APART in rig.ts. */
   settle: { hold: number; rate: number }
   /** Seconds without a shot after which the pattern starts again. */
   calm: number
@@ -56,7 +57,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.2, in: 0.82, end: 1.35, rack: 0.3 }, aim: 0.13, wake: 0.03, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
-      pattern: [[1, 0.2], [0.9, -0.5], [0.62, 0.6], [0.55, -0.2], [0.5, 0.5], [0.55, -0.4]], loop: 2, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
+      pattern: [[1, 0.2], [0.6, -0.5], [0.42, 0.6], [0.36, -0.2], [0.33, 0.5], [0.36, -0.4]], loop: 2, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
       push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16,
     },
   },
@@ -82,7 +83,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.48, in: 1.42, end: 1.9, rack: 0.42 }, aim: 0.19, wake: 0.07, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
-      pattern: [[1, 0.3], [0.9, 0.4], [0.4, -0.6], [0.35, -0.5], [0.4, 0.4], [0.35, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
+      pattern: [[1, 0.3], [0.65, 0.4], [0.4, -0.6], [0.35, -0.5], [0.4, 0.4], [0.35, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
       push: 3, far: 0.7, through: 0.65, shake: 0.006, punch: 0.015, tilt: 0.005, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2,
     },
   },
@@ -95,8 +96,8 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 0.47, in: 1, end: 1.75, rack: 0.36 }, aim: 0.15, wake: 0.05, raise: 0.27, lower: 0.14, zoom: 1.2, weight: 1,
-      pattern: [[1.5, 0], [1.3, 0.1], [1.15, -0.1], [1, 0.25], [0.95, 0.4], [0.8, 0.6], [0.5, 1], [0.4, 1.1], [0.35, 1], [0.4, 0.6], [0.45, -0.3], [0.4, -0.9], [0.35, -1.2], [0.4, -1.1], [0.45, -0.7], [0.4, 0.2]], loop: 6,
-      settle: { hold: 0.09, rate: 8 }, calm: 0.22, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0045, punch: 0.0065, tilt: 0.0045, bite: { punch: 0.0025, hold: 0, kill: 0.034 }, heat: 0.09,
+      pattern: [[1.5, 0], [1.05, 0.1], [0.92, -0.1], [0.8, 0.25], [0.76, 0.4], [0.64, 0.6], [0.4, 1], [0.32, 1.1], [0.28, 1], [0.32, 0.6], [0.36, -0.3], [0.32, -0.9], [0.28, -1.2], [0.32, -1.1], [0.36, -0.7], [0.32, 0.2]], loop: 6,
+      settle: { hold: 0.09, rate: 8 }, calm: 0.35, bloom: 0.0035, bloomMax: 0.026, bloomBack: 0.1, push: 1.2, far: 0.45, through: 0.6, shake: 0.0045, punch: 0.0065, tilt: 0.0045, bite: { punch: 0.0025, hold: 0, kill: 0.034 }, heat: 0.09,
     },
   },
   // One round, one body, or two in a row. Everything about it is slow except what it does.
@@ -121,7 +122,7 @@ export const GUNS: Record<string, Gun> = {
     },
     feel: {
       reload: { kind: 'mag', out: 1.55, in: 3.1, end: 4.4, rack: 0.55 }, aim: 0.33, wake: 0.16, raise: 0.62, lower: 0.28, zoom: 1.3, weight: 0.82,
-      pattern: [[1.9, 0.3], [1.6, -0.3], [1.3, 0.5], [1, -0.4], [0.55, -0.7], [0.45, -0.4], [0.5, 0.5], [0.45, 0.9], [0.5, 0.4], [0.45, -0.5]], loop: 4,
+      pattern: [[1.9, 0.3], [0.8, -0.4], [0.65, 0.7], [0.5, -0.6], [0.3, -1], [0.25, -0.6], [0.28, 0.7], [0.25, 1.3], [0.28, 0.6], [0.25, -0.7]], loop: 4,
       settle: { hold: 0.2, rate: 5 }, calm: 0.35, bloom: 0.003, bloomMax: 0.018, bloomBack: 0.05, push: 3.4, far: 0.65, through: 0.7, shake: 0.006, punch: 0.007, tilt: 0.008, bite: { punch: 0.004, hold: 0, kill: 0.04 }, heat: 0.12,
     },
   },
