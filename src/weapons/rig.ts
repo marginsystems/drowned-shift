@@ -98,7 +98,9 @@ const HELD = 0.05
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
-const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
+/** What is left of the streaks of the lamp below on a gun that a wall has pulled in all the way. */
+const MATT = 0.3
+const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 }, gunGloss: { value: 1 } }
 /**
  * A soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only
  * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
@@ -106,6 +108,8 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
  * Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn
  * out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With
  * twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
+ * A wall close ahead pulls the gun in, where it fills much of the picture. There the bright streaks of this lamp with dark gaps between them, as on the ribs
+ * of the lmg, flash with the smallest shift. So they go down to MATT there. In front of a wall the lamp would not reach the gun like that anyway.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -116,7 +120,7 @@ const FILL = /* glsl */`
 	vec3 gunSees = reflect(-geometryViewDir, geometryNormal);
 	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
 	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
-	radiance += gunAdd * (0.22 + 4.0 * gunBox + 2.4 * gunRim);
+	radiance += gunAdd * (0.22 + gunGloss * (4.0 * gunBox + 2.4 * gunRim));
 	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.25);
 	float gunDims = gunOver > 0.0 ? (0.25 + gunOver / (1.0 + 3.5 * gunOver)) / gunAll : 1.0;
 	irradiance *= gunDims; radiance *= gunDims; reflectedLight.directDiffuse *= gunDims; reflectedLight.directSpecular *= gunDims;
@@ -148,10 +152,10 @@ export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Textu
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     if (fine) { shader.uniforms.gunGrain = grain; shader.fragmentShader = 'uniform sampler2D gunGrain;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', GRAIN) }
-    shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill
+    shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill; shader.uniforms.gunGloss = uniforms.gunGloss
     const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
-    shader.fragmentShader = 'uniform float gunFill;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
+    shader.fragmentShader = 'uniform float gunFill, gunGloss;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
   m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
 }
@@ -311,6 +315,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
       tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
+      uniforms.gunGloss.value = lerp(1, MATT, tuck)
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
       // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.

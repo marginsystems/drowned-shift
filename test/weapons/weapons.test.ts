@@ -8,7 +8,7 @@ import { createFlight } from '../../src/weapons/flight.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import { createShot, falloff } from '../../src/weapons/shot.ts'
 import { MOVES } from '../../src/weapons/moves.ts'
-import { assemble, pose } from '../../src/weapons/rig.ts'
+import { assemble, onScreen, pose } from '../../src/weapons/rig.ts'
 import { GUNS, type Gun } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
 
@@ -237,6 +237,10 @@ describe('in the hand', () => {
         for (const c of clicks) expect(clicks.filter(f => f.by > 0.5 && f.at > c.at - 1 && f.at <= c.at).length, `${id}: ${clicks.map(c => c.by.toFixed(2))}`).toBeLessThanOrEqual(3)
         shoot(0); expect(clicks.at(-1)!.by, `${id}, after a second`).toBeGreaterThan(0.9)
       }
+    })
+    it('at a wall is no string of flashes on a ribbed barrel: the streaks of the lamp for the gun go down there, and come back in the open', async () => {
+      const seen = async (wall: number) => { const { more } = await range60('lmg', false, wall), m = new THREE.MeshStandardMaterial(), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; onScreen(m, false); m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!); more(); expect(shader.fragmentShader).toContain('gunGloss * (4.0'); return shader.uniforms.gunGloss!.value as number }
+      expect(await seen(-30)).toBe(1); expect(await seen(-0.4)).toBeLessThan(0.35)
     })
     it('of the smg stays pressed into the shoulder for as long as a burst lasts, and comes back to rest after it', async () => {
       for (const aimed of [false, true]) {
