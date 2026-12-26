@@ -91,8 +91,10 @@ const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump'
 /** A gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1).
  *  So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
  *  back in the shoulder and give the share of their kick that the hold calls `pinned`. Shots that come one by one, this far APART in seconds, have
- *  the whole of it, up to three in a second. */
+ *  the whole of it, up to three in a second.
+ *  A wall close ahead pulls gun and hands in, where they fill much more of the picture. Then every gun is pinned like that, and moves next to nothing: HELD. */
 export const APART = 0.34
+const HELD = 0.05
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
 const QUICK = new Set(['bolt', 'hammer'])
 
@@ -224,9 +226,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz
       for (const c in soft) soft[c as keyof Pose] = 0
       // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
-      const t = ctx.now, k = model.hold.kick; loose = !k.pinned || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
+      const t = ctx.now, k = model.hold.kick, whole = lerp(more, 1, aimed); loose = !k.pinned && tuck === 0 || t - thrown[2]! > 1 && (t - shotAt > APART || t - thrown[1]! > 1) ? 1 : 0; shotAt = t
       if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
-      const hard = (last ? model.hold.last.kick : 1) * (loose ? lerp(more, 1, aimed) : k.pinned!), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      const hard = (last ? model.hold.last.kick : 1) * (loose ? whole : lerp(k.pinned ?? whole, HELD, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       const z = k.back * 0.65 * give, up = k.up * 0.45 * rise
       was.back = back.x; was.climb = climb.x; was.side = side.x; was.twist = twist.x
       back.x += z; back.v += k.back * 14 * give
@@ -275,7 +277,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         else { const t = smooth(gaze / 0.3) * smooth((LOOK.long - gaze) / 0.35), h = LOOK.pose; for (const c in extra) { const k = c as keyof Pose; extra[k] += h[k] * t } extra.rz += Math.sin(gaze * 3.4) * 0.12 * t }
       }
       // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
-      const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed
+      const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed * (1 - tuck)
       for (const [name, p] of model.parts) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
         const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
@@ -307,13 +309,14 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // Close to a wall the arms come in and the muzzle goes up.
       cam.getWorldDirection(look); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
-      tuck = ease(tuck, near, 12, dt)
+      tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
       // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.
       const foot = Math.abs(Math.sin(stride - 0.42)), thud = 1 + 0.7 * run * free
       const breath = Math.sin(time * 1.7), idle = lerp(1, 0.22, aimed)
-      const s = model.sight, a = aimed, r = run * free, p = arm.position
+      // A gun that a wall holds back leaves the eye again: up there one would look at the back of it, and with a long one into it.
+      const s = model.sight, a = aimed * (1 - tuck), r = run * free, p = arm.position
       p.set(
         lerp(h.hip.x, -s.x, a) + (h.run.x - h.hip.x) * r,
         lerp(h.hip.y, -s.y, a) + (h.run.y - h.hip.y) * r,
