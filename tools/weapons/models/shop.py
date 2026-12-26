@@ -115,7 +115,10 @@ def read(path, by='material'):
             for p in g['meshes'][n['mesh']]['primitives']:
                 a = p['attributes']
                 i_ = (data(p['indices']).ravel().astype(int) if 'indices' in p else np.arange(g['accessors'][a['POSITION']]['count'])).reshape(-1, 3)
-                pos, nor = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3], data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
+                pos = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3]
+                if 'NORMAL' not in a:
+                    raise ValueError(f'{path}: a mesh without normals. Open it in Blender once and export it with them')
+                nor = data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
                 if np.linalg.det(m[:3, :3]) < 0:  # a mirrored part: its triangles would face inwards
                     i_ = i_[:, ::-1]
@@ -154,7 +157,8 @@ def skins(path):
         steep = m.get('normalTexture', {}).get('scale', 1)
         if steep != 1:
             way = (normal * 2 - 1) * (steep, steep, 1)
-            normal = way / np.linalg.norm(way, axis=2, keepdims=True) * 0.5 + 0.5
+            length = np.linalg.norm(way, axis=2, keepdims=True)
+            normal = np.where(length > 1e-6, way / np.maximum(length, 1e-6), (0, 0, 1)) * 0.5 + 0.5
         orm = one(pbr.get('metallicRoughnessTexture'), (1, 1, 1)) * np.array((1, pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)), np.float32)
         # The red channel is only shade if the file says so. Otherwise it may hold anything, and the shade may lie in a picture of its own.
         shade = m.get('occlusionTexture')
