@@ -1,10 +1,11 @@
 // The life of the drowned: rise, window, chase, attack, death. No drawing, no clock, no Math.random: it runs in Node.
 import * as THREE from 'three'
-import type { Ctx, Gait, HitPart, Stations, WindowSpot, Zombies, ZombieHit, ZombieView } from '../contract.ts'
+import type { Ctx, Events, Gait, HitPart, Stations, WindowSpot, Zombies, ZombieHit, ZombieView } from '../contract.ts'
 import { STEP } from '../contract.ts'
 import { Clasp, clasp, follow, lean } from './clasp.ts'
 import { choose, start as startDeath, Way, type Case } from './death.ts'
-import { begin as startFall, fall, faceUp, Fall, type Hurt } from './fall.ts'
+import { P } from './points.ts'
+import { begin as startFall, BONE, fall, faceUp, Fall, type Hurt } from './fall.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
 import { boneAt, part, reachOf, sweep, thick, tip } from './hits.ts'
 import { APART, ARMS, ATTACK, BROKEN, CLAW, CORPSE, SWIPE, DEAD, DEATH, DOWN, FACE, FAN, GAITS, GRIP, HEIGHT, LISTEN, MAX, PLANKS, POUR, POURED, QUICKER, RADIUS, RATE, RISE, SILL, SLOTS, SPRING, STAGGER, STRIDE, STUCK, WINDOW, WOUND } from './tuning.ts'
@@ -67,6 +68,8 @@ function renew<T extends object>(old: T, from: T) {
 }
 
 const DOING: Doing = { alive: true, attack: false, stare: false, hurt: false, feign: false, pace: 0 }
+/** What is heard when it comes down: the trunk with the first of its points, the hands, the knees. The event is used again and again. */
+const LANDS = [[P.pelvis, P.chest, P.armL, P.armR, P.thighL, P.thighR], [P.handL], [P.handR], [P.calfL], [P.calfR]], LAND: Events['zombie:land'] = { id: 0, part: 'body', at: new THREE.Vector3(), surface: 'concrete', speed: 0 }
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), NEXT = new Pose(), TQ = new Float32Array(BONES * 4), TP = new Float32Array(BONES * 3), HURT: Hurt = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, push: 0 }
 /** No change of speed in one step counts for more than this. */
 const jerk = (v: number) => Math.min(ARMS.most, Math.max(-ARMS.most, v))
@@ -547,7 +550,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.grope > 0.01) { const wx = z.gropeX - px, wz = z.gropeZ - pz; reach(z, body, 2, z.palm ? B.armR : B.armL, wx * co - wz * s, z.gropeY - py, wx * s + wz * co, smooth(z.grope)) }
     if (z.dip > 0.004) for (let k = 0; k < 2; k++) { const f = (k ? B.footR : B.footL) * 3; limb(wq, wp, k ? B.thighR : B.thighL, wp[f], wp[f + 1] + z.dip * z.size, wp[f + 2], 1, 0, 0, 0.1, k ? B.ballR : B.ballL) }
     if (dt > 0) feet(z, z.perched ? 0 : soles, s, co, dt)
-    place(wq, wp, px, py, pz, a); if (z.fall.on) fall(z.fall, rig, body, ctx.world, wq, wp, dt, z.alive ? null : ctx.player.position)
+    place(wq, wp, px, py, pz, a); if (z.fall.on) fall(z.fall, rig, body, ctx.world, wq, wp, dt, z.alive ? null : ctx.player.position); if (z.fall.fell && !z.alive) landed(z)
     if (W.since < 9) clasp(W, rig, body, z.size, wq, wp, z.position, s, co, dt)
     if (z.feign !== 2 && z.grabs > 0) z.grabs = Math.max(0, z.grabs - dt * 6)
     if (z.grabs > 0) { if (z.alive) { const e = ctx.player.eye(V); rouse(wq, wp, e.x, e.y, e.z, z.grabs) } const a = z.palm ? B.armR : B.armL; limb(wq, wp, a, z.gropeX, z.gropeY, z.gropeZ, z.grabs, 0, 0.1 * z.grabs, 0, a + 2); fingersOf(z, body, z.palm) }
@@ -672,6 +675,13 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** A push for one that lies there: along the floor, so less of it the steeper the shot. */
   function jolt(z: Drowned, o: How, much: number) { const f = z.fall, k = o.push * much / (o.dir.length() || 1) * STEP; f.asleep = false; for (let i = 0; i < f.o.length; i += 3) { f.o[i] -= o.dir.x * k; f.o[i + 2] -= o.dir.z * k } }
   function knock(z: Drowned, h: ZombieHit, dir: THREE.Vector3, push: number, limp: number, lie: number) { throwDown(z, h, dir, push, limp); enter(z, Mode.Down); z.until = lie }
+  /** What has come down in this step, for the sound: the trunk once, and each hand and knee once. */
+  function landed(z: Drowned) {
+    const f = z.fall; for (let p = 0; p < LANDS.length; p++) {
+      if (f.told & 1 << p) continue; let i = -1; for (const k of LANDS[p]) if (f.fell & 1 << k && !z.gone[BONE[k]] && (i < 0 || f.speed[k] > f.speed[i])) i = k
+      if (i < 0) continue; f.told |= 1 << p; LAND.id = z.id; LAND.part = p ? p < 3 ? 'hand' : 'knee' : 'body'; LAND.at.set(f.x[i * 3], f.floor[i], f.x[i * 3 + 2]); LAND.surface = f.under[i]; LAND.speed = f.speed[i]; ctx.bus.emit('zombie:land', LAND)
+    }
+  }
   function lose(z: Drowned, bone: number) { const n = bone === B.head ? 2 : bone >= B.thighL ? 3 : 2; for (let k = 0; k < n; k++) z.gone[bone + k] = 1; if (bone === B.foreL || bone === B.foreR) z.gone.fill(1, bone === B.foreL ? B.indexL : B.indexR, (bone === B.foreL ? B.indexL : B.indexR) + 10) }
   /** Keeps where it was hit and which way the shot went, in the bind pose, so that the hole stays where it is on the body. No dice: what it looks like changes nothing. */
   function wound(z: Drowned, b: number, x: number, y: number, w: number, d: THREE.Vector3, radius: number, kind: Kind) {
