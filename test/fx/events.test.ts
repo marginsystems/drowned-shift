@@ -68,7 +68,10 @@ describe('what answers an event', () => {
     const hit = (z: number) => widest(() => r.bus.emit('weapon:impact', { point: at(0, 1.65, -z), normal: at(0, 0, 1), surface: 'metal', weapon: 'smg' })), fire = (z: number) => widest(() => r.bus.emit('weapon:fire', { weapon: 'smg', ...shot, muzzle: at(0, 1.65, -z) }))
     expect(hit(6)).toBeGreaterThan(0.02); expect(hit(3.1) / hit(6)).toBeGreaterThan(1.8)
     for (const z of [2, 1, 0.42, 0.2]) expect(hit(z), `${z} m`).toBeCloseTo(hit(3.02), 3)
-    expect(fire(0.8)).toBeLessThan(fire(CLOSE.arm)); for (const z of [0.4, 0.33, 0.2]) expect(fire(z), `${z} m`).toBeCloseTo(fire(CLOSE.arm), 3)
+    expect(fire(0.8)).toBeLessThan(fire(CLOSE.arm)); for (const z of [0.4, 0.33, 0.2]) expect(fire(z) / fire(CLOSE.arm), `${z} m`).toBeCloseTo(z / CLOSE.arm, 1)
+    // And fewer sparks, but some.
+    const sparks = (z: number) => { hit(z); let n = 0; for (let i = 0; i < data.count; i++) if (data.array[i * data.stride + 7]! > 0 && data.array[i * data.stride + 18]) n++; return n }
+    expect(sparks(6)).toBe(9); expect(sparks(1.25)).toBe(9); expect(sparks(0.42)).toBeLessThan(5); expect(sparks(0.42)).toBeGreaterThan(2)
     r.settings.fewerFlashes = true; expect(hit(0.42)).toBe(0); expect(hit(6)).toBe(0)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
