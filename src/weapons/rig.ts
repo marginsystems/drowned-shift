@@ -5,7 +5,7 @@
 // keeps its shape on a wide screen.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
-import type { Body } from '../player/index.ts'
+import { direction, type Body } from '../player/index.ts'
 import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
 import { ammo, type Ammo } from './ammo.ts'
 import { limb, palm, type Joints, type Limb } from './fingers.ts'
@@ -268,7 +268,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
-      move(now, mover)
+      now.tuck = tuck; move(now, mover)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {
@@ -306,8 +306,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       pushed = ease(pushed, ride, 30, dt)
       run = ease(run, b.sprinting ? 1 : 0, b.sprinting ? 9 : 20, dt); crouch = ease(crouch, b.crouch, 10, dt)
 
-      // Close to a wall the arms come in and the muzzle goes up.
-      cam.getWorldDirection(look); eye.copy(cam.position)
+      // Close to a wall the arms come in and the muzzle goes up. It goes by where the player looks and not by where the recoil has the view: that jumps onto
+      // a thin rail and off it again, and the gun would swing in and out with every shot.
+      direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
       tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
 

@@ -27,6 +27,16 @@ describe('moves', () => {
     for (const empty of [false, true]) through(part => { const m = at('pump', { stage: 'close', part, mag: 6, empty }), z = m.p('pump')[2]; far = Math.max(far, z); if (empty ? z < 0.087 && z > 0.001 : z > 0.001) { const [x, y, hand] = m.p('left'); expect(Math.hypot(x, y, hand - z), `at ${part}`).toBeLessThan(0.02) } })
     expect(far).toBeCloseTo(0.088, 3)
   })
+  it('works the pump less far where a wall holds the gun back, in the same time and still to be seen, and rocks the gun with neither pump nor lever there', () => {
+    for (const id of ['pump', 'lever']) {
+      const stroke = (tuck: number | undefined, stage = 'none') => { const by: number[] = [], rock: number[] = []; for (let i = 0; i <= 160; i++) { const m = at(id, { stage, part: stage === 'none' ? 0 : i / 160, since: i / 120, mag: 3, tuck }); by.push(id === 'pump' ? m.p('pump')[2]! : m.p('lever')[3]!); if (id === 'pump' && stage === 'none') expect(m.p('left')[2]).toBe(by[i]); rock.push(Math.abs(m.gun.rx) + Math.abs(m.gun.rz)) } return { by, most: Math.max(...by), when: by.indexOf(Math.max(...by)), moves: by.filter(v => v > 1e-6).length, rock: Math.max(...rock) } }
+      const free = stroke(0), held = stroke(1), half = stroke(0.5); expect(stroke(undefined)).toEqual(free)
+      expect(held.when).toBe(free.when); expect(held.moves).toBe(free.moves); expect(free.rock).toBeGreaterThan(0.05); expect(held.rock).toBe(0); expect(half.rock).toBeCloseTo(free.rock / 2, 6)
+      if (id === 'pump') { expect(free.most).toBeCloseTo(0.088, 3); expect(held.most / free.most).toBeCloseTo(0.12, 6); expect(half.most).toBeGreaterThan(held.most) } else expect(held.by).toEqual(free.by)
+      // Loading is the same in front of a wall: there the hand has to get somewhere.
+      expect(stroke(1, 'close')).toEqual(stroke(0, 'close'))
+    }
+  })
   it('a round is seen only between the fingers that carry it, and goes in further than they do', () => {
     for (const id of ['pump', 'lever']) {
       for (const stage of ['none', 'open', 'close']) through(part => { const m = at(id, { stage, part }); expect(m.hidden.has('shell')).toBe(true); expect(m.hidden.has('pinch')).toBe(true); expect(m.hidden.has('left')).toBe(false) })

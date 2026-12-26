@@ -14,7 +14,8 @@ import { box, createStage } from '../player/room.ts'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const like = (stats: Partial<Gun['stats']>, feel: Partial<Gun['feel']> = {}): Gun => ({ stats: { ...GUNS.sidearm.stats, damage: 10, range: 10, pierce: 1, ...stats }, feel: { ...GUNS.sidearm.feel, far: 0.5, through: 0.5, ...feel } })
-const range = (places: THREE.Vector3[], wall = -30) => createStage([box(-20, -1, -40, 20, 0, 20), box(-20, 0, wall - 0.2, 20, 4, wall, 'metal')], places, V(0, 0, 0), 1e6)
+/** `rail`: how high a handrail of 4 cm stands across the way, half a metre from the eye. */
+const range = (places: THREE.Vector3[], wall = -30, rail = 0) => createStage([box(-20, -1, -40, 20, 0, 20), box(-20, 0, wall - 0.2, 20, 4, wall, 'metal'), ...rail ? [box(-20, rail, -0.54, 20, rail + 0.04, -0.5, 'metal')] : []], places, V(0, 0, 0), 1e6)
 
 describe('a shot', () => {
   it('goes through as many bodies as it can, weaker after each, and never hits one twice', () => {
@@ -63,6 +64,10 @@ describe('rounds in flight', () => {
     const { dummies, flight, pins, go } = launch('harpoon', [V(0, 0, -4), V(0, 0, -6), V(0, 0, -8)], -10); go()
     expect(dummies.list.map(d => Math.round(took(d)))).toEqual([900, 765, 650]); expect(pins).toHaveLength(1); expect(pins[0][0]).toBe(2); expect(pins[0][1]).toBeCloseTo(-9.78, 2); expect(flight.rounds[0].live).toBe('stuck'); expect(flight.rounds[0].at.z).toBeCloseTo(-10.06, 1)
   })
+  it('the harpoon trembles where it sticks, but not right in front of the eye', () => {
+    const shake = (wall: number) => { const { flight, gun, ctx } = launch('harpoon', [], wall); flight.launch(gun, V(0, 1.3, 0), V(0, 0, -1), 0, V(0.1, 1.2, -0.2)); for (let i = 0; i < 60; i++) { ctx.now += STEP; flight.step(STEP); if (flight.rounds[0].live === 'stuck') return flight.rounds[0].shake } return -1 }
+    expect(shake(-0.45)).toBe(0); expect(shake(-1.5)).toBeGreaterThan(0.2); expect(shake(-1.5)).toBeLessThan(0.6); expect(shake(-4)).toBeGreaterThan(0.9)
+  })
   it('the harpoon stops in the last body it can go through', () => {
     const { dummies, pins, flight, go } = launch('harpoon', Array.from({ length: 8 }, (_, i) => V(0, 0, -3 - i))); go()
     expect(dummies.list.filter(d => took(d) > 0)).toHaveLength(6); expect(pins[0][0]).toBe(5); expect(flight.rounds[0].live).toBe('stuck')
@@ -88,8 +93,8 @@ describe('rounds in flight', () => {
 })
 
 describe('in the hand', () => {
-  async function armed(places: THREE.Vector3[] = [V(0, 0, -4)], wall = -30) {
-    const s = range(places, wall), { ctx } = s
+  async function armed(places: THREE.Vector3[] = [V(0, 0, -4)], wall = -30, rail = 0) {
+    const s = range(places, wall, rail), { ctx } = s
     ctx.player = createPlayer(ctx); ctx.weapons = createWeapons(ctx)
     await ctx.player.init(); await ctx.weapons.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
     const run = (seconds: number) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { ctx.now += STEP; ctx.player.step(STEP); ctx.weapons.step(STEP) } }
@@ -146,8 +151,8 @@ describe('in the hand', () => {
   })
   describe('the kick', () => {
     /** Frame by frame: how far back the gun is, in metres, and how high its muzzle stands in the picture, in % of its height. */
-    async function range60(id: keyof typeof GUNS & string, aimed: boolean, wall = -30) {
-      const { ctx, keys, run, w } = await armed([], wall), arm = ctx.scene.getObjectByName('gun in hand')!.children[0], glare = ctx.scene.getObjectByName('glare')!, at = V(0, 0, 0)
+    async function range60(id: keyof typeof GUNS & string, aimed: boolean, wall = -30, rail = 0) {
+      const { ctx, keys, run, w } = await armed([], wall, rail), arm = ctx.scene.getObjectByName('gun in hand')!.children[0], glare = ctx.scene.getObjectByName('glare')!, at = V(0, 0, 0)
       if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim')
       const look = () => { glare.getWorldPosition(at).applyMatrix4(ctx.camera.matrixWorldInverse); return { back: arm.position.z, up: at.y / -at.z / Math.tan(ctx.camera.fov * Math.PI / 360) * 50 } }
       const frame = () => { run(STEP); keys.input.pressed('fire'); ctx.player.frame(STEP, 1); w.frame(STEP, 1); ctx.scene.updateMatrixWorld(true); return look() }
@@ -162,7 +167,7 @@ describe('in the hand', () => {
         expect(Math.max(...back)).toBeGreaterThan(aimed ? 0.013 : 0.018); expect(Math.max(...up)).toBeGreaterThan(aimed ? 1 : 2.7)
       }
     })
-    for (const id of ['sidearm', 'carbine', 'lmg'] as const) it(`of the ${id} thumps in a burst: at most two shots in any second throw it all the way, the others are felt as well, and the sights are back in line before each`, async () => {
+    for (const id of ['sidearm', 'carbine', 'smg', 'lmg'] as const) it(`of the ${id} thumps in a burst: at most two shots in any second throw it all the way, the others are felt as well, and the sights are back in line before each`, async () => {
       for (const aimed of [false, true]) {
         const one = await range60(id, aimed); one.keys.tap('fire'); const whole = one.more().back
         const { ctx, keys, more } = await range60(id, aimed); let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })
@@ -187,7 +192,20 @@ describe('in the hand', () => {
         expect(held.length, say).toBe(24); expect(held[0]!.by / whole, say).toBeCloseTo(1, 1); expect(full.length, say).toBeGreaterThan(3)
         for (const c of held) expect(full.filter(f => f.at > c.at - 1 && f.at <= c.at).length, say).toBeLessThanOrEqual(2)
         for (const c of held) if (!full.includes(c)) expect(Math.abs(c.by), say).toBeLessThan(whole * 0.2)
-        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(whole * 0.5)
+      }
+    })
+    it('does not swing a gun in and out when the recoil lifts the view onto a thin rail, and pulls it in for whoever looks at the rail', async () => {
+      for (const id of ['pump', 'lmg', 'smg', 'sidearm'] as const) for (const aimed of [false, true]) {
+        const eye = V(0, 0, 0), way = V(0, 0, 0), burst = async (rail: number) => {
+          const { ctx, keys, more } = await range60(id, aimed, -30, rail), path: number[] = []; let hits = 0
+          for (let i = 0; i < 150; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 5; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const l = more(); path.push(l.back, l.up); if (ctx.world.ray(ctx.player.eye(eye), ctx.camera.getWorldDirection(way), 1)) hits++ }
+          return { path, hits }
+        }
+        // Just above the middle of the view: 1.65 m is the height of the eye, and the first shot lifts the view by half a degree to three.
+        const held = await burst(1.653), free = await burst(0), say = `${id} aimed ${aimed}`
+        expect(free.hits, say).toBe(0); expect(held.hits, say).toBeGreaterThan(3); expect(held.path, say).toEqual(free.path)
+        const near = await range60(id, aimed, -30, 1.63), open = await range60(id, aimed); const at = (r: typeof near) => r.ctx.scene.getObjectByName('gun in hand')!.children[0]!.position.z
+        expect(at(near) - at(open), say).toBeGreaterThan(0.05)
       }
     })
     it('takes a gun that a wall holds back out of the sights, so that the eye is not behind or inside it', async () => {
@@ -202,8 +220,11 @@ describe('in the hand', () => {
       const inHand = () => w.slots[w.active]!.id
       keys.tap('swap'); for (let i = 0; i < 120; i++) was = more(); const whole = click(); expect(whole).toBeGreaterThan(0.01)
       keys.tap('swap'); for (let i = 0; i < 120; i++) was = more(); expect(inHand()).toBe('smg')
-      keys.press('fire'); for (let i = 0; i < 40; i++) was = more(); keys.release('fire'); const ended = ctx.now; keys.tap('swap')
-      let first = 0; while (!first && ctx.now - ended < 2) first = click(); expect(inHand()).toBe('sidearm'); expect(ctx.now - ended).toBeLessThan(0.75); expect(first / whole).toBeLessThan(0.5)
+      const full: { at: number; by: number }[] = []; let one = 0, n = shots
+      keys.press('fire'); for (let i = 0; i < 40; i++) { const now = more(); if (shots > n) { n = shots; one ||= now.back - was.back; full.push({ at: ctx.now, by: (now.back - was.back) / one }) } was = now } keys.release('fire'); const ended = ctx.now; keys.tap('swap')
+      let first = 0; while (!first && ctx.now - ended < 2) first = click(); expect(inHand()).toBe('sidearm'); expect(ctx.now - ended).toBeLessThan(0.75); full.push({ at: ctx.now, by: first / whole })
+      while (ctx.now - ended < 1.2) { const by = click(); if (by) full.push({ at: ctx.now, by: by / whole }); was = more() }
+      const thrown = full.filter(c => c.by > 0.5); for (const c of thrown) expect(thrown.filter(f => f.at > c.at - 1 && f.at <= c.at).length, full.map(c => c.by.toFixed(2)).join()).toBeLessThanOrEqual(3)
       for (let i = 0; i < 65; i++) was = more(); expect(click() / whole).toBeGreaterThan(0.9)
     })
     it('is whole for each shot that comes by itself, never more than three times in any second, and whole again after a burst', async () => {
@@ -217,14 +238,11 @@ describe('in the hand', () => {
         shoot(0); expect(clicks.at(-1)!.by, `${id}, after a second`).toBeGreaterThan(0.9)
       }
     })
-    for (const id of ['smg'] as const) it(`of the ${id} stays one shot after the other in a burst that is held in the shoulder, and the sights are back in line before each`, async () => {
+    it('of the smg stays pressed into the shoulder for as long as a burst lasts, and comes back to rest after it', async () => {
       for (const aimed of [false, true]) {
-        const one = await range60(id, aimed); one.keys.tap('fire'); const thrown = Math.max(...Array.from({ length: 10 }, one.more).map(l => l.back))
-        const { ctx, keys, more } = await range60(id, aimed); let shots = 0; ctx.bus.on('weapon:fire', () => { shots++ })
-        const clicks: { before: number; up: number; most: number }[] = []; let was = more(), n = 0
-        for (let i = 0; i < 90 && shots < 8; i++) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; clicks.push({ before: was.back, up: was.up, most: now.back }) } else clicks.at(-1)!.most = Math.max(clicks.at(-1)!.most, now.back); was = now }
-        expect(shots, `aimed ${aimed}`).toBe(8); for (let k = 1; k < 7; k++) expect(clicks[k].most - clicks[k + 1].before, `aimed ${aimed}, after shot ${k}`).toBeGreaterThan(thrown * 0.66)
-        if (aimed) for (const c of clicks) expect(Math.abs(c.up)).toBeLessThan(0.5); else expect(clicks[7].before, 'held in the shoulder').toBeGreaterThan(0.004)
+        const { ctx, keys, more } = await range60('smg', aimed); let shots = 0, was = more(), n = 0; ctx.bus.on('weapon:fire', () => { shots++ }); const before: number[] = []
+        for (let i = 0; i < 90 && shots < 8; i++) { keys.press('fire'); const now = more(); if (shots > n) { n = shots; before.push(was.back) } was = now }
+        expect(shots, `aimed ${aimed}`).toBe(8); if (!aimed) expect(before[7], 'held in the shoulder').toBeGreaterThan(0.004)
         keys.release('fire'); for (let i = 0; i < 30; i++) was = more(); expect(Math.abs(was.back)).toBeLessThan(0.0015)
       }
     })
@@ -381,6 +399,9 @@ describe('in the hand', () => {
       // Broken off a moment after it began: the magazine is still in.
       if (!single) { reload(STEP * 2); told.length = 0; w.setBusy(true); run(0.5); expect(told, name).toEqual([]) }
     }
+  })
+  it('climbs with the first two shots of a burst, and much less with each one after them', () => {
+    for (const id of ['smg', 'sidearm', 'lmg'] as const) { const [first, second, ...rest] = GUNS[id].feel.pattern.map(([pitch]) => pitch); expect(first).toBeGreaterThanOrEqual(1); expect(second).toBeGreaterThan(0.55); for (const p of rest) { expect(p).toBeGreaterThan(0.05); expect(p / first!, id).toBeLessThan(0.45) } }
   })
   it('the same burst climbs the same way every time', async () => {
     const climb = async () => { const { ctx, keys, run, w } = await armed(), out: number[] = [], d = V(0, 0, 0); w.give('smg'); run(1); keys.press('aim'); run(0.4); keys.press('fire'); for (let i = 0; i < 60; i++) { run(STEP); ctx.player.look(d); out.push(d.x, d.y) } return out }
