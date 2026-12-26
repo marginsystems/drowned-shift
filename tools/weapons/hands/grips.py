@@ -165,11 +165,11 @@ class Grip:
     """`touch`: which pads must lie on the shape, and how much each matters. `free`: how far hand and thing may move against each other.
     `near`: where on the thing the middle of a pad should come to lie (mm), and how much that matters."""
 
-    def __init__(self, shape, start, hold, touch, free=(12, 12, 12, 14, 14, 14), extra=None, stay=0.018, near=None, like=None, keep_index=False, over=None):
+    def __init__(self, shape, start, hold, touch, free=(12, 12, 12, 14, 14, 14), extra=None, stay=0.018, near=None, like=None, own=None, over=None):
         self.shape, self.start, self.hold, self.touch, self.extra, self.stay, self.near = shape, start, hold, touch, extra or [], stay, near or {}
         self.free = np.array(free, float)
-        #: The grip this one starts from, and whether the first finger starts as written here all the same.
-        self.like, self.keep_index = like, keep_index
+        #: The grip this one starts from, and which of its angles start as written here all the same.
+        self.like, self.own = like, own
         #: The grip of the other hand that this one closes around.
         self.over = over
 
@@ -178,7 +178,10 @@ class Grip:
             self.shape = all_of(self.shape, other(*begin))
         elif begin is not None:
             q, m = begin
-            self.start = np.where(np.arange(22) < 5, self.start, q) if self.keep_index else np.array(q)
+            q = np.array(q)
+            if self.own:
+                q[self.own] = self.start[self.own]
+            self.start = q
             self.hold = m
         rng = np.random.default_rng(seed)
         names = list(self.touch)
@@ -246,6 +249,10 @@ THREE = {k: v for k, v in ALL.items() if not k.startswith('index')}
 AHEAD, UP, RIGHT = np.array([0, 0, -1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0])
 
 
+#: The thumb stretched out beside the first finger.
+ASIDE = np.array([-12, 0, 0, 0, 0.0])
+
+
 def shapes():
     """The things of the right size, for the tests and the pictures too. In mm."""
     grip = box((0, -30, 9), (30, 104, 48), 11, 14)
@@ -283,10 +290,14 @@ def table():
     side = lay((-0.10, -0.14, -1), (1, 0, -0.10), (-18, 62, -27))
     below = lay((-0.80, 0.10, -0.55), (-0.05, -1, 0.05), (0, 70, -32))
     g = {}
-    g['pistol'] = Grip(s['pistol'], hand(4, (22, 4, 10, 6), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.7}, extra=[(frame, 'index all', 0.9), (frame, 'index 3', 0.6)], near=past, like='pistol_trigger', keep_index=True)
+    g['pistol'] = Grip(s['pistol'], hand(4, (22, 4, 10, 6), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.7}, extra=[(frame, 'index all', 0.9), (frame, 'index 3', 0.6)], near=past, like='pistol_trigger', own=slice(0, 5))
     g['pistol_trigger'] = Grip(s['pistol_trigger'], hand(4, (34, 2, 40, 22), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.7}, extra=[(trigger, 'index 3', 1.4)], near=high, like='rifle_trigger')
     g['rifle'] = Grip(s['rifle'], hand(4, (22, 4, 10, 6), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.8}, extra=[(body, 'index all', 0.9), (body, 'index 3', 0.6)], near={**wrap, 'index 3': ((26, 27, -84), 0.10)})
     g['rifle_trigger'] = Grip(s['rifle_trigger'], hand(4, (34, 2, 40, 22), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.8}, extra=[(trigger, 'index 3', 1.4)], near=wrap)
+    # The same with the thumb along the near side, as one aims with a stock at the cheek: across the wrist of the stock it would stand in the picture.
+    for k, start, own in (('rifle', 'rifle', slice(17, 22)), ('rifle_trigger', 'stock', slice(1, 5))):
+        r, near = g[k], {'thumb 3': ((31, 45, -42), 0.12), **{a: b for a, b in g[k].near.items() if a.startswith('index')}}
+        g[k.replace('rifle', 'stock')] = Grip(r.shape, np.concatenate([r.start[:17], ASIDE]), side, {**THREE, 'palm': 0.6, 'thumb 3': 0.0}, extra=[*r.extra, (body, 'thumb 3', 0.9)], near=near, like=start, own=own)
     g['foreend'] = Grip(s['foreend'], hand(5, *[(40, 0, 45, 28)] * 4, (5, 25, 0, 10, 10)), below, {**ALL, 'palm': 1.0, 'thumb 3': 0.8, 'ball': 0.4})
     g['mag_hold'] = Grip(s['mag_hold'], hand(3, *[(48, 0, 62, 30)] * 4, (10, 25, 0, 10, 10)), lay((-0.05, 0.30, -1), (1, 0, -0.05), (-6, 70, -28)), {**ALL, 'palm': 0.8, 'thumb 3': 0.9, 'thumb 2': 0.4})
     g['mag_push'] = Grip(s['mag_push'], hand(4, *[(22, 0, 26, 14)] * 4, (0, 5, 0, 15, 15)), lay((-0.85, 0, -0.5), (0, -1, 0), (2, 48, -20)), {'palm': 1.2, 'heel': 1.0, 'index 3': 0.0, 'middle 3': 0.0})

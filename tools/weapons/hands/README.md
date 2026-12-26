@@ -56,6 +56,7 @@ Skin of the fingers and of a strip at the wrist; a glove without fingertips, of 
 | `pistol`, `pistol_trigger` | a pistol grip 30 mm wide and 48 mm deep, its foot swung back by 14°. The point: 30 mm above the middle of the grip and 9 mm before it, 9 mm below the trigger's middle and 41 mm behind it. First finger along the frame, or on the trigger |
 | `support` | the same pistol grip while the other hand holds it with `pistol`: fingers over its fingers, thumb forward below the slide. The same point, so both hands get the same one |
 | `rifle`, `rifle_trigger` | the same on a grip 36 × 46 mm swung back by 22°, the thumb laid around it |
+| `stock`, `stock_trigger` | the same grip with the thumb stretched out along the near side, beside the first finger. For guns with a stock at the cheek: a thumb across the wrist of the stock stands in the picture when one aims |
 | `foreend` | a round fore-end, 44 mm thick, from below. The point: on its axis |
 | `mag_hold` | a magazine 26 × 62 mm, from the side. The point: in its middle, between first and second finger |
 | `mag_push` | the ball of the hand under its foot. The point: the middle of the foot |
