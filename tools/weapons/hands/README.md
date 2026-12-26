@@ -54,6 +54,7 @@ Skin of the fingers and of a strip at the wrist; a glove without fingertips, of 
 | grip | what it holds, and where its point is |
 | --- | --- |
 | `pistol`, `pistol_trigger` | a pistol grip 30 mm wide and 48 mm deep, its foot swung back by 14°. The point: 30 mm above the middle of the grip and 9 mm before it, 9 mm below the trigger's middle and 41 mm behind it. First finger along the frame, or on the trigger |
+| `support` | the same pistol grip while the other hand holds it with `pistol`: fingers over its fingers, thumb forward below the slide. The same point, so both hands get the same one |
 | `rifle`, `rifle_trigger` | the same on a grip 36 × 46 mm swung back by 22°, the thumb laid around it |
 | `foreend` | a round fore-end, 44 mm thick, from below. The point: on its axis |
 | `mag_hold` | a magazine 26 × 62 mm, from the side. The point: in its middle, between first and second finger |
@@ -66,6 +67,6 @@ Skin of the fingers and of a strip at the wrist; a glove without fingertips, of 
 | `knife` | a handle 22 × 30 mm along z. The point: its middle |
 | `open` | nothing: a hand on its way |
 
-Measured against those shapes, over every corner of skin and leather: nothing lies deeper than 1.6 mm in them, and every pad that should touch does, within 1.1 mm (the ball of the thumb on `foreend` and `break_open`: 1.9 mm). On a real gun the fingers have to be closed against its own metal.
+Measured against those shapes, over every corner of skin and leather: nothing lies deeper than 2.0 mm in them, and every fingertip that should touch does, within 0.8 mm. Further back a pad can stand off a little more: up to 1.6 mm at the first joints of the pistol grips, 1.9 mm at the ball of the thumb on `foreend`. In `support` the first joint of the middle finger is 7.5 mm off, where the other hand leaves a hollow. On a real gun the fingers have to be closed against its own metal.
 
 A grip for the left hand is the mirror image: `foreend` in `grips.L` is a left hand from the lower left.

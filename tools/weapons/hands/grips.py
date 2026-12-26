@@ -141,14 +141,14 @@ def clash(world):
     return np.array([max(0.0, (b[i][4] + b[j][4]) - 1.2 - between(b[i][2], b[i][3], b[j][2], b[j][3])) for i, j in PAIRS])
 
 
-def lay(fingers, back, at):
+def lay(fingers, back, at, on=(0, 0, 0)):
     """The place of `hold` in the hand: where the fingers point and where the back of the hand looks, in the space of the thing, and which point of the
-    hand (mm) lies on its origin."""
+    hand (mm) lies on which point of the thing."""
     y = unit(np.array(fingers, float))
     z = unit(np.array(back, float) - y * (np.array(back, float) @ y))
     m = np.eye(4)
     m[:3, :3] = np.stack([np.cross(y, z), y, z])
-    m[:3, 3] = np.array(at, float) / MM
+    m[:3, 3] = (np.array(at, float) - m[:3, :3] @ np.array(on, float)) / MM
     return m
 
 
@@ -165,14 +165,18 @@ class Grip:
     """`touch`: which pads must lie on the shape, and how much each matters. `free`: how far hand and thing may move against each other.
     `near`: where on the thing the middle of a pad should come to lie (mm), and how much that matters."""
 
-    def __init__(self, shape, start, hold, touch, free=(12, 12, 12, 14, 14, 14), extra=None, stay=0.018, near=None, like=None, keep_index=False):
+    def __init__(self, shape, start, hold, touch, free=(12, 12, 12, 14, 14, 14), extra=None, stay=0.018, near=None, like=None, keep_index=False, over=None):
         self.shape, self.start, self.hold, self.touch, self.extra, self.stay, self.near = shape, start, hold, touch, extra or [], stay, near or {}
         self.free = np.array(free, float)
         #: The grip this one starts from, and whether the first finger starts as written here all the same.
         self.like, self.keep_index = like, keep_index
+        #: The grip of the other hand that this one closes around.
+        self.over = over
 
     def solve(self, pads, tries=4, seed=3, begin=None):
-        if begin is not None:
+        if self.over:
+            self.shape = all_of(self.shape, other(*begin))
+        elif begin is not None:
             q, m = begin
             self.start = np.where(np.arange(22) < 5, self.start, q) if self.keep_index else np.array(q)
             self.hold = m
@@ -259,12 +263,21 @@ def shapes():
         'knife': box((0, 0, 0), (22, 30, 130), 10)}
 
 
+def other(q, m):
+    """The hand that holds the pistol already, as round bars, for the hand that closes around it. Seen in the mirror, like all that is for the left."""
+    out = []
+    for _, _, a, b, r in bars(rig.pose(q)):
+        a, b = ((x - m[:3, 3] * MM) @ m[:3, :3] * [-1, 1, 1] for x in (a, b))
+        out.append(lambda p, a=a, d=b - a, r=r: np.linalg.norm(p - a - np.clip((p - a) @ d / (d @ d), 0, 1)[..., None] * d, axis=-1) - r)
+    return all_of(*out)
+
+
 def table():
     s = shapes()
     trigger, frame = box((0, 9, -41), (8, 22, 7), 2.5), box((0, 34, -52), (26, 26, 190), 4)
     body = box((0, 36, -60), (44, 34, 230), 6)
     over = (4, 12, 0, 6, 12)  # the thumb forward along the far side, below the slide
-    high = {'thumb 3': ((-25, 6, -26), 0.06), 'web': ((3, -2, 42), 0.06)}
+    high = {'thumb 3': ((-24, 13, -36), 0.16), 'web': ((3, -2, 42), 0.06)}
     wrap = {'thumb 3': ((-27, -8, -16), 0.06), 'web': ((3, -1, 43), 0.06)}
     past = {**high, 'index 3': ((17, 26, -88), 0.16)}
     side = lay((-0.10, -0.14, -1), (1, 0, -0.10), (-18, 62, -27))
@@ -283,6 +296,9 @@ def table():
     g['lever'] = Grip(s['lever'], hand(5, (50, 0, 84, 42), (50, 0, 86, 42), (50, 0, 86, 42), (50, 0, 82, 42), (14, 18, 0, 25, 25)), lay((0, 0.22, -1), (1, 0, 0), (4, 92, -31)), {**{f'{k} {i}': w for k in FINGERS[:4] for i, w in ((1, 1.0), (2, 1.0), (3, 0.7))}, 'knuckles': 0.5}, free=(16, 16, 16, 20, 20, 20), stay=0.010)
     g['break_open'] = Grip(s['break_open'], hand(4, *[(30, 0, 38, 24)] * 4, (0, 20, 0, 8, 8)), lay((-0.85, 0.05, -0.45), (0, -1, 0), (0, 72, -34)), {**ALL, 'palm': 1.0, 'thumb 3': 0.8, 'ball': 0.4})
     g['knife'] = Grip(s['knife'], hand(6, *FIST, (28, 30, 0, 32, 32)), lay((-0.1, 1, -0.25), (1, 0, 0), (-6, 76, -28)), {**ALL, 'palm': 0.8, 'thumb 3': 0.8})
+    # Around the other hand, for a pistol held with both: palm on the free side of the grip, fingers over the fingers, thumb forward below the slide.
+    g['support'] = Grip(s['pistol'], hand(6, (50, 2, 52, 28), (52, 0, 54, 28), (54, 0, 54, 28), (56, -2, 52, 28), (-6, -10, 0, 6, 8)), lay((-0.25, -0.12, -1), (1, 0.05, -0.25), (4, 46, -33), (18, -45, 12)),
+        {**{k: 0.6 * v for k, v in ALL.items()}, 'heel': 0.4, 'thumb 3': 0.4}, near={'thumb 3': ((9, -8, -60), 0.05)}, free=(10, 10, 10, 4, 4, 4), over='pistol')
     return g
 
 

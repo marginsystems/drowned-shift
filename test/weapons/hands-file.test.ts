@@ -14,7 +14,7 @@ const read = (i: number) => {
 }
 const node = (name: string) => g.nodes.find((n: { name: string }) => n.name === name)
 const FINGERS = ['index', 'middle', 'ring', 'little', 'thumb'], BENT = FINGERS.flatMap(k => [1, 2, 3].map(i => k + i)), ROOT = ['hand', 'cup', 'wrist_half', 'forearm', 'twist_half', 'twist', 'hold']
-const NAMES = ['pistol', 'pistol_trigger', 'rifle', 'rifle_trigger', 'foreend', 'mag_hold', 'mag_push', 'bolt', 'cartridge', 'shell_push', 'lever', 'break_open', 'knife', 'open']
+const NAMES = ['pistol', 'pistol_trigger', 'rifle', 'rifle_trigger', 'foreend', 'mag_hold', 'mag_push', 'bolt', 'cartridge', 'shell_push', 'lever', 'break_open', 'knife', 'support', 'open']
 const grips = node('arms').extras.grips as Record<'R' | 'L', Record<string, Grip>>
 const Q = (q: Four) => new THREE.Quaternion(...q)
 

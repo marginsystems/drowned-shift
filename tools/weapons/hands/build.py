@@ -49,19 +49,19 @@ def kept(path, make):
 def one(job):
     name, pads, begin = job
     g = grips.table()[name]
-    q, hold, _ = g.solve(pads, 3, begin=begin)
+    # Beside another hand there is little room, and from a start moved at random it ends on the wrong side of it.
+    q, hold, _ = g.solve(pads, 1 if g.over else 3, begin=begin)
     gaps, deep, _, _ = g.measure(pads, q, hold)
     print(f'{name:15s} deepest {deep:.1f} mm, widest gap {max(gaps[k] for k in gaps if g.touch.get(k, 1) > 0):.1f} mm', flush=True)
     return name, (q, hold)
 
 
-def fit(parts):
+def fit(parts, done):
     """All grips. Those that start from another one wait for it."""
     pads, table = grips.Pads(parts), grips.table()
-    done = {}
     with ProcessPoolExecutor(4) as pool:
-        while len(done) < len(table):
-            ready = [(k, pads, done.get(g.like)) for k, g in table.items() if k not in done and (not g.like or g.like in done)]
+        while set(table) - set(done):
+            ready = [(k, pads, done.get(g.like or g.over)) for k, g in table.items() if k not in done and (g.like or g.over or None) in (None, *done)]
             done.update(pool.map(one, ready))
     return done
 
@@ -70,7 +70,11 @@ def main(raw, work):
     os.makedirs(work, exist_ok=True)
     scans(work)
     parts, true = arm.build(raw, kept(os.path.join(work, 'sleeve.pkl'), sleeve.fold))
-    poses = {**kept(os.path.join(work, 'grips.pkl'), lambda: fit(parts)), 'open': (grips.OPEN, np.eye(4))}
+    path = os.path.join(work, 'grips.pkl')
+    poses = fit(parts, kept(path, dict))
+    with open(path, 'wb') as f:
+        pickle.dump(poses, f)
+    poses = {**poses, 'open': (grips.OPEN, np.eye(4))}
     colour, normal, rough = paint.sheet(parts, raw, work, true)
     dull = np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], -1)
     images = {'colour': paint.webp(colour, 86), 'normal': paint.webp(normal, 88), 'rough': paint.webp(dull, 80, 1024)}
