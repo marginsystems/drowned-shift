@@ -32,7 +32,7 @@ describe('the shoulder', () => {
   })
   it.each(captured ? [false, true] : [false])('holds the arms of the dead, and does not fling them (captured: %s)', async own => {
     const swing: number[] = [], twist: number[] = []; let steps = 0, flung = 0
-    for (let seed = 1; seed <= 8; seed++) {
+    for (let seed = 1; seed <= 24; seed++) {
       await new Promise(r => { setTimeout(r) }); const s = stage({ seed, captured: own, boards: 0 }), was = new Map<number, Float32Array>(), lies = new Set<number>(); let n = 0
       s.run(30, () => {
         n++; s.player.health = 1e9; if (n % 45 === 1 && s.sim.list.filter(z => z.alive).length < 8) s.spawn('w1', (['walk', 'run', 'sprint', 'crawl'] as Gait[])[(n / 45 | 0) % 4], 100)
@@ -46,6 +46,6 @@ describe('the shoulder', () => {
         }
       })
     }
-    expect(swing.length).toBeGreaterThan(100); expect(twist.length).toBeGreaterThan(80); expect(share(swing, a => a > SHOULDER.cone + HAIR.swing), 'past the neck').toBeLessThan(0.02); expect(share(twist, a => a > HAIR.twist), 'elbows that bend the wrong way').toBeLessThan(0.02); expect(flung / steps, 'flung').toBeLessThan(0.003)
-  }, 60000)
+    expect(swing.length).toBeGreaterThan(350); expect(twist.length).toBeGreaterThan(300); expect(share(swing, a => a > SHOULDER.cone + HAIR.swing), 'past the neck').toBeLessThan(0.02); expect(share(twist, a => a > HAIR.twist), 'elbows that bend the wrong way').toBeLessThan(0.02); expect(flung / steps, 'flung').toBeLessThan(0.003)
+  }, 90000)
 })
