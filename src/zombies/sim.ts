@@ -185,7 +185,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   function go(z: Drowned, ahead: number, dt: number) {
     const s = Math.sin(z.yaw), c = Math.cos(z.yaw), x = z.position.x, w = z.position.z; z.vy = Math.max(-6, z.vy - 9.8 * dt)
-    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x, z.position.z - w))) / dt; return m
+    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x - z.pushX * dt, z.position.z - w - z.pushZ * dt))) / dt; return m // a shove by another is not its own speed
   }
   /** Nobody stops dead out of a run. It slows down on its legs first, and stands when they hardly move any more. */
   function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25 * like(z, z.clip)) { z.rate = z.pace -= PACE * like(z, z.clip); go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
@@ -463,7 +463,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       const l = B.armL * 3, r = B.armR * 3, dl = long(z.wp[l] - p.x, z.wp[l + 2] - p.z), dr = long(z.wp[r] - p.x, z.wp[r + 2] - p.z)
       if (!ctx.player.alive || Math.min(dl, dr) > CORPSE.reach || Math.abs(p.y - z.position.y) > 0.6 || !clear(z)) return
       z.feign = 2; z.grab = 0; z.struck = false; z.palm = dr < dl; growl(z, 'attack')
-      for (let i = 0; i < x.length; i += 3) { const a = Math.sin(i * 1.7 + z.seed * 50); o[i] -= a * 0.9 * STEP; o[i + 1] -= (0.5 + 0.5 * a) * 1.1 * STEP; o[i + 2] -= Math.cos(i * 2.3 + z.seed * 50) * 0.9 * STEP } // it jerks
+      for (let i = 0; i < x.length; i += 3) { const a = Math.sin(i * 1.7 + z.seed * 50); o[i] -= a * STEP; o[i + 1] -= (0.5 + 0.5 * a) * 1.25 * STEP; o[i + 2] -= Math.cos(i * 2.3 + z.seed * 50) * STEP } // it jerks
       return
     }
     const t = z.grab += dt; f.asleep = false; f.still = 0; f.time = Math.min(f.time, 4); if (t < CORPSE.wind + CORPSE.hold) prop(f, dt)
@@ -608,7 +608,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   /** The head follows the player, as far as a neck goes. Kept in the layer, so it is one step late and never jumps. */
   function gaze(z: Drowned, s: number, co: number, dt: number) {
-    const e = ctx.player.eye(V), watch = attend(z, e, long(e.x - z.position.x, e.z - z.position.z), ctx.now, z.mode === Mode.Attack, dt), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
+    const e = ctx.player.eye(V), watch = attend(z, e, long(e.x - z.position.x, e.z - z.position.z), ctx.now, z.mode === Mode.Attack || z.hark === 2 && z.since >= z.until, dt), wx = e.x - z.position.x, wz = e.z - z.position.z, x = wx * co - wz * s, w = wx * s + wz * co, y = e.y - z.position.y - z.wp[B.head * 3 + 1], h = B.head * 4, q = z.wq
     const fx = 2 * (q[h] * q[h + 2] + q[h + 3] * q[h + 1]), fy = 2 * (q[h + 1] * q[h + 2] - q[h + 3] * q[h]), fz = 1 - 2 * (q[h] * q[h] + q[h + 1] * q[h + 1])
     let yaw = wrap(Math.atan2(x, w) - Math.atan2(fx, fz)), pitch = Math.asin(Math.max(-1, Math.min(1, fy))) - Math.atan2(y, long(x, w)); if (Math.abs(Math.atan2(x, w)) > 1.9) yaw = 0
     // Close by, however low it is bent, it works its face up until the eyes meet yours: further off the neck stays as broken as it is.
