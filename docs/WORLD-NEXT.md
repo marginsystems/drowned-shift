@@ -30,7 +30,7 @@ coldwall:-20.8,1.6,8.5,2.9,-0.05
 tins2:-1.2,1.4,-14.2,-2.0,-0.1
 ```
 
-`node tools/world/look.mjs . out 5315 high 1440x900 "name:x,y,z,yaw,pitch;..."` takes them from `dist`. `GUN=1` keeps the gun in the picture. In this folder the tool has only its imports changed since it was last used.
+`node tools/world/look.mjs . out 5315 high 1440x900 "name:x,y,z,yaw,pitch;..."` takes them from `dist`. `GUN=1` keeps the gun in the picture.
 
 ## 2. The ten cheapest places
 
@@ -55,16 +55,16 @@ Not in the ten, seen on the way:
 
 ### State
 
-"Seen" means that somebody looked at a picture of the built game. The first try is in `pictures/world/near-first-1.jpg` to `-5.jpg` (left before, right after, without the new reflections), the shapes in `near-geometry.jpg`.
+"Seen" means that somebody looked at a picture of the built game. The first try is in `pictures/world/near-first-1.jpg` to `-5.jpg` (left before, right after, without the new reflections), the shapes in `near-geometry.jpg`, tank and cold store as this branch draws them in `near-second.jpg`.
 
 | Place | Material and shader | Shape in `tools/world/cannery.py`, not in `cannery.bin` until the next bake |
 | --- | --- | --- |
 | 1 tables | bare steel, comes with 605, seen | rolled edge: not seen |
-| 2 tank | enamel with chips and rust seen, better; narrower rust runs since then: not seen | plates, seams, rivets, manhole, tap: not seen |
+| 2 tank | enamel with chips and rust seen, better; narrower rust runs since then: seen, good | plates, seams, rivets, manhole, tap: not seen |
 | 3 cabinets | enamel seen, rust too strong; less of it since: not seen | body, door, hinges, roof: not seen |
 | 4 winch | nothing | wheel with spokes and teeth: seen in a preview, good |
 | 5 nets | weave seen, better | folds, mesh, headline with floats: seen in a preview, good |
-| 6 cold store | first try thrown out; white enamel and a scan of ice: not seen | ice with broken edges: not seen |
+| 6 cold store | first try thrown out; white enamel: seen on the west wall, good, and it shows the lamp; the scan of ice: not seen | ice with broken edges: not seen |
 | 7 boat | worn enamel seen, better | lapped planks: seen in a preview, good |
 | 8 boilers | repeats broken up, seen; a hard line at half height got worse, the fix for it: not seen | plates, seams, rivets: not seen |
 | 9 sacks | sacking seen | real sacks with tied necks: seen in a preview, good, but dark there |
@@ -72,7 +72,7 @@ Not in the ten, seen on the way:
 
 The textures are WebP now: 8.16 MB instead of 11.48, with three more scans (`enamel`, `sacking`, `ice`; their rows are in `ASSETS.md`). `public/world/cannery.bin` here names the new scans and has the old shapes. The new shapes add about 12 % more points, about 1.4 MB by estimate.
 
-**Next:** look at the other shapes (`build.py ... --samples 16 --view "out.png@x,y,z,yaw,pitch"`), compare the materials with 605 at the views above (brightness within 3 %, or shots flash more), then the bake. No tests and no `npm run check` have been run on this part, so expect that some fail: the pictures of the rooms are older than the map here.
+**Next:** look at the other shapes (`build.py ... --samples 16 --view "out.png@x,y,z,yaw,pitch"`), compare the materials with 605 at the views above (brightness within 3 %, or shots flash more), then the bake. `tsc` and `vite build` pass here and the two views of `near-second.jpg` show no shader error. No tests and no `npm run check` have been run on this part, so expect that some fail: the pictures of the rooms are older than the map here.
 
 ## 3. Finer baked light and contact
 
