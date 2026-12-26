@@ -21,10 +21,10 @@ function spun(q: Bones, p: Bones, q0: Bones, p0: Bones, b: number) {
 const share = (v: number[], over: number) => v.filter(a => a > over).length / v.length
 
 describe('the elbow', () => {
-  it('has its axis where the clips have it', () => {
-    const { rig, clips } = files(false, true), pose = new Pose(), q = new Float32Array(43 * 4), p = new Float32Array(43 * 3)
-    for (const arm of ARMS) for (const part of [0, 1]) { const off: number[] = []; for (const c of clips.values()) for (let t = 0; t < c.seconds; t += 0.1) { sample(c, t, pose); solve(rig, rig.bodies[0], pose, null, 0, 0, 1, q, p); const a = wrung(q, p, arm, part); if (a !== null) off.push(a) }
-      off.sort((a, b) => a - b); expect(off.length).toBeGreaterThan(500); expect(off[off.length >> 1], `${arm} ${part}, half`).toBeLessThan(12); expect(off[Math.floor(off.length * 0.9)], `${arm} ${part}, 90 %`).toBeLessThan(40) }
+  it.each(captured ? [false, true] : [false])('has its axis where the clips have it (captured: %s)', own => {
+    const { rig, clips } = files(false, own), pose = new Pose(), q = new Float32Array(43 * 4), p = new Float32Array(43 * 3)
+    for (const arm of ARMS) for (const part of [0, 1]) { const off: number[] = []; for (const c of clips.values()) for (let t = 0; t < c.seconds; t += 1 / 30) { sample(c, t, pose); solve(rig, rig.bodies[0], pose, null, 0, 0, 1, q, p); const a = wrung(q, p, arm, part); if (a !== null) off.push(a) }
+      off.sort((a, b) => a - b); expect(off.length).toBeGreaterThan(500); expect(off[off.length >> 1], `${arm} ${part}, half: well within what is left alone`).toBeLessThan(THREE.MathUtils.radToDeg(ELBOW.free[part]) * 0.75); expect(off[Math.floor(off.length * 0.9)], `${arm} ${part}, 90 %`).toBeLessThan(40) }
   })
   it('turns back an arm that is wrung, step by step, and moves nothing else', () => {
     const { rig, clips } = files(), pose = new Pose(), q = new Float32Array(43 * 4), p = new Float32Array(43 * 3), c = [...clips.values()].find(c => { sample(c, 0.3, pose); solve(rig, rig.bodies[0], pose, null, 0, 0, 1, q, p); return ARMS.every(a => wrung(q, p, a, 0) !== null) })!; expect(c).toBeTruthy()
