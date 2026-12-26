@@ -61,6 +61,12 @@ def unwrap(obs):
         me = o.data
         share = np.ones(len(me.polygons), np.float32)
         me.attributes['detail'].data.foreach_get('value', share)
+        if kit.STORY:
+            # Whoever holds the gun hardly ever sees what looks forward or down.
+            way = np.empty(len(me.polygons) * 3, np.float32)
+            me.polygons.foreach_get('normal', way)
+            way = way.reshape(-1, 3)
+            share = share * np.where(way[:, 1] > 0.85, 0.55, np.where(way[:, 2] < -0.85, 0.7, 1))
         corner = np.repeat(np.where(share <= 0, 1, share), [len(p.vertices) for p in me.polygons])
         uv = np.empty(len(me.loops) * 2, np.float32)
         me.uv_layers.active.data.foreach_get('uv', uv)
@@ -68,9 +74,38 @@ def unwrap(obs):
     select(obs)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.0035, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
+    for o in obs:
+        for p, again in zip(o.data.polygons, copies(o)):
+            p.select = not again
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.select_all(action='SELECT')
+    # The tighter one leaves three dots between two pieces and a fifth more for each. The guns without a story keep the sheet they have.
+    how = dict(margin_method='ADD', margin=0.0016) if kit.STORY else dict(margin_method='FRACTION', margin=0.0035)
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, shape_method='CONCAVE', **how)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def copies(ob):
+    a = ob.data.attributes.get('copy')
+    return [x.value for x in a.data] if a else [0] * len(ob.data.polygons)
+
+
+def share_place(obs, away=False):
+    """What looks the same takes the place of the first of its kind on the sheet. `away`: off the sheet, so that only the first is baked."""
+    first = {}
+    for o in obs:
+        if 'twin' not in o.data.attributes:
+            continue
+        uv, twin = o.data.uv_layers.active.data, o.data.attributes['twin'].data
+        faces = list(zip(o.data.polygons, copies(o)))
+        for p, again in faces:
+            if twin[p.index].value and not again:
+                first[twin[p.index].value] = [uv[i].uv.copy() for i in p.loop_indices]
+        for p, again in faces:
+            if again:
+                for i, at in zip(p.loop_indices, first[twin[p.index].value]):
+                    uv[i].uv = (at.x + 2 * away, at.y)
 
 
 def bake(obs, name):
@@ -135,8 +170,9 @@ def wear_one(ob, mat):
     ob.data.materials.clear()
     ob.data.materials.append(mat)
     ob.data.polygons.foreach_set('material_index', [0] * len(ob.data.polygons))
-    if 'detail' in ob.data.attributes:
-        ob.data.attributes.remove(ob.data.attributes['detail'])
+    for a in ('detail', 'twin', 'copy'):
+        if a in ob.data.attributes:
+            ob.data.attributes.remove(ob.data.attributes[a])
 
 
 def export(name, obs, tint=False):
@@ -216,7 +252,9 @@ def gun(name):
     parts, marks, _ = GUNS[name]()
     obs = list(parts.values())
     unwrap(obs)
+    share_place(obs, True)
     maps = bake(obs, name)
+    share_place(obs)
     mat = painted(name, maps['color'], maps['pack'], maps['all'])
     for o in obs:
         wear_one(o, mat)
