@@ -1,6 +1,6 @@
 // The hands and what they move: nothing on a gun may move by itself while a hand is meant to do it.
 import { describe, expect, it } from 'vitest'
-import { MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
+import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
 function at(id: string, now: Partial<Now>) {
@@ -52,6 +52,17 @@ describe('moves', () => {
       expect(how(at(id, { stage: shut, part: 0.4, mag: 5 })), id).toBeGreaterThan(0.9); expect(how(at(id, { stage: shut, part: 0.8, mag: 5 })), id).toBeGreaterThan(0.03); expect(how(at(id, { stage: shut, part: 1, mag: 5 })), id).toBe(0)
       // With rounds left there is nothing to shut but what the hand has pulled itself.
       if (one) for (const stage of ['open', 'each']) through(part => expect(how(at(id, { stage, part, empty: false, mag: 2 }))).toBe(0)); else through(part => expect(how(at(id, { stage: 'end', part, empty: false, mag: 5 }))).toBe(0))
+    }
+  })
+  it('what is told of a movement is told at the moment when it happens', () => {
+    const shut = (id: string, m: ReturnType<typeof at>) => id === 'pump' ? m.p('pump')[2] : id === 'lever' ? m.p('lever')[3] : m.p('barrel')[3]
+    for (const id in GUNS) for (const c of CUES[id]!) {
+      const m = (part: number) => at(id, { stage: c.stage, part, empty: c.bare ?? false, mag: c.bare ? 0 : 5, level: 1 }), name = `${id} ${c.what}`, one = m(c.at), after = m(c.at + 0.05)
+      if (c.what === 'drop') { expect(Math.hypot(...one.p('mag')), name).toBe(0); expect(after.p('mag')[1], name).toBeLessThan(-0.01) }
+      if (c.what === 'spin') { expect(one.spun, name).toBe(0); expect(after.spun, name).toBeGreaterThan(0.01) }
+      if (c.what === 'throw') { expect(Math.abs(shut(id, m(c.at - 0.05))), name).toBeGreaterThan(0.01); expect(shut(id, one), name).toBeCloseTo(0, 9); expect(shut(id, after), name).toBeCloseTo(0, 9) }
+      // The hand that was drawn back is there, and only now the gun gives way.
+      if (c.what === 'knock') { const [grip, by] = [...one.off].find(([hand]) => hand === `left ${id === 'smg' ? 'foot' : id === 'lmg' ? 'shut' : 'slap'}`)!; expect(one.holds.get(grip), name).toBeGreaterThan(0.95); expect(Math.abs(by[id === 'smg' || id === 'lmg' ? 1 : 0]!), name).toBeLessThan(1e-9); const shove = (k: ReturnType<typeof at>) => Math.hypot(k.gun.x - m(c.at - 0.03).gun.x, k.gun.y - m(c.at - 0.03).gun.y); expect(shove(after), name).toBeGreaterThan(0.002) }
     }
   })
   // As they are without them, and at their limits.

@@ -31,6 +31,18 @@ export const paced = (part: number, own: Own) => part + PACE * own.pace * part *
 const bow = (gone: number) => 4 * gone * (1 - gone) * ROUND
 /** Whoever has had it overhauled is proud of it. */
 const proud = (n: Now) => (n.level ?? 0) > 0
+/** What can be heard between the ends of the stages, and at which part of which stage. The movements below take their moments from here, so that
+ *  the two cannot get out of step. `bare`: only of a gun that was empty. `own`: only of one that has been overhauled. */
+export interface Cue { stage: string; at: number; what: Handled; bare?: boolean; own?: boolean }
+type Handled = 'drop' | 'knock' | 'spin' | 'throw'
+/** An empty magazine flies. The second blow lands. A turn around the finger begins. A pump or lever is shut again, from an empty gun a little earlier, and the flare gun. */
+const TOSSED = 0.34, SECOND = { smg: 0.54, carbine: 0.52, lmg: 0.56, harpoon: 0.5 }, TWIRL = 0.16, SHUT = 0.56, SHUT_BARE = 0.54, SNAPS = 0.44
+const DROP: Cue = { stage: 'out', at: TOSSED, what: 'drop', bare: true }, knock = (at: number): Cue => ({ stage: 'end', at, what: 'knock', own: true })
+const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: true, bare: false }, { stage: 'close', at: SHUT_BARE, what: 'throw', own: true, bare: true }]
+export const CUES: Record<string, readonly Cue[]> = {
+  sidearm: [DROP, { stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
+  harpoon: [knock(SECOND.harpoon)], pump: FLUNG, lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
+}
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
@@ -86,7 +98,7 @@ function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: Three, 
   let gone = 0, reach = 0, flown = -1, lean = 0, under = 0, palm = 0
   if (n.stage === 'out') {
     if (n.empty) {
-      reach = key(n.part, [0.04, 0], [0.9, 1]); gone = key(n.part, [0, 0], [0.4, 1]); flown = Math.min(1, Math.max(0, (n.part - 0.34) / 0.56))
+      reach = key(n.part, [0.04, 0], [0.9, 1]); gone = key(n.part, [0, 0], [0.4, 1]); flown = Math.min(1, Math.max(0, (n.part - TOSSED) / 0.56))
       const flick = key(n.part, [0.1, 0], [0.52, 1], [1, 0]), back = key(n.part, [0, 0], [0.18, 1], [0.52, 0]); f.gun.rz -= 0.4 * flick - 0.12 * back; f.gun.ry += 0.14 * flick; f.gun.x -= 0.02 * flick; f.gun.y += 0.012 * flick
     } else { reach = key(n.part, [0, 0], [0.5, 1]); gone = key(n.part, [0.5, 0], [1, 1]) }
     lean = gone * 0.25
@@ -98,7 +110,7 @@ function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: Three, 
   else if (n.stage === 'rack') reach = key(n.part, [0, 1], [0.36, 0])
   else if (n.stage === 'end' && way === 'slap' && proud(n)) {
     // Once more from below, and harder. Not on its side: there the arm goes through the middle of the picture, and it flashed too often.
-    reach = n.empty ? key(n.part, [0, 0], [0.34, 1], [0.6, 1], [0.98, 0]) : key(n.part, [0.6, 1], [0.98, 0]); palm = key(n.part, [0.04, 0], [0.32, 1], [0.44, 1], [0.54, 0])
+    reach = n.empty ? key(n.part, [0, 0], [0.34, 1], [0.6, 1], [0.98, 0]) : key(n.part, [0.6, 1], [0.98, 0]); palm = key(n.part, [0.04, 0], [0.32, 1], [0.44, 1], [SECOND.smg, 0])
     const felt = key(n.part, [0.52, 0], [0.58, 1], [0.86, 0]); f.gun.y += 0.012 * felt; f.gun.rx += 0.03 * felt
   } else if (n.stage === 'end') reach = n.empty ? 0 : proud(n) ? key(n.part, [0, 1], [0.24, 0]) : key(n.part, [0.1, 1], [0.8, 0])
   const own = n.own ?? SAME, x = pull[0] * gone + own.x * bow(gone), y = pull[1] * gone + own.y * bow(gone), z = pull[2] * gone
@@ -143,7 +155,7 @@ function stroke(n: Now, long: number, wait: number): { open: number; rock: numbe
 }
 
 /** The pump or the lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
-const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [0.54, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [0.56, 0])
+const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
 function fling(n: Now, f: Frame, size: number) {
   // Once up and back down. With a swing down before it, or twice as far, it flashed more than three times a second next to the boiler (tools/flashes.mjs).
   const k = key(n.part, [0, 0], [0.16, -0.12], [0.48, 1], [0.95, 0]) * size
@@ -157,7 +169,7 @@ function blow(n: Now, at: number) {
 }
 const HIT = { there: 0, back: 0, felt: 0 }
 /** The flat hand on the left side of the gun. */
-function slap(n: Now, f: Frame, at = 0.52) {
+function slap(n: Now, f: Frame, at: number) {
   const { there, back, felt } = blow(n, at), own = n.own ?? SAME
   f.hold('left', 'slap', there, -0.045 * back, 0.012 * own.y, 0.02 * own.x); f.gun.x += 0.012 * felt; f.gun.rz += 0.1 * felt; f.gun.ry -= 0.04 * felt
 }
@@ -184,7 +196,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     if (n.stage !== 'end' || !proud(n)) return
     // Once around the finger. The other hand stays out of the way of it.
     const away = key(n.part, [0, 0], [0.2, 1], [0.7, 1], [1, 0]), k = key(n.part, [0, 0], [0.2, 1], [0.76, 1], [1, 0])
-    f.spin(key(n.part, [0.16, 0], [0.76, Math.PI * 2])); f.hold('right', 'twirl', k)
+    f.spin(key(n.part, [TWIRL, 0], [0.76, Math.PI * 2])); f.hold('right', 'twirl', k)
     f.part('left', -0.16 * away, -0.2 * away, 0.06 * away); f.open('left', away); f.gun.y += 0.035 * k; f.gun.x -= 0.03 * k; f.gun.z -= 0.24 * k; f.gun.ry += 0.3 * k // at arm's length, where it takes less of the picture
   },
   pump(n, f) {
@@ -197,7 +209,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.07; f.gun.rz += k * -0.06; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
   },
   carbine(n, f) {
-    tip(n, f, { rz: -0.78, ry: 0.62, rx: 0.2, x: -0.03, y: 0.1, z: -0.03 }); magazine(n, f, 'rock', [0, -0.24, 0.02], [-0.16, 0, -0.06]); glance(n, f, 0.25); slap(n, f)
+    tip(n, f, { rz: -0.78, ry: 0.62, rx: 0.2, x: -0.03, y: 0.1, z: -0.03 }); magazine(n, f, 'rock', [0, -0.24, 0.02], [-0.16, 0, -0.06]); glance(n, f, 0.25); slap(n, f, SECOND.carbine)
     // Caught open by the last round. The hand draws it a little further, and it runs home.
     const pull = n.stage === 'rack' ? key(n.part, [0.3, 1], [0.6, 1.12], [0.86, 1.12], [1, 0]) : 0
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.35), n.mag === 0 && n.stage !== 'end' ? 1 : 0, pull) * 0.062)
@@ -231,7 +243,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.part('bolt', 0, 0, Math.max(slam(n, 0.1, 0.4), pull) * 0.075); f.hold('right', 'bolt', k, 0, 0, n.stage === 'end' ? 0.075 : n.part > 0.86 ? (1 - pull) * 0.075 : 0)
     alone(n, f, 0.8, 0.45, 0.2, 0.75); spent(n, f)
     // The lid of an overhauled one shuts as well as any. It gets another blow with the flat hand all the same: a fist would be right in front of the eye.
-    const blows = blow(n, 0.56); f.hold('left', 'shut', shuts ? Math.max(lid, blows.there) : 0, 0, 0.025 * blows.back, 0.02 * own.x * blows.there)
+    const blows = blow(n, SECOND.lmg); f.hold('left', 'shut', shuts ? Math.max(lid, blows.there) : 0, 0, 0.025 * blows.back, 0.02 * own.x * blows.there)
     if (n.stage === 'none' && n.since < 0.12) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
   },
   harpoon(n, f) {
@@ -240,12 +252,12 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     const away = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0.1, 1], [0.55, 0.55], [1, 0]) : 0, side = n.stage === 'out' ? 1 : n.stage === 'in' ? key(n.part, [0, 1], [0.5, 0]) : 0, own = n.own ?? SAME
     f.hide('round', n.mag === 0 && (n.stage === 'none' || n.stage === 'out')); f.part('round', -0.1 * side + own.x * bow(side), -0.24 * side + own.y * bow(side), -0.26 * away, -0.4 * side)
     const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [1, 1]) : n.stage === 'in' ? 1 : n.stage === 'rack' ? key(n.part, [0, 1], [1, 0.6]) : n.stage === 'end' ? key(n.part, [0, n.empty ? 0.6 : 1], [proud(n) ? 0.3 : 0.7, 0]) : 0
-    f.hold('left', 'spear', reach); slap(n, f, 0.5) // on the tank: it has held so far
+    f.hold('left', 'spear', reach); slap(n, f, SECOND.harpoon) // on the tank: it has held so far
     f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03, 0)
   },
   flare(n, f) {
     tip(n, f, { rz: 0.25, rx: 0.12, y: 0.03, x: -0.03, z: 0.02 })
-    const flick = n.stage === 'end' && proud(n), own = n.own ?? SAME, open = n.stage === 'out' ? key(n.part, [0.1, 0], [0.55, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? flick ? key(n.part, [0.3, 1], [0.44, 0]) : key(n.part, [0.1, 1], [0.35, 0]) : 0
+    const flick = n.stage === 'end' && proud(n), own = n.own ?? SAME, open = n.stage === 'out' ? key(n.part, [0.1, 0], [0.55, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? flick ? key(n.part, [0.3, 1], [SNAPS, 0]) : key(n.part, [0.1, 1], [0.35, 0]) : 0
     f.part('barrel', 0, 0, 0, -0.95 * open); f.gun.rx += open * 0.3
     // The one that is overhauled is thrown shut by a flick of the wrist, and the other hand has let go of it by then.
     if (flick) { const k = key(n.part, [0.04, 0], [0.26, -1], [0.46, 1], [0.9, 0]); f.gun.rx += 0.4 * k; f.gun.y += 0.04 * k; f.gun.rz -= 0.25 * k; f.gun.z -= 0.02 * k }

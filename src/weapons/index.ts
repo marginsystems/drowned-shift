@@ -12,7 +12,7 @@ import { createFlight } from './flight.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
-import { MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
+import { CUES, MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
 import { APART, assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
@@ -38,7 +38,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, move = MOVES.sidearm
-  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1
+  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
   let out = false, pulled = false, late = 0
@@ -122,7 +122,7 @@ export function createWeapons(ctx: Ctx): Arms {
       pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
       hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
-      flight.step(dt)
+      handle(); flight.step(dt)
 
       late = b.sprinting ? Math.min(g.feel.wake, late + dt) : Math.max(0, late - dt)
       const aim = can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
@@ -158,6 +158,13 @@ export function createWeapons(ctx: Ctx): Arms {
     },
   }
 
+  /** What the hands do between the ends of the stages is told in the step in which they are seen to do it. `through`: how far that was in the step before. */
+  function handle() {
+    const { stage } = hands, part = stage === 'none' ? 0 : paced(hands.part, own), before = stage === staged && part >= through ? through : 0
+    staged = stage; through = part; if (stage === 'none') return
+    const id = gun().stats.id, proud = (slot()?.level ?? 0) > 0
+    for (const c of CUES[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
+  }
   /** The gun in `active` is in hand from now on. */
   function take() { hands.take(gun(), slot()); bloom = 0; round = 0 }
   function swapped() { take(); blade.reset(); change = gun().feel.lower + gun().feel.raise; hands.hold(change) }
