@@ -27,7 +27,6 @@ export interface Look {
   frame(dt: number, alpha: number): void
   reset(): void
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
-  light(root: THREE.Object3D): void
   /** For the tests and the page of this part. */
   building: THREE.Group; lamps: Lamps; mirror: Mirror
 }
@@ -92,7 +91,8 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   return mesh
 }
 
-export async function createLook(ctx: Ctx): Promise<Look> {
+/** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
+export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
   const [file, lightA, lightB, surfaces, props, sky, paint] = await Promise.all([
     assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'),
@@ -110,11 +110,11 @@ export async function createLook(ctx: Ctx): Promise<Look> {
   }
   const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
   const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
-  const shared: Shared = {
+  Object.assign(shared, {
     wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
     wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
-  }
+  } satisfies Shared)
 
   // ---- the building
   const building = new THREE.Group(); building.name = 'cannery'
@@ -266,6 +266,5 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     },
     reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
-    light(root) { root.traverse(o => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) for (const q of m) lightMaterial(q, shared); else if (m) lightMaterial(m, shared) }) },
   }
 }
