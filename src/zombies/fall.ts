@@ -4,8 +4,9 @@
 import * as THREE from 'three'
 import type { Surface, World } from '../contract.ts'
 import { apart, carry as bear, grip, hold, settle } from './death.ts'
+import { BEDS, settled, type Heap, type Lying } from './heap.ts'
 import { arc, B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
-import { P, THICK } from './points.ts'
+import { LOUD, P, THICK } from './points.ts'
 import { APART, DEATH } from './tuning.ts'
 
 export const POINTS = 18
@@ -51,6 +52,8 @@ export class Fall {
   over = 0
   /** For how long the chest, or the hips, have been down, and for how long the trunk has been lying on something. loose: 1, and 0 once it has come to rest. */
   low = 0; rest = 0; loose = 1
+  /** In this step the trunk lies on another one. beds: on how many it lies, which these are, their ids, for each of them may be somebody else later, and where they lay. */
+  borne = false; beds = 0; bed = Array<Lying | null>(BEDS).fill(null); name = new Int32Array(BEDS); lay = new Float32Array(BEDS * 6)
   /** Where ankle and toes of both feet are, how far a foot is on its way (-1: it stands, -2: it is loose), from where and to where. */
   stand = new Float32Array(12); swing = new Float32Array(2); from = new Float32Array(12); to = new Float32Array(6)
 }
@@ -120,7 +123,7 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
 export interface Hurt { x: number; y: number; z: number; dx: number; dy: number; dz: number; push: number }
 /** From the pose that is shown (wq, wp) and the one a step before (pp), with the push of the blow. limp: seconds until the muscle has let go. */
 export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: Float32Array, pp: Float32Array, h: Hurt, limp: number, crown: ArrayLike<number>, stand: THREE.Vector3, dt: number) {
-  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.high = f.fell = f.told = 0; f.goes = false; f.way = -1; f.legs = 0; f.over = 0; f.low = 0; f.swing.fill(-2); f.thigh = build.len[THIGH]; f.shin = build.len[THIGH + 1]; f.ground = stand.y; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
+  const build = buildOf(body); f.on = true; f.asleep = false; f.still = 0; f.time = 0; f.limp = limp; f.size = size; f.pin = null; f.tick = 0; f.hidden = 0; f.high = f.fell = f.told = 0; f.goes = false; f.way = -1; f.legs = 0; f.over = 0; f.low = 0; f.beds = 0; f.swing.fill(-2); f.thigh = build.len[THIGH]; f.shin = build.len[THIGH + 1]; f.ground = stand.y; f.air[0] = stand.x; f.air[1] = wp[B.spine3 * 3 + 1]; f.air[2] = stand.z
   for (let i = 0; i < POINTS; i++) {
     const b = BONE[i] * 3; let mx: number, my: number, mz: number
     if (b < 0) { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = crown[k]; const c = B.head * 3; mx = wp[c] - pp[c]; my = wp[c + 1] - pp[c + 1]; mz = wp[c + 2] - pp[c + 2] } else { for (let k = 0; k < 3; k++) f.x[i * 3 + k] = wp[b + k]; mx = wp[b] - pp[b]; my = wp[b + 1] - pp[b + 1]; mz = wp[b + 2] - pp[b + 2] }
@@ -137,8 +140,8 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
 
 /** One step. wq and wp come in as the pose of the clip, which the muscle follows, and go out as the body that falls. */
-export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number, player: THREE.Vector3 | null = null) {
-  const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++; f.fell = 0
+export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number, player: THREE.Vector3 | null = null, heap: Heap | null = null) {
+  const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++; f.fell = 0; f.borne = false
   if (!f.asleep) {
     const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cy = x[1] - wp[1], cz = x[2] - wp[2], up = f.legs > 0
     let moved = 0
@@ -149,11 +152,12 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     }
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
-    for (let n = 0; n < 7; n++) { links(x, build, size, f.pin !== null); bends(x); hold(f) }
+    if (f.pin) heap = null
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); bends(x); hold(f) }
     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - o[k]) + Math.abs(x[k + 1] - o[k + 1]) + Math.abs(x[k + 2] - o[k + 2])) }
-    f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5 || dead && f.rest > DEATH.rest[1] + 0.4)) f.asleep = true
+    f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5 || dead && f.rest > DEATH.rest[1] + 0.4)) { f.asleep = true; settled(f) }
   }
   write(f, rig, body, build, wq, wp)
 }
@@ -178,8 +182,8 @@ function bends(x: Float32Array) {
 }
 /** How far a limb is drawn out of a wall, or lifted onto what it slid under, in one step. */
 const PULL = 0.09
-/** A point that comes down counts from this height over the floor, and from this speed: metres, and metres a second. */
-const HIGH = 0.06, LOUD = 0.5
+/** A point that comes down counts from this height over the floor, in metres. */
+const HIGH = 0.06
 /** The world: the chest never goes through a wall, and a third of the points look in each step for the floor, and for a wall between them and the chest. */
 function land(f: Fall, world: Pick<World, 'ray'>, dt: number) {
   const x = f.x, o = f.o, a = f.air

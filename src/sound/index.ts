@@ -172,6 +172,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('player:down', (e, m) => { m.play('down'); stun = 1; if (e.revives) m.play('gasp', null, 0, 1, 1.7) })
   on('player:step', (e, m) => { const s = `boot.${e.surface}`; m.play(CUES[s] ? s : 'boot.concrete', null, clamp((e.speed - 4.2) * 1.6, -7, 4) - 3 * near() - 4 * still, clamp(.94 + e.speed * .015, .9, 1.06)) })
   on('player:land', (e, m) => { m.play('land', null, clamp(e.speed * 1.4 - 7, -8, 5)) })
+  // The slow swell for those who want fewer flashes is brightest later: by 0.6 s in the opening shot, by 1.1 s in a run.
+  on('lightning', () => { const calm = ctx.settings.fewerFlashes; if (!opening?.strike(calm ? .6 : 0)) air?.strike(calm ? 1.1 : 0) })
   on('tide:start', (e, m) => {
     tide = true; total = Math.max(1, e.total); air!.fogTo = e.special === 'fog' ? 1 : 0; left = -1; const a = air!; a.hushTo = 0; a.hush = Math.min(a.hush, .9); a.dipLamps(.25); dip = 2.8; a.look()
     m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
@@ -179,7 +181,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('tide:clear', (e, m) => { feats?.tide(); tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0; if (e.learned && !e.next) lessons!.tell(e.learned, Math.min(4.2, e.slack * .3), look) })
   on('run:over', (_, m) => { lessons?.reset(); m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.look() } }
+  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.forget(); air.look() } }
 
   /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
   const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)

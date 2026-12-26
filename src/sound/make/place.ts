@@ -37,6 +37,13 @@ export function groan(d: Dsp): Wave {
   const x = d.ring(d.pulses(s, swell([0, f], [s * .45, f * top], [s, f * .8]), .28, .15), beam); d.gain(d.peak(x), swell([0, 0], [s * .3, .8], [s * .55, 1], [s, 0])); const y = d.buf(s + 1.6); d.add(y, x, 1); if (d.r() < .6) d.add(y, d.modes(1.4, beam.map(([a, g, t]) => [a * 1.5, g, t * 2.4] as Mode)), .5, s * d.rand(.5, .8)); return d.seal(y, .02, .4)
 }
 export function thunder(d: Dsp): Wave { const s = 6, x = d.buf(s); for (let i = 0; i < 9; i++) { const t = .1 + Math.pow(d.r(), 1.3) * 2.6, w = d.low(d.brown(3), glide(d.hz(240, 620), 60, 2)); d.env(w, d.rand(.05, .35), d.rand(1.4, 3)); d.add(x, w, d.rand(.5, 1.2), t) } return d.seal(x, .05, 1) }
+/** A stroke close by. The air tears in a row of small cracks that run together, and breaks; what is left of it rolls away as thunder does. */
+export function clap(d: Dsp): Wave {
+  const s = 6, x = d.buf(s), tear = d.rand(.22, .34); let t = .003
+  for (let k = 0; t < tear; k = t / tear) { const w = d.low(d.white(.045), d.hz(5200, 7600) * (1 - .5 * k)); d.env(w, .0006, d.rand(.008, .02)); d.add(x, d.peak(w), d.rand(.12, .4) * (.5 + k), t); t += d.rand(.004, .024) }
+  const boom = d.low(d.white(1.1), glide(3400, 190, .5)); d.env(boom, .002, .42); d.add(x, d.peak(boom), 1, tear); const deep = d.low(d.brown(1.6), 140); d.env(deep, .012, .7); d.add(x, d.peak(deep), .8, tear + .01)
+  for (let i = 0; i < 10; i++) { const w = d.low(d.brown(3), glide(d.hz(320, 760), 60, 2)); d.env(w, d.rand(.05, .3), d.rand(1.1, 2.4)); d.add(x, d.peak(w), d.rand(.16, .42), tear + .15 + Math.pow(d.r(), 1.2) * 2.2) } return d.seal(x, .001, 1)
+}
 /** The buoy out in the roads: four clappers, a cracked bronze, struck when the swell says so. */
 export function buoy(d: Dsp): Wave { const x = d.buf(6.5), f = 392; let t = .1; for (let i = 0; i < 4 && t < 3.4; i++) { const v = d.rand(.45, 1); d.add(x, d.modes(3.4, [[f * .5, .5, 3.2], [f, .8, 2.6], [f * 1.189, .55, 2.1], [f * 1.502, .4, 1.7], [f * 2.01, .5, 1.4], [f * 2.74, .25, .9], [f * 3.76, .15, .6]], .003), v, t); d.add(x, d.env(d.band(d.white(.03), 1900, 1), .0005, .02), v * .35, t); t += d.rand(.55, 1.25) } d.low(x, 2600); return d.seal(x, .001, .8) }
 

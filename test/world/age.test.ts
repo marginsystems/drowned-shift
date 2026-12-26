@@ -30,7 +30,7 @@ describe('how long the night has been', () => {
   it('leaves the lamps as they were baked at the first tide, and weak and red at the tenth, but not the fires', () => {
     const lamp = (age: number) => {
       const power = ZONES.map(() => new THREE.Vector3()), camera = new THREE.PerspectiveCamera(); camera.position.set(-11, 1.6, -1.2); camera.updateMatrixWorld()
-      const l = createLamps({ now: 0, quality: 'high', settings: {}, camera, bus: { on: () => () => {} } } as unknown as Ctx, power, {}, { now: age }); l.step(STEP, 0); for (let i = 0; i < 200; i++) l.frame(1 / 60, 'packing')
+      const l = createLamps({ now: 0, quality: 'high', settings: {}, camera, bus: { on: () => () => {}, emit() {} } } as unknown as Ctx, power, {}, { now: age }); l.step(STEP, 0); for (let i = 0; i < 200; i++) l.frame(1 / 60, 'packing')
       const live = l.group.children.filter(o => (o as THREE.SpotLight).isSpotLight && (o as THREE.SpotLight).intensity > 0) as THREE.SpotLight[]; expect(live.length).toBeGreaterThan(0)
       return { power, live: live.map(o => ({ much: o.intensity, c: o.color.clone() })) }
     }
@@ -46,7 +46,7 @@ describe('how long the night has been', () => {
 
 describe('the clouds', () => {
   it('take a good quarter of the light of the sky in the course of the night, and lightning comes on top', () => {
-    const sky = (now: number) => { const ctx = { now: 0, quality: 'high', settings: {}, camera: new THREE.PerspectiveCamera(), bus: { on: () => () => {} } }, l = createLamps(ctx as unknown as Ctx, ZONES.map(() => new THREE.Vector3()), {}, { now }); let calm = NaN, most = 0; for (; ctx.now < 300; ctx.now += STEP) { l.step(STEP, 0.5); if (!l.flash) calm = l.sky; most = Math.max(most, l.sky); expect(l.sky).toBeLessThanOrEqual(l.flash) } return { calm: 1 + 5 * calm, most } }
+    const sky = (now: number) => { const ctx = { now: 0, quality: 'high', settings: {}, camera: new THREE.PerspectiveCamera(), bus: { on: () => () => {}, emit() {} } }, l = createLamps(ctx as unknown as Ctx, ZONES.map(() => new THREE.Vector3()), {}, { now }); let calm = NaN, most = 0; for (; ctx.now < 300; ctx.now += STEP) { l.step(STEP, 0.5); if (!l.flash) calm = l.sky; most = Math.max(most, l.sky); expect(l.sky).toBeLessThanOrEqual(l.flash) } return { calm: 1 + 5 * calm, most } }
     const young = sky(0), old = sky(1); expect(young.calm).toBe(1); expect(old.calm).toBeGreaterThan(0.7); expect(old.calm).toBeLessThan(0.8); expect(old.most).toBeGreaterThan(0.2)
   })
 })

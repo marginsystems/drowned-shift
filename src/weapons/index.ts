@@ -9,6 +9,7 @@ import { jump } from '../player/tune.ts'
 import { createAction, type Slot } from './action.ts'
 import * as blocks from './blocks.ts'
 import { createFlight } from './flight.ts'
+import { grain } from './grain.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
@@ -38,6 +39,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, move = MOVES.sidearm
+  let fine: THREE.Texture | null = null
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
@@ -261,7 +263,8 @@ export function createWeapons(ctx: Ctx): Arms {
       o.material = Array.isArray(o.material) ? o.material.map(mine) : mine(o.material)
     })
     ctx.world.light(root)
-    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer)
+    // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
+    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin)/.test(mat.name) ? fine ??= grain() : null)
     return root
   }
   return me

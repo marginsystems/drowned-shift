@@ -1,12 +1,13 @@
 // Water that falls off them: where it gathers, how it falls, and that nothing in the run knows of it.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
-import { STEP } from '../../src/contract.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { STEP, type Ctx } from '../../src/contract.ts'
 import { DROPS, Drops, type Place, PLACES, placesOf, whereIs, type Wet } from '../../src/zombies/drops.ts'
 import { B, BONES } from '../../src/zombies/motion.ts'
 import { OUTFITS, PIECE, worn } from '../../src/zombies/outfits.ts'
-import { files, stage } from './stage.ts'
+import { createZombies } from '../../src/zombies/index.ts'
+import { dir, files, stage, text } from './stage.ts'
 
 const rig = files().rig
 /** The finest version of each body, from the file: what placesOf needs of it. */
@@ -65,6 +66,17 @@ describe('where it gathers', () => {
 const lone = (b = 0): [Drops, Place] => { const p = places[b].find(p => p.joint === B.pinkyL + 1)!; return [past(new Drops(rig.bodies, rig.bodies.map((_, i) => i === b ? [{ ...p, at: p.at.slice(0, 3) }] : []))), p] }
 const step = (d: Drops, z: Wet, now: number) => { d.step([z], now, EYE); d.frame(now, 1, EYE); return d.drawn }
 
+describe('whose they are', () => {
+  it('leaves nothing of one that had more places when another takes its line', () => {
+    const most = places.reduce((a, p, i) => p.length > places[a].length ? i : a, 0), least = places.reduce((a, p, i) => p.length < places[a].length ? i : a, 0); expect(places[most].length).toBeGreaterThan(places[least].length)
+    let left = 0; for (let from = 0; from < 40; from += 1.3) {
+      const d = make(), one = still(most, 1), two = still(least, 2), all = run(d, [one.z], 4, EYE, from), high = d.drawn.filter(a => a[3] % PLACES >= places[least].length && a[3] < DROPS.near * PLACES).length; left += high
+      two.go(0.5, 0, 0); const now = all.now + STEP; d.step([two.z], now, EYE); d.frame(now, 1, EYE); expect(d.drawn.filter(a => a[3] < DROPS.near * PLACES && a[3] % PLACES >= places[least].length)).toEqual([])
+    }
+    expect(left, 'there was something to leave').toBeGreaterThan(3)
+  })
+})
+
 describe('how it falls', () => {
   it('from its place, with the speed that had, freely, down to the floor and no further', () => {
     const [d] = lone(), { z, go } = still(0); let now = 0, start: number[] | null = null, last: number[][] = [], t0 = 0, falls = 0, checked = 0; const v = [0.6, 0.1, -0.4]
@@ -83,10 +95,20 @@ describe('how it falls', () => {
 
   it('evenly between two steps, at full speed and at a tenth of it: no picture shows a jump', () => {
     for (const slow of [1, 0.1]) {
-      const [d] = lone(), { z, go } = still(0); let now = 0, clock = 0, was: number[][] = [], most = 0, seen = 0; const dt = STEP * 0.7 * slow
-      for (let i = 0; i < 9 / dt; i++) { clock += dt; while (now < clock) { now += STEP; go(0.5 * STEP, 0, 0); if (now > 4 && now < 4 + STEP) go(-2, 0, 0); d.step([z], now, { x: z.wp[0], y: 1.5, z: 1.2 }) } d.frame(now, (clock - (now - STEP)) / STEP, EYE); const all = d.drawn; if (Math.abs(clock - 4) > 0.1 && was.length === all.length) { for (const [k, a] of all.entries()) { const far = near(a, was[k]); most = Math.max(most, far); seen++ } } was = all }
-      expect(seen).toBeGreaterThan(100); expect(most).toBeLessThan(5.2 * dt + 0.004) // no faster than what falls one and a half metres
+      const [d] = lone(), { z, go } = still(0); let now = 0, clock = 0, was: number[][] = [], before: number[][] = [], most = 0, seen = 0, left = 0; const dt = STEP * 0.7 * slow, falls = (a: number[]) => a[3] >= DROPS.near * PLACES
+      for (let i = 0; i < 9 / dt; i++) { clock += dt; while (now < clock) { now += STEP; go(0.5 * STEP, 0, 0); if (now > 4 && now < 4 + STEP) go(-2, 0, 0); d.step([z], now, { x: z.wp[0], y: 1.5, z: 1.2 }) } d.frame(now, (clock - (now - STEP)) / STEP, EYE); const all = d.drawn; 
+        // Each with itself in the two pictures before: how far it is from where it would be if it went on as it did, but for the last two millimetres, where it lies on the floor. One that has just let go is the one that hung there: there is only one place.
+        const same = (list: number[][], a: number[]) => list.find(o => o[3] === a[3]) ?? (falls(a) ? list.find(o => !falls(o)) : undefined)
+        if (clock > 0.1 && Math.abs(clock - 4) > 0.1) for (const a of all) { const b = same(was, a), c = b && same(before, b); if (falls(a)) { expect(b, 'one that falls hung before').toBeDefined(); if (!falls(b!)) left++ } if (b && c && a[1] > 0.0021) { most = Math.max(most, Math.hypot(...[0, 1, 2].map(k => a[k] - 2 * b[k] + c[k]))); seen++ } } before = was; was = all
+      }
+      expect(seen).toBeGreaterThan(100); expect(left).toBeGreaterThan(1); expect(most).toBeLessThan(DROPS.g * dt * dt + 0.0005) // what falling adds, and half a millimetre for the moment it lets go: a sixth of a drop
     }
+  })
+
+  it('grows with the time of the picture: at the start of a step it is as large as at the end of the one before', () => {
+    const [d] = lone(), { z } = still(0), e = d.mesh.instanceMatrix.array, size = () => { const k = d.drawn.findIndex(a => a[3] < DROPS.near * PLACES); return k < 0 ? 0 : Math.hypot(e[k * 16], e[k * 16 + 1], e[k * 16 + 2]) }; let now = 0, seen = 0, grew = 0
+    for (let i = 0; i < 900; i++) { const was = size(), hung = d.drawn.some(a => a[3] < DROPS.near * PLACES); now += STEP; d.step([z], now, EYE); d.frame(now, 0, EYE); const at = size(); if (hung && at) { expect(Math.abs(at - was)).toBeLessThan(1e-8); seen++ } d.frame(now, 0.5, EYE); const half = size(); d.frame(now, 1, EYE); const end = size(); if (at && end > at) { expect(half).toBeGreaterThan(at); expect(half).toBeLessThanOrEqual(end); if (half < end) grew++ } }
+    expect(seen).toBeGreaterThan(200); expect(grew).toBeGreaterThan(200)
   })
 
   it('is stretched along its way by what it does in a part of a picture, and round when time stands still', () => {
@@ -109,6 +131,23 @@ describe('how it is drawn', () => {
   })
 })
 
+describe('in the game', () => {
+  it.each([[false, 1], [true, 0]])('no drops of bodies that are not there (a table of clips that holds none: %s), and none on low, even while the game stands still', async (cut, meshes) => {
+    const s = stage({ boards: 0 }), scene = new THREE.Scene(), bodies = new THREE.Group(), lods = (text('rig.json') as { lods: number }).lods, eye = new THREE.PerspectiveCamera(), never = () => Promise.reject(new Error('not here')), warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    shapes.forEach((g, b) => { for (let l = 0; l < lods; l++) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.name = `body${b}_${l}`; bodies.add(m) } })
+    const bin = readFileSync(new URL('clips.bin', dir)), whole = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength), assets = { json: async (p: string) => cut && p.endsWith('clips.json') ? {} : text(p.slice(8)), binary: async (p: string) => p.endsWith('.bin') ? whole : never(), gltf: async (p: string) => p.endsWith('bodies.glb') ? { scene: bodies } : never(), optional: async () => null }
+    const ctx = Object.assign(s.ctx, { assets, scene, camera: eye, quality: 'high', settings: { gore: true }, renderer: { capabilities: { getMaxAnisotropy: () => 1 } } }); Object.assign(ctx.world, { light() {} })
+    try {
+      const z = createZombies(ctx as unknown as Ctx); await z.init!(); expect(warn.mock.calls.some(c => String(c[0]).includes('without their files'))).toBe(cut)
+      let n = 0; scene.traverse(o => { if (o.name === 'drowned-drops') n++ }); expect(n).toBe(meshes); const step = vi.spyOn(Drops.prototype, 'step'), frame = vi.spyOn(Drops.prototype, 'frame')
+      z.spawn(s.world.windows[0], { health: 100, gait: 'walk', damage: 1 }); for (let i = 0; i < 30; i++) { ctx.now += STEP; z.step!(STEP) } expect(step.mock.calls.length).toBe(cut ? 0 : 30); step.mockRestore(); frame.mockRestore()
+      if (cut) return; let some = 0; const mesh = scene.getObjectByName('drowned-drops') as THREE.InstancedMesh, shown = () => mesh.visible && mesh.instanceMatrix.array[13] > -40 ? mesh.count : 0
+      for (let i = 0; i < 2400 && !some; i++) { ctx.now += STEP; z.step!(STEP); const p = z.list[0].position; eye.position.set(p.x, p.y + 1.5, p.z + 1); z.frame!(STEP, 1); some = shown() } expect(some).toBeGreaterThan(0)
+      Object.assign(ctx, { quality: 'low' }); ctx.bus.emit('quality', { quality: 'low' }); z.frame!(STEP, 1); expect(shown()).toBe(0); expect(mesh.visible, 'nor a point for the shader').toBe(false)
+    } finally { warn.mockRestore() }
+  })
+})
+
 describe('what it costs', () => {
   it('nothing of it reaches the run: the same dice, the same steps, with drops and without', () => {
     const go = (wet: boolean) => { const s = stage({ seed: 11, walk: true }), d = make(); for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id); s.run(12, () => { if (wet) { d.step(s.sim.all, s.ctx.now, s.player.eye(new THREE.Vector3())); d.frame(s.ctx.now, 0.5, EYE) } }); return { log: s.log.length, at: s.sim.all.map(z => [...z.wp, ...z.wq, z.mode]), next: s.ctx.random() } }
@@ -126,7 +165,10 @@ describe('what it costs', () => {
   })
 
   it('its shader goes to the graphics card with the first pictures, as a point that nobody sees, and then nothing is drawn until there is a drop', () => {
-    const d = new Drops(rig.bodies, places), e = d.mesh.instanceMatrix.array; for (let round = 0; round < 2; round++) { let drawn = 0; for (let i = 0; i < 60; i++) { d.frame(i * STEP, 1, EYE); if (d.mesh.visible) { drawn++; expect(d.mesh.count).toBe(1); for (let k = 0; k < 12; k++) expect(Math.abs(e[k])).toBe(0) } } expect(drawn).toBe(30); d.warm() }
+    const d = new Drops(rig.bodies, places), e = d.mesh.instanceMatrix.array; for (let round = 0; round < 2; round++) { let drawn = 0; for (let i = 0; i < 60; i++) { d.frame(i * STEP, 1, EYE); if (d.mesh.visible) { drawn++; expect(d.mesh.count).toBe(1); for (let k = 0; k < 12; k++) expect(Math.abs(e[k])).toBe(0) } } expect(drawn).toBe(30); d.warm(true) }
+    // What is written goes to the graphics card, or the last drop would still hang there.
+    d.warm(true); const sent = d.mesh.instanceMatrix.version; d.frame(8, 1, EYE); expect(d.mesh.visible).toBe(true); expect(d.mesh.instanceMatrix.version).toBeGreaterThan(sent)
+    d.warm(false); d.frame(9, 1, EYE); expect(d.mesh.visible, 'not on low').toBe(false)
   })
 
   it('after a reset, and on low quality, there is none', () => {

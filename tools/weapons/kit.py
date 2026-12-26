@@ -21,6 +21,21 @@ def v(x, y, z):
 
 def clean():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    STORY.clear()
+
+
+# What has happened to the gun that is being built. Empty: nothing in particular, and its materials are the plain ones.
+STORY = {}
+
+
+def tell(**story):
+    """Comes before the first solid of a gun. In the coordinates of the game, all of them lists:
+
+    rub, oil     (from, to, radius): where hands and slings rub, where it is oiled
+    seams        (from, to): a weld
+    marks        (text, 'stamp' or 'stencil', middle, reading direction, up, height of a letter)
+    """
+    STORY.update({k: [] for k in ('rub', 'oil', 'seams', 'marks')} | story)
 
 
 # ---------------------------------------------------------------- meshes
@@ -45,6 +60,31 @@ def detail(share, *obs):
         a = ob.data.attributes.get('detail') or ob.data.attributes.new('detail', 'FLOAT', 'FACE')
         a.data.foreach_set('value', [share] * len(ob.data.polygons))
     return obs[0] if len(obs) == 1 else list(obs)
+
+
+def twins(*obs):
+    """Pieces of one shape share one place on the sheet, that of the first."""
+    twin([(ob, 0) for ob in obs], len(obs[0].data.polygons))
+    return list(obs)
+
+
+def repeats(ob, first, many, each):
+    """The same within one solid: `many` times `each` faces, from face `first`."""
+    twin([(ob, first + i * each) for i in range(many)], each)
+    return ob
+
+
+def twin(places, many):
+    for i, (ob, first) in enumerate(places):
+        for name, x in (('twin', TWINS[0]), ('copy', None)):
+            a = ob.data.attributes.get(name) or ob.data.attributes.new(name, 'INT', 'FACE')
+            for k in range(many):
+                a.data[first + k].value = int(i > 0) if x is None else x + k
+    TWINS[0] += many
+
+
+# The next free number for a face that has twins. 0 stands for none.
+TWINS = [1]
 
 
 def bevel(bm, width, segments=2, angle=30.0):
@@ -392,7 +432,7 @@ MATS = {}
 
 def material(name):
     if name not in MATS or MATS[name].name not in bpy.data.materials:
-        MATS[name] = PAINTS[name](name)
+        MATS[name] = (OLD.get(name, PAINTS[name]) if STORY else PAINTS[name])(name)
     return MATS[name]
 
 
@@ -480,6 +520,70 @@ class Nodes:
         n = self.noise(scale, 2.0, 0.5, self.stretch(*along, turn))
         return self.sub(1.0, self.fit(self.math('ABSOLUTE', self.sub(n, 0.5)), 0.0, width))
 
+    # -- for a gun with a story
+    def vec(self, op, a, b=None, out=0, scale=None):
+        n = self.add('ShaderNodeVectorMath', operation=op)
+        self.put(n.inputs[0], a)
+        if b is not None:
+            self.put(n.inputs[1], b)
+        if scale is not None:
+            self.put(n.inputs['Scale'], scale)
+        return n.outputs[out]
+
+    def line(self, a, b):
+        """How far away the line from a to b is, and how far along it, in metres."""
+        a, b = v(*a), v(*b)
+        long = max((b - a).length, 1e-6)
+        way = (b - a) / long
+        if not hasattr(self, 'pos'):
+            self.pos = self.add('ShaderNodeNewGeometry').outputs['Position']
+        off = self.vec('SUBTRACT', self.pos, tuple(a))
+        along = self.math('MINIMUM', self.top(self.vec('DOT_PRODUCT', off, tuple(way), 1), 0.0), long)
+        return self.vec('LENGTH', self.vec('SUBTRACT', off, self.vec('SCALE', tuple(way), scale=along)), out=1), along
+
+    def near(self, what, ragged):
+        """1 along the lines of the story, with a ragged rim."""
+        f = 0.0
+        for a, b, r in STORY[what]:
+            one = self.fit(self.sum(self.line(a, b)[0], self.mul(self.sub(ragged, 0.5), r * 1.3)), r * 1.15, r * 0.45)
+            f = self.top(f, one) if f else one
+        return f
+
+    def welds(self):
+        """Its height, and the burnt metal around it."""
+        up, burnt = 0.0, 0.0
+        for a, b in STORY['seams']:
+            d, along = self.line(a, b)
+            # Laid on in drops, each a little over the one before.
+            drop = self.math('ABSOLUTE', self.math('SINE', self.sum(self.mul(along, math.pi / 0.0034), self.mul(d, 420.0))))
+            bead = self.mul(self.math('SQRT', self.top(self.sub(1.0, self.mul(d, 1 / 0.0026)), 0.0)), self.sum(0.62, self.mul(drop, 0.38)))
+            up, burnt = self.top(up, bead), self.top(burnt, self.fit(d, 0.011, 0.002))
+        return up, burnt
+
+    def marks(self, kind):
+        f = 0.0
+        for text, how, at, along, up, high in STORY['marks']:
+            if how != kind:
+                continue
+            img, wide = lettering(text, how == 'stencil')
+            along, up = v(*along).normalized(), v(*up).normalized()
+            self.line((0, 0, 0), (0, 0, 1))
+            off = self.vec('SUBTRACT', self.pos, tuple(v(*at)))
+            uv = self.add('ShaderNodeCombineXYZ')
+            for i, (way, size) in enumerate(((along, high * wide), (up, high * 8 / 6))):
+                self.put(uv.inputs[i], self.sum(self.vec('DOT_PRODUCT', off, tuple(way / size), 1), 0.5))
+            n = self.add('ShaderNodeTexImage', image=img, extension='CLIP', interpolation='Linear')
+            self.put(n.inputs[0], uv.outputs[0])
+            g = self.add('ShaderNodeNewGeometry')
+            faces = self.fit(self.vec('DOT_PRODUCT', g.outputs['Normal'], tuple(along.cross(up)), 1), 0.35, 0.6)
+            here = self.fit(self.math('ABSOLUTE', self.vec('DOT_PRODUCT', off, tuple(along.cross(up)), 1)), 0.012, 0.009)
+            one = self.mul(self.mul(n.outputs['Color'], faces), here)
+            f = self.top(f, one) if f else one
+        return f
+
+    def upward(self):
+        return self.vec('DOT_PRODUCT', self.add('ShaderNodeNewGeometry').outputs['Normal'], (0, 0, 1), 1)
+
     def done(self, color, rough, metal, height=None, deep=0.0004, rounded=0.0011):
         # Two more outputs for the bake: the colour, and occlusion, roughness and metalness packed the way glTF wants them.
         shut = self.sub(1.0, self.mul(self.hollow(0.03), 0.85))
@@ -511,6 +615,43 @@ class Nodes:
         self.t.links.new(b.outputs[0], self.add('ShaderNodeOutputMaterial', name='out').inputs[0])
         self.add('ShaderNodeTexImage', name='target')
         return self.mat
+
+
+# Letters from strokes, in a field 4 wide and 6 high: no font, and nobody's hand but ours.
+LETTERS = {
+    '0': '01 10 30 41 45 36 16 05 01', '1': '04 26 20/10 30', '2': '05 16 36 45 44 00 40', '3': '05 16 36 45 44 33 13/33 42 41 30 10 01', '4': '30 36 02 42', '5': '46 06 03 33 42 41 30 10 01', '6': '45 36 16 05 01 10 30 41 42 33 03',
+    '7': '06 46 10', '8': '13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33', '9': '01 10 30 41 45 36 16 05 04 13 43', 'A': '00 04 26 44 40/02 42', 'B': '00 06 36 45 44 33 03/33 42 41 30 00', 'C': '45 36 16 05 01 10 30 41', 'D': '00 06 26 44 42 20 00',
+    'E': '46 06 00 40/03 33', 'F': '46 06 00/03 33', 'G': '45 36 16 05 01 10 30 41 43 23', 'H': '00 06/40 46/03 43', 'I': '20 26', 'K': '00 06/46 03 40', 'L': '06 00 40', 'M': '00 06 23 46 40', 'N': '00 06 40 46', 'O': '01 10 30 41 45 36 16 05 01',
+    'P': '00 06 36 45 44 33 03', 'R': '00 06 36 45 44 33 03/23 40', 'S': '45 36 16 05 04 13 33 42 41 30 10 01', 'T': '06 46/26 20', 'U': '06 01 10 30 41 46', 'V': '06 20 46', 'W': '06 10 24 30 46', 'X': '00 46/06 40', 'Y': '06 23 46/23 20', '-': '13 33', '.': '20 20', ' ': '',
+}
+
+
+def lettering(text, stencil, dots=20):
+    """A picture of a line of text, and how wide it is for a letter one high. A stencil has bridges."""
+    many = len(text)
+    w, h = (many * 6 + 1) * dots, 8 * dots
+    y, x = (np.mgrid[0:h, 0:w] + 0.5) / dots - 1
+    ink = np.zeros((h, w))
+    for i, c in enumerate(text):
+        near = np.full((h, w), 9.0)
+        for stroke in LETTERS[c].split('/') if LETTERS[c] else []:
+            p = [(int(q[0]) + i * 6 + 0.5, int(q[1])) for q in stroke.split()]
+            for (ax, ay), (bx, by) in zip(p, p[1:]):
+                dx, dy = bx - ax, by - ay
+                t = np.clip(((x - ax) * dx + (y - ay) * dy) / max(dx * dx + dy * dy, 1e-9), 0, 1)
+                near = np.minimum(near, np.hypot(x - ax - t * dx, y - ay - t * dy))
+        one = np.clip(((0.52 if stencil else 0.42) - near) * 6 + 0.5, 0, 1)
+        if stencil and c in '0689ABDOPR4':
+            one *= np.clip((np.abs(x - i * 6 - 2.5) - 0.28) * 8 + 0.5, 0, 1)
+        ink = np.maximum(ink, one)
+    img = bpy.data.images.new(text, w, h, alpha=False, float_buffer=False)
+    img.colorspace_settings.name = 'Non-Color'
+    px = np.ones((h, w, 4), np.float32)
+    px[..., :3] = ink[..., None]
+    img.pixels.foreach_set(px.ravel())
+    img.update()
+    img.pack()
+    return img, w / dots / 6
 
 
 def steel(name, base=(0.066, 0.072, 0.077), bright=(0.42, 0.42, 0.40), rust=0.45, rough=0.36):
@@ -614,6 +755,130 @@ def pad(name):
     color = n.mix(cloud, (0.012, 0.012, 0.012), (0.04, 0.038, 0.035))
     return n.done(n.mix(n.mul(n.edge(), 0.5), color, (0.09, 0.085, 0.078)), n.sum(0.62, n.mul(cloud, 0.2)), 0.0, fine, 0.0002)
 
+
+# ---------------------------------------------------------------- the same after sixty years by the sea. Heights in millimetres
+RUST = (0.055, 0.018, 0.007), (0.20, 0.070, 0.022)
+
+
+def old_paint(name, base, bleached, primer=(0.120, 0.026, 0.012), letters=(0.42, 0.39, 0.30)):
+    """Paint, primer and steel. It goes where hands are, rust creeps in from there, and what nobody touches turns dull and salty."""
+    n = Nodes(name)
+    big, cloud, small, fine = n.noise(9, 3, 0.5), n.noise(32, 6, 0.65), n.noise(110, 6, 0.7), n.noise(420, 3, 0.6)
+    rub, oil = n.near('rub', cloud), n.near('oil', cloud)
+    bead, burnt = n.welds()
+    stamp, stencil = n.marks('stamp'), n.marks('stencil')
+    corner = n.hollow(0.014)
+    # How little holds the paint: edges, hands, and spots where it came off by itself.
+    loose = n.sum(n.mul(n.edge(0.0034, 0.01, 0.16), 0.62), n.sum(n.mul(n.sub(small, 0.5), 2.2), n.mul(n.sub(cloud, 0.5), 1.25)))
+    loose = n.sum(loose, n.sum(n.mul(rub, 0.46), n.mul(bead, 0.12)))
+    nicks = n.mul(n.scratches(19, (1, 1, 7), 0.010), n.fit(cloud, 0.47, 0.6))
+    bare = n.math('MAXIMUM', n.fit(loose, 0.54, 0.60), n.mul(nicks, 0.9), clamp=True)
+    under = n.math('MAXIMUM', n.fit(loose, 0.40, 0.45), bare, clamp=True)
+    # Rust sits in corners and around the bare spots, and water has drawn it downwards.
+    runs = n.fit(n.noise(52, 4, 0.6, n.stretch(1, 0.09, 1)), 0.50, 0.70)
+    halo = n.mul(n.fit(loose, 0.16, 0.42), n.sum(0.35, n.mul(runs, 0.75)))
+    rust = n.math('MAXIMUM', n.fit(n.sum(n.mul(corner, 0.75), n.mul(small, 0.8)), 0.62, 0.92), n.mul(halo, n.fit(cloud, 0.40, 0.62)), clamp=True)
+    rust = n.mul(rust, n.sub(1.0, n.mul(n.math('MAXIMUM', rub, oil), 0.9)))
+    pits = n.mul(n.fit(small, 0.50, 0.66), n.sub(1.0, n.mul(rub, 0.85)))
+    salt = n.mul(n.mul(n.fit(n.sum(n.mul(big, 0.7), n.mul(small, 0.45)), 0.54, 0.74), n.fit(fine, 0.30, 0.62)), n.sub(1.0, n.math('MAXIMUM', rub, oil)))
+    color = n.mix(n.fit(n.sum(big, n.mul(n.upward(), 0.10)), 0.36, 0.68), base, bleached)
+    color = n.mix(n.mul(n.fit(cloud, 0.35, 0.70), 0.70), color, tuple(c * 0.45 for c in base))
+    color = n.mix(n.mul(stencil, n.fit(n.sum(small, n.mul(rub, -0.3)), 0.34, 0.48)), color, letters)
+    color = n.mix(n.mul(runs, 0.40), color, tuple(c * 0.35 for c in base))
+    color = n.mix(n.mul(salt, 0.24), color, (0.24, 0.25, 0.22))
+    color = n.mix(n.math('MAXIMUM', n.fit(n.sum(corner, n.mul(n.sub(small, 0.5), 0.5)), 0.14, 0.62), n.mul(stamp, 0.85)), color, (0.012, 0.010, 0.008))
+    color = n.mix(n.mul(burnt, 0.45), color, (0.03, 0.022, 0.018))
+    color = n.mix(under, color, n.mix(fine, primer, tuple(c * 0.55 for c in primer)))
+    metal = n.mix(rub, n.mix(cloud, (0.10, 0.097, 0.092), (0.21, 0.205, 0.195)), (0.36, 0.352, 0.335))
+    color = n.mix(bare, color, n.mix(n.mul(pits, 0.8), metal, n.mix(fine, *RUST)))
+    color = n.mix(n.mul(rust, 0.85), color, n.mix(small, *RUST))
+    color = n.mix(n.mul(oil, 0.72), color, (0.014, 0.011, 0.008))
+    shiny = n.mul(bare, n.sub(1.0, n.math('MAXIMUM', n.mul(pits, 0.8), rust)))
+    r = n.sum(n.fit(big, 0.35, 0.65, 0.46, 0.66), n.mul(n.sub(small, 0.5), 0.35))
+    r = n.sum(n.sum(r, n.mul(salt, 0.22)), n.mul(rust, 0.25))
+    r = n.sum(n.mul(r, n.sub(1.0, n.mul(rub, 0.42))), 0.0)
+    r = n.sum(n.mul(r, n.sub(1.0, shiny)), n.mul(shiny, n.fit(rub, 0.0, 1.0, 0.36, 0.22)))
+    r = n.sum(n.mul(r, n.sub(1.0, n.mul(oil, 0.9))), n.mul(oil, 0.17))
+    high = n.sum(n.sum(n.mul(under, -0.10), n.mul(bare, -0.16)), n.sum(n.mul(rust, n.mul(n.sub(fine, 0.4), 0.30)), n.mul(cloud, 0.12)))
+    high = n.sum(high, n.sum(n.mul(bead, 1.3), n.mul(stamp, -0.45)))
+    return n.done(color, n.math('MINIMUM', n.top(r, 0.14), 0.95), shiny, high, 0.001)
+
+
+def old_steel(name, base=(0.052, 0.056, 0.060), grey=(0.150, 0.148, 0.140), bright=(0.42, 0.41, 0.39), rough=0.42, rusty=1.0):
+    """Blued once. Grey where the blue is gone, bright where it is used, brown in the corners."""
+    n = Nodes(name)
+    big, cloud, small, fine = n.noise(12, 3, 0.5), n.noise(38, 6, 0.65), n.noise(120, 6, 0.7), n.noise(420, 3, 0.6)
+    rub, oil, stamp = n.near('rub', cloud), n.near('oil', cloud), n.marks('stamp')
+    corner = n.hollow(0.012)
+    wear = n.sum(n.mul(n.edge(0.0026, 0.02, 0.2), 0.75), n.sum(n.mul(rub, 0.40), n.mul(n.sub(cloud, 0.5), 1.2)))
+    gone, shiny = n.fit(n.sum(wear, n.mul(n.sub(big, 0.5), 0.9)), 0.10, 0.52), n.fit(wear, 0.42, 0.80)
+    hairs = n.mul(n.scratches(24, (1, 1, 8), 0.016), n.fit(cloud, 0.45, 0.62))
+    shiny = n.math('MAXIMUM', shiny, n.mul(hairs, 0.55), clamp=True)
+    rust = n.fit(n.sum(n.sum(n.mul(corner, 0.42), n.mul(small, 0.95)), n.mul(n.sub(cloud, 0.5), 0.5)), 0.70 - 0.08 * rusty, 0.86 - 0.08 * rusty)
+    rust = n.mul(rust, n.sub(1.0, n.mul(n.math('MAXIMUM', rub, oil), 0.92)))
+    color = n.mix(gone, n.mix(small, base, tuple(c * 1.5 for c in base)), grey)
+    color = n.mix(shiny, color, bright)
+    color = n.mix(n.math('MAXIMUM', n.fit(corner, 0.35, 0.95), stamp), color, (0.012, 0.010, 0.009))
+    color = n.mix(n.mul(rust, 0.9), color, n.mix(fine, *RUST))
+    color = n.mix(n.mul(oil, 0.55), color, (0.022, 0.019, 0.015))
+    r = n.sum(n.sum(n.fit(big, 0.35, 0.65, rough - 0.08, rough + 0.14), n.mul(n.sub(small, 0.5), 0.30)), n.mul(gone, 0.08))
+    r = n.sum(n.sum(n.mul(r, n.sub(1.0, n.mul(rub, 0.40))), n.mul(shiny, -0.06)), n.mul(rust, 0.42))
+    r = n.sum(n.mul(r, n.sub(1.0, n.mul(oil, 0.8))), n.mul(oil, 0.15))
+    high = n.sum(n.sum(n.mul(rust, n.sum(-0.10, n.mul(fine, 0.12))), n.mul(hairs, -0.05)), n.sum(n.mul(cloud, 0.10), n.mul(stamp, -0.40)))
+    return n.done(color, n.math('MINIMUM', n.top(r, 0.13), 0.95), n.sub(1.0, n.mul(rust, 0.9)), high, 0.001)
+
+
+def old_wood(name, dark=(0.030, 0.013, 0.006), light=(0.150, 0.066, 0.028)):
+    """Dark and smooth from hands where it is held. Grey, open and dented where it is not."""
+    n = Nodes(name)
+    where = n.stretch(1, 1, 0.09)
+    big, ring = n.noise(26, 4, 0.55, where, 1.6), n.noise(140, 5, 0.6, where, 0.4)
+    pores = n.fit(n.noise(420, 2, 0.5, n.stretch(1, 1, 0.045)), 0.54, 0.70)
+    cloud, small = n.noise(22, 5, 0.6), n.noise(90, 5, 0.65)
+    rub, oil = n.near('rub', cloud), n.near('oil', cloud)
+    edge = n.fit(n.sum(n.edge(0.004), n.mul(n.sub(cloud, 0.5), 1.3)), 0.45, 0.95)
+    dry = n.mul(n.fit(n.noise(13, 4, 0.55), 0.42, 0.62), n.sub(1.0, rub))
+    dents = n.fit(n.noise(56, 3, 0.5), 0.60, 0.72)
+    split = n.mul(n.fit(n.math('ABSOLUTE', n.sub(n.noise(30, 3, 0.5, n.stretch(1, 1, 0.05)), 0.5)), 0.010, 0.0), n.fit(cloud, 0.48, 0.60))
+    color = n.mix(n.fit(n.sum(n.mul(big, 0.65), n.mul(ring, 0.4)), 0.36, 0.68), dark, light)
+    color = n.mix(n.mul(dry, 0.55), color, n.mix(ring, (0.085, 0.070, 0.055), (0.200, 0.170, 0.130)))
+    color = n.mix(n.mul(rub, 0.60), color, (0.030, 0.013, 0.007))
+    color = n.mix(n.mul(edge, 0.45), color, (0.25, 0.145, 0.080))
+    color = n.mix(n.math('MAXIMUM', n.mul(pores, 0.6), split), color, (0.008, 0.005, 0.003))
+    color = n.mix(n.math('MAXIMUM', n.fit(n.hollow(0.014), 0.25, 0.9), n.mul(oil, 0.7)), color, (0.008, 0.005, 0.004))
+    r = n.sum(n.sum(0.56, n.mul(pores, 0.2)), n.sum(n.mul(dry, 0.24), n.mul(n.sub(small, 0.5), 0.25)))
+    r = n.sum(n.mul(r, n.sub(1.0, n.mul(rub, 0.48))), n.mul(split, 0.3))
+    high = n.sum(n.sum(n.mul(pores, -0.14), n.mul(ring, n.sum(0.08, n.mul(dry, 0.22)))), n.sum(n.mul(dents, -0.32), n.mul(split, -0.5)))
+    return n.done(color, n.math('MINIMUM', n.top(r, 0.2), 0.95), 0.0, high, 0.001, 0.0016)
+
+
+def old_brass(name):
+    """Brown and green, and yellow where a sleeve goes over it."""
+    n = Nodes(name)
+    cloud, small, fine = n.noise(40, 6, 0.65), n.noise(110, 6, 0.7), n.noise(350, 3, 0.6)
+    rub, stamp, corner = n.near('rub', cloud), n.marks('stamp'), n.hollow(0.010)
+    shine = n.fit(n.sum(n.mul(n.edge(0.003), 0.8), n.sum(n.mul(rub, 0.5), n.mul(n.sub(cloud, 0.5), 2.0))), 0.10, 0.62)
+    green = n.mul(n.fit(n.sum(n.mul(corner, 0.55), n.mul(small, 0.9)), 0.62, 0.84), n.sub(1.0, n.mul(rub, 0.9)))
+    hairs = n.mul(n.scratches(30, (1, 1, 6), 0.02), n.fit(cloud, 0.42, 0.6))
+    shine = n.math('MAXIMUM', shine, n.mul(hairs, 0.5), clamp=True)
+    color = n.mix(shine, n.mix(small, (0.060, 0.030, 0.010), (0.190, 0.100, 0.032)), (0.58, 0.37, 0.13))
+    color = n.mix(n.mul(green, 0.8), color, n.mix(fine, (0.030, 0.052, 0.040), (0.085, 0.130, 0.100)))
+    color = n.mix(n.math('MAXIMUM', n.fit(corner, 0.4, 1.0), n.mul(stamp, 0.9)), color, (0.012, 0.009, 0.006))
+    r = n.sum(n.sum(0.46, n.mul(shine, -0.20)), n.sum(n.mul(green, 0.35), n.mul(n.sub(small, 0.5), 0.25)))
+    return n.done(color, n.math('MINIMUM', n.top(r, 0.16), 0.92), n.sub(1.0, n.mul(green, 0.85)), n.sum(n.mul(green, n.mul(fine, 0.12)), n.sum(n.mul(cloud, 0.06), n.mul(stamp, -0.35))), 0.001)
+
+
+OLD = {
+    'steel': old_steel,
+    'dark': lambda n: old_steel(n, (0.026, 0.028, 0.030), (0.085, 0.084, 0.080), (0.26, 0.255, 0.24), 0.48, 0.6),
+    'bright': lambda n: old_steel(n, (0.15, 0.15, 0.145), (0.24, 0.235, 0.225), (0.46, 0.45, 0.43), 0.36, 1.2),
+    'green': lambda n: old_paint(n, (0.036, 0.052, 0.026), (0.082, 0.098, 0.056)),
+    'red': lambda n: old_paint(n, (0.150, 0.010, 0.007), (0.225, 0.040, 0.026), (0.105, 0.098, 0.088)),
+    'wood': old_wood,
+    'brass': old_brass,
+    # Paper behind glass, yellow and foxed.
+    'dial': lambda n: old_paint(n, (0.40, 0.35, 0.23), (0.50, 0.45, 0.32), (0.22, 0.13, 0.06)),
+}
 
 PAINTS = {
     'steel': steel,

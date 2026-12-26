@@ -70,10 +70,12 @@ export class Drops {
   /** Those near enough, as places in the list. */
   private near = new Int32Array(DROPS.near).fill(-1); private far = new Float32Array(DROPS.near); private had = new Int32Array(DROPS.near).fill(-1)
   /** For each of the near ones: who it is, and for each place on it where it was a step ago and is now, which drop it is at, from which corner that one hangs, and how full it is. */
-  private who = new Int32Array(DROPS.near).fill(-1); private at = new Float32Array(DROPS.near * PLACES * 6); private turn = new Int32Array(DROPS.near * PLACES); private from = new Uint8Array(DROPS.near * PLACES); private full = new Float32Array(DROPS.near * PLACES); private size = new Float32Array(DROPS.near * PLACES)
+  private who = new Int32Array(DROPS.near).fill(-1); private at = new Float32Array(DROPS.near * PLACES * 6); private turn = new Int32Array(DROPS.near * PLACES); private from = new Uint8Array(DROPS.near * PLACES); private full = new Float32Array(DROPS.near * PLACES); private rate = new Float32Array(DROPS.near * PLACES); private size = new Float32Array(DROPS.near * PLACES)
   /** Those that fall: from where, how fast, since when, down to where, how large. A ring: the oldest one makes room. */
   private fell = new Float32Array(DROPS.falling * 8); private since = new Float64Array(DROPS.falling).fill(-1e9); private next = 0
   private last = 0; private fresh = FRESH
+  /** Which drop each one drawn is: the place it hangs at, or, of those that fell, PLACES times `near` and how many had fallen before it. */
+  private which = new Int32Array(DROPS.near * PLACES + DROPS.falling); private nth = new Int32Array(DROPS.falling); private falls = 0
   constructor(private bodies: readonly Body[], private places: readonly (readonly Place[])[]) {
     const g = new THREE.PlaneGeometry(2, 2), m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false })
     m.onBeforeCompile = s => {
@@ -83,8 +85,8 @@ export class Drops {
     this.mesh = new THREE.InstancedMesh(g, m, DROPS.near * PLACES + DROPS.falling)
     this.mesh.name = 'drowned-drops'; this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.receiveShadow = true; this.mesh.count = 0; this.mesh.visible = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }
-  /** Draws one of no size for a few pictures, behind the loading screen or after a change of quality, so that the shader is there when the first drop is. */
-  warm() { this.fresh = FRESH }
+  /** Draws one of no size for a few pictures, behind the loading screen or after a change of quality, so that the shader is there when the first drop is. on: not on low, where there never is one. */
+  warm(on: boolean) { this.fresh = on ? FRESH : 0 }
   clear() { this.who.fill(-1); this.since.fill(-1e9) }
   /** One step of the run, after they have moved. eye: from where one looks. */
   step(list: readonly Wet[], now: number, eye: { x: number; y: number; z: number }) {
@@ -101,6 +103,7 @@ export class Drops {
     for (let i = 0; i < DROPS.near; i++) {
       const s = near[i]; if (s < 0) { this.who[i] = -1; continue }
       const z = list[s], body = this.bodies[z.body], places = this.places[z.body], wear = worn(z.body, z.outfit), known = this.who[i] === z.id, close = part((DROPS.within - far[i]) / DROPS.fade), floor = z.position.y; this.who[i] = z.id
+      this.size.fill(0, i * PLACES + places.length, (i + 1) * PLACES) // whoever had this line before may have had more places
       for (let k = 0; k < places.length; k++) {
         const p = places[k], n = i * PLACES + k, o = n * 6, holds = p.joint < BONES ? p.joint : hold(body, p.joint)
         if (z.gone[holds] > 0 || wear.texels[p.piece * 4 + 3] < 0 && p.piece !== PIECE.rest) { this.size[n] = 0; continue } // shot off, or never there
@@ -113,12 +116,12 @@ export class Drops {
         }
         // A finger that points up lets its water run down the hand, and what lies on the floor has nowhere to let it fall.
         const j = p.joint * 3, y = this.at[o + 4], up = p.joint < BONES && p.joint !== B.jaw ? (y - z.wp[j + 1]) / Math.max(0.01, long(this.at[o + 3] - z.wp[j], y - z.wp[j + 1], this.at[o + 5] - z.wp[j + 2])) : 0
-        this.full[n] = t - turn; this.size[n] = close * part((0.6 - up) / 0.4) * part((y - floor - 0.03) / 0.05) * (DROPS.r[0] + (DROPS.r[1] - DROPS.r[0]) * own(z.id, k, turn + 2))
+        this.full[n] = t - turn; this.rate[n] = 1 / every; this.size[n] = close * part((0.6 - up) / 0.4) * part((y - floor - 0.03) / 0.05) * (DROPS.r[0] + (DROPS.r[1] - DROPS.r[0]) * own(z.id, k, turn + 2))
       }
     }
   }
   private fall(o: number, speed: number, now: number, floor: number, r: number) {
-    const f = this.next * 8, a = this.at, k = Math.min(1, DROPS.fast / Math.max(speed, 1e-6)) / STEP; this.since[this.next] = now; this.next = (this.next + 1) % DROPS.falling
+    const f = this.next * 8, a = this.at, k = Math.min(1, DROPS.fast / Math.max(speed, 1e-6)) / STEP; this.since[this.next] = now; this.nth[this.next] = this.falls++; this.next = (this.next + 1) % DROPS.falling
     this.fell[f] = a[o + 3]; this.fell[f + 1] = a[o + 4] - r; this.fell[f + 2] = a[o + 5]; for (let c = 0; c < 3; c++) this.fell[f + 3 + c] = (a[o + 3 + c] - a[o + c]) * k; this.fell[f + 6] = floor; this.fell[f + 7] = r
   }
   /** now: the time of the run at the last step. alpha: how far the picture is between the step before and that one. eye: from where one looks. */
@@ -127,20 +130,20 @@ export class Drops {
     const t = now - (1 - alpha) * STEP, open = Math.min(DROPS.most, Math.max(0, t - this.last) * DROPS.blur), e = this.mesh.instanceMatrix.array as Float32Array; this.last = t; let n = 0
     for (let i = 0; i < DROPS.near; i++) { if (this.who[i] < 0) continue
       for (let k = i * PLACES, end = k + PLACES; k < end; k++) {
-        const fill = this.full[k], r = this.size[k] * Math.cbrt(part((fill - 0.45) / 0.5)); if (r < 0.0006) continue
-        const o = k * 6, a = this.at, long_ = 1 + 0.35 * fill * fill; put(e, n++, a[o] + (a[o + 3] - a[o]) * alpha, a[o + 1] + (a[o + 4] - a[o + 1]) * alpha - r * long_ * 0.8, a[o + 2] + (a[o + 5] - a[o + 2]) * alpha, 0, 1, 0, r, r * long_)
+        const fill = Math.max(0, this.full[k] - (1 - alpha) * STEP * this.rate[k]), r = this.size[k] * Math.cbrt(part((fill - 0.45) / 0.5)); if (r < 0.0006) continue
+        const o = k * 6, a = this.at, long_ = 1 + 0.35 * fill * fill; this.which[n] = k; put(e, n++, a[o] + (a[o + 3] - a[o]) * alpha, a[o + 1] + (a[o + 4] - a[o + 1]) * alpha - r * long_ * 0.8, a[o + 2] + (a[o + 5] - a[o + 2]) * alpha, 0, 1, 0, r, r * long_)
       }
     }
     for (let i = 0; i < DROPS.falling; i++) {
       const u = t - this.since[i]; if (u > 3 || u < -STEP) continue // below 0: between the step before and the one in which it let go, it still went along with its place
       const f = i * 8, d = this.fell, down = DROPS.g * Math.max(0, u), vy = d[f + 4] - down, y = d[f + 1] + d[f + 4] * u - 0.5 * down * u, r = d[f + 7]; if (y < d[f + 6]) continue
-      const v = long(d[f + 3], vy, d[f + 5]) || 1, half = r + v * open * 0.5, thin = r * Math.cbrt(r / half); put(e, n++, d[f] + d[f + 3] * u, Math.max(d[f + 6] + 0.002, y), d[f + 2] + d[f + 5] * u, d[f + 3] / v, vy / v, d[f + 5] / v, thin, half)
+      const v = long(d[f + 3], vy, d[f + 5]) || 1, half = r + v * open * 0.5, thin = r * Math.cbrt(r / half); this.which[n] = DROPS.near * PLACES + this.nth[i]; put(e, n++, d[f] + d[f + 3] * u, Math.max(d[f + 6] + 0.002, y), d[f + 2] + d[f + 5] * u, d[f + 3] / v, vy / v, d[f + 5] / v, thin, half)
     }
     this.mesh.count = n; if (!n && this.fresh > 0) { this.fresh--; put(e, 0, 0, -50, 0, 0, 1, 0, 0, 0); this.mesh.count = 1 }
-    this.mesh.visible = this.mesh.count > 0; if (n) this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.visible = this.mesh.count > 0; if (this.mesh.visible) this.mesh.instanceMatrix.needsUpdate = true // the point too, or the graphics card still has the last drop in its place
   }
-  /** Where all of them are now that are drawn: for tests. */
-  get drawn() { const e = this.mesh.instanceMatrix.array, out: number[][] = []; if (this.mesh.visible) for (let i = 0; i < this.mesh.count; i++) out.push([e[i * 16 + 12], e[i * 16 + 13], e[i * 16 + 14]]); return out }
+  /** Where all of them are now that are drawn, and which: for tests. */
+  get drawn() { const e = this.mesh.instanceMatrix.array, out: number[][] = []; if (this.mesh.visible) for (let i = 0; i < this.mesh.count; i++) out.push([e[i * 16 + 12], e[i * 16 + 13], e[i * 16 + 14], this.which[i]]); return out }
 }
 /** The bone that holds a swing. */
 function hold(body: Body, joint: number) { let j = joint; while (j >= BONES) j = body.swings[j - BONES].on; return j }

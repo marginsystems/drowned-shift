@@ -20,15 +20,15 @@ export function createZombies(ctx: Ctx): Zombies {
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([ctx.assets.json<RigFile>('zombies/rig.json'), ctx.assets.json<ClipFile>('zombies/clips.json'), ctx.assets.binary('zombies/clips.bin'), ctx.assets.gltf('zombies/bodies.glb')])
         const rig = readRig(rigFile), bodies = bodiesFrom(scene, rig.bodies.length, rigFile.lods); view = new View(rig, bodies, SLOTS); whole = rig.bodies.length
-        drops = new Drops(rig.bodies, rig.bodies.map((b, i) => placesOf(b, bodies[i][0].geometry))); view.group.add(drops.mesh)
+        drops = new Drops(rig.bodies, rig.bodies.map((b, i) => placesOf(b, bodies[i][0].geometry))); drops.warm(ctx.quality !== 'low'); view.group.add(drops.mesh)
         // The captured set, where there is one: its own clips for the parts it plays, and the free ones for the rest.
         const more = await ctx.assets.optional(() => Promise.all([ctx.assets.json<ClipFile>('local/zombies/clips.json'), ctx.assets.binary('local/zombies/clips.bin')]), 'zombies/clips.json')
         const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
-      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); view = new View(readRig(plainRig), plainBody(), SLOTS); whole = 0 }
+      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); drops = null; view = new View(readRig(plainRig), plainBody(), SLOTS); whole = 0 }
       const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
-      view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); drops?.warm(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
+      view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); drops?.warm(ctx.quality !== 'low'); drops?.clear(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
       void sheet.then(t => { seen.sheet.value.dispose(); seen.sheet.value = t; fine = true }, e => console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e))
       if (whole) void close.then(({ scene }) => { const list = closeFrom(scene, whole); sharp(list.map(c => c.material)); ctx.world.light(seen.refine(list)) }).catch(e => console.warn('The drowned go without their close version:', e instanceof Error ? e.message : e))

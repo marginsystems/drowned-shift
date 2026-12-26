@@ -42,6 +42,7 @@ export function stutter(t: number, seed: number) {
 /** Before a run, while the opening shot plays and ctx.now is still under 0, nobody takes a step. One stroke of lightning then shows the cannery over the water,
  *  this many seconds before the run: in the first way of the camera, and over before it is at the windows. `node tools/flashes.mjs --only opening` measures it. */
 export const FIRST_STROKE = -4.4
+const STROKE: Record<string, never> = {}
 
 /** What an old night leaves of the light of a lamp, by red, green and blue: a filament that gets too little current is weak and red. */
 const TIRED = [0.15, 0.45, 0.72] as const
@@ -77,13 +78,17 @@ export function createLamps(ctx: Ctx, power: THREE.Vector3[], _shared: Shared, a
   let turn = 0
   const flick = new Float32Array(ZONES.length), fire = ZONES.findIndex(z => z.id === 'boiler')
 
+  /** Tells of a stroke as soon as it is drawn, once for each stretch of nine seconds, which has one at most. The opening shot is the stretch before 0. */
+  let told = -2
+  const tell = (slot: number) => { if (self.flash > 0 && slot !== told) { told = slot; ctx.bus?.emit('lightning', STROKE) } }
+
   const self: Lamps = {
     group, flash: 0, sky: 0,
     step(_dt, tide) {
       const t = ctx.now, calm = !!ctx.settings?.fewerFlashes, since = dip < 0 ? 1e9 : t - dip
       // Lightning: twice a minute at slack water, oftener at high tide and late in the night. Not while the current fails.
       const sky = Math.floor(t / 9), strike = t - sky * 9 - 2 - dice(sky + 0.5) * 5, storm = dice(sky * 3.7 + 11) < 0.22 + tide * 0.3 + age.now * 0.18 && since - strike > 4.2
-      self.flash = storm ? lightning(strike, calm) : 0; self.sky = self.flash - CLOUDS * age.now
+      self.flash = storm ? lightning(strike, calm) : 0; self.sky = self.flash - CLOUDS * age.now; tell(sky)
       // No lamp stutters around a flash of lightning or while the current fails.
       const steady = calm || since < 4.2 || (storm && strike > -1.2 && strike < 1.8)
       ZONES.forEach((z, i) => {
@@ -98,7 +103,7 @@ export function createLamps(ctx: Ctx, power: THREE.Vector3[], _shared: Shared, a
       })
     },
     frame(dt, zone, cut = false) {
-      if (ctx.now < 0) { const calm = !!ctx.settings?.fewerFlashes; self.flash = lightning((ctx.now - FIRST_STROKE) * (calm ? 2.2 / 1.2 : 1), calm); self.sky = self.flash - CLOUDS * age.now } // the calm one is as short as the other here
+      if (ctx.now < 0) { const calm = !!ctx.settings?.fewerFlashes; self.flash = lightning((ctx.now - FIRST_STROKE) * (calm ? 2.2 / 1.2 : 1), calm); self.sky = self.flash - CLOUDS * age.now; tell(-1) } // the calm one is as short as the other here
       // One shadow map a frame, in turns. Nobody sees a shadow that is a sixtieth of a second late.
       const list = maps(); list[turn++ % list.length]!.shadow.needsUpdate = true
       if (cut) self.renew()
@@ -137,7 +142,7 @@ export function createLamps(ctx: Ctx, power: THREE.Vector3[], _shared: Shared, a
       if (cut) group.updateMatrixWorld(true) // the picture is being drawn already
     },
     renew() { for (const l of maps()) l.shadow.needsUpdate = true },
-    reset() { dip = -1; self.flash = self.sky = 0; flick.fill(1) },
+    reset() { dip = -1; told = -2; self.flash = self.sky = 0; flick.fill(1) },
   }
   flick.fill(1)
   return self
