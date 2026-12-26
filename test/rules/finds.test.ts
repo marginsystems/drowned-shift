@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { PickupId } from '../../src/contract.ts'
-import { CRANE, FIND, OVERHAUL, TIN } from '../../src/rules/table.ts'
+import { createFinds } from '../../src/rules/finds.ts'
+import { CRANE, FIND, OVERHAUL, TIDE, TIN } from '../../src/rules/table.ts'
 import { GUNS, seeded, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, hold, press, risen, shoot, standAt, state } from './kit.ts'
 
@@ -146,7 +147,7 @@ describe('what the dead still carry', () => {
     const { c, e } = await find('boards'); const { scrip } = c.rules; c.player.position.copy(e.at); c.step()
     expect([...c.rules.boards.values()].every(n => n === 6)).toBe(true); expect(c.count('board:fix')).toBe(10); expect(c.rules.scrip).toBe(scrip)
   })
-  it('is at most one a tide at first and three later, and never the same twice in a row', async () => {
+  it('is at most one a tide at first and more later, and never the same twice in a row', async () => {
     let finds = 0
     for (let seed = 0; seed < 12; seed++) {
       const c = await startCannery(seed); clearTo(c, 9, true)
@@ -162,6 +163,34 @@ describe('what the dead still carry', () => {
       }
     }
     expect(finds).toBeGreaterThan(60); expect(finds).toBeLessThan(12 * 25)
+  })
+  it('turns up more often in the long tides, so that they do not get poorer by the minute', () => {
+    expect([1, 3, 6].map(FIND.hope)).toEqual([2, 2, 2]); expect(FIND.hope(12)).toBe(4); expect(FIND.hope(40)).toBe(4)
+    for (let n = 3; n < 40; n++) { expect(FIND.hope(n + 1)).toBeGreaterThanOrEqual(FIND.hope(n)); expect(FIND.most(n)).toBeGreaterThanOrEqual(FIND.hope(n)) }
+  })
+  it('loses none when many die at once: the others come later, one after the other', async () => {
+    for (let seed = 0; seed < 8; seed++) {
+      const c = await startCannery(seed), at = c.player.position.clone(), f = createFinds(c.ctx, new Set([c.world.zoneAt(at)!]), new Map(), () => {}), before = c.count('pickup:drop')
+      // Four shares die in one step. At least three of them had something, and there are 8 s between two.
+      f.tide(12); for (let i = 0; i < TIDE.count(12); i++) f.died(-1, at)
+      expect(c.count('pickup:drop') - before).toBe(1); f.died(-1, at); expect(c.count('pickup:drop') - before).toBe(1)
+      for (let n = 2; n <= 3; n++) { f.step(FIND.apart + 0.1); f.died(-1, at); expect(c.count('pickup:drop') - before).toBe(n) }
+    }
+  })
+  it('is spread evenly: no tide goes without, and nobody has to put down half a tide for the next one', async () => {
+    const mean = [0, 0], tides = [0, 0]
+    for (let seed = 0; seed < 10; seed++) {
+      const c = await startCannery(seed); clearTo(c, 12, true)
+      let tide = 0, total = 0, dead = 0, since = 0, here = 0, special = false
+      // Two seconds of a crowd may die at once and there are 8 s between two finds, so some more than one and a half shares are allowed.
+      const share = () => TIDE.count(tide) / FIND.hope(tide), done = () => { if (tide < 3 || dead < total) return; expect(here).toBeGreaterThan(0); if (!special) { const k = tide < 7 ? 0 : tide > 8 ? 1 : -1; if (k >= 0) { mean[k]! += here; tides[k]!++ } } }
+      for (const l of c.log) {
+        if (l.name === 'tide:start') { const e = l.e as { total: number; special?: string }; done(); tide++; total = e.total; special = !!e.special; dead = since = here = 0 }
+        if (l.name === 'zombie:die') { dead++; since++; if (tide > 2 && here < FIND.most(tide)) expect(since).toBeLessThanOrEqual(1.5 * share() + 14) }
+        if (l.name === 'pickup:drop') { here++; since = 0 }
+      }
+    }
+    expect(mean[0]! / tides[0]!).toBeGreaterThan(1.4); expect(mean[1]! / tides[1]!).toBeGreaterThan(mean[0]! / tides[0]! * 1.4)
   })
 })
 

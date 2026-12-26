@@ -1,7 +1,7 @@
 // The rules of a run: tides, scrip, what can be bought, boards, start and end. Numbers only: no meshes, and it runs in node.
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
-import type { Best, Ctx, DoorId, DoorSpot, Habit, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import type { Best, Ctx, DoorId, DoorSpot, Habit, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZombieView, ZoneId } from '../contract.ts'
 import { createCombo, type Water } from './combo.ts'
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
@@ -184,18 +184,24 @@ export function createRules(ctx: Ctx): Rules {
     rules.special = next; slack = next ? SPECIAL.slack : learned.has('rest') ? LEARN.rest : TIDE.slack(rules.tide)
     ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}), ...(news ? { learned: news } : {}) })
   }
-  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. The last one may be led around for longer. */
+  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. The last one may be led around for longer.
+   *  Somebody who fell out of the world goes at once: nobody can find them. */
   function stuck(dt: number) {
+    for (const z of ctx.zombies.list) if (z.position.y < DIRECTOR.lost && director.alive.has(z.id)) { takeBack(z); break }
     if (director.pending === 0 && director.alive.size === 1) for (const z of ctx.zombies.list) if (director.alive.has(z.id) && z.position.distanceTo(roamed) > DIRECTOR.roam) { roamed.copy(z.position); movedAt = ctx.now }
     if ((quiet += dt) < DIRECTOR.stuck || (ctx.now - movedAt < DIRECTOR.stuck && quiet < DIRECTOR.patience)) return
-    quiet = 0; tidying = true
-    for (const z of [...ctx.zombies.list]) if (director.alive.has(z.id)) {
-      const point = z.position.clone().setY(z.position.y + 1)
-      ctx.zombies.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 1, 0), distance: 0 }, 1e9, { weapon: '', dir: new Vector3(0, -1, 0), push: 0, by: 'pickup' })
-    }
-    tidying = false
-    // Whoever cannot even be reached that way is not waited for any longer.
+    quiet = 0
+    for (const z of [...ctx.zombies.list]) if (director.alive.has(z.id)) takeBack(z)
+    // Whoever is not even in the list is not waited for any longer.
     for (const id of director.alive) director.died(id)
+  }
+  function takeBack(z: ZombieView) {
+    tidying = true
+    const point = z.position.clone().setY(z.position.y + 1)
+    ctx.zombies.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 1, 0), distance: 0 }, 1e9, { weapon: '', dir: new Vector3(0, -1, 0), push: 0, by: 'pickup' })
+    tidying = false
+    // And if that does not reach them, nobody waits for them either.
+    director.died(z.id)
   }
   function end() {
     if (over) return

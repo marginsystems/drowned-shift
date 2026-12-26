@@ -34,7 +34,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 - Combo: each kill within 3 s of the one before, a tenth of a second less with each, never under 1.5 s. Being hurt ends it. It pays 10 for each kill from the third on. A moment of slow motion at 5, 10 and every ten after that, for three down within 0.4 s, for a kill within 2 m with 35 health or less, and for the last of a tide. One in 12 s at most.
 - Doors 750 to 1500. Wall weapons 500 to 1800, ammo at half. Salvage crane 900. Tins 1500 to 3000.
 - Tins: **Ironbelly** (health 200), **Quick Hands** (reload and boarding 45% faster), **Sea Legs** (longer, faster sprint), **Second Wind** (get up once where you fall, then it is used up).
-- Found on the dead: **Full Crate** (all ammo), **Dead Calm** (every one of them drops), **Double Scrip** (30 s), **Fresh Boards** (every window nailed up).
+- Found on the dead: **Full Crate** (all ammo), **Dead Calm** (every one of them drops), **Double Scrip** (30 s), **Fresh Boards** (every window nailed up). About two a tide, evenly spread, and more in the long ones: four from tide 12 on.
 
 ## Feel
 
