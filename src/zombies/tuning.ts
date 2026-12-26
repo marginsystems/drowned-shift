@@ -18,7 +18,8 @@ export const RATE: [number, number] = [0.7, 1.95] // how far a clip may be slowe
 export const ATTACK = {
   // how fast the clip goes on once the blow has landed
   after: 0.95,
-  start: 1.32, reach: 1.62, stand: 1.05, high: 1.3, angle: 1.0, pause: [0.5, 1.3] as [number, number],
+  start: 1.32, early: 0.6, reach: 1.62, stand: 1.05, high: 1.3, angle: 1.0, pause: [0.5, 1.3] as [number, number],
+  // early: from how much further off a fast one begins at most: it needs that to brake, and one sees it coming.
   // No more than this many swing at once, and two blows never begin closer together than `apart`.
   atOnce: 3, apart: 0.3,
   lunge: { walk: 0.55, run: 1.5, sprint: 2.2, crawl: 0.5 } as Record<Gait, number>,
@@ -42,8 +43,13 @@ export const PLANKS = [0, 5, 1, 4, 2, 3]
 export const RISE = { under: 1.95, seconds: [2.4, 3.6] as [number, number], stare: [0.3, 1.6] as [number, number] }
 export const STUCK = { seconds: 6, moved: 0.6, seen: 9 }
 export const APART = { body: 0.62, player: 0.62, push: 1.6, most: 2 }
-/** A foot that is this far from where it belongs steps there: while it stands, on the move, and how far it may trail behind until then. */
-export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, seconds: { walk: 0.24, run: 0.15, sprint: 0.11, crawl: 0.2 } as Record<Gait, number> }
+/** A foot that is this far from where it belongs steps there: while it stands, on the move, and how far it may trail behind until then. down: so low (metres) an ankle has to be, and so slow (m/s), before the foot can stand, ankle: how low one gets at most. lead, soon: how far ahead of a body that
+ *  lunges it steps at most, and for how many seconds of its way. */
+export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, down: 0.16, slow: 2.5, ankle: 0.055, lead: 0.3, soon: 0.12, seconds: { walk: 0.24, run: 0.15, sprint: 0.11, crawl: 0.2 } as Record<Gait, number> }
+/** How they turn. can: how fast a turn gathers speed (radians a second, every second), and blow: how much faster in a blow, lag: how long the shoulders are behind the hips (seconds), back: how fast they come after them (per second), most: how far
+ *  behind at most, bank, ahead: how far it leans into a turn, for each m/s and radian a second, and ahead as its speed changes, for each m/s, lean: how far at most. foot: how far a foot that stands may be turned against the body,
+ *  step: from where on one that stands still steps round. start: how fast the pace of a clip goes up out of a stand (per second). */
+export const TURN = { can: { walk: 9, run: 26, sprint: 40, crawl: 8 } as Record<Gait, number>, blow: 2.5, lag: 0.12, back: 9, most: 0.5, bank: 0.03, ahead: 0.13, lean: 0.22, foot: 0.8, step: 0.45, start: { walk: 3.2, run: 4.4, sprint: 6.5, crawl: 4 } as Record<Gait, number> }
 /** How much of what is broken in it shows in each gait, how unevenly it goes, and how deep it sinks on the bad leg. One that crawls has no posture left to break, but its arms pull it along in heaves: uneven too. */
 export const BROKEN: Record<Gait, { shows: number; lurch: number; limp: number }> = { walk: { shows: 1, lurch: 0.38, limp: 0.065 }, run: { shows: 0.8, lurch: 0.16, limp: 0.045 }, sprint: { shows: 0.55, lurch: 0.08, limp: 0.02 }, crawl: { shows: 0, lurch: 0.3, limp: 0 } }
 /** They come abreast, not in a row: how far to the side one goes at most, and how much of the way ahead. */
@@ -55,9 +61,9 @@ export const FACE = { from: 5, full: 2.6, up: 1.5, down: 0.4, side: 0.9, quick: 
  *  the joint of the head, side and updown: how far they turn in it, dart: how fast. */
 export const WATCH = { from: 17, much: 0.3, hard: 0.8, lag: 2.4, jerk: 15, every: 4.6, forgets: 0.24, lost: 5, close: 3.2, eye: [0.09, 0.09], side: 0.5, updown: 0.35, behind: 1.9, dart: 24 }
 /** One stops and listens that has not seen you yet: you are behind a wall, or it faces away from you by more than side (radians). share: how many of them ever do, pause: seconds until the next one may, up: with fewer than
- *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, keen, after: how
+ *  this many about nobody waits, near, far, heard: from where to where, and how near behind a wall, still: how long, snap: how long its face is on you before it comes, firm: how much of a shove by another moves it meanwhile, keen, after: how
  *  much faster it then is, and for how long. */
-export const LISTEN = { share: 0.6, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 8, side: 0.6, still: [1.1, 1.8] as [number, number], snap: 0.45, keen: 1.15, after: 3.5 }
+export const LISTEN = { share: 0.6, first: 8, pause: [14, 30] as [number, number], up: 3, near: 4, far: 14, heard: 8, side: 0.6, still: [1.1, 1.8] as [number, number], snap: 0.45, firm: 0.25, keen: 1.15, after: 3.5 }
 /** A hand on the sill before the body. share: how many of those who find it open, seen: only with you this near, sink: seconds to go down behind the wall, under, arm: how far the joints
  *  of its head and of that shoulder are below the sill then, off: how near its shoulders come to the inner face of the wall, slap: when the hand is down, hold: how long it lies there alone, rise: how long the head takes to
  *  come up behind it, quick: how much shorter the climb after it is. */
@@ -70,10 +76,10 @@ export const CORPSE = { share: 0.22, first: 15, pause: [25, 50] as [number, numb
 export const DEAD = { lie: 7, fade: 1.6 }
 /** How the dead go down. chance: for each place of the hit how often it drops, stumbles, goes to its knees, spins and folds. fast: from this speed on (m/s) it stumbles on. step, high: how long a stumbling step takes
  *  and how high the foot comes, splay: how far the toes point outwards then, stands: for how long a sole still holds on once the legs gave way, most: how long the legs carry it at most, kneel: seconds down to the knees, spin: turns about itself (radians a second), tip: how much to the side it tips over from its knees, lean, pace: how far over it is bent as it stumbles, at first and at last (radians), and how fast it gets at least (m/s), sink: how much lower its hips are at the end of that,
- *  limp: seconds until the muscles have let go, for each of the ways. grip: how much of its way on the floor flesh loses in a step (metres), lies: the same for a trunk on its side, which does not roll over, side: how many go down over a shoulder, roll: how hard, off: how fast a heavy blow lifts one off its feet at most, slump: how hard hips tip over that stay up (m/s2), droop: how hard a knee goes straight whose foot is up in the air (the same), slip: how far the knees under them slide in a step, rise: how much hips and back, and all the rest, may go up in a step, rest: from when to when it comes to rest once its trunk has touched something (seconds). */
+ *  limp: seconds until the muscles have let go, for each of the ways. grip: how much of its way on the floor flesh loses in a step (metres), lies: the same for a trunk on its side, which does not roll over, side: how many go down over a shoulder, roll: how hard, off: how fast a heavy blow lifts one off its feet at most, slump: how hard hips tip over that stay up (m/s2), slip: how far the knees under them slide in a step, rise: how much hips and back, and all the rest, may go up in a step, rest: from when to when it comes to rest once its trunk has touched something (seconds). */
 export const DEATH = {
   chance: { head: [5, 2, 2.5, 0.5, 0], arm: [1, 2, 1.5, 5, 0.5], chest: [1.5, 3, 3, 1, 1.5], belly: [1, 1.5, 2.5, 0, 5], leg: [1.5, 4.5, 3.5, 0.5, 0] } as Record<'head' | 'arm' | 'chest' | 'belly' | 'leg', [number, number, number, number, number]>,
-  fast: 1.6, step: 0.2, high: 0.06, splay: 0.15, stands: 0.6, most: 0.85, kneel: 0.34, spin: [5, 8.5] as [number, number], tip: 0.5, lean: [0.3, 0.85] as [number, number], pace: 1.5, sink: 0.3, limp: [0.1, 0.12, 0.55, 0.6, 0.15, 0.3, 0], grip: 0.006, lies: 0.004, side: 0.9, roll: 0.026, off: 1.5, slump: 5, droop: 14, slip: 0.008, rise: [0.0008, 0.006] as [number, number], rest: [0.5, 1.5] as [number, number], sits: 0.3, feet: 1.8,
+  fast: 1.6, step: 0.2, high: 0.06, splay: 0.15, stands: 0.6, most: 0.85, kneel: 0.34, spin: [5, 8.5] as [number, number], tip: 0.5, lean: [0.3, 0.85] as [number, number], pace: 1.5, sink: 0.3, limp: [0.1, 0.12, 0.55, 0.6, 0.15, 0.3, 0], grip: 0.006, lies: 0.004, side: 0.9, roll: 0.018, off: 1.5, slump: 5, slip: 0.008, rise: [0.0008, 0.006] as [number, number], rest: [0.5, 1.5] as [number, number], sits: 0.3,
 }
 /** One that lies on another. near: how far it looks for them (metres), soft: how far flesh gives way, push and firm: how far out it comes at most each time, and which share of the way, drag: how much of its speed
  *  along the other one it loses in a step, up: how much more upwards than sideways it goes, gone: from which share of its fading on one bears nobody any more, stir: how far one
