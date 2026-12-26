@@ -18,16 +18,16 @@ Aim: a beginner dies on tides 4 to 7, a decent player on 10 to 15, a very good o
 <!-- table -->
 | Player | Runs | 10% | 25% | Median tide | 75% | 90% | Best | Minutes | Scrip by tide 3 | Scrip by tide 6 | Scrip in the run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| beginner | 200 | 5 | 5 | **6** | 7 | 8 | 9 | 13 | 2,500 | 10,260 | 11,530 |
-| decent | 200 | 7 | 11 | **13** | 15 | 18 | 21 | 31 | 2,500 | 10,360 | 60,050 |
-| good | 200 | 18 | 23 | **30** | 34 | 38 | 43 | 77 | 2,560 | 10,830 | 294,980 |
+| beginner | 200 | 5 | 5 | **6** | 7 | 8 | 10 | 13 | 2,500 | 10,260 | 11,860 |
+| decent | 200 | 9 | 12 | **14** | 15 | 18 | 21 | 33 | 2,500 | 10,360 | 60,860 |
+| good | 200 | 19 | 23 | **30** | 34 | 38 | 43 | 77 | 2,560 | 10,830 | 294,980 |
 | never misses | 20 | 25 | 27 | **30** | 36 | 44 | 47 | 66 | 2,900 | 10,860 | 325,370 |
 | only circles | 20 | 14 | 20 | **25** | 26 | 34 | 34 | 67 | 2,650 | 10,260 | 214,710 |
 | holds a corner | 20 | 3 | 4 | **4** | 5 | 5 | 6 | 5 | 3,180 | 13,510 | 7,440 |
 | only melee | 20 | 5 | 8 | **8** | 10 | 12 | 13 | 68 | 1,280 | 4,780 | 9,700 |
 | only Second Wind | 20 | 11 | 12 | **14** | 15 | 17 | 19 | 152 | 3,030 | 5,310 | 29,170 |
 
-80% of the runs of a beginner end on tides 4 to 7, 63% of the runs of a decent player end on tides 10 to 15, 82% of the runs of a very good one get past tide 20. No run got to tide 60.
+80% of the runs of a beginner end on tides 4 to 7, 69% of the runs of a decent player end on tides 10 to 15, 84% of the runs of a very good one get past tide 20. No run got to tide 60.
 <!-- /table -->
 
 The overhaul of a gun at its tool board is counted in. As long as `src/weapons` has no `overhaul`, the game does not sell it, and a very good player ends on tide 20 in the median, a decent one on 12 and a beginner on 6.
@@ -127,7 +127,22 @@ Tides 3 to 8 are the honest runs, those with a star the runs with deaths called 
 - **What a run can buy.** The first gun from the wall before tide 1, the second in minute 1, a door in minute 2, the big gun in minute 4, a tin in minute 7.5 and the crane in minute 9, all in the median. The money for a door is there on tide 1, for the crane and the first tin on tide 2, so what comes when is a choice.
 - **What kills.** 42% of the blows that hit the pilot came from somebody who had not been in its view for a second or more. But half of those had been within 10 m for more than 6 seconds and in the open for more than 10, so whoever looks round sees them. From the first of the last blows to the end it takes 2.2 seconds in the median. In 7 of 40 deaths none of these blows came from somebody in view.
 
-**What stays open:** harpoon and flare hang on no wall, so nobody sells rounds for them. A simulated player with both in its hands and nothing in them does not think of buying a gun from the wall: 11% of the runs of the decent one end like that, on tide 9.5 and not 13.4. The pilot had both at the start of a tide in one run of 40.
+## Two guns that nobody sells rounds for
+
+Sidearm, harpoon and flare hang on no wall. Whoever holds two of them and has shot them empty had only the knife, until a Full Crate happened to fall. Now the next one down has one (`FIND.low`): one a tide, and another if it was not taken before it went away. It is one of the finds of its tide: 8 s apart from the others, and not more of them than there may be.
+
+1000 runs of the beginner and the decent player and 200 of the very good one, before → after:
+
+| | Beginner | Decent | Very good |
+| --- | ---: | ---: | ---: |
+| Runs that end with only harpoon and flare, on tide | 7.5 → 8.8 | 9.7 → 12.8 | 12.6 → 17.8 |
+| All others end on tide | 6.1 → 6.2 | 13.6 → 13.6 | 29.1 → 29.1 |
+| Time with only those two that is spent without a round | 70 → 50% | 89 → 69% | 96 → 89% |
+| Tides survived without rounds from start to end and without a Full Crate | 0 → 0 | 71 → 0 | 22 → 0 |
+
+So the two are no better a choice than before: they keep up for a few tides and are still dry most of the time. Over all runs the beginner ends where it did and the decent player a third of a tide later (1500 each: 6.17 → 6.21, 13.23 → 13.60), all of it from the runs that were stuck.
+
+A person has one more way out that the simulated player never thinks of: 98% of the decent ones could pay for a gun from the wall in that moment, and would give one of the two up for it. That is why these shares are more than people will see.
 
 ## How far to trust it
 

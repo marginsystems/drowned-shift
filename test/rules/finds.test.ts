@@ -168,6 +168,33 @@ describe('what the dead still carry', () => {
     expect([1, 3, 6].map(FIND.hope)).toEqual([2, 2, 2]); expect(FIND.hope(12)).toBe(4); expect(FIND.hope(40)).toBe(4)
     for (let n = 3; n < 40; n++) { expect(FIND.hope(n + 1)).toBeGreaterThanOrEqual(FIND.hope(n)); expect(FIND.most(n)).toBeGreaterThanOrEqual(FIND.hope(n)) }
   })
+  it('brings a Full Crate from the next one down when nobody sells rounds for either gun and both are empty', async () => {
+    /** In how many of 12 runs the first one down leaves a Full Crate. */
+    async function crates(...guns: [string, number][]) {
+      let n = 0
+      for (let seed = 1; seed <= 12; seed++) {
+        const c = await risen(seed); c.weapons.slots = [0, 1].map(i => guns[i] ? { id: guns[i][0], mag: 0, reserve: guns[i][1] } : null)
+        shoot(c, 1e9, 'torso', 'melee'); if (c.log.some(l => l.name === 'pickup:drop' && (l.e as { pickup: PickupId }).pickup === 'fullcrate')) n++
+      }
+      return n
+    }
+    expect(await crates(['harpoon', 0], ['flare', 0])).toBe(12); expect(await crates(['sidearm', 0], ['flare', 2])).toBe(12)
+    // Rounds are left, a wall sells them, or a hand is free for a gun from the wall.
+    for (const guns of [[['harpoon', 0], ['flare', 9]], [['harpoon', 0], ['lever', 0]], [['harpoon', 0]]] as [string, number][][]) expect(await crates(...guns)).toBeLessThan(5)
+  })
+  it('does that once a tide, and again only when it could not be reached', async () => {
+    const c = await startCannery(3), here = c.player.position.clone(), there = here.clone(), got: PickupId[] = [], drops = () => c.log.filter(l => l.name === 'pickup:drop').map(l => (l.e as { pickup: PickupId }).pickup)
+    let dry = true; there.z -= 3
+    const f = createFinds(c.ctx, new Set([c.world.zoneAt(here)!]), new Map(), p => { got.push(p) }, () => dry)
+    const die = (n: number, at = there) => { for (let i = 0; i < n; i++) f.died(-1, at) }
+    f.tide(12); die(1); expect(drops()).toEqual(['fullcrate']); die(3); expect(drops().length).toBe(1)
+    // Nobody got to it. The next one down has another.
+    f.step(FIND.life + 0.1); die(1, here); expect(drops()).toEqual(['fullcrate', 'fullcrate'])
+    f.step(0.01); expect(got).toEqual(['fullcrate']); die(3); expect(drops().length).toBe(2)
+    // It is one of the finds of its tide: not sooner after another than they are, and not one more than there may be.
+    f.tide(13); die(1); expect(drops().length).toBe(2); f.step(FIND.apart); die(1); expect(drops().length).toBe(3); expect(drops()[2]).toBe('fullcrate')
+    f.tide(1); f.step(FIND.life + 0.1); die(1); expect(drops().length).toBe(4); f.step(FIND.life + 0.1); die(1); expect(drops().length).toBe(FIND.most(1) + 3)
+  })
   it('loses none when many die at once: the others come later, one after the other', async () => {
     for (let seed = 0; seed < 8; seed++) {
       const c = await startCannery(seed), at = c.player.position.clone(), f = createFinds(c.ctx, new Set([c.world.zoneAt(at)!]), new Map(), () => {}), before = c.count('pickup:drop')
