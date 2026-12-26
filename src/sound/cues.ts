@@ -82,6 +82,11 @@ cue('miss', 'gun', -25, d => hits.melee(d, false), { n: 4, max: 2, bend: .1, roo
 cue('blast', 'gun', -8, d => guns.blast(d), { n: 2, max: 2, gap: .08, bend: .08, near: 6, fall: .9, room: .8 })
 cue('dry', 'gun', -23, d => guns.dry(d, false), { n: 3, max: 2, gap: .08, room: .15 }); cue('dry.special', 'gun', -23, d => guns.dry(d, true), { n: 2, max: 2, gap: .08, room: .15 })
 for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', s === 'start' ? -29 : s === 'done' ? -31 : -22, d => guns.reload(d, id, s), { n: 2, max: 3, bend: .03, room: .15 })
+// What the hands do between two stages: a gun has only what it needs, see hands.ts.
+for (const id of ['carbine', 'smg', 'lmg', 'harpoon']) cue(`knock.${id}`, 'gun', -22, d => guns.blow(d, id), { n: 3, max: 2, bend: .04, room: .15 })
+for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', -21, d => guns.thrown(d, id), { n: 3, max: 2, bend: .03, room: .18 })
+cue('spin', 'gun', -29, d => guns.spin(d), { n: 3, max: 1, bend: .05, room: .08 })
+for (const f of dead.FLOORS) cue(`magazine.${f}`, 'world', -27, d => guns.magazine(d, f), { n: 3, max: 2, kin: 'magazine', bend: .08, vary: 1, near: 2, room: .3 })
 cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
 
 cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })

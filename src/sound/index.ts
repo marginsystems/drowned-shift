@@ -1,7 +1,7 @@
 // The sound of the cannery. It listens to the bus, reads the context, and nobody else plays anything. Nothing exists
 // before the first click; all of it is made in the browser (make/), balanced in one table (cues.ts) and mixed in mixer.ts.
 import * as THREE from 'three'
-import type { Ctx, Events, Screen, Sound, WeaponId } from '../contract.ts'
+import type { Ctx, Events, Screen, Sound, Surface, WeaponId } from '../contract.ts'
 import { Air } from './air.ts'
 import { Bank } from './bank.ts'
 import { CUES } from './cues.ts'
@@ -12,6 +12,7 @@ import { clamp, lerp, seeded } from './dsp.ts'
 import type { Room } from './make/rooms.ts'
 import { Mixer, type Place, type Strip } from './mixer.ts'
 import { Feats } from './feats.ts'
+import { Hands } from './hands.ts'
 import { Lessons } from './lessons.ts'
 import { Opening } from './opening.ts'
 import { Planks } from './planks.ts'
@@ -89,7 +90,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   ctx.bus.on('screen', e => { screen = e.screen; gate(); run(); if (e.screen === 'menu') quiet() })
   ctx.bus.on('run:start', () => quiet())
   on('weapon:fire', (e, m) => {
-    const id = gun(e.weapon), quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300), auto = quick < .15
+    hands.release(m); const id = gun(e.weapon), quick = 60 / (ctx.weapons.stats?.[e.weapon]?.rpm || 300), auto = quick < .15
     // Held down, the first shots push hardest. Then crack and push give a little, and what fills the gaps, the action and
     // the room, is only heard in full with the first shot and once the trigger is let go (see frame): the drowned are heard in the gaps.
     if (owedBy !== id) settle(m); burst = auto && owedBy === id && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
@@ -109,8 +110,10 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   /** The trigger is let go, or another gun speaks: now the room answers in full to the last shot, and the action comes to rest. */
   function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
   on('weapon:dry', (e, m) => { const id = gun(e.weapon); m.play(id === 'harpoon' || id === 'flare' ? 'dry.special' : 'dry') })
-  on('weapon:reload', (e, m) => { m.play(`${e.stage}.${gun(e.weapon)}`) })
-  on('weapon:swap', (_, m) => { m.play('swap') })
+  /** What the ear can tell a floor by. Outside the walls everything is wet. */
+  const floorOf = (surface: Surface | undefined, at: THREE.Vector3) => surface === 'water' || crowd!.wet(at) ? 'water' : surface === 'metal' ? 'grate' : surface === 'wood' ? 'wood' : 'stone'
+  const hands = new Hands(ctx, floorOf, there); on('weapon:reload', (e, m) => hands.stage(m, gun(e.weapon), e.stage)); on('weapon:handle', (e, m) => hands.handle(m, gun(e.weapon), e.what))
+  on('weapon:swap', (_, m) => { hands.release(m); m.play('swap') })
   // The wall answers after the shot as well, or a miss sounds like nothing at all.
   on('weapon:impact', e => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) })
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
@@ -125,7 +128,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   })
   // A dead one goes down in stages: a knee, a hand, the weight of the body, and then what runs out of it.
   on('zombie:land', e => {
-    const floor = e.surface === 'water' || crowd!.wet(e.at) ? 'water' : e.surface === 'metal' ? 'grate' : e.surface === 'wood' ? 'wood' : 'stone', at = eyes(e.at, .1), more = clamp(20 * Math.log10(Math.max(e.speed, .1) / LANDS[e.part]), -9, e.part === 'body' ? 0 : 2)
+    const floor = floorOf(e.surface, e.at), at = eyes(e.at, .1), more = clamp(20 * Math.log10(Math.max(e.speed, .1) / LANDS[e.part]), -9, e.part === 'body' ? 0 : 2)
     there(`${e.part === 'body' ? 'flop' : e.part === 'hand' ? 'slap' : 'knee'}.${floor}`, at, more); if (e.part === 'body') { crowd!.knocked(e.id); there('rest', at, 0, 1, .16 + rand() * .12) }
   })
   on('blast', e => blast(e.at, e.radius))

@@ -1,7 +1,8 @@
 // Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body, the
 // thump you feel in the chest, and the action working, each of its own steel. The room adds its own tail (see rooms.ts). No two shots are alike,
 // because the layers are picked, pitched and levelled one by one.
-import { deal, Dsp, glide, type Mode, type Wave } from '../dsp.ts'
+import { deal, Dsp, glide, swell, type Mode, type Wave } from '../dsp.ts'
+import { under, type Floor } from './dead.ts'
 
 interface Gun {
   /** Muzzle blast: ms to zero pressure, bite of the hiss in Hz, its fade in s, how hard it is pushed. */
@@ -142,6 +143,35 @@ export function reload(d: Dsp, id: string, stage: 'start' | 'out' | 'in' | 'rack
     if (id === 'lmg' && stage !== 'rack') put(rattle(d, .22, 11, 1.1), .45, .08)
   }
   return d.seal(x, .0006, .03)
+}
+const BOX: Mode[] = [[540, .7, .07], [905, 1, .06], [1480, .8, .045], [2620, .5, .03], [4100, .25, .018]]
+/** How much the floor itself has to say about something so light. */
+const FEEL: Record<Floor, number> = { stone: .3, wood: .55, grate: .5, water: .55 }
+/** An empty magazine on the floor: a thin steel box that lands on a corner, falls over, and slides to a stop. Water swallows all of that. */
+export function magazine(d: Dsp, floor: Floor): Wave {
+  const x = d.buf(.8), k = d.rand(.9, 1.12), soft = floor === 'water' ? .3 : floor === 'wood' ? .75 : 1; let t = 0, gap = d.rand(.085, .125), v = 1
+  for (let i = 0; i < (floor === 'water' ? 1 : 4); i++) { d.add(x, d.peak(d.modes(.12, BOX.map(([f, g, s]) => [f * k * d.about(1, .06), g * d.rand(.5, 1), s * (floor === 'grate' ? 1.5 : 1)] as Mode), .05)), .8 * v * soft, t); d.add(x, d.env(d.high(d.white(.02), 2200), .0002, .008), .5 * v * soft, t); under(d, x, floor, FEEL[floor] * v, t); t += gap; gap *= d.rand(.6, .75); v *= .55 }
+  if (floor !== 'water') d.add(x, slide(d, .12, 1500 * k, 800 * k), .16, t); return d.seal(x, .0003, .06)
+}
+/** A hand hits the gun once more: the palm under a magazine, the flat hand on the side of a rifle, on a lid of sheet steel, and on a bottle full of air. */
+export function blow(d: Dsp, id: string): Wave {
+  const x = d.buf(.5), flat = (f: number) => d.mix([d.env(d.band(d.white(.05), f, .7), .0004, .022), 1.2], [d.env(d.sine(.08, glide(f * .26, f * .16, .03)), .0008, .05), .7]); d.add(x, d.peak(flat(id === 'smg' ? 820 : id === 'carbine' ? 700 : 620)), .7)
+  if (id === 'smg') { d.add(x, d.peak(clack(d, 1, .35, .85)), .75, .003); d.add(x, rattle(d, .03, 2, .9), .16, .03) }
+  else if (id === 'carbine') { d.add(x, d.peak(d.modes(.14, [[335, 1, .05], [610, .6, .035], [1640, .5, .06], [2870, .35, .045]], .04)), .6, .001); d.add(x, rattle(d, .07, 4, .9), .2, .012) }
+  else if (id === 'lmg') { d.add(x, d.peak(d.modes(.26, [[228, 1, .11], [415, .8, .09], [702, .6, .06], [1180, .35, .04]], .04)), .85, .001); d.add(x, rattle(d, .16, 7, 1.1), .3, .02) }
+  else d.add(x, d.peak(d.modes(.42, [[486, 1, .2], [1015, .7, .16], [1790, .45, .1], [2960, .2, .06]], .02)), .7, .001)
+  return d.seal(x, .0004, .05)
+}
+/** Once around the finger: the air of it, twice as it goes over and under, and the guard that ticks on the knuckle. Short, for it may be broken off. */
+export function spin(d: Dsp): Wave {
+  const s = d.rand(.27, .32), x = d.band(d.pink(s), t => 480 + 620 * Math.sin(Math.PI * t / s) ** 2 + 260 * Math.sin(4 * Math.PI * t / s), 1.2); d.gain(x, t => (.25 + .75 * Math.sin(2 * Math.PI * t / s) ** 2) * Math.sin(Math.PI * Math.min(1, t / s)) ** .5); const y = d.buf(s + .05); d.add(y, d.peak(x), .8)
+  for (let i = 0; i < 3; i++) d.add(y, clack(d, .55, .2, 1.3), d.rand(.05, .12), s * (.12 + .3 * i + d.r() * .08)); return d.seal(y, .008, .05)
+}
+/** Thrown shut with one hand: everything it weighs comes home at once, harder than the other hand would do it. */
+export function thrown(d: Dsp, id: string): Wave {
+  const x = d.buf(.6), s = id === 'pump' ? 1.4 : id === 'flare' ? 1.45 : 1.15; d.add(x, d.peak(clack(d, s, id === 'lever' ? 1.2 : .8, id === 'lever' ? 1.08 : .92)), 1); d.add(x, d.env(d.sine(.12, glide(id === 'lever' ? 210 : 165, 82, .04)), .0008, .07), .8); d.add(x, d.peak(clack(d, s * .8, .4, 1.15)), .3, d.rand(.014, .03))
+  if (id === 'lever') d.add(x, d.peak(d.modes(.3, [[1510, .5, .2], [2660, .4, .15], [3890, .3, .1]], .03)), .5, .002); else if (id === 'pump') d.add(x, rattle(d, .09, 4, 1.3), .26, .04); else d.add(x, d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .4, .002)
+  const air = d.band(d.pink(.12), glide(1500, 500, .12), .8); d.gain(air, swell([0, .6], [.02, 1], [.12, 0])); d.add(x, d.peak(air), .1, .02); return d.seal(x, .0004, .05)
 }
 /** The gun in hand changes: canvas, a strap, the weight arriving. */
 export function swap(d: Dsp): Wave {

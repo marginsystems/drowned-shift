@@ -153,7 +153,7 @@ const thud = (d: Dsp, f: number, s: number) => d.mix([d.env(d.sine(s * 2, glide(
 /** How much of the deep part of a blow each floor lets through. Stone gives nothing back. */
 const BOOM: Record<Floor, number> = { stone: .42, wood: .6, grate: .42, water: .4 }
 /** What the floor adds, under so much weight: wood is hollow and its planks jump, a grating rings and rattles in its frame, stone only slaps. */
-function under(d: Dsp, x: Wave, floor: Floor, much: number, when = 0) {
+export function under(d: Dsp, x: Wave, floor: Floor, much: number, when = 0) {
   if (floor === 'wood') { d.add(x, d.modes(.3, HOLLOW.map(([f, g, t]) => [f * d.rand(.94, 1.06), g, t * (1 + much * .5)] as Mode), .07), 1.5 * much, when); for (let i = 0; i < much * 4; i++) d.add(x, d.modes(.08, HOLLOW.map(([f, g, t]) => [f * 1.7, g, t * .4] as Mode), .1), d.rand(.06, .2) * much, when + d.rand(.05, .19)) }
   else if (floor === 'grate') { d.add(x, d.modes(.45, GRATING.map(([f, g, t]) => [f * d.rand(.95, 1.05), g, t * (1 + much * .8)] as Mode), .05), .62 * much, when); for (let i = 0; i < much * 6; i++) d.add(x, d.modes(.12, GRATING.map(([f, g, t]) => [f * 1.35, g, t * .5] as Mode), .12), d.rand(.05, .2) * much, when + d.rand(.03, .24)) }
   else if (floor === 'water') d.add(x, splash(d, .3 + .35 * much, .4 + much * .9), 1.1 * much, when)
