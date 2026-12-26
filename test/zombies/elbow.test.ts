@@ -34,21 +34,20 @@ describe('the elbow', () => {
       expect(wrung(last, p, arm, part), `${b} ${turn}`).toBeLessThan(THREE.MathUtils.radToDeg(ELBOW.free[part]) + 1); expect(p).toEqual(was)
     }
   })
-  it.each(captured ? [false, true] : [false])('is not wrung in those that come, strike and get up again, and no sleeve spins (captured: %s)', own => {
+  it.each(captured ? [false, true] : [false])('is not wrung in those that come, strike, fall, lie and get up again, and no sleeve spins (captured: %s)', own => {
     const off: Record<string, number[]> = {}; let most = 0, steps = 0
     for (let seed = 1; seed <= 6; seed++) {
-      const s = stage({ seed, captured: own, boards: seed % 2 ? 0 : 4 }), was = new Map<number, [Float32Array, Float32Array]>(), lay = new Map<number, number>(); s.player.health = 1e9; let n = 0
+      const s = stage({ seed, captured: own, boards: seed % 2 ? 0 : 4 }), was = new Map<number, [Float32Array, Float32Array]>(); s.player.health = 1e9; let n = 0
       s.run(30, () => {
         n++; if (n % 60 === 1 && s.sim.list.length < 12) s.spawn((n / 60 | 0) % 2 ? 'w1' : s.world.windows[s.world.windows.length - 1].id, (['walk', 'run', 'sprint', 'crawl'] as Gait[])[(n / 60 | 0) % 4], 1e6)
         if (n % 90 === 0) { const z = (s.sim.list as Drowned[]).find(z => z.state === 'chase'); if (z) { const dir = new V(z.position.x - s.player.position.x, 0, z.position.z - s.player.position.z).normalize(); s.sim.damage({ id: z.id, part: 'torso', point: new V().fromArray(z.wp, 9), normal: dir.clone().negate(), distance: 3 }, n % 180 ? 1e7 : 1, { weapon: 'x', dir, push: 2.4, by: 'gun' }) } }
         for (const z of s.sim.list as Drowned[]) {
           const w = was.get(z.id), there = w && Math.hypot(z.wp[0] - w[1][0], z.wp[2] - w[1][2]) < 1 // and not put back into the sea, to come in somewhere else
-          if (z.fall.on) lay.set(z.id, n)
-          if (w && there && !z.fall.on) for (const arm of ARMS) for (const part of [0, 1]) { steps++; most = Math.max(most, spun(z.wq, z.wp, w[0], w[1], arm + part)); const a = wrung(z.wq, z.wp, arm, part); if (a !== null && n - (lay.get(z.id) ?? -99) > 8) (off[z.state] ??= []).push(a) } // out of a fall an arm may come wrung, and has eight steps to come right
+          if (w && there) for (const arm of ARMS) for (const part of [0, 1]) { steps++; most = Math.max(most, spun(z.wq, z.wp, w[0], w[1], arm + part)); const a = wrung(z.wq, z.wp, arm, part); if (a !== null) (off[z.fall.on ? z.alive ? 'down' : 'dead' : z.state] ??= []).push(a) }
           if (w) { w[0].set(z.wq); w[1].set(z.wp) } else was.set(z.id, [z.wq.slice(), z.wp.slice()])
         }
       })
     }
-    expect(steps).toBeGreaterThan(50000); expect(off.stagger.length).toBeGreaterThan(500); for (const [k, v] of Object.entries(off)) if (v.length > 500) expect(share(v, 60), k).toBeLessThan(0.02); expect(most, 'turned about itself in one step').toBeLessThan(ELBOW.most + 0.05)
+    expect(steps).toBeGreaterThan(50000); expect(off.dead.length).toBeGreaterThan(2000); expect(off.down.length).toBeGreaterThan(300); for (const [k, v] of Object.entries(off)) if (v.length > 500) expect(share(v, 60), k).toBeLessThan(0.02); expect(most, 'turned about itself in one step').toBeLessThan(ELBOW.most + 0.05)
   }, 60000)
 })

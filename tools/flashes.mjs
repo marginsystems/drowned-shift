@@ -19,7 +19,7 @@ const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return 
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
 const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
 /** Where the player stands: where every game starts, at a pale table under a lamp, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
-const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
+const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
 
 /** Runs in the page. Counts the changes of every point and keeps the worst second. */
