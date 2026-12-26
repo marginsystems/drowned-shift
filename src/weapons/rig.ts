@@ -101,7 +101,8 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 } }
  * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
  * a little below what the eye can still read, and in a bright room it adds next to nothing.
  * Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn
- * out to a pale shape that flashes with every kick. So above 0.6 each bit of light adds less.
+ * out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With
+ * twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -113,8 +114,8 @@ const FILL = /* glsl */`
 	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
 	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
 	radiance += gunAdd * (0.22 + 4.0 * gunBox + 2.4 * gunRim);
-	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.6);
-	float gunDims = gunOver > 0.0 ? (0.6 + gunOver / (1.0 + 2.0 * gunOver)) / gunAll : 1.0;
+	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.25);
+	float gunDims = gunOver > 0.0 ? (0.25 + gunOver / (1.0 + 3.5 * gunOver)) / gunAll : 1.0;
 	irradiance *= gunDims; radiance *= gunDims; reflectedLight.directDiffuse *= gunDims; reflectedLight.directSpecular *= gunDims;
 }
 #endif
