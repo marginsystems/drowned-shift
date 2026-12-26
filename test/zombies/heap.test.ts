@@ -1,11 +1,12 @@
 // The dead lie on each other: how deep flesh gives way, who bears whom, and that nobody floats when the one below has gone.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import type { Gait } from '../../src/contract.ts'
-import { held } from '../../src/zombies/heap.ts'
+import { STEP, type Gait } from '../../src/contract.ts'
+import { BEDS, Heap, held, type Lying } from '../../src/zombies/heap.ts'
 import { B } from '../../src/zombies/motion.ts'
 import { P, THICK } from '../../src/zombies/points.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
+import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { DOWN } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
@@ -27,10 +28,12 @@ function shoot(s: Stage, z: Drowned, dx: number, dz: number, push = 2.4) { const
 const air = (z: Drowned) => Math.min(...[P.pelvis, P.chest, P.neck, P.armL, P.armR, P.thighL, P.thighR].map(p => z.fall.x[p * 3 + 1] - z.fall.floor[p] - THICK[p] * z.size))
 /** With less than that it lies, see settle() in death.ts. */
 const LIES = 0.05
-/** One that lies, another that has come to lie on it, and a third one that hunts yet: tries until there is such a pair. */
-function pair(seed: number) {
+/** One that lies, another that has come to lie on it, and a third one that hunts yet: tries until there is such a pair. up: the one below is only knocked over. */
+function pair(seed: number, up = false) {
   for (let t = 0; t < 120; t++) {
-    const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0); shoot(s, a, 1, 0); s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
+    const s = stage({ seed: seed + t * 100, boards: 0 }), [a, b, c] = come(s, 3), lands: { id: number; part: string; y: number; speed: number }[] = []; s.bus.on('zombie:land', e => { lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed }) }); put(s, a, -2, 0, 0)
+    if (up) { a.health = 1e6; s.sim.damage({ id: a.id, part: 'torso', point: at(a, B.spine3), normal: new V(-1, 0, 0), distance: 1 }, 10, { weapon: 'x', dir: new V(1, 0, 0), push: DOWN.push + 0.5, by: 'blast' }); a.feign = 0; a.until = 6 } else shoot(s, a, 1, 0)
+    s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
     put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5); shoot(s, b, -1, 0); s.run(2.4);
     if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) return { s, a, b, c, was, lands }
   } throw new Error('no pair')
@@ -59,14 +62,24 @@ describe('a heap', () => {
     // It fades.
     { const { s, a, b } = pair(1), high = air(b); expect(held(b.fall)).toBe(true); for (let i = 0; i < 1200 && a.body >= 0; i++) s.step(); expect(a.body).toBe(-1); if (b.body >= 0) { s.run(1.2); expect(air(b)).toBeLessThan(Math.min(LIES, high)) } }
     // It is gone from one step to the next.
-    { const { s, a, b } = pair(2); s.run(0.3); expect(b.fall.asleep).toBe(true); a.fall.on = false; a.body = -1; s.sim.list.splice(s.sim.list.indexOf(a), 1); s.step(); expect(b.fall.asleep, 'awake at once').toBe(false); let t = 0; while (!b.fall.asleep && t < 200) { s.step(); t++ } expect(t / 60, 'and lies again, as after any fall').toBeLessThan(3); expect(b.fall.asleep).toBe(true); expect(b.fall.beds).toBe(0); expect(air(b)).toBeLessThan(LIES) }
+    { const { s, a, b } = pair(2); s.run(0.3); expect(b.fall.asleep).toBe(true); const id = a.id
+      for (let i = 0; i < 90 && a.id === id; i++) { s.spawn('w1', 'walk', 100); const z = s.sim.list[s.sim.list.length - 1] as Drowned; if (z.id !== id && s.sim.list.filter(o => o.alive).length > 20) shoot(s, z, 1, 0) }
+      expect(a.id, 'the pool has taken the oldest of the dead').not.toBe(id); expect(b.alive).toBe(false); expect(b.fall.asleep).toBe(true); s.step(); expect(b.fall.asleep, 'awake at once').toBe(false); let t = 0; while (!b.fall.asleep && t < 200) { s.step(); t++ } expect(t / 60, 'and lies again, as after any fall').toBeLessThan(3); expect(b.fall.asleep).toBe(true); expect(b.fall.beds).toBe(0); expect(air(b)).toBeLessThan(LIES) }
     // It gets up.
-    { const { s, a, b } = pair(3); expect(b.fall.asleep).toBe(true); a.fall.on = false; s.step(); expect(b.fall.asleep).toBe(false) }
+    { const { s, a, b } = pair(3, true); expect(a.alive).toBe(true); expect(a.fall.on).toBe(true); let i = 0; while (a.fall.on && i < 600) { expect(b.fall.asleep).toBe(true); s.step(); i++ } expect(a.mode, 'on its way up').toBe(Mode.Up); s.step(); expect(b.fall.asleep, 'awake a step later at the latest').toBe(false); s.run(3); expect(b.fall.asleep).toBe(true); expect(air(b)).toBeLessThan(LIES) }
   }, 60000)
 
   it('wakes only those that lay on it', () => {
     const { s, a, b, c } = pair(4); put(s, c, 5, -3, 0); shoot(s, c, 1, 0); for (let i = 0; i < 180 && !c.fall.asleep; i++) s.step(); expect(a.fade).toBe(0); expect(c.fall.asleep).toBe(true); expect(c.fall.beds).toBe(0); a.fall.x[1] += 0.01; s.step(); expect(b.fall.asleep, 'a breath is not enough').toBe(true); a.fall.x[1] += 0.02; s.step(); expect(b.fall.asleep).toBe(false); expect(c.fall.asleep).toBe(true)
   })
+
+  it('does not lie on one that it cannot remember: that one could go, and it would hang there', () => {
+    const { a, b } = pair(5), x = b.fall.x.slice(), o = b.fall.o.slice(), gone = a.gone.map((_, i) => i === B.pelvis ? 0 : 1) as Float32Array, many = (n: number) => {
+      const list: Lying[] = Array.from({ length: n }, (_, i) => ({ id: -1 - i, downAt: a.downAt - 1, fade: 0, size: a.size, gone, fall: a.fall })), h = new Heap(); b.fall.x.set(x); b.fall.o.set(o); for (let k = 0; k < 3; k++) for (const i of [P.pelvis, P.chest, P.thighL, P.thighR]) b.fall.x[i * 3 + k] = a.fall.x[i * 3 + k] + (k === 1 ? 0.1 : 0.02)
+      h.gather(b, list); h.press(b.fall, true, STEP); return { beds: b.fall.beds, x: [...b.fall.x] }
+    }
+    const some = many(BEDS), more = many(BEDS + 6); expect(some.beds).toBe(BEDS); expect(more.beds).toBe(BEDS); expect(some.x).not.toEqual(many(1).x); expect(more.x).toEqual(some.x)
+  }, 60000)
 
   it('has an order by when they went down, and one that dies where it lies keeps its place in it', () => {
     const s = stage({ seed: 3, boards: 0 }), [a] = come(s, 1); put(s, a, -2, 0, 0); a.health = 1e4; s.sim.damage({ id: a.id, part: 'torso', point: at(a, B.spine3), normal: new V(-1, 0, 0), distance: 1 }, 10, { weapon: 'x', dir: new V(1, 0, 0), push: 9, by: 'blast' }); expect(a.fall.on).toBe(true)

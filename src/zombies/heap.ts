@@ -62,7 +62,7 @@ export class Heap {
     for (let n = 0; n < some; n++) {
       const i = pairs[n] >> 6, j = pairs[n] & 63, u = FROM[i], v = TO[i], b = j * 7, all = WIDE[i] * f.size + bars[b + 6] - HEAP.soft; C[5] = all + more; if (!closest(x, u, v, b)) continue
       if (first) { pairs[this.near++] = pairs[n]; if (C[4] >= all) continue } // the next times only those that are really near
-      const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds && k < BEDS) { f.bed[k] = a; f.name[k] = a.id; f.beds++ }
+      const a = whose[j]!; let k = 0; while (k < f.beds && f.bed[k] !== a) k++; if (k === f.beds) { if (k === BEDS) continue /* one that is not remembered cannot wake it, so it does not bear it either */; f.bed[k] = a; f.name[k] = a.id; f.beds++ }
       const t = C[3], w = 1 / ((1 - t) * (1 - t) + t * t), deep = Math.min(all - C[4], HEAP.push), a0 = (1 - t) * w, a1 = t * w
       if (first) { // The speed towards it is gone, and of the rest a part.
         const vx = (x[u] - o[u]) * (1 - t) + (x[v] - o[v]) * t, vy = (x[u + 1] - o[u + 1]) * (1 - t) + (x[v + 1] - o[v + 1]) * t, vz = (x[u + 2] - o[u + 2]) * (1 - t) + (x[v + 2] - o[v + 2]) * t, go = Math.min(0, vx * C[0] + vy * C[1] + vz * C[2]), g = HEAP.drag
