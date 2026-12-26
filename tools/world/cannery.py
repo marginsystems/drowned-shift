@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from mesh import Builder, Mat
+from mesh import METRES, Builder, Mat
 
 PI = np.pi
 FLOOR, WALL, CEILING, THING, FAR = 26, 18, 7, 16, 5  # texels a metre
@@ -40,6 +40,7 @@ SACK = Mat("sacking", (0.62, 0.55, 0.42), scale=1.6)
 ODD = (-15, 4.2)  # the rack with one that is no fish: the middle of it, and where it begins
 SHIFT = (-7.4, 11)  # the rack with no fish at all
 TIN = Mat("corrugated", (0.95, 1.05, 1.1), rough=0.6, scale=0.16)
+CAST = Mat("flaking", (0.55, 0.5, 0.48), rough=0.9)  # the wheels of the winch
 RUBBER = Mat("flaking", (0.22, 0.22, 0.24), rough=0.9)
 ROPE = Mat("wood", (1.9, 1.7, 1.2), scale=0.3)
 NET = Mat("sacking", (0.24, 0.42, 0.42), scale=3.2, wet=0.5)
@@ -518,15 +519,16 @@ def coil(b, x, y, z, r=0.25, turns=4, mat=ROPE):
 
 
 def cabinet(b, axis, at, side, a, y, w, h, d, mat=ENAMEL):
-    lo, hi = sorted((at, at + side * d))
-    f = ("Z" if side > 0 else "z") if axis == "x" else ("X" if side > 0 else "x")
-    k = dict(lit="map", density=THING)
-    if axis == "x":
-        b.box(a - w / 2, a + w / 2, y, y + h, lo, hi, mat, faces="xXyY" + f, **k)
-        b.box(a + w / 2 - 0.06, a + w / 2 - 0.03, y + h * 0.4, y + h * 0.6, *sorted((at + side * d, at + side * (d + 0.02))), IRON)
-    else:
-        b.box(lo, hi, y, y + h, a - w / 2, a + w / 2, mat, faces="zZyY" + f, **k)
-        b.box(*sorted((at + side * d, at + side * (d + 0.02))), y + h * 0.4, y + h * 0.6, a + w / 2 - 0.06, a + w / 2 - 0.03, IRON)
+    """A sheet metal cabinet on a wall: a body, a door that stands proud of it, two hinges, a handle and a roof that throws the water off."""
+    turn = {("x", 1): 0, ("x", -1): PI, ("z", 1): PI / 2, ("z", -1): -PI / 2}[axis, side]
+    with b.own(int(abs(a) * 100)), b.at(a if axis == "x" else at, y, at if axis == "x" else a, turn):
+        b.block(-w / 2, w / 2, 0, h, 0, d, mat, 0.012, faces="xXyYZ", density=THING)
+        b.block(-w / 2 + 0.025, w / 2 - 0.025, 0.03, h - 0.03, d - 0.004, d + 0.016, mat, 0.007, faces="xXyYZ", density=THING)
+        b.block(-w / 2 - 0.02, w / 2 + 0.02, h, h + 0.014, 0, d + 0.045, mat, 0.005, faces="xXyYZ", lit="vertex")
+        for v in (0.18, 0.82): b.tube([(-w / 2 + 0.018, h * v - 0.045, d + 0.012), (-w / 2 + 0.018, h * v + 0.045, d + 0.012)], 0.011, DARK, 7, caps=True, step=None)
+        k = min(0.09, h * 0.12)
+        b.tube([(w / 2 - 0.07, h / 2 - k, d + 0.012), (w / 2 - 0.07, h / 2 - k, d + 0.05), (w / 2 - 0.07, h / 2 + k, d + 0.05), (w / 2 - 0.07, h / 2 + k, d + 0.012)], 0.009, IRON, 6, step=None)
+        b.stud((w / 2 - 0.07, h / 2 - k - 0.05, d + 0.016), (0, 0, 1), 0.014, DARK, 0.4, 8)
 
 
 def prop(b, name, x, y, z, yaw=0, pitch=0, roll=0, scale=1.0, sway=False, tint=1.0):
@@ -587,6 +589,8 @@ def table(b, q):
     b.box(x0, x1, h - 0.05, h, z0, z1, TOP.but(wet=0.7), faces="xXzZY", lit="map", density=22)
     b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, TOP, faces="y", lit="map", density=8)
     for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, TOP, step=0.9)  # the lip
+    with b.own(7):  # the sheet is rolled round a rod along the edge
+        for z in (z0 + 0.012, z1 - 0.012): b.tube([(x0 - 0.01, h - 0.018, z), (x1 + 0.01, h - 0.018, z)], 0.028, TOP, 10, step=0.9, caps=True)
     b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.4, 0.42, 0.44)), lit="map", density=9)
     for x in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1):
         for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, TOP, 8, step=0.3)
@@ -733,7 +737,11 @@ def cold(b, L):
             for j in range(2):
                 for k in range(3 - (i + j) % 2):
                     x, z = q["x0"] + 0.36 + i * 0.67, q["z0"] + 0.4 + j * 0.78
-                    with b.at(x, k * 0.365, z, rng.normal(0, 0.05)): b.box(-0.31, 0.31, 0, 0.35, -0.36, 0.36, ICE, faces="xXzZY", lit="map", density=THING)
+                    with b.at(x, k * 0.365, z, rng.normal(0, 0.05)): b.rng.bit_generator.advance(10); block_of_ice(b, i * 7 + j * 3 + k)
+
+
+def block_of_ice(b, seed):
+    with b.own(seed): b.block(-0.31, 0.31, 0.002, 0.352, -0.36, 0.36, ICE, 0.028, faces="xXzZYy", density=THING)
 
 
 def shroud(b, x, y, z, yaw=0.5, seed=3, empty=False, arm=False):
@@ -811,7 +819,10 @@ def boiler(b, L):
             b.beam((1.965, 2.12, z), (1.965, 2.12 - l, z + rng.normal(0, 0.01)), 0.02, 0.012, STEEL if i % 3 else RUST, up=(1, 0, 0))
             b.box(1.95, 1.975, 2.12 - l - 0.05, 2.12 - l + 0.02, z - 0.035, z + 0.035, STEEL if i % 2 else WOOD)
         q = props_of(L, "coal-sacks")[0]
-        for x, y, z in ((-3.25, 0.2, 16.3), (-2.75, 0.2, 16.35), (-3.2, 0.2, 17.0), (-2.7, 0.2, 17.05), (-3.1, 0.55, 16.6), (-2.85, 0.56, 17.0)): b.lump((x, y, z), (0.55, 0.42, 0.62), SACK, 12, 8, 0.05)
+        for x, y, z in ((-3.25, 0.2, 16.3), (-2.75, 0.2, 16.35), (-3.2, 0.2, 17.0), (-2.7, 0.2, 17.05), (-3.1, 0.55, 16.6), (-2.85, 0.56, 17.0)): pass
+        with b.own(31, 504):
+            for x, z, yaw, lean, low in ((-3.3, 16.22, 0.3, -0.06, 0.06), (-2.76, 16.2, 1.4, 0.08, 0.0), (-3.28, 16.84, 2.2, -0.05, 0.03), (-2.72, 16.9, 0.9, 0.1, 0.1)): sack(b, x, 0, z, yaw, lean, low)
+            with b.at(-3.02, 0.63, 16.72, 0.5, PI / 2 - 0.12): sack(b, 0, 0, -0.02, 0.2, 0, 0.2)  # one across the others
         # A desk of gauges between the boilers, on the wall behind.
         cabinet(b, "x", 5.4, 1, 13.9, 1.0, 1.3, 1.1, 0.18)
         for k in (-0.4, 0, 0.4):
@@ -820,18 +831,48 @@ def boiler(b, L):
         prop(b, "broom", -3.42, 0.02, 6.6, -PI / 2, 0.12)
 
 
+def sack(b, x, y, z, yaw, lean=0.0, low=0.0):
+    """A hundredweight of coal: broad where it stands, tied at the neck, and one feels the lumps through the cloth. low: how far it has sunk into itself."""
+    r = b.rng; u, a = np.linspace(0, 1, 22), np.linspace(0, 2 * PI, 27); U, A = np.meshgrid(u, a, indexing="ij")
+    wide = np.interp(u, (0, 0.015, 0.07, 0.25, 0.5, 0.7, 0.82, 0.88, 0.93, 1), (0.02, 0.2, 0.262, 0.29 + low * 0.3, 0.275, 0.215, 0.12, 0.058, 0.085, 0.115))[:, None]
+    neck = np.interp(u, (0, 0.45, 0.8, 0.88, 1), (0, 0.05, 0.3, 0.42, 0.3))[:, None]
+    sag = sum(r.uniform(0.012, 0.024) * np.sin(A * k + U * r.uniform(4, 13) + r.uniform(0, 6)) for k in (2, 3, 5, 7)) * np.interp(u, (0, 0.08, 0.75, 1), (0.2, 1, 0.6, 0.1))[:, None]
+    R = wide * (1 + neck * np.sin(A * 9 + U * 3) ** 3 * 0.7) + sag
+    q = lambda v: np.sign(v) * np.abs(v) ** 0.82
+    h = 0.76 * (1 - low * 0.8); Y = U * h + (U > 0.9) * 0.012 * np.sin(A * 5)
+    p = np.stack([q(np.cos(A)) * R, Y, q(np.sin(A)) * R * 0.78], -1)
+    n = -np.cross(np.gradient(p, axis=0), np.concatenate([p[:, 1:2] - p[:, -2:-1], p[:, 2:] - p[:, :-2], p[:, 1:2] - p[:, -2:-1]], 1)); n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
+    if (n[8] * np.stack([np.cos(A[8]), 0 * A[8], np.sin(A[8])], -1)).sum() < 0: n = -n
+    n[0] = (0, -1, 0); t = METRES[SACK.layer] * SACK.scale; uv = np.stack([U * h * 1.25, A / (2 * PI) * t * round(1.75 / t)], -1)
+    dark = np.asarray(SACK.tint) * (0.35 + 0.65 * np.clip(U * 3.5 + 0.1 + 0.25 * np.sin(A * 3 + 1), 0, 1))[..., None]  # coal dust, and it stands on a wet floor
+    with b.at(x, y, z, yaw, lean, lean * 0.6):
+        inside_out = np.einsum("ij,ij->i", np.cross(p[9, 5:7] - p[8, 5:7], p[8, 6:8] - p[8, 5:7]), n[8, 5:7]).mean() < 0
+        b.grid(*((v[:, ::-1] if inside_out else v) for v in (p, uv)), SACK, normal=n[:, ::-1] if inside_out else n, tint=dark[:, ::-1] if inside_out else dark)
+        b.turned([(0.0, h * 0.95), (0.1, h * 0.985)], COAL, 12)  # what one sees in its mouth
+        for k in (0, 0.012): b.tube([(np.cos(v) * 0.064, h * 0.88 + k, np.sin(v) * 0.05) for v in np.linspace(0, 2 * PI, 13)], 0.007, ROPE, 5, step=None)
+
+
 def a_boiler(b, x):
     rng, zf = b.rng, 13.2
     b.box(x - 1.4, x + 1.4, 0, 1.2, 7.5, 13.05, SOOT, faces="xXzZ", lit="map", density=THING)
     with b.at(x, 1.5, 0):
-        b.turned([(1.4, 7.4), (1.4, 10.3), (1.4, 13.2)], IRON.but(tint=(0.62, 0.55, 0.52)), 32, "map", 14, axis="z")
-        for z in (7.55, 9.0, 10.45, 11.9, 13.0): b.turned([(1.4, z), (1.43, z), (1.43, z + 0.1), (1.4, z + 0.1)], DARK, 32, axis="z", smooth=False)
+        b.turned([(1.4, 7.4), (1.4, 10.3), (1.4, 13.2)], IRON.but(tint=(0.62, 0.55, 0.52)), 48, "map", 14, axis="z")
+        for z in (7.55, 9.0, 10.45, 11.9, 13.0): b.turned([(1.4, z), (1.43, z), (1.43, z + 0.1), (1.4, z + 0.1)], DARK, 48, axis="z", smooth=False)
+        with b.own(5):  # Plates, each lapped over the next and riveted. Below the middle there is brick.
+            for z in (7.55, 9.0, 10.45, 11.9, 13.0):
+                for t in np.arange(-0.18, PI + 0.2, 0.085): b.stud((np.cos(t) * 1.43, np.sin(t) * 1.43, z + 0.05), (np.cos(t), np.sin(t), 0), 0.021, DARK, 0.6)
+            for (z, e), t in zip(((7.65, 9.0), (9.1, 10.45), (10.55, 11.9), (12.0, 13.0)), (0.62, 2.35, 0.8, 2.2)):
+                c, k = np.array([np.cos(t), np.sin(t), 0]), np.array([-np.sin(t), np.cos(t), 0])
+                p = np.array([[c * r_ + k * w_ + (0, 0, v) for v in (z, e)] for r_, w_ in ((1.396, -0.085), (1.412, -0.075), (1.416, 0), (1.412, 0.075), (1.396, 0.085))])
+                b.grid(p, np.stack(np.broadcast_arrays(np.linspace(0, 0.17, 5)[:, None], np.array([0, e - z])[None]), -1), IRON.but(tint=(0.5, 0.45, 0.43)), normal=np.array([[c + k * v] * 2 for v in (-0.5, -0.2, 0, 0.2, 0.5)]) / np.linalg.norm(c))
+                for v in np.arange(z + 0.06, e - 0.03, 0.115):
+                    for w_ in (-0.045, 0.045): b.stud(c * 1.415 + k * w_ + (0, 0, v), c, 0.018, DARK, 0.6)
         b.disc((0, 0, 7.4), (0, 0, -1), 1.4, IRON, 32, "map", THING)
         # The front: a plate with the fire behind it.
-        b.disc((0, 0, zf), (0, 0, 1), 1.4, DARK.but(tint=(0.5, 0.48, 0.48)), 32, "map", 24)
-        for i in range(24):
-            t = i / 24 * 2 * PI
-            b.box(np.cos(t) * 1.31 - 0.022, np.cos(t) * 1.31 + 0.022, np.sin(t) * 1.31 - 0.022, np.sin(t) * 1.31 + 0.022, zf, zf + 0.022, DARK, faces="xXyYZ", step=1)
+        b.disc((0, 0, zf), (0, 0, 1), 1.4, DARK.but(tint=(0.5, 0.48, 0.48)), 48, "map", 24)
+        with b.own(6, 240):
+            for t in np.arange(0, 2 * PI - 0.01, 2 * PI / 44): b.stud((np.cos(t) * 1.31, np.sin(t) * 1.31, zf), (0, 0, 1), 0.026, DARK, 0.7)
+            b.turned([(1.36, zf), (1.4, zf + 0.012), (1.43, zf - 0.01)], DARK, 48, axis="z")  # the flange
         with b.at(-0.75, 0.62, zf + 0.05): dial(b, 0.14)
         with b.at(0.75, 0.62, zf + 0.05): dial(b, 0.11)
         b.tube([(0.35, 0.05, zf + 0.06), (0.35, 0.75, zf + 0.06)], 0.02, Mat("stained", (0.7, 1, 0.9), rough=0.2), 8)
@@ -861,11 +902,27 @@ def a_boiler(b, x):
 
 def tank(b):
     with b.at(17.9, 0, 12.4):
-        b.turned([(1.05, 0), (1.05, 3.2)], ENAMEL, 28, "map", 14)
-        b.turned([(1.05, 3.2), (0.95, 3.38), (0.6, 3.53), (0.05, 3.6)], ENAMEL.but(tint=(0.06, 0.1, 0.062)), 28)
-        for y in (0.04, 1.05, 2.1, 3.1): b.turned([(1.05, y), (1.08, y), (1.08, y + 0.08), (1.05, y + 0.08)], DARK, 28, smooth=False)
+        b.turned([(1.05, 0), (1.05, 3.2)], ENAMEL, 44, "map", 14)
+        b.turned([(1.05, 3.2), (0.95, 3.38), (0.6, 3.53), (0.05, 3.6)], ENAMEL.but(tint=(0.06, 0.1, 0.062)), 44)
+        for y in (0.04, 1.05, 2.1, 3.1): b.turned([(1.05, y), (1.08, y), (1.08, y + 0.08), (1.05, y + 0.08)], DARK, 44, smooth=False)
         b.tube([(0.35, 0.6, 1.04), (0.35, 0.6, 1.12), (0.35, 2.8, 1.12), (0.35, 2.8, 1.04)], 0.022, Mat("stained", (0.7, 1, 0.9), rough=0.2), 8)
         with b.at(-0.2, 1.7, 1.06): dial(b, 0.15)
+        with b.own(8):
+            for y in (0.04, 1.05, 2.1, 3.1):
+                for t in np.arange(0, 2 * PI - 0.01, 2 * PI / 64): b.stud((np.cos(t) * 1.08, y + 0.04, np.sin(t) * 1.08), (np.cos(t), 0, np.sin(t)), 0.017, DARK, 0.6)
+            for y0, y1, turns in ((0.12, 1.05, (0.5, 2.6, 4.7)), (1.13, 2.1, (1.35, 3.6, 5.6)), (2.18, 3.1, (0.35, 2.3, 4.5))):  # three plates to a course, and no seam over a seam
+                for t in turns:
+                    c, k = np.array([np.cos(t), 0, np.sin(t)]), np.array([-np.sin(t), 0, np.cos(t)])
+                    p = np.array([[c * r_ + k * w_ + (0, v, 0) for w_, r_ in ((-0.06, 1.048), (-0.052, 1.058), (0.052, 1.058), (0.06, 1.048))] for v in (y0, y1)])
+                    b.grid(p, np.stack(np.broadcast_arrays(np.array([0, y1 - y0])[:, None], np.linspace(0, 0.12, 4)[None]), -1), ENAMEL, normal=np.array([[c + k * v for v in (-0.6, -0.1, 0.1, 0.6)]] * 2))
+                    for v in np.arange(y0 + 0.05, y1 - 0.02, 0.105): b.stud(c * 1.057 + (0, v, 0), c, 0.015, ENAMEL, 0.6)
+            # The hole where a man climbs in to scrape it, shut with a plate and eight bolts, and the tap below.
+            t = 0.55; c = np.array([np.cos(t), 0, np.sin(t)])
+            with b.at(c[0] * 1.03, 0.62, c[2] * 1.03, PI / 2 - t):
+                b.turned([(0.27, 0), (0.27, 0.05), (0.25, 0.062), (0.02, 0.07)], ENAMEL.but(tint=(0.06, 0.1, 0.062)), 26, axis="z", smooth=False)
+                for i in range(8): b.stud((np.cos(i * PI / 4) * 0.225, np.sin(i * PI / 4) * 0.225, 0.063), (0, 0, 1), 0.022, DARK, 0.8)
+                b.tube([(-0.07, 0, 0.065), (-0.07, 0, 0.11), (0.07, 0, 0.11), (0.07, 0, 0.065)], 0.012, DARK, 6, step=None)
+            b.tube([(c[0] * 1.04, 0.2, c[2] * 1.04), (c[0] * 1.2, 0.2, c[2] * 1.2), (c[0] * 1.2, 0.12, c[2] * 1.2)], 0.032, IRON, 9, step=None)
 
 
 def bunker(b, q):
@@ -1075,10 +1132,18 @@ def winch(b, q, fall):
             x = x0 + 0.3 + i * (x1 - x0 - 0.8) / n
             b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.4, 0.4, 0.4)), 14, axis="x")
         # The big wheel and its pinion.
-        b.turned([(0.02, x1 - 0.1), (0.42, x1 - 0.1), (0.42, x1 - 0.04), (0.02, x1 - 0.04)], RUST, 26, axis="x", smooth=False)
-        for i in range(26):
-            t = i / 26 * 2 * PI
-            b.box(x1 - 0.1, x1 - 0.04, np.cos(t) * 0.44 - 0.018, np.cos(t) * 0.44 + 0.018, np.sin(t) * 0.44 - 0.018, np.sin(t) * 0.44 + 0.018, RUST, step=1)
+        with b.own(9, 314):
+            l, r_ = x1 - 0.105, x1 - 0.035; m = (l + r_) / 2
+            b.turned([(0.345, l), (0.415, l), (0.415, r_), (0.345, r_), (0.345, l)], CAST, 40, axis="x", smooth=False)
+            for w, e in ((0.034, 0), (0.0, 0)): b.turned([(0.05, m - 0.055 - w), (0.095 - w * 0.6, m - 0.055 - w), (0.095 - w * 0.6, m + 0.05 + w), (0.05, m + 0.05 + w)], CAST, 20, axis="x", smooth=False)
+            for i in range(6):
+                t = i / 6 * 2 * PI + 0.2; d, k = np.array([0, np.cos(t), np.sin(t)]), np.array([0, -np.sin(t), np.cos(t)])
+                b.beam((m, *(d * 0.085)[1:]), (m, *(d * 0.352)[1:]), 0.05, 0.022, CAST, up=(1, 0, 0), step=0.3); b.beam((m, *(d * 0.085)[1:]), (m, *(d * 0.352)[1:]), 0.016, 0.055, CAST, up=(1, 0, 0), step=0.3)
+            for i in range(40):
+                with b.at(0, 0, 0, 0, i / 40 * 2 * PI):
+                    for f in (1, -1): b.rect((l, 0.413, f * 0.02) if f > 0 else (r_, 0.413, f * 0.02), ((r_ - l) * f, 0, 0), (0, 0.042, -f * 0.009), CAST, lit="vertex", step=1)
+                    b.rect((l, 0.455, 0.011), (r_ - l, 0, 0), (0, 0, -0.022), CAST, lit="vertex", step=1)
+                    for x_, f in ((l, -1), (r_, 1)): b.rect((x_, 0.413, f * 0.018), (0, 0, -f * 0.036), (0, 0.042, 0), CAST, lit="vertex", step=1)
         b.tube([(x0, 0, 0), (x1, 0, 0)], 0.045, STEEL, 10, caps=True)
     b.tube([(x0 + 0.03, 0.86, zc), (x0 - 0.02, 0.86, zc), (x0 - 0.02, 1.12, zc + 0.05), (x0 - 0.16, 1.12, zc + 0.05)], 0.018, STEEL, 8, step=None)
     pts = [(10.0, 0.42, zc - 0.2), (10.0, 0.06, -4.8)] + [(10.0, fall(z) + 0.05, z) for z in (-5.2, -9, -13, -17)]
@@ -1094,7 +1159,7 @@ def boat(b, q):
     sheer = 1.42 + 0.46 * (1 - s) ** 2.2 + 0.1 * s**2
     keel = 0.42 + 0.55 * np.clip(0.16 - s, 0, 1) / 0.16 * 0.8
     v = np.linspace(0, 1, 8)
-    def hull(k, inset=0.0):
+    def hull(k, inset=0.0, v=v):
         out = np.zeros((len(s), len(v), 3))
         for i in range(len(s)):
             for j, t in enumerate(v):
@@ -1105,17 +1170,31 @@ def boat(b, q):
     uv = np.stack(np.broadcast_arrays(s[:, None] * l, v[None, :] * 1.6), -1)
     paint, inside = ENAMEL.but(tint=(0.045, 0.105, 0.085)), WOOD.but(tint=(1.2, 1.1, 1.0))
     for k in (1, -1):
-        for off, mat, flip in ((0, paint, k > 0), (0.035, inside, k < 0)):
+        with b.own(12):  # Eight planks to a side, each lapped over the one below, with a line of copper nails along the lap.
+            edge = np.linspace(0, 1, 9) ** 0.92
+            for j in range(8):
+                rows = []
+                for t, out in ((edge[j], 0.004), (edge[j], 0.024), ((edge[j] + edge[j + 1]) / 2, 0.014), (edge[j + 1], 0.004)):
+                    g = hull(k, 0.0, [t])[:, 0]; rows.append(g + np.stack([np.full(len(s), k * out * np.sin(max(t, 0.2) * PI / 2)), np.full(len(s), -out * np.cos(t * PI / 2) * 0.8), 0 * s], -1))
+                q_ = np.stack(rows, 1); girth = 1.6 * np.array([edge[j], edge[j] + 0.012, (edge[j] + edge[j + 1]) / 2, edge[j + 1]])
+                for a_, e_, lit in ((0, 2, "vertex"), (1, 4, "map")):
+                    p, w = q_[:, a_:e_], np.stack(np.broadcast_arrays(s[:, None] * l, girth[None, a_:e_] + j * 0.37), -1)
+                    d = np.cross(p[7, 0] - p[6, 0], p[6, 1] - p[6, 0])
+                    if (d[0] * k if lit == "map" else -d[1]) < 0: p, w = p[::-1], w[::-1]
+                    b.grid(p, w, paint, lit, THING)
+                if j:
+                    for v in np.arange(0.6, l - 0.2, 0.21):
+                        c = np.array([np.interp(v, s * l, q_[:, 1, i] * 0.8 + q_[:, 2, i] * 0.2) for i in range(3)]); b.stud(c, (k, -0.3, 0), 0.009, RUST, 0.5, 5)
+        for off, mat, flip in ((0.035, inside, k < 0),):
             p, w = hull(k, off), uv
             # Outside faces out, inside faces in.
             d = np.cross(p[7, 3] - p[6, 3], p[6, 4] - p[6, 3])[0] * k
             out = d > 0
-            if (off == 0) != out: p, w = p[::-1], w[::-1]
+            if out: p, w = p[::-1], w[::-1]
             b.grid(p, w, mat, "map", THING)
         top = hull(k)[:, -1]
         b.tube([(a[0], a[1] + 0.01, a[2]) for a in top], 0.032, WOOD, 6, step=None)
-        for j in (3, 5):  # strakes
-            b.tube(hull(k)[1:, j], 0.012, WOOD, 4, step=None)
+        b.rng.bit_generator.advance(4)  # as two battens did that stood here
     # Transom.
     e = [hull(-1)[-1], hull(1)[-1]]
     for flip in (False, True):
@@ -1134,21 +1213,29 @@ def boat(b, q):
 
 
 def nets(b, q):
-    rng = b.rng
+    """A trawl, thrown on a heap: folds that run down from the top, the mesh of the last one spread over it, the headline with its floats, and rope."""
     x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
-    i, j = np.meshgrid(np.linspace(0, 1, 14), np.linspace(0, 1, 24), indexing="ij")
-    y = h * 0.95 * np.clip(np.sin(np.clip(i * 0.62 + 0.38, 0, 1) * PI) ** 0.6, 0, 1) * np.sin(j * PI) ** 0.45 + rng.normal(0, 0.035, i.shape) * (j > 0.05) * (j < 0.95)
-    p = np.stack([x0 + 0.01 + i * (x1 - x0 - 0.02), np.maximum(y, 0.0), z1 - j * (z1 - z0)], -1)
-    b.grid(p, p[..., ::2] * 1.0, NET)
-    for _ in range(16):
-        a, c = rng.uniform(0.15, 0.85), rng.uniform(0.12, 0.88)
-        y = h * 0.95 * np.sin((a * 0.62 + 0.38) * PI) ** 0.6 * np.sin(c * PI) ** 0.45
-        b.lump((x0 + a * (x1 - x0), y + 0.02, z1 - c * (z1 - z0)), (0.13, 0.12, 0.13), CORK, 8, 6, 0.02)
-    for _ in range(7):
-        t = np.linspace(0, 1, 9)
-        a, c = rng.uniform(0.2, 0.8), rng.uniform(0.1, 0.5)
-        pts = [(x0 + (a + 0.2 * np.sin(v * 5 + a * 9)) * (x1 - x0), h * 0.95 * np.sin((np.clip(a + 0.2 * np.sin(v * 5 + a * 9), 0, 1) * 0.62 + 0.38) * PI) ** 0.6 * np.sin(np.clip(c + v * 0.4, 0, 1) * PI) ** 0.45 + 0.015, z1 - (c + v * 0.4) * (z1 - z0)) for v in t]
-        b.tube(pts, 0.012, ROPE, 5, step=None)
+    with b.own(44, 1295):
+        r = b.rng; f = [(r.uniform(0, 6), k, a) for k, a in ((3, 0.09), (5, 0.08), (8, 0.055), (13, 0.035), (21, 0.018))]
+        cx, cz, rx, rz = x0 + 0.42, (z0 + z1) / 2, x1 - x0 - 0.42, (z1 - z0) / 2
+        def at(u, t):  # u: from the top (0) down to the hem (1). t: round about, 0..1, from wall to wall
+            u, t = np.broadcast_arrays(np.asarray(u, float), np.asarray(t, float)); a = (t - 0.5) * PI * 1.16; k = sum(m * np.sin(a * n + p + u * 1.6) for p, n, m in f)
+            reach = u * (1 + 0.55 * k * u ** 0.7); y = h * 0.93 * np.clip(1 - u ** 1.9, 0, 1) ** 0.72 * (1 + 0.8 * k * np.sin(np.clip(u, 0, 1) * PI)) + 0.05 * np.sin(u * 9 + a * 2) * np.sin(u * PI)
+            return np.stack([np.maximum(cx + np.cos(a) * reach * rx, x0 + 0.01), np.maximum(y, 0.004), cz + np.sin(a) * reach * rz], -1)
+        U, T = np.meshgrid(np.linspace(0, 1, 20) ** 0.85, np.linspace(0, 1, 74), indexing="ij"); p = at(U, T)
+        n = np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)); up = np.sign(n[8, 37, 1]) or 1; n = n * up / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9); n[0] = (0, 1, 0)
+        uv = np.stack([U * 1.3, T * 3.6], -1); fold = np.gradient(np.gradient(p[..., 1], axis=1), axis=1); dark = np.asarray(NET.tint) * (np.clip(0.8 - fold * 22, 0.25, 1.15) * np.interp(U, (0, 0.8, 1), (1, 0.9, 0.55)))[..., None]
+        flip = (lambda v: v) if up > 0 else (lambda v: v[:, ::-1])
+        b.grid(flip(p), flip(uv), NET, normal=flip(n), tint=flip(dark))
+        twine = NET.but(tint=(0.42, 0.62, 0.55))
+        for i in range(17):  # the mesh, both ways
+            for way in (-1, 1):
+                t = np.linspace(0.06, 0.97, 15); w = (0.16 + i * 0.042) + way * (t - 0.5) * 0.3
+                b.tube(at(t, np.clip(w, 0, 1)) + (0.004, 0.012, 0), 0.0045, twine, 3, step=None)
+        for t, c in ((np.linspace(0.05, 0.62, 30), 0.42), (np.linspace(0.35, 0.98, 34), 0.78)):  # the headline
+            line = at(c + 0.1 * np.sin(t * 17), t) + (0, 0.03, 0); b.tube(line, 0.013, ROPE, 6, step=None)
+            for c_ in line[2::4]:
+                with b.at(*(c_ + (0, 0.03, 0)), r.uniform(0, 3), r.uniform(-0.4, 0.4)): b.turned([(0.012, -0.052), (0.042, -0.046), (0.058, -0.02), (0.058, 0.02), (0.042, 0.046), (0.012, 0.052)], CORK.but(tint=CORK.tint * r.uniform(0.5, 0.95)), 11, axis="z")
 
 
 # ---------------------------------------------------------------- outside
@@ -1495,6 +1582,9 @@ def trough(b, q):
     b.rect((x0, deep + 0.03, z1 - 0.05), (x1 - x0 - 0.05, 0, 0), (0, 0, 0.1 - long), white.but(tint=(0.26, 0.24, 0.18), wet=1.0), density=THING)
     b.rect((x1 - 0.05, deep, z0), (0, 0, long), (0, h - deep, 0), old, density=THING); b.rect((x1 - 0.05, h, z1), (0.05, 0, 0), (0, 0, -long), white, lit="vertex", step=0.4)
     for z in (z0, z1 - 0.05): b.box(x0, x1 - 0.05, h - 0.001, h, z, z + 0.05, white, faces="Y", step=0.3)
+    with b.own(13):  # the rim, rolled over, with round corners
+        c, k = 0.06, np.linspace(0, PI / 2, 5); X, Z0, Z1 = x1 - 0.02, z0 + 0.02, z1 - 0.02
+        b.tube([(x0, h, Z0), *[(X - c + np.sin(t) * c, h, Z0 + c - np.cos(t) * c) for t in k], *[(X - c + np.cos(t) * c, h, Z1 - c + np.sin(t) * c) for t in k], (x0, h, Z1)], 0.03, white, 10, step=0.4)
     b.rect((x0, deep, z0 + 0.05), (x1 - x0 - 0.05, 0, 0), (0, h - deep, 0), old, lit="vertex", step=0.3); b.rect((x0, deep, z1 - 0.05), (0, h - deep, 0), (x1 - x0 - 0.05, 0, 0), old, lit="vertex", step=0.3)
     for z in np.linspace(z0 + 0.2, z1 - 0.2, 4): b.beam((x1 - 0.08, 0, z), (x1 - 0.08, deep, z), 0.05, 0.05, DARK, up=(1, 0, 0), step=0.3); b.beam((x0, deep - 0.03, z), (x1 - 0.05, deep - 0.03, z), 0.05, 0.05, DARK)
     pipe(b, [(x0 + 0.06, 1.35, z0 + 0.15), (x0 + 0.06, 1.35, z1 - 0.15)], 0.022, STEEL)  # fed by the two that come down from the main
