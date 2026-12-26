@@ -8,6 +8,8 @@ First person, round based, one player. Hold the cannery as long as you can.
 
 The genre is old: waves of the dead, boarded windows, points, doors, a random weapon. Use the genre, never somebody's version of it. No name, map, character, logo, sound, font, weapon name, perk name, machine, interface layout, announcer line or music cue from Call of Duty or any other game, not even as a joke, a comment, a file name or a commit message. No real gun brands. If something reminds you of a particular game, change it.
 
+**Guns and hands may start from ready-made models** under CC0, or under CC BY with credit. We rework them until they belong here: our own names, our own emblems, the wear of the cannery. No maker's mark, model number or proof mark of a real gun stays on one. Each gets its row in [ASSETS.md](../ASSETS.md), with source, licence and what we changed, and whoever made one that is under CC BY is named in the credits of the game too ([src/ui/menus.ts](../src/ui/menus.ts)).
+
 | The genre has | Drowned Shift has |
 | --- | --- |
 | Rounds | **Tides.** The water outside rises, the lamps dip, the harbour horn sounds. Between tides is **slack water**. |
@@ -82,3 +84,19 @@ The cannery, about 45 by 35 m, two floors in one place. Four zones and one way r
 ## Performance
 
 60 frames a second at 1440 × 900 on a laptop with integrated graphics on low, and on any gaming card on high. 24 drowned on screen. At most 60 MB for a computer, first playable frame within 15 s on a 50 Mbit line.
+
+## Size
+
+The limit is 60 MB. So that no part eats up the room of another, each has its own share: the most its files may take in `dist/` as the build leaves them there, in MB of a million bytes. `npm run build` prints what each takes now, next to these numbers. Who needs more asks for it first, and says who gives it up.
+
+| Part | At most |
+| --- | --- |
+| World | 22 |
+| Eight guns | 14.5 |
+| Zombies | 10 |
+| Stations | 4 |
+| Code and interface | 2.7 |
+| Hands | 2.5 |
+| Sound recordings | 2 |
+| Knife and the rest of the weapons | 0.5 |
+| Together | 58.2 |

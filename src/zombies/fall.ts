@@ -3,8 +3,9 @@
 // lets go. When it lies still it costs nothing. Plain arrays, no allocation while it runs.
 import * as THREE from 'three'
 import type { Surface, World } from '../contract.ts'
-import { apart, carry as bear, grip, hold, settle } from './death.ts'
-import { AXIS, Elbows } from './elbow.ts'
+import { apart, carry as bear, grip, held, hold, settle } from './death.ts'
+import { AXIS, Elbows, Knees, LEG_AXIS } from './elbow.ts'
+import { LEGS, legs } from './leg.ts'
 import { BEDS, settled, type Heap, type Lying } from './heap.ts'
 import { arc, B, BODY, BONES, conj, follow, mul, nlerp, rotate, type Body, type Rig, long } from './motion.ts'
 import { LOUD, P, THICK } from './points.ts'
@@ -43,9 +44,11 @@ export class Fall {
   /** How far the waist may be turned just now, in radians. */
   wrung = 0
   /** How the bones of its arms lay, also while it stands: so nothing springs as it falls, nor as it gets up. */
-  elbows = new Elbows()
+  elbows = new Elbows(); knees = new Knees()
   /** How far each shoulder may be turned beyond what it can do just now, in radians: as far as it was when the fall began, and then less and less. */
   strain = new Float32Array(2)
+  /** The same for hip, knee and ankle: for each leg the thigh to the front or back, to the side, about itself, and the toes. */
+  bent = new Float32Array(8)
   /** Where the toes of both feet point, from the ankle. */
   toes = new Float32Array(6)
   /** Held by the chest, by a harpoon. */
@@ -67,19 +70,20 @@ export class Fall {
   stand = new Float32Array(12); swing = new Float32Array(2); from = new Float32Array(12); to = new Float32Array(6)
 }
 /** Lengths of the links and the frames of hips and chest in the bind pose, for each body once. */
-interface Build { rest: Float32Array; bones: ArrayLike<number>; len: Float32Array; low: Float32Array; high: Float32Array; hips: Float32Array; ribs: Float32Array; arms: Float32Array }
+interface Build { rest: Float32Array; bones: ArrayLike<number>; len: Float32Array; low: Float32Array; high: Float32Array; hips: Float32Array; ribs: Float32Array; arms: Float32Array; legs: Float32Array }
 const builds = new WeakMap<Body, Build>()
 function buildOf(body: Body): Build {
   let b = builds.get(body); if (b) return b
   const rest = new Float32Array(POINTS * 3); BONE.forEach((bone, i) => { for (let k = 0; k < 3; k++) rest[i * 3 + k] = bone < 0 ? body.top[k] : body.rest[bone * 3 + k] })
   const far = (a: number, c: number) => long(rest[a * 3] - rest[c * 3], rest[a * 3 + 1] - rest[c * 3 + 1], rest[a * 3 + 2] - rest[c * 3 + 2])
   const len = Float32Array.from(LINKS, ([a, c, , , via]) => via === undefined ? far(a, c) : far(a, via) + far(via, c))
-  b = { rest, bones: body.rest, len, low: Float32Array.from(LINKS, (l, i) => l[2] * len[i]), high: Float32Array.from(LINKS, (l, i) => l[3] * len[i]), hips: new Float32Array(4), ribs: new Float32Array(4), arms: new Float32Array(12) }
+  b = { rest, bones: body.rest, len, low: Float32Array.from(LINKS, (l, i) => l[2] * len[i]), high: Float32Array.from(LINKS, (l, i) => l[3] * len[i]), hips: new Float32Array(4), ribs: new Float32Array(4), arms: new Float32Array(12), legs: new Float32Array(12) }
   frame(rest, P.thighL, P.thighR, -1, P.chest, b.hips); frame(rest, P.armL, P.armR, P.chest, P.neck, b.ribs); builds.set(body, b)
-  conj(b.ribs, 0, q1, 0); for (let i = 0; i < 2; i++) { // for each arm, in the axes of the ribs: where it points, and the axis of its elbow, square to that
-    const a = ARMS[i] * 3, m = i ? -1 : 1, d = [0, 1, 2].map(k => rest[a + 3 + k] - rest[a + k]), n = 1 / long(d[0], d[1], d[2]), [hx, hy, hz] = [AXIS[0][0], AXIS[0][1] * m, AXIS[0][2] * m], s = (hx * d[0] + hy * d[1] + hz * d[2]) * n * n
-    rotate(q1, 0, d[0] * n, d[1] * n, d[2] * n, b.arms, i * 6); rotate(q1, 0, hx - d[0] * s, hy - d[1] * s, hz - d[2] * s, b.arms, i * 6 + 3)
-  }
+  // For each arm in the axes of the ribs, and for each leg in those of the hips: where it points, and the axis of its elbow or knee, square to that.
+  for (const [of, at, limbs, axis] of [[b.ribs, b.arms, ARMS, AXIS[0]], [b.hips, b.legs, THIGHS, LEG_AXIS[0]]] as const) { conj(of, 0, q1, 0); for (let i = 0; i < 2; i++) {
+    const a = limbs[i] * 3, m = i ? -1 : 1, d = [0, 1, 2].map(k => rest[a + 3 + k] - rest[a + k]), n = 1 / long(d[0], d[1], d[2]), [hx, hy, hz] = [axis[0], axis[1] * m, axis[2] * m], s = (hx * d[0] + hy * d[1] + hz * d[2]) * n * n
+    rotate(q1, 0, d[0] * n, d[1] * n, d[2] * n, at, i * 6); rotate(q1, 0, hx - d[0] * s, hy - d[1] * s, hz - d[2] * s, at, i * 6 + 3)
+  } }
   return b
 }
 /** Turn whose X runs from r to l and whose Y goes from `from` (or the middle of both, for -1) towards `to`. */
@@ -129,8 +133,8 @@ function turns(f: Fall, build: Build, wq: Float32Array) {
   for (let s = 0; s < 2; s++) {
     const clav = s ? B.clavR : B.clavL, a = s ? P.armR : P.armL, t = s ? P.thighR : P.thighL, arm = clav + 1, thigh = s ? B.thighR : B.thighL
     wq.copyWithin(clav * 4, B.spine3 * 4, B.spine3 * 4 + 4); mul(wq, clav * 4, off, clav * 4, wq, clav * 4)
-    swing(build, x, a, a + 1, wq, B.spine3 * 4, wq, arm * 4); mul(wq, arm * 4, off, arm * 4, wq, arm * 4); carry(f, build, wq, arm); swing(build, x, a + 1, a + 2, wq, arm * 4, wq, arm * 4 + 4); mul(wq, (arm + 1) * 4, off, (arm + 1) * 4, wq, (arm + 1) * 4); carry(f, build, wq, arm + 1); if (f.goes) f.elbows.arm(s, wq, x, a); wq.copyWithin(arm * 4 + 8, arm * 4 + 4, arm * 4 + 8); mul(wq, (arm + 2) * 4, off, (arm + 2) * 4, wq, (arm + 2) * 4)
-    swing(build, x, t, t + 1, wq, B.pelvis * 4, wq, thigh * 4); mul(wq, thigh * 4, off, thigh * 4, wq, thigh * 4); carry(f, build, wq, thigh); swing(build, x, t + 1, t + 2, wq, thigh * 4, wq, thigh * 4 + 4); mul(wq, (thigh + 1) * 4, off, (thigh + 1) * 4, wq, (thigh + 1) * 4); carry(f, build, wq, thigh + 1); swing(build, x, t + 2, t + 3, wq, thigh * 4 + 4, wq, thigh * 4 + 8); mul(wq, (thigh + 2) * 4, off, (thigh + 2) * 4, wq, (thigh + 2) * 4); carry(f, build, wq, thigh + 2); wq.copyWithin(thigh * 4 + 12, thigh * 4 + 8, thigh * 4 + 12); mul(wq, (thigh + 3) * 4, off, (thigh + 3) * 4, wq, (thigh + 3) * 4)
+    swing(build, x, a, a + 1, wq, B.spine3 * 4, wq, arm * 4); mul(wq, arm * 4, off, arm * 4, wq, arm * 4); carry(f, build, wq, arm); swing(build, x, a + 1, a + 2, wq, arm * 4, wq, arm * 4 + 4); mul(wq, (arm + 1) * 4, off, (arm + 1) * 4, wq, (arm + 1) * 4); carry(f, build, wq, arm + 1); if (f.goes) f.elbows.limb(s, wq, x, a); wq.copyWithin(arm * 4 + 8, arm * 4 + 4, arm * 4 + 8); mul(wq, (arm + 2) * 4, off, (arm + 2) * 4, wq, (arm + 2) * 4)
+    swing(build, x, t, t + 1, wq, B.pelvis * 4, wq, thigh * 4); mul(wq, thigh * 4, off, thigh * 4, wq, thigh * 4); carry(f, build, wq, thigh); swing(build, x, t + 1, t + 2, wq, thigh * 4, wq, thigh * 4 + 4); mul(wq, (thigh + 1) * 4, off, (thigh + 1) * 4, wq, (thigh + 1) * 4); carry(f, build, wq, thigh + 1); if (f.goes) f.knees.limb(s, wq, x, t); swing(build, x, t + 2, t + 3, wq, thigh * 4 + 4, wq, thigh * 4 + 8); mul(wq, (thigh + 2) * 4, off, (thigh + 2) * 4, wq, (thigh + 2) * 4); carry(f, build, wq, thigh + 2); wq.copyWithin(thigh * 4 + 12, thigh * 4 + 8, thigh * 4 + 12); mul(wq, (thigh + 3) * 4, off, (thigh + 3) * 4, wq, (thigh + 3) * 4)
   }
 }
 
@@ -145,19 +149,19 @@ export function begin(f: Fall, body: Body, size: number, wq: Float32Array, wp: F
     const o = i * 3, ox = f.x[o] - h.x, oy = f.x[o + 1] - h.y, oz = f.x[o + 2] - h.z, k = h.push * (0.42 + 1.5 * Math.exp(-(ox * ox + oy * oy + oz * oz) / 0.07) / Math.sqrt(HEAVY[i])) * dt, most = 9 * dt, s = Math.min(1, most / (long(mx, my, mz) || 1))
     f.o[o] = f.x[o] - mx * s - h.dx * k; f.o[o + 1] = f.x[o + 1] - my * s - h.dy * k; f.o[o + 2] = f.x[o + 2] - mz * s - h.dz * k; f.floor[i] = -1e9
   }
-  f.wrung = Math.abs(wrung(f.x)); f.strain.fill(2 * Math.PI); soles(f, 1) // from here on only as far as it really is
+  f.wrung = Math.abs(wrung(f.x)); f.strain.fill(2 * Math.PI); f.bent.fill(2 * Math.PI); soles(f, 1) // from here on only as far as it really is
   for (let i = 3; i < f.offs.length; i += 4) { f.offs[i - 3] = f.offs[i - 2] = f.offs[i - 1] = 0; f.offs[i] = 1 }
   // What the points say about each bone, next to what it was: the difference is the twist, and stays. Parents first.
   raw.set(wq); for (const b of ORDER) { turns(f, build, raw); conj(raw, b * 4, q0, 0); mul(q0, 0, wq, b * 4, f.offs, b * 4) }
   const j = B.jaw * 4; f.offs[j] = f.offs[j + 1] = f.offs[j + 2] = 0; f.offs[j + 3] = 1 // the mouth belongs to face.ts, open or shut
-  f.was.set(wq); f.goes = true
+  f.was.set(wq); f.knees.mark(wq, wp); f.goes = true
 }
 const ORDER = [B.pelvis, B.spine3, B.spine1, B.spine2, B.neck, B.head, B.jaw, B.clavL, B.armL, B.foreL, B.handL, B.clavR, B.armR, B.foreR, B.handR, B.thighL, B.calfL, B.footL, B.ballL, B.thighR, B.calfR, B.footR, B.ballR]
 
 const before = new Float32Array(POINTS * 3)
 /** One step. wq and wp come in as the pose of the clip, which the muscle follows, and go out as the body that falls. */
 export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, wq: Float32Array, wp: Float32Array, dt: number, player: THREE.Vector3 | null = null, heap: Heap | null = null) {
-  const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++; f.fell = 0; f.borne = false
+  const x = f.x, o = f.o, build = buildOf(body), size = f.size, dead = f.way >= 0; f.time += dt; f.tick++; if (f.pin) f.time = Math.min(f.time, 1); f.fell = 0; f.borne = false
   if (!f.asleep) {
     const u = f.time / Math.max(0.01, f.limp), muscle = u >= 1 ? 0 : 0.3 * (1 - u) * (1 - u), cx = x[0] - wp[0], cy = x[1] - wp[1], cz = x[2] - wp[2], up = f.legs > 0
     let moved = 0; before.set(x); f.wrung = Math.max(WAIST.most, f.wrung - WAIST.back * dt)
@@ -169,7 +173,7 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); shoulders(f, build, n === 0, dt); hold(f) }
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
     soles(f, 1)
@@ -197,13 +201,18 @@ function bends(x: Float32Array, o: Float32Array) {
     d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[0] -= px * 0.3; x[1] -= py * 0.3; x[2] -= pz * 0.3; o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[0] -= px * 0.3 * n; o[1] -= py * 0.3 * n; o[2] -= pz * 0.3 * n }
   }
 }
+/** One that lives and lies is not turned for ever against a floor that is in the way, or it would never lie still (the dead have their own way to come to rest, see death.ts): from then on (seconds after the fall began) a limit takes on what is left, so fast (radians a second). */
+export const YIELD = { from: 1.5, by: 0.8 }
 /** How far a foot turns in one step, in radians. */
 export const SOLE = { most: 0.35 }
 /** Ankle and toes are close together and weigh little, and what draws the leg tight would fling them round: a sole only turns so far, and the rest is taken from the speed of the toes. now: 1 to keep where they point, for the next step. */
 function soles(f: Fall, now: number) {
   const x = f.x, o = f.o, was = f.toes
   for (let i = 0; i < 2; i++) {
-    const a = (i ? P.footR : P.footL) * 3, b = a + 3, k = i * 3, l = long(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]) || 1e-6, dx = (x[b] - x[a]) / l, dy = (x[b + 1] - x[a + 1]) / l, dz = (x[b + 2] - x[a + 2]) / l; if (now) { was[k] = dx; was[k + 1] = dy; was[k + 2] = dz; continue }
+    const a = (i ? P.footR : P.footL) * 3, b = a + 3, k = i * 3; if (now) { // One that is pressed together is as long again as it is, along the floor.
+      const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], flat = long(ux, uz, 0), whole = f.sole * f.size * 0.95, m = flat > 0.01 && ux * ux + uy * uy + uz * uz < whole * whole * 0.9 ? Math.min(0.15, Math.sqrt(Math.max(0, whole * whole - uy * uy)) / flat - 1) : 0; if (m > 0) { x[b] += ux * m; x[b + 2] += uz * m; o[b] += ux * m; o[b + 2] += uz * m }
+    }
+    const l = long(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]) || 1e-6, dx = (x[b] - x[a]) / l, dy = (x[b + 1] - x[a + 1]) / l, dz = (x[b + 2] - x[a + 2]) / l; if (now) { was[k] = dx; was[k + 1] = dy; was[k + 2] = dz; continue }
     const cos = dx * was[k] + dy * was[k + 1] + dz * was[k + 2]; if (cos > SURE) continue
     let ex = dx - was[k] * cos, ey = dy - was[k + 1] * cos, ez = dz - was[k + 2] * cos; const n = long(ex, ey, ez); if (n < 1e-6) { ex = 0; ey = 1; ez = 0 } else { ex /= n; ey /= n; ez /= n } // square to where they pointed
     const s = Math.sin(SOLE.most) * l, c = SURE * l, tx = x[a] + was[k] * c + ex * s - x[b], ty = x[a + 1] + was[k + 1] * c + ey * s - x[b + 1], tz = x[a + 2] + was[k + 2] * c + ez * s - x[b + 2]; x[b] += tx; x[b + 1] += ty; x[b + 2] += tz; o[b] += tx * 0.3; o[b + 1] += ty * 0.3; o[b + 2] += tz * 0.3
@@ -228,7 +237,7 @@ function shoulders(f: Fall, build: Build, first: boolean, dt: number) {
     rotate(q1, 0, r[i * 6 + 3], r[i * 6 + 4], r[i * 6 + 5], v1, 0)
     const s = (v1[0] * ux + v1[1] * uy + v1[2] * uz) / Math.max(1e-3, 1 + along), ax = v1[0] - (v0[0] + ux) * s, ay = v1[1] - (v0[1] + uy) * s, az = v1[2] - (v0[2] + uz) * s
     let by = Math.atan2((ay * nz - az * ny) * ux + (az * nx - ax * nz) * uy + (ax * ny - ay * nx) * uz, ax * nx + ay * ny + az * nz) * side; if (by > MIDDLE + Math.PI) by -= 2 * Math.PI; else if (by < MIDDLE - Math.PI) by += 2 * Math.PI
-    let over = Math.max(0, by - SHOULDER.most, SHOULDER.least - by); if (first) strain[i] = Math.min(over, Math.max(0, strain[i] - SHOULDER.back * dt)); over -= strain[i]; if (over <= 0) continue
+    let over = Math.max(0, by - SHOULDER.most, SHOULDER.least - by); if (first) strain[i] = Math.min(over, Math.max(0, strain[i] - (f.way >= 0 || f.time < YIELD.from ? SHOULDER.back : -YIELD.by) * dt)); over -= strain[i]; if (over <= 0) continue
     const t = side * Math.min(SHOULDER.step, over * SHOULDER.share) * Math.min(1, (bent - 0.12) / 0.28) * (by > MIDDLE ? -1 : 1), si = Math.sin(t), co = 1 - Math.cos(t), p = ux * lx + uy * ly + uz * lz
     lift(x, o, h, nx * si + (ux * p - lx) * co, ny * si + (uy * p - ly) * co, nz * si + (uz * p - lz) * co)
   }
