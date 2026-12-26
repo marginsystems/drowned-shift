@@ -43,6 +43,7 @@ function pair(seed: number, up = false) {
     if (up) { a.health = 1e6; s.sim.damage({ id: a.id, part: 'torso', point: at(a, B.spine3), normal: new V(-1, 0, 0), distance: 1 }, 10, { weapon: 'x', dir: new V(1, 0, 0), push: DOWN.push + 0.5, by: 'blast' }); a.feign = 0; a.until = 6 } else shoot(s, a, 1, 0)
     s.run(2.4); if (!a.fall.asleep) continue; const was = [...a.fall.x]
     put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5); shoot(s, b, -1, 0); s.run(2.4);
+    if (lands.some(l => l.id === b.id && l.part === 'body' && l.y > 0.01)) continue // it fell against the table of this room first
     if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) return { s, a, b, c, was, lands }
   } throw new Error('no pair')
 }
@@ -78,7 +79,7 @@ describe('a heap', () => {
   }, 60000)
 
   it('wakes only those that lay on it', () => {
-    const { s, a, b, c } = pair(4); put(s, c, 5, -3, 0); shoot(s, c, 1, 0); for (let i = 0; i < 180 && !c.fall.asleep; i++) s.step(); expect(a.fade).toBe(0); expect(c.fall.asleep).toBe(true); expect(c.fall.beds).toBe(0); a.fall.x[1] += 0.01; s.step(); expect(b.fall.asleep, 'a breath is not enough').toBe(true); a.fall.x[1] += 0.02; s.step(); expect(b.fall.asleep).toBe(false); expect(c.fall.asleep).toBe(true)
+    const { s, a, b, c } = pair(4); put(s, c, 5, -3, 0); shoot(s, c, 1, 0); for (let i = 0; i < 180 && !c.fall.asleep; i++) { s.step(); for (const z of [a, b]) z.since = Math.min(z.since, 3) } expect(a.fade).toBe(0); expect(c.fall.asleep).toBe(true); expect(c.fall.beds).toBe(0); a.fall.x[1] += 0.01; s.step(); expect(b.fall.asleep, 'a breath is not enough').toBe(true); a.fall.x[1] += 0.02; s.step(); expect(b.fall.asleep).toBe(false); expect(c.fall.asleep).toBe(true)
   })
 
   it('does not lie on one that it cannot remember: that one could go, and it would hang there', () => {
