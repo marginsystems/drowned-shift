@@ -103,6 +103,11 @@ def read(path, by='material'):
     return out
 
 
+def zoom_to(a, shape):
+    """A picture in the size of another one."""
+    return a if a.shape[:2] == tuple(shape[:2]) else ndimage.zoom(a, (shape[0] / a.shape[0], shape[1] / a.shape[1], 1), order=1, grid_mode=True, mode='nearest')
+
+
 def skins(path):
     """name of the material -> (base, normal, orm), ready for Paint or relay(). A material without a picture gets an even one."""
     with open(path) as f:
@@ -115,13 +120,25 @@ def skins(path):
     out = {}
     for m in g['materials']:
         pbr = m.get('pbrMetallicRoughness', {})
-        rough, metal = pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)
-        orm = one(pbr.get('metallicRoughnessTexture'), (1, rough, metal))
-        # The red channel is only shade if the file says so. Otherwise it may hold anything.
-        if m.get('occlusionTexture', {}).get('index') != pbr.get('metallicRoughnessTexture', {}).get('index', -1):
-            orm = orm.copy()
+        # A file may turn each picture down with a factor. Without a picture the factor is all there is.
+        base = one(pbr.get('baseColorTexture'), (1, 1, 1))
+        tint = np.array(pbr.get('baseColorFactor', (1, 1, 1, 1))[:3], np.float32)
+        if (tint != 1).any():
+            base = srgb(linear(base) * tint)
+        normal = one(m.get('normalTexture'), (0.5, 0.5, 1))
+        steep = m.get('normalTexture', {}).get('scale', 1)
+        if steep != 1:
+            way = (normal * 2 - 1) * (steep, steep, 1)
+            normal = way / np.linalg.norm(way, axis=2, keepdims=True) * 0.5 + 0.5
+        orm = one(pbr.get('metallicRoughnessTexture'), (1, 1, 1)) * np.array((1, pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)), np.float32)
+        # The red channel is only shade if the file says so. Otherwise it may hold anything, and the shade may lie in a picture of its own.
+        shade = m.get('occlusionTexture')
+        if shade is None:
             orm[..., 0] = 1
-        out[m['name']] = one(pbr.get('baseColorTexture'), srgb(pbr.get('baseColorFactor', (1, 1, 1, 1))[:3])), one(m.get('normalTexture'), (0.5, 0.5, 1)), orm
+        elif shade['index'] != pbr.get('metallicRoughnessTexture', {}).get('index', -1):
+            red = one(shade, (1, 1, 1))[..., :1]
+            orm = np.concatenate([red, zoom_to(orm, red.shape)[..., 1:]], 2)
+        out[m['name']] = base, normal, orm
     return out
 
 
