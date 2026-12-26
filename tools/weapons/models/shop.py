@@ -289,6 +289,8 @@ class Sheet:
     """at: which triangle (-1: none). pos, nor: the place in metres and the way it faces. grain: metres per dot along u and v."""
 
     def __init__(self, mesh):
+        if mesh.uv.min() < -1e-4 or mesh.uv.max() > 1 + 1e-4:
+            raise ValueError('some triangles lie outside the sheet, on a repeat of it, and nothing done to the sheet would fit them. relay() lays them out anew')
         self.mesh, self.at = mesh, np.full((N, N), -1, np.int32)
         self.pos, self.nor = np.zeros((N, N, 3), np.float32), np.zeros((N, N, 3), np.float32)
         uv = mesh.uv * N
