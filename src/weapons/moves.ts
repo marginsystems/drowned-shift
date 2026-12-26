@@ -12,6 +12,8 @@ export interface Now {
   held?: number
   /** 0..1 behind the sights, and how often the gun has been overhauled. */
   aimed?: number; level?: number
+  /** 0..1 how far a wall holds the gun back, as it was in the picture before. */
+  tuck?: number
   /** What is different about this reload. */
   own?: Own
 }
@@ -154,6 +156,9 @@ function stroke(n: Now, long: number, wait: number): { open: number; rock: numbe
   return n.stage === 'close' ? { open: key(t, [0.3, 1], [0.95, 0]), rock: key(t, [0, 0], [0.3, 0.7], [0.95, 0]) } : { open: key((n.since - n.cycle) / long, [0, 0], [0.38, 1]), rock: n.stage === 'none' ? rock : 0 }
 }
 
+/** What is left of a stroke after a shot, right in front of a wall: the hand is close before the eye there and fills half of the picture, and a bright
+ *  hand that goes back and forth in front of something dark flashes. A reload keeps the whole of it, because there the hand has to get somewhere. */
+const SHORT = 0.35, beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
 /** The pump or the lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
 const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
 function fling(n: Now, f: Frame, size: number) {
@@ -204,8 +209,8 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     tip(n, f, { rz: -0.85, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     const there = rounds(n, f, { hand: [-0.006, -0.0465, 0.289], turn: [0, -0.5, 0], shell: [0.03, 0.091, -0.012], out: [-0.07, -0.16, 0.05], push: [0, 0.012, -0.03], into: [0, 0.036, -0.052] })
     // Back hard, forward softer. The gun rocks with it, a little: each time its bright side crosses a dark room counts as a flash. After a reload the hand has to be back on it first.
-    const solo = n.stage === 'close' && proud(n), { open, rock: k } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.36, 0.36); if (solo) fling(n, f, 0.55)
-    f.part('pump', 0, 0, 0.088 * open); f.part('left', 0, 0, 0.088 * open * (1 - there))
+    const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.36, 0.36), far = 0.088 * open * (1 - (1 - SHORT) * beside(n)), k = rock * (1 - beside(n)); if (solo) fling(n, f, 0.55)
+    f.part('pump', 0, 0, far); f.part('left', 0, 0, far * (1 - there))
     f.gun.rx += k * 0.035; f.gun.rz += k * -0.03; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
   },
   carbine(n, f) {
@@ -224,7 +229,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   lever(n, f) {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.15, -0.14, 0.05], push: [0.012, 0, -0.025], into: [0.0204, 0, -0.0425] })
-    const solo = n.stage === 'close' && proud(n), { open, rock: k } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0); if (solo) fling(n, f, 1.15)
+    const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0), k = rock * (1 - beside(n)); if (solo) fling(n, f, 1.15)
     f.part('lever', 0, 0, 0, 0.95 * open); f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },

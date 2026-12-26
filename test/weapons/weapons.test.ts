@@ -63,6 +63,10 @@ describe('rounds in flight', () => {
     const { dummies, flight, pins, go } = launch('harpoon', [V(0, 0, -4), V(0, 0, -6), V(0, 0, -8)], -10); go()
     expect(dummies.list.map(d => Math.round(took(d)))).toEqual([900, 765, 650]); expect(pins).toHaveLength(1); expect(pins[0][0]).toBe(2); expect(pins[0][1]).toBeCloseTo(-9.78, 2); expect(flight.rounds[0].live).toBe('stuck'); expect(flight.rounds[0].at.z).toBeCloseTo(-10.06, 1)
   })
+  it('the harpoon trembles where it sticks, but not right in front of the eye', () => {
+    const shake = (wall: number) => { const { flight, gun, ctx } = launch('harpoon', [], wall); flight.launch(gun, V(0, 1.3, 0), V(0, 0, -1), 0, V(0.1, 1.2, -0.2)); for (let i = 0; i < 60; i++) { ctx.now += STEP; flight.step(STEP); if (flight.rounds[0].live === 'stuck') return flight.rounds[0].shake } return -1 }
+    expect(shake(-0.45)).toBe(0); expect(shake(-1.5)).toBeGreaterThan(0.2); expect(shake(-1.5)).toBeLessThan(0.6); expect(shake(-4)).toBeGreaterThan(0.9)
+  })
   it('the harpoon stops in the last body it can go through', () => {
     const { dummies, pins, flight, go } = launch('harpoon', Array.from({ length: 8 }, (_, i) => V(0, 0, -3 - i))); go()
     expect(dummies.list.filter(d => took(d) > 0)).toHaveLength(6); expect(pins[0][0]).toBe(5); expect(flight.rounds[0].live).toBe('stuck')
@@ -183,11 +187,11 @@ describe('in the hand', () => {
           for (let i = 0; i < 300 && shots < 24; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; by.push({ at: ctx.now, by: now.back - was.back }) } was = now }
           return by
         }
-        const free = await burst(-30), held = await burst(-0.5), whole = free[0]!.by, say = `${id} aimed ${aimed}: ${held.map(c => (c.by / whole).toFixed(2))}`, full = held.filter(c => c.by > whole * 0.5)
-        expect(held.length, say).toBe(24); expect(held[0]!.by / whole, say).toBeCloseTo(1, 1); expect(full.length, say).toBeGreaterThan(3)
+        const free = await burst(-30), held = await burst(-0.5), whole = held[0]!.by, say = `${id} aimed ${aimed}: ${held.map(c => (c.by / whole).toFixed(2))}`, full = held.filter(c => c.by > whole * 0.5)
+        expect(held.length, say).toBe(24); expect(whole / free[0]!.by, say).toBeGreaterThan(0.55); expect(whole / free[0]!.by, say).toBeLessThan(0.7); expect(full.length, say).toBeGreaterThan(3)
         for (const c of held) expect(full.filter(f => f.at > c.at - 1 && f.at <= c.at).length, say).toBeLessThanOrEqual(2)
         for (const c of held) if (!full.includes(c)) expect(Math.abs(c.by), say).toBeLessThan(whole * 0.2)
-        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(whole * 0.5)
+        if (id === 'smg') for (const c of free) expect(c.by, `${id} aimed ${aimed}, no wall`).toBeGreaterThan(free[0]!.by * 0.5)
       }
     })
     it('takes a gun that a wall holds back out of the sights, so that the eye is not behind or inside it', async () => {
