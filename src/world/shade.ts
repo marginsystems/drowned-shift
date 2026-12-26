@@ -94,13 +94,15 @@ export function grain(): THREE.DataTexture {
 
 export type Shared = Record<string, THREE.IUniform>
 const done = new WeakSet<THREE.Material>()
-/** Gives a material that three.js lights the light of the cannery. Keeps an onBeforeCompile that is already there. */
+/** Gives a material that three.js lights the light of the cannery. Keeps an onBeforeCompile that is already there.
+ *  shared may still be empty: the files of the map can come after those of a gun. The place among the changes of the shader is taken at once all the same, because another part puts its own on top. */
 export function lightMaterial(m: THREE.Material, shared: Shared) {
   if (done.has(m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
   done.add(m)
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey()
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey(), there = () => 'wProbeA' in shared
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r)
+    if (!there()) return
     Object.assign(s.uniforms, shared)
     if (s.fragmentShader.includes('wProbeA')) return // a copy of a material that was here before
     s.vertexShader = 'varying vec3 vWorldAt;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -115,8 +117,12 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES)
       .replace('#include <lights_fragment_begin>', MOVING.before + lights()).replace('#include <lights_fragment_maps>', MOVING.after)
   }
-  m.customProgramCacheKey = () => key + ':cannery'
+  m.customProgramCacheKey = () => key + (there() ? ':cannery' : '')
   m.needsUpdate = true
+}
+/** The same for all that hangs under root. again: it has been drawn before the light was there. */
+export function lightAll(root: THREE.Object3D, shared: Shared, again = false) {
+  root.traverse(o => { const m = (o as THREE.Mesh).material; for (const q of Array.isArray(m) ? m : m ? [m] : []) { lightMaterial(q, shared); if (again) q.needsUpdate = true } })
 }
 
 /** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). cannery.py writes both from 0 to 2 and build.py stores the half of every tint, so here 1 is all of it. */

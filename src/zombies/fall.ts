@@ -189,14 +189,14 @@ function links(x: Float32Array, build: Build, size: number, pinned: boolean) {
 /** Knees bend forward, and a thigh does not go far behind the hips. most: how far that moves a knee each time at most (metres), keep: how much of it is no speed: where forward is turns with the hips, and a stiff one would fling the leg after it. */
 export const KNEE = { most: 0.022, keep: 0.7 }
 function bends(x: Float32Array, o: Float32Array) {
-  frame(x, P.thighL, P.thighR, -1, P.chest, q1); const fx = f0[6], fy = f0[7], fz = f0[8]
+  frame(x, P.thighL, P.thighR, -1, P.chest, q1); const fx = f0[6], fy = f0[7], fz = f0[8], n = KNEE.keep
   for (let i = 0; i < 2; i++) {
     const a = THIGHS[i] * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz
-    if (d < 0.015) { d = Math.min(KNEE.most, (0.015 - d) * 0.3); shift(x, o, k, fx * d, fy * d, fz * d); shift(x, o, a, -fx * d * 0.4, -fy * d * 0.4, -fz * d * 0.4); shift(x, o, e, -fx * d, -fy * d, -fz * d) }
-    d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); shift(x, o, k, fx * d, fy * d, fz * d); shift(x, o, 0, -fx * d * 0.3, -fy * d * 0.3, -fz * d * 0.3) }
+    if (d < 0.015) { d = Math.min(KNEE.most, (0.015 - d) * 0.3); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[a] -= px * 0.4; x[a + 1] -= py * 0.4; x[a + 2] -= pz * 0.4; x[e] -= px; x[e + 1] -= py; x[e + 2] -= pz
+      o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[a] -= px * 0.4 * n; o[a + 1] -= py * 0.4 * n; o[a + 2] -= pz * 0.4 * n; o[e] -= px * n; o[e + 1] -= py * n; o[e + 2] -= pz * n }
+    d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[0] -= px * 0.3; x[1] -= py * 0.3; x[2] -= pz * 0.3; o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[0] -= px * 0.3 * n; o[1] -= py * 0.3 * n; o[2] -= pz * 0.3 * n }
   }
 }
-function shift(x: Float32Array, o: Float32Array, k: number, dx: number, dy: number, dz: number) { const n = KNEE.keep; x[k] += dx; x[k + 1] += dy; x[k + 2] += dz; o[k] += dx * n; o[k + 1] += dy * n; o[k + 2] += dz * n }
 /** How far a foot turns in one step, in radians. */
 export const SOLE = { most: 0.35 }
 /** Ankle and toes are close together and weigh little, and what draws the leg tight would fling them round: a sole only turns so far, and the rest is taken from the speed of the toes. now: 1 to keep where they point, for the next step. */
