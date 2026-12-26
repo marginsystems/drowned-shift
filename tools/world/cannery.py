@@ -26,6 +26,7 @@ PLANKS = Mat("planks", (1.25, 1.2, 1.15), wet=0.6)
 WOOD = Mat("wood", (1.5, 1.35, 1.15))
 CRATE = Mat("wood", (1.9, 1.5, 1.05), scale=0.6)
 STEEL = Mat("stained", (0.75, 0.82, 0.86), rough=0.45, scale=0.7)
+TOP = STEEL.but(tint=(0.45, 0.49, 0.52))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
 IRON = Mat("flaking", (0.8, 0.8, 0.85))
 DARK = Mat("flaking", (0.42, 0.42, 0.45))
 RUST = Mat("rust", (0.9, 0.9, 0.9))
@@ -429,8 +430,8 @@ COD = np.array([
     (0.70, 0.064, 0.112), (0.742, 0.058, 0.102), (0.750, 0.074, 0.114), (0.80, 0.071, 0.104), (0.85, 0.064, 0.090), (0.90, 0.054, 0.074), (0.945, 0.042, 0.057), (0.98, 0.030, 0.041), (1.00, 0.019, 0.027), (0.985, 0.013, 0.021), (0.93, 0.004, 0.008)])
 
 
-def a_fish(b, length=0.85, sway=False, plain=False):
-    """A gutted cod that hangs by its tail at the origin, or lies along -Y. Head down, back to +Z. plain: one of many in a crate."""
+def a_fish(b, length=0.85, sway=False, plain=False, part=None, dim=1.0):
+    """A gutted cod that hangs by its tail at the origin, or lies along -Y. Head down, back to +Z. plain: one of many in a crate. part: "body" or "head", when somebody has cut it. dim: how pale it still is."""
     r = np.random.default_rng(int(b.rng.integers(1 << 31)))
     s, k = COD[:, 0], length / 0.85
     wide, deep = COD[:, 1] * r.uniform(0.88, 1.12), COD[:, 2] * r.uniform(0.92, 1.08)
@@ -452,7 +453,7 @@ def a_fish(b, length=0.85, sway=False, plain=False):
     p = np.stack([x * k + bend[:, None], lie, z * k + turn[:, None]], -1)
     uv = np.stack(np.broadcast_arrays(s[:, None] * 2, a[None] / 6.283 * 1.5), -1) + r.uniform(0, 1, 2)
     up = np.sin(a)[None, :]
-    tint = SKIN.tint * (1.2 - 0.98 * np.clip(up * 0.8 + 0.42, 0, 1) ** 0.8)[..., None] * r.uniform(0.75, 1.05) * np.array([1.0, 0.97, 0.88])  # pale below, olive on the back
+    tint = SKIN.tint * (1.2 - 0.98 * np.clip(up * 0.8 + 0.42, 0, 1) ** 0.8)[..., None] * r.uniform(0.75, 1.05) * dim * np.array([1.0, 0.97, 0.88])  # pale below, olive on the back
     tint = np.broadcast_to(tint, p.shape) * (1 + r.normal(0, 0.22, p.shape[:2]) * np.clip(up + 0.3, 0, 1))[..., None]  # spots
     if not plain: tint[:, [3, 5]] *= 1.25  # the pale line along the side
     tint[s == 0.742] *= 0.35  # the shadow under the gill cover
@@ -460,7 +461,10 @@ def a_fish(b, length=0.85, sway=False, plain=False):
     tint[:, [0, -1]] = tint[:, [0, -1]] * (1 - cut[:, None, None]) + red * cut[:, None, None]
     tint[-2:] = (0.16, 0.05, 0.045); tint[-3] *= 0.6  # the mouth
     hang = (s * length)[:, None] if sway else None
-    seen = [0, 2, 4, 6, 8, 9, 10, 12, 14, 16][::-1] if plain else np.arange(len(s))[::-1]
+    seen = [0, 2, 4, 6, 8, 9, 10, 12, 14, 16][::-1] if plain else np.arange(*{None: (0, len(s)), "body": (0, 9), "head": (9, len(s))}[part])[::-1]
+    if part:  # the cut: flesh, and dark where the bone and the belly are
+        rim = p[8 if part == "body" else 9]; q = np.stack([rim * k + rim[:-1].mean(0) * (1 - k) for k in (1, 0.55, 0.25, 0.0)]); q = q[::-1] if part == "body" else q
+        shade = np.array([(1.5, 1.2, 1.0), (1.1, 0.5, 0.42), (0.45, 0.07, 0.06), (0.2, 0.03, 0.03)])[:: -1 if part == "body" else 1]; b.grid(q, q[..., ::2], SKIN, tint=np.repeat(shade[:, None], q.shape[1], 1))
     b.grid(p[seen], uv[seen], SKIN, tint=np.clip(tint, 0, 4)[seen], sway=None if hang is None else hang[seen])
 
     def fin(root, tip, rays=5, lean=0.0, shade=0.34):
@@ -474,11 +478,11 @@ def a_fish(b, length=0.85, sway=False, plain=False):
         for g, h in ((q, c), (q[::-1], c[::-1])): b.grid(g, g[..., 1:] * 1.0, SKIN, tint=h, sway=None if not sway else np.maximum(0, -g[..., 1]))
 
     # Head down, so the fins hang towards the head. The tail is gathered where the hook goes through.
-    fin([(0, 0.0, -0.02), (0, 0.0, 0.02)], [(0, 0.12, -0.085), (0, 0.085, -0.02), (0, 0.085, 0.02), (0, 0.12, 0.085)], 4, 0.012, 0.3)
-    fins = 1 if plain else 3
+    if part != "head": fin([(0, 0.0, -0.02), (0, 0.0, 0.02)], [(0, 0.12, -0.085), (0, 0.085, -0.02), (0, 0.085, 0.02), (0, 0.12, 0.085)], 4, 0.012, 0.3)
+    fins = 0 if part == "head" else 1 if plain else 3
     for y0, y1, h in ((0.15, 0.29, 0.055), (0.31, 0.46, 0.07), (0.48, 0.60, 0.085))[:fins]: back = np.interp((y0 / 0.85, y1 / 0.85), s[:17], deep[:17]) * 0.96; fin([(0, -y0, back[0]), (0, -y1, back[1])], [(0.012, -y0 - 0.055, back[0] + h * 0.55), (0.0, -y0 - 0.09, back[0] + h), (0, -y1 - 0.02, back[1] + h * 0.35)], 3)
     for y0, y1, h in ((0.15, 0.27, 0.05), (0.29, 0.37, 0.05))[:fins]: under = np.interp((y0 / 0.85, y1 / 0.85), s[:17], deep[:17]) * 0.88; fin([(0, -y0, -under[0]), (0, -y1, -under[1])], [(0, -y0 - 0.05, -under[0] - h), (0, -y1 - 0.02, -under[1] - h * 0.4)], 3, 0, 0.5)
-    for side in () if plain else (-1, 1):
+    for side in () if plain or part == "body" else (-1, 1):
         fin([(side * 0.062, -0.615, 0.022), (side * 0.062, -0.615, -0.022)], [(side * 0.10, -0.70, 0.035), (side * 0.092, -0.72, 0.0), (side * 0.085, -0.69, -0.03)], 3, 0, 0.5)
         # Eyes gone white.
         c, e = np.linspace(0, 2 * PI, 6), np.array([0.0125, 0.009, 0.0])
@@ -544,6 +548,7 @@ def packing(b, L):
         for x in (-20.6, -14.75, -8.6, -1.2): truss(b, "z", x, -17, 1, 4.95, 5.6)
         purlins(b, "x", np.arange(-15.6, 1, 2.4), -22, 2, 5.6)
         for q in props_of(L, "table"): table(b, q)
+        b.rng.bit_generator.advance(1475)  # as far as the things on them took it ...
         # The dead line: a rail over the tables with hooks, hung from the roof.
         for z in (-8.3, -4.0):
             b.ibeam((-20.5, 3.12, z), (-1.5, 3.12, z), 0.07, 0.12, DARK)
@@ -552,8 +557,7 @@ def packing(b, L):
                 if rng.random() < 0.18: continue
                 x += rng.uniform(-0.12, 0.12)
                 b.tube([(x, 3.06, z), (x, 2.86, z), (x + 0.035, 2.8, z), (x + 0.05, 2.74, z), (x + 0.02, 2.7, z), (x - 0.02, 2.735, z)], 0.007, STEEL, 5, step=None)
-        # What the night shift took off, still on the hooks. From across the room they stand there.
-        for i, x in enumerate((-8.9, -7.95, -6.1, -5.35, -3.7)): coat(b, x, 2.7, -8.3, [0.3, -0.5, 0.15, 2.7, -0.2][i], i)
+        b.rng.bit_generator.advance(30)  # ... and the five coats over them, whose three tubes each took two numbers for their place on the scan (see tube). shift.py puts all that there now, with chance of its own, and nothing else in the house moves for it
         # Drains between the rows.
         for z in (-6.15, -10.4): b.rect((-20.5, 0.004, z + 0.12), (18.5, 0, 0), (0, 0, -0.24), TREAD.but(wet=1.0), density=FLOOR)
         conveyor(b, props_of(L, "conveyor")[0])
@@ -579,52 +583,13 @@ def packing(b, L):
 
 def table(b, q):
     x0, x1, z0, z1, h = q["x0"], q["x1"], q["z0"], q["z1"], q["y1"]
-    b.box(x0, x1, h - 0.05, h, z0, z1, STEEL.but(wet=0.7), faces="xXzZY", lit="map", density=22)
-    b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, STEEL, faces="y", lit="map", density=8)
-    for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, STEEL, step=0.9)  # the lip
+    b.box(x0, x1, h - 0.05, h, z0, z1, TOP.but(wet=0.7), faces="xXzZY", lit="map", density=22)
+    b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, TOP, faces="y", lit="map", density=8)
+    for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, TOP, step=0.9)  # the lip
     b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.4, 0.42, 0.44)), lit="map", density=9)
     for x in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1):
-        for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, STEEL, 8, step=0.3)
+        for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, TOP, 8, step=0.3)
         b.beam((x, h - 0.09, z0 + 0.1), (x, h - 0.09, z1 - 0.1), 0.04, 0.06, DARK)
-    rng = b.rng
-    # A shift that stopped in the middle.
-    x = x0 + 0.5
-    while x < x1 - 0.4:
-        what = rng.random()
-        z = rng.uniform(z0 + 0.35, z1 - 0.35)
-        if what < 0.35:
-            tray(b, x, h, z, rng.normal(0, 0.12), rng.integers(1, 5)); x += 0.75
-        elif what < 0.6:
-            with b.at(x, h + 0.045, z, PI / 2 + rng.normal(0, 0.5), 0, PI / 2): a_fish(b, rng.uniform(0.5, 0.75))
-            x += 0.8
-        elif what < 0.75:
-            knife(b, x, h, z, rng.uniform(0, 6)); x += 0.35
-        elif what < 0.83:
-            prop(b, "tub", x, h, z, rng.uniform(0, 6), scale=0.72); x += 0.6
-        else:
-            x += 0.5
-    # Below, on the shelf.
-    for x in np.arange(x0 + 0.6, x1 - 0.5, 0.9):
-        if rng.random() < 0.5: crate(b, x, 0.28, (z0 + z1) / 2 + rng.uniform(-0.1, 0.1), rng.normal(0, 0.1), h=0.24)
-
-
-def tray(b, x, y, z, yaw, fish):
-    with b.at(x, y, z, yaw):
-        w, d, h, t = 0.6, 0.4, 0.07, 0.008
-        m = STEEL.but(rough=0.4, tint=(0.6, 0.65, 0.68))
-        b.rect((-w / 2, 0.006, d / 2), (w, 0, 0), (0, 0, -d), m, lit="vertex", step=0.2)
-        for s in (-1, 1):
-            b.box(-w / 2, w / 2, 0, h, *sorted((s * d / 2, s * (d / 2 - t))), m, faces="zZY", step=0.6)
-            b.box(*sorted((s * w / 2, s * (w / 2 - t))), 0, h, -d / 2, d / 2, m, faces="xXY", step=0.6)
-        for i in range(fish):
-            with b.at(b.rng.uniform(-0.03, 0.03) + 0.24, 0.05 + 0.02 * i, -0.13 + i * 0.085, PI / 2 + b.rng.normal(0, 0.08), 0, PI / 2): a_fish(b, 0.5, plain=True)
-
-
-def knife(b, x, y, z, yaw):
-    with b.at(x, y + 0.004, z, yaw):
-        b.box(0, 0.12, 0, 0.018, -0.012, 0.012, WOOD)
-        p = np.array([[(0.12, 0.008, 0.014), (0.12, 0.008, -0.014)], [(0.27, 0.008, 0.01), (0.27, 0.008, -0.014)], [(0.33, 0.008, -0.013), (0.33, 0.008, -0.014)]], float)
-        b.grid(p, p[..., ::2], STEEL.but(rough=0.25, tint=(1.1, 1.15, 1.2)))
 
 
 def conveyor(b, q):
@@ -706,26 +671,6 @@ def aprons(b, x, z):
         m = Mat("concrete", (2.0, 1.95, 1.8) if i % 2 else (0.5, 0.55, 0.6), rough=0.45, scale=0.4)
         uv = np.stack([S, T], -1)
         b.grid(p, uv, m); b.grid(p[::-1] + (0, 0, 0.004), uv[::-1], m)
-
-
-def coat(b, x, y, z, yaw, i):
-    """An oilskin with its hood up, on a hook at (x, y, z). Empty, and it opens to -Z."""
-    r = np.random.default_rng(40 + i)
-    m = Mat("concrete", [(0.24, 0.26, 0.26), (0.72, 0.42, 0.1), (0.2, 0.25, 0.25), (0.3, 0.28, 0.22), (0.24, 0.26, 0.26)][i], rough=0.4, scale=0.5)
-    a = np.linspace(0, 2 * PI, 29)
-    down = np.array([0, 0.04, 0.12, 0.2, 0.28, 0.32, 0.36, 0.44, 0.62, 0.85, 1.1, 1.36]); wide = np.array([0.015, 0.075, 0.118, 0.12, 0.092, 0.085, 0.17, 0.222, 0.215, 0.225, 0.25, 0.285]); deep = np.array([0.015, 0.09, 0.14, 0.145, 0.11, 0.09, 0.1, 0.118, 0.118, 0.125, 0.14, 0.16])
-    fold = np.sin(a * 5 + i) * 0.5 + np.sin(a * 9 + i * 2.1) * 0.5; fold[-1] = fold[0]
-    k = 1 + np.outer(np.clip((down - 0.34) * 0.3, 0, 0.2), fold)
-    p = np.stack([np.outer(wide, np.cos(a)) * k, np.repeat(-down[:, None], len(a), 1) + np.outer(np.clip(down - 1.2, 0, 1), np.sin(a * 2 + i)) * 0.12, np.outer(deep, np.sin(a)) * k], -1)
-    p[1:4, :, 2] -= 0.03  # the hood nods
-    uv = np.stack(np.broadcast_arrays(down[:, None], a[None] * 0.2), -1)
-    # Under the hood there is nothing. It opens to -Z: that is where sin is -1.
-    tint = np.broadcast_to(m.tint, p.shape) * (1 + np.outer(np.clip(down - 0.34, 0, 0.5), fold) * 1.1)[..., None]; front = np.clip(-np.sin(a) * 1.7 - 0.72, 0, 1); tint[2:5] *= 1 - 0.97 * np.clip(front, 0, 1)[None, :, None]; tint[7:] *= 1 - 0.6 * np.clip(-np.sin(a) * 9 - 8.1, 0, 1)[None, :, None]
-    s = np.repeat(down[:, None] * 0.6, len(a), 1)
-    with b.at(x, y - 0.02, z, yaw, 0, r.normal(0, 0.05)):
-        b.grid(p[::-1], uv[::-1], m, tint=tint[::-1], sway=s[::-1]); b.grid(p[7:] * (0.985, 1, 0.985), uv[7:], m, tint=tint[7:] * 0.15, sway=s[7:])
-        for side in (-1, 1): b.tube([(side * 0.17, -0.385, 0), (side * 0.27, -0.55, 0.01), (side * 0.3, -0.85, -0.015), (side * 0.29, -1.04 - r.uniform(0, 0.05), -0.04)], [0.07, 0.076, 0.07, 0.078], m, 8, step=0.2, sway=0.45)
-        b.tube([(0, 0.03, 0.02), (0, -0.02, 0.0), (0, -0.05, 0.03)], 0.006, ROPE, 4, step=None)
 
 
 def pallet(b, x, y, z, w, d):

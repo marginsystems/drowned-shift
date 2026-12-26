@@ -16,7 +16,8 @@ import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
 
-interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
+/** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
+interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
 interface Info { size: number; reach: { moon: number; lamps: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
 
@@ -30,7 +31,7 @@ export interface Look {
   building: THREE.Group; lamps: Lamps; mirror: Mirror
 }
 
-const SURFACES = 16, PROP_LAYERS = 16
+const SURFACES = 16, PROP_LAYERS = 20
 /** Where each zone is looked at from for its reflections. */
 const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
 
@@ -75,16 +76,16 @@ async function layers(assets: Assets, name: string, count: number, size: number)
 
 /** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
-  const at: number[] = [], normal: number[] = [], uv: number[] = [], tri: number[] = []
-  for (const { cell, at: [x, y, z], yaw, w } of SIGNS) {
+  const at: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], tri: number[] = []
+  for (const { cell, at: [x, y, z], yaw, w, tall = 1, left = [1, 1] } of SIGNS) {
     const c = Math.cos(yaw), s = Math.sin(yaw), u = (cell % 4) / 4, v = 1 - (Math.floor(cell / 4) + 1) / 4, first = at.length / 3
-    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) { const k = (0.5 - i) * w; at.push(x + k * c, y + (j - 0.5) * w * 0.5, z - k * s); normal.push(-s, 0, -c); uv.push(u + i / 4, v + j / 4) }
+    for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) { const k = (0.5 - i) * w; at.push(x + k * c, y + (j - 0.5) * w * 0.5 * tall, z - k * s); normal.push(-s, 0, -c); uv.push(u + i / 4, v + (0.5 + (j - 0.5) * tall) / 4); color.push(1, 1, 1, left[i]) }
     tri.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tri)
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setIndex(tri)
   paint.anisotropy = 8
-  const m = new THREE.MeshStandardMaterial({ map: paint, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  const m = new THREE.MeshStandardMaterial({ map: paint, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   lightMaterial(m, shared)
   const mesh = new THREE.Mesh(g, m); mesh.name = 'signs'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false
   return mesh
@@ -129,11 +130,13 @@ export async function createLook(ctx: Ctx): Promise<Look> {
     for (let i = 0; i < n; i++) sway[i] = normal[i * 4 + 3]!
     g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, m.p, n * 3), 3))
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
-    g.setAttribute('uv', new THREE.BufferAttribute(at(Float32Array, m.uv, n * 2), 2))
+    const steps = at(Uint16Array, m.uv, n * 2), uv = new Float32Array(n * 2)
+    for (let i = 0; i < uv.length; i++) uv[i] = m.low[i & 1]! + (steps[i]! / 65535) * m.wide[i & 1]!
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setAttribute('aLm', new THREE.BufferAttribute(at(Uint16Array, m.lm, n * 2), 2, true))
     for (const [k, o] of [['aLa', m.a], ['aLb', m.b], ['aData', m.d], ['aTint', m.t]] as const) g.setAttribute(k, new THREE.BufferAttribute(at(Uint8Array, o, n * 4), 4, true))
     g.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true))
-    const list = at(Uint32Array, m.index, m.triangles * 3); g.setIndex(new THREE.BufferAttribute(list, 1))
+    const list = m.short ? at(Uint16Array, m.index, m.triangles * 3) : at(Uint32Array, m.index, m.triangles * 3); g.setIndex(new THREE.BufferAttribute(list, 1))
     g.computeBoundingBox(); g.computeBoundingSphere()
     const [kind, door] = m.name.split(':') as [string, string?]
     const home = door ? DOORS.find(d => d.id === door)!.zone : kind

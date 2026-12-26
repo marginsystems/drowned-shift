@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from cannery import build  # noqa: E402
 from mesh import LAYERS, PROPS, SET, light_uv, pack, triangles  # noqa: E402
+from shift import shift  # noqa: E402
 
 MEANS = json.loads((HERE / "means.json").read_text())
 B = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)  # the game's axes to Blender's
@@ -82,7 +83,7 @@ def load_prop(spec, scans):
     # Blender's axes back to the game's. The front of a scan looks along +Z here, so a turn of half a circle makes it look along -Z.
     back = lambda a: np.stack([-a[:, 0], a[:, 2], a[:, 1]], -1)
     v, n = back(v), back(n)
-    if spec["id"] in ("cask", "drum", "tub", "toolbox", "vice", "stool", "chest", "ladder", "broom"):
+    if spec["id"] in ("cask", "drum", "tub", "toolbox", "vice", "stool", "chest", "ladder", "broom", "thermos", "board"):
         v[:, 1] -= v[:, 1].min()
     say(spec["id"], len(tri), "triangles", len(v), "vertices", np.round(np.ptp(v, 0), 2), "low", np.round(v.min(0), 2))
     return v, n, uv, tri
@@ -344,7 +345,7 @@ def main():
     scans, out = Path(a.scans), Path(a.out)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     props = {s["id"]: load_prop(s, scans) for s in SET["props"]}
-    b = build(L)
+    b = build(L); shift(b, L, MEANS["surfaces"])
     scale = a.size / 2048
     for q in b.patches:
         if q.lit == "map": q.density *= scale
@@ -416,19 +417,19 @@ def write(out, a, parts, points, light, gs, npoints):
         body.append(raw); offset += len(raw)
         return offset - len(raw)
     names = sorted({(q["zone"], q["props"]) for q in parts})
-    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<f4", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
+    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
     u8 = lambda v: np.rint(np.clip(v, 0, 1) * 255).astype("u1")
     for zone, isprop in names:
         mine = [q for q in parts if (q["zone"], q["props"]) == (zone, isprop)]
         k = sum(q["k"] for q in mine)
-        v, tri, at = np.zeros(k, dt), [], 0
+        v, tri, at, uv = np.zeros(k, dt), [], 0, np.zeros((k, 2))
         for q in mine:
             s = slice(at, at + q["k"])
             v["p"][s] = q["p"]
             nn = q["n"] / np.maximum(np.linalg.norm(q["n"], axis=1, keepdims=True), 1e-9)
             v["n"][s] = np.rint(np.c_[nn, np.clip(q["sway"], 0, 1)] * 127).astype("i1")
             shift = np.floor(q["uv"].min(0)) if not isprop else 0
-            v["uv"][s] = q["uv"] - shift
+            uv[s] = q["uv"] - shift
             if q["lm"] is not None:
                 v["lm"][s] = np.rint(light_uv(q["lm"], a.size).reshape(-1, 2) * 65535)
             elif "light" in q:
@@ -439,8 +440,9 @@ def write(out, a, parts, points, light, gs, npoints):
             v["d"][s] = (q["layer"], *(int(round(255 * x)) for x in (m.wet, m.frost, m.glow))) if m else (q["layer"], 0, 0, 0)
             v["t"][s] = np.c_[u8(q["tint"] / 2), np.full(q["k"], int(round(np.clip((m.rough if m else 1) / 2, 0, 1) * 255)))]
             tri.append(q["t"] + at); at += q["k"]
-        tri = np.concatenate(tri).astype("<u4")
-        info["meshes"].append(dict(name=zone, props=isprop, vertices=k, triangles=len(tri), index=add(tri), **{f: add(v[f]) for f in dt.names}))
+        low, wide = uv.min(0), np.maximum(np.ptp(uv, 0), 1e-6); v["uv"] = np.rint((uv - low) / wide * 65535)  # in 65,535 steps from the first to the last: less than a texel each
+        short = k < 65536; tri = np.concatenate(tri).astype("<u2" if short else "<u4")  # most rooms need no more, and it saves a megabyte
+        info["meshes"].append(dict(name=zone, props=isprop, vertices=k, triangles=len(tri), short=short, low=[round(float(x), 6) for x in low], wide=[round(float(x), 6) for x in wide], index=add(tri), **{f: add(v[f]) for f in dt.names}))
     info["probes"] = dict(width=dims[0], height=dims[1], depth=dims[2], boxes=gs, **{k: add(tex[k].astype("<f2")) for k in tex})
     head = json.dumps(info, separators=(",", ":")).encode(); head += b" " * (-len(head) % 4)
     (out / "cannery.bin").write_bytes(np.array([len(head)], "<u4").tobytes() + head + b"".join(body))
