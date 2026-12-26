@@ -1,20 +1,22 @@
 // The hands and what they move: nothing on a gun may move by itself while a hand is meant to do it.
 import { describe, expect, it } from 'vitest'
-import { MOVES, type Frame, type Now, type Offset } from '../../src/weapons/moves.ts'
+import { MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
 function at(id: string, now: Partial<Now>) {
-  const parts = new Map<string, Offset>(), hidden = new Set<string>(), holds = new Map<string, number>(), open = new Map<string, number>()
+  const parts = new Map<string, Offset>(), hidden = new Set<string>(), holds = new Map<string, number>(), open = new Map<string, number>(), off = new Map<string, number[]>(); let spun = 0
   const frame: Frame = {
     gun: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 },
     part(name, ...by) { const p = parts.get(name) ?? [0, 0, 0, 0, 0, 0]; by.forEach((v, i) => { p[i] += v ?? 0 }); parts.set(name, p) },
     hide(name, on) { if (on) hidden.add(name); else hidden.delete(name) },
     swap(name, other, on) { this.hide(name, on); this.hide(other, !on) },
-    hold(hand, grip, k) { holds.set(`${hand} ${grip}`, k) },
+    // How far it is held off what it takes, as much of it as there is of the hand.
+    hold(hand, grip, k, x = 0, y = 0, z = 0) { holds.set(`${hand} ${grip}`, k); off.set(`${hand} ${grip}`, [x * k, y * k, z * k]) },
     open(hand, k) { open.set(hand, k) },
+    spin(angle) { spun = angle },
   }
   MOVES[id]({ stage: 'none', part: 0, empty: true, since: 9, mag: 0, interval: 0.8, cycle: 0.27, ...now }, frame)
-  return { p: (name: string) => parts.get(name) ?? [0, 0, 0, 0, 0, 0], hidden, holds, open, gun: frame.gun }
+  return { p: (name: string) => parts.get(name) ?? [0, 0, 0, 0, 0, 0], hidden, holds, open, off, spun, gun: frame.gun }
 }
 const through = (f: (part: number) => void) => { for (let i = 0; i <= 100; i++) f(i / 100) }
 
@@ -52,24 +54,64 @@ describe('moves', () => {
       if (one) for (const stage of ['open', 'each']) through(part => expect(how(at(id, { stage, part, empty: false, mag: 2 }))).toBe(0)); else through(part => expect(how(at(id, { stage: 'end', part, empty: false, mag: 5 }))).toBe(0))
     }
   })
-  it('nothing jumps in a reload, from empty or not', () => {
-    for (const id in GUNS) for (const empty of [true, false]) {
+  // As they are without them, and at their limits.
+  const OWN: Own[] = [0, 1, -1].map(v => ({ tip: v, roll: v, x: v, y: -v, pace: v }))
+  it.each([['as it was bought', 0], ['overhauled', 1]] as const)('nothing jumps in a reload of a gun %s, from empty or not', (_, level) => {
+    for (const id in GUNS) for (const empty of [true, false]) for (const own of OWN) {
       const r = GUNS[id].feel.reload, full = GUNS[id].stats.mag, left = empty ? 0 : full - 2, stages: [string, number, number][] = r.kind === 'single' ? [['open', r.open, left], ['each', r.each, left], ['each', r.each, left + 1], ['close', r.close, full]] : empty ? [['out', r.out, 0], ['in', r.in - r.out, 0], ...(r.rack ? [['rack', r.rack, full] as [string, number, number]] : []), ['end', r.end - r.in, full]] : [['out', r.out, left], ['in', r.in - r.out, left], ['end', r.end - r.in, full]]
       if (full === 1 && !empty) continue
       let was: ReturnType<typeof at> | null = null, clock = 3, before = ''
       for (const [stage, long, mag] of [...stages, ['none', 0.1, full] as [string, number, number]]) for (let t = 0; t <= long; t += 1 / 240) {
-        const now = at(id, { stage, part: stage === 'none' ? 0 : t / long, empty, mag, since: clock += 1 / 240 })
+        const now = at(id, { stage, part: stage === 'none' ? 0 : paced(t / long, own), own, level, empty, mag, since: clock += 1 / 240 })
         if (was) for (const name of ['left', 'right', 'mag', 'pump', 'lever', 'cover', 'barrel', 'round', 'shell', 'lid', 'next']) {
           if (now.hidden.has(name) || was.hidden.has(name)) continue
           const a = was.p(name), b = now.p(name), where = `${id}${empty ? ' empty' : ''} ${name}: ${before} to ${stage} ${(t / long).toFixed(2)}`
           // In a 240th of a second: 3 cm is 7 metres a second, and more than any hand here does.
           expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), where).toBeLessThan(0.03); expect(Math.hypot(a[3] - b[3], a[4] - b[4], a[5] - b[5]), where).toBeLessThan(0.2)
         }
-        // How far a hand is on its way to what it takes. The way is 40 cm at most (fingers.test.ts), so 0.08 of it are the 3 cm from above.
+        // How far a hand is on its way to what it takes. The way is 42 cm at most (fingers.test.ts), so 0.08 of it are about the 3 cm from above.
         if (was) for (const k of new Set([...was.holds.keys(), ...now.holds.keys()])) expect(Math.abs((was.holds.get(k) ?? 0) - (now.holds.get(k) ?? 0)), `${id}${empty ? ' empty' : ''} ${k}: ${before} to ${stage} ${(t / long).toFixed(2)}`).toBeLessThan(0.08)
+        // And how far off it the hand is held.
+        if (was) for (const [k, v] of now.off) { const o = was.off.get(k) ?? [0, 0, 0]; expect(Math.hypot(v[0]! - o[0]!, v[1]! - o[1]!, v[2]! - o[2]!), `${id}${empty ? ' empty' : ''} off ${k}: ${before} to ${stage} ${(t / long).toFixed(2)}`).toBeLessThan(0.02) }
         if (was) for (const c of ['rx', 'ry', 'rz', 'x', 'y', 'z'] as const) expect(Math.abs(now.gun[c] - was.gun[c]), `${id}${empty ? ' empty' : ''} gun ${c}: ${before} to ${stage} ${(t / long).toFixed(2)}`).toBeLessThan(0.1)
+        // Four turns a second, and a whole one is none.
+        if (was) { const d = Math.abs(now.spun - was.spun); expect(Math.min(d, Math.abs(d - Math.PI * 2)), `${id} spin: ${before} to ${stage}`).toBeLessThan(0.17) }
         was = now; before = `${stage} ${(t / long).toFixed(2)}`
       }
+    }
+  })
+  it('what makes a reload different leaves the ends of every stage where they are, and never comes twice in a row', () => {
+    for (const id in GUNS) for (const level of [0, 1]) for (const empty of [true, false]) for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close']) for (const part of [0, 1]) {
+      const [plain, ...odd] = OWN.map(own => at(id, { stage, part: paced(part, own), own, level, empty, mag: empty ? 0 : 3, since: 5 }))
+      for (const m of odd) for (const name of ['left', 'right', 'mag', 'pump', 'lever', 'cover', 'barrel', 'round', 'shell', 'next']) m.p(name).forEach((v, i) => expect(v, `${id} ${stage} ${part} ${name}`).toBeCloseTo(plain.p(name)[i], 9))
+    }
+    const a: Own = { ...OWN[0] }, b: Own = { ...OWN[0] }
+    for (let n = 1; n < 400; n++) {
+      differ(n, a); differ(n + 1, b); let far = 0
+      for (const k in a) { const v = a[k as keyof Own]; expect(Math.abs(v)).toBeLessThanOrEqual(1); far = Math.max(far, Math.abs(v - b[k as keyof Own])) }
+      expect(far, `${n}`).toBeGreaterThan(0.15); expect(differ(n, { ...b })).toEqual(a)
+    }
+    // A stage never runs backwards.
+    for (const own of OWN) for (let i = 0; i < 100; i++) expect(paced((i + 1) / 100, own)).toBeGreaterThan(paced(i / 100, own))
+  })
+  it('an empty magazine flies out while the hand is on its way, one with rounds in it is carried away', () => {
+    for (const id of ['sidearm', 'carbine', 'smg']) {
+      const apart = (empty: boolean, part: number) => { const m = at(id, { stage: 'out', part, empty, mag: empty ? 0 : 4 }), a = m.p('mag'), b = m.p('next'); return { far: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), m } }
+      through(part => expect(apart(false, part).far, `${id} ${part}`).toBe(0)); expect(apart(false, 0.5).m.holds.get('left mag')).toBeGreaterThan(0.99)
+      expect(apart(true, 0.88).far, id).toBeGreaterThan(0.12); expect(apart(true, 0.95).m.hidden.has('mag')).toBe(true); expect(apart(true, 1).m.holds.get('left mag')).toBe(1)
+      expect(at(id, { stage: 'in', part: 0 }).hidden.has('mag')).toBe(false)
+    }
+  })
+  it('only an overhauled gun gets a flourish, and it ends where the reload ends', () => {
+    const last = (id: string) => GUNS[id].feel.reload.kind === 'single' ? 'close' : 'end'
+    for (const id in GUNS) for (const empty of [true, false]) {
+      let differs = 0; const show = (level: number, part: number) => at(id, { stage: last(id), part, level, empty, mag: 5 })
+      through(part => { const a = show(0, part), b = show(2, part); expect(a.spun).toBe(0); for (const c of ['rx', 'ry', 'rz', 'x', 'y', 'z'] as const) differs = Math.max(differs, Math.abs(a.gun[c] - b.gun[c])); for (const [k, v] of b.holds) differs = Math.max(differs, v - (a.holds.get(k) ?? 0)) })
+      expect(differs, id).toBeGreaterThan(0.06)
+      const done = show(2, 1); for (const name of ['left', 'right', 'mag', 'pump', 'lever', 'cover', 'barrel', 'round', 'shell', 'bolt']) if (!done.hidden.has(name)) expect(Math.hypot(...done.p(name)), `${id} ${name}`).toBeCloseTo(name === 'bolt' && id === 'harpoon' ? 0.03 : 0, 6)
+      expect(done.spun, id).toBeCloseTo(id === 'sidearm' ? Math.PI * 2 : 0, 9); for (const c of ['rx', 'ry', 'rz', 'x', 'y', 'z'] as const) expect(done.gun[c], `${id} ${c}`).toBeCloseTo(0, 9)
+      // Everything before the last stage is as on any other gun, but for the smaller flick before the big one.
+      for (const stage of ['out', 'in', 'open', 'each', ...(id === 'sidearm' ? [] : ['rack'])]) for (const part of [0.2, 0.7]) expect(at(id, { stage, part, level: 2, empty }).gun, `${id} ${stage}`).toEqual(at(id, { stage, part, empty }).gun)
     }
   })
   it('while the left hand is away for a magazine, the gun never stands still', () => {
@@ -83,9 +125,9 @@ describe('moves', () => {
     expect(at('flare', { stage: 'in', part: 1 }).p('shell')[2]).toBeCloseTo(0, 9)
   })
   it('one hand takes one thing at a time, and lets go of everything in the end', () => {
-    for (const id in GUNS) for (const empty of [true, false]) {
-      for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close']) through(part => { const m = at(id, { stage, part, empty, mag: empty ? 0 : 3 }); for (const hand of ['left', 'right']) expect([...m.holds].filter(([k]) => k.startsWith(hand)).reduce((s, [, v]) => s + v, 0), `${id} ${hand} ${stage} ${part}`).toBeLessThanOrEqual(1 + 1e-9) })
-      const rest = at(id, { stage: 'none', mag: 3 }), done = at(id, { stage: GUNS[id].feel.reload.kind === 'single' ? 'close' : 'end', part: 1, mag: 3, empty })
+    for (const id in GUNS) for (const empty of [true, false]) for (const level of [0, 1]) {
+      for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close']) through(part => { const m = at(id, { stage, part, level, empty, mag: empty ? 0 : 3 }); for (const hand of ['left', 'right']) expect([...m.holds].filter(([k]) => k.startsWith(hand)).reduce((s, [, v]) => s + v, 0), `${id} ${hand} ${stage} ${part}`).toBeLessThanOrEqual(1 + 1e-9) })
+      const rest = at(id, { stage: 'none', mag: 3 }), done = at(id, { stage: GUNS[id].feel.reload.kind === 'single' ? 'close' : 'end', part: 1, mag: 3, level, empty })
       for (const m of [rest, done]) { expect([...m.holds.values()].every(v => v === 0), id).toBe(true); expect([...m.open.values()].every(v => v === 0), id).toBe(true) }
     }
   })

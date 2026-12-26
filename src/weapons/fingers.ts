@@ -68,8 +68,9 @@ export function weigh(at: { count: number; getX(i: number): number; getY(i: numb
 
 /** What a hand can take: how it lies around it, and the part of the gun it belongs to, so that the hand goes where that goes. `now`: how far it is there,
  *  0..1. `off`: how far from there it is held, in the space of the gun. `back`: undoes where the part rests. */
-export interface Reach { there: THREE.Vector3; turn: THREE.Quaternion; ways: THREE.Vector3[]; to: THREE.Object3D | null; back: THREE.Matrix4; now: number; want: number; off: THREE.Vector3 }
-export interface Taken { to: string; joints: Joints }
+export interface Reach { there: THREE.Vector3; turn: THREE.Quaternion; ways: THREE.Vector3[]; to: THREE.Object3D | null; back: THREE.Matrix4; now: number; want: number; off: THREE.Vector3; elbow: THREE.Vector3 | null }
+/** `elbow`: where the arm comes from for this one, from the eye. None: from where it always does. */
+export interface Taken { to: string; joints: Joints; elbow?: P }
 
 const mid = new THREE.Vector3(), goal = new THREE.Vector3(), from = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), spot = new THREE.Vector3()
 const step = new THREE.Quaternion(), round = new THREE.Quaternion(), swung = new THREE.Quaternion(), shift = new THREE.Matrix4(), went = new THREE.Matrix4()
@@ -106,7 +107,7 @@ export function limb(node: THREE.Object3D, j: Joints, grips: Readonly<Record<str
     const there = wrist.clone().negate().applyQuaternion(turn).add(to.place), home = to.turn.clone().invert()
     // This hand has its own knuckles and its own length of fingers. So each bone turns half way from where the grip has it to where the next joint should be.
     g.joints.chains.forEach((c, f) => { const at = joints[f][0].clone().applyQuaternion(turn).add(there); for (let i = 0; i < BONES; i++) { const way = to.ways[f * BONES + i], aim = vec(c[i + 1]).sub(at).divideScalar(long[f][i]).clampLength(0, 1.5).applyQuaternion(home); way.lerp(aim, AIM).normalize(); at.addScaledVector(goal.copy(way).applyQuaternion(to.turn), long[f][i]) } })
-    return [name, { turn, there, ways: to.ways, to: thing, back: thing ? placed(thing, node.parent, new THREE.Matrix4()).invert() : new THREE.Matrix4(), now: 0, want: 0, off: new THREE.Vector3() }]
+    return [name, { turn, there, ways: to.ways, to: thing, back: thing ? placed(thing, node.parent, new THREE.Matrix4()).invert() : new THREE.Matrix4(), now: 0, want: 0, off: new THREE.Vector3(), elbow: g.elbow ? vec(g.elbow) : null }]
   })), reaches = [...by.values()]
   const ways = rest.ways.map(w => w.clone())
   /** Turns the fingers of `ways` towards an open hand. */

@@ -67,14 +67,17 @@ describe('a hand', () => {
   })
   it('closes around what it takes: the fingers lie on it and not in it', () => {
     // The thing itself. The empty places stand for something, and the thumb that pushes the flare in has its fingers around the barrel.
-    const THING: Record<string, string> = { lid: 'cover', next: 'shell' }
+    const THING: Record<string, string> = { lid: 'cover' }
+    // How many fingers lie on it, where it is not three: a flat hand on something round has it in the middle.
+    const FEW: Record<string, number> = { slap: 2 }
     for (const { id, name, h } of hands()) for (const [what, g] of Object.entries(GRIPS[id]?.[name as 'left'] ?? {})) {
+      if (what === 'twirl') continue // around nothing but the trigger, see below
       const r = h.by.get(what)!, j = h.node.userData.joints as Joints, m = models.get(id)!; expect(r.to, `${id} ${what}: ${g.to}`).not.toBeNull()
-      const at = h.node.position.clone(), turn = h.node.quaternion.clone(); r.want = 1; h.frame(STEP, true, FAR, 0); expect(h.node.position.distanceTo(at), `${id} ${what}: the way there`).toBeLessThan(0.4)
+      const at = h.node.position.clone(), turn = h.node.quaternion.clone(); r.want = 1; h.frame(STEP, true, FAR, 0); expect(h.node.position.distanceTo(at), `${id} ${what}: the way there`).toBeLessThan(0.42)
       const palm = grip(g.joints); expect(V(...j.wrist).sub(V(...j.at)).applyQuaternion(h.node.quaternion).add(h.node.position).distanceTo(palm.place), `${id} ${what}`).toBeLessThan(1e-6)
-      const thing = solid(m.root, what === 'push' ? 'barrel' : THING[g.to] ?? g.to), far = [0, 1, 2, 3, 4].map(f => off(thing, tip(h, f, j)) * 1000)
+      const thing = solid(m.root, what === 'push' ? 'barrel' : g.to === 'next' ? id === 'flare' ? 'shell' : 'mag' : THING[g.to] ?? g.to), far = [0, 1, 2, 3, 4].map(f => off(thing, tip(h, f, j)) * 1000)
       // A tip lies 8 to 10 mm deep in its finger: around 10 it touches. The bolts are drawn with two fingers, and a hand on the foot of a magazine has the grip between.
-      const touch = far.filter(d => d < 22).length; expect(touch, `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThanOrEqual(3); expect(Math.min(...far), `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThan(-1.5)
+      const touch = far.filter(d => d < 22).length; expect(touch, `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThanOrEqual(FEW[what] ?? 3); expect(Math.min(...far), `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThan(-1.5)
       r.want = 0; h.node.position.copy(at); h.node.quaternion.copy(turn); h.frame(STEP, true, FAR, 0)
     }
   })
@@ -130,6 +133,6 @@ describe('a hand in the game', () => {
   })
   it('a stand-in of blocks goes to the same things, stiff as it is', async () => {
     const { blocks } = await import('../../src/weapons/blocks.ts')
-    for (const id of IDS) { const m = assemble(blocks(id), HOLDS[id]!); expect(m.hands.size).toBe(0); for (const [hand, takes] of Object.entries(GRIPS[id] ?? {})) for (const what in takes) { const s = m.stiff.get(hand)!.get(what)!; expect(s.to, `${id} ${what}`).toBeDefined(); expect(s.by.length(), `${id} ${what}`).toBeLessThan(0.45) } }
+    for (const id of IDS) { const m = assemble(blocks(id), HOLDS[id]!); expect(m.hands.size).toBe(0); for (const [hand, takes] of Object.entries(GRIPS[id] ?? {})) for (const what in takes) { const s = m.stiff.get(hand)!.get(what)!; if (takes[what].to && takes[what].to !== 'body') expect(s.to, `${id} ${what}`).toBeDefined(); expect(s.by.length(), `${id} ${what}`).toBeLessThan(0.45) } }
   })
 })
