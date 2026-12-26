@@ -17,6 +17,7 @@ import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
+import { createSplash } from './splash.ts'
 import { createTaste } from './taste.ts'
 
 export interface CoreFx extends Fx {
@@ -96,7 +97,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const frame = createFrame(ctx.renderer), look = createLook()
   const now = () => ctx.now
   const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
-  const blood = createBlood(ctx, particles, marks, dice.random)
+  const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random)
   const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
@@ -208,7 +209,7 @@ export function createFx(ctx: Ctx): CoreFx {
     on('weapon:cycle', e => { if (e.eject) eject(e.weapon, e.eject) })
     on('blast', e => boom(e.at, e.radius))
     on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
-    on('zombie:hit', e => blood.hit(e))
+    on('zombie:hit', e => { blood.hit(e); splash.hit(e.id) })
     on('zombie:die', e => {
       if (killed.at !== ctx.now) { killed.at = ctx.now; killed.big = 0 }
       killed.big = Math.max(killed.big, e.by === 'gun' && e.part === 'head' ? BIG.head : e.by === 'blast' || (e.by === 'gun' && e.gibbed && e.point.distanceTo(ctx.player.eye(a)) < BIG.near) ? BIG.torn : 0)
@@ -220,6 +221,7 @@ export function createFx(ctx: Ctx): CoreFx {
       blood.die(e)
       if (e.point.distanceTo(ctx.player.position) < 2.6) wet = Math.min(1, wet + 0.35)
     })
+    on('zombie:land', e => splash.land(e))
     on('zombie:growl', e => { if (cold > 0.5 && ctx.zombies.alive) { a.copy(e.at); if (a.y < 0.8) a.y += 1.55; burst(2, G.breath, a, up, 0.25, 0.25) } })
     on('board:break', e => {
       dir.copy(e.dir).setY(0).normalize()
@@ -284,7 +286,7 @@ export function createFx(ctx: Ctx): CoreFx {
     },
     reset() {
       particles.clear(); marks.clear(); debris.clear()
-      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); killed.at = -9; began = -8
+      loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
       stop = slow = hold = wet = low = tide = flames = 0; lastStop = -9; over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0

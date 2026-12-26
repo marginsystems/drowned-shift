@@ -96,9 +96,10 @@ async function look(page, place, at) {
         bot.yaw = way - c.player.yaw; s.run(0.5); s.draw(0); e.x -= Math.sin(way) * far; e.z -= Math.cos(way) * far; e.y -= 0.2; c.settings.cinematic = true
         window.begin = () => c.bus.emit('moment', { kind: 'last', at: e, safe: true }); return 190
       }
-      if (name === 'blood') { // fourteen hits a second into bodies at arm's length, and three of them fall in a second
+      if (name === 'blood') { // fourteen hits a second into bodies at arm's length, and three of them fall in a second, where one sees the floor
         const e = c.player.eye(c.player.position.clone()), dir = c.player.look(c.player.position.clone()), point = e.clone().addScaledVector(dir, 1.4), hit = { id: 1, part: 'head', point, dir, weapon: 'smg' }
-        window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }) }; return 80
+        const down = c.world.ray(e.clone().addScaledVector(dir, 2.6), dir.clone().set(0, -1, 0), 4), land = down && { id: 1, at: down.point, surface: down.surface, speed: 6 }
+        window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }); if (land && i > 20 && i % 20 === 8) for (const part of ['body', 'hand', 'hand', 'knee', 'knee']) c.bus.emit('zombie:land', { ...land, part }) }; return 80
       }
       if (name === 'opening') { if (place !== 'hall') return 0; c.settings.cinematic = true; window.begin = () => s.start(5, true); return 340 }
       const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed) bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns

@@ -8,6 +8,8 @@ export interface Marks {
   mesh: THREE.Mesh; time: { value: number }
   /** life: seconds until it is gone, 0 stays until others need the room. spread: seconds in which it grows to its size. wait: seconds until it is there. */
   add(at: THREE.Vector3, normal: THREE.Vector3, size: number, angle: number, tile: number, r: number, g: number, b: number, life: number, spread: number, wait?: number): void
+  /** Whether a mark of this kind that stays and is about as large as `size` or larger lies on this place already. */
+  covered(at: THREE.Vector3, size: number, tile: number): boolean
   readonly next: number; readonly room: number
   clear(): void
 }
@@ -72,6 +74,10 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
       data[o + 12] = r; data[o + 13] = g; data[o + 14] = b; data[o + 15] = 1
       next = (next + 1) % room
       buffer.needsUpdate = true
+    },
+    covered(at, size, tile) {
+      for (let o = 0; o < data.length; o += FLOATS) { const s = data[o + 3]!; if (s > 0 && data[o + 8] === tile && !data[o + 10] && s >= size * 0.7 && Math.hypot(data[o]! - at.x, data[o + 1]! - at.y, data[o + 2]! - at.z) < s) return true }
+      return false
     },
     clear() { data.fill(0); next = 0; buffer.needsUpdate = true },
   }
