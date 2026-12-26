@@ -2,12 +2,20 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { BIG, createFx, SHOT } from '../../src/fx/index.ts'
+import { BIG, CLEAR, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
 import { FILM } from '../../src/fx/film.ts'
 import { MOMENTS } from '../../src/fx/moments.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
 
+it('leaves the middle of the eye free of water, on every screen', () => {
+  for (const aspect of [0.45, 0.75, 4 / 3, 1.6, 2.2]) {
+    const all = Array.from({ length: 41 }, (_, i) => wetAt(i / 20 - 1, aspect)), far = all.map(Math.abs)
+    expect(Math.min(...far)).toBeCloseTo(aspect < 1 ? aspect / 4 : CLEAR); expect(Math.max(...far), 'on the screen').toBeLessThanOrEqual(aspect / 2 + 1e-9)
+    expect(all.filter(x => x < 0).length).toBeGreaterThan(15); expect(all.filter(x => x > 0).length).toBeGreaterThan(15)
+  }
+  expect(wetAt(-0.5, 1.6)).toBeCloseTo(-wetAt(0.5, 1.6))
+})
 describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }

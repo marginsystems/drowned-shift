@@ -115,7 +115,7 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
-    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),glint=0.,dim=1.,blur=0.;
+    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),dim=1.,blur=0.;
     float side=spot.w>0.?spot.w*smoothstep(0.,${FOCUS.soft.toFixed(2)},min(length(p-spot.xy)-spot.z,length(p)-${FOCUS.centre.toFixed(2)})):0.;
     for(int i=0;i<${DROPS};i++){
       if(i>=dropCount)break;
@@ -125,10 +125,12 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       float l=dot(o,o);
       if(l<1.18){ // the widest that the uneven outline can be, so that nothing is worked out for the rest of the picture
         l*=.85+.4*soft(normalize(o+1e-4)*.8+d.xy*37.);
-        // It sits right in front of the lens, so it is out of focus: a soft rim, and the room in it is a blur, upside down.
-        float edge=1.-smoothstep(.05,1.,l);
-        q-=o*vec2(1./aspect,1.)*d.z*(1.1+2.2*l)*edge;blur=max(blur,edge*d.z*.45);
-        dim*=mix(1.,.72+.28*sqrt(max(1.-l,0.)),edge);glint+=(1.-smoothstep(0.,.3,length(o-vec2(-.28,.36))))*.12*edge;
+        // Water right in front of the eye has no outline: the room in it is blurred and a little larger. It must not bend so far
+        // that the picture folds over, or the folds stand there as rings and the drop looks like a plate that floats in the room.
+        float edge=1.-smoothstep(0.,1.,l);
+        q-=o*vec2(1./aspect,1.)*d.z*.42*edge;blur=max(blur,edge*d.z*.55);
+        // Light from above ends up at its lower side.
+        dim*=1.-.3*edge*o.y;
       }
     }
     vec3 c;
@@ -152,12 +154,11 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       c/=all;
     }
     else if(blur>.0005){
-      c=vec3(0.);for(int i=0;i<9;i++){float f=float(i);c+=sane(texture2D(map,q+vec2(cos(f*2.4)/aspect,sin(f*2.4))*blur*sqrt(f/8.)).rgb,6.);}
-      c/=9.;
+      c=vec3(0.);for(int i=0;i<20;i++){float f=float(i)+.5,a=f*2.4;c+=sane(texture2D(map,q+vec2(cos(a)/aspect,sin(a))*blur*sqrt(f/20.)).rgb,6.);}
+      c/=20.;
     }
     else c=sane(texture2D(map,q).rgb,999.);
     c=c*dim+texture2D(bloom,q).rgb*.05;
-    c+=glint*(texture2D(bloom,vec2(.5,.8)).rgb*.2+.05);
     // Part of the way only: a dark room stays a dark room.
     float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
     c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);

@@ -85,6 +85,10 @@ export const BIG = { head: 0.1, torn: 0.09, near: 2.5 }
 /** The end of a run is slow while one falls and no longer, or one waits for the end screen. After `falls` seconds of the game the eye is nearly on the
  *  floor (it takes 0.75, see src/player), and time comes back by `back` a second. */
 export const DIE = { to: 0.3, falls: 0.6, back: 1.4 }
+/** Water leaves the middle of the eye free, where one aims: so many heights of the picture to each side, and on an upright screen half of each side. */
+export const CLEAR = 0.26
+/** Where it gets on the eye, from the middle to the side, for a die from -1 to 1. It runs straight down, so it never gets to the middle later either. */
+export const wetAt = (die: number, aspect: number) => { const free = Math.min(CLEAR, aspect / 4); return (die < 0 ? -1 : 1) * (free + (Math.min(0.8, aspect / 2) - free) * Math.abs(die)) }
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -131,7 +135,7 @@ export function createFx(ctx: Ctx): CoreFx {
     burst(26, G.strand, a, way, 2.6, 1.5, 0.9, 0.22); burst(10, G.bead, a, way, 2, 1.3, 1.1, 0.25)
   }
   const freeze = (s: number) => { if (ctx.now - lastStop > 0.14) { lastStop = ctx.now; fx.hitStop(s) } }
-  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = spread(0.8); d.y = rnd(-0.1, 0.5); d.r = 0.01 + 0.026 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
+  const drip = (n: number) => { for (const d of drips) { if (n <= 0) return; if (d.r <= 0) { n--; d.x = wetAt(spread(1), ctx.camera.aspect); d.y = rnd(-0.1, 0.5); d.r = 0.012 + 0.04 * dice.random() ** 2; d.run = 0; d.hold = rnd(0.1, 1.2) } } }
 
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
