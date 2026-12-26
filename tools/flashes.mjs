@@ -18,8 +18,8 @@ import { launch, watch } from './browser.mjs'
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
 const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
-/** Where the player stands: the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
-const PLACES = Object.entries({ hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
+/** Where the player stands: where every game starts, at a pale table under a lamp, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, and in front of the ways to the sea, where the storm is brightest. */
+const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
 
 /** Runs in the page. Counts the changes of every point and keeps the worst second. */
@@ -77,7 +77,7 @@ async function look(page, place, at) {
     const stand = () => {
       s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
-      if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
+      if (at === 'start') { c.player.position.copy(c.world.start.position); yaw = c.world.start.yaw } else if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], 0, at[1])
       window.stood = c.player.position.clone()
       s.input.bot = window.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw, pitch: 0 }
     }
