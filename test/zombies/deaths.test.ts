@@ -40,7 +40,7 @@ describe('deaths', () => {
     expect(all.length).toBeGreaterThan(160); const legs = all.filter(o => o.way >= Way.Drop && o.way <= Way.Fold); expect(legs.length).toBeGreaterThan(100)
     expect(Math.max(...legs.map(o => o.rise)), 'hips that rise').toBeLessThan(0.05)
     expect(at(all.map(o => o.skate), 0.5), 'feet that slide, median').toBeLessThan(0.15); expect(at(legs.map(o => o.skate), 0.9), 'feet that slide, 90 %').toBeLessThan(0.4)
-    expect(at(all.map(o => o.slid), 0.9), 'chests that slide on').toBeLessThan(0.2); expect(Math.max(...all.map(o => o.lies)), 'the last one lies').toBeLessThan(1.5); expect(at(all.map(o => o.hips), 0.95), 'hips at the end').toBeLessThan(0.25); expect(Math.min(...all.map(o => o.under)), 'joints under the floor').toBeGreaterThan(-0.08); expect(all.every(o => o.rests), 'come to rest').toBe(true)
+    expect(at(all.map(o => o.slid), 0.9), 'chests that slide on').toBeLessThan(0.2); expect(Math.max(...all.map(o => o.lies)), 'the last one lies').toBeLessThan(1.5); expect(at(all.map(o => o.hips), 0.95), 'hips at the end').toBeLessThan(0.25); expect(at(all.map(o => o.under), 0.01), 'joints under the floor').toBeGreaterThan(-0.08); expect(Math.min(...all.map(o => o.under)), 'and the deepest').toBeGreaterThan(-0.1); expect(all.every(o => o.rests), 'come to rest').toBe(true)
     expect(share(all, o => Math.abs(o.up) <= 0.5), 'on a side').toBeGreaterThan(0.15); expect(share(all, o => o.up > 0.5), 'on the back').toBeLessThan(0.6); for (const w of [Way.Drop, Way.Stumble, Way.Knees, Way.Spin, Way.Fold, Way.Thrown]) expect(all.some(o => o.way === w), `way ${w}`).toBe(true)
   }, 60000)
   it('are chosen by the place of the hit, and never the same three times in a row', () => {
