@@ -175,7 +175,7 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt, f.rest > 0 ? 0 : LEGS.calm); shoulders(f, build, n === 0, dt); hold(f) }
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt, f.rest > 0 ? LEGS.lies : LEGS.calm); shoulders(f, build, n === 0, dt); hold(f) }
     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     { // What the limits push goes no faster either. A sole that is held stays where it is.
       const gx = x[0] - before[0], gy = x[1] - before[1], gz = x[2] - before[2], hang = whip * 1.1, root = whip * 0.6
