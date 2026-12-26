@@ -107,3 +107,12 @@ describe('out of a sprint', () => {
     const q = await sprint(); q.keys.press('aim'); let n = 0; while (q.w.aiming < 1 && n < 90) { q.run(STEP); n++ } expect(n * STEP).toBeGreaterThan(f.aim + f.wake - 0.02); expect(n * STEP).toBeLessThan(f.aim + f.wake + 0.06)
   })
 })
+
+describe('the Gullscare after a shot', () => {
+  it('is thrown up once, hard, and comes to rest without swinging past its place, and the pump stroke hardly tips it', async () => {
+    const p = await play('pump', 6), arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!, rest = arm.rotation.x, up: number[] = []
+    p.keys.tap('fire'); for (let i = 0; i < 50; i++) { p.run(STEP); up.push(arm.rotation.x - rest) }
+    // Each time its lit side goes up and down across a dark wall is a flash, and two shots fall in a second.
+    const stroke = Math.round(GUNS.pump.feel.cycle! / STEP); expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(0.12); expect(Math.min(...up)).toBeGreaterThan(-0.005); expect(Math.max(...up.slice(stroke))).toBeLessThan(0.04)
+  })
+})

@@ -203,10 +203,10 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     // Rolled over, so that the gate in its belly looks at the shooter.
     tip(n, f, { rz: -0.85, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     const there = rounds(n, f, { hand: [-0.006, -0.0465, 0.289], turn: [0, -0.5, 0], shell: [0.03, 0.091, -0.012], out: [-0.07, -0.16, 0.05], push: [0, 0.012, -0.03], into: [0, 0.036, -0.052] })
-    // Back hard, forward softer. The gun rocks with it. After a reload the hand has to be back on it first.
+    // Back hard, forward softer. The gun rocks with it, a little: each time its bright side crosses a dark room counts as a flash. After a reload the hand has to be back on it first.
     const solo = n.stage === 'close' && proud(n), { open, rock: k } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.36, 0.36); if (solo) fling(n, f, 0.55)
     f.part('pump', 0, 0, 0.088 * open); f.part('left', 0, 0, 0.088 * open * (1 - there))
-    f.gun.rx += k * 0.07; f.gun.rz += k * -0.06; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
+    f.gun.rx += k * 0.035; f.gun.rz += k * -0.03; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
   },
   carbine(n, f) {
     tip(n, f, { rz: -0.78, ry: 0.62, rx: 0.2, x: -0.03, y: 0.1, z: -0.03 }); magazine(n, f, 'rock', [0, -0.24, 0.02], [-0.16, 0, -0.06]); glance(n, f, 0.25); slap(n, f, SECOND.carbine)
