@@ -11,6 +11,7 @@ import { createLeaks } from './leaks.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
+import { createRooms } from './rooms.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
@@ -29,11 +30,11 @@ export interface Look {
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
   /** For the tests and the page of this part. */
   building: THREE.Group; lamps: Lamps; mirror: Mirror
+  /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.mjs needs that. */
+  open(): THREE.Object3D[]
 }
 
 const SURFACES = 16, PROP_LAYERS = 20
-/** Where each zone is looked at from for its reflections. */
-const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
 
 /** Cuts the three atlases of a set into two array textures: colour with occlusion, and slope with roughness and metal. */
 async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): Promise<void> }> {
@@ -94,9 +95,9 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
 /** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
-  const [file, lightA, lightB, surfaces, props, sky, paint] = await Promise.all([
+  const [file, lightA, lightB, surfaces, props, sky, paint, shines] = await Promise.all([
     assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'),
-    layers(assets, 'surfaces', SURFACES, high ? 1024 : 512), layers(assets, 'props', PROP_LAYERS, high ? 512 : 256), assets.texture('world/sky.jpg', { srgb: true }), assets.texture('world/signs.webp', { srgb: true }),
+    layers(assets, 'surfaces', SURFACES, high ? 1024 : 512), layers(assets, 'props', PROP_LAYERS, high ? 512 : 256), assets.texture('world/sky.jpg', { srgb: true }), assets.texture('world/signs.webp', { srgb: true }), createRooms(assets, shared, high),
   ])
   for (const t of [lightA, lightB]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true }
   const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
@@ -145,12 +146,11 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     let mat: THREE.Material
     if (kind === 'glass') mat = glassMaterial(shared)
     else {
-      const e = EYES[home] ?? EYES.packing!, r = zone?.rects[0] ?? [-40, 40, -40, 40]
       const set = m.props ? props : surfaces, wLamp = { value: new THREE.Vector3(1, 1, 1) }
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
-        wLamp, wGlow, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
+        wLamp, wGlow,
       }, shared, () => ctx.quality === 'high')
       if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
@@ -178,41 +178,21 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
 
-  // ---- what shines back: one small picture all round for each zone
-  const pmrem = new THREE.PMREMGenerator(renderer), round = new THREE.WebGLCubeRenderTarget(high ? 256 : 128, { type: THREE.HalfFloatType, generateMipmaps: false }), camera = new THREE.CubeCamera(0.05, 150, round)
-  const seen = new Map<string, THREE.WebGLRenderTarget>()
-  function reflections() {
-    const visible = [...zones].map(([k, g]) => [k, g, g.visible] as const), others = scene.children.filter(c => c !== building && c !== sea.group && c.visible), fog = scene.fog, back = scene.background, tone = renderer.toneMapping
-    for (const o of others) o.visible = false
-    // All round, and out of the windows: the last picture may have left a part of a room, and no sea.
-    sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity)
-    scene.fog = null; renderer.toneMapping = THREE.NoToneMapping
-    const empty = pmrem.fromScene(new THREE.Scene(), 0, 0.1, 100, { size: high ? 256 : 128 })
-    // The first round is lit by nothing but the bake, so the materials need no picture of their own yet.
-    for (const list of materials.values()) for (const m of list) { m.envMap = empty.texture; m.envMapIntensity = 0 }
-    for (const z of ZONES) {
-      for (const [k, g] of visible) g.visible = k === z.id || k === 'outside' || k.startsWith('door:')
-      camera.position.set(...EYES[z.id]!); camera.update(renderer, scene)
-      seen.get(z.id)?.dispose()
-      const t = pmrem.fromCubemap(round.texture); seen.set(z.id, t)
-    }
-    for (const [zone, list] of materials) for (const m of list) { m.envMap = (seen.get(zone) ?? seen.get('slipway')!).texture; m.envMapIntensity = zone === 'outside' || zone === 'above' ? 0.6 : 1 }
-    empty.dispose()
-    for (const [, g, was] of visible) g.visible = was
-    for (const o of others) o.visible = true
-    scene.fog = fog; scene.background = back; renderer.toneMapping = tone
-  }
-  /** Sends the surfaces to the graphics card and lets go of our own copy, then looks round in every zone. */
+  // ---- what shines back
+  let seen: THREE.WebGLRenderTarget[] = []
+  /** Sends the surfaces and the pictures of the rooms to the graphics card and lets go of our own copies. */
   function settle() {
     for (const t of [surfaces.color, surfaces.shape, props.color, props.shape]) { renderer.initTexture(t); (t.image as { data: unknown }).data = null }
-    reflections()
-    scene.environment = seen.get('slipway')!.texture // here and not at the first picture, or every plain material gets its shader built twice
+    renderer.initTexture(shines.texture); for (const m of shines.texture.mipmaps) (m as { data: unknown }).data = null
+    for (const t of seen) t.dispose()
+    seen = shines.plain(renderer)
+    scene.environment = seen[3]!.texture // here and not at the first picture, or every plain material gets its shader built twice
   }
   settle()
   let returns = 0
   ctx.bus?.on('graphics:restored', ({ wait }) => {
     const mine = ++returns
-    wait(Promise.all([surfaces.fill(), props.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) settle() }))
+    wait(Promise.all([surfaces.fill(), props.fill(), shines.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) settle() }))
   })
   ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
 
@@ -228,7 +208,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   function place(dt: number, cut: boolean, drawing: boolean) {
     cutTo ||= cut
     eye.place(dt, tide, cut, drawing); lamps.frame(dt, eye.zone, cut); sea.follow(eye.at, eye.density)
-    const env = seen.get(eye.zone) ?? seen.get('slipway'); if (env) scene.environment = env.texture
+    const env = seen[ZONES.findIndex(z => z.id === eye.zone)] ?? seen[3]; if (env) scene.environment = env.texture
   }
   const range: [number, number] = [0, 0], sight = createSight(), rooms = [...zones].filter(([k]) => k === 'outside' || k === 'above' || ZONES.some(z => z.id === k)), leaves = [...zones].filter(([k]) => k.startsWith('door:'))
   /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. Says whether the shadows have to be drawn for it. */
@@ -251,6 +231,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
 
   return {
     building, lamps, mirror,
+    open() { sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity); return [building, sea.group] },
     step(dt, level) {
       tide = level; age.step(dt); lamps.step(dt, level)
       life.step(dt, level); wet.step()
