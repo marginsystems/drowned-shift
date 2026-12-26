@@ -117,6 +117,14 @@ describe('in the hand', () => {
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
     }
   })
+  it('the sights of the flare gun bring nothing closer, those of the others do', async () => {
+    // Measured, tools/flashes.mjs next to the boiler at 768 x 480: the zoom of 1.15 going down for the reload and up again was half of what flashed red.
+    const { ctx, keys, run, w } = await armed([]), wide = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1); return ctx.camera.fov }
+    for (const id in GUNS) {
+      keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); run(1.5); const hip = wide(); keys.press('aim'); run(1); const closer = hip - wide(); expect(w.aiming).toBe(1)
+      if (id === 'flare') expect(Math.abs(closer)).toBeLessThan(0.01); else expect(closer, id).toBeGreaterThan(3)
+    }
+  })
   it('follows the setting for fewer flashes: no glare, a flare that burns quietly, half of the kick, the flash still on the barrel, and all of it back with the setting off', async () => {
     const { ctx, keys, run, w } = await armed([]), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, glare = ctx.scene.getObjectByName('glare') as THREE.Mesh, light = ctx.scene.getObjectByName('flare light') as THREE.PointLight
     const told = V(0, 0, 0), drawn = V(0, 0, 0), aim = V(0, 0, 0), high = () => ctx.player.look(aim).y; ctx.bus.on('weapon:fire', e => told.copy(e.muzzle))

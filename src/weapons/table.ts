@@ -146,8 +146,10 @@ export const GUNS: Record<string, Gun> = {
       recoil: { pitch: 0.036, yaw: 0.01 }, cost: 1800, ammoCost: 900, crateOdds: 1.5,
     },
     // The view is back before the round has hit anything: what still moves when the room turns red flashes.
+    // For the same reason the sights bring nothing closer: the reload takes them down while it still burns, and every pit in the rust of the
+    // boiler would jump across its neighbour, there and back, in deep red.
     feel: {
-      reload: { kind: 'mag', out: 0.55, in: 0.86, end: 1.45, rack: 0 }, aim: 0.17, wake: 0.05, raise: 0.28, lower: 0.15, zoom: 1.15, weight: 1,
+      reload: { kind: 'mag', out: 0.55, in: 0.86, end: 1.45, rack: 0 }, aim: 0.17, wake: 0.05, raise: 0.28, lower: 0.15, zoom: 1, weight: 1,
       pattern: [[1, -0.6]], loop: 0, settle: { hold: 0.03, rate: 14 }, calm: 1.5, bloom: 0, bloomMax: 0, bloomBack: 0.2,
       push: 4, far: 1, through: 1, shake: 0.009, punch: 0.018, tilt: 0.01, bite: { punch: 0, hold: 0, kill: 0.07 }, heat: 0.75, flight: { speed: 33, drop: 7, blast: { radius: 3.4, damage: 700, self: 30 } },
     },
