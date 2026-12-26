@@ -159,17 +159,42 @@ uniform float wTime, wGust;
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
 uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp; uniform vec3 wBoxLow, wBoxHigh, wEye;
 ${PROBES}
-uniform sampler2D wGrain;
+uniform sampler2D wGrain; uniform float wScans;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
-	float wLayer = floor(vData.x * 255.0 + 0.5);
+	float wLayer = floor(vData.x * 255.0 + 0.5), wKind = wScans > 0.5 ? -1.0 : wLayer; // of tools/world/surfaces.json, and -1 for the things that were scanned whole
 	vec4 wTexel = texture(wColor, vec3(vSurf, wLayer)), wForm = texture(wShape, vec3(vSurf, wLayer));
 	vec3 wFace = normalize(vFace);
 	float wUp = smoothstep(0.7, 0.95, wFace.y), wWall = 1.0 - smoothstep(0.2, 0.5, abs(wFace.y));
 	vec2 wAt = wWall > 0.5 ? vec2(vWorldAt.x + vWorldAt.z, vWorldAt.y) : vWorldAt.xz;
 	float wBroad = wNoise(wAt * 0.55 + wLayer * 7.0), wFine = wNoise(wAt * 2.3 + 3.0);
-	diffuseColor.rgb = wTexel.rgb * vTint.rgb * 2.0 * mix(0.72, 1.2, wBroad);
+	${high() ? /* glsl */`{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
+		vec2 du = dFdx(vSurf), dv = dFdy(vSurf);
+		if (wKind == 8.0 || wKind == 9.0 || wKind == 5.0 || wKind == 15.0 || wKind == 16.0 || wKind == 17.0 || wKind == 19.0) {
+			float lot = wNoise(wAt * 1.3 + 17.0) * 7.0, one = floor(lot);
+			vec2 a = fract(sin(vec2(one * 12.99, one * 78.23) + 1.0) * 437.58), b = fract(sin(vec2((one + 1.0) * 12.99, (one + 1.0) * 78.23) + 1.0) * 437.58);
+			vec4 ca = textureGrad(wColor, vec3(vSurf + a, wLayer), du, dv), cb = textureGrad(wColor, vec3(vSurf + b, wLayer), du, dv);
+			float k = smoothstep(0.3, 0.7, lot - one + 0.8 * (ca.g - cb.g));
+			wTexel = mix(ca, cb, k); wForm = mix(textureGrad(wShape, vec3(vSurf + a, wLayer), du, dv), textureGrad(wShape, vec3(vSurf + b, wLayer), du, dv), k);
+		} }` : ''}
+	vec3 wCoat = vTint.rgb * 2.0; float wDull = 0.0, wRubbed = 0.0;
+	if (wKind == 17.0) wCoat = mix(wCoat, vec3(0.34), max(wForm.a, smoothstep(0.1, 0.28, wTexel.r - wTexel.b))); // where the enamel is off there is steel, or rust
+	diffuseColor.rgb = wTexel.rgb * wCoat * mix(0.72, 1.2, wBroad);
+	if (wWall > 0.0 && (wKind == 17.0 || wKind == 9.0 || wKind == 19.0)) { // Rust runs down from each seam: every plate is as high as a sheet was wide.
+		float sheet = vWorldAt.y / 1.05, up = fract(sheet), own = wNoise(vec2(wAt.x * 13.0, floor(sheet) * 9.0 + 5.0)) * 0.7 + wNoise(vec2(wAt.x * 41.0, floor(sheet) * 9.0 + 25.0)) * 0.3;
+		float runs = smoothstep(0.42, 0.75, own) * smoothstep(1.0 - 1.3 * own, 1.0, up) * wWall * (wKind == 19.0 ? 0.4 : 0.8);
+		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.043, 0.016) * (0.5 + wFine), runs); wDull = runs;
+	}
+	if (wKind == 16.0 && wUp > 0.0) { // The tables: thirty years of knives, and what was cut on them has dried in.
+		for (float i = 0.0; i < 3.0; i++) {
+			float t = i * 1.1 + 0.35 + (wNoise(wAt * 0.8 + i * 9.0) - 0.5) * 0.5; vec2 q = vec2(dot(wAt, vec2(cos(t), sin(t))), dot(wAt, vec2(-sin(t), cos(t))));
+			wRubbed = max(wRubbed, smoothstep(0.8, 0.92, wNoise(vec2(q.x * 150.0, q.y * 3.0 + i * 13.0))) * smoothstep(0.4, 0.7, wNoise(wAt * 1.9 + i * 21.0)));
+		}
+		float dried = smoothstep(0.5, 0.72, wBroad * 0.45 + wFine * 0.35 + wNoise(wAt * 9.0) * 0.25);
+		wDull = max(wDull, dried * 0.85 * wUp); wRubbed *= wUp * (1.0 - 0.7 * dried);
+		diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.36, 0.25), wDull) * (1.0 + 0.6 * wRubbed);
+	}
 	// Dirt climbs up from the floor and runs down from above.
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
 	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
@@ -211,8 +236,8 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.7, 0.76) * (0.55 + 0.6 * needles), wIce * 0.8);
 	}
 `, t)
-    t = swap('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));', t)
-    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = wForm.a * 0.55 * (1.0 - wIce) * (1.0 - wDirt);', t)
+    t = swap('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0); roughnessFactor = mix(mix(roughnessFactor, 0.8, wDull), 0.25, 0.5 * wRubbed); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.42), wWet * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, wSoak * 0.8), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));', t)
+    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = wForm.a * 0.55 * (1.0 - wIce) * (1.0 - wDirt) * (1.0 - wDull);', t)
     t = swap('#include <normal_fragment_maps>', /* glsl */`
 	vec3 wFlat = normal;
 	{ vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition); vec2 du1 = dFdx(vSurf), du2 = dFdy(vSurf);

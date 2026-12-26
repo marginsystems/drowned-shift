@@ -15,7 +15,7 @@ NIGHT = Mat("brick", (0.27, 0.27, 0.3), wet=1.0)  # the walls outside: black wit
 TILE_FLOOR = Mat("tile-floor", (1.35, 1.35, 1.3), wet=0.85)
 CONCRETE = Mat("concrete", (1.25, 1.3, 1.4), wet=0.55)
 YARD = Mat("concrete", (1.1, 1.15, 1.25), wet=0.8)
-INSULATED = Mat("stained", (1.05, 1.15, 1.2), frost=0.75)
+INSULATED = Mat("cladding", (1.7, 1.72, 1.8), frost=0.75)
 RIME = Mat("stained", (1.0, 1.1, 1.2), frost=1.0)
 ICE_FLOOR = Mat("concrete", (0.95, 1.35, 1.75), wet=0.6, frost=0.5)
 STAINED = Mat("stained", (0.62, 0.62, 0.6))
@@ -25,23 +25,24 @@ ROOF = Mat("corrugated", (0.5, 0.52, 0.54))
 PLANKS = Mat("planks", (1.25, 1.2, 1.15), wet=0.6)
 WOOD = Mat("wood", (1.5, 1.35, 1.15))
 CRATE = Mat("wood", (1.9, 1.5, 1.05), scale=0.6)
-STEEL = Mat("stained", (0.75, 0.82, 0.86), rough=0.45, scale=0.7)
-TOP = STEEL.but(tint=(0.45, 0.49, 0.52))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
+STEEL = Mat("zinc", (1.35, 1.4, 1.42), rough=1.0)
+TOP = STEEL.but(tint=(0.86, 0.9, 0.92))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
 IRON = Mat("flaking", (0.8, 0.8, 0.85))
 DARK = Mat("flaking", (0.42, 0.42, 0.45))
 RUST = Mat("rust", (0.9, 0.9, 0.9))
 PAINT = Mat("painted", (1.2, 1.2, 1.2))
+ENAMEL = Mat("enamel", (0.075, 0.12, 0.075))  # the shader tints the coat alone: where it is chipped off, there is steel and rust
 PLATE = Mat("plate", (1.1, 1.1, 1.15))
 TREAD = Mat("tread", (1.7, 1.9, 2.0))
 ROCK = Mat("rock", (0.95, 1.0, 1.1), wet=0.8)
 COAL = Mat("rock", (0.24, 0.24, 0.27), rough=0.7, scale=0.5)
-SACK = Mat("concrete", (1.6, 1.4, 1.1), scale=0.3)
+SACK = Mat("sacking", (0.62, 0.55, 0.42), scale=1.6)
 ODD = (-15, 4.2)  # the rack with one that is no fish: the middle of it, and where it begins
 SHIFT = (-7.4, 11)  # the rack with no fish at all
 TIN = Mat("corrugated", (0.95, 1.05, 1.1), rough=0.6, scale=0.16)
 RUBBER = Mat("flaking", (0.22, 0.22, 0.24), rough=0.9)
 ROPE = Mat("wood", (1.9, 1.7, 1.2), scale=0.3)
-NET = Mat("wood", (0.7, 1.1, 0.9), scale=0.35)
+NET = Mat("sacking", (0.24, 0.42, 0.42), scale=3.2, wet=0.5)
 CORK = Mat("rust", (1.6, 1.1, 0.9))
 SKIN = Mat("stained", (0.9, 1.0, 1.05), rough=0.42, scale=0.5, wet=0.4)
 ICE = Mat("stained", (0.85, 1.12, 1.3), rough=0.25, frost=0.35)
@@ -516,7 +517,7 @@ def coil(b, x, y, z, r=0.25, turns=4, mat=ROPE):
     b.tube([(x + np.cos(a) * r * (1 + 0.06 * np.sin(a * 0.37)), y + 0.02 + a / (2 * PI) * 0.032, z + np.sin(a) * r) for a in t], 0.018, mat, 5, step=None)
 
 
-def cabinet(b, axis, at, side, a, y, w, h, d, mat=PAINT):
+def cabinet(b, axis, at, side, a, y, w, h, d, mat=ENAMEL):
     lo, hi = sorted((at, at + side * d))
     f = ("Z" if side > 0 else "z") if axis == "x" else ("X" if side > 0 else "x")
     k = dict(lit="map", density=THING)
@@ -586,7 +587,7 @@ def table(b, q):
     b.box(x0, x1, h - 0.05, h, z0, z1, TOP.but(wet=0.7), faces="xXzZY", lit="map", density=22)
     b.box(x0, x1, h - 0.051, h - 0.05, z0, z1, TOP, faces="y", lit="map", density=8)
     for z in (z0, z1 - 0.02): b.box(x0, x1, h, h + 0.03, z, z + 0.02, TOP, step=0.9)  # the lip
-    b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.4, 0.42, 0.44)), lit="map", density=9)
+    b.box(x0 + 0.08, x1 - 0.08, 0.25, 0.28, z0 + 0.08, z1 - 0.08, STEEL.but(tint=(0.76, 0.78, 0.8)), lit="map", density=9)
     for x in (x0 + 0.1, (x0 + x1) / 2, x1 - 0.1):
         for z in (z0 + 0.1, z1 - 0.1): b.tube([(x, 0, z), (x, h - 0.05, z)], 0.026, TOP, 8, step=0.3)
         b.beam((x, h - 0.09, z0 + 0.1), (x, h - 0.09, z1 - 0.1), 0.04, 0.06, DARK)
@@ -812,7 +813,7 @@ def boiler(b, L):
         q = props_of(L, "coal-sacks")[0]
         for x, y, z in ((-3.25, 0.2, 16.3), (-2.75, 0.2, 16.35), (-3.2, 0.2, 17.0), (-2.7, 0.2, 17.05), (-3.1, 0.55, 16.6), (-2.85, 0.56, 17.0)): b.lump((x, y, z), (0.55, 0.42, 0.62), SACK, 12, 8, 0.05)
         # A desk of gauges between the boilers, on the wall behind.
-        cabinet(b, "x", 5.4, 1, 13.9, 1.0, 1.3, 1.1, 0.18, PAINT)
+        cabinet(b, "x", 5.4, 1, 13.9, 1.0, 1.3, 1.1, 0.18)
         for k in (-0.4, 0, 0.4):
             with b.at(13.9 + k, 1.75, 5.6): dial(b, 0.13)
         cabinet(b, "z", -3.6, 1, 9.2, 0.9, 1.0, 1.2, 0.2, IRON); pipe(b, [(-3.5, 2.1, 9.2), (-3.5, 5.45, 9.2)], 0.02, STEEL, False)
@@ -860,8 +861,8 @@ def a_boiler(b, x):
 
 def tank(b):
     with b.at(17.9, 0, 12.4):
-        b.turned([(1.05, 0), (1.05, 3.2)], PAINT.but(tint=(0.85, 1.0, 1.0)), 28, "map", 14)
-        b.turned([(1.05, 3.2), (0.95, 3.38), (0.6, 3.53), (0.05, 3.6)], PAINT.but(tint=(0.7, 0.85, 0.85)), 28)
+        b.turned([(1.05, 0), (1.05, 3.2)], ENAMEL, 28, "map", 14)
+        b.turned([(1.05, 3.2), (0.95, 3.38), (0.6, 3.53), (0.05, 3.6)], ENAMEL.but(tint=(0.06, 0.1, 0.062)), 28)
         for y in (0.04, 1.05, 2.1, 3.1): b.turned([(1.05, y), (1.08, y), (1.08, y + 0.08), (1.05, y + 0.08)], DARK, 28, smooth=False)
         b.tube([(0.35, 0.6, 1.04), (0.35, 0.6, 1.12), (0.35, 2.8, 1.12), (0.35, 2.8, 1.04)], 0.022, Mat("stained", (0.7, 1, 0.9), rough=0.2), 8)
         with b.at(-0.2, 1.7, 1.06): dial(b, 0.15)
@@ -1012,7 +1013,7 @@ def slipway(b, L):
             b.tube([(2.44, 2.55, z), (2.52, 2.5, z), (2.56, 2.2, z)], 0.008, ROPE, 4, step=None)
             b.lump((2.58, 2.03, z), (0.3, 0.38, 0.3), Mat("rust", [(2, 0.8, 0.4), (0.9, 1.5, 1.4), (2, 1.6, 0.6)][i]), 12, 8, 0.015)
         prop(b, "lifebuoy", 22.36, 1.75, -13.3, PI / 2); prop(b, "lifebuoy", 2.44, 1.75, 1.0, -PI / 2)
-        cabinet(b, "x", 5, -1, 12.4, 1.1, 0.7, 1.0, 0.2, PAINT); pipe(b, [(12.4, 2.1, 4.93), (12.4, 7.3, 4.93)], 0.025, STEEL, False)
+        cabinet(b, "x", 5, -1, 12.4, 1.1, 0.7, 1.0, 0.2); pipe(b, [(12.4, 2.1, 4.93), (12.4, 7.3, 4.93)], 0.025, STEEL, False)
         pipe(b, [(22.3, 3.2, -16.8), (22.3, 3.2, 4.8)], 0.05); pipe(b, [(2.5, 5.2, -16.8), (2.5, 5.2, 4.8)], 0.07)
 
 
@@ -1072,7 +1073,7 @@ def winch(b, q, fall):
         n = 22  # turns of wire
         for i in range(n):
             x = x0 + 0.3 + i * (x1 - x0 - 0.8) / n
-            b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.4, 0.4, 0.4)), 14, axis="x")
+            b.turned([(0.2, x), (0.232, x + 0.018), (0.2, x + 0.036)], STEEL.but(tint=(0.76, 0.76, 0.76)), 14, axis="x")
         # The big wheel and its pinion.
         b.turned([(0.02, x1 - 0.1), (0.42, x1 - 0.1), (0.42, x1 - 0.04), (0.02, x1 - 0.04)], RUST, 26, axis="x", smooth=False)
         for i in range(26):
@@ -1081,7 +1082,7 @@ def winch(b, q, fall):
         b.tube([(x0, 0, 0), (x1, 0, 0)], 0.045, STEEL, 10, caps=True)
     b.tube([(x0 + 0.03, 0.86, zc), (x0 - 0.02, 0.86, zc), (x0 - 0.02, 1.12, zc + 0.05), (x0 - 0.16, 1.12, zc + 0.05)], 0.018, STEEL, 8, step=None)
     pts = [(10.0, 0.42, zc - 0.2), (10.0, 0.06, -4.8)] + [(10.0, fall(z) + 0.05, z) for z in (-5.2, -9, -13, -17)]
-    b.tube(pts, 0.013, STEEL.but(tint=(0.4, 0.4, 0.4)), 6, step=1.5)
+    b.tube(pts, 0.013, STEEL.but(tint=(0.76, 0.76, 0.76)), 6, step=1.5)
 
 
 def boat(b, q):
@@ -1102,7 +1103,7 @@ def boat(b, q):
                 out[i, j] = (x + k * max(0.0, (beam[i] - inset * 0.8)) * r, y, z0 + l * s[i] + (0.25 * (1 - s[i]) ** 3) * (1 - t))
         return out
     uv = np.stack(np.broadcast_arrays(s[:, None] * l, v[None, :] * 1.6), -1)
-    paint, inside = PAINT.but(tint=(0.7, 1.3, 1.9)), WOOD.but(tint=(1.2, 1.1, 1.0))
+    paint, inside = ENAMEL.but(tint=(0.045, 0.105, 0.085)), WOOD.but(tint=(1.2, 1.1, 1.0))
     for k in (1, -1):
         for off, mat, flip in ((0, paint, k > 0), (0.035, inside, k < 0)):
             p, w = hull(k, off), uv
@@ -1417,7 +1418,7 @@ def left(b, L):
         ice_boxes = props_of(L, "ice-boxes")[0]
         stack(b, ice_boxes, fish=True)
         # Insulation comes in sheets: a batten on every joint, and frost along it.
-        joint = STEEL.but(tint=(0.5, 0.56, 0.6), frost=0.8)
+        joint = STEEL.but(tint=(0.95, 1.02, 1.08), frost=0.8)
         for z in (1.4, 17.4):
             s = 1 if z < 9 else -1
             for x in np.arange(-20.2, -4.4, 1.8):

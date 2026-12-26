@@ -31,7 +31,7 @@ export interface Look {
   building: THREE.Group; lamps: Lamps; mirror: Mirror
 }
 
-const SURFACES = 16, PROP_LAYERS = 20
+const SURFACES = 20, PROP_LAYERS = 20
 /** Where each zone is looked at from for its reflections. */
 const EYES: Record<string, [number, number, number]> = { packing: [-11, 1.9, -6.2], cold: [-13.1, 1.7, 9.7], boiler: [10.6, 2.6, 15.6], slipway: [12.4, 2.6, -1.5] }
 
@@ -47,7 +47,7 @@ async function layers(assets: Assets, name: string, count: number, size: number)
   let turn = 0
   async function fill() {
     const mine = ++turn
-    const got = await Promise.allSettled(['color', 'normal', 'arm'].map(k => assets.pixels(`world/${name}-${k}.jpg`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
+    const got = await Promise.allSettled(['color', 'slope', 'arm'].map(k => assets.pixels(`world/${name}-${k}.webp`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
     try {
       const bad = got.find(g => g.status === 'rejected')
       if (bad) throw bad.reason
@@ -60,11 +60,11 @@ async function layers(assets: Assets, name: string, count: number, size: number)
       const row = size * 4
       for (let i = 0; i < count; i++) {
         if (Math.floor(i / 4) * c.width / 4 >= c.height) break
-        const tint = read(c, i), slope = read(n, i), arm = read(r, i)
+        const tint = read(c, i), slope = read(n, i), side = read(n, i + 4 * Math.round(n.height / 2 / (n.width / 4))), arm = read(r, i) // the slopes across lie under those along
         for (let y = 0; y < size; y++) { // the first row of a texture is the bottom one
           const from = y * row, to = ((i + 1) * size - 1 - y) * row
           a.set(tint.subarray(from, from + row), to); b.set(slope.subarray(from, from + row), to)
-          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
+          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 1] = side[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
         }
       }
       color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
@@ -150,7 +150,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
-        wLamp, wGlow, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
+        wLamp, wGlow, wScans: { value: m.props ? 1 : 0 }, wEye: { value: v3(e) }, wBoxLow: { value: new THREE.Vector3(r[0], 0, r[2]) }, wBoxHigh: { value: new THREE.Vector3(r[1], zone?.ceiling ?? 30, r[3]) },
       }, shared, () => ctx.quality === 'high')
       if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
