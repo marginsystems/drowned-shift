@@ -32,8 +32,8 @@ export interface Hold {
   /** Eye to the rear sight when aimed. */
   eye: number
   /** Back, up and roll of one shot, and how stiff the arms are. `sights`: share of the way up that is left with the eye behind the sights.
-   *  `pinned`: share of the whole kick for a shot in the middle of a burst, see APART. */
-  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number; pinned?: number }
+   *  `pinned`: share of the whole kick for a shot in the middle of a burst, see APART. `head`: share of the blow that the head gets of such a shot, if not the same. */
+  kick: { back: number; up: number; roll: number; hz: number; damp: number; sights?: number; pinned?: number; head?: number }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -127,6 +127,19 @@ const NEAR = (() => {
   if (!all.includes(from)) throw new Error('three.js changed how light fades with distance')
   return all.replace(from, '( pow( lightDistance, decayExponent ) + 1.2 )')
 })()
+/** The light of a shot or a burning flare on the gun, by a logarithm: in a dark corner it would hit a gun that rattles in its own burst with full force,
+ *  and that flashes. It keeps its shades, where a ceiling would leave flat patches. Those lights are the point lights, and three.js adds them up
+ *  first: here nothing else is in the sum yet, so that the lamps of the room and the moon stay as they are. */
+export function softShots(shader: string) {
+  // The world may have put its own loop over the lights in place of the chunk already. It has the same order.
+  const next = '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', all = shader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin), at = all.indexOf(next)
+  if (at < 0 || all.indexOf(next, at + 1) >= 0 || all.lastIndexOf('i < NUM_POINT_LIGHTS') > at || all.indexOf('i < NUM_DIR_LIGHTS') < at) throw new Error('the lights are not added up in the order that was: points, spots, directions')
+  return all.slice(0, at) + /* glsl */`{
+	float gunShot = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722)), gunSoft = gunShot > 1e-4 ? 0.01 * log(1.0 + gunShot / 0.01) / gunShot : 1.0;
+	reflectedLight.directDiffuse *= gunSoft; reflectedLight.directSpecular *= gunSoft;
+}
+` + all.slice(at)
+}
 /** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. `fine`: the grain of paint and metal, see grain.ts. */
 export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Texture | null = null) {
   const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), grain = { value: fine }
@@ -136,7 +149,7 @@ export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Textu
     shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill
     const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
-    shader.fragmentShader = 'uniform float gunFill;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
+    shader.fragmentShader = 'uniform float gunFill;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
   m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
 }
@@ -231,8 +244,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
     /** Turns the gun to its side for a moment, for a look at it. Whatever else the hands have to do ends that. */
     admire() { gaze = 0 },
     reset() { gaze = -1; for (const s of [back, climb, twist, side, swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; thrown.fill(-9); loose = 1; shotAt = -9; glare.clear() },
-    /** The share of its kick that the last shot had: 1, or `pinned`. */
-    get share() { return loose ? 1 : model?.hold.kick.pinned ?? 1 },
+    /** How much of its blow the last shot gives to the head: all, or `head` of the hold if it found the gun pinned back. */
+    get share() { const k = model?.hold.kick; return loose ? 1 : k?.head ?? k?.pinned ?? 1 },
 
     /**
      * @param real seconds this picture took, or 0 while time stands still: the player turns as fast in slow motion as ever, and the gun has to keep up
