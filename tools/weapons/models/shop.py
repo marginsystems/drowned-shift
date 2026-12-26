@@ -138,6 +138,8 @@ def skins(path):
         elif shade['index'] != pbr.get('metallicRoughnessTexture', {}).get('index', -1):
             red = one(shade, (1, 1, 1))[..., :1]
             orm = np.concatenate([red, zoom_to(orm, red.shape)[..., 1:]], 2)
+        if shade is not None:
+            orm[..., 0] = 1 + shade.get('strength', 1) * (orm[..., 0] - 1)
         out[m['name']] = base, normal, orm
     return out
 
