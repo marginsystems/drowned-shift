@@ -19,6 +19,8 @@ function shoulder(at: At, rest: At, arm: number) {
   const side = arm === P.armL ? 1 : -1, turn = ribs(at).multiply(ribs(rest).invert()), hang = rest(arm + 1).sub(rest(arm)).normalize().applyQuaternion(turn), u = at(arm + 1).sub(at(arm)).normalize(), n = u.clone().cross(at(arm + 2).sub(at(arm + 1)).normalize()), [x, y, z] = AXIS[0]
   const axis = new V(x, y * side, z * side).applyQuaternion(new Q().setFromUnitVectors(hang, u).multiply(turn)).projectOnPlane(u); return { swing: hang.angleTo(u), twist: n.length() < 0.35 ? null : Math.atan2(axis.clone().cross(n).dot(u), axis.dot(n)) * side }
 }
+/** The limits are soft: of what is over, a part is taken back in each round. So an arm that lies against one is over it by a hair, one degree in its swing and up to five in its turn. */
+const HAIR = { swing: 0.02, twist: 0.08 }
 const over = (t: number) => Math.max(0, t - SHOULDER.most, SHOULDER.least - t), share = (v: number[], f: (a: number) => boolean) => v.filter(f).length / v.length
 
 describe('the shoulder', () => {
@@ -44,6 +46,6 @@ describe('the shoulder', () => {
         }
       })
     }
-    expect(swing.length).toBeGreaterThan(100); expect(twist.length).toBeGreaterThan(80); expect(share(swing, a => a > SHOULDER.cone + 0.1), 'past the neck').toBeLessThan(0.02); expect(share(twist, a => a > 0.15), 'elbows that bend the wrong way').toBeLessThan(0.02); expect(flung / steps, 'flung').toBeLessThan(0.003)
+    expect(swing.length).toBeGreaterThan(100); expect(twist.length).toBeGreaterThan(80); expect(share(swing, a => a > SHOULDER.cone + HAIR.swing), 'past the neck').toBeLessThan(0.02); expect(share(twist, a => a > HAIR.twist), 'elbows that bend the wrong way').toBeLessThan(0.02); expect(flung / steps, 'flung').toBeLessThan(0.003)
   }, 60000)
 })
