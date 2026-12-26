@@ -275,11 +275,12 @@ class Sheet:
 
     def slopes(self, high):
         """A field of heights in metres as the two slopes of a normal map, y up. None across the border of a piece of the sheet."""
+        piece = np.where(self.on, islands(self.mesh)[self.at], -1)     # two pieces may touch on the sheet and lie far apart on the gun
         on, u, v = self.on, np.where(self.on, self.mpu[self.at], 1), np.where(self.on, self.mpv[self.at], 1)
         out = []
         for axis, step in ((1, u), (0, v)):
             a, b = np.roll(high, 1, axis), np.roll(high, -1, axis)
-            oa, ob = np.roll(on, 1, axis) & on, np.roll(on, -1, axis) & on
+            oa, ob = (np.roll(piece, 1, axis) == piece) & on, (np.roll(piece, -1, axis) == piece) & on
             # The far border of the sheet is no neighbour.
             np.moveaxis(oa, axis, 0)[0] = np.moveaxis(ob, axis, 0)[-1] = False
             out.append((np.where(ob, b, high) - np.where(oa, a, high)) / np.maximum(oa.astype(int) + ob, 1) / step)
@@ -495,7 +496,7 @@ def relay(sources, weight=None, cell=8, gap=1):
             # Smoothed first where the new place is smaller than the old one.
             steps = 1 / (scale * cell * size[[t[1] == k for t in tables]]) * max(h, w)
             blur = float(np.median(steps))
-            src = ndimage.uniform_filter(pic, (round(blur), round(blur), 0)) if blur >= 1.7 else pic
+            src = ndimage.uniform_filter(pic, (round(blur), round(blur), 1)) if blur >= 1.7 else pic
             for c in range(3):
                 o[yy[me], xx[me], c] = ndimage.map_coordinates(src[..., c], [(v[me] % 1) * h - 0.5, (u[me] % 1) * w - 0.5], order=1, mode='wrap')
     # A turned island has its slopes turned with it.
