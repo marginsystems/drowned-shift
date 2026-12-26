@@ -5,7 +5,7 @@
 
 The library is one ZIP of 3.3 GB at archive.org. Only the tracks named below are read out of it, by byte ranges.
 Every cut is mono and 48 kHz, and src/sound/tape.ts reads it back:
-    u32 length of the list | the list, JSON: name -> [[first byte, samples, first step], ...] | the bytes
+    u32 length of the list | the list, JSON: name -> [[first byte, samples, first step, loudest sample], ...] | the bytes
 A first step of -1 means 8 bits a sample, the cube root of it, for the blasts, which 4 bits would tear. Anything else is IMA ADPCM, 4 bits
 a sample, low half first, and that is the step it begins with.
 All recorded sounds of the game together may take 2 MB.
@@ -29,6 +29,20 @@ SHOTS = {
     'smg': dict(near=[('G_31', 0, 0), ('G_25', 1, 1), ('G_31', 1, 1), ('G_25', 2, 0)], back=[('G_32', 0, 0), ('G_26', 1, 1), ('G_32', 1, 1)]),               # Carl Gustaf m/45, 9 mm, fires from an open bolt
     'lever': dict(near=[('L_23', 0, 1), ('L_21', 1, 0), ('L_23', 1, 0), ('L_21', 0, 1)], back=[('L_22', 0, 0), ('L_20', 1, 1), ('L_22', 1, 1)]),             # Winchester 1894, .32 Special
     'lmg': dict(near=[('B_24', 0, 1), ('B_23', 1, 0), ('B_24', 1, 0), ('B_23', 0, 1)], back=[('B_18', 0, 0), ('B_17', 1, 1), ('B_18', 1, 1)]),               # Springfield 1917, .30-06
+}
+
+# A part of a gun at work: track, second it starts at, seconds. Its loudest moment is noted with it, so that a recipe can put that where the hands are.
+PARTS = {
+    'sidearm.off': [('A_5', .19, .3), ('A_3', 1.145, .3)], 'sidearm.on': [('A_4', .79, .2), ('A_4', 2.88, .18), ('A_2', 2.19, .21)],
+    'sidearm.back': [('A_6', .52, .23), ('A_8', .39, .22), ('A_6', 1.96, .19)], 'sidearm.home': [('A_17', .89, .13), ('A_18', .66, .13), ('A_11', .71, .14)], 'sidearm.dry': [('A_19', .69, .11)],
+    'pump.back': [('K_4', 1.27, .21), ('K_4', 4.38, .26), ('K_0', 1.37, .16)], 'pump.home': [('K_5', 1.05, .23), ('K_1', .95, .19)], 'pump.shell': [('K_3', 1.14, .25), ('K_3', 3.99, .22), ('K_3', 6.78, .3)], 'pump.dry': [('K_7', 1.08, .07), ('K_7', 3.45, .09)],
+    'carbine.off': [('D_5', 1.19, .3), ('D_3', 1.41, .3)], 'carbine.on': [('D_4', 1.2, .23), ('D_2', 1.9, .27)],                                              # the magazine is that of an AR-15
+    'carbine.back': [('U_3', .43, .31), ('U_1', .83, .2)], 'carbine.home': [('U_4', 1.72, .15), ('U_2', .78, .11), ('U_2', 3.28, .11)], 'carbine.dry': [('U_6', .88, .08)],
+    'smg.off': [('G_9', .43, .09), ('G_9', 1.2, .08)], 'smg.on': [('G_8', .33, .27), ('G_8', 1.7, .25)], 'smg.back': [('G_10', .18, .2), ('G_10', .91, .22)], 'smg.home': [('G_10', .42, .13), ('G_10', 1.19, .13)], 'smg.dry': [('G_3', .69, .1), ('G_3', 2.4, .08)],
+    'lever.back': [('L_1', .82, .35), ('L_2', .72, .35)], 'lever.home': [('L_3', .85, .31), ('L_4', .65, .3)], 'lever.shell': [('L_0', 15.39, .19), ('L_0', 4.93, .23), ('L_0', 11.44, .21)], 'lever.dry': [('L_9', .98, .12)],
+    'lmg.off': [('C_11', .13, .39)], 'lmg.on': [('C_10', .2, .17)], 'lmg.back': [('C_12', .15, .28), ('C_12', .88, .26)], 'lmg.home': [('C_13', .13, .17), ('C_1', .27, .17), ('C_1', .87, .17)], 'lmg.dry': [('C_7', .32, .09)],       # an AK-47
+    'harpoon.off': [('M_2', .66, .33), ('M_7', .69, .23)], 'harpoon.on': [('M_5', .82, .27)], 'harpoon.dry': [('M_10', 1.19, .07)],                                # the bolt of a Mosin-Nagant
+    'flare.off': [('V_9', 1.25, .3), ('V_14', 1.45, .27)], 'flare.on': [('K_13', 3.06, .29), ('K_13', .51, .3)], 'flare.home': [('V_15', .9, .24), ('V_10', 1.38, .21)], 'flare.dry': [('V_8', 1.09, .06)],   # the cylinder of a small revolver, and a shell in a chamber
 }
 
 
@@ -100,6 +114,11 @@ def shot(folder, name, which, channel, back):
     return fades(out, .0002, .08)
 
 
+def part(folder, name, start, long):
+    x = track(folder, name); c = np.abs(x).max(0).argmax(); y = lift(x[int(start * RATE):int((start + long) * RATE), c], .25, .008); y = fades(y, .002, .02)
+    e = np.sqrt(np.convolve(y * y, np.ones(96) / 96, 'same')); return y, int(e.argmax())
+
+
 # ---------------------------------------------------------------- 4 bits a sample
 STEPS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
 TURN = [-1, -1, -1, -1, 2, 4, 6, 8]
@@ -127,15 +146,18 @@ def pack8(x):
 
 
 def main(folder):
-    fetch(folder, {t[0] for g in SHOTS.values() for l in g.values() for t in l})
-    cuts = {f'{id}.{side}': [shot(folder, *t, side == 'back') for t in l] for id, g in SHOTS.items() for side, l in g.items()}
+    fetch(folder, {t[0] for g in SHOTS.values() for l in g.values() for t in l} | {t[0] for l in PARTS.values() for t in l})
+    # The blasts and the metal are nearly all edge, so they get 8 bits. What rolls away behind the shooter does with 4.
+    cuts = [(f'{id}.{side}', pack if side == 'back' else pack8, [(shot(folder, *t, side == 'back'), 0) for t in l]) for id, g in SHOTS.items() for side, l in g.items()]
+    cuts = [(name.replace('.back', '.far'), *rest) for name, *rest in cuts] + [(name, pack8, [part(folder, *t) for t in l]) for name, l in PARTS.items()]
     data, table = b'', {}
-    for name, takes in cuts.items():
+    for name, code, takes in cuts:
         table[name] = []
-        for x in takes: first, b, n, clean = (pack8 if name.endswith('.near') else pack)(x); table[name].append([len(data), n, first]); data += b; print(f'{name:14} {n / RATE:5.3f} s, {clean:4.1f} dB over what the coding adds')
+        for x, mark in takes: first, b, n, clean = code(x); table[name].append([len(data), n, first, mark]); data += b; print(f'{name:14} {n / RATE:5.3f} s, loudest at {mark / RATE:5.3f} s, {clean:4.1f} dB over what the coding adds')
     head = json.dumps(table, separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
     if len(head) + len(data) + 4 > MOST: raise SystemExit(f'{len(data)} bytes are more than all recorded sounds may take')
-    open(OUT, 'wb').write(struct.pack('<I', len(head)) + head + data); print(f'{OUT}: {(len(head) + len(data) + 4) / 1e3:.0f} kB')
+    with open(OUT, 'wb') as f: f.write(struct.pack('<I', len(head)) + head + data)
+    print(f'{OUT}: {(len(head) + len(data) + 4) / 1e3:.0f} kB')
 
 
 if __name__ == '__main__': main(sys.argv[1])

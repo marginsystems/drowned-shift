@@ -40,16 +40,35 @@ export const GUNS: Record<string, Gun> = {
 }
 export const GUN_IDS = Object.keys(GUNS)
 
-/** A cut of the tape at another pitch, or null where there is no tape. */
-function played(d: Dsp, name: string, i: number, pitch: number): Wave | null {
-  const x = cut(name, i); if (!x) return null
-  const step = pitch * TAPE_RATE / d.rate, n = x.length, y: Wave = new Float32Array(Math.floor((n - 3) / step))
+/** A cut of the tape at another pitch, or null where there is no tape. `at` is when it is loudest, in seconds. */
+function played(d: Dsp, name: string, i: number, pitch: number): { x: Wave; at: number } | null {
+  const c = cut(name, i); if (!c) return null
+  const { x } = c, step = pitch * TAPE_RATE / d.rate, n = x.length, y: Wave = new Float32Array(Math.floor((n - 3) / step))
   for (let k = 0; k < y.length; k++) { const p = k * step, j = p | 0, u = p - j, a = j ? x[j - 1] : 0, b = x[j], c = x[j + 1], e = x[j + 2] ?? 0; y[k] = b + .5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - e + u * (3 * (b - c) + e - a))) }
-  return y
+  return { x: y, at: c.at / TAPE_RATE / pitch }
+}
+/**
+ * What each gun is made of: how fast its parts run (slower is bigger), Hz of the blow that goes through it when they meet, how much of that,
+ * and up to where it is bright. The recordings are all edge: metal as a microphone hears it that is a hand away and holds nothing.
+ */
+const METAL: Record<string, [pitch: number, blow: number, weight: number, top: number]> = {
+  sidearm: [1.03, 205, .4, 12000], pump: [.86, 118, .85, 8500], carbine: [1, 168, .55, 11000], smg: [.9, 236, .45, 5600], lever: [.97, 150, .6, 9800], lmg: [.74, 92, 1.1, 6800], harpoon: [.7, 104, 1, 6000], flare: [.62, 176, .7, 5200],
+}
+/**
+ * A part of a gun at work, laid so that it is loudest at `at` seconds. What it does before that is heard for `lead` seconds at most, and what comes
+ * after it for `rest`. Under it lies the same metal an octave and a half lower, and the blow. False where there is no tape.
+ */
+function lay(d: Dsp, out: Wave, id: string, part: string, i: number, at: number, level = 1, o: { lead?: number; rest?: number; weight?: number; pitch?: number } = {}): boolean {
+  const [pitch, blow, weight, top] = METAL[id], { lead = .09, rest = .5, weight: more = 1, pitch: bend = 1 } = o, p = pitch * bend * d.about(1, .04), hit = played(d, `${id}.${part}`, i, p), low = played(d, `${id}.${part}`, i, p * .36); if (!hit || !low) return false
+  const trim = (w: { x: Wave; at: number }, before: number, after: number) => d.gain(w.x, t => t < w.at - before ? 0 : t < w.at - before + .006 ? (t - w.at + before) / .006 : t < w.at + after ? 1 : Math.max(0, 1 - (t - w.at - after) / .03))
+  const put = (w: { x: Wave; at: number }, gain: number) => d.add(out, w.x, gain * level, at - w.at)
+  trim(hit, lead, rest); d.low(hit.x, d.about(top, .06), .6); d.peak(hit.x); put(hit, 1)
+  trim(low, .004, .05); d.low(low.x, 1100, .6); d.high(low.x, blow); d.peak(low.x); put(low, .34 * weight * more)
+  d.add(out, d.env(d.sine(.12, glide(blow * 1.35, blow * .8, .04)), .0009, .085), .5 * weight * more * level, at); return true
 }
 /** The recorded gun under each of ours, how fast it runs (slower is bigger), and how much torn gas is heard over its blast. Null: only
  *  the body is recorded. A flare coughs, so its crack is made, and a dull shotgun blast lies under it. */
-const REAL: Record<string, [name: string, pitch: number, breath: number | null]> = { sidearm: ['sidearm', 1.04, .14], pump: ['pump', .84, .1], carbine: ['carbine', 1.1, .5], smg: ['smg', 1, .12], lever: ['lever', 1.02, .2], lmg: ['lmg', .92, .12], flare: ['pump', .7, null] }
+const REAL: Record<string, [name: string, pitch: number, breath: number | null]> = { sidearm: ['sidearm', 1.04, .14], pump: ['pump', .84, .1], carbine: ['carbine', 1.1, .62], smg: ['smg', 1, .12], lever: ['lever', 1.02, .2], lmg: ['lmg', .92, .12], flare: ['pump', .7, null] }
 
 /** The long receiver of the lever gun rings on after its shot, as a bell that was hit with a rag around it. */
 const ring = (d: Dsp) => d.modes(.16, [[2140, .3, .14], [3275, .2, .1], [4610, .1, .07]], .015)
@@ -59,7 +78,7 @@ export function crack(d: Dsp, id: string, i = 0): Wave {
   if (real) {
     // The blast as a microphone at the muzzle got it, and only a breath of torn gas over it. The push makes it as dense as an ear that is hit by it.
     const breath = d.env(d.high(d.white(.01 + g.fade * 1.4), d.about(g.bite * .6, .1)), .0008, g.fade * .8)
-    return d.seal(d.drive(d.peak(d.high(d.mix([d.env(real, .00008, g.fade * 2.2, .004), 1], [breath, gas ?? 0, d.rand(.001, .003)], ...id === 'lever' ? [[ring(d), .3, .001] as [Wave, number, number]] : []), id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
+    return d.seal(d.drive(d.peak(d.high(d.mix([d.env(real.x, .00008, g.fade * 2.2, .004), 1], [breath, gas ?? 0, d.rand(.001, .003)], ...id === 'lever' ? [[ring(d), .3, .001] as [Wave, number, number]] : []), id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
   }
   const x = d.blast(.012 + g.fade * 1.6, ms), hiss = d.env(d.high(d.white(.01 + g.fade * 1.6), d.about(g.bite * .55, .1)), .00025, g.fade)
   // The gas is torn, not smooth: it comes in two or three breaths.
@@ -75,7 +94,7 @@ export function body(d: Dsp, id: string, i = 0): Wave {
   for (const [f, level] of g.bands) d.add(out, d.env(d.band(src.slice(), d.about(f, .08), 1.5), .0009, d.about(g.fade * Math.pow(400 / f, .16), .12)), level * d.about(1, .15))
   d.drive(d.peak(out, 1), g.push, .08); d.low(out, glide(g.close[0], g.close[1], g.fade), .8)
   // The lowest octave is the thump's: here it would be noise on top of it.
-  const [from, pitch] = REAL[id] ?? [id, 1], real = played(d, `${from}.back`, i, pitch * d.about(1, .06))
+  const [from, pitch] = REAL[id] ?? [id, 1], real = played(d, `${from}.far`, i, pitch * d.about(1, .06))?.x
   // Recorded behind the shooter: the shot as it leans on the air. It grows dull as it fades, as every body here does, because its upper part is the
   // crack's. played() gave us a copy of our own, so it is shaped in place. What is made lies quieter under it, for the lowest bands a field does not give back.
   if (real) { d.low(d.env(real, .0004, g.fade * 1.9, .01), glide(g.close[0] * 1.6, g.close[1] * 1.8, g.fade * 1.6), .7); d.drive(d.peak(real), g.push * 1.3, .08) }
@@ -113,11 +132,18 @@ export function clack(d: Dsp, size: number, ring: number, bright = 1): Wave {
 /** Something sliding in a steel track. */
 export function slide(d: Dsp, sec: number, from: number, to: number): Wave { const x = d.band(d.white(sec), glide(from, to, sec), 1.1); d.gain(x, t => { const u = t / sec; return (.35 + .65 * Math.sin(Math.PI * u)) * (.7 + .3 * d.r()) }); return d.env(x, sec * .2, sec * 3) }
 
-export function action(d: Dsp, id: string): Wave {
-  const x = d.buf(id === 'pump' ? .9 : id === 'lever' ? .5 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
-  if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)); put(casing(d, 1.6, .55), .18, .3) }
+export function action(d: Dsp, id: string, i = 0): Wave {
+  const x = d.buf(id === 'pump' ? .9 : id === 'lever' ? .55 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
+  // Back and home of the real one, and the empty case that goes with it.
+  if (id === 'pump' && lay(d, x, id, 'back', i, .06, .72, { lead: .06, rest: .09 })) { lay(d, x, id, 'home', i, d.about(.232, .02), 1.05, { lead: .11, rest: .2 }); put(casing(d, 1.6, .55), .1, .3) }
+  else if (id === 'lever' && lay(d, x, id, 'back', i, .055, .62, { lead: .055, rest: .1 })) { lay(d, x, id, 'home', i, d.about(.202, .02), 1.05, { lead: .1, rest: .2 }); put(ring(d), .12, .204) }
+  else if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)); put(casing(d, 1.6, .55), .18, .3) }
   else if (id === 'lever') { put(clack(d, 1.05, 1.1, 1.1), .8, 0); put(slide(d, .06, 1700, 3400), .35, .02); put(d.modes(.12, [[1510, .5, .1], [2660, .4, .08], [3890, .3, .06]], .03), .5, .085); put(clack(d, 1.2, 1.2), 1.05, d.about(.2, .05)) }
-  else for (const [when, kind, level] of GUNS[id].action) put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), level, d.about(when, .1))
+  else for (const [n, [when, kind, level]] of GUNS[id].action.entries()) {
+    // The slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it.
+    const t = d.about(when, .1), real = kind === 'knock' && lay(d, x, id, n ? 'home' : 'back', i, t, level * .8, { lead: .012, rest: .03, weight: .5 })
+    put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), real ? level * .5 : level, t)
+  }
   return d.seal(x, .0004, .02)
 }
 /** One part of a gun against another: what it is made of rings, over a short dry tap. */
@@ -133,16 +159,42 @@ export function casing(d: Dsp, size: number, sec = .7): Wave {
   return d.seal(x, .0004, .04)
 }
 
-/** Dry: the hammer falls on nothing. */
-export function dry(d: Dsp, special: boolean): Wave {
-  if (special) return d.seal(d.mix([clack(d, 1.5, .6, .9), .8], [d.env(d.band(d.white(.16), glide(3800, 1600, .12), 1), .004, .1), .35, .015]))
+/** Dry: the hammer falls on nothing. Each gun has its own, and on the submachine gun it is the whole bolt that runs home. */
+export function dry(d: Dsp, id: string, i = 0): Wave {
+  const x = d.buf(.3); if (lay(d, x, id, 'dry', i, .02, 1, { weight: id === 'smg' ? 1 : .45 })) { if (id === 'harpoon') d.add(x, d.env(d.band(d.white(.16), glide(3800, 1600, .12), 1), .004, .1), .3, .03); return d.seal(x, .0004, .02) }
+  if (id === 'harpoon' || id === 'flare') return d.seal(d.mix([clack(d, 1.5, .6, .9), .8], [d.env(d.band(d.white(.16), glide(3800, 1600, .12), 1), .004, .1), .35, .015]))
   return d.seal(d.mix([clack(d, .8, .35, 1.15), 1], [d.env(d.sine(.04, 410), .0005, .02), .5], [clack(d, .6, .2, 1.3), .25, .034]))
 }
 
 const heavy = (id: string) => id === 'lmg' ? 1.55 : id === 'harpoon' || id === 'pump' ? 1.35 : id === 'sidearm' ? .85 : id === 'smg' ? .95 : 1.1
+type Stage = 'start' | 'out' | 'in' | 'rack' | 'done'
+/**
+ * What the hands do, from the recordings. Metal meets metal at the same moment as in the made ones below, because that moment belongs to the
+ * hands one sees. False where there is no tape, and for what is not metal on metal.
+ */
+function handled(d: Dsp, x: Wave, id: string, stage: Stage, i: number): boolean {
+  const put = (part: string, at: number, level: number, lead: number, rest: number) => lay(d, x, id, part, i, at, level, { lead, rest })
+  if (id === 'pump' || id === 'lever') {
+    if (stage === 'out') { if (!put('back', .05, .9, .05, .12)) return false; d.add(x, casing(d, id === 'pump' ? 1.7 : 1.1, .5), .14, .13); return true }
+    return stage === 'in' && put('shell', .047, 1, .047, .12)
+  }
+  if (id === 'harpoon') {
+    if (stage === 'out') { if (!put('off', .004, 1, .004, .2)) return false; d.add(x, d.env(d.high(d.white(.45), 1800), .006, .42), .3, .02); return true }
+    if (stage !== 'in' || !put('on', .2, 1, .16, .2)) return false
+    d.add(x, d.modes(.4, [[412, .6, .3], [1003, .5, .25], [2210, .3, .16]], .02), .3, .2); return true
+  }
+  if (id === 'flare') {
+    if (stage === 'out') { if (!put('off', .004, 1, .004, .2)) return false; d.add(x, d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .3, .05); d.add(x, casing(d, 1.9, .5), .14, .14); return true }
+    return stage === 'in' ? put('on', .086, 1, .08, .1) : stage === 'rack' && put('home', .004, 1, .004, .2)
+  }
+  if (stage === 'out') return put('off', .004, 1, .004, .3)
+  if (stage === 'in') return put('on', d.rand(.066, .076), 1, .07, .16)
+  return stage === 'rack' && put('back', .055, .75, .055, .06) && put('home', d.about(.158, .02), 1.05, .04, .16)
+}
 /** One sound for each thing the hands do. Guns that are fed shell by shell have their own. */
-export function reload(d: Dsp, id: string, stage: 'start' | 'out' | 'in' | 'rack' | 'done'): Wave {
+export function reload(d: Dsp, id: string, stage: Stage, i = 0): Wave {
   const s = heavy(id), x = d.buf(id === 'pump' && stage === 'rack' ? .9 : .7), put = (w: Wave, level: number, when = 0) => d.add(x, w, level, when)
+  if (stage !== 'start' && stage !== 'done' && handled(d, x, id, stage, i)) { if (id === 'lmg' && stage !== 'rack') put(rattle(d, .22, 11, 1.1), .16, .08); return d.seal(x, .0006, .03) }
   const cloth = () => { const c = d.band(d.pink(.2), glide(700, 1500, .18), .6); return d.env(c, .05, .16) }
   if (stage === 'start') { put(cloth(), .8); put(rattle(d, .06, 3, s), .22, .04); if (id === 'lmg') put(d.modes(.3, [[340, .5, .2], [905, .5, .18], [1710, .35, .14]], .04), .6, .09) }
   else if (stage === 'done') {
@@ -151,7 +203,7 @@ export function reload(d: Dsp, id: string, stage: 'start' | 'out' | 'in' | 'rack
   else if (id === 'pump' || id === 'lever') {
     if (stage === 'out') { put(slide(d, .06, 900, 2100), .6); put(clack(d, s, .6), .8, .05); put(casing(d, id === 'pump' ? 1.7 : 1.1, .5), .25, .13) }
     if (stage === 'in') { put(slide(d, .05, 1200, 2600), .55); put(clack(d, s * .9, .35, .9), .8, .045); put(d.env(d.sine(.07, 300), .001, .045), .5, .045); put(clack(d, s * .6, .25, 1.2), .35, .085) }
-    if (stage === 'rack') put(action(d, id), 1)
+    if (stage === 'rack') put(action(d, id, i), 1)
   } else if (id === 'harpoon') {
     if (stage === 'out') { const air = d.env(d.high(d.white(.45), 1800), .006, .42); put(clack(d, 1.5, .8), .8); put(air, .45, .02) }
     if (stage === 'in') { put(slide(d, .2, 700, 1900), .7); put(d.modes(.4, [[412, .6, .3], [1003, .5, .25], [2210, .3, .16]], .02), .6, .19); put(clack(d, 1.7, .9), 1, .2) }
@@ -192,8 +244,8 @@ export function spin(d: Dsp): Wave {
   for (let i = 0; i < 3; i++) d.add(y, clack(d, .55, .2, 1.3), d.rand(.05, .12), s * (.12 + .3 * i + d.r() * .08)); return d.seal(y, .008, .05)
 }
 /** Thrown shut with one hand: everything it weighs comes home at once, harder than the other hand would do it. */
-export function thrown(d: Dsp, id: string): Wave {
-  const x = d.buf(.6), s = id === 'pump' ? 1.4 : id === 'flare' ? 1.45 : 1.15; d.add(x, d.peak(clack(d, s, id === 'lever' ? 1.2 : .8, id === 'lever' ? 1.08 : .92)), 1); d.add(x, d.env(d.sine(.12, glide(id === 'lever' ? 210 : 165, 82, .04)), .0008, .07), .8); d.add(x, d.peak(clack(d, s * .8, .4, 1.15)), .3, d.rand(.014, .03))
+export function thrown(d: Dsp, id: string, i = 0): Wave {
+  const x = d.buf(.6), s = id === 'pump' ? 1.4 : id === 'flare' ? 1.45 : 1.15, real = lay(d, x, id, 'home', i, .004, 1, { lead: .004, rest: .3, weight: 1.6 }); d.add(x, d.peak(clack(d, s, id === 'lever' ? 1.2 : .8, id === 'lever' ? 1.08 : .92)), real ? .25 : 1); d.add(x, d.env(d.sine(.12, glide(id === 'lever' ? 210 : 165, 82, .04)), .0008, .07), .8); d.add(x, d.peak(clack(d, s * .8, .4, 1.15)), real ? .1 : .3, d.rand(.014, .03))
   if (id === 'lever') d.add(x, d.peak(d.modes(.3, [[1510, .5, .2], [2660, .4, .15], [3890, .3, .1]], .03)), .5, .002); else if (id === 'pump') d.add(x, rattle(d, .09, 4, 1.3), .26, .04); else d.add(x, d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .4, .002)
   const air = d.band(d.pink(.12), glide(1500, 500, .12), .8); d.gain(air, swell([0, .6], [.02, 1], [.12, 0])); d.add(x, d.peak(air), .1, .02); return d.seal(x, .0004, .05)
 }
