@@ -32,6 +32,7 @@ raw.uv[inner, :, 1] = (1165 - (1165 - y) * 0.38) / 1500
 raw.part[inner] = INNER = 98
 was = len(raw.pos)
 raw = rounder(raw, np.isin(raw.part, (PUMP, STOCK, BARREL, CAP, BAND, GUARD, BUTT, BEAD, TUBE, 14, 15, 17, 18, 19)), 9e-5)
+raw = rounder(raw, raw.part == BARREL, 2.5e-5)
 print(f'  {was} triangles, {len(raw.pos)} with round things round')
 ROOM = (12, 772, 484, 1002)
 hull = [(-0.0205, 0.0), (-0.0205, 0.0072), (-0.0212, 0.0088), (-0.0204, 0.0098), (0.0215, 0.0099), (0.0218, 0.0102), (0.0350, 0.0102), (0.0354, 0.0111), (0.0364, 0.0111), (0.0367, 0.0104), (0.0367, 0.0036), (0.0364, 0.0034), (0.0364, 0.0)]
@@ -143,7 +144,7 @@ p.to((face & (r < 0.0033)).astype(np.float32), tone('#8a8279'), 0.35, 1.0)
 high = np.where(face, -2.5e-4 * np.exp(-((r - 0.0035) / 0.00035) ** 2), high)
 label = Plate(63, 34, 24)
 label.touch = np.maximum(label.text('GULL', 0, 4.0, 6.0, 'stardos-stencil.woff2', gap=0.6), label.text('YARD LOAD · No. 4', 0, -4.2, 2.4, gap=0.3))
-_, touch, *_ = b.lay(label, paper & (r > 0.0090), z * 1000, (a + math.pi / 2 + (a < -math.pi) * 2 * math.pi) * 9.9, 0)
+_, touch, *_ = b.lay(label, paper & (r > 0.0090), z * 1000, (math.pi * 0.86 - np.where(a < -math.pi * 0.14, a + 2 * math.pi, a)) * 9.9)
 p.to(smooth(0.3, 0.7, touch) * np.clip(0.82 + 0.4 * small, 0, 1), tone('#16110e'), 0.6, 0.0)
 scuff = scratches(900, 200, 9) * s
 p.to(scuff * 0.25, tone('#c9a36a'), 0.5)

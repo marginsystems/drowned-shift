@@ -398,7 +398,8 @@ def hands():
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:] or [*GUNS, 'hands']:
+    # These come from tools/weapons/models/ now. Their shapes stay in guns.py: the hands are baked around them.
+    for name in sys.argv[1:] or [*(g for g in GUNS if g not in ('pump',)), 'hands']:
         t = time.time()
         if name == 'joints':
             print(f"JOINTS: {joints(os.path.join(OUT, 'hands.glb')) / 1e6:.2f} MB")

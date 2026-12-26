@@ -23,6 +23,7 @@ const CREDITS: [string, string][] = [
   ['Walks and runs of the drowned', '100STYLE by Ian Mason, Sebastian Starke and Taku Komura, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Cut to loops and fitted to our skeleton'],
   ['Falls, blows and climbs', 'Mesh2Motion and Quaternius, CC0'],
   ['Bodies and clothes', 'The MakeHuman community, CC0'],
+  ['The Gullscare', 'Based on “Ithaca Model 37 Riot Shotgun” by 8sianDude (sketchfab.com/haoliu95), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
   ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
