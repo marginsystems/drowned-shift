@@ -30,7 +30,8 @@ def curve(points, n=160):
 
 
 class Plate:
-    """`high`: millimetres above the face, below 0 is cut away. `touch`: 0 to 1, where the finish has gone first. `inside`: what belongs to the picture."""
+    """`high`: millimetres above the face, below 0 is cut away. `touch`: 0 to 1, where the finish has gone first. `inside`: what belongs to the picture.
+    `kind`: what it is made of, the number in `ink` while it was drawn: 0 the plate itself, 1 an inlay."""
 
     def __init__(self, wide, tall, fine=20):
         self.wide, self.tall, self.fine = wide, tall, fine
@@ -38,6 +39,7 @@ class Plate:
         self.high = np.zeros((self.h, self.w), np.float32)
         self.touch = np.zeros((self.h, self.w), np.float32)
         self.inside = np.zeros((self.h, self.w), bool)
+        self.kind, self.ink = np.zeros((self.h, self.w), np.uint8), 0
 
     # Plate millimetres, the middle is (0, 0).
     def px(self, p):
@@ -127,6 +129,7 @@ class Plate:
         self.high[at] = np.where(on, high, self.high[at])
         self.touch[at] = np.where(on, touch * (1 - np.abs(s).reshape(X.shape) ** 2), self.touch[at])
         self.inside[at] |= on
+        self.kind[at] = np.where(on, self.ink, self.kind[at])
 
     def lump(self, polygon, base, dome, round_=2.0, touch=0.9):
         """A rounded body with this outline: a head, a breast, a beak."""
@@ -137,6 +140,7 @@ class Plate:
         self.high = np.where(m, high, self.high).astype(np.float32)
         self.touch = np.where(m, touch * k, self.touch).astype(np.float32)
         self.inside |= m
+        self.kind[m] = self.ink
 
     def rope(self, points, width, base, dome=0.2, lay=1.9, touch=0.8):
         """Two strands laid around each other along a line."""
@@ -154,6 +158,7 @@ class Plate:
         self.high[at] = np.where(on, high.reshape(X.shape), self.high[at])
         self.touch[at] = np.where(on, touch * (1 - side.reshape(X.shape) ** 2), self.touch[at])
         self.inside[at] |= on
+        self.kind[at] = np.where(on, self.ink, self.kind[at])
 
     def punch(self, where, pitch=0.62, deep=0.07, seed=1):
         """The ground beaten matt with a round punch, one blow beside the other."""
@@ -177,5 +182,5 @@ class Plate:
         lit = np.clip(n @ l, 0, 1) * 0.55 + np.clip(n @ h, 0, 1) ** 40 * 0.9 + 0.10
         pit = np.clip(1 + (self.high - ndimage.gaussian_filter(self.high, self.fine * 0.5)) * 2.2, 0.25, 1.1)
         worn = dark + (1 - dark) * np.clip(self.touch, 0, 1)
-        c = np.clip((lit * pit * (0.16 + 0.84 * worn))[..., None] * np.array(steel) * 1.5, 0, 1)
+        c = np.clip((lit * pit * (0.16 + 0.84 * worn))[..., None] * np.where(self.kind[..., None] == 1, np.array([0.85, 0.60, 0.24]), np.array(steel)) * 1.5, 0, 1)
         return Image.fromarray((c ** (1 / 2.2) * 255).astype(np.uint8))

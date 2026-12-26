@@ -37,7 +37,8 @@ def wing(p, arm, trail, base, long=6, short=11, wide=1.0):
 
 
 def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
-    """A herring along a line, from the tail to the mouth."""
+    """A herring along a line, from the tail to the mouth. In brass: the company pays in tokens, and a token melts."""
+    p.ink = 1
     c = curve(points, 200)
     n, way = len(c), np.gradient(c, axis=0)
     way /= np.linalg.norm(way, axis=1)[:, None]
@@ -65,6 +66,7 @@ def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
     k = int(n * 0.90)
     p.engrave(p.mask(ring(*(c[k] + side[k] * width * 0.10), 0.075 * width + 0.12)), 0.25, 1.2)
     p.stroke([tuple(c[-1]), tuple(c[int(n * 0.95)] - side[-1] * width * 0.10)], 0.4, 0.12)
+    p.ink = 0
 
 
 def gull(p):
@@ -143,7 +145,16 @@ def gullscare():
     return p
 
 
-ALL = {'gullscare': gullscare}
+def bait():
+    """One herring let into the top of the receiver, where the eye rests."""
+    p = Plate(34, 12, 40)
+    p.sink(p.mask(ring(-0.4, 0, 15.6, 4.6)), 0.16, 0.5)
+    p.punch(p.mask(ring(-0.4, 0, 15.2, 4.2)) > 0.5, 0.5, 0.05)
+    fish(p, [(12.6, 0.1), (5, 0.35), (-3, 0.2), (-13.4, -0.1)], 6.0, -0.14, 0.34)
+    return p
+
+
+ALL = {'gullscare': gullscare, 'bait': bait}
 if __name__ == '__main__':
     for name in sys.argv[2:] or ALL:
         ALL[name]().proof().save(sys.argv[1])
