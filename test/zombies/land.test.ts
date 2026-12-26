@@ -41,6 +41,9 @@ describe('what comes down is said', () => {
   it('one that hangs is silent until it comes down', () => {
     const { s, z, said } = hunter(), to = z.position.clone().setY(1.3); s.sim.pin(z.id, to, 4); shoot(s, z, B.spine2, 5000, 1); s.run(3); expect(said.length).toBe(0); s.run(4); expect(parts(said)).toContain('body')
   })
+  it('one that hung for long comes down all the way as well, and is not left in the air or on its knees', () => {
+    for (const seconds of [0.5, 3, 6]) { const { s, z } = hunter(), to = z.position.clone().setY(1.3); s.sim.pin(z.id, to, seconds); shoot(s, z, B.spine2, 5000, 1); s.run(seconds - 0.1); expect(z.fall.x[4], 'it hangs').toBeGreaterThan(1.2); s.run(3); expect(z.fall.asleep).toBe(true); for (const p of [0, 1]) expect(z.fall.x[p * 3 + 1] - z.fall.floor[p], `${seconds} s`).toBeLessThan(0.35) }
+  })
   it('the same run says the same, and to listen changes nothing', () => {
     const run = (ear: boolean) => { const s = stage({ seed: 3, boards: 0 }), said = ear ? listen(s) : []; for (let i = 0; i < 6; i++) s.spawn(s.world.windows[i % s.world.windows.length].id, i % 2 ? 'run' : 'walk'); for (let i = 0; i < 1500; i++) { s.step(); if (i % 200 === 199) { const z = s.sim.list.find(a => a.alive); if (z) s.sim.damage({ id: z.id, part: 'torso', point: new THREE.Vector3().fromArray(z.wp, B.spine2 * 3), normal: new THREE.Vector3(0, 1, 0), distance: 1 }, 5000, { weapon: 'x', dir: new THREE.Vector3(1, 0, 0), push: 1, by: 'gun' }) } } return { said: said.map(e => `${e.id} ${e.part} ${e.t} ${e.speed}`), places: s.sim.list.map(z => [...z.wp.slice(0, 69)]), dice: s.ctx.random() } }
     const a = run(true), b = run(true), c = run(false); expect(a.said.length).toBeGreaterThan(6); expect(b).toEqual(a); expect(c.places).toEqual(a.places); expect(c.dice).toBe(a.dice)

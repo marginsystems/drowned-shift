@@ -2,7 +2,7 @@
 // knee bends to the side, and the toes point backwards.
 import { P } from './points.ts'
 
-/** Measured on all that walk, climb, crawl and strike, and a little more than that. behind, front: how far a thigh swings back and up to the front from where it hangs, in radians. across,
+/** About what nineteen of twenty of all that walk, climb, crawl and strike do. behind, front: how far a thigh swings back and up to the front from where it hangs, in radians. across,
  *  out: how far to the side, as a sine. least, most: how far the thigh is turned about itself, out is more: for a knee that bends elsewhere wrings it. toes: how far
  *  they point beside where the knee does. A fall may begin with more, and close is how fast that goes, in radians a second. share, step: how much of what is over is taken back
  *  each time, and at most, in radians. knee, hip: how much of it these do, and not the foot. calm: how much of it is no speed. */
