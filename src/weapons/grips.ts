@@ -172,7 +172,6 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
       // The lid by its front edge, from the left and from above. The box from below, on the palm. The flat hand for a last blow on the lid.
       lid: { pose: 'break_open', at: [0, 0.066, -0.195], hand: [[0.7, -0.1, 0.7], [0, -1, 0.3]], on: 'cover', solid: ['cover', 'body', 'mag'] },
       box: { pose: 'mag_push', at: [-0.1078, -0.1058, -0.1519], turn: [23.3, -12.8, 12.3], on: 'mag', solid: ['mag', 'body'] },
-      shut: { pose: 'mag_push', at: [-0.0016, 0.0727, -0.1752], turn: [192.7, 40.9, 10.5], on: 'cover', solid: ['cover', 'body', 'mag', 'bolt'] },
     },
   },
 }

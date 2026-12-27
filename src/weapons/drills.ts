@@ -104,11 +104,10 @@ export const HORN = {
   leftBare: [...LOAD, { t: 2.18, take: 'lid', off: [-0.004, 0.087, -0.051], open: 0.77, bow: [0, 0.04, 0.025] }, { t: 2.51, take: 'gun', off: [-0.139, -0.045, 0.063], open: 0.62, bow: [0.008, 0.026, 0.036] }, { t: 2.92, take: 'gun', off: [-0.006, -0.156, 0.017], open: 1, bow: [-0.17, 0.085, 0.009] }, { t: 3.06, take: 'gun' }] as Key[],
   right: [{ t: 2.06, take: 'gun' }, { t: 2.13, take: 'gun', off: [0.015, -0.006, 0.006], open: 0.6 }, { t: 2.29, take: 'gun', off: [0.079, -0.038, 0.006], open: 1, bow: [0.019, -0.012, -0.03] }, { t: 2.48, take: 'bolt', off: [0.042, 0.01, 0.004], open: 0.93, bow: [0.05, 0.05, 0.05] }, { t: 2.57, take: 'bolt' }, { t: 2.88, take: 'bolt' }, { t: 2.99, take: 'gun', off: [0.115, 0.068, -0.014], open: 1, bow: [0.009, 0.045, -0.065] }, { t: 3.296, take: 'gun', off: [0.036, 0.008, 0.023], open: 1, bow: [0.029, -0.066, 0.016] }, { t: 3.4, take: 'gun' }] as Key[],
 }
-/** Overhauled, the flat hand strikes the lid once more, from as far above it as it takes to be heard. An empty one keeps the hand on its lid until the bolt is home. */
-const CLAP = (at: number): Key[] => [{ t: at - 0.152, take: 'shut', off: [-0.012, 0.125, 0.007], open: 0.51, bow: [-0.025, 0.056, 0.042] }, { t: at, take: 'shut', way: 'blow' }, { t: at + 0.05, take: 'shut' }, { t: at + 0.093, take: 'shut', off: [-0.102, 0.044, -0.02], open: 0.68, bow: [0.038, 0.042, 0.041] }, { t: at + 0.206, take: 'gun', off: [-0.17, -0.075, 0.027], open: 1, bow: [-0.084, 0.068, 0.065] }, { t: at + 0.34, take: 'gun', off: [-0.014, -0.142, 0.007], open: 0.61, bow: [-0.164, 0.061, -0.055] }, { t: at + 0.435, take: 'gun' }]
+/** Overhauled, the hand claps back onto its hold, and that is the blow that is heard. */
 export const HORN_AGAIN = {
-  gun: [...HORN.gun.slice(0, -1), [2.6, ...HORN.gun[5]!.slice(1)] as unknown as Mark, [3]] as Mark[],
-  left: [...LOAD, HORN.left[LOAD.length]!, ...CLAP(2 + SECOND.lmg)] as Key[], leftBare: [...LOAD, { t: 3.14, take: 'lid' }, { t: 3.24, take: 'lid', off: [-0.004, 0.087, -0.051], open: 0.77, bow: [0, 0.04, 0.025] }, ...CLAP(3 + SECOND.lmg)] as Key[],
+  left: [...HORN.left.slice(0, -1), { t: 2 + SECOND.lmg, take: 'gun', open: 0.4, way: 'blow' }, { t: 2.7, take: 'gun' }] as Key[],
+  leftBare: [...HORN.leftBare.slice(0, -1), { t: 3.02, take: 'gun' }, { t: 3.12, take: 'gun', off: [-0.006, -0.036, 0.004], open: 0.9 }, { t: 3.32, take: 'gun', off: [-0.006, -0.11, 0.012], open: 1 }, { t: 3 + SECOND.lmg, take: 'gun', open: 0.4, way: 'blow' }, { t: 3.7, take: 'gun' }] as Key[],
 }
 export const LONG = {
   gun: [[0], [0.95, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [2, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [3]] as Mark[],
@@ -188,7 +187,7 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
       const j = n.part + (n.stage === 'back' ? 1 : 0); if (n.calm) low(n, f); else lay(f, HORN.gunJam, j, n.own)
       f.arms?.hand('right', HORN.right, key(j, ...HORN.rack)); touch(f, j, 1, 0.3, [0, 0.004, -0.014, 0.05, 0, 0.04])
     } else if (t >= 0) {
-      if (n.calm) low(n, f); else lay(f, bare ? HORN.gunBare : more ? HORN_AGAIN.gun : HORN.gun, t, n.own)
+      if (n.calm) low(n, f); else lay(f, bare ? HORN.gunBare : HORN.gun, t, n.own)
       if (!n.calm) part(f, 'cover', HORN.lid, t); // open it would stand up into the picture
       part(f, 'mag', HORN.box, t)
       f.arms?.hand('left', (more ? HORN_AGAIN : HORN)[bare ? 'leftBare' : 'left'], t); if (bare) { f.arms?.hand('right', HORN.right, t); pull = Math.max(pull, key(t, [2.58, 0], [2.84, 1], [2.88, 1], [2.95, 0])) }
