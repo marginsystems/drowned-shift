@@ -283,7 +283,7 @@ export function createWeapons(ctx: Ctx): Arms {
     for (const name of ['left', 'right', 'pinch']) bare.getObjectByName(name)?.removeFromParent()
     // The round that the hand brings has no hand here. What sits in the gun stays.
     if (id !== 'flare') bare.getObjectByName('shell')?.removeFromParent()
-    plain.set(id, bare)
+    plain.set(id, made?.board(id) ?? bare)
     marks.set(id, rings(id, root)); const m = assemble(dress(root), HOLDS[id] ?? HOLDS.sidearm)
     m.root.visible = false; rig.arm.add(m.root); models.set(id, m); if (reach?.knows(id)) reach.add(id, m)
   }

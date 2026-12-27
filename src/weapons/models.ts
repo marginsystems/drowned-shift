@@ -4,12 +4,16 @@ import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
 import * as blocks from './blocks.ts'
 
-export interface Models { gun(id: WeaponId): THREE.Object3D; knife(): THREE.Object3D; spear(): THREE.Object3D }
+export interface Models {
+  gun(id: WeaponId): THREE.Object3D; knife(): THREE.Object3D; spear(): THREE.Object3D
+  /** The gun for a board or the crane, from boards.glb: at most 4,000 triangles, with the maps of the whole one. Null if one of the two files did not come. */
+  board(id: WeaponId): THREE.Object3D | null
+}
 
 /** @param bare the guns that need no hands of hands.glb, because the arms of reach.ts hold them */
 export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare: (id: string) => boolean = () => false): Promise<Models> {
   const files = new Map<string, THREE.Object3D>(), missing: string[] = []
-  await Promise.all([...ids, 'knife', 'hands'].map(async id => {
+  await Promise.all([...ids, 'knife', 'hands', 'boards'].map(async id => {
     try { files.set(id, (await ctx.assets.gltf(`weapons/${id}.glb`)).scene) } catch { missing.push(id) }
   }))
   if (missing.length) console.warn('These weapon models did not load:', missing.join(', '))
@@ -29,6 +33,11 @@ export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare
   return {
     gun: id => whole(id, 'left', 'right') ?? blocks.blocks(id),
     knife: () => whole('knife', 'hand') ?? blocks.knife(),
+    board(id) {
+      const full = files.get(id), light = node(files.get('boards'), id) as THREE.Mesh | undefined, from = full?.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined, tip = full?.getObjectByName('muzzle')
+      if (!light || !from) return null
+      const g = new THREE.Group(); g.name = id; light.name = 'light'; light.material = from.material; g.add(light); if (tip) g.add(tip.clone()); return g
+    },
     spear() {
       const rod = node(files.get('harpoon'), 'round')
       if (!rod) return blocks.bolt()

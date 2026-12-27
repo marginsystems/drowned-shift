@@ -6,6 +6,16 @@ One page for whoever makes or changes a gun. The code is in `src/weapons/`, the 
 
 Metres, real size. The muzzle points along −z, up is y, right is x. The origin is in the grip, where the middle of the right palm lies. The finger is on the trigger at about (0, −0.019, −0.052). The hands are baked for that and don't move: if a finger doesn't lie on the gun, move, scale or bend the gun.
 
+## On the boards and in the crane
+
+There hangs a light copy of at most 4,000 triangles with the maps of the whole gun, from `public/weapons/boards.glb`. When a gun file changes, its shape or its UVs, make that one again, about 45 seconds, and commit both:
+
+```bash
+node tools/weapons/boards.mjs
+```
+
+Without the file the whole gun hangs there.
+
 ## Nodes
 
 `gun` is the root. Below it lies one mesh for each part that moves, with its origin where the part turns or rests, and empty nodes for the marks. All meshes share one material. Names are lower case and exact; [`PARTS` in rig.ts](../src/weapons/rig.ts) lists them all.
