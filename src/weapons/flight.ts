@@ -56,8 +56,8 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     ctx.bus.emit('blast', { at: shot.ring().copy(at), radius: b.radius, weapon: r.gun.stats.id })
     const far = chest.copy(player.position).setY(player.position.y + 1).distanceTo(at)
     if (far < b.radius * 0.75) player.hurt(b.self * (1 - far / b.radius), shot.ring().copy(at))
-    // Hardly at all: the room is bright red for as long as it burns, and each edge that jumps in that light counts as a flash.
-    player.shake(0.003 * Math.max(0, 1 - far / 16), 0.6)
+    // Hardly at all: the room is bright red for as long as it burns, and each edge that jumps in that light counts as a flash. With fewer of them, not at all.
+    if (!ctx.settings.fewerFlashes) player.shake(0.003 * Math.max(0, 1 - far / 16), 0.6)
   }
 
   function advance(r: Round, dt: number) {
