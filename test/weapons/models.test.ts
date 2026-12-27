@@ -27,7 +27,7 @@ function read(id: string) {
 }
 const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
 /** These come from the workshop: maps of 2048 and a budget of their own. */
-const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'lmg']
+const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg']
 
 describe('the modelled guns', () => {
   const hands = read('hands')
@@ -57,7 +57,8 @@ describe('the modelled guns', () => {
   })
   it('all files together stay small, and none is missing', () => {
     const size = (id: string) => { expect(existsSync(path(id)), id).toBe(true); return statSync(path(id)).size / 1e6 }
-    expect(Object.keys(GUNS).reduce((n, id) => n + size(id), 0), 'the guns').toBeLessThan(14.5); expect(size('knife') + size('hands')).toBeLessThan(6.5)
+    const guns = Object.keys(GUNS).reduce((n, id) => n + size(id), 0), rest = size('knife') + size('hands')
+    expect(guns, 'the guns').toBeLessThan(14.5); expect(rest, 'knife and hands').toBeLessThan(6.5); expect(guns + rest, 'all ten together').toBeLessThan(19.5)
   })
   it('a file that does not come leaves the stand-in, and the others are used', async () => {
     const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)

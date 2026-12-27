@@ -26,6 +26,8 @@ import { GUNS, KNIFE, TRUST, type Gun } from './table.ts'
 /** Quick Hands: 45% faster. */
 const QUICK = 1.45
 const START: WeaponId = 'sidearm'
+/** How far on its way down the gun is while the knife is out. */
+const ASIDE = 0.83
 
 /** What src/player needs to know as well: magnification of the sights, how fast one walks with the gun, and how far the sights are up in this
  *  picture, between two steps. */
@@ -159,7 +161,7 @@ export function createWeapons(ctx: Ctx): Arms {
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
       const mine = slot(); if (mine?.fresh && rig.model === next && low < 0.3) { mine.fresh = false; rig.admire() }
       const away = busy || !body().alive || rig.model !== next
-      low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
+      low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
       if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
@@ -276,6 +278,7 @@ export function createWeapons(ctx: Ctx): Arms {
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
     for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null)
+    ctx.fx.soil?.(root)
     return root
   }
   return me

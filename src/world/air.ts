@@ -1,7 +1,7 @@
 // The air in the cannery: moonlight and lamp light that shows in the damp, and mist that lies on the floor and thickens with the tide.
 import * as THREE from 'three'
 import { MAX_BOARDS, type Ctx, type WindowId, type ZombieView } from '../contract.ts'
-import { BUILDING, HIGH, LAMPS, MOON, WALL, WINDOW, WINDOWS, ZONES, type V3 } from './layout.ts'
+import { BUILDING, HIGH, LAMPS, MOON, SIGNALS, SLIP, WALL, WINDOW, WINDOWS, ZONES, type V3 } from './layout.ts'
 import { PROBES, type Shared } from './shade.ts'
 
 const zone = (id: string) => ZONES.findIndex(z => z.id === id)
@@ -33,7 +33,10 @@ function cones(shared: Shared): THREE.Mesh {
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
 attribute vec3 tone; attribute vec4 data; varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform vec3 wPower[4];
-void main() { vAt = position; vFace = normal; vTone = tone * wPower[int(data.z + 0.5)]; vData = data; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+void main() {
+	vAt = position; vFace = normal; vTone = tone * wPower[int(data.z + 0.5)]; vData = data;
+	gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * viewMatrix * vec4(vAt, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`,
     fragmentShader: /* glsl */`
 varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform float wTime;
 uniform sampler2D wGrain;
@@ -61,41 +64,49 @@ const inGaps = (planks: number) => (3.2 - 1.4 * planks / MAX_BOARDS) / (1 - COVE
 interface Low { id: WindowId; k: number; x: boolean; wall: number; a: number; w: number; out: number; along: number; planks: number }
 /** Moonlight through each window: a slanted box from the opening down to the floor. What is added is the way the look goes through it, so it has no edges.
  *  At the low windows it comes in between the planks, and whoever stands outside takes his part of it away. */
-function shafts(shared: Shared): { mesh: THREE.Mesh; frame(dt: number, ctx: Ctx): void } {
-  const way = new THREE.Vector3(...MOON).normalize(), from: number[] = [], wide: number[] = [], high: number[] = [], strong: number[] = [], gaps: number[] = [], low: Low[] = []
+function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(dt: number, ctx: Ctx): void } {
+  const way = new THREE.Vector3(...MOON).normalize(), ways: number[] = [], from: number[] = [], wide: number[] = [], high: number[] = [], strong: number[] = [], gaps: number[] = [], low: Low[] = []
   const add = (axis: 'x' | 'z', wall: number, x: number, w: number, y0: number, y1: number, k: number, id?: WindowId) => {
     const inward = (axis === 'x' ? way.z : way.x) * -Math.sign(wall)
     if (inward < 0.2) return // the moon does not get in here
     // It begins before the planks. For an eye in the light the far face draws, and where that face lies in the wall the planks would hide all the haze before them.
     const s = CLEAR / inward
     const [fx, fy, fz] = axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2]
-    from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y - s)
+    ways.push(way.x, way.y, way.z, 0); from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y - s)
     // A low window is measured on the inner face of the wall, where the planks hang. The light has come down through the wall by then: the lintel keeps the uppermost part dark.
     gaps.push(id ? (-way.y * WALL / inward) / (y1 - y0) : 0, 0, 0.5, 0)
     if (id) low.push({ id, k: gaps.length / 4 - 1, x: axis === 'x', wall, a: x - w / 2, w, out: Math.sign(wall), along: (axis === 'x' ? way.x : way.z) / inward, planks: 0 })
   }
   for (const w of WINDOWS) if (!w.open) { const x = Math.abs(Math.sin(w.yaw)) < 0.5; add(x ? 'x' : 'z', w.at[x ? 2 : 0], w.at[x ? 0 : 2], w.width, WINDOW.sill, WINDOW.top, LOW * inGaps(0), w.id as WindowId) }
   for (const h of HIGH) add(h.axis, h.wall, h.at, h.w, h.y0, h.y1, PANE)
-  const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5)
-  g.index = box.index; g.setAttribute('position', box.getAttribute('position'))
-  for (const [k, v, n] of [['origin', from, 3], ['wide', wide, 3], ['high', high, 3]] as const) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), n))
-  g.instanceCount = strong.length / 2
-  const power = new THREE.InstancedBufferAttribute(new Float32Array(strong), 2); power.setUsage(THREE.DynamicDrawUsage); g.setAttribute('strong', power)
-  /** For each shaft: how much of it the lintel keeps dark (0: no low window), how many planks there are, and where somebody stands in the light, and how much of it is his. */
-  const gap = new THREE.InstancedBufferAttribute(new Float32Array(gaps), 4); gap.setUsage(THREE.DynamicDrawUsage); g.setAttribute('gaps', gap)
+  // The lighthouse comes in through the mouth of the slip and the high windows beside it, flatter than the moon.
+  const sent = new THREE.Vector3(...SIGNALS.far.at).negate().normalize(), long = 22 / sent.z
+  const far = { from: [] as number[], wide: [] as number[], high: [] as number[], ways: [] as number[], strong: [] as number[], gaps: [] as number[] }
+  for (const [x, w, y0, y1] of [[(SLIP.x0 + SLIP.x1) / 2, SLIP.x1 - SLIP.x0, 0, SLIP.mouth], ...HIGH.filter(h => h.axis === 'x' && h.wall < 0 && h.at > SLIP.x0 - 4).map(h => [h.at, h.w, h.y0, h.y1])] as [number, number, number, number][]) {
+    far.ways.push(sent.x, sent.y, sent.z, 1); far.from.push(x - w / 2, y0, BUILDING.z0 + WALL + CLEAR); far.wide.push(w, 0, 0); far.high.push(0, y1 - y0, 0); far.strong.push(0.011, long); far.gaps.push(0, 0, 0.5, 0)
+  }
+  const boxes = (s: typeof far) => {
+    const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5)
+    g.index = box.index; g.setAttribute('position', box.getAttribute('position')); g.instanceCount = s.strong.length / 2
+    for (const [k, v, n] of [['origin', s.from, 3], ['wide', s.wide, 3], ['high', s.high, 3], ['way', s.ways, 4], ['strong', s.strong, 2], ['gaps', s.gaps, 4]] as const) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), n))
+    return g
+  }
+  // gaps, for each shaft: how much of it the lintel keeps dark (0: no low window), how many planks there are, and where somebody stands in the light, and how much of it is his.
+  const g = boxes({ from, wide, high, ways, strong, gaps }), power = g.getAttribute('strong') as THREE.InstancedBufferAttribute, gap = g.getAttribute('gaps') as THREE.InstancedBufferAttribute
+  power.setUsage(THREE.DynamicDrawUsage); gap.setUsage(THREE.DynamicDrawUsage)
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...shared, way: { value: way } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps; uniform vec3 way; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
+attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps, way; uniform vec3 wFar; flat varying float vFar; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
 void main() {
-	vGaps = gaps;
-	vAt = origin + wide * position.x + high * position.y + way * strong.y * position.z; vStrong = strong;
-	mat3 box = transpose(inverse(mat3(wide, high, way * strong.y))); vRow0 = box[0]; vRow1 = box[1]; vRow2 = box[2];
+	vGaps = gaps; vFar = way.w;
+	vAt = origin + wide * position.x + high * position.y + way.xyz * strong.y * position.z; vStrong = strong;
+	mat3 box = transpose(inverse(mat3(wide, high, way.xyz * strong.y))); vRow0 = box[0]; vRow1 = box[1]; vRow2 = box[2];
 	vEye = vec3(dot(vRow0, cameraPosition - origin), dot(vRow1, cameraPosition - origin), dot(vRow2, cameraPosition - origin));
 	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
 }`,
     fragmentShader: /* glsl */`
-varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps; uniform float wTime, wFlash;
+varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps; flat varying float vFar; uniform float wTime, wFlash; uniform vec3 wFar;
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
 const float SLOT[${MAX_BOARDS}] = float[${MAX_BOARDS}](${SLOTS.map(v => v.toFixed(1)).join(', ')});
@@ -125,18 +136,20 @@ void main() {
 		float share = (lit(m.y + half_, m.x) - lit(m.y - half_, m.x)) / (2.0 * half_);
 		s *= max(share, 0.0) * (1.0 - vGaps.w * (1.0 - smoothstep(0.14, 0.26, abs(m.x - vGaps.z))));
 	}
-	gl_FragColor = vec4(vec3(0.5, 0.72, 1.0) * s * (1.0 + 4.0 * wFlash), 1.0);
+	if (vFar > 0.5) { float off = (middle.x - wFar.x - (middle.z + 17.0) * ${(SIGNALS.far.at[0] / SIGNALS.far.at[2]).toFixed(4)}) * wFar.y; gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * s * wFar.z * exp(-off * off), 1.0); }
+	else gl_FragColor = vec4(vec3(0.5, 0.72, 1.0) * s * (1.0 + 4.0 * wFlash), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
   }))
-  m.frustumCulled = false; m.renderOrder = 3; m.name = 'shafts'
+  const passing = new THREE.Mesh(boxes(far), m.material), wFar = shared.wFar as THREE.IUniform<THREE.Vector3> | undefined
+  for (const [mesh, name] of [[m, 'shafts'], [passing, 'lighthouse']] as const) { mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = name }
   const now = gap.array as Float32Array; let moved = false
   const set = (i: number, v: number) => { v = Math.fround(v); if (now[i] !== v) { now[i] = v; moved = true } }
   return {
-    mesh: m,
+    mesh: m, passing,
     frame(dt, ctx) {
-      moved = false
+      moved = false; passing.visible = !!wFar && wFar.value.z > 0
       for (const w of low) {
         const planks = Math.min(MAX_BOARDS, ctx.rules?.boards.get(w.id) ?? MAX_BOARDS), i = w.k * 4, step = dt * 7
         if (planks !== w.planks) { w.planks += Math.max(-step, Math.min(step, planks - w.planks)); set(i + 1, w.planks); power.array[w.k * 2] = LOW * inGaps(w.planks); power.needsUpdate = true }
@@ -167,6 +180,8 @@ function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
   }
   const lay = (x0: number, x1: number, z0: number, z1: number, count: number, calm: number, high: number) => { for (let i = 0; i < count; i++) { at.push(x0 + (x1 - x0) * roll(), 0.35 + roll() * 0.35, z0 + (z1 - z0) * roll()); how.push(calm, high, 2.2 + roll() * 2.2, roll()) } }
   lay(-21, -5, 2.5, 16.5, 16, 0.1, 0.17); lay(4, 21, -16, -1, 16, 0.05, 0.2); lay(6.5, 13.5, -24, -14, 8, 0.12, 0.26); lay(-21, 1, -16.5, -11, 12, 0.02, 0.17); lay(-2, 21, 13.5, 16.8, 8, 0.03, 0.12)
+  // Steam where the boilers leak, one puff after the other: 10 and how dense it is, how high it goes, how wide it gets. The fires light it.
+  for (const [x, y, z, dense, up, r] of [[10.65, 0.05, 14.3, 0.34, 3.4, 1.15], [9.25, 2.5, 13.7, 0.3, 2.6, 0.8], [14.9, 1.9, 13.75, 0.3, 3, 0.85], [5.7, 0.1, 13.9, 0.26, 2.8, 0.9]] as const) for (let i = 0; i < 6; i++) { at.push(x, y, z); how.push(10 + dense, up, r, (i + 0.4 * roll()) / 6) }
   const g = new THREE.InstancedBufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
   g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at), 3)); g.setAttribute('how', new THREE.InstancedBufferAttribute(new Float32Array(how), 4)); g.instanceCount = how.length / 4
@@ -175,11 +190,13 @@ function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
     vertexShader: PROBES + /* glsl */`
 attribute vec3 place; attribute vec4 how; varying vec2 vUv2; varying vec4 vTone; varying float vY, vSeed; uniform float wTide, wTime;
 void main() {
-	float t = wTime * 0.05 + how.w * 6.28; bool bank = how.x < 0.0; vec3 c = place + vec3(sin(t), 0.0, cos(t * 0.8)) * (bank ? 0.25 : 1.2);
+	float t = wTime * 0.05 + how.w * 6.28, r = how.z; bool bank = how.x < 0.0, steam = how.x > 9.0; vec3 c = place + vec3(sin(t), 0.0, cos(t * 0.8)) * (bank ? 0.25 : 1.2); float up = 0.0;
+	if (steam) { up = fract(wTime / 6.5 + how.w); c = place + vec3(sin(up * 3.0 + place.x) * 0.35 * up, how.y * up, cos(up * 2.3 + place.z) * 0.3 * up); r *= 0.25 + 0.85 * up; }
 	vec3 way = c - cameraPosition; float d = length(way.xz); vec3 side = normalize(vec3(-way.z, 0.0, way.x) + 1e-5);
-	vec3 p = c + side * position.x * how.z + vec3(0.0, position.y * (bank ? 1.9 : 0.95), 0.0);
+	vec3 p = c + side * position.x * r + vec3(0.0, position.y * (bank ? 1.9 : steam ? r * 1.15 : 0.95), 0.0);
 	Baked k = wProbe(c + vec3(0.0, 0.5, 0.0));
-	vTone = bank ? vec4(vec3(0.12, 0.165, 0.2) * (1.0 + 5.0 * wFlash), -mix(how.x, how.y, wTide)) : vec4((k.a + k.b) * 0.9, mix(how.x, how.y, wTide) * smoothstep(0.8, 3.5, d)); vUv2 = position.xy; vY = p.y; vSeed = how.w;
+	vTone = bank ? vec4(vec3(0.12, 0.165, 0.2) * (1.0 + 5.0 * wFlash), -mix(how.x, how.y, wTide)) : vec4(wAll(k) * 0.9, mix(how.x, how.y, wTide) * smoothstep(0.8, 3.5, d)); vUv2 = position.xy; vY = p.y; vSeed = how.w;
+	if (steam) vTone = vec4(wAll(k) * 1.5, (how.x - 10.0) * smoothstep(0.0, 0.2, up) * (1.0 - up) * smoothstep(0.6, 2.2, d));
 	// For an eye outside they are only blobs before the windows.
 	vec2 past = max(vec2(${BUILDING.x0.toFixed(1)}, ${BUILDING.z0.toFixed(1)}) - cameraPosition.xz, cameraPosition.xz - vec2(${BUILDING.x1.toFixed(1)}, ${BUILDING.z1.toFixed(1)})); if (bank && max(past.x, past.y) > 0.0) vTone.a = 0.0;
 	gl_Position = vTone.a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
@@ -200,8 +217,40 @@ void main() {
   return m
 }
 
+/** Frost that hangs in the air of the cold store and sinks: specks that catch the light and let go of it again, each slowly. */
+function frost(shared: Shared): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry(), at: number[] = [], room = ZONES[zone('cold')]!.rects[0]!; let seed = 1933
+  const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 420; i++) at.push(roll(), roll(), roll(), roll())
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('speck', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.instanceCount = at.length / 4
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: PROBES + /* glsl */`
+attribute vec4 speck; varying vec2 vOn; varying vec3 vTone; uniform float wTime;
+void main() {
+	// They fill a box of 9 m round the eye that goes on for ever: whoever walks through them does not take them along.
+	vec3 p = speck.xyz * vec3(9.0, 3.2, 9.0) + vec3(0.12 * wTime + 0.2 * sin(wTime * 0.4 + speck.w * 40.0), -0.09 * wTime * (0.6 + speck.w), 0.2 * cos(wTime * 0.33 + speck.w * 25.0));
+	p.y = mod(p.y, 3.2) + 0.05; p.xz = cameraPosition.xz + mod(p.xz - cameraPosition.xz, 9.0) - 4.5;
+	vec3 way = p - cameraPosition; float d = length(way), a = smoothstep(0.35, 0.9, d) * (1.0 - smoothstep(3.0, 4.4, d)), turn = 0.5 + 0.5 * sin(wTime * (0.5 + speck.w) + speck.w * 60.0);
+	bool inside = p.x > ${room[0].toFixed(2)} && p.x < ${room[1].toFixed(2)} && p.z > ${room[2].toFixed(2)} && p.z < ${room[3].toFixed(2)};
+	vOn = position.xy; vTone = inside && a > 0.0 ? wAll(wProbe(p)) * a * (0.15 + turn * turn * turn) * 5.0 : vec3(0.0); float r = (0.0016 + 0.0022 * speck.w) + 0.0007 * d;
+	vec4 c = viewMatrix * vec4(p, 1.0); c.xy += position.xy * r; gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * c : vec4(2.0, 2.0, 2.0, 1.0);
+}`,
+    fragmentShader: /* glsl */`
+varying vec2 vOn; varying vec3 vTone;
+void main() {
+	gl_FragColor = vec4(vTone * max(0.0, 1.0 - dot(vOn, vOn)), 1.0);
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+}`,
+  }))
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((room[0] + room[1]) / 2, 1.6, (room[2] + room[3]) / 2), Math.hypot(room[1] - room[0], room[3] - room[2]) / 2)
+  m.renderOrder = 2.8; m.name = 'frost'
+  return m
+}
+
 export function createAir(shared: Shared, tide: THREE.IUniform<number>): { group: THREE.Group; frame(dt: number, ctx: Ctx): void } {
-  const group = new THREE.Group(), moon = shafts(shared); group.name = 'air'
-  group.add(cones(shared), moon.mesh, mist(shared, tide))
+  const group = new THREE.Group(), moon = shafts(shared), specks = frost(shared); group.name = 'air'
+  group.add(cones(shared), moon.mesh, moon.passing, mist(shared, tide), specks)
   return { group, frame: moon.frame }
 }
