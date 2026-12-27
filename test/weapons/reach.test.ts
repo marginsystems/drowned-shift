@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
-import { AGAIN, DRILLED, GULL, LONG, NET, TALLY } from '../../src/weapons/drills.ts'
+import { AGAIN, DRILLED, GULL, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
@@ -51,13 +51,13 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 }
 
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
-  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(WATCH_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
-  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe('foot'); expect(k.off).toBeUndefined() }
+  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe('foot'); expect(k.off).toBeUndefined() }
 })
 it('lets the same be heard of a gun at the same moment, whichever hands hold it', () => {
   // But an empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself.
-  const falls: Record<string, number> = { sidearm: 0.85, smg: 0.66 }
+  const falls: Record<string, number> = { sidearm: 0.85, smg: 0.66, carbine: 0.62 }
   for (const id of IDS) expect(DRILLED[id] ?? [], id).toEqual((CUES[id] ?? []).map(c => c.what === 'drop' ? { ...c, at: falls[id] ?? c.at } : c))
 })
 it('loads the Longshoreman with its lever shut: the hand shuts it on the way up, and at the end one whole stroke brings the first round in', async () => {
@@ -261,11 +261,14 @@ const LITTLE: Kept = [/^right little3_R in left (hand|thumb1_half)_L$/, 18, 3]
 const HOUSING: Kept[] = [[/^right thumb3_R in body$/, 3.5, 2]]
 // The Gullscare is held as its new file is, which has yet to land. On the old one its fingers are half a millimetre too deep in the slide as they leave and come back, and at the gate.
 const OLD: Kept[] = [[/^left (index|middle|thumb)[23]_L in (pump|body)$/, 4, 2]]
+// The Breakwater too: on its new file nothing touches. On the old one, whose housing is wider, the tip of the right little finger is in it while the others draw the bolt, on the side away from the eye, and the left hand brushes the magazine as it takes it.
+const WIDE: Kept[] = [[/^right little3(_half)?_R in body$/, 6.2, 6], [/^left (thumb|index)3_L in mag$/, 5.8, 1]]
 const KNOWN: Partial<Record<string, readonly Kept[]>> = {
   'sidearm empty 0': [LITTLE], 'sidearm part 0': [LITTLE],
   // The twirl of an overhauled one, as the grip comes back into the hand: the tip of the thumb brushes the slide (t 2.15), and the fingers meet those of the left hand, which draws away or comes back (t 2.04, 3.92).
   'sidearm part 1': [LITTLE, [/^right thumb3_R in (body|bolt)$/, 5, 2], [/^left little3_L in right hand_R$/, 6.5, 2]], 'sidearm empty 1': [LITTLE, [/^right ring3_R in left index[12](_half)?_L$/, 9, 2]],
   'smg empty 0': HOUSING, 'smg empty 1': HOUSING, 'pump empty 0': OLD, 'pump part 0': OLD, 'pump empty 1': OLD, 'pump part 1': OLD,
+  'carbine empty 0': WIDE, 'carbine part 0': WIDE, 'carbine empty 1': WIDE, 'carbine part 1': WIDE, 'carbine jam': WIDE,
 }
 const found = (of: string, worst: ReturnType<typeof three>['worst']) => [...worst.values()].filter(w => !KNOWN[of]?.some(([what, most, looks]) => what.test(w.what) && w.mm <= most && w.frames <= looks)).map(w => `${w.say}, ${w.frames} looks`)
 it.each(WAYS)('%s, empty %s, level %i: no hand goes through the metal in any frame, nor through the other', async (id, empty, level) => {

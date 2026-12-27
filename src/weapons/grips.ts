@@ -151,4 +151,15 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] } },
     left: { gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] } },
   },
+  carbine: {
+    right: {
+      gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.024, -0.0465] },
+      bolt: { pose: 'lever', at: [0.0494, 0.0461, -0.0778], hand: [[0.452, 0.987, -1.373], [-1.505, 1.338, 0.289]], on: 'bolt', solid: ['bolt'] },
+    },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, 0.002, -0.28], turn: [0, 10, 0] },
+      mag: { pose: 'mag_hold', at: [-0.0023, -0.082, -0.1137], turn: [-0.1, -20.3, 1.7], on: 'mag', solid: ['mag'] },
+      foot: { pose: 'mag_push', at: [0, -0.106, -0.115], on: 'mag', fit: false },
+    },
+  },
 }
