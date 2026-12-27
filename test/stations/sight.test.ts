@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { everything } from '../../src/core/everything.ts'
+import { Batch } from '../../src/stations/batch.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { createFake, HALL } from './fake.ts'
 
@@ -47,6 +48,11 @@ describe('what is drawn', () => {
       }
     }
     check(); for (const does of [() => fake.open('shutter'), () => fake.crate('lift', { seconds: 1 }), () => fake.crate('roll', { seconds: 1 }), () => fake.crate('sunk'), () => fake.crate('move', { seconds: 2, at: fake.ctx.world.crates[1].position }), () => fake.perk('ironbelly'), () => fake.tear('w1'), () => stations.reset()]) { does(); for (let i = 0; i < 4; i++) { fake.run(stations, 0.4); check() } }
+  })
+  it('has bounds around a piece that stands still and turns into something bigger', () => {
+    const root = new THREE.Group(), o = new THREE.Object3D(), all = new Batch(new THREE.MeshBasicMaterial(), 'test', false)
+    root.add(o); const forms = [1, 9].map(w => { const g = new THREE.BoxGeometry(w, 1, 1); g.computeBoundingSphere(); return g }), p = all.add(o, ...forms); root.updateMatrixWorld(true); all.seal(root, () => 'here')
+    const [g] = all.groups; expect(g.ball.radius).toBeLessThan(1); all.turn(p, 1); all.sync(root); expect(g.ball.radius).toBeGreaterThan(4.5); all.turn(p, 0); all.sync(root); expect(g.ball.radius).toBeLessThan(1)
   })
 })
 

@@ -74,20 +74,14 @@ function lights(point = ''): string {
   const swap = (from: string, to: string) => { if (!s.includes(from)) throw new Error('three.js changed its light loop: ' + from); s = s.replace(from, to) }
   swap('IncidentLight directLight;', 'IncidentLight directLight; vec3 wBefore;')
   for (const [kind, count, at] of [['spot', 'NUM_SPOT_LIGHT_SHADOWS', 'spotLightShadow = spotLightShadows[ i ];'], ['dir', 'NUM_DIR_LIGHT_SHADOWS', 'directionalLightShadow = directionalLightShadows[ i ];']] as const) {
-    // The shadow map is only looked at where the lamp has something to give: 16 texels for each lamp are most of what a pixel costs.
-    const own = kind === 'spot' ? 'wBakedB' : 'wBakedA', all = '( directLight.visible && receiveShadow )', from = s.indexOf(all, s.indexOf(at))
-    if (from < 0) throw new Error('three.js changed its light loop: ' + all)
-    s = s.slice(0, from) + `( directLight.visible && receiveShadow && W_NEEDS(${own}) )` + s.slice(from + all.length)
     swap(at, 'wBefore = directLight.color; ' + at)
     const i = s.indexOf(re, s.indexOf(at))
-    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${own})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
+    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${kind === 'spot' ? 'wBakedB' : 'wBakedA'})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
   }
   // The points are the shots and the flare. point: what the surface does with their light.
-  // Most of the time they are off, and then not even their distance is worked out.
   const at = 'pointLight = pointLights[ i ];'; if (!s.includes(at)) throw new Error('three.js changed its light loop: ' + at)
-  const i = s.indexOf(re, s.indexOf(at)); s = s.slice(0, i) + (point || re) + ' }' + s.slice(i + re.length)
-  swap(at, at + ' if ( pointLight.color != vec3( 0.0 ) ) {')
-  // Where a light does not get to, three.js works out a highlight all the same.
+  const i = s.indexOf(re, s.indexOf(at)); s = s.slice(0, i) + (point || re) + s.slice(i + re.length)
+  // Most live lights are off most of the time: a flare, a shot, the lamp of the crane. three.js works out a highlight for each of them all the same.
   return s.replaceAll(re, `if (directLight.visible) ${re}`)
 }
 
@@ -104,11 +98,6 @@ Baked wBaked = wProbe(vWorldAt + wN * 0.12);
 vec3 wIrr = wLight(wBaked.a, wBaked.aSlope, wN) + wLight(wBaked.b, wBaked.bSlope, wN);
 vec4 wBakedA = vec4(wBaked.aSlope, wLum(wBaked.a)), wBakedB = vec4(wBaked.bSlope, wLum(wBaked.b));
 // How much of the lamp gets here past the building: what the probes see from its side, against what it would give with nothing between.
-#ifdef USE_CLEARCOAT
-#define W_NEEDS(BAKED) (BAKED.w > 0.0 && max(dot(geometryNormal, directLight.direction), dot(geometryClearcoatNormal, directLight.direction)) > 0.0)
-#else
-#define W_NEEDS(BAKED) (BAKED.w > 0.0 && dot(geometryNormal, directLight.direction) > 0.0)
-#endif
 #define W_OWN(BAKED) { vec3 l = inverseTransformDirection(directLight.direction, viewMatrix); float full = wLum(wBefore); \\
 	float seen = full > 0.0 ? clamp(BAKED.w * PI * dot(BAKED.xyz, l) / (0.5 * full), 0.0, 1.0) : 0.0; \\
 	wIrr = max(vec3(0.0), wIrr - wBefore * seen * max(0.0, (abs(l.x) + abs(l.y) + abs(l.z)) / 6.0 + 0.5 * dot(l, wN))); \\
@@ -218,7 +207,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
 	float wLayer = floor(vData.x * 255.0 + 0.5), wKind = wScans > 0.5 ? -1.0 : wLayer; // of tools/world/surfaces.json, and -1 for the things that were scanned whole
-	vec4 wTexel, wForm;
+	vec4 wTexel = texture(wColor, vec3(vSurf, wLayer)), wForm = texture(wShape, vec3(vSurf, wLayer));
 	vec3 wFace = normalize(vFace);
 	float wUp = smoothstep(0.7, 0.95, wFace.y), wWall = 1.0 - smoothstep(0.2, 0.5, abs(wFace.y));
 	vec2 wAt = wWall > 0.5 ? vec2(vWorldAt.x + vWorldAt.z, vWorldAt.y) : vWorldAt.xz;
@@ -232,7 +221,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 			vec4 ca = textureGrad(wColor, vec3(vSurf + a, wLayer), du, dv), cb = textureGrad(wColor, vec3(vSurf + b, wLayer), du, dv);
 			float k = smoothstep(0.3, 0.7, lot - one + 0.8 * (ca.g - cb.g));
 			wTexel = mix(ca, cb, k); wForm = mix(textureGrad(wShape, vec3(vSurf + a, wLayer), du, dv), textureGrad(wShape, vec3(vSurf + b, wLayer), du, dv), k);
-		} else { wTexel = textureGrad(wColor, vec3(vSurf, wLayer), du, dv); wForm = textureGrad(wShape, vec3(vSurf, wLayer), du, dv); } }` : 'wTexel = texture(wColor, vec3(vSurf, wLayer)); wForm = texture(wShape, vec3(vSurf, wLayer));'}
+		} }` : ''}
 	vec3 wCoat = vTint.rgb * 2.0; float wDull = 0.0, wBare = 0.0;
 	if (wKind == 16.0) { wBare = max(wForm.a, smoothstep(0.1, 0.28, wTexel.r - wTexel.b)); wCoat = mix(wCoat, vec3(0.34), wBare); } // where the enamel is off there is steel, or rust
 	diffuseColor.rgb = wTexel.rgb * wCoat * mix(0.72, 1.2, wBroad);
@@ -248,35 +237,32 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	}
 	// Dirt climbs up from the floor and runs down from above.
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
-	if (wWall > 0.0) wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
+	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), wDirt);
 	// The tables, trays and legs of the packing hall are steel (STEEL in cannery.py, told by how smooth it is): bright where they were wiped, with fine scratches, dull where the filth sits.
-	float wSteel = wKind == 5.0 && abs(vTint.a * 2.0 - 0.45) < 0.012 && vData.z == 0.0 ? 1.0 : 0.0, wScratch = wSteel > 0.0 ? wNoise(vec2(vSurf.x * 9.0 + vSurf.y * 260.0, vSurf.x * 3.0)) : 0.0;
+	float wSteel = wKind == 5.0 && abs(vTint.a * 2.0 - 0.45) < 0.012 && vData.z == 0.0 ? 1.0 : 0.0, wScratch = wNoise(vec2(vSurf.x * 9.0 + vSurf.y * 260.0, vSurf.x * 3.0));
 	wSteel *= smoothstep(0.02, 0.12, wLum(wTexel.rgb) - 0.06 * wFine) * (1.0 - 0.7 * smoothstep(0.55, 0.8, wBroad)) * (1.0 - wDirt);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.45, 0.45) * mix(0.8, 1.1, wScratch), wSteel);
 	// In 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out.
 	vec2 wIn = step(vec2(-22.2, -17.2), vWorldAt.xz) * step(vWorldAt.xz, vec2(22.6, 17.6));
 	float wSea = wWall * wIn.x * wIn.y * step(vLa.a, 0.5) * step(0.995, max(abs(wFace.x), abs(wFace.z))) * step(dot(fwidth(vFace), vec3(1.0)), 1e-4); // the last: flat, and not a strip of a round tank
-	if (wSea > 0.0 && vWorldAt.y < 1.45) {
 	float wLine = 1.4 - vWorldAt.y + (wFine - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 19.0, 5.0)) - 0.5) * 0.02 + (wNoise(vec2(wAt.x * 71.0, 9.0)) - 0.5) * 0.008;
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.64, 0.52), wSea * (1.0 - vData.z) * smoothstep(-0.004, 0.012, wLine) * (0.75 + 0.5 * wNoise(wAt * vec2(7.0, 1.3)))); // frost has covered it in the cold store, where a coat is as brown
 	vec3 wSalt = wLine - vec3(0.0, 0.17, 0.41); wSalt = smoothstep(vec3(-0.004), vec3(0.004), wSalt) * exp(-max(wSalt, 0.0) / vec3(0.045, 0.02, 0.028)) * vec3(0.6, 0.22, 0.32);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.45, 0.4), wSea * (wSalt.x + wSalt.y + wSalt.z) * smoothstep(0.25, 0.75, wNoise(wAt * vec2(1.7, 3.0)) * 0.6 + wNoise(wAt * vec2(29.0, 13.0)) * 0.5));
-	}
 	// Water: everything damp is darker and smoother, and in the hollows of a floor it stands.
 	// Each tide leaves more of it: the hollows run into each other, first on the side of the sea, and the foot of the walls soaks it up.
 	float wIndoors = wIn.x * wIn.y, wFlood = wAge * wIndoors * wUp * step(abs(vWorldAt.y), 0.1) * mix(1.0, 0.85, smoothstep(2.0, 9.0, vWorldAt.z));
-	float wDamp = wAge * wIndoors * wWall * step(-0.05, vWorldAt.y); if (wDamp > 0.0) wDamp *= vWorldAt.y > 0.7 ? 0.0 : (1.0 - smoothstep(-0.1, 0.06, vWorldAt.y - 0.35 * wAge * (0.3 + 0.8 * wNoise(vec2(wAt.x * 1.9, 31.0)) + 0.5 * wNoise(wAt * vec2(9.0, 14.0)))));
+	float wDamp = wAge * wIndoors * wWall * step(-0.05, vWorldAt.y) * (1.0 - smoothstep(-0.1, 0.06, vWorldAt.y - 0.35 * wAge * (0.3 + 0.8 * wNoise(vec2(wAt.x * 1.9, 31.0)) + 0.5 * wNoise(wAt * vec2(9.0, 14.0)))));
 	float wWet = max(min(1.0, vData.y + 0.4 * wFlood), 0.45 * wDamp), wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet + 0.4 * wFlood, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep), // it runs off a grating
-		wSheet = wHold <= 0.0 || wWet <= 0.08 ? 0.0 : wHold * smoothstep(0.36, 0.52, wNoise(wAt * 0.31 + 17.0) * 0.55 + wBroad * 0.3 + wFine * 0.15 + 0.12 * wWet) * smoothstep(0.08, 0.3, wWet); // and between the puddles lies a film in which one still knows a window and a lamp
+		wSheet = wHold * smoothstep(0.36, 0.52, wNoise(wAt * 0.31 + 17.0) * 0.55 + wBroad * 0.3 + wFine * 0.15 + 0.12 * wWet) * smoothstep(0.08, 0.3, wWet); // and between the puddles lies a film in which one still knows a window and a lamp
 	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.5, max(max(wWet * wSoak, 0.8 * wSheet), wDamp));
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.58, 0.52) * mix(0.8, 1.15, wFine), wAge * wIndoors * wUp * (1.0 - smoothstep(-0.3, -0.03, vWorldAt.y))); // and on the slip the sea leaves its silt
 	// The storm finds its way in: here and there water runs down the walls, a dark film with threads in it that wander a little, and drops that slide down them.
 	float wRun = 0.0, wFilm = 0.0, wLean = 0.0, wTip = 0.0;
 	if (wWall * wIn.x * wIn.y * step(vLa.a, 0.5) > 0.5 && vData.z == 0.0 && vWorldAt.z < 8.5) { // it comes from the sea: the boilers and the wall opposite the fires are dry
-		wFilm = 0.17 * wAge + wNoise(vec2(wAt.x * 0.55, 21.0)) * 0.7 + wNoise(vec2(wAt.x * 1.7, 55.0)) * 0.34 - 0.6 * smoothstep(5.5, 8.5, vWorldAt.z);
-		// Its edge moves by 0.21 at most, so most of the walls need no look at it.
-		wFilm = wFilm > 0.39 ? smoothstep(0.6, 0.68, wFilm + (wNoise(vec2(wAt.x * 2.3, vWorldAt.y * 0.5 + 40.0)) - 0.5) * 0.3 + (wNoise(vec2(wAt.x * 9.0, vWorldAt.y * 1.1 + 80.0)) - 0.5) * 0.12) : 0.0;
+		float edge = (wNoise(vec2(wAt.x * 2.3, vWorldAt.y * 0.5 + 40.0)) - 0.5) * 0.3 + (wNoise(vec2(wAt.x * 9.0, vWorldAt.y * 1.1 + 80.0)) - 0.5) * 0.12;
+		wFilm = smoothstep(0.6, 0.68, 0.17 * wAge + wNoise(vec2(wAt.x * 0.55, 21.0)) * 0.7 + wNoise(vec2(wAt.x * 1.7, 55.0)) * 0.34 + edge - 0.6 * smoothstep(5.5, 8.5, vWorldAt.z));
 		if (wFilm > 0.0) for (float k = 0.0; k < 2.0; k++) {
 			float row = wAt.x * (3.7 + k * 3.1) + k * 0.37, cell = floor(row); vec4 own = texture(wGrain, (vec2(cell * 5.0, 11.0 + k * 7.0) + 0.5) / 512.0);
 			float wide = mix(0.05, 0.13, own.z), off = (fract(row) - 0.5 - (own.x - 0.5) * 0.4 - (wNoise(vec2(cell * 3.7, vWorldAt.y * 1.6)) - 0.5) * 0.4) / wide;
@@ -333,10 +319,9 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	vec3 wC = vLa.a > 0.5 ? clamp(vLc.rgb, 0.0, 1.0) : texture(wMapC, vLm).rgb; wC = wC * wC * wC * wReachC * PI * wLive(vWorldAt + wFace * 0.02);
 	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { vec4 to = wToLamp(i, vWorldAt); wIrr += wHue(i) * wC[i] * wTexel.a * clamp((0.35 + max(0.0, dot(to.xyz, wN))) / (0.35 + max(0.0, dot(to.xyz, wFace))), 0.25, 2.0); }
 	// A wall that is turned away from a lamp gets nothing from it, even where the ridges of its relief just look around the corner: they would glitter.
-	#define W_NEEDS(BAKED) (BAKED > 1e-6 && dot(geometryNormal, directLight.direction) > 0.0 && dot(wFlat, directLight.direction) > 0.0)
 	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) * smoothstep(0.0, 0.12, dot(wFlat, directLight.direction)) : 0.0; \\
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
-		if (directLight.color != vec3(0.0)) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
 ` + lights(/* glsl */`{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
 			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`) + /* glsl */`
 	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { // their light in what is wet or smooth

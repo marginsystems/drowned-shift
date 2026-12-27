@@ -10,7 +10,6 @@ import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
-import { quickShadows } from './core/shadows.ts'
 import { createFx, type CoreFx } from './fx/index.ts'
 import { manages, weak } from './fx/pace.ts'
 import { createPlayer } from './player/index.ts'
@@ -30,7 +29,6 @@ const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const renderer = createRenderer(canvas)
 renderer.shadowMap.enabled = true
-quickShadows()
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.info.autoReset = false
 
