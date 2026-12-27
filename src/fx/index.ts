@@ -376,7 +376,7 @@ export function createFx(ctx: Ctx): CoreFx {
     render(dt) {
       const f = ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog : null
       if (f) fog.put(f, haze)
-      try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) } finally { if (f) fog.back(f) }
+      try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt, ctx.world.glows) } finally { if (f) fog.back(f) }
     },
     resize() {
       frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)

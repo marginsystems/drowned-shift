@@ -198,6 +198,27 @@ export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE
   /** A way in that is never boarded, like the slip. It has no entry in rules.boards. */
   open?: boolean }
 export interface DoorSpot extends Spot { cost: number; joins: [ZoneId, ZoneId]; label: string; size: { w: number; h: number } }
+/** A coloured lamp that is not in the baked light. It lights whatever stands near it, the building and what moves alike, and the haze takes its colour. */
+export interface Glow {
+  id: string; zone: ZoneId; position: THREE.Vector3
+  /** Linear, times how strong it is: at one metre a white wall gets this much. */
+  color: THREE.Color
+  /** Metres. Beyond it the lamp gives nothing. */
+  reach: number
+  /** Left out: it shines all round. dir has length 1 and may turn. inner and outer: half angles in radians, full light and none. */
+  beam?: { dir: THREE.Vector3; inner: number; outer: number }
+  /** 0 off .. 1, may change with every picture. */
+  power: number
+  /** The light of it on the building is in the bake: it is only for the air and for what moves. */
+  baked?: boolean
+}
+/** All of them, and what a shader of another part needs to know them. */
+export interface Glows {
+  list: readonly Glow[]
+  /** GLSL for `count` lamps: gAt[i] place and reach, gLight[i].rgb colour, vec3 gShine(int i, vec3 p, out vec3 to) the light at p without what stands between,
+   *  float gFree(int i, vec3 fromLamp) how much of it gets past the building. */
+  glsl: string; count: number; uniforms: Record<string, THREE.IUniform>
+}
 /** What hangs in a door and moves, for as long as the game runs. Whoever moves it keeps it up to date. */
 export interface DoorLeaf {
   /** How many metres above the floor of the door are free under it right now. */
@@ -231,6 +252,8 @@ export interface World extends Part {
   leaf?(id: DoorId, leaf: DoorLeaf): void
   /** Brings the bounce light and the reflections of the room to things that move. Attach once to a material set. */
   light(root: THREE.Object3D): void
+  /** The coloured lamps, always the same list. fx colours the haze around them. */
+  glows?: Glows
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
   shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
