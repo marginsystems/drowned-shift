@@ -47,7 +47,19 @@ function turned(line: Line) {
   return g
 }
 
-export function createDebris(room: Record<Bit, number>): Debris {
+/** Metal shows what is around it, and here nothing is. So a case gets the light of the place, `light`, and a shine on what looks up. */
+function shining(m: THREE.MeshStandardMaterial, light: { value: THREE.Color }) {
+  m.onBeforeCompile = shader => {
+    shader.uniforms.caseLight = light
+    shader.fragmentShader = 'uniform vec3 caseLight;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float caseUp = clamp(0.5 + 0.5 * dot(normal, normalize(vec3(-0.35, 0.85, 0.4))), 0.0, 1.0);
+  totalEmissiveRadiance += diffuseColor.rgb * caseLight * (1.3 + 11.0 * pow(caseUp, 9.0));`)
+  }
+  m.customProgramCacheKey = () => 'case'
+  return m
+}
+
+export function createDebris(room: Record<Bit, number>, light = { value: new THREE.Color(0.1, 0.09, 0.07) }): Debris {
   const total = Object.values(room).reduce((a, b) => a + b, 0)
   const at = new Float32Array(total * 3), was = new Float32Array(total * 3), speed = new Float32Array(total * 3)
   const turn = Array.from({ length: total }, () => new THREE.Quaternion()), axis = new Float32Array(total * 3), whirl = new Float32Array(total)
@@ -63,8 +75,8 @@ export function createDebris(room: Record<Bit, number>): Debris {
     kinds[name] = { mesh, next: 0, from, room: room[name], bounce, radius }
   }
   let o = 0
-  make('brass', turned(BRASS), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.32 }), o, 0.006, 0.42); o += room.brass
-  make('shell', turned(SHELL), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42 }), o, 0.011, 0.3); o += room.shell
+  make('brass', turned(BRASS), shining(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.75, roughness: 0.32 }), light), o, 0.006, 0.42); o += room.brass
+  make('shell', turned(SHELL), shining(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.42 }), light), o, 0.011, 0.3); o += room.shell
   make('plank', new THREE.BoxGeometry(0.035, 0.014, 0.16), new THREE.MeshStandardMaterial({ color: 0x6d5a43, metalness: 0, roughness: 0.95 }), o, 0.012, 0.25); o += room.plank
   make('gib', lump(1.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x3a120f, metalness: 0, roughness: 0.5 }), o, 0.6, 0.12); o += room.gib
   make('bone', new THREE.CapsuleGeometry(0.28, 1.6, 2, 6), new THREE.MeshStandardMaterial({ color: 0x9a8f78, metalness: 0, roughness: 0.6 }), o, 0.3, 0.2)

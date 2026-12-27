@@ -47,10 +47,12 @@ export function particleSheet() {
     return white(a * 0.9, 0.72 + 0.28 * clamp(y * 0.6 + n)) // a little lighter on top
   }
   const chip = (s: number, sides: number) => (x: number, y: number): Dot => white(ease(0.03, -0.03, shard(x, y, s, sides)), 0.55 + 0.45 * noise(x * 4 + 5, y * 4 + 5, s))
+  /** Burning gas that tears itself out of a barrel: a hot middle and ragged tongues, none as long as the next. */
   const flash = (s: number, arms: number) => (x: number, y: number): Dot => {
-    const r = Math.hypot(x, y), a = Math.atan2(y, x), ray = Math.pow(Math.abs(Math.cos(a * arms * 0.5 + s)), 9) * (0.55 + 0.45 * hash(Math.round((a * arms) / Math.PI), 3, s))
-    const v = Math.exp(-r * 7) * 1.4 + ray * Math.exp(-r * 3.1) * ease(1, 0.55, r) + Math.exp(-r * 3.4) * 0.35 * cloud(x * 4 + 7, y * 4 + 7, s)
-    return white(v * Math.pow(clamp(1 - r * r), 2))
+    const r = Math.hypot(x, y), a = Math.atan2(y, x) + (cloud(x * 3 + 7, y * 3 + 7, s + 5) - 0.5) * 1.1, part = (a / (Math.PI * 2) + 1) * arms, i = Math.floor(part), f = part - i, n = hash(i % arms, 3, s)
+    // How far the tongue goes that way: a point in its middle, a gap between two of them.
+    const long = 0.2 + (0.35 + 0.45 * n) * Math.pow(1 - Math.abs(f - 0.5) * 2, 0.9 + n), body = ease(long, long * 0.2, r), torn = 0.55 + 0.75 * (cloud(x * 6 + 3, y * 6 + 3, s) - 0.25)
+    return white(Math.exp(-r * r * 38) + body * torn * 0.62 + Math.exp(-r * 4.6) * 0.16)
   }
   return sheet([
     (x, y) => { const r = Math.hypot(x, y); return white(Math.pow(clamp(1 - r * r), 3) * Math.pow(clamp(1 - r), 0.6)) },
@@ -70,7 +72,7 @@ export function particleSheet() {
       const n = cloud(x * 1.8 + 3, y * 1.8 + 3, 29) - 0.5, r = Math.hypot(x, y) * (1 + n * 0.5), low = ease(0.35, 0.85, r) * (0.3 + 0.7 * ease(0.4, -0.7, y)), spot = ease(0.2, 0.04, Math.hypot(x + 0.3, y - 0.34))
       return [0.8, 0.8 + 0.2 * spot, 0.8 + 0.2 * spot, ease(0.92, 0.74, r) * clamp(0.1 + 0.75 * low + spot)]
     },
-    flash(1, 5), flash(4, 7),
+    flash(1, 7), flash(4, 9),
     (x, y) => { const r = Math.hypot(x, y); return white(Math.exp(-Math.pow((r - 0.78) * 11, 2)) * (0.6 + 0.4 * noise(x * 5 + 6, y * 5 + 6, 2)) + Math.exp(-Math.pow((r - 0.5) * 14, 2)) * 0.35) },
     // Mist is not smoke: a thin veil, and in it drops too small to be flown one by one.
     (x, y) => {
