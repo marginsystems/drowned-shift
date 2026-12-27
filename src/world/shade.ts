@@ -360,8 +360,9 @@ float wNoise(vec2 p) { return ${cut('noise') ? '0.5' : 'texture(wGrain, p / 64.0
 `, t)
     t = swap('#include <opaque_fragment>', `
 	#ifdef DOUBLE_SIDED
-	if (!gl_FrontFacing) outgoingLight = vec3(0.0);${cut('all') ? ' outgoingLight = vec3(0.2);' : ''} // the back of the outer walls, seen through a hairline
+	if (!gl_FrontFacing) outgoingLight = vec3(0.0); // the back of the outer walls, seen through a hairline
 	#endif
+	${cut('all') ? 'outgoingLight = vec3(0.2);' : ''}
 	#include <opaque_fragment>`, t)
     s.fragmentShader = t
   }
