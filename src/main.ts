@@ -123,7 +123,9 @@ async function change() {
   changing = true; curtain.hidden = false
   try {
     await new Promise(done => { setTimeout(done, 80) }) // or nobody would see the words before the work begins
-    take(); resize(); await warm()
+    take(); resize()
+    if (ctx.quality === 'high') await assets.ready() // low let go of the pictures of the drowned close by, and they come back one after the other
+    await warm()
   } catch (e) { trouble('quality', e) } finally { changing = false; curtain.hidden = true; last = performance.now() }
 }
 

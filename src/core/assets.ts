@@ -19,6 +19,8 @@ export interface CoreAssets extends Assets {
   readonly progress: number
   /** Sends the pictures of the models again, after the graphics card was lost. */
   again(): Promise<void>
+  /** When the pictures that somebody took off the graphics card are there to be drawn again. */
+  ready(): Promise<void>
 }
 
 export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: string) => void): CoreAssets {
@@ -63,6 +65,7 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   return {
     get progress() { return best },
     again: () => pictures.again(),
+    ready: () => pictures.ready(),
     gltf: path => once('gltf:' + path, async () => {
       const data = await bytes(path)
       if (path.endsWith('.ktx2.glb') || holds(data, 'KHR_texture_basisu')) models.setKTX2Loader(basis())

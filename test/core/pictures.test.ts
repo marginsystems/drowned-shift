@@ -42,6 +42,11 @@ it('has the picture again for who took the texture off the card, and lets go of 
   const gpu = card(), pictures = createPictures(gpu as never), [a] = await read(pictures, ['a']); pictures.watch(model(a!)); a!.addEventListener('dispose', () => { gpu.drop(a!) }); gpu.initTexture(a!); expect(open).toBe(0)
   a!.dispose(); await rest(); expect(open).toBe(1); gpu.initTexture(a!); expect([gpu.sent, open]).toEqual([2, 0])
 })
+it('says when whoever took textures off the card can draw with them again', async () => {
+  const gpu = card(), pictures = createPictures(gpu as never), some = await read(pictures, ['a', 'b', 'c']); for (const t of some) { pictures.watch(model(t)); gpu.initTexture(t) }
+  await pictures.ready(); expect(some.every(t => t.image === null)).toBe(true) // nobody wants them, so there is nothing to wait for
+  for (const t of some) t.dispose(); await pictures.ready(); expect(some.every(t => t.image !== null)).toBe(true)
+})
 it('tries again until it has it when a picture does not unpack for somebody who needs it once more', async () => {
   const gpu = card(), pictures = createPictures(gpu as never), [a] = await read(pictures, ['a']), good = createImageBitmap; pictures.watch(model(a!)); gpu.initTexture(a!)
   vi.stubGlobal('createImageBitmap', async () => { throw new Error('no memory') }); a!.dispose(); await rest(); expect(a!.image).toBeNull()

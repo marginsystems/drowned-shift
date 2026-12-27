@@ -16,6 +16,8 @@ export interface Pictures {
   watch(root: THREE.Object3D): void
   /** Unpacks and sends those that were on the graphics card again, one after the other, when it is back. */
   again(): Promise<void>
+  /** When all that were taken off the card so far have their picture again, or did not get it at the first try. */
+  ready(): Promise<void>
 }
 
 export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
@@ -47,6 +49,7 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
     unpack(h.file).then(p => { if (source.data || h.on.size === h.textures.size) p.close(); else source.data = p }, () => { setTimeout(wake, AGAIN, source, h) })
   }
   return {
+    async ready() { await line },
     plugin(parser) {
       // Browsers that cannot do it this way get an <img> from three.js, and those look after their memory themselves.
       const p = parser as unknown as { textureLoader: THREE.Loader & { isImageBitmapLoader?: boolean } }
