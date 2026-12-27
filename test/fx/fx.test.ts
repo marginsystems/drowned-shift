@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Hit, World } from '../../src/contract.ts'
 import { createDebris } from '../../src/fx/debris.ts'
 import { createMarks } from '../../src/fx/marks.ts'
-import { createPace, SCALES, weak, whole } from '../../src/fx/pace.ts'
+import { createPace, manages, POINTS, SCALES, weak, whole } from '../../src/fx/pace.ts'
 import { createParticles, GRAIN } from '../../src/fx/particles.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
@@ -85,6 +85,51 @@ describe('pace', () => {
     let ups = 0, last = p.scale
     play(p, 20000, () => { if (p.scale > last) ups++; last = p.scale; return Math.max(16.7, 26 * p.scale ** 2) })
     expect(ups).toBeGreaterThan(0); expect(ups).toBeLessThan(6) // less and less often
+  })
+  /** Points of the picture in a window of that size. */
+  const points = (p: ReturnType<typeof createPace>, w: number, h: number) => w * h * p.ratio ** 2
+  it('begins with as many points as the card manages, and never more than the screen has', () => {
+    const p = createPace(false); p.fit(1470, 800, 2)
+    expect(p.low).toBe(false); expect(points(p, 1470, 800)).toBeGreaterThan(1.1e6); expect(points(p, 1470, 800)).toBeLessThan(POINTS.usual * 1.11)
+    const strong = createPace(false, 3.7e6); strong.fit(1920, 1080, 1); expect(strong.ratio).toBe(1)
+    strong.fit(2560, 1440, 1); expect(strong.ratio).toBe(1)
+    const small = createPace(false); small.fit(1280, 720, 1); expect(small.ratio).toBe(1)
+  })
+  it('keeps about as many points when the window changes, and starts nothing anew while it does not', () => {
+    const p = createPace(false); p.fit(1470, 800, 2); const at = points(p, 1470, 800)
+    p.fit(1470, 800, 2); expect(points(p, 1470, 800)).toBe(at)
+    p.fit(2940, 1600, 2); expect(points(p, 2940, 1600)).toBeLessThan(POINTS.usual * 1.11)
+    p.fit(800, 600, 1); expect(p.ratio).toBe(1)
+  })
+  it('is where it belongs within a second when frames are far too long', () => {
+    const p = createPace(false, 3.7e6); p.fit(1470, 800, 2)
+    let t = 0, last = p.ratio, turns = 0; const cost = () => 9 + 17 * points(p, 1470, 800) / 1e6 * (p.low ? 0.5 : 1)
+    while (t < 1500) { const ms = cost(); t += ms; p.frame(ms); if (p.ratio > last) turns++; last = p.ratio }
+    expect(cost()).toBeLessThan(21); expect(turns).toBe(0)
+  })
+  it('sees through a screen that only shows every sixtieth of a second', () => {
+    const p = createPace(false); p.fit(1470, 800, 2); const at = p.ratio
+    let owed = 0; for (let i = 0; i < 60; i++) { owed += 23; const n = Math.max(1, Math.floor(owed / 16.7)); owed -= n * 16.7; p.frame(n * 16.7) } // 23 ms of work
+    expect(p.ratio).toBeLessThan(at)
+  })
+  it('does not fall to low because a run begins with a few long frames', () => {
+    const p = createPace(false); p.fit(1470, 800, 2)
+    for (let i = 0; i < 15; i++) p.frame(90)
+    expect(p.low).toBe(false)
+    for (let i = 0; i < 100; i++) p.frame(16.7)
+    expect(p.low).toBe(false)
+  })
+  it('gets no sharper while nobody plays', () => {
+    const p = createPace(false); p.fit(1470, 800, 2); const at = p.ratio
+    for (let i = 0; i < 9000; i++) p.frame(16.7, false)
+    expect(p.ratio).toBe(at)
+    for (let i = 0; i < 9000; i++) p.frame(16.7)
+    expect(p.ratio).toBeGreaterThan(at)
+  })
+  it('knows how much a card manages', () => {
+    const gl = (name: string) => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) as unknown as WebGLRenderingContext
+    for (const n of ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2)', 'who knows', 'NVIDIA GeForce GTX 1650']) expect(manages(gl(n)), n).toBe(POINTS.usual)
+    for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4060)', 'ANGLE (AMD, AMD Radeon(TM) RX 6800 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Apple M3 Max']) expect(manages(gl(n)), n).toBeGreaterThan(3e6)
   })
   it('knows weak cards by name', () => {
     const gl = (name: string) => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) as unknown as WebGLRenderingContext

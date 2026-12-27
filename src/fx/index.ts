@@ -14,7 +14,7 @@ import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
 import { createMoments } from './moments.ts'
-import { createPace, whole } from './pace.ts'
+import { createPace, ratio, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 import { createSoil } from './soil.ts'
@@ -24,6 +24,8 @@ import { createTaste } from './taste.ts'
 export interface CoreFx extends Fx {
   /** Where the scene is drawn. Shaders built with it set are the ones the game uses. */
   readonly target: THREE.WebGLRenderTarget
+  /** Points of the canvas for one of a page of this size. Asked before every picture: it changes when a frame takes too long. */
+  ratio(width: number, height: number, dense: number): number
   /** The opening shot begins with the next picture. Says how many seconds it takes, or 0 when there is none. */
   open(): number
   /** Before the parts have their frame: whether the camera is away in this picture. pressed: since the last one. */
@@ -122,7 +124,8 @@ const dim = (g: Readonly<Grain>, k: number): Grain => ({ ...g, r: g.r * k, g: g.
 /** It has sizes of its own, those that were measured: a larger flame in normal play does not make it larger. */
 const CALM = { flash: { ...dim(G.flash, 0.12), size: 0.05, grow: 0.059 }, flashB: { ...dim(G.flashB, 0.18), size: 0.058, grow: 0.067 }, glow: { ...dim(G.glow, 0.4), size: G.glow.size * 0.42, grow: G.glow.grow * 0.42 }, fire: dim(G.fire, 0.3) }
 
-export function createFx(ctx: Ctx): CoreFx {
+/** points: how many of the picture the graphics card should manage. */
+export function createFx(ctx: Ctx, points?: number): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
   const frame = createFrame(ctx.renderer, () => dice.random()), look = createLook()
   const now = () => ctx.now
@@ -134,8 +137,8 @@ export function createFx(ctx: Ctx): CoreFx {
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
   const shine = [0, 1].map(() => ({ peak: 0, fade: 1, from: -9, stay: 0, long: 0 })), warm = new THREE.Color()
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
-  const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, fired = -9, rose = -9, burning = false, slow = 0, hold = 0, pull = 1, hung = 0, dusted = -9, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0, lamped = false
+  const pace = createPace(ctx.quality === 'low', points), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
+  let real = 0, stop = 0, lastStop = -9, fired = -9, rose = -9, burning = false, slow = 0, hold = 0, pull = 1, hung = 0, dusted = -9, began = -8, over = false, fell = 0, playing = false, menu = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0, lamped = false
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -307,7 +310,7 @@ export function createFx(ctx: Ctx): CoreFx {
     // The end of a tide has its own, which rules sends in the same step: `last`.
     on('moment', e => { if (ctx.settings.cinematic && moments.start(e.kind)) { began = ctx.now; film.ask(e); focus.ask(e); beads(e) } })
     on('run:over', () => { if (!over) fell = ctx.now; over = true })
-    on('screen', e => { cut(); playing = e.screen === 'play'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
+    on('screen', e => { cut(); playing = e.screen === 'play'; menu = e.screen === 'menu'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
     // to picture. It is gone with the card's memory, and it is ours to make again.
     on('graphics:restored', () => frame.blink())
@@ -420,7 +423,8 @@ export function createFx(ctx: Ctx): CoreFx {
       air.uniforms.time.value = t; ctx.camera.getWorldPosition(air.uniforms.eye.value)
       air.uniforms.light.value.copy(haze); air.uniforms.amount.value = sea ? 0.5 : 0.75
       air.uniforms.wind.value.set(sea ? 0.35 : 0.04, sea ? -0.12 : -0.015, sea ? 0.2 : 0.02)
-      if (playing && dt > 0 && dt < 0.1) measure(dt * 1000)
+      // The menu shows the same rooms, so the picture can find its size there. It gets no sharper there: nobody fights in it.
+      if ((playing || menu) && dt > 0) measure(dt * 1000, playing)
     },
     // The picture stands still in the pause, and so does the eye.
     render(dt) {
@@ -428,8 +432,9 @@ export function createFx(ctx: Ctx): CoreFx {
       if (f) fog.put(f, haze)
       try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt, ctx.world.glows) } finally { if (f) fog.back(f) }
     },
+    ratio(width, height, dense) { pace.fit(width, height, dense); return ctx.settings.quality === 'auto' ? pace.ratio : ratio(ctx.quality === 'low', dense) },
     resize() {
-      frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)
+      frame.resize(ctx.quality)
       air.uniforms.tall.value = frame.target.height
     },
   }
@@ -447,10 +452,10 @@ export function createFx(ctx: Ctx): CoreFx {
     }
     look.dropCount = n
   }
-  function measure(ms: number) {
-    if (ctx.settings.quality !== 'auto' || !pace.frame(ms)) return
+  function measure(ms: number, rise: boolean) {
+    if (ctx.settings.quality !== 'auto' || !pace.frame(ms, rise)) return
     const q = pace.low ? 'low' : 'high'
-    if (q !== ctx.quality) { ctx.quality = q; ctx.bus.emit('quality', { quality: q }) } else fx.resize()
+    if (q !== ctx.quality) { ctx.quality = q; ctx.bus.emit('quality', { quality: q }) }
   }
   ctx.bus.on('quality', e => { if ((e.quality === 'low') !== pace.low) pace.set(e.quality === 'low') })
   return fx
