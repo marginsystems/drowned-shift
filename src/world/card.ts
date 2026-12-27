@@ -48,10 +48,11 @@ export async function layers(assets: Assets, card: Card, name: string, count: nu
     const read = (im: ImageBitmap, i: number, w: number) => { const from = im.width / 4; g.drawImage(im, (i % 4) * from, Math.floor(i / 4) * from, from, from, 0, 0, w, w); return g.getImageData(0, 0, w, w).data }
     /** Every layer of t, one after the other through the same few bytes. */
     const send = (t: THREE.DataArrayTexture, there: number, draw: (i: number, out: Uint8Array) => void) => {
-      const w = t.image.width, out = new Uint8Array(w * w * 4), layer = new THREE.DataTexture(out, w, w), at = new THREE.Vector3(), last = Math.min(count, there) - 1
+      const w = t.image.width, out = new Uint8Array(w * w * 4), at = new THREE.Vector3(), last = Math.min(count, there) - 1
       canvas.width = canvas.height = w
       t.needsUpdate = true; card.initTexture(t)
-      for (let i = 0; i <= last; i++) { draw(i, out); t.generateMipmaps = i === last; card.copyTextureToTexture(layer, t, null, at.setZ(i)) }
+      // three.js takes the bytes of a texture that the card has never seen straight from memory. So each layer gets a new one, around the same bytes.
+      for (let i = 0; i <= last; i++) { draw(i, out); t.generateMipmaps = i === last; card.copyTextureToTexture(new THREE.DataTexture(out, w, w), t, null, at.setZ(i)) }
     }
     try {
       const arm = await get('arm'), tint = await get('color')

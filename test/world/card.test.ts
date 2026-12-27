@@ -23,8 +23,8 @@ afterEach(() => { Object.assign(global, was) })
 const SIZES: Record<string, [number, number, number]> = { arm: [10, 8, 4], color: [20, 16, 8], slope: [30, 8, 8] } // two rows of four, and the slopes twice
 const assets = { pixels: async (path: string) => bitmap(...SIZES[path.match(/-(\w+)\./)![1]!]!), binary: async () => new ArrayBuffer(8) } as unknown as Assets
 const card = () => {
-  const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [], rooms: THREE.Texture[] = []
-  return { said, rooms, initTexture(t: THREE.Texture) { rooms.push(t); const im = t.image as Partial<Fake>; if (im.closed) throw new Error('sent after it was closed') }, copyTextureToTexture(from: THREE.Texture, to: THREE.Texture, _r: unknown, at: THREE.Vector3) { said.push({ layer: at.z, mips: to.generateMipmaps, data: (from.image as { data: Uint8Array }).data.slice(), to }) } }
+  const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [], rooms: THREE.Texture[] = [], seen = new Set<THREE.Texture>()
+  return { said, rooms, initTexture(t: THREE.Texture) { rooms.push(t); const im = t.image as Partial<Fake>; if (im.closed) throw new Error('sent after it was closed') }, copyTextureToTexture(from: THREE.Texture, to: THREE.Texture, _r: unknown, at: THREE.Vector3) { if (seen.has(from)) throw new Error('the card may still have what was in it before'); seen.add(from); said.push({ layer: at.z, mips: to.generateMipmaps, data: (from.image as { data: Uint8Array }).data.slice(), to }) } }
 }
 
 describe('pictures on the graphics card', () => {
