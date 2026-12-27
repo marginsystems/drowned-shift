@@ -258,8 +258,9 @@ export interface World extends Part {
   light(root: THREE.Object3D): void
   /** The coloured lamps, always the same list. fx colours the haze around them. */
   glows?: Glows
-  /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
-  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
+  /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. tall: the most degrees
+   *  that may be seen from top to bottom, on a phone held upright, where there is nothing to see above and below that. */
+  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number; tall?: number }[]
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
   setTide(level: number): void
 }
