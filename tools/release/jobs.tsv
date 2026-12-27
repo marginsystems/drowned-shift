@@ -155,3 +155,5 @@
 73-tide-boiler	300	rings	--size 768x480 --at boiler --only tide,smg-tide
 73-tide-crane	300	rings	--size 768x480 --at crane --only tide,smg-tide
 73-tide-quay	300	rings	--size 768x480 --at quay --only tide,smg-tide
+74-wet-slip	300	rings	--size 768x480 --at slip --only smg-wet,pump-wet
+74-wet-quay	300	rings	--size 768x480 --at quay --only smg-wet,pump-wet
