@@ -25,9 +25,10 @@ describe('what is drawn', () => {
     look(11, -5, 0); expect(drawn(there), 'ahead, but the doorway is out of the picture').toBe(false)
     fake.rules.openDoors.clear(); look(-2, 0, 0); expect(drawn(there)).toBe(false)
   })
-  it('is all of the room one is in, also behind the eye, because its shadow may lie in front', () => {
-    const { look, stations } = start(), here = stations.sight.places.filter(p => p.zones?.includes('a'))
-    expect(here.length).toBeGreaterThan(8); for (let i = 0; i < 8; i++) { look(0, 0, i); for (const p of here) expect(p.shows, p.name).toBe(true) }
+  it('is also what stands close behind the eye, because its shadow may lie in front, and not what is far behind it', () => {
+    const { look, stations } = start(), shows = (n: string) => stations.sight.places.find(p => p.name === n)!.shows
+    look(-8, HALL.z - 1, 0); expect(shows('wall:wall-pump')).toBe(true); expect(shows('door:shutter')).toBe(true)
+    look(-8, HALL.z - 1, Math.PI); expect(shows('wall:wall-pump')).toBe(true); expect(shows('door:net')).toBe(false)
   })
   it('is a door from both of its sides, and what the player holds from everywhere', () => {
     const { look, stations } = start(), shows = (n: string) => stations.sight.places.find(p => p.name === n)!.shows
