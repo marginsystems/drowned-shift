@@ -158,7 +158,7 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   f.open('left', there); f.open('pinch', n.stage === 'each' ? key(n.part, [0.5, 0], [0.72, 0.5], [1, 0]) : 0)
   return there
 }
-/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload.
+/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. But the lever of a gun in the arms of drills.ts is shut first: rounds go in at the gate on its side, and that is free only then.
  *  With fewer flashes nothing moves between two shots, and only the last one opens it. */
 export function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
   const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = n.calm && n.stage === 'none' ? 0 : key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
