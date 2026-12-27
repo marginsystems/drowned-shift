@@ -16,6 +16,7 @@ import { loadModels, type Models } from './models.ts'
 import { CUES, MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
 import { DRILLED, DRILLS } from './drills.ts'
+import { SIZE, createPictures, onBoard } from './pictures.ts'
 import { createReach, type Reach } from './reach.ts'
 import { assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
@@ -44,6 +45,9 @@ export function createWeapons(ctx: Ctx): Arms {
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, reach: Reach | null = null, move = MOVES.sidearm
   let fine: THREE.Texture | null = null
+  // Until when there is something in the crane, and what came out of it.
+  let hauled = 0, find: WeaponId | null = null
+  const pictures = createPictures(ctx), fineness: Record<string, number> = {}
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, fired = 0, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
@@ -87,12 +91,15 @@ export function createWeapons(ctx: Ctx): Arms {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; out = rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
       ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? GUNS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
-      reach = await createReach(ctx, dress); if (reach) rig.use(reach)
-      made = await loadModels(ctx, Object.keys(GUNS), id => !!reach?.knows(id))
+      // The same files as from ctx.assets, but their pictures wait until somebody sees them.
+      const files = Object.create(ctx, { assets: { value: { gltf: pictures.gltf } } }) as Ctx
+      reach = await createReach(files, dress); if (reach) rig.use(reach)
+      made = await loadModels(files, Object.keys(GUNS), id => !!reach?.knows(id))
       for (const id in GUNS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
       flight.warm()
-      me.reset()
+      ctx.bus.on('crate', e => { hauled = e.stage === 'move' ? 0 : ctx.now + (e.seconds ?? 5) + 1; find = e.stage === 'lift' || e.stage === 'roll' ? null : e.weapon ?? find })
+      me.reset(); see(); await pictures.all()
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
@@ -151,6 +158,7 @@ export function createWeapons(ctx: Ctx): Arms {
     frame(real, alpha) {
       // By the clock of the simulation: a hit stop holds the gun as well.
       const at = ctx.now + alpha * STEP, dt = clamp(at - drawn, 0, 0.1); drawn = at
+      see(); pictures.frame()
       if (screen === 'loading' || screen === 'menu') return
       flight.frame(at, alpha)
       if (!out) return
@@ -254,6 +262,22 @@ export function createWeapons(ctx: Ctx): Arms {
     knife.position.applyEuler(turn); knife.quaternion.premultiply(turned.setFromEuler(turn))
   }
 
+  /** How fine the pictures of each gun have to be now. The one in the hands is in its slot, or still on its way down. */
+  function see() {
+    const [a, b] = me.slots, hand = slot()?.id
+    for (const id in GUNS) {
+      let size: number = SIZE.far
+      if (id === hand || rig.model && rig.model === models.get(id)) size = SIZE.hands
+      else if (a?.id === id || b?.id === id) size = SIZE.slot
+      else {
+        for (const w of ctx.world.wallWeapons) if (w.weapon === id) size = onBoard(ctx.camera.position.distanceTo(w.position), fineness[id] ?? 0)
+        if (ctx.now < hauled) size = Math.max(size, find === id ? SIZE.slot : !find && stats[id].crateOdds > 0 ? SIZE.crane : 0)
+      }
+      pictures.want(id, fineness[id] = size)
+    }
+    // The hands of hands.glb hold the knife, and the guns that the arms do not know.
+    pictures.want('arms', SIZE.hands); pictures.want('knife', SIZE.crane); pictures.want('hands', a && !reach?.knows(a.id) || b && !reach?.knows(b.id) ? SIZE.slot : SIZE.crane)
+  }
   function add(id: WeaponId, root: THREE.Object3D) {
     const bare = root.clone(true)
     for (const name of ['left', 'right', 'pinch']) bare.getObjectByName(name)?.removeFromParent()
