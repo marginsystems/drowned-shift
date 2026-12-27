@@ -108,9 +108,11 @@ describe('the arms on the guns', () => {
   })
   it.each([[0, false], [1, false], [0, true]] as const)('the Distress Call, level %i, fewer flashes %s: throws its empty shell up out of the barrel once, and the next one is not seen before the hand is there', async (level, calm) => {
     const p = await play('flare', 0, level), old = p.look.reach.root.getObjectByName('old shell')!, shell = p.model.parts.get('shell')!.node, at = V(); p.ctx.settings.fewerFlashes = calm
-    let thrown = 0, was = false, first: THREE.Vector3 | null = null, high = -9, both = 0, i = 0; expect(p.slot.mag).toBe(0)
-    while (p.slot.mag === 0 && i++ < 200) { p.step(); if (old.visible && !was) thrown++; was = old.visible; if (!was) continue; old.getWorldPosition(at); first ??= at.clone(); high = Math.max(high, at.y - first.y); if (shell.visible && i * STEP < 0.55 * 0.6) both++ }
-    expect(thrown).toBe(calm ? 0 : 1); expect(both).toBe(0); if (!calm) expect(high, 'a magazine would fall at once').toBeGreaterThan(0.03)
+    const hand = p.look.reach.arms.left.bones.get('hand')!, eye = new THREE.Matrix4(), tan = Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let thrown = 0, was = false, first: THREE.Vector3 | null = null, high = -9, alone = 0, near = Infinity, i = 0; expect(p.slot.mag).toBe(0)
+    while (p.slot.mag === 0 && i++ < 200) { p.step(); if (old.visible && !was) thrown++; was = old.visible; p.ctx.scene.updateMatrixWorld(true); if (was) { old.getWorldPosition(at); first ??= at.clone(); high = Math.max(high, at.y - first.y) }
+      // From the moment the barrel is empty until the hand has the next one: in the picture only with a hand at it.
+      if (!first || near < 0.12) continue; shell.getWorldPosition(at); near = at.distanceTo(V().setFromMatrixPosition(hand.matrixWorld)); at.applyMatrix4(eye.copy(p.ctx.camera.matrixWorld).invert()); if (shell.visible && near >= 0.16 && Math.abs(at.y / at.z) < tan) alone++ }
+    expect(thrown).toBe(calm ? 0 : 1); expect(alone).toBe(0); if (!calm) expect(near).toBeLessThan(0.12); if (!calm) expect(high, 'a magazine would fall at once').toBeGreaterThan(0.03)
   })
   it.each([...WAYS.map(w => [...w, true] as const), ...WAYS.filter(w => LOWERED.includes(w[0])).map(w => [...w, false] as const)])('%s, empty %s, level %i, fewer flashes %s: the gun goes down out of the picture, and nothing crosses it', async (id, empty, level, calm) => {
     let high = -9; const at = V()
