@@ -99,6 +99,11 @@ describe('an empty gun', () => {
   it('clicks with its own hammer', () => { const at = GUN_IDS.map(id => [Math.log2(mean(`dry.${id}`, centre)) * 2, ...[500, 2000, 6000].map(hz => { const b = of(`dry.${id}`)[0], d = new Dsp(b.rate, () => 0), x = b.channels[0], p = (w: Float32Array) => 10 * Math.log10(w.reduce((s, v) => s + v * v, 0)); return (p(d.low(d.low(new Float32Array(x), hz), hz)) - p(x)) / 3 })]); for (let i = 0; i < at.length; i++) for (let k = 0; k < i; k++) expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${GUN_IDS[i]} and ${GUN_IDS[k]}`).toBeGreaterThan(.3) })
 })
 describe('many of a kind', () => {
+  it('a shot is gone at once in the cold store and stands in the packing hall', () => {
+    // Seconds until 20 ms of it are 40 dB under the loudest 20 ms, for good.
+    const fall = (b: Baked) => { const x = b.channels[0], w = Math.round(b.rate * .02), e = Array.from({ length: Math.floor(x.length / w) }, (_, k) => x.slice(k * w, k * w + w).reduce((s, v) => s + v * v, 0)), top = Math.max(...e); let k = e.length - 1; while (k > 0 && e[k] < top * 1e-4) k--; return (k - e.indexOf(top)) * .02 }
+    const cold = mean('tail.cold', fall), hall = mean('tail.floor', fall); expect(cold).toBeLessThan(.4); expect(hall).toBeGreaterThan(cold * 3); expect(hall).toBeGreaterThan(1.1); for (const r of ['boiler', 'slip']) expect(mean(`tail.${r}`, fall), r).toBeGreaterThan(cold * 3)
+  })
   it('a kill is felt below 130 Hz, bone is heard above 1800 Hz, and flesh is neither', () => {
     const part = (b: Baked, side: 'low' | 'high', hz: number) => { const d = new Dsp(b.rate, () => 0), sum = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0), x = b.channels[0].slice(); return sum(d[side](d[side](x.slice(), hz), hz)) / sum(x) }
     const low = (n: string) => mean(n, b => part(b, 'low', 130)), high = (n: string) => mean(n, b => part(b, 'high', 1800)); console.info(['kill', 'flesh', 'head'].map(n => `${n}: ${low(n).toFixed(3)} low, ${high(n).toFixed(3)} high`).join('; '))
