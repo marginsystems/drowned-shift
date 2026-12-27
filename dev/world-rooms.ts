@@ -57,16 +57,16 @@ const u = quad.material.uniforms, pause = () => new Promise(r => setTimeout(r))
 /** One round: every place, seen in the light of the bake and in what the last round has put into the texture. */
 async function round(face: number, many: number, say: (s: string) => void): Promise<Uint8Array[]> {
   const cube = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera = new THREE.CubeCamera(0.05, 150, cube)
-  const out = Array.from({ length: LEVELS }, (_, l) => new Uint8Array((WIDE >> l) ** 2 * 4 * n))
+  const out = COLUMNS.map(({ w }) => new Uint8Array(w ** 2 * 4 * n)) // the first level is one that the game does without
   for (let i = 0; i < n; i++) {
     const [x, y, z] = VIEWS[i]!, home = zoneOf(x, z)
     for (const g of look.building.children) g.visible = home ? g.name === home || g.name === 'outside' || g.name === 'glass' || g.name === 'signs' || g.name.startsWith('door:') : true
     camera.position.set(x, y, z); camera.update(renderer, ctx.scene)
-    for (let l = 0; l < LEVELS; l++) {
-      const w = WIDE >> l, into = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false }), part = w * w * 4
+    for (let l = 1; l < LEVELS; l++) {
+      const w = COLUMNS[l - 1]!.w, into = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false }), part = w * w * 4
       u.from!.value = cube.texture; u.wide!.value = w; u.rough!.value = roughAt(l); u.face!.value = face; u.many!.value = many
       renderer.setRenderTarget(into); renderer.render(card, flat)
-      renderer.readRenderTargetPixels(into, 0, 0, w, w, out[l]!.subarray(i * part, (i + 1) * part)); into.dispose()
+      renderer.readRenderTargetPixels(into, 0, 0, w, w, out[l - 1]!.subarray(i * part, (i + 1) * part)); into.dispose()
     }
     renderer.setRenderTarget(null); say(`place ${i + 1} of ${n}`); await pause()
   }
@@ -88,7 +88,7 @@ Object.assign(window, {
     const first = await round(256, 64, s => say('first round, ' + s))
     first.forEach((data, l) => { (rooms.mipmaps[l] as { data: Uint8Array }).data = data }); rooms.needsUpdate = true
     const last = await round(face, 256, s => say('second round, ' + s))
-    return [await pack([{ data: last[0]!, w: WIDE, x: 0 }], quality), await pack(COLUMNS.map(({ w, x }, i) => ({ data: last[i + 1]!, w, x })), quality)]
+    return pack(COLUMNS.map(({ w, x }, i) => ({ data: last[i]!, w, x })), quality)
   },
 })
 document.body.dataset.ready = '1'
