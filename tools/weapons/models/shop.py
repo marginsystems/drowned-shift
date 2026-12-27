@@ -663,7 +663,7 @@ def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
 
 # ---------------------------------------------------------------- writing
 def write(path, name, nodes, marks, pictures, quality=(84, 88, 80)):
-    """nodes: name -> (Mesh, the place of its origin). marks: name -> place. Goes through pack.mjs, which makes the numbers small."""
+    """nodes: name -> (Mesh, the place of its origin), and 'barrel/shell' for a part that hangs on another. marks: name -> place. Goes through pack.mjs, which makes the numbers small."""
     with tempfile.TemporaryDirectory() as d:
         blob, out = b'', dict(name=name, nodes=[], marks={k: [float(x) for x in v] for k, v in marks.items()}, images=[])
         for key, (m, home) in nodes.items():

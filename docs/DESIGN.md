@@ -89,16 +89,25 @@ One strong colour in every room, against a cold night. The surfaces stay muted, 
 
 | Room | Its lamp |
 | --- | --- |
-| Packing floor | a red lamp over the dock shutter that turns once in four seconds while a tide runs, and is dim and still at slack water |
-| Cold store | one amber bulb at the freezer door, in all that blue |
+| Packing floor | warm work lamps low over the tables, and a red lamp over the dock shutter that turns once in four seconds while a tide runs, and is dim and still at slack water |
+| Cold store | blue-green tubes, and one amber bulb at the freezer door |
 | Boiler house | the fire behind the two doors |
-| Slipway | the red and the green light of the harbour, that swing a little |
+| Slipway | the red and the green light of the harbour, that swing a little, and the beam of the lighthouse every twelve seconds |
 
-- The list is [src/world/glows.ts](../src/world/glows.ts), 8 at most. Place, colour, strength, reach and beam of a lamp stand there and nowhere else.
-- They are live and not in the bake ([src/world/glow.ts](../src/world/glow.ts)). What stands between a lamp and a point keeps its light away, and that is worked out once from the building, and again when a door has opened. The drowned and the gun throw no shadow in this light. A lamp that the bake has too says so, and then lights only the air and what moves.
+- What they do to the building is in the bake, with all that the walls throw back. Those that turn, swing or pass by are a set of their own there, and [src/world/signals.ts](../src/world/signals.ts) says where they point. Place, colour and strength stand in `LAMPS` and `SIGNALS` of [src/world/layout.ts](../src/world/layout.ts). A change there needs a new bake.
+- What moves gets them live ([src/world/glow.ts](../src/world/glow.ts)), and so does the air. What stands between a lamp and a point keeps its light away, and that is worked out once from the building, and again when a door has opened. The drowned and the gun throw no shadow in this light. The list is [src/world/glows.ts](../src/world/glows.ts), 8 at most. It takes place, colour and strength from the layout and adds how far each reaches.
 - The damp air takes their colour ([src/fx/haze.ts](../src/fx/haze.ts)): one sees the beam, and still the room behind it.
 - They are light and nothing else. No rule reads them.
-- With fewer flashes on they stand still.
+- With fewer flashes on the red lamp stands still, the lighthouse stays away, and all of them are weaker and paler (`CALM` in the list and in `signals.ts`): a gun that jumps in a strong red light is a red flash with every shot. The lanterns still swing in the wind, slowly.
+
+## Traces
+
+What happened a moment ago can still be seen.
+
+- **On gun, gloves and sleeves** ([src/fx/soil.ts](../src/fx/soil.ts)): fine drops of blood after a kill close by, more after a torn body or the knife. They are dark and shine, and are dry and dull after about 20 seconds. On the slipway rain makes everything wet, and washes the blood off slowly.
+- **On the eye** ([src/fx/spatter.ts](../src/fx/spatter.ts)): a blow leaves blood on the side it came from, as drops with a thickness: dark in the middle, red at the rim, with a light on them. They hang, let go and leave a thin trail. There is no red veil over the picture. The middle, where one aims, stays free.
+- **On floors and walls**: stains stay for the whole tide.
+- With gore off all of it is water.
 
 ## Where things meet
 
@@ -114,9 +123,9 @@ Feet, crates, machines and fingers sit on what they touch: the last few centimet
 The cannery, about 45 by 35 m, two floors in one place. Four zones and one way round, so that a player can lead them in a circle.
 
 1. **Packing floor** (start): long steel tables, a stopped conveyor, three windows on the sea side. Sidearm. Two cheap wall weapons.
-2. **Cold store**: rows of hanging fish, frost, breath that shows, one blue lamp. Two windows.
+2. **Cold store**: rows of hanging fish, frost, breath that shows, one cold blue-green lamp and an amber bulb at the door. Two windows.
 3. **Boiler house**: orange light, pipes, a gantry above. Two windows. The way round goes over the gantry.
-4. **Slipway**: a covered dock open to the sea at one end, the salvage crane, the storm. Three windows and the slip itself, where they walk up out of the water.
+4. **Slipway**: a covered dock open to the sea at one end, the salvage crane, the storm, a red and a green harbour light. Three windows and the slip itself, where they walk up out of the water.
 
 ## Performance
 
@@ -128,7 +137,7 @@ The limit is 60 MB. So that no part eats up the room of another, each has its ow
 
 | Part | At most |
 | --- | --- |
-| World | 22 |
+| World | 23.7 |
 | Eight guns | 14.5 |
 | Zombies | 10 |
 | Stations | 4 |
@@ -136,4 +145,4 @@ The limit is 60 MB. So that no part eats up the room of another, each has its ow
 | Hands | 2.5 |
 | Sound recordings | 2 |
 | Knife and the rest of the weapons | 0.5 |
-| Together | 58.2 |
+| Together | 59.9 |

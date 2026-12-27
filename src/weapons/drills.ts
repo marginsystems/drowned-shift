@@ -2,7 +2,7 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { FLUNG, ROLL, SAME, SHORT, TIP, TWIRL, beside, fling, glance, key, proud, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { FLUNG, ROLL, SAME, SHORT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -13,11 +13,6 @@ function lay(f: Frame, marks: readonly Mark[], t: number, own: Own = SAME) {
   const [x, y, z, rx, ry, rz] = through(marks, t, AT, f.hip) as [number, number, number, number, number, number], g = f.gun, more = 1 + TIP * own.tip
   g.x += x; g.y += y; g.z += z; g.rx += rx * more; g.ry += ry * more; g.rz += rz * more + ROLL * own.roll * Math.min(1, Math.abs(rz) * 2)
 }
-/** With fewer flashes the gun goes down out of the picture, is loaded there and comes up again. Dark hands that go to and fro before a pale table are as many flashes for those who cannot take them. */
-function low(n: Now, f: Frame) {
-  const k = n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.9, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0.3, 1], [1, 0]) : 1
-  f.gun.y -= 0.5 * k; f.gun.rx -= 0.3 * k
-}
 function part(f: Frame, name: string, marks: readonly Mark[], t: number) { through(marks, t, AT); f.part(name, AT[0], AT[1], AT[2], AT[3], AT[4], AT[5]) }
 /** The gun gives way under a hand, swings past its place and is still again. `at` on the clock, whose stage is `long` seconds. */
 function touch(f: Frame, t: number, at: number, long: number, by: readonly number[]) {
@@ -27,6 +22,9 @@ function touch(f: Frame, t: number, at: number, long: number, by: readonly numbe
 /** When the thumb lets an empty magazine go: the gun is up by then, so that one sees it fall. */
 const LET_GO = 0.85
 export const TALLY = {
+  /** A jam: the gun rolls to its side, the left hand comes over the slide, draws it and lets it run home. 'clear' is 0 to 1, 'back' 1 to 2. */
+  gunJam: [[0], [0.42, 0.045, -0.05, -0.325, 0.12, 0.135, 0.39], [1.06, 0.045, -0.055, -0.33, 0.11, 0.115, 0.41], [2]] as Mark[],
+  leftJam: [{ t: 0, take: 'gun' }, { t: 0.32, take: 'slide', off: [0.001, 0.047, -0.011], open: 0.8, bow: [-0.004, -0.031, -0.08] }, { t: 0.38, take: 'slide', open: 0.7 }, { t: 0.42, take: 'slide' }, { t: 0.86, take: 'slide' }, { t: 1, take: 'slide', off: [0.001, 0.026, 0.04], open: 0.8 }, { t: 1.2, take: 'slide', off: [-0.089, 0.051, 0.039], open: 0.8, way: 'off' }, { t: 1.55, take: 'gun', off: [-0.12, -0.06, 0.06], open: 0.6 }, { t: 2, take: 'gun' }] as Key[],
   falls: [0, -0.45, 0.11] as P, turns: [0.8, 0, 1.2] as P,
   gun: [[0], [0.95, 0.07, 0.032, -0.265, 0.21, 0.295, -0.58], [1.6, 0.07, 0.05, -0.255, 0.23, 0.335, -0.71], [2, 0.07, 0.042, -0.26, 0.21, 0.295, -0.63], [2.12, 0.07, 0.04, -0.26, 0.21, 0.295, -0.61], [3]] as Mark[],
   gunBare: [[0], [0.9, 0.07, 0.032, -0.265, 0.21, 0.295, -0.58], [1.55, 0.07, 0.05, -0.255, 0.23, 0.335, -0.71], [2, 0.07, 0.042, -0.26, 0.21, 0.295, -0.63], [2.58, 0.045, -0.05, -0.325, 0.12, 0.135, 0.39], [3.06, 0.045, -0.055, -0.33, 0.11, 0.115, 0.41], [4]] as Mark[],
@@ -51,8 +49,11 @@ export const GULL = {
 export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
   sidearm(n, f) {
     glance(n, f, 0.75)
-    const t = clock(n), bare = n.empty; let open = Math.max(slam(n, 0.075, 0.45), n.mag === 0 ? 1 : 0)
-    if (t >= 0) {
+    const t = clock(n), bare = n.empty; let open = Math.max(slam(n, 0.075, 0.45), n.mag === 0 ? 1 : 0, caught(n))
+    if (racks(n)) {
+      const j = n.part + (n.stage === 'back' ? 1 : 0); if (n.calm) low(n, f); else lay(f, TALLY.gunJam, j, n.own)
+      f.arms?.hand('left', TALLY.leftJam, j); touch(f, j, 1, 0.3, [0, 0.006, -0.018, 0.09, 0, 0.05])
+    } else if (t >= 0) {
       if (n.calm) low(n, f); else lay(f, bare ? TALLY.gunBare : TALLY.gun, t, n.own)
       // The thumb lets the old one go. An empty one falls, one with rounds in it slides into the other hand, which takes it away.
       if (bare) f.arms?.toss(t, LET_GO, TALLY.falls, TALLY.turns)

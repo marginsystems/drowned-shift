@@ -101,6 +101,29 @@ describe('moves', () => {
       }
     }
   })
+  for (const id of Object.keys(GUNS)) it(`takes the ${id} out of the picture for its reload with fewer flashes, and only then, and brings it back to where it was`, () => {
+    const mag = GUNS[id].feel.reload.kind === 'mag', [first, load, last] = mag ? ['out', 'in', 'end'] as const : ['open', 'each', 'close'] as const, y = (stage: Now['stage'], part: number, calm: boolean) => at(id, { stage, part, calm, mag: stage === last ? 1 : 0 }).gun.y
+    for (const [stage, part] of [[first, 1], [load, 0.5], [last, 0.3]] as const) expect(y(stage, part, true), stage).toBeLessThan(-0.35)
+    expect(y(last, 1, true)).toBeCloseTo(y(last, 1, false), 2); expect(y(first, 0, true)).toBeCloseTo(y(first, 0, false), 6); expect(y('none', 0, true)).toBeCloseTo(y('none', 0, false), 6)
+    for (const stage of [first, load, last]) through(part => expect(y(stage, part, false), `${stage} ${part}`).toBeGreaterThan(-0.08))
+  })
+  it('nothing jumps when a jam is racked, or goes with the old magazine, and the bolt comes from half open', () => {
+    for (const id of Object.keys(GUNS).filter(k => GUNS[k].feel.jam)) for (const own of OWN) for (const level of [0, 1]) {
+      const { reload: r, jam } = GUNS[id].feel; if (r.kind !== 'mag') throw new Error('no magazine')
+      const ways: [string, number, boolean][][] = [[['none', 0.1, true], ['clear', jam!.clear, true], ['back', jam!.back, false], ['none', 0.1, false]], [['none', 0.1, true], ['out', r.out, true], ['in', r.in - r.out, false]]]
+      for (const way of ways) {
+        let was: ReturnType<typeof at> | null = null, clock = 3, most = 0; const all = at(id, { mag: 5, empty: false, since: 0 }).p('bolt')[2]; expect(at(id, { mag: 5, empty: false, jam: true }).p('bolt')[2], id).toBeCloseTo(all / 2, 9)
+        for (const [stage, long, jams] of way) for (let t = 0; t <= long; t += 1 / 240) {
+          const now = at(id, { stage, part: stage === 'none' ? 0 : paced(t / long, own), own, level, empty: false, jam: jams, mag: 5, since: clock += 1 / 240 }), where = `${id} ${stage} ${(t / long).toFixed(2)}`; most = Math.max(most, now.p('bolt')[2])
+          if (was) for (const name of ['bolt', 'left', 'right', 'mag', 'next']) expect(Math.hypot(...now.p(name).slice(0, 3).map((v, i) => v - was!.p(name)[i]!)), `${where} ${name}`).toBeLessThan(0.03)
+          if (was) for (const [k, v] of now.holds) { expect(Math.abs(v - (was.holds.get(k) ?? 0)), `${where} ${k}`).toBeLessThan(0.08); const a = now.off.get(k)!, b = was.off.get(k) ?? [0, 0, 0]; expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!), `${where} off ${k}`).toBeLessThan(0.02) }
+          if (was) for (const c of ['rx', 'ry', 'rz', 'x', 'y', 'z'] as const) expect(Math.abs(now.gun[c] - was.gun[c]), `${where} gun ${c}`).toBeLessThan(0.1)
+          was = now
+        }
+        expect(was!.p('bolt')[2], id).toBe(0); expect(most, id).toBeCloseTo(way === ways[0] ? all : all / 2, 3)
+      }
+    }
+  })
   it('what makes a reload different leaves the ends of every stage where they are, and never comes twice in a row', () => {
     for (const id in GUNS) for (const level of [0, 1]) for (const empty of [true, false]) for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close']) for (const part of [0, 1]) {
       const [plain, ...odd] = OWN.map(own => at(id, { stage, part: paced(part, own), own, level, empty, mag: empty ? 0 : 3, since: 5 }))
@@ -147,9 +170,9 @@ describe('moves', () => {
   })
   it('one hand takes one thing at a time, and lets go of everything in the end', () => {
     for (const id in GUNS) for (const empty of [true, false]) for (const level of [0, 1]) {
-      for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close']) through(part => { const m = at(id, { stage, part, level, empty, mag: empty ? 0 : 3 }); for (const hand of ['left', 'right']) expect([...m.holds].filter(([k]) => k.startsWith(hand)).reduce((s, [, v]) => s + v, 0), `${id} ${hand} ${stage} ${part}`).toBeLessThanOrEqual(1 + 1e-9) })
-      const rest = at(id, { stage: 'none', mag: 3 }), done = at(id, { stage: GUNS[id].feel.reload.kind === 'single' ? 'close' : 'end', part: 1, mag: 3, level, empty })
-      for (const m of [rest, done]) { expect([...m.holds.values()].every(v => v === 0), id).toBe(true); expect([...m.open.values()].every(v => v === 0), id).toBe(true) }
+      for (const stage of ['out', 'in', 'rack', 'end', 'open', 'each', 'close', ...(GUNS[id].feel.jam ? ['clear', 'back'] : [])]) through(part => { const m = at(id, { stage, part, level, empty, mag: empty ? 0 : 3 }); for (const hand of ['left', 'right']) expect([...m.holds].filter(([k]) => k.startsWith(hand)).reduce((s, [, v]) => s + v, 0), `${id} ${hand} ${stage} ${part}`).toBeLessThanOrEqual(1 + 1e-9) })
+      const rest = at(id, { stage: 'none', mag: 3 }), racked = at(id, { stage: GUNS[id].feel.jam ? 'back' : 'none', part: 1, mag: 3, level, empty }), done = at(id, { stage: GUNS[id].feel.reload.kind === 'single' ? 'close' : 'end', part: 1, mag: 3, level, empty })
+      for (const m of [rest, racked, done]) { expect([...m.holds.values()].every(v => v === 0), id).toBe(true); expect([...m.open.values()].every(v => v === 0), id).toBe(true) }
     }
   })
 })

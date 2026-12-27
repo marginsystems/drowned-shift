@@ -21,11 +21,13 @@ import { APART, assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
-import { GUNS, KNIFE, type Gun } from './table.ts'
+import { GUNS, KNIFE, TRUST, type Gun } from './table.ts'
 
 /** Quick Hands: 45% faster. */
 const QUICK = 1.45
 const START: WeaponId = 'sidearm'
+/** How far on its way down the gun is while the knife is out. */
+const ASIDE = 0.83
 
 /** What src/player needs to know as well: magnification of the sights, how fast one walks with the gun, and how far the sights are up in this
  *  picture, between two steps. */
@@ -42,7 +44,7 @@ export function createWeapons(ctx: Ctx): Arms {
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, reach: Reach | null = null, move = MOVES.sidearm
   let fine: THREE.Texture | null = null
-  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1, staged = 'none', through = 0
+  let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, fired = 0, soft = 1, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
   let out = false, pulled = false, late = 0
@@ -51,11 +53,11 @@ export function createWeapons(ctx: Ctx): Arms {
   const gun = () => slot()?.gun ?? GUNS[slot()?.id ?? START]
   /** The hands are at the gun, and it is up. */
   const ready = () => change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready)
-  const fill = (s: Slot) => { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.left = undefined; if (s === slot()) hands.forget() }
+  const fill = (s: Slot) => { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.left = s.lot = undefined; if (s.jam) ctx.bus.emit('weapon:jam', { weapon: s.id, what: 'clears' }); s.jam = undefined; if (s === slot()) hands.forget() }
   const carried = (id: WeaponId) => me.slots.find(s => s?.id === id) as Slot | undefined
   const full = (id: WeaponId): Slot => ({ id, mag: stats[id].mag, reserve: stats[id].reserve })
   const hands = createAction({
-    shoot: () => shoot(),
+    shoot() { fired++; shoot() },
     dry() { ctx.bus.emit('weapon:dry', { weapon: gun().stats.id }); rig.jolt([0, -0.5, 0.25]) },
     stage(stage, seconds) {
       // No two reloads are quite the same, and no two rounds. One that goes on after a break is still the same one.
@@ -68,6 +70,12 @@ export function createWeapons(ctx: Ctx): Arms {
       rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() { ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined }) },
+    // The dice are thrown once for a magazine, and not at all for a gun that cannot jam: every number that is drawn here is one that rules and the drowned do not get.
+    lot() { const { jam } = gun().feel; return jam && fired > TRUST ? Math.floor(ctx.random() * jam.odds) : Infinity },
+    jam(what) {
+      ctx.bus.emit('weapon:jam', { weapon: gun().stats.id, what })
+      if (hands.stage === 'back') { rig.strike('ready'); rumble.hand('ready'); body().punch(0.009, 0.0035) }
+    },
   })
 
   const me: Arms = {
@@ -88,7 +96,7 @@ export function createWeapons(ctx: Ctx): Arms {
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = pulled = false; turns = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = false; turns = fired = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
@@ -153,10 +161,10 @@ export function createWeapons(ctx: Ctx): Arms {
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
       const mine = slot(); if (mine?.fresh && rig.model === next && low < 0.3) { mine.fresh = false; rig.admire() }
       const away = busy || !body().alive || rig.model !== next
-      low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
+      low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
@@ -270,6 +278,7 @@ export function createWeapons(ctx: Ctx): Arms {
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
     for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null)
+    ctx.fx.soil?.(root)
     return root
   }
   return me
