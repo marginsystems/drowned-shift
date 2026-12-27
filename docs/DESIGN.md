@@ -100,6 +100,15 @@ One strong colour in every room, against a cold night. The surfaces stay muted, 
 - They are light and nothing else. No rule reads them.
 - With fewer flashes on they stand still, and are weaker and paler (`CALM` in the list): a gun that jumps in a strong red light is a red flash with every shot.
 
+## Traces
+
+What happened a moment ago can still be seen.
+
+- **On gun, gloves and sleeves** ([src/fx/soil.ts](../src/fx/soil.ts)): fine drops of blood after a kill close by, more after a torn body or the knife. They are dark and shine, and are dry and dull after about 20 seconds. On the slipway rain makes everything wet, and washes the blood off slowly.
+- **On the eye** ([src/fx/spatter.ts](../src/fx/spatter.ts)): a blow leaves blood on the side it came from, as drops with a thickness: dark in the middle, red at the rim, with a light on them. They hang, let go and leave a thin trail. There is no red veil over the picture. The middle, where one aims, stays free.
+- **On floors and walls**: stains stay for the whole tide.
+- With gore off all of it is water.
+
 ## Where things meet
 
 Feet, crates, machines and fingers sit on what they touch: the last few centimetres before the contact are darker ([src/fx/contact.ts](../src/fx/contact.ts)). It is worked out from the depth of the picture, for everything at once, so no part has to do anything for it, and no part paints such a shadow itself.

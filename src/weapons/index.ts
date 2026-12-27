@@ -276,6 +276,7 @@ export function createWeapons(ctx: Ctx): Arms {
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
     for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null)
+    ctx.fx.soil?.(root)
     return root
   }
   return me

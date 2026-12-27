@@ -17,6 +17,7 @@ import { createMoments } from './moments.ts'
 import { createPace, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
+import { createSoil } from './soil.ts'
 import { createSplash } from './splash.ts'
 import { createTaste } from './taste.ts'
 
@@ -34,6 +35,8 @@ export interface CoreFx extends Fx {
 }
 
 const TAU = Math.PI * 2
+/** Marks on floors and walls. All of a tide has room: with 220 the first blood was gone after a minute, pushed out by bullet holes. */
+const MARKS = 700
 const grain = (o: Partial<Grain>): Readonly<Grain> => ({ ...GRAIN, ...o })
 // One table for everything that flies. Metres, seconds, linear colour.
 const G = {
@@ -113,10 +116,10 @@ const CALM = { flash: { ...dim(G.flash, 0.12), size: 0.05, grow: 0.059 }, flashB
 
 export function createFx(ctx: Ctx): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
-  const frame = createFrame(ctx.renderer), look = createLook()
+  const frame = createFrame(ctx.renderer, () => dice.random()), look = createLook()
   const now = () => ctx.now
-  const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
-  const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random)
+  const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), MARKS, now)
+  const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random), soil = createSoil()
   const caseLight = { value: new THREE.Color() }, debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }, caseLight), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
@@ -258,7 +261,7 @@ export function createFx(ctx: Ctx): CoreFx {
         for (let i = many(e.part === 'head' ? 6 : 11); i--;) debris.add(dice.random() < 0.24 ? 'bone' : 'gib', e.point.x + spread(0.08), e.point.y + spread(0.08), e.point.z + spread(0.08), e.dir.x * rnd(1, 4) + spread(2.2), rnd(0.8, 4), e.dir.z * rnd(1, 4) + spread(2.2), spread(14), rnd(0.022, 0.06), rnd(9, 15), dice.random)
       }
       blood.die(e)
-      if (e.point.distanceTo(ctx.player.position) < 2.6) wet = Math.min(1, wet + 0.35)
+      if (e.point.distanceTo(ctx.player.position) < 2.6) { wet = Math.min(1, wet + 0.35); if (ctx.settings.gore) { frame.spatter.specks(many(7)); soil.blood(e.gibbed || e.by === 'melee' ? 0.34 : 0.16) } else soil.splash(0.12) }
     })
     on('zombie:land', e => splash.land(e))
     on('zombie:growl', e => { if (cold > 0.5 && ctx.zombies.alive) { a.copy(e.at); if (a.y < 0.8) a.y += 1.55; burst(2, G.breath, a, up, 0.25, 0.25) } })
@@ -276,7 +279,7 @@ export function createFx(ctx: Ctx): CoreFx {
       const yaw = ctx.player.yaw, x = c.x * Math.cos(yaw) - c.z * Math.sin(yaw), y = -(c.x * Math.sin(yaw) + c.z * Math.cos(yaw)), n = Math.hypot(x, y) || 1
       const h = hits.reduce((m, v) => v.left < m.left ? v : m)
       h.x = x / n; h.y = y / n; h.left = Math.min(1.25, 0.55 + e.damage / 60)
-      look.jolt = Math.min(1, 0.35 + e.damage / 60); wet = Math.min(1, wet + 0.2)
+      look.jolt = Math.min(1, 0.35 + e.damage / 60); wet = Math.min(1, wet + 0.2); frame.spatter.blow(h.x, h.y, Math.min(1, e.damage / 60))
     })
     on('player:down', e => { if (e.revives) { look.wash.set(0.5, 0.75, 0.8, 0.75); hold = 0.5; slow = 0.35 } })
     on('pickup:take', e => { if (e.pickup === 'deadcalm') look.wash.set(0.65, 0.95, 1.1, 0.8) })
@@ -311,6 +314,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const fx: CoreFx = {
     target: frame.target, seen: frame.seen, timeScale: 1, shot: null,
     hitStop(s) { stop = Math.max(stop, s) },
+    soil: soil.dress,
     takeStop() { const s = stop; stop = 0; return s },
     film(dt, pressed) {
       if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
@@ -332,6 +336,7 @@ export function createFx(ctx: Ctx): CoreFx {
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
+      frame.spatter.reset(); soil.reset()
       fog.reset(); frame.blink(); look.jolt = 0; look.wash.w = 0; look.low = look.grey = look.fade = 0; pull = fx.timeScale = 1
       dice.seed(99)
     },
@@ -384,6 +389,7 @@ export function createFx(ctx: Ctx): CoreFx {
       look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
       // From outside the body is in the middle anyway, and the shot has a focus of its own.
       focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
+      look.eye = !fx.shot; look.gore = ctx.settings.gore; frame.spatter.frame(dt, ctx.camera.aspect); soil.frame(playing ? dt : 0, sea * 0.8)
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
