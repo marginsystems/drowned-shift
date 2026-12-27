@@ -13,7 +13,7 @@ import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { order, TOOLS } from '../../src/stations/tools.ts'
 import { WALL } from '../../src/stations/wall.ts'
-import { createFake, HALL } from './fake.ts'
+import { createFake, HALL, type Fake } from './fake.ts'
 
 function build(o?: Parameters<typeof createFake>[0]) { const fake = createFake(o), stations = createStations(fake.ctx); fake.ctx.stations = stations; return { fake, stations } }
 let hall: ReturnType<typeof build> | null = null
@@ -325,7 +325,7 @@ describe('tins and pickups', () => {
   })
   it('show on their number cards what rules asks, at every moment', () => {
     const { fake, stations, run } = start(), kinds = ['secondwind', 'sealegs', 'quickhands', 'ironbelly'] as const, prices: Record<string, number> = { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 }
-    const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(stations.look.solid.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
+    const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(c.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
     // Nobody has named a price: the hooks are empty.
     expect(kinds.map(cards)).toEqual(['     ', '     ', '     ', '     '])
     fake.rules.prompt = { id: 'tin-sealegs', kind: 'perk', label: '', cost: 750, can: true, hold: 0 }; run(STEP); expect(kinds.map(cards)).toEqual(['     ', '  750', '     ', '     '])
@@ -384,10 +384,19 @@ describe('the whole part', () => {
 })
 
 describe('the budget', () => {
-  /** Calls for all that is visible, wherever the camera looks. */
-  function draws(root: THREE.Object3D) {
+  /** Calls for all that is in the picture, from the middle of the hall and all the way round: the most there are. */
+  function draws(fake: Fake) {
+    const { camera, scene } = fake.ctx, view = new THREE.Frustum(), m4 = new THREE.Matrix4(); let most = 0
+    for (let i = 0; i < 16; i++) {
+      camera.position.set(0, 1.65, 0); camera.rotation.set(0, i / 8 * Math.PI, 0); camera.updateMatrixWorld(); scene.updateMatrixWorld()
+      scene.onBeforeRender(null as never, scene, camera, null as never, null as never, null as never)
+      most = Math.max(most, seen(scene, camera, view.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))))
+    }
+    return most
+  }
+  function seen(root: THREE.Object3D, camera: THREE.Camera, view: THREE.Frustum) {
     let n = 0
-    root.traverseVisible(o => { const m = o as THREE.Mesh; if ((m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) || (m as unknown as THREE.Sprite).isSprite) n += Array.isArray(m.material) ? m.material.length : 1; else if ((m as unknown as THREE.InstancedMesh).isInstancedMesh && (m as unknown as THREE.InstancedMesh).count) n++ })
+    root.traverseVisible(o => { const m = o as THREE.Mesh; if (!o.layers.test(camera.layers) || (m.isMesh && m.frustumCulled && !view.intersectsObject(m))) return; if ((m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) || (m as unknown as THREE.Sprite).isSprite) n += Array.isArray(m.material) ? m.material.length : 1; else if ((m as unknown as THREE.InstancedMesh).isInstancedMesh && (m as unknown as THREE.InstancedMesh).count) n++ })
     return n
   }
   it('is kept in a map as big as the real one, at its busiest', () => {
@@ -397,7 +406,7 @@ describe('the budget', () => {
     for (const d of ['shutter', 'freezer', 'net']) fake.open(d)
     for (let i = 0; i < 9; i++) fake.drop(i, (['fullcrate', 'deadcalm', 'doublescrip', 'boards'] as const)[i % 4])
     fake.tear('w1', true); fake.perk('sealegs'); fake.crate('lift', { seconds: 1 }); fake.run(stations, 1.3)
-    const n = draws(fake.ctx.scene); expect(stations.crane!.crate).toBeGreaterThan(0)
+    const n = draws(fake); expect(stations.crane!.crate).toBeGreaterThan(0)
     // 80 for the part. What hangs on five tool boards and turns over in the crate belongs to the weapons, and needs its share.
     expect(n).toBeGreaterThan(20); expect(n).toBeLessThanOrEqual(50)
   })
@@ -406,8 +415,8 @@ describe('the budget', () => {
     const agree = () => {
       for (const batch of [solid, decal]) for (const p of batch.placed) {
         let seen = true; for (let o: THREE.Object3D | null = p.o; o; o = o.parent) seen &&= o.visible
-        expect(batch.mesh!.getVisibleAt(p.id), p.o.name).toBe(seen)
-        if (seen) { batch.mesh!.getMatrixAt(p.id, at); p.o.updateWorldMatrix(true, false); for (let i = 0; i < 16; i++) expect(at.elements[i]).toBeCloseTo(p.o.matrixWorld.elements[i], 4) }
+        expect(p.mesh!.getVisibleAt(p.id), p.o.name).toBe(seen)
+        if (seen) { p.mesh!.getMatrixAt(p.id, at); p.o.updateWorldMatrix(true, false); for (let i = 0; i < 16; i++) expect(at.elements[i]).toBeCloseTo(p.o.matrixWorld.elements[i], 4) }
       }
     }
     expect(solid.placed.length).toBeGreaterThan(40); expect(root.parent).toBe(fake.ctx.scene); agree()
