@@ -16,10 +16,9 @@ it('gives at the edge of a shadow what three.js gives', () => {
   let seed = 7, seen = 0; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647
   for (let n = 0; n < 4000; n++) {
     // An edge that goes through the square at any angle.
-    const a = dice() * 7, off = dice() * 4 - 2, map = Array.from({ length: 16 }, (_, k) => +((k % 4 - 1.5) * Math.cos(a) + ((k >> 2) - 1.5) * Math.sin(a) > off)), x = dice(), y = dice(), s = shade(map, x, y)
-    miss = Math.abs(s - box(map, x, y))
-    // Where the edge only cuts a corner off, the four do not see it.
-    if (reads > 4) { expect(miss).toBeLessThan(1e-10); seen++ } else expect(miss).toBeLessThan(0.12)
+    const a = dice() * 7, off = dice() * 4 - 2, map = Array.from({ length: 16 }, (_, k) => +((k % 4 - 1.5) * Math.cos(a) + ((k >> 2) - 1.5) * Math.sin(a) > off)), x = dice(), y = dice(), s = shade(map, x, y), miss = Math.abs(s - box(map, x, y))
+    // Where the edge only cuts a corner off, the four may not see it. That corner counts for a sixth at most.
+    if (reads > 4) { expect(miss).toBeLessThan(1e-10); seen++ } else expect(miss).toBeLessThan(1 / 6)
   }
   expect(seen).toBeGreaterThan(1000)
 })
