@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import { SIGNALS, type V3 } from './layout.ts'
 import { GLOW, glowLights } from './glow.ts'
 import { ROOMS } from './rooms.ts'
+import { cheap } from '../core/cheap.ts'
 
 const vec = (v: V3) => `vec3(${v.map(n => n.toFixed(5)).join(', ')})`, { tide: T, red: R, green: G, far: F } = SIGNALS, cd = (w: number) => (w / (4 * Math.PI)).toFixed(4)
 /** The lamps that move, for every shader: signals.ts says where they point, the bake how much of each gets to a place. */
@@ -74,9 +75,13 @@ function lights(point = ''): string {
   const swap = (from: string, to: string) => { if (!s.includes(from)) throw new Error('three.js changed its light loop: ' + from); s = s.replace(from, to) }
   swap('IncidentLight directLight;', 'IncidentLight directLight; vec3 wBefore;')
   for (const [kind, count, at] of [['spot', 'NUM_SPOT_LIGHT_SHADOWS', 'spotLightShadow = spotLightShadows[ i ];'], ['dir', 'NUM_DIR_LIGHT_SHADOWS', 'directionalLightShadow = directionalLightShadows[ i ];']] as const) {
+    // The shadow map is only looked at where the lamp has something to give: 16 texels for each lamp are most of what a pixel costs.
+    const own = kind === 'spot' ? 'wBakedB' : 'wBakedA', all = '( directLight.visible && receiveShadow )', from = s.indexOf(all, s.indexOf(at))
+    if (from < 0) throw new Error('three.js changed its light loop: ' + all)
+    if (cheap('need')) s = s.slice(0, from) + `( directLight.visible && receiveShadow && W_NEEDS(${own}) )` + s.slice(from + all.length)
     swap(at, 'wBefore = directLight.color; ' + at)
     const i = s.indexOf(re, s.indexOf(at))
-    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${kind === 'spot' ? 'wBakedB' : 'wBakedA'})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
+    s = s.slice(0, i) + `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${own})\n #else\n ${re}\n #endif` + s.slice(i + re.length)
   }
   // The points are the shots and the flare. point: what the surface does with their light.
   const at = 'pointLight = pointLights[ i ];'; if (!s.includes(at)) throw new Error('three.js changed its light loop: ' + at)
@@ -98,6 +103,11 @@ Baked wBaked = wProbe(vWorldAt + wN * 0.12);
 vec3 wIrr = wLight(wBaked.a, wBaked.aSlope, wN) + wLight(wBaked.b, wBaked.bSlope, wN);
 vec4 wBakedA = vec4(wBaked.aSlope, wLum(wBaked.a)), wBakedB = vec4(wBaked.bSlope, wLum(wBaked.b));
 // How much of the lamp gets here past the building: what the probes see from its side, against what it would give with nothing between.
+#ifdef USE_CLEARCOAT
+#define W_NEEDS(BAKED) (BAKED.w > 0.0)
+#else
+#define W_NEEDS(BAKED) (BAKED.w > 0.0 && dot(geometryNormal, directLight.direction) > 0.0)
+#endif
 #define W_OWN(BAKED) { vec3 l = inverseTransformDirection(directLight.direction, viewMatrix); float full = wLum(wBefore); \\
 	float seen = full > 0.0 ? clamp(BAKED.w * PI * dot(BAKED.xyz, l) / (0.5 * full), 0.0, 1.0) : 0.0; \\
 	wIrr = max(vec3(0.0), wIrr - wBefore * seen * max(0.0, (abs(l.x) + abs(l.y) + abs(l.z)) / 6.0 + 0.5 * dot(l, wN))); \\
@@ -319,6 +329,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	vec3 wC = vLa.a > 0.5 ? clamp(vLc.rgb, 0.0, 1.0) : texture(wMapC, vLm).rgb; wC = wC * wC * wC * wReachC * PI * wLive(vWorldAt + wFace * 0.02);
 	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { vec4 to = wToLamp(i, vWorldAt); wIrr += wHue(i) * wC[i] * wTexel.a * clamp((0.35 + max(0.0, dot(to.xyz, wN))) / (0.35 + max(0.0, dot(to.xyz, wFace))), 0.25, 2.0); }
 	// A wall that is turned away from a lamp gets nothing from it, even where the ridges of its relief just look around the corner: they would glitter.
+	#define W_NEEDS(BAKED) (BAKED > 1e-6 && dot(geometryNormal, directLight.direction) > 0.0 && dot(wFlat, directLight.direction) > 0.0)
 	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) * smoothstep(0.0, 0.12, dot(wFlat, directLight.direction)) : 0.0; \\
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
