@@ -62,6 +62,8 @@ export function createSight(ctx: Ctx, places: Place[]): Sight {
   const show = (p: Place, on: boolean) => { if (p.shows === on) return; p.shows = on; for (const g of p.groups) g.mesh.layers.mask = on ? 1 : 0; for (const o of p.loose) o.layers.mask = on ? 1 : 0 }
   const first = places.find(p => p.groups.length)?.groups[0].mesh
   const inPart = (b: THREE.Sphere, part: Part) => { const { x, y, z } = b.center, r = b.radius; low.set(x - r, -Math.abs(y) - r, z - r); high.set(x + r, y + r, z + r); return covers(part, spare) }
+  // All of the room that the eye is in stays, also what is behind it: three.js leaves that out of the picture itself, and its shadow may lie in front.
+  const shown = (z: ZoneId, here: ZoneId, b: THREE.Sphere) => { const r = room(z); return z === here || (r.seen && inPart(b, r.part)) }
   return {
     places,
     look(camera) {
@@ -76,7 +78,7 @@ export function createSight(ctx: Ctx, places: Place[]): Sight {
         if (!ball) for (const g of p.groups) if (g.shows) { if (some) all.union(g.ball); else all.copy(g.ball); some = true; ball = all }
         if (whole || p.always || !some) { show(p, true); continue }
         const zone = p.zones ? null : ctx.world.zoneAt(ball!.center); let on = !p.zones && zone === null
-        if (p.zones) { for (const z of p.zones) if (rooms.get(z)!.seen && inPart(ball!, rooms.get(z)!.part)) { on = true; break } } else if (zone !== null) { const r = rooms.get(zone); on = !r || (r.seen && inPart(ball!, r.part)) }
+        if (p.zones) { for (const z of p.zones) if (shown(z, here!, ball!)) { on = true; break } } else if (zone !== null) on = shown(zone, here!, ball!)
         show(p, on)
       }
     },
