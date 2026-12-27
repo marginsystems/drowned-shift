@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { createMirror, looksDown, mirrored } from '../../src/world/mirror.ts'
+import { alike, createMirror, looksDown, mirrored } from '../../src/world/mirror.ts'
 
 function eye(at: [number, number, number], pitch: number, yaw: number, roll = 0) {
   const c = new THREE.PerspectiveCamera(74, 1.6, 0.03, 200)
@@ -47,14 +47,14 @@ describe('the mirror in the floor', () => {
   })
 
   /** A scene, and a renderer that only writes down what it is asked to draw. */
-  function stage(high = true) {
+  function stage(high = true, all = () => false) {
     const scene = new THREE.Scene(), c = eye([0, 1.65, 0], -0.2, 0), uniforms: Record<string, THREE.IUniform> = {}
     const add = (name: string, o: THREE.Object3D = new THREE.Group()) => { o.name = name; scene.add(o); return o }
     const building = add('cannery'), gun = add('gun in hand'), flare = add('rounds in flight'), off = add('off'), drowned = add('drowned'), stations = add('stations')
     flare.add(new THREE.PointLight()); off.visible = false
-    const block = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(180003 * 3), 3))), small = new THREE.Mesh(new THREE.BoxGeometry())
+    const block = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(15003 * 3), 3))), small = new THREE.Mesh(new THREE.BoxGeometry())
     stations.add(block, small)
-    const mirror = createMirror(scene, c, uniforms, () => high, building, new Set(['drowned', 'stations']))
+    const mirror = createMirror(scene, c, uniforms, () => high, building, new Set(['drowned', 'stations']), undefined, all)
     const into = new THREE.WebGLRenderTarget(1440, 900), log: { target: unknown; seen: string[]; block: boolean; small: boolean; texture: unknown }[] = []
     let now: unknown = into, fail = false
     const r = {
@@ -105,6 +105,26 @@ describe('the mirror in the floor', () => {
     expect(other.log.length).toBe(1)
     const up = stage(); up.r.render(up.scene, up.c); up.c.rotation.x = 1; up.c.updateMatrixWorld(); up.r.render(up.scene, up.c)
     expect(up.log.length).toBe(3); expect(up.uniforms.wMirrorOn!.value).toBe(0)
+  })
+
+  it('is of the same kind as the picture itself: samples, type and depth, also after a change', () => {
+    const t = stage(), kind = (r: THREE.WebGLRenderTarget) => [r.samples, r.texture.type, r.texture.format, r.depthBuffer, r.stencilBuffer, r.depthTexture?.type, r.depthTexture?.format]
+    let gone = 0; t.mirror.target.addEventListener('dispose', () => gone++)
+    for (const [samples, type, depth] of [[4, THREE.HalfFloatType, THREE.UnsignedIntType], [2, THREE.HalfFloatType, THREE.UnsignedIntType], [4, THREE.FloatType, THREE.FloatType]] as const) {
+      t.into.samples = samples; t.into.texture.type = type; t.into.depthTexture = new THREE.DepthTexture(4, 4, depth)
+      t.r.render(t.scene, t.c); expect(kind(t.mirror.target)).toEqual(kind(t.into)); expect(t.mirror.target.depthTexture).not.toBe(t.into.depthTexture)
+    }
+    // Only a change throws the old one away.
+    const was = gone, depth = t.mirror.target.depthTexture; t.r.render(t.scene, t.c); expect(gone).toBe(was); expect(t.mirror.target.depthTexture).toBe(depth)
+    const plain = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 }); alike(t.mirror.target, plain); expect(kind(t.mirror.target)).toEqual(kind(plain))
+  })
+
+  it('is in the picture that sends all there is, wherever the eye looks', () => {
+    let all = true
+    const t = stage(true, () => all); t.c.rotation.x = 1; t.c.updateMatrixWorld()
+    t.r.render(t.scene, t.c); expect(t.log.length).toBe(2); expect(t.log[0]!.target).toBe(t.mirror.target)
+    all = false; t.r.render(t.scene, t.c); expect(t.log.length).toBe(3)
+    const low = stage(false, () => true); low.r.render(low.scene, low.c); expect(low.log.length).toBe(1)
   })
 
   it('leaves nothing hidden when the drawing fails', () => {

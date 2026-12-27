@@ -5,7 +5,7 @@ import type { Shared } from './shade.ts'
 /** Of the width of the picture, and never more pixels than this. */
 const SHARE = 0.4, MOST = 800
 /** What is not the building and has more triangles than this in one piece costs more than its picture in a puddle is worth. */
-const HEAVY = 50000
+const HEAVY = 5000
 const X = /*@__PURE__*/ new THREE.Matrix4().makeScale(-1, 1, 1), DOWN = /*@__PURE__*/ new THREE.Matrix4().makeScale(1, -1, 1)
 const HALF = /*@__PURE__*/ new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
 
@@ -36,13 +36,26 @@ export function looksDown(eye: THREE.PerspectiveCamera): boolean {
   return false
 }
 
+/**
+ * Makes `target` of the same kind as the one the picture itself is drawn into: samples, type and depth. On Metal they are part of what is built for
+ * every material, and with others the first look at a wet floor builds all of them once more, in the middle of a run.
+ */
+export function alike(target: THREE.WebGLRenderTarget, into: THREE.WebGLRenderTarget): void {
+  const a = target.texture, b = into.texture, d = target.depthTexture, e = into.depthTexture
+  if (target.samples === into.samples && a.type === b.type && a.format === b.format && target.stencilBuffer === into.stencilBuffer && d?.type === e?.type && d?.format === e?.format) return
+  target.dispose(); d?.dispose()
+  target.samples = into.samples; a.type = b.type; a.format = b.format; target.stencilBuffer = into.stencilBuffer
+  target.depthTexture = e ? new THREE.DepthTexture(target.width, target.height, e.type, undefined, undefined, undefined, undefined, undefined, undefined, e.format) : null
+}
+
 export interface Mirror { target: THREE.WebGLRenderTarget; draws: number }
 
 /** `shows`: the names of what stands in the scene beside the building and is worth a second drawing. What holds a lamp stays too: one lamp less would build every shader again.
  *  `before` is told each camera just before its picture, first that of the puddles and then the eye. It says whether the shadows are of another place,
- *  after a cut: then the puddles need them drawn before the eye does. */
-export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => boolean = () => false): Mirror {
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, samples: 4 })
+ *  after a cut: then the puddles need them drawn before the eye does.
+ *  `all`: this is the picture that sends all there is to the graphics card, before anybody plays. The mirror is in it wherever the eye looks. */
+export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => boolean = () => false, all: () => boolean = () => false): Mirror {
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, resolveDepthBuffer: false }) // nobody asks how deep a puddle is
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true
   const from = new THREE.PerspectiveCamera(); from.matrixAutoUpdate = from.matrixWorldAutoUpdate = false
   const place = new THREE.Matrix4(), hidden: THREE.Object3D[] = [], keeps = new WeakMap<THREE.Object3D, boolean>(), heavy = new WeakMap<THREE.Object3D, THREE.Object3D[]>()
@@ -71,7 +84,8 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
   }
   function reflect(renderer: THREE.WebGLRenderer, into: THREE.WebGLRenderTarget | null) {
     on.value = 0; picture.value = none // while it is drawn into, nobody may look at it
-    if (!high() || !looksDown(eye)) return
+    if (!high() || !(all() || looksDown(eye))) return
+    if (into) alike(target, into)
     const full = into ? into.width : renderer.domElement.width, tall = into ? into.height : renderer.domElement.height
     const w = Math.max(2, Math.min(MOST, Math.round(full * SHARE))), h = Math.max(2, Math.round(w * tall / full))
     if (target.width !== w || target.height !== h) target.setSize(w, h)
