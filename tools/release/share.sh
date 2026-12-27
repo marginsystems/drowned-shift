@@ -10,7 +10,7 @@ P=${PRIVATE:-/home/user/drowned-shift/public/local}
 if [ -n "$pc" ] && [ ! -d public/local ] && git -C "$P" rev-parse -q --verify "$pc^{commit}" > /dev/null 2>&1; then git clone -q "$P" public/local && git -C public/local checkout -q --detach "$pc" || rm -rf public/local; fi
 [ -d node_modules ] || npm ci --no-audit --no-fund > /dev/null 2>&1 || { echo "NOT STARTED: npm ci failed"; exit 2; }
 want=$open; [ -d public/local ] && want=$real
-if [ ! -d dist ] || [ "$(hash)" != "$want" ]; then npm run build 2>&1 | grep -E 'built|rror'; fi
+[ -n "$JOBS" ] && export JOBS; if [ ! -d dist ] || [ "$(hash)" != "$want" ]; then npm run build 2>&1 | grep -E 'built|rror'; fi
 [ "$(hash)" = "$want" ] || { echo "NOT STARTED: this build is $(hash) and not $want"; exit 2; }
 echo "$(git rev-parse --short=7 "$c"), build $want$([ -d public/local ] && echo ', with the private motion'), share $share, $(date -u +%H:%M) UTC"
 # Shares 1 to 4 also play a part of the game afterwards, on the build with the private motion: nonsense on every key, the shot of the camera after the last kill, and the same run twice.

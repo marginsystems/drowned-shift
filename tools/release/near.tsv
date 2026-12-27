@@ -1,0 +1,46 @@
+L-near09-smg-lmg-big	300	rings	--size 768x480 --spots places.json --at near09 --only smg,lmg --light
+L-near16-smg-lmg-big	300	rings	--size 768x480 --spots places.json --at near16 --only smg,lmg --light
+L-v1-smg-lmg	120	rings	--size 256x160 --spots places.json --at v1 --only smg,lmg --light
+L-v1-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at v1 --only sidearm,carbine --light
+F-v1-smg-lmg	120	rings	--size 256x160 --spots places.json --at v1 --only smg,lmg --fewer
+F-v1-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at v1 --only sidearm,carbine --fewer
+L-near09-smg-lmg	120	rings	--size 256x160 --spots places.json --at near09 --only smg,lmg --light
+L-near09-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at near09 --only sidearm,carbine --light
+F-near09-smg-lmg	120	rings	--size 256x160 --spots places.json --at near09 --only smg,lmg --fewer
+F-near09-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at near09 --only sidearm,carbine --fewer
+L-near16-smg-lmg	120	rings	--size 256x160 --spots places.json --at near16 --only smg,lmg --light
+L-near16-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at near16 --only sidearm,carbine --light
+F-near16-smg-lmg	120	rings	--size 256x160 --spots places.json --at near16 --only smg,lmg --fewer
+F-near16-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at near16 --only sidearm,carbine --fewer
+L-boiler-smg-lmg	120	rings	--size 256x160 --at boiler --only smg,lmg --light
+L-boiler-sidearm-carbine	120	rings	--size 256x160 --at boiler --only sidearm,carbine --light
+F-boiler-smg-lmg	120	rings	--size 256x160 --at boiler --only smg,lmg --fewer
+F-boiler-sidearm-carbine	120	rings	--size 256x160 --at boiler --only sidearm,carbine --fewer
+L-rail-smg-lmg	120	rings	--size 256x160 --spots places.json --at rail --only smg,lmg --light
+L-rail-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at rail --only sidearm,carbine --light
+F-rail-smg-lmg	120	rings	--size 256x160 --spots places.json --at rail --only smg,lmg --fewer
+F-rail-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at rail --only sidearm,carbine --fewer
+L-pale-smg-lmg	120	rings	--size 256x160 --at pale --only smg,lmg --light
+L-pale-sidearm-carbine	120	rings	--size 256x160 --at pale --only sidearm,carbine --light
+F-pale-smg-lmg	120	rings	--size 256x160 --at pale --only smg,lmg --fewer
+F-pale-sidearm-carbine	120	rings	--size 256x160 --at pale --only sidearm,carbine --fewer
+L-metal-smg-lmg	120	rings	--size 256x160 --at metal --only smg,lmg --light
+L-metal-sidearm-carbine	120	rings	--size 256x160 --at metal --only sidearm,carbine --light
+F-metal-smg-lmg	120	rings	--size 256x160 --at metal --only smg,lmg --fewer
+F-metal-sidearm-carbine	120	rings	--size 256x160 --at metal --only sidearm,carbine --fewer
+L-wall-smg-lmg	120	rings	--size 256x160 --at wall --only smg,lmg --light
+L-wall-sidearm-carbine	120	rings	--size 256x160 --at wall --only sidearm,carbine --light
+F-wall-smg-lmg	120	rings	--size 256x160 --at wall --only smg,lmg --fewer
+F-wall-sidearm-carbine	120	rings	--size 256x160 --at wall --only sidearm,carbine --fewer
+L-chain-smg-lmg	120	rings	--size 256x160 --at chain --only smg,lmg --light
+L-chain-sidearm-carbine	120	rings	--size 256x160 --at chain --only sidearm,carbine --light
+F-chain-smg-lmg	120	rings	--size 256x160 --at chain --only smg,lmg --fewer
+F-chain-sidearm-carbine	120	rings	--size 256x160 --at chain --only sidearm,carbine --fewer
+L-shutter-smg-lmg	120	rings	--size 256x160 --at shutter --only smg,lmg --light
+L-shutter-sidearm-carbine	120	rings	--size 256x160 --at shutter --only sidearm,carbine --light
+F-shutter-smg-lmg	120	rings	--size 256x160 --at shutter --only smg,lmg --fewer
+F-shutter-sidearm-carbine	120	rings	--size 256x160 --at shutter --only sidearm,carbine --fewer
+L-v1-pump-lever	120	rings	--size 256x160 --spots places.json --at v1 --only pump,lever --light
+L-v1-harpoon-flare	120	rings	--size 256x160 --spots places.json --at v1 --only harpoon,flare --light
+F-v1-pump-lever	120	rings	--size 256x160 --spots places.json --at v1 --only pump,lever --fewer
+F-v1-harpoon-flare	120	rings	--size 256x160 --spots places.json --at v1 --only harpoon,flare --fewer
