@@ -1,6 +1,7 @@
 """What is cut into the guns. One idea for each, from a fish cannery on a tidal island. python emblems.py <picture.png> [name ...] shows them on worn steel."""
 import math
 import sys
+from PIL import Image
 import numpy as np
 from engrave import Plate, curve, smooth
 
@@ -156,5 +157,8 @@ def bait():
 
 ALL = {'gullscare': gullscare, 'bait': bait}
 if __name__ == '__main__':
-    for name in sys.argv[2:] or ALL:
-        ALL[name]().proof().save(sys.argv[1])
+    shown = [ALL[name]().proof() for name in sys.argv[2:] or ALL]
+    sheet = Image.new('RGB', (max(p.width for p in shown), sum(p.height for p in shown)))
+    for i, p in enumerate(shown):
+        sheet.paste(p, (0, sum(q.height for q in shown[:i])))
+    sheet.save(sys.argv[1])

@@ -25,6 +25,7 @@ const CREDITS: [string, string][] = [
   ['Arms and hands of the player', 'First-Person Arm & Hand - Fingerless Gloves by Exactly, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). New skeleton, skin, gloves and sleeves'],
   ['Bodies and clothes', 'The MakeHuman community, CC0'],
   ['The Tallyman', 'Based on “Service Pistol” by Mateusz Sadek, Poly Haven, CC0. New finish, emblem and lettering by us'],
+  ['The Netmender', 'Based on “Sten Submachine Gun - War Quotes” by Moreno Huisman (sketchfab.com/3d-models/sten-submachine-gun-war-quotes-442dc7055e8640a28680da90f1298f9b), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
   ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
@@ -54,7 +55,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by'; maker.target = '_blank'; maker.rel = 'noopener'
   // The arcade's frame may open no tab. The page around it may, and OWA.open says true when it has passed the address on. Without it, or after a no, the link opens itself.
   // The link lets go of the focus, so that whoever comes back stands on the main button again.
-  maker.addEventListener('click', e => { maker.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(maker.href)) e.preventDefault() })
+  const away = (a: HTMLAnchorElement) => a.addEventListener('click', e => { a.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(a.href)) e.preventDefault() })
+  away(maker)
   const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')), maker), record)
 
   // Pause
@@ -71,7 +73,9 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const again = button('Show the first-run help again', () => { teachAgain(); again.firstElementChild!.textContent = 'The help starts over with your next step' })
   const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts wide', button('Back', () => open(back)), again))
 
-  const credits = el('dl', 'credits', ...CREDITS.flatMap(([what, who]) => [el('dt', '', what), el('dd', '', who)]))
+  // An address in a credit can be followed to the model it is about.
+  const linked = (text: string) => text.split(/(sketchfab\.com\/[\w./-]+)/).map((s, i) => { if (i % 2 === 0) return s; const a = el('a', '', s); a.href = 'https://' + s; a.target = '_blank'; a.rel = 'noopener'; away(a); return a })
+  const credits = el('dl', 'credits', ...CREDITS.flatMap(([what, who]) => [el('dt', '', what), el('dd', '', ...linked(who))]))
   const creditsPage = el('section', 'page sub', el('h2', '', 'Credits'), el('div', 'scroll', credits), el('div', 'acts', button('Back', () => open(back))))
 
   const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage, credits: creditsPage }
@@ -104,8 +108,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     const node = pages[next], again = (from === 'settings' || from === 'controls' || from === 'credits') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
-  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input'), ...(node === menu && less.checkVisibility() ? [less] : [])].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
-  const first = (node: HTMLElement) => stops(node)[0]
+  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input,.credits a'), ...(node === menu && less.checkVisibility() ? [less] : [])].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
+  const first = (node: HTMLElement) => stops(node).find(n => n.localName !== 'a')
 
   function tellEnd() {
     const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
@@ -142,7 +146,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   function step(by: number) {
     const node = page === 'none' ? null : pages[page]; if (!node) return
     const all = stops(node), at = all.indexOf(document.activeElement as HTMLElement)
-    aim(all[at < 0 ? 0 : (at + by + all.length) % all.length])
+    const to = all[at < 0 ? 0 : (at + by + all.length) % all.length]; aim(to)
+    // In a list that is longer than its window, the window comes along.
+    const list = to?.closest('.scroll'); if (!list) return
+    const a = to!.getBoundingClientRect(), b = list.getBoundingClientRect(); list.scrollTop += a.top < b.top ? a.top - b.top - 8 : a.bottom > b.bottom ? a.bottom - b.bottom + 8 : 0
   }
   function change(by: number) {
     const at = document.activeElement
