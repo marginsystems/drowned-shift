@@ -8,8 +8,8 @@ import { whole } from './pace.ts'
 import { GRAIN, type Grain, type Particles } from './particles.ts'
 
 /** For each step of the game, however many bodies are hit in it: how many clouds of mist, drops and marks of heavy drops there are at most. A dozen
- *  clouds on one spot fill up to a flat red disc. near: metres up to which a shotgun tears a body open. */
-export const SPILL = { mist: 5, drops: 110, marks: 9, near: 2.6 }
+ *  clouds on one spot fill up to a flat red disc. near: metres up to which a shotgun tears a body open. shell: how far from the middle of a shell its pellets still draw blood. */
+export const SPILL = { mist: 5, drops: 110, marks: 9, near: 2.6, shell: 0.17 }
 /** How it is thrown when one body is hit, which is once for all pellets of a shot. fast: m/s. wide: how far off the way of the shot, 1 is 45
  *  degrees. lift: m/s up. water: the part of it that is sea water. heavy: drops that leave a mark, when it kills. */
 interface Way { drops: number; mist: number; fast: number; wide: number; lift: number; water: number; heavy: number }
@@ -54,6 +54,12 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
     const y = ctx.player.position.y
     particles.add(at.x, at.y, at.z, v.x, v.y, v.z, drop, random() * Math.PI * 2, at.y > y - 0.05 ? y + 0.01 : -1e3)
   }
+  /** Where a drop begins. A shell opens a body over a hand's breadth or two, so there each comes out of another place, dealt like the seeds of a sunflower. No dice. */
+  function hole(at: THREE.Vector3, d: THREE.Vector3, weapon: string, i: number) {
+    if (weapon !== 'pump') return at
+    const r = SPILL.shell * Math.sqrt((i * 0.618) % 1), t = i * 2.4, l = Math.hypot(d.x, d.z) || 1
+    return a.set(at.x - d.z / l * Math.cos(t) * r, at.y + Math.sin(t) * r * 1.3, at.z + d.x / l * Math.cos(t) * r)
+  }
   /** Follows a drop of speed v, thrown just now, in three straight pieces to what it meets, and lets the mark appear when it is there. */
   function land(at: THREE.Vector3, gore: boolean) {
     const k = drop.drag, g = drop.fall / k, low = Math.min(ctx.player.position.y, at.y) - 0.4
@@ -82,12 +88,12 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
       // The one that kills throws twice as much, and a gun that fires fast leaves room for the rest in the pool.
       let n = Math.min(whole(e.lethal ? way.drops : way.drops / 2, low), SPILL.drops - drops); drops += n
       // Few are heavy: the fourth power leaves one in six above a half.
-      for (; n > 0; n--) { const water = random() < way.water; if (gore || water) fling(e.point, e.dir, way, random() ** 4, water, 1, n % 6 === 0) }
+      for (; n > 0; n--) { const water = random() < way.water; if (gore || water) fling(hole(e.point, e.dir, e.weapon, n), e.dir, way, random() ** 4, water, 1, n % 6 === 0) }
       if (gore) for (let i = whole(e.lethal ? way.mist : 2, low); i-- && mist < SPILL.mist; mist++) particles.add(e.point.x, e.point.y, e.point.z, e.dir.x * 1.8 + spread(0.4), e.dir.y * 1.8 + spread(0.4), e.dir.z * 1.8 + spread(0.4), MIST, random() * Math.PI * 2)
       // They are full of water, and some of it comes back at the one who shoots.
       n = Math.min(whole(gore ? WAYS.back.drops : 9, low), SPILL.drops - drops); drops += n; c.copy(e.dir).negate()
       if (gore && mist < SPILL.mist) { mist++; particles.add(e.point.x + c.x * 0.06, e.point.y + c.y * 0.06, e.point.z + c.z * 0.06, c.x * 1.1 + spread(0.3), 0.3 + spread(0.3), c.z * 1.1 + spread(0.3), MIST, random() * Math.PI * 2) }
-      while (n-- > 0) fling(e.point, c, WAYS.back, random() ** 2 * 0.55, !gore || random() < WAYS.back.water, 1, n % 4 === 0)
+      while (n-- > 0) fling(hole(e.point, e.dir, e.weapon, n), c, WAYS.back, random() ** 2 * 0.55, !gore || random() < WAYS.back.water, 1, n % 4 === 0)
       if (e.lethal || random() < 0.45) { c.copy(e.dir); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(e.point, c.normalize(), 3.2, e.lethal ? 0.5 : 0.28, gore) }
     },
     die(e) {

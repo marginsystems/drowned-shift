@@ -89,9 +89,9 @@ export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 export const DOWN = { push: 5.5, share: 0.3, lie: [0.5, 1.1] as [number, number], legs: 0.55, blast: 0.4, rate: 1.7 }
 /** How many wounds each keeps. */
 export const WOUNDS = 6
-/** Their radius in metres: of a shot (and how much more for one that takes all it has), where it comes out, of a blade, and of a blast. run: seconds in which most of the blood has run down, soak: until the cloth
+/** Their radius in metres: of a shot (and how much more for one that takes all it has), where it comes out, of a blade, and of a blast. pellet: of each further pellet of a shell, and how many of them are kept. whole, arm: from so many further pellets on a shell that kills takes an arm along, that often. run: seconds in which most of the blood has run down, soak: until the cloth
  *  has drunk it. through: from which share of its health on a shot comes out again. torn: in how many places a blast tears it. bone: how near it is under the skin, by where it is. */
-export const WOUND = { shot: 0.014, more: 0.014, out: 1.45, blade: 0.012, torn: 0.030, run: 1.2, soak: 7, through: 0.34, places: 3, bone: { head: 0.95, ribs: 0.75, limb: 0.6, shin: 0.85, soft: 0.12 } }
+export const WOUND = { pellet: 0.011, pellets: 4, whole: 7, arm: 0.5, shot: 0.014, more: 0.014, out: 1.45, blade: 0.012, torn: 0.030, run: 1.2, soak: 7, through: 0.34, places: 3, bone: { head: 0.95, ribs: 0.75, limb: 0.6, shin: 0.85, soft: 0.12 } }
 /** The face. Angles of the jaw in radians. hang, drop: how far it is open in one that lives and in one that is dead, from and to: where in between belongs to each of them.
  *  pant: how much more with a breath, breath: breaths a second, standing and at a sprint, open, snap, fall: radians a second as it moves, as it bites and as it falls open,
  *  most: further it never opens. shut, bite: where the jaw is when the teeth meet, and for how many seconds. quick, slow, lids: how much of a shape comes or goes in a second, in the living, in the dead, and

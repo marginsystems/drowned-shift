@@ -23,11 +23,12 @@ export function createRing(n: number) {
   return () => all[i = (i + 1) % n]
 }
 
-interface Tally { hit: ZombieHit; sum: number; best: number }
+/** `also`: where the pellets of the shot met this body, `n` of them. The one that counts for the hit is among them. */
+interface Tally { hit: ZombieHit; sum: number; best: number; also: THREE.Vector3[]; n: number }
 
 export function createShot(ctx: Ctx) {
   const ring = createRing(64), right = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Vector3()
-  const tally: Tally[] = [], seen: number[] = []
+  const tally: Tally[] = [], seen: number[] = [], also: THREE.Vector3[] = []
   let used = 0
 
   /** Turns `dir` by up to `cone` radians. r 0..1 from the middle out, turn 0..1 round it. */
@@ -49,8 +50,8 @@ export function createShot(ctx: Ctx) {
       seen.push(hit.id)
       let mine: Tally | null = null
       for (let i = 0; i < used; i++) if (tally[i].hit.id === hit.id) { mine = tally[i]; break }
-      if (!mine) { mine = tally[used] ??= { hit, sum: 0, best: 0 }; used++; mine.hit = hit; mine.sum = mine.best = 0 }
-      mine.sum += amount
+      if (!mine) { mine = tally[used] ??= { hit, sum: 0, best: 0, also: [], n: 0 }; used++; mine.hit = hit; mine.sum = mine.best = mine.n = 0 }
+      mine.sum += amount; (mine.also[mine.n] ??= new THREE.Vector3()).copy(hit.point); mine.n++
       if (amount > mine.best) { mine.best = amount; mine.hit = hit }
     }
     if (wall && seen.length < gun.stats.pierce) ctx.bus.emit('weapon:impact', { point: ring().copy(wall.point), normal: ring().copy(wall.normal), surface: wall.surface, weapon: gun.stats.id })
@@ -64,12 +65,15 @@ export function createShot(ctx: Ctx) {
     const n = gun.stats.pellets
     used = 0
     for (let i = 0; i < n; i++) {
-      // One pellet alone lands anywhere in the cone. Several spread evenly round it, with one in the middle.
+      // One pellet alone lands anywhere in the cone. Several fill it evenly: one in the middle, a third of the rest round that, and the others along the edge.
       if (n === 1) bend(ray, dir, cone, Math.sqrt(ctx.random()), ctx.random())
-      else bend(ray, dir, cone, i === 0 ? ctx.random() * 0.2 : 0.55 + ctx.random() * 0.45, (i + ctx.random() * 0.7) / (n - 1))
+      else { const inner = Math.round((n - 1) / 3), near = i <= inner; bend(ray, dir, cone, i === 0 ? ctx.random() * 0.15 : near ? 0.3 + ctx.random() * 0.25 : 0.68 + ctx.random() * 0.32, near ? (i + ctx.random() * 0.6) / inner : (i + ctx.random() * 0.6) / (n - 1 - inner)) }
       along(gun, origin, ray)
     }
-    for (let i = 0; i < used; i++) ctx.zombies.damage(tally[i].hit, tally[i].sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push, by: 'gun' })
+    for (let i = 0; i < used; i++) {
+      const t = tally[i]; also.length = 0; for (let k = 0; k < t.n; k++) if (t.also[k].distanceToSquared(t.hit.point) > 1e-6) also.push(t.also[k])
+      ctx.zombies.damage(t.hit, t.sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push, by: 'gun', also })
+    }
     return used
   }
   return { fire, bend, ring }

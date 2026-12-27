@@ -23,8 +23,8 @@ interface Gun {
 export const GUNS: Record<string, Gun> = {
   // A small, quick, dry snap with a slide.
   sidearm: { crack: { ms: .55, bite: 2300, fade: .04, push: 3.2 }, body: { bands: [[430, 1], [760, .6], [1700, .4]], fade: .1, push: 2.4, close: [4800, 600] }, thump: { from: 190, to: 86, fade: .1, grit: 1.4 }, steel: [[2350, 1, .035], [3920, .8, .03], [6240, .45, .02]], action: [[.036, 'knock', .7], [.082, 'knock', 1]] },
-  // A wide, slow roar. The pump is part of it.
-  pump: { crack: { ms: 2.6, bite: 1000, fade: .12, push: 4.5 }, body: { bands: [[135, 1.3], [270, 1.1], [560, .6]], fade: .36, push: 3.6, close: [3000, 220] }, thump: { from: 118, to: 50, fade: .38, grit: 2.6 }, steel: [], action: [] },
+  // A wide, slow roar that opens with a slap and rolls out low. The pump is part of it.
+  pump: { crack: { ms: 2.2, bite: 1500, fade: .1, push: 5.6 }, body: { bands: [[98, 1.2], [190, 1.3], [430, .8], [950, .4]], fade: .44, push: 4.4, close: [5200, 190] }, thump: { from: 132, to: 38, fade: .5, grit: 3.2 }, steel: [], action: [] },
   // A hard, high whip crack over a tight body, and the spring in the stock that sings after it.
   carbine: { crack: { ms: .38, bite: 4600, fade: .06, push: 5 }, body: { bands: [[230, 1], [520, .7], [2700, .5]], fade: .15, push: 3.2, close: [8200, 480] }, thump: { from: 150, to: 62, fade: .17, grit: 2 }, steel: [[1640, .8, .05], [2870, 1, .045], [4720, .5, .03]], action: [[.04, 'knock', .8], [.05, 'spring', .75], [.1, 'knock', .9]] },
   // Light and papery: a tin box that chatters. What chest it has lies above 150 Hz, because running feet are heard under it, at 60 to 130 Hz.
