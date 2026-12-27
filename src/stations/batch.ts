@@ -2,8 +2,8 @@
 // stays an ordinary object in the scene graph, so that whoever moves it moves an object. Once per frame its place is copied into the batch.
 import * as THREE from 'three'
 
-/** ids are the shapes it can have, in the order of `forms`; form is the one it has now. mesh is the batch of its place, and id its number in there. */
-export interface Piece { o: THREE.Object3D; forms: readonly THREE.BufferGeometry[]; ids: number[]; form: number; mesh: THREE.BatchedMesh | null; id: number; seen: boolean; at: THREE.Matrix4; dim: THREE.Color }
+/** ids are the shapes it can have, in the order of `forms`; form is the one it has now, and measured the one its group knows. mesh is the batch of its place, and id its number in there. */
+export interface Piece { o: THREE.Object3D; forms: readonly THREE.BufferGeometry[]; ids: number[]; form: number; measured: number; mesh: THREE.BatchedMesh | null; id: number; seen: boolean; at: THREE.Matrix4; dim: THREE.Color }
 /** What is drawn together. ball: all that shows of it now, in the world. */
 export interface Group { name: string; mesh: THREE.BatchedMesh; pieces: Piece[]; ball: THREE.Sphere; shows: boolean }
 
@@ -17,7 +17,7 @@ export class Batch {
   /** From now on `o` is drawn as the first of these shapes. The same shape may be used by many. Only before seal(). */
   add(o: THREE.Object3D, ...forms: THREE.BufferGeometry[]): Piece {
     if (this.sealed) throw new Error(`stations: ${o.name} came too late for ${this.name}`)
-    const p: Piece = { o, forms, ids: [], form: 0, mesh: null, id: -1, seen: true, at: new THREE.Matrix4(), dim: new THREE.Color(1, 1, 1) }
+    const p: Piece = { o, forms, ids: [], form: 0, measured: 0, mesh: null, id: -1, seen: true, at: new THREE.Matrix4(), dim: new THREE.Color(1, 1, 1) }
     this.pieces.push(p); return p
   }
   /** Gives a piece another one of its shapes. */
@@ -53,6 +53,7 @@ export class Batch {
         let seen = true; for (let o: THREE.Object3D | null = p.o; o && o !== root; o = o.parent) if (!o.visible) { seen = false; break }
         if (seen !== p.seen) { p.seen = seen; g.mesh.setVisibleAt(p.id, seen); moved = true }
         if (all || (seen && !p.at.equals(p.o.matrixWorld))) { p.at.copy(p.o.matrixWorld); g.mesh.setMatrixAt(p.id, p.at); moved = true }
+        if (p.measured !== p.form) { p.measured = p.form; moved = true }
       }
       if (!moved) continue
       g.ball.makeEmpty(); g.shows = false
