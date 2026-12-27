@@ -150,6 +150,8 @@ export const GUNS: Record<string, Gun> = {
       reload: { kind: 'mag', out: 0.2, in: 1.2, end: 1.5, rack: 0.12 }, aim: 0.24, wake: 0.11, raise: 0.42, lower: 0.2, zoom: 1.35, weight: 0.93,
       pattern: [[1, 1]], loop: 0, settle: { hold: 0.05, rate: 7 }, calm: 1, bloom: 0, bloomMax: 0, bloomBack: 0.2,
       push: 10, far: 0.9, through: 0.85, shake: 0.009, punch: 0.028, tilt: 0.009, bite: { punch: 0.012, hold: 0.03, kill: 0.085 }, heat: 0, flight: { speed: 62, drop: 5 },
+      // Behind the sights, before the thin bright bars at the slipway, half of the way up was still enough to be over the limit: 29 % of a window.
+      gentle: { pitch: 0, shake: 0 },
     },
   },
   // Says that somebody is still alive in here. Also a very good way to clear a doorway.
