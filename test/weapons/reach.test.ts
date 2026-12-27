@@ -114,6 +114,15 @@ describe('the arms on the guns', () => {
     })
     expect(high).toBeGreaterThan(-9); expect(high).toBeLessThan(0)
   })
+  it.each([[true, false], [false, false], [true, true]])('lmg, empty %s, fewer flashes %s: no hand opens its lid, so it stays shut for as long as it can be seen', async (empty, calm) => {
+    let was: number | undefined, seen = 0, all = 0; const v = V()
+    await reload('lmg', empty, 0, p => {
+      p.ctx.settings.fewerFlashes = calm; const lid = p.model.parts.get('cover')!.node, x = lid.rotation.x, by = Math.abs(x - (was ?? x)); was = x; all += by; if (by < 0.002) return
+      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let top = -9
+      lid.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); if (at) for (let i = 0; i < at.count; i += 3) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(eye); if (v.z < -0.02) top = Math.max(top, v.y / -v.z) } }); if (top > low) seen += by
+    })
+    expect(all, 'it opens and shuts').toBeGreaterThan(2); expect(seen, 'in sight').toBe(0)
+  })
   it.each(WAYS)('%s, empty %s, level %i: what a hand has goes with it, and nothing jumps', async (id, empty, level) => {
     const held = new Map<string, THREE.Vector3>(), was: Record<string, THREE.Vector3> = {}; let most = 0
     await reload(id, empty, level, (p, time) => {
