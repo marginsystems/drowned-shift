@@ -28,9 +28,10 @@ function set({ gore = true, quality = 'high', seed = 1 } = {}) {
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length
 
 describe('blood', () => {
-  it('is drops of many sizes that fly along the shot, and hardly any mist', () => {
-    const s = set(); s.kill(); const drops = s.air.filter(g => g.stretch > 0)
-    expect(s.mist()).toHaveLength(WAYS.head.mist); for (const g of s.mist()) { expect(g.life).toBeLessThan(0.4); expect(g.grow).toBeLessThan(0.3) }
+  it('is drops of many sizes that fly along the shot, with some back out of the hole, and hardly any mist', () => {
+    const s = set(); s.kill(); const drops = s.air.filter(g => g.stretch > 0), back = s.red().filter(g => g.stretch > 0 && g.v.z > 0).length
+    expect(back, 'on the side that one sees').toBeGreaterThan(8); expect(back).toBeLessThan(s.red().length / 2)
+    expect(s.mist()).toHaveLength(WAYS.head.mist + WAYS.back.mist); for (const g of s.mist()) { expect(g.life).toBeLessThan(0.4); expect(g.grow).toBeLessThan(0.3) }
     expect(Math.max(...drops.map(g => g.size)) / Math.min(...drops.map(g => g.size))).toBeGreaterThan(3); expect(mean(drops.filter(g => g.tile === TILE.blood).map(g => g.v.z))).toBeLessThan(-1.5)
   })
   it('has a limit for each step, however many are hit, and the next step has a new one', () => {
@@ -39,7 +40,7 @@ describe('blood', () => {
     expect(s.mist()).toHaveLength(SPILL.mist); expect(first).toBeLessThanOrEqual(SPILL.drops + SPILL.marks); expect(marks()).toBeLessThanOrEqual(SPILL.marks)
     const hit = set(), body = { part: 'torso' as const, point: v(0, 1.1, -5), dir: v(0, 0, -1), damage: 30, weapon: 'pump' as const, lethal: false }
     for (let id = 0; id < 20; id++) hit.blood.hit({ id, ...body }); expect(hit.air.filter(g => g.stretch > 0).length, 'what comes back counts too').toBe(SPILL.drops)
-    s.ctx.now += STEP; s.kill(); expect(s.mist()).toHaveLength(SPILL.mist + WAYS.head.mist); expect(drops()).toBeGreaterThan(first)
+    s.ctx.now += STEP; s.kill(); expect(s.mist()).toHaveLength(SPILL.mist + WAYS.head.mist + WAYS.back.mist); expect(drops()).toBeGreaterThan(first)
   })
   it('leaves room in the pool: for a blast into eight bodies, and for a gun that hits fourteen times a second', () => {
     const all = set(); for (let id = 0; id < 8; id++) all.kill('head', { id, weapon: 'pump', z: -1.5 }); expect(all.air.length).toBeLessThan(300)
@@ -54,7 +55,7 @@ describe('blood', () => {
       const s = set({ seed }); s.kill('head', { gibbed: false, z: seed % 2 ? -6 : -2 }); const heavy = s.air.filter(g => g.stretch > 0).slice(-WAYS.head.heavy)
       for (const m of s.marks.filter(m => m.wait > 0)) {
         if (m.wall) { wall++; expect(m.at.z).toBeCloseTo(WALL, 5) } else { floor++; expect(m.at.y).toBeCloseTo(0, 5) }
-        // One of the drops is there then. Its way is followed in two straight pieces, so there are some centimetres between them.
+        // One of the drops is there then. Its way is followed in three straight pieces, so there are some centimetres between them.
         const near = Math.min(...heavy.map(g => { const k = g.drag, e = (1 - Math.exp(-k * m.wait)) / k; return v(g.at.x + g.v.x * e, g.at.y + (g.v.y + g.fall / k) * e - (g.fall / k) * m.wait, g.at.z + g.v.z * e).distanceTo(m.at) })); expect(near, `${seed}`).toBeLessThan(0.3)
       }
     }

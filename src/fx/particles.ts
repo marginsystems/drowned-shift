@@ -1,6 +1,7 @@
 // Everything small that flies: sparks, dust, smoke, splinters, drops, flashes, tracers. A particle is written once, when it
 // is born. After that the graphics card works out where it is from the time, so a thousand of them cost nothing here.
 import * as THREE from 'three'
+import type { Glows } from '../contract.ts'
 import { TILES } from './atlas.ts'
 
 const FLOATS = 24
@@ -25,6 +26,8 @@ export interface Grain {
   /** Part of its life in which it appears. */
   soft: number
 }
+/** How much of the light of a coloured lamp dust and smoke throw to the eye. They are lit from all round, so it does not matter where they face. */
+const LAMP = 0.1
 /** The `size` a streak of light has at most, as a part of its distance. `size` is half of what is drawn, so a spark of 0.006 is 12 mm wide, from 1.5 m on. */
 const LINE = '.004'
 export const GRAIN: Readonly<Grain> = { life: 1, size: 0.1, grow: 0.1, r: 1, g: 1, b: 1, a: 1, glow: 0, fall: 9.8, drag: 0.2, tile: 0, spin: 0, stretch: 0, flat: 0, soft: 0.02 }
@@ -35,6 +38,10 @@ export interface Particles {
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, g: Readonly<Grain>, angle: number, floor?: number): void
   /** For the shader: simulation time, and the light that falls on dust. */
   time: { value: number }; light: { value: THREE.Color }
+  /** What flares up, a muzzle and an explosion: where it is and, in w, the colour's strength. Dust and blood in front of it are lit as the wall is. */
+  flares: { value: THREE.Vector4[] }; flareColors: { value: THREE.Color[] }
+  /** From here on the coloured lamps of the world light everything that does not glow itself, and what stands between counts. Once, before the first picture. */
+  lamps(glows: Glows): void
   readonly next: number; readonly room: number
   clear(): void
 }
@@ -48,14 +55,16 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
   for (let i = 0; i < FLOATS / 4; i++) geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
   geometry.instanceCount = room
   const time = { value: 0 }, light = { value: new THREE.Color(0.2, 0.24, 0.28) }
+  const flares = { value: [new THREE.Vector4(), new THREE.Vector4()] }, flareColors = { value: [new THREE.Color(), new THREE.Color()] }
+  const uniforms: Record<string, THREE.IUniform> = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light, flares, flareColors }
   const material = new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light },
+    uniforms,
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     // Colour comes in already multiplied by its cover. So light that adds and dust that covers fit in one draw.
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: `
     attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
-    uniform float time;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
+    uniform float time;uniform vec4 flares[2];uniform vec3 flareColors[2];varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec3 vLamp;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
     void main(){
       float age=time-i0.w,life=i1.w;
       if(life<=0.||age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -84,14 +93,21 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
           if(i5.x==0.)vUp=vec2((p.y+dot(viewMatrix[1].xy,way)-floorY)*2.,smoothstep(.3,.55,size));
         }
       }
-      gl_Position=projectionMatrix*at;vFogDepth=-at.z;
+      gl_Position=projectionMatrix*at;vFogDepth=-at.z;vLamp=vec3(0.);
+      // A cloud is as thick as it is wide. A flat picture of it would stand half in the wall and end there in a straight line, so it counts as nearer by its size.
+      if(i5.x==0.&&i5.y==0.&&i4.z==0.){vec4 near=projectionMatrix*vec4(at.xyz*(1.-min(size*1.1,-at.z*.4)/-at.z),1.);gl_Position.z=near.z/near.w*gl_Position.w;}
+      #ifdef LAMPS
+      if(i5.x==0.)for(int i=0;i<LAMPS;i++){vec3 to,l=gShine(i,p,to);if(max(l.r,max(l.g,l.b))>.01)vLamp+=l*gFree(i,p-gAt[i].xyz);}
+      vLamp*=${LAMP};vLamp*=min(1.,.32/max(max(vLamp.r,max(vLamp.g,vLamp.b))*max(1.,i2.r*.6),1e-4)); // as a whole, or a strong lamp would turn dust white, and dust is paler than smoke
+      #endif
+      for(int i=0;i<2;i++){vec3 d=p-flares[i].xyz;vLamp+=flareColors[i]*min(flares[i].w*${LAMP}/(1.+dot(d,d)),1.2);}
       vUv=c*.5+.5;vTile=vec2(mod(i4.x,${TILES}.),floor(i4.x/${TILES}.));vGlow=i5.x;vColor=i2;
       vOld=smoothstep(.2,1.,t)*.7;
       // In fast, or at once: a flash belongs to the frame of the click, when its age is 0. Out slowly. Close to the eye big ones would fill the picture, so they go.
       vColor.a*=(i5.z>0.?smoothstep(0.,i5.z,t):1.)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
     }`,
     fragmentShader: `
-    uniform sampler2D map;uniform vec3 light;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;varying vec2 vUp;
+    uniform sampler2D map;uniform vec3 light;varying vec3 vLamp;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;varying vec2 vUp;
     uniform vec3 fogColor;varying float vFogDepth;
     #ifdef FOG_EXP2
     uniform float fogDensity;
@@ -102,7 +118,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       vec4 s=texture2D(map,(vTile+clamp(vUv,.012,.988))/${TILES}.);// The thin places go first, so a cloud tears open instead of only getting fainter.
       float a=max(0.,s.a-vOld)/(1.-vOld);a*=a*vColor.a*mix(1.,smoothstep(0.,1.,vUp.x),vUp.y);if(a<.0004)discard;
       // Where a picture has more green than red, it is wet: that much of the light comes back white, whatever colour is under it.
-      vec3 c=(s.r*vColor.rgb+max(0.,s.g-s.r)*3.*(1.-vGlow))*mix(light,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
+      vec3 c=(s.r*vColor.rgb+max(0.,s.g-s.r)*3.*(1.-vGlow))*mix(light+vLamp,mix(vec3(1.),vec3(1.,.4,.16),vOld*1.4*(1.-s.a*.5)),vGlow); // what glows cools down
       #ifdef USE_FOG
       #ifdef FOG_EXP2
       float f=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
@@ -119,7 +135,8 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
   mesh.matrixAutoUpdate = false
   let next = 0
   return {
-    mesh, time, light, room,
+    mesh, time, light, flares, flareColors, room,
+    lamps(glows) { Object.assign(uniforms, glows.uniforms); material.defines = { LAMPS: glows.count }; material.vertexShader = glows.glsl + material.vertexShader; material.needsUpdate = true },
     get next() { return next },
     add(x, y, z, vx, vy, vz, g, angle, floor = -1e3) {
       const o = next * FLOATS

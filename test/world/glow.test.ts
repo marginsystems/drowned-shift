@@ -1,20 +1,24 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import type { Ctx } from '../../src/contract.ts'
-import { GLOW, GLOWS, SIDES } from '../../src/world/glow.ts'
+import { GLOW, GLOWS, SIDES, createGlows } from '../../src/world/glow.ts'
 import { createGlowList } from '../../src/world/glows.ts'
-import { ZONES } from '../../src/world/layout.ts'
+import { SIGNALS, ZONES } from '../../src/world/layout.ts'
+import { createSignals, signalUniforms } from '../../src/world/signals.ts'
+import type { Ctx } from '../../src/contract.ts'
 
-const made = (fewerFlashes = false) => { const ctx = { now: 0, settings: { fewerFlashes } } as unknown as Ctx & { now: number }; return { ctx: ctx as { now: number }, ...createGlowList(ctx, Array.from({ length: 4 }, () => new THREE.Vector3(1, 1, 1))) } }
+const made = (fewerFlashes = false) => {
+  const ctx = { now: 0, settings: { fewerFlashes }, camera: new THREE.PerspectiveCamera() } as unknown as Ctx & { now: number }, shared = signalUniforms(), signals = createSignals(ctx, shared), glows = createGlowList(ctx, Array.from({ length: 4 }, () => new THREE.Vector3(1, 1, 1)), shared)
+  return { ctx: ctx as { now: number }, shared, list: glows.list, frame(tide: number) { signals.frame(ctx.now, tide, 0); glows.frame() } }
+}
 /** How much light a wall one metre from the lamp in the direction (x, z) gets. */
 const reaches = (g: ReturnType<typeof made>['list'][number], x: number, z: number) => { const b = g.beam!, d = new THREE.Vector3(x, -0.42, z).normalize().dot(b.dir); return THREE.MathUtils.smoothstep(d, Math.cos(b.outer), Math.cos(b.inner)) * g.power }
 
 describe('the coloured lamps', () => {
-  it('fit in the shader, each with a name of its own, those that the bake has last', () => {
+  it('fit in the shader, each with a name of its own, and all of them have their light on the building in the bake', () => {
     const { list } = made()
     expect(list.length).toBeLessThanOrEqual(GLOWS); expect(new Set(list.map(g => g.id)).size).toBe(list.length)
-    const first = list.findIndex(g => g.baked); if (first >= 0) expect(list.slice(first).every(g => g.baked)).toBe(true)
+    expect(list.every(g => g.baked)).toBe(true)
     for (const z of ['packing', 'cold', 'boiler', 'slipway']) expect(list.some(g => g.zone === z), z).toBe(true)
   })
   it('never flash: each place gets the light of a lamp once in two seconds at most, and with fewer flashes nothing moves', () => {
@@ -35,7 +39,7 @@ describe('the coloured lamps', () => {
     const { ctx, list, frame } = made(), settings = (ctx as unknown as Ctx).settings, sum = (c: THREE.Color) => c.r + c.g + c.b, full = list.map(g => g.color.clone())
     settings.fewerFlashes = true; frame(1)
     // How much of its light each one had left when it was measured, and how much of that was red. Whoever raises one of these measures again.
-    const measured: Record<string, [light: number, red: number]> = { tide: [0.336, 0.7], amber: [0.398, 0.532], port: [0.102, 0.683], starboard: [0.159, 0.219], 'fire-west': [0.376, 0.591], 'fire-east': [0.376, 0.591] }
+    const measured: Record<string, [light: number, red: number]> = { tide: [0.339, 0.7], 'tide-rest': [0.339, 0.7], amber: [0.408, 0.532], port: [0.102, 0.685], starboard: [0.159, 0.219], 'fire-west': [0.376, 0.591], 'fire-east': [0.376, 0.591] }
     expect(Object.keys(measured).sort()).toEqual(list.map(g => g.id).sort())
     list.forEach((g, i) => { const [light, red] = measured[g.id]!; expect(sum(g.color) / sum(full[i]!), g.id).toBeLessThan(light + 0.002); expect(g.color.r / sum(g.color), g.id).toBeLessThan(red + 0.002) })
     settings.fewerFlashes = false; frame(1); list.forEach((g, i) => expect(g.color.equals(full[i]!), g.id).toBe(true))
@@ -54,7 +58,14 @@ describe('the coloured lamps', () => {
   it('stand in their own room, clear of the walls, so that what the room throws back of them stays in it', () => {
     for (const g of made().list) { const [x0, x1, z0, z1] = ZONES.find(z => z.id === g.zone)!.rects[0]!, { x, z } = g.position; expect(Math.min(x - x0, x1 - x, z - z0, z1 - z), g.id).toBeGreaterThan(0.5) }
   })
-  it('light the building and what moves by the same lines', () => {
-    const shade = readFileSync('src/world/shade.ts', 'utf8'); expect(shade.match(/glowLights\(/g)!.length).toBe(2)
+  it('go with the flame of a lantern that swings, while their squares stay where they were drawn', () => {
+    const { ctx, shared, list, frame } = made(), port = list.find(g => g.id === 'port')!, flame = (shared.wLanternAt!.value as THREE.Vector3[])[0]!; let most = 0
+    for (let i = 0; i < 600; i++) { ctx.now = i / 60; frame(1); expect(port.position.distanceTo(flame)).toBeLessThan(1e-6); most = Math.max(most, port.position.distanceTo(new THREE.Vector3(...SIGNALS.red.at))) }
+    expect(most).toBeGreaterThan(0.05); expect(most).toBeLessThan(0.8)
+    createGlows(list, shared); const from = (shared.gFrom!.value as THREE.Vector3[])[list.indexOf(port)]!, before = from.clone(); ctx.now += 1.3; frame(1); expect(from).toEqual(before)
+  })
+  it('stand where the bake has them, as strong as there, and light only what moves', () => {
+    const { list } = made(); for (const [id, s] of [['tide', SIGNALS.tide], ['port', SIGNALS.red], ['starboard', SIGNALS.green]] as const) { const g = list.find(q => q.id === id)!; expect(g.position.toArray()).toEqual([...s.at]); expect(g.color.r + g.color.g + g.color.b).toBeCloseTo(s.color.reduce((a, b) => a + b, 0) * s.power / (4 * Math.PI), 6) }
+    const shade = readFileSync('src/world/shade.ts', 'utf8'), at = shade.indexOf('+ glowLights'); expect(shade.split('+ glowLights').length).toBe(2); expect(shade.slice(shade.lastIndexOf('\nexport function', at), at)).toContain('lightMaterial')
   })
 })
