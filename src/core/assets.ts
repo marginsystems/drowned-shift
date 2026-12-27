@@ -8,13 +8,18 @@ import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url'
 import type { Assets } from '../contract.ts'
 import { get } from './fetch.ts'
 import { unpack } from './packed.ts'
+import { createPictures } from './pictures.ts'
 
 // Both are filled in by vite.config.ts from what lies in public/ when the game is built.
 declare const __SIZES__: Record<string, number>
 declare const __LOCAL__: string[]
 const sizes: Record<string, number> = __SIZES__, local = new Set(__LOCAL__)
 
-export interface CoreAssets extends Assets { readonly progress: number }
+export interface CoreAssets extends Assets {
+  readonly progress: number
+  /** Sends the pictures of the models again, after the graphics card was lost. */
+  again(): Promise<void>
+}
 
 export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: string) => void): CoreAssets {
   let wanted = 0, here = 0, best = 0
@@ -43,8 +48,8 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   manager.setURLModifier(url => url.endsWith('basis_transcoder.js') ? basisJs : url.endsWith('basis_transcoder.wasm') ? basisWasm : url)
   let ktx2: KTX2Loader | null = null
   const basis = () => (ktx2 ??= new KTX2Loader(manager).setTranscoderPath('./').detectSupport(renderer))
-  const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder)
-  const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), pictures = createPictures(renderer)
+  const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).register(p => pictures.plugin(p))
 
   async function picture(data: ArrayBuffer): Promise<THREE.Texture> {
     const url = URL.createObjectURL(new Blob([data])), image = new Image()
@@ -57,11 +62,12 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
 
   return {
     get progress() { return best },
+    again: () => pictures.again(),
     gltf: path => once('gltf:' + path, async () => {
       const data = await bytes(path)
       if (path.endsWith('.ktx2.glb') || holds(data, 'KHR_texture_basisu')) models.setKTX2Loader(basis())
       const { scene, animations } = await models.parseAsync(data, './' + path.slice(0, path.lastIndexOf('/') + 1))
-      release(path)
+      release(path); pictures.watch(scene)
       return { scene, animations }
     }),
     texture: (path, { srgb = false, repeat = false } = {}) => once(`texture:${srgb}:${repeat}:${path}`, async () => {
