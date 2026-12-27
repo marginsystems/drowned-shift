@@ -146,6 +146,11 @@ export function action(d: Dsp, id: string, i = 0): Wave {
   }
   return d.seal(x, .0004, .02)
 }
+/** The last round is out: back it goes, and there it is caught and stays. One hit, and the empty gun that rings after it. */
+export function lock(d: Dsp, id: string, i = 0): Wave {
+  const x = d.buf(.34), { steel } = GUNS[id], t = d.about(id === 'sidearm' ? .05 : .062, .06), real = lay(d, x, id, 'back', i, t, 1, { lead: .014, rest: .16, weight: .8 })
+  d.add(x, d.peak(knock(d, steel)), real ? .3 : 1, t); d.add(x, d.peak(d.modes(.24, steel.map(([f, g, s]) => [f * .82, g, s * 3.2] as Mode), .02)), .22, t + .002); return d.seal(x, .0004, .04)
+}
 /** The guns that can jam: those that feed themselves. */
 export const JAMS = ['sidearm', 'carbine', 'smg', 'lmg'] as const
 /** Seconds from the hand at the bolt until it is right back, as weapons moves it, and how much sooner that is with Quick Hands. The takes are made for quick hands. */

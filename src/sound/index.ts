@@ -98,12 +98,18 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     // the room, is only heard in full with the first shot and once the trigger is let go (see frame): the drowned are heard in the gaps.
     if (owedBy !== id) settle(m); burst = auto && owedBy === id && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
     // And no two are alike: each one leans a little to the crack or to the body.
-    const tilt = rand() * 2 - 1, up = rings = levelOf(e.weapon), deep = 1 - LOWER * up; m.play(`crack.${id}`, null, 1.2 * tilt - 1.8 * lean - .8 * up, 1 - LOWER * .4 * up); m.play(`body.${id}`, null, -.05 * up - 1.5 * lean - tilt, deep); m.play(`thump.${id}`, null, .35 * up + (burst % 3 === 1 ? -3 : 0) - 6 * lean, deep); bolt = BY_HAND[id] ? null : m.play(`action.${id}`, null, burst ? -8 : 0); caught = racked = false
+    const tilt = rand() * 2 - 1, up = rings = levelOf(e.weapon), deep = 1 - LOWER * up
+    // The last quarter of a magazine: less behind each shot, and more of the box and the spring. After the last one the slide or bolt is caught, if it is one that stays open.
+    const thin = runsOut(), last = rounds() === 0 && !!CUES[`lock.${id}`]; m.play(`crack.${id}`, null, 1.2 * tilt - 1.8 * lean - .8 * up, 1 - LOWER * .4 * up); m.play(`body.${id}`, null, -.05 * up - 1.5 * lean - tilt - 1.5 * thin, deep * (1 + .03 * thin)); m.play(`thump.${id}`, null, .35 * up + (burst % 3 === 1 ? -3 : 0) - 6 * lean - 2.5 * thin, deep)
+    bolt = last ? m.play(`lock.${id}`) : BY_HAND[id] ? null : m.play(`action.${id}`, null, (burst ? -8 : 0) + 2.5 * thin); caught = racked = false
     tail(m, id, burst ? 11 : 0); if (up && !auto) m.play('ring', null, 1.5 * up, 1, .07)
     if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') cases.fly(id, e.eject ?? e.muzzle, e.dir)
     // The place and the music make room for a shot. The drowned do not: you have to hear them through it.
     const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25)
   })
+  /** Rounds that are left in the gun in hand, and how far it is through its last quarter, 0 .. 1. With less than six there is no such thing. */
+  function rounds() { return ctx.weapons.slots?.[ctx.weapons.active]?.mag ?? -1 }
+  function runsOut() { const n = rounds(), full = ctx.weapons.stats?.[ctx.weapons.slots?.[ctx.weapons.active]?.id ?? 'sidearm']?.mag ?? 0; return n < 0 || full < 6 ? 0 : Math.max(0, 1 - n / (full * .25)) }
   // The hand on the pump or the lever, and the case that it throws out.
   on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`); if (e.eject) cases.fly(id, e.eject, ctx.player.look?.(ahead) ?? ahead.set(0, 0, -1)) })
   /** The bolt that the last shot set going; it got caught; and a hand has torn it back. */

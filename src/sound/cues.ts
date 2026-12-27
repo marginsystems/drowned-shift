@@ -51,6 +51,7 @@ for (const id of guns.GUN_IDS) {
   cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
   cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
+for (const id of ['sidearm', 'carbine']) cue(`lock.${id}`, 'gun', -20.5, (d, i) => guns.lock(d, id, i), { n: 3, max: 2, bend: .04, vary: 1, room: .25 })
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
 cue('flesh', 'mark', -19, d => hits.flesh(d), { n: 6, max: 4, gap: .012, bend: .1, room: .12, near: 6 })
 cue('head', 'mark', -16, d => hits.head(d), { n: 5, max: 3, gap: .012, bend: .05, room: .15, near: 8 })
