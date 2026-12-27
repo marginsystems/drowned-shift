@@ -633,7 +633,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
 
   // ---------------------------------------------------------- being hit
-  const hits: ZombieHit[] = Array.from({ length: 256 }, () => ({ id: 0, part: 'torso' as HitPart, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 })); let hi = 0
+  // A shell asks ten times in one step, and still holds what the first pellet found when the last one has flown: more than all that can be up, ten times over.
+  const hits: ZombieHit[] = Array.from({ length: 512 }, () => ({ id: 0, part: 'torso' as HitPart, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 })); let hi = 0
   const found: { distance: number; bone: number } = { distance: 0, bone: 0 }
   function ray(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     const out: ZombieHit[] = []
