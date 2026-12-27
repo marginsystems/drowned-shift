@@ -98,7 +98,7 @@ One strong colour in every room, against a cold night. The surfaces stay muted, 
 - They are live and not in the bake ([src/world/glow.ts](../src/world/glow.ts)). What stands between a lamp and a point keeps its light away, and that is worked out once from the building, and again when a door has opened. The drowned and the gun throw no shadow in this light. A lamp that the bake has too says so, and then lights only the air and what moves.
 - The damp air takes their colour ([src/fx/haze.ts](../src/fx/haze.ts)): one sees the beam, and still the room behind it.
 - They are light and nothing else. No rule reads them.
-- With fewer flashes on they stand still.
+- With fewer flashes on they stand still, and are weaker and paler (`CALM` in the list): a gun that jumps in a strong red light is a red flash with every shot.
 
 ## Where things meet
 

@@ -30,6 +30,16 @@ describe('the coloured lamps', () => {
       expect(Math.max(0, ...rises.values())).toBeLessThanOrEqual(calm ? 0 : 5)
     }
   })
+  it('are as weak with fewer flashes as they were when that was measured, less red, and themselves again without', () => {
+    // tools/flashes.mjs --fewer: at full strength the shutter had 58 % of a view with more than three red flashes in a second, and the quay 46 % with bright ones. 25 % is the limit.
+    const { ctx, list, frame } = made(), settings = (ctx as unknown as Ctx).settings, sum = (c: THREE.Color) => c.r + c.g + c.b, full = list.map(g => g.color.clone())
+    settings.fewerFlashes = true; frame(1)
+    // How much of its light each one had left when it was measured, and how much of that was red. Whoever raises one of these measures again.
+    const measured: Record<string, [light: number, red: number]> = { tide: [0.336, 0.7], amber: [0.398, 0.532], port: [0.102, 0.683], starboard: [0.159, 0.219], 'fire-west': [0.376, 0.591], 'fire-east': [0.376, 0.591] }
+    expect(Object.keys(measured).sort()).toEqual(list.map(g => g.id).sort())
+    list.forEach((g, i) => { const [light, red] = measured[g.id]!; expect(sum(g.color) / sum(full[i]!), g.id).toBeLessThan(light + 0.002); expect(g.color.r / sum(g.color), g.id).toBeLessThan(red + 0.002) })
+    settings.fewerFlashes = false; frame(1); list.forEach((g, i) => expect(g.color.equals(full[i]!), g.id).toBe(true))
+  })
   it('find in the sheet what the camera drew there', () => {
     // The lines of the shader that choose a square and a place in it, as they stand there.
     const lines = GLOW.match(/if \(a\.x >= a\.y[\s\S]*?5\.0; }/)![0], pick = new Function('v', `let uv,side;const vec2=(x,y)=>({x,y,d(k){return{x:x/k,y:y/k}}}),a={x:Math.abs(v.x),y:Math.abs(v.y),z:Math.abs(v.z)},s={x:v.x<0?-1:1,y:v.y<0?-1:1,z:v.z<0?-1:1};${lines.replace(/(vec2\([^;]*\)) \/ (a\.[xyz]);/g, '$1.d($2);')}return{uv,side}`) as (v: THREE.Vector3) => { uv: { x: number; y: number }; side: number }
