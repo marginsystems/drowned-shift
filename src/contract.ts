@@ -215,14 +215,17 @@ export interface World extends Part {
   crates: Spot[]
   zones: { id: ZoneId; label: string }[]
   zoneAt(p: THREE.Vector3): ZoneId | null
-  /** Static level and closed doors. A door with a leaf (see leaf) is the leaf alone, open or not, and never the closed door as well. Boards and zombies are not in it. */
+  /** Static level and closed doors. Boards and zombies are not in it. Once the world has leaf, which it has not yet, a door with a leaf is the leaf alone, open or
+   *  not, and never the closed door as well. */
   ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
   /** Moves an upright capsule (feet at p) and slides it along what it meets. Writes p, returns what is under the feet. */
   move(p: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { ground: Surface | null; hitWall: boolean; hitHead: boolean }
   /** Points on the floor from a to b, through open doors only. Empty when there is no way. Cheap enough for 24 zombies at 4 Hz. */
   path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[]
   setDoor(id: DoorId, open: boolean): void
-  /** Handed in once by stations, for a door that moves slowly enough to matter. From then on ray asks the leaf instead of the closed door, open or not, so
+  /** Not in the world yet, see issue 589, and optional for that reason: call it as leaf?.(). While it is missing, ray knows a door only as closed, which stops
+   *  every shot, or as open after setDoor, which stops none, whatever stations shows there. What it will do:
+   *  Handed in once by stations, for a door that moves slowly enough to matter. From then on ray asks the leaf instead of the closed door, open or not, so
    *  that a shot passes below it and stops at what still hangs there. move keeps everybody out as long as the door is closed, as it always does, and once
    *  it is open only out of what is higher than leaf.free. path knows nothing of it. */
   leaf?(id: DoorId, leaf: DoorLeaf): void
