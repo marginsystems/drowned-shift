@@ -162,4 +162,8 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
       foot: { pose: 'mag_push', at: [0, -0.106, -0.115], on: 'mag', fit: false },
     },
   },
+  lmg: {
+    right: { gun: { pose: 'rifle', at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1], trigger: [0, -0.019, -0.0465] } },
+    left: { gun: { pose: 'foreend', at: [-0.012, -0.02, -0.335], turn: [0, -20, 15] } },
+  },
 }

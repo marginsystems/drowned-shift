@@ -177,6 +177,6 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
 }
 /** A gun without a reload of its own for the arms: what its parts do is as it always was, but down out of the picture. */
 const below = (id: string) => (n: Now, f: Frame) => { MOVES[id]!(n, f); if (n.stage !== 'none' && !n.calm) low(n, f) }
-for (const id of ['harpoon', 'flare']) DRILLS[id] = below(id)
+for (const id of ['harpoon', 'flare', 'lmg']) DRILLS[id] = below(id)
 /** What can be heard in between, as CUES in moves.ts. */
-export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }] }
+export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
