@@ -2,23 +2,44 @@
 // halfway up the title in the menu, runs out when the shift starts and closes over everything at the end.
 import type { Ctx, Screen, Ui } from '../contract.ts'
 import { createCard } from './card.ts'
-import { el, svg, writer } from './dom.ts'
-import type { Model } from './model.ts'
+import { el, svg, toggler, writer } from './dom.ts'
+import { ICONS } from './icons.ts'
+import { COMBO, type Model } from './model.ts'
 import { createSettings } from './settings.ts'
-import { TINS, TIN_ORDER, length, money } from './words.ts'
+import { TINS, TIN_ORDER, length, money, tell, lastTime } from './words.ts'
 
-type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'none'
+type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'credits' | 'none'
 
-const CONTROLS: [string, string, string][] = [
-  ['Walk', 'W A S D', 'Left stick'], ['Look', 'Mouse', 'Right stick'], ['Shoot', 'Left button', 'Right trigger'], ['Aim', 'Right button', 'Left trigger'],
-  ['Reload', 'R', 'X, tap'], ['Use, hold to nail boards', 'E', 'X, hold'], ['Swap weapon', 'Q', 'Y'], ['Hit with the gun', 'V', 'Right stick, press'],
-  ['Run', 'Shift', 'Left stick, press'], ['Jump', 'Space', 'A'], ['Crouch', 'C', 'B'], ['Pause', 'Escape', 'Start'], ['Sound', 'M', ''],
+/** What it does, with keys and mouse, on a pad, on glass. */
+const CONTROLS: [string, string, string, string][] = [
+  ['Walk', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'], ['Look', 'Mouse', 'Right stick', 'Right thumb, anywhere on the right'], ['Shoot', 'Left button', 'Right trigger', 'The big button. Drag on it to aim'], ['Aim', 'Right button', 'Left trigger', 'The sight'],
+  ['Reload', 'R', 'X', 'The magazine'], ['Use, hold to nail planks', 'E or F', 'LB', 'The hand'], ['Change weapon', 'Q, 1, 2, wheel', 'Y', 'The arrows'], ['Gutting knife', 'V, middle button', 'RB', 'The knife'],
+  ['Run', 'Shift', 'Left stick, press', 'Push the stick past its edge'], ['Jump', 'Space', 'A', ''], ['Crouch', 'C', 'B', ''], ['Pause', 'Escape', 'Start', 'Top right'], ['Sound', 'M', '', 'Top right, in the menus'],
+]
+
+/** Who made what is not ours. ASSETS.md has every file. The first motion row has to be here: its licence asks for the names. */
+const CREDITS: [string, string][] = [
+  ['The game', 'Margin Systems. Built with AI agents. Open source under the MIT licence: github.com/marginsystems/drowned-shift'],
+  ['Walks and runs of the drowned', '100STYLE by Ian Mason, Sebastian Starke and Taku Komura, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Cut to loops and fitted to our skeleton'],
+  ['Falls, blows and climbs', 'Mesh2Motion and Quaternius, CC0'],
+  ['Arms and hands of the player', 'First-Person Arm & Hand - Fingerless Gloves by Exactly, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). New skeleton, skin, gloves and sleeves'],
+  ['Bodies and clothes', 'The MakeHuman community, CC0'],
+  ['The Tallyman', 'Based on “Service Pistol” by Mateusz Sadek, Poly Haven, CC0. New finish, emblem and lettering by us'],
+  ['The Netmender', 'Based on “Sten Submachine Gun - War Quotes” by Moreno Huisman (sketchfab.com/3d-models/sten-submachine-gun-war-quotes-442dc7055e8640a28680da90f1298f9b), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Longshoreman', 'Based on “Henry Lever-Action Rifle” by Zverev Kirill (sketchfab.com/3d-models/henry-lever-action-rifle-98000c9642354a65b3203f76403128db), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Gaffer', 'Based on “Harpoon rifle” by Horizzon (sketchfab.com/3d-models/harpoon-rifle-5456adeff51947d5bf66a4563bb3821f), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Distress Call', 'Based on “Walther Model SLD” by linx_567 (sketchfab.com/3d-models/walther-model-sld-eb4d8175da6e4e3792936724a6b52ea8), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Gullscare', 'Based on “Ithaca Model 37 Riot Shotgun” by 8sianDude (sketchfab.com/3d-models/ithaca-model-37-riot-shotgun-8caca0af16a74184bb63758f7b58c22a), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Breakwater', 'Based on “US M1_carbine” by kolstow (sketchfab.com/3d-models/us-m1-carbine-40a95e0d521342589a6127f135ae3c65), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Foghorn', 'Based on “Bren Mk1 LMG” by maximiliaanmaene (sketchfab.com/3d-models/bren-mk1-lmg-df74f7e3720d469e8bf425407e7ddc34), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
+  ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
 
 /** A frame may be refused the pads, and then asking throws. */
 function pads() { try { return navigator.getGamepads?.() ?? [] } catch { return [] } }
 
-export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
+export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAgain: () => void) {
   const titleA = [el('span'), el('span')], titleB = [el('span'), el('span')]
   const dry = el('h1', 'title', titleA[0], titleB[0]), wet = el('div', 'title', titleA[1], titleB[1]); wet.setAttribute('aria-hidden', 'true')
   const title = (a: string, b: string) => { for (const t of titleA) t.textContent = a; for (const t of titleB) t.textContent = b }
@@ -27,52 +48,84 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
 
   const button = (text: string, run: () => void, cls = 'plain') => { const b = el('button', cls, el('span', '', text)); b.type = 'button'; b.addEventListener('click', run); return b }
   const root = el('div', 'menus')
+  const fresh = new Set<string>() // the keys that went down since this page opened
   let screen: Screen = 'loading', page: Page = 'loading', back: Page = 'menu', before = 0, told = -1
 
   // Loading
   const percent = el('b', '', '0%'), what = el('span', '', 'Coming in on the ferry'), loading = el('section', 'page loading', el('div', 'tidemark', percent, what))
   loading.setAttribute('role', 'progressbar'); loading.setAttribute('aria-label', 'Loading'); loading.setAttribute('aria-valuemin', '0'); loading.setAttribute('aria-valuemax', '100')
-  const setPercent = writer(percent), setWhat = writer(what); let done = 0
+  const setPercent = writer(percent), setWhat = writer(what), warms = toggler(loading, 'warming'); let done = 0
 
   // Menu
-  const record = el('p', 'record')
-  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls'))), record)
+  const record = el('p', 'record'), maker = el('a', 'maker', 'Built by ', el('b', '', 'Mergestorm'))
+  maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by'; maker.target = '_blank'; maker.rel = 'noopener'
+  // The arcade's frame may open no tab. The page around it may, and OWA.open says true when it has passed the address on. Without it, or after a no, the link opens itself.
+  // The link lets go of the focus, so that whoever comes back stands on the main button again.
+  const away = (a: HTMLAnchorElement) => a.addEventListener('click', e => { a.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(a.href)) e.preventDefault() })
+  away(maker)
+  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')), maker), record)
 
   // Pause
   const owned = el('ul', 'owned')
   const pause = el('section', 'page pause', el('div', 'acts', button('Back to work', () => ui.on.resume(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Start over', () => ui.on.restart()), button('Main menu', () => ui.on.quit())), owned)
 
   // The end
-  const card = createCard(12), said = el('p', 'said'), sums = el('dl', 'sums')
-  const over = el('section', 'page over', el('div', 'tally', said, sums, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
+  const card = createCard(12), said = el('p', 'said'), how = el('p', 'how'), mark = el('p', 'mark-to-beat'), hint = el('p', 'hint'), sums = el('dl', 'sums')
+  const over = el('section', 'page over', el('div', 'tally', said, how, mark, sums, hint, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
 
-  const settings = createSettings(ctx)
+  const settings = createSettings(ctx, () => quiet())
   const settingsPage = el('section', 'page sub', el('h2', '', 'Settings'), el('div', 'scroll', settings.root), el('div', 'acts', button('Back', () => open(back))))
-  const table = el('table', '', el('thead', '', el('tr', '', el('th', '', ''), el('th', '', 'Keyboard and mouse'), el('th', '', 'Gamepad'))), el('tbody', '', ...CONTROLS.map(([a, b, c]) => el('tr', '', el('th', '', a), el('td', '', b), el('td', '', c)))))
-  const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts', button('Back', () => open(back))))
+  const table = el('table', '', el('thead', '', el('tr', '', el('th', '', ''), el('th', 'desk-keys', 'Keyboard and mouse'), el('th', 'pad-keys', 'Gamepad'))), el('tbody', '', ...CONTROLS.map(([a, b, c, d]) => el('tr', d ? '' : 'desk-keys', el('th', '', a), el('td', 'desk-keys', b), el('td', 'pad-keys', c), el('td', 'glass', d)))))
+  const again = button('Show the first-run help again', () => { teachAgain(); again.firstElementChild!.textContent = 'The help starts over with your next step' })
+  const controlsPage = el('section', 'page sub', el('h2', '', 'Controls'), el('div', 'scroll', table), el('div', 'acts wide', button('Back', () => open(back)), again))
 
-  const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage }
-  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages))
+  // An address in a credit can be followed to the model it is about.
+  const linked = (text: string) => text.split(/(sketchfab\.com\/[\w./-]+)/).map((s, i) => { if (i % 2 === 0) return s; const a = el('a', '', s); a.href = 'https://' + s; a.target = '_blank'; a.rel = 'noopener'; away(a); return a })
+  const credits = el('dl', 'credits', ...CREDITS.flatMap(([what, who]) => [el('dt', '', what), el('dd', '', ...linked(who))]))
+  const creditsPage = el('section', 'page sub', el('h2', '', 'Credits'), el('div', 'scroll', credits), el('div', 'acts', button('Back', () => open(back))))
+
+  const pages: Record<Exclude<Page, 'none'>, HTMLElement> = { loading, menu, pause, over, settings: settingsPage, controls: controlsPage, credits: creditsPage }
+  // The top left corner belongs to the arcade.
+  const sound = el('button', 'sound', svg(ICONS.sound)); sound.type = 'button'
+  const quiet = () => { sound.setAttribute('aria-pressed', String(!ctx.settings.muted)); sound.setAttribute('aria-label', ctx.settings.muted ? 'Turn sound on' : 'Turn sound off') }
+  const mute = () => { ctx.settings.muted = !ctx.settings.muted; ctx.settings.save(); quiet(); settings.read() }
+  sound.addEventListener('click', mute)
+  const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
+  // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
+  // already. It is not a part of the loading page, whose content a screen reader leaves out.
+  const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', el('span', 'which', 'Gunfire, lightning and failing lamps flash in this game. '), 'This can set off seizures in people with photosensitive epilepsy. Normal shooting can flash more than is recommended for them; “Fewer flashes” cuts that down, but is no guarantee. If you feel unwell, stop playing.'))
+  // The switch of the settings again, where those it is for read about the flashes. Only in the menu, and where there is room.
+  const less = button('', () => { ctx.settings.fewerFlashes = !ctx.settings.fewerFlashes; ctx.settings.save(); dim() }), dim = () => { less.firstElementChild!.textContent = 'Fewer flashes: ' + (ctx.settings.fewerFlashes ? 'on' : 'off') }
+  flashes.append(less)
+  // Tab goes by this order: from the menu to the switch.
+  root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), flashes, sound, turn)
+
+  // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
+  const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
+  for (const l of lists) { l.addEventListener('scroll', fade, { passive: true }); sized.observe(l); sized.observe(l.firstElementChild!) }
 
   function open(next: Page) {
     const from = page
-    page = next; root.dataset.page = next
+    page = next; root.dataset.from = from; root.dataset.page = next; fresh.clear(); root.dataset.device = ctx.input.device; quiet(); dim(); less.inert = next !== 'menu'
     for (const [name, node] of Object.entries(pages)) { const on = name === next; node.classList.toggle('on', on); node.inert = !on }
     if (next === 'none') { (document.activeElement as HTMLElement | null)?.blur?.(); return }
     if (next === 'settings') settings.read()
     // Coming back, the button that led away has the focus again.
-    const node = pages[next], again = (from === 'settings' || from === 'controls') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
+    const node = pages[next], again = (from === 'settings' || from === 'controls' || from === 'credits') && [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
-  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input')].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
-  const first = (node: HTMLElement) => stops(node)[0]
+  const stops = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('button,input,.credits a'), ...(node === menu && less.checkVisibility() ? [less] : [])].filter(n => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked))
+  const first = (node: HTMLElement) => stops(node).find(n => n.localName !== 'a')
 
-  const tides = (n: number) => n === 1 ? '1 tide' : n + ' tides'
-  function tell() {
-    const r = model.result(), held = Math.max(0, r.tide - 1)
+  function tellEnd() {
+    const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
     told = model.version
-    said.textContent = !held ? 'The first tide took you.' : `You held ${tides(held)}. Tide ${r.tide} took you.` + (before && r.tide > before ? ' Your longest shift yet.' : '')
-    sums.replaceChildren(...([['On shift', length(r.seconds)], ['Put down', money(r.kills)], ['In the head', money(r.headshots)], ['Scrip', money(r.scrip)]] as const).flatMap(([a, b]) => [el('dt', '', a), el('dd', '', b)]))
+    said.textContent = t.said; how.textContent = t.how; mark.textContent = t.mark; hint.textContent = t.next
+    // A number that beats the last run says what it was then.
+    const rows: [string, string, string][] = [['On shift', length(r.seconds), lastTime(r.seconds, r.past?.seconds, length)], ['Scrip', money(r.scrip), lastTime(r.scrip, r.past?.scrip)], ['Put down', money(r.kills), lastTime(r.kills, r.past?.kills)], ['In the head', money(r.headshots), lastTime(r.headshots, r.past?.headshots)]]
+    if (r.combo >= COMBO.from) rows.push(['Best combo', money(r.combo), lastTime(r.combo, r.past?.combo)])
+    if (r.streak > 1) rows.push(['Longest streak', money(r.streak), lastTime(r.streak, r.past?.streak)])
+    sums.replaceChildren(...rows.map(([what, now, then], i) => { const n = el('div', '', el('dt', '', what), el('dd', '', now), ...(then ? [el('dd', 'then', then)] : [])); n.style.setProperty('--i', String(i)); return n }))
     card.draw(model.rows, true)
   }
 
@@ -86,20 +139,23 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
       title('Paused', '')
       owned.replaceChildren(...TIN_ORDER.filter(id => ctx.rules.perks.has(id)).map(id => el('li', '', el('b', '', TINS[id].name), el('span', '', TINS[id].does))))
     }
-    if (next === 'over') { title('Drowned', ''); tell() }
+    if (next === 'over') { title('Drowned', ''); tellEnd() }
     back = next === 'pause' ? 'pause' : 'menu'
     open(next === 'play' ? 'none' : next)
   }
 
   // The arcade's frame may only take the focus once somebody has clicked into it. Until then nothing asks for it.
   function aim(to: HTMLElement | null | undefined) { if (document.hasFocus()) to?.focus({ preventScroll: true }) }
-  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement)) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
+  addEventListener('focus', () => { const node = page === 'none' ? null : pages[page]; if (node && !node.contains(document.activeElement) && document.activeElement !== less) aim(node.querySelector<HTMLElement>('.main') || first(node)) })
 
   // Keys and pad walk through the page the same way.
   function step(by: number) {
     const node = page === 'none' ? null : pages[page]; if (!node) return
     const all = stops(node), at = all.indexOf(document.activeElement as HTMLElement)
-    all[at < 0 ? 0 : (at + by + all.length) % all.length]?.focus()
+    const to = all[at < 0 ? 0 : (at + by + all.length) % all.length]; aim(to)
+    // In a list that is longer than its window, the window comes along.
+    const list = to?.closest('.scroll'); if (!list) return
+    const a = to!.getBoundingClientRect(), b = list.getBoundingClientRect(); list.scrollTop += a.top < b.top ? a.top - b.top - 8 : a.bottom > b.bottom ? a.bottom - b.bottom + 8 : 0
   }
   function change(by: number) {
     const at = document.activeElement
@@ -108,21 +164,30 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
     else if (at.type === 'checkbox') at.click()
     else { const all = [...at.closest('.choice')!.querySelectorAll('input')], to = all[Math.min(all.length - 1, Math.max(0, all.indexOf(at) + by))]; if (to !== at) { to.focus(); to.click() } }
   }
-  function leave() { if (page === 'settings' || page === 'controls') open(back) }
-  function press() { const at = document.activeElement; if (at instanceof HTMLElement && root.contains(at)) at.click() }
+  const isSub = () => page === 'settings' || page === 'controls' || page === 'credits'
+  function leave() { if (isSub()) open(back) }
+  // Before the first click into the arcade's frame nothing has the focus. The pad then means the main button.
+  function press() { const at = document.activeElement; if (at instanceof HTMLElement && root.contains(at)) at.click(); else if (page !== 'none') pages[page].querySelector<HTMLElement>('.main')?.click() }
   const byKeys = (on: boolean) => { document.documentElement.classList.toggle('keys', on) }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.code === 'KeyM' && !e.repeat) { const s = ctx.settings; s.muted = !s.muted; s.save(); settings.read(); return }
+    // Whoever dies while they walk or jump still holds the key when the end comes, and the browser repeats it. It was not pressed
+    // on this page, so it does nothing here, or the next run would begin before anybody has seen how this one ended.
+    if (!e.repeat) fresh.add(e.code)
+    else if (page !== 'none' && !fresh.has(e.code)) { e.preventDefault(); return }
+    if (e.code === 'KeyM' && !e.repeat) { mute(); return }
     if (page === 'none' || page === 'loading') return
     if (e.code === 'Tab') { byKeys(true); return }
-    const sub = page === 'settings' || page === 'controls'
+    const sub = isSub()
     const act = ({ ArrowUp: () => step(-1), ArrowDown: () => step(1), ArrowLeft: () => change(-1), ArrowRight: () => change(1), KeyW: () => step(-1), KeyS: () => step(1), Escape: leave } as Record<string, () => void>)[e.code]
     // On a page inside the pause, Escape goes back to the pause. Core would take it for the end of the pause.
     if (act) { byKeys(true); act(); e.preventDefault(); if (e.code !== 'Escape' || sub) e.stopPropagation() }
     else if (e.code === 'Enter' && document.activeElement instanceof HTMLInputElement && !e.repeat) { byKeys(true); press(); e.preventDefault() }
   }, { capture: true })
-  addEventListener('pointerdown', () => byKeys(false))
+  // The finger that opened a page lifts over it, and the browser calls that a click on whatever has come to lie there. It is not one.
+  let pressedOn: Page = page
+  addEventListener('pointerdown', () => { byKeys(false); pressedOn = page }, { capture: true })
+  root.addEventListener('click', e => { if (e.detail && pressedOn !== page) { e.stopPropagation(); e.preventDefault() } }, { capture: true })
   addEventListener('pointermove', e => { if (e.movementX || e.movementY) byKeys(false) }, { passive: true })
 
   // Core hears Start and Escape in every screen. The rest of the pad is asked here, once per frame, only in the menus. A button that was already down when the page opened does not count.
@@ -151,9 +216,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>) {
     root, show,
     progress(part: number, label: string) {
       done = Math.max(done, Math.min(1, Number.isFinite(part) ? part : 0))
-      const p = Math.round(done * 100)
-      root.style.setProperty('--done', done.toFixed(3)); setPercent(p + '%'); if (label) setWhat(label); loading.setAttribute('aria-valuenow', String(p))
+      const p = Math.floor(done * 100 + 1e-6)
+      root.style.setProperty('--done', done.toFixed(3)); setPercent(p + '%'); loading.setAttribute('aria-valuenow', String(p))
+      // All is here, and the shaders are built. Nobody knows how far that is, so there is no number. A word about a failure comes first.
+      const warming = done === 1 && !('failed' in document.body.dataset); warms(warming); if (warming) setWhat('Warming up the lamps'); else if (label) setWhat(label)
     },
-    frame(dt: number) { pad(dt); if (screen === 'over' && told !== model.version) tell() },
+    frame(dt: number) { pad(dt); if (screen === 'over' && told !== model.version) tellEnd() },
   }
 }

@@ -1,0 +1,52 @@
+# What a gun file looks like
+
+One page for whoever makes or changes a gun. The code is in `src/weapons/`, the files are `public/weapons/<id>.glb`, and the tools that make them from a downloaded model are in [tools/weapons/models/](../tools/weapons/models/README.md). A new file must be able to take the place of the old one without a change in the code.
+
+## Space
+
+Metres, real size. The muzzle points along −z, up is y, right is x. The origin is in the grip, where the middle of the right palm lies. The finger is on the trigger at about (0, −0.019, −0.052). The hands are baked for that and don't move: if a finger doesn't lie on the gun, move, scale or bend the gun.
+
+## Nodes
+
+`gun` is the root. Below it lies one mesh for each part that moves, with its origin where the part turns or rests, and empty nodes for the marks. All meshes share one material. Names are lower case and exact; [`PARTS` in rig.ts](../src/weapons/rig.ts) lists them all.
+
+| File | Gun | Parts besides `body`, and what the code does with them | Rests at | `sight` y, z | `muzzle` y, z | `eject` | Left palm |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sidearm` | Tallyman | `bolt`: the slide, back 0.034. `mag`: out by the foot of the grip | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0457, 0.0195 | 0.026, −0.1715 | 0.006, 0.034, −0.022 | around the right hand |
+| `pump` | Gullscare | `pump`: back 0.088. `shell`: goes into the belly in the reload, hidden else | pump 0, 0, −0.37; shell −0.03, −0.12, −0.08 | 0.0525, −0.160 | 0.0338, −0.650 | 0.012, −0.006, −0.105 | under the pump, y −0.0225, z −0.375, half as wide as 0.0215 |
+| `carbine` | Breakwater | `bolt`: back 0.062, its handle on the right at 0.029, 0.033, −0.066. `mag`: hooked in at the front | bolt 0.02, 0.03, −0.07; mag 0, −0.05, −0.115 | 0.057, −0.020 | 0.026, −0.630 | 0.018, 0.034, −0.080 | y −0.017, z −0.330, half 0.0188 |
+| `smg` | Netmender | `bolt`: back 0.060, handle at 0.030, 0.031, −0.080. `mag`: hangs below | bolt 0.02, 0.03, −0.08; mag 0, −0.1, −0.135 | 0.0595, 0.020 | 0.022, −0.400 | 0.022, 0.034, −0.120 | y 0.0035, z −0.270, half 0.0172 |
+| `lever` | Longshoreman | `lever`: turns 0.95 rad down around x. `hammer`: turns −0.7. `shell`: into the gate on the right side. `bolt`: back 0.05 when the lever is open, once moves.ts moves it | lever 0, −0.022, −0.075; hammer 0, 0.008, −0.022; shell −0.03, −0.12, −0.06; bolt 0, 0.0365, −0.09 | 0.0613, −0.185 | 0.0365, −0.757 | 0.018, 0.0357, −0.119 | y −0.0165, z −0.300, half 0.019 |
+| `lmg` | Foghorn | `bolt`: back 0.075, handle at 0.048, 0.030, −0.080. `mag`: the box, taken from below left. `cover`: the lid, turns 1.15 up around its rear edge | bolt 0.03, 0.03, −0.08; mag −0.05, −0.045, −0.12; cover 0, 0.05, −0.02 | 0.0765, 0.020 | 0.020, −0.735 | 0.028, 0.008, −0.120 | y −0.032, z −0.335, half 0.025 |
+| `harpoon` | Gaffer | `round`: the spear, comes in over the muzzle. `bolt`: 0.03 back while loaded | round 0, 0.028, −0.36; bolt 0.028, 0.03, −0.03 | 0.0695, 0 | 0.028, −0.380 | none | y −0.0205, z −0.250, half 0.0225 |
+| `flare` | Distress Call | `barrel`: tips 0.95 down around its hinge, with `shell` as its child. `hammer`: turns −0.6 | barrel 0, −0.002, −0.066; in it shell 0, 0.03, 0.002; hammer 0, 0.034, 0.027 | 0.0595, −0.072 | 0.028, −0.225 | optional | around the right hand |
+
+The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416; Netmender −0.022, −0.0457; Longshoreman −0.022, −0.0480; Gaffer −0.019, −0.0485; Distress Call −0.020, −0.0424; Gullscare −0.030, −0.0348; Breakwater −0.020, −0.0479; Foghorn −0.018, −0.0484.
+
+- **`sight`** is where the eye looks along: on the line of the sights, at the rear one. It may move with the model, a little above all that stands in the way. Nothing may stand between it and the front sight, not even the bolt.
+- **What moves shows what was behind it.** Close holes and model what comes into sight: chamber, bolt face, magazine well, feed ramp, the bore with its rifling or, on a shotgun, polished smooth.
+- **Cartridges on top of a magazine** are loose pieces whose lowest point lies more than 0.031 above the origin of `mag`. An empty magazine leaves them out ([ammo.ts](../src/weapons/ammo.ts)). Nothing else may lie that high all by itself.
+- **The hands** are named in `hands.glb`, not here. What they take in a reload is in [grips.ts](../src/weapons/grips.ts). Rings for an overhauled gun lie at `PLACES` in [overhaul.ts](../src/weapons/overhaul.ts). Both belong to the code: if a new model needs other numbers, write them into the pull request.
+
+## Budget
+
+- One material with three pictures of 2048: colour, normal, and occlusion, roughness and metal in one. WebP.
+- About 1.8 MB for a file, 2 MB at most, 14.5 MB for all eight. Up to 45,000 triangles, and those go to round edges near the eye, to the sights and to what moves.
+- Keep the sheet for what the eye comes close to: receiver, sights, the left side, the top, the rear. The underside and the far end can be small.
+
+## Looks
+
+- No mark of a real maker anywhere: name, model, number, proof mark, emblem, country, on no side and in no picture, the normal map too, insides too.
+- One idea per gun that belongs to a cannery on a tidal island, cut or cast or painted, with real depth and worn like the rest. Nothing that looks like a coat of arms, and nothing from another game.
+- Steel, wood, brass, rust and paint come from `tools/weapons/models/finish.py`, for all guns the same: they hang on one wall. Wear only where hands, sleeves and holsters touch, and never the same strength all along an edge.
+
+## Check
+
+```bash
+node tools/weapons/models/look.mjs public/weapons/pump.glb /tmp/shots
+node tools/weapons/play.mjs /tmp/shots pump
+npx vitest run test/weapons
+npm run build && node tools/flashes.mjs --fewer --only pump
+```
+
+The first takes pictures on a bench, from all sides and from close by. The second takes them in the game: hip, aimed, reload. Look at them at full size. With `--fewer`, the setting for fewer flashes, `tools/flashes.mjs` must not find more than three flashes in a second, nor more than on `main`. In normal play the full recoil goes over that on purpose, and only the light has to keep to it: `--light`.

@@ -1,12 +1,14 @@
 // The rules of a run: tides, scrip, what can be bought, boards, start and end. Numbers only: no meshes, and it runs in node.
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
-import type { Ctx, DoorId, DoorSpot, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZoneId } from '../contract.ts'
+import type { Best, Ctx, DoorId, DoorSpot, Habit, PerkId, PickupId, Prompt, Rules, SpecialTide, Spot, WeaponId, WindowId, WindowSpot, ZombieView, ZoneId } from '../contract.ts'
+import { createCombo, type Water } from './combo.ts'
 import { createCrane } from './crane.ts'
 import { createDirector } from './director.ts'
 import { createFinds } from './finds.ts'
-import { beat, readBest, report, type Best } from './record.ts'
-import { CRANE, DIRECTOR, FIND, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
+import { beat, readBest, report } from './record.ts'
+import { CRANE, DIRECTOR, FIND, HABITS, LEARN, LEFT, OVERHAUL, PRICE, SCRIP, SPECIAL, TIDE, TIN, USE } from './table.ts'
+import { createTale } from './tale.ts'
 import { lookedAt, thing, type Thing } from './use.ts'
 
 type WeaponSpot = Spot & { weapon: WeaponId }
@@ -15,7 +17,10 @@ type PerkSpot = Spot & { perk: PerkId }
 export function createRules(ctx: Ctx): Rules {
   const perks = new Set<PerkId>(), boards = new Map<WindowId, number>(), openDoors = new Set<DoorId>(), buffs = new Map<PickupId, number>()
   const openZones = new Set<ZoneId>()
-  const director = createDirector(ctx, openZones), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found)
+  /** What the drowned have learned in this run. */
+  const learned = new Set<Habit>()
+  const director = createDirector(ctx, openZones, learned), crane = createCrane(ctx), finds = createFinds(ctx, openZones, boards, found, starved), tale = createTale(ctx)
+  const combo = createCombo(ctx, (scrip, at) => { rules.earn(scrip, 'combo', at) }), sea: Water = { tide: 0, left: 0, slack: 0 }
   let things: Thing[] = [], target: Thing | null = null
   /** How many Second Winds this run has had, and whether one has just been used up. */
   let winds = 0, spent = false
@@ -30,6 +35,9 @@ export function createRules(ctx: Ctx): Rules {
   let startedAt = 0, slack = TIDE.first as number, level = 0, sentLevel = -1
   /** All scrip earned in this run, what boards paid in this tide, and seconds since anything last happened. */
   let earned = 0, boardPay = 0, quiet = 0
+  /** Where the last one of a tide was when it last moved on, and when. */
+  const roamed = new Vector3()
+  let movedAt = -Infinity
   /** use is down since a press that has not bought anything yet. */
   let armed = false, busy = false
   /** Steps since the start, and in which of them a body last paid for a hit, and how often it did. */
@@ -39,7 +47,7 @@ export function createRules(ctx: Ctx): Rules {
   let tidying = false
 
   const rules: Rules = {
-    tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, best: { tide: 0, scrip: 0 } as Best, perks, boards, openDoors, buffs, prompt: null, progress: 0,
+    tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, best: { tide: 0, scrip: 0, streak: 0 } as Best, perks, boards, openDoors, buffs, prompt: null, progress: 0,
     earn(amount, reason, at) {
       if (over || !(amount > 0) || !Number.isFinite(amount)) return
       amount = Math.round(amount) * (buffs.has('doublescrip') ? 2 : 1)
@@ -53,12 +61,15 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.emit('scrip', { amount: -amount, total: rules.scrip, reason: 'spend' })
       return true
     },
+    priceOf: perk => tinPrice(perk),
+    asks(spot) { for (let i = 0; i < things.length; i++) { const t = things[i]!; if (t.spot.id === spot) return t.kind !== 'board' && usable(t) ? askedAt(t) : -1 } return -1 },
     breakBoard(id, dir) {
-      const left = boards.get(id) ?? 0
-      if (left <= 0) return 0
-      boards.set(id, left - 1); quiet = 0
-      ctx.bus.emit('board:break', { window: id, left: left - 1, at: plank(id, left - 1), dir: dir.clone() })
-      return left - 1
+      let left = boards.get(id) ?? 0
+      for (let n = learned.has('planks') ? LEARN.planks : 1; n > 0 && left > 0; n--) {
+        boards.set(id, --left); quiet = 0
+        ctx.bus.emit('board:break', { window: id, left, at: plank(id, left), dir: dir.clone() })
+      }
+      return left
     },
     async init() {
       rules.best = readBest()
@@ -68,26 +79,31 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.on('zombie:die', e => {
         paid.delete(e.id); quiet = 0
         if (!director.died(e.id) || over || tidying) return
-        rules.kills++
+        const last = director.pending + director.alive.size === 0
+        rules.kills++; tale.kill()
+        // Dead Calm is luck and no deed, but it may end a tide.
+        if (e.by !== 'pickup') combo.kill(e)
+        if (last) combo.last(e)
         // The last one of a special tide leaves something for certain, inside the window when it fell outside.
-        if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && director.pending + director.alive.size === 0 ? 'fullcrate' : undefined)
+        if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && last ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
         else if (e.by !== 'pickup') rules.earn(SCRIP.kill, 'kill', e.point)
       })
-      ctx.bus.on('player:hurt', () => { quiet = 0 })
+      ctx.bus.on('blast', e => { tale.blast(e.at) })
+      ctx.bus.on('player:hurt', e => { quiet = 0; tale.hurt(e.from, e.health); if (!over) combo.end() })
       ctx.bus.on('player:down', e => { if (e.revives) { spent = true; upBy = ctx.now + DIRECTOR.getUp } else end() })
     },
     reset() {
       rules.tide = specialAt = 0; rules.phase = 'slack'; rules.special = null; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
-      perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear()
-      director.reset(); crane.reset(); finds.reset()
+      perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear(); learned.clear()
+      director.reset(); crane.reset(); finds.reset(); tale.reset(); combo.reset()
       things = []; target = null
       laid = started = over = armed = tidying = spent = false; winds = 0; upBy = -1
       handTins()
-      slack = TIDE.first; level = 0; sentLevel = -1; earned = boardPay = quiet = steps = 0
+      slack = TIDE.first; level = 0; sentLevel = -1; earned = boardPay = quiet = steps = 0; movedAt = -Infinity
       setBusy(false)
       layOut()
     },
@@ -101,7 +117,9 @@ export function createRules(ctx: Ctx): Rules {
       if (spent) loseTins()
       tick(dt)
       crane.step(dt); finds.step(dt)
-      water(dt); use(dt)
+      water(dt)
+      sea.tide = rules.tide; sea.left = director.pending + director.alive.size; sea.slack = rules.phase === 'slack' ? slack : 0; combo.step(sea)
+      use(dt)
       if (!ctx.player.alive && ctx.now > upBy) end()
     },
     frame() { layOut() },
@@ -112,7 +130,7 @@ export function createRules(ctx: Ctx): Rules {
     if (laid || !world.windows.length) return
     laid = true
     const boarded = world.windows.filter(w => !w.open)
-    for (const w of boarded) boards.set(w.id, MAX_BOARDS)
+    boarded.forEach((w, i) => boards.set(w.id, LEFT[i % LEFT.length]!))
     findZones()
     things = [
       ...boarded.map(w => thing('board', w, w.width)), ...world.doors.map(d => thing('door', d, d.size.w)),
@@ -161,27 +179,43 @@ export function createRules(ctx: Ctx): Rules {
     if (!specialAt) specialAt = SPECIAL.from + Math.floor(ctx.random() * SPECIAL.first)
     const next = rules.tide + 1 === specialAt ? (ctx.random() < 0.5 ? 'fog' : 'rush') : null
     if (next) specialAt += SPECIAL.every + Math.floor(ctx.random() * SPECIAL.spread)
-    rules.special = next; slack = next ? SPECIAL.slack : TIDE.slack
-    ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}) })
+    const lesson = next ? undefined : HABITS[learned.size], news = lesson && rules.tide + 1 >= lesson.from ? lesson.habit : null
+    if (news) learned.add(news)
+    rules.special = next; slack = next ? SPECIAL.slack : learned.has('rest') ? LEARN.rest : TIDE.slack(rules.tide)
+    ctx.bus.emit('tide:clear', { tide: rules.tide, slack, ...(next ? { next } : {}), ...(news ? { learned: news } : {}) })
   }
-  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. */
+  /** When nothing happens any more, whoever is up hangs somewhere and goes back into the sea, unpaid. The last one may be led around for longer.
+   *  Somebody who fell out of the world goes at once: nobody can find them. */
   function stuck(dt: number) {
-    if ((quiet += dt) < DIRECTOR.stuck) return
-    quiet = 0; tidying = true
-    for (const z of [...ctx.zombies.list]) if (director.alive.has(z.id)) {
-      const point = z.position.clone().setY(z.position.y + 1)
-      ctx.zombies.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 1, 0), distance: 0 }, 1e9, { weapon: '', dir: new Vector3(0, -1, 0), push: 0, by: 'pickup' })
-    }
-    tidying = false
-    // Whoever cannot even be reached that way is not waited for any longer.
+    for (const z of ctx.zombies.list) if (z.position.y < DIRECTOR.lost && director.alive.has(z.id)) { takeBack(z); break }
+    if (director.pending === 0 && director.alive.size === 1) for (const z of ctx.zombies.list) if (director.alive.has(z.id) && z.position.distanceTo(roamed) > DIRECTOR.roam) { roamed.copy(z.position); movedAt = ctx.now }
+    if ((quiet += dt) < DIRECTOR.stuck || (ctx.now - movedAt < DIRECTOR.stuck && quiet < DIRECTOR.patience)) return
+    quiet = 0
+    for (const z of [...ctx.zombies.list]) if (director.alive.has(z.id)) takeBack(z)
+    // Whoever is not even in the list is not waited for any longer.
     for (const id of director.alive) director.died(id)
+  }
+  function takeBack(z: ZombieView) {
+    tidying = true
+    const point = z.position.clone().setY(z.position.y + 1)
+    ctx.zombies.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 1, 0), distance: 0 }, 1e9, { weapon: '', dir: new Vector3(0, -1, 0), push: 0, by: 'pickup' })
+    tidying = false
+    // And if that does not reach them, nobody waits for them either.
+    director.died(z.id)
   }
   function end() {
     if (over) return
+    combo.end()
     over = true
     rules.prompt = null; rules.progress = 0; target = null; setBusy(false)
-    if (rules.tide > 0) { rules.best = beat(rules.best!, rules.tide, earned); report(earned) }
-    ctx.bus.emit('run:over', { tide: rules.tide, kills: rules.kills, headshots: rules.headshots, scrip: earned, seconds: ctx.now - startedAt })
+    const before = rules.best!, blow = tale.blow(), { streak } = tale, rising = rules.phase === 'rising'
+    if (rules.tide > 0) { rules.best = beat(before, rules.tide, earned, streak); report(earned) }
+    ctx.bus.emit('run:over', {
+      tide: rules.tide, kills: rules.kills, headshots: rules.headshots, scrip: earned, seconds: ctx.now - startedAt,
+      streak, combo: combo.best, before, left: rising ? director.pending + director.alive.size : 0,
+      // In slack water rules.special is about the next tide, and the run did not end in that one.
+      ...(rising && rules.special ? { special: rules.special } : {}), ...(blow ? { blow } : {}),
+    })
   }
 
   // ---------------------------------------------------------------- scrip
@@ -199,12 +233,14 @@ export function createRules(ctx: Ctx): Rules {
   const priceOf = (id: WeaponId) => ctx.weapons.stats[id]?.cost || PRICE.weapon[id] || PRICE.otherWeapon
   const ammoOf = (id: WeaponId) => ctx.weapons.stats[id]?.ammoCost || Math.round((priceOf(id) * PRICE.ammo) / 10) * 10
   const nameOf = (id: WeaponId) => ctx.weapons.stats[id]?.name ?? id
+  const slotOf = (id: WeaponId) => { for (const slot of ctx.weapons.slots) if (slot?.id === id) return slot; return null }
   /** Nothing left to fill up. */
   function full(id: WeaponId) {
-    const s = ctx.weapons.stats[id]
-    for (const slot of ctx.weapons.slots) if (s && slot?.id === id) return slot.mag >= s.mag && slot.reserve >= s.reserve
-    return false
+    const s = ctx.weapons.stats[id], slot = slotOf(id)
+    return !!s && !!slot && slot.mag >= s.mag && slot.reserve >= s.reserve
   }
+  /** What the next level of a gun that is owned costs, 0 when there is none or the weapons part cannot do it. */
+  const workOn = (id: WeaponId) => ctx.weapons.overhaul ? OVERHAUL.price[slotOf(id)?.level ?? 0] ?? 0 : 0
   function usable(t: Thing) {
     if (t.kind === 'board') return (boards.get(t.spot.id) ?? MAX_BOARDS) < MAX_BOARDS
     if (t.kind === 'door') return !openDoors.has(t.spot.id)
@@ -213,31 +249,46 @@ export function createRules(ctx: Ctx): Rules {
   }
   const tinPrice = (p: PerkId) => TIN.price[p] + (p === 'secondwind' ? winds * TIN.again : 0)
 
+  /** What is asked at a spot that can be used, or -1 when there is nothing for sale. One price for the prompt, for asks and for the purse. */
+  function askedAt(t: Thing): number {
+    if (t.kind === 'door') return (t.spot as DoorSpot).cost
+    if (t.kind === 'perk') return tinPrice((t.spot as PerkSpot).perk)
+    if (t.kind === 'crate') return crane.stage === 'idle' && crane.stocked() ? CRANE.price : -1
+    const { weapon } = t.spot as WeaponSpot
+    if (!ctx.weapons.has(weapon)) return priceOf(weapon)
+    return full(weapon) ? workOn(weapon) || -1 : ammoOf(weapon)
+  }
+
   /** A new object only when something has changed: this runs in every step. */
   function setPrompt(t: Thing, kind: Prompt['kind'], cost: number, can: boolean, hold: number) {
     const p = rules.prompt, { id } = t.spot
-    if (p && p.kind === kind && p.id === id && p.cost === cost && p.can === can) return
+    if (p && p.kind === kind && p.id === id && p.cost === cost && p.can === can && p.hold === hold) return
     rules.prompt = { kind, id, label: labelOf(kind, t.spot), cost, can, hold }
   }
   function labelOf(kind: Prompt['kind'], spot: Spot) {
-    if (kind === 'weapon') return `Sign out the ${nameOf((spot as WeaponSpot).weapon)}`
+    if (kind === 'weapon') { const { weapon } = spot as WeaponSpot; return ctx.weapons.has(weapon) ? `Overhaul the ${nameOf(weapon)} to hit harder` : `Sign out the ${nameOf(weapon)}` }
     if (kind === 'ammo') return `Take rounds for the ${nameOf((spot as WeaponSpot).weapon)}`
     if (kind === 'perk') return `Open a tin of ${TIN.name[(spot as PerkSpot).perk]}`
     if (kind === 'take') return `Take the ${nameOf(crane.weapon!)}`
     if (kind === 'crate') return crane.stage === 'idle' ? 'Work the salvage crane' : 'The crane is at work'
-    return kind === 'door' ? (spot as DoorSpot).label : 'Nail up a plank'
+    if (kind === 'board') return 'Nail up a plank'
+    // A door is called what it is, "Freezer door".
+    const { label } = spot as DoorSpot
+    return `Open the ${label.charAt(0).toLowerCase()}${label.slice(1)}`
   }
   function describe(t: Thing) {
     if (t.kind === 'board') setPrompt(t, 'board', 0, true, USE.hold.board * (perks.has('quickhands') ? TIN.quick : 1))
-    else if (t.kind === 'door') { const { cost } = t.spot as DoorSpot; setPrompt(t, 'door', cost, rules.scrip >= cost, 0) }
-    else if (t.kind === 'perk') { const cost = tinPrice((t.spot as PerkSpot).perk); setPrompt(t, 'perk', cost, rules.scrip >= cost, USE.hold.perk) }
+    else if (t.kind === 'door') { const cost = askedAt(t); setPrompt(t, 'door', cost, rules.scrip >= cost, 0) }
+    else if (t.kind === 'perk') { const cost = askedAt(t); setPrompt(t, 'perk', cost, rules.scrip >= cost, USE.hold.perk) }
     else if (t.kind === 'crate') {
       if (crane.weapon) setPrompt(t, 'take', 0, true, 0)
       else if (crane.stage !== 'idle') setPrompt(t, 'crate', 0, false, 0)
-      else setPrompt(t, 'crate', CRANE.price, rules.scrip >= CRANE.price && crane.stocked(), 0)
+      else { const cost = askedAt(t); setPrompt(t, 'crate', CRANE.price, cost >= 0 && rules.scrip >= cost, 0) }
     } else {
-      const { weapon } = t.spot as WeaponSpot, owned = ctx.weapons.has(weapon), cost = owned ? ammoOf(weapon) : priceOf(weapon)
-      setPrompt(t, owned ? 'ammo' : 'weapon', cost, rules.scrip >= cost && !(owned && full(weapon)), 0)
+      const { weapon } = t.spot as WeaponSpot, owned = ctx.weapons.has(weapon), cost = askedAt(t), can = cost >= 0 && rules.scrip >= cost
+      // Held and not pressed: a second press for rounds must not spend thousands.
+      if (owned && cost >= 0 && full(weapon)) setPrompt(t, 'weapon', cost, can, USE.hold.overhaul)
+      else setPrompt(t, owned ? 'ammo' : 'weapon', cost < 0 ? ammoOf(weapon) : cost, can, 0)
     }
   }
 
@@ -285,11 +336,26 @@ export function createRules(ctx: Ctx): Rules {
       crane.start()
     } else {
       const { weapon } = t.spot as WeaponSpot
-      if (p.kind === 'ammo') ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
-      ctx.bus.emit('buy', { kind: p.kind === 'ammo' ? 'ammo' : 'weapon', id: weapon, cost: p.cost, at })
+      if (p.kind === 'weapon' && ctx.weapons.has(weapon)) {
+        const level = (slotOf(weapon)!.level ?? 0) + 1
+        ctx.weapons.overhaul!(weapon, OVERHAUL.damage[level - 1]!)
+        ctx.bus.emit('buy', { kind: 'weapon', id: weapon, cost: p.cost, at, level })
+      } else {
+        if (p.kind === 'ammo') ctx.weapons.refill(weapon); else ctx.weapons.give(weapon)
+        ctx.bus.emit('buy', { kind: p.kind === 'ammo' ? 'ammo' : 'weapon', id: weapon, cost: p.cost, at })
+      }
     }
     // What it says now is already another thing: the next press must not read the old one.
     if (usable(t)) describe(t); else { target = null; rules.prompt = null }
+  }
+
+  /** Both hands full of guns that nobody sells rounds for, and next to nothing left in either. */
+  function starved() {
+    for (const slot of ctx.weapons.slots) {
+      const s = slot && ctx.weapons.stats[slot.id]
+      if (!s || slot.mag + slot.reserve >= (s.mag + s.reserve) * FIND.low || ctx.world.wallWeapons.some(w => w.weapon === slot.id)) return false
+    }
+    return true
   }
 
   // ---------------------------------------------------------------- tins and finds

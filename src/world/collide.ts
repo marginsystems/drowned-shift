@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { ExtendedTriangle, MeshBVH } from 'three-mesh-bvh'
 import type { Hit, Surface } from '../contract.ts'
-import { BUILDING, DECK, DOORS, FLOORS, SLIP, SOLIDS, WALL, WATER, floorAt, outsideGround, zoneOf, type Floor, type Solid } from './layout.ts'
+import { BUILDING, DECK, DOORS, floorAt, FLOORS, outsideGround, SHORE, SLIP, SOLIDS, type Floor, type Solid, WALL, WATER, zoneOf } from './layout.ts'
 
 const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
 /** What a foot climbs without a jump. Lower things never stop anybody. */
@@ -44,7 +44,7 @@ function mesh(solids: Solid[], extra?: { points: number[]; surface: Surface }) {
 export function outsideTriangles(reach = 34, cell = 1): number[] {
   const { x0, x1, z0, z1 } = BUILDING, out: number[] = []
   const line = (from: number, to: number, cuts: number[]) => { const s = new Set(cuts); for (let v = Math.ceil(from); v <= to; v += cell) s.add(v); return [...s].sort((a, b) => a - b) }
-  const xs = line(x0 - reach, x1 + reach, [x0, x1, x0 - 1.6, x1 + 1.6, SLIP.x0, SLIP.x1, SLIP.x0 - 0.01, SLIP.x1 + 0.01]), zs = line(z0 - reach, z1 + reach, [z0, z1, z0 - 1.6, z1 + 1.6, SLIP.bottom])
+  const xs = line(x0 - reach, x1 + reach, [x0, x1, x0 - SHORE.flat, x1 + SHORE.flat, SLIP.x0, SLIP.x1, SLIP.x0 - 0.01, SLIP.x1 + 0.01]), zs = line(z0 - reach, z1 + reach, [z0, z1, z0 - SHORE.flat, z1 + SHORE.flat, SLIP.bottom])
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const a = xs[i]!, b = xs[i + 1]!, c = zs[j]!, d = zs[j + 1]!, mx = (a + b) / 2, mz = (c + d) / 2
     if (mx > x0 && mx < x1 && mz > z0 && mz < z1) continue

@@ -1,8 +1,8 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import type { HitPart } from '../../src/contract.ts'
+import { MAX_BOARDS, type HitPart, type Weapons } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
-import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
+import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
 
 describe('the table', () => {
@@ -26,8 +26,8 @@ describe('tides', () => {
     c.run(TIDE.first + 0.1)
     expect(c.of('tide:start')).toEqual([{ tide: 1, total: 10 }]); expect(c.rules.left).toBe(10)
     expect(clearTo(c, 1)).toBe(true)
-    expect(c.of('tide:clear')).toEqual([{ tide: 1, slack: 12 }]); expect(c.rules.left).toBe(0); expect(c.rules.kills).toBe(10)
-    c.run(TIDE.slack - 0.5); expect(c.rules.tide).toBe(1)
+    expect(c.of('tide:clear')).toEqual([{ tide: 1, slack: TIDE.slack(1) }]); expect(c.rules.left).toBe(0); expect(c.rules.kills).toBe(10)
+    c.run(TIDE.slack(1) - 0.5); expect(c.rules.tide).toBe(1)
     c.run(1); expect(c.rules.tide).toBe(2)
   })
   it('never have more up than zombies.max', async () => {
@@ -48,7 +48,8 @@ describe('tides', () => {
   it('end when one hangs somewhere and all others are refused', async () => {
     const c = await risen(); c.player.hurt = () => {}; c.zombies.spawn = () => null
     const b = c.zombies.bodies[0]!; b.timer = 1e9; expect(c.rules.left).toBeGreaterThan(1)
-    c.run(DIRECTOR.giveUp + DIRECTOR.stuck + 5)
+    // The other one walks to its window and tears the boards off meanwhile: the clock of being stuck starts after both.
+    const walkAndBoards = 40; c.run(Math.max(DIRECTOR.giveUp, walkAndBoards) + DIRECTOR.stuck + 5)
     expect(c.count('tide:clear')).toBe(1)
   })
   it('go on when all who are up hang somewhere', async () => {
@@ -64,10 +65,11 @@ describe('tides', () => {
   it.each([[false], [true]])('end when the last one hangs somewhere, and nobody earns it (cannot be hurt: %s)', async deaf => {
     const c = await risen(); c.player.hurt = () => {}
     while (c.rules.left > 1 || !c.zombies.alive) { c.step(); if (c.rules.left > 1) shoot(c) }
-    const { scrip, kills } = c.rules
     c.zombies.bodies[0]!.timer = 1e9; c.zombies.bodies[0]!.state = 'outside'
+    // What the kills in a row pay comes when they have ended.
+    c.run(4); const { scrip, kills } = c.rules
     if (deaf) c.zombies.damage = () => {}
-    c.run(80)
+    c.run(76)
     expect(c.rules.phase).toBe('slack'); expect([c.rules.scrip, c.rules.kills]).toEqual([scrip, kills])
   })
   it('come in only through zones that are open', async () => {
@@ -112,6 +114,12 @@ describe('scrip', () => {
 })
 
 describe('buying', () => {
+  it('says what the key does, without the key or the price', async () => {
+    const c = await startCannery(); c.rules.earn(9000, 'kill'); c.rules.breakBoard('pack-1', new Vector3())
+    const says = [...c.world.doors, ...c.world.wallWeapons, ...c.world.perks, c.world.crates[0]!, by(c.world.windows, 'pack-1')].map(s => { standAt(c, s); c.step(); return c.rules.prompt!.label })
+    expect(says).toContain('Open the freezer door'); expect(says).toContain('Open the net gate')
+    for (const l of says) expect(l).toMatch(/^(Open|Sign out|Take|Work|Nail up) [^0-9\[\]]+$/)
+  })
   it('shows a door from both sides, opens it once and takes the price once', async () => {
     const c = await startCannery(), door = by(c.world.doors, 'freezer')
     for (const side of [1.2, -1.2]) { standAt(c, door, side); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'door', id: 'freezer', cost: 750, can: false }) }
@@ -122,6 +130,8 @@ describe('buying', () => {
   })
   it('sells a weapon, then ammo for it at half price, and refuses when it is full', async () => {
     const c = await startCannery(), { cost, reserve } = GUNS.carbine!; standAt(c, by(c.world.wallWeapons, 'wall-carbine')); c.rules.earn(cost - 500, 'kill'); c.step()
+    // While the weapons part has no overhaul nothing else is offered.
+    delete (c.ctx.weapons as Weapons).overhaul
     expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost, can: true })
     press(c); expect(c.weapons.has('carbine')).toBe(true); expect(c.rules.scrip).toBe(0)
     c.rules.earn(1000, 'kill'); c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'ammo', cost: cost / 2, can: false })
@@ -146,13 +156,24 @@ describe('buying', () => {
 })
 
 describe('boards', () => {
+  const nailedUp = (c: Cannery) => { for (const id of c.rules.boards.keys()) (c.rules.boards as Map<string, number>).set(id, MAX_BOARDS) }
+  it('are not all there when a run starts, and the same in every run', async () => {
+    const c = await startCannery(1), first = [...c.rules.boards], full = first.filter(([, n]) => n >= MAX_BOARDS)
+    expect(full).toEqual([]); expect(Math.min(...first.map(([, n]) => n))).toBeGreaterThanOrEqual(2)
+    // Something to nail in the room where it starts, for all that boards pay before the first tide.
+    const here = first.filter(([id]) => by(c.world.windows, id).zone === 'packing').reduce((sum, [, n]) => sum + MAX_BOARDS - n, 0)
+    expect(here * SCRIP.board).toBeGreaterThanOrEqual(SCRIP.boardsPerTide)
+    expect([...(await startCannery(2)).rules.boards]).toEqual(first)
+    for (const id of c.rules.boards.keys()) c.rules.breakBoard(id, new Vector3())
+    c.rules.reset(); c.step(); expect([...c.rules.boards]).toEqual(first)
+  })
   it('come off one by one and never below none', async () => {
-    const c = await startCannery(), dir = new Vector3(0, 0, -1)
+    const c = await startCannery(), dir = new Vector3(0, 0, -1); nailedUp(c)
     expect(Array.from({ length: 8 }, () => c.rules.breakBoard('pack-1', dir))).toEqual([5, 4, 3, 2, 1, 0, 0, 0])
     expect(c.count('board:break')).toBe(6); expect(c.rules.breakBoard('no such window', dir)).toBe(0)
   })
   it('go back while use is held, with both hands, and pay up to 60 a tide', async () => {
-    const c = await startCannery(), w = by(c.world.windows, 'pack-1'), dir = new Vector3()
+    const c = await startCannery(), w = by(c.world.windows, 'pack-1'), dir = new Vector3(); nailedUp(c)
     c.zombies.max = 0; c.run(TIDE.first + 0.5)
     standAt(c, w); c.step(); expect(c.rules.prompt).toBeNull()
     for (let i = 0; i < 6; i++) c.rules.breakBoard('pack-1', dir)
@@ -179,7 +200,9 @@ describe('a run', () => {
     const c = await startCannery(); c.run(12); expect(c.count('run:start')).toBe(1)
     shoot(c); c.rules.spend(400)
     c.player.hurt(500, new Vector3()); c.player.hurt(500, new Vector3()); c.run(5)
-    expect(c.of('run:over')).toEqual([{ tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number) }])
+    expect(c.of('run:over')).toEqual([{
+      tide: 1, kills: 1, headshots: 0, scrip: 60, seconds: expect.any(Number), streak: 1, combo: 0, left: 9, before: { tide: 0, scrip: 0, streak: 0 }, blow: { by: 'walk', near: 0, behind: false },
+    }])
     const { scrip } = c.rules; c.rules.earn(50, 'kill'); expect(c.rules.spend(10)).toBe(false); expect(c.rules.scrip).toBe(scrip)
   })
   it('goes on while the player gets up again, and ends when nobody says why they are dead', async () => {

@@ -11,24 +11,29 @@ async function play(tide: number) { const c = await startCannery(3); clearTo(c, 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the best run', () => {
-  it('is kept, each of the two for itself, and there before run:over is heard', async () => {
-    const s = shelf(JSON.stringify({ tide: 2, scrip: 999999 })); vi.stubGlobal('localStorage', s)
-    const c = await startCannery(3); expect(c.rules.best).toEqual({ tide: 2, scrip: 999999 })
+  it('is kept, each of the three for itself, and there before run:over is heard', async () => {
+    const s = shelf(JSON.stringify({ tide: 2, scrip: 999999, streak: 500 })); vi.stubGlobal('localStorage', s)
+    const c = await startCannery(3); expect(c.rules.best).toEqual({ tide: 2, scrip: 999999, streak: 500 })
     let heard = 0; c.bus.on('run:over', () => { heard = c.rules.best!.tide })
     clearTo(c, 3); die(c); expect(heard).toBe(3)
-    expect(JSON.parse(s.map.get(KEY)!)).toEqual({ tide: 3, scrip: 999999 })
+    expect(JSON.parse(s.map.get(KEY)!)).toEqual({ tide: 3, scrip: 999999, streak: 500 })
     c.reset(); expect(c.rules.best!.tide).toBe(3)
   })
   it('is written only when it is beaten', async () => {
-    const s = shelf(JSON.stringify({ tide: 50, scrip: 1e8 })); vi.stubGlobal('localStorage', s); await play(1)
+    const s = shelf(JSON.stringify({ tide: 50, scrip: 1e8, streak: 1e4 })); vi.stubGlobal('localStorage', s); await play(1)
     expect(s.setItem).not.toHaveBeenCalled()
   })
-  it.each(['', 'rubbish', '[]', '7', '{"tide":"9","scrip":-4}', '{"tide":1.5,"scrip":null}'])('counts %j as nothing', async kept => {
-    vi.stubGlobal('localStorage', shelf(kept)); const c = await startCannery(); expect(c.rules.best).toEqual({ tide: 0, scrip: 0 })
+  it('is still known when it was kept before there was a streak', async () => {
+    const s = shelf(JSON.stringify({ tide: 9, scrip: 25000 })); vi.stubGlobal('localStorage', s)
+    const { c, over } = await play(1); expect(over.before).toEqual({ tide: 9, scrip: 25000, streak: 0 })
+    expect(c.rules.best).toEqual({ tide: 9, scrip: 25000, streak: over.streak }); expect(JSON.parse(s.map.get(KEY)!)).toEqual(c.rules.best)
+  })
+  it.each(['', 'rubbish', '[]', '7', '{"tide":"9","scrip":-4,"streak":"8"}', '{"tide":1.5,"scrip":null,"streak":-1}'])('counts %j as nothing', async kept => {
+    vi.stubGlobal('localStorage', shelf(kept)); const c = await startCannery(); expect(c.rules.best).toEqual({ tide: 0, scrip: 0, streak: 0 })
   })
   it('stays in memory when the frame forbids it or it is full', async () => {
     const no = () => { throw new Error('denied') }
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem: no }); const full = await play(1); expect(full.c.rules.best).toEqual({ tide: 1, scrip: full.over.scrip })
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: no }); const full = await play(1); expect(full.over.streak).toBe(10); expect(full.c.rules.best).toEqual({ tide: 1, scrip: full.over.scrip, streak: full.over.streak })
     vi.unstubAllGlobals(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: no })
     try { const { c } = await play(1); expect(c.rules.best!.tide).toBe(1) } finally { Reflect.deleteProperty(globalThis, 'localStorage') }
   })
@@ -41,7 +46,7 @@ describe('the arcade', () => {
   })
   it('hears nothing of a run without a tide or without scrip', async () => {
     const score = vi.fn(); vi.stubGlobal('OWA', { score })
-    const early = await startCannery(); early.run(2); early.rules.earn(50, 'board'); die(early); expect(early.rules.best).toEqual({ tide: 0, scrip: 0 })
+    const early = await startCannery(); early.run(2); early.rules.earn(50, 'board'); die(early); expect(early.rules.best).toEqual({ tide: 0, scrip: 0, streak: 0 })
     const poor = await startCannery(); poor.run(8); die(poor); expect(poor.count('run:over')).toBe(1); expect(score).not.toHaveBeenCalled()
   })
   it('may fail in any way it likes', async () => {

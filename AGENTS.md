@@ -8,6 +8,8 @@ A first-person, round-based survival game in Three.js. Public, MIT. Read [docs/D
 - Parts talk through `src/contract.ts` only. No import from another part's folder. Every part starts as a stub that does nothing, so the game always runs: replace your own stub.
 - `src/contract.ts`, `package.json`, `vite.config.ts`, `index.html` and `.github/` belong to core. Need a change there? Make it the smallest one that works, in a pull request of its own, and add rather than rename.
 - Land early and often: a first version of your part that plays, then better ones. A pull request that waits for perfection blocks everyone else. Rebase on `main` before each one.
+- **Before each new piece of work, look at `gh issue list --label <your part>`** (`core`, `world`, `player`, `zombies`, `rules`, `stations`, `ui`, `sound`). An issue that starts with "Playtest" comes from someone who played the merged game on a real graphics card, which no container has. It goes before anything else you had planned.
+- `ASSETS.md` is where pull requests collide. Keep the rows of your part together, and when it conflicts keep both sides.
 - Your part must also work while the others are still stubs. Give yourself a page or a test scene in `dev/<part>.html`; it is not in the build.
 
 ## Skills

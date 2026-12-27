@@ -19,9 +19,9 @@ export const PLAYERS: Record<string, Skill> = {
   ...SKILLS,
   'never misses': { ...good, name: 'never misses', hit: 1, far: 200, head: 0.9, react: 0.12 },
   'only circles': { ...good, name: 'only circles', only: 'circle', lead: 1 },
-  'holds a corner': { ...good, name: 'holds a corner', only: 'corner', wish: [{ gun: 'pump' }, { gun: 'carbine' }] },
+  'holds a corner': { ...good, name: 'holds a corner', only: 'corner', wish: [{ gun: 'lever' }, { gun: 'pump' }, { overhaul: 3 }] },
   'only melee': { ...good, name: 'only melee', only: 'melee' },
-  'only Second Wind': { ...good, name: 'only Second Wind', wish: [{ tin: 'secondwind', again: true }] },
+  'only Second Wind': { ...good, name: 'only Second Wind', wish: [{ tin: 'secondwind' }] },
 }
 
 export async function play(skill: Skill, seed: number, last = LAST): Promise<Run> {
@@ -40,14 +40,26 @@ export async function play(skill: Skill, seed: number, last = LAST): Promise<Run
 
 export const pick = (list: number[], share: number) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0
 export function summary(runs: Run[]) {
-  const tides = runs.map(r => r.tide), by = (n: number) => pick(runs.filter(r => r.earned[n] !== undefined).map(r => r.earned[n]!), 0.5)
+  const tides = runs.map(r => r.tide), got = (n: number) => runs.filter(r => r.earned[n] !== undefined).map(r => r.earned[n]!)
+  /** NaN when nobody got that far. */
+  const by = (n: number) => got(n).length ? pick(got(n), 0.5) : NaN
   return { runs: runs.length, low: pick(tides, 0.1), q1: pick(tides, 0.25), median: pick(tides, 0.5), q3: pick(tides, 0.75), high: pick(tides, 0.9), most: Math.max(...tides), minutes: pick(runs.map(r => r.seconds), 0.5) / 60, by3: by(3), by6: by(6), scrip: pick(runs.map(r => r.scrip), 0.5), between: (a: number, b: number) => tides.filter(t => t >= a && t <= b).length / runs.length }
 }
 
+/** Puts text between the two marks of that name. Without them there is nowhere to put it, and that is an error. */
+export function between(page: string, name: string, text: string) {
+  const marks = new RegExp(`<!-- ${name} -->[\\s\\S]*<!-- /${name} -->`)
+  if (!marks.test(page)) throw new Error(`no <!-- ${name} --> and <!-- /${name} --> in the README`)
+  return page.replace(marks, () => `<!-- ${name} -->\n${text}\n<!-- /${name} -->`)
+}
 async function main() {
   const arg = (name: string) => { const i = process.argv.indexOf('--' + name); return i < 0 ? undefined : process.argv[i + 1] ?? '' }
   const seeds = Number(arg('seeds') ?? 200), only = arg('only')
+  if (!Number.isInteger(seeds) || seeds < 1) throw new Error(`--seeds wants a whole number from 1, not "${arg('seeds')}"`)
   const jobs = Object.keys(PLAYERS).filter(n => !only || n.includes(only)).flatMap(name => Array.from({ length: name in SKILLS ? seeds : Math.ceil(seeds / 10) }, (_, i) => ({ name, seed: i + 1 })))
+  if (!jobs.length) throw new Error(`--only "${only}" is none of: ${Object.keys(PLAYERS).join(', ')}`)
+  if (process.argv.includes('--write')) between(readFileSync(new URL('README.md', import.meta.url), 'utf8'), 'table', '') // before the long run, not after it
+  if (only !== undefined && process.argv.includes('--write')) throw new Error('--write wants all players: the table in the README has a row for each')
   const results: Record<string, Run[]> = {}, begun = Date.now()
   let next = 0
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), jobs.length) }, () => new Promise<void>((done, fail) => {
@@ -57,7 +69,7 @@ async function main() {
     worker.on('error', fail)
     feed()
   })))
-  const f = (n: number) => Math.round(n).toLocaleString('en-US')
+  const f = (n: number) => Number.isNaN(n) ? '-' : Math.round(n).toLocaleString('en-US')
   const rows = Object.keys(PLAYERS).filter(n => results[n]).map(name => {
     const s = summary(results[name]!)
     return `| ${name} | ${s.runs} | ${s.low} | ${s.q1} | **${s.median}** | ${s.q3} | ${s.high} | ${s.most} | ${f(s.minutes)} | ${f(s.by3)} | ${f(s.by6)} | ${f(s.scrip)} |`
@@ -70,7 +82,7 @@ async function main() {
   console.log(`${text}\n${jobs.length} runs in ${((Date.now() - begun) / 1000).toFixed(0)} s`)
   if (process.argv.includes('--write')) {
     const file = new URL('README.md', import.meta.url)
-    writeFileSync(file, readFileSync(file, 'utf8').replace(/<!-- table -->[\s\S]*<!-- \/table -->/, `<!-- table -->\n${text}\n<!-- /table -->`))
+    writeFileSync(file, between(readFileSync(file, 'utf8'), 'table', text))
   }
   if (process.argv.includes('--runs')) for (const n in results) for (const r of results[n]!.slice(0, 6)) console.log(n, r.tide, f(r.seconds), r.kills, r.bought.join(' '))
 }

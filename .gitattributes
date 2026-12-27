@@ -1,0 +1,2 @@
+# Every pull request adds rows to this table: keep both sides.
+ASSETS.md merge=union

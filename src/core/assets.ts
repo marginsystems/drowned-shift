@@ -7,6 +7,7 @@ import basisJs from 'three/examples/jsm/libs/basis/basis_transcoder.js?url'
 import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url'
 import type { Assets } from '../contract.ts'
 import { get } from './fetch.ts'
+import { unpack } from './packed.ts'
 
 // Both are filled in by vite.config.ts from what lies in public/ when the game is built.
 declare const __SIZES__: Record<string, number>
@@ -32,9 +33,9 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     const data = await get('./' + path, { onBytes(n) { got += n; here += n; if (got > guess) wanted += Math.min(n, got - guess); tell(path) } })
     if (got < guess) wanted -= guess - got // served smaller than it lies here
     tell(path)
-    return data
+    return unpack(data)
   })
-  // Files are held once, by whoever parsed them, not a second time as raw bytes.
+  // Files are held once, by whoever parsed them, not a second time as raw bytes. Those for pixels() are held here, since nobody else does.
   const release = (path: string) => kept.delete('bytes:' + path)
 
   // The Basis decoder has a fixed name in the loader and a hashed one in the build. It is only fetched when a .ktx2 is.
@@ -52,7 +53,7 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     t.needsUpdate = true
     return t
   }
-  const unpack = (data: ArrayBuffer) => new Promise<THREE.Texture>((yes, no) => { void basis().parse(data, yes, no) })
+  const decode = (data: ArrayBuffer) => new Promise<THREE.Texture>((yes, no) => { void basis().parse(data, yes, no) })
 
   return {
     get progress() { return best },
@@ -64,7 +65,7 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
       return { scene, animations }
     }),
     texture: (path, { srgb = false, repeat = false } = {}) => once(`texture:${srgb}:${repeat}:${path}`, async () => {
-      const data = await bytes(path), t = path.endsWith('.ktx2') ? await unpack(data) : await picture(data)
+      const data = await bytes(path), t = path.endsWith('.ktx2') ? await decode(data) : await picture(data)
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping
       t.anisotropy = sharp
@@ -73,6 +74,9 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     }),
     json: <T>(path: string) => once('json:' + path, async () => { const data = await bytes(path); release(path); return JSON.parse(new TextDecoder().decode(data)) as T }),
     binary: bytes,
+    // Not from an <img>: the browser soon forgets what it decoded for one, and does it again on the main thread, half a second for a large one.
+    // The file stays: it is asked for again when the graphics card was lost, maybe with no connection by then.
+    pixels: async path => createImageBitmap(new Blob([await bytes(path)])),
     optional: async (load, key) => {
       if (!local.has(key)) return null
       try { return await load() } catch (e) { console.info(`Doing without ${key}: ${(e as Error).message}`); return null }

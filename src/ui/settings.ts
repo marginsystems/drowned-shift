@@ -9,12 +9,13 @@ const RANGES: { key: NumberKey; name: string; min: number; max: number; step: nu
   { key: 'music', name: 'Music', min: 0, max: 1, step: 0.05, say: percent },
   { key: 'sensitivity', name: 'Look speed', min: 0.2, max: 3, step: 0.1, say: v => v.toFixed(1) + '×' },
   { key: 'fov', name: 'Field of view', min: 60, max: 100, step: 1, say: v => Math.round(v) + '°' },
-  { key: 'shake', name: 'Camera shake', min: 0, max: 1, step: 0.1, say: percent },
+  { key: 'shake', name: 'Shake and vibration', min: 0, max: 1, step: 0.1, say: percent },
 ]
-const SWITCHES: { key: 'muted' | 'gore'; name: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }]
+const SWITCHES: { key: 'muted' | 'gore' | 'fewerFlashes' | 'cinematic'; name: string; does?: string }[] = [{ key: 'muted', name: 'Mute all sound' }, { key: 'gore', name: 'Blood' }, { key: 'fewerFlashes', name: 'Fewer flashes' },
+  { key: 'cinematic', name: 'Cinematic moments', does: 'Slow motion when you do well. A shift may start or a tide end with a camera shot.' }]
 const QUALITIES: { value: Settings['quality']; name: string }[] = [{ value: 'auto', name: 'Auto' }, { value: 'high', name: 'High' }, { value: 'low', name: 'Low' }]
 
-export function createSettings(ctx: Ctx) {
+export function createSettings(ctx: Ctx, muted: () => void) {
   const root = el('div', 'settings'), reads: (() => void)[] = []
   /** Keeps it, and hands volume and quality to the parts that need them. The rest is read where it is used. */
   const keep = () => ctx.settings.save()
@@ -31,11 +32,11 @@ export function createSettings(ctx: Ctx) {
     const input = el('input'), out = el('output')
     input.type = 'checkbox'; input.setAttribute('role', 'switch')
     const show = () => { out.textContent = input.checked ? 'On' : 'Off' }
-    input.addEventListener('change', () => { ctx.settings[s.key] = input.checked; show(); keep() })
+    input.addEventListener('change', () => { ctx.settings[s.key] = input.checked; show(); keep(); if (s.key === 'muted') muted() })
     reads.push(() => { input.checked = ctx.settings[s.key]; show() })
-    line(s.name, input, out)
+    line(s.name, input, out, ...(s.does ? [el('small', '', s.does)] : []))
   }
-  range(RANGES[0]); range(RANGES[1]); toggle(SWITCHES[0]); range(RANGES[2]); range(RANGES[3]); range(RANGES[4]); toggle(SWITCHES[1])
+  range(RANGES[0]); range(RANGES[1]); toggle(SWITCHES[0]); range(RANGES[2]); range(RANGES[3]); range(RANGES[4]); toggle(SWITCHES[1]); toggle(SWITCHES[2]); toggle(SWITCHES[3])
   const choice = el('div', 'choice'); choice.setAttribute('role', 'radiogroup'); choice.setAttribute('aria-label', 'Picture quality')
   for (const q of QUALITIES) {
     const input = el('input'); input.type = 'radio'; input.name = 'quality'; input.value = q.value

@@ -6,10 +6,11 @@ import { createDice } from '../player/room.ts'
 
 const like = (over: { stats?: Partial<Gun['stats']>; feel?: Partial<Gun['feel']> }): Gun => ({ stats: { ...GUNS.sidearm.stats, ...over.stats }, feel: { ...GUNS.sidearm.feel, ...over.feel } })
 const single = (stats: Partial<Gun['stats']> = {}) => like({ stats: { mag: 6, ...stats }, feel: { reload: { kind: 'single', open: 0.3, each: 0.5, close: 0.3 } } })
-function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve) {
+/** @param lot which round of a magazine jams the gun, from 0. As it is: none. */
+function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve, lot = () => Infinity) {
   const log: string[] = [], shots: number[] = [], slot: Slot = { id: gun.stats.id, mag, reserve }
   let now = 0
-  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle') })
+  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle'), lot, jam: what => log.push(what) })
   action.take(gun, slot)
   return { action, slot, log, shots, step(seconds: number, held = false, pressed = false, dt = STEP, rate = 1) { for (let i = Math.round(seconds / dt); i > 0; i--) { now += dt; action.step(dt, pressed, held, true, rate); pressed = false } } }
 }
@@ -72,17 +73,26 @@ describe('reload', () => {
     const g = hold(like({ stats: { auto: true } }), 1, 9); g.step(0.5, true, true); expect(g.log.slice(0, 3)).toEqual(['shot', 'dry', 'start'])
     const h = hold(GUNS.sidearm, 0, 0); h.step(1, true, true); expect(h.log).toEqual(['dry']); expect(h.slot.mag).toBe(0)
   })
+  it('a trigger held down on an empty gun saves up no shots for the crate that fills it', () => {
+    const g = hold(GUNS.smg, 0, 0); g.step(3, true, true); expect(g.shots).toHaveLength(0)
+    g.slot.mag = 34; const from = g.shots.length; g.step(STEP, true); expect(g.shots.length - from).toBe(1); g.step(1, true)
+    expect(g.shots.length).toBeLessThanOrEqual(1 + Math.ceil((1 + STEP) * GUNS.smg.stats.rpm / 60)); for (let i = 1; i < g.shots.length; i++) expect(g.shots[i]! - g.shots[i - 1]!).toBeCloseTo(60 / GUNS.smg.stats.rpm, 6)
+  })
   it('is 45% faster with Quick Hands', () => { const g = hold(GUNS.sidearm, 0, 30), all = reloadTime(GUNS.sidearm, true) / 1.45; g.action.start(); g.step(all - 0.03, false, false, STEP, 1.45); expect(g.action.busy).toBe(true); g.step(0.05, false, false, STEP, 1.45); expect(g.action.busy).toBe(false) })
 
   it('no order of firing, reloading and cancelling loses, doubles or overdraws a round', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const dice = createDice(seed), gun = seed % 2 ? single({ auto: seed % 3 === 0 }) : like({ stats: { auto: seed % 3 === 0, rpm: 700 } }), g = hold(gun, Math.floor(dice() * 7), Math.floor(dice() * 40)), all = g.slot.mag + g.slot.reserve
+      let fired = 0
       for (let i = 0; i < 1500; i++) {
         const r = dice()
-        if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3)
-        g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
-        expect(g.slot.mag).toBeGreaterThanOrEqual(0); expect(g.slot.reserve).toBeGreaterThanOrEqual(0); expect(g.slot.mag).toBeLessThanOrEqual(gun.stats.mag)
-        expect(g.slot.mag + g.slot.reserve + g.shots.length).toBe(all)
+        if (r < 0.05) g.action.start(); else if (r < 0.08) g.action.cancel(); else if (r < 0.09) g.action.take(gun, g.slot); else if (r < 0.1) g.action.hold(0.3); else if (r < 0.105) g.action.hurry(); else if (r < 0.11) g.action.forget()
+        const was = g.action.stage; g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
+        if (g.shots.length > fired && was === 'in') expect.fail(`seed ${seed}, step ${i}: a shot with the magazine out`)
+        fired = g.shots.length
+        // Checked by hand: 90,000 steps with four calls of expect() each take longer than a test may.
+        const { mag, reserve } = g.slot
+        if (mag < 0 || reserve < 0 || mag > gun.stats.mag || mag + reserve + g.shots.length !== all) expect.fail(`seed ${seed}, step ${i}: ${mag} in the gun, ${reserve} spare, ${g.shots.length} fired of ${all}`)
       }
     }
   })

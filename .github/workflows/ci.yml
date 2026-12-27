@@ -3,7 +3,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [main, 'mq-batch-**'] # the merge queue tests several pull requests at once on such a branch
 permissions:
   contents: read
 concurrency:

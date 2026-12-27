@@ -2,7 +2,8 @@
 // What it buys goes through use and the prompt, so rules can refuse it like anybody else.
 import { Vector3 } from 'three'
 import type { PerkId, Spot, WeaponId, ZoneId } from '../../src/contract.ts'
-import { BLAST, GUNS, KNIFE, ROOMS, roomAt, seeded, type Cannery } from './cannery.ts'
+import { OVERHAUL } from '../../src/rules/table.ts'
+import { BLAST, GUNS, KNIFE, FEEL, ROOMS, roomAt, seeded, type Cannery } from './cannery.ts'
 
 export interface Skill {
   name: string
@@ -27,20 +28,21 @@ export interface Skill {
   /** Ways of playing that a person might find and stick to. */
   only?: 'circle' | 'corner' | 'melee'
 }
-export type Wish = { door: string } | { gun: WeaponId } | { tin: PerkId; again?: boolean } | { crane: number }
+/** overhaul: the best gun that hangs on a tool board, up to this level. */
+export type Wish = { door: string } | { gun: WeaponId } | { tin: PerkId } | { crane: number } | { overhaul: number }
 
 export const SKILLS: Record<'beginner' | 'decent' | 'good', Skill> = {
   beginner: {
-    name: 'beginner', react: 0.6, hit: 0.46, far: 11, head: 0.1, click: 2.6, give: 2.6, hear: 2, lead: 0.15, bump: 0.36, boards: true, keep: 0,
-    wish: [{ gun: 'carbine' }, { door: 'freezer' }, { gun: 'pump' }, { door: 'shutter' }, { crane: 2 }, { tin: 'quickhands' }, { crane: 9 }],
+    name: 'beginner', react: 0.6, hit: 0.46, far: 11, head: 0.1, click: 2.6, give: 2.6, hear: 2, lead: 0.15, bump: 0.5, boards: true, keep: 0,
+    wish: [{ gun: 'lever' }, { door: 'freezer' }, { gun: 'pump' }, { door: 'shutter' }, { crane: 2 }, { tin: 'quickhands' }, { overhaul: 1 }, { crane: 9 }],
   },
   decent: {
-    name: 'decent', react: 0.36, hit: 0.66, far: 16, head: 0.25, click: 4, give: 3.8, hear: 4, lead: 0.42, bump: 0.24, boards: true, keep: 250,
-    wish: [{ gun: 'carbine' }, { door: 'freezer' }, { gun: 'smg' }, { door: 'shutter' }, { crane: 2 }, { tin: 'sealegs' }, { door: 'hatch' }, { tin: 'ironbelly' }, { tin: 'quickhands' }, { crane: 4 }, { tin: 'secondwind' }, { door: 'net' }, { crane: 99 }],
+    name: 'decent', react: 0.36, hit: 0.66, far: 16, head: 0.25, click: 4, give: 3.8, hear: 4, lead: 0.42, bump: 0.44, boards: true, keep: 250,
+    wish: [{ gun: 'lever' }, { door: 'freezer' }, { gun: 'smg' }, { door: 'shutter' }, { crane: 2 }, { tin: 'sealegs' }, { door: 'hatch' }, { tin: 'ironbelly' }, { tin: 'quickhands' }, { overhaul: 1 }, { tin: 'secondwind' }, { crane: 4 }, { overhaul: 2 }, { door: 'net' }, { overhaul: 3 }, { crane: 99 }],
   },
   good: {
-    name: 'very good', react: 0.18, hit: 0.86, far: 28, head: 0.5, click: 5.5, give: 5, hear: 6, lead: 0.95, bump: 0.05, boards: false, keep: 300,
-    wish: [{ gun: 'carbine' }, { door: 'freezer' }, { door: 'hatch' }, { door: 'shutter' }, { gun: 'lmg' }, { tin: 'ironbelly' }, { door: 'net' }, { crane: 3 }, { tin: 'quickhands' }, { tin: 'sealegs' }, { tin: 'secondwind', again: true }, { crane: 99 }],
+    name: 'very good', react: 0.18, hit: 0.86, far: 28, head: 0.5, click: 5.5, give: 5, hear: 6, lead: 0.95, bump: 0.1, boards: false, keep: 300,
+    wish: [{ gun: 'lever' }, { door: 'freezer' }, { door: 'hatch' }, { gun: 'carbine' }, { door: 'shutter' }, { gun: 'lmg' }, { tin: 'ironbelly' }, { door: 'net' }, { crane: 3 }, { tin: 'quickhands' }, { overhaul: 1 }, { tin: 'sealegs' }, { tin: 'secondwind' }, { overhaul: 3 }, { crane: 99 }],
   },
 }
 
@@ -63,15 +65,18 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
 
   // ---------------------------------------------------------------- what to buy
   function next(): { spot: Spot; cost: number } | null {
+    // An overhaul that was passed over is still wanted: its board was behind a door, or another gun is the best one by now.
+    for (let i = 0; i < wish; i++) { const w = skill.wish[i]!, at = 'overhaul' in w ? workshop(w.overhaul) : null; if (at) return at }
     for (; wish < skill.wish.length; wish++) {
       const w = skill.wish[wish]!
       if ('door' in w) { if (!rules.openDoors.has(w.door)) { const d = world.doors.find(x => x.id === w.door)!; return d.joins.some(open) ? { spot: d, cost: d.cost } : null } }
       else if ('gun' in w) { if (!weapons.has(w.gun) && !better(w.gun)) return { spot: world.wallWeapons.find(x => x.weapon === w.gun)!, cost: GUNS[w.gun]!.cost } }
-      else if ('tin' in w) { if (!rules.perks.has(w.tin) && open(world.perks.find(p => p.perk === w.tin)!.zone)) return { spot: world.perks.find(p => p.perk === w.tin)!, cost: { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 }[w.tin] } }
+      else if ('tin' in w) { if (!rules.perks.has(w.tin) && open(world.perks.find(p => p.perk === w.tin)!.zone)) return { spot: world.perks.find(p => p.perk === w.tin)!, cost: rules.priceOf!(w.tin) } }
+      else if ('overhaul' in w) { const at = workshop(w.overhaul); if (at) return at }
       // Two good guns are enough for anybody.
-      else if (pulls < w.crane && worth(worst()) < 3000) return open(crates.at.zone) && !crates.busy ? { spot: crates.at, cost: 900 } : null
+      else if (pulls < w.crane && mine(worst()) < 3000) return open(crates.at.zone) && !crates.busy ? { spot: crates.at, cost: 900 } : null
     }
-    // Everything is bought. What was lost with Second Wind is bought again.
+    // Everything is bought. Whoever got up from Second Wind has lost the tins, and buys them again.
     const lost = skill.wish.find(w => 'tin' in w && !rules.perks.has(w.tin))
     if (lost) wish = skill.wish.indexOf(lost)
     return null
@@ -82,9 +87,21 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
     const lands = BLAST[id] ? BLAST[id].damage * 2.5 : g.damage * g.pellets * Math.min(2, 1 + 0.35 * (g.pierce - 1))
     return Math.sqrt((g.mag * lands) / ((g.mag * 60) / g.rpm + g.reload) * lands * (g.mag + g.reserve))
   }
+  /** The same for a gun it carries, with what an overhaul has made of it. */
+  const mine = (id: WeaponId) => worth(id) * (weapons.slots.find(s => s?.id === id)?.times ?? 1)
   /** The slot a person would give away. */
-  const worst = () => weapons.slots.reduce((w, s) => !s ? w : w && worth(w) <= worth(s.id) ? w : s.id, '' as WeaponId)
-  const better = (id: WeaponId) => weapons.slots.every(s => s && worth(s.id) >= worth(id))
+  const worst = () => weapons.slots.reduce((w, s) => !s ? w : w && mine(w) <= mine(s.id) ? w : s.id, '' as WeaponId)
+  const better = (id: WeaponId) => weapons.slots.every(s => s && mine(s.id) >= worth(id))
+  /** The best gun that hangs on a board it can get to, when it is below this level. Rounds come first and are part of the price. */
+  function workshop(level: number): { spot: Spot; cost: number } | null {
+    let best: { spot: Spot; cost: number } | null = null, value = 0
+    for (const s of weapons.slots) {
+      const at = s && world.wallWeapons.find(w => w.weapon === s.id), has = s?.level ?? 0, g = GUNS[s?.id ?? '']
+      if (!s || !at || !g || !open(at.zone) || mine(s.id) <= value) continue
+      value = mine(s.id); best = has < level ? { spot: at, cost: OVERHAUL.price[has]! + (s.mag < g.mag || s.reserve < g.reserve ? g.ammoCost : 0) } : null
+    }
+    return best
+  }
   /** Ammo is short: the wall that sells it, if it can be reached. */
   function ammo(share: number): { spot: Spot; cost: number } | null {
     for (const s of weapons.slots) if (s && s.reserve + s.mag < GUNS[s.id]!.reserve * share && worth(s.id) > 600) {
@@ -151,28 +168,29 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
   // ---------------------------------------------------------------- guns
   function choose() {
     let best = weapons.active, value = -1
-    weapons.slots.forEach((s, i) => { if (s && s.mag + s.reserve > 0) { const v = worth(s.id) * (s.mag > 0 || GUNS[s.id]!.mag === 1 ? 1 : 0.35); if (v > value) { value = v; best = i } } })
-    if (best !== weapons.active && weapons.reloading <= 0) { weapons.active = best; weapons.cool = Math.max(weapons.cool, 0.4) }
+    weapons.slots.forEach((s, i) => { if (s && s.mag + s.reserve > 0) { const v = mine(s.id) * (s.mag > 0 || GUNS[s.id]!.mag === 1 ? 1 : 0.35); if (v > value) { value = v; best = i } } })
+    if (best !== weapons.active && weapons.reloading <= 0) { const old = weapons.slots[weapons.active]; weapons.cool = Math.max(weapons.cool, (old ? FEEL[old.id]!.lower : 0) + FEEL[weapons.slots[best]!.id]!.raise); weapons.active = best }
   }
   function target() {
     const p = player.position, here = roomAt(p)
-    let best: (typeof zombies.bodies)[number] | null = null, value = Infinity
+    let best: (typeof zombies.bodies)[number] | null = null, value = Infinity, away = 0
     for (const b of zombies.bodies) {
       if (b.state === 'outside') continue
       const d = Math.hypot(b.position.x - p.x, b.position.z - p.z)
       if (roomAt(b.state === 'window' ? b.at.inside : b.position) !== here && d > 2) continue
+      // One who is still in the window can wait, but is no further away for that.
       const v = d + (b.state === 'window' ? 3 : 0)
-      if (v < value) { value = v; best = b }
+      if (v < value) { value = v; best = b; away = d }
     }
-    return best && { b: best, d: value }
+    return best && { b: best, d: away }
   }
   const at = new Vector3()
   function shoot(b: (typeof zombies.bodies)[number], d: number) {
-    const s = weapons.slots[weapons.active]!, g = GUNS[s.id]!
+    const s = weapons.slots[weapons.active]!, g = GUNS[s.id]!, times = s.times ?? 1
     s.mag--; weapons.cool = 60 / Math.min(g.rpm, g.auto ? g.rpm : skill.click * 60)
     let chance = skill.hit * 2 ** -Math.max(0, (d - 6) / skill.far) * (moving ? 0.88 : 1) * (g.auto ? 0.85 : 1)
     if (g.kind === 'shotgun') chance = Math.min(1, chance * 1.25)
-    const fade = d <= g.range ? 1 : Math.max(0.55, 1 - (0.45 * (d - g.range)) / g.range)
+    const { push, far, through } = FEEL[s.id]!, fade = d <= g.range ? 1 : d >= g.range * 2 ? far : 1 - ((1 - far) * (d - g.range)) / g.range
     const way = at.copy(b.position).sub(player.position).normalize().clone()
     // One body after the other that stands behind the first.
     let left = g.pierce, share = 1
@@ -180,17 +198,20 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
     for (const o of line) {
       if (left-- <= 0 || dice() > chance) break
       const head = dice() < skill.head, pellets = g.pellets > 1 ? Math.max(1, Math.round(g.pellets * Math.min(1, 1.15 - d / g.range))) : 1
-      zombies.damage(c.aim(o, head ? 'head' : 'torso'), g.damage * pellets * fade * share * (head ? g.head : 1), { weapon: s.id, dir: way, push: 2, by: 'gun' })
-      share *= 0.7
+      zombies.damage(c.aim(o, head ? 'head' : 'torso'), g.damage * times * pellets * fade * share * (head ? g.head : 1), { weapon: s.id, dir: way, push, by: 'gun' })
+      share *= through
     }
     const boom = BLAST[s.id]
-    if (boom) for (const o of [...zombies.bodies]) if (chasing(o) && o.position.distanceTo(b.position) < boom.radius) zombies.damage(c.aim(o), boom.damage * (1 - 0.5 * o.position.distanceTo(b.position) / boom.radius), { weapon: s.id, dir: way, push: 5, by: 'blast' })
+    if (boom) for (const o of [...zombies.bodies]) {
+      const f = 1 - (0.75 * o.position.distanceTo(b.position)) / boom.radius
+      if (chasing(o) && f > 0.25) zombies.damage(c.aim(o), boom.damage * times * f, { weapon: s.id, dir: way, push: 9 * f, by: 'blast' })
+    }
   }
   const behind = (a: { position: Vector3 }, o: { position: Vector3 }, way: Vector3) => { const dx = o.position.x - a.position.x, dz = o.position.z - a.position.z, along = dx * way.x + dz * way.z; return along > 0 && along < 9 && Math.abs(dx * way.z - dz * way.x) < 0.45 }
   function cut(d: number, b: (typeof zombies.bodies)[number]) {
     if (blade > 0 || d > 1.9) return
     blade = KNIFE.all
-    if (dice() < 0.55 + skill.hit * 0.4) zombies.damage(c.aim(b), KNIFE.damage, { weapon: 'knife', dir: at.set(0, 0, -1), push: 3, by: 'melee' })
+    if (dice() < 0.55 + skill.hit * 0.4) zombies.damage(c.aim(b), KNIFE.damage, { weapon: 'knife', dir: at.set(0, 0, -1), push: KNIFE.push, by: 'melee' })
   }
 
   // ---------------------------------------------------------------- one step
@@ -205,7 +226,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
       choose()
       // Something to do, the best thing first.
       goal = null; shop = null; use = false
-      if (offers.at && away > 3 && (weapons.slots.includes(null) || skill.lead < 0.3 || worth(offers.weapon) > worth(worst()))) { shop = crates.at; goal = offers.at }
+      if (offers.at && away > 3 && (weapons.slots.includes(null) || skill.lead < 0.3 || worth(offers.weapon) > mine(worst()))) { shop = crates.at; goal = offers.at }
       if (!goal && skill.only !== 'corner') for (const f of finds.values()) { const d = f.distanceTo(player.position); if (d < (crowd > 3 ? 6 : 16) && world.path(player.position, f).length) { goal = f; break } }
       // Without rounds there is no waiting for a quiet moment: to the wall, or to the crane when no wall has any.
       if (!goal && skill.lead > 0.3 && !skill.only) {
@@ -220,7 +241,8 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
       if (!goal && skill.only === 'corner') goal = CORNER
       // Nobody stands and waits for the crane, or for a key to be held, with one of them at arm's length.
       const near = goal && goal.distanceTo(player.position) < (shop ? 0.7 : 0.25) && (slack || away > skill.give * 0.8)
-      const way = goal && !near ? world.path(player.position, goal)[0] ?? null : null
+      // The next door, or the goal itself. A way may begin with the player's own place, as on the real map: that point is skipped.
+      const way = goal && !near ? world.path(player.position, goal).find(p => Math.hypot(p.x - player.position.x, p.z - player.position.z) > 0.05) ?? null : null
       const danger = away < skill.give * 2.2 ? 1 : 0.15
       moving = !near && (way !== null || away < skill.give || skill.only === 'circle')
       if (skill.only === 'corner' && player.position.distanceTo(CORNER) < 1) moving = false
@@ -237,7 +259,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
     if (use && shop) {
       play.lookAt = shop.position
       const p = rules.prompt
-      if (p?.kind === 'take') { const w = worst(), i = weapons.slots.findIndex(s => s?.id === w); if (skill.lead > 0.3 && i >= 0) weapons.active = i }
+      if (p && p.hold === 0 && (p.kind === 'take' || p.kind === 'weapon')) { const w = worst(), i = weapons.slots.findIndex(s => s?.id === w); if (skill.lead > 0.3 && i >= 0) weapons.active = i }
       if (p && p.can) play.use = p.hold > 0 ? true : !play.use; else play.use = false
       if (!t || t.d > 2 || p?.can && p.hold === 0) return
     }
@@ -253,9 +275,12 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number) {
     if (s.mag === 0) { weapons.reload(); cut(t.d, t.b); return }
     if (weapons.ready() && t.d < GUNS[s.id]!.range * 1.3) shoot(t.b, t.d)
   }
+  /** Where to stand. A door can be opened from both sides: the one that faces the player, or the other when there is no way to it. */
   function front(s: Spot) {
-    const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), side = 'joins' in s && (player.position.x - s.position.x) * fx + (player.position.z - s.position.z) * fz < 0 ? -1.1 : 1.1
-    return new Vector3(s.position.x + fx * side, 0, s.position.z + fz * side)
+    const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), at = (side: number) => new Vector3(s.position.x + fx * side, 0, s.position.z + fz * side)
+    if (!('joins' in s)) return at(1.1)
+    const side = (player.position.x - s.position.x) * fx + (player.position.z - s.position.z) * fz < 0 ? -1.1 : 1.1
+    return world.path(player.position, at(side)).length ? at(side) : at(-side)
   }
 }
 const CORNER = new Vector3(-21, 0, 1)

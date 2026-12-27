@@ -1,0 +1,169 @@
+// What the hands take in a reload, and how they lie around it: the joints of a hand in the space of the gun, with each part where it rests.
+// The holds a gun is carried by are in tools/weapons/guns.py. These need no mesh of their own: fingers.ts bends the hand that is there.
+import type { Joints, P, Taken } from './fingers.ts'
+
+type Hand = Omit<Joints, 'at'>
+const whole = (h: Hand): Joints => ({ at: [0, 0, 0], ...h })
+/** From the far lower left, where the arm of the shooter is. */
+const ARM: P = [-0.5, -0.46, 0.73]
+
+/** The left hand around a magazine from the side: the palm on its left, the fingers around its front, the thumb up along it.
+ *  `top`: the middle of it where the first finger lies. `lean`: how far its foot is ahead (under 0: behind) for each metre down. `w`, `d`: half as wide and half as deep as it is. */
+function around(top: P, w: number, d: number, lean = 0, way: P = ARM): Joints {
+  const n = Math.hypot(1, lean), at = (t: number, x: number, f: number): P => [x, top[1] - (t - f * lean) / n, top[2] - (f + t * lean) / n]
+  const fingers = [0, 0.0205, 0.0405, 0.0585].map((t, i) => { const k = [1, 1.05, 1, 0.86][i]!; return [at(t + 0.002, -w - 0.0165, -0.006), at(t, -w - 0.0070, d + 0.0085), at(t, w * 0.5 * k, d + 0.0112), at(t + 0.001, w + 0.0095 * k, d - 0.0060)] })
+  return whole({ wrist: at(0.034, -w - 0.034, -0.074), way, chains: [...fingers, [at(0.014, -w - 0.0215, -0.040), at(-0.006, -w - 0.0165, -0.022), at(-0.018, -w - 0.0125, 0.004), at(-0.020, -w - 0.0105, 0.026)]] })
+}
+/** The left hand from below: the palm under (x, y, z), the fingers up the right side of what is 2w wide, the thumb up its left. `k`: how far up they go. */
+function below(x: number, y: number, z: number, w: number, k = 1, way: P = ARM): Joints {
+  const fingers = ([[-0.034, 1], [-0.0115, 1.06], [0.0105, 1], [0.031, 0.84]] as const).map(([a, h]): P[] => [[x + w * 0.3, y - 0.0145, z + a + 0.004], [x + w + 0.0098, y + 0.002, z + a], [x + w + 0.0092, y + 0.026 * h * k, z + a - 0.001], [x + w + 0.0070, y + 0.046 * h * k, z + a - 0.001]])
+  return whole({ wrist: [x - w - 0.022, y - 0.034, z + 0.064], way, chains: [...fingers, [[x - w - 0.001, y - 0.015, z + 0.034], [x - w - 0.010, y + 0.003, z + 0.010], [x - w - 0.0105, y + 0.024 * k, z - 0.010], [x - w - 0.0095, y + 0.040 * k, z - 0.024]]] })
+}
+/** The left fist around a rod along z through (x, y, z), 2r thick. */
+function fist(x: number, y: number, z: number, r: number, way: P = [-0.5, -0.34, 0.8]): Joints {
+  const q = r + 0.0085, fingers = ([[-0.032, 1], [-0.0105, 1.03], [0.0105, 1], [0.0300, 0.92]] as const).map(([a, k]): P[] => [[x - q - 0.012, y + q * 0.9, z + a + 0.004], [x + 0.001, y + q * 1.35 * k, z + a], [x + q * 1.25, y + 0.002, z + a], [x + q * 0.55, y - q * 1.05, z + a + 0.001]])
+  return whole({ wrist: [x - q - 0.038, y - 0.004, z + 0.070], way, chains: [...fingers, [[x - q - 0.012, y - 0.009, z + 0.024], [x - q - 0.004, y - q * 0.95, z - 0.002], [x - 0.004, y - q * 1.2, z - 0.026], [x + 0.006, y - q * 1.15, z - 0.046]]] })
+}
+/** The right hand over a bolt handle that sticks out to the right at (x, y, z): it comes from behind and above, two fingers go down in front of it. */
+function hook(x: number, y: number, z: number, r: number): Joints {
+  const fingers = ([[0, 1, 0], [0.0195, 1.04, 0], [0.0385, 1, 0.006], [0.0560, 0.85, 0.013]] as const).map(([a, k, in_]): P[] => [[x + a, y + r + 0.0230, z + 0.030], [x + a, y + r + 0.0170, z - r - 0.0060 + in_], [x + a - 0.001, y - 0.0040 * k, z - r - 0.0115 + in_ * 1.4], [x + a - 0.002, y - r - 0.0130 * k, z + 0.0010 + in_]])
+  return whole({ wrist: [x + 0.046, y + r + 0.0190, z + 0.112], way: [0.42, -0.44, 0.79], chains: [...fingers, [[x + 0.0060, y + 0.0110, z + 0.076], [x - 0.0040, y + 0.0050, z + 0.053], [x - 0.0020, y + 0.0010, z + r + 0.029], [x + 0.0030, y - 0.0010, z + r + 0.0095]]] })
+}
+/** The left hand around a big shell of 2r along z from the left, as around a jar: the first finger next to its base at z, the thumb on the side of the shooter.
+ *  `push`: further down, around the barrel, with the thumb on the base. */
+function jar(x: number, y: number, z: number, r: number, push = false): Joints {
+  const a = around([x, z, -y], r, r), turn = (p: P): P => [p[0], -p[2], p[1]]
+  const chains = push ? [...a.chains.slice(0, 4), [[x - r - 0.0200, z - 0.004, -y + 0.034], [x - r - 0.0100, z + 0.022, -y + 0.024], [x - 0.0150, z + 0.040, -y + 0.010], [x + 0.0050, z + 0.0405, -y]] as P[]] : a.chains
+  return { ...a, wrist: turn(a.wrist), way: turn(a.way), chains: chains.map(c => c.map(turn)) }
+}
+/** The fingers of the left hand under the front edge of a lid at (x, y, z), the thumb on top of it. */
+function lift(x: number, y: number, z: number): Joints {
+  const fingers = [0, 0.0205, 0.0405, 0.0585].map((a, i): P[] => { const k = [1, 1.05, 1, 0.86][i]!; return [[x - 0.058, y - 0.014, z - 0.020 + a * 0.9], [x - 0.024, y - 0.013, z - 0.012 + a], [x - 0.002 * k, y - 0.0105, z - 0.006 + a], [x + 0.016 * k, y - 0.0095, z - 0.001 + a]] })
+  return whole({ wrist: [x - 0.122, y - 0.030, z + 0.030], way: [-0.62, -0.5, 0.6], chains: [...fingers, [[x - 0.080, y + 0.010, z - 0.014], [x - 0.052, y + 0.020, z - 0.016], [x - 0.026, y + 0.0185, z - 0.009], [x - 0.006, y + 0.0125, z - 0.002]]] })
+}
+/** The open left hand flat on something at height y, the fingers to the right. */
+function flat(x: number, y: number, z: number): Joints {
+  const fingers = [0, 0.0215, 0.0425, 0.0610].map((a, i): P[] => { const k = [1, 1.06, 1, 0.82][i]!; return [[x - 0.018 - a * 0.10, y + 0.0165, z + 0.030 - a], [x + 0.018 * k, y + 0.0150, z + 0.026 - a * 0.98], [x + 0.043 * k, y + 0.0110, z + 0.024 - a * 0.97], [x + 0.062 * k, y + 0.0095, z + 0.022 - a * 0.96]] })
+  return whole({ wrist: [x - 0.088, y + 0.0240, z + 0.004], way: [-0.74, -0.5, 0.45], chains: [...fingers, [[x - 0.050, y + 0.0140, z + 0.036], [x - 0.026, y + 0.0130, z + 0.056], [x - 0.004, y + 0.0110, z + 0.070], [x + 0.014, y + 0.0095, z + 0.078]]] })
+}
+/** The left hand over the top of a slide that is 2w wide, its upper edge at y: the fingers down its right side from z on forward, the thumb on its left. */
+function cap(y: number, z: number, w: number): Joints {
+  const fingers = [0, 0.0205, 0.0405, 0.0585].map((a, i): P[] => { const k = [1, 1.05, 1, 0.86][i]!; return [[-0.0300, y + 0.0085, z + 0.004 - a], [0.0030 * k, y + 0.0115, z - a], [w + 0.0060, y - 0.0020, z - a], [w + 0.0040, y - 0.0220 * k, z - a]] })
+  return whole({ wrist: [-0.1000, y + 0.0200, z - 0.024], way: [-0.74, -0.5, 0.45], chains: [...fingers, [[-0.0520, y + 0.0090, z - 0.030], [-0.0370, y + 0.0010, z - 0.005], [-w - 0.0110, y - 0.0100, z + 0.018], [-w - 0.0065, y - 0.0200, z + 0.033]]] })
+}
+/** The hand of `flat` on the left side of the gun at x, the fingers forward and up. */
+function side(x: number, y: number, z: number): Joints {
+  // The hand of `flat` around its middle, stood up: its fingers, its thumb and what is above it each have a new way to go.
+  const h = flat(0, 0, 0), f = [0, 0.36, -0.933], t = [0, 0.933, 0.36], turn = (p: P): P => [x - p[1], y + p[0] * f[1] + p[2] * t[1], z + p[0] * f[2] + p[2] * t[2]]
+  return { ...h, wrist: turn(h.wrist), way: [-0.55, -0.5, 0.67], chains: h.chains.map(c => c.map(turn)) }
+}
+/** The right hand beside the gun, one finger through the guard at (0, y, z) and the others loose: the gun hangs on that finger. */
+function hang(y: number, z: number): Joints {
+  const loose = ([[-0.0205, 0.004, 0], [-0.0410, 0.014, 0.002], [-0.0590, 0.028, 0.006]] as const).map(([a, b, c]): P[] => [[0.0560, y + 0.002 + a, z + 0.034 + b], [0.0490 + c, y - 0.004 + a, z - 0.006 + b], [0.0330 + c, y - 0.007 + a, z - 0.022 + b], [0.0270 + c, y - 0.007 + a, z - 0.002 + b]])
+  return whole({ wrist: [0.0600, y - 0.016, z + 0.128], way: [0.36, -0.5, 0.79], chains: [[[0.0540, y + 0.004, z + 0.030], [0.0360, y + 0.001, z - 0.008], [0.0150, y, z - 0.004], [-0.0060, y - 0.001, z + 0.002]], ...loose, [[0.0450, y + 0.020, z + 0.070], [0.0360, y + 0.034, z + 0.044], [0.0330, y + 0.040, z + 0.018], [0.0320, y + 0.042, z - 0.002]]] })
+}
+/** The box of the belt from the left: the fingers under it, the thumb up its side. */
+function tray(x: number, y: number, z: number): Joints {
+  const fingers = [0, 0.0215, 0.0425, 0.0610].map((a, i): P[] => { const k = [1, 1.06, 1, 0.82][i]!; return [[x - 0.024, y - 0.010, z - 0.032 + a], [x + 0.010 * k, y - 0.0110, z - 0.034 + a], [x + 0.034 * k, y - 0.0100, z - 0.035 + a], [x + 0.053 * k, y - 0.0085, z - 0.036 + a]] })
+  return whole({ wrist: [x - 0.092, y - 0.024, z + 0.010], way: [-0.6, -0.42, 0.68], chains: [...fingers, [[x - 0.040, y + 0.008, z - 0.030], [x - 0.016, y + 0.024, z - 0.044], [x - 0.0115, y + 0.047, z - 0.052], [x - 0.0100, y + 0.066, z - 0.057]]] })
+}
+
+/** Where the finger is in the guard of the pistol: the gun turns around this. */
+export const PIVOT = { y: -0.0180, z: -0.0500 }
+/** The elbow out to the side: the lid is close to the eye, and from its usual place the arm would lie across half of the picture. */
+const ASIDE: P = [-0.85, -0.42, -0.5]
+/** `to`: the part it goes with. None: it stays where it is, whatever the gun does. */
+export const GRIPS: Record<string, { left?: Record<string, Taken>; right?: Record<string, Taken> }> = {
+  sidearm: { left: { mag: { to: 'next', joints: around([0, -0.0660, 0.0170], 0.0060, 0.0120, -0.16) }, foot: { to: 'next', joints: below(0, -0.1135, 0.0400, 0.0125, 0.6) }, slide: { to: 'bolt', joints: cap(0.0455, 0.0020, 0.0131) } }, right: { twirl: { to: '', joints: hang(PIVOT.y, PIVOT.z) } } },
+  carbine: { left: { mag: { to: 'next', joints: around([0, -0.046, -0.1130], 0.0110, 0.0235, -0.15) }, slap: { to: 'body', joints: side(-0.0220, 0.0060, -0.0350) } }, right: { bolt: { to: 'bolt', joints: hook(0.0290, 0.0330, -0.0660, 0.0058) } } },
+  smg: { left: { mag: { to: 'next', joints: around([0, -0.066, -0.1358], 0.0105, 0.0175) }, foot: { to: 'next', joints: below(0, -0.1920, -0.1250, 0.0200, 0.55) } }, right: { bolt: { to: 'bolt', joints: hook(0.0300, 0.0310, -0.0800, 0.0055) } } },
+  lmg: { left: { lid: { to: 'lid', joints: lift(-0.0100, 0.0520, -0.2080) }, box: { to: 'mag', joints: tray(-0.0950, -0.0980, -0.1150) }, shut: { to: 'lid', joints: flat(-0.0600, 0.0650, -0.1650), elbow: ASIDE } }, right: { bolt: { to: 'bolt', joints: hook(0.0480, 0.0300, -0.0800, 0.0068) } } },
+  harpoon: { left: { spear: { to: 'round', joints: fist(0, 0.0280, -0.4500, 0.0064) }, slap: { to: 'body', joints: side(-0.0626, 0.0080, -0.0800) } } },
+  flare: { left: { shell: { to: 'next', joints: jar(0, 0.0280, -0.0660, 0.0145) }, push: { to: 'next', joints: jar(0, 0.0280, -0.0850, 0.0260, true) } } },
+}
+
+/** Hands that carry the gun a little differently from how they were baked, the palm where it was. */
+export const CARRY: Record<string, { left?: Joints; right?: Joints }> = {
+  // The fingers lie slanted forward along the jacket: upright, the first one stood in the ring of the sight.
+  smg: { left: { at: [0, 0.0035, -0.27], wrist: [-0.0392, -0.0305, -0.206], way: [-0.52, -0.46, 0.72], chains: [
+    [[0.0052, -0.011, -0.3], [0.0270, 0.0045, -0.3060], [0.0285, 0.0190, -0.3240], [0.0240, 0.0320, -0.3410]], [[0.0052, -0.011, -0.2775], [0.0270, 0.0050, -0.2830], [0.0285, 0.0210, -0.2990], [0.0235, 0.0355, -0.3140]],
+    [[0.0052, -0.011, -0.2555], [0.0270, 0.0050, -0.2610], [0.0285, 0.0210, -0.2750], [0.0230, 0.0365, -0.2870]], [[0.0052, -0.011, -0.235], [0.0270, 0.0050, -0.2400], [0.0282, 0.0190, -0.2510], [0.0230, 0.0320, -0.2610]],
+    [[-0.0182, -0.0115, -0.236], [-0.0272, 0.0060, -0.2600], [-0.0282, 0.0215, -0.2860], [-0.0250, 0.0310, -0.3070]]] } },
+}
+
+/** What a hand of arms.glb takes, and where: the grip to begin with (tools/weapons/hands/README.md) and its point in the space of the gun, with every part at rest. */
+export interface Take {
+  pose: string; at: P; /** Degrees around x, y and z. */ turn?: P; /** Or which way the fingers point and which way the palm looks. */ hand?: readonly [fingers: P, palm: P]
+  /** The part it goes with. None: the gun. And in the space of the eye instead, for a hand out of the picture. */
+  on?: string; eye?: boolean
+  /** What the fingers close around: parts, or the right hand. None: all of the gun. `fit: false`: the fingers stay as the grip has them. */
+  solid?: readonly string[]; fit?: false; seat?: boolean
+  /** The middle of what can be touched of the front of the trigger. */
+  trigger?: P
+  /** Fingers, 0 to 3, whose tip goes on around something thin until it lies on something as well. */
+  around?: readonly number[]
+}
+/** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
+export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
+  sidearm: {
+    right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] },
+      // Beside the gun, the first finger straight through the guard: the gun turns around it and meets nothing.
+      twirl: { pose: 'pistol', at: [0.0438, -0.034, -0.0259], turn: [-25.1, 66.1, 21.8], fit: false } },
+    left: {
+      gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
+      mag: { pose: 'mag_hold', at: [0, -0.086, 0.024], turn: [-14, 0, 0], on: 'mag', solid: ['mag'] },
+      foot: { pose: 'mag_push', at: [0, -0.1, 0.028], turn: [-14, 0, 0], on: 'mag', fit: false },
+      slide: { pose: 'lever', at: [0.0091, 0.0357, 0.0299], hand: [[1.279, 0.409, -0.382], [-0.561, -0.693, 0.452]], on: 'bolt', solid: ['bolt'] },
+    },
+  },
+  pump: {
+    right: { gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.026, -0.0465] } },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
+      shell: { pose: 'shell_push', at: [-0.0041, -0.1423, -0.0928], turn: [-2.1, 20.5, 52.1], on: 'shell', fit: false },
+    },
+  },
+  smg: {
+    right: {
+      // Its guard comes down to the foot of the grip. Held level like this all three fingers go in between; steeper, the third one is in front of the guard and off the grip.
+      gun: { pose: 'pistol', at: [0.0049, -0.0346, 0.011], turn: [-2.2, -10.7, -2.2], trigger: [0, -0.03, -0.0465] },
+      bolt: { pose: 'lever', at: [0.0512, 0.0408, -0.0955], hand: [[0.358, 0.918, -1.087], [-1.533, 1.205, -0.879]], on: 'bolt', solid: ['bolt'] },
+    },
+    left: {
+      // The magazine is the handle of this gun, so the hand is where the reload begins.
+      gun: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], on: 'mag', solid: ['mag', 'body'] },
+      foot: { pose: 'mag_push', at: [0, -0.186, -0.135], on: 'mag', fit: false },
+    },
+  },
+  lever: {
+    right: { gun: { pose: 'stock', at: [0.003, -0.03, 0.012], turn: [-20, 2, 0], on: 'lever', trigger: [0, -0.028, -0.0465], around: [1, 2] } },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, 0.0025, -0.3], turn: [0, 20, 0] },
+      shell: { pose: 'shell_push', at: [-0.031, -0.1493, -0.0951], turn: [-0.1, 27.3, 46.4], on: 'shell', fit: false },
+    },
+  },
+  // Its body is so wide that a thumb has no room beside it. It lies around the grip.
+  harpoon: {
+    right: { gun: { pose: 'rifle', at: [0.003, -0.04, 0.01], turn: [2, -6, 0], trigger: [0, -0.019, -0.0465] } },
+    left: { gun: { pose: 'foreend', at: [-0.012, 0.002, -0.25], turn: [12, 0, 0] } },
+  },
+  flare: {
+    right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] } },
+    left: { gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] } },
+  },
+  carbine: {
+    right: {
+      gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.024, -0.0465] },
+      bolt: { pose: 'lever', at: [0.0494, 0.0461, -0.0778], hand: [[0.452, 0.987, -1.373], [-1.505, 1.338, 0.289]], on: 'bolt', solid: ['bolt'] },
+    },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, 0.002, -0.28], turn: [0, 10, 0] },
+      mag: { pose: 'mag_hold', at: [-0.0023, -0.082, -0.1137], turn: [-0.1, -20.3, 1.7], on: 'mag', solid: ['mag'] },
+      foot: { pose: 'mag_push', at: [0, -0.106, -0.115], on: 'mag', fit: false },
+    },
+  },
+  lmg: {
+    right: { gun: { pose: 'rifle', at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1], trigger: [0, -0.019, -0.0465] } },
+    left: { gun: { pose: 'foreend', at: [-0.012, -0.02, -0.335], turn: [0, -20, 15] } },
+  },
+}

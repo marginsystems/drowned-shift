@@ -53,3 +53,6 @@ export function weak(gl: WebGLRenderingContext | WebGL2RenderingContext): boolea
   if (/arc|geforce|rtx|gtx|quadro|radeon(\(tm\))? (rx|pro)|apple m\d/i.test(name)) return false
   return /swiftshader|llvmpipe|software|basic render|intel|iris|uhd|radeon|vega|mali|adreno|powervr|videocore/i.test(name)
 }
+
+/** How many to make, always a whole number: the loops count down to exactly 0, and from 4.5 they would never end. */
+export const whole = (n: number, half: boolean) => Math.max(0, Math.ceil(half ? n * 0.5 : n))

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createAssets } from '../../src/core/assets.ts'
 import { createClock, LONGEST } from '../../src/core/clock.ts'
 import { get } from '../../src/core/fetch.ts'
 import { stick } from '../../src/core/input.ts'
@@ -46,14 +47,33 @@ describe('chance', () => {
   })
 })
 
+describe('a press in slow motion', () => {
+  const steps = (scale: number, press: number, stop = 0) => { const c = createClock(), out: number[] = []; for (let i = 0; i < 12; i++) out.push(c.advance(1 / 60, i === press ? stop : 0, scale, i >= press && !out.slice(press).some(Boolean))); return out }
+  it('is answered with the next frame, and takes no more time in the end', () => {
+    for (let press = 0; press < 8; press++) expect(steps(0.3, press)[press]).toBe(1)
+    const calm = steps(0.3, 99).reduce((a, b) => a + b); for (let press = 0; press < 8; press++) expect(steps(0.3, press).reduce((a, b) => a + b) - calm).toBeLessThanOrEqual(1)
+  })
+  it('gives no more time to somebody who presses in every frame', () => {
+    for (const scale of [0.25, 0.3, 0.7]) {
+      const c = createClock(); let n = 0
+      for (let i = 1; i <= 240; i++) { n += c.advance(1 / 60, 0, scale, true); expect(n).toBeLessThanOrEqual(i * scale + 1 + 1e-6); expect(c.alpha).toBeGreaterThanOrEqual(0) }
+      expect(n).toBeGreaterThanOrEqual(Math.floor(240 * scale))
+    }
+  })
+  it('changes nothing at full speed, and waits for the end of a hit stop', () => {
+    expect(steps(1, 3)).toEqual(steps(1, 99))
+    const held = steps(0.3, 2, 0.05); expect(held.slice(2, 5)).toEqual([0, 0, 0]); expect(held[5]).toBe(1)
+  })
+})
+
 describe('settings', () => {
   const store = (held: Record<string, string> = {}) => ({ getItem: (k: string) => held[k] ?? null, setItem: (k: string, v: string) => { held[k] = v } }) as unknown as Storage
   it('comes back as it was saved', () => {
     const held = {}, saved = vi.fn(), a = createSettings(() => store(held), saved)
-    a.volume = 0.3; a.quality = 'low'; a.save()
+    a.volume = 0.3; a.quality = 'low'; a.fewerFlashes = true; a.save()
     expect(saved).toHaveBeenCalledOnce()
     const { save, ...values } = createSettings(() => store(held))
-    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low' })
+    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low', fewerFlashes: true })
     expect(save).toBeTypeOf('function')
   })
   it('does without a store, and with nonsense in it', () => {
@@ -61,6 +81,21 @@ describe('settings', () => {
     none.fov = 90; none.save()
     expect(none.fov).toBe(90)
     for (const bad of ['{', '4', 'null', '[]', '{"volume":"loud","fov":null}']) expect(createSettings(() => store({ 'drowned-shift': bad })).volume).toBe(DEFAULTS.volume)
+  })
+  it('flashes as always for who saved before there was a choice, and for nonsense', () => {
+    for (const old of ['{"volume":0.5}', '{"fewerFlashes":"yes"}', '{"fewerFlashes":1}']) expect(createSettings(() => store({ 'drowned-shift': old })).fewerFlashes).toBe(false)
+  })
+  it('has slow motion and shots from the start, but not for who wants less motion, and a choice goes before both', () => {
+    const cinematic = (held?: string) => createSettings(() => store(held ? { 'drowned-shift': held } : {})).cinematic
+    expect(cinematic()).toBe(true); expect(cinematic('{"cinematic":false}')).toBe(false); expect(cinematic('{"cinematic":"no"}')).toBe(true)
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduced-motion: reduce') }))
+    try {
+      expect(cinematic()).toBe(false); expect(cinematic('{"volume":0.5}')).toBe(false); expect(cinematic('{"cinematic":1}')).toBe(false); expect(cinematic('{"cinematic":true}')).toBe(true)
+      const held = {}, a = createSettings(() => store(held)); a.cinematic = true; a.save(); a.cinematic = false; a.save(); vi.unstubAllGlobals(); expect(createSettings(() => store(held)).cinematic).toBe(false)
+      // Nobody chose: another setting is saved, and later the browser no longer asks for less motion.
+      vi.stubGlobal('matchMedia', () => ({ matches: true })); const other = {}, b = createSettings(() => store(other)); b.volume = 0.2; b.save(); expect(b.cinematic).toBe(false)
+      vi.unstubAllGlobals(); const c = createSettings(() => store(other)); expect([c.volume, c.cinematic]).toEqual([0.2, true])
+    } finally { vi.unstubAllGlobals() }
   })
   it('keeps numbers inside what the game can use', () => {
     expect(clean({ volume: 9, fov: 5, sensitivity: -1, quality: 'ultra', gore: 'yes', extra: 1 })).toEqual({ ...DEFAULTS, volume: 1, fov: 60, sensitivity: 0.1 })
@@ -85,6 +120,13 @@ describe('downloads', () => {
     let n = 0
     expect(new TextDecoder().decode(await get('a', { pause: 1, onBytes: b => { n += b } }))).toBe('salt')
     expect(n).toBe(4); expect(fetch).toHaveBeenCalledTimes(3)
+  })
+  it('decodes a picture anew for each who asks, from one download', async () => {
+    answer(() => new Response('jpeg'))
+    vi.stubGlobal('createImageBitmap', vi.fn(async (b: Blob) => ({ bytes: b.size, close() {} })))
+    const assets = createAssets({ capabilities: { getMaxAnisotropy: () => 1 } } as never, () => {})
+    const [one, two] = await Promise.all([assets.pixels('a.jpg'), assets.pixels('a.jpg')])
+    expect(one).toMatchObject({ bytes: 4 }); expect(two).not.toBe(one); expect(fetch).toHaveBeenCalledTimes(1)
   })
   it('gives up at once on a file that is not there', async () => {
     answer(() => new Response('', { status: 404 }))

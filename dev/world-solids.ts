@@ -1,14 +1,14 @@
 // The level drawn from layout.ts itself, in plain colours with a one-metre grid. What you see here is exactly what stops you.
 import * as THREE from 'three'
-import { outsideTriangles, triangles } from './collide.ts'
-import { SOLIDS } from './layout.ts'
+import { outsideTriangles, triangles } from '../src/world/collide.ts'
+import { SOLIDS } from '../src/world/layout.ts'
 
 const COLOURS: Record<string, number> = {
   'wall-packing': 0x6f7f80, 'wall-cold': 0x9fb8c4, 'wall-boiler': 0x7a5444, 'wall-slipway': 0x56655f, roof: 0x2b3233, 'roof-cold': 0xaebfc6,
   'floor-packing': 0x566062, 'floor-cold': 0x8aa0aa, 'floor-boiler': 0x4b4340, 'floor-slipway': 0x4d5654, 'floor-dock': 0x6a5843, 'floor-slip': 0x3f4a47,
   stone: 0x3a4140, grating: 0x51585a, stairs: 0x5e6668, rail: 0xa98b2f, table: 0x9aa7ab, conveyor: 0x4e6a70, scales: 0x7d8a86, 'fish-crates': 0x8a6b43, barrels: 0x3f6274,
   pallets: 0x7d6444, fish: 0x8d9ba3, rack: 0x59656b, 'ice-blocks': 0xb9dcea, boiler: 0x5b2f22, 'boiler-base': 0x6d4032, tank: 0x5d5148, 'coal-bunker': 0x3a332f, workbench: 0x6f5538,
-  'coal-sacks': 0x4a4238, boat: 0x7d3f34, winch: 0x4f5a5c, nets: 0x49573f,
+  'coal-sacks': 0x4a4238, boat: 0x7d3f34, winch: 0x4f5a5c, nets: 0x49573f, glass: 0x8fa6b8,
 }
 export function greybox(): THREE.Group {
   const position: number[] = [], color: number[] = [], c = new THREE.Color()

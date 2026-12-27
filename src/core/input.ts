@@ -13,7 +13,8 @@ const PER_PIXEL = 0.0021 // rad per mouse count at sensitivity 1
 const TURN = { x: 3.6, y: 2.2 } // rad/s with the stick all the way over
 const DEAD = 0.14, JUMP = 500 // stick travel that counts as rest; mouse counts in one event that can only be a driver's mistake
 
-export interface Bot { move: { x: number; y: number }; held: Set<Action>; tap: Set<Action>; yaw: number; pitch: number }
+/** What the pilot wants. think() is asked before every step. */
+export interface Bot { move: { x: number; y: number }; held: Set<Action>; tap: Set<Action>; yaw: number; pitch: number; think?(): void }
 export interface Touch { move(x: number, y: number): void; look(yaw: number, pitch: number): void; press(a: Action, down: boolean): void }
 export interface CoreInput extends Input {
   touch: Touch
@@ -23,6 +24,11 @@ export interface CoreInput extends Input {
   begin(): void
   /** Presses this step has seen are over. After every step. */
   end(): void
+  /** Somebody pressed something that no step has seen yet. */
+  readonly waiting: boolean
+  /** What was pressed since the last call, for whoever only has to know that somebody did: 2 for any key, any button and any tap, also those that do
+   *  nothing in the game, 1 when it was no more than a key to walk with, 0 for nothing. */
+  takeAny(): 0 | 1 | 2
   /** Lets go of everything: a key that is released out of sight never says so. */
   clear(): void
   /** Only while the game is played. Otherwise keys and clicks belong to the menus. */
@@ -47,10 +53,10 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   const down = { keys: new Set<string>(), mouse: new Set<Action>(), pad: new Set<Action>(), touch: new Set<Action>() }
   const fresh = new Set<Action>(), thumb = { x: 0, y: 0 }, left = { x: 0, y: 0 }, was: boolean[] = []
   const quit = new AbortController(), listen = { signal: quit.signal }
-  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true
+  let yaw = 0, pitch = 0, refused = 0, padGone = false, wheel = 0, last = 'mouse', skip = false, raw = true, asking = false, silent = false, any: 0 | 1 | 2 = 0
   let again: ReturnType<typeof setTimeout> | undefined
 
-  const press = (a: Action) => { if (a === 'pause') onPause(); else if (input.active) fresh.add(a) }
+  const press = (a: Action) => { if (a === 'pause') onPause(); else if (input.active) { fresh.add(a); any = 2 } }
   const isLocked = () => document.pointerLockElement === canvas
   const onControl = (e: Event) => e.target instanceof Element && e.target.closest('button,a,input,select,label,[data-ui]') !== null
 
@@ -74,17 +80,26 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     begin() {
       const b = input.bot
       if (!b) return
+      b.think?.()
       input.move.x = b.move.x; input.move.y = b.move.y; yaw += b.yaw; pitch += b.pitch; b.yaw = b.pitch = 0
       for (const a of b.tap) fresh.add(a)
       b.tap.clear()
     },
     end() { fresh.clear() },
-    clear() { down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
+    get waiting() { return fresh.size > 0 },
+    takeAny() { const v = any; any = 0; return v },
+    clear() { any = 0; down.keys.clear(); down.mouse.clear(); down.pad.clear(); down.touch.clear(); fresh.clear(); yaw = pitch = thumb.x = thumb.y = left.x = left.y = 0; settle() },
     lock() {
-      if (input.device !== 'mouse' || input.bot || isLocked()) return
+      // One question at a time: with two on the way the browser lets go of the mouse in between.
+      if (input.device !== 'mouse' || input.bot || isLocked() || asking) return
       // Raw counts where the system offers them: no acceleration, the same turn for the same hand every time.
       const ask = () => (canvas.requestPointerLock as (o?: object) => Promise<void> | undefined).call(canvas, raw ? { unadjustedMovement: true } : undefined)
-      try { ask()?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; ask()?.catch(() => {}) } }) } catch { refused++ }
+      asking = true
+      try {
+        const answer = ask()
+        silent = !answer // older browsers give no promise: there the events below are the answer
+        answer?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; return ask() } }).catch(() => {}).finally(() => { asking = false })
+      } catch { refused++; asking = false }
     },
     unlock() { if (isLocked()) document.exitPointerLock() },
     get locked() { return isLocked() },
@@ -111,6 +126,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     if (input.active) turn(-r.x * bend * TURN.x * dt, -r.y * bend * TURN.y * dt)
     pad.buttons.forEach((b, i) => {
       const a = PAD[i], on = b.pressed || b.value > 0.35
+      if (on && !was[i] && input.active) any = 2
       if (a && on !== (was[i] ?? false)) {
         if (on) { input.device = 'pad'; press(a); if (input.active) down.pad.add(a) } else down.pad.delete(a)
       }
@@ -121,6 +137,10 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const a = KEYS[e.code], walks = e.code in WALK
+    if (input.active && !e.repeat && !down.keys.has(e.code)) any = walks && any < 2 ? 1 : 2
+    // Tab does nothing in the game, but it would take the keyboard to the page around it, and the run would go on without anybody at the keys.
+    // Who wants to get there pauses first: in every menu Tab is the browser's.
+    if (input.active && e.code === 'Tab') e.preventDefault()
     if (!a && !walks) return
     if (input.active) { e.preventDefault(); input.device = 'mouse' }
     // A key held through the pause repeats: it counts as held again, but not as a new press.
@@ -128,7 +148,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
     if (input.active) { down.keys.add(e.code); settle() }
   }, listen)
   addEventListener('keyup', e => { down.keys.delete(e.code); settle() }, listen)
-  addEventListener('pointerdown', e => { last = e.pointerType; if (last === 'touch') input.device = 'touch'; else if (input.device === 'touch') input.device = 'mouse' }, { capture: true, ...listen })
+  addEventListener('pointerdown', e => { last = e.pointerType; if (last === 'touch') input.device = 'touch'; else if (input.device === 'touch') input.device = 'mouse'; if (input.active) any = 2 }, { capture: true, ...listen })
   addEventListener('mousedown', e => {
     if (!input.active || last === 'touch' || onControl(e)) return
     e.preventDefault(); input.device = 'mouse'
@@ -151,9 +171,15 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
   }, { passive: true, ...listen })
   addEventListener('contextmenu', e => { if (input.active) e.preventDefault() }, listen)
   addEventListener('blur', () => input.clear(), listen)
-  document.addEventListener('pointerlockchange', () => { if (isLocked()) { refused = 0; skip = true } else { down.mouse.clear(); onLost() } }, listen)
+  document.addEventListener('pointerlockchange', () => {
+    if (silent) asking = false
+    if (!isLocked()) { down.mouse.clear(); if (!asking) onLost(); return }
+    refused = 0; skip = true
+    if (!input.active) input.unlock() // the game was paused before the browser said yes: a menu needs the cursor
+  }, listen)
   // Right after Escape the browser refuses for about a second, so one refusal says nothing yet.
   document.addEventListener('pointerlockerror', () => {
+    if (silent) asking = false
     refused++; clearTimeout(again)
     again = setTimeout(() => { if (input.active) input.lock() }, 1300)
   }, listen)

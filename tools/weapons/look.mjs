@@ -23,7 +23,7 @@ try {
   const open = async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     watch(page, bad)
-    await page.goto('http://localhost:5212/dev/player.html?hold'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
+    await page.goto(server.resolvedUrls.local[0] + 'dev/player.html?hold'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
     return page
   }
   const first = await open(), guns = only.length ? only : await first.evaluate(() => Object.keys(window.dev.ctx.weapons.stats)), left = [...guns]

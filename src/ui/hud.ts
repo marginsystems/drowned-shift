@@ -1,9 +1,10 @@
 // The HUD. It is built once; after that only what has changed is written.
 import type { Ctx, PickupId } from '../contract.ts'
-import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, coneRadius, type Model } from './model.ts'
+import { ARC_LIFE, CARD_LIFE, COMBO, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, coneRadius, fewLeft, type Model } from './model.ts'
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
+import type { Teacher } from './teach.ts'
 import { FINDS, FIND_ORDER, TINS, TIN_ORDER, money } from './words.ts'
 
 const percent = (n: number) => (n * 100).toFixed(1) + '%', px = (n: number) => n.toFixed(1) + 'px', plain = (n: number) => n.toFixed(3)
@@ -28,8 +29,8 @@ function createWheels(most: number) {
   }
 }
 
-export function createHud(ctx: Ctx, model: Model) {
-  const { hud, arcs, gains } = model
+export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
+  const { hud, arcs, gains, combo } = model
 
   // Aim
   const cross = el('div', 'cross', el('i'), el('i'), el('i'), el('i'), el('u'))
@@ -42,18 +43,18 @@ export function createHud(ctx: Ctx, model: Model) {
   // Prompt
   const keyText = el('span'), key = el('kbd', '', keyText), label = el('span', 'what'), price = el('span', 'price'), cost = el('b'), short = el('em')
   price.append(svg(ICONS.token), cost)
-  const prompt = el('div', 'prompt', key, label, price, short)
+  const prompt = el('div', 'prompt', el('span', 'long', 'Hold'), key, svg(ICONS.hand), label, price, short)
   const promptOn = toggler(prompt, 'on'), promptBroke = toggler(prompt, 'broke'), promptNo = toggler(prompt, 'no'), promptFree = toggler(prompt, 'free'), promptHold = toggler(prompt, 'hold')
-  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent)
+  const setKey = writer(keyText), setLabel = writer(label), setCost = counter(cost, money), setShort = counter(short, n => n < -1 ? 'full' : n < 0 ? 'not now' : n ? money(n) + ' short' : ''), setHeld = styler(prompt, '--held', 0.005, percent), setNo = styler(prompt, '--no', 0.2, px)
 
   // Tide staff
-  const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), special = el('div', 'special'), water = el('div', 'sea')
+  const tideNo = el('b'), leftNo = el('b'), leftWord = el('span'), float = el('div', 'float', leftNo, leftWord), specialName = el('b'), specialMore = el('span'), special = el('div', 'special', specialName, specialMore), water = el('div', 'sea')
   const staff = el('div', 'staff', el('div', 'plate', el('span', '', 'Tide'), tideNo), el('div', 'gauge', el('div', 'scale', water), float), special)
-  const setTide = counter(tideNo), setLeft = writer(leftNo), setLeftWord = writer(leftWord), setSpecial = writer(special), setSea = styler(staff, '--sea', 0.002, plain), slackOn = toggler(staff, 'slack'), noTide = toggler(staff, 'none')
+  const setTide = counter(tideNo), setLeft = writer(leftNo), setLeftWord = writer(leftWord), setSpecial = writer(specialName), setSpecialMore = writer(specialMore), specialOn = toggler(special, 'on'), setSea = styler(staff, '--sea', 0.002, plain), slackOn = toggler(staff, 'slack'), noTide = toggler(staff, 'none')
   let level = 0
 
   // Purse and body
-  const total = el('b'), purse = el('div', 'purse', svg(ICONS.token), total), setTotal = counter(total, money)
+  const total = el('b'), purse = el('div', 'purse', svg(ICONS.token), total), setTotal = counter(total, money), purseNo = toggler(purse, 'no')
   const gainView = gains.map(() => { const n = el('i', 'gain'); purse.append(n); return { n, set: counter(n, v => (v < 0 ? '−' : '+') + money(Math.abs(v))), see: styler(n, 'opacity', 0.02, plain), move: styler(n, '--y', 0.01, plain), minus: toggler(n, 'minus') } })
   const healthNo = el('b'), tin = el('div', 'tin', el('div', 'lid'), el('div', 'roll'), healthNo)
   const setHealth = counter(healthNo), setLid = styler(tin, '--h', 0.004, plain), setLong = styler(tin, '--long', 0.01, plain), low = toggler(tin, 'low'), calm = toggler(tin, 'calm')
@@ -65,21 +66,42 @@ export function createHud(ctx: Ctx, model: Model) {
   const gun = el('div', 'gun', gunName, el('div', 'count', wheels.root, el('div', 'spare', reserve, el('span', '', 'spare'))), second)
   const setReserve = counter(reserve), setGun = writer(gunName), setOther = writer(other), gunOn = toggler(gun, 'on'), otherOn = toggler(second, 'on'), few = toggler(gun, 'few'), dry = toggler(gun, 'dry'), loading = toggler(gun, 'loading'), setLoad = styler(gun, '--load', 0.01, percent)
 
+  // A combo: a brass tag with the number stamped in. The water rises over it, and when it is under, the time is up.
+  const tagNo = el('b'), tagPaid = el('b'), tagPay = el('div', 'pay', svg(ICONS.token), tagPaid), tag = el('div', 'combo', el('div', 'disc', el('div', 'flood'), tagNo), el('span', '', 'in a row'), tagPay)
+  const setTag = counter(tagNo), setPaid = counter(tagPaid, n => '+' + money(n)), tagWasPaid = toggler(tag, 'paid'), tagOn = toggler(tag, 'on'), tagOver = toggler(tag, 'over'), tagMany = toggler(tag, 'many'), setTime = styler(tag, '--time', 0.004, plain), setGrow = styler(tag, '--grow', 0.005, plain), setKick = styler(tag, '--kick', 0.005, plain)
+  tag.setAttribute('aria-hidden', 'true')
+
   // Finds that run, news, card
   const finds = el('div', 'finds'), findView = FIND_ORDER.map(id => { const secs = el('b'), n = el('div', 'tag', svg(ICONS[id]), el('span', '', FINDS[id].name), secs); finds.append(n); return { id, on: toggler(n, 'on'), set: counter(secs, v => v + ' s'), part: styler(n, '--left', 0.005, percent), most: 0, soon: toggler(n, 'soon') } })
   const newsHead = el('b'), newsMore = el('span'), news = el('div', 'news', newsHead, newsMore), setNews = writer(newsHead), setMore = writer(newsMore), newsOn = toggler(news, 'on')
   news.setAttribute('role', 'status')
+  // A tide comes in, or was held: its number in the letters of the title, and the water rises through them or runs off.
+  const words = [0, 1].map(() => { const word = el('span'), tail = el('span'); return { word: writer(word), tail: writer(tail), line: el('div', 'word', word, ' ', tail) } })
+  const wet = el('div', 'lo', words[1].line), callHead = el('b'), callMore = el('span'), call = el('div', 'call', el('div', 'big', words[0].line, wet, el('div', 'top')), el('div', 'more', callHead, callMore))
+  const callOn = toggler(call, 'on'), callHeld = toggler(call, 'held'), setCallHead = writer(callHead), setCallMore = writer(callMore)
+  call.setAttribute('role', 'status'); wet.setAttribute('aria-hidden', 'true')
   const card = createCard(5), cardBox = el('div', 'slot', card.root), cardOn = toggler(cardBox, 'on'); let drawn = -1
 
-  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, finds, news, cardBox)
+  // One line of help. {R} in it is a key.
+  const helpLine = el('span'), help = el('div', 'help', helpLine), helpOn = toggler(help, 'on'), helpDone = toggler(help, 'done'); let said = ''
+  help.setAttribute('role', 'status')
+  function teach(line: string) {
+    helpOn(line !== ''); helpDone(teacher.done)
+    if (!line || line === said) return
+    said = line; helpLine.replaceChildren(...line.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? el('kbd', '', t.slice(1, -1)) : t))
+  }
 
-  const gone = toggler(root, 'gone')
+  const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, tag, finds, news, call, help, cardBox)
+
+  const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
   function draw(dt: number) {
-    gone(hud.over)
+    const touch = ctx.input.device === 'touch', calls = hud.callAge < hud.callLife
+    // With thumbs a tide is announced where the help stands.
+    gone(hud.over); thumbs(touch); teach(hud.down || touch && calls ? '' : teacher.line)
     // Aim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
-    setCross(hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
+    setCross(hud.down ? 0 : hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
     const life = MARK_LIFE[hud.mark], t = hud.markAge / life
     if (t < 1 && kind !== hud.mark) { kind = hud.mark; mark.dataset.kind = kind }
     setMark(t < 1 ? 1 - t * t * t : 0); setMarkSize(t < 1 ? 1.25 - 0.25 * Math.min(1, t * 4) : 1)
@@ -89,14 +111,16 @@ export function createHud(ctx: Ctx, model: Model) {
     const p = hud.prompt
     promptOn(!!p)
     if (p) {
-      setKey(ctx.input.device === 'pad' ? 'X' : ctx.input.device === 'touch' ? 'Use' : 'E'); setLabel(p.label)
-      promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
+      setKey(ctx.input.device === 'pad' ? 'LB' : 'E'); setLabel(p.label)
+      promptFree(p.cost <= 0); setCost(Math.max(0, p.cost)); setShort(hud.refused ? p.kind === 'ammo' ? -2 : -1 : hud.short); promptBroke(hud.broke); promptNo(hud.refused); promptHold(p.hold > 0)
     }
     setHeld(hud.progress)
+    // Pressed, and nothing happened: the prompt shakes its head, and when it was the price, the purse says so.
+    const no = hud.noAge < NO_LIFE; setNo(no ? Math.sin(hud.noAge * 42) * 7 * (1 - hud.noAge / NO_LIFE) : 0); purseNo(no && hud.noScrip)
 
     // Tide staff: the water glides to its height
     const gap = hud.level - level; level = Math.abs(gap) < 0.002 ? hud.level : level + gap * Math.min(1, dt * 5)
-    setSea(level); setTide(hud.tide); setSpecial(hud.special); noTide(hud.tide === 0); slackOn(!hud.rising)
+    setSea(level); setTide(hud.tide); setSpecial(hud.special); setSpecialMore(hud.specialMore); specialOn(hud.special !== ''); noTide(hud.tide === 0); slackOn(!hud.rising)
     if (hud.rising) { setLeft(String(hud.left)); setLeftWord('') }
     else { setLeft(hud.slack === null ? '' : Math.ceil(hud.slack) + ' s'); setLeftWord('slack water') }
 
@@ -105,13 +129,22 @@ export function createHud(ctx: Ctx, model: Model) {
     for (let i = 0; i < gains.length; i++) { const g = gains[i], v = gainView[i], on = g.age < GAIN_LIFE; if (on) { v.set(g.amount); v.minus(g.amount < 0); v.move(g.age / GAIN_LIFE) } v.see(on ? Math.min(1, (GAIN_LIFE - g.age) / 0.45) : 0) }
     const h = Math.min(1, hud.health / hud.maxHealth)
     since = h < 1 ? 0 : since + dt
-    setHealth(Math.ceil(hud.health)); setLid(h); setLong(Math.min(2, hud.maxHealth / 100)); low(hud.health > 0 && h <= 0.35); calm(since > 2.5)
+    setHealth(Math.ceil(hud.health)); setLid(h); setLong(Math.min(2, hud.maxHealth / 100)); low(h <= 0.35); calm(since > 2.5)
     for (const v of tinView) v.on(ctx.rules.perks.has(v.id))
 
     // Gun
     gunOn(!!hud.weapon)
-    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(hud.mag <= Math.max(1, hud.magSize * 0.25)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
+    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(fewLeft(hud.mag, hud.magSize)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
     otherOn(!!hud.other); if (hud.other) setOther(hud.other)
+
+    // Combo
+    tagOn(combo.count > 0)
+    if (combo.count) {
+      const kick = Math.max(0, 1 - combo.kick / 0.24)
+      setTag(combo.count); tagMany(combo.count > 99); tagOver(combo.over); setTime(combo.over ? 1 : combo.left)
+      setGrow(1 + 0.3 * Math.min(1, (combo.count - COMBO.from) / 12)); setKick(1 + 0.24 * kick * kick)
+      tagWasPaid(combo.over && combo.paid > 0); setPaid(combo.paid)
+    }
 
     // Finds, news, card
     for (const v of findView) {
@@ -121,6 +154,8 @@ export function createHud(ctx: Ctx, model: Model) {
     }
     if (hud.newsAge < NEWS_LIFE) { setNews(hud.news); setMore(hud.newsMore) }
     newsOn(hud.newsAge < NEWS_LIFE)
+    if (calls) { for (const w of words) { w.word(hud.call); w.tail(hud.callTail) } setCallHead(hud.callHead); setCallMore(hud.callMore); callHeld(hud.callTail !== '') }
+    callOn(calls)
     cardOn(hud.cardAge < CARD_LIFE)
     if (drawn !== model.version && hud.cardAge < CARD_LIFE) { drawn = model.version; card.draw(model.rows) }
   }

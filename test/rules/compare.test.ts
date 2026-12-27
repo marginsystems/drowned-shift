@@ -13,8 +13,9 @@ describe('the pilot beside the simulation', () => {
   it('has a row for every tide up to the median of the pilot', () => {
     const real = pilotRuns({ runs: [2, 3, 4].map(tide => ({ screen: 'over', tide, bad: [], tides: tides(tide) })) })
     const text = table(real, real)
-    expect(text).toContain('(3 runs)'); expect(text).toContain('median **3**')
+    expect(text).toContain('(3 runs)'); expect(text).toContain('**3** in the median')
     expect(text.split('\n').at(-1)).toMatch(/^\| 3 \| 3,500 \| 3,500 \|/)
     expect(text).not.toMatch(/NaN|undefined/)
+    expect(text).not.toContain('left out'); expect(table(real, real, 2)).toContain('2 more of the pilot ran out of time')
   })
 })

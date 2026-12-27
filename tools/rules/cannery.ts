@@ -1,6 +1,7 @@
 // A cannery without pictures, for the tests and for the balance: flat rooms, doors, windows, and drowned that walk, climb, pull and
 // hit. It stands in for world, player, weapons and zombies behind the contract, so that rules runs in node exactly as in the game.
-// The numbers of the guns and of the drowned are copied from those parts: tools/rules/README.md says from which commit.
+// The numbers are copied from those parts, tools/rules/README.md says from which commit: the guns from src/weapons/table.ts, how the
+// player heals from src/player/tune.ts, the drowned from src/zombies/tuning.ts, and what stands in no table there from its sim.ts.
 import { Vector3 } from 'three'
 import { createBus } from '../../src/core/bus.ts'
 import type { Action, Ctx, DoorSpot, Events, Gait, HitPart, PerkId, Spot, WeaponId, WeaponStats, WindowSpot, ZombieHit, ZombieView, ZoneId } from '../../src/contract.ts'
@@ -40,12 +41,12 @@ function layout() {
       win('slip-1', 'slipway', 22, 4, W), win('slip-2', 'slipway', 22, 12, W), win('slip-3', 'slipway', 4, 17, N), win('slip', 'slipway', 13, 17, N, true),
     ],
     doors: [
-      door('freezer', 'packing', 'cold', -14, 0, S, 750, 'Open the freezer door'), door('shutter', 'packing', 'slipway', 0, 9, W, 1000, 'Raise the shutter'),
-      door('hatch', 'cold', 'boiler', 0, -9, W, 1250, 'Open the boiler house'), door('net', 'boiler', 'slipway', 12, 0, S, 1500, 'Lift the net gate'),
+      door('freezer', 'packing', 'cold', -14, 0, S, 750, 'Freezer door'), door('shutter', 'packing', 'slipway', 0, 9, W, 1000, 'Dock shutter'),
+      door('hatch', 'cold', 'boiler', 0, -9, W, 1250, 'Boiler house shutter'), door('net', 'boiler', 'slipway', 12, 0, S, 1500, 'Net gate'),
     ],
     wallWeapons: [
-      { ...spot('wall-carbine', 'packing', -22, 5, E), weapon: 'carbine' }, { ...spot('wall-pump', 'packing', -22, 12, E), weapon: 'pump' },
-      { ...spot('wall-smg', 'cold', -20, 0, N), weapon: 'smg' }, { ...spot('wall-lever', 'boiler', 18, -17, S), weapon: 'lever' },
+      { ...spot('wall-lever', 'packing', -22, 5, E), weapon: 'lever' }, { ...spot('wall-pump', 'packing', -22, 12, E), weapon: 'pump' },
+      { ...spot('wall-smg', 'cold', -20, 0, N), weapon: 'smg' }, { ...spot('wall-carbine', 'boiler', 18, -17, S), weapon: 'carbine' },
       { ...spot('wall-lmg', 'slipway', 22, 8, W), weapon: 'lmg' },
     ] as (Spot & { weapon: WeaponId })[],
     perks: [
@@ -58,34 +59,56 @@ function layout() {
 }
 
 // ---------------------------------------------------------------- guns
+// Spread and recoil are not copied and nothing here reads them: the contract wants the fields. Whether a shot hits is up to the
+// skill of the simulated player and the distance, see shoot() in player.ts.
 const gun = (id: WeaponId, name: string, kind: WeaponStats['kind'], damage: number, head: number, pellets: number, rpm: number, mag: number, reserve: number, reload: number, range: number, pierce: number, cost: number, crateOdds: number): WeaponStats =>
   ({ id, name, kind, damage, head, pellets, rpm, auto: rpm > 450, mag, reserve, reload, range, pierce, spread: 0.03, aimSpread: 0.01, recoil: { pitch: 0.01, yaw: 0.005 }, cost, ammoCost: cost / 2, crateOdds })
 export const GUNS: Record<string, WeaponStats> = Object.fromEntries([
-  gun('sidearm', 'Tallyman', 'pistol', 34, 2.8, 1, 400, 9, 72, 1.35, 22, 1, 500, 0), gun('pump', 'Gullscare', 'shotgun', 25, 1.6, 8, 72, 6, 42, 3.48, 7, 2, 900, 2),
-  gun('carbine', 'Breakwater', 'rifle', 56, 2.4, 1, 390, 15, 105, 1.9, 42, 2, 600, 2), gun('smg', 'Netmender', 'smg', 24, 2, 1, 840, 34, 204, 1.75, 13, 1, 1200, 3),
-  gun('lever', 'Longshoreman', 'rifle', 210, 2.6, 1, 76, 7, 49, 3.66, 50, 3, 1400, 3), gun('lmg', 'Foghorn', 'heavy', 54, 1.8, 1, 560, 90, 270, 4.4, 34, 2, 1800, 2),
+  gun('sidearm', 'Tallyman', 'pistol', 34, 2.8, 1, 400, 9, 72, 1.35, 22, 1, 500, 0), gun('pump', 'Gullscare', 'shotgun', 25, 1.6, 8, 72, 6, 42, 3.48, 7, 2, 700, 2),
+  gun('carbine', 'Breakwater', 'rifle', 68, 2.4, 1, 390, 15, 120, 1.9, 42, 2, 1200, 2), gun('smg', 'Netmender', 'smg', 24, 2, 1, 840, 34, 204, 1.75, 13, 1, 1000, 3),
+  gun('lever', 'Longshoreman', 'rifle', 150, 2.6, 1, 76, 7, 42, 3.66, 50, 2, 500, 3), gun('lmg', 'Foghorn', 'heavy', 54, 1.8, 1, 560, 90, 270, 4.4, 34, 2, 1800, 2),
   gun('harpoon', 'Gaffer', 'special', 900, 1.5, 1, 90, 1, 16, 1.5, 40, 6, 1800, 1.5), gun('flare', 'Distress Call', 'special', 120, 1.5, 1, 90, 1, 18, 1.45, 40, 1, 1800, 1.5),
 ].map(g => [g.id, g]))
+/**
+ * How hard a hit pushes: above DROWNED.push it makes them stagger however little it hurts. Share of the damage left at twice the
+ * range and after each body. Seconds to raise the gun and to put it away.
+ */
+export const FEEL: Record<string, { push: number; far: number; through: number; raise: number; lower: number }> = {
+  sidearm: { push: 2.2, far: 0.55, through: 0.6, raise: 0.24, lower: 0.13 }, pump: { push: 6.5, far: 0.16, through: 0.45, raise: 0.38, lower: 0.18 },
+  carbine: { push: 3, far: 0.7, through: 0.65, raise: 0.34, lower: 0.17 }, smg: { push: 1.2, far: 0.45, through: 0.6, raise: 0.27, lower: 0.14 },
+  lever: { push: 7, far: 0.8, through: 0.8, raise: 0.36, lower: 0.18 }, lmg: { push: 3.4, far: 0.65, through: 0.7, raise: 0.62, lower: 0.28 },
+  harpoon: { push: 10, far: 0.9, through: 0.85, raise: 0.42, lower: 0.2 }, flare: { push: 4, far: 1, through: 1, raise: 0.28, lower: 0.15 },
+}
+/** Quick Hands: this much faster. */
+export const QUICK = 1.45
 /** What goes off where it lands. */
 export const BLAST: Record<string, { radius: number; damage: number }> = { flare: { radius: 3.4, damage: 700 } }
-export const KNIFE = { damage: 160, reach: 1.9, all: 0.56 }
+export const KNIFE = { damage: 160, push: 3.2, reach: 1.9, all: 0.56 }
+
+export const HEAL = { wait: 3, time: 1 }
 
 export const DROWNED = {
-  /** Metres per second, seconds for one plank, for the climb and until a blow lands. */
+  /** Metres per second, seconds for one plank, for the climb, until a blow lands and from there until it can move on: the mean of its blows. */
   gait: {
-    walk: { speed: [0.72, 1.02], board: 2.1, climb: 1.9, windup: 0.62 }, run: { speed: [2.3, 3.1], board: 1.45, climb: 1.35, windup: 0.5 },
-    sprint: { speed: [4.3, 5], board: 1.05, climb: 1.05, windup: 0.42 }, crawl: { speed: [0.75, 1], board: 2.4, climb: 2.2, windup: 0.6 },
-  } as Record<Gait, { speed: [number, number]; board: number; climb: number; windup: number }>,
-  /** A little quicker each tide, up to this much. */
+    walk: { speed: [0.72, 1.02], board: 2.1, climb: 1.9, windup: 0.62, after: 0.82 }, run: { speed: [2.3, 3.1], board: 1.45, climb: 1.35, windup: 0.5, after: 0.61 },
+    sprint: { speed: [4.3, 5], board: 1.05, climb: 1.05, windup: 0.42, after: 0.61 }, crawl: { speed: [0.75, 1], board: 2.4, climb: 2.2, windup: 0.6, after: 0.7 },
+  } as Record<Gait, { speed: [number, number]; board: number; climb: number; windup: number; after: number }>,
+  /** Each tide after the first a little quicker, up to this much. */
   quicker: 0.015, most: 1.22,
-  /** Seconds in the water before it is at the window, and of a stare when it first sees somebody. */
-  rise: [3, 5], stare: [0.8, 1.6],
+  /** Seconds to come out of the water and to look at the lights: RISE.seconds and RISE.stare of tuning.ts. */
+  rise: [2.4, 3.6], look: [0.3, 1.6],
+  /** Then metres to the window and up the slip. On the map it is 8.3 and 13, from up to 0.8 further out to 0.66 before it, and the last metre goes slower: worth 0.56 more. */
+  way: [8.2, 9], slip: [11.9, 12.7],
+  /** All but the walkers stop and stare when they first see somebody. Later each stops for a look now and then: how long, how soon after the window, and how soon again. From hunt() and chase() in sim.ts, not RISE.stare. */
+  stare: [0.8, 1.6], glance: [0.5, 1.4], first: [6, 20], again: [9, 25],
   /** A blow starts this near and lands this near. No more than so many swing at once, and never closer together than apart. */
-  start: 1.32, reach: 1.62, atOnce: 3, apart: 0.3, after: 0.6, pause: [0.5, 1.3],
-  /** A hit that takes this share of the health makes it stagger for a moment. */
-  stagger: 0.34, stun: 0.55, body: 0.62,
+  start: 1.32, reach: 1.62, atOnce: 3, apart: 0.3, pause: [0.5, 1.3],
+  /** A hit that takes this share of the health or pushes harder than this makes it stagger, longer for a harder one, and not again at once. One that crawls does not. */
+  stagger: 0.34, push: 3.2, stun: (share: number) => 0.42 + Math.min(0.5, share * 0.6), steady: 1.1, body: 0.62,
+  /** A hit that pushes harder than this, or a blast that takes this share of its health, throws it on the floor, however little it hurts. It lies, then gets up, and can be thrown down again while it does. Seconds measured in the browser. */
+  down: { push: 5.5, share: 0.3, lie: [0.7, 1.3], up: [1.1, 2.4] },
 }
-interface Body extends ZombieView { state: ZombieView['state']; damage: number; at: WindowSpot; timer: number; swing: boolean; rest: number; health: number; full: number; speed: number; quick: number; stared: boolean }
+interface Body extends ZombieView { state: ZombieView['state']; damage: number; at: WindowSpot; timer: number; swing: boolean; rest: number; health: number; full: number; speed: number; quick: number; stared: boolean; way: number; glance: number; steady: number; lies: number; up: number }
 
 export interface Play { move: { x: number; z: number }; sprint: boolean; use: boolean; lookAt: Vector3 | null }
 export interface Cannery extends ReturnType<typeof build> {}
@@ -121,6 +144,7 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
     ...part, ...map, tide: 0,
     zoneAt: (p: Vector3) => roomAt(p)?.id ?? null, ray: () => null,
     move(p: Vector3, d: Vector3, radius: number) { const r = roomAt(p); p.add(d); if (r) clampTo(r, p, radius); return { ground: 'concrete' as const, hitWall: false, hitHead: false } },
+    /** The doors on the way and then the goal. Unlike the way on the real map it does not begin with where one stands. */
     path(a: Vector3, b: Vector3) {
       const out: Vector3[] = [], to = roomAt(b)?.id; let from = roomAt(a)?.id
       while (from && to && from !== to) { const d = via(from, to); if (!d) return []; out.push(d.position.clone()); from = joins(d, from)! }
@@ -153,12 +177,13 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       // Up again: whole, safe for a moment, and with room around.
       if (reviving > 0 && (reviving -= dt) <= 0) { player.health = player.maxHealth; grace = 1.6; zombies.blast(player.position, 3.2, 30, 'secondwind') }
       sinceHurt += dt
-      if (sinceHurt > 3 && player.alive && reviving <= 0) player.health = Math.min(player.maxHealth, player.health + player.maxHealth * dt)
+      // Whole again HEAL.wait + HEAL.time after the last hit, however much was gone.
+      if (sinceHurt > HEAL.wait && player.alive && reviving <= 0) { const left = HEAL.wait + HEAL.time - (sinceHurt - dt); player.health = left <= dt ? player.maxHealth : player.health + (player.maxHealth - player.health) * dt / left }
       if (play.lookAt) player.yaw = Math.atan2(-(play.lookAt.x - player.position.x), -(play.lookAt.z - player.position.z))
       const len = Math.hypot(play.move.x, play.move.z), long = owned.has('sealegs') ? 8 : 4
       const fast = play.sprint && len > 0 && !winded && !weapons.busy
-      breath = fast ? breath - dt : Math.min(long, breath + dt * 1.25)
-      if (breath <= 0) winded = true; else if (breath > long * 0.4) winded = false
+      breath = fast ? breath - dt : Math.min(long, breath + (dt * long) / 3.2)
+      if (breath <= 0) winded = true; else if (breath > long * 0.18 || !play.sprint) winded = false
       if (!player.alive || reviving > 0 || len === 0) return
       const speed = (fast ? (owned.has('sealegs') ? 7.2 : 6.4) : weapons.busy ? 1.2 : 4.2) * dt
       step.set((play.move.x / len) * speed, 0, (play.move.z / len) * speed)
@@ -178,10 +203,11 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
   // -------------------------------------------------------------- guns in the hands
   const fresh = (id: WeaponId) => ({ id, mag: GUNS[id]!.mag, reserve: GUNS[id]!.reserve })
   const weapons = {
-    ...part, stats: GUNS, slots: [fresh('sidearm'), null] as (null | { id: WeaponId; mag: number; reserve: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0, busy: false, cool: 0,
+    ...part, stats: GUNS, slots: [fresh('sidearm'), null] as (null | { id: WeaponId; mag: number; reserve: number; level?: number; /** How many times the damage it came with it does. */ times?: number })[], active: 0, aiming: 0, spread: 0.02, reloading: 0, busy: false, cool: 0,
     give(id: WeaponId) { const free = weapons.slots.indexOf(null); weapons.active = free >= 0 ? free : weapons.active; weapons.slots[weapons.active] = fresh(id); weapons.reloading = 0 },
     has: (id: WeaponId) => weapons.slots.some(s => s?.id === id),
     refill(id?: WeaponId) { for (const s of weapons.slots) if (s && (!id || s.id === id)) Object.assign(s, fresh(s.id)) },
+    overhaul(id: WeaponId, damage: number) { const s = weapons.slots.find(o => o?.id === id); if (s) { s.level = (s.level ?? 0) + 1; s.times = damage } },
     setPerks() {}, setBusy(on: boolean) { weapons.busy = on }, model: () => { throw new Error('no meshes here') },
     reset() { weapons.slots = [fresh('sidearm'), null]; weapons.active = 0; weapons.reloading = weapons.cool = 0; weapons.busy = false },
     step(dt: number) {
@@ -189,7 +215,7 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       const s = weapons.slots[weapons.active]
       if (weapons.reloading > 0 && s && (weapons.reloading -= dt) <= 0) { const n = Math.min(GUNS[s.id]!.mag - s.mag, s.reserve); s.mag += n; s.reserve -= n; weapons.reloading = 0 }
     },
-    reload() { const s = weapons.slots[weapons.active]; if (s && weapons.reloading <= 0 && s.reserve > 0 && s.mag < GUNS[s.id]!.mag) weapons.reloading = GUNS[s.id]!.reload * (owned.has('quickhands') ? 0.55 : 1) },
+    reload() { const s = weapons.slots[weapons.active]; if (s && weapons.reloading <= 0 && s.reserve > 0 && s.mag < GUNS[s.id]!.mag) weapons.reloading = GUNS[s.id]!.reload / (owned.has('quickhands') ? QUICK : 1) },
     ready() { const s = weapons.slots[weapons.active]; return !!s && s.mag > 0 && weapons.cool <= 0 && weapons.reloading <= 0 && !weapons.busy },
   }
 
@@ -205,8 +231,8 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
     ...part, max: 24, alive: 0, list: list as readonly ZombieView[], bodies: list,
     spawn(at: WindowSpot, o: { health: number; gait: Gait; damage: number }) {
       if (!spawns || list.length >= zombies.max) return null
-      const quick = Math.min(DROWNED.most, 1 + DROWNED.quicker * rules.tide)
-      const b: Body = { id: nextId++, position: at.outside.clone(), yaw: 0, gait: o.gait, state: 'outside', health: o.health, damage: o.damage, at, timer: between(DROWNED.rise), swing: false, rest: 0, full: o.health, quick, speed: between(DROWNED.gait[o.gait].speed) * quick, stared: false }
+      const quick = Math.min(DROWNED.most, 1 + DROWNED.quicker * Math.max(0, rules.tide - 1))
+      const b: Body = { id: nextId++, position: at.outside.clone(), yaw: 0, gait: o.gait, state: 'outside', health: o.health, damage: o.damage, at, timer: between(DROWNED.rise) + between(DROWNED.look), swing: false, rest: 0, full: o.health, quick, speed: between(DROWNED.gait[o.gait].speed) * quick, stared: o.gait === 'walk', way: between(at.open ? DROWNED.slip : DROWNED.way), glance: 0, steady: 0, lies: 0, up: 0 }
       list.push(b); zombies.alive = list.length
       bus.emit('zombie:spawn', { id: b.id, gait: o.gait, at: b.position.clone() })
       return b.id
@@ -218,7 +244,9 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       b.health -= amount
       bus.emit('zombie:hit', { id: b.id, part: hit.part, damage: amount, point: hit.point.clone(), dir: o.dir.clone(), weapon: o.weapon, lethal: b.health <= 0 })
       if (b.health <= 0) die(b, hit, o.weapon, o.dir, o.by)
-      else if (amount > b.full * DROWNED.stagger && (b.state === 'chase' || b.state === 'attack')) { b.state = 'chase'; b.rest = Math.max(b.rest, DROWNED.stun); b.timer = DROWNED.stun }
+      else if (b.gait !== 'crawl' && (b.state === 'chase' || b.state === 'attack') && ctx.now >= b.lies && (o.push > DROWNED.down.push || (o.by === 'blast' && amount > b.full * DROWNED.down.share))) {
+        const lie = between(DROWNED.down.lie); b.lies = ctx.now + lie; b.timer = b.rest = lie + between(DROWNED.down.up); b.up = ctx.now + b.timer; b.state = 'chase'
+      } else if (ctx.now >= b.up && (amount > b.full * DROWNED.stagger || o.push > DROWNED.push) && b.gait !== 'crawl' && ctx.now > b.steady && (b.state === 'chase' || b.state === 'attack')) { const stun = DROWNED.stun(amount / b.full); b.steady = ctx.now + DROWNED.steady; b.state = 'chase'; b.rest = Math.max(b.rest, stun); b.timer = stun }
     },
     blast(at: Vector3, radius: number, amount: number, weapon: WeaponId) {
       for (const b of [...list]) {
@@ -230,7 +258,7 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       }
     },
     killAll(by: 'pickup') { for (const b of [...list]) die(b, aim(b), '', UP, by) },
-    hurry() { for (const b of list) if (b.gait === 'walk') { b.gait = 'run'; b.speed = between(DROWNED.gait.run.speed) * b.quick } },
+    hurry() { for (const b of list) if (b.gait === 'walk') { b.gait = 'run'; b.speed = between(DROWNED.gait.run.speed) * b.quick; b.stared = false } },
     reset() { list.length = 0; zombies.alive = 0; nextId = 1; lastBlow = 0 },
     step(dt: number) {
       const p = player.position, here = roomAt(p)?.id
@@ -239,29 +267,33 @@ function build(seed: number, { spawns = true }: { spawns?: boolean }) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i]!, g = DROWNED.gait[b.gait]
         b.rest -= dt
-        if (b.state === 'outside') { if ((b.timer -= dt) <= 0) { b.state = 'window'; b.timer = plank(b) } continue }
+        if (b.state === 'outside') { if ((b.timer -= dt) <= 0 && (b.way -= b.speed * dt) <= 0) { b.state = 'window'; b.timer = plank(b) } continue }
         if (b.state === 'window') {
           if ((b.timer -= dt) > 0) continue
           const left = rules.boards.get(b.at.id) ?? 0
           if (left > 0) { rules.breakBoard(b.at.id, to.copy(b.at.inside).sub(b.at.outside).normalize()); b.timer = plank(b); continue }
           // One at a time through a window.
           if (!b.swing) { if (b.at.open || !list.some(o => o !== b && o.at === b.at && o.state === 'window' && o.swing)) { b.swing = true; b.timer = b.at.open ? 0 : g.climb / b.quick } continue }
-          b.state = 'chase'; b.swing = false; b.position.copy(b.at.inside); continue
+          b.state = 'chase'; b.swing = false; b.position.copy(b.at.inside); b.glance = ctx.now + between(DROWNED.first); continue
         }
         const room = roomAt(b.position)?.id, d = room && here && room !== here ? via(room, here) : null
+        // Behind doors that are all shut there is no way: it waits, and does not strike through a wall.
+        if (room !== here && !d && b.state !== 'attack') continue
         to.copy(d ? d.position : p).sub(b.position).setY(0)
         const dist = to.length(), away = Math.hypot(p.x - b.position.x, p.z - b.position.z)
         if (b.state === 'attack') {
           b.timer -= dt
-          if (!b.swing && b.timer <= DROWNED.after) { b.swing = true; const hit = away < DROWNED.reach; if (hit) player.hurt(b.damage, b.position); bus.emit('zombie:swing', { id: b.id, at: b.position.clone(), hit }) }
+          if (!b.swing && b.timer <= g.after) { b.swing = true; const hit = away < DROWNED.reach; if (hit) player.hurt(b.damage, b.position); bus.emit('zombie:swing', { id: b.id, at: b.position.clone(), hit }) }
           if (b.timer <= 0) { b.state = 'chase'; b.rest = between(DROWNED.pause) }
           continue
         }
         if (away < DROWNED.start && !d) {
-          if (b.rest <= 0 && player.alive && swinging < DROWNED.atOnce && ctx.now > lastBlow + DROWNED.apart) { swinging++; lastBlow = ctx.now; b.state = 'attack'; b.swing = false; b.timer = g.windup / b.quick + DROWNED.after }
+          if (b.rest <= 0 && player.alive && swinging < DROWNED.atOnce && ctx.now > lastBlow + DROWNED.apart) { swinging++; lastBlow = ctx.now; b.state = 'attack'; b.swing = false; b.timer = g.windup / b.quick * (0.9 + random() * 0.25) + g.after }
           continue
         }
-        if (!b.stared && !d && away > 3.2) { b.stared = true; b.rest = Math.max(b.rest, between(DROWNED.stare)); b.timer = b.rest }
+        // It stops to stare, but not in a doorway, and not when somebody is close.
+        if (((!b.stared && away > 3.2) || ctx.now > b.glance) && away > 2.4 && !(d && dist < 1)) { b.timer = between(b.stared ? DROWNED.glance : DROWNED.stare); b.stared = true; b.glance = ctx.now + between(DROWNED.again) }
+        if (b.rest <= 0 && away < 2) b.timer = 0
         if ((b.timer > 0 && (b.timer -= dt) > 0) || dist < 0.05) continue
         const go = Math.min(dist, b.speed * dt)
         b.position.addScaledVector(to.divideScalar(dist), go)
