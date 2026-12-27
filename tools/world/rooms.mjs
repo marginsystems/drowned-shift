@@ -1,5 +1,5 @@
-// Takes the pictures of the rooms that everything shiny shows: public/world/rooms.webp and rooms-soft.webp. See src/world/rooms.ts.
-// They are stored with loss, unlike the light maps: without it they take 12 MB instead of half a megabyte. A wall is lit by the light maps; these are seen only in what shines, over its own colour.
+// Takes the pictures of the rooms that everything shiny shows: public/world/rooms-soft.webp. See src/world/rooms.ts.
+// They are stored with loss, unlike the light maps: without it they take many times as much. A wall is lit by the light maps; these are seen only in what shines, over its own colour.
 // node tools/world/rooms.mjs [--out public/world] [--face 1024] [--quality 0.8]   after every bake, and when VIEWS in layout.ts changes. Two minutes without a graphics card.
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -18,8 +18,8 @@ try {
   await page.goto(server.resolvedUrls.local[0] + 'dev/world-rooms.html'); while (!bad && !await page.evaluate(() => document.body.dataset.ready === '1')) await new Promise(r => setTimeout(r, 500))
   if (bad) throw new Error('The page went wrong')
   page.setDefaultTimeout(0)
-  const [sharp, soft] = await page.evaluate(([face, quality]) => take(face, quality), [Number(arg('face', '1024')), quality])
+  const soft = await page.evaluate(([face, quality]) => take(face, quality), [Number(arg('face', '1024')), quality])
   if (bad) throw new Error('The page went wrong, so nothing is written')
-  for (const [name, data] of [['rooms.' + end, sharp], ['rooms-soft.' + end, soft]]) { const b = Buffer.from(data, 'base64'); writeFileSync(`${out}/${name}`, b); console.log(name, b.length) }
+  const name = 'rooms-soft.' + end, b = Buffer.from(soft, 'base64'); writeFileSync(`${out}/${name}`, b); console.log(name, b.length)
   if (shipped) writeFileSync('tools/world/rooms.json', JSON.stringify({ map: stamp() }) + '\n')
 } finally { await browser?.close(); await server.close() }

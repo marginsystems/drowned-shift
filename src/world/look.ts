@@ -1,9 +1,10 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
-import type { Assets, Ctx, DoorId, Glow, Glows, ZoneId } from '../contract.ts'
+import type { Ctx, DoorId, Glow, Glows, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAge } from './age.ts'
 import { createAir } from './air.ts'
+import { layers, line, picture } from './card.ts'
 import { createFeet } from './feet.ts'
 import { createGlows, GLOW, GLOWS } from './glow.ts'
 import { createGlowList } from './glows.ts'
@@ -39,45 +40,6 @@ export interface Look {
 
 const SURFACES = 19, PROP_LAYERS = 20
 
-/** Cuts the three atlases of a set into two array textures: colour with occlusion, and slope with roughness and metal. */
-async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): Promise<void> }> {
-  const make = (srgb: boolean) => {
-    const t = new THREE.DataArrayTexture(null, size, size, count)
-    t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8
-    return t
-  }
-  const color = make(true), shape = make(false)
-  let turn = 0
-  async function fill() {
-    const mine = ++turn
-    const got = await Promise.allSettled(['color', 'slope', 'arm'].map(k => assets.pixels(`world/${name}-${k}.webp`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
-    try {
-      const bad = got.find(g => g.status === 'rejected')
-      if (bad) throw bad.reason
-      if (mine !== turn) return // the graphics card went a second time, and a newer one is at it
-      const [c, n, r] = ready as [ImageBitmap, ImageBitmap, ImageBitmap]
-      const a = new Uint8Array(size * size * 4 * count), b = new Uint8Array(size * size * 4 * count)
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
-      const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!
-      const read = (im: ImageBitmap, i: number) => { const w = im.width / 4; g.drawImage(im, (i % 4) * w, Math.floor(i / 4) * w, w, w, 0, 0, size, size); return g.getImageData(0, 0, size, size).data }
-      const row = size * 4
-      for (let i = 0; i < count; i++) {
-        if (Math.floor(i / 4) * c.width / 4 >= c.height) break
-        const tint = read(c, i), slope = read(n, i), side = read(n, i + 4 * Math.round(n.height / 2 / (n.width / 4))), arm = read(r, i) // the slopes across lie under those along
-        for (let y = 0; y < size; y++) { // the first row of a texture is the bottom one
-          const from = y * row, to = ((i + 1) * size - 1 - y) * row
-          a.set(tint.subarray(from, from + row), to); b.set(slope.subarray(from, from + row), to)
-          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 1] = side[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
-        }
-      }
-      color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
-    } finally { for (const im of ready) im.close() }
-  }
-  await fill()
-  return { color, shape, fill }
-}
-
 /** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   const at: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], tri: number[] = []
@@ -88,7 +50,6 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setIndex(tri)
-  paint.anisotropy = 8
   const m = new THREE.MeshStandardMaterial({ map: paint, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   lightMaterial(m, shared)
   const mesh = new THREE.Mesh(g, m); mesh.name = 'signs'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false
@@ -98,11 +59,14 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
 /** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
+  // The files come side by side, and are unpacked one by one.
+  const next = line(), plain = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter }, photo = (t: THREE.Texture) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8 }
+  const one = (name: string, like: (t: THREE.Texture) => void) => { const path = `world/${name}`; return assets.binary(path).then(() => next(() => picture(assets, renderer, path, like))) }
+  const set = (name: string, count: number, size: number, fine: number) => Promise.all(['color', 'slope', 'arm'].map(k => assets.binary(`world/${name}-${k}.webp`))).then(() => next(() => layers(assets, renderer, name, count, size, fine)))
   const [file, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
-    assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'), assets.texture('world/light-live.webp'),
-    layers(assets, 'surfaces', SURFACES, high ? 1024 : 512), layers(assets, 'props', PROP_LAYERS, high ? 512 : 256), assets.texture('world/sky.jpg', { srgb: true }), assets.texture('world/signs.webp', { srgb: true }), createRooms(assets, shared, high),
+    assets.binary('world/cannery.bin'), one('light-moon.webp', plain), one('light-lamps.webp', plain), one('light-live.webp', plain),
+    set('surfaces', SURFACES, high ? 1024 : 512, 512), set('props', PROP_LAYERS, high ? 512 : 256, 256), one('sky.jpg', t => { photo(t); t.wrapS = THREE.RepeatWrapping }), one('signs.webp', photo), assets.binary('world/rooms-soft.webp').then(() => next(() => createRooms(assets, shared))),
   ])
-  for (const t of [lightA, lightB, lightC]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true }
   const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
 
   // ---- light for whatever moves
@@ -153,7 +117,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       const set = m.props ? props : surfaces, wLamp = { value: new THREE.Vector3(1, 1, 1) }
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
-        wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wMapC: { value: lightC }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps }, wReachC: { value: info.reach.live },
+        wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA.texture }, wMapB: { value: lightB.texture }, wMapC: { value: lightC.texture }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps }, wReachC: { value: info.reach.live },
         wLamp, wGlow, wScans: { value: m.props ? 1 : 0 },
       }, shared, () => ctx.quality === 'high')
       if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
@@ -173,9 +137,9 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     into.add(mesh)
     if (door) { const d = DOORS.find(q => q.id === door)!; doors.set(door, { mesh: into, zone: d.zone, open: false, now: 0, way: door === 'freezer-door' ? new THREE.Vector3(-d.w * 0.985, 0, 0) : door === 'net-gate' ? new THREE.Vector3(d.w * 0.985, 0, 0) : new THREE.Vector3(0, d.h * 0.985, 0) }) }
   }
-  building.add(signs(paint, shared))
+  building.add(signs(paint.texture, shared))
   scene.add(building)
-  const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
+  const sea = createSea(ctx, sky.texture, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
   const colours = createGlowList(ctx, power, shared), glowing = createGlows(colours.list, shared)
   const air = createAir(shared, wTide); scene.add(air.group)
@@ -186,9 +150,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
 
   // ---- what shines back
   let seen: THREE.WebGLRenderTarget[] = []
-  /** Sends the surfaces and the pictures of the rooms to the graphics card and lets go of our own copies. */
+  /** Sends the pictures of the rooms to the graphics card and lets go of our own copy. */
   function settle() {
-    for (const t of [surfaces.color, surfaces.shape, props.color, props.shape]) { renderer.initTexture(t); (t.image as { data: unknown }).data = null }
     renderer.initTexture(shines.texture); for (const m of shines.texture.mipmaps) (m as { data: unknown }).data = null
     for (const t of seen) t.dispose()
     seen = shines.plain(renderer)
@@ -207,7 +170,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   let returns = 0
   ctx.bus?.on('graphics:restored', ({ wait }) => {
     const mine = ++returns
-    wait(Promise.all([surfaces.fill(), props.fill(), shines.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) { settle(); glowing.renew() } }))
+    wait(Promise.all([surfaces, props, lightA, lightB, lightC, sky, paint, shines].map(p => next(() => p.fill()))).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) { settle(); glowing.renew() } }))
   })
   ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
 
