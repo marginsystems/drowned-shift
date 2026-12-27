@@ -51,7 +51,7 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 }
 
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
-  // The Gaffer's ways count on it: only a gun that is loaded from empty has its last stage at 3.
+  // One spear: no reload of the Gaffer begins with one left, so nothing between 2 and 3 is skipped.
   expect(GUNS.harpoon.stats.mag).toBe(1)
   const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
