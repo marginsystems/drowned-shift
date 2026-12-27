@@ -244,9 +244,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
       gaze = -1; if (whirl) { whirl = 0; turnMetal() }
       arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz
       for (const c in soft) soft[c as keyof Pose] = 0
-      if (ctx.settings.fewerFlashes) return
-      aimed = eased(aimed)
-      const k = model.hold.kick; loose = ctx.now - shotAt >= APART; shotAt = ctx.now
+      loose = ctx.now - shotAt >= APART; shotAt = ctx.now; if (ctx.settings.fewerFlashes) return // it counts as a shot, for whoever turns the setting off in a burst
+      aimed = eased(aimed); const k = model.hold.kick
       const hard = (last ? model.hold.last.kick : 1) * lerp(more, 1, aimed) * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
