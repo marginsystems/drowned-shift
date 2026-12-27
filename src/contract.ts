@@ -67,6 +67,9 @@ export interface Events {
   // Something went up, like the round of the flare launcher. The damage is already done, through zombies.blast.
   'blast': { at: THREE.Vector3; radius: number; weapon: WeaponId }
   'melee': { hit: boolean }
+  /** From weapons, for a blade that has a slot of its own: it sets out. Who is in its way gets a zombie:hit each, a little later, and there is no weapon:fire and
+   *  no 'melee', which is the knife. heavy: from above, with both shoulders. side: 1 from right to left, -1 back. */
+  'weapon:swing': { weapon: WeaponId; heavy: boolean; side: 1 | -1 }
   'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
   'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
   'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
@@ -287,11 +290,17 @@ export interface Player extends Part {
 
 // ---------------------------------------------------------------- weapons: src/weapons
 export interface WeaponStats {
-  id: WeaponId; name: string; kind: 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'heavy' | 'special'
+  id: WeaponId; name: string; kind: 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'heavy' | 'special' | 'melee'
   damage: number; head: number; pellets: number; rpm: number; auto: boolean
   mag: number; reserve: number; reload: number; range: number; pierce: number; spread: number; aimSpread: number
   recoil: { pitch: number; yaw: number }; cost: number; ammoCost: number; crateOdds: number
+  /** It burns something instead of firing rounds: mag is a full tank in hundredths, its slot counts down in fractions of one, and there is no reserve. Of kind
+   *  'melee' without this a weapon needs nothing at all: mag, reserve and ammoCost are 0, and its board sells it once. */
+  fuel?: boolean
 }
+/** An engine in the hands, for the sound. rev: how fast it turns, 0 idling to 1. load: how hard what it cuts holds it back, 0 to 1. on is false while it is out of
+ *  fuel or on its way up. starts counts the pulls of the cord. */
+export interface Motor { weapon: WeaponId; on: boolean; rev: number; load: number; starts: number }
 export interface Weapons extends Part {
   stats: Readonly<Record<string, WeaponStats>>
   /** level: how often this gun has been overhauled, nothing when never. It goes with the slot when another gun takes its place. */
@@ -315,6 +324,8 @@ export interface Weapons extends Part {
   setPerks(perks: ReadonlySet<PerkId>): void
   /** Both hands busy (boarding a window, opening a tin): the gun is lowered. */
   setBusy(busy: boolean): void
+  /** The engine of the weapon in hand, the same object all the time. null while that one has none or it is put away. */
+  readonly motor?: Readonly<Motor> | null
   /** A stand-alone model for the wall and the salvage crate, shared geometry. */
   model(id: WeaponId): THREE.Object3D
 }
@@ -337,6 +348,9 @@ export interface Zombies extends Part {
     weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'
     /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
     also?: readonly THREE.Vector3[]
+    /** A long blade: a hit that kills takes something off as well. What hit.part says: the head for 'head', the lower half of the limb for 'arm' and 'leg' (that is all that
+     *  comes off a body), and now and then a forearm for 'torso'. Which of the two sides, hit.point says. */
+    severs?: boolean
   }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void
