@@ -87,7 +87,7 @@ const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever
  *  a fast gun fired at metal right in front of one fills the view with light eight times a second. `hit`: where a bullet hits metal. `sparks`: from
  *  there on fewer of them fly off it. `arm`: the flash at the muzzle, which a wall pushes back towards the eye together with the gun. The gun fills
  *  more of the view then and jumps with every shot, so the flash gets smaller still, with the square. Held as usual, a muzzle is at `arm` or further. */
-export const CLOSE = { hit: 3, sparks: 1.2, arm: 0.52 }
+export const CLOSE = { hit: 3, sparks: 1.2, arm: 0.52, dust: 3 }
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
@@ -176,7 +176,8 @@ export function createFx(ctx: Ctx): CoreFx {
 
   /** A hole in stone or wood: dust in the colour of what was hit, and pieces with weight that fall, bounce and stay for a while. k: how much of all of it. */
   function crumble(n: THREE.Vector3, k: number, r: number, g: number, bl: number, bit: Bit, size: number) {
-    const dust = (from: Readonly<Grain>, much: number, fast: number, wide: number, lift = 0) => { const s = scaled(from, 1); s.r *= r; s.g *= g; s.b *= bl; burst(much * k, s, a, n, fast, wide, lift) }
+    // Close to the eye it would cover the picture, pale and with every shot. From there on it is smaller and slower the nearer it is, so that it looks as large as it does at that distance.
+    const near = apart(CLOSE.dust), dust = (from: Readonly<Grain>, much: number, fast: number, wide: number, lift = 0) => { const s = scaled(from, near); s.r *= r; s.g *= g; s.b *= bl; burst(much * k, s, a, n, fast * near, wide * near, lift * near) }
     dust(G.jet, 5, 3.6, 0.55); dust(G.crumb, 2, 0.35, 0.12)
     // What a fast gun already has hanging in the air counts, or half a second of it is a solid ball. The jet of each shot stays as it is.
     hung = hung * Math.exp((dusted - ctx.now) * 1.6) + k; dusted = ctx.now; burstCloud.a = G.cloud.a / Math.max(1, hung); dust(burstCloud, 3, 1.2, 0.5)

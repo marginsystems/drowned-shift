@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { STEP, type Ctx, type Hit, type WeaponId, type World } from '../../src/contract.ts'
+import { STEP, type Ctx, type Hit, type Surface, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
 import { BIG, CLEAR, CLOSE, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
 import { FILM } from '../../src/fx/film.ts'
@@ -118,6 +118,15 @@ describe('what answers an event', () => {
     const sparks = (z: number) => { hit(z); let n = 0; for (let i = 0; i < data.count; i++) if (data.array[i * data.stride + 7]! > 0 && data.array[i * data.stride + 18]) n++; return n }
     expect(sparks(6)).toBe(9); expect(sparks(1.25)).toBe(9); expect(sparks(0.42)).toBeLessThan(5); expect(sparks(0.42)).toBeGreaterThan(2)
     r.settings.fewerFlashes = true; expect(hit(0.42)).toBe(0); expect(hit(6)).toBe(0)
+  })
+  it('never fills the view with the dust of a wall, however close it is', async () => {
+    const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
+    // Dust neither glows nor whirls. As parts of the distance to the wall: how large a puff gets, and how far it comes towards the eye.
+    const dust = (z: number, surface: Surface, calm: boolean) => { r.settings.fewerFlashes = calm; let size = 0, way = 0, n = 0; for (let j = 0; j < 20; j++) { r.fx.reset(); r.bus.emit('weapon:impact', { point: at(0, 1.65, -z), normal: at(0, 0, 1), surface, weapon: 'sidearm' }); for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (d[o + 7]! > 0 && !d[o + 20]! && d[o + 17]! < 2) { n++; size = Math.max(size, d[o + 13]! / z); way = Math.max(way, d[o + 6]! / d[o + 15]! / z) } } } expect(n).toBeGreaterThan(100); return { size, way } }
+    for (const surface of ['brick', 'concrete', 'wood'] as Surface[]) for (const calm of [false, true]) {
+      const far = dust(CLOSE.dust + 0.03, surface, calm); expect(far.size).toBeGreaterThan(0.1); expect(far.way).toBeLessThan(0.35)
+      for (const z of [1.5, 0.8, 0.36, 0.2]) { const near = dust(z, surface, calm); expect(near.size, `${surface} ${z} m`).toBeLessThan(far.size * 1.12); expect(near.way, `${surface} ${z} m`).toBeLessThan(far.way * 1.25) }
+    }
   })
   it('has a flash for who wants fewer flashes that is small whatever the gun, however large the flame is in normal play', async () => {
     const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
