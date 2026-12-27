@@ -13,7 +13,7 @@ const OILED = 0.86, DARKER = 0.95
 interface Place { on: string; y: number; rx: number; ry: number; square: number; from: number; step: number; wide: number }
 const place = (on: string, y: number, rx: number, ry: number, square: number, from: number, step = 0.0165, wide = 0.0105): Place => ({ on, y, rx, ry, square, from, step, wide })
 export const PLACES: Record<string, Place> = {
-  sidearm: place('bolt', 0.031, 0.0133, 0.0145, 3.6, -0.056, 0.0094, 0.006), pump: place('body', 0.03, 0.013, 0.013, 2, -0.214),
+  sidearm: place('bolt', 0.031, 0.0133, 0.0145, 3.6, -0.056, 0.0094, 0.006), pump: place('body', 0.0298, 0.0133, 0.0133, 2, -0.214),
   carbine: place('body', 0.0118, 0.0194, 0.0337, 2.4, -0.146), smg: place('body', 0.022, 0.021, 0.021, 2, -0.148),
   lever: place('body', 0.0135, 0.0195, 0.0308, 2.2, -0.2), lmg: place('body', 0.02, 0.0264, 0.0264, 2, -0.246, 0.024, 0.012),
   harpoon: place('body', 0.028, 0.0228, 0.0228, 2, -0.2), flare: place('barrel', 0.028, 0.0224, 0.0224, 2, -0.114),
