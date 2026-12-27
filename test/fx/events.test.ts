@@ -20,12 +20,16 @@ describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { aiming: 0, stats: { sidearm: { rpm: 400 }, carbine: { rpm: 390 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { aiming: 0, stats: { sidearm: { rpm: 400 }, carbine: { rpm: 390 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } as { glows?: unknown } & Record<string, unknown> }
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
       bus, fx, at, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      world: ctx.world, dust: () => (scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial,
+      flares: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.flares!.value as THREE.Vector4[],
       step() { ctx.now += STEP; fx.step(STEP) },
+      /** The clock is set, as a new game does it. */
+      from(now: number) { ctx.now = now; fx.reset() },
       run(seconds: number) { for (let i = seconds / STEP; i-- > 0;) { ctx.now += STEP; fx.step(STEP) } fx.frame(STEP, 1) },
       lying(name: string) { const mesh = scene.getObjectByName('fx:' + name) as THREE.InstancedMesh; let n = 0; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (m.elements[0] || m.elements[1] || m.elements[2]) n++ } return n },
       marks() { const d = (scene.getObjectByName('fx:marks') as THREE.Mesh).geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute; let n = 0; for (let i = 0; i < d.count; i++) if (d.getW(i)) n++; return n },
@@ -72,6 +76,35 @@ describe('what answers an event', () => {
     const r = await room(), on = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); const l = r.lamps.find(l => l.intensity > 0)!; return { near: l.intensity * 0.2 ** -l.decay, far: l.intensity * 2 ** -l.decay, blue: l.color.b / l.color.r } }
     const lever = on('lever', 1), smg = on('smg', 0.1), again = on('lever', 1)
     expect(smg.near / smg.far).toBeLessThan(2); expect(smg.blue).toBeGreaterThan(0.5); expect(again).toEqual(lever); expect(lever.near / lever.far).toBeGreaterThan(10)
+  })
+  it('throws stones out of a wall and wood out of wood, and nothing with weight out of metal, and they stay for a while', async () => {
+    const hit = (r: Awaited<ReturnType<typeof room>>, surface: 'brick' | 'concrete' | 'wood' | 'metal', weapon: WeaponId, n: number) => { for (let i = 0; i < n; i++) r.bus.emit('weapon:impact', { point: at(0, 1.5, -3), normal: at(0, 0, 1), surface, weapon }) }
+    for (const [surface, bit] of [['brick', 'stone'], ['concrete', 'stone'], ['wood', 'plank'], ['metal', '']] as const) {
+      const r = await room(); hit(r, surface, 'sidearm', 4); r.run(3); for (const name of ['stone', 'plank']) expect(r.lying(name) > 0, `${surface}: ${name}`).toBe(name === bit)
+      expect(r.marks(), 'and a hole for each').toBe(4); r.run(26); expect(r.lying('stone') + r.lying('plank')).toBe(0)
+    }
+  })
+  it('leaves room in the pool, for a fast gun held on a wall and for the pellets of a shell', async () => {
+    const r = await room(), d = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, start = () => r.fx.reset(), hit = (weapon: WeaponId) => r.bus.emit('weapon:impact', { point: at(0, 1.5, -3), normal: at(0, 0, 1), surface: 'brick', weapon })
+    const alive = () => { const now = r.time(); let n = 0; for (let i = 0; i < d.count; i++) { const o = i * d.stride; if (d.array[o + 7]! > 0 && d.array[o + 3]! + d.array[o + 7]! > now) n++ } return n }
+    start(); for (let i = 0; i < 60; i++) { hit('smg'); r.run(1 / 15) } expect(alive(), 'of 1400').toBeLessThan(500); expect(alive()).toBeGreaterThan(100)
+    start(); for (let i = 0; i < 8; i++) hit('pump'); r.fx.frame(STEP, 1); expect(alive()).toBeLessThan(140)
+  })
+  it('gives as much dust in the next game, however long the last one was', async () => {
+    const r = await room(), d = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, cover = () => { let a = 0; for (let i = 0; i < d.count; i++) if (d.array[i * d.stride + 7]! > 0) a += d.array[i * d.stride + 11]!; return a }
+    const game = (from: number) => { r.from(from); r.bus.emit('weapon:impact', { point: at(0, 1.5, -3), normal: at(0, 0, 1), surface: 'brick', weapon: 'smg' }); return cover() }
+    const first = game(0); expect(first).toBeGreaterThan(1); game(3600); expect(game(0)).toBeCloseTo(first)
+  })
+  it('lights them with the lamps of the world, which are there only after its own start', async () => {
+    const r = await room(), far = { value: null }; r.fx.frame(0, 1); expect(r.dust().defines.LAMPS).toBeUndefined()
+    r.world.glows = { list: [], count: 8, glsl: '/* the lamps */', uniforms: { gFar: far } }; const built = r.dust().version
+    r.fx.frame(0, 1); r.fx.frame(0, 1); const m = r.dust()
+    expect(m.defines.LAMPS).toBe(8); expect(m.vertexShader.split('/* the lamps */').length).toBe(2); expect(m.uniforms.gFar).toBe(far); expect(m.version).toBe(built + 1)
+  })
+  it('lights dust and blood with what flares up, and leaves them alone once it is over', async () => {
+    const r = await room(); r.fx.frame(STEP, 1); expect(r.flares().every(f => f.w === 0)).toBe(true)
+    r.bus.emit('weapon:fire', { weapon: 'lever', ...shot }); r.fx.frame(STEP, 1); expect(r.flares()[0]!.w).toBeCloseTo(SHOT.slow); expect(r.flares()[0]!.z).toBeCloseTo(-0.62)
+    r.run(0.4); expect(r.flares()[0]!.w).toBe(0)
   })
   it('never fills the view with the glow of a hit on metal or with the flash at the muzzle, however close they are', async () => {
     const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data, eye = at(0, 1.65, 0)
