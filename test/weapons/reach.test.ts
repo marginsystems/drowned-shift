@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
-import { AGAIN, DRILLED, GAFF, GULL, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
+import { AGAIN, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
@@ -51,9 +51,11 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 }
 
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
-  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(WATCH_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  // The Gaffer's ways count on it: only a gun that is loaded from empty has its last stage at 3.
+  expect(GUNS.harpoon.stats.mag).toBe(1)
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
-  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe('foot'); expect(k.off).toBeUndefined() }
+  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine], [HORN_AGAIN.left, 2 + SECOND.lmg], [HORN_AGAIN.leftBare, 3 + SECOND.lmg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe(l === HORN_AGAIN.left || l === HORN_AGAIN.leftBare ? 'shut' : 'foot'); expect(k.off).toBeUndefined() }
 })
 it('lets the same be heard of a gun at the same moment, whichever hands hold it', () => {
   // But an empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself.
@@ -129,17 +131,22 @@ describe('the arms on the guns', () => {
       }
     } }
   }
-  it.each([[true, 0, false], [false, 0, false], [true, 1, false], [true, 0, true]])('lmg, empty %s, level %i, fewer flashes %s: lid, box and bolt move only while neither they nor a hand can be seen, for no hand holds them', async (empty, level, calm) => {
+  it.each([[true, 0, false], [false, 0, false], [true, 1, false], [false, 1, false], [true, 0, true], [false, 0, true]])('lmg, empty %s, level %i, fewer flashes %s: lid, box and bolt are moved by a hand in the picture, or all of it happens below the picture', async (empty, level, calm) => {
     const { all, seen, look } = told(); await reload('lmg', empty, level, p => { p.ctx.settings.fewerFlashes = calm; look(p) })
     if (process.env.TELL) console.log('told', empty, level, calm, JSON.stringify({ all, seen }))
-    expect(all.cover, 'the lid opens and shuts').toBeGreaterThan(100); expect(all.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(100)
-    for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
+    expect(all.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(100)
+    if (calm) { for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5); return }
+    expect(seen.cover, 'the lid opens and shuts').toBeGreaterThan(100); expect(seen.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(seen.bolt, 'the bolt is drawn').toBeGreaterThan(100)
   })
-  it('lmg: and the same while a jam is racked', async () => {
-    const { all, seen, skin, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; for (let i = 0; i < 30; i++) p.step(); look(p); expect(skin(p), 'at the hip the arms are in sight').toBe(true); p.keys.tap('fire')
+  it('lmg: an empty box leaves without a belt, and the next one comes with it', async () => {
+    let gone = 0, back = 0; await reload('lmg', true, 0, p => { const box = p.model.parts.get('mag')!.node; if (box.position.length() < 0.05) return; if (p.look.last.left.t < 1.15) { gone++; expect(p.model.spent, 'on the way out').toBe(true) } else if (p.look.last.left.t > 1.19) { back++; expect(p.model.spent, 'on the way in').toBe(false) } })
+    expect(gone).toBeGreaterThan(9); expect(back).toBeGreaterThan(9)
+  })
+  it.each([false, true])('lmg, fewer flashes %s: and the same while a jam is racked', async calm => {
+    const { all, seen, skin, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; p.ctx.settings.fewerFlashes = calm; for (let i = 0; i < 30; i++) p.step(); look(p); expect(skin(p), 'at the hip the arms are in sight').toBe(true); p.keys.tap('fire')
     for (let i = 0; i < 90; i++) { p.step(); look(p) }
     if (process.env.TELL) console.log('told jam', JSON.stringify({ all, seen }))
-    expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
+    expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); if (!calm) expect(seen.bolt, 'by a hand in the picture').toBeGreaterThan(50); else for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
   })
   it.each(WAYS)('%s, empty %s, level %i: what a hand has goes with it, and nothing jumps', async (id, empty, level) => {
     const held = new Map<string, THREE.Vector3>(), was: Record<string, THREE.Vector3> = {}; let most = 0
@@ -265,7 +272,7 @@ function three() {
     g.ctx.scene.updateMatrixWorld(true); if (above(g) < 0) return
     if (!things) {
       const nodes = new Set([...g.model.parts].filter(([n]) => n !== 'body').map(x => x[1].node))
-      things = [[g.model.metal, 'body'] as const, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever', 'barrel', 'round', 'next'].includes(n)).map(([n, x]) => [x.node, n] as const)].map(([node, name]) => ({ node, name, far: metal(node, nodes), at: grains(node, nodes) }))
+      things = [[g.model.metal, 'body'] as const, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever', 'barrel', 'round', 'next', 'cover'].includes(n)).map(([n, x]) => [x.node, n] as const)].map(([node, name]) => ({ node, name, far: metal(node, nodes), at: grains(node, nodes) }))
       for (const side of ['left', 'right'] as const) hands[side] = skin(g.look.reach.arms[side].mesh)
     }
     const tell = (what: string, mm: number, joint: string, tip: number, rest: number) => { const over = mm - (FINGER.test(joint) ? tip : rest); if (over <= 0) return; const was = worst.get(what), frames = (was?.frames ?? 0) + (was?.last === frame ? 0 : 1); if (was && over <= was.over) { was.frames = frames; was.last = frame } else worst.set(what, { over, mm, what, frames, last: frame, say: `${what} ${mm.toFixed(1)} mm at ${time.toFixed(2)} t ${g.look.last.left.t.toFixed(2)}` }) }
