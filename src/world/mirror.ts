@@ -42,7 +42,7 @@ export interface Mirror { target: THREE.WebGLRenderTarget; draws: number }
  *  `before` is told each camera just before its picture, first that of the puddles and then the eye. It says whether the shadows are of another place,
  *  after a cut: then the puddles need them drawn before the eye does. */
 export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, uniforms: Shared, high: () => boolean, building: THREE.Object3D, shows: ReadonlySet<string>, before: (camera: THREE.Camera) => boolean = () => false): Mirror {
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true })
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true, samples: 4 })
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true
   const from = new THREE.PerspectiveCamera(); from.matrixAutoUpdate = from.matrixWorldAutoUpdate = false
   const place = new THREE.Matrix4(), hidden: THREE.Object3D[] = [], keeps = new WeakMap<THREE.Object3D, boolean>(), heavy = new WeakMap<THREE.Object3D, THREE.Object3D[]>()

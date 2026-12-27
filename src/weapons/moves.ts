@@ -19,6 +19,8 @@ export interface Now {
   tuck?: number
   /** The setting for fewer flashes: nothing crosses the picture. */
   calm?: boolean
+  /** A flare flies or burns. */
+  lit?: boolean
   /** What is different about this reload. */
   own?: Own
 }

@@ -15,4 +15,10 @@ describe('everything in one picture', () => {
     expect([on, off, inside].map(o => o.shadow.needsUpdate)).toEqual([true, false, false])
     back(); expect(state()).toEqual(before)
   })
+  it('shows one of what there is none of yet, or its first would be drawn in the middle of play', () => {
+    const scene = new THREE.Scene(), bits = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), 40), drops = new THREE.Mesh(new THREE.InstancedBufferGeometry()), line = new THREE.Mesh(new THREE.BufferGeometry()), some = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), 7)
+    bits.count = drops.geometry.instanceCount = 0; line.geometry.setDrawRange(0, 0); scene.add(bits, drops, line, some)
+    const state = () => [bits.count, drops.geometry.instanceCount, line.geometry.drawRange.count, some.count], back = everything(scene)
+    expect(state()).toEqual([1, 1, 3, 7]); back(); expect(state()).toEqual([0, 0, 0, 7])
+  })
 })

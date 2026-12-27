@@ -244,9 +244,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
       gaze = -1; if (whirl) { whirl = 0; turnMetal() }
       arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz
       for (const c in soft) soft[c as keyof Pose] = 0
-      if (ctx.settings.fewerFlashes) return
-      aimed = eased(aimed)
-      const k = model.hold.kick; loose = ctx.now - shotAt >= APART; shotAt = ctx.now
+      loose = ctx.now - shotAt >= APART; shotAt = ctx.now; if (ctx.settings.fewerFlashes) return // it counts as a shot, for whoever turns the setting off in a burst
+      aimed = eased(aimed); const k = model.hold.kick
       const hard = (last ? model.hold.last.kick : 1) * lerp(more, 1, aimed) * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
@@ -327,7 +326,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // a thin rail and off it again, and the gun would swing in and out with every shot.
       direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
-      tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
+      // With fewer flashes not while a flare lights the room: one that goes off right ahead pushes the player aside, past the post that was in the way, and
+      // the gun would swing across the fire into the sights. Its edges flashed more than three times in a second.
+      if (!now.calm || !now.lit) { tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0 }
       const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = less ? MATT : lerp(1, DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)

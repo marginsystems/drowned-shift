@@ -10,8 +10,9 @@ import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
+import { quickShadows } from './core/shadows.ts'
 import { createFx, type CoreFx } from './fx/index.ts'
-import { weak } from './fx/pace.ts'
+import { manages, weak } from './fx/pace.ts'
 import { createPlayer } from './player/index.ts'
 import { createRules } from './rules/index.ts'
 import { createSound } from './sound/index.ts'
@@ -29,6 +30,7 @@ const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const renderer = createRenderer(canvas)
 renderer.shadowMap.enabled = true
+quickShadows()
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.info.autoReset = false
 
@@ -51,7 +53,7 @@ ctx.scene.add(ctx.camera)
 const named: [string, Part][] = [
   ['world', (ctx.world = createWorld(ctx))], ['player', (ctx.player = createPlayer(ctx))], ['weapons', (ctx.weapons = createWeapons(ctx))],
   ['zombies', (ctx.zombies = createZombies(ctx))], ['rules', (ctx.rules = createRules(ctx))], ['stations', (ctx.stations = createStations(ctx))],
-  ['fx', (ctx.fx = createFx(ctx))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
+  ['fx', (ctx.fx = createFx(ctx, manages(renderer.getContext())))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
 ]
 const parts = named.map(([, p]) => p), drift = createDrift(ctx)
 Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
@@ -79,7 +81,7 @@ function reset() {
 }
 /** A new run, also from the pause and from the end of the last one. open: with the opening shot, but not for who has seen it a moment ago. */
 function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'menu' && performance.now() - begun > AGAIN) {
-  if (screen === 'loading' || lostContext) return
+  if (screen === 'loading' || lostContext || changing) return
   ctx.sound.wake()
   dice.seed(n)
   reset()
@@ -91,12 +93,12 @@ function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'm
   if (open) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead; last = performance.now() } }
 }
 function resume() {
-  if (screen !== 'pause' || lostContext) return
+  if (screen !== 'pause' || lostContext || changing) return
   ctx.sound.wake()
   show('play')
   input.lock()
 }
-function quit() { if (screen === 'loading') return; reset(); show('menu') }
+function quit() { if (screen === 'loading' || changing) return; reset(); show('menu') }
 function onPauseKey() { if (screen === 'play') show('pause'); else if (screen === 'pause') resume() }
 bus.on('run:over', () => { if (!ending) ending = ctx.now + AFTERMATH })
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'play') show('pause') })
@@ -104,22 +106,36 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 function takeSettings() {
   ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
   // Automatic starts from the guess again, and from there follows the frame time.
-  const q = settings.quality === chosen ? ctx.quality : firstQuality()
+  if (settings.quality !== chosen) want = firstQuality()
   chosen = settings.quality
-  if (q !== ctx.quality) { ctx.quality = q; bus.emit('quality', { quality: q }) }
+  if (!running || blind) take() // a check goes on at once, and waits for nothing
   stale = true
 }
 function firstQuality(): 'high' | 'low' { return settings.quality === 'auto' ? (weak(renderer.getContext()) ? 'low' : 'high') : settings.quality }
-// Another quality has other lights, and so other shaders. In the middle of play one long wait would be worse than a few short
-// ones, so then it is done in the next pause.
+// Another quality has other lights, and so other shaders. The graphics card builds all of it anew, which can take seconds, so it never happens
+// in play: by hand in the menu or in the pause, on auto in the menu or after a run. A curtain says so as long as it takes.
+let want = ctx.quality, changing = false
+const curtain = document.querySelector<HTMLElement>('#moment')!
+function take() {
+  if (want === ctx.quality) return
+  ctx.quality = want; bus.emit('quality', { quality: want })
+}
 bus.on('quality', () => { stale = unsent = true })
+async function change() {
+  changing = true; curtain.hidden = false
+  try {
+    await new Promise(done => { setTimeout(done, 80) }) // or nobody would see the words before the work begins
+    take(); resize(); await warm()
+  } catch (e) { trouble('quality', e) } finally { changing = false; curtain.hidden = true; last = performance.now() }
+}
 
 // ---------------------------------------------------------------- the picture's size
 let stale = true, unsent = false
+const sharpness = () => (ctx.fx as CoreFx).ratio(Math.max(innerWidth, 2), Math.max(innerHeight, 2), devicePixelRatio || 1)
 function resize() {
   stale = false
   const w = Math.max(innerWidth, 2), h = Math.max(innerHeight, 2)
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ctx.quality === 'low' ? 1 : 2))
+  renderer.setPixelRatio(sharpness())
   renderer.setSize(w, h, false)
   ctx.camera.aspect = w / h
   ctx.camera.updateProjectionMatrix()
@@ -131,7 +147,7 @@ addEventListener('resize', () => { stale = true })
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; losses++; if (screen === 'play') show('pause') })
 canvas.addEventListener('webglcontextrestored', () => {
-  const now = losses, jobs: Promise<unknown>[] = []
+  const now = losses, jobs: Promise<unknown>[] = [assets.again()]
   bus.emit('graphics:restored', { wait: p => { jobs.push(p) } })
   // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
   void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = true } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
@@ -145,6 +161,19 @@ function giveUp(e: unknown, label: string) {
   ctx.ui.setProgress(assets.progress, label)
 }
 
+/** Builds the shaders of all there is, without holding up the page. Every part draws a frame first, without a picture: what it sets there, like
+ *  the light all round, makes another shader. So does fx's own target beside the canvas. */
+async function warm() {
+  frame(0, false)
+  const back = everything(ctx.scene)
+  try {
+    renderer.setRenderTarget((ctx.fx as CoreFx).target)
+    const built = renderer.compileAsync(ctx.scene, ctx.camera)
+    renderer.setRenderTarget(null)
+    await built
+  } finally { back() }
+  sendAll()
+}
 /** One picture with all there is, so that nothing has to go to the graphics card when it first comes into view. */
 function sendAll() {
   unsent = false
@@ -194,7 +223,7 @@ function frame(dt: number, draw = true, real = dt) {
   for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
-  if (stale) resize()
+  if (stale || renderer.getPixelRatio() !== sharpness()) resize()
   if (unsent && screen !== 'play') sendAll()
   renderer.info.reset()
   try { fx.away(true); fx.render(dt) } catch (e) { trouble('fx.render', e) } finally { fx.away(false) }
@@ -204,7 +233,11 @@ function loop(t: number) {
   requestAnimationFrame(loop)
   const real = Math.max((t - last) / 1000, 0), dt = Math.min(real, 0.1)
   last = t
-  if (!running) return
+  if (!running || changing) return
+  if (!blind && !lostContext) {
+    if (screen === 'menu' || screen === 'over') want = (ctx.fx as CoreFx).wish ?? want
+    if (want !== ctx.quality && screen !== 'play') { void change(); return }
+  }
   input.poll(dt)
   frame(dt, true, real)
 }
@@ -224,17 +257,7 @@ try {
   reset()
   resize()
   if (!blind) {
-    // Shaders are built now, behind the loading screen, and not at the first shot. Every part draws a frame first, without a
-    // picture: what it sets there, like the light all round, makes another shader. So does fx's own target beside the canvas.
-    frame(0, false)
-    const back = everything(ctx.scene)
-    try {
-      renderer.setRenderTarget((ctx.fx as CoreFx).target)
-      const built = renderer.compileAsync(ctx.scene, ctx.camera)
-      renderer.setRenderTarget(null)
-      await built
-    } finally { back() }
-    sendAll()
+    await warm() // now, behind the loading screen, and not at the first shot
     reset() // the eye has got used to a picture that nobody sees
   }
   if (import.meta.env.DEV || query.has('check')) {

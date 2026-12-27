@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
-import { AGAIN, DRILLED, GULL, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
+import { AGAIN, CALL, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
@@ -51,9 +51,11 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 }
 
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
-  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(WATCH_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  // The Gaffer's ways count on it: only a gun that is loaded from empty has its last stage at 3.
+  expect(GUNS.harpoon.stats.mag).toBe(1)
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(CALL), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
-  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe('foot'); expect(k.off).toBeUndefined() }
+  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine], [HORN_AGAIN.left, 2 + SECOND.lmg], [HORN_AGAIN.leftBare, 3 + SECOND.lmg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe(l === HORN_AGAIN.left || l === HORN_AGAIN.leftBare ? 'gun' : 'foot'); expect(k.off).toBeUndefined() }
 })
 it('lets the same be heard of a gun at the same moment, whichever hands hold it', () => {
   // But an empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself.
@@ -104,6 +106,12 @@ describe('the arms on the guns', () => {
     // And the next empty one falls again.
     p.slot.mag = 0; p.keys.tap('reload'); expect(full()).toBeGreaterThan(20)
   })
+  it.each([[0, false], [1, false], [0, true]] as const)('the Distress Call, level %i, fewer flashes %s: throws its empty shell up out of the barrel once, and the next one is not seen before the hand is there', async (level, calm) => {
+    const p = await play('flare', 0, level), old = p.look.reach.root.getObjectByName('old shell')!, shell = p.model.parts.get('shell')!.node, at = V(); p.ctx.settings.fewerFlashes = calm
+    let thrown = 0, was = false, first: THREE.Vector3 | null = null, high = -9, both = 0, i = 0; expect(p.slot.mag).toBe(0)
+    while (p.slot.mag === 0 && i++ < 200) { p.step(); if (old.visible && !was) thrown++; was = old.visible; if (!was) continue; old.getWorldPosition(at); first ??= at.clone(); high = Math.max(high, at.y - first.y); if (shell.visible && i * STEP < 0.55 * 0.6) both++ }
+    expect(thrown).toBe(calm ? 0 : 1); expect(both).toBe(0); if (!calm) expect(high, 'a magazine would fall at once').toBeGreaterThan(0.03)
+  })
   it.each([...WAYS.map(w => [...w, true] as const), ...WAYS.filter(w => LOWERED.includes(w[0])).map(w => [...w, false] as const)])('%s, empty %s, level %i, fewer flashes %s: the gun goes down out of the picture, and nothing crosses it', async (id, empty, level, calm) => {
     let high = -9; const at = V()
     await reload(id, empty, level, p => {
@@ -114,14 +122,46 @@ describe('the arms on the guns', () => {
     })
     expect(high).toBeGreaterThan(-9); expect(high).toBeLessThan(0)
   })
-  it.each([[true, false], [false, false], [true, true]])('lmg, empty %s, fewer flashes %s: no hand opens its lid, so it stays shut for as long as it can be seen', async (empty, calm) => {
-    let was: number | undefined, seen = 0, all = 0; const v = V()
-    await reload('lmg', empty, 0, p => {
-      p.ctx.settings.fewerFlashes = calm; const lid = p.model.parts.get('cover')!.node, x = lid.rotation.x, by = Math.abs(x - (was ?? x)); was = x; all += by; if (by < 0.002) return
-      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let top = -9
-      lid.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); if (at) for (let i = 0; i < at.count; i += 3) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(eye); if (v.z < -0.02) top = Math.max(top, v.y / -v.z) } }); if (top > low) seen += by
+  /** How far each part of the Foghorn moves, in mm and degrees: in all, and while a point of it or of the skin of an arm is above the lower edge of the picture.
+   *  That is stricter than being in the picture: what has gone out over another edge still counts as seen. */
+  function told() {
+    const was = new Map<string, number[]>(), all: Record<string, number> = { cover: 0, mag: 0, bolt: 0 }, seen = { ...all }, v = V(), eye = new THREE.Matrix4(); let low = 0
+    const inside = (at: THREE.Vector3) => { at.applyMatrix4(eye); return at.z < -0.02 && at.y / -at.z > low }
+    // Both arms as they are drawn, every point of them: a fingertip lies outside of its joint.
+    const skin = (p: Awaited<ReturnType<typeof play>>) => { let there = false; p.look.reach.root.traverse(o => { const m = o as THREE.SkinnedMesh; for (let i = 0; m.isSkinnedMesh && !there && i < m.geometry.getAttribute('position').count; i++) there = inside(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)) }); return there }
+    return { all, seen, skin, look(p: Awaited<ReturnType<typeof play>>) {
+      p.ctx.scene.updateMatrixWorld(true); eye.copy(p.ctx.camera.matrixWorld).invert(); low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let hand: boolean | undefined
+      for (const name in all) {
+        const o = p.model.parts.get(name)!.node, now = [...o.position.toArray().map(x => x * 1000), ...[o.rotation.x, o.rotation.y, o.rotation.z].map(THREE.MathUtils.radToDeg)], by = Math.max(...now.map((x, i) => Math.abs(x - (was.get(name) ?? now)[i]!))); was.set(name, now); all[name]! += by; if (by < 1e-6) continue
+        let there = hand ??= skin(p); o.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); for (let i = 0; at && !there && i < at.count; i++) there = inside(v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld)) }); if (there) seen[name]! += by
+      }
+    } }
+  }
+  it.each([[true, 0, false], [false, 0, false], [true, 1, false], [false, 1, false], [true, 0, true], [false, 0, true]])('lmg, empty %s, level %i, fewer flashes %s: lid, box and bolt are moved by a hand in the picture, or all of it happens below the picture', async (empty, level, calm) => {
+    const { all, seen, look } = told(); await reload('lmg', empty, level, p => { p.ctx.settings.fewerFlashes = calm; look(p) })
+    if (process.env.TELL) console.log('told', empty, level, calm, JSON.stringify({ all, seen }))
+    expect(all.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(100)
+    if (calm) { for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5); return }
+    expect(seen.cover, 'the lid opens and shuts').toBeGreaterThan(100); expect(seen.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(seen.bolt, 'the bolt is drawn').toBeGreaterThan(100)
+  })
+  it('lmg: an empty box leaves without a belt, and the next one comes with it', async () => {
+    let gone = 0, back = 0; await reload('lmg', true, 0, p => { const box = p.model.parts.get('mag')!.node; if (box.position.length() < 0.05) return; if (p.look.last.left.t < 1.15) { gone++; expect(p.model.spent, 'on the way out').toBe(true) } else if (p.look.last.left.t > 1.19) { back++; expect(p.model.spent, 'on the way in').toBe(false) } })
+    expect(gone).toBeGreaterThan(9); expect(back).toBeGreaterThan(9)
+  })
+  it.each([false, true])('lmg, fewer flashes %s: and the same while a jam is racked', async calm => {
+    const { all, seen, skin, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; p.ctx.settings.fewerFlashes = calm; for (let i = 0; i < 30; i++) p.step(); look(p); expect(skin(p), 'at the hip the arms are in sight').toBe(true); p.keys.tap('fire')
+    for (let i = 0; i < 90; i++) { p.step(); look(p) }
+    if (process.env.TELL) console.log('told jam', JSON.stringify({ all, seen }))
+    expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); if (!calm) expect(seen.bolt, 'by a hand in the picture').toBeGreaterThan(50); else for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
+  })
+  it.each(WAYS)('%s, empty %s, level %i: no arm ends inside the picture', async (id, empty, level) => {
+    // The open end of each sleeve: the row of points that is furthest from the hand.
+    const at = V(), rims = new Map<THREE.SkinnedMesh, number[]>(), rim = (m: THREE.SkinnedMesh) => { const y = m.geometry.getAttribute('position'), all = Array.from({ length: y.count }, (_, i) => i).sort((a, b) => y.getY(a) - y.getY(b)); return all.slice(0, 33) }, seen: string[] = []
+    await reload(id, empty, level, (p, time) => {
+      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), tan = Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2))
+      for (const side of ['left', 'right'] as const) { const m = p.look.reach.arms[side].mesh; if (!rims.has(m)) rims.set(m, rim(m)); if (rims.get(m)!.some(i => { m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld).applyMatrix4(eye); return at.z < -0.02 && Math.abs(at.y / at.z) < tan && Math.abs(at.x / at.z) < tan * 16 / 9 })) seen.push(`${side} at ${time.toFixed(2)}`) }
     })
-    expect(all, 'it opens and shuts').toBeGreaterThan(2); expect(seen, 'in sight').toBe(0)
+    expect(seen).toEqual([])
   })
   it.each(WAYS)('%s, empty %s, level %i: what a hand has goes with it, and nothing jumps', async (id, empty, level) => {
     const held = new Map<string, THREE.Vector3>(), was: Record<string, THREE.Vector3> = {}; let most = 0
@@ -247,7 +287,7 @@ function three() {
     g.ctx.scene.updateMatrixWorld(true); if (above(g) < 0) return
     if (!things) {
       const nodes = new Set([...g.model.parts].filter(([n]) => n !== 'body').map(x => x[1].node))
-      things = [[g.model.metal, 'body'] as const, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever', 'barrel', 'round', 'next'].includes(n)).map(([n, x]) => [x.node, n] as const)].map(([node, name]) => ({ node, name, far: metal(node, nodes), at: grains(node, nodes) }))
+      things = [[g.model.metal, 'body'] as const, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever', 'barrel', 'round', 'next', 'cover'].includes(n)).map(([n, x]) => [x.node, n] as const)].map(([node, name]) => ({ node, name, far: metal(node, nodes), at: grains(node, nodes) }))
       for (const side of ['left', 'right'] as const) hands[side] = skin(g.look.reach.arms[side].mesh)
     }
     const tell = (what: string, mm: number, joint: string, tip: number, rest: number) => { const over = mm - (FINGER.test(joint) ? tip : rest); if (over <= 0) return; const was = worst.get(what), frames = (was?.frames ?? 0) + (was?.last === frame ? 0 : 1); if (was && over <= was.over) { was.frames = frames; was.last = frame } else worst.set(what, { over, mm, what, frames, last: frame, say: `${what} ${mm.toFixed(1)} mm at ${time.toFixed(2)} t ${g.look.last.left.t.toFixed(2)}` }) }
@@ -270,14 +310,11 @@ const LITTLE: Kept = [/^right little3_R in left (hand|thumb1_half)_L$/, 18, 3]
 const HOUSING: Kept[] = [[/^right thumb3_R in body$/, 3.5, 2]]
 // The Gullscare is held as its new file is, which has yet to land. On the old one its fingers are half a millimetre too deep in the slide as they leave and come back, and at the gate.
 const OLD: Kept[] = [[/^left (index|middle|thumb)[23]_L in (pump|body)$/, 4, 2]]
-// The Breakwater too: on its new file nothing touches. On the old one, whose housing is wider, the tip of the right little finger is in it while the others draw the bolt, on the side away from the eye, and the left hand brushes the magazine as it takes it.
-const WIDE: Kept[] = [[/^right little3(_half)?_R in body$/, 6.2, 6], [/^left (thumb|index)3_L in mag$/, 5.8, 1]]
 const KNOWN: Partial<Record<string, readonly Kept[]>> = {
   'sidearm empty 0': [LITTLE], 'sidearm part 0': [LITTLE],
   // The twirl of an overhauled one, as the grip comes back into the hand: the tip of the thumb brushes the slide (t 2.15), and the fingers meet those of the left hand, which draws away or comes back (t 2.04, 3.92).
   'sidearm part 1': [LITTLE, [/^right thumb3_R in (body|bolt)$/, 5, 2], [/^left little3_L in right hand_R$/, 6.5, 2]], 'sidearm empty 1': [LITTLE, [/^right ring3_R in left index[12](_half)?_L$/, 9, 2]],
   'smg empty 0': HOUSING, 'smg empty 1': HOUSING, 'pump empty 0': OLD, 'pump part 0': OLD, 'pump empty 1': OLD, 'pump part 1': OLD,
-  'carbine empty 0': WIDE, 'carbine part 0': WIDE, 'carbine empty 1': WIDE, 'carbine part 1': WIDE, 'carbine jam': WIDE,
 }
 const found = (of: string, worst: ReturnType<typeof three>['worst']) => [...worst.values()].filter(w => !KNOWN[of]?.some(([what, most, looks]) => what.test(w.what) && w.mm <= most && w.frames <= looks)).map(w => `${w.say}, ${w.frames} looks`)
 it.each(WAYS)('%s, empty %s, level %i: no hand goes through the metal in any frame, nor through the other', async (id, empty, level) => {

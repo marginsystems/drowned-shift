@@ -24,7 +24,9 @@ def read(a, f, size=None):
 
 
 def save(x, name, q):
-    Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)).save(out / f'{name}.webp', quality=q, method=6)
+    # 1024 wide at most: a picture of 2048 takes 21 MB on the graphics card, and nobody saw the difference.
+    im = Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8))
+    (im.resize((1024, 1024), Image.BOX) if im.width > 1024 else im).save(out / f'{name}.webp', quality=q, method=6)
 
 
 def blur(x, r):
@@ -45,8 +47,8 @@ arm = read('weathered_planks', 'arm.jpg')
 g = w.mean(2, keepdims=True)
 w = g + (w - g) * .62
 w = (w - blur(w, 24)) * 1.25 + blur(w, 24)
-save(w * np.array([1.95, 1.93, 1.86]) * arm[..., :1] ** .5, 'wood', 80)
-relief('weathered_planks', arm[..., 1], 'wood', 84)
+save(w * np.array([1.95, 1.93, 1.86]) * arm[..., :1] ** .5, 'wood', 90)
+relief('weathered_planks', arm[..., 1], 'wood', 95)
 
 # Painted steel. Where the scan is orange it is rust: the more, and the wider the patch, the sooner.
 p = read('rusty_metal_02', 'Diffuse.jpg')
@@ -56,8 +58,8 @@ s = (hi - lo) / np.maximum(hi, .01)
 order = s * .7 + blur(s, 5) * .4 + blur(s, 40) * .9 + blur(p.mean(2), 2) * -.25
 rank = np.empty(order.size, np.float32)
 rank[np.argsort(order.ravel(), kind='stable')] = np.linspace(0, 1, order.size, dtype=np.float32)
-relief('rusty_metal_02', rank.reshape(order.shape), 'paint', 88)
+relief('rusty_metal_02', rank.reshape(order.shape), 'paint', 95)
 
 # Bare, rusting steel for chains, rails, bolts and hinges.
 save(read('rusty_metal_04', 'Diffuse.jpg', 1024) * 1.15, 'steel', 84)
-relief('rusty_metal_04', read('rusty_metal_04', 'arm.jpg')[..., 1], 'steel', 84)
+relief('rusty_metal_04', read('rusty_metal_04', 'arm.jpg')[..., 1], 'steel', 95)

@@ -82,13 +82,13 @@ def surfaces(scans, out, size=1024):
         if "even" in s:
             c = even(c, s["even"])
         color.append(c)
-        normal.append(load(d / "nor_gl.jpg", size))
-        arm.append(load(d / "arm.jpg", size))
+        normal.append(load(d / "nor_gl.jpg", size // 2))  # half as wide as the colour: nobody sees it, and it takes a quarter on the graphics card
+        arm.append(load(d / "arm.jpg", size // 2))
         linear = (np.asarray(c, dtype=np.float64) / 255) ** 2.2
         mean[s["id"]] = [round(float(v), 4) for v in linear.mean(axis=(0, 1))]
     save(color, size, out / "surfaces-color.webp", 80)
-    slopes(normal, size, out / "surfaces-slope.webp", 60)
-    save(arm, size, out / "surfaces-arm.webp", 74)
+    slopes(normal, size // 2, out / "surfaces-slope.webp", 82)
+    save(arm, size // 2, out / "surfaces-arm.webp", 95)
     return mean
 
 
@@ -98,15 +98,15 @@ def props(scans, out, size=512):
         c, n, r = glb_images(scans / p["scan"] / "model.glb")
         c = load(c, size)
         color.append(c)
-        normal.append(load(n, size))
-        g = np.asarray(load(r, size)).copy()
+        normal.append(load(n, size // 2))
+        g = np.asarray(load(r, size // 2)).copy()
         g[..., 0] = 255  # these scans carry no occlusion
         arm.append(Image.fromarray(g))
         linear = (np.asarray(c, dtype=np.float64) / 255) ** 2.2
         mean[p["id"]] = [round(float(v), 4) for v in linear.mean(axis=(0, 1))]
     save(color, size, out / "props-color.webp", 82)
-    slopes(normal, size, out / "props-slope.webp", 62)
-    save(arm, size, out / "props-arm.webp", 78)
+    slopes(normal, size // 2, out / "props-slope.webp", 84)
+    save(arm, size // 2, out / "props-arm.webp", 95)
     return mean
 
 
