@@ -17,12 +17,14 @@ export const WAYS = {
   head: { drops: 46, mist: 3, fast: 7, wide: 0.3, lift: 1.5, water: 0.2, heavy: 3 },
   body: { drops: 32, mist: 2, fast: 5, wide: 0.36, lift: 0.4, water: 0.45, heavy: 3 },
   near: { drops: 60, mist: 3, fast: 7.5, wide: 0.62, lift: 0.9, water: 0.3, heavy: 6 },
+  /** Back out of the hole, on the side that one sees: slower, and in a wide fan. */
+  back: { drops: 18, mist: 1, fast: 3.4, wide: 0.75, lift: 0.7, water: 0.3, heavy: 0 },
 } satisfies Record<string, Way>
 
-const WATER = { r: 1.3, g: 1.55, b: 1.5 }, RED = { r: 0.5, g: 0.027, b: 0.02 }
+const WATER = { r: 1.3, g: 1.55, b: 1.5 }, RED = { r: 0.6, g: 0.03, b: 0.022 }
 /** What a mark does to the light of the floor or the wall. */
 const STAIN = { r: 0.3, g: 0.045, b: 0.036 }, DAMP = { r: 0.6, g: 0.66, b: 0.6 }
-const MIST: Readonly<Grain> = { ...GRAIN, life: 0.36, size: 0.06, grow: 0.25, ...RED, g: 0.07, b: 0.055, a: 0.5, fall: 1.5, drag: 7, tile: TILE.mist, spin: 1.2, soft: 0.02 }
+const MIST: Readonly<Grain> = { ...GRAIN, life: 0.39, size: 0.07, grow: 0.29, ...RED, a: 0.75, fall: 1.5, drag: 7, tile: TILE.mist, spin: 1.2, soft: 0.02 }
 const CLOT: Readonly<Grain> = { ...GRAIN, life: 0.8, size: 0.026, grow: 0.018, r: 0.2, g: 0.022, b: 0.018, drag: 0.6, tile: TILE.clot, spin: 8 }
 /** Up to here (s) a heavy drop is followed to where it lands. */
 const LONGEST = 1.3
@@ -46,21 +48,23 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
     v.set((d.x + spread(wide)) * speed, (d.y + spread(wide)) * speed + way.lift * random(), (d.z + spread(wide)) * speed)
     drop.life = 0.6 + 0.4 * heavy + 0.2 * random(); drop.size = 0.005 + 0.022 * heavy; drop.grow = drop.size * 0.7; drop.drag = 4.2 - 3.6 * heavy
     drop.r = tint.r; drop.g = tint.g; drop.b = tint.b; drop.a = water ? 0.6 : 0.96; drop.tile = water ? TILE.drop : TILE.blood; drop.stretch = 0.03 - 0.01 * heavy
+    if (way === WAYS.back) drop.life *= 0.5 // it falls in front of the one who shoots, and a fast gun must not fill the pool with it
     if (torn) { drop.life *= 0.6; drop.size = 0.006 + 0.006 * random(); drop.grow = drop.size * 0.3; drop.stretch = 0.04 + 0.05 * random() }
+    if (way === WAYS.back) { drop.size *= 0.7; drop.grow *= 0.7 } // close to the eye, and in front of what one shoots at
     const y = ctx.player.position.y
     particles.add(at.x, at.y, at.z, v.x, v.y, v.z, drop, random() * Math.PI * 2, at.y > y - 0.05 ? y + 0.01 : -1e3)
   }
-  /** Follows a drop of speed v, thrown just now, in two straight pieces to what it meets, and lets the mark appear when it is there. */
+  /** Follows a drop of speed v, thrown just now, in three straight pieces to what it meets, and lets the mark appear when it is there. */
   function land(at: THREE.Vector3, gore: boolean) {
     const k = drop.drag, g = drop.fall / k, low = Math.min(ctx.player.position.y, at.y) - 0.4
     const where = (t: number, out: THREE.Vector3) => { const e = (1 - Math.exp(-k * t)) / k; return out.set(at.x + v.x * e, at.y + (v.y + g) * e - g * t, at.z + v.z * e) }
     let end = 0.1; while (end < LONGEST && where(end, b).y > low) end += 0.05
-    for (let i = 0; i < 2; i++) {
-      where(end * i / 2, a); where(end * (i + 1) / 2, b); c.copy(b).sub(a); const far = c.length(); if (far < 1e-3) return
+    for (let i = 0; i < 3; i++) {
+      where(end * i / 3, a); where(end * (i + 1) / 3, b); c.copy(b).sub(a); const far = c.length(); if (far < 1e-3) return
       const hit = ctx.world.ray(a, c.divideScalar(far), far); if (!hit) continue
       if (hit.surface === 'water') return
       const wall = Math.abs(hit.normal.y) < 0.4, tile = wall && random() < 0.35 ? MARK.run : MARK.blood + Math.floor(random() * 4), t = gore ? STAIN : DAMP
-      marks.add(hit.point, hit.normal, 0.05 + 0.1 * random(), tile === MARK.run ? 0 : random() * Math.PI * 2, tile, t.r, t.g, t.b, gore ? 0 : 25, 0.12, end * (i + hit.distance / far) / 2)
+      marks.add(hit.point, hit.normal, 0.05 + 0.1 * random(), tile === MARK.run ? 0 : random() * Math.PI * 2, tile, t.r, t.g, t.b, gore ? 0 : 25, 0.12, end * (i + hit.distance / far) / 3)
       return
     }
   }
@@ -79,10 +83,11 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
       let n = Math.min(whole(e.lethal ? way.drops : way.drops / 2, low), SPILL.drops - drops); drops += n
       // Few are heavy: the fourth power leaves one in six above a half.
       for (; n > 0; n--) { const water = random() < way.water; if (gore || water) fling(e.point, e.dir, way, random() ** 4, water, 1, n % 6 === 0) }
-      if (gore) for (let i = whole(e.lethal ? way.mist : 1, low); i-- && mist < SPILL.mist; mist++) particles.add(e.point.x, e.point.y, e.point.z, e.dir.x * 1.8 + spread(0.4), e.dir.y * 1.8 + spread(0.4), e.dir.z * 1.8 + spread(0.4), MIST, random() * Math.PI * 2)
+      if (gore) for (let i = whole(e.lethal ? way.mist : 2, low); i-- && mist < SPILL.mist; mist++) particles.add(e.point.x, e.point.y, e.point.z, e.dir.x * 1.8 + spread(0.4), e.dir.y * 1.8 + spread(0.4), e.dir.z * 1.8 + spread(0.4), MIST, random() * Math.PI * 2)
       // They are full of water, and some of it comes back at the one who shoots.
-      n = Math.min(whole(gore ? 5 : 9, low), SPILL.drops - drops); drops += n; c.copy(e.dir).multiplyScalar(-0.45)
-      while (n-- > 0) fling(e.point, c, WAYS.body, random() ** 2 * 0.6, !gore || n > 1)
+      n = Math.min(whole(gore ? WAYS.back.drops : 9, low), SPILL.drops - drops); drops += n; c.copy(e.dir).negate()
+      if (gore && mist < SPILL.mist) { mist++; particles.add(e.point.x + c.x * 0.06, e.point.y + c.y * 0.06, e.point.z + c.z * 0.06, c.x * 1.1 + spread(0.3), 0.3 + spread(0.3), c.z * 1.1 + spread(0.3), MIST, random() * Math.PI * 2) }
+      while (n-- > 0) fling(e.point, c, WAYS.back, random() ** 2 * 0.55, !gore || random() < WAYS.back.water, 1, n % 4 === 0)
       if (e.lethal || random() < 0.45) { c.copy(e.dir); c.x += spread(0.25); c.y += spread(0.2) - 0.1; c.z += spread(0.25); stain(e.point, c.normalize(), 3.2, e.lethal ? 0.5 : 0.28, gore) }
     },
     die(e) {

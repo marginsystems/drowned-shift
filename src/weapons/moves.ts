@@ -251,7 +251,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.15, -0.14, 0.05], push: [0.012, 0, -0.025], into: [0.0204, 0, -0.0425] })
     const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0), k = rock * (1 - beside(n)); if (solo) fling(n, f, 1.15)
-    f.part('lever', 0, 0, 0, 0.95 * open); f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
+    f.part('lever', 0, 0, 0, 0.95 * open); f.part('bolt', 0, 0, n.calm ? 0 : 0.02 * open) /* further back it shows metal that is black from the shadow in the gun */; f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
   lmg(n, f) {

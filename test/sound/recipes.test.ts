@@ -89,6 +89,11 @@ describe.each([['with the tape', taped], ['without it', made]])('the hands at wo
   })
   // The moments of the hands on the screen, in ms after the event: when the hardest hit of each stage comes. The winder of the harpoon has five alike.
   const HITS: Record<string, Record<string, number>> = { out: { pump: 51, lever: 51 }, in: { pump: 47, lever: 47, harpoon: 201, flare: 87, sidearm: 70, carbine: 70, smg: 70, lmg: 70 }, rack: { pump: 232, lever: 202, flare: 4, sidearm: 158, carbine: 158, smg: 158, lmg: 158 } }
+  it('a slide that is caught is one hit, and one that comes home is two', () => {
+    // How many times the loudness of 4 ms rises to a third of the loudest, at least 25 ms after it did so before.
+    const hits = (b: Baked) => { const x = b.channels[0], w = Math.round(b.rate * .004), e = Array.from({ length: Math.floor(x.length / w) }, (_, k) => Math.sqrt(x.slice(k * w, k * w + w).reduce((s, v) => s + v * v, 0))), top = Math.max(...e); let n = 0, last = -99; e.forEach((v, k) => { if (v > top * .33) { if (k - last > 6) n++; last = k } }); return n }
+    for (const id of ['sidearm', 'carbine']) { for (const b of of(`lock.${id}`)) expect(hits(b), `${b.name} ${b.i}`).toBe(1); expect(mean(`action.${id}`, hits), id).toBeGreaterThan(id === 'sidearm' ? 1.7 : 1) }
+  })
   it('metal meets metal when the hands do', () => {
     for (const stage of ['out', 'in', 'rack']) for (const id of GUN_IDS) if (stage !== 'rack' || id !== 'harpoon') for (const b of of(`${stage}.${id}`)) {
       const x = b.channels[0], w = Math.round(b.rate * .003); let sum = 0, most = 0, at = 0; for (let i = 0; i < x.length; i++) { sum += x[i] ** 2 - (i >= w ? x[i - w] ** 2 : 0); if (sum > most) { most = sum; at = (i - w / 2) / b.rate * 1000 } } expect(Math.abs(at - (HITS[stage][id] ?? 4)), `${b.name} ${b.i} at ${at.toFixed()} ms`).toBeLessThan(15)

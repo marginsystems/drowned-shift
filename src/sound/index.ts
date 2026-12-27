@@ -4,14 +4,17 @@ import * as THREE from 'three'
 import type { Ctx, Events, Screen, Sound, Surface, WeaponId } from '../contract.ts'
 import { Air } from './air.ts'
 import { Bank } from './bank.ts'
+import { Cases } from './cases.ts'
 import { CUES } from './cues.ts'
 import { Cover } from './cover.ts'
 import { Crane } from './crane.ts'
 import { Crowd } from './crowd.ts'
 import { clamp, lerp, seeded } from './dsp.ts'
+import { QUICK, RACK } from './make/guns.ts'
 import type { Room } from './make/rooms.ts'
 import { Mixer, type Place, type Strip } from './mixer.ts'
 import { Feats } from './feats.ts'
+import { Gate } from './gate.ts'
 import { Hands } from './hands.ts'
 import { Lessons } from './lessons.ts'
 import { Opening } from './opening.ts'
@@ -95,25 +98,42 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     // the room, is only heard in full with the first shot and once the trigger is let go (see frame): the drowned are heard in the gaps.
     if (owedBy !== id) settle(m); burst = auto && owedBy === id && m.now - shotAt < quick * 1.6 ? burst + 1 : 0; shotAt = m.now; owed = auto ? quick * 1.35 : 0; owedBy = id; const lean = Math.min(1, burst / 7)
     // And no two are alike: each one leans a little to the crack or to the body.
-    const tilt = rand() * 2 - 1, up = rings = levelOf(e.weapon), deep = 1 - LOWER * up; m.play(`crack.${id}`, null, 1.2 * tilt - 1.8 * lean - .8 * up, 1 - LOWER * .4 * up); m.play(`body.${id}`, null, -.05 * up - 1.5 * lean - tilt, deep); m.play(`thump.${id}`, null, .35 * up + (burst % 3 === 1 ? -3 : 0) - 6 * lean, deep); if (!BY_HAND[id]) m.play(`action.${id}`, null, burst ? -8 : 0)
+    const tilt = rand() * 2 - 1, up = rings = levelOf(e.weapon), deep = 1 - LOWER * up
+    // The last quarter of a magazine: less behind each shot, and more of the box and the spring. After the last one the slide or bolt is caught, if it is one that stays open.
+    const thin = runsOut(), last = rounds() === 0 && !!CUES[`lock.${id}`]; m.play(`crack.${id}`, null, 1.2 * tilt - 1.8 * lean - .8 * up, 1 - LOWER * .4 * up); m.play(`body.${id}`, null, -.05 * up - 1.5 * lean - tilt - 1.5 * thin, deep * (1 + .03 * thin)); m.play(`thump.${id}`, null, .35 * up + (burst % 3 === 1 ? -3 : 0) - 6 * lean - 2.5 * thin, deep)
+    bolt = last ? m.play(`lock.${id}`) : BY_HAND[id] ? null : m.play(`action.${id}`, null, (burst ? -8 : 0) + 2.5 * thin); caught = racked = false
     tail(m, id, burst ? 11 : 0); if (up && !auto) m.play('ring', null, 1.5 * up, 1, .07)
-    if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') m.play('casing', eyes(e.eject ?? e.muzzle, -1.2), 0, 1, .34 + rand() * .16)
+    if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') cases.fly(id, e.eject ?? e.muzzle, e.dir)
     // The place and the music make room for a shot. The drowned do not: you have to hear them through it.
     const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25)
   })
-  // The hand on the pump or the lever. The case that falls then is part of the sound.
-  on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`) })
+  /** Rounds that are left in the gun in hand, and how far it is through its last quarter, 0 .. 1. With less than six there is no such thing. */
+  function rounds() { return ctx.weapons.slots?.[ctx.weapons.active]?.mag ?? -1 }
+  function runsOut() { const n = rounds(), full = ctx.weapons.stats?.[ctx.weapons.slots?.[ctx.weapons.active]?.id ?? 'sidearm']?.mag ?? 0; return n < 0 || full < 6 ? 0 : Math.max(0, 1 - n / (full * .25)) }
+  // The hand on the pump or the lever, and the case that it throws out.
+  on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`); if (e.eject) cases.fly(id, e.eject, ctx.player.look?.(ahead) ?? ahead.set(0, 0, -1)) })
+  /** The bolt that the last shot set going; it got caught; and a hand has torn it back. */
+  let bolt: Strip | null = null, caught = false, racked = false
+  on('weapon:jam', (e, m) => {
+    const id = gun(e.weapon); if (!RACK[id]) return
+    // It comes in the step of the shot, so nothing of the healthy bolt has been heard yet.
+    if (e.what === 'stops') { if (bolt?.name === `action.${id}`) m.stop(bolt, .004); caught = true; m.play(`jam.stops.${id}`) }
+    else if (e.what === 'racks') { racked = true; m.play(`jam.back.${id}`, null, 0, 1, ctx.rules.perks?.has('quickhands') ? 0 : RACK[id] * (1 - 1 / QUICK)) }
+    // Without a rack it was a reload that cleared it, or a crate, and those have sounds of their own.
+    else { if (racked) m.play(`jam.home.${id}`); caught = racked = false }
+  })
   /** 0 .. 1 silent: one is close, you cannot see it, and nobody has made a noise for a while. */
   let still = 0
   function tail(m: Mixer, id: string, less: number) { const [level, pitch, after, top] = WAKES[id]; m.play(`tail.${room}`, null, level + KEEPS[room] - less, pitch, after, top) }
   let burst = 0, shotAt = -9, owed = 0, owedBy = ''
   /** The trigger is let go, or another gun speaks: now the room answers in full to the last shot, and the action comes to rest. */
-  function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
+  function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); if (!caught) m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
   on('weapon:dry', (e, m) => { m.play(`dry.${gun(e.weapon)}`) })
   /** What the ear can tell a floor by. Outside the walls everything is wet. */
   const floorOf = (surface: Surface | undefined, at: THREE.Vector3) => surface === 'water' || crowd!.wet(at) ? 'water' : surface === 'metal' ? 'grate' : surface === 'wood' ? 'wood' : 'stone'
+  const ahead = new THREE.Vector3(), cases = new Cases(ctx, floorOf, there)
   const hands = new Hands(ctx, floorOf, there); on('weapon:reload', (e, m) => hands.stage(m, gun(e.weapon), e.stage)); on('weapon:handle', (e, m) => hands.handle(m, gun(e.weapon), e.what))
-  on('weapon:swap', (_, m) => { hands.release(m); m.play('swap') })
+  on('weapon:swap', (_, m) => { hands.release(m); racked = false; m.play('swap') })
   // The wall answers after the shot as well, or a miss sounds like nothing at all.
   on('weapon:impact', e => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) })
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
@@ -148,7 +168,9 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const planks = new Planks(ctx, there, at => mix?.distance(at) ?? 99)
   on('board:break', e => { if (e.left > 0) there('board.break', e.at, 0, .92 + e.left * .025); else there('board.last', e.at) })
   on('board:fix', (e, m) => { m.play('board.fix', e.at, 0, .9 + e.left * .03) })
-  on('door:open', e => { there(/freez|cold/i.test(e.door) ? 'door.freezer' : /net|slip|gate/i.test(e.door) ? 'door.net' : 'door.shutter', eyes(e.at, 1)) })
+  // A door with a motor tells its story itself, moment by moment.
+  const roller = new Gate(there, (s, over) => mix?.stop(s, over)); on('door:machine', e => { roller.machine(e) })
+  on('door:open', e => { if (!ctx.stations?.machine?.(e.door)) there(/freez|cold/i.test(e.door) ? 'door.freezer' : /net|slip|gate/i.test(e.door) ? 'door.net' : 'door.shutter', eyes(e.at, 1)) })
   on('buy', (e, m) => { m.play('pay', e.at); if (e.kind === 'weapon') m.play(e.level ? `overhaul.${Math.min(3, e.level)}` : 'unhook', e.at, 0, 1, .28); if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, .28) })
   on('buy:refused', (e, m) => { m.play('refused', e.at) })
   on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
@@ -181,7 +203,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   on('tide:clear', (e, m) => { feats?.tide(); tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0; if (e.learned && !e.next) lessons!.tell(e.learned, Math.min(4.2, e.slack * .3), look) })
   on('run:over', (_, m) => { lessons?.reset(); m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
-  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.forget(); air.look() } }
+  function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; bolt = null; caught = racked = false; mix?.stopAll(.25); mix?.unduck(); crane.reset(); roller.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.forget(); air.look() } }
 
   /** 0 when none of them is within 13 m .. 1 at 6 m. What only surrounds you steps back for it. */
   const near = () => clamp((13 - (crowd?.nearest ?? 99)) / 7, 0, 1)

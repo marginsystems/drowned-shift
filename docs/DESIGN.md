@@ -109,6 +109,13 @@ What happened a moment ago can still be seen.
 - **On floors and walls**: stains stay for the whole tide.
 - With gore off all of it is water.
 
+## A shot gets an answer
+
+- **A wall** gives dust in its own colour, that first shoots out and then hangs and drifts, stones or splinters with a weight that bounce and stay for 12 to 20 seconds, and a hole with a pale rim. Metal gives sparks and flakes, and no dust.
+- **A body** gives blood back towards the one who shoots and more of it out behind, along the shot, and the part that was hit jerks ([src/zombies/sim.ts](../src/zombies/sim.ts)). With gore off it is water.
+- Dust, smoke and blood take the light of the coloured lamps, of the muzzle and of an explosion, by how far away they are. The baked light they take is one average for each kind of room.
+- A fast gun held on one place does not fill the air: the more dust hangs there, the less each shot adds. Its jet stays.
+
 ## Where things meet
 
 Feet, crates, machines and fingers sit on what they touch: the last few centimetres before the contact are darker ([src/fx/contact.ts](../src/fx/contact.ts)). It is worked out from the depth of the picture, for everything at once, so no part has to do anything for it, and no part paints such a shadow itself.
