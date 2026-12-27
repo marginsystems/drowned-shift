@@ -60,6 +60,8 @@ vec4 lump( vec3 p ) {
 /** The same as sharp ridges: 1 on top of one. */
 vec4 ridge( vec3 p ) { vec4 n = lump( p ); float s = n.x > .5 ? - 2. : 2.; return vec4( 1. - abs( n.x * 2. - 1. ), s * n.yzw ); }`
 
+// The kind of a surface is the same at all corners of a triangle. It is not `flat` for all that: Metal takes the value of the first corner and not of the last,
+// so a browser on a Mac has to write a new list of corners for every piece in every picture, and the memory of a small one is gone in a second.
 /** How many metres of a surface a pixel shows, from what its place changes by to the next one. */
 const PIXEL = (x: string, y: string) => `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
 /**
@@ -134,7 +136,7 @@ const SURFACE = /* glsl */`
     rough = mix( .42 - .2 * wet + .16 * dirt, .7 - .24 * wet, sleeve ) + .05 * ( pebble.x - .5 ) * close; }
   // Milk glass with no light behind it is grey: most of what falls on it goes through.
   diffuseColor.rgb *= kind == 12 ? skin * vec3( .27, .29, .3 ) : skin;`
-const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; flat varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS
+const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS
 
 /** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
 const HOAR = /* glsl */`
@@ -206,7 +208,7 @@ export function createLook(ctx: Ctx): Look {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o }); m.name = `stations:${name}`
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;').replace('#include <color_vertex>', DIMMED)
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;').replace('#include <color_vertex>', DIMMED)
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
         .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN ); vec3 ex = - dFdx( vViewPosition ), ey = - dFdy( vViewPosition );\nif ( kind > 9 ) { vec3 one = cross( ey, normal ), two = cross( normal, ex ); float det = dot( ex, one ) * faceDirection; if ( abs( det ) > 1e-12 ) normal = normalize( abs( det ) * normal - sign( det ) * ( dot( grow, sx ) * one + dot( grow, sy ) * two ) ); }\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
@@ -218,9 +220,9 @@ export function createLook(ctx: Ctx): Look {
   }
   const paint = new THREE.MeshStandardMaterial({ name: 'stations:decal', vertexColors: true, map: sheet.texture, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   paint.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; flat varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
       .replace('#include <color_vertex>', `${DIMMED}\nif ( kind > 4.5 ) { float most = max( dim.r, max( dim.g, dim.b ) ); vColor = vec4( color.rgb * dim / max( most, .001 ), color.a * most ); }`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nflat varying float vKind; ${GRAINS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`).replace('#include <normal_fragment_maps>', 'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vKind; ${GRAINS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`).replace('#include <normal_fragment_maps>', 'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
     lampLit(shader)
   }
   paint.customProgramCacheKey = () => 'stations-decal'

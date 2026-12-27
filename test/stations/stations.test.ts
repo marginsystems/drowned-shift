@@ -325,7 +325,7 @@ describe('tins and pickups', () => {
   })
   it('show on their number cards what rules asks, at every moment', () => {
     const { fake, stations, run } = start(), kinds = ['secondwind', 'sealegs', 'quickhands', 'ironbelly'] as const, prices: Record<string, number> = { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 }
-    const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(stations.look.solid.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
+    const cards = (p: PerkId) => { const root = fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!, out: string[] = []; for (const c of stations.look.solid.placed) { let o: THREE.Object3D | null = c.o; if (c.o.name !== 'locker-card') continue; while (o && o !== root) o = o.parent; if (o) { out.push(c.form > 9 ? ' ' : String(c.form)); expect(c.mesh!.getGeometryIdAt(c.id)).toBe(c.ids[c.form]) } } return out.join('') }
     // Nobody has named a price: the hooks are empty.
     expect(kinds.map(cards)).toEqual(['     ', '     ', '     ', '     '])
     fake.rules.prompt = { id: 'tin-sealegs', kind: 'perk', label: '', cost: 750, can: true, hold: 0 }; run(STEP); expect(kinds.map(cards)).toEqual(['     ', '  750', '     ', '     '])
@@ -406,8 +406,8 @@ describe('the budget', () => {
     const agree = () => {
       for (const batch of [solid, decal]) for (const p of batch.placed) {
         let seen = true; for (let o: THREE.Object3D | null = p.o; o; o = o.parent) seen &&= o.visible
-        expect(batch.mesh!.getVisibleAt(p.id), p.o.name).toBe(seen)
-        if (seen) { batch.mesh!.getMatrixAt(p.id, at); p.o.updateWorldMatrix(true, false); for (let i = 0; i < 16; i++) expect(at.elements[i]).toBeCloseTo(p.o.matrixWorld.elements[i], 4) }
+        expect(p.mesh!.getVisibleAt(p.id), p.o.name).toBe(seen)
+        if (seen) { p.mesh!.getMatrixAt(p.id, at); p.o.updateWorldMatrix(true, false); for (let i = 0; i < 16; i++) expect(at.elements[i]).toBeCloseTo(p.o.matrixWorld.elements[i], 4) }
       }
     }
     expect(solid.placed.length).toBeGreaterThan(40); expect(root.parent).toBe(fake.ctx.scene); agree()
