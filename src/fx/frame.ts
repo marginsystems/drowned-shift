@@ -205,10 +205,11 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     blink() { fresh = true },
     seen: () => seen[odd]!,
     get samples() { return scene.samples },
-    /** The scene has as many points as the canvas. */
-    resize(quality: 'high' | 'low') {
+    /** The scene has as many points as the canvas. fine: samples a pixel on high. They do not follow the size: with another number the graphics card
+     *  builds all it has anew. */
+    resize(quality: 'high' | 'low', fine: number) {
       renderer.getDrawingBufferSize(size)
-      const w = Math.max(2, size.x), h = Math.max(2, size.y), samples = Math.min(quality === 'high' ? 4 : 2, most)
+      const w = Math.max(2, size.x), h = Math.max(2, size.y), samples = Math.min(quality === 'high' ? fine : 2, most)
       if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4
