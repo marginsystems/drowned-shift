@@ -101,6 +101,12 @@ describe('moves', () => {
       }
     }
   })
+  for (const id of Object.keys(GUNS)) it(`takes the ${id} out of the picture for its reload with fewer flashes, and only then, and brings it back to where it was`, () => {
+    const mag = GUNS[id].feel.reload.kind === 'mag', [first, load, last] = mag ? ['out', 'in', 'end'] as const : ['open', 'each', 'close'] as const, y = (stage: Now['stage'], part: number, calm: boolean) => at(id, { stage, part, calm, mag: stage === last ? 1 : 0 }).gun.y
+    for (const [stage, part] of [[first, 1], [load, 0.5], [last, 0.3]] as const) expect(y(stage, part, true), stage).toBeLessThan(-0.35)
+    expect(y(last, 1, true)).toBeCloseTo(y(last, 1, false), 2); expect(y(first, 0, true)).toBeCloseTo(y(first, 0, false), 6); expect(y('none', 0, true)).toBeCloseTo(y('none', 0, false), 6)
+    for (const stage of [first, load, last]) through(part => expect(y(stage, part, false), `${stage} ${part}`).toBeGreaterThan(-0.08))
+  })
   it('nothing jumps when a jam is racked, or goes with the old magazine, and the bolt comes from half open', () => {
     for (const id of Object.keys(GUNS).filter(k => GUNS[k].feel.jam)) for (const own of OWN) for (const level of [0, 1]) {
       const { reload: r, jam } = GUNS[id].feel; if (r.kind !== 'mag') throw new Error('no magazine')

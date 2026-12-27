@@ -2,7 +2,7 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { FLUNG, ROLL, SAME, SHORT, TIP, TWIRL, beside, caught, fling, glance, key, over, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { FLUNG, ROLL, SAME, SHORT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -12,11 +12,6 @@ const AT = [0, 0, 0, 0, 0, 0]
 function lay(f: Frame, marks: readonly Mark[], t: number, own: Own = SAME) {
   const [x, y, z, rx, ry, rz] = through(marks, t, AT, f.hip) as [number, number, number, number, number, number], g = f.gun, more = 1 + TIP * own.tip
   g.x += x; g.y += y; g.z += z; g.rx += rx * more; g.ry += ry * more; g.rz += rz * more + ROLL * own.roll * Math.min(1, Math.abs(rz) * 2)
-}
-/** With fewer flashes the gun goes down out of the picture, is loaded there and comes up again. Dark hands that go to and fro before a pale table are as many flashes for those who cannot take them. */
-function low(n: Now, f: Frame) {
-  const k = racks(n) ? over(n) : n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.9, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0.3, 1], [1, 0]) : 1
-  f.gun.y -= 0.5 * k; f.gun.rx -= 0.3 * k
 }
 function part(f: Frame, name: string, marks: readonly Mark[], t: number) { through(marks, t, AT); f.part(name, AT[0], AT[1], AT[2], AT[3], AT[4], AT[5]) }
 /** The gun gives way under a hand, swings past its place and is still again. `at` on the clock, whose stage is `long` seconds. */
