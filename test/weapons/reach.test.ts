@@ -114,16 +114,18 @@ describe('the arms on the guns', () => {
     })
     expect(high).toBeGreaterThan(-9); expect(high).toBeLessThan(0)
   })
-  /** How far each part of the Foghorn moves, in mm and degrees: in all, and while a point of it or a joint of a hand is above the lower edge of the picture. */
+  /** How far each part of the Foghorn moves, in mm and degrees: in all, and while a point of it or of the skin of an arm is above the lower edge of the picture.
+   *  That is stricter than being in the picture: what has gone out over another edge still counts as seen. */
   function told() {
-    const was = new Map<string, number[]>(), all: Record<string, number> = { cover: 0, mag: 0, bolt: 0 }, seen = { ...all }, v = V()
-    return { all, seen, look(p: Awaited<ReturnType<typeof play>>) {
-      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2))
-      const sees = (m: THREE.Matrix4, at?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i = 0) => { if (at) v.fromBufferAttribute(at, i); else v.set(0, 0, 0); v.applyMatrix4(m).applyMatrix4(eye); return v.z < -0.02 && v.y / -v.z > low }
-      const hand = [p.look.reach.arms.left, p.look.reach.arms.right].some(arm => [...arm.bones.values()].some(b => sees(b.matrixWorld)))
+    const was = new Map<string, number[]>(), all: Record<string, number> = { cover: 0, mag: 0, bolt: 0 }, seen = { ...all }, v = V(), eye = new THREE.Matrix4(); let low = 0
+    const inside = (at: THREE.Vector3) => { at.applyMatrix4(eye); return at.z < -0.02 && at.y / -at.z > low }
+    // Both arms as they are drawn, every point of them: a fingertip lies outside of its joint.
+    const skin = (p: Awaited<ReturnType<typeof play>>) => { let there = false; p.look.reach.root.traverse(o => { const m = o as THREE.SkinnedMesh; for (let i = 0; m.isSkinnedMesh && !there && i < m.geometry.getAttribute('position').count; i++) there = inside(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)) }); return there }
+    return { all, seen, skin, look(p: Awaited<ReturnType<typeof play>>) {
+      p.ctx.scene.updateMatrixWorld(true); eye.copy(p.ctx.camera.matrixWorld).invert(); low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let hand: boolean | undefined
       for (const name in all) {
-        const o = p.model.parts.get(name)!.node, now = [...o.position.toArray().map(x => x * 1000), ...[o.rotation.x, o.rotation.y, o.rotation.z].map(THREE.MathUtils.radToDeg)], by = Math.max(...now.map((x, i) => Math.abs(x - (was.get(name) ?? now)[i]!))); was.set(name, now); all[name]! += by; if (by === 0) continue
-        let there = hand; o.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); for (let i = 0; at && !there && i < at.count; i++) there = sees(o.matrixWorld, at, i) }); if (there) seen[name]! += by
+        const o = p.model.parts.get(name)!.node, now = [...o.position.toArray().map(x => x * 1000), ...[o.rotation.x, o.rotation.y, o.rotation.z].map(THREE.MathUtils.radToDeg)], by = Math.max(...now.map((x, i) => Math.abs(x - (was.get(name) ?? now)[i]!))); was.set(name, now); all[name]! += by; if (by < 1e-6) continue
+        let there = hand ??= skin(p); o.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); for (let i = 0; at && !there && i < at.count; i++) there = inside(v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld)) }); if (there) seen[name]! += by
       }
     } }
   }
@@ -134,7 +136,7 @@ describe('the arms on the guns', () => {
     for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
   })
   it('lmg: and the same while a jam is racked', async () => {
-    const { all, seen, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; for (let i = 0; i < 30; i++) p.step(); look(p); p.keys.tap('fire')
+    const { all, seen, skin, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; for (let i = 0; i < 30; i++) p.step(); look(p); expect(skin(p), 'at the hip the arms are in sight').toBe(true); p.keys.tap('fire')
     for (let i = 0; i < 90; i++) { p.step(); look(p) }
     if (process.env.TELL) console.log('told jam', JSON.stringify({ all, seen }))
     expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
