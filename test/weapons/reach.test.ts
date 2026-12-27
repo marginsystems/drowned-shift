@@ -114,14 +114,30 @@ describe('the arms on the guns', () => {
     })
     expect(high).toBeGreaterThan(-9); expect(high).toBeLessThan(0)
   })
-  it.each([[true, false], [false, false], [true, true]])('lmg, empty %s, fewer flashes %s: no hand opens its lid, so it stays shut for as long as it can be seen', async (empty, calm) => {
-    let was: number | undefined, seen = 0, all = 0; const v = V()
-    await reload('lmg', empty, 0, p => {
-      p.ctx.settings.fewerFlashes = calm; const lid = p.model.parts.get('cover')!.node, x = lid.rotation.x, by = Math.abs(x - (was ?? x)); was = x; all += by; if (by < 0.002) return
-      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let top = -9
-      lid.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); if (at) for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(eye); if (v.z < -0.02) top = Math.max(top, v.y / -v.z) } }); if (top > low) seen += by
-    })
-    expect(all, 'it opens and shuts').toBeGreaterThan(2); expect(seen, 'in sight').toBe(0)
+  /** How far each part of the Foghorn moves, in mm and degrees: in all, and while a point of it or a joint of a hand is above the lower edge of the picture. */
+  function told() {
+    const was = new Map<string, number[]>(), all: Record<string, number> = { cover: 0, mag: 0, bolt: 0 }, seen = { ...all }, v = V()
+    return { all, seen, look(p: Awaited<ReturnType<typeof play>>) {
+      p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2))
+      const sees = (m: THREE.Matrix4, at?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i = 0) => { if (at) v.fromBufferAttribute(at, i); else v.set(0, 0, 0); v.applyMatrix4(m).applyMatrix4(eye); return v.z < -0.02 && v.y / -v.z > low }
+      const hand = [p.look.reach.arms.left, p.look.reach.arms.right].some(arm => [...arm.bones.values()].some(b => sees(b.matrixWorld)))
+      for (const name in all) {
+        const o = p.model.parts.get(name)!.node, now = [...o.position.toArray().map(x => x * 1000), ...[o.rotation.x, o.rotation.y, o.rotation.z].map(THREE.MathUtils.radToDeg)], by = Math.max(...now.map((x, i) => Math.abs(x - (was.get(name) ?? now)[i]!))); was.set(name, now); all[name]! += by; if (by === 0) continue
+        let there = hand; o.traverse(o => { const at = (o as THREE.Mesh).geometry?.getAttribute('position'); for (let i = 0; at && !there && i < at.count; i++) there = sees(o.matrixWorld, at, i) }); if (there) seen[name]! += by
+      }
+    } }
+  }
+  it.each([[true, 0, false], [false, 0, false], [true, 1, false], [true, 0, true]])('lmg, empty %s, level %i, fewer flashes %s: lid, box and bolt move only while neither they nor a hand can be seen, for no hand holds them', async (empty, level, calm) => {
+    const { all, seen, look } = told(); await reload('lmg', empty, level, p => { p.ctx.settings.fewerFlashes = calm; look(p) })
+    if (process.env.TELL) console.log('told', empty, level, calm, JSON.stringify({ all, seen }))
+    expect(all.cover, 'the lid opens and shuts').toBeGreaterThan(100); expect(all.mag, 'the box goes and comes').toBeGreaterThan(300); if (empty) expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(100)
+    for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
+  })
+  it('lmg: and the same while a jam is racked', async () => {
+    const { all, seen, look } = told(), p = await play('lmg', 5), slot = p.slot as Slot; slot.jam = 'felt'; for (let i = 0; i < 30; i++) p.step(); look(p); p.keys.tap('fire')
+    for (let i = 0; i < 90; i++) { p.step(); look(p) }
+    if (process.env.TELL) console.log('told jam', JSON.stringify({ all, seen }))
+    expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
   })
   it.each(WAYS)('%s, empty %s, level %i: what a hand has goes with it, and nothing jumps', async (id, empty, level) => {
     const held = new Map<string, THREE.Vector3>(), was: Record<string, THREE.Vector3> = {}; let most = 0
