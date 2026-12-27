@@ -78,6 +78,9 @@ const G = {
 const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
 /** How much larger the case of a rifle is than that of a pistol. */
 const LONG: Record<string, number> = { carbine: 1.5, lever: 1.6, lmg: 1.6 }
+/** How large the flame is next to that of the other guns, in normal play. The Netmender shoots 14 times a second, and next to the boiler its flame, not
+ *  its light on the walls, brings it to the limit for flashes: 25 % at full size, 21 % at this one. */
+const FLAME: Record<string, number> = { smg: 0.85 }
 /** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
 /** What glows for a moment gets smaller once it is closer to the eye than this many metres, so it never takes more of the view than from there. Else
@@ -234,7 +237,7 @@ export function createFx(ctx: Ctx): CoreFx {
       a.copy(e.muzzle)
       if (!quiet) {
         const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
-        const small = apart(CLOSE.arm) ** 2; particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
+        const small = apart(CLOSE.arm) ** 2 * (calm ? 1 : FLAME[e.weapon] ?? 1); particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
         burst(1, scaled(g.glow, small), a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         // With the eye behind the sights it may not cover what is aimed at.
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25); if (often) { cordite.a = G.cordite.a * (1 - 0.6 * ctx.weapons.aiming); burst(2, cordite, a, e.dir, 1.8, 0.3, 0.1) }
