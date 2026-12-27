@@ -137,6 +137,31 @@ describe('what answers an event', () => {
     expect(sparks(6)).toBe(9); expect(sparks(1.25)).toBe(9); expect(sparks(0.42)).toBeLessThan(5); expect(sparks(0.42)).toBeGreaterThan(2)
     r.settings.fewerFlashes = true; expect(hit(0.42)).toBe(0); expect(hit(6)).toBe(0)
   })
+  it('lights a wall right in front of a fast gun less, and has a smaller flame there, but not for a slow gun', async () => {
+    const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
+    // far: from the muzzle to the wall. The muzzle is 60 cm in front of the eye.
+    const fire = (weapon: WeaponId, far: number) => {
+      const wall = far + 0.6; r.world.ray = () => ({ point: at(0, 1.65, -wall), normal: at(0, 0, 1), distance: wall, surface: 'brick' }); r.fx.reset(); let flame = 0
+      for (let n = 0; n < 12; n++) { r.fx.reset(); r.bus.emit('weapon:fire', { weapon, ...shot, muzzle: at(0, 1.65, -0.6) }); for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (d[o + 7]! > 0 && d[o + 20]! && !d[o + 18] && d[o + 8]! > 1) flame = Math.max(flame, d[o + 13]!) } }
+      r.fx.frame(STEP, 1); return { flame, light: Math.max(...r.lamps.map(l => l.intensity)) }
+    }
+    for (const fast of ['smg', 'lmg'] as const) {
+      const free = fire(fast, 6), near = fire(fast, 0.9), touching = fire(fast, 0.3), inside = fire(fast, -0.2)
+      expect(free.light).toBeCloseTo(SHOT.first); expect(fire(fast, CLOSE.wall + 0.01)).toEqual(free)
+      expect(near.light / free.light).toBeCloseTo((0.9 / CLOSE.wall) ** 2); expect(near.flame / free.flame).toBeCloseTo(0.9 / CLOSE.wall)
+      expect(touching.light / free.light).toBeCloseTo(0.25); expect(touching.flame / free.flame).toBeCloseTo(0.5); expect(inside).toEqual(touching)
+    }
+    expect(fire('pump', 0.9)).toEqual(fire('pump', 6)); r.settings.fewerFlashes = true; expect(fire('smg', 0.9)).toEqual(fire('smg', 6))
+  })
+  it('holds back the bits and the sparks of a wall close to the eye, and leaves them as they are further away', async () => {
+    const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
+    // Of twenty hits: how many bits (they whirl) and sparks (they are drawn long) there are, how large a bit is, and how fast the fastest one comes at the eye.
+    const hits = (z: number, surface: Surface) => { let bits = 0, sparks = 0, size = 0, fast = 0; for (let j = 0; j < 20; j++) { r.fx.reset(); r.bus.emit('weapon:impact', { point: at(0, 1.65, -z), normal: at(0, 0, 1), surface, weapon: 'smg' }); for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (!(d[o + 7]! > 0)) continue; if (d[o + 17]! > 10) { bits++; size = Math.max(size, d[o + 12]!); fast = Math.max(fast, d[o + 6]!) } else if (d[o + 18]) sparks++ } } return { bits, sparks, size, fast } }
+    for (const surface of ['brick', 'concrete'] as Surface[]) {
+      const far = hits(6, surface), edge = hits(CLOSE.dust + 0.03, surface), near = hits(0.9, surface); expect(far.bits).toBe(180); expect(edge.bits).toBe(180); expect(far.sparks).toBe(40); expect(edge.size).toBeCloseTo(far.size)
+      expect(near.bits).toBeLessThan(80); expect(near.bits).toBeGreaterThan(20); expect(near.size / far.size).toBeCloseTo(0.9 / CLOSE.dust, 1); expect(near.fast).toBeLessThan(far.fast * 0.45); expect(hits(0.4, surface).sparks).toBeLessThan(30)
+    }
+  })
   it('never fills the view with the dust of a wall, however close it is', async () => {
     const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
     // Dust neither glows nor whirls. As parts of the distance to the wall: how large a puff gets, and how far it comes towards the eye.

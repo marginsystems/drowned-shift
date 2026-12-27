@@ -90,8 +90,9 @@ const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever
 /** What glows for a moment gets smaller once it is closer to the eye than this many metres, so it never takes more of the view than from there. Else
  *  a fast gun fired at metal right in front of one fills the view with light eight times a second. `hit`: where a bullet hits metal. `sparks`: from
  *  there on fewer of them fly off it. `arm`: the flash at the muzzle, which a wall pushes back towards the eye together with the gun. The gun fills
- *  more of the view then and jumps with every shot, so the flash gets smaller still, with the square. Held as usual, a muzzle is at `arm` or further. */
-export const CLOSE = { hit: 3, sparks: 1.2, arm: 0.52, dust: 3 }
+ *  more of the view then and jumps with every shot, so the flash gets smaller still, with the square. Held as usual, a muzzle is at `arm` or further.
+ *  `wall`: how far the muzzle of a fast gun is from what it is fired at. */
+export const CLOSE = { hit: 3, sparks: 1.2, arm: 0.52, dust: 3, wall: 1.2 }
 const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air: sea, cold, inside
 
 /** The light of a shot on the room. It falls off slower than real light, or a body at arm's length is burnt to white while the wall
@@ -188,6 +189,9 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     hung = hung * Math.exp((dusted - ctx.now) * 1.6) + k; dusted = ctx.now; burstCloud.a = G.cloud.a / Math.max(1, hung); dust(burstCloud, 3, 1.2, 0.5)
     for (let i = many(2 * k); i--;) { const v = rnd(0.8, 2.4); debris.add(bit, a.x, a.y, a.z, n.x * v + spread(0.7), n.y * v + rnd(0.1, 1.5), n.z * v + spread(0.7), spread(22), size * rnd(0.6, 1.4), rnd(12, 20), dice.random) }
   }
+  /** Pale bits of brick and concrete. Close to the eye they would fly through the whole picture, with every shot, 14 times a second from the Netmender.
+   *  So they are held back there like the dust: smaller, slower and fewer. */
+  function chips(n: THREE.Vector3, k: number, big: number) { const near = apart(CLOSE.dust); burst(9 * k * near, scaled(G.chip, near), a, n, 3.4 * big * near, 1.4 * near, 0.9 * near) }
   /** The way a bullet leaves a wall: half back to where it came from, half away from it. */
   function impact(at: THREE.Vector3, n: THREE.Vector3, surface: Surface, weapon: WeaponId) {
     if (weapon === 'flare') return // goes up a moment later, and that covers it
@@ -202,8 +206,8 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       case 'ice': burst(6, G.shard, a, n, 2.6 * big, 1.2, 0.7); burst(3, G.frost, a, n, 1, 0.3); mark(MARK.frost, 0.13); break
       case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.12); break
       case 'flesh': if (ctx.settings.gore) { burst(2, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5) } burst(ctx.settings.gore ? 3 : 7, G.brine, a, n, 1.8, 0.8, 0.5); break
-      case 'brick': burst(9 * k, G.chip, a, n, 3.4 * big, 1.4, 0.9); crumble(n, k, 1, 0.94, 0.86, 'stone', 0.012); burst(2, G.spark, a, n, 4, 2); mark(MARK.brick, 0.15, 1.05, 0.98, 0.9); break
-      default: burst(9 * k, G.chip, a, n, 3.4 * big, 1.4, 0.9); crumble(n, k, 0.95, 0.98, 1, 'stone', 0.012); burst(2, G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.13)
+      case 'brick': chips(n, k, big); crumble(n, k, 1, 0.94, 0.86, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4, 2); mark(MARK.brick, 0.15, 1.05, 0.98, 0.9); break
+      default: chips(n, k, big); crumble(n, k, 0.95, 0.98, 1, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.13)
     }
   }
   /** An empty case, out of the port and to the right. */
@@ -240,10 +244,13 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     on('weapon:fire', e => {
       const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
       const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often, calm = ctx.settings.fewerFlashes
-      a.copy(e.muzzle)
+      const hit = quiet ? null : ctx.world.ray(e.origin, e.dir, 80), far = hit ? hit.distance : 80
+      // Right in front of a dark wall the light of a fast gun lights all one sees, and the flame flickers on top of it. So both are weaker there, down to half the flame and a quarter of the light.
+      // It counts from the muzzle, which can be in the wall: a ray of its own from there would miss it.
+      a.copy(e.muzzle); const free = far - b.subVectors(a, e.origin).dot(e.dir), tight = often && !calm ? Math.min(1, Math.max(0.5, free / CLOSE.wall)) : 1
       if (!quiet) {
         const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
-        const small = apart(CLOSE.arm) ** 2 * (calm ? 1 : FLAME[e.weapon] ?? 1); particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
+        const small = apart(CLOSE.arm) ** 2 * (calm ? 1 : (FLAME[e.weapon] ?? 1) * tight); particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
         burst(1, scaled(g.glow, small), a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
         // With the eye behind the sights it may not cover what is aimed at.
         burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25); if (often) { cordite.a = G.cordite.a * (1 - 0.6 * ctx.weapons.aiming); burst(2, cordite, a, e.dir, 1.8, 0.3, 0.1) }
@@ -253,20 +260,17 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
           burning = often && (first || on || may)
           l.decay = first ? SHOT.decay : burning ? SHOT.near : SHOT.flat; l.color.copy(first || burning ? MUZZLE.slow : MUZZLE.quick)
           // In a burst it stands behind the muzzle and above it, or a wall ahead gets a burnt patch and the gun its light from in front only.
-          flare(0, c.copy(a).addScaledVector(e.dir, first ? 0.12 : -0.12).addScaledVector(up, first ? 0 : 0.1), first ? often ? SHOT.first : SHOT.slow : burning ? 0 : SHOT.quick, 0.045, burning ? SHOT.burst : 0, long)
+          flare(0, c.copy(a).addScaledVector(e.dir, first ? 0.12 : -0.12).addScaledVector(up, first ? 0 : 0.1), first ? often ? SHOT.first * tight ** 2 : SHOT.slow : burning ? 0 : SHOT.quick, 0.045, burning ? SHOT.burst * tight ** 2 : 0, long)
         }
         fired = ctx.now
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
-      if (!quiet && e.weapon !== 'pump') {
-        const hit = ctx.world.ray(e.origin, e.dir, 80), far = hit ? hit.distance : 80
-        if (far > 5) {
-          b.copy(e.origin).addScaledVector(e.dir, far).sub(a)
-          const long = b.length(), fast = 190
-          b.multiplyScalar(fast / long)
-          tracer.life = Math.min(G.tracer.life, long / fast)
-          particles.add(a.x, a.y, a.z, b.x, b.y, b.z, tracer, 0)
-        }
+      if (!quiet && e.weapon !== 'pump' && far > 5) {
+        b.copy(e.origin).addScaledVector(e.dir, far).sub(a)
+        const long = b.length(), fast = 190
+        b.multiplyScalar(fast / long)
+        tracer.life = Math.min(G.tracer.life, long / fast)
+        particles.add(a.x, a.y, a.z, b.x, b.y, b.z, tracer, 0)
       }
       if (e.eject) eject(e.weapon, e.eject)
     })
