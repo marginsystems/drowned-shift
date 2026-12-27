@@ -181,8 +181,9 @@ describe('in the hand', () => {
     const inHand = (scene: THREE.Object3D, id: string) => { const gun = scene.getObjectByName('gun in hand')!.children[0]!.getObjectByName(id)!; expect(gun.visible, id).toBe(true); return gun }
     /** Where gun, its parts and the view are, step by step, with somebody at the trigger or not. */
     const poses = async (id: string, aimed: boolean, level: number, fewer: boolean, fires: boolean, wall = -30) => {
-      const { ctx, keys, more } = await range60(id, aimed, wall, 0, fewer), gun = inHand(ctx.scene, id), parts: THREE.Object3D[] = [], arm = ctx.scene.getObjectByName('gun in hand')!.children[0]!, seen: number[][] = [], c = ctx.camera; let shots = 0
-      gun.traverse(o => { parts.push(o) }); ctx.bus.on('weapon:fire', () => { shots++ }); ctx.weapons.slots[ctx.weapons.active]!.level = level; for (let i = 0; i < 30; i++) more()
+      const { ctx, keys, more } = await range60(id, aimed, wall, 0, fewer); for (let i = 0; i < level; i++) ctx.weapons.overhaul!(id, 2); for (let i = 0; i < 240; i++) more() // by then the hand has turned the new ring to the light
+      const gun = inHand(ctx.scene, id), parts: THREE.Object3D[] = [], arm = ctx.scene.getObjectByName('gun in hand')!.children[0]!, seen: number[][] = [], c = ctx.camera; let shots = 0
+      gun.traverse(o => { parts.push(o) }); ctx.bus.on('weapon:fire', () => { shots++ })
       for (let i = 0; i < 100; i++) {
         ctx.weapons.slots[ctx.weapons.active]!.mag = 5; if (fires) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire') } more()
         const at = [c.fov]; for (const o of [arm, c, ...parts]) at.push(o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z); seen.push(at)
