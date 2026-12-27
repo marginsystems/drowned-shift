@@ -32,7 +32,9 @@ for (const n of gun.nodes) {
     { bufferView: stream(new Uint8Array(uv.buffer), points, 4, 'ATTRIBUTES', '', 34962), componentType: 5123, normalized: true, count: points, type: 'VEC2' },
     { bufferView: points < 65536 ? stream(new Uint8Array(Uint16Array.from(index).buffer), index.length, 2, 'TRIANGLES', '', 34963) : stream(new Uint8Array(index.buffer), index.length, 4, 'TRIANGLES', '', 34963), componentType: points < 65536 ? 5123 : 5125, count: index.length, type: 'SCALAR' })
   meshes.push({ name: n.name, primitives: [{ attributes: { POSITION: a, NORMAL: a + 1, TEXCOORD_0: a + 2 }, indices: a + 3, material: 0 }] })
-  nodes[0].children.push(nodes.push({ name: n.name, mesh: meshes.length - 1, ...n.home.some(v => v) ? { translation: n.home } : {} }) - 1)
+  // `barrel/shell` hangs on `barrel` and goes along with it.
+  const [name, under] = n.name.split('/').reverse(), holder = under ? nodes.find(o => o.name === under) : nodes[0], from = under && holder.translation || [0, 0, 0], home = n.home.map((v, i) => Math.round((v - from[i]) * 1e6) / 1e6)
+  meshes.at(-1).name = name;(holder.children ??= []).push(nodes.push({ name, mesh: meshes.length - 1, ...home.some(v => v) ? { translation: home } : {} }) - 1)
   console.log(`  ${n.name}: ${index.length / 3} triangles, ${points} points`)
 }
 for (const [name, at] of Object.entries(gun.marks)) nodes[0].children.push(nodes.push({ name, translation: at }) - 1)

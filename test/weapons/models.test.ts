@@ -27,7 +27,7 @@ function read(id: string) {
 }
 const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
 /** These come from the workshop: maps of 2048 and a budget of their own. */
-const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'lmg']
+const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'lmg']
 
 describe('the modelled guns', () => {
   const hands = read('hands')

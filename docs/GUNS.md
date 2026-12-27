@@ -21,7 +21,7 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 | `harpoon` | Gaffer | `round`: the spear, comes in over the muzzle. `bolt`: 0.03 back while loaded | round 0, 0.028, −0.36; bolt 0.028, 0.03, −0.03 | 0.0695, 0 | 0.028, −0.380 | none | y −0.0205, z −0.250, half 0.0225 |
 | `flare` | Distress Call | `barrel`: tips 0.95 down around its hinge, with `shell` as its child. `hammer`: turns −0.6 | barrel 0, −0.002, −0.066; in it shell 0, 0.03, 0.002; hammer 0, 0.034, 0.027 | 0.0595, −0.072 | 0.028, −0.225 | optional | around the right hand |
 
-The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416; Netmender −0.022, −0.0457; Longshoreman −0.022, −0.0480; Gaffer −0.019, −0.0485; Foghorn −0.018, −0.0484.
+The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416; Netmender −0.022, −0.0457; Longshoreman −0.022, −0.0480; Gaffer −0.019, −0.0485; Distress Call −0.020, −0.0424; Foghorn −0.018, −0.0484.
 
 - **`sight`** is where the eye looks along: on the line of the sights, at the rear one. It may move with the model, a little above all that stands in the way. Nothing may stand between it and the front sight, not even the bolt.
 - **What moves shows what was behind it.** Close holes and model what comes into sight: chamber, bolt face, magazine well, feed ramp, the bore with its rifling or, on a shotgun, polished smooth.
