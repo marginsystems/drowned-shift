@@ -38,6 +38,8 @@ const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: P
 
 const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -16.5, -19], pump: [-14, -11, -10], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
 export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
+/** A case on each floor. In a fight it is small change, so it stays low; a sheet of metal carries it further. */
+const CASE: Record<dead.Floor, number> = { stone: -33, wood: -34, grate: -31, water: -34 }
 export const GAITS = ['walk', 'run', 'sprint', 'crawl'] as const
 export const STAGES = ['start', 'out', 'in', 'rack', 'done'] as const
 
@@ -88,7 +90,9 @@ for (const id of ['carbine', 'smg', 'lmg', 'harpoon']) cue(`knock.${id}`, 'gun',
 for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', -21, (d, i) => guns.thrown(d, id, i), { n: 3, max: 2, bend: .03, room: .18 })
 cue('spin', 'gun', -29, d => guns.spin(d), { n: 3, max: 1, bend: .05, room: .08 })
 for (const f of dead.FLOORS) cue(`magazine.${f}`, 'world', -27, d => guns.magazine(d, f), { n: 3, max: 2, kin: 'magazine', bend: .08, vary: 1, near: 2, room: .3 })
-cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
+cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); 
+for (const f of dead.FLOORS) { cue(`case.${f}`, 'world', CASE[f], d => guns.spent(d, f, false), { n: f === 'stone' ? 5 : 3, max: 4, kin: 'case', bend: .1, vary: 1.2, near: 1.5, room: .3 }); cue(`hull.${f}`, 'world', CASE[f] + 1, d => guns.spent(d, f, true), { n: 3, max: 3, kin: 'case', bend: .08, vary: 1, near: 1.5, room: .3 }) }
+for (const id of guns.JAMS) for (const [what, level] of [['stops', -18], ['back', -21], ['home', -20]] as const) cue(`jam.${what}.${id}`, 'gun', level, (d, i) => guns.jam(d, id, what, i), { n: 2, max: 2, bend: .03, vary: 1, room: .2 })
 
 cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })
 // The hands at a plank, and what each heave does to it, see planks.ts.
