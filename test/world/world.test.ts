@@ -558,6 +558,12 @@ describe('what is drawn', () => {
     expect(missed.length, missed.slice(0, 5).join(' | ')).toBe(0)
     expect(left / all).toBeLessThan(0.4)
   })
+  it('knows how far away the nearest opening is through which one sees a room', () => {
+    const eye = new THREE.PerspectiveCamera(78, 1.6, 0.05, 200), sight = createSight(), dock = DOORS.find(d => d.id === 'dock-shutter')!, [x, , z] = dock.at
+    const look = (away: number) => { eye.position.set(x - away, 1.65, z); eye.lookAt(x, 1.65, z); eye.updateMatrixWorld(true); sight.look(eye, () => true); return sight.near }
+    expect(look(12).get('packing')).toBe(0); expect(look(12).get('slipway')).toBeGreaterThan(11); expect(look(12).get('slipway')).toBeLessThan(12)
+    expect(look(3).get('slipway')).toBeLessThan(3); expect(look(3).get('slipway')).toBeGreaterThan(2)
+  })
   it('leaves nothing out that a side of a coloured lamp sees within its reach', () => {
     const eye = new THREE.PerspectiveCamera(90, 1, 0.22, 60), sight = createSight(), range: [number, number] = [0, 0], m = new THREE.Matrix4(), p = new THREE.Vector4(), v = new THREE.Vector3()
     const lists = info.meshes.filter(q => !/door|glass/.test(q.name)).flatMap(q => ([0, 2] as const).map(axis => { const at = positions(q), list = indices(q).slice(); return { room: q.name, at, list, slices: slice(at, list, axis) } }))

@@ -25,6 +25,8 @@ import { createWet } from './wet.ts'
 /** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; c: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
+/** rooms-thin.bin, by tools/world/thin.mjs: for each room the lists of triangles that are left of it, where each begins and how many it has. */
+interface Thin { meshes: { name: string; props: boolean; levels: [number, number][] }[] }
 interface Info { size: number; reach: { moon: number; lamps: number; live: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
 
 export interface Look {
@@ -40,7 +42,11 @@ export interface Look {
 
 const SURFACES = 19, PROP_LAYERS = 20
 /** The whole picture. */
-const WHOLE: Part = [-1, -1, 1, 1]
+const ALL: Part = [-1, -1, 1, 1]
+/** The kinds in which there is each room, as LEVELS in tools/world/thin.mjs has them: whole, with surfaces that moved by a centimetre at most, and by four. */
+const WHOLE = 0, AFAR = 1, WET = 2
+/** How far away the opening is, in metres, from which on what lies behind it is thinned: a centimetre is less than a point of the picture there. */
+const FAR = 8
 
 /** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
@@ -65,11 +71,12 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const next = line(), plain = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter }, photo = (t: THREE.Texture) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8 }
   const one = (name: string, like: (t: THREE.Texture) => void) => { const path = `world/${name}`; return assets.binary(path).then(() => next(() => picture(assets, renderer, path, like))) }
   const set = (name: string, count: number, size: number, fine: number) => Promise.all(['color', 'slope', 'arm'].map(k => assets.binary(`world/${name}-${k}.webp`))).then(() => next(() => layers(assets, renderer, name, count, size, fine)))
-  const [file, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
-    assets.binary('world/cannery.bin'), one('light-moon.webp', plain), one('light-lamps.webp', plain), one('light-live.webp', plain),
+  const [file, less, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
+    assets.binary('world/cannery.bin'), assets.binary('world/rooms-thin.bin'), one('light-moon.webp', plain), one('light-lamps.webp', plain), one('light-live.webp', plain),
     set('surfaces', SURFACES, high ? 1024 : 512, 512), set('props', PROP_LAYERS, high ? 512 : 256, 256), one('sky.jpg', t => { photo(t); t.wrapS = THREE.RepeatWrapping }), one('signs.webp', photo), assets.binary('world/rooms-soft.webp').then(() => next(() => createRooms(assets, shared))),
   ])
   const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
+  const brief = new DataView(less).getUint32(0, true), thin = (JSON.parse(new TextDecoder().decode(new Uint8Array(less, 4, brief))) as Thin).meshes
 
   // ---- light for whatever moves
   const P = info.probes
@@ -96,8 +103,9 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3; opening: Space }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
   const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
-  /** Every room twice, with the same corners, its triangles once in order along x and once along z. Each picture takes what is shorter. */
-  const pieces: { room: string; mesh: THREE.Mesh; ways: { g: THREE.BufferGeometry; slices: Slice[] }[] }[] = []
+  /** Every room as six lists of triangles one after another, over the same corners: whole, thinned for where it is far away and thinned for the puddles, each once
+   *  in order along x and once along z. Every picture takes the shorter piece of the kind that it needs. All of it is one buffer, so a change of kind costs nothing. */
+  const pieces: { room: string; mesh: THREE.Mesh; whole: number; kinds: Slice[][][] }[] = []
   for (const m of info.meshes) {
     const at = <T>(Kind: { new (b: ArrayBuffer, o: number, n: number): T }, o: number, n: number) => new Kind(file, base + o, n)
     const g = new THREE.BufferGeometry(), n = m.vertices, normal = at(Int8Array, m.n, n * 4), sway = new Int8Array(n)
@@ -132,10 +140,13 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = !!door
     if (kind === 'glass') mesh.renderOrder = 2.55 // after the mist, which hangs outside
     if (kind === 'outside' || kind === 'above' || zone && !door) {
-      const other = new THREE.BufferGeometry(), turned = list.slice(), p = g.getAttribute('position').array
-      for (const k in g.attributes) other.setAttribute(k, g.attributes[k]!)
-      other.setIndex(new THREE.BufferAttribute(turned, 1)); other.boundingBox = g.boundingBox; other.boundingSphere = g.boundingSphere
-      pieces.push({ room: m.name, mesh, ways: [{ g, slices: slice(p, list, 0) }, { g: other, slices: slice(p, turned, 2) }] })
+      const lists = [list, ...thin.find(q => q.name === m.name && q.props === m.props)!.levels.map(([o, n]) => new Uint32Array(less, 4 + brief + o * 4, n * 3))], p = g.getAttribute('position').array
+      const length = lists.reduce((n, l) => n + l.length * 2, 0), every = m.short ? new Uint16Array(length) : new Uint32Array(length); let from = 0
+      const kinds = lists.map(l => ([0, 2] as const).map(axis => {
+        const part = every.subarray(from, from + l.length); part.set(l); const slices = slice(p, part, axis); for (const s of slices) s.start += from
+        from += l.length; return slices
+      }))
+      g.setIndex(new THREE.BufferAttribute(every, 1)); g.setDrawRange(0, list.length); pieces.push({ room: m.name, mesh, whole: list.length, kinds })
     }
     let into = zones.get(m.name); if (!into) { into = new THREE.Group(); into.name = m.name; zones.set(m.name, into); building.add(into) }
     into.add(mesh)
@@ -164,19 +175,19 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   settle()
   const range: [number, number] = [0, 0], sight = createSight()
   /** Takes the order in which less of a room is left for this part of the picture, and no more of it than that. */
-  const fit = (p: typeof pieces[number], part: Part) => { let least = Infinity; for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } } }
+  const fit = (p: typeof pieces[number], part: Part, kind: number) => { let least = Infinity; for (const slices of p.kinds[kind]!) { sight.range(slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry.setDrawRange(range[0], n) } } }
   /** Whether one can look through a door: at the net always, and at the others from the moment they are paid for. Stations begins to open
    *  them then, and says so with setDoor only when somebody fits through. From behind, a shut door stands at the far end of its opening,
    *  and the threshold before it belongs to the other room. */
   const through = (id: string, from: string) => { const d = doors.get(id)!; return id === 'net-gate' || d.now > 0.001 || from !== d.zone || !!ctx.rules?.openDoors.has(id) }
   /** What stands around a coloured lamp: as far as this side of it sees, and no further than its light goes. The leaf of a door only while it is shut. */
   const around = (side: THREE.PerspectiveCamera) => {
-    const was = building.children.map(o => [o, o.visible] as const), cut = pieces.map(p => [p.mesh, p.mesh.geometry, { ...p.mesh.geometry.drawRange }] as const), panes: THREE.Object3D[] = []
+    const was = building.children.map(o => [o, o.visible] as const), cut = pieces.map(p => ({ ...p.mesh.geometry.drawRange })), panes: THREE.Object3D[] = []
     building.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m?.transparent && o.visible) { o.visible = false; panes.push(o) } })
     sight.look(side, through, false, side.far)
     for (const [k, z] of zones) { const d = k.startsWith('door:') ? doors.get(k.slice(5)) : null; z.visible = d ? d.now === 0 : sight.parts.has(k) }
-    for (const p of pieces) { const part = sight.parts.get(p.room); if (part) fit(p, part) }
-    return { what: building, done() { for (const [o, v] of was) o.visible = v; for (const [mesh, geo, r] of cut) { mesh.geometry = geo; geo.setDrawRange(r.start, r.count) } for (const o of panes) o.visible = true } }
+    for (const p of pieces) { const part = sight.parts.get(p.room); if (part) fit(p, part, WHOLE) }
+    return { what: building, done() { for (const [o, v] of was) o.visible = v; pieces.forEach((p, i) => p.mesh.geometry.setDrawRange(cut[i]!.start, cut[i]!.count)); for (const o of panes) o.visible = true } }
   }
   glowing.draw(renderer, Infinity, around)
   let returns = 0
@@ -209,10 +220,10 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     sight.look(camera, through, camera !== ctx.camera)
     for (const [k, g] of rooms) g.visible = every || sight.parts.has(k)
     for (const p of pieces) {
-      if (every) { const way = p.ways[camera === ctx.camera ? 0 : p.ways.length - 1]!; p.mesh.geometry = way.g; way.g.setDrawRange(0, Infinity); continue } // one order for the puddles and the other for the eye, so both are sent
-      const part = sight.parts.get(p.room); if (part) fit(p, part)
+      if (every) { p.mesh.geometry.setDrawRange(0, p.whole); continue }
+      const part = sight.parts.get(p.room); if (part) fit(p, part, camera !== ctx.camera ? WET : sight.near.get(p.room)! > FAR ? AFAR : WHOLE)
     }
-    const open = every ? WHOLE : sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
+    const open = every ? ALL : sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
     if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(every || sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
@@ -221,7 +232,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
 
   return {
     building, lamps, mirror, glows: { list: colours.list, glsl: GLOW, count: GLOWS, uniforms: { gAt: shared.gAt!, gLight: shared.gLight!, gWay: shared.gWay!, gFrom: shared.gFrom!, gFar: shared.gFar! } },
-    open() { sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity); return [building, sea.group] },
+    open() { sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, p.whole); return [building, sea.group] },
     step(dt, level) {
       tide = level; age.step(dt); lamps.step(dt, level)
       life.step(dt, level); wet.step()

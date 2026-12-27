@@ -66,7 +66,9 @@ export function covers(m: ArrayLike<number>, b: Box, within: Part, part: Part): 
 
 const ALL: Part = [-1, -1, 1, 1]
 /** What of the picture each room can be in. A room that is not in here is not in the picture. */
-export interface Sight { parts: Map<string, Part>; 
+export interface Sight { parts: Map<string, Part>
+  /** How far away the nearest opening is through which one sees each of them, and 0 for the room one is in. */
+  near: Map<string, number>
   /** `puddle`: the camera is the one of the mirror in the floor. `most`: how many metres it sees, all round. */
   look(camera: THREE.Camera, through: (door: string, from: string) => boolean, puddle?: boolean, most?: number): void
   /** The piece of the list, first and past the last corner, that holds every slice in this part of the picture. */
@@ -76,17 +78,19 @@ export function createSight(): Sight {
   const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside', 'above'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
   const spare: Part = [0, 0, 0, 0], eye = [0, 0, 0], here = new THREE.Vector3(); let far = Infinity
   let openings = OPENINGS
-  const add = (room: string, p: Part) => {
+  const near = new Map<string, number>()
+  const add = (room: string, p: Part, away = 0) => {
+    near.set(room, parts.has(room) ? Math.min(near.get(room)!, away) : away)
     const old = parts.get(room), k = kept.get(room)!
     if (old) { k[0] = Math.min(k[0], p[0]); k[1] = Math.min(k[1], p[1]); k[2] = Math.max(k[2], p[2]); k[3] = Math.max(k[3], p[3]) } else { k[0] = p[0]; k[1] = p[1]; k[2] = p[2]; k[3] = p[3]; parts.set(room, k) }
   }
   function go(room: string, within: Part, through: (door: string, from: string) => boolean): void {
     const depth = way.push(room) - 1, part = steps[depth]!
-    for (const o of openings) if (o.from === room && !way.includes(o.to) && (!o.face || (eye[o.face[0]]! - o.face[1]) * o.face[2] > 0) && (!o.door || through(o.door, room)) && covers(m.elements, o.box, within, part)) { add(o.to, part); if (o.to !== 'outside') go(o.to, part, through) }
+    for (const o of openings) if (o.from === room && !way.includes(o.to) && (!o.face || (eye[o.face[0]]! - o.face[1]) * o.face[2] > 0) && (!o.door || through(o.door, room)) && covers(m.elements, o.box, within, part)) { add(o.to, part, distance(o.box, here)); if (o.to !== 'outside') go(o.to, part, through) }
     way.pop()
   }
   return {
-    parts,
+    parts, near,
     look(camera, through, puddle, most = Infinity) {
       openings = puddle ? DEEP : OPENINGS; far = most; here.setFromMatrixPosition(camera.matrixWorld)
       const e = camera.matrixWorld.elements, x = eye[0] = e[12]!, z = eye[2] = e[14]!, inside = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
