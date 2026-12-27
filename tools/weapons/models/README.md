@@ -2,7 +2,7 @@
 
 From a downloaded model to `public/weapons/<gun>.glb`, without Blender. It runs in about a minute. `gullscare.py` is the pattern: copy it and change it.
 
-A model that is too coarse for a gun this close to the eye is built anew: `metal.py` has solids with real, rounded edges, turned parts, screws and springs, cut and joined in Blender's kernel (`pip install bpy`, no window). `breakwater.py` and `foghorn.py` are the patterns. Only the proportions, and a piece here and there, come from the model then, and its row in ASSETS.md says so.
+A model that is too coarse for a gun this close to the eye is built anew: `metal.py` has solids with real, rounded edges, turned parts, screws and springs, cut and joined in Blender's kernel (`pip install bpy`, no window). `foghorn.py` is the pattern. Only the proportions, and a piece here and there, come from the model then, and its row in ASSETS.md says so.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli
