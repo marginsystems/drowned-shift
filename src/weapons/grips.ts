@@ -111,14 +111,32 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
       gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
       mag: { pose: 'mag_hold', at: [0, -0.086, 0.024], turn: [-14, 0, 0], on: 'mag', solid: ['mag'] },
       foot: { pose: 'mag_push', at: [0, -0.1, 0.028], turn: [-14, 0, 0], on: 'mag', fit: false },
-      slide: { pose: 'lever', at: [-0.012, 0.03, 0.02], hand: [[0.95, -0.2, -0.2], [-0.2, -1, 0]], on: 'bolt', solid: ['bolt'] },
+      slide: { pose: 'lever', at: [0.0091, 0.0357, 0.0299], hand: [[1.279, 0.409, -0.382], [-0.561, -0.693, 0.452]], on: 'bolt', solid: ['bolt'] },
     },
   },
   pump: {
     right: { gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.026, -0.0465] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
-      shell: { pose: 'shell_push', at: [-0.0251, -0.1087, -0.0704], turn: [1.5, 31.6, 37.4], on: 'shell', fit: false },
+      shell: { pose: 'shell_push', at: [-0.0041, -0.1423, -0.0928], turn: [-2.1, 20.5, 52.1], on: 'shell', fit: false },
+    },
+  },
+  smg: {
+    right: {
+      gun: { pose: 'pistol', at: [0.001, -0.034, 0.01], turn: [-14, -6, 0], trigger: [0, -0.03, -0.0465] },
+      bolt: { pose: 'lever', at: [0.0512, 0.0408, -0.0955], hand: [[0.358, 0.918, -1.087], [-1.533, 1.205, -0.879]], on: 'bolt', solid: ['bolt'] },
+    },
+    left: {
+      // The magazine is the handle of this gun, so the hand is where the reload begins.
+      gun: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], on: 'mag', solid: ['mag', 'body'] },
+      foot: { pose: 'mag_push', at: [0, -0.186, -0.135], on: 'mag', fit: false },
+    },
+  },
+  lever: {
+    right: { gun: { pose: 'stock', at: [0.003, -0.03, 0.012], turn: [-20, 2, 0], on: 'lever', trigger: [0, -0.028, -0.0465] } },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, 0.0025, -0.3], turn: [0, 20, 0] },
+      shell: { pose: 'shell_push', at: [-0.031, -0.1493, -0.0951], turn: [-0.1, 27.3, 46.4], on: 'shell', fit: false },
     },
   },
 }

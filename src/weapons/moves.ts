@@ -156,9 +156,10 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   f.open('left', there); f.open('pinch', n.stage === 'each' ? key(n.part, [0.5, 0], [0.72, 0.5], [1, 0]) : 0)
   return there
 }
-/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. */
+/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. But the lever of a gun in the arms of drills.ts is shut first: rounds go in at the gate on its side, and that is free only then.
+ *  With fewer flashes nothing moves between two shots, and only the last one opens it. */
 export function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
-  const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
+  const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = n.calm && n.stage === 'none' ? 0 : key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
   if (n.stage === 'none' ? n.mag > 0 : !n.empty) return { open: rock, rock }
   return n.stage === 'close' ? { open: key(t, [0.3, 1], [0.95, 0]), rock: key(t, [0, 0], [0.3, 0.7], [0.95, 0]) } : { open: key((n.since - n.cycle) / long, [0, 0], [0.38, 1]), rock: n.stage === 'none' ? rock : 0 }
 }
@@ -251,7 +252,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.15, -0.14, 0.05], push: [0.012, 0, -0.025], into: [0.0204, 0, -0.0425] })
     const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0), k = rock * (1 - beside(n)); if (solo) fling(n, f, 1.15)
-    f.part('lever', 0, 0, 0, 0.95 * open); f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
+    f.part('lever', 0, 0, 0, 0.95 * open); f.part('bolt', 0, 0, n.calm ? 0 : 0.02 * open) /* further back it shows metal that is black from the shadow in the gun */; f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
   lmg(n, f) {
@@ -270,7 +271,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     alone(n, f, 0.8, 0.45, 0.2, 0.75); spent(n, f)
     // The lid of an overhauled one shuts as well as any. It gets another blow with the flat hand all the same: a fist would be right in front of the eye.
     const blows = blow(n, SECOND.lmg); f.hold('left', 'shut', shuts ? Math.max(lid, blows.there) : 0, 0, 0.025 * blows.back, 0.02 * own.x * blows.there)
-    if (n.stage === 'none' && n.since < 0.12) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
+    if (n.stage === 'none' && n.since < 0.12 && !n.calm) f.part('mag', 0, slam(n, 0.1) * 0.003, 0, 0, 0, slam(n, 0.1) * 0.02)
   },
   harpoon(n, f) {
     tip(n, f, { rx: 0.1, ry: 0.78, rz: -0.12, y: 0.045, x: 0.05, z: 0.1 })

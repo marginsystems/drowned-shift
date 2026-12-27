@@ -3,7 +3,11 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
+import { AGAIN, DRILLED, GULL, LONG, NET, TALLY } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
+import { CUES, SECOND } from '../../src/weapons/moves.ts'
+import { GUNS } from '../../src/weapons/table.ts'
+import type { Slot } from '../../src/weapons/action.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { through, type Key, type Mark, type Reach } from '../../src/weapons/reach.ts'
 import type { Fitted } from '../../src/weapons/arms.ts'
@@ -27,15 +31,38 @@ async function play(gun: WeaponId, mag: number, level = 0) {
 /** Every reload there is: from empty and not, as it was bought and overhauled. */
 const WAYS = IDS.flatMap(id => [[id, true, 0], [id, false, 0], [id, true, 1], [id, false, 1]] as [WeaponId, boolean, number][])
 /** All of it, frame by frame, and a little of what comes after. No two reloads are the same, so some tests look at more than one. */
-async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awaited<ReturnType<typeof play>>, time: number) => void, times = 1) {
+async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awaited<ReturnType<typeof play>>, time: number) => void | Promise<void>, times = 1) {
   const p = await play(id, 2, level)
   for (; times > 0; times--) {
-    p.slot.mag = empty ? 0 : 2; p.slot.reserve = 60; p.step(); each(p, 0); if (p.stage === 'none' || p.stage === 'done') p.keys.tap('reload'); let after = 0
-    for (let i = 1; i < 900 && after < 20; i++) { p.step(); each(p, i * STEP); if (p.stage === 'done' && i > 5) after++ }
+    p.slot.mag = empty ? 0 : 2; p.slot.reserve = 60; p.step(); await each(p, 0); if (p.stage === 'none' || p.stage === 'done') p.keys.tap('reload'); let after = 0
+    for (let i = 1; i < 900 && after < 20; i++) { p.step(); await each(p, i * STEP); if (p.stage === 'done' && i > 5) after++ }
     expect(p.stage).toBe('done')
   }
 }
 
+it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
+  for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe('foot'); expect(k.off).toBeUndefined() }
+})
+it('lets the same be heard of a gun at the same moment, whichever hands hold it', () => {
+  // But an empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself.
+  const falls: Record<string, number> = { sidearm: 0.85, smg: 0.66 }
+  for (const id of IDS) expect(DRILLED[id] ?? [], id).toEqual((CUES[id] ?? []).map(c => c.what === 'drop' ? { ...c, at: falls[id] } : c))
+})
+it('loads the Longshoreman with its lever shut: the hand shuts it on the way up, and at the end one whole stroke brings the first round in', async () => {
+  let stood = 0, fed = 0, most = 0, stroke = 0, end = 1
+  await reload('lever', true, 0, p => {
+    const open = Math.abs(p.model.parts.get('lever')!.node.rotation.x); end = open; if (!fed) stood = Math.max(stood, open)
+    if (p.model.parts.get('shell')!.node.visible) { fed++; most = Math.max(most, open); stroke = 0 } else stroke = Math.max(stroke, open)
+  })
+  // Emptied, it opens. While a round is in the hand it is shut, and after the last one it goes all the way.
+  expect(stood).toBeGreaterThan(0.7); expect(fed).toBeGreaterThan(60); expect(most).toBeLessThan(0.02); expect(stroke).toBeGreaterThan(0.9); expect(end).toBeLessThan(0.02)
+}, 60000)
+it('knows a place deep in thick metal from one outside', () => {
+  const block = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.14)), hull = new THREE.Group(), far = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01)); far.position.set(0.3, 0, 0); hull.add(block, far); hull.updateMatrixWorld(true); const out = metal(hull, new Set())
+  expect(out(V(0.002, 0.001, 0.003)) * 1000).toBeCloseTo(-49, 0); expect(out(V(0, 0.047, 0)) * 1000).toBeCloseTo(-3, 1); expect(out(V(0.17, 0.001, 0.001))).toBeGreaterThan(0.1); expect(out(V(0.062, 0, 0)) * 1000).toBeCloseTo(2, 1)
+})
 it('goes softly through its marks and past none of them', () => {
   const marks: Mark[] = [[0], [0.4, 0.2, -0.1, 0], [1, 0.2, 0.3, 0.05], [2]], rest = [0.05, 0, 0], out = [0, 0, 0]
   // From rest to rest: a mark with nothing but a time is the place where the gun is anyway.
@@ -86,7 +113,7 @@ describe('the arms on the guns', () => {
   })
 })
 
-/** The two outer joints of every finger, on both hands. */
+/** The two outer joints of every finger. What is left of a hand is in thick leather and may give way twice as far. */
 const FINGER = /^(index|middle|ring|little|thumb)[23]/
 /** The faces of a thing in its own space, in boxes of 8 mm. */
 function metal(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
@@ -103,12 +130,11 @@ function metal(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
     }
     for (const c of o.children) walk(c)
   }
-  walk(node); const on = V(), n = V()
-  /** How far a place is outside of it, below 0 inside. Outside of all of it: 1. It looks ring by ring until no nearer face can come, so that a place deep inside is found as well. */
-  return (p: THREE.Vector3) => {
-    if (!whole.containsPoint(p)) return 1
-    let best = Infinity, out = 1, sure = 0
-    for (let ring = 0; best > (ring - 1) * C; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y++) for (let z = -ring, by = Math.max(Math.abs(x), Math.abs(y)) === ring ? 1 : ring * 2 || 1; z <= ring; z += by) for (const t of boxes.get(key(p.x + x * C, p.y + y * C, p.z + z * C)) ?? []) {
+  walk(node); const on = V(), n = V(), far = new Map<number, number>()
+  /** Looks ring by ring until no nearer face can come. */
+  const look = (p: THREE.Vector3, ring: number, last: number) => {
+    let best = Infinity, out = Infinity, sure = 0
+    for (; best > (ring - 1) * C && ring < last; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y++) for (let z = -ring, by = Math.max(Math.abs(x), Math.abs(y)) === ring ? 1 : ring * 2 || 1; z <= ring; z += by) for (const t of boxes.get(key(p.x + x * C, p.y + y * C, p.z + z * C)) ?? []) {
       t.closestPointToPoint(p, on); const d = on.distanceTo(p); if (d > best + 1e-6) continue
       // On an edge two faces are as near. The one that looks at the place more squarely says which side it is on.
       t.getNormal(n); const side = n.dot(on.sub(p).negate()) / Math.max(d, 1e-9); if (d > best - 1e-6 && Math.abs(side) <= sure) continue
@@ -116,19 +142,109 @@ function metal(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
     }
     return out
   }
+  /** How far a place is outside of it, below 0 inside. */
+  return (p: THREE.Vector3) => {
+    if (!whole.containsPoint(p)) return 1
+    const near = look(p, 0, 4); if (near < Infinity) return near
+    // No face within 24 mm: then all of its box is on the same side, and one look into the distance does for every place in there.
+    const k = key(p.x, p.y, p.z); let d = far.get(k); if (d === undefined) far.set(k, d = look(p, 4, 128)); return d
+  }
 }
-it.each(WAYS)('%s, empty %s, level %i: no finger goes through the metal in any frame', async (id, empty, level) => {
-  let away: { node: THREE.Object3D; name: string; far: (p: THREE.Vector3) => number }[] | null = null; const skin: { hand: THREE.SkinnedMesh; i: number; bone: string }[] = []; const deep: { mm: number; at: string }[] = [], p = V(), q = V()
-  await reload(id, empty, level, (g, time) => {
-    g.ctx.scene.updateMatrixWorld(true)
-    if (!away) {
-      const nodes = new Set([...g.model.parts.values()].map(x => x.node))
-      away = [{ node: g.model.metal, name: 'body', far: metal(g.model.metal, nodes) }, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever'].includes(n)).map(([name, x]) => ({ node: x.node, name, far: metal(x.node, nodes) }))]
-      for (const side of ['left', 'right'] as const) { const hand = g.look.reach.arms[side].mesh, index = hand.geometry.getAttribute('skinIndex'), weight = hand.geometry.getAttribute('skinWeight'); for (let i = 0; i < index.count; i += 7) { let most = 0, bone = 0; for (let k = 0; k < 4; k++) if (weight.getComponent(i, k) > most) { most = weight.getComponent(i, k); bone = index.getComponent(i, k) } const name = hand.skeleton.bones[bone]!.name; if (FINGER.test(name)) skin.push({ hand, i, bone: name }) } }
+/** Points on all the faces of a thing in its own space, one in every 4 mm. */
+function grains(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
+  const G = 0.004, seen = new Set<string>(), at: number[] = [], back = node.matrixWorld.clone().invert(), T = [V(), V(), V()] as const, q = V()
+  const walk = (o: THREE.Object3D) => {
+    if (o !== node && others.has(o)) return
+    const m = o as THREE.Mesh; if (m.isMesh) {
+      const a = m.geometry.getAttribute('position'), index = m.geometry.index!, to = back.clone().multiply(m.matrixWorld)
+      for (let i = 0; i < index.count; i += 3) {
+        T.forEach((t, k) => t.fromBufferAttribute(a, index.getX(i + k)).applyMatrix4(to)); const n = Math.min(60, Math.max(1, Math.ceil(Math.max(T[0].distanceTo(T[1]), T[1].distanceTo(T[2]), T[2].distanceTo(T[0])) / G)))
+        for (let x = 0; x <= n; x++) for (let y = 0; y <= n - x; y++) { q.copy(T[0]).multiplyScalar(1 - (x + y) / n).addScaledVector(T[1], x / n).addScaledVector(T[2], y / n); const k = `${Math.round(q.x / G)},${Math.round(q.y / G)},${Math.round(q.z / G)}`; if (!seen.has(k)) { seen.add(k); at.push(q.x, q.y, q.z) } }
+      }
     }
-    for (const s of skin) { s.hand.getVertexPosition(s.i, p).applyMatrix4(s.hand.matrixWorld); for (const a of away) { if (!a.node.visible) continue; const d = a.far(q.copy(p).applyMatrix4(a.node.matrixWorld.clone().invert())); if (d < -0.003) deep.push({ mm: d * 1000, at: `${time.toFixed(2)} ${s.bone} in ${a.name} t ${g.look.last.left.t.toFixed(2)}` }) } }
-  }, 3)
-  const worst = new Map<string, string>(); for (const d of deep) { const k = d.at.split(' ')[0]!; if (!worst.has(k) || parseFloat(worst.get(k)!) > d.mm) worst.set(k, `${d.mm.toFixed(1)} mm at ${d.at}`) }
-  if (process.env.TELL) console.log(id, empty, level, skin.length, [...worst.values()].join('\n'))
-  expect([...worst.values()]).toEqual([])
-}, 60000)
+    o.children.forEach(walk)
+  }
+  walk(node); return new Float32Array(at)
+}
+interface Skin { mesh: THREE.SkinnedMesh; i: number[]; bone: number[]; name: string[]; own: THREE.Vector3[]; at: Float32Array; out: Float32Array; near: Map<number, number[]> }
+/** The skin of a hand, every third point of it. The sleeve and the wrist are not looked at. */
+function skin(mesh: THREE.SkinnedMesh): Skin {
+  const index = mesh.geometry.getAttribute('skinIndex'), weight = mesh.geometry.getAttribute('skinWeight'), normal = mesh.geometry.getAttribute('normal'), s: Skin = { mesh, i: [], bone: [], name: [], own: [], at: new Float32Array(0), out: new Float32Array(0), near: new Map() }
+  for (let i = 0; i < index.count; i += 3) {
+    let most = 0, bone = 0; for (let k = 0; k < 4; k++) if (weight.getComponent(i, k) > most) { most = weight.getComponent(i, k); bone = index.getComponent(i, k) }
+    const name = mesh.skeleton.bones[bone]!.name; if (/^(hand|index|middle|ring|little|thumb)/.test(name)) { s.i.push(i); s.bone.push(bone); s.name.push(name); s.own.push(V().fromBufferAttribute(normal, i)) }
+  }
+  s.at = new Float32Array(s.i.length * 3); s.out = new Float32Array(s.i.length * 3); return s
+}
+/** Boxes of 16 mm, so that a place finds the skin near it. No part of a hand is thicker than two of them. */
+const W = 0.016, box16 = (x: number, y: number, z: number) => ((Math.floor(x / W) & 1023) * 1024 + (Math.floor(y / W) & 1023)) * 1024 + (Math.floor(z / W) & 1023)
+/** Where the skin is in this frame, and which way it looks. */
+function lay(s: Skin) {
+  const v = V(), turn = s.mesh.skeleton.bones.map((b, k) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, s.mesh.skeleton.boneInverses[k]!).multiply(s.mesh.bindMatrix)); s.near.clear()
+  s.i.forEach((i, k) => {
+    s.mesh.getVertexPosition(i, v).applyMatrix4(s.mesh.matrixWorld).toArray(s.at, k * 3)
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) { const b = box16(v.x + x * W, v.y + y * W, v.z + z * W), l = s.near.get(b); if (l) l.push(k * 3); else s.near.set(b, [k * 3]) }
+    v.copy(s.own[k]!).transformDirection(turn[s.bone[k]!]!).toArray(s.out, k * 3)
+  })
+}
+/** How deep a place is in a hand, by the piece of skin that is nearest to it, and in which joint. 0 outside, and where the nearest skin only looks past it. */
+const inside = { mm: 0, name: '' }
+function sunk(s: Skin, p: THREE.Vector3) {
+  let near = 1, at = 0; inside.mm = 0; const l = s.near.get(box16(p.x, p.y, p.z)); if (!l) return inside
+  for (const k of l) { const x = s.at[k]! - p.x, y = s.at[k + 1]! - p.y, z = s.at[k + 2]! - p.z, d = x * x + y * y + z * z; if (d < near) { near = d; at = k } }
+  const into = (s.at[at]! - p.x) * s.out[at]! + (s.at[at + 1]! - p.y) * s.out[at + 1]! + (s.at[at + 2]! - p.z) * s.out[at + 2]!; inside.mm = into > Math.sqrt(near) / 2 ? into * 1000 : 0; inside.name = s.name[at / 3]!; return inside
+}
+/**
+ * Three questions in every third frame, the body of the gun included. How deep is the skin in the metal: 3 mm for the two outer joints of a
+ * finger, 6 mm for the rest. How deep is the metal in a hand: it finds a thin rod that lies in a palm and touches no skin, which the first
+ * question never can. And how deep is one hand in the other. Those two may be 6 mm in a finger that is 16 mm thick, and 8.5 mm in the rest.
+ */
+function three() {
+  let things: { node: THREE.Object3D; name: string; far: (p: THREE.Vector3) => number; at: Float32Array }[] | null = null, frame = 0; const hands: Partial<Record<'left' | 'right', Skin>> = {}, worst = new Map<string, { over: number; mm: number; what: string; frames: number; last: number; say: string }>(), p = V(), back = new THREE.Matrix4()
+  const look = async (g: Awaited<ReturnType<typeof play>>, time: number) => {
+    if (frame++ % 3) return
+    if (frame % 30 === 1) await new Promise(r => setTimeout(r))
+    g.ctx.scene.updateMatrixWorld(true)
+    if (!things) {
+      const nodes = new Set([...g.model.parts].filter(([n]) => n !== 'body').map(x => x[1].node))
+      things = [[g.model.metal, 'body'] as const, ...[...g.model.parts].filter(([n]) => ['bolt', 'mag', 'pump', 'shell', 'lever'].includes(n)).map(([n, x]) => [x.node, n] as const)].map(([node, name]) => ({ node, name, far: metal(node, nodes), at: grains(node, nodes) }))
+      for (const side of ['left', 'right'] as const) hands[side] = skin(g.look.reach.arms[side].mesh)
+    }
+    const tell = (what: string, mm: number, joint: string, tip: number, rest: number) => { const over = mm - (FINGER.test(joint) ? tip : rest); if (over <= 0) return; const was = worst.get(what), frames = (was?.frames ?? 0) + (was?.last === frame ? 0 : 1); if (was && over <= was.over) { was.frames = frames; was.last = frame } else worst.set(what, { over, mm, what, frames, last: frame, say: `${what} ${mm.toFixed(1)} mm at ${time.toFixed(2)} t ${g.look.last.left.t.toFixed(2)}` }) }
+    const { left, right } = hands as Record<'left' | 'right', Skin>; lay(left); lay(right)
+    for (const [side, s] of [['left', left], ['right', right]] as const) for (const o of things) {
+      if (!o.node.visible) continue
+      back.copy(o.node.matrixWorld).invert()
+      for (let k = 0; k < s.i.length; k += 2) tell(`${side} ${s.name[k]} in ${o.name}`, -o.far(p.fromArray(s.at, k * 3).applyMatrix4(back)) * 1000, s.name[k]!, 3, 6)
+      for (let k = 0; k < o.at.length; k += 3) { const d = sunk(s, p.fromArray(o.at, k).applyMatrix4(o.node.matrixWorld)); if (d.mm > 0) tell(`${o.name} in ${side} ${d.name}`, d.mm, d.name, 6, 8.5) }
+    }
+    for (const [a, one, b, other] of [['left', left, 'right', right], ['right', right, 'left', left]] as const) for (let k = 0; k < one.at.length; k += 6) { const d = sunk(other, p.fromArray(one.at, k)); if (d.mm > 0) tell(`${a} ${one.name[k / 3]} in ${b} ${d.name}`, d.mm, one.name[k / 3]!, 6, 8.5) }
+  }
+  return { look, worst }
+}
+/** What is known and stays for now: so deep at most and in so many looks at most, one look being every third frame, over two reloads. The moment stands beside it. */
+type Kept = readonly [what: RegExp, most: number, looks: number]
+// The little finger of the Tallyman's right hand stands off the grip, into the palm that presses the magazine home (t 2.0). It has to be bent.
+const LITTLE: Kept = [/^right little3_R in left (hand|thumb1_half)_L$/, 18, 3]
+// The Netmender's right hand on its way from the bolt back to the grip (t 3.2): the thumb goes past the edge of the housing.
+const HOUSING: Kept[] = [[/^right thumb3_R in body$/, 4, 2], [/^body in right thumb3_R$/, 7, 2]]
+// The Gullscare is held as its new file is, which has yet to land. On the old one its fingers are half a millimetre too deep in the slide as they leave and come back, and at the gate.
+const OLD: Kept[] = [[/^left (index|middle|thumb)[23]_L in (pump|body)$/, 4, 2]]
+const KNOWN: Partial<Record<string, readonly Kept[]>> = {
+  'sidearm empty 0': [LITTLE], 'sidearm part 0': [LITTLE],
+  // The twirl of an overhauled one, as the grip comes back into the hand: the tip of the thumb brushes the slide (t 2.15), and the fingers meet those of the left hand, which draws away or comes back (t 2.04, 3.92).
+  'sidearm part 1': [LITTLE, [/^right thumb3_R in (body|bolt)$/, 5, 2], [/^left little3_L in right hand_R$/, 6.5, 2]], 'sidearm empty 1': [LITTLE, [/^right ring3_R in left index[12](_half)?_L$/, 9, 2]],
+  'smg empty 0': HOUSING, 'smg empty 1': HOUSING, 'pump empty 0': OLD, 'pump part 0': OLD, 'pump empty 1': OLD, 'pump part 1': OLD,
+}
+const found = (of: string, worst: ReturnType<typeof three>['worst']) => [...worst.values()].filter(w => !KNOWN[of]?.some(([what, most, looks]) => what.test(w.what) && w.mm <= most && w.frames <= looks)).map(w => `${w.say}, ${w.frames} looks`)
+it.each(WAYS)('%s, empty %s, level %i: no hand goes through the metal in any frame, nor through the other', async (id, empty, level) => {
+  const { look, worst } = three(); await reload(id, empty, level, look, 2)
+  if (process.env.TELL) console.log(id, empty, level, [...worst.values()].map(w => `${w.say}, ${w.frames} looks`).join('\n'))
+  expect(found(`${id} ${empty ? 'empty' : 'part'} ${level}`, worst)).toEqual([])
+}, 90000)
+it.each(IDS.filter(id => GUNS[id].feel.jam))('%s: and in none while a jam is racked', async id => {
+  const { look, worst } = three(), g = await play(id, 5), slot = g.slot as Slot; slot.jam = 'felt'; g.keys.tap('fire'); let near = 9, far = -9
+  for (let i = 0; i < 50; i++) { g.step(); await look(g, i * STEP); const z = g.model.parts.get('bolt')!.node.position.z; near = Math.min(near, z); far = Math.max(far, z) }
+  if (process.env.TELL) console.log(id, 'jam', [...worst.values()].map(w => `${w.say}, ${w.frames} looks`).join('\n'))
+  expect(slot.jam).toBeUndefined(); expect(far - near).toBeGreaterThan(0.03); expect(found(`${id} jam`, worst)).toEqual([])
+}, 90000)

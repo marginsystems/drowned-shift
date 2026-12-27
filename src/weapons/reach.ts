@@ -51,8 +51,8 @@ export interface Reach {
   add(id: WeaponId, m: Model): Record<string, Fitted>
   /** The way of a hand in this frame. Without one it holds the gun. */
   hand(side: Side, keys: readonly Key[], t: number): void
-  /** The old magazine falls from where it is when the clock `t` of a reload goes past `at`. Asked for in every frame: a reload that is taken up again later has its old one on the floor already. */
-  toss(t: number, at: number, v: P, spin: P): void
+  /** The old magazine falls from where it is when the clock `t` of a reload goes past `at`. `from`: how far it has come out of the gun by then. Asked for in every frame: a reload that is taken up again later has its old one on the floor already. */
+  toss(t: number, at: number, v: P, spin: P, from?: P): void
   /** How far the first finger pulls. */
   pull: number
   /** After the gun and its parts are where this picture shows them. @param jump the hands go over softly from where they were */
@@ -67,7 +67,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
   const known = new Map<string, Known>(), ask: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }, last: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }
   const m4 = new THREE.Matrix4(), gun = new THREE.Matrix4(), part = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), more = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3()
   // The magazine that falls: its speed and spin, in the space of the eye.
-  const fly = { asked: false, begins: false, was: -1, v: new THREE.Vector3(), spin: new THREE.Vector3(), start: NONE, turns: NONE, t: 9 }
+  const fly = { asked: false, begins: false, was: -1, v: new THREE.Vector3(), spin: new THREE.Vector3(), start: NONE, turns: NONE, from: NONE, t: 9 }
 
   /** From the space of `o` to that of `top`, by the matrices it has now. */
   function within(o: THREE.Object3D, top: THREE.Object3D, out: THREE.Matrix4) { out.identity(); for (let p: THREE.Object3D | null = o; p && p !== top; p = p.parent) { p.updateMatrix(); out.premultiply(p.matrix) } return out }
@@ -114,7 +114,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
       arms.snap(); return told
     },
     hand(side, keys, t) { ask[side].keys = keys; ask[side].t = t },
-    toss(t, at, v, spin) { fly.asked = true; fly.begins = fly.was >= 0 && fly.was < at && t >= at; fly.was = t; fly.start = v; fly.turns = spin },
+    toss(t, at, v, spin, from = NONE) { fly.from = from; fly.asked = true; fly.begins = fly.was >= 0 && fly.was < at && t >= at; fly.was = t; fly.start = v; fly.turns = spin },
     frame(dt, id, m, arm, fresh) {
       const k = known.get(id); root.visible = !!k; if (!k) { fly.was = -1; return }
       arm.updateMatrix(); m.root.updateMatrix(); gun.multiplyMatrices(arm.matrix, m.root.matrix)
@@ -134,7 +134,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
     if (!fly.asked) { fly.was = -1; fly.t = 9 }
     const o = k.spare, mag = m.parts.get('mag'); if (!o || !mag) return
     if (fly.asked && fly.begins) {
-      part.copy(k.rest.get('mag')!).invert(); m4.multiplyMatrices(gun, part).decompose(o.position, o.quaternion, size); fly.t = 0
+      part.copy(k.rest.get('mag')!).invert(); part.elements[12] += fly.from[0]; part.elements[13] += fly.from[1]; part.elements[14] += fly.from[2]; m4.multiplyMatrices(gun, part).decompose(o.position, o.quaternion, size); fly.t = 0
       gun.decompose(more, q, size); fly.v.set(...fly.start as [number, number, number]).applyQuaternion(q); fly.spin.set(...fly.turns as [number, number, number])
       // It shows as many rounds as the magazine did.
       mag.node.traverse(n => { const from = n as THREE.Mesh; if (!from.isMesh) return; const to = o.name === from.name ? o as THREE.Mesh : o.getObjectByName(from.name) as THREE.Mesh | undefined ?? o as THREE.Mesh; if (!to.isMesh) return; const r = from.geometry.drawRange; if (to.geometry === from.geometry) to.geometry = from.geometry.clone(); to.geometry.setDrawRange(r.start, m.spent && m.ammo ? m.ammo.bare : Infinity) })
