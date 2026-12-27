@@ -14,6 +14,7 @@ import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
 import { createRooms } from './rooms.ts'
+import { createSignals, signalUniforms } from './signals.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
@@ -21,9 +22,9 @@ import { createTraces } from './traces.ts'
 import { createWet } from './wet.ts'
 
 /** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
-interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; d: number; t: number }
+interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; c: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
-interface Info { size: number; reach: { moon: number; lamps: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
+interface Info { size: number; reach: { moon: number; lamps: number; live: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
 
 export interface Look {
   step(dt: number, tide: number): void
@@ -36,7 +37,7 @@ export interface Look {
   open(): THREE.Object3D[]
 }
 
-const SURFACES = 16, PROP_LAYERS = 20
+const SURFACES = 19, PROP_LAYERS = 20
 
 /** Cuts the three atlases of a set into two array textures: colour with occlusion, and slope with roughness and metal. */
 async function layers(assets: Assets, name: string, count: number, size: number): Promise<{ color: THREE.DataArrayTexture; shape: THREE.DataArrayTexture; fill(): Promise<void> }> {
@@ -50,7 +51,7 @@ async function layers(assets: Assets, name: string, count: number, size: number)
   let turn = 0
   async function fill() {
     const mine = ++turn
-    const got = await Promise.allSettled(['color', 'normal', 'arm'].map(k => assets.pixels(`world/${name}-${k}.jpg`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
+    const got = await Promise.allSettled(['color', 'slope', 'arm'].map(k => assets.pixels(`world/${name}-${k}.webp`))), ready = got.flatMap(g => g.status === 'fulfilled' ? [g.value] : [])
     try {
       const bad = got.find(g => g.status === 'rejected')
       if (bad) throw bad.reason
@@ -63,11 +64,11 @@ async function layers(assets: Assets, name: string, count: number, size: number)
       const row = size * 4
       for (let i = 0; i < count; i++) {
         if (Math.floor(i / 4) * c.width / 4 >= c.height) break
-        const tint = read(c, i), slope = read(n, i), arm = read(r, i)
+        const tint = read(c, i), slope = read(n, i), side = read(n, i + 4 * Math.round(n.height / 2 / (n.width / 4))), arm = read(r, i) // the slopes across lie under those along
         for (let y = 0; y < size; y++) { // the first row of a texture is the bottom one
           const from = y * row, to = ((i + 1) * size - 1 - y) * row
           a.set(tint.subarray(from, from + row), to); b.set(slope.subarray(from, from + row), to)
-          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
+          for (let k = 0; k < row; k += 4) { a[to + k + 3] = arm[from + k]!; b[to + k + 1] = side[from + k]!; b[to + k + 2] = arm[from + k + 1]!; b[to + k + 3] = arm[from + k + 2]! }
         }
       }
       color.image.data = a; shape.image.data = b; color.needsUpdate = shape.needsUpdate = true
@@ -97,11 +98,11 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
 /** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
-  const [file, lightA, lightB, surfaces, props, sky, paint, shines] = await Promise.all([
-    assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'),
+  const [file, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
+    assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'), assets.texture('world/light-live.webp'),
     layers(assets, 'surfaces', SURFACES, high ? 1024 : 512), layers(assets, 'props', PROP_LAYERS, high ? 512 : 256), assets.texture('world/sky.jpg', { srgb: true }), assets.texture('world/signs.webp', { srgb: true }), createRooms(assets, shared, high),
   ])
-  for (const t of [lightA, lightB]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true }
+  for (const t of [lightA, lightB, lightC]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true }
   const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
 
   // ---- light for whatever moves
@@ -117,6 +118,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
     wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
+    ...signalUniforms(),
   } satisfies Shared)
 
   // ---- the building
@@ -138,7 +140,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     for (let i = 0; i < uv.length; i++) uv[i] = m.low[i & 1]! + (steps[i]! / 65535) * m.wide[i & 1]!
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setAttribute('aLm', new THREE.BufferAttribute(at(Uint16Array, m.lm, n * 2), 2, true))
-    for (const [k, o] of [['aLa', m.a], ['aLb', m.b], ['aData', m.d], ['aTint', m.t]] as const) g.setAttribute(k, new THREE.BufferAttribute(at(Uint8Array, o, n * 4), 4, true))
+    for (const [k, o] of [['aLa', m.a], ['aLb', m.b], ['aLc', m.c], ['aData', m.d], ['aTint', m.t]] as const) g.setAttribute(k, new THREE.BufferAttribute(at(Uint8Array, o, n * 4), 4, true))
     g.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true))
     const list = m.short ? at(Uint16Array, m.index, m.triangles * 3) : at(Uint32Array, m.index, m.triangles * 3); g.setIndex(new THREE.BufferAttribute(list, 1))
     g.computeBoundingBox(); g.computeBoundingSphere()
@@ -151,8 +153,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       const set = m.props ? props : surfaces, wLamp = { value: new THREE.Vector3(1, 1, 1) }
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
-        wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps },
-        wLamp, wGlow,
+        wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA }, wMapB: { value: lightB }, wMapC: { value: lightC }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps }, wReachC: { value: info.reach.live },
+        wLamp, wGlow, wScans: { value: m.props ? 1 : 0 },
       }, shared, () => ctx.quality === 'high')
       if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
@@ -175,8 +177,9 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
-  const colours = createGlowList(ctx, power), glowing = createGlows(colours.list, shared)
+  const colours = createGlowList(ctx, power, shared), glowing = createGlows(colours.list, shared)
   const air = createAir(shared, wTide); scene.add(air.group)
+  const signals = createSignals(ctx, shared); scene.add(signals.group)
   const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
@@ -242,7 +245,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   }
 
   return {
-    building, lamps, mirror, glows: { list: colours.list, glsl: GLOW, count: GLOWS, uniforms: { gAt: shared.gAt!, gLight: shared.gLight!, gWay: shared.gWay!, gFar: shared.gFar!, gOwn: shared.gOwn! } },
+    building, lamps, mirror, glows: { list: colours.list, glsl: GLOW, count: GLOWS, uniforms: { gAt: shared.gAt!, gLight: shared.gLight!, gWay: shared.gWay!, gFrom: shared.gFrom!, gFar: shared.gFar! } },
     open() { sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity); return [building, sea.group] },
     step(dt, level) {
       tide = level; age.step(dt); lamps.step(dt, level)
@@ -253,7 +256,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.sky
-      colours.frame(tide); glowing.frame(); glowing.draw(renderer, 1, around)
+      signals.frame(time.value, tide, life.gust); colours.frame(); glowing.frame(); glowing.draw(renderer, 1, around)
       for (const [u, z] of lit) u.value.copy(power[z]!)
       life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)

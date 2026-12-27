@@ -2,7 +2,7 @@
 // bright bone crack over it, a kill drops the floor away underneath: three places on the scale, so eyes shut still works.
 import type { Surface } from '../../contract.ts'
 import { deal, Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
-import { casing, clack } from './guns.ts'
+import { clack } from './guns.ts'
 import { BONE, splash } from './dead.ts'
 
 const PIPE: Mode[] = [[640, .8, .3], [1410, 1, .24], [2380, .7, .2], [3720, .5, .14], [5230, .3, .09]]
@@ -52,4 +52,4 @@ export function melee(d: Dsp, hit: boolean): Wave {
   const x = d.buf(.45), thud = d.env(d.sine(.3, glide(165, 58, .07)), .001, .2); d.drive(thud, 2); d.add(x, thud, 1); d.add(x, d.modes(.05, BONE.map(([a, g, t]) => [a * .7, g, t * 1.2] as Mode), .08), .5, .002); d.add(x, flesh(d), .7, .004); d.add(x, d.modes(.35, [[530, .4, .3], [1460, .3, .22], [2790, .2, .14]], .02), .22)
   return d.seal(x, .0004, .05)
 }
-export { casing, clack }
+export { clack }

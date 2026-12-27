@@ -25,7 +25,7 @@ describe('pools', () => {
 })
 
 describe('debris', () => {
-  const room = { brass: 3, shell: 1, plank: 1, gib: 2, bone: 1 }
+  const room = { brass: 3, shell: 1, plank: 1, gib: 2, stone: 4, bone: 1 }
   it('falls, bounces, lies still on the floor and is gone in the end', () => {
     const d = createDebris(room), brass = d.group.getObjectByName('fx:brass') as THREE.InstancedMesh, m = new THREE.Matrix4()
     let landed = 0

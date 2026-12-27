@@ -22,7 +22,7 @@ const COLOR = /* glsl */`
 	if (soil.x + soil.z + soil.w > 0.001) {
 		float here = soilPatch(vSoil * 34.0);
 		if (soil.x > 0.001) {
-			float some = soil.x * smoothstep(0.1, 0.75, here); vec2 a = soilDrop(vSoil, 0.0036, min(1.0, some * 1.7)), b = soilDrop(vSoil + 7.3, 0.0082, some * 1.1), e = soilDrop(vSoil + 1.9, 0.0165, some * 0.55);
+			float some = soil.x * smoothstep(0.1, 0.75, here); vec2 a = soilDrop(vSoil, 0.0036, min(1.0, some * 1.7)), b = soilDrop((vSoil + 7.3) * vec3(1.0, 1.0, 0.3), 0.0082, some * 1.1), e = soilDrop(vSoil + 1.9, 0.0165, some * 0.55);
 			a.y /= 1.7; if (b.x > a.x) a = vec2(b.x, b.y / 1.1); if (e.x > a.x) a = vec2(e.x * 0.8, e.y / 0.55);
 			soilThick = a.x; soilBlood = smoothstep(0.00002, 0.00022, a.x); soilFresh = smoothstep(-0.02, 0.06, a.y / max(0.05, smoothstep(0.1, 0.75, here)) - soil.y);
 		}
@@ -35,13 +35,13 @@ const COLOR = /* glsl */`
 	}
 `
 const SHINE = /* glsl */`
-	roughnessFactor = mix(roughnessFactor, max(0.16, roughnessFactor * 0.6), soil.z * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.1, soilBead), mix(0.68, 0.13, soilFresh), soilBlood);
+	roughnessFactor = mix(roughnessFactor, max(0.16, roughnessFactor * 0.6), soil.z * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.1, soilBead), mix(0.68, 0.3, soilFresh), soilBlood);
 `
 const BUMP = /* glsl */`
 	// A drop has a height. The derivatives stand outside the condition: inside one that differs from pixel to pixel they are undefined.
 	vec3 soilX = dFdx(-vViewPosition), soilY = dFdy(-vViewPosition); vec2 soilRise = vec2(dFdx(soilThick), dFdy(soilThick));
 	if (soilThick > 0.0) {
-		vec3 r1 = cross(soilY, normal), r2 = cross(normal, soilX); float det = dot(soilX, r1); vec2 dh = clamp(soilRise * mix(1.0, 0.35, soilBlood * (1.0 - soilFresh)), -0.0012, 0.0012);
+		vec3 r1 = cross(soilY, normal), r2 = cross(normal, soilX); float det = dot(soilX, r1); vec2 dh = clamp(soilRise * mix(1.0, 0.3 + 0.12 * soilFresh, soilBlood), -0.0012, 0.0012);
 		normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
 	}
 `
