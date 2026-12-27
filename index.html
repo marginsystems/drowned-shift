@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Drowned Shift</title>
 <link rel="icon" href="data:,">
-<style>html,body{margin:0;height:100%;background:#05080a;overflow:hidden}#world{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none}</style>
+<style>html,body{margin:0;height:100%;background:#05080a;overflow:hidden}#world{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;inset:0;pointer-events:none}#moment{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#05080a;color:#d9d2c1;font:500 20px/1.25 Form,"Arial Narrow",sans-serif}#moment[hidden]{display:none}</style>
 </head>
 <body data-screen="loading">
 <canvas id="world"></canvas>
 <div id="ui"></div>
+<div id="moment" role="status" hidden>One moment</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
