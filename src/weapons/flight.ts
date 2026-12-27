@@ -24,6 +24,8 @@ interface Round {
 }
 export interface Looks { harpoon: () => THREE.Object3D; flare: () => THREE.Object3D }
 
+/** How bright a flare burns with fewer flashes. In its red light a red gun that moves is a string of flashes in saturated red, for which the limit is lower. */
+const CALM = 0.4
 export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
   const rounds: Round[] = [], ray = new THREE.Vector3(), out = new THREE.Vector3(), chest = new THREE.Vector3(), aim = new THREE.Vector3()
   const root = new THREE.Group(); root.name = 'rounds in flight'
@@ -118,7 +120,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
         }
         if (r.gun.feel.flight!.blast) {
           // It spits rather than shines: two waves that never meet. With fewer flashes it burns quietly, and where it hits it only burns out.
-          const spit = calm ? 0.82 : 0.82 + 0.1 * Math.sin(now * 47) + 0.08 * Math.sin(now * 31 + 1)
+          const spit = calm ? CALM : 0.82 + 0.1 * Math.sin(now * 47) + 0.08 * Math.sin(now * 31 + 1)
           const p = r.live === 'flying' ? 16 * spit : (r.age < 0.09 && !calm ? 95 : 22 * (1 - r.age / BURN) ** 1.5) * spit
           if (p > power) { power = p; glow.position.copy(out).y += r.live === 'burning' ? 0.25 : 0 }
         }

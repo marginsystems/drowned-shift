@@ -176,7 +176,7 @@ describe('in the hand', () => {
         for (let i = 0; i < 240 && shots < 14; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire'); const now = more(); if (shots > n) { n = shots; clicks.push({ at: ctx.now, by: (now.back - was.back) / whole, up: was.up }) } was = now }
         const full = clicks.filter(c => c.by > 0.5), say = `aimed ${aimed}: ${clicks.map(c => c.by.toFixed(2))}`
         expect(clicks.length).toBe(14); expect(clicks[0]!.by, say).toBeCloseTo(1, 1); expect(clicks[1]!.by, say).toBeGreaterThan(0.8)
-        for (const c of clicks) { const second = full.filter(f => f.at > c.at - 1 && f.at <= c.at).length; expect(second, say).toBeLessThanOrEqual(2); expect(second, say).toBeGreaterThan(0); expect(c.by, say).toBeGreaterThan(0.1) }
+        for (const c of clicks) { const second = full.filter(f => f.at > c.at - 1 && f.at <= c.at).length; expect(second, say).toBeLessThanOrEqual(2); expect(second, say).toBeGreaterThan(0); expect(c.by, say).toBeGreaterThan(id === 'sidearm' ? 0.03 : 0.1) } // the Tallyman hardly moves in between: its marks flicker with the smallest shift
         if (aimed) for (const c of clicks) expect(Math.abs(c.up), say).toBeLessThan(0.5)
         keys.release('fire'); for (let i = 0; i < 30; i++) was = more(); expect(Math.abs(was.back)).toBeLessThan(0.0015)
       }
@@ -196,6 +196,11 @@ describe('in the hand', () => {
       // From 0.18 to 0.4 s after the shot the gun has most of its own blow behind it, and what is left is the shoulder on its way back.
       const left = async (fewer: boolean) => { const { ctx, keys, more } = await range60('sidearm', false, -30, 0, fewer), was = more().back; ctx.weapons.slots[ctx.weapons.active]!.mag = 9; keys.tap('fire'); let most = 0; for (let i = 0; i < 24; i++) { const by = more().back - was; if (i > 9) most = Math.max(most, by) } return most }
       const full = await left(false), calm = await left(true); expect(full).toBeGreaterThan(0.004); expect(calm / full).toBeGreaterThan(0.3); expect(calm / full).toBeLessThan(0.6)
+    })
+    it('leaves the slide of a pistol shut for the shots in between with fewer flashes, and draws it with every shot in normal play', async () => {
+      const drawn = async (fewer: boolean) => { const { ctx, keys, more } = await range60('sidearm', false, -30, 0, fewer), bolt = ctx.scene.getObjectByName('gun in hand')!.getObjectByName('bolt')!, home = bolt.position.z, out: number[] = []; for (let n = 0; n < 7; n++) { keys.tap('fire'); let far = 0; for (let i = 0; i < 9; i++) { more(); far = Math.max(far, bolt.position.z - home) } out.push(far) } return out }
+      for (const far of await drawn(false)) expect(far).toBeGreaterThan(0.03)
+      const calm = await drawn(true); expect(calm.filter(far => far > 0.001).length).toBeLessThanOrEqual(3); expect(calm[0]).toBeGreaterThan(0.03); expect(calm.at(-1)).toBeLessThan(0.001)
     })
     it('changes with the setting in the middle of a run', async () => {
       const { ctx, keys, more } = await range60('lmg', false), burst = () => { const by: number[] = []; let shots = 0, was = more(); const off = ctx.bus.on('weapon:fire', () => { shots++ }) as unknown; for (let i = 0; i < 60; i++) { ctx.weapons.slots[ctx.weapons.active]!.mag = 9; keys.press('fire'); const n = shots, now = more(); if (shots > n) by.push(now.back - was.back); was = now } if (typeof off === 'function') off(); keys.release('fire'); for (let i = 0; i < 120; i++) more(); return Math.min(...by) }
@@ -258,9 +263,9 @@ describe('in the hand', () => {
         shoot(0); expect(clicks.at(-1)!.by, `${id}, after a second`).toBeGreaterThan(0.9)
       }
     })
-    it('at a wall is no string of flashes on a ribbed barrel: the streaks of the lamp for the gun go down there, and come back in the open', async () => {
+    it('is no string of flashes on a ribbed barrel or a polished one: the streaks of the lamp for the gun go down at a wall, and everywhere with fewer flashes', async () => {
       const seen = async (wall: number, fewer = true) => { const { more } = await range60('lmg', false, wall, 0, fewer), m = new THREE.MeshStandardMaterial(), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; onScreen(m, false); m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!); more(); expect(shader.fragmentShader).toContain('gunGloss * (4.0'); return shader.uniforms.gunGloss!.value as number }
-      expect(await seen(-30)).toBe(1); expect(await seen(-0.4)).toBeLessThan(0.35); expect(await seen(-0.4, false)).toBeGreaterThan(0.7)
+      expect(await seen(-30, false)).toBe(1); expect(await seen(-0.4, false)).toBeCloseTo(0.8, 2); for (const wall of [-30, -0.4]) expect(await seen(wall)).toBeLessThan(0.35)
     })
     it('of the smg stays pressed into the shoulder for as long as a burst lasts, and comes back to rest after it', async () => {
       for (const aimed of [false, true]) {
