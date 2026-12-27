@@ -65,6 +65,7 @@ describe('pace', () => {
     play(p, 900, cost)
     expect([p.low, p.wish]).toEqual([false, 'low'])
     play(p, 9000, () => 16.7); expect([p.low, p.wish]).toEqual([false, 'low']) // the end of a run is calm, and says nothing about the next
+    p.fit(1000, 700, 2); expect(p.wish).toBe('low') // nor does another window
     p.set(true); expect([p.low, p.wish]).toEqual([true, null])
     play(p, 30000, () => 16.7); expect([p.scale, p.low, p.wish]).toEqual([1, true, null]) // high was too slow once, so nobody goes back
   })

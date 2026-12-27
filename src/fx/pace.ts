@@ -44,7 +44,7 @@ export function createPace(low: boolean, points = POINTS.usual): Pace {
   let aim = first(), at = place(aim), from = at, before = 0, look = FIRST, skip = look.settle, count = 0, calm = 0, patience = CALM, trying = false, stuck = false, helped = false, poor = 0, rich = false, failed = false
   const times = new Float32Array(LATER.window)
   const go = (to: number) => { at = to; count = 0; skip = look.settle; aim = steps[at]!.points; return true }
-  const anew = () => { from = at; before = calm = count = poor = 0; stuck = trying = rich = helped = false; look = FIRST; skip = look.settle }
+  const anew = () => { from = at; before = calm = count = 0; stuck = trying = helped = false; look = FIRST; skip = look.settle }
   /** How long a frame takes, without the longest of those looked at: a hitch says nothing. Not the one in the middle: on a screen with 60 pictures
    *  a second, work of 22 ms gives two frames of 16.7 for each of 33. */
   const usual = () => { const t = times.subarray(0, look.window), n = look.window - look.hitches; t.sort(); let s = 0; for (let i = 0; i < n; i++) s += t[i]!; return s / n }
@@ -55,9 +55,9 @@ export function createPace(low: boolean, points = POINTS.usual): Pace {
     get wish() { return poor > 1 ? 'low' : rich ? 'high' : null },
     fit(width, height, d) {
       if (width === w && height === h && d === dense) return
-      w = width; h = height; dense = d; build(); at = place(aim); anew()
+      w = width; h = height; dense = d; build(); at = place(aim); anew(); if (poor < 2) poor = 0 // what it has come to want in a run stays
     },
-    set(v) { failed ||= poor > 1; low = v; build(); aim = first(); at = place(aim); patience = CALM; anew() },
+    set(v) { failed ||= poor > 1; low = v; build(); aim = first(); at = place(aim); patience = CALM; poor = 0; rich = false; anew() },
     frame(ms, rise = true) {
       if (skip > 0) { skip--; return false }
       times[count++] = ms
