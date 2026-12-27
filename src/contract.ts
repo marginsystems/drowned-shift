@@ -83,6 +83,11 @@ export interface Events {
   'board:break': { window: WindowId; left: number; at: THREE.Vector3; dir: THREE.Vector3 }
   'board:fix': { window: WindowId; left: number; at: THREE.Vector3 }
   'door:open': { door: DoorId; at: THREE.Vector3 }
+  /** From stations: what one hears of the machine of a door that has a motor, see Stations.machine. Only after its door:open, from step(), and in this order.
+   *  contactor: the switch in the box pulls in. motor: it starts, and runs for `seconds`. chain: its slack is out and it goes tight. free: the bottom bar lets go
+   *  of the wet floor. slat: one hangs in its guide and jumps out, which may happen more than once or not at all. off: the limit switch has opened the
+   *  contactor. stop: the brake holds, and everything swings out. at is only good during the call. */
+  'door:machine': { door: DoorId; what: 'contactor' | 'motor' | 'chain' | 'free' | 'slat' | 'off' | 'stop'; at: THREE.Vector3; seconds?: number }
   /** level only for a gun that was owned already and has been overhauled: the level it has now, from 1. */
   'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3; level?: number }
   'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
@@ -193,6 +198,13 @@ export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE
   /** A way in that is never boarded, like the slip. It has no entry in rules.boards. */
   open?: boolean }
 export interface DoorSpot extends Spot { cost: number; joins: [ZoneId, ZoneId]; label: string; size: { w: number; h: number } }
+/** What hangs in a door and moves, for as long as the game runs. Whoever moves it keeps it up to date. */
+export interface DoorLeaf {
+  /** How many metres above the floor of the door are free under it right now. */
+  readonly free: number
+  /** The nearest place where a ray meets it. dir has length 1. The hit is only good until the next call. */
+  ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
+}
 export interface World extends Part {
   /** Yaw of a spot faces into the room: the side a player stands on. position is on the floor, centred. */
   start: Spot
@@ -203,14 +215,21 @@ export interface World extends Part {
   crates: Spot[]
   zones: { id: ZoneId; label: string }[]
   zoneAt(p: THREE.Vector3): ZoneId | null
-  /** Static level and closed doors. Boards and zombies are not in it. */
+  /** Static level and closed doors. Boards and zombies are not in it. Once the world has leaf, which it has not yet, a door with a leaf is the leaf alone, open or
+   *  not, and never the closed door as well. */
   ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
   /** Moves an upright capsule (feet at p) and slides it along what it meets. Writes p, returns what is under the feet. */
   move(p: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { ground: Surface | null; hitWall: boolean; hitHead: boolean }
   /** Points on the floor from a to b, through open doors only. Empty when there is no way. Cheap enough for 24 zombies at 4 Hz. */
   path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[]
   setDoor(id: DoorId, open: boolean): void
-  /** Bounce light at a point, for things that move. Attach once to a material set. */
+  /** Not in the world yet, see issue 589, and optional for that reason: call it as leaf?.(). While it is missing, ray knows a door only as closed, which stops
+   *  every shot, or as open after setDoor, which stops none, whatever stations shows there. What it will do:
+   *  Handed in once by stations, for a door that moves slowly enough to matter. From then on ray asks the leaf instead of the closed door, open or not, so
+   *  that a shot passes below it and stops at what still hangs there. move keeps everybody out as long as the door is closed, as it always does, and once
+   *  it is open only out of what is higher than leaf.free. path knows nothing of it. */
+  leaf?(id: DoorId, leaf: DoorLeaf): void
+  /** Brings the bounce light and the reflections of the room to things that move. Attach once to a material set. */
   light(root: THREE.Object3D): void
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
   shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
@@ -339,6 +358,9 @@ export const MAX_BOARDS = 6
 
 // ---------------------------------------------------------------- stations: src/stations
 // What stands in the world and answers to rules: boards, doors, wall weapons, the salvage crane, the tin lockers, pickups.
+/** A door that a motor opens. seconds: from door:open until everything hangs still. view: a good place for a camera during that time, free of walls, with
+ *  the machine and the opening in the picture. */
+export interface DoorMachine { seconds: number; view: { from: THREE.Vector3; look: THREE.Vector3; fov: number } }
 export interface Stations extends Part {
   /**
    * Where one of the drowned holds the plank that it pulls at, as of the last step, or null when it holds none. Left hand first.
@@ -348,6 +370,8 @@ export interface Stations extends Part {
   grip?(id: number): { on: [number, number]; at: readonly [THREE.Vector3, THREE.Vector3]; turn: readonly [THREE.Quaternion, THREE.Quaternion] } | null
   /** Rules asks the crane for a weapon to be shown; stations plays it out and rules gives the weapon. */
   crateAt: Spot
+  /** The machine of a door, or null when it has none. The same object each time. It sends door:machine. */
+  machine?(id: DoorId): DoorMachine | null
 }
 
 // ---------------------------------------------------------------- fx: src/fx

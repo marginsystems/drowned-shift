@@ -16,7 +16,7 @@ from scipy import ndimage
 from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 from engrave import smooth
-from shop import N, field, mix, noise, scratches, tone
+from shop import N, field, mix, noise, scratches, srgb, tone
 
 BLUE, BROWN = '#50565e', '#57524d'      # blued steel, and where it has turned brown
 GREY, BARE = '#8b877f', '#a8a39a'       # thin blueing, bare steel
@@ -41,16 +41,17 @@ class Bench:
         self.edge, self.fine, self.steel_tone = np.zeros((N, N), np.float32), np.zeros((N, N), np.float32), None
         self.inside = sheet.on & (paint.shade < 0.25)     # where nothing reaches: neither sleeve nor rust nor paint
 
-    def wear(self, steel, mesh, timber=None, holes=None, sharp=30):
+    def wear(self, steel, mesh, timber=None, holes=None, sharp=30, rims=()):
         """Finds the edges that a sleeve, a hand or a table reaches. timber: a Mesh of the wood, steel that lies against it stays dark.
-        holes: (n, 4) places and radii that nothing gets into, such as the slots of screws."""
+        holes: (n, 4) places and radii that nothing gets into, such as the slots of screws.
+        rims: pieces whose open border can be touched, see Sheet.edges()."""
         tree = None if timber is None else cKDTree(timber.pos.reshape(-1, 3))
         for piece in np.unique(self.sheet.part[steel]):
             here = steel & (self.sheet.part == piece) & ~self.inside
             if not here.any():
                 continue
             try:
-                points, much = self.sheet.edges(sharp, only=mesh.part == piece)
+                points, much = self.sheet.edges(sharp, mesh.part == piece, piece in rims)
             except ValueError:
                 continue    # it has no sharp edge
             for h in [] if holes is None else holes:
@@ -177,6 +178,21 @@ class Bench:
         k = where.astype(np.float32)
         self.p.to(k, tone('#b48a45') * (1 + 0.14 * self.middle + 0.08 * self.small)[..., None] * (1 - 0.35 * dull), 0.30 + 0.10 * self.middle + 0.2 * dull, 1.0)
 
+    def oiled(self, dark=0.45, edge=4.0, gloss=0.78):
+        """The last step for all steel. By the light of one lamp an even grey looks like paint: the flat has to go dark and shine, and only what is rubbed bare may be bright.
+        dark, edge: how much of the light of the flat and of a bare edge is left. gloss: how much of the dullness."""
+        p = self.p
+        light, high = p.base.mean(-1), srgb(p.base)
+        colour = (high.max(-1) - high.min(-1)) / np.maximum(high.max(-1), 0.02)
+        steel = (np.clip((p.metal - 0.5) / 0.3, 0, 1) * np.clip((0.42 - colour) / 0.12, 0, 1)).astype(np.float32)
+        wide = lambda a, r: ndimage.zoom(ndimage.gaussian_filter(a[::4, ::4], r / 4), 4, order=1)
+        share = np.maximum(wide(steel, 80), 1e-3)
+        flat, dull = wide(light * steel, 48) / np.maximum(wide(steel, 48), 1e-3), wide(p.rough * steel, 80) / share
+        bare = smooth(1.25, 2.45, light / np.maximum(flat, 1e-3)) * steel
+        p.base = np.clip(p.base * (1 + (dark + (edge - dark) * bare - 1) * steel)[..., None], 0, np.maximum(p.base, 0.72))
+        p.rough = p.rough + (np.clip(dull * gloss + (p.rough - dull) * 1.35, 0.14, 1) * (1 - 0.25 * bare) - p.rough) * steel
+
     def pictures(self, size=2048):
         self.p.cut(self.sheet, self.high)
+        self.oiled()
         return self.p.pictures(self.sheet, size)
