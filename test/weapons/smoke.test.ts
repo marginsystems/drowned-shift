@@ -21,6 +21,14 @@ describe('the smoke of a hot muzzle', () => {
     expect(Math.max(...curl.map(o => o.at.y)) - muzzle.y).toBeGreaterThan(0.2); expect(Math.min(...curl.map(o => o.at.distanceTo(muzzle)))).toBeLessThan(0.02)
     r.run(4); expect(r.seen()).toEqual([])
   })
+  it('has no thread from its end to anywhere, not even the very first curl', () => {
+    const r = room(), g = r.s.mesh.geometry, p = g.attributes.position!, c = g.attributes.color!, index = g.index!; r.s.shot(GUNS.pump.feel.heat)
+    for (let n = 0; n < 150; n++) {
+      r.run(1 / 60); let long = 0
+      for (let i = 0; i < index.count; i += 3) { const v = [0, 1, 2].map(k => index.getX(i + k)); if (v.some(k => c.getW(k) > 0)) for (const k of v) long = Math.max(long, V(p.getX(k), p.getY(k), p.getZ(k)).distanceTo(muzzle)) }
+      expect(long, `picture ${n}`).toBeLessThan(0.6)
+    }
+  })
   it('is thicker after a burst than after a shot, and thin when the eye is behind the sights', () => {
     const after = (shots: number, aimed: number) => { const r = room(); for (let i = 0; i < shots; i++) { r.s.shot(GUNS.smg.feel.heat); r.run(1 / 14, aimed) } r.run(0.4, aimed); return r }
     expect(after(20, 0).thick()).toBeGreaterThan(after(1, 0).thick() * 2.5); expect(Math.max(...after(34, 1).seen().map(o => o.alpha))).toBeLessThan(0.16)

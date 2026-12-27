@@ -111,8 +111,10 @@ const eased = (aimed: number) => 1 - (1 - aimed) ** 2
 const QUICK = new Set(['bolt', 'hammer'])
 
 /** What is left of the streaks of the lamp below on a gun that a wall has pulled in all the way. */
-const MATT = 0.3
-const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 }, gunGloss: { value: 1 } }
+const MATT = 0.3, DULL = 0.8
+/** Where the light of a shot on the gun begins to count for less, see softShots: with fewer flashes, and else. */
+const SHOTS = { gentle: 0.01, full: 0.12 }
+const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 }, gunGloss: { value: 1 }, gunShots: { value: SHOTS.full } }
 /**
  * A soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only
  * shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than
@@ -121,7 +123,7 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 }, gunGloss: { val
  * out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With
  * twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
  * A wall close ahead pulls the gun in, where it fills much of the picture. There the bright streaks of this lamp with dark gaps between them, as on the ribs
- * of the lmg, flash with the smallest shift. So they go down to MATT there. In front of a wall the lamp would not reach the gun like that anyway.
+ * of the lmg, flash with the smallest shift. So with fewer flashes they go down to MATT there, and else to DULL. In front of a wall the lamp would not reach the gun like that anyway.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -153,7 +155,7 @@ export function softShots(shader: string) {
   const next = '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', all = shader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin), at = all.indexOf(next)
   if (at < 0 || all.indexOf(next, at + 1) >= 0 || all.lastIndexOf('i < NUM_POINT_LIGHTS') > at || all.indexOf('i < NUM_DIR_LIGHTS') < at) throw new Error('the lights are not added up in the order that was: points, spots, directions')
   return all.slice(0, at) + /* glsl */`{
-	float gunShot = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722)), gunSoft = gunShot > 1e-4 ? 0.01 * log(1.0 + gunShot / 0.01) / gunShot : 1.0;
+	float gunShot = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722)), gunSoft = gunShot > 1e-4 ? gunShots * log(1.0 + gunShot / gunShots) / gunShot : 1.0;
 	reflectedLight.directDiffuse *= gunSoft; reflectedLight.directSpecular *= gunSoft;
 }
 ` + all.slice(at)
@@ -164,10 +166,10 @@ export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Textu
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     if (fine) { shader.uniforms.gunGrain = grain; shader.fragmentShader = 'uniform sampler2D gunGrain;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', GRAIN) }
-    shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill; shader.uniforms.gunGloss = uniforms.gunGloss
+    shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill; shader.uniforms.gunGloss = uniforms.gunGloss; shader.uniforms.gunShots = uniforms.gunShots
     const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
-    shader.fragmentShader = 'uniform float gunFill, gunGloss;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
+    shader.fragmentShader = 'uniform float gunFill, gunGloss, gunShots;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
   m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
 }
@@ -329,7 +331,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
       tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
-      uniforms.gunGloss.value = lerp(1, MATT, tuck)
+      const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = lerp(1, less ? MATT : DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
       // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.
