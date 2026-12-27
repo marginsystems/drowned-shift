@@ -39,6 +39,8 @@ export interface Look {
 }
 
 const SURFACES = 19, PROP_LAYERS = 20
+/** The whole picture. */
+const WHOLE = [-1, -1, 1, 1] as const
 
 /** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
@@ -87,8 +89,10 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
 
   // ---- the building
   const building = new THREE.Group(); building.name = 'cannery'
-  const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high' && !!zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!), // from outside one sees no floor
-     building, new Set(['outside', 'stations', 'drowned']), camera => show(camera))
+  /** Core shows all there is in one picture, so that nothing has to go to the graphics card in a run, and leaves nothing out that is not in front of the camera. Then no room is taken away either. */
+  const all = () => !building.frustumCulled
+  const mirror = createMirror(scene, ctx.camera, shared, () => ctx.quality === 'high' && (all() || !!zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!)), // from outside one sees no floor
+     building, new Set(['outside', 'stations', 'drowned']), camera => show(camera), all)
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3 }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
   const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
@@ -193,15 +197,17 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const inPicture = (zone: string) => zones.get(zone)!.visible
   function show(camera: THREE.Camera): boolean {
     if (eye.jumped()) place(0, true, true)
+    const every = all()
     sight.look(camera, through, camera !== ctx.camera)
-    for (const [k, g] of rooms) g.visible = sight.parts.has(k)
+    for (const [k, g] of rooms) g.visible = every || sight.parts.has(k)
     for (const p of pieces) {
+      if (every) { const way = p.ways[camera === ctx.camera ? 0 : p.ways.length - 1]!; p.mesh.geometry = way.g; way.g.setDrawRange(0, Infinity); continue } // one order for the puddles and the other for the eye, so both are sent
       const part = sight.parts.get(p.room); if (!part) continue
       let least = Infinity
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
-    const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
-    if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
+    const open = every ? WHOLE : sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
+    if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(every || sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
     return fresh
