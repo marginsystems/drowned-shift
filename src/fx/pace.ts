@@ -22,6 +22,7 @@ export interface Pace {
   readonly ratio: number
   readonly scale: number
   readonly low: boolean
+  /** Begins anew on this quality, with as many points as the card should manage. */
   set(low: boolean): void
 }
 interface Step { low: boolean; scale: number; points: number }
@@ -54,7 +55,7 @@ export function createPace(startLow: boolean, points = POINTS.usual): Pace {
       const { low } = steps[at]!; w = width; h = height; dense = d; build()
       at = from = place(low, low ? Math.min(aim, POINTS.low) : aim); before = calm = count = 0; stuck = trying = false; look = FIRST; skip = look.settle
     },
-    set(v) { if (steps[at]!.low !== v) at = place(v, points); from = at; aim = v ? aim : points; before = calm = count = 0; stuck = trying = false; patience = CALM; look = FIRST; skip = look.settle },
+    set(v) { aim = points; at = from = place(v, points); before = calm = count = 0; stuck = trying = false; patience = CALM; look = FIRST; skip = look.settle },
     frame(ms, rise = true) {
       if (skip > 0) { skip--; return false }
       times[count++] = ms

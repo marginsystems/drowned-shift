@@ -138,7 +138,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
   const shine = [0, 1].map(() => ({ peak: 0, fade: 1, from: -9, stay: 0, long: 0 })), warm = new THREE.Color()
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low', points), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, fired = -9, rose = -9, burning = false, slow = 0, hold = 0, pull = 1, hung = 0, dusted = -9, began = -8, over = false, fell = 0, playing = false, menu = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0, lamped = false
+  let real = 0, stop = 0, lastStop = -9, fired = -9, rose = -9, burning = false, slow = 0, hold = 0, pull = 1, hung = 0, dusted = -9, began = -8, over = false, fell = 0, playing = false, menu = false, auto = true, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0, lamped = false
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -432,7 +432,11 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       if (f) fog.put(f, haze)
       try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt, ctx.world.glows) } finally { if (f) fog.back(f) }
     },
-    ratio(width, height, dense) { pace.fit(width, height, dense); return ctx.settings.quality === 'auto' ? pace.ratio : ratio(ctx.quality === 'low', dense) },
+    ratio(width, height, dense) {
+      const now = ctx.settings.quality === 'auto'
+      pace.fit(width, height, dense); if (now && !auto) pace.set(ctx.quality === 'low') // back from a quality chosen by hand, which may be the same
+      auto = now; return now ? pace.ratio : ratio(ctx.quality === 'low', dense)
+    },
     resize() {
       frame.resize(ctx.quality)
       air.uniforms.tall.value = frame.target.height
