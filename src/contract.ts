@@ -332,7 +332,11 @@ export interface Zombies extends Part {
   /** Everything within reach in front, for the melee. */
   near(p: THREE.Vector3, dir: THREE.Vector3, reach: number, halfAngle: number): ZombieHit[]
   /** Emits zombie:hit and zombie:die. push is metres per second. */
-  damage(hit: ZombieHit, amount: number, o: { weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup' }): void
+  damage(hit: ZombieHit, amount: number, o: {
+    weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'
+    /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
+    also?: readonly THREE.Vector3[]
+  }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void
   /** The harpoon holds this one at a point of the world, for so long. Alive it cannot walk, dead it hangs there. Call it after damage(). */
