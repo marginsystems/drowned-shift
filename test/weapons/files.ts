@@ -1,6 +1,7 @@
 // The real models from public/weapons/ in a test: shapes, places and joints. No pictures: nothing here looks at them.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 
 interface Gltf {
@@ -37,4 +38,14 @@ export async function gltf(path: string): Promise<{ scene: THREE.Object3D; anima
     scene = new THREE.Group(); scene.add(...g.scenes[g.scene ?? 0].nodes.map(make)); read.set(path, scene)
   }
   return { scene, animations: [] }
+}
+
+/** The file with its skins, but without its pictures: there is nothing here that could unpack them. */
+export async function skinned(path: string) {
+  const b = readFileSync(`public/${path}`), long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)) as Record<string, unknown>
+  for (const k of ['images', 'textures', 'samplers', 'extensionsUsed', 'extensionsRequired']) delete g[k]
+  g.materials = (g.materials as { name: string }[]).map(m => ({ name: m.name }))
+  const text = JSON.stringify(g), json = Buffer.from(text.padEnd(text.length + (4 - Buffer.byteLength(text) % 4) % 4)), head = Buffer.alloc(20), bin = b.subarray(20 + long)
+  head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + bin.length, 8); head.writeUInt32LE(json.length, 12); head.write('JSON', 16)
+  return new GLTFLoader().parseAsync(new Uint8Array(Buffer.concat([head, json, bin])).buffer, '')
 }

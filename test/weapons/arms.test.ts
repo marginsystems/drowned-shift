@@ -1,11 +1,9 @@
 // The arms from public/weapons/arms.glb as src/weapons/arms.ts moves them: hands on their grip points, arms that hold together, and fingers around things without going into them.
-import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
 import { loadArms, type Arm, type Arms, type Fitting, type Side } from '../../src/weapons/arms.ts'
-import { gltf } from './files.ts'
+import { gltf, skinned } from './files.ts'
 
 type Vec = [number, number, number]
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), NONE = new THREE.Quaternion(), SIDES: Side[] = ['left', 'right'], FINGERS = ['index', 'middle', 'ring', 'little', 'thumb'], JOINTS = FINGERS.flatMap(f => [1, 2, 3].map(i => f + i))
@@ -15,15 +13,6 @@ const context = (load: (path: string) => Promise<unknown>) => ({ assets: { gltf:
 /** The same turn for the other hand. */
 const mirrored = (q: THREE.Quaternion, s: Side) => s === 'left' ? new THREE.Quaternion(q.x, -q.y, -q.z, q.w) : q
 
-/** The file with its skins, but without its pictures: there is nothing here that could unpack them. */
-async function skinned(path: string) {
-  const b = readFileSync(`public/${path}`), long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)) as Record<string, unknown>
-  for (const k of ['images', 'textures', 'samplers', 'extensionsUsed', 'extensionsRequired']) delete g[k]
-  g.materials = (g.materials as { name: string }[]).map(m => ({ name: m.name }))
-  const text = JSON.stringify(g), json = Buffer.from(text.padEnd(text.length + (4 - Buffer.byteLength(text) % 4) % 4)), head = Buffer.alloc(20), bin = b.subarray(20 + long)
-  head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + json.length + bin.length, 8); head.writeUInt32LE(json.length, 12); head.write('JSON', 16)
-  return new GLTFLoader().parseAsync(new Uint8Array(Buffer.concat([head, json, bin])).buffer, '')
-}
 const file = skinned('weapons/arms.glb')
 async function load(): Promise<Arms> { const arms = await loadArms(context(() => file)); if (!arms) throw new Error('no arms'); return arms }
 

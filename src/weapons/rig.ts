@@ -13,6 +13,7 @@ import { createGlare } from './glare.ts'
 import { GRAIN } from './grain.ts'
 import { CARRY, GRIPS, PIVOT } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
+import type { Reach } from './reach.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
 const GUN_FOV = 52
@@ -181,10 +182,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
   let gaze = -1
   // How far the gun has turned around the finger, and whether the hand still turns it.
   let whirl = 0, twirled = false
-  let model: Model | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
+  let model: Model | null = null, reach: Reach | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose(), elbow = new THREE.Vector3(), unturn = new THREE.Quaternion()
+  const HIP = [0, 0, 0, 0, 0, 0]
   const mover: Frame = {
-    gun: extra,
+    gun: extra, hip: HIP,
     part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const p = model?.parts.get(name); if (p) { const w = p.want; w[0] += x; w[1] += y; w[2] += z; w[3] += rx; w[4] += ry; w[5] += rz } },
     hide(name, on) { if (name === 'ammo') { if (model) model.spent = on; return } const p = model?.parts.get(name); if (p) p.hidden = on },
     hold(hand, name, k, x = 0, y = 0, z = 0) {
@@ -212,6 +214,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
 
   return {
     root, arm,
+    /** The arms that hold the guns they know. */
+    use(r: Reach) { reach = r; root.add(r.root) },
     get model() { return model },
     /** How much wider the world is drawn than the gun: the same place in the picture is a smaller angle for the gun. */
     get wide() { return uniforms.gunView.value },
@@ -272,7 +276,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
-      now.tuck = tuck; move(now, mover)
+      now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; const o = model.hold.hip; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {
@@ -292,7 +296,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // What a hand holds is in its place by now, so the hand can be there too.
       for (const [name, h] of model.hands) { h.press = now.since < (now.held ?? 0) ? 1 : 0; elbow.copy(name === 'right' ? RIGHT : LEFT); for (const r of h.reaches) if (r.elbow) elbow.lerp(r.elbow, r.now); elbow.sub(arm.position).applyQuaternion(unturn.copy(arm.quaternion).invert()); h.frame(dt, settle || model.parts.get(name)!.hidden, elbow, smooth((Math.abs(soft.rz) + Math.abs(soft.ry)) * 1.5)) }
       for (const c in soft) { const k = c as keyof Pose; soft[k] = settle ? extra[k] : ease(soft[k], extra[k], 26, dt) }
-      settle = false
+      const fresh = settle; settle = false
       const h = model.hold, free = 1 - aimed, step = Math.max(real, 1e-4), heavy = 0.7 + h.length * 0.5
 
       // It lags behind the turn and swings past it a little.
@@ -338,6 +342,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + climb.x + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + side.x - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + twist.x - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
+      if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh) }
       root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 

@@ -15,6 +15,8 @@ import { createKnife } from './knife.ts'
 import { loadModels, type Models } from './models.ts'
 import { CUES, MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
+import { DRILLED, DRILLS } from './drills.ts'
+import { createReach, type Reach } from './reach.ts'
 import { APART, assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
 import { createShot } from './shot.ts'
@@ -38,7 +40,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
-  let made: Models | null = null, move = MOVES.sidearm
+  let made: Models | null = null, reach: Reach | null = null, move = MOVES.sidearm
   let fine: THREE.Texture | null = null
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, soft = 1, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
@@ -77,7 +79,8 @@ export function createWeapons(ctx: Ctx): Arms {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; out = rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
       ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? GUNS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
-      made = await loadModels(ctx, Object.keys(GUNS))
+      reach = await createReach(ctx, dress); if (reach) rig.use(reach)
+      made = await loadModels(ctx, Object.keys(GUNS), id => !!reach?.knows(id))
       for (const id in GUNS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
       flight.warm()
@@ -153,7 +156,7 @@ export function createWeapons(ctx: Ctx): Arms {
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? 0.62 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = MOVES[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.mag = slot()?.mag ?? 0; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
@@ -165,7 +168,7 @@ export function createWeapons(ctx: Ctx): Arms {
     const { stage } = hands, part = stage === 'none' ? 0 : paced(hands.part, own), before = stage === staged && part >= through ? through : 0
     staged = stage; through = part; if (stage === 'none') return
     const id = gun().stats.id, proud = (slot()?.level ?? 0) > 0
-    for (const c of CUES[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
+    for (const c of (reach?.knows(id) ? DRILLED : CUES)[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
   }
   /** The gun in `active` is in hand from now on. */
   function take() { hands.take(gun(), slot()); bloom = 0; round = 0 }
@@ -252,7 +255,7 @@ export function createWeapons(ctx: Ctx): Arms {
     if (id !== 'flare') bare.getObjectByName('shell')?.removeFromParent()
     plain.set(id, bare)
     marks.set(id, rings(id, root)); const m = assemble(dress(root), HOLDS[id] ?? HOLDS.sidearm)
-    m.root.visible = false; rig.arm.add(m.root); models.set(id, m)
+    m.root.visible = false; rig.arm.add(m.root); models.set(id, m); if (reach?.knows(id)) reach.add(id, m)
   }
   /** Its own materials: the same gun also hangs on the wall and lies in the crate, where nothing may be bent. */
   function dress(root: THREE.Object3D) {
@@ -264,7 +267,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
-    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin)/.test(mat.name) ? fine ??= grain() : null)
+    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null)
     return root
   }
   return me
