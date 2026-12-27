@@ -326,7 +326,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // a thin rail and off it again, and the gun would swing in and out with every shot.
       direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
-      tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
+      // With fewer flashes not while a flare lights the room: one that goes off right ahead pushes the player aside, past the post that was in the way, and
+      // the gun would swing across the fire into the sights. Its edges flashed more than three times in a second.
+      if (!now.calm || !now.lit) { tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0 }
       const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = less ? MATT : lerp(1, DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)

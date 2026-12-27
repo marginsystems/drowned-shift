@@ -164,7 +164,7 @@ export function createWeapons(ctx: Ctx): Arms {
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)

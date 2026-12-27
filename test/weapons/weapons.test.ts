@@ -214,6 +214,15 @@ describe('in the hand', () => {
       }
       const usual = await second(false); expect(usual).toBeGreaterThan(0); expect(await second(true)).toBeCloseTo(usual, 6)
     })
+    it('leaves the Distress Call where it is with fewer flashes while its fire burns, though whoever fired is past the rail that held it back', async () => {
+      const path = async (fewer: boolean, away: boolean) => {
+        const { ctx, keys, more } = await range60('flare', true, -30, 1.63, fewer), arm = ctx.scene.getObjectByName('gun in hand')!.children[0]!, health = ctx.player.health, seen: THREE.Vector3[] = []
+        keys.tap('fire'); more(); expect(ctx.player.health, 'it went off on the rail').toBeLessThan(health); if (away) ctx.player.position.z += 1
+        for (let i = 0; i < 120; i++) { more(); seen.push(arm.position.clone()) } return seen // two seconds, and the reload begins in them
+      }
+      const furthest = async (fewer: boolean) => { const stay = await path(fewer, false), gone = await path(fewer, true); return Math.max(...stay.map((at, i) => at.distanceTo(gone[i]!))) }
+      expect(await furthest(true)).toBeLessThan(0.002); expect(await furthest(false)).toBeGreaterThan(0.05)
+    })
     it('does not swing a gun in and out when the recoil lifts the view onto a thin rail, and pulls it in for whoever looks at the rail', async () => {
       for (const id of ['pump', 'lmg', 'smg', 'sidearm'] as const) for (const aimed of [false, true]) {
         const eye = V(0, 0, 0), way = V(0, 0, 0), burst = async (rail: number) => {
