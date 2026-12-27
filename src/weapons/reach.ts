@@ -108,7 +108,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
         k.takes[side].set(name, h); if (take.fit === false || take.eye) continue
         const solid: THREE.Object3D[] = take.solid ? take.solid.flatMap(s => s === 'hand' ? [arms.right.mesh] : m.parts.get(s)?.node ?? []) : [m.metal]
         if (take.solid?.includes('hand')) { const r = k.takes.right.get('gun')!; where(k, r, m, undefined, undefined); arms.right.take(r.pose, at, turn); arms.snap(); arms.frame(0); arms.root.updateMatrixWorld(true) }
-        told[`${side} ${name}`] = arm.fit(pose, { pose: take.pose, at: h.at, turn: h.turn, gun: m.root, solid, trigger: take.trigger ? new THREE.Vector3(...take.trigger) : undefined, seat: take.seat ?? true })
+        told[`${side} ${name}`] = arm.fit(pose, { pose: take.pose, at: h.at, turn: h.turn, gun: m.root, solid, trigger: take.trigger ? new THREE.Vector3(...take.trigger) : undefined, seat: take.seat ?? true, around: take.around })
       }
       const mag = m.parts.get('mag')?.node; if (mag) { k.spare = mag.clone(true); k.spare.visible = false; k.spare.name = 'old magazine'; root.add(k.spare) }
       arms.snap(); return told
