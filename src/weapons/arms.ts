@@ -101,6 +101,7 @@ export async function loadArms(ctx: Pick<Ctx, 'assets' | 'renderer'>): Promise<A
     const left = createArm(root, 'left', grips.L), right = createArm(root, 'right', grips.R), meshes = [left.arm.mesh, right.arm.mesh]
     const sharp = Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() ?? 1), sent = new Set<THREE.Texture>()
     for (const o of meshes) {
+      o.geometry = longer(o.geometry)
       // Always in the picture, and a hand of the player throws no shadow on the world.
       o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false
       const m = o.material as THREE.MeshStandardMaterial
@@ -109,6 +110,38 @@ export async function loadArms(ctx: Pick<Ctx, 'assets' | 'renderer'>): Promise<A
     root.removeFromParent()
     return { root, meshes, left: left.arm, right: right.arm, frame(dt) { left.frame(dt); right.frame(dt) }, snap() { left.snap(); right.snap() } }
   } catch (e) { console.warn('The arms did not load:', e instanceof Error ? e.message : e); return null }
+}
+
+/** The rows of the sleeve in its picture: the first one behind the hem of the cuff, and the last one before the elbow ends it. */
+const CUFF = 0.66, LAST = 0.949
+/** The mirror image is this much longer than what it shows. */
+const MORE = 1.4
+/** The sleeve ends a little behind the elbow, and a hand that reaches across the picture brings that end into it. So the sleeve goes on from its last row as its own mirror image, for as long as it is itself. Shape and picture go through without a seam. */
+function longer(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const done = g.userData.longer as THREE.BufferGeometry | undefined, pos = g.getAttribute('position'), uv = g.getAttribute('uv'), nor = g.getAttribute('normal'), index = g.index; if (done) return done; if (!index || !uv || !nor) return g
+  // All that hangs together with the point furthest from the hand is the sleeve.
+  const next: number[][] = Array.from({ length: pos.count }, () => []); for (let i = 0; i < index.count; i += 3) for (let k = 0; k < 3; k++) next[index.getX(i + k)]!.push(index.getX(i), index.getX(i + 1), index.getX(i + 2))
+  let far = 0; for (let i = 1; i < pos.count; i++) if (pos.getY(i) < pos.getY(far)) far = i
+  const sleeve = new Set([far]), todo = [far]; while (todo.length) for (const n of next[todo.pop()!]!) if (!sleeve.has(n)) { sleeve.add(n); todo.push(n) }
+  const ring = [...sleeve].filter(i => Math.abs(uv.getY(i) - LAST) < 0.003); if (ring.length < 8) return g
+  const copies = [...sleeve].filter(i => uv.getY(i) > CUFF && uv.getY(i) < LAST - 0.003), as = new Map<number, number>([...ring.map(i => [i, i] as const), ...copies.map((i, k) => [i, pos.count + k] as const)])
+  // The plane of the last row: its middle, and across it by Newell.
+  const mid = new THREE.Vector3(), across = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(); for (const i of ring) mid.add(a.fromBufferAttribute(pos, i)); mid.divideScalar(ring.length); ring.sort((i, k) => Math.atan2(pos.getZ(i) - mid.z, pos.getX(i) - mid.x) - Math.atan2(pos.getZ(k) - mid.z, pos.getX(k) - mid.x))
+  ring.forEach((i, k) => { a.fromBufferAttribute(pos, i).sub(mid); b.fromBufferAttribute(pos, ring[(k + 1) % ring.length]!).sub(mid); across.add(a.cross(b)) }); across.normalize()
+  const out = new THREE.BufferGeometry()
+  for (const [name, from] of Object.entries(g.attributes)) {
+    const n = from.itemSize, to = new THREE.BufferAttribute(name === 'position' || name === 'normal' ? new Float32Array((pos.count + copies.length) * n) : new (from.array.constructor as new (n: number) => THREE.TypedArray)((pos.count + copies.length) * n), n, name !== 'position' && name !== 'normal' && from.normalized)
+    for (let i = 0; i < pos.count + copies.length; i++) {
+      // All of the new piece hangs on the bone of the last row.
+      const src = i < pos.count ? i : name.startsWith('skin') ? ring[0]! : copies[i - pos.count]!; for (let k = 0; k < n; k++) to.setComponent(i, k, from.getComponent(src, k))
+      if (i < pos.count || name !== 'position' && name !== 'normal') continue
+      a.fromBufferAttribute(from, src); a.addScaledVector(across, name === 'position' ? -(1 + MORE) * b.copy(a).sub(mid).dot(across) : -2 * a.dot(across)); to.setXYZ(i, a.x, a.y, a.z)
+    }
+    out.setAttribute(name, to)
+  }
+  // The old end goes, and the mirror turns its triangles round.
+  const list: number[] = []; for (let i = 0; i < index.count; i += 3) { const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)] as const; if (!sleeve.has(t[0]) || t.every(x => uv.getY(x) < LAST + 0.003)) list.push(...t); if (t.every(x => as.has(x))) list.push(as.get(t[0])!, as.get(t[2])!, as.get(t[1])!) }
+  out.setIndex(list); return g.userData.longer = out
 }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3(), bent = new THREE.Vector3(), out = new THREE.Vector3()
