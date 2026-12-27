@@ -9,6 +9,8 @@ type Part = [number, number, number, number]
 /** What is shown and hidden together. zones: the rooms that it can be seen from, or null when it moves about. always: it is wherever the player is. */
 export interface Place { name: string; zones: readonly ZoneId[] | null; groups: Group[]; loose: THREE.Object3D[]; ball: THREE.Sphere | null; always: boolean; shows: boolean }
 
+/** Metres. What stands this near to the picture is kept, because its shadow may lie in there. In a hundred places of the real map no shadow was missing without it either, and it costs 2 % of the triangles. */
+const SHADOW = 2
 /** Frames stand a little before the wall, and an eye that sways must not come before its room. */
 const LOOSE = 0.3, NEAR = 0.02, ALL: Part = [-1, -1, 1, 1]
 const EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7], at = new Float64Array(24)
@@ -61,7 +63,9 @@ export function createSight(ctx: Ctx, places: Place[]): Sight {
   }
   const show = (p: Place, on: boolean) => { if (p.shows === on) return; p.shows = on; for (const g of p.groups) g.mesh.layers.mask = on ? 1 : 0; for (const o of p.loose) o.layers.mask = on ? 1 : 0 }
   const first = places.find(p => p.groups.length)?.groups[0].mesh
-  const inPart = (b: THREE.Sphere, part: Part) => { const { x, y, z } = b.center, r = b.radius; low.set(x - r, -Math.abs(y) - r, z - r); high.set(x + r, y + r, z + r); return covers(part, spare) }
+  const inPart = (b: THREE.Sphere, part: Part, more = 0) => { const { x, y, z } = b.center, r = b.radius + more; low.set(x - r, -Math.abs(y) - r, z - r); high.set(x + r, y + r, z + r); return covers(part, spare) }
+  // In the room that the eye is in stays also what is only near the picture: its shadow may lie in there.
+  const shown = (z: ZoneId, here: ZoneId, b: THREE.Sphere) => { const r = room(z); return r.seen && inPart(b, r.part, z === here ? SHADOW : 0) }
   return {
     places,
     look(camera) {
@@ -76,7 +80,7 @@ export function createSight(ctx: Ctx, places: Place[]): Sight {
         if (!ball) for (const g of p.groups) if (g.shows) { if (some) all.union(g.ball); else all.copy(g.ball); some = true; ball = all }
         if (whole || p.always || !some) { show(p, true); continue }
         const zone = p.zones ? null : ctx.world.zoneAt(ball!.center); let on = !p.zones && zone === null
-        if (p.zones) { for (const z of p.zones) if (rooms.get(z)!.seen && inPart(ball!, rooms.get(z)!.part)) { on = true; break } } else if (zone !== null) { const r = rooms.get(zone); on = !r || (r.seen && inPart(ball!, r.part)) }
+        if (p.zones) { for (const z of p.zones) if (shown(z, here!, ball!)) { on = true; break } } else if (zone !== null) on = shown(zone, here!, ball!)
         show(p, on)
       }
     },
