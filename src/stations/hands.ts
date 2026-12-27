@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { BOARDS, type Boards, type Grip } from './boards.ts'
-import { clamp, Kit, lathe, mix, plate, smooth } from './build.ts'
+import { clamp, Kit, lathe, mix, NEAR, plate, smooth } from './build.ts'
 import type { Look } from './materials.ts'
 import { away, type Station } from './place.ts'
 import { WRIST } from './sculpt.ts'
@@ -21,9 +21,9 @@ export function swing(p: number): number {
 
 function hammerShape(look: Look): Kit {
   const k = new Kit(), grip = look.shapes.get('grip'), steel = 0x9a9891, y = HAMMER.face[1]
-  k.add('wood', lathe([[0, -0.098], [0.014, -0.098], [0.0165, -0.09], [0.0148, -0.03], [0.0155, 0.04], [0.0115, 0.12], [0.012, y + 0.022], [0, y + 0.022]], 12), { scale: [0.82, 1, 1], color: 0xe0c49a, shade: 1.1 })
+  k.add('wood', lathe([[0, -0.098], [0.014, -0.098], [0.0165, -0.09], [0.0148, -0.03], [0.0155, 0.04], [0.0115, 0.12], [0.012, y + 0.022], [0, y + 0.022]], 12, undefined, NEAR), { scale: [0.82, 1, 1], color: 0xe0c49a, shade: 1.1 })
   k.box('bright', 0.026, 0.032, 0.036, { at: [0, y, 0], color: steel, bevel: 0.004 })
-  k.add('bright', lathe([[0, -0.036], [0.0115, -0.036], [0.0105, 0], [0.0145, 0.008], [0.0145, 0.02], [0.0125, 0.024], [0.0125, 0.024], [0, 0.0255]], 14), { at: [0, y, 0.041], rot: [Math.PI / 2, 0, 0], color: steel })
+  k.add('bright', lathe([[0, -0.036], [0.0115, -0.036], [0.0105, 0], [0.0145, 0.008], [0.0145, 0.02], [0.0125, 0.024], [0.0125, 0.024], [0, 0.0255]], 14, undefined, NEAR), { at: [0, y, 0.041], rot: [Math.PI / 2, 0, 0], color: steel })
   // Two claws that bend down behind the head.
   for (const s of [-1, 1]) k.add('bright', plate([[0.012, 0.012], [-0.02, 0.011], [-0.05, -0.002], [-0.07, -0.026], [-0.066, -0.028], [-0.044, -0.013], [-0.018, -0.008], [0.012, -0.012]], 0.0075, 0.0012), { at: [s * 0.0065, y, -0.016], rot: [0, -Math.PI / 2 + s * 0.09, 0], color: steel })
   if (grip) k.add('plain', grip)

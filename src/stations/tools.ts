@@ -36,7 +36,7 @@ export const TOOLS: Record<string, () => Kit> = {
     for (let i = 0; i < 6; i++) {
       const at: V3[] = [], n = 14, wide = 0.052 + jitter(i * 3) * 0.006, high = 0.098 + jitter(i * 5) * 0.01
       for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2; at.push([Math.sin(a) * wide * (1 - 0.25 * Math.cos(a)) + jitter(i * 17 + j) * 0.0035, -high - 0.004 + Math.cos(a) * high, 0.01 + (i % 3) * 0.0095 + jitter(i * 11 + j) * 0.003]) }
-      k.add('plain', pipe(at, 0.0056, 6, 44, true), { color: 0xa98f5e, shade: 0.75 + (i % 2) * 0.25, rough: 0.95 })
+      k.add('plain', pipe(at, 0.0056, 3, 13, true), { color: 0xa98f5e, shade: 0.75 + (i % 2) * 0.25, rough: 0.95 })
     }
     for (let i = 0; i < 4; i++) k.add('plain', lathe([[0.02, -0.0055], [0.0255, 0], [0.02, 0.0055]], 12), { at: [0, -0.05 - i * 0.0105, 0.02], color: 0xa98f5e, shade: 0.8 + (i % 2) * 0.2, rough: 0.95, scale: [1.35, 1, 0.8] })
     return k

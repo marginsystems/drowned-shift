@@ -4,12 +4,12 @@
 import * as THREE from 'three'
 import { MAX_BOARDS, STEP, type Ctx, type Gait, type Stations, type WindowId, type WindowSpot, type ZombieView } from '../contract.ts'
 import type { Bits } from './bits.ts'
-import { clamp, jitter, lathe, mix, noise, plankU, smooth } from './build.ts'
+import { clamp, jitter, lathe, mix, noise, plankU, smooth, type Geo } from './build.ts'
 import { KIND, type Look } from './materials.ts'
 import { anchor, facing, show, wallAt, type Station } from './place.ts'
 
 /** Tuned by eye. Seconds, metres. blows: at which part of the time the hammer lands. The last one lands as the plank is up. */
-export const BOARDS = { rings: 8, thick: 0.024, lap: [0.2, 0.42], auto: 0.42, stagger: 0.08, blows: [0.5, 0.74, 0.98], raise: 0.37 }
+export const BOARDS = { rings: 5, thick: 0.024, lap: [0.2, 0.42], auto: 0.42, stagger: 0.08, blows: [0.5, 0.74, 0.98], raise: 0.37 }
 /** A plank that is not nailed yet: how far its right and its left end and its nails stand out and how askew it is, and how much of that is left after each blow. */
 export const HELD = { right: 0.095, left: 0.035, nail: 0.055, turn: 0.105, left_: [1, 0.56, 0.25, 0], drive: 0.035 }
 /**
@@ -93,13 +93,14 @@ export type Held = NonNullable<ReturnType<NonNullable<Stations['grip']>>>
 const v = new THREE.Vector3(), n = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), f = new THREE.Vector3(), r = new THREE.Vector3(), O = new THREE.Vector3(), Q = new THREE.Quaternion()
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), FLIP = new THREE.Quaternion(0, 0, 1, 0), turn = new THREE.Matrix4()
 
-interface Out { p: number[]; n: number[]; uv: number[]; c: number[]; k: number[]; i: number[] }
+/** far: the corners from afar, of the same points. */
+interface Out { p: number[]; n: number[]; uv: number[]; c: number[]; k: number[]; i: number[]; far: number[] }
 /**
  * One plank along x, its front to +z, with chamfered edges, broken ends and four nails, in two pieces that part at `crack`.
  * `end` is the side of the larger one. Gives where each part of it ends: the stump, its torn face, the rest, its torn face, the nails of both.
  */
 function plankShape(long: number, high: number, k: number, end: number, crack: number, nails: [number, number][], out: Out): number[] {
-  const { rings, thick } = BOARDS, h = high / 2, t = thick / 2, e = 0.004, [u0, u1] = plankU(k * 4 + 1), shift = noise(k + 3), C = 10, N = 2 * C + 4
+  const { rings, thick } = BOARDS, h = high / 2, t = thick / 2, e = 0.004, [u0, u1] = plankU(k * 4 + 1), shift = noise(k + 3), C = 8, N = 2 * C + 4
   // Round the plank: its front from below to above, the upper edge, its back, the lower edge. [y, z, normal y, normal z, u, column]
   const ring: number[][] = [], across = (c: number) => mix(-h + e, h - e, (c + (c > 0 && c < C - 1 ? jitter(k * 17 + c) * 0.36 : 0)) / (C - 1))
   for (let c = 0; c < C; c++) ring.push([across(c), t, 0, 1, (across(c) + h - e) / (high - 2 * e), c])
@@ -115,27 +116,31 @@ function plankShape(long: number, high: number, k: number, end: number, crack: n
   const rag = (side: number) => (j: number) => side * (long / 2 + ring[j][0] / h * jitter(k * 13 + side * 3) * (side === end && k % 3 === 0 ? 0.04 : 0.008) + jitter(k * 19 + side * 7 + ring[j][5] * 3) * 0.004)
   const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color, a: number, kind: number, u = 0, w = 0) => { out.p.push(x, y, z); out.n.push(nx, ny, nz); out.uv.push(u, w); out.c.push(c.r, c.g, c.b, a); out.k.push(kind); return out.p.length / 3 - 1 }
   const dull = new THREE.Color(tint.r * 0.75, tint.g * 0.7, tint.b * 0.6)
+  // Only the torn end has a point for each tooth. From there on a plank is a box with its bevels: these points of the ring.
+  const plain = [0, C - 1, C, C + 1, C + 2, 2 * C + 1, 2 * C + 2, 2 * C + 3], whole = ring.map((_, j) => j)
   function piece(at: ((j: number) => number)[], cap: number) { // from the left to the right, and a cap on the outer end
-    const base = out.p.length / 3
-    at.forEach((x, s) => ring.forEach(([y, z, ny, nz, u], j) => {
-      const px = x(j); put(px, y + wave(px), z, 0, ny, nz, tint, 1, KIND.wood, mix(u0, u1, u), px / 2 + shift)
-      if (s) { const a = base + (s - 1) * N + j, b = base + (s - 1) * N + (j + 1) % N; out.i.push(a, a + N, b, b, a + N, b + N) }
-    }))
-    const first = out.p.length / 3, src = base + (cap < 0 ? 0 : (at.length - 1) * N)
-    for (let j = 0; j < N; j++) put(out.p[(src + j) * 3], out.p[(src + j) * 3 + 1], out.p[(src + j) * 3 + 2], cap, 0, 0, dull, 1, KIND.wood, mix(u0, u1, ring[j][4]), shift + ring[j][1] * 2)
-    // From the front to the back, strip by strip: the point behind column j is number N - 3 - j.
-    for (let j = -1; j < C; j++) { const a = first + (j + N) % N, b = first + j + 1, c = first + (N - 4 - j + N) % N, d = first + (N - 3 - j) % N; if (cap > 0) out.i.push(a, c, b, a, d, c); else out.i.push(a, b, c, a, c, d) }
+    const sets = at.map((x, s) => { const on = x === torn ? whole : plain, base = out.p.length / 3; for (const j of on) { const [y, z, ny, nz, u] = ring[j], px = x(j); put(px, y + wave(px), z, 0, ny, nz, tint, 1, KIND.wood, mix(u0, u1, u), px / 2 + shift) } return { on, base } })
+    /** Joins two rings, the left one first. Between two corners of the box the longer row goes to the nearest of the shorter one. */
+    const join = (a: (typeof sets)[number], b: (typeof sets)[number], to: number[]) => { for (let m = 0; m < 8; m++) {
+      const row = ({ on, base }: typeof a) => { const from = on.indexOf(plain[m]), end = on.indexOf(plain[(m + 1) % 8]), n = (end - from + on.length) % on.length; return Array.from({ length: n + 1 }, (_, i) => base + (from + i) % on.length) }, p = row(a), q = row(b)
+      let i = 0, k = 0; while (i < p.length - 1 || k < q.length - 1) if (k === q.length - 1 || (i < p.length - 1 && (i + 1) / p.length <= (k + 1) / q.length)) to.push(p[i], q[k], p[++i]); else to.push(p[i], q[k], q[++k])
+    } }
+    for (let s = 1; s < sets.length; s++) join(sets[s - 1], sets[s], out.i)
+    const mid = sets.length >> 1; if (sets.length > 2) { join(sets[0], sets[mid], out.far); join(sets[mid], sets.at(-1)!, out.far) } else join(sets[0], sets[1], out.far)
+    const { base } = cap < 0 ? sets[0] : sets.at(-1)!, first = out.p.length / 3
+    plain.forEach((j, m) => put(out.p[(base + m) * 3], out.p[(base + m) * 3 + 1], out.p[(base + m) * 3 + 2], cap, 0, 0, dull, 1, KIND.wood, mix(u0, u1, ring[j][4]), shift + ring[j][1] * 2))
+    for (let m = 1; m < 7; m++) { const t = [first, first + (cap > 0 ? m + 1 : m), first + (cap > 0 ? m : m + 1)]; out.i.push(...t); out.far.push(...t) }
   }
   /** The torn face, which looks to `side`, and splinters that stand out of it. In a whole plank they are inside the other piece. */
   function tear(side: number, many: number, reach: number) {
-    const face = (P: number[][], shade: number) => { // a flat triangle or quad, that looks to side
+    const face = (P: number[][], shade: number, far = false) => { // a flat triangle or quad, that looks to side
       const a = v.set(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]), b = n.set(P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]), m = a.cross(b).normalize(), turned = m.x * side < 0; if (turned) m.negate()
       const c = new THREE.Color(RAW[0] * shade, RAW[1] * shade, RAW[2] * shade), id = P.map(p => put(p[0], p[1], p[2], m.x, m.y, m.z, c, 1, KIND.wood, mix(u0, u1, 0.2 + 0.6 * (p[1] / high + 0.5)) + p[2] * 0.4, p[0] / 2 + shift + 0.3))
-      for (let i = 2; i < id.length; i++) if (turned) out.i.push(id[0], id[i], id[i - 1]); else out.i.push(id[0], id[i - 1], id[i])
+      for (let i = 2; i < id.length; i++) { const t = turned ? [id[0], id[i], id[i - 1]] : [id[0], id[i - 1], id[i]]; out.i.push(...t); if (far) out.far.push(...t) }
     }
     for (let c = 0; c < C - 1; c++) {
       const ya = c ? across(c) : -h, yb = c < C - 2 ? across(c + 1) : h
-      face([[front[c], ya + wave(front[c]), t], [front[c + 1], yb + wave(front[c + 1]), t], [back[c + 1], yb + wave(back[c + 1]), -t], [back[c], ya + wave(back[c]), -t]], 0.7 + noise(k + c * 3 + side) * 0.4)
+      face([[front[c], ya + wave(front[c]), t], [front[c + 1], yb + wave(front[c + 1]), t], [back[c + 1], yb + wave(back[c + 1]), -t], [back[c], ya + wave(back[c]), -t]], 0.7 + noise(k + c * 3 + side) * 0.4, true)
     }
     for (let s = 0; s < many; s++) {
       const y = mix(-h, h, (s + 0.25 + noise(k * 11 + s + side) * 0.5) / many), z = jitter(k * 9 + s) * 0.004, tip = [crack + side * reach * (0.6 + 0.4 * noise(k + s * 7 + side)), y + jitter(k + s * 5) * 0.012, z], from = crack - side * 0.03, w = 0.008 + noise(s + k) * 0.004
@@ -148,10 +153,11 @@ function plankShape(long: number, high: number, k: number, end: number, crack: n
   const all = [torn, ...Array.from({ length: rings - 2 }, (_, s) => inner(s + 1)), rag(end)]
   piece(end > 0 ? all : all.reverse(), end); marks.push(mark()); tear(sign, 3, 0.1); marks.push(mark())
   // Dark heads, and a bright shaft that one sees only as long as the nail is not in.
-  const nail = lathe([[0, -0.064], [0.0032, -0.056], [0.0032, 0], [0.0032, 0], [0.0098, 0], [0.0098, 0.002], [0, 0.0055]], 6), head = new THREE.Color(0.9, 0.88, 0.85), shaft = new THREE.Color(0.5, 0.5, 0.48)
+  const pin = lathe([[0, -0.064], [0.0032, -0.056], [0.0032, 0]], 3), cap = lathe([[0, 0], [0.0098, 0], [0.0098, 0], [0, 0.0055]], 5), foot = pin.p.length
+  const nail: Geo = { p: [...pin.p, ...cap.p], n: [...pin.n, ...cap.n], uv: [...pin.uv, ...cap.uv], i: [...pin.i, ...cap.i.map(i => i + foot / 3)] }, head = new THREE.Color(0.9, 0.88, 0.85), shaft = new THREE.Color(0.5, 0.5, 0.48)
   for (const [x, y] of nails) {
     const at = out.p.length / 3
-    for (let j = 0; j < nail.p.length; j += 3) put(x + nail.p[j], y + nail.p[j + 2], t + nail.p[j + 1], nail.n[j], nail.n[j + 2], nail.n[j + 1], j < 63 ? shaft : head, j < 63 ? 0.4 : 1, j < 63 ? KIND.plain : KIND.steel, k * 0.1 + nail.uv[j / 3 * 2], nail.uv[j / 3 * 2 + 1])
+    for (let j = 0; j < nail.p.length; j += 3) put(x + nail.p[j], y + nail.p[j + 2], t + nail.p[j + 1], nail.n[j], nail.n[j + 2], nail.n[j + 1], j < foot ? shaft : head, j < foot ? 0.4 : 1, j < foot ? KIND.plain : KIND.steel, k * 0.1 + nail.uv[j / 3 * 2], nail.uv[j / 3 * 2 + 1])
     for (let j = 0; j < nail.i.length; j += 3) out.i.push(at + nail.i[j], at + nail.i[j + 2], at + nail.i[j + 1])
     marks.push(mark())
   }
@@ -192,7 +198,7 @@ class Window {
     this.top = top
     this.near = spot.position.clone().addScaledVector(facing(spot.yaw, f), wall)
     this.grip = { ...reach(), id: spot.id, root: this.root, at: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()] }
-    const out: Out = { p: [], n: [], uv: [], c: [], k: [], i: [] }, pitch = (top - spot.sill) / MAX_BOARDS, odd = noise(index * 3.1) > 0.5 ? 1 : -1
+    const out: Out = { p: [], n: [], uv: [], c: [], k: [], i: [], far: [] }, pitch = (top - spot.sill) / MAX_BOARDS, odd = noise(index * 3.1) > 0.5 ? 1 : -1
     for (let i = 0; i < MAX_BOARDS; i++) {
       const k = index * 6 + i, long = spot.width + mix(BOARDS.lap[0], BOARDS.lap[1], noise(k * 1.3 + 5)), high = clamp(pitch * (0.72 + noise(k * 2.1) * 0.2), 0.09, 0.24), start = out.p.length / 3
       // The last two come loose at opposite ends: one of them stands out towards you, from wherever you look along the wall.
@@ -216,6 +222,8 @@ class Window {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(out.c, 4)); g.setAttribute('kind', new THREE.Float32BufferAttribute(out.k, 1)); g.setIndex(out.i)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, spot.sill * 0.6, 0.4), 3)
     this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.name = this.root.name
+    const lean = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(g.attributes)) lean.setAttribute(name, a); lean.setIndex(out.far); lean.boundingSphere = g.boundingSphere
+    look.solid.ease(this.mesh, lean, new THREE.Sphere(new THREE.Vector3(0, (spot.sill + top) / 2, wall), spot.width / 2))
     this.root.add(this.mesh); show(look, this.root)
   }
   get count() { let c = 0; for (const p of this.planks) if (p.state === At.On || (p.state === At.Hands && p.auto)) c++; return c }

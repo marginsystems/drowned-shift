@@ -35,7 +35,7 @@ function things(look: Look, kind: PickupId): THREE.Object3D[] {
     for (let i = 0; i < 5; i++) k.add('brass', lathe([[0, 0], [0.009, 0], [0.009, 0.04], [0.006, 0.047], [0.006, 0.06], [0, 0.066]], 10), { at: [(i - 2) * 0.026, 0.045, 0] })
   } else if (kind === 'deadcalm') {
     // A ship's bell without its clapper.
-    k.add('brass', lathe([[0, 0.085], [0.022, 0.083], [0.042, 0.066], [0.05, 0.02], [0.056, -0.03], [0.074, -0.056], [0.076, -0.064], [0.068, -0.062], [0.05, -0.03], [0.042, 0.03], [0, 0.07]], 24)).add('brass', pipe([[-0.02, 0.08, 0], [-0.018, 0.11, 0], [0.018, 0.11, 0], [0.02, 0.08, 0]], 0.006, 8))
+    k.add('brass', lathe([[0, 0.085], [0.022, 0.083], [0.042, 0.066], [0.05, 0.02], [0.056, -0.03], [0.074, -0.056], [0.076, -0.064], [0.068, -0.062], [0.05, -0.03], [0.042, 0.03], [0, 0.07]], 20)).add('brass', pipe([[-0.02, 0.08, 0], [-0.018, 0.11, 0], [0.018, 0.11, 0], [0.02, 0.08, 0]], 0.006, 8))
   } else if (kind === 'doublescrip') {
     const face = look.sheet.picture('token', 160, 160, (g, w) => { g.fillStyle = '#b98a37'; g.fillRect(-2, -2, w + 4, w + 4); g.strokeStyle = '#3a240a'; g.lineWidth = 5; g.beginPath(); g.arc(w / 2, w / 2, 66, 0, 7); g.stroke(); letters(g, 'x2', w / 2, w / 2 + 24, { size: 48, weight: 0.18, align: 'center' }) })
     // One in front of the other, both with their face to the player.
@@ -110,7 +110,7 @@ void main() {
 
 export function createPickups(ctx: Ctx, look: Look, bits: Bits): Pickups {
   const kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards'], base = kinds.map(k => things(look, k)), drops: Drop[] = []
-  const ball = new THREE.IcosahedronGeometry(0.17, 4), flat = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), up = new THREE.Vector3(0, 1.5, 0), eye = new THREE.Vector3(), ahead = new THREE.Vector3(), turn = new THREE.Quaternion(), time = { value: 0 }
+  const ball = new THREE.IcosahedronGeometry(0.17, 2), flat = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), up = new THREE.Vector3(0, 1.5, 0), eye = new THREE.Vector3(), ahead = new THREE.Vector3(), turn = new THREE.Quaternion(), time = { value: 0 }
   // Every place in the pool has its own, because each fades for itself. The programs are shared.
   const water = (name: string, of: { vertexShader: string; fragmentShader: string }, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ name: `stations:${name}`, ...of, ...WATER, uniforms: { time, ...uniforms } })
   const sheet = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); sheet.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.25, 0), 1.8)

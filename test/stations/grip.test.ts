@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { beforeAll, expect, it } from 'vitest'
 import { MAX_BOARDS, STEP } from '../../src/contract.ts'
 import { createStations, type AllStations } from '../../src/stations/index.ts'
-import { createFake, type Fake } from './fake.ts'
+import { createFake, toSurface, type Fake } from './fake.ts'
 
 let fake: Fake, stations: AllStations
 beforeAll(async () => {
@@ -22,6 +22,12 @@ function wood(k: number) {
   return out
 }
 
+/** How far a point in the world is from plank k. */
+function toWood(k: number, q: THREE.Vector3) {
+  const mesh = root().children[0] as THREE.Mesh, at = mesh.geometry.getAttribute('position'), each = at.count / MAX_BOARDS, index = [...mesh.geometry.index!.array].filter((_, i, a) => { const v = a[i - i % 3]; return v >= k * each && v < (k + 1) * each })
+  return toSurface(q, index, (v, out) => mesh.localToWorld(out.fromBufferAttribute(at, v))).near
+}
+
 it('gives both hands on the edge of the plank that goes next, the left one on the left', () => {
   const into = new THREE.Vector3(-Math.sin(spot().yaw), 0, -Math.cos(spot().yaw)), left = new THREE.Vector3(0, 1, 0).cross(into), axis = new THREE.Vector3(), d = new THREE.Vector3()
   start(); expect(grip(7)).toBeNull(); come(7)
@@ -29,12 +35,12 @@ it('gives both hands on the edge of the plank that goes next, the left one on th
     let both = 0; const was = [new THREE.Vector3(), new THREE.Vector3()]
     for (let i = 0; i < 130; i++) { // through a wide gap the second hand comes only for the last pulls
       fake.run(stations, STEP); const g = grip(7); if (i < 45 || !g) continue
-      const p = wood(k), up = p.reduce((a, q) => a + q.y, 0) / p.length
+      const p = wood(k), high = p.map(q => q.y), up = (Math.min(...high) + Math.max(...high)) / 2
       // The place where a hand is drawn when a picture shows just this step. One that is still coming is not there yet, but this is where it goes.
       for (let s = 0; s < 2; s++) if (g.on[s] > 0) expect(root().localToWorld(d.copy(stations.boards.grips.find(b => b.id === 'w2')!.at[s])).distanceTo(g.at[s]), `plank ${k}, step ${i}, hand ${s}`).toBeLessThan(0.001)
       for (let s = 0; s < 2; s++) if (g.on[s] === 1) {
-        // On the wood. The points of a plank are up to 10 cm apart along it, so what counts is how far it is off across.
-        expect(Math.min(...p.map(q => { d.copy(q).sub(g.at[s]); return Math.hypot(d.y, d.dot(into)) })), `plank ${k}, step ${i}, hand ${s}`).toBeLessThan(0.035)
+        // On the wood.
+        expect(toWood(k, g.at[s]), `plank ${k}, step ${i}, hand ${s}`).toBeLessThan(0.035)
         // y points away from the plank, over the edge. x goes along it to the left, z into the room.
         expect(Math.sign(axis.set(0, 1, 0).applyQuaternion(g.turn[s]).y), `plank ${k}`).toBe(Math.sign(g.at[s].y - up)); expect(axis.set(0, 0, 1).applyQuaternion(g.turn[s]).dot(into)).toBeGreaterThan(0.8)
         if (was[s].lengthSq()) expect(was[s].distanceTo(g.at[s]), `plank ${k}, step ${i}, hand ${s}`).toBeLessThan(0.05); was[s].copy(g.at[s])

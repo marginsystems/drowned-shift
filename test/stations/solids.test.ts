@@ -16,8 +16,8 @@ const round = (g: Solid) => Array.from({ length: g.p.length / 3 }, (_, j) => ({ 
 describe('the file', () => {
   it('has every part, and stays small', () => {
     expect([...parts.keys()].sort()).toEqual([...NAMES].sort())
-    expect(raw.byteLength).toBeLessThanOrEqual(480000); expect([...parts.values()].reduce((n, g) => n + triangles(g), 0)).toBeLessThanOrEqual(34000)
-    for (const [name, g] of parts) expect(triangles(g), name).toBeLessThanOrEqual(name.startsWith('link') ? 220 : 5000)
+    expect(raw.byteLength).toBeLessThanOrEqual(300000); expect([...parts.values()].reduce((n, g) => n + triangles(g), 0)).toBeLessThanOrEqual(18000)
+    for (const [name, g] of parts) expect(triangles(g), name).toBeLessThanOrEqual(name.startsWith('link') ? 110 : 2500)
   })
   it.each(NAMES)('gives %s whole: points, normals, colours and corners', name => {
     const g = solid(name), n = g.p.length / 3, kinds = new Set<number>(Object.values(KIND)); let odd = 0, dark = 0, away = 0

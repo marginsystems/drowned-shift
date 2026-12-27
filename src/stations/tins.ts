@@ -1,7 +1,7 @@
 // The four odd tins. Each has a shape of its own, and everything on it fits that shape: label, lid, food, and how a hand holds it.
 import * as THREE from 'three'
 import type { PerkId } from '../contract.ts'
-import { Kit, lathe, mix, noise, pipe, type Geo, type Lamp, type Put, type V3 } from './build.ts'
+import { Kit, lathe, mix, NEAR, noise, pipe, type Geo, type Lamp, type Put, type V3 } from './build.ts'
 import { letters, weather } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
 import type { ShapeName } from './sculpt.ts'
@@ -128,17 +128,17 @@ export function emblem(g: CanvasRenderingContext2D, id: PerkId, x: number, y: nu
 const PLATE = 0xe8e6dd
 /** Everything of a tin but its lid and what is in it. bail: how far its handle is folded back, for the one that has one. */
 function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
-  const k = new Kit(), f = FORM[id], p = label(look, id), [l0, l1] = f.label
+  const k = new Kit(), f = FORM[id], p = label(look, id), [l0, l1] = f.label, round = (o: readonly (readonly [number, number])[], most: number) => lathe(o, most, undefined, open ? NEAR : undefined)
   if (id === 'secondwind') {
-    const paper = BALL.filter(([, y]) => y > l0 - 0.006 && y < l1), side = lathe([[mix(0.034, 0.04, 0.5), 0.018], ...paper, [0.0352, 0.062]].map(([r, y]) => [r + 0.0004, y] as const), 36), n = 37, rows = side.uv.length / 2 / n
+    const paper = BALL.filter(([, y]) => y > l0 - 0.006 && y < l1), side = round([[mix(0.034, 0.04, 0.5), 0.018], ...paper, [0.0352, 0.062]].map(([r, y]) => [r + 0.0004, y] as const), 36), rows = paper.length + 2, n = side.uv.length / 2 / rows
     // It turns the other way round than the sides above, and starts at the right.
-    for (let i = 0; i < side.uv.length / 2; i++) { side.uv[i * 2] = mix(p.band.u1, p.band.u0, ((i % n) / 36 + 0.25) % 1.0001); side.uv[i * 2 + 1] = mix(p.band.v0, p.band.v1, Math.floor(i / n) / (rows - 1)) }
+    for (let i = 0; i < side.uv.length / 2; i++) { side.uv[i * 2] = mix(p.band.u1, p.band.u0, ((i % n) / (n - 1) + 0.25) % 1.0001); side.uv[i * 2 + 1] = mix(p.band.v0, p.band.v1, Math.floor(i / n) / (rows - 1)) }
     // The seam lies where the band is closed, so no face may run over it backwards.
     for (let i = 0; i < side.i.length; i += 3) { const us = [0, 1, 2].map(j => side.uv[side.i[i + j] * 2]); if (Math.max(...us) - Math.min(...us) > (p.band.u1 - p.band.u0) / 2) side.i[i + 1] = side.i[i + 2] = side.i[i] }
-    k.add('sign', side).add('bright', lathe(BALL, 32), { color: PLATE })
-    k.add('plain', lathe([[0.0123, 0.085], [0, 0.0845]], 16), { color: 0x3a2208, rough: 0.12 })
+    k.add('sign', side).add('bright', round(BALL, 32), { color: PLATE })
+    k.add('plain', round([[0.0123, 0.085], [0, 0.0845]], 16), { color: 0x3a2208, rough: 0.12 })
     // The thread that the cap goes on.
-    for (const y of [0.0855, 0.0895]) k.add('bright', lathe([[0.0145, y - 0.0012], [0.0158, y], [0.0145, y + 0.0012]], 20), { color: PLATE })
+    for (const y of [0.0855, 0.0895]) k.add('bright', round([[0.0145, y - 0.0012], [0.0158, y], [0.0145, y + 0.0012]], 20), { color: PLATE })
     return k
   }
   const h = f.h, ribs: [number, number][] = id === 'ironbelly' ? [[0.012, 0], [0.0135, 0.0014], [0.015, 0], [0.018, 0]] : []

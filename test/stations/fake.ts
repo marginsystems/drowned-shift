@@ -100,3 +100,14 @@ export function createFake(o: { scene?: THREE.Scene; camera?: THREE.PerspectiveC
     run(part, seconds, every = 1) { for (let i = 1, n = Math.round(seconds / STEP); i <= n; i++) { ctx.now += STEP; part.step(STEP); if (i % every === 0 || i === n) part.frame(STEP * every, 1) } },
   }
 }
+
+const side = new THREE.Triangle(), foot = new THREE.Vector3(), part = new THREE.Vector3()
+/** How far a point is from a surface of triangles, whose corners `p` gives by their number, and what of three corners the nearest place is made of. */
+export function toSurface(q: THREE.Vector3, index: ArrayLike<number>, p: (v: number, out: THREE.Vector3) => THREE.Vector3, from = 0, to = index.length) {
+  let near = Infinity; const on = [0, 0, 0], parts = [0, 0, 0]
+  for (let i = from; i < to; i += 3) {
+    p(index[i], side.a); p(index[i + 1], side.b); p(index[i + 2], side.c); side.closestPointToPoint(q, foot)
+    const d = foot.distanceTo(q); if (d < near && side.getBarycoord(foot, part)) { near = d; for (let j = 0; j < 3; j++) { on[j] = index[i + j]; parts[j] = part.getComponent(j) } }
+  }
+  return { near, on, parts }
+}

@@ -441,7 +441,7 @@ describe('the sheet of signs', () => {
 describe('the hands', () => {
   const file = readFileSync('public/stations/sculpt.bin'), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
   it('are read from the file whole', () => {
-    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'hug', 'pinch', 'claw', 'reach', 'forearm', 'drowned'])
+    const shapes = readShapes(bytes); expect([...shapes.keys()]).toEqual(['grip', 'palm', 'hold', 'hug', 'pinch', 'claw', 'reach', 'forearm', 'drowned', 'glove-left', 'glove-right', 'boot'])
     for (const [name, s] of shapes) {
       const points = s.p.length / 3; expect(s.c!.length / 4, name).toBe(points); expect(s.k.length, name).toBe(points); expect(Math.max(...s.i), name).toBe(points - 1)
       for (let i = 0; i < s.n.length; i += 3) expect(Math.hypot(s.n[i], s.n[i + 1], s.n[i + 2]), name).toBeCloseTo(1, 1)

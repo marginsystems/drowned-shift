@@ -2,7 +2,7 @@
 // while its door is open and in view, and then only what the doorway shows. Without this the crane is drawn behind every wall.
 import * as THREE from 'three'
 import type { Ctx, DoorSpot, ZoneId } from '../contract.ts'
-import type { Group } from './batch.ts'
+import type { Batch, Group } from './batch.ts'
 
 /** Left, bottom, right, top of the picture, each from -1 to 1. */
 type Part = [number, number, number, number]
@@ -36,11 +36,11 @@ function covers(within: Part, part: Part): boolean {
 
 export interface Sight {
   readonly places: readonly Place[]
-  /** Leaves out of the next picture what this camera cannot see. Its matrices must be up to date. */
+  /** Leaves out of the next picture what this camera cannot see, and draws simpler what is far from it. Its matrices must be up to date. */
   look(camera: THREE.Camera): void
 }
 /** One can look through a net at any time, and through any other door from the moment it is paid for. */
-export function createSight(ctx: Ctx, places: Place[]): Sight {
+export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
   const rooms = new Map<ZoneId, { part: Part; seen: boolean }>(), way: ZoneId[] = [], steps: Part[] = [], spare: Part = [0, 0, 0, 0]
   const room = (z: ZoneId) => { let r = rooms.get(z); if (!r) rooms.set(z, (r = { part: [0, 0, 0, 0], seen: false })); return r }
   for (const d of ctx.world.doors) for (const z of d.joins) room(z)
@@ -83,6 +83,7 @@ export function createSight(ctx: Ctx, places: Place[]): Sight {
         if (p.zones) { for (const z of p.zones) if (shown(z, here!, ball!)) { on = true; break } } else if (zone !== null) on = shown(zone, here!, ball!)
         show(p, on)
       }
+      solid.near(eye)
     },
   }
 }

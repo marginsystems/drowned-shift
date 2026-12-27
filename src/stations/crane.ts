@@ -101,7 +101,7 @@ function place(ctx: Ctx, look: Look, spot: Spot, tried: () => void): Place {
   const hw = hatch.w / 2 + 0.05, hd = hatch.d / 2 + 0.05
   for (const s of [-1, 1]) { k.box('paint', hw * 2 + 0.1, 0.035, 0.1, { at: [hatch.x, 0.0175, s * hd], color: yellow }); k.box('paint', 0.1, 0.035, hd * 2 - 0.1, { at: [hatch.x + s * hw, 0.0175, 0], color: yellow }) }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.bolt(hatch.x + sx * hw, 0.034, sz * hd, 0.014, { rot: [0, 0, 0] })
-  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) k.box('paint', 0.07, 0.002, 0.098, { at: [hatch.x + (i - 4) * 0.155, 0.0362, s * hd], rot: [0, 0.6, 0], color: 0x15130f, bevel: 0.0005 })
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) k.add('paint', picture(0.07, 0.098, { u0: 0, v0: 0, u1: 0.07, v1: 0.098 }), { at: [hatch.x + (i - 4) * 0.155, 0.0372, s * hd], rot: [-Math.PI / 2, 0, 0.6], color: 0x15130f })
   // The cradle: two trestles of angle iron with a wooden bearer, so that the crate stands at a good height to look into.
   for (const s of [-1, 1]) {
     const x = cradle.x + s * 0.36
@@ -123,7 +123,7 @@ function place(ctx: Ctx, look: Look, spot: Spot, tried: () => void): Place {
 function hoist(look: Look): THREE.Object3D {
   const k = new Kit(), red = 0x9c3423
   // A trolley with four wheels on the lower flange, the motor on one side, the gearbox and brake on the other.
-  for (const x of [-0.17, 0.17]) for (const z of [-1, 1]) { k.add('steel', lathe([[0, -0.014], [0.05, -0.014], [0.05, -0.014], [0.042, 0.012], [0, 0.012]], 16), { at: [x, 0.058, z * 0.04], rot: [z * Math.PI / 2, 0, 0] }); k.box('steel', 0.03, 0.22, 0.012, { at: [x, -0.04, z * 0.075] }) }
+  for (const x of [-0.17, 0.17]) for (const z of [-1, 1]) { k.add('steel', lathe([[0, -0.014], [0.05, -0.014], [0.05, -0.014], [0.042, 0.012], [0, 0.012]], 14), { at: [x, 0.058, z * 0.04], rot: [z * Math.PI / 2, 0, 0] }); k.box('steel', 0.03, 0.22, 0.012, { at: [x, -0.04, z * 0.075] }) }
   for (const z of [-1, 1]) k.box('steel', 0.46, 0.09, 0.012, { at: [0, 0.03, z * 0.078], shade: 0.8 })
   k.box('steel', 0.46, 0.03, 0.17, { at: [0, -0.14, 0] })
   k.add('paint', lathe([[0, -0.2], [0.1, -0.2], [0.115, -0.18], [0.115, 0.14], [0.1, 0.17], [0, 0.17]], 24), { at: [-0.2, -0.29, 0], rot: [0, 0, Math.PI / 2], color: red, rust: 0.25 })
@@ -200,7 +200,7 @@ export function createCrane(ctx: Ctx, look: Look, bits: Bits, loan: Loan): Crane
   const hook = new Kit(), S = CRANE.spread, H = CRANE.hook
   hook.add('steel', lathe([[0, 0.02], [0.05, 0.02], [0.062, 0], [0.062, -0.07], [0.03, -0.1], [0, -0.1]], 16), { at: [0, H, 0], color: 0xc7982b }).add('steel', pipe([[0, H - 0.09, 0], [0, H - 0.13, 0], [0.036, H - 0.17, 0], [0.03, H - 0.22, 0], [-0.012, H - 0.235, 0], [-0.042, H - 0.2, 0], [-0.04, H - 0.175, 0]], 0.012, 8))
   const spreader = new Kit(); spreader.box('steel', C.w + 0.1, 0.05, 0.05, { at: [0, 0, 0] }).add('steel', pipe([[0, -0.0, 0.034], [0, 0.034, 0], [0, 0, -0.034], [0, -0.034, 0]], 0.009, 6, 16, true), { at: [0, 0.04, 0], rot: [0, Math.PI / 2, 0] })
-  for (const s of [-1, 1]) for (let i = 0; i < 17; i++) spreader.add('steel', box(i % 2 ? 0.008 : 0.024, 0.05, i % 2 ? 0.024 : 0.008, 0.003), { at: [s * (C.w / 2 + 0.03), -0.03 - i * 0.0455, 0] })
+  for (const s of [-1, 1]) for (let i = 0; i < 17; i++) spreader.add('steel', box(i % 2 ? 0.008 : 0.024, 0.05, i % 2 ? 0.024 : 0.008, 0), { at: [s * (C.w / 2 + 0.03), -0.03 - i * 0.0455, 0] })
   const hookMesh = hook.mesh(look, 'hook'), bar = spreader.mesh(look, 'spreader')
   const load = new THREE.Group(); lid.position.set(0, C.h, -C.d / 2); bar.position.y = C.h + S - 0.0; load.add(body, lid, bar); root.add(machine, hookMesh, load, ...flaps)
   const jack = jacks(look); jack.position.x = CRANE.cradle.x; root.add(jack)

@@ -51,7 +51,7 @@ export function createStations(ctx: Ctx): AllStations {
     if (it.crane) all.push(it.crane)
     look.root.add(it.bits.mesh); ctx.scene.add(look.root)
     // From here on nothing new comes: all that is rigid becomes one mesh for each place.
-    look.root.updateMatrixWorld(true); it.sight = createSight(ctx, gather(ctx, look))
+    look.root.updateMatrixWorld(true); it.sight = createSight(ctx, gather(ctx, look), look.solid)
     ctx.world.light(look.root)
     // Asked at the last moment, when the camera is where it will take the picture from. Before the world does the same, which draws its puddles then.
     const { scene } = ctx, was = scene.onBeforeRender as (...a: unknown[]) => void

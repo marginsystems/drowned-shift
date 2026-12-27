@@ -39,10 +39,10 @@ export function payLamp(ctx: Ctx, id: string): PayLamp {
 export function shade(look: Look, name: string, at: V3): THREE.Object3D {
   const [x, y, z] = at, k = new Kit(), rim = 0.112
   k.add('steel', pipe([[x, y + 0.13, 0], [x, y + 0.17, z * 0.3], [x, y + 0.185, z * 0.72], [x, y + 0.15, z], [x, y + 0.11, z]], 0.009, 8), { shade: 0.7 }).add('steel', lathe([[0, 0], [0.032, 0], [0.032, 0.008], [0.014, 0.016], [0, 0.016]], 16), { at: [x, y + 0.13, 0], rot: [Math.PI / 2, 0, 0], shade: 0.5 })
-  k.add('paint', lathe([[rim, 0.013], [rim, 0.018], [rim - 0.012, 0.032], [0.05, 0.078], [0.028, 0.1], [0.02, 0.116], [0, 0.118]], 28), { at, color: 0x35544d, rust: 0.2 })
+  k.add('paint', lathe([[rim, 0.013], [rim, 0.018], [rim - 0.012, 0.032], [0.05, 0.078], [0.024, 0.108], [0, 0.118]], 24), { at, color: 0x35544d, rust: 0.2 })
   // White enamel inside, brighter towards the bulb. It gets its light from there and from nowhere else, so it is painted as light.
-  for (const [from, to, much] of [[[0.078, 0.046], [rim, 0.013], 0.5], [[0.045, 0.074], [0.078, 0.046], 1.1], [[0.016, 0.09], [0.045, 0.074], 1.9]] as const) k.add('glow', lathe([from, to], 28), { at, color: new THREE.Color(1, 0.74, 0.4).multiplyScalar(much) })
-  k.add('brass', lathe([[0, 0.044], [0.017, 0.044], [0.017, 0.078], [0, 0.078]], 12), { at, shade: 0.6 }).add('glow', lathe([[0, -0.034], [0.014, -0.031], [0.025, -0.02], [0.03, -0.002], [0.027, 0.014], [0.018, 0.032], [0.015, 0.046]], 16), { at, color: new THREE.Color(5, 3.4, 1.7) })
+  for (const [from, to, much] of [[[0.078, 0.046], [rim, 0.013], 0.5], [[0.045, 0.074], [0.078, 0.046], 1.1], [[0.016, 0.09], [0.045, 0.074], 1.9]] as const) k.add('glow', lathe([from, to], 24), { at, color: new THREE.Color(1, 0.74, 0.4).multiplyScalar(much) })
+  k.add('brass', lathe([[0, 0.044], [0.017, 0.044], [0.017, 0.078], [0, 0.078]], 12), { at, shade: 0.6 }).add('glow', lathe([[0, -0.034], [0.018, -0.028], [0.029, -0.01], [0.028, 0.01], [0.016, 0.036], [0.015, 0.046]], 14), { at, color: new THREE.Color(5, 3.4, 1.7) })
   return k.mesh(look, name)
 }
 
@@ -50,7 +50,7 @@ export function shade(look: Look, name: string, at: V3): THREE.Object3D {
 export const BEHIND: Lamp = { at: [0, 0, 0], color: new THREE.Color(3.4, 2.4, 1.3), power: 0 }
 /** A picture on milk glass, w by h metres. The bulb is behind its middle, so it is brighter there: mid is where that is on this pane, in metres. */
 export function pane(w: number, h: number, r: Rect, mid: readonly [number, number] = [0, 0], reach = 0.36): Geo & { k: number[] } {
-  const N = 6, g: Geo & { k: number[] } = { p: [], n: [], uv: [], i: [], c: [], k: [] }
+  const N = w > 0.4 ? 5 : 2, g: Geo & { k: number[] } = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const u = i / N, v = j / N, x = (u - 0.5) * w, y = (v - 0.5) * h
     g.p.push(x, y, 0); g.n.push(0, 0, 1); g.uv.push(mix(r.u0, r.u1, u), mix(r.v0, r.v1, v)); g.k.push(KIND.pane)

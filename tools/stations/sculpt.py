@@ -4,7 +4,8 @@ crate. Made here, from nothing but numbers. The gloves are those of the hands on
   pip install numpy scikit-image fast-simplification
   python3 tools/stations/sculpt.py public/stations/sculpt.bin [name ...]
 
-With names only those are made anew, and the others stay in the file as they are.
+With names only those are made anew, and the others stay in the file as they are. So do the gloves and boots of rubber.ts.
+Then thin out what is new: node tools/stations/lighter.mjs public/stations/sculpt.bin
 
 A shape is a distance function: smooth unions of capsules and balls. Marching cubes gives the surface, the function itself
 gives the normals and how deep a point lies in a fold, so few triangles look round. Metres.
@@ -499,7 +500,7 @@ def build(name):
 if __name__ == '__main__':
     out, only = sys.argv[1], sys.argv[2:]
     scale, head, body, old = 1 / 40000, [], b'', {}
-    if only:
+    if only or Path(out).exists():
         file = open(out, 'rb').read()
         at = 4 + struct.unpack('<I', file[:4])[0]
         for s in json.loads(file[4:at])['shapes']:
@@ -517,6 +518,11 @@ if __name__ == '__main__':
         for a in (np.round(p / scale).astype('<i2'), np.round(n * 127).astype('i1'), np.round(c * 255).astype('u1'), f.astype('<u2')):
             b = a.tobytes()
             body += b + b'\0' * (-len(b) % 4)
+    # What rubber.ts has put there.
+    for name in old:
+        if name not in SHAPES:
+            head.append(old[name][0])
+            body += old[name][1]
     j = json.dumps({'scale': scale, 'shapes': head}).encode()
     j += b' ' * (-len(j) % 4)
     open(out, 'wb').write(struct.pack('<I', len(j)) + j + body)

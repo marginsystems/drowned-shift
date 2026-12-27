@@ -2,6 +2,9 @@
 
     pip install build123d trimesh embreex scipy numpy
     python tools/stations/gate.py public/stations/gate.bin [--no-check]
+    node tools/stations/lighter.mjs public/stations/gate.bin
+
+The second step leaves out the corners that nobody can see; the tests hold the file to what it weighs after that.
 
 Every measure that another part of the game knows too comes from src/stations/machine.json. Solids are made in millimetres in the axes of the game: x to
 the right, y up, z out of the wall. Each part has its origin at the point it turns about or is bolted to. The file is described in src/stations/solids.ts.

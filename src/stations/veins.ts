@@ -6,11 +6,20 @@ import { mix, noise } from './build.ts'
 
 /** root is where on the wrist they all end, seen the side of the hand that is looked at, and from says where one may begin. */
 export function traceVeins(hand: Geo, root: V3, seen: V3, from: (x: number, y: number, z: number) => boolean, many = 13): THREE.BufferGeometry {
-  const n = hand.p.length / 3, P = (i: number) => new THREE.Vector3().fromArray(hand.p, i * 3), at = Array.from({ length: n }, (_, i) => P(i)), out = Array.from({ length: n }, (_, i) => new THREE.Vector3().fromArray(hand.n, i * 3)), eye = new THREE.Vector3(...seen).normalize()
-  const near: Map<number, number>[] = at.map(() => new Map()), join = (a: number, b: number) => { const l = at[a].distanceTo(at[b]); near[a].set(b, l); near[b].set(a, l) }
+  const some = hand.p.length / 3, at = Array.from({ length: some }, (_, i) => new THREE.Vector3().fromArray(hand.p, i * 3)), out = Array.from({ length: some }, (_, i) => new THREE.Vector3().fromArray(hand.n, i * 3)), eye = new THREE.Vector3(...seen).normalize()
+  const red = Array.from({ length: some }, (_, i) => hand.c ? hand.c[i * 4 + 3] : 1), near: Map<number, number>[] = at.map(() => new Map()), join = (a: number, b: number) => { const l = at[a].distanceTo(at[b]); near[a].set(b, l); near[b].set(a, l) }
+  // The hand has few points where it is smooth, too few for a vein to bend: one more stands in the middle of every long side.
+  const mids = new Map<number, number>(), between = (a: number, b: number) => {
+    if (at[a].distanceTo(at[b]) < 0.003) return -1
+    const key = Math.min(a, b) * some + Math.max(a, b); let m = mids.get(key); if (m === undefined) { mids.set(key, m = at.length); at.push(at[a].clone().lerp(at[b], 0.5)); out.push(out[a].clone().add(out[b]).normalize()); red.push((red[a] + red[b]) / 2); near.push(new Map()) } return m
+  }
   // Only what is rubber: the last of its four numbers is 1 there and 0 on the sleeve.
-  const rubber = (i: number) => !hand.c || hand.c[i * 4 + 3] > 0.5
-  for (let i = 0; i < hand.i.length; i += 3) if (rubber(hand.i[i]) && rubber(hand.i[i + 1]) && rubber(hand.i[i + 2])) { join(hand.i[i], hand.i[i + 1]); join(hand.i[i + 1], hand.i[i + 2]); join(hand.i[i + 2], hand.i[i]) }
+  const link = (a: number, b: number) => { if (red[a] > 0.5 && red[b] > 0.5) join(a, b) }
+  for (let i = 0; i < hand.i.length; i += 3) {
+    const c = [hand.i[i], hand.i[i + 1], hand.i[i + 2]], m = c.map((a, j) => between(a, c[(j + 1) % 3]))
+    for (let j = 0; j < 3; j++) { const next = (j + 1) % 3; if (m[j] < 0) { link(c[j], c[next]); continue } link(c[j], m[j]); link(m[j], c[next]); link(m[j], c[(j + 2) % 3]); if (m[next] >= 0) link(m[j], m[next]) }
+  }
+  const n = at.length
   const face = out.map(o => o.dot(eye)), foot = new THREE.Vector3(...root); let end = 0, best = Infinity
   for (let i = 0; i < n; i++) { const d = at[i].distanceTo(foot); if (near[i].size && d < best) { best = d; end = i } }
   // The shortest way from every point to the root. Ways over the far side and over rough ground count as longer.

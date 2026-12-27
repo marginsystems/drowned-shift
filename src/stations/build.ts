@@ -41,16 +41,24 @@ export function matrix(o: Put, out = new THREE.Matrix4()): THREE.Matrix4 {
 const EDGE = 39 / 640, BOARD = 71.3 / 640
 export const plankU = (plank: number): [number, number] => { const i = ((plank % 9) + 9) % 9; return [EDGE + BOARD * i + 0.006, EDGE + BOARD * (i + 1) - 0.006] }
 
+/** How far a round thing may be from round, in metres. That is one dot of the screen from a metre away. */
+const FLAT = 0.002
+/** And one that is held before the eye. */
+export const NEAR = 0.0005
+/** Into how many parts a circle of this radius has to be cut, if it is worth that many. */
+const parts = (r: number, most: number, flat: number) => Math.min(most, r > flat ? Math.max(r > 0.005 ? 5 : 4, Math.ceil(Math.PI / Math.acos(1 - flat / r))) : 3)
+
 /**
  * A box with chamfered edges. Its 24 corners carry the normals of the faces, so the chamfer shades as a soft edge and
- * catches the light, for 44 triangles. UVs are in metres, or along one board of the wood texture.
+ * catches the light. A wide one goes round all edges, for 44 triangles, a narrow one along the long edges, for 28, and one that is
+ * too narrow to be seen is left out, which takes 12. UVs are in metres, or along one board of the wood texture.
  */
 export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, seed = 0): Geo {
-  const H = [w / 2, h / 2, d / 2], e = Math.min(bevel, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9), g: Geo = { p: [], n: [], uv: [], i: [] }
-  const long = w >= h && w >= d ? 0 : h >= d ? 1 : 2, shift = seed * 0.37 % 1, [u0, u1] = plankU(plank)
-  // Corner ids: axis * 8 + octant.
-  for (let ax = 0; ax < 3; ax++) for (let o = 0; o < 8; o++) {
-    const s = [o & 1 ? 1 : -1, o & 2 ? 1 : -1, o & 4 ? 1 : -1], p = [0, 1, 2].map(k => s[k] * (H[k] - (k === ax ? 0 : e)))
+  const H = [w / 2, h / 2, d / 2], soft = Math.min(bevel, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9), e = soft < 0.003 ? 0 : soft, g: Geo = { p: [], n: [], uv: [], i: [] }
+  const long = w >= h && w >= d ? 0 : h >= d ? 1 : 2, few = e > 0 && e < 0.008, shift = seed * 0.37 % 1, [u0, u1] = plankU(plank)
+  // Corner ids: axis * 8 + octant. A narrow bevel goes along the four long edges only, and then each end has eight corners: the other four come last.
+  for (let n = 0; n < (few ? 4 : 3); n++) for (let o = 0; o < 8; o++) {
+    const ax = n < 3 ? n : long, s = [o & 1 ? 1 : -1, o & 2 ? 1 : -1, o & 4 ? 1 : -1], p = [0, 1, 2].map(k => s[k] * (H[k] - (k === ax || few && (k === long || ax === long && k !== (long + (n < 3 ? 1 : 2)) % 3) ? 0 : e)))
     g.p.push(p[0], p[1], p[2]); g.n.push(...[0, 1, 2].map(k => k === ax ? s[k] : 0))
     let [q, r] = ax === 0 ? [2, 1] : ax === 1 ? [0, 2] : [0, 1]
     if (plank >= 0) {
@@ -67,11 +75,22 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
     if (n.dot(mid) >= 0) g.i.push(i, j, k); else g.i.push(i, k, j)
   }
   const quad = (i: number, j: number, k: number, l: number) => { tri(i, j, k); tri(i, k, l) }
+  if (few) {
+    const u = (long + 1) % 3, v = (long + 2) % 3, at = (n: number, along: number, su: number, sv: number) => n * 8 + (along > 0 ? 1 << long : 0) + (su > 0 ? 1 << u : 0) + (sv > 0 ? 1 << v : 0)
+    for (const s of [-1, 1]) {
+      quad(at(u, -1, s, -1), at(u, 1, s, -1), at(u, 1, s, 1), at(u, -1, s, 1)); quad(at(v, -1, -1, s), at(v, 1, -1, s), at(v, 1, 1, s), at(v, -1, 1, s))
+      for (const t of [-1, 1]) quad(at(u, -1, s, t), at(u, 1, s, t), at(v, 1, s, t), at(v, -1, s, t))
+      // Round the end: along each of its sides from one bevel to the next.
+      const ring = [at(long, s, -1, -1), at(long, s, 1, -1), at(3, s, 1, -1), at(3, s, 1, 1), at(long, s, 1, 1), at(long, s, -1, 1), at(3, s, -1, 1), at(3, s, -1, -1)]
+      for (let i = 2; i < 8; i++) tri(ring[0], ring[i - 1], ring[i])
+    }
+    return g
+  }
   for (const s of [-1, 1]) {
     quad(id(0, s, -1, -1), id(0, s, 1, -1), id(0, s, 1, 1), id(0, s, -1, 1))
     quad(id(1, -1, s, -1), id(1, 1, s, -1), id(1, 1, s, 1), id(1, -1, s, 1))
     quad(id(2, -1, -1, s), id(2, 1, -1, s), id(2, 1, 1, s), id(2, -1, 1, s))
-    for (const t of [-1, 1]) {
+    if (e) for (const t of [-1, 1]) {
       quad(id(0, s, t, -1), id(0, s, t, 1), id(1, s, t, 1), id(1, s, t, -1))
       quad(id(0, s, -1, t), id(0, s, 1, t), id(2, s, 1, t), id(2, s, -1, t))
       quad(id(1, -1, s, t), id(1, 1, s, t), id(2, 1, s, t), id(2, -1, s, t))
@@ -82,8 +101,8 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
 }
 
 /** Turns a profile of [radius, y] round the y axis. Two equal points in a row make a hard edge. */
-export function lathe(profile: readonly (readonly [number, number])[], seg = 16, arc = Math.PI * 2): Geo {
-  const g: Geo = { p: [], n: [], uv: [], i: [] }, rows = profile.length
+export function lathe(profile: readonly (readonly [number, number])[], most = 16, arc = Math.PI * 2, flat = FLAT): Geo {
+  const g: Geo = { p: [], n: [], uv: [], i: [] }, rows = profile.length, full = most * Math.PI * 2 / arc, seg = Math.ceil(parts(Math.max(...profile.map(q => q[0])), full, flat) * arc / Math.PI / 2 - 1e-6)
   const slope = (i: number, j: number) => { const dr = profile[j][0] - profile[i][0], dy = profile[j][1] - profile[i][1], l = Math.hypot(dr, dy) || 1; return [dy / l, -dr / l] }
   let v = 0
   for (let r = 0; r < rows; r++) {
@@ -96,7 +115,7 @@ export function lathe(profile: readonly (readonly [number, number])[], seg = 16,
       const t = k / seg * arc, c = Math.cos(t), s = Math.sin(t)
       g.p.push(profile[r][0] * c, profile[r][1], profile[r][0] * s); g.n.push(nr / l * c, ny / l, nr / l * s)
       g.uv.push(t * Math.max(profile[r][0], 0.02), v)
-      if (r && k < seg && !same(r, r - 1)) { const q = r * (seg + 1) + k, u = q - seg - 1; g.i.push(u, q, u + 1, u + 1, q, q + 1) }
+      if (r && k < seg && !same(r, r - 1)) { const q = r * (seg + 1) + k, u = q - seg - 1; if (profile[r - 1][0]) g.i.push(u, q, u + 1); if (profile[r][0]) g.i.push(u + 1, q, q + 1) }
     }
   }
   return g
@@ -106,9 +125,12 @@ export function rod(r: number, len: number, seg = 12, bevel = 0.003): Geo {
   const h = len / 2, e = Math.min(bevel, r * 0.5, h * 0.5)
   return lathe([[0, -h], [r - e, -h], [r - e, -h], [r, -h + e], [r, h - e], [r - e, h], [r - e, h], [0, h]], seg)
 }
-export function pipe(points: readonly V3[], r: number, seg = 8, steps = 0, closed = false): Geo {
+export function pipe(points: readonly V3[], r: number, seg = 8, steps = 0, closed = false, flat = FLAT): Geo {
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), closed, 'centripetal')
-  return from(new THREE.TubeGeometry(curve, steps || points.length * 4, r, seg, closed), 1)
+  // As many pieces as its bends need.
+  const most = steps || points.length * 4, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), line = new THREE.Line3(a, b); let n = closed ? 5 : 1
+  for (; n < most; n++) { let far = 0; for (let i = 0; i < n && far < flat; i++) { curve.getPointAt(i / n, a); curve.getPointAt((i + 1) / n, b); for (const t of [0.25, 0.5, 0.75]) far = Math.max(far, line.closestPointToPoint(curve.getPointAt((i + t) / n, c), true, c.clone()).distanceTo(curve.getPointAt((i + t) / n))) } if (far < flat) break }
+  return from(new THREE.TubeGeometry(curve, n, r, parts(r, seg, flat), closed), 1)
 }
 export function from(geometry: THREE.BufferGeometry, uv = 1): Geo {
   const get = (k: string) => Array.from((geometry.getAttribute(k) as THREE.BufferAttribute).array as ArrayLike<number>), p = get('position')
@@ -118,7 +140,7 @@ export function from(geometry: THREE.BufferGeometry, uv = 1): Geo {
 }
 /** A leaf: a flat strip along points, which lie on a surface that looks towards out. Seen from both sides. */
 export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
-  const g: Geo = { p: [], n: [], uv: [], i: [] }, curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), steps = points.length * 2, way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(...out).normalize(), at = new THREE.Vector3()
+  const g: Geo = { p: [], n: [], uv: [], i: [] }, curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), steps = Math.ceil(points.length * 1.3), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(...out).normalize(), at = new THREE.Vector3()
   for (let s = 0; s <= steps; s++) {
     const u = s / steps, w = wide / 2 * Math.min(1, (1 - u) * 5 + 0.12) * (1 + 0.25 * Math.sin(u * 23)), curl = Math.sin(u * 17) * 0.5
     curve.getPoint(u, at); curve.getTangent(u, way); side.crossVectors(way, up).normalize()
@@ -134,7 +156,7 @@ export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
 /** A dent: where, how wide and how deep. */
 export type Dent = readonly [x: number, y: number, r: number, deep: number]
 /** Sheet metal that has been kicked: a plate whose front, at z 0, is pushed in here and there. Its edges reach back by thick. */
-export function sheetMetal(w: number, h: number, thick: number, dents: readonly Dent[], seed = 0, cell = 0.03): Geo {
+export function sheetMetal(w: number, h: number, thick: number, dents: readonly Dent[], seed = 0, cell = 0.065): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [] }, nx = Math.max(2, Math.round(w / cell)), ny = Math.max(2, Math.round(h / cell)), shift = seed * 0.37 % 1
   const deep = (x: number, y: number) => { let d = 0; for (const [a, b, r, k] of dents) { const q = Math.hypot(x - a, (y - b) * 0.75) / r; if (q < 1) d += k * (1 - q * q) * (1 - q * q) } return Math.min(d, thick) }
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
@@ -169,6 +191,8 @@ export class Kit {
   private readonly solid: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private readonly decal: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private count = 0
+  /** How it looks from afar, where drawing small things together (far.ts) is not good enough. */
+  far?: Kit
   add(mat: Mat, g: Geo, o: Put = {}): this { return this.take(mat === 'decal' ? this.decal : this.solid, mat === 'decal' ? o.lit ? KIND.glow : 0 : KIND[mat], g, o, mat === 'paint' ? o.rust ?? 0.09 : mat === 'plain' ? o.rough ?? 0.8 : mat === 'rubber' ? o.rough ?? 1 : 1) }
   private take(to: Gathered, kind: number, g: Geo & { k?: number[] }, o: Put, alpha: number): this {
     matrix(o, m4); m3.getNormalMatrix(m4); col.set(o.color ?? 0xffffff).multiplyScalar(o.shade ?? 1)
@@ -190,7 +214,7 @@ export class Kit {
   rod(mat: Mat, r: number, len: number, o: Put & { seg?: number } = {}): this { return this.add(mat, rod(r, len, o.seg ?? 12), o) }
   /** A round-headed bolt that looks along +z. */
   bolt(x: number, y: number, z: number, r = 0.011, o: Put = {}): this {
-    return this.add('steel', lathe([[r * 1.25, 0], [r * 1.25, r * 0.25], [r, r * 0.55], [r * 0.55, r * 0.85], [0, r]], 8), { shade: 0.8, ...o, at: [x, y, z], rot: o.rot ?? [Math.PI / 2, 0, 0] })
+    return this.add('steel', lathe(r < 0.009 ? [[r * 1.25, 0], [r * 0.9, r * 0.7], [0, r]] : [[r * 1.25, 0], [r * 1.2, r * 0.4], [r * 0.65, r * 0.85], [0, r]], 7), { shade: 0.8, ...o, at: [x, y, z], rot: o.rot ?? [Math.PI / 2, 0, 0] })
   }
   /** Everything another Kit holds, moved. */
   join(other: Kit, o: Put = {}): this { this.take(this.solid, 0, other.solid, o, 1); return this.take(this.decal, 0, other.decal, o, 1) }
@@ -201,7 +225,7 @@ export class Kit {
   /** The same piece many times. */
   meshes(look: Look, name: string, many: number, lamp?: Lamp): THREE.Object3D[] {
     const all = Array.from({ length: many }, () => { const o = new THREE.Object3D(); o.name = name; return o })
-    for (const [from, to] of [[this.solid, look.solid], [this.decal, look.decal]] as const) if (from.p.length) { const g = shape(from, lamp); for (const o of all) to.add(o, g) }
+    for (const [from, to] of [[this.solid, look.solid], [this.decal, look.decal]] as const) if (from.p.length) { const g = shape(from, lamp); if (from === this.solid && this.far) g.userData.far = this.far.geometry(lamp); for (const o of all) to.add(o, g) }
     return all
   }
 }

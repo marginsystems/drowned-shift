@@ -41,7 +41,7 @@ function falling(p: readonly number[], y: number, spin: Plate['spin']): number {
 }
 /** One plate of the crust. Its shape is around `at`, which is a place on the door, from its middle and from its foot. */
 export interface Plate { geo: Geo; at: readonly [number, number]; loose: number; lands: number; spin: readonly [number, number, number] }
-const CELL = 0.036, DEEP = 0.03
+const CELL = 0.06, DEEP = 0.03
 /**
  * The crust as plates that fit together without a seam. lead is the side of the opening edge, and free says where nothing
  * can sit because something moves there. A plate with loose = Infinity stays on the door.

@@ -7,7 +7,7 @@ import { BOARDS } from '../../src/stations/boards.ts'
 import { mix } from '../../src/stations/build.ts'
 import { createStations, type AllStations } from '../../src/stations/index.ts'
 import { KIND } from '../../src/stations/materials.ts'
-import { createFake, type Fake } from './fake.ts'
+import { createFake, toSurface, type Fake } from './fake.ts'
 
 let fake: Fake, stations: AllStations
 beforeAll(async () => {
@@ -26,6 +26,15 @@ function points(id: string, k: number, nails = true) {
   const g = (fake.ctx.scene.getObjectByName(`boards:${id}`)!.children[0] as THREE.Mesh).geometry, at = g.getAttribute('position'), kind = g.getAttribute('kind'), each = at.count / MAX_BOARDS, out: [number, number, number][] = []
   for (let i = k * each; i < (k + 1) * each; i++) if ((at.getX(i) || at.getY(i) || at.getZ(i)) && (nails || kind.getX(i) === KIND.wood)) out.push([at.getX(i), at.getY(i), at.getZ(i)])
   return out
+}
+/** How far a point is from plank k as it is drawn, without its nails, and how far above its upper or below its lower edge. In front of the wood that is less than 0. */
+function toPlank(id: string, k: number, q: THREE.Vector3) {
+  const g = (fake.ctx.scene.getObjectByName(`boards:${id}`)!.children[0] as THREE.Mesh).geometry, at = g.getAttribute('position'), each = at.count / MAX_BOARDS, index = [...g.index!.array].filter((_, i, a) => { const v = a[i - i % 3]; return v >= k * each && v < (k + 1) * each && g.getAttribute('kind').getX(v) === KIND.wood })
+  // Where the wood is cut beside the hand: every side of a triangle that crosses there.
+  const cut: number[] = []
+  for (let i = 0; i < index.length; i++) { const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1], u = (q.x - at.getX(a)) / (at.getX(b) - at.getX(a)); if (u >= 0 && u <= 1) cut.push(mix(at.getY(a), at.getY(b), u)) }
+  const [low, high] = ends(cut)
+  return { near: toSurface(q, index, (v, out) => out.fromBufferAttribute(at, v)).near, over: Math.max(q.y - high, low - q.y) }
 }
 const ends = (list: number[]) => [Math.min(...list), Math.max(...list)]
 /** What of plank k is on the wall: how many points, and how long that piece is, along itself: it may lean. */
@@ -108,9 +117,9 @@ describe('the hands of the drowned', () => {
       let held = 0, most = 0; const was = new THREE.Vector3(), long = gait === 'crawl' ? 125 : 108 // who crawls is slower, and so is its second hand
       for (let i = 0; i < long; i++) {
         run(STEP); const h = hands('w2'); if (i < 40 || !h.length) continue
-        held = Math.max(held, h.length); const p = points('w2', k), at = h[0].position
+        held = Math.max(held, h.length); const at = h[0].position
         // Its fingers lie round an edge: the plank is right there, and the hand is above or below it, never in the middle of the wood.
-        expect(Math.min(...p.map(q => Math.hypot(q[0] - at.x, q[1] - at.y, q[2] - at.z))), `plank ${k}, step ${i}`).toBeLessThan(0.14)
+        const { near, over } = toPlank('w2', k, at); expect(near, `plank ${k}, step ${i}`).toBeLessThan(0.01); expect(over, `plank ${k}, step ${i}`).toBeGreaterThan(-0.01)
         if (i > 41) most = Math.max(most, was.distanceTo(at)); was.copy(at)
       }
       expect(held, `plank ${k}`).toBe(2); expect(most, `plank ${k}`).toBeGreaterThan(0.0005); expect(most, `plank ${k}`).toBeLessThan(0.06)

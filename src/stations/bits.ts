@@ -27,15 +27,14 @@ export interface Bits {
 export function createBits(ctx: Ctx): Bits {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5 }); mat.name = 'stations:bits'
   mat.onBeforeCompile = shader => {
-    // Wood and grit have edges, water is round: the same points, on an eight-sided stone or on a ball.
+    // Wood and grit have edges, water is as smooth as a ball: the same stone with eight sides, lit in two ways. A drop is as large as a pea.
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float wet; varying float vWet;')
-      .replace('#include <beginnormal_vertex>', 'vWet = wet; vec3 objectNormal = mix( normal, position, wet );').replace('#include <begin_vertex>', 'vec3 transformed = position / mix( abs( position.x ) + abs( position.y ) + abs( position.z ), 1., wet );')
+      .replace('#include <beginnormal_vertex>', 'vWet = wet; vec3 objectNormal = mix( normal, position, wet );')
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWet;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, .12, vWet );')
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${THROUGH}`) }
   mat.customProgramCacheKey = () => 'stations-bits'
-  const stone = new THREE.OctahedronGeometry(1, 1), n = stone.getAttribute('normal'), at = stone.getAttribute('position'), wet = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1).setUsage(THREE.DynamicDrawUsage)
-  // The points of a small face all lie on one side of the stone, and that is where they look.
-  for (let i = 0; i < n.count; i += 3) { const side = [0, 1, 2].map(a => Math.sign(at.getComponent(i, a) + at.getComponent(i + 1, a) + at.getComponent(i + 2, a)) / Math.sqrt(3)); for (let j = 0; j < 3; j++) n.setXYZ(i + j, side[0], side[1], side[2]) }
+  // Each of its sides has corners and a normal of its own, as long as it is not cut finer.
+  const stone = new THREE.OctahedronGeometry(1), wet = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1).setUsage(THREE.DynamicDrawUsage)
   stone.setAttribute('wet', wet); const mesh = new THREE.InstancedMesh(stone, mat, MOST)
   mesh.name = 'stations:bits'; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)

@@ -23,14 +23,16 @@ const moss = 0x4f6f63, dark = 0x39443f
 export const fits = (ctx: Ctx, d: DoorSpot): boolean => d.id === 'dock-shutter' && Math.abs(d.size.w - GATE.opening.w) < 0.01 && Math.abs(d.size.h - GATE.opening.h) < 0.01 && !!ctx.world
 
 // ---------------------------------------------------------------- slats
+/** How many points a side of the sheet, the small curl and the wide one take, less one. None of them is far from the curve: a slat is a finger thick, and there are 43. */
+const CUTS = (fine: boolean) => fine ? [3, 1, 4] as const : [3, 1, 3] as const
 /** The section of a slat, once round: a sheet that bulges towards the wall, a wide curl at its foot and a small one at its head that lies in the curl of the next. [y, z] */
 function section(fine: boolean): { y: number; z: number; ny: number; nz: number; s: number; shade: number }[] {
-  const R = SLAT.hook, r = SLAT.eye, t = SLAT.sheet, p = SLAT.pitch, pts: [number, number, number][] = [], n = fine ? 7 : 3
+  const R = SLAT.hook, r = SLAT.eye, t = SLAT.sheet, p = SLAT.pitch, pts: [number, number, number][] = [], [n, small, wide] = CUTS(fine)
   const belly = (y: number) => -SLAT.sag * Math.sin(Math.PI * clamp((y - R) / (p - 2 * R))) ** 0.7
   for (let i = 0; i <= n; i++) { const y = mix(R * 0.72, p - R * 0.9, i / n); pts.push([y, belly(y) - R * 0.55 * (1 - i / n) - t, 0.95]) }
-  for (let i = 0, k = fine ? 5 : 3; i <= k; i++) { const a = mix(-2.2, 2.2, i / k); pts.push([p + r * Math.cos(a), r * Math.sin(a), 0.45]) }
+  for (let i = 0; i <= small; i++) { const a = mix(-0.9, 0.9, i / small); pts.push([p + r * Math.cos(a), r * Math.sin(a), 0.45]) }
   for (let i = n; i >= 0; i--) { const y = mix(R * 0.72, p - R * 0.9, i / n); pts.push([y, belly(y) + R * 0.4 * (1 - i / n) + t, mix(0.62, 1, Math.sin(Math.PI * i / n))]) }
-  for (let i = 0, k = fine ? 8 : 4; i <= k; i++) { const a = mix(0.72, Math.PI * 2 - 0.72, i / k); pts.push([R * Math.cos(a), R * Math.sin(a), mix(0.8, 1.1, smooth(Math.sin(a), -1, 1))]) }
+  for (let i = 0; i <= wide; i++) { const a = mix(0.72, Math.PI * 2 - 0.72, i / wide); pts.push([R * Math.cos(a), R * Math.sin(a), mix(0.8, 1.1, smooth(Math.sin(a), -1, 1))]) }
   let s = 0
   return pts.map(([y, z, shade], i) => {
     const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length], dy = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dy, dz) || 1
@@ -42,6 +44,16 @@ const DENTS = [[-0.62, 0.78, 0.42, 0.0052], [0.7, 0.42, 0.3, 0.0045], [0.35, 1.7
 const dent = (x: number, y: number) => { let deep = 0; for (const [dx, dy, r, d] of DENTS) { const f = Math.hypot(x - dx, (y - dy) * 1.1) / r; if (f < 1) deep += d * (1 - f * f) ** 2 } return deep }
 /** Slats that somebody has put in since, from what there was. They show that the curtain moves, and that the roll turns. */
 const NEWER: Record<number, number> = { 5: 0x8f9a94, 13: 0x7d9384, 14: 0x7d9384, 19: 0x6b3426, 26: 0x8f9a94, 32: 0x7d9384, 36: 0x6b3426, 39: 0x8f9a94, 40: 0x8f9a94 }
+/** Where rust runs down a slat, from 0 to 1. k counts places 0.24 apart from its left end. */
+const runs = (i: number, k: number, y: number) => smooth(noise(k * 3.7 + 1) + 0.25 * noise(i * 0.7 + k), 0.7, 1.15) * smooth(y, 2.4, 0.6)
+const PLACES = 12, widthOf = (i: number) => SLAT.w / 2 - 0.004 * noise(i * 5.1)
+/** At which of those places slat i needs points: where a dent or rust would not be the same without. */
+export function columns(i: number): { k: number; x: number }[] {
+  const half = widthOf(i), low = BAR.h + i * SLAT.pitch, x = (k: number) => half * (k / PLACES * 2 - 1), is = (k: number) => [0, 0.5, 1].flatMap(u => [dent(x(k), low + u * SLAT.pitch) / 0.0011, runs(i, k, low + u * SLAT.pitch) / 0.3])
+  const all = Array.from({ length: PLACES + 1 }, (_, k) => is(k)), out = [0, PLACES]
+  const split = (a: number, b: number) => { let worst = 1.3, at = -1; for (let k = a + 1; k < b; k++) all[k].forEach((q, j) => { const far = Math.abs(q - mix(all[a][j], all[b][j], (k - a) / (b - a))); if (far > worst) { worst = far; at = k } }); if (at > 0) { out.push(at); split(a, at); split(at, b) } }
+  split(0, PLACES); return out.sort((a, b) => a - b).map(k => ({ k, x: x(k) }))
+}
 /** What is painted on both sides of the curtain: over which slats, and how wide. */
 const WORDS = { from: 22, to: 28, w: 2.1 }
 /** Letters sprayed through a stencil onto the shut gate, long ago. */
@@ -56,10 +68,13 @@ function sprayed(g: CanvasRenderingContext2D, w: number, h: number) {
 }
 /** The part of the words that lies on slat i, along its curl and its sheet. side 1 is the room, -1 the back, which is what one sees on the roll. */
 export function letters(i: number, side: number, fine: boolean, r: Rect): Geo {
-  const ring = section(fine), n = fine ? 7 : 3, front = n + 1 + (fine ? 6 : 4), curl = front + n + 1, half = (ring.length - curl) >> 1, X = 9, low = BAR.h + i * SLAT.pitch, g: Geo = { p: [], n: [], uv: [], i: [] }
+  const ring = section(fine), [n, small] = CUTS(fine), front = n + small + 2, curl = front + n + 1, half = (ring.length - curl) >> 1, low = BAR.h + i * SLAT.pitch, g: Geo = { p: [], n: [], uv: [], i: [] }
   const strip = side > 0 ? ring.slice(front, curl + half + 1).reverse() : [...ring.slice(curl + half), ...ring.slice(0, n + 1)], y0 = BAR.h + WORDS.from * SLAT.pitch, high = (WORDS.to - WORDS.from + 1) * SLAT.pitch
+  // It has its points where the slat has them, and so lies on it everywhere.
+  const at = columns(i), edge = WORDS.w / 2, xs = [-edge, ...at.map(c => c.x).filter(x => Math.abs(x) < edge), edge], X = xs.length
+  const deep = (x: number, y: number) => { const b = Math.max(1, at.findIndex(c => c.x >= x)), p = at[b - 1].x, q = at[b].x; return mix(dent(p, y), dent(q, y), (x - p) / (q - p)) }
   strip.forEach((q, j) => { for (let k = 0; k < X; k++) {
-    const u = k / (X - 1), x = (u - 0.5) * WORDS.w, y = low + q.y; g.p.push(x, q.y + q.ny * 0.0012, q.z - dent(x, y) + q.nz * 0.0012); g.n.push(0, q.ny, q.nz); g.uv.push(mix(r.u0, r.u1, side > 0 ? u : 1 - u), mix(r.v0, r.v1, clamp((y - y0) / high)))
+    const x = xs[k], u = x / WORDS.w + 0.5, y = low + q.y; g.p.push(x, q.y + q.ny * 0.0012, q.z - deep(x, y) + q.nz * 0.0012); g.n.push(0, q.ny, q.nz); g.uv.push(mix(r.u0, r.u1, side > 0 ? u : 1 - u), mix(r.v0, r.v1, clamp((y - y0) / high)))
     if (j && k) { const b = g.p.length / 3 - 1, a = b - X; if (side > 0) g.i.push(a - 1, a, b, a - 1, b, b - 1); else g.i.push(a, a - 1, b, b, a - 1, b - 1) }
   } })
   return g
@@ -71,22 +86,25 @@ export function piece(r0: number, r1: number, thick: number, a: number, b: numbe
   face((u, v) => [on(u, v ? r1 : r0, h), [1, 0, 0]]); face((u, v) => [on(u, v ? r0 : r1, -h), [-1, 0, 0]])
   face((u, v) => [on(u, r1, v ? -h : h), on(u, 1, 0)]); face((u, v) => [on(u, r0, v ? h : -h), on(u, -1, 0)]); return g
 }
+/** What of its section is left from afar, for the fine one: the lip that catches the light and the dark groove under it are what makes a row, so they stay. */
+const ROW = [1, 4, 5, 7, 8, 10, 11, 12]
 /** Slat number i from the foot. Each has its own points, so that rust and dirt run on from one to the next. */
-export function slat(i: number, fine: boolean): Geo {
-  const ring = section(fine), N = ring.length, X = fine ? 13 : 5, g: Geo = { p: [], n: [], uv: [], i: [], c: [] }, c = new THREE.Color(), base = new THREE.Color(NEWER[i] ?? moss), rust = new THREE.Color(0x7a3c1c), low = BAR.h + i * SLAT.pitch, half = SLAT.w / 2 - 0.004 * noise(i * 5.1)
-  for (let k = 0; k < X; k++) {
-    const u = k / (X - 1) * 2 - 1, x = half * u
+export function slat(i: number, fine: boolean, far = false): Geo {
+  const all = section(fine || far), ring = far ? ROW.map(j => all[j]) : all, N = ring.length, at = columns(i), g: Geo = { p: [], n: [], uv: [], i: [], c: [] }, c = new THREE.Color(), base = new THREE.Color(NEWER[i] ?? moss), rust = new THREE.Color(0x7a3c1c), low = BAR.h + i * SLAT.pitch, half = widthOf(i)
+  // The ends rub in the guides, and only there.
+  at.splice(1, 0, { k: 0.4, x: -1.33 }); at.splice(-1, 0, { k: PLACES - 0.4, x: 1.33 })
+  for (const [k, { k: place, x }] of at.entries()) {
     for (const q of ring) {
       const y = low + q.y, deep = dent(x, y)
       // The foot stands in salt water at every tide, and the ends rub in the guides.
-      const wet = 1 - smooth(y, 0.12, 0.62), rub = smooth(Math.abs(x), 1.33, 1.41), run = smooth(noise(k * 3.7 + 1) + 0.25 * noise(i * 0.7 + k), 0.7, 1.15) * smooth(y, 2.4, 0.6)
+      const wet = 1 - smooth(y, 0.12, 0.62), rub = smooth(Math.abs(x), 1.33, 1.41), run = runs(i, Math.round(place), y)
       g.p.push(x, q.y, q.z - deep); g.n.push(0, q.ny, q.nz); g.uv.push(x * 0.7 + 0.31, (low + q.s) * 0.7)
       c.copy(base).lerp(rust, clamp(0.16 * noise(i * 9.1) + 0.55 * wet + 0.4 * run)).multiplyScalar(q.shade * (0.84 + 0.22 * noise(i * 3.3)) * mix(1, 0.62, wet) * mix(1, 0.8, rub)); g.c!.push(c.r, c.g, c.b)
     }
     if (k) for (let j = 0; j < N; j++) { const a = (k - 1) * N + j, b = (k - 1) * N + (j + 1) % N; g.i.push(a, b, a + N, b, b + N, a + N) }
   }
   // Its ends: seen on the roll from the side.
-  for (const [k, s] of [[0, -1], [X - 1, 1]] as const) {
+  for (const s of [-1, 1]) {
     const o = g.p.length / 3; for (const q of ring) { g.p.push(half * s, q.y, q.z); g.n.push(s, 0, 0); g.uv.push(q.y, q.z); g.c!.push(0.1, 0.07, 0.05) }
     const flat = THREE.ShapeUtils.triangulateShape(ring.map(q => new THREE.Vector2(q.z, q.y)), []); for (const [a, b, d] of flat) if (s > 0) g.i.push(o + a, o + d, o + b); else g.i.push(o + a, o + b, o + d)
   }
@@ -164,13 +182,13 @@ export function createGate(ctx: Ctx, look: Look, bits: Bits, spot: DoorSpot, roo
     for (const s of [-1, 1]) k.add('steel', pipe([[s * 0.5 - 0.07, 0.06, 0.012], [s * 0.5 - 0.06, 0.065, 0.06], [s * 0.5 + 0.06, 0.065, 0.06], [s * 0.5 + 0.07, 0.06, 0.012]], 0.008, 6), {}).rod('steel', 0.006, 0.06, { at: [s * 1.395, 0.05, 0.03], rot: [Math.PI / 2, 0, 0] })
   })
   bar.name = 'shutter-bar'
-  const words = look.sheet.picture('gate:words', 640, 160, sprayed), slats = Array.from({ length: SLAT.count }, (_, i) => { const k = new Kit().add('paint', slat(i, fine), { rust: NEWER[i] ? 0.07 : 0.16 }); if (i >= WORDS.from && i <= WORDS.to) for (const side of [1, -1]) k.add('decal', letters(i, side, fine, words)); const m = k.mesh(look, 'gate-slat'); group.add(m); return m })
+  const words = look.sheet.picture('gate:words', 640, 160, sprayed), slats = Array.from({ length: SLAT.count }, (_, i) => { const k = new Kit(), rust = NEWER[i] ? 0.07 : 0.16; k.add('paint', slat(i, fine), { rust }).far = new Kit().add('paint', slat(i, fine, true), { rust }); if (i >= WORDS.from && i <= WORDS.to) for (const side of [1, -1]) k.add('decal', letters(i, side, fine, words)); const m = k.mesh(look, 'gate-slat'); group.add(m); return m })
   // Two kinds of links in turn, and the even ones carry the rollers.
   const plates = (k: Kit, x: number, thick: number) => { for (const s of [-1, 1]) k.box('steel', thick, 0.0155, CHAIN.pitch + 0.013, { at: [s * x, 0, 0], bevel: 0.0015 }) }
   const inner = put(new Kit(), 'link-inner', [0, 0, 0], k => { plates(k, 0.0065, 0.0018); for (const s of [-1, 1]) k.rod('bright', CHAIN.roller, 0.011, { at: [0, 0, s * CHAIN.pitch / 2], rot: across, seg: 8 }) }), outer = put(new Kit(), 'link-outer', [0, 0, 0], k => { plates(k, 0.009, 0.0018); for (const s of [-1, 1]) k.rod('steel', 0.0028, 0.022, { at: [0, 0, s * CHAIN.pitch / 2], rot: across, seg: 6 }) })
   const links = [inner, outer].map(k => k.meshes(look, 'gate-link', CHAIN.links / 2)); for (const m of links.flat()) { m.position.x = CHAIN.x; group.add(m) }
   // The hand chain for when there is no current: two strands of short pieces, which hang from the wheel and swing.
-  const ring = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 4, 10, true), RINGS = 8, STEP = 0.0265, bit = new Kit(); for (let i = 0; i < RINGS; i++) bit.add('steel', ring, { at: [0, -(i + 0.5) * STEP, 0], rot: [0, i % 2 ? Math.PI / 2 : 0, 0] })
+  const ring = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 3, 4, true), RINGS = 8, STEP = 0.0265, bit = new Kit(); for (let i = 0; i < RINGS; i++) bit.add('steel', ring, { at: [0, -(i + 0.5) * STEP, 0], rot: [0, i % 2 ? Math.PI / 2 : 0, 0] })
   const handAt = places['hand-wheel'] ?? [-1.72, DRUM.y, DRUM.z], hand = bit.meshes(look, 'gate-hand-chain', 16); for (const m of hand) group.add(m)
   // Two lamps on the door of the box: red while it is shut, green while it is open.
   const lamps = ([[0xff2a14, 'left'], [0x35ff7a, 'right']] as const).map(([color, side], i) => { const at = inBox(`box-lamp-${side}`, [i * 0.05 - 0.06, 0.12, 0.137]), m = new Kit().add('glow', lathe([[0.011, -0.002], [0.011, 0.004], [0.007, 0.009], [0, 0.011]], 10), { rot: [Math.PI / 2, 0, 0], color, shade: 0.8 }).mesh(look, `gate-lamp-${side}`); m.position.set(at[0], at[1], at[2]); if (parts) m.rotation.y = DOOR; group.add(m); return m })
@@ -182,6 +200,8 @@ export function createGate(ctx: Ctx, look: Look, bits: Bits, spot: DoorSpot, roo
   const start = (() => { let best = 0, near = 9; for (let k = 0; k < CHAIN.links; k++) { roller(k, CHAIN.slack, a); const d = Math.hypot(a.y - DRUM.y, a.z - DRUM.z) - DRIVE.R; if (Math.abs(d) < near) { near = Math.abs(d); best = Math.atan2(a.y - DRUM.y, a.z - DRUM.z) } } return best })()
   const low = (() => { let best = 0, near = 9; for (let k = 0; k < CHAIN.links; k++) { roller(k, CHAIN.slack, a); const d = Math.abs(Math.hypot(a.y - DRIVE.y, a.z - DRIVE.z) - DRIVE.r) + (a.y > DRIVE.y ? 1 : 0); if (d < near) { near = d; best = Math.atan2(a.y - DRIVE.y, a.z - DRIVE.z) } } return best })()
 
+  // What lies under a whole turn of the roll one sees only from its ends.
+  const rolled = slats.map(m => look.solid.placed.find(p => p.o === m)!)
   let shown = -1, raised = -1
   function set(k: number, t: number) {
     if (t === shown && k === raised) return; shown = t; raised = k
@@ -194,6 +214,7 @@ export function createGate(ctx: Ctx, look: Look, bits: Bits, spot: DoorSpot, roo
     for (let i = left; i <= last; i++) z[i] += (speed * 0.0026 * Math.sin(t * 51 + i * 1.9) + now.strain * 0.0016 * Math.sin(t * 143 + i * 2.6)) * clamp((i - left) / 3)
     for (let j = 1; j <= last; j++) {
       // Slats are numbered from the foot, hinges from the drum.
+      rolled[last - j].covered = j < left && (left - j) * SLAT.pitch > 2 * Math.PI * Math.hypot(y[left] - DRUM.y, z[left] - DRUM.z) + 0.15
       const m = slats[last - j], dy = y[j - 1] - y[j], dz = z[j - 1] - z[j], tilt = j > left ? clamp((j - left - hung + 10) / 10) * now.lag / SLAT.w : 0
       m.position.set(jitter(j * 7.7) * 0.0025, y[j], z[j]); m.rotation.set(Math.atan2(dz, dy), 0, -tilt)
     }

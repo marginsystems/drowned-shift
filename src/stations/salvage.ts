@@ -157,7 +157,7 @@ export function netOf(look: Look): THREE.Object3D {
   const k = new Kit(), body = look.shapes.get('drowned'), { long, wide } = NET, r = (u: number) => u < 0.62 ? 0.02 + (wide - 0.02) * Math.sin(u / 0.62 * Math.PI / 2) ** 1.4 : wide * Math.sqrt(Math.max(0, 1 - ((u - 0.62) / 0.38) ** 2))
   for (const s of [-1, 1]) for (let i = 0; i < 11; i++) {
     const pts: V3[] = []; for (let j = 0; j <= 11; j++) { const u = j / 11, t = i / 11 * Math.PI * 2 + s * u * 1.5; pts.push([Math.cos(t) * r(u), -u * long, Math.sin(t) * r(u)]) }
-    k.add('plain', pipe(pts, 0.009, 5, 22), { color: 0x8a734c, shade: 0.7 + noise(i * 3 + s) * 0.5, rough: 0.45 })
+    k.add('plain', pipe(pts, 0.009, 3, 10), { color: 0x8a734c, shade: 0.7 + noise(i * 3 + s) * 0.5, rough: 0.45 })
   }
   k.add('steel', pipe([[0, 0.035, 0], [0.03, 0, 0], [0, -0.035, 0], [-0.03, 0, 0]], 0.008, 6, 14, true))
   // He sits in an old sail with his head on his chest, and one arm hangs out.

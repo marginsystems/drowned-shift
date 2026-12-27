@@ -112,9 +112,11 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
   for (const s of [-1, 1]) bar.add('steel', pipe([[s * 0.5 - 0.07, 0.05, z + 0.07], [s * 0.5 - 0.06, 0.06, z + 0.13], [s * 0.5 + 0.06, 0.06, z + 0.13], [s * 0.5 + 0.07, 0.05, z + 0.07]], 0.008, 6), {})
   const group = bar.mesh(look, 'shutter-bar'); root.add(group)
   // The hand chain at the side runs while the curtain does.
-  const link = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 5, 12, true), one = new Kit(); one.add('steel', link)
+  const link = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 3, 4, true), one = new Kit(); one.add('steel', link)
   const loop = 1.75, step = 0.0265, many = Math.floor(loop * 2 / step / 2) * 2, chain = new THREE.InstancedMesh(one.geometry(), look.own('hand-chain'), many)
-  chain.castShadow = true; chain.frustumCulled = false; root.add(chain)
+  // From afar each link is a flat stone of the same width.
+  const stone = new Kit(), eight = new THREE.OctahedronGeometry(1).getAttribute('position'), [X, Y, Z] = [0.0118, 0.0188, 0.0028]; stone.add('steel', { p: Array.from(eight.array, (x, i) => x * [X, Y, Z][i % 3]), n: Array.from({ length: eight.count }, (_, i) => { const f = i - i % 3, s = (a: number) => Math.sign(eight.array[f * 3 + a] + eight.array[f * 3 + 3 + a] + eight.array[f * 3 + 6 + a]), l = Math.hypot(1 / X, 1 / Y, 1 / Z); return [s(0) / X / l, s(1) / Y / l, s(2) / Z / l] }).flat(), uv: new Array(eight.count * 2).fill(0), i: Array.from({ length: eight.count }, (_, i) => i) })
+  chain.castShadow = true; chain.frustumCulled = false; root.add(chain); look.solid.ease(chain, stone.geometry(), new THREE.Sphere(new THREE.Vector3(w / 2 + 0.2, h + 0.2 - loop / 2, z + 0.2), loop / 2))
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1), cx = w / 2 + 0.2, top = h + 0.2, cz = z + 0.2
   const run = (d: number, t: number) => {
     for (let i = 0; i < many; i++) {
@@ -176,8 +178,8 @@ function freezer(look: Look, root: THREE.Group, w: number, h: number, z: number,
   leaf.add('decal', thin, { at: [0, H / 2 + 0.02, back - 0.007], rot: turned })
   for (const p of crust(w + 0.03, h + 0.02, lead > 0 ? -1 : 1, (x, y) => Math.abs(x + out) < 0.16 && Math.abs(y - 1.05) < 0.2)) leaf.add('frost', p.geo, { at: [-p.at[0], p.at[1] + 0.02, back - 0.006], rot: turned })
   const ice = new Kit()
-  for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.006, -l * 0.5], [0.013, 0], [0.004, 0.01]], 6), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
-  for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('plain', lathe([[r, 0], [r * 0.8, r * 0.3], [r * 0.3, r * 0.5], [0, r * 0.55]], 7), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2, rough: 0.18 }) }
+  for (let i = 0; i < 17; i++) { const l = 0.05 + noise(i * 11) * 0.17; ice.add('plain', lathe([[0, -l], [0.012, 0], [0.004, 0.01]], 5), { at: [(noise(i * 2.3) - 0.5) * W, H + 0.02, D / 2 + 0.01], color: 0xd9ecf2, rough: 0.18 }) }
+  for (let i = 0; i < 22; i++) { const r = 0.012 + noise(i * 7) * 0.022; ice.add('plain', lathe([[r, 0], [r * 0.7, r * 0.38], [0, r * 0.55]], 7), { at: [(i % 2 ? 1 : -1) * (W / 2 - 0.01 - noise(i) * 0.05), noise(i * 3) * H, D / 2 + 0.004], rot: [Math.PI / 2, 0, i], scale: [1, 1, 1.7], color: 0xd9ecf2, rough: 0.18 }) }
   const group = leaf.mesh(look, 'freezer'), handle = lever.mesh(look, 'freezer-lever'), cold = ice.mesh(look, 'freezer-ice')
   handle.position.set(-side * (W / 2 - 0.2), 1.05, D / 2 + 0.012)
   const crusts = plates.map(p => { const o = new Kit().add('frost', p.geo).mesh(look, 'freezer-rime'); group.add(o); return o })
@@ -328,7 +330,7 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
     const leaf: Leaf = kind === 'gate' ? geared(createGate(ctx, look, bits, spot, root, z)) : kind === 'shutter' ? shutter(look, root, w, h, z) : kind === 'freezer' ? freezer(look, root, w, h, z, left > right ? -1 : 1) : net(look, root, w, h, z)
     // Seen from both sides: the room behind may be reached another way first. The walls beside and above belong to the world and its own signs.
     const board = priceBox(look, spot.label, spot.cost), { w: pw, h: ph } = PLATE
-    for (const x of [-1, 1]) board.add('steel', pipe([[x * (pw / 2 - 0.05), ph - 0.008, 0.031], [x * (pw / 2 - 0.05), ph + 0.01, 0.022], [0, ph + 0.17, 0.004]], 0.003, 5), {}).bolt(x * (pw / 2 - 0.05), ph - 0.0075, 0.0275, 0.005)
+    for (const x of [-1, 1]) board.add('steel', pipe([[x * (pw / 2 - 0.05), ph - 0.008, 0.031], [x * (pw / 2 - 0.05), ph + 0.01, 0.022], [0, ph + 0.17, 0.004]], 0.003, 3, 6), {}).bolt(x * (pw / 2 - 0.05), ph - 0.0075, 0.0275, 0.005)
     const plates = [1, -1].map(side => { const o = board.mesh(look, 'door-plate', BEHIND); o.position.z = z + FACE[kind][side > 0 ? 0 : 1]; o.rotation.set(0, side > 0 ? 0 : Math.PI, 0); root.add(o); return o })
     // The opening is lined through the whole wall. While the door is shut the room in front of it need not be drawn, nor its half of the opening, and from behind one would see the sky there.
     const lining = new Kit(), deep = Math.max(0.02, 2 * z)

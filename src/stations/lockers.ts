@@ -47,7 +47,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     }
     root.add(body.mesh(look, 'lockers'))
     // What stands on it is lit from below by the tube on top, in the colour of the tin.
-    root.add(gear(spot.perk, W, base, z, front).mesh(look, 'locker-gear', { at: [0, base + (spot.perk === 'quickhands' ? 1.3 : H) + 0.02, front + 0.42], color: glow.clone().lerp(new THREE.Color(0xffffff), 0.35), power: 0.8 }))
+    root.add(gear(spot.perk, W, base, z, front, look.shapes).mesh(look, 'locker-gear', { at: [0, base + (spot.perk === 'quickhands' ? 1.3 : H) + 0.02, front + 0.42], color: glow.clone().lerp(new THREE.Color(0xffffff), 0.35), power: 0.8 }))
     // The inside of the middle one, pale and lit by its own lamp, so that the light comes out through the louvres. It grows stronger when the door opens.
     const pale = 0xcfd8d2, inside = new THREE.Object3D(); inside.name = 'locker-light'; root.add(inside)
     const shine = (n: number) => {
