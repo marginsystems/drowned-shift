@@ -1,159 +1,280 @@
-25-boiler-burst-a	841	rings	--size 768x480 --reload burst --at boiler --only smg,carbine,harpoon
-25-boiler-burst-b	841	rings	--size 768x480 --reload burst --at boiler --only sidearm,pump,flare
-25-boiler-burst-c	841	rings	--size 768x480 --reload burst --at boiler --only lmg,lever
-20-start-3-burst-a	769	rings	--size 768x480 --rings 3 --reload burst --at start --only smg,carbine,harpoon
-20-start-3-burst-b	769	rings	--size 768x480 --rings 3 --reload burst --at start --only sidearm,pump,flare
-20-start-3-burst-c	769	rings	--size 768x480 --rings 3 --reload burst --at start --only lmg,lever
-21-boiler-3-burst-a	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only smg,carbine,harpoon
-21-boiler-3-burst-b	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only sidearm,pump,flare
-21-boiler-3-burst-c	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only lmg,lever
-10-boiler-hip	666	rings	--size 768x480 --at boiler --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-10-boiler-aimed	666	rings	--size 768x480 --at boiler --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-22-table-3-burst-a	664	rings	--size 768x480 --rings 3 --reload burst --at table --only sidearm,lmg
-22-table-3-burst-b	664	rings	--size 768x480 --rings 3 --reload burst --at table --only smg,carbine
-26-start-burst-a	650	rings	--size 768x480 --reload burst --at start --only sidearm,lmg
-26-start-burst-b	650	rings	--size 768x480 --reload burst --at start --only smg,carbine
-24-boiler-3-empty-a	628	rings	--size 768x480 --rings 3 --reload empty --at boiler --only sidearm,lmg
-24-boiler-3-empty-b	628	rings	--size 768x480 --rings 3 --reload empty --at boiler --only smg,carbine
-30-hall-shots	598	own-rings	--size 768x480 --at hall --only last,opening,blood
-23-boiler-3-one-a	596	rings	--size 768x480 --rings 3 --reload one --at boiler --only sidearm,lmg
-23-boiler-3-one-b	596	rings	--size 768x480 --rings 3 --reload one --at boiler --only smg,carbine
-10-boiler-rest	577	own-rings	--size 768x480 --at boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-14-start-3-aimed-a	561	rings	--size 768x480 --rings 3 --at start --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed
-14-start-3-aimed-b	561	rings	--size 768x480 --rings 3 --at start --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed
-70-rail-hip	560	many	--size 768x480 --spots places.json --at rail --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-rail-aimed	560	many	--size 768x480 --spots places.json --at rail --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-stairs-hip	560	many	--size 768x480 --spots places.json --at stairs --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-stairs-aimed	560	many	--size 768x480 --spots places.json --at stairs --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-n2-hip	560	many	--size 768x480 --spots places.json --at n2 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-n2-aimed	560	many	--size 768x480 --spots places.json --at n2 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-n3-hip	560	many	--size 768x480 --spots places.json --at n3 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-n3-aimed	560	many	--size 768x480 --spots places.json --at n3 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-chain-side-hip	560	many	--size 768x480 --spots places.json --at chain-side --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-chain-side-aimed	560	many	--size 768x480 --spots places.json --at chain-side --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-v135-hip	560	many	--size 768x480 --spots places.json --at v135 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-v135-aimed	560	many	--size 768x480 --spots places.json --at v135 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-v137-hip	560	many	--size 768x480 --spots places.json --at v137 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-v137-aimed	560	many	--size 768x480 --spots places.json --at v137 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-v73-hip	560	many	--size 768x480 --spots places.json --at v73 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-v73-aimed	560	many	--size 768x480 --spots places.json --at v73 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-v1-hip	560	many	--size 768x480 --spots places.json --at v1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-v1-aimed	560	many	--size 768x480 --spots places.json --at v1 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-v110-hip	560	many	--size 768x480 --spots places.json --at v110 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-v110-aimed	560	many	--size 768x480 --spots places.json --at v110 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-b1-hip	560	many	--size 768x480 --spots places.json --at b1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-b1-aimed	560	many	--size 768x480 --spots places.json --at b1 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-b4-hip	560	many	--size 768x480 --spots places.json --at b4 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-b4-aimed	560	many	--size 768x480 --spots places.json --at b4 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-70-crane-hip	560	many	--size 768x480 --spots places.json --at crane --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-70-crane-aimed	560	many	--size 768x480 --spots places.json --at crane --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-15-boiler-3-aimed-a	537	rings	--size 768x480 --rings 3 --at boiler --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed
-15-boiler-3-aimed-b	537	rings	--size 768x480 --rings 3 --at boiler --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed
-28-boiler-empty-a	526	rings	--size 768x480 --reload empty --at boiler --only smg,carbine
-28-boiler-empty-b	526	rings	--size 768x480 --reload empty --at boiler --only lmg
-40-boiler-moment	525	rings	--moment --at boiler --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-31-slip-3-burst-a	515	rings	--size 768x480 --rings 3 --reload burst --at slip --only smg,carbine
-31-slip-3-burst-b	515	rings	--size 768x480 --rings 3 --reload burst --at slip --only lmg
-27-boiler-one-a	512	rings	--size 768x480 --reload one --at boiler --only smg,carbine
-27-boiler-one-b	512	rings	--size 768x480 --reload one --at boiler --only lmg
-31-hall-3-burst-a	504	rings	--size 768x480 --rings 3 --reload burst --at hall --only smg,carbine
-31-hall-3-burst-b	504	rings	--size 768x480 --rings 3 --reload burst --at hall --only lmg
-50-small-a-hip	447	rings	--at start,table,hall --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-50-small-a-aimed	447	rings	--at start,table,hall --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-07-table-tap12	442	rings	--size 768x480 --at table --tap 12 --only sidearm,smg,lmg,carbine
-12-table-3-a	423	rings	--size 768x480 --rings 3 --at table --only smg,lmg,pump,harpoon
-12-table-3-b	423	rings	--size 768x480 --rings 3 --at table --only sidearm,carbine,lever,flare
-02-start-aimed-a	420	rings	--size 768x480 --at start --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed
-02-start-aimed-b	420	rings	--size 768x480 --at start --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed
-03-table-a	420	rings	--size 768x480 --at table --only smg,lmg,pump,harpoon
-03-table-b	420	rings	--size 768x480 --at table --only sidearm,carbine,lever,flare
-11-start-3-a	418	rings	--size 768x480 --rings 3 --at start --only smg,lmg,pump,harpoon
-11-start-3-b	418	rings	--size 768x480 --rings 3 --at start --only sidearm,carbine,lever,flare
-01-start-a	416	rings	--size 768x480 --at start --only smg,lmg,pump,harpoon
-01-start-b	416	rings	--size 768x480 --at start --only sidearm,carbine,lever,flare
-04-table-aimed-a	412	rings	--size 768x480 --at table --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed
-04-table-aimed-b	412	rings	--size 768x480 --at table --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed
-60-slipway-4	405	rings	--size 768x480 --spots spots.json --at slipway-4 --only sidearm,smg,pump
-08-boiler-tap12	392	rings	--size 768x480 --at boiler --tap 12 --only sidearm,smg,lmg,carbine
-50-small-a-rest	389	own-rings	--at start,table,hall --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-13-boiler-3-a	389	rings	--size 768x480 --rings 3 --at boiler --only smg,lmg,pump,harpoon
-13-boiler-3-b	389	rings	--size 768x480 --rings 3 --at boiler --only sidearm,carbine,lever,flare
-60-slipway-6	388	rings	--size 768x480 --spots spots.json --at slipway-6 --only sidearm,smg,pump
-60-slipway-5	386	rings	--size 768x480 --spots spots.json --at slipway-5 --only sidearm,smg,pump
-50-small-d-hip	381	rings	--at sea,ramp --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-50-small-d-aimed	381	rings	--at sea,ramp --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-50-small-b-hip	376	rings	--at cold,pale,boiler --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-50-small-b-aimed	376	rings	--at cold,pale,boiler --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-40-start-moment	374	rings	--moment --at start --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-40-cold-moment-a	371	rings	--moment --at cold --only smg,sidearm,lmg,carbine,pump,flare
-40-cold-moment-b	371	rings	--moment --at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,flare-aimed
-50-small-e-hip	355	rings	--at wall,quay,metal,rail --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-50-small-e-aimed	355	rings	--at wall,quay,metal,rail --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-71-rail-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only smg,lmg,pump,smg-aimed
-71-rail-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only sidearm,carbine,lever,pump-aimed
-71-stairs-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only smg,lmg,pump,smg-aimed
-71-stairs-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only sidearm,carbine,lever,pump-aimed
-71-b4-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only smg,lmg,pump,smg-aimed
-71-b4-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only sidearm,carbine,lever,pump-aimed
-71-n2-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only smg,lmg,pump,smg-aimed
-71-n2-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only sidearm,carbine,lever,pump-aimed
-71-v135-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only smg,lmg,pump,smg-aimed
-71-v135-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only sidearm,carbine,lever,pump-aimed
-32-hall-flare	347	rings	--size 768x480 --at hall --only flare,flare-aimed
-05-start-tap12	346	rings	--size 768x480 --at start --tap 12 --only sidearm,smg,lmg,carbine
-50-small-d-rest	333	own-rings	--at sea,ramp --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-50-small-b-rest	328	own-rings	--at cold,pale,boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-50-small-c-hip	317	rings	--at slip,window --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-50-small-c-aimed	317	rings	--at slip,window --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-30-sea-shots	317	own-rings	--size 768x480 --at sea --only last,opening,blood
-30-cold-shots	314	own-rings	--size 768x480 --at cold --only last,opening,blood
-30-slip-shots	311	own-rings	--size 768x480 --at slip --only last,opening,blood
-60-packing-1	311	rings	--size 768x480 --spots spots.json --at packing-1 --only sidearm,smg,pump
-60-packing-5	311	rings	--size 768x480 --spots spots.json --at packing-5 --only sidearm,smg,pump
-50-small-e-rest	310	own-rings	--at wall,quay,metal,rail --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-40-hall-moment	290	rings	--moment --at hall --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed
-60-win-slip	283	rings	--size 768x480 --spots spots.json --at win-slip --only sidearm,smg,pump
-50-small-c-rest	278	own-rings	--at slip,window --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped
-60-packing-3	275	rings	--size 768x480 --spots spots.json --at packing-3 --only sidearm,smg,pump
-60-cold-5	273	rings	--size 768x480 --spots spots.json --at cold-5 --only sidearm,smg,pump
-60-cold-6	271	rings	--size 768x480 --spots spots.json --at cold-6 --only sidearm,smg,pump
-60-cold-7	269	rings	--size 768x480 --spots spots.json --at cold-7 --only sidearm,smg,pump
-60-win-window-cold-1	263	rings	--size 768x480 --spots spots.json --at win-window-cold-1 --only sidearm,smg,pump
-60-packing-7	261	rings	--size 768x480 --spots spots.json --at packing-7 --only sidearm,smg,pump
-60-slipway-3	251	rings	--size 768x480 --spots spots.json --at slipway-3 --only sidearm,smg,pump
-60-slipway-7	250	rings	--size 768x480 --spots spots.json --at slipway-7 --only sidearm,smg,pump
-60-cold-3	245	rings	--size 768x480 --spots spots.json --at cold-3 --only sidearm,smg,pump
-60-win-window-packing-2	244	rings	--size 768x480 --spots spots.json --at win-window-packing-2 --only pump
-60-packing-4	240	rings	--size 768x480 --spots spots.json --at packing-4 --only sidearm,smg,pump
-60-win-window-packing-1	233	rings	--size 768x480 --spots spots.json --at win-window-packing-1 --only pump
-60-win-window-slipway-1	231	rings	--size 768x480 --spots spots.json --at win-window-slipway-1 --only sidearm,smg,pump
-60-packing-6	226	rings	--size 768x480 --spots spots.json --at packing-6 --only sidearm,smg,pump
-60-boiler-4	225	rings	--size 768x480 --spots spots.json --at boiler-4 --only sidearm,smg,pump
-60-cold-4	217	rings	--size 768x480 --spots spots.json --at cold-4 --only sidearm,smg,pump
-60-win-window-boiler-2	204	rings	--size 768x480 --spots spots.json --at win-window-boiler-2 --only sidearm,smg,pump
-60-boiler-6	189	rings	--size 768x480 --spots spots.json --at boiler-6 --only sidearm,smg,pump
-60-boiler-5	178	rings	--size 768x480 --spots spots.json --at boiler-5 --only sidearm,smg,pump
-60-boiler-7	163	rings	--size 768x480 --spots spots.json --at boiler-7 --only sidearm,smg,pump
-60-win-window-packing-3	146	rings	--size 768x480 --spots spots.json --at win-window-packing-3 --only pump
-60-slipway-2	133	rings	--size 768x480 --spots spots.json --at slipway-2 --only pump
-60-win-window-cold-2	128	rings	--size 768x480 --spots spots.json --at win-window-cold-2 --only pump
-60-cold-2	126	rings	--size 768x480 --spots spots.json --at cold-2 --only pump
-60-win-window-slipway-3	123	rings	--size 768x480 --spots spots.json --at win-window-slipway-3 --only pump
-60-win-window-boiler-1	110	rings	--size 768x480 --spots spots.json --at win-window-boiler-1 --only pump
-60-slipway-1	110	rings	--size 768x480 --spots spots.json --at slipway-1 --only pump
-60-packing-2	110	rings	--size 768x480 --spots spots.json --at packing-2 --only pump
-60-boiler-2	107	rings	--size 768x480 --spots spots.json --at boiler-2 --only pump
-60-win-window-slipway-2	106	rings	--size 768x480 --spots spots.json --at win-window-slipway-2 --only pump
-60-cold-1	102	rings	--size 768x480 --spots spots.json --at cold-1 --only pump
-60-boiler-1	97	rings	--size 768x480 --spots spots.json --at boiler-1 --only pump
-60-boiler-3	91	rings	--size 768x480 --spots spots.json --at boiler-3 --only pump
-72-shutter-hip	600	rings	--size 768x480 --at shutter --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
-72-shutter-aimed	600	rings	--size 768x480 --at shutter --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
-73-tide-hall	300	rings	--size 768x480 --at hall --only tide,smg-tide
-73-tide-shutter	300	rings	--size 768x480 --at shutter --only tide,smg-tide
-73-tide-cold	300	rings	--size 768x480 --at cold --only tide,smg-tide
-73-tide-boiler	300	rings	--size 768x480 --at boiler --only tide,smg-tide
-73-tide-crane	300	rings	--size 768x480 --at crane --only tide,smg-tide
-73-tide-quay	300	rings	--size 768x480 --at quay --only tide,smg-tide
-74-wet-slip	300	rings	--size 768x480 --at slip --only smg-wet,pump-wet
-74-wet-quay	300	rings	--size 768x480 --at quay --only smg-wet,pump-wet
+F-25-boiler-burst-a	841	rings	--size 768x480 --reload burst --at boiler --only smg,carbine,harpoon --fewer
+F-25-boiler-burst-b	841	rings	--size 768x480 --reload burst --at boiler --only sidearm,pump,flare --fewer
+F-25-boiler-burst-c	841	rings	--size 768x480 --reload burst --at boiler --only lmg,lever --fewer
+L-25-boiler-burst-a	841	rings	--size 768x480 --reload burst --at boiler --only smg,carbine,harpoon --light
+L-25-boiler-burst-b	841	rings	--size 768x480 --reload burst --at boiler --only sidearm,pump,flare --light
+L-25-boiler-burst-c	841	rings	--size 768x480 --reload burst --at boiler --only lmg,lever --light
+F-20-start-3-burst-a	769	rings	--size 768x480 --rings 3 --reload burst --at start --only smg,carbine,harpoon --fewer
+F-20-start-3-burst-b	769	rings	--size 768x480 --rings 3 --reload burst --at start --only sidearm,pump,flare --fewer
+F-20-start-3-burst-c	769	rings	--size 768x480 --rings 3 --reload burst --at start --only lmg,lever --fewer
+F-21-boiler-3-burst-a	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only smg,carbine,harpoon --fewer
+F-21-boiler-3-burst-b	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only sidearm,pump,flare --fewer
+F-21-boiler-3-burst-c	692	rings	--size 768x480 --rings 3 --reload burst --at boiler --only lmg,lever --fewer
+F-10-boiler-hip	666	rings	--size 768x480 --at boiler --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-10-boiler-aimed	666	rings	--size 768x480 --at boiler --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-10-boiler-hip	666	rings	--size 768x480 --at boiler --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-10-boiler-aimed	666	rings	--size 768x480 --at boiler --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --light
+F-72-shutter-hip	600	rings	--size 768x480 --at shutter --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-72-shutter-aimed	600	rings	--size 768x480 --at shutter --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-72-shutter-hip	600	rings	--size 768x480 --at shutter --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-30-hall-shots	598	rings	--size 768x480 --at hall --only last,opening,blood --fewer
+L-30-hall-shots	598	rings	--size 768x480 --at hall --only last,opening,blood --light
+F-10-boiler-rest	577	rings	--size 768x480 --at boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-10-boiler-rest	577	rings	--size 768x480 --at boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+F-14-start-3-aimed-a	561	rings	--size 768x480 --rings 3 --at start --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed --fewer
+F-14-start-3-aimed-b	561	rings	--size 768x480 --rings 3 --at start --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed --fewer
+F-70-rail-hip	560	many	--size 768x480 --spots places.json --at rail --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-rail-aimed	560	many	--size 768x480 --spots places.json --at rail --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-stairs-hip	560	many	--size 768x480 --spots places.json --at stairs --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-stairs-aimed	560	many	--size 768x480 --spots places.json --at stairs --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-n2-hip	560	many	--size 768x480 --spots places.json --at n2 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-n2-aimed	560	many	--size 768x480 --spots places.json --at n2 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-n3-hip	560	many	--size 768x480 --spots places.json --at n3 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-n3-aimed	560	many	--size 768x480 --spots places.json --at n3 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-chain-side-hip	560	many	--size 768x480 --spots places.json --at chain-side --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-chain-side-aimed	560	many	--size 768x480 --spots places.json --at chain-side --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-v135-hip	560	many	--size 768x480 --spots places.json --at v135 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-v135-aimed	560	many	--size 768x480 --spots places.json --at v135 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-v137-hip	560	many	--size 768x480 --spots places.json --at v137 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-v137-aimed	560	many	--size 768x480 --spots places.json --at v137 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-v73-hip	560	many	--size 768x480 --spots places.json --at v73 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-v73-aimed	560	many	--size 768x480 --spots places.json --at v73 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-v1-hip	560	many	--size 768x480 --spots places.json --at v1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-v1-aimed	560	many	--size 768x480 --spots places.json --at v1 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-v110-hip	560	many	--size 768x480 --spots places.json --at v110 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-v110-aimed	560	many	--size 768x480 --spots places.json --at v110 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-b1-hip	560	many	--size 768x480 --spots places.json --at b1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-b1-aimed	560	many	--size 768x480 --spots places.json --at b1 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-b4-hip	560	many	--size 768x480 --spots places.json --at b4 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-b4-aimed	560	many	--size 768x480 --spots places.json --at b4 --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-70-crane-hip	560	many	--size 768x480 --spots places.json --at crane --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-70-crane-aimed	560	many	--size 768x480 --spots places.json --at crane --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-70-rail-hip	560	many	--size 768x480 --spots places.json --at rail --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-stairs-hip	560	many	--size 768x480 --spots places.json --at stairs --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-n2-hip	560	many	--size 768x480 --spots places.json --at n2 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-n3-hip	560	many	--size 768x480 --spots places.json --at n3 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-chain-side-hip	560	many	--size 768x480 --spots places.json --at chain-side --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-v135-hip	560	many	--size 768x480 --spots places.json --at v135 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-v137-hip	560	many	--size 768x480 --spots places.json --at v137 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-v73-hip	560	many	--size 768x480 --spots places.json --at v73 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-v1-hip	560	many	--size 768x480 --spots places.json --at v1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-v110-hip	560	many	--size 768x480 --spots places.json --at v110 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-b1-hip	560	many	--size 768x480 --spots places.json --at b1 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-b4-hip	560	many	--size 768x480 --spots places.json --at b4 --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-70-crane-hip	560	many	--size 768x480 --spots places.json --at crane --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-15-boiler-3-aimed-a	537	rings	--size 768x480 --rings 3 --at boiler --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed --fewer
+F-15-boiler-3-aimed-b	537	rings	--size 768x480 --rings 3 --at boiler --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed --fewer
+F-40-boiler-moment	525	rings	--moment --at boiler --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --fewer
+L-40-boiler-moment	525	rings	--moment --at boiler --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --light
+F-07-table-tap12	442	rings	--size 768x480 --at table --tap 12 --only sidearm,smg,lmg,carbine --fewer
+L-07-table-tap12	442	rings	--size 768x480 --at table --tap 12 --only sidearm,smg,lmg,carbine --light
+F-12-table-3-a	423	rings	--size 768x480 --rings 3 --at table --only smg,lmg,pump,harpoon --fewer
+F-12-table-3-b	423	rings	--size 768x480 --rings 3 --at table --only sidearm,carbine,lever,flare --fewer
+L-12-table-3-a	423	rings	--size 768x480 --rings 3 --at table --only smg,lmg,pump,harpoon --light
+L-12-table-3-b	423	rings	--size 768x480 --rings 3 --at table --only sidearm,carbine,lever,flare --light
+F-02-start-aimed-a	420	rings	--size 768x480 --at start --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed --fewer
+F-02-start-aimed-b	420	rings	--size 768x480 --at start --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed --fewer
+F-03-table-a	420	rings	--size 768x480 --at table --only smg,lmg,pump,harpoon --fewer
+F-03-table-b	420	rings	--size 768x480 --at table --only sidearm,carbine,lever,flare --fewer
+L-03-table-a	420	rings	--size 768x480 --at table --only smg,lmg,pump,harpoon --light
+L-03-table-b	420	rings	--size 768x480 --at table --only sidearm,carbine,lever,flare --light
+F-11-start-3-a	418	rings	--size 768x480 --rings 3 --at start --only smg,lmg,pump,harpoon --fewer
+F-11-start-3-b	418	rings	--size 768x480 --rings 3 --at start --only sidearm,carbine,lever,flare --fewer
+L-11-start-3-a	418	rings	--size 768x480 --rings 3 --at start --only smg,lmg,pump,harpoon --light
+L-11-start-3-b	418	rings	--size 768x480 --rings 3 --at start --only sidearm,carbine,lever,flare --light
+F-01-start-a	416	rings	--size 768x480 --at start --only smg,lmg,pump,harpoon --fewer
+F-01-start-b	416	rings	--size 768x480 --at start --only sidearm,carbine,lever,flare --fewer
+L-01-start-a	416	rings	--size 768x480 --at start --only smg,lmg,pump,harpoon --light
+L-01-start-b	416	rings	--size 768x480 --at start --only sidearm,carbine,lever,flare --light
+F-04-table-aimed-a	412	rings	--size 768x480 --at table --only smg-aimed,lmg-aimed,pump-aimed,harpoon-aimed --fewer
+F-04-table-aimed-b	412	rings	--size 768x480 --at table --only sidearm-aimed,carbine-aimed,lever-aimed,flare-aimed --fewer
+F-60-slipway-4	405	rings	--size 768x480 --spots spots.json --at slipway-4 --only sidearm,smg,pump --fewer
+L-60-slipway-4	405	rings	--size 768x480 --spots spots.json --at slipway-4 --only sidearm,smg,pump --light
+F-08-boiler-tap12	392	rings	--size 768x480 --at boiler --tap 12 --only sidearm,smg,lmg,carbine --fewer
+L-08-boiler-tap12	392	rings	--size 768x480 --at boiler --tap 12 --only sidearm,smg,lmg,carbine --light
+F-13-boiler-3-a	389	rings	--size 768x480 --rings 3 --at boiler --only smg,lmg,pump,harpoon --fewer
+F-13-boiler-3-b	389	rings	--size 768x480 --rings 3 --at boiler --only sidearm,carbine,lever,flare --fewer
+L-13-boiler-3-a	389	rings	--size 768x480 --rings 3 --at boiler --only smg,lmg,pump,harpoon --light
+L-13-boiler-3-b	389	rings	--size 768x480 --rings 3 --at boiler --only sidearm,carbine,lever,flare --light
+F-60-slipway-6	388	rings	--size 768x480 --spots spots.json --at slipway-6 --only sidearm,smg,pump --fewer
+L-60-slipway-6	388	rings	--size 768x480 --spots spots.json --at slipway-6 --only sidearm,smg,pump --light
+F-60-slipway-5	386	rings	--size 768x480 --spots spots.json --at slipway-5 --only sidearm,smg,pump --fewer
+L-60-slipway-5	386	rings	--size 768x480 --spots spots.json --at slipway-5 --only sidearm,smg,pump --light
+F-40-start-moment	374	rings	--moment --at start --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --fewer
+L-40-start-moment	374	rings	--moment --at start --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --light
+F-40-cold-moment-a	371	rings	--moment --at cold --only smg,sidearm,lmg,carbine,pump,flare --fewer
+F-40-cold-moment-b	371	rings	--moment --at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,flare-aimed --fewer
+L-40-cold-moment-a	371	rings	--moment --at cold --only smg,sidearm,lmg,carbine,pump,flare --light
+L-40-cold-moment-b	371	rings	--moment --at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,flare-aimed --light
+F-71-rail-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only smg,lmg,pump,smg-aimed --fewer
+F-71-rail-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only sidearm,carbine,lever,pump-aimed --fewer
+F-71-stairs-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only smg,lmg,pump,smg-aimed --fewer
+F-71-stairs-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only sidearm,carbine,lever,pump-aimed --fewer
+F-71-b4-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only smg,lmg,pump,smg-aimed --fewer
+F-71-b4-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only sidearm,carbine,lever,pump-aimed --fewer
+F-71-n2-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only smg,lmg,pump,smg-aimed --fewer
+F-71-n2-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only sidearm,carbine,lever,pump-aimed --fewer
+F-71-v135-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only smg,lmg,pump,smg-aimed --fewer
+F-71-v135-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only sidearm,carbine,lever,pump-aimed --fewer
+L-71-rail-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only smg,lmg,pump,smg-aimed --light
+L-71-rail-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at rail --only sidearm,carbine,lever,pump-aimed --light
+L-71-stairs-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only smg,lmg,pump,smg-aimed --light
+L-71-stairs-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at stairs --only sidearm,carbine,lever,pump-aimed --light
+L-71-b4-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only smg,lmg,pump,smg-aimed --light
+L-71-b4-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at b4 --only sidearm,carbine,lever,pump-aimed --light
+L-71-n2-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only smg,lmg,pump,smg-aimed --light
+L-71-n2-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at n2 --only sidearm,carbine,lever,pump-aimed --light
+L-71-v135-3-a	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only smg,lmg,pump,smg-aimed --light
+L-71-v135-3-b	350	rings	--size 768x480 --rings 3 --spots places.json --at v135 --only sidearm,carbine,lever,pump-aimed --light
+F-32-hall-flare	347	rings	--size 768x480 --at hall --only flare,flare-aimed --fewer
+F-05-start-tap12	346	rings	--size 768x480 --at start --tap 12 --only sidearm,smg,lmg,carbine --fewer
+L-05-start-tap12	346	rings	--size 768x480 --at start --tap 12 --only sidearm,smg,lmg,carbine --light
+F-30-sea-shots	317	rings	--size 768x480 --at sea --only last,opening,blood --fewer
+L-30-sea-shots	317	rings	--size 768x480 --at sea --only last,opening,blood --light
+F-30-cold-shots	314	rings	--size 768x480 --at cold --only last,opening,blood --fewer
+L-30-cold-shots	314	rings	--size 768x480 --at cold --only last,opening,blood --light
+F-30-slip-shots	311	rings	--size 768x480 --at slip --only last,opening,blood --fewer
+F-60-packing-1	311	rings	--size 768x480 --spots spots.json --at packing-1 --only sidearm,smg,pump --fewer
+F-60-packing-5	311	rings	--size 768x480 --spots spots.json --at packing-5 --only sidearm,smg,pump --fewer
+L-30-slip-shots	311	rings	--size 768x480 --at slip --only last,opening,blood --light
+L-60-packing-1	311	rings	--size 768x480 --spots spots.json --at packing-1 --only sidearm,smg,pump --light
+L-60-packing-5	311	rings	--size 768x480 --spots spots.json --at packing-5 --only sidearm,smg,pump --light
+F-73-tide-hall	300	rings	--size 768x480 --at hall --only tide,smg-tide --fewer
+F-73-tide-shutter	300	rings	--size 768x480 --at shutter --only tide,smg-tide --fewer
+F-73-tide-cold	300	rings	--size 768x480 --at cold --only tide,smg-tide --fewer
+F-73-tide-boiler	300	rings	--size 768x480 --at boiler --only tide,smg-tide --fewer
+F-73-tide-crane	300	rings	--size 768x480 --at crane --only tide,smg-tide --fewer
+F-73-tide-quay	300	rings	--size 768x480 --at quay --only tide,smg-tide --fewer
+F-74-wet-slip	300	rings	--size 768x480 --at slip --only smg-wet,pump-wet --fewer
+F-74-wet-quay	300	rings	--size 768x480 --at quay --only smg-wet,pump-wet --fewer
+L-73-tide-hall	300	rings	--size 768x480 --at hall --only tide,smg-tide --light
+L-73-tide-shutter	300	rings	--size 768x480 --at shutter --only tide,smg-tide --light
+L-73-tide-cold	300	rings	--size 768x480 --at cold --only tide,smg-tide --light
+L-73-tide-boiler	300	rings	--size 768x480 --at boiler --only tide,smg-tide --light
+L-73-tide-crane	300	rings	--size 768x480 --at crane --only tide,smg-tide --light
+L-73-tide-quay	300	rings	--size 768x480 --at quay --only tide,smg-tide --light
+F-40-hall-moment	290	rings	--moment --at hall --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --fewer
+L-40-hall-moment	290	rings	--moment --at hall --only smg,smg-aimed,sidearm,sidearm-aimed,lmg,lmg-aimed,carbine,carbine-aimed,pump,pump-aimed,flare,flare-aimed --light
+F-60-win-slip	283	rings	--size 768x480 --spots spots.json --at win-slip --only sidearm,smg,pump --fewer
+L-60-win-slip	283	rings	--size 768x480 --spots spots.json --at win-slip --only sidearm,smg,pump --light
+F-60-packing-3	275	rings	--size 768x480 --spots spots.json --at packing-3 --only sidearm,smg,pump --fewer
+L-60-packing-3	275	rings	--size 768x480 --spots spots.json --at packing-3 --only sidearm,smg,pump --light
+F-60-cold-5	273	rings	--size 768x480 --spots spots.json --at cold-5 --only sidearm,smg,pump --fewer
+L-60-cold-5	273	rings	--size 768x480 --spots spots.json --at cold-5 --only sidearm,smg,pump --light
+F-60-cold-6	271	rings	--size 768x480 --spots spots.json --at cold-6 --only sidearm,smg,pump --fewer
+L-60-cold-6	271	rings	--size 768x480 --spots spots.json --at cold-6 --only sidearm,smg,pump --light
+F-60-cold-7	269	rings	--size 768x480 --spots spots.json --at cold-7 --only sidearm,smg,pump --fewer
+L-60-cold-7	269	rings	--size 768x480 --spots spots.json --at cold-7 --only sidearm,smg,pump --light
+F-60-win-window-cold-1	263	rings	--size 768x480 --spots spots.json --at win-window-cold-1 --only sidearm,smg,pump --fewer
+L-60-win-window-cold-1	263	rings	--size 768x480 --spots spots.json --at win-window-cold-1 --only sidearm,smg,pump --light
+F-60-packing-7	261	rings	--size 768x480 --spots spots.json --at packing-7 --only sidearm,smg,pump --fewer
+L-60-packing-7	261	rings	--size 768x480 --spots spots.json --at packing-7 --only sidearm,smg,pump --light
+F-60-slipway-3	251	rings	--size 768x480 --spots spots.json --at slipway-3 --only sidearm,smg,pump --fewer
+L-60-slipway-3	251	rings	--size 768x480 --spots spots.json --at slipway-3 --only sidearm,smg,pump --light
+F-60-slipway-7	250	rings	--size 768x480 --spots spots.json --at slipway-7 --only sidearm,smg,pump --fewer
+L-60-slipway-7	250	rings	--size 768x480 --spots spots.json --at slipway-7 --only sidearm,smg,pump --light
+F-60-cold-3	245	rings	--size 768x480 --spots spots.json --at cold-3 --only sidearm,smg,pump --fewer
+L-60-cold-3	245	rings	--size 768x480 --spots spots.json --at cold-3 --only sidearm,smg,pump --light
+F-60-win-window-packing-2	244	rings	--size 768x480 --spots spots.json --at win-window-packing-2 --only pump --fewer
+L-60-win-window-packing-2	244	rings	--size 768x480 --spots spots.json --at win-window-packing-2 --only pump --light
+F-60-packing-4	240	rings	--size 768x480 --spots spots.json --at packing-4 --only sidearm,smg,pump --fewer
+L-60-packing-4	240	rings	--size 768x480 --spots spots.json --at packing-4 --only sidearm,smg,pump --light
+F-60-win-window-packing-1	233	rings	--size 768x480 --spots spots.json --at win-window-packing-1 --only pump --fewer
+L-60-win-window-packing-1	233	rings	--size 768x480 --spots spots.json --at win-window-packing-1 --only pump --light
+F-60-win-window-slipway-1	231	rings	--size 768x480 --spots spots.json --at win-window-slipway-1 --only sidearm,smg,pump --fewer
+L-60-win-window-slipway-1	231	rings	--size 768x480 --spots spots.json --at win-window-slipway-1 --only sidearm,smg,pump --light
+F-60-packing-6	226	rings	--size 768x480 --spots spots.json --at packing-6 --only sidearm,smg,pump --fewer
+L-60-packing-6	226	rings	--size 768x480 --spots spots.json --at packing-6 --only sidearm,smg,pump --light
+F-60-boiler-4	225	rings	--size 768x480 --spots spots.json --at boiler-4 --only sidearm,smg,pump --fewer
+L-60-boiler-4	225	rings	--size 768x480 --spots spots.json --at boiler-4 --only sidearm,smg,pump --light
+F-60-cold-4	217	rings	--size 768x480 --spots spots.json --at cold-4 --only sidearm,smg,pump --fewer
+L-60-cold-4	217	rings	--size 768x480 --spots spots.json --at cold-4 --only sidearm,smg,pump --light
+F-60-win-window-boiler-2	204	rings	--size 768x480 --spots spots.json --at win-window-boiler-2 --only sidearm,smg,pump --fewer
+L-60-win-window-boiler-2	204	rings	--size 768x480 --spots spots.json --at win-window-boiler-2 --only sidearm,smg,pump --light
+F-50-sea-hip	190	rings	--at sea --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-ramp-hip	190	rings	--at ramp --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-sea-aimed	190	rings	--at sea --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-50-ramp-aimed	190	rings	--at ramp --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-50-sea-hip	190	rings	--at sea --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-50-ramp-hip	190	rings	--at ramp --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-60-boiler-6	189	rings	--size 768x480 --spots spots.json --at boiler-6 --only sidearm,smg,pump --fewer
+L-60-boiler-6	189	rings	--size 768x480 --spots spots.json --at boiler-6 --only sidearm,smg,pump --light
+F-60-boiler-5	178	rings	--size 768x480 --spots spots.json --at boiler-5 --only sidearm,smg,pump --fewer
+L-60-boiler-5	178	rings	--size 768x480 --spots spots.json --at boiler-5 --only sidearm,smg,pump --light
+F-50-sea-rest	166	rings	--at sea --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-ramp-rest	166	rings	--at ramp --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-50-sea-rest	166	rings	--at sea --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-ramp-rest	166	rings	--at ramp --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+F-60-boiler-7	163	rings	--size 768x480 --spots spots.json --at boiler-7 --only sidearm,smg,pump --fewer
+L-60-boiler-7	163	rings	--size 768x480 --spots spots.json --at boiler-7 --only sidearm,smg,pump --light
+F-50-slip-hip	158	rings	--at slip --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-window-hip	158	rings	--at window --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-slip-aimed	158	rings	--at slip --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-50-window-aimed	158	rings	--at window --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-50-slip-hip	158	rings	--at slip --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-50-window-hip	158	rings	--at window --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-50-hall-hip	149	rings	--at hall --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-hall-aimed	149	rings	--at hall --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-50-hall-hip	149	rings	--at hall --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-60-win-window-packing-3	146	rings	--size 768x480 --spots spots.json --at win-window-packing-3 --only pump --fewer
+L-60-win-window-packing-3	146	rings	--size 768x480 --spots spots.json --at win-window-packing-3 --only pump --light
+F-50-slip-rest	139	rings	--at slip --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-window-rest	139	rings	--at window --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-50-slip-rest	139	rings	--at slip --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-window-rest	139	rings	--at window --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+F-60-slipway-2	133	rings	--size 768x480 --spots spots.json --at slipway-2 --only pump --fewer
+L-60-slipway-2	133	rings	--size 768x480 --spots spots.json --at slipway-2 --only pump --light
+F-50-start-rest	129	rings	--at start --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-table-rest	129	rings	--at table --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-hall-rest	129	rings	--at hall --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-50-start-rest	129	rings	--at start --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-table-rest	129	rings	--at table --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-hall-rest	129	rings	--at hall --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+F-60-win-window-cold-2	128	rings	--size 768x480 --spots spots.json --at win-window-cold-2 --only pump --fewer
+L-60-win-window-cold-2	128	rings	--size 768x480 --spots spots.json --at win-window-cold-2 --only pump --light
+F-60-cold-2	126	rings	--size 768x480 --spots spots.json --at cold-2 --only pump --fewer
+L-60-cold-2	126	rings	--size 768x480 --spots spots.json --at cold-2 --only pump --light
+F-50-cold-hip	125	rings	--at cold --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-pale-hip	125	rings	--at pale --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-cold-aimed	125	rings	--at cold --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-50-pale-aimed	125	rings	--at pale --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-50-cold-hip	125	rings	--at cold --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-50-pale-hip	125	rings	--at pale --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-60-win-window-slipway-3	123	rings	--size 768x480 --spots spots.json --at win-window-slipway-3 --only pump --fewer
+L-60-win-window-slipway-3	123	rings	--size 768x480 --spots spots.json --at win-window-slipway-3 --only pump --light
+F-60-win-window-boiler-1	110	rings	--size 768x480 --spots spots.json --at win-window-boiler-1 --only pump --fewer
+F-60-slipway-1	110	rings	--size 768x480 --spots spots.json --at slipway-1 --only pump --fewer
+F-60-packing-2	110	rings	--size 768x480 --spots spots.json --at packing-2 --only pump --fewer
+L-60-win-window-boiler-1	110	rings	--size 768x480 --spots spots.json --at win-window-boiler-1 --only pump --light
+L-60-slipway-1	110	rings	--size 768x480 --spots spots.json --at slipway-1 --only pump --light
+L-60-packing-2	110	rings	--size 768x480 --spots spots.json --at packing-2 --only pump --light
+F-50-cold-rest	109	rings	--at cold --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-pale-rest	109	rings	--at pale --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-boiler-rest	109	rings	--at boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-50-cold-rest	109	rings	--at cold --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-pale-rest	109	rings	--at pale --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-boiler-rest	109	rings	--at boiler --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+F-60-boiler-2	107	rings	--size 768x480 --spots spots.json --at boiler-2 --only pump --fewer
+L-60-boiler-2	107	rings	--size 768x480 --spots spots.json --at boiler-2 --only pump --light
+F-60-win-window-slipway-2	106	rings	--size 768x480 --spots spots.json --at win-window-slipway-2 --only pump --fewer
+L-60-win-window-slipway-2	106	rings	--size 768x480 --spots spots.json --at win-window-slipway-2 --only pump --light
+F-60-cold-1	102	rings	--size 768x480 --spots spots.json --at cold-1 --only pump --fewer
+L-60-cold-1	102	rings	--size 768x480 --spots spots.json --at cold-1 --only pump --light
+F-60-boiler-1	97	rings	--size 768x480 --spots spots.json --at boiler-1 --only pump --fewer
+L-60-boiler-1	97	rings	--size 768x480 --spots spots.json --at boiler-1 --only pump --light
+F-60-boiler-3	91	rings	--size 768x480 --spots spots.json --at boiler-3 --only pump --fewer
+L-60-boiler-3	91	rings	--size 768x480 --spots spots.json --at boiler-3 --only pump --light
+F-50-wall-hip	88	rings	--at wall --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-quay-hip	88	rings	--at quay --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --fewer
+F-50-wall-aimed	88	rings	--at wall --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+F-50-quay-aimed	88	rings	--at quay --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed --fewer
+L-50-wall-hip	88	rings	--at wall --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+L-50-quay-hip	88	rings	--at quay --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare --light
+F-50-wall-rest	77	rings	--at wall --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-quay-rest	77	rings	--at quay --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-metal-rest	77	rings	--at metal --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+F-50-rail-rest	77	rings	--at rail --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --fewer
+L-50-wall-rest	77	rings	--at wall --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-quay-rest	77	rings	--at quay --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-metal-rest	77	rings	--at metal --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
+L-50-rail-rest	77	rings	--at rail --only storm,power,stutter,blast,last,opening,blood,sidearm-tapped --light
