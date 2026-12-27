@@ -24,7 +24,6 @@ const FAR = 15
 
 export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: THREE.Vector3) {
   const group = new THREE.Group(); group.name = 'outside'
-  sky.wrapS = THREE.RepeatWrapping; sky.wrapT = THREE.ClampToEdgeWrapping; sky.needsUpdate = true
   const u: Shared = { wSky: { value: sky }, wMoonDir: { value: toMoon }, wFlash: shared.wFlash!, wTime: shared.wTime!, wGrain: shared.wGrain!, wLevel: { value: WATER.calm }, wTide: { value: 0 } }
 
   // The haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at
