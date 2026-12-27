@@ -258,8 +258,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   lmg(n, f) {
     // The heaviest one, with the largest flat face: turned further, its lid flashes in the light of a lamp.
     tip(n, f, { rz: -0.24, ry: 0.62, rx: 0.12, x: 0.01, y: 0.075 }, 0.35)
-    // No hand of the new arms opens the lid yet, so it waits until the gun is down out of the picture.
-    const open = n.stage === 'out' ? key(n.part, [0.8, 0], [1, 1]) : n.stage === 'in' ? key(n.part, [0.88, 1], [1, 0]) : 0
+    const open = n.stage === 'out' ? key(n.part, [0.15, 0], [0.4, 1]) : n.stage === 'in' ? key(n.part, [0.88, 1], [1, 0]) : 0
     let gone = 0, reach = 0
     if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0.66, 1], [0.84, 0]); gone = key(n.part, [0.1, 1], [0.54, 0.06], [0.64, 0]) }
     const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.24, 1], [0.44, 0]) : n.stage === 'in' ? key(n.part, [0.68, 0], [0.86, 1]) : n.stage === 'rack' ? key(n.part, [0, 1], [0.3, 0]) : n.stage === 'end' && !n.empty ? proud(n) ? key(n.part, [0.64, 1], [1, 0]) : key(n.part, [0.08, 1], [0.4, 0]) : 0, own = n.own ?? SAME
