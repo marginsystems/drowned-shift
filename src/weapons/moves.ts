@@ -158,7 +158,7 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   f.open('left', there); f.open('pinch', n.stage === 'each' ? key(n.part, [0.5, 0], [0.72, 0.5], [1, 0]) : 0)
   return there
 }
-/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload.
+/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. But the lever of a gun in the arms of drills.ts is shut first: rounds go in at the gate on its side, and that is free only then.
  *  With fewer flashes nothing moves between two shots, and only the last one opens it. */
 export function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
   const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = n.calm && n.stage === 'none' ? 0 : key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
@@ -260,7 +260,8 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   lmg(n, f) {
     // The heaviest one, with the largest flat face: turned further, its lid flashes in the light of a lamp.
     tip(n, f, { rz: -0.24, ry: 0.62, rx: 0.12, x: 0.01, y: 0.075 }, 0.35)
-    const open = n.stage === 'out' ? key(n.part, [0.15, 0], [0.4, 1]) : n.stage === 'in' ? key(n.part, [0.88, 1], [1, 0]) : 0
+    // No hand of the new arms opens the lid yet, so it waits until the gun is down out of the picture.
+    const open = n.stage === 'out' ? key(n.part, [0.8, 0], [1, 1]) : n.stage === 'in' ? key(n.part, [0.88, 1], [1, 0]) : 0
     let gone = 0, reach = 0
     if (n.stage === 'out') { reach = key(n.part, [0.4, 0], [0.62, 1]); gone = key(n.part, [0.66, 0], [1, 1]) } else if (n.stage === 'in') { reach = key(n.part, [0.66, 1], [0.84, 0]); gone = key(n.part, [0.1, 1], [0.54, 0.06], [0.64, 0]) }
     const lid = n.stage === 'out' ? key(n.part, [0, 0], [0.14, 1], [0.24, 1], [0.44, 0]) : n.stage === 'in' ? key(n.part, [0.68, 0], [0.86, 1]) : n.stage === 'rack' ? key(n.part, [0, 1], [0.3, 0]) : n.stage === 'end' && !n.empty ? proud(n) ? key(n.part, [0.64, 1], [1, 0]) : key(n.part, [0.08, 1], [0.4, 0]) : 0, own = n.own ?? SAME
