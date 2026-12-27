@@ -3,6 +3,9 @@
 import * as THREE from 'three'
 import type { GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
+/** Milliseconds until a picture that did not unpack is tried once more. */
+const AGAIN = 1000
+
 /** on: those of its textures that are on the graphics card. */
 interface Held { file: Blob; textures: Set<THREE.Texture>; on: Set<THREE.Texture> }
 
@@ -33,8 +36,12 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
   }
   /** Somebody took it off the card. Whoever draws with it again finds its picture, as three.js has it. */
   function gone(source: THREE.Source, h: Held, t: THREE.Texture) {
-    if (!h.on.delete(t) || source.data) return
-    unpack(h.file).then(p => { if (source.data || h.on.size === h.textures.size) p.close(); else source.data = p }, e => { console.warn('A picture did not unpack again:', e) })
+    if (h.on.delete(t)) wake(source, h)
+  }
+  /** It could be unpacked once, so if it can't be now, memory is short, and it is tried until it can. three.js asks for it with every draw. */
+  function wake(source: THREE.Source, h: Held) {
+    if (source.data || h.on.size === h.textures.size) return
+    unpack(h.file).then(p => { if (source.data || h.on.size === h.textures.size) p.close(); else source.data = p }, () => { setTimeout(wake, AGAIN, source, h) })
   }
   return {
     plugin(parser) {
