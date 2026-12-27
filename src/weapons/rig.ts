@@ -20,6 +20,8 @@ import { createRecoil, type Chain } from './recoil.ts'
 const GUN_FOV = 52
 /** Share of the depth range that belongs to the gun. */
 const SLICE = 0.06
+/** GLSL for the z of what is drawn in it. */
+const inFront = (reversed: boolean) => reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
 
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
 export const pose = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Pose => ({ x, y, z, rx, ry, rz })
@@ -46,6 +48,8 @@ export interface Hold {
   length: number
   /** How wide the light of a shot is, in metres. None: 0. */
   glare: number
+  /** Its muzzle is wider than the flame, a bell: the gun hides the middle of it, and the light comes round the rim. */
+  bell?: boolean
   /** How far the right hand goes down when aimed, in metres. */
   sink?: number
 }
@@ -164,15 +168,14 @@ export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Textu
     before(shader, renderer)
     if (fine) { shader.uniforms.gunGrain = grain; shader.fragmentShader = 'uniform sampler2D gunGrain;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', GRAIN) }
     shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill; shader.uniforms.gunGloss = uniforms.gunGloss; shader.uniforms.gunShots = uniforms.gunShots
-    const z = reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
-    shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${z};`)
+    shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${inFront(reversed)};`)
     shader.fragmentShader = 'uniform float gunFill, gunGloss, gunShots;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
   m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
 }
 
 export function createRig(ctx: Ctx, body: () => Body) {
-  const root = new THREE.Group(), arm = new THREE.Group(), glare = createGlare()
+  const root = new THREE.Group(), arm = new THREE.Group(), glare = createGlare(inFront(ctx.renderer.capabilities.reversedDepthBuffer))
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
   const recoil = createRecoil()
@@ -249,7 +252,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       recoil.ahead(tick, k, aimed); arm.position.z += recoil.z - z; arm.position.y += recoil.y - y; arm.rotation.x += recoil.rx - rx; arm.rotation.y += recoil.ry - ry; arm.rotation.z += recoil.rz - rz
       ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
-      glare.fire(model.hold.glare, aimed)
+      glare.fire(model.hold.glare, aimed, model.hold.bell)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt([z, up, roll]: Blow, share = 1) { recoil.jolt(z * share, up * share, roll * share) },
