@@ -6,7 +6,7 @@ import { createPictures } from '../../src/core/pictures.ts'
 let open = 0, most = 0, made = 0
 beforeEach(() => {
   open = most = made = 0
-  vi.stubGlobal('fetch', async (url: string) => ({ blob: async () => ({ url }) }))
+  vi.stubGlobal('fetch', async (url: string) => ({ ok: true, blob: async () => ({ url }) }))
   vi.stubGlobal('createImageBitmap', async () => { made++; most = Math.max(most, ++open); let here = true; return { width: 8, height: 8, close() { if (here) { here = false; open-- } } } })
 })
 afterEach(() => { vi.unstubAllGlobals() })
@@ -55,4 +55,5 @@ it('does not put back on the card what somebody took off it before the card was 
 it('says so when a picture cannot be read', async () => {
   vi.stubGlobal('createImageBitmap', async () => { throw new Error('broken') })
   await expect(read(createPictures(card() as never), ['a'])).rejects.toThrow('broken')
+  vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 })); await expect(read(createPictures(card() as never), ['a'])).rejects.toThrow('404')
 })
