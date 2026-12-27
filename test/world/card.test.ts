@@ -23,14 +23,14 @@ afterEach(() => { Object.assign(global, was) })
 const SIZES: Record<string, [number, number, number]> = { arm: [10, 8, 4], color: [20, 16, 8], slope: [30, 8, 8] } // two rows of four, and the slopes twice
 const assets = { pixels: async (path: string) => bitmap(...SIZES[path.match(/-(\w+)\./)![1]!]!), binary: async () => new ArrayBuffer(8) } as unknown as Assets
 const card = () => {
-  const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [], rooms: THREE.Texture[] = [], seen = new Set<THREE.Texture>()
-  return { said, rooms, initTexture(t: THREE.Texture) { rooms.push(t); const im = t.image as Partial<Fake>; if (im.closed) throw new Error('sent after it was closed') }, copyTextureToTexture(from: THREE.Texture, to: THREE.Texture, _r: unknown, at: THREE.Vector3) { if (seen.has(from)) throw new Error('the card may still have what was in it before'); seen.add(from); said.push({ layer: at.z, mips: to.generateMipmaps, data: (from.image as { data: Uint8Array }).data.slice(), to }) } }
+  const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [], rooms: THREE.Texture[] = [], seen = new Set<THREE.Texture>(), left = new Set<THREE.Texture>()
+  return { said, rooms, left, initTexture(t: THREE.Texture) { rooms.push(t); const im = t.image as Partial<Fake>; if (im.closed) throw new Error('sent after it was closed') }, copyTextureToTexture(from: THREE.Texture, to: THREE.Texture, _r: unknown, at: THREE.Vector3) { if (seen.has(from)) throw new Error('the card may still have what was in it before'); seen.add(from); left.add(from); from.addEventListener('dispose', () => left.delete(from)); said.push({ layer: at.z, mips: to.generateMipmaps, data: (from.image as { data: Uint8Array }).data.slice(), to }) } }
 }
 
 describe('pictures on the graphics card', () => {
   it('sends a set layer by layer, and keeps nothing unpacked', async () => {
     const c = card(), s = await layers(assets, c as never, 'surfaces', 6, 4, 2)
-    expect(open).toEqual([]); expect(s.color.image.data).toBe(null); expect(s.shape.image.data).toBe(null)
+    expect(open).toEqual([]); expect(c.left.size).toBe(0); expect(s.color.image.data).toBe(null); expect(s.shape.image.data).toBe(null)
     // Six layers of each, and the small levels are made once, after the last.
     for (const t of [s.color, s.shape]) { const mine = c.said.filter(o => o.to === t); expect(mine.map(o => o.layer)).toEqual([0, 1, 2, 3, 4, 5]); expect(mine.map(o => o.mips)).toEqual([false, false, false, false, false, true]); expect(t.generateMipmaps).toBe(true) }
     expect(s.color.image.width).toBe(4); expect(s.shape.image.width).toBe(2)

@@ -51,8 +51,9 @@ export async function layers(assets: Assets, card: Card, name: string, count: nu
       const w = t.image.width, out = new Uint8Array(w * w * 4), at = new THREE.Vector3(), last = Math.min(count, there) - 1
       canvas.width = canvas.height = w
       t.needsUpdate = true; card.initTexture(t)
-      // three.js takes the bytes of a texture that the card has never seen straight from memory. So each layer gets a new one, around the same bytes.
-      for (let i = 0; i <= last; i++) { draw(i, out); t.generateMipmaps = i === last; card.copyTextureToTexture(new THREE.DataTexture(out, w, w), t, null, at.setZ(i)) }
+      // three.js takes the bytes of a texture that the card has never seen straight from memory. So each layer gets a new one, around the same bytes, and
+      // that one never gets a place on the card. A later three.js might give it one: then it is let go of.
+      for (let i = 0; i <= last; i++) { const layer = new THREE.DataTexture(out, w, w); draw(i, out); t.generateMipmaps = i === last; card.copyTextureToTexture(layer, t, null, at.setZ(i)); layer.dispose() }
     }
     try {
       const arm = await get('arm'), tint = await get('color')
