@@ -98,6 +98,8 @@ export interface Events {
   // lift: the crate comes up. roll: it opens, weapon is what it will show, and none means something drowned. offer: weapon can be taken.
   // sunk: it goes down again, with a weapon that nobody took or, without one, with something drowned. move: at is the new place, a spot of world.crates.
   // seconds is how long the stage lasts.
+  /** A great wave breaks up the slip: the foghorn warns, it breaks, it has run off. at: where it comes in. seconds: until the next stage. */
+  'surge': { stage: 'warn' | 'break' | 'gone'; at: THREE.Vector3; seconds: number }
   'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId; at: THREE.Vector3; seconds?: number }
   'perk': { perk: PerkId; owned: boolean }
   // seconds is how long it lies there. After that comes pickup:gone, unless it was taken.
@@ -260,6 +262,8 @@ export interface World extends Part {
   glows?: Glows
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
   shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
+  /** How deep somebody with their feet at p stands in a wave that breaks up the slip, 0 without one, and in out how fast the water goes there. */
+  surge?(p: THREE.Vector3, out: THREE.Vector3): number
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
   setTide(level: number): void
 }

@@ -136,7 +136,7 @@ void main() {
 		float share = (lit(m.y + half_, m.x) - lit(m.y - half_, m.x)) / (2.0 * half_);
 		s *= max(share, 0.0) * (1.0 - vGaps.w * (1.0 - smoothstep(0.14, 0.26, abs(m.x - vGaps.z))));
 	}
-	if (vFar > 0.5) { float off = (middle.x - wFar.x - (middle.z + 17.0) * ${(SIGNALS.far.at[0] / SIGNALS.far.at[2]).toFixed(4)}) * wFar.y; gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * s * wFar.z * exp(-off * off), 1.0); }
+	if (vFar > 0.5) { float off = (middle.x - wFar.x - (middle.z + 17.0) * ${(SIGNALS.far.at[0] / SIGNALS.far.at[2]).toFixed(4)}) * wFar.y; gl_FragColor = vec4(vec3(${SIGNALS.far.color.join(', ')}) * s * wFar.z * exp(-off * off), 1.0); }
 	else gl_FragColor = vec4(vec3(0.5, 0.72, 1.0) * s * (1.0 + 4.0 * wFlash), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

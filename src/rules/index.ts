@@ -82,14 +82,15 @@ export function createRules(ctx: Ctx): Rules {
         const last = director.pending + director.alive.size === 0
         rules.kills++; tale.kill()
         // Dead Calm is luck and no deed, but it may end a tide.
-        if (e.by !== 'pickup') combo.kill(e)
-        if (last) combo.last(e)
+        const swept = e.weapon === 'surge' // the sea did it: no deed of anybody, and nothing to earn
+        if (e.by !== 'pickup' && !swept) combo.kill(e)
+        if (last && !swept) combo.last(e)
         // The last one of a special tide leaves something for certain, inside the window when it fell outside.
         if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && last ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
         if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
-        else if (e.by !== 'pickup') rules.earn(SCRIP.kill, 'kill', e.point)
+        else if (e.by !== 'pickup' && !swept) rules.earn(SCRIP.kill, 'kill', e.point)
       })
       ctx.bus.on('blast', e => { tale.blast(e.at) })
       ctx.bus.on('player:hurt', e => { quiet = 0; tale.hurt(e.from, e.health); if (!over) combo.end() })

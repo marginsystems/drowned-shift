@@ -43,7 +43,7 @@ const SOFT = 0.08
 
 export function createPlayer(ctx: Ctx): Body {
   const position = new THREE.Vector3(), before = new THREE.Vector3(), velocity = new THREE.Vector3()
-  const wish = new THREE.Vector3(), delta = new THREE.Vector3(), part = new THREE.Vector3(), from = new THREE.Vector3(), flat = new THREE.Vector3(), up = new THREE.Vector3()
+  const wish = new THREE.Vector3(), delta = new THREE.Vector3(), part = new THREE.Vector3(), from = new THREE.Vector3(), flat = new THREE.Vector3(), up = new THREE.Vector3(), tow = new THREE.Vector3()
   const perks = new Set<PerkId>()
   let screen = 'loading'
   let ground: Surface = 'concrete', offGround = 0, wantJump = 9, jumped = false, sinceHurt = 99, calm = 0, grace = 0, resting = false
@@ -251,7 +251,8 @@ export function createPlayer(ctx: Ctx): Body {
   // In pieces shorter than half the body, so that no speed carries it through a wall.
   function travel(dt: number) {
     const height = lerp(T.tall, T.short, body.crouch), was = body.grounded, falling = velocity.y
-    delta.copy(velocity).multiplyScalar(dt)
+    const deep = ctx.world.surge?.(position, tow) ?? 0 // a wave on the slip takes them along, and they can still walk against it
+    delta.copy(velocity).addScaledVector(tow, Math.min(1, deep * 2)).multiplyScalar(dt)
     const far = delta.length(), pieces = Math.max(1, Math.ceil(far / (T.radius * 0.5)))
     let on: Surface | null = null, wall = false, head = false
     from.copy(position)

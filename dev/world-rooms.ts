@@ -5,6 +5,7 @@ import { createBus } from '../src/core/bus.ts'
 import { VIEWS, ZONES, zoneOf } from '../src/world/layout.ts'
 import { createLook } from '../src/world/look.ts'
 import { COLUMNS, INNER, LEVELS, REACH, WIDE, roughAt } from '../src/world/rooms.ts'
+import { createSurge } from '../src/world/surge.ts'
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#world')! }), files = new THREE.TextureLoader()
 const url = (path: string) => new URL('../' + path, location.href).href, n = VIEWS.length
@@ -19,7 +20,7 @@ const ctx = {
     pixels: async (path: string) => path.startsWith('world/rooms') ? createImageBitmap(new ImageData(WIDE, WIDE * n)) : createImageBitmap(await (await get(path)).blob()),
   },
 } as unknown as Ctx
-const shared: Record<string, THREE.IUniform> = {}, look = await createLook(ctx, shared), keep = look.open()
+const shared: Record<string, THREE.IUniform> = {}, look = await createLook(ctx, shared, createSurge(ctx)), keep = look.open()
 for (const o of ctx.scene.children) o.visible = keep.includes(o)
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.shadowMap.enabled = false; ctx.scene.fog = null; ctx.scene.background = null; ctx.scene.environment = null
 

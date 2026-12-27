@@ -6,6 +6,7 @@ import { CRATES, DOORS, PERKS, SHOTS, START, WALL_WEAPONS, WATER, WINDOWS, ZONES
 import { createLook, type Look } from './look.ts'
 import { createNav, type Nav } from './nav.ts'
 import { lightAll, type Shared } from './shade.ts'
+import { createSurge } from './surge.ts'
 
 const v = (p: V3) => new THREE.Vector3(...p)
 const spot = (p: Place): Spot => ({ id: p.id, zone: p.zone, position: v(p.at), yaw: p.yaw })
@@ -17,6 +18,7 @@ export function createWorld(ctx: Ctx): World {
   let look: Look | null = null
   const shared: Shared = {}, waiting: THREE.Object3D[] = [] // what asked for light before there was any
   let level = 0, shown = 0
+  const surge = createSurge(ctx)
 
   function apply(now: number) { const y = WATER.calm + (WATER.high - WATER.calm) * now; collider.setWater(y) }
 
@@ -26,16 +28,16 @@ export function createWorld(ctx: Ctx): World {
   return {
     async init() {
       // The ways take half a second and need no file, so they are worked out while the files of all parts are on their way.
-      ;[look] = await Promise.all([createLook(ctx, shared), new Promise<void>(r => setTimeout(r)).then(ways)])
+      ;[look] = await Promise.all([createLook(ctx, shared, surge), new Promise<void>(r => setTimeout(r)).then(ways)])
       for (const o of waiting.splice(0)) lightAll(o, shared, true) // once more, for what has been hung on it since
     },
-    reset() { for (const d of DOORS) collider.setDoor(d.id, false); ways().changed(); level = shown = 0; apply(0); look?.reset() },
+    reset() { for (const d of DOORS) collider.setDoor(d.id, false); ways().changed(); level = shown = 0; apply(0); surge.reset(); look?.reset() },
     step(dt) {
       if (shown !== level) {
         const by = dt / 14 // a whole tide comes in or runs out in 14 s
         shown = shown < level ? Math.min(level, shown + by) : Math.max(level, shown - by); apply(shown)
       }
-      look?.step(dt, shown)
+      surge.step(dt); look?.step(dt, shown)
     },
     frame(dt, alpha) { look?.frame(dt, alpha) },
     start: spot(START), windows, doors,
@@ -49,6 +51,7 @@ export function createWorld(ctx: Ctx): World {
     move: collider.move,
     path: (a, b) => ways().path(a, b),
     setDoor(id, open) { if (collider.isOpen(id) !== open) { collider.setDoor(id, open); nav?.changed(); look?.setDoor(id, open) } },
+    surge: surge.deep,
     light(root) { lightAll(root, shared); if (!look) waiting.push(root) },
     get glows() { return look?.glows },
     setTide(to) { level = Math.min(1, Math.max(0, to)) },

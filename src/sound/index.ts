@@ -179,6 +179,11 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     m.play('horn', eyes({ x: m.at.x + a.seaward.x * 55, y: 6, z: m.at.z + a.seaward.z * 55 })); m.play('motif.rising', null, 0, 1, 3.4)
   })
   on('tide:clear', (e, m) => { feats?.tide(); tide = false; left = e.slack; air!.dipLamps(1); m.play('release', null, 0, 1, .9); m.play('buoy', { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 }, 6, 1, 2.4); if (e.next) m.play(`omen.${e.next}`, e.next === 'fog' ? { x: m.at.x + air!.seaward.x * 60, y: 1, z: m.at.z + air!.seaward.z * 60 } : null, 0, 1, Math.min(4.2, e.slack * .3)); air!.fogTo = e.next === 'fog' ? .6 : 0; if (e.learned && !e.next) lessons!.tell(e.learned, Math.min(4.2, e.slack * .3), look) })
+  // The surge, with what is there: the horn calls twice, and it breaks like thunder. The part sound may give it a voice of its own.
+  on('surge', (e, m) => {
+    if (e.stage === 'warn') for (const after of [0, 2.1]) m.play('horn', eyes({ x: m.at.x + air!.seaward.x * 55, y: 6, z: m.at.z + air!.seaward.z * 55 }), 2, 1.12, after)
+    else if (e.stage === 'break') { const at = { x: e.at.x, y: 0, z: e.at.z }; m.play('thunder', at, 5, .8); m.play('swash', at, 8, .7); m.play('swash', at, 6, .6, .7) }
+  })
   on('run:over', (_, m) => { lessons?.reset(); m.play('motif.over', null, 0, 1, .9); over = 2.5; tide = false; air!.dipLamps(.5) })
 
   function quiet() { slow?.reset(); feats?.reset(); lessons?.reset(); opening?.reset(); crowd?.clear(); lures.clear(); burst = owed = 0; mix?.stopAll(.25); mix?.unduck(); crane.reset(); planks.reset(); left = -1; tide = false; dip = deaf = hurt = beat = stun = over = still = 0; if (air) { air.hushTo = air.hush = air.fogTo = 0; air.dipLamps(1); air.forget(); air.look() } }

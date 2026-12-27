@@ -201,7 +201,7 @@ uniform float wTime, wGust;
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }
     let t = swap('#include <common>', `#include <common>
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
-uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMapC, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wReachC, wGlow, wTime, wAge; uniform vec3 wLamp;
+uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMapC, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wReachC, wGlow, wTime, wAge, wSwept; uniform vec3 wLamp;
 ${PROBES}${SHINES}uniform sampler2D wGrain; uniform float wScans;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
@@ -254,7 +254,9 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	// Each tide leaves more of it: the hollows run into each other, first on the side of the sea, and the foot of the walls soaks it up.
 	float wIndoors = wIn.x * wIn.y, wFlood = wAge * wIndoors * wUp * step(abs(vWorldAt.y), 0.1) * mix(1.0, 0.85, smoothstep(2.0, 9.0, vWorldAt.z));
 	float wDamp = wAge * wIndoors * wWall * step(-0.05, vWorldAt.y) * (1.0 - smoothstep(-0.1, 0.06, vWorldAt.y - 0.35 * wAge * (0.3 + 0.8 * wNoise(vec2(wAt.x * 1.9, 31.0)) + 0.5 * wNoise(wAt * vec2(9.0, 14.0)))));
-	float wWet = max(min(1.0, vData.y + 0.4 * wFlood), 0.45 * wDamp), wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet + 0.4 * wFlood, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep), // it runs off a grating
+	// After a surge the slipway is left wet, the most where the water ran back last.
+	float wLeft = wSwept * wIndoors * wUp * step(2.4, vWorldAt.x) * (1.0 - smoothstep(-3.0, 4.6, vWorldAt.z + (wBroad - 0.5) * 6.0)); wLeft = smoothstep(0.0, 0.5, wLeft);
+	float wWet = max(max(min(1.0, vData.y + 0.4 * wFlood), 0.45 * wDamp), wLeft), wDeep = wBroad * 0.65 + wFine * 0.2 + (1.0 - wTexel.g) * 0.2 - 0.77 + 0.21 * wWet + 0.4 * wFlood + 0.34 * wLeft, wHold = wUp * smoothstep(0.2, 0.55, wWet + (wBroad - 0.5) * 0.7 + (wFine - 0.5) * 0.3) * step(0.02, wWet) * step(wForm.a, 0.5), wPool = wHold * smoothstep(0.0, 0.04, wDeep), wSoak = wHold * smoothstep(-0.17, 0.02, wDeep), // it runs off a grating
 		wSheet = wHold * smoothstep(0.36, 0.52, wNoise(wAt * 0.31 + 17.0) * 0.55 + wBroad * 0.3 + wFine * 0.15 + 0.12 * wWet) * smoothstep(0.08, 0.3, wWet); // and between the puddles lies a film in which one still knows a window and a lamp
 	diffuseColor.rgb *= mix(1.0, 0.76, wWet) * mix(1.0, 0.5, max(max(wWet * wSoak, 0.8 * wSheet), wDamp));
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.58, 0.52) * mix(0.8, 1.15, wFine), wAge * wIndoors * wUp * (1.0 - smoothstep(-0.3, -0.03, vWorldAt.y))); // and on the slip the sea leaves its silt

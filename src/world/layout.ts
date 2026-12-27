@@ -352,7 +352,7 @@ export const SIGNALS: Record<'tide' | 'red' | 'green' | 'far', Signal> = {
   tide: { id: 'tide-lamp', zone: 'packing', field: 0, at: [1.55, 3.5, -2.6], color: [1, 0.045, 0.02], power: 900 }, // over the dock shutter
   red: { id: 'harbour-red', zone: 'slipway', field: 0, at: [14.6, 3.3, -14.6], color: [1, 0.05, 0.025], power: 330 }, // whoever comes home has red to his left and green to his right
   green: { id: 'harbour-green', zone: 'slipway', field: 1, at: [5.4, 3.3, -14.6], color: [0.05, 1, 0.42], power: 250 },
-  far: { id: 'lighthouse', zone: 'slipway', field: 2, at: [70, 26, -330], color: [1, 0.93, 0.74], power: 9 },
+  far: { id: 'lighthouse', zone: 'slipway', field: 2, at: [70, 26, -330], color: [0.78, 0.97, 0.9], power: 9 },
 }
 /** The lanterns of the harbour hang on this much chain. */
 export const LANTERN = 3.5

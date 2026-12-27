@@ -17,6 +17,8 @@ import { createRooms } from './rooms.ts'
 import { createSignals, signalUniforms } from './signals.ts'
 import { createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
+import { drawn, type Surge } from './surge.ts'
+import { createWave } from './wave.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
 import { createWet } from './wet.ts'
@@ -96,7 +98,7 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
 }
 
 /** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
-export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
+export async function createLook(ctx: Ctx, shared: Shared, surge: Surge): Promise<Look> {
   const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
   const [file, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
     assets.binary('world/cannery.bin'), assets.texture('world/light-moon.webp'), assets.texture('world/light-lamps.webp'), assets.texture('world/light-live.webp'),
@@ -113,11 +115,11 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     return t
   }
   const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
-  const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
+  const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, wSwept = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
   Object.assign(shared, {
     wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
-    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
+    wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wSwept, wGrain: { value: grain() },
     ...signalUniforms(),
   } satisfies Shared)
 
@@ -183,6 +185,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
+  const wave = createWave(ctx.camera, shared, surge); scene.add(wave.group)
 
   // ---- what shines back
   let seen: THREE.WebGLRenderTarget[] = []
@@ -238,6 +241,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       for (const way of p.ways) { sight.range(way.slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry = way.g; way.g.setDrawRange(range[0], n) } }
     }
     const open = sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
+    wave.show(camera === ctx.camera && (!!open || sight.parts.has('slipway')))
     if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(sight.parts.has('above'), fog.density) } // the mirror leaves both out
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
@@ -253,13 +257,13 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0; if (d.now === 1 || !d.open) glowing.renew() }
     },
     frame(dt, alpha) {
-      time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
+      time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now; wSwept.value = surge.wet
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.sky
       signals.frame(time.value, tide, life.gust); colours.frame(); glowing.frame(); glowing.draw(renderer, 1, around)
       for (const [u, z] of lit) u.value.copy(power[z]!)
       life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
-      sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
+      const level = WATER.calm + (WATER.high - WATER.calm) * tide + life.creep - 1.1 * drawn(surge.at); sea.frame(level, tide); wave.frame(alpha, level)
     },
     reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; if ([...doors.values()].some(d => d.now > 0)) glowing.renew(); for (const d of doors.values()) d.open = false, d.now = 0 },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if ((at_once || !open) && d.now !== Number(open)) { d.now = Number(open); glowing.renew() } } },
