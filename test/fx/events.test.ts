@@ -124,6 +124,8 @@ describe('what answers an event', () => {
     const largest = (weapon: WeaponId) => { let most = 0; for (let n = 0; n < 12; n++) { r.fx.reset(); r.bus.emit('weapon:fire', { weapon, ...shot, muzzle: at(0, 1.65, -3) }); for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (d[o + 7]! > 0 && d[o + 20]! && !d[o + 18] && d[o + 8]! > 1) most = Math.max(most, d[o + 13]!) } } return most }
     const guns: WeaponId[] = ['smg', 'lmg', 'sidearm', 'pump'], full = guns.map(largest); r.settings.fewerFlashes = true; const calm = guns.map(largest)
     for (const size of calm) expect(size).toBeLessThan(0.0675); for (const [i, size] of full.entries()) expect(size, guns[i]).toBeGreaterThan(calm[i]! * 1.3)
+    // The Netmender has a smaller flame than the other fast guns in normal play, and only there: this keeps it under the limit next to the boiler.
+    expect(full[0]! / full[2]!).toBeCloseTo(0.85); expect(calm[0]).toBeCloseTo(calm[2]!)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
     const r = await room(), light = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
