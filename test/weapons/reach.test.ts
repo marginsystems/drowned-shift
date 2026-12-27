@@ -51,7 +51,7 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 }
 
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
-  // The Gaffer's ways count on it: only a gun that is loaded from empty has its last stage at 3.
+  // One spear: no reload of the Gaffer begins with one left, so nothing between 2 and 3 is skipped.
   expect(GUNS.harpoon.stats.mag).toBe(1)
   const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(CALL), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
@@ -128,7 +128,7 @@ describe('the arms on the guns', () => {
     const was = new Map<string, number[]>(), all: Record<string, number> = { cover: 0, mag: 0, bolt: 0 }, seen = { ...all }, v = V(), eye = new THREE.Matrix4(); let low = 0
     const inside = (at: THREE.Vector3) => { at.applyMatrix4(eye); return at.z < -0.02 && at.y / -at.z > low }
     // Both arms as they are drawn, every point of them: a fingertip lies outside of its joint.
-    const skin = (p: Awaited<ReturnType<typeof play>>) => { let there = false; p.look.reach.root.traverse(o => { const m = o as THREE.SkinnedMesh; for (let i = 0; m.isSkinnedMesh && !there && i < m.geometry.getAttribute('position').count; i++) there = inside(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)) }); return there }
+    const skin = (p: Awaited<ReturnType<typeof play>>) => { let there = false; p.look.reach.root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) m.skeleton.update(); for (let i = 0; m.isSkinnedMesh && !there && i < m.geometry.getAttribute('position').count; i++) there = inside(m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)) }); return there }
     return { all, seen, skin, look(p: Awaited<ReturnType<typeof play>>) {
       p.ctx.scene.updateMatrixWorld(true); eye.copy(p.ctx.camera.matrixWorld).invert(); low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let hand: boolean | undefined
       for (const name in all) {
@@ -159,7 +159,7 @@ describe('the arms on the guns', () => {
     const at = V(), rims = new Map<THREE.SkinnedMesh, number[]>(), rim = (m: THREE.SkinnedMesh) => { const y = m.geometry.getAttribute('position'), all = Array.from({ length: y.count }, (_, i) => i).sort((a, b) => y.getY(a) - y.getY(b)); return all.slice(0, 33) }, seen: string[] = []
     await reload(id, empty, level, (p, time) => {
       p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), tan = Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2))
-      for (const side of ['left', 'right'] as const) { const m = p.look.reach.arms[side].mesh; if (!rims.has(m)) rims.set(m, rim(m)); if (rims.get(m)!.some(i => { m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld).applyMatrix4(eye); return at.z < -0.02 && Math.abs(at.y / at.z) < tan && Math.abs(at.x / at.z) < tan * 16 / 9 })) seen.push(`${side} at ${time.toFixed(2)}`) }
+      for (const side of ['left', 'right'] as const) { const m = p.look.reach.arms[side].mesh; m.skeleton.update(); if (!rims.has(m)) rims.set(m, rim(m)); if (rims.get(m)!.some(i => { m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld).applyMatrix4(eye); return at.z < -0.02 && Math.abs(at.y / at.z) < tan && Math.abs(at.x / at.z) < tan * 16 / 9 })) seen.push(`${side} at ${time.toFixed(2)}`) }
     })
     expect(seen).toEqual([])
   })
