@@ -1,7 +1,7 @@
 """Packs the scans into the files the game loads: atlases of layers that the game cuts into array textures, and the sky.
 
 python textures.py SCANS OUT [--only surfaces|props|sky]
-SCANS holds one folder for each Poly Haven asset, as .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py makes them.
+SCANS holds one folder for each asset: from Poly Haven as .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py makes them, from ambientCG as fetch_ambient.py does.
 """
 
 import io
@@ -31,11 +31,28 @@ def atlas(images, size):
     return out
 
 
-def save(images, size, path, quality, chroma=True):
+def even(im, share):
+    """Without its large light and dark places, by which one sees that a tile repeats."""
+    a = np.asarray(im, float); n = a.shape[0]
+    f = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.rfftfreq(n)[None] ** 2
+    blur = np.fft.irfft2(np.fft.rfft2(a, axes=(0, 1)) * np.exp(-2 * (np.pi * 0.05 * n) ** 2 * f)[..., None], s=(n, n), axes=(0, 1))  # round the edges, as the tile does
+    return Image.fromarray(np.clip(a * (a.mean(axis=(0, 1)) / np.maximum(blur, 1)) ** share, 0, 255).astype("u1"))
+
+
+def save(images, size, path, quality):
     im = atlas(images, size)
-    # Normals keep their colour at full resolution, or the relief turns to blocks.
-    im.save(path, "JPEG", quality=quality, subsampling=2 if chroma else 0, optimize=True, progressive=True)
+    im.save(path, "WEBP", quality=quality, method=6, use_sharp_yuv=True)
     print(path.name, im.size, round(path.stat().st_size / 1e6, 2), "MB")
+
+
+def slopes(images, size, path, quality):
+    """Normals without their z, as grey: x of every layer in the upper half, y in the lower. WebP keeps colour at half the size only, and the relief would turn to blocks."""
+    im = atlas(images, size)
+    x, y, _ = im.split()
+    out = Image.new("L", (im.width, im.height * 2))
+    out.paste(x, (0, 0)); out.paste(y, (0, im.height))
+    out.convert("RGB").save(path, "WEBP", quality=quality, method=6)
+    print(path.name, out.size, round(path.stat().st_size / 1e6, 2), "MB")
 
 
 def glb_images(path):
@@ -62,14 +79,16 @@ def surfaces(scans, out, size=1024):
         c = load(d / "Diffuse.jpg", size)
         if "saturation" in s:
             c = ImageEnhance.Color(c).enhance(s["saturation"])
+        if "even" in s:
+            c = even(c, s["even"])
         color.append(c)
         normal.append(load(d / "nor_gl.jpg", size))
         arm.append(load(d / "arm.jpg", size))
         linear = (np.asarray(c, dtype=np.float64) / 255) ** 2.2
         mean[s["id"]] = [round(float(v), 4) for v in linear.mean(axis=(0, 1))]
-    save(color, size, out / "surfaces-color.jpg", 82)
-    save(normal, size, out / "surfaces-normal.jpg", 80, chroma=False)
-    save(arm, size, out / "surfaces-arm.jpg", 80)
+    save(color, size, out / "surfaces-color.webp", 80)
+    slopes(normal, size, out / "surfaces-slope.webp", 60)
+    save(arm, size, out / "surfaces-arm.webp", 74)
     return mean
 
 
@@ -85,9 +104,9 @@ def props(scans, out, size=512):
         arm.append(Image.fromarray(g))
         linear = (np.asarray(c, dtype=np.float64) / 255) ** 2.2
         mean[p["id"]] = [round(float(v), 4) for v in linear.mean(axis=(0, 1))]
-    save(color, size, out / "props-color.jpg", 84)
-    save(normal, size, out / "props-normal.jpg", 82, chroma=False)
-    save(arm, size, out / "props-arm.jpg", 80)
+    save(color, size, out / "props-color.webp", 82)
+    slopes(normal, size, out / "props-slope.webp", 62)
+    save(arm, size, out / "props-arm.webp", 78)
     return mean
 
 

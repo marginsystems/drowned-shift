@@ -1,5 +1,6 @@
-// How the cannery is lit. The light is baked in Blender (tools/world/build.py) in two sets: `a` is the moon and the sky, `b` is every
-// lamp and fire. b is multiplied by the power of its zone, so that the light on the walls dips with the lamp that makes it.
+// How the cannery is lit. The light is baked in Blender (tools/world/build.py) in three sets: `a` is the moon and the sky, `b` is every
+// lamp and fire that stands still, `live` those that turn, swing or pass by (signals.ts), one of them in each colour. b is multiplied by the
+// power of its zone, so that the light on the walls dips with the lamp that makes it, and live by where its lamps point right now.
 //
 // Whatever moves takes the same light from probes, one box of them for each zone so that none leaks through a wall.
 //
@@ -8,8 +9,32 @@
 // things that move, their part of the probe light is swapped for the real thing, with an edge and a shadow. Lights without a shadow map
 // (a muzzle flash) are not ours and do what they always do.
 import * as THREE from 'three'
+import { SIGNALS, type V3 } from './layout.ts'
 import { GLOW, glowLights } from './glow.ts'
 import { ROOMS } from './rooms.ts'
+
+const vec = (v: V3) => `vec3(${v.map(n => n.toFixed(5)).join(', ')})`, { tide: T, red: R, green: G, far: F } = SIGNALS, cd = (w: number) => (w / (4 * Math.PI)).toFixed(4)
+/** The lamps that move, for every shader: signals.ts says where they point, the bake how much of each gets to a place. */
+const LIVE = /* glsl */`
+uniform vec4 wTideLamp; uniform vec3 wLanternAt[2], wLanternWay[2], wFar; uniform vec2 wCalm; // what is left of the lamps on the quay, and how pale all of them are: with fewer flashes on
+const vec3 wBeam = normalize(${vec(F.at.map(v => -v) as unknown as V3)}); // the way of the lighthouse's light
+/** How much of the full light of each lamp goes to p right now. In the packing hall red is the tide lamp, on the slip the harbour. */
+vec3 wLive(vec3 p) {
+	vec3 k = vec3(0.0);
+	if (p.x < 2.2) { vec2 d = p.xz - vec2(${T.at[0].toFixed(3)}, ${T.at[2].toFixed(3)}); k.r = wTideLamp.w + wTideLamp.z * exp(6.0 * (dot(d, wTideLamp.xy) / max(0.3, length(d)) - 1.0)); }
+	else for (int i = 0; i < 2; i++) k[i] = (0.1 + 0.9 * smoothstep(-0.1, 0.28, dot(normalize(p - wLanternAt[i]), wLanternWay[i]))) * wCalm.x; // the cap keeps the light down, and its edge swings over the walls
+	float off = (p.x - wFar.x - (p.z + 17.0) * ${(F.at[0] / F.at[2]).toFixed(4)}) * wFar.y; k.b = wFar.z * exp(-off * off);
+	return k;
+}
+vec3 wHue(int i) { vec3 c = i == 0 ? ${vec(R.color)} : i == 1 ? ${vec(G.color)} : ${vec(F.color)}; return mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), wCalm.y); }
+vec3 wHues(vec3 k) { return k.r * wHue(0) + k.g * wHue(1) + k.b * wHue(2); }
+/** From p to a lamp, and in w the most that can get here from it, past nothing. */
+vec4 wToLamp(int i, vec3 p) {
+	if (i == 2) return vec4(-wBeam, ${F.power.toFixed(2)});
+	bool hall = i == 0 && p.x < 2.2; vec3 d = (hall ? ${vec(T.at)} : wLanternAt[i]) - p; float l = dot(d, d);
+	return vec4(d / sqrt(l), (hall ? ${cd(T.power)} : i == 0 ? ${cd(R.power)} : ${cd(G.power)}) / max(l, 0.04));
+}
+`
 
 export const PROBES = /* glsl */`
 uniform highp sampler3D wProbeA, wProbeB;
@@ -17,20 +42,23 @@ uniform vec3 wLow[4], wStep[4], wCount[4], wProbeSize, wMoonDir, wMoonColor, wSk
 uniform float wFirst[4], wFlash; uniform vec3 wPower[4];
 int wZone(vec3 p) { return p.x > 2.2 ? (p.z < 5.2 ? 3 : 2) : p.z < 1.2 ? 0 : p.x < -3.8 ? 1 : 2; }
 float wOutside(vec3 p) { vec2 d = max(vec2(-22.2, -17.2) - p.xz, p.xz - vec2(22.6, 17.6)); return smoothstep(-0.3, 0.3, max(d.x, d.y)); }
-struct Baked { vec3 a, aSlope, b, bSlope; };
+${LIVE}
+struct Baked { vec3 a, aSlope, b, bSlope, live; };
 Baked wProbe(vec3 p) {
 	int z = wZone(p);
 	vec3 g = clamp((p - wLow[z]) / wStep[z], vec3(0.5), wCount[z] - 0.5);
 	vec3 t = vec3(g.x, g.z, g.y + wFirst[z]) / wProbeSize, u = t + vec3(0.0, 0.0, 0.5);
-	vec4 a = texture(wProbeA, t), b = texture(wProbeB, t);
-	Baked k = Baked(a.rgb, vec3(a.a, texture(wProbeA, u).rg), b.rgb * wPower[z], vec3(b.a, texture(wProbeB, u).rg));
+	vec4 a = texture(wProbeA, t), b = texture(wProbeB, t), a2 = texture(wProbeA, u), b2 = texture(wProbeB, u);
+	Baked k = Baked(a.rgb, vec3(a.a, a2.rg), b.rgb * wPower[z], vec3(b.a, b2.rg), vec3(a2.ba, b2.b) * wLive(p));
 	float o = wOutside(p);
-	k.a = mix(k.a, wSkyColor + wMoonColor * 0.25, o); k.b *= 1.0 - o; k.a *= 1.0 + wFlash * 5.0; k.aSlope = mix(k.aSlope, vec3(0.0, 0.5, 0.0) + wMoonDir * 1.2, o);
+	k.a = mix(k.a, wSkyColor + wMoonColor * 0.25, o); k.b *= 1.0 - o; k.live *= 1.0 - o; k.a *= 1.0 + wFlash * 5.0; k.aSlope = mix(k.aSlope, vec3(0.0, 0.5, 0.0) + wMoonDir * 1.2, o);
 	return k;
 }
 /** Irradiance on a face that looks along n. */
 vec3 wLight(vec3 mean, vec3 slope, vec3 n) { return mean * max(0.0, 1.0 + dot(slope, n)) * 3.14159265; }
 float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+/** All of it, for what has no sides: mist, drops. */
+vec3 wAll(Baked k) { return k.a + k.b + wHues(k.live); }
 `
 
 /** What shines, for the shader of a pixel. */
@@ -74,6 +102,14 @@ vec4 wBakedA = vec4(wBaked.aSlope, wLum(wBaked.a)), wBakedB = vec4(wBaked.bSlope
 	float seen = full > 0.0 ? clamp(BAKED.w * PI * dot(BAKED.xyz, l) / (0.5 * full), 0.0, 1.0) : 0.0; \\
 	wIrr = max(vec3(0.0), wIrr - wBefore * seen * max(0.0, (abs(l.x) + abs(l.y) + abs(l.z)) / 6.0 + 0.5 * dot(l, wN))); \\
 	directLight.color *= seen; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+`,
+  /** Of what the probes have of the lamps that move, two thirds come straight from them. For those glow.ts draws the real thing, with an edge and a shadow. The lighthouse is too far away for that. */
+  live: /* glsl */`
+for (int i = 0; i < 3; i++) if (wBaked.live[i] > 1e-4) {
+	wIrr += wHue(i) * wBaked.live[i] * 1.05; if (i < 2) continue;
+	vec4 to = wToLamp(i, vWorldAt); IncidentLight one; one.visible = true; one.direction = (viewMatrix * vec4(to.xyz, 0.0)).xyz; one.color = wHue(i) * min(8.4 * wBaked.live[i], to.w);
+	RE_Direct( one, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+}
 `,
   after: /* glsl */`
 irradiance = wIrr; iblIrradiance = vec3(0.0);
@@ -123,7 +159,7 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
 	#endif
 	vWorldAt = (modelMatrix * w).xyz; }`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES + SHINES + GLOW)
-      .replace('#include <lights_fragment_begin>', MOVING.before + lights() + glowLights()).replace('#include <lights_fragment_maps>', MOVING.after)
+      .replace('#include <lights_fragment_begin>', MOVING.before + lights() + MOVING.live + glowLights).replace('#include <lights_fragment_maps>', MOVING.after)
   }
   m.customProgramCacheKey = () => key + (there() ? ':cannery' : '')
   m.needsUpdate = true
@@ -154,37 +190,57 @@ export function buildingMaterial(own: Shared, shared: Shared, high: () => boolea
     Object.assign(s.uniforms, shared, own)
     // centroid: at the edge of a thin triangle the light would else be guessed from outside of it, and its cube is a white dot.
     s.vertexShader = /* glsl */`
-attribute float aSway; attribute vec2 aLm; attribute vec4 aLa, aLb, aData, aTint;
-varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
+attribute float aSway; attribute vec2 aLm; attribute vec4 aLa, aLb, aLc, aData, aTint;
+varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
 uniform float wTime, wGust;
 ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-	vSurf = uv; vLm = aLm; vLa = aLa; vLb = aLb; vData = aData; vTint = aTint;
+	vSurf = uv; vLm = aLm; vLa = aLa; vLb = aLb; vLc = aLc; vData = aData; vTint = aTint;
 	{ float at = position.z * 2.7 + position.x * 5.1; float hangs = aSway * aSway * (1.0 + wGust); transformed.x += hangs * (sin(wTime * 0.9 + at) * 0.05 + sin(wTime * 1.7 + at * 1.7) * 0.02); transformed.z += hangs * sin(wTime * 0.7 + at * 1.3) * 0.03; }`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n	vWorldAt = (modelMatrix * vec4(transformed, 1.0)).xyz; vFace = normalize(mat3(modelMatrix) * normal);')
     const f = s.fragmentShader
     const swap = (from: string, to: string, t: string) => { if (!t.includes(from)) throw new Error('three.js changed: ' + from); return t.replace(from, to) }
     let t = swap('#include <common>', `#include <common>
-varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
-uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp;
-${PROBES}${SHINES}${GLOW}
-uniform sampler2D wGrain;
+varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
+uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMapC, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wReachC, wGlow, wTime, wAge; uniform vec3 wLamp;
+${PROBES}${SHINES}uniform sampler2D wGrain; uniform float wScans;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
-	float wLayer = floor(vData.x * 255.0 + 0.5);
+	float wLayer = floor(vData.x * 255.0 + 0.5), wKind = wScans > 0.5 ? -1.0 : wLayer; // of tools/world/surfaces.json, and -1 for the things that were scanned whole
 	vec4 wTexel = texture(wColor, vec3(vSurf, wLayer)), wForm = texture(wShape, vec3(vSurf, wLayer));
 	vec3 wFace = normalize(vFace);
 	float wUp = smoothstep(0.7, 0.95, wFace.y), wWall = 1.0 - smoothstep(0.2, 0.5, abs(wFace.y));
 	vec2 wAt = wWall > 0.5 ? vec2(vWorldAt.x + vWorldAt.z, vWorldAt.y) : vWorldAt.xz;
-	float wBroad = wNoise(wAt * 0.55 + wLayer * 7.0), wFine = wNoise(wAt * 2.3 + 3.0);
-	diffuseColor.rgb = wTexel.rgb * vTint.rgb * 2.0 * mix(0.72, 1.2, wBroad);
-	if (wLayer == 3.0) diffuseColor.rgb = mix(vec3(wLum(diffuseColor.rgb)), diffuseColor.rgb, 0.5) * vec3(0.74, 0.77, 0.79); // the tiles of the floor are grey under their dirt: the brown comes from the lamps
+	vec2 wSpot = dot(fwidth(vFace), vec3(1.0)) > 1e-4 ? vWorldAt.xz + vWorldAt.y * vec2(0.9, -1.1) : wAt; // round a boiler there is no line where the side ends and the top begins
+	float wBroad = wNoise(wSpot * 0.55 + wLayer * 7.0), wFine = wNoise(wSpot * 2.3 + 3.0);
+	${high() ? /* glsl */`{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
+		vec2 du = dFdx(vSurf), dv = dFdy(vSurf);
+		if (wKind == 5.0 || wKind == 8.0 || wKind == 9.0 || wKind == 15.0 || wKind == 16.0) {
+			float lot = wNoise(wSpot * 1.3 + 17.0) * 7.0, one = floor(lot);
+			vec2 a = fract(sin(vec2(one * 12.99, one * 78.23) + 1.0) * 437.58), b = fract(sin(vec2((one + 1.0) * 12.99, (one + 1.0) * 78.23) + 1.0) * 437.58);
+			vec4 ca = textureGrad(wColor, vec3(vSurf + a, wLayer), du, dv), cb = textureGrad(wColor, vec3(vSurf + b, wLayer), du, dv);
+			float k = smoothstep(0.3, 0.7, lot - one + 0.8 * (ca.g - cb.g));
+			wTexel = mix(ca, cb, k); wForm = mix(textureGrad(wShape, vec3(vSurf + a, wLayer), du, dv), textureGrad(wShape, vec3(vSurf + b, wLayer), du, dv), k);
+		} }` : ''}
+	vec3 wCoat = vTint.rgb * 2.0; float wDull = 0.0, wBare = 0.0;
+	if (wKind == 16.0) { wBare = max(wForm.a, smoothstep(0.1, 0.28, wTexel.r - wTexel.b)); wCoat = mix(wCoat, vec3(0.34), wBare); } // where the enamel is off there is steel, or rust
+	diffuseColor.rgb = wTexel.rgb * wCoat * mix(0.72, 1.2, wBroad);
+	if (wKind == 3.0) diffuseColor.rgb = mix(vec3(wLum(diffuseColor.rgb)), diffuseColor.rgb, 0.5) * vec3(0.74, 0.77, 0.79); // the tiles of the floor are grey under their dirt: the brown comes from the lamps
+	if (wWall > 0.0 && (wKind == 16.0 || wKind == 9.0)) { // Rust runs down from each seam: every plate is as high as a sheet was wide.
+		float sheet = vWorldAt.y / 1.05, up = fract(sheet), row = floor(sheet) * 9.0, own = wNoise(vWorldAt.xz * 23.0 + row + 5.0) * 0.6 + wNoise(vWorldAt.xz * 61.0 + row + 25.0) * 0.4;
+		float runs = smoothstep(0.5, 0.78, own) * smoothstep(1.0 - 1.5 * own * wFine, 1.0, up) * wWall * smoothstep(0.3, 0.6, wBroad);
+		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.043, 0.016) * (0.5 + wFine), runs * 0.85); wDull = runs;
+	}
+	if (wKind == 11.0) { // Tread plate: rust in the hollows, bare where the boots go.
+		float eaten = smoothstep(0.42, 0.7, wBroad * 0.55 + wFine * 0.3 + wNoise(wAt * 11.0) * 0.25 - 0.9 * (wLum(wTexel.rgb) - 0.03));
+		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.036, 0.015) * (0.6 + 0.8 * wFine), eaten * 0.8); wDull = eaten;
+	}
 	// Dirt climbs up from the floor and runs down from above.
 	float wDirt = wWall * (1.0 - smoothstep(0.0, 0.55 + 0.5 * wFine, vWorldAt.y)) * step(-0.5, vWorldAt.y);
 	wDirt = max(wDirt, wWall * smoothstep(0.62, 0.95, wNoise(vec2(wAt.x * 3.1, wAt.y * 0.35))) * 0.7);
 	diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), wDirt);
 	// The tables, trays and legs of the packing hall are steel (STEEL in cannery.py, told by how smooth it is): bright where they were wiped, with fine scratches, dull where the filth sits.
-	float wSteel = wLayer == 5.0 && abs(vTint.a * 2.0 - 0.45) < 0.012 && vData.z == 0.0 ? 1.0 : 0.0, wScratch = wNoise(vec2(vSurf.x * 9.0 + vSurf.y * 260.0, vSurf.x * 3.0));
+	float wSteel = wKind == 5.0 && abs(vTint.a * 2.0 - 0.45) < 0.012 && vData.z == 0.0 ? 1.0 : 0.0, wScratch = wNoise(vec2(vSurf.x * 9.0 + vSurf.y * 260.0, vSurf.x * 3.0));
 	wSteel *= smoothstep(0.02, 0.12, wLum(wTexel.rgb) - 0.06 * wFine) * (1.0 - 0.7 * smoothstep(0.55, 0.8, wBroad)) * (1.0 - wDirt);
 	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.45, 0.45) * mix(0.8, 1.1, wScratch), wSteel);
 	// In 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out.
@@ -225,12 +281,12 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.7, 0.76) * (0.55 + 0.6 * needles), wIce * 0.8);
 	}
 `, t)
-    t = swap('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0);
+    t = swap('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(wForm.b * vTint.a * 2.0, 0.05, 1.0), 0.8, wDull);
 	// Glaze and paint: smooth where hands and water have been, dull where it is dirty, and gone where the rust came through.
-	float wGloss = (wLayer == 9.0 ? 1.0 - smoothstep(0.02, 0.12, wTexel.r - wTexel.g) : wLayer == 0.0 ? smoothstep(0.16, 0.34, wTexel.g) : 0.0) * (1.0 - max(wDirt, wIce));
+	float wGloss = (wKind == 9.0 ? 1.0 - smoothstep(0.02, 0.12, wTexel.r - wTexel.g) : wKind == 0.0 ? smoothstep(0.16, 0.34, wTexel.g) : wKind == 16.0 ? 0.8 * (1.0 - wBare) : 0.0) * (1.0 - max(max(wDirt, wIce), wDull));
 	roughnessFactor = mix(roughnessFactor, 0.16 + 0.14 * wScratch + 0.2 * wFine * wBroad, wSteel);
 	roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.16, 0.4, smoothstep(0.3, 0.75, wBroad * 0.6 + wFine * 0.4))), wGloss); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.34), wWet * 0.85); roughnessFactor = mix(mix(roughnessFactor, 0.06, max(max(wPool, max(wSoak * 0.8, wSheet * 0.86)), smoothstep(0.1, 0.5, wRun))), 0.6, wIce); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), wFilm * (1.0 - smoothstep(0.1, 0.5, wRun)));`, t)
-    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = max(wForm.a * 0.55, 0.85 * wSteel) * (1.0 - wIce) * (1.0 - wDirt);', t)
+    t = swap('#include <metalnessmap_fragment>', 'float metalnessFactor = max(wForm.a * 0.55, 0.85 * wSteel) * (1.0 - wIce) * (1.0 - wDirt) * (1.0 - wDull);', t)
     t = swap('#include <normal_fragment_maps>', /* glsl */`
 	vec3 wFlat = normal;
 	{ vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition); vec2 du1 = dFdx(vSurf), du2 = dFdy(vSurf);
@@ -259,12 +315,21 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	{ float relief = clamp(1.0 + dot(normal - wFlat, normalize(vec3(0.3, 0.8, 0.4))) * 0.9, 0.4, 1.7); wA *= relief; wB *= relief; }`}
 	float wBakedA = wLum(wA), wBakedB = wLum(wB);
 	vec3 wIrr = (wA + wB) * wTexel.a, wTaken = vec3(0.0);
+	// The lamps that move: how much of each gets here is baked, and wLive says how much of it goes this way right now.
+	vec3 wC = vLa.a > 0.5 ? clamp(vLc.rgb, 0.0, 1.0) : texture(wMapC, vLm).rgb; wC = wC * wC * wC * wReachC * PI * wLive(vWorldAt + wFace * 0.02);
+	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { vec4 to = wToLamp(i, vWorldAt); wIrr += wHue(i) * wC[i] * wTexel.a * clamp((0.35 + max(0.0, dot(to.xyz, wN))) / (0.35 + max(0.0, dot(to.xyz, wFace))), 0.25, 2.0); }
 	// A wall that is turned away from a lamp gets nothing from it, even where the ridges of its relief just look around the corner: they would glitter.
 	#define W_OWN(BAKED) { float nl = saturate(dot(geometryNormal, directLight.direction)), full = wLum(wBefore) * nl, seen = full > 1e-5 ? clamp(BAKED / full, 0.0, 1.0) * smoothstep(0.0, 0.12, dot(wFlat, directLight.direction)) : 0.0; \\
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
 ` + lights(/* glsl */`{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
-			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`) + glowLights('wTexel.a * smoothstep(0.0, 0.12, dot(wFlat, there))', '1.0 - wFilm * 0.6', 'gOwn'), t)
+			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`) + /* glsl */`
+	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { // their light in what is wet or smooth
+		vec4 to = wToLamp(i, vWorldAt); float nl = dot(to.xyz, wFace); if (nl < 0.02) continue;
+		IncidentLight one; one.visible = true; one.direction = (viewMatrix * vec4(to.xyz, 0.0)).xyz; one.color = wHue(i) * min(wC[i] / max(nl, 0.06), to.w * 1.2) * wTexel.a;
+		vec3 keep = reflectedLight.directDiffuse; RE_Direct( one, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep;
+	}
+`, t)
     t = swap('#include <lights_fragment_maps>', /* glsl */`
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
 	#ifdef RE_IndirectSpecular

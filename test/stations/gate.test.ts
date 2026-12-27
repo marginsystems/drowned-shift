@@ -6,7 +6,7 @@ import { DOORS, freeAt, travel } from '../../src/stations/doors.ts'
 import { fits, HUB, letters, piece, slat as plate } from '../../src/stations/gate.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { DRIVE, FILM, GATE, HEARD, hinges, HINGES, lifted, LOOSE, moment, OPEN, radius, RATIO, roller, SHUT, STILL, when, wheel, type Moment } from '../../src/stations/machine.ts'
-import { DOORS as MAP, LAMPS } from '../../src/world/layout.ts'
+import { DOORS as MAP, SIGNALS } from '../../src/world/layout.ts'
 import { createFake } from './fake.ts'
 
 const { slat, drum, guide, bar, chain, teeth, opening } = GATE, now: Moment = { drum: 0, motor: 0, lift: 0, lag: 0, slack: 0, brake: 0, contact: 0, strain: 0 }
@@ -33,7 +33,7 @@ describe('the numbers of the gate', () => {
     expect(far * 240).toBeLessThan(2.8)
   })
   it('winds without running into the wall, the lintel, the lamp or itself', () => {
-    const z = new Float64Array(HINGES), y = new Float64Array(HINGES), thick = Math.max(slat.hook, slat.sag + slat.sheet), lamp = LAMPS.find(l => l.id === 'packing-dock')!; let gap = 9, layers = 9
+    const z = new Float64Array(HINGES), y = new Float64Array(HINGES), thick = Math.max(slat.hook, slat.sag + slat.sheet), lamp = SIGNALS.tide; let gap = 9, layers = 9
     for (const t of TIMES) {
       moment(t, now); const on = hinges(now, z, y)
       for (let i = 0; i < on; i++) {

@@ -68,6 +68,16 @@ class Builder:
         finally:
             self.zone = was
 
+    @contextmanager
+    def own(self, seed, instead=0):
+        """Chance of its own for one thing, so that all that is built after it stays where it was. instead: how many numbers the older form of the thing drew."""
+        was, self.rng = self.rng, np.random.default_rng(seed)
+        try:
+            yield
+        finally:
+            self.rng = was
+            was.bit_generator.advance(instead)
+
     # ------------------------------------------------ the one primitive
     def grid(self, p, uv, mat, lit="vertex", density=None, normal=None, tint=None, sway=None, tris=None, prop=None):
         """p: (m, n, 3) points. The face looks along (d/di) x (d/dj). uv in metres."""
@@ -127,6 +137,43 @@ class Builder:
                 if abs(u[axis]) > 1e-9:  # the grain runs along v
                     o, u, v = np.asarray(o, float) + u, v, -u
             self.rect(o, u, v, mat, **k)
+
+    def block(self, x0, x1, y0, y1, z0, z1, mat, r=0.01, faces="xXyYzZ", lit="map", density=16):
+        """A box whose edges are broken, r wide. The light rolls over them: nothing one can walk up to ends in a line."""
+        lo, hi = np.array([x0, y0, z0], float), np.array([x1, y1, z1], float)
+        self.box(x0, x1, y0 + r, y1 - r, z0 + r, z1 - r, mat, faces="".join(f for f in faces if f in "xX"), lit=lit, density=density)
+        self.box(x0 + r, x1 - r, y0, y1, z0 + r, z1 - r, mat, faces="".join(f for f in faces if f in "yY"), lit=lit, density=density)
+        self.box(x0 + r, x1 - r, y0 + r, y1 - r, z0, z1, mat, faces="".join(f for f in faces if f in "zZ"), lit=lit, density=density)
+        has = lambda axis, s: "xyz"[axis] in faces if s < 0 else "XYZ"[axis] in faces
+        def corner(on, s):  # the point on the face `on`, next to the corner s
+            c = np.where(np.array(s) > 0, hi - r, lo + r); c[on] = (hi if s[on] > 0 else lo)[on]
+            return c
+        for a in range(3):  # the edges that run along a
+            u, v = [i for i in range(3) if i != a]
+            for su in (-1, 1):
+                for sv in (-1, 1):
+                    if not (has(u, su) and has(v, sv)): continue
+                    ends = np.linspace(0, 1, max(1, round((hi[a] - lo[a]) / 0.6)) + 1)
+                    s0, s1 = [0, 0, 0], [0, 0, 0]
+                    for s, e in ((s0, -1), (s1, 1)): s[a], s[u], s[v] = e, su, sv
+                    p = np.array([[corner(f, s0) + (corner(f, s1) - corner(f, s0)) * t for t in ends] for f in (u, v)])
+                    n = np.zeros(p.shape); n[0, :, u] = su; n[1, :, v] = sv
+                    w = np.stack(np.broadcast_arrays(np.array([0, r * 1.4])[:, None], ends[None] * (hi[a] - lo[a])), -1)
+                    if np.cross(p[1, 0] - p[0, 0], p[0, 1] - p[0, 0]) @ (n[0, 0] + n[1, 0]) < 0: p, n, w = p[::-1], n[::-1], w[::-1]
+                    self.grid(p, w + self.rng.uniform(0, 3, 2), mat, normal=n)
+        for s in ((i, j, k) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)):
+            if not all(has(a, s[a]) for a in range(3)): continue
+            c, n = [corner(a, s) for a in range(3)], np.eye(3) * np.array(s)[:, None]
+            o = (0, 1, 2) if np.cross(c[1] - c[0], c[2] - c[0]) @ np.array(s) > 0 else (0, 2, 1)
+            self.grid([[c[o[0]], c[o[2]]], [c[o[1]], c[o[1]]]], np.zeros((2, 2, 2)), mat, normal=np.array([[n[o[0]], n[o[2]]], [n[o[1]], n[o[1]]]]))
+
+    def stud(self, c, n, r, mat, high=0.5, sides=6):
+        """The head of a rivet or a bolt: five corners and a point, shaded as if it were round."""
+        c, n = np.asarray(c, float), np.asarray(n, float) / np.linalg.norm(n)
+        s = np.cross(n, (0, 1, 0) if abs(n[1]) < 0.9 else (1, 0, 0)); s /= np.linalg.norm(s)
+        a = np.linspace(0, 2 * np.pi, sides + 1); ring = np.cos(a)[:, None] * s + np.sin(a)[:, None] * np.cross(n, s)
+        p = np.stack([np.broadcast_to(c + n * r * high, ring.shape), c + ring * r])
+        self.grid(p, np.stack([p[..., 0] + p[..., 2], p[..., 1]], -1), mat, normal=np.stack([np.broadcast_to(n, ring.shape), ring * 0.9 + n * 0.45]))
 
     def beam(self, a, b, w, h, mat, up=(0, 1, 0), lit="vertex", step=0.7, ends=False):
         """A bar from a to b, w wide and h high."""

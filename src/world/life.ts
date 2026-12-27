@@ -11,6 +11,8 @@ export interface Life {
   group: THREE.Group
   /** By how much the sea stands higher than its lowest, in metres. It rests a little higher after each tide. Only to look at: no more than the way to the chain on the slip. */
   readonly creep: number
+  /** How hard the draught blows right now, see gust(). */
+  readonly gust: number
   /** Who goes past which window, for the tests. */
   readonly passing: { window: WindowPlace; at: THREE.Vector3 } | null
   step(dt: number, tide: number): void
@@ -142,7 +144,7 @@ void main() {
 		// How near it comes is for the drop itself to say: the place where it lands is 1.65 m under the eye, however close the drop goes by.
 		float near = distance(cameraPosition, vec3(to.x, drip.w - fall + 0.5 * streak, to.z)); a = step(0.0, t) * 0.75 * (1.0 - smoothstep(9.0, 17.0, d)) * smoothstep(0.5, 1.6, near);
 		p = vec3(to.x, drip.w - fall + streak * position.y, to.z) + side * position.x * max(0.0028, d * 0.0007); }
-	Baked k = wProbe(vec3(to.x, max(0.6, min(p.y, 3.0)), to.z)); a *= exp(-wFog * wFog * d * d); vTone = vec4((k.a + k.b) * 1.5 + 0.004, a);
+	Baked k = wProbe(vec3(to.x, max(0.6, min(p.y, 3.0)), to.z)); a *= exp(-wFog * wFog * d * d); vTone = vec4(wAll(k) * 1.5 + 0.004, a);
 	gl_Position = a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
     fragmentShader: /* glsl */`
@@ -175,7 +177,7 @@ function strand(shared: Shared, wMarks: THREE.IUniform<THREE.Vector4>, wFog: THR
     uniforms: { ...shared, wMarks, wFog }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     vertexShader: PROBES + /* glsl */`
 varying vec3 vAt, vLit;
-void main() { vAt = position; Baked k = wProbe(position + vec3(0.0, 0.4, 0.0)); vLit = k.a + k.b; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+void main() { vAt = position; Baked k = wProbe(position + vec3(0.0, 0.4, 0.0)); vLit = wAll(k); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`
 varying vec3 vAt, vLit; uniform vec4 wMarks; uniform float wFog; uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).g; }
@@ -274,7 +276,7 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
   reset()
   return {
     group,
-    get creep() { return creep * (1 - level) }, get passing() { return on ? pass : null },
+    get creep() { return creep * (1 - level) }, get gust() { return blow }, get passing() { return on ? pass : null },
     step(dt, tide) {
       level = tide; blow = gust(ctx.now, tide, start)
       creep += (Math.min(0.17, 0.03 * Math.max(0, tides - 1)) - creep) * Math.min(1, dt / 5)

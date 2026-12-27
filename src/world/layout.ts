@@ -260,6 +260,15 @@ function table(look: string, x0: number, x1: number, z0: number, z1: number, h: 
   prop('boat', 'wood', 16, 18.6, -10.6, -4.4, 1.9); prop('winch', 'metal', 9.1, 10.9, -1.1, 0.3, 1.2)
   prop('fish-crates', 'wood', 20.8, 22.4, 3.4, 5, 1.7); prop('nets', 'wood', 2.4, 3.5, -9, -6.6, 0.9); prop('barrels', 'metal', 4.7, 6.2, 3.4, 5, 1.0)
   prop('barrels', 'metal', 20.8, 22.4, -17, -15.6, 1.0)
+  // What stands at the walls: cases, buckets, boxes, pots for lobsters. tools/world/litter.py fills each box with what belongs to the room.
+  for (const [x0, x1, z0, z1, h] of [
+    [-22, -21.4, -9, -7, 0.75], [-15.7, -14.1, -17, -16.45, 0.65], [-7.9, -6.3, -17, -16.45, 0.75],
+    [-22, -21.45, 4.9, 6.9, 0.75], [-4.55, -4, 7, 9, 0.75], [-13.9, -12.3, 1.4, 1.95, 0.65],
+    [11.4, 13.2, 16.85, 17.4, 0.75], [18.2, 19.9, 16.85, 17.4, 0.65], [9.6, 11.3, 5.4, 5.95, 0.75], [14, 15.4, 5.4, 5.95, 0.65], [-3.6, -3.05, 6, 8, 0.65],
+    [21.85, 22.4, -7.2, -5.6, 0.75], [15.3, 16.9, -17, -16.45, 0.75], [2.4, 2.95, -14.9, -12.9, 0.75], [18.2, 20, 4.4, 5, 0.65],
+  ] as const) prop('things', 'wood', x0, x1, z0, z1, h)
+  // The pipes and rods that lean in three of them stand higher than their box. A shot meets them up there, and nobody walks into that.
+  for (const [x0, x1, z0, z1, h] of [[12.5, 13.06, 16.93, 17.16, 1.66], [9.78, 10.34, 5.48, 5.71, 1.6], [-3.53, -3.41, 6.77, 7.26, 1.46]] as const) put('none', 'metal', x0, x1, 0.6, h, z0, z1, 'none')
   // Room for what stations draws.
   const stand = (p: Place, s: { w: number; d: number; h: number }) => {
     const side = Math.abs(Math.sin(p.yaw)) > 0.5, w = (side ? s.d : s.w) / 2, d = (side ? s.w : s.d) / 2
@@ -310,32 +319,43 @@ export interface Lamp {
   /** The way it shines, and how wide (full angle, radians). */
   dir: V3; cone: number
 }
-const WARM: V3 = [1, 0.66, 0.34], COLD: V3 = [0.42, 0.74, 1], MERCURY: V3 = [0.74, 0.98, 0.9], FIRE: V3 = [1, 0.4, 0.1]
+// One strong colour for each room against a cold night: work lamps in the packing hall, blue-green in the cold store with one amber bulb at its door,
+// the fires in the boiler house, and on the slip a storm with the two lights of the harbour. What stands around is muted, so that the colour is theirs.
+const WORK: V3 = [1, 0.52, 0.17], AMBER: V3 = [1, 0.42, 0.08], TEAL: V3 = [0.2, 0.82, 0.88], STORM: V3 = [0.5, 0.8, 1], EMBER: V3 = [1, 0.34, 0.075], FIRE: V3 = [1, 0.21, 0.025]
 /** Where the fires of the boilers burn, in z. */
 export const FIRES = 13.45
 export const LAMPS: Lamp[] = [
-  { id: 'packing-west', zone: 'packing', kind: 'pendant', at: [-15.9, 3.75, -6.2], color: WARM, power: 1750, dir: [0, -1, 0], cone: 2.3 },
-  { id: 'packing-east', zone: 'packing', kind: 'pendant', at: [-6.1, 3.75, -6.2], color: WARM, power: 420, dir: [0, -1, 0], cone: 2.3 },
-  { id: 'packing-freezer', zone: 'packing', kind: 'wall', at: [-17.2, 2.85, 0.78], color: WARM, power: 270, dir: [0, -0.6, -0.8], cone: 2.7 },
-  { id: 'packing-dock', zone: 'packing', kind: 'wall', at: [1.78, 3.25, -2.6], color: WARM, power: 270, dir: [-0.8, -0.6, 0], cone: 2.7 },
-  { id: 'cold-tube', zone: 'cold', kind: 'tube', at: [-13.1, 2.72, 9.7], color: COLD, power: 760, dir: [0, -1, 0], cone: 2.1 },
-  { id: 'cold-freezer', zone: 'cold', kind: 'wall', at: [-15.3, 2.7, 1.62], color: WARM, power: 230, dir: [0, -0.6, 0.8], cone: 2.7 },
-  { id: 'cold-shutter', zone: 'cold', kind: 'wall', at: [-4.22, 2.7, 11.2], color: WARM, power: 230, dir: [-0.8, -0.6, 0], cone: 2.7 },
-  { id: 'cold-north', zone: 'cold', kind: 'wall', at: [-7.4, 2.7, 1.62], color: COLD, power: 220, dir: [0, -0.6, 0.8], cone: 2.7 },
-  { id: 'boiler-fire-west', zone: 'boiler', kind: 'fire', at: [7.9, 0.95, FIRES], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
-  { id: 'boiler-fire-east', zone: 'boiler', kind: 'fire', at: [13.4, 0.95, FIRES], color: FIRE, power: 1260, dir: [0, 0.05, 1], cone: 2.8 },
-  { id: 'boiler-gantry', zone: 'boiler', kind: 'pendant', at: [10.6, 5.75, 9.1], color: WARM, power: 700, dir: [0, -1, 0], cone: 2.4 },
-  { id: 'boiler-nook', zone: 'boiler', kind: 'wall', at: [-3.35, 2.9, 3.6], color: WARM, power: 330, dir: [0.8, -0.6, 0], cone: 2.7 },
-  { id: 'boiler-shutter', zone: 'boiler', kind: 'wall', at: [-3.38, 2.75, 11.2], color: WARM, power: 240, dir: [0.8, -0.6, 0], cone: 2.7 },
-  { id: 'boiler-stairs', zone: 'boiler', kind: 'wall', at: [22.15, 2.8, 16.2], color: WARM, power: 240, dir: [-0.8, -0.6, 0], cone: 2.7 },
-  { id: 'boiler-east', zone: 'boiler', kind: 'wall', at: [22.15, 2.55, 8.1], color: WARM, power: 270, dir: [-0.8, -0.6, 0], cone: 2.7 },
-  { id: 'slipway-flood', zone: 'slipway', kind: 'flood', at: [13.2, 6.1, 4.55], color: MERCURY, power: 950, dir: [-0.22, -0.62, -0.75], cone: 2.1 },
-  { id: 'slipway-dock', zone: 'slipway', kind: 'flood', at: [22, 5.3, -7.2], color: MERCURY, power: 1500, dir: [-0.62, -0.78, 0], cone: 2.1 },
-  { id: 'slipway-gate', zone: 'slipway', kind: 'wall', at: [5.05, 5.7, 4.78], color: WARM, power: 200, dir: [0, -0.6, -0.8], cone: 2.7 },
-  { id: 'slipway-west', zone: 'slipway', kind: 'wall', at: [2.62, 3.1, -14.6], color: WARM, power: 210, dir: [0.8, -0.6, 0], cone: 2.7 },
-  { id: 'slipway-red', zone: 'slipway', kind: 'red', at: [14.2, 4.4, -16.75], color: [1, 0.06, 0.03], power: 156, dir: [-0.4, -0.4, 0.8], cone: 3 },
-  { id: 'slipway-outside', zone: 'slipway', kind: 'wall', at: [14.9, 4.75, -17.64], color: WARM, power: 420, dir: [0, -0.7, -0.7], cone: 2.8 }, // over the arm of the slip, for whoever comes home by sea
+  { id: 'packing-west', zone: 'packing', kind: 'pendant', at: [-15.9, 3.0, -4], color: WORK, power: 1100, dir: [0, -1, 0], cone: 2.2 },
+  { id: 'packing-salt', zone: 'packing', kind: 'pendant', at: [-15.9, 3.0, -8.3], color: WORK, power: 700, dir: [0, -1, 0], cone: 2.2 },
+  { id: 'packing-east', zone: 'packing', kind: 'pendant', at: [-6.1, 3.0, -4], color: WORK, power: 760, dir: [0, -1, 0], cone: 2.2 },
+  { id: 'packing-freezer', zone: 'packing', kind: 'wall', at: [-17.2, 2.85, 0.78], color: WORK, power: 150, dir: [0, -0.6, -0.8], cone: 2.7 },
+  { id: 'cold-tube', zone: 'cold', kind: 'tube', at: [-13.1, 2.72, 9.7], color: TEAL, power: 900, dir: [0, -1, 0], cone: 2.1 },
+  { id: 'cold-freezer', zone: 'cold', kind: 'wall', at: [-15.3, 2.7, 1.62], color: AMBER, power: 260, dir: [0, -0.6, 0.8], cone: 2.7 },
+  { id: 'cold-shutter', zone: 'cold', kind: 'wall', at: [-4.22, 2.7, 11.2], color: TEAL, power: 260, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'cold-north', zone: 'cold', kind: 'wall', at: [-7.4, 2.7, 1.62], color: TEAL, power: 260, dir: [0, -0.6, 0.8], cone: 2.7 },
+  { id: 'boiler-fire-west', zone: 'boiler', kind: 'fire', at: [7.9, 0.95, FIRES], color: FIRE, power: 1700, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-fire-east', zone: 'boiler', kind: 'fire', at: [13.4, 0.95, FIRES], color: FIRE, power: 1700, dir: [0, 0.05, 1], cone: 2.8 },
+  { id: 'boiler-gantry', zone: 'boiler', kind: 'pendant', at: [10.6, 5.75, 9.1], color: EMBER, power: 800, dir: [0, -1, 0], cone: 2.4 },
+  { id: 'boiler-nook', zone: 'boiler', kind: 'wall', at: [-3.35, 2.9, 3.6], color: EMBER, power: 330, dir: [0.8, -0.6, 0], cone: 2.7 },
+  { id: 'boiler-shutter', zone: 'boiler', kind: 'wall', at: [-3.38, 2.75, 11.2], color: EMBER, power: 260, dir: [0.8, -0.6, 0], cone: 2.7 },
+  { id: 'boiler-stairs', zone: 'boiler', kind: 'wall', at: [22.15, 2.8, 16.2], color: EMBER, power: 240, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'boiler-east', zone: 'boiler', kind: 'wall', at: [22.15, 2.55, 8.1], color: EMBER, power: 270, dir: [-0.8, -0.6, 0], cone: 2.7 },
+  { id: 'slipway-flood', zone: 'slipway', kind: 'flood', at: [13.2, 6.1, 4.55], color: STORM, power: 1000, dir: [-0.22, -0.62, -0.75], cone: 2.1 },
+  { id: 'slipway-dock', zone: 'slipway', kind: 'flood', at: [22, 5.3, -7.2], color: STORM, power: 1100, dir: [-0.62, -0.78, 0], cone: 2.1 },
+  { id: 'slipway-gate', zone: 'slipway', kind: 'wall', at: [5.05, 5.7, 4.78], color: WORK, power: 130, dir: [0, -0.6, -0.8], cone: 2.7 },
+  { id: 'slipway-outside', zone: 'slipway', kind: 'wall', at: [14.9, 4.75, -17.64], color: WORK, power: 420, dir: [0, -0.7, -0.7], cone: 2.8 }, // over the arm of the slip, for whoever comes home by sea
 ]
+/** The lamps that move. Each is baked alone, as it reaches every point past walls and tables, into one channel of light-live.webp; signals.ts says where it points right now, and
+ *  shade.ts multiplies the two. field: 0 red, 1 green, 2 blue. Two may share a channel when a wall is between them. power: watts of a bulb that shines all round, but for the lighthouse, which is as far as the moon. */
+export interface Signal { id: 'tide-lamp' | 'harbour-red' | 'harbour-green' | 'lighthouse'; zone: ZoneId; field: 0 | 1 | 2; at: V3; color: V3; power: number }
+export const SIGNALS: Record<'tide' | 'red' | 'green' | 'far', Signal> = {
+  tide: { id: 'tide-lamp', zone: 'packing', field: 0, at: [1.55, 3.5, -2.6], color: [1, 0.045, 0.02], power: 900 }, // over the dock shutter
+  red: { id: 'harbour-red', zone: 'slipway', field: 0, at: [14.6, 3.3, -14.6], color: [1, 0.05, 0.025], power: 330 }, // whoever comes home has red to his left and green to his right
+  green: { id: 'harbour-green', zone: 'slipway', field: 1, at: [5.4, 3.3, -14.6], color: [0.05, 1, 0.42], power: 250 },
+  far: { id: 'lighthouse', zone: 'slipway', field: 2, at: [70, 26, -330], color: [1, 0.93, 0.74], power: 9 },
+}
+/** The lanterns of the harbour hang on this much chain. */
+export const LANTERN = 3.5
 /** Where the pictures all round were taken that shiny things show (rooms.ts): three in each zone, one in the nook of the boiler house and one out at sea.
  *  The order is that of the layers in the files. After a change here, or a new bake: node tools/world/rooms.mjs */
 export const VIEWS: V3[] = [
@@ -347,7 +367,7 @@ export const VIEWS: V3[] = [
 ]
 /** The box a picture is set right to: x, y and z from, then to. Its lid is at the height of the lamps and not at the ceiling, because the lamps are what one sees in a table, and over them it is dark. */
 export const VIEW_BOXES: [V3, V3][] = [
-  [[-22, 0, -17], [2, 3.8, 1]], [[-22, 0, 1.4], [-4, 2.75, 17.4]], [[-3.6, 0, 5.2], [22.4, 5.8, 17.4]], [[2.4, 0, -17], [22.4, 5.9, 5]],
+  [[-22, 0, -17], [2, 3.05, 1]], [[-22, 0, 1.4], [-4, 2.75, 17.4]], [[-3.6, 0, 5.2], [22.4, 5.8, 17.4]], [[2.4, 0, -17], [22.4, 5.9, 5]],
   [[-3.6, 0, 1.4], [2, 2.95, 5.2]], [[-60, -1.2, -80], [60, 30, -17.4]],
 ]
 /** Ways for the camera at the start of a run, to be shown in this order: in from the sea, along the lit windows, and down to where the
@@ -376,4 +396,4 @@ export const SIGNS: { cell: number; at: V3; yaw: number; w: number; tall?: numbe
     .map(([x, y, a, b]) => ({ cell: 14, at: [x, 2.79 + y, -16.965] as V3, yaw: FACE.S, w: 2.2, tall: 0.64, left: [a, b] as [number, number] })), { cell: 15, at: [-4.75, 2.77, -16.965], yaw: FACE.S, w: 2.05, tall: 0.64 },
 ]
 /** Strength of the moon and the sky in the bake, and the turn that puts the bright gap in the clouds where the moon is. */
-export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.1, SKY_TURN = 1.25
+export const MOON_LIGHT = 8, MOON_COLOR: V3 = [0.55, 0.75, 1], SKY_LIGHT = 1.4, SKY_TURN = 1.25
