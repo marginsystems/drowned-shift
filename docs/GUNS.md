@@ -13,7 +13,7 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 | File | Gun | Parts besides `body`, and what the code does with them | Rests at | `sight` y, z | `muzzle` y, z | `eject` | Left palm |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `sidearm` | Tallyman | `bolt`: the slide, back 0.034. `mag`: out by the foot of the grip | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0457, 0.0195 | 0.026, −0.1715 | 0.006, 0.034, −0.022 | around the right hand |
-| `pump` | Gullscare | `pump`: back 0.088. `shell`: goes into the belly in the reload, hidden else | pump 0, 0, −0.38; shell −0.03, −0.12, −0.08 | 0.0585, −0.160 | 0.030, −0.670 | 0.020, 0.026, −0.090 | under the pump, y −0.0225, z −0.375, half as wide as 0.0215 |
+| `pump` | Gullscare | `pump`: back 0.088. `shell`: goes into the belly in the reload, hidden else | pump 0, 0, −0.37; shell −0.03, −0.12, −0.08 | 0.0525, −0.160 | 0.0338, −0.650 | 0.012, −0.006, −0.105 | under the pump, y −0.0225, z −0.375, half as wide as 0.0215 |
 | `carbine` | Breakwater | `bolt`: back 0.062, its handle on the right at 0.029, 0.033, −0.066. `mag`: hooked in at the front | bolt 0.02, 0.03, −0.07; mag 0, −0.05, −0.115 | 0.057, −0.020 | 0.026, −0.630 | 0.018, 0.034, −0.080 | y −0.017, z −0.330, half 0.0188 |
 | `smg` | Netmender | `bolt`: back 0.060, handle at 0.030, 0.031, −0.080. `mag`: hangs below | bolt 0.02, 0.03, −0.08; mag 0, −0.1, −0.135 | 0.0595, 0.020 | 0.022, −0.400 | 0.022, 0.034, −0.120 | y 0.0035, z −0.270, half 0.0172 |
 | `lever` | Longshoreman | `lever`: turns 0.95 rad down around x. `hammer`: turns −0.7. `shell`: into the gate on the right side. `bolt`: back 0.05 when the lever is open, once moves.ts moves it | lever 0, −0.022, −0.075; hammer 0, 0.008, −0.022; shell −0.03, −0.12, −0.06; bolt 0, 0.0365, −0.09 | 0.0613, −0.185 | 0.0365, −0.757 | 0.018, 0.0357, −0.119 | y −0.0165, z −0.300, half 0.019 |
@@ -21,7 +21,7 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 | `harpoon` | Gaffer | `round`: the spear, comes in over the muzzle. `bolt`: 0.03 back while loaded | round 0, 0.028, −0.36; bolt 0.028, 0.03, −0.03 | 0.0695, 0 | 0.028, −0.380 | none | y −0.0205, z −0.250, half 0.0225 |
 | `flare` | Distress Call | `barrel`: tips 0.95 down around its hinge, with `shell` as its child. `hammer`: turns −0.6 | barrel 0, −0.002, −0.066; in it shell 0, 0.03, 0.002; hammer 0, 0.034, 0.027 | 0.0595, −0.072 | 0.028, −0.225 | optional | around the right hand |
 
-The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416; Netmender −0.022, −0.0457; Longshoreman −0.022, −0.0480; Gaffer −0.019, −0.0485; Distress Call −0.020, −0.0424; Breakwater −0.020, −0.0479.
+The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416; Netmender −0.022, −0.0457; Longshoreman −0.022, −0.0480; Gaffer −0.019, −0.0485; Distress Call −0.020, −0.0424; Gullscare −0.030, −0.0348; Breakwater −0.020, −0.0479.
 
 - **`sight`** is where the eye looks along: on the line of the sights, at the rear one. It may move with the model, a little above all that stands in the way. Nothing may stand between it and the front sight, not even the bolt.
 - **What moves shows what was behind it.** Close holes and model what comes into sight: chamber, bolt face, magazine well, feed ramp, the bore with its rifling or, on a shotgun, polished smooth.
