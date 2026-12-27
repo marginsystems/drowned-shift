@@ -26,6 +26,7 @@ const CREDITS: [string, string][] = [
   ['Bodies and clothes', 'The MakeHuman community, CC0'],
   ['The Tallyman', 'Based on “Service Pistol” by Mateusz Sadek, Poly Haven, CC0. New finish, emblem and lettering by us'],
   ['The Netmender', 'Based on “Sten Submachine Gun - War Quotes” by Moreno Huisman (sketchfab.com/3d-models/sten-submachine-gun-war-quotes-442dc7055e8640a28680da90f1298f9b), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Longshoreman', 'Based on “Henry Lever-Action Rifle” by Zverev Kirill (sketchfab.com/3d-models/henry-lever-action-rifle-98000c9642354a65b3203f76403128db), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
   ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
