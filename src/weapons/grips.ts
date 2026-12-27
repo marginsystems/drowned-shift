@@ -145,7 +145,10 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
   // Its body is so wide that a thumb has no room beside it. It lies around the grip.
   harpoon: {
     right: { gun: { pose: 'rifle', at: [0.003, -0.04, 0.01], turn: [2, -6, 0], trigger: [0, -0.019, -0.0465] } },
-    left: { gun: { pose: 'foreend', at: [-0.012, 0.002, -0.25], turn: [12, 0, 0] } },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, 0.002, -0.25], turn: [12, 0, 0] },
+      spear: { pose: 'foreend', at: [-0.012, 0.012, -0.47], turn: [0, 10, 0], on: 'round', solid: ['round'], around: [0, 1, 2, 3] },
+    },
   },
   flare: {
     right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] } },

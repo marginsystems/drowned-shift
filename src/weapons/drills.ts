@@ -87,6 +87,14 @@ export const WATCH_AGAIN = {
   left: [...WATCH.left.slice(0, 8), { t: 2.27, take: 'foot', off: [0, -0.055, 0.006], open: 0.3 }, ...PALM.map(k => ({ ...k, t: k.t + 2 + SECOND.carbine })), ...WATCH.left.slice(8).map((k, i) => ({ ...k, t: 2.65 + i * 0.16 }))] as Key[],
   leftBare: [...WATCH.leftBare, { t: 3.02, take: 'gun' }, { t: 3.18, take: 'gun', off: WATCH.left[9]!.off, open: 0.48 }, { t: 3.37, take: 'foot', off: WATCH.left[8]!.off, open: 0.44 }, ...PALM.map(k => ({ ...k, t: k.t + 3 + SECOND.carbine })), ...WATCH.leftBare.slice(9).map((k, i) => ({ ...k, t: 3.65 + i * 0.16 }))] as Key[],
 }
+/** The only one that is loaded from the front: a spear comes up from below, its end goes into the muzzle, and the hand pushes it home. */
+export const GAFF = {
+  gun: [[0], [0.95, 0.095, -0.03, -0.17, 0.17, 0.66, -0.12], [1.5, 0.095, -0.03, -0.17, 0.17, 0.66, -0.12], [1.92, 0.095, -0.028, -0.15, 0.15, 0.64, -0.1], [2.5, 0.095, -0.034, -0.165, 0.13, 0.6, -0.1], [4]] as Mark[],
+  round: [[1, -0.16, -0.46, 0.06, 0.6, 0.2, 0], [1.13, -0.16, -0.46, 0.06, 0.6, 0.2, 0], [1.48, 0, 0, -0.16], [1.6, 0, 0, -0.125], [1.9, 0, 0, 0], [4, 0, 0, 0]] as Mark[],
+  left: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.3, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 3.8, take: 'gun' }] as Key[],
+  /** Overhauled, the hand claps back onto its hold, and that is the blow that is heard. */
+  clap: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.24, take: 'gun', off: [-0.05, -0.05, 0], open: 1 }, { t: 3 + SECOND.harpoon, take: 'gun', open: 0.4, way: 'blow' }, { t: 3.7, take: 'gun' }] as Key[],
+}
 export const LONG = {
   gun: [[0], [0.95, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [2, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [3]] as Mark[],
   shell: [[0, -0.12, -0.1, 0.09, 0.3, -0.3, 0], [0.34, -0.014, 0.101, -0.026, 0.351, -0.294, 0], [0.43, -0.001, 0.115, -0.036, 0.125, -0.157, 0], [0.62, 0.027, 0.118, -0.074], [0.7, 0.027, 0.118, -0.074], [1, -0.12, -0.1, 0.09, 0.3, -0.3, 0]] as Mark[],
@@ -159,6 +167,14 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     }
     spent(n, f); f.part('bolt', 0, 0, open * 0.062)
   },
+  harpoon(n, f) {
+    const t = clock(n)
+    if (t >= 0) {
+      if (n.calm) low(n, f); else lay(f, GAFF.gun, t, n.own)
+      f.arms?.hand('left', proud(n) ? GAFF.clap : GAFF.left, t); part(f, 'round', GAFF.round, Math.max(1, t)); touch(f, t, 1.88, 1, [0, 0.004, 0.018, 0.05, 0, 0.03]); if (proud(n)) touch(f, t, 3 + SECOND.harpoon - 0.01, 0.3, [0.012, 0, 0, 0, -0.04, 0.09])
+    }
+    f.hide('round', n.mag === 0 && (n.stage === 'none' || t >= 0 && t < 1.1)); f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03)
+  },
   lever(n, f) {
     const t = clock(n), solo = n.stage === 'close' && proud(n) && !n.calm
     // It is loaded with the lever shut. One that was shot empty stands open, so the hand shuts it on the way up. At the end it gets a whole stroke, which brings the first round into the chamber.
@@ -177,6 +193,6 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
 }
 /** A gun without a reload of its own for the arms: what its parts do is as it always was, but down out of the picture. */
 const below = (id: string) => (n: Now, f: Frame) => { MOVES[id]!(n, f); if (n.stage !== 'none' && !n.calm) low(n, f) }
-for (const id of ['harpoon', 'flare', 'lmg']) DRILLS[id] = below(id)
+for (const id of ['flare', 'lmg']) DRILLS[id] = below(id)
 /** What can be heard in between, as CUES in moves.ts. */
 export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
