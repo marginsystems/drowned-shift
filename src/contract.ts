@@ -52,6 +52,10 @@ export interface Events {
   // The pump or the lever is worked after a shot. Comes in the moment the hand moves.
   'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 }
   'weapon:dry': { weapon: WeaponId }
+  /** From weapons, for a gun whose bolt gets caught. stops: with the shot it got caught on, right after its weapon:fire. The next pull of the trigger is a
+   *  weapon:dry, and no round is lost. racks: the next one after that, and a hand goes to the bolt. clears: the bolt has run home, or in a reload or by
+   *  a crate it was cleared without a rack. A gun that is put away stays jammed. */
+  'weapon:jam': { weapon: WeaponId; what: 'stops' | 'racks' | 'clears' }
   'weapon:reload': { weapon: WeaponId; seconds: number; stage: 'start' | 'out' | 'in' | 'rack' | 'done' }
   /** From weapons, for what the hands do with the gun between the stages of a reload. drop: an emptied magazine leaves the gun by itself and will fall.
    *  knock: a hand hits the gun once more, at the contact. spin: a turn around the finger begins. throw: the gun is thrown shut with one hand, when it snaps
