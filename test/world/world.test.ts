@@ -7,6 +7,7 @@ import type { Ctx, World } from '../../src/contract.ts'
 import { createWorld } from '../../src/world/index.ts'
 import { createCollider } from '../../src/world/collide.ts'
 import { BUILDING, DOORS, CRADLE, HIGH, LAMPS, LOCKER, PROPS, SHORE, SIGNALS, SOLIDS, SIGNS, SLIP, WATER, WINDOW, WINDOWS, ZONES, floorAt, outsideGround } from '../../src/world/layout.ts'
+import { SIDES } from '../../src/world/glow.ts'
 import { mirrored } from '../../src/world/mirror.ts'
 import { createNav } from '../../src/world/nav.ts'
 import { createSight, slice, type Part } from '../../src/world/sight.ts'
@@ -556,6 +557,26 @@ describe('what is drawn', () => {
     }
     expect(missed.length, missed.slice(0, 5).join(' | ')).toBe(0)
     expect(left / all).toBeLessThan(0.4)
+  })
+  it('leaves nothing out that a side of a coloured lamp sees within its reach', () => {
+    const eye = new THREE.PerspectiveCamera(90, 1, 0.22, 60), sight = createSight(), range: [number, number] = [0, 0], m = new THREE.Matrix4(), p = new THREE.Vector4(), v = new THREE.Vector3()
+    const lists = info.meshes.filter(q => !/door|glass/.test(q.name)).flatMap(q => ([0, 2] as const).map(axis => { const at = positions(q), list = indices(q).slice(); return { room: q.name, at, list, slices: slice(at, list, axis) } }))
+    let left = 0, all = 0; const missed: string[] = []
+    for (const [at, reach] of [[SIGNALS.tide.at, 9], [SIGNALS.red.at, 15], [SIGNALS.green.at, 14]] as const) for (const [f, up] of SIDES) {
+      eye.position.set(...at); eye.up.copy(up); eye.lookAt(v.set(...at).add(f)); eye.far = reach; eye.updateProjectionMatrix(); eye.updateMatrixWorld(true); m.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
+      sight.look(eye, () => true, false, reach)
+      for (const l of lists) {
+        const part = sight.parts.get(l.room); all += l.list.length; if (!part) continue
+        sight.range(l.slices, part, range); left += range[1] - range[0]
+        for (let t = 0; t < l.list.length; t += 37) {
+          const c = l.list[t]! * 3; v.set(l.at[c]!, l.at[c + 1]!, l.at[c + 2]!); if (v.distanceTo(eye.position) > reach) continue
+          p.set(v.x, v.y, v.z, 1).applyMatrix4(m); if (p.w < 0.22) continue
+          const x = p.x / p.w, y = p.y / p.w; if (x > part[0] && x < part[2] && y > part[1] && y < part[3] && (t < range[0] || t >= range[1])) missed.push(`${l.room} ${t}`)
+        }
+      }
+    }
+    expect(missed.length, missed.slice(0, 5).join(' | ')).toBe(0)
+    expect(left / all).toBeLessThan(0.3)
   })
   it('names every corner with two bytes where that is enough, and none that is not there', () => {
     expect(info.meshes.some(m => m.short) && info.meshes.some(m => !m.short)).toBe(true)

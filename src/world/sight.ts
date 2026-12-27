@@ -41,6 +41,9 @@ out('slipway', [SLIP.x0, SEABED, BUILDING.z0, SLIP.x1, SLIP.mouth, BUILDING.z0 +
  *  through the opening itself on its way up from there. */
 const DEEP = OPENINGS.flatMap(o => [o, { ...o, box: [o.box[0], -o.box[4], o.box[2], o.box[3], -o.box[1], o.box[5]] as Box }])
 
+/** How far a point is from a box, and 0 inside it. */
+export const distance = (b: Box, p: { x: number; y: number; z: number }): number => Math.hypot(Math.max(b[0] - p.x, 0, p.x - b[3]), Math.max(b[1] - p.y, 0, p.y - b[4]), Math.max(b[2] - p.z, 0, p.z - b[5]))
+
 const at = new Float64Array(24), NEAR = 0.02
 const EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7]
 /** The part of `within` that a box covers in the picture of a camera, or false if it covers nothing of it. `m` leads from the world into the picture. */
@@ -64,14 +67,14 @@ export function covers(m: ArrayLike<number>, b: Box, within: Part, part: Part): 
 const ALL: Part = [-1, -1, 1, 1]
 /** What of the picture each room can be in. A room that is not in here is not in the picture. */
 export interface Sight { parts: Map<string, Part>; 
-  /** `puddle`: the camera is the one of the mirror in the floor. */
-  look(camera: THREE.Camera, through: (door: string, from: string) => boolean, puddle?: boolean): void
+  /** `puddle`: the camera is the one of the mirror in the floor. `most`: how many metres it sees, all round. */
+  look(camera: THREE.Camera, through: (door: string, from: string) => boolean, puddle?: boolean, most?: number): void
   /** The piece of the list, first and past the last corner, that holds every slice in this part of the picture. */
   range(slices: Slice[], part: Part, into: [number, number]): void
 }
 export function createSight(): Sight {
   const parts = new Map<string, Part>(), kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside', 'above'].map(k => [k, [0, 0, 0, 0]])), steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]), m = new THREE.Matrix4(), way: string[] = []
-  const spare: Part = [0, 0, 0, 0], eye = [0, 0, 0]
+  const spare: Part = [0, 0, 0, 0], eye = [0, 0, 0], here = new THREE.Vector3(); let far = Infinity
   let openings = OPENINGS
   const add = (room: string, p: Part) => {
     const old = parts.get(room), k = kept.get(room)!
@@ -84,16 +87,16 @@ export function createSight(): Sight {
   }
   return {
     parts,
-    look(camera, through, puddle) {
-      openings = puddle ? DEEP : OPENINGS
-      const e = camera.matrixWorld.elements, x = eye[0] = e[12]!, z = eye[2] = e[14]!, here = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
-      const room = here ?? (x < BUILDING.x0 - LOOSE || x > BUILDING.x1 + LOOSE || z < BUILDING.z0 - LOOSE || z > BUILDING.z1 + LOOSE ? 'outside' : null)
+    look(camera, through, puddle, most = Infinity) {
+      openings = puddle ? DEEP : OPENINGS; far = most; here.setFromMatrixPosition(camera.matrixWorld)
+      const e = camera.matrixWorld.elements, x = eye[0] = e[12]!, z = eye[2] = e[14]!, inside = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
+      const room = inside ?? (x < BUILDING.x0 - LOOSE || x > BUILDING.x1 + LOOSE || z < BUILDING.z0 - LOOSE || z > BUILDING.z1 + LOOSE ? 'outside' : null)
       parts.clear(); m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       if (room) { add(room, ALL); if (room === 'outside') add('above', ALL); go(room, ALL, through) } else for (const k of kept.keys()) add(k, ALL) // inside a wall
     },
     range(slices, part, into) {
       into[0] = Infinity; into[1] = 0
-      for (const s of slices) if (covers(m.elements, s.box, part, spare)) { if (s.start < into[0]) into[0] = s.start; if (s.start + s.count > into[1]) into[1] = s.start + s.count }
+      for (const s of slices) if ((far === Infinity || distance(s.box, here) <= far) && covers(m.elements, s.box, part, spare)) { if (s.start < into[0]) into[0] = s.start; if (s.start + s.count > into[1]) into[1] = s.start + s.count }
       if (into[0] > into[1]) into[0] = 0
     },
   }

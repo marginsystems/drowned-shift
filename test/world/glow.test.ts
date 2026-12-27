@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { GLOW, GLOWS, SIDES, createGlows } from '../../src/world/glow.ts'
+import { GLOW, GLOWS, SIDES, SWING, createGlows } from '../../src/world/glow.ts'
 import { createGlowList } from '../../src/world/glows.ts'
-import { SIGNALS, ZONES } from '../../src/world/layout.ts'
+import { DOORS, SIGNALS, ZONES } from '../../src/world/layout.ts'
+import { OPENINGS } from '../../src/world/sight.ts'
 import { createSignals, signalUniforms } from '../../src/world/signals.ts'
 import type { Ctx } from '../../src/contract.ts'
 
@@ -61,8 +62,25 @@ describe('the coloured lamps', () => {
   it('go with the flame of a lantern that swings, while their squares stay where they were drawn', () => {
     const { ctx, shared, list, frame } = made(), port = list.find(g => g.id === 'port')!, flame = (shared.wLanternAt!.value as THREE.Vector3[])[0]!; let most = 0
     for (let i = 0; i < 600; i++) { ctx.now = i / 60; frame(1); expect(port.position.distanceTo(flame)).toBeLessThan(1e-6); most = Math.max(most, port.position.distanceTo(new THREE.Vector3(...SIGNALS.red.at))) }
-    expect(most).toBeGreaterThan(0.05); expect(most).toBeLessThan(0.8)
+    expect(most).toBeGreaterThan(0.05); expect(most).toBeLessThan(SWING)
     createGlows(list, shared); const from = (shared.gFrom!.value as THREE.Vector3[])[list.indexOf(port)]!, before = from.clone(); ctx.now += 1.3; frame(1); expect(from).toEqual(before)
+  })
+  it('look anew only where a door can be seen that has moved, and leave nothing out that their light reaches', () => {
+    const { list, shared } = made(), glows = createGlows(list, shared), drawn: { at: THREE.Vector3; sees: THREE.Matrix4 }[] = [], none = () => ({ what: new THREE.Group(), done() {} })
+    const card = { getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, getClearAlpha: () => 1, getClearColor() {}, setClearColor() {}, setRenderTarget() {}, clear() {}, autoClear: true, toneMapping: 0, shadowMap: { enabled: true },
+      render(_: unknown, eye: THREE.PerspectiveCamera) { drawn.push({ at: eye.position.clone(), sees: new THREE.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse) }) } } as unknown as THREE.WebGLRenderer
+    glows.draw(card, Infinity, none); expect(drawn.length).toBe(list.length * 6); expect(glows.renew()).toBe(list.length * 6); glows.draw(card, Infinity, none)
+    const from = shared.gFrom!.value as THREE.Vector3[], v = new THREE.Vector4(), many: Record<string, number> = {}
+    for (const d of DOORS) {
+      const box = OPENINGS.find(o => o.door === d.id)!.box, low = box.slice(0, 3), high = box.slice(3)
+      drawn.length = 0; const n = many[d.id] = glows.renew(box); expect(glows.renew(box)).toBe(n); glows.draw(card, Infinity, none); expect(drawn.length).toBe(n)
+      // Every point of the opening that the light of a lamp gets to is in a square that was drawn.
+      list.forEach((g, i) => { for (let k = 0; k < 9 ** 3; k++) {
+        const p = [k % 9, Math.floor(k / 9) % 9, Math.floor(k / 81)].map((s, c) => low[c]! + (high[c]! - low[c]!) * s / 8); if (from[i]!.distanceTo(new THREE.Vector3(...p)) > g.reach) continue
+        expect(drawn.some(q => { if (!q.at.equals(from[i]!)) return false; v.set(p[0]!, p[1]!, p[2]!, 1).applyMatrix4(q.sees); return v.w > 0 && Math.abs(v.x) <= v.w * 1.000001 && Math.abs(v.y) <= v.w * 1.000001 && Math.abs(v.z) <= v.w }), `${g.id} and ${d.id}`).toBe(true)
+      } })
+    }
+    expect(many['boiler-shutter']).toBe(0); expect(Math.max(...Object.values(many))).toBeLessThanOrEqual(9)
   })
   it('stand where the bake has them, as strong as there, and light only what moves', () => {
     const { list } = made(); for (const [id, s] of [['tide', SIGNALS.tide], ['port', SIGNALS.red], ['starboard', SIGNALS.green]] as const) { const g = list.find(q => q.id === id)!; expect(g.position.toArray()).toEqual([...s.at]); expect(g.color.r + g.color.g + g.color.b).toBeCloseTo(s.color.reduce((a, b) => a + b, 0) * s.power / (4 * Math.PI), 6) }

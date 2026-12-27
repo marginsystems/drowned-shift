@@ -2,15 +2,18 @@
 // turn or swing as a set of their own (shade.ts). Here they light what moves, the gun, the hands and the drowned, with an edge, a highlight and a shadow.
 //
 // What stands between a lamp and a point comes from a picture of distances all round the lamp, six squares in a row of one sheet. It is drawn
-// when the map is there and again when a door has opened, a square with each picture, so a lamp costs no shadow map while the game runs.
+// when the map is there, and those that can see a door again when it has opened or shut, a square with each picture, so a lamp costs no shadow map while the game runs.
 import * as THREE from 'three'
 import type { Glow } from '../contract.ts'
 import type { Shared } from './shade.ts'
+import { covers, distance, type Box, type Part } from './sight.ts'
 
 /** How many there can be. The shader looks at each of them for each point, and most are too far away after one line. */
 export const GLOWS = 8
 /** Points along the side of a square, and how near to a lamp something can stand and still count: less than that is its own cage. */
 const SIDE = 128, NEAR = 0.22
+/** How far from the place its squares were drawn from a lamp may be, in metres: a lantern swings. */
+export const SWING = 0.8
 
 export const GLOW = /* glsl */`
 uniform vec4 gAt[${GLOWS}], gLight[${GLOWS}], gWay[${GLOWS}]; uniform vec3 gFrom[${GLOWS}]; uniform highp sampler2D gFar;
@@ -54,10 +57,10 @@ export const SIDES: [THREE.Vector3, THREE.Vector3][] = ([[1, 0, 0], [-1, 0, 0], 
 export interface Glowing {
   /** Hands the lamps to the shaders. Before each picture. */
   frame(): void
-  /** Draws up to n squares that are old. `show` puts up what stands around a lamp and gives back what takes it away again. */
-  draw(renderer: THREE.WebGLRenderer, n: number, show: (glow: Glow) => { what: THREE.Object3D; done(): void }): void
-  /** Something has moved around these lamps: their squares are old. */
-  renew(which?: (glow: Glow) => boolean): void
+  /** Draws up to n squares that are old. `show` puts up what this camera can see from its lamp, and gives back what takes it away again. Its far plane is where the light ends, all round. */
+  draw(renderer: THREE.WebGLRenderer, n: number, show: (camera: THREE.PerspectiveCamera) => { what: THREE.Object3D; done(): void }): void
+  /** Something has moved in this box, or anywhere: every square that can have it in it is old. Says how many are old now. */
+  renew(box?: Box): number
 }
 export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
   if (list.length > GLOWS) throw new Error(`more than ${GLOWS} coloured lamps`)
@@ -66,6 +69,9 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
   const at = Array.from({ length: GLOWS }, () => new THREE.Vector4(0, -1e4, 0, 1)), light = at.map(() => new THREE.Vector4()), way = at.map(() => new THREE.Vector4(0, -1, 0, -2)), from = at.map((_, i) => list[i]?.position.clone() ?? new THREE.Vector3())
   shared.gAt = { value: at }; shared.gLight = { value: light }; shared.gWay = { value: way }; shared.gFrom = { value: from }; shared.gFar = { value: sheet.texture }
   const eye = new THREE.PerspectiveCamera(90, 1, NEAR, 60), look = new THREE.Vector3(), old: number[] = []
+  const all: Part = [-1, -1, 1, 1], part: Part = [0, 0, 0, 0], sees = new THREE.Matrix4()
+  /** Looks from lamp i to its side k. Beyond its reach a lamp gives no light, so nobody asks what stands there. */
+  const turn = (i: number, k: number) => { const [f, up] = SIDES[k]!, p = from[i]!; eye.position.copy(p); eye.up.copy(up); eye.lookAt(look.copy(p).add(f)); eye.far = list[i]!.reach + SWING; eye.updateProjectionMatrix(); eye.updateMatrixWorld(true) }
   const far = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { from: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec3 at;void main(){vec4 w=modelMatrix*vec4(position,1.);at=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: 'uniform vec3 from;varying vec3 at;void main(){gl_FragColor=vec4(distance(at,from),0.,0.,1.);}' })
@@ -77,14 +83,20 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
         light[i]!.set(g.color.r * g.power, g.color.g * g.power, g.color.b * g.power, b ? Math.cos(b.inner) : -1); if (b) way[i]!.set(b.dir.x, b.dir.y, b.dir.z, Math.cos(b.outer)); else way[i]!.w = -2
       })
     },
-    renew(which = () => true) { list.forEach((g, i) => { if (which(g)) for (let k = 0; k < 6; k++) if (!old.includes(i * 6 + k)) old.push(i * 6 + k) }) },
+    renew(box) {
+      list.forEach((g, i) => {
+        if (box && distance(box, from[i]!) > g.reach + SWING) return
+        for (let k = 0; k < 6; k++) { if (old.includes(i * 6 + k)) continue; if (box) { turn(i, k); if (!covers(sees.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).elements, box, all, part)) continue } old.push(i * 6 + k) }
+      })
+      return old.length
+    },
     draw(renderer, n, show) {
       if (!old.length) return
       const into = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(), alpha = renderer.getClearAlpha(), auto = renderer.autoClear, tone = renderer.toneMapping, shadows = renderer.shadowMap.enabled
       renderer.getClearColor(clear); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false
       while (n-- > 0 && old.length) {
-        const job = old.shift()!, i = Math.floor(job / 6), k = job % 6, g = list[i]!, [f, up] = SIDES[k]!, s = show(g)
-        eye.position.copy(from[i]!); eye.up.copy(up); eye.lookAt(look.copy(from[i]!).add(f)); eye.updateMatrixWorld(true); far.uniforms.from!.value.copy(from[i]!)
+        const job = old.shift()!, i = Math.floor(job / 6), k = job % 6; turn(i, k); const s = show(eye)
+        far.uniforms.from!.value.copy(from[i]!)
         sheet.viewport.set(k * SIDE, i * SIDE, SIDE, SIDE); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true
         renderer.setRenderTarget(sheet); renderer.setClearColor(none, 1); renderer.clear(true, true, false)
         const parent = s.what.parent; scene.children = [s.what]; renderer.render(scene, eye); scene.children = []; s.what.parent = parent; s.done()
