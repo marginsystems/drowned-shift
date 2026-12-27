@@ -77,6 +77,12 @@ describe('what a hit leaves', () => {
     const { s, z } = hunter(); shoot(s, z, B.spine2, 0, 10, 'melee'); shoot(s, z, B.spine2, 0, 10, 'melee'); expect([0, 1].map(k => Math.floor(texel(z, k, 1).w))).toEqual([Kind.Cut, Kind.Cut]); expect(texel(z, 0, 0).sub(texel(z, 1, 0)).length()).toBeGreaterThan(0.004)
     z.wounds.clear(); shoot(s, z, B.spine2, 0, 10, 'blast'); expect(z.wounds.count).toBeGreaterThan(0); expect(z.wounds.count).toBeLessThanOrEqual(WOUND.places); for (let k = 0; k < z.wounds.count; k++) expect(Math.floor(texel(z, k, 1).w)).toBe(Kind.Torn)
   })
+  it('a shell leaves a hole for its other pellets as well, only so many, and one that is hit by nearly all of it can lose an arm', () => {
+    const shell = (z: Drowned, s: S, n: number, damage: number) => { const to = new THREE.Vector3().fromArray(z.wp, B.spine2 * 3), a = z.yaw + Math.PI, from = to.clone().add(new THREE.Vector3(Math.sin(a) * 2, 0.1, Math.cos(a) * 2)), dir = to.clone().sub(from).normalize(), hit = s.sim.ray(from, dir, 5).find(h => h.id === z.id)!; s.sim.damage(hit, damage, { weapon: 'pump', dir, push: 1, by: 'gun', also: Array.from({ length: n }, (_, i) => hit.point.clone().add(new THREE.Vector3(Math.sin(i * 2.4) * 0.08, Math.cos(i * 2.4) * 0.08, 0))) }) }
+    const one = hunter(); shell(one.z, one.s, 2, 10); expect(one.z.wounds.count).toBe(3); const all = hunter(); shell(all.z, all.s, 9, 10); expect(all.z.wounds.count).toBe(1 + WOUND.pellets); expect(all.z.gone.some(g => g)).toBe(false)
+    let lost = 0; for (let seed = 1; seed <= 12; seed++) { const { s, z } = hunter({ seed }); z.health = 5; shell(z, s, 9, 200); expect(z.alive).toBe(false); if (z.gone[B.foreL] || z.gone[B.foreR]) lost++; expect(z.gone[B.head]).toBeFalsy() } expect(lost).toBeGreaterThan(1); expect(lost).toBeLessThan(11)
+    for (let seed = 1; seed <= 6; seed++) { const { s, z } = hunter({ seed }); z.health = 5; shell(z, s, WOUND.whole - 1, 200); expect(z.gone.some(g => g)).toBe(false) }
+  })
   it('the oldest makes room, and one that comes new from the pool has none', () => {
     const { s, z } = hunter(); for (let i = 0; i < WOUNDS; i++) { shoot(s, z, B.spine2, i); expect(z.wounds.count).toBe(i + 1); for (let k = 0; k < WOUNDS; k++) expect(texel(z, k, 0).w > 0).toBe(k <= i) } // the shader stops at the first that is empty
     const old = [...z.wounds.data]; shoot(s, z, B.head, 0.5); expect(z.wounds.count).toBe(WOUNDS); expect([...z.wounds.data.slice(0, 12)]).not.toEqual(old.slice(0, 12)); expect([...z.wounds.data.slice(12)]).toEqual(old.slice(12))
