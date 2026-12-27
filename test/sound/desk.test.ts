@@ -76,7 +76,7 @@ it('a wall is there for every sound of a frame, though only a few rays are sent'
 })
 it('all pellets of a shell get one answer from the wall, however many there are and whatever they meet, and the next shell gets its own', () => {
   wake(); run(1); const play = desk.mixer!.play.bind(desk.mixer!), heard: string[] = []; desk.mixer!.play = (name, ...rest) => { if (/^(slam|impact)/.test(name)) heard.push(name); return play(name, ...rest) }
-  const shell = () => SURFACES.slice(0, 5).forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k, 1, -6), normal: v(0, 0, 1), surface, weapon: 'pump' })); shell(); expect(heard).toHaveLength(2); expect(heard[0]).toBe('slam'); run(1); (ctx as { now: number }).now += 1; shell(); expect(heard).toHaveLength(4)
+  const shell = () => SURFACES.slice(0, 5).forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k, 1, -6), normal: v(0, 0, 1), surface, weapon: 'pump' })), clock = ctx as { now: number }; clock.now = 1; shell(); expect(heard).toHaveLength(2); expect(heard[0]).toBe('slam'); run(1); clock.now = 2; shell(); expect(heard).toHaveLength(4)
 })
 it('a voice that has to make room is faded where it is, and not moved to another bus while it sounds', () => {
   wake(); run(1); const spots = (desk.mixer as unknown as { spots: Strip[] }).spots; let moved = 0
