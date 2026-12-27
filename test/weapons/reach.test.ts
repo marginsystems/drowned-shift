@@ -1,6 +1,6 @@
 // The arms on the guns they hold, in the real game: what a hand carries does not slip, nothing jumps, and no finger goes through the metal.
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
 import { AGAIN, DRILLED, GULL, LONG, NET, TALLY } from '../../src/weapons/drills.ts'
@@ -28,10 +28,12 @@ async function play(gun: WeaponId, mag: number, level = 0) {
   const look = ctx.scene.getObjectByName('arms in the game')!.userData as Look, model = look.known.get(gun)!.model
   return { ...s, w, step, slot, look, model, get stage() { return stage } }
 }
-/** Every reload there is: from empty and not, as it was bought and overhauled. One that holds a single round is loaded from empty only. */
-const WAYS = IDS.flatMap(id => ([[id, true, 0], [id, false, 0], [id, true, 1], [id, false, 1]] as [WeaponId, boolean, number][]).filter(w => w[1] || GUNS[id].stats.mag > 1))
 /** Guns without a reload of their own for the arms: they go down out of the picture for it, with every setting. */
 const LOWERED: WeaponId[] = IDS.filter(id => Object.keys(HELDS[id]!.left).length === 1)
+/** Every reload there is: from empty and not, as it was bought and overhauled. One that holds a single round is loaded from empty only. */
+const WAYS = IDS.flatMap(id => ([[id, true, 0], [id, false, 0], [id, true, 1], [id, false, 1]] as [WeaponId, boolean, number][]).filter(w => (w[1] || GUNS[id].stats.mag > 1) && (!w[2] || !LOWERED.includes(id))))
+// These tests are long and never wait for anything. Without a pause vitest cannot reach its worker for a minute, and gives up on it.
+afterEach(() => new Promise<void>(done => setTimeout(done)))
 /** How high the hands reach over the lower edge of the picture, as a slope. Below 0: nothing of them is to be seen. */
 function above(p: Awaited<ReturnType<typeof play>>) {
   const at = V(), eye = p.ctx.camera.matrixWorld.clone().invert(), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); let high = -9
