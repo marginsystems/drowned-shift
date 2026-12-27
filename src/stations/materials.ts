@@ -238,10 +238,16 @@ export function createLook(ctx: Ctx): Look {
       const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
       const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b) }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
-        const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = await ctx.assets.texture(path, { srgb: colour, repeat: true }).catch(() => null)
-        if (!t) return
+        const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
+        t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
-        uniforms[k].value = t
+        let turn = 0
+        /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */
+        const send = async () => {
+          const mine = ++turn, image = await createImageBitmap(new Blob([await ctx.assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
+          try { if (mine === turn) { t.image = image; t.needsUpdate = true; ctx.renderer.initTexture(t) } } finally { image.close() }
+        }
+        await send().then(() => { uniforms[k].value = t; ctx.bus.on('graphics:restored', ({ wait }) => wait(send())) }, (e: Error) => { console.info(`Doing without ${path}: ${e.message}`) })
       }))
       await file; await gate
     },
