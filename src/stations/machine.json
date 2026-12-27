@@ -1,0 +1,12 @@
+{
+  "opening": { "w": 2.8, "h": 2.8 },
+  "slat": { "pitch": 0.075, "count": 43, "w": 2.89, "sheet": 0.0011, "sag": 0.0068, "eye": 0.0045, "hook": 0.0068, "play": 0.0022, "layer": 0.0168, "mass": 2.35 },
+  "bar": { "h": 0.105, "seal": 0.026, "mass": 19, "w": 2.86 },
+  "guide": { "y": 2.8, "z": 0.085, "deep": 0.055, "gap": 0.03 },
+  "drum": { "r": 0.06985, "first": 0.0785, "y": 2.94, "z": 0.22, "half": 1.5, "inertia": 0.3 },
+  "chain": { "pitch": 0.01905, "links": 78, "roller": 0.00604, "slack": 0.03, "x": 1.665, "stiff": 400000, "damp": 900 },
+  "teeth": { "box": [[19, 55], [18, 53]], "small": 16, "big": 38 },
+  "motor": { "z": 0.27, "sync": 157.0796, "pull": 25, "slip": 0.3, "inertia": 0.017, "good": 0.88 },
+  "brake": { "torque": 15, "late": 0.035 },
+  "run": { "late": 0.12, "stiff": 60000, "damp": 2600, "drag": 110, "sticks": { "holds": 900, "creep": 34000, "deep": 0.034 }, "limit": 2.5, "catch": { "lift": 1.18, "stiff": 60000, "holds": 1000, "creep": 16000, "most": 0.03, "lag": 0.036 } }
+}

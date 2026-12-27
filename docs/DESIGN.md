@@ -72,6 +72,43 @@ Rules says when, with the events `combo` and `moment`. What the picture does bel
 - The player has no body, so a shot never looks at where the player stands.
 - `settings.cinematic` turns slow motion and shots off. The short hit stop stays. It starts off where the browser asks for reduced motion.
 
+## Tone
+
+One curve and one grade for everything that is drawn ([src/fx/tone.ts](../src/fx/tone.ts)). A part does not bring its own: it hands over light in the room, linear, and leaves the rest to this.
+
+- **What it should feel like.** Brass lamps against a cold sea, in a room that has been wet for years. Muted, but not grey: one sees at a glance what is copper, what is blood and what is moonlight.
+- **Our own curve**, a straight line in stops with a soft bend at both ends and a true black at the bottom. We held it against AgX and ACES on the same five pictures: the packing hall, the cold store, outside at night, a gun close up and a drowned one close up. ACES makes the best poster and the worst game: beside a drowned one, a quarter of the picture is black. AgX is kinder, but its shadows close early, it takes the colour out of the sea and the cold store and turns lamplight green. Ours has a steeper middle than AgX and still leaves less of the picture black: 5 % beside a drowned one, where AgX has 8 and ACES 24.
+- **The grade: warm lamps against a cold night.** The blue of the sea, the moon and the cold store comes out. Wood, brick and mustard are held back, so that a room is not one brown. Blood and rust keep their red. The yellow green of the lamps turns to brass, and a trace of the sea lies in every shadow. What is strong already gains less.
+- **Black is for what nobody has to see.** A face, a hand or a body against a dark wall stays readable. If a corner is too dark to play in, it needs light, not another curve.
+- **The hurt eye and bullet time come first, the tone last.** Both take colour out of the light, and the tone then treats what is left like any other light. So bullet time stays pale.
+- **Red is for blood, danger and the one lamp of a room that says so.** So keep it out of large surfaces.
+
+## Coloured lamps
+
+One strong colour in every room, against a cold night. The surfaces stay muted, the colour comes from the lamps, and it falls on everything alike: a wall, a gun, a glove, a face.
+
+| Room | Its lamp |
+| --- | --- |
+| Packing floor | a red lamp over the dock shutter that turns once in four seconds while a tide runs, and is dim and still at slack water |
+| Cold store | one amber bulb at the freezer door, in all that blue |
+| Boiler house | the fire behind the two doors |
+| Slipway | the red and the green light of the harbour, that swing a little |
+
+- The list is [src/world/glows.ts](../src/world/glows.ts), 8 at most. Place, colour, strength, reach and beam of a lamp stand there and nowhere else.
+- They are live and not in the bake ([src/world/glow.ts](../src/world/glow.ts)). What stands between a lamp and a point keeps its light away, and that is worked out once from the building, and again when a door has opened. The drowned and the gun throw no shadow in this light. A lamp that the bake has too says so, and then lights only the air and what moves.
+- The damp air takes their colour ([src/fx/haze.ts](../src/fx/haze.ts)): one sees the beam, and still the room behind it.
+- They are light and nothing else. No rule reads them.
+- With fewer flashes on they stand still.
+
+## Where things meet
+
+Feet, crates, machines and fingers sit on what they touch: the last few centimetres before the contact are darker ([src/fx/contact.ts](../src/fx/contact.ts)). It is worked out from the depth of the picture, for everything at once, so no part has to do anything for it, and no part paints such a shadow itself.
+
+- It is short, 60 cm in the room and 4.5 cm on the gun. The large shadows come from the bake and the lamps.
+- Direct light hardly minds it. It takes from the light that comes from all around, or a lit floor would look dirty.
+- Gun and room do not see each other. The gun never throws a dark rim on the wall behind it.
+- Nothing in it changes from picture to picture, so it never crawls.
+
 ## The map
 
 The cannery, about 45 by 35 m, two floors in one place. Four zones and one way round, so that a player can lead them in a circle.

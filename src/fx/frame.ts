@@ -1,7 +1,11 @@
 // The camera: a linear half-float picture with several samples a pixel, a little bloom, a filmic curve, grain, a vignette,
 // and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
 import * as THREE from 'three'
+import type { Glows } from '../contract.ts'
+import { CONTACT, createContact } from './contact.ts'
 import { FOCUS } from './focus.ts'
+import { createHaze } from './haze.ts'
+import { toneCube, TONED } from './tone.ts'
 
 export const DROPS = 14, HITS = 3
 const LEVELS = 5
@@ -95,27 +99,21 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     gl_FragColor=vec4(mix(was,l,l>was?min(1.,k*2.):k),0.,0.,1.);
   }`)
   let odd = 0, fresh = true
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), post = new THREE.Scene(), lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
+  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material as THREE.MeshBasicMaterial; renderer.setRenderTarget(to); renderer.render(post, lens) }
+  const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer), haze = createHaze(contact.uniforms, contact.places, pass, draw)
 
   const end = pass({
-    seen: u<THREE.Texture | null>(null),
+    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air,
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
-  }, SANE + `
+  }, SANE + TONED + CONTACT + `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
-  // AgX by Troy Sobotka, the curve as fitted by Benjamin Wrensch. Its result is already encoded for the screen: three.js
-  // raises it to 2.2 to get back to linear light and encodes that again, and here both steps are left out.
-  vec3 agx(vec3 v){
-    v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
-    v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.,1.);
-    vec3 a=v*v,b=a*a;v=15.5*b*a-40.14*b*v+31.96*b-6.868*a*v+.4298*a+.1191*v-.00232;
-    float l=dot(v,vec3(.2126,.7152,.0722));v=pow(max(v,0.),vec3(1.1,1.09,1.07));v=l+1.12*(v-l);
-    v=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v;
-    return clamp(v,0.,1.);
-  }
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
-    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),dim=1.,blur=0.;
+    vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),dim=1.,blur=0.,sharp=1.;
     float side=spot.w>0.?spot.w*smoothstep(0.,${FOCUS.soft.toFixed(2)},min(length(p-spot.xy)-spot.z,length(p)-${FOCUS.centre.toFixed(2)})):0.;
     for(int i=0;i<${DROPS};i++){
       if(i>=dropCount)break;
@@ -139,13 +137,13 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     if(jolt>.002){
       vec2 off=(q-.5)*jolt*.014;vec3 all=vec3(0.);c=vec3(0.);
       for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=sane(texture2D(map,q+off*(f*2.-1.)).rgb,999.)*w;all+=w;}
-      c/=all;
+      c/=all;sharp=1.-clamp(jolt*1.2*r,0.,1.);
     }
     // What a shutter that stays open does to the picture of a camera in flight, and what a lens does to all that is not in the middle.
     // The glitter of the sea must run together there: a camera that moves would make each spark of it a flash.
     // Each point starts somewhere else, so that the few steps never show, and a bright one counts for less, or it would be left as grains.
     else if(rush+focus+spot.w>.002){
-      float n=noise(gl_FragCoord.xy),wide=max(focus*.014*smoothstep(.09,.5,r)+side*.007,blur),all=0.;c=vec3(0.);
+      float n=noise(gl_FragCoord.xy),wide=max(focus*.014*smoothstep(.09,.5,r)+side*.007,blur),all=0.;c=vec3(0.);sharp=1.-clamp(wide*150.+rush*10.*r,0.,1.);
       for(int i=0;i<16;i++){
         float f=(float(i)+n)/16.,a=float(i)*2.4+n*6.283;
         vec3 s=sane(texture2D(map,q-(q-.5)*rush*f+vec2(cos(a)/aspect,sin(a))*wide*sqrt(f)).rgb,24.);float w=1./(1.+4.*max(s.r,max(s.g,s.b)));
@@ -155,13 +153,17 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     }
     else if(blur>.0005){
       c=vec3(0.);for(int i=0;i<20;i++){float f=float(i)+.5,a=f*2.4;c+=sane(texture2D(map,q+vec2(cos(a)/aspect,sin(a))*blur*sqrt(f/20.)).rgb,6.);}
-      c/=20.;
+      c/=20.;sharp=1.-clamp(blur*150.,0.,1.);
     }
     else c=sane(texture2D(map,q).rgb,999.);
+    vec3 air;float shut=1.-touch(q,air);
     c=c*dim+texture2D(bloom,q).rgb*.05;
     // Part of the way only: a dark room stays a dark room.
     float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
-    c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
+    float gain=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
+    // Where things meet it is darker. Light that comes straight from a lamp or a flash minds that less, and the haze before it not at all.
+    c*=gain;float lit=dot(c,vec3(.27,.6,.13));
+    c=c*(1.-shut*sharp*mix(1.,.4,smoothstep(.05,.5,lit)))+air*gain;
 
     // Losing blood: colour goes first, then the sides.
     float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
@@ -178,15 +180,12 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       c=mix(c,vec3(g*.5+.018,g*.03,g*.02),clamp(m*1.2,0.,.94));
     }
     c=mix(c,wash.rgb*(g+.25),wash.a);
-    c=agx(c);
+    c=toned(c);
     float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));
     c+=n*(.012+.03*(1.-light)*smoothstep(0.,.12,light))+n*.004;
     gl_FragColor=vec4(c*(1.-fade),1.);
   }`)
 
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), end as THREE.Material), post = new THREE.Scene(), lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
-  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(post, lens) }
   const size = new THREE.Vector2()
   let used = LEVELS
 
@@ -203,15 +202,18 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4
+      contact.resize(w, h); contact.quality(quality); haze.resize(w, h); haze.quality(quality)
       downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       end.uniforms.pixel!.value.set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
     },
     /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
-    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number) {
+    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows) {
       renderer.setRenderTarget(scene); renderer.render(world, camera)
       const auto = renderer.shadowMap.autoUpdate
       renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
+      const density = world.fog instanceof THREE.FogExp2 ? world.fog.density : 0
+      contact.render(camera as THREE.PerspectiveCamera, density); haze.render(camera, glows, density)
       let from = scene
       for (let i = 0; i < used; i++) {
         down.uniforms.map!.value = from.texture; down.uniforms.pixel!.value.set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1

@@ -6,7 +6,8 @@ import * as blocks from './blocks.ts'
 
 export interface Models { gun(id: WeaponId): THREE.Object3D; knife(): THREE.Object3D; spear(): THREE.Object3D }
 
-export async function loadModels(ctx: Ctx, ids: WeaponId[]): Promise<Models> {
+/** @param bare the guns that need no hands of hands.glb, because the arms of reach.ts hold them */
+export async function loadModels(ctx: Ctx, ids: WeaponId[], bare: (id: string) => boolean = () => false): Promise<Models> {
   const files = new Map<string, THREE.Object3D>(), sent = new Set<THREE.Texture>(), missing: string[] = []
   await Promise.all([...ids, 'knife', 'hands'].map(async id => {
     try { files.set(id, (await ctx.assets.gltf(`weapons/${id}.glb`)).scene) } catch { missing.push(id) }
@@ -24,8 +25,9 @@ export async function loadModels(ctx: Ctx, ids: WeaponId[]): Promise<Models> {
 
   function whole(id: string, ...grips: string[]): THREE.Object3D | null {
     const g = node(files.get(id), 'gun')
-    if (!g || !hands) return null
-    g.name = id
+    if (!g) return null
+    g.name = id; if (bare(id)) return g
+    if (!hands) return null
     for (const grip of grips) { const h = node(hands, `${id}_${grip}`); if (!h) return null; h.name = grip; g.add(h) }
     // The left hand with a round between the fingers, for the guns that are loaded one by one.
     const pinch = node(hands, `${id}_pinch`); if (pinch) { pinch.name = 'pinch'; pinch.visible = false; g.add(pinch) }

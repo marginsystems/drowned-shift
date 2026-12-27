@@ -27,7 +27,7 @@ function read(id: string) {
 }
 const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
 /** These come from the workshop: maps of 2048 and a budget of their own. */
-const REAL = ['pump']
+const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'pump']
 
 describe('the modelled guns', () => {
   const hands = read('hands')
@@ -39,7 +39,7 @@ describe('the modelled guns', () => {
     const wide = REAL.includes(id) ? 2048 : 1024; expect(g.sizes).toEqual([[wide, wide], [wide, wide], [wide, wide]])
     if (wide === 2048) { expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(2) }
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
-    if (wide === 1024) expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(25000)
+    expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`), 'the gun and both hands').toBeLessThan(wide === 2048 ? 60000 : 25000)
   })
   it('the hands leave the sights free, and light falls on them the right way round', () => {
     const file = readFileSync(path('hands')), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)

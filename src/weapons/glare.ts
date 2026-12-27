@@ -9,7 +9,7 @@ function picture() {
   for (let i = 0; i < SIDE * SIDE; i++) {
     const x = ((i % SIDE) + 0.5) / SIDE * 2 - 1, y = (Math.floor(i / SIDE) + 0.5) / SIDE * 2 - 1, r = Math.hypot(x, y), turn = Math.atan2(y, x)
     const rays = 0.5 + 0.28 * Math.cos(turn * 5 + 0.7) + 0.22 * Math.cos(turn * 3 - 1.1), edge = Math.max(0, 1 - r)
-    const v = 255 * Math.min(1, Math.exp(-r * r * 26) + edge ** 3 * 0.42 + edge ** 2 * rays * 0.24 * Math.min(1, r * 5))
+    const v = 255 * Math.min(1, Math.exp(-r * r * 60) + edge ** 3 * 0.3 + edge ** 2 * Math.max(0, rays) ** 2 * 0.6 * Math.min(1, r * 6))
     px[i * 4] = v; px[i * 4 + 1] = v * (0.62 + 0.3 * edge); px[i * 4 + 2] = v * (0.26 + 0.5 * edge * edge); px[i * 4 + 3] = 255
   }
   const t = new THREE.DataTexture(px, SIDE, SIDE); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true

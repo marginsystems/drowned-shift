@@ -50,6 +50,7 @@ export function createWorld(ctx: Ctx): World {
     path: (a, b) => ways().path(a, b),
     setDoor(id, open) { if (collider.isOpen(id) !== open) { collider.setDoor(id, open); nav?.changed(); look?.setDoor(id, open) } },
     light(root) { lightAll(root, shared); if (!look) waiting.push(root) },
+    get glows() { return look?.glows },
     setTide(to) { level = Math.min(1, Math.max(0, to)) },
   }
 }

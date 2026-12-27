@@ -157,6 +157,10 @@ async function screens() {
     s.hold(false); off?.(); return { late: renderer.info.programs.filter(p => !window.built.has(p.id)).map(p => p.name || p.type), silent: guns.filter(g => !shot.has(g)) }
   })
   assert.deepEqual(silent, [], 'guns that did not shoot'); assert.deepEqual(late, [], 'shaders that are built during play'); await ok('builds no shader at the first shot of a gun')
+  // Every browser has room for 16 textures in a shader, and some for no more.
+  const full = await page.evaluate(() => { const r = __shift.ctx.renderer, gl = r.getContext(), samplers = new Set([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.SAMPLER_2D_ARRAY_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D])
+    return r.info.programs.map(p => { let n = 0; for (let i = gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i--;) { const u = gl.getActiveUniform(p.program, i); if (samplers.has(u.type)) n += u.size } return [n, p.name] }).sort((a, b) => b[0] - a[0]).slice(0, 3) })
+  assert.ok(full[0][0] > 4 && full[0][0] <= 16, `textures in one shader: ${JSON.stringify(full)}`); await ok(`no shader reads more than 16 textures, the fullest ${full[0][0]}`)
 
   // The first click catches the mouse, the next one is a shot, and losing the mouse is a pause.
   await page.mouse.click(width / 2, height / 2); await page.waitForFunction(() => __shift.input.locked, null, { timeout: 10000 })

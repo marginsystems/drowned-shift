@@ -65,9 +65,11 @@ export function createSmoke() {
       let any = heat > COLD
       for (let k = 0; k < POINTS; k++) {
         const r = nth(k), next = nth(Math.min(k + 1, POINTS - 1)), last = nth(Math.max(k - 1, 0)), u = clamp(r.age / HANG, 0, 1), v = k * 2
+        // What is gone, or was never let go, waits at the end of the curl, which fades out there. Else a thread would run from it across the room.
+        const end = k > 0 && next.age >= HANG; if (k > 0 && r.age >= HANG) r.p.copy(last.p)
         // Whoever turns fast tears the curl off instead of dragging it across the picture.
         const torn = k > 0 && last.p.distanceToSquared(r.p) > 0.09 || k < POINTS - 1 && next.age < HANG && next.p.distanceToSquared(r.p) > 0.09
-        const alpha = torn || r.age >= HANG ? 0 : r.thick * (1 - u) ** 1.5 * Math.min(1, u * 9 + 0.25), wide = 0.004 + 0.05 * u ** 0.8
+        const alpha = torn || end || r.age >= HANG ? 0 : r.thick * (1 - u) ** 1.5 * Math.min(1, u * 9 + 0.25), wide = 0.004 + 0.05 * u ** 0.8
         way.subVectors(next.age < HANG ? next.p : r.p, k > 0 ? last.p : r.p); if (way.lengthSq() < 1e-9) way.set(0, 1, 0)
         side.crossVectors(way, see.subVectors(r.p, eye)); if (side.lengthSq() < 1e-12) side.set(1, 0, 0); side.normalize().multiplyScalar(wide)
         place[v * 3] = r.p.x - side.x; place[v * 3 + 1] = r.p.y - side.y; place[v * 3 + 2] = r.p.z - side.z; place[v * 3 + 3] = r.p.x + side.x; place[v * 3 + 4] = r.p.y + side.y; place[v * 3 + 5] = r.p.z + side.z
