@@ -14,7 +14,7 @@ import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
 import { createMoments } from './moments.ts'
-import { createPace, ratio, whole } from './pace.ts'
+import { createPace, POINTS, ratio, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 import { createSoil } from './soil.ts'
@@ -26,6 +26,8 @@ export interface CoreFx extends Fx {
   readonly target: THREE.WebGLRenderTarget
   /** Points of the canvas for one of a page of this size. Asked before every picture: it changes when a frame takes too long. */
   ratio(width: number, height: number, dense: number): number
+  /** The quality that would be better for this computer, on auto. main.ts changes it, when nobody plays. */
+  readonly wish: Ctx['quality'] | null
   /** The opening shot begins with the next picture. Says how many seconds it takes, or 0 when there is none. */
   open(): number
   /** Before the parts have their frame: whether the camera is away in this picture. pressed: since the last one. */
@@ -424,7 +426,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       air.uniforms.light.value.copy(haze); air.uniforms.amount.value = sea ? 0.5 : 0.75
       air.uniforms.wind.value.set(sea ? 0.35 : 0.04, sea ? -0.12 : -0.015, sea ? 0.2 : 0.02)
       // The menu shows the same rooms, so the picture can find its size there. It gets no sharper there: nobody fights in it.
-      if ((playing || menu) && dt > 0) measure(dt * 1000, playing)
+      if ((playing || menu) && dt > 0 && ctx.settings.quality === 'auto') pace.frame(dt * 1000, playing)
     },
     // The picture stands still in the pause, and so does the eye.
     render(dt) {
@@ -437,8 +439,9 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       pace.fit(width, height, dense); if (now && !auto) pace.set(ctx.quality === 'low') // back from a quality chosen by hand, which may be the same
       auto = now; return now ? pace.ratio : ratio(ctx.quality === 'low', dense)
     },
+    get wish() { return ctx.settings.quality === 'auto' ? pace.wish : null },
     resize() {
-      frame.resize(ctx.quality)
+      frame.resize(ctx.quality, (points ?? 0) > POINTS.usual ? 4 : 2)
       air.uniforms.tall.value = frame.target.height
     },
   }
@@ -455,11 +458,6 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       look.drops[n++]!.set(d.x, d.y, d.r, 1.15 + d.run * 1.6)
     }
     look.dropCount = n
-  }
-  function measure(ms: number, rise: boolean) {
-    if (ctx.settings.quality !== 'auto' || !pace.frame(ms, rise)) return
-    const q = pace.low ? 'low' : 'high'
-    if (q !== ctx.quality) { ctx.quality = q; ctx.bus.emit('quality', { quality: q }) }
   }
   ctx.bus.on('quality', e => { if ((e.quality === 'low') !== pace.low) pace.set(e.quality === 'low') })
   return fx
