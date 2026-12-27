@@ -72,6 +72,9 @@ describe('pace', () => {
     const p = createPace(false); p.fit(1470, 800, 2); play(p, 2000, () => Math.max(33, 48 * p.scale / 0.52)); const at = p.ratio
     expect([p.low, p.wish]).toEqual([false, 'low']); play(p, 400, () => 33); expect(p.ratio).toBe(at)
   })
+  it('wants low also when it gets slow later, and the size makes no difference', () => {
+    const p = createPace(false); play(p, 900, () => 30); expect([p.scale, p.wish]).toEqual([1, null]); play(p, 400, () => 45); expect(p.wish).toBe('low')
+  })
   it('stays on high without a wish as long as the smallest picture runs well enough', () => {
     const p = createPace(false); play(p, 3000, () => 18 + 11 * p.scale ** 2); expect(p.wish).toBeNull()
   })

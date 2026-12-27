@@ -70,7 +70,7 @@ export function createPace(low: boolean, points = POINTS.usual): Pace {
       }
       if (now > SLOW) {
         calm = 0; rich = false
-        if (stuck) return false
+        if (stuck) { if (poor < 2) poor = !low && now > HELD ? poor + 1 : 0; return false } // it may still get worse
         const end = at === steps.length - 1
         if (!before) { before = now; from = at; helped = false }
         else if (now < before * HELPED) { before = now; from = at; helped = true } // it helps: go on from here
