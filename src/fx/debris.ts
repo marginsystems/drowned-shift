@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
 
-export type Bit = 'brass' | 'shell' | 'plank' | 'gib' | 'bone'
+export type Bit = 'brass' | 'shell' | 'plank' | 'gib' | 'bone' | 'stone'
 const GRAVITY = 9.8, REST = 0.35 // m/s²; m/s below which it stays where it lies
 
 interface Kind { mesh: THREE.InstancedMesh; next: number; from: number; room: number; bounce: number; radius: number }
@@ -80,6 +80,8 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
   make('plank', new THREE.BoxGeometry(0.035, 0.014, 0.16), new THREE.MeshStandardMaterial({ color: 0x6d5a43, metalness: 0, roughness: 0.95 }), o, 0.012, 0.25); o += room.plank
   make('gib', lump(1.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x3a120f, metalness: 0, roughness: 0.5 }), o, 0.6, 0.12); o += room.gib
   make('bone', new THREE.CapsuleGeometry(0.28, 1.6, 2, 6), new THREE.MeshStandardMaterial({ color: 0x9a8f78, metalness: 0, roughness: 0.6 }), o, 0.3, 0.2)
+  o += room.bone
+  make('stone', lump(4.1, 0.6), new THREE.MeshStandardMaterial({ color: 0x9b8f7d, metalness: 0, roughness: 0.95 }), o, 0.6, 0.22)
   const names = Object.keys(kinds) as Bit[]
   const p = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), m = new THREE.Matrix4()
   let awake = 0

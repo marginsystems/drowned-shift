@@ -28,7 +28,7 @@ void main() {
 	if (vKind < 0.5) { vFall = position.y * leak.z; p = to + vec3(0.02 * sin(wTime * 1.3 + vOwn) * position.y, leak.z - vFall, 0.0) + side * position.x * max(mix(0.009, 0.022, position.y), d * 0.0008); a *= 0.32 * smoothstep(0.35, 1.2, d); }
 	else if (vKind < 1.5) { p = to + vec3(position.x, 0.0, position.y) * 0.62 + vec3(0.0, 0.013, 0.0); a *= 0.22 * (1.0 - smoothstep(7.0, 14.0, d)); }
 	else { p = to + side * position.x * 0.2 + vec3(0.0, 0.11 + 0.11 * position.y, 0.0); a *= 0.5 * (1.0 - smoothstep(8.0, 15.0, d)) * smoothstep(0.35, 1.2, d); }
-	Baked k = wProbe(vec3(p.x, max(0.6, p.y), p.z)); float far = distance(cameraPosition, p) * wFog; vTone = vec4((k.a + k.b) * 1.7 + 0.004, a * exp(-far * far));
+	Baked k = wProbe(vec3(p.x, max(0.6, p.y), p.z)); float far = distance(cameraPosition, p) * wFog; vTone = vec4(wAll(k) * 1.7 + 0.004, a * exp(-far * far));
 	gl_Position = open > 0.001 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
     fragmentShader: /* glsl */`
@@ -40,7 +40,7 @@ void main() {
 		float left = wTime - sqrt(vFall / 4.9), body = grain(vec2(left * 34.0, vOwn)) * 0.6 + grain(vec2(left * 83.0, vOwn + 7.0)) * 0.4, torn = smoothstep(0.1, 1.8, vFall);
 		float wide = mix(0.55, 0.35 + 0.9 * body, torn), x = vOn.x / wide; a = max(0.0, 1.0 - x * x) * mix(0.7, 0.12 + smoothstep(0.42, 0.68, body), torn);
 	} else if (vKind < 1.5) { // rings that run out, one after the other
-		float r = length(vOn); a = 0.0; for (float i = 0.0; i < 3.0; i++) { float t = fract(wTime * 1.1 + i / 3.0 + vOwn); a += smoothstep(0.05, 0.0, abs(r - t * 0.95)) * (1.0 - t) * (1.0 - t); } a += 0.5 * smoothstep(0.16, 0.0, r);
+		float r = length(vOn); a = 0.0; for (float i = 0.0; i < 3.0; i++) { float t = fract(wTime * 1.1 + i / 3.0 + vOwn); a += (1.0 - smoothstep(0.0, 0.05, abs(r - t * 0.95))) * (1.0 - t) * (1.0 - t); } a += 0.5 * (1.0 - smoothstep(0.0, 0.16, r));
 	} else { // what jumps up where it lands
 		float t = wTime * 2.3 + vOwn; vec2 q = vec2(vOn.x * 3.0, vOn.y * 2.0 + 4.0 * (fract(t) - fract(t) * fract(t) * 0.9)); a = smoothstep(0.66, 0.8, grain(q * 7.0 + floor(t) * vec2(13.0, 5.0))) * (1.0 - smoothstep(0.3, 1.0, length(vec2(vOn.x, vOn.y * 0.5 + 0.5))));
 	}

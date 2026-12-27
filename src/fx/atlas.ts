@@ -43,8 +43,8 @@ const white = (a: number, k = 1): Dot => [k, k, k, a]
 
 export function particleSheet() {
   const puff = (s: number, thin: number) => (x: number, y: number): Dot => {
-    const r = Math.hypot(x, y), n = cloud(x * 2.1 + 9, y * 2.1 + 9, s), a = ease(1, 0.15, r + (n - 0.5) * 0.9) * ease(thin, 0.85, n + 0.6 * (1 - r))
-    return white(a * 0.9, 0.72 + 0.28 * clamp(y * 0.6 + n)) // a little lighter on top
+    const r = Math.hypot(x, y), n = cloud(x * 2.1 + 9, y * 2.1 + 9, s), a = ease(1, 0.15, r + (n - 0.5) * 0.9) * ease(thin, 0.85, n + 0.6 * (1 - r)) * ease(0.98, 0.5, r) // round at its rim, or a thick one is a square
+    return white(a * 0.9, 0.56 + 0.44 * clamp(y * 0.6 + n * 1.5 - 0.25)) // lighter on top and where it is thick
   }
   const chip = (s: number, sides: number) => (x: number, y: number): Dot => white(ease(0.03, -0.03, shard(x, y, s, sides)), 0.55 + 0.45 * noise(x * 4 + 5, y * 4 + 5, s))
   /** Burning gas that tears itself out of a barrel: a hot middle and ragged tongues, none as long as the next. */
@@ -77,7 +77,7 @@ export function particleSheet() {
     // Mist is not smoke: a thin veil, and in it drops too small to be flown one by one.
     (x, y) => {
       const r = Math.hypot(x, y), n = cloud(x * 2.4 + 9, y * 2.4 + 9, 51), veil = ease(1, 0.1, r + (n - 0.5) * 1.1) * ease(0.3, 0.8, n) * 0.4; let dots = 0
-      for (const k of [7, 13]) { const i = Math.floor(x * k), j = Math.floor(y * k), u = x * k - i - 0.25 - 0.5 * hash(i, j, 7 + k), v = y * k - j - 0.25 - 0.5 * hash(i, j, 8 + k); dots = Math.max(dots, ease(0.3 * hash(i, j, 9 + k), 0.02, Math.hypot(u, v)) * (hash(i, j, 10 + k) > 0.45 + 0.5 * r ? 1 : 0)) }
+      for (const k of [7, 13]) { const i = Math.floor(x * k), j = Math.floor(y * k), u = x * k - i - 0.25 - 0.5 * hash(i, j, 7 + k), v = y * k - j - 0.25 - 0.5 * hash(i, j, 8 + k); dots = Math.max(dots, ease(0.04 + 0.26 * hash(i, j, 9 + k), 0.02, Math.hypot(u, v)) * (hash(i, j, 10 + k) > 0.45 + 0.5 * r ? 1 : 0)) }
       return white(clamp(veil + dots * 0.9 * ease(1, 0.75, r)))
     },
     chip(17, 3),
@@ -113,10 +113,10 @@ export function markSheet() {
     return times(1 - 0.5 * v * ease(0.35, 0.7, n), v * 0.96)
   }
   return sheet([
-    hole(3, 0.12, 0.3, 1.5), hole(14, 0.15, 0.36, 1.35),
+    hole(3, 0.12, 0.36, 1.85), hole(14, 0.15, 0.4, 1.7),
     (x, y) => { const r = Math.hypot(x, y), n = noise(x * 9 + 9, y * 9 + 9, 4); return r < 0.16 ? times(0.12) : r < 0.3 ? times(2 * (0.75 + 0.25 * n), 0.9) : times(0.6, ease(0.62, 0.3, r + n * 0.15) * 0.5) },
     (x, y) => { const n = noise(x * 16 + 20, y * 2 + 5, 6), r = Math.hypot(x * (1.5 - 0.3 * n), y * 0.8); return r < 0.13 ? times(0.05) : times(0.4 + 1.2 * n, ease(0.36 + n * 0.2, 0.2, r)) },
-    crack(5, 9, 1.75, 0.8), crack(9, 11, 1.6), hole(27, 0.13, 0.4, 1.25),
+    crack(5, 9, 1.75, 0.8), crack(9, 11, 1.6), hole(27, 0.13, 0.46, 1.8),
     (x, y) => { const r = Math.hypot(x, y), n = cloud(x * 2.5 + 5, y * 2.5 + 5, 33); return times(0.12 + 0.4 * n, ease(0.98, 0.15, r + (n - 0.5) * 0.6) * 0.95) },
     splat(2, 0.3, 34), splat(7, 0.22, 46), splat(12, 0.4, 28), splat(19, 0.12, 60),
     (x, y) => { let v = 0; for (let i = 0; i < 6; i++) { const at = -0.7 + i * 0.28 + 0.1 * hash(i, 1, 8), low = 0.9 - 1.7 * hash(i, 2, 8), w = 0.03 + 0.03 * hash(i, 3, 8); v = Math.max(v, ease(w, w * 0.4, Math.abs(x - at - 0.03 * noise(y * 3 + 4, i, 8))) * ease(low - 0.06, low, y) * ease(0.95, 0.7, y), ease(w * 1.5, w, Math.hypot(x - at, y - low))) } return times(0.9, v * 0.9) },
