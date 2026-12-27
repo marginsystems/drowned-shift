@@ -16,6 +16,9 @@ export function damageAt(gun: Gun, part: HitPart, distance: number, body: number
   return gun.stats.damage * (part === 'head' ? gun.stats.head : part === 'torso' ? 1 : 0.8) * falloff(gun, distance) * gun.feel.through ** body
 }
 
+/** How hard a shell throws a body: all of its push once this share of the pellets is in there, and this much of it for next to none. From far away it makes one stagger, from close by it takes one off its feet. */
+const FULL = 0.6, GRAZE = 0.4
+
 /** Vectors for events, handed out in a ring. A listener that wants to keep one copies it. */
 export function createRing(n: number) {
   const all = Array.from({ length: n }, () => new THREE.Vector3())
@@ -72,7 +75,7 @@ export function createShot(ctx: Ctx) {
     }
     for (let i = 0; i < used; i++) {
       const t = tally[i]; also.length = 0; for (let k = 0; k < t.n; k++) if (t.also[k].distanceToSquared(t.hit.point) > 1e-6) also.push(t.also[k])
-      ctx.zombies.damage(t.hit, t.sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push, by: 'gun', also })
+      ctx.zombies.damage(t.hit, t.sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push * (n === 1 ? 1 : Math.min(1, GRAZE + (1 - GRAZE) * t.n / (n * FULL))), by: 'gun', also })
     }
     return used
   }

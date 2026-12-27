@@ -73,7 +73,11 @@ export function createWeapons(ctx: Ctx): Arms {
       const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
       rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
     },
-    cycle() { ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined }) },
+    cycle() {
+      ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined })
+      // The arm that works a pump or a lever pulls at the head as well, to the side the shot did not throw it.
+      if (gun().feel.cycle && !ctx.settings.fewerFlashes) body().punch(0.005, -0.007 * (tilted || 1) * lerp(1, 0.4, me.aiming))
+    },
     // The dice are thrown once for a magazine, and not at all for a gun that cannot jam: every number that is drawn here is one that rules and the drowned do not get.
     lot() { const { jam } = gun().feel; return jam && fired > TRUST ? Math.floor(ctx.random() * jam.odds) : Infinity },
     jam(what) {

@@ -12,9 +12,10 @@ interface Gun {
   body: { bands: [number, number][]; fade: number; push: number; close: [number, number] }
   /**
    * What pushes you: a low note that falls from one pitch to another, holds, and fades (s). grit bends it, which gives it the
-   * overtones that carry it on speakers too small for the note itself.
+   * overtones that carry it on speakers too small for the note itself. drop: seconds of the fall, if it is to be over quickly: a fall that is over
+   * while the crack still rings is a punch, a long one is a rumble that comes after it.
    */
-  thump: { from: number; to: number; fade: number; grit: number }
+  thump: { from: number; to: number; fade: number; grit: number; drop?: number }
   /** What the working parts are made of: Hz, level, seconds. No two guns share it. */
   steel: Mode[]
   /** The action, in seconds after the shot: late enough that the shot no longer covers it. */
@@ -24,7 +25,7 @@ export const GUNS: Record<string, Gun> = {
   // A small, quick, dry snap with a slide.
   sidearm: { crack: { ms: .55, bite: 2300, fade: .04, push: 3.2 }, body: { bands: [[430, 1], [760, .6], [1700, .4]], fade: .1, push: 2.4, close: [4800, 600] }, thump: { from: 190, to: 86, fade: .1, grit: 1.4 }, steel: [[2350, 1, .035], [3920, .8, .03], [6240, .45, .02]], action: [[.036, 'knock', .7], [.082, 'knock', 1]] },
   // A wide, slow roar that opens with a slap and rolls out low. The pump is part of it.
-  pump: { crack: { ms: 2.2, bite: 1500, fade: .1, push: 5.6 }, body: { bands: [[98, 1.2], [190, 1.3], [430, .8], [950, .4]], fade: .44, push: 4.4, close: [5200, 190] }, thump: { from: 132, to: 38, fade: .5, grit: 3.2 }, steel: [], action: [] },
+  pump: { crack: { ms: 2.2, bite: 1500, fade: .1, push: 5.6 }, body: { bands: [[98, 1.2], [190, 1.3], [430, .8], [950, .4]], fade: .44, push: 4.4, close: [4300, 190] }, thump: { from: 184, to: 41, fade: .5, grit: 3.2, drop: .085 }, steel: [], action: [] },
   // A hard, high whip crack over a tight body, and the spring in the stock that sings after it.
   carbine: { crack: { ms: .38, bite: 4600, fade: .06, push: 5 }, body: { bands: [[230, 1], [520, .7], [2700, .5]], fade: .15, push: 3.2, close: [8200, 480] }, thump: { from: 150, to: 62, fade: .17, grit: 2 }, steel: [[1640, .8, .05], [2870, 1, .045], [4720, .5, .03]], action: [[.04, 'knock', .8], [.05, 'spring', .75], [.1, 'knock', .9]] },
   // Light and papery: a tin box that chatters. What chest it has lies above 150 Hz, because running feet are heard under it, at 60 to 130 Hz.
@@ -115,7 +116,7 @@ export function body(d: Dsp, id: string, i = 0): Wave {
 
 /** What you feel rather than hear: the gun pushing you, one note that falls and stays a moment. It is its own layer, so that it can vary by itself. */
 export function thump(d: Dsp, id: string, i: number): Wave {
-  const t = GUNS[id].thump, up = 1 + deal(i, 4) * .1, sec = t.fade * 2.1, x = d.sine(sec, glide(d.about(t.from * up, .04), d.about(t.to * up, .04), t.fade * d.rand(.3, .55)), .5); d.env(x, .0018, t.fade * 1.7, t.fade * .22)
+  const t = GUNS[id].thump, up = 1 + deal(i, 4) * .1, sec = t.fade * 2.1, x = d.sine(sec, glide(d.about(t.from * up, .04), d.about(t.to * up, .04), t.drop ? d.about(t.drop, .15) : t.fade * d.rand(.3, .55)), .5); d.env(x, .0018, t.fade * 1.7, t.fade * .22)
   // Bent more one way than the other, it has its octave as well as its fifth above that.
   d.drive(x, 1.1 + t.grit, .45); d.low(x, 520)
   // It begins 3 ms into the shot, a moment after the crack.
