@@ -14,9 +14,12 @@ const u = <T>(value: T) => ({ value })
 
 /** What a shader needs to read the depth of the picture. sees(p).x: metres from the eye, .y: 1 for the gun. turned: 1 when the renderer counts depth from far to near;
  *  counted back, the gun lies in the first part again. */
-const DEPTH = `
+export const DEPTH = `
   uniform highp sampler2D depth;uniform float turned;uniform vec4 glass;
   vec2 sees(ivec2 p){float d=abs(turned-texelFetch(depth,p,0).r),gun=step(d,${GUN_DEPTH.toFixed(3)});return vec2(1./(glass.z+glass.w*(gun>.5?d/${GUN_DEPTH.toFixed(3)}:d)),gun);}`
+
+/** GLSL: which of sixteen neighbours this is, the same in each picture, for `cell`. The blurs take exactly these sixteen together. */
+export const SIXTEEN = 'turn=(float((((cell.x+cell.y)&3)<<2)+(cell.x&3))+.5)*.0625'
 
 export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines?: Record<string, unknown>) => THREE.ShaderMaterial, draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void, reversed = false) {
   const small = { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false } as const
@@ -71,6 +74,8 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
     gl_FragColor=vec4(pow(clamp(sum/all,0.,1.),1.8),me.g,0.,1.);
   }`)
   return {
+    /** How open each point of the small picture is, and how far away: less than 0 for the gun. */
+    places: raw.texture,
     /** For the shader that takes it. */
     uniforms: { depth: shared.depth, turned: shared.turned, glass: shared.glass, contact: u(calm.texture) },
     resize(w: number, h: number) {
@@ -86,16 +91,17 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
     },
   }
 }
-/** float touch(vec2 uv): how open the place is, 0..1. Takes the four nearest points of the small picture, those on the same surface first. */
+/** float touch(vec2 uv, out vec3 air): how open the place is, 0..1, and the haze before it. Takes the four nearest points of the small picture, those on the same surface first. */
 export const CONTACT = DEPTH + `
-  uniform sampler2D contact;
+  uniform sampler2D contact,haze; // haze: as large as contact, or one black point while no lamp is near
   // The small point c was taken at pixel 2c, and the blur takes the points c-2 to c+1 together, so what it leaves in c belongs to pixel 2c-1.
   // Pixel p is therefore at (p+1)/2 in the small picture, and not at p/2.
-  float touch(vec2 at){
-    ivec2 p=ivec2(clamp(at,0.,.99999)*vec2(textureSize(depth,0))),end=textureSize(contact,0)-1;vec2 me=sees(p),h=vec2(p)*.5+.5,b=floor(h),f=h-b;float z=me.x*(me.y>.5?-1.:1.),sum=0.,all=0.;
+  float touch(vec2 at,out vec3 air){
+    ivec2 p=ivec2(clamp(at,0.,.99999)*vec2(textureSize(depth,0))),end=textureSize(contact,0)-1;vec2 me=sees(p),h=vec2(p)*.5+.5,b=floor(h),f=h-b;float z=me.x*(me.y>.5?-1.:1.),sum=0.,all=0.;vec3 any=vec3(0.);air=vec3(0.);
     for(int i=0;i<4;i++){
-      ivec2 o=ivec2(i&1,i>>1);vec2 t=texelFetch(contact,clamp(ivec2(b)+o,ivec2(0),end),0).rg,s=mix(1.-f,f,vec2(o));
-      float w=(s.x*s.y+.01)*(1.-smoothstep(.03,.08,abs(t.g-z)/abs(z)));sum+=t.r*w;all+=w;
+      ivec2 o=ivec2(i&1,i>>1),n=clamp(ivec2(b)+o,ivec2(0),end);vec3 damp=texelFetch(haze,min(n,textureSize(haze,0)-1),0).rgb;vec2 t=texelFetch(contact,n,0).rg,s=mix(1.-f,f,vec2(o));
+      float w=(s.x*s.y+.01)*(1.-smoothstep(.03,.08,abs(t.g-z)/abs(z)));sum+=t.r*w;all+=w;air+=damp*w;any+=damp;
     }
+    air=(air+any*.001)/(all+.004);
     return (sum+.004)/(all+.004); // a thin thing of which the small picture has no point stays as it is
   }`

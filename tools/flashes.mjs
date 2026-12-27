@@ -3,6 +3,8 @@
 // luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
 //   node tools/flashes.mjs [--only storm,power,stutter,blast,last,opening,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
+// Two things must be within the limit: normal play with --light, and the setting for fewer flashes, --fewer, with everything counted. Normal play has the
+// full recoil, and the edges that jump with it are over the limit on purpose, so without either of the two a gun may fail here.
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
 // with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
@@ -17,9 +19,9 @@ import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', 'tide', 'smg-tide', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
 /** Where the player stands: where every game starts, at a pale table under a lamp, close beside pale tiles in the dark, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, there with metal right in front of the eye, where the gun is held back and every hit glows, at a railing of the slipway (the fourth number is the height of the floor), where it is held back with the light of the window on it, and in front of the ways to the sea, where the storm is brightest. */
-const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], wall: [0.82, -10.5, -0.59], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], metal: [15.2, 10.2, 1.18], rail: [13.2, -9.8, -2.36, -0.81], stair: [9.52, 2.85, -2.45], chain: [12, -10.6, 0.5, -1], post: [12.74, 4.68, 2.66], crane: [14.6, 1.2, 3.14], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
+const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], wall: [0.82, -10.5, -0.59], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], metal: [15.2, 10.2, 1.18], rail: [13.2, -9.8, -2.36, -0.81], stair: [9.52, 2.85, -2.45], chain: [12, -10.6, 0.5, -1], post: [12.74, 4.68, 2.66], crane: [14.6, 1.2, 3.14], shutter: [-3.2, -2.4, -1.75], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
 
 /** Runs in the page. Counts the changes of every point and keeps the worst second. */
@@ -75,7 +77,7 @@ async function look(page, place, at) {
     const hide = () => { if (light) c.scene.getObjectByName('gun in hand').traverse(o => o.layers.set(9)) }
     if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} }) // or through the sights every edge moves as the view goes in and out
     const stand = () => {
-      s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
+      s.start(5); c.world.setTide(0); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
       if (at === 'start') { c.player.position.copy(c.world.start.position); yaw = c.world.start.yaw } else if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], at[3] ?? 0, at[1])
       window.stood = c.player.position.clone()
@@ -90,6 +92,7 @@ async function look(page, place, at) {
       if (name === 'stutter') { let last = 0, turns = []; return until(1, () => { const l = spots.reduce((a, b) => b.intensity && b.position.distanceTo(c.player.position) < a.position.distanceTo(c.player.position) ? b : a).intensity; if (last && Math.abs(l - last) > last * 0.3) turns.push(c.now); last = l; turns = turns.filter(t => c.now - t < 1); return turns.length >= 4 }, 240, 1.1) ? 66 : 0 }
       stand(); s.run(1.5)
       if (name === 'power') { window.begin = () => c.bus.emit('tide:start', { tide: 1 }); return 104 }
+      if (name === 'tide') { c.world.setTide(1); s.run(8); return 250 } // the coloured lamps: two turns of the red one, of four seconds each. Without a gun two pictures are 1/30 s apart, see `slow`
       if (name === 'blast') { const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), hit = c.world.ray(e, d, 5); e.addScaledVector(d, hit ? hit.distance - 0.4 : 5); e.y = 0.6; window.begin = () => c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' }); return 100 } // its light takes 1.1 s to go
       if (name === 'last') { // somebody who is not there falls 4 to 8 m away, the way with the most room
         const e = c.player.eye(c.player.position.clone()), d = e.clone(); let far = 0, way = 0
@@ -103,7 +106,7 @@ async function look(page, place, at) {
         window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }); if (land && i > 20 && i % 20 === 8) for (const part of ['body', 'hand', 'hand', 'knee', 'knee']) c.bus.emit('zombie:land', { ...land, part }) }; return 80
       }
       if (name === 'opening') { if (place !== 'hall') return 0; c.settings.cinematic = true; window.begin = () => s.start(5, true); return 340 }
-      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed === 'aimed') bot.held.add('aim'); s.run(1.5); hide(); return gun === 'flare' ? 160 : 72 // a round that flies far, and the next one into a room that still burns
+      const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed === 'aimed') bot.held.add('aim'); if (aimed === 'tide') { c.world.setTide(1); s.run(6) } s.run(1.5); hide(); return aimed === 'tide' ? 250 : gun === 'flare' ? 160 : 72 // with the tide a whole turn of the red lamp, 1/60 s between two pictures; a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {
@@ -115,16 +118,17 @@ async function look(page, place, at) {
       const stats = s.ctx.weapons.stats[scene.split('-')[0]], gun = !!stats, tap = scene.endsWith('-tapped') ? 31 : 8, still = scene === 'last' || scene === 'opening', slow = !gun && scene !== 'blast' && scene !== 'blood' && !still, count = window.counter(slow ? 30 : 60)
       if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0) // the eye gets used to the place first
       for (let i = 0; i < 3; i++) s.draw(0.001)
-      let shown = 0; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
+      let shown = 0; const began = s.ctx.now; count.look(); window.begin() // It has to see the dark before the light, or it misses half of the flash.
       for (let i = 0; i < frames; i++) {
         if (gun) { if (i === 4 || !stats.auto && i % tap === 4) { bot.held.add('fire'); bot.tap.add('fire') } else if (!stats.auto) bot.held.delete('fire') }
         if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
         if (scene === 'blood') window.bleed(i)
-        if (slow) s.run(1 / 60, 60); s.draw(1 / 60)
+        if (slow) s.run(1 / 60, 60); s.draw(1 / 60) // the picture takes a step as well, so without a gun it is two steps
         if (s.ctx.fx.shot) shown++
         count.look() // before the page gets a turn: the browser wipes the picture then
         if (i % 10 === 9) await new Promise(r => setTimeout(r))
       }
+      const took = s.ctx.now - began; if (scene.endsWith('tide') && took < 4) throw new Error(`${scene} took ${took.toFixed(2)} s, and the red lamp needs 4 for one turn`)
       bot.held.clear(); return still && !shown ? null : count.result // no way was free for the camera
     }, [scene, moment, place])
     if (!r) { rows.push({ place, scene, missing: true }); continue }

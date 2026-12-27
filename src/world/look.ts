@@ -1,10 +1,12 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
-import type { Assets, Ctx, DoorId, ZoneId } from '../contract.ts'
+import type { Assets, Ctx, DoorId, Glow, Glows, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAge } from './age.ts'
 import { createAir } from './air.ts'
 import { createFeet } from './feet.ts'
+import { createGlows, GLOW, GLOWS } from './glow.ts'
+import { createGlowList } from './glows.ts'
 import { createEye } from './eye.ts'
 import { createLamps, type Lamps } from './lamps.ts'
 import { createLeaks } from './leaks.ts'
@@ -29,7 +31,7 @@ export interface Look {
   reset(): void
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
   /** For the tests and the page of this part. */
-  building: THREE.Group; lamps: Lamps; mirror: Mirror
+  building: THREE.Group; lamps: Lamps; mirror: Mirror; glows: Glows
   /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.mjs needs that. */
   open(): THREE.Object3D[]
 }
@@ -173,6 +175,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   scene.add(building)
   const sea = createSea(ctx, sky, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
+  const colours = createGlowList(ctx, power), glowing = createGlows(colours.list, shared)
   const air = createAir(shared, wTide); scene.add(air.group)
   const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
@@ -189,10 +192,19 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     scene.environment = seen[3]!.texture // here and not at the first picture, or every plain material gets its shader built twice
   }
   settle()
+  /** What stands around a coloured lamp, whole and with the doors as they are now. */
+  const around = (g: Glow) => {
+    const was = building.children.map(o => [o, o.visible] as const), cut = pieces.map(p => [p.mesh.geometry, { ...p.mesh.geometry.drawRange }] as const), panes: THREE.Object3D[] = []
+    building.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m?.transparent && o.visible) { o.visible = false; panes.push(o) } })
+    for (const [k, z] of zones) { const d = k.startsWith('door:') ? doors.get(k.slice(5)) : null; z.visible = d ? d.now < 1 : k !== 'above' && (k === g.zone || k === 'outside' || ZONES.some(q => q.id === k)) }
+    for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity)
+    return { what: building, done() { for (const [o, v] of was) o.visible = v; for (const [geo, r] of cut) geo.setDrawRange(r.start, r.count); for (const o of panes) o.visible = true } }
+  }
+  glowing.draw(renderer, Infinity, around)
   let returns = 0
   ctx.bus?.on('graphics:restored', ({ wait }) => {
     const mine = ++returns
-    wait(Promise.all([surfaces.fill(), props.fill(), shines.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) settle() }))
+    wait(Promise.all([surfaces.fill(), props.fill(), shines.fill()]).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) { settle(); glowing.renew() } }))
   })
   ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
 
@@ -230,22 +242,23 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   }
 
   return {
-    building, lamps, mirror,
+    building, lamps, mirror, glows: { list: colours.list, glsl: GLOW, count: GLOWS, uniforms: { gAt: shared.gAt!, gLight: shared.gLight!, gWay: shared.gWay!, gFar: shared.gFar!, gOwn: shared.gOwn! } },
     open() { sea.group.visible = true; sea.part.set(-1, -1, 1, 1); for (const p of pieces) p.mesh.geometry.setDrawRange(0, Infinity); return [building, sea.group] },
     step(dt, level) {
       tide = level; age.step(dt); lamps.step(dt, level)
       life.step(dt, level); wet.step()
-      for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0 }
+      for (const d of doors.values()) if (d.now !== Number(d.open)) { d.now = d.open ? Math.min(1, d.now + dt / 1.5) : 0; if (d.now === 1 || !d.open) glowing.renew() }
     },
     frame(dt, alpha) {
       time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.sky
+      colours.frame(tide); glowing.frame(); glowing.draw(renderer, 1, around)
       for (const [u, z] of lit) u.value.copy(power[z]!)
       life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) d.open = false, d.now = 0 },
-    setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) d.now = Number(open) } },
+    reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; if ([...doors.values()].some(d => d.now > 0)) glowing.renew(); for (const d of doors.values()) d.open = false, d.now = 0 },
+    setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if ((at_once || !open) && d.now !== Number(open)) { d.now = Number(open); glowing.renew() } } },
   }
 }

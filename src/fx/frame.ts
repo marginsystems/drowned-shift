@@ -1,8 +1,10 @@
 // The camera: a linear half-float picture with several samples a pixel, a little bloom, a filmic curve, grain, a vignette,
 // and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
 import * as THREE from 'three'
+import type { Glows } from '../contract.ts'
 import { CONTACT, createContact } from './contact.ts'
 import { FOCUS } from './focus.ts'
+import { createHaze } from './haze.ts'
 import { toneCube, TONED } from './tone.ts'
 
 export const DROPS = 14, HITS = 3
@@ -100,10 +102,10 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), post = new THREE.Scene(), lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
   const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material as THREE.MeshBasicMaterial; renderer.setRenderTarget(to); renderer.render(post, lens) }
-  const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer)
+  const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer), haze = createHaze(contact.uniforms, contact.places, pass, draw)
 
   const end = pass({
-    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms,
+    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air,
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, SANE + TONED + CONTACT + `
@@ -154,13 +156,14 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       c/=20.;sharp=1.-clamp(blur*150.,0.,1.);
     }
     else c=sane(texture2D(map,q).rgb,999.);
+    vec3 air;float shut=1.-touch(q,air);
     c=c*dim+texture2D(bloom,q).rgb*.05;
     // Part of the way only: a dark room stays a dark room.
     float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
-    c*=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
-    // Where things meet it is darker. Light that comes straight from a lamp, a flash or a shaft in the air does not mind that.
-    float lit=dot(c,vec3(.27,.6,.13)),shut=1.-touch(q);
-    c*=1.-shut*sharp*mix(1.,.4,smoothstep(.05,.5,lit));
+    float gain=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
+    // Where things meet it is darker. Light that comes straight from a lamp or a flash minds that less, and the haze before it not at all.
+    c*=gain;float lit=dot(c,vec3(.27,.6,.13));
+    c=c*(1.-shut*sharp*mix(1.,.4,smoothstep(.05,.5,lit)))+air*gain;
 
     // Losing blood: colour goes first, then the sides.
     float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
@@ -199,17 +202,18 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4
-      contact.resize(w, h); contact.quality(quality)
+      contact.resize(w, h); contact.quality(quality); haze.resize(w, h); haze.quality(quality)
       downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       end.uniforms.pixel!.value.set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
     },
     /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
-    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number) {
+    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows) {
       renderer.setRenderTarget(scene); renderer.render(world, camera)
       const auto = renderer.shadowMap.autoUpdate
       renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
-      contact.render(camera as THREE.PerspectiveCamera, world.fog instanceof THREE.FogExp2 ? world.fog.density : 0)
+      const density = world.fog instanceof THREE.FogExp2 ? world.fog.density : 0
+      contact.render(camera as THREE.PerspectiveCamera, density); haze.render(camera, glows, density)
       let from = scene
       for (let i = 0; i < used; i++) {
         down.uniforms.map!.value = from.texture; down.uniforms.pixel!.value.set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1

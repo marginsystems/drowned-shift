@@ -83,6 +83,23 @@ One curve and one grade for everything that is drawn ([src/fx/tone.ts](../src/fx
 - **The hurt eye and bullet time come first, the tone last.** Both take colour out of the light, and the tone then treats what is left like any other light. So bullet time stays pale.
 - **Red is for blood, danger and the one lamp of a room that says so.** So keep it out of large surfaces.
 
+## Coloured lamps
+
+One strong colour in every room, against a cold night. The surfaces stay muted, the colour comes from the lamps, and it falls on everything alike: a wall, a gun, a glove, a face.
+
+| Room | Its lamp |
+| --- | --- |
+| Packing floor | a red lamp over the dock shutter that turns once in four seconds while a tide runs, and is dim and still at slack water |
+| Cold store | one amber bulb at the freezer door, in all that blue |
+| Boiler house | the fire behind the two doors |
+| Slipway | the red and the green light of the harbour, that swing a little |
+
+- The list is [src/world/glows.ts](../src/world/glows.ts), 8 at most. Place, colour, strength, reach and beam of a lamp stand there and nowhere else.
+- They are live and not in the bake ([src/world/glow.ts](../src/world/glow.ts)). What stands between a lamp and a point keeps its light away, and that is worked out once from the building, and again when a door has opened. The drowned and the gun throw no shadow in this light. A lamp that the bake has too says so, and then lights only the air and what moves.
+- The damp air takes their colour ([src/fx/haze.ts](../src/fx/haze.ts)): one sees the beam, and still the room behind it.
+- They are light and nothing else. No rule reads them.
+- With fewer flashes on they stand still.
+
 ## Where things meet
 
 Feet, crates, machines and fingers sit on what they touch: the last few centimetres before the contact are darker ([src/fx/contact.ts](../src/fx/contact.ts)). It is worked out from the depth of the picture, for everything at once, so no part has to do anything for it, and no part paints such a shadow itself.

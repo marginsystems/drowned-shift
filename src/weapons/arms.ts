@@ -76,12 +76,16 @@ export interface Arm {
   readonly elbow: THREE.Vector3
   /** Seconds to go over to another pose. 0: at once. */
   fade: number
+  /** The next frame begins such a way over, whatever pose it takes: from where the hand is now, in so many seconds. */
+  soften(seconds: number): void
   /** Puts the hand on a grip point. The first one in a frame counts all the way, each one after it `share` of the way from there.
    *  @param closed 0: the fingers are open, 1: as the pose has them @param trigger 0: the first finger lies along the frame, 1: on the trigger */
   take(pose: string, at: THREE.Vector3, turn: THREE.Quaternion, closed?: number, trigger?: number, share?: number): void
   /** Closes the fingers of a grip around the real thing, and keeps it as a pose called `name`. For when a gun is loaded, not for every frame. */
   fit(name: string, how: Fitting): Fitted
   has(pose: string): boolean
+  /** The turn of a grip point at which the fingers of a pose point one way and its palm looks another. */
+  facing(pose: string, fingers: THREE.Vector3, palm: THREE.Vector3): THREE.Quaternion
 }
 export interface Arms { root: THREE.Object3D; meshes: THREE.SkinnedMesh[]; left: Arm; right: Arm; frame(dt: number): void; snap(): void }
 
@@ -134,7 +138,7 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
   let taken: Pose | null = null, held: Pose | null = null
   // The grip point that counts all the way, and the hand as it was when it began to go over to another pose, seen from that point.
   const point = new THREE.Vector3(), axes = new THREE.Quaternion(), wasAt = new THREE.Vector3(), wasTurn = new THREE.Quaternion(), was = new Float32Array(N * 4)
-  let left = 0, long = 0
+  let left = 0, long = 0, wants = 0
   const shoulder = SHOULDER.clone(), pole = POLE.clone(), elbow = new THREE.Vector3(); shoulder.x *= sign; pole.x *= sign
 
   /** Where the elbow is, and all of the arm below it. */
@@ -169,8 +173,12 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
 
   const find = (name: string) => { const pose = poses.get(name); if (!pose) throw new Error(`The ${side} hand has no pose called ${name}`); return pose }
   const arm: Arm = {
-    side, mesh, bones, shoulder, pole, elbow, fade: 0.14,
+    side, mesh, bones, shoulder, pole, elbow, fade: 0.14, soften(seconds) { wants = seconds },
     has: name => poses.has(name),
+    facing(name, fingers, palm) {
+      const y = fingers.clone().normalize(), z = palm.clone().addScaledVector(y, -palm.dot(y)).normalize().negate()
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)).multiply(find(name).turn.clone().invert())
+    },
     take(name, to, toward, closed = 1, trigger = 0, share = 1) {
       const pose = find(name); if (!taken) share = 1
       if (share <= 0) return
@@ -191,11 +199,12 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
   }
   return {
     arm,
-    snap() { held = null; left = 0 },
+    snap() { held = null; left = wants = 0 },
     frame(dt: number) {
       if (!taken) return
-      if (held && held !== taken && arm.fade > 0) {
-        left = long = arm.fade; was.set(shown)
+      const over = wants || (held !== taken ? arm.fade : 0); wants = 0
+      if (held && over > 0) {
+        left = long = over; was.set(shown)
         p.copy(axes).invert(); wasAt.copy(hand.position).sub(point).applyQuaternion(p); wasTurn.copy(p).multiply(hand.quaternion)
       }
       held = taken; taken = null

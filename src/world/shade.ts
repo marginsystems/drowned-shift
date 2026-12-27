@@ -8,6 +8,7 @@
 // things that move, their part of the probe light is swapped for the real thing, with an edge and a shadow. Lights without a shadow map
 // (a muzzle flash) are not ours and do what they always do.
 import * as THREE from 'three'
+import { GLOW, glowLights } from './glow.ts'
 import { ROOMS } from './rooms.ts'
 
 export const PROBES = /* glsl */`
@@ -121,8 +122,8 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
 		w = instanceMatrix * w;
 	#endif
 	vWorldAt = (modelMatrix * w).xyz; }`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES + SHINES)
-      .replace('#include <lights_fragment_begin>', MOVING.before + lights()).replace('#include <lights_fragment_maps>', MOVING.after)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldAt;\n' + PROBES + SHINES + GLOW)
+      .replace('#include <lights_fragment_begin>', MOVING.before + lights() + glowLights()).replace('#include <lights_fragment_maps>', MOVING.after)
   }
   m.customProgramCacheKey = () => key + (there() ? ':cannery' : '')
   m.needsUpdate = true
@@ -165,7 +166,8 @@ uniform float wTime, wGust;
     let t = swap('#include <common>', `#include <common>
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vData, vTint;
 uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wGlow, wTime, wAge; uniform vec3 wLamp;
-${PROBES}${SHINES}uniform sampler2D wGrain;
+${PROBES}${SHINES}${GLOW}
+uniform sampler2D wGrain;
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
@@ -262,7 +264,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
 ` + lights(/* glsl */`{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
-			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`), t)
+			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`) + glowLights('wTexel.a * smoothstep(0.0, 0.12, dot(wFlat, there))', '1.0 - wFilm * 0.6', 'gOwn'), t)
     t = swap('#include <lights_fragment_maps>', /* glsl */`
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
 	#ifdef RE_IndirectSpecular

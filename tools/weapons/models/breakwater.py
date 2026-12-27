@@ -232,10 +232,9 @@ add('mag', loft(walls), loft(lips[:5]), facing(within))
 add('foot', finished(tall(oblong(0.0122, 0.0240, 0.0046, z=MAG[2]), -0.1078, -0.1030), 0.0008, round_=False))
 add('follower', finished(tall(oblong(0.0086, 0.0200, 0.003, z=MAG[2]), -0.080, 0.0010), 0.0008, round_=False))
 case = [(0.0, 0.0001), (0.0, 0.0022), (-0.0002, 0.0024), (0.0, 0.0026), (0.0, 0.0046), (-0.0004, 0.0051), (-0.0012, 0.0051), (-0.0016, 0.0044), (-0.0026, 0.0044), (-0.0032, 0.0051), (-0.0270, 0.0050), (-0.0272, 0.00455), (-0.0310, 0.0045), (-0.0345, 0.0041), (-0.0372, 0.0032), (-0.0388, 0.0019), (-0.0394, 0.0001)]
-for i, (x, y) in enumerate(((0.0029, 0.0112), (-0.0041, 0.0040))):       # the game hides them when the magazine is empty
-    one = turned(case, 36 if i == 0 else 24, y=y, x=x, crease=45)
-    one.pos[..., 2] += -0.0945
-    add('round', one)
+one = turned(case, 36, y=0.0112, crease=45)       # the top one, between the lips. The game hides it when the magazine is empty
+one.pos[..., 2] += -0.0945
+add('round', one)
 
 for name in PARTS:
     print(f'  {name:12s}', sum(len(m.pos) for m in made if m.part[0] == number(name)), 'triangles')

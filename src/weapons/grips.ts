@@ -85,3 +85,35 @@ export const CARRY: Record<string, { left?: Joints; right?: Joints }> = {
     [[0.0052, -0.011, -0.2555], [0.0270, 0.0050, -0.2610], [0.0285, 0.0210, -0.2750], [0.0230, 0.0365, -0.2870]], [[0.0052, -0.011, -0.235], [0.0270, 0.0050, -0.2400], [0.0282, 0.0190, -0.2510], [0.0230, 0.0320, -0.2610]],
     [[-0.0182, -0.0115, -0.236], [-0.0272, 0.0060, -0.2600], [-0.0282, 0.0215, -0.2860], [-0.0250, 0.0310, -0.3070]]] } },
 }
+
+/** What a hand of arms.glb takes, and where: the grip to begin with (tools/weapons/hands/README.md) and its point in the space of the gun, with every part at rest. */
+export interface Take {
+  pose: string; at: P; /** Degrees around x, y and z. */ turn?: P; /** Or which way the fingers point and which way the palm looks. */ hand?: readonly [fingers: P, palm: P]
+  /** The part it goes with. None: the gun. And in the space of the eye instead, for a hand out of the picture. */
+  on?: string; eye?: boolean
+  /** What the fingers close around: parts, or the right hand. None: all of the gun. `fit: false`: the fingers stay as the grip has them. */
+  solid?: readonly string[]; fit?: false; seat?: boolean
+  /** The middle of what can be touched of the front of the trigger. */
+  trigger?: P
+}
+/** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
+export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
+  sidearm: {
+    right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] },
+      // Beside the gun, the first finger straight through the guard: the gun turns around it and meets nothing.
+      twirl: { pose: 'pistol', at: [0.0438, -0.034, -0.0259], turn: [-25.1, 66.1, 21.8], fit: false } },
+    left: {
+      gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
+      mag: { pose: 'mag_hold', at: [0, -0.086, 0.024], turn: [-14, 0, 0], on: 'mag', solid: ['mag'] },
+      foot: { pose: 'mag_push', at: [0, -0.1, 0.028], turn: [-14, 0, 0], on: 'mag', fit: false },
+      slide: { pose: 'lever', at: [-0.012, 0.03, 0.02], hand: [[0.95, -0.2, -0.2], [-0.2, -1, 0]], on: 'bolt', solid: ['bolt'] },
+    },
+  },
+  pump: {
+    right: { gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.026, -0.0465] } },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
+      shell: { pose: 'shell_push', at: [-0.0251, -0.1087, -0.0704], turn: [1.5, 31.6, 37.4], on: 'shell', fit: false },
+    },
+  },
+}
