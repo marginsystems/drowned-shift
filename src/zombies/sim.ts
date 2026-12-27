@@ -651,7 +651,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const kick = (b: number, g: number) => { const v = b * 3, jx = z.wp[v] - z.position.x, jz = z.wp[v + 2] - z.position.z, rx = px - (jx * c - jz * s), ry = py - (z.wp[v + 1] - z.position.y), rz = pz - (jx * s + jz * c), l = Math.max(0.12, long(rx, ry, rz)), k = g * power / l; z.fling[v] += Math.max(-26, Math.min(26, (ry * dz - rz * dy) * k)); z.fling[v + 1] += Math.max(-26, Math.min(26, (rz * dx - rx * dz) * k)); z.fling[v + 2] += Math.max(-26, Math.min(26, (rx * dy - ry * dx) * k)) }
     if (h.part === 'head') { kick(B.neck, 9); kick(B.head, 13); kick(B.spine3, 3) } else if (h.part === 'arm') { const left = px > 0; kick(B.spine3, 8); kick(B.spine2, 5); kick(left ? B.armL : B.armR, 9) } else if (h.part === 'leg') { const left = px > 0; kick(left ? B.thighL : B.thighR, 6); z.dipping += 1.5 * power; kick(B.spine2, 2) } else { kick(B.spine1, 4); kick(B.spine2, 5); kick(B.spine3, 6); z.fling[B.head * 3] += -dz * 7 * power }
   }
-  type How = { weapon: string; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup' }
+  type How = { weapon: string; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'; also?: readonly THREE.Vector3[] }
   const onFeet = (z: Drowned) => z.mode === Mode.Chase || z.mode === Mode.Attack || z.mode === Mode.Stare || z.mode === Mode.Stagger || z.mode === Mode.Up
   function damage(h: ZombieHit, amount: number, o: How) {
     const z = list.find(a => a.id === h.id); if (!z || !z.alive) return
@@ -692,6 +692,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (o.by === 'melee') { const b = boneAt(z, body, p), a = luck(z, 613 + z.nextTear) * 0.12 - 0.06, c = luck(z, 197 + z.nextTear) * 0.12 - 0.06, r = 0.1 * z.size; z.nextTear++; wound(z, b, p.x - dx * r - dz * a, p.y - dy * r + c, p.z - dz * r + dx * a, o.dir, WOUND.blade, Kind.Cut); return }
     if (o.by !== 'gun') return
     const b = boneAt(z, body, p), radius = WOUND.shot + WOUND.more * Math.min(1, share); wound(z, b, p.x, p.y, p.z, o.dir, radius, Kind.In)
+    // The other pellets of a shell: a smaller hole each, on the part that each of them met.
+    if (o.also) for (let i = 0; i < o.also.length && i < WOUND.pellets; i++) { const q = o.also[i]; wound(z, boneAt(z, body, q), q.x, q.y, q.z, o.dir, WOUND.pellet, Kind.In) }
     if (lethal || share >= WOUND.through) { const on = thick(z, body, b) * 1.9; wound(z, b, p.x + dx * on, p.y + dy * on, p.z + dz * on, D.set(-dx, -dy, -dz), radius * WOUND.out, Kind.Out) }
   }
   /** Above 0: on its left. */
@@ -702,6 +704,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const was = z.mode, a = z.yaw + Math.PI, l = long(o.dir.x, o.dir.z) || 1, on = (o.dir.x * Math.sin(a) + o.dir.z * Math.cos(a)) / l, aside = (o.dir.x * Math.cos(a) - o.dir.z * Math.sin(a)) / l, steady = onFeet(z) || was === Mode.Pull || was === Mode.Approach, d = cast.death
     leaveWindow(z); z.perched = false; z.health = 0; alive--; z.deadAt = ctx.now
     const gibbed = o.by === 'blast' ? o.push > 5 : h.part === 'head' && o.push > 5; if (gibbed) { if (h.part === 'head' || chance(0.35)) lose(z, B.head); if (o.by === 'blast') { if (chance(0.5)) lose(z, chance(0.5) ? B.calfL : B.calfR); if (chance(0.5)) lose(z, chance(0.5) ? B.foreL : B.foreR) } }
+    // Nearly the whole shell in one body, which is a shot from close by: it often takes an arm along. No dice, so that a run stays what it was.
+    const torn = o.by === 'gun' && h.part !== 'head' && (o.also?.length ?? 0) >= WOUND.whole && luck(z, 4177) < WOUND.arm; if (torn) lose(z, (h.point.x - z.position.x) * Math.cos(a) - (h.point.z - z.position.z) * Math.sin(a) > 0 ? B.foreL : B.foreR)
     // On its legs it has a way to go down, see death.ts. Thrown, or not on its legs, it is only weight: then the clip gives the first moment, and the push says for how long.
     const legs = steady && z.gait !== 'crawl' && !z.fall.on && z.lost === 0 && z.pinned <= ctx.now && !z.gone[B.calfL] && !z.gone[B.calfR], thrown = gibbed || o.by === 'blast' || o.push > DOWN.push, dice = ctx.random(), side = ctx.random() < 0.5 ? -1 : 1, more = ctx.random()
     CASE.part = h.part === 'torso' ? h.point.y < (z.wp[1] + z.wp[B.spine3 * 3 + 1]) / 2 ? 'belly' : 'chest' : h.part; CASE.going = z.going; CASE.behind = on > 0.6; CASE.last = alive === 0
@@ -712,7 +716,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
       startDeath(z.fall, way, Math.sin(a), Math.cos(a), o.dir.x / l, o.dir.z / l, way === Way.Spin && Math.abs(on) > 0.3 ? turnOf(z, h, o.dir) : side, more, z.position.y, STEP)
     } else jolt(z, o, 0.5)
     enter(z, Mode.Dying); z.lift = 0; z.over = false
-    ctx.bus.emit('zombie:die', { id: z.id, part: h.part, point: h.point, dir: o.dir, weapon: o.weapon, by: o.by, gibbed })
+    ctx.bus.emit('zombie:die', { id: z.id, part: h.part, point: h.point, dir: o.dir, weapon: o.weapon, by: o.by, gibbed: gibbed || torn })
   }
   function blast(at: THREE.Vector3, radius: number, amount: number, weapon: string) {
     for (const z of [...list]) {
