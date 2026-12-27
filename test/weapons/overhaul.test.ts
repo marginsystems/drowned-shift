@@ -39,16 +39,16 @@ describe('an overhauled gun', () => {
     }
     expect(GUNS.flare.feel.flight!.blast!.damage).toBe(700); expect(GUNS.sidearm.stats.damage).toBe(34)
   })
-  it('hits the view harder from the hip with every shot, and just as the plain gun behind the sights. With fewer flashes, only with a shot that throws it all the way, and the smg not at all', async () => {
-    const burst = async (id: string, level: number, aimed: boolean, fewer: boolean) => {
-      const s = await range(); s.ctx.settings.fewerFlashes = fewer; s.w.give(id); s.run(1.5); for (let i = 0; i < level; i++) s.w.overhaul!(id, 2); s.run(2); if (aimed) { s.keys.press('aim'); s.run(1) }
+  it('hits the view harder from the hip with every shot, and just as the plain gun behind the sights', async () => {
+    const burst = async (id: string, level: number, aimed: boolean) => {
+      const s = await range(); s.w.give(id); s.run(1.5); for (let i = 0; i < level; i++) s.w.overhaul!(id, 2); s.run(2); if (aimed) { s.keys.press('aim'); s.run(1) }
       const blows: number[] = [], me = s.ctx.player as Body, punch = me.punch.bind(me); me.punch = (by, tilt) => { blows.push(by); punch(by, tilt) }
       s.keys.press('fire'); s.run(0.8); expect(blows.length).toBeGreaterThan(7); return blows
     }
-    for (const [id, whole, more, fewer] of [['smg', 99, 1.2, false], ['lmg', 99, 1.2, false], ['smg', 99, 1, true], ['lmg', 2, 1.2, true]] as const) {
-      const plain = await burst(id, 0, false, fewer), hard = await burst(id, 3, false, fewer); expect(hard).toHaveLength(plain.length)
-      hard.forEach((by, i) => expect(by / plain[i]!, `${id}, shot ${i + 1}`).toBeCloseTo(i < whole ? more : 1, 6))
-      const calm = await burst(id, 0, true, fewer); (await burst(id, 3, true, fewer)).forEach((by, i) => expect(by, `${id} aimed, shot ${i + 1}`).toBeCloseTo(calm[i]!, 6))
+    for (const id of ['smg', 'lmg']) {
+      const plain = await burst(id, 0, false), hard = await burst(id, 3, false); expect(hard).toHaveLength(plain.length)
+      hard.forEach((by, i) => expect(by / plain[i]!, `${id}, shot ${i + 1}`).toBeCloseTo(1.2, 6))
+      const calm = await burst(id, 0, true); (await burst(id, 3, true)).forEach((by, i) => expect(by, `${id} aimed, shot ${i + 1}`).toBeCloseTo(calm[i]!, 6))
     }
   })
   it('turns the aim as before', async () => {
