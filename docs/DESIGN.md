@@ -83,6 +83,15 @@ One curve and one grade for everything that is drawn ([src/fx/tone.ts](../src/fx
 - **The hurt eye and bullet time come first, the tone last.** Both take colour out of the light, and the tone then treats what is left like any other light. So bullet time stays pale.
 - **Red is for blood, danger and the one lamp of a room that says so.** So keep it out of large surfaces.
 
+## Where things meet
+
+Feet, crates, machines and fingers sit on what they touch: the last few centimetres before the contact are darker ([src/fx/contact.ts](../src/fx/contact.ts)). It is worked out from the depth of the picture, for everything at once, so no part has to do anything for it, and no part paints such a shadow itself.
+
+- It is short, 60 cm in the room and 4.5 cm on the gun. The large shadows come from the bake and the lamps.
+- Direct light hardly minds it. It takes from the light that comes from all around, or a lit floor would look dirty.
+- Gun and room do not see each other. The gun never throws a dark rim on the wall behind it.
+- Nothing in it changes from picture to picture, so it never crawls.
+
 ## The map
 
 The cannery, about 45 by 35 m, two floors in one place. Four zones and one way round, so that a player can lead them in a circle.
