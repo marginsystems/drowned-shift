@@ -40,11 +40,11 @@ export function createPace(low: boolean, points = POINTS.usual): Pace {
   const first = () => low ? Math.min(points, POINTS.low) : points
   build()
   // aim: the points to begin with, and those it came down to. from and before: where the way down began, and how long a frame took there.
-  // poor: looks in a row that were too slow on the last step of high. failed: high was too slow for this computer, so it is not tried again.
-  let aim = first(), at = place(aim), from = at, before = 0, look = FIRST, skip = look.settle, count = 0, calm = 0, patience = CALM, trying = false, stuck = false, poor = 0, rich = false, failed = false
+  // helped: a smaller picture has made it faster on this way down. poor: looks in a row that were too slow on the last step of high. failed: high was too slow for this computer, so it is not tried again.
+  let aim = first(), at = place(aim), from = at, before = 0, look = FIRST, skip = look.settle, count = 0, calm = 0, patience = CALM, trying = false, stuck = false, helped = false, poor = 0, rich = false, failed = false
   const times = new Float32Array(LATER.window)
   const go = (to: number) => { at = to; count = 0; skip = look.settle; aim = steps[at]!.points; return true }
-  const anew = () => { from = at; before = calm = count = poor = 0; stuck = trying = rich = false; look = FIRST; skip = look.settle }
+  const anew = () => { from = at; before = calm = count = poor = 0; stuck = trying = rich = helped = false; look = FIRST; skip = look.settle }
   /** How long a frame takes, without the longest of those looked at: a hitch says nothing. Not the one in the middle: on a screen with 60 pictures
    *  a second, work of 22 ms gives two frames of 16.7 for each of 33. */
   const usual = () => { const t = times.subarray(0, look.window), n = look.window - look.hitches; t.sort(); let s = 0; for (let i = 0; i < n; i++) s += t[i]!; return s / n }
@@ -71,13 +71,15 @@ export function createPace(low: boolean, points = POINTS.usual): Pace {
       if (now > SLOW) {
         calm = 0; rich = false
         if (stuck) return false
-        if (!before) { before = now; from = at }
-        else if (now < before * HELPED) { before = now; from = at } // it helps: go on from here
-        else if (at - from >= PATIENT || at > from && at === steps.length - 1) { // it is not the size that costs, so it gets its sharpness back
+        const end = at === steps.length - 1
+        if (!before) { before = now; from = at; helped = false }
+        else if (now < before * HELPED) { before = now; from = at; helped = true } // it helps: go on from here
+        else if (helped && end) { /* it did help, so this is as fast as it gets */ }
+        else if (at - from >= PATIENT || at > from && end) { // it is not the size that costs, so it gets its sharpness back
           stuck = true; before = 0; if (!low && now > HELD) poor = 2
           return go(from)
         }
-        if (at === steps.length - 1) { if (poor < 2) poor = !low && now > POOR ? poor + 1 : 0; return false }
+        if (end) { if (poor < 2) poor = !low && now > POOR ? poor + 1 : 0; return false }
         return go(Math.min(steps.length - 1, at + 1 + FAR.filter(f => now > f).length))
       }
       if (poor < 2) poor = 0

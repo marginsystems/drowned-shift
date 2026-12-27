@@ -68,6 +68,10 @@ describe('pace', () => {
     p.set(true); expect([p.low, p.wish]).toEqual([true, null])
     play(p, 30000, () => 16.7); expect([p.scale, p.low, p.wish]).toEqual([1, true, null]) // high was too slow once, so nobody goes back
   })
+  it('wants low also when every step helped but the last one', () => {
+    const p = createPace(false); p.fit(1470, 800, 2); play(p, 2000, () => Math.max(33, 48 * p.scale / 0.52)); const at = p.ratio
+    expect([p.low, p.wish]).toEqual([false, 'low']); play(p, 400, () => 33); expect(p.ratio).toBe(at)
+  })
   it('stays on high without a wish as long as the smallest picture runs well enough', () => {
     const p = createPace(false); play(p, 3000, () => 18 + 11 * p.scale ** 2); expect(p.wish).toBeNull()
   })
