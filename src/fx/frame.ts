@@ -7,7 +7,6 @@ import { FOCUS } from './focus.ts'
 import { createHaze } from './haze.ts'
 import { createSpatter, SPATTER } from './spatter.ts'
 import { toneCube, TONED } from './tone.ts'
-import { cheap } from '../core/cheap.ts'
 
 export const DROPS = 14, HITS = 3
 /** What the drops on the eye do to light that goes through them, and what comes back from them: blood, or the water that is there instead when somebody wants no blood. */
@@ -209,7 +208,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     /** scale: how much of the canvas' own sharpness the scene is drawn with. */
     resize(scale: number, quality: 'high' | 'low') {
       renderer.getDrawingBufferSize(size)
-      const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)), samples = Math.min(quality === 'high' && !(cheap('two') && w * h > 1e6) ? 4 : 2, most)
+      const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)), samples = Math.min(quality === 'high' && w * h <= 0.9e6 ? 4 : 2, most)
       if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4

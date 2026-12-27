@@ -5,7 +5,6 @@ import { createAssets } from './core/assets.ts'
 import { createBus } from './core/bus.ts'
 import { createClock } from './core/clock.ts'
 import { createDrift } from './core/drift.ts'
-import { cheap } from './core/cheap.ts'
 import { everything } from './core/everything.ts'
 import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
@@ -31,7 +30,7 @@ const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const renderer = createRenderer(canvas)
 renderer.shadowMap.enabled = true
-if (cheap('shadow')) quickShadows()
+quickShadows()
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.info.autoReset = false
 
