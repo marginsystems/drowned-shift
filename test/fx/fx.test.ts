@@ -60,17 +60,25 @@ describe('pace', () => {
     play(p, 900, () => Math.max(16.7, 26 * p.scale ** 2))
     expect(p.scale).toBeLessThan(1); expect(p.low).toBe(false)
   })
-  it('goes to low when the smallest picture is still too slow', () => {
-    const p = createPace(false)
-    play(p, 900, () => (p.low ? 0.4 : 1) * 70 * p.scale ** 2 + 3)
-    expect(p.low).toBe(true)
+  it('wants low when the smallest picture on high is still too slow, and stays on high until somebody sets it', () => {
+    const p = createPace(false), cost = () => (p.low ? 0.4 : 1) * 90 * p.scale ** 2 + 3
+    play(p, 900, cost)
+    expect([p.low, p.wish]).toEqual([false, 'low'])
+    play(p, 9000, () => 16.7); expect([p.low, p.wish]).toEqual([false, 'low']) // the end of a run is calm, and says nothing about the next
+    p.set(true); expect([p.low, p.wish]).toEqual([true, null])
+    play(p, 30000, () => 16.7); expect([p.scale, p.low, p.wish]).toEqual([1, true, null]) // high was too slow once, so nobody goes back
   })
-  it('comes back to high after a slow spell', () => {
-    const p = createPace(false)
-    play(p, 900, () => (p.low ? 0.4 : 1) * 70 * p.scale ** 2 + 3)
-    expect(p.low).toBe(true)
-    play(p, 20000, () => 16.7)
-    expect([p.scale, p.low]).toEqual([1, false])
+  it('stays on high without a wish as long as the smallest picture runs well enough', () => {
+    const p = createPace(false); play(p, 3000, () => 18 + 11 * p.scale ** 2); expect(p.wish).toBeNull()
+  })
+  it('wants high when a computer that was taken for a slow one has it easy on low', () => {
+    const p = createPace(true); p.fit(1920, 1080, 1); expect(p.ratio).toBeLessThan(1)
+    play(p, 12000, () => 16.7); expect([p.scale, p.low, p.wish]).toEqual([1, true, 'high'])
+    p.set(false); expect([p.low, p.wish]).toEqual([false, null])
+  })
+  it('never changes the quality by itself, whatever a frame takes', () => {
+    let seed = 5; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647
+    for (const low of [false, true]) for (const [least, most] of [[40, 90], [16, 200], [20, 24]] as const) { const p = createPace(low); p.fit(1470, 800, 2); play(p, 6000, () => { expect(p.low).toBe(low); return least + dice() * (most - least) }) }
   })
   it('keeps the sharpness when the picture is not what is slow', () => {
     const p = createPace(false)
