@@ -83,7 +83,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
   // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
   // already. It is not a part of the loading page, whose content a screen reader leaves out.
-  const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', 'Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing.'))
+  const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', el('span', 'which', 'Gunfire, lightning and failing lamps flash in this game. '), 'This can set off seizures in people with photosensitive epilepsy. Normal shooting can flash more than is recommended for them; “Fewer flashes” cuts that down, but is no guarantee. If you feel unwell, stop playing.'))
   // The switch of the settings again, where those it is for read about the flashes. Only in the menu, and where there is room.
   const less = button('', () => { ctx.settings.fewerFlashes = !ctx.settings.fewerFlashes; ctx.settings.save(); dim() }), dim = () => { less.firstElementChild!.textContent = 'Fewer flashes: ' + (ctx.settings.fewerFlashes ? 'on' : 'off') }
   flashes.append(less)
