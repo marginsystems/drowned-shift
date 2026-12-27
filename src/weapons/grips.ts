@@ -152,7 +152,12 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
   },
   flare: {
     right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] } },
-    left: { gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] } },
+    left: {
+      gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
+      // The next one by its brass, behind the rim of the barrel. And the barrel from the left, to swing it shut.
+      shell: { pose: 'cartridge', at: [-0.0075, 0.0295, -0.0761], turn: [31.6, 46.9, 23], on: 'shell', solid: ['shell'] },
+      barrel: { pose: 'foreend', at: [-0.01, 0.02, -0.13], turn: [0, 0, -40], on: 'barrel', solid: ['barrel'] },
+    },
   },
   carbine: {
     right: {

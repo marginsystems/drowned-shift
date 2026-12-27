@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
-import { AGAIN, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
+import { AGAIN, CALL, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
@@ -53,7 +53,7 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
   // The Gaffer's ways count on it: only a gun that is loaded from empty has its last stage at 3.
   expect(GUNS.harpoon.stats.mag).toBe(1)
-  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(CALL), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
   for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine], [HORN_AGAIN.left, 2 + SECOND.lmg], [HORN_AGAIN.leftBare, 3 + SECOND.lmg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe(l === HORN_AGAIN.left || l === HORN_AGAIN.leftBare ? 'gun' : 'foot'); expect(k.off).toBeUndefined() }
 })
@@ -105,6 +105,12 @@ describe('the arms on the guns', () => {
     p.keys.tap('swap'); expect(full()).toBe(0); expect(p.slot.mag).toBeGreaterThan(0); step(90)
     // And the next empty one falls again.
     p.slot.mag = 0; p.keys.tap('reload'); expect(full()).toBeGreaterThan(20)
+  })
+  it.each([[0, false], [1, false], [0, true]] as const)('the Distress Call, level %i, fewer flashes %s: throws its empty shell up out of the barrel once, and the next one is not seen before the hand is there', async (level, calm) => {
+    const p = await play('flare', 0, level), old = p.look.reach.root.getObjectByName('old shell')!, shell = p.model.parts.get('shell')!.node, at = V(); p.ctx.settings.fewerFlashes = calm
+    let thrown = 0, was = false, first: THREE.Vector3 | null = null, high = -9, both = 0, i = 0; expect(p.slot.mag).toBe(0)
+    while (p.slot.mag === 0 && i++ < 200) { p.step(); if (old.visible && !was) thrown++; was = old.visible; if (!was) continue; old.getWorldPosition(at); first ??= at.clone(); high = Math.max(high, at.y - first.y); if (shell.visible && i * STEP < 0.55 * 0.6) both++ }
+    expect(thrown).toBe(calm ? 0 : 1); expect(both).toBe(0); if (!calm) expect(high, 'a magazine would fall at once').toBeGreaterThan(0.03)
   })
   it.each([...WAYS.map(w => [...w, true] as const), ...WAYS.filter(w => LOWERED.includes(w[0])).map(w => [...w, false] as const)])('%s, empty %s, level %i, fewer flashes %s: the gun goes down out of the picture, and nothing crosses it', async (id, empty, level, calm) => {
     let high = -9; const at = V()

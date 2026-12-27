@@ -2,7 +2,7 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { CUES, FLUNG, MOVES, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { CUES, FLUNG, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, SNAPS, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -94,6 +94,23 @@ export const GAFF = {
   left: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.3, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 3.8, take: 'gun' }] as Key[],
   /** Overhauled, the hand claps back onto its hold, and that is the blow that is heard. The gun holds one spear, so it is always loaded from empty and the last stage begins at 3. */
   clap: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.24, take: 'gun', off: [-0.05, -0.05, 0], open: 1 }, { t: 3 + SECOND.harpoon, take: 'gun', open: 0.4, way: 'blow' }, { t: 3.7, take: 'gun' }] as Key[],
+}
+/** The barrel tips, the empty shell jumps out over it, and the left hand brings the next one, pushes it home and swings the barrel shut. */
+export const CALL = {
+  /** When the barrel is open and lets the empty one go, and how that flies. */
+  out: 0.44, flies: [-0.25, 1.75, 0.35] as P, turns: [-9, 0, 2] as P,
+  gun: [[0], [0.4, 0.05, -0.06, -0.24, 0.45, 0.35, 0.35], [1.4, 0.05, -0.062, -0.24, 0.44, 0.35, 0.33], [2, 0.05, -0.066, -0.238, 0.42, 0.34, 0.32], [3.02, 0.05, -0.066, -0.238, 0.42, 0.34, 0.32], [3.36, 0.06, -0.085, -0.21, 0.24, 0.24, 0.16], [4]] as Mark[],
+  /** Thrown shut with the wrist: down, and up again so fast that the barrel stays behind. */
+  flick: [[0], [0.4, 0.05, -0.06, -0.24, 0.45, 0.35, 0.35], [1.4, 0.05, -0.062, -0.24, 0.44, 0.35, 0.33], [2, 0.05, -0.066, -0.238, 0.42, 0.34, 0.32], [3.02, 0.05, -0.066, -0.238, 0.42, 0.34, 0.32], [3.24, 0.055, -0.09, -0.225, 0.08, 0.3, 0.4], [3.45, 0.06, -0.05, -0.23, 0.5, 0.25, 0.05], [4]] as Mark[],
+  barrel: [[0, 0, 0, 0, 0], [0.08, 0, 0, 0, 0], [0.36, 0, 0, 0, -1.02], [0.46, 0, 0, 0, -0.95], [3.16, 0, 0, 0, -0.95], [3.38, 0, 0, 0, 0], [4, 0, 0, 0, 0]] as Mark[],
+  barrelFlick: [[0, 0, 0, 0, 0], [0.08, 0, 0, 0, 0], [0.36, 0, 0, 0, -1.02], [0.46, 0, 0, 0, -0.95], [3.27, 0, 0, 0, -0.95], [3 + SNAPS, 0, 0, 0, 0], [4, 0, 0, 0, 0]] as Mark[],
+  /** In the space of the barrel, whose breech looks up and back by then. Let go at the rim, it slides home by itself. */
+  shell: [[0, 0, 0, 0], [0.36, 0, 0, 0], [0.5, 0, 0, 0.09], [0.54, -0.2, -0.27, 0.02, 0.5, 0.3, 0], [0.66, -0.2, -0.27, 0.02, 0.5, 0.3, 0], [1.1, -0.05, 0, 0.1, 0.15, 0.1, 0], [1.42, 0, 0, 0.082], [1.68, 0, 0, 0.034], [1.94, 0, 0, 0], [4, 0, 0, 0]] as Mark[],
+  left: [{ t: 0, take: 'gun' }, { t: 0.173, take: 'gun', off: [-0.051, -0.048, -0.006], open: 0.27, bow: [-0.002, 0.023, -0.055] }, { t: 0.422, take: 'gun', off: [-0.168, -0.265, 0.096], open: 0.25, bow: [0.038, -0.047, -0.004] }, { t: 0.66, take: 'shell' }, { t: 1.5, take: 'shell' }, { t: 1.698, take: 'shell', off: [-0.029, 0.016, -0.015], open: 1, bow: [0.005, 0.012, 0.069] }, { t: 2, take: 'barrel', off: [-0.124, 0.075, 0.058], open: 0.6, bow: [-0.037, -0.022, -0.058] }, { t: 3, take: 'barrel', off: [-0.124, 0.075, 0.058], open: 0.6 },
+    { t: 3.118, take: 'barrel', off: [-0.035, -0.016, 0.006], open: 1, bow: [-0.08, -0.049, -0.007] }, { t: 3.16, take: 'barrel' }, { t: 3.39, take: 'barrel' }, { t: 3.5, take: 'barrel', off: [-0.05, -0.03, 0.01], open: 0.8 }, { t: 3.7, take: 'gun', off: [-0.055, -0.04, 0], open: 0.7 }, { t: 3.86, take: 'gun' }] as Key[],
+  /** The other hand is away by then. */
+  away: [{ t: 0, take: 'gun' }, { t: 0.173, take: 'gun', off: [-0.051, -0.048, -0.006], open: 0.27, bow: [-0.002, 0.023, -0.055] }, { t: 0.422, take: 'gun', off: [-0.168, -0.265, 0.096], open: 0.25, bow: [0.038, -0.047, -0.004] }, { t: 0.66, take: 'shell' }, { t: 1.5, take: 'shell' }, { t: 1.7, take: 'shell', off: [-0.012, 0.034, 0.024], open: 0.7 }, { t: 2, take: 'shell', off: [-0.03, 0.055, 0.04], open: 0.7 }, { t: 3, take: 'shell', off: [-0.03, 0.055, 0.04], open: 0.7 },
+    { t: 3.14, take: 'shell', off: [-0.09, 0.06, 0.05], open: 0.8 }, { t: 3.45, take: 'gun', off: [-0.12, -0.05, 0.02], open: 0.9, bow: [-0.05, 0, 0] }, { t: 3.7, take: 'gun', off: [-0.055, -0.04, 0], open: 0.6 }, { t: 3.84, take: 'gun' }] as Key[],
 }
 /** To the lid, to the box, away with it, back with the next one and to the lid again, until that is shut (2). */
 const LOAD: readonly Key[] = [{ t: 0, take: 'gun' }, { t: 0.063, take: 'gun', off: [-0.008, -0.042, -0.026], open: 1, bow: [-0.001, -0.018, -0.079] }, { t: 0.2, take: 'gun', off: [-0.146, -0.01, 0.101], open: 1, bow: [-0.014, -0.133, -0.032] }, { t: 0.303, take: 'lid', off: [-0.013, 0.093, -0.029], open: 1, bow: [-0.074, 0.038, -0.022] }, { t: 0.37, take: 'lid' }, { t: 0.58, take: 'lid' }, { t: 0.615, take: 'lid', off: [-0.003, 0.025, -0.006], open: 0.15, bow: [-0.002, -0.002, -0.009] }, { t: 0.65, take: 'lid', off: [-0.025, 0.088, -0.046], open: 0.82, bow: [0.015, -0.043, 0.006] }, { t: 0.696, take: 'lid', off: [-0.168, 0.014, -0.011], open: 1, bow: [0.022, -0.064, 0.04] }, { t: 0.789, take: 'box', off: [-0.071, -0.077, -0.033], open: 0.86, bow: [-0.053, 0, 0] }, { t: 0.84, take: 'box', off: [0.052, -0.036, -0.011], open: 0.16, bow: [-0.035, 0.02, -0.009] }, { t: 0.87, take: 'box' },
@@ -197,6 +214,16 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     }
     f.hide('round', n.mag === 0 && (n.stage === 'none' || t >= 0 && t < 1.1)); f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03)
   },
+  flare(n, f) {
+    const t = clock(n), more = proud(n)
+    if (t >= 0) {
+      if (n.calm) low(n, f); else lay(f, more ? CALL.flick : CALL.gun, t, n.own)
+      part(f, 'barrel', more ? CALL.barrelFlick : CALL.barrel, t); part(f, 'shell', CALL.shell, t); f.arms?.hand('left', more ? CALL.away : CALL.left, t); if (!n.calm) f.arms?.toss(t, CALL.out, CALL.flies, CALL.turns) // out of a lowered gun it would jump up into the picture
+      // The barrel meets its stop, the shell the rim, and the barrel shuts. No bolt to draw: the clock goes from 2 to 3 at once.
+      touch(f, t, 0.35, 0.55, [0, -0.008, 0.004, -0.05, 0, 0.02]); touch(f, t, 1.93, 0.31, [0, -0.004, 0, -0.02, 0, 0]); touch(f, t, more ? 2.99 + SNAPS : 3.37, 0.59, [0, 0.008, 0.004, 0.06, 0, -0.03])
+    }
+    f.hide('shell', n.mag === 0 && n.stage === 'none' || t >= CALL.out && t < 0.6); f.part('hammer', 0, 0, 0, n.since < 0.25 || n.mag === 0 ? -0.6 : 0)
+  },
   lmg(n, f) {
     const t = clock(n), bare = n.empty, more = proud(n); let pull = caught(n)
     if (racks(n)) {
@@ -231,8 +258,5 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
 }
-/** A gun without a reload of its own for the arms: what its parts do is as it always was, but down out of the picture. */
-const below = (id: string) => (n: Now, f: Frame) => { MOVES[id]!(n, f); if (n.stage !== 'none' && !n.calm) low(n, f) }
-for (const id of ['flare']) DRILLS[id] = below(id)
 /** What can be heard in between, as CUES in moves.ts. */
 export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
