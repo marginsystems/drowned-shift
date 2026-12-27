@@ -20,8 +20,9 @@ beforeEach(() => {
 })
 afterEach(() => { Object.assign(global, was) })
 
-const SIZES: Record<string, [number, number, number]> = { arm: [10, 8, 4], color: [20, 16, 8], slope: [30, 8, 8] } // two rows of four, and the slopes twice
-const assets = { pixels: async (path: string) => bitmap(...SIZES[path.match(/-(\w+)\./)![1]!]!), binary: async () => new ArrayBuffer(8) } as unknown as Assets
+/** Every file has four cells in a row. Two rows of them, and the slopes twice: across under along, so cell i of the one is cell i + 8 of the other. */
+const FILES: Record<string, { file: number; width: number; height: number }> = { arm: { file: 10, width: 8, height: 4 }, color: { file: 20, width: 16, height: 8 }, slope: { file: 30, width: 8, height: 8 } }
+const assets = { pixels: async (path: string) => { const f = FILES[path.match(/-(\w+)\./)![1]!]!; return bitmap(f.file, f.width, f.height) }, binary: async () => new ArrayBuffer(8) } as unknown as Assets
 const card = () => {
   const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [], rooms: THREE.Texture[] = [], seen = new Set<THREE.Texture>(), left = new Set<THREE.Texture>()
   return { said, rooms, left, initTexture(t: THREE.Texture) { rooms.push(t); const im = t.image as Partial<Fake>; if (im.closed) throw new Error('sent after it was closed') }, copyTextureToTexture(from: THREE.Texture, to: THREE.Texture, _r: unknown, at: THREE.Vector3) { if (seen.has(from)) throw new Error('the card may still have what was in it before'); seen.add(from); left.add(from); from.addEventListener('dispose', () => left.delete(from)); said.push({ layer: at.z, mips: to.generateMipmaps, data: (from.image as { data: Uint8Array }).data.slice(), to }) } }
@@ -35,13 +36,14 @@ describe('pictures on the graphics card', () => {
     for (const t of [s.color, s.shape]) { const mine = c.said.filter(o => o.to === t); expect(mine.map(o => o.layer)).toEqual([0, 1, 2, 3, 4, 5]); expect(mine.map(o => o.mips)).toEqual([false, false, false, false, false, true]); expect(t.generateMipmaps).toBe(true) }
     expect(s.color.image.width).toBe(4); expect(s.shape.image.width).toBe(2)
     // Never more at a time than the colour and the small one beside it.
-    expect(most).toBe((16 * 8 + 8 * 4) * 4)
+    const bytes = (f: { width: number; height: number }) => f.width * f.height * 4
+    expect(most).toBe(bytes(FILES.color!) + bytes(FILES.arm!))
   })
   it('puts every channel where the shader reads it, and the lowest row first', async () => {
     const c = card(), s = await layers(assets, c as never, 'surfaces', 6, 4, 2), of = (t: THREE.Texture, layer: number) => [...c.said.find(o => o.to === t && o.layer === layer)!.data]
     expect(of(s.color, 5).slice(0, 4)).toEqual([25, 120, 3, 15]) // colour, colour, the last row of the picture, occlusion
     expect(of(s.color, 5).slice(-4)).toEqual([25, 120, 0, 15])
-    expect(of(s.shape, 2).slice(0, 4)).toEqual([32, 40, 110, 1]) // along, across from the lower half, roughness, metal
+    expect(of(s.shape, 2).slice(0, 4)).toEqual([30 + 2, 30 + 2 + 8, 10 + 100, 1]) // along, across from the lower half, roughness, metal
   })
   it('does it all once more when the card was lost', async () => {
     const c = card(), s = await layers(assets, c as never, 'surfaces', 6, 4, 2), v = s.color.version; c.said.length = 0
