@@ -15,12 +15,13 @@ function start() {
 }
 
 describe('a door that opens', () => {
-  it('lets one look before one walks: the way is free between 1 s and 1.8 s after paying, in the map too', () => {
+  it('lets one look before one walks: the way is free between 1 s and 1.8 s after paying, in the map too, where the gate with its motor needs a little over 3 s', () => {
     for (const id of kinds) {
       const { fake, run } = start(), from = fake.ctx.now; fake.open(id); run(4)
       expect(fake.doorCalls.map(c => c.id), id).toEqual([id]); const after = fake.doorCalls[0].now - from; expect(after, id).toBeGreaterThanOrEqual(DOORS.look - STEP); expect(after, id).toBeLessThanOrEqual(1.8 + STEP)
     }
-    for (const d of MAP) { const kind: DoorKind = /freezer/.test(d.id) ? 'freezer' : /net/.test(d.id) ? 'net' : 'shutter'; let t = 0; while (t < 4 && !freeAt(kind, travel[kind](t), d)) t += 0.001; expect(Math.max(DOORS.look, t), d.id).toBeLessThanOrEqual(1.8) }
+    // The dock shutter has a motor and takes its time, see gate.test.ts.
+    for (const d of MAP) { const kind: DoorKind = /freezer/.test(d.id) ? 'freezer' : /net/.test(d.id) ? 'net' : d.id === 'dock-shutter' ? 'gate' : 'shutter'; let t = 0; while (t < 4 && !freeAt(kind, travel[kind](t), d)) t += 0.001; expect(Math.max(DOORS.look, t), d.id).toBeLessThanOrEqual(kind === 'gate' ? 3.3 : 1.8) }
   })
   it('starts slowly, stops where one hears it stop, and stays there', () => {
     for (const kind of kinds) {

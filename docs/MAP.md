@@ -62,7 +62,7 @@ The way round: packing, `freezer-door`, cold store, `boiler-shutter`, boiler hou
 | `boiler-shutter` | cold, boiler | 1250 | 2.4 × 2.6 | Z |
 | `net-gate` (upstairs) | boiler, slipway | 1500 | 1.8 × 2.3 | X |
 
-Walls are 0.4 thick. A closed door is a 0.3 thick block in `ray`, `move` and `path` until `setDoor(id, true)`. `reset()` closes them all.
+Walls are 0.4 thick. A closed door is a 0.3 thick block in `ray`, `move` and `path` until `setDoor(id, true)`. `reset()` closes them all. `dock-shutter` is a roller gate with a motor ([src/stations/machine.ts](../src/stations/machine.ts)): the way is free 3.2 s after paying, when two metres are, and it stands still after 4.8 s. The others are free within 1.8 s.
 
 ## Windows
 

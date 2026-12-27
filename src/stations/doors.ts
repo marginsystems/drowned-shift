@@ -2,25 +2,32 @@
 // The way is cleared for everybody (world.setDoor) when a standing person fits under or past it, never before,
 // and a door closes only in reset, when a new run begins.
 import * as THREE from 'three'
-import type { Ctx, DoorId, DoorSpot } from '../contract.ts'
+import type { Ctx, DoorId, DoorMachine, DoorSpot } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
 import type { Bits } from './bits.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type V3 } from './build.ts'
 import { BEHIND, BOX, payLamp, priceBox, type PayLamp } from './lamps.ts'
+import { createGate, fits, type Gate } from './gate.ts'
+import { GATE, lifted, when } from './machine.ts'
 import type { Look } from './materials.ts'
 import { anchor, clearance, facing, show, wallAt, type Loan, type Station } from './place.ts'
 import { crust, hoar } from './rime.ts'
 import { HOLE, netting, TWINE } from './twine.ts'
 
 /** Seconds from paying until it hits its stop, which is when one hears it do so. The height a standing person needs, and how long nobody may go through however far it is: one looks first. */
-export const DOORS = { shutter: 1.98, freezer: 1.79, net: 1.4, head: 2, look: 1 }
-export type DoorKind = 'shutter' | 'freezer' | 'net'
+export const DOORS = { shutter: 1.98, gate: when('stop'), freezer: 1.79, net: 1.4, head: 2, look: 1 }
+/** gate: the shutter with a motor, see gate.ts. */
+export type DoorKind = 'shutter' | 'gate' | 'freezer' | 'net'
 
+/** What of its opening a raised curtain or net still covers. */
+const LEFT = 0.06
 /** What a door does at time t after it was bought. Pure, so that the tests can ask when the way is clear. Once it has hit its stop it springs back by a finger's breadth, less each time. */
 const spring = (t: number, wide: number, fast: number) => t > 0 && t < 1 ? wide * Math.abs(Math.sin(t * fast)) * Math.exp(-t * 5) : 0
 export const travel: Record<DoorKind, (t: number) => number> = {
   // The bolt gives and the curtain shudders in its rails. Then it starts to roll, slowly, and gets faster all the way into its box.
   shutter: t => { const u = clamp((t - 0.3) / (DOORS.shutter - 0.3)); return u * u * (1.7 - 0.7 * u) + (t < 0.4 ? 0.006 * Math.sin(t * 75) ** 2 * smooth(t, 0, 0.04) * (1 - smooth(t, 0.2, 0.4)) : 0) - spring(t - DOORS.shutter, 0.018, 16) },
+  // As far as its bar has come, as a share of what a shutter does.
+  gate: t => lifted(t) / (GATE.opening.h - LEFT),
   // The lever breaks the seal, then half a tonne of door gathers way and runs into its buffer.
   freezer: t => { const u = clamp((t - 0.45) / (DOORS.freezer - 0.45)); return u * u * (1.45 - 0.45 * u) * 1.012 - (t > DOORS.freezer ? 0.012 * smooth(t - DOORS.freezer, 0, 0.16) : 0) },
   // A ratchet: it goes up in pulls and hangs still between them. The last one lets it drop into its hooks.
@@ -28,8 +35,6 @@ export const travel: Record<DoorKind, (t: number) => number> = {
 }
 /** The freezer door overlaps its opening by this much on each side, and slides on by a little more. */
 const LAP = 0.12, PAST = 0.02
-/** What of its opening a raised curtain or net still covers. */
-const LEFT = 0.06
 /** Is the way free when the door has moved by k: the whole width beside the freezer door, a standing person's height under the
  *  others. An opening that is lower than a person is free when the door is all the way up. Pure. */
 export const freeAt = (kind: DoorKind, k: number, size: { w: number; h: number }) => kind === 'freezer' ? k >= (size.w + LAP) / (size.w + LAP + PAST) : k * (size.h - LEFT) >= Math.min(DOORS.head, size.h - LEFT)
@@ -46,6 +51,8 @@ export function gap(kind: DoorKind, k: number, size: { w: number; h: number }, s
 export const shine = (t: number) => smooth(t, 0.4, 1.35) * (1 - smooth(t, 2, 3.5))
 /** After this many seconds the air is clear again. */
 const CLEAR = 4.4
+/** Light and dust take their time with the gate, because it does. */
+const PACE: Record<DoorKind, number> = { shutter: 1, gate: 0.68, freezer: 1, net: 1 }
 
 interface Leaf {
   /** To which side it runs, if it does. */
@@ -53,9 +60,10 @@ interface Leaf {
   kind: DoorKind; group: THREE.Object3D; set(k: number, t: number): void
   /** What falls off it: when it hits the floor, and where. */
   lands?: readonly { t: number; x: number; z: number }[]
+  machine?: Gate
 }
 interface Door { z: number; /** 1 when it was paid for from its front, -1 from behind. */ from: number; light: THREE.Color; spot: DoorSpot; kind: DoorKind; leaf: Leaf; since: number; k: number; was: number; told: boolean; plates: THREE.Object3D[]; burst: number; /** What happens to it when nobody pays: how far it has given way, and how far its boxes swing. */ no: Balk; gave: number; swung: number; pays: PayLamp; glow: (c: THREE.Color) => void }
-export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean }
+export interface Doors extends Station { openness(id: DoorId): number; told(id: DoorId): boolean; machine(id: DoorId): DoorMachine | null }
 
 /** How far each kind gives way to somebody who cannot pay: metres that it comes up, and for the freezer the seconds of its opening that the lever gets. swings: radians of the box, about the bend of its wire. */
 const GIVES = { shutter: 0.03, net: 0.06, freezer: 0.12, swings: 0.14, wire: BOX.h + 0.17 } as const
@@ -305,17 +313,19 @@ void main() {
 }
 
 /** How far the plate is in front of the wall's plane, on the front and on the back of each kind of door. It hangs in the opening, so there is no wall round it: the one at the back only has to clear the door. */
-const FACE = { shutter: [0.075, 0.008], freezer: [0.198, 0.034], net: [0.18, 0.06] } as const
+const FACE = { shutter: [0.075, 0.008], gate: [0.1, 0.033], freezer: [0.198, 0.034], net: [0.18, 0.06] } as const
+
+const geared = (g: Gate): Leaf => ({ kind: 'gate', group: g.group, set: g.set, machine: g })
 
 export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors {
   const air = createAir(ctx), open = new THREE.Vector4(); look.root.add(air.mesh)
   const dark = new THREE.Color(), doors = new Map<DoorId, Door>(), up = new THREE.Vector3(0, 0.5, 0), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
   for (const spot of ctx.world.doors) {
-    const kind = kindOf(spot), { w, h } = spot.size, root = anchor(spot, `door:${spot.id}`), off = w / 2 + 0.3
+    const kind = fits(ctx, spot) ? 'gate' : kindOf(spot), { w, h } = spot.size, root = anchor(spot, `door:${spot.id}`), off = w / 2 + 0.3
     const z = Math.max(wallAt(ctx.world, spot, off, 1.2), wallAt(ctx.world, spot, -off, 1.2))
     // The freezer door runs to the side that has room for it.
     const right = clearance(ctx.world, spot, [w / 2 + 0.1, 1.2, z + 0.15], [1, 0, 0], w + 0.5), left = clearance(ctx.world, spot, [-w / 2 - 0.1, 1.2, z + 0.15], [-1, 0, 0], w + 0.5)
-    const leaf = kind === 'shutter' ? shutter(look, root, w, h, z) : kind === 'freezer' ? freezer(look, root, w, h, z, left > right ? -1 : 1) : net(look, root, w, h, z)
+    const leaf: Leaf = kind === 'gate' ? geared(createGate(ctx, look, bits, spot, root, z)) : kind === 'shutter' ? shutter(look, root, w, h, z) : kind === 'freezer' ? freezer(look, root, w, h, z, left > right ? -1 : 1) : net(look, root, w, h, z)
     // Seen from both sides: the room behind may be reached another way first. The walls beside and above belong to the world and its own signs.
     const board = priceBox(look, spot.label, spot.cost), { w: pw, h: ph } = PLATE
     for (const x of [-1, 1]) board.add('steel', pipe([[x * (pw / 2 - 0.05), ph - 0.008, 0.031], [x * (pw / 2 - 0.05), ph + 0.01, 0.022], [0, ph + 0.17, 0.004]], 0.003, 5), {}).bolt(x * (pw / 2 - 0.05), ph - 0.0075, 0.0275, 0.005)
@@ -327,14 +337,14 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
     root.add(lining.mesh(look, 'door-lining'))
     show(look, root)
     leaf.set(0, 0)
-    doors.set(spot.id, { z, from: 1, light: new THREE.Color(), spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0, no: balk(ctx, spot, () => { if (kind === 'shutter') shed(doors.get(spot.id)!, 4) }), gave: 0, swung: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(...plates) })
+    doors.set(spot.id, { z, from: 1, light: new THREE.Color(), spot, kind, leaf, since: -1, k: 0, was: 0, told: false, plates, burst: 0, no: balk(ctx, spot, () => { if (kind === 'shutter' || kind === 'gate') shed(doors.get(spot.id)!, 4) }), gave: 0, swung: 0, pays: payLamp(ctx, spot.id), glow: look.dimmer(...plates) })
   }
   function hang(d: Door, s: number) { const { y, lean } = fallen(s); for (const o of d.plates) { o.position.y = y + 0.004 + 0.028 * Math.sin(lean); o.rotation.x = o.rotation.y ? -lean : lean } }
   function swing(d: Door, a: number) { if (a === d.swung) return; d.swung = a; for (const o of d.plates) { const r = o.rotation.y ? -a : a; o.rotation.z = r; o.position.x = GIVES.wire * Math.sin(a) } }
   /** Shut, it can give way by k of what GIVES says. Nobody can look under it: the opening has a sill as deep as the wall. */
   function yields(d: Door, k: number, t: number) {
     const { h } = d.spot.size
-    if (d.kind === 'net') d.leaf.set(k * GIVES.net / h, t); else if (k !== d.gave) { if (d.kind === 'shutter') d.leaf.set(k * GIVES.shutter / h, 0); else d.leaf.set(k * 0.003, k * GIVES.freezer) }
+    if (d.kind === 'net') d.leaf.set(k * GIVES.net / h, t); else if (k !== d.gave) { if (d.kind === 'shutter' || d.kind === 'gate') d.leaf.set(k * GIVES.shutter / h, 0); else d.leaf.set(k * 0.003, k * GIVES.freezer) }
     d.gave = k
   }
   for (const d of doors.values()) hang(d, 0)
@@ -348,16 +358,18 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
   const shed = (d: Door, n: number) => { for (let i = 0; i < n; i++) { d.leaf.group.parent!.localToWorld(v.set((noise(i * 3.7 + d.since * 91) - 0.5) * d.spot.size.w, d.spot.size.h - 0.03, d.z + 0.1)); bits.burst('grit', 2, v, down, 0.35, d.spot.position.y, 0.06) } }
   ctx.bus.on('door:open', e => { const d = doors.get(e.door); if (d && d.since < 0 && ctx.rules.openDoors.has(e.door)) start(d) })
   return {
-    openness: id => doors.get(id)?.k ?? 0, told: id => doors.get(id)?.told ?? false,
-    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; d.pays.reset(); d.no.reset(); d.gave = 0; swing(d, 0); hang(d, 0); d.leaf.set(0, 0) } lamp.dim = lamp.power = 0; air.mesh.visible = false },
+    machine: id => doors.get(id)?.leaf.machine?.machine ?? null, openness: id => doors.get(id)?.k ?? 0, told: id => doors.get(id)?.told ?? false,
+    reset() { for (const d of doors.values()) { d.since = -1; d.k = d.was = d.burst = 0; if (d.told) ctx.world.setDoor(d.spot.id, false); d.told = false; d.pays.reset(); d.no.reset(); d.gave = 0; swing(d, 0); hang(d, 0); d.leaf.set(0, 0); if (d.leaf.machine) d.leaf.machine.leaf.free = 0 } lamp.dim = lamp.power = 0; air.mesh.visible = false },
     step(dt) {
       lamp.dim = 0
       for (const d of doors.values()) {
         d.pays.step(dt); d.no.step(dt)
         if (d.since < 0) { if (!ctx.rules.openDoors.has(d.spot.id)) continue; start(d) }
         const was = d.since; d.was = d.k; d.since += dt; d.k = travel[d.kind](d.since)
-        if (d.since < 3.5) lamp.dim = 1
-        if (d.kind !== 'freezer') { const stop = DOORS[d.kind]; if (was === 0 || (was < stop && d.since >= stop)) shed(d, 9); else if (d.since < stop && Math.floor(was * 9) !== Math.floor(d.since * 9)) shed(d, 1) }
+        if (d.since * PACE[d.kind] < 3.5) lamp.dim = 1
+        const gate = d.leaf.machine
+        if (gate) { gate.leaf.free = d.k * (d.spot.size.h - LEFT); gate.heard(was, d.since); gate.falls(was, d.since, d.spot.position.y) }
+        else if (d.kind !== 'freezer') { const stop = DOORS[d.kind]; if (was === 0 || (was < stop && d.since >= stop)) shed(d, 9); else if (d.since < stop && Math.floor(was * 9) !== Math.floor(d.since * 9)) shed(d, 1) }
         if (!d.told && d.since >= DOORS.look && freeAt(d.kind, d.k, d.spot.size)) { d.told = true; ctx.world.setDoor(d.spot.id, true) }
         if (d.kind === 'freezer' && d.burst < 3 && d.since > BURSTS[d.burst]) {
           d.burst++; const { w, h } = d.spot.size
@@ -367,7 +379,7 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
       }
     },
     frame(t) {
-      let now: Door | null = null; for (const d of doors.values()) if (d.since >= 0 && d.since < CLEAR && (!now || d.since < now.since)) now = d
+      let now: Door | null = null; for (const d of doors.values()) if (d.since >= 0 && d.since * PACE[d.kind] < CLEAR && (!now || d.since < now.since)) now = d
       air.mesh.visible = false; lamp.power = 0
       const part = clamp(1 - (ctx.now - t) * 60)
       for (const d of doors.values()) {
@@ -377,12 +389,12 @@ export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors
         if (d.since < 0) { yields(d, d.no.give(t), t); continue }
         hang(d, s); d.leaf.set(k, s)
         if (d !== now) continue
-        const { size, position: at, yaw } = d.spot, bright = shine(s); gap(d.kind, k, size, d.leaf.side ?? 1, open)
+        const { size, position: at, yaw } = d.spot, pace = PACE[d.kind], bright = shine(s * pace); gap(d.kind, k, size, d.leaf.side ?? 1, open)
         // The light stands in the other room and gets as much of the opening as is free.
         const share = clamp((open.y - open.x) * (open.w - open.z) / (size.w * size.h)); lamp.power = 14 * bright * share; lamp.color.copy(d.light); facing(yaw, lamp.at).multiplyScalar(-d.from).add(at).setY(at.y + 1.5)
         if (d.from < 0) open.set(-open.y, -open.x, open.z, open.w)
         air.mesh.position.copy(at).addScaledVector(facing(yaw, v), d.from * (Math.abs(d.z) + 0.02)); air.mesh.rotation.y = yaw + (d.from > 0 ? Math.PI : 0)
-        air.show(size, open, d.light, bright, d.kind === 'freezer', s, DOORS[d.kind], t)
+        air.show(size, open, d.light, bright, d.kind === 'freezer', s * pace, DOORS[d.kind] * pace, t)
       }
     },
   }

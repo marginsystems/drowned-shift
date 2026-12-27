@@ -1,6 +1,6 @@
 // Everything in the world that a player uses. rules decides, this part shows it: it reads ctx.rules, listens to the bus
 // and never takes scrip or gives a weapon. What is on screen always follows from rules, the events only add the movement.
-import { STEP, type Ctx, type Spot, type Stations } from '../contract.ts'
+import { STEP, type Ctx, type DoorId, type Spot, type Stations } from '../contract.ts'
 import { createBits, type Bits } from './bits.ts'
 import { createBoards, type Boards } from './boards.ts'
 import { createCrane, type Crane } from './crane.ts'
@@ -39,6 +39,7 @@ export function createStations(ctx: Ctx): AllStations {
   return Object.assign(it, {
     look,
     grip: (id: number) => it.boards?.gripOf(id) ?? null,
+    machine: (id: DoorId) => { build(); return it.doors.machine(id) },
     init: () => look.load(),
     reset() { build(); it.bits.clear(); for (const s of all) s.reset(); follow(); last = ctx.now },
     step(dt: number) { build(); for (const s of all) s.step(dt) },
