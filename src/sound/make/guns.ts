@@ -134,10 +134,10 @@ export function slide(d: Dsp, sec: number, from: number, to: number): Wave { con
 
 export function action(d: Dsp, id: string, i = 0): Wave {
   const x = d.buf(id === 'pump' ? .9 : id === 'lever' ? .55 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
-  // Back and home of the real one, and the empty case that goes with it.
-  if (id === 'pump' && lay(d, x, id, 'back', i, .06, .72, { lead: .06, rest: .09 })) { lay(d, x, id, 'home', i, d.about(.232, .02), 1.05, { lead: .11, rest: .2 }); put(casing(d, 1.6, .55), .1, .3) }
+  // Back and home of the real one. The empty case that goes with it is a sound of its own, see cases.ts.
+  if (id === 'pump' && lay(d, x, id, 'back', i, .06, .72, { lead: .06, rest: .09 })) { lay(d, x, id, 'home', i, d.about(.232, .02), 1.05, { lead: .11, rest: .2 }) }
   else if (id === 'lever' && lay(d, x, id, 'back', i, .055, .62, { lead: .055, rest: .1 })) { lay(d, x, id, 'home', i, d.about(.202, .02), 1.05, { lead: .1, rest: .2 }); put(ring(d), .12, .204) }
-  else if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)); put(casing(d, 1.6, .55), .18, .3) }
+  else if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)) }
   else if (id === 'lever') { put(clack(d, 1.05, 1.1, 1.1), .8, 0); put(slide(d, .06, 1700, 3400), .35, .02); put(d.modes(.12, [[1510, .5, .1], [2660, .4, .08], [3890, .3, .06]], .03), .5, .085); put(clack(d, 1.2, 1.2), 1.05, d.about(.2, .05)) }
   else for (const [n, [when, kind, level]] of GUNS[id].action.entries()) {
     // The slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it.
@@ -146,12 +146,50 @@ export function action(d: Dsp, id: string, i = 0): Wave {
   }
   return d.seal(x, .0004, .02)
 }
+/** The last round is out: back it goes, and there it is caught and stays. One hit, and the empty gun that rings after it. */
+export function lock(d: Dsp, id: string, i = 0): Wave {
+  const x = d.buf(.34), { steel } = GUNS[id], t = d.about(id === 'sidearm' ? .05 : .062, .06), real = lay(d, x, id, 'back', i, t, 1, { lead: .014, rest: .16, weight: .8 })
+  d.add(x, d.peak(knock(d, steel)), real ? .3 : 1, t); d.add(x, d.peak(d.modes(.24, steel.map(([f, g, s]) => [f * .82, g, s * 3.2] as Mode), .02)), .22, t + .002); return d.seal(x, .0004, .04)
+}
+/** The guns that can jam: those that feed themselves. */
+export const JAMS = ['sidearm', 'carbine', 'smg', 'lmg'] as const
+/** Seconds from the hand at the bolt until it is right back, as weapons moves it, and how much sooner that is with Quick Hands. The takes are made for quick hands. */
+export const RACK: Record<string, number> = { sidearm: .266, carbine: .31, smg: .28, lmg: .355 }, QUICK = 1.45
+/** A round that does not go in. stops: the bolt runs into brass and stands still, and nothing rings after it. back: the hand tears it back. home: it runs home, and this time all the way. */
+export function jam(d: Dsp, id: string, what: 'stops' | 'back' | 'home', i = 0): Wave {
+  const x = d.buf(what === 'stops' ? .3 : .45), s = heavy(id), { steel } = GUNS[id]
+  if (what === 'stops') {
+    // Brass bends under it: a short bite and no ring, for the hand still feels it.
+    const t = d.about(.05, .06), real = lay(d, x, id, 'home', i, t, .9, { lead: .045, rest: .008, weight: .7, pitch: .92 }), bite = d.env(d.ring(d.white(.06), [[3050, 1, .012], [4720, .8, .01], [6900, .4, .008]], .05), .001, .045)
+    d.add(x, d.peak(d.low(clack(d, s * 1.2, .08, .8), 2600)), real ? .5 : 1, t); d.add(x, d.peak(bite), .4, t + .004); d.add(x, d.env(d.sine(.07, glide(260 / s, 150 / s, .03)), .001, .04), .7, t); d.add(x, d.peak(clack(d, .5, .1, 1.2)), .16, t + d.rand(.07, .1)); return d.seal(x, .0004, .03)
+  }
+  const back = what === 'back', t = back ? RACK[id] / QUICK : .004, real = lay(d, x, id, what, i, t, 1, { lead: back ? .06 : .004, rest: back ? .08 : .2, weight: back ? .9 : 1.2 })
+  d.add(x, d.peak(knock(d, steel)), real ? .25 : .9, t); d.add(x, d.peak(clack(d, s * (back ? 1.1 : 1.2), back ? .5 : .8, .95)), real ? .22 : back ? .7 : 1.1, t); if (back) { d.add(x, d.peak(clack(d, s * .8, .2, .8)), .22, .003); d.add(x, d.peak(slide(d, .07, 1400 / s, 2900 / s)), .22, t - .07) }
+  return d.seal(x, .0004, .04)
+}
 /** One part of a gun against another: what it is made of rings, over a short dry tap. */
 function knock(d: Dsp, steel: readonly Mode[]): Wave { const f = steel[0][0]; return d.mix([d.modes(.02 + steel[0][2] * 1.2, steel, .04), .7], [d.env(d.band(d.white(.02), f * 1.6, .8), .0003, .01), .7], [d.env(d.sine(.04, Math.min(300, f * .3)), .0005, .022), .4]) }
 /** A coil that is pushed together and sings as it opens. */
 function twang(d: Dsp, f: number): Wave { const x = d.modes(.16, [[f, .8, .12], [f * 1.94, 1, .1], [f * 3.07, .7, .075], [f * 5.4, .4, .05]], .02); return d.gain(x, t => .65 + .35 * Math.sin(t * 6.283 * 46)) }
 /** Loose metal shaken: many little knocks. */
 export function rattle(d: Dsp, sec: number, count: number, size: number): Wave { const x = d.buf(sec + .08); for (let i = 0; i < count; i++) d.add(x, clack(d, size * d.rand(.6, 1.1), .5, d.rand(.8, 1.3)), d.rand(.25, .8), sec * (i + d.r()) / count); return x }
+/** What an empty case or the hull of a shell says to the floor it falls on. A hull is paper with a brass foot: more of a tock than a ring. */
+export function spent(d: Dsp, floor: Floor, hull: boolean): Wave {
+  const x = d.buf(.75), size = hull ? d.rand(1.5, 1.8) : d.rand(.92, 1.2), f = 3900 / size
+  if (floor === 'water') {
+    d.add(x, d.env(d.band(d.white(.07), 3100, .7), .0008, .045), .5); for (let i = 0, t = .014; i < 2; i++) { const b = d.hz(420, 760) / size; d.add(x, d.env(d.sine(.12, glide(b, b * 2.1, .07)), .003, .06), 1 - .5 * i, t); t += d.rand(.05, .09) }
+    return d.seal(x, .0004, .04)
+  }
+  const wood = floor === 'wood', sheet = floor === 'grate', ring = (hull ? .35 : 1) * (wood ? .3 : 1); let t = 0, gap = d.rand(.1, .15) * (wood ? .7 : 1), v = 1
+  while (t < .6 && gap > .014) {
+    d.add(x, d.modes(.1, [[f, .7, .06], [f * 1.73, .5, .045], [f * 2.41, .3, .03]].map(([a, b, c]) => [a, b * ring, c * (wood ? .45 : 1)] as Mode), .05), v, t); if (hull) d.add(x, d.modes(.05, [[840, 1, .022], [1530, .7, .016]], .08), .7 * v, t)
+    if (wood) d.add(x, d.modes(.08, [[245, 1, .05], [470, .8, .04], [880, .5, .025]], .08), .8 * v, t); if (sheet) d.add(x, d.modes(.3, [[590, .7, .22], [1160, .8, .17], [2070, .5, .1]], .05), .6 * v, t)
+    t += gap; gap *= wood ? .58 : .68; v *= wood ? .42 : .62
+  }
+  // The last of it: it rolls a hand's breadth.
+  if (!wood) { const roll = d.band(d.white(.22), 2600 / size, 1.2); d.gain(roll, u => (1 - u / .22) * (.4 + .6 * Math.sin(u * 95) ** 2)); d.add(x, d.peak(roll), .06, Math.min(.5, t)) }
+  return d.seal(x, .0004, .04)
+}
 /** A spent case, dropped: it rings, bounces quicker and quicker, and rolls. */
 export function casing(d: Dsp, size: number, sec = .7): Wave {
   const x = d.buf(sec), f = 3900 / size; let t = 0, gap = d.rand(.1, .15), v = 1

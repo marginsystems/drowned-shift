@@ -32,14 +32,14 @@ Metres, Y up, floor at `y = 0`, the gantry at `y = 3.2`. North is `-Z`, the sea 
 | `boiler` | Boiler house | 7.5, gantry at 3.2 |
 | `slipway` | Slipway | 7.5, landing at 3.2 |
 
-Each room has one thing that frightens and one light that rules it. Keep it at one of each.
+Each room has one thing that frightens, and one light that rules it. Keep it at one of each: a second light in a room, like the amber bulb of the cold store, is small or comes and goes, and marks a place. The slip alone is ruled from outside, by the storm, and its harbour lights mark the two sides of the ramp. The night is cold and the things are muted, so that all colour comes from the lamps.
 
 | Zone | What one sees | The strongest light |
 | --- | --- | --- |
-| `packing` | the clothes of the shift on the hooks over the north-east table, and the shoal on the wall behind them, of which the last is no cod | the lamp in the west, the moon in the east |
-| `cold` | the rack by the shutter with no fish on it: the shift, sewn into canvas, one of them empty and one with an arm out. A single one far back among the fish is the hint | the tube in the middle, and the lamp by the shutter behind the rack |
-| `slipway` | the net in the mouth of the slip, with somebody in it | the sea and the sky outside |
-| `boiler` | the bench opposite the fires, with eight pairs of boots before it, one place empty and nobody to wear them | the fire |
+| `packing` | the clothes of the shift on the hooks over the north-east table, and the shoal on the wall behind them, of which the last is no cod | warm work lamps low over the tables, against the shafts of the moon. While a tide runs, the red tide lamp over the dock shutter turns once in four seconds |
+| `cold` | the rack by the shutter with no fish on it: the shift, sewn into canvas, one of them empty and one with an arm out. A single one far back among the fish is the hint | cold blue-green tubes, and one amber bulb at the shutter behind the rack |
+| `slipway` | the net in the mouth of the slip, with somebody in it | the storm outside, a green and a red harbour light that swing over the slip, and the beam of the lighthouse, which comes by every twelve seconds |
+| `boiler` | the bench opposite the fires, with eight pairs of boots before it, one place empty and nobody to wear them | the fires, deep orange, and the steam they light. Above it is black |
 
 None of those that hang is in `ray` or `move`: they are over a table, inside a rack and above the boom, where nobody walks.
 
@@ -111,14 +111,17 @@ High above them, and above the mouth of the slip, are **glazed windows** that ne
 pip install bpy pillow numpy
 node --experimental-strip-types tools/world/export-layout.mjs layout.json
 # one folder for each scan in tools/world/surfaces.json, fetched with .claude/skills/threejs-photogrammetry/scripts/fetch_scan.py
+# or, those of ambientCG, with tools/world/fetch_ambient.py
 python tools/world/textures.py scans public/world
 python tools/world/signs.py public/world   # also needs fonttools and brotli
 python tools/world/build.py layout.json scans public/world --size 2048 --samples 96
 node tools/world/rooms.mjs   # last, since it takes pictures of what the others made
 ```
 
-- **What stands in the way has a box.** Between ankle and eye nothing is drawn where no box of `layout.ts` stops anybody, but for what hangs close to a wall and the few old things a test names. Stains, coal dust and worn paths are in the colour of the floor (`worn` in `cannery.py`), so that blood and the marks of shots lie on them as on any floor.
-- **Two sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same two sets in their vertices. Both are stored as a cube root and without loss: a picture with loss put red and green patches on dark walls.
+- **What stands in the way has a box.** Between shin and eye nothing is drawn where no box of `layout.ts` stops anybody, but for what hangs close to a wall and the few old things a test names. Stains, coal dust and worn paths are in the colour of the floor (`worn` in `cannery.py`), so that blood and the marks of shots lie on them as on any floor.
+- **Three sets of light.** `light-moon.webp` is the moon and the sky, `light-lamps.webp` is every lamp and fire. The game multiplies the second one by the power of each zone, so the light on the walls dips with its lamp. Small things carry the same three sets in their vertices. Both are stored as a cube root and without loss: a picture with loss put red and green patches on dark walls.
+- **The third set is for the lamps that move** (`SIGNALS` in `layout.ts`, [src/world/signals.ts](../src/world/signals.ts)): the tide lamp, the two harbour lights and the lighthouse. `light-live.webp` and the probes hold how much of each reaches a place, bounced light included: red is the tide lamp in the packing hall and the red harbour light on the slip, green the green one, blue the lighthouse. The game multiplies them by where the lamp points at the moment (`wLive` in `shade.ts`). So they fall on everything that went through `ctx.world.light`, the gun and the drowned too, without a light of three.js. None of them flashes: they turn, swing or pass, and nothing goes from dark to full in less than a third of a second. With "fewer flashes" they glow and stand still.
+- **What lies about** is made by [tools/world/litter.py](../tools/world/litter.py): nets, ropes, buckets, hooks, crates with labels, puddles, cables, papers, broken glass and more. What lies on the floor is lower than 20 cm and stops nobody. What stands there has a box in `layout.ts`. The bake writes where all of it is to `tools/world/things.json`, and a test holds that at every place on the ground floor at least five different things are within three metres. The ramp of the slip is left out: the sea takes everything along there.
 - **The lockers with the tins and the salvage crane are in the bake, but not in the files.** `guests` in `build.py` puts plain boxes where `src/stations` will draw them, so that the floor and the wall are dark there. The sizes of the lockers are those of `ROW` and `BOX` in `src/stations`. Of the crane it is what stays in each of its three places: rail, hangers, curtains, casing, hatch and trestles, with the numbers of `place` in `src/stations/crane.ts`, and in `CRANES` what `place` finds out about each room. When any of those, `PERKS` or `CRATES` change, bake again. What hangs overhead lets a part of the light through: a piece of wall that turns almost black opens the eye in `src/fx` for the whole picture, and then every shot flashes more. So measure the flashes after a bake that makes something darker, too. The probes are baked without them, since they light the lockers and the crane themselves.
 - **`ctx.world.light(root)`** gives your materials the light of the place they are in: probes every 0.8 m, one box for each zone, which look six ways. Call it once for each new object. It works on every `MeshStandardMaterial` and `MeshPhysicalMaterial`, skinned and instanced ones too. It also brings **the reflections of the room**, see the next point. Do not add lights of your own for the room, and do not set `envMap`: whoever went through `light` needs neither.
 - **What shines shows the room it is in** ([src/world/rooms.ts](../src/world/rooms.ts)): wet floors, steel, glazed tiles, paint, tins, panes, and the guns, hands and drowned that went through `light`. There are 14 pictures all round, three in each zone, one in the nook of the boiler house and one out at sea; their places are `VIEWS` in `layout.ts`. They are taken of the finished map in this game's own renderer, twice, so that the second round has in it what the first one put on wet floors.

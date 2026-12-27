@@ -63,7 +63,7 @@ describe('into slow motion and out again', () => {
   it('goes in again when it slows down while it still opens', () => { run(.5); run(.5, .3); for (const k of [.4, .5, .6]) frame(k); expect(desk.mixer!.slow).toBe(1); for (const k of [.5, .4, .3]) frame(k); expect(desk.mixer!.slow).toBe(DEEP) })
   it('lends no strip out while its sound still goes on, however the ramps fall', () => {
     for (const [a, b] of [[.05, .9], [.3, .1], [.4, .4], [.7, .05]]) {
-      run(1.5); const l = ['buoy', 'horn', 'casing', 'kill'].map(n => desk.mixer!.play(n, v(0, 0, -2), 0, 1, n === 'casing' ? .4 : 0)!), src = l.map(s => s.src! as unknown as Src); run(a); run(b, .3); const until = () => l.map((s, i) => (s.src as unknown) === src[i] ? s.until : Infinity)
+      run(1.5); const l = ['buoy', 'horn', 'case.stone', 'kill'].map(n => desk.mixer!.play(n, v(0, 0, -2), 0, 1, n === 'case.stone' ? .4 : 0)!), src = l.map(s => s.src! as unknown as Src); run(a); run(b, .3); const until = () => l.map((s, i) => (s.src as unknown) === src[i] ? s.until : Infinity)
       run(.02 + F); const u = until(); src.forEach((s, i) => { if (u[i] < Infinity && u[i] > card.currentTime) expect(u[i], `${a} ${b} ${i}`).toBeGreaterThan(s.end() - .02) }); run(2)
     }
   })

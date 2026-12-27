@@ -5,9 +5,12 @@ import type { Glows } from '../contract.ts'
 import { CONTACT, createContact } from './contact.ts'
 import { FOCUS } from './focus.ts'
 import { createHaze } from './haze.ts'
+import { createSpatter, SPATTER } from './spatter.ts'
 import { toneCube, TONED } from './tone.ts'
 
 export const DROPS = 14, HITS = 3
+/** What the drops on the eye do to light that goes through them, and what comes back from them: blood, or the water that is there instead when somebody wants no blood. */
+const BLOOD = { stain: new THREE.Vector3(3.4, 17, 19), own: new THREE.Vector3(0.17, 0.004, 0.003) }, MURK = { stain: new THREE.Vector3(1.5, 0.85, 0.8), own: new THREE.Vector3(0.09, 0.13, 0.12) }
 const LEVELS = 5
 /** How far the eye opens. at: stops at which it does nothing. share: how much of the difference it makes up for. most: stops. */
 const EYE = { at: -4.1, share: 0.55, most: 2.6 }
@@ -40,13 +43,16 @@ export interface Look {
   hits: THREE.Vector3[]
   /** x, y in heights from the middle, z radius, w how long it is stretched. */
   drops: THREE.Vector4[]
+  /** Whether the spatter on the eye is blood, and whether it is seen at all: not from outside. */
+  gore: boolean; eye: boolean
   dropCount: number
 }
 export function createLook(): Look {
-  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0 }
+  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0, gore: true, eye: true }
 }
 
-export function createFrame(renderer: THREE.WebGLRenderer) {
+/** random: for the drops on the eye. */
+export function createFrame(renderer: THREE.WebGLRenderer, random: () => number) {
   const gl = renderer.getContext() as WebGL2RenderingContext
   /** What the card can do for this very format, which can be less than for the canvas. */
   const most = Math.max(0, ...Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array | null) ?? []))
@@ -103,18 +109,20 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
   const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material as THREE.MeshBasicMaterial; renderer.setRenderTarget(to); renderer.render(post, lens) }
   const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer), haze = createHaze(contact.uniforms, contact.places, pass, draw)
+  const alone = new THREE.Scene(), spatter = createSpatter(random, pass, draw, (mesh, to) => { alone.children = [mesh]; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(to); renderer.render(alone, lens); renderer.autoClear = auto })
 
   const end = pass({
-    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air,
+    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
-  }, SANE + TONED + CONTACT + `
+  }, SANE + TONED + CONTACT + SPATTER + `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
     vec2 q=vUv,p=(vUv-.5)*vec2(aspect,1.);float r=dot(p,p)/(aspect*aspect*.25+.25),dim=1.,blur=0.,sharp=1.;
     float side=spot.w>0.?spot.w*smoothstep(0.,${FOCUS.soft.toFixed(2)},min(length(p-spot.xy)-spot.z,length(p)-${FOCUS.centre.toFixed(2)})):0.;
+    thickness(vUv);q+=thick.xy*vec2(1./aspect,1.)*.035;
     for(int i=0;i<${DROPS};i++){
       if(i>=dropCount)break;
       vec4 d=drops[i];vec2 o=(p-d.xy)/vec2(d.z,d.z*d.w);
@@ -173,12 +181,13 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
     float beat=.5+.5*sin(time*5.2);
     c*=1.-low*(.55+.2*beat)*smoothstep(.12,.95,r);
     c+=vec3(.05,.002,.001)*low*(.35+.65*beat)*smoothstep(.45,1.1,r);
-    // Being hit: the side it came from goes dark and red.
+    // Being hit: the side it came from goes dark. The blood itself is in the drops.
     vec2 way=normalize(p+1e-5);
     for(int i=0;i<${HITS};i++){
       float m=hits[i].z*smoothstep(.1,.85,dot(way,hits[i].xy))*smoothstep(.16,1.15,r+.3*soft(p*7.+hits[i].xy*9.)-.1*soft(p*23.));
-      c=mix(c,vec3(g*.5+.018,g*.03,g*.02),clamp(m*1.2,0.,.94));
+      c*=1.-clamp(m*.75,0.,.7);
     }
+    c=stained(c,exposure*open*exp2(texture2D(seen,vec2(.5)).r));
     c=mix(c,wash.rgb*(g+.25),wash.a);
     c=toned(c);
     float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));
@@ -190,6 +199,7 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
   let used = LEVELS
 
   return {
+    spatter,
     target: scene,
     /** The next picture is a new place: the eye is used to it at once. */
     blink() { fresh = true },
@@ -234,6 +244,8 @@ export function createFrame(renderer: THREE.WebGLRenderer) {
       e.seen!.value = seen[odd]!.texture
       e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt; e.rush!.value = look.rush; e.focus!.value = look.focus; e.spot!.value = look.spot; e.pale!.value = look.pale; e.lift!.value = look.lift
       e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount
+      spatter.render(); if (!look.eye) spatter.uniforms.filmed.value = 0
+      const kind = look.gore ? BLOOD : MURK; e.stain!.value = kind.stain; e.own!.value = kind.own
       draw(end, null)
       renderer.shadowMap.autoUpdate = auto
     },
