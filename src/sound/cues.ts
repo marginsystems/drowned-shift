@@ -4,6 +4,7 @@ import type { Surface } from '../contract.ts'
 import type { Dsp, Wave } from './dsp.ts'
 import * as dead from './make/dead.ts'
 import * as feats from './make/feats.ts'
+import * as gate from './make/gate.ts'
 import * as guns from './make/guns.ts'
 import * as hits from './make/hits.ts'
 import * as music from './make/music.ts'
@@ -95,6 +96,8 @@ cue('plank.hand', 'world', -26.5, d => things.plankHand(d), { n: 6, max: 3, gap:
 for (const k of [0, 1, 2]) cue(`plank.creak.${k}`, 'world', -25.5 + 2.5 * k, d => things.plankCreak(d, k), { n: 5, max: 3, kin: 'plank.creak', gap: .06, bend: .07, vary: 1.2, near: 3, fall: .85, room: .45 })
 cue('board.last', 'world', -13, d => things.lastPlank(d), { n: 3, max: 2, bend: .04, near: 4.5, fall: .75, room: .6 })
 cue('board.fix', 'world', -18, (d, i) => things.hammer(d, i % 6 + 1), { n: 6, max: 2, bend: .02, vary: .6, near: 2.5, room: .5 })
+// The motor and the curtain lie low, because they go on for seconds: what happens to them in between stands over them, and a shot over everything.
+for (const [name, level, make, n] of [['contactor', -20, gate.contactor, 2], ['chain', -17.5, gate.chain, 2], ['free', -17, gate.free, 2], ['slat', -15.5, gate.slat, 3], ['off', -20, gate.off, 2], ['shoes', -18.5, gate.shoes, 2], ['rest', -16.5, gate.rest, 2], ['motor', -23, gate.motor, 1], ['curtain', -20.5, gate.curtain, 1]] as const) cue(`gate.${name}`, 'world', level, d => make(d), { n, max: 2, bend: n > 1 ? .03 : 0, near: 5, fall: .8, room: .6 })
 cue('door.shutter', 'world', -13.5, d => things.shutter(d), { max: 2, near: 5, fall: .8, room: .6 }); cue('door.freezer', 'world', -14, d => things.freezer(d), { max: 2, near: 5, fall: .8, room: .5 }); cue('door.net', 'world', -15, d => things.netGate(d), { max: 2, near: 5, fall: .8, room: .5 })
 cue('token', 'mark', -35, d => things.tokens(d, 1), { n: 5, max: 4, gap: .045, bend: .05, room: .1 }); cue('tokens', 'mark', -28, d => things.tokens(d, 5), { n: 3, max: 2, gap: .1, bend: .04, room: .15 })
 cue('pay', 'world', -21, d => things.pay(d), { n: 2, max: 2, room: .2 }); cue('refused', 'world', -21, d => things.refused(d), { max: 1, gap: .25, bend: .03, room: .2 }); cue('unhook', 'world', -19, d => things.unhook(d), { max: 2, room: .3 }); cue('ammo', 'world', -19, d => things.ammo(d), { max: 2, room: .3 })
