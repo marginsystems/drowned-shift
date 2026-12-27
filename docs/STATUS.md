@@ -45,11 +45,16 @@ The pilot aims well, but it runs away badly and does not lead them in a circle a
 | Draw calls and triangles on low, with 24 of them up | | 87 calls and 0.48 million triangles in the packing hall, 94 and 0.70 million on the slipway |
 | Shaders that are still built during play | none | none, `npm run check` holds it |
 | Memory over twelve new starts and then eleven minutes of play ¹ | does not grow | Meshes, textures and shaders stay the same in number. The JavaScript heap creeps: 19.8 MB after the third start, 20.5 MB after the twelfth, 21.2 MB at the end |
-| Flashes in any second, over a quarter of the worst 10 degrees of the view | 3 at most, the limit in WCAG 2.3.1 | The light: 3 at most. Missed next to the boiler, with the view and the gun that jump at each shot: up to 5, see [Flashes](#flashes) |
+| Flashes in any second, over a quarter of the worst 10 degrees of the view | 3 at most, the limit in WCAG 2.3.1 | The light: 3 at most. In normal play the view and the gun jump with every shot, and their edges go over it, on purpose: see [Flashes](#flashes) |
 
 ¹ From scripts that are not in the repository, run on the built game: one loads it over a line that the browser holds to 50 Mbit, one times each part's `step` and `frame` with 24 of the drowned up, one starts twelve runs and plays on and reads the heap after a collection each time, and one puts the player at one place after the other. Draw calls come from `npm run frames -- --software`.
 
 ## Flashes
+
+**Since 26 December 2026 there are two ways to play.** The numbers further down are older.
+
+- **Normal play** has the full recoil. The view and the gun jump with every shot, and the edges that jump with them are over the limit below. Only light is held to it: measure with `--light`. The game warns of flashing lights when it starts.
+- **With "Fewer flashes"** everything counts, edges that jump as well, and nothing may be over the limit anywhere: measure with `--fewer`. The gun gets 0.4 of its kick there and the view half, two shots a second at most throw it all that way, and shots light neither the room nor the gun. One place is known to be over: the Distress Call at the tiled post, 26 % saturated red with four flashes, with or without its kick. It was so on `main` before the new recoil too (30 %).
 
 WCAG 2.3.1 allows three flashes in any second. A flash is a point that gets brighter by 0.1 and dark again, or the other way round, and it counts when a quarter of a window of 10 degrees does so. Saturated red has a stricter rule of its own. `npm run build && node tools/flashes.mjs` plays what flashes in the built game and counts both, in a quarter of an hour without a graphics card. All numbers are from 25 December 2026, on high, and at 256 × 160 where nothing else is said.
 
@@ -65,9 +70,9 @@ WCAG 2.3.1 allows three flashes in any second. A flash is a point that gets brig
 | Smg, from the hip and aimed | 0 | 0 | 2 | 0 and 1 |
 | Pump gun, from the hip and aimed | 2 | 2 | 3, and 2 of red | 0 and 1 |
 
-**What moves is over it next to the boiler.** Each shot throws up the view and the gun in the hand, and their bright edges get light and dark as well. Since the kick got steadier ([issue 304](https://github.com/marginsystems/drowned-shift/issues/304)) all five guns are within the limit in the other places at 256 × 160, from the hip and aimed. Close to the boiler the lmg and the carbine have 4 there when aimed, each over 26 % of the window where 25 % is the limit. At 768 × 480, where small patches of rust do not run into the dark ones beside them, the lmg has 5 from the hip and 4 aimed, the sidearm 4 from the hip and the carbine 4 aimed, each over 26 to 28 %. The sidearm aimed has 3 and the smg aimed 2 ([issue 305](https://github.com/marginsystems/drowned-shift/issues/305)). The other places were not measured with the kick at that size.
+**What moves was over it next to the boiler** on 25 December, with less recoil than normal play has now. Each shot throws up the view and the gun in the hand, and their bright edges get light and dark as well. Since the kick got steadier ([issue 304](https://github.com/marginsystems/drowned-shift/issues/304)) all five guns are within the limit in the other places at 256 × 160, from the hip and aimed. Close to the boiler the lmg and the carbine have 4 there when aimed, each over 26 % of the window where 25 % is the limit. At 768 × 480, where small patches of rust do not run into the dark ones beside them, the lmg has 5 from the hip and 4 aimed, the sidearm 4 from the hip and the carbine 4 aimed, each over 26 to 28 %. The sidearm aimed has 3 and the smg aimed 2 ([issue 305](https://github.com/marginsystems/drowned-shift/issues/305)). The other places were not measured with the kick at that size.
 
-**With the setting for fewer flashes** lightning is a glow, the current fades, no lamp stutters, and shots and explosions do not light the room: 0 for storm and current in the packing hall, the cold store and the slipway, and 1 for an explosion, over a third of the window and not over all of it. The light of the flare launcher and the glare on the gun do not follow it yet.
+**With the setting for fewer flashes** lightning is a glow, the current fades, no lamp stutters, and shots and explosions do not light the room: 0 for storm and current in the packing hall, the cold store and the slipway, and 1 for an explosion, over a third of the window and not over all of it. A flare burns quietly, and there is no glare on the gun.
 
 ## What was looked at
 
@@ -86,7 +91,7 @@ Pictures on high, most of them at 1440 × 900, taken over the evening and so not
 
 ## What is still weak
 
-- **Nobody can say that the game is safe for people with photosensitive epilepsy.** Three guns are over the limit for flashes next to the boiler because the picture jumps, see [Flashes](#flashes), and what keeps to it was measured in a few places only. The game warns of flashing lights while it loads and in the menu ([issue 233](https://github.com/marginsystems/drowned-shift/issues/233)).
+- **Nobody can say that the game is safe for people with photosensitive epilepsy.** In normal play the picture jumps with every shot and is over the limit for flashes, see [Flashes](#flashes). What keeps to it was measured in some places only. The game warns of flashing lights while it loads and in the menu ([issue 233](https://github.com/marginsystems/drowned-shift/issues/233)).
 - **The balance is only calculated.** A simulated decent player gets to tide 13 in the median of 40 runs. The pilot, when it may die (`npm run pilot -- --honest`), gets to tide 9 in the median of 16 in the real game, where the first sprinters come. Both are from an earlier commit, `855f64b`, and not from the table above ([the comparison](../tools/rules/README.md)). Nobody knows yet where a person ends.
 - **The slipway with all 24 in it is the heaviest place**: 139 draw calls and 1.17 million triangles on high. If a picture comes late anywhere, look there first.
 - There are six different drowned. When 24 are up, each of them is there about four times.

@@ -46,7 +46,7 @@ The middle of the front of the trigger, y and z, measured in the file: Tallyman 
 node tools/weapons/models/look.mjs public/weapons/pump.glb /tmp/shots
 node tools/weapons/play.mjs /tmp/shots pump
 npx vitest run test/weapons
-npm run build && node tools/flashes.mjs --only pump
+npm run build && node tools/flashes.mjs --fewer --only pump
 ```
 
-The first takes pictures on a bench, from all sides and from close by. The second takes them in the game: hip, aimed, reload. Look at them at full size. `tools/flashes.mjs` must not find more than three flashes in a second, nor more than on `main`.
+The first takes pictures on a bench, from all sides and from close by. The second takes them in the game: hip, aimed, reload. Look at them at full size. With `--fewer`, the setting for fewer flashes, `tools/flashes.mjs` must not find more than three flashes in a second, nor more than on `main`. In normal play the full recoil goes over that on purpose, and only the light has to keep to it: `--light`.

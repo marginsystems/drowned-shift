@@ -3,6 +3,8 @@
 // luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
 // 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
 //   node tools/flashes.mjs [--only storm,power,stutter,blast,last,opening,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
+// Two things must be within the limit: normal play with --light, and the setting for fewer flashes, --fewer, with everything counted. Normal play has the
+// full recoil, and the edges that jump with it are over the limit on purpose, so without either of the two a gun may fail here.
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
 // with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
