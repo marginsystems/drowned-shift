@@ -42,8 +42,8 @@ const TIP = 0.0065, FAR = 0.05
 const THICK = 0.01, SEATS = 0.012
 /** So many degrees a finger moves aside for something. */
 const SLANTS = 10
-/** How far a finger looks for something to touch: this much of the way from the open hand to the grip, and its outer joints alone further still. */
-const BEYOND = 1.25, CURLS = 1.75
+/** How far a finger looks for something to touch: this much of the way from the open hand to the grip, and its outer joints alone further still. The last joint of one that goes around something thin: WRAPS. */
+const BEYOND = 1.25, CURLS = 1.75, WRAPS = 2.6
 /** Past the grip a joint turns by so much, in radians, for each whole way: three joints of a finger, then of the thumb. */
 const FURTHER = [0.9, 1.3, 1], FURTHER_THUMB = [0.5, 0.7, 0.8]
 
@@ -62,6 +62,8 @@ export interface Fitting {
   trigger?: THREE.Vector3
   /** The thing is thicker or thinner than what the grip was made for: moves the hand up to 12 mm along where its palm looks, until the palm lies on it. */
   seat?: boolean
+  /** Fingers, 0 to 3, that hold something thin: once they touch it, their last joint goes on around it until the tip lies on something too. */
+  around?: readonly number[]
 }
 /** What came of it, for index, middle, ring, little finger and thumb: whether it has found something to touch, and how far it is from it, in metres (below 0: in it).
  *  `pull`: the same for the first finger on the trigger. `seat`: how far the hand was moved towards the thing. */
@@ -193,7 +195,7 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       const from = find(how.pose), pose: Pose = { at: from.at.clone(), turn: from.turn.clone(), q: from.q.slice(), trigger: from.trigger?.slice() ?? null }
       // Everything is worked out in the space of the hand, where nothing moves but the fingers.
       const place = new THREE.Matrix4().compose(v.copy(pose.at).applyQuaternion(how.turn).add(how.at), q.copy(how.turn).multiply(pose.turn), ONE).invert()
-      const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), how.trigger?.clone().applyMatrix4(place) ?? null, !!how.seat)
+      const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), how.trigger?.clone().applyMatrix4(place) ?? null, !!how.seat, how.around)
       poses.set(name, pose); return told
     },
   }
@@ -338,11 +340,11 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
     }
     seen[o] = x; seen[o + 1] = y; seen[o + 2] = z; seen[o + 3] = d; return Math.min(best, d - r)
   }
-  /** How much room there is around a finger, from its bone `first` on. Tells in `touched` which bone is the closest. */
-  function gap(f: number, cup: Float32Array, first: number): number {
+  /** How much room there is around a finger, from its bone `first` on. Tells in `touched` which bone is the closest. `tip`: only the outer half of each bone. */
+  function gap(f: number, cup: Float32Array, first: number, tip = false): number {
     bend(f, cup); let best = FAR, c = 0
     for (let i = 0; i < 3; i++) for (let b = balls[f * 3 + i], k = 0; k < b.length; k += 4, c++) {
-      if (i < first) continue
+      if (i < first || tip && k < b.length / 2) continue
       v.set(b[k], b[k + 1], b[k + 2]).applyQuaternion(axes[i]).add(spot[i]); const d = room(c, b[k + 3] - PRESS, best); if (d < best) { best = d; touched = i }
     }
     return best
@@ -373,7 +375,7 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
     /** Where a grip has the pad of the first finger, for a hand that has the same thing in another grip. */
     pad(from: Pose, to: Pose) { row.set(from.q.subarray(4, 16)); bend(0, from.q); return padNow().applyQuaternion(from.turn).add(from.at).sub(to.at).applyQuaternion(to.turn.clone().invert()).clone() },
     /** Closes all fingers of `pose` on the triangles, bone by bone from the knuckle out. `trigger`: the middle of its front. */
-    close(pose: Pose, open: Float32Array, around: Metal, trigger: THREE.Vector3 | null, seated: boolean): Fitted {
+    close(pose: Pose, open: Float32Array, around: Metal, trigger: THREE.Vector3 | null, seated: boolean, wraps: readonly number[] = []): Fitted {
       ({ tris, heaps } = around); near = new Int32Array(heaps.length / H)
       let seat = 0
       if (seated) {
@@ -412,6 +414,7 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
           if (Number.isNaN(s)) { for (let i = from; i < 3; i++) t[i] = from ? Math.max(1, t[from]) : 1; break }
           found = true; for (let i = from; i < 3; i++) t[i] = s; bone = touched + 1
         }
+        if (wraps.includes(f)) { const s = until(s => { for (let i = 0; i < 3; i++) put(open, pose.q, i, i < 2 ? t[i] : s); return gap(f, cup, 2, true) }, t[2], WRAPS, speed); if (!Number.isNaN(s)) t[2] = s }
         for (let i = 0; i < 3; i++) put(open, pose.q, i, t[i])
         told.touches.push(found); told.gaps.push(gap(f, cup, least) - PRESS)
         pose.q.set(row, o * 4)

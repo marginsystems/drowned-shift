@@ -2,7 +2,7 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { FLUNG, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { CUES, FLUNG, MOVES, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -138,5 +138,8 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
 }
+/** A gun without a reload of its own for the arms: what its parts do is as it always was, but down out of the picture. */
+const below = (id: string) => (n: Now, f: Frame) => { MOVES[id]!(n, f); if (n.stage !== 'none' && !n.calm) low(n, f) }
+for (const id of ['harpoon', 'flare']) DRILLS[id] = below(id)
 /** What can be heard in between, as CUES in moves.ts. */
-export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG }
+export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare! }
