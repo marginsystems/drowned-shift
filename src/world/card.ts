@@ -16,10 +16,10 @@ export interface Sent<T> { texture: T; fill(): Promise<void> }
 
 /** One picture for one texture. `like` says what kind of texture it is, before it is sent. */
 export async function picture(assets: Assets, card: Card, path: string, like: (t: THREE.Texture) => void): Promise<Sent<THREE.Texture>> {
-  const texture = new THREE.Texture(); like(texture)
+  const texture = new THREE.Texture(); texture.flipY = false; like(texture) // it is turned over while it is unpacked: WebGL leaves an ImageBitmap as it is
   let turn = 0
   async function fill() {
-    const mine = ++turn, image = await createImageBitmap(new Blob([await assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' }) // WebGL turns no ImageBitmap over
+    const mine = ++turn, image = await createImageBitmap(new Blob([await assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
     try {
       if (mine !== turn) return // the graphics card went a second time, and a newer one is at it
       texture.image = image; texture.needsUpdate = true; card.initTexture(texture)

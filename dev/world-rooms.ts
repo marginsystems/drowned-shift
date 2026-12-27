@@ -57,7 +57,7 @@ const u = quad.material.uniforms, pause = () => new Promise(r => setTimeout(r))
 /** One round: every place, seen in the light of the bake and in what the last round has put into the texture. */
 async function round(face: number, many: number, say: (s: string) => void): Promise<Uint8Array[]> {
   const cube = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera = new THREE.CubeCamera(0.05, 150, cube)
-  const out = COLUMNS.map(({ w }) => new Uint8Array(w ** 2 * 4 * n)) // the first level is one that the game does without
+  const out = COLUMNS.map(({ w }) => new Uint8Array(w ** 2 * 4 * n)) // the levels from 512 down, as the game takes them
   for (let i = 0; i < n; i++) {
     const [x, y, z] = VIEWS[i]!, home = zoneOf(x, z)
     for (const g of look.building.children) g.visible = home ? g.name === home || g.name === 'outside' || g.name === 'glass' || g.name === 'signs' || g.name.startsWith('door:') : true

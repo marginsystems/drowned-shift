@@ -237,6 +237,7 @@ export function createLook(ctx: Ctx): Look {
       const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b) }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
         const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
+        t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         let turn = 0
         /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */

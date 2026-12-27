@@ -50,7 +50,7 @@ describe('pictures on the graphics card', () => {
   it('sends one picture and closes it', async () => {
     let asked: unknown; global.createImageBitmap = async (_b: Blob, o: unknown) => { asked = o; return bitmap(1, 4, 4) }
     const c = card(), s = await picture(assets, c as never, 'world/sky.jpg', t => { t.anisotropy = 8 })
-    expect(asked).toEqual({ imageOrientation: 'flipY', premultiplyAlpha: 'none' }); expect(c.rooms).toEqual([s.texture]); expect(open).toEqual([]); expect(s.texture.anisotropy).toBe(8)
+    expect(asked).toEqual({ imageOrientation: 'flipY', premultiplyAlpha: 'none' }); expect(c.rooms).toEqual([s.texture]); expect(open).toEqual([]); expect(s.texture.anisotropy).toBe(8); expect(s.texture.flipY).toBe(false) // or it might be turned over twice
     await s.fill(); expect(c.rooms.length).toBe(2); expect(open).toEqual([])
   })
   it('lets the newest win when the card goes twice', async () => {

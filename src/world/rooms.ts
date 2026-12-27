@@ -33,7 +33,7 @@ vec3 wPicture(int i, int box, vec3 p, vec3 r, float rough) {
 	float far = min(min(wEdge(p.x, r.x, low.x, high.x), wEdge(p.y, r.y, low.y, high.y)), wEdge(p.z, r.z, low.z, high.z));
 	vec3 to = p + r * far - wViews[i];
 	rough *= sqrt(clamp(far / length(to), 0.02, 2.0)); // what is close to the surface is sharp in it
-	vec3 c = textureLod(wRooms, vec3(wFold(to) * ${(INNER / 2).toFixed(6)} + 0.5, float(i)), ${(LEVELS - 1).toFixed(1)} * pow(min(1.0, rough / 0.85), 0.6667) - 1.0).rgb; // the first level is not sent
+	vec3 c = textureLod(wRooms, vec3(wFold(to) * ${(INNER / 2).toFixed(6)} + 0.5, float(i)), ${(LEVELS - 1).toFixed(1)} * pow(min(1.0, rough / 0.85), 0.6667) - 1.0).rgb; // roughAt counts from a level of 1024 that nobody keeps
 	c *= c; return c * c * ${REACH.toFixed(1)};
 }
 /** What a surface at p shows of the room, looking along r. off is where to stand to be in the room and not in its wall. */
