@@ -163,7 +163,16 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
   },
   lmg: {
-    right: { gun: { pose: 'rifle', at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1], trigger: [0, -0.019, -0.0465] } },
-    left: { gun: { pose: 'foreend', at: [-0.012, -0.02, -0.335], turn: [0, -20, 15] } },
+    right: {
+      gun: { pose: 'rifle', at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1], trigger: [0, -0.019, -0.0465] },
+      bolt: { pose: 'lever', at: [0.0533, 0.0535, -0.0781], turn: [38.1, -15, -49.1], on: 'bolt', solid: ['bolt'] },
+    },
+    left: {
+      gun: { pose: 'foreend', at: [-0.012, -0.02, -0.335], turn: [0, -20, 15] },
+      // The lid by its front edge, from the left and from above. The box from below, on the palm. The flat hand for a last blow on the lid.
+      lid: { pose: 'break_open', at: [0, 0.066, -0.195], hand: [[0.7, -0.1, 0.7], [0, -1, 0.3]], on: 'cover', solid: ['cover', 'body', 'mag'] },
+      box: { pose: 'mag_push', at: [-0.1078, -0.1058, -0.1519], turn: [23.3, -12.8, 12.3], on: 'mag', solid: ['mag', 'body'] },
+      shut: { pose: 'mag_push', at: [-0.0016, 0.0727, -0.1752], turn: [192.7, 40.9, 10.5], on: 'cover', solid: ['cover', 'body', 'mag', 'bolt'] },
+    },
   },
 }
