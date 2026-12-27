@@ -650,6 +650,7 @@ def inlaid():
     _, mid, fine = chance(k)
     metal = np.clip(silver + gold, 0, 1)
     there = there * smooth(-0.034, -0.062, Z[k])
+    # Where there is no wire, `metal` and `cut` are 0 and the wood keeps its grain. Under the wire the grain goes.
     b.high[k] = b.high[k] * (1 - metal) + cut * 0.80
     low = smooth(-0.04e-3, -0.55e-3, cut) * (1 - metal)
     paint(k, 0.42 * there * (1 - metal), tone('#22140b'), 0.50)

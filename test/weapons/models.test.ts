@@ -57,7 +57,8 @@ describe('the modelled guns', () => {
   })
   it('all files together stay small, and none is missing', () => {
     const size = (id: string) => { expect(existsSync(path(id)), id).toBe(true); return statSync(path(id)).size / 1e6 }
-    expect(Object.keys(GUNS).reduce((n, id) => n + size(id), 0), 'the guns').toBeLessThan(14.5); expect(size('knife') + size('hands')).toBeLessThan(6.5)
+    const guns = Object.keys(GUNS).reduce((n, id) => n + size(id), 0), rest = size('knife') + size('hands')
+    expect(guns, 'the guns').toBeLessThan(14.5); expect(rest, 'knife and hands').toBeLessThan(6.5); expect(guns + rest, 'all ten together').toBeLessThan(19.5)
   })
   it('a file that does not come leaves the stand-in, and the others are used', async () => {
     const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)
