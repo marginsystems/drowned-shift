@@ -215,7 +215,7 @@ describe('fingers around a thing', () => {
     const told = arms.left.fit('rod', { pose: 'foreend', at: V(0, 0, 0), turn: NONE, gun, solid: [mesh] }); expect(told.touches.every(Boolean)).toBe(true); expect(told.gaps.every(g => Math.abs(g) < 0.001)).toBe(true)
   })
   it('holds a real gun, wherever that gun is, with the first finger beside the trigger and then on it', async () => {
-    const arms = await load(), gun = (await gltf('weapons/sidearm.glb')).scene.getObjectByName('gun')!, trigger = V(0, -0.019, -0.0465), at = V(0.001, -0.031, 0.006)
+    const arms = await load(), gun = (await gltf('weapons/sidearm.glb')).scene.getObjectByName('gun')!, trigger = V(0, -0.016, -0.0416), at = V(0.001, -0.03, -0.002)
     const first = arms.right.fit('a', { pose: 'pistol', at, turn: NONE, gun, solid: [gun], trigger }); expect(first.touches).toEqual([true, true, true, true, true]); expect(first.gaps.every(g => Math.abs(g) < 0.001)).toBe(true); expect(first.pull!).toBeGreaterThan(-0.003)
     const tip = () => skin(arms, arms.right, p => p.distanceTo(trigger)).index3
     show(arms, arms.right, 'a', 1, 0, at); expect(tip()).toBeGreaterThan(8)

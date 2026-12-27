@@ -12,7 +12,7 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 
 | File | Gun | Parts besides `body`, and what the code does with them | Rests at | `sight` y, z | `muzzle` y, z | `eject` | Left palm |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sidearm` | Tallyman | `bolt`: the slide, back 0.034. `mag`: out by the foot of the grip | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0525, 0.030 | 0.031, −0.168 | 0.014, 0.040, −0.030 | around the right hand |
+| `sidearm` | Tallyman | `bolt`: the slide, back 0.034. `mag`: out by the foot of the grip | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0457, 0.0195 | 0.026, −0.1715 | 0.006, 0.034, −0.022 | around the right hand |
 | `pump` | Gullscare | `pump`: back 0.088. `shell`: goes into the belly in the reload, hidden else | pump 0, 0, −0.38; shell −0.03, −0.12, −0.08 | 0.0585, −0.160 | 0.030, −0.670 | 0.020, 0.026, −0.090 | under the pump, y −0.0225, z −0.375, half as wide as 0.0215 |
 | `carbine` | Breakwater | `bolt`: back 0.062, its handle on the right at 0.029, 0.033, −0.066. `mag`: hooked in at the front | bolt 0.02, 0.03, −0.07; mag 0, −0.05, −0.115 | 0.057, −0.020 | 0.026, −0.630 | 0.018, 0.034, −0.080 | y −0.017, z −0.330, half 0.0188 |
 | `smg` | Netmender | `bolt`: back 0.060, handle at 0.030, 0.031, −0.080. `mag`: hangs below | bolt 0.02, 0.03, −0.08; mag 0, −0.1, −0.135 | 0.0595, 0.020 | 0.022, −0.400 | 0.022, 0.034, −0.120 | y 0.0035, z −0.270, half 0.0172 |
@@ -20,6 +20,8 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 | `lmg` | Foghorn | `bolt`: back 0.075, handle at 0.048, 0.030, −0.080. `mag`: the box, taken from below left. `cover`: the lid, turns 1.15 up around its rear edge | bolt 0.03, 0.03, −0.08; mag −0.05, −0.045, −0.12; cover 0, 0.05, −0.02 | 0.0765, 0.020 | 0.020, −0.735 | 0.028, 0.008, −0.120 | y −0.032, z −0.335, half 0.025 |
 | `harpoon` | Gaffer | `round`: the spear, comes in over the muzzle. `bolt`: 0.03 back while loaded | round 0, 0.028, −0.36; bolt 0.028, 0.03, −0.03 | 0.0695, 0 | 0.028, −0.380 | none | y −0.0205, z −0.250, half 0.0225 |
 | `flare` | Distress Call | `barrel`: tips 0.95 down around its hinge, with `shell` as its child. `hammer`: turns −0.6 | barrel 0, −0.002, −0.066; in it shell 0, 0.03, 0.002; hammer 0, 0.034, 0.027 | 0.0595, −0.072 | 0.028, −0.225 | optional | around the right hand |
+
+The middle of the front of the trigger, y and z, measured in the file: Tallyman −0.016, −0.0416.
 
 - **`sight`** is where the eye looks along: on the line of the sights, at the rear one. It may move with the model, a little above all that stands in the way. Nothing may stand between it and the front sight, not even the bolt.
 - **What moves shows what was behind it.** Close holes and model what comes into sight: chamber, bolt face, magazine well, feed ramp, the bore with its rifling or, on a shotgun, polished smooth.

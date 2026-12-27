@@ -24,6 +24,7 @@ const CREDITS: [string, string][] = [
   ['Falls, blows and climbs', 'Mesh2Motion and Quaternius, CC0'],
   ['Arms and hands of the player', 'First-Person Arm & Hand - Fingerless Gloves by Exactly, licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). New skeleton, skin, gloves and sleeves'],
   ['Bodies and clothes', 'The MakeHuman community, CC0'],
+  ['The Tallyman', 'Based on “Service Pistol” by Mateusz Sadek, Poly Haven, CC0. New finish, emblem and lettering by us'],
   ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
   ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
