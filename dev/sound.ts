@@ -61,6 +61,13 @@ export const SCENES: Record<string, Scene> = {
   behind: { seconds: 16, start(s) { drowned(s, 7, 'walk', 0, -8.5) }, step(s, t, emit, tick) { const v = s.zombies[0], k = Math.min(1, t / 11); v.position.set(Math.sin(k * Math.PI) * 1.6, 0, -8.5 + k * 10); if (t < 11 && every(tick, .75)) emit('zombie:step', { id: 7, at: v.position, gait: 'walk' }); if (every(tick, 3.2, .6)) emit('zombie:growl', { id: 7, at: v.position, mood: t > 13 ? 'attack' : 'idle' }) } },
   /** Slack water ends: the hush, the horn, the first of them at the windows. */
   tide: { seconds: 24, start(_s, emit) { emit('tide:clear', { tide: 1, slack: 9 }) }, step(s, t, emit, tick) { if (every(tick, 24, 9)) emit('tide:start', { tide: 2, total: 14 }); if (t > 13 && s.zombies.length < 4 && every(tick, 1.5)) { const v = drowned(s, s.zombies.length + 1, 'walk', (s.zombies.length - 1) * 6, -10.5); emit('zombie:spawn', { id: v.id, gait: v.gait, at: v.position }) } if (t > 13) for (const v of s.zombies) if ((tick + v.id * 40) % 160 === 0) emit('zombie:growl', { id: v.id, at: v.position, mood: 'idle' }) } },
+  /** The Gullscare on its own, a shot every 1.5 s: into the open, into concrete, into brick, and into a body that dies of it. */
+  gullscare: { seconds: 6.2, step(s, _t, emit, tick) {
+    if (tick % 90 === 26 && tick > 90) emit('weapon:cycle', { weapon: 'pump', eject: MUZZLE }); if (tick % 90 !== 10) return; const n = Math.floor(tick / 90); if (n > 3) return; shoot(emit, 'pump')
+    const point = new THREE.Vector3(.2, 1.3, -5)
+    if (n === 1 || n === 2) for (let i = 0; i < 8; i++) emit('weapon:impact', { point: point.clone().add(new THREE.Vector3((s.r() - .5) * .8, (s.r() - .5) * .8, 0)), normal: AHEAD, surface: n === 1 ? 'concrete' : 'brick', weapon: 'pump' })
+    if (n === 3) { emit('zombie:hit', { id: 1, part: 'torso', damage: 200, point, dir: AHEAD, weapon: 'pump', lethal: true }); emit('zombie:die', { id: 1, part: 'torso', point, dir: AHEAD, weapon: 'pump', by: 'gun', gibbed: false }) }
+  } },
   /** Each gun by itself: 1.5 s (90 frames) in every room, with a burst of .7 s that starts anew in each. */
   ...Object.fromEntries(WEAPONS.map(w => [`gun.${w}`, { seconds: 6, step(s, t, emit, tick) { s.zone = t < 1.5 ? 'packing' : t < 3 ? 'cold' : t < 4.5 ? 'boiler' : 'slipway'; if (t % 1.5 < .7 && shot(tick % 90, RPM[w])) shoot(emit, w); if (t % 1.5 < 1) work(emit, w, tick % 90) } } satisfies Scene])),
 }

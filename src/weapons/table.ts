@@ -68,14 +68,14 @@ export const GUNS: Record<string, Gun> = {
   // Meant for the gulls on the drying racks. One wide slap, then the pump.
   pump: {
     stats: {
-      id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 25, head: 1.6, pellets: 8, rpm: 72, auto: false,
-      mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.06, aimSpread: 0.044,
-      recoil: { pitch: 0.082, yaw: 0.016 }, cost: 700, ammoCost: 350, crateOdds: 2,
+      id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 20, head: 1.6, pellets: 10, rpm: 72, auto: false,
+      mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.085, aimSpread: 0.055,
+      recoil: { pitch: 0.118, yaw: 0.022 }, cost: 700, ammoCost: 350, crateOdds: 2,
     },
     feel: {
       reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, wake: 0.08, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
-      pattern: [[1, -0.5], [1, -0.35], [1, -0.7], [1, -0.6]], loop: 0, settle: { hold: 0.1, rate: 5.5 }, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 6.5, far: 0.16, through: 0.45, shake: 0.018, punch: 0.034, tilt: 0.014, bite: { punch: 0.012, hold: 0.022, kill: 0.075 }, heat: 0.6, cycle: 0.27,
+      pattern: [[1, -0.5], [1, -0.35], [1, -0.7], [1, -0.6]], loop: 0, settle: { hold: 0.13, rate: 4.4 }, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 8.5, far: 0.16, through: 0.45, shake: 0.026, punch: 0.05, tilt: 0.03, bite: { punch: 0.012, hold: 0.026, kill: 0.075 }, heat: 0.85, cycle: 0.33,
     },
   },
   // Straight and calm. Rewards a finger that keeps time.

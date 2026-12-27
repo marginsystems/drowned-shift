@@ -48,6 +48,8 @@ const G = {
   flashB: grain({ life: 0.045, size: 0.165, grow: 0.2, r: 7, g: 3.3, b: 1, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
   glow: grain({ life: 0.07, size: 0.13, grow: 0.2, r: 0.9, g: 0.48, b: 0.18, glow: 1, fall: 0, tile: TILE.glow, soft: 0 }),
   tracer: grain({ life: 0.3, size: 0.009, grow: 0.012, r: 6, g: 4, b: 1.8, a: 0.9, glow: 1, fall: 0, drag: 0, tile: TILE.streak, stretch: 0.016, soft: 0 }),
+  // One pellet of a shell: slower than a bullet, so that one sees them part.
+  pellet: grain({ life: 0.09, size: 0.0065, grow: 0.004, r: 5, g: 3, b: 1.25, a: 0.85, glow: 1, fall: 0, drag: 0, tile: TILE.streak, stretch: 0.014, soft: 0 }),
   gunsmoke: grain({ life: 0.9, size: 0.03, grow: 0.26, r: 0.8, g: 0.82, b: 0.85, a: 0.16, fall: -0.5, drag: 5, tile: TILE.puff, spin: 0.8, soft: 0.15 }),
   // What a fast gun leaves in the air with every shot. It hangs for half a second, drifts off and is lit by the next one.
   cordite: grain({ life: 0.85, size: 0.05, grow: 0.36, r: 0.9, g: 0.88, b: 0.86, a: 0.26, fall: -0.3, drag: 5.5, tile: TILE.puffB, spin: 0.7, soft: 0.1 }),
@@ -84,7 +86,7 @@ const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbi
 const LONG: Record<string, number> = { carbine: 1.5, lever: 1.6, lmg: 1.6 }
 /** How large the flame is next to that of the other guns, in normal play. The Netmender shoots 14 times a second, and next to the boiler its flame, not
  *  its light on the walls, brings it to the limit for flashes: 25 % at full size, 21 % at this one. */
-const FLAME: Record<string, number> = { smg: 0.85 }
+const FLAME: Record<string, number> = { smg: 0.85, pump: 1.3 }
 /** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
 /** What glows for a moment gets smaller once it is closer to the eye than this many metres, so it never takes more of the view than from there. Else
@@ -151,7 +153,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
   const haze = light.inside.clone(), near = lit.inside.clone()
   let kind: keyof typeof light = 'inside'
 
-  const tracer: Grain = { ...G.tracer }, cordite: Grain = { ...G.cordite }, burstCloud: Grain = { ...G.cloud }, sized: Grain = { ...G.glow }
+  const barrel = new THREE.Vector3(), PELLET = 130, tracer: Grain = { ...G.tracer }, pellet: Grain = { ...G.pellet }, cordite: Grain = { ...G.cordite }, burstCloud: Grain = { ...G.cloud }, sized: Grain = { ...G.glow }
   const many = (n: number) => whole(n, ctx.quality === 'low')
   /** n of a kind out of a point or from `around` it, along `d` and up to `wide` away from that way. */
   function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0, around = 0) {
@@ -251,9 +253,10 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       if (!quiet) {
         const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
         const small = apart(CLOSE.arm) ** 2 * (calm ? 1 : (FLAME[e.weapon] ?? 1) * tight); particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
-        burst(1, scaled(g.glow, small), a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
+        const shell = e.weapon === 'pump'; if (shell) barrel.copy(a)
+        burst(1, scaled(g.glow, small), a, e.dir, 0, 0); burst(shell ? 11 : heavy ? 5 : 2, G.spark, a, e.dir, 9, shell ? 2.6 : 1.6)
         // With the eye behind the sights it may not cover what is aimed at.
-        burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25); if (often) { cordite.a = G.cordite.a * (1 - 0.6 * ctx.weapons.aiming); burst(2, cordite, a, e.dir, 1.8, 0.3, 0.1) }
+        burst(shell ? 9 : heavy ? 4 : 2, G.gunsmoke, a, e.dir, (shell ? 3.4 : 2.4) * k, shell ? 0.5 : 0.25); if (often) { cordite.a = G.cordite.a * (1 - 0.6 * ctx.weapons.aiming); burst(2, cordite, a, e.dir, 1.8, 0.3, 0.1) }
         if (!calm) {
           const l = lamps[0]!, since = ctx.now - fired, first = since >= SHOT.rest, long = often ? 81 / ctx.weapons.stats[e.weapon]!.rpm : 0, on = burning && since < long, may = ctx.now - rose >= SHOT.rest
           if (first || !on && may) rose = ctx.now
@@ -276,7 +279,12 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     })
     on('weapon:cycle', e => { if (e.eject) eject(e.weapon, e.eject) })
     on('blast', e => boom(e.at, e.radius))
-    on('weapon:impact', e => impact(e.point, e.normal, e.surface, e.weapon))
+    on('weapon:impact', e => {
+      impact(e.point, e.normal, e.surface, e.weapon)
+      // A shell has no tracer down the middle: each pellet draws its own line, and one sees how far they part.
+      if (e.weapon !== 'pump' || (b.subVectors(e.point, barrel), b.lengthSq()) < 1) return
+      const long = b.length(); b.multiplyScalar(PELLET / long); pellet.life = Math.min(G.pellet.life, long / PELLET); particles.add(barrel.x, barrel.y, barrel.z, b.x, b.y, b.z, pellet, 0)
+    })
     on('zombie:hit', e => { blood.hit(e); splash.hit(e.id) })
     on('zombie:die', e => {
       if (killed.at !== ctx.now) { killed.at = ctx.now; killed.big = 0 }

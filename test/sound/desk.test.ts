@@ -71,8 +71,12 @@ it('24 of them have 24 throats', () => {
 it('a wall takes the edge off', () => { list.push({ id: 1, position: v(0, 0, -5), yaw: 0, gait: 'walk', state: 'chase', health: 100 }); wake(); run(1); const open = desk.crowd!.find(1)!.low.frequency.value; ctx.world.ray = () => ({ point: v(), normal: v(), distance: 2, surface: 'brick' }); run(1); expect(desk.crowd!.find(1)!.low.frequency.value).toBeLessThan(open / 8) })
 it('a wall is there for every sound of a frame, though only a few rays are sent', () => {
   let rays = 0; ctx.world.ray = () => { rays++; return { point: v(), normal: v(), distance: 2, surface: 'brick' } }; wake(); run(1); rays = 0; const was = new Set(made.filter(n => n.kind === 'BufferSource'))
-  SURFACES.forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k - 4, 1, -6), normal: v(0, 0, 1), surface, weapon: 'pump' })); ctx.bus.emit('zombie:spawn', { id: 9, gait: 'walk', at: v(3, 0, -6) }); ctx.bus.emit('zombie:swing', { id: 9, at: v(3, 0, -6), hit: false }); ctx.bus.emit('board:break', { window: 'w', left: 2, at: v(0, 1, -6), dir: v() })
+  SURFACES.forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k - 4, 1, -6), normal: v(0, 0, 1), surface, weapon: 'carbine' })); ctx.bus.emit('zombie:spawn', { id: 9, gait: 'walk', at: v(3, 0, -6) }); ctx.bus.emit('zombie:swing', { id: 9, at: v(3, 0, -6), hit: false }); ctx.bus.emit('board:break', { window: 'w', left: 2, at: v(0, 1, -6), dir: v() })
   const strips = (desk.mixer as unknown as { spots: Strip[] }).spots.filter(s => s.src && !was.has(s.src as unknown as Note)); expect(rays).toBeLessThanOrEqual(6); expect(strips.length).toBeGreaterThan(8); for (const s of strips) expect(s.low.frequency.value).toBeLessThan(2000)
+})
+it('all pellets of a shell get one answer from the wall, however many there are and whatever they meet, and the next shell gets its own', () => {
+  wake(); run(1); const play = desk.mixer!.play.bind(desk.mixer!), heard: string[] = []; desk.mixer!.play = (name, ...rest) => { if (/^(slam|impact)/.test(name)) heard.push(name); return play(name, ...rest) }
+  const shell = () => SURFACES.slice(0, 5).forEach((surface, k) => ctx.bus.emit('weapon:impact', { point: v(k, 1, -6), normal: v(0, 0, 1), surface, weapon: 'pump' })), clock = ctx as { now: number }; clock.now = 1; shell(); expect(heard).toHaveLength(2); expect(heard[0]).toBe('slam'); run(1); clock.now = 2; shell(); expect(heard).toHaveLength(4)
 })
 it('a voice that has to make room is faded where it is, and not moved to another bus while it sounds', () => {
   wake(); run(1); const spots = (desk.mixer as unknown as { spots: Strip[] }).spots; let moved = 0

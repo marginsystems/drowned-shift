@@ -25,6 +25,13 @@ export function impact(d: Dsp, surface: Surface): Wave {
   return d.seal(x, .0001, .04)
 }
 
+/** A whole shell in a wall: one dull blow that shakes it, a crunch of what gives way, and no single crumb to be told from the next. */
+export function slam(d: Dsp): Wave {
+  const x = d.buf(.55), blow = d.env(d.sine(.4, glide(d.about(128, .22), d.about(54, .16), d.rand(.05, .09))), .0012, d.rand(.15, .22)); d.drive(blow, 2.4)
+  d.add(x, blow, 1); d.add(x, d.env(d.low(d.white(.3), glide(d.about(2600, .25), 320, .12)), .0008, d.rand(.08, .12)), d.rand(.75, 1)); d.add(x, d.env(d.band(d.white(.2), d.about(620, .15), .8), .004, .1), .55, .008)
+  d.drive(x, 1.5); return d.seal(x, .0004, .06)
+}
+
 /** Wet meat: a slap around 300 to 900 Hz, hardly anything high in it. */
 export function flesh(d: Dsp): Wave {
   const x = d.buf(.3), slap = d.env(d.low(d.high(d.white(.12), 240), glide(1500, 420, .06), 1.1), .0006, .085); d.drive(d.peak(slap), 2.2)

@@ -23,7 +23,7 @@ import { SHUT, SlowMotion } from './slowmo.ts'
 
 const OPEN = 21000
 /** For each gun: how much of the building it wakes in dB, how deep that sounds, how soon in seconds, and how bright in Hz. */
-const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [-3, 1.14, .01, 9000], pump: [4, .82, .022, 4200], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
+const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [-3, 1.14, .01, 9000], pump: [6.5, .74, .018, 6000], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
 /** The cold store swallows most of a shot, the boiler house and the open water keep it. */
 const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
 /**
@@ -105,7 +105,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     tail(m, id, burst ? 11 : 0); if (up && !auto) m.play('ring', null, 1.5 * up, 1, .07)
     if (e.eject || id === 'sidearm' || id === 'carbine' || id === 'smg' || id === 'lmg') cases.fly(id, e.eject ?? e.muzzle, e.dir)
     // The place and the music make room for a shot. The drowned do not: you have to hear them through it.
-    const loud = id === 'harpoon' ? 3 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25)
+    const loud = id === 'harpoon' ? 3 : id === 'pump' ? 10 : 7; m.duck('place', loud, .09, .22); m.duck('music', loud * .6, .09, .25)
   })
   /** Rounds that are left in the gun in hand, and how far it is through its last quarter, 0 .. 1. With less than six there is no such thing. */
   function rounds() { return ctx.weapons.slots?.[ctx.weapons.active]?.mag ?? -1 }
@@ -135,7 +135,14 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   const hands = new Hands(ctx, floorOf, there); on('weapon:reload', (e, m) => hands.stage(m, gun(e.weapon), e.stage)); on('weapon:handle', (e, m) => hands.handle(m, gun(e.weapon), e.what))
   on('weapon:swap', (_, m) => { hands.release(m); racked = false; m.play('swap') })
   // The wall answers after the shot as well, or a miss sounds like nothing at all.
-  on('weapon:impact', e => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) })
+  // The pellets of a shell all land in the same step. With a sound for each surface they meet it was the crumbs one heard, loud and late, like a handful of
+  // shot thrown at the wall. So the wall answers once to all of them, with one heavy blow, and what it is made of is only a colour in that.
+  let shell = -1
+  on('weapon:impact', e => {
+    if (gun(e.weapon) !== 'pump') { struck(e); return } if (shell === ctx.now) return
+    shell = ctx.now; there('slam', e.point, 2, 1, LATE); there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, -3, .8, LATE)
+  })
+  const struck = (e: Events['weapon:impact']) => { const up = THROUGH[gun(e.weapon)]; there(`impact.${CUES[`impact.${e.surface}`] ? e.surface : 'concrete'}`, e.point, up === undefined ? -2.5 : up + 4, 1, up === undefined ? 0 : LATE) }
   on('melee', (e, m) => { m.play('miss', null, e.hit ? -6 : 0); if (e.hit) m.play('melee', null, 0, 1, .015) })
   on('zombie:hit', (e, m) => { const up = THROUGH[e.weapon]; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, up ?? 0, 1, up === undefined ? 0 : LATE); if (e.part === 'leg' && !e.lethal) limps(e.id, e.point, up ?? 0) })
   // Whether the leg stays on is only known after the hit: from the next step on it crawls, or it does not.
