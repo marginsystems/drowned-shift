@@ -68,3 +68,7 @@ cd tools/release && node flashes-many.mjs --dist ../../dist --size 256x160 --spo
 ## The other parts
 
 `load.mjs` (time to the menu against an older build), `late.mjs` (the files of one part come late), `open.mjs` (the opening shot from the menu) and `look.mjs` (pictures of all four rooms, windows, shots, the crane, a tin and the end of a run, to be looked at by eye). The sandboxed frame and the arcade's own check are run by whoever submits, because they need the arcade's own tools.
+
+## Cover pictures
+
+`cover/breakwater-crowd.jpg` and `cover/breakwater-lightning.jpg`: the live version `fec680c` on high at 1920 × 1080, tide 9 at the slipway, with the Breakwater. A pilot played and could not die, the interface was hidden, and nothing in the pictures is edited.
