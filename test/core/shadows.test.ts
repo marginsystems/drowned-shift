@@ -17,19 +17,25 @@ it('gives at the edge of a shadow what three.js gives', () => {
   for (let n = 0; n < 4000; n++) {
     // An edge that goes through the square at any angle.
     const a = dice() * 7, off = dice() * 4 - 2, map = Array.from({ length: 16 }, (_, k) => +((k % 4 - 1.5) * Math.cos(a) + ((k >> 2) - 1.5) * Math.sin(a) > off)), x = dice(), y = dice(), s = shade(map, x, y), miss = Math.abs(s - box(map, x, y))
-    // Where the edge only cuts a corner off, the five may not see it. That corner counts for less than a quarter.
-    if (reads > 5) { expect(miss).toBeLessThan(1e-10); seen++ } else expect(miss).toBeLessThan(0.23)
+    // Where the edge only cuts a corner off, the six may not see it. That corner counts for less than a quarter.
+    if (reads > 6) { expect(miss).toBeLessThan(1e-10); seen++ } else expect(miss).toBeLessThan(0.23)
   }
   expect(seen).toBeGreaterThan(1000)
 })
-it('reads less than a third where there is no edge', () => {
-  expect([shade(Array(16).fill(1), 0.3, 0.7), reads]).toEqual([1, 5])
-  expect([shade(Array(16).fill(0), 0.3, 0.7), reads]).toEqual([0, 5])
+it('reads six of the sixteen where there is no edge', () => {
+  expect([shade(Array(16).fill(1), 0.3, 0.7), reads]).toEqual([1, 6])
+  expect([shade(Array(16).fill(0), 0.3, 0.7), reads]).toEqual([0, 6])
 })
 it('misses no strip of light, and no thin shadow, along a row or a column', () => {
   for (let k = 0; k < 4; k++) for (const lit of [0, 1]) for (const row of [0, 1]) { const map = Array.from({ length: 16 }, (_, i) => (row ? i >> 2 : i % 4) === k ? lit : 1 - lit); expect(shade(map, 0.4, 0.6)).toBeCloseTo(box(map, 0.4, 0.6), 10) }
 })
 it('misses no spot of 2 × 2 texels, wherever it lies', () => {
   for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (const lit of [0, 1]) { const map = Array.from({ length: 16 }, (_, i) => (i % 4 === x || i % 4 === x + 1) && (i >> 2 === y || i >> 2 === y + 1) ? lit : 1 - lit); expect(shade(map, 0.4, 0.6)).toBeCloseTo(box(map, 0.4, 0.6), 10) }
+})
+it('misses no thread along a diagonal', () => {
+  for (const way of [1, -1]) for (let k = -3; k < 7; k++) for (const lit of [0, 1]) {
+    const on = Array.from({ length: 16 }, (_, i) => (i % 4) + way * (i >> 2) === k), map = on.map(o => o ? lit : 1 - lit)
+    if (on.filter(Boolean).length > 1) expect(shade(map, 0.4, 0.6)).toBeCloseTo(box(map, 0.4, 0.6), 10) // alone in a corner it hardly counts
+  }
 })
 it('is put in once', () => { quickShadows(); expect(THREE.ShaderChunk.shadowmap_pars_fragment).toBe(chunk) })
