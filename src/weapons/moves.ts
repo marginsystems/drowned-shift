@@ -74,6 +74,7 @@ export const slam = (n: Now, long: number, open = 0.3) => n.since >= long ? 0 : 
 
 /** Tips the whole gun for a reload: how far, over the stages. `differs`: how much of the difference between two reloads a gun of its weight shows. */
 function tip(n: Now, f: Frame, to: Partial<Pose>, differs = 1) {
+  if (n.calm) { if (n.stage !== 'none') low(n, f); return }
   // To the bolt of a gun that has jammed the hand goes as at the end of a reload, and the gun is held the same way for it.
   const k = racks(n) ? over(n) : n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.6, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0, 1], [n.empty && n.stage === 'end' ? 0.04 : 0.25, 1], [1, 0]) : n.stage === 'none' ? 0 : 1
   const own = n.own ?? SAME
@@ -188,6 +189,11 @@ function slap(n: Now, f: Frame, at: number) {
 /** 0..1: the right hand off the grip and at the bolt. It lets the bolt run home at the very end of 'rack', and goes back in 'end'. After a jam that is 'clear' and 'back'. */
 export const over = (n: Now) => n.stage === 'rack' ? key(n.part, [0, 0], [0.3, 1]) : n.stage === 'end' && n.empty ? key(n.part, [0, 1], [0.35, 0]) : n.stage === 'clear' ? key(n.part, [0, 0], [REACHED, 1]) : n.stage === 'back' ? key(n.part, [0, 1], [1, 0]) : 0
 export const racks = (n: Now) => n.stage === 'clear' || n.stage === 'back'
+/** With fewer flashes the gun goes down out of the picture, is loaded there and comes up again. Dark hands that go to and fro before a pale table are as many flashes for those who cannot take them, and so is a red barrel that is tipped in the red light of its own flare. */
+export function low(n: Now, f: Frame) {
+  const k = racks(n) ? over(n) : n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.9, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0.3, 1], [1, 0]) : 1
+  f.gun.y -= 0.5 * k; f.gun.rx -= 0.3 * k
+}
 /** How far open a bolt is caught, when the hand has reached it, and when it lets go of it. */
 const CAUGHT = 0.5, REACHED = 0.42, LETS_GO = 0.86
 /** How far open a jammed bolt is, 0..1. The hand draws it from there all the way back and lets it run home. In a reload it does so when the old magazine comes out. */
@@ -245,7 +251,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     tip(n, f, { rz: -0.25, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
     rounds(n, f, { hand: [-0.055, -0.018, 0.2], turn: [0, -0.3, -0.6], shell: [0.007, 0.118, -0.031], out: [-0.15, -0.14, 0.05], push: [0.012, 0, -0.025], into: [0.0204, 0, -0.0425] })
     const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0), k = rock * (1 - beside(n)); if (solo) fling(n, f, 1.15)
-    f.part('lever', 0, 0, 0, 0.95 * open); f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
+    f.part('lever', 0, 0, 0, 0.95 * open); f.part('bolt', 0, 0, n.calm ? 0 : 0.02 * open) /* further back it shows metal that is black from the shadow in the gun */; f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open); f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
     f.gun.rx += k * 0.13; f.gun.rz += k * 0.1; f.gun.y -= k * 0.012; f.gun.z += k * 0.02
   },
   lmg(n, f) {
@@ -288,8 +294,8 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.hide('shell', n.mag === 0 && n.stage === 'none' || n.stage === 'out' && n.part > 0.92)
     const reach = n.stage === 'out' ? key(n.part, [0.1, 0], [0.8, 1]) : n.stage === 'in' ? 1 : n.stage === 'end' ? key(n.part, [0, 1], [flick ? 0.24 : 0.6, 0]) : 0
     // While the empty one jumps out, the hand is on its way to the next. The thumb pushes that down, the fingers close around the barrel, and the hand swings it shut.
-    const low = n.stage === 'out' ? key(n.part, [0, 0], [0.12, 1]) : belt
-    f.part('next', -0.1 * low + x, -0.181 * low + y, n.stage === 'in' ? slide - 0.116 * belt : -0.031 * low)
+    const down = n.stage === 'out' ? key(n.part, [0, 0], [0.12, 1]) : belt
+    f.part('next', -0.1 * down + x, -0.181 * down + y, n.stage === 'in' ? slide - 0.116 * belt : -0.031 * down)
     const push = n.stage === 'in' ? key(n.part, [0.3, 0], [0.6, 1]) : n.stage === 'end' ? 1 : 0; f.hold('left', 'shell', reach * (1 - push)); f.hold('left', 'push', reach * push)
     f.part('hammer', 0, 0, 0, n.since < 0.25 || n.mag === 0 ? -0.6 : 0)
   },

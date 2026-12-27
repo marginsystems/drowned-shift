@@ -23,6 +23,7 @@ from mesh import LAYERS, PROPS, SET, light_uv, pack, triangles  # noqa: E402
 from shift import shift  # noqa: E402
 
 MEANS = json.loads((HERE / "means.json").read_text())
+KINDS = ("moon", "lamps", "live")
 B = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)  # the game's axes to Blender's
 
 
@@ -149,7 +150,8 @@ def to_object(name, parts, mat, size=None):
 
 
 def lights(L, sky):
-    """Two sets: the moon with the sky, and everything that burns or needs current."""
+    """Three sets: the moon with the sky, everything that burns or needs current, and the lamps that move. Of those each has a colour of its own, red, green or blue, so that one bake holds three
+    pictures that know nothing of each other: what is red bounces off as red and never becomes green."""
     scene = bpy.context.scene
     world = bpy.data.worlds.new("Night"); scene.world = world; world.use_nodes = True
     t = world.node_tree
@@ -164,7 +166,7 @@ def lights(L, sky):
     turn.inputs["Rotation"].default_value = (0, 0, np.pi + L["SKY_TURN"])
     t.links.new(co.outputs["Generated"], turn.inputs["Vector"]); t.links.new(turn.outputs["Vector"], env.inputs["Vector"]); t.links.new(env.outputs["Color"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = L["SKY_LIGHT"]
-    out = {"moon": [], "lamps": []}
+    out = {"moon": [], "lamps": [], "live": []}
     def add(kind, name, at, way, color, set_):
         d = bpy.data.lights.new(name, kind); d.color = color
         ob = bpy.data.objects.new(name, d); scene.collection.objects.link(ob)
@@ -180,6 +182,10 @@ def lights(L, sky):
         spill = {"wall": 0.25, "red": 0.25, "fire": 0.0}.get(l["kind"], 0.09)
         if spill:
             d = add("POINT", l["id"] + " all round", np.array(l["at"]) + np.array(l["dir"]) * (0 if l["kind"] in ("wall", "red") else 0.35), l["dir"], l["color"], "lamps"); d.energy = l["power"] * spill; d.shadow_soft_size = 0.05
+    for l in L["SIGNALS"].values():
+        pure = [float(i == l["field"]) for i in range(3)]
+        if l["id"] == "lighthouse": d = add("SUN", l["id"], (0, 20, 0), -np.array(l["at"], float), pure, "live"); d.energy = l["power"]; d.angle = 0.012
+        else: d = add("POINT", l["id"], l["at"], (0, -1, 0), pure, "live"); d.energy = l["power"]; d.shadow_soft_size = 0.05
     return out, bg
 
 
@@ -252,6 +258,7 @@ def guests(L):
             if far:
                 for z in (-0.47, 0.47): box(x - far, x, top - h, top, z - 0.01, z + 0.01)
                 for y in (top - h, top): box(x - far, x, y - 0.01, y + 0.01, -0.48, 0.48)
+                box(x - far - 0.01, x - far + 0.01, top - h, top, -0.48, 0.48)
         hangs.extend(range(first, len(faces)))
         for z in (-0.53, 0.53): box(-1.61, -0.11, 0, 0.035, z - 0.05, z + 0.05)  # the hatch, with the plate over it
         for x in (-1.56, -0.16): box(x - 0.05, x + 0.05, 0, 0.035, -0.53, 0.53)
@@ -452,10 +459,10 @@ def main():
     light = {}
     if a.reuse:
         if not (keep / "light.npz").exists(): sys.exit(f"--reuse: no light.npz in {keep}. Bake once with --keep FOLDER, then run --keep FOLDER --reuse.")
-        z = np.load(keep / "light.npz"); light = {k: (z[k + "_map"], z[k + "_points"]) for k in ("moon", "lamps")}
+        z = np.load(keep / "light.npz"); light = {k: (z[k + "_map"], z[k + "_points"]) for k in KINDS}
     else:
         ob, w, h = receivers(p, n)
-        for which in ("moon", "lamps"):
+        for which in KINDS:
             only(sets, bg, which, L)
             ob.hide_render, there.hide_render = True, False
             settings(a.samples)
@@ -466,6 +473,7 @@ def main():
             light[which] = (m, v)
         if a.keep: np.savez(keep / "light.npz", **{f"{k}_{s}": v for k, (m, q) in light.items() for s, v in (("map", m), ("points", q))})
     write(out, a, parts, points, light, gs, sum(q["k"] for q in points))
+    (HERE / "things.json").write_text("[\n" + ",\n".join(json.dumps(t) for t in b.things) + "\n]\n") # what lies about, for the test
 
 
 def within(e):
@@ -480,14 +488,19 @@ def write(out, a, parts, points, light, gs, npoints):
     for k, (m, v) in light.items():
         reach[k] = float(max(0.05, np.percentile(m[m.sum(-1) > 0].max(-1), 99.9)))
         # Without loss: WebP with loss keeps colour at half the size, and on dark walls that shows as red and green patches. The cube root spends the steps on the dark.
-        Image.fromarray(np.rint(np.cbrt(within(m / reach[k]))[::-1] * 255).astype("uint8")).save(out / f"light-{k}.webp", lossless=True, quality=80, method=5)
+        pixels = np.rint(np.cbrt(within(m / reach[k]))[::-1] * 255).astype("uint8")
+        if k == "live": pixels[pixels < 8] = 0  # a ten thousandth: nobody sees it, and it was a sixth of the file
+        Image.fromarray(pixels).save(out / f"light-{k}.webp", lossless=True, quality=80, method=5)
         say(f"light-{k}.webp", round((out / f"light-{k}.webp").stat().st_size / 1e6, 2), "MB, range", round(reach[k], 3))
     info["reach"] = reach
     at = 0
     for q in points:
-        q["light"] = [np.cbrt(within(light[k][1][at : at + q["k"]] / reach[k])) for k in ("moon", "lamps")]
+        q["light"] = [np.cbrt(within(light[k][1][at : at + q["k"]] / reach[k])) for k in KINDS]
         at += q["k"]
     tex, dims = pack_probes(gs, {k: light[k][1][npoints:].reshape(-1, 6, 3) for k in light})
+    # Of the lamps that move only the mean is needed, for where they are is known. It fits into what the second halves of the two others leave free.
+    live, half = tex.pop("live"), dims[2] // 2
+    tex["moon"][half:, ..., 2:] = live[:half, ..., :2]; tex["lamps"][half:, ..., 2] = live[:half, ..., 2]
     body, offset = [], 0
     def add(arr):
         nonlocal offset
@@ -495,7 +508,7 @@ def write(out, a, parts, points, light, gs, npoints):
         body.append(raw); offset += len(raw)
         return offset - len(raw)
     names = sorted({(q["zone"], q["props"]) for q in parts})
-    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
+    dt = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("lm", "<u2", 2), ("a", "u1", 4), ("b", "u1", 4), ("c", "u1", 4), ("d", "u1", 4), ("t", "u1", 4)])
     u8 = lambda v: np.rint(np.clip(v, 0, 1) * 255).astype("u1")
     for zone, isprop in names:
         mine = [q for q in parts if (q["zone"], q["props"]) == (zone, isprop)]
@@ -511,7 +524,7 @@ def write(out, a, parts, points, light, gs, npoints):
             if q["lm"] is not None:
                 v["lm"][s] = np.rint(light_uv(q["lm"], a.size).reshape(-1, 2) * 65535)
             elif "light" in q:
-                v["a"][s] = np.c_[u8(q["light"][0]), np.full(q["k"], 255)]; v["b"][s] = np.c_[u8(q["light"][1]), np.full(q["k"], 255)]
+                v["a"][s] = np.c_[u8(q["light"][0]), np.full(q["k"], 255)]; v["b"][s] = np.c_[u8(q["light"][1]), np.full(q["k"], 255)]; v["c"][s, :3] = u8(q["light"][2])
             else:
                 v["a"][s] = 255
             m = q["mat"]
@@ -531,6 +544,7 @@ def views(a, L, sets, bg):
     s = bpy.context.scene
     for k, obs in sets.items():
         for o in obs: o.hide_render = a.light not in ("both", k)
+    for o, l in zip(sets["live"], L["SIGNALS"].values()): o.data.color = l["color"]
     if a.light == "lamps": bg.inputs["Strength"].default_value = 0
     s.cycles.samples = min(a.samples, 20); s.cycles.use_denoising = True
     s.render.resolution_x, s.render.resolution_y = 800, 500

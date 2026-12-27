@@ -415,6 +415,8 @@ export interface Fx extends Part {
    *  how far it is, 0..1. Any press ends it at once, only that of 'last' goes on when somebody just walks. The one of kind 'opening' is before the first step of a run. In a step that has it set, and in the next one, nothing that is pressed, held or turned counts,
    *  so that nobody walks blind and the press that ends it costs no round. Nothing else in a step may depend on it. */
   shot: { kind: string; seconds: number; k: number } | null
+  /** Lets blood and water show on what the player holds. Call it once for a set of materials that nothing else uses, after world.light(root). */
+  soil?(root: THREE.Object3D): void
 }
 
 // ---------------------------------------------------------------- sound: src/sound

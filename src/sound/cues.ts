@@ -4,6 +4,7 @@ import type { Surface } from '../contract.ts'
 import type { Dsp, Wave } from './dsp.ts'
 import * as dead from './make/dead.ts'
 import * as feats from './make/feats.ts'
+import * as gate from './make/gate.ts'
 import * as guns from './make/guns.ts'
 import * as hits from './make/hits.ts'
 import * as music from './make/music.ts'
@@ -37,6 +38,8 @@ const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: P
 
 const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -16.5, -19], pump: [-14, -11, -10], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
 export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
+/** A case on each floor. In a fight it is small change, so it stays low; a sheet of metal carries it further. */
+const CASE: Record<dead.Floor, number> = { stone: -33, wood: -34, grate: -31, water: -34 }
 export const GAITS = ['walk', 'run', 'sprint', 'crawl'] as const
 export const STAGES = ['start', 'out', 'in', 'rack', 'done'] as const
 
@@ -48,6 +51,7 @@ for (const id of guns.GUN_IDS) {
   cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
   cue(`action.${id}`, 'gun', id === 'pump' || id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
+for (const id of ['sidearm', 'carbine']) cue(`lock.${id}`, 'gun', -20.5, (d, i) => guns.lock(d, id, i), { n: 3, max: 2, bend: .04, vary: 1, room: .25 })
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
 cue('flesh', 'mark', -19, d => hits.flesh(d), { n: 6, max: 4, gap: .012, bend: .1, room: .12, near: 6 })
 cue('head', 'mark', -16, d => hits.head(d), { n: 5, max: 3, gap: .012, bend: .05, room: .15, near: 8 })
@@ -87,7 +91,9 @@ for (const id of ['carbine', 'smg', 'lmg', 'harpoon']) cue(`knock.${id}`, 'gun',
 for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', -21, (d, i) => guns.thrown(d, id, i), { n: 3, max: 2, bend: .03, room: .18 })
 cue('spin', 'gun', -29, d => guns.spin(d), { n: 3, max: 1, bend: .05, room: .08 })
 for (const f of dead.FLOORS) cue(`magazine.${f}`, 'world', -27, d => guns.magazine(d, f), { n: 3, max: 2, kin: 'magazine', bend: .08, vary: 1, near: 2, room: .3 })
-cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); cue('casing', 'world', -33, d => hits.casing(d, d.rand(.9, 1.3)), { n: 6, max: 5, bend: .12, near: 1.5, room: .3 })
+cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); 
+for (const f of dead.FLOORS) { cue(`case.${f}`, 'world', CASE[f], d => guns.spent(d, f, false), { n: f === 'stone' ? 5 : 3, max: 4, kin: 'case', bend: .1, vary: 1.2, near: 1.5, room: .3 }); cue(`hull.${f}`, 'world', CASE[f] + 1, d => guns.spent(d, f, true), { n: 3, max: 3, kin: 'case', bend: .08, vary: 1, near: 1.5, room: .3 }) }
+for (const id of guns.JAMS) for (const [what, level] of [['stops', -18], ['back', -21], ['home', -20]] as const) cue(`jam.${what}.${id}`, 'gun', level, (d, i) => guns.jam(d, id, what, i), { n: 2, max: 2, bend: .03, vary: 1, room: .2 })
 
 cue('board.break', 'world', -14.5, d => things.plankTear(d), { n: 6, max: 4, gap: .05, bend: .08, near: 3.5, fall: .85, room: .5 })
 // The hands at a plank, and what each heave does to it, see planks.ts.
@@ -95,6 +101,8 @@ cue('plank.hand', 'world', -26.5, d => things.plankHand(d), { n: 6, max: 3, gap:
 for (const k of [0, 1, 2]) cue(`plank.creak.${k}`, 'world', -25.5 + 2.5 * k, d => things.plankCreak(d, k), { n: 5, max: 3, kin: 'plank.creak', gap: .06, bend: .07, vary: 1.2, near: 3, fall: .85, room: .45 })
 cue('board.last', 'world', -13, d => things.lastPlank(d), { n: 3, max: 2, bend: .04, near: 4.5, fall: .75, room: .6 })
 cue('board.fix', 'world', -18, (d, i) => things.hammer(d, i % 6 + 1), { n: 6, max: 2, bend: .02, vary: .6, near: 2.5, room: .5 })
+// The motor and the curtain lie low, because they go on for seconds: what happens to them in between stands over them, and a shot over everything.
+for (const [name, level, make, n] of [['contactor', -20, gate.contactor, 2], ['chain', -17.5, gate.chain, 2], ['free', -17, gate.free, 2], ['slat', -15.5, gate.slat, 3], ['off', -20, gate.off, 2], ['shoes', -18.5, gate.shoes, 2], ['rest', -16.5, gate.rest, 2], ['motor', -23, gate.motor, 1], ['curtain', -20.5, gate.curtain, 1]] as const) cue(`gate.${name}`, 'world', level, d => make(d), { n, max: 2, bend: n > 1 ? .03 : 0, near: 5, fall: .8, room: .6 })
 cue('door.shutter', 'world', -13.5, d => things.shutter(d), { max: 2, near: 5, fall: .8, room: .6 }); cue('door.freezer', 'world', -14, d => things.freezer(d), { max: 2, near: 5, fall: .8, room: .5 }); cue('door.net', 'world', -15, d => things.netGate(d), { max: 2, near: 5, fall: .8, room: .5 })
 cue('token', 'mark', -35, d => things.tokens(d, 1), { n: 5, max: 4, gap: .045, bend: .05, room: .1 }); cue('tokens', 'mark', -28, d => things.tokens(d, 5), { n: 3, max: 2, gap: .1, bend: .04, room: .15 })
 cue('pay', 'world', -21, d => things.pay(d), { n: 2, max: 2, room: .2 }); cue('refused', 'world', -21, d => things.refused(d), { max: 1, gap: .25, bend: .03, room: .2 }); cue('unhook', 'world', -19, d => things.unhook(d), { max: 2, room: .3 }); cue('ammo', 'world', -19, d => things.ammo(d), { max: 2, room: .3 })

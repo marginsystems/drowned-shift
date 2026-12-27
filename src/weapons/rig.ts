@@ -37,8 +37,8 @@ export interface Hold {
   /** What a shot does, see recoil.ts. `sights`: share of the way up that is left with the eye behind the sights. */
   kick: Kick
   /** What is different with the setting for fewer flashes. `pinned`: share of the whole kick for a shot in the middle of a burst, see APART.
-   *  `head`: share of the blow that the head gets of such a shot, if not the same. */
-  gentle?: Partial<Kick> & { pinned?: number; head?: number }
+   *  `head`: share of the blow that the head gets of such a shot, if not the same. `still`: the gun does not move at all when it fires, and only the view does. */
+  gentle?: Partial<Kick> & { pinned?: number; head?: number; still?: boolean }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -105,6 +105,8 @@ export const APART = 0.34
 const HELD = 0.05
 /** And that whole is CALM of the kick in normal play, a little less than the view gets: bright gloves at a bright railing carry their edges a long way. */
 const CALM = 0.4
+/** The way down and up in a swap: 1 would be even, more keeps the gun longer in sight. */
+const SINK = 2.6
 /** How far the gun is on its way to the eye, for how far the aim has come. */
 const eased = (aimed: number) => 1 - (1 - aimed) ** 2
 /** These snap, and so does what nobody sees. Everything else is drawn towards where it should be. */
@@ -123,7 +125,9 @@ const uniforms = { gunView: { value: 1 }, gunFill: { value: 1 }, gunGloss: { val
  * out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With
  * twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
  * A wall close ahead pulls the gun in, where it fills much of the picture. There the bright streaks of this lamp with dark gaps between them, as on the ribs
- * of the lmg, flash with the smallest shift. So with fewer flashes they go down to MATT there, and else to DULL. In front of a wall the lamp would not reach the gun like that anyway.
+ * of the lmg, flash with the smallest shift. So they go down to DULL there. In front of a wall the lamp would not reach the gun like that anyway.
+ * With fewer flashes they are down at MATT everywhere: on a gun that turns with a shot they run along the metal, and next to a bright lamp that was
+ * enough to be over the limit.
  */
 const FILL = /* glsl */`
 #if defined( RE_IndirectDiffuse ) && defined( RE_IndirectSpecular )
@@ -252,11 +256,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
       loose = gentle ? !pinned && tuck === 0 || t - thrown[2]! > 1 && (!quick || t - thrown[1]! > 1) : !quick; shotAt = t
       if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
-      const hard = (last ? model.hold.last.kick : 1) * (gentle ? CALM * (loose ? whole : lerp(pinned ?? whole, HELD, tuck)) : whole * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
-      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed) * (gentle ? CALM : 1))
+      const still = gentle && model.hold.gentle?.still, hard = still ? 0 : (last ? model.hold.last.kick : 1) * (gentle ? CALM * (loose ? whole : lerp(pinned ?? whole, HELD, tuck)) : whole * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, still ? 0 : lerp(1, 0.55, aimed) * (gentle ? CALM : 1))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       recoil.ahead(tick, k, aimed); arm.position.z += recoil.z - z; arm.position.y += recoil.y - y; arm.rotation.x += recoil.rx - rx; arm.rotation.y += recoil.ry - ry; arm.rotation.z += recoil.rz - rz
-      ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
+      if (!still) ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
       // With fewer flashes the small one of fx at the muzzle has to do.
       if (!ctx.settings.fewerFlashes) glare.fire(model.hold.glare, aimed)
     },
@@ -298,6 +302,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       }
       // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
       const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed * (1 - tuck)
+      // With fewer flashes the bolt runs back with the shots that throw the gun, and stays shut for those in between. On a pistol it is the whole bright
+      // top of the gun, and what is scratched into it flickers even if it moves by 4 mm. Not for a jam, and the bolt of the harpoon gun is where it is for another reason.
+      const bolt = model.parts.get('bolt'); if (bolt && gentle && (!loose || model.hold.gentle?.still) && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') bolt.want[2] = 0
       for (const [name, p] of model.parts) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
         const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
@@ -331,7 +338,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       direction(look, b.yaw, b.pitch); eye.copy(cam.position)
       const wall = ctx.world.ray(eye, look, h.length + 0.45), near = wall ? clamp((h.length + 0.4 - wall.distance) / (h.length * 0.8), 0, 1) : 0
       tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0
-      const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = lerp(1, less ? MATT : DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
+      const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = less ? MATT : lerp(1, DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
       // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.
@@ -348,12 +355,15 @@ export function createRig(ctx: Ctx, body: () => Body) {
       p.x += Math.sin(stride) * 0.0085 * pace + swayX.x * 0.34 * heavy * lerp(1, 0.03, a) + drift.x * lerp(1, 0.04, a) + Math.sin(time * 0.9) * 0.0011 * idle
       p.y += (foot - 1) * 0.0096 * thud * pace - swayY.x * 0.3 * heavy * lerp(1, 0.04, a) + breath * 0.0014 * idle + fall.x * lerp(1, 0.12, a) + Math.min(0, -Math.abs(drag.x)) * 0.5 * free - crouch * 0.006 * free
       p.z += recoil.z + h.ride.back * pushed + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace - drag.x * lerp(1, 0.1, a)
-      p.y += recoil.y; p.y -= low * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035
+      // Out of sight it is low, and on the way there and back it lies on its side: that is when one sees what it carries there. So most of the way
+      // down is at the far end of it, where nobody sees the gun any more.
+      const sunk = low ** SINK, turn = Math.min(1, low * 2.2) * free
+      p.y += recoil.y; p.y -= sunk * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035; p.x -= turn * 0.03
       p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
-        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + recoil.rx + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - low * 0.75 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
-        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + recoil.ry - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + low * 0.25 + soft.ry,
-        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + recoil.rz - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + soft.rz)
+        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + recoil.rx + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - sunk * 0.6 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
+        lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + recoil.ry - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + turn * 0.72 + soft.ry,
+        lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + recoil.rz - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + turn * 0.2 + soft.rz)
       if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh) }
       root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },

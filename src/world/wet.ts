@@ -35,7 +35,7 @@ void main() {
 	vTurn = vec3(s, c, form.w < 0.0 ? 1.0 : -1.0);
 	vAlong = cell == ${SMEAR.toFixed(1)} ? position.z : 0.0; vec3 p = vec3(q.x * c + q.y * s, 0.006, q.y * c - q.x * s); if (place.y < -0.001) p.y += p.z * ${RAMP.toFixed(5)}; // the ramp of the slip
 	vMirrors = wMirrorOn * step(abs(place.y), 0.04); // the picture is that of a floor at height 0
-	Baked k = wProbe(place.xyz + vec3(0.0, 0.5, 0.0)); vTone = k.a + k.b; vTone *= 3.2 / (1.0 + 6.0 * wLum(vTone)); vLamp = normalize(k.aSlope * wLum(k.a) + k.bSlope * wLum(k.b) + vec3(0.0, 1e-3, 0.0)); // how much light there is, held down where there is much of it, and where most of it comes from
+	Baked k = wProbe(place.xyz + vec3(0.0, 0.5, 0.0)); vTone = wAll(k); vTone *= 3.2 / (1.0 + 6.0 * wLum(vTone)); vLamp = k.aSlope * wLum(k.a) + k.bSlope * wLum(k.b) + vec3(0.0, 1e-3, 0.0); for (int i = 0; i < 3; i++) vLamp += wToLamp(i, place.xyz).xyz * wLum(wHue(i)) * k.live[i]; vLamp = normalize(vLamp); // how much light there is, held down where there is much of it, and where most of it comes from
 	p += place.xyz; vTo = cameraPosition - p; vMirror = wMirrorAt * vec4(p.x, 0.0, p.z, 1.0); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
     fragmentShader: /* glsl */`
