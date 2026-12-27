@@ -26,7 +26,10 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
 
   class Loader extends THREE.ImageBitmapLoader {
     override load(url: string, onLoad?: (picture: ImageBitmap) => void, _onProgress?: unknown, onError?: (e: unknown) => void): undefined {
-      void (async () => { const file = await (await fetch(url)).blob(), picture = await unpack(file); files.set(picture, file); onLoad?.(picture) })().catch(e => onError?.(e))
+      void (async () => {
+        const got = await fetch(url); if (!got.ok) throw new Error(`${got.status} for a picture`)
+        const file = await got.blob(), picture = await unpack(file); files.set(picture, file); onLoad?.(picture)
+      })().catch(e => onError?.(e))
     }
   }
   /** Two textures can share a picture. It goes when the last of them is on the card. */
