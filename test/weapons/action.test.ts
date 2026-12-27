@@ -6,10 +6,11 @@ import { createDice } from '../player/room.ts'
 
 const like = (over: { stats?: Partial<Gun['stats']>; feel?: Partial<Gun['feel']> }): Gun => ({ stats: { ...GUNS.sidearm.stats, ...over.stats }, feel: { ...GUNS.sidearm.feel, ...over.feel } })
 const single = (stats: Partial<Gun['stats']> = {}) => like({ stats: { mag: 6, ...stats }, feel: { reload: { kind: 'single', open: 0.3, each: 0.5, close: 0.3 } } })
-function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve) {
+/** @param lot which round of a magazine jams the gun, from 0. As it is: none. */
+function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve, lot = () => Infinity) {
   const log: string[] = [], shots: number[] = [], slot: Slot = { id: gun.stats.id, mag, reserve }
   let now = 0
-  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle') })
+  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle'), lot, jam: what => log.push(what) })
   action.take(gun, slot)
   return { action, slot, log, shots, step(seconds: number, held = false, pressed = false, dt = STEP, rate = 1) { for (let i = Math.round(seconds / dt); i > 0; i--) { now += dt; action.step(dt, pressed, held, true, rate); pressed = false } } }
 }
