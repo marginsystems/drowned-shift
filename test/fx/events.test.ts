@@ -18,13 +18,14 @@ it('leaves the middle of the eye free of water, on every screen', () => {
 })
 describe('what answers an event', () => {
   async function room() {
+    let fx: ReturnType<typeof createFx> | undefined = undefined as never
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { aiming: 0, stats: { sidearm: { rpm: 400 }, carbine: { rpm: 390 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } as { glows?: unknown } & Record<string, unknown> }
-    const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }), getDrawingBufferSize: (o: THREE.Vector2) => o.set(1470, 800).multiplyScalar(fx?.ratio(1470, 800, 2) ?? 1).floor() }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { aiming: 0, stats: { sidearm: { rpm: 400 }, carbine: { rpm: 390 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } as { glows?: unknown } & Record<string, unknown> }
+    fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
-      bus, fx, at, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
+      bus, fx, at, quality: () => ctx.quality, time: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time!.value as number, settings: ctx.settings as { gore: boolean; quality: string; fewerFlashes?: boolean; cinematic?: boolean }, grains: (scene.getObjectByName('fx:particles') as THREE.Mesh).geometry, smoke: (scene.getObjectByName('fx:particles') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.light!.value as THREE.Color, lamps: scene.children.filter(o => o instanceof THREE.PointLight) as THREE.PointLight[],
       world: ctx.world, dust: () => (scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial,
       flares: () => ((scene.getObjectByName('fx:particles') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.flares!.value as THREE.Vector4[],
       step() { ctx.now += STEP; fx.step(STEP) },
@@ -43,6 +44,15 @@ describe('what answers an event', () => {
     expect(size()).toBeLessThan(first)
     r.settings.quality = 'high'; expect(size()).toBe(2)
     r.settings.quality = 'auto'; expect(size()).toBe(first)
+  })
+  it('changes nothing but the size of the picture in a slow run, neither the quality nor the samples', async () => {
+    const r = await room(), seen = new Set<string>(), size = () => r.fx.ratio(1470, 800, 2); r.settings.quality = 'auto'; let sizes = 0, last = size()
+    r.bus.on('quality', () => { throw new Error('another quality in play') })
+    r.fx.resize(); r.bus.emit('screen', { screen: 'play', from: 'menu' })
+    let seed = 3; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647
+    for (let i = 0; i < 4000; i++) { r.fx.frame(0.04 + dice() * 0.05, 1); const now = size(); if (now !== last) { last = now; sizes++; r.fx.resize() } seen.add(`${r.quality()} ${r.fx.target.samples}`) }
+    expect(sizes).toBeGreaterThan(0); expect(seen.size).toBe(1)
+    expect(r.fx.wish).toBe('low'); r.settings.quality = 'high'; expect(r.fx.wish).toBeNull() // by hand it stays what it is
   })
   it('throws a case out where the gun says, and none when it says nothing', async () => {
     const r = await room()
