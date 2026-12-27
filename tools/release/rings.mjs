@@ -7,7 +7,7 @@ r("shake = light ? 0 :", "rings = Number(arg('rings', 0)), reload = process.argv
 r("await page.evaluate(([at, counter, fewer, light]) => {", "await page.evaluate(([at, counter, fewer, light, rings, reload]) => {")
 r("}, [at, counter.toString(), fewer, light])", "}, [at, counter.toString(), fewer, light, rings, reload])")
 r("if (c.weapons.current !== gun) c.weapons.give(gun);", "if (c.weapons.current !== gun) c.weapons.give(gun); while ((c.weapons.slots.find(o => o?.id === gun)?.level ?? 0) < rings) c.weapons.overhaul(gun, 1); if (reload === 'empty') c.weapons.slots.find(o => o?.id === gun).mag = 1;")
-r("return gun === 'flare' ? 160 : 72", "if (reload) return 40 + Math.ceil(c.weapons.stats[gun].reload * 60) + 60; return gun === 'flare' ? 160 : 72")
+r("return aimed === 'tide' ? 250 :", "if (reload) return 40 + Math.ceil(c.weapons.stats[gun].reload * 60) + 60; return aimed === 'tide' ? 250 :")
 r("async ([scene, moment, place]) => {", "async ([scene, moment, place, reload, every, spots]) => {")
 r("}, [scene, moment, place])\n    if (!r)", "}, [scene, moment, place, reload, tap, !!arg('spots')])\n    if (!r)")
 r("import { writeFileSync } from 'node:fs'", "import { readFileSync, writeFileSync } from 'node:fs'")

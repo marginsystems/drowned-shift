@@ -147,3 +147,11 @@
 60-cold-1	102	rings	--size 768x480 --spots spots.json --at cold-1 --only pump
 60-boiler-1	97	rings	--size 768x480 --spots spots.json --at boiler-1 --only pump
 60-boiler-3	91	rings	--size 768x480 --spots spots.json --at boiler-3 --only pump
+72-shutter-hip	600	rings	--size 768x480 --at shutter --only smg,sidearm,lmg,carbine,pump,lever,harpoon,flare
+72-shutter-aimed	600	rings	--size 768x480 --at shutter --only smg-aimed,sidearm-aimed,lmg-aimed,carbine-aimed,pump-aimed,lever-aimed,harpoon-aimed,flare-aimed
+73-tide-hall	300	rings	--size 768x480 --at hall --only tide,smg-tide
+73-tide-shutter	300	rings	--size 768x480 --at shutter --only tide,smg-tide
+73-tide-cold	300	rings	--size 768x480 --at cold --only tide,smg-tide
+73-tide-boiler	300	rings	--size 768x480 --at boiler --only tide,smg-tide
+73-tide-crane	300	rings	--size 768x480 --at crane --only tide,smg-tide
+73-tide-quay	300	rings	--size 768x480 --at quay --only tide,smg-tide

@@ -76,7 +76,7 @@ async function open(page) {
     if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} }) // or through the sights every edge moves as the view goes in and out
     const stand = () => {
       const at = window.at
-      s.start(5); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
+      s.start(5); c.world.setTide(0); hide(); for (const d of c.world.doors) c.world.setDoor(d.id, true)
       let yaw = at[2]
       if (at === 'start') { c.player.position.copy(c.world.start.position); yaw = c.world.start.yaw } else if (typeof at === 'string') { const w = c.world.windows.find(w => w.zone.startsWith(at) && (at !== 'slip' || w.open)) ?? c.world.windows.find(w => w.open), x = w.inside.x - w.outside.x, z = w.inside.z - w.outside.z, l = Math.hypot(x, z); c.player.position.set(w.inside.x + x / l * 1.2, w.inside.y, w.inside.z + z / l * 1.2); yaw = Math.atan2(x, z) } else c.player.position.set(at[0], at[3] ?? 0, at[1])
       window.stood = c.player.position.clone()
