@@ -142,13 +142,16 @@ trigger.nor = unit(np.stack([trigger.nor[..., 2] / 2.0, trigger.nor[..., 1], -tr
 add('trigger', chart(facing(trigger), round_=False))
 
 
+SLOTS = np.random.default_rng(12)            # how far each screw is turned, the same in every run
+
+
 def screw(place, way, r, high_=0.0008, slot=True, turn=None, soft=0.00035):
     """The head of a screw that looks along `way`."""
     o = rod(r, -high_, 0.0012, 24, 0, 0)
     if slot:
         o = join(o, solid([[(-0.02, -0.00048, h), (0.02, -0.00048, h), (0.02, 0.00048, h), (-0.02, 0.00048, h)] for h in (-high_ - 0.01, -high_ + 0.0011)]))
     m = finished(o, soft, y=0)
-    t = np.random.random() * math.pi if turn is None else turn
+    t = SLOTS.random() * math.pi if turn is None else turn
     way = unit(np.asarray(way, float))
     a = unit(np.cross(way, [0, 0, 1.0]) if abs(way[2]) < 0.9 else np.cross(way, [0, 1.0, 0]))
     b_ = np.cross(way, a)
@@ -448,7 +451,7 @@ sheet.part = sheet.part.astype(np.int16)
 part = sheet.part
 X, Y, Z = (sheet.pos[..., i] for i in range(3))
 on = lambda *n: np.isin(part, [PARTS[q] for q in n])
-TIMBER = [n for n in PARTS if '-' in n]
+TIMBER = [f'{name}-{side}' for name in ALONG for side in ROUND] + ['cover-right', 'cover-left']       # the stock, and the guard over the barrel: it is wood as well
 moving, loose_ = ('bolt', 'handle'), ('mag', 'foot', 'follower', 'round')
 body = ~is_(*moving, *loose_)
 for with_, for_ in ((body, ~on(*moving, *loose_)), (~is_(*loose_), on(*moving)), (is_(*loose_), on(*loose_))):
