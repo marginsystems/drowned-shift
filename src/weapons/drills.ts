@@ -87,6 +87,14 @@ export const WATCH_AGAIN = {
   left: [...WATCH.left.slice(0, 8), { t: 2.27, take: 'foot', off: [0, -0.055, 0.006], open: 0.3 }, ...PALM.map(k => ({ ...k, t: k.t + 2 + SECOND.carbine })), ...WATCH.left.slice(8).map((k, i) => ({ ...k, t: 2.65 + i * 0.16 }))] as Key[],
   leftBare: [...WATCH.leftBare, { t: 3.02, take: 'gun' }, { t: 3.18, take: 'gun', off: WATCH.left[9]!.off, open: 0.48 }, { t: 3.37, take: 'foot', off: WATCH.left[8]!.off, open: 0.44 }, ...PALM.map(k => ({ ...k, t: k.t + 3 + SECOND.carbine })), ...WATCH.leftBare.slice(9).map((k, i) => ({ ...k, t: 3.65 + i * 0.16 }))] as Key[],
 }
+/** The only one that is loaded from the front: a spear comes up from below, its end goes into the muzzle, and the hand pushes it home. */
+export const GAFF = {
+  gun: [[0], [0.95, 0.095, -0.03, -0.17, 0.17, 0.66, -0.12], [1.5, 0.095, -0.03, -0.17, 0.17, 0.66, -0.12], [1.92, 0.095, -0.028, -0.15, 0.15, 0.64, -0.1], [2.5, 0.095, -0.034, -0.165, 0.13, 0.6, -0.1], [4]] as Mark[],
+  round: [[1, -0.16, -0.46, 0.06, 0.6, 0.2, 0], [1.13, -0.16, -0.46, 0.06, 0.6, 0.2, 0], [1.48, 0, 0, -0.16], [1.6, 0, 0, -0.125], [1.9, 0, 0, 0], [4, 0, 0, 0]] as Mark[],
+  left: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.3, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 3.8, take: 'gun' }] as Key[],
+  /** Overhauled, the hand claps back onto its hold, and that is the blow that is heard. */
+  clap: [{ t: 0, take: 'gun' }, { t: 0.4, take: 'gun', off: [-0.03, -0.05, 0], open: 1 }, { t: 1.1, take: 'spear' }, { t: 2.05, take: 'spear' }, { t: 2.4, take: 'spear', off: [0.03, -0.019, 0.079], open: 1, bow: [-0.03, -0.046, 0] }, { t: 3.24, take: 'gun', off: [-0.05, -0.05, 0], open: 1 }, { t: 3 + SECOND.harpoon, take: 'gun', open: 0.4, way: 'blow' }, { t: 3.7, take: 'gun' }] as Key[],
+}
 /** To the lid, to the box, away with it, back with the next one and to the lid again, until that is shut (2). */
 const LOAD: readonly Key[] = [{ t: 0, take: 'gun' }, { t: 0.063, take: 'gun', off: [-0.008, -0.042, -0.026], open: 1, bow: [-0.001, -0.018, -0.079] }, { t: 0.2, take: 'gun', off: [-0.146, -0.01, 0.101], open: 1, bow: [-0.014, -0.133, -0.032] }, { t: 0.303, take: 'lid', off: [-0.013, 0.093, -0.029], open: 1, bow: [-0.074, 0.038, -0.022] }, { t: 0.37, take: 'lid' }, { t: 0.58, take: 'lid' }, { t: 0.615, take: 'lid', off: [-0.003, 0.025, -0.006], open: 0.15, bow: [-0.002, -0.002, -0.009] }, { t: 0.65, take: 'lid', off: [-0.025, 0.088, -0.046], open: 0.82, bow: [0.015, -0.043, 0.006] }, { t: 0.696, take: 'lid', off: [-0.168, 0.014, -0.011], open: 1, bow: [0.022, -0.064, 0.04] }, { t: 0.789, take: 'box', off: [-0.071, -0.077, -0.033], open: 0.86, bow: [-0.053, 0, 0] }, { t: 0.84, take: 'box', off: [0.052, -0.036, -0.011], open: 0.16, bow: [-0.035, 0.02, -0.009] }, { t: 0.87, take: 'box' },
   { t: 1.61, take: 'box' }, { t: 1.65, take: 'box', off: [-0.009, -0.054, 0.003], open: 0.71, bow: [0.017, -0.005, -0.022] }, { t: 1.685, take: 'box', off: [-0.05, -0.061, -0.011], open: 1, bow: [-0.015, -0.04, 0.015] }, { t: 1.796, take: 'lid', off: [-0.048, 0.02, -0.004], open: 0.95, bow: [-0.14, 0.009, 0.018] }, { t: 1.87, take: 'lid' }, { t: 2, take: 'lid' }]
@@ -181,6 +189,14 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     }
     spent(n, f); f.part('bolt', 0, 0, open * 0.062)
   },
+  harpoon(n, f) {
+    const at = clock(n), t = n.empty || at < 2 ? at : at + 1 // the last stage is at 3 in these ways, however it was loaded
+    if (t >= 0) {
+      if (n.calm) low(n, f); else lay(f, GAFF.gun, t, n.own)
+      f.arms?.hand('left', proud(n) ? GAFF.clap : GAFF.left, t); part(f, 'round', GAFF.round, Math.max(1, t)); touch(f, t, 1.88, 1, [0, 0.004, 0.018, 0.05, 0, 0.03]); if (proud(n)) touch(f, t, 3 + SECOND.harpoon - 0.01, 0.3, [0.012, 0, 0, 0, -0.04, 0.09])
+    }
+    f.hide('round', n.mag === 0 && (n.stage === 'none' || t >= 0 && t < 1.1)); f.part('bolt', 0, 0, n.mag === 0 ? 0 : 0.03)
+  },
   lmg(n, f) {
     const t = clock(n), bare = n.empty, more = proud(n); let pull = caught(n)
     if (racks(n)) {
@@ -217,6 +233,6 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
 }
 /** A gun without a reload of its own for the arms: what its parts do is as it always was, but down out of the picture. */
 const below = (id: string) => (n: Now, f: Frame) => { MOVES[id]!(n, f); if (n.stage !== 'none' && !n.calm) low(n, f) }
-for (const id of ['harpoon', 'flare']) DRILLS[id] = below(id)
+for (const id of ['flare']) DRILLS[id] = below(id)
 /** What can be heard in between, as CUES in moves.ts. */
 export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
