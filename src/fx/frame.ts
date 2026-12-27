@@ -114,9 +114,9 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   const end = pass({
     seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
-    exposure: u(1), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
+    exposure: u(1), keen: u(0), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, SANE + TONED + CONTACT + SPATTER + `
-  uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
+  uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,keen,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
@@ -164,6 +164,12 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       c/=20.;sharp=1.-clamp(blur*150.,0.,1.);
     }
     else c=sane(texture2D(map,q).rgb,999.);
+    // A picture with fewer points than the screen is stretched, and looks soft. So what stands out from its four neighbours stands out a little more, but
+    // never beyond them, or every edge would get a rim. By the root, for the eye sees a step in the dark as well as one in the light.
+    if(keen*sharp>0.){
+      vec3 m=sqrt(sane(texture2D(map,q).rgb,999.)),n=sqrt(sane(texture2D(map,q+vec2(0.,pixel.y)).rgb,999.)),s=sqrt(sane(texture2D(map,q-vec2(0.,pixel.y)).rgb,999.)),e=sqrt(sane(texture2D(map,q+vec2(pixel.x,0.)).rgb,999.)),w=sqrt(sane(texture2D(map,q-vec2(pixel.x,0.)).rgb,999.));
+      vec3 k=clamp(m+(m*4.-n-s-e-w)*.25*keen,min(m,min(min(n,s),min(e,w))),max(m,max(max(n,s),max(e,w))));c=max(vec3(0.),c+(k*k-m*m)*sharp);
+    }
     vec3 air;float shut=1.-touch(q,air);
     c=c*dim+texture2D(bloom,q).rgb*.05;
     // Part of the way only: a dark room stays a dark room.
@@ -205,6 +211,8 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     blink() { fresh = true },
     seen: () => seen[odd]!,
     get samples() { return scene.samples },
+    /** How much is done against the softness of a picture that is stretched, 0 to 1. */
+    set keen(k: number) { end.uniforms.keen!.value = k },
     /** The scene has as many points as the canvas. fine: samples a pixel on high. They do not follow the size: with another number the graphics card
      *  builds all it has anew. */
     resize(quality: 'high' | 'low', fine: number) {

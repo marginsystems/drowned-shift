@@ -7,6 +7,8 @@
 export const SCALES = [1, 0.85, 0.72, 0.61, 0.52, 0.44, 0.37, 0.31, 0.26, 0.22]
 /** Points of the canvas for one of the page. */
 export const ratio = (low: boolean, dense: number) => Math.min(dense || 1, low ? 1 : 2)
+/** How much a picture is sharpened that has so many points for one of the screen, along a side: nothing at 1, and no more from 0.5 on. */
+export const keen = (share: number) => 0.7 * Math.min(1, Math.max(0, 1 - share) * 2)
 /** Points of the picture. least: high goes no lower than this, low is better then. low: what the first picture on low has at most. bottom: nothing goes below. */
 export const POINTS = { usual: 1.5e6, low: 1.2e6, least: 0.45e6, bottom: 0.35e6 }
 const SLOW = 20.5, POOR = 25, HELD = 38, CALM = 1500, HELPED = 0.93, PATIENT = 3 // ms; the same for the smallest picture on high; and where the size makes no difference, which is no screen of 30 a second; frames; part of the old frame time; steps down without any gain

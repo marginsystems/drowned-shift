@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Hit, World } from '../../src/contract.ts'
 import { createDebris } from '../../src/fx/debris.ts'
 import { createMarks } from '../../src/fx/marks.ts'
-import { createPace, manages, POINTS, SCALES, weak, whole } from '../../src/fx/pace.ts'
+import { createPace, keen, manages, POINTS, SCALES, weak, whole } from '../../src/fx/pace.ts'
 import { createParticles, GRAIN } from '../../src/fx/particles.ts'
 
 const floor = { ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null => d.y < 0 && o.y / -d.y <= max ? { point: o.clone().addScaledVector(d, o.y / -d.y), normal: new THREE.Vector3(0, 1, 0), distance: o.y / -d.y, surface: 'concrete' } : null } as unknown as World
@@ -143,6 +143,9 @@ describe('pace', () => {
     expect(p.ratio).toBe(at) // what was calm in the menu does not count
     for (let i = 0; i < 7600; i++) p.frame(16.7)
     expect(p.ratio).toBeGreaterThan(at)
+  })
+  it('sharpens a picture only when the screen has more points than it', () => {
+    expect([keen(1), keen(1.5)]).toEqual([0, 0]); expect(keen(0.75)).toBeCloseTo(0.35); expect(keen(0.3)).toBe(keen(0.5))
   })
   it('knows how much a card manages', () => {
     const gl = (name: string) => ({ getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => name }) as unknown as WebGLRenderingContext
