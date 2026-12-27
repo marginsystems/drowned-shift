@@ -27,13 +27,13 @@ const GRIP: Record<string, { right: Place; left: Place; trigger: number; mag?: P
   flare: { right: PISTOL, left: OVER, trigger: -0.019 },
   // Rolled a little, so that neither thumb nor fingers stand higher than 59 mm: the sights are at 59.5. The other hand holds the rope around the magazine:
   // on the thin barrel its fingers would reach over the top and hide the front ring.
-  smg: { right: { ...PISTOL, at: [0.001, -0.034, 0.01], turn: [-14, -6, 0] }, left: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], seat: true }, trigger: -0.03, mag: { pose: 'mag_hold', at: [0, -0.095, -0.1358], seat: true } },
+  smg: { right: { ...PISTOL, at: [0.0049, -0.0346, 0.011], turn: [-2.2, -10.7, -2.2] }, left: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], seat: true }, trigger: -0.03, mag: { pose: 'mag_hold', at: [0, -0.095, -0.1358], seat: true } },
   // The bodies of these two are so wide that the thumb has no room beside them. It lies around the grip instead.
-  lmg: { right: wide(-0.04, 0.01, 2, -6), left: under(-0.012, -0.007, -0.335, [0, -20, 15]), trigger: -0.019 },
+  lmg: { right: { ...wide(0, 0, 0, 0), at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1] }, left: under(-0.012, -0.02, -0.335, [0, -20, 15]), trigger: -0.019 },
   harpoon: { right: wide(-0.04, 0.01, 2, -6), left: under(-0.012, 0.002, -0.25, [12, 0, 0]), trigger: -0.019 },
   // The fore-end lies near the heel of the hand, not in the middle of it: so the ends of the fingers stay 6 to 12 mm below the line of the sights.
   pump: { right: stock(-0.022, -22), left: under(-0.012, -0.003, -0.375), trigger: -0.026 },
-  carbine: { right: stock(-0.022, -22), left: under(-0.012, 0.002, -0.33, [0, 20, 0]), trigger: -0.024 },
+  carbine: { right: stock(-0.022, -22), left: under(-0.012, 0.002, -0.28, [0, 10, 0]), trigger: -0.024 },
   lever: { right: stock(-0.03, -20), left: under(-0.012, 0.0025, -0.3, [0, 20, 0]), trigger: -0.028 },
 }
 
@@ -58,7 +58,7 @@ if (ask.has('from')) grips.right = { ...grips.right, pose: ask.get('from')! }
 if (ask.has('hold') && grips.left.over) grips.left = { ...grips.left, at: grips.right.at, turn: grips.right.turn }
 const right = place(grips.right), left = place(grips.left), mag = grips.mag && place(grips.mag), told: string[] = []
 function fit(arm: Arm, name: string, p: Place) {
-  const t = performance.now(), f = arm.fit(name, { pose: p.pose, ...place(p), gun, solid: p.over ? [gun, arms!.right.mesh] : [gun], trigger: arm.side === 'right' ? V(0, grips.trigger, -0.0465) : undefined, seat: p.seat }), mm = (x: number) => (x * 1000).toFixed(1)
+  const t = performance.now(), f = arm.fit(name, { pose: p.pose, ...place(p), gun, solid: p.over ? [gun, arms!.right.mesh] : [gun], trigger: arm.side === 'right' ? V(0, grips.trigger, -0.0465) : undefined, seat: p.seat, around: arm.side === 'right' ? ask.get('around')?.split(',').map(Number) : undefined }), mm = (x: number) => (x * 1000).toFixed(1)
   told.push(`${arm.side} ${name} from ${p.pose}: ${(performance.now() - t).toFixed(0)} ms, gaps ${f.gaps.map((g, i) => f.touches[i] ? mm(g) : `(${mm(g)})`).join(' ')} mm${f.pull === null ? '' : `, trigger ${mm(f.pull)}`}, moved ${mm(f.seat)}`)
 }
 const poseOf = { right: ask.get('pose') ?? 'fit', left: ask.get('left') ?? 'fit' }
