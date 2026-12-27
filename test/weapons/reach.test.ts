@@ -107,8 +107,8 @@ describe('the arms on the guns', () => {
     await reload(id, empty, level, p => {
       p.ctx.settings.fewerFlashes = calm; if (p.stage !== 'out') return // from the old one out to the new one in
       p.ctx.scene.updateMatrixWorld(true); high = Math.max(high, above(p))
-      // And nothing of the gun looks up from below either.
-      const m = at.setFromMatrixPosition(p.model.parts.get('muzzle')?.node.matrixWorld ?? p.model.root.matrixWorld).applyMatrix4(p.ctx.camera.matrixWorld.clone().invert()), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); high = Math.max(high, m.y / -m.z - low)
+      // And nothing of the gun looks up from below either. What is behind the eye is in no picture.
+      const m = at.setFromMatrixPosition(p.model.parts.get('muzzle')?.node.matrixWorld ?? p.model.root.matrixWorld).applyMatrix4(p.ctx.camera.matrixWorld.clone().invert()), low = -Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2)); if (m.z < -0.02) high = Math.max(high, m.y / -m.z - low)
     })
     expect(high).toBeGreaterThan(-9); expect(high).toBeLessThan(0)
   })
