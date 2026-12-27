@@ -42,7 +42,10 @@ export const GRIP = { off: 0.2, next: 0.4, tilt: [-1.35, 0.35, 0.8, -0.2] as [nu
 export const PLANKS = [0, 5, 1, 4, 2, 3]
 export const RISE = { under: 1.95, seconds: [2.4, 3.6] as [number, number], stare: [0.3, 1.6] as [number, number] }
 export const STUCK = { seconds: 6, moved: 0.6, seen: 9 }
-export const APART = { body: 0.62, player: 0.62, push: 1.6, most: 2 }
+/** How they keep out of each other. player: how far one that falls keeps from the player. trunk, you: how thick a trunk is, and the player for them, feet: how near to each other they stand, sees: from what gap on two notice each other. soft: seconds in which one that closes in is braked, and two that are in each other
+ *  come apart, most: how fast at most. near: the same with the player. fast: how much harder one is to push that is fast, aside: how much of a push goes to the side, rounds: how often it goes through all of them, lean: how fast a chest goes over its feet at most, for that. haste: how fast a push grows, in metres a second per second. sole: how far a foot keeps from a wall. arm: how thick an arm is for the trunk of another, wall: how far a hand keeps from a wall, dodge, back: how fast it gets out of the way, and back.
+ *  strong: against the weight of so many the player still gets on half as fast, fastest: the fastest that one is pushed. follow: seconds one stays behind whoever is ahead, shove: how much closer a fast one comes. */
+export const APART = { haste: 25, sole: 0.06, arm: 0.05, wall: 0.03, dodge: 3, back: 0.8, player: 0.62, trunk: 0.18, feet: 0.42, you: 0.24, sees: 0.5, soft: 0.08, most: 1.8, near: 0.05, fast: 0.15, aside: 0.35, rounds: 12, lean: 1.5, strong: 1.6, fastest: 3, follow: 0.35, shove: 0.3 }
 /** A foot that is this far from where it belongs steps there: while it stands, on the move, and how far it may trail behind until then. down: so low (metres) an ankle has to be, and so slow (m/s), before the foot can stand, ankle: how low one gets at most. lead, soon: how far ahead of a body that
  *  lunges it steps at most, and for how many seconds of its way. */
 export const STRIDE = { still: 0.1, far: 0.24, most: 0.34, high: 0.07, down: 0.16, slow: 2.5, ankle: 0.055, lead: 0.3, soon: 0.12, seconds: { walk: 0.24, run: 0.15, sprint: 0.11, crawl: 0.2 } as Record<Gait, number> }

@@ -1,1 +1,0 @@
-S=/tmp/claude-0/s/404393145752/scratchpad; cd "$S/$1" || exit 9; n=zz_lap$RANDOM; cp $S/${2:-lap}.test.ts test/zombies/$n.test.ts; [ -f test/zombies/overlap.ts ] || cp $S/crowd/test/zombies/overlap.ts test/zombies/; npx vitest run test/zombies/$n.test.ts --disable-console-intercept --maxWorkers=1 2>&1 | grep -E "^O|Error|rror:" | cut -c1-260; rm test/zombies/$n.test.ts

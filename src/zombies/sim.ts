@@ -6,6 +6,7 @@ import { Clasp, clasp, follow, lean } from './clasp.ts'
 import { choose, start as startDeath, Way, type Case } from './death.ts'
 import { P } from './points.ts'
 import { begin as startFall, BONE, fall, faceUp, Fall, type Hurt } from './fall.ts'
+import { createCrowd } from './crowd.ts'
 import { Heft } from './heft.ts'
 import { Heap, held as lies, wake } from './heap.ts'
 import { B, BODY, BONES, Fade, Pose, conj, limb, match, mul, place, rotate, sample, solve, travel, type Blow, type Body, type Cast, type Clip, type Rig, long, turn } from './motion.ts'
@@ -57,7 +58,7 @@ export class Drowned implements ZombieView {
   way = new Float32Array(WAYS * 3); ways = 0; leg = 0; wayAt = 0; left = 0; direct = false
   win: Win | null = null; spotIx = -1; rowX = 0; until = 0; struck = false; wind = 0; nextBlow = 0; stared = false; stareAt = 0; staggerAt = -9; growlAt = 0; pulled = 0
   markX = 0; markY = 0; markZ = 0; markAt = 0; from = new THREE.Vector3()
-  hurtLeg = [0, 0]; gone = new Float32Array(BONES); lost = 0; fade = 0; wet = 1; pushX = 0; pushZ = 0; deadAt = 0; downAt = 0; pinned = 0; pin = new THREE.Vector3(); struckBy = new THREE.Vector3(0, 0, 1)
+  hurtLeg = [0, 0]; gone = new Float32Array(BONES); lost = 0; fade = 0; wet = 1; pushX = 0; pushZ = 0; /** How much room it has ahead of it, how fast whoever is there goes on, and the wall it is at: for how long that still counts, and which way it faces. */ gap = Infinity; gapGoes = 0; wall = 0; wallX = 0; wallZ = 0; wasX = Infinity; wasZ = 0; /** Its number in the crowd, and what stops each hand: which way that faces, where it is, and for how long that counts. */ place = -1; stop = new Float32Array(8); /** How far each hand is out of the way of others. */ evade = new Float32Array(6); /** The same for the feet: what stops them, and how far each is drawn in. */ halted = new Float32Array(8); drawn = new Float32Array(4); /** With what it is pushed, and whether the player touches it. */ shoveX = 0; shoveZ = 0; touched = false; deadAt = 0; downAt = 0; pinned = 0; pin = new THREE.Vector3(); struckBy = new THREE.Vector3(0, 0, 1)
   fall = new Fall(); nextTear = 0; wounds = new Wounds(); over = false; lift = 0
   /** Turned about the hips, which are at this height: how it hangs over a sill. */
   perched = false; pitch = 0; perch = 0; pourY = 0; pourP = 0; hoist = 0; blows: Blow | null = null
@@ -88,6 +89,7 @@ const SPRUNG = [B.spine1, B.spine2, B.spine3, B.neck, B.head, B.armL, B.armR, B.
 export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast: Cast, even: Cast = cast) {
   const all = Array.from({ length: SLOTS }, () => new Drowned()), list: Drowned[] = [], wins = new Map<string, Win>()
   const heap = new Heap(), ways = new Uint8Array(2), CASE: Case = { part: 'chest', going: 0, behind: false, last: false } // the last two ways to die
+  const crowd = createCrowd(ctx, rig)
   let ids = 0, alive = 0, tick = 0, blowAt = 0, harkAt = LISTEN.first, harker: Drowned | null = null, feignAt = CORPSE.first, corpse: Drowned | null = null // each of the two is one at a time
   const pool = Array.from({ length: 96 }, () => new THREE.Vector3()); let pi = 0
   const point = (x: number, y: number, z: number) => pool[pi++ % pool.length].set(x, y, z)
@@ -176,28 +178,9 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** What the clip walks in this step. */
   function walked(z: Drowned, dt: number) { return Math.max(0, travel(z.clip, z.at + dt * z.rate) - travel(z.clip, z.at)) * z.size * rig.bodies[z.body].hip }
 
-  /** They keep apart, the one nearer to the player goes first, and none stands inside the player. */
-  function apart(dt: number) {
-    for (const z of list) { z.pushX *= 0.6; z.pushZ *= 0.6 }
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i]; if (!a.alive || a.mode === Mode.Rise || a.mode === Mode.Climb) continue
-      for (let j = i + 1; j < list.length; j++) {
-        const b = list[j]; if (!b.alive || b.mode === Mode.Rise || b.mode === Mode.Climb || Math.abs(a.position.y - b.position.y) > 1.2) continue
-        let x = a.position.x - b.position.x, z = a.position.z - b.position.z, d = long(x, z); if (d > APART.body) continue
-        if (d < 1e-3) { x = a.id & 1 ? 1 : -1; z = 0.3; d = 1 }
-        const deep = 1 - Math.min(d, APART.body) / APART.body, f = deep * (1 + 3 * deep) * APART.push / d, first = a.mode === Mode.Attack ? 0.1 : b.mode === Mode.Attack ? 0.9 : a.left < b.left ? 0.25 : 0.75
-        // A little to the side as well, so that two never lean on each other head on.
-        const s = a.id < b.id ? 0.35 : -0.35; a.pushX += (x + z * s) * f * first; a.pushZ += (z - x * s) * f * first; b.pushX -= (x + z * s) * f * (1 - first); b.pushZ -= (z - x * s) * f * (1 - first)
-      }
-      const p = ctx.player.position, x = a.position.x - p.x, z = a.position.z - p.z, d = long(x, z)
-      if (d < APART.player && d > 1e-3 && Math.abs(a.position.y - p.y) < 1.4) { const f = (APART.player - d) / APART.player * 3 / d; a.pushX += x * f; a.pushZ += z * f }
-      const l = long(a.pushX, a.pushZ); if (l > APART.most) { a.pushX *= APART.most / l; a.pushZ *= APART.most / l }
-    }
-    void dt
-  }
   function go(z: Drowned, ahead: number, dt: number) {
     const s = Math.sin(z.yaw), c = Math.cos(z.yaw), x = z.position.x, w = z.position.z; z.vy = Math.max(-6, z.vy - 9.8 * dt)
-    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; z.going = Math.max(0, Math.min(ahead, long(z.position.x - x - z.pushX * dt, z.position.z - w - z.pushZ * dt))) / dt; return m // a shove by another is not its own speed
+    D.set(-s * ahead + z.pushX * dt, Math.min(z.vy, -1.2) * dt, -c * ahead + z.pushZ * dt); const px = D.x, pz = D.z, m = ctx.world.move(z.position, D, RADIUS, HEIGHT); if (m.ground) z.vy = 0; const bx = z.position.x - x - px, bz = z.position.z - w - pz, back = long(bx, bz, 0); if (back > 0.003) { z.wall = 0.15; z.wallX = bx / back; z.wallZ = bz / back } z.going = Math.max(0, Math.min(ahead, long(z.position.x - x - z.pushX * dt, z.position.z - w - z.pushZ * dt))) / dt; return m // a shove by another is not its own speed
   }
   /** Nobody stops dead out of a run. It slows down on its legs first, and stands when they hardly move any more. */
   function halt(z: Drowned, dt: number, fade = 0.35) { if (z.clip.travel > 0.05 && z.clip.loop && z.pace > 0.25 * like(z, z.clip)) { z.rate = z.pace -= PACE * like(z, z.clip); go(z, walked(z, dt), dt); return false } stand(z, fade); go(z, 0, dt); return true }
@@ -400,9 +383,10 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const turn = wx * wx + wz * wz > 1e-4 ? turnTo(z, yawTo(wx, wz), dt * g.turn) : 0
     // The one behind waits half a step for the one in front, and passes when there is room.
     let speed = z.speed * (turn > 1.2 ? 0.35 : 1) * (ctx.now < z.keen ? LISTEN.keen : 1); if (level && d < 1 && z.nextBlow > ctx.now) speed *= 0.3
-    for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, od = long(ox, oz); if (od < 0.85 && ox * -Math.sin(z.yaw) + oz * -Math.cos(z.yaw) > od * 0.7) { speed = Math.min(speed, Math.max(0.35, o.speed * 0.85)); break } }
+    // Whoever is much faster comes closer, and shoves.
+    speed = Math.min(speed, z.gapGoes + z.gap / APART.follow + Math.max(0, z.speed - 1.5) * APART.shove); const waits = speed < (z.clip.travel > 0.05 ? 0.3 : 0.5)
     // Out of a run it brakes in time to stand there, and does not start again for a hand's width.
-    if (level && d < (z.clip.travel > 0.05 ? 0.9 + z.going * z.pace / like(z, z.clip) / 16 : 0.95)) halt(z, dt, 0.3); else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
+    if (waits || level && d < (z.clip.travel > 0.05 ? 0.9 + z.going * z.pace / like(z, z.clip) / 16 : 0.95)) halt(z, dt, 0.3); else { stride(z, speed); go(z, walked(z, dt) * Math.max(0.25, Math.cos(Math.min(1.5, turn))), dt) }
     if (ctx.now > z.growlAt) growl(z, d < 6 ? 'chase' : 'idle')
   }
   function sees(z: Drowned) { const h = B.head * 3, e = ctx.player.eye(V); D.set(e.x - z.wp[h], e.y - z.wp[h + 1], e.z - z.wp[h + 2]); const l = D.length(); return l < 1e-3 || !ctx.world.ray(V.set(z.wp[h], z.wp[h + 1], z.wp[h + 2]), D.multiplyScalar(1 / l), l) }
@@ -574,6 +558,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (W.since < 9) clasp(W, rig, body, z.size, wq, wp, z.position, s, co, dt)
     if (z.feign !== 2 && z.grabs > 0) z.grabs = Math.max(0, z.grabs - dt * 6)
     if (z.grabs > 0) { if (z.alive) { const e = ctx.player.eye(V); rouse(wq, wp, e.x, e.y, e.z, z.grabs) } const a = z.palm ? B.armR : B.armL; limb(wq, wp, a, z.gropeX, z.gropeY, z.gropeZ, z.grabs, 0, 0.1 * z.grabs, 0, a + 2); fingersOf(z, body, z.palm) }
+    if (!z.fall.on && z.alive && z.mode >= Mode.Chase && z.grabs <= 0 && !z.perched) { const m = crowd.arms(z, wq, wp, dt); if (m & 1) fingersOf(z, body, false); if (m & 2) fingersOf(z, body, true); crowd.legs(z, wq, wp, dt) }
     if (z.fall.on) z.heft.known = false; else { const h = z.heft, w = z.mode <= Mode.Climb ? z.win : null; if ((h.walled = w !== null && w.spot.sill > 0.3)) { const o = w!.spot, l = h.wall; l[0] = o.position.x; l[1] = o.position.z; l[2] = w!.ix; l[3] = w!.iz; l[4] = -w!.deep; l[5] = o.position.y + o.sill }
       const m = h.step(wq, wp, s, co, dt, z.mode === Mode.Attack, z.snap); if (m & 1) fingersOf(z, body, false); if (m & 2) fingersOf(z, body, true)
     }
@@ -788,12 +773,12 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
 
   const run = [rise, approach, pull, climb, hunt, stare, fight, stagger, down, up, dying]
   function step(dt: number) {
-    tick++; apart(dt)
+    tick++; crowd.step(list, dt)
     if (harker && (!harker.alive || harker.hark === 0 || harker.mode !== Mode.Chase && harker.mode !== Mode.Stare)) { harker.hark = 0; harker = null; harkAt = ctx.now + between(LISTEN.pause) }
     if (corpse && (corpse.mode !== Mode.Down || !corpse.feign)) { corpse.feign = 0; corpse = null; feignAt = ctx.now + between(CORPSE.pause) }
     for (let i = list.length - 1; i >= 0; i--) { const z = list[i]; z.since += dt; if (z.pinned > ctx.now && z.alive && !z.fall.on && z.mode !== Mode.Climb) held(z, dt); else run[z.mode](z, dt); if (z.body < 0) continue; if (z.alive && z.mode >= Mode.Approach && z.mode !== Mode.Climb) { if (z.mode === Mode.Pull) z.markAt = ctx.now; else if (z.mode < Mode.Down) watch(z) } if (z.veer !== 0 && z.veered !== tick) coast(z); pose(z, dt) }
   }
-  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; tick = 0; hi = 0; ways[0] = ways[1] = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null }
+  function reset() { for (const z of [...list]) free(z); list.length = 0; for (const z of all) { z.body = -1; z.win = null } wins.clear(); ids = 0; alive = 0; tick = 0; hi = 0; ways[0] = ways[1] = 0; blowAt = 0; harkAt = ctx.now + LISTEN.first; feignAt = ctx.now + CORPSE.first; harker = corpse = null; crowd.reset() }
   return { all, list, step, reset, spawn, ray, near, damage: damage as Zombies['damage'], blast, killAll, pin, hurry, get alive() { return alive }, get tick() { return tick } }
 }
 export type Sim = ReturnType<typeof createSim>
