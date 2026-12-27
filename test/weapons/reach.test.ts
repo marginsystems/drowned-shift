@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
+import { DRILLED } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
+import { CUES } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 import type { Slot } from '../../src/weapons/action.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
@@ -38,6 +40,9 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
   }
 }
 
+it('lets the same be heard of a gun, whichever hands hold it', () => {
+  for (const id of IDS) expect((DRILLED[id] ?? []).map(({ stage, what, bare, own }) => ({ stage, what, bare, own })), id).toEqual((CUES[id] ?? []).map(({ stage, what, bare, own }) => ({ stage, what, bare, own })))
+})
 it('goes softly through its marks and past none of them', () => {
   const marks: Mark[] = [[0], [0.4, 0.2, -0.1, 0], [1, 0.2, 0.3, 0.05], [2]], rest = [0.05, 0, 0], out = [0, 0, 0]
   // From rest to rest: a mark with nothing but a time is the place where the gun is anyway.

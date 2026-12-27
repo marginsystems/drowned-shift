@@ -2,7 +2,7 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { FLUNG, ROLL, SAME, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, over, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { FLUNG, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, over, proud, racks, slam, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -65,6 +65,11 @@ export const NET = {
   right: [{ t: 2.11, take: 'gun' }, { t: 2.271, take: 'gun', off: [0.02, -0.024, 0.034], open: 0.95 }, { t: 2.427, take: 'bolt', off: [-0.001, 0.017, -0.016], open: 0.31, bow: [0.02, 0.019, 0.06] }, { t: 2.57, take: 'bolt' }, { t: 2.88, take: 'bolt' },
     { t: 2.946, take: 'bolt', off: [0.039, -0.034, 0.004], open: 0.64 }, { t: 3.274, take: 'gun', off: [0.025, 0.011, 0.058], open: 0.97, bow: [0.059, 0.017, 0.02] }, { t: 3.359, take: 'gun' }] as Key[],
 }
+/** Overhauled, the palm strikes the Netmender's magazine once more: `again` after `left`, `againBare` after the bolt has run home. The gun waits for it. */
+const PALM: readonly Key[] = [{ t: 0, take: 'foot', way: 'blow' }, { t: 0.05, take: 'foot' }]
+const again: readonly Key[] = [...NET.left.slice(0, 5), { t: 2.32, take: 'foot', off: [0, -0.055, 0.006], open: 0.3 }, ...PALM.map(k => ({ ...k, t: k.t + 2 + SECOND.smg })), ...NET.left.slice(5).map(k => ({ ...k, t: k.t + 0.52 }))]
+const againBare: readonly Key[] = [...NET.leftBare, { t: 3.22, take: 'gun' }, { t: 3.34, take: 'gun', off: NET.left[6]!.off, open: 0.74 }, { t: 3.46, take: 'foot', off: NET.left[5]!.off, open: 0.44, bow: NET.left[6]!.bow }, ...PALM.map(k => ({ ...k, t: k.t + 3 + SECOND.smg })), ...NET.leftBare.slice(5).map(k => ({ ...k, t: k.t + 1.55 }))]
+const gunAgain: readonly Mark[] = [...NET.gun.slice(0, -1), [2.58, ...NET.gun[5]!.slice(1)] as unknown as Mark, [3]]
 export const LONG = {
   gun: [[0], [0.95, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [2, 0.075, 0.0, -0.25, 0.2, 0.5, -0.3], [3]] as Mark[],
   shell: [[0, -0.12, -0.1, 0.09, 0.3, -0.3, 0], [0.34, -0.014, 0.101, -0.026, 0.351, -0.294, 0], [0.43, -0.001, 0.115, -0.036, 0.125, -0.157, 0], [0.62, 0.027, 0.118, -0.074], [0.7, 0.027, 0.118, -0.074], [1, -0.12, -0.1, 0.09, 0.3, -0.3, 0]] as Mark[],
@@ -108,15 +113,15 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     f.gun.rx += k * 0.035; f.gun.rz += k * -0.03; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
   },
   smg(n, f) {
-    const t = clock(n), bare = n.empty; let pull = caught(n)
+    const t = clock(n), bare = n.empty, more = proud(n); let pull = caught(n)
     if (racks(n)) {
       const j = n.part + (n.stage === 'back' ? 1 : 0); if (n.calm) low(n, f); else lay(f, NET.gunJam, j, n.own)
       f.arms?.hand('right', NET.right, key(j, ...NET.rack)); touch(f, j, 1, 0.3, [0, 0.004, -0.016, 0.05, 0, 0.05])
     } else if (t >= 0) {
-      if (n.calm) low(n, f); else lay(f, bare ? NET.gunBare : NET.gun, t, n.own)
+      if (n.calm) low(n, f); else lay(f, bare ? NET.gunBare : more ? gunAgain : NET.gun, t, n.own)
       if (bare) f.arms?.toss(t, 0.66, NET.falls, NET.turns, NET.gone); f.hide('mag', bare && t > 0.66 && t < 1.05)
-      part(f, 'mag', bare ? NET.magBare : NET.mag, t); f.arms?.hand('left', bare ? NET.leftBare : NET.left, t); if (bare) { f.arms?.hand('right', NET.right, t); pull = key(t, [2.58, 0], [2.84, 1], [2.88, 1], [2.95, 0]) }
-      touch(f, t, 0.36, 0.47, [0, -0.006, 0, -0.04, 0, -0.04]); touch(f, t, 1.6, 0.53, [0, 0.004, 0.002, 0.02, 0, 0.03]); touch(f, t, 1.98, bare ? 0.45 : 0.6, [0, 0.016, 0.004, 0.07, 0.02, -0.05]); if (bare) touch(f, t, 2.94, 0.37, [0, 0.004, -0.016, 0.05, 0, 0.05])
+      part(f, 'mag', bare ? NET.magBare : NET.mag, t); f.arms?.hand('left', bare ? more ? againBare : NET.leftBare : more ? again : NET.left, t); if (bare) { f.arms?.hand('right', NET.right, t); pull = key(t, [2.58, 0], [2.84, 1], [2.88, 1], [2.95, 0]) }
+      touch(f, t, 0.36, 0.47, [0, -0.006, 0, -0.04, 0, -0.04]); touch(f, t, 1.6, 0.53, [0, 0.004, 0.002, 0.02, 0, 0.03]); touch(f, t, 1.98, bare ? 0.45 : 0.6, [0, 0.016, 0.004, 0.07, 0.02, -0.05]); if (bare) touch(f, t, 2.94, 0.37, [0, 0.004, -0.016, 0.05, 0, 0.05]); if (more) touch(f, t, (bare ? 3 : 2) + SECOND.smg - 0.01, 0.4, [0, 0.016, 0.004, 0.07, 0.02, -0.05])
     }
     spent(n, f); f.part('bolt', 0, 0, Math.max(slam(n, 0.068, 0.4), pull) * 0.06)
   },
@@ -137,4 +142,4 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
   },
 }
 /** What can be heard in between, as CUES in moves.ts. */
-export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }], lever: FLUNG }
+export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }, { stage: 'end', at: TWIRL, what: 'spin', own: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG }
