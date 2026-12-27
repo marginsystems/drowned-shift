@@ -37,8 +37,8 @@ export interface Hold {
   /** What a shot does, see recoil.ts. `sights`: share of the way up that is left with the eye behind the sights. */
   kick: Kick
   /** What is different with the setting for fewer flashes. `pinned`: share of the whole kick for a shot in the middle of a burst, see APART.
-   *  `head`: share of the blow that the head gets of such a shot, if not the same. */
-  gentle?: Partial<Kick> & { pinned?: number; head?: number }
+   *  `head`: share of the blow that the head gets of such a shot, if not the same. `still`: the gun does not move at all when it fires, and only the view does. */
+  gentle?: Partial<Kick> & { pinned?: number; head?: number; still?: boolean }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -256,11 +256,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
       loose = gentle ? !pinned && tuck === 0 || t - thrown[2]! > 1 && (!quick || t - thrown[1]! > 1) : !quick; shotAt = t
       if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
-      const hard = (last ? model.hold.last.kick : 1) * (gentle ? CALM * (loose ? whole : lerp(pinned ?? whole, HELD, tuck)) : whole * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
-      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed) * (gentle ? CALM : 1))
+      const still = gentle && model.hold.gentle?.still, hard = still ? 0 : (last ? model.hold.last.kick : 1) * (gentle ? CALM * (loose ? whole : lerp(pinned ?? whole, HELD, tuck)) : whole * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, still ? 0 : lerp(1, 0.55, aimed) * (gentle ? CALM : 1))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       recoil.ahead(tick, k, aimed); arm.position.z += recoil.z - z; arm.position.y += recoil.y - y; arm.rotation.x += recoil.rx - rx; arm.rotation.y += recoil.ry - ry; arm.rotation.z += recoil.rz - rz
-      ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
+      if (!still) ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
       // With fewer flashes the small one of fx at the muzzle has to do.
       if (!ctx.settings.fewerFlashes) glare.fire(model.hold.glare, aimed)
     },
@@ -304,7 +304,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed * (1 - tuck)
       // With fewer flashes the bolt runs back with the shots that throw the gun, and stays shut for those in between. On a pistol it is the whole bright
       // top of the gun, and what is scratched into it flickers even if it moves by 4 mm. Not for a jam, and the bolt of the harpoon gun is where it is for another reason.
-      const bolt = model.parts.get('bolt'); if (bolt && gentle && !loose && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') bolt.want[2] = 0
+      const bolt = model.parts.get('bolt'); if (bolt && gentle && (!loose || model.hold.gentle?.still) && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') bolt.want[2] = 0
       for (const [name, p] of model.parts) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
         const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
