@@ -50,6 +50,15 @@ it('lets the same be heard of a gun at the same moment, whichever hands hold it'
   const falls: Record<string, number> = { sidearm: 0.85, smg: 0.66 }
   for (const id of IDS) expect(DRILLED[id] ?? [], id).toEqual((CUES[id] ?? []).map(c => c.what === 'drop' ? { ...c, at: falls[id] } : c))
 })
+it('loads the Longshoreman with its lever shut: the hand shuts it on the way up, and at the end one whole stroke brings the first round in', async () => {
+  let stood = 0, fed = 0, most = 0, stroke = 0, end = 1
+  await reload('lever', true, 0, p => {
+    const open = Math.abs(p.model.parts.get('lever')!.node.rotation.x); end = open; if (!fed) stood = Math.max(stood, open)
+    if (p.model.parts.get('shell')!.node.visible) { fed++; most = Math.max(most, open); stroke = 0 } else stroke = Math.max(stroke, open)
+  })
+  // Emptied, it opens. While a round is in the hand it is shut, and after the last one it goes all the way.
+  expect(stood).toBeGreaterThan(0.7); expect(fed).toBeGreaterThan(60); expect(most).toBeLessThan(0.02); expect(stroke).toBeGreaterThan(0.9); expect(end).toBeLessThan(0.02)
+}, 60000)
 it('goes softly through its marks and past none of them', () => {
   const marks: Mark[] = [[0], [0.4, 0.2, -0.1, 0], [1, 0.2, 0.3, 0.05], [2]], rest = [0.05, 0, 0], out = [0, 0, 0]
   // From rest to rest: a mark with nothing but a time is the place where the gun is anyway.
