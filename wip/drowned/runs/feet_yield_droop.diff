@@ -1,0 +1,51 @@
+diff --git a/src/zombies/death.ts b/src/zombies/death.ts
+index c49f8ea..5294c67 100644
+--- a/src/zombies/death.ts
++++ b/src/zombies/death.ts
+@@ -97,6 +97,11 @@ export function carry(f: Fall, world: Pick<World, 'ray'>, dt: number) {
+     if (Math.min(x[4], x[1] + 0.12 * s) - f.ground < 0.45 * s) f.low += dt; const less = Math.max(0, 1 - f.low / 0.9)
+     // Nor does it sit: with the hips down the trunk goes on to where it leans.
+     if (f.low > 0.1 && x[4] - f.ground > 0.3 * s) { const c = P.chest * 3; let lx = x[c] - x[0], lz = x[c + 2] - x[2], l = long(lx, lz, 0); if (l < 0.02) { lx = f.faceZ * f.side; lz = -f.faceX * f.side; l = 1 } const w = DEATH.slump * f.loose * dt * dt / l; for (const i of UPPER) { const k = i * 3; x[k] += lx * w; x[k + 2] += lz * w } }
++    // Nor does a shin stand in the air: the thigh that is stretched pulls the knee straight, and the foot falls.
++    if (f.rest > 0) for (let i = 0; i < 2; i++) {
++      const e = FEET[i] * 3, k = e - 3, a = e - 6, gx = x[e] - x[k], gy = x[e + 1] - x[k + 1], gz = x[e + 2] - x[k + 2], hx = x[k] - x[a], hy = x[k + 1] - x[a + 1], hz = x[k + 2] - x[a + 2]; if (gy < 0.12 * s) continue
++      const c = (gx * hx + gy * hy + gz * hz) / (gx * gx + gy * gy + gz * gz), ux = hx - gx * c, uy = hy - gy * c, uz = hz - gz * c, w = 14 * dt * dt / (long(ux, uy, uz) || 1); for (let n = e; n <= e + 3; n += 3) { x[n] += ux * w; x[n + 1] += uy * w; x[n + 2] += uz * w }
++    }
+     if (!less) return
+     const rest = x[1] - f.ground - THICK[P.pelvis] * s; if (f.way !== Way.Thrown && rest > 0.05 && x[4] - f.ground < 0.55 * s) { const w = DEATH.slump * f.loose * dt * dt * f.side * less; for (const i of CORE) { const k = i * 3; x[k] += f.faceZ * w; x[k + 2] -= f.faceX * w } }
+     // Over one shoulder: that one goes down first, and the hips turn with it.
+diff --git a/src/zombies/fall.ts b/src/zombies/fall.ts
+index be0af13..927f1e2 100644
+--- a/src/zombies/fall.ts
++++ b/src/zombies/fall.ts
+@@ -173,7 +173,7 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
+     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
+     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
+     if (f.pin) heap = null
+-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
++    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, (f.way >= 0 ? f.rest <= 0 : f.time < YIELD.from) ? LEGS.close * dt : -YIELD.by * (f.way >= 0 ? 2.5 : 1) * dt, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
+     land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
+     if (dead) { grip(f); settle(f, dt) }
+     soles(f, 1)
+diff --git a/src/zombies/leg.ts b/src/zombies/leg.ts
+index b843e6c..e0b38be 100644
+--- a/src/zombies/leg.ts
++++ b/src/zombies/leg.ts
+@@ -13,7 +13,7 @@ function past(strain: Float32Array, i: number, over: number, first: boolean, clo
+ 
+ /** Both legs. f0: the axes of the hips, to the left, up and forward. rest: for each leg where the thigh points and the axis of its knee, in these axes, as it stands. axis: of the skin of
+  *  each leg, see Knees. stands: 1 for the left foot, 2 for the right one that is held where it is, and 4 and 8 if only its toes are. first: once a step the limits close, by so much, or give way, for one that lies. */
+-export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number) {
++export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number, turns: number) {
+   const calm = LEGS.calm, Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
+   for (let i = 0; i < 2; i++) {
+     const a = HIPS[i] * 3, k = a + 3, e = a + 6, t = a + 9, side = i ? -1 : 1, s = i * 4, r = i * 6
+@@ -32,7 +32,7 @@ export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: F
+       const hx = Xx * rest[r] + Yx * rest[r + 1] + Zx * rest[r + 2], hy = Xy * rest[r] + Yy * rest[r + 1] + Zy * rest[r + 2], hz = Xz * rest[r] + Yz * rest[r + 1] + Zz * rest[r + 2], jx = Xx * rest[r + 3] + Yx * rest[r + 4] + Zx * rest[r + 5], jy = Xy * rest[r + 3] + Yy * rest[r + 4] + Zy * rest[r + 5], jz = Xz * rest[r + 3] + Yz * rest[r + 4] + Zz * rest[r + 5]
+       const w = (jx * ux + jy * uy + jz * uz) / Math.max(0.05, 1 + hx * ux + hy * uy + hz * uz), ax = jx - (hx + ux) * w, ay = jy - (hy + uy) * w, az = jz - (hz + uz) * w
+       let turn = -side * Math.atan2((ay * nz - az * ny) * ux + (az * nx - ax * nz) * uy + (ax * ny - ay * nx) * uz, ax * nx + ay * ny + az * nz); if (turn > HALFWAY + Math.PI) turn -= 2 * Math.PI; else if (turn < HALFWAY - Math.PI) turn += 2 * Math.PI
+-      by = past(strain, s + 2, Math.max(0, turn - LEGS.most, LEGS.least - turn), first, close)
++      by = past(strain, s + 2, Math.max(0, turn - LEGS.most, LEGS.least - turn), first, turns)
+       if (by > 0) { // The foot goes round the thigh, and the knee a little the other way.
+         by *= Math.min(1, (bent - 0.12) / 0.28) * side * (turn > HALFWAY ? 1 : -1); dx = nx * by; dy = ny * by; dz = nz * by; const f = 1 - LEGS.knee, b = LEGS.knee
+         for (let p = e; p <= t; p += 3) { x[p] += dx * f; x[p + 1] += dy * f; x[p + 2] += dz * f; o[p] += dx * f * calm; o[p + 1] += dy * f * calm; o[p + 2] += dz * f * calm } x[k] -= dx * b; x[k + 1] -= dy * b; x[k + 2] -= dz * b; o[k] -= dx * b * calm; o[k + 1] -= dy * b * calm; o[k + 2] -= dz * b * calm
