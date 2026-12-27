@@ -147,7 +147,7 @@ addEventListener('resize', () => { stale = true })
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; losses++; if (screen === 'play') show('pause') })
 canvas.addEventListener('webglcontextrestored', () => {
-  const now = losses, jobs: Promise<unknown>[] = []
+  const now = losses, jobs: Promise<unknown>[] = [assets.again()]
   bus.emit('graphics:restored', { wait: p => { jobs.push(p) } })
   // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
   void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = true } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
