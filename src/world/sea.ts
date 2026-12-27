@@ -1,7 +1,7 @@
 // The storm outside: the sky, the sea that rises, and the rain.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
-import { BUILDING, SKY_TURN, SLIP, WATER, outsideGround } from './layout.ts'
+import { BUILDING, SKY_TURN, SLIP, WATER, outsideGround, slipFloor } from './layout.ts'
 import type { Shared } from './shade.ts'
 
 const SKY = /* glsl */`
@@ -47,7 +47,8 @@ void main() {
   const line = (a: number, b: number) => { const out: number[] = []; for (let x = a; x <= b; x += 0.9) out.push(x); for (let k = 1, d = 1.6; d < 150; k++, d *= 1.5) { out.unshift(a - d); out.push(out[out.length - 1]! + (d - d / 1.5)) } return out }
   const xs = line(BUILDING.x0 - 16, BUILDING.x1 + 16), zs = line(BUILDING.z0 - 18, BUILDING.z1 + 16), at: number[] = [], ground: number[] = [], tri: number[] = []
   const inside = (x: number, z: number) => x > BUILDING.x0 + 0.3 && x < BUILDING.x1 - 0.3 && z > BUILDING.z0 + 0.3 && z < BUILDING.z1 - 0.3 && !(x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z < SLIP.top)
-  for (const z of zs) for (const x of xs) { at.push(x, 0, z); ground.push(inside(x, z) ? 0 : outsideGround(x, z)) }
+  const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1 // it comes in and up the ramp, and ends behind the edge of the quay and not before it
+  for (const z of zs) for (const x of xs) { at.push(x, 0, z); ground.push(slip(x, z) ? slipFloor(z) : inside(x, z) ? 0 : outsideGround(x, z)) }
   for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length; i++) {
     if (inside((xs[i - 1]! + xs[i]!) / 2, (zs[j - 1]! + zs[j]!) / 2)) continue
     const a = (j - 1) * xs.length + i - 1, b = a + 1, c = a + xs.length, d = c + 1; tri.push(a, c, b, b, c, d)
@@ -82,12 +83,14 @@ void main() {
 	vec3 r = reflect(-toEye, nor); r.y = abs(r.y);
 	vec3 c = vec3(0.006, 0.013, 0.015) * (0.6 + w) + wSkyAt(r, 0.35) * f * 0.9;
 	// Moonlight on the crests, broken up.
-	c += vec3(0.6, 0.8, 1.0) * pow(max(0.0, dot(normalize(toEye + wMoonDir), nor)), 220.0) * 1.6;
+	float past = step(${BUILDING.x0.toFixed(1)}, vAt.x) * step(vAt.x, ${BUILDING.x1.toFixed(1)}) * step(vAt.z, ${BUILDING.z1.toFixed(1)}) * max(0.0, vAt.z - ${BUILDING.z0.toFixed(1)}); vec3 gate = vAt + wMoonDir * past / max(0.05, -wMoonDir.z); // indoors only where the moon looks in through the mouth of the slip
+	float moon = past > 0.0 ? (1.0 - smoothstep(-0.3, 0.3, gate.y - ${SLIP.mouth.toFixed(1)})) * smoothstep(-0.3, 0.3, min(gate.x - ${SLIP.x0.toFixed(1)}, ${SLIP.x1.toFixed(1)} - gate.x)) : 1.0;
+	c += vec3(0.6, 0.8, 1.0) * pow(max(0.0, dot(normalize(toEye + wMoonDir), nor)), 220.0) * 1.6 * moon;
 	// Foam: where it is shallow, and torn off the crests at high tide.
 	float edge = (1.0 - smoothstep(0.0, 0.22, vDeep + (n(vAt.xz * 1.7 + wTime * 0.3) - 0.5) * 0.3 + sin(wTime * 0.7 + vAt.x * 0.4 + vAt.z * 0.3) * 0.06));
-	float lace = smoothstep(0.42, 0.75, n(vAt.xz * 4.5 + vec2(wTime * 0.4, -wTime * 0.25)) * 0.6 + n(vAt.xz * 11.0) * 0.45);
+	float lace = smoothstep(0.42, 0.75, n(vAt.xz * 4.5 + vec2(wTime * 0.4, -wTime * 0.25)) * 0.45 + n(vAt.xz * 11.0) * 0.3 + n(vAt.xz * 31.0) * 0.3);
 	float foam = clamp(edge * (0.25 + lace) + smoothstep(0.66 - 0.06 * wTide, 0.82, w) * lace * 0.7, 0.0, 1.0);
-	c = mix(c, vec3(0.085, 0.11, 0.12) * (1.0 + wFlash * 4.0), foam * 0.8);
+	c = mix(c, vec3(0.085, 0.11, 0.12) * (1.0 + wFlash * 4.0) * mix(1.0, 0.45, smoothstep(-18.5, -15.0, vAt.z)), foam * 0.8); // darker the further it comes in under the roof
 	gl_FragColor = vec4(c, max(1.0 - exp(-5.0 * max(0.0, vDeep) / max(0.2, toEye.y)), foam * 0.85) * step(0.0, vDeep + 0.02)); // how far the look goes through black water
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

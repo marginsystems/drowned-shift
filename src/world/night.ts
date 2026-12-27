@@ -8,7 +8,7 @@ import type { Shared } from './shade.ts'
 export interface Night { group: THREE.Group; show(outside: boolean, fog: number): void }
 
 /** The light of each room as one sees it from far away. */
-const GLOW: Record<ZoneId, V3> = { packing: [1, 0.6, 0.24], cold: [0.3, 0.55, 0.75], boiler: [1, 0.36, 0.08], slipway: [0.6, 0.64, 0.56] }
+const GLOW: Record<ZoneId, V3> = { packing: [1, 0.52, 0.17], cold: [0.2, 0.75, 0.7], boiler: [1, 0.27, 0.04], slipway: [0.45, 0.6, 0.62] }
 /** The tops of the stacks, as in above() of tools/world/cannery.py. */
 export const STACKS: V3[] = [[8.02, 19.2, 12.35], [13.2, 17.6, 12.35]]
 const PUFFS = 14

@@ -36,9 +36,6 @@ export interface Hold {
   eye: number
   /** What a shot does, see recoil.ts. `sights`: share of the way up that is left with the eye behind the sights. */
   kick: Kick
-  /** What is different with the setting for fewer flashes. `pinned`: share of the whole kick for a shot in the middle of a burst, see APART.
-   *  `head`: share of the blow that the head gets of such a shot, if not the same. */
-  gentle?: Partial<Kick> & { pinned?: number; head?: number }
   /** A burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes. */
   ride: { back: number; up: number; take: number }
   /** The last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds. */
@@ -96,15 +93,11 @@ const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump'
 /** The first shot throws the gun hardest. The ones that follow it within APART seconds find it still in the shoulder: FOLLOW of the whole kick. A wall
  *  close ahead pulls gun and hands in, and there PULLED of it is left, or the gun would come through the eye. */
 const FOLLOW = 0.82, PULLED = 0.6
-/** With the setting for fewer flashes every edge that jumps counts: a gun that swings in front of something darker or lighter flashes as a lamp does,
- *  and more than three flashes in a second are too many (WCAG 2.3.1). So the first two shots of a burst throw it all the way, and then two in every second: thumps, and not a rattle. The others find it pinned
- *  back in the shoulder and give the share of their kick that `gentle` calls `pinned`. Shots that come one by one, this far APART in seconds, have
- *  the whole of it, up to three in a second.
- *  Pulled in at a wall they fill much more of the picture. Then every gun is pinned like that, and moves next to nothing: HELD. */
+/** Shots that follow each other within so many seconds are a burst.
+ *  With the setting for fewer flashes every edge that jumps counts: a gun that swings in front of something darker or lighter flashes as a lamp does,
+ *  and more than three flashes in a second are too many (WCAG 2.3.1). How much is too much depends on the room, so there a shot does not move the gun
+ *  at all, nor the view: see `kick` here and `shoot` in index.ts. */
 export const APART = 0.34
-const HELD = 0.05
-/** And that whole is CALM of the kick in normal play, a little less than the view gets: bright gloves at a bright railing carry their edges a long way. */
-const CALM = 0.4
 /** The way down and up in a swap: 1 would be even, more keeps the gun longer in sight. */
 const SINK = 2.6
 /** How far the gun is on its way to the eye, for how far the aim has come. */
@@ -183,11 +176,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
   const recoil = createRecoil()
-  /** When the last three shots were that threw the gun all the way, the newest first. And whether the last shot did, 1 or 0. */
-  const thrown = [-9, -9, -9]; let loose = true, shotAt = -9
-  // How the gun in hand kicks now. It goes by the setting for fewer flashes, which a player may change in the middle of a run.
-  let chain: Kick, gentle = false
-  function brace(still = false) { if (!model) return; const { kick, gentle: less } = model.hold; gentle = ctx.settings.fewerFlashes; chain = gentle && less ? { ...kick, ...less } : kick; recoil.take(chain, still) }
+  /** Whether the last shot threw the gun all the way, and when it was. */
+  let loose = true, shotAt = -9
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3.2, 0.45)
   // What trails behind the body when it starts, stops or steps aside, and the speed of a fall that has not landed yet.
   const drag = new Spring(2.8, 0.45), drift = new Spring(3, 0.5); let falling = 0
@@ -240,9 +230,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (model === next) return
       if (model) model.root.visible = false
       model = next; settle = true
-      if (next) { ride = pushed = falls = 0; next.root.visible = true; brace() } // all of it is still again before a fast gun fires the next one
+      if (next) { ride = pushed = falls = 0; next.root.visible = true; recoil.take(next.hold.kick) } // all of it is still again before a fast gun fires the next one
     },
-    /** A shot. Part of it is there at once, so the frame of the click already shows it.
+    /** A shot. Part of it is there at once, so the frame of the click already shows it. With fewer flashes the gun only comes to its place for it, and
+     *  stays there. Of the flame the small one of fx has to do.
      *  @param more how much harder an overhauled gun kicks. Not behind the sights: there it fills the picture, and a burst would flash too often. */
     kick(yaw: number, aimed: number, last = false, more = 1) {
       if (!model) return
@@ -250,28 +241,24 @@ export function createRig(ctx: Ctx, body: () => Body) {
       gaze = -1; if (whirl) { whirl = 0; turnMetal() }
       arm.position.x -= soft.x; arm.position.y -= soft.y; arm.position.z -= soft.z; arm.rotation.x -= soft.rx; arm.rotation.y -= soft.ry; arm.rotation.z -= soft.rz
       for (const c in soft) soft[c as keyof Pose] = 0
-      if (gentle !== ctx.settings.fewerFlashes) brace(true)
+      if (ctx.settings.fewerFlashes) return
       aimed = eased(aimed)
-      const t = ctx.now, k = chain, whole = lerp(more, 1, aimed), pinned = model.hold.gentle?.pinned, quick = t - shotAt < APART
-      // A gun that is never pinned throws with each shot, and those count for the gun one swaps to as well.
-      loose = gentle ? !pinned && tuck === 0 || t - thrown[2]! > 1 && (!quick || t - thrown[1]! > 1) : !quick; shotAt = t
-      if (loose) { thrown[2] = thrown[1]!; thrown[1] = thrown[0]!; thrown[0] = t }
-      const hard = (last ? model.hold.last.kick : 1) * (gentle ? CALM * (loose ? whole : lerp(pinned ?? whole, HELD, tuck)) : whole * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck)), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
-      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed) * (gentle ? CALM : 1))
+      const k = model.hold.kick; loose = ctx.now - shotAt >= APART; shotAt = ctx.now
+      const hard = (last ? model.hold.last.kick : 1) * lerp(more, 1, aimed) * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
+      recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       recoil.ahead(tick, k, aimed); arm.position.z += recoil.z - z; arm.position.y += recoil.y - y; arm.rotation.x += recoil.rx - rx; arm.rotation.y += recoil.ry - ry; arm.rotation.z += recoil.rz - rz
       ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
-      // With fewer flashes the small one of fx at the muzzle has to do.
-      if (!ctx.settings.fewerFlashes) glare.fire(model.hold.glare, aimed)
+      glare.fire(model.hold.glare, aimed)
     },
     /** A blow through the arms, for a magazine that goes home or a bolt that slams. */
     jolt([z, up, roll]: Blow, share = 1) { recoil.jolt(z * share, up * share, roll * share) },
     strike(at: keyof Hold['blows']) { if (model) this.jolt(model.hold.blows[at]) },
     /** Turns the gun to its side for a moment, for a look at it. Whatever else the hands have to do ends that. */
     admire() { gaze = 0 },
-    reset() { gaze = -1; recoil.anew(); for (const s of [swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; thrown.fill(-9); loose = true; shotAt = -9; glare.clear() },
+    reset() { gaze = -1; recoil.anew(); for (const s of [swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; loose = true; shotAt = -9; glare.clear() },
     /** How much of its blow the last shot gives to the head: all, or less if it found the gun still in the shoulder. */
-    get share() { const g = model?.hold.gentle; return loose ? 1 : gentle ? g?.head ?? g?.pinned ?? 1 : FOLLOW },
+    get share() { return loose ? 1 : FOLLOW },
 
     /**
      * @param real seconds this picture took, or 0 while time stands still: the player turns as fast in slow motion as ever, and the gun has to keep up
@@ -302,9 +289,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
       }
       // Aiming with the cheek on the stock, the eye is right above the wrist: the hand sinks out of the picture.
       const wrist = model.parts.get('right'); if (wrist) wrist.want[1] -= (model.hold.sink ?? 0) * aimed * (1 - tuck)
-      // With fewer flashes the bolt runs back with the shots that throw the gun, and stays shut for those in between. On a pistol it is the whole bright
-      // top of the gun, and what is scratched into it flickers even if it moves by 4 mm. Not for a jam, and the bolt of the harpoon gun is where it is for another reason.
-      const bolt = model.parts.get('bolt'); if (bolt && gentle && !loose && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') bolt.want[2] = 0
+      // With fewer flashes bolt and hammer stay where they are. On a pistol the bolt is the whole bright top of the gun, and what is scratched into it
+      // flickers even if it moves by 4 mm. Not for a jam, and the bolt of the harpoon gun is where it is for another reason.
+      if (ctx.settings.fewerFlashes && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') for (const what of QUICK) { const p = model.parts.get(what); if (p) p.want.fill(0) }
       for (const [name, p] of model.parts) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
         const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
@@ -327,7 +314,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       drag.v -= b.surge.along * 0.4 * heavy; drift.v -= b.surge.side * 0.16 * heavy; b.surge.along = b.surge.side = 0
       drag.step(dt); drift.step(dt)
       if (falls > 0 && (falls -= dt) <= 0) { falls = 0; ridden = 9; recoil.drop(); this.jolt(h.last.fall, lerp(1, 0.45, aimed)) }
-      recoil.step(dt); recoil.show(chain, aimed)
+      recoil.step(dt); recoil.show(h.kick, aimed)
       // Held back for as long as the finger stays on it, then let forward again.
       ridden += dt; if (ridden > now.interval * 1.35) ride = ease(ride, 0, 9, dt)
       pushed = ease(pushed, ride, 30, dt)
