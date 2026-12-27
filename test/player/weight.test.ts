@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
+import { HOLDS } from '../../src/weapons/holds.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 import { box, createStage } from './room.ts'
 
@@ -16,10 +17,12 @@ async function stage(id = 'carbine', height = 0) {
   const run = (seconds: number, each?: () => void) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { tick(); each?.() } }
   /** Where a point of the gun is in the picture, in per cent of its height from the middle. */
   const seen = (name: string) => { ctx.scene.updateMatrixWorld(true); arm.getObjectByName(id)!.getObjectByName(name)!.getWorldPosition(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
+  /** What one lays on the mark, in the same way: the rear sight, or the bead of a gun that has nothing else. */
+  const mark = () => { const over = HOLDS[id].over; if (!over) return seen('sight'); ctx.scene.updateMatrixWorld(true); arm.worldToLocal(arm.getObjectByName(id)!.getObjectByName('sight')!.getWorldPosition(p)).z = -over.at; arm.localToWorld(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
   run(2); if (height) { player.position.y = height; player.grounded = false }
   /** How far the eye is ahead of where it belongs, and above it. */
   const eye = () => ({ ahead: player.position.z - ctx.camera.position.z, above: ctx.camera.position.y - player.position.y - 1.65 })
-  return { ...s, player, w, run, seen, eye }
+  return { ...s, player, w, run, seen, mark, eye }
 }
 
 describe('weight', () => {
@@ -71,9 +74,9 @@ describe('weight', () => {
     for (const id in GUNS) {
       const calm = await stage(id); calm.keys.press('aim'); calm.run(1.5); const rest = calm.seen('muzzle').clone()
       for (const how of ['stand', 'walk', 'turn', 'sprint']) {
-        const { keys, run, seen } = await stage(id); if (how === 'walk' || how === 'sprint') keys.input.move.y = 1; if (how === 'sprint') keys.press('sprint'); run(0.8)
+        const { keys, run, seen, mark } = await stage(id); if (how === 'walk' || how === 'sprint') keys.input.move.y = 1; if (how === 'sprint') keys.press('sprint'); run(0.8)
         let worst = 0, n = 0; keys.press('aim'); run(Math.ceil((GUNS[id].feel.aim + (how === 'sprint' ? GUNS[id].feel.wake : 0)) / STEP) * STEP) // out of a sprint they begin a little later
-        run(1.2, () => { if (how === 'turn') keys.look.yaw = 0.02 * Math.cos(n++ / 8); worst = Math.max(worst, seen('sight').length(), seen('muzzle').sub(rest).length()) })
+        run(1.2, () => { if (how === 'turn') keys.look.yaw = 0.02 * Math.cos(n++ / 8); worst = Math.max(worst, mark().length(), seen('muzzle').sub(rest).length()) })
         expect(worst, `${id}, ${how}`).toBeLessThan(0.3)
       }
     }

@@ -5,6 +5,7 @@ import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
 import { AGAIN, CALL, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
+import { HOLDS } from '../../src/weapons/holds.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 import type { Slot } from '../../src/weapons/action.ts'
@@ -353,3 +354,10 @@ it.each(IDS.filter(id => GUNS[id].feel.jam))('%s: and in none while a jam is rac
   if (process.env.TELL) console.log(id, 'jam', [...worst.values()].map(w => `${w.say}, ${w.frames} looks`).join('\n'))
   expect(slot.jam).toBeUndefined(); expect(far - near).toBeGreaterThan(0.03); expect(found(`${id} jam`, worst)).toEqual([])
 }, 90000)
+it.each(IDS)('%s: the arms come from below only for a gun that is held further out, and from where they were for all others and in a reload', async id => {
+  const p = await play(id, 1), { arms } = p.look.reach, far = HOLDS[id]!.out !== undefined, was = (side: 'left' | 'right') => { const { shoulder, pole } = arms[side], x = side === 'left' ? -1 : 1; return shoulder.distanceTo(V(0.2 * x, -0.27, 0.06)) + pole.distanceTo(V(0.75 * x, -1, 0).normalize()) }
+  const now = () => Math.max(was('left'), was('right')), least = () => Math.min(was('left'), was('right'))
+  if (far) expect(least()).toBeGreaterThan(0.1); else expect(now()).toBeLessThan(1e-6)
+  p.keys.press('aim'); for (let i = 0; i < 60; i++) p.step(); if (far) expect(least()).toBeGreaterThan(0.1); else expect(now()).toBeLessThan(1e-6)
+  p.keys.clear(); p.slot.mag = 0; p.keys.tap('reload'); for (let i = 0; i < 60; i++) p.step(); expect(p.stage).not.toBe('none'); expect(now()).toBeLessThan(0.01)
+})

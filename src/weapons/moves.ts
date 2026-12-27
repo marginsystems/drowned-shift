@@ -55,7 +55,7 @@ export const CUES: Record<string, readonly Cue[]> = {
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
-export interface Frame { gun: Pose; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+export interface Frame { gun: Pose; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** See Hold.out. */ out?: number; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
   /** A hand lets go and takes something else: one of the grips in grips.ts, `k` of the way there, held off it by x, y, z. A later one goes over an earlier one. */
   hold(hand: 'left' | 'right', grip: string, k: number, x?: number, y?: number, z?: number): void
   /** The fingers of a hand let go, `k` of the way. */
@@ -192,10 +192,11 @@ function slap(n: Now, f: Frame, at: number) {
 /** 0..1: the right hand off the grip and at the bolt. It lets the bolt run home at the very end of 'rack', and goes back in 'end'. After a jam that is 'clear' and 'back'. */
 export const over = (n: Now) => n.stage === 'rack' ? key(n.part, [0, 0], [0.3, 1]) : n.stage === 'end' && n.empty ? key(n.part, [0, 1], [0.35, 0]) : n.stage === 'clear' ? key(n.part, [0, 0], [REACHED, 1]) : n.stage === 'back' ? key(n.part, [0, 1], [1, 0]) : 0
 export const racks = (n: Now) => n.stage === 'clear' || n.stage === 'back'
-/** With fewer flashes the gun goes down out of the picture, is loaded there and comes up again. Dark hands that go to and fro before a pale table are as many flashes for those who cannot take them, and so is a red barrel that is tipped in the red light of its own flare. */
+/** With fewer flashes the gun goes down out of the picture, is loaded there and comes up again. Dark hands that go to and fro before a pale table are as many flashes for those who cannot take them, and so is a red barrel that is tipped in the red light of its own flare.
+ *  One that is held far out comes back as near as it was when this was made, or its muzzle would stay in the picture. */
 export function low(n: Now, f: Frame) {
   const k = racks(n) ? over(n) : n.stage === 'out' || n.stage === 'open' ? key(n.part, [0, 0], [0.9, 1]) : n.stage === 'end' || n.stage === 'close' ? key(n.part, [0.3, 1], [1, 0]) : 1
-  f.gun.y -= 0.5 * k; f.gun.rx -= 0.3 * k
+  f.gun.y -= 0.5 * k; f.gun.z += (f.out ?? 0) * k; f.gun.rx -= 0.3 * k
 }
 /** How far open a bolt is caught, when the hand has reached it, and when it lets go of it. */
 const CAUGHT = 0.5, REACHED = 0.42, LETS_GO = 0.86

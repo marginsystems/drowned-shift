@@ -52,7 +52,21 @@ export interface Hold {
   bell?: boolean
   /** How far the right hand goes down when aimed, in metres. */
   sink?: number
+  /** How much further out the hip is than the place that the reload below the picture was made for, in metres. Only a gun with this has the arms of `SHOULDERS.hip` and `.aim`. */
+  out?: number
+  /** A gun with nothing but a bead at the front: the eye is a little above the barrel, and the gun is tipped up by so much (radians) about that bead, `at` metres ahead of the grip.
+   *  So one looks along the top of it, and not into the back. The bead stays where the shot goes. */
+  over?: { tip: number; at: number }
 }
+const SIDES = ['left', 'right'] as const
+/** Where the arms come from, seen from the eye: with the gun at the hip and behind the sights. Nobody sees a shoulder, but it says from where a forearm comes into the picture: from
+ *  below and never across it. The left one is well ahead of a real one, or a hand that far out on a long gun would pull it straight. */
+export const SHOULDERS = { hip: { left: [-0.2, -0.3, -0.14], right: [0.2, -0.36, 0.05] }, aim: { left: [-0.2, -0.36, -0.06], right: [0.15, -0.5, -0.05] },
+  /** In a reload, where a hand goes to the pocket and back, and for a gun without `Hold.out`: further behind, so that a sleeve never ends in the picture. As in arms.ts. */
+  work: { left: [-0.2, -0.27, 0.06], right: [0.2, -0.27, 0.06] } } satisfies Record<string, Record<'left' | 'right', V3>>
+/** How far an elbow points out to its side for every metre that it points down. Close to the body while a gun is held, and where the reloads were made for in one. */
+const ELBOWS = { hold: 0.35, work: 0.75 }
+type V3 = [number, number, number]
 export interface Model {
   root: THREE.Object3D
   /** On the line of the sights, at the rear one. */
@@ -192,7 +206,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
   let gaze = -1
   // How far the gun has turned around the finger, and whether the hand still turns it.
   let whirl = 0, twirled = false
-  let model: Model | null = null, reach: Reach | null = null, run = 0, tuck = 0, crouch = 0, time = 0, settle = true, tick = 1 / 60
+  let model: Model | null = null, reach: Reach | null = null, run = 0, tuck = 0, crouch = 0, busy = 0, time = 0, settle = true, tick = 1 / 60
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), tip = new THREE.Vector3(), extra = pose(), soft = pose(), elbow = new THREE.Vector3(), unturn = new THREE.Quaternion()
   const HIP = [0, 0, 0, 0, 0, 0]
   const mover: Frame = {
@@ -281,7 +295,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
-      now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; const o = model.hold.hip; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
+      now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {
@@ -341,6 +355,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.x, -s.x, a) + (h.run.x - h.hip.x) * r,
         lerp(h.hip.y, -s.y, a) + (h.run.y - h.hip.y) * r,
         lerp(h.hip.z, -h.eye - s.z, a) + (h.run.z - h.hip.z) * r)
+      const over = h.over; if (over) p.y -= Math.sin(over.tip) * over.at * a
       // Coming up to the eye it swings in from below instead of sliding along a line.
       p.y -= Math.sin(a * Math.PI) * 0.012
       p.x += Math.sin(stride) * 0.0085 * pace + swayX.x * 0.34 * heavy * lerp(1, 0.03, a) + drift.x * lerp(1, 0.04, a) + Math.sin(time * 0.9) * 0.0011 * idle
@@ -352,9 +367,16 @@ export function createRig(ctx: Ctx, body: () => Body) {
       p.y += recoil.y; p.y -= sunk * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035; p.x -= turn * 0.03
       p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
-        lerp(h.hip.rx, 0, a) + (h.run.rx - h.hip.rx) * r + recoil.rx + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - sunk * 0.6 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
+        lerp(h.hip.rx, over?.tip ?? 0, a) + (h.run.rx - h.hip.rx) * r + recoil.rx + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - sunk * 0.6 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + recoil.ry - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + turn * 0.72 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + recoil.rz - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + turn * 0.2 + soft.rz)
+      // A gun that is held where it always was (the harpoon, the flare gun, the knife) keeps the arms it was made with.
+      const work = now.stage === 'none' && h.out !== undefined ? 0 : 1; busy = fresh ? work : ease(busy, work, 9, dt)
+      if (reach) for (const side of SIDES) {
+        const x = SHOULDERS.hip[side], y = SHOULDERS.aim[side], z = SHOULDERS.work[side], arm = reach.arms[side], out = lerp(ELBOWS.hold, ELBOWS.work, busy)
+        arm.shoulder.set(lerp(lerp(x[0], y[0], a), z[0], busy), lerp(lerp(x[1], y[1], a), z[1], busy), lerp(lerp(x[2], y[2], a), z[2], busy))
+        arm.pole.set(side === 'left' ? -out : out, -1, 0).normalize()
+      }
       if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh) }
       root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
