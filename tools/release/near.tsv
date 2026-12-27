@@ -1,5 +1,23 @@
 L-near09-smg-lmg-big	300	rings	--size 768x480 --spots places.json --at near09 --only smg,lmg --light
 L-near16-smg-lmg-big	300	rings	--size 768x480 --spots places.json --at near16 --only smg,lmg --light
+L-v1-tide-wet	150	rings	--size 256x160 --spots places.json --at v1 --only smg-tide,smg-wet --light
+F-v1-tide-wet	150	rings	--size 256x160 --spots places.json --at v1 --only smg-tide,smg-wet --fewer
+L-near09-tide-wet	150	rings	--size 256x160 --spots places.json --at near09 --only smg-tide,smg-wet --light
+F-near09-tide-wet	150	rings	--size 256x160 --spots places.json --at near09 --only smg-tide,smg-wet --fewer
+L-near16-tide-wet	150	rings	--size 256x160 --spots places.json --at near16 --only smg-tide,smg-wet --light
+F-near16-tide-wet	150	rings	--size 256x160 --spots places.json --at near16 --only smg-tide,smg-wet --fewer
+L-boiler-tide-wet	150	rings	--size 256x160 --at boiler --only smg-tide,smg-wet --light
+F-boiler-tide-wet	150	rings	--size 256x160 --at boiler --only smg-tide,smg-wet --fewer
+L-rail-tide-wet	150	rings	--size 256x160 --spots places.json --at rail --only smg-tide,smg-wet --light
+F-rail-tide-wet	150	rings	--size 256x160 --spots places.json --at rail --only smg-tide,smg-wet --fewer
+L-wall-tide-wet	150	rings	--size 256x160 --at wall --only smg-tide,smg-wet --light
+F-wall-tide-wet	150	rings	--size 256x160 --at wall --only smg-tide,smg-wet --fewer
+L-chain-tide-wet	150	rings	--size 256x160 --at chain --only smg-tide,smg-wet --light
+F-chain-tide-wet	150	rings	--size 256x160 --at chain --only smg-tide,smg-wet --fewer
+L-shutter-tide-wet	150	rings	--size 256x160 --at shutter --only smg-tide,smg-wet --light
+F-shutter-tide-wet	150	rings	--size 256x160 --at shutter --only smg-tide,smg-wet --fewer
+L-pale-tide-wet	150	rings	--size 256x160 --at pale --only smg-tide,smg-wet --light
+F-pale-tide-wet	150	rings	--size 256x160 --at pale --only smg-tide,smg-wet --fewer
 L-v1-smg-lmg	120	rings	--size 256x160 --spots places.json --at v1 --only smg,lmg --light
 L-v1-sidearm-carbine	120	rings	--size 256x160 --spots places.json --at v1 --only sidearm,carbine --light
 F-v1-smg-lmg	120	rings	--size 256x160 --spots places.json --at v1 --only smg,lmg --fewer
