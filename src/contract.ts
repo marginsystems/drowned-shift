@@ -226,7 +226,7 @@ export interface World extends Part {
    *  that a shot passes below it and stops at what still hangs there. move keeps everybody out as long as the door is closed, as it always does, and once
    *  it is open only out of what is higher than leaf.free. path knows nothing of it. */
   leaf?(id: DoorId, leaf: DoorLeaf): void
-  /** Bounce light at a point, for things that move. Attach once to a material set. */
+  /** Brings the bounce light and the reflections of the room to things that move. Attach once to a material set. */
   light(root: THREE.Object3D): void
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. */
   shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number }[]
