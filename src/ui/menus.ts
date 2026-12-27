@@ -31,6 +31,7 @@ const CREDITS: [string, string][] = [
   ['The Distress Call', 'Based on “Walther Model SLD” by linx_567 (sketchfab.com/3d-models/walther-model-sld-eb4d8175da6e4e3792936724a6b52ea8), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['The Gullscare', 'Based on “Ithaca Model 37 Riot Shotgun” by 8sianDude (sketchfab.com/3d-models/ithaca-model-37-riot-shotgun-8caca0af16a74184bb63758f7b58c22a), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['The Breakwater', 'Based on “US M1_carbine” by kolstow (sketchfab.com/3d-models/us-m1-carbine-40a95e0d521342589a6127f135ae3c65), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
+  ['The Foghorn', 'Based on “Bren Mk1 LMG” by maximiliaanmaene (sketchfab.com/3d-models/bren-mk1-lmg-df74f7e3720d469e8bf425407e7ddc34), licensed under CC BY 4.0. New finish, emblem and lettering by us'],
   ['Surfaces, scanned things and the sky', 'Poly Haven, CC0'],
   ['Lettering', 'Bowlby One and Stardos Stencil by Vernon Adams, IBM Plex Sans Condensed by IBM, Courier Prime by its project authors, SIL Open Font License 1.1'],
 ]
