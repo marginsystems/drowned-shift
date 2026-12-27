@@ -452,7 +452,7 @@ sheet.part = sheet.part.astype(np.int16)
 part = sheet.part
 X, Y, Z = (sheet.pos[..., i] for i in range(3))
 on = lambda *n: np.isin(part, [PARTS[q] for q in n])
-TIMBER = [f'{name}-{side}' for name in ALONG for side in ROUND] + ['cover-right', 'cover-left']       # the stock, and the guard over the barrel: it is wood as well
+TIMBER = [f'{name}-{side}' for name in ALONG for side in ROUND] + ['cover-right', 'cover-left']       # the stock (with the cap at its front end, which is part of `nose-under`), and the guard over the barrel: it is wood as well
 moving, loose_ = ('bolt', 'handle'), ('mag', 'foot', 'follower', 'round')
 body = ~is_(*moving, *loose_)
 for with_, for_ in ((body, ~on(*moving, *loose_)), (~is_(*loose_), on(*moving)), (is_(*loose_), on(*loose_))):
