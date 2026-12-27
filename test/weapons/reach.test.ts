@@ -59,6 +59,10 @@ it('loads the Longshoreman with its lever shut: the hand shuts it on the way up,
   // Emptied, it opens. While a round is in the hand it is shut, and after the last one it goes all the way.
   expect(stood).toBeGreaterThan(0.7); expect(fed).toBeGreaterThan(60); expect(most).toBeLessThan(0.02); expect(stroke).toBeGreaterThan(0.9); expect(end).toBeLessThan(0.02)
 }, 60000)
+it('knows a place deep in thick metal from one outside', () => {
+  const block = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.14)), hull = new THREE.Group(), far = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01)); far.position.set(0.3, 0, 0); hull.add(block, far); hull.updateMatrixWorld(true); const out = metal(hull, new Set())
+  expect(out(V(0.002, 0.001, 0.003)) * 1000).toBeCloseTo(-49, 0); expect(out(V(0, 0.047, 0)) * 1000).toBeCloseTo(-3, 1); expect(out(V(0.17, 0.001, 0.001))).toBeGreaterThan(0.1); expect(out(V(0.062, 0, 0)) * 1000).toBeCloseTo(2, 1)
+})
 it('goes softly through its marks and past none of them', () => {
   const marks: Mark[] = [[0], [0.4, 0.2, -0.1, 0], [1, 0.2, 0.3, 0.05], [2]], rest = [0.05, 0, 0], out = [0, 0, 0]
   // From rest to rest: a mark with nothing but a time is the place where the gun is anyway.
@@ -126,18 +130,24 @@ function metal(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
     }
     for (const c of o.children) walk(c)
   }
-  walk(node); const on = V(), n = V()
-  /** How far a place is outside of it, below 0 inside. More than 24 mm from every face: 1. It looks ring by ring until no nearer face can come, so that a place deep inside is found as well. */
-  return (p: THREE.Vector3) => {
-    if (!whole.containsPoint(p)) return 1
-    let best = Infinity, out = 1, sure = 0
-    for (let ring = 0; best > (ring - 1) * C && ring < 4; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y++) for (let z = -ring, by = Math.max(Math.abs(x), Math.abs(y)) === ring ? 1 : ring * 2 || 1; z <= ring; z += by) for (const t of boxes.get(key(p.x + x * C, p.y + y * C, p.z + z * C)) ?? []) {
+  walk(node); const on = V(), n = V(), far = new Map<number, number>()
+  /** Looks ring by ring until no nearer face can come. */
+  const look = (p: THREE.Vector3, ring: number, last: number) => {
+    let best = Infinity, out = Infinity, sure = 0
+    for (; best > (ring - 1) * C && ring < last; ring++) for (let x = -ring; x <= ring; x++) for (let y = -ring; y <= ring; y++) for (let z = -ring, by = Math.max(Math.abs(x), Math.abs(y)) === ring ? 1 : ring * 2 || 1; z <= ring; z += by) for (const t of boxes.get(key(p.x + x * C, p.y + y * C, p.z + z * C)) ?? []) {
       t.closestPointToPoint(p, on); const d = on.distanceTo(p); if (d > best + 1e-6) continue
       // On an edge two faces are as near. The one that looks at the place more squarely says which side it is on.
       t.getNormal(n); const side = n.dot(on.sub(p).negate()) / Math.max(d, 1e-9); if (d > best - 1e-6 && Math.abs(side) <= sure) continue
       best = Math.min(best, d); sure = Math.abs(side); out = Math.sign(side) * d
     }
     return out
+  }
+  /** How far a place is outside of it, below 0 inside. */
+  return (p: THREE.Vector3) => {
+    if (!whole.containsPoint(p)) return 1
+    const near = look(p, 0, 4); if (near < Infinity) return near
+    // No face within 24 mm: then all of its box is on the same side, and one look into the distance does for every place in there.
+    const k = key(p.x, p.y, p.z); let d = far.get(k); if (d === undefined) far.set(k, d = look(p, 4, 128)); return d
   }
 }
 /** Points on all the faces of a thing in its own space, one in every 4 mm. */
