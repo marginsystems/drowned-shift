@@ -18,7 +18,7 @@ TO = sys.argv[2]
 AXIS = metal.AXIS = 0.026           # the height of the bore
 MAG, BOLT = np.array([0, -0.05, -0.115]), np.array([0.02, 0.03, -0.07])
 BREECH, REAR = -0.1400, 0.0125      # the face of the chamber, and the end of the receiver
-SEAM = 0.021                        # the height where the wood ends and the steel or the handguard begins
+SEAM = 0.021                        # the height where the wood of the stock ends: the steel or the wooden handguard begins
 PARTS, made = {}, []
 number = lambda name: PARTS.setdefault(name, len(PARTS))
 
@@ -54,7 +54,7 @@ def stock(z, a):
 
 
 def over(z, v):
-    """The handguard over the barrel, v from 0 on the right to 1 on the left. It is let into the stock, and has a groove for the eye along its top."""
+    """The handguard over the barrel, of the same walnut as the stock, v from 0 on the right to 1 on the left. It is let into the stock, and has a groove for the eye along its top."""
     m, w, h = wide_at(z), half(z), _top(z) - wide_at(z)
     t = np.clip((SEAM - 0.0042 - m) / h, 0, 0.98)
     x = (1 - t ** 2.4) ** (1 / 2.4)
@@ -84,6 +84,7 @@ m = skin(over, np.r_[-428, np.linspace(-424, -414, 5), np.linspace(-400, -200, 9
 cover = [metal.outward(m, lambda P: np.stack([0 * P[..., 0], 0 * P[..., 1] + 0.012, P[..., 2]], -1))]
 m = skin(over, np.r_[-428, np.linspace(-424, -414, 5), np.linspace(-400, -200, 9), -187.4] / 1000, 1 - np.r_[0, 0.02, 0.06, 0.12, 0.19, 0.26, 0.32, 0.36, 0.385, 0.40, 0.415, 0.43, 0.445, 0.5][::-1])
 cover.append(metal.outward(m, lambda P: np.stack([0 * P[..., 0], 0 * P[..., 1] + 0.012, P[..., 2]], -1)))
+# The two halves of the handguard are timber too, see TIMBER.
 add('cover-right', cover[0])
 add('cover-left', cover[1])
 
