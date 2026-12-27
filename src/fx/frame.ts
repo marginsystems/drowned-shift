@@ -205,10 +205,10 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     blink() { fresh = true },
     seen: () => seen[odd]!,
     get samples() { return scene.samples },
-    /** scale: how much of the canvas' own sharpness the scene is drawn with. */
-    resize(scale: number, quality: 'high' | 'low') {
+    /** The scene has as many points as the canvas. */
+    resize(quality: 'high' | 'low') {
       renderer.getDrawingBufferSize(size)
-      const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)), samples = Math.min(quality === 'high' ? 4 : 2, most)
+      const w = Math.max(2, size.x), h = Math.max(2, size.y), samples = Math.min(quality === 'high' ? 4 : 2, most)
       if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4

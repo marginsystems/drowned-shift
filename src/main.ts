@@ -11,7 +11,7 @@ import { createInput } from './core/input.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
 import { createFx, type CoreFx } from './fx/index.ts'
-import { weak } from './fx/pace.ts'
+import { manages, weak } from './fx/pace.ts'
 import { createPlayer } from './player/index.ts'
 import { createRules } from './rules/index.ts'
 import { createSound } from './sound/index.ts'
@@ -51,7 +51,7 @@ ctx.scene.add(ctx.camera)
 const named: [string, Part][] = [
   ['world', (ctx.world = createWorld(ctx))], ['player', (ctx.player = createPlayer(ctx))], ['weapons', (ctx.weapons = createWeapons(ctx))],
   ['zombies', (ctx.zombies = createZombies(ctx))], ['rules', (ctx.rules = createRules(ctx))], ['stations', (ctx.stations = createStations(ctx))],
-  ['fx', (ctx.fx = createFx(ctx))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
+  ['fx', (ctx.fx = createFx(ctx, manages(renderer.getContext())))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
 ]
 const parts = named.map(([, p]) => p), drift = createDrift(ctx)
 Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
@@ -116,10 +116,11 @@ bus.on('quality', () => { stale = unsent = true })
 
 // ---------------------------------------------------------------- the picture's size
 let stale = true, unsent = false
+const sharpness = () => (ctx.fx as CoreFx).ratio(Math.max(innerWidth, 2), Math.max(innerHeight, 2), devicePixelRatio || 1)
 function resize() {
   stale = false
   const w = Math.max(innerWidth, 2), h = Math.max(innerHeight, 2)
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, ctx.quality === 'low' ? 1 : 2))
+  renderer.setPixelRatio(sharpness())
   renderer.setSize(w, h, false)
   ctx.camera.aspect = w / h
   ctx.camera.updateProjectionMatrix()
@@ -194,7 +195,7 @@ function frame(dt: number, draw = true, real = dt) {
   for (const [name, p] of named) try { fx.away(OUTSIDE.has(name)); p.frame(dt, clock.alpha) } catch (e) { trouble(name + '.frame', e) }
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
-  if (stale) resize()
+  if (stale || renderer.getPixelRatio() !== sharpness()) resize()
   if (unsent && screen !== 'play') sendAll()
   renderer.info.reset()
   try { fx.away(true); fx.render(dt) } catch (e) { trouble('fx.render', e) } finally { fx.away(false) }

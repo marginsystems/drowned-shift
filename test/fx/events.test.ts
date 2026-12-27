@@ -36,6 +36,14 @@ describe('what answers an event', () => {
     }
   }
   const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), shot = { origin: at(0, 1.65, 0), dir: at(0, 0, -1), muzzle: at(0.1, 1.5, -0.5) }
+  it('begins anew each time quality is set to auto, also from high to high', async () => {
+    const r = await room(), size = () => r.fx.ratio(1470, 800, 2); r.settings.quality = 'auto'
+    const first = size(); expect(first).toBeLessThan(2); r.bus.emit('screen', { screen: 'play', from: 'menu' })
+    for (let i = 0; i < 40; i++) { r.fx.frame(0.04, 1); size() }
+    expect(size()).toBeLessThan(first)
+    r.settings.quality = 'high'; expect(size()).toBe(2)
+    r.settings.quality = 'auto'; expect(size()).toBe(first)
+  })
   it('throws a case out where the gun says, and none when it says nothing', async () => {
     const r = await room()
     r.bus.emit('weapon:fire', { weapon: 'lever', ...shot }); r.run(0.5); expect(r.lying('brass')).toBe(0)
