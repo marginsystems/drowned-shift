@@ -5,16 +5,18 @@ import { jitter, noise } from './build.ts'
 import { THROUGH } from './materials.ts'
 
 const MOST = 220
-export type Bit = 'splinter' | 'chip' | 'dust' | 'frost' | 'drop' | 'grit'
-/** heavy: how much of its weight pulls it down. Dust hangs in the air and sinks. */
+export type Bit = 'splinter' | 'chip' | 'dust' | 'frost' | 'drop' | 'rill' | 'grit'
+/** heavy: how much of its weight pulls it down. Dust hangs in the air and sinks. A rill is a piece of the string of water that runs off something wet. */
 const LOOK: Record<Bit, { size: [number, number, number]; color: number; drag: number; bounce: number; heavy?: number }> = {
   splinter: { size: [0.007, 0.05, 0.004], color: 0xb39a78, drag: 0.6, bounce: 0.25 },
   chip: { size: [0.007, 0.003, 0.021], color: 0xcfa977, drag: 0.7, bounce: 0.3 },
   dust: { size: [0.0035, 0.0035, 0.0035], color: 0xd2c4aa, drag: 3.2, bounce: 0, heavy: 0.09 },
   frost: { size: [0.016, 0.012, 0.014], color: 0xe8f4fa, drag: 0.8, bounce: 0.15 },
   drop: { size: [0.0042, 0.0042, 0.0042], color: 0x9fc4c8, drag: 0.1, bounce: 0 },
+  rill: { size: [0.0032, 0.024, 0.0032], color: 0x8fb0b6, drag: 0.1, bounce: 0 },
   grit: { size: [0.006, 0.005, 0.007], color: 0x8a5230, drag: 1.2, bounce: 0.1 },
 }
+const WET = (k: Bit) => k === 'drop' || k === 'rill'
 export interface Bits {
   /** Throws n pieces from at, along dir and spread metres per second wide. floor is where they come to lie. */
   burst(kind: Bit, n: number, at: THREE.Vector3, dir: THREE.Vector3, spread: number, floor: number, area?: number): void
@@ -49,7 +51,7 @@ export function createBits(ctx: Ctx): Bits {
       for (let k = 0; k < n; k++) {
         const i = next; next = (next + 1) % MOST; seed++
         for (let a = 0; a < 3; a++) { pos[i * 3 + a] = at.getComponent(a) + jitter(seed * 3.1 + a) * area; vel[i * 3 + a] = dir.getComponent(a) * (0.4 + noise(seed * 1.7)) + jitter(seed * 5.3 + a) * spread }
-        spin[i] = jitter(seed * 7.9) * 16; turn[i] = noise(seed) * 6; ground[i] = floor + 0.006; kinds[i] = kind; wet.setX(i, kind === 'drop' ? 1 : 0); life[i] = kind === 'drop' ? 1.6 : 2.4 + noise(seed * 2.3) * 2.5
+        spin[i] = jitter(seed * 7.9) * 16; turn[i] = noise(seed) * 6; ground[i] = floor + 0.006; kinds[i] = kind; wet.setX(i, WET(kind) ? 1 : 0); life[i] = WET(kind) ? 1.6 : 2.4 + noise(seed * 2.3) * 2.5
         mesh.setColorAt(i, color.set(LOOK[kind].color).multiplyScalar(0.7 + noise(seed * 9.1) * 0.5))
       }
       mesh.instanceColor!.needsUpdate = true; wet.needsUpdate = true; alive = 1
@@ -70,9 +72,9 @@ export function createBits(ctx: Ctx): Bits {
             vel[j + 1] = Math.abs(vel[j + 1]) * L.bounce; vel[j] *= 0.5; vel[j + 2] *= 0.5; spin[i] *= 0.3
           }
           const k = Math.min(1, life[i] * 2)
-          m.compose(p.set(pos[j], pos[j + 1], pos[j + 2]), q.setFromEuler(e.set(turn[i], turn[i] * 0.7, kinds[i] === 'drop' ? 0 : turn[i] * 0.4)), s.set(L.size[0] * k, L.size[1] * k, L.size[2] * k))
+          m.compose(p.set(pos[j], pos[j + 1], pos[j + 2]), q.setFromEuler(e.set(turn[i], turn[i] * 0.7, WET(kinds[i]) ? 0 : turn[i] * 0.4)), s.set(L.size[0] * k, L.size[1] * k, L.size[2] * k))
           // Water is drawn out along its way, the faster the longer.
-          if (kinds[i] === 'drop') { way.set(vel[j], vel[j + 1], vel[j + 2]); const v = way.length(); s.y *= 1 + v * 0.75; m.compose(p, v > 0.01 ? q.setFromUnitVectors(UP, way.divideScalar(v)) : q.identity(), s) }
+          if (WET(kinds[i])) { way.set(vel[j], vel[j + 1], vel[j + 2]); const v = way.length(); s.y *= 1 + v * 0.75; m.compose(p, v > 0.01 ? q.setFromUnitVectors(UP, way.divideScalar(v)) : q.identity(), s) }
         } else m.makeScale(0, 0, 0)
         mesh.setMatrixAt(i, m)
       }

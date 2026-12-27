@@ -50,6 +50,15 @@ for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate'])
 for (const [id, at] of [['freezer-door', [1.0, 0.75, 1.6, 1.3]], ['dock-shutter', [1.0, 0.75, 1.6, 1.3]], ['boiler-shutter', [1.0, 0.75, 1.6, 1.3]], ['net-gate', [1.0, -0.4, 1.6, 1.4]]]) more(`close-${id}`, id, at, () => {})
 for (const [name, at] of [['quickhands', [0.8, -0.5, 1.6, 1.65]], ['ironbelly', [1.0, -0.5, 1.6, 1.2]], ['sealegs', [1.1, -0.4, 1.7, 2.1]]]) more(`close-${name}`, `tin-${name}`, at, () => {})
 for (const id of ['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate']) { for (const t of [0.35, 0.8, 1.2, 1.7, 2.4]) more(`opens-${id}-${t}`, id, [id === 'net-gate' ? 2.4 : 3.2, 0.6, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(${t})`)); more(`opens-${id}-behind`, id, [-3.2, 0.8, 1.6, 1.3], new Function('s', `s.open('${id}'); s.run(1.3)`)) }
+// The roller gate, from the eye of whoever paid and close to its drum. The hundreds are the hundredth part of a second.
+for (const t of [0, 0.2, 0.32, 0.42, 0.52, 0.6, 0.7, 0.8, 1, 1.2, 1.5, 1.9, 2.05, 2.2, 2.6, 3.1, 3.4, 3.6, 4.3, 4.8]) {
+  const run = new Function('s', t ? `s.open('dock-shutter'); s.run(${t})` : ''), n = String(Math.round(t * 100)).padStart(3, '0')
+  more(`gate-eye-${n}`, 'dock-shutter', [3.3, 0.5, 1.65, 1.55], run); more(`gate-back-${n}`, 'dock-shutter', [-3.4, 0.8, 1.65, 1.4], run); more(`gate-far-${n}`, 'dock-shutter', [6.5, -1.5, 1.65, 1.7], run); more(`gate-foot-${n}`, 'dock-shutter', [2.6, 1.1, 1.65, 0.6], run)
+  // How far to the side it looks, and how far the eye is lifted off the floor: close to the drum, to the chain, and along the roll.
+  // From where Stations.machine tells a camera to stand.
+  more(`gate-view-${n}`, 'dock-shutter', [2.7, 1.25, 1.65, 1.5, -0.3, -1.03], run)
+  more(`gate-drum-${n}`, 'dock-shutter', [1.45, -0.75, 1.65, 2.76, -1.5, 1], run); more(`gate-chain-${n}`, 'dock-shutter', [0.95, -1.45, 1.65, 2.7, -1.78, 1], run); more(`gate-roll-${n}`, 'dock-shutter', [0.75, 1.0, 1.65, 2.9, 0.2, 0.95], run); more(`gate-box-${n}`, 'dock-shutter', [1, -1.7, 1.65, 1.5, -1.86], run)
+}
 more('dock-moving', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(1.2) })
 more('dock-open', 'dock-shutter', [4.2, 1.2, 1.6, 1.4], s => { s.open('dock-shutter'); s.run(4) })
 more('net-moving', 'net-gate', [2.6, 0.6, 1.6, 1.3], s => { s.open('net-gate'); s.run(1.1) })
@@ -139,7 +148,7 @@ async function work() {
       const spawn = window.__spawn ??= c.zombies.spawn.bind(c.zombies); c.zombies.spawn = () => null; c.zombies.killAll?.('pickup')
       const all = [...w.windows, ...w.doors, ...w.wallWeapons, ...w.perks, ...w.crates, w.start], spot = i => all.find(x => x.id === i)
       const p = spot(id); if (!p) throw new Error(`the map has no spot ${id}`)
-      const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look] = cam
+      const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, at = p.position, V = at.constructor; let [out, side, eye, look, aside = 0, up = 0] = cam
       if (out === 10) {
         const from = new V(at.x, at.y + 1.5, at.z).addScaledVector(new V(f.x, 0, f.z), 0.3); let best = 0
         for (let a = -0.9; a <= 0.91; a += 0.1) {
@@ -178,7 +187,7 @@ async function work() {
         take: (n, pickup) => c.bus.emit('pickup:take', { id: n, pickup, at: at.clone() }),
       }
       // The player stands where the eye is, so that what follows them is right.
-      function put() { const q = c.player.position; q.set(at.x + f.x * out - f.z * side, at.y, at.z + f.z * out + f.x * side); const dx = at.x - q.x, dz = at.z - q.z; c.player.yaw = Math.atan2(-dx, -dz); if ('pitch' in c.player) c.player.pitch = Math.atan2(look - eye, Math.hypot(dx, dz)); if (c.player.velocity) c.player.velocity.set(0, 0, 0) }
+      function put() { const q = c.player.position; q.set(at.x + f.x * out - f.z * side, at.y, at.z + f.z * out + f.x * side); const dx = at.x - f.z * aside - q.x, dz = at.z + f.x * aside - q.z; q.y += up; c.player.yaw = Math.atan2(-dx, -dz); if ('pitch' in c.player) c.player.pitch = Math.atan2(look - eye - up, Math.hypot(dx, dz)); if (c.player.velocity) c.player.velocity.set(0, 0, 0) }
       s.run(0.3); (0, eval)(`(${act})`)(s); g.draw()
       // A free camera for the picture itself, without the gun in the hands.
       return { yaw: c.player.yaw, cam: c.camera.position.toArray().map(x => +x.toFixed(2)), calls: c.renderer.info.render.calls, tri: c.renderer.info.render.triangles }

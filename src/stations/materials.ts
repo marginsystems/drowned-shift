@@ -4,6 +4,7 @@ import type { Ctx } from '../contract.ts'
 import { Batch } from './batch.ts'
 import type { Mat } from './build.ts'
 import { readShapes, type Shapes } from './sculpt.ts'
+import { readSolids, type Solids } from './solids.ts'
 
 /** A rectangle of the sheet, in uv. */
 export interface Rect { u0: number; v0: number; u1: number; v1: number }
@@ -182,6 +183,8 @@ export interface Look {
   sheet: Sheet
   /** The modelled shapes. Empty until load() is done, and when the file is missing. */
   shapes: Shapes
+  /** The solids of the gate, and where they belong. Missing until load() is done, and when there is no file. */
+  solids: Solids | null
   /** Every station hangs below this. */
   root: THREE.Group
   /** Finds every piece that hangs on one of these by now, and gives back what sets the light of all of them: see Batch.dim. */
@@ -224,20 +227,21 @@ export function createLook(ctx: Ctx): Look {
   const root = new THREE.Group(); root.name = 'stations'
   const shapes: Shapes = new Map()
   return {
-    shapes, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own, fine: ctx.quality !== 'low',
+    shapes, solids: null, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own, fine: ctx.quality !== 'low',
     dimmer(...on) {
       const under = (o: THREE.Object3D | null): boolean => !!o && (on.includes(o) || under(o.parent)), { solid, decal } = this, all = [solid, decal].map(b => b.placed.filter(p => under(p.o)))
       return c => { for (const p of all[0]) solid.dim(p, c); for (const p of all[1]) decal.dim(p, c) }
     },
     async load() {
       const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
+      const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b) }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
         const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = await ctx.assets.texture(path, { srgb: colour, repeat: true }).catch(() => null)
         if (!t) return
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         uniforms[k].value = t
       }))
-      await file
+      await file; await gate
     },
   }
 }

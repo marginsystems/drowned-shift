@@ -1,4 +1,4 @@
-// What tools/weapons/build.py made: every part and mark that the code moves or looks for, the maps, and the budget.
+// What tools/weapons/build.py and the workshop in tools/weapons/models/ made: every part and mark that the code moves or looks for, the maps, and the budget. See docs/GUNS.md.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -26,17 +26,20 @@ function read(id: string) {
   return { json, sizes, names: json.nodes.map(n => n.name), faces: json.nodes.reduce((n, o) => n + (o.mesh === undefined ? 0 : faces(o.mesh)), 0), of: (name: string) => { const n = json.nodes.find(o => o.name === name)!; return n.mesh === undefined ? (n.children ?? []).reduce((s, c) => s + faces(json.nodes[c].mesh!), 0) : faces(n.mesh) } }
 }
 const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
+/** These come from the workshop: maps of 2048 and a budget of their own. */
+const REAL = ['sidearm', 'smg', 'lever']
 
 describe('the modelled guns', () => {
   const hands = read('hands')
-  for (const id of Object.keys(GUNS)) it(`${id} has its parts, its marks, three maps of 1024 and fits the budget`, () => {
+  for (const id of Object.keys(GUNS)) it(`${id} has its parts, its marks, three maps and fits the budget`, () => {
     const g = read(id)
     for (const name of ['gun', 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]]) expect(g.names, name).toContain(name)
     expect(g.json.materials).toHaveLength(1)
     const m = g.json.materials[0]; expect(m.normalTexture && m.occlusionTexture && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.metallicRoughnessTexture).toBeTruthy()
-    expect(g.sizes).toEqual([[1024, 1024], [1024, 1024], [1024, 1024]])
+    const wide = REAL.includes(id) ? 2048 : 1024; expect(g.sizes).toEqual([[wide, wide], [wide, wide], [wide, wide]])
+    if (wide === 2048) { expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(2) }
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
-    expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`)).toBeLessThan(25000)
+    expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`), 'the gun and both hands').toBeLessThan(wide === 2048 ? 60000 : 25000)
   })
   it('the hands leave the sights free, and light falls on them the right way round', () => {
     const file = readFileSync(path('hands')), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)
@@ -53,8 +56,8 @@ describe('the modelled guns', () => {
     }
   })
   it('all files together stay small, and none is missing', () => {
-    let all = 0; for (const id of [...Object.keys(GUNS), 'knife', 'hands']) { expect(existsSync(path(id)), id).toBe(true); all += statSync(path(id)).size }
-    expect(all / 1e6).toBeLessThan(14)
+    const size = (id: string) => { expect(existsSync(path(id)), id).toBe(true); return statSync(path(id)).size / 1e6 }
+    expect(Object.keys(GUNS).reduce((n, id) => n + size(id), 0), 'the guns').toBeLessThan(14.5); expect(size('knife') + size('hands')).toBeLessThan(6.5)
   })
   it('a file that does not come leaves the stand-in, and the others are used', async () => {
     const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)

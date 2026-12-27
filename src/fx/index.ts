@@ -37,11 +37,13 @@ const TAU = Math.PI * 2
 const grain = (o: Partial<Grain>): Readonly<Grain> => ({ ...GRAIN, ...o })
 // One table for everything that flies. Metres, seconds, linear colour.
 const G = {
-  flash: grain({ life: 0.05, size: 0.12, grow: 0.14, r: 11, g: 6.4, b: 2.5, glow: 1, fall: 0, tile: TILE.flash, soft: 0 }),
-  flashB: grain({ life: 0.045, size: 0.138, grow: 0.159, r: 7, g: 3.6, b: 1.3, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
+  flash: grain({ life: 0.05, size: 0.15, grow: 0.19, r: 9, g: 4.4, b: 1.4, glow: 1, fall: 0, tile: TILE.flash, soft: 0 }),
+  flashB: grain({ life: 0.045, size: 0.165, grow: 0.2, r: 7, g: 3.3, b: 1, glow: 1, fall: 0, tile: TILE.flashB, soft: 0 }),
   glow: grain({ life: 0.07, size: 0.13, grow: 0.2, r: 0.9, g: 0.48, b: 0.18, glow: 1, fall: 0, tile: TILE.glow, soft: 0 }),
   tracer: grain({ life: 0.3, size: 0.009, grow: 0.012, r: 6, g: 4, b: 1.8, a: 0.9, glow: 1, fall: 0, drag: 0, tile: TILE.streak, stretch: 0.016, soft: 0 }),
   gunsmoke: grain({ life: 0.9, size: 0.03, grow: 0.26, r: 0.8, g: 0.82, b: 0.85, a: 0.16, fall: -0.5, drag: 5, tile: TILE.puff, spin: 0.8, soft: 0.15 }),
+  // What a fast gun leaves in the air with every shot. It hangs for half a second, drifts off and is lit by the next one.
+  cordite: grain({ life: 0.85, size: 0.05, grow: 0.36, r: 0.9, g: 0.88, b: 0.86, a: 0.26, fall: -0.3, drag: 5.5, tile: TILE.puffB, spin: 0.7, soft: 0.1 }),
   spark: grain({ life: 0.42, size: 0.006, grow: 0.002, r: 9, g: 4.6, b: 1.3, glow: 1, drag: 1.2, tile: TILE.streak, stretch: 0.022, soft: 0 }),
   dust: grain({ life: 1.1, size: 0.05, grow: 0.36, r: 0.95, g: 0.92, b: 0.86, a: 0.34, fall: 0.3, drag: 5, tile: TILE.puff, spin: 0.6, soft: 0.04 }),
   chip: grain({ life: 0.85, size: 0.013, grow: 0.011, r: 0.75, g: 0.72, b: 0.68, drag: 0.6, tile: TILE.chip, spin: 14 }),
@@ -66,6 +68,8 @@ const G = {
   smoke: grain({ life: 3, size: 0.2, grow: 1.2, r: 0.34, g: 0.32, b: 0.31, a: 0.3, fall: -0.7, drag: 2.2, tile: TILE.puffB, spin: 0.4, soft: 0.08 }),
 }
 const CASE: Record<string, 'brass' | 'shell' | null> = { sidearm: 'brass', carbine: 'brass', smg: 'brass', lever: 'brass', lmg: 'brass', pump: 'shell', harpoon: null, flare: null }
+/** How much larger the case of a rifle is than that of a pistol. */
+const LONG: Record<string, number> = { carbine: 1.5, lever: 1.6, lmg: 1.6 }
 /** How large the hole of each weapon is next to the one of a rifle. The knife only scratches. */
 const HOLE: Record<string, number> = { sidearm: 0.9, smg: 0.85, pump: 0.6, lever: 1.25, lmg: 1.1, harpoon: 1.5, knife: 0.9 }
 /** What glows for a moment gets smaller once it is closer to the eye than this many metres, so it never takes more of the view than from there. Else
@@ -80,10 +84,13 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
  *  quarter of any 10 degrees of the view (341 x 256 points) go up and down by 0.1 in relative luminance three times a second, and is as strict
  *  with saturated red. So only the first shot after `rest` seconds without one lights the room, whatever the gun: `slow` for a gun that takes
  *  its time, `first` for one that shoots more than three times a second (`often`, in shots a minute), which has a smaller flash as well.
- *  That is twice a second at most. All shots after it give so little (`quick`) that even pale tiles beside the muzzle stay under the limit.
- *  That light hardly falls off at all (`flat`), or it burns a bright patch into a wall that is close, and it is white, since orange turns
- *  rust red. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
-export const SHOT = { decay: 1.2, flat: 0.3, often: 180, rest: 0.5, slow: 16, first: 7, quick: 0.18, small: 0.42 }
+ *  A burst keeps one light on beside the gun (`burst`, which falls off by `near`) and does not let it go dark until `out` seconds after the last
+ *  shot. From dark it goes on twice a second at most, however one pulls the trigger, and a shot that may not switch it on gives next to nothing
+ *  (`quick`, which hardly falls off at all, `flat`). While it is on it does flutter: it sinks to `keep` of itself and is back in full with the next
+ *  shot, 14 times a second for the fastest gun. That is not capped. WCAG counts a change from 0.1 on, and 13 % of the light is less than that
+ *  wherever the wall is darker than 0.77, so only what is nearly white can count as a flash with each shot. tools/flashes.mjs counts those points
+ *  like all others, and a smaller `keep` makes more of them. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
+export const SHOT = { decay: 1.2, flat: 0.3, often: 180, rest: 0.5, slow: 16, first: 7, quick: 0.18, small: 0.54, burst: 1.7, near: 1.7, keep: 0.87, out: 0.06 }
 const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
 /** The lamp of a shot from outside: cold, as from the sea. */
 const MOON = new THREE.Color(0xa9c6e6)
@@ -101,7 +108,8 @@ const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.gl
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
  *  that the gun went off, and the fire of an explosion, which swells and does not flash. */
 const dim = (g: Readonly<Grain>, k: number): Grain => ({ ...g, r: g.r * k, g: g.g * k, b: g.b * k })
-const CALM = { flash: dim(SMALL.flash, 0.12), flashB: dim(SMALL.flashB, 0.18), glow: dim(SMALL.glow, 0.4), fire: dim(G.fire, 0.3) }
+/** It has sizes of its own, those that were measured: a larger flame in normal play does not make it larger. */
+const CALM = { flash: { ...dim(G.flash, 0.12), size: 0.05, grow: 0.059 }, flashB: { ...dim(G.flashB, 0.18), size: 0.058, grow: 0.067 }, glow: { ...dim(G.glow, 0.4), size: G.glow.size * 0.42, grow: G.glow.grow * 0.42 }, fire: dim(G.fire, 0.3) }
 
 export function createFx(ctx: Ctx): CoreFx {
   const dice = createDice(99), rnd = (a: number, b: number) => a + (b - a) * dice.random(), spread = (v: number) => (dice.random() - 0.5) * 2 * v
@@ -109,14 +117,14 @@ export function createFx(ctx: Ctx): CoreFx {
   const now = () => ctx.now
   const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), 220, now)
   const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random)
-  const debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }), air = createAir(420), fog = createFog()
+  const caseLight = { value: new THREE.Color() }, debris = createDebris({ brass: 48, shell: 16, plank: 28, gib: 40, bone: 14 }, caseLight), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
   const lamps = [new THREE.PointLight(MUZZLE.slow, 0, 16, SHOT.decay), new THREE.PointLight(0xff5a30, 0, 14, 2)]
-  const shine = [{ peak: 0, fade: 1, from: -9 }, { peak: 0, fade: 1, from: -9 }]
+  const shine = [0, 1].map(() => ({ peak: 0, fade: 1, from: -9, stay: 0, long: 0 })), warm = new THREE.Color()
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
   const pace = createPace(ctx.quality === 'low'), moments = createMoments(), loan = createLoan(ctx.camera), film = createFilm(ctx, loan), focus = createFocus(ctx), taste = createTaste(ctx), opening = createOpening(ctx, loan), killed = { big: 0, at: -9 }
-  let real = 0, stop = 0, lastStop = -9, fired = -9, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
+  let real = 0, stop = 0, lastStop = -9, fired = -9, rose = -9, burning = false, slow = 0, hold = 0, pull = 1, began = -8, over = false, fell = 0, playing = false, paused = false, zone = '', sea = 0, cold = 0, wet = 0, puffs = 0, breathe = 0, mist = 0, low = 0, tide = 0, flames = 0
   const flame = new THREE.Vector3(), hits = Array.from({ length: HITS }, () => ({ x: 0, y: 1, left: 0 }))
   const drips = Array.from({ length: DROPS }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0 }))
   // What each place gives to its air as a whole, for the fog and the specks, and `lit`: to smoke, dust and blood close by. `lit` goes
@@ -126,7 +134,7 @@ export function createFx(ctx: Ctx): CoreFx {
   const haze = light.inside.clone(), near = lit.inside.clone()
   let kind: keyof typeof light = 'inside'
 
-  const tracer: Grain = { ...G.tracer }, sized: Grain = { ...G.glow }
+  const tracer: Grain = { ...G.tracer }, cordite: Grain = { ...G.cordite }, sized: Grain = { ...G.glow }
   const many = (n: number) => whole(n, ctx.quality === 'low')
   /** n of a kind out of a point or from `around` it, along `d` and up to `wide` away from that way. */
   function burst(n: number, g: Readonly<Grain>, at: THREE.Vector3, d: THREE.Vector3, fast: number, wide: number, lift = 0, around = 0) {
@@ -134,7 +142,13 @@ export function createFx(ctx: Ctx): CoreFx {
     const y = ctx.player.position.y, floor = at.y > y - 0.05 ? y + 0.01 : -1e3
     for (let i = many(n); i--;) { const v = fast * rnd(0.35, 1); particles.add(at.x + spread(around), at.y + spread(around), at.z + spread(around), d.x * v + spread(wide), d.y * v + spread(wide) + lift, d.z * v + spread(wide), g, rnd(0, TAU), floor) }
   }
-  function flare(i: number, at: THREE.Vector3, peak: number, fade: number) { lamps[i]!.position.copy(at); shine[i]!.peak = peak; shine[i]!.fade = fade; shine[i]!.from = ctx.now }
+  /** @param stay what stays on after it, for `long` seconds, until the next shot of a burst takes over. */
+  function flare(i: number, at: THREE.Vector3, peak: number, fade: number, stay = 0, long = 0) { const s = shine[i]!; lamps[i]!.position.copy(at); s.peak = peak; s.fade = fade; s.from = ctx.now; s.stay = stay; s.long = long }
+  /** How bright the lamp of the muzzle is so long after a shot. */
+  function muzzleAt(age: number) {
+    const s = shine[0]!, first = age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0
+    return Math.max(first, !s.stay ? 0 : age < s.long ? s.stay * (1 - (1 - SHOT.keep) * age / s.long) : age < s.long + SHOT.out * 4 ? s.stay * SHOT.keep * Math.exp((s.long - age) / SHOT.out) : 0)
+  }
   /** What flies off the one that matters, and hangs in the air as long as time is slow. */
   function beads(e: Events['moment']) {
     const way = e.dir ?? up
@@ -173,7 +187,7 @@ export function createFx(ctx: Ctx): CoreFx {
     if (!kind) return
     ctx.player.look(dir); b.crossVectors(dir, up).normalize(); c.crossVectors(b, dir)
     const v = ctx.player.velocity, out = rnd(1.4, 2.4), high = rnd(1.1, 2)
-    debris.add(kind, at.x, at.y, at.z, b.x * out + c.x * high + v.x + spread(0.3), b.y * out + c.y * high + spread(0.2), b.z * out + c.z * high + v.z + spread(0.3), rnd(12, 34) * (dice.random() < 0.5 ? -1 : 1), 1, 24, dice.random)
+    debris.add(kind, at.x, at.y, at.z, b.x * out + c.x * high + v.x + spread(0.3), b.y * out + c.y * high + spread(0.2), b.z * out + c.z * high + v.z + spread(0.3), rnd(12, 34) * (dice.random() < 0.5 ? -1 : 1), LONG[weapon] ?? 1, 24, dice.random)
   }
   /** Something goes up: light first, then fire, then what it throws, and smoke that stays. */
   function boom(at: THREE.Vector3, radius: number) {
@@ -204,10 +218,18 @@ export function createFx(ctx: Ctx): CoreFx {
       a.copy(e.muzzle)
       if (!quiet) {
         const k = heavy ? 1.35 : 1, g = calm ? CALM : often ? SMALL : G
-        const small = apart(CLOSE.arm) ** 2; particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small), rnd(0, TAU))
+        const small = apart(CLOSE.arm) ** 2; particles.add(a.x, a.y, a.z, 0, 0, 0, scaled(dice.random() < 0.5 ? g.flash : g.flashB, small * (!calm && often && heavy ? 1.7 : 1)), rnd(0, TAU))
         burst(1, scaled(g.glow, small), a, e.dir, 0, 0); burst(heavy ? 5 : 2, G.spark, a, e.dir, 9, 1.6)
-        burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25)
-        if (!calm) { const l = lamps[0]!, first = ctx.now - fired >= SHOT.rest; l.decay = first ? SHOT.decay : SHOT.flat; l.color.copy(first ? MUZZLE.slow : MUZZLE.quick); flare(0, c.copy(a).addScaledVector(e.dir, 0.12), !first ? SHOT.quick : often ? SHOT.first : SHOT.slow, 0.045) }
+        // With the eye behind the sights it may not cover what is aimed at.
+        burst(heavy ? 4 : 2, G.gunsmoke, a, e.dir, 2.4 * k, 0.25); if (often) { cordite.a = G.cordite.a * (1 - 0.6 * ctx.weapons.aiming); burst(2, cordite, a, e.dir, 1.8, 0.3, 0.1) }
+        if (!calm) {
+          const l = lamps[0]!, since = ctx.now - fired, first = since >= SHOT.rest, long = often ? 81 / ctx.weapons.stats[e.weapon]!.rpm : 0, on = burning && since < long, may = ctx.now - rose >= SHOT.rest
+          if (first || !on && may) rose = ctx.now
+          burning = often && (first || on || may)
+          l.decay = first ? SHOT.decay : burning ? SHOT.near : SHOT.flat; l.color.copy(first || burning ? MUZZLE.slow : MUZZLE.quick)
+          // In a burst it stands behind the muzzle and above it, or a wall ahead gets a burnt patch and the gun its light from in front only.
+          flare(0, c.copy(a).addScaledVector(e.dir, first ? 0.12 : -0.12).addScaledVector(up, first ? 0 : 0.1), first ? often ? SHOT.first : SHOT.slow : burning ? 0 : SHOT.quick, 0.045, burning ? SHOT.burst : 0, long)
+        }
         fired = ctx.now
       } else burst(4, G.gunsmoke, a, e.dir, 2.5, 0.3)
       // A tracer from the gun to where the middle of the shot goes. Up close it would only be a blink.
@@ -275,7 +297,9 @@ export function createFx(ctx: Ctx): CoreFx {
   function adjust(dt: number) {
     haze.lerp(light[kind], 1 - Math.exp(-dt * 0.8)); near.lerp(lit[kind], 1 - Math.exp(-dt * 5))
     // In thick fog what is close by is lit by the fog.
-    particles.light.value.copy(near).lerp(haze, fog.level * 0.5)
+    particles.light.value.copy(near).lerp(haze, fog.level * 0.5); caseLight.value.copy(particles.light.value)
+    // The light of a shot is on the smoke and the cases beside the gun as well.
+    const l = lamps[0]!; if (l.intensity > 0 && !film.glow) { particles.light.value.add(warm.copy(l.color).multiplyScalar(Math.min(l.intensity, SHOT.burst) * 0.03)); caseLight.value.add(warm) }
   }
   function place() {
     const id = ctx.world.zoneAt(ctx.player.position)
@@ -304,7 +328,7 @@ export function createFx(ctx: Ctx): CoreFx {
     reset() {
       particles.clear(); marks.clear(); debris.clear()
       loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
-      stop = slow = hold = wet = low = tide = flames = 0; lastStop = fired = -9; over = false; breathe = puffs = mist = 0
+      stop = slow = hold = wet = low = tide = flames = 0; lastStop = fired = rose = -9; burning = over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
       for (const d of drips) d.r = 0
@@ -340,7 +364,7 @@ export function createFx(ctx: Ctx): CoreFx {
       const shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : t
       particles.time.value = marks.time.value = shown
       debris.frame(alpha)
-      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = (playing ? shown : ctx.now) - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : age < s.fade * 3 ? s.peak * Math.exp(-age / s.fade) : 0 }
+      for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = (playing ? shown : ctx.now) - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : muzzleAt(age) }
       // In a shot nobody fires, and the lamp of the muzzle lights the one who falls.
       if (film.glow > 0) { const l = lamps[0]!; l.position.copy(film.lamp); l.color.copy(MOON); l.decay = 2; l.intensity = film.glow }
       // What burns on the floor keeps the lamp of the explosion on.
@@ -376,7 +400,7 @@ export function createFx(ctx: Ctx): CoreFx {
     render(dt) {
       const f = ctx.scene.fog instanceof THREE.FogExp2 ? ctx.scene.fog : null
       if (f) fog.put(f, haze)
-      try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt) } finally { if (f) fog.back(f) }
+      try { frame.render(ctx.scene, ctx.camera, look, real, paused ? 0 : dt, ctx.world.glows) } finally { if (f) fog.back(f) }
     },
     resize() {
       frame.resize(ctx.settings.quality === 'auto' ? pace.scale : 1, ctx.quality)

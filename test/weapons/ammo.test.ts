@@ -20,8 +20,8 @@ describe('the cartridges on a magazine', () => {
       const mag = made.gun(id).getObjectByName('mag')!; let before = 0; mag.traverse(o => { if (o instanceof THREE.Mesh) before += o.geometry.getIndex()!.count })
       const a = ammo(mag)!; expect(a, id).not.toBeNull(); const all = a.mesh.geometry.getIndex()!.count; expect(all, id).toBe(before)
       const top = around(a.mesh, a.bare, all), rest = around(a.mesh, 0, a.bare), size = top.getSize(new THREE.Vector3())
-      // One cartridge is about a centimetre thick, a belt of six lies over the edge of its box.
-      if (id !== 'lmg') { expect(size.x, id).toBeLessThan(0.0105); expect(size.y, id).toBeLessThan(0.0105) } else expect(size.x).toBeLessThan(0.052)
+      // One cartridge is about a centimetre thick, a belt of six lies over the edge of its box. The Tallyman's has holes at its side that show the next two as well.
+      if (id !== 'lmg') { expect(size.x, id).toBeLessThan(0.0105); expect(size.y, id).toBeLessThan(id === 'sidearm' ? 0.036 : 0.0105) } else expect(size.x).toBeLessThan(0.052)
       expect(top.max.y, id).toBeGreaterThan(rest.max.y); expect(rest.getSize(size).y, id).toBeGreaterThan(0.08)
     }
   })

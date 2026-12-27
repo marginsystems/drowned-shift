@@ -2,6 +2,7 @@
 // can never say anything else than the numbers do. Each function writes how far a part is from its rest; the caller eases towards it.
 import type { Pose } from './rig.ts'
 import { smooth } from '../player/spring.ts'
+import type { Reach } from './reach.ts'
 
 export interface Now {
   /** Where in the reload, and 0..1 through that stage. */
@@ -14,14 +15,16 @@ export interface Now {
   aimed?: number; level?: number
   /** 0..1 how far a wall holds the gun back, as it was in the picture before. */
   tuck?: number
+  /** The setting for fewer flashes: nothing crosses the picture. */
+  calm?: boolean
   /** What is different about this reload. */
   own?: Own
 }
 /** What sets one reload apart from the next, each -1..1: how far the gun is tipped, how it is rolled, which way round the hand comes, and whether it is slow first or fast first. */
 export interface Own { tip: number; roll: number; x: number; y: number; pace: number }
-const SAME: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }
+export const SAME: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }
 /** A tenth of the way more or less, 0.06 rad, 2 cm, and in the middle of a stage a tenth of it ahead or behind. */
-const TIP = 0.1, ROLL = 0.06, ROUND = 0.02, PACE = 0.4
+export const TIP = 0.1, ROLL = 0.06, ROUND = 0.02, PACE = 0.4
 /** The numbers for the n-th reload. They come from the count and not from ctx.random(): what the hands look like must not change a run. */
 export function differ(n: number, out: Own, whole = true): Own {
   const at = (i: number) => { const s = Math.sin(n * 12.9898 + i * 78.233) * 43758.5453; return (s - Math.floor(s)) * 2 - 1 }
@@ -32,15 +35,15 @@ export const paced = (part: number, own: Own) => part + PACE * own.pace * part *
 /** Once round: a hand that goes out by `gone` 0..1 comes back by another way, and is where it always is at both ends. */
 const bow = (gone: number) => 4 * gone * (1 - gone) * ROUND
 /** Whoever has had it overhauled is proud of it. */
-const proud = (n: Now) => (n.level ?? 0) > 0
+export const proud = (n: Now) => (n.level ?? 0) > 0
 /** What can be heard between the ends of the stages, and at which part of which stage. The movements below take their moments from here, so that
  *  the two cannot get out of step. `bare`: only of a gun that was empty. `own`: only of one that has been overhauled. */
 export interface Cue { stage: string; at: number; what: Handled; bare?: boolean; own?: boolean }
 type Handled = 'drop' | 'knock' | 'spin' | 'throw'
 /** An empty magazine flies. The second blow lands. A turn around the finger begins. A pump or lever is shut again, from an empty gun a little earlier, and the flare gun. */
-const TOSSED = 0.34, SECOND = { smg: 0.54, carbine: 0.52, lmg: 0.56, harpoon: 0.5 }, TWIRL = 0.16, SHUT = 0.56, SHUT_BARE = 0.54, SNAPS = 0.44
+export const TOSSED = 0.34, SECOND = { smg: 0.54, carbine: 0.52, lmg: 0.56, harpoon: 0.5 }, TWIRL = 0.16, SHUT = 0.56, SHUT_BARE = 0.54, SNAPS = 0.44
 const DROP: Cue = { stage: 'out', at: TOSSED, what: 'drop', bare: true }, knock = (at: number): Cue => ({ stage: 'end', at, what: 'knock', own: true })
-const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: true, bare: false }, { stage: 'close', at: SHUT_BARE, what: 'throw', own: true, bare: true }]
+export const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: true, bare: false }, { stage: 'close', at: SHUT_BARE, what: 'throw', own: true, bare: true }]
 export const CUES: Record<string, readonly Cue[]> = {
   sidearm: [DROP, { stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
   harpoon: [knock(SECOND.harpoon)], pump: FLUNG, lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
@@ -48,7 +51,7 @@ export const CUES: Record<string, readonly Cue[]> = {
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
-export interface Frame { gun: Pose; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+export interface Frame { gun: Pose; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
   /** A hand lets go and takes something else: one of the grips in grips.ts, `k` of the way there, held off it by x, y, z. A later one goes over an earlier one. */
   hold(hand: 'left' | 'right', grip: string, k: number, x?: number, y?: number, z?: number): void
   /** The fingers of a hand let go, `k` of the way. */
@@ -65,7 +68,7 @@ export function key(t: number, ...at: [number, number][]): number {
   return at[at.length - 1][1]
 }
 /** There and back within the first `long` seconds after a shot. */
-const slam = (n: Now, long: number, open = 0.3) => n.since >= long ? 0 : n.since < long * open ? 1 : 1 - (n.since - long * open) / (long * (1 - open))
+export const slam = (n: Now, long: number, open = 0.3) => n.since >= long ? 0 : n.since < long * open ? 1 : 1 - (n.since - long * open) / (long * (1 - open))
 
 /** Tips the whole gun for a reload: how far, over the stages. `differs`: how much of the difference between two reloads a gun of its weight shows. */
 function tip(n: Now, f: Frame, to: Partial<Pose>, differs = 1) {
@@ -85,7 +88,7 @@ function alone(n: Now, f: Frame, from: number, to: number, share: number, size =
 }
 /** A bolt that the last round has left open: a glance into the empty chamber, from the last shot until the hands get to work. The right side of the gun rolls to the eye for it.
  *  A long gun only leans: rolled all the way and back right after its last shots, it flashed more than three times a second next to the boiler (tools/flashes.mjs). */
-function glance(n: Now, f: Frame, size = 1) {
+export function glance(n: Now, f: Frame, size = 1) {
   if (n.mag > 0 || !n.empty && n.stage !== 'none' || n.stage !== 'none' && n.stage !== 'out') return
   const was = key(n.since, [0.14, 0], [0.3, 1], [0.8, 1], [1.3, 0]), k = (n.stage === 'none' ? was : Math.max(was * key(n.part, [0.05, 1], [0.7, 0]), key(n.part, [0, 0], [0.24, 0.6], [0.7, 0]))) * (1 - (n.aimed ?? 0)) * size
   f.gun.rz += 0.42 * k; f.gun.ry += 0.2 * k; f.gun.rx += 0.1 * k; f.gun.y += 0.02 * k; f.gun.x -= 0.02 * k
@@ -129,7 +132,7 @@ function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: Three, 
   return reach
 }
 /** The old magazine of an empty gun has no cartridge left on it. */
-const spent = (n: Now, f: Frame) => f.hide('ammo', n.mag === 0 && (n.stage === 'none' || n.stage === 'out'))
+export const spent = (n: Now, f: Frame) => f.hide('ammo', n.mag === 0 && (n.stage === 'none' || n.stage === 'out'))
 type Three = [number, number, number]
 /** Rounds put in one at a time by the left hand. `at`: from where it holds the gun to where it holds a round at the gate, and how it is turned
  *  there. `shell`: from the round's own place to the gate. `out`: from the gate to where the hand gets the next one. `push`: the last bit, by the hand. `into`: the same for the round, all the way in. */
@@ -150,7 +153,7 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   return there
 }
 /** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. */
-function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
+export function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
   const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
   if (n.stage === 'none' ? n.mag > 0 : !n.empty) return { open: rock, rock }
   return n.stage === 'close' ? { open: key(t, [0.3, 1], [0.95, 0]), rock: key(t, [0, 0], [0.3, 0.7], [0.95, 0]) } : { open: key((n.since - n.cycle) / long, [0, 0], [0.38, 1]), rock: n.stage === 'none' ? rock : 0 }
@@ -158,10 +161,10 @@ function stroke(n: Now, long: number, wait: number): { open: number; rock: numbe
 
 /** What is left of a stroke after a shot, right in front of a wall: the hand is close before the eye there and fills half of the picture, and a bright
  *  hand that goes back and forth in front of something dark flashes. A reload keeps the whole of it, because there the hand has to get somewhere. */
-const SHORT = 0.12, beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
+export const SHORT = 0.12, beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
 /** The pump or the lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
-const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
-function fling(n: Now, f: Frame, size: number) {
+export const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
+export function fling(n: Now, f: Frame, size: number) {
   // Once up and back down. With a swing down before it, or twice as far, it flashed more than three times a second next to the boiler (tools/flashes.mjs).
   const k = key(n.part, [0, 0], [0.16, -0.12], [0.48, 1], [0.95, 0]) * size
   f.gun.rx += 0.16 * k; f.gun.y += 0.018 * k; f.gun.z -= 0.02 * k

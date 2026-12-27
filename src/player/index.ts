@@ -38,6 +38,9 @@ export interface Body extends Player {
   dash(x: number, z: number, seconds: number): void
 }
 
+/** How long the view takes to begin its way back after a shot. */
+const SOFT = 0.08
+
 export function createPlayer(ctx: Ctx): Body {
   const position = new THREE.Vector3(), before = new THREE.Vector3(), velocity = new THREE.Vector3()
   const wish = new THREE.Vector3(), delta = new THREE.Vector3(), part = new THREE.Vector3(), from = new THREE.Vector3(), flat = new THREE.Vector3(), up = new THREE.Vector3()
@@ -158,7 +161,8 @@ export function createPlayer(ctx: Ctx): Body {
   }
   function settleAim(dt: number) {
     aim.still += dt; aimBefore.pitch = aim.pitch; aimBefore.yaw = aim.yaw
-    const rate = aim.still < aim.hold ? 1.5 : aim.rate
+    // It lets go softly: from almost still to its full rate within SOFT seconds, most of them before the end of the hold.
+    const rate = lerp(1.5, aim.rate, smooth((aim.still - aim.hold) / SOFT + 0.6))
     aim.pitch = ease(aim.pitch, 0, rate, dt); aim.yaw = ease(aim.yaw, 0, rate, dt)
     aim.pitch = Math.min(aim.pitch, T.pitchMax - body.pitch)
   }

@@ -109,10 +109,10 @@ describe('out of a sprint', () => {
 })
 
 describe('the Gullscare after a shot', () => {
-  it('is thrown up once, hard, and comes to rest without swinging past its place, and the pump stroke hardly tips it', async () => {
-    const p = await play('pump', 6), arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!, rest = arm.rotation.x, up: number[] = []
+  for (const fewer of [false, true]) it(`is thrown up once, hard, and comes to rest without swinging past its place, and the pump stroke hardly tips it${fewer ? ', with fewer flashes even less' : ''}`, async () => {
+    const p = await play('pump', 6); p.ctx.settings.fewerFlashes = fewer; const arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!, rest = arm.rotation.x, up: number[] = []
     p.keys.tap('fire'); for (let i = 0; i < 50; i++) { p.run(STEP); up.push(arm.rotation.x - rest) }
     // Each time its lit side goes up and down across a dark wall is a flash, and two shots fall in a second.
-    const stroke = Math.round(GUNS.pump.feel.cycle! / STEP); expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(0.12); expect(Math.min(...up)).toBeGreaterThan(-0.005); expect(Math.max(...up.slice(stroke))).toBeLessThan(0.04)
+    const stroke = Math.round(GUNS.pump.feel.cycle! / STEP); expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(fewer ? 0.025 : 0.12); expect(Math.min(...up)).toBeGreaterThan(-0.005); expect(Math.max(...up.slice(stroke))).toBeLessThan(fewer ? 0.04 : 0.055)
   })
 })

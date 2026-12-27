@@ -20,7 +20,7 @@ describe('what answers an event', () => {
   async function room() {
     const bus = createBus(), scene = new THREE.Scene(), at = { zone: 'packing' }
     const player = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.set(0, 1.65, 0), look: (o: THREE.Vector3) => o.set(0, 0, -1) }
-    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { stats: { smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
+    const ctx = { bus, scene, camera: new THREE.PerspectiveCamera(), renderer: { capabilities: {}, getContext: () => ({ getInternalformatParameter: () => [4] }) }, quality: 'high', settings: { gore: true, quality: 'high' }, now: 0, player, weapons: { aiming: 0, stats: { sidearm: { rpm: 400 }, carbine: { rpm: 390 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } } }, rules: { special: null, phase: 'slack' }, zombies: { alive: 0, list: [] }, world: { ...floor, light() {}, zoneAt: () => at.zone } }
     const fx = createFx(ctx as unknown as Ctx); await fx.init(); fx.reset()
     const m = new THREE.Matrix4()
     return {
@@ -47,14 +47,26 @@ describe('what answers an event', () => {
     r.run(2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeGreaterThan(2) // the fire on the floor
     r.run(3); expect(Math.max(...r.lamps.map(l => l.intensity))).toBeLessThan(0.01); expect(r.lamps.length).toBe(lamps)
   })
-  it('lights the room with the first shot after a rest, whatever the gun, and hardly with those that follow', async () => {
-    const r = await room(), light = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
-    for (const fast of ['smg', 'lmg'] as const) { expect(light(fast, 1), fast).toBeCloseTo(SHOT.first); for (let i = 0; i < 12; i++) expect(light(fast, 0.15), fast).toBeCloseTo(SHOT.quick) }
+  it('lights the room with the first shot after a rest, whatever the gun, and keeps one light on beside it for as long as a burst lasts', async () => {
+    const r = await room(), bright = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }, light = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); return bright() }
+    for (const [fast, every] of [['smg', 4], ['lmg', 6], ['sidearm', 9], ['carbine', 9]] as const) {
+      expect(light(fast, 1), fast).toBeCloseTo(SHOT.first); for (let i = 0; i < every; i++) { r.run(STEP); expect(bright(), fast).toBeGreaterThan(SHOT.burst * SHOT.keep * 0.95) }
+      // From shot to shot it may sink by a fifth and no more. It is back in full with every shot, and nothing caps that: it is a flash on nearly white
+      // things only, which tools/flashes.mjs counts.
+      for (let n = 0; n < 12; n++) for (let i = 0; i < every; i++) { if (i) r.run(STEP); else { r.run(STEP); r.bus.emit('weapon:fire', { weapon: fast, ...shot }) } const now = bright(); expect(now, fast).toBeLessThanOrEqual(SHOT.burst + 1e-6); expect(now, fast).toBeGreaterThan(SHOT.burst * SHOT.keep * 0.95) }
+      r.run(0.5); expect(bright(), fast).toBe(0)
+    }
+    // However one pulls the trigger, it does not go on from dark more than twice a second. The flutter inside a burst is smaller than what counts here.
+    for (const fast of ['smg', 'sidearm', 'carbine', 'lmg'] as const) for (const gap of [5, 11, 13, 15, 18, 21, 26]) {
+      r.fx.reset(); let was = 0, up = 0; const rises: number[] = []; for (let i = 0; i < 240; i++) { r.run(STEP); if (i % gap === 0) r.bus.emit('weapon:fire', { weapon: fast, ...shot }); const now = bright(); if (now > was + 0.5 && now > SHOT.quick) { up++; rises.push(i) } was = now }
+      expect(up, `${fast} every ${gap}`).toBeGreaterThan(0); for (let i = 2; i < rises.length; i++) expect(rises[i]! - rises[i - 2]!, `${fast} every ${gap}`).toBeGreaterThanOrEqual(59)
+    }
+    r.fx.reset()
     for (const slow of ['lever', 'pump'] as const) expect(light(slow, 0.8), slow).toBeCloseTo(SHOT.slow)
     // Another gun in the hand is no rest, and a new run is one.
-    expect(light('smg', 0.3)).toBeCloseTo(SHOT.quick); expect(light('pump', 0.3)).toBeCloseTo(SHOT.quick); r.fx.reset(); expect(light('smg', 0)).toBeCloseTo(SHOT.first)
+    expect(light('smg', 0.3)).toBeCloseTo(SHOT.quick); expect(light('pump', 0.15)).toBeCloseTo(SHOT.quick); r.fx.reset(); expect(light('smg', 0)).toBeCloseTo(SHOT.first)
     // Measured in pictures of the built game: with more than this, or more often, it is over the limit of WCAG 2.3.1, see docs/STATUS.md.
-    expect(SHOT.rest).toBeGreaterThanOrEqual(0.5); expect(SHOT.quick).toBeLessThanOrEqual(0.18); expect(SHOT.small).toBeLessThanOrEqual(0.42); r.run(0.2); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
+    expect(SHOT.rest).toBeGreaterThanOrEqual(0.5); expect(SHOT.quick).toBeLessThanOrEqual(0.18); expect(SHOT.keep).toBeGreaterThanOrEqual(0.8); expect(SHOT.burst).toBeLessThanOrEqual(2); r.run(0.5); expect(Math.max(...r.lamps.map(l => l.intensity))).toBe(0)
   })
   it('does not burn a patch into a close wall with rapid fire, and leaves a single shot its own light', async () => {
     const r = await room(), on = (weapon: WeaponId, rest: number) => { r.run(rest); r.bus.emit('weapon:fire', { weapon, ...shot }); r.fx.frame(STEP, 1); const l = r.lamps.find(l => l.intensity > 0)!; return { near: l.intensity * 0.2 ** -l.decay, far: l.intensity * 2 ** -l.decay, blue: l.color.b / l.color.r } }
@@ -73,6 +85,12 @@ describe('what answers an event', () => {
     const sparks = (z: number) => { hit(z); let n = 0; for (let i = 0; i < data.count; i++) if (data.array[i * data.stride + 7]! > 0 && data.array[i * data.stride + 18]) n++; return n }
     expect(sparks(6)).toBe(9); expect(sparks(1.25)).toBe(9); expect(sparks(0.42)).toBeLessThan(5); expect(sparks(0.42)).toBeGreaterThan(2)
     r.settings.fewerFlashes = true; expect(hit(0.42)).toBe(0); expect(hit(6)).toBe(0)
+  })
+  it('has a flash for who wants fewer flashes that is small whatever the gun, however large the flame is in normal play', async () => {
+    const r = await room(), data = (r.grains.getAttribute('i0') as THREE.InterleavedBufferAttribute).data
+    const largest = (weapon: WeaponId) => { let most = 0; for (let n = 0; n < 12; n++) { r.fx.reset(); r.bus.emit('weapon:fire', { weapon, ...shot, muzzle: at(0, 1.65, -3) }); for (let i = 0; i < data.count; i++) { const o = i * data.stride, d = data.array; if (d[o + 7]! > 0 && d[o + 20]! && !d[o + 18] && d[o + 8]! > 1) most = Math.max(most, d[o + 13]!) } } return most }
+    const guns: WeaponId[] = ['smg', 'lmg', 'sidearm', 'pump'], full = guns.map(largest); r.settings.fewerFlashes = true; const calm = guns.map(largest)
+    for (const size of calm) expect(size).toBeLessThan(0.0675); for (const [i, size] of full.entries()) expect(size, guns[i]).toBeGreaterThan(calm[i]! * 1.3)
   })
   it('does not light the room with a shot or an explosion for who wants fewer flashes, and follows the setting in the middle of a run', async () => {
     const r = await room(), light = () => { r.fx.frame(STEP, 1); return Math.max(...r.lamps.map(l => l.intensity)) }
