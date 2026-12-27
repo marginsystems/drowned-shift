@@ -1,5 +1,6 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
+import { cut } from '../core/cheap.ts'
 import type { Assets, Ctx, DoorId, Glow, Glows, ZoneId } from '../contract.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAge } from './age.ts'
@@ -88,7 +89,7 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setIndex(tri)
-  paint.anisotropy = 8
+  paint.anisotropy = cut('aniso') ? 1 : 8
   const m = new THREE.MeshStandardMaterial({ map: paint, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   lightMaterial(m, shared)
   const mesh = new THREE.Mesh(g, m); mesh.name = 'signs'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false

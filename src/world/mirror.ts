@@ -1,5 +1,6 @@
 // The wet floors: what stands above them, drawn once more from below into a small picture, for the puddles to show.
 import * as THREE from 'three'
+import { cut } from '../core/cheap.ts'
 import type { Shared } from './shade.ts'
 
 /** Of the width of the picture, and never more pixels than this. */
@@ -71,7 +72,7 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
   }
   function reflect(renderer: THREE.WebGLRenderer, into: THREE.WebGLRenderTarget | null) {
     on.value = 0; picture.value = none // while it is drawn into, nobody may look at it
-    if (!high() || !looksDown(eye)) return
+    if (cut('mirror') || !high() || !looksDown(eye)) return
     const full = into ? into.width : renderer.domElement.width, tall = into ? into.height : renderer.domElement.height
     const w = Math.max(2, Math.min(MOST, Math.round(full * SHARE))), h = Math.max(2, Math.round(w * tall / full))
     if (target.width !== w || target.height !== h) target.setSize(w, h)

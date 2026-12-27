@@ -12,7 +12,7 @@ import * as THREE from 'three'
 import { SIGNALS, type V3 } from './layout.ts'
 import { GLOW, glowLights } from './glow.ts'
 import { ROOMS } from './rooms.ts'
-import { cheap } from '../core/cheap.ts'
+import { cheap, cut } from '../core/cheap.ts'
 
 const vec = (v: V3) => `vec3(${v.map(n => n.toFixed(5)).join(', ')})`, { tide: T, red: R, green: G, far: F } = SIGNALS, cd = (w: number) => (w / (4 * Math.PI)).toFixed(4)
 /** The lamps that move, for every shader: signals.ts says where they point, the bake how much of each gets to a place. */
@@ -213,7 +213,7 @@ uniform float wTime, wGust;
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
 uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMapC, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wReachC, wGlow, wTime, wAge; uniform vec3 wLamp;
 ${PROBES}${SHINES}uniform sampler2D wGrain; uniform float wScans;
-float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
+float wNoise(vec2 p) { return ${cut('noise') ? '0.5' : 'texture(wGrain, p / 64.0).r'}; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
 	float wLayer = floor(vData.x * 255.0 + 0.5), wKind = wScans > 0.5 ? -1.0 : wLayer; // of tools/world/surfaces.json, and -1 for the things that were scanned whole
@@ -225,7 +225,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	float wBroad = wNoise(wSpot * 0.55 + wLayer * 7.0), wFine = wNoise(wSpot * 2.3 + 3.0);
 	${high() ? /* glsl */`{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
 		vec2 du = dFdx(vSurf), dv = dFdy(vSurf);
-		if (wKind == 5.0 || wKind == 8.0 || wKind == 9.0 || wKind == 15.0 || wKind == 16.0) {
+		if (${cut('patch') ? 'false && ' : ''}(wKind == 5.0 || wKind == 8.0 || wKind == 9.0 || wKind == 15.0 || wKind == 16.0)) {
 			float lot = wNoise(wSpot * 1.3 + 17.0) * 7.0, one = floor(lot);
 			vec2 a = fract(sin(vec2(one * 12.99, one * 78.23) + 1.0) * 437.58), b = fract(sin(vec2((one + 1.0) * 12.99, (one + 1.0) * 78.23) + 1.0) * 437.58);
 			vec4 ca = textureGrad(wColor, vec3(vSurf + a, wLayer), du, dv), cb = textureGrad(wColor, vec3(vSurf + b, wLayer), du, dv);
@@ -320,7 +320,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	wA = wA * wA * wA * wReachA * PI * (1.0 + wFlash * 5.0); wB = wB * wB * wB * wReachB * PI * wLamp;
 	vec3 wN = inverseTransformDirection(normal, viewMatrix);
 	${high() ? /* glsl */`{ // Which way the light comes from, so that the relief shows in it.
-		Baked k = wProbe(vWorldAt + wFace * 0.35);
+		${cut('probe') ? 'Baked k = Baked(vec3(0.1), vec3(0.0), vec3(0.1), vec3(0.0), vec3(0.0));' : 'Baked k = wProbe(vWorldAt + wFace * 0.35);'}
 		wA *= clamp((1.0 + dot(k.aSlope, wN)) / max(0.25, 1.0 + dot(k.aSlope, wFace)), 0.25, 2.2); wB *= clamp((1.0 + dot(k.bSlope, wN)) / max(0.25, 1.0 + dot(k.bSlope, wFace)), 0.25, 2.2); }` : /* glsl */`
 	{ float relief = clamp(1.0 + dot(normal - wFlat, normalize(vec3(0.3, 0.8, 0.4))) * 0.9, 0.4, 1.7); wA *= relief; wB *= relief; }`}
 	float wBakedA = wLum(wA), wBakedB = wLum(wB);
@@ -344,7 +344,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
     t = swap('#include <lights_fragment_maps>', /* glsl */`
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
 	#ifdef RE_IndirectSpecular
-	if (material.roughness < 0.72) {
+	if (${cut('shine') ? 'false && ' : ''}material.roughness < 0.72) {
 		vec3 shine = wShine(vWorldAt, wFace * 0.2, wGlance(geometryViewDir, geometryNormal, material.roughness), material.roughness) * wTexel.a * mix(clamp(wLum(irradiance) * 3.0 + 0.45, 0.0, 1.0), 1.0, max(max(wPool, wSheet) * 0.7, max(wFilm * 0.7, wSteel * 0.6))); // in a dark corner less of the room is to be seen
 		shine *= 1.0 + 3.5 * wGloss; // only the room, not the lights that are live: a shot must not flash more for it
 		// A thin film mirrors the open fires, and they are many times brighter than the wall under it: it looked like brass, with no brick behind it. The threads keep their shine.
@@ -360,7 +360,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, t)
     t = swap('#include <opaque_fragment>', `
 	#ifdef DOUBLE_SIDED
-	if (!gl_FrontFacing) outgoingLight = vec3(0.0); // the back of the outer walls, seen through a hairline
+	if (!gl_FrontFacing) outgoingLight = vec3(0.0);${cut('all') ? ' outgoingLight = vec3(0.2);' : ''} // the back of the outer walls, seen through a hairline
 	#endif
 	#include <opaque_fragment>`, t)
     s.fragmentShader = t

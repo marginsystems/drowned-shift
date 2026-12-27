@@ -2,6 +2,7 @@
 // light or all in the shade. Six of the 16, the corners and two in the middle, tell which. Only where they differ, at the edge of a shadow,
 // are the other ten read, and there the result is the same as before.
 import * as THREE from 'three'
+import { cut } from './cheap.ts'
 
 const FROM = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', TO = '#elif defined( SHADOWMAP_TYPE_VSM )'
 const SOFT = /* glsl */`
@@ -23,5 +24,5 @@ export function quickShadows(): void {
   const s = THREE.ShaderChunk.shadowmap_pars_fragment, i = s.indexOf(FROM), j = s.indexOf(TO)
   if (s.includes('#define AT(')) return
   if (i < 0 || j < i) throw new Error('three.js changed its soft shadows')
-  THREE.ShaderChunk.shadowmap_pars_fragment = s.slice(0, i + FROM.length) + '\n' + SOFT + s.slice(j)
+  THREE.ShaderChunk.shadowmap_pars_fragment = s.slice(0, i + FROM.length) + '\n' + (cut('shadow') ? '' : SOFT) + s.slice(j)
 }
