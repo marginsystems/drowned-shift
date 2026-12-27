@@ -1,6 +1,7 @@
 // Everything in the world that a player uses. rules decides, this part shows it: it reads ctx.rules, listens to the bus
 // and never takes scrip or gives a weapon. What is on screen always follows from rules, the events only add the movement.
-import { STEP, type Ctx, type DoorId, type Spot, type Stations } from '../contract.ts'
+import * as THREE from 'three'
+import { STEP, type Ctx, type DoorId, type Spot, type Stations, type ZoneId } from '../contract.ts'
 import { createBits, type Bits } from './bits.ts'
 import { createBoards, type Boards } from './boards.ts'
 import { createCrane, type Crane } from './crane.ts'
@@ -10,9 +11,29 @@ import { createLockers, type Lockers } from './lockers.ts'
 import { createLook, type Look } from './materials.ts'
 import { createPickups, type Pickups } from './pickups.ts'
 import { loan, type Station } from './place.ts'
+import { createSight, type Place, type Sight } from './sight.ts'
 import { createWall } from './wall.ts'
 
-export interface AllStations extends Stations { boards: Boards; doors: Doors; crane: Crane | null; lockers: Lockers; pickups: Pickups; hands: Hands; look: Look; bits: Bits }
+export interface AllStations extends Stations { boards: Boards; doors: Doors; crane: Crane | null; lockers: Lockers; pickups: Pickups; hands: Hands; look: Look; bits: Bits; sight: Sight }
+
+/** What the player has in their hands, and what they threw away. It goes where they go. */
+const OWN = /^(can|eat|stations):/
+/** Makes the batches, one for each place, and says from which rooms each can be seen. */
+function gather(ctx: Ctx, look: Look): Place[] {
+  const { world } = ctx, rooms = new Map<string, readonly ZoneId[]>(), { root } = look
+  for (const s of [...world.windows, ...world.wallWeapons, ...world.perks, ...world.crates]) rooms.set(s.id, [s.zone])
+  for (const d of world.doors) rooms.set(d.id, d.joins)
+  const name = (o: THREE.Object3D) => OWN.test(o.name) ? 'own' : o.name || 'more', zones = (n: string) => rooms.get(n.slice(n.indexOf(':') + 1)) ?? null
+  const tops = [...root.children]; look.solid.seal(root, name); look.decal.seal(root, name)
+  const places = new Map<string, Place>()
+  for (const o of tops) {
+    const n = name(o); let p = places.get(n); if (!p) places.set(n, (p = { name: n, zones: zones(n), groups: [look.solid, look.decal].flatMap(b => b.groups.filter(g => g.name === n)), loose: [], ball: null, always: !zones(n) && n !== 'crane', shows: true }))
+    o.traverse(q => { if ((q as THREE.Mesh).isMesh) p.loose.push(q) })
+    // The planks of a window bend and break, so they are a mesh of their own. They fall no further than this.
+    if (o.name.startsWith('boards:')) p.ball = (p.loose[0] as THREE.Mesh).geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld)
+  }
+  return [...places.values()]
+}
 
 export function createStations(ctx: Ctx): AllStations {
   const look = createLook(ctx)
@@ -29,9 +50,12 @@ export function createStations(ctx: Ctx): AllStations {
     all = [it.boards, it.doors, createWall(ctx, look), it.lockers, it.pickups, it.hands]
     if (it.crane) all.push(it.crane)
     look.root.add(it.bits.mesh); ctx.scene.add(look.root)
-    // From here on nothing new comes: all that is rigid becomes one mesh.
-    look.root.updateMatrixWorld(true); look.solid.seal(look.root); look.decal.seal(look.root)
+    // From here on nothing new comes: all that is rigid becomes one mesh for each place.
+    look.root.updateMatrixWorld(true); it.sight = createSight(ctx, gather(ctx, look))
     ctx.world.light(look.root)
+    // Asked at the last moment, when the camera is where it will take the picture from. Before the world does the same, which draws its puddles then.
+    const { scene } = ctx, was = scene.onBeforeRender as (...a: unknown[]) => void
+    scene.onBeforeRender = ((...a: unknown[]) => { if (a[2] === ctx.camera) it.sight.look(ctx.camera); was.apply(scene, a) }) as typeof scene.onBeforeRender
     for (const s of all) s.reset()
   }
   const follow = () => { look.root.updateMatrixWorld(); look.solid.sync(look.root); look.decal.sync(look.root) }

@@ -21,7 +21,7 @@ const can = (id: string) => { const cost = asks(id); return cost >= 0 && rules.s
 /** How much light the pieces with this name get that hang under that one, in the batch itself. */
 function light(name: string, under: string) {
   const root = scene.getObjectByName(under)!, out: number[] = []; expect(root, under).toBeTruthy()
-  for (const p of stations.look.solid.placed) { let o: THREE.Object3D | null = p.o; if (o.name !== name) continue; while (o && o !== root) o = o.parent; if (o) { stations.look.solid.mesh!.getColorAt(p.id, color); out.push(color.g) } }
+  for (const p of stations.look.solid.placed) { let o: THREE.Object3D | null = p.o; if (o.name !== name) continue; while (o && o !== root) o = o.parent; if (o) { p.mesh!.getColorAt(p.id, color); out.push(color.g) } }
   expect(out.length, `${name} under ${under}`).toBeGreaterThan(0); return out
 }
 const number = () => stations.look.solid.placed.filter(p => p.o.name === 'crane-digit' && p.o.visible).sort((a, b) => a.o.position.x - b.o.position.x).map(p => p.form).join('')
