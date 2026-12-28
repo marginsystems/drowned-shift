@@ -353,8 +353,11 @@ export interface Zombies extends Part {
     weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'
     /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
     also?: readonly THREE.Vector3[]
-    /** A long blade: a hit that kills takes something off as well. What hit.part says: the head for 'head', the lower half of the limb for 'arm' and 'leg' (that is all that
-     *  comes off a body), and now and then a forearm for 'torso'. Which of the two sides, hit.point says. */
+    /** All pellets that hit this body, including the primary hit. Each damage is already in amount.
+     *  Used for local injuries only. These entries are borrowed for the duration of damage(). */
+    pellets?: readonly { hit: ZombieHit; damage: number }[]
+    /** A fatal blade strike can remove the head, the struck section of an arm or the lower leg.
+     *  A torso strike sometimes takes a forearm on the side of the hit. */
     severs?: boolean
   }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
