@@ -2,7 +2,8 @@
 // has been cleaned and oiled. What the hands have learned about it stays true: the path of the aim, the rate, the spread and the reload.
 import * as THREE from 'three'
 import type { WeaponId } from '../contract.ts'
-import { GUNS, type Gun } from './table.ts'
+import { ARMS } from './blades.ts'
+import type { Gun } from './table.ts'
 
 /** Rings there are, and how much more of a blow a gun of this level gives to the hand: a fifth with all of them. */
 export const RINGS = 3, heft = (level = 0) => 1 + Math.min(level, RINGS) * 0.2 / RINGS
@@ -21,7 +22,7 @@ export const PLACES: Record<string, Place> = {
 
 /** The gun with `damage` times the force it came with, and a little more of a blow in the hand for each level. Everything else is the same gun. */
 export function overhauled(id: WeaponId, damage: number, level: number): Gun {
-  const { stats, feel } = GUNS[id], more = heft(level), { flight } = feel
+  const { stats, feel } = ARMS[id], more = heft(level), { flight } = feel
   return {
     stats: { ...stats, damage: stats.damage * damage },
     feel: {

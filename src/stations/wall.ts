@@ -2,7 +2,7 @@
 // and around it the tools that nobody has taken. A gun that one carries is not on its board: there is its outline, and the tag
 // has fallen open and says what its rounds cost.
 import * as THREE from 'three'
-import type { Ctx, WeaponId } from '../contract.ts'
+import type { Ctx, WeaponId, WeaponStats } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud, type Lamp } from './build.ts'
 import type { Piece } from './batch.ts'
@@ -94,9 +94,13 @@ export function tag(look: Look, key: string, lines: readonly [string, string], s
       const long = measure(t, { size }), o = { size: size * Math.min(1, (w - 56) / long), weight: 0.17, align: 'center' } as const
       g.strokeStyle = 'rgba(255,232,170,.75)'; letters(g, t, w / 2 + 1.6, y + 1.8, o); g.strokeStyle = '#2c1a07'; letters(g, t, w / 2, y, o)
     }
-    stamp(lines[0], 60, 36); stamp(lines[1], 166, 84)
+    if (lines[1]) { stamp(lines[0], 60, 36); stamp(lines[1], 166, 84) }
+    else stamp(lines[0], 120, 54)
   })
 }
+
+/** What the plate behind the price says: what more of it costs. A blade needs nothing. */
+const refill = (s: WeaponStats | undefined) => s?.fuel ? `FUEL ${s.ammoCost}` : s?.kind === 'melee' ? '' : `ROUNDS ${s?.ammoCost ?? 0}`
 
 /** What a board does for somebody who cannot pay: the gun comes off its hooks by so many metres and turns by so much, and the tag claps. */
 const GIVES = { up: 0.022, turns: 0.03, claps: 0.2 } as const
@@ -148,7 +152,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y, turn: t.turn })), w, h)), { at: [0, 0, 0.0455] })
     // The tag: a plate that says what the rounds cost, and in front of it a leaf with the price of the gun, on two rings and held by a pin.
     const { w: tw, h: th, thick } = LEAF, foot = WALL.tag - th / 2
-    board.box('sign', tw, th, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(tw, th, tag(look, `${spot.weapon}:rounds`, [name, `ROUNDS ${s?.ammoCost ?? 0}`], 2 / 3)), { at: [0, WALL.tag, 0.049] })
+    board.box('sign', tw, th, 0.003, { at: [0, WALL.tag, 0.047], color: 0x000000 }).add('sign', picture(tw, th, tag(look, `${spot.weapon}:rounds`, [name, refill(s)], 2 / 3)), { at: [0, WALL.tag, 0.049] })
     for (const x of [-0.09, 0.09]) board.add('steel', pipe([[x, foot - 0.007, 0.046], [x, foot - 0.006, 0.058], [x, foot + 0.006, 0.0595], [x, foot + 0.007, 0.05]], 0.0016, 5), {})
     board.bolt(0, foot + th + 0.005, 0.045, 0.006)
     for (const x of [-1, 1].map(s => s * (tw / 2 - 0.012))) for (const e of [-1, 1].map(s => s * (th / 2 - 0.012))) board.bolt(x, WALL.tag + e, 0.0488, 0.004)

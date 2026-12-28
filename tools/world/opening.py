@@ -1,7 +1,7 @@
 """Paints the two outside pictures of the opening: the cannery from the sea, and the walk along its windows. pip install bpy pillow numpy fonttools brotli, then
 
 node --experimental-strip-types tools/world/export-layout.mjs layout.json
-python tools/world/opening.py layout.json SCANS public/world [--only sea|windows] [--width 3840] [--samples 128] [--again]
+python tools/world/opening.py layout.json SCANS public/world [--only sea|windows|sky] [--width 3840] [--samples 128] [--again]
 python tools/world/opening.py layout.json SCANS out --look out/sea.jpg@sea:0.5 [--width 960] [--samples 32]
 
 The building is the one of cannery.py. What stands round it is only in these pictures: scans at a size no game could draw, real lamps, wet surfaces and haze, lit by Cycles.
@@ -487,7 +487,7 @@ SHOTS = {
     "sea": dict(across=(-0.95, 0.95), up=(-0.25, 0.42), haze=0.0018, sky=dict(CLOUDS, moon=(21.5, MOON), sun=1.1)),
     "windows": dict(across=(-1.2, 1.2), up=(-0.62, 0.62), haze=0.0024, panes=2.2, near=8.0, sky=dict(CLOUDS, moon=(-15.0, MOON), sun=0.22)),
 }
-SKY = dict(az=(-75.0, 69.0), el=(-3.0, 62.0), dots=18)  # what of the sky the two can see, from the moon to the left and right
+SKY = dict(az=(-180.0, 180.0), el=(-90.0, 90.0), width=4096)
 QUALITY = dict(sea=97, windows=85)  # of the files, 0 to 100. All of them together have 1.2 MB
 MOST, FINE = 4.0, 200.0  # the light in a picture: log2(1 + FINE * light) as a part of what it is for MOST
 CELLS = 240
@@ -592,10 +592,11 @@ def pack(S, name, out, tmp):
 
 
 def paint_sky(scans, out):
-    S = dict(sky=dict(CLOUDS, moon=(0.0, MOON))); im = night(scans, S, False, "8k"); h, w = im.shape[:2]; (a0, a1), (e0, e1) = SKY["az"], SKY["el"]; c = im[round((90 - e1) / 180 * h):round((90 - e0) / 180 * h), round((a0 + 180) / 360 * w):round((a1 + 180) / 360 * w)]
-    from PIL import Image
-    size = round((a1 - a0) * SKY["dots"]), round((e1 - e0) * SKY["dots"]); c = np.stack([np.asarray(Image.fromarray(coded(c[..., i]).astype("f")).resize(size, Image.LANCZOS)) for i in range(3)], -1)
-    SKY["width"] = size[0]; return save(out / "open-sky.webp", c + np.random.default_rng(2).uniform(-0.5, 0.5, c.shape[:2])[..., None] / 255, quality=84)
+    """Use the same full 4K HDRI and grade as the Cycles lights. The shader draws the moon and turns the panorama with it for each shot."""
+    im = night(scans, dict(sky=dict(CLOUDS, moon=(0.0, MOON))), moon=False)
+    if im.shape[:2] != (2048, SKY["width"]): raise ValueError(f"Expected a 4096 × 2048 panorama, got {im.shape}")
+    dither = np.random.default_rng(2).uniform(-0.5, 0.5, im.shape[:2])[..., None] / 255
+    return save(out / "open-sky.webp", coded(im) + dither, quality=88, use_sharp_yuv=True)
 
 
 def main():

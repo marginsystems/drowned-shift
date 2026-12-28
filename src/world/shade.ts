@@ -37,7 +37,7 @@ vec4 wToLamp(int i, vec3 p) {
 `
 
 export const PROBES = /* glsl */`
-uniform highp sampler3D wProbeA, wProbeB;
+uniform highp sampler3D wProbes;
 uniform vec3 wLow[4], wStep[4], wCount[4], wProbeSize, wMoonDir, wMoonColor, wSkyColor;
 uniform float wFirst[4], wFlash; uniform vec3 wPower[4];
 int wZone(vec3 p) { return p.x > 2.2 ? (p.z < 5.2 ? 3 : 2) : p.z < 1.2 ? 0 : p.x < -3.8 ? 1 : 2; }
@@ -47,8 +47,10 @@ struct Baked { vec3 a, aSlope, b, bSlope, live; };
 Baked wProbe(vec3 p) {
 	int z = wZone(p);
 	vec3 g = clamp((p - wLow[z]) / wStep[z], vec3(0.5), wCount[z] - 0.5);
-	vec3 t = vec3(g.x, g.z, g.y + wFirst[z]) / wProbeSize, u = t + vec3(0.0, 0.0, 0.5);
-	vec4 a = texture(wProbeA, t), b = texture(wProbeB, t), a2 = texture(wProbeA, u), b2 = texture(wProbeB, u);
+	// Four equal slabs along Z. Clamping to probe centres above keeps interpolation within each slab.
+	vec3 t = vec3(g.x, g.z, g.y + wFirst[z]) / wProbeSize, u = t + vec3(0.0, 0.0, 0.25);
+	const vec3 lamps = vec3(0.0, 0.0, 0.5);
+	vec4 a = texture(wProbes, t), b = texture(wProbes, t + lamps), a2 = texture(wProbes, u), b2 = texture(wProbes, u + lamps);
 	Baked k = Baked(a.rgb, vec3(a.a, a2.rg), b.rgb * wPower[z], vec3(b.a, b2.rg), vec3(a2.ba, b2.b) * wLive(p));
 	float o = wOutside(p);
 	k.a = mix(k.a, wSkyColor + wMoonColor * 0.25, o); k.b *= 1.0 - o; k.live *= 1.0 - o; k.a *= 1.0 + wFlash * 5.0; k.aSlope = mix(k.aSlope, vec3(0.0, 0.5, 0.0) + wMoonDir * 1.2, o);
@@ -143,12 +145,12 @@ const done = new WeakSet<THREE.Material>()
 export function lightMaterial(m: THREE.Material, shared: Shared) {
   if (done.has(m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
   done.add(m)
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey(), there = () => 'wProbeA' in shared
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey(), there = () => 'wProbes' in shared
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r)
     if (!there()) return
     Object.assign(s.uniforms, shared)
-    if (s.fragmentShader.includes('wProbeA')) return // a copy of a material that was here before
+    if (s.fragmentShader.includes('wProbes')) return // a copy of a material that was here before
     s.vertexShader = 'varying vec3 vWorldAt;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 	{ vec4 w = vec4(transformed, 1.0);
 	#ifdef USE_BATCHING

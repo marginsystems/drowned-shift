@@ -81,15 +81,16 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
 
   // ---- light for whatever moves
   const P = info.probes
-  const volume = (at: number) => {
-    const t = new THREE.Data3DTexture(new Uint16Array(file, base + at, P.width * P.height * P.depth * 4), P.width, P.height, P.depth)
-    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 2; t.needsUpdate = true
-    return t
-  }
+  // The bake stores the lamp volume immediately after the moon volume. Share one sampler
+  // so the station boards, including the textures for batching, fit in 16 texture units.
+  const probeWords = P.width * P.height * P.depth * 4
+  if (P.lamps !== P.moon + probeWords * Uint16Array.BYTES_PER_ELEMENT) throw new Error('Unexpected probe layout in cannery.bin')
+  const probes = new THREE.Data3DTexture(new Uint16Array(file, base + P.moon, 2 * probeWords), P.width, P.height, 2 * P.depth)
+  probes.format = THREE.RGBAFormat; probes.type = THREE.HalfFloatType; probes.minFilter = probes.magFilter = THREE.LinearFilter; probes.unpackAlignment = 2; probes.needsUpdate = true
   const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2])
   const power = ZONES.map(() => new THREE.Vector3(1, 1, 1)), age = createAge(ctx), wAge = { value: 0 }, time = { value: 0 }, flash = { value: 0 }, toMoon = v3(MOON).negate().normalize(), moonColor = v3(MOON_COLOR).multiplyScalar(MOON_LIGHT / Math.PI)
   Object.assign(shared, {
-    wProbeA: { value: volume(P.moon) }, wProbeB: { value: volume(P.lamps) }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, P.depth) },
+    wProbes: { value: probes }, wProbeSize: { value: new THREE.Vector3(P.width, P.height, 2 * P.depth) },
     wLow: { value: P.boxes.map(b => v3(b.low)) }, wStep: { value: P.boxes.map(b => v3(b.step)) }, wCount: { value: P.boxes.map(b => v3(b.count)) }, wFirst: { value: P.boxes.map(b => b.first) },
     wPower: { value: power }, wMoonDir: { value: toMoon }, wMoonColor: { value: moonColor }, wSkyColor: { value: new THREE.Vector3(0.09, 0.13, 0.17).multiplyScalar(SKY_LIGHT) }, wTime: time, wFlash: flash, wAge, wGrain: { value: grain() },
     ...signalUniforms(),

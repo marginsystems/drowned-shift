@@ -156,8 +156,8 @@ def lights(L, sky):
     world = bpy.data.worlds.new("Night"); scene.world = world; world.use_nodes = True
     t = world.node_tree
     bg = t.nodes.get("Background")
-    im = np.asarray(sky, float) / 255
-    # The panorama ends just under the horizon; below that it is dark water.
+    # The sea occludes the lower hemisphere. Keep the original lighting boundary 64 rows below the horizon.
+    im = np.asarray(sky, float)[:1088] / 255
     full = np.concatenate([im, np.repeat(im[-1:] * 0.25, 2048 - im.shape[0], 0)])[::8, ::8] ** 2.2
     img = bpy.data.images.new("sky", full.shape[1], full.shape[0], float_buffer=True)
     img.pixels.foreach_set(np.concatenate([full[::-1], np.ones((*full.shape[:2], 1))], -1).astype("f").ravel())

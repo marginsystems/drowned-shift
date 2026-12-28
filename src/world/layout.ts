@@ -83,9 +83,11 @@ export const HIGH: { axis: 'x' | 'z'; wall: number; at: number; w: number; y0: n
 export const WALL_WEAPONS: (Place & { weapon: WeaponId })[] = [
   { id: 'wall-lever', zone: 'packing', weapon: 'lever', at: [-22, 0, -6.2], yaw: FACE.E },
   { id: 'wall-pump', zone: 'packing', weapon: 'pump', at: [2, 0, -9.4], yaw: FACE.W },
+  { id: 'wall-machete', zone: 'packing', weapon: 'machete', at: [-22, 0, -2.6], yaw: FACE.E },
   { id: 'wall-smg', zone: 'cold', weapon: 'smg', at: [-9.3, 0, 1.4], yaw: FACE.S },
   { id: 'wall-carbine', zone: 'boiler', weapon: 'carbine', at: [22.4, 0, 6.9], yaw: FACE.W },
   { id: 'wall-lmg', zone: 'slipway', weapon: 'lmg', at: [22.4, 0, -4.8], yaw: FACE.W },
+  { id: 'wall-saw', zone: 'slipway', weapon: 'saw', at: [17.35, 0, 5], yaw: FACE.N },
 ]
 /** The room a tin locker and a crane cradle take on the floor: width along the wall, depth, height. at is the middle of it. */
 export const LOCKER = { w: 0.95, d: 0.55, h: 1.95 }, CRADLE = { w: 1.9, d: 1.2, h: 0.5 }

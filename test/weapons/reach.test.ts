@@ -16,7 +16,7 @@ import type { Model } from '../../src/weapons/rig.ts'
 import { box, createStage } from '../player/room.ts'
 import { gltf, skinned } from './files.ts'
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), IDS = Object.keys(HELDS) as WeaponId[], arms = skinned('weapons/arms.glb')
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), IDS = Object.keys(HELDS).filter(id => id in GUNS) as WeaponId[] /* what cuts has nothing to load: blades.test.ts */, arms = skinned('weapons/arms.glb')
 
 interface Look { reach: Reach; last: { left: { keys: readonly Key[] | null; t: number } }; known: Map<string, { model: Model; told: Record<string, Fitted> }> }
 async function play(gun: WeaponId, mag: number, level = 0) {

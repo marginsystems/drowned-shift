@@ -104,6 +104,8 @@ export const LEFT = [3, 4, 2, 5, 3, 4]
 export const SCRIP = {
   start: 500,
   hit: 10, kill: 50, head: 40, melee: 70, board: 10,
+  /** For a kill with a blade that was bought. The knife is short and slow, so nothing pays more than that. */
+  blade: 30,
   /** Boards pay at most this much for one tide and the slack water before it. */
   boardsPerTide: 60,
   /** One body pays for so many hits, so that a weak gun is not worth more than a good one. */

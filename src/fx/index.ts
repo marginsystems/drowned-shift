@@ -14,7 +14,7 @@ import { createFrame, createLook, DROPS, HITS } from './frame.ts'
 import { createLoan } from './loan.ts'
 import { createMarks } from './marks.ts'
 import { createMoments } from './moments.ts'
-import { createPace, keen, POINTS, ratio, whole } from './pace.ts'
+import { createPace, keen, ratio, whole } from './pace.ts'
 import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 import { createSoil } from './soil.ts'
@@ -199,7 +199,8 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     if (weapon === 'flare') return // goes up a moment later, and that covers it
     const big = HOLE[weapon] ?? 1, k = weapon === 'pump' ? 0.4 : 1 // all pellets of a shot together make one cloud
     a.copy(at).addScaledVector(n, 0.02)
-    if (weapon === 'knife') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
+    if (weapon === 'saw') { grind(at, n, surface); return }
+    if (weapon === 'knife' || weapon === 'machete') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
     const mark = (tile: number, size: number, r = 1, g = 1, bl = 1) => marks.add(at, n, size * big * rnd(0.85, 1.15), rnd(0, TAU), tile, r, g, bl, 0, 0)
     switch (surface) {
       case 'metal': burst(9 * apart(CLOSE.sparks), G.spark, a, n, 5.5 * big, 2.2, 0.6); if (!ctx.settings.fewerFlashes) burst(1, scaled(G.glow, apart(CLOSE.hit)), a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); burst(4 * k, G.flake, a, n, 2.2, 0.9, 0.5); mark(MARK.dent, 0.075); break
@@ -211,6 +212,15 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       case 'brick': chips(n, k, big); crumble(n, k, 1, 0.94, 0.86, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4, 2); mark(MARK.brick, 0.15, 1.05, 0.98, 0.9); break
       default: chips(n, k, big); crumble(n, k, 0.95, 0.98, 1, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.13)
     }
+  }
+  /** The chain on a wall: what it tears out comes back along its lower side, at the one who holds it, and it leaves a groove. */
+  function grind(at: THREE.Vector3, n: THREE.Vector3, surface: Surface) {
+    const calm = ctx.settings.fewerFlashes, hard = surface === 'metal' || surface === 'brick' || surface === 'concrete'
+    c.copy(n).multiplyScalar(0.7); c.y -= 0.55
+    if (surface === 'water') { burst(7, G.drop, a, up, 3, 0.8, 1); return } if (surface === 'flesh') return
+    if (hard) burst((surface === 'metal' ? 13 : 5) * (calm ? 0.3 : 1), scaled(G.spark, calm ? 0.6 : 1), a, c, 5.2, 1.3, 0.5)
+    if (surface === 'wood') { burst(7, G.splinter, a, c, 3.2, 1, 0.6); burst(2, G.dust, a, c, 1.2, 0.4) } else if (surface !== 'metal') burst(3, scaled(G.dust, 0.6), a, c, 1.3, 0.4)
+    marks.add(at, n, 0.055, rnd(-0.35, 0.35), surface === 'metal' ? MARK.dent : MARK.torn, 1, 1, 1, 0, 0)
   }
   /** An empty case, out of the port and to the right. */
   function eject(weapon: WeaponId, at: THREE.Vector3) {
@@ -426,7 +436,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
       // From outside the body is in the middle anyway, and the shot has a focus of its own.
       focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
-      look.eye = !fx.shot; look.gore = ctx.settings.gore; frame.spatter.frame(dt, ctx.camera.aspect); soil.frame(playing ? dt : 0, sea * 0.8)
+      look.eye = !fx.shot; look.gore = ctx.settings.gore; frame.spatter.frame(dt, ctx.camera.aspect); soil.frame(playing ? dt : 0, sea * 0.8, look.gore)
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
       look.jolt = Math.max(0, look.jolt - dt * 4)
@@ -456,7 +466,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     },
     get wish() { return ctx.settings.quality === 'auto' ? pace.wish : null },
     resize() {
-      frame.resize(ctx.quality, (points ?? 0) > POINTS.usual ? 4 : 2)
+      frame.resize(ctx.quality)
       air.uniforms.tall.value = frame.target.height
     },
   }

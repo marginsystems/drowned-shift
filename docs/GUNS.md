@@ -36,7 +36,22 @@ The middle of the front of the trigger, y and z, measured in the file: Tallyman 
 - **`sight`** is where the eye looks along: on the line of the sights, at the rear one. It may move with the model, a little above all that stands in the way. Nothing may stand between it and the front sight, not even the bolt.
 - **What moves shows what was behind it.** Close holes and model what comes into sight: chamber, bolt face, magazine well, feed ramp, the bore with its rifling or, on a shotgun, polished smooth.
 - **Cartridges on top of a magazine** are loose pieces whose lowest point lies more than 0.031 above the origin of `mag`. An empty magazine leaves them out ([ammo.ts](../src/weapons/ammo.ts)). Nothing else may lie that high all by itself.
-- **The hands** are named in `hands.glb`, not here. What they take in a reload is in [grips.ts](../src/weapons/grips.ts). Rings for an overhauled gun lie at `PLACES` in [overhaul.ts](../src/weapons/overhaul.ts). Both belong to the code: if a new model needs other numbers, write them into the pull request.
+- **The hands** are those of `arms.glb`, not here. What they take in a reload is in [grips.ts](../src/weapons/grips.ts). Rings for an overhauled gun lie at `PLACES` in [overhaul.ts](../src/weapons/overhaul.ts). Both belong to the code: if a new model needs other numbers, write them into the pull request.
+
+## What cuts
+
+The machete and the saw lie in a slot like a gun and hang on a board like one, and have no rounds. Their numbers are in [blades.ts](../src/weapons/blades.ts), not in `table.ts`, so that whatever goes through all guns (the crane, the balance player) leaves them alone. `kind` is `'melee'`; with `fuel` the magazine is a tank in hundredths, and the board sells more of it.
+
+| File | Weapon | Parts besides `body` | Right hand | Left hand |
+| --- | --- | --- | --- | --- |
+| `machete` | Kelpcutter | none. `muzzle` is the tip | around the handle | free, it goes along for balance |
+| `saw` | Keelhauler | `lever`: the throttle. `chain`: a still one for the board and the pictures; `tie` and `cut` are one link and one tooth, and [chain.ts](../src/weapons/chain.ts) lays 120 of them around the bar | the rear handle | the front handle |
+
+- **The blow is a curve of the hand in the space of the eye** ([strokes.ts](../src/weapons/strokes.ts)), and the hits come from the same curve ([machete.ts](../src/weapons/machete.ts)): each body is cut when the edge passes it, in its order. Who changes how it looks changes whom it reaches. The flat of the blade looks 30 to 50 degrees to the eye, at rest and wherever it crosses the picture: seen on its edge it is a thin black line in a dark room. [smear.ts](../src/weapons/smear.ts) draws the last twentieth of a second of the way behind it, by the same curve.
+- **The saw bites ten times a second** ([saw.ts](../src/weapons/saw.ts)). The numbers of its chain stand twice, in `SAW.chain` and in `keelhauler.py`, and a test compares them. Whoever is on the bar stays there for 0.28 s at least, however weak they are (`SAW.through`): before that no bite kills.
+- **Blood on the blade** builds up with each cut and dries ([gore.ts](../src/weapons/gore.ts)). It is a layer in the shader of the weapon, no pictures.
+- **The engine** follows `ctx.weapons.motor` in [src/sound/blades.ts](../src/sound/blades.ts): how fast it turns and how hard it has it.
+- With "Fewer flashes" neither of them shakes, a blow is a small push, the machete is held lower and has a blow of its own, over with one and back with the next (`simple` in strokes.ts), without a trail and with the left hand down: what it cuts stays the same. Measure it at `rail`, `near` and `table` first. Measure with `--only machete,machete-meat,saw,saw-meat`.
 
 ## Budget
 

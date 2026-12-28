@@ -87,7 +87,7 @@ export function createRules(ctx: Ctx): Rules {
         // The last one of a special tide leaves something for certain, inside the window when it fell outside.
         if (e.by !== 'pickup') finds.died(e.id, e.point, rules.special && last ? 'fullcrate' : undefined)
         if (e.part === 'head' && e.by === 'gun') rules.headshots++
-        if (e.by === 'melee') rules.earn(SCRIP.kill + SCRIP.melee, 'melee', e.point)
+        if (e.by === 'melee') rules.earn(SCRIP.kill + (ctx.weapons.stats[e.weapon]?.kind === 'melee' ? SCRIP.blade : SCRIP.melee), 'melee', e.point)
         else if (e.by === 'gun' && e.part === 'head') rules.earn(SCRIP.kill + SCRIP.head, 'headshot', e.point)
         else if (e.by !== 'pickup') rules.earn(SCRIP.kill, 'kill', e.point)
       })
@@ -231,7 +231,9 @@ export function createRules(ctx: Ctx): Rules {
 
   // ---------------------------------------------------------------- using things
   const priceOf = (id: WeaponId) => ctx.weapons.stats[id]?.cost || PRICE.weapon[id] || PRICE.otherWeapon
-  const ammoOf = (id: WeaponId) => ctx.weapons.stats[id]?.ammoCost || Math.round((priceOf(id) * PRICE.ammo) / 10) * 10
+  /** A blade has no rounds that could be sold. */
+  const bare = (id: WeaponId) => { const s = ctx.weapons.stats[id]; return s?.kind === 'melee' && !s.fuel }
+  const ammoOf = (id: WeaponId) => bare(id) ? 0 : ctx.weapons.stats[id]?.ammoCost || Math.round((priceOf(id) * PRICE.ammo) / 10) * 10
   const nameOf = (id: WeaponId) => ctx.weapons.stats[id]?.name ?? id
   const slotOf = (id: WeaponId) => { for (const slot of ctx.weapons.slots) if (slot?.id === id) return slot; return null }
   /** Nothing left to fill up. */
@@ -240,7 +242,7 @@ export function createRules(ctx: Ctx): Rules {
     return !!s && !!slot && slot.mag >= s.mag && slot.reserve >= s.reserve
   }
   /** What the next level of a gun that is owned costs, 0 when there is none or the weapons part cannot do it. */
-  const workOn = (id: WeaponId) => ctx.weapons.overhaul ? OVERHAUL.price[slotOf(id)?.level ?? 0] ?? 0 : 0
+  const workOn = (id: WeaponId) => ctx.weapons.overhaul && ctx.weapons.stats[id]?.kind !== 'melee' ? OVERHAUL.price[slotOf(id)?.level ?? 0] ?? 0 : 0
   function usable(t: Thing) {
     if (t.kind === 'board') return (boards.get(t.spot.id) ?? MAX_BOARDS) < MAX_BOARDS
     if (t.kind === 'door') return !openDoors.has(t.spot.id)
@@ -267,7 +269,7 @@ export function createRules(ctx: Ctx): Rules {
   }
   function labelOf(kind: Prompt['kind'], spot: Spot) {
     if (kind === 'weapon') { const { weapon } = spot as WeaponSpot; return ctx.weapons.has(weapon) ? `Overhaul the ${nameOf(weapon)} to hit harder` : `Sign out the ${nameOf(weapon)}` }
-    if (kind === 'ammo') return `Take rounds for the ${nameOf((spot as WeaponSpot).weapon)}`
+    if (kind === 'ammo') { const { weapon } = spot as WeaponSpot, name = nameOf(weapon); return bare(weapon) ? `The ${name} gets no sharper` : ctx.weapons.stats[weapon]?.fuel ? `Fill the tank of the ${name}` : `Take rounds for the ${name}` }
     if (kind === 'perk') return `Open a tin of ${TIN.name[(spot as PerkSpot).perk]}`
     if (kind === 'take') return `Take the ${nameOf(crane.weapon!)}`
     if (kind === 'crate') return crane.stage === 'idle' ? 'Work the salvage crane' : 'The crane is at work'

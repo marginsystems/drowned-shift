@@ -21,7 +21,7 @@ const GUN_FOV = 52
 /** Share of the depth range that belongs to the gun. */
 const SLICE = 0.06
 /** GLSL for the z of what is drawn in it. */
-const inFront = (reversed: boolean) => reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
+export const inFront = (reversed: boolean) => reversed ? `gl_Position.z * ${SLICE} + gl_Position.w * ${1 - SLICE}` : `gl_Position.z * ${SLICE} - gl_Position.w * ${1 - SLICE}`
 
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number }
 export const pose = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Pose => ({ x, y, z, rx, ry, rz })
@@ -295,7 +295,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
-      now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
+      now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; mover.model = model; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {

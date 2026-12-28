@@ -46,7 +46,7 @@ describe('places', () => {
   it('has everything the design asks for, with ids that stay', () => {
     expect(world.windows.map(w => w.id)).toEqual(['window-packing-1', 'window-packing-2', 'window-packing-3', 'window-cold-1', 'window-cold-2', 'window-boiler-1', 'window-boiler-2', 'window-slipway-1', 'window-slipway-2', 'window-slipway-3', 'slip'])
     expect(world.doors.map(d => d.id)).toEqual(['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate'])
-    expect(world.wallWeapons.map(w => w.id)).toEqual(['wall-lever', 'wall-pump', 'wall-smg', 'wall-carbine', 'wall-lmg'])
+    expect(world.wallWeapons.map(w => w.id)).toEqual(['wall-lever', 'wall-pump', 'wall-machete', 'wall-smg', 'wall-carbine', 'wall-lmg', 'wall-saw'])
     expect(world.perks.map(p => p.id)).toEqual(['tin-secondwind', 'tin-quickhands', 'tin-ironbelly', 'tin-sealegs'])
     expect(world.crates.map(c => c.id)).toEqual(['crane-dock', 'crane-cold', 'crane-boiler'])
     expect(world.zones.map(z => z.id)).toEqual(['packing', 'cold', 'boiler', 'slipway'])
@@ -361,6 +361,13 @@ describe('what is drawn', () => {
     const live = zone === 'packing' ? f(moon, 2) * tide * lum(SIGNALS.tide.color) : zone === 'slipway' ? 0.1 * (f(moon, 2) * lum(SIGNALS.red.color) + f(moon, 3) * lum(SIGNALS.green.color)) : 0
     return of(moon) + of(lamps) + live
   }
+  it('packs the four probe slabs into one 3D texture within the WebGL 2 minimum size limit', () => {
+    const { width, height, depth, moon, lamps, boxes } = info.probes
+    expect(lamps - moon).toBe(width * height * depth * 4 * Uint16Array.BYTES_PER_ELEMENT)
+    expect(Math.max(width, height, depth * 2)).toBeLessThanOrEqual(256)
+    expect(depth % 2).toBe(0)
+    for (const b of boxes) expect(b.first + b.count[1]!).toBeLessThanOrEqual(depth / 2)
+  })
   it('lights every place well enough to see somebody there', () => {
     const { width, height, depth, moon, lamps } = info.probes
     for (const o of [moon, lamps]) { const all = new Uint16Array(data, 4 + head + o, width * height * depth * 4); expect(all.every(v => Number.isFinite(THREE.DataUtils.fromHalfFloat(v)))).toBe(true) }

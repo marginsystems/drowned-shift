@@ -160,9 +160,11 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
 
   // ---------------------------------------------------------------- hands
   const gun = () => ctx.weapons.slots[ctx.weapons.active] ?? null
-  const rounds = (s: { mag: number; reserve: number } | null | undefined) => s ? s.mag + s.reserve : 0
+  /** What cuts has no rounds, and this one keeps its distance: it neither buys a blade nor counts on one, so that the balance stays that of the guns. */
+  const cuts = (id: string | undefined) => ctx.weapons.stats[id ?? '']?.kind === 'melee'
+  const rounds = (s: { id: string; mag: number; reserve: number } | null | undefined) => s && !cuts(s.id) ? s.mag + s.reserve : 0
   /** How much a gun does in a second, in the hands of somebody who has to aim. */
-  const worth = (s: WeaponStats | undefined) => s ? (s.damage * s.pellets * Math.min(s.rpm, s.auto ? 1e9 : 200) * Math.min(2, 1 + (s.pierce - 1) * 0.3)) / 60 : 0
+  const worth = (s: WeaponStats | undefined) => s && s.kind !== 'melee' ? (s.damage * s.pellets * Math.min(s.rpm, s.auto ? 1e9 : 200) * Math.min(2, 1 + (s.pierce - 1) * 0.3)) / 60 : 0
   const power = (id: string | undefined) => worth(ctx.weapons.stats[id ?? ''])
   function turn(yaw: number, pitch: number) {
     const max = TURN * STEP, dy = wrap(yaw - player.yaw), dp = pitch - player.pitch
@@ -203,7 +205,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     const d = flat(z.position, player.position)
     if (ctx.now < nextBlow - 0.35) return back()
     if (d > 1.3) go(z.position.x - player.position.x, z.position.z - player.position.z)
-    if (d < 1.8 && ctx.now > nextBlow) { bot.tap.add('melee'); nextBlow = ctx.now + 0.9 }
+    if (d < 1.8 && ctx.now > nextBlow) { bot.tap.add(cuts(gun()?.id) ? 'fire' : 'melee'); nextBlow = ctx.now + 0.9 }
   }
 
   // ---------------------------------------------------------------- feet

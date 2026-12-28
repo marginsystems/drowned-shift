@@ -51,17 +51,23 @@ describe('first-run help', () => {
   })
   it('can teach every line, one at a time, and then is silent', () => {
     const g = game(), order: Record<LessonId, () => void> = {
-      walk: () => g.run(2, g.walk), shoot: () => { g.zombies.alive = 0; g.die() }, reload: () => { g.weapons.slots[0]!.mag = 9; g.bus.emit('weapon:reload', { weapon: 'sidearm', seconds: 1, stage: 'start' }) },
+      cut: () => g.run(9), saw: () => g.run(9), walk: () => g.run(2, g.walk), shoot: () => { g.zombies.alive = 0; g.die() }, reload: () => { g.weapons.slots[0]!.mag = 9; g.bus.emit('weapon:reload', { weapon: 'sidearm', seconds: 1, stage: 'start' }) },
       aim: () => { g.weapons.aiming = 1; g.run(DT); g.weapons.aiming = 0 },
       run: () => g.run(1, () => { g.player.position.x += 6.4 * DT }), melee: () => { g.zombies.list = []; g.bus.emit('melee', { hit: true }) }, spend: () => g.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 500, at: at() }), goal: () => {}, board: () => { g.bus.emit('scrip', { amount: 10, total: 910, reason: 'board' }); lastOne(g) }, last: () => g.run(7.5), swap: () => g.bus.emit('weapon:swap', { from: 'pump', to: 'sidearm' }),
     }
     g.zombies.alive = 2; g.zombies.list = [{ id: 1, position: at(1, 0, 1), state: 'chase' }]; g.weapons.slots = [{ id: 'sidearm', mag: 1, reserve: 9 }, { id: 'pump', mag: 6, reserve: 9 }]
     Object.assign(g.rules, { tide: 1, phase: 'slack', scrip: 900 }); g.rules.boards.set('w1', 3)
     g.bus.emit('player:hurt', { damage: 34, health: 66, from: at(1, 0, 1) })
-    for (let i = 0; i < 30 && g.learned.size < g.teacher.ids.length; i++) { g.run(2); const id = g.teacher.current; if (id) { order[id](); expect(g.learned.has(id)).toBe(true) } }
+    for (let i = 0; i < 40 && g.learned.size < g.teacher.ids.length; i++) { const left = g.teacher.ids.filter(id => !g.learned.has(id)); if (left.every(id => id === 'cut' || id === 'saw')) { g.zombies.alive = 1; g.weapons.slots[0] = { id: left[0] === 'cut' ? 'machete' : 'saw', mag: left[0] === 'cut' ? 0 : 100, reserve: 0 } } g.run(2); const id = g.teacher.current; if (id) { order[id](); expect(g.learned.has(id)).toBe(true) } }
     expect([...g.learned].sort()).toEqual([...g.teacher.ids].sort()); expect(new Set(lines(g.shown)).size).toBe(lines(g.shown).length)
     g.run(1); g.shown.length = 0; g.run(30); expect(lines(g.shown)).toEqual([])
     g.teacher.forget(); expect(g.learned.size).toBe(0); g.run(2); expect(g.heads).toHaveLength(1); expect(g.teacher.current).not.toBeNull()
+  })
+  it('says how a blade is used, and nothing of triggers, sights, rounds or the knife while one is in the hands', () => {
+    for (const [id, line, mag] of [['machete', 'cut', 0], ['saw', 'saw', 4]] as const) {
+      const g = game(['walk', 'spend']); g.weapons.slots = [{ id, mag, reserve: 0 }]; g.zombies.alive = 2; g.zombies.list = [{ id: 1, position: at(1, 0, 1), state: 'chase' }]; g.run(2); expect(g.teacher.current).toBe(line)
+      g.run(9); expect(g.learned.has(line)).toBe(true); g.zombies.list = []; g.die(); g.run(60); expect(lines(g.shown)).toEqual([line])
+    }
   })
   it('waits behind a prompt, and does not come back with what was done meanwhile', () => {
     const g = game(), prompt = { id: 'w', kind: 'weapon' as const, label: 'Sign out the pump', cost: 700, can: true, hold: 0 }

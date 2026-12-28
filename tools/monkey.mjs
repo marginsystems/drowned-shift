@@ -44,7 +44,7 @@ function play({ seed, seconds, late }) {
     if (!weapons.slots[weapons.active]) say('an empty hand', weapons.active)
     for (const w of weapons.slots) if (w) {
       const t = weapons.stats[w.id]
-      if (!whole(w.mag, t.mag + 1) || !whole(w.reserve, t.reserve * 1.5)) say(`rounds of ${w.id}`, `${w.mag} and ${w.reserve}`)
+      if (t.fuel ? !(w.mag >= 0 && w.mag <= t.mag) : !whole(w.mag, t.mag + 1) || !whole(w.reserve, t.reserve * 1.5)) say(`rounds of ${w.id}`, `${w.mag} and ${w.reserve}`)
     }
     // Only those who are still on their way through the water, or lie dead in it, may be further out.
     for (const z of zombies.list) if (!fine(z.position.x + z.position.y + z.position.z) || (!['outside', 'dying', 'gone'].includes(z.state) && !inside(z.position))) say('one of the drowned is out of the map', `${z.state}, ${where(z.position)}`)

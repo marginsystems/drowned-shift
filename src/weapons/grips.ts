@@ -105,6 +105,20 @@ export interface Take {
 }
 /** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
 export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
+  // One hand has it. The other one is before the body, for balance: at rest, up ahead when the right one winds up, and pulled back past the hip as it cuts.
+  machete: {
+    // The fist of the knife turned round, for here the arm is behind the back of the blade, and a little askew, as a handle lies across a palm.
+    right: { gun: { pose: 'knife', at: [0, 0, 0], turn: [16, 0, 180] } },
+    left: {
+      gun: { pose: 'knife', at: [-0.205, -0.265, -0.4], hand: [[0.45, 0.35, -0.82], [0.75, -0.55, 0.2]], eye: true, fit: false },
+      fore: { pose: 'knife', at: [-0.13, -0.16, -0.46], hand: [[0.5, 0.62, -0.6], [0.62, -0.2, -0.6]], eye: true, fit: false },
+      aft: { pose: 'knife', at: [-0.31, -0.33, -0.24], hand: [[0.25, 0.2, -0.95], [0.9, -0.35, 0.15]], eye: true, fit: false },
+    },
+  },
+  saw: {
+    right: { gun: { pose: 'knife', at: [0, 0, 0], turn: [15, -20, 75], trigger: [0, -0.021, -0.052] } },
+    left: { gun: { pose: 'lever', at: [-0.092, 0.01, -0.2], hand: [[0.3, 0, -0.95], [0.95, 0, 0.3]] } }, // its upright on the left side: over the top of it the arm would hide the whole saw
+  },
   sidearm: {
     right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] },
       // Beside the gun, the first finger straight through the guard: the gun turns around it and meets nothing.

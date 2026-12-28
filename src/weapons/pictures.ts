@@ -45,7 +45,7 @@ export interface Pictures {
 export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): Pictures {
   const files = new Map<string, File>(), here: Unpacked[] = [], done: (() => void)[] = [], work = createWork()
   let busy = 0, rush = false, warned = false
-  const sharp = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy?.() ?? 1), goal = (p: Picture) => Math.min(p.file.size, p.full)
+  const sharp = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy?.() ?? 1), goal = (p: Picture) => Math.min(p.file.size, p.full)
 
   function open(name: string, data: ArrayBuffer) {
     const file: File = { size: 0, pictures: [] }, long = new DataView(data).getUint32(12, true), start = 20 + long + 8

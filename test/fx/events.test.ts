@@ -51,7 +51,7 @@ describe('what answers an event', () => {
     r.fx.resize(); r.bus.emit('screen', { screen: 'play', from: 'menu' })
     let seed = 3; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647
     for (let i = 0; i < 4000; i++) { r.fx.frame(0.04 + dice() * 0.05, 1); const now = size(); if (now !== last) { last = now; sizes++; r.fx.resize() } seen.add(`${r.quality()} ${r.fx.target.samples}`) }
-    expect(sizes).toBeGreaterThan(0); expect(seen.size).toBe(1)
+    expect(sizes).toBeGreaterThan(0); expect(seen.size).toBe(1); expect(r.fx.target.samples).toBe(4)
     expect(r.fx.wish).toBe('low'); r.settings.quality = 'high'; expect(r.fx.wish).toBeNull() // by hand it stays what it is
   })
   it('throws a case out where the gun says, and none when it says nothing', async () => {

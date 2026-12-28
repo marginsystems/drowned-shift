@@ -55,9 +55,11 @@ export function createLook(): Look {
 export function createFrame(renderer: THREE.WebGLRenderer, random: () => number) {
   const gl = renderer.getContext() as WebGL2RenderingContext
   /** What the card can do for this very format, which can be less than for the canvas. */
-  const most = Math.max(0, ...Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array | null) ?? []))
+  const supported = (format: number) => Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null) ?? [])
+  const depth = supported(gl.DEPTH_COMPONENT24)
+  const most = Math.max(0, ...supported(gl.RGBA16F).filter(n => n <= 4 && depth.includes(n)))
   const flat = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false } as const
-  const scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: Math.min(4, most), depthBuffer: true })
+  const scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: most, depthBuffer: true })
   const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)), ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
   const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) => new THREE.ShaderMaterial({ uniforms, defines, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false })
 
@@ -213,12 +215,10 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     get samples() { return scene.samples },
     /** How much is done against the softness of a picture that is stretched, 0 to 1. */
     set keen(k: number) { end.uniforms.keen!.value = k },
-    /** The scene has as many points as the canvas. fine: samples a pixel on high. They do not follow the size: with another number the graphics card
-     *  builds all it has anew. */
-    resize(quality: 'high' | 'low', fine: number) {
+    /** Match the canvas and keep the same supported sample count across resizes and quality changes. */
+    resize(quality: 'high' | 'low') {
       renderer.getDrawingBufferSize(size)
-      const w = Math.max(2, size.x), h = Math.max(2, size.y), samples = Math.min(quality === 'high' ? fine : 2, most)
-      if (scene.samples !== samples) { scene.dispose(); scene.samples = samples }
+      const w = Math.max(2, size.x), h = Math.max(2, size.y)
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4
       contact.resize(w, h); contact.quality(quality); haze.resize(w, h); haze.quality(quality)

@@ -128,7 +128,7 @@ describe('in the hand', () => {
   it('tells the muzzle where the frame of the shot draws it, kick and all, so that the flash sits on the barrel', async () => {
     const { ctx, keys, run, w } = await armed(), told = V(0, 0, 0), drawn = V(0, 0, 0), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }
     ctx.bus.on('weapon:fire', e => told.copy(e.muzzle)); const glare = ctx.scene.getObjectByName('glare')!
-    for (const id of Object.keys(w.stats) as (keyof typeof GUNS)[]) for (const aimed of [false, true]) {
+    for (const id of Object.keys(GUNS) as (keyof typeof GUNS)[]) for (const aimed of [false, true]) {
       keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
       keys.press('fire'); run(STEP); show(); ctx.scene.updateMatrixWorld(true)
       expect(told.distanceTo(glare.getWorldPosition(drawn)), `${id}${aimed ? ' aimed' : ''}`).toBeLessThan(0.012)
@@ -289,8 +289,7 @@ describe('in the hand', () => {
     })
   })
   it('moves the parts of a gun and never takes the gun itself for one of them', async () => {
-    const { ctx } = await armed()
-    for (const id of Object.keys(ctx.weapons.stats)) { const m = assemble(blocks(id), HOLDS[id]); expect(m.parts.size, id).toBeGreaterThan(1); for (const [name, p] of m.parts) expect(p.node, `${id} ${name}`).not.toBe(m.root) }
+    for (const id of Object.keys(GUNS)) { const m = assemble(blocks(id), HOLDS[id]); expect(m.parts.size, id).toBeGreaterThan(1); for (const [name, p] of m.parts) expect(p.node, `${id} ${name}`).not.toBe(m.root) }
   })
   for (const id of ['lever', 'pump']) for (const aimed of [false, true]) it(`works the ${id} of the ${id}${aimed ? ', aimed' : ''} after a shot and keeps the gun out of the view`, async () => {
     const { ctx, keys, run, w } = await armed(), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1); ctx.scene.updateMatrixWorld(true) }
@@ -364,8 +363,8 @@ describe('in the hand', () => {
     keys.press('fire'); run(0.2); keys.clear(); keys.tap('reload'); run(0.3); w.refill('smg'); expect(w.reloading).toBeGreaterThan(0)
   })
   it('has a stand-in with every part for all eight, and each kills on the first tide with at most four shots to the chest', async () => {
-    const { w } = await armed(); expect(Object.keys(w.stats)).toHaveLength(8)
-    for (const id in w.stats) { const s = w.stats[id], m = w.model(id); expect(m.getObjectByName('muzzle'), id).toBeDefined(); expect(m.getObjectByName('right')).toBeUndefined(); expect(new THREE.Box3().setFromObject(m).getSize(V(0, 0, 0)).length()).toBeGreaterThan(0.2); expect(Math.ceil(90 / (s.damage * s.pellets))).toBeLessThanOrEqual(4) }
+    const { w } = await armed(); expect(Object.keys(GUNS)).toHaveLength(8)
+    for (const id in GUNS) { const s = w.stats[id], m = w.model(id); expect(m.getObjectByName('muzzle'), id).toBeDefined(); expect(m.getObjectByName('right')).toBeUndefined(); expect(new THREE.Box3().setFromObject(m).getSize(V(0, 0, 0)).length()).toBeGreaterThan(0.2); expect(Math.ceil(90 / (s.damage * s.pellets))).toBeLessThanOrEqual(4) }
   })
   it('a shot in the middle of loading a round sends the left hand back from there, not in one frame', async () => {
     for (const id of ['pump', 'lever'] as const) {

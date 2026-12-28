@@ -7,10 +7,10 @@ import { MeshoptDecoder as D, MeshoptEncoder as M } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 await Promise.all([D.ready, M.ready])
 
-const IDS = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg'], MOST = 4000
+const IDS = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg', 'machete', 'saw'], MOST = 4000
 const at = process.argv.indexOf('--budget'), BUDGET = at > 0 ? Number(process.argv[at + 1]) : 3900
-/** The round that a hand brings, see add() in src/weapons/index.ts. In the flare gun it lies in the barrel and stays. */
-const OFF = id => id === 'flare' ? [] : ['shell']
+/** The round that a hand brings, see add() in src/weapons/index.ts. In the flare gun it lies in the barrel and stays. The one link of the saw that all others are copies of lies where the first palm is, see chain.ts. */
+const OFF = id => id === 'flare' ? [] : id === 'saw' ? ['tie', 'cut'] : ['shell']
 
 /** A gun as triangles, three points each: place, normal and UV of every point, in the space of `gun`. */
 function read(id) {

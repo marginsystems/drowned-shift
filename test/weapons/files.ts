@@ -40,6 +40,9 @@ export async function gltf(path: string): Promise<{ scene: THREE.Object3D; anima
   return { scene, animations: [] }
 }
 
+/** The same, but with every old hand and not only the one with the knife: from tools/weapons/hands.glb, which is not shipped. */
+export const every = (path: string) => gltf(path === 'weapons/hands.glb' ? '../tools/weapons/hands.glb' : path)
+
 /** The file with its skins, but without its pictures: there is nothing here that could unpack them. */
 export async function skinned(path: string) {
   const b = readFileSync(`public/${path}`), long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)) as Record<string, unknown>

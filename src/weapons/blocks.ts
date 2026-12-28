@@ -31,6 +31,11 @@ const pinch = (x: number, y: number, z: number) => part('pinch', x, y, z, box('g
 const mark = (name: string, x: number, y: number, z: number) => part(name, x, y, z)
 
 const BUILD: Record<string, () => Piece[]> = {
+  machete: () => [part('body', 0, 0, 0, box('wood', 0.022, 0.032, 0.15, 0, 0, 0.01), box('steel', 0.003, 0.05, 0.5, 0, -0.006, -0.32)), mark('sight', 0, 0.03, 0), mark('muzzle', 0, 0, -0.57), mark('eject', 0, -0.03, -0.38)],
+  saw: () => [
+    part('body', 0, 0, 0, box('dark', 0.026, 0.026, 0.12, 0, 0, -0.01), box('dark', 0.026, 0.07, 0.02, 0, -0.04, 0.05), box('red', 0.1, 0.12, 0.24, 0, -0.02, -0.2), box('steel', 0.004, 0.06, 0.44, 0.012, -0.018, -0.5), tube('dark', 0.01, -0.195, -0.215, 0.1)),
+    part('lever', 0, -0.012, -0.043, box('dark', 0.006, 0.018, 0.01)), mark('sight', 0, 0.12, -0.1), mark('muzzle', 0.012, -0.018, -0.726), mark('eject', -0.056, 0.035, -0.328),
+  ],
   sidearm: () => [
     box('steel', 0.026, 0.024, 0.165, 0, 0.004, -0.055), grip(), ...guard(),
     part('bolt', 0, 0.031, -0.055, box('steel', 0.026, 0.028, 0.185), tube('dark', 0.0065, -0.08, -0.108), box('brass', 0.004, 0.009, 0.007, 0, 0.018, -0.085), box('dark', 0.0055, 0.008, 0.007, -0.0065, 0.018, 0.085), box('dark', 0.0055, 0.008, 0.007, 0.0065, 0.018, 0.085)),

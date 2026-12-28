@@ -152,9 +152,9 @@ async function screens() {
   // Shaders are built behind the loading screen, those for shadows too. One that is built during play is a stutter, at the first shot of
   // a gun for instance.
   const { late, silent } = await page.evaluate(() => {
-    const s = __shift, { weapons, renderer, bus } = s.ctx, guns = Object.keys(weapons.stats), shot = new Set(), off = bus.on('weapon:fire', e => shot.add(e.weapon)), bot = { move: { x: 0, y: 0 }, held: new Set(['fire']), tap: new Set(['fire']), yaw: 0, pitch: 0, think() {} }
-    s.hold(); for (const gun of guns) { weapons.give(gun); s.run(1.2); bot.tap.add('fire'); s.input.bot = bot; s.run(0.1); s.input.bot = null; s.draw(0.016) }
-    s.hold(false); off?.(); return { late: renderer.info.programs.filter(p => !window.built.has(p.id)).map(p => p.name || p.type), silent: guns.filter(g => !shot.has(g)) }
+    const s = __shift, { weapons, renderer, bus } = s.ctx, guns = Object.keys(weapons.stats), shot = new Set(), off = [bus.on('weapon:fire', e => shot.add(e.weapon)), bus.on('weapon:swing', e => shot.add(e.weapon))], bot = { move: { x: 0, y: 0 }, held: new Set(['fire']), tap: new Set(['fire']), yaw: 0, pitch: 0, think() {} }
+    s.hold(); for (const gun of guns) { weapons.give(gun); s.run(1.2); bot.tap.add('fire'); s.input.bot = bot; s.run(0.1); const m = weapons.motor; if (m?.on && m.rev > 0.05) shot.add(m.weapon); s.input.bot = null; s.draw(0.016) } // what cuts has a stroke, or an engine that comes up, and no shot
+    s.hold(false); for (const f of off) f?.(); return { late: renderer.info.programs.filter(p => !window.built.has(p.id)).map(p => p.name || p.type), silent: guns.filter(g => !shot.has(g)) }
   })
   assert.deepEqual(silent, [], 'guns that did not shoot'); assert.deepEqual(late, [], 'shaders that are built during play'); await ok('builds no shader at the first shot of a gun')
   // Every browser has room for 16 textures in a shader, and some for no more.

@@ -27,6 +27,22 @@ describe('the painted pictures of the opening', () => {
       if (way.tall) { const k = Math.tan(way.tall * Math.PI / 360); expect(far.up[1]!).toBeGreaterThan(k); expect(Math.min(...s.layers.map(l => l.up[0]!))).toBeLessThan(-k) }
     }
   })
+  it('use a full 4K panorama with the bright part of the clouds aligned to the moon', () => {
+    const sky = readFileSync(file('open-sky.webp'))
+    expect(sky.toString('ascii', 8, 16)).toBe('WEBPVP8 ')
+    expect([sky.readUInt16LE(26) & 0x3fff, sky.readUInt16LE(28) & 0x3fff]).toEqual([4096, 2048])
+    expect(INFO.sky).toEqual({ az: [-180, 180], el: [-90, 90], width: 4096 })
+    for (const s of shots) {
+      const moon = v(s.moon)
+      expect(moon.length()).toBeCloseTo(1, 5)
+      expect(THREE.MathUtils.radToDeg(Math.asin(moon.y))).toBeCloseTo(15.5, 3)
+    }
+  })
+  it('keeps the whole 4K gameplay sky in the progressive JPEG', () => {
+    const sky = readFileSync(file('sky.jpg')), frame = sky.indexOf(Buffer.from([0xff, 0xc2]))
+    expect(frame).toBeGreaterThan(0)
+    expect([sky.readUInt16BE(frame + 7), sky.readUInt16BE(frame + 5)]).toEqual([4096, 2048])
+  })
   it('are all there, no older ones are left, and together they are at most 1.2 MB', () => {
     const files = ['open-sky.webp', ...shots.flatMap(s => [`open-${s.id}-net.webp`, `open-${s.id}-stroke.webp`, ...s.layers.map(l => l.file)])]
     for (const f of files) expect(existsSync(file(f)), f).toBe(true)
@@ -78,8 +94,8 @@ describe('on the graphics card', () => {
     w.bus.emit('screen', { screen: 'menu', from: 'over' }); await settle(); expect(w.sent()).toBe(FILES * 2)
     w.ctx.now = -4; w.ctx.fx.shot = { kind: 'opening', seconds: 5, k: 0.2 }; expect(w.plates.show(false)).toBe(true)
   })
-  it('takes them smaller on a small device', async () => {
-    await world('low'); expect(asked.map(o => o.resizeWidth).filter(Boolean).sort()).toEqual(shots.flatMap(s => s.layers.map(l => Math.round(l.width * 0.5))).concat(Math.round(INFO.sky.width * 0.5)).sort())
+  it('keeps the full panorama when a small device takes the building at half size', async () => {
+    await world('low'); expect(asked.map(o => o.resizeWidth).filter(Boolean).sort()).toEqual(shots.flatMap(s => s.layers.map(l => Math.round(l.width * 0.5))).sort())
     asked = []; await world('high'); expect(asked.some(o => o.resizeWidth)).toBe(false)
   })
 })

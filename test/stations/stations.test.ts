@@ -8,7 +8,7 @@ import { freeAt, kindOf, PLATE } from '../../src/stations/doors.ts'
 import { HAMMER, swing } from '../../src/stations/hands.ts'
 import { EAT } from '../../src/stations/lockers.ts'
 import { createStations } from '../../src/stations/index.ts'
-import { Sheet, type Rect } from '../../src/stations/materials.ts'
+import { HIGH, Sheet, type Rect } from '../../src/stations/materials.ts'
 import { crust } from '../../src/stations/rime.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { order, TOOLS } from '../../src/stations/tools.ts'
@@ -428,11 +428,11 @@ describe('the budget', () => {
 describe('the sheet of signs', () => {
   it('has room for every sign of the real map, each in its own place', () => {
     // The sizes are those that the stations really ask for. The real map has as many of each as is said here.
-    const many: Record<string, number> = { box: 5, digit: 10, rime: 2, chalk: 5, tag: 5, tin: 4, locker: 4, card: 10, salvage: 1, crate: 1, spill: 1, token: 1 }, asked = new Map<string, [number, number]>()
+    const many: Record<string, number> = { box: 5, digit: 10, rime: 2, chalk: 7, tag: 14, tin: 4, locker: 4, card: 10, salvage: 1, crate: 1, spill: 1, token: 1 }, asked = new Map<string, [number, number]>()
     const spy = vi.spyOn(Sheet.prototype, 'picture').mockImplementation((key, w, h) => { asked.set(key, [w, h]); return { u0: 0, v0: 0, u1: 1, v1: 1 } })
     const { fake, stations } = build(); fake.run(stations, STEP); spy.mockRestore()
     const kinds = new Map([...asked].map(([key, size]) => [key.split(':')[0], size])); expect([...kinds.keys()].sort(), 'a sign that is new or gone changes the list above').toEqual(Object.keys(many).sort())
-    const sheet = new Sheet(), all: Rect[] = []
+    const sheet = new Sheet(2048, 1, HIGH), all: Rect[] = []
     for (const [kind, [w, h]] of kinds) for (let i = 0; i < many[kind]; i++) all.push(sheet.picture(`${kind} ${i}`, w, h, () => {}))
     for (const [i, a] of all.entries()) { expect(a.u1 - a.u0, `picture ${i}`).toBeGreaterThan(0.005); for (const b of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `picture ${i} on another`).toBe(false) }
   })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import { createRecoil, type Chain } from '../../src/weapons/recoil.ts'
+import { GUNS } from '../../src/weapons/table.ts'
 
 /** One shot from the hip, looked at `hz` times a second: where the gun is after each frame. */
 function shot(k: Chain, hz: number, seconds = 1.5) {
@@ -12,7 +13,7 @@ const shoulder = (k: Chain): Chain => ({ ...k, back: 0, up: 0, roll: 0 })
 const peak = (xs: number[], hz: number) => { let at = 0; xs.forEach((x, i) => { if (Math.abs(x) > Math.abs(xs[at]!)) at = i }); return (at + 1) / hz }
 
 describe('the recoil', () => {
-  for (const [id, { kick }] of Object.entries(HOLDS)) {
+  for (const [id, { kick }] of Object.entries(HOLDS).filter(([id]) => id in GUNS)) {
     it(`of the ${id} goes through the gun first, then through the wrists, and the shoulder comes last`, () => {
       const only = { ...kick, shoulder: { ...kick.shoulder, back: 0, lift: 0, up: 0, roll: 0 } }, gun = shot(only, 480), arm = shot(shoulder(kick), 480)
       const back = peak(gun.map(p => p.z), 480), up = peak(gun.map(p => p.rx), 480), push = peak(arm.map(p => p.z), 480)

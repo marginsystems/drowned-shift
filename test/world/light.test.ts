@@ -14,7 +14,7 @@ function another(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (s, r) => { before(s, r); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin) + '// another' }
   m.customProgramCacheKey = () => key() + '|another'
 }
-const full = (shared: Shared) => Object.assign(shared, { wProbeA: { value: 1 }, wProbeB: { value: 2 } })
+const full = (shared: Shared) => Object.assign(shared, { wProbes: { value: 1 } })
 const asks = () => { const m = new THREE.MeshStandardMaterial(), o = new THREE.Group(); o.add(new THREE.Mesh(new THREE.BufferGeometry(), m)); return { m, o } }
 
 describe('the light for what the other parts draw', () => {
@@ -24,7 +24,7 @@ describe('the light for what the other parts draw', () => {
     lightAll(late.o, coming); another(late.m); full(coming); lightAll(late.o, coming, true)
     const a = shaderOf(early.m), b = shaderOf(late.m)
     expect(b.fragmentShader).toBe(a.fragmentShader); expect(b.vertexShader).toBe(a.vertexShader)
-    expect(b.uniforms.wProbeA).toBe(coming.wProbeA); expect(late.m.customProgramCacheKey()).toBe(early.m.customProgramCacheKey())
+    expect(b.uniforms.wProbes).toBe(coming.wProbes); expect(late.m.customProgramCacheKey()).toBe(early.m.customProgramCacheKey())
     // What the second half of our change uses, the first half has to have made.
     for (const s of [a, b]) { expect(s.fragmentShader.match(/vec3 wIrr = /g)).toHaveLength(1); expect(s.fragmentShader).toContain('irradiance = wIrr;'); expect(s.fragmentShader).toContain('// another') }
   })

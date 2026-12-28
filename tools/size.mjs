@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 /** Which files of dist/ belong to which row of the table. The first that fits counts. */
 export const PARTS = [
   ['World', /^world\//], ['Zombies', /^zombies\//], ['Stations', /^stations\//], ['Sound recordings', /^sound\//],
-  ['Hands', /^weapons\/hands/], ['Eight guns', /^weapons\/(sidearm|smg|carbine|lever|pump|lmg|flare|harpoon)/], ['Knife and the rest of the weapons', /^weapons\//],
+  ['Hands', /^weapons\/(hands|arms)/], ['Eight guns', /^weapons\/(sidearm|smg|carbine|lever|pump|lmg|flare|harpoon)/], ['Knife and the rest of the weapons', /^weapons\//],
   ['Code and interface', /^(assets\/|ui\/|index\.html$)/],
 ]
 /** The rows of the table, as megabytes by name. */

@@ -62,9 +62,9 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const shelf = el('div', 'tins'), tinView = TIN_ORDER.map(id => { const n = el('div', 'lid ' + id, svg(ICONS[id])); n.setAttribute('role', 'img'); n.setAttribute('aria-label', TINS[id].name); shelf.append(n); return { id, on: toggler(n, 'on') } })
 
   // Gun
-  const wheels = createWheels(3), reserve = el('b'), gunName = el('div', 'name'), other = el('span'), otherKey = el('kbd', '', 'Q'), second = el('div', 'other', otherKey, other)
-  const gun = el('div', 'gun', gunName, el('div', 'count', wheels.root, el('div', 'spare', reserve, el('span', '', 'spare'))), second)
-  const setReserve = counter(reserve), setGun = writer(gunName), setOther = writer(other), gunOn = toggler(gun, 'on'), otherOn = toggler(second, 'on'), few = toggler(gun, 'few'), dry = toggler(gun, 'dry'), loading = toggler(gun, 'loading'), setLoad = styler(gun, '--load', 0.01, percent)
+  const wheels = createWheels(3), reserve = el('b'), spare = el('span', '', 'spare'), gunName = el('div', 'name'), other = el('span'), otherKey = el('kbd', '', 'Q'), second = el('div', 'other', otherKey, other)
+  const gun = el('div', 'gun', gunName, el('div', 'count', wheels.root, el('div', 'spare', reserve, spare)), second)
+  const setReserve = writer(reserve), setSpare = writer(spare), bare = toggler(gun, 'bare'), setGun = writer(gunName), setOther = writer(other), gunOn = toggler(gun, 'on'), otherOn = toggler(second, 'on'), few = toggler(gun, 'few'), dry = toggler(gun, 'dry'), loading = toggler(gun, 'loading'), setLoad = styler(gun, '--load', 0.01, percent)
 
   // A combo: a brass tag with the number stamped in. The water rises over it, and when it is under, the time is up.
   const tagNo = el('b'), tagPaid = el('b'), tagPay = el('div', 'pay', svg(ICONS.token), tagPaid), tag = el('div', 'combo', el('div', 'disc', el('div', 'flood'), tagNo), el('span', '', 'in a row'), tagPay)
@@ -134,7 +134,9 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
 
     // Gun
     gunOn(!!hud.weapon)
-    if (hud.weapon) { setGun(hud.weapon); wheels.set(hud.mag, hud.magSize); setReserve(hud.reserve); few(fewLeft(hud.mag, hud.magSize)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
+    if (hud.weapon) { setGun(hud.weapon); bare(hud.bare) }
+    // What has no rounds keeps the last numbers while they fold away.
+    if (hud.weapon && !hud.bare) { wheels.set(hud.mag, hud.magSize); setReserve(hud.fuel ? '%' : String(hud.reserve)); setSpare(hud.fuel ? 'fuel' : 'spare'); few(fewLeft(hud.mag, hud.magSize)); dry(hud.mag + hud.reserve === 0); loading(hud.reload > 0); setLoad(hud.reload) }
     otherOn(!!hud.other); if (hud.other) setOther(hud.other)
 
     // Combo

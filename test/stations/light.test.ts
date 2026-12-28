@@ -10,7 +10,8 @@ import { createStations } from '../../src/stations/index.ts'
 import * as map from '../../src/world/layout.ts'
 import { createFake, toSurface } from './fake.ts'
 
-const LIMIT = { view: 60_000, all: 150_000 }, EYE = 1.65, V = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number]))
+/** all: 150,000 until there were nine boards (149,505 with seven, and 2,428 for each more). What one sees at a time is what counts, and that is as before. */
+const LIMIT = { view: 60_000, all: 155_000 }, EYE = 1.65, V = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number]))
 /** The stations in the real map, with every file they load. */
 async function start(quality: 'low' | 'high' = 'high') {
   const file = (p: string) => { const b = readFileSync(`public/${p}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }

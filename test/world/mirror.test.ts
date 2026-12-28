@@ -80,7 +80,9 @@ describe('the mirror in the floor', () => {
     expect(t.log[1]).toMatchObject({ target: t.into, block: true, texture: t.mirror.target.texture })
     expect(t.uniforms.wMirrorOn!.value).toBe(1)
     expect([t.gun.visible, t.block.visible, t.off.visible]).toEqual([true, true, false])
-    expect([t.mirror.target.width, t.mirror.target.height]).toEqual([576, 360])
+    expect([t.mirror.target.width, t.mirror.target.height]).toEqual([1440, 900])
+    t.into.setSize(1920, 1080); t.r.render(t.scene, t.c)
+    expect([t.mirror.target.width, t.mirror.target.height]).toEqual([1920, 1080])
     expect([t.r.shadowMap.autoUpdate, t.scene.matrixWorldAutoUpdate]).toEqual([true, true])
   })
 

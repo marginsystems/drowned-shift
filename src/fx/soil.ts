@@ -54,7 +54,7 @@ export interface Soil {
   /** Sea water at once. */
   splash(much: number): void
   /** rain: 0..1, how much of it there is where the player stands. */
-  frame(dt: number, rain: number): void
+  frame(dt: number, rain: number, gore?: boolean): void
   reset(): void
 }
 export function createSoil(): Soil {
@@ -78,8 +78,9 @@ export function createSoil(): Soil {
     dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) dress(m) }) },
     blood(much) { now.x = Math.min(SOIL.most, now.x + much * (1 - now.x)); pace = (now.x - now.y) / SOIL.dry },
     splash(much) { now.z = Math.min(1, now.z + much) },
-    frame(dt, rain) {
+    frame(dt, rain, gore = true) {
       now.z = rain > now.z ? Math.min(rain, now.z + dt / SOIL.rain) : Math.max(rain, now.z - dt / SOIL.air)
+      if (!gore) { now.set(0, 0, now.z, 0); pace = 0; return }
       // The drops that came first are dry first. Some of it is wiped into the glove, and water takes all of it along, slowly.
       now.y = Math.min(now.x, now.y + dt * pace); now.w += (now.x * 0.8 - now.w) * (1 - Math.exp(-dt / 30))
       now.x = Math.max(0, now.x - dt * (0.003 * now.x + 0.02 * now.z)); if (now.y > now.x) now.y = now.x

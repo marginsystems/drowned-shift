@@ -22,6 +22,13 @@ const said = (h: ReturnType<typeof createModel>['hud']) => h.callAge < h.callLif
 const news = (h: ReturnType<typeof createModel>['hud']) => h.newsAge < NEWS_LIFE ? h.news : ''
 const arcs = (m: ReturnType<typeof createModel>) => m.arcs.filter(a => a.age < ARC_LIFE)
 
+describe('what cuts', () => {
+  it('counts nothing for a blade, and the tank for the saw, which is empty only when it is', () => {
+    const g = game(); g.run(DT); expect([g.hud.bare, g.hud.fuel]).toEqual([false, false])
+    g.weapons.slots[0] = { id: 'machete', mag: 0, reserve: 0 }; g.run(DT); expect([g.hud.bare, g.hud.fuel, g.hud.weapon]).toEqual([true, false, 'Machete'])
+    g.weapons.slots[0] = { id: 'saw', mag: 0.2, reserve: 0 }; g.run(DT); expect([g.hud.bare, g.hud.fuel, g.hud.mag, g.hud.magSize]).toEqual([false, true, 1, 100]); g.weapons.slots[0].mag = 0; g.run(DT); expect(g.hud.mag).toBe(0)
+  })
+})
 describe('aim', () => {
   it('draws the true cone', () => {
     // Half of a 90 degree view is 45 degrees and half of the height: a cone of 45 degrees touches the edge.

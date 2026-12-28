@@ -99,7 +99,7 @@ export async function loadArms(ctx: Pick<Ctx, 'assets' | 'renderer'>): Promise<A
     // A copy, because a skeleton can only be in one place. The shape and the pictures are shared.
     const file = (await ctx.assets.gltf('weapons/arms.glb')).scene, root = clone(file).getObjectByName('arms')!, grips = root.userData.grips as Record<'L' | 'R', Grips>
     const left = createArm(root, 'left', grips.L), right = createArm(root, 'right', grips.R), meshes = [left.arm.mesh, right.arm.mesh]
-    const sharp = Math.min(4, ctx.renderer?.capabilities?.getMaxAnisotropy?.() ?? 1), sent = new Set<THREE.Texture>()
+    const sharp = Math.min(16, ctx.renderer?.capabilities?.getMaxAnisotropy?.() ?? 1), sent = new Set<THREE.Texture>()
     for (const o of meshes) {
       o.geometry = longer(o.geometry)
       // Always in the picture, and a hand of the player throws no shadow on the world.

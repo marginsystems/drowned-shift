@@ -2,6 +2,7 @@
 // `near` metres away, or closer, in LUFS (loudest 200 ms), so the balance is set here in numbers that can be compared, whatever a recipe does.
 import type { Surface } from '../contract.ts'
 import type { Dsp, Wave } from './dsp.ts'
+import * as blades from './make/blades.ts'
 import * as dead from './make/dead.ts'
 import * as feats from './make/feats.ts'
 import * as gate from './make/gate.ts'
@@ -84,6 +85,13 @@ cue('land', 'self', -21, (d, i) => self.land(d, i), { n: 3, max: 2, bend: .06 })
 cue('heart', 'self', -22, d => self.heart(d), { max: 2, bend: .02, vary: .5, room: 0 })
 cue('down', 'self', -14, d => self.down(d), { room: .2 }); cue('gasp', 'self', -17, d => self.gasp(d), { room: .2 }); cue('whine', 'self', -27, d => self.whine(d), { max: 1, bend: .01, room: 0 })
 cue('miss', 'gun', -25, d => hits.melee(d, false), { n: 4, max: 2, bend: .1, room: .1 }); cue('melee', 'mark', -14, d => hits.melee(d, true), { n: 4, max: 2, bend: .07, room: .2 })
+// The blades, see blades.ts. The four that run on are the engine: what blades.ts makes of its speed and its load goes over these levels.
+cue('blade.swing', 'gun', -22, d => blades.swing(d, false), { n: 6, max: 2, bend: .08, room: .12 }); cue('blade.hard', 'gun', -19, d => blades.swing(d, true), { n: 3, max: 2, bend: .05, room: .15 }); cue('blade.draw', 'gun', -27, d => blades.draw(d), { n: 2, max: 1, bend: .03, room: .15 })
+cue('blade.cut', 'mark', -14.5, d => blades.slice(d, false), { n: 6, max: 3, gap: .015, bend: .08, room: .15, near: 6 }); cue('blade.deep', 'mark', -12.5, d => blades.slice(d, true), { n: 5, max: 3, gap: .015, bend: .06, room: .18, near: 8 }); cue('blade.clang', 'mark', -21, d => blades.clang(d), { n: 3, max: 2, gap: .05, bend: .04, near: 5, room: .4 })
+const engine = { max: 1, bend: 0, vary: 0, room: .22, rate: blades.ENGINE_RATE }
+cue('saw.start', 'gun', -17, d => blades.start(d), engine); cue('saw.blip', 'gun', -19, (d, i) => blades.blip(d, i), { ...engine, n: 2, bend: .04 }); cue('saw.stop', 'gun', -22, d => blades.stop(d), engine)
+cue('saw.idle', 'gun', -26, d => blades.idle(d), { ...engine, loop: true }); cue('saw.run', 'gun', -16.5, d => blades.run(d), { ...engine, loop: true })
+cue('saw.chew', 'mark', -18, d => blades.chew(d), { ...engine, loop: true }); cue('saw.screech', 'mark', -23, d => blades.screech(d), { ...engine, loop: true })
 cue('blast', 'gun', -8, d => guns.blast(d), { n: 2, max: 2, gap: .08, bend: .08, near: 6, fall: .9, room: .8 })
 for (const id of guns.GUN_IDS) cue(`dry.${id}`, 'gun', -23, (d, i) => guns.dry(d, id, i), { n: 2, max: 2, kin: 'dry', gap: .08, room: .15 })
 for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', s === 'start' ? -29 : s === 'done' ? -31 : -22, (d, i) => guns.reload(d, id, s, i), { n: s === 'start' || s === 'done' ? 2 : 3, max: 3, bend: .03, room: .15 })

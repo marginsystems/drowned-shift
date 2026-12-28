@@ -7,11 +7,13 @@ import type { Body } from '../player/index.ts'
 import { clamp, lerp, smooth, toward } from '../player/spring.ts'
 import { jump } from '../player/tune.ts'
 import { createAction, type Slot } from './action.ts'
+import { ARMS } from './blades.ts'
 import * as blocks from './blocks.ts'
 import { createFlight } from './flight.ts'
 import { grain } from './grain.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
+import { createMachete } from './machete.ts'
 import { loadModels, type Models } from './models.ts'
 import { CUES, MOVES, differ, key, paced, type Now, type Own } from './moves.ts'
 import { heft, overhauled, rings } from './overhaul.ts'
@@ -20,9 +22,11 @@ import { SIZE, createPictures, onBoard } from './pictures.ts'
 import { createReach, type Reach } from './reach.ts'
 import { assemble, createRig, onScreen, type Model } from './rig.ts'
 import { createRumble } from './rumble.ts'
+import { createSaw } from './saw.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
-import { GUNS, KNIFE, TRUST, type Gun } from './table.ts'
+import { KNIFE, TRUST, type Gun } from './table.ts'
+import type { Tool } from './tool.ts'
 
 /** Quick Hands: 45% faster. */
 const QUICK = 1.45
@@ -36,9 +40,11 @@ export interface Arms extends Weapons { zoom: number; weight: number; aimed(alph
 
 export function createWeapons(ctx: Ctx): Arms {
   const stats: Record<string, WeaponStats> = {}
-  for (const id in GUNS) stats[id] = GUNS[id].stats
+  for (const id in ARMS) stats[id] = ARMS[id].stats
   const body = () => ctx.player as Body
   const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke(), rumble = createRumble(ctx)
+  // What has no trigger of action.ts, no sights and no knife beside it.
+  const saw = createSaw(ctx, shot), tools: Record<string, Tool> = { machete: createMachete(ctx, shot, () => rig.wide), saw }
   const models = new Map<WeaponId, Model>(), marks = new Map<WeaponId, (level: number) => void>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
@@ -54,7 +60,7 @@ export function createWeapons(ctx: Ctx): Arms {
   let out = false, pulled = false, late = 0
 
   const slot = () => (me.slots[me.active] ?? null) as Slot | null
-  const gun = () => slot()?.gun ?? GUNS[slot()?.id ?? START]
+  const gun = () => slot()?.gun ?? ARMS[slot()?.id ?? START], tool = (): Tool | undefined => tools[slot()?.id ?? START]
   /** The hands are at the gun, and it is up. */
   const ready = () => change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready)
   const fill = (s: Slot) => { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.left = s.lot = undefined; if (s.jam) ctx.bus.emit('weapon:jam', { weapon: s.id, what: 'clears' }); s.jam = undefined; if (s === slot()) hands.forget() }
@@ -86,20 +92,22 @@ export function createWeapons(ctx: Ctx): Arms {
     },
   })
 
+  const ask = { pull: false, held: false, aim: false, hard: false, ready: false }
   const me: Arms = {
     stats, slots: [null, null], active: 0, aiming: 0, spread: 0.02, zoom: 1, weight: 1,
     get reloading() { return hands.done },
+    get motor() { return slot()?.id === 'saw' ? saw.motor : null },
     aimed: alpha => smooth(lerp(upBefore, up, alpha)),
 
     async init() {
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; out = rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
-      ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? GUNS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
+      ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? ARMS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
       // The same files as from ctx.assets, but their pictures wait until somebody sees them.
       const files = Object.create(ctx, { assets: { value: { gltf: pictures.gltf } } }) as Ctx
       reach = await createReach(files, dress); if (reach) rig.use(reach)
-      made = await loadModels(files, Object.keys(GUNS), id => !!reach?.knows(id))
-      for (const id in GUNS) add(id, made.gun(id))
+      made = await loadModels(files, Object.keys(ARMS), id => !!reach?.knows(id))
+      for (const id in ARMS) add(id, made.gun(id))
       knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
       flight.warm()
       ctx.bus.on('crate', e => { hauled = e.stage === 'move' ? 0 : ctx.now + (e.seconds ?? 5) + 1; find = e.stage === 'lift' || e.stage === 'roll' ? null : e.weapon ?? find })
@@ -108,12 +116,12 @@ export function createWeapons(ctx: Ctx): Arms {
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
       perks.clear(); busy = pulled = false; turns = fired = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
-      rig.reset(); blade.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
+      rig.reset(); blade.reset(); for (const t in tools) tools[t]!.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
     give(id) {
-      if (!GUNS[id]) return
+      if (!ARMS[id]) return
       const has = me.slots.findIndex(s => s?.id === id), from = slot()?.id ?? null
       if (has >= 0) { fill(me.slots[has]!); if (has !== me.active) choose(has); else take(); return }
       const free = me.slots.indexOf(null), at = free >= 0 ? free : me.active
@@ -123,7 +131,7 @@ export function createWeapons(ctx: Ctx): Arms {
     has: id => me.slots.some(s => s?.id === id),
     refill(id) { for (const s of me.slots) if (s && (!id || s.id === id)) fill(s) },
     overhaul(id, damage) {
-      const s = carried(id); if (!s) return
+      const s = carried(id); if (!s || stats[id].kind === 'melee') return
       s.level = (s.level ?? 0) + 1; s.gun = overhauled(id, damage, s.level); s.fresh = true
     },
     setPerks(next) { perks.clear(); for (const p of next) perks.add(p) },
@@ -137,19 +145,22 @@ export function createWeapons(ctx: Ctx): Arms {
         if (input.pressed('swap')) choose(1 - me.active)
         if (input.pressed('slot1')) choose(0)
         if (input.pressed('slot2')) choose(1)
-        if (input.pressed('reload')) hands.start(ready())
+        if (input.pressed('reload') && !tool()) hands.start(ready()) // a blade eats the key, or the gun after it would be loaded
         if (input.pressed('aim')) hands.hurry()
-        if (input.pressed('melee') && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
+        if (!tool() && input.pressed('melee') && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
       }
       if (b.alive) blade.step(dt, b)
-      const g = gun(), pull = can && !busy && input.pressed('fire')
+      const g = gun(), cuts = tool(), pull = can && !busy && input.pressed('fire')
       pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
-      hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
+      if (cuts) {
+        ask.pull = pull; ask.held = can && !busy && !pulled && input.held('fire'); ask.aim = can && !busy && input.held('aim'); ask.hard = can && !busy && input.pressed('melee'); ask.ready = can && !busy && change <= 0 && b.down <= 0
+        if (ask.aim) b.steady(0.1); cuts.step(dt, b, ask, g, slot()!)
+      } else hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
       handle(); flight.step(dt)
 
       late = b.sprinting ? Math.min(g.feel.wake, late + dt) : Math.max(0, late - dt)
-      const aim = can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
+      const aim = !cuts && can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
       if (aim) b.steady(0.1)
       if (!b.away) up = toward(up, aim && late <= 0 ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
       me.aiming = smooth(up); me.zoom = g.feel.zoom; me.weight = g.feel.weight
@@ -172,13 +183,15 @@ export function createWeapons(ctx: Ctx): Arms {
       if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { smoke.cool(); rig.show(next); low = 1 }
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
       const mine = slot(); if (mine?.fresh && rig.model === next && low < 0.3) { mine.fresh = false; rig.admire() }
-      const away = busy || !body().alive || rig.model !== next
+      const away = busy || !body().alive || rig.model !== next, cuts = tool()
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = since + alpha * STEP
       if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
+      if (rig.model === next && cuts) { cuts.frame(dt, at, next); move = cuts.move }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
-      smoke.frame(dt, rig.seen(hot, 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
+      if (me.motor?.on && dt > 0) smoke.shot(dt * (0.5 + 1.6 * me.motor.rev))
+      smoke.frame(dt, rig.seen(hot, cuts ? 'eject' : 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
       cut(alpha)
     },
   }
@@ -191,7 +204,7 @@ export function createWeapons(ctx: Ctx): Arms {
     for (const c of (reach?.knows(id) ? DRILLED : CUES)[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
   }
   /** The gun in `active` is in hand from now on. */
-  function take() { hands.take(gun(), slot()); bloom = 0; round = 0 }
+  function take() { hands.take(gun(), slot()); tool()?.take(); bloom = 0; round = 0 }
   function swapped() { take(); blade.reset(); change = gun().feel.lower + gun().feel.raise; hands.hold(change) }
   function choose(at: number) {
     const to = me.slots[at], from = slot()
@@ -269,7 +282,7 @@ export function createWeapons(ctx: Ctx): Arms {
   /** How fine the pictures of each gun have to be now. The one in the hands is in its slot, or still on its way down. */
   function see() {
     const [a, b] = me.slots, hand = slot()?.id
-    for (const id in GUNS) {
+    for (const id in ARMS) {
       let size: number = SIZE.far
       if (id === hand || rig.model && rig.model === models.get(id)) size = SIZE.hands
       else if (a?.id === id || b?.id === id) size = SIZE.slot
@@ -279,16 +292,16 @@ export function createWeapons(ctx: Ctx): Arms {
       }
       pictures.want(id, fineness[id] = size)
     }
-    // The hands of hands.glb hold the knife, and the guns that the arms do not know.
-    pictures.want('arms', SIZE.hands); pictures.want('knife', SIZE.crane); pictures.want('hands', a && !reach?.knows(a.id) || b && !reach?.knows(b.id) ? SIZE.slot : SIZE.crane)
+    // The one hand of hands.glb holds the knife.
+    pictures.want('arms', SIZE.hands); pictures.want('knife', SIZE.crane); pictures.want('hands', SIZE.crane)
   }
   function add(id: WeaponId, root: THREE.Object3D) {
     const bare = root.clone(true)
-    for (const name of ['left', 'right', 'pinch']) bare.getObjectByName(name)?.removeFromParent()
+    for (const name of ['left', 'right', 'pinch', 'tie', 'cut']) bare.getObjectByName(name)?.removeFromParent()
     // The round that the hand brings has no hand here. What sits in the gun stays.
     if (id !== 'flare') bare.getObjectByName('shell')?.removeFromParent()
-    plain.set(id, made?.board(id) ?? bare)
-    marks.set(id, rings(id, root)); const m = assemble(dress(root), HOLDS[id] ?? HOLDS.sidearm)
+    plain.set(id, made?.board(id) ?? bare); tools[id]?.build?.(root)
+    marks.set(id, rings(id, root)); const m = assemble(dress(root), HOLDS[id] ?? HOLDS.sidearm); tools[id]?.dress?.(root)
     m.root.visible = false; rig.arm.add(m.root); models.set(id, m); if (reach?.knows(id)) reach.add(id, m)
   }
   /** Its own materials: the same gun also hangs on the wall and lies in the crate, where nothing may be bent. */

@@ -148,7 +148,8 @@ def sky(scans, out):
     srgb = np.clip(night, 0, 1) ** (1 / 2.2)
     dither = np.random.default_rng(1961).uniform(-0.5, 0.5, srgb.shape)
     im = Image.fromarray(np.clip(srgb * 255 + dither, 0, 255).astype(np.uint8))
-    im = im.crop((0, 0, im.width, im.height // 2 + 64))
+    if im.size != (4096, 2048):
+        raise ValueError("Use the complete 4K Overcast Soil panorama")
     im.save(out / "sky.jpg", "JPEG", quality=84, optimize=True, progressive=True)
     print("sky.jpg", im.size, round((out / "sky.jpg").stat().st_size / 1e6, 2), "MB")
 

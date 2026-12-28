@@ -1,9 +1,7 @@
-// The wet floors: what stands above them, drawn once more from below into a small picture, for the puddles to show.
+// The wet floors mirror the room at the same resolution as the camera.
 import * as THREE from 'three'
 import type { Shared } from './shade.ts'
 
-/** Of the width of the picture, and never more pixels than this. */
-const SHARE = 0.4, MOST = 800
 /** What is not the building and has more triangles than this in one piece costs more than its picture in a puddle is worth. */
 const HEAVY = 5000
 const X = /*@__PURE__*/ new THREE.Matrix4().makeScale(-1, 1, 1), DOWN = /*@__PURE__*/ new THREE.Matrix4().makeScale(1, -1, 1)
@@ -87,7 +85,7 @@ export function createMirror(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u
     if (!high() || !(all() || looksDown(eye))) return
     if (into) alike(target, into)
     const full = into ? into.width : renderer.domElement.width, tall = into ? into.height : renderer.domElement.height
-    const w = Math.max(2, Math.min(MOST, Math.round(full * SHARE))), h = Math.max(2, Math.round(w * tall / full))
+    const w = Math.max(2, full), h = Math.max(2, tall)
     if (target.width !== w || target.height !== h) target.setSize(w, h)
     mirrored(eye, from, place)
     const face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(), auto = scene.matrixWorldAutoUpdate, shadows = renderer.shadowMap.autoUpdate

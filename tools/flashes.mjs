@@ -8,6 +8,7 @@
 // --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
 // with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
 // --moment starts bullet time with the first shot of a gun.
+// machete and saw are swung and run in the air or into whatever is within reach, and with -meat somebody stands there and is cut.
 // Saturated red counts on its own, as WCAG 2.0 and 2.1 say: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least
 // four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
 // A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
@@ -19,7 +20,7 @@ import { launch, watch } from './browser.mjs'
 
 const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return i < 0 ? or : process.argv[i + 1] }
 const [width, height] = arg('size', '256x160').split('x').map(Number), fewer = process.argv.includes('--fewer'), light = process.argv.includes('--light'), moment = process.argv.includes('--moment'), shake = light ? 0 : Number(arg('shake', 1)), only = arg('only')?.split(','), where = arg('at')?.split(',')
-const GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', 'tide', 'smg-tide', 'smg-wet', 'pump-wet', ...GUNS.flatMap(g => [g, g + '-aimed'])].filter(s => !only || only.includes(s))
+const BLADES = ['machete', 'saw'], GUNS = ['smg', 'sidearm', 'lmg', 'carbine', 'pump', 'lever', 'harpoon', 'flare'], SCENES = ['storm', 'power', 'stutter', 'blast', 'last', 'opening', 'blood', 'sidearm-tapped', 'tide', 'smg-tide', 'smg-wet', 'pump-wet', ...GUNS.flatMap(g => [g, g + '-aimed']), ...BLADES.flatMap(g => [g, g + '-meat'])].filter(s => !only || only.includes(s))
 /** Where the player stands: where every game starts, at a pale table under a lamp, close beside pale tiles in the dark, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, there with metal right in front of the eye, where the gun is held back and every hit glows, at a railing of the slipway (the fourth number is the height of the floor), where it is held back with the light of the window on it, and in front of the ways to the sea, where the storm is brightest. near and step are 0.86 m and 1.56 m from the wall behind the post, the darkest there is, where a fast gun lights all one sees. */
 const PLACES = Object.entries({ start: 'start', table: [-14.2, -2.5, 0.15], wall: [0.82, -10.5, -0.59], hall: [-15, -11, 0.35], cold: [-12, 14, 0.3], pale: [-13.1, 9.7, 0.6], boiler: [10, 11, 0.6], slip: [12, -3, 0.4], quay: [17.7, -10, -1.57], metal: [15.2, 10.2, 1.18], rail: [13.2, -9.8, -2.36, -0.81], stair: [9.52, 2.85, -2.45], chain: [12, -10.6, 0.5, -1], post: [12.74, 4.68, 2.66], near: [12.97, 4.24, 2.66], step: [13.3, 3.62, 2.66], crane: [14.6, 1.2, 3.14], shutter: [-3.2, -2.4, -1.75], window: 'packing', sea: 'slip' }).filter(([n]) => !where || where.includes(n))
 if (!SCENES.length || !PLACES.length) { console.error('nothing to look at'); process.exit(1) }
@@ -106,8 +107,14 @@ async function look(page, place, at) {
         window.begin = () => {}; window.bleed = i => { if (i % 4) return; const lethal = i % 20 === 16; c.bus.emit('zombie:hit', { ...hit, damage: 30, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'gun', gibbed: true }); if (land && i > 20 && i % 20 === 8) for (const part of ['body', 'hand', 'hand', 'knee', 'knee']) c.bus.emit('zombie:land', { ...land, part }) }; return 80
       }
       if (name === 'opening') { if (place !== 'hall') return 0; c.settings.cinematic = true; window.begin = () => s.start(5, true); return 340 }
+      const own = window.own ??= { near: c.zombies.near, ray: c.zombies.ray, pin: c.zombies.pin, damage: c.zombies.damage }; Object.assign(c.zombies, own)
+      if (name.endsWith('-meat')) { // somebody who is not there stands at arm's length, and never moves: the blade does all it does to one, and every tenth cut is the end of him
+        const e = c.player.eye(c.player.position.clone()), d = c.player.look(c.player.position.clone()), v = () => e.clone(), one = { id: 1, part: 'torso', point: e.clone().addScaledVector(d, 1.05), normal: d.clone().negate(), distance: 1.05 }; let cuts = 0
+        c.zombies.near = c.zombies.ray = () => [{ ...one, part: cuts % 5 === 4 ? 'head' : 'torso', point: v().copy(one.point) }]; c.zombies.pin = () => {}
+        c.zombies.damage = (h, damage, o) => { const lethal = ++cuts % 10 === 0, hit = { id: 1, part: h.part, point: h.point, dir: o.dir, weapon: o.weapon }; c.bus.emit('zombie:hit', { ...hit, damage, lethal }); if (lethal) c.bus.emit('zombie:die', { ...hit, by: 'melee', gibbed: true }) }
+      }
       const [gun, aimed] = name.split('-'); if (c.weapons.current !== gun) c.weapons.give(gun); if (aimed === 'aimed') bot.held.add('aim'); if (aimed === 'tide') { c.world.setTide(1); s.run(6) } if (aimed === 'wet') { if (!/^slip/.test(c.world.zoneAt(c.player.position))) return 0; s.run(20) } s.run(1.5); // wet: long enough in the rain that the gun shines
-      hide(); return aimed === 'tide' ? 250 : gun === 'flare' ? 160 : 72 // with the tide a whole turn of the red lamp, 1/60 s between two pictures; a round that flies far, and the next one into a room that still burns
+      hide(); return aimed === 'tide' ? 250 : c.weapons.stats[gun].kind === 'melee' ? 150 : gun === 'flare' ? 160 : 72 // with the tide a whole turn of the red lamp, 1/60 s between two pictures; a round that flies far, and the next one into a room that still burns
     }
   }, [at, counter.toString(), fewer, light])
   for (const scene of SCENES) {

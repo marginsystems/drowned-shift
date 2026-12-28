@@ -21,8 +21,6 @@ export interface Plates {
 
 /** Metres. The camera has to be on the way of a shot, or the picture would not fit what it sees. */
 const NEAR = 0.05
-/** How wide the picture in the water is, at most, and on a small device. */
-const MIRROR = { high: 1100, low: 560 } as const
 /** The picture in the water goes further than the eye sees: a wave that leans to the eye shows the sky high above. Where it begins and ends, as three.js counts a picture, from -1 to 1. */
 const WIDE = 1.15, DEEP = -2.3, HIGH = 0.5
 /** How bright each is shown. The eye of fx gets used to the dark and would make a bright night of it. */
@@ -52,7 +50,7 @@ const SKY = LIGHT + /* glsl */`
 uniform sampler2D pSky; uniform vec3 pMoon; uniform float pDisc;
 vec3 skyAt(vec3 d) {
 	vec2 m = normalize(pMoon.xz); vec2 on = degrees(vec2(atan(m.x * d.z - m.y * d.x, dot(d.xz, m)), asin(clamp(d.y, -1.0, 1.0))));
-	vec3 c = light(texture2D(pSky, clamp((on - vec2(${INFO.sky.az[0]!.toFixed(1)}, ${INFO.sky.el[0]!.toFixed(1)})) / vec2(${(INFO.sky.az[1]! - INFO.sky.az[0]!).toFixed(1)}, ${(INFO.sky.el[1]! - INFO.sky.el[0]!).toFixed(1)}), 0.002, 0.998)).rgb);
+	vec3 c = light(texture2D(pSky, on / vec2(360.0, 180.0) + 0.5).rgb);
 	float off = degrees(acos(clamp(dot(d, pMoon), -1.0, 1.0))), thin = 0.3 + 0.7 * smoothstep(0.015, 0.3, c.b);
 	c += vec3(0.8, 0.92, 1.0) * (0.24 * exp(-off / 1.5) + 0.05 * exp(-off / 6.0)) * thin;
 	// The moon with its seas, as much of it as the cloud lets through.
@@ -72,7 +70,7 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
   const plain = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter }, exact = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter }
   const shots = INFO.shots as PlateShot[], sent: Sent<THREE.Texture>[] = []
   const get = (file: string, like: (t: THREE.Texture) => void, width = 0) => { const path = `world/${file}`; return assets.binary(path).then(() => next(() => picture(assets, renderer, path, like, () => width && !high() ? Math.round(width * SMALL) : 0))).then(s => { sent.push(s); return s.texture }) }
-  const [sky, ...all] = await Promise.all([get('open-sky.webp', plain, INFO.sky.width), ...shots.map(async s => {
+  const [sky, ...all] = await Promise.all([get('open-sky.webp', t => { plain(t); t.wrapS = THREE.RepeatWrapping }), ...shots.map(async s => {
     const [net, stroke, ...pictures] = await Promise.all([get(`open-${s.id}-net.webp`, exact), get(`open-${s.id}-stroke.webp`, plain), ...s.layers.map(l => get(l.file, plain, l.width))])
     return { net: net!, stroke: stroke!, pictures }
   })])
@@ -169,7 +167,9 @@ void main() {
   function reflect() {
     const into = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(), eye = ctx.camera, tall = 2 * Math.tan(eye.fov * Math.PI / 360)
     if (into) size.set(into.width, into.height); else renderer.getDrawingBufferSize(size)
-    const w = Math.max(2, Math.min(MIRROR[ctx.quality], Math.round(size.x * 0.6))), h = Math.max(2, Math.round(w * size.y / size.x * (HIGH - DEEP) / 2 / WIDE)); if (mirror.width !== w || mirror.height !== h) mirror.setSize(w, h)
+    const w = Math.max(2, size.x), h = Math.max(2, size.y), samples = into?.samples ?? 0
+    if (mirror.samples !== samples) { mirror.dispose(); mirror.samples = samples }
+    if (mirror.width !== w || mirror.height !== h) mirror.setSize(w, h)
     see.set(1 / (tall * eye.aspect * WIDE), 2 / (tall * (HIGH - DEEP)), high() ? 1.3 : 0.8, 0); below(eye, under, u.pLevel!.value as number)
     sea.visible = false; u.pDisc!.value = 0.12; u.pUpside!.value = u.pGain!.value = 1 // the moon itself glitters on the crests
     try { renderer.setRenderTarget(mirror); renderer.clear(); renderer.render(group, under) } finally { sea.visible = true; u.pDisc!.value = 1; u.pUpside!.value = 0; renderer.setRenderTarget(into, face, level) }

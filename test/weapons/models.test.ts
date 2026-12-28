@@ -1,10 +1,15 @@
 // What tools/weapons/build.py and the workshop in tools/weapons/models/ made: every part and mark that the code moves or looks for, the maps, and the budget. See docs/GUNS.md.
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
+import { HELDS } from '../../src/weapons/grips.ts'
 import { loadModels } from '../../src/weapons/models.ts'
 import { GUNS } from '../../src/weapons/table.ts'
+import { FROM, only, TO } from '../../tools/weapons/knife-hand.mjs'
+import { budgets } from '../../tools/size.mjs'
+import { gltf } from './files.ts'
 
 interface Gltf {
   nodes: { name: string; mesh?: number; children?: number[]; translation?: number[] }[]
@@ -13,8 +18,8 @@ interface Gltf {
   materials: { normalTexture?: object; occlusionTexture?: object; pbrMetallicRoughness: { baseColorTexture?: object; metallicRoughnessTexture?: object } }[]
 }
 const path = (id: string) => `public/weapons/${id}.glb`
-function read(id: string) {
-  const b = readFileSync(path(id)), long = b.readUInt32LE(12), json = JSON.parse(b.toString('utf8', 20, 20 + long)) as Gltf, bin = b.subarray(20 + long + 8)
+function read(id: string, from = path(id)) {
+  const b = readFileSync(from), long = b.readUInt32LE(12), json = JSON.parse(b.toString('utf8', 20, 20 + long)) as Gltf, bin = b.subarray(20 + long + 8)
   const faces = (mesh: number) => json.meshes[mesh].primitives.reduce((n, p) => n + json.accessors[p.indices].count / 3, 0)
   /** Width and height out of the header of a WebP picture. */
   const sizes = json.images.map(i => {
@@ -30,7 +35,7 @@ const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pum
 const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg']
 
 describe('the modelled guns', () => {
-  const hands = read('hands')
+  const hands = read('hands', FROM)
   for (const id of Object.keys(GUNS)) it(`${id} has its parts, its marks, three maps and fits the budget`, () => {
     const g = read(id)
     for (const name of ['gun', 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]]) expect(g.names, name).toContain(name)
@@ -41,8 +46,12 @@ describe('the modelled guns', () => {
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
     expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`), 'the gun and both hands').toBeLessThan(wide === 2048 ? 60000 : 25000)
   })
+  for (const [id, parts] of [['machete', []], ['saw', ['lever', 'chain', 'tie', 'cut']]] as const) it(`${id} has its parts, its marks, three maps and fits the budget`, () => {
+    const g = read(id); for (const name of ['gun', 'body', 'sight', 'muzzle', 'eject', ...parts]) expect(g.names, name).toContain(name)
+    expect(g.json.materials).toHaveLength(1); expect(g.sizes).toEqual([[2048, 2048], [2048, 2048], [2048, 2048]]); expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(2)
+  })
   it('the hands leave the sights free, and light falls on them the right way round', () => {
-    const file = readFileSync(path('hands')), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)
+    const file = readFileSync(FROM), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)
     expect(file.length / 1e6).toBeLessThan(6); expect(g.extensionsRequired).toContain('KHR_mesh_quantization')
     for (const n of g.nodes) {
       if (n.mesh === undefined) continue
@@ -55,17 +64,45 @@ describe('the modelled guns', () => {
       expect(inTheWay, `${n.name} in front of the sights`).toBe(0); expect(dull, `${n.name} without a direction`).toBe(0); expect(wrong / (I.count / 3), `${n.name} inside out`).toBeLessThan(0.01)
     }
   })
-  it('all files together stay small, and none is missing', () => {
+  it('only the hand with the knife is shipped, with every byte it had, since the arms hold every gun', () => {
+    for (const id of Object.keys(GUNS)) expect(id in HELDS, `${id} is held by the arms`).toBe(true)
+    const all = readFileSync(FROM), one = readFileSync(TO); expect(TO).toBe(path('hands')); expect(one.equals(only(all, 'knife_hand')), 'run node tools/weapons/knife-hand.mjs').toBe(true)
+    interface File { nodes: { name: string; mesh: number; extras: object }[]; meshes: { primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[]; accessors: { bufferView: number; count: number }[]; bufferViews: { byteOffset?: number; byteLength: number }[]; images: { bufferView: number; name: string }[]; materials: object[]; textures: object[] }
+    const open = (b: Buffer) => { const long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)) as File, bin = b.subarray(28 + long); return { g, bytes: (v: number) => { const { byteOffset = 0, byteLength } = g.bufferViews[v]; return bin.subarray(byteOffset, byteOffset + byteLength) } } }
+    const a = open(all), b = open(one), was = a.g.nodes.find(n => n.name === 'knife_hand')!, is = b.g.nodes[0]
+    expect(b.g.nodes).toHaveLength(1); expect(is.name).toBe('knife_hand'); expect(is.extras).toEqual(was.extras); expect(b.g.materials).toEqual(a.g.materials); expect(b.g.textures).toEqual(a.g.textures)
+    expect(b.g.images.map(i => i.name)).toEqual(a.g.images.map(i => i.name)); b.g.images.forEach((i, k) => expect(b.bytes(i.bufferView).equals(a.bytes(a.g.images[k].bufferView)), i.name).toBe(true))
+    b.g.meshes[is.mesh].primitives.forEach((p, k) => {
+      const q = a.g.meshes[was.mesh].primitives[k], same = (x: number, y: number, what: string) => expect(b.bytes(b.g.accessors[x].bufferView).equals(a.bytes(a.g.accessors[y].bufferView)), what).toBe(true)
+      expect(p.material).toBe(q.material); same(p.indices, q.indices, 'faces'); expect(Object.keys(p.attributes)).toEqual(Object.keys(q.attributes)); for (const name in p.attributes) same(p.attributes[name], q.attributes[name], name)
+    })
+  })
+  it('keeps the original eight guns, knife and knife hand within their raw file limits', () => {
     const size = (id: string) => { expect(existsSync(path(id)), id).toBe(true); return statSync(path(id)).size / 1e6 }
     const guns = Object.keys(GUNS).reduce((n, id) => n + size(id), 0), rest = size('knife') + size('hands')
-    expect(guns, 'the guns').toBeLessThan(14.5); expect(rest, 'knife and hands').toBeLessThan(6.5); expect(guns + rest, 'all ten together').toBeLessThan(19.5)
+    expect(guns, 'the guns').toBeLessThan(14.5); expect(rest, 'knife and hands').toBeLessThan(1.5); expect(guns + rest, 'all ten together').toBeLessThan(15)
+  })
+  it('fits the knife, both blades and their boards together in the release budget', () => {
+    const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8')) as Map<string, number>
+    const limit = allowed.get('Knife and the rest of the weapons')!
+    // Match the production packer in vite.config.ts, including its 10% threshold.
+    const packed = ['knife', 'machete', 'saw', 'boards'].reduce((sum, id) => {
+      const file = readFileSync(path(id)), small = gzipSync(file, { level: 9 })
+      return sum + (small.length > file.length * 0.9 ? file.length : small.length)
+    }, 0)
+    expect(packed).toBeLessThanOrEqual(limit * 1e6)
   })
   it('a file that does not come leaves the stand-in, and the others are used', async () => {
-    const scene = new THREE.Group(), gun = new THREE.Group(), grips = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)
-    for (const n of ['pump_left', 'pump_right']) { const h = new THREE.Group(); h.name = n; grips.add(h) }
-    const ctx = { renderer: { capabilities: {} }, assets: { gltf: async (p: string) => { if (p.includes('pump')) return { scene, animations: [] }; if (p.includes('hands')) return { scene: grips, animations: [] }; throw new Error('404') } } } as unknown as Ctx
-    const warn = console.warn; console.warn = () => {}
-    const made = await loadModels(ctx, ['pump', 'smg']); console.warn = warn
-    expect(made.gun('pump').userData.made).toBe(true); expect(made.gun('pump').getObjectByName('left')).toBeDefined(); expect(made.gun('smg').getObjectByName('mag')).toBeDefined(); expect(made.knife().name).toBe('knife')
+    const scene = new THREE.Group(), gun = new THREE.Group(); gun.name = 'gun'; gun.userData.made = true; scene.add(gun)
+    const ctx = { assets: { gltf: async (p: string) => {
+      if (p === 'weapons/pump.glb') return { scene, animations: [] }
+      if (p === 'weapons/smg.glb') throw new Error('404')
+      return gltf(p)
+    } } } as unknown as Ctx
+    const made = await loadModels(ctx, ['pump', 'smg']), pump = made.gun('pump')
+    expect(pump.userData.made).toBe(true)
+    for (const name of ['left', 'right', 'pinch']) expect(pump.getObjectByName(name)).toBeUndefined()
+    expect(made.gun('smg').getObjectByName('mag')).toBeDefined()
+    expect(made.knife().getObjectByName('hand')).toBeDefined()
   })
 })

@@ -1,6 +1,6 @@
 // What the hands and the parts of each gun do: firing, working the action, reloading. Driven by the state of action.ts, so the picture
 // can never say anything else than the numbers do. Each function writes how far a part is from its rest; the caller eases towards it.
-import type { Pose } from './rig.ts'
+import type { Model, Pose } from './rig.ts'
 import { smooth } from '../player/spring.ts'
 import type { Reach } from './reach.ts'
 
@@ -55,7 +55,7 @@ export const CUES: Record<string, readonly Cue[]> = {
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
-export interface Frame { gun: Pose; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** See Hold.out. */ out?: number; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+export interface Frame { gun: Pose; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** See Hold.out. */ out?: number; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; /** What is in the hand. A blade is moved by its whole self. */ model?: Model | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
   /** A hand lets go and takes something else: one of the grips in grips.ts, `k` of the way there, held off it by x, y, z. A later one goes over an earlier one. */
   hold(hand: 'left' | 'right', grip: string, k: number, x?: number, y?: number, z?: number): void
   /** The fingers of a hand let go, `k` of the way. */

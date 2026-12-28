@@ -1,4 +1,4 @@
-// The modelled guns from public/weapons/, made by tools/weapons/build.py. Each one is put together with the pair of hands that holds it.
+// The modelled guns from public/weapons/, made by tools/weapons/. The arms of reach.ts hold them; hands.glb has the one hand that holds the knife.
 // Their pictures go to the graphics card by pictures.ts. A file that does not come leaves the stand-in of blocks.ts in its place: the game goes on.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
@@ -10,7 +10,8 @@ export interface Models {
   board(id: WeaponId): THREE.Object3D | null
 }
 
-/** @param bare the guns that need no hands of hands.glb, because the arms of reach.ts hold them */
+/** @param bare the guns that take no hands of hands.glb, because the arms of reach.ts hold them. Without the arms a gun gets those that are in the file, and
+ *  if there are none it is drawn without: a gun whose own file came is never blocks. */
 export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare: (id: string) => boolean = () => false): Promise<Models> {
   const files = new Map<string, THREE.Object3D>(), missing: string[] = []
   await Promise.all([...ids, 'knife', 'hands', 'boards'].map(async id => {
@@ -24,15 +25,14 @@ export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare
     const g = node(files.get(id), 'gun')
     if (!g) return null
     g.name = id; if (bare(id)) return g
-    if (!hands) return null
-    for (const grip of grips) { const h = node(hands, `${id}_${grip}`); if (!h) return null; h.name = grip; g.add(h) }
+    for (const grip of grips) { const h = node(hands, `${id}_${grip}`); if (h) { h.name = grip; g.add(h) } }
     // The left hand with a round between the fingers, for the guns that are loaded one by one.
     const pinch = node(hands, `${id}_pinch`); if (pinch) { pinch.name = 'pinch'; pinch.visible = false; g.add(pinch) }
     return g
   }
   return {
     gun: id => whole(id, 'left', 'right') ?? blocks.blocks(id),
-    knife: () => whole('knife', 'hand') ?? blocks.knife(),
+    knife: () => hands && whole('knife', 'hand') || blocks.knife(),
     board(id) {
       const full = files.get(id), light = node(files.get('boards'), id) as THREE.Mesh | undefined, from = full?.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined, tip = full?.getObjectByName('muzzle')
       if (!light || !from) return null

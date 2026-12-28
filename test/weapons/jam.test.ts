@@ -7,7 +7,7 @@ import { createAction, type Slot } from '../../src/weapons/action.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { GUNS, TRUST, type Gun } from '../../src/weapons/table.ts'
 import { box, createDice, createStage } from '../player/room.ts'
-import { gltf } from './files.ts'
+import { every } from './files.ts'
 
 const FEEDS = ['sidearm', 'carbine', 'smg', 'lmg'] as const, BY_HAND = ['pump', 'lever', 'harpoon', 'flare'] as const
 const rack = (id: string) => GUNS[id].feel.jam!.clear + GUNS[id].feel.jam!.back
@@ -73,7 +73,8 @@ describe('a gun that has jammed', () => {
 
 async function armed(seed = 1, files = false) {
   const s = createStage([box(-20, -1, -40, 20, 0, 20), box(-20, 0, -30.2, 20, 6, -30, 'metal')], [], new THREE.Vector3(), 1e6), { ctx, keys } = s, dice = createDice(seed), log: string[] = []; let draws = 0, shots = 0
-  ctx.random = () => { draws++; return dice() }; if (files) (ctx as { assets: unknown }).assets = { gltf }
+  // The bolt test tracks the original rigid hand poses, now kept in the workshop file.
+  ctx.random = () => { draws++; return dice() }; if (files) (ctx as { assets: unknown }).assets = { gltf: every }
   const me = ctx.player = createPlayer(ctx) as Body, w = ctx.weapons = createWeapons(ctx); await me.init(); await w.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   ctx.bus.on('weapon:fire', e => { shots++; log.push(`${ctx.now.toFixed(3)} ${e.weapon} ${e.dir.x}`) }); ctx.bus.on('weapon:jam', e => log.push(`${ctx.now.toFixed(3)} ${e.weapon} ${e.what}`))
   const run = (seconds: number, frames = files) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { ctx.now += STEP; me.step(STEP); w.step(STEP); keys.input.pressed('fire'); if (frames) { me.frame(STEP, 1); w.frame(STEP, 1) } } }

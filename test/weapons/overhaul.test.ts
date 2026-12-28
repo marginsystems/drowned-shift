@@ -20,6 +20,11 @@ async function range(places: THREE.Vector3[] = [], health = 1e6) {
 }
 
 describe('an overhauled gun', () => {
+  it.each(['machete', 'saw'])('never puts brass rings on a %s', async id => {
+    const { w } = await range()
+    w.give(id); w.overhaul!(id, 2)
+    expect(w.slots[w.active]!.level ?? 0).toBe(0)
+  })
   it('does so many times the damage it came with, whatever it shoots, and not more with each level than the last number says', async () => {
     for (const id in GUNS) {
       const total = async (...levels: number[]) => {

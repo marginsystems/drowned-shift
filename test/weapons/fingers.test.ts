@@ -11,12 +11,12 @@ import { loadModels } from '../../src/weapons/models.ts'
 import { assemble, type Model } from '../../src/weapons/rig.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
-import { gltf } from './files.ts'
+import { every, gltf } from './files.ts'
 
 const IDS = Object.keys(GUNS) as WeaponId[], V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FAR = V(-0.4, -0.5, 0.3)
 const models = new Map<WeaponId, Model>()
 beforeAll(async () => {
-  const made = await loadModels({ renderer: { capabilities: {} }, assets: { gltf } } as unknown as Ctx, IDS)
+  const made = await loadModels({ renderer: { capabilities: {} }, assets: { gltf: every } } as unknown as Ctx, IDS)
   for (const id of IDS) models.set(id, assemble(made.gun(id), HOLDS[id]!))
 })
 const hands = () => [...models].flatMap(([id, m]) => [...m.hands].map(([name, h]) => ({ id, name, h, carry: CARRY[id]?.[name as 'left'] })))
@@ -51,7 +51,7 @@ describe('a hand', () => {
     }
   })
   it('hangs every corner on bones that add up to one, and none of it on two fingers', async () => {
-    const { scene } = await gltf('weapons/hands.glb'), on = new Map<string, Set<number>>()
+    const { scene } = await every('weapons/hands.glb'), on = new Map<string, Set<number>>()
     scene.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       let n: THREE.Object3D = o; while (!n.userData.joints && n.parent) n = n.parent
@@ -91,7 +91,7 @@ describe('a hand', () => {
   })
 })
 
-async function play(gun: WeaponId, mag: number) {
+async function play(gun: WeaponId, mag: number, gltf = every) {
   const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6), { ctx, keys } = s; (ctx as { assets: unknown }).assets = { gltf }
   const me = ctx.player = createPlayer(ctx) as Body, w = ctx.weapons = createWeapons(ctx); await me.init(); await w.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   let stage = 'none', fired = 0; ctx.bus.on('weapon:fire', () => { fired++ }); ctx.bus.on('weapon:reload', e => { stage = e.stage })
@@ -131,6 +131,19 @@ describe('a hand in the game', () => {
       else { p.keys.clear(); for (let i = 1; i < Math.floor(60 / stats.rpm / STEP); i++) p.step(); expect(off(), id).toBeGreaterThan(loose * 0.6) }
     }
   })
+  it('is not missed: without the arms a gun is drawn alone, fires and is loaded', async () => {
+    const withoutArms = async (path: string) => {
+      if (path === 'weapons/arms.glb') throw new Error('404')
+      return gltf(path)
+    }
+    for (const id of IDS) {
+      const p = await play(id, 1, withoutArms); let most = 0; p.root.traverse(o => { if (o instanceof THREE.Mesh) most = Math.max(most, (o.geometry as THREE.BufferGeometry).index?.count ?? 0) })
+      expect(p.ctx.scene.getObjectByName('arms in the game'), id).toBeUndefined(); expect(most / 3, `${id} is the model and not blocks`).toBeGreaterThan(1000)
+      for (const name of ['left', 'right', 'pinch']) expect(p.root.getObjectByName(name), `${id} ${name}`).toBeUndefined()
+      p.keys.press('fire'); for (let i = 0; i < 30 && !p.fired; i++) p.step(); p.keys.clear(); expect(p.fired, id).toBe(1)
+      for (let i = 0; i < 40; i++) p.step(); p.keys.tap('reload'); for (let i = 0; i < 900 && p.slot.mag < GUNS[id].stats.mag; i++) p.step(); expect(p.slot.mag, id).toBe(GUNS[id].stats.mag)
+    }
+  }, 60000)
   it('a stand-in of blocks goes to the same things, stiff as it is', async () => {
     const { blocks } = await import('../../src/weapons/blocks.ts')
     for (const id of IDS) { const m = assemble(blocks(id), HOLDS[id]!); expect(m.hands.size).toBe(0); for (const [hand, takes] of Object.entries(GRIPS[id] ?? {})) for (const what in takes) { const s = m.stiff.get(hand)!.get(what)!; if (takes[what].to && takes[what].to !== 'body') expect(s.to, `${id} ${what}`).toBeDefined(); expect(s.by.length(), `${id} ${what}`).toBeLessThan(0.45) } }

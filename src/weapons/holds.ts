@@ -1,7 +1,13 @@
 // How each gun is carried, how it comes to the eye and how the arms take the kick. Metres and radians from the eye.
 import { pose, type Hold } from './rig.ts'
 
+/** What has no shot: nothing kicks, nothing glares. */
+const QUIET: Omit<Hold, 'hip' | 'run' | 'length'> = { eye: 0.3, glare: 0, kick: { back: 0, up: 0, roll: 0, hz: 4, damp: 0.7, late: 0.4, lag: 0.02, shoulder: { back: 0, lift: 0, up: 0, roll: 0, hz: 2.6, lag: 0.03 }, butt: 0 }, ride: { back: 0, up: 0, take: 0 }, last: { kick: 1, after: 0, fall: [0, 0, 0] }, blows: { out: [0, 0, 0], in: [0, 0, 0], ready: [0, 0, 0] } }
 export const HOLDS: Record<string, Hold> = {
+  // Its hip is where strokes.ts begins, without a turn. Running, the point comes down to the side.
+  machete: { ...QUIET, hip: pose(0.2, -0.185, -0.43), run: pose(0.19, -0.2, -0.4, 0.12, 0.1, -0.3), length: 0.25 },
+  // Low and across, both fists on it. Its bar is let come close to a wall, for that is what it is good at.
+  saw: { ...QUIET, hip: pose(0.19, -0.215, -0.38, 0.22, 0.32, 0.05), run: pose(0.17, -0.25, -0.35, 0.3, 0.6, 0.2), length: 0.4 },
   sidearm: { hip: pose(0.09, -0.102, -0.345, 0.02, 0.06, -0.02), run: pose(0.07, -0.105, -0.29, -0.12, 0.75, 0.2), out: 0.125, eye: 0.42, length: 0.4, glare: 0.045, kick: { back: 0.03, up: 0.24, roll: 0.05, hz: 5, damp: 0.62, late: 0.4, lag: 0.022, shoulder: { back: 0.012, lift: 0.012, up: 0.02, roll: 0.01, hz: 2.8, lag: 0.03 }, butt: 0, sights: 0.5 }, ride: { back: 0.006, up: 0.03, take: 0.22 }, last: { kick: 1.25, after: 0.07, fall: [-0.3, -1.3, 0.4] }, blows: { out: [0.05, 0.9, -0.9], in: [-0.1, 0.8, 0.3], ready: [-0.3, 1.5, 0.7] } },
   // One heavy blow that does not swing past its place: with fewer flashes the barrel may not cross a dark wall three times for a shot.
   pump: { hip: pose(0.11, -0.138, -0.325, 0.03, 0.06, -0.06), run: pose(0.05, -0.1, -0.29, -0.08, 0.85, 0.26), out: 0.205, eye: 0.29, over: { tip: 0.05, at: 0.63 }, length: 0.85, glare: 0.27, sink: 0.06, kick: { back: 0.13, up: 0.24, roll: 0.11, hz: 3.8, damp: 0.92, late: 0.5, lag: 0.03, shoulder: { back: 0.062, lift: -0.012, up: 0.05, roll: 0.05, hz: 1.6, lag: 0.05 }, butt: 0.24, sights: 0.6 }, ride: { back: 0, up: 0, take: 0 }, last: { kick: 1.15, after: 0, fall: [0, 0, 0] }, blows: { out: [0, -0.4, -0.3], in: [-0.12, 0.35, 0.25], ready: [-0.75, -0.7, -0.5] } },

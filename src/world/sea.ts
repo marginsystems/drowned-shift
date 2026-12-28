@@ -7,8 +7,8 @@ import type { Shared } from './shade.ts'
 const SKY = /* glsl */`
 uniform sampler2D wSky; uniform vec3 wMoonDir; uniform float wFlash;
 vec3 wSkyAt(vec3 d, float blur) {
-	float u = fract(0.5 - (atan(d.z, -d.x) + ${SKY_TURN.toFixed(4)}) / 6.2831853), v = (0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265) * 2048.0 / 1088.0;
-	vec3 c = textureGrad(wSky, vec2(u, 1.0 - v), vec2(0.0003 + blur * 0.03, 0.0), vec2(0.0, 0.0006 + blur * 0.05)).rgb;
+	float u = fract(0.5 - (atan(d.z, -d.x) + ${SKY_TURN.toFixed(4)}) / 6.2831853), v = 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;
+	vec3 c = textureGrad(wSky, vec2(u, 1.0 - v), vec2(0.0003 + blur * 0.03, 0.0), vec2(0.0, (0.0006 + blur * 0.05) * 1088.0 / 2048.0)).rgb;
 	float m = max(0.0, dot(d, wMoonDir));
 	c *= 0.42 + 1.5 * pow(m, 5.0);
 	// The moon itself, behind thin cloud.

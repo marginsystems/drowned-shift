@@ -8,7 +8,7 @@ const PAY = 'Hits and kills pay scrip, for doors and the guns on the walls'
 const LAST = 'The last one only walks. Nail up and spend while it lives'
 /** From this tide on the last one walks and is waited for, but not on a special tide: docs/DESIGN.md. */
 const LAST_FROM = 3
-export type LessonId = 'reload' | 'shoot' | 'melee' | 'run' | 'walk' | 'aim' | 'swap' | 'spend' | 'board' | 'last' | 'goal'
+export type LessonId = 'reload' | 'shoot' | 'melee' | 'run' | 'walk' | 'aim' | 'swap' | 'spend' | 'board' | 'last' | 'goal' | 'cut' | 'saw'
 /** `once`: something to know, not a key to press. It is said a single time, and makes way for what is `urgent`.
  *  `brief`: its moment is short, so it takes the place of a line that can wait. */
 interface Lesson { id: LessonId; needs(): boolean; say: Record<Device, string>; urgent?: true; once?: true; brief?: true }
@@ -21,6 +21,8 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
   let begun = 0, walked = 0, turned = 0, yaw = 0, kills = 0, hurt = false, fresh = true
   const last = { x: 0, z: 0 }
   const slot = () => ctx.weapons.slots[ctx.weapons.active]
+  /** What is in the hands cuts, so nobody has to be told of a trigger, of sights or of the knife. */
+  const blade = () => { const s = slot(), t = s && ctx.weapons.stats[s.id]; return t?.kind === 'melee' ? t : null }
   const close = (z: ZombieView) => { const p = ctx.player.position, dx = z.position.x - p.x, dz = z.position.z - p.z; return dx * dx + dz * dz < 4.84 }
   const near = () => { for (const z of ctx.zombies.list) if ((z.state === 'chase' || z.state === 'attack') && close(z)) return true; return false }
   /** A plank is missing somewhere, and nobody is at the windows. */
@@ -30,14 +32,16 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
   // What needs a hand now stands before what can wait.
   const LESSONS: Lesson[] = [
     { id: 'reload', urgent: true, needs: () => { const s = slot(), full = (s && ctx.weapons.stats[s.id]?.mag) ?? 8; return !!s && s.reserve > 0 && fewLeft(s.mag, full) && ctx.weapons.reloading === 0 }, say: { mouse: '{R} to reload', pad: '{X} to reload', touch: 'Tap the magazine to reload' } },
-    { id: 'melee', urgent: true, needs: near, say: { mouse: '{V} cuts what is close, and pays the most', pad: '{RB} cuts what is close, and pays the most', touch: 'Tap the knife to cut what is close' } },
-    { id: 'shoot', needs: () => ctx.zombies.alive > 0, say: { mouse: 'They are at the windows. Shoot for the head: it pays more', pad: 'They are at the windows. Shoot for the head: it pays more', touch: 'They are at the windows. Hold the big button to shoot, drag on it to aim' } },
+    { id: 'melee', urgent: true, needs: () => !blade() && near(), say: { mouse: '{V} cuts what is close, and pays the most', pad: '{RB} cuts what is close, and pays the most', touch: 'Tap the knife to cut what is close' } },
+    { id: 'cut', once: true, needs: () => !!blade() && !blade()!.fuel && ctx.zombies.alive > 0, say: { mouse: 'Strike with the left button. Hold the right one first and it comes from above', pad: 'Strike with the right trigger. Hold the left one first and it comes from above', touch: 'Tap the big button to strike. Tap the sight first and it comes from above' } },
+    { id: 'saw', once: true, needs: () => !!blade()?.fuel && ctx.zombies.alive > 0, say: { mouse: 'Hold the left button and lean on them. It burns fuel, and its board has more', pad: 'Hold the right trigger and lean on them. It burns fuel, and its board has more', touch: 'Hold the big button and lean on them. It burns fuel, and its board has more' } },
+    { id: 'shoot', needs: () => !blade() && ctx.zombies.alive > 0, say: { mouse: 'They are at the windows. Shoot for the head: it pays more', pad: 'They are at the windows. Shoot for the head: it pays more', touch: 'They are at the windows. Hold the big button to shoot, drag on it to aim' } },
     { id: 'board', once: true, brief: true, needs: calm, say: { mouse: 'Slack water: hold {E} at a window to nail its planks back up', pad: 'Slack water: hold {LB} at a window to nail its planks back up', touch: 'Slack water: hold the hand at a window to nail its planks back up' } },
     { id: 'last', once: true, brief: true, needs: alone, say: { mouse: LAST, pad: LAST, touch: LAST } },
     { id: 'spend', once: true, needs: () => kills > 0 && !near(), say: { mouse: PAY, pad: PAY, touch: PAY } },
     { id: 'run', needs: () => hurt, say: { mouse: 'Hold {Shift} to run. Do not let them close in', pad: 'Press the left stick to run. Do not let them close in', touch: 'Push the stick to its edge to run' } },
     { id: 'walk', needs: () => true, say: { mouse: '{W}{A}{S}{D} to walk, the mouse to look', pad: 'Left stick to walk, right stick to look', touch: 'Left thumb walks, right thumb looks' } },
-    { id: 'aim', needs: () => kills > 0, say: { mouse: 'Hold the right mouse button to aim', pad: 'Hold the left trigger to aim', touch: 'Tap the sight to aim' } },
+    { id: 'aim', needs: () => !blade() && kills > 0, say: { mouse: 'Hold the right mouse button to aim', pad: 'Hold the left trigger to aim', touch: 'Tap the sight to aim' } },
     { id: 'swap', needs: () => ctx.weapons.slots.filter(Boolean).length > 1, say: { mouse: '{Q} changes the weapon', pad: '{Y} changes the weapon', touch: 'Tap the arrows to change the weapon' } },
   ]
   const wait = new Map<LessonId, number>()

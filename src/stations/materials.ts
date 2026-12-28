@@ -9,6 +9,9 @@ import { readSolids, type Solids } from './solids.ts'
 /** A rectangle of the sheet, in uv. */
 export interface Rect { u0: number; v0: number; u1: number; v1: number }
 
+/** The height of that canvas. It is no square any more since two boards more hang on the walls. */
+export const HIGH = 2560
+
 /** Signs are drawn when they are first asked for, onto one canvas that every sign shares. */
 export class Sheet {
   readonly texture: THREE.Texture
@@ -17,10 +20,10 @@ export class Sheet {
   private readonly rows: { x: number; y: number; h: number }[] = []
   private bottom = 4
   private readonly known = new Map<string, Rect>()
-  /** Pictures are measured on a sheet of `size`. A smaller scale keeps their places and draws them coarser. */
-  constructor(readonly size = 2048, private readonly scale = 1) {
+  /** Pictures are measured on a sheet of `size` by `high`. A smaller scale keeps their places and draws them coarser. */
+  constructor(readonly size = 2048, private readonly scale = 1, readonly high = size) {
     const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
-    if (canvas) canvas.width = canvas.height = size * scale
+    if (canvas) { canvas.width = size * scale; canvas.height = high * scale }
     this.g = canvas?.getContext('2d') ?? null
     this.texture = canvas ? new THREE.CanvasTexture(canvas) : new THREE.Texture()
     this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 8
@@ -31,11 +34,11 @@ export class Sheet {
     let row: (typeof this.rows)[number] | null = null
     for (const r of this.rows) if (r.h >= h && r.x + w + 4 <= this.size && (!row || r.h < row.h)) row = r
     // Far too low for that row: better a row of its own, while there is room for one.
-    if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.size) { row = { x: 4, y: this.bottom, h }; this.rows.push(row); this.bottom += h + 6 }
+    if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.high) { row = { x: 4, y: this.bottom, h }; this.rows.push(row); this.bottom += h + 6 }
     if (!row) { console.error(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
     const { x, y } = row, g = this.g; row.x += w + 6
     if (g) { g.save(); g.scale(this.scale, this.scale); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); this.texture.needsUpdate = true }
-    const s = this.size, r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / s, v1: 1 - y / s }
+    const s = this.size, t = this.high, r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / t, v1: 1 - y / t }
     this.known.set(key, r)
     return r
   }
@@ -200,7 +203,7 @@ export interface Look {
 
 const SURFACES = ['woodA', 'woodB', 'paintA', 'paintB', 'steelA', 'steelB'] as const
 export function createLook(ctx: Ctx): Look {
-  const sheet = new Sheet(2048, ctx.quality === 'low' ? 0.5 : 1)
+  const sheet = new Sheet(2048, ctx.quality === 'low' ? 0.5 : 1, HIGH)
   const one = (r: number, g: number, b: number, srgb: boolean) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t }
   const flat = one(128, 128, 200, false), uniforms = Object.fromEntries(SURFACES.map(k => [k, { value: (k.endsWith('A') ? one(150, 146, 140, true) : flat) as THREE.Texture }])) as Record<(typeof SURFACES)[number], { value: THREE.Texture }>
   function own(name: string, o: THREE.MeshStandardMaterialParameters = {}) {

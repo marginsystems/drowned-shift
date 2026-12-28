@@ -26,6 +26,12 @@ describe('blood on the eye', () => {
 })
 
 describe('what is on gun and gloves', () => {
+  it('clears blood while paused without drying rain off the gloves', () => {
+    const s = createSoil(); s.splash(0.7); s.blood(0.4); s.frame(1, 0.7)
+    expect(s.now.w).toBeGreaterThan(0)
+    s.frame(0, 0, false)
+    expect(s.now.toArray()).toEqual([0, 0, 0.7, 0])
+  })
   const run = (s: ReturnType<typeof createSoil>, seconds: number, rain = 0) => { for (let i = 0; i < seconds * 60; i++) s.frame(1 / 60, rain) }
   it('dries, gets more with each kill but never covers everything, and is washed off by the rain', () => {
     const s = createSoil(); s.blood(0.2); run(s, 1); const first = s.now.x

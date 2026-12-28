@@ -14,6 +14,9 @@ export const SHOTS: Record<string, Pulse> = {
 }
 export const HANDS = { out: pulse(0, 0.3, 24), in: pulse(0.2, 0.32, 30), ready: pulse(0.36, 0.7, 48), cycle: pulse(0.18, 0.42, 34), dry: pulse(0, 0.22, 16) }
 export const BODIES = { knife: pulse(0.62, 0.5, 95), kill: pulse(0.3, 0.8, 62), hurt: pulse(1, 0.35, 210), land: pulse(0.8, 0, 130) }
+/** A blade: through the air, in somebody, and through somebody from above. And the engine of the saw, again and again: free, and with a body on the bar. */
+export const CUTS = { swing: pulse(0.05, 0.3, 40), cut: pulse(0.55, 0.55, 70), chop: pulse(1, 0.6, 150), runs: pulse(0.12, 0.42, 100), bites: pulse(0.75, 0.6, 100) }
+const TURNS = 0.1
 /** The last round throws harder, and so it does here. */
 const LAST = 1.25
 /** A jump on the flat comes down with 5.9 metres a second and is not felt, a fall at the second speed is felt in full. */
@@ -29,7 +32,7 @@ export function createRumble(ctx: Ctx) {
   const wish = { startDelay: 0, duration: 0, strongMagnitude: 0, weakMagnitude: 0 }
   /** How often each has said no in this run. A new run has a new one: an answer that is still on its way goes to the old. */
   let noes = { pad: 0, touch: 0 }
-  let playing = false, over = false, until = -1, strong = 0, on: 'pad' | 'touch' = 'pad', next: Pulse | null = null, share = 1, asked = 0, turn = 0
+  let playing = false, over = false, until = -1, strong = 0, on: 'pad' | 'touch' = 'pad', next: Pulse | null = null, share = 1, asked = 0, turn = 0, buzz = 0, from = false
 
   const pad = () => { for (const p of navigator.getGamepads()) if (p?.connected && p.mapping === 'standard') return p; return null }
 
@@ -77,12 +80,17 @@ export function createRumble(ctx: Ctx) {
       bus.on('weapon:cycle', () => feel(HANDS.cycle)); bus.on('weapon:dry', () => feel(HANDS.dry))
       bus.on('zombie:die', e => { if (e.by !== 'pickup') feel(BODIES.kill) })
       bus.on('melee', e => { if (e.hit) feel(BODIES.knife) })
+      bus.on('weapon:swing', e => { from = e.heavy; feel(CUTS.swing, e.heavy ? 1.4 : 1) })
+      bus.on('zombie:hit', e => { if (e.weapon === 'machete') feel(from ? CUTS.chop : CUTS.cut) })
       bus.on('player:hurt', e => feel(BODIES.hurt, clamp(e.damage / ctx.player.maxHealth / HURT, 0.35, 1)))
       bus.on('player:land', e => { if (e.speed > LAND[0]) feel(BODIES.land, clamp((e.speed - LAND[0]) / (LAND[1] - LAND[0]), 0.3, 1)) })
     },
     /** What the hands do in a reload. */
     hand(what: 'out' | 'in' | 'ready') { feel(HANDS[what]) },
-    step() { if (next && ctx.now >= until) { if (ctx.now - asked > PATIENCE) next = null; else play(next, share) } },
-    reset() { still(); until = -1; over = false; noes = { pad: 0, touch: 0 } },
+    step() {
+      const g = ctx.weapons.motor; if (g?.on && g.rev > 0.3 && ctx.now >= buzz) { buzz = ctx.now + TURNS; feel(g.load > 0.5 ? CUTS.bites : CUTS.runs, g.rev) }
+      if (next && ctx.now >= until) { if (ctx.now - asked > PATIENCE) next = null; else play(next, share) }
+    },
+    reset() { still(); until = -1; buzz = 0; from = false; over = false; noes = { pad: 0, touch: 0 } },
   }
 }

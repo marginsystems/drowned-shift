@@ -16,6 +16,7 @@ Each round is a **tide**. The water rises, the lamps dip, and the drowned climb 
 - **Combos** are kills in a row, each within three seconds of the last, and less the longer it goes. A brass tag counts them while the water rises over it. When it is under, or when you are hurt, you are paid 10 for each from the third on.
 - **Shutters, a freezer door and a net gate** open the rest of the building, and with it a way round.
 - **Tool boards** on the walls hold the guns that the workers signed out. Come back for ammunition at half the price.
+- **Two of the boards hold no gun.** The Kelpcutter cuts up to three in one sweep, and comes down on one alone when you hold it up first. The Keelhauler is a saw that holds on to whoever it bites, for as long as there is fuel. A blade pays 30 a kill on top.
 - **The salvage crane** hauls a crate out of the sea and opens it. It can be anything. Sometimes it is only something drowned.
 - **Odd tins** from the canteen lockers change what you can do: Ironbelly, Quick Hands, Sea Legs and Second Wind.
 - **What the dead still carry** glows for a while where they fell: a full crate of ammunition, a dead calm, double scrip or fresh boards.
@@ -36,10 +37,12 @@ Your time card is punched for every tide. It is also your result.
 | Look | Mouse | Right stick | Right thumb |
 | Shoot | Left button | Right trigger | Big button, drag on it to aim |
 | Aim | Right button | Left trigger | The sight |
+| Swing the machete or run the saw | Left button | Right trigger | Big button |
+| With the machete or saw equipped, chop from above or lunge | V, middle button, or hold right and press left | RB, or hold the left trigger and pull the right | The knife |
 | Reload | R | X | The magazine |
 | Use, hold to nail planks | E or F | LB | The hand |
 | Change weapon | Q, 1, 2 or the wheel | Y | The arrows |
-| Gutting knife | V or middle button | RB | The knife |
+| With a gun equipped, use the gutting knife | V or middle button | RB | The knife |
 | Run | Hold Shift | Press the left stick | Push the stick past its edge |
 | Jump, crouch | Space, C | A, B | |
 | Pause | Escape or P | Start | Top right |

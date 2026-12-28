@@ -41,7 +41,10 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     /** On the floor, for good or until Second Wind has done its work: nothing to aim at and nothing to buy. */
     down: false,
     /** null when the hands are empty. */
-    weapon: null as string | null, mag: 0, reserve: 0, magSize: 0, other: null as string | null, reload: 0,
+    weapon: null as string | null, mag: 0, reserve: 0, magSize: 0,
+    /** The weapon in hand needs no rounds, so nothing is counted. Or it burns fuel: then mag is what is in the tank, of a hundred. */
+    bare: false, fuel: false,
+    other: null as string | null, reload: 0,
     scrip: 0, tide: 0, rising: false, left: 0,
     /** 0 low water .. 1 high water: what is left of a tide, or how close the next one is. */
     level: 0,
@@ -186,8 +189,9 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     const slot = weapons.slots[weapons.active] ?? null
     if (slot) {
       const stats = weapons.stats[slot.id]
-      hud.weapon = named(slot.id, slot.level); hud.mag = slot.mag; hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)
-    } else { hud.weapon = null; hud.mag = hud.reserve = hud.magSize = 0 }
+      hud.weapon = named(slot.id, slot.level); hud.mag = Math.ceil(slot.mag); hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)
+      hud.fuel = !!stats?.fuel; hud.bare = stats?.kind === 'melee' && !hud.fuel
+    } else { hud.weapon = null; hud.mag = hud.reserve = hud.magSize = 0; hud.bare = hud.fuel = false }
     let other: string | null = null
     for (let i = 0; i < weapons.slots.length; i++) { const s = weapons.slots[i]; if (s && i !== weapons.active) { other = named(s.id, s.level); break } }
     hud.other = other

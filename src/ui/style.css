@@ -88,7 +88,9 @@
 /* The gun: stencil, and wheels that turn. */
 .gun{position:absolute;right:var(--right);bottom:var(--bottom);display:flex;flex-direction:column;align-items:flex-end;gap:.35em;opacity:0}.gun.on{opacity:1}
 .gun .name{font:400 1.3em/1.1 Crate,serif;letter-spacing:.02em}
-.count{display:flex;align-items:flex-end;gap:.7em;position:relative}
+.count{display:flex;align-items:flex-end;gap:.7em;position:relative;transition:margin .22s cubic-bezier(.3,.9,.3,1),opacity .18s,transform .22s cubic-bezier(.3,.9,.3,1)}
+/* What needs no rounds: the wheels go down out of the way, and the name comes to where they were. */
+.gun.bare .count{opacity:0;margin-top:-3.55em;transform:translateY(.8em)}
 .wheels{display:flex;gap:2px;padding:3px;border-radius:.3em;background:#071013c7;box-shadow:inset 0 0 0 1.5px #e9e6d85c}
 .wheel{width:1.02em;height:1.24em;font-size:2.5em;line-height:1.24;overflow:hidden;text-align:center;border-radius:.06em;background:linear-gradient(#05090a,#2a3335 42%,#2a3335 58%,#05090a)}.wheel.hide{display:none}
 .strip{--d:0;transform:translateY(calc(var(--d)*-1.24em));transition:transform .08s}.strip b{display:block;height:1.24em}

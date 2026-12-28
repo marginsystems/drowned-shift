@@ -1,4 +1,4 @@
-// Fingers that move. A hand of hands.glb is frozen around what it holds, and it brings the joints it was made from. Here they become its
+// Fingers that move. A hand of tools/weapons/hands.glb is frozen around what it holds, and it brings the joints it was made from. Here they become its
 // bones, and each corner finds its own by where it lies, so the file needs no weights. At rest nothing is bent: the hand is what was baked.
 import * as THREE from 'three'
 import { clamp, ease } from '../player/spring.ts'

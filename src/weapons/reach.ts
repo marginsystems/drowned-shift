@@ -53,6 +53,8 @@ export interface Reach {
   hand(side: Side, keys: readonly Key[], t: number): void
   /** The old magazine, or the empty shell of a gun that has none, falls from where it is when the clock `t` of a reload goes past `at`. `from`: how far it has come out of the gun by then. Asked for in every frame: a reload that is taken up again later has its old one on the floor already. */
   toss(t: number, at: number, v: P, spin: P, from?: P): void
+  /** A shoulder goes along with a blow in this frame, by so much. */
+  lean(side: Side, x: number, y: number, z: number): void
   /** How far the first finger pulls. */
   pull: number
   /** After the gun and its parts are where this picture shows them. @param jump the hands go over softly from where they were */
@@ -64,6 +66,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
   const root = new THREE.Group(); root.name = 'arms in the game'; // for the pages in dev/ and the tests: who holds what
   root.add(arms.root); dress(arms.root)
   for (const side of SIDES) arms[side].fade = 0
+  const leans = { left: new THREE.Vector3(), right: new THREE.Vector3() }
   const known = new Map<string, Known>(), ask: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }, last: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }
   const m4 = new THREE.Matrix4(), gun = new THREE.Matrix4(), part = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), more = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3()
   // The magazine that falls: its speed and spin, in the space of the eye.
@@ -114,6 +117,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
       arms.snap(); return told
     },
     hand(side, keys, t) { ask[side].keys = keys; ask[side].t = t },
+    lean(side, x, y, z) { leans[side].set(x, y, z) },
     toss(t, at, v, spin, from = NONE) { fly.from = from; fly.asked = true; fly.begins = fly.was >= 0 && fly.was < at && t >= at; fly.was = t; fly.start = v; fly.turns = spin },
     frame(dt, id, m, arm, fresh) {
       const k = known.get(id); root.visible = !!k; if (!k) { fly.was = -1; return }
@@ -123,6 +127,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
         // Broken off: from where the hand is and not at once. But not where one way ends as the next begins: there a softer way would only pull the hand off what it has.
         if ((now.keys !== was.keys || now.t < was.t - 0.02 && now.keys) && !goesOn(was, now)) arms[side].soften(fresh ? 0 : 0.16)
         put(k, side, m); was.keys = now.keys; was.t = now.t; now.keys = null
+        arms[side].shoulder.add(leans[side]); leans[side].set(0, 0, 0) // rig.ts has put it in its place for this picture
       }
       if (fresh) arms.snap()
       arms.frame(dt); drop(k, m, dt); fly.asked = false

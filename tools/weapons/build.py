@@ -1,9 +1,10 @@
-"""Builds public/weapons/*.glb: shapes, unwrapping, baking, export. Nothing else is needed than Blender as a Python module:
+"""Builds the knife for public/weapons/ and the hands for tools/weapons/hands.glb: shapes, unwrapping, baking, export. Nothing else is needed than Blender as a Python module:
 
     python -m venv .venv && .venv/bin/pip install bpy
     .venv/bin/python tools/weapons/build.py                  every gun, the knife and the hands
     .venv/bin/python tools/weapons/build.py pump hands       only these
     .venv/bin/python tools/weapons/build.py joints           only where the fingers of the hands bend, without a new bake
+    node tools/weapons/knife-hand.mjs                        after the hands or their joints: the one hand that is shipped
 
 Set THREADS=1 to run several at once. The result is the same for the same version of Blender.
 """
@@ -25,6 +26,7 @@ from guns import GUNS
 from kit import v
 
 OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/weapons'))
+HANDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hands.glb')
 SIZE = 1024
 # One tile of the glove and of the sleeve is this wide, in metres.
 TILE = 0.12
@@ -394,7 +396,9 @@ def hands():
     export('hands', done, tint=True)
     path = os.path.join(OUT, 'hands.glb')
     slim(path)
-    return joints(path), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
+    # All of them stay here: the arms of arms.glb hold the guns. knife-hand.mjs takes out the one that is shipped.
+    os.replace(path, HANDS)
+    return joints(HANDS), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
 
 
 if __name__ == '__main__':
@@ -405,7 +409,7 @@ if __name__ == '__main__':
     for name in sys.argv[1:] or [*(g for g in GUNS if g not in made), 'hands']:
         t = time.time()
         if name == 'joints':
-            print(f"JOINTS: {joints(os.path.join(OUT, 'hands.glb')) / 1e6:.2f} MB")
+            print(f"JOINTS: {joints(HANDS) / 1e6:.2f} MB")
             continue
         size, faces = hands() if name == 'hands' else gun(name)
         print(f'BUILT {name}: {faces} triangles, {size / 1e6:.2f} MB, {time.time() - t:.0f} s', flush=True)
