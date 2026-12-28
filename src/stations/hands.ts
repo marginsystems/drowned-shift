@@ -67,20 +67,23 @@ function createClaws(look: Look, grips: readonly Grip[]) {
 export interface Hands extends Station { readonly up: number }
 export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
   const shape = hammerShape(), claws = createClaws(look, boards.grips)
-  const tool = ctx.weapons?.boarding?.(new THREE.Mesh(shape.geometry(), look.own('hammer')), new THREE.Vector3(...HAMMER.face))
-  if (tool) {
-    let up = 0
-    return {
-      get up() { return up },
-      reset() { up = 0; claws.hide() },
-      step() {},
-      frame() {
-        claws.frame()
-        const work = ctx.player.alive ? boards.work : null
-        up = tool(work, work ? swing(work.p) : 0)
-        boards.press(up)
-      },
-    }
+  // Stations can be built before the arms load. Keep the bare hammer separate from the
+  // sculpted glove below and offer the very same mesh until the rig accepts it.
+  const hammer = new THREE.Mesh(shape.geometry(), look.own('hammer')), face = new THREE.Vector3(...HAMMER.face)
+  const bind = () => ctx.weapons?.boarding?.(hammer, face)
+  let tool = bind(), up = 0
+  function useRig(work: Boards['work']) {
+    tool ??= bind()
+    if (!tool) return false
+    up = tool(work, work ? swing(work.p) : 0)
+    boards.press(up)
+    return true
+  }
+  if (tool) return {
+    get up() { return up },
+    reset() { up = 0; claws.hide() },
+    step() {},
+    frame() { claws.frame(); useRig(ctx.player.alive ? boards.work : null) },
   }
   // The stand-alone station scene and a failed arm load still have the sculpted pair.
   const grip = look.shapes.get('grip')
@@ -89,8 +92,8 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
   if (palm) flat.add('plain', palm)
   const left = flat.mesh(look, 'left hand'); root.name = 'stations:hands'; root.visible = false; root.add(right, left); look.root.add(root)
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3(), D = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), m = new THREE.Matrix4(), back = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0)
-  const nail = new THREE.Vector3(), hold = new THREE.Vector3(), out = new THREE.Vector3(), face = new THREE.Vector3(...HAMMER.face), turn = new THREE.Vector3(...HAMMER.turn), a = new THREE.Vector3()
-  let up = 0, p = 0
+  const nail = new THREE.Vector3(), hold = new THREE.Vector3(), out = new THREE.Vector3(), turn = new THREE.Vector3(...HAMMER.turn), a = new THREE.Vector3()
+  let p = 0
   /** The way from the eye to a place, but never further to the side than a hand would go. */
   const towards = (to: THREE.Vector3) => { D.copy(to).sub(eye); const far = D.length() || 1; D.divideScalar(far); const side = D.dot(F); if (side < 0.62) D.addScaledVector(F, 0.62 - side + 0.1).normalize(); return far }
   return {
@@ -100,6 +103,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
     frame(_t, dt) {
       claws.frame()
       const w = ctx.player.alive ? boards.work : null
+      if (useRig(w)) { root.visible = false; return }
       if (w) {
         if (up < 0.02) { nail.copy(w.point); hold.copy(w.hold) }
         p = w.p; const near = 1 - Math.exp(-26 * dt); nail.lerp(w.point, near); hold.lerp(w.hold, near); out.copy(w.normal)
