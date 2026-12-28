@@ -21,6 +21,8 @@ export interface Now {
   calm?: boolean
   /** A flare flies or burns. */
   lit?: boolean
+  /** The support hand is holding the knife. */
+  cutting?: boolean
   /** What is different about this reload. */
   own?: Own
 }

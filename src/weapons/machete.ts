@@ -45,6 +45,7 @@ export function createMachete(ctx: Ctx, shot: Shot, wide: () => number): Tool & 
   let t = -1, drawn = -1, side: 1 | -1 = -1, heavy = false, marks: readonly Mark[] = ACROSS, asked = 9, hard = false, up = 0, upBefore = 0, drag = 0, bodies = 0, last = 0, said = false, look = 0
   // With fewer flashes: how far down it is and how far raised, now and where this blow began.
   let went = 0, rose = 0, wentFirst = 0, roseFirst = 0
+  let playing = false, left = LEFT.raised, when = 0
 
   const flat = (p: THREE.Vector3) => Math.hypot(p.x - eye.x, p.z - eye.z)
   /** To the right of the view, along the floor. */
@@ -124,8 +125,12 @@ export function createMachete(ctx: Ctx, shot: Shot, wide: () => number): Tool & 
       }
       if (t >= k.all) { t = -1; hard = false }
     },
-    frame(dt, at) { gore.frame(dt); look = at },
+    frame(dt, at) { gore.frame(dt); look = at; playing = true },
     move(n, f) {
+      // During a swap the old blade is still going down. Keep its last pose even if taking it
+      // back immediately has already reset the swing on the simulation clock.
+      if (!playing) { f.arms?.hand('left', left, when); smear.clear(); return }
+      playing = false
       const a = clamp(ctx.now > 0 ? (look - ctx.now) / STEP : 0, 0, 1), lift = smooth(upBefore + (up - upBefore) * a)
       // Not a step behind like the rest: a hit stops the world in the frame of the blow, and there the blade has to be in the body.
       drawn = t < 0 ? -1 : t + a * STEP * (drag > 0 ? K.drag : 1)
@@ -142,7 +147,9 @@ export function createMachete(ctx: Ctx, shot: Shot, wide: () => number): Tool & 
       // The arms do it, not the hand: the right shoulder goes along, and the left one goes back for it.
       arms.lean('right', (shown[0]! - READY[1]) * 0.42, (shown[1]! - READY[2]) * 0.3, (shown[2]! - READY[3]) * 0.75)
       arms.lean('left', (shown[0]! - READY[1]) * 0.18, 0, -(shown[2]! - READY[3]) * 0.4)
-      if (calm) arms.hand('left', LEFT.raised, 0); else if (drawn < 0) arms.hand('left', LEFT.raised, lift); else arms.hand('left', heavy ? LEFT.heavy : side === 1 ? LEFT.slash : LEFT.back, drawn)
+      left = calm || drawn < 0 ? LEFT.raised : heavy ? LEFT.heavy : side === 1 ? LEFT.slash : LEFT.back
+      when = calm ? 0 : drawn < 0 ? lift : drawn
+      arms.hand('left', left, when)
       n.part = 0
     },
   }

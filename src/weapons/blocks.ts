@@ -96,6 +96,11 @@ export function blocks(id: WeaponId): THREE.Group {
   const g = new THREE.Group(); g.name = id
   g.add(...(BUILD[id] ?? BUILD.sidearm)()); return g
 }
-export const knife = () => { const g = new THREE.Group(); g.name = 'knife'; g.add(box('steel', 0.0022, 0.022, 0.13, 0, 0, -0.1), box('wood', 0.018, 0.026, 0.1, 0, -0.002, 0.015), box('glove', 0.045, 0.05, 0.075, 0, -0.004, 0.02), box('cloth', 0.078, 0.078, 0.28, 0.01, -0.02, 0.2)); return g }
+export const knife = (bare = false) => {
+  const g = new THREE.Group(), body = new THREE.Group(); g.name = 'knife'; body.name = 'body'; g.add(body)
+  body.add(box('steel', 0.0022, 0.022, 0.13, 0, 0, -0.1), box('wood', 0.018, 0.026, 0.1, 0, -0.002, 0.015))
+  if (!bare) g.add(box('glove', 0.045, 0.05, 0.075, 0, -0.004, 0.02), box('cloth', 0.078, 0.078, 0.28, 0.01, -0.02, 0.2))
+  return g
+}
 export const bolt = () => { const g = new THREE.Group(), turned = new THREE.Group(); turned.rotation.y = Math.PI; turned.add(tube('steel', 0.007, 0.38, -0.02), tube('steel', 0.013, -0.02, -0.07, 0, 0, 4, 0.0015), box('steel', 0.05, 0.004, 0.02, 0, 0, 0.03)); g.add(turned); return g }
 export const star = () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.1, 0.7) }))); return g }
