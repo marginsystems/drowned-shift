@@ -2,12 +2,39 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { MAX_BOARDS, STEP } from '../../src/contract.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { createFake } from './fake.ts'
 
 const folder = new URL('../../src/stations/', import.meta.url), files = readdirSync(folder).filter(f => f.endsWith('.ts')).map(f => ({ f, text: readFileSync(new URL(f, folder), 'utf8') }))
 
 describe('the shaders of the stations', () => {
+  it('keeps the palm shadow on just the plank being held, even where two overlap', () => {
+    const fake = createFake(), stations = createStations(fake.ctx); fake.ctx.stations = stations
+    fake.rules.boards.set('w2', 2); stations.reset()
+    const ids = new Set<number>()
+    let held: { value: number } | undefined
+    fake.ctx.scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.name.startsWith('boards:')) return
+      const tags = o.geometry.getAttribute('timber'), index = o.geometry.index
+      for (let i = 0; i < tags.count; i++) ids.add(tags.getX(i))
+      let mixed = 0
+      for (let i = 0; i < index.count; i += 3) {
+        const tag = tags.getX(index.getX(i))
+        if (tag !== tags.getX(index.getX(i + 1)) || tag !== tags.getX(index.getX(i + 2))) mixed++
+      }
+      expect(mixed).toBe(0)
+      const { vertexShader, fragmentShader } = THREE.ShaderLib.standard, shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> }
+      o.material.onBeforeCompile(shader, null)
+      expect(shader.vertexShader).toContain('timber - heldTimber'); expect(shader.fragmentShader).toContain('vHeldTimber > .5')
+      held = shader.uniforms.heldTimber
+    })
+    expect(ids.size).toBe(fake.ctx.world.windows.length * MAX_BOARDS)
+    fake.rules.prompt = { id: 'w2', kind: 'board', label: '', cost: 0, can: true, hold: 1 }
+    fake.rules.progress = 0.5; fake.run(stations, STEP); stations.boards.press(1)
+    expect(held!.value).toBe(MAX_BOARDS + 2)
+    stations.reset(); expect(held!.value).toBe(-1)
+  })
   it('have the edges of every smoothstep in order', () => {
     let seen = 0
     for (const { f, text } of files) for (const m of text.matchAll(/smoothstep\(\s*(-?\s*[\d.]+)\s*,\s*(-?\s*[\d.]+)\s*,/g)) { seen++; const [lo, hi] = [m[1], m[2]].map(s => Number(s.replace(/\s/g, ''))); expect(lo, `${f}: ${m[0]}`).toBeLessThan(hi) }

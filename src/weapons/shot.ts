@@ -26,7 +26,7 @@ export function createRing(n: number) {
   return () => all[i = (i + 1) % n]
 }
 
-/** Keep the original contacts, including coincident pellets. Only visual marks are deduplicated. */
+/** Keep the contacts, including coincident pellets. Only visual marks are deduplicated. */
 interface Pellet { hit: ZombieHit; damage: number }
 interface Tally { hit: ZombieHit; sum: number; best: number; pellets: Pellet[]; n: number }
 
@@ -55,9 +55,14 @@ export function createShot(ctx: Ctx) {
       let mine: Tally | null = null
       for (let i = 0; i < used; i++) if (tally[i].hit.id === hit.id) { mine = tally[i]; break }
       if (!mine) { mine = tally[used] ??= { hit, sum: 0, best: 0, pellets: [], n: 0 }; used++; mine.hit = hit; mine.sum = mine.best = mine.n = 0 }
-      const pellet = mine.pellets[mine.n++] ??= { hit, damage: amount }
-      pellet.hit = hit; pellet.damage = amount; mine.sum += amount
-      if (amount > mine.best) { mine.best = amount; mine.hit = hit }
+      // A ray lends us a contact. Snapshot it in this pellet's slot before asking
+      // for another ray. Keep the body's own contact fields as well as both vectors.
+      const pellet = mine.pellets[mine.n++] ??= { hit: { ...hit, point: new THREE.Vector3(), normal: new THREE.Vector3() }, damage: 0 }
+      const { point, normal } = pellet.hit
+      Object.assign(pellet.hit, hit)
+      pellet.hit.point = point.copy(hit.point); pellet.hit.normal = normal.copy(hit.normal)
+      pellet.damage = amount; mine.sum += amount
+      if (mine.n === 1 || amount > mine.best) { mine.best = amount; mine.hit = pellet.hit }
     }
     if (wall && seen.length < gun.stats.pierce) ctx.bus.emit('weapon:impact', { point: ring().copy(wall.point), normal: ring().copy(wall.normal), surface: wall.surface, weapon: gun.stats.id })
   }

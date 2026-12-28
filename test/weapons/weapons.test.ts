@@ -64,10 +64,16 @@ describe('a shot', () => {
       return { id: 1, part, point: origin.clone().addScaledVector(dir, distance), normal: V(0, 0, 1), distance }
     })
     let i = 0, calls = 0
-    ctx.zombies.ray = () => [contacts[i++]]
+    // The next ray may reuse the same record and vectors.
+    const borrowed = { ...contacts[0], point: V(0, 0, 0), normal: V(0, 0, 0) }
+    ctx.zombies.ray = () => {
+      const h = contacts[i++]
+      borrowed.point.copy(h.point); borrowed.normal.copy(h.normal); borrowed.part = h.part; borrowed.distance = h.distance
+      return [borrowed]
+    }
     ctx.zombies.damage = (hit, amount, o) => {
       calls++
-      expect(hit).toBe(contacts[0]); expect(amount).toBe(74); expect(o.also).toHaveLength(2)
+      expect(hit).toEqual(contacts[0]); expect(amount).toBe(74); expect(o.also).toEqual([contacts[2].point, contacts[3].point])
       expect(o.pellets?.map(p => p.hit)).toEqual(contacts)
       expect(o.pellets?.map(p => p.damage)).toEqual([30, 30, 8, 6])
     }

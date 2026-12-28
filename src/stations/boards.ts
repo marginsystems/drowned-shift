@@ -192,7 +192,7 @@ class Window {
   readonly told: Held = { on: [0, 0], at: [new THREE.Vector3(), new THREE.Vector3()], turn: [new THREE.Quaternion(), new THREE.Quaternion()] }
   private readonly rest: Float32Array; private readonly restN: Float32Array
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute
-  constructor(ctx: Ctx, look: Look, material: THREE.Material, readonly spot: WindowSpot, index: number) {
+  constructor(ctx: Ctx, look: Look, material: THREE.Material, readonly spot: WindowSpot, readonly index: number) {
     this.root = anchor(spot, `boards:${spot.id}`)
     const side = spot.width / 2 + 0.12, wall = Math.max(wallAt(ctx.world, spot, side, spot.sill + 0.5), wallAt(ctx.world, spot, -side, spot.sill + 0.5))
     // The contract gives the sill. The top is where a ray up through the opening meets the lintel.
@@ -219,6 +219,11 @@ class Window {
     if (room(below, mid) > room(above, mid)) mid.edge = -1
     this.rest = new Float32Array(out.p); this.restN = new Float32Array(out.n)
     const g = new THREE.BufferGeometry()
+    // The near and far meshes share a material across every window. Tag both halves
+    // of each plank so a crossing board never picks up the support hand's shadow.
+    const timber = new Uint16Array(out.p.length / 3)
+    for (const k of this.planks) timber.fill(index * MAX_BOARDS + k.i, k.start, k.start + k.parts[5])
+    g.setAttribute('timber', new THREE.BufferAttribute(timber, 1))
     g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array(out.p), 3).setUsage(THREE.DynamicDrawUsage)))
     g.setAttribute('normal', (this.nor = new THREE.BufferAttribute(new Float32Array(out.n), 3).setUsage(THREE.DynamicDrawUsage)))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(out.c, 4)); g.setAttribute('kind', new THREE.Float32BufferAttribute(out.k, 1)); g.setIndex(out.i)
@@ -260,12 +265,14 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   const windows = new Map<WindowId, Window>(), material = look.own('boards'); let index = 0
   // Only the timber receives this soft contact. The hand is drawn through a different
   // lens, so centre it on the world-space grip and scale the penumbra with distance.
-  const palm = new THREE.Vector4(0, 0, 0, 0), before = material.onBeforeCompile.bind(material)
+  const palm = new THREE.Vector4(0, 0, 0, 0), heldTimber = { value: -1 }, before = material.onBeforeCompile.bind(material)
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     shader.uniforms.boardPalm = { value: palm }
-    shader.fragmentShader = 'uniform vec4 boardPalm;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      if (boardPalm.w > 0.) {
+    shader.uniforms.heldTimber = heldTimber
+    shader.vertexShader = 'attribute float timber; uniform float heldTimber; varying float vHeldTimber;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvHeldTimber = abs(timber - heldTimber) < .5 ? 1. : 0.;')
+    shader.fragmentShader = 'uniform vec4 boardPalm; varying float vHeldTimber;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (boardPalm.w > 0. && vHeldTimber > .5) {
         vec3 at = (viewMatrix * vec4(boardPalm.xyz, 1.)).xyz;
         vec3 d = (-vViewPosition - at) / max(.55, -at.z);
         d.y += .033;
@@ -466,11 +473,14 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   return {
     grips,
     get work() { return holding ? work : null },
-    press(weight) { palm.set(work.hold.x, work.hold.y, work.hold.z, holding ? smooth(weight, 0.8, 1) : 0) },
+    press(weight) {
+      heldTimber.value = holding && holdAt ? holdAt.index * MAX_BOARDS + holding.i : -1
+      palm.set(work.hold.x, work.hold.y, work.hold.z, holding ? smooth(weight, 0.8, 1) : 0)
+    },
     nailed: id => windows.get(id)?.count ?? 0,
     gripOf(id) { for (const w of windows.values()) if (w.hand.who === id && w.hand.on[0] + w.hand.on[1] > 0) return w.told; return null },
     reset() {
-      holding = holdAt = null; linger = palm.w = 0; hint.clear()
+      holding = holdAt = null; heldTimber.value = -1; linger = palm.w = 0; hint.clear()
       for (const w of windows.values()) {
         const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; g.low = false; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
         for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
