@@ -374,9 +374,9 @@ export const VIEW_BOXES: [V3, V3][] = [
  *  player's eyes are. The last one ends there, with the same look, so that nothing jumps when the player takes over. They are short: a
  *  camera that rushes past glittering water and lit tables makes them flash. At 2, 1.5 and 1.5 s they keep to three flashes a second. */
 export const EYE = 1.65
-export const SHOTS: { id: string; from: V3; to: V3; look: V3; fov: number }[] = [
-  { id: 'sea', from: [25, 3.2, 51], to: [22.5, 3.3, 49], look: [4, 8.6, 12], fov: 56 },
-  { id: 'windows', from: [-21.5, 1.9, -20.3], to: [-14.5, 1.75, -19.4], look: [-3.5, 1.9, -17.2], fov: 52 },
+export const SHOTS: { id: string; from: V3; to: V3; look: V3; fov: number; tall?: number }[] = [
+  { id: 'sea', from: [30.6, 2.3, -61.6], to: [29.4, 2.2, -59], look: [10, 7.5, 0], fov: 42 },
+  { id: 'windows', from: [-19.1, 1.86, -19.98], to: [-18.3, 1.82, -19.9], look: [-3.5, 1.9, -17.2], fov: 52, tall: 62 },
   { id: 'floor', from: [START.at[0], 2.1, -4.8], to: [START.at[0], EYE, START.at[2]], look: [START.at[0], EYE, -17], fov: 78 },
 ]
 /** Signs on the walls: the middle of each, where it looks, how wide it is (half as high), and its cell in signs.webp (tools/world/signs.py). tall: only so much of the height of the cell, from its middle. left: how much of the paint is left at its left and right end. */

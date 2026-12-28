@@ -52,7 +52,7 @@ export function createOpening(ctx: Ctx, loan: Loan): Opening {
     put() {
       if (!on || !loan.take()) return
       const s = ctx.world.shots![way]!, last = way === count() - 1, u = Math.min(1, (t - since) / long(way))
-      loan.aim(p.lerpVectors(s.from, s.to, last ? slow(u) : u), s.look, upright(s.fov, camera.aspect))
+      loan.aim(p.lerpVectors(s.from, s.to, last ? slow(u) : u), s.look, Math.min(s.tall ?? 80, upright(s.fov, camera.aspect)))
       // The end is the view of the player, whatever they have set and whichever way they look.
       const k = last ? THREE.MathUtils.smoothstep(t, shot.seconds - OPENING.into, shot.seconds) : 0
       if (k) { camera.position.lerp(loan.eyes.position, k); camera.quaternion.slerp(loan.eyes.turn, k); camera.fov += (loan.eyes.fov - camera.fov) * k }

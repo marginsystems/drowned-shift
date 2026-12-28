@@ -5,7 +5,7 @@ import type { ZoneId } from '../contract.ts'
 import { BUILDING, HIGH, SLIP, WALL, WINDOW, WINDOWS, ZONES, zoneOf, type V3 } from './layout.ts'
 import type { Shared } from './shade.ts'
 
-export interface Night { group: THREE.Group; show(outside: boolean, fog: number): void }
+export interface Night { group: THREE.Group; windows: THREE.Mesh; show(outside: boolean, fog: number): void }
 
 /** The light of each room as one sees it from far away. */
 const GLOW: Record<ZoneId, V3> = { packing: [1, 0.52, 0.17], cold: [0.2, 0.75, 0.7], boiler: [1, 0.27, 0.04], slipway: [0.45, 0.6, 0.62] }
@@ -95,6 +95,6 @@ void main() {
 }
 
 export function createNight(shared: Shared): Night {
-  const group = new THREE.Group(), wFog = { value: 0 }; group.name = 'night'; group.visible = false; group.add(smoke(shared, wFog), light(shared, wFog))
-  return { group, show(outside, fog) { group.visible = outside; wFog.value = fog } }
+  const group = new THREE.Group(), wFog = { value: 0 }; group.name = 'night'; group.visible = false; const windows = light(shared, wFog); group.add(smoke(shared, wFog), windows)
+  return { group, windows, show(outside, fog) { group.visible = outside; wFog.value = fog } }
 }

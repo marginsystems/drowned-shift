@@ -122,7 +122,7 @@ void main() {
   rain.frustumCulled = false; rain.renderOrder = 1.5; group.add(rain)
 
   return {
-    group, part: wPart.value,
+    group, part: wPart.value, water: [dome, water] as THREE.Object3D[],
     frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide },
     follow(eye: THREE.Vector3, density: number) { dome.position.copy(eye); dome.updateMatrixWorld(); haze.value = density },
   }

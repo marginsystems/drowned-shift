@@ -42,7 +42,7 @@ export function createWorld(ctx: Ctx): World {
     wallWeapons: WALL_WEAPONS.map(w => ({ ...spot(w), weapon: w.weapon })),
     perks: PERKS.map(p => ({ ...spot(p), perk: p.perk })),
     crates: CRATES.map(spot),
-    shots: SHOTS.map(s => ({ id: s.id, from: v(s.from), to: v(s.to), look: v(s.look), fov: s.fov })),
+    shots: SHOTS.map(s => ({ id: s.id, from: v(s.from), to: v(s.to), look: v(s.look), fov: s.fov, tall: s.tall })),
     zones: ZONES.map(({ id, label }) => ({ id, label })),
     zoneAt: p => zoneOf(p.x, p.z),
     ray: collider.ray,

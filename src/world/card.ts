@@ -14,12 +14,12 @@ export function line(): <T>(job: Todo<T>) => Promise<T> {
 type Card = Pick<THREE.WebGLRenderer, 'initTexture' | 'copyTextureToTexture'>
 export interface Sent<T> { texture: T; fill(): Promise<void> }
 
-/** One picture for one texture. `like` says what kind of texture it is, before it is sent. */
-export async function picture(assets: Assets, card: Card, path: string, like: (t: THREE.Texture) => void): Promise<Sent<THREE.Texture>> {
+/** One picture for one texture. `like` says what kind of texture it is, before it is sent. `width`: how wide it is on the card, when that is not as wide as the file. */
+export async function picture(assets: Assets, card: Card, path: string, like: (t: THREE.Texture) => void, width?: () => number): Promise<Sent<THREE.Texture>> {
   const texture = new THREE.Texture(); texture.flipY = false; like(texture) // it is turned over while it is unpacked: WebGL leaves an ImageBitmap as it is
   let turn = 0
   async function fill() {
-    const mine = ++turn, image = await createImageBitmap(new Blob([await assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
+    const mine = ++turn, w = width?.(), image = await createImageBitmap(new Blob([await assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none', ...(w ? { resizeWidth: w, resizeQuality: 'high' as const } : {}) })
     try {
       if (mine !== turn) return // the graphics card went a second time, and a newer one is at it
       texture.image = image; texture.needsUpdate = true; card.initTexture(texture)

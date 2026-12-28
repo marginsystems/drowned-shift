@@ -144,10 +144,10 @@ The limit is 60 MB. So that no part eats up the room of another, each has its ow
 
 | Part | At most |
 | --- | --- |
-| World | 23.7 |
+| World | 24.4 |
 | Eight guns | 14.5 |
 | Zombies | 10 |
-| Stations | 4 |
+| Stations | 3.3 |
 | Code and interface | 2.7 |
 | Hands | 2.5 |
 | Sound recordings | 2 |

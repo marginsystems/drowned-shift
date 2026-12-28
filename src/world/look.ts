@@ -14,6 +14,7 @@ import { createLeaks } from './leaks.ts'
 import { createLife } from './life.ts'
 import { createMirror, type Mirror } from './mirror.ts'
 import { createNight } from './night.ts'
+import { createPlates } from './plates.ts'
 import { createRooms } from './rooms.ts'
 import { createSignals, signalUniforms } from './signals.ts'
 import { OPENINGS, createSight, slice, type Box as Space, type Part, type Slice } from './sight.ts'
@@ -94,6 +95,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     ...signalUniforms(),
   } satisfies Shared)
 
+  const painted = createPlates(ctx, shared); painted.catch(() => {}) // it is waited for below
+
   // ---- the building
   const building = new THREE.Group(); building.name = 'cannery'
   /** Core shows all there is in one picture, so that nothing has to go to the graphics card in a run, and leaves nothing out that is not in front of the camera. Then no room is taken away either. */
@@ -152,7 +155,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     into.add(mesh)
     if (door) { const d = DOORS.find(q => q.id === door)!; doors.set(door, { mesh: into, zone: d.zone, open: false, now: 0, opening: OPENINGS.find(o => o.door === door)!.box, way: door === 'freezer-door' ? new THREE.Vector3(-d.w * 0.985, 0, 0) : door === 'net-gate' ? new THREE.Vector3(d.w * 0.985, 0, 0) : new THREE.Vector3(0, d.h * 0.985, 0) }) }
   }
-  building.add(signs(paint.texture, shared))
+  const words = signs(paint.texture, shared); building.add(words)
   scene.add(building)
   const sea = createSea(ctx, sky.texture, shared, toMoon); scene.add(sea.group)
   const lamps = createLamps(ctx, power, shared, age); scene.add(lamps.group)
@@ -162,6 +165,9 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const feet = createFeet(ctx); const left = createTraces(wAge), wFog = { value: 0 }, leaks = createLeaks(shared, wFog), wet = createWet(ctx, left.map, shared); scene.add(feet.mesh, left.mesh, leaks.mesh, wet.mesh)
   const life = createLife(ctx, shared); scene.add(life.group)
   const night = createNight(shared); scene.add(night.group)
+  const plates = await painted; scene.add(plates.group)
+  /** What is not in the two pictures of the opening, or is painted in them. */
+  const live = [words, zones.get('glass')!, air.group, signals.group, feet.mesh, left.mesh, leaks.mesh, wet.mesh, life.group, night.windows, ...sea.water]; let hidden: boolean[] | null = null
 
   // ---- what shines back
   let seen: THREE.WebGLRenderTarget[] = []
@@ -193,7 +199,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   let returns = 0
   ctx.bus?.on('graphics:restored', ({ wait }) => {
     const mine = ++returns
-    wait(Promise.all([surfaces, props, lightA, lightB, lightC, sky, paint, shines].map(p => next(() => p.fill()))).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) { settle(); glowing.renew() } }))
+    wait(Promise.all([surfaces, props, lightA, lightB, lightC, sky, paint, shines, plates].map(p => next(() => p.fill()))).then(() => { if (mine === returns && !renderer.getContext().isContextLost()) { settle(); glowing.renew() } }))
   })
   ctx.bus?.on('quality', () => { for (const list of materials.values()) for (const m of list) m.needsUpdate = true })
 
@@ -225,6 +231,11 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     }
     const open = every ? ALL : sight.parts.get('outside'); sea.group.visible = !!open; if (open) sea.part.fromArray(open)
     if (camera === ctx.camera) { life.show(inPicture, eye.zone); leaks.show(inPicture); wFog.value = fog.density; night.show(every || sight.parts.has('above'), fog.density) } // the mirror leaves both out
+    if (camera === ctx.camera) {
+      const still = plates.show(every)
+      if (hidden && !still) { live.forEach((o, i) => { o.visible = hidden![i]! }); hidden = null }
+      if (still) { hidden ??= live.map(o => o.visible); for (const o of live) o.visible = false; for (const [, g] of rooms) g.visible = false; sea.group.visible = night.group.visible = true }
+    }
     for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
     const fresh = cutTo; if (camera === ctx.camera && cutTo) { lamps.renew(); cutTo = false } // the puddles have used them up, and without what they leave out
     return fresh
