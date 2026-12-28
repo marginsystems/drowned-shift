@@ -664,17 +664,20 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const kick = (b: number, g: number) => { const v = b * 3, jx = z.wp[v] - z.position.x, jz = z.wp[v + 2] - z.position.z, rx = px - (jx * c - jz * s), ry = py - (z.wp[v + 1] - z.position.y), rz = pz - (jx * s + jz * c), l = Math.max(0.12, long(rx, ry, rz)), k = g * power / l; z.fling[v] += Math.max(-26, Math.min(26, (ry * dz - rz * dy) * k)); z.fling[v + 1] += Math.max(-26, Math.min(26, (rz * dx - rx * dz) * k)); z.fling[v + 2] += Math.max(-26, Math.min(26, (rx * dy - ry * dx) * k)) }
     if (h.part === 'head') { kick(B.neck, 9); kick(B.head, 13); kick(B.spine3, 3) } else if (h.part === 'arm') { const shoulder = bone < B.armR ? B.armL : B.armR; kick(B.spine3, 8); kick(B.spine2, 5); kick(shoulder, 9); if (bone !== shoulder) kick(shoulder + 1, 11) } else if (h.part === 'leg') { const left = px > 0; kick(left ? B.thighL : B.thighR, 6); z.dipping += 1.5 * power; kick(B.spine2, 2) } else { kick(B.spine1, 4); kick(B.spine2, 5); kick(B.spine3, 6); z.fling[B.head * 3] += -dz * 7 * power }
   }
-  type How = { weapon: string; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'; also?: readonly THREE.Vector3[]; severs?: boolean }
+  type How = Parameters<Zombies['damage']>[2]
+  function armOf(z: Drowned, h: Contact) {
+    return h.part === 'arm' ? h.bone ?? boneAt(z, rig.bodies[z.body], h.point, 'arm') : -1
+  }
   const onFeet = (z: Drowned) => z.mode === Mode.Chase || z.mode === Mode.Attack || z.mode === Mode.Stare || z.mode === Mode.Stagger || z.mode === Mode.Up
   /** A shell counts once towards health. Only the pellets that hit an arm count towards breaking it. */
   function damageArms(z: Drowned, bone: number, amount: number, lethal: boolean, o: How) {
     const limit = Math.min(SEVER.most, Math.max(SEVER.least, SEVER.share * z.full))
-    const count = o.also?.length ?? 0, each = amount / (count + 1)
+    const count = o.pellets?.length || 1
     let worst = -1
-    for (let i = -1; i < count; i++) {
-      const b = i < 0 ? bone : boneAt(z, rig.bodies[z.body], o.also![i])
+    for (let i = 0; i < count; i++) {
+      const pellet = o.pellets?.[i], b = pellet ? armOf(z, pellet.hit) : bone
       if (b < 0 || part(b) !== 'arm' || z.gone[b]) continue
-      z.hurtArm[b] += each
+      z.hurtArm[b] += pellet ? pellet.damage : amount
       if (worst < 0 || z.hurtArm[b] > z.hurtArm[worst]) worst = b
     }
     if (lethal && bone >= 0) worst = bone
@@ -683,11 +686,11 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   }
   function damage(h: Contact, amount: number, o: How) {
     const z = list.find(a => a.id === h.id); if (!z || !z.alive) return
-    const arm = h.part === 'arm' ? h.bone ?? boneAt(z, rig.bodies[z.body], h.point, 'arm') : -1
+    const arm = armOf(z, h)
     if (h.part === 'arm' && (arm < 0 || z.gone[arm])) return
     z.face.wince(); z.health -= amount; const lethal = z.health <= 0, share = amount / z.full, power = Math.min(1.7, 0.45 + share * 1.1 + o.push * 0.09), left = side(z, h.point) > 0; z.struckBy.copy(o.dir).normalize(); harm(z, h, share, lethal, o, arm)
     if (!z.fall.on) flinch(z, h, o.dir, power, arm)
-    const torn = o.by === 'gun' && (arm >= 0 || !!o.also?.length) && damageArms(z, arm, amount, lethal, o)
+    const torn = o.by === 'gun' && (arm >= 0 || !!o.pellets?.length) && damageArms(z, arm, amount, lethal, o)
     ctx.bus.emit('zombie:hit', { id: z.id, part: h.part, damage: amount, point: h.point, dir: o.dir, weapon: o.weapon, lethal })
     if (lethal) { die(z, h, o, torn, arm); return }
     if (z.feign) { z.feign = 0; z.until = Math.min(z.until, z.since + 0.25); jolt(z, o, 0.5) } // found out

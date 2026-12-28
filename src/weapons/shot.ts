@@ -26,12 +26,13 @@ export function createRing(n: number) {
   return () => all[i = (i + 1) % n]
 }
 
-/** `also`: where the pellets of the shot met this body, `n` of them. The one that counts for the hit is among them. */
-interface Tally { hit: ZombieHit; sum: number; best: number; also: THREE.Vector3[]; n: number }
+/** Keep the original contacts, including coincident pellets. Only visual marks are deduplicated. */
+interface Pellet { hit: ZombieHit; damage: number }
+interface Tally { hit: ZombieHit; sum: number; best: number; pellets: Pellet[]; n: number }
 
 export function createShot(ctx: Ctx) {
   const ring = createRing(64), right = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Vector3()
-  const tally: Tally[] = [], seen: number[] = [], also: THREE.Vector3[] = []
+  const tally: Tally[] = [], seen: number[] = [], also: THREE.Vector3[] = [], pellets: Pellet[] = []
   let used = 0
 
   /** Turns `dir` by up to `cone` radians. r 0..1 from the middle out, turn 0..1 round it. */
@@ -53,8 +54,9 @@ export function createShot(ctx: Ctx) {
       seen.push(hit.id)
       let mine: Tally | null = null
       for (let i = 0; i < used; i++) if (tally[i].hit.id === hit.id) { mine = tally[i]; break }
-      if (!mine) { mine = tally[used] ??= { hit, sum: 0, best: 0, also: [], n: 0 }; used++; mine.hit = hit; mine.sum = mine.best = mine.n = 0 }
-      mine.sum += amount; (mine.also[mine.n] ??= new THREE.Vector3()).copy(hit.point); mine.n++
+      if (!mine) { mine = tally[used] ??= { hit, sum: 0, best: 0, pellets: [], n: 0 }; used++; mine.hit = hit; mine.sum = mine.best = mine.n = 0 }
+      const pellet = mine.pellets[mine.n++] ??= { hit, damage: amount }
+      pellet.hit = hit; pellet.damage = amount; mine.sum += amount
       if (amount > mine.best) { mine.best = amount; mine.hit = hit }
     }
     if (wall && seen.length < gun.stats.pierce) ctx.bus.emit('weapon:impact', { point: ring().copy(wall.point), normal: ring().copy(wall.normal), surface: wall.surface, weapon: gun.stats.id })
@@ -74,8 +76,12 @@ export function createShot(ctx: Ctx) {
       along(gun, origin, ray)
     }
     for (let i = 0; i < used; i++) {
-      const t = tally[i]; also.length = 0; for (let k = 0; k < t.n; k++) if (t.also[k].distanceToSquared(t.hit.point) > 1e-6) also.push(t.also[k])
-      ctx.zombies.damage(t.hit, t.sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push * (n === 1 ? 1 : Math.min(1, GRAZE + (1 - GRAZE) * t.n / (n * FULL))), by: 'gun', also })
+      const t = tally[i]; also.length = pellets.length = 0
+      for (let k = 0; k < t.n; k++) {
+        const p = t.pellets[k]; pellets.push(p)
+        if (p.hit.point.distanceToSquared(t.hit.point) > 1e-6) also.push(p.hit.point)
+      }
+      ctx.zombies.damage(t.hit, t.sum, { weapon: gun.stats.id, dir: ring().copy(dir), push: gun.feel.push * (n === 1 ? 1 : Math.min(1, GRAZE + (1 - GRAZE) * t.n / (n * FULL))), by: 'gun', also, pellets: n > 1 ? pellets : undefined })
     }
     return used
   }
