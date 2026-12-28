@@ -12,7 +12,7 @@ import type { Slot } from '../../src/weapons/action.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { through, type Key, type Mark, type Reach } from '../../src/weapons/reach.ts'
 import type { Fitted } from '../../src/weapons/arms.ts'
-import type { Model } from '../../src/weapons/rig.ts'
+import { GUN_FOV, type Model } from '../../src/weapons/rig.ts'
 import { box, createStage } from '../player/room.ts'
 import { gltf, skinned } from './files.ts'
 
@@ -54,6 +54,36 @@ function shows(p: Awaited<ReturnType<typeof play>>) {
   return there
 }
 const HAND = new WeakMap<THREE.BufferGeometry, number[]>()
+/** Open end of the sleeve, the row furthest from the hand. */
+function rim(mesh: THREE.SkinnedMesh) {
+  const p = mesh.geometry.getAttribute('position')
+  return Array.from({ length: p.count }, (_, i) => i).sort((a, b) => p.getY(a) - p.getY(b)).slice(0, 33)
+}
+
+it('keeps both machete sleeves beyond the ultrawide frame between simulation ticks', async () => {
+  const { ctx, w, keys, look, step } = await play('machete', 0)
+  const sleeves = [look.reach.arms.right, look.reach.arms.left].map(({ mesh }) => ({ mesh, edge: rim(mesh) }))
+  const at = V(), half = Math.tan(GUN_FOV * Math.PI / 360)
+  ctx.camera.aspect = 21 / 9; ctx.camera.updateProjectionMatrix()
+  keys.press('fire')
+  for (let tick = 0; tick < 60; tick++) {
+    step(0)
+    // A 24 Hz frame can catch the slash halfway between two fixed steps. Sample the full
+    // arc more finely, including the return stroke, using the weapon projection.
+    for (let i = 0; i < 8; i++) {
+      ctx.player.frame(STEP / 8, i / 8); w.frame(STEP / 8, i / 8); ctx.camera.updateMatrixWorld()
+      for (const { mesh, edge } of sleeves) {
+        mesh.skeleton.update()
+        for (const k of edge) {
+          mesh.getVertexPosition(k, at).applyMatrix4(mesh.matrixWorld).applyMatrix4(ctx.camera.matrixWorldInverse)
+          if (at.z < -0.02 && Math.abs(at.y) < -at.z * half && Math.abs(at.x) < -at.z * half * ctx.camera.aspect)
+            throw new Error(`${mesh.name} sleeve ends in view at tick ${tick + i / 8}`)
+        }
+      }
+    }
+  }
+}, 30000)
+
 /** All of it, frame by frame, and a little of what comes after. No two reloads are the same, so some tests look at more than one. */
 async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awaited<ReturnType<typeof play>>, time: number) => void | Promise<void>, times = 1) {
   const p = await play(id, 2, level)
@@ -280,8 +310,7 @@ describe('the arms on the guns', () => {
     expect(slot.jam).toBeUndefined(); expect(all.bolt, 'the bolt is drawn').toBeGreaterThan(50); if (!calm) expect(seen.bolt, 'by a hand in the picture').toBeGreaterThan(50); else for (const name in seen) expect(seen[name], `${name} in sight`).toBeLessThan(0.5)
   })
   it.each(WAYS)('%s, empty %s, level %i: no arm ends inside the picture', async (id, empty, level) => {
-    // The open end of each sleeve: the row of points that is furthest from the hand.
-    const at = V(), rims = new Map<THREE.SkinnedMesh, number[]>(), rim = (m: THREE.SkinnedMesh) => { const y = m.geometry.getAttribute('position'), all = Array.from({ length: y.count }, (_, i) => i).sort((a, b) => y.getY(a) - y.getY(b)); return all.slice(0, 33) }, seen: string[] = []
+    const at = V(), rims = new Map<THREE.SkinnedMesh, number[]>(), seen: string[] = []
     await reload(id, empty, level, (p, time) => {
       p.ctx.scene.updateMatrixWorld(true); const eye = p.ctx.camera.matrixWorld.clone().invert(), tan = Math.tan(THREE.MathUtils.degToRad((p.ctx.camera as THREE.PerspectiveCamera).fov / 2))
       for (const side of ['left', 'right'] as const) { const m = p.look.reach.arms[side].mesh; m.skeleton.update(); if (!rims.has(m)) rims.set(m, rim(m)); if (rims.get(m)!.some(i => { m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld).applyMatrix4(eye); return at.z < -0.02 && Math.abs(at.y / at.z) < tan && Math.abs(at.x / at.z) < tan * 16 / 9 })) seen.push(`${side} at ${time.toFixed(2)}`) }
