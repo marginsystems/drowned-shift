@@ -645,17 +645,23 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   // ---------------------------------------------------------- being hit
   // A shell asks ten times in one step, and still holds what the first pellet found when the last one has flown: more than all that can be up, ten times over.
   // Keep the capsule on the hit. A raised hand often crosses to the other side of the body.
-  type Contact = ZombieHit & { bone?: number }
+  // The impulse follows the aim, but a wound follows the individual ray. Keep
+  // scalars so a pooled pellet snapshot cannot share the next ray's direction.
+  type Contact = ZombieHit & { bone?: number; dx?: number; dy?: number; dz?: number }
+  const trajectory = new THREE.Vector3()
+  function path(h: Contact, fallback: THREE.Vector3) {
+    return h.dx === undefined ? fallback : trajectory.set(h.dx, h.dy!, h.dz!)
+  }
   const hits: Contact[] = Array.from({ length: 512 }, () => ({ id: 0, part: 'torso' as HitPart, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 })); let hi = 0
   const found: { distance: number; bone: number } = { distance: 0, bone: 0 }
   function ray(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     const out: ZombieHit[] = []
-    for (const z of list) { if (!z.alive || !sweep(z, rig.bodies[z.body], o, d, max, found, W)) continue; const h = hits[hi++ % hits.length]; h.id = z.id; h.bone = found.bone; h.part = part(found.bone); h.distance = found.distance; h.point.copy(d).multiplyScalar(found.distance).add(o); h.normal.copy(W); out.push(h) }
+    for (const z of list) { if (!z.alive || !sweep(z, rig.bodies[z.body], o, d, max, found, W)) continue; const h = hits[hi++ % hits.length]; h.id = z.id; h.bone = found.bone; h.part = part(found.bone); h.distance = found.distance; h.dx = d.x; h.dy = d.y; h.dz = d.z; h.point.copy(d).multiplyScalar(found.distance).add(o); h.normal.copy(W); out.push(h) }
     return out.sort((a, b) => a.distance - b.distance)
   }
   function near(p: THREE.Vector3, d: THREE.Vector3, reach: number, half: number) {
     const out: ZombieHit[] = []
-    for (const z of list) { if (!z.alive || !reachOf(z, rig.bodies[z.body], p, d, reach, half, found, W)) continue; const h = hits[hi++ % hits.length]; h.id = z.id; h.bone = found.bone; h.part = part(found.bone); h.distance = found.distance; const b = found.bone * 3; h.point.set(z.wp[b], z.wp[b + 1], z.wp[b + 2]); h.normal.copy(d).negate(); out.push(h) }
+    for (const z of list) { if (!z.alive || !reachOf(z, rig.bodies[z.body], p, d, reach, half, found, W)) continue; const h = hits[hi++ % hits.length]; h.id = z.id; h.bone = found.bone; h.part = part(found.bone); h.distance = found.distance; h.dx = h.dy = h.dz = undefined; const b = found.bone * 3; h.point.set(z.wp[b], z.wp[b + 1], z.wp[b + 2]); h.normal.copy(d).negate(); out.push(h) }
     return out.sort((a, b) => a.distance - b.distance)
   }
   /** The struck part gives way: a turn about the joints above it, from the lever of the blow. */
@@ -722,15 +728,24 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     z.wounds.add(b, rig.bodies[z.body].rest, z.wq, z.wp, z.size, x, y, w, d.x / l, d.y / l, d.z / l, radius, kind, near, weapon)
   }
   /** A shot: where it goes in and, if it was hard, where it comes out. A blade: a cut, never twice in the same place. A blast: up to three places on the side that faces it. */
-  function harm(z: Drowned, h: ZombieHit, share: number, lethal: boolean, o: How, arm: number) {
+  function harm(z: Drowned, h: Contact, share: number, lethal: boolean, o: How, arm: number) {
     const body = rig.bodies[z.body], p = h.point, l = o.dir.length() || 1, dx = o.dir.x / l, dy = o.dir.y / l, dz = o.dir.z / l
     if (o.by === 'blast') { for (let i = 0; i < WOUND.places; i++) { const [b, to] = TEARS[Math.floor(luck(z, 911 + z.nextTear) * TEARS.length)]; z.nextTear++; if (z.gone[b]) continue; const e = tip(z, body, b, to, 0.25 + 0.5 * luck(z, 517 + z.nextTear)), r = thick(z, body, b); wound(z, b, e[0] - dx * r, e[1] - dy * r, e[2] - dz * r, o.dir, WOUND.torn * (0.7 + 0.6 * luck(z, 271 + z.nextTear)) * Math.min(1, 0.4 + share), Kind.Torn, o.weapon) } return }
     if (o.by === 'melee') { const b = arm >= 0 ? arm : boneAt(z, body, p), a = luck(z, 613 + z.nextTear) * 0.12 - 0.06, c = luck(z, 197 + z.nextTear) * 0.12 - 0.06, r = 0.1 * z.size; z.nextTear++; wound(z, b, p.x - dx * r - dz * a, p.y - dy * r + c, p.z - dz * r + dx * a, o.dir, WOUND.blade, Kind.Cut, o.weapon); return }
     if (o.by !== 'gun') return
-    const b = arm >= 0 ? arm : boneAt(z, body, p), radius = WOUND.shot + WOUND.more * Math.min(1, share); wound(z, b, p.x, p.y, p.z, o.dir, radius, Kind.In, o.weapon)
-    // The other pellets of a shell: a smaller hole each, on the part that each of them met.
-    if (o.also) for (let i = 0; i < o.also.length && i < WOUND.pellets; i++) { const q = o.also[i]; wound(z, boneAt(z, body, q), q.x, q.y, q.z, o.dir, WOUND.pellet, Kind.In, o.weapon) }
-    if (lethal || share >= WOUND.through) { const on = thick(z, body, b) * 1.9; wound(z, b, p.x + dx * on, p.y + dy * on, p.z + dz * on, D.set(-dx, -dy, -dz), radius * WOUND.out, Kind.Out, o.weapon) }
+    const b = arm >= 0 ? arm : h.bone ?? boneAt(z, body, p), radius = WOUND.shot + WOUND.more * Math.min(1, share)
+    wound(z, b, p.x, p.y, p.z, path(h, o.dir), radius, Kind.In, o.weapon)
+    if (o.also) for (let i = 0; i < o.also.length && i < WOUND.pellets; i++) {
+      const q = o.also[i]
+      // The deduplicated points borrow the pellet's vector for this call.
+      let pellet: Contact | undefined
+      if (o.pellets) for (const other of o.pellets) if (other.hit.point === q) { pellet = other.hit; break }
+      wound(z, pellet?.bone ?? boneAt(z, body, q), q.x, q.y, q.z, pellet ? path(pellet, o.dir) : o.dir, WOUND.pellet, Kind.In, o.weapon)
+    }
+    if (lethal || share >= WOUND.through) {
+      const on = thick(z, body, b) * 1.9, line = D.copy(path(h, o.dir)).normalize()
+      wound(z, b, p.x + line.x * on, p.y + line.y * on, p.z + line.z * on, line.negate(), radius * WOUND.out, Kind.Out, o.weapon)
+    }
   }
   /** Above 0: on its left. */
   function side(z: Drowned, p: THREE.Vector3) { const a = z.yaw + Math.PI; return (p.x - z.position.x) * Math.cos(a) - (p.z - z.position.z) * Math.sin(a) }

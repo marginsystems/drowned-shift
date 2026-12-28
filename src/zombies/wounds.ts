@@ -2,7 +2,7 @@
 // The capsule is not the skin, so the view moves the line to where it meets the mesh, see skin.ts. All of it is only seen: nothing in the simulation asks for it.
 import type { WeaponId } from '../contract.ts'
 import { conj, rotate } from './motion.ts'
-import { met, type Skin } from './skin.ts'
+import { met, trunk, type Skin } from './skin.ts'
 import { WOUND, WOUNDS } from './tuning.ts'
 
 /** A shot that went in, one that came out, a blade, and what a blast tore off. */
@@ -57,11 +57,19 @@ export class Wounds {
   /** The same as the view has it, with the place on the skin. Only the view reads and changes these. fresh: one bit for each that is not on the skin yet, tries: how often it was looked for. */
   seen = new Float32Array(WOUNDS * EACH * 4); fresh = 0; private tries = new Uint8Array(WOUNDS)
   /** How many there are. The oldest makes room for a new one. */
+  // Bind normal and piece + 1 for actual torso intersections. A missed ray
+  // nudged onto a nearby capsule can stain it, but must never open a hole.
+  readonly surface = new Float32Array(WOUNDS * 4)
+  readonly revision = new Uint32Array(WOUNDS)
+  get newest() { return (this.next + WOUNDS - 1) % WOUNDS }
   get count() { return Math.min(this.next, WOUNDS) }
-  clear() { this.data.fill(0); this.seen.fill(0); this.next = this.fresh = 0; this.run.fill(0); this.was.fill(0); this.soak.fill(0); this.tries.fill(0); this.on.fill(0) }
+  clear() { this.surface.fill(0); this.data.fill(0); this.seen.fill(0); this.next = this.fresh = 0; this.run.fill(0); this.was.fill(0); this.soak.fill(0); this.tries.fill(0); this.on.fill(0) }
   /** A detached part keeps the marks it had at separation, even after the original body leaves the pool. */
   copyFrom(source: Wounds) {
-    this.next = source.next; this.fresh = source.fresh; this.data.set(source.data); this.seen.set(source.seen)
+    // Revisions belong to the destination. Invalidate cached anchors even
+    // if the next body has exactly the same number of hits.
+    for (let k = 0; k < WOUNDS; k++) this.revision[k]++
+    this.surface.fill(0); this.next = source.next; this.fresh = source.fresh; this.data.set(source.data); this.seen.set(source.seen)
     this.on.set(source.on); this.tries.set(source.tries); this.run.set(source.run); this.was.set(source.was); this.soak.set(source.soak)
   }
   /** b: the bone it is on. (x, y, z): the place on the capsule. (dx, dy, dz): the way in, of length 1. Both in the world. wq, wp: how the bones are now. bone: 0 only flesh .. 1 bone close under the skin. */
@@ -70,18 +78,26 @@ export class Wounds {
     conj(wq, b * 4, Q, 0); rotate(Q, 0, x - wp[v], y - wp[v + 1], z - wp[v + 2], V, 0); for (let i = 0; i < 3; i++) d[o + i] = rest[v + i] + V[i] / body
     rotate(Q, 0, dx, dy, dz, d, o + 4); d[o + 7] = kind + Math.min(0.99, bone); rotate(Q, 0, 0, -1, 0, d, o + 8); d[o + 11] = 0
     split(d, o, this.next, radius, kind, weapon)
+    this.revision[k]++; this.surface[k * 4 + 3] = 0
     this.on[k] = b; this.run[k] = this.was[k] = this.soak[k] = this.tries[k] = 0; this.fresh |= 1 << k; for (let i = o; i < o + EACH * 4; i++) this.seen[i] = d[i]
   }
   /** The view does this: the line goes to where it meets the skin. bones, row: as they are drawn, size: how large the capsules are. If it goes past, as a capsule can be wider than what one sees, it is moved towards the body. One that meets nothing all the same is looked for again in the next pictures, when the body stands otherwise. */
-  settle(skin: Skin, bones: Float32Array, row: number, rest: Float32Array, size: number) {
+  settle(skin: Skin, bones: Float32Array, row: number, rest: Float32Array, size: number, wear?: Float32Array) {
     const d = this.seen; skin.moved()
     for (let k = 0; k < WOUNDS; k++) {
       if (!(this.fresh & 1 << k)) continue; const o = k * EACH * 4, b = this.on[k], at = row + b * 8, v = b * 3, g = bones[at + 7]; this.fresh &= ~(1 << k); if (g <= 0) continue
       rotate(bones, at, rest[v] * g + (d[o] - rest[v]) * size, rest[v + 1] * g + (d[o + 1] - rest[v + 1]) * size, rest[v + 2] * g + (d[o + 2] - rest[v + 2]) * size, V, 0); let x = V[0] + bones[at + 4], y = V[1] + bones[at + 5], z = V[2] + bones[at + 6]
-      rotate(bones, at, d[o + 4], d[o + 5], d[o + 6], V, 0); const dx = V[0], dy = V[1], dz = V[2]; let found = skin.meet(bones, row, x, y, z, dx, dy, dz)
-      if (!found) { const c = skin.middle(bones, row, b), on = (c[0] - x) * dx + (c[1] - y) * dy + (c[2] - z) * dz, sx = c[0] - x - dx * on, sy = c[1] - y - dy * on, sz = c[2] - z - dz * on; for (let i = 0; i < 4 && !found; i++) { x += sx * 0.25; y += sy * 0.25; z += sz * 0.25; found = skin.meet(bones, row, x, y, z, dx, dy, dz) } }
+      rotate(bones, at, d[o + 4], d[o + 5], d[o + 6], V, 0); const dx = V[0], dy = V[1], dz = V[2]; const direct = skin.meet(bones, row, x, y, z, dx, dy, dz, wear); let found = direct
+      if (!found) { const c = skin.middle(bones, row, b), on = (c[0] - x) * dx + (c[1] - y) * dy + (c[2] - z) * dz, sx = c[0] - x - dx * on, sy = c[1] - y - dy * on, sz = c[2] - z - dz * on; for (let i = 0; i < 4 && !found; i++) { x += sx * 0.25; y += sy * 0.25; z += sz * 0.25; found = skin.meet(bones, row, x, y, z, dx, dy, dz, wear) } }
       if (!found) { if (++this.tries[k] < TRIES) this.fresh |= 1 << k; continue }
       rotate(bones, at, d[o + 8], d[o + 9], d[o + 10], V, 0); const ux = V[0], uy = V[1], uz = V[2]; d[o] = met.place[0]; d[o + 1] = met.place[1]; d[o + 2] = met.place[2]; skin.back(bones, row, dx, dy, dz, d, o + 4); skin.back(bones, row, ux, uy, uz, d, o + 8)
+      if (direct && wear && d[o + 7] < Kind.Cut && trunk.includes(b) && trunk.includes(met.bone)) {
+        // Bias the cut plane a little towards the shot to smooth over folds.
+        const n = met.normal, len = Math.hypot(n[0], n[1], n[2]), a = k * 4
+        if (len < 1e-9) continue
+        const nx = n[0] / len - 0.35 * d[o + 4], ny = n[1] / len - 0.35 * d[o + 5], nz = n[2] / len - 0.35 * d[o + 6], l = Math.hypot(nx, ny, nz)
+        this.surface[a] = nx / l; this.surface[a + 1] = ny / l; this.surface[a + 2] = nz / l; this.surface[a + 3] = met.piece + 1
+      }
     }
   }
   /** For a picture between the last two steps, so that it also runs evenly in slow motion. */
@@ -113,8 +129,20 @@ function mark(k: number, x0: number, x1: number, y0: number, y1: number) { const
 
 /** What the wounds leave of a place on the body. first: the texel where they begin, eyes: the one of the eyes, worn: the one of the skin. All lengths are metres in the bind pose.
  *  raw: open flesh. stain: blood on it. water: blood thinned by what runs out of them. bare: skin in a tear of the cloth. lip: the edge of that tear. deep: 0 at the rim of a hole .. 1 at its bottom. pit: how it slopes. */
-export const hurtBy = (first: number, eyes: number, worn: number) => /* glsl */`
+export const hurtBy = (first: number, eyes: number, worn: number, cuts = 0) => /* glsl */`
 uniform highp sampler2D boneMap;
+// Only open the skin if this view has a matching, closed interior. The
+// projection is in bind space so it follows every fold, including underlayers.
+void openTear(inout vec4 split, int i, int row, vec3 delta) {
+  if (split.w < 1.5) return;
+  split.w -= 2.0;
+  vec3 u = texelFetch(boneMap, ivec2(${cuts} + i * 2, row), 0).xyz;
+  vec3 v = texelFetch(boneMap, ivec2(${cuts + 1} + i * 2, row), 0).xyz;
+  vec2 q = vec2(dot(delta,u), dot(delta,v));
+  if (dot(q,q) > 1.42 || abs(dot(delta,normalize(cross(u,v)))) > 0.055) return;
+  float a = atan(q.y,q.x + 1e-8);
+  if (length(q) < 1.0 + 0.11 * sin(3.0*a) + 0.07 * cos(5.0*a)) discard;
+}
 struct Torn { float raw, stain, water, bare, lip, deep, bone, fresh; vec3 pit; };
 // The plane of the shot in the bind pose. Its projection on a sloped surface stretches along the line of fire.
 vec3 splitAxis(vec3 dir, vec3 down, vec2 turn) {
@@ -156,8 +184,9 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
     if ((here_ & 1) == 0) continue;
     vec4 a = texelFetch(boneMap, ivec2(${first} + i * ${EACH}, row), 0), b = texelFetch(boneMap, ivec2(${first + 1} + i * ${EACH}, row), 0);
     vec3 d = vBind - a.xyz;
-    float t = dot(d, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || dot(out_, b.xyz) > 0.15) continue;
     vec4 c = texelFetch(boneMap, ivec2(${first + 2} + i * ${EACH}, row), 0), split = texelFetch(boneMap, ivec2(${first + 3} + i * ${EACH}, row), 0);
+    openTear(split, i, row, d);
+    float t = dot(d, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || dot(out_, b.xyz) > 0.15) continue;
     vec3 along = splitAxis(b.xyz, c.xyz, split.xy), p = d - b.xyz * t;
     float r = a.w, v = dot(d, c.xyz) - r * 0.3, soaked = floor(c.w) / 255.0, kind = floor(b.w);
     float more = kind == 1.0 || kind == 3.0 ? 1.35 : 1.0, l = length(p - along * dot(p, along) * (1.0 - 1.0 / split.z));
@@ -176,12 +205,13 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
     if ((here_ & 1) == 0) continue; vec4 a = texelFetch(boneMap, ivec2(${first} + i * ${EACH}, row), 0); vec3 d = vBind - a.xyz; float dd = dot(d, d);
     vec4 c = texelFetch(boneMap, ivec2(${first + 2} + i * ${EACH}, row), 0); float under = dot(d, c.xyz); if (dd > 0.05 && (under < 0.0 || dd - under * under > 0.05)) continue;
     vec4 b = texelFetch(boneMap, ivec2(${first + 1} + i * ${EACH}, row), 0);
+    vec4 split = texelFetch(boneMap, ivec2(${first + 3} + i * ${EACH}, row), 0);
+    openTear(split, i, row, d);
     float kind = floor(b.w), bone = fract(b.w), r = a.w, ran = fract(c.w), soaked = floor(c.w) / 255.0, seed = fract(dot(a.xyz, vec3(31.7, 17.3, 53.1)) * 7.0), t = dot(d, b.xyz), facing = -dot(out_, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || facing < -0.15) continue;
     bool wild = kind == 1.0 || kind == 3.0;
     vec3 p = d - b.xyz * t;
     float l = length(p), reach = r * 5.0 + ${REACH.round} + ${REACH.soak} * soaked;
     if (l < reach) {
-      vec4 split = texelFetch(boneMap, ivec2(${first + 3} + i * ${EACH}, row), 0);
       vec3 along = splitAxis(b.xyz, c.xyz, split.xy);
       float across = dot(p, cross(b.xyz, along)), lengthwise = dot(p, along), squeeze = 1.0 - 1.0 / split.z;
       float stress = split.w, breakup = 1.0 - smoothstep(0.003, ${AFAR}, pixel);

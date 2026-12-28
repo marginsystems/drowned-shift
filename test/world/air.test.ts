@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
+import { GUN_DEPTH } from '../../src/fx/contact.ts'
 import { createAir } from '../../src/world/air.ts'
 import { HIGH, MOON, WALL, WINDOW, WINDOWS } from '../../src/world/layout.ts'
 
@@ -23,6 +24,44 @@ describe('the moonlight in the air', () => {
       expect(at.y + (o.top - o.y) + way.y * get('strong').getY(i)).toBeCloseTo(0, 4) // its upper edge ends on the floor
     }
     expect(met.size).toBe(g.instanceCount); expect(met.size).toBe(open.filter(o => (o.x ? way.z : way.x) * -Math.sign(o.wall) >= 0.2).length)
+  })
+
+  it('keeps moonlight behind the hands when the near plane slices the packing window shaft', () => {
+    const material = (air.group.getObjectByName('shafts') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material
+    expect(material.side).toBe(THREE.BackSide) // The exit face covers the whole shaft here.
+    expect(material.depthTest).toBe(true); expect(material.depthWrite).toBe(false)
+    const plain = Number(material.fragmentShader.match(/gl_FragDepth = max\(gl_FragCoord\.z, ([\d.]+)/)?.[1])
+    const reversed = Number(material.fragmentShader.match(/gl_FragDepth = min\(gl_FragCoord\.z, ([\d.]+)/)?.[1])
+    expect(plain).toBeGreaterThan(GUN_DEPTH); expect(1 - reversed).toBeCloseTo(plain)
+
+    // At 1440 × 900 the top face passed through the gun at row 800 and was clipped
+    // away by row 850. The ray is parametrised by distance along the camera's -Z.
+    const camera = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200)
+    camera.rotation.x = -0.2
+    const top = WINDOW.top + way.y / way.z * 1.2
+    const onScreen = (y: number) => {
+      const d = new THREE.Vector3(0, (1 - y / 450) * Math.tan(39 * Math.PI / 180), -1).applyQuaternion(camera.quaternion)
+      const enter = (1.65 - top) / (way.y / way.z * d.z - d.y)
+      const clip = (t: number) => new THREE.Vector4(0, 0, -t, 1).applyMatrix4(camera.projectionMatrix)
+      const p = clip(enter), original = 0.5 + p.z / p.w * 0.5
+      const exit = (1.2 - 0.26) / -d.z
+      expect(exit).toBeGreaterThan(camera.near)
+      const back = clip(exit), z = back.z / back.w * 0.5 + 0.5
+      expect(Math.max(plain, z)).toBeGreaterThan(GUN_DEPTH)
+      expect(Math.min(reversed, 1 - z)).toBeLessThan(1 - GUN_DEPTH)
+      return original
+    }
+    expect(onScreen(700)).toBeGreaterThan(plain)
+    const band = onScreen(800)
+    expect(band).toBeGreaterThan(0); expect(band).toBeLessThan(GUN_DEPTH)
+    expect(onScreen(850)).toBeLessThan(0)
+
+    // The eye is inside. The shaft ends one metre away. A person halfway
+    // through the beam must block it, but the far wall must still show it.
+    const depth = (t: number) => new THREE.Vector3(0, 0, -t).applyMatrix4(camera.projectionMatrix).z * 0.5 + 0.5
+    const dust = Math.max(plain, depth(1)), reverseDust = Math.min(reversed, 1 - depth(1))
+    expect(dust).toBeGreaterThan(depth(0.5)); expect(dust).toBeLessThan(depth(2))
+    expect(reverseDust).toBeLessThan(1 - depth(0.5)); expect(reverseDust).toBeGreaterThan(1 - depth(2))
   })
 
   describe('and the planks', () => {

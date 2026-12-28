@@ -29,6 +29,7 @@ export function createZombies(ctx: Ctx): Zombies {
       } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); drops = null; view = new View(readRig(plainRig), plainBody(), SLOTS + SEVER.keep); whole = 0 }
       const aniso = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
       view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); drops?.warm(ctx.quality !== 'low'); drops?.clear(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
+      view.group.add(view.tears.mesh)
       ctx.scene.add(view.group); ctx.world.light(view.group)
       void sheet.then(t => { seen.sheet.value.dispose(); seen.sheet.value = t; fine = true }, e => console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e))
       if (whole) void close.then(({ scene }) => { const list = closeFrom(scene, whole); sharp(list.map(c => c.material)); ctx.world.light(seen.refine(list)) }).catch(e => console.warn('The drowned go without their close version:', e instanceof Error ? e.message : e))

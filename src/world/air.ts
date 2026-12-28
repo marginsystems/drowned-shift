@@ -56,6 +56,8 @@ void main() {
 
 /** How far from the middle of the wall the light in the air begins. The wall ends at 0.2 m, and the planks on a window lie on it. */
 const CLEAR = 0.26
+/** The nearest 6% is reserved for the hands and held tools by weapons/rig.ts. Leave a little room for depth rounding. */
+const AIR_DEPTH = 0.061
 /** Planks go on from the edges to the middle: the order is SLOT in src/stations/boards.ts, which this part may not read. Each covers this much of its sixth of the window. */
 const SLOTS = [0, 5, 1, 4, 2, 3], COVERS = 0.82, nobody: readonly ZombieView[] = []
 /** How strong the light in the gaps is, for each part of them. An eye gets used to the dark: the fewer gaps, the more it sees in each. But every plank takes
@@ -69,7 +71,7 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
   const add = (axis: 'x' | 'z', wall: number, x: number, w: number, y0: number, y1: number, k: number, id?: WindowId) => {
     const inward = (axis === 'x' ? way.z : way.x) * -Math.sign(wall)
     if (inward < 0.2) return // the moon does not get in here
-    // It begins before the planks. For an eye in the light the far face draws, and where that face lies in the wall the planks would hide all the haze before them.
+    // It begins before the planks, so there is illuminated air on their near side as well.
     const s = CLEAR / inward
     const [fx, fy, fz] = axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2]
     ways.push(way.x, way.y, way.z, 0); from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y - s)
@@ -95,12 +97,15 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
   const g = boxes({ from, wide, high, ways, strong, gaps }), power = g.getAttribute('strong') as THREE.InstancedBufferAttribute, gap = g.getAttribute('gaps') as THREE.InstancedBufferAttribute
   power.setUsage(THREE.DynamicDrawUsage); gap.setUsage(THREE.DynamicDrawUsage)
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: shared, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
 attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps, way; uniform vec3 wFar; flat varying float vFar; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
 void main() {
 	vGaps = gaps; vFar = way.w;
-	vAt = origin + wide * position.x + high * position.y + way.xyz * strong.y * position.z; vStrong = strong;
+	// Use the exit face for coverage even when the entry is behind the near plane.
+	// The windows on the other wall reverse the winding of the slanted box.
+	float across = dot(cross(wide, high), way.xyz) < 0.0 ? 1.0 - position.x : position.x;
+	vAt = origin + wide * across + high * position.y + way.xyz * strong.y * position.z; vStrong = strong;
 	mat3 box = transpose(inverse(mat3(wide, high, way.xyz * strong.y))); vRow0 = box[0]; vRow1 = box[1]; vRow2 = box[2];
 	vEye = vec3(dot(vRow0, cameraPosition - origin), dot(vRow1, cameraPosition - origin), dot(vRow2, cameraPosition - origin));
 	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
@@ -120,17 +125,23 @@ float lit(float y, float x) {
 	return open;
 }
 void main() {
-	bool within = all(greaterThan(vEye, vec3(0.0))) && all(lessThan(vEye, vec3(1.0)));
 	vec3 ray = normalize(vAt - cameraPosition), r = vec3(dot(vRow0, ray), dot(vRow1, ray), dot(vRow2, ray)), a = -vEye / r, b = (1.0 - vEye) / r, near = min(a, b), far = max(a, b);
-	float t0 = max(0.0, max(near.x, max(near.y, near.z))), t1 = min(far.x, min(far.y, far.z)), here = length(vAt - cameraPosition);
-	// Of the two sides that the look goes through, one draws: the first, or the last one when the eye is inside.
-	if (t1 <= t0 || (!within && here > 0.5 * (t0 + t1))) discard;
+	float t0 = max(0.0, max(near.x, max(near.y, near.z))), t1 = min(far.x, min(far.y, far.z));
+	if (t1 <= t0) discard;
+	// The shader integrates the whole interval, so only add it when the
+	// exit is visible. A wall or body halfway along the ray occludes the
+	// full contribution even when the camera starts inside the volume.
+	#ifdef USE_REVERSED_DEPTH_BUFFER
+		gl_FragDepth = min(gl_FragCoord.z, ${(1 - AIR_DEPTH).toFixed(3)});
+	#else
+		gl_FragDepth = max(gl_FragCoord.z, ${AIR_DEPTH});
+	#endif
 	vec3 middle = cameraPosition + ray * 0.5 * (t0 + t1); float along = clamp(vEye.z + r.z * 0.5 * (t0 + t1), 0.0, 1.0);
 	float dust = 0.45 + 1.1 * n(middle * 0.8 + vec3(wTime * 0.08, -wTime * 0.05, wTime * 0.06)) * (0.5 + n(middle * 2.3 - vec3(wTime * 0.1, 0.0, 0.0)));
 	// The dust gets thin towards the sides, or a shaft would end in a line: the mean of 1.25 (1 - x⁴) along the look, across and up.
 	// With the 1.25 a shaft holds as much dust as an even one. A look from side to side keeps its brightness, one along the middle gets up to 1.56 times as much.
 	vec4 e = 2.0 * vec4(vEye.xy + r.xy * t0, vEye.xy + r.xy * t1) - 1.0; vec2 p = e.xy, q = e.zw, thin = 1.25 - 0.25 * (p * p * p * p + p * p * p * q + p * p * q * q + p * q * q * q + q * q * q * q);
-	float s = vStrong.x * min(t1 - t0, 5.0) * thin.x * thin.y * dust * (1.0 - 0.75 * along) * smoothstep(0.0, 0.4, vAt.y + 0.25);
+	float s = vStrong.x * min(t1 - t0, 5.0) * thin.x * thin.y * dust * (1.0 - 0.75 * along) * smoothstep(0.0, 0.4, cameraPosition.y + ray.y * t0 + 0.25);
 	if (vGaps.x != 0.0) {
 		vec2 m = vEye.xy + r.xy * 0.5 * (t0 + t1); float y0 = vEye.y + r.y * t0, y1 = vEye.y + r.y * t1, half_ = 0.5 * max(abs(y1 - y0), 0.012);
 		float share = (lit(m.y + half_, m.x) - lit(m.y - half_, m.x)) / (2.0 * half_);

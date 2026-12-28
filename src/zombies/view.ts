@@ -9,6 +9,7 @@ import { B, BONES, nlerp, type Rig, long, rotate } from './motion.ts'
 import { SWINGS } from './swing.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
 import { WOUNDS } from './tuning.ts'
+import { Tears } from './tears.ts'
 import { Skin } from './skin.ts'
 import { EACH, GRID, hurtBy, type Wounds } from './wounds.ts'
 
@@ -33,7 +34,7 @@ export interface Shown {
 const ROOT = new Float32Array(6)
 /** All that a corner can hang on: the bones, and behind them what swings. */
 const JOINTS = BONES + SWINGS
-const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, FACE = EYES + 1, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
+const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, CUT = EYES + 1, FACE = CUT + WOUNDS * 2, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -195,6 +196,8 @@ export class View {
   /** For each slot: who was asked about (its seed), whether a wall hides it, how many rays have met a wall, and where eye and body were then. */
   private who: Float64Array; private behind: Uint8Array; private asked: Uint8Array; private was: Float32Array; private next = 0
   /** To find where a shot meets each body. Made here and not at the first hit, as it takes longer than a picture may. */
+  readonly tears: Tears
+  private closeSkins: Skin[] = []
   private skins: Skin[]
   private eye: THREE.Camera | null = null; private sees = new THREE.Frustum(); private lit = new THREE.Frustum(); private light: THREE.Camera | null = null; private at = new THREE.Vector3()
   constructor(private rig: Rig, private bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], private slots: number) {
@@ -208,12 +211,14 @@ export class View {
     for (const m of [depth, far]) { m.onBeforeCompile = s => { s.uniforms.boneMap = bones; s.vertexShader = patchVertex(s.vertexShader, false); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>') }; m.customProgramCacheKey = () => 'drowned-shadow' }
     bodies.forEach((levels, b) => this.skin(levels[0].material, b, false))
     for (const own of [true, false]) bodies.forEach((levels, b) => levels.forEach((l, i) => { if (own || i >= this.lods - this.rough) this.add(l.geometry, levels[0].material, own, `drowned-${b}-${i}${own ? '' : '-rough'}`) }))
+    this.tears = new Tears(slots)
     this.skins = bodies.map(levels => new Skin(levels[0].geometry, JOINTS)); this.show()
   }
   /** Takes the close versions in, one for each body. They come after all others, and nobody waits for them. The group is what still needs the light of the world. */
   refine(list: Close[]): THREE.Group {
     if (list.length !== this.bodies.length) throw new Error(`${list.length} close versions for ${this.bodies.length} bodies`)
     const all = new THREE.Group(); all.name = 'drowned-close'; for (const c of list) if (c.faces) this.faces.push(c.faces.map)
+    this.closeSkins = list.map(c => new Skin(c.far, JOINTS))
     list.forEach((c, b) => { this.skin(c.material, b, true, c.faces); this.add(c.near, c.material, true, `drowned-${b}-near`, all); this.add(c.far, this.bodies[b][0].material, true, `drowned-${b}-far`, all) }); this.group.add(all); this.show(); return all
   }
   private skin(mat: THREE.MeshStandardMaterial, b: number, near: boolean, faces?: Close['faces']) {
@@ -221,7 +226,7 @@ export class View {
       mat.onBeforeCompile = s => {
         s.uniforms.boneMap = this.bones; s.uniforms.fineMap = this.sheet; s.uniforms.fineOn = this.fineOn; s.uniforms.stiff = { value: STIFF[b] ?? -1 }; s.vertexShader = patchVertex(s.vertexShader, true, near)
         if (near) { s.uniforms.faceMap = { value: faces?.map ?? this.map }; s.uniforms.faceCount = { value: faces?.count ?? 0 }; s.uniforms.faceEyes = { value: faces?.eyes ?? [new THREE.Vector4(), new THREE.Vector4()] } }
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + WATER + hurtBy(HURT, EYES, WORN) + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${near ? '#define NEAR' : ''}\nfloat creep = 0.15, thin = 0.0;\n` + NOISE + LAYERS + WATER + hurtBy(HURT, EYES, WORN, CUT) + EYEBALL).replace('#include <lights_physical_pars_fragment>', CREEP).replace('#include <normal_fragment_begin>', SURE).replace('#include <aomap_fragment>', near ? WIDER : OPEN).replace('#include <clipping_planes_fragment>', DISSOLVE + '\n#include <clipping_planes_fragment>')
           // Water runs down them: streaks that slide, darker cloth where it is soaked. The blue channel of the map marks the eyes.
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float tooth = 0.0, hollow = 1.0; // hollow: 0 in the mouth and behind the eyes, where no light from outside gets to, and little of it stays in thin hair
@@ -277,7 +282,7 @@ export class View {
   }
   /** Shaders, maps and meshes go to the graphics card when a thing is drawn for the first time, and that takes longer than a picture may.
    *  So all of them are in the first pictures, behind the loading screen, as a point, and the first of the drowned comes without a jolt. */
-  warm() { this.drawn.fill(0); this.shaded.fill(0) }
+  warm() { this.tears.warm(); this.drawn.fill(0); this.shaded.fill(0) }
   /** On low quality the maps of the close versions leave the graphics card. Should they be needed again, they go there again. */
   free() { for (const m of this.mats.slice(this.bodies.length)) for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) t?.dispose(); for (const f of this.faces) f.dispose() }
   private show() {
@@ -367,21 +372,26 @@ export class View {
       }
       // Detached arms carry no hanging clothes. Fold the rope, hair and apron with their hidden parent.
       else if (z.gone[B.pelvis]) for (let k = 0; k < hung.length; k++) d.copyWithin(row + (BONES + k) * 8, row, row + 8)
-      const at = row + HURT * 4; if (gore) { if (z.wounds.fresh && search-- > 0) z.wounds.settle(this.skins[z.body], d, row, rest, sz); z.wounds.put(d, at, alpha) } else d.fill(0, at, at + (WOUNDS * EACH + GRID) * 4)
+      const at = row + HURT * 4; if (gore) { if (z.wounds.fresh && search-- > 0) z.wounds.settle(this.skins[z.body], d, row, rest, sz, wear.texels); z.wounds.put(d, at, alpha) } else d.fill(0, at, at + (WOUNDS * EACH + GRID) * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0
       const r = ball[s * 4 + 3] = Math.sqrt(reach) + SEEN.flesh; ball[s * 4] = x0; ball[s * 4 + 1] = y0; ball[s * 4 + 2] = z0; let seen = true, shown = y0 + r > 0
       for (const p of this.sees.planes) { const n = p.normal, flat = n.x * x0 + n.z * z0 + p.constant + r; if (flat + n.y * y0 < 0) seen = false; if (flat - n.y * y0 < 0) shown = false } // the mirror is the floor, at height 0
       this.inView[s] = seen ? 1 : 0; this.inMirror[s] = shown ? 1 : 0
     }
-    this.look(list, used); this.pick(list, used, zoom)
+    this.look(list, used); this.pick(list, used, zoom); this.tears.begin()
     // The mirror draws the beginning of the same lists that the shadows go through, so those that it shows come first.
     for (let turn = 0; turn < 2; turn++) for (let s = 0; s < used; s++) {
       const z = list[s], hidden = this.behind[s] === 1; if (z.body < 0 || (this.inMirror[s] === 1 && !hidden) !== (turn === 0)) continue
       const dist = long(ball[s * 4] - e.x, ball[s * 4 + 1] - e.y, ball[s * 4 + 2] - e.z) * zoom, was = this.last[s], level = this.last[s] = Math.min(this.lods - 1, dist < near * (was < 1 ? 1 + SEEN.keep : 1 - SEEN.keep) ? 0 : dist < near * SEEN.second * (was < 2 ? 1 + SEEN.keep : 1 - SEEN.keep) ? 1 : 2)
+      if (gore && z.wounds.count && !z.gone[B.pelvis] && !z.fade && !hidden && (this.inView[s] || this.inMirror[s]) && (!level || this.picked[s])) {
+        const row = s * WIDE * 4, skin = this.picked[s] ? this.closeSkins[z.body] : this.skins[z.body]
+        this.tears.apply(s, skin, d, row, row + HURT * 4, row + CUT * 4, z.wounds, worn(z.body, z.outfit).texels, STIFF[z.body])
+      }
       if (this.picked[s]) { const film = filmAt(dist); this.put(this.closest + z.body * 2, s, z, now, film); this.put(this.closest + z.body * 2 + 1, s, z, now, film) } else if (this.inView[s] && !hidden) this.put(z.body * this.lods + level, s, z, now)
       const k = this.fine + z.body * this.rough + Math.max(0, level - (this.lods - this.rough)); this.put(k, s, z, now); if (turn === 0) this.below[k]++
     }
+    this.tears.finish()
     if (used) this.map.needsUpdate = true
     this.show()
   }
