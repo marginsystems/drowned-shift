@@ -1,17 +1,19 @@
 // Where the shots went in, and what it looks like there. What is kept is a line in the bind pose: the place on the capsule that was hit, and the way of the shot.
 // The capsule is not the skin, so the view moves the line to where it meets the mesh, see skin.ts. All of it is only seen: nothing in the simulation asks for it.
+import type { WeaponId } from '../contract.ts'
 import { conj, rotate } from './motion.ts'
 import { met, type Skin } from './skin.ts'
 import { WOUND, WOUNDS } from './tuning.ts'
 
 /** A shot that went in, one that came out, a blade, and what a blast tore off. */
 export const enum Kind { In, Out, Cut, Torn }
-/** Texels for each: (place, radius), (way into the body, kind and how near the bone is), (what is down there, how far it has run and soaked). */
-export const EACH = 3
+/** Each mark holds its position and radius, shot direction and kind, direction of gravity and fluid age,
+ *  then the direction of the split in the shot plane, its aspect ratio and the damage already there. */
+export const EACH = 4
 /** After them a grid over the bind pose, seen from the front: for each cell which of them can be seen there, one bit for each. A row of 16 cells is a texel. So a pixel asks only for those near it, and most ask for none. */
 export const GRID = 16
-/** Metres of the body in one pixel from which on a wound is drawn simply: 1440 x 900 at 2.8 m. */
-const AFAR = 0.005
+/** Beyond this footprint, use the same split with a single stream and let the microdetail go. */
+const AFAR = 0.008
 /** In how many pictures the place on the skin is looked for. */
 const TRIES = 6
 const WIDTH = 0.085, HEIGHT = 0.13, cells = new Uint8Array(GRID * 16)
@@ -20,6 +22,35 @@ const REACH = { round: 0.03, soak: 0.07, front: 0.2, back: 0.14, run: 0.47, besi
 const column = (x: number) => Math.max(0, Math.min(15, Math.floor(x / WIDTH + 8))), line = (y: number) => Math.max(0, Math.min(GRID - 1, Math.floor(y / HEIGHT)))
 const Q = new Float32Array(4), V = new Float32Array(3)
 
+// Penetration and the width of a cut are different. A harpoon leaves a slit, a blast pulls in all directions.
+// The second number is the ratio between the length of the split and its width.
+const ordinary = [1, 1.18] as const
+const shapes: Record<string, readonly [number, number]> = {
+  sidearm: ordinary, smg: [0.89, 1.12], carbine: [1.03, 1.42], lever: [1.16, 1.54], lmg: [1.13, 1.32],
+  pump: [1.14, 1.19], harpoon: [1.12, 2.16], knife: [0.84, 3.6], machete: [1.12, 4.5], saw: [1.44, 3.2],
+}
+
+/** Only hits entering the same patch from the same side can widen it. Use capsule coordinates here.
+ *  The result must be the same whether or not a frame has already resolved the previous shot against the mesh. */
+function split(d: Float32Array, o: number, serial: number, radius: number, kind: Kind, weapon?: WeaponId) {
+  const shape = weapon && Object.hasOwn(shapes, weapon) ? shapes[weapon] : kind === Kind.Cut ? shapes.knife : ordinary
+  let damage = 0
+  for (let j = 0; j < d.length; j += EACH * 4) {
+    if (j === o || !d[j + 3] || d[j + 4] * d[o + 4] + d[j + 5] * d[o + 5] + d[j + 6] * d[o + 6] < 0.45) continue
+    const x = d[o] - d[j], y = d[o + 1] - d[j + 1], z = d[o + 2] - d[j + 2], reach = Math.min(0.1, (radius + d[j + 3]) * 1.8)
+    const overlap = 1 - (x * x + y * y + z * z) / (reach * reach)
+    damage = Math.max(damage, Math.min(1, (0.42 + d[j + 15]) * overlap))
+  }
+  // Turn the split around the shot. Repeated impacts get different edges without advancing the simulation's random stream.
+  const phase = serial * 2.39996 + d[o] * 47 + d[o + 1] * 95 + d[o + 2] * 23
+  const angle = weapon === 'saw' ? Math.PI * 0.5 + 0.38 * Math.sin(phase) : phase
+  const pellet = kind === Kind.In && radius <= WOUND.pellet
+  const width = pellet ? 1 : shape[0], length = pellet ? 1.08 : shape[1]
+  d[o + 3] = radius * width * (1 + 0.56 * damage)
+  d[o + 12] = Math.cos(angle); d[o + 13] = Math.sin(angle)
+  d[o + 14] = length * (1 + 0.1 * Math.sin(phase * 1.71)); d[o + 15] = damage
+}
+
 export class Wounds {
   /** The line of each shot, as the simulation keeps it. Nothing that is drawn changes it. */
   data = new Float32Array(WOUNDS * EACH * 4); private next = 0; private on = new Uint8Array(WOUNDS); private run = new Float32Array(WOUNDS); private was = new Float32Array(WOUNDS); private soak = new Float32Array(WOUNDS)
@@ -27,12 +58,19 @@ export class Wounds {
   seen = new Float32Array(WOUNDS * EACH * 4); fresh = 0; private tries = new Uint8Array(WOUNDS)
   /** How many there are. The oldest makes room for a new one. */
   get count() { return Math.min(this.next, WOUNDS) }
-  clear() { this.data.fill(0); this.seen.fill(0); this.next = this.fresh = 0; this.run.fill(0); this.was.fill(0); this.soak.fill(0) }
+  clear() { this.data.fill(0); this.seen.fill(0); this.next = this.fresh = 0; this.run.fill(0); this.was.fill(0); this.soak.fill(0); this.tries.fill(0); this.on.fill(0) }
+  /** A detached part keeps the marks it had at separation, even after the original body leaves the pool. */
+  copyFrom(source: Wounds) {
+    this.next = source.next; this.fresh = source.fresh; this.data.set(source.data); this.seen.set(source.seen)
+    this.on.set(source.on); this.tries.set(source.tries); this.run.set(source.run); this.was.set(source.was); this.soak.set(source.soak)
+  }
   /** b: the bone it is on. (x, y, z): the place on the capsule. (dx, dy, dz): the way in, of length 1. Both in the world. wq, wp: how the bones are now. bone: 0 only flesh .. 1 bone close under the skin. */
-  add(b: number, rest: Float32Array, wq: Float32Array, wp: Float32Array, body: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, radius: number, kind: Kind, bone: number) {
+  add(b: number, rest: Float32Array, wq: Float32Array, wp: Float32Array, body: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, radius: number, kind: Kind, bone: number, weapon?: WeaponId) {
     const k = this.next % WOUNDS, d = this.data, o = k * EACH * 4, v = b * 3; this.next++; if (this.next >= WOUNDS * 1000) this.next -= WOUNDS * 900
-    conj(wq, b * 4, Q, 0); rotate(Q, 0, x - wp[v], y - wp[v + 1], z - wp[v + 2], V, 0); for (let i = 0; i < 3; i++) d[o + i] = rest[v + i] + V[i] / body; d[o + 3] = radius
-    rotate(Q, 0, dx, dy, dz, d, o + 4); d[o + 7] = kind + Math.min(0.99, bone); rotate(Q, 0, 0, -1, 0, d, o + 8); d[o + 11] = 0; this.on[k] = b; this.run[k] = this.was[k] = this.soak[k] = this.tries[k] = 0; this.fresh |= 1 << k; for (let i = o; i < o + EACH * 4; i++) this.seen[i] = d[i]
+    conj(wq, b * 4, Q, 0); rotate(Q, 0, x - wp[v], y - wp[v + 1], z - wp[v + 2], V, 0); for (let i = 0; i < 3; i++) d[o + i] = rest[v + i] + V[i] / body
+    rotate(Q, 0, dx, dy, dz, d, o + 4); d[o + 7] = kind + Math.min(0.99, bone); rotate(Q, 0, 0, -1, 0, d, o + 8); d[o + 11] = 0
+    split(d, o, this.next, radius, kind, weapon)
+    this.on[k] = b; this.run[k] = this.was[k] = this.soak[k] = this.tries[k] = 0; this.fresh |= 1 << k; for (let i = o; i < o + EACH * 4; i++) this.seen[i] = d[i]
   }
   /** The view does this: the line goes to where it meets the skin. bones, row: as they are drawn, size: how large the capsules are. If it goes past, as a capsule can be wider than what one sees, it is moved towards the body. One that meets nothing all the same is looked for again in the next pictures, when the body stands otherwise. */
   settle(skin: Skin, bones: Float32Array, row: number, rest: Float32Array, size: number) {
@@ -77,7 +115,16 @@ function mark(k: number, x0: number, x1: number, y0: number, y1: number) { const
  *  raw: open flesh. stain: blood on it. water: blood thinned by what runs out of them. bare: skin in a tear of the cloth. lip: the edge of that tear. deep: 0 at the rim of a hole .. 1 at its bottom. pit: how it slopes. */
 export const hurtBy = (first: number, eyes: number, worn: number) => /* glsl */`
 uniform highp sampler2D boneMap;
-struct Torn { float raw, stain, water, bare, lip, deep, bone; vec3 pit; };
+struct Torn { float raw, stain, water, bare, lip, deep, bone, fresh; vec3 pit; };
+// The plane of the shot in the bind pose. Its projection on a sloped surface stretches along the line of fire.
+vec3 splitAxis(vec3 dir, vec3 down, vec2 turn) {
+  vec3 side = cross(down, dir);
+  if (dot(side, side) < 0.01) side = cross(abs(dir.x) < 0.8 ? vec3(1,0,0) : vec3(0,0,1), dir);
+  side /= max(length(side), 1e-5);
+  return side * turn.x + cross(dir, side) * turn.y;
+}
+// Keep a shot grazing a sleeve from stamping a second hole into the chest behind it.
+float onSurface(float t, float r) { return 1.0 - smoothstep(0.035 + r, 0.07 + r * 2.0, abs(t)); }
 /** The way of the eye into the body, in the bind pose: known from what a pixel is there and in front of the camera. */
 vec3 inward(vec3 bx, vec3 by, vec3 vx, vec3 vy, vec3 eye) {
   float e = dot(vx, vx), f = dot(vx, vy), g = dot(vy, vy), p = dot(eye, vx), q = dot(eye, vy), det = max(e * g - f * f, 1e-16); vec3 n = cross(vx, vy), m = cross(bx, by);
@@ -96,7 +143,7 @@ void trickle(inout Torn w, vec3 side, float u, float v, float r, float seed, flo
 }
 /** noise: any that the pixel has already, 0..1. */
 Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float noise) {
-  Torn w; float rough = vStump > 0.0 ? lump(vBind * 60.0) - 0.5 : 9.0; w.raw = w.stain = w.water = w.bare = w.lip = w.deep = w.bone = 0.0; w.pit = vec3(0.0);
+  Torn w; float rough = vStump > 0.0 ? lump(vBind * 60.0) - 0.5 : 9.0; w.raw = w.stain = w.water = w.bare = w.lip = w.deep = w.bone = w.fresh = 0.0; w.pit = vec3(0.0);
   if (vStump > 0.0) { // Where a limb came off: a torn edge, flesh in lumps, and the end of the bone in the middle.
     vec3 p = vBind * 95.0; float h = lump(p), tear = vStump + rough * 0.16 + (lump(vBind * 28.0) - 0.5) * 0.22; w.raw = smoothstep(0.30, 0.42, tear); w.stain = smoothstep(0.0, 0.16, vStump + rough * 0.1); w.bone = smoothstep(0.84, 0.88, vStump + (h - 0.5) * 0.07);
     w.deep = w.raw * (0.10 + 0.55 * (1.0 - smoothstep(0.30, 0.55, h)) + 0.7 * smoothstep(0.62, 0.80, vStump) * (1.0 - w.bone)) + smoothstep(0.945, 0.965, vStump); w.bone *= 1.0 - smoothstep(0.945, 0.965, vStump);
@@ -104,13 +151,25 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
   }
   int row = int(vOne.x + 0.5); bool strand = abs(vPiece - 5.5) < 1.0, metal = abs(vPiece - stiff) < 0.5, cloth = vPiece > 0.5 && !strand && !metal; vec3 out_ = vFace / max(length(vFace), 1e-4);
   ivec2 cell = ivec2(clamp(vec2(vBind.x / ${WIDTH} + 8.0, vBind.y / ${HEIGHT}), 0.0, 15.0)); int here_ = (int(texelFetch(boneMap, ivec2(${first + WOUNDS * EACH} + cell.y, row), 0)[cell.x >> 2]) >> (6 * (cell.x & 3))) & 63;
-  // Two loops and not one with two ways through it: some renderers work out both ways for every pixel, but none goes on with a loop that nobody needs.
-  for (int i = 0; i < ${WOUNDS} && here_ > 0 && pixel > ${AFAR}; i++, here_ >>= 1) { // From afar a dark spot, wet round it, and one streak: one thread cannot be told from another.
-    if ((here_ & 1) == 0) continue; vec4 a = texelFetch(boneMap, ivec2(${first} + i * ${EACH}, row), 0), b = texelFetch(boneMap, ivec2(${first + 1} + i * ${EACH}, row), 0), c = texelFetch(boneMap, ivec2(${first + 2} + i * ${EACH}, row), 0); vec3 d = vBind - a.xyz;
-    float t = dot(d, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || dot(out_, b.xyz) > 0.15) continue; float kind = floor(b.w), r = a.w, l = length(d - b.xyz * t), v = dot(d, c.xyz) - r * 0.3; bool wild = kind == 1.0 || kind == 3.0;
-    float more = wild ? 1.35 : 1.0, round_ = cloth ? r * (wild ? 2.1 : 1.75) + 0.015 + (wild ? 0.075 : 0.055) * floor(c.w) / 255.0 * (0.7 + 0.6 * noise) : r * 1.35, spot = strand ? 0.0 : clamp((r * (metal ? 0.75 : 1.0) - l) / pixel + 0.7, 0.0, 1.0); w.raw = max(w.raw, spot); w.deep = max(w.deep, 0.45 * spot);
-    float at = v / max(0.36 * more * fract(c.w), 1e-3), wide = (0.011 - 0.005 * at) * more, streak = v < 0.0 || at > 1.1 ? 0.0 : clamp((wide - abs(dot(d, cross(c.xyz, b.xyz)))) / pixel + 1.0, 0.0, 1.0) * min(1.0, 1.2 * wide / pixel) * clamp((1.1 - at) * 2.5, 0.0, 1.0);
-    w.stain = max(w.stain, max((strand ? 0.5 : 0.86) * clamp((round_ - l) / max(pixel, round_ * 0.25) + 0.5, 0.0, 1.0), streak));
+  // Separate loops let a whole distant body skip the parallax, thread and droplet work.
+  for (int i = 0; i < ${WOUNDS} && here_ > 0 && pixel > ${AFAR}; i++, here_ >>= 1) {
+    if ((here_ & 1) == 0) continue;
+    vec4 a = texelFetch(boneMap, ivec2(${first} + i * ${EACH}, row), 0), b = texelFetch(boneMap, ivec2(${first + 1} + i * ${EACH}, row), 0);
+    vec3 d = vBind - a.xyz;
+    float t = dot(d, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || dot(out_, b.xyz) > 0.15) continue;
+    vec4 c = texelFetch(boneMap, ivec2(${first + 2} + i * ${EACH}, row), 0), split = texelFetch(boneMap, ivec2(${first + 3} + i * ${EACH}, row), 0);
+    vec3 along = splitAxis(b.xyz, c.xyz, split.xy), p = d - b.xyz * t;
+    float r = a.w, v = dot(d, c.xyz) - r * 0.3, soaked = floor(c.w) / 255.0, kind = floor(b.w);
+    float more = kind == 1.0 || kind == 3.0 ? 1.35 : 1.0, l = length(p - along * dot(p, along) * (1.0 - 1.0 / split.z));
+    float falloff = onSurface(t, r);
+    float spot = strand ? 0.0 : falloff * clamp((r * (metal ? 0.75 : 1.0) - l) / pixel + 0.65, 0.0, 1.0);
+    float edge = r * (1.62 + split.w * 0.25) + 0.004;
+    float stain = (cloth ? edge + 0.014 + 0.055 * soaked : r * 1.7) * (1.0 + (noise - 0.5) * 0.16) * more;
+    float at = v / max(0.36 * more * fract(c.w), 1e-3), wide = (0.011 - 0.005 * at) * more;
+    float streak = v < 0.0 || at > 1.1 ? 0.0 : clamp((wide - abs(dot(d, cross(c.xyz, b.xyz)))) / pixel + 1.0, 0.0, 1.0) * min(1.0, 1.2 * wide / pixel) * clamp((1.1 - at) * 2.5, 0.0, 1.0);
+    float wet = max(falloff * (strand ? 0.5 : 0.9) * clamp((stain - mix(l, length(p), 0.58)) / max(pixel, stain * 0.35) + 0.5, 0.0, 1.0), streak);
+    w.raw = max(w.raw, spot); w.deep = max(w.deep, 0.45 * spot); w.stain = max(w.stain, wet); w.fresh = max(w.fresh, wet * (1.0 - soaked));
+    if (cloth) w.lip = max(w.lip, falloff * max(0.0, 1.0 - abs(l - edge) / pixel) * min(1.0, 0.005 / pixel));
   }
   if (pixel > ${AFAR}) here_ = 0;
   for (int i = 0; i < ${WOUNDS} && here_ > 0; i++, here_ >>= 1) {
@@ -118,26 +177,55 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
     vec4 c = texelFetch(boneMap, ivec2(${first + 2} + i * ${EACH}, row), 0); float under = dot(d, c.xyz); if (dd > 0.05 && (under < 0.0 || dd - under * under > 0.05)) continue;
     vec4 b = texelFetch(boneMap, ivec2(${first + 1} + i * ${EACH}, row), 0);
     float kind = floor(b.w), bone = fract(b.w), r = a.w, ran = fract(c.w), soaked = floor(c.w) / 255.0, seed = fract(dot(a.xyz, vec3(31.7, 17.3, 53.1)) * 7.0), t = dot(d, b.xyz), facing = -dot(out_, b.xyz); if (t < -${REACH.front} || t > ${REACH.back} || facing < -0.15) continue;
-    bool wild = kind == 1.0 || kind == 3.0; vec3 p = d - b.xyz * t; float l = length(p), away = l;
-    if (rough > 1.0) rough = lump(vBind * 60.0) - 0.5; // only for what is near it or below it
-    if (l < r * 5.0 + ${REACH.round} + ${REACH.soak} * soaked) {
-      vec3 eye_ = inward(bx, by, vx, vy, normalize(-vViewPosition)), e = eye_ - b.xyz * dot(eye_, b.xyz); float in_ = max(dot(eye_, b.xyz), 0.25);
-      if (kind == 2.0) { vec3 side = cross(c.xyz, b.xyz); side = length(side) > 0.1 ? normalize(side) : vec3(1.0, 0.0, 0.0); float turn = (seed - 0.5) * 2.4; vec3 along = side * cos(turn) + cross(b.xyz, side) * sin(turn); away = length(p - along * clamp(dot(p, along), -r * 2.5, r * 2.5)); p -= along * dot(p, along) * 0.74; e -= along * dot(e, along) * 0.74; l = length(p); }
-      float ragged = lump(vBind * (wild ? 62.0 : 110.0) + seed * 40.0) - 0.5 + (wild ? 0.35 * (lump(vBind * 190.0) - 0.5) : 0.0), R = r * (metal ? 0.75 : 1.0 + ragged * (wild ? 0.95 : 0.55)), high = r * (kind == 0.0 ? 1.7 : kind == 1.0 ? 1.0 : kind == 2.0 ? 2.0 : 0.8), soft = max(pixel, R * 0.08);
+    bool wild = kind == 1.0 || kind == 3.0;
+    vec3 p = d - b.xyz * t;
+    float l = length(p), reach = r * 5.0 + ${REACH.round} + ${REACH.soak} * soaked;
+    if (l < reach) {
+      vec4 split = texelFetch(boneMap, ivec2(${first + 3} + i * ${EACH}, row), 0);
+      vec3 along = splitAxis(b.xyz, c.xyz, split.xy);
+      float across = dot(p, cross(b.xyz, along)), lengthwise = dot(p, along), squeeze = 1.0 - 1.0 / split.z;
+      float stress = split.w, breakup = 1.0 - smoothstep(0.003, ${AFAR}, pixel);
+      // Keep the through-line fixed while the sides of the wound follow the direction of the split.
+      vec3 eye_ = inward(bx, by, vx, vy, normalize(-vViewPosition)), e = eye_ - b.xyz * dot(eye_, b.xyz);
+      float in_ = max(dot(eye_, b.xyz), 0.25), radial = l;
+      float fade = (1.0 - smoothstep(reach - 0.015, reach, l)) * onSurface(t, r);
+      p -= along * lengthwise * squeeze; e -= along * dot(e, along) * squeeze; l = length(p);
+      if (rough > 1.0) rough = lump(vBind * 60.0) - 0.5;
+      float ragged = lump(vBind * (wild ? 62.0 : 96.0) + seed * 40.0) - 0.5;
+      float R = r * (metal ? 0.75 : 1.0 + ragged * (wild ? 1.05 : 0.76) + rough * 0.27 * stress);
+      float high = r * (kind == 0.0 ? 1.7 : kind == 1.0 ? 1.0 : kind == 2.0 ? 2.0 : 0.8), soft = max(pixel, R * 0.08);
       if (!strand) {
-        float here = 1.0 - smoothstep(R - soft, R + soft * 0.4, l);
+        float here = fade * (1.0 - smoothstep(R - soft, R + soft * 0.4, l));
         if (here > 0.0) { // Into the bowl: where does the eye meet it?
           e *= close; float rr = R * R, A = high * dot(e, e) / rr, B = 2.0 * high * dot(p, e) / rr + in_, C = high * max(1.0 - l * l / rr, 0.0), far = 2.0 * C / max(B + sqrt(B * B + 4.0 * A * C), 1e-5); vec3 on = p + e * far; float k = clamp(in_ * far / high, 0.0, 1.0), chip = lump((vBind + eye_ * far) * 170.0);
           // Bone is only its broken edge, here and there.
           if (here > w.raw || k > w.deep) { w.deep = max(w.deep * w.raw, k * here); float grit = lump((vBind + eye_ * far) * 75.0 + 9.0), layer = k + (chip - 0.5) * 0.35; w.bone = max(w.bone, here * smoothstep(1.0 - bone, 1.14 - bone, grit * 1.3 - 0.27) * smoothstep(0.30, 0.38, layer) * (1.0 - smoothstep(0.42, 0.56, layer))); }
-          w.raw = max(w.raw, here); vec3 slope = 2.0 * high * on / rr; w.pit += close * here * slope * min(1.0, 2.2 / max(length(slope), 1e-4));
+          w.raw = max(w.raw, here); vec3 slope = 2.0 * high * (on - along * dot(on, along) * squeeze) / rr; w.pit += close * here * slope * min(1.0, 2.2 / max(length(slope), 1e-4));
         }
-        float lifted = smoothstep(R * 0.9, R * 1.08, l) * (1.0 - smoothstep(R * 1.08, R * 1.6, l)); w.pit -= close * lifted * (p / max(l, 1e-4)) * (wild ? 0.9 : 0.5); // flesh stands up round it
+        float lifted = smoothstep(R * 0.9, R * 1.08, l) * (1.0 - smoothstep(R * 1.08, R * 1.6, l)); w.pit -= close * fade * lifted * (p / max(l, 1e-4)) * (wild ? 0.9 : 0.5); // flesh stands up round it
       }
-      // Clothes are torn wider than what is under them, and threads hang into the tear.
-      float edge = R; if (cloth) { float thread = lump(vec3(vBind.x * 420.0, vBind.y * 60.0, vBind.z * 420.0)) * 0.6 + lump(vec3(vBind.x * 60.0, vBind.y * 420.0, vBind.z * 60.0)) * 0.6 - 0.6; edge = (r * (wild ? 2.1 : 1.75) + 0.003) * (1.0 + ragged * 0.45 + thread * 0.5); float open_ = 1.0 - smoothstep(edge - soft, edge + soft * 0.5, l); w.bare = max(w.bare, open_); w.lip = max(w.lip, smoothstep(edge * 0.8, edge, l) * (1.0 - smoothstep(edge, edge * 1.12 + soft, l))); }
-      float turned = smoothstep(-0.15, 0.6, facing), round_ = cloth ? edge + (0.012 + (wild ? 0.075 : 0.055) * soaked) * (1.0 + rough * 1.6) * turned : R * (1.35 + rough * 0.9); w.stain = max(w.stain, (strand ? 0.5 : cloth ? 0.86 : 0.95) * (1.0 - smoothstep(round_ * (cloth ? 0.8 : 0.72), round_ + soft, away)) * (cloth && l < edge ? 0.55 + 0.45 * smoothstep(0.35, 0.7, lump(vBind * 70.0 + 3.0) + 0.6 - 0.7 * l / edge) : 1.0)); // under the tear it is smeared
-      w.water = max(w.water, 0.7 * turned * (1.0 - smoothstep(round_, round_ * 1.25 + 0.008, away)));
+      // Irregular cracks run out from the split. Pull alternating bunches of threads up into the light.
+      float edge = R;
+      if (cloth) {
+        float thread = lump(vBind * vec3(345.0, 52.0, 345.0)) - 0.5;
+        float fork = 1.0 - smoothstep(0.0, r * 0.52 + soft, abs(across - lengthwise * (seed - 0.5) * 0.6));
+        float flap = smoothstep(-r, r, lengthwise) * fork;
+        edge = r * (wild ? 1.91 : kind == 2.0 ? 1.25 : 1.62) + 0.003;
+        edge *= 1.0 + ragged * 0.47 + thread * 0.62 * breakup + flap * (0.52 + stress * 0.35);
+        float lip = fade * (1.0 - smoothstep(0.001, 0.004 + soft, abs(l - edge)));
+        w.bare = max(w.bare, fade * (1.0 - smoothstep(edge - soft, edge + soft * 0.5, l)));
+        w.lip = max(w.lip, lip * (0.76 + thread * 0.48));
+        w.pit -= close * lip * (p / max(l, 1e-4)) * (0.72 + 0.8 * flap);
+      }
+      // Fabric wicks outward and down first. Keep the fringe broken where small beads separate from the main stain.
+      float turned = smoothstep(-0.15, 0.6, facing), away = mix(l, radial, 0.62);
+      float width = cloth ? (0.015 + 0.059 * soaked + stress * 0.012) * turned : r * 0.65;
+      float spread = mix(edge, r * 1.8, cloth ? 0.26 : 0.0) + width * (1.0 + rough * 1.6 + 0.22 * clamp(under / r, -1.0, 1.0));
+      float wet = (1.0 - smoothstep(spread * 0.75, spread + soft, away)) * (strand ? 0.45 : 0.92);
+      float beads = smoothstep(0.73, 0.86, rough + 0.5 + ragged * 0.38) * (1.0 - smoothstep(spread, spread + 0.03, away));
+      wet = max(wet, beads * breakup) * fade;
+      w.stain = max(w.stain, wet); w.fresh = max(w.fresh, wet * (1.0 - soaked));
+      w.water = max(w.water, fade * 0.72 * turned * (1.0 - smoothstep(spread, spread * 1.25 + 0.008, away)));
     }
     float v = under - r * 0.3; if (v > -0.01 && v < 0.62) { vec3 side = cross(c.xyz, b.xyz); float s = length(side); side = s > 0.15 ? side / s : normalize(cross(c.xyz, vec3(0.3, 0.1, 1.0))); float u = dot(d, side); if (abs(u) < ${REACH.beside} + r) trickle(w, side, u, v, r, seed, ran, pixel, close, wild ? 1.35 : 1.0); }
   }
@@ -151,10 +239,24 @@ Torn hurt(vec3 bx, vec3 by, vec3 vx, vec3 vy, float pixel, float close, float no
 }
 /** The colours of it. */
 void bleed(inout vec3 c, inout float shine, Torn w, float pixel, float noise) {
-  if (w.raw + w.stain + w.water + w.bare <= 0.0) return;
-  if (pixel > ${AFAR}) { c = mix(mix(c, vec3(0.030, 0.0032, 0.0028) * (0.8 + 0.5 * noise), w.stain * 0.93), vec3(0.018, 0.0024, 0.0022), w.raw); shine = mix(shine, 0.15, max(w.raw, w.stain * 0.8)); return; }
-  float lumpy = lump(vBind * 130.0), fibre = lump(vBind * vec3(260.0, 90.0, 260.0)); vec3 skin = vec3(0.17, 0.19, 0.16) * texelFetch(boneMap, ivec2(${worn}, int(vOne.x + 0.5)), 0).rgb;
-  c = mix(c, skin * mix(0.62, 0.35, w.lip) * (0.8 + 0.4 * lumpy), w.bare); c *= 1.0 - 0.35 * w.water; c = mix(c, c * vec3(1.05, 0.62, 0.52), 0.6 * w.water);
-  c = mix(c, vec3(0.030, 0.0032, 0.0028) * (0.8 + 0.5 * lumpy), w.stain * 0.93); vec3 flesh = mix(mix(vec3(0.100, 0.020, 0.017), vec3(0.050, 0.0055, 0.0048), smoothstep(0.0, 0.3, w.deep)), vec3(0.0045, 0.0008, 0.0008), smoothstep(0.25, 0.7, w.deep)) * (0.25 + 0.9 * lumpy + 0.7 * fibre);
-  c = mix(c, mix(flesh, vec3(0.20, 0.145, 0.095) * (0.3 + 0.9 * fibre), w.bone), w.raw); shine = mix(shine, 0.15, max(max(w.raw * (1.0 - 0.5 * w.bone), w.stain * 0.8), w.water * 0.6)); shine = mix(shine, 0.55, w.bare * (1.0 - w.raw) * (1.0 - w.stain));
+  if (w.raw + w.stain + w.water + w.bare + w.lip <= 0.0) return;
+  vec3 cloth = c;
+  float lumpy = noise, fibre = noise;
+  if (pixel <= ${AFAR}) {
+    lumpy = lump(vBind * 130.0); fibre = lump(vBind * vec3(260.0, 90.0, 260.0));
+    vec3 skin = vec3(0.17, 0.19, 0.16) * texelFetch(boneMap, ivec2(${worn}, int(vOne.x + 0.5)), 0).rgb;
+    c = mix(c, skin * (0.55 + 0.32 * lumpy), w.bare);
+  }
+  c *= mix(vec3(1.0), vec3(0.71, 0.45, 0.40), w.water);
+  // Dry blood is dull and dark. The freshly soaked edges and frayed light fibres still pick up the room's lamps.
+  vec3 stain = mix(vec3(0.036, 0.0032, 0.0028), vec3(0.166, 0.008, 0.005), w.fresh);
+  c = mix(c, stain * (0.74 + 0.58 * lumpy), w.stain * 0.94);
+  vec3 threads = (cloth * 0.7 + vec3(0.25, 0.16, 0.105)) * (0.38 + 1.05 * fibre);
+  c = mix(c, threads, w.lip);
+  vec3 flesh = mix(vec3(0.27, 0.038, 0.024), vec3(0.008, 0.0008, 0.001), smoothstep(0.01, 0.7, w.deep));
+  flesh *= 0.25 + 0.85 * lumpy + 0.65 * fibre;
+  c = mix(c, mix(flesh, vec3(0.24, 0.165, 0.105) * (0.5 + fibre), w.bone), w.raw);
+  float wet = max(w.raw * (1.0 - 0.6 * w.bone), max(w.stain * 0.82, w.water * 0.6));
+  shine = mix(shine, mix(0.28, 0.135, w.fresh) + 0.12 * w.deep, wet);
+  shine = mix(shine, 0.57, max(w.lip, w.bare * (1.0 - w.stain)) * (1.0 - w.raw));
 }`

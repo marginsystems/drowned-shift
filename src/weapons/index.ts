@@ -9,6 +9,7 @@ import { jump } from '../player/tune.ts'
 import { createAction, type Slot } from './action.ts'
 import { ARMS } from './blades.ts'
 import * as blocks from './blocks.ts'
+import { createBoarding, PUT_AWAY } from './boarding.ts'
 import { pullAt } from './cycle.ts'
 import { createFlight } from './flight.ts'
 import { grain } from './grain.ts'
@@ -32,8 +33,6 @@ import type { Tool } from './tool.ts'
 /** Quick Hands: 45% faster. */
 const QUICK = 1.45
 const START: WeaponId = 'sidearm'
-/** How far on its way down the gun is while the knife is out. */
-const ASIDE = 0.83
 
 /** What src/player needs to know as well: magnification of the sights, how fast one walks with the gun, and how far the sights are up in this
  *  picture, between two steps. */
@@ -51,6 +50,8 @@ export function createWeapons(ctx: Ctx): Arms {
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
   // up: how far the sights are raised. change: seconds until the gun after a swap is ready. round: where in the pattern the next kick is.
   let made: Models | null = null, reach: Reach | null = null, move = MOVES.sidearm
+  let boarding: ReturnType<typeof createBoarding> | null = null, nailing = false
+  let putAway = 0, pending: 'fire' | 'reload' | 'melee' | null = null
   let fine: THREE.Texture | null = null
   // Until when there is something in the crane, and what came out of it.
   let hauled = 0, find: WeaponId | null = null
@@ -58,7 +59,7 @@ export function createWeapons(ctx: Ctx): Arms {
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, fired = 0, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
   // late: seconds until the sights begin to come up after a sprint.
-  let out = false, pulled = false, late = 0
+  let out = false, pulled = false, late = 0, swapping = false
 
   const slot = () => (me.slots[me.active] ?? null) as Slot | null
   const gun = () => slot()?.gun ?? ARMS[slot()?.id ?? START], tool = (): Tool | undefined => tools[slot()?.id ?? START]
@@ -107,16 +108,18 @@ export function createWeapons(ctx: Ctx): Arms {
       // The same files as from ctx.assets, but their pictures wait until somebody sees them.
       const files = Object.create(ctx, { assets: { value: { gltf: pictures.gltf } } }) as Ctx
       reach = await createReach(files, dress); if (reach) rig.use(reach)
-      made = await loadModels(files, Object.keys(ARMS), id => !!reach?.knows(id))
+      made = await loadModels(files, Object.keys(ARMS), id => !!reach && (id === 'knife' || reach.knows(id)))
       for (const id in ARMS) add(id, made.gun(id))
-      knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
+      knife.name = 'quick knife'; knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
+      reach?.knife(knife)
       flight.warm()
       ctx.bus.on('crate', e => { hauled = e.stage === 'move' ? 0 : ctx.now + (e.seconds ?? 5) + 1; find = e.stage === 'lift' || e.stage === 'roll' ? null : e.weapon ?? find })
       me.reset(); see(); await pictures.all()
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = pulled = false; turns = fired = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = swapping = false; turns = fired = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      nailing = false; putAway = 0; pending = null; boarding?.reset()
       rig.reset(); blade.reset(); for (const t in tools) tools[t]!.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
 
@@ -136,32 +139,60 @@ export function createWeapons(ctx: Ctx): Arms {
       s.level = (s.level ?? 0) + 1; s.gun = overhauled(id, damage, s.level); s.fresh = true
     },
     setPerks(next) { perks.clear(); for (const p of next) perks.add(p) },
-    setBusy(on) { if (on === busy) return; busy = on; if (on) hands.cancel(); else hands.hold(gun().feel.raise * 0.6) },
+    boarding(hammer, face) {
+      if (!reach) return null
+      boarding = createBoarding(ctx, rig, reach, hammer, face)
+      return boarding.frame
+    },
+    setBusy(on) {
+      if (on === busy) return
+      busy = on
+      if (on) {
+        putAway = 0; pending = null
+        nailing = ctx.rules?.prompt?.kind === 'board'
+        hands.cancel(); blade.reset()
+      } else {
+        if (nailing && boarding && body().alive && !body().away) {
+          // Rules see the release after weapons.step. Keep the press from this
+          // very tick before input.end clears it.
+          putAway = PUT_AWAY
+          select(); remember()
+        }
+        hands.hold(gun().feel.raise * 0.6 + putAway)
+        nailing = false
+      }
+    },
     model: id => (plain.get(id) ?? plain.get(START) ?? new THREE.Group()).clone(true),
 
     step(dt) {
       const { input } = ctx, b = body(), can = b.alive && !b.away
       rumble.step(); since += dt; upBefore = up; change = Math.max(0, change - dt)
+      putAway = Math.max(0, putAway - dt)
+      if (!can) pending = null
       if (can && !busy) {
-        if (input.pressed('swap')) choose(1 - me.active)
-        if (input.pressed('slot1')) choose(0)
-        if (input.pressed('slot2')) choose(1)
-        if (input.pressed('reload') && !tool()) hands.start(ready()) // a blade eats the key, or the gun after it would be loaded
+        select()
+        if (putAway || pending) remember()
+      }
+      const free = can && !busy && putAway <= 0
+      const hard = free && (pending === 'melee' || input.pressed('melee'))
+      if (free) {
+        if ((pending === 'reload' || input.pressed('reload')) && !tool()) hands.start(ready()) // a blade eats the key, or the gun after it would be loaded
         if (input.pressed('aim')) hands.hurry()
-        if (!tool() && input.pressed('melee') && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
+        if (!tool() && hard && blade.start(b)) { hands.cancel(); hands.hold(KNIFE.ready) }
       }
       if (b.alive) blade.step(dt, b)
-      const g = gun(), cuts = tool(), pull = can && !busy && input.pressed('fire')
+      const g = gun(), cuts = tool(), pull = free && (pending === 'fire' || input.pressed('fire'))
+      if (free) pending = null
       pulled = input.held('fire') && (pulled || b.away) && !pull
       if (pull) b.steady(0.35)
       if (cuts) {
-        ask.pull = pull; ask.held = can && !busy && !pulled && input.held('fire'); ask.aim = can && !busy && input.held('aim'); ask.hard = can && !busy && input.pressed('melee'); ask.ready = can && !busy && change <= 0 && b.down <= 0
+        ask.pull = pull; ask.held = free && !pulled && input.held('fire'); ask.aim = free && input.held('aim'); ask.hard = hard; ask.ready = free && change <= 0 && b.down <= 0
         if (ask.aim) b.steady(0.1); cuts.step(dt, b, ask, g, slot()!)
-      } else hands.step(dt, pull, can && !pulled && input.held('fire'), can && !busy && ready(), perks.has('quickhands') ? QUICK : 1)
+      } else hands.step(dt, pull, can && !pulled && input.held('fire'), free && ready(), perks.has('quickhands') ? QUICK : 1)
       handle(); flight.step(dt)
 
       late = b.sprinting ? Math.min(g.feel.wake, late + dt) : Math.max(0, late - dt)
-      const aim = !cuts && can && !busy && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
+      const aim = !cuts && free && !hands.busy && change <= 0 && blade.time < 0 && b.down <= 0 && input.held('aim')
       if (aim) b.steady(0.1)
       if (!b.away) up = toward(up, aim && late <= 0 ? 1 : 0, dt / (aim ? g.feel.aim : g.feel.aim * 0.8))
       me.aiming = smooth(up); me.zoom = g.feel.zoom; me.weight = g.feel.weight
@@ -181,25 +212,32 @@ export function createWeapons(ctx: Ctx): Arms {
       // Nobody sees hands that hang in the air. What they do goes on.
       rig.root.visible = smoke.mesh.visible = !ctx.fx.shot
       const g = gun(), next = models.get(g.stats.id) ?? null, cutting = blade.time >= 0
-      if (rig.model !== next && (change <= g.feel.raise || low >= 1)) { smoke.cool(); rig.show(next); low = 1 }
+      // A quick double swap can reselect the gun that is still travelling down. Finish putting
+      // it away before restoring a saved reload or restarting a blade in its resting position.
+      const lowering = change > g.feel.raise
+      if (swapping && !lowering) { smoke.cool(); rig.show(next); low = 1; swapping = false }
       if (worn !== (slot()?.level ?? 0) || wears !== g.stats.id) { worn = slot()?.level ?? 0; wears = g.stats.id; marks.get(wears)?.(worn) }
       const mine = slot(); if (mine?.fresh && rig.model === next && low < 0.3) { mine.fresh = false; rig.admire() }
-      const away = busy || !body().alive || rig.model !== next, cuts = tool()
-      low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
+      const away = busy || !body().alive || rig.model !== next || lowering, cuts = tool()
+      // Lower it all the way. The returning knife hand crosses above the receiver.
+      low = toward(low, away || cutting && blade.time < KNIFE.ready ? 1 : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
+      if (boarding) low = boarding.lower(dt, busy && ctx.rules?.prompt?.kind === 'board', low)
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = rig.since + alpha * STEP
-      if (rig.model === next) {
+      if (rig.model === next && !lowering) {
         now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
         now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam
         now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07
         now.cycle = now.calm ? g.feel.cycle ?? 0 : pullAt(g.stats.id, g.feel.cycle)
         move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm
       }
-      if (rig.model === next && cuts) { cuts.frame(dt, at, next); move = cuts.move }
+      if (rig.model === next && !lowering && cuts) { cuts.frame(dt, at, next); move = cuts.move }
+      cut(alpha)
+      if (boarding?.active) knife.visible = false
+      now.cutting = knife.visible
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       if (me.motor?.on && dt > 0) smoke.shot(dt * (0.5 + 1.6 * me.motor.rev))
       smoke.frame(dt, rig.seen(hot, cuts ? 'eject' : 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
-      cut(alpha)
     },
   }
 
@@ -212,11 +250,21 @@ export function createWeapons(ctx: Ctx): Arms {
   }
   /** The gun in `active` is in hand from now on. */
   function take() { hands.take(gun(), slot()); tool()?.take(); bloom = 0; round = 0 }
-  function swapped() { take(); blade.reset(); change = gun().feel.lower + gun().feel.raise; hands.hold(change) }
+  function swapped() { take(); blade.reset(); swapping = true; change = gun().feel.lower + gun().feel.raise; hands.hold(change) }
+  function select() {
+    if (ctx.input.pressed('swap')) choose(1 - me.active)
+    if (ctx.input.pressed('slot1')) choose(0)
+    if (ctx.input.pressed('slot2')) choose(1)
+  }
+  function remember() {
+    if (ctx.input.pressed('reload')) pending = 'reload'
+    if (ctx.input.pressed('fire')) pending = 'fire'
+    if (ctx.input.pressed('melee')) pending = 'melee'
+  }
   function choose(at: number) {
     const to = me.slots[at], from = slot()
     if (!to || at === me.active) return
-    me.active = at
+    pending = null; me.active = at
     ctx.bus.emit('weapon:swap', { from: from?.id ?? null, to: to.id }); swapped()
   }
 
@@ -270,8 +318,8 @@ export function createWeapons(ctx: Ctx): Arms {
   function cut(alpha: number) {
     // Not a step behind like the rest: a hit stops the world in the frame of the blow, and there the blade has to be in the body.
     const t = blade.time < 0 ? -1 : blade.time + alpha * STEP
-    knife.visible = t >= 0
-    if (t < 0) return
+    knife.visible = t >= 0 && blade.time < KNIFE.ready
+    if (!knife.visible) return
     const side = blade.side, went = blade.struck, stuck = went >= 0 && t > went, out = stuck ? Math.max(0, t - went - KNIFE.stick) / (KNIFE.all - went - KNIFE.stick) : 0
     const at = stuck ? went + Math.min(t - went, KNIFE.stick) * 0.12 : t, back = smooth(out)
     const x = lerp(key(at, [0, 0.3], [KNIFE.hit * 0.75, 0.13], [KNIFE.hit, 0], [KNIFE.hit * 1.35, -0.1], [KNIFE.all, -0.42]), 0.2, back) * side, reach = key(at, [0, 0], [KNIFE.hit, 1], [KNIFE.hit * 1.8, 0.85], [KNIFE.all, 0]) * (1 - back)
@@ -299,10 +347,13 @@ export function createWeapons(ctx: Ctx): Arms {
       }
       pictures.want(id, fineness[id] = size)
     }
-    // The one hand of hands.glb holds the knife.
-    pictures.want('arms', SIZE.hands); pictures.want('knife', SIZE.crane); pictures.want('hands', SIZE.crane)
+    // The crane can put the whole rack in view. Keep the spare knife small then until drawn.
+    pictures.want('arms', SIZE.hands); pictures.want('knife', ctx.now < hauled && blade.time < 0 ? SIZE.crane : SIZE.slot)
+    if (!reach) pictures.want('hands', SIZE.crane)
   }
   function add(id: WeaponId, root: THREE.Object3D) {
+    // A missing gun may have brought the stand-in gloves with it. Keep just the skinned pair.
+    if (reach?.knows(id)) for (const name of ['left', 'right', 'pinch']) root.getObjectByName(name)?.removeFromParent()
     const bare = root.clone(true)
     for (const name of ['left', 'right', 'pinch', 'tie', 'cut']) bare.getObjectByName(name)?.removeFromParent()
     // The round that the hand brings has no hand here. What sits in the gun stays.
@@ -321,7 +372,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
-    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null, mat instanceof THREE.MeshStandardMaterial && root.name !== 'knife' ? rig.contact : undefined)
+    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null, mat instanceof THREE.MeshStandardMaterial ? rig.contact : undefined)
     ctx.fx.soil?.(root)
     return root
   }
