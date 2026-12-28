@@ -57,6 +57,23 @@ describe('a shot', () => {
     const { ctx } = range([V(0, 0, -2)]), given: { at: THREE.Vector3; also: THREE.Vector3[] }[] = [], damage = ctx.zombies.damage; ctx.zombies.damage = (h, n, o) => { given.push({ at: h.point.clone(), also: (o.also ?? []).map(p => p.clone()) }); return damage.call(ctx.zombies, h, n, o) }
     createShot(ctx).fire(like({ pellets: 8 }), V(0, 1.2, 0), V(0, 0, -1), 0.05); expect(given).toHaveLength(1); expect(given[0].also).toHaveLength(7); for (const p of given[0].also) expect(p.distanceTo(given[0].at)).toBeGreaterThan(0.001)
   })
+  it('retains every pellet and its damage even if two enter at the same point', () => {
+    const { ctx } = range([]), shot = createShot(ctx), origin = V(0, 1.6, 0), dir = V(0, 0, -1)
+    const contacts = (['head', 'head', 'arm', 'arm'] as const).map((part, i) => {
+      const distance = [3, 3, 4, 15][i]
+      return { id: 1, part, point: origin.clone().addScaledVector(dir, distance), normal: V(0, 0, 1), distance }
+    })
+    let i = 0, calls = 0
+    ctx.zombies.ray = () => [contacts[i++]]
+    ctx.zombies.damage = (hit, amount, o) => {
+      calls++
+      expect(hit).toBe(contacts[0]); expect(amount).toBe(74); expect(o.also).toHaveLength(2)
+      expect(o.pellets?.map(p => p.hit)).toEqual(contacts)
+      expect(o.pellets?.map(p => p.damage)).toEqual([30, 30, 8, 6])
+    }
+    shot.fire(like({ pellets: 4, head: 3 }), origin, dir, 0)
+    expect(calls).toBe(1)
+  })
   it('stays inside its cone', () => {
     const { ctx } = range([]), shot = createShot(ctx), dir = V(0.3, 0.2, -1).normalize(), out = V(0, 0, 0)
     for (let i = 0; i < 500; i++) { shot.bend(out, dir, 0.05, Math.sqrt(ctx.random()), ctx.random()); expect(out.angleTo(dir)).toBeLessThanOrEqual(0.0501); expect(out.length()).toBeCloseTo(1, 6) }

@@ -92,6 +92,20 @@ describe('a bullet in the arm', () => {
     expect(s.log.filter(e => e.name === 'zombie:hit')).toHaveLength(1)
   })
 
+  it('excludes head damage from a grazed arm and keeps coincident pellets on their own bones', () => {
+    const { z, sim, s, aim, dir } = target(350)
+    const left = sim.ray(aim(B.armL), dir, 4)[0], right = sim.ray(aim(B.foreR), dir, 4)[0]
+    const head = sim.ray(p(z, B.head).addScaledVector(dir, -2), dir, 4)[0]
+    expect(head.part).toBe('head')
+    z.hurtArm[B.armL] = 62
+    const pellets = [{ hit: head, damage: 46 }, { hit: left, damage: 16 }, { hit: right, damage: 12 }, { hit: right, damage: 12 }]
+    sim.damage(head, 86, { weapon: 'pump', by: 'gun', dir, push: 2, also: [left.point, right.point], pellets })
+    expect(z.health).toBe(264); expect(s.log.filter(e => e.name === 'zombie:hit')).toHaveLength(1)
+    expect(z.hurtArm[B.armL]).toBe(78); expect(z.hurtArm[B.foreR]).toBe(24); expect(z.gone.some(Boolean)).toBe(false)
+    sim.damage(left, 8, { weapon: 'pump', by: 'gun', dir, push: 2 })
+    expect(z.gone[B.armL]).toBe(1); expect(z.gone[B.foreR]).toBe(0)
+  })
+
   it('carries a fatal hit through the fall, lands, and never hangs from a pooled body', () => {
     const { z, sim, s, shoot } = target(80)
     shoot(B.armR, 120); const arm = sim.arms.slots[0], elbow = p(arm, B.foreR), length = elbow.distanceTo(p(arm, B.handR))
