@@ -33,7 +33,7 @@ export function createCrowd(ctx: SimCtx, rig: Rig) {
       seg[i] = p[0]; seg[i + 1] = p[1]; seg[i + 2] = p[2]; seg[i + 3] = p[h] + (p[h] - p[k]); seg[i + 4] = p[h + 1] + (p[h + 1] - p[k + 1]); seg[i + 5] = p[h + 2] + (p[h + 2] - p[k + 2]); thick[n] = APART.trunk * z.size * rig.bodies[z.body].girth
       // Its own speed: what it walks, and what its chest does over its feet, as it bends into a blow or straightens up.
       const v = B.spine3 * 3, on = z.snap || z.wasX === Infinity ? 0 : 1 / dt, tx = clamp((p[v] - z.pp[v] - z.position.x + z.wasX) * on), tz = clamp((p[v + 2] - z.pp[v + 2] - z.position.z + z.wasZ) * on); z.wasX = z.position.x; z.wasZ = z.position.z
-      own[n * 2] = -Math.sin(z.yaw) * z.going + (tx || 0); own[n * 2 + 1] = -Math.cos(z.yaw) * z.going + (tz || 0); push[n * 2] = push[n * 2 + 1] = 0
+      own[n * 2] = -Math.sin(z.yaw) * z.going + z.impact.vx + (tx || 0); own[n * 2 + 1] = -Math.cos(z.yaw) * z.going + z.impact.vz + (tz || 0); push[n * 2] = push[n * 2 + 1] = 0
       // One that strikes stands firm, one that climbs in goes by its own way, and whoever is fast is harder to hold.
       light[n] = z.mode === Mode.Climb || z.mode === Mode.Up ? 0.02 : z.mode === Mode.Attack ? 0.3 : 1 / (1 + z.speed * APART.fast); n++ }
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
