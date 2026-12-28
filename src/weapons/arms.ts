@@ -228,7 +228,9 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       const from = find(how.pose), pose: Pose = { at: from.at.clone(), turn: from.turn.clone(), q: from.q.slice(), trigger: from.trigger?.slice() ?? null }
       // Everything is worked out in the space of the hand, where nothing moves but the fingers.
       const place = new THREE.Matrix4().compose(v.copy(pose.at).applyQuaternion(how.turn).add(how.at), q.copy(how.turn).multiply(pose.turn), ONE).invert()
-      const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), how.trigger?.clone().applyMatrix4(place) ?? null, !!how.seat, how.around)
+      // The trigger faces down the barrel even when the grip is raked or the wrist is rolled.
+      const face = how.trigger ? { at: how.trigger.clone().applyMatrix4(place), ahead: AHEAD.clone().transformDirection(place) } : null
+      const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), face, !!how.seat, how.around)
       poses.set(name, pose); return told
     },
   }
@@ -408,13 +410,13 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
     /** Where a grip has the pad of the first finger, for a hand that has the same thing in another grip. */
     pad(from: Pose, to: Pose) { row.set(from.q.subarray(4, 16)); bend(0, from.q); return padNow().applyQuaternion(from.turn).add(from.at).sub(to.at).applyQuaternion(to.turn.clone().invert()).clone() },
     /** Closes all fingers of `pose` on the triangles, bone by bone from the knuckle out. `trigger`: the middle of its front. */
-    close(pose: Pose, open: Float32Array, around: Metal, trigger: THREE.Vector3 | null, seated: boolean, wraps: readonly number[] = []): Fitted {
+    close(pose: Pose, open: Float32Array, around: Metal, trigger: { at: THREE.Vector3; ahead: THREE.Vector3 } | null, seated: boolean, wraps: readonly number[] = []): Fitted {
       ({ tris, heaps } = around); near = new Int32Array(heaps.length / H)
       let seat = 0
       if (seated) {
         // From a little off it the hand goes on until the palm lies on the thing.
         pick(at[0], 0.075); const cup = new THREE.Quaternion().fromArray(pose.q, 0).multiply(first.clone().invert()), z = under(-SEATS, cup) < 0 ? NaN : until(z => under(z, cup), -SEATS, SEATS, 1)
-        if (!Number.isNaN(z)) { seat = z; pose.at.add(v.set(0, 0, -z).applyQuaternion(pose.turn)); for (let k = 0; k < tris.length; k++) if (k % T < 12 && k % T % 3 === 2) tris[k] += z; for (let k = 2; k < heaps.length; k += H) heaps[k] += z; if (trigger) trigger.z += z }
+        if (!Number.isNaN(z)) { seat = z; pose.at.add(v.set(0, 0, -z).applyQuaternion(pose.turn)); for (let k = 0; k < tris.length; k++) if (k % T < 12 && k % T % 3 === 2) tris[k] += z; for (let k = 2; k < heaps.length; k += H) heaps[k] += z; if (trigger) trigger.at.z += z }
       }
       const told: Fitted = { touches: [], gaps: [], pull: null, seat }, t = [1, 1, 1], turned = [0, 0, 0]
       for (let f = 0; f < 5; f++) {
@@ -453,7 +455,7 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
         pose.q.set(row, o * 4)
         if (f === 0 && pose.trigger) {
           // On the trigger: its pad lies on the front of it, as near as the rest of the finger lets it.
-          const ahead = AHEAD.clone().applyQuaternion(pose.turn.clone().invert()), goal = trigger ? trigger.clone().addScaledVector(ahead, pad.r) : (row.set(pose.trigger.subarray(4, 16)), bend(0, cup), padNow().clone())
+          const ahead = trigger?.ahead ?? AHEAD.clone().applyQuaternion(pose.turn.clone().invert()), goal = trigger ? trigger.at.clone().addScaledVector(ahead, pad.r) : (row.set(pose.trigger.subarray(4, 16)), bend(0, cup), padNow().clone())
           goal.addScaledVector(ahead, -0.0015); let best = -1, pull = pose.trigger
           for (let k = 0; k < 24 && best < 0; k++) { const to = reach(pose, goal.addScaledVector(ahead, 0.0005), pose.trigger), g = gap(0, cup, 1); if (g > best) { best = g; pull = to } }
           told.pull = best - PRESS; pose.trigger = pull

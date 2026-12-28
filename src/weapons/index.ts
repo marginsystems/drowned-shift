@@ -9,6 +9,7 @@ import { jump } from '../player/tune.ts'
 import { createAction, type Slot } from './action.ts'
 import { ARMS } from './blades.ts'
 import * as blocks from './blocks.ts'
+import { pullAt } from './cycle.ts'
 import { createFlight } from './flight.ts'
 import { grain } from './grain.ts'
 import { HOLDS } from './holds.ts'
@@ -186,8 +187,14 @@ export function createWeapons(ctx: Ctx): Arms {
       const away = busy || !body().alive || rig.model !== next, cuts = tool()
       low = toward(low, away ? 1 : cutting && blade.time < KNIFE.ready ? ASIDE : 0, dt / (away ? g.feel.lower : cutting ? 0.1 : g.feel.raise))
       // The gun that is put away goes down as it was, with the magazine out if it was out.
-      now.since = since + alpha * STEP
-      if (rig.model === next) { now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam; now.interval = 60 / g.stats.rpm; now.cycle = g.feel.cycle ?? 0; now.held = g.stats.auto ? now.interval * 1.35 : 0.07; move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm }
+      now.since = rig.since + alpha * STEP
+      if (rig.model === next) {
+        now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
+        now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam
+        now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07
+        now.cycle = now.calm ? g.feel.cycle ?? 0 : pullAt(g.stats.id, g.feel.cycle)
+        move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm
+      }
       if (rig.model === next && cuts) { cuts.frame(dt, at, next); move = cuts.move }
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       if (me.motor?.on && dt > 0) smoke.shot(dt * (0.5 + 1.6 * me.motor.rev))
@@ -314,7 +321,7 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.
-    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null)
+    for (const mat of own.values()) onScreen(mat, ctx.renderer.capabilities.reversedDepthBuffer, mat instanceof THREE.MeshStandardMaterial && mat.map && mat.normalMap && !/^(glove|oilskin|arms)/.test(mat.name) ? fine ??= grain() : null, mat instanceof THREE.MeshStandardMaterial && root.name !== 'knife' ? rig.contact : undefined)
     ctx.fx.soil?.(root)
     return root
   }

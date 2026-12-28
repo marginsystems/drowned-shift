@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
 import { SHOTS, WATER } from '../../src/world/layout.ts'
+import { coast, offshore } from '../../src/world/coast.ts'
 import { below, createPlates, shotAt, type PlateShot } from '../../src/world/plates.ts'
 import { createBus } from '../../src/core/bus.ts'
 import INFO from '../../src/world/plates.json'
@@ -49,6 +50,31 @@ describe('the painted pictures of the opening', () => {
     expect(files.reduce((n, f) => n + statSync(file(f)).size, 0)).toBeLessThan(1.2e6)
     expect(readdirSync(file('')).filter(f => f.startsWith('open-')).sort()).toEqual([...files].sort())
     for (const s of shots) { const b = readFileSync(file(`open-${s.id}-net.webp`)); expect(b.toString('latin1', 12, 16)).toBe('VP8L') } // a net with loss would be a crumpled one
+  })
+})
+
+describe('waves around the cannery', () => {
+  it('break on the outlying rocks, jetty piles and both arms of the slip, leaving room in the channel', () => {
+    expect(offshore(-12.6, -24)).toBe(0)
+    expect(offshore(18.4, -27)).toBe(0)
+    for (const x of [6.2, 13.8]) {
+      expect(offshore(x, -24)).toBe(0)
+      expect(offshore(x, -26)).toBeCloseTo(1)
+    }
+    expect(offshore(10, -22)).toBeGreaterThan(3)
+    expect(offshore(10, -40)).toBeGreaterThan(4)
+  })
+  it('keep the detailed grid under both shots with a clear run out to the horizon', () => {
+    const g = coast(), p = g.getAttribute('position')
+    expect(g.getIndex()?.array).toBeInstanceOf(Uint16Array)
+    const box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute)
+    expect(box.min.x).toBeLessThan(-400); expect(box.max.x).toBeGreaterThan(400)
+    expect(box.min.z).toBeLessThan(-400); expect(box.max.z).toBeGreaterThan(400)
+    for (const [x, z] of [[-12.6, -24], [12, -37], [18.4, -27], [31, -41]] as const) {
+      let nearest = Infinity
+      for (let i = 0; i < p.count; i++) nearest = Math.min(nearest, Math.hypot(p.getX(i) - x, p.getZ(i) - z))
+      expect(nearest).toBeLessThan(0.3)
+    }
   })
 })
 

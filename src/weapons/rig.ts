@@ -8,6 +8,8 @@ import type { Ctx } from '../contract.ts'
 import { direction, type Body } from '../player/index.ts'
 import { Spring, clamp, ease, lerp, smooth } from '../player/spring.ts'
 import { ammo, type Ammo } from './ammo.ts'
+import { handShadows, PAD_UNIFORM, SHADOW } from './contact.ts'
+import { createCycle, slide } from './cycle.ts'
 import { limb, palm, type Joints, type Limb } from './fingers.ts'
 import { createGlare } from './glare.ts'
 import { GRAIN } from './grain.ts'
@@ -176,23 +178,28 @@ export function softShots(shader: string) {
 ` + all.slice(at)
 }
 /** Bends a material for the gun on screen. Keeps what another part put into it, the bounce light above all. `fine`: the grain of paint and metal, see grain.ts. */
-export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Texture | null = null) {
+export function onScreen(m: THREE.Material, reversed: boolean, fine: THREE.Texture | null = null, contact?: THREE.IUniform) {
   const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m), grain = { value: fine }
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer)
     if (fine) { shader.uniforms.gunGrain = grain; shader.fragmentShader = 'uniform sampler2D gunGrain;\n' + shader.fragmentShader.replace('#include <normal_fragment_maps>', GRAIN) }
+    if (contact) {
+      shader.uniforms.gripPads = contact
+      shader.fragmentShader = PAD_UNIFORM + shader.fragmentShader.replace('#include <opaque_fragment>', SHADOW + '#include <opaque_fragment>')
+    }
     shader.uniforms.gunView = uniforms.gunView; shader.uniforms.gunFill = uniforms.gunFill; shader.uniforms.gunGloss = uniforms.gunGloss; shader.uniforms.gunShots = uniforms.gunShots
     shader.vertexShader = 'uniform float gunView;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n  gl_Position.xy *= gunView;\n  gl_Position.z = ${inFront(reversed)};`)
     shader.fragmentShader = 'uniform float gunFill, gunGloss, gunShots;\n' + softShots(shader.fragmentShader).replace('#include <lights_fragment_end>', FILL + '#include <lights_fragment_end>').replace('#include <lights_pars_begin>', NEAR)
   }
-  m.customProgramCacheKey = () => key() + (fine ? '|gun|grain' : '|gun')
+  m.customProgramCacheKey = () => key() + (contact ? '|contact' : '') + (fine ? '|gun|grain' : '|gun')
 }
 
 export function createRig(ctx: Ctx, body: () => Body) {
   const root = new THREE.Group(), arm = new THREE.Group(), glare = createGlare(inFront(ctx.renderer.capabilities.reversedDepthBuffer))
   root.add(arm, glare.mesh)
   root.name = 'gun in hand'; root.visible = false
-  const recoil = createRecoil()
+  const shadows = handShadows()
+  const recoil = createRecoil(), cycle = createCycle(recoil)
   /** Whether the last shot threw the gun all the way, and when it was. */
   let loose = true, shotAt = -9
   const swayX = new Spring(3.4, 0.62), swayY = new Spring(3.4, 0.62), fall = new Spring(3.2, 0.45)
@@ -239,14 +246,17 @@ export function createRig(ctx: Ctx, body: () => Body) {
   return {
     root, arm,
     /** The arms that hold the guns they know. */
-    use(r: Reach) { reach = r; root.add(r.root) },
+    contact: shadows.uniform,
+    use(r: Reach) { reach = r; root.add(r.root); shadows.bind(r.arms) },
     get model() { return model },
+    /** Time since this gun fired. Taking out a fresh gun must not work its action for the previous gun's shot. */
+    get since() { return ctx.now - shotAt },
     /** How much wider the world is drawn than the gun: the same place in the picture is a smaller angle for the gun. */
     get wide() { return uniforms.gunView.value },
     show(next: Model | null) {
       if (model === next) return
       if (model) model.root.visible = false
-      model = next; settle = true
+      model = next; settle = true; cycle.clear(); shotAt = -9
       if (next) { ride = pushed = falls = 0; next.root.visible = true; recoil.take(next.hold.kick) } // all of it is still again before a fast gun fires the next one
     },
     /** A shot. Part of it is there at once, so the frame of the click already shows it. With fewer flashes the gun only comes to its place for it, and
@@ -262,6 +272,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       aimed = eased(aimed); const k = model.hold.kick
       const hard = (last ? model.hold.last.kick : 1) * lerp(more, 1, aimed) * (loose ? 1 : FOLLOW) * lerp(1, PULLED, tuck), give = lerp(1, 0.55, aimed) * hard, rise = lerp(1, k.sights ?? 0.62, aimed) * hard
       recoil.show(k, aimed); const { z, y, rx, ry, rz } = recoil; recoil.fire(k, give, rise, yaw, lerp(1, 0.55, aimed))
+      cycle.fire(model.root.name, give * (1 - 0.7 * tuck))
       // Whoever asks for the muzzle now gets it where the next frame shows it: the springs will have moved on by one frame.
       recoil.ahead(tick, k, aimed); arm.position.z += recoil.z - z; arm.position.y += recoil.y - y; arm.rotation.x += recoil.rx - rx; arm.rotation.y += recoil.ry - ry; arm.rotation.z += recoil.rz - rz
       ride += (1 - ride) * model.hold.ride.take; ridden = 0; falls = last ? model.hold.last.after : 0
@@ -272,7 +283,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
     strike(at: keyof Hold['blows']) { if (model) this.jolt(model.hold.blows[at]) },
     /** Turns the gun to its side for a moment, for a look at it. Whatever else the hands have to do ends that. */
     admire() { gaze = 0 },
-    reset() { gaze = -1; recoil.anew(); for (const s of [swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; loose = true; shotAt = -9; glare.clear() },
+    reset() { gaze = -1; recoil.anew(); cycle.clear(); for (const s of [swayX, swayY, fall]) s.rest(); run = tuck = crouch = ride = pushed = falls = 0; ridden = 9; loose = true; shotAt = -9; glare.clear() },
     /** How much of its blow the last shot gives to the head: all, or less if it found the gun still in the shoulder. */
     get share() { return loose ? 1 : FOLLOW },
 
@@ -296,6 +307,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
       now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; mover.model = model; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
+      slide(model, now)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
       if (gaze >= 0) {
@@ -330,7 +342,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       drag.v -= b.surge.along * 0.4 * heavy; drift.v -= b.surge.side * 0.16 * heavy; b.surge.along = b.surge.side = 0
       drag.step(dt); drift.step(dt)
       if (falls > 0 && (falls -= dt) <= 0) { falls = 0; ridden = 9; recoil.drop(); this.jolt(h.last.fall, lerp(1, 0.45, aimed)) }
-      recoil.step(dt); recoil.show(h.kick, aimed)
+      cycle.step(now, dt); recoil.show(h.kick, aimed)
       // Held back for as long as the finger stays on it, then let forward again.
       ridden += dt; if (ridden > now.interval * 1.35) ride = ease(ride, 0, 9, dt)
       pushed = ease(pushed, ride, 30, dt)
@@ -378,7 +390,9 @@ export function createRig(ctx: Ctx, body: () => Body) {
         arm.pole.set(side === 'left' ? -out : out, -1, 0).normalize()
       }
       if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh) }
-      root.updateMatrixWorld(true); glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
+      root.updateMatrixWorld(true)
+      shadows.frame(ctx.camera.matrixWorldInverse, !!reach?.root.visible)
+      glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 
     /** Where the muzzle or the ejection port is seen, as a point of the world. */

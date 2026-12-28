@@ -36,6 +36,9 @@ export function through(marks: readonly Mark[], t: number, out: number[], from?:
 /** Whether the end of one way is the beginning of the next. No way at all: the hand is on the gun. */
 function goesOn(was: Ask, now: Ask): boolean {
   const a = was.keys?.[was.keys.length - 1], b = now.keys?.[0]
+  // Each shell starts in the same hand at the same pocket. With Quick Hands a single frame can skip
+  // the end of one stroke and the beginning of the next. Blending from the last frame drops the shell.
+  if (a?.take === 'shell' && b?.take === 'shell') return true
   return (a?.take ?? 'gun') === (b?.take ?? 'gun') && (!a || was.t > a.t - 0.12) && (!b || now.t < b.t + 0.12)
 }
 

@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { line, picture, type Sent } from './card.ts'
+import { coast, SWELL } from './coast.ts'
 import { SHOTS, WATER } from './layout.ts'
 import INFO from './plates.json'
 import type { Shared } from './shade.ts'
@@ -85,13 +86,21 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
   dome.renderOrder = 0.1
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false })
   const size = new THREE.Vector2(), under = new THREE.PerspectiveCamera(); under.matrixAutoUpdate = under.matrixWorldAutoUpdate = false
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { ...u, pMirror: { value: mirror.texture }, pSee: { value: new THREE.Vector4() } }, transparent: true, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide,
-    vertexShader: /* glsl */`
-varying vec3 vAt; varying vec4 vOn; uniform float pLevel;
-void main() { vAt = vec3(cameraPosition.x + position.x * 1600.0, pLevel, cameraPosition.z + position.z * 1600.0); gl_Position = vOn = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }`,
-    fragmentShader: SKY + /* glsl */`
-varying vec3 vAt; varying vec4 vOn; uniform float wTime; uniform sampler2D wGrain, pMirror; uniform vec4 pSee;
+  const sea = new THREE.Mesh(coast(), new THREE.ShaderMaterial({
+    uniforms: { ...u, pMirror: { value: mirror.texture }, pSee: { value: new THREE.Vector4() } }, transparent: true, fog: false,
+    vertexShader: SWELL + /* glsl */`
+varying vec3 vAt; varying vec4 vOn, vSea; uniform float pLevel;
+void main() {
+	vec2 p = position.xz;
+	float edge = max(abs(p.x - 12.0) / 47.5, abs(p.y + 38.0) / 31.5);
+	vSea = vec4(swell(p) * (1.0 - smoothstep(0.75, 1.0, edge)), position.y);
+	vAt = vec3(p.x, pLevel, p.y);
+	vOn = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+	vAt.y += vSea.x;
+	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+}`,
+    fragmentShader: SKY + SWELL + /* glsl */`
+varying vec3 vAt; varying vec4 vOn, vSea; uniform sampler2D wGrain, pMirror; uniform vec4 pSee;
 float n(vec2 p) { return texture2D(wGrain, p / 64.0).a; }
 float wave(vec2 p) { float t = wTime; return n(p * 0.21 + vec2(t * 0.11, t * 0.17)) * 0.9 + n(p * 0.55 + vec2(t * 0.28, t * 0.4)) * 0.55 + n(p * 1.4 + vec2(-t * 0.5, t * 0.6)) * 0.27 + n(p * 3.7 + vec2(t * 0.8, t * 0.9)) * 0.1; }
 void main() {
@@ -99,6 +108,10 @@ void main() {
 	// How steep the water is here. What is too far away to be seen as a wave only makes the picture longer.
 	float e = 0.05 + d * 0.006, w = wave(vAt.xz); vec2 slope = vec2(w - wave(vAt.xz + vec2(e, 0.0)), w - wave(vAt.xz + vec2(0.0, e))) / (e * 5.5), ahead = -normalize(toEye.xz);
 	vec2 p = vAt.xz * 3.1, by = vec2(wTime * 0.7, -wTime * 0.5); float s = n(p + by) + 0.6 * n(p * 2.7 - by * 1.6), a = 0.12 + d * 0.012; vec2 fine = vec2(s - n(p + by + vec2(a, 0.0)) - 0.6 * n((p + vec2(a, 0.0)) * 2.7 - by * 1.6), s - n(p + by + vec2(0.0, a)) - 0.6 * n((p + vec2(0.0, a)) * 2.7 - by * 1.6)) / a;
+	// A moored buoy sheds rings. Its red lamp breaks up in them, just like the moon.
+	vec2 away = vAt.xz - buoy;
+	float r = length(away), ring = cos(r * 6.2 - wTime * 7.8 + w * 2.5), wake = exp(-r * 0.55);
+	slope += vSea.yz + away / max(r, 0.1) * (0.16 * ring * wake);
 	float calm = 1.0 / (1.0 + d * 0.018); vec2 both = slope + fine * 0.1; float lean = dot(both, ahead) * calm, turn = dot(both, vec2(-ahead.y, ahead.x)) * calm, rough = 0.045 + 0.04 * (1.0 - calm);
 	float cosine = clamp(toEye.y + 0.1 - lean * 0.8, 0.0, 1.0), f = 0.02 + 0.98 * pow(1.0 - cosine, 5.0);
 	// The picture does not know that a lamp stands before this water and cannot be seen in it. All of them are nearer than forty metres.
@@ -110,8 +123,26 @@ void main() {
 	c = c / sum * f * 1.05 + vec3(0.0035, 0.0075, 0.009) * (0.7 + 0.6 * w);
 	// The moon on the crests.
 	vec3 nor = normalize(vec3(slope + fine * 0.22, 1.0).xzy); float g = dot(normalize(toEye + pMoon), nor);
-	c += vec3(0.62, 0.82, 1.0) * pow(max(0.0, g), 420.0) * 1.1 * smoothstep(400.0, 60.0, d);
-	c = mix(skyAt(normalize(vec3(-toEye.x, 0.012, -toEye.z))) * 0.9, c, exp(-d * 0.0026)); // the wet air over it
+	c += vec3(0.62, 0.82, 1.0) * pow(max(0.0, g), 420.0) * 1.1 * (1.0 - smoothstep(60.0, 400.0, d));
+	// The small red lens is narrower than one footprint of the rough mirror.
+	vec3 lamp = vec3(-away.x, 2.2 - vSea.x, -away.y);
+	float beacon = max(0.0, dot(normalize(toEye + normalize(lamp)), nor));
+	c += vec3(1.0, 0.05, 0.02) * pow(beacon, 160.0) * 9.0 / dot(lamp, lamp);
+	// Wind tears the foam off breaking crests. On the rocks the last wash recedes as the next one rolls in.
+	vec2 drift = vAt.xz - vec2(0.27, 0.44) * wTime;
+	// At grazing angles a single pixel can span a metre along the line of sight. Keep smaller eddies visible across it.
+	float froth = texture2D(wGrain, drift * (1.45 / 64.0), -1.6).r * 0.45
+		+ texture2D(wGrain, (drift * 5.0 + vec2(0.0, wTime)) / 64.0, -1.6).g * 0.35
+		+ texture2D(wGrain, drift * (14.0 / 64.0), -1.6).b * 0.2;
+	float crest = smoothstep(0.08, 0.25, vSea.x + (w - 0.9) * 0.13);
+	float bank = 1.0 - smoothstep(0.1, 1.65, vSea.w + (w - 0.9) * 1.15 - crest * 0.85);
+	float surf = max(bank * (0.75 + 0.25 * crest), max(0.42 * crest, wake * (0.87 + ring * 0.42)));
+	float foam = smoothstep(0.71, 1.06, froth + surf * 0.44) * surf;
+	vec3 scatter = vec3(0.10, 0.124, 0.139) * (1.0 + 0.8 * wFlash) + max(c.r - c.b, 0.0) * vec3(0.5, 0.31, 0.12);
+	c = mix(c, scatter, foam) + vec3(0.001, 0.006, 0.007) * crest;
+	c = mix(skyAt(normalize(vec3(-toEye.x, 0.012, -toEye.z))), c, exp(-d * 0.0035)); // the wet air over it
+	// Nearby waves cover each other and the feet of the rocks. Leave the horizon to the mist in the far plate.
+	gl_FragDepth = mix(gl_FragCoord.z, ${NOWHERE}, smoothstep(42.0, 62.0, d));
 	gl_FragColor = vec4(c * pGain, 1.0);` + END,
   }))
   sea.renderOrder = 0.5; sea.frustumCulled = dome.frustumCulled = false; group.add(dome, sea); const see = (sea.material.uniforms.pSee!.value as THREE.Vector4)
@@ -125,13 +156,22 @@ void main() {
     s.layers.forEach((l, k) => {
       const m = new THREE.Mesh(net(l.cells[0]!, l.cells[1]!), new THREE.ShaderMaterial({
         uniforms: { ...u, pPicture: { value: all[i]!.pictures[k] }, pNet: { value: all[i]!.net }, pStroke: { value: all[i]!.stroke }, pPart: { value: new THREE.Vector4().fromArray(l.stroke) }, pCells: { value: v2(l.cells) }, pRow: { value: l.row }, pFar: { value: v2(l.far) }, pAcross: { value: v2(l.across) }, pUp: { value: v2(l.up) }, pBack: { value: k ? 0.7 : 1 },
-          pEye: { value: v3(s.eye) }, pX: { value: v3(s.right) }, pY: { value: v3(s.up) }, pZ: { value: v3(s.ahead) } },
+          pEye: { value: v3(s.eye) }, pX: { value: v3(s.right) }, pY: { value: v3(s.up) }, pZ: { value: v3(s.ahead) }, pBuoy: { value: l.file === 'open-sea-near.webp' } },
         transparent: true, premultipliedAlpha: true, side: THREE.DoubleSide, fog: false,
-        vertexShader: /* glsl */`
+        vertexShader: SWELL + /* glsl */`
+uniform bool pBuoy; uniform float pLevel;
 uniform highp sampler2D pNet; uniform vec2 pCells, pFar, pAcross, pUp; uniform float pRow; uniform vec3 pEye, pX, pY, pZ; varying vec2 vOn; varying float vHigh;
 void main() {
 	vOn = position.xy; vec4 t = texelFetch(pNet, ivec2(floor(position.xy * pCells + 0.5)) + ivec2(0, int(pRow + 0.5)), 0);
 	vec3 p = pEye + (pZ + pX * mix(pAcross.x, pAcross.y, vOn.x) + pY * mix(pUp.x, pUp.y, vOn.y)) / mix(pFar.x, pFar.y, (t.r * 256.0 + t.g) * 255.0 / 65535.0);
+	// In the sea's near net there is clear water between the jetty and buoy. Move the entire buoy as one rigid body.
+	if (pBuoy && vOn.x > 0.8) {
+		vec3 w = swell(buoy), pivot = vec3(buoy.x, pLevel, buoy.y);
+		float angle = dot(w.yz, pX.xz) * 0.75;
+		vec2 q = vec2(dot(p - pivot, pX), p.y - pLevel);
+		vec2 delta = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * q - q;
+		p += pX * delta.x; p.y += w.x + delta.y;
+	}
 	vHigh = p.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
         fragmentShader: LIGHT + /* glsl */`
@@ -157,7 +197,7 @@ void main() {
   })
 
   let there = true, turn = 0
-  function drop() { turn++; there = false; for (const s of sent) s.texture.dispose(); mirror.dispose() }
+  function drop() { turn++; there = false; for (const s of sent) s.texture.dispose(); mirror.dispose(); sea.geometry.dispose() }
   async function load() { const mine = ++turn; await Promise.all(sent.map(s => next(() => mine === turn ? s.fill() : Promise.resolve()))); if (mine === turn) there = true }
   // The run has begun: nobody sees them again before the menu.
   let begun = false

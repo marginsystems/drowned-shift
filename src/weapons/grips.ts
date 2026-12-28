@@ -108,7 +108,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
   // One hand has it. The other one is before the body, for balance: at rest, up ahead when the right one winds up, and pulled back past the hip as it cuts.
   machete: {
     // The fist of the knife turned round, for here the arm is behind the back of the blade, and a little askew, as a handle lies across a palm.
-    right: { gun: { pose: 'knife', at: [0, 0, 0], turn: [16, 0, 180] } },
+    right: { gun: { pose: 'knife', at: [0.0017, 0.0002, 0.0006], turn: [9.7, 4.4, 180] } },
     left: {
       gun: { pose: 'knife', at: [-0.205, -0.265, -0.4], hand: [[0.45, 0.35, -0.82], [0.75, -0.55, 0.2]], eye: true, fit: false },
       fore: { pose: 'knife', at: [-0.13, -0.16, -0.46], hand: [[0.5, 0.62, -0.6], [0.62, -0.2, -0.6]], eye: true, fit: false },
@@ -116,31 +116,29 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
   },
   saw: {
-    right: { gun: { pose: 'knife', at: [0, 0, 0], turn: [15, -20, 75], trigger: [0, -0.021, -0.052] } },
-    left: { gun: { pose: 'lever', at: [-0.092, 0.01, -0.2], hand: [[0.3, 0, -0.95], [0.95, 0, 0.3]] } }, // its upright on the left side: over the top of it the arm would hide the whole saw
+    right: { gun: { pose: 'knife', at: [0.0044, 0.0047, -0.0068], turn: [207.6, 1.2, 1.3] } },
+    left: { gun: { pose: 'lever', at: [-0.0931, 0.011, -0.2028], turn: [-26.4, -6.7, -17.1] } }, // its upright on the left side: over the top of it the arm would hide the whole saw
   },
   sidearm: {
-    right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] },
-      // Beside the gun, the first finger straight through the guard: the gun turns around it and meets nothing.
-      twirl: { pose: 'pistol', at: [0.0438, -0.034, -0.0259], turn: [-25.1, 66.1, 21.8], fit: false } },
+    right: { gun: { pose: 'pistol', at: [0.0005, -0.0307, 0.0072], turn: [-8.1, 11, -7.8], trigger: [0, -0.019, -0.0422] } },
     left: {
-      gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
-      mag: { pose: 'mag_hold', at: [0, -0.086, 0.024], turn: [-14, 0, 0], on: 'mag', solid: ['mag'] },
+      gun: { pose: 'support', at: [0.0066, -0.0283, -0.0037], turn: [-0.5, -14.5, -1.5], solid: ['body', 'hand'] },
+      mag: { pose: 'mag_hold', at: [0.0007, -0.0846, 0.0153], turn: [-19.7, 5.4, -0.8], on: 'mag', solid: ['mag'] },
       foot: { pose: 'mag_push', at: [0, -0.1, 0.028], turn: [-14, 0, 0], on: 'mag', fit: false },
       slide: { pose: 'lever', at: [0.0091, 0.0357, 0.0299], hand: [[1.279, 0.409, -0.382], [-0.561, -0.693, 0.452]], on: 'bolt', solid: ['bolt'] },
     },
   },
   pump: {
-    right: { gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.026, -0.0465] } },
+    right: { gun: { pose: 'stock', at: [0.01, -0.0248, 0.0268], turn: [-9.7, 2.9, 0.5], trigger: [0, -0.024, -0.0373] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
-      shell: { pose: 'shell_push', at: [-0.0041, -0.1423, -0.0928], turn: [-2.1, 20.5, 52.1], on: 'shell', fit: false },
+      shell: { pose: 'shell_push', at: [-0.022, -0.1382, -0.0817], turn: [-6.4, -8, 25.4], on: 'shell', solid: ['shell'], seat: false },
     },
   },
   smg: {
     right: {
-      // Its guard comes down to the foot of the grip. Held level like this all three fingers go in between; steeper, the third one is in front of the guard and off the grip.
-      gun: { pose: 'pistol', at: [0.0049, -0.0346, 0.011], turn: [-2.2, -10.7, -2.2], trigger: [0, -0.03, -0.0465] },
+      // Wrap all three fingers around the twine inside the guard that extends to the foot.
+      gun: { pose: 'pistol', at: [0.0037, -0.0218, 0.0095], turn: [11.8, 21.2, -14.7], trigger: [0, -0.025, -0.0457] },
       bolt: { pose: 'lever', at: [0.0512, 0.0408, -0.0955], hand: [[0.358, 0.918, -1.087], [-1.533, 1.205, -0.879]], on: 'bolt', solid: ['bolt'] },
     },
     left: {
@@ -150,24 +148,24 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
   },
   lever: {
-    right: { gun: { pose: 'stock', at: [0.003, -0.03, 0.012], turn: [-20, 2, 0], on: 'lever', trigger: [0, -0.028, -0.0465], around: [1, 2] } },
+    right: { gun: { pose: 'stock', at: [0.0049, -0.0261, 0.0124], turn: [-21.9, 2.4, 7.5], on: 'lever', trigger: [0, -0.024, -0.0485], around: [1, 2] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, 0.0025, -0.3], turn: [0, 20, 0] },
-      shell: { pose: 'shell_push', at: [-0.031, -0.1493, -0.0951], turn: [-0.1, 27.3, 46.4], on: 'shell', fit: false },
+      shell: { pose: 'shell_push', at: [-0.0467, -0.1257, -0.0923], turn: [7.9, 24.3, 13.1], on: 'shell', solid: ['shell'], seat: false },
     },
   },
   // Its body is so wide that a thumb has no room beside it. It lies around the grip.
   harpoon: {
-    right: { gun: { pose: 'rifle', at: [0.003, -0.04, 0.01], turn: [2, -6, 0], trigger: [0, -0.019, -0.0465] } },
+    right: { gun: { pose: 'rifle', at: [0.0035, -0.0363, 0.0132], turn: [2.2, -2.9, -6], trigger: [0, -0.019, -0.0484] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, 0.002, -0.25], turn: [12, 0, 0] },
       spear: { pose: 'foreend', at: [-0.012, 0.012, -0.47], turn: [0, 10, 0], on: 'round', solid: ['round'], around: [0, 1, 2, 3] },
     },
   },
   flare: {
-    right: { gun: { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], trigger: [0, -0.019, -0.0465] } },
+    right: { gun: { pose: 'pistol', at: [0.0026, -0.0415, 0.0059], turn: [-10.2, -5.4, -7.3], trigger: [0, -0.019, -0.0425] } },
     left: {
-      gun: { pose: 'support', at: [0.001, -0.034, 0], turn: [-8, -8, 0], solid: ['body', 'hand'] },
+      gun: { pose: 'support', at: [0.0053, -0.0364, 0.0043], turn: [-11.4, -16.7, 0.8], solid: ['body', 'hand'] },
       // The next one by its brass, behind the rim of the barrel. And the barrel from the left, to swing it shut.
       shell: { pose: 'cartridge', at: [-0.0075, 0.0295, -0.0761], turn: [31.6, 46.9, 23], on: 'shell', solid: ['shell'] },
       barrel: { pose: 'foreend', at: [-0.01, 0.02, -0.13], turn: [0, 0, -40], on: 'barrel', solid: ['barrel'] },
@@ -175,18 +173,18 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
   },
   carbine: {
     right: {
-      gun: { pose: 'stock', at: [0.003, -0.022, 0.012], turn: [-22, 2, 0], trigger: [0, -0.024, -0.0465] },
+      gun: { pose: 'stock', at: [0.0058, -0.0238, 0.012], turn: [-18.6, 12.7, -7.4], trigger: [0, -0.022, -0.0476] },
       bolt: { pose: 'lever', at: [0.0494, 0.0461, -0.0778], hand: [[0.452, 0.987, -1.373], [-1.505, 1.338, 0.289]], on: 'bolt', solid: ['bolt'] },
     },
     left: {
       gun: { pose: 'foreend', at: [-0.012, 0.002, -0.28], turn: [0, 10, 0] },
-      mag: { pose: 'mag_hold', at: [-0.0023, -0.082, -0.1137], turn: [-0.1, -20.3, 1.7], on: 'mag', solid: ['mag'] },
+      mag: { pose: 'mag_hold', at: [-0.0009, -0.0779, -0.1143], turn: [1.3, -18.6, 0.5], on: 'mag', solid: ['mag'] },
       foot: { pose: 'mag_push', at: [0, -0.106, -0.115], on: 'mag', fit: false },
     },
   },
   lmg: {
     right: {
-      gun: { pose: 'rifle', at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1], trigger: [0, -0.019, -0.0465] },
+      gun: { pose: 'rifle', at: [0.0158, -0.0487, 0.0098], turn: [-0.4, 28.4, -23], trigger: [0, -0.019, -0.0484] },
       bolt: { pose: 'lever', at: [0.0533, 0.0535, -0.0781], turn: [38.1, -15, -49.1], on: 'bolt', solid: ['bolt'] },
     },
     left: {
