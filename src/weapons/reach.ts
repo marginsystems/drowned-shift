@@ -36,6 +36,9 @@ export function through(marks: readonly Mark[], t: number, out: number[], from?:
 /** Whether the end of one way is the beginning of the next. No way at all: the hand is on the gun. */
 function goesOn(was: Ask, now: Ask): boolean {
   const a = was.keys?.[was.keys.length - 1], b = now.keys?.[0]
+  // A short first stage can be a quarter done before the next picture. Its initial pose is
+  // already the steady grip, so adding another cross-fade would send the thumb through steel.
+  if (!a && b?.take === 'gun') return true
   // Each shell starts in the same hand at the same pocket. With Quick Hands a single frame can skip
   // the end of one stroke and the beginning of the next. Blending from the last frame drops the shell.
   if (a?.take === 'shell' && b?.take === 'shell') return true
@@ -44,6 +47,30 @@ function goesOn(was: Ask, now: Ask): boolean {
 
 /** What the drills ask for in a frame. */
 interface Ask { keys: readonly Key[] | null; t: number }
+/** A cancelled shot or aim can come with either hand still around a moving part. Follow its
+ * authored clearance path to the nearest full grip. A straight blend cuts through the receiver. */
+function home({ keys, t }: Ask): number {
+  if (!keys) return t
+  let goal = Infinity
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]!
+    if (k.take !== 'gun' || k.off || k.open || k.turn) continue
+    if (i === 0 && t <= k.t || i === keys.length - 1 && t >= k.t) return t
+    const b = keys[i + 1]
+    if (b && b.take === 'gun' && !b.off && !b.open && !b.turn && !b.bow && t >= k.t && t <= b.t) return t
+    // Once a magazine is in, reach up from its foot. Reversing the insertion stroke puts
+    // the thumb in the bolt because the magazine itself no longer travels down with it.
+    if (t > 1 && k.t >= t) return k.t
+    if (Math.abs(k.t - t) < Math.abs(goal - t)) goal = k.t
+  }
+  return goal
+}
+const RETURN: readonly Key[] = [
+  { t: 0, take: 'gun', off: [-0.075, -0.14, 0.1], open: 1 },
+  { t: 0.11, take: 'gun', off: [-0.02, -0.04, 0.015], open: 0.9 },
+  { t: 0.145, take: 'gun', off: [-0.01, -0.012, 0], open: 0.5 },
+  { t: 0.19, take: 'gun' },
+]
 interface Hand { at: THREE.Vector3; turn: THREE.Quaternion; on: string | null; pose: string; eye: boolean }
 interface Known { takes: Record<Side, Map<string, Hand>>; rest: Map<string, THREE.Matrix4>; spare: THREE.Object3D | null; model: Model; /** How well the fingers lie. */ told: Record<string, Fitted> }
 
@@ -52,6 +79,8 @@ export interface Reach {
   knows(id: string): boolean
   /** Lays the fingers of every take around the gun. Not in the middle of the game: it takes a moment for each. */
   add(id: WeaponId, m: Model): Record<string, Fitted>
+  /** The same left glove grips the gutting knife, whichever gun was lowered. */
+  knife(handle: THREE.Object3D): void
   /** The way of a hand in this frame. Without one it holds the gun. */
   hand(side: Side, keys: readonly Key[], t: number): void
   /** The old magazine, or the empty shell of a gun that has none, falls from where it is when the clock `t` of a reload goes past `at`. `from`: how far it has come out of the gun by then. Asked for in every frame: a reload that is taken up again later has its old one on the floor already. */
@@ -61,7 +90,7 @@ export interface Reach {
   /** How far the first finger pulls. */
   pull: number
   /** After the gun and its parts are where this picture shows them. @param jump the hands go over softly from where they were */
-  frame(dt: number, id: string, m: Model, arm: THREE.Object3D, fresh: boolean): void
+  frame(dt: number, id: string, m: Model, arm: THREE.Object3D, fresh: boolean, lowered?: number): void
 }
 
 export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void): Promise<Reach | null> {
@@ -70,6 +99,8 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
   root.add(arms.root); dress(arms.root)
   for (const side of SIDES) arms[side].fade = 0
   const leans = { left: new THREE.Vector3(), right: new THREE.Vector3() }
+  let knife: THREE.Object3D | undefined, steel: THREE.Object3D | undefined, cutting = false, sink = 0
+  const hold = new THREE.Vector3(0, 0, 0.022), straight = new THREE.Quaternion()
   const known = new Map<string, Known>(), ask: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }, last: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }
   const m4 = new THREE.Matrix4(), gun = new THREE.Matrix4(), part = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), more = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3()
   // The magazine that falls: its speed and spin, in the space of the eye.
@@ -80,7 +111,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
 
   /** Where a take is now, in the space of the eye. */
   function where(k: Known, h: Hand, m: Model, off: P | undefined, spun: P | undefined, share = 1) {
-    if (h.eye) { at.copy(h.at); turn.copy(h.turn); return }
+    if (h.eye) { at.copy(h.at); at.y -= sink; turn.copy(h.turn); return }
     at.copy(h.at); turn.copy(h.turn)
     const p = h.on ? m.parts.get(h.on) : null, rest = h.on ? k.rest.get(h.on) : null
     if (p && rest) { within(p.node, m.root, part).multiply(rest); at.applyMatrix4(part); part.decompose(more, q, size); turn.premultiply(q) }
@@ -105,6 +136,16 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
   const me: Reach = {
     root, arms, pull: 0,
     knows: id => id in HELDS,
+    knife(handle) {
+      const body = handle.getObjectByName('body')
+      if (!body) return
+      knife = handle; steel = body
+      // The edge leads in both directions. Fit against the handle on each stroke.
+      for (const side of [1, -1]) {
+        steel.rotation.z = side > 0 ? Math.PI : 0; steel.position.y = side > 0 ? -0.004 : 0
+        arms.left.fit(side > 0 ? 'edge up' : 'edge down', { pose: 'knife', at: hold, turn: straight, gun: handle, solid: [steel], seat: true })
+      }
+    },
     add(id, m) {
       const table = HELDS[id]!, k: Known = { takes: { left: new Map(), right: new Map() }, rest: new Map(), spare: null, model: m, told: {} }, told = k.told
       for (const [name, p] of m.parts) k.rest.set(name, within(p.node, m.root, new THREE.Matrix4()).invert())
@@ -113,7 +154,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
         const arm = arms[side], pose = take.fit === false ? take.pose : `${id} ${side} ${name}`, h: Hand = { at: new THREE.Vector3(...take.at), turn: take.hand ? arm.facing(take.pose, new THREE.Vector3(...take.hand[0]), new THREE.Vector3(...take.hand[1])) : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(take.turn ?? NONE).map(x => x * RAD) as [number, number, number])), on: take.on ?? null, pose, eye: !!take.eye }
         k.takes[side].set(name, h); if (take.fit === false || take.eye) continue
         const solid: THREE.Object3D[] = take.solid ? take.solid.flatMap(s => s === 'hand' ? [arms.right.mesh] : m.parts.get(s)?.node ?? []) : [m.metal]
-        if (take.solid?.includes('hand')) { const r = k.takes.right.get('gun')!; where(k, r, m, undefined, undefined); arms.right.take(r.pose, at, turn); arms.snap(); arms.frame(0); arms.root.updateMatrixWorld(true) }
+        if (take.solid?.includes('hand')) { const r = k.takes.right.get('gun')!; where(k, r, m, undefined, undefined); arms.right.take(r.pose, at, turn, 1, 1); arms.snap(); arms.frame(0); arms.root.updateMatrixWorld(true) }
         told[`${side} ${name}`] = arm.fit(pose, { pose: take.pose, at: h.at, turn: h.turn, gun: m.root, solid, trigger: take.trigger ? new THREE.Vector3(...take.trigger) : undefined, seat: take.seat ?? true, around: take.around })
       }
       const mag = m.parts.get('mag')?.node, old = mag ?? (m.parts.has('barrel') ? m.parts.get('shell')?.node : undefined); if (old) { k.spare = old.clone(true); k.spare.visible = false; k.spare.name = mag ? 'old magazine' : 'old shell'; root.add(k.spare) }
@@ -122,17 +163,35 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
     hand(side, keys, t) { ask[side].keys = keys; ask[side].t = t },
     lean(side, x, y, z) { leans[side].set(x, y, z) },
     toss(t, at, v, spin, from = NONE) { fly.from = from; fly.asked = true; fly.begins = fly.was >= 0 && fly.was < at && t >= at; fly.was = t; fly.start = v; fly.turns = spin },
-    frame(dt, id, m, arm, fresh) {
+    frame(dt, id, m, arm, fresh, lowered = 0) {
+      sink = lowered
       const k = known.get(id); root.visible = !!k; if (!k) { fly.was = -1; return }
       arm.updateMatrix(); m.root.updateMatrix(); gun.multiplyMatrices(arm.matrix, m.root.matrix)
+      const cut = !!knife?.visible
       for (const side of SIDES) {
         const now = ask[side], was = last[side]
-        // Broken off: from where the hand is and not at once. But not where one way ends as the next begins: there a softer way would only pull the hand off what it has.
-        if ((now.keys !== was.keys || now.t < was.t - 0.02 && now.keys) && !goesOn(was, now)) arms[side].soften(fresh ? 0 : 0.16)
+        if (side === 'left' && cut && knife && steel) {
+          at.copy(hold).applyQuaternion(knife.quaternion).add(knife.position)
+          arms.left.take(steel.rotation.z ? 'edge up' : 'edge down', at, knife.quaternion)
+          was.keys = now.keys = null; was.t = 0
+          leans.left.set(0, 0, 0)
+          continue
+        }
+        if (!fresh && !cutting && !cut && !now.keys && was.keys) {
+          const end = home(was)
+          if (!Number.isFinite(end)) {
+            // A shell was on the way to the loading gate. Pull clear below it before closing the glove.
+            now.keys = RETURN; now.t = dt; arms[side].soften(0.08)
+          } else if (was.t !== end) {
+            const step = dt * (was.keys === RETURN ? 1 : 5)
+            now.keys = was.keys; now.t = was.t + clamp(end - was.t, -step, step)
+          }
+        } else if ((now.keys !== was.keys || now.t < was.t - 0.02 && now.keys) && !goesOn(was, now)) arms[side].soften(fresh ? 0 : 0.16)
         put(k, side, m); was.keys = now.keys; was.t = now.t; now.keys = null
         arms[side].shoulder.add(leans[side]); leans[side].set(0, 0, 0) // rig.ts has put it in its place for this picture
       }
-      if (fresh) arms.snap()
+      if (fresh || cutting !== cut) arms.snap()
+      cutting = cut
       arms.frame(dt); drop(k, m, dt); fly.asked = false
     },
   }

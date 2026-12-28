@@ -324,6 +324,11 @@ export interface Weapons extends Part {
   setPerks(perks: ReadonlySet<PerkId>): void
   /** Both hands busy (boarding a window, opening a tin): the gun is lowered. */
   setBusy(busy: boolean): void
+  /** Fit the hammer once using its local face centre. Return null if the rig is missing, so the
+   *  station can draw its own hands. Otherwise return a callback to call after each board frame.
+   *  The callback takes the world-space nail and palm targets (or null to release the plank) and
+   *  the swing amount. It converts the targets to eye space and returns hand lift from 0 to 1. */
+  boarding?(hammer: THREE.Mesh, face: THREE.Vector3): ((work: { point: THREE.Vector3; hold: THREE.Vector3 } | null, swing: number) => number) | null
   /** The engine of the weapon in hand, the same object all the time. null while that one has none or it is put away. */
   readonly motor?: Readonly<Motor> | null
   /** A stand-alone model for the wall and the salvage crate, shared geometry. */
@@ -348,8 +353,11 @@ export interface Zombies extends Part {
     weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'
     /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
     also?: readonly THREE.Vector3[]
-    /** A long blade: a hit that kills takes something off as well. What hit.part says: the head for 'head', the lower half of the limb for 'arm' and 'leg' (that is all that
-     *  comes off a body), and now and then a forearm for 'torso'. Which of the two sides, hit.point says. */
+    /** All pellets that hit this body, including the primary hit. Each damage is already in amount.
+     *  Used for local injuries only. These entries are borrowed for the duration of damage(). */
+    pellets?: readonly { hit: ZombieHit; damage: number }[]
+    /** A fatal blade strike can remove the head, the struck section of an arm or the lower leg.
+     *  A torso strike sometimes takes a forearm on the side of the hit. */
     severs?: boolean
   }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void

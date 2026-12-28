@@ -78,14 +78,19 @@ describe('what a hit leaves', () => {
     z.wounds.clear(); shoot(s, z, B.spine2, 0, 10, 'blast'); expect(z.wounds.count).toBeGreaterThan(0); expect(z.wounds.count).toBeLessThanOrEqual(WOUND.places); for (let k = 0; k < z.wounds.count; k++) expect(Math.floor(texel(z, k, 1).w)).toBe(Kind.Torn)
   })
   it('a shell leaves a hole for its other pellets as well, only so many, and one that is hit by nearly all of it can lose an arm', () => {
-    const shell = (z: Drowned, s: S, n: number, damage: number) => { const to = new THREE.Vector3().fromArray(z.wp, B.spine2 * 3), a = z.yaw + Math.PI, from = to.clone().add(new THREE.Vector3(Math.sin(a) * 2, 0.1, Math.cos(a) * 2)), dir = to.clone().sub(from).normalize(), hit = s.sim.ray(from, dir, 5).find(h => h.id === z.id)!; s.sim.damage(hit, damage, { weapon: 'pump', dir, push: 1, by: 'gun', also: Array.from({ length: n }, (_, i) => hit.point.clone().add(new THREE.Vector3(Math.sin(i * 2.4) * 0.08, Math.cos(i * 2.4) * 0.08, 0))) }) }
+    // Keep this pattern on the torso. An arm that crosses in front can break from its own direct hit, even from a partial shell.
+    const shell = (z: Drowned, s: S, n: number, damage: number) => {
+      const point = new THREE.Vector3().fromArray(z.wp, B.spine2 * 3), a = z.yaw + Math.PI, dir = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a))
+      const hit = { id: z.id, point, part: 'torso' as const, normal: dir.clone().negate(), distance: 2 }
+      s.sim.damage(hit, damage, { weapon: 'pump', dir, push: 1, by: 'gun', also: Array.from({ length: n }, (_, i) => point.clone().add(new THREE.Vector3(Math.sin(i * 2.4) * 0.08, Math.cos(i * 2.4) * 0.08, 0))) })
+    }
     const one = hunter(); shell(one.z, one.s, 2, 10); expect(one.z.wounds.count).toBe(3); const all = hunter(); shell(all.z, all.s, 9, 10); expect(all.z.wounds.count).toBe(1 + WOUND.pellets); expect(all.z.gone.some(g => g)).toBe(false)
     let lost = 0; for (let seed = 1; seed <= 12; seed++) { const { s, z } = hunter({ seed }); z.health = 5; shell(z, s, 9, 200); expect(z.alive).toBe(false); if (z.gone[B.foreL] || z.gone[B.foreR]) lost++; expect(z.gone[B.head]).toBeFalsy() } expect(lost).toBeGreaterThan(1); expect(lost).toBeLessThan(11)
     for (let seed = 1; seed <= 6; seed++) { const { s, z } = hunter({ seed }); z.health = 5; shell(z, s, WOUND.whole - 1, 200); expect(z.gone.some(g => g)).toBe(false) }
   })
   it('the oldest makes room, and one that comes new from the pool has none', () => {
     const { s, z } = hunter(); for (let i = 0; i < WOUNDS; i++) { shoot(s, z, B.spine2, i); expect(z.wounds.count).toBe(i + 1); for (let k = 0; k < WOUNDS; k++) expect(texel(z, k, 0).w > 0).toBe(k <= i) } // the shader stops at the first that is empty
-    const old = [...z.wounds.data]; shoot(s, z, B.head, 0.5); expect(z.wounds.count).toBe(WOUNDS); expect([...z.wounds.data.slice(0, 12)]).not.toEqual(old.slice(0, 12)); expect([...z.wounds.data.slice(12)]).toEqual(old.slice(12))
+    const old = [...z.wounds.data], stride = EACH * 4; shoot(s, z, B.head, 0.5); expect(z.wounds.count).toBe(WOUNDS); expect([...z.wounds.data.slice(0, stride)]).not.toEqual(old.slice(0, stride)); expect([...z.wounds.data.slice(stride)]).toEqual(old.slice(stride))
     s.sim.reset(); s.spawn('w1'); s.step(); const fresh = s.sim.list[0]; expect(fresh.wounds.count).toBe(0); expect(fresh.wounds.data.every(v => v === 0)).toBe(true)
   })
   it('blood runs while down is where it was, stops when the body lies, and the cloth drinks it slowly', () => {
@@ -96,10 +101,68 @@ describe('what a hit leaves', () => {
   })
 })
 
+describe('the shape of an impact', () => {
+  const rest = new Float32Array(BONES * 3), q = new Float32Array(BONES * 4)
+  for (let i = 0; i < BONES; i++) q[i * 4 + 3] = 1
+  function mark(w: Wounds, x = 0, weapon = 'sidearm', dz = -1) {
+    w.add(B.spine2, rest, q, rest, 1, x, 1.31, 0.114, 0, 0, dz, WOUND.shot, Kind.In, WOUND.bone.ribs, weapon)
+    return w.seen.slice((w.count - 1) * EACH * 4, w.count * EACH * 4)
+  }
+  it('opens up a patch hit from the same side, leaving distant and opposing hits alone', () => {
+    const w = new Wounds(), a = mark(w), b = mark(w), c = mark(w, 0.005)
+    expect(a.slice(0, 3)).toEqual(b.slice(0, 3)); expect(a.slice(12, 14)).not.toEqual(b.slice(12, 14))
+    expect(Math.hypot(b[12], b[13])).toBeCloseTo(1, 5)
+    expect(b[3]).toBeGreaterThan(a[3]); expect(c[3]).toBeGreaterThan(b[3]); expect(c[15]).toBeGreaterThan(b[15])
+    expect(mark(w, 0.13)[3]).toBe(a[3]); expect(mark(w, 0, 'sidearm', 1)[3]).toBe(a[3])
+    w.clear(); expect(mark(w)).toEqual(a)
+  })
+  it('keeps a light round narrower than a lever shot, and a harpoon slit longer than either', () => {
+    const light = mark(new Wounds(), 0, 'smg'), heavy = mark(new Wounds(), 0, 'lever'), spear = mark(new Wounds(), 0, 'harpoon')
+    expect(light[3]).toBeLessThan(heavy[3]); expect(spear[14]).toBeGreaterThan(heavy[14]); expect(heavy[14]).toBeGreaterThan(light[14])
+  })
+  it('distinguishes cuts and falls back to a finite entry profile for unknown weapon names', () => {
+    const cut = (weapon: string) => {
+      const w = new Wounds()
+      w.add(B.spine2, rest, q, rest, 1, 0, 1.3, 0, 0, -1, 0, WOUND.blade, Kind.Cut, WOUND.bone.soft, weapon)
+      return w.data
+    }
+    const knife = cut('knife'), saw = cut('saw'), machete = cut('machete')
+    expect(knife[14]).toBeGreaterThan(3); expect(machete[14]).toBeGreaterThan(knife[14])
+    expect(saw[3]).toBeGreaterThan(knife[3]); expect(Math.abs(saw[13])).toBeGreaterThan(0.9)
+    expect(mark(new Wounds(), 0, 'constructor')).toEqual(mark(new Wounds()))
+  })
+  it('keeps the exact marks and their age on a detached part after the original slot is reused', () => {
+    const body = new Wounds(), arm = new Wounds(), expected = new Float32Array((WOUNDS * EACH + GRID) * 4), actual = expected.slice()
+    mark(body); body.step(q, 0.21); mark(body, 0.035); arm.copyFrom(body); expect(arm.fresh).toBe(body.fresh)
+    body.step(q, 0.11); body.put(expected, 0, 0.45); body.clear(); mark(body, -0.18)
+    arm.step(q, 0.11); arm.put(actual, 0, 0.45); expect(actual).toEqual(expected)
+    expect(arm.count).toBe(2); expect(body.count).toBe(1)
+  })
+})
+
 describe('what the view does with them', () => {
   it('it leaves alone what the simulation keeps, and a second picture changes nothing', () => {
     const { s, z } = hunter(), v = view(); shoot(s, z, B.spine2, 0.3); shoot(s, z, B.armR, 1); const kept = z.wounds.data.slice(); v.frame(s.sim.list, 1, camera, 4, 0); expect(z.wounds.fresh).toBe(0); expect(z.wounds.data).toEqual(kept)
     const seen = z.wounds.seen.slice(); expect(seen).not.toEqual(kept); v.frame(s.sim.list, 1, camera, 4, 0); expect(z.wounds.seen).toEqual(seen)
+  })
+  it('keeps the split fixed on the same skin as a walking body moves underneath it', () => {
+    const { s, z } = hunter(), v = view(), d = drawn(v).data
+    shoot(s, z, B.spine2, 0.3); shoot(s, z, B.armR, 1)
+    v.frame(s.sim.list, 1, camera, 4, s.ctx.now); expect(z.wounds.fresh).toBe(0)
+    const seen = z.wounds.seen.slice(), before = posed(z.body, d, 0), p = bodies[z.body].attributes.position as THREE.BufferAttribute
+    s.run(0.4); v.frame(s.sim.list, 1, camera, 4, s.ctx.now)
+    expect(z.wounds.seen).toEqual(seen)
+    const after = posed(z.body, d, 0)
+    for (let k = 0; k < 2; k++) {
+      const at = new THREE.Vector3().fromArray(seen, k * EACH * 4)
+      let closest = Infinity, vertex = -1
+      for (let i = 0; i < p.count; i++) {
+        const dist = X.fromBufferAttribute(p, i).distanceToSquared(at)
+        if (dist < closest) { closest = dist; vertex = i }
+      }
+      expect(Math.sqrt(closest)).toBeLessThan(0.05)
+      expect(X.fromArray(before, vertex * 3).distanceTo(Y.fromArray(after, vertex * 3))).toBeGreaterThan(0.02)
+    }
   })
   it('one whose line meets nothing is looked for again, a few times and not for ever', () => {
     const w = new Wounds(), rest = new Float32Array(BONES * 3), wq = new Float32Array(BONES * 4), bones = new Float32Array(B_TEXELS * 4); for (let i = 0; i < BONES; i++) { wq[i * 4 + 3] = bones[i * 8 + 3] = bones[i * 8 + 7] = 1 }

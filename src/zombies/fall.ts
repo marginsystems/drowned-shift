@@ -39,6 +39,8 @@ export class Fall {
   air = new Float32Array(3)
   /** Points that are still on their way out of a wall, one bit each. */
   hidden = 0
+  /** Free ends that have gone with a detached arm. These no longer prop the body against the world. */
+  detached = 0
   /** For who listens: points that were in the air, those that came down in this step, how fast (m/s) and on what, and what the listener was told already. One bit each. */
   high = 0; fell = 0; told = 0; speed = new Float32Array(POINTS); under: Surface[] = Array<Surface>(POINTS).fill('concrete')
   /** How far the waist may be turned just now, in radians. */
@@ -173,8 +175,8 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
-    land(f, world, dt); links(x, build, size, f.pin !== null); links(x, build, size, f.pin !== null); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
+    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null, f.detached); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
+    land(f, world, dt); links(x, build, size, f.pin !== null, f.detached); links(x, build, size, f.pin !== null, f.detached); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
     soles(f, 1)
     for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - before[k]) + Math.abs(x[k + 1] - before[k + 1]) + Math.abs(x[k + 2] - before[k + 2])) } // by its way, not by o: that is shifted along with what gives way
@@ -182,11 +184,20 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
   }
   write(f, rig, body, build, wq, wp)
 }
-function links(x: Float32Array, build: Build, size: number, pinned: boolean) {
+function links(x: Float32Array, build: Build, size: number, pinned: boolean, detached: number) {
   for (let i = 0; i < LINKS.length; i++) {
     const l = LINKS[i], a = l[0] * 3, b = l[1] * 3, dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, lo = build.low[i] * size, hi = build.high[i] * size
     if (d >= lo && d <= hi) continue
-    let wa = 1 / HEAVY[l[0]], wb = 1 / HEAVY[l[1]]; if (pinned) { if (l[0] === P.chest) wa = 0; if (l[1] === P.chest) wb = 0 } const g = (d - (d < lo ? lo : hi)) / d / (wa + wb)
+    let wa = 1 / HEAVY[l[0]], wb = 1 / HEAVY[l[1]]
+    if (pinned) { if (l[0] === P.chest) wa = 0; if (l[1] === P.chest) wb = 0 }
+    // For gore off, still pose the missing arm on the floor. Across a cut only that arm can move:
+    // the invisible elbow cannot prop the chest up or pull the shoulder along with it.
+    if (detached) {
+      const offA = detached & 1 << l[0], offB = detached & 1 << l[1]
+      if (offA && !offB) wb = 0
+      if (offB && !offA) wa = 0
+    }
+    const g = (d - (d < lo ? lo : hi)) / d / (wa + wb)
     x[a] += dx * g * wa; x[a + 1] += dy * g * wa; x[a + 2] += dz * g * wa; x[b] -= dx * g * wb; x[b + 1] -= dy * g * wb; x[b + 2] -= dz * g * wb
   }
 }
