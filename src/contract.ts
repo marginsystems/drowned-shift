@@ -324,6 +324,10 @@ export interface Weapons extends Part {
   setPerks(perks: ReadonlySet<PerkId>): void
   /** Both hands busy (boarding a window, opening a tin): the gun is lowered. */
   setBusy(busy: boolean): void
+  /** Fit the held hammer once. Stations then passes the interpolated nail and palm targets in world space
+   *  after the boards move each frame. Null releases the plank. Returns how far the hands are up, 0..1.
+   *  Without a skinned rig the station can still draw its own hands. */
+  boarding?(hammer: THREE.Mesh, face: THREE.Vector3): ((work: { point: THREE.Vector3; hold: THREE.Vector3 } | null, swing: number) => number) | null
   /** The engine of the weapon in hand, the same object all the time. null while that one has none or it is put away. */
   readonly motor?: Readonly<Motor> | null
   /** A stand-alone model for the wall and the salvage crate, shared geometry. */
