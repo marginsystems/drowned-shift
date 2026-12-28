@@ -28,6 +28,22 @@ function target(health = 350, plain = false) {
   return { s, sim, z, dir, shoot, rig, aim }
 }
 
+describe('a lethal blade strike', () => {
+  it.each([B.armL, B.armR, B.foreL, B.foreR])('takes the arm from the struck bone %i down', bone => {
+    const { z, sim, aim, dir } = target(80), hit = sim.ray(aim(bone), dir, 4)[0]
+    const left = bone < B.armR, upper = left ? B.armL : B.armR, other = left ? B.armR : B.armL
+    expect(hit.part).toBe('arm')
+    sim.damage(hit, 100, { weapon: left ? 'machete' : 'saw', by: 'melee', dir, push: 3, severs: true })
+    expect(z.alive).toBe(false)
+    const arm = sim.arms.slots[0]
+    for (let i = 0; i < 3; i++) {
+      expect(z.gone[upper + i]).toBe(+(upper + i >= bone))
+      expect(arm.gone[upper + i]).toBe(+(upper + i < bone))
+      expect(z.gone[other + i]).toBe(0)
+    }
+  })
+})
+
 describe('a bullet in the arm', () => {
   it('the hand across the face takes the shot on its own side. The next one through the gap reaches the face', () => {
     const { sim, z, dir } = target()

@@ -739,9 +739,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     // A long blade: the limb it goes through is off, and out of a chest it takes an arm along now and then. No dice, so that a run stays what it was.
     const off = !!o.severs && h.part !== 'head' && (h.part !== 'torso' || luck(z, 6151) < 0.3)
     if (off) {
-      const left = arm >= 0 ? arm < B.armR : side(z, h.point) > 0
-      if (h.part === 'leg') lose(z, left ? B.calfL : B.calfR)
-      else arms.release(z, left ? B.foreL : B.foreR, z.struckBy, o.push)
+      if (h.part === 'leg') lose(z, side(z, h.point) > 0 ? B.calfL : B.calfR)
+      else arms.release(z, arm >= 0 ? arm : side(z, h.point) > 0 ? B.foreL : B.foreR, z.struckBy, o.push)
     }
     const gibbed = o.by === 'blast' ? o.push > 5 : h.part === 'head' && (o.push > 5 || !!o.severs); if (gibbed) { if (h.part === 'head' || chance(0.35)) lose(z, B.head); if (o.by === 'blast') { if (chance(0.5)) lose(z, chance(0.5) ? B.calfL : B.calfR); if (chance(0.5)) arms.release(z, chance(0.5) ? B.foreL : B.foreR, z.struckBy, o.push) } }
     // Nearly the whole shell in one body, which is a shot from close by: it often takes an arm along. No dice, so that a run stays what it was.
