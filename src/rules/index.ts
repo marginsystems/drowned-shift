@@ -311,7 +311,9 @@ export function createRules(ctx: Ctx): Rules {
       }
     } else rules.progress = 0
     if (!held) armed = false
-    setBusy(rules.progress > 0)
+    // A nail resets progress to zero for a single tick. With more boards to go the
+    // hands are still occupied, even if the next picture lands on exactly that tick.
+    setBusy(rules.progress > 0 || !!(held && armed && target?.kind === 'board' && usable(target)))
   }
   function setBusy(on: boolean) { if (busy !== on) ctx.weapons.setBusy((busy = on)) }
 

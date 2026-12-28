@@ -180,7 +180,12 @@ describe('boards', () => {
     c.step(); expect(c.rules.prompt).toMatchObject({ kind: 'board', cost: 0, can: true })
     c.play.use = true; c.run(0.4); expect(c.rules.progress).toBeGreaterThan(0.4); expect(c.weapons.busy).toBe(true)
     c.play.use = false; c.step(); expect(c.rules.progress).toBe(0); expect(c.weapons.busy).toBe(false); expect(c.rules.boards.get('pack-1')).toBe(0)
-    c.play.use = true; c.run(5); expect(c.rules.boards.get('pack-1')).toBe(6); expect(c.weapons.busy).toBe(false); expect(c.rules.scrip).toBe(560)
+    c.play.use = true
+    for (let i = 0; i < 300; i++) {
+      c.step()
+      expect(c.weapons.busy, `boarding at tick ${i}`).toBe(c.rules.boards.get('pack-1')! < 6)
+    }
+    expect(c.rules.boards.get('pack-1')).toBe(6); expect(c.weapons.busy).toBe(false); expect(c.rules.scrip).toBe(560)
     c.play.use = false; c.step()
     for (let i = 0; i < 3; i++) c.rules.breakBoard('pack-1', dir)
     c.play.use = true; c.run(4); expect(c.rules.boards.get('pack-1')).toBe(6); expect(c.rules.scrip).toBe(560)

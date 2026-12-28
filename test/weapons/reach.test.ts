@@ -98,6 +98,66 @@ it.each(['pump', 'lever'] as const)('%s: carries each shell to the gate without 
   }
 })
 
+it('uses one fitted glove for both knife strokes and hands it back to a suspended reload', async () => {
+  const p = await play('sidearm', 2), { step, keys, ctx, look } = p
+  const knife = ctx.scene.getObjectByName('knife')!.parent!, steel = knife.getObjectByName('body')!
+  const arm = look.reach.arms.left, held = arm.bones.get('hand')!, glove = skin(arm.mesh, 1)
+  const directions = new Set<number>()
+  expect(knife.getObjectByName('hand')).toBeUndefined()
+  keys.tap('reload')
+  for (let i = 0; i < 39; i++) step()
+  expect(p.stage).toBe('out')
+  for (const ticks of [1, 3]) {
+    keys.tap('melee')
+    let grip: THREE.Matrix4 | undefined
+    for (let i = 0; i < 36; i++) {
+      const draw = (i + 1) % ticks === 0
+      step(draw ? ticks : 0)
+      if (!draw || !knife.visible) continue
+      ctx.scene.updateMatrixWorld(true)
+      expect(look.reach.root.visible && arm.mesh.visible).toBe(true)
+      expect(p.model.parts.get('mag')!.node.visible).toBe(false)
+      const at = steel.matrixWorld.clone().invert(), relative = at.clone().multiply(held.matrixWorld)
+      if (!grip) {
+        grip = relative; directions.add(steel.rotation.z)
+        const surface = metal(steel, new Set()), names = ['hand', 'index3', 'middle3', 'ring3', 'little3', 'thumb3']
+        const gaps = names.map(() => Infinity), v = V()
+        arm.mesh.skeleton.update()
+        for (const [k, point] of glove.i.entries()) {
+          const joint = names.findIndex(name => glove.name[k].startsWith(name))
+          if (joint < 0) continue
+          const d = surface(arm.mesh.getVertexPosition(point, v).applyMatrix4(arm.mesh.matrixWorld).applyMatrix4(at))
+          gaps[joint] = Math.min(gaps[joint], d)
+        }
+        gaps.forEach((d, j) => { expect(d, names[j]).toBeLessThan(0.001); expect(d, names[j]).toBeGreaterThan(-0.003) })
+      }
+      expect(Math.max(...relative.elements.map((n, i) => Math.abs(n - grip!.elements[i])))).toBeLessThan(1e-5)
+    }
+    expect(knife.visible).toBe(false)
+  }
+  expect(directions.size).toBe(2)
+  for (let i = 0; i < 140; i++) step()
+  expect(p.slot.mag).toBe(p.w.stats.sidearm.mag)
+  expect(look.last.left.keys).toBeNull()
+}, 30000)
+
+it.each(['machete', 'saw', 'smg'] as const)('%s: keeps the outgoing pose on an immediate switch back', async id => {
+  const p = await play(id, id === 'smg' ? 0 : 100), { step, keys, model } = p
+  if (id === 'smg') keys.tap('reload'); else keys.press('fire')
+  for (let i = 0; i < (id === 'smg' ? 43 : 12); i++) step()
+  const before = model.root.position.clone(), clock = p.look.last.left.t
+  keys.tap('swap'); step()
+  keys.tap('swap'); step()
+  expect(model.root.visible).toBe(true)
+  expect(model.root.position.distanceTo(before)).toBeLessThan(0.008)
+  if (id !== 'saw') expect(p.look.last.left.t).toBe(clock)
+  keys.clear()
+  for (let i = 0; i < 150; i++) step()
+  expect(p.w.slots[p.w.active]?.id).toBe(id)
+  expect(model.root.visible).toBe(true)
+  if (id === 'smg') expect(p.slot.mag).toBe(p.w.stats.smg.mag)
+}, 30000)
+
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
   // One spear: no reload of the Gaffer begins with one left, so nothing between 2 and 3 is skipped.
   expect(GUNS.harpoon.stats.mag).toBe(1)
@@ -347,13 +407,13 @@ function sunk(s: Skin, p: THREE.Vector3) {
  * finger, 6 mm for the rest. How deep is the metal in a hand: it finds a thin rod that lies in a palm and touches no skin, which the first
  * question never can. And how deep is one hand in the other. Those two may be 6 mm in a finger that is 16 mm thick, and 8.5 mm in the rest.
  */
-function three() {
+function three(everyFrame = false) {
   let things: { node: THREE.Object3D; name: string; far: (p: THREE.Vector3) => number; at: Float32Array }[] | null = null, frame = 0; const hands: Partial<Record<'left' | 'right', Skin>> = {}, worst = new Map<string, { over: number; mm: number; what: string; frames: number; last: number; say: string }>(), p = V(), back = new THREE.Matrix4()
   const look = async (g: Awaited<ReturnType<typeof play>>, time: number) => {
     // When the firing hand threads back through the Netmender's long guard a
     // touch can last just one tick. Check each one on the way out and back.
     const now = frame++, rightKey = g.look.last.right
-    if (now % 3 && (rightKey.keys !== NET.right || rightKey.t < NET.right[0]!.t || rightKey.t > NET.right.at(-1)!.t)) return
+    if (!everyFrame && now % 3 && (rightKey.keys !== NET.right || rightKey.t < NET.right[0]!.t || rightKey.t > NET.right.at(-1)!.t)) return
     if (now % 30 === 0) await new Promise(r => setTimeout(r))
     // What happens below the picture is seen by nobody.
     g.ctx.scene.updateMatrixWorld(true); if (!seen(g)) return
@@ -374,6 +434,33 @@ function three() {
   }
   return { look, worst }
 }
+it.each(IDS)('%s: both hands clear the metal on every frame of a reload interrupted by the trigger or sights', async id => {
+  const g = await play(id, 0), { keys, w } = g, r = GUNS[id].feel.reload, { look, worst } = three(true)
+  for (const ticks of [1, 3]) {
+    keys.clear(); w.reset()
+    if (id !== 'sidearm') w.give(id)
+    for (let i = 0; i < 60; i++) g.step()
+    const quick = ticks === 3, slot = w.slots[w.active]!
+    if (quick) w.setPerks(new Set(['quickhands']))
+    slot.mag = quick ? 0 : Math.min(2, w.stats[id].mag - 1); slot.reserve = 60
+    // Fire with the left hand still reaching for a magazine or carrying a shell.
+    // With Quick Hands, aim as soon as the bolt is home, or fire after one shell.
+    const aim = r.kind === 'mag' && quick
+    const at = r.kind === 'single' ? r.open + r.each * (quick ? 1.55 : 0.55)
+      : quick || !slot.mag ? r.in + r.rack + 0.01 : id === 'sidearm' ? r.out * 0.8 : r.in + 0.01
+    const stop = Math.ceil(at / STEP / (quick ? 1.45 : 1))
+    keys.tap('reload')
+    for (let i = 0; i < stop + 18; i++) {
+      if (i === stop) { if (aim) keys.press('aim'); else keys.tap('fire') }
+      const draw = (i + 1) % ticks === 0
+      g.step(draw ? ticks : 0)
+      if (draw && i >= stop) await look(g, (i - stop) * STEP)
+    }
+    expect(w.reloading).toBe(0)
+    expect([...worst.values()].map(w => w.say), ticks + ' ticks').toEqual([])
+  }
+}, 60000)
+
 it.each(WAYS)('%s, empty %s, level %i: no hand goes through the metal in any frame, nor through the other', async (id, empty, level) => {
   const { look, worst } = three(); await reload(id, empty, level, look, 2)
   if (process.env.TELL) console.log(id, empty, level, [...worst.values()].map(w => `${w.say}, ${w.frames} looks`).join('\n'))

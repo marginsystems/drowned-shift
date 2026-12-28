@@ -19,7 +19,7 @@ import type { Reach } from './reach.ts'
 import { createRecoil, type Chain } from './recoil.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
-const GUN_FOV = 52
+export const GUN_FOV = 52
 /** Share of the depth range that belongs to the gun. */
 const SLICE = 0.06
 /** GLSL for the z of what is drawn in it. */
@@ -247,6 +247,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
     root, arm,
     /** The arms that hold the guns they know. */
     contact: shadows.uniform,
+    contacts() { root.updateMatrixWorld(true); shadows.frame(ctx.camera.matrixWorldInverse, !!reach?.root.visible) },
     use(r: Reach) { reach = r; root.add(r.root); shadows.bind(r.arms) },
     get model() { return model },
     /** Time since this gun fired. Taking out a fresh gun must not work its action for the previous gun's shot. */
@@ -254,7 +255,6 @@ export function createRig(ctx: Ctx, body: () => Body) {
     /** How much wider the world is drawn than the gun: the same place in the picture is a smaller angle for the gun. */
     get wide() { return uniforms.gunView.value },
     show(next: Model | null) {
-      if (model === next) return
       if (model) model.root.visible = false
       model = next; settle = true; cycle.clear(); shotAt = -9
       if (next) { ride = pushed = falls = 0; next.root.visible = true; recoil.take(next.hold.kick) } // all of it is still again before a fast gun fires the next one
@@ -307,6 +307,15 @@ export function createRig(ctx: Ctx, body: () => Body) {
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
       now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; mover.model = model; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
+      // Taking the knife suspends the reload at the start of insertion. The replacement
+      // stays in the pocket while the one hand that could carry it is occupied.
+      if (now.cutting && !mover.arms) {
+        // The stand-ins have a separate knife hand. Their magazine is already below the frame.
+        mover.hide('left', true); mover.hide('pinch', true)
+      } else if (now.cutting && now.stage === 'in') {
+        const loose = model.parts.get('mag') ?? model.parts.get('round') ?? model.parts.get('shell')
+        if (loose) loose.hidden = true
+      }
       slide(model, now)
       // Called off on its way round, it takes the shorter way home.
       if (!twirled && whirl) { const home = whirl > Math.PI ? Math.PI * 2 : 0; whirl = settle || Math.abs(whirl - home) < 0.02 ? 0 : ease(whirl, home, 26, dt) }
@@ -375,7 +384,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
       p.z += recoil.z + h.ride.back * pushed + tuck * 0.13 * h.length / 0.4 + Math.sin(stride * 2) * 0.003 * pace - drag.x * lerp(1, 0.1, a)
       // Out of sight it is low, and on the way there and back it lies on its side: that is when one sees what it carries there. So most of the way
       // down is at the far end of it, where nobody sees the gun any more.
-      const sunk = low ** SINK, turn = Math.min(1, low * 2.2) * free
+      // The machete already lies across the wrist. Rolling it like a long gun
+      // turns its elbow into view on a wide display when the arm rises.
+      const swing = model.root.name === 'machete' ? 0.24 : 1
+      const sunk = low ** SINK, turn = Math.min(1, low * 2.2) * free * swing
       p.y += recoil.y; p.y -= sunk * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035; p.x -= turn * 0.03
       p.x += soft.x; p.y += soft.y; p.z += soft.z
       arm.rotation.set(
@@ -389,9 +401,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
         arm.shoulder.set(lerp(lerp(x[0], y[0], a), z[0], busy), lerp(lerp(x[1], y[1], a), z[1], busy), lerp(lerp(x[2], y[2], a), z[2], busy))
         arm.pole.set(side === 'left' ? -out : out, -1, 0).normalize()
       }
-      if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh) }
-      root.updateMatrixWorld(true)
-      shadows.frame(ctx.camera.matrixWorldInverse, !!reach?.root.visible)
+      if (reach) { reach.pull = now.since < (now.held ?? 0) ? 1 : fresh ? 0 : ease(reach.pull, 0, 22, dt); reach.frame(dt, model.root.name, model, arm, fresh, sunk * 0.34) }
+      this.contacts()
       glare.frame(dt, asSeen(model.muzzle), uniforms.gunView.value)
     },
 

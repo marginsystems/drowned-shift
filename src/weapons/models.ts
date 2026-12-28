@@ -1,4 +1,4 @@
-// The modelled guns from public/weapons/, made by tools/weapons/. The arms of reach.ts hold them; hands.glb has the one hand that holds the knife.
+// The modelled guns from public/weapons/, made by tools/weapons/. hands.glb has the spare knife hand for when the arms did not load.
 // Their pictures go to the graphics card by pictures.ts. A file that does not come leaves the stand-in of blocks.ts in its place: the game goes on.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
@@ -14,7 +14,8 @@ export interface Models {
  *  if there are none it is drawn without: a gun whose own file came is never blocks. */
 export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare: (id: string) => boolean = () => false): Promise<Models> {
   const files = new Map<string, THREE.Object3D>(), missing: string[] = []
-  await Promise.all([...ids, 'knife', 'hands', 'boards'].map(async id => {
+  const spare = bare('knife') && ids.every(bare) ? [] : ['hands']
+  await Promise.all([...ids, 'knife', ...spare, 'boards'].map(async id => {
     try { files.set(id, (await ctx.assets.gltf(`weapons/${id}.glb`)).scene) } catch { missing.push(id) }
   }))
   if (missing.length) console.warn('These weapon models did not load:', missing.join(', '))
@@ -32,7 +33,7 @@ export async function loadModels(ctx: Pick<Ctx, 'assets'>, ids: WeaponId[], bare
   }
   return {
     gun: id => whole(id, 'left', 'right') ?? blocks.blocks(id),
-    knife: () => hands && whole('knife', 'hand') || blocks.knife(),
+    knife: () => (bare('knife') || hands) && whole('knife', 'hand') || blocks.knife(bare('knife')),
     board(id) {
       const full = files.get(id), light = node(files.get('boards'), id) as THREE.Mesh | undefined, from = full?.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined, tip = full?.getObjectByName('muzzle')
       if (!light || !from) return null

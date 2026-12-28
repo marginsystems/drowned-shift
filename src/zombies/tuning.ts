@@ -89,6 +89,9 @@ export const STAGGER = { share: 0.34, push: 3.2, again: 1.1 }
 export const DOWN = { push: 5.5, share: 0.3, lie: [0.5, 1.1] as [number, number], legs: 0.55, blast: 0.4, rate: 1.7 }
 /** How many wounds each keeps. */
 export const WOUNDS = 6
+/** A forearm or upper arm gives way separately. The first tide takes two pistol rounds at close range.
+ *  Late tides have tougher arms, but the lever rifle still breaks one in a single hit. */
+export const SEVER = { share: 0.5, least: 42, most: 86, keep: 12, seconds: 9, fade: 1.3, bite: 0.94 }
 /** Their radius in metres: of a shot (and how much more for one that takes all it has), where it comes out, of a blade, and of a blast. pellet: of each further pellet of a shell, and how many of them are kept. whole, arm: from so many further pellets on a shell that kills takes an arm along, that often. run: seconds in which most of the blood has run down, soak: until the cloth
  *  has drunk it. through: from which share of its health on a shot comes out again. torn: in how many places a blast tears it. bone: how near it is under the skin, by where it is. */
 export const WOUND = { pellet: 0.011, pellets: 4, whole: 7, arm: 0.5, shot: 0.014, more: 0.014, out: 1.45, blade: 0.012, torn: 0.030, run: 1.2, soak: 7, through: 0.34, places: 3, bone: { head: 0.95, ribs: 0.75, limb: 0.6, shin: 0.85, soft: 0.12 } }
