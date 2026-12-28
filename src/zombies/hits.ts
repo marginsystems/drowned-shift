@@ -37,24 +37,24 @@ function capsule(o: THREE.Vector3, d: THREE.Vector3, ax: number, ay: number, az:
   for (let k = 0; k < 2; k++) { const px = k ? bx : ax, py = k ? by : ay, pz = k ? bz : az, x = o.x - px, y = o.y - py, z = o.z - pz, m = x * d.x + y * d.y + z * d.z, n = x * x + y * y + z * z - r * r, h = m * m - n; if (h < 0) continue; const s = -m - Math.sqrt(h), v = s >= 0 ? s : n < 0 ? 0 : -1; if (v >= 0 && (t < 0 || v < t)) { t = v; axis[0] = px; axis[1] = py; axis[2] = pz } }
   return t
 }
-/** Nearest part on the ray. An arm held in front does not shield the head behind it. */
+/** Nearest intact part on the ray, including an arm raised in front of the face. */
 export function sweep(z: Drowned, body: Body, o: THREE.Vector3, d: THREE.Vector3, max: number, out: { distance: number; bone: number }, normal: THREE.Vector3): boolean {
   const cx = z.wp[B.spine1 * 3] - o.x, cy = z.wp[B.spine1 * 3 + 1] - o.y, cz = z.wp[B.spine1 * 3 + 2] - o.z, along = cx * d.x + cy * d.y + cz * d.z
   if (along < -1.4 || along > max + 1.4 || cx * cx + cy * cy + cz * cz - along * along > 2) return false
-  let best = Infinity, arm = Infinity, bone = -1, armBone = -1, ax = 0, ay = 0, az = 0
+  let best = Infinity, bone = -1
   for (const [b, to, r, share] of SHAPE) {
     if (z.gone[b]) continue; const e = tip(z, body, b, to, share), t = capsule(o, d, z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2], e[0], e[1], e[2], r * z.size * body.girth * (b === B.thighL || b === B.thighR ? body.hem[0] : b === B.calfL || b === B.calfR ? body.hem[1] : 1)); if (t < 0 || t > max) continue
-    if (part(b) === 'arm') { if (t < arm) { arm = t; armBone = b; ax = axis[0]; ay = axis[1]; az = axis[2] } } else if (t < best) { best = t; bone = b; normal.set(axis[0], axis[1], axis[2]) }
+    if (t < best) { best = t; bone = b; normal.set(axis[0], axis[1], axis[2]) }
   }
-  if (armBone >= 0 && arm < best && !(bone >= 0 && part(bone) === 'head' && best < arm + 0.8)) { best = arm; bone = armBone; normal.set(ax, ay, az) }
   if (bone < 0) return false
   out.bone = bone; out.distance = best; normal.set(o.x + d.x * best - normal.x, o.y + d.y * best - normal.y, o.z + d.z * best - normal.z).normalize(); return true
 }
 /** The bone whose flesh is nearest to this point. */
-export function boneAt(z: Drowned, body: Body, p: THREE.Vector3): number {
-  let best = Infinity, at: number = B.spine2
+export function boneAt(z: Drowned, body: Body, p: THREE.Vector3, only?: HitPart): number {
+  let best = Infinity, at: number = only ? -1 : B.spine2
   for (const [b, to, r, share] of SHAPE) {
-    if (z.gone[b]) continue; const e = tip(z, body, b, to, share), v = b * 3, x = z.wp[v], y = z.wp[v + 1], w = z.wp[v + 2], ux = e[0] - x, uy = e[1] - y, uz = e[2] - w, t = Math.max(0, Math.min(1, ((p.x - x) * ux + (p.y - y) * uy + (p.z - w) * uz) / (ux * ux + uy * uy + uz * uz || 1)))
+    // An explicit arm hit without a bone may be stale. Resolve its original side so damage() can reject it.
+    if (only ? part(b) !== only : z.gone[b]) continue; const e = tip(z, body, b, to, share), v = b * 3, x = z.wp[v], y = z.wp[v + 1], w = z.wp[v + 2], ux = e[0] - x, uy = e[1] - y, uz = e[2] - w, t = Math.max(0, Math.min(1, ((p.x - x) * ux + (p.y - y) * uy + (p.z - w) * uz) / (ux * ux + uy * uy + uz * uz || 1)))
     const d = long(p.x - x - ux * t, p.y - y - uy * t, p.z - w - uz * t) - r * z.size; if (d < best) { best = d; at = b }
   }
   return at

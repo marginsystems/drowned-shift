@@ -16,17 +16,16 @@ export const HAMMER = { face: [0, 0.232, 0.066], turn: [-0.03, -0.05, -0.2], bac
 export function swing(p: number): number {
   let was = BOARDS.raise * 0.7
   for (const b of BOARDS.blows) { if (p <= b) { const x = clamp((p - was) / (b - was)); return x < 0.62 ? smooth(x, 0, 0.62) : 1 - ((x - 0.62) / 0.38) ** 2 } was = b }
-  return smooth(p, was, 1) * 0.12
+  return 0
 }
 
-function hammerShape(look: Look): Kit {
-  const k = new Kit(), grip = look.shapes.get('grip'), steel = 0x9a9891, y = HAMMER.face[1]
+export function hammerShape(): Kit {
+  const k = new Kit(), steel = 0x9a9891, y = HAMMER.face[1]
   k.add('wood', lathe([[0, -0.098], [0.014, -0.098], [0.0165, -0.09], [0.0148, -0.03], [0.0155, 0.04], [0.0115, 0.12], [0.012, y + 0.022], [0, y + 0.022]], 12, undefined, NEAR), { scale: [0.82, 1, 1], color: 0xe0c49a, shade: 1.1 })
   k.box('bright', 0.026, 0.032, 0.036, { at: [0, y, 0], color: steel, bevel: 0.004 })
   k.add('bright', lathe([[0, -0.036], [0.0115, -0.036], [0.0105, 0], [0.0145, 0.008], [0.0145, 0.02], [0.0125, 0.024], [0.0125, 0.024], [0, 0.0255]], 14, undefined, NEAR), { at: [0, y, 0.041], rot: [Math.PI / 2, 0, 0], color: steel })
   // Two claws that bend down behind the head.
   for (const s of [-1, 1]) k.add('bright', plate([[0.012, 0.012], [-0.02, 0.011], [-0.05, -0.002], [-0.07, -0.026], [-0.066, -0.028], [-0.044, -0.013], [-0.018, -0.008], [0.012, -0.012]], 0.0075, 0.0012), { at: [s * 0.0065, y, -0.016], rot: [0, -Math.PI / 2 + s * 0.09, 0], color: steel })
-  if (grip) k.add('plain', grip)
   return k
 }
 
@@ -67,12 +66,31 @@ function createClaws(look: Look, grips: readonly Grip[]) {
 
 export interface Hands extends Station { readonly up: number }
 export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
-  const root = new THREE.Group(), right = hammerShape(look).mesh(look, 'hammer'), flat = new Kit(), palm = look.shapes.get('palm')
+  const shape = hammerShape(), claws = createClaws(look, boards.grips)
+  const tool = ctx.weapons?.boarding?.(new THREE.Mesh(shape.geometry(), look.own('hammer')), new THREE.Vector3(...HAMMER.face))
+  if (tool) {
+    let up = 0
+    return {
+      get up() { return up },
+      reset() { up = 0; claws.hide() },
+      step() {},
+      frame() {
+        claws.frame()
+        const work = ctx.player.alive ? boards.work : null
+        up = tool(work, work ? swing(work.p) : 0)
+        boards.press(up)
+      },
+    }
+  }
+  // The stand-alone station scene and a failed arm load still have the sculpted pair.
+  const grip = look.shapes.get('grip')
+  if (grip) shape.add('plain', grip)
+  const root = new THREE.Group(), right = shape.mesh(look, 'hammer'), flat = new Kit(), palm = look.shapes.get('palm')
   if (palm) flat.add('plain', palm)
   const left = flat.mesh(look, 'left hand'); root.name = 'stations:hands'; root.visible = false; root.add(right, left); look.root.add(root)
   const eye = new THREE.Vector3(), q = new THREE.Quaternion(), R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3(), D = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), m = new THREE.Matrix4(), back = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0)
   const nail = new THREE.Vector3(), hold = new THREE.Vector3(), out = new THREE.Vector3(), face = new THREE.Vector3(...HAMMER.face), turn = new THREE.Vector3(...HAMMER.turn), a = new THREE.Vector3()
-  const claws = createClaws(look, boards.grips); let up = 0, p = 0
+  let up = 0, p = 0
   /** The way from the eye to a place, but never further to the side than a hand would go. */
   const towards = (to: THREE.Vector3) => { D.copy(to).sub(eye); const far = D.length() || 1; D.divideScalar(far); const side = D.dot(F); if (side < 0.62) D.addScaledVector(F, 0.62 - side + 0.1).normalize(); return far }
   return {

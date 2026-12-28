@@ -126,7 +126,7 @@ describe('who is drawn close', () => {
   it('it is for the bodies that are shown, or not at all: a game that fell back to the plain body stays as it is', () => {
     const v = ready(false), meshes = v.group.children.length, mats = v.mats.length, c = (): Close => ({ near: body(), far: body(), material: new THREE.MeshStandardMaterial() })
     expect(() => v.refine([c(), c()])).toThrow(/2 close versions for 1 bod/); expect(v.group.children).toHaveLength(meshes); expect(v.mats).toHaveLength(mats)
-    expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/catch \(e\) \{.*plainBody\(\), SLOTS\); whole = 0 \}/)
+    expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/catch \(e\) \{.*plainBody\(\), SLOTS \+ SEVER\.keep\); whole = 0 \}/)
   })
 
   it('nobody waits for the file, and without it the game goes on', () => {

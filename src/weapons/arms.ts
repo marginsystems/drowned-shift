@@ -49,7 +49,7 @@ const FURTHER = [0.9, 1.3, 1], FURTHER_THUMB = [0.5, 0.7, 0.8]
 
 export type Side = 'left' | 'right'
 /** Where the hand is, seen from the grip point, and how each joint of JOINTS is turned. `trigger`: the three of the first finger while it pulls. */
-interface Pose { at: THREE.Vector3; turn: THREE.Quaternion; q: Float32Array; trigger: Float32Array | null }
+interface Pose { at: THREE.Vector3; turn: THREE.Quaternion; q: Float32Array; trigger: Float32Array | null; up?: THREE.Vector3 }
 export interface Fitting {
   /** The grip to begin with. */
   pose: string
@@ -220,7 +220,13 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       const row = share < 1 ? one : now
       blend(row, open.q, pose.q, clamp(closed, 0, 1))
       // Along the frame or on the trigger: which of the two the first finger closes to.
-      if (pose.trigger && trigger > 0) { blend(row, pose.q, pose.trigger, clamp(trigger, 0, 1), INDEX, 3); if (closed < 1) blend(row, open.q, row, clamp(closed, 0, 1), INDEX, 3) }
+      if (pose.trigger && trigger > 0) {
+        const pull = clamp(trigger, 0, 1)
+        blend(row, pose.q, pose.trigger, pull, INDEX, 3)
+        // The finger swings out around the frame on the way to and from the trigger.
+        if (pose.up && pull < 1) q.fromArray(row, INDEX * 4).premultiply(p.setFromAxisAngle(pose.up, -0.24 * 4 * pull * (1 - pull))).toArray(row, INDEX * 4)
+        if (closed < 1) blend(row, open.q, row, clamp(closed, 0, 1), INDEX, 3)
+      }
       v.copy(pose.at).applyQuaternion(toward).add(to); q.copy(toward).multiply(pose.turn)
       if (share < 1) { at.lerp(v, share); turn.slerp(q, share); blend(now, now, one, share) } else { at.copy(v); turn.copy(q); taken = pose; point.copy(to); axes.copy(toward) }
     },
@@ -230,6 +236,7 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       const place = new THREE.Matrix4().compose(v.copy(pose.at).applyQuaternion(how.turn).add(how.at), q.copy(how.turn).multiply(pose.turn), ONE).invert()
       // The trigger faces down the barrel even when the grip is raked or the wrist is rolled.
       const face = how.trigger ? { at: how.trigger.clone().applyMatrix4(place), ahead: AHEAD.clone().transformDirection(place) } : null
+      if (face) pose.up = UP.clone().transformDirection(place)
       const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), face, !!how.seat, how.around)
       poses.set(name, pose); return told
     },

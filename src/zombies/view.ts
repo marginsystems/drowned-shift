@@ -321,7 +321,8 @@ export class View {
       if (this.who[s] !== z.seed) { this.who[s] = z.seed; w[i] = a.x; w[i + 1] = a.y; w[i + 2] = a.z; w[i + 3] = this.ball[b]; w[i + 4] = this.ball[b + 1]; w[i + 5] = this.ball[b + 2]; this.asked[s] = 0 }
       while (rays > 0) {
         const [e, side, low] = LOOKS[this.asked[s]], sx = -d / far, sz = x / far, j = low ? 0 : B.head * 3, r = this.ball[b + 3] + WALL.moved; rays--
-        FROM.set(a.x + sx * e * WALL.eye, a.y, a.z + sz * e * WALL.eye); TO.set(z.wp[j] + sx * side * r, z.wp[j + 1], z.wp[j + 2] + sz * side * r).sub(FROM); const l = TO.length(), hit = this.ray!(FROM, TO.multiplyScalar(1 / l), l)
+        const at = z.gone[B.pelvis] ? 0 : j // A loose arm is nowhere near the head it left behind.
+        FROM.set(a.x + sx * e * WALL.eye, a.y, a.z + sz * e * WALL.eye); TO.set(z.wp[at] + sx * side * r, z.wp[at + 1], z.wp[at + 2] + sz * side * r).sub(FROM); const l = TO.length(), hit = this.ray!(FROM, TO.multiplyScalar(1 / l), l)
         if (!hit || (hit.surface !== 'brick' && hit.surface !== 'concrete')) { this.asked[s] = 0; break } // seen, until one of the two has moved
         if (++this.asked[s] === LOOKS.length) { this.behind[s] = 1; break }
       }
@@ -335,7 +336,8 @@ export class View {
     if (ready) for (let n = 0; n < CLOSEST.most; n++) {
       let best = -1, least = CLOSEST.within
       for (let s = 0; s < used; s++) {
-        const z = list[s], k = this.closest + z.body * 2; if (z.body < 0 || (p[s] & 1) || !this.inView[s] || this.behind[s] || !this.drawn[k] || !this.drawn[k + 1]) continue
+        // Keep the three close-up face slots for bodies. A loose arm shares the normal lit and shadow batches.
+        const z = list[s], k = this.closest + z.body * 2; if (z.body < 0 || z.gone[B.pelvis] || (p[s] & 1) || !this.inView[s] || this.behind[s] || !this.drawn[k] || !this.drawn[k + 1]) continue
         const d = long(this.ball[s * 4] - e.x, this.ball[s * 4 + 1] - e.y, this.ball[s * 4 + 2] - e.z) * zoom * (p[s] ? 1 - CLOSEST.keep : 1); if (d < least) { least = d; best = s }
       }
       if (best < 0) break
@@ -363,6 +365,8 @@ export class View {
         const h = hung[k], a = row + h.on * 8, o = row + (BONES + k) * 8, g = d[a + 7]; d[o + 7] = g; if (g === 0) { d[o + 3] = 1; d[o] = d[o + 1] = d[o + 2] = 0; for (let i = 4; i < 7; i++) d[o + i] = d[a + i]; continue }
         nlerp(z.swings.pq, k * 4, z.swings.wq, k * 4, alpha, d, o); const x = h.at[0] * g, y = h.at[1] * g, w = h.at[2] * g; rotate(d, a, x, y, w, ROOT, 0); rotate(d, o, x, y, w, ROOT, 3); for (let i = 0; i < 3; i++) d[o + 4 + i] = d[a + 4 + i] + ROOT[i] - ROOT[3 + i]
       }
+      // Detached arms carry no hanging clothes. Fold the rope, hair and apron with their hidden parent.
+      else if (z.gone[B.pelvis]) for (let k = 0; k < hung.length; k++) d.copyWithin(row + (BONES + k) * 8, row, row + 8)
       const at = row + HURT * 4; if (gore) { if (z.wounds.fresh && search-- > 0) z.wounds.settle(this.skins[z.body], d, row, rest, sz); z.wounds.put(d, at, alpha) } else d.fill(0, at, at + (WOUNDS * EACH + GRID) * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0

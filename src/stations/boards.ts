@@ -81,6 +81,8 @@ export interface Grip { id: WindowId; root: THREE.Object3D; plank: number; who: 
 export interface Boards extends Station {
   /** Planks that hang on a window now, or are on their way up to it. */
   nailed(id: WindowId): number
+  /** How much the gloved hand bears on the timber in this frame. */
+  press(weight: number): void
   /** For the hands: where the next blow of the hammer lands, and where the other hand holds the plank. Null when nobody nails. */
   work: { point: THREE.Vector3; hold: THREE.Vector3; normal: THREE.Vector3; p: number } | null
   /** Where a pair of drowned hands is, for each window. */
@@ -256,6 +258,23 @@ class Window {
 
 export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   const windows = new Map<WindowId, Window>(), material = look.own('boards'); let index = 0
+  // Only the timber receives this soft contact. The hand is drawn through a different
+  // lens, so centre it on the world-space grip and scale the penumbra with distance.
+  const palm = new THREE.Vector4(0, 0, 0, 0), before = material.onBeforeCompile.bind(material)
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer)
+    shader.uniforms.boardPalm = { value: palm }
+    shader.fragmentShader = 'uniform vec4 boardPalm;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (boardPalm.w > 0.) {
+        vec3 at = (viewMatrix * vec4(boardPalm.xyz, 1.)).xyz;
+        vec3 d = (-vViewPosition - at) / max(.55, -at.z);
+        d.y += .033;
+        d *= vec3(6., 8., 13.);
+        outgoingLight *= 1. - .54 * boardPalm.w * (1. - smoothstep(.05, 1., dot(d,d)));
+      }
+      #include <opaque_fragment>`)
+  }
+  material.customProgramCacheKey = () => 'stations|boards'
   for (const s of ctx.world.windows) if (!s.open) windows.set(s.id, new Window(ctx, look, material, s, index++))
   const grips = Array.from(windows.values(), w => w.grip)
   const work: NonNullable<Boards['work']> = { point: new THREE.Vector3(), hold: new THREE.Vector3(), normal: new THREE.Vector3(), p: 0 }
@@ -447,10 +466,11 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   return {
     grips,
     get work() { return holding ? work : null },
+    press(weight) { palm.set(work.hold.x, work.hold.y, work.hold.z, holding ? smooth(weight, 0.8, 1) : 0) },
     nailed: id => windows.get(id)?.count ?? 0,
     gripOf(id) { for (const w of windows.values()) if (w.hand.who === id && w.hand.on[0] + w.hand.on[1] > 0) return w.told; return null },
     reset() {
-      holding = holdAt = null; linger = 0; hint.clear()
+      holding = holdAt = null; linger = palm.w = 0; hint.clear()
       for (const w of windows.values()) {
         const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; g.low = false; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
         for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
@@ -542,7 +562,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
         // The hammer is in the right hand, so its nail is the lower one at the right end. It is the same one for every blow, and one sees it go in.
         const k = holding, [x, y] = k.nails[k.end > 0 ? 2 : 0], b = k.body
         work.p = k.p; holdAt.root.localToWorld(work.point.set(x, y, BOARDS.thick / 2 + 0.005 + held(k.seat) * HELD.nail).applyQuaternion(b.q).add(b.pos))
-        holdAt.root.localToWorld(work.hold.set(-k.long * 0.16, -0.02, BOARDS.thick / 2 + 0.002).applyQuaternion(b.q).add(b.pos)); facing(holdAt.spot.yaw, work.normal)
+        holdAt.root.localToWorld(work.hold.set(-k.long * 0.16, k.high / 2, BOARDS.thick / 2).applyQuaternion(b.q).add(b.pos)); facing(holdAt.spot.yaw, work.normal)
       }
       for (const w of windows.values()) for (const k of w.planks) restore(k)
     },

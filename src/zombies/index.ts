@@ -7,7 +7,7 @@ import { readSheet } from './fine.ts'
 import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
 import { castOf, readClips, readRig, readSet, type ClipFile, type RigFile } from './motion.ts'
 import { createSim, type Sim } from './sim.ts'
-import { MAX, SLOTS } from './tuning.ts'
+import { MAX, SEVER, SLOTS } from './tuning.ts'
 import { View } from './view.ts'
 
 export function createZombies(ctx: Ctx): Zombies {
@@ -19,15 +19,15 @@ export function createZombies(ctx: Ctx): Zombies {
       const sheet = ctx.assets.binary('zombies/detail.webp').then(readSheet), close = ctx.assets.gltf('zombies/close.glb'); sheet.catch(() => {}); close.catch(() => {}) // They come along with the others, and nobody waits for them.
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([ctx.assets.json<RigFile>('zombies/rig.json'), ctx.assets.json<ClipFile>('zombies/clips.json'), ctx.assets.binary('zombies/clips.bin'), ctx.assets.gltf('zombies/bodies.glb')])
-        const rig = readRig(rigFile), bodies = bodiesFrom(scene, rig.bodies.length, rigFile.lods); view = new View(rig, bodies, SLOTS); whole = rig.bodies.length
+        const rig = readRig(rigFile), bodies = bodiesFrom(scene, rig.bodies.length, rigFile.lods); view = new View(rig, bodies, SLOTS + SEVER.keep); whole = rig.bodies.length
         drops = new Drops(rig.bodies, rig.bodies.map((b, i) => placesOf(b, bodies[i][0].geometry))); drops.warm(ctx.quality !== 'low'); view.group.add(drops.mesh)
         // The captured set, where there is one: its own clips for the parts it plays, and the free ones for the rest.
         const more = await ctx.assets.optional(() => Promise.all([ctx.assets.json<ClipFile>('local/zombies/clips.json'), ctx.assets.binary('local/zombies/clips.bin')]), 'zombies/clips.json')
         const set = more && readSet(more[0], more[1], table.per); if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]), cast = castOf(plainCast, table.cast, clips)
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
-      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); drops = null; view = new View(readRig(plainRig), plainBody(), SLOTS); whole = 0 }
-      const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
+      } catch (e) { console.warn('The drowned go without their files:', e instanceof Error ? e.message : e); drops = null; view = new View(readRig(plainRig), plainBody(), SLOTS + SEVER.keep); whole = 0 }
+      const aniso = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy()), sharp = (list: THREE.MeshStandardMaterial[]) => { for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso }; sharp(view.mats)
       view.ray = (from, dir, max) => ctx.world.ray(from, dir, max); const seen = view; ctx.bus.on('quality', () => { seen.warm(); drops?.warm(ctx.quality !== 'low'); drops?.clear(); if (ctx.quality === 'low') seen.free() }) // Other lights, other shaders.
       ctx.scene.add(view.group); ctx.world.light(view.group)
       void sheet.then(t => { seen.sheet.value.dispose(); seen.sheet.value = t; fine = true }, e => console.warn('The drowned go without their fine skin:', e instanceof Error ? e.message : e))
@@ -35,7 +35,7 @@ export function createZombies(ctx: Ctx): Zombies {
     },
     reset() { sim.reset(); drops?.clear() },
     step(dt) { sim.step(dt); if (ctx.quality === 'low') drops?.clear(); else drops?.step(sim.all, ctx.now, ctx.camera.position) },
-    frame(_dt, alpha) { if (view) { view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0 } view?.frame(sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now - (1 - alpha) * STEP, ctx.settings.gore); drops?.frame(ctx.now, alpha, ctx.camera.position) },
+    frame(_dt, alpha) { if (view) { view.closeOn = ctx.quality !== 'low'; view.fineOn.value = fine && view.closeOn ? 1 : 0 } view?.frame(ctx.settings.gore ? sim.shown : sim.all, alpha, ctx.camera, ctx.quality === 'low' ? 5 : 9, ctx.now - (1 - alpha) * STEP, ctx.settings.gore); drops?.frame(ctx.now, alpha, ctx.camera.position) },
     max: MAX,
     get alive() { return sim.alive }, get list() { return sim.list },
     spawn: (at, o) => sim.spawn(at, o), ray: (o, d, m) => sim.ray(o, d, m), near: (p, d, r, h) => sim.near(p, d, r, h),
