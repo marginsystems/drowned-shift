@@ -204,18 +204,18 @@ it('has every way of a hand in the order of its clock, and the palm at the magaz
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
   for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine], [HORN_AGAIN.left, 2 + SECOND.lmg], [HORN_AGAIN.leftBare, 3 + SECOND.lmg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe(l === HORN_AGAIN.left || l === HORN_AGAIN.leftBare ? 'gun' : 'foot'); expect(k.off).toBeUndefined() }
 })
-it('keeps the magazine drop but makes no finger spin sound for the upgraded Tallyman wrist roll', async () => {
+it('makes no drop or spin sound for the upgraded Tallyman hand exchange and wrist roll', async () => {
   const p = await play('sidearm', 0, 1), heard: string[] = []
   p.ctx.bus.on('weapon:handle', e => heard.push(e.what))
   p.slot.reserve = 60; p.keys.tap('reload')
   for (let i = 0; i < 360 && p.stage !== 'done'; i++) p.step()
   expect(p.stage).toBe('done')
-  expect(heard).toEqual(['drop'])
+  expect(heard).toEqual([])
   expect(CUES.sidearm!.some(c => c.what === 'spin')).toBe(true) // The fallback hand still twirls the gun.
 })
 it('times the common sounds to the same motion in both sets of hands', () => {
   // But an empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself.
-  const falls: Record<string, number> = { sidearm: 0.85, smg: 0.66, carbine: 0.62 }
+  const falls: Record<string, number> = { smg: 0.66, carbine: 0.62 }
   for (const id of IDS) expect(DRILLED[id] ?? [], id).toEqual((CUES[id] ?? []).filter(c => id !== 'sidearm' || c.what !== 'spin').map(c => c.what === 'drop' ? { ...c, at: falls[id] ?? c.at } : c))
 })
 it('loads the Longshoreman with its lever shut: the hand shuts it on the way up, and at the end one whole stroke brings the first round in', async () => {
@@ -259,14 +259,14 @@ describe('the arms on the guns', () => {
     // The mean over all sides of a fingertip. One that lies on something has 5 to 8 mm.
     if (process.env.TELL) console.log(id, 'tips', far.map(d => d.toFixed(1)).join(' ')); for (const [i, d] of far.entries()) expect(d, `finger ${i} of ${far.map(d => d.toFixed(1)).join(' ')}`).toBeLessThan(13)
   })
-  it('lets an old magazine fall once, and not again in a reload that a swap has cut in two', async () => {
+  it('keeps the old Tallyman magazine in the hand through reloads and swaps', async () => {
     const p = await play('sidearm', 0), old = p.look.reach.root.getObjectByName('old magazine')!, has = () => p.w.slots[p.w.active]!.id
     const step = (n: number) => { let seen = 0; for (let i = 0; i < n; i++) { p.step(); if (old.visible) seen++ } return seen }, full = () => { let i = 0, seen = 0; while (p.slot.mag === 0 && i++ < 200) seen += step(1); return seen }
-    p.w.give('pump'); p.keys.tap('swap'); let i = 0; while (p.stage !== 'out' && i++ < 200) step(1); expect(old.visible && has() === 'sidearm').toBe(true)
+    p.w.give('pump'); p.keys.tap('swap'); let i = 0; while (p.stage !== 'out' && i++ < 200) step(1); expect(has()).toBe('sidearm'); expect(p.stage).toBe('out'); expect(old.visible).toBe(false)
     p.keys.tap('swap'); step(40); expect(has()).toBe('pump'); expect(old.visible).toBe(false)
     p.keys.tap('swap'); expect(full()).toBe(0); expect(p.slot.mag).toBeGreaterThan(0); step(90)
-    // And the next empty one falls again.
-    p.slot.mag = 0; p.keys.tap('reload'); expect(full()).toBeGreaterThan(20)
+    // A fresh reload should still be held the whole way.
+    p.slot.mag = 0; p.keys.tap('reload'); expect(full()).toBe(0); expect(p.slot.mag).toBe(9)
   })
   it.each([[0, false], [1, false], [0, true]] as const)('the Distress Call, level %i, fewer flashes %s: throws its empty shell up out of the barrel once, and the next one is not seen before the hand is there', async (level, calm) => {
     const p = await play('flare', 0, level), old = p.look.reach.root.getObjectByName('old shell')!, shell = p.model.parts.get('shell')!.node, at = V(); p.ctx.settings.fewerFlashes = calm
@@ -501,7 +501,7 @@ it.each(IDS)('%s: both hands clear the metal on every frame of a reload interrup
 }, 60000)
 
 it.each(WAYS)('%s, empty %s, level %i: no hand goes through the metal in any frame, nor through the other', async (id, empty, level) => {
-  const { look, worst } = three(id === 'pump'); await reload(id, empty, level, look, 2)
+  const { look, worst } = three(id === 'pump' || id === 'sidearm'); await reload(id, empty, level, look, 2)
   if (process.env.TELL) console.log(id, empty, level, [...worst.values()].map(w => `${w.say}, ${w.frames} looks`).join('\n'))
   expect([...worst.values()].map(w => w.say)).toEqual([])
 }, 90000)
@@ -518,6 +518,93 @@ it.each(IDS)('%s: the arms come from below only for a gun that is held further o
   p.keys.press('aim'); for (let i = 0; i < 60; i++) p.step(); if (far) expect(least()).toBeGreaterThan(0.1); else expect(now()).toBeLessThan(1e-6)
   p.keys.clear(); p.slot.mag = 0; p.keys.tap('reload'); for (let i = 0; i < 60; i++) p.step(); expect(p.stage).not.toBe('none'); expect(now()).toBeLessThan(0.01)
 })
+
+it.each([1, 3])('Tallyman: Quick Hands keeps one grip through each stroke, drawing every %i ticks', async ticks => {
+  const g = await play('sidearm', 0), wrist = g.look.reach.arms.left.bones.get('hand')!
+  const poses = new Map<string, THREE.Matrix4>()
+  g.w.setPerks(new Set(['quickhands']))
+  g.keys.tap('reload')
+  for (let i = 1; i <= 90; i++) {
+    const draw = i % ticks === 0
+    g.step(draw ? ticks : 0)
+    if (!draw) continue
+    const { keys, t } = g.look.last.left
+    if (keys !== TALLY.left) continue
+    const stroke = t >= 1.115 && t <= 1.38 ? 'out' : t >= 1.515 && t <= 1.88 ? 'in' : t >= 2.6 && t <= 2.85 ? 'rack' : ''
+    if (!stroke) continue
+    g.ctx.scene.updateMatrixWorld(true)
+    const part = g.model.parts.get(stroke === 'rack' ? 'bolt' : 'mag')!.node
+    const grip = part.matrixWorld.clone().invert().multiply(wrist.matrixWorld)
+    const key = stroke === 'rack' ? 'rack' : 'mag'
+    const reference = poses.get(key)
+    if (reference) expect(Math.max(...grip.elements.map((n, j) => Math.abs(n - reference.elements[j]!))), stroke).toBeLessThan(0.0001)
+    else poses.set(key, grip)
+    poses.set(stroke, grip)
+  }
+  expect([...poses.keys()]).toEqual(['mag', 'out', 'in', 'rack'])
+  expect(g.stage).toBe('done')
+}, 60000)
+
+// Measure the skinned fingertips in the actual part's local frame. A wrist
+// that follows a magazine while its fingers hover must fail this test.
+it.each([false, true])('Tallyman: holds the magazine both ways, seats it, then grips and releases the slide, empty %s', async empty => {
+  const g = await play('sidearm', empty ? 0 : 3), arm = g.look.reach.arms.left
+  const glove = skin(arm.mesh, 1), hand = arm.bones.get('hand')!, tip = arm.bones.get('index3')!
+  const mag = g.model.parts.get('mag')!, slide = g.model.parts.get('bolt')!
+  const steel = metal(mag.node, new Set(), 0.006), top = metal(slide.node, new Set(), 0.006)
+  const at = V(), back = new THREE.Matrix4(), curled = V(), fingers = ['index', 'middle', 'ring', 'little', 'thumb']
+  const check = (part: typeof mag, surface: typeof steel, t: number, pressing = false) => {
+    back.copy(part.node.matrixWorld).invert()
+    const gaps = fingers.map(() => Infinity)
+    for (const [k, i] of glove.i.entries()) {
+      const j = fingers.findIndex(f => glove.name[k]!.startsWith(f))
+      if (j < 0) continue
+      glove.mesh.getVertexPosition(i, at).applyMatrix4(glove.mesh.matrixWorld).applyMatrix4(back)
+      gaps[j] = Math.min(gaps[j]!, surface(at))
+    }
+    const label = `${part.node.name} at ${t.toFixed(3)}: ${gaps.map(n => (n * 1000).toFixed(1)).join(' ')} mm`
+    if (process.env.TELL) console.log(label)
+    expect(Math.min(...gaps), label).toBeGreaterThan(-0.003)
+    expect(gaps[4], label).toBeLessThan(0.001)
+    if (pressing) return
+    expect(gaps.slice(0, 4).filter(d => d < 0.001).length, label).toBeGreaterThanOrEqual(2)
+  }
+  let pull = 0, lift = 0, rack = 0, close = 0, peak = 0, free = 0
+  g.keys.tap('reload')
+  for (let i = 0; i < 150 && g.stage !== 'done'; i++) {
+    g.step()
+    const { keys, t } = g.look.last.left
+    if (keys !== TALLY.left) continue
+    g.ctx.scene.updateMatrixWorld(true); arm.mesh.skeleton.update()
+    const finger = tip.getWorldPosition(at).applyMatrix4(back.copy(hand.matrixWorld).invert())
+    if (t >= 0.85 && t < 1) curled.copy(finger)
+    const y = -mag.now[1]
+    if (t >= 1.12 && t < 1.38 || t >= 1.52 && t < 1.88) {
+      close = Math.max(close, curled.distanceTo(finger))
+      expect(mag.node.visible).toBe(true)
+      expect(g.model.spent).toBe(empty && t < 1.46)
+      if (t < 1.46) pull = Math.max(pull, y)
+      else lift = Math.max(lift, y)
+      check(mag, steel, t)
+    }
+    if (t >= 1.88 && t <= 2) check(mag, steel, t, true)
+    if (t >= 2) expect(y).toBeCloseTo(0, 6)
+    if (t >= 2.6 && t <= 2.85) {
+      rack++; peak = Math.max(peak, slide.now[2])
+      check(slide, top, t)
+    }
+    if (t >= 3 && t < 3.1) {
+      expect(slide.now[2]).toBeCloseTo(0, 6)
+      free++
+    }
+  }
+  expect(g.stage).toBe('done')
+  expect(close).toBeGreaterThan(0.004)
+  expect(Math.min(pull, lift)).toBeGreaterThan(0.14)
+  expect(rack).toBeGreaterThanOrEqual(5)
+  expect(peak).toBeGreaterThan(0.04)
+  expect(free).toBeGreaterThan(0)
+}, 60000)
 
 it.each([false, true])('pump: turns the latch, pinches the rims and lets go before they seat, paired %s', async pair => {
   const g = await play('pump', 0), slot = g.slot as Slot

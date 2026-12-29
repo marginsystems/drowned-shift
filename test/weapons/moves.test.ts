@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
 import { FAN, TWIN, SEAT } from '../../src/weapons/gullscare.ts'
 import { EJECT, LOCK, RELEASE, UNLOCK } from '../../src/weapons/twinload.ts'
-import { GUNS } from '../../src/weapons/table.ts'
+import { GUNS, needsRack } from '../../src/weapons/table.ts'
 
 function at(id: string, now: Partial<Now>) {
   const parts = new Map<string, Offset>(), hidden = new Set<string>(), holds = new Map<string, number>(), open = new Map<string, number>(), off = new Map<string, number[]>(); let spun = 0
@@ -162,7 +162,7 @@ describe('moves', () => {
   const OWN: Own[] = [0, 1, -1].map(v => ({ tip: v, roll: v, x: v, y: -v, pace: v }))
   it.each([['as it was bought', 0], ['overhauled', 1]] as const)('nothing jumps in a reload of a gun %s, from empty or not', (_, level) => {
     for (const id in GUNS) for (const empty of [true, false]) for (const own of OWN) {
-      const r = GUNS[id].feel.reload, full = GUNS[id].stats.mag, left = empty ? 0 : full - 2, stages: [string, number, number][] = r.kind === 'single' ? [['open', r.open, left], ['each', r.each, left], ['each', r.each, left + 1], ['close', r.close, full]] : empty ? [['out', r.out, 0], ['in', r.in - r.out, 0], ...(r.rack ? [['rack', r.rack, full] as [string, number, number]] : []), ['end', r.end - r.in, full]] : [['out', r.out, left], ['in', r.in - r.out, left], ['end', r.end - r.in, full]]
+      const r = GUNS[id].feel.reload, full = GUNS[id].stats.mag, left = empty ? 0 : full - 2, stages: [string, number, number][] = r.kind === 'single' ? [['open', r.open, left], ['each', r.each, left], ['each', r.each, left + 1], ['close', r.close, full]] : [['out', r.out, left], ['in', r.in - r.out, left], ...(needsRack(r, empty) && r.rack ? [['rack', r.rack, full] as [string, number, number]] : []), ['end', r.end - r.in, full]]
       if (full === 1 && !empty) continue
       let was: ReturnType<typeof at> | null = null, clock = 3, before = ''
       for (const [stage, long, mag] of [...stages, ['none', 0.1, full] as [string, number, number]]) for (let t = 0; t <= long; t += 1 / 240) {
@@ -221,10 +221,16 @@ describe('moves', () => {
     // A stage never runs backwards.
     for (const own of OWN) for (let i = 0; i < 100; i++) expect(paced((i + 1) / 100, own)).toBeGreaterThan(paced(i / 100, own))
   })
-  it('an empty magazine flies out while the hand is on its way, one with rounds in it is carried away', () => {
+  it('the Tallyman hand carries out even the empty magazine, long guns fling empties', () => {
     for (const id of ['sidearm', 'carbine', 'smg']) {
       const apart = (empty: boolean, part: number) => { const m = at(id, { stage: 'out', part, empty, mag: empty ? 0 : 4 }), a = m.p('mag'), b = m.p('next'); return { far: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), m } }
       through(part => expect(apart(false, part).far, `${id} ${part}`).toBe(0)); expect(apart(false, 0.5).m.holds.get('left mag')).toBeGreaterThan(0.99)
+      if (id === 'sidearm') {
+        through(part => expect(apart(true, part).far).toBe(0))
+        expect(apart(true, 0.95).m.hidden.has('mag')).toBe(false)
+        expect(apart(true, 1).m.holds.get('left mag')).toBe(1)
+        continue
+      }
       expect(apart(true, 0.88).far, id).toBeGreaterThan(0.12); expect(apart(true, 0.95).m.hidden.has('mag')).toBe(true); expect(apart(true, 1).m.holds.get('left mag')).toBe(1)
       expect(at(id, { stage: 'in', part: 0 }).hidden.has('mag')).toBe(false)
     }

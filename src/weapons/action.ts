@@ -3,7 +3,7 @@
 // Two rules hold everywhere. Time that is left over is carried into the next shot or stage, so 840 rounds a minute are 840 at any
 // step length. And rounds move from the reserve into the gun in exactly one place, so no order of cancelling can lose or double one.
 import { SEAT } from './gullscare.ts'
-import type { Gun } from './table.ts'
+import { needsRack, reloadTime, type Gun } from './table.ts'
 
 /** level: how often it has been overhauled, gun: what it does since then, fresh: nobody has looked at the new ring yet.
  *  left: a reload that was broken off with the magazine out ('in' is next) or not racked yet, and bare: whether the gun was empty when it began.
@@ -36,7 +36,7 @@ export function createAction(hands: Hands) {
   // Reload: where in it we are, the time spent in this stage, and whether the gun was empty when it began.
   let at: 'none' | 'out' | 'in' | 'end' | 'rack' | 'open' | 'each' | 'close' | 'clear' | 'back' = 'none', t = 0, empty = false, idle = 0, whole = 1
   // Broken off with work left: it goes on from the start of that stage as soon as the hands are free.
-  let halted = false
+  let halted = false, resumed = false
   // Seconds until the lever is worked, and a reload that waits for it.
   let work = 0, asked = false
   // Keep the extracted hulls in flight after they have left the chambers.
@@ -51,15 +51,15 @@ export function createAction(hands: Hands) {
     if (r.kind === 'mag') return at === 'out' ? r.out : at === 'in' ? r.in - r.out : at === 'end' ? r.end - r.in : r.rack
     return at === 'open' ? r.open : at === 'each' ? (pair ? PAIR : r.each) : r.close
   }
-  const past = (r: Extract<ReturnType<typeof reload>, { kind: 'mag' }>) => at === 'out' ? 0 : at === 'in' ? r.out : at === 'rack' ? r.in : r.in + (empty ? r.rack : 0)
+  const past = (r: Extract<ReturnType<typeof reload>, { kind: 'mag' }>) => at === 'out' ? 0 : at === 'in' ? r.out : at === 'rack' ? r.in : r.in + (needsRack(r, empty) ? r.rack : 0)
   const lacks = () => !!slot && at === 'none' && slot.mag < gun.stats.mag && slot.reserve > 0
   function begin() {
     asked = false; if (!lacks()) return
     const r = reload(), s = slot!; empty = s.mag === 0; t = 0; idle = 0; at = r.kind === 'mag' ? 'out' : 'open'
-    openingCases = s.spent ?? 0; seated = false
+    openingCases = s.spent ?? 0; seated = resumed = false
     const count = Math.min(gun.stats.mag - s.mag, s.reserve)
     pair = s.id === 'pump' && empty && count === 2 && !!hands.pair?.()
-    whole = r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + (pair ? PAIR : count * r.each) + r.close
+    whole = r.kind === 'single' && pair ? r.open + PAIR + r.close : reloadTime(gun, empty, count)
     hands.stage('start', whole)
   }
   function load(n: number) {
@@ -72,6 +72,8 @@ export function createAction(hands: Hands) {
   const action = {
     get busy() { return at !== 'none' },
     get stage() { return at },
+    /** After a break the old magazine is gone. Start from the pocket, even while waiting for the hands. */
+    get resumed() { return resumed && at === 'in' },
     /** 0..1 through the stage it is in, for the hands. */
     get part() { return at === 'none' ? 0 : Math.min(1, t / Math.max(lengths(), 1e-6)) },
     get spent() { return at === 'open' ? openingCases : slot?.spent ?? 0 },
@@ -93,11 +95,12 @@ export function createAction(hands: Hands) {
     /** Another gun, or the same one again. A reload is broken off, and the one that was broken off with that gun goes on. */
     take(next: Gun, into: Slot | null) {
       action.cancel(); gun = next; slot = into; wait = 0; press = 0; wanted = false; idle = 0; work = 0; at = into?.left ?? 'none'; halted = at !== 'none'; empty = !!into?.bare
-      const r = reload(); if (halted && r.kind === 'mag') whole = r.end + (empty ? r.rack : 0)
+      resumed = at === 'in'
+      if (halted) whole = reloadTime(gun, empty)
     },
     /** The hands have to do something else. A magazine that is out stays out. */
     cancel() {
-      t = 0; asked = false; closeToFire = pair = false; halted = at === 'in' || at === 'rack'
+      t = 0; asked = false; closeToFire = pair = false; resumed = at === 'in'; halted = resumed || at === 'rack'
       if (!halted) at = 'none'
       if (slot && (at === 'in' || at === 'rack')) { slot.left = at; slot.bare = empty } else if (slot?.left) slot.left = undefined
     },
@@ -130,7 +133,7 @@ export function createAction(hands: Hands) {
       if (asked && free && work <= 0) begin()
       if (halted && free) { const r = reload(); halted = false; slot.left = undefined; hands.stage('start', r.kind === 'mag' ? whole - past(r) : 0) }
       if (at !== 'none') {
-        // A trigger pulled in a reload: single rounds stop after any of them, a magazine only before it is out or once it is in.
+        // A trigger pulled in a reload: single rounds stop after any of them, a magazine only before removal or after the last required stroke.
         // Finish the shell in hand, close and lock before releasing the buffered shot.
         // A tap on an empty gun while it is still breaking open is too early.
         const twin = slot.id === 'pump'
@@ -182,7 +185,7 @@ export function createAction(hands: Hands) {
       t -= seconds
       // The old magazine takes along what was in the way of the bolt.
       if (at === 'out') { at = 'in'; loosen(); hands.stage('out', 0) }
-      else if (at === 'in') { load(gun.stats.mag); hands.stage('in', 0); at = empty ? 'rack' : 'end' }
+      else if (at === 'in') { load(gun.stats.mag); hands.stage('in', 0); at = needsRack(reload(), empty) ? 'rack' : 'end' }
       else if (at === 'rack') { hands.stage('rack', 0); at = 'end' }
       else if (at === 'clear') { at = 'back'; loosen() }
       else if (at === 'back') { at = 'none'; t = 0 }

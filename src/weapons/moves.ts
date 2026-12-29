@@ -28,6 +28,8 @@ export interface Now {
   lit?: boolean
   /** The support hand is holding the knife. */
   cutting?: boolean
+  /** A suspended insertion restarts with the old magazine already gone. */
+  resumed?: boolean
   /** What is different about this reload. */
   own?: Own
 }
@@ -56,7 +58,7 @@ export const TOSSED = 0.34, SECOND = { smg: 0.54, carbine: 0.52, lmg: 0.56, harp
 const DROP: Cue = { stage: 'out', at: TOSSED, what: 'drop', bare: true }, knock = (at: number): Cue => ({ stage: 'end', at, what: 'knock', own: true })
 export const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: true, bare: false }, { stage: 'close', at: SHUT_BARE, what: 'throw', own: true, bare: true }]
 export const CUES: Record<string, readonly Cue[]> = {
-  sidearm: [DROP, { stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
+  sidearm: [{ stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
   harpoon: [knock(SECOND.harpoon)], lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
   pump: [{ stage: 'open', at: UNLOCK, what: 'knock' }, { stage: 'open', at: EJECT, what: 'drop' }, { stage: 'each', at: RELEASE, what: 'spin' }, { stage: 'close', at: LOCK, what: 'throw' }],
 }
@@ -116,7 +118,7 @@ function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: Three, 
   // `gone`: how far away the hand is, and `flown`: the magazine that is thrown. `under`: how far the hand has gone from the side of the magazine to its foot.
   let gone = 0, reach = 0, flown = -1, lean = 0, under = 0, palm = 0
   if (n.stage === 'out') {
-    if (n.empty) {
+    if (n.empty && way !== 'drop') {
       reach = key(n.part, [0.04, 0], [0.9, 1]); gone = key(n.part, [0, 0], [0.4, 1]); flown = Math.min(1, Math.max(0, (n.part - TOSSED) / 0.56))
       const flick = key(n.part, [0.1, 0], [0.52, 1], [1, 0]), back = key(n.part, [0, 0], [0.18, 1], [0.52, 0]); f.gun.rz -= 0.4 * flick - 0.12 * back; f.gun.ry += 0.14 * flick; f.gun.x -= 0.02 * flick; f.gun.y += 0.012 * flick
     } else { reach = key(n.part, [0, 0], [0.5, 1]); gone = key(n.part, [0.5, 0], [1, 1]) }
@@ -131,7 +133,7 @@ function magazine(n: Now, f: Frame, way: 'drop' | 'rock' | 'slap', pull: Three, 
     // Once more from below, and harder. Not on its side: there the arm goes through the middle of the picture, and it flashed too often.
     reach = n.empty ? key(n.part, [0, 0], [0.34, 1], [0.6, 1], [0.98, 0]) : key(n.part, [0.6, 1], [0.98, 0]); palm = key(n.part, [0.04, 0], [0.32, 1], [0.44, 1], [SECOND.smg, 0])
     const felt = key(n.part, [0.52, 0], [0.58, 1], [0.86, 0]); f.gun.y += 0.012 * felt; f.gun.rx += 0.03 * felt
-  } else if (n.stage === 'end') reach = n.empty ? 0 : proud(n) ? key(n.part, [0, 1], [0.24, 0]) : key(n.part, [0.1, 1], [0.8, 0])
+  } else if (n.stage === 'end') reach = n.empty || way === 'drop' ? 0 : proud(n) ? key(n.part, [0, 1], [0.24, 0]) : key(n.part, [0.1, 1], [0.8, 0])
   const own = n.own ?? SAME, x = pull[0] * gone + own.x * bow(gone), y = pull[1] * gone + own.y * bow(gone), z = pull[2] * gone
   // Where the hand has one, or will have it. The one that is thrown leaves by itself, along its shaft first.
   f.part('next', x, y, z, lean)
@@ -220,21 +222,26 @@ function reachOver(n: Now, f: Frame, left: number) {
   f.hold('right', 'bolt', k, 0, 0, left); f.gun.rz += 0.85 * k; f.gun.ry -= 0.3 * k; f.gun.y -= 0.02 * k
 }
 
+/** The slide is already held open on the last shot. On a top-up it
+ * travels from battery. The support hand lets go before the spring runs. */
+export const tallySlide = (n: Now) => n.stage === 'rack'
+  ? key(n.part, [0.6, n.empty ? 1 : 0], [0.82, 1.22], [0.92, 1.22], [1, 0])
+  : Math.max(slam(n, 0.075, 0.45), n.mag === 0 && n.stage !== 'end' ? 1 : 0, caught(n))
+
 export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
   sidearm(n, f) {
     // The foot of the grip swings up to the left, where the magazine is seen coming and going.
     tip(n, f, { rz: -0.62, ry: 0.4, rx: 0.34, y: 0.115, x: -0.05, z: -0.03 }); magazine(n, f, 'drop', [0, -0.24, 0.06], [-0.14, 0.02, -0.05]); glance(n, f, 0.75)
-    // Caught open by the last round: the thumb lets it go, with a flick of the wrist.
-    const pull = n.stage === 'rack' ? key(n.part, [0.84, 1], [1, 0]) : 0
-    f.part('bolt', 0, 0, Math.max(slam(n, 0.075, 0.45), n.mag === 0 && n.stage !== 'end' ? 1 : 0, pull, caught(n)) * (n.stage === 'end' ? 0 : 1) * 0.034)
-    // Jammed, it needs the whole left hand over it.
-    f.hold('left', 'slide', racks(n) ? over(n) : 0, 0, 0, ran(n) * 0.034)
-    const flick = racks(n) ? over(n) : (n.stage === 'rack' ? key(n.part, [0, 0], [0.8, 1], [1, 0.75]) : n.stage === 'end' && n.empty ? key(n.part, [0, 0.75], [0.3, 0]) : 0) * (proud(n) ? 0.4 : 1) // the big one comes after it
+    f.part('bolt', 0, 0, tallySlide(n) * 0.034)
+    const phase = n.stage === 'rack' ? n.part : n.stage === 'end' ? 1 + n.part : 0
+    const slide = key(phase, [0.36, 0], [0.62, 1], [0.84, 1], [1.12, 0])
+    f.hold('left', 'slide', racks(n) ? over(n) : slide, 0, 0, ran(n) * 0.034)
+    const flick = racks(n) ? over(n) : (n.stage === 'rack' ? key(n.part, [0, 0], [0.8, 1], [1, 0.75]) : n.stage === 'end' ? key(n.part, [0, 0.75], [0.3, 0]) : 0) * (proud(n) ? 0.4 : 1)
     f.gun.rz += 0.5 * flick; f.gun.ry -= 0.16 * flick; f.gun.rx += 0.1 * flick; f.gun.y -= 0.03 * flick
     if (n.stage !== 'end' || !proud(n)) return
     // Once around the finger. The other hand stays out of the way of it.
-    const away = key(n.part, [0, 0], [0.2, 1], [0.7, 1], [1, 0]), k = key(n.part, [0, 0], [0.2, 1], [0.76, 1], [1, 0])
-    f.spin(key(n.part, [TWIRL, 0], [0.76, Math.PI * 2])); f.hold('right', 'twirl', k)
+    const away = key(n.part, [0, 0], [0.2, 1], [0.7, 1], [1, 0]), k = key(n.part, [0, 0], [0.26, 1], [0.74, 1], [1, 0])
+    f.spin(key(n.part, [TWIRL, 0], [0.86, Math.PI * 2])); f.hold('right', 'twirl', k)
     f.part('left', -0.16 * away, -0.2 * away, 0.06 * away); f.open('left', away); f.gun.y += 0.035 * k; f.gun.x -= 0.03 * k; f.gun.z -= 0.24 * k; f.gun.ry += 0.3 * k // at arm's length, where it takes less of the picture
   },
   pump(n, f) { breakOpen(n, f); if (n.calm && n.stage !== 'none') low(n, f) },

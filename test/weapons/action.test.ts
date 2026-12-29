@@ -133,19 +133,48 @@ describe('Gullscare chambers', () => {
 })
 
 describe('reload', () => {
-  it('moves the rounds when the magazine goes in, and keeps what was left', () => {
-    const g = hold(GUNS.sidearm, 4, 30); g.action.start(); g.step(0.8); expect(g.slot).toMatchObject({ mag: 4, reserve: 30 })
-    g.step(0.1); expect(g.slot).toMatchObject({ mag: 9, reserve: 25 }); g.step(0.6); expect(g.log).toEqual(['start', 'out', 'in', 'done'])
+  it.each([0, 4])('Tallyman with %i left transfers on seating and racks once before returning to its grip', mag => {
+    const g = hold(GUNS.sidearm, mag, 30), { action } = g
+    expect(reloadTime(GUNS.sidearm, mag === 0)).toBeCloseTo(1.65, 6)
+    action.start()
+    let previous = 0
+    for (const [time, stage] of [[0.299, 'out'], [0.301, 'in'], [0.819, 'in'], [0.821, 'rack'], [1.249, 'rack'], [1.251, 'end'], [1.649, 'end'], [1.651, 'none']] as const) {
+      action.step(time - previous, false, false, true); previous = time
+      expect(action.stage).toBe(stage)
+      expect(action.empty).toBe(mag === 0)
+      expect(action.done).toBeCloseTo(stage === 'none' ? 0 : time / 1.65, 6)
+      expect(g.slot).toMatchObject(time < 0.82 ? { mag, reserve: 30 } : { mag: 9, reserve: 30 + mag - 9 })
+    }
+    expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'done'])
   })
-  it('an empty gun is racked as well', () => {
-    const g = hold(GUNS.sidearm, 0, 30); g.action.start(); g.step(reloadTime(GUNS.sidearm, true) - 0.02); expect(g.action.busy).toBe(true); g.step(0.04)
-    expect(g.action.busy).toBe(false); expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'done'])
+  it.each([0, 4])('Tallyman with %i left resumes insertion from the pocket across repeated interruptions', mag => {
+    const g = hold(GUNS.sidearm, mag, 30), { action, slot } = g
+    action.start(); g.step(0.4)
+    expect(action.stage).toBe('in'); expect(action.resumed).toBe(false)
+    action.cancel(); expect(action.resumed).toBe(true)
+    g.step(0.2); expect(action.resumed).toBe(true)
+    action.take(GUNS.smg, null); expect(action.resumed).toBe(false)
+    action.take(GUNS.sidearm, slot); expect(action.resumed).toBe(true)
+    g.step(0.5); expect(slot).toMatchObject({ mag, reserve: 30 })
+    g.step(0.05); expect(action.stage).toBe('rack'); expect(action.resumed).toBe(false)
+    g.step(1); expect(slot).toMatchObject({ mag: 9, reserve: 30 + mag - 9 })
+    expect(g.log).toEqual(['start', 'out', 'start', 'start', 'in', 'rack', 'done'])
+    g.step(STEP, true, true); action.start(); g.step(0.4)
+    expect(action.stage).toBe('in'); expect(action.resumed).toBe(false)
   })
   it('takes no more than there is', () => { const g = hold(GUNS.sidearm, 1, 3); g.action.start(); g.step(2); expect(g.slot).toMatchObject({ mag: 4, reserve: 0 }); expect(g.action.start()).toBe(false) })
   it('does not start on a full gun', () => { expect(hold(GUNS.sidearm).action.start()).toBe(false) })
-  it('can be shot out of once the magazine is in, not while it is out', () => {
-    const g = hold(GUNS.sidearm, 4, 30); g.action.start(); g.step(0.5); g.step(STEP, true, true); expect(g.shots).toHaveLength(0)
-    g.step(0.4); g.step(STEP, true, true); expect(g.shots).toHaveLength(1); expect(g.slot).toMatchObject({ mag: 8, reserve: 25 })
+  it('can fire before the Tallyman magazine leaves or after the slide closes', () => {
+    const early = hold(GUNS.sidearm, 4, 30)
+    early.action.start(); early.action.step(0.299, false, false, true); early.step(STEP, true, true)
+    expect(early.log).toEqual(['start', 'shot']); expect(early.slot).toMatchObject({ mag: 3, reserve: 30 })
+    const g = hold(GUNS.sidearm, 4, 30)
+    g.action.start(); g.action.step(0.301, false, false, true); g.step(0.6, true, true)
+    expect(g.log).toEqual(['start', 'out', 'in'])
+    g.action.hurry(); expect(g.action.stage).toBe('rack')
+    g.step(0.3, true); expect(g.shots).toHaveLength(0)
+    g.step(0.1, true)
+    expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'shot']); expect(g.slot).toMatchObject({ mag: 8, reserve: 25 })
   })
   it('single rounds go in one by one and stop for a shot', () => {
     const g = hold(single(), 1, 30); g.action.start(); g.step(0.3 + 0.5 * 2 + 0.05); expect(g.slot).toMatchObject({ mag: 3, reserve: 28 })

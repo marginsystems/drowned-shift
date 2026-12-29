@@ -362,6 +362,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
         // positions after rotation makes them travel on chords through steel.
         // The fallback glove must track the same curve up to release too.
         const linked = model.root.name === 'pump' && name !== 'body' && name !== 'left' && name !== 'right'
+          || model.root.name === 'sidearm' && now.stage !== 'none' && (name === 'mag' || name === 'next')
         const k = settle || linked || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden

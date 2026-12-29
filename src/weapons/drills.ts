@@ -3,7 +3,7 @@
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
 export { GULL } from './twinload.ts'
-import { MOVES, CUES, FLUNG, ROLL, SAME, SECOND, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, SNAPS, spent, stroke, type Cue, type Frame, type Now, type Own } from './moves.ts'
+import { MOVES, CUES, FLUNG, ROLL, SAME, SECOND, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, SNAPS, spent, stroke, tallySlide, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -20,21 +20,55 @@ function touch(f: Frame, t: number, at: number, long: number, by: readonly numbe
   const s = (t - at) * long; if (s <= 0 || s > 0.5) return
   const k = Math.sin(s * 21) * Math.exp(-s * 9) * 1.75, g = f.gun; g.x += by[0]! * k; g.y += by[1]! * k; g.z += by[2]! * k; g.rx += by[3]! * k; g.ry += by[4]! * k; g.rz += by[5]! * k
 }
-/** When the thumb lets an empty magazine go: the gun is up by then, so that one sees it fall. */
-const LET_GO = 0.85
 export const TALLY = {
   /** A jam: the gun rolls to its side, the left hand comes over the slide, draws it and lets it run home. 'clear' is 0 to 1, 'back' 1 to 2. */
   gunJam: [[0], [0.42, 0.045, -0.05, -0.325, 0.12, 0.135, 0.39], [1.06, 0.045, -0.055, -0.33, 0.11, 0.115, 0.41], [2]] as Mark[],
   leftJam: [{ t: 0, take: 'gun' }, { t: 0.07, take: 'gun', off: [-0.028, -0.019, -0.015], open: 0.64 }, { t: 0.16, take: 'gun', off: [-0.095, 0.013, 0.005], open: 1 }, { t: 0.27, take: 'slide', off: [-0.03, 0.085, 0.036], open: 0.83 }, { t: 0.36, take: 'slide', off: [0.012, 0.074, 0.036], open: 0.83 }, { t: 0.42, take: 'slide' }, { t: 0.86, take: 'slide' }, { t: 0.98, take: 'slide', off: [-0.026, 0.065, 0.024], open: 0.76 }, { t: 1.2, take: 'slide', off: [-0.108, 0.061, -0.018], open: 0.38, way: 'off' }, { t: 1.55, take: 'gun', off: [-0.121, -0.084, -0.025], open: 0.98 }, { t: 2, take: 'gun' }] as Key[],
-  falls: [0, -0.45, 0.11] as P, turns: [0.8, 0, 1.2] as P,
-  gun: [[0], [0.95, 0.07, 0.032, -0.265, 0.21, 0.295, -0.58], [1.6, 0.07, 0.05, -0.255, 0.23, 0.335, -0.71], [2, 0.07, 0.042, -0.26, 0.21, 0.295, -0.63], [2.12, 0.07, 0.04, -0.26, 0.21, 0.295, -0.61], [3]] as Mark[],
-  gunBare: [[0], [0.9, 0.07, 0.032, -0.265, 0.21, 0.295, -0.58], [1.55, 0.07, 0.05, -0.255, 0.23, 0.335, -0.71], [2, 0.07, 0.042, -0.26, 0.21, 0.295, -0.63], [2.58, 0.045, -0.05, -0.325, 0.12, 0.135, 0.39], [3.06, 0.045, -0.055, -0.33, 0.11, 0.115, 0.41], [4]] as Mark[],
-  mag: [[0, 0, 0, 0], [0.8, 0, 0, 0], [1.08, 0, -0.1, 0.025], [1.34, -0.13, -0.24, 0.1, 0.3, 0, 0.4], [1.38, -0.13, -0.24, 0.1, 0.3, 0, 0.4], [1.6, 0, -0.112, 0.028], [1.72, 0, -0.05, 0.0125], [1.86, 0, -0.045, 0.011], [2, 0, 0, 0]] as Mark[],
-  magBare: [[0, 0, 0, 0], [0.85, 0, 0, 0], [0.86, -0.16, -0.22, 0.12, 0.3, 0, 0.5], [1.14, -0.16, -0.22, 0.12, 0.3, 0, 0.5], [1.32, -0.06, -0.16, 0.06, 0.12, 0, 0.2], [1.54, 0, -0.112, 0.028], [1.69, 0, -0.05, 0.0125], [1.85, 0, -0.045, 0.011], [1.96, 0, 0, 0]] as Mark[],
-  left: [{ t: 0, take: 'gun' }, { t: 0.117, take: 'gun', off: [-0.091, 0.045, 0.008], open: 0.65, bow: [-0.01, -0.018, -0.018] }, { t: 0.43, take: 'gun', off: [-0.076, 0.03, -0.071], open: 1 }, { t: 0.896, take: 'mag', off: [-0.058, -0.119, -0.011], open: 0.76, bow: [-0.062, 0.104, 0.011] }, { t: 1.081, take: 'mag', bow: [-0.016, 0, 0.01] }, { t: 1.62, take: 'mag' }, { t: 1.67, take: 'mag', off: [-0.007, 0.006, 0], open: 0.51 }, { t: 1.869, take: 'foot', bow: [-0.038, -0.084, 0.046] }, { t: 2.03, take: 'foot' }, { t: 2.123, take: 'foot', off: [0.034, -0.065, -0.037], open: 0.49 }, { t: 2.626, take: 'gun', off: [-0.063, -0.02, 0.027], open: 0.54, bow: [-0.049, 0.05, -0.064] }, { t: 2.848, take: 'gun' }] as Key[],
-  away: [{ t: 0, take: 'gun' }, { t: 0.117, take: 'gun', off: [-0.091, 0.045, 0.008], open: 0.65, bow: [-0.01, -0.018, -0.018] }, { t: 0.43, take: 'gun', off: [-0.076, 0.03, -0.071], open: 1 }, { t: 0.896, take: 'mag', off: [-0.058, -0.119, -0.011], open: 0.76, bow: [-0.062, 0.104, 0.011] }, { t: 1.081, take: 'mag', bow: [-0.016, 0, 0.01] }, { t: 1.62, take: 'mag' }, { t: 1.67, take: 'mag', off: [-0.007, 0.006, 0], open: 0.51 }, { t: 1.869, take: 'foot', bow: [-0.038, -0.084, 0.046] }, { t: 2, take: 'foot' }, { t: 2.087, take: 'foot', off: [-0.025, -0.052, 0.045], open: 0.44 }, { t: 2.3, take: 'gun', off: [-0.13, -0.12, 0.06], open: 0.6 }, { t: 2.7, take: 'gun', off: [-0.13, -0.12, 0.06], open: 0.6 }, { t: 2.863, take: 'gun', off: [-0.061, -0.031, 0.022], open: 0.79 }, { t: 3, take: 'gun' }] as Key[],
-  leftBare: [{ t: 0, take: 'gun' }, { t: 0.133, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 }, { t: 0.361, take: 'gun', off: [-0.095, 0.013, 0.005], open: 1 }, { t: LET_GO + 0.03, take: 'gun', off: [-0.14, -0.26, 0.1], open: 0.5, bow: [-0.023, 0.033, 0.002] }, { t: 1.12, take: 'mag' }, { t: 1.58, take: 'mag' }, { t: 1.692, take: 'mag', off: [-0.018, -0.028, 0.012], open: 0.53 }, { t: 1.82, take: 'foot', bow: [-0.027, -0.066, 0.062] }, { t: 2.019, take: 'foot' }, { t: 2.05, take: 'foot', off: [-0.015, -0.019, -0.072], open: 0.57 }, { t: 2.38, take: 'slide', off: [-0.132, -0.012, -0.108], open: 0.62, bow: [-0.087, -0.101, -0.002] }, { t: 2.603, take: 'slide', off: [0.012, 0.074, 0.036], open: 0.83 }, { t: 2.7, take: 'slide' }, { t: 2.93, take: 'slide' }, { t: 3, take: 'slide', off: [-0.026, 0.065, 0.024], open: 0.76 }, { t: 3.094, take: 'slide', off: [-0.108, 0.061, -0.018], open: 0.38, way: 'off' }, { t: 3.3, take: 'gun', off: [-0.121, -0.084, -0.025], open: 0.98 }, { t: 3.66, take: 'gun' }] as Key[],
-  awayBare: [{ t: 0, take: 'gun' }, { t: 0.133, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 }, { t: 0.361, take: 'gun', off: [-0.095, 0.013, 0.005], open: 1 }, { t: LET_GO + 0.03, take: 'gun', off: [-0.14, -0.26, 0.1], open: 0.5, bow: [-0.023, 0.033, 0.002] }, { t: 1.12, take: 'mag' }, { t: 1.58, take: 'mag' }, { t: 1.692, take: 'mag', off: [-0.018, -0.028, 0.012], open: 0.53 }, { t: 1.82, take: 'foot', bow: [-0.027, -0.066, 0.062] }, { t: 2.019, take: 'foot' }, { t: 2.05, take: 'foot', off: [-0.015, -0.019, -0.072], open: 0.57 }, { t: 2.38, take: 'slide', off: [-0.132, -0.012, -0.108], open: 0.62, bow: [-0.087, -0.101, -0.002] }, { t: 2.603, take: 'slide', off: [0.012, 0.074, 0.036], open: 0.83 }, { t: 2.7, take: 'slide' }, { t: 2.93, take: 'slide' }, { t: 3, take: 'slide', off: [-0.026, 0.065, 0.024], open: 0.76 }, { t: 3.094, take: 'slide', off: [-0.108, 0.061, -0.018], open: 0.38, way: 'off' }, { t: 3.3, take: 'gun', off: [-0.12, -0.06, 0.06], open: 0.6 }, { t: 3.7, take: 'gun', off: [-0.1, -0.12, 0.06], open: 0.6 }, { t: 4, take: 'gun' }] as Key[],
+  // One continuous roll to reveal the well. Then present the side of the
+  // slide so the support hand and the travel of the top are both readable.
+  gun: [
+    [0], [0.78, 0.078, 0.05, -0.343, 0.15, 0.46, -0.84],
+    [1.16, 0.078, 0.066, -0.36, 0.16, 0.5, -0.93],
+    [1.45, 0.084, 0.067, -0.365, 0.18, 0.55, -0.98],
+    [1.71, 0.082, 0.069, -0.36, 0.18, 0.49, -0.94],
+    [2, 0.062, 0.046, -0.341, 0.16, 0.42, -0.68],
+    [2.53, 0.046, -0.049, -0.341, 0.1, 0.54, 0.33],
+    [2.81, 0.033, -0.052, -0.362, 0.09, 0.6, 0.37],
+    [3.05, 0.037, -0.056, -0.358, 0.09, 0.54, 0.31], [4],
+  ] as Mark[],
+  // The visible lip is too shallow for a grip. The catch frees 33 mm
+  // into the open hand. Keep the first and last strokes on the well axis.
+  mag: [
+    [0], [1], [1.065, 0, -0.033, 0.0074], [1.12, 0, -0.033, 0.0074],
+    [1.29, 0, -0.114, 0.0255], [1.44, 0.145, -0.315, 0.067, 0.18, -0.15, 0.12],
+    [1.48, 0.145, -0.315, 0.067, 0.18, -0.15, 0.12],
+    // Show the brass in the fresh magazine, then straighten for the well.
+    [1.595, -0.009, -0.19, 0.041, 0.63, -0.14, -0.24],
+    [1.64, -0.018, -0.169, 0.032, 0.55, -0.095, -0.19],
+    [1.71, 0, -0.114, 0.0255], [1.86, 0, -0.033, 0.0074],
+    [1.88, 0, -0.033, 0.0074], [2],
+  ] as Mark[],
+  left: [
+    { t: 0, take: 'gun' },
+    { t: 0.18, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 },
+    { t: 0.38, take: 'gun', off: [-0.076, -0.052, -0.019], open: 0.85 },
+    { t: 0.77, take: 'mag', off: [-0.022, -0.055, 0.012], open: 0.38, bow: [-0.033, -0.045, 0.012] },
+    { t: 1, take: 'mag', off: [0, -0.033, 0.0074], fingers: [0.36, 0.33, 0.29, 0.24, 0.4] },
+    { t: 1.065, take: 'mag', fingers: [0.12, 0.1, 0.07, 0.2, 0.12] },
+    { t: 1.115, take: 'mag' }, { t: 1.38, take: 'mag' },
+    { t: 1.46, take: 'mag', fingers: [0.4, 0.42, 0.48, 0.5, 0.46] },
+    { t: 1.515, take: 'mag' }, { t: 1.88, take: 'mag' },
+    // The fingers peel away while the thumb rides the last 33 mm home.
+    { t: 2, take: 'mag', off: [0.002, -0.0345, -0.007], turn: [-6, 2, -5], fingers: [0.35, 0.2, 0.14, 0.16, 0.05], bow: [0, -0.01, 0.01] },
+    { t: 2.11, take: 'mag', off: [-0.025, -0.083, -0.032], open: 0.55 },
+    { t: 2.32, take: 'rack', off: [-0.134, -0.01, -0.109], open: 0.66, bow: [-0.072, -0.063, -0.015] },
+    { t: 2.46, take: 'rack', off: [-0.004, 0.062, 0], fingers: [0.48, 0.5, 0.42, 0.35, 0.4] },
+    { t: 2.6, take: 'rack' }, { t: 2.85, take: 'rack' },
+    { t: 2.97, take: 'rack', off: [-0.004, 0.062, 0.046], fingers: [0.48, 0.5, 0.42, 0.35, 0.4] },
+    { t: 3.06, take: 'rack', off: [-0.091, 0.061, 0.004], open: 0.66, way: 'off' },
+    { t: 3.39, take: 'gun', off: [-0.121, -0.084, -0.025], open: 0.98 },
+    { t: 3.84, take: 'gun' },
+  ] as Key[],
 }
 
 export const NET = {
@@ -144,25 +178,36 @@ export const LONG = {
 export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
   sidearm(n, f) {
     glance(n, f, 0.75)
-    const t = clock(n), bare = n.empty; let open = Math.max(slam(n, 0.075, 0.45), n.mag === 0 ? 1 : 0, caught(n))
+    // Both partial and empty reloads finish with a slide stroke.
+    const t = n.stage === 'end' ? 3 + n.part : n.stage === 'in' && n.resumed ? 1.46 + 0.54 * n.part : clock(n)
     if (racks(n)) {
       const j = n.part + (n.stage === 'back' ? 1 : 0); if (n.calm) low(n, f); else lay(f, TALLY.gunJam, j, n.own)
       f.arms?.hand('left', TALLY.leftJam, j); touch(f, j, 1, 0.3, [0, 0.006, -0.018, 0.09, 0, 0.05])
     } else if (t >= 0) {
-      if (n.calm) low(n, f); else lay(f, bare ? TALLY.gunBare : TALLY.gun, t, n.own)
-      // The thumb lets the old one go. An empty one falls, one with rounds in it slides into the other hand, which takes it away.
-      if (bare) f.arms?.toss(t, LET_GO, TALLY.falls, TALLY.turns)
-      f.hide('mag', bare && t > LET_GO && t < 1.17); part(f, 'mag', bare ? TALLY.magBare : TALLY.mag, t)
-      f.arms?.hand('left', proud(n) ? bare ? TALLY.awayBare : TALLY.away : bare ? TALLY.leftBare : TALLY.left, t)
-      touch(f, t, 0.52, 0.2, [0, 0.006, 0, 0.05, 0, 0.06]); touch(f, t, 1.78, 0.62, [0, -0.004, 0.003, -0.03, 0, 0.05]); touch(f, t, 1.985, bare ? 0.4 : 0.55, [0, 0.016, 0.004, 0.09, 0.02, -0.05])
-      if (bare) { open = key(t, [2.71, 1], [2.88, 1.1], [2.93, 1.1], [3, 0]); touch(f, t, 2.98, 0.53, [0, 0.006, -0.018, 0.09, 0, 0.05]) }
+      if (n.calm) low(n, f)
+      else {
+        lay(f, TALLY.gun, t, n.own)
+        // Give the two hands room on a portrait display, including the
+        // overhand stroke. Move the entire assembly, keeping the contacts.
+        const narrow = key(f.aspect ?? 1, [0.45, 1], [0.92, 0])
+        const lift = key(t, [0, 0], [0.83, 1], [2, 1], [2.55, 0])
+        const rack = key(t, [2, 0], [2.55, 1], [3.16, 1], [4, 0])
+        f.gun.x += narrow * (0.006 * lift - 0.038 * rack)
+        f.gun.z -= narrow * (0.077 * lift + 0.139 * rack)
+      }
+      part(f, 'mag', TALLY.mag, t)
+      f.arms?.hand('left', TALLY.left, t)
+      touch(f, t, 1.12, 0.52, [0, -0.005, 0.002, -0.035, 0, 0.035])
+      touch(f, t, 2, 0.43, [0, 0.012, 0.003, 0.075, 0.01, -0.05])
+      touch(f, t, 3, 0.4, [0, 0.006, -0.018, 0.09, 0, 0.05])
     }
     if (n.stage === 'end' && proud(n) && !n.calm) {
       // Roll the loaded gun back towards the sights with the wrist. Keep the firing grip all the way through.
       const k = key(n.part, [TWIRL, 0], [0.46, 1], [0.78, -0.12], [1, 0])
       f.gun.rz += 0.42 * k; f.gun.ry += 0.15 * k; f.gun.y += 0.018 * k; f.gun.z -= 0.045 * k
     }
-    spent(n, f); f.part('bolt', 0, 0, Math.min(open, 1.1) * 0.034)
+    f.hide('ammo', n.mag === 0 && t < 1.46)
+    f.part('bolt', 0, 0, tallySlide(n) * 0.034)
   },
   pump: MOVES.pump!,
   smg(n, f) {
@@ -248,4 +293,4 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
   },
 }
 /** Like CUES in moves.ts. The Tallyman's wrist roll keeps the grip and makes no spin sound. */
-export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }], pump: CUES.pump!, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
+export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [], pump: CUES.pump!, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }

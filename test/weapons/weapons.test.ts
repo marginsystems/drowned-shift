@@ -332,7 +332,7 @@ describe('in the hand', () => {
   describe('its own character', () => {
     const all = Object.keys(GUNS) as (keyof typeof GUNS & string)[]
     it('no two magazines go out and in to the same rhythm, and no reload takes longer than it says', () => {
-      const beats = all.flatMap(id => { const r = GUNS[id].feel.reload; return r.kind === 'mag' ? [{ id, out: r.out / r.end, in: r.in / r.end }] : [] }); expect(beats).toHaveLength(6)
+      const beats = all.flatMap(id => { const { stats, feel: { reload: r } } = GUNS[id]; return r.kind === 'mag' ? [{ id, out: r.out / stats.reload, in: r.in / stats.reload }] : [] }); expect(beats).toHaveLength(6)
       for (const a of beats) for (const b of beats) if (a.id < b.id) expect(Math.max(Math.abs(a.out - b.out), Math.abs(a.in - b.in)), `${a.id} and ${b.id}`).toBeGreaterThan(0.08)
     })
     for (const id in GUNS) for (const empty of [true, false]) it(`the ${id} says once and clearly when it is ready${empty ? ', from empty' : ''}`, async () => {
@@ -344,7 +344,7 @@ describe('in the hand', () => {
       w.slots[w.active]!.mag = empty ? 0 : Math.max(1, GUNS[id].stats.mag - 2); keys.tap('reload')
       const nods: { stages: string[]; by: number }[] = []; let fov = ctx.camera.fov
       for (let i = 0; i < 60 * 9 && !over; i++) { told = []; run(STEP); show(); if (told.length) nods.push({ stages: told, by: fov - ctx.camera.fov }); fov = ctx.camera.fov }
-      const ready = id === 'pump' ? 'lock' : kind === 'mag' && !empty ? 'in' : 'rack', most = nods.reduce((a, b) => b.by > a.by ? b : a)
+      const ready = id === 'pump' ? 'lock' : kind === 'mag' && !empty && id !== 'sidearm' ? 'in' : 'rack', most = nods.reduce((a, b) => b.by > a.by ? b : a)
       expect(over).toBe(true); expect(most.stages).toContain(ready); expect(most.by).toBeGreaterThan(0.25); expect(nods.filter(n => n.stages.includes(ready))).toHaveLength(1); for (const n of nods) if (n !== most) expect(n.by, n.stages[0]).toBeLessThan(most.by * 0.4)
       const { out, in: into, ready: last } = HOLDS[id].blows, size = (b: readonly number[]) => Math.hypot(b[0] * 2, b[1], b[2] * 0.6); expect(size(last)).toBeGreaterThan(Math.max(size(out), size(into)) * 1.35)
     })
@@ -423,7 +423,10 @@ describe('in the hand', () => {
     for (const [id, gun] of Object.entries(GUNS)) {
       const steps = gun.feel.reload.kind === 'single' ? [['open', 'each'], ['each', 'close']] : gun.feel.reload.rack ? [['out', 'in'], ['in', 'rack'], ['rack', 'end']] : [['out', 'in'], ['in', 'end']]
       for (const [a, b] of steps) expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)
-      if (gun.feel.reload.kind === 'mag') expect(at(id, 'in', 1, false).distanceTo(at(id, 'end', 0, false)), `${id} in to end`).toBeLessThan(0.05)
+      if (gun.feel.reload.kind === 'mag') {
+        const partial = gun.feel.reload.alwaysRack ? steps : [['in', 'end']]
+        for (const [a, b] of partial) expect(at(id, a, 1, false).distanceTo(at(id, b, 0, false)), `${id} partial ${a} to ${b}`).toBeLessThan(0.05)
+      }
     }
   })
   it('chooses repeatable throws without alternating or drawing from the shared dice', async () => {
@@ -447,7 +450,7 @@ describe('in the hand', () => {
     expect(draws).toBe(0)
   })
   it('says what the hands do between the stages of a reload, once each, and nothing of what they never got to', async () => {
-    const wants: Record<string, string> = { sidearm: 'spin', carbine: 'knock', smg: 'knock', lmg: 'knock', harpoon: 'knock', pump: 'throw', lever: 'throw', flare: 'throw' }, flies = ['sidearm', 'carbine', 'smg']
+    const wants: Record<string, string> = { sidearm: 'spin', carbine: 'knock', smg: 'knock', lmg: 'knock', harpoon: 'knock', pump: 'throw', lever: 'throw', flare: 'throw' }, flies = ['carbine', 'smg']
     for (const id of Object.keys(GUNS) as (keyof typeof GUNS & string)[]) for (const level of [0, 1]) for (const left of [0, 1]) for (const fast of [false, true]) {
       if (left && GUNS[id].stats.mag < 2) continue
       const { ctx, run, w, keys } = await armed([]), told: string[] = [], name = `${id} ${level} ${left} ${fast}`; if (id !== 'sidearm') w.give(id); if (level) w.overhaul!(id, 1); if (fast) w.setPerks?.(new Set(['quickhands'] as const)); run(3)

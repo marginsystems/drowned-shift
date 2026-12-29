@@ -28,7 +28,7 @@ import { createRumble } from './rumble.ts'
 import { createSaw } from './saw.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
-import { KNIFE, TRUST, type Gun } from './table.ts'
+import { KNIFE, TRUST, needsRack, type Gun } from './table.ts'
 import { EJECT, RELEASE } from './twinload.ts'
 import type { Tool } from './tool.ts'
 
@@ -92,8 +92,9 @@ export function createWeapons(ctx: Ctx): Arms {
       if (first || stage === 'in') differ(++turns, own, first)
       ctx.bus.emit('weapon:reload', { weapon: gun().stats.id, stage, seconds: seconds / (perks.has('quickhands') ? QUICK : 1) })
       if (stage === 'start' || stage === 'done' || stage === 'rack' && gun().stats.id === 'pump') return
-      // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: lock the action at the end.
-      const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
+      // The strongest impulse belongs to the last operation before the gun can fire.
+      const r = gun().feel.reload
+      const ready = stage === 'rack' || stage === 'in' && r.kind === 'mag' && !needsRack(r, hands.empty)
       rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : stage === 'in' && hands.pair ? 0.004 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() {
@@ -244,7 +245,7 @@ export function createWeapons(ctx: Ctx): Arms {
       const stow = g.stats.id === 'pump' && (away || (cutting && blade.time < KNIFE.ready))
       if (rig.model === next && !lowering && !stow) {
         now.spent = hands.spent; now.pair = hands.pair
-        now.stage = hands.stage; now.part = progress(); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
+        now.stage = hands.stage; now.part = progress(); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty; now.resumed = hands.resumed
         now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = hands.loadingMag; now.jam = !!slot()?.jam
         now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07
         now.cycle = now.calm ? g.feel.cycle ?? 0 : pullAt(g.stats.id, g.feel.cycle)
@@ -272,8 +273,11 @@ export function createWeapons(ctx: Ctx): Arms {
     },
   }
 
-  // Keep the brass rim and the ammo transfer on the same clock.
-  function progress() { return hands.stage === 'each' && slot()?.id === 'pump' ? hands.part : paced(hands.part, own) }
+  // Keep the shell rims, pistol magazine and slide on the same clock as their contacts.
+  function progress() {
+    const id = slot()?.id
+    return id === 'sidearm' || id === 'pump' && hands.stage === 'each' ? hands.part : paced(hands.part, own)
+  }
 
   /** What the hands do between the ends of the stages is told in the step in which they are seen to do it. `through`: how far that was in the step before. */
   function handle() {

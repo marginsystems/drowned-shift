@@ -50,7 +50,7 @@ describe('a gun that has jammed', () => {
       g.action.start(); g.step(r.out * 0.6); g.action.cancel(); expect(g.slot.jam, id).toBe('felt'); expect(g.shots).toHaveLength(1)
       // Nor does a click in it shoot: it goes to the bolt. And the reload takes over from there.
       g.action.start(); g.step(r.out * 0.4); g.step(STEP, false, true); expect(g.action.stage, id).toBe('clear'); expect(g.shots).toHaveLength(1); g.log.length = 0
-      g.action.start(); g.step(r.end + 0.05); expect(g.log, id).toEqual(['start', 'clears', 'out', 'in', 'done']); expect(g.slot).toMatchObject({ mag: GUNS[id].stats.mag, reserve: all - 1 - GUNS[id].stats.mag, jam: undefined })
+      g.action.start(); g.step(GUNS[id].stats.reload + 0.05); expect(g.log, id).toEqual(['start', 'clears', 'out', 'in', ...id === 'sidearm' ? ['rack'] : [], 'done']); expect(g.slot).toMatchObject({ mag: GUNS[id].stats.mag, reserve: all - 1 - GUNS[id].stats.mag, jam: undefined })
       g.step(STEP, true, true); expect(g.shots).toHaveLength(2)
     }
   })

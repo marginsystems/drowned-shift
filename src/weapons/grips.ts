@@ -123,8 +123,9 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     right: { gun: { pose: 'pistol', at: [0.0005, -0.0307, 0.0072], turn: [-8.1, 11, -7.8], trigger: [0, -0.019, -0.0422] } },
     left: {
       gun: { pose: 'support', at: [0.0066, -0.0283, -0.0037], turn: [-0.5, -14.5, -1.5], solid: ['body', 'hand'] },
-      mag: { pose: 'mag_hold', at: [0.0007, -0.0846, 0.0153], turn: [-19.7, 5.4, -0.8], on: 'mag', solid: ['mag'] },
-      foot: { pose: 'mag_push', at: [0, -0.1, 0.028], turn: [-14, 0, 0], on: 'mag', fit: false },
+      // Opposed thumb and fingertips around the exposed floorplate.
+      mag: { pose: 'shell_push', at: [0.002, -0.105, 0.017], turn: [-6, -17, 10], on: 'mag', solid: ['mag'], seat: false },
+      rack: { pose: 'bolt', at: [-0.003, 0.057, -0.005], turn: [7, -95, 14], on: 'bolt', solid: ['bolt'], seat: false },
       slide: { pose: 'lever', at: [0.0091, 0.0357, 0.0299], hand: [[1.279, 0.409, -0.382], [-0.561, -0.693, 0.452]], on: 'bolt', solid: ['bolt'] },
     },
   },

@@ -22,7 +22,7 @@ Without the file the whole gun hangs there.
 
 | File | Gun | Parts besides `body`, and what the code does with them | Rests at | `sight` y, z | `muzzle` y, z | `eject` | Left palm |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sidearm` | Tallyman | `bolt`: the slide, back 0.034. `mag`: out by the foot of the grip | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0457, 0.0195 | 0.026, −0.1715 | 0.006, 0.034, −0.022 | around the right hand |
+| `sidearm` | Tallyman | The slide (`bolt`) locks at 0.034 and the hand draws it to 0.04148. The support hand catches `mag` at 0.033 below the grip and follows the well along (0, −1, 0.224) | bolt 0, 0.031, −0.055; mag 0, −0.055, 0.014 | 0.0457, 0.0195 | 0.026, −0.1715 | 0.006, 0.034, −0.022 | around the right hand |
 | `pump` | Gullscare | `lever` turns +0.34 rad around y. `pump` tips both tubes and the fore-end −0.72 rad around x. `shell` is the single-round template. | lever 0, 0.043, −0.048 • pump 0, 0, −0.207 • shell −0.03, −0.12, −0.08 | 0.0525, −0.160 | 0.0308, −0.650 | 0, 0.0308, −0.132 | under the walnut at y −0.0225, z −0.375. Half width 0.0215 |
 | `carbine` | Breakwater | `bolt`: back 0.062, its handle on the right at 0.029, 0.033, −0.066. `mag`: hooked in at the front | bolt 0.02, 0.03, −0.07; mag 0, −0.05, −0.115 | 0.057, −0.020 | 0.026, −0.630 | 0.018, 0.034, −0.080 | y −0.017, z −0.330, half 0.0188 |
 | `smg` | Netmender | `bolt`: back 0.060, handle at 0.030, 0.031, −0.080. `mag`: hangs below | bolt 0.02, 0.03, −0.08; mag 0, −0.1, −0.135 | 0.0595, 0.020 | 0.022, −0.400 | 0.022, 0.034, −0.120 | y 0.0035, z −0.270, half 0.0172 |

@@ -2,8 +2,8 @@
 import type { WeaponStats } from '../contract.ts'
 
 export type Reload =
-  /** A magazine: out, in (the rounds move here and nowhere else), and rack when the gun was empty. */
-  | { kind: 'mag'; out: number; in: number; end: number; rack: number }
+  /** A magazine: out, in (the rounds move here and nowhere else), then an optional rack. Its duration is added to end. */
+  | { kind: 'mag'; out: number; in: number; end: number; rack: number; alwaysRack?: boolean }
   /** One at a time. each repeats and moves one round; a shot stops it after any of them. */
   | { kind: 'single'; open: number; each: number; close: number }
 
@@ -56,11 +56,11 @@ export const GUNS: Record<string, Gun> = {
   sidearm: {
     stats: {
       id: 'sidearm', name: 'Tallyman', kind: 'pistol', damage: 34, head: 2.8, pellets: 1, rpm: 400, auto: false,
-      mag: 9, reserve: 72, reload: 1.35, range: 22, pierce: 1, spread: 0.014, aimSpread: 0.0012,
+      mag: 9, reserve: 72, reload: 1.65, range: 22, pierce: 1, spread: 0.014, aimSpread: 0.0012,
       recoil: { pitch: 0.021, yaw: 0.006 }, cost: 500, ammoCost: 250, crateOdds: 0,
     },
     feel: {
-      reload: { kind: 'mag', out: 0.2, in: 0.82, end: 1.35, rack: 0.3 }, aim: 0.13, wake: 0.03, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
+      reload: { kind: 'mag', out: 0.3, in: 0.82, end: 1.22, rack: 0.43, alwaysRack: true }, aim: 0.13, wake: 0.03, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
       pattern: [[1, 0.2], [0.95, -0.5], [1.05, 0.6], [1, -0.2], [1, 0.5], [0.95, -0.4]], loop: 2, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
       push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16, jam: { odds: 200, clear: 0.36, back: 0.18 },
     },
@@ -169,8 +169,13 @@ export const GUNS: Record<string, Gun> = {
  */
 export const KNIFE = { damage: 160, push: 3.2, find: 2.5, cone: 0.5, beside: 1.9, reach: 1.25, wide: 0.75, high: 0.75, keep: 0.95, lunge: 1.55, dash: 0.13, hit: 0.13, late: 0.07, stick: 0.09, stop: 0.05, ready: 0.42, all: 0.56 }
 
-/** Seconds from the start of a reload until the gun can fire, with `missing` rounds to put in one by one. */
+/** The Tallyman needs the slide stroke even on a partial reload. Keep the actual starting ammo separate. */
+export function needsRack(r: Reload, empty: boolean): boolean {
+  return r.kind === 'mag' && (empty || !!r.alwaysRack)
+}
+
+/** Seconds for the whole reload, including the return to the firing grip. */
 export function reloadTime(gun: Gun, empty: boolean, missing = 1): number {
   const r = gun.feel.reload
-  return r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + r.each * missing + r.close
+  return r.kind === 'mag' ? r.end + (needsRack(r, empty) ? r.rack : 0) : r.open + r.each * missing + r.close
 }

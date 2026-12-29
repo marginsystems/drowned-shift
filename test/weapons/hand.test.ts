@@ -39,6 +39,23 @@ describe('a reload that is broken off', () => {
   it('is dropped while the old magazine is still in', async () => {
     const p = await play('lmg', 5); p.keys.tap('reload'); p.run(1.4); p.keys.tap('melee'); p.run(1); expect(p.w.reloading).toBe(0); expect(p.count('out')).toBe(0); p.keys.tap('fire'); p.run(STEP); expect(p.count('fire')).toBe(1)
   })
+  for (const [name, { by, back }] of Object.entries(BREAKS)) it.each([0, 4])(`Tallyman, ${name}, %i left: Quick Hands resumes only the slide and then fires`, async mag => {
+    const p = await play('sidearm', mag), starts: number[] = []
+    p.w.setPerks(new Set(['quickhands']))
+    p.ctx.bus.on('weapon:reload', e => { if (e.stage === 'start') starts.push(e.seconds) })
+    const all = p.slot.mag + p.slot.reserve, f = GUNS.sidearm.feel
+    p.keys.tap('reload'); p.run(1 / 1.45)
+    expect(p.log.map(e => e.what)).toEqual(['start', 'out', 'in'])
+    expect(p.slot).toMatchObject({ mag: 9, reserve: all - 9 })
+    p.start(); by(p); p.keys.press('fire'); p.run(1.5)
+    expect(p.log.map(e => e.what)).toEqual(['start', 'rack', 'fire'])
+    expect(starts[0]).toBeCloseTo(1.65 / 1.45, 6)
+    expect(starts[1]).toBeCloseTo((1.65 - 0.82) / 1.45, 6)
+    const away = back + (name === 'swap' ? f.lower + f.raise : 0)
+    expect(Math.abs(p.when('rack') - away - 0.43 / 1.45)).toBeLessThan(2 * STEP)
+    expect(p.when('fire')).toBeGreaterThan(p.when('rack'))
+    expect(p.slot).toMatchObject({ mag: 8, reserve: all - 9 })
+  })
   it('goes on with the bolt when the magazine is in, and does not fire before', async () => {
     const r = MAGS.find(([id]) => id === 'carbine')![1], p = await play('carbine', 0); p.run(r.in + 0.1); while (!p.count('in')) p.run(STEP)
     p.run(0.1); expect(p.slot.mag).toBe(15); p.start(); p.keys.tap('melee'); p.run(0.2); p.keys.press('fire'); p.run(1.5)
