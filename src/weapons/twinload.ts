@@ -159,6 +159,11 @@ export function breakOpen(n: Now, f: Frame) {
   const snap = closing ? mix(t, 0.42, LOCK) * (1 - mix(t, LOCK, 0.96)) : 0
   const push = loading ? Math.sin(Math.PI * t) ** 2 : 0
   const tuck = n.tuck ?? 0, g = f.gun
+  // On a phone, hold the open gun farther out and a little to the right.
+  // Both grips follow this pose. Leave the camera and shell paths alone.
+  const narrow = k * (1 - mix(f.aspect ?? 1, 0.43, 0.95))
+  g.x += 0.032 * narrow
+  g.z -= 0.235 * narrow
   g.x -= 0.125 * k - 0.004 * push * side
   g.y += (0.023 + tuck * 0.035) * k - 0.004 * push
   g.z += (0.009 - tuck * 0.276) * k - 0.005 * push

@@ -332,6 +332,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
+      mover.aspect = cam.aspect
       now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; mover.model = model; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
       // Taking the knife suspends the reload at the start of insertion. The replacement
       // stays in the pocket while the one hand that could carry it is occupied.

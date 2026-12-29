@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { SEAT, TWIN } from '../../src/weapons/gullscare.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import { MOVES, type Frame } from '../../src/weapons/moves.ts'
-import { assemble } from '../../src/weapons/rig.ts'
+import { assemble, GUN_FOV } from '../../src/weapons/rig.ts'
 import { RELEASE } from '../../src/weapons/twinload.ts'
 import { gltf } from './files.ts'
 
@@ -91,6 +91,41 @@ it('opens around the pin without crossing the standing breech and seats both rim
       expect(fixed.bvh.intersectsGeometry(round.shape, fit(0).premultiply(action)), 'breech step ' + i).toBe(false)
       expect(moving.bvh.intersectsGeometry(round.shape, fit(fraction * 0.06)), 'chamber step ' + i).toBe(false)
     }
+  }
+})
+
+it('frames both loose shells and the chamber mouths together on an upright phone', async () => {
+  const { gun, shell } = await shotgun()
+  gun.name = 'pump'
+  const model = assemble(gun, HOLDS.pump), aspect = 390 / 844
+  const camera = new THREE.PerspectiveCamera(GUN_FOV, aspect, 0.001, 5)
+  const frame: Frame = {
+    model, aspect, gun: { ...HOLDS.pump.hip },
+    part(name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+      const p = model.parts.get(name)
+      if (!p) return
+      p.node.position.set(p.home.x + x, p.home.y + y, p.home.z + z)
+      p.node.rotation.set(p.turn.x + rx, p.turn.y + ry, p.turn.z + rz)
+    },
+    hide() {}, swap() {}, hold() {}, open() {}, spin() {},
+  }
+  const visible = (p: THREE.Vector3) => {
+    const { x, y } = p.project(camera)
+    expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.98)
+  }
+  for (const part of [0.23, 0.325, 0.36, RELEASE]) {
+    const g = frame.gun = { ...HOLDS.pump.hip }
+    MOVES.pump({ stage: 'each', part, mag: 0, pair: true, empty: true, since: 9, interval: 0.8, cycle: 0.27 }, frame)
+    gun.position.set(g.x, g.y, g.z)
+    gun.rotation.set(g.rx, g.ry, g.rz)
+    gun.updateMatrixWorld(true)
+    for (const name of ['shell', 'port']) {
+      const node = model.parts.get(name)!.node
+      const bounds = new THREE.Box3().setFromBufferAttribute(shell.geometry.getAttribute('position') as THREE.BufferAttribute)
+      for (const z of [bounds.min.z, bounds.max.z]) visible(node.localToWorld(new THREE.Vector3(0, 0, z)))
+    }
+    for (const x of [-half, half]) visible(gun.localToWorld(new THREE.Vector3(x, axis, breech - hinge[2])
+      .applyAxisAngle(new THREE.Vector3(1, 0, 0), swing).add(new THREE.Vector3(...hinge))))
   }
 })
 
