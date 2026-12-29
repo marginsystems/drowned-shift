@@ -85,6 +85,12 @@ Then open <http://localhost:5210>.
 
 `npm test` plays the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. `npm run pilot` lets a player made of code play ten tides, `npm run monkey` presses everything at random, and `npm run frames` measures how long a picture takes on your graphics card. Serve `dist/` over HTTP.
 
+## Can a crew reach 50 kills?
+
+Create two generators with [`createDice(1961)`](src/core/random.ts) and call `random()` three times on each. You’ll get the same three numbers. Take an extra draw on one and compare their next rolls. That’s how two players can start with the same seed and have different nights.
+
+For a group challenge, Mergestorm’s [<img src="https://raw.githubusercontent.com/marginsystems/threejs-game-rendering/1911d4541bea120c22763613bbdee72190694b95/docs/game-dev-kits.svg" width="16" height="16" alt=""> Game Dev Kits](https://gamedevkits.com/?via=github#projects) includes a self-hosted server and its source. Up to eight people share a seed and a live scoreboard. Each player defends their own cannery and every kill counts toward the crew’s target of 50. The optional six-game bundle costs $29 once. The solo game and source here are free.
+
 ## Credits and licence
 
 Made by [Margin Systems](https://github.com/marginsystems), and written by AI agents that worked on it at the same time. Every change is reviewed and landed by [Mergestorm](https://mergestorm.ai/), a cloud software factory for AI agents.
