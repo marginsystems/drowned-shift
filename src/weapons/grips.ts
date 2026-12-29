@@ -132,7 +132,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     right: { gun: { pose: 'stock', at: [0.01, -0.0248, 0.0268], turn: [-9.7, 2.9, 0.5], trigger: [0, -0.024, -0.0373] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
-      shell: { pose: 'shell_push', at: [-0.022, -0.1382, -0.0817], turn: [-6.4, -8, 25.4], on: 'shell', solid: ['shell'], seat: false },
+      shell: { pose: 'cartridge', at: [-0.0455, -0.1245, -0.0551], turn: [31.6, 46.9, 23], on: 'shell', solid: ['shell'], seat: false },
     },
   },
   smg: {

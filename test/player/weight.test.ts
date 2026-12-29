@@ -13,12 +13,14 @@ async function stage(id = 'carbine', height = 0) {
   const s = createStage([box(-60, -1, -90, 60, 0, 60)], [], V(0, 0, 0)), { ctx, keys } = s, player = createPlayer(ctx), w = createWeapons(ctx)
   ctx.player = player; ctx.weapons = w; await player.init(); await w.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' }); if (id !== 'sidearm') w.give(id)
   const arm = ctx.scene.getObjectByName('gun in hand')!.children[0], p = V(0, 0, 0), wide = 50 / Math.tan(26 * Math.PI / 180)
+  // Only the direct child is the rifle. A shotgun also has a moving part named lever.
+  const gun = arm.children.find(o => o.name === id)!
   const tick = () => { ctx.now += STEP; player.step(STEP); w.step(STEP); player.frame(STEP, 1); w.frame(STEP, 1) }
   const run = (seconds: number, each?: () => void) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { tick(); each?.() } }
   /** Where a point of the gun is in the picture, in per cent of its height from the middle. */
-  const seen = (name: string) => { ctx.scene.updateMatrixWorld(true); arm.getObjectByName(id)!.getObjectByName(name)!.getWorldPosition(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
+  const seen = (name: string) => { ctx.scene.updateMatrixWorld(true); gun.getObjectByName(name)!.getWorldPosition(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
   /** What one lays on the mark, in the same way: the rear sight, or the bead of a gun that has nothing else. */
-  const mark = () => { const over = HOLDS[id].over; if (!over) return seen('sight'); ctx.scene.updateMatrixWorld(true); arm.worldToLocal(arm.getObjectByName(id)!.getObjectByName('sight')!.getWorldPosition(p)).z = -over.at; arm.localToWorld(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
+  const mark = () => { const over = HOLDS[id].over; if (!over) return seen('sight'); ctx.scene.updateMatrixWorld(true); arm.worldToLocal(gun.getObjectByName('sight')!.getWorldPosition(p)).z = -over.at; arm.localToWorld(p).applyMatrix4(ctx.camera.matrixWorldInverse); return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z) }
   run(2); if (height) { player.position.y = height; player.grounded = false }
   /** How far the eye is ahead of where it belongs, and above it. */
   const eye = () => ({ ahead: player.position.z - ctx.camera.position.z, above: ctx.camera.position.y - player.position.y - 1.65 })

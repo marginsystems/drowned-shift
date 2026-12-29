@@ -1,63 +1,91 @@
 import * as THREE from 'three'
+import { MeshBVH } from 'three-mesh-bvh'
 import { expect, it } from 'vitest'
-import type { Ctx } from '../../src/contract.ts'
-import { HOLDS } from '../../src/weapons/holds.ts'
-import { createReach } from '../../src/weapons/reach.ts'
-import { assemble } from '../../src/weapons/rig.ts'
-import { gltf, skinned } from './files.ts'
+import { TWIN } from '../../src/weapons/gullscare.ts'
+import { gltf } from './files.ts'
 
-async function pump() {
+const { axis, half, hinge, breech, shellZ, muzzleZ, swing, lever, turn } = TWIN
+
+async function shotgun() {
   const gun = (await gltf('weapons/pump.glb')).scene.getObjectByName('gun')!.clone()
-  gun.name = 'pump'
-  return assemble(gun, HOLDS.pump)
+  const part = (name: string) => gun.getObjectByName(name) as THREE.Mesh
+  return { barrels: part('pump'), release: part('lever'), shell: part('shell'), body: part('body'),
+    sight: part('sight').position, muzzle: part('muzzle').position, eject: part('eject').position }
 }
 
-it('leaves the bead proud of the rib and the muzzle effect in line with the bore', async () => {
-  const model = await pump(), position = (model.parts.get('body')!.node as THREE.Mesh).geometry.getAttribute('position')
-  const bead = new THREE.Box3(), lip = new THREE.Box3(), point = new THREE.Vector3()
+function tree(mesh: THREE.Mesh) {
+  const geometry = mesh.geometry.clone(), bvh = new MeshBVH(geometry)
+  return { bvh, shape: Object.assign(geometry, { boundsTree: bvh }) }
+}
+
+it('keeps the bead clear above the rib, between the two hollow muzzles', async () => {
+  const { barrels, sight, muzzle, eject } = await shotgun()
+  expect(barrels.position.toArray()).toEqual(hinge)
+  expect(muzzle.toArray()).toEqual([0, axis, muzzleZ])
+  expect(eject.toArray()).toEqual([0, axis, breech])
+  const positions = barrels.geometry.getAttribute('position')
+  const bead = new THREE.Box3(), point = new THREE.Vector3()
   let high = -Infinity
-  for (let i = 0; i < position.count; i++) {
-    point.fromBufferAttribute(position, i)
-    if (point.z < -0.643) lip.expandByPoint(point)
-    if (point.z < -0.62 && point.y > 0.045) bead.expandByPoint(point)
-    else if (point.z < model.sight.z) high = Math.max(high, point.y)
+  for (let i = 0; i < positions.count; i++) {
+    point.fromBufferAttribute(positions, i).add(barrels.position)
+    if (point.z < -0.62 && point.y > 0.048) bead.expandByPoint(point)
+    else if (point.z < sight.z) high = Math.max(high, point.y)
   }
-  const axis = lip.getCenter(point)
-  expect(lip.isEmpty()).toBe(false)
-  expect(Math.abs(axis.x - model.muzzle.position.x)).toBeLessThan(0.0001)
-  expect(Math.abs(axis.y - model.muzzle.position.y)).toBeLessThan(0.0001)
-  expect(model.muzzle.position.z).toBeLessThan(lip.min.z)
-  expect(Math.abs(bead.getCenter(point).x - model.sight.x)).toBeLessThan(0.0001)
+  expect(bead.isEmpty()).toBe(false)
+  expect(Math.abs(bead.getCenter(point).x - sight.x)).toBeLessThan(0.0001)
   expect(bead.max.y - high).toBeGreaterThan(0.003)
-  expect(Math.abs(model.sight.y - bead.max.y)).toBeLessThan(0.001)
+  expect(Math.abs(sight.y - bead.max.y)).toBeLessThan(0.001)
+
+  const { bvh } = tree(barrels)
+  for (const x of [-half, half]) {
+    // Parallel rays test the opening all the way through. A second ring
+    // must meet the muzzle itself, even when viewed perfectly end on.
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12
+      const along = (r: number) => bvh.raycastFirst(new THREE.Ray(
+        new THREE.Vector3(x + r * Math.cos(a), axis + r * Math.sin(a), muzzleZ - 0.01).sub(barrels.position),
+        new THREE.Vector3(0, 0, 1)), THREE.DoubleSide)
+      expect(along(0.0092)).toBeNull()
+      expect(along(0.0108)?.distance).toBeCloseTo(0.01, 4)
+    }
+  }
 })
 
-it('keeps the wide jacket ahead of the support hand and the rib between its fingers', async () => {
-  const model = await pump(), rig = (await createReach({ assets: { gltf: skinned } } as unknown as Ctx, () => {}))!
-  rig.add('pump', model)
-  rig.frame(0, 'pump', model, new THREE.Group(), true)
-  rig.root.updateMatrixWorld(true)
-  const body = (model.parts.get('body')!.node as THREE.Mesh).geometry.getAttribute('position')
-  const point = new THREE.Vector3(), jacket = new THREE.Box3(), rib = new THREE.Box3()
-  for (let i = 0; i < body.count; i++) {
-    point.fromBufferAttribute(body, i)
-    if (point.z < -0.184 && Math.abs(point.x) > 0.016) jacket.expandByPoint(point)
-    if (point.z < -0.184 && point.z > -0.465 && point.y > 0.0445) rib.expandByPoint(point)
+it('turns the thumb pad clear of the grip, with just its spindle inside the action', async () => {
+  const { release, body } = await shotgun()
+  expect(release.position.toArray()).toEqual(lever)
+  const { bvh } = tree(body)
+  const pad = release.geometry.clone(), pos = pad.getAttribute('position'), idx = pad.getIndex()!, outside = []
+  for (let i = 0; i < idx.count; i += 3) {
+    const triangle = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]
+    if (triangle.every(n => pos.getY(n) >= 0)) outside.push(...triangle)
   }
-  expect(jacket.getSize(point).x).toBeGreaterThan(0.04)
-  expect(rib.isEmpty()).toBe(false)
-  const hand = rig.arms.left.mesh
-  hand.skeleton.update()
-  // The fingers travel with the slide towards the grip, along +Z. In their
-  // frame of reference each fixed part sweeps its box towards the muzzle.
-  jacket.min.z -= 0.088; rib.min.z -= 0.088
-  let forward = Infinity, gap = Infinity
-  for (let i = 0; i < hand.geometry.getAttribute('position').count; i++) {
-    hand.getVertexPosition(i, point).applyMatrix4(hand.matrixWorld)
-    forward = Math.min(forward, jacket.distanceToPoint(point))
-    gap = Math.min(gap, rib.distanceToPoint(point))
+  pad.setIndex(outside)
+  const handle = tree(new THREE.Mesh(pad)), pose = new THREE.Matrix4()
+  const press = handle.bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(0, 0.02, 0.053), new THREE.Vector3(0, -1, 0)))
+  expect(press?.point.y).toBeCloseTo(0.005, 3)
+  for (let i = 0; i <= 24; i++) {
+    pose.makeRotationY(turn * i / 24).setPosition(release.position)
+    expect(bvh.intersectsGeometry(handle.shape, pose), 'release step ' + i).toBe(false)
   }
-  if (process.env.TELL) console.log('jacket and rib clearance (mm)', forward * 1000, gap * 1000)
-  expect(forward).toBeGreaterThan(0.002)
-  expect(gap).toBeGreaterThan(0.001)
+})
+
+it('opens around the pin without crossing the standing breech and seats both rims flush', async () => {
+  const { barrels, body, shell } = await shotgun()
+  const moving = tree(barrels), fixed = tree(body), round = tree(shell)
+  round.shape.computeBoundingBox()
+  expect(shellZ + round.shape.boundingBox!.max.z).toBeCloseTo(breech, 5)
+  const action = new THREE.Matrix4(), cartridge = new THREE.Matrix4()
+  for (let i = 0; i <= 48; i++) {
+    const fraction = i / 48
+    action.makeRotationX(swing * fraction).setPosition(barrels.position)
+    expect(fixed.bvh.intersectsGeometry(moving.shape, action), 'hinge step ' + i).toBe(false)
+    for (const x of [-half, half]) {
+      // Closed to open with a round already seated, then along the actual
+      // insertion path from just outside the barrels to the rebate.
+      const fit = (travel: number) => cartridge.makeTranslation(x, axis, shellZ + travel - hinge[2])
+      expect(fixed.bvh.intersectsGeometry(round.shape, fit(0).premultiply(action)), 'breech step ' + i).toBe(false)
+      expect(moving.bvh.intersectsGeometry(round.shape, fit(fraction * 0.06)), 'chamber step ' + i).toBe(false)
+    }
+  }
 })

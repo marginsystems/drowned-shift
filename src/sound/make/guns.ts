@@ -29,7 +29,7 @@ export const GUNS: Record<string, Gun> = {
     thump: { from: 178, to: 74, fade: .137, grit: 2.4, drop: .025 },
     steel: [[1420, 1, .042], [2930, .75, .031], [4960, .4, .021]], action: [[.036, 'knock', .76], [.082, 'knock', 1]],
   },
-  // A longer blast with a bright leading edge. Keep the pump audible after it.
+  // A long blast with a bright leading edge. Both barrels stay locked until the reload.
   pump: {
     crack: { ms: 2.45, bite: 2900, fade: .11, push: 4.8 },
     body: { bands: [[105, 1.25], [225, 1.3], [385, .95], [850, .5]], fade: .52, push: 4.2, close: [4800, 185] },
@@ -110,7 +110,7 @@ export function crack(d: Dsp, id: string, i = 0): Wave {
 
 /** Keep the blast in the middle and let the air spread out behind it. The first swell is shared
  *  by both ears so that the low mids survive on a phone. The shorter bursts to either side
- *  break up the tail and fade before the pump moves. */
+ *  break up the tail. */
 function spread(d: Dsp, mono: Wave): [Wave, Wave] {
   const rush = (hz: number, sec: number) => {
     const x = d.band(d.pink(sec), glide(hz, hz * .45, sec * .6), .7)
@@ -185,22 +185,35 @@ export function clack(d: Dsp, size: number, ring: number, bright = 1): Wave {
 /** Something sliding in a steel track. */
 export function slide(d: Dsp, sec: number, from: number, to: number): Wave { const x = d.band(d.white(sec), glide(from, to, sec), 1.1); d.gain(x, t => { const u = t / sec; return (.35 + .65 * Math.sin(Math.PI * u)) * (.7 + .3 * d.r()) }); return d.env(x, sec * .2, sec * 3) }
 
+/** Thumb lever releases. The barrels swing under their own weight on an oiled pin.
+ *  Keep the stop separate so it only sounds if the gun actually reaches full travel. */
+export function hinge(d: Dsp, i: number): Wave {
+  const x = d.buf(.32)
+  lay(d, x, 'pump', 'dry', i, .005, .8, { lead: .005, rest: .038, pitch: .92 })
+  d.add(x, d.peak(clack(d, 1.12, .95)), .85, .004)
+  d.add(x, d.peak(clack(d, 1.45, .45)), .44, d.rand(.018, .026))
+  d.add(x, d.peak(slide(d, .20, 1450, 460)), .27, .035)
+  d.add(x, d.peak(slide(d, .14, 2200, 3600)), .1, .051)
+  return d.seal(x, .0004, .03)
+}
+
 export function action(d: Dsp, id: string, i = 0): Wave {
-  const x = d.buf(id === 'pump' ? .9 : id === 'lever' ? .55 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
-  // Back and home of the real one. The empty case that goes with it is a sound of its own, see cases.ts.
-  if (id === 'pump' && lay(d, x, id, 'back', i, .06, .72, { lead: .06, rest: .09 })) { lay(d, x, id, 'home', i, d.about(.232, .02), 1.05, { lead: .11, rest: .2 }) }
+  const x = d.buf(id === 'lever' ? .55 : .2), put = (w: Wave, level: number, when: number) => d.add(x, w, level, when)
+  if (id === 'pump') {
+    // A single extractor lifts the spent shells together, only on opening.
+    // Where there is a recorded take of it, that is the extractor: the made clack, twang and slide only stand in for it.
+    if (!lay(d, x, id, 'back', i, .006, .86, { lead: .006, rest: .025, weight: .4, pitch: 1.24 })) {
+      put(d.peak(clack(d, .85, .95, 1.18)), .8, .005)
+      put(d.peak(twang(d, 915)), .27, .008)
+      put(d.peak(slide(d, .06, 1500, 4100)), .19, .012)
+    }
+  }
   else if (id === 'lever' && lay(d, x, id, 'back', i, .055, .62, { lead: .055, rest: .1 })) { lay(d, x, id, 'home', i, d.about(.202, .02), 1.05, { lead: .1, rest: .2 }); put(ring(d), .12, .204) }
-  else if (id === 'pump') { put(slide(d, .07, 900, 2300), .5, 0); put(clack(d, 1.5, .9), 1, .06); put(slide(d, .06, 2100, 1000), .5, d.about(.17, .06)); put(clack(d, 1.35, .7, .9), 1.15, d.about(.235, .04)) }
   else if (id === 'lever') { put(clack(d, 1.05, 1.1, 1.1), .8, 0); put(slide(d, .06, 1700, 3400), .35, .02); put(d.modes(.12, [[1510, .5, .1], [2660, .4, .08], [3890, .3, .06]], .03), .5, .085); put(clack(d, 1.2, 1.2), 1.05, d.about(.2, .05)) }
   else for (const [n, [when, kind, level]] of GUNS[id].action.entries()) {
     // The slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it.
     const t = d.about(when, .1), real = kind === 'knock' && lay(d, x, id, n ? 'home' : 'back', i, t, level * .8, { lead: .012, rest: .03, weight: .5 })
     put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), real ? level * .5 : level, t)
-  }
-  if (id === 'pump') {
-    // Follow the travel under the two metal stops with a lower scrape of wood and steel.
-    put(slide(d, .062, 480, 1260), .38, 0)
-    put(slide(d, .105, 1180, 370), .45, .127)
   }
   return d.seal(x, .0004, .02)
 }
@@ -270,8 +283,8 @@ type Stage = 'start' | 'out' | 'in' | 'rack' | 'done'
  */
 function handled(d: Dsp, x: Wave, id: string, stage: Stage, i: number): boolean {
   const put = (part: string, at: number, level: number, lead: number, rest: number) => lay(d, x, id, part, i, at, level, { lead, rest })
-  if (id === 'pump' || id === 'lever') {
-    if (stage === 'out') { if (!put('back', .05, .9, .05, .12)) return false; d.add(x, casing(d, id === 'pump' ? 1.7 : 1.1, .5), .14, .13); return true }
+  if (id === 'lever') {
+    if (stage === 'out') { if (!put('back', .05, .9, .05, .12)) return false; d.add(x, casing(d, 1.1, .5), .14, .13); return true }
     return stage === 'in' && put('shell', .047, 1, .047, .12)
   }
   if (id === 'harpoon') {
@@ -289,15 +302,41 @@ function handled(d: Dsp, x: Wave, id: string, stage: Stage, i: number): boolean 
 }
 /** One sound for each thing the hands do. Guns that are fed shell by shell have their own. */
 export function reload(d: Dsp, id: string, stage: Stage, i = 0): Wave {
-  const s = heavy(id), x = d.buf(id === 'pump' && stage === 'rack' ? .9 : .7), put = (w: Wave, level: number, when = 0) => d.add(x, w, level, when)
-  if (stage !== 'start' && stage !== 'done' && handled(d, x, id, stage, i)) { if (id === 'lmg' && stage !== 'rack') put(rattle(d, .22, 11, 1.1), .16, .08); return d.seal(x, .0006, .03) }
+  const s = heavy(id), x = d.buf(.7), put = (w: Wave, level: number, when = 0) => d.add(x, w, level, when)
   const cloth = () => { const c = d.band(d.pink(.2), glide(700, 1500, .18), .6); return d.env(c, .05, .16) }
+  if (id === 'pump' && stage !== 'done') {
+    if (stage === 'rack') return thrown(d, id, i)
+    if (stage === 'start') put(slide(d, .12, 430, 1110), .6)
+    if (stage === 'out') {
+      // The hand reaches the cartridge pocket after the ejectors have sprung.
+      put(cloth(), .55)
+      put(d.peak(clack(d, 1.12, .45, .7)), .78, .003)
+      put(rattle(d, .07, 2, 1.45), .18, .024)
+      put(d.modes(.11, [[914, .4, .027], [2730, .26, .047]], .031), .19, .039)
+    }
+    if (stage === 'in') {
+      // One rim meeting the lip of its chamber. No second click baked into the take.
+      // Where there is a recorded take of the rim meeting the lip, the made clack and ring only stand in for it.
+      if (!lay(d, x, id, 'shell', i, .009, 1, { lead: .009, rest: .105, pitch: .96 })) {
+        put(d.peak(clack(d, 1.1, .72)), .62, .006)
+        put(d.modes(.14, [[350, .8, .081], [880, .45, .049], [2440, .5, .086], [4600, .25, .06]], .075), .66, .007)
+        put(d.env(d.sine(.13, glide(d.rand(250, 310), 151, .046)), .0008, .089), .58, .007)
+      }
+    }
+    // The loading hand draws away after reaching the pocket and after seating each round.
+    if (stage !== 'start') {
+      put(d.peak(slide(d, .084, 3200, 1300)), .16, .018)
+      put(d.peak(slide(d, .22, 730, 420)), .21, d.rand(.048, .078))
+    }
+    return d.seal(x, .0005, .03)
+  }
+  if (stage !== 'start' && stage !== 'done' && handled(d, x, id, stage, i)) { if (id === 'lmg' && stage !== 'rack') put(rattle(d, .22, 11, 1.1), .16, .08); return d.seal(x, .0006, .03) }
   if (stage === 'start') { put(cloth(), .8); put(rattle(d, .06, 3, s), .22, .04); if (id === 'lmg') put(d.modes(.3, [[340, .5, .2], [905, .5, .18], [1710, .35, .14]], .04), .6, .09) }
   else if (stage === 'done') {
     // Both hands close on it: how low that sounds is how heavy it is, and what rings along is its own steel.
     const hz = GUNS[id].thump.from * 1.5; put(cloth(), .6); put(d.env(d.sine(.1, glide(hz, hz * .6, .05)), .002, .075), .5, d.rand(.02, .045)); put(clack(d, s, .3, GUNS[id].crack.bite / 1700), .32, d.rand(.045, .07)) }
-  else if (id === 'pump' || id === 'lever') {
-    if (stage === 'out') { put(slide(d, .06, 900, 2100), .6); put(clack(d, s, .6), .8, .05); put(casing(d, id === 'pump' ? 1.7 : 1.1, .5), .25, .13) }
+  else if (id === 'lever') {
+    if (stage === 'out') { put(slide(d, .06, 900, 2100), .6); put(clack(d, s, .6), .8, .05); put(casing(d, 1.1, .5), .25, .13) }
     if (stage === 'in') { put(slide(d, .05, 1200, 2600), .55); put(clack(d, s * .9, .35, .9), .8, .045); put(d.env(d.sine(.07, 300), .001, .045), .5, .045); put(clack(d, s * .6, .25, 1.2), .35, .085) }
     if (stage === 'rack') put(action(d, id, i), 1)
   } else if (id === 'harpoon') {
@@ -342,7 +381,12 @@ export function spin(d: Dsp): Wave {
 /** Thrown shut with one hand: everything it weighs comes home at once, harder than the other hand would do it. */
 export function thrown(d: Dsp, id: string, i = 0): Wave {
   const x = d.buf(.6), s = id === 'pump' ? 1.4 : id === 'flare' ? 1.45 : 1.15, real = lay(d, x, id, 'home', i, .004, 1, { lead: .004, rest: .3, weight: 1.6 }); d.add(x, d.peak(clack(d, s, id === 'lever' ? 1.2 : .8, id === 'lever' ? 1.08 : .92)), real ? .25 : 1); d.add(x, d.env(d.sine(.12, glide(id === 'lever' ? 210 : 165, 82, .04)), .0008, .07), .8); d.add(x, d.peak(clack(d, s * .8, .4, 1.15)), real ? .1 : .3, d.rand(.014, .03))
-  if (id === 'lever') d.add(x, d.peak(d.modes(.3, [[1510, .5, .2], [2660, .4, .15], [3890, .3, .1]], .03)), .5, .002); else if (id === 'pump') d.add(x, rattle(d, .09, 4, 1.3), .26, .04); else d.add(x, d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .4, .002)
+  if (id === 'lever') d.add(x, d.peak(d.modes(.3, [[1510, .5, .2], [2660, .4, .15], [3890, .3, .1]], .03)), .5, .002)
+  else if (id === 'pump') {
+    // The breech lands flush, then the spring-loaded locking bolt drives home.
+    d.add(x, d.peak(knock(d, [[354, 1, .13], [739, .84, .094], [1810, .64, .072]])), .79, .004)
+    d.add(x, d.peak(clack(d, 1.04, 1.2)), .64, .022)
+  } else d.add(x, d.modes(.18, [[640, .6, .12], [1320, .4, .1]], .03), .4, .002)
   const air = d.band(d.pink(.12), glide(1500, 500, .12), .8); d.gain(air, swell([0, .6], [.02, 1], [.12, 0])); d.add(x, d.peak(air), .1, .02); return d.seal(x, .0004, .05)
 }
 /** The gun in hand changes: canvas, a strap, the weight arriving. */

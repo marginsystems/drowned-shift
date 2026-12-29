@@ -244,7 +244,7 @@ it('a row of kills knocks, has an end unless the player is down, and a tide that
 it('one hears a magazine run out', () => {
   wake(); run(1); const seen: [string, number, number][] = [], play = desk.mixer!.play.bind(desk.mixer!); desk.mixer!.play = (name, at, more = 0, rate = 1, ...a) => { seen.push([name, more, rate]); return play(name, at, more, rate, ...a) }
   // The desk leans every shot by dice of its own, 1.2 dB to the crack for each dB off the body. That is taken out again here, so that what is left is the magazine alone.
-  for (const [id, full] of [['sidearm', 9], ['pump', 6], ['carbine', 15], ['lever', 7], ['harpoon', 1], ['flare', 1], ['smg', 34]] as const) {
+  for (const [id, full] of [['sidearm', 9], ['pump', 2], ['carbine', 15], ['lever', 7], ['harpoon', 1], ['flare', 1], ['smg', 34]] as const) {
     const slot = { id, mag: full as number, reserve: 0, level: 0 }; ctx.weapons.slots = [slot]; ctx.weapons.active = 0; ctx.weapons.stats = { [id]: { rpm: 300, mag: full } } as unknown as Ctx['weapons']['stats']; const of = (layer: string, left: number) => level[layer]![left] ?? NaN, level: Record<string, number[]> = { thump: [], body: [], action: [] }, pitch: number[] = []; let locks = 0, actions = 0
     for (let turn = 0; turn < 60; turn++) for (slot.mag = full - 1; slot.mag >= 0; slot.mag--) {
       seen.length = 0; ctx.bus.emit('weapon:fire', { weapon: id, origin: v(), dir: v(0, 0, -1), muzzle: v() }); const lean = seen.find(([n]) => n === `crack.${id}`)![1] / 1.2; for (const [n, more, rate] of seen) for (const k in level) if (n === `${k}.${id}`) { level[k][slot.mag] = (level[k][slot.mag] ?? 0) + (k === 'body' ? more + lean : more) / 60; if (k === 'body') pitch[slot.mag] = rate }

@@ -17,7 +17,7 @@ interface Heard { name: string; at: Place | null; s: Strip | null; t: number }
 let floor: string | null, ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
 beforeEach(() => {
   heard = []; floor = 'concrete'; card = new Card(); const window = { id: 'w', zone: 'a', outside: v(0, 0, -9), inside: v(0, 0, -7), position: v(0, 0, -8) }
-  ctx = { now: 0, bus: createBus(), camera: new THREE.PerspectiveCamera(), settings: { volume: 1, music: .6, muted: false }, random: () => { throw new Error('sound drew from the simulation') }, world: { start: { zone: 'a' }, windows: [window], zones: [], zoneAt: () => 'a', ray: (o: THREE.Vector3) => floor && { point: v(o.x, 0, o.z), normal: v(0, 1, 0), distance: 1, surface: floor } }, player: { position: v(), look: (o: THREE.Vector3) => o.set(0, 0, -1), health: 100, maxHealth: 100, alive: true }, weapons: { stats: { pump: { rpm: 60 }, smg: { rpm: 850 } }, slots: [{ id: 'pump' }, { id: 'smg' }], active: 0 }, zombies: { list: [] }, rules: { left: 5, boards: new Map() }, fx: { timeScale: 1, shot: null } } as unknown as Ctx
+  ctx = { now: 0, bus: createBus(), camera: new THREE.PerspectiveCamera(), settings: { volume: 1, music: .6, muted: false }, random: () => { throw new Error('sound drew from the simulation') }, world: { start: { zone: 'a' }, windows: [window], zones: [], zoneAt: () => 'a', ray: (o: THREE.Vector3) => floor && { point: v(o.x, 0, o.z), normal: v(0, 1, 0), distance: 1, surface: floor } }, player: { position: v(), look: (o: THREE.Vector3) => o.set(0, 0, -1), health: 100, maxHealth: 100, alive: true }, weapons: { stats: { pump: { rpm: 160, mag: 2 }, smg: { rpm: 850 } }, slots: [{ id: 'pump' }, { id: 'smg' }], active: 0 }, zombies: { list: [] }, rules: { left: 5, boards: new Map() }, fx: { timeScale: 1, shot: null } } as unknown as Ctx
   desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank }); void desk.init(); desk.wake(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   const m = desk.mixer!, play = m.play.bind(m); m.play = (name, at = null, more = 0, rate = 1, delay = 0, cut) => { const s = play(name, at, more, rate, delay, cut); heard.push({ name, at: at && { x: at.x, y: at.y, z: at.z }, s, t: delay }); return s }; heard = []
 })
@@ -43,12 +43,39 @@ describe('a magazine', () => {
     const rings = (n: string) => { let sum = 0; for (let i = 0; i < CUES[n].n; i++) { const { channels: [x], rate } = bake(n, i); let first = 0, after = 0; for (let k = 0; k < .075 * rate; k++) if (k < .02 * rate) first += x[k] * x[k]; else if (k > .045 * rate) after += x[k] * x[k]; sum += after / first } return sum / CUES[n].n }; expect(rings('magazine.grate')).toBeGreaterThan(rings('magazine.stone') * 3)
   })
 })
+describe('the double barrel', () => {
+  it('keeps the action shut through both shots and only extracts on opening', () => {
+    for (let i = 0; i < 2; i++) {
+      ctx.bus.emit('weapon:fire', { weapon: 'pump', origin: v(), dir: v(0, 0, -1), muzzle: v() })
+      run(.38)
+    }
+    expect(names().filter(n => n === 'crack.pump')).toHaveLength(2)
+    expect(names().filter(n => n === 'action.pump' || n.startsWith('hull.'))).toEqual([])
+    heard = []
+    stage('pump', 'start'); handle('pump', 'knock'); handle('pump', 'drop'); stage('pump', 'out')
+    expect(names()).toEqual(['start.pump', 'knock.pump', 'action.pump', 'hull.stone', 'out.pump'])
+    expect(heard[3].t).toBeCloseTo(.5)
+    heard = []
+    stage('pump', 'in'); run(.72); stage('pump', 'in'); handle('pump', 'throw')
+    stage('pump', 'rack'); stage('pump', 'done')
+    expect(names().filter(n => n.endsWith('.pump'))).toEqual(['in.pump', 'in.pump', 'throw.pump', 'done.pump'])
+  })
+  it('seats only the shells that made it in, even after a swap and a fresh opening', () => {
+    stage('pump', 'start'); handle('pump', 'knock'); handle('pump', 'drop'); stage('pump', 'out'); stage('pump', 'in')
+    ctx.bus.emit('weapon:swap', { from: 'pump', to: 'smg' }); run(2)
+    expect(names().filter(n => n === 'in.pump' || n === 'throw.pump')).toEqual(['in.pump'])
+    ctx.bus.emit('weapon:swap', { from: 'smg', to: 'pump' }); heard = []
+    stage('pump', 'start'); handle('pump', 'knock'); stage('pump', 'out'); stage('pump', 'in')
+    handle('pump', 'throw'); stage('pump', 'rack'); stage('pump', 'done')
+    expect(names()).toEqual(['start.pump', 'knock.pump', 'out.pump', 'in.pump', 'throw.pump', 'done.pump'])
+  })
+})
 describe('an overhauled gun', () => {
   it('gets its second knock, each gun its own', () => { const guns = ['carbine', 'smg', 'lmg', 'harpoon']; for (const id of guns) { heard = []; handle(id, 'knock'); expect(names()).toEqual([`knock.${id}`]) }
     // Not only by name: laid over each other, no two of them are the same.
     const like = (a: string, b: string) => { const x = bake(`knock.${a}`, 0).channels[0], y = bake(`knock.${b}`, 0).channels[0]; let s = 0, p = 0, q = 0; for (let i = 0; i < Math.min(x.length, y.length); i++) { s += x[i] * y[i]; p += x[i] * x[i]; q += y[i] * y[i] } return Math.abs(s) / Math.sqrt(p * q) }; for (const a of guns) for (const b of guns) if (a < b) expect(like(a, b), `${a} and ${b}`).toBeLessThan(.75)
   })
-  it('that is thrown shut is heard then, and the pump or the lever not once more after it', () => { for (const id of ['pump', 'lever']) { stage(id, 'start'); stage(id, 'in'); heard = []; handle(id, 'throw'); stage(id, 'rack'); stage(id, 'done'); expect(names()).toEqual([`throw.${id}`, `done.${id}`]); heard = []; stage(id, 'start'); stage(id, 'rack'); expect(names()).toEqual([`start.${id}`, `rack.${id}`]) } })
+  it('that is thrown shut is heard then, and the double or the lever not once more after it', () => { for (const id of ['pump', 'lever']) { stage(id, 'start'); stage(id, 'in'); heard = []; handle(id, 'throw'); stage(id, 'rack'); stage(id, 'done'); expect(names()).toEqual([`throw.${id}`, `done.${id}`]); heard = []; stage(id, 'start'); stage(id, 'rack'); expect(names()).toEqual([`start.${id}`, `rack.${id}`]) } })
   it('the flare gun shuts by hand until it is overhauled, and then with the throw that comes after', () => {
     slot('flare'); stage('flare', 'start'); stage('flare', 'rack'); expect(names()).toContain('rack.flare'); heard = []; slot('flare', 1); stage('flare', 'start'); stage('flare', 'rack'); expect(names()).toEqual(['start.flare']); handle('flare', 'throw'); expect(names().at(-1)).toBe('throw.flare')
   })

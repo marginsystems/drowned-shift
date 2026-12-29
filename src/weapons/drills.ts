@@ -2,7 +2,8 @@
 //
 // One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes.
 // The stages of action.ts drive the clock, so the picture can never say anything else than the numbers do.
-import { CUES, FLUNG, ROLL, SAME, SECOND, SHORT, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, SNAPS, spent, stroke, thrown, type Cue, type Frame, type Now, type Own } from './moves.ts'
+export { GULL } from './twinload.ts'
+import { MOVES, CUES, FLUNG, ROLL, SAME, SECOND, SHUT, TIP, TWIRL, beside, caught, fling, glance, key, low, proud, racks, slam, SNAPS, spent, stroke, type Cue, type Frame, type Now, type Own } from './moves.ts'
 import { through, type Key, type Mark, type P } from './reach.ts'
 
 /** One clock through a reload, one for each stage: out 0 to 1, in 1 to 2, rack 2 to 3 (only of an empty gun), end 3 to 4 (else 2 to 3). Rounds one by one: open 0 to 1, each 1 to 2 for every one of them, close 2 to 3. None: -1. */
@@ -34,15 +35,6 @@ export const TALLY = {
   away: [{ t: 0, take: 'gun' }, { t: 0.117, take: 'gun', off: [-0.091, 0.045, 0.008], open: 0.65, bow: [-0.01, -0.018, -0.018] }, { t: 0.43, take: 'gun', off: [-0.076, 0.03, -0.071], open: 1 }, { t: 0.896, take: 'mag', off: [-0.058, -0.119, -0.011], open: 0.76, bow: [-0.062, 0.104, 0.011] }, { t: 1.081, take: 'mag', bow: [-0.016, 0, 0.01] }, { t: 1.62, take: 'mag' }, { t: 1.67, take: 'mag', off: [-0.007, 0.006, 0], open: 0.51 }, { t: 1.869, take: 'foot', bow: [-0.038, -0.084, 0.046] }, { t: 2, take: 'foot' }, { t: 2.087, take: 'foot', off: [-0.025, -0.052, 0.045], open: 0.44 }, { t: 2.3, take: 'gun', off: [-0.13, -0.12, 0.06], open: 0.6 }, { t: 2.7, take: 'gun', off: [-0.13, -0.12, 0.06], open: 0.6 }, { t: 2.863, take: 'gun', off: [-0.061, -0.031, 0.022], open: 0.79 }, { t: 3, take: 'gun' }] as Key[],
   leftBare: [{ t: 0, take: 'gun' }, { t: 0.133, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 }, { t: 0.361, take: 'gun', off: [-0.095, 0.013, 0.005], open: 1 }, { t: LET_GO + 0.03, take: 'gun', off: [-0.14, -0.26, 0.1], open: 0.5, bow: [-0.023, 0.033, 0.002] }, { t: 1.12, take: 'mag' }, { t: 1.58, take: 'mag' }, { t: 1.692, take: 'mag', off: [-0.018, -0.028, 0.012], open: 0.53 }, { t: 1.82, take: 'foot', bow: [-0.027, -0.066, 0.062] }, { t: 2.019, take: 'foot' }, { t: 2.05, take: 'foot', off: [-0.015, -0.019, -0.072], open: 0.57 }, { t: 2.38, take: 'slide', off: [-0.132, -0.012, -0.108], open: 0.62, bow: [-0.087, -0.101, -0.002] }, { t: 2.603, take: 'slide', off: [0.012, 0.074, 0.036], open: 0.83 }, { t: 2.7, take: 'slide' }, { t: 2.93, take: 'slide' }, { t: 3, take: 'slide', off: [-0.026, 0.065, 0.024], open: 0.76 }, { t: 3.094, take: 'slide', off: [-0.108, 0.061, -0.018], open: 0.38, way: 'off' }, { t: 3.3, take: 'gun', off: [-0.121, -0.084, -0.025], open: 0.98 }, { t: 3.66, take: 'gun' }] as Key[],
   awayBare: [{ t: 0, take: 'gun' }, { t: 0.133, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 }, { t: 0.361, take: 'gun', off: [-0.095, 0.013, 0.005], open: 1 }, { t: LET_GO + 0.03, take: 'gun', off: [-0.14, -0.26, 0.1], open: 0.5, bow: [-0.023, 0.033, 0.002] }, { t: 1.12, take: 'mag' }, { t: 1.58, take: 'mag' }, { t: 1.692, take: 'mag', off: [-0.018, -0.028, 0.012], open: 0.53 }, { t: 1.82, take: 'foot', bow: [-0.027, -0.066, 0.062] }, { t: 2.019, take: 'foot' }, { t: 2.05, take: 'foot', off: [-0.015, -0.019, -0.072], open: 0.57 }, { t: 2.38, take: 'slide', off: [-0.132, -0.012, -0.108], open: 0.62, bow: [-0.087, -0.101, -0.002] }, { t: 2.603, take: 'slide', off: [0.012, 0.074, 0.036], open: 0.83 }, { t: 2.7, take: 'slide' }, { t: 2.93, take: 'slide' }, { t: 3, take: 'slide', off: [-0.026, 0.065, 0.024], open: 0.76 }, { t: 3.094, take: 'slide', off: [-0.108, 0.061, -0.018], open: 0.38, way: 'off' }, { t: 3.3, take: 'gun', off: [-0.12, -0.06, 0.06], open: 0.6 }, { t: 3.7, take: 'gun', off: [-0.1, -0.12, 0.06], open: 0.6 }, { t: 4, take: 'gun' }] as Key[],
-}
-export const GULL = {
-  gun: [[0], [0.95, 0.08, 0.02, -0.24, 0.435, 0.495, -0.98], [2, 0.08, 0.02, -0.24, 0.435, 0.495, -0.98], [2.25, 0.08, 0.002, -0.235, 0.375, 0.425, -0.84], [3]] as Mark[],
-  /** One shell: up from the pocket, nose first to the gate, forward into the tube. */
-  shell: [[0, -0.09, -0.11, 0.11, 0.5, -0.1, 0], [0.34, 0.026, 0.066, 0.008, 0.3, 0, 0], [0.43, 0.03, 0.084, -0.012, 0.2, 0, 0], [0.6, 0.03, 0.118, -0.07], [0.7, 0.03, 0.118, -0.07], [1, -0.09, -0.11, 0.11, 0.5, -0.1, 0]] as Mark[],
-  go: [{ t: 0.02, take: 'gun' }, { t: 0.18, take: 'gun', open: 0.85 }, { t: 0.52, take: 'gun', off: [-0.05, -0.08, 0.05], open: 0.85 }, { t: 1, take: 'shell' }] as Key[],
-  // Pinch the shell until its nose reaches the gate. Then the fingers roll down and the thumb finishes the stroke.
-  feed: [{ t: 0, take: 'shell' }, { t: 0.42, take: 'shell' }, { t: 0.58, take: 'shell', off: [0.004, -0.013, 0.002], open: 0.07 }, { t: 0.658, take: 'shell', off: [0.036, -0.06, 0.053], open: 0.6 }, { t: 1, take: 'shell' }] as Key[],
-  back: [{ t: 0, take: 'shell' }, { t: 0.27, take: 'gun', off: [-0.03, -0.045, 0.02], open: 0.85 }, { t: 0.345, take: 'gun', open: 0.85 }, { t: 0.42, take: 'gun' }] as Key[],
 }
 
 export const NET = {
@@ -172,17 +164,7 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
     }
     spent(n, f); f.part('bolt', 0, 0, Math.min(open, 1.1) * 0.034)
   },
-  pump(n, f) {
-    const t = clock(n), solo = n.stage === 'close' && proud(n) && !n.calm, { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.36, 0.36), far = 0.088 * open * (1 - (1 - SHORT) * beside(n)), k = rock * (1 - beside(n)); if (solo) fling(n, f, 0.55)
-    f.hide('shell', true)
-    if (t >= 0) {
-      if (n.calm) low(n, f); else lay(f, GULL.gun, n.stage === 'each' ? 1 : t, n.own)
-      if (n.stage === 'each') { f.hide('shell', n.part > 0.6); part(f, 'shell', GULL.shell, n.part); touch(f, n.part, 0.36, 0.46, [0, 0.004, -0.002, 0.015, 0, 0.03]); touch(f, n.part, 0.56, 0.46, [0, 0.009, -0.008, 0.035, 0.01, 0.05]); f.arms?.hand('left', GULL.feed, n.part) }
-      else { part(f, 'shell', GULL.shell, 0); f.arms?.hand('left', n.stage === 'open' ? GULL.go : GULL.back, n.part) }
-    }
-    f.part('pump', 0, 0, far)
-    f.gun.rx += k * 0.035; f.gun.rz += k * -0.03; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
-  },
+  pump: MOVES.pump!,
   smg(n, f) {
     const t = clock(n), bare = n.empty, more = proud(n); let pull = caught(n)
     if (racks(n)) {
@@ -266,4 +248,4 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
   },
 }
 /** Like CUES in moves.ts. The Tallyman's wrist roll keeps the grip and makes no spin sound. */
-export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }], pump: FLUNG, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }
+export const DRILLED: Record<string, readonly Cue[]> = { sidearm: [{ stage: 'out', at: LET_GO, what: 'drop', bare: true }], pump: CUES.pump!, smg: [{ stage: 'out', at: 0.66, what: 'drop', bare: true }, { stage: 'end', at: SECOND.smg, what: 'knock', own: true }], lever: FLUNG, harpoon: CUES.harpoon!, flare: CUES.flare!, carbine: [{ stage: 'out', at: FREED, what: 'drop', bare: true }, { stage: 'end', at: SECOND.carbine, what: 'knock', own: true }], lmg: CUES.lmg! }

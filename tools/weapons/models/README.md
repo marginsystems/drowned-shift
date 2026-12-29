@@ -5,12 +5,12 @@ From a downloaded model to `public/weapons/<gun>.glb`. Run `gullscare.py` from t
 A model that is too coarse for a gun this close to the eye is built anew: `metal.py` has solids with real, rounded edges, turned parts, screws and springs, cut and joined in Blender's kernel (`pip install bpy`, no window). `foghorn.py` is the pattern. Only the proportions, and a piece here and there, come from the model then, and its row in ASSETS.md says so.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli bpy
+python3.11 -m venv .venv && .venv/bin/pip install 'numpy<2' scipy pillow brotli bpy==4.3.0
 .venv/bin/python -B tools/weapons/models/gullscare.py <folder with the raw models> /tmp/pump.glb
 node tools/weapons/models/look.mjs /tmp/pump.glb /tmp/shots
 ```
 
-The Gullscare keeps the original texture layout. Its rib, ventilated jacket and muzzle ferrule are made in `yard.py` with Blender's geometry kernel. They use unlettered strips of the barrel's blued steel and the shell's brass. Rebuild `public/weapons/boards.glb` with `node tools/weapons/boards.mjs` after replacing the full model.
+The Gullscare reads the numeric fields of [`TWIN`](../../../src/weapons/gullscare.ts) directly in `yard.py`. Keep them as literals. Blender mills and bevels the hinged carrier, standing breech, top lever and centred sight rib. The hollow barrels use the original blued steel atlas. `gullscare.py` gives the shell head its own flat UV island so the stamped letters survive a close view down the open action. The source folder below the raw model root is `weapons/pump-gullscare` and contains `scene.gltf`, its binary and `textures/`. After updating `public/weapons/pump.glb`, run `node tools/weapons/boards.mjs` and `npm test -- test/weapons/gullscare.test.ts test/weapons/boards.test.ts`.
 
 What the file must be in the end is in [docs/GUNS.md](../../../docs/GUNS.md).
 

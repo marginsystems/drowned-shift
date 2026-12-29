@@ -40,7 +40,7 @@ export interface Feel {
   bite: { punch: number; hold: number; kill: number }
   /** How much one shot heats the barrel, 0..1. That is what smokes afterwards. */
   heat: number
-  /** The pump or lever is worked this long after a shot. */
+  /** The lever is worked this long after a shot. */
   cycle?: number
   flight?: Flight
   /** Of a gun that feeds itself: one shot in `odds` leaves its bolt caught half open. `clear`: seconds of the rack until the bolt has run home, `back`: until the
@@ -65,17 +65,17 @@ export const GUNS: Record<string, Gun> = {
       push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16, jam: { odds: 200, clear: 0.36, back: 0.18 },
     },
   },
-  // Meant for the gulls on the drying racks. One wide slap, then the pump.
+  // Meant for the gulls on the drying racks. The old rack key stays the same. Left barrel, then right.
   pump: {
     stats: {
-      id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 20, head: 1.6, pellets: 10, rpm: 72, auto: false,
-      mag: 6, reserve: 42, reload: 3.48, range: 7, pierce: 2, spread: 0.085, aimSpread: 0.055,
+      id: 'pump', name: 'Gullscare', kind: 'shotgun', damage: 20, head: 1.6, pellets: 10, rpm: 180, auto: false,
+      mag: 2, reserve: 42, reload: 2.5, range: 7, pierce: 2, spread: 0.085, aimSpread: 0.055,
       recoil: { pitch: 0.118, yaw: 0.022 }, cost: 700, ammoCost: 350, crateOdds: 2,
     },
     feel: {
-      reload: { kind: 'single', open: 0.34, each: 0.46, close: 0.38 }, aim: 0.2, wake: 0.08, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
-      pattern: [[1, -0.5], [1, -0.35], [1, -0.7], [1, -0.6]], loop: 0, settle: { hold: 0.13, rate: 4.4 }, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
-      push: 8.5, far: 0.16, through: 0.45, shake: 0.026, punch: 0.05, tilt: 0.03, bite: { punch: 0.012, hold: 0.026, kill: 0.075 }, heat: 0.85, cycle: 0.33,
+      reload: { kind: 'single', open: 0.58, each: 0.72, close: 0.48 }, aim: 0.2, wake: 0.08, raise: 0.38, lower: 0.18, zoom: 1.15, weight: 0.96,
+      pattern: [[1, -0.5], [1, 0.5]], loop: 0, settle: { hold: 0.13, rate: 4.4 }, calm: 1.4, bloom: 0, bloomMax: 0, bloomBack: 0.2,
+      push: 8.5, far: 0.16, through: 0.45, shake: 0.026, punch: 0.05, tilt: 0.03, bite: { punch: 0.012, hold: 0.026, kill: 0.075 }, heat: 0.85,
     },
   },
   // Straight and calm. Rewards a finger that keeps time.

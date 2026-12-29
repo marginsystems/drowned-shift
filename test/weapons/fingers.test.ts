@@ -97,7 +97,7 @@ async function play(gun: WeaponId, mag: number, gltf = every) {
   let stage = 'none', fired = 0; ctx.bus.on('weapon:fire', () => { fired++ }); ctx.bus.on('weapon:reload', e => { stage = e.stage })
   const step = () => { ctx.now += STEP; me.step(STEP); w.step(STEP); me.frame(STEP, 1); w.frame(STEP, 1); for (const k of ['reload', 'swap', 'melee', 'fire', 'aim'] as const) keys.input.pressed(k) }
   if (gun !== 'sidearm') w.give(gun); for (let i = 0; i < 120; i++) step()
-  const slot = w.slots.find(x => x?.id === gun)!, root = ctx.scene.getObjectByName('gun in hand')!.getObjectByName(gun)!; slot.mag = mag
+  const slot = w.slots.find(x => x?.id === gun)!, root = ctx.scene.getObjectByName('gun in hand')!.children[0]!.children.find(c => c.name === gun)!; slot.mag = mag
   return { ...s, w, step, slot, root, get stage() { return stage }, get fired() { return fired } }
 }
 /** Where the hand is in the space of a part of the gun. */

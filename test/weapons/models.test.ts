@@ -30,7 +30,7 @@ function read(id: string, from = path(id)) {
   })
   return { json, sizes, names: json.nodes.map(n => n.name), faces: json.nodes.reduce((n, o) => n + (o.mesh === undefined ? 0 : faces(o.mesh)), 0), of: (name: string) => { const n = json.nodes.find(o => o.name === name)!; return n.mesh === undefined ? (n.children ?? []).reduce((s, c) => s + faces(json.nodes[c].mesh!), 0) : faces(n.mesh) } }
 }
-const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
+const MOVING: Record<string, string[]> = { sidearm: ['bolt', 'mag'], pump: ['pump', 'lever', 'shell'], carbine: ['bolt', 'mag'], smg: ['bolt', 'mag'], lever: ['lever', 'hammer', 'shell'], lmg: ['bolt', 'mag', 'cover'], harpoon: ['round', 'bolt'], flare: ['barrel', 'shell', 'hammer'] }
 /** These come from the workshop: maps of 2048 and a budget of their own. */
 const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg']
 

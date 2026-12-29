@@ -41,8 +41,66 @@ describe('every weapon', () => {
     if (gun.feel.cycle) expect(gun.feel.cycle).toBeLessThan(each)
     expect(gun.feel.pattern[gun.feel.loop]).toBeDefined(); expect(gun.stats.reload).toBeCloseTo(reloadTime(gun, false, gun.stats.mag), 6)
   })
-  it('the pump is worked once after each shot, and a reload waits for it', () => {
-    const g = hold(GUNS.pump, 6, 10); g.step(STEP, true, true); g.action.start(); expect(g.action.busy).toBe(false); g.step(0.4); expect(g.log).toEqual(['shot', 'cycle', 'start']); expect(g.action.busy).toBe(true)
+  it('the lever is worked once after each shot, and a reload waits for it', () => {
+    const g = hold(GUNS.lever, 7, 10); g.step(STEP, true, true); g.action.start(); expect(g.action.busy).toBe(false); g.step(0.4); expect(g.log).toEqual(['shot', 'cycle', 'start']); expect(g.action.busy).toBe(true)
+  })
+})
+
+describe('Gullscare chambers', () => {
+  it('fires left then right, leaves both cases in the breech and loads right first', () => {
+    const g = hold(GUNS.pump)
+    g.step(0.35, true, true); expect(g.slot.spent).toBe(1)
+    g.step(0.1, true, true); expect(g.slot.spent).toBe(3)
+    expect(g.log).toEqual(['shot', 'shot'])
+    g.action.start(); expect(g.action.spent).toBe(3); g.step(0.6)
+    expect([g.action.stage, g.slot.spent, g.slot.mag]).toEqual(['each', 0, 0])
+    g.step(0.75); expect([g.slot.mag, g.slot.reserve, g.action.loadingMag]).toEqual([1, 41, 1])
+    g.action.cancel(); g.step(STEP, true, true)
+    expect([g.slot.spent, g.slot.mag]).toEqual([2, 0])
+  })
+  it('commits at rim contact and holds that bore until the hand leaves', () => {
+    const g = hold(GUNS.pump, 0)
+    g.action.start()
+    g.action.step(1.09, false, false, true)
+    expect([g.slot.mag, g.action.loadingMag]).toEqual([0, 0])
+    const before = g.action.done
+    g.action.step(0.005, false, false, true)
+    expect([g.slot.mag, g.action.loadingMag, g.slot.reserve]).toEqual([1, 0, 41])
+    expect(g.action.done - before).toBeCloseTo(0.005 / 2.5, 6)
+    g.action.cancel()
+    expect([g.slot.mag, g.action.loadingMag]).toEqual([1, 1])
+  })
+  it('retains the live shell on a top-up and never invents a left shell with one in reserve', () => {
+    for (const left of [0, 1]) {
+      const g = hold(GUNS.pump, left, 1)
+      g.action.start(); g.step(1.85)
+      expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'done'])
+      expect(g.slot.mag).toBe(left + 1); expect(g.slot.reserve).toBe(0)
+      g.step(STEP, true, true); expect(g.slot.spent).toBe(left ? 1 : 2)
+    }
+  })
+  it('finishes the shell in hand and locks before a buffered shot, unless interrupted', () => {
+    for (const cancel of [false, true]) {
+      const g = hold(GUNS.pump, 0)
+      g.action.start(); g.step(0.98); g.step(0.4, false, true)
+      expect(g.action.stage).toBe('close')
+      expect(g.log).toEqual(['start', 'out', 'in'])
+      if (cancel) g.action.cancel()
+      g.step(0.45)
+      expect(g.log.slice(3)).toEqual(cancel ? [] : ['rack', 'done', 'shot'])
+      expect([g.slot.mag, g.slot.reserve]).toEqual([cancel ? 1 : 0, 41])
+    }
+  })
+  it('cancels at every tick of normal and Quick Hands reloads without losing or duplicating shells', () => {
+    for (const rate of [1, 1.45]) for (const left of [0, 1]) for (let i = 0; i < 155; i++) {
+      const g = hold(GUNS.pump, left)
+      g.action.start(); g.step(i * STEP, false, false, STEP, rate)
+      g.action.take(GUNS.sidearm, null); g.action.take(GUNS.pump, g.slot)
+      expect(g.slot.mag).toBe(g.log.filter(s => s === 'in').length + left)
+      expect(g.slot.mag + g.slot.reserve).toBe(42 + left)
+      g.action.start(); g.step(3)
+      expect([g.slot.mag, g.slot.reserve, g.shots.length]).toEqual([2, 40 + left, 0])
+    }
   })
 })
 

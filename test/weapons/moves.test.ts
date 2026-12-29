@@ -1,6 +1,8 @@
 // The hands and what they move: nothing on a gun may move by itself while a hand is meant to do it.
 import { describe, expect, it } from 'vitest'
 import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
+import { TWIN, SEAT } from '../../src/weapons/gullscare.ts'
+import { EJECT, LOCK, UNLOCK } from '../../src/weapons/twinload.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
 function at(id: string, now: Partial<Now>) {
@@ -21,24 +23,53 @@ function at(id: string, now: Partial<Now>) {
 const through = (f: (part: number) => void) => { for (let i = 0; i <= 100; i++) f(i / 100) }
 
 describe('moves', () => {
-  it('the pump waits for the hand after a reload, and goes all the way', () => {
-    let far = 0
-    // Shut, it is pulled once. Left open by the last round, it stands still until the hand is there to shut it.
-    for (const empty of [false, true]) through(part => { const m = at('pump', { stage: 'close', part, mag: 6, empty }), z = m.p('pump')[2]; far = Math.max(far, z); if (empty ? z < 0.087 && z > 0.001 : z > 0.001) { const [x, y, hand] = m.p('left'); expect(Math.hypot(x, y, hand - z), `at ${part}`).toBeLessThan(0.02) } })
-    expect(far).toBeCloseTo(0.088, 3)
+  it('opens the two bores together, lifts only fired cases and locks before the next shot', () => {
+    const { swing, half, axis, shellZ, hinge } = TWIN
+    const chamber = (m: ReturnType<typeof at>, part: string, side: number) => {
+      const [x, y, z, angle] = m.p(part), a = m.p('pump')[3]
+      expect(angle).toBeCloseTo(a, 7)
+      expect(x - 0.03).toBeCloseTo(side * half, 7)
+      expect(y - 0.12).toBeCloseTo(axis * Math.cos(a) - (shellZ - hinge[2]) * Math.sin(a), 7)
+      expect(z - 0.08).toBeCloseTo(hinge[2] + axis * Math.sin(a) + (shellZ - hinge[2]) * Math.cos(a), 7)
+    }
+    for (const level of [0, 1, 2]) through(part => {
+      const idle = at('pump', { level, since: part, mag: 1, spent: 1 })
+      expect(idle.p('pump').slice(0, 4).every(v => v === 0)).toBe(true)
+      const m = at('pump', { stage: 'open', part, level, mag: 1, spent: 1 })
+      chamber(m, 'starboard', 1)
+      if (part < 0.58) chamber(m, 'port', -1)
+      if (part < UNLOCK) expect(m.p('lever')[4]).toBe(0)
+      if (part >= EJECT) expect(m.p('pump')[3]).toBeCloseTo(swing, 7)
+      const shut = at('pump', { stage: 'close', part, level, mag: 2 })
+      chamber(shut, 'port', -1); chamber(shut, 'starboard', 1)
+      if (part >= LOCK) expect(shut.p('pump')[3]).toBeCloseTo(0, 7)
+    })
   })
-  it('works the pump less far where a wall holds the gun back, in the same time and still to be seen, and rocks the gun with neither pump nor lever there', () => {
-    for (const id of ['pump', 'lever']) {
-      const stroke = (tuck: number | undefined, stage = 'none') => { const by: number[] = [], rock: number[] = []; for (let i = 0; i <= 160; i++) { const m = at(id, { stage, part: stage === 'none' ? 0 : i / 160, since: i / 120, mag: 3, tuck }); by.push(id === 'pump' ? m.p('pump')[2]! : m.p('lever')[3]!); if (id === 'pump' && stage === 'none') expect(m.p('left')[2]).toBe(by[i]); rock.push(Math.abs(m.gun.rx) + Math.abs(m.gun.rz)) } return { by, most: Math.max(...by), when: by.indexOf(Math.max(...by)), moves: by.filter(v => v > 1e-6).length, rock: Math.max(...rock) } }
+  it('inserts the right round first, keeping it seated all the way through the left stroke', () => {
+    for (const mag of [0, 1]) through(part => {
+      const m = at('pump', { stage: 'each', part, mag }), left = mag === 1
+      expect(m.hidden.has('shell')).toBe(part >= SEAT)
+      expect(m.hidden.has('starboard')).toBe(!left && part < SEAT)
+      expect(m.hidden.has('port')).toBe(!left || part < SEAT)
+      if (part < 0.4 || part >= SEAT) return
+      const [x, y, z, angle] = m.p('shell')
+      expect(angle).toBeCloseTo(TWIN.swing, 7)
+      expect(x - 0.03).toBeCloseTo(left ? -TWIN.half : TWIN.half, 7)
+      expect((y - 0.12) * Math.cos(angle) + (z - 0.08 - TWIN.hinge[2]) * Math.sin(angle)).toBeCloseTo(TWIN.axis, 7)
+    })
+  })
+  it('holds the lever stroke steady against a wall and loses the rock of the rifle', () => {
+    for (const id of ['lever']) {
+      const stroke = (tuck: number | undefined, stage = 'none') => { const by: number[] = [], rock: number[] = []; for (let i = 0; i <= 160; i++) { const m = at(id, { stage, part: stage === 'none' ? 0 : i / 160, since: i / 120, mag: 3, tuck }); by.push(m.p('lever')[3]!); rock.push(Math.abs(m.gun.rx) + Math.abs(m.gun.rz)) } return { by, most: Math.max(...by), when: by.indexOf(Math.max(...by)), moves: by.filter(v => v > 1e-6).length, rock: Math.max(...rock) } }
       const free = stroke(0), held = stroke(1), half = stroke(0.5); expect(stroke(undefined)).toEqual(free)
       expect(held.when).toBe(free.when); expect(held.moves).toBe(free.moves); expect(free.rock).toBeGreaterThan(0.05); expect(held.rock).toBe(0); expect(half.rock).toBeCloseTo(free.rock / 2, 6)
-      if (id === 'pump') { expect(free.most).toBeCloseTo(0.088, 3); expect(held.most / free.most).toBeCloseTo(0.12, 6); expect(half.most).toBeGreaterThan(held.most) } else expect(held.by).toEqual(free.by)
+      expect(held.by).toEqual(free.by)
       // Loading is the same in front of a wall: there the hand has to get somewhere.
       expect(stroke(1, 'close')).toEqual(stroke(0, 'close'))
     }
   })
   it('a round is seen only between the fingers that carry it, and goes in further than they do', () => {
-    for (const id of ['pump', 'lever']) {
+    for (const id of ['lever']) {
       for (const stage of ['none', 'open', 'close']) through(part => { const m = at(id, { stage, part }); expect(m.hidden.has('shell')).toBe(true); expect(m.hidden.has('pinch')).toBe(true); expect(m.hidden.has('left')).toBe(false) })
       through(part => { const m = at(id, { stage: 'each', part }); expect(m.hidden.has('left')).toBe(true); expect(m.hidden.has('pinch')).toBe(false); if (m.hidden.has('shell')) return; const hand = m.p('pinch'), far = Math.hypot(...m.p('shell').map((v, i) => v - hand[i])); if (part <= 0.42) expect(far).toBe(0); if (part < 0.5) expect(far, `${id} at ${part}`).toBeLessThan(0.02) })
       // All of it is in before it is put away: it lies still at the end of its way for a while, whatever the thumb does.
@@ -47,16 +78,16 @@ describe('moves', () => {
   })
   it('the two left hands change places at the far end of the way, out of the picture', () => {
     // How far below and left of the gate a hand has to be for that, was measured on screens from 4:3 to 32:9 with every second corner of both.
-    for (const [id, far] of [['pump', 0.17], ['lever', 0.2]] as const) {
+    for (const [id, far] of [['lever', 0.2]] as const) {
       const gate = at(id, { stage: 'each', part: 0.42 }), from = (name: string, stage: string, part: number, base: Offset) => Math.hypot(...at(id, { stage, part }).p(name).slice(0, 3).map((v, i) => v - base[i]))
       for (const part of [0, 1]) expect(from('pinch', 'each', part, gate.p('pinch')), `${id} ${part}`).toBeGreaterThan(far)
       for (const [stage, part] of [['open', 1], ['each', 0], ['each', 1], ['close', 0]] as const) expect(from('left', stage, part, gate.p('left')), `${id} ${stage} ${part}`).toBeGreaterThan(far)
     }
   })
   it('the last round leaves the gun open, and what makes it ready shuts it', () => {
-    const open = { sidearm: (m: ReturnType<typeof at>) => m.p('bolt')[2] / 0.034, carbine: (m: ReturnType<typeof at>) => m.p('bolt')[2] / 0.062, pump: (m: ReturnType<typeof at>) => m.p('pump')[2] / 0.088, lever: (m: ReturnType<typeof at>) => m.p('lever')[3] / 0.95 }
+    const open = { sidearm: (m: ReturnType<typeof at>) => m.p('bolt')[2] / 0.034, carbine: (m: ReturnType<typeof at>) => m.p('bolt')[2] / 0.062, lever: (m: ReturnType<typeof at>) => m.p('lever')[3] / 0.95 }
     for (const [id, how] of Object.entries(open)) {
-      const one = id === 'pump' || id === 'lever', shut = one ? 'close' : 'rack'
+      const one = id === 'lever', shut = one ? 'close' : 'rack'
       expect(how(at(id, { since: 2, mag: 3 })), id).toBe(0); expect(how(at(id, { since: 2 })), id).toBeCloseTo(1, 6)
       for (const stage of one ? ['open', 'each'] : ['out', 'in']) through(part => expect(how(at(id, { stage, part })), `${id} ${stage} ${part}`).toBeCloseTo(1, 6))
       expect(how(at(id, { stage: shut, part: 0.4, mag: 5 })), id).toBeGreaterThan(0.9); expect(how(at(id, { stage: shut, part: 0.8, mag: 5 })), id).toBeGreaterThan(0.03); expect(how(at(id, { stage: shut, part: 1, mag: 5 })), id).toBe(0)
@@ -65,9 +96,17 @@ describe('moves', () => {
     }
   })
   it('what is told of a movement is told at the moment when it happens', () => {
-    const shut = (id: string, m: ReturnType<typeof at>) => id === 'pump' ? m.p('pump')[2] : id === 'lever' ? m.p('lever')[3] : m.p('barrel')[3]
+    const shut = (id: string, m: ReturnType<typeof at>) => id === 'pump' ? m.p('pump')[3] : id === 'lever' ? m.p('lever')[3] : m.p('barrel')[3]
     for (const id in GUNS) for (const c of CUES[id]!) {
       const m = (part: number) => at(id, { stage: c.stage, part, empty: c.bare ?? false, mag: c.bare ? 0 : 5, level: 1 }), name = `${id} ${c.what}`, one = m(c.at), after = m(c.at + 0.05)
+      if (id === 'pump' && c.what === 'knock') {
+        expect(one.p('lever')[4]).toBe(0); expect(after.p('lever')[4]).toBeGreaterThan(0.1); continue
+      }
+      if (id === 'pump' && c.what === 'drop') {
+        const fired = (part: number) => at(id, { stage: c.stage, mag: 0, spent: 3, part })
+        for (const side of ['port', 'starboard']) expect(fired(c.at + 0.05).p(side)[1] - fired(c.at).p(side)[1]).toBeGreaterThan(0.04)
+        continue
+      }
       if (c.what === 'drop') { expect(Math.hypot(...one.p('mag')), name).toBe(0); expect(after.p('mag')[1], name).toBeLessThan(-0.01) }
       if (c.what === 'spin') { expect(one.spun, name).toBe(0); expect(after.spun, name).toBeGreaterThan(0.01) }
       if (c.what === 'throw') { expect(Math.abs(shut(id, m(c.at - 0.05))), name).toBeGreaterThan(0.01); expect(shut(id, one), name).toBeCloseTo(0, 9); expect(shut(id, after), name).toBeCloseTo(0, 9) }

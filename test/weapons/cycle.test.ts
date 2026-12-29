@@ -3,6 +3,7 @@ import { STEP } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
 import { createCycle, pullAt } from '../../src/weapons/cycle.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
+import { TWIN } from '../../src/weapons/gullscare.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import type { Now } from '../../src/weapons/moves.ts'
 import { createRecoil } from '../../src/weapons/recoil.ts'
@@ -27,9 +28,10 @@ async function range(id: string) {
 }
 
 describe('a shot works the action', () => {
-  for (const id of ['pump', 'lever']) it(`the ${id} opens before it ejects, then seats before the next shot`, async () => {
+  it('the lever opens before it ejects, then seats before the next shot', async () => {
+    const id = 'lever'
     const { ctx, keys, step, parts } = await range(id), part = parts.get(id)!
-    const travel = () => id === 'pump' ? (part.node.position.z - part.home.z) / 0.088 : (part.node.rotation.x - part.turn.x) / 0.95
+    const travel = () => (part.node.rotation.x - part.turn.x) / 0.95
     const cases: number[] = []
     ctx.bus.on('weapon:cycle', e => { if (e.eject) cases.push(travel()) })
     keys.tap('fire')
@@ -37,6 +39,58 @@ describe('a shot works the action', () => {
     expect(cases).toHaveLength(1)
     expect(cases[0]).toBeGreaterThan(0.74)
     expect(travel()).toBeLessThan(0.01)
+  })
+
+  for (const aimed of [false, true]) it(`fires each bore, keeps cases until the break and locks again (aimed ${aimed})`, async () => {
+    const { ctx, keys, w, guns, step, parts } = await range('pump'), m = guns.get('pump')!.model, hinge = parts.get('pump')!.node
+    const fired: number[] = [], events: string[] = [], ticks = (n: number) => { for (let i = 0; i < n; i++) step() }
+    ctx.bus.on('weapon:fire', e => { expect(e.eject).toBeUndefined(); fired.push(m.muzzle.position.x) })
+    ctx.bus.on('weapon:cycle', () => events.push('cycle'))
+    ctx.bus.on('weapon:reload', e => events.push(e.stage))
+    ctx.bus.on('weapon:handle', e => events.push(e.what))
+    if (aimed) keys.press('aim')
+    ticks(25)
+    keys.tap('fire'); ticks(26); expect(hinge.rotation.x).toBeCloseTo(0, 5)
+    keys.tap('fire'); ticks(10)
+    expect(fired).toEqual([-TWIN.half, TWIN.half]); expect(events).toEqual([])
+    ticks(60); expect(hinge.rotation.x).toBeCloseTo(TWIN.swing, 3)
+    ticks(145)
+    expect(events).toEqual(['start', 'knock', 'drop', 'out', 'in', 'in', 'throw', 'rack', 'done'])
+    expect(hinge.rotation.x).toBeCloseTo(0, 5)
+    expect(w.slots[w.active]).toMatchObject({ mag: 2, reserve: 40 })
+    expect(w.aiming).toBe(aimed ? 1 : 0)
+  })
+
+  it('keeps the unfired shell and never extracts the same case twice across interruptions', async () => {
+    const { ctx, keys, w, step, parts } = await range('pump'), hinge = parts.get('pump')!.node
+    const drops: number[] = [], ticks = (n: number) => { for (let i = 0; i < n; i++) step() }
+    ctx.bus.on('weapon:handle', e => { if (e.what === 'drop') drops.push(ctx.now) })
+    w.overhaul!('pump', 1.5); ticks(120)
+    expect(hinge.getObjectByName('ring')!.visible).toBe(true)
+    keys.tap('fire'); ticks(32)
+    for (const at of [10, 30, 53]) {
+      keys.tap('reload'); ticks(at)
+      expect(parts.get('starboard')!.node.visible).toBe(true)
+      if (at > 30) expect(parts.get('port')!.node.visible).toBe(false)
+      keys.tap('swap'); ticks(60); keys.tap('swap'); ticks(60)
+      expect(w.slots[w.active]).toMatchObject({ mag: 1, reserve: 42 })
+      expect(drops.length).toBe(at === 10 ? 0 : 1)
+    }
+    keys.tap('reload'); ticks(120)
+    expect(drops.length).toBe(1)
+    expect(w.slots[w.active]).toMatchObject({ mag: 2, reserve: 41 })
+  })
+
+  for (const cancel of ['tap', 'crate']) it(`lowers the open action before resetting it after a ${cancel}`, async () => {
+    const { keys, w, step, parts } = await range('pump'), hinge = parts.get('pump')!.node
+    const ticks = (n: number) => { for (let i = 0; i < n; i++) step() }
+    keys.tap('fire'); ticks(30); keys.tap('reload'); ticks(52)
+    expect(hinge.rotation.x).toBeCloseTo(TWIN.swing, 3)
+    if (cancel === 'tap') { w.setBusy(true); step(); w.setBusy(false) }
+    else w.refill()
+    ticks(3); expect(hinge.rotation.x).toBeCloseTo(TWIN.swing, 3)
+    ticks(52); expect(hinge.rotation.x).toBeCloseTo(0, 4)
+    expect(w.slots[w.active]!.mag).toBe(cancel === 'tap' ? 1 : 2)
   })
 
   it('a shot before a swap does not work the next gun', async () => {

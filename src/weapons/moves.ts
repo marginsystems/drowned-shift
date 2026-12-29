@@ -3,12 +3,15 @@
 import type { Model, Pose } from './rig.ts'
 import { smooth } from '../player/spring.ts'
 import type { Reach } from './reach.ts'
+import { breakOpen, UNLOCK, EJECT, LOCK } from './twinload.ts'
 
 export interface Now {
   /** Where in the reload, and 0..1 through that stage. */
   stage: string; part: number; empty: boolean
   /** Seconds since the last shot, and rounds in the gun. */
   since: number; mag: number; interval: number; cycle: number
+  /** Double barrel only. Spent cases retained during opening, left bit first. */
+  spent?: number
   /** The bolt is caught half open. */
   jam?: boolean
   /** For how long after a shot the finger stays on the trigger. */
@@ -46,13 +49,14 @@ export const proud = (n: Now) => (n.level ?? 0) > 0
  *  the two cannot get out of step. `bare`: only of a gun that was empty. `own`: only of one that has been overhauled. */
 export interface Cue { stage: string; at: number; what: Handled; bare?: boolean; own?: boolean }
 type Handled = 'drop' | 'knock' | 'spin' | 'throw'
-/** An empty magazine flies. The second blow lands. A turn around the finger begins. A pump or lever is shut again, from an empty gun a little earlier, and the flare gun. */
+/** An empty magazine flies. The second blow lands. A turn around the finger begins. A lever is shut again, from an empty gun a little earlier, and the flare gun. */
 export const TOSSED = 0.34, SECOND = { smg: 0.54, carbine: 0.52, lmg: 0.56, harpoon: 0.5 }, TWIRL = 0.16, SHUT = 0.56, SHUT_BARE = 0.54, SNAPS = 0.44
 const DROP: Cue = { stage: 'out', at: TOSSED, what: 'drop', bare: true }, knock = (at: number): Cue => ({ stage: 'end', at, what: 'knock', own: true })
 export const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: true, bare: false }, { stage: 'close', at: SHUT_BARE, what: 'throw', own: true, bare: true }]
 export const CUES: Record<string, readonly Cue[]> = {
   sidearm: [DROP, { stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
-  harpoon: [knock(SECOND.harpoon)], pump: FLUNG, lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
+  harpoon: [knock(SECOND.harpoon)], lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
+  pump: [{ stage: 'open', at: UNLOCK, what: 'knock' }, { stage: 'open', at: EJECT, what: 'drop' }, { stage: 'close', at: LOCK, what: 'throw' }],
 }
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
@@ -160,7 +164,7 @@ function rounds(n: Now, f: Frame, at: { hand: Three; turn: Three; shell: Three; 
   f.open('left', there); f.open('pinch', n.stage === 'each' ? key(n.part, [0.5, 0], [0.72, 0.5], [1, 0]) : 0)
   return there
 }
-/** The pump and the lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. But the lever of a gun in the arms of drills.ts is shut first: rounds go in at the gate on its side, and that is free only then.
+/** The lever after a shot, 0 shut and 1 open. On an empty gun it stays open, and shutting it is the end of the reload. But the lever of a gun in the arms of drills.ts is shut first: rounds go in at the gate on its side, and that is free only then.
  *  With fewer flashes nothing moves between two shots, and only the last one opens it. */
 export function stroke(n: Now, long: number, wait: number): { open: number; rock: number } {
   const t = n.stage === 'close' ? (n.part - wait) / (1 - wait) : n.since < 1.2 && n.stage === 'none' ? (n.since - n.cycle) / long : 2, rock = n.calm && n.stage === 'none' ? 0 : key(t, [0, 0], [0.38, 1], [0.49, 1], [0.95, 0])
@@ -170,8 +174,8 @@ export function stroke(n: Now, long: number, wait: number): { open: number; rock
 
 /** What is left of a stroke after a shot, right in front of a wall: the hand is close before the eye there and fills half of the picture, and a bright
  *  hand that goes back and forth in front of something dark flashes. A reload keeps the whole of it, because there the hand has to get somewhere. */
-export const SHORT = 0.12, beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
-/** The pump or the lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
+export const beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
+/** The lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
 export const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
 export function fling(n: Now, f: Frame, size: number) {
   // Once up and back down. With a swing down before it, or twice as far, it flashed more than three times a second next to the boiler (tools/flashes.mjs).
@@ -231,15 +235,7 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
     f.spin(key(n.part, [TWIRL, 0], [0.76, Math.PI * 2])); f.hold('right', 'twirl', k)
     f.part('left', -0.16 * away, -0.2 * away, 0.06 * away); f.open('left', away); f.gun.y += 0.035 * k; f.gun.x -= 0.03 * k; f.gun.z -= 0.24 * k; f.gun.ry += 0.3 * k // at arm's length, where it takes less of the picture
   },
-  pump(n, f) {
-    // Rolled over, so that the gate in its belly looks at the shooter.
-    tip(n, f, { rz: -0.85, ry: 0.5, rx: 0.12, x: -0.01, y: 0.045 })
-    const there = rounds(n, f, { hand: [-0.006, -0.0465, 0.289], turn: [0, -0.5, 0], shell: [0.03, 0.091, -0.012], out: [-0.07, -0.16, 0.05], push: [0, 0.012, -0.03], into: [0, 0.036, -0.052] })
-    // Back hard, forward softer. The gun rocks with it, a little: each time its bright side crosses a dark room counts as a flash. After a reload the hand has to be back on it first.
-    const solo = n.stage === 'close' && proud(n), { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.36, 0.36), far = 0.088 * open * (1 - (1 - SHORT) * beside(n)), k = rock * (1 - beside(n)); if (solo) fling(n, f, 0.55)
-    f.part('pump', 0, 0, far); f.part('left', 0, 0, far * (1 - there))
-    f.gun.rx += k * 0.035; f.gun.rz += k * -0.03; f.gun.z += k * 0.014; f.gun.y -= k * 0.006
-  },
+  pump(n, f) { breakOpen(n, f); if (n.calm && n.stage !== 'none') low(n, f) },
   carbine(n, f) {
     tip(n, f, { rz: -0.78, ry: 0.62, rx: 0.2, x: -0.03, y: 0.1, z: -0.03 }); magazine(n, f, 'rock', [0, -0.24, 0.02], [-0.16, 0, -0.06]); glance(n, f, 0.25); slap(n, f, SECOND.carbine)
     // Caught open by the last round. The hand draws it a little further, and it runs home.

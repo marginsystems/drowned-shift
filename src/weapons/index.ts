@@ -13,6 +13,7 @@ import { createBoarding, PUT_AWAY } from './boarding.ts'
 import { pullAt } from './cycle.ts'
 import { createFlight } from './flight.ts'
 import { grain } from './grain.ts'
+import { TWIN } from './gullscare.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
 import { createMachete } from './machete.ts'
@@ -65,7 +66,14 @@ export function createWeapons(ctx: Ctx): Arms {
   const gun = () => slot()?.gun ?? ARMS[slot()?.id ?? START], tool = (): Tool | undefined => tools[slot()?.id ?? START]
   /** The hands are at the gun, and it is up. */
   const ready = () => change <= 0 && (blade.time < 0 || blade.time > KNIFE.ready)
-  const fill = (s: Slot) => { s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.left = s.lot = undefined; if (s.jam) ctx.bus.emit('weapon:jam', { weapon: s.id, what: 'clears' }); s.jam = undefined; if (s === slot()) hands.forget() }
+  // A one-tick board tap or a crate can cancel a reload even while both hands are
+  // on screen. Carry the open gun all the way down before resetting the hinge.
+  function lowerOpenGun() {
+    if (slot()?.id !== 'pump' || !hands.busy || swapping) return
+    swapping = true; change = gun().feel.lower + gun().feel.raise
+    hands.hold(change)
+  }
+  const fill = (s: Slot) => { if (s === slot()) lowerOpenGun(); s.mag = stats[s.id].mag; s.reserve = stats[s.id].reserve; s.spent = s.left = s.lot = undefined; if (s.jam) ctx.bus.emit('weapon:jam', { weapon: s.id, what: 'clears' }); s.jam = undefined; if (s === slot()) hands.forget() }
   const carried = (id: WeaponId) => me.slots.find(s => s?.id === id) as Slot | undefined
   const full = (id: WeaponId): Slot => ({ id, mag: stats[id].mag, reserve: stats[id].reserve })
   const hands = createAction({
@@ -76,14 +84,14 @@ export function createWeapons(ctx: Ctx): Arms {
       const first = stage === 'start' && (hands.stage === 'out' || hands.stage === 'open')
       if (first || stage === 'in') differ(++turns, own, first)
       ctx.bus.emit('weapon:reload', { weapon: gun().stats.id, stage, seconds: seconds / (perks.has('quickhands') ? QUICK : 1) })
-      if (stage === 'start' || stage === 'done') return
-      // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: the pump or the lever at the end.
+      if (stage === 'start' || stage === 'done' || stage === 'rack' && gun().stats.id === 'pump') return
+      // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: lock the action at the end.
       const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
       rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() {
       ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined })
-      // The arm that works a pump or a lever pulls at the head as well, to the side the shot did not throw it.
+      // The arm that works a lever pulls at the head as well, to the side the shot did not throw it.
       if (gun().feel.cycle && !ctx.settings.fewerFlashes) body().punch(0.005, -0.007 * (tilted || 1) * lerp(1, 0.4, me.aiming))
     },
     // The dice are thrown once for a magazine, and not at all for a gun that cannot jam: every number that is drawn here is one that rules and the drowned do not get.
@@ -150,7 +158,7 @@ export function createWeapons(ctx: Ctx): Arms {
       if (on) {
         putAway = 0; pending = null
         nailing = ctx.rules?.prompt?.kind === 'board'
-        hands.cancel(); blade.reset()
+        lowerOpenGun(); hands.cancel(); blade.reset()
       } else {
         if (nailing && boarding && body().alive && !body().away) {
           // Rules see the release after weapons.step. Keep the press from this
@@ -224,9 +232,12 @@ export function createWeapons(ctx: Ctx): Arms {
       if (boarding) low = boarding.lower(dt, busy && ctx.rules?.prompt?.kind === 'board', low)
       // The gun that is put away goes down as it was, with the magazine out if it was out.
       now.since = rig.since + alpha * STEP
-      if (rig.model === next && !lowering) {
-        now.stage = hands.stage; now.part = paced(hands.part, own); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
-        now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = slot()?.mag ?? 0; now.jam = !!slot()?.jam
+      // Keep the open breech and the shell in the hand together as the gun drops out of view.
+      const stow = g.stats.id === 'pump' && (away || (cutting && blade.time < KNIFE.ready))
+      if (rig.model === next && !lowering && !stow) {
+        now.spent = hands.spent
+        now.stage = hands.stage; now.part = progress(); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
+        now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = hands.loadingMag; now.jam = !!slot()?.jam
         now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07
         now.cycle = now.calm ? g.feel.cycle ?? 0 : pullAt(g.stats.id, g.feel.cycle)
         move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm
@@ -241,12 +252,24 @@ export function createWeapons(ctx: Ctx): Arms {
     },
   }
 
+  // Keep the brass rim and the ammo transfer on the same clock.
+  function progress() { return hands.stage === 'each' && slot()?.id === 'pump' ? hands.part : paced(hands.part, own) }
+
   /** What the hands do between the ends of the stages is told in the step in which they are seen to do it. `through`: how far that was in the step before. */
   function handle() {
-    const { stage } = hands, part = stage === 'none' ? 0 : paced(hands.part, own), before = stage === staged && part >= through ? through : 0
+    const { stage } = hands, part = stage === 'none' ? 0 : progress(), before = stage === staged && part >= through ? through : 0
     staged = stage; through = part; if (stage === 'none') return
     const id = gun().stats.id, proud = (slot()?.level ?? 0) > 0
-    for (const c of (reach?.knows(id) ? DRILLED : CUES)[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
+    for (const c of (reach?.knows(id) ? DRILLED : CUES)[id] ?? []) if (c.stage === stage && before < c.at && part >= c.at && (c.bare === undefined || c.bare === hands.empty) && (!c.own || proud)) {
+      if (id === 'pump' && c.what === 'drop') {
+        const s = slot()
+        if (!s?.spent) continue
+        s.spent = 0
+      }
+      // Match the lock sound, kick and controller pulse to contact, before the hand settles.
+      if (id === 'pump' && c.what === 'throw') { rig.strike('ready'); rumble.hand('ready'); body().punch(0.009, 0.0035) }
+      ctx.bus.emit('weapon:handle', { weapon: id, what: c.what })
+    }
   }
   /** The gun in `active` is in hand from now on. */
   function take() { hands.take(gun(), slot()); tool()?.take(); bloom = 0; round = 0 }
@@ -281,6 +304,11 @@ export function createWeapons(ctx: Ctx): Arms {
     // Through the sights all is larger, a jump of the picture as well. What an overhauled gun gives more (it is in `feel` already) is for the hip.
     // With fewer flashes there is none of it: the view stays where it is, and the gun as well.
     const kicks = ctx.settings.fewerFlashes ? 0 : 1, heavy = heft(slot()!.level)
+    if (s.id === 'pump') {
+      round = slot()!.mag ? 0 : 1
+      const m = models.get(s.id)
+      if (m && m.muzzle !== m.root) m.muzzle.position.x = round ? TWIN.half : -TWIN.half
+    }
     const [pitch, yaw] = f.pattern[round]!, calm = lerp(1, 0.8, me.aiming) * lerp(1, 0.85, b.crouch) * kicks, up = s.recoil.pitch * pitch * calm, turn = s.recoil.yaw * yaw * calm
     round = round + 1 < f.pattern.length ? round + 1 : f.loop
     // The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then.
@@ -293,7 +321,7 @@ export function createWeapons(ctx: Ctx): Arms {
     tip.addScaledVector(dir, -(far = tip.dot(dir))).multiplyScalar(1 - blow * 0.8 * jump(ctx)).addScaledVector(dir, far).add(origin)
     ctx.bus.emit('weapon:fire', {
       weapon: s.id, origin: shot.ring().copy(origin), dir: shot.ring().copy(dir), muzzle: shot.ring().copy(tip),
-      eject: !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
+      eject: s.id !== 'pump' && !f.cycle && !f.flight && rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined,
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 

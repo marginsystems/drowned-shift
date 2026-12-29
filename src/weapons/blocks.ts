@@ -1,6 +1,7 @@
 // Stand-ins made of simple solids. A modelled gun in public/weapons/ has the same named parts and takes the place of its stand-in.
 // The gun looks along -z, y is up, the origin is where the web of the right hand meets the grip.
 import * as THREE from 'three'
+import { TWIN } from './gullscare.ts'
 import type { WeaponId } from '../contract.ts'
 
 const M = {
@@ -42,12 +43,26 @@ const BUILD: Record<string, () => Piece[]> = {
     part('mag', 0, -0.055, 0.014, box('dark', 0.019, 0.1, 0.032, 0, 0, 0, 0.26), box('brass', 0.026, 0.008, 0.046, 0, -0.052, 0.014, 0.26)),
     right(), left(-0.018, -0.075, 0.012, 0.03), mark('sight', 0, 0.0525, 0.03), mark('muzzle', 0, 0.031, -0.168), mark('eject', 0.014, 0.04, -0.03),
   ],
-  pump: () => [
-    box('steel', 0.036, 0.062, 0.2, 0, 0.014, -0.09), box('wood', 0.034, 0.05, 0.1, 0, -0.012, 0.05, 0.35), box('wood', 0.034, 0.09, 0.2, 0, -0.045, 0.18, 0.12), ...guard(),
-    tube('steel', 0.0125, -0.19, -0.66, 0.03), tube('dark', 0.0115, -0.19, -0.56, 0), box('steel', 0.03, 0.05, 0.014, 0, 0.014, -0.55), box('dark', 0.003, 0.014, 0.004, 0, 0.049, -0.652), box('brass', 0.004, 0.005, 0.004, 0, 0.058, -0.652), box('dark', 0.014, 0.006, 0.006, 0, 0.048, -0.16), box('dark', 0.004, 0.008, 0.006, -0.005, 0.055, -0.16), box('dark', 0.004, 0.008, 0.006, 0.005, 0.055, -0.16),
-    part('pump', 0, 0, -0.38, box('wood', 0.042, 0.04, 0.15)), pinch(-0.03, -0.12, -0.08), part('shell', -0.03, -0.12, -0.08, tube('red', 0.0095, 0.02, -0.035), tube('brass', 0.0102, 0.035, 0.02)),
-    right(), left(0, -0.022, -0.375), mark('sight', 0, 0.0585, -0.16), mark('muzzle', 0, 0.03, -0.67), mark('eject', 0.02, 0.026, -0.09),
-  ],
+  pump: () => {
+    const { half, axis, breech, muzzleZ, hinge, lever } = TWIN
+    const section = new THREE.Shape(), bore = new THREE.Path()
+    section.absarc(0, 0, 0.01265, 0, 2 * Math.PI, false)
+    bore.absarc(0, 0, 0.0103, 0, 2 * Math.PI, true); section.holes.push(bore)
+    const steel = new THREE.ExtrudeGeometry(section, { depth: breech - muzzleZ, bevelEnabled: false })
+    const barrel = (x: number) => {
+      const m = new THREE.Mesh(steel, M.steel)
+      m.position.set(x, axis, muzzleZ - hinge[2]); return m
+    }
+    return [
+      part('body', 0, 0, 0, box('steel', 0.051, 0.053, -breech, 0, 0.017, breech / 2), box('dark', 0.038, 0.018, 0.086, 0, -0.002, -0.17),
+        box('wood', 0.034, 0.05, 0.1, 0, -0.012, 0.05, 0.35), box('wood', 0.034, 0.09, 0.2, 0, -0.045, 0.18, 0.12), ...guard()),
+      part('pump', ...hinge, barrel(-half), barrel(half), box('dark', 0.009, 0.01, 0.516, 0, 0.043, -0.184),
+        box('wood', 0.042, 0.035, 0.18, 0, -0.002, -0.17), box('brass', 0.004, 0.006, 0.004, 0, 0.051, -0.436)),
+      part('lever', ...lever, box('dark', 0.014, 0.007, 0.053, 0, 0.003, 0.021)),
+      pinch(-0.03, -0.12, -0.08), part('shell', -0.03, -0.12, -0.08, tube('red', 0.0095, 0.02, -0.035), tube('brass', 0.0102, 0.0367, 0.02)),
+      right(), left(0, -0.022, -0.375), mark('sight', 0, 0.054, -0.16), mark('muzzle', 0, axis, muzzleZ), mark('eject', 0, axis, breech),
+    ]
+  },
   carbine: () => [
     box('steel', 0.032, 0.046, 0.21, 0, 0.018, -0.09), box('wood', 0.036, 0.036, 0.3, 0, -0.002, -0.3), box('wood', 0.034, 0.05, 0.1, 0, -0.012, 0.05, 0.35), box('wood', 0.034, 0.09, 0.2, 0, -0.04, 0.18, 0.1), ...guard(),
     tube('steel', 0.0085, -0.19, -0.6, 0.026), box('steel', 0.004, 0.022, 0.006, 0, 0.045, -0.585), box('dark', 0.022, 0.014, 0.008, 0, 0.0475, -0.02), box('dark', 0.004, 0.012, 0.008, -0.009, 0.059, -0.02), box('dark', 0.004, 0.012, 0.008, 0.009, 0.059, -0.02),

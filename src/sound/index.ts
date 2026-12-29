@@ -33,7 +33,7 @@ const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
  * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
  */
 const THROUGH: Record<string, number | undefined> = { sidearm: 2.5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
-/** What does not work by itself after a shot: weapon:cycle says when. */
+/** These actions move only on an explicit cycle or reload. */
 const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
 
@@ -111,8 +111,8 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   /** Rounds that are left in the gun in hand, and how far it is through its last quarter, 0 .. 1. With less than six there is no such thing. */
   function rounds() { return ctx.weapons.slots?.[ctx.weapons.active]?.mag ?? -1 }
   function runsOut() { const n = rounds(), full = ctx.weapons.stats?.[ctx.weapons.slots?.[ctx.weapons.active]?.id ?? 'sidearm']?.mag ?? 0; return n < 0 || full < 6 ? 0 : Math.max(0, 1 - n / (full * .25)) }
-  // The hand on the pump or the lever, and the case that it throws out.
-  on('weapon:cycle', (e, m) => { const id = gun(e.weapon); m.play(`action.${id}`); if (e.eject) cases.fly(id, e.eject, ctx.player.look?.(ahead) ?? ahead.set(0, 0, -1)) })
+  // The lever throws a case. The double only extracts on opening, see hands.ts.
+  on('weapon:cycle', (e, m) => { const id = gun(e.weapon); if (id === 'pump') return; m.play(`action.${id}`); if (e.eject) cases.fly(id, e.eject, ctx.player.look?.(ahead) ?? ahead.set(0, 0, -1)) })
   /** The bolt that the last shot set going; it got caught; and a hand has torn it back. */
   let bolt: Strip | null = null, caught = false, racked = false
   on('weapon:jam', (e, m) => {
@@ -128,7 +128,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   function tail(m: Mixer, id: string, less: number) { const [level, pitch, after, top] = WAKES[id]; m.play(`tail.${room}`, null, level + KEEPS[room] - less, pitch, after, top) }
   let burst = 0, shotAt = -9, owed = 0, owedBy = ''
   /** The trigger is let go, or another gun speaks: now the room answers in full to the last shot, and the action comes to rest. */
-  function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); if (!caught) m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
+  function settle(m: Mixer) { if (owed > 0 && burst) { tail(m, owedBy, 0); if (!caught && !BY_HAND[owedBy]) m.play(`action.${owedBy}`) } if (owed > 0 && rings) m.play('ring', null, 1.5 * rings); owed = 0 }
   on('weapon:dry', (e, m) => { if (!blades.dry(m, e)) m.play(`dry.${gun(e.weapon)}`) })
   /** What the ear can tell a floor by. Outside the walls everything is wet. */
   const floorOf = (surface: Surface | undefined, at: THREE.Vector3) => surface === 'water' || crowd!.wet(at) ? 'water' : surface === 'metal' ? 'grate' : surface === 'wood' ? 'wood' : 'stone'

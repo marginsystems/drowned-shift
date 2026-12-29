@@ -50,7 +50,7 @@ for (const id of guns.GUN_IDS) {
   cue(`crack.${id}`, 'gun', c, (d, i) => guns.crack(d, id, i), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
   cue(`body.${id}`, 'gun', b, (d, i) => guns.body(d, id, i), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
   cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
-  cue(`action.${id}`, 'gun', id === 'pump' ? -16 : id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
+  cue(`action.${id}`, 'gun', id === 'pump' ? -21 : id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
 for (const id of ['sidearm', 'carbine']) cue(`lock.${id}`, 'gun', -20.5, (d, i) => guns.lock(d, id, i), { n: 3, max: 2, bend: .04, vary: 1, room: .25 })
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })
@@ -94,10 +94,11 @@ cue('saw.idle', 'gun', -26, d => blades.idle(d), { ...engine, loop: true }); cue
 cue('saw.chew', 'mark', -18, d => blades.chew(d), { ...engine, loop: true }); cue('saw.screech', 'mark', -23, d => blades.screech(d), { ...engine, loop: true })
 cue('blast', 'gun', -8, d => guns.blast(d), { n: 2, max: 2, gap: .08, bend: .08, near: 6, fall: .9, room: .8 })
 for (const id of guns.GUN_IDS) cue(`dry.${id}`, 'gun', -23, (d, i) => guns.dry(d, id, i), { n: 2, max: 2, kin: 'dry', gap: .08, room: .15 })
-for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', s === 'start' ? -29 : s === 'done' ? -31 : -22, (d, i) => guns.reload(d, id, s, i), { n: s === 'start' || s === 'done' ? 2 : 3, max: 3, bend: .03, room: .15 })
+for (const id of guns.GUN_IDS) for (const s of STAGES) cue(`${s}.${id}`, 'gun', s === 'start' ? -29 : s === 'done' ? -31 : id === 'pump' && s === 'in' ? -20 : -22, (d, i) => guns.reload(d, id, s, i), { n: s === 'start' || s === 'done' ? 2 : 3, max: 3, bend: .03, room: .15 })
 // What the hands do between two stages: a gun has only what it needs, see hands.ts.
+cue('knock.pump', 'gun', -19.5, guns.hinge, { n: 3, max: 2, bend: .03, room: .15 })
 for (const id of ['carbine', 'smg', 'lmg', 'harpoon']) cue(`knock.${id}`, 'gun', -22, d => guns.blow(d, id), { n: 3, max: 2, bend: .04, room: .15 })
-for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', -21, (d, i) => guns.thrown(d, id, i), { n: 3, max: 2, bend: .03, room: .18 })
+for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', id === 'pump' ? -17 : -21, (d, i) => guns.thrown(d, id, i), { n: 3, max: 2, bend: .03, room: .18 })
 cue('spin', 'gun', -29, d => guns.spin(d), { n: 3, max: 1, bend: .05, room: .08 })
 for (const f of dead.FLOORS) cue(`magazine.${f}`, 'world', -27, d => guns.magazine(d, f), { n: 3, max: 2, kin: 'magazine', bend: .08, vary: 1, near: 2, room: .3 })
 cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); 

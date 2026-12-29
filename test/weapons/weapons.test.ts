@@ -213,14 +213,15 @@ describe('in the hand', () => {
       }
     })
     /** All the guns hang there, only one is to be seen. */
-    const inHand = (scene: THREE.Object3D, id: string) => { const gun = scene.getObjectByName('gun in hand')!.children[0]!.getObjectByName(id)!; expect(gun.visible, id).toBe(true); return gun }
+    const inHand = (scene: THREE.Object3D, id: string) => { const gun = scene.getObjectByName('gun in hand')!.children[0]!.children.find(c => c.name === id)!; expect(gun.visible, id).toBe(true); return gun }
     /** Where gun, its parts and the view are, step by step, with somebody at the trigger or not. */
     const poses = async (id: string, aimed: boolean, level: number, fewer: boolean, fires: boolean, wall = -30) => {
       const { ctx, keys, more } = await range60(id, aimed, wall, 0, fewer); for (let i = 0; i < level; i++) ctx.weapons.overhaul!(id, 2); for (let i = 0; i < 240; i++) more() // by then the hand has turned the new ring to the light
       const gun = inHand(ctx.scene, id), parts: THREE.Object3D[] = [], arm = ctx.scene.getObjectByName('gun in hand')!.children[0]!, seen: number[][] = [], c = ctx.camera; let shots = 0
-      gun.traverse(o => { parts.push(o) }); ctx.bus.on('weapon:fire', () => { shots++ })
+      // The invisible flash marker selects a bore. Nothing on the gun travels with it.
+      gun.traverse(o => { if (id !== 'pump' || o.name !== 'muzzle') parts.push(o) }); ctx.bus.on('weapon:fire', () => { shots++ })
       for (let i = 0; i < 100; i++) {
-        ctx.weapons.slots[ctx.weapons.active]!.mag = 5; if (fires) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire') } more()
+        ctx.weapons.slots[ctx.weapons.active]!.mag = id === 'pump' ? 2 : 5; if (fires) { if (GUNS[id].stats.auto) keys.press('fire'); else keys.tap('fire') } more()
         const at = [c.fov]; for (const o of [arm, c, ...parts]) at.push(o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z); seen.push(at)
       }
       return { seen, shots }
@@ -232,7 +233,7 @@ describe('in the hand', () => {
         expect(calm.shots, say).toBeGreaterThan(1); expect(idle.shots, say).toBe(0); expect(furthest(calm.seen, idle.seen), say).toBeLessThan(1e-4)
       }
       const full = await poses(id, false, 0, false, true), idle = await poses(id, false, 0, false, false); expect(furthest(full.seen, idle.seen)).toBeGreaterThan(0.05)
-      const part = (p: typeof full) => p.seen.map(at => at.slice(13)); if (id !== 'harpoon') expect(furthest(part(full), part(idle)), 'its parts').toBeGreaterThan(0.002)
+      const part = (p: typeof full) => p.seen.map(at => at.slice(13)); if (id !== 'harpoon' && id !== 'pump') expect(furthest(part(full), part(idle)), 'its parts').toBeGreaterThan(0.002)
     })
     it('of the lever draws its bolt back with the stroke, and leaves it shut with fewer flashes', async () => {
       const stroke = async (fewer: boolean) => { const { ctx, keys, more } = await range60('lever', false, -30, 0, fewer), bolt = inHand(ctx.scene, 'lever').getObjectByName('bolt')!, home = bolt.position.z; keys.tap('fire'); let far = 0; for (let i = 0; i < 90; i++) { more(); far = Math.max(far, bolt.position.z - home) } return { far, left: bolt.position.z - home } }
@@ -314,10 +315,10 @@ describe('in the hand', () => {
   it('moves the parts of a gun and never takes the gun itself for one of them', async () => {
     for (const id of Object.keys(GUNS)) { const m = assemble(blocks(id), HOLDS[id]); expect(m.parts.size, id).toBeGreaterThan(1); for (const [name, p] of m.parts) expect(p.node, `${id} ${name}`).not.toBe(m.root) }
   })
-  for (const id of ['lever', 'pump']) for (const aimed of [false, true]) it(`works the ${id} of the ${id}${aimed ? ', aimed' : ''} after a shot and keeps the gun out of the view`, async () => {
+  for (const id of ['lever']) for (const aimed of [false, true]) it(`works the ${id} of the ${id}${aimed ? ', aimed' : ''} after a shot and keeps the gun out of the view`, async () => {
     const { ctx, keys, run, w } = await armed(), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1); ctx.scene.updateMatrixWorld(true) }
     w.give(id); if (aimed) keys.press('aim'); for (let i = 0; i < 150; i++) { run(STEP); show() }
-    const gun = ctx.scene.getObjectByName('gun in hand')!.getObjectByName(id)!, part = gun.children.map(c => c.getObjectByName(id)).find(o => o)!
+    const gun = ctx.scene.getObjectByName('gun in hand')!.children[0]!.children.find(c => c.name === id)!, part = gun.children.map(c => c.getObjectByName(id)).find(o => o)!
     const ahead = () => V(0, 0, -1).applyQuaternion(gun.getWorldQuaternion(new THREE.Quaternion())), rest = ahead(), home = part.position.clone(), turn = part.rotation.x
     keys.press('fire'); run(STEP); keys.release('fire'); show()
     let worst = 0, moved = 0
@@ -339,10 +340,11 @@ describe('in the hand', () => {
       const { ctx, keys, run, w } = await armed([]), show = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, kind = GUNS[id].feel.reload.kind; if (id !== 'sidearm') w.give(id)
       let told: string[] = [], over = false; ctx.bus.on('weapon:reload', e => { if (e.stage === 'done') over = true; else if (e.stage !== 'start') told.push(e.stage) })
       for (let i = 0; i < 90; i++) { run(STEP); show() }
-      w.slots[w.active]!.mag = empty ? 0 : GUNS[id].stats.mag - 2; keys.tap('reload')
+      if (id === 'pump') ctx.bus.on('weapon:handle', e => { if (e.what === 'throw') told.push('lock') })
+      w.slots[w.active]!.mag = empty ? 0 : Math.max(1, GUNS[id].stats.mag - 2); keys.tap('reload')
       const nods: { stages: string[]; by: number }[] = []; let fov = ctx.camera.fov
       for (let i = 0; i < 60 * 9 && !over; i++) { told = []; run(STEP); show(); if (told.length) nods.push({ stages: told, by: fov - ctx.camera.fov }); fov = ctx.camera.fov }
-      const ready = kind === 'mag' && !empty ? 'in' : 'rack', most = nods.reduce((a, b) => b.by > a.by ? b : a)
+      const ready = id === 'pump' ? 'lock' : kind === 'mag' && !empty ? 'in' : 'rack', most = nods.reduce((a, b) => b.by > a.by ? b : a)
       expect(over).toBe(true); expect(most.stages).toContain(ready); expect(most.by).toBeGreaterThan(0.25); expect(nods.filter(n => n.stages.includes(ready))).toHaveLength(1); for (const n of nods) if (n !== most) expect(n.by, n.stages[0]).toBeLessThan(most.by * 0.4)
       const { out, in: into, ready: last } = HOLDS[id].blows, size = (b: readonly number[]) => Math.hypot(b[0] * 2, b[1], b[2] * 0.6); expect(size(last)).toBeGreaterThan(Math.max(size(out), size(into)) * 1.35)
     })
@@ -366,7 +368,7 @@ describe('in the hand', () => {
         if (GUNS[id].stats.auto) expect(last.least, id).toBeLessThan(usual.least - 0.004)
       }
     })
-    it('the pump always shoves to the right, the lever to the left', () => { for (const [, yaw] of GUNS.pump.feel.pattern) expect(yaw).toBeLessThan(-0.3); for (const [, yaw] of GUNS.lever.feel.pattern) expect(yaw).toBeGreaterThan(0.3) })
+    it('Gullscare kicks to opposite sides and the lever always to the left', () => { const [left, right] = GUNS.pump.feel.pattern; expect(left[1]).toBeLessThan(-0.3); expect(right[1]).toBeGreaterThan(0.3); for (const [, yaw] of GUNS.lever.feel.pattern) expect(yaw).toBeGreaterThan(0.3) })
   })
   it('leaves no smoke hanging in the picture when the run is over', async () => {
     const { ctx, keys, run, w } = await armed([]), dye = (ctx.scene.getObjectByName('smoke') as THREE.Mesh).geometry.attributes.color, thick = () => { let sum = 0; for (let i = 0; i < dye.count; i++) sum += dye.getW(i); return sum }
@@ -393,11 +395,18 @@ describe('in the hand', () => {
     for (const id of ['pump', 'lever'] as const) {
       const { ctx, keys, run, w } = await armed(), step = () => { run(STEP); ctx.player.frame(STEP, 1); w.frame(STEP, 1) }, r = GUNS[id].feel.reload
       w.give(id); for (let i = 0; i < 90; i++) step()
-      const gun = ctx.scene.getObjectByName('gun in hand')!, left = gun.getObjectByName(id)!.getObjectByName('left')!, pinch = gun.getObjectByName(id)!.getObjectByName('pinch')!, rest = left.position.clone()
+      const gun = ctx.scene.getObjectByName('gun in hand')!.children[0]!.children.find(c => c.name === id)!, left = gun.getObjectByName('left')!, pinch = gun.getObjectByName('pinch')!, rest = left.position.clone()
       expect(left.visible && !pinch.visible).toBe(true)
-      w.slots[w.active]!.mag = 2; keys.tap('reload'); for (let i = Math.round((r.kind === 'single' ? r.open + r.each * 0.4 : 0) * 60); i > 0; i--) step()
+      w.slots[w.active]!.mag = id === 'pump' ? 1 : 2; keys.tap('reload'); for (let i = Math.round((r.kind === 'single' ? r.open + r.each * 0.4 : 0) * 60); i > 0; i--) step()
       expect(pinch.visible && !left.visible, id).toBe(true)
-      keys.tap('fire'); step(); expect(w.slots[w.active]!.mag).toBe(1); expect(left.visible && !pinch.visible).toBe(true)
+      keys.tap('fire'); step()
+      if (id === 'pump') {
+        expect(pinch.visible && !left.visible).toBe(true)
+        for (let i = 0; i < 60; i++) step()
+        expect(w.slots[w.active]!.reserve).toBe(41)
+      }
+      expect(w.slots[w.active]!.mag).toBe(1); expect(left.visible && !pinch.visible).toBe(true)
+      if (id === 'pump') { expect(left.position.distanceTo(rest)).toBeLessThan(0.002); continue }
       const first = left.position.distanceTo(rest); expect(first, id).toBeGreaterThan(0.05)
       step(); expect(left.position.distanceTo(rest)).toBeLessThan(first)
       for (let i = 0; i < 90; i++) step(); expect(left.position.distanceTo(rest)).toBeLessThan(0.002)
@@ -418,9 +427,9 @@ describe('in the hand', () => {
       if (left && GUNS[id].stats.mag < 2) continue
       const { ctx, run, w, keys } = await armed([]), told: string[] = [], name = `${id} ${level} ${left} ${fast}`; if (id !== 'sidearm') w.give(id); if (level) w.overhaul!(id, 1); if (fast) w.setPerks?.(new Set(['quickhands'] as const)); run(3)
       ctx.bus.on('weapon:reload', e => told.push(e.stage)); ctx.bus.on('weapon:handle', e => { expect(e.weapon).toBe(id); told.push(e.what) })
-      const reload = (seconds: number) => { told.length = 0; w.slots[w.active]!.mag = left; keys.tap('reload'); run(seconds) }, single = GUNS[id].feel.reload.kind === 'single'
-      reload(9); const heard = told.filter(x => ['drop', 'knock', 'spin', 'throw'].includes(x)), drops = !left && flies.includes(id)
-      expect(heard, name).toEqual([...drops ? ['drop'] : [], ...level ? [wants[id]] : []]); expect(told.at(-1), name).toBe('done')
+      const reload = (seconds: number) => { told.length = 0; w.slots[w.active]!.mag = left; if (id === 'pump') Object.assign(w.slots[w.active]!, { spent: left ? 1 : 3 }); keys.tap('reload'); run(seconds) }, single = GUNS[id].feel.reload.kind === 'single'
+      reload(9); const heard = told.filter(x => ['drop', 'knock', 'spin', 'throw'].includes(x)), drops = id === 'pump' || !left && flies.includes(id)
+      expect(heard, name).toEqual(id === 'pump' ? ['knock', 'drop', 'throw'] : [...drops ? ['drop'] : [], ...level ? [wants[id]] : []]); expect(told.at(-1), name).toBe('done')
       if (drops) expect(told.indexOf('drop'), name).toBeLessThan(told.indexOf('out'))
       if (level) expect(told.indexOf(wants[id]!), name).toBeGreaterThan(told.lastIndexOf('in')); if (level && single && told.includes('rack')) expect(told.indexOf('throw'), name).toBeLessThan(told.indexOf('rack'))
       // Broken off a moment after it began: the magazine is still in.

@@ -14,8 +14,6 @@ const hand = (seconds: number, back: Blow, forward: Blow): Cycle => ({
   staysOpen: true, rear: 0.38 * seconds, home: 0.95 * seconds, back, forward,
 })
 const CYCLE: Record<string, Cycle> = {
-  // The bright, broad side of the shotgun must not flash past a dark wall a second time. Keep the stroke mostly along the barrel.
-  pump: hand(0.36, [0.4, -0.28, -0.56], [-0.52, 0.15, 0.56]),
   lever: hand(0.4, [0.28, 0.58, 0.62], [-0.4, -0.88, -0.7]),
   sidearm: { bolt: 0.034, rear: 0.025, home: 0.075, staysOpen: true, back: [0.2, 0.84, -0.22], forward: [-0.23, -1.06, 0.3] },
   carbine: { bolt: 0.062, rear: 0.029, home: 0.1, staysOpen: true, back: [0.23, 0.46, -0.3], forward: [-0.29, -0.59, 0.28] },

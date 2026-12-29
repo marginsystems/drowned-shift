@@ -88,18 +88,23 @@ describe('an overhauled gun', () => {
   it('points where it shoots in the frame of a shot that breaks into a reload or its flourish', async () => {
     for (const id in GUNS) {
       const s = await range(), { w } = s; if (id !== 'sidearm') w.give(id); s.run(1.5); w.overhaul!(id, 2); w.overhaul!(id, 2); s.run(3)
-      const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!, metal = () => arm.getObjectByName(id)!.getObjectByName('metal')!, slot = w.slots[w.active]!, kind = GUNS[id].feel.reload.kind
+      const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!, metal = () => arm.children.find(o => o.name === id)!.getObjectByName('metal')!, slot = w.slots[w.active]!, kind = GUNS[id].feel.reload.kind
       const fire = () => { let shots = 0; const off = s.ctx.bus.on('weapon:fire', () => { shots++ }); s.keys.press('fire'); s.run(STEP); s.keys.release('fire'); off(); return { shots, turn: arm.rotation.toArray().slice(0, 3) as number[], at: arm.position.toArray(), spun: metal().rotation.x } }
-      slot.mag = 2; const plain = fire(); expect(plain.shots, id).toBe(1); s.run(6)
-      let stage = '', tried = 0, most = 0; s.ctx.bus.on('weapon:reload', e => { stage = e.stage })
+      // One shell in Gullscare fires the right barrel. Compare the same bore both times.
+      slot.mag = id === 'pump' ? 1 : 2; const plain = fire(); expect(plain.shots, id).toBe(1); s.run(6)
+      let stage = '', tried = 0, most = 0, blocked = 0; s.ctx.bus.on('weapon:reload', e => { stage = e.stage })
       // From the moment on that it can fire again: some of these are in the stage before the last, where it can not.
       for (const late of [0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
         slot.mag = 0; slot.reserve = kind === 'single' ? 1 : 99; stage = ''; s.keys.tap('reload'); for (let i = 0; i < 600 && slot.mag === 0; i++) s.run(STEP)
-        s.run(late); const now = arm.rotation.toArray(), tipped = Math.max(...plain.turn.map((v, i) => Math.abs(now[i] as number - v))), hit = fire(); if (hit.shots) { tried++; most = Math.max(most, tipped)
+        s.run(late); const now = arm.rotation.toArray(), tipped = Math.max(...plain.turn.map((v, i) => Math.abs(now[i] as number - v))), hit = fire()
+        if (id === 'pump' && late < 0.45) { expect(hit.shots).toBe(0); blocked++ }
+        if (hit.shots) { tried++; most = Math.max(most, tipped)
           hit.turn.forEach((v, i) => expect(Math.abs(v - plain.turn[i]!), `${id} ${late} turn ${i}`).toBeLessThan(0.06)); hit.at.forEach((v, i) => expect(Math.abs(v - plain.at[i]!), `${id} ${late} at ${i}`).toBeLessThan(0.02)); expect(hit.spun, id).toBe(0) }
         s.keys.clear(); s.run(6)
       }
-      expect(tried, id).toBeGreaterThan(1); expect(most, `${id}: it was tipped just before`).toBeGreaterThan(0.2); expect(stage).not.toBe('')
+      expect(tried, id).toBeGreaterThan(1); expect(stage).not.toBe('')
+      if (id === 'pump') expect(blocked).toBe(5)
+      else expect(most, `${id}: it was tipped just before`).toBeGreaterThan(0.2)
     }
   }, 60000)
   it('goes on with the same reload after a cut with the knife, and does not jump into another', async () => {

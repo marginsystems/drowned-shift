@@ -83,6 +83,8 @@ export interface Reach {
   knife(handle: THREE.Object3D): void
   /** The way of a hand in this frame. Without one it holds the gun. */
   hand(side: Side, keys: readonly Key[], t: number): void
+  /** Pad centre on the top lever, gun coordinates. */
+  thumb(x: number, y: number, z: number, share: number): void
   /** The old magazine, or the empty shell of a gun that has none, falls from where it is when the clock `t` of a reload goes past `at`. `from`: how far it has come out of the gun by then. Asked for in every frame: a reload that is taken up again later has its old one on the floor already. */
   toss(t: number, at: number, v: P, spin: P, from?: P): void
   /** A shoulder goes along with a blow in this frame, by so much. */
@@ -101,6 +103,8 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
   const leans = { left: new THREE.Vector3(), right: new THREE.Vector3() }
   let knife: THREE.Object3D | undefined, steel: THREE.Object3D | undefined, cutting = false, sink = 0
   const hold = new THREE.Vector3(0, 0, 0.022), straight = new THREE.Quaternion()
+  const pad = new THREE.Vector3()
+  let pressing = 0
   const known = new Map<string, Known>(), ask: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }, last: Record<Side, Ask> = { left: { keys: null, t: 0 }, right: { keys: null, t: 0 } }
   const m4 = new THREE.Matrix4(), gun = new THREE.Matrix4(), part = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), more = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = new THREE.Vector3()
   // The magazine that falls: its speed and spin, in the space of the eye.
@@ -161,6 +165,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
       arms.snap(); return told
     },
     hand(side, keys, t) { ask[side].keys = keys; ask[side].t = t },
+    thumb(x, y, z, share) { pad.set(x, y, z); pressing = share },
     lean(side, x, y, z) { leans[side].set(x, y, z) },
     toss(t, at, v, spin, from = NONE) { fly.from = from; fly.asked = true; fly.begins = fly.was >= 0 && fly.was < at && t >= at; fly.was = t; fly.start = v; fly.turns = spin },
     frame(dt, id, m, arm, fresh, lowered = 0) {
@@ -188,6 +193,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
           }
         } else if ((now.keys !== was.keys || now.t < was.t - 0.02 && now.keys) && !goesOn(was, now)) arms[side].soften(fresh ? 0 : 0.16)
         put(k, side, m); was.keys = now.keys; was.t = now.t; now.keys = null
+        if (side === 'right' && pressing) { arms.right.thumb(pad.applyMatrix4(gun), pressing); pressing = 0 }
         arms[side].shoulder.add(leans[side]); leans[side].set(0, 0, 0) // rig.ts has put it in its place for this picture
       }
       if (fresh || cutting !== cut) arms.snap()

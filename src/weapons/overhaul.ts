@@ -14,7 +14,7 @@ const OILED = 0.86, DARKER = 0.95
 interface Place { on: string; y: number; rx: number; ry: number; square: number; from: number; step: number; wide: number }
 const place = (on: string, y: number, rx: number, ry: number, square: number, from: number, step = 0.0165, wide = 0.0105): Place => ({ on, y, rx, ry, square, from, step, wide })
 export const PLACES: Record<string, Place> = {
-  sidearm: place('body', 0.026, 0.0081, 0.0081, 2, -0.109, 0.0115, 0.006), pump: place('body', 0.0298, 0.0133, 0.0133, 2, -0.214),
+  sidearm: place('body', 0.026, 0.0081, 0.0081, 2, -0.109, 0.0115, 0.006), pump: place('pump', 0.03, 0.0253, 0.0176, 2.7, -0.234, 0.019, 0.008),
   carbine: place('body', 0.0118, 0.0194, 0.0337, 2.4, -0.146), smg: place('body', 0.022, 0.021, 0.021, 2, -0.148),
   lever: place('body', 0.0186, 0.0199, 0.0304, 2.2, -0.2275), lmg: place('body', 0.02, 0.0264, 0.0264, 2, -0.246, 0.024, 0.012),
   harpoon: place('body', 0.028, 0.0228, 0.0228, 2, -0.2), flare: place('barrel', 0.028, 0.0224, 0.0224, 2, -0.114),
@@ -47,7 +47,8 @@ function band({ rx, ry, square, wide }: Place) {
 export function rings(id: WeaponId, root: THREE.Object3D): (level: number) => void {
   const p = PLACES[id]; if (!p) return () => {}
   // The stand-ins of blocks.ts have no such part: there the ring goes on the whole gun.
-  const on = root.getObjectByName(p.on) ?? root
+  // The name of the hinged assembly also names the whole gun.
+  const on = root.children.map(c => c.getObjectByName(p.on)).find(Boolean) ?? root
   // Old, dark brass. On the Tallyman the rings run back and forth with the slide, and new brass flashed with each shot where a wall holds the gun close to the eye.
   const shape = band(p), brass = new THREE.MeshStandardMaterial({ color: 0x755a2e, metalness: 1, roughness: 0.3 }); brass.name = 'brass ring'
   const all = Array.from({ length: RINGS }, (_, i) => { const m = new THREE.Mesh(shape, brass); m.name = 'ring'; m.position.set(0, p.y, p.from - i * p.step).sub(on.position); m.visible = false; on.add(m); return m })

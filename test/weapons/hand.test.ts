@@ -61,7 +61,9 @@ describe('a reload that is broken off', () => {
     const p = await play('sidearm', 3); p.keys.tap('reload'); p.run(0.4); p.w.reset(); p.start(); p.run(2); expect(p.log).toEqual([]); expect(p.w.reloading).toBe(0)
   })
   it('single rounds stay in, and the gun is ready', async () => {
-    const p = await play('pump', 1), r = GUNS.pump.feel.reload as { open: number; each: number }; p.keys.tap('reload'); p.run(r.open + 2.5 * r.each); expect(p.slot.mag).toBe(3); p.keys.tap('melee'); p.run(1); expect(p.w.reloading).toBe(0); expect(p.slot.mag).toBe(3)
+    const p = await play('pump', 0), r = GUNS.pump.feel.reload as { open: number; each: number }
+    p.keys.tap('reload'); p.run(r.open + 1.5 * r.each); expect(p.slot.mag).toBe(1)
+    p.keys.tap('melee'); p.run(1); expect(p.w.reloading).toBe(0); expect(p.slot.mag).toBe(1)
   })
 })
 
@@ -109,10 +111,10 @@ describe('out of a sprint', () => {
 })
 
 describe('the Gullscare after a shot', () => {
-  it('is thrown up once, hard, and comes to rest without swinging past its place, and the pump stroke hardly tips it', async () => {
-    const p = await play('pump', 6), arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!, rest = arm.rotation.x, up: number[] = []
+  it('is thrown up once, hard, and comes to rest without swinging past its place before the second shot', async () => {
+    const p = await play('pump', 2), arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!, rest = arm.rotation.x, up: number[] = []
     p.keys.tap('fire'); for (let i = 0; i < 50; i++) { p.run(STEP); up.push(arm.rotation.x - rest) }
     // Each time its lit side goes up and down across a dark wall is a flash, and two shots fall in a second.
-    const stroke = Math.round(GUNS.pump.feel.cycle! / STEP); expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(0.12); expect(Math.min(...up)).toBeGreaterThan(-0.005); expect(Math.max(...up.slice(stroke))).toBeLessThan(0.055)
+    const ready = Math.round(60 / GUNS.pump.stats.rpm / STEP); expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(0.12); expect(Math.min(...up)).toBeGreaterThan(-0.005); expect(Math.max(...up.slice(ready))).toBeLessThan(0.055)
   })
 })

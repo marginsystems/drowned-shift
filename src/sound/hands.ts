@@ -4,7 +4,7 @@ import type { Ctx, Events, Surface } from '../contract.ts'
 import { CUES } from './cues.ts'
 import type { Mixer, Place, Strip } from './mixer.ts'
 
-/** Seconds that a magazine falls from the gun to the floor, about 1.2 m, and how far to the left of the player it comes down, in metres. */
+/** Seconds that a magazine or hull falls from the gun to the floor, about 1.2 m, and how far to the left of the player it comes down, in metres. */
 export const FALLS = .5, ASIDE = .45
 const DOWN = new THREE.Vector3(0, -1, 0)
 
@@ -21,15 +21,17 @@ export class Hands {
     m.play(`${stage}.${id}`)
   }
   handle(m: Mixer, id: string, what: Events['weapon:handle']['what']) {
-    if (what === 'drop') { this.flown = true; m.play(`out.${id}`); this.fall() }
+    // The extractor trips before the hand reaches the cartridge pocket.
+    if (what === 'drop' && id === 'pump') { m.play('action.pump'); this.fall('hull') }
+    else if (what === 'drop') { this.flown = true; m.play(`out.${id}`); this.fall('magazine') }
     else if (what === 'spin') this.twirl = m.play('spin')
     else { if (what === 'throw') this.shut = true; if (CUES[`${what}.${id}`]) m.play(`${what}.${id}`) }
   }
   /** A shot, another gun or the next reload ends the turn around the finger. */
   release(m: Mixer) { if (this.twirl?.name === 'spin') m.stop(this.twirl, .05); this.twirl = null }
   private get proud() { const { slots, active } = this.ctx.weapons; return (slots?.[active]?.level ?? 0) > 0 }
-  private fall() {
-    const { from, look } = this, p = this.ctx.player.position; this.ctx.player.look(look); look.y = 0; const l = look.length() || 1; from.set(p.x + look.z / l * ASIDE + look.x / l * .3, p.y + 1, p.z - look.x / l * ASIDE + look.z / l * .3)
-    const h = this.ctx.world.ray(from, DOWN, 6); from.y = h ? h.point.y : p.y; this.there(`magazine.${this.floor(h?.surface, from)}`, from, 0, 1, FALLS)
+  private fall(kind: 'magazine' | 'hull') {
+    const { from, look } = this, p = this.ctx.player.position; this.ctx.player.look?.(look) ?? look.set(0, 0, -1); look.y = 0; const l = look.length() || 1; from.set(p.x + look.z / l * ASIDE + look.x / l * .3, p.y + 1, p.z - look.x / l * ASIDE + look.z / l * .3)
+    const h = this.ctx.world.ray(from, DOWN, 6); from.y = h ? h.point.y : p.y; this.there(`${kind}.${this.floor(h?.surface, from)}`, from, 0, 1, FALLS)
   }
 }

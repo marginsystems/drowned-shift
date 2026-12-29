@@ -8,7 +8,7 @@ import emblems
 from engrave import Plate, smooth
 from finish import Bench
 from shop import N, Mesh, Paint, Sheet, lathe, loose, picture, read, rounder, scratches, tone, write
-from yard import AXIS, jacket
+from yard import AXIS, BACK, TIP, twin
 
 RAW = os.path.join(sys.argv[1], 'weapons/pump-gullscare')
 TO = sys.argv[2]
@@ -17,7 +17,7 @@ dots = lambda *v: [round(x * D) for x in v]
 
 # ---------------------------------------------------------------- the pieces
 raw = loose(read(os.path.join(RAW, 'scene.gltf'))['ithaca_m37_riot'])
-# 0.967 m long, as it was. The trigger, the pump and the barrel lie where the hands look for them.
+# Keep the trigger, wrist and walnut forend in their original places.
 SCALE = 0.967 / 8.361
 raw.pos = (raw.pos - np.array([0, 0.400, 1.589])) * SCALE
 PUMP, RECEIVER, STOCK, BARREL, CAP, BAND, GUARD, BUTT, BEAD, SAFETY, TUBE = range(11)
@@ -37,9 +37,13 @@ raw = rounder(raw, raw.part == BARREL, 2.5e-5)
 # Seat the brass bead on the new ferrule, at the centre of the original sight line.
 raw.pos[raw.part == BEAD, :, 1] += 0.0038
 print(f'  {was} triangles, {len(raw.pos)} with round things round')
-ROOM = (12, 772, 484, 1002)
-hull = [(-0.0205, 0.0), (-0.0205, 0.0072), (-0.0212, 0.0088), (-0.0204, 0.0098), (0.0215, 0.0099), (0.0218, 0.0102), (0.0350, 0.0102), (0.0354, 0.0111), (0.0364, 0.0111), (0.0367, 0.0104), (0.0367, 0.0036), (0.0364, 0.0034), (0.0364, 0.0)]
+ROOM = (12, 772, 275, 1002)
+hull = [(-0.0205, 0.0), (-0.0205, 0.0072), (-0.0212, 0.0088), (-0.0204, 0.0098), (0.0215, 0.0099), (0.0218, 0.0102), (0.0350, 0.0102), (0.0354, 0.0111), (0.0364, 0.0111), (0.0367, 0.0104), (0.0367, 0.0038), (0.03635, 0.00355), (0.03635, 0.00332), (0.0366, 0.00314), (0.0366, 0.0)]
 shell = lathe(hull[::-1], 40, [v / 1500 for v in ROOM])
+# A flat chart for the headstamp and primer. Unrolling a disc makes every
+# scratch converge on its centre and squashes the letters at the edge.
+cap = shell.pos[..., 2].min(1) >= 0.03635
+shell.uv[cap] = (np.array([382, 888]) + shell.pos[cap, :, :2] * [8700, -8700]) / 1500
 shell.part[:] = SHELL
 HOME = np.array([-0.03, -0.12, -0.08])
 shell.move(HOME)
@@ -99,7 +103,7 @@ b.walnut(wood, mesh, (PUMP, STOCK), np.where(part == PUMP, 1.15 + 0.25 * middle,
 
 # ---------------------------------------------------------------- the emblem, cut into the left side
 left = (part == RECEIVER) & (sheet.nor[..., 0] < -0.9) & ~inside
-b.relief(emblems.gullscare(), left, (Z + 0.1085) * 1000, (Y - 0.0131) * 1000)
+b.relief(emblems.gullscare(), left, (Z + 0.1050) * 1000, (Y - 0.0131) * 1000)
 # One more fish on the top, behind the matted rib: the eye rests there, from the hip and over the bead.
 b.relief(emblems.bait(), (part == RECEIVER) & (sheet.nor[..., 1] > 0.55) & ~inside, (Z + 0.0425) * 1000, X * -1000)
 print('  the gull is in')
@@ -152,11 +156,21 @@ p.to(smooth(0.3, 0.7, touch) * np.clip(0.82 + 0.4 * small, 0, 1), tone('#16110e'
 scuff = scratches(900, 200, 9) * s
 p.to(scuff * 0.25, tone('#c9a36a'), 0.5)
 
+# The visible heads read from the breech when a shell has seated.
+stamp = Plate(22, 22, 24)
+stamp.engrave(stamp.text('G U L L', 0, 6.4, 2.25), 0.34, 1.7)
+stamp.engrave(stamp.text('YARD   12', 0, -6.2, 2.1, gap=0.08), 0.34, 1.7)
+for side in [-1, 1]:
+    stamp.engrave(stamp.text('•', side * 7.25, 0, 3.25), 0.34, 1.7)
+b.high = np.where(face, high - 0.00013 * np.exp(-((r - 0.00965) / 0.00015) ** 2), high)
+b.letters(stamp, face, (X - HOME[0]) * 1000, (Y - HOME[1]) * 1000, tint='#513317')
+p.shade[face & (r > 0.0032) & (r < 0.00375)] *= 0.4
+
 # ---------------------------------------------------------------- done
-b.high = high
 pictures = b.pictures()
-moving = np.isin(mesh.part, (PUMP, BAR))
-home = np.array([0, 0, -0.37])
-body = Mesh.join(mesh.pick(~moving & (mesh.part != SHELL)), jacket())
-nodes = dict(body=(body, np.zeros(3)), pump=(mesh.pick(moving), home), shell=(mesh.pick(mesh.part == SHELL), HOME))
-write(TO, 'pump', nodes, dict(sight=(0, 0.0525, -0.16), muzzle=(0, AXIS, -0.650), eject=(0.012, -0.006, -0.105)), pictures, (93, 94, 89))
+frame = (RECEIVER, INNER, CARRIER, BOLT, 20)
+stock = (STOCK, GUARD, BUTT, SAFETY, 14, 15, 16, 17, 18, 19, 21, 23, 24, 25, 27)
+nodes = twin(mesh.pick(np.isin(mesh.part, frame)), mesh.pick(np.isin(mesh.part, stock)),
+             mesh.pick(mesh.part == PUMP), mesh.pick(mesh.part == BEAD))
+nodes['shell'] = (mesh.pick(mesh.part == SHELL), HOME)
+write(TO, 'pump', nodes, dict(sight=(0, 0.0525, -0.16), muzzle=(0, AXIS, TIP), eject=(0, AXIS, BACK)), pictures, (93, 94, 89))

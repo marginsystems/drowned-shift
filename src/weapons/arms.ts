@@ -83,6 +83,8 @@ export interface Arm {
   /** Puts the hand on a grip point. The first one in a frame counts all the way, each one after it `share` of the way from there.
    *  @param closed 0: the fingers are open, 1: as the pose has them @param trigger 0: the first finger lies along the frame, 1: on the trigger */
   take(pose: string, at: THREE.Vector3, turn: THREE.Quaternion, closed?: number, trigger?: number, share?: number): void
+  /** Reach a control with the thumb only. Other fingers stay on the grip. */
+  thumb(target: THREE.Vector3, share: number): void
   /** Closes the fingers of a grip around the real thing, and keeps it as a pose called `name`. For when a gun is loaded, not for every frame. */
   fit(name: string, how: Fitting): Fitted
   has(pose: string): boolean
@@ -230,6 +232,9 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       v.copy(pose.at).applyQuaternion(toward).add(to); q.copy(toward).multiply(pose.turn)
       if (share < 1) { at.lerp(v, share); turn.slerp(q, share); blend(now, now, one, share) } else { at.copy(v); turn.copy(q); taken = pose; point.copy(to); axes.copy(toward) }
     },
+    thumb(target, share) {
+      if (taken && share > 0) fingers.thumb(now, target.sub(at).applyQuaternion(q.copy(turn).invert()), share)
+    },
     fit(name, how) {
       const from = find(how.pose), pose: Pose = { at: from.at.clone(), turn: from.turn.clone(), q: from.q.slice(), trigger: from.trigger?.slice() ?? null }
       // Everything is worked out in the space of the hand, where nothing moves but the fingers.
@@ -348,6 +353,7 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
     for (let i = 1; i < 3; i++) { spot[i].copy(at[o + i]).applyQuaternion(axes[i - 1]).add(spot[i - 1]); axes[i].copy(axes[i - 1]).multiply(q.fromArray(row, i * 4)) }
   }
   const padNow = () => v.copy(pad.at).applyQuaternion(axes[2]).add(spot[2])
+  const thumbPad = new THREE.Vector3().fromArray(balls[14], balls[14].length - 4)
   /** Turns the first finger so that its pad lies at `goal`: the two outer joints for how far away that is, more or less bent than in `like`, and the knuckle for the direction. */
   function reach(pose: Pose, goal: THREE.Vector3, like: Float32Array): Float32Array {
     const far = goal.distanceTo(at[1]), to = pose.q.slice()
@@ -414,6 +420,22 @@ function measure(mesh: THREE.SkinnedMesh, joints: THREE.Object3D[], end: string)
   }
   return {
     reach,
+    // Aim the fitted thumb at a moving control. Uncurl only as much as the
+    // reach needs. The last ball lies inside the pad, just short of the tip.
+    thumb(now: Float32Array, goal: THREE.Vector3, share: number) {
+      const root = N - 3, offset = 4 * root, distance = goal.distanceTo(at[root])
+      for (let i = 0; i < 4; i++) row[i] = now[offset + i]
+      let a = 0, b = 1.6
+      for (let j = 0; j < 11; j++) {
+        const t = (a + b) / 2
+        for (let i = 4; i <= 8; i += 4) THREE.Quaternion.slerpFlat(row as never, i, flat as never, offset + i, now as never, offset + i, t)
+        bend(4, now)
+        v.copy(thumbPad).applyQuaternion(axes[2]).add(spot[2]).sub(at[root])
+        if (v.length() > distance) a = t; else b = t
+      }
+      q.setFromUnitVectors(v.normalize(), w.copy(goal).sub(at[root]).normalize()).multiply(p.fromArray(now, offset)).normalize().toArray(row)
+      for (let i = 0; i < 12; i += 4) THREE.Quaternion.slerpFlat(now as never, offset + i, now as never, offset + i, row as never, i, share)
+    },
     /** Where a grip has the pad of the first finger, for a hand that has the same thing in another grip. */
     pad(from: Pose, to: Pose) { row.set(from.q.subarray(4, 16)); bend(0, from.q); return padNow().applyQuaternion(from.turn).add(from.at).sub(to.at).applyQuaternion(to.turn.clone().invert()).clone() },
     /** Closes all fingers of `pose` on the triangles, bone by bone from the knuckle out. `trigger`: the middle of its front. */

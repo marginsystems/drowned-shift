@@ -91,10 +91,21 @@ export interface Model {
 export function assemble(root: THREE.Object3D, hold: Hold): Model {
   const parts: Model['parts'] = new Map(), grips = GRIPS[root.name] ?? {}
   const metal = new THREE.Group(); metal.name = 'metal'; for (const c of [...root.children]) if (!HANDS.includes(c.name)) metal.add(c); root.add(metal)
+  // The loose round is a third instance. This lets one hand load without
+  // disturbing a live round on the other side, or the two flying empties.
+  if (root.name === 'pump') {
+    const hinge = metal.getObjectByName('pump'), tip = metal.getObjectByName('muzzle')
+    if (hinge && tip) hinge.attach(tip)
+    const shell = metal.getObjectByName('shell')
+    if (shell) for (const name of ['port', 'starboard']) {
+      const copy = shell.clone()
+      copy.name = name; copy.visible = false; shell.parent!.add(copy)
+    }
+  }
   // Places that a hand goes with and nobody sees. The lid, which it does not lift all the way up, and the next round or magazine while the empty one still flies.
   for (const name of ['lid', 'next']) { const q = name === 'lid' ? metal.getObjectByName('cover') : metal.getObjectByName('barrel')?.getObjectByName('shell') ?? metal.getObjectByName('mag'); if (q) { const o = new THREE.Object3D(); o.name = name; o.position.copy(q.position); o.quaternion.copy(q.quaternion); q.parent!.add(o) } }
   for (const name of PARTS) {
-    // Below the gun only: its own name is its id, and the lever rifle and the pump gun share theirs with the part that moves.
+    // Below the gun only: its own name is its id, and the lever rifle and the shotgun share theirs with the part that moves.
     let node: THREE.Object3D | undefined
     for (const c of root.children) node ??= c.getObjectByName(name)
     if (node) parts.set(name, { node, home: node.position.clone(), turn: node.rotation.clone(), now: [0, 0, 0, 0, 0, 0], want: [0, 0, 0, 0, 0, 0], hidden: false })
@@ -109,7 +120,7 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
 }
 /** The elbows of the shooter, from the eye. */
 const LEFT = new THREE.Vector3(-0.4, -0.56, -0.14), RIGHT = new THREE.Vector3(0.36, -0.46, 0.02)
-const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'next', ...HANDS]
+const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'port', 'starboard', 'next', ...HANDS]
 /** The first shot throws the gun hardest. The ones that follow it within APART seconds find it still in the shoulder: FOLLOW of the whole kick. A wall
  *  close ahead pulls gun and hands in, and there PULLED of it is left, or the gun would come through the eye. */
 const FOLLOW = 0.82, PULLED = 0.6
@@ -331,7 +342,10 @@ export function createRig(ctx: Ctx, body: () => Body) {
       if (ctx.settings.fewerFlashes && now.stage === 'none' && now.mag > 0 && !now.jam && model.root.name !== 'harpoon') for (const what of QUICK) { const p = model.parts.get(what); if (p) p.want.fill(0) }
       for (const [name, p] of model.parts) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
-        const k = settle || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
+        // The hinged pair and both rims share one sampled angle. Filtering
+        // positions after rotation makes them travel on chords through steel.
+        const linked = model.root.name === 'pump' && name !== 'body' && !HANDS.includes(name)
+        const k = settle || linked || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden
       }
