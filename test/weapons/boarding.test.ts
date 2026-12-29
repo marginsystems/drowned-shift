@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import { STEP, type Ctx } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
+import { BOARDS } from '../../src/stations/boards.ts'
 import { HAMMER, hammerShape, swing } from '../../src/stations/hands.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import type { Reach } from '../../src/weapons/reach.ts'
@@ -72,6 +73,13 @@ it('keeps a single pair of arms on the hammer or the weapon through breaks, retr
         const wide = Math.tan(ctx.camera.fov * Math.PI / 360) / half
         expect(-tip.x / tip.z * wide).toBeCloseTo(0.71 / 1.15, 4)
         expect(tip.y).toBeCloseTo(0, 4)
+        // With a level plank the top edge is at eye height. Even the shortest
+        // finger reaches over it, next to the ring finger, and curls behind it.
+        const joint = (name: string) => reach.arms.left.bones.get(name)!.getWorldPosition(V()).applyMatrix4(ctx.camera.matrixWorldInverse)
+        const little = joint('little3')
+        expect(little.y).toBeGreaterThan(0)
+        expect(little.z).toBeLessThan(joint('little1').z - BOARDS.thick)
+        expect(little.distanceTo(joint('ring3'))).toBeLessThan(0.034)
       }
     }
   }

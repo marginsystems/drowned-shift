@@ -56,8 +56,8 @@ interface Plank {
   strain: number; work: number; beat: number
   /** How far it is the last one that keeps them out, 0 to 1: it bows and cracks more than any before it. */
   brink: number
-  /** How far the loose end stands off the wall and how far it hangs down (radians), and how fast that changes. firm: nailed by hand, and nobody has pulled since. */
-  gape: number; gapeV: number; hang: number; hangV: number; firm: boolean
+  /** How far the loose end stands off the wall and how far it hangs down (radians), and how fast that changes. loosenedAt: lowest board count during a pull since this plank was seated. A new nail only seats its own plank. */
+  gape: number; gapeV: number; hang: number; hangV: number; loosenedAt: number
   nails: [number, number][]; live: boolean
   /** Its first point, and where the points of the stump, of the rest and of the nails in each end. */
   start: number; parts: number[]
@@ -102,12 +102,15 @@ interface Out { p: number[]; n: number[]; uv: number[]; c: number[]; k: number[]
  * `end` is the side of the larger one. Gives where each part of it ends: the stump, its torn face, the rest, its torn face, the nails of both.
  */
 function plankShape(long: number, high: number, k: number, end: number, crack: number, nails: [number, number][], out: Out): number[] {
-  const { rings, thick } = BOARDS, h = high / 2, t = thick / 2, e = 0.004, [u0, u1] = plankU(k * 4 + 1), shift = noise(k + 3), C = 8, N = 2 * C + 4
+  const { rings, thick } = BOARDS, h = high / 2, t = thick / 2, e = 0.004, [u0, u1] = plankU(k * 4 + 1), shift = noise(k + 3), C = 8
   // Round the plank: its front from below to above, the upper edge, its back, the lower edge. [y, z, normal y, normal z, u, column]
   const ring: number[][] = [], across = (c: number) => mix(-h + e, h - e, (c + (c > 0 && c < C - 1 ? jitter(k * 17 + c) * 0.36 : 0)) / (C - 1))
-  for (let c = 0; c < C; c++) ring.push([across(c), t, 0, 1, (across(c) + h - e) / (high - 2 * e), c])
+  // Leave room on the scan for each 45° bevel. Collapsing the front bevel
+  // to one texture coordinate made its tangent frame singular in grazing light.
+  const acrossFace = (c: number) => 0.027 + 0.946 * (across(c) + h - e) / (high - 2 * e)
+  for (let c = 0; c < C; c++) ring.push([across(c), t, 0, 1, acrossFace(c), c])
   ring.push([h, t - e, 1, 0, 1, C - 1], [h, -t + e, 1, 0, 0.92, C - 1])
-  for (let c = C - 1; c >= 0; c--) ring.push([across(c), -t, 0, -1, (across(c) + h - e) / (high - 2 * e), c])
+  for (let c = C - 1; c >= 0; c--) ring.push([across(c), -t, 0, -1, acrossFace(c), c])
   ring.push([-h, -t + e, -1, 0, 0.08, 0], [-h, t - e, -1, 0, 0, 0])
   const tint = new THREE.Color(TINT[k % TINT.length]).multiplyScalar(0.82 + noise(k * 3 + 1) * 0.3), wave = (x: number) => Math.sin(x * 5 + k) * 0.003
   // It breaks along the grain: a few long teeth, many short ones, and askew. The stump is longer behind than in front, so that its raw wood looks into the room.
@@ -155,7 +158,8 @@ function plankShape(long: number, high: number, k: number, end: number, crack: n
   const all = [torn, ...Array.from({ length: rings - 2 }, (_, s) => inner(s + 1)), rag(end)]
   piece(end > 0 ? all : all.reverse(), end); marks.push(mark()); tear(sign, 3, 0.1); marks.push(mark())
   // Dark heads, and a bright shaft that one sees only as long as the nail is not in.
-  const pin = lathe([[0, -0.064], [0.0032, -0.056], [0.0032, 0]], 3), cap = lathe([[0, 0], [0.0098, 0], [0.0098, 0], [0, 0.0055]], 5), foot = pin.p.length
+  // One raised rim with a hard normal split keeps the underside off the timber.
+  const pin = lathe([[0, -0.064], [0.0032, -0.056], [0.0032, 0]], 3), cap = lathe([[0, 0], [0.0098, 0.0015], [0.0098, 0.0015], [0, 0.0055]], 5), foot = pin.p.length
   const nail: Geo = { p: [...pin.p, ...cap.p], n: [...pin.n, ...cap.n], uv: [...pin.uv, ...cap.uv], i: [...pin.i, ...cap.i.map(i => i + foot / 3)] }, head = new THREE.Color(0.9, 0.88, 0.85), shaft = new THREE.Color(0.5, 0.5, 0.48)
   for (const [x, y] of nails) {
     const at = out.p.length / 3
@@ -207,11 +211,16 @@ class Window {
       const end = i < 2 ? i ? -odd : odd : jitter(k * 5.3) > 0 ? 1 : -1, stump = mix(STUMP.long[0], STUMP.long[1], noise(k * 4.1)), crack = -end * (long / 2 - stump)
       const nails = ([[-end, -1], [-end, 1], [end, -1], [end, 1]] as const).map(([sx, sy]): [number, number] => [sx * (long / 2 - 0.052 - noise(k * 7 + sx + sy * 2) * 0.024), sy * high / 2 * (0.35 + noise(k + sx * sy) * 0.25)])
       const parts = plankShape(long, high, k, end, crack, nails, out), over = i > 3 ? 1 : 0, slot = SLOT[i]
-      const home = new THREE.Vector3(jitter(k + 0.5) * 0.05, spot.sill + pitch * (slot + 0.5) + jitter(k * 1.9) * pitch * 0.1, wall + BOARDS.thick * (0.5 + over) + over * 0.003)
-      const homeQ = new THREE.Quaternion().setFromAxisAngle(Z, jitter(k * 3.7 + 1) * (over ? 0.13 : 0.055))
+      // Pairs on the same face of the jamb share a slope. Spend only the
+      // clearance left above the sawn edge on offset and independent tilt.
+      const slope = jitter((index * 3 + Math.floor(slot / 2)) * 3.7 + 1) * (over ? 0.11 : 0.05)
+      const room = Math.max(0, (pitch - high) / 2 - 0.006), x = jitter(k + 0.5) * 0.05
+      const y = spot.sill + pitch * (slot + 0.5) + Math.tan(slope) * x + jitter(k * 1.9) * room * 0.28
+      const home = new THREE.Vector3(x, y, wall + BOARDS.thick * (0.5 + over) + over * 0.003)
+      const homeQ = new THREE.Quaternion().setFromAxisAngle(Z, slope + jitter(k * 3.7 + 1) * room * 0.68 / (long / 2 + 0.12))
       this.planks.push({
         state: At.On, i, long, high, home, homeQ, from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), body: newBody(long, high), stub: newBody(stump + 0.03, high), apart: false, left: 0, droop: 0, stubFrom: new THREE.Vector3(), stubQ: new THREE.Quaternion(),
-        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, brink: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, firm: false, nails, live: true, start, parts, was: MOVES.map(() => 0), now: MOVES.map(() => 0),
+        end, crack, middle: -end * (long - stump) / 2, up: slot > 3 ? -1 : 1, edge: slot > 3 ? -1 : 1, p: 1, auto: false, wait: 0, bend: 0, struck: 3, seat: 3, strain: 0, work: 0, beat: 0, brink: 0, gape: 0, gapeV: 0, hang: 0, hangV: 0, loosenedAt: MAX_BOARDS, nails, live: true, start, parts, was: MOVES.map(() => 0), now: MOVES.map(() => 0),
       })
     }
     // In a full window the fingers take the side on which there is more room between the planks.
@@ -224,6 +233,24 @@ class Window {
     const timber = new Uint16Array(out.p.length / 3)
     for (const k of this.planks) timber.fill(index * MAX_BOARDS + k.i, k.start, k.start + k.parts[5])
     g.setAttribute('timber', new THREE.BufferAttribute(timber, 1))
+    // Offsets from the two nails on this piece, in the original plane of the
+    // wood. The stain follows the grain even when the timber bends and splits.
+    const holes = new Float32Array(timber.length * 4), edge = new Float32Array(timber.length * 2)
+    for (const k of this.planks) {
+      for (let i = 0; i < k.parts[3]; i++) {
+        const j = k.start + i, x = out.p[j * 3], y = out.p[j * 3 + 1]
+        const a = i < k.parts[1] ? 0 : 2
+        for (let b = 0; b < 2; b++) {
+          const nail = k.nails[a + b]
+          holes[j * 4 + b * 2] = x - nail[0]
+          holes[j * 4 + b * 2 + 1] = y - nail[1]
+        }
+        edge[j * 2] = y
+        edge[j * 2 + 1] = k.high / 2
+      }
+    }
+    g.setAttribute('holes', new THREE.BufferAttribute(holes, 4))
+    g.setAttribute('across', new THREE.BufferAttribute(edge, 2))
     g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array(out.p), 3).setUsage(THREE.DynamicDrawUsage)))
     g.setAttribute('normal', (this.nor = new THREE.BufferAttribute(new Float32Array(out.n), 3).setUsage(THREE.DynamicDrawUsage)))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(out.c, 4)); g.setAttribute('kind', new THREE.Float32BufferAttribute(out.k, 1)); g.setIndex(out.i)
@@ -270,8 +297,8 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     before(shader, renderer)
     shader.uniforms.boardPalm = { value: palm }
     shader.uniforms.heldTimber = heldTimber
-    shader.vertexShader = 'attribute float timber; uniform float heldTimber; varying float vHeldTimber;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvHeldTimber = abs(timber - heldTimber) < .5 ? 1. : 0.;')
-    shader.fragmentShader = 'uniform vec4 boardPalm; varying float vHeldTimber;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.vertexShader = 'attribute float timber; attribute vec4 holes; attribute vec2 across; uniform float heldTimber; varying float vHeldTimber; varying vec4 vHoles; varying vec2 vAcross;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvHoles = holes; vAcross = across; vHeldTimber = abs(timber - heldTimber) < .5 ? 1. : 0.;')
+    shader.fragmentShader = '#define CRATE_PLANK\nuniform vec4 boardPalm; varying float vHeldTimber; varying vec4 vHoles; varying vec2 vAcross;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (boardPalm.w > 0. && vHeldTimber > .5) {
         vec3 at = (viewMatrix * vec4(boardPalm.xyz, 1.)).xyz;
         vec3 d = (-vViewPosition - at) / max(.55, -at.z);
@@ -289,11 +316,16 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   /** What the player nails up, where, and how long the hammer still rests on it when it is up. */
   let holding: Plank | null = null, holdAt: Window | null = null, linger = 0
   const want = (w: Window) => clamp(ctx.rules.boards.get(w.spot.id) ?? MAX_BOARDS, 0, MAX_BOARDS)
-  /** How loose plank k is when c of them are left: how far its end is off the wall and how low that hangs. */
-  const slack = (k: Plank, c: number) => k.firm ? 0 : LOOSE.much[c]
-  const gapeOf = (k: Plank, c: number) => slack(k, c) * LOOSE.off * (single(k, c) ? LOOSE.out[k.i] : 0.9 + 0.1 * noise(k.i + k.long * 9)), hangOf = (k: Plank, c: number) => slack(k, c) * (single(k, c) ? LOOSE.low[k.i] : 0.018)
+  /** Keep each surviving board on its own nails, even as the player fills in the gaps. */
+  const slack = (k: Plank) => LOOSE.much[k.loosenedAt]
+  // Pulls can leave a set even at three and four boards. On the inner
+  // course, keep that set within the 3 mm gap to the next layer. At three
+  // boards the tip moves 0.42 × 75 mm × 0.05 × 1.42, about 2.2 mm.
+  // The shake itself still uses the full impulse.
+  const sag = (k: Plank) => slack(k) * (k.loosenedAt <= 2 ? 1 : 0.05)
+  const gapeOf = (k: Plank) => sag(k) * LOOSE.off * (single(k) ? LOOSE.out[k.i] : 0.9 + 0.1 * noise(k.i + k.long * 9)), hangOf = (k: Plank) => sag(k) * (single(k) ? LOOSE.low[k.i] : 0.018)
   /** The next one to go hangs from a single nail when the window is about to fall. */
-  const single = (k: Plank, c: number) => c <= 2 && k.i === c - 1
+  const single = (k: Plank) => k.loosenedAt <= 2 && k.i === k.loosenedAt - 1
 
   // ---------------------------------------------------------------- where a plank is
   /** Its stump is where the whole plank has it. */
@@ -306,10 +338,10 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     O.set(x, y, 0).applyQuaternion(k.homeQ).add(k.home).sub(v.set(x, y, 0).applyQuaternion(Q)); O.z += gape * 0.42
     if (h > 0) { Q.premultiply(q1.setFromAxisAngle(Z, h * HELD.turn)).premultiply(q1.setFromAxisAngle(Y, -h * (HELD.right - HELD.left) / k.long)); O.z += h * (HELD.right + HELD.left) / 2 }
   }
-  /** The same at time t, with c planks left: it trembles with whoever pulls, and the one on a single nail sways in the draught. */
-  function loose(k: Plank, c: number, t: number, strain: number) {
-    const shiver = slack(k, c) * strain, sway = slack(k, c) > 0 && single(k, c)
-    hung(k, k.gape + shiver * 0.009 * Math.sin(t * 31 + k.i * 2), k.hang + shiver * 0.012 * Math.sin(t * 23 + k.i) + (sway ? (k.i ? 0.012 : 0.005) * Math.sin(t * 1.9 + k.long * 9) : 0))
+  /** Even a tilted plank rests on its nail until an attacker shakes the frame. */
+  function loose(k: Plank, t: number, strain: number) {
+    const shiver = slack(k) * strain
+    hung(k, k.gape + shiver * 0.009 * Math.sin(t * 31 + k.i * 2), k.hang + shiver * 0.012 * Math.sin(t * 23 + k.i))
   }
   /** The next plank to go, from where it hangs. One end holds and cracks; with every pull the other one comes further off the wall and higher or lower. */
   function strained(k: Plank) {
@@ -357,7 +389,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     // Behind the last one they push, so it bursts into the room with whoever held it.
     const last = !k.i && !want(w), inward = dir && !last ? Math.sign(dir.dot(facing(w.spot.yaw, f)) || 1) : 1, s = k.i * 3.3 + ctx.now, b = k.body, floor = w.spot.position.y
     hung(k, k.gape, k.hang); if (k.strain) strained(k); else { b.pos.copy(O); b.q.copy(Q); join(k) }
-    k.state = At.Loose; let_(b); b.inside = inward > 0; k.auto = false; k.strain = k.work = k.beat = k.brink = 0; k.firm = false
+    k.state = At.Loose; let_(b); b.inside = inward > 0; k.auto = false; k.strain = k.work = k.beat = k.brink = 0
     // Into the room it flies. Outwards it is pulled through the opening, one end first.
     b.vel.set(inward > 0 ? jitter(s) * 0.7 : k.end * 0.5, 0.7 + noise(s + 1) * 0.9, inward > 0 ? 1.7 + noise(s + 2) * 1.3 : 0.2); b.spin.set(inward * (inward > 0 ? 3 + noise(s + 3) * 4 : 1), jitter(s + 4) * (inward > 0 ? 2.4 : 0.5), inward > 0 ? jitter(s + 5) * 3.5 : -k.end * (3.6 + noise(s + 3) * 1.4))
     keep(k); k.apart = true; k.droop = 0; k.left = mix(STUMP.hangs[0], STUMP.hangs[1], noise(s + 6)); let_(k.stub); k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q)
@@ -382,7 +414,16 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     for (const x of [-0.36, -0.1, 0.16, 0.4]) { w.root.localToWorld(r.set(x * w.spot.width, w.top + 0.02, w.planks[0].home.z + 0.02)); bits.burst('dust', n, r, f, 0.16, w.spot.position.y, 0.07); bits.burst('grit', Math.ceil(n / 3), r, f, 0.22, w.spot.position.y, 0.07) }
   }
   /** What hangs loosely in this window gets a knock. */
-  function shake(w: Window, but: Plank | null, much: number) { const c = want(w); for (const o of w.planks) if (o !== but && o.state === At.On) { const a = slack(o, c) * much; o.gapeV += a * (0.7 + 0.6 * noise(o.i)); o.hangV += a * jitter(o.i * 3 + o.beat + ctx.now) * 0.9 } }
+  function shake(w: Window, but: Plank, much: number) {
+    const c = want(w)
+    for (const o of w.planks) if (o.state === At.On) {
+      // A pull can loosen old nails, never drive them back in.
+      o.loosenedAt = Math.min(o.loosenedAt, c)
+      if (o === but) continue
+      const a = slack(o) * much
+      o.gapeV += a * (0.7 + 0.6 * noise(o.i)); o.hangV += a * jitter(o.i * 3 + o.beat + ctx.now) * 0.9
+    }
+  }
   /** Into the hands: from the floor if it lies there, else from beside the player. */
   function lift(w: Window, k: Plank, auto: boolean, wait: number) {
     if (k.state === At.Loose && k.body.inside && k.body.settle > 0) { k.from.copy(k.body.pos); k.fromQ.copy(k.body.q) } else {
@@ -392,14 +433,13 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
       k.from.copy(v); k.fromQ.setFromAxisAngle(n.set(0.3, 0.4, 1).normalize(), 1.1)
     }
     if (k.apart) { k.stubFrom.copy(k.stub.pos); k.stubQ.copy(k.stub.q) }
-    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = 0; k.struck = k.seat = 0; k.gape = k.gapeV = k.hang = k.hangV = 0; k.firm = true; keep(k)
+    k.state = At.Hands; k.p = 0; k.auto = auto; k.wait = wait; k.bend = 0; k.struck = k.seat = 0; k.gape = k.gapeV = k.hang = k.hangV = 0; k.loosenedAt = MAX_BOARDS; keep(k)
   }
   /** Out of the hands, onto the floor. */
   function drop(k: Plank) { if (holding === k) holding = null; k.state = At.Loose; let_(k.body); if (k.apart) { k.left = 0; let_(k.stub); k.stub.vel.set(0, 0, 0.3); k.stub.spin.set(1, 0, 1) } }
   /** p moves on. For every blow that lands on the way the nails and the plank go in by a step, and dust and chips come off. */
   function drive(w: Window, k: Plank, p: number) {
     const was = k.struck; k.p = p; k.struck = landed(p); if (k.struck <= was) return
-    w.rattle = Math.max(w.rattle, 0.5 + 0.2 * k.struck); shake(w, k, -0.3)
     const [x, y] = k.nails[k.end > 0 ? 2 : 0]; w.root.localToWorld(r.set(x, y, BOARDS.thick).applyQuaternion(k.body.q).add(k.body.pos)); facing(w.spot.yaw, f).multiplyScalar(0.9); f.y = 0.35
     bits.burst('chip', 3 + k.struck, r, f, 0.8, w.spot.position.y, 0.015); bits.burst('dust', 6 + 2 * k.struck, r, f.multiplyScalar(0.3), 0.3, w.spot.position.y, 0.05)
     // Dust out of the joints of the wall, along the whole plank.
@@ -462,7 +502,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
   function tell(w: Window) {
     const g = w.hand, k = w.planks[g.plank], { on, at, turn } = w.told; on[0] = g.on[0]; on[1] = g.on[1]
     if (k?.state !== At.On) return
-    loose(k, want(w), ctx.now, w.strain); if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k) }
+    loose(k, ctx.now, w.strain); if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k) }
     lay(g, k, at, turn); w.root.getWorldQuaternion(q2); for (let s = 0; s < 2; s++) { w.root.localToWorld(at[s]); turn[s].premultiply(q2) }
   }
 
@@ -483,7 +523,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
       holding = holdAt = null; heldTimber.value = -1; linger = palm.w = 0; hint.clear()
       for (const w of windows.values()) {
         const c = want(w), g = w.hand; g.on[0] = g.on[1] = 0; g.plank = g.who = -1; g.low = false; copy(w.hand0, g); copy(w.grip, g); w.strain = w.rattle = w.strain0 = w.rattle0 = 0
-        for (const k of w.planks) { rest(k); k.firm = false; k.struck = k.seat = 3; k.gape = gapeOf(k, c); k.hang = hangOf(k, c); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
+        for (const k of w.planks) { rest(k); k.loosenedAt = c; k.struck = k.seat = 3; k.gape = gapeOf(k); k.hang = hangOf(k); k.gapeV = k.hangV = 0; if (k.i >= c) k.state = At.Off; hung(k, k.gape, k.hang); k.body.pos.copy(O); k.body.q.copy(Q); join(k); keep(k); w.write(k) }
         w.flush()
       }
     },
@@ -521,7 +561,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
             // From the crack it crumbles all the time. Every pull shakes the window, and the end that comes loose spits splinters.
             const crumbs = k.strain > SPLIT && Math.floor(k.beat * 5) > Math.floor(was * 5), yank = Math.floor(k.beat) > Math.floor(was); if (!crumbs && !yank) continue
             facing(w.spot.yaw, f).multiplyScalar(0.5); f.y = 0.2; w.root.localToWorld(r.set(k.crack, 0, BOARDS.thick).applyQuaternion(k.body.q).add(k.body.pos)); bits.burst('splinter', 1, r, f, 0.5, w.spot.position.y, 0.07); if (!yank) continue
-            w.rattle = Math.max(w.rattle, 0.35 * k.strain); shake(w, k, 0.5 * k.strain); for (const o of w.planks) o.firm = false
+            w.rattle = Math.max(w.rattle, 0.35 * k.strain); shake(w, k, 0.5 * k.strain)
             bits.burst('chip', Math.round(5 * k.strain), r, f, 0.7, w.spot.position.y, 0.07); bits.burst('dust', 5, r, f, 0.3, w.spot.position.y, 0.1)
             w.root.localToWorld(r.set(k.end * k.long * 0.45, 0, BOARDS.thick).applyQuaternion(k.body.q).add(k.body.pos)); facing(w.spot.yaw, f).multiplyScalar(0.7); f.y = 0.3; bits.burst('splinter', 2 + Math.round(3 * k.strain), r, f, 0.8, w.spot.position.y)
             // At the last one the whole window gives: dirt from above with every pull, and one stump after the other lets go, the oldest first.
@@ -534,7 +574,7 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
           if (k.apart && k.left > 0 && k.state !== At.Hands && (k.left -= dt) <= 0) { k.stub.vel.set(0, 0, 0.45); k.stub.spin.set(1.5, 0, k.end * 2.5) }
           if (k.state !== At.On) continue
           // What is loose swings to where it hangs now, and not in one leap.
-          const gape = gapeOf(k, c), hang = hangOf(k, c)
+          const gape = gapeOf(k), hang = hangOf(k)
           if (Math.abs(gape - k.gape) + Math.abs(hang - k.hang) < 2e-4 && Math.abs(k.gapeV) + Math.abs(k.hangV) < 2e-3) { k.gape = gape; k.hang = hang; k.gapeV = k.hangV = 0; continue }
           k.gapeV += ((gape - k.gape) * 130 - k.gapeV * 7) * dt; k.gape = clamp(k.gape + k.gapeV * dt, 0, LOOSE.off * 1.1); if (k.gape === 0) k.gapeV = 0
           k.hangV += ((hang - k.hang) * 38 - k.hangV * 2.6) * dt; k.hang += k.hangV * dt
@@ -545,14 +585,13 @@ export function createBoards(ctx: Ctx, look: Look, bits: Bits): Boards {
     frame(t, dt) {
       const a = clamp(1 - (ctx.now - t) / STEP)
       for (const w of windows.values()) {
-        const c = want(w), strain = mix(w.strain0, w.strain, a), rattle = mix(w.rattle0, w.rattle, a); let move = false
+        const strain = mix(w.strain0, w.strain, a), rattle = mix(w.rattle0, w.rattle, a); let move = false
         for (const k of w.planks) {
           const moved = between(k, a); let live = k.live || moved; k.live = moved
           if (k.state === At.On) {
-            const s = slack(k, c), sway = s > 0 && single(k, c)
-            if (k.strain || strain || rattle || k.gapeV || k.hangV || k.seat < 3 || sway) live = k.live = true
+            if (k.strain || strain || rattle || k.gapeV || k.hangV || k.seat < 3) live = k.live = true
             if (live) {
-              loose(k, c, t, strain)
+              loose(k, t, strain)
               if (k.strain) strained(k); else { k.body.pos.copy(O); k.body.q.copy(Q); join(k); k.bend = strain * 0.004 * Math.sin(t * 11 + k.i * 2) + rattle * 0.007 * Math.sin(t * 95 + k.i * 2) }
             }
           } else if (k.state === At.Hands) { pose(k); live = true }

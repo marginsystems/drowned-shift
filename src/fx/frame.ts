@@ -141,7 +141,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
         dim*=1.-.3*edge*o.y;
       }
     }
-    vec3 c;
+    vec3 c;bool clearView=false;
     // A blow smears the picture outwards, a little more for red than for blue. Many small steps, because two or three would stand
     // beside each other as copies and turn windows and tiles into a rainbow.
     if(jolt>.002){
@@ -165,12 +165,27 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       c=vec3(0.);for(int i=0;i<20;i++){float f=float(i)+.5,a=f*2.4;c+=sane(texture2D(map,q+vec2(cos(a)/aspect,sin(a))*blur*sqrt(f/20.)).rgb,6.);}
       c/=20.;sharp=1.-clamp(blur*150.,0.,1.);
     }
-    else c=sane(texture2D(map,q).rgb,999.);
-    // A picture with fewer points than the screen is stretched, and looks soft. So what stands out from its four neighbours stands out a little more, but
-    // never beyond them, or every edge would get a rim. By the root, for the eye sees a step in the dark as well as one in the light.
-    if(keen*sharp>0.){
-      vec3 m=sqrt(sane(texture2D(map,q).rgb,999.)),n=sqrt(sane(texture2D(map,q+vec2(0.,pixel.y)).rgb,999.)),s=sqrt(sane(texture2D(map,q-vec2(0.,pixel.y)).rgb,999.)),e=sqrt(sane(texture2D(map,q+vec2(pixel.x,0.)).rgb,999.)),w=sqrt(sane(texture2D(map,q-vec2(pixel.x,0.)).rgb,999.));
-      vec3 k=clamp(m+(m*4.-n-s-e-w)*.25*keen,min(m,min(min(n,s),min(e,w))),max(m,max(max(n,s),max(e,w))));c=max(vec3(0.),c+(k*k-m*m)*sharp);
+    else {c=sane(texture2D(map,q).rgb,999.);clearView=true;}
+    // Four MSAA samples still leave visible steps along a backlit diagonal.
+    // Average along its tangent, never across the full change in brightness.
+    // The upscaler reuses these samples but must not sharpen that step again.
+    if(clearView || keen*sharp>0.){
+      vec3 m=sqrt(clearView?c:sane(texture2D(map,q).rgb,999.));
+      vec3 n=sqrt(sane(texture2D(map,q+vec2(0.,pixel.y)).rgb,999.)),s=sqrt(sane(texture2D(map,q-vec2(0.,pixel.y)).rgb,999.));
+      vec3 e=sqrt(sane(texture2D(map,q+vec2(pixel.x,0.)).rgb,999.)),w=sqrt(sane(texture2D(map,q-vec2(pixel.x,0.)).rgb,999.));
+      vec3 weights=vec3(.27,.6,.13);
+      vec2 change=abs(vec2(dot(e-w,weights),dot(n-s,weights)));
+      float slope=max(change.x,change.y);
+      float edge=smoothstep(.08,.22,slope);
+      vec3 k=clamp(m+(m*4.-n-s-e-w)*(.25*keen*(1.-edge)),min(m,min(min(n,s),min(e,w))),max(m,max(max(n,s),max(e,w))));
+      if(clearView && edge>0.){
+        vec3 along=mix(n+s,e+w,smoothstep(-.12,.12,change.y-change.x));
+        // Preserve fine lines and corners. A straight edge crosses the
+        // perpendicular pair and changes much less along the other pair.
+        float straight=1.-smoothstep(.36,1.,min(change.x,change.y)/slope);
+        k+=clamp((along-2.*m)*.25,vec3(-.1),vec3(.1))*edge*straight;
+      }
+      c=max(vec3(0.),c+(k*k-m*m)*sharp);
     }
     vec3 air;float shut=1.-touch(q,air);
     c=c*dim+texture2D(bloom,q).rgb*.05;

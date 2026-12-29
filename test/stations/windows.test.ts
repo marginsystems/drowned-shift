@@ -236,6 +236,57 @@ describe('a window that is about to fall', () => {
       }
     }
   })
+  it('leaves daylight between neighboring planks fixed to the same depth', () => {
+    start()
+    for (const id of ['w1', 'w2', 'w3']) {
+      fake.rules.boards.set(id, MAX_BOARDS); stations.reset(); run(STEP)
+      for (const [lower, upper] of [[0, 2], [3, 1], [4, 5]]) {
+        const a = points(id, lower, false), b = points(id, upper, false)
+        // A line between their silhouettes must clear even the ragged ends.
+        let gap = -Infinity
+        for (let i = -32; i <= 32; i++) {
+          const height = ([x, y]: number[]) => y - x * i / 200
+          gap = Math.max(gap, Math.min(...b.map(height)) - Math.max(...a.map(height)))
+        }
+        expect(gap, id + ' pair ' + lower + upper).toBeGreaterThan(0.002)
+      }
+    }
+  })
+  it('leaves every old plank and nail fixed through a cancelled repair, three blows and seating the new plank', () => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      start(n)
+      const position = (fake.ctx.scene.getObjectByName('boards:w2')!.children[0] as THREE.Mesh).geometry.getAttribute('position')
+      const end = position.count / MAX_BOARDS * n * 3, before = position.array.slice(0, end)
+      let travel = 0
+      const check = () => {
+        run(STEP)
+        for (let i = 0; i < end; i++) travel = Math.max(travel, Math.abs(position.array[i] - before[i]))
+      }
+      for (const finish of [false, true]) {
+        fake.rules.prompt = { id: 'w2', kind: 'board', label: '', cost: 0, can: true, hold: 1 }
+        for (let frame = 1; frame <= (finish ? 59 : 48); frame++) { fake.rules.progress = frame / 60; check() }
+        fake.rules.progress = 0; fake.rules.prompt = null
+        if (finish) fake.fix('w2')
+        for (let frame = 0; frame < 24; frame++) check()
+      }
+      expect(stations.boards.nailed('w2')).toBe(n + 1)
+      expect(travel, `motion of the first ${n} boards`).toBe(0)
+    }
+  })
+  it('keeps an old loose end after a new board is pulled, and lets the new nails work loose too', () => {
+    for (const count of [3, 4]) {
+      start(2)
+      const before = out('w2', 1)
+      for (let i = 2; i < count; i++) { fake.fix('w2'); run(1, 5) }
+      const seated = out('w2', 2)
+      come('w2'); run(1.6)
+      fake.list.length = 0; run(7, 5)
+      expect(out('w2', 1), 'the older plank still hangs out').toBeCloseTo(before, 3)
+      const set = out('w2', 2) - seated
+      expect(set, 'the pull left some play').toBeGreaterThan(0.0002)
+      expect(set, 'clear of the next layer').toBeLessThan(0.003)
+    }
+  })
   it('trembles when somebody pulls, and hangs from one nail when two are left', () => {
     start(2); run(2, 5); const slope = (k: number) => { const p = points('w2', k), [a, b] = ends(p.map(q => q[0])), mid = (x: number) => { const s = p.filter(q => Math.abs(q[0] - x) < 0.12).map(q => q[1]); return s.reduce((m, y) => m + y, 0) / s.length }; return Math.abs(mid(a) - mid(b)) / (b - a) }
     expect(slope(1)).toBeGreaterThan(0.15); const quiet = points('w2', 0); run(0.2); const calm = Math.max(...points('w2', 0).map((q, i) => Math.abs(q[2] - quiet[i][2])))

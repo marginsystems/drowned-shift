@@ -37,7 +37,7 @@ const BASE = { n: 1, max: 4, gap: 0, bend: .05, vary: 1.2, near: 2, fall: 1, roo
 const cues: Record<string, Cue> = {}
 const cue = (name: string, bus: BusId, level: number, make: Cue['make'], more: Partial<Cue> = {}) => { if (cues[name]) throw new Error(`two sounds are called ${name}`); cues[name] = { ...BASE, kin: name, make, bus, level, ...more } }
 
-const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-15, -16.5, -19], pump: [-14.5, -10, -7.5], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
+const SHOT: Record<string, [crack: number, body: number, thump: number]> = { sidearm: [-11.5, -10.5, -14.5], pump: [-11, -2, -6.5], carbine: [-12.5, -13.5, -14], smg: [-17.5, -17, -22], lever: [-13, -13, -11.5], lmg: [-15, -13, -13], harpoon: [-20, -17, -20.5], flare: [-22.5, -14.5, -17.5] }
 export const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
 /** A case on each floor. In a fight it is small change, so it stays low; a sheet of metal carries it further. */
 const CASE: Record<dead.Floor, number> = { stone: -33, wood: -34, grate: -31, water: -34 }
@@ -50,7 +50,7 @@ for (const id of guns.GUN_IDS) {
   cue(`crack.${id}`, 'gun', c, (d, i) => guns.crack(d, id, i), { n: 4, max: 6, bend: .06, vary: 1, room: .3 })
   cue(`body.${id}`, 'gun', b, (d, i) => guns.body(d, id, i), { n: 4, max: 5, bend: .05, vary: 1, room: .3 })
   cue(`thump.${id}`, 'gun', t, (d, i) => guns.thump(d, id, i), { n: 4, max: 4, bend: .05, vary: 1.2, room: .1 })
-  cue(`action.${id}`, 'gun', id === 'pump' ? -17.5 : id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
+  cue(`action.${id}`, 'gun', id === 'pump' ? -16 : id === 'lever' ? -20 : id === 'smg' ? -23 : -21.5, (d, i) => guns.action(d, id, i), { n: 4, max: 4, bend: .06, vary: 1.8, room: .2 })
 }
 for (const id of ['sidearm', 'carbine']) cue(`lock.${id}`, 'gun', -20.5, (d, i) => guns.lock(d, id, i), { n: 3, max: 2, bend: .04, vary: 1, room: .25 })
 for (const r of ROOM_IDS) cue(`tail.${r}`, 'gun', -21, d => gunTail(d, r), { n: 3, max: 3, bend: .06, vary: .8, room: 0 })

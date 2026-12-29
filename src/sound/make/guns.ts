@@ -22,10 +22,20 @@ interface Gun {
   action: [when: number, kind: 'knock' | 'spring' | 'belt' | 'air', level: number][]
 }
 export const GUNS: Record<string, Gun> = {
-  // A small, quick, dry snap with a slide.
-  sidearm: { crack: { ms: .55, bite: 2300, fade: .04, push: 3.2 }, body: { bands: [[430, 1], [760, .6], [1700, .4]], fade: .1, push: 2.4, close: [4800, 600] }, thump: { from: 190, to: 86, fade: .1, grit: 1.4 }, steel: [[2350, 1, .035], [3920, .8, .03], [6240, .45, .02]], action: [[.036, 'knock', .7], [.082, 'knock', 1]] },
-  // A wide, slow roar that opens with a slap and rolls out low. The pump is part of it.
-  pump: { crack: { ms: 2.2, bite: 1500, fade: .1, push: 5.6 }, body: { bands: [[98, 1.2], [190, 1.3], [430, .8], [950, .4]], fade: .44, push: 4.4, close: [4300, 190] }, thump: { from: 184, to: 41, fade: .5, grit: 3.2, drop: .085 }, steel: [], action: [] },
+  // A heavy slide with a sharp attack and a short, low report. Leave space for the slide to close before the next shot.
+  sidearm: {
+    crack: { ms: 1.2, bite: 2340, fade: .046, push: 3.6 },
+    body: { bands: [[210, 1.3], [360, 1], [740, .7], [1420, .34]], fade: .195, push: 3.5, close: [3400, 310] },
+    thump: { from: 178, to: 74, fade: .137, grit: 2.4, drop: .025 },
+    steel: [[1420, 1, .042], [2930, .75, .031], [4960, .4, .021]], action: [[.036, 'knock', .76], [.082, 'knock', 1]],
+  },
+  // A longer blast with a bright leading edge. Keep the pump audible after it.
+  pump: {
+    crack: { ms: 2.45, bite: 2900, fade: .11, push: 4.8 },
+    body: { bands: [[105, 1.25], [225, 1.3], [385, .95], [850, .5]], fade: .52, push: 4.2, close: [4800, 185] },
+    thump: { from: 155, to: 54, fade: .43, grit: 3.6, drop: .045 },
+    steel: [], action: [],
+  },
   // A hard, high whip crack over a tight body, and the spring in the stock that sings after it.
   carbine: { crack: { ms: .38, bite: 4600, fade: .06, push: 5 }, body: { bands: [[230, 1], [520, .7], [2700, .5]], fade: .15, push: 3.2, close: [8200, 480] }, thump: { from: 150, to: 62, fade: .17, grit: 2 }, steel: [[1640, .8, .05], [2870, 1, .045], [4720, .5, .03]], action: [[.04, 'knock', .8], [.05, 'spring', .75], [.1, 'knock', .9]] },
   // Light and papery: a tin box that chatters. What chest it has lies above 150 Hz, because running feet are heard under it, at 60 to 130 Hz.
@@ -69,7 +79,7 @@ function lay(d: Dsp, out: Wave, id: string, part: string, i: number, at: number,
 }
 /** The recorded gun under each of ours, how fast it runs (slower is bigger), and how much torn gas is heard over its blast. Null: only
  *  the body is recorded. A flare coughs, so its crack is made, and a dull shotgun blast lies under it. */
-const REAL: Record<string, [name: string, pitch: number, breath: number | null]> = { sidearm: ['sidearm', 1.04, .14], pump: ['pump', .84, .1], carbine: ['carbine', 1.1, .62], smg: ['smg', 1, .12], lever: ['lever', 1.02, .2], lmg: ['lmg', .92, .12], flare: ['pump', .7, null] }
+const REAL: Record<string, [name: string, pitch: number, breath: number | null]> = { sidearm: ['sidearm', .82, .15], pump: ['pump', .79, .15], carbine: ['carbine', 1.1, .62], smg: ['smg', 1, .12], lever: ['lever', 1.02, .2], lmg: ['lmg', .92, .12], flare: ['pump', .7, null] }
 
 /** The long receiver of the lever gun rings on after its shot, as a bell that was hit with a rag around it. */
 const ring = (d: Dsp) => d.modes(.16, [[2140, .3, .14], [3275, .2, .1], [4610, .1, .07]], .015)
@@ -79,18 +89,51 @@ export function crack(d: Dsp, id: string, i = 0): Wave {
   if (real) {
     // The blast as a microphone at the muzzle got it, and only a breath of torn gas over it. The push makes it as dense as an ear that is hit by it.
     const breath = d.env(d.high(d.white(.01 + g.fade * 1.4), d.about(g.bite * .6, .1)), .0008, g.fade * .8)
-    return d.seal(d.drive(d.peak(d.high(d.mix([d.env(real.x, .00008, g.fade * 2.2, .004), 1], [breath, gas ?? 0, d.rand(.001, .003)], ...id === 'lever' ? [[ring(d), .3, .001] as [Wave, number, number]] : []), id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
+    const out = d.mix([d.env(real.x, .00008, g.fade * 2.2, .004), 1], [breath, gas ?? 0, d.rand(.001, .003)], ...id === 'lever' ? [[ring(d), .3, .001] as [Wave, number, number]] : [])
+    if (id === 'pump') {
+      // A short burst above the rumble. Keep this brighter and shorter than the main recording.
+      const edge = played(d, 'pump.near', i + 1, d.about(1.08, .05))
+      if (edge) d.add(out, d.peak(d.env(d.high(edge.x, 1800), .0002, .08)), .9, d.rand(.004, .008))
+    }
+    if (id === 'sidearm') d.low(out, 2750)
+    return d.seal(d.drive(d.peak(d.high(out, id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
   }
   const x = d.blast(.012 + g.fade * 1.6, ms), hiss = d.env(d.high(d.white(.01 + g.fade * 1.6), d.about(g.bite * .55, .1)), .00025, g.fade)
   // The gas is torn, not smooth: it comes in two or three breaths.
   const tear = d.env(d.band(d.white(g.fade * 1.4), d.about(g.bite, .12), .8), .0008, g.fade * .7)
   let out = d.drive(d.mix([x, 1.5], [hiss, .75], [tear, .8, d.rand(.002, .005)]), g.push, .12)
+  if (id === 'sidearm') d.low(out, 2750)
   if (id === 'lever') out = d.mix([out, 1], [ring(d), .8, .001])
   if (id === 'harpoon') out = d.mix([d.env(d.band(d.white(.5), glide(5200, 1900, .3), .7), .004, .26), 1], [d.high(out, 700), .25])
   return d.seal(d.high(out, id === 'pump' || id === 'flare' || id === 'harpoon' ? 120 : 260), .0001, .01)
 }
 
-export function body(d: Dsp, id: string, i = 0): Wave {
+/** Keep the blast in the middle and let the air spread out behind it. The first swell is shared
+ *  by both ears so that the low mids survive on a phone. The shorter bursts to either side
+ *  break up the tail and fade before the pump moves. */
+function spread(d: Dsp, mono: Wave): [Wave, Wave] {
+  const rush = (hz: number, sec: number) => {
+    const x = d.band(d.pink(sec), glide(hz, hz * .45, sec * .6), .7)
+    d.high(x, 104)
+    const rate = d.rand(25, 36)
+    d.drive(d.peak(x), 4, .15)
+    d.gain(x, t => .73 + .27 * Math.sin(t * 6.283 * rate))
+    return d.env(x, .006, sec * 1.4, sec * .17)
+  }
+  d.add(mono, rush(d.about(490, .12), .25), 2.1, .036)
+  d.add(mono, rush(d.about(780, .12), .19), 1.8, .119)
+  d.add(mono, d.low(rush(d.about(148, .1), .25), 255), 3.3, .024)
+  const side = () => {
+    const x = mono.slice()
+    d.add(x, rush(d.about(1290, .2), .17), 1.8, d.rand(.026, .051))
+    d.add(x, rush(d.about(660, .2), .19), 1.45, d.rand(.081, .12))
+    return d.seal(d.drive(x, .2), .0002, .03)
+  }
+  const a = side(), b = side(), n = Math.max(a.length, b.length)
+  return [d.add(new Float32Array(n), a), d.add(new Float32Array(n), b)]
+}
+
+export function body(d: Dsp, id: string, i = 0): Wave | [Wave, Wave] {
   const g = GUNS[id].body, sec = g.fade * 1.7, src = d.white(sec), out = d.buf(sec)
   for (const [f, level] of g.bands) d.add(out, d.env(d.band(src.slice(), d.about(f, .08), 1.5), .0009, d.about(g.fade * Math.pow(400 / f, .16), .12)), level * d.about(1, .15))
   d.drive(d.peak(out, 1), g.push, .08); d.low(out, glide(g.close[0], g.close[1], g.fade), .8)
@@ -100,6 +143,15 @@ export function body(d: Dsp, id: string, i = 0): Wave {
   // crack's. played() gave us a copy of our own, so it is shaped in place. What is made lies quieter under it, for the lowest bands a field does not give back.
   if (real) { d.low(d.env(real, .0004, g.fade * 1.9, .01), glide(g.close[0] * 1.6, g.close[1] * 1.8, g.fade * 1.6), .7); d.drive(d.peak(real), g.push * 1.3, .08) }
   const all = d.high(d.mix([d.peak(out), real ? .42 : .8], [d.env(d.low(d.white(sec), 420), .002, g.fade * .8), real ? .2 : .35], ...real ? [[d.peak(real), .9] as [Wave, number]] : []), g.bands[0][0] * .4)
+  if (id === 'sidearm' || id === 'pump') {
+    // The first push of gas and the ragged part just behind it. Carry the blow up into the low mids,
+    // where a phone speaker can still play it. Leave the long reflections to the room.
+    const pump = id === 'pump', at = d.rand(.004, .008)
+    const pressure = d.band(d.pink(sec), glide(pump ? 340 : 385, pump ? 120 : 215, pump ? .115 : .058), .85)
+    d.env(pressure, .0012, g.fade * .74, pump ? .018 : .007)
+    d.add(all, d.drive(d.peak(pressure), 2.8, .17), .95, at)
+    if (pump) return spread(d, all)
+  }
   if (id === 'harpoon') {
     // The tube rings, the spring settles, the line runs out behind it and slows down.
     d.add(all, d.modes(.4, [[208, .5, .3], [521, .35, .22], [1127, .22, .16], [1893, .14, .1]], .02), .7)
@@ -144,6 +196,11 @@ export function action(d: Dsp, id: string, i = 0): Wave {
     // The slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it.
     const t = d.about(when, .1), real = kind === 'knock' && lay(d, x, id, n ? 'home' : 'back', i, t, level * .8, { lead: .012, rest: .03, weight: .5 })
     put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), real ? level * .5 : level, t)
+  }
+  if (id === 'pump') {
+    // Follow the travel under the two metal stops with a lower scrape of wood and steel.
+    put(slide(d, .062, 480, 1260), .38, 0)
+    put(slide(d, .105, 1180, 370), .45, .127)
   }
   return d.seal(x, .0004, .02)
 }

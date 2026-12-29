@@ -68,6 +68,31 @@ describe.each([['with the tape', taped], ['without it', made]])('told apart with
     // The submachine gun is light on purpose: seventy milliseconds apart, a low layer would cover the feet of the drowned.
     for (const id of GUN_IDS) expect(low[id], id).toBeGreaterThan(id === 'smg' ? -14 : -10); for (const id of ['pump', 'lever', 'lmg']) expect(low[id], id).toBeGreaterThan(-5.5); expect(low.smg).toBeLessThan(low.lmg - 3); expect(low.sidearm).toBeLessThan(low.pump - 3)
   })
+  it('the pistol hits hard on small speakers and clears before the next shot, while the pump rolls on', () => {
+    // Exclude both the sub-bass and the bright edge. At 400 rpm the pistol fires again after 150 ms.
+    const middle = (id: string, take: number) => d.low(d.high(shot(id, take), 150), 600)
+    const power = (x: Float32Array, from: number, to: number) => dB(sum(x.subarray(from * RATE, to * RATE)) / ((to - from) * RATE))
+    for (let i = 0; i < 4; i++) {
+      const pistol = middle('sidearm', i), pump = middle('pump', i), light = middle('smg', i)
+      const first = power(pistol, 0, .1)
+      expect(first - power(light, 0, .1)).toBeGreaterThan(5)
+      expect(first - power(pistol, .11, .15)).toBeGreaterThan(20)
+      expect(power(pump, .11, .15) - power(pistol, .11, .15)).toBeGreaterThan(12)
+    }
+  })
+  it('the shotgun spreads behind the initial crack and keeps its low mids when folded to mono', () => {
+    for (const b of of('body.pump')) {
+      expect(b.channels).toHaveLength(2)
+      const [left, right] = b.channels
+      expect(left.length).toBe(right.length)
+      const mid = left.map((v, i) => (v + right[i]) * .5), side = left.map((v, i) => (v - right[i]) * .5)
+      const energy = (x: typeof mid) => sum(d.low(d.high(x, 180), 960).subarray(.02 * RATE, .18 * RATE))
+      expect(sum(side.subarray(0, .02 * RATE))).toBe(0)
+      const width = dB(energy(side) / energy(mid))
+      expect(width).toBeGreaterThan(-16)
+      expect(width).toBeLessThan(-5)
+    }
+  })
   it('the eight whole shots are apart in weight, brightness, length and bite', () => {
     const at = GUN_IDS.map(id => [0, 1, 2].map(k => { const x = shot(id, k), all = sum(x); let part = 0, n = 0; while (part < .9 * all) part += x[n++] ** 2; return [below(x, 200) / 3, above(x, 2000) / 3, Math.log2(n), dB(sum(x.slice(0, RATE * .01)) / all) / 3] }).reduce((a, b) => a.map((v, i) => v + b[i] / 3), [0, 0, 0, 0]))
     const pairs = at.flatMap((a, i) => at.slice(0, i).map((b, k): [string, number] => [`${GUN_IDS[i]} and ${GUN_IDS[k]}`, Math.hypot(...a.map((v, n) => v - b[n]))])).sort((a, b) => a[1] - b[1]); console.info(pairs.slice(0, 4).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', '))

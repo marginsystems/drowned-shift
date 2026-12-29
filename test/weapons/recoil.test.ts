@@ -27,6 +27,21 @@ describe('the recoil', () => {
       const end = fine.at(-1)!; for (const x of Object.values(end)) expect(Math.abs(x)).toBeLessThan(0.002)
     })
   }
+  it('drives the pistol back into the hand, then settles for the next trigger pull', () => {
+    const k = HOLDS.sidearm.kick
+    for (const hz of [30, 60, 144]) {
+      const frames = shot(k, hz)
+      const peakBack = Math.max(...frames.map(p => p.z))
+      const peakRise = Math.max(...frames.map(p => p.rx))
+      expect(peakBack).toBeGreaterThan(0.039)
+      expect(peakBack).toBeLessThan(0.055)
+      expect(peakRise).toBeGreaterThan(0.20)
+      expect(peakRise).toBeLessThan(0.26)
+      // By the next legal shot the wrists have taken most of the kick.
+      const next = Math.ceil(hz * 60 / GUNS.sidearm.stats.rpm) - 1
+      expect(Math.abs(frames[next].rx)).toBeLessThan(0.04)
+    }
+  })
   it('is told a frame ahead without moving anything, and the next frame shows just that', () => {
     const k = HOLDS.pump!.kick, r = createRecoil(); r.take(k); r.fire(k, 1, 1, 0.01); r.step(1 / 60); r.show(k, 0); const now = { ...r }
     r.ahead(1 / 60, k, 0); const told = { z: r.z, y: r.y, rx: r.rx, ry: r.ry, rz: r.rz }; r.show(k, 0); expect({ ...r }).toEqual(now)

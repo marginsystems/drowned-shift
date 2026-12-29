@@ -86,6 +86,27 @@ const SURFACE = /* glsl */`
   vec3 grow = vec3( 0. ), sx = dFdx( vSpot ), sy = dFdy( vSpot ); float wide = ${PIXEL('sx', 'sy')}; // how a relief in space rises along each axis
   if ( kind == 0 || kind == 7 ) {
     skin *= textureGrad( woodA, st, gx, gy ).rgb; relief = textureGrad( woodB, st, gx, gy ).rgb; rough = relief.b;
+    #ifdef CRATE_PLANK
+      // The same scan at fibre scale, with the broad colour subtracted. Keep
+      // the grain running lengthwise and fade it before it reaches a pixel.
+      float detail = 1. - smoothstep( .0007, .0028, px );
+      vec2 fine = st * vec2( 3., 2. ) + vec2( .18, .37 );
+      vec2 dx = gx * vec2( 3., 2. ), dy = gy * vec2( 3., 2. );
+      vec3 pores = textureGrad( woodB, fine, dx, dy ).rgb;
+      float fibre = clamp( ( pores.b - textureGrad( woodB, fine, dx * 7., dy * 7. ).b ) * 2., -.35, .35 ) * detail;
+      float edge = vAcross.y - abs( vAcross.x );
+      float wear = ( 1. - smoothstep( .001, .012, edge + .008 * fibre ) ) * ( 1. - smoothstep( .004, .016, wide ) );
+      // Rain carries iron down from each nail. Vary its width with the grain.
+      vec2 hole = dot( vHoles.xy, vHoles.xy ) < dot( vHoles.zw, vHoles.zw ) ? vHoles.xy : vHoles.zw;
+      float wet = length( hole * vec2( 1., hole.y < 0. ? .41 : 1. ) );
+      float rust = 1. - smoothstep( .006, .025, wet * ( 1. + fibre ) );
+      skin *= vec3( 1.58, 1.45, 1.29 ) * ( 1. + fibre );
+      skin = mix( skin, skin * vec3( 1.24, 1.15, 1.03 ) + vec3( .044, .025, .011 ), wear );
+      skin *= mix( vec3( 1. ), vec3( .49, .22, .10 ), rust );
+      relief.xy += ( pores.xy - .5 ) * .3 * detail;
+      rough = clamp( rough + fibre * .14 + wear * .11 - rust * .09, .51, .97 );
+      bump = mix( .48, .91, detail ) * ( 1. - .63 * wear );
+    #endif
     if ( kind == 7 ) { skin *= .5; rough = .14 + .5 * smoothstep( .55, 1., rough ); } // soaked: darker, and it shines
   } else if ( kind == 1 ) {
     // vColor.a is how much of it is rust. The tint goes on the paint and not on the rust.
@@ -243,7 +264,7 @@ export function createLook(ctx: Ctx): Look {
       await Promise.all(SURFACES.map(async k => {
         const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
         t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = k.startsWith('wood') ? 16 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         let turn = 0
         /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */
         const send = async () => {

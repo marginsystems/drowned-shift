@@ -1,14 +1,16 @@
 # The gun workshop
 
-From a downloaded model to `public/weapons/<gun>.glb`, without Blender. It runs in about a minute. `gullscare.py` is the pattern: copy it and change it.
+From a downloaded model to `public/weapons/<gun>.glb`. Run `gullscare.py` from the project root. Its Blender steps run headlessly.
 
 A model that is too coarse for a gun this close to the eye is built anew: `metal.py` has solids with real, rounded edges, turned parts, screws and springs, cut and joined in Blender's kernel (`pip install bpy`, no window). `foghorn.py` is the pattern. Only the proportions, and a piece here and there, come from the model then, and its row in ASSETS.md says so.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli
+python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli bpy
 .venv/bin/python -B tools/weapons/models/gullscare.py <folder with the raw models> /tmp/pump.glb
 node tools/weapons/models/look.mjs /tmp/pump.glb /tmp/shots
 ```
+
+The Gullscare keeps the original texture layout. Its rib, ventilated jacket and muzzle ferrule are made in `yard.py` with Blender's geometry kernel. They use unlettered strips of the barrel's blued steel and the shell's brass. Rebuild `public/weapons/boards.glb` with `node tools/weapons/boards.mjs` after replacing the full model.
 
 What the file must be in the end is in [docs/GUNS.md](../../../docs/GUNS.md).
 

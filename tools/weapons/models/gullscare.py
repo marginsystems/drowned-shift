@@ -8,6 +8,7 @@ import emblems
 from engrave import Plate, smooth
 from finish import Bench
 from shop import N, Mesh, Paint, Sheet, lathe, loose, picture, read, rounder, scratches, tone, write
+from yard import AXIS, jacket
 
 RAW = os.path.join(sys.argv[1], 'weapons/pump-gullscare')
 TO = sys.argv[2]
@@ -21,7 +22,7 @@ SCALE = 0.967 / 8.361
 raw.pos = (raw.pos - np.array([0, 0.400, 1.589])) * SCALE
 PUMP, RECEIVER, STOCK, BARREL, CAP, BAND, GUARD, BUTT, BEAD, SAFETY, TUBE = range(11)
 CARRIER, BOLT, BAR, SHELL = 12, 13, 26, 99
-TUBE_Y, BORE_Y, BORE_R = 0.0, 0.0338, 0.0142
+STAMP_Y, STAMP_R = 0.0338, 0.0142
 
 # Nobody sees the inside of the receiver from close by: it gets a third of its place, and a shell gets the rest.
 lo, hi = raw.uv.min(1) * 1500, raw.uv.max(1) * 1500
@@ -33,6 +34,8 @@ raw.part[inner] = INNER = 98
 was = len(raw.pos)
 raw = rounder(raw, np.isin(raw.part, (PUMP, STOCK, BARREL, CAP, BAND, GUARD, BUTT, BEAD, TUBE, 14, 15, 17, 18, 19)), 9e-5)
 raw = rounder(raw, raw.part == BARREL, 2.5e-5)
+# Seat the brass bead on the new ferrule, at the centre of the original sight line.
+raw.pos[raw.part == BEAD, :, 1] += 0.0038
 print(f'  {was} triangles, {len(raw.pos)} with round things round')
 ROOM = (12, 772, 484, 1002)
 hull = [(-0.0205, 0.0), (-0.0205, 0.0072), (-0.0212, 0.0088), (-0.0204, 0.0098), (0.0215, 0.0099), (0.0218, 0.0102), (0.0350, 0.0102), (0.0354, 0.0111), (0.0364, 0.0111), (0.0367, 0.0104), (0.0367, 0.0036), (0.0364, 0.0034), (0.0364, 0.0)]
@@ -105,7 +108,7 @@ print('  the gull is in')
 words = Plate(84, 9, 24)
 words.engrave(words.text('COMPANY PROPERTY · YARD GUN No. 3', 0, 1.9, 2.4, gap=0.16), 0.34, 1.1)
 words.engrave(words.text('FOR GULLS ONLY', 0, -2.1, 2.4, gap=0.32), 0.34, 1.1)
-arc = np.arcsin(np.clip((Y - BORE_Y) / BORE_R, -1, 1)) * BORE_R
+arc = np.arcsin(np.clip((Y - STAMP_Y) / STAMP_R, -1, 1)) * STAMP_R
 b.letters(words, (part == BARREL) & (sheet.nor[..., 0] < -0.3) & ~inside, (Z + 0.2345) * 1000, (arc - 0.0035) * 1000)
 # On the right side somebody has painted what it is booked under.
 sign = Plate(70, 26, 24)
@@ -154,5 +157,6 @@ b.high = high
 pictures = b.pictures()
 moving = np.isin(mesh.part, (PUMP, BAR))
 home = np.array([0, 0, -0.37])
-nodes = dict(body=(mesh.pick(~moving & (mesh.part != SHELL)), np.zeros(3)), pump=(mesh.pick(moving), home), shell=(mesh.pick(mesh.part == SHELL), HOME))
-write(TO, 'pump', nodes, dict(sight=(0, 0.0525, -0.16), muzzle=(0, BORE_Y, -0.650), eject=(0.012, -0.006, -0.105)), pictures, (93, 94, 89))
+body = Mesh.join(mesh.pick(~moving & (mesh.part != SHELL)), jacket())
+nodes = dict(body=(body, np.zeros(3)), pump=(mesh.pick(moving), home), shell=(mesh.pick(mesh.part == SHELL), HOME))
+write(TO, 'pump', nodes, dict(sight=(0, 0.0525, -0.16), muzzle=(0, AXIS, -0.650), eject=(0.012, -0.006, -0.105)), pictures, (93, 94, 89))

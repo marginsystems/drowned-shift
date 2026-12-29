@@ -24,7 +24,7 @@ import { SHUT, SlowMotion } from './slowmo.ts'
 
 const OPEN = 21000
 /** For each gun: how much of the building it wakes in dB, how deep that sounds, how soon in seconds, and how bright in Hz. */
-const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [-3, 1.14, .01, 9000], pump: [6.5, .74, .018, 6000], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
+const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [2, .93, .012, 8200], pump: [4.5, .74, .027, 7600], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
 /** The cold store swallows most of a shot, the boiler house and the open water keep it. */
 const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
 /**
@@ -32,7 +32,7 @@ const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
  * left). So the mark of a hit comes a little later, when the shot has fallen, and louder by this many dB. What flies slower is
  * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
  */
-const THROUGH: Record<string, number | undefined> = { sidearm: .5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
+const THROUGH: Record<string, number | undefined> = { sidearm: 2.5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
 /** What does not work by itself after a shot: weapon:cycle says when. */
 const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }

@@ -27,13 +27,13 @@ export function createBoarding(ctx: Ctx, rig: ReturnType<typeof createRig>, reac
   const handle = new THREE.Vector3(-0.0002, 0.072, 0.0022)
   const fist = new THREE.Quaternion().setFromEuler(new THREE.Euler(-91.8 * degree, -0.7 * degree, 206.9 * degree))
   const grip = right.fit('hammer', { pose: 'knife', at: handle, turn: fist, gun: hammer, solid: [hammer], seat: true, around: [0, 1, 2, 3] })
-  // Solve the grip at the top edge, with the thumb on the near face. The three long
-  // fingers hook over the edge while the little finger braces the front.
-  const board = new THREE.BoxGeometry(0.31, 0.16, 0.018, 16, 8, 2).translate(0, -0.08, -0.009)
+  // Start from a cupped grip so even the little finger clears the rim. The four
+  // fingers curl over the same 24 mm timber edge, with the thumb on the near face.
+  const board = new THREE.BoxGeometry(0.31, 0.16, 0.024, 16, 8, 2).translate(0, -0.08, -0.012)
   const edge = new THREE.Mesh(board, new THREE.MeshBasicMaterial())
-  const seat = new THREE.Vector3(-0.00936, -0.0379, -0.01045), q = new THREE.Quaternion()
-  const brace = new THREE.Quaternion(0.341322, 0.712744, -0.082475, 0.607202).normalize()
-  const press = left.fit('brace', { pose: 'mag_hold', at: seat, turn: brace, gun: edge, solid: [edge], seat: true, around: [0, 1, 2, 3] })
+  const seat = new THREE.Vector3(0.0191966, -0.0375735, -0.017777), q = new THREE.Quaternion()
+  const brace = new THREE.Quaternion(0.5691392, 0.3016871, -0.6457568, 0.4099548).normalize()
+  const press = left.fit('brace', { pose: 'stock_trigger', at: seat, turn: brace, gun: edge, solid: [edge], seat: true, around: [0, 1, 2, 3] })
   board.dispose(); edge.material.dispose()
   const lift = new THREE.Quaternion(), roll = new THREE.Quaternion(), flat = new THREE.Quaternion()
   const nail = new THREE.Vector3(), palm = new THREE.Vector3(), next = new THREE.Vector3(), v = new THREE.Vector3()
@@ -47,12 +47,17 @@ export function createBoarding(ctx: Ctx, rig: ReturnType<typeof createRig>, reac
     const wide = HALF * ctx.camera.aspect
     const depth = tool ? 0.635 : 0.565
     const x = tool ? clamp(next.x / z, 0.07, Math.min(0.53, wide * 0.68)) : clamp(next.x / z, -Math.min(0.42, wide * 0.66), -0.07)
-    const y = clamp(next.y / z, tool ? -0.175 : -0.29, tool ? 0.38 : 0.45)
+    const y = clamp(next.y / z, tool ? -0.175 : -0.52, tool ? 0.38 : 0.45)
     next.set(x * depth, y * depth, -depth)
     // Cross a break between two boards without stretching or popping to the next nail.
     const distance = out.distanceTo(next)
     if (!placing || distance < 1e-6) out.copy(next)
-    else out.lerp(next, Math.min(1, delta * 2.7 / distance))
+    else {
+      // Catch the bottom plank as it rises into view. The fingers travel up with it
+      // instead of waiting in midair above the lower edge of the screen.
+      const speed = !tool && next.y > out.y ? 2.7 + 4 * smooth((-out.y - 0.08) / 0.13) : 2.7
+      out.lerp(next, Math.min(1, delta * speed / distance))
+    }
   }
 
   function reset() {
@@ -96,12 +101,14 @@ export function createBoarding(ctx: Ctx, rig: ReturnType<typeof createRig>, reac
       right.shoulder.set(0.21, -0.29, 0.04); right.pole.set(0.6, -1, 0).normalize()
       right.take('hammer', v.copy(handle).applyQuaternion(hammer.quaternion).add(hammer.position), q.copy(hammer.quaternion).multiply(fist))
 
-      // Keep the heel of the palm below the fingers. Release the board toward the player
-      // before drawing the arm down so it never trails across the new plank.
-      flat.setFromAxisAngle(Z, clamp((nail.y - palm.y) / Math.max(0.27, nail.x - palm.x) + 0.1, -0.24, 0.24) - down * 0.35)
-      flat.multiply(q.setFromAxisAngle(X, -down * 0.5))
+      // Unhook the fingertips over the rim before withdrawing the wrist. The same
+      // path in reverse seats the fingers from above, even if the player lets go early.
+      const pull = down * smooth(down / 0.16)
+      const clear = 0.021 * smooth(down / 0.1) * smooth((0.35 - down) / 0.25)
+      flat.setFromAxisAngle(Z, clamp((nail.y - palm.y) / Math.max(0.27, nail.x - palm.x) + 0.1, -0.24, 0.24) - pull * 0.35)
+      flat.multiply(q.setFromAxisAngle(X, -pull * 0.5))
       v.copy(seat).applyQuaternion(flat).add(palm)
-      v.x -= down * 0.09; v.y += 0.026 * Math.sin(Math.PI * down) - down * down * 0.6; v.z += down * 0.17
+      v.x -= down * 0.09; v.y += clear + 0.026 * Math.sin(Math.PI * down) - down * down * 0.6; v.z += pull * 0.17
       left.shoulder.set(-0.21, -0.32, 0.04); left.pole.set(-0.68, -1, 0).normalize()
       left.take('brace', v, q.copy(flat).multiply(brace), smooth((up - 0.58) / 0.42))
       arms.snap(); arms.frame(0)
