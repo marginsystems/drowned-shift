@@ -16,6 +16,7 @@ import { GRAIN } from './grain.ts'
 import { CARRY, GRIPS, PIVOT } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 import type { Reach } from './reach.ts'
+import { TWIN } from './gullscare.ts'
 import { createRecoil, type Chain } from './recoil.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
@@ -97,9 +98,17 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
     const hinge = metal.getObjectByName('pump'), tip = metal.getObjectByName('muzzle')
     if (hinge && tip) hinge.attach(tip)
     const shell = metal.getObjectByName('shell')
-    if (shell) for (const name of ['port', 'starboard']) {
-      const copy = shell.clone()
-      copy.name = name; copy.visible = false; shell.parent!.add(copy)
+    if (shell) {
+      // The wrist has its own target once the shells leave the fingers.
+      const cast = new THREE.Object3D()
+      cast.name = 'cast'; cast.position.copy(shell.position); shell.parent!.add(cast)
+      for (const name of ['port', 'starboard']) {
+        const copy = shell.clone()
+        // Rest position for fitting the paired grasp. Local +Y becomes
+        // left across the breech when the round rolls into alignment.
+        if (name === 'port') copy.position.y += 2 * TWIN.half
+        copy.name = name; copy.visible = false; shell.parent!.add(copy)
+      }
     }
   }
   // Places that a hand goes with and nobody sees. The lid, which it does not lift all the way up, and the next round or magazine while the empty one still flies.
@@ -120,7 +129,7 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
 }
 /** The elbows of the shooter, from the eye. */
 const LEFT = new THREE.Vector3(-0.4, -0.56, -0.14), RIGHT = new THREE.Vector3(0.36, -0.46, 0.02)
-const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'port', 'starboard', 'next', ...HANDS]
+const HANDS = ['left', 'right', 'pinch'], PARTS = ['body', 'bolt', 'mag', 'pump', 'lever', 'hammer', 'cover', 'lid', 'barrel', 'round', 'shell', 'port', 'starboard', 'cast', 'next', ...HANDS]
 /** The first shot throws the gun hardest. The ones that follow it within APART seconds find it still in the shoulder: FOLLOW of the whole kick. A wall
  *  close ahead pulls gun and hands in, and there PULLED of it is left, or the gun would come through the eye. */
 const FOLLOW = 0.82, PULLED = 0.6
@@ -344,7 +353,8 @@ export function createRig(ctx: Ctx, body: () => Body) {
         // What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there.
         // The hinged pair and both rims share one sampled angle. Filtering
         // positions after rotation makes them travel on chords through steel.
-        const linked = model.root.name === 'pump' && name !== 'body' && !HANDS.includes(name)
+        // The fallback glove must track the same curve up to release too.
+        const linked = model.root.name === 'pump' && name !== 'body' && name !== 'left' && name !== 'right'
         const k = settle || linked || QUICK.has(name) || p.hidden || !p.node.visible && name !== 'left' ? 1 : 1 - Math.exp(-32 * dt), v = p.now
         for (let i = 0; i < 6; i++) v[i] += (p.want[i] - v[i]) * k
         p.node.position.set(p.home.x + v[0], p.home.y + v[1], p.home.z + v[2]); p.node.rotation.set(p.turn.x + v[3], p.turn.y + v[4], p.turn.z + v[5]); p.node.visible = !p.hidden

@@ -399,6 +399,11 @@ describe('in the hand', () => {
       expect(left.visible && !pinch.visible).toBe(true)
       w.slots[w.active]!.mag = id === 'pump' ? 1 : 2; keys.tap('reload'); for (let i = Math.round((r.kind === 'single' ? r.open + r.each * 0.4 : 0) * 60); i > 0; i--) step()
       expect(pinch.visible && !left.visible, id).toBe(true)
+      if (id === 'pump') {
+        const cast = gun.getObjectByName('cast')!
+        expect(pinch.position.distanceTo(cast.position)).toBeLessThan(1e-6)
+        expect(pinch.quaternion.angleTo(cast.quaternion)).toBeLessThan(1e-6)
+      }
       keys.tap('fire'); step()
       if (id === 'pump') {
         expect(pinch.visible && !left.visible).toBe(true)
@@ -421,6 +426,26 @@ describe('in the hand', () => {
       if (gun.feel.reload.kind === 'mag') expect(at(id, 'in', 1, false).distanceTo(at(id, 'end', 0, false)), `${id} in to end`).toBeLessThan(0.05)
     }
   })
+  it('chooses repeatable throws without alternating or drawing from the shared dice', async () => {
+    const { ctx, run, w, keys } = await armed([]), times: number[] = []
+    w.give('pump'); run(1)
+    ctx.bus.on('weapon:reload', e => { if (e.stage === 'start') times.push(e.seconds) })
+    let draws = 0
+    ctx.random = () => { draws++; return 0.5 }
+    const series = (seed: number) => {
+      ctx.bus.emit('run:start', { seed }); w.refill(); times.length = 0
+      for (let i = 0; i < 12; i++) { w.slots[w.active]!.mag = 0; keys.tap('reload'); run(3) }
+      return times.slice()
+    }
+    const normal = series(7)
+    expect(normal).toHaveLength(12)
+    expect(new Set(normal).size).toBe(2)
+    expect(normal.some((v, i) => v === normal[i + 1])).toBe(true)
+    expect(series(3)).not.toEqual(normal)
+    ctx.settings.fewerFlashes = true
+    expect(series(7)).toEqual(normal)
+    expect(draws).toBe(0)
+  })
   it('says what the hands do between the stages of a reload, once each, and nothing of what they never got to', async () => {
     const wants: Record<string, string> = { sidearm: 'spin', carbine: 'knock', smg: 'knock', lmg: 'knock', harpoon: 'knock', pump: 'throw', lever: 'throw', flare: 'throw' }, flies = ['sidearm', 'carbine', 'smg']
     for (const id of Object.keys(GUNS) as (keyof typeof GUNS & string)[]) for (const level of [0, 1]) for (const left of [0, 1]) for (const fast of [false, true]) {
@@ -429,7 +454,7 @@ describe('in the hand', () => {
       ctx.bus.on('weapon:reload', e => told.push(e.stage)); ctx.bus.on('weapon:handle', e => { expect(e.weapon).toBe(id); told.push(e.what) })
       const reload = (seconds: number) => { told.length = 0; w.slots[w.active]!.mag = left; if (id === 'pump') Object.assign(w.slots[w.active]!, { spent: left ? 1 : 3 }); keys.tap('reload'); run(seconds) }, single = GUNS[id].feel.reload.kind === 'single'
       reload(9); const heard = told.filter(x => ['drop', 'knock', 'spin', 'throw'].includes(x)), drops = id === 'pump' || !left && flies.includes(id)
-      expect(heard, name).toEqual(id === 'pump' ? ['knock', 'drop', 'throw'] : [...drops ? ['drop'] : [], ...level ? [wants[id]] : []]); expect(told.at(-1), name).toBe('done')
+      expect(heard, name).toEqual(id === 'pump' ? ['knock', 'drop', 'spin', ...left ? [] : ['spin'], 'throw'] : [...drops ? ['drop'] : [], ...level ? [wants[id]] : []]); expect(told.at(-1), name).toBe('done')
       if (drops) expect(told.indexOf('drop'), name).toBeLessThan(told.indexOf('out'))
       if (level) expect(told.indexOf(wants[id]!), name).toBeGreaterThan(told.lastIndexOf('in')); if (level && single && told.includes('rack')) expect(told.indexOf('throw'), name).toBeLessThan(told.indexOf('rack'))
       // Broken off a moment after it began: the magazine is still in.

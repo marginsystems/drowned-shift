@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
 import { TWIN, SEAT } from '../../src/weapons/gullscare.ts'
-import { EJECT, LOCK, UNLOCK } from '../../src/weapons/twinload.ts'
+import { EJECT, LOCK, RELEASE, UNLOCK } from '../../src/weapons/twinload.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
 function at(id: string, now: Partial<Now>) {
@@ -51,12 +51,38 @@ describe('moves', () => {
       expect(m.hidden.has('shell')).toBe(part >= SEAT)
       expect(m.hidden.has('starboard')).toBe(!left && part < SEAT)
       expect(m.hidden.has('port')).toBe(!left || part < SEAT)
-      if (part < 0.4 || part >= SEAT) return
+      if (part < 0.57 || part >= SEAT) return
       const [x, y, z, angle] = m.p('shell')
       expect(angle).toBeCloseTo(TWIN.swing, 7)
       expect(x - 0.03).toBeCloseTo(left ? -TWIN.half : TWIN.half, 7)
       expect((y - 0.12) * Math.cos(angle) + (z - 0.08 - TWIN.hinge[2]) * Math.sin(angle)).toBeCloseTo(TWIN.axis, 7)
     })
+  })
+  it('casts from the fingertips and brings both rims to rest in their own chambers', () => {
+    const point = (part: number, name = 'shell') => at('pump', { stage: 'each', part, pair: true }).p(name)
+    const gap = (a: Offset, b: Offset) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    const speed = (t: number) => gap(point(t - 0.001), point(t)) / 0.001
+    expect(speed(RELEASE)).toBeGreaterThan(speed(0.29))
+    expect(speed(SEAT - 0.001)).toBeLessThan(speed(RELEASE) / 5)
+    for (let i = 0; i < SEAT * 200; i++) {
+      const t = i / 200, m = at('pump', { stage: 'each', part: t, pair: true })
+      expect([...m.hidden]).not.toContain('port')
+      const right = m.p('shell'), left = m.p('port')
+      expect(gap(left, right)).toBeCloseTo(2 * TWIN.half, 8)
+      expect(left.slice(3)).toEqual(right.slice(3))
+      if (t <= RELEASE) expect(right).toEqual(m.p('cast'))
+      if (t >= 0.57) {
+        expect(gap(right, m.p('cast'))).toBeGreaterThan(0.07)
+        expect(left[0] - 0.03).toBeCloseTo(-TWIN.half, 7)
+        expect(right[3]).toBeCloseTo(TWIN.swing, 7)
+      }
+    }
+    const shut = at('pump', { stage: 'each', part: SEAT, pair: true })
+    expect(shut.hidden.has('shell')).toBe(true)
+    for (const name of ['port', 'starboard']) {
+      expect(shut.hidden.has(name)).toBe(false)
+      expect(gap(shut.p(name), point(SEAT - 0.0001, name === 'port' ? name : 'shell'))).toBeLessThan(1e-5)
+    }
   })
   it('holds the lever stroke steady against a wall and loses the rock of the rifle', () => {
     for (const id of ['lever']) {
@@ -108,6 +134,11 @@ describe('moves', () => {
         continue
       }
       if (c.what === 'drop') { expect(Math.hypot(...one.p('mag')), name).toBe(0); expect(after.p('mag')[1], name).toBeLessThan(-0.01) }
+      if (id === 'pump' && c.what === 'spin') {
+        expect(one.p('cast')).toEqual(one.p('shell'))
+        expect(at('pump', { stage: 'each', part: c.at + 0.12 }).p('shell')).not.toEqual(one.p('shell'))
+        continue
+      }
       if (c.what === 'spin') { expect(one.spun, name).toBe(0); expect(after.spun, name).toBeGreaterThan(0.01) }
       if (c.what === 'throw') { expect(Math.abs(shut(id, m(c.at - 0.05))), name).toBeGreaterThan(0.01); expect(shut(id, one), name).toBeCloseTo(0, 9); expect(shut(id, after), name).toBeCloseTo(0, 9) }
       // The hand that was drawn back is there, and only now the gun gives way.

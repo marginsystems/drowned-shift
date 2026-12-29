@@ -100,6 +100,7 @@ cue('knock.pump', 'gun', -19.5, guns.hinge, { n: 3, max: 2, bend: .03, room: .15
 for (const id of ['carbine', 'smg', 'lmg', 'harpoon']) cue(`knock.${id}`, 'gun', -22, d => guns.blow(d, id), { n: 3, max: 2, bend: .04, room: .15 })
 for (const id of ['pump', 'lever', 'flare']) cue(`throw.${id}`, 'gun', id === 'pump' ? -17 : -21, (d, i) => guns.thrown(d, id, i), { n: 3, max: 2, bend: .03, room: .18 })
 cue('spin', 'gun', -29, d => guns.spin(d), { n: 3, max: 1, bend: .05, room: .08 })
+cue('spin.pump', 'gun', -27, guns.flick, { n: 3, max: 1, bend: .04, room: .05 })
 for (const f of dead.FLOORS) cue(`magazine.${f}`, 'world', -27, d => guns.magazine(d, f), { n: 3, max: 2, kin: 'magazine', bend: .08, vary: 1, near: 2, room: .3 })
 cue('swap', 'gun', -27, d => guns.swap(d), { n: 4, max: 2, bend: .08, room: .1 }); 
 for (const f of dead.FLOORS) { cue(`case.${f}`, 'world', CASE[f], d => guns.spent(d, f, false), { n: f === 'stone' ? 5 : 3, max: 4, kin: 'case', bend: .1, vary: 1.2, near: 1.5, room: .3 }); cue(`hull.${f}`, 'world', CASE[f] + 1, d => guns.spent(d, f, true), { n: 3, max: 3, kin: 'case', bend: .08, vary: 1, near: 1.5, room: .3 }) }

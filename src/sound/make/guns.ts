@@ -378,6 +378,12 @@ export function spin(d: Dsp): Wave {
   const s = d.rand(.27, .32), x = d.band(d.pink(s), t => 480 + 620 * Math.sin(Math.PI * t / s) ** 2 + 260 * Math.sin(4 * Math.PI * t / s), 1.2); d.gain(x, t => (.25 + .75 * Math.sin(2 * Math.PI * t / s) ** 2) * Math.sin(Math.PI * Math.min(1, t / s)) ** .5); const y = d.buf(s + .05); d.add(y, d.peak(x), .8)
   for (let i = 0; i < 3; i++) d.add(y, clack(d, .55, .2, 1.3), d.rand(.05, .12), s * (.12 + .3 * i + d.r() * .08)); return d.seal(y, .008, .05)
 }
+/** The rim slips off the glove, then a short rush of air. The chamber gets its own sound on arrival. */
+export function flick(d: Dsp): Wave {
+  const leather = d.env(d.band(d.white(.03), glide(1900, 3900, .015), 1.2), .003, .026)
+  const air = d.env(d.band(d.pink(.105), glide(d.rand(1450, 1850), 460, .065), .85), .014, .09)
+  return d.seal(d.mix([d.peak(leather), .72], [d.peak(air), 1, .002]), .001, .015)
+}
 /** Thrown shut with one hand: everything it weighs comes home at once, harder than the other hand would do it. */
 export function thrown(d: Dsp, id: string, i = 0): Wave {
   const x = d.buf(.6), s = id === 'pump' ? 1.4 : id === 'flare' ? 1.45 : 1.15, real = lay(d, x, id, 'home', i, .004, 1, { lead: .004, rest: .3, weight: 1.6 }); d.add(x, d.peak(clack(d, s, id === 'lever' ? 1.2 : .8, id === 'lever' ? 1.08 : .92)), real ? .25 : 1); d.add(x, d.env(d.sine(.12, glide(id === 'lever' ? 210 : 165, 82, .04)), .0008, .07), .8); d.add(x, d.peak(clack(d, s * .8, .4, 1.15)), real ? .1 : .3, d.rand(.014, .03))

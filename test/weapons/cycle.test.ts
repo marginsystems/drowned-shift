@@ -43,6 +43,8 @@ describe('a shot works the action', () => {
 
   for (const aimed of [false, true]) it(`fires each bore, keeps cases until the break and locks again (aimed ${aimed})`, async () => {
     const { ctx, keys, w, guns, step, parts } = await range('pump'), m = guns.get('pump')!.model, hinge = parts.get('pump')!.node
+    // Replay one of each throw from a known run seed.
+    ctx.bus.emit('run:start', { seed: aimed ? 3 : 7 })
     const fired: number[] = [], events: string[] = [], ticks = (n: number) => { for (let i = 0; i < n; i++) step() }
     ctx.bus.on('weapon:fire', e => { expect(e.eject).toBeUndefined(); fired.push(m.muzzle.position.x) })
     ctx.bus.on('weapon:cycle', () => events.push('cycle'))
@@ -55,7 +57,7 @@ describe('a shot works the action', () => {
     expect(fired).toEqual([-TWIN.half, TWIN.half]); expect(events).toEqual([])
     ticks(60); expect(hinge.rotation.x).toBeCloseTo(TWIN.swing, 3)
     ticks(145)
-    expect(events).toEqual(['start', 'knock', 'drop', 'out', 'in', 'in', 'throw', 'rack', 'done'])
+    expect(events).toEqual(['start', 'knock', 'drop', 'out', 'spin', 'in', ...aimed ? [] : ['spin', 'in'], 'throw', 'rack', 'done'])
     expect(hinge.rotation.x).toBeCloseTo(0, 5)
     expect(w.slots[w.active]).toMatchObject({ mag: 2, reserve: 40 })
     expect(w.aiming).toBe(aimed ? 1 : 0)

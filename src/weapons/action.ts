@@ -16,6 +16,8 @@ export interface Hands {
   shoot(late: number): void
   dry(): void
   stage(stage: Stage, seconds: number): void
+  /** Draw once, only when both chambers and two fresh shells are available. */
+  pair?(): boolean
   /** The lever moves. */
   cycle(): void
   /** Which round of a new magazine jams the gun, from 0. More than there are in it: none does. */
@@ -25,6 +27,8 @@ export interface Hands {
 
 /** A press just before the gun is ready still counts. LATE: the same while it comes up or is loaded, where nobody can tell the moment as well. */
 const EARLY = 0.13, LATE = 0.25
+/** One wind-up and flick, with a little more time to collect the two shells. */
+const PAIR = 1
 
 export function createAction(hands: Hands) {
   let gun!: Gun, slot: Slot | null = null
@@ -36,7 +40,7 @@ export function createAction(hands: Hands) {
   // Seconds until the lever is worked, and a reload that waits for it.
   let work = 0, asked = false
   // Keep the extracted hulls in flight after they have left the chambers.
-  let openingCases = 0, seated = false, closeToFire = false
+  let openingCases = 0, seated = false, closeToFire = false, pair = false
 
   const reload = () => gun.feel.reload
   /** The hand is at the bolt of a gun that has jammed. That is no reload. */
@@ -45,7 +49,7 @@ export function createAction(hands: Hands) {
     const r = reload()
     if (at === 'clear' || at === 'back') return gun.feel.jam![at]
     if (r.kind === 'mag') return at === 'out' ? r.out : at === 'in' ? r.in - r.out : at === 'end' ? r.end - r.in : r.rack
-    return at === 'open' ? r.open : at === 'each' ? r.each : r.close
+    return at === 'open' ? r.open : at === 'each' ? (pair ? PAIR : r.each) : r.close
   }
   const past = (r: Extract<ReturnType<typeof reload>, { kind: 'mag' }>) => at === 'out' ? 0 : at === 'in' ? r.out : at === 'rack' ? r.in : r.in + (empty ? r.rack : 0)
   const lacks = () => !!slot && at === 'none' && slot.mag < gun.stats.mag && slot.reserve > 0
@@ -53,7 +57,9 @@ export function createAction(hands: Hands) {
     asked = false; if (!lacks()) return
     const r = reload(), s = slot!; empty = s.mag === 0; t = 0; idle = 0; at = r.kind === 'mag' ? 'out' : 'open'
     openingCases = s.spent ?? 0; seated = false
-    whole = r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + Math.min(gun.stats.mag - s.mag, s.reserve) * r.each + r.close
+    const count = Math.min(gun.stats.mag - s.mag, s.reserve)
+    pair = s.id === 'pump' && empty && count === 2 && !!hands.pair?.()
+    whole = r.kind === 'mag' ? r.end + (empty ? r.rack : 0) : r.open + (pair ? PAIR : count * r.each) + r.close
     hands.stage('start', whole)
   }
   function load(n: number) {
@@ -69,8 +75,9 @@ export function createAction(hands: Hands) {
     /** 0..1 through the stage it is in, for the hands. */
     get part() { return at === 'none' ? 0 : Math.min(1, t / Math.max(lengths(), 1e-6)) },
     get spent() { return at === 'open' ? openingCases : slot?.spent ?? 0 },
-    // The hand finishes pressing this same round after ammo changes. Its path still targets the original bore.
-    get loadingMag() { return (slot?.mag ?? 0) - (at === 'each' && seated ? 1 : 0) },
+    get pair() { return pair },
+    // The hand follows through on the same throw after the ammo count changes.
+    get loadingMag() { return (slot?.mag ?? 0) - (at === 'each' && seated ? (pair ? 2 : 1) : 0) },
     get empty() { return empty },
     get wait() { return wait },
     /** 0 when idle, else 0..1 over the whole reload, counted from the rounds that are missing. */
@@ -79,7 +86,7 @@ export function createAction(hands: Hands) {
       const r = reload()
       if (r.kind === 'mag') return Math.min(1, (past(r) + t) / whole)
       const left = Math.min(gun.stats.mag - slot.mag, slot.reserve) + (at === 'each' && seated ? 1 : 0)
-      const rest = at === 'open' ? r.open - t + left * r.each + r.close : at === 'each' ? r.each - t + (left - 1) * r.each + r.close : r.close - t
+      const rest = (at === 'open' ? r.open : 0) + (at === 'close' ? 0 : pair ? PAIR : left * r.each) + r.close - t
       return Math.min(1, Math.max(0, 1 - rest / whole))
     },
 
@@ -90,7 +97,7 @@ export function createAction(hands: Hands) {
     },
     /** The hands have to do something else. A magazine that is out stays out. */
     cancel() {
-      t = 0; asked = false; closeToFire = false; halted = at === 'in' || at === 'rack'
+      t = 0; asked = false; closeToFire = pair = false; halted = at === 'in' || at === 'rack'
       if (!halted) at = 'none'
       if (slot && (at === 'in' || at === 'rack')) { slot.left = at; slot.bare = empty } else if (slot?.left) slot.left = undefined
     },
@@ -169,7 +176,7 @@ export function createAction(hands: Hands) {
     while (at !== 'none') {
       const s = slot!, seconds = lengths()
       if (at === 'each' && s.id === 'pump' && !seated && t >= SEAT * seconds) {
-        load(1); seated = true; hands.stage('in', 0)
+        load(pair ? 2 : 1); seated = true; hands.stage('in', 0)
       }
       if (t < seconds) break
       t -= seconds
@@ -188,7 +195,7 @@ export function createAction(hands: Hands) {
         if (closeToFire || s.mag >= gun.stats.mag || s.reserve <= 0) at = 'close'
       } else {
         if (at === 'close') hands.stage('rack', 0)
-        at = 'none'; t = 0; hands.stage('done', 0)
+        at = 'none'; pair = false; t = 0; hands.stage('done', 0)
         if (closeToFire) { press = EARLY; closeToFire = false }
       }
     }

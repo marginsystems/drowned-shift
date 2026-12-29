@@ -3,7 +3,7 @@
 import type { Model, Pose } from './rig.ts'
 import { smooth } from '../player/spring.ts'
 import type { Reach } from './reach.ts'
-import { breakOpen, UNLOCK, EJECT, LOCK } from './twinload.ts'
+import { breakOpen, UNLOCK, EJECT, LOCK, RELEASE } from './twinload.ts'
 
 export interface Now {
   /** Where in the reload, and 0..1 through that stage. */
@@ -12,6 +12,8 @@ export interface Now {
   since: number; mag: number; interval: number; cycle: number
   /** Double barrel only. Spent cases retained during opening, left bit first. */
   spent?: number
+  /** Both chambers are being filled with one toss. */
+  pair?: boolean
   /** The bolt is caught half open. */
   jam?: boolean
   /** For how long after a shot the finger stays on the trigger. */
@@ -56,7 +58,7 @@ export const FLUNG: Cue[] = [{ stage: 'close', at: SHUT, what: 'throw', own: tru
 export const CUES: Record<string, readonly Cue[]> = {
   sidearm: [DROP, { stage: 'end', at: TWIRL, what: 'spin', own: true }], carbine: [DROP, knock(SECOND.carbine)], smg: [DROP, knock(SECOND.smg)], lmg: [knock(SECOND.lmg)],
   harpoon: [knock(SECOND.harpoon)], lever: FLUNG, flare: [{ stage: 'end', at: SNAPS, what: 'throw', own: true }],
-  pump: [{ stage: 'open', at: UNLOCK, what: 'knock' }, { stage: 'open', at: EJECT, what: 'drop' }, { stage: 'close', at: LOCK, what: 'throw' }],
+  pump: [{ stage: 'open', at: UNLOCK, what: 'knock' }, { stage: 'open', at: EJECT, what: 'drop' }, { stage: 'each', at: RELEASE, what: 'spin' }, { stage: 'close', at: LOCK, what: 'throw' }],
 }
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]

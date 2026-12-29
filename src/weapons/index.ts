@@ -54,6 +54,8 @@ export function createWeapons(ctx: Ctx): Arms {
   let boarding: ReturnType<typeof createBoarding> | null = null, nailing = false
   let putAway = 0, pending: 'fire' | 'reload' | 'melee' | null = null
   let fine: THREE.Texture | null = null
+  // Separate from spread, jams and the drowned. A top-up never draws from this sequence.
+  let tossSeed = 0
   // Until when there is something in the crane, and what came out of it.
   let hauled = 0, find: WeaponId | null = null
   const pictures = createPictures(ctx), fineness: Record<string, number> = {}
@@ -77,6 +79,10 @@ export function createWeapons(ctx: Ctx): Arms {
   const carried = (id: WeaponId) => me.slots.find(s => s?.id === id) as Slot | undefined
   const full = (id: WeaponId): Slot => ({ id, mag: stats[id].mag, reserve: stats[id].reserve })
   const hands = createAction({
+    pair() {
+      tossSeed = Math.imul(tossSeed ^ tossSeed >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0
+      return (tossSeed >>> 0) / 4294967296 < 0.35
+    },
     shoot() { fired++; shoot() },
     dry() { ctx.bus.emit('weapon:dry', { weapon: gun().stats.id }); rig.jolt([0, -0.5, 0.25]) },
     stage(stage, seconds) {
@@ -87,7 +93,7 @@ export function createWeapons(ctx: Ctx): Arms {
       if (stage === 'start' || stage === 'done' || stage === 'rack' && gun().stats.id === 'pump') return
       // From an empty gun it is the bolt that makes it ready, else the magazine. Rounds put in one by one: lock the action at the end.
       const ready = stage === 'rack' || stage === 'in' && !hands.empty && gun().feel.reload.kind === 'mag'
-      rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : 0.002, ready ? 0.0035 : 0)
+      rig.strike(ready ? 'ready' : stage); rumble.hand(ready ? 'ready' : stage); body().punch(ready ? 0.009 : stage === 'in' && hands.pair ? 0.004 : 0.002, ready ? 0.0035 : 0)
     },
     cycle() {
       ctx.bus.emit('weapon:cycle', { weapon: gun().stats.id, eject: rig.seen(port, 'eject') ? shot.ring().copy(port) : undefined })
@@ -110,6 +116,7 @@ export function createWeapons(ctx: Ctx): Arms {
     aimed: alpha => smooth(lerp(upBefore, up, alpha)),
 
     async init() {
+      ctx.bus.on('run:start', e => { tossSeed = e.seed })
       ctx.bus.on('screen', e => { screen = e.screen; const on = e.screen === 'play' || e.screen === 'pause'; out = rig.root.visible = on; if (!on) smoke.clear(); flight.root.visible = on || e.screen === 'over'; if (!flight.root.visible) flight.glow.intensity = 0 })
       ctx.scene.add(rig.root, flight.root, flight.glow); flight.root.add(smoke.mesh); ctx.world.light(smoke.mesh)
       ctx.bus.on('zombie:hit', e => { const f = (carried(e.weapon)?.gun ?? ARMS[e.weapon])?.feel; if (f) bite(f, e.lethal) }); rumble.init()
@@ -126,7 +133,7 @@ export function createWeapons(ctx: Ctx): Arms {
     },
     reset() {
       me.slots[0] = full(START); me.slots[1] = null; me.active = 0
-      perks.clear(); busy = pulled = swapping = false; turns = fired = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
+      perks.clear(); busy = pulled = swapping = false; turns = fired = tossSeed = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       nailing = false; putAway = 0; pending = null; boarding?.reset()
       rig.reset(); blade.reset(); for (const t in tools) tools[t]!.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
     },
@@ -235,7 +242,7 @@ export function createWeapons(ctx: Ctx): Arms {
       // Keep the open breech and the shell in the hand together as the gun drops out of view.
       const stow = g.stats.id === 'pump' && (away || (cutting && blade.time < KNIFE.ready))
       if (rig.model === next && !lowering && !stow) {
-        now.spent = hands.spent
+        now.spent = hands.spent; now.pair = hands.pair
         now.stage = hands.stage; now.part = progress(); now.aimed = me.aimed(alpha); now.level = slot()?.level ?? 0; now.empty = hands.empty
         now.calm = ctx.settings.fewerFlashes; now.lit = flight.glow.intensity > 0; now.mag = hands.loadingMag; now.jam = !!slot()?.jam
         now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07

@@ -24,7 +24,8 @@ export class Hands {
     // The extractor trips before the hand reaches the cartridge pocket.
     if (what === 'drop' && id === 'pump') { m.play('action.pump'); this.fall('hull') }
     else if (what === 'drop') { this.flown = true; m.play(`out.${id}`); this.fall('magazine') }
-    else if (what === 'spin') this.twirl = m.play('spin')
+    // A single wrist flick on Gullscare. Only the pistol's flourish lasts until interrupted.
+    else if (what === 'spin' && id !== 'pump') this.twirl = m.play('spin')
     else { if (what === 'throw') this.shut = true; if (CUES[`${what}.${id}`]) m.play(`${what}.${id}`) }
   }
   /** A shot, another gun or the next reload ends the turn around the finger. */

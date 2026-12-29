@@ -7,10 +7,10 @@ import { createDice } from '../player/room.ts'
 const like = (over: { stats?: Partial<Gun['stats']>; feel?: Partial<Gun['feel']> }): Gun => ({ stats: { ...GUNS.sidearm.stats, ...over.stats }, feel: { ...GUNS.sidearm.feel, ...over.feel } })
 const single = (stats: Partial<Gun['stats']> = {}) => like({ stats: { mag: 6, ...stats }, feel: { reload: { kind: 'single', open: 0.3, each: 0.5, close: 0.3 } } })
 /** @param lot which round of a magazine jams the gun, from 0. As it is: none. */
-function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve, lot = () => Infinity) {
+function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve, lot = () => Infinity, pair?: () => boolean) {
   const log: string[] = [], shots: number[] = [], slot: Slot = { id: gun.stats.id, mag, reserve }
   let now = 0
-  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle'), lot, jam: what => log.push(what) })
+  const action = createAction({ shoot: late => { shots.push(now - late); log.push('shot') }, dry: () => log.push('dry'), stage: s => log.push(s), cycle: () => log.push('cycle'), lot, pair, jam: what => log.push(what) })
   action.take(gun, slot)
   return { action, slot, log, shots, step(seconds: number, held = false, pressed = false, dt = STEP, rate = 1) { for (let i = Math.round(seconds / dt); i > 0; i--) { now += dt; action.step(dt, pressed, held, true, rate); pressed = false } } }
 }
@@ -47,6 +47,33 @@ describe('every weapon', () => {
 })
 
 describe('Gullscare chambers', () => {
+  it('draws once for a full reload, seats the pair together and keeps a buffered shot behind the lock', () => {
+    let picks = 0
+    const pair = () => { picks++; return true }
+    for (const [mag, reserve] of [[1, 3], [0, 1]]) {
+      const one = hold(GUNS.pump, mag, reserve, undefined, pair)
+      one.action.start(); one.step(2)
+      expect(one.slot.mag).toBe(mag + 1)
+    }
+    expect(picks).toBe(0)
+    const g = hold(GUNS.pump, 0, 2, undefined, pair)
+    g.action.start()
+    expect(g.action.pair).toBe(true)
+    g.action.step(1.289, false, false, true)
+    expect([g.slot.mag, g.slot.reserve]).toEqual([0, 2])
+    expect(g.action.done).toBeCloseTo(1.289 / 2.06, 6)
+    g.action.step(0.002, true, true, true)
+    expect([g.slot.mag, g.slot.reserve, g.action.loadingMag]).toEqual([2, 0, 0])
+    expect(g.action.done).toBeCloseTo(1.291 / 2.06, 6)
+    g.action.step(0.768, false, false, true)
+    expect(g.action.done).toBeCloseTo(2.059 / 2.06, 6)
+    expect(g.log).toEqual(['start', 'out', 'in'])
+    g.action.step(0.002, false, false, true)
+    expect(g.log).toEqual(['start', 'out', 'in', 'rack', 'done', 'shot'])
+    expect([g.slot.mag, g.slot.reserve, g.slot.spent]).toEqual([1, 0, 1])
+    expect(g.action.pair).toBe(false)
+    expect(picks).toBe(1)
+  })
   it('fires left then right, leaves both cases in the breech and loads right first', () => {
     const g = hold(GUNS.pump)
     g.step(0.35, true, true); expect(g.slot.spent).toBe(1)
@@ -92,11 +119,12 @@ describe('Gullscare chambers', () => {
     }
   })
   it('cancels at every tick of normal and Quick Hands reloads without losing or duplicating shells', () => {
-    for (const rate of [1, 1.45]) for (const left of [0, 1]) for (let i = 0; i < 155; i++) {
-      const g = hold(GUNS.pump, left)
+    for (const rate of [1, 1.45]) for (const [left, pair] of [[0, false], [1, false], [0, true]] as const) for (let i = 0; i < 155; i++) {
+      const g = hold(GUNS.pump, left, 42, undefined, () => pair)
       g.action.start(); g.step(i * STEP, false, false, STEP, rate)
       g.action.take(GUNS.sidearm, null); g.action.take(GUNS.pump, g.slot)
-      expect(g.slot.mag).toBe(g.log.filter(s => s === 'in').length + left)
+      expect(g.action.pair).toBe(false)
+      expect(g.slot.mag).toBe(g.log.filter(s => s === 'in').length * (pair ? 2 : 1) + left)
       expect(g.slot.mag + g.slot.reserve).toBe(42 + left)
       g.action.start(); g.step(3)
       expect([g.slot.mag, g.slot.reserve, g.shots.length]).toEqual([2, 40 + left, 0])

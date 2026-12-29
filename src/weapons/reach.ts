@@ -41,7 +41,7 @@ function goesOn(was: Ask, now: Ask): boolean {
   if (!a && b?.take === 'gun') return true
   // Each shell starts in the same hand at the same pocket. With Quick Hands a single frame can skip
   // the end of one stroke and the beginning of the next. Blending from the last frame drops the shell.
-  if (a?.take === 'shell' && b?.take === 'shell') return true
+  if ((a?.take === 'shell' || a?.take === 'pair') && a.take === b?.take) return true
   return (a?.take ?? 'gun') === (b?.take ?? 'gun') && (!a || was.t > a.t - 0.12) && (!b || now.t < b.t + 0.12)
 }
 

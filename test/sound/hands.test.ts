@@ -44,6 +44,20 @@ describe('a magazine', () => {
   })
 })
 describe('the double barrel', () => {
+  it('plays one soft flick per toss and waits for the shell to land', () => {
+    handle('pump', 'spin')
+    expect(names()).toEqual(['spin.pump'])
+    expect(heard[0].t).toBe(0)
+    run(.18); stage('pump', 'in'); run(.54); handle('pump', 'spin')
+    expect(names().filter(name => CUES[name].bus === 'gun')).toEqual(['spin.pump', 'in.pump', 'spin.pump'])
+    const cue = CUES['spin.pump']
+    expect(cue.loop).toBe(false)
+    expect(cue.level).toBeLessThan(CUES['in.pump'].level)
+    for (let i = 0; i < cue.n; i++) {
+      const { channels, rate } = bake('spin.pump', i)
+      expect(channels[0].length / rate).toBeLessThan(.11)
+    }
+  })
   it('keeps the action shut through both shots and only extracts on opening', () => {
     for (let i = 0; i < 2; i++) {
       ctx.bus.emit('weapon:fire', { weapon: 'pump', origin: v(), dir: v(0, 0, -1), muzzle: v() })

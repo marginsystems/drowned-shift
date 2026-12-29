@@ -5,7 +5,7 @@ import { STEP, type WeaponId } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
 import { AGAIN, CALL, DRILLED, GAFF, GULL, HORN, HORN_AGAIN, LONG, NET, TALLY, WATCH, WATCH_AGAIN } from '../../src/weapons/drills.ts'
 import { SEAT } from '../../src/weapons/gullscare.ts'
-import { UNLOCK } from '../../src/weapons/twinload.ts'
+import { PAIR, RELEASE, UNLOCK } from '../../src/weapons/twinload.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import { CUES, SECOND } from '../../src/weapons/moves.ts'
@@ -98,28 +98,30 @@ async function reload(id: WeaponId, empty: boolean, level: number, each: (p: Awa
 
 it('holds each round and detachable magazine between a thumb and at least two fingers', async () => {
   const p = await play('sidearm', 5)
-  for (const [id, take] of [['sidearm', 'mag'], ['carbine', 'mag'], ['smg', 'gun'], ['lmg', 'box'], ['pump', 'shell'], ['lever', 'shell'], ['flare', 'shell'], ['harpoon', 'spear']] as const) {
+  for (const [id, take] of [['sidearm', 'mag'], ['carbine', 'mag'], ['smg', 'gun'], ['lmg', 'box'], ['pump', 'shell'], ['pump', 'pair'], ['lever', 'shell'], ['flare', 'shell'], ['harpoon', 'spear']] as const) {
     const fit = p.look.known.get(id)!.told[`left ${take}`]!
     expect(fit.touches[4], `${id} thumb`).toBe(true)
     expect(fit.touches.slice(0, 4).filter(Boolean).length, `${id} fingers`).toBeGreaterThanOrEqual(2)
   }
 })
 
-it.each(['pump', 'lever'] as const)('%s: carries each shell to the gate without sliding, even with Quick Hands and skipped frames', async id => {
-  let first: THREE.Vector3 | undefined
+it.each(['pump', 'lever'] as const)('%s: carries each shell until release without sliding, even with Quick Hands and skipped frames', async id => {
   const p = await play(id, 2)
   for (const ticks of [1, 3]) {
     if (ticks > 1) p.w.setPerks(new Set(['quickhands']))
     let carried = 0, most = 0
-    // A pair and a top-up exercise both ways to the left bore, including
-    // when a single frame skips the hand disappearing into the pocket.
-    for (const mag of id === 'pump' ? [0, 1] : [0]) {
+    // Exercise the split, paired and top-up grips even when the draw skips
+    // the hand disappearing into the pocket between two throws.
+    for (const [mag, seed] of id === 'pump' ? [[0, 7], [0, 3], [1, 3]] as const : [[0, 7]] as const) {
+      let first: THREE.Vector3 | undefined
+      const stroke = id === 'lever' ? LONG : mag === 0 && seed === 3 ? PAIR : GULL
+      p.ctx.bus.emit('run:start', { seed })
       p.slot.mag = mag; p.slot.reserve = 60; p.keys.tap('reload')
       for (let i = 0; i < 600 && (i < 2 || p.stage !== 'done'); i++) {
         const draw = (i + 1) % ticks === 0
         p.step(draw ? ticks : 0); if (!draw) continue
         const { keys, t } = p.look.last.left
-        if (keys !== (id === 'pump' ? GULL : LONG).feed || t > (id === 'pump' ? 0.49 : 0.4)) continue
+        if (keys !== stroke.feed || t > (id === 'pump' ? RELEASE : 0.4)) continue
         p.ctx.scene.updateMatrixWorld(true)
         const shell = p.model.parts.get('shell')!.node, grip = p.look.reach.arms.left.bones.get('hand')!
         const hand = V().setFromMatrixPosition(grip.matrixWorld).applyMatrix4(shell.matrixWorld.clone().invert())
@@ -128,6 +130,7 @@ it.each(['pump', 'lever'] as const)('%s: carries each shell to the gate without 
         carried++
       }
       expect(p.stage).toBe('done')
+      expect(first).toBeDefined()
     }
     expect(most).toBeLessThan(0.001)
     expect(carried).toBeGreaterThan(9)
@@ -197,7 +200,7 @@ it.each(['machete', 'saw', 'smg'] as const)('%s: keeps the outgoing pose on an i
 it('has every way of a hand in the order of its clock, and the palm at the magazine when the second blow is heard', () => {
   // One spear: no reload of the Gaffer begins with one left, so nothing between 2 and 3 is skipped.
   expect(GUNS.harpoon.stats.mag).toBe(1)
-  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(CALL), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
+  const lists = [...Object.values(TALLY), ...Object.values(GULL), ...Object.values(PAIR), ...Object.values(NET), ...Object.values(LONG), ...Object.values(AGAIN), ...Object.values(WATCH), ...Object.values(GAFF), ...Object.values(CALL), ...Object.values(WATCH_AGAIN), ...Object.values(HORN), ...Object.values(HORN_AGAIN)].filter((l): l is Key[] => Array.isArray(l) && !!(l[0] as Key).take); expect(lists.length).toBeGreaterThan(12)
   for (const l of lists) for (let i = 1; i < l.length; i++) expect(l[i]!.t, l.map(k => k.t).join(' ')).toBeGreaterThan(l[i - 1]!.t)
   for (const [l, at] of [[AGAIN.left, 2 + SECOND.smg], [AGAIN.leftBare, 3 + SECOND.smg], [WATCH_AGAIN.left, 2 + SECOND.carbine], [WATCH_AGAIN.leftBare, 3 + SECOND.carbine], [HORN_AGAIN.left, 2 + SECOND.lmg], [HORN_AGAIN.leftBare, 3 + SECOND.lmg]] as const) { const k = l.find(k => k.t === at)!; expect(k.take).toBe(l === HORN_AGAIN.left || l === HORN_AGAIN.leftBare ? 'gun' : 'foot'); expect(k.off).toBeUndefined() }
 })
@@ -516,13 +519,15 @@ it.each(IDS)('%s: the arms come from below only for a gun that is held further o
   p.keys.clear(); p.slot.mag = 0; p.keys.tap('reload'); for (let i = 0; i < 60; i++) p.step(); expect(p.stage).not.toBe('none'); expect(now()).toBeLessThan(0.01)
 })
 
-it('pump: the thumb runs the latch and each round stays between the fingers until the index seats it', async () => {
+it.each([false, true])('pump: turns the latch, pinches the rims and lets go before they seat, paired %s', async pair => {
   const g = await play('pump', 0), slot = g.slot as Slot
+  const stroke = pair ? PAIR : GULL, hand = g.look.reach.arms.left.bones.get('hand')!
+  g.ctx.bus.emit('run:start', { seed: pair ? 3 : 7 })
   slot.spent = 3; slot.reserve = 2; g.keys.tap('reload')
   const glove = (side: 'left' | 'right') => skin(g.look.reach.arms[side].mesh, 1)
   const left = glove('left'), right = glove('right'), part = (s: string) => g.model.parts.get(s)!.node
   const shell = part('shell'), lever = part('lever'), brass = metal(shell, new Set(), 0.006), pad = metal(lever, new Set(), 0.006)
-  const at = V(), back = new THREE.Matrix4(), pressed = new Set<number>()
+  const at = V(), back = new THREE.Matrix4(), held = new Set<number>(), flying = new Set<number>()
   function contact(s: Skin, node: THREE.Object3D, surface: ReturnType<typeof metal>, finger: string, t: number) {
     back.copy(node.matrixWorld).invert()
     let d = Infinity
@@ -539,20 +544,34 @@ it('pump: the thumb runs the latch and each round stays between the fingers unti
   for (let i = 0; i < 180 && g.stage !== 'done'; i++) {
     g.step(); g.ctx.scene.updateMatrixWorld(true)
     const { keys, t } = g.look.last.left
-    if (keys === GULL.go && t >= UNLOCK && t <= 0.24) {
+    if (keys === stroke.go && t >= UNLOCK && t <= 0.24) {
       right.mesh.skeleton.update(); contact(right, lever, pad, 'thumb', t); swept++
     }
-    if (keys === GULL.feed && t < SEAT) {
-      expect(shell.visible).toBe(true); left.mesh.skeleton.update()
+    if (keys !== stroke.feed || t >= SEAT) continue
+    expect(shell.visible).toBe(true)
+    const wrist = hand.getWorldPosition(V())
+    if (t <= RELEASE) {
+      left.mesh.skeleton.update()
+      const other = pair ? part('port') : shell
+      expect(other.visible).toBe(true)
       contact(left, shell, brass, 'index', t)
-      if (t <= 0.49) {
-        contact(left, shell, brass, 'middle', t)
-        contact(left, shell, brass, 'thumb', t)
+      contact(left, shell, brass, 'thumb', t)
+      contact(left, other, brass, 'middle', t)
+      if (pair) contact(left, other, brass, 'thumb', t)
+      if (t >= 0.2) {
+        // Back of the glove towards the eye, thumb supporting the hulls.
+        const eye = g.ctx.camera.getWorldPosition(V()).sub(wrist).normalize()
+        expect(V(0, 0, -1).transformDirection(hand.matrixWorld).dot(eye)).toBeLessThan(0)
+        held.add(slot.mag)
       }
-      if (t > SEAT - 0.05) pressed.add(slot.mag)
+    } else if (t >= 0.57) {
+      expect(wrist.distanceTo(shell.getWorldPosition(V()))).toBeGreaterThan(0.2)
+      if (pair) expect(wrist.distanceTo(part('port').getWorldPosition(V()))).toBeGreaterThan(0.18)
+      flying.add(slot.mag)
     }
   }
   expect(swept).toBeGreaterThan(2)
-  expect([...pressed]).toEqual([0, 1])
+  expect([...held]).toEqual(pair ? [0] : [0, 1])
+  expect([...flying]).toEqual([...held])
   expect(g.stage).toBe('done')
 }, 30000)

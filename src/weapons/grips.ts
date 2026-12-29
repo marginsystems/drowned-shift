@@ -132,7 +132,10 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     right: { gun: { pose: 'stock', at: [0.01, -0.0248, 0.0268], turn: [-9.7, 2.9, 0.5], trigger: [0, -0.024, -0.0373] } },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
-      shell: { pose: 'cartridge', at: [-0.0455, -0.1245, -0.0551], turn: [31.6, 46.9, 23], on: 'shell', solid: ['shell'], seat: false },
+      // Thumb underneath the rim. Fit a separate pinch around both hulls
+      // for the double toss, keeping the back of the glove towards the eye.
+      shell: { pose: 'cartridge', at: [-0.01387, -0.12063, -0.0551], turn: [-44.43, -35.42, -176.29], on: 'cast', solid: ['shell'], seat: false },
+      pair: { pose: 'cartridge', at: [-0.01387, -0.11763, -0.0521], turn: [-44.43, -35.42, -176.29], on: 'cast', solid: ['shell', 'port'], seat: false },
     },
   },
   smg: {
