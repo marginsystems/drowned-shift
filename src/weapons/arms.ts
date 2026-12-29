@@ -64,6 +64,8 @@ export interface Fitting {
   seat?: boolean
   /** Fingers, 0 to 3, that hold something thin: once they touch it, their last joint goes on around it until the tip lies on something too. */
   around?: readonly number[]
+  /** Little finger around a corner. Local knuckle angles and curl of both outer joints, in radians, before fitting. */
+  tuck?: readonly [lift: number, roll: number, inward: number, curl: number]
 }
 /** What came of it, for index, middle, ring, little finger and thumb: whether it has found something to touch, and how far it is from it, in metres (below 0: in it).
  *  `pull`: the same for the first finger on the trigger. `seat`: how far the hand was moved towards the thing. */
@@ -85,7 +87,8 @@ export interface Arm {
   /** Puts the hand on a grip point. The first one in a frame counts all the way, each one after it `share` of the way from there.
    *  @param closed 0: the fingers are open, 1: as the pose has them @param trigger 0: the first finger lies along the frame, 1: on the trigger */
   take(pose: string, at: THREE.Vector3, turn: THREE.Quaternion, closed?: number, trigger?: number, share?: number): void
-  relax(from: Fingers, to: Fingers, share: number): void
+  /** Open the knuckles and pads separately. Without pad marks the whole finger moves together. */
+  relax(from: Fingers, to: Fingers, share: number, fromPads?: Fingers, toPads?: Fingers): void
   /** Reach a control with the thumb only. Other fingers stay on the grip. */
   thumb(target: THREE.Vector3, share: number): void
   /** Closes the fingers of a grip around the real thing, and keeps it as a pose called `name`. For when a gun is loaded, not for every frame. */
@@ -235,10 +238,16 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       v.copy(pose.at).applyQuaternion(toward).add(to); q.copy(toward).multiply(pose.turn)
       if (share < 1) { at.lerp(v, share); turn.slerp(q, share); blend(now, now, one, share) } else { at.copy(v); turn.copy(q); taken = pose; point.copy(to); axes.copy(toward) }
     },
-    relax(from, to, share) {
+    relax(from, to, share, fromPads = from, toPads = to) {
       for (let i = 0; i < FINGERS.length; i++) {
-        const amount = from[i]! + (to[i]! - from[i]!) * share
-        if (amount > 0) blend(now, now, open.q, amount, INDEX + 3 * i, 3)
+        const root = from[i]! + (to[i]! - from[i]!) * share
+        const pad = fromPads[i]! + (toPads[i]! - fromPads[i]!) * share
+        if (!root && !pad) continue
+        // Carry some bend in the middle joint as the knuckle lifts away.
+        const first = INDEX + 3 * i
+        blend(now, now, open.q, root, first, 1)
+        blend(now, now, open.q, (root + pad) * 0.5, first + 1, 1)
+        blend(now, now, open.q, pad, first + 2, 1)
       }
     },
     thumb(target, share) {
@@ -251,6 +260,14 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       // The trigger faces down the barrel even when the grip is raked or the wrist is rolled.
       const face = how.trigger ? { at: how.trigger.clone().applyMatrix4(place), ahead: AHEAD.clone().transformDirection(place) } : null
       if (face) pose.up = UP.clone().transformDirection(place)
+      if (how.tuck) {
+        const start = JOINTS.indexOf('little1'), [lift, roll, inward, curl] = how.tuck
+        for (let i = 0; i < 3; i++) {
+          const at = (start + i) * 4
+          const bend = i ? new THREE.Euler(curl, 0, 0) : new THREE.Euler(lift, roll, inward)
+          q.fromArray(pose.q, at).multiply(p.setFromEuler(bend)).toArray(pose.q, at)
+        }
+      }
       const told = fingers.close(pose, open.q, triangles(how.solid, how.gun, place), face, !!how.seat, how.around)
       poses.set(name, pose); return told
     },

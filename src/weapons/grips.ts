@@ -102,6 +102,7 @@ export interface Take {
   trigger?: P
   /** Fingers, 0 to 3, whose tip goes on around something thin until it lies on something as well. */
   around?: readonly number[]
+  tuck?: import('./arms.ts').Fitting['tuck']
 }
 /** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
 export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
@@ -123,9 +124,9 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     right: { gun: { pose: 'pistol', at: [0.0005, -0.0307, 0.0072], turn: [-8.1, 11, -7.8], trigger: [0, -0.019, -0.0422] } },
     left: {
       gun: { pose: 'support', at: [0.0066, -0.0283, -0.0037], turn: [-0.5, -14.5, -1.5], solid: ['body', 'hand'] },
-      // Opposed thumb and fingertips around the exposed floorplate.
-      mag: { pose: 'shell_push', at: [0.002, -0.105, 0.017], turn: [-6, -17, 10], on: 'mag', solid: ['mag'], seat: false },
-      rack: { pose: 'bolt', at: [-0.003, 0.057, -0.005], turn: [7, -95, 14], on: 'bolt', solid: ['bolt'], seat: false },
+      // The base of the magazine lies against the cupped glove.
+      mag: { pose: 'foreend', at: [-0.0218, -0.0833, 0.026], turn: [-5.4, 22, 3], tuck: [0.49, -0.23, -0.23, -0.52], on: 'mag', solid: ['mag'], seat: false },
+      rack: { pose: 'bolt', at: [-0.014, 0.024, 0.009], turn: [-109, -73, -114], on: 'bolt', solid: ['bolt'], seat: false },
       slide: { pose: 'lever', at: [0.0091, 0.0357, 0.0299], hand: [[1.279, 0.409, -0.382], [-0.561, -0.693, 0.452]], on: 'bolt', solid: ['bolt'] },
     },
   },

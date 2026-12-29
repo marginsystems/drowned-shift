@@ -20,6 +20,8 @@ function touch(f: Frame, t: number, at: number, long: number, by: readonly numbe
   const s = (t - at) * long; if (s <= 0 || s > 0.5) return
   const k = Math.sin(s * 21) * Math.exp(-s * 9) * 1.75, g = f.gun; g.x += by[0]! * k; g.y += by[1]! * k; g.z += by[2]! * k; g.rx += by[3]! * k; g.ry += by[4]! * k; g.rz += by[5]! * k
 }
+// The heel of the open glove receives the magazine and presses it home.
+const heel = { take: 'mag', off: [0.0039, -0.0073, -0.0183], turn: [-16.5, 19, -12.3], fingers: [0.18, 0.56, 0.6, 1, 0.64] } as const
 export const TALLY = {
   /** A jam: the gun rolls to its side, the left hand comes over the slide, draws it and lets it run home. 'clear' is 0 to 1, 'back' 1 to 2. */
   gunJam: [[0], [0.42, 0.045, -0.05, -0.325, 0.12, 0.135, 0.39], [1.06, 0.045, -0.055, -0.33, 0.11, 0.115, 0.41], [2]] as Mark[],
@@ -27,47 +29,52 @@ export const TALLY = {
   // One continuous roll to reveal the well. Then present the side of the
   // slide so the support hand and the travel of the top are both readable.
   gun: [
-    [0], [0.78, 0.078, 0.05, -0.343, 0.15, 0.46, -0.84],
-    [1.16, 0.078, 0.066, -0.36, 0.16, 0.5, -0.93],
-    [1.45, 0.084, 0.067, -0.365, 0.18, 0.55, -0.98],
-    [1.71, 0.082, 0.069, -0.36, 0.18, 0.49, -0.94],
-    [2, 0.062, 0.046, -0.341, 0.16, 0.42, -0.68],
-    [2.53, 0.046, -0.049, -0.341, 0.1, 0.54, 0.33],
-    [2.81, 0.033, -0.052, -0.362, 0.09, 0.6, 0.37],
-    [3.05, 0.037, -0.056, -0.358, 0.09, 0.54, 0.31], [4],
+    [0], [0.78, 0.07, 0.064, -0.38, 0.14, 0.21, -0.78],
+    [1.16, 0.066, 0.08, -0.4, 0.16, 0.24, -0.86],
+    [1.45, 0.076, 0.082, -0.4, 0.16, 0.33, -0.91],
+    [1.71, 0.068, 0.084, -0.397, 0.17, 0.24, -0.87],
+    [2, 0.053, 0.062, -0.38, 0.15, 0.18, -0.63],
+    [2.53, -0.018, -0.021, -0.376, -0.09, -0.48, 0.51],
+    [2.81, -0.034, -0.023, -0.394, -0.07, -0.54, 0.55],
+    [3.05, -0.026, -0.028, -0.39, -0.09, -0.36, 0.49], [4],
   ] as Mark[],
-  // The visible lip is too shallow for a grip. The catch frees 33 mm
-  // into the open hand. Keep the first and last strokes on the well axis.
+  // Bring the base out 60 mm into the open palm, then pause for the
+  // fingers to close. Reverse that handoff on the way into the well.
   mag: [
-    [0], [1], [1.065, 0, -0.033, 0.0074], [1.12, 0, -0.033, 0.0074],
-    [1.29, 0, -0.114, 0.0255], [1.44, 0.145, -0.315, 0.067, 0.18, -0.15, 0.12],
+    [0], [1], [1.065, 0, -0.060, 0.01344], [1.175, 0, -0.060, 0.01344],
+    [1.3, 0, -0.114, 0.0255], [1.44, 0.145, -0.315, 0.067, 0.18, -0.15, 0.12],
     [1.48, 0.145, -0.315, 0.067, 0.18, -0.15, 0.12],
     // Show the brass in the fresh magazine, then straighten for the well.
     [1.595, -0.009, -0.19, 0.041, 0.63, -0.14, -0.24],
     [1.64, -0.018, -0.169, 0.032, 0.55, -0.095, -0.19],
-    [1.71, 0, -0.114, 0.0255], [1.86, 0, -0.033, 0.0074],
-    [1.88, 0, -0.033, 0.0074], [2],
+    [1.71, 0, -0.114, 0.0255], [1.8, 0, -0.060, 0.01344],
+    [1.9, 0, -0.060, 0.01344], [2],
   ] as Mark[],
   left: [
     { t: 0, take: 'gun' },
     { t: 0.18, take: 'gun', off: [-0.038, -0.02, -0.015], open: 0.64 },
     { t: 0.38, take: 'gun', off: [-0.076, -0.052, -0.019], open: 0.85 },
-    { t: 0.77, take: 'mag', off: [-0.022, -0.055, 0.012], open: 0.38, bow: [-0.033, -0.045, 0.012] },
-    { t: 1, take: 'mag', off: [0, -0.033, 0.0074], fingers: [0.36, 0.33, 0.29, 0.24, 0.4] },
-    { t: 1.065, take: 'mag', fingers: [0.12, 0.1, 0.07, 0.2, 0.12] },
-    { t: 1.115, take: 'mag' }, { t: 1.38, take: 'mag' },
-    { t: 1.46, take: 'mag', fingers: [0.4, 0.42, 0.48, 0.5, 0.46] },
-    { t: 1.515, take: 'mag' }, { t: 1.88, take: 'mag' },
-    // The fingers peel away while the thumb rides the last 33 mm home.
-    { t: 2, take: 'mag', off: [0.002, -0.0345, -0.007], turn: [-6, 2, -5], fingers: [0.35, 0.2, 0.14, 0.16, 0.05], bow: [0, -0.01, 0.01] },
-    { t: 2.11, take: 'mag', off: [-0.025, -0.083, -0.032], open: 0.55 },
-    { t: 2.32, take: 'rack', off: [-0.134, -0.01, -0.109], open: 0.66, bow: [-0.072, -0.063, -0.015] },
-    { t: 2.46, take: 'rack', off: [-0.004, 0.062, 0], fingers: [0.48, 0.5, 0.42, 0.35, 0.4] },
+    // Meet the base with an open palm. Rock onto the side to draw, then
+    // unroll the fingers before pushing home so they clear the other hand.
+    { t: 0.73, take: 'mag', off: [-0.035, -0.075, 0.008], turn: [-9, 9, -11], bow: [-0.024, -0.047, 0.012], fingers: [0.84, 0.78, 0.64, 0.49, 0.82], pads: [0.53, 0.41, 0.26, 0.18, 0.63] },
+    { t: 1, ...heel }, { t: 1.065, ...heel },
+    { t: 1.175, take: 'mag', bow: [0, 0.0017, 0] }, { t: 1.38, take: 'mag' },
+    { t: 1.46, take: 'mag', fingers: [0.76, 0.66, 0.57, 0.43, 0.69], pads: [0.45, 0.39, 0.29, 0.18, 0.53] },
+    { t: 1.515, take: 'mag' }, { t: 1.8, take: 'mag' },
+    { t: 1.9, ...heel, bow: [0, 0.0017, 0] }, { t: 2, ...heel },
+    { t: 2.11, take: 'mag', off: [-0.045, -0.095, -0.025], fingers: [0.85, 0.78, 0.6, 0.5, 0.71] },
+    // Roll the open hand over the top. Close onto the slide before it
+    // starts to move, then let the fingers uncurl as the palm lifts.
+    { t: 2.31, take: 'rack', off: [-0.144, 0.009, -0.092], turn: [-14, 7, 18], bow: [-0.068, -0.052, -0.015], fingers: [0.68, 0.6, 0.51, 0.4, 0.72], pads: [0.32, 0.22, 0.14, 0.1, 0.42] },
+    { t: 2.46, take: 'rack', off: [-0.015, 0.057, -0.015], turn: [-7, 3, 8], fingers: [0.93, 0.87, 0.74, 0.57, 0.9], pads: [0.87, 0.71, 0.53, 0.37, 0.65] },
+    { t: 2.54, take: 'rack', off: [0, 0.012, -0.004], fingers: [0.42, 0.21, 0.16, 0.22, 0.19], pads: [0.67, 0.49, 0.34, 0.27, 0.27] },
     { t: 2.6, take: 'rack' }, { t: 2.85, take: 'rack' },
-    { t: 2.97, take: 'rack', off: [-0.004, 0.062, 0.046], fingers: [0.48, 0.5, 0.42, 0.35, 0.4] },
-    { t: 3.06, take: 'rack', off: [-0.091, 0.061, 0.004], open: 0.66, way: 'off' },
-    { t: 3.39, take: 'gun', off: [-0.121, -0.084, -0.025], open: 0.98 },
-    { t: 3.84, take: 'gun' },
+    { t: 2.92, take: 'rack', off: [-0.003, 0.025, 0.009], fingers: [0.52, 0.43, 0.32, 0.25, 0.64], pads: [0.24, 0.19, 0.11, 0.08, 0.45] },
+    { t: 3, take: 'rack', off: [-0.029, 0.055, 0.053], turn: [4, 1, -6], fingers: [0.97, 0.92, 0.79, 0.61, 0.88], pads: [0.84, 0.7, 0.46, 0.25, 0.6] },
+    { t: 3.14, take: 'rack', off: [-0.121, 0.021, 0.011], turn: [1, 9, -6], fingers: [0.64, 0.48, 0.28, 0.22, 0.49], pads: [0.31, 0.17, 0.11, 0.09, 0.36] },
+    { t: 3.44, take: 'gun', off: [-0.117, -0.064, -0.024], fingers: [0.69, 0.55, 0.49, 0.37, 0.56] },
+    { t: 3.67, take: 'gun', off: [-0.039, -0.017, -0.012], fingers: [0.54, 0.46, 0.34, 0.24, 0.39], pads: [0.7, 0.53, 0.45, 0.36, 0.41] },
+    { t: 3.87, take: 'gun' },
   ] as Key[],
 }
 
@@ -192,12 +199,12 @@ export const DRILLS: Record<string, (n: Now, f: Frame) => void> = {
         const narrow = key(f.aspect ?? 1, [0.45, 1], [0.92, 0])
         const lift = key(t, [0, 0], [0.83, 1], [2, 1], [2.55, 0])
         const rack = key(t, [2, 0], [2.55, 1], [3.16, 1], [4, 0])
-        f.gun.x += narrow * (0.006 * lift - 0.038 * rack)
-        f.gun.z -= narrow * (0.077 * lift + 0.139 * rack)
+        f.gun.x += narrow * (0.018 * lift + 0.012 * rack)
+        f.gun.z -= narrow * (0.052 * lift + 0.11 * rack)
       }
       part(f, 'mag', TALLY.mag, t)
       f.arms?.hand('left', TALLY.left, t)
-      touch(f, t, 1.12, 0.52, [0, -0.005, 0.002, -0.035, 0, 0.035])
+      touch(f, t, 1.175, 0.52, [0, -0.005, 0.002, -0.035, 0, 0.035])
       touch(f, t, 2, 0.43, [0, 0.012, 0.003, 0.075, 0.01, -0.05])
       touch(f, t, 3, 0.4, [0, 0.006, -0.018, 0.09, 0, 0.05])
     }

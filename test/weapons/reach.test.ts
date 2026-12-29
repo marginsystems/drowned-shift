@@ -414,11 +414,11 @@ function grains(node: THREE.Object3D, others: ReadonlySet<THREE.Object3D>) {
 }
 interface Skin { mesh: THREE.SkinnedMesh; i: number[]; bone: number[]; name: string[]; own: THREE.Vector3[]; at: Float32Array; out: Float32Array; near: Map<number, number[]> }
 /** The skin of a hand, every third point of it or as many as asked for. The sleeve and the wrist are not looked at. */
-function skin(mesh: THREE.SkinnedMesh, each = 3): Skin {
+function skin(mesh: THREE.SkinnedMesh, each = 3, cup = false): Skin {
   const index = mesh.geometry.getAttribute('skinIndex'), weight = mesh.geometry.getAttribute('skinWeight'), normal = mesh.geometry.getAttribute('normal'), s: Skin = { mesh, i: [], bone: [], name: [], own: [], at: new Float32Array(0), out: new Float32Array(0), near: new Map() }
   for (let i = 0; i < index.count; i += each) {
     let most = 0, bone = 0; for (let k = 0; k < 4; k++) if (weight.getComponent(i, k) > most) { most = weight.getComponent(i, k); bone = index.getComponent(i, k) }
-    const name = mesh.skeleton.bones[bone]!.name; if (/^(hand|index|middle|ring|little|thumb)/.test(name)) { s.i.push(i); s.bone.push(bone); s.name.push(name); s.own.push(V().fromBufferAttribute(normal, i)) }
+    const name = mesh.skeleton.bones[bone]!.name; if (/^(hand|index|middle|ring|little|thumb)/.test(name) || cup && name.startsWith('cup')) { s.i.push(i); s.bone.push(bone); s.name.push(name); s.own.push(V().fromBufferAttribute(normal, i)) }
   }
   s.at = new Float32Array(s.i.length * 3); s.out = new Float32Array(s.i.length * 3); return s
 }
@@ -530,7 +530,7 @@ it.each([1, 3])('Tallyman: Quick Hands keeps one grip through each stroke, drawi
     if (!draw) continue
     const { keys, t } = g.look.last.left
     if (keys !== TALLY.left) continue
-    const stroke = t >= 1.115 && t <= 1.38 ? 'out' : t >= 1.515 && t <= 1.88 ? 'in' : t >= 2.6 && t <= 2.85 ? 'rack' : ''
+    const stroke = t >= 1.175 && t <= 1.38 ? 'out' : t >= 1.515 && t <= 1.8 ? 'in' : t >= 2.6 && t <= 2.85 ? 'rack' : ''
     if (!stroke) continue
     g.ctx.scene.updateMatrixWorld(true)
     const part = g.model.parts.get(stroke === 'rack' ? 'bolt' : 'mag')!.node
@@ -545,29 +545,63 @@ it.each([1, 3])('Tallyman: Quick Hands keeps one grip through each stroke, drawi
   expect(g.stage).toBe('done')
 }, 60000)
 
-// Measure the skinned fingertips in the actual part's local frame. A wrist
-// that follows a magazine while its fingers hover must fail this test.
+it('Tallyman: closes knuckles before the pads and uncurls as the slide runs forward', async () => {
+  const g = await play('sidearm', 4), arm = g.look.reach.arms.left
+  const joints = ['middle1', 'middle3', 'thumb1'].map(name => arm.bones.get(name)!)
+  const reload = GUNS.sidearm.feel.reload
+  if (reload.kind !== 'mag') throw new Error('expected magazine reload')
+  const marks = [2.46, 2.54, 2.7, 2.92, 3], poses: THREE.Quaternion[][] = []
+  g.keys.tap('reload')
+  for (let i = 0; i < 100 && poses.length < marks.length; i++) {
+    g.step()
+    const { keys, t } = g.look.last.left
+    if (keys === TALLY.left && Math.abs(t - marks[poses.length]!) < STEP / (2 * reload.rack)) poses.push(joints.map(o => o.quaternion.clone().normalize()))
+  }
+  expect(poses).toHaveLength(marks.length)
+  // Measure each joint in its parent space, so moving the wrist can't
+  // stand in for finger motion. Compare fractions of each joint's range.
+  const angle = (pose: number, joint: number) => poses[pose]![joint]!.angleTo(poses[2]![joint]!)
+  for (const [open, halfway] of [[0, 1], [4, 3]] as const) {
+    expect(angle(open, 0)).toBeGreaterThan(0.2)
+    expect(angle(open, 1)).toBeGreaterThan(0.18)
+    expect(angle(open, 2)).toBeGreaterThan(0.45)
+    const knuckle = angle(halfway, 0) / angle(open, 0)
+    const pad = angle(halfway, 1) / angle(open, 1)
+    // Knuckle closes first on approach and opens first on release.
+    expect(open === 0 ? pad - knuckle : knuckle - pad).toBeGreaterThan(0.12)
+  }
+}, 60000)
+
+// Measure the skinned glove in part space. A fingertip pinch can pass a
+// distance check even with daylight between the knuckles and the slide.
 it.each([false, true])('Tallyman: holds the magazine both ways, seats it, then grips and releases the slide, empty %s', async empty => {
   const g = await play('sidearm', empty ? 0 : 3), arm = g.look.reach.arms.left
-  const glove = skin(arm.mesh, 1), hand = arm.bones.get('hand')!, tip = arm.bones.get('index3')!
+  const glove = skin(arm.mesh, 1, true), hand = arm.bones.get('hand')!, tip = arm.bones.get('middle3')!
   const mag = g.model.parts.get('mag')!, slide = g.model.parts.get('bolt')!
   const steel = metal(mag.node, new Set(), 0.006), top = metal(slide.node, new Set(), 0.006)
-  const at = V(), back = new THREE.Matrix4(), curled = V(), fingers = ['index', 'middle', 'ring', 'little', 'thumb']
+  const at = V(), back = new THREE.Matrix4(), curled = V(), fingers = ['index', 'middle', 'ring', 'little', 'thumb', 'cup', 'hand']
   const check = (part: typeof mag, surface: typeof steel, t: number, pressing = false) => {
     back.copy(part.node.matrixWorld).invert()
-    const gaps = fingers.map(() => Infinity)
+    const gaps = fingers.map(() => Infinity), roots = fingers.map(() => Infinity)
+    let littleTip = Infinity
     for (const [k, i] of glove.i.entries()) {
       const j = fingers.findIndex(f => glove.name[k]!.startsWith(f))
       if (j < 0) continue
       glove.mesh.getVertexPosition(i, at).applyMatrix4(glove.mesh.matrixWorld).applyMatrix4(back)
-      gaps[j] = Math.min(gaps[j]!, surface(at))
+      const gap = surface(at)
+      gaps[j] = Math.min(gaps[j]!, gap)
+      if (glove.name[k]!.startsWith('little3')) littleTip = Math.min(littleTip, gap)
+      if (!FINGER.test(glove.name[k]!)) roots[j] = Math.min(roots[j]!, gap)
     }
     const label = `${part.node.name} at ${t.toFixed(3)}: ${gaps.map(n => (n * 1000).toFixed(1)).join(' ')} mm`
     if (process.env.TELL) console.log(label)
     expect(Math.min(...gaps), label).toBeGreaterThan(-0.003)
-    expect(gaps[4], label).toBeLessThan(0.001)
+    if (part === mag) expect(Math.min(gaps[5]!, gaps[6]!), label).toBeLessThan(0.001)
     if (pressing) return
-    expect(gaps.slice(0, 4).filter(d => d < 0.001).length, label).toBeGreaterThanOrEqual(2)
+    if (part === mag) expect(littleTip, label).toBeLessThan(0.001)
+    expect(gaps[4], label).toBeLessThan(0.001)
+    expect(gaps.slice(0, 4).filter(d => d < 0.001).length, label).toBeGreaterThanOrEqual(part === mag ? 3 : 4)
+    expect(Math.min(...roots.slice(0, 4)), label).toBeLessThan(0.001)
   }
   let pull = 0, lift = 0, rack = 0, close = 0, peak = 0, free = 0
   g.keys.tap('reload')
@@ -577,9 +611,9 @@ it.each([false, true])('Tallyman: holds the magazine both ways, seats it, then g
     if (keys !== TALLY.left) continue
     g.ctx.scene.updateMatrixWorld(true); arm.mesh.skeleton.update()
     const finger = tip.getWorldPosition(at).applyMatrix4(back.copy(hand.matrixWorld).invert())
-    if (t >= 0.85 && t < 1) curled.copy(finger)
+    if (t >= 1 && t < 1.065) curled.copy(finger)
     const y = -mag.now[1]
-    if (t >= 1.12 && t < 1.38 || t >= 1.52 && t < 1.88) {
+    if (t >= 1.175 && t < 1.38 || t >= 1.515 && t <= 1.8) {
       close = Math.max(close, curled.distanceTo(finger))
       expect(mag.node.visible).toBe(true)
       expect(g.model.spent).toBe(empty && t < 1.46)
@@ -587,7 +621,7 @@ it.each([false, true])('Tallyman: holds the magazine both ways, seats it, then g
       else lift = Math.max(lift, y)
       check(mag, steel, t)
     }
-    if (t >= 1.88 && t <= 2) check(mag, steel, t, true)
+    if (t >= 1 && t < 1.175 || t > 1.8 && t <= 2) check(mag, steel, t, true)
     if (t >= 2) expect(y).toBeCloseTo(0, 6)
     if (t >= 2.6 && t <= 2.85) {
       rack++; peak = Math.max(peak, slide.now[2])
@@ -599,7 +633,7 @@ it.each([false, true])('Tallyman: holds the magazine both ways, seats it, then g
     }
   }
   expect(g.stage).toBe('done')
-  expect(close).toBeGreaterThan(0.004)
+  expect(close).toBeGreaterThan(0.018)
   expect(Math.min(pull, lift)).toBeGreaterThan(0.14)
   expect(rack).toBeGreaterThanOrEqual(5)
   expect(peak).toBeGreaterThan(0.04)

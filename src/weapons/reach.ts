@@ -12,8 +12,9 @@ import type { Model } from './rig.ts'
 
 export type P = readonly [x: number, y: number, z: number]
 /** A hand at one moment: which take, how open its fingers are, how far beside the thing it is (gun space) and how it is turned there (degrees). `bow`: the way to it leads around, by so much in the middle.
+ *  `fingers`: how open the knuckles are. `pads`: separate opening at the last joints, defaulting to the knuckles.
  *  `way`: how it gets there. soft at both ends, a blow that is fastest where it lands, or off from there at once. */
-export interface Key { t: number; take: string; open?: number; fingers?: Fingers; off?: P; turn?: P; bow?: P; way?: 'blow' | 'off' }
+export interface Key { t: number; take: string; open?: number; fingers?: Fingers; pads?: Fingers; off?: P; turn?: P; bow?: P; way?: 'blow' | 'off' }
 /** A part or the gun at one moment: place and turn from its rest. */
 export type Mark = readonly [t: number, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number]
 type Side = 'left' | 'right'
@@ -135,7 +136,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
     const other = A !== B, ca = 1 - (a.open ?? 0), cb = 1 - (b.open ?? 0), mid = 0.35, c = other ? u < 0.45 ? ca + (Math.min(ca, mid) - ca) * smooth(u / 0.45) : u < 0.72 ? Math.min(ca, mid) + (Math.min(cb, mid) - Math.min(ca, mid)) * smooth((u - 0.45) / 0.27) : Math.min(cb, mid) + (cb - Math.min(cb, mid)) * smooth((u - 0.72) / 0.28) : ca + (cb - ca) * s
     where(k, A, m, a.off, a.turn); bend(b.bow, s); arm.take(A.pose, at, turn, c, A === base ? pull : 0)
     if (s > 0) { where(k, B, m, b.off, b.turn); bend(b.bow, s); arm.take(B.pose, at, turn, c, B === base ? pull : 0, s) }
-    if (a.fingers || b.fingers) arm.relax(a.fingers ?? CLOSED, b.fingers ?? CLOSED, s)
+    if (a.fingers || b.fingers || a.pads || b.pads) arm.relax(a.fingers ?? CLOSED, b.fingers ?? CLOSED, s, a.pads, b.pads)
   }
   function bend(bow: P | undefined, s: number) { if (!bow) return; const k = 4 * s * (1 - s); at.x += bow[0] * k; at.y += bow[1] * k; at.z += bow[2] * k }
 
@@ -161,7 +162,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
         k.takes[side].set(name, h); if (take.fit === false || take.eye) continue
         const solid: THREE.Object3D[] = take.solid ? take.solid.flatMap(s => s === 'hand' ? [arms.right.mesh] : m.parts.get(s)?.node ?? []) : [m.metal]
         if (take.solid?.includes('hand')) { const r = k.takes.right.get('gun')!; where(k, r, m, undefined, undefined); arms.right.take(r.pose, at, turn, 1, 1); arms.snap(); arms.frame(0); arms.root.updateMatrixWorld(true) }
-        told[`${side} ${name}`] = arm.fit(pose, { pose: take.pose, at: h.at, turn: h.turn, gun: m.root, solid, trigger: take.trigger ? new THREE.Vector3(...take.trigger) : undefined, seat: take.seat ?? true, around: take.around })
+        told[`${side} ${name}`] = arm.fit(pose, { pose: take.pose, at: h.at, turn: h.turn, gun: m.root, solid, trigger: take.trigger ? new THREE.Vector3(...take.trigger) : undefined, seat: take.seat ?? true, around: take.around, tuck: take.tuck })
       }
       const mag = m.parts.get('mag')?.node, old = mag ?? (m.parts.has('barrel') ? m.parts.get('shell')?.node : undefined); if (old) { k.spare = old.clone(true); k.spare.visible = false; k.spare.name = mag ? 'old magazine' : 'old shell'; root.add(k.spare) }
       arms.snap(); return told
