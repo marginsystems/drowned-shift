@@ -5,5 +5,9 @@ export const TWIN = {
   hinge: [0, 0, -0.207], swing: -0.72, lever: [0, 0.043, -0.048], turn: 0.34,
 } as const
 
+/** Second shell relative to the first in the grasp. The crimp fans
+ * outwards while the brass sits further back on the middle finger. */
+export const FAN = { spread: 0.033, trail: 0.013, splay: 0.25 } as const
+
 /** Fraction of an insertion at which the brass rim comes to rest against the breech. */
 export const SEAT = 0.71

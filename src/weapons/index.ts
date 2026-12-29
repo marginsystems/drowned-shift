@@ -6,14 +6,14 @@ import { STEP, type Ctx, type PerkId, type WeaponId, type WeaponStats, type Weap
 import type { Body } from '../player/index.ts'
 import { clamp, lerp, smooth, toward } from '../player/spring.ts'
 import { jump } from '../player/tune.ts'
-import { createAction, type Slot } from './action.ts'
+import { createAction, PAIR as PAIR_SECONDS, type Slot } from './action.ts'
 import { ARMS } from './blades.ts'
 import * as blocks from './blocks.ts'
 import { createBoarding, PUT_AWAY } from './boarding.ts'
 import { pullAt } from './cycle.ts'
 import { createFlight } from './flight.ts'
 import { grain } from './grain.ts'
-import { TWIN } from './gullscare.ts'
+import { SEAT, TWIN } from './gullscare.ts'
 import { HOLDS } from './holds.ts'
 import { createKnife } from './knife.ts'
 import { createMachete } from './machete.ts'
@@ -29,6 +29,7 @@ import { createSaw } from './saw.ts'
 import { createShot } from './shot.ts'
 import { createSmoke } from './smoke.ts'
 import { KNIFE, TRUST, type Gun } from './table.ts'
+import { EJECT, RELEASE } from './twinload.ts'
 import type { Tool } from './tool.ts'
 
 /** Quick Hands: 45% faster. */
@@ -248,6 +249,18 @@ export function createWeapons(ctx: Ctx): Arms {
         now.interval = 60 / g.stats.rpm; now.held = g.stats.auto ? now.interval * 1.35 : 0.07
         now.cycle = now.calm ? g.feel.cycle ?? 0 : pullAt(g.stats.id, g.feel.cycle)
         move = (reach?.knows(g.stats.id) ? DRILLS : MOVES)[g.stats.id] ?? MOVES.sidearm
+      } else if (rig.model?.root.name === 'pump') {
+        // Only motion that has already left the hand or chamber continues
+        // on the outgoing model. Never advance the cancelled ammo transfer.
+        const r = ARMS.pump!.feel.reload, elapsed = dt * (perks.has('quickhands') ? QUICK : 1)
+        if (r.kind === 'single') {
+          if (now.stage === 'open' && now.part >= EJECT) now.part = Math.min(1, now.part + elapsed / r.open)
+          if (now.stage === 'each' && now.part > RELEASE && now.part < SEAT) {
+            const step = elapsed / (now.pair ? PAIR_SECONDS : r.each)
+            // Slow at the rim as the gun goes down, short of the seating cue.
+            now.part += Math.min(step, (SEAT - now.part) * (1 - Math.exp(-14 * step)))
+          }
+        }
       }
       if (rig.model === next && !lowering && cuts) { cuts.frame(dt, at, next); move = cuts.move }
       cut(alpha)

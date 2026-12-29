@@ -1,11 +1,14 @@
 // Gullscare. Position each rim from the same hinge as the bores, including
 // during opening and closure. No independent springs on the cartridges.
+import { Euler, Quaternion, Vector3 } from 'three'
 import { smooth } from '../player/spring.ts'
-import { SEAT, TWIN } from './gullscare.ts'
+import { eject } from './eject.ts'
+import { FAN, SEAT, TWIN } from './gullscare.ts'
 import type { Frame, Now } from './moves.ts'
 import { through, type Key, type Mark } from './reach.ts'
 
-export const UNLOCK = 0.14, EJECT = 0.65, RELEASE = 0.38, LOCK = 0.7
+export { EJECT } from './eject.ts'
+export const UNLOCK = 0.14, RELEASE = 0.46, LOCK = 0.7
 const { swing, half, shellZ, axis, hinge } = TWIN
 const mix = (t: number, a: number, b: number) => smooth((t - a) / (b - a))
 const roll = Math.PI / 2
@@ -21,12 +24,18 @@ function toss(take: 'shell' | 'pair') {
     { t: 0.76, take: 'gun', open: 0.85, off: [-0.065, -0.085, 0.065] },
     { t: 1, take, bow: [-0.028, -0.025, 0.01] },
   ]
+  // Thumb and middle finger already carry the single. Curl the index
+  // down onto it in view. With two, it is the ring finger that joins in.
   const feed: Key[] = [
-    { t: 0, take }, { t: RELEASE, take },
-    { t: 0.45, take, open: 0.38 },
-    { t: 0.55, take, open: 0.66 },
-    { t: 0.69, take, open: 0.52 },
-    { t: 0.86, take, open: 0.34 },
+    { t: 0, take },
+    { t: 0.17, take, fingers: take === 'pair' ? [0, 0, 0.4, 0.42, 0] : [0.32, 0, 0.31, 0.38, 0] },
+    { t: 0.24, take, fingers: take === 'pair' ? [0, 0, 0.25, 0.36, 0] : [0.23, 0, 0.16, 0.28, 0] },
+    { t: 0.32, take, fingers: [0, 0, 0, 0.08, 0] },
+    { t: 0.36, take }, { t: RELEASE, take },
+    { t: 0.51, take, fingers: [0.47, 0.35, 0.14, 0.05, 0.42] },
+    { t: 0.59, take, fingers: [0.81, 0.72, 0.51, 0.33, 0.71] },
+    { t: 0.68, take, fingers: [0.65, 0.49, 0.39, 0.28, 0.58] },
+    { t: 0.86, take, fingers: [0.28, 0.19, 0.12, 0.07, 0.31] },
     { t: 1, take },
   ]
   const back: Key[] = [
@@ -43,16 +52,18 @@ export const GULL = toss('shell'), PAIR = toss('pair')
 // well so the interpolation gives both the same velocity at the fingertips.
 const windup: Mark[] = [
   [0, ...pocket],
-  [0.18, -0.165, 0.051, -0.054, -0.49, -0.24, 1.28],
-  [0.29, -0.14, 0.104, -0.039, -0.92, -0.53, 1.7],
-  [RELEASE, -0.088, 0.146, -0.069, -0.74, -0.42, 1.48],
-  [0.43, -0.055, 0.151, -0.086, -0.64, -0.32, 1.43],
+  [0.16, -0.143, 0.077, -0.057, -0.64, -0.39, 1.7],
+  [0.23, -0.133, 0.104, -0.055, -0.9, -0.45, 1.85],
+  [0.325, -0.136, 0.106, -0.052, -0.98, -0.48, 1.96],
+  [0.36, -0.14, 0.103, -0.048, -1, -0.54, 1.98],
+  [RELEASE, -0.088, 0.146, -0.069, -0.74, -0.42, 1.7],
+  [0.49, -0.061, 0.153, -0.083, -0.64, -0.32, 1.57],
 ]
 const follow: Mark[] = [
   ...windup,
-  [0.51, -0.055, 0.157, -0.082, -0.39, -0.21, 1.32],
-  [0.64, -0.094, 0.124, -0.072, -0.36, -0.14, 1.24],
-  [0.83, -0.163, -0.018, -0.057, -0.33, -0.19, 1.15],
+  [0.55, -0.056, 0.155, -0.086, -0.42, -0.22, 1.33],
+  [0.67, -0.095, 0.117, -0.067, -0.36, -0.14, 1.24],
+  [0.84, -0.163, -0.018, -0.057, -0.33, -0.19, 1.15],
   [1, ...pocket],
 ]
 function flight(x: number): Mark[] {
@@ -62,15 +73,17 @@ function flight(x: number): Mark[] {
     const d = shellZ - hinge[2] + travel, c = Math.cos(swing), s = Math.sin(swing)
     return [t, x, c * axis - s * d, hinge[2] + s * axis + c * d, swing, 0, roll]
   }
-  return [...windup, along(0.54, 0.097), along(0.57, 0.077), along(0.66, 0.018), along(SEAT, 0)]
+  return [...windup, along(0.575, 0.094), along(0.6, 0.072), along(0.665, 0.017), along(SEAT, 0)]
 }
 const port = flight(-half), starboard = flight(half)
 
 // Both moving instances and the hand reference share the GLB shell origin.
 function place(f: Frame, name: string, x: number, y: number, z: number, rx: number, ry = 0, rz = 0) {
-  const p = f.model?.parts.get(name)?.home
-  f.part(name, x - (p?.x ?? -0.03), y - (p?.y ?? -0.12), z - (p?.z ?? -0.08), rx, ry, rz)
+  const part = f.model?.parts.get(name), p = part?.home
+  f.part(name, x - (p?.x ?? -0.03), y - (p?.y ?? -0.12), z - (p?.z ?? -0.08), rx - (part?.turn.x ?? 0), ry, rz)
 }
+
+const offset = new Vector3(), tilt = new Quaternion(), orientation = new Quaternion(), angles = new Euler()
 
 function chamber(n: Now, f: Frame, angle: number, sign: number) {
   const name = sign < 0 ? 'port' : 'starboard'
@@ -78,17 +91,14 @@ function chamber(n: Now, f: Frame, angle: number, sign: number) {
   const full = n.mag >= (sign < 0 ? 2 : 1)
   const seated = n.stage === 'each' && n.part >= SEAT && (n.pair || n.mag === (sign < 0 ? 1 : 0))
   f.hide(name, !(full || seated || fired))
-  // Extract straight along the bore until the crimp clears the rim, then
-  // the cases tumble apart. A live round never comes up with them.
-  const air = fired ? Math.max(0, n.part - EJECT) * 0.58 : 0
-  const d = shellZ - hinge[2] + (fired ? 0.009 * mix(n.part, 0.58, EJECT) : 0) + air * (sign < 0 ? 2.65 : 2.95)
-  const fly = Math.max(0, air - 0.019), s = Math.sin(angle), c = Math.cos(angle)
-  place(f, name, sign * (half + fly * 0.81), c * axis - s * d + fly * (1.92 - 4.9 * fly),
-    hinge[2] + s * axis + c * d, angle - fly * 14, sign * fly * 8, roll + sign * fly * 17)
+  if (fired) return eject(f, name, sign, n.part, angle, n.own)
+  const d = shellZ - hinge[2], s = Math.sin(angle), c = Math.cos(angle)
+  place(f, name, sign * half, c * axis - s * d, hinge[2] + s * axis + c * d, angle, 0, roll)
 }
 
 export function breakOpen(n: Now, f: Frame) {
   const t = n.part, opening = n.stage === 'open', loading = n.stage === 'each', closing = n.stage === 'close'
+  f.model?.hulls?.(opening ? n.spent ?? 0 : 0)
   const bend = opening ? mix(t, 0.2, 0.6) : loading ? 1 : closing ? 1 - mix(t, 0.43, LOCK) : 0
   const latch = opening ? mix(t, UNLOCK, 0.24) : loading ? 1 : closing ? 1 - mix(t, LOCK, 0.79) : 0
   const angle = swing * bend
@@ -104,7 +114,10 @@ export function breakOpen(n: Now, f: Frame) {
   const loose = loading && t < SEAT, both = loose && n.pair
   if (!both) chamber(n, f, angle, -1)
   chamber(n, f, angle, 1)
-  f.hide('shell', !loose)
+  // The left arm switches to the knife immediately. Nothing can remain
+  // pinched in empty space. Already airborne shells travel on their own.
+  const pocketed = !!n.cutting && t <= RELEASE
+  f.hide('shell', !loose || pocketed)
   f.swap('left', 'pinch', loading)
   if (!opening && !closing && !loading) return
 
@@ -114,12 +127,15 @@ export function breakOpen(n: Now, f: Frame) {
     const [x, y, z, rx, ry, rz] = round
     place(f, 'shell', x, y, z, rx, ry, rz)
     if (both) {
-      // Rotate the second shell's local offset with the first. At the lip
-      // the two axes are exactly a chamber spacing apart, parallel to X.
-      const gap = 2 * half, a = -gap * Math.sin(rz), b = gap * Math.cos(rz), h = -a * Math.sin(ry)
-      f.hide('port', false)
-      place(f, 'port', x + a * Math.cos(ry), y + b * Math.cos(rx) - h * Math.sin(rx),
-        z + b * Math.sin(rx) + h * Math.cos(rx), rx, ry, rz)
+      // The lower shell sits back and fans out from the middle finger.
+      // Square it with the bore in flight, then let it trail into its seat.
+      const fan = 1 - mix(t, RELEASE, 0.575), lag = 1 - mix(t, 0.6, SEAT)
+      orientation.setFromEuler(angles.set(rx, ry, rz))
+      offset.set(0, 2 * half + (FAN.spread - 2 * half) * fan, FAN.trail * lag).applyQuaternion(orientation)
+      tilt.setFromEuler(angles.set(FAN.splay * fan, 0, 0))
+      angles.setFromQuaternion(orientation.multiply(tilt))
+      f.hide('port', pocketed)
+      place(f, 'port', x + offset.x, y + offset.y, z + offset.z, angles.x, angles.y, angles.z)
     }
   }
   through(follow, loading ? t : 0, round)

@@ -1,7 +1,7 @@
 // The hands and what they move: nothing on a gun may move by itself while a hand is meant to do it.
 import { describe, expect, it } from 'vitest'
 import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
-import { TWIN, SEAT } from '../../src/weapons/gullscare.ts'
+import { FAN, TWIN, SEAT } from '../../src/weapons/gullscare.ts'
 import { EJECT, LOCK, RELEASE, UNLOCK } from '../../src/weapons/twinload.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
@@ -51,7 +51,7 @@ describe('moves', () => {
       expect(m.hidden.has('shell')).toBe(part >= SEAT)
       expect(m.hidden.has('starboard')).toBe(!left && part < SEAT)
       expect(m.hidden.has('port')).toBe(!left || part < SEAT)
-      if (part < 0.57 || part >= SEAT) return
+      if (part < 0.6 || part >= SEAT) return
       const [x, y, z, angle] = m.p('shell')
       expect(angle).toBeCloseTo(TWIN.swing, 7)
       expect(x - 0.03).toBeCloseTo(left ? -TWIN.half : TWIN.half, 7)
@@ -64,14 +64,26 @@ describe('moves', () => {
     const speed = (t: number) => gap(point(t - 0.001), point(t)) / 0.001
     expect(speed(RELEASE)).toBeGreaterThan(speed(0.29))
     expect(speed(SEAT - 0.001)).toBeLessThan(speed(RELEASE) / 5)
+    // Start fanned, straighten in flight, then take up the fore-aft stagger.
+    let previous = Math.hypot(FAN.spread, FAN.trail)
     for (let i = 0; i < SEAT * 200; i++) {
       const t = i / 200, m = at('pump', { stage: 'each', part: t, pair: true })
       expect([...m.hidden]).not.toContain('port')
       const right = m.p('shell'), left = m.p('port')
-      expect(gap(left, right)).toBeCloseTo(2 * TWIN.half, 8)
-      expect(left.slice(3)).toEqual(right.slice(3))
-      if (t <= RELEASE) expect(right).toEqual(m.p('cast'))
-      if (t >= 0.57) {
+      const spacing = gap(left, right)
+      expect(spacing).toBeLessThanOrEqual(previous + 1e-8)
+      expect(spacing).toBeGreaterThanOrEqual(2 * TWIN.half - 1e-8)
+      previous = spacing
+      if (t <= RELEASE) {
+        expect(right).toEqual(m.p('cast'))
+        expect(spacing).toBeCloseTo(Math.hypot(FAN.spread, FAN.trail), 8)
+        expect(spacing).toBeGreaterThan(0.032)
+        expect(Math.hypot(left[3] - right[3], left[4] - right[4], left[5] - right[5])).toBeGreaterThan(0.18)
+      }
+      if (t >= 0.6) {
+        expect(left[3]).toBeCloseTo(TWIN.swing, 7)
+        expect(left[4]).toBeCloseTo(0, 7)
+        if (t === 0.6) expect(spacing).toBeCloseTo(Math.hypot(2 * TWIN.half, FAN.trail), 8)
         expect(gap(right, m.p('cast'))).toBeGreaterThan(0.07)
         expect(left[0] - 0.03).toBeCloseTo(-TWIN.half, 7)
         expect(right[3]).toBeCloseTo(TWIN.swing, 7)
@@ -79,6 +91,7 @@ describe('moves', () => {
     }
     const shut = at('pump', { stage: 'each', part: SEAT, pair: true })
     expect(shut.hidden.has('shell')).toBe(true)
+    expect(gap(shut.p('port'), shut.p('starboard'))).toBeCloseTo(2 * TWIN.half, 8)
     for (const name of ['port', 'starboard']) {
       expect(shut.hidden.has(name)).toBe(false)
       expect(gap(shut.p(name), point(SEAT - 0.0001, name === 'port' ? name : 'shell'))).toBeLessThan(1e-5)
@@ -130,7 +143,7 @@ describe('moves', () => {
       }
       if (id === 'pump' && c.what === 'drop') {
         const fired = (part: number) => at(id, { stage: c.stage, mag: 0, spent: 3, part })
-        for (const side of ['port', 'starboard']) expect(fired(c.at + 0.05).p(side)[1] - fired(c.at).p(side)[1]).toBeGreaterThan(0.04)
+        for (const side of ['port', 'starboard']) expect(fired(c.at + 0.11).p(side)[1] - fired(c.at).p(side)[1]).toBeGreaterThan(0.04)
         continue
       }
       if (c.what === 'drop') { expect(Math.hypot(...one.p('mag')), name).toBe(0); expect(after.p('mag')[1], name).toBeLessThan(-0.01) }

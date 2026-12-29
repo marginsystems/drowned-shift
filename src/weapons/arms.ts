@@ -68,6 +68,8 @@ export interface Fitting {
 /** What came of it, for index, middle, ring, little finger and thumb: whether it has found something to touch, and how far it is from it, in metres (below 0: in it).
  *  `pull`: the same for the first finger on the trigger. `seat`: how far the hand was moved towards the thing. */
 export interface Fitted { touches: boolean[]; gaps: number[]; pull: number | null; seat: number }
+/** How far each finger opens from its fitted grip. */
+export type Fingers = readonly [index: number, middle: number, ring: number, little: number, thumb: number]
 export interface Arm {
   readonly side: Side; readonly mesh: THREE.SkinnedMesh
   /** By the names of the README, without the ending. */
@@ -83,6 +85,7 @@ export interface Arm {
   /** Puts the hand on a grip point. The first one in a frame counts all the way, each one after it `share` of the way from there.
    *  @param closed 0: the fingers are open, 1: as the pose has them @param trigger 0: the first finger lies along the frame, 1: on the trigger */
   take(pose: string, at: THREE.Vector3, turn: THREE.Quaternion, closed?: number, trigger?: number, share?: number): void
+  relax(from: Fingers, to: Fingers, share: number): void
   /** Reach a control with the thumb only. Other fingers stay on the grip. */
   thumb(target: THREE.Vector3, share: number): void
   /** Closes the fingers of a grip around the real thing, and keeps it as a pose called `name`. For when a gun is loaded, not for every frame. */
@@ -231,6 +234,12 @@ function createArm(root: THREE.Object3D, side: Side, grips: Grips) {
       }
       v.copy(pose.at).applyQuaternion(toward).add(to); q.copy(toward).multiply(pose.turn)
       if (share < 1) { at.lerp(v, share); turn.slerp(q, share); blend(now, now, one, share) } else { at.copy(v); turn.copy(q); taken = pose; point.copy(to); axes.copy(toward) }
+    },
+    relax(from, to, share) {
+      for (let i = 0; i < FINGERS.length; i++) {
+        const amount = from[i]! + (to[i]! - from[i]!) * share
+        if (amount > 0) blend(now, now, open.q, amount, INDEX + 3 * i, 3)
+      }
     },
     thumb(target, share) {
       if (taken && share > 0) fingers.thumb(now, target.sub(at).applyQuaternion(q.copy(turn).invert()), share)

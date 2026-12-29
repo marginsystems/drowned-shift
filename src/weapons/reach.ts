@@ -6,17 +6,18 @@
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
 import { clamp, smooth } from '../player/spring.ts'
-import { loadArms, type Arms, type Fitted } from './arms.ts'
+import { loadArms, type Arms, type Fingers, type Fitted } from './arms.ts'
 import { HELDS, type Take } from './grips.ts'
 import type { Model } from './rig.ts'
 
 export type P = readonly [x: number, y: number, z: number]
 /** A hand at one moment: which take, how open its fingers are, how far beside the thing it is (gun space) and how it is turned there (degrees). `bow`: the way to it leads around, by so much in the middle.
  *  `way`: how it gets there. soft at both ends, a blow that is fastest where it lands, or off from there at once. */
-export interface Key { t: number; take: string; open?: number; off?: P; turn?: P; bow?: P; way?: 'blow' | 'off' }
+export interface Key { t: number; take: string; open?: number; fingers?: Fingers; off?: P; turn?: P; bow?: P; way?: 'blow' | 'off' }
 /** A part or the gun at one moment: place and turn from its rest. */
 export type Mark = readonly [t: number, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number]
 type Side = 'left' | 'right'
+const CLOSED: Fingers = [0, 0, 0, 0, 0]
 const SIDES: readonly Side[] = ['right', 'left'], NONE: P = [0, 0, 0], RAD = Math.PI / 180
 
 /** Through the marks without a stop at any of them, and never past one: a curve after Fritsch and Carlson. Where the way turns back it stands still for a moment.
@@ -134,6 +135,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
     const other = A !== B, ca = 1 - (a.open ?? 0), cb = 1 - (b.open ?? 0), mid = 0.35, c = other ? u < 0.45 ? ca + (Math.min(ca, mid) - ca) * smooth(u / 0.45) : u < 0.72 ? Math.min(ca, mid) + (Math.min(cb, mid) - Math.min(ca, mid)) * smooth((u - 0.45) / 0.27) : Math.min(cb, mid) + (cb - Math.min(cb, mid)) * smooth((u - 0.72) / 0.28) : ca + (cb - ca) * s
     where(k, A, m, a.off, a.turn); bend(b.bow, s); arm.take(A.pose, at, turn, c, A === base ? pull : 0)
     if (s > 0) { where(k, B, m, b.off, b.turn); bend(b.bow, s); arm.take(B.pose, at, turn, c, B === base ? pull : 0, s) }
+    if (a.fingers || b.fingers) arm.relax(a.fingers ?? CLOSED, b.fingers ?? CLOSED, s)
   }
   function bend(bow: P | undefined, s: number) { if (!bow) return; const k = 4 * s * (1 - s); at.x += bow[0] * k; at.y += bow[1] * k; at.z += bow[2] * k }
 

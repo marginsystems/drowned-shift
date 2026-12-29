@@ -540,7 +540,9 @@ it.each([false, true])('pump: turns the latch, pinches the rims and lets go befo
     expect(d, message).toBeGreaterThan(-0.003)
     expect(d, message).toBeLessThan(0.001)
   }
-  let swept = 0
+  const finger = g.look.reach.arms.left.bones.get(pair ? 'ring3' : 'index3')!
+  let swept = 0, curled = 0
+  const lifted = V()
   for (let i = 0; i < 180 && g.stage !== 'done'; i++) {
     g.step(); g.ctx.scene.updateMatrixWorld(true)
     const { keys, t } = g.look.last.left
@@ -554,7 +556,17 @@ it.each([false, true])('pump: turns the latch, pinches the rims and lets go befo
       left.mesh.skeleton.update()
       const other = pair ? part('port') : shell
       expect(other.visible).toBe(true)
-      contact(left, shell, brass, 'index', t)
+      // The moving finger wraps down onto the shell. Measure its travel
+      // relative to the palm so swinging a frozen hand cannot pass.
+      const tip = finger.getWorldPosition(V()).applyMatrix4(back.copy(hand.matrixWorld).invert())
+      if (t >= 0.16 && t < 0.2) lifted.copy(tip)
+      if (t >= 0.34 && t < 0.38) {
+        expect(lifted.length()).toBeGreaterThan(0)
+        expect(lifted.distanceTo(tip)).toBeGreaterThan(0.008)
+        curled++
+      }
+      if (pair || t >= 0.32) contact(left, shell, brass, 'index', t)
+      if (pair && t >= 0.32) contact(left, other, brass, 'ring', t)
       contact(left, shell, brass, 'thumb', t)
       contact(left, other, brass, 'middle', t)
       if (pair) contact(left, other, brass, 'thumb', t)
@@ -564,14 +576,43 @@ it.each([false, true])('pump: turns the latch, pinches the rims and lets go befo
         expect(V(0, 0, -1).transformDirection(hand.matrixWorld).dot(eye)).toBeLessThan(0)
         held.add(slot.mag)
       }
-    } else if (t >= 0.57) {
+    } else if (t >= 0.61) {
       expect(wrist.distanceTo(shell.getWorldPosition(V()))).toBeGreaterThan(0.2)
       if (pair) expect(wrist.distanceTo(part('port').getWorldPosition(V()))).toBeGreaterThan(0.18)
       flying.add(slot.mag)
     }
   }
+  expect(curled).toBeGreaterThanOrEqual(pair ? 1 : 2)
   expect(swept).toBeGreaterThan(2)
   expect([...held]).toEqual(pair ? [0] : [0, 1])
   expect([...flying]).toEqual([...held])
   expect(g.stage).toBe('done')
+}, 30000)
+
+it.each(['eject', 'single', 'pair', 'top-up', 'flight'] as const)('pump: keeps only supported shells still during interruption at %s', async when => {
+  const mag = when === 'top-up' ? 1 : 0
+  const p = await play('pump', mag), slot = p.slot as Slot
+  const paired = when === 'pair' || when === 'flight'
+  p.ctx.bus.emit('run:start', { seed: paired ? 3 : 7 })
+  slot.spent = mag ? 1 : 3; slot.reserve = 2
+  p.keys.tap('reload')
+  const part = (name: string) => p.model.parts.get(name)!.node
+  const stroke = paired ? PAIR : GULL
+  const at = when === 'eject' ? stroke.go : stroke.feed
+  const moment = when === 'eject' ? 0.71 : when === 'flight' ? 0.49 : 0.33
+  for (let i = 0; i < 100 && (p.look.last.left.keys !== at || p.look.last.left.t < moment); i++) p.step()
+  expect(p.look.last.left.keys).toBe(at)
+  expect(p.look.last.left.t).toBeGreaterThanOrEqual(moment)
+  const loose = when === 'eject' ? ['port', 'starboard'] : paired ? ['shell', 'port'] : ['shell']
+  const before = loose.map(name => { expect(part(name).visible).toBe(true); return part(name).position.clone() })
+  p.keys.tap(when === 'eject' ? 'swap' : 'melee')
+  p.step()
+  if (when !== 'eject') expect(p.ctx.scene.getObjectByName('knife')!.parent!.visible).toBe(true)
+  const released = when === 'eject' || when === 'flight'
+  for (const [i, name] of loose.entries()) {
+    expect(part(name).visible).toBe(released)
+    if (released) expect(part(name).position.distanceTo(before[i]!)).toBeGreaterThan(0.005)
+  }
+  if (mag) expect(part('starboard').visible).toBe(true)
+  expect([slot.mag, slot.reserve]).toEqual([mag, 2])
 }, 30000)

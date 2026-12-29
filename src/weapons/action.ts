@@ -28,7 +28,7 @@ export interface Hands {
 /** A press just before the gun is ready still counts. LATE: the same while it comes up or is loaded, where nobody can tell the moment as well. */
 const EARLY = 0.13, LATE = 0.25
 /** One wind-up and flick, with a little more time to collect the two shells. */
-const PAIR = 1
+export const PAIR = 1
 
 export function createAction(hands: Hands) {
   let gun!: Gun, slot: Slot | null = null

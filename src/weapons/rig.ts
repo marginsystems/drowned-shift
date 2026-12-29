@@ -16,7 +16,8 @@ import { GRAIN } from './grain.ts'
 import { CARRY, GRIPS, PIVOT } from './grips.ts'
 import type { Frame, Now, Offset } from './moves.ts'
 import type { Reach } from './reach.ts'
-import { TWIN } from './gullscare.ts'
+import { hulls } from './hulls.ts'
+import { FAN } from './gullscare.ts'
 import { createRecoil, type Chain } from './recoil.ts'
 
 /** Vertical field of view the gun is drawn with, in degrees. */
@@ -83,6 +84,7 @@ export interface Model {
   metal: THREE.Group
   /** The cartridges on the magazine, and whether they are to be seen. */
   ammo: Ammo | null; spent: boolean
+  hulls?: (spent: number) => void
   /** The hands whose fingers move. */
   hands: Map<string, Limb>
   /** The stand-ins of blocks.ts have no fingers: how far it is to where the palm lies on what they take, and the part that this goes with. */
@@ -106,7 +108,11 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
         const copy = shell.clone()
         // Rest position for fitting the paired grasp. Local +Y becomes
         // left across the breech when the round rolls into alignment.
-        if (name === 'port') copy.position.y += 2 * TWIN.half
+        if (name === 'port') {
+          copy.position.y += FAN.spread
+          copy.position.z += FAN.trail
+          copy.rotation.x = FAN.splay
+        }
         copy.name = name; copy.visible = false; shell.parent!.add(copy)
       }
     }
@@ -125,7 +131,7 @@ export function assemble(root: THREE.Object3D, hold: Hold): Model {
     if (p && j) hands.set(name, limb(p.node, j, takes, part, CARRY[root.name]?.[name as 'left']))
     else if (p) stiff.set(name, new Map(Object.entries(takes).map(([k, g]) => [k, { by: palm(g.joints).sub(p.home), to: parts.get(g.to) }])))
   }
-  return { root, metal, ammo: ammo(parts.get('mag')?.node), spent: false, hold, parts, hands, stiff, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
+  return { root, metal, hulls: hulls(part('port') ?? undefined, part('starboard') ?? undefined), ammo: ammo(parts.get('mag')?.node), spent: false, hold, parts, hands, stiff, sight: root.getObjectByName('sight')?.position.clone() ?? new THREE.Vector3(), muzzle: root.getObjectByName('muzzle') ?? root, eject: root.getObjectByName('eject') ?? null }
 }
 /** The elbows of the shooter, from the eye. */
 const LEFT = new THREE.Vector3(-0.4, -0.56, -0.14), RIGHT = new THREE.Vector3(0.36, -0.46, 0.02)

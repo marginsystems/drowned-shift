@@ -1,7 +1,11 @@
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { expect, it } from 'vitest'
-import { TWIN } from '../../src/weapons/gullscare.ts'
+import { SEAT, TWIN } from '../../src/weapons/gullscare.ts'
+import { HOLDS } from '../../src/weapons/holds.ts'
+import { MOVES, type Frame } from '../../src/weapons/moves.ts'
+import { assemble } from '../../src/weapons/rig.ts'
+import { RELEASE } from '../../src/weapons/twinload.ts'
 import { gltf } from './files.ts'
 
 const { axis, half, hinge, breech, shellZ, muzzleZ, swing, lever, turn } = TWIN
@@ -9,7 +13,7 @@ const { axis, half, hinge, breech, shellZ, muzzleZ, swing, lever, turn } = TWIN
 async function shotgun() {
   const gun = (await gltf('weapons/pump.glb')).scene.getObjectByName('gun')!.clone()
   const part = (name: string) => gun.getObjectByName(name) as THREE.Mesh
-  return { barrels: part('pump'), release: part('lever'), shell: part('shell'), body: part('body'),
+  return { gun, barrels: part('pump'), release: part('lever'), shell: part('shell'), body: part('body'),
     sight: part('sight').position, muzzle: part('muzzle').position, eject: part('eject').position }
 }
 
@@ -89,3 +93,46 @@ it('opens around the pin without crossing the standing breech and seats both rim
     }
   }
 })
+
+it('keeps the thrown hulls clear of one another, the receiver and both barrels until seated', async () => {
+  const { gun, barrels, body, shell } = await shotgun()
+  gun.name = 'pump'
+  const model = assemble(gun, HOLDS.pump), round = tree(shell)
+  const steel = [body, barrels].map(node => ({ node, ...tree(node) }))
+  const shells = ['shell', 'port', 'starboard'].map(name => model.parts.get(name)!.node)
+  const frame: Frame = {
+    model, gun: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 },
+    part(name, ...by) {
+      const p = model.parts.get(name)
+      if (p) by.forEach((v, i) => { p.want[i] += v ?? 0 })
+    },
+    hide(name, on) { const p = model.parts.get(name); if (p) p.hidden = on },
+    swap() {}, hold() {}, open() {}, spin() {},
+  }
+  const relative = new THREE.Matrix4()
+  for (const [pair, mag] of [[false, 0], [false, 1], [true, 0]] as const) {
+    // Sample the carry, the free flight, then both sides of the change from loose to seated.
+    for (let i = 0; i <= 160; i++) {
+      const part = i <= 40 ? RELEASE * i / 40 : RELEASE + (SEAT - RELEASE) * (i - 40) / 120
+      const at = `${pair ? 'pair' : mag ? 'left' : 'right'} at ${part.toFixed(4)}`
+      for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
+      MOVES.pump({ stage: 'each', part, mag, pair, empty: !mag, since: 9, interval: 0.8, cycle: 0.27 }, frame)
+      for (const { node, home, turn, want: [x, y, z, rx, ry, rz], hidden } of model.parts.values()) {
+        node.position.set(home.x + x, home.y + y, home.z + z)
+        node.rotation.set(turn.x + rx, turn.y + ry, turn.z + rz)
+        node.visible = !hidden
+      }
+      gun.updateMatrixWorld(true)
+      const visible = shells.filter(s => s.visible)
+      expect(visible.length, at).toBe(pair || mag ? 2 : 1)
+      for (const s of visible) for (const { node, bvh } of steel) {
+        relative.copy(node.matrixWorld).invert().multiply(s.matrixWorld)
+        expect(bvh.intersectsGeometry(round.shape, relative), `${at}, ${s.name} against ${node.name}`).toBe(false)
+      }
+      if (visible.length === 2) {
+        relative.copy(visible[0].matrixWorld).invert().multiply(visible[1].matrixWorld)
+        expect(round.bvh.intersectsGeometry(round.shape, relative), `${at}, shell against shell`).toBe(false)
+      }
+    }
+  }
+}, 30000)
