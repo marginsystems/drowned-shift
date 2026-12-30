@@ -1,0 +1,101 @@
+{
+  "asset": "utensil_knife_cleaver_b01",
+  "source": "https://huggingface.co/datasets/nvidia/simready-assets/tree/c87614185fef57102b9c9dc1d44b5fa7a2a5d844/utensil_knife_cleaver_b01",
+  "revision": "c87614185fef57102b9c9dc1d44b5fa7a2a5d844",
+  "license": "CC-BY-4.0",
+  "creator": "NVIDIA",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "package_id": "simready.hf.nvidia.simready-assets.utensil_knife_cleaver_b01.2026.12.10_233312419297",
+  "changes": "Converted USD to glTF, reoriented around grip, added tangents and markers, inverted normal green, lossless WebP maps and meshopt geometry.",
+  "sourceBomSHA256": "8d48cb9ce524236a11d1d61daf4d6cc2c48047e206e5f8d02a99c10909b56788",
+  "vertices": 3911,
+  "triangles": 6856,
+  "textures": [
+    {
+      "name": "color",
+      "source": "t_utensil_knife_carving_a01_alb.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "extrema": [
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ]
+      ],
+      "bytes": 5289704,
+      "sourceSHA256": "832f376c905e8a5227480ea21281ead2f9cf3be3d12720575d9f05e13b1ddae8"
+    },
+    {
+      "name": "normal",
+      "source": "t_utensil_knife_carving_a01_nor.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "extrema": [
+        [
+          0,
+          255
+        ],
+        [
+          4,
+          255
+        ],
+        [
+          98,
+          255
+        ]
+      ],
+      "bytes": 3304726,
+      "sourceSHA256": "6d9dc0a73698e01ad39e99ef15e34139ee93c2bd3df938833c42b72cbf395627"
+    },
+    {
+      "name": "pack",
+      "source": "t_utensil_knife_carving_a01_orm.png",
+      "size": [
+        2048,
+        2048
+      ],
+      "extrema": [
+        [
+          0,
+          255
+        ],
+        [
+          5,
+          255
+        ],
+        [
+          0,
+          255
+        ]
+      ],
+      "bytes": 3312652,
+      "sourceSHA256": "d684eb2367dfef289d52b2af3c3c91ac1b1c647cb78a2f015e0b5a9b511d65c0"
+    }
+  ],
+  "boundsMetres": [
+    [
+      -0.014134868048131466,
+      -0.1002807766199112,
+      -0.23427700996398926
+    ],
+    [
+      0.014049758203327656,
+      0.016347959637641907,
+      0.05630439892411232
+    ]
+  ],
+  "bytes": 12072956,
+  "sha256": "221dc7707cf74d86de2156726cf54edcadc0b26025c689b9734e6a7dfba44ff2"
+}

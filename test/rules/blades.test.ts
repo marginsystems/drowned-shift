@@ -7,20 +7,30 @@ import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
 import { BLADES } from '../../src/weapons/blades.ts'
 import { by, press, risen, standAt } from './kit.ts'
 
-/** The pretend cannery knows only guns, and its balance player has to stay with them. So here two of its boards get a blade. */
-async function shop(id: 'machete' | 'saw') {
-  const c = await startCannery(), rack = by(c.world.wallWeapons, 'wall-pump') as { weapon: string }; (c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, machete: BLADES.machete!.stats, saw: BLADES.saw!.stats }; rack.weapon = id
+/** The pretend cannery knows only guns, and its balance player has to stay with them. Try each blade in place of the pump. */
+async function shop(id: 'machete' | 'saw' | 'cleaver') {
+  const c = await startCannery(), rack = by(c.world.wallWeapons, 'wall-pump') as { weapon: string }; (c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, [id]: BLADES[id]!.stats }; rack.weapon = id
   const slots = c.weapons.slots as (null | { id: string; mag: number; reserve: number })[]
   Object.assign(c.ctx.weapons, { give: (w: string) => { slots[1] = { id: w, mag: BLADES[w]!.stats.mag, reserve: 0 } }, refill: (w: string) => { const s = slots.find(x => x?.id === w); if (s) s.mag = BLADES[w]!.stats.mag } })
   standAt(c, rack as never); c.step(); return { c, slots }
 }
 describe('a board with a blade', () => {
-  it.each(['saw', 'machete'] as const)('offers no gun upgrade for a full %s', async id => {
+  it.each(['saw', 'machete', 'cleaver'] as const)('offers no gun upgrade for a full %s', async id => {
     const { c } = await shop(id)
     expect(c.ctx.weapons.overhaul).toBeTypeOf('function')
     c.rules.earn(10000, 'kill'); c.step(); press(c)
     expect(c.rules.asks!('wall-pump')).toBe(-1)
     expect(c.rules.prompt?.can).toBe(false)
+  })
+  it('signs out the Dock Cleaver on starting scrip and never charges for rounds', async () => {
+    const { c, slots } = await shop('cleaver')
+    expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: 300, can: true, label: 'Sign out the Dock Cleaver' })
+    press(c)
+    expect(slots[1]).toMatchObject({ id: 'cleaver', mag: 0, reserve: 0 })
+    expect(c.rules.prompt).toMatchObject({ can: false, label: 'The Dock Cleaver gets no sharper' })
+    press(c)
+    expect(c.rules.scrip).toBe(200)
+    expect(c.of('buy')).toHaveLength(1)
   })
   it('sells the machete once, and never anything for it', async () => {
     const { c, slots } = await shop('machete'); expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: 600, can: false, label: 'Sign out the Kelpcutter' })

@@ -1,17 +1,18 @@
 // How much the stations draw in the real map: from one place, and all of it. An 8 GB laptop shares its memory with the picture, so this has a limit.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_BOARDS, type Ctx, type Spot } from '../../src/contract.ts'
 import { drawn } from '../../src/stations/batch.ts'
 import { Kit } from '../../src/stations/build.ts'
 import { FAR, farther } from '../../src/stations/far.ts'
 import { createStations } from '../../src/stations/index.ts'
+import { Sheet } from '../../src/stations/materials.ts'
 import * as map from '../../src/world/layout.ts'
 import { createFake, toSurface } from './fake.ts'
 
-/** all: 150,000 until there were nine boards (149,505 with seven, and 2,428 for each more). What one sees at a time is what counts, and that is as before. */
-const LIMIT = { view: 60_000, all: 155_000 }, EYE = 1.65, V = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number]))
+/** Keep the same budget in view. Each tool rack beyond the first seven adds at most 2,500 triangles to the whole map. */
+const LIMIT = { view: 60_000, all: 155_000 + (map.WALL_WEAPONS.length - 7) * 2_500 }, EYE = 1.65, V = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number]))
 /** The stations in the real map, with every file they load. */
 async function start(quality: 'low' | 'high' = 'high') {
   const file = (p: string) => { const b = readFileSync(`public/${p}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
@@ -48,6 +49,25 @@ function count(ctx: Ctx, stations: Awaited<ReturnType<typeof start>>['stations']
   return out
 }
 const sum = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0)
+
+describe('the sheet of signs', () => {
+  it('has room for every sign in the real map, each in its own place', async () => {
+    // Use the real order and sizes. A weapon's price and its refill tag have different dimensions.
+    const spy = vi.spyOn(Sheet.prototype, 'picture')
+    try {
+      await start()
+      const signs = new Map(spy.mock.calls.map(([key], i) => [key, spy.mock.results[i].value]))
+      for (const { weapon } of map.WALL_WEAPONS) {
+        for (const key of [`chalk:${weapon}`, `tag:${weapon}`, `tag:${weapon}:rounds`]) expect(signs.has(key), key).toBe(true)
+      }
+      const all = [...signs]
+      for (const [i, [key, a]] of all.entries()) {
+        expect(a.u1 - a.u0, key).toBeGreaterThan(0.005)
+        for (const [other, b] of all.slice(0, i)) expect(a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1, `${key} on ${other}`).toBe(false)
+      }
+    } finally { spy.mockRestore() }
+  })
+})
 
 describe('the triangles of the stations', () => {
   it('are few enough from every place of the map', async () => {

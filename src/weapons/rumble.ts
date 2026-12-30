@@ -81,7 +81,7 @@ export function createRumble(ctx: Ctx) {
       bus.on('zombie:die', e => { if (e.by !== 'pickup') feel(BODIES.kill) })
       bus.on('melee', e => { if (e.hit) feel(BODIES.knife) })
       bus.on('weapon:swing', e => { from = e.heavy; feel(CUTS.swing, e.heavy ? 1.4 : 1) })
-      bus.on('zombie:hit', e => { if (e.weapon === 'machete') feel(from ? CUTS.chop : CUTS.cut) })
+      bus.on('zombie:hit', e => { if (e.weapon === 'machete' || e.weapon === 'cleaver') feel(from ? CUTS.chop : CUTS.cut) })
       bus.on('player:hurt', e => feel(BODIES.hurt, clamp(e.damage / ctx.player.maxHealth / HURT, 0.35, 1)))
       bus.on('player:land', e => { if (e.speed > LAND[0]) feel(BODIES.land, clamp((e.speed - LAND[0]) / (LAND[1] - LAND[0]), 0.3, 1)) })
     },

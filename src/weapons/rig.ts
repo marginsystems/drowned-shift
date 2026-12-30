@@ -178,6 +178,12 @@ const FILL = /* glsl */`
 	float gunBox = smoothstep(0.35, 0.95, dot(gunSees, normalize(vec3(-0.45, 0.8, 0.4)))), gunRim = smoothstep(0.5, 1.0, dot(gunSees, normalize(vec3(0.75, 0.35, -0.55))));
 	irradiance += gunAdd * PI * (0.2 + 0.8 * max(0.0, dot(geometryNormal, normalize(vec3(-0.45, 0.8, 0.4)))));
 	radiance += gunAdd * (0.22 + gunGloss * (4.0 * gunBox + 2.4 * gunRim));
+	#ifdef BLADE_FILM
+	// Catch the narrow, bright part of the shoulder light on the crests of
+	// fresh drops. The BRDF still attenuates it and no light survives drying.
+	float glint = smoothstep(0.91, 0.998, dot(gunSees, normalize(vec3(-0.64, 0.6, 0.48))));
+	radiance += gunAdd * (18.0 * min(1.0, 5.0 * gunGloss) * wetGlint * glint);
+	#endif
 	float gunAll = dot(irradiance, vec3(0.2126, 0.7152, 0.0722)), gunOver = max(0.0, gunAll - 0.25);
 	float gunDims = gunOver > 0.0 ? (0.25 + gunOver / (1.0 + 3.5 * gunOver)) / gunAll : 1.0;
 	irradiance *= gunDims; radiance *= gunDims; reflectedLight.directDiffuse *= gunDims; reflectedLight.directSpecular *= gunDims;
@@ -396,7 +402,11 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // With fewer flashes not while a flare lights the room: one that goes off right ahead pushes the player aside, past the post that was in the way, and
       // the gun would swing across the fire into the sights. Its edges flashed more than three times in a second.
       if (!now.calm || !now.lit) { tuck = ease(tuck, near, 12, dt); if (!near && tuck < 1e-3) tuck = 0 }
-      const less = ctx.settings.fewerFlashes; uniforms.gunGloss.value = less ? MATT : lerp(1, DULL, tuck); uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
+      // The cleaver's broad flat face reflects the entire fill panel. Let the
+      // room and lamps supply most of the highlight on that stroke of steel.
+      const less = ctx.settings.fewerFlashes, fill = model.root.name === 'cleaver' ? 0.17 : 1
+      uniforms.gunGloss.value = fill * (less ? MATT : lerp(1, DULL, tuck))
+      uniforms.gunShots.value = less ? SHOTS.gentle : SHOTS.full
 
       const stride = b.strideDrawn * Math.PI, pace = Math.min(b.pace, 1.6) * lerp(1, 0.045, aimed)
       // 0 just after a foot has landed, 1 in the middle of the step: the gun goes down with the foot, a little behind the eye.
@@ -418,7 +428,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       // down is at the far end of it, where nobody sees the gun any more.
       // The machete already lies across the wrist. Rolling it like a long gun
       // turns its elbow into view on a wide display when the arm rises.
-      const swing = model.root.name === 'machete' ? 0.24 : 1
+      const swing = model.root.name === 'machete' || model.root.name === 'cleaver' ? 0.24 : 1
       const sunk = low ** SINK, turn = Math.min(1, low * 2.2) * free * swing
       p.y += recoil.y; p.y -= sunk * 0.34; p.z += low * 0.05; p.y -= tuck * 0.035; p.x -= turn * 0.03
       p.x += soft.x; p.y += soft.y; p.z += soft.z

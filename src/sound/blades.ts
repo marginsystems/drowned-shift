@@ -19,12 +19,12 @@ export class Blades {
   constructor(private readonly ctx: Ctx, private readonly there: There) {}
   has(id: WeaponId) { return this.ctx.weapons.stats?.[id]?.kind === 'melee' }
 
-  swing(m: Mixer, e: Events['weapon:swing']) { if (e.weapon === 'saw') return; m.play(e.heavy ? 'blade.hard' : 'blade.swing', null, 0, e.side > 0 ? 1 : 1.07) }
+  swing(m: Mixer, e: Events['weapon:swing']) { if (e.weapon === 'saw') return; m.play(e.heavy ? 'blade.hard' : 'blade.swing', null, 0, (e.side > 0 ? 1 : 1.07) * (e.weapon === 'cleaver' ? .9 : 1)) }
   /** True when it was one of these, and nobody else has to say anything about it. */
   hit(m: Mixer, e: Events['zombie:hit']): boolean {
     if (!this.has(e.weapon)) return false
     if (e.weapon === 'saw') { if (m.now - this.gnawed > GNAWS / m.slow) { this.gnawed = m.now; m.play(e.part === 'head' ? 'head' : 'flesh', e.point, e.part === 'head' ? -7 : -5) } return true }
-    const deep = e.part === 'head' || e.lethal; m.play(deep ? 'blade.deep' : 'blade.cut', e.point); if (e.part === 'head') m.play('head', e.point, -3, 1, .01); return true
+    const deep = e.part === 'head' || e.lethal; m.play(deep ? 'blade.deep' : 'blade.cut', e.point, 0, e.weapon === 'cleaver' ? .85 : 1); if (e.weapon === 'cleaver') m.play('flesh', e.point, -6, .82, .018); if (e.part === 'head') m.play('head', e.point, -3, 1, .01); return true
   }
   impact(m: Mixer, e: Events['weapon:impact']): boolean {
     if (!this.has(e.weapon)) return false; const hard = HARD.includes(e.surface)
@@ -33,7 +33,7 @@ export class Blades {
   }
   /** Nothing comes out of an empty tank but the cord. A blade has nothing that could be empty. */
   dry(m: Mixer, e: Events['weapon:dry']): boolean { if (!this.has(e.weapon)) return false; if (!this.on) m.play('dry.lmg', null, -2, .8); return true }
-  swap(m: Mixer, to: WeaponId | null | undefined) { if (to === 'machete') m.play('blade.draw', null, 0, 1, .06) }
+  swap(m: Mixer, to: WeaponId | null | undefined) { if (to === 'machete' || to === 'cleaver') m.play('blade.draw', null, 0, to === 'cleaver' ? .86 : 1, .06) }
 
   frame(m: Mixer, dt: number, playing: boolean) {
     const g = this.ctx.weapons.motor, alive = playing && this.ctx.player.alive !== false, on = !!g?.on && alive, rev = on ? g!.rev : 0, load = on ? g!.load : 0

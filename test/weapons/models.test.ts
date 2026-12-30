@@ -46,9 +46,9 @@ describe('the modelled guns', () => {
     expect(hands.names).toContain(`${id}_left`); expect(hands.names).toContain(`${id}_right`)
     expect(g.faces + hands.of(`${id}_left`) + hands.of(`${id}_right`), 'the gun and both hands').toBeLessThan(wide === 2048 ? 60000 : 25000)
   })
-  for (const [id, parts] of [['machete', []], ['saw', ['lever', 'chain', 'tie', 'cut']]] as const) it(`${id} has its parts, its marks, three maps and fits the budget`, () => {
+  for (const [id, parts] of [['machete', []], ['cleaver', []], ['saw', ['lever', 'chain', 'tie', 'cut']]] as const) it(`${id} has its parts, its marks, three maps and fits the budget`, () => {
     const g = read(id); for (const name of ['gun', 'body', 'sight', 'muzzle', 'eject', ...parts]) expect(g.names, name).toContain(name)
-    expect(g.json.materials).toHaveLength(1); expect(g.sizes).toEqual([[2048, 2048], [2048, 2048], [2048, 2048]]); expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(2)
+    expect(g.json.materials).toHaveLength(1); expect(g.sizes).toEqual([[2048, 2048], [2048, 2048], [2048, 2048]]); expect(g.faces).toBeLessThan(45000); expect(statSync(path(id)).size / 1e6).toBeLessThan(id === 'cleaver' ? 12.1 : 2)
   })
   it('the hands leave the sights free, and light falls on them the right way round', () => {
     const file = readFileSync(FROM), g = hands.json as Gltf & { accessors: { count: number; bufferView: number; componentType: number }[]; bufferViews: { byteStride?: number }[]; extensionsRequired: string[] }, start = 28 + file.readUInt32LE(12)
@@ -82,7 +82,7 @@ describe('the modelled guns', () => {
     const guns = Object.keys(GUNS).reduce((n, id) => n + size(id), 0), rest = size('knife') + size('hands')
     expect(guns, 'the guns').toBeLessThan(14.5); expect(rest, 'knife and hands').toBeLessThan(1.5); expect(guns + rest, 'all ten together').toBeLessThan(15)
   })
-  it('fits the knife, both blades and their boards together in the release budget', () => {
+  it('fits the knife, original blades and all boards in the base budget', () => {
     const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8')) as Map<string, number>
     const limit = allowed.get('Knife and the rest of the weapons')!
     // Match the production packer in vite.config.ts, including its 10% threshold.

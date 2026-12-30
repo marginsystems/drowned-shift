@@ -46,7 +46,7 @@ describe('places', () => {
   it('has everything the design asks for, with ids that stay', () => {
     expect(world.windows.map(w => w.id)).toEqual(['window-packing-1', 'window-packing-2', 'window-packing-3', 'window-cold-1', 'window-cold-2', 'window-boiler-1', 'window-boiler-2', 'window-slipway-1', 'window-slipway-2', 'window-slipway-3', 'slip'])
     expect(world.doors.map(d => d.id)).toEqual(['freezer-door', 'dock-shutter', 'boiler-shutter', 'net-gate'])
-    expect(world.wallWeapons.map(w => w.id)).toEqual(['wall-lever', 'wall-pump', 'wall-machete', 'wall-smg', 'wall-carbine', 'wall-lmg', 'wall-saw'])
+    expect(world.wallWeapons.map(w => w.id)).toEqual(['wall-lever', 'wall-pump', 'wall-machete', 'wall-cleaver', 'wall-smg', 'wall-carbine', 'wall-lmg', 'wall-saw'])
     expect(world.perks.map(p => p.id)).toEqual(['tin-secondwind', 'tin-quickhands', 'tin-ironbelly', 'tin-sealegs'])
     expect(world.crates.map(c => c.id)).toEqual(['crane-dock', 'crane-cold', 'crane-boiler'])
     expect(world.zones.map(z => z.id)).toEqual(['packing', 'cold', 'boiler', 'slipway'])
@@ -65,6 +65,16 @@ describe('places', () => {
       const way = world.path(world.start.position, s.at)
       expect(way.length, s.id).toBeGreaterThan(1); expect(way.at(-1)!.distanceTo(s.at), s.id).toBeLessThan(0.05)
     }
+  })
+  it('puts the cleaver within a short walk of the start with all doors closed', () => {
+    const rack = world.wallWeapons.find(w => w.id === 'wall-cleaver')!
+    expect(rack).toMatchObject({ weapon: 'cleaver', zone: world.start.zone })
+    const stand = rack.position.clone().addScaledVector(facing(rack.yaw), 1.2)
+    const way = world.path(world.start.position, stand)
+    expect(way.at(-1)!.distanceTo(stand)).toBeLessThan(0.05)
+    expect(length(way)).toBeLessThan(3)
+    const eye = stand.clone().setY(1.65), board = rack.position.clone().setY(1.44)
+    expect(world.ray(eye, board.clone().sub(eye).normalize(), board.distanceTo(eye) - 0.05)).toBeNull()
   })
   it('shows head and shoulders of whoever stands at a window', () => {
     for (const w of world.windows) {

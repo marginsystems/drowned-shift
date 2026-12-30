@@ -17,7 +17,7 @@ function surface(...roots: THREE.Object3D[]) {
 }
 
 const fingers = ['index', 'middle', 'ring', 'little', 'thumb']
-function gaps(mesh: THREE.SkinnedMesh, solid: MeshBVH, trigger?: THREE.Vector3) {
+function gaps(mesh: THREE.SkinnedMesh, solid: MeshBVH, trigger?: THREE.Vector3, wood = false) {
   const index = mesh.geometry.getAttribute('skinIndex'), weight = mesh.geometry.getAttribute('skinWeight')
   const at = new THREE.Vector3(), names = mesh.skeleton.bones.map(b => b.name)
   const tips = fingers.map(() => Infinity), twine = [Infinity, Infinity, Infinity]
@@ -30,6 +30,9 @@ function gaps(mesh: THREE.SkinnedMesh, solid: MeshBVH, trigger?: THREE.Vector3) 
     if (f < 0 && !/^(hand|cup)_/.test(bone)) continue
     mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld)
     const hit = solid.closestPointToPoint(at, undefined, 0, 0.005), d = hit?.distance ?? Infinity
+    // Exclude the broad steel face. A finger lying flat on the blade can
+    // otherwise pass the distance check without closing around the handle.
+    if (wood && hit && (hit.point.z < -0.044 || hit.point.z > 0.056)) continue
     if (f < 0) palm = Math.min(palm, d)
     else {
       tips[f] = Math.min(tips[f], d)
@@ -61,7 +64,7 @@ it('seats the palms and individual fingertips on each shipped weapon, with the f
     draw(0)
     const gun = surface(m.metal), right = r.arms.right.mesh, mark = h.right.gun.trigger
     const trigger = mark && new THREE.Vector3(...mark)
-    const held = gaps(right, gun, trigger)
+    const held = gaps(right, gun, trigger, id === 'cleaver')
     for (const side of ['right', 'left'] as const) {
       if (h[side].gun.eye) continue // The machete is held one-handed.
       const skin = side === 'right' ? held : gaps(r.arms.left.mesh, h.left.gun.solid?.includes('hand') ? surface(m.metal, right) : gun)

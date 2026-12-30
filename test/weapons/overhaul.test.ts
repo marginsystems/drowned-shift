@@ -20,7 +20,7 @@ async function range(places: THREE.Vector3[] = [], health = 1e6) {
 }
 
 describe('an overhauled gun', () => {
-  it.each(['machete', 'saw'])('never puts brass rings on a %s', async id => {
+  it.each(['machete', 'saw', 'cleaver'])('never puts brass rings on a %s', async id => {
     const { w } = await range()
     w.give(id); w.overhaul!(id, 2)
     expect(w.slots[w.active]!.level ?? 0).toBe(0)

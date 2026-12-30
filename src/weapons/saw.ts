@@ -72,7 +72,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
 
   function still() { who.fill(-1); last.fill(0); motor.on = false; motor.rev = motor.load = 0; tooth = sparks = grind = flat = hold = again = 0; thrust = holds = -1; wait = K.catches; fresh = dried = false }
   return {
-    motor, red: gore.red,
+    motor, red: gore.red, clearBlood: gore.reset,
     get biting() { return ctx.now - holds < 0.15 },
     build(root) { chain ??= createChain(root) }, dress(root) { gore.dress(root) },
     take() { still() }, reset() { still(); motor.starts = 0; gore.reset() },

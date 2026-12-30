@@ -27,7 +27,7 @@ const Q = new Float32Array(4), V = new Float32Array(3)
 const ordinary = [1, 1.18] as const
 const shapes: Record<string, readonly [number, number]> = {
   sidearm: ordinary, smg: [0.89, 1.12], carbine: [1.03, 1.42], lever: [1.16, 1.54], lmg: [1.13, 1.32],
-  pump: [1.14, 1.19], harpoon: [1.12, 2.16], knife: [0.84, 3.6], machete: [1.12, 4.5], saw: [1.44, 3.2],
+  pump: [1.14, 1.19], harpoon: [1.12, 2.16], knife: [0.84, 3.6], cleaver: [1.37, 3.3], machete: [1.12, 4.5], saw: [1.44, 3.2],
 }
 
 /** Only hits entering the same patch from the same side can widen it. Use capsule coordinates here.

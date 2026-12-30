@@ -46,7 +46,7 @@ export function createWeapons(ctx: Ctx): Arms {
   const body = () => ctx.player as Body
   const rig = createRig(ctx, body), shot = createShot(ctx), blade = createKnife(ctx, shot), flight = createFlight(ctx, shot, { harpoon: () => made?.spear() ?? blocks.bolt(), flare: blocks.star }), smoke = createSmoke(), rumble = createRumble(ctx)
   // What has no trigger of action.ts, no sights and no knife beside it.
-  const saw = createSaw(ctx, shot), tools: Record<string, Tool> = { machete: createMachete(ctx, shot, () => rig.wide), saw }
+  const saw = createSaw(ctx, shot), tools: Record<string, Tool> = { cleaver: createMachete(ctx, shot, () => rig.wide, 'cleaver'), machete: createMachete(ctx, shot, () => rig.wide), saw }
   const models = new Map<WeaponId, Model>(), marks = new Map<WeaponId, (level: number) => void>(), plain = new Map<WeaponId, THREE.Object3D>(), knife = new THREE.Group()
   const origin = new THREE.Vector3(), dir = new THREE.Vector3(), tip = new THREE.Vector3(), port = new THREE.Vector3(), side = new THREE.Vector3(), hot = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const perks = new Set<PerkId>(), own: Own = { tip: 0, roll: 0, x: 0, y: 0, pace: 0 }, now: Now = { stage: 'none', part: 0, empty: false, since: 9, mag: 0, interval: 0, cycle: 0, own }
@@ -263,6 +263,8 @@ export function createWeapons(ctx: Ctx): Arms {
           }
         }
       }
+      // Turning blood off also clears the tool going down and any in the other slot.
+      if (!ctx.settings.gore) for (const id in tools) tools[id]!.clearBlood()
       if (rig.model === next && !lowering && cuts) { cuts.frame(dt, at, next); move = cuts.move }
       cut(alpha)
       if (boarding?.active) knife.visible = false

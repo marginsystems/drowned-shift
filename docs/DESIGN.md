@@ -34,7 +34,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 - Special tides, the first on 5 to 7 and then every four to six: in fog they come without bursts and from all around, half as many run and none sprint. A spring tide has 60% of them, with less health, none walks, in packs that each come from one side.
 - Scrip: 10 a hit, 50 more for a kill, 40 more for the head, 70 more for a kill with the knife and 30 more for one with a blade off the wall, 10 a board (at most 60 a tide). Start with 500.
 - Combo: each kill within 3 s of the one before, a tenth of a second less with each, never under 1.5 s. Being hurt ends it. It pays 10 for each kill from the third on. A moment of slow motion at 5, 10 and every ten after that, for three down within 0.4 s, for a kill within 2 m with 35 health or less, and for the last of a tide. One in 12 s at most.
-- Doors 750 to 1500. Wall weapons 500 to 2200, ammo at half. The Kelpcutter needs none, a tank for the Keelhauler is 700. Salvage crane 900. Tins 1500 to 3000.
+- Doors 750 to 1500. Wall weapons 300 to 2200, ammo at half. The Dock Cleaver and Kelpcutter need none, a tank for the Keelhauler is 700. Salvage crane 900. Tins 1500 to 3000.
 - Tins: **Ironbelly** (health 200), **Quick Hands** (reload and boarding 45% faster), **Sea Legs** (longer, faster sprint), **Second Wind** (get up once where you fall, then it is used up).
 - Found on the dead: **Full Crate** (all ammo), **Dead Calm** (every one of them drops), **Double Scrip** (30 s), **Fresh Boards** (every window nailed up). About two a tide, evenly spread, and more in the long ones: four from tide 12 on. Whoever has shot two guns empty that nobody sells rounds for gets a Full Crate from the next one down, one a tide.
 
@@ -136,11 +136,11 @@ The cannery, about 45 by 35 m, two floors in one place. Four zones and one way r
 
 ## Performance
 
-60 frames a second at 1440 × 900 on a laptop with integrated graphics on low, and on any gaming card on high. 24 drowned on screen. At most 60 MB for a computer, first playable frame within 15 s on a 50 Mbit line.
+60 frames a second at 1440 × 900 on a laptop with integrated graphics on low, and on any gaming card on high. 24 drowned on screen. Target 60 MB for the base game on a computer plus the Dock Cleaver allowance below, first playable frame within 15 s on a 50 Mbit line.
 
 ## Size
 
-The limit is 60 MB. So that no part eats up the room of another, each has its own share: the most its files may take in `dist/` as the build leaves them there, in MB of a million bytes. `npm run build` prints what each takes now, next to these numbers. Who needs more asks for it first, and says who gives it up.
+The base game has a 60 MB target. The Dock Cleaver adds a separate 12.1 MB allowance for the SimReady model with lossless 2048² maps, its licence and attribution. The size report includes these bytes under weapons and in the total, so compare those two rows with the additional allowance. So that no part eats up the room of another, each has its own share: the most its files may take in `dist/` as the build leaves them there, in MB of a million bytes. `npm run build` prints what each takes now, next to these numbers. Who needs more asks for it first, and says who gives it up.
 
 | Part | At most |
 | --- | --- |

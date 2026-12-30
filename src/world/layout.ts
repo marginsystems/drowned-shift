@@ -84,6 +84,7 @@ export const WALL_WEAPONS: (Place & { weapon: WeaponId })[] = [
   { id: 'wall-lever', zone: 'packing', weapon: 'lever', at: [-22, 0, -6.2], yaw: FACE.E },
   { id: 'wall-pump', zone: 'packing', weapon: 'pump', at: [2, 0, -9.4], yaw: FACE.W },
   { id: 'wall-machete', zone: 'packing', weapon: 'machete', at: [-22, 0, -2.6], yaw: FACE.E },
+  { id: 'wall-cleaver', zone: 'packing', weapon: 'cleaver', at: [-11.74, 0, 1], yaw: FACE.N },
   { id: 'wall-smg', zone: 'cold', weapon: 'smg', at: [-9.3, 0, 1.4], yaw: FACE.S },
   { id: 'wall-carbine', zone: 'boiler', weapon: 'carbine', at: [22.4, 0, 6.9], yaw: FACE.W },
   { id: 'wall-lmg', zone: 'slipway', weapon: 'lmg', at: [22.4, 0, -4.8], yaw: FACE.W },

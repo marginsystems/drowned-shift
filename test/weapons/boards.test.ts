@@ -7,7 +7,7 @@ import { loadModels, type Models } from '../../src/weapons/models.ts'
 import { createPictures } from '../../src/weapons/pictures.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
-const IDS = Object.keys(GUNS) as WeaponId[]
+const IDS = [...Object.keys(GUNS), 'cleaver'] as WeaponId[]
 const meshes = (o: THREE.Object3D) => { const all: THREE.Mesh[] = []; o.traverse(m => { if (m instanceof THREE.Mesh) all.push(m) }); return all }
 const triangles = (o: THREE.Object3D) => meshes(o).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3, 0)
 /** The files as the game reads them, without a card to send pictures to. */
@@ -33,7 +33,7 @@ describe('the guns on the boards and in the crane', () => {
   it('have the maps of the whole gun and none of their own, in one file well under 1 MB', () => {
     for (const id of IDS) { const light = meshes(made.board(id)!)[0].material as THREE.MeshStandardMaterial; expect(light.map, id).toBeTruthy(); expect(light, id).toBe(meshes(bare(made, id))[0].material) }
     const file = readFileSync('public/weapons/boards.glb'), json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as Record<string, unknown>
-    expect(json.images).toBeUndefined(); expect(json.materials).toBeUndefined(); expect(statSync('public/weapons/boards.glb').size).toBeLessThan(600_000)
+    expect(json.images).toBeUndefined(); expect(json.materials).toBeUndefined(); expect(statSync('public/weapons/boards.glb').size).toBeLessThan(600_000 + 36_000) // One additional mesh, without its maps.
   })
   it('are the whole guns when the file did not come', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), less = await load('boards'); expect(less.board('pump')).toBeNull(); expect(triangles(less.gun('pump'))).toBeGreaterThan(20000); expect(warn).toHaveBeenCalledTimes(1); warn.mockRestore()

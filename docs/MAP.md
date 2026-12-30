@@ -83,6 +83,7 @@ High above them, and above the mouth of the slip, are **glazed windows** that ne
 | Id | What | Zone | Footprint w × d × h |
 | --- | --- | --- | --- |
 | `wall-lever`, `wall-pump`, `wall-machete` | wall weapon | packing | |
+| `wall-cleaver` | Dock Cleaver, 300 scrip on the wall behind the start, opposite the cutting table | packing | |
 | `wall-smg` | wall weapon | cold | |
 | `wall-carbine` | wall weapon | boiler | |
 | `wall-lmg`, `wall-saw` | wall weapon | slipway | |

@@ -1,33 +1,96 @@
-// The blood on a blade. fx/soil.ts lays drops on everything one holds; this is what stays on the steel itself: it starts at the edge and at the tip, where the
-// blade has been in somebody, is wiped along it in streaks by the next one, and dries. Worked out from the place on the surface, without a picture.
+// A film on the cutting edge, in addition to the fine spray on everything the player holds.
+// Work in blade metres so it stays put through a swing and across the seams of the steel's UVs.
 import * as THREE from 'three'
 import type { Settings } from '../contract.ts'
 
-/** Seconds until it is dry, and until half of it has come off. most: the largest part of the steel that is ever covered, or nobody would see the blade. */
-const DRY = 20, OFF = 75, MOST = 0.82
+const DRY = 20, OFF = 75, MOST = 0.82, CUTS = 3
 
 const HEAD = /* glsl */`
-uniform vec2 gore; uniform vec4 goreAt; // how much, how much of it is dry. Where it begins along z, where it is all there, the height of the edge and of the back.
+#define BLADE_FILM
+uniform vec2 gore; // amount, dryness of the underlying stain
+uniform vec4 goreAt, goreCuts[${CUTS}]; // bounds and recent cuts (centre, slant, load, freshness)
 varying vec3 vGore;
-float goreDice(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
-float goreNoise(vec3 p) {
-	vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(goreDice(i), goreDice(i + vec3(1, 0, 0)), f.x), mix(goreDice(i + vec3(0, 1, 0)), goreDice(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(goreDice(i + vec3(0, 0, 1)), goreDice(i + vec3(1, 0, 1)), f.x), mix(goreDice(i + vec3(0, 1, 1)), goreDice(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+
+vec3 goreDice(vec2 cell) {
+	vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.xxy + p.yzz) * p.zyx);
+}
+float goreNoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(goreDice(i).x, goreDice(i + vec2(1, 0)).x, f.x),
+		mix(goreDice(i + vec2(0, 1)).x, goreDice(i + 1.0).x, f.x), f.y);
+}
+// A raised cap inside a cell, with smaller drops breaking away from the smear.
+float goreBead(vec2 p, float density) {
+	vec3 h = goreDice(floor(p));
+	float r = 0.12 + 0.29 * h.x * h.x;
+	vec2 d = (fract(p) - mix(vec2(r), vec2(1.0 - r), h.yz)) / r;
+	return max(0.0, 1.0 - dot(d, d)) * smoothstep(h.z, h.z + 0.08, density);
 }
 `
-const COLOR = /* glsl */`
-	float goreHere = 0.0, goreThick = 0.0;
-	if (gore.x > 0.004) {
-		float far = 1.0 - smoothstep(goreAt.y, goreAt.x, vGore.z), low = 1.0 - smoothstep(goreAt.z, goreAt.w, vGore.y), side = vGore.x > 0.0 ? 5.0 : 0.0;
-		// Streaks run from the edge to the back, a little slanted, with clots in them and runs that have gone further.
-		float streak = goreNoise(vec3(side, vGore.y * 26.0 + vGore.z * 9.0, vGore.z * 150.0)), clot = goreNoise(vec3(side + 3.0, vGore.yz * vec2(210.0, 170.0))), wide = goreNoise(vec3(side + 9.0, vGore.yz * vec2(24.0, 20.0)));
-		goreThick = far * (0.35 + 0.65 * low) + 0.5 * streak + 0.35 * wide + 0.16 * clot - 0.82 + (gore.x - 0.5) * 1.5 * step(0.001, far);
-		goreHere = smoothstep(0.0, 0.10, goreThick) * step(0.001, far); goreThick = smoothstep(0.05, 0.55, goreThick);
-		vec3 wet = mix(vec3(0.085, 0.0035, 0.0026), vec3(0.034, 0.0014, 0.0011), goreThick), old = mix(vec3(0.045, 0.011, 0.007), vec3(0.018, 0.0045, 0.0032), goreThick);
-		diffuseColor.rgb = mix(diffuseColor.rgb, mix(wet, old, gore.y), goreHere * mix(0.62, 0.96, goreThick));
+
+// Last material layer, after the steel's normal, grain and fx/soil drops but before
+// Three builds the BRDF. Both the baked field and the room reflection see the same normal.
+const FILM = /* glsl */`
+float wetGlint = 0.0;
+if (gore.x > 0.001) {
+	vec2 blade = (vGore.zy - goreAt.xz) / (goreAt.yw - goreAt.xz);
+	float tip = smoothstep(0.0, 1.0, blade.x), edge = 1.0 - smoothstep(0.0, 1.0, blade.y);
+	float reach = smoothstep(0.0, 0.22, blade.x);
+	vec2 p = vGore.zy + vec2(1.63, 0.59) * step(0.0, vGore.x);
+	float pool = goreNoise(p * 43.0);
+	float across = p.x + p.y * 0.33 + pool * 0.004;
+	float drag = goreNoise(vec2(across * 170.0, p.y * 23.0));
+	float streak = goreNoise(vec2(across * 510.0, p.y * 39.0));
+	float grain = goreNoise(p * 425.0);
+	// A hit brings fresh streaks across the older ones. Only the new strokes glisten again.
+	float load = 0.0, wet = 1.0 - gore.y;
+	for (int i = 0; i < ${CUTS}; i++) {
+		vec4 cut = goreCuts[i];
+		float d = abs(min(blade.x, 1.0) - cut.x + blade.y * cut.y + (pool - 0.5) * 0.14);
+		float swipe = (1.0 - smoothstep(0.0, 0.22 + 0.33 * cut.z, d)) * cut.z;
+		load = max(load, swipe);
+		wet = max(wet, cut.w * smoothstep(0.0, 0.35, swipe));
 	}
+	float amount = min(1.0, gore.x / ${MOST});
+	float field = 0.22 * tip + 0.25 * amount + 0.38 * load + 0.54 * edge
+		+ 0.23 * pool + 0.30 * drag + 0.19 * streak + 0.13 * grain - 1.13;
+	float aa = max(0.012, 0.5 * fwidth(field));
+	float smear = smoothstep(-aa, aa, field);
+	float density = (0.13 * tip + 0.30 * amount + 0.42 * load) * smoothstep(0.16, 0.76, pool);
+	float bead = max(goreBead(p * vec2(126.0, 92.0), density), 0.56 * goreBead(p * 275.0, density * 0.57));
+	// A bead on bare steel stands proud. In a pool it joins the film.
+	bead *= 1.0 - smoothstep(0.0, 0.25, field);
+	float cap = smoothstep(0.0, 0.18, bead);
+	float mask = reach * smoothstep(0.001, 0.045, gore.x) * max(smear, cap);
+	float thick = max(smoothstep(-0.04, 0.42, field) * (0.72 + 0.28 * drag), bead);
+	// Narrow raised lip, ripples where the steel dragged, and rounded drops. Heights in metres.
+	float height = mask * (0.00011 + 0.00014 * thick + 0.00023 * drag + 0.00012 * streak
+		+ 0.00024 * (1.0 - smoothstep(0.0, 0.08, abs(field))) + 0.00072 * bead) * mix(0.18, 1.0, wet);
+	vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+	vec2 slope = vec2(dFdx(height), dFdy(height));
+	if (mask > 0.0) {
+		// Thick blood absorbs more light. A thin wipe still lets some of the steel show through.
+		vec3 fresh = mix(vec3(0.20, 0.004, 0.002), vec3(0.046, 0.0013, 0.0008), thick);
+		vec3 dry = mix(vec3(0.061, 0.010, 0.005), vec3(0.020, 0.003, 0.002), thick);
+		float thin = 1.0 - thick;
+		wetGlint = mask * wet * (0.3 + 0.7 * thick);
+		vec3 through = diffuseColor.rgb * vec3(0.14, 0.008, 0.004) * thin;
+		diffuseColor.rgb = mix(diffuseColor.rgb, mix(dry + through * 0.25, fresh + through, wet), mask);
+		// Preserve a fraction of the tinted reflection from the steel under shallow liquid.
+		metalnessFactor *= 1.0 - mask * (1.0 - 0.34 * wet * thin * thin);
+		roughnessFactor = mix(roughnessFactor, mix(0.59 + 0.13 * grain, 0.17 - 0.07 * thick + 0.03 * grain, wet), mask);
+		// Fill in fine scratches, then bend the highlights. Limit the slope on grazing faces.
+		vec3 a = cross(dy, nonPerturbedNormal), b = cross(nonPerturbedNormal, dx);
+		float det = dot(dx, a);
+		vec3 rise = (a * slope.x + b * slope.y) * sign(det) / max(1e-10, abs(det));
+		normal = normalize(mix(normal, nonPerturbedNormal, 0.8 * wet * thick * mask)
+			- mask * rise * inversesqrt(1.0 + 2.2 * dot(rise, rise)));
+	}
+}
 `
+
 export interface Gore {
   /** 0..1. */
   readonly red: { value: number }
@@ -40,16 +103,20 @@ export interface Gore {
 /** @param from where it begins along the blade and where it is all there (z), and the heights of the edge and the back (y) */
 export function createGore(settings: Pick<Settings, 'gore'>, from: readonly [z0: number, z1: number, edge: number, back: number] = [-0.12, -0.3, -0.04, 0.02]): Gore {
   const now = { value: new THREE.Vector2() }, at = { value: new THREE.Vector4(...from) }, red = { value: 0 }, done = new WeakSet<THREE.Material>()
-  function reset() { now.value.set(0, 0); red.value = 0 }
+  const cuts = { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, 0, 0)) }
+  let next = 0
+  function reset() {
+    now.value.set(0, 0); red.value = 0; next = 0
+    for (let i = 0; i < CUTS; i++) cuts.value[i].set(0, 0, 0, 0)
+  }
   function dress(m: THREE.Material) {
     if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || done.has(m)) return
     done.add(m); const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
     m.onBeforeCompile = (s, renderer) => {
-      before(s, renderer); s.uniforms.gore = now; s.uniforms.goreAt = at
+      before(s, renderer); s.uniforms.gore = now; s.uniforms.goreAt = at; s.uniforms.goreCuts = cuts
       const put = (t: string, after: string, what: string) => { if (!t.includes(after)) throw new Error('three.js changed: ' + after); return t.replace(after, after + '\n' + what) }
       s.vertexShader = 'varying vec3 vGore;\n' + put(s.vertexShader, '#include <begin_vertex>', '\t#ifdef USE_INSTANCING\n\tvGore = (instanceMatrix * vec4(position, 1.0)).xyz;\n\t#else\n\tvGore = position;\n\t#endif')
-      s.fragmentShader = put(put(put(put(s.fragmentShader, '#include <common>', HEAD), '#include <color_fragment>', COLOR), '#include <roughnessmap_fragment>', '\troughnessFactor = mix(roughnessFactor, mix(mix(0.30, 0.16, goreThick), 0.62, gore.y), goreHere);'),
-        '#include <metalnessmap_fragment>', '\tmetalnessFactor *= 1.0 - 0.9 * goreHere;')
+      s.fragmentShader = put(put(s.fragmentShader, '#include <common>', HEAD), '#include <emissivemap_fragment>', FILM)
     }
     m.customProgramCacheKey = () => key() + '|gore'; m.needsUpdate = true
   }
@@ -57,13 +124,26 @@ export function createGore(settings: Pick<Settings, 'gore'>, from: readonly [z0:
     red,
     dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) dress(m) }) },
     add(much) {
-      if (!settings.gore) return
-      const v = now.value, was = v.x; v.x = Math.min(MOST, v.x + much * (1 - v.x / MOST * 0.7)); v.y *= was / Math.max(v.x, 1e-4) * 0.75; red.value = v.x / MOST
+      if (!settings.gore || much <= 0) return
+      const v = now.value
+      if (!v.x) v.y = 0
+      v.x = Math.min(MOST, v.x + much * (1 - v.x / MOST * 0.7)); red.value = v.x / MOST
+      // A replayable spread across the edge, independent of the simulation's random stream.
+      const centre = 0.34 + 0.76 * (((next + 1) * 0.618034) % 1), tilt = (next % 2 ? -1 : 1) * (0.12 + 0.16 * centre)
+      cuts.value[next++ % CUTS].set(centre, tilt, Math.min(1, much / 0.16), 1)
     },
     frame(dt) {
       // Blood can be switched off in the pause, while the clock is stopped.
       if (!settings.gore) return reset()
-      const v = now.value; v.y = Math.min(1, v.y + dt / DRY * (1.05 - v.y)); v.x *= 0.5 ** (dt / OFF); red.value = v.x / MOST
+      const v = now.value
+      if (!v.x || !dt) return
+      const fade = 0.5 ** (dt / OFF)
+      v.y = Math.min(1, v.y + dt / DRY); v.x *= fade; red.value = v.x / MOST
+      for (let i = 0; i < CUTS; i++) {
+        const cut = cuts.value[i]
+        cut.w = Math.max(0, cut.w - dt / DRY); cut.z *= fade
+      }
+      if (v.x < 0.001) reset()
     },
     reset,
   }

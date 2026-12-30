@@ -60,7 +60,7 @@ class Shade {
 }
 /** The outlines of a hung weapon and of the tools, drawn round them with chalk. w and h are the board in metres, y is where the weapon hangs. */
 function chalk(look: Look, key: string, hung: Hung | null, y: number, tools: readonly { shape: THREE.BufferGeometry; x: number; y: number; turn: number }[], w: number, h: number): Rect {
-  const px = 544, py = Math.round(px * h / w)
+  const px = Math.round(400 * w), py = Math.round(400 * h)
   return look.sheet.picture(`chalk:${key}`, px, py, g => {
     const gun = new Shade(px, py, w, h), rest = new Shade(px, py, w, h)
     for (const t of tools) rest.add(t.shape, a => { a.applyAxisAngle(FRONT, t.turn); a.x += t.x; a.y += t.y })
@@ -139,15 +139,18 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
   let missing = false, fresh = true
   const boards: Board[] = []
   for (const spot of ctx.world.wallWeapons) {
-    const root = anchor(spot, `wall:${spot.id}`), { w, h, y, gun } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon), name = s?.name ?? spot.weapon
+    const root = anchor(spot, `wall:${spot.id}`), { h, y, gun } = WALL, s = ctx.weapons.stats[spot.weapon], hung = hang(ctx, spot.weapon), name = s?.name ?? spot.weapon
+    // The clear stretch of tile between the time cards and the switch box is 1.275 m.
+    const w = spot.weapon === 'cleaver' ? 1.14 : WALL.w
     if (!hung) missing = true
     const z = wallAt(ctx.world, spot, 0, y), board = new Kit(), k = spot.id.length + spot.position.x
     // Six boards on two battens, painted years ago.
     for (let i = 0; i < 6; i++) board.box('wood', w - noise(k + i) * 0.02, h / 6 - 0.004, 0.02, { at: [(noise(k + i * 3) - 0.5) * 0.012, (i - 2.5) * h / 6, 0.034], plank: i * 2 + Math.floor(noise(k) * 9), color: 0x6f8a84, shade: 0.8 + noise(i + k) * 0.25, bevel: 0.003 })
     for (const s of [-1, 1]) { board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] }); for (let i = 0; i < 6; i++) board.bolt(s * (w / 2 - 0.12), (i - 2.5) * h / 6, 0.044, 0.007) }
-    // Six tools of the seven, in another order on every board. One of them somebody took and never brought back.
-    const names = order(k).slice(0, 6), out = Math.floor(noise(k * 5.1) * 6)
-    const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57][i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014, turn: jitter(k * 3 + i) * 0.05 }))
+    // Four or six tools of the seven, in another order on every board. One of them somebody took and never brought back.
+    const pins = w < WALL.w ? [-0.415, -0.255, 0.255, 0.415] : [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57]
+    const names = order(k).slice(0, pins.length), out = Math.floor(noise(k * 5.1) * pins.length)
+    const tools = names.map((n, i) => ({ kit: TOOLS[n](), x: pins[i] + jitter(k + i) * 0.012, y: WALL.nails + jitter(k * 2 + i) * 0.014, turn: jitter(k * 3 + i) * 0.05 }))
     tools.forEach((t, i) => { if (i !== out) board.join(t.kit, { at: [t.x, t.y, 0.046], rot: [0, 0, t.turn] }); board.add('steel', rod(0.0025, 0.036, 6), { at: [t.x, t.y, 0.06], rot: [Math.PI / 2 - 0.15, 0, 0] }) })
     board.add('decal', picture(w, h, chalk(look, spot.weapon, hung, gun, tools.map(t => ({ shape: t.kit.geometry(), x: t.x, y: t.y, turn: t.turn })), w, h)), { at: [0, 0, 0.0455] })
     // The tag: a plate that says what the rounds cost, and in front of it a leaf with the price of the gun, on two rings and held by a pin.
@@ -158,7 +161,14 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     for (const x of [-1, 1].map(s => s * (tw / 2 - 0.012))) for (const e of [-1, 1].map(s => s * (th / 2 - 0.012))) board.bolt(x, WALL.tag + e, 0.0488, 0.004)
     // Two hooks under the weapon.
     const hw = hung ? hung.w : 0.7
-    for (const x of [-hw * 0.24, hw * 0.24]) board.add('steel', pipe([[x, gun - 0.04, 0.04], [x, gun - 0.05, 0.1], [x, gun - 0.05, 0.13], [x, gun - 0.02, 0.142]], 0.005, 6), {})
+    for (const x of [-hw * 0.24, hw * 0.24]) {
+      // Measured from the bottom of the hanging silhouette to each curved hook's centreline.
+      // The left supports the thin cutting edge, the right cradles the much higher handle.
+      const rest = spot.weapon === 'cleaver' && hung
+        ? gun - hung.h / 2 + (x > 0 ? 0.08075 : -0.0035) + x * Math.tan(WALL.lean)
+        : gun - 0.05
+      board.add('steel', pipe([[x, rest + 0.01, 0.04], [x, rest, 0.1], [x, rest, 0.13], [x, rest + 0.03, 0.142]], 0.005, 6), {})
+    }
     const lamp = { at: [0, h / 2 + 0.11, 0.36] as const, color: 0xffbd73, power: 2.3 }, group = board.mesh(look, `wall:${spot.id}`, lamp); group.position.set(0, y, z); group.add(shade(look, 'wall-lamp', lamp.at)); root.add(group)
     // The light on a shape is worked out where it is at rest, and the leaf has two such places: up, and hanging the other way round below.
     const leaf = new THREE.Object3D(), side = new Kit(), way = [0, lamp.at[1] - foot, lamp.at[2] - LEAF.z] as const; leaf.name = `tag:${spot.id}`; leaf.position.set(0, foot, LEAF.z); group.add(leaf)

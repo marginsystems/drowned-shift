@@ -14,7 +14,7 @@ export interface Smear {
   clear(): void
 }
 /** @param depth GLSL for the z of what is in the hand, see onScreen in rig.ts. The mesh belongs into the root of the blade. */
-export function createSmear(depth: string): Smear {
+export function createSmear(depth: string, length = 0.56): Smear {
   const across = ALONG.length, spots = new Float32Array((STEPS + 1) * across * 3), parts = new Float32Array((STEPS + 1) * across), index: number[] = []
   for (let i = 0; i <= STEPS; i++) for (let k = 0; k < across; k++) {
     parts[i * across + k] = ALONG[k]![1] * (1 - i / STEPS) ** 1.5
@@ -38,7 +38,7 @@ export function createSmear(depth: string): Smear {
       back.copy(facing).conjugate()
       for (let i = 0; i <= STEPS; i++) {
         way(Math.max(0, t - LONG * i / STEPS), was); d.set(was[3]!, was[4]!, was[5]!).normalize()
-        for (let k = 0; k < across; k++) { p.set(was[0]! - now[0]!, was[1]! - now[1]!, was[2]! - now[2]!).addScaledVector(d, ALONG[k]![0]).applyQuaternion(back); place.setXYZ(i * across + k, p.x, p.y, p.z) }
+        for (let k = 0; k < across; k++) { p.set(was[0]! - now[0]!, was[1]! - now[1]!, was[2]! - now[2]!).addScaledVector(d, ALONG[k]![0] * length / 0.56).applyQuaternion(back); place.setXYZ(i * across + k, p.x, p.y, p.z) }
       }
       place.needsUpdate = true
     },

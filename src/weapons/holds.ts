@@ -5,6 +5,7 @@ import { pose, type Hold } from './rig.ts'
 const QUIET: Omit<Hold, 'hip' | 'run' | 'length'> = { eye: 0.3, glare: 0, kick: { back: 0, up: 0, roll: 0, hz: 4, damp: 0.7, late: 0.4, lag: 0.02, shoulder: { back: 0, lift: 0, up: 0, roll: 0, hz: 2.6, lag: 0.03 }, butt: 0 }, ride: { back: 0, up: 0, take: 0 }, last: { kick: 1, after: 0, fall: [0, 0, 0] }, blows: { out: [0, 0, 0], in: [0, 0, 0], ready: [0, 0, 0] } }
 export const HOLDS: Record<string, Hold> = {
   // Its hip is where strokes.ts begins, without a turn. Running, the point comes down to the side.
+  cleaver: { ...QUIET, hip: pose(0.204, -0.164, -0.379), run: pose(0.18, -0.2, -0.36, 0.19, 0.08, -0.2), length: 0.2 },
   machete: { ...QUIET, hip: pose(0.2, -0.185, -0.43), run: pose(0.19, -0.2, -0.4, 0.12, 0.1, -0.3), length: 0.25 },
   // Low and across, both fists on it. Its bar is let come close to a wall, for that is what it is good at.
   saw: { ...QUIET, hip: pose(0.19, -0.215, -0.38, 0.22, 0.32, 0.05), run: pose(0.17, -0.25, -0.35, 0.3, 0.6, 0.2), length: 0.4 },

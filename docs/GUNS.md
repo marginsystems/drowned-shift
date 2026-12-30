@@ -48,14 +48,16 @@ The middle of the front of the trigger, y and z, measured in the file: Tallyman 
 
 ## What cuts
 
-The machete and the saw lie in a slot like a gun and hang on a board like one, and have no rounds. Their numbers are in [blades.ts](../src/weapons/blades.ts), not in `table.ts`, so that whatever goes through all guns (the crane, the balance player) leaves them alone. `kind` is `'melee'`; with `fuel` the magazine is a tank in hundredths, and the board sells more of it.
+The cleaver, machete and saw lie in a slot like a gun and hang on a board like one, and have no rounds. Their numbers are in [blades.ts](../src/weapons/blades.ts), not in `table.ts`, so that whatever goes through all guns (the crane, the balance player) leaves them alone. `kind` is `'melee'`; with `fuel` the magazine is a tank in hundredths, and the board sells more of it.
 
 | File | Weapon | Parts besides `body` | Right hand | Left hand |
 | --- | --- | --- | --- | --- |
+| `cleaver` | Dock Cleaver | none. `muzzle` is the tip | around the wood behind the heel | free for balance |
 | `machete` | Kelpcutter | none. `muzzle` is the tip | around the handle | free, it goes along for balance |
 | `saw` | Keelhauler | `lever`: the throttle. `chain`: a still one for the board and the pictures; `tie` and `cut` are one link and one tooth, and [chain.ts](../src/weapons/chain.ts) lays 120 of them around the bar | the rear handle | the front handle |
 
 - **The blow is a curve of the hand in the space of the eye** ([strokes.ts](../src/weapons/strokes.ts)), and the hits come from the same curve ([machete.ts](../src/weapons/machete.ts)): each body is cut when the edge passes it, in its order. Who changes how it looks changes whom it reaches. The flat of the blade looks 30 to 50 degrees to the eye, at rest and wherever it crosses the picture: seen on its edge it is a thin black line in a dark room. [smear.ts](../src/weapons/smear.ts) draws the last twentieth of a second of the way behind it, by the same curve.
+- The Dock Cleaver uses a 178 mm point on the blade, a 234 mm trail and three paths in [cleaver.ts](../src/weapons/cleaver.ts). A held swing reverses across the body. The chop from above lands on one target. The hand and sweep share the same clock, including the pause on impact. The 6,856-triangle model retains the full lossless 2K surface maps (12.073 MB). See [credits and source](../ASSETS.md).
 - **The saw bites ten times a second** ([saw.ts](../src/weapons/saw.ts)). The numbers of its chain stand twice, in `SAW.chain` and in `keelhauler.py`, and a test compares them. Whoever is on the bar stays there for 0.28 s at least, however weak they are (`SAW.through`): before that no bite kills.
 - **Blood on the blade** builds up with each cut and dries ([gore.ts](../src/weapons/gore.ts)). It is a layer in the shader of the weapon, no pictures.
 - **The engine** follows `ctx.weapons.motor` in [src/sound/blades.ts](../src/sound/blades.ts): how fast it turns and how hard it has it.
@@ -65,6 +67,7 @@ The machete and the saw lie in a slot like a gun and hang on a board like one, a
 
 - One material with three pictures of 2048: colour, normal, and occlusion, roughness and metal in one. WebP.
 - About 1.8 MB for a file, 2 MB at most, 14.5 MB for all eight. Up to 45,000 triangles, and those go to round edges near the eye, to the sights and to what moves.
+- The Dock Cleaver is not a gun and is outside these caps: its SimReady model is 12.1 MB, its own allowance in [DESIGN.md](DESIGN.md#size).
 - Keep the sheet for what the eye comes close to: receiver, sights, the left side, the top, the rear. The underside and the far end can be small.
 
 ## Looks

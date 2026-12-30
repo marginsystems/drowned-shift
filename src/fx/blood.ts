@@ -44,7 +44,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
   const begin = () => { if (step !== ctx.now) { step = ctx.now; mist = drops = landed = 0 } }
   const kind = (part: string, weapon: string, at: THREE.Vector3): Way => weapon === 'saw' ? WAYS.chain : weapon === 'pump' && at.distanceTo(ctx.player.eye(eye)) < SPILL.near ? WAYS.near : part === 'head' ? WAYS.head : WAYS.body
   /** A blade cuts close to the eye and often, and a big drop of water is a hollow ring there. So it throws none, or fine ones where no blood is to be seen. */
-  const cuts = (weapon: string) => weapon === 'saw' || weapon === 'machete'
+  const cuts = (weapon: string) => weapon === 'saw' || weapon === 'machete' || weapon === 'cleaver'
   /** One drop. heavy: 0 a speck of the spray .. 1 a drop that flies on. torn: a strand that is still being pulled out. */
   function fling(at: THREE.Vector3, d: THREE.Vector3, way: Way, heavy: number, water: boolean, k = 1, torn = false) {
     const speed = way.fast * k * (0.4 + 0.6 * random()) * (1.15 - 0.25 * heavy), tint = water ? WATER : RED

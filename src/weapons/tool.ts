@@ -25,6 +25,7 @@ export interface Tool {
   /** It is in the hand from now on. */
   take(): void
   reset(): void
+  clearBlood(): void
   step(dt: number, b: Body, ask: Ask, gun: Gun, slot: Slot): void
   /** In place of a reload: where the hands are, and it. */
   move(n: Now, f: Frame): void

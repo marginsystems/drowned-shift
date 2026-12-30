@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Events } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
-import { BLADES, SAW, SWING } from '../../src/weapons/blades.ts'
+import { BLADES, CHOP, SAW, SWING } from '../../src/weapons/blades.ts'
 import { LONG, PITCH, round } from '../../src/weapons/chain.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { ACROSS, BACK, DOWN, RAISED, READY, facing, follow, hold, simple } from '../../src/weapons/strokes.ts'
@@ -15,7 +15,7 @@ const at = (deg: number, far: number, y = 0) => V(Math.sin(deg * DEG) * far, y, 
 const M = BLADES.machete!.stats, S = BLADES.saw!.stats
 type Dealt = { id: number; part: string; amount: number; push: number; severs?: boolean; by: string; dir: THREE.Vector3; now: number }
 
-async function armed(id: 'machete' | 'saw', places: THREE.Vector3[], o: { health?: number; calm?: boolean; wall?: number } = {}) {
+async function armed(id: 'machete' | 'saw' | 'cleaver', places: THREE.Vector3[], o: { health?: number; calm?: boolean; wall?: number } = {}) {
   const s = createStage([box(-30, -1, -30, 30, 0, 30), ...o.wall ? [box(-30, 0, -o.wall - 0.5, 30, 4, -o.wall, 'metal')] : []], places, V(0, 0, 0), o.health ?? 1e5), { ctx, keys } = s, stops: number[] = [], dealt: Dealt[] = [], pins: { id: number; to: THREE.Vector3 }[] = []
   if (o.calm) (ctx.settings as { fewerFlashes: boolean }).fewerFlashes = true
   ctx.fx = { hitStop: (t: number) => { stops.push(t) } } as never; ctx.player = createPlayer(ctx); ctx.weapons = createWeapons(ctx); await ctx.player.init(); await ctx.weapons.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
@@ -27,6 +27,36 @@ async function armed(id: 'machete' | 'saw', places: THREE.Vector3[], o: { health
   ctx.weapons.give(id); run(1); const slot = ctx.weapons.slots[ctx.weapons.active]!; expect(slot.id).toBe(id)
   return { ...s, run, stops, dealt, pins, slot, heard, of: (k: string) => heard.filter(h => h[0] === k).map(h => h[1]) as never[] }
 }
+
+describe('the Dock Cleaver', () => {
+  it('cuts once per body in a close pair, catches and swings back on a hold', async () => {
+    const { keys, run, dealt, stops, of } = await armed('cleaver', [at(12, 0.98), at(-12, 1.04), at(0, 1.6)])
+    keys.press('fire'); run(0.12); expect(dealt).toHaveLength(0)
+    run(0.92); keys.clear()
+    expect(of('weapon:swing')).toEqual([{ weapon: 'cleaver', heavy: false, side: 1 }, { weapon: 'cleaver', heavy: false, side: -1 }])
+    expect(dealt.map(h => h.id)).toEqual([0, 1, 1, 0])
+    expect(dealt.every(h => h.by === 'melee' && h.severs)).toBe(true)
+    expect(stops).toEqual([CHOP.stop, CHOP.more, CHOP.stop, CHOP.more])
+    expect(dealt[0]!.dir.x).toBeLessThan(0); expect(dealt[2]!.dir.x).toBeGreaterThan(0)
+  })
+  it('drops a heavy edge on one target and never spends a round', async () => {
+    const { keys, run, dealt, stops, of, slot } = await armed('cleaver', [at(0, 1), at(8, 1.02)])
+    keys.tap('melee'); run(1.2)
+    expect(of('weapon:swing')).toEqual([{ weapon: 'cleaver', heavy: true, side: 1 }])
+    expect(dealt).toHaveLength(1); expect(dealt[0]!.push).toBe(CHOP.throws); expect(stops).toEqual([CHOP.crash])
+    expect([slot.mag, slot.reserve]).toEqual([0, 0])
+  })
+  it('respects a wall, the shorter step, and a cancelled wind-up', async () => {
+    const wall = await armed('cleaver', [at(0, 1.3)], { wall: 0.68 })
+    wall.keys.tap('fire'); wall.run(1)
+    expect(wall.dealt).toHaveLength(0); expect(wall.of('weapon:impact')).toHaveLength(1)
+    const far = await armed('cleaver', [at(0, 2.1)])
+    far.keys.tap('fire'); far.run(1); expect(far.dealt).toHaveLength(0)
+    const swap = await armed('cleaver', [at(0, 1)])
+    swap.keys.tap('fire'); swap.run(0.08); swap.keys.tap('swap'); swap.run(1)
+    expect(swap.dealt).toHaveLength(0)
+  })
+})
 
 describe('the machete', () => {
   it('cuts up to three in its way, one after the other from right to left, each a little less than the one before', async () => {

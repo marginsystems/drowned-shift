@@ -104,17 +104,22 @@ export interface Take {
   around?: readonly number[]
   tuck?: import('./arms.ts').Fitting['tuck']
 }
+const balance: Record<string, Take> = {
+  gun: { pose: 'knife', at: [-0.205, -0.265, -0.4], hand: [[0.45, 0.35, -0.82], [0.75, -0.55, 0.2]], eye: true, fit: false },
+  fore: { pose: 'knife', at: [-0.13, -0.16, -0.46], hand: [[0.5, 0.62, -0.6], [0.62, -0.2, -0.6]], eye: true, fit: false },
+  aft: { pose: 'knife', at: [-0.31, -0.33, -0.24], hand: [[0.25, 0.2, -0.95], [0.9, -0.35, 0.15]], eye: true, fit: false },
+}
 /** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
 export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
   // One hand has it. The other one is before the body, for balance: at rest, up ahead when the right one winds up, and pulled back past the hip as it cuts.
+  cleaver: {
+    right: { gun: { pose: 'knife', at: [0.001, 0.004, -0.028], turn: [185, -5, -6] } },
+    left: balance,
+  },
   machete: {
     // The fist of the knife turned round, for here the arm is behind the back of the blade, and a little askew, as a handle lies across a palm.
     right: { gun: { pose: 'knife', at: [0.0017, 0.0002, 0.0006], turn: [9.7, 4.4, 180] } },
-    left: {
-      gun: { pose: 'knife', at: [-0.205, -0.265, -0.4], hand: [[0.45, 0.35, -0.82], [0.75, -0.55, 0.2]], eye: true, fit: false },
-      fore: { pose: 'knife', at: [-0.13, -0.16, -0.46], hand: [[0.5, 0.62, -0.6], [0.62, -0.2, -0.6]], eye: true, fit: false },
-      aft: { pose: 'knife', at: [-0.31, -0.33, -0.24], hand: [[0.25, 0.2, -0.95], [0.9, -0.35, 0.15]], eye: true, fit: false },
-    },
+    left: balance,
   },
   saw: {
     right: { gun: { pose: 'knife', at: [0.0044, 0.0047, -0.0068], turn: [207.6, 1.2, 1.3] } },

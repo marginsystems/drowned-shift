@@ -1,4 +1,4 @@
-// The numbers of what cuts and has a slot of its own: the machete and the saw. table.ts has the guns, ARMS is all of them together.
+// The numbers of what cuts and has a slot of its own: the cleaver, machete and saw. table.ts has the guns, ARMS is all of them together.
 import { GUNS, type Feel, type Gun } from './table.ts'
 
 /** What a gun has and these have not: no sights, no rounds, no kick of a shot. */
@@ -8,6 +8,14 @@ const NONE: Omit<Feel, 'raise' | 'lower' | 'weight' | 'push'> = {
 }
 
 export const BLADES: Record<string, Gun> = {
+  // One short, top-heavy cut. Less reach and fewer targets than the Kelpcutter.
+  cleaver: {
+    stats: {
+      id: 'cleaver', name: 'Dock Cleaver', kind: 'melee', damage: 205, head: 1.8, pellets: 1, rpm: 125, auto: true,
+      mag: 0, reserve: 0, reload: 0, range: 1.16, pierce: 2, spread: 0.012, aimSpread: 0.012, recoil: { pitch: 0, yaw: 0 }, cost: 300, ammoCost: 0, crateOdds: 0,
+    },
+    feel: { ...NONE, raise: 0.22, lower: 0.13, weight: 1.06, push: 4.1, through: 0.62 },
+  },
   // For the weed on the slip. One sweep is for everybody who stands in it.
   machete: {
     stats: {
@@ -46,6 +54,15 @@ export const SWING = {
   stop: 0.045, more: 0.022, crash: 0.085,
   /** So much slower the blade is for so many seconds while it goes through somebody. */
   drag: 0.3, sticks: 0.05,
+} as const
+
+/** A shorter step keeps the cleaver close. It hangs in the cut before the wrist pulls it free. */
+export const CHOP = {
+  ...SWING,
+  slash: { from: 0.133, to: 0.246, next: 0.48, all: 0.73 },
+  heavy: { from: 0.38, to: 0.465, next: 0.81, all: 1.02, raised: 0.22 },
+  find: 1.85, keep: 0.84, step: 0.86, reach: 1.16,
+  stop: 0.063, more: 0.016, crash: 0.098, drag: 0.21, sticks: 0.073,
 } as const
 
 /** The saw. */

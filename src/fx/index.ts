@@ -200,7 +200,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     const big = HOLE[weapon] ?? 1, k = weapon === 'pump' ? 0.4 : 1 // all pellets of a shot together make one cloud
     a.copy(at).addScaledVector(n, 0.02)
     if (weapon === 'saw') { grind(at, n, surface); return }
-    if (weapon === 'knife' || weapon === 'machete') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
+    if (weapon === 'knife' || weapon === 'machete' || weapon === 'cleaver') { if (surface === 'metal' || surface === 'brick' || surface === 'concrete') burst(5, G.spark, a, n, 2.6, 1.6, 0.4); else if (surface === 'wood') burst(2, G.splinter, a, n, 1.4, 0.7, 0.4); if (surface !== 'water' && surface !== 'flesh') marks.add(at, n, 0.05, rnd(-0.6, 0.6), MARK.torn, 1, 1, 1, 0, 0); return }
     const mark = (tile: number, size: number, r = 1, g = 1, bl = 1) => marks.add(at, n, size * big * rnd(0.85, 1.15), rnd(0, TAU), tile, r, g, bl, 0, 0)
     switch (surface) {
       case 'metal': burst(9 * apart(CLOSE.sparks), G.spark, a, n, 5.5 * big, 2.2, 0.6); if (!ctx.settings.fewerFlashes) burst(1, scaled(G.glow, apart(CLOSE.hit)), a, n, 0, 0); burst(1, G.gunsmoke, a, n, 0.5, 0.1); burst(4 * k, G.flake, a, n, 2.2, 0.9, 0.5); mark(MARK.dent, 0.075); break

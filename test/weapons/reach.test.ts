@@ -62,13 +62,33 @@ function rim(mesh: THREE.SkinnedMesh) {
   return Array.from({ length: p.count }, (_, i) => i).sort((a, b) => p.getY(a) - p.getY(b)).slice(0, 33)
 }
 
-it('keeps both machete sleeves beyond the ultrawide frame between simulation ticks', async () => {
-  const { ctx, w, keys, look, step } = await play('machete', 0)
+it('brings the cleaver handle inside a tall display without moving the strike', async () => {
+  const { ctx, keys, step, model } = await play('cleaver', 0)
+  const eye = () => V().setFromMatrixPosition(model.root.matrixWorld).applyMatrix4(ctx.camera.matrixWorldInverse)
+  ctx.camera.aspect = 390 / 844
+  ctx.camera.updateProjectionMatrix()
+  step()
+  const handle = eye(), half = Math.tan(GUN_FOV * Math.PI / 360)
+  expect(handle.x).toBeGreaterThan(0)
+  expect(handle.x).toBeLessThan(-handle.z * half * ctx.camera.aspect)
+  const tip = V(0, 0, -0.234).applyMatrix4(model.root.matrixWorld).applyMatrix4(ctx.camera.matrixWorldInverse)
+  expect(tip.y).toBeLessThan(-0.008)
+  keys.tap('fire')
+  for (let i = 0; i < 11; i++) step()
+  const contact = eye()
+  ctx.camera.aspect = 1.6
+  ctx.camera.updateProjectionMatrix()
+  ctx.weapons.frame(0, 1)
+  expect(eye().distanceTo(contact)).toBeLessThan(0.001)
+})
+
+it.each([['machete', 'fire'], ['cleaver', 'fire'], ['cleaver', 'melee']] as const)('keeps both %s sleeves beyond the ultrawide frame between simulation ticks on %s', async (id, key) => {
+  const { ctx, w, keys, look, step } = await play(id, 0)
   const sleeves = [look.reach.arms.right, look.reach.arms.left].map(({ mesh }) => ({ mesh, edge: rim(mesh) }))
   const at = V(), half = Math.tan(GUN_FOV * Math.PI / 360)
   ctx.camera.aspect = 21 / 9; ctx.camera.updateProjectionMatrix()
-  keys.press('fire')
-  for (let tick = 0; tick < 60; tick++) {
+  keys.press(key)
+  for (let tick = 0; tick < 64; tick++) {
     step(0)
     // A 24 Hz frame can catch the slash halfway between two fixed steps. Sample the full
     // arc more finely, including the return stroke, using the weapon projection.
@@ -180,7 +200,7 @@ it('uses one fitted glove for both knife strokes and hands it back to a suspende
   expect(look.last.left.keys).toBeNull()
 }, 30000)
 
-it.each(['machete', 'saw', 'smg'] as const)('%s: keeps the outgoing pose on an immediate switch back', async id => {
+it.each(['machete', 'cleaver', 'saw', 'smg'] as const)('%s: keeps the outgoing pose on an immediate switch back', async id => {
   const p = await play(id, id === 'smg' ? 0 : 100), { step, keys, model } = p
   if (id === 'smg') keys.tap('reload'); else keys.press('fire')
   for (let i = 0; i < (id === 'smg' ? 43 : 12); i++) step()
