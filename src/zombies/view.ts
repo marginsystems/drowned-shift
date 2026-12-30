@@ -10,7 +10,10 @@ import { SWINGS } from './swing.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
 import { WOUNDS } from './tuning.ts'
 import { Tears } from './tears.ts'
-import { Skin } from './skin.ts'
+import { RIM_WIDTH, Skin, met } from './skin.ts'
+import { part, sweep } from './hits.ts'
+import type { Drowned } from './sim.ts'
+import type { ZombieHit } from '../contract.ts'
 import { EACH, GRID, hurtBy, type Wounds } from './wounds.ts'
 
 export interface Shown {
@@ -18,6 +21,8 @@ export interface Shown {
   body: number
   wq: Float32Array; wp: Float32Array; pq: Float32Array; pp: Float32Array
   size: number; gone: Float32Array
+  /** A cross-section on either arm, or two ends of a loose piece. */
+  stump?: Float32Array; cutBone?: number; cutFrom?: number
   /** See wounds.ts. */
   wounds: Wounds
   /** 0 there .. 1 dissolved. */
@@ -34,13 +39,40 @@ export interface Shown {
 const ROOT = new Float32Array(6)
 /** All that a corner can hang on: the bones, and behind them what swings. */
 const JOINTS = BONES + SWINGS
-const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, CUT = EYES + 1, FACE = CUT + WOUNDS * 2, WIDE = FACE + SHAPES.length / 4, SUNK = 0.07 // metres
+const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, CUT = EYES + 1, FACE = CUT + WOUNDS * 2, RIM = FACE + SHAPES.length / 4, WIDE = RIM + 4, SUNK = 0.07 // metres
+// Signed plane in bind space plus the interpolated world centre. The two
+// pieces use opposite signs so the same ring of the original sleeve meets.
+function rim(d: Float32Array, at: number, z: Shown, alpha: number, rest: Float32Array, bone: number, mix: number, sign: number) {
+  const b = bone * 3, scale = sign / (long(rest[b+3] - rest[b], rest[b+4] - rest[b+1], rest[b+5] - rest[b+2]) || 1)
+  d[at + 3] = 0; d[at + 7] = bone
+  for (let k = 0; k < 3; k++) {
+    const j = b + k, step = rest[j+3] - rest[j]
+    d[at+k] = step * scale; d[at+3] -= d[at+k] * (rest[j] + step * mix)
+    const old = z.pp[j] + (z.pp[j+3] - z.pp[j]) * mix, now = z.wp[j] + (z.wp[j+3] - z.wp[j]) * mix
+    d[at+4+k] = old + (now - old) * alpha
+  }
+}
+const armBones = [B.armL, B.foreL, B.armR, B.foreR]
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void pose(inout vec3 p, inout vec3 n) {
   vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
   for (int i = 0; i < 4; i++) { float w = boneBy[i]; if (w <= 0.0) continue; int c = int(boneAt[i] + 0.5) * 2; vec4 q = texelFetch(boneMap, ivec2(c, row), 0), t = texelFetch(boneMap, ivec2(c + 1, row), 0); sp += w * (spin(q, p * t.w) + t.xyz); sn += w * spin(q, n); if (t.w < 0.01) vStump += w; }
+  // Only shortened arms carry the extra bit in the instance colour.
+  // Close the skin at the rim instead of stretching it back to a joint.
+  if (one.w >= 256.0) for (int i = 0; i < 2; ++i) {
+    int m = ${RIM} + i * 2;
+    vec4 centre = texelFetch(boneMap, ivec2(m+1, row), 0);
+    if (centre.w == 0.0 || dot(vec4(equal(boneAt, vec4(centre.w))), boneBy) <= 0.0) continue;
+    vec4 plane = texelFetch(boneMap, ivec2(m, row), 0);
+    float over = dot(plane, vec4(p, 1.0));
+    if (over < 0.0) continue;
+    vec3 outwards = spin(texelFetch(boneMap, ivec2(2 * int(centre.w), row), 0), plane.xyz);
+    float cap = smoothstep(0.0, ${RIM_WIDTH}, over);
+    sp = mix(sp - outwards * dot(sp - centre.xyz, outwards), centre.xyz, cap);
+    sn = mix(sn, outwards, cap); vStump = max(vStump, 0.36 + 0.64 * cap);
+  }
   vWorn = texelFetch(boneMap, ivec2(${WORN} + int(piece.w + 0.5), row), 0); if (vWorn.a < 0.0) sp = texelFetch(boneMap, ivec2(1, row), 0).xyz; // a piece the sea has taken: all of it in one point, and nothing of a point is drawn
   p = sp; n = dot(sn, sn) > 1e-6 ? sn : vec3(0.0, 1.0, 0.0); // one without a length is not a number once it is normalized, and the wet floor spreads that
 }`
@@ -68,7 +100,7 @@ export const COVERED = 'texture2D( aoMap, vAoMapUv ).r'
 const OPEN = THREE.ShaderChunk.aomap_fragment.replace(COVERED, `max( ${COVERED}, vBare )`), WIDER = OPEN.replace('vBare )', 'max( vBare, 0.85 * eye ) )') // under a lid the eye is black in the map, and a lid that goes up shows it
 const patchVertex = (s: string, lit: boolean, near = false) => s.replace('#include <common>', (near ? '#define NEAR\n' : '') + '#include <common>\n' + VERTEX + (near ? SHAPED : ''))
   .replace('#include <beginnormal_vertex>', !lit ? '' : 'vec3 posed = position, posedN = normal;' + (near ? ' shape(posed, posedN);' : '') + ' pose(posed, posedN);\nvec3 objectNormal = posedN;')
-  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; vPiece = piece.w; float own = floor(one.w) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0)); if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }\n' + BARE)
+  .replace('#include <begin_vertex>', (lit ? '' : 'vec3 posed = position, posedN = vec3(0.0, 1.0, 0.0); pose(posed, posedN);\n') + 'vec3 transformed = posed; vOne = vec4(one.xyz, fract(one.w) / 0.99); vBind = position; vPiece = piece.w; float own = mod(floor(one.w), 256.0) / 255.0; vFace = ' + (lit ? 'normal' : 'vec3(0.0)') + '; vTone = mix(vec3(1.14, 1.04, 0.9), vec3(0.88, 1.03, 1.12), fract(own * 7.0)) * mix(0.82, 1.14, fract(own * 13.0)); if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }\n' + BARE)
 const NOISE = /* glsl */`
 varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 float grain(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -198,6 +230,9 @@ export class View {
   /** To find where a shot meets each body. Made here and not at the first hit, as it takes longer than a picture may. */
   readonly tears: Tears
   private closeSkins: Skin[] = []
+  private nearSkins: Skin[] = []
+  private closeBodies = new Set<Shown>()
+  private showCuts = true
   private skins: Skin[]
   private eye: THREE.Camera | null = null; private sees = new THREE.Frustum(); private lit = new THREE.Frustum(); private light: THREE.Camera | null = null; private at = new THREE.Vector3()
   constructor(private rig: Rig, private bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], private slots: number) {
@@ -219,6 +254,7 @@ export class View {
     if (list.length !== this.bodies.length) throw new Error(`${list.length} close versions for ${this.bodies.length} bodies`)
     const all = new THREE.Group(); all.name = 'drowned-close'; for (const c of list) if (c.faces) this.faces.push(c.faces.map)
     this.closeSkins = list.map(c => new Skin(c.far, JOINTS))
+    this.nearSkins = list.map(c => new Skin(c.near, JOINTS))
     list.forEach((c, b) => { this.skin(c.material, b, true, c.faces); this.add(c.near, c.material, true, `drowned-${b}-near`, all); this.add(c.far, this.bodies[b][0].material, true, `drowned-${b}-far`, all) }); this.group.add(all); this.show(); return all
   }
   private skin(mat: THREE.MeshStandardMaterial, b: number, near: boolean, faces?: Close['faces']) {
@@ -296,6 +332,7 @@ export class View {
   private put(k: number, s: number, z: Shown, now: number, film = 0) {
     const i = this.count[k]++ * 4, one = this.inst[k]
     one[i] = s + film * 0.4; one[i + 1] = z.fade > 0 ? z.fade : -z.moon; one[i + 2] = now + z.seed * 17; one[i + 3] = Math.floor(z.seed * 255) + Math.min(1, z.wet) * 0.99 // its own shade of colour, and how wet it is
+    if (this.data[(s * WIDE + RIM) * 4 + 7]) one[i+3] += 256
   }
   /** How much of a list this light needs: up to the last one that it shines on and whose shadow may fall into the picture. */
   private throwing(k: number, light: THREE.Camera) {
@@ -341,37 +378,114 @@ export class View {
     if (ready) for (let n = 0; n < CLOSEST.most; n++) {
       let best = -1, least = CLOSEST.within
       for (let s = 0; s < used; s++) {
-        // Keep the three close-up face slots for bodies. A loose arm shares the normal lit and shadow batches.
-        const z = list[s], k = this.closest + z.body * 2; if (z.body < 0 || z.gone[B.pelvis] || (p[s] & 1) || !this.inView[s] || this.behind[s] || !this.drawn[k] || !this.drawn[k + 1]) continue
+        // Keep close detail on a detached head. A loose arm shares the normal lit and shadow batches.
+        const z = list[s], k = this.closest + z.body * 2; if (z.body < 0 || (z.gone[B.pelvis] && z.gone[B.head]) || (p[s] & 1) || !this.inView[s] || this.behind[s] || !this.drawn[k] || !this.drawn[k + 1]) continue
         const d = long(this.ball[s * 4] - e.x, this.ball[s * 4 + 1] - e.y, this.ball[s * 4 + 2] - e.z) * zoom * (p[s] ? 1 - CLOSEST.keep : 1); if (d < least) { least = d; best = s }
       }
       if (best < 0) break
       p[best] = 1
     }
-    for (let s = 0; s < this.slots; s++) p[s] &= 1
+    this.closeBodies.clear()
+    for (let s = 0; s < this.slots; s++) {
+      p[s] &= 1
+      if (p[s]) this.closeBodies.add(list[s])
+    }
   }
+  /** Shared by the GPU pose and exact contacts. The latter run before
+   * the next simulation step, so sample the current pose at alpha = 1. */
+  private palette(z: Shown, alpha: number, gore: boolean, d: Float32Array, row: number) {
+    const bodies = this.rig.bodies, par = this.rig.parent, join = this.join
+    const rest = bodies[z.body].rest, sz = z.size, build = worn(z.body, z.outfit).build
+    let end = row + RIM * 4
+    d[end + 7] = d[end + 15] = 0
+    if (gore && z.stump) {
+      if (z.cutFrom && z.cutBone) { rim(d, end, z, alpha, rest, z.cutBone, z.cutFrom, -1); end += 8 }
+      for (const b of armBones) if (z.stump[b]) { rim(d, end, z, alpha, rest, b, z.stump[b], 1); end += 8 }
+    }
+    const x0 = z.wp[0], y0 = z.wp[1], z0 = z.wp[2]
+    let reach = 0
+    for (let b = 0; b < BONES; b++) {
+      const o = row + b * 8, q = b * 4, v = b * 3; nlerp(z.pq, q, z.wq, q, alpha, d, o)
+      const g = (gore ? sz * (1 - z.gone[b]) : sz) * build[b], qx = d[o], qy = d[o + 1], qz = d[o + 2], qw = d[o + 3], x = rest[v] * g, y = rest[v + 1] * g, w = rest[v + 2] * g, tx = 2 * (qy * w - qz * y), ty = 2 * (qz * x - qx * w), tz = 2 * (qx * y - qy * x)
+      // All that is lost goes to one joint, the one where it came off, and a little into what is left, so that the edge turns in and no point stands out.
+      const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3; let X = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha, Y = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha, Z = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha
+      if (g === 0 && par[j / 3] >= 0) {
+        const parent = par[j / 3], k = parent * 3, dx = z.pp[k] + (z.wp[k] - z.pp[k]) * alpha - X, dy = z.pp[k + 1] + (z.wp[k + 1] - z.pp[k + 1]) * alpha - Y, dz = z.pp[k + 2] + (z.wp[k + 2] - z.pp[k + 2]) * alpha - Z
+        const f = z.stump?.[parent] ? 1 - z.stump[parent] : Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1))
+        X += dx * f; Y += dy * f; Z += dz * f
+      }
+      d[o + 4] = X - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = Y - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = Z - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g; reach = Math.max(reach, (X - x0) * (X - x0) + (Y - y0) * (Y - y0) + (Z - z0) * (Z - z0))
+    }
+    const hung = bodies[z.body].swings; if (z.swings) for (let k = 0; k < hung.length; k++) { // It begins where its bone holds it, as thick as that is and as far out.
+      const h = hung[k], a = row + h.on * 8, o = row + (BONES + k) * 8, g = d[a + 7]; d[o + 7] = g; if (g === 0) { d[o + 3] = 1; d[o] = d[o + 1] = d[o + 2] = 0; for (let i = 4; i < 7; i++) d[o + i] = d[a + i]; continue }
+      nlerp(z.swings.pq, k * 4, z.swings.wq, k * 4, alpha, d, o); const x = h.at[0] * g, y = h.at[1] * g, w = h.at[2] * g; rotate(d, a, x, y, w, ROOT, 0); rotate(d, o, x, y, w, ROOT, 3); for (let i = 0; i < 3; i++) d[o + 4 + i] = d[a + 4 + i] + ROOT[i] - ROOT[3 + i]
+    }
+    // Detached arms carry no hanging clothes. Fold the rope, hair and apron with their hidden parent.
+    else if (z.gone[B.pelvis]) for (let k = 0; k < hung.length; k++) d.copyWithin(row + (BONES + k) * 8, row, row + 8)
+    return reach
+  }
+
+  private contactPose = new Float32Array(WIDE * 4)
+  private contactAt = -1
+  private contactBody?: Shown
+  /** The capsule only selects candidates. A ray through air, hair or
+   * discarded clothing must fail even when it crosses the head capsule. */
+  private contact(z: Shown, tick: number, point: THREE.Vector3, dir: THREE.Vector3, limit: number) {
+    const detail = this.closeBodies.has(z) ? this.nearSkins[z.body] : null
+    const skin = detail ? this.closeSkins[z.body] : this.skins[z.body]
+    const d = this.contactPose
+    if (this.contactAt !== tick || this.contactBody !== z) {
+      this.contactAt = tick; this.contactBody = z
+      this.palette(z, 1, this.showCuts, d, 0)
+      const rims = d[RIM * 4 + 7] ? RIM * 4 : -1
+      skin.moved(rims); detail?.moved(rims)
+    }
+    // The close head and hands replace those triangles in the base body.
+    // meet writes met only on success. Keep the nearer of the two meshes.
+    const wear = worn(z.body, z.outfit).texels
+    const found = skin.meet(d, 0, point.x, point.y, point.z, dir.x, dir.y, dir.z, wear, 0, limit)
+    return detail?.meet(d, 0, point.x, point.y, point.z, dir.x, dir.y, dir.z, wear, 0, found ? met.away : limit) || found
+  }
+  forgetContact() { this.contactBody = undefined }
+
+  private probe = { bone: 0, distance: 0 }
+  private point = new THREE.Vector3()
+  private surface: ZombieHit & { bone: number; intact: boolean } = { intact: false, id: 0, part: 'torso', bone: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 }
+  surfaceRay(list: readonly Drowned[], tick: number, o: THREE.Vector3, dir: THREE.Vector3, max: number) {
+    const h = this.surface, p = this.point
+    h.distance = Infinity
+    for (const z of list) {
+      if (!z.alive) continue
+      const body = this.rig.bodies[z.body]
+      // With Blood off the intact arm can be in front of the head even
+      // when its shortened simulation capsule no longer reaches that ray.
+      const intact = !this.showCuts && (z.gone[B.handL] || z.gone[B.handR])
+      if (!intact && !sweep(z, body, o, dir, max + 0.06, this.probe, p, 0.03)) continue
+      if (!this.contact(z, tick, o, dir, Math.min(max + 1e-7, h.distance))) continue
+      const distance = met.away
+      if (distance <= 0 || distance > max || distance >= h.distance) continue
+      // A coat moves with the joint it hangs from. Fingers belong to the
+      // wrist rather than the leg that precedes them in the bone table.
+      let b = met.bone >= BONES ? body.swings[met.bone - BONES].on : met.bone
+      if (b >= B.indexL) b = b < B.indexR ? B.handL : B.handR
+      if (this.showCuts && z.gone[b]) continue
+      h.distance = distance; h.id = z.id; h.bone = b; h.part = part(b); h.intact = !this.showCuts
+      h.point.copy(o).addScaledVector(dir, distance)
+      h.normal.fromArray(met.face).normalize()
+    }
+    return h.distance === Infinity ? null : h
+  }
+
   /** alpha: how far between the last two steps. near: distance in metres to which the best level is used. */
   frame(list: readonly Shown[], alpha: number, camera: THREE.Camera, near: number, now: number, gore = true) {
-    const d = this.data, bodies = this.rig.bodies, par = this.rig.parent, join = this.join, ball = this.ball; this.count.fill(0); this.below.fill(0); this.light = null; this.eye = camera
+    this.forgetContact(); this.showCuts = gore
+    const d = this.data, bodies = this.rig.bodies, ball = this.ball; this.count.fill(0); this.below.fill(0); this.light = null; this.eye = camera
     camera.updateWorldMatrix(true, false); this.at.setFromMatrixPosition(camera.matrixWorld); this.sees.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const e = this.at, zoom = 1 / (Math.tan(SEEN.wide * Math.PI / 360) * camera.projectionMatrix.elements[5]); let used = 0, search = SEARCH
     for (let s = 0; s < list.length && s < this.rows; s++) {
       const z = list[s]; if (z.body < 0) continue
-      const rest = bodies[z.body].rest, row = s * WIDE * 4, sz = z.size, wear = worn(z.body, z.outfit), build = wear.build, x0 = z.wp[0], y0 = z.wp[1], z0 = z.wp[2]; let reach = 0; used = s + 1
-      for (let b = 0; b < BONES; b++) {
-        const o = row + b * 8, q = b * 4, v = b * 3; nlerp(z.pq, q, z.wq, q, alpha, d, o)
-        const g = (gore ? sz * (1 - z.gone[b]) : sz) * build[b], qx = d[o], qy = d[o + 1], qz = d[o + 2], qw = d[o + 3], x = rest[v] * g, y = rest[v + 1] * g, w = rest[v + 2] * g, tx = 2 * (qy * w - qz * y), ty = 2 * (qz * x - qx * w), tz = 2 * (qx * y - qy * x)
-        // All that is lost goes to one joint, the one where it came off, and a little into what is left, so that the edge turns in and no point stands out.
-        const up = par[b], j = (join[b] = g === 0 && up >= 0 && z.gone[up] ? join[up] : b) * 3; let X = z.pp[j] + (z.wp[j] - z.pp[j]) * alpha, Y = z.pp[j + 1] + (z.wp[j + 1] - z.pp[j + 1]) * alpha, Z = z.pp[j + 2] + (z.wp[j + 2] - z.pp[j + 2]) * alpha
-        if (g === 0 && par[j / 3] >= 0) { const k = par[j / 3] * 3, dx = z.pp[k] + (z.wp[k] - z.pp[k]) * alpha - X, dy = z.pp[k + 1] + (z.wp[k + 1] - z.pp[k + 1]) * alpha - Y, dz = z.pp[k + 2] + (z.wp[k + 2] - z.pp[k + 2]) * alpha - Z, f = Math.min(0.9, SUNK * sz / (long(dx, dy, dz) || 1)); X += dx * f; Y += dy * f; Z += dz * f }
-        d[o + 4] = X - (x + qw * tx + qy * tz - qz * ty); d[o + 5] = Y - (y + qw * ty + qz * tx - qx * tz); d[o + 6] = Z - (w + qw * tz + qx * ty - qy * tx); d[o + 7] = g; reach = Math.max(reach, (X - x0) * (X - x0) + (Y - y0) * (Y - y0) + (Z - z0) * (Z - z0))
-      }
-      const hung = bodies[z.body].swings; if (z.swings) for (let k = 0; k < hung.length; k++) { // It begins where its bone holds it, as thick as that is and as far out.
-        const h = hung[k], a = row + h.on * 8, o = row + (BONES + k) * 8, g = d[a + 7]; d[o + 7] = g; if (g === 0) { d[o + 3] = 1; d[o] = d[o + 1] = d[o + 2] = 0; for (let i = 4; i < 7; i++) d[o + i] = d[a + i]; continue }
-        nlerp(z.swings.pq, k * 4, z.swings.wq, k * 4, alpha, d, o); const x = h.at[0] * g, y = h.at[1] * g, w = h.at[2] * g; rotate(d, a, x, y, w, ROOT, 0); rotate(d, o, x, y, w, ROOT, 3); for (let i = 0; i < 3; i++) d[o + 4 + i] = d[a + 4 + i] + ROOT[i] - ROOT[3 + i]
-      }
-      // Detached arms carry no hanging clothes. Fold the rope, hair and apron with their hidden parent.
-      else if (z.gone[B.pelvis]) for (let k = 0; k < hung.length; k++) d.copyWithin(row + (BONES + k) * 8, row, row + 8)
+      const rest = bodies[z.body].rest, row = s * WIDE * 4, sz = z.size, wear = worn(z.body, z.outfit), x0 = z.wp[0], y0 = z.wp[1], z0 = z.wp[2]; used = s + 1
+      const reach = this.palette(z, alpha, gore, d, row)
       const at = row + HURT * 4; if (gore) { if (z.wounds.fresh && search-- > 0) z.wounds.settle(this.skins[z.body], d, row, rest, sz, wear.texels); z.wounds.put(d, at, alpha) } else d.fill(0, at, at + (WOUNDS * EACH + GRID) * 4)
       const eyes = row + EYES * 4; d.set(wear.texels, row + WORN * 4); d[eyes] = z.gaze ? z.gaze[0] : 0; d[eyes + 1] = z.gaze ? z.gaze[1] : 0; d[eyes + 2] = gore ? wear.spill : 0; d[eyes + 3] = rest[MOUTH]
       const f = z.face; for (let k = 0; k < SHAPES.length; k++) d[row + FACE * 4 + k] = f ? f.was[k] + (f.now[k] - f.was[k]) * alpha : 0

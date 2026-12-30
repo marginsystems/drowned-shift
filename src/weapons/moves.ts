@@ -6,6 +6,8 @@ import type { Reach } from './reach.ts'
 import { breakOpen, UNLOCK, EJECT, LOCK, RELEASE } from './twinload.ts'
 
 export interface Now {
+  /** During a cleaver strike the keyframed hand takes over from locomotion sway. */
+  edgeLock?: number
   /** Where in the reload, and 0..1 through that stage. */
   stage: string; part: number; empty: boolean
   /** Seconds since the last shot, and rounds in the gun. */

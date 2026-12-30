@@ -29,6 +29,18 @@ async function armed(id: 'machete' | 'saw' | 'cleaver', places: THREE.Vector3[],
 }
 
 describe('the Dock Cleaver', () => {
+  it.each(['fire', 'melee'] as const)('does not promote an empty surface to a hit on %s', async key => {
+    const { ctx, keys, run, dealt, stops } = await armed('cleaver', [at(0, 0.95)])
+    let samples = 0, gunRays = 0
+    const old = ctx.zombies.ray.bind(ctx.zombies)
+    ctx.zombies.ray = (...args) => { gunRays++; return old(...args) }
+    ctx.zombies.surfaceRay = () => { samples++; return null }
+    keys.tap(key); run(1)
+    expect(samples).toBeGreaterThan(17)
+    expect(gunRays).toBe(0)
+    expect(dealt).toEqual([])
+    expect(stops).toEqual([])
+  })
   it('cuts once per body in a close pair, catches and swings back on a hold', async () => {
     const { keys, run, dealt, stops, of } = await armed('cleaver', [at(12, 0.98), at(-12, 1.04), at(0, 1.6)])
     keys.press('fire'); run(0.12); expect(dealt).toHaveLength(0)

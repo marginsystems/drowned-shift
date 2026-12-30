@@ -100,6 +100,7 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     // With thumbs a tide is announced where the help stands.
     gone(hud.over); thumbs(touch); teach(hud.down || touch && calls ? '' : teacher.line)
     // Aim
+    if (cross.hidden !== hud.hideAim) cross.hidden = mark.hidden = hud.hideAim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
     setCross(hud.down ? 0 : hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
     const life = MARK_LIFE[hud.mark], t = hud.markAge / life

@@ -44,6 +44,104 @@ describe('a lethal blade strike', () => {
   })
 })
 
+describe('a cleaver follows the point along the arm', () => {
+  const cut = { weapon: 'cleaver', by: 'melee', push: 4, severs: true } as const
+
+  it.each([B.armL, B.armR, B.foreL, B.foreR])('cuts bone %i at contact even on a survivor, with no damage to the other side', bone => {
+    const { z, sim, dir, s } = target(), other = bone < B.armR ? B.armR : B.armL
+    // Keep the bone perpendicular to the view to read exact distances on the ray.
+    const side = bone < B.armR ? 1 : -1, base = p(z, bone)
+    const at = (t: number) => base.clone().add(new Vector3(side * 0.30 * t, 0, 0))
+    at(1).toArray(z.wp, (bone + 1) * 3); z.pp.set(z.wp)
+    const through = (t: number) => sim.ray(at(t).addScaledVector(dir, -1), dir, 2)[0]
+    const hit = through(0.61)
+    expect(hit.part).toBe('arm')
+    sim.damage(hit, 164, { ...cut, dir })
+    expect(z.health).toBe(186)
+    expect(z.stump[bone]).toBeCloseTo(0.61, 5)
+    expect(z.gone[bone + 1]).toBe(1); expect(z.gone[other + 2]).toBe(0)
+    const arm = sim.arms.slots[0]
+    expect(p(arm, B.pelvis).distanceTo(at(0.61))).toBeLessThan(0.00001)
+    expect(p(arm, bone + 1).distanceTo(at(1))).toBeLessThan(0.00001)
+    expect(through(0.60)?.part).toBe('arm')
+    expect(through(0.62)).toBeUndefined()
+    const face = sim.ray(at(1), new Vector3(-side, 0, 0), 1)[0]
+    expect(face.point.distanceTo(at(0.61))).toBeLessThan(0.00001)
+    expect(face.normal.x).toBeCloseTo(side)
+    // The next swing can shorten the stump without regrowing the hand.
+    sim.damage(through(0.30), 200, { ...cut, dir })
+    const piece = sim.arms.slots[1]
+    expect(z.alive).toBe(false); expect(z.stump[bone]).toBeCloseTo(0.30, 5)
+    expect(piece.gone[bone + 1]).toBe(1); expect(piece.stump[bone]).toBeCloseTo(0.61, 5)
+    expect(sim.arms.slots[2].body).toBe(-1)
+    expect(s.log.filter(e => e.name === 'zombie:hit')).toHaveLength(2)
+    expect(s.log.find(e => e.name === 'zombie:die')?.e).toMatchObject({ part: 'arm', gibbed: true })
+    s.run(0.6)
+    expect(p(piece, B.pelvis).distanceTo(at(0.30))).toBeGreaterThan(0.3)
+    expect(piece.wp.every(Number.isFinite)).toBe(true)
+    sim.reset(); s.spawn('w1'); expect(z.stump.some(Boolean)).toBe(false)
+  })
+
+  it.each(['capsule', 'skin'])('cuts at the wrist on a %s hand hit and leaves a forearm that can still be hit', source => {
+    const { z, sim, dir } = target()
+    const elbow = p(z, B.foreL), wrist = p(z, B.handL)
+    const from = (t: number) => elbow.clone().lerp(wrist, t).addScaledVector(dir, -1)
+    const hit = sim.ray(from(1.25), dir, 2)[0]
+    expect(hit.part).toBe('arm')
+    if (source === 'skin') Object.assign(hit, { bone: B.handL })
+    sim.damage(hit, 164, { ...cut, dir })
+    expect(z.gone[B.handL]).toBe(1); expect(z.stump[B.foreL]).toBe(1)
+    expect(sim.arms.slots[0].gone[B.foreL]).toBe(1); expect(sim.arms.slots[0].gone[B.handL]).toBe(0)
+    expect(sim.ray(from(1.25), dir, 2)).toHaveLength(0)
+    expect(sim.ray(from(0.5), dir, 2)[0]?.part).toBe('arm')
+  })
+
+  it('lets a still-visible hand absorb damage with Blood off without duplicating the piece', () => {
+    const { z, sim, dir, s, rig } = target(350, true)
+    const view = new View(rig, plainBody(), sim.shown.length), camera = new PerspectiveCamera(70, 1.6, 0.1, 80)
+    camera.position.set(-3, 1.2, 3)
+    const hit = { id: z.id, part: 'arm', bone: B.handL, point: p(z, B.handL), normal: dir.clone().negate(), distance: 1, intact: true } as const
+    sim.damage(hit, 100, { ...cut, dir })
+    expect(z.gone[B.handL]).toBe(1)
+    view.frame(sim.all, 1, camera, 9, s.ctx.now, false)
+    const visible = view.surfaceRay(sim.list, sim.tick, hit.point.clone().addScaledVector(dir, -1), dir, 2)
+    expect(visible).toMatchObject({ part: 'arm', intact: true })
+    // The plain mesh has one capsule for the whole forearm through the fingertips.
+    const returnHit = { ...hit, intact: visible!.intact }
+    sim.damage(returnHit, 100, { ...cut, dir })
+    expect(z.health).toBe(150)
+    expect(sim.arms.slots[1].body).toBe(-1)
+  })
+
+  it('closes the sleeve at one plane in both poses and restores the intact view with gore off', () => {
+    const { z, sim, dir, s, rig, aim } = target(120, true)
+    const hit = sim.ray(aim(B.armL), dir, 4)[0]
+    sim.damage(hit, 164, { ...cut, dir })
+    const v = new View(rig, plainBody(), sim.shown.length), camera = new PerspectiveCamera(70, 1.6, 0.1, 80)
+    camera.position.set(-3, 1.2, 3)
+    v.frame(sim.shown, 1, camera, 9, s.ctx.now)
+    const data = (v as unknown as { data: Float32Array }).data, width = data.length / (sim.shown.length + 1)
+    const a = width - 16, b = a + SLOTS * width
+    for (let i = 0; i < 4; i++) expect(data[a+i]).toBeCloseTo(-data[b+i], 5)
+    const centre = new Vector3().fromArray(data, a + 4)
+    expect(centre.distanceTo(new Vector3().fromArray(data, b + 4))).toBeLessThan(0.00001)
+    expect(centre.distanceTo(new Vector3().fromArray(data, B.foreL * 8 + 4))).toBeLessThan(0.00001)
+    expect(data[a+7]).toBe(B.armL)
+    v.frame(sim.all, 1, camera, 9, s.ctx.now, false)
+    expect(data[a+7]).toBe(0); expect(data[B.foreL * 8 + 7]).toBeGreaterThan(0)
+  })
+
+  it('never takes an untouched arm with a lethal chest cut', () => {
+    const { z, sim, dir, s } = target(70)
+    const hit = sim.ray(p(z, B.spine2).addScaledVector(dir, -1), dir, 2)[0]
+    expect(hit.part).toBe('torso')
+    sim.damage(hit, 205, { ...cut, dir })
+    expect(sim.arms.slots.every(a => a.body === -1)).toBe(true)
+    expect(z.gone.some(Boolean)).toBe(false)
+    expect(s.log.find(e => e.name === 'zombie:die')?.e).toMatchObject({ gibbed: false })
+  })
+})
+
 describe('a bullet in the arm', () => {
   it('the hand across the face takes the shot on its own side. The next one through the gap reaches the face', () => {
     const { sim, z, dir } = target()

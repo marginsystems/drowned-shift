@@ -338,7 +338,7 @@ export function createRig(ctx: Ctx, body: () => Body) {
       for (const p of model.parts.values()) { p.want.fill(0); p.hidden = false }
       model.spent = false
       for (const h of model.hands.values()) { h.want = 0; for (const r of h.reaches) r.want = 0 }
-      mover.aspect = cam.aspect
+      mover.aspect = cam.aspect; now.edgeLock = 0
       now.tuck = tuck; mover.arms = reach?.knows(model.root.name) ? reach : null; mover.model = model; const o = model.hold.hip; mover.out = model.hold.out; HIP[0] = o.x; HIP[1] = o.y; HIP[2] = o.z; HIP[3] = o.rx; HIP[4] = o.ry; HIP[5] = o.rz; move(now, mover)
       // Taking the knife suspends the reload at the start of insertion. The replacement
       // stays in the pocket while the one hand that could carry it is occupied.
@@ -436,6 +436,13 @@ export function createRig(ctx: Ctx, body: () => Body) {
         lerp(h.hip.rx, over?.tip ?? 0, a) + (h.run.rx - h.hip.rx) * r + recoil.rx + h.ride.up * pushed * free + swayY.x * lerp(0.9, 0.04, a) - sunk * 0.6 + tuck * 0.62 + breath * 0.0022 * idle + (foot - 0.6) * 0.014 * thud * pace + (fall.x * 1.2 - drag.x * 0.9) * free + soft.rx,
         lerp(h.hip.ry, 0, a) + (h.run.ry - h.hip.ry) * r + recoil.ry - swayX.x * lerp(1.1, 0.04, a) + Math.sin(stride) * 0.011 * pace + turn * 0.72 + soft.ry,
         lerp(h.hip.rz, 0, a) + (h.run.rz - h.hip.rz) * r + recoil.rz - swayX.x * lerp(1.6, 0.08, a) - drift.x * 2.2 * free + Math.sin(stride) * 0.017 * pace + crouch * 0.05 * free + tuck * 0.12 + turn * 0.2 + soft.rz)
+      // The moving edge is also the collider. Fade out the additive stride, wall
+      // tuck and look lag while it cuts, before solving fingers and elbows.
+      if (now.edgeLock) {
+        const hold = now.edgeLock
+        p.set(lerp(p.x, h.hip.x, hold), lerp(p.y, h.hip.y, hold), lerp(p.z, h.hip.z, hold))
+        arm.rotation.set(arm.rotation.x * (1 - hold), arm.rotation.y * (1 - hold), arm.rotation.z * (1 - hold))
+      }
       // A gun that is held where it always was (the harpoon, the flare gun, the knife) keeps the arms it was made with.
       const work = now.stage === 'none' && h.out !== undefined ? 0 : 1; busy = fresh ? work : ease(busy, work, 9, dt)
       if (reach) for (const side of SIDES) {

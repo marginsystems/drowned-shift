@@ -58,7 +58,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     away: false,
     /** Bullet time: what does not matter now steps back. */
     slow: false,
-    spread: 0, aiming: 0,
+    spread: 0, aiming: 0, hideAim: false,
     prompt: null as Prompt | null, broke: false, short: 0,
     /** Not possible now, and not because of the price. */
     refused: false, progress: 0, noAge: GONE, noScrip: false,
@@ -136,8 +136,9 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
 
   const bus = ctx.bus
   bus.on('run:start', clear)
-  bus.on('zombie:hit', e => mark(e.part === 'head' ? 'head' : 'hit'))
-  bus.on('zombie:die', e => { if (e.by !== 'pickup') mark('kill') })
+  // A swing can land and the player can swap back to a gun before the next draw.
+  bus.on('zombie:hit', e => { if (e.weapon !== 'cleaver') mark(e.part === 'head' ? 'head' : 'hit') })
+  bus.on('zombie:die', e => { if (e.by !== 'pickup' && e.weapon !== 'cleaver') mark('kill') })
   bus.on('player:hurt', hurt)
   bus.on('combo', e => {
     if (e.over) { if (combo.count && !combo.over) { combo.count = Math.max(combo.count, e.count); combo.over = true; combo.age = 0 } return }
@@ -187,6 +188,8 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     punch()
     hud.health = Math.max(0, player.health); hud.maxHealth = Math.max(1, player.maxHealth); hud.down = player.health <= 0
     const slot = weapons.slots[weapons.active] ?? null
+    hud.hideAim = slot?.id === 'cleaver'
+    if (hud.hideAim) hud.markAge = GONE // Don't bring a previous gun hit back after a quick swap.
     if (slot) {
       const stats = weapons.stats[slot.id]
       hud.weapon = named(slot.id, slot.level); hud.mag = Math.ceil(slot.mag); hud.reserve = slot.reserve; hud.magSize = stats?.mag ?? Math.max(hud.magSize, slot.mag)

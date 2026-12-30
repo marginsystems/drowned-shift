@@ -107,7 +107,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), flashes, sound, turn)
 
   // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
-  const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('more', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
+  const lists = [...root.querySelectorAll<HTMLElement>('.scroll')], fade = () => { for (const l of lists) l.classList.toggle('overflowing', l.scrollTop + l.clientHeight < l.scrollHeight - 4) }, sized = new ResizeObserver(fade)
   for (const l of lists) { l.addEventListener('scroll', fade, { passive: true }); sized.observe(l); sized.observe(l.firstElementChild!) }
 
   function open(next: Page) {

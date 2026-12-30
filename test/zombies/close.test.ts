@@ -109,8 +109,10 @@ describe('who is drawn close', () => {
     const text = (m: THREE.Material, lib: THREE.ShaderLibShader) => { const s = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, uniforms: {} as Record<string, THREE.IUniform> }; m.onBeforeCompile(s as never, null as never); return s }
     const near = meshes(v).find(m => m.name.endsWith('near'))!, s = text(near.material as THREE.Material, THREE.ShaderLib.standard); expect(s.vertexShader).toContain('shape(posed, posedN); pose(')
     for (const m of meshes(v)) { expect(text(m.customDepthMaterial!, THREE.ShaderLib.depth).vertexShader).not.toContain('faceMap'); if (m.material !== near.material) expect(text(m.material as THREE.Material, THREE.ShaderLib.standard).vertexShader).not.toContain('faceMap') }
-    v.frame([z], 0.25, eye, 9, 0); const { data, width } = (s.uniforms.boneMap.value as THREE.DataTexture).image, last = Array.from(data as Float32Array).slice(width * 4 - SHAPES.length, width * 4)
-    last.forEach((w, k) => expect(w).toBeCloseTo((k + 1) / 40, 5))
+    v.frame([z], 0.25, eye, 9, 0); const { data, width } = (s.uniforms.boneMap.value as THREE.DataTexture).image
+    const end = width * 4 - 16 // two signed planes and their centres follow the face
+    const weights = Array.from(data as Float32Array).slice(end - SHAPES.length, end)
+    weights.forEach((w, k) => expect(w).toBeCloseTo((k + 1) / 40, 5))
   })
 
   it('nobody flickers at the distance where it begins, nor when two are equally near', () => {
@@ -126,7 +128,7 @@ describe('who is drawn close', () => {
   it('it is for the bodies that are shown, or not at all: a game that fell back to the plain body stays as it is', () => {
     const v = ready(false), meshes = v.group.children.length, mats = v.mats.length, c = (): Close => ({ near: body(), far: body(), material: new THREE.MeshStandardMaterial() })
     expect(() => v.refine([c(), c()])).toThrow(/2 close versions for 1 bod/); expect(v.group.children).toHaveLength(meshes); expect(v.mats).toHaveLength(mats)
-    expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/catch \(e\) \{.*plainBody\(\), SLOTS \+ SEVER\.keep\); whole = 0 \}/)
+    expect(readFileSync('src/zombies/index.ts', 'utf8')).toMatch(/catch \(e\) \{.*plainBody\(\), sim\.shown\.length\); whole = 0 \}/)
   })
 
   it('nobody waits for the file, and without it the game goes on', () => {

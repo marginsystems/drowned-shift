@@ -3,14 +3,16 @@ import type * as THREE from 'three'
 import { B, rotate } from './motion.ts'
 
 export const trunk: readonly number[] = [B.pelvis, B.spine1, B.spine2, B.spine3, B.clavL, B.clavR]
+export const RIM_WIDTH = 0.016 // metres over which the skin folds in to close the cut
 
 const FROM = 0.7, TO = 0.3, HAIR = 5, WEED = 6, C = new Float32Array(3), N = new Float32Array(6)
 /** What meet() found: the place in the bind pose, and the three corners with how much of each. */
-export const met = { place: new Float32Array(3), corner: new Uint32Array(3), much: new Float32Array(3), away: 0, bone: 0, piece: 0, normal: new Float32Array(3) }
+export const met = { place: new Float32Array(3), corner: new Uint32Array(3), much: new Float32Array(3), away: 0, bone: 0, piece: 0, normal: new Float32Array(3), face: new Float32Array(3) }
 
 /** One body: its triangles, sorted by the bone that moves most of each, so that a line needs to look at only a few of them. */
 export class Skin {
   private piece: Uint8Array
+  private rims = -1
   private place: Float32Array; private at: Uint8Array; private by: Float32Array; private corners: Uint32Array; private first: Uint32Array; private ball: Float32Array; private X: Float32Array; private known: Uint32Array; private pose = 0
   constructor(g: THREE.BufferGeometry, private joints: number) {
     const P = g.getAttribute('position'), A = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), kind = g.getAttribute('_part'), I = g.index, corner = (i: number) => I ? I.getX(i) : i, n = P.count, count = Math.floor((I ? I.count : n) / 3), own = new Uint8Array(count)
@@ -34,23 +36,28 @@ export class Skin {
     }
   }
   /** From here on the bones are others. */
-  moved() { this.pose++ }
+  moved(rims = -1) { this.pose++; this.rims = rims }
   /** d, row: the bones as they are drawn (see view.ts). Goes along the line from 70 cm before the place to a little behind it, and takes the first surface that faces it. */
-  meet(d: Float32Array, row: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, wear?: Float32Array) {
-    const X = this.X, B = this.ball, K = this.corners; let near = TO, i0 = -1, u0 = 0, v0 = 0, bone = 0
+  meet(d: Float32Array, row: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, wear?: Float32Array, from = -FROM, near = TO) {
+    const X = this.X, B = this.ball, K = this.corners; let i0 = -1, u0 = 0, v0 = 0, bone = 0
     for (let j = 0; j < this.joints; j++) {
       const a = this.first[j] * 3, b = this.first[j + 1] * 3, o = row + j * 8, g = d[o + 7]; if (a === b || g <= 0) continue
-      this.middle(d, row, j); const cx = C[0] - x, cy = C[1] - y, cz = C[2] - z, on = cx * dx + cy * dy + cz * dz, r = B[j * 4 + 3] * g; if (cx * cx + cy * cy + cz * cz - on * on > r * r || on + r < -FROM || on - r > near) continue
+      this.middle(d, row, j); const cx = C[0] - x, cy = C[1] - y, cz = C[2] - z, on = cx * dx + cy * dy + cz * dz, r = B[j * 4 + 3] * g; if (cx * cx + cy * cy + cz * cz - on * on > r * r || on + r < from || on - r > near) continue
       for (let c = a; c < b; c += 3) {
         if (wear && wear[this.piece[K[c]] * 4 + 3] < 0) continue
         const i = this.move(d, row, K[c]), k = this.move(d, row, K[c + 1]), l = this.move(d, row, K[c + 2]), ax = X[k] - X[i], ay = X[k + 1] - X[i + 1], az = X[k + 2] - X[i + 2], bx = X[l] - X[i], by = X[l + 1] - X[i + 1], bz = X[l + 2] - X[i + 2]
         const px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, e = ax * px + ay * py + az * pz; if (e < 1e-10) continue // it faces away
         const sx = x - X[i], sy = y - X[i + 1], sz = z - X[i + 2], u = (sx * px + sy * py + sz * pz) / e; if (u < 0 || u > 1) continue
         const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax, v = (dx * qx + dy * qy + dz * qz) / e; if (v < 0 || u + v > 1) continue
-        const t = (bx * qx + by * qy + bz * qz) / e; if (t > -FROM && t < near) { near = t; i0 = c; u0 = u; v0 = v; bone = j }
+        const t = (bx * qx + by * qy + bz * qz) / e; if (t > from && t < near) { near = t; i0 = c; u0 = u; v0 = v; bone = j }
       }
     }
     if (i0 < 0) return false
+    // The surface normal in the posed mesh, before going back to bind space.
+    const a = K[i0] * 3, b = K[i0 + 1] * 3, c = K[i0 + 2] * 3
+    const ex = X[b] - X[a], ey = X[b + 1] - X[a + 1], ez = X[b + 2] - X[a + 2]
+    const fx = X[c] - X[a], fy = X[c + 1] - X[a + 1], fz = X[c + 2] - X[a + 2]
+    met.face[0] = ey * fz - ez * fy; met.face[1] = ez * fx - ex * fz; met.face[2] = ex * fy - ey * fx
     met.bone = bone; met.piece = this.piece[K[i0]]
     const p = this.place, i = K[i0] * 3, j = K[i0 + 1] * 3, k = K[i0 + 2] * 3
     const ax = p[j] - p[i], ay = p[j + 1] - p[i + 1], az = p[j + 2] - p[i + 2]
@@ -110,6 +117,23 @@ export class Skin {
   private move(d: Float32Array, row: number, i: number) {
     const v = i * 3; if (this.known[i] === this.pose) return v; this.known[i] = this.pose; const X = this.X; let x = 0, y = 0, z = 0
     for (let k = i * 4, e = k + 4; k < e; k++) { const w = this.by[k]; if (w <= 0) continue; const o = row + this.at[k] * 8, g = d[o + 7]; rotate(d, o, this.place[v] * g, this.place[v + 1] * g, this.place[v + 2] * g, C, 0); x += w * (C[0] + d[o + 4]); y += w * (C[1] + d[o + 5]); z += w * (C[2] + d[o + 6]) }
+    // Match pose() in view.ts BEFORE intersecting the triangle: a removed
+    // sleeve can no longer hide an otherwise visible head behind it.
+    if (this.rims >= 0) for (let m = this.rims; m < this.rims + 16; m += 8) {
+      const bone = d[m + 7]; if (!bone) break
+      const over = d[m] * this.place[v] + d[m+1] * this.place[v+1] + d[m+2] * this.place[v+2] + d[m+3]
+      if (over < 0) continue
+      let k = i * 4; const end = k + 4
+      while (k < end && (this.at[k] !== bone || this.by[k] <= 0)) k++
+      if (k === end) continue
+      rotate(d, row + bone * 8, d[m], d[m+1], d[m+2], C, 0)
+      const cx = d[m+4], cy = d[m+5], cz = d[m+6]
+      const gap = (x - cx) * C[0] + (y - cy) * C[1] + (z - cz) * C[2]
+      const t = Math.min(1, over / RIM_WIDTH), keep = 1 - t * t * (3 - 2 * t)
+      x = cx + (x - cx - gap * C[0]) * keep
+      y = cy + (y - cy - gap * C[1]) * keep
+      z = cz + (z - cz - gap * C[2]) * keep
+    }
     X[v] = x; X[v + 1] = y; X[v + 2] = z; return v
   }
 }

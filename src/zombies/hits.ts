@@ -17,6 +17,9 @@ const end = [0, 0, 0]
 /** The far end of a capsule: a joint, the crown, or a hand's length past the wrist. */
 export function tip(z: Drowned, body: Body, bone: number, to: number, share = 1) {
   const w = z.wp
+  // A cleaver can leave a fraction of a forearm. Its capsule ends at the
+  // same place as the sleeve, without the usual extension beyond the wrist.
+  if (z.stump?.[bone]) { to = bone + 1; share *= z.stump[bone] }
   if (to >= 0) { end[0] = w[to * 3]; end[1] = w[to * 3 + 1]; end[2] = w[to * 3 + 2]; if (share !== 1) for (let k = 0; k < 3; k++) end[k] = w[bone * 3 + k] + (end[k] - w[bone * 3 + k]) * share } else if (to === -2) { const a = bone * 3, h = a + 3; for (let k = 0; k < 3; k++) end[k] = w[h + k] + (w[h + k] - w[a + k]) * 0.45 } else {
     const b = bone * 3, q = bone * 4, s = z.size, x = (body.top[0] - body.rest[b]) * s, y = (body.top[1] - body.rest[b + 1]) * s * 0.78, v = (body.top[2] - body.rest[b + 2]) * s, qx = z.wq[q], qy = z.wq[q + 1], qz = z.wq[q + 2], qw = z.wq[q + 3], tx = 2 * (qy * v - qz * y), ty = 2 * (qz * x - qx * v), tz = 2 * (qx * y - qy * x)
     end[0] = w[b] + x + qw * tx + qy * tz - qz * ty; end[1] = w[b + 1] + y + qw * ty + qz * tx - qx * tz; end[2] = w[b + 2] + v + qw * tz + qx * ty - qy * tx
@@ -37,13 +40,31 @@ function capsule(o: THREE.Vector3, d: THREE.Vector3, ax: number, ay: number, az:
   for (let k = 0; k < 2; k++) { const px = k ? bx : ax, py = k ? by : ay, pz = k ? bz : az, x = o.x - px, y = o.y - py, z = o.z - pz, m = x * d.x + y * d.y + z * d.z, n = x * x + y * y + z * z - r * r, h = m * m - n; if (h < 0) continue; const s = -m - Math.sqrt(h), v = s >= 0 ? s : n < 0 ? 0 : -1; if (v >= 0 && (t < 0 || v < t)) { t = v; axis[0] = px; axis[1] = py; axis[2] = pz } }
   return t
 }
+/** A severed end is flat. A round cap could catch the same passing blade
+ * several centimetres past the cut and block a clear shot behind it. */
+function clipEnd(o: THREE.Vector3, d: THREE.Vector3, t: number, a: Float32Array, i: number, end: number[], r: number) {
+  const x = end[0] - a[i], y = end[1] - a[i + 1], z = end[2] - a[i + 2]
+  const dx = o.x - end[0], dy = o.y - end[1], dz = o.z - end[2]
+  const from = dx * x + dy * y + dz * z, rate = d.x * x + d.y * y + d.z * z
+  if (from + rate * t <= 0) return t
+  if (rate >= 0) return -1
+  const at = -from / rate, u = dx + at * d.x, v = dy + at * d.y, w = dz + at * d.z
+  if (u * u + v * v + w * w > r * r) return -1
+  axis[0] = o.x + at * d.x - x; axis[1] = o.y + at * d.y - y; axis[2] = o.z + at * d.z - z
+  return at
+}
+
 /** Nearest intact part on the ray, including an arm raised in front of the face. */
-export function sweep(z: Drowned, body: Body, o: THREE.Vector3, d: THREE.Vector3, max: number, out: { distance: number; bone: number }, normal: THREE.Vector3): boolean {
+export function sweep(z: Drowned, body: Body, o: THREE.Vector3, d: THREE.Vector3, max: number, out: { distance: number; bone: number }, normal: THREE.Vector3, padding = 0): boolean {
   const cx = z.wp[B.spine1 * 3] - o.x, cy = z.wp[B.spine1 * 3 + 1] - o.y, cz = z.wp[B.spine1 * 3 + 2] - o.z, along = cx * d.x + cy * d.y + cz * d.z
   if (along < -1.4 || along > max + 1.4 || cx * cx + cy * cy + cz * cz - along * along > 2) return false
   let best = Infinity, bone = -1
   for (const [b, to, r, share] of SHAPE) {
-    if (z.gone[b]) continue; const e = tip(z, body, b, to, share), t = capsule(o, d, z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2], e[0], e[1], e[2], r * z.size * body.girth * (b === B.thighL || b === B.thighR ? body.hem[0] : b === B.calfL || b === B.calfR ? body.hem[1] : 1)); if (t < 0 || t > max) continue
+    if (z.gone[b]) continue
+    const e = tip(z, body, b, to, share), i = b * 3, radius = padding + r * z.size * body.girth * (b === B.thighL || b === B.thighR ? body.hem[0] : b === B.calfL || b === B.calfR ? body.hem[1] : 1)
+    let t = capsule(o, d, z.wp[i], z.wp[i + 1], z.wp[i + 2], e[0], e[1], e[2], radius)
+    if (t >= 0 && z.stump?.[b]) t = clipEnd(o, d, t, z.wp, i, e, radius)
+    if (t < 0 || t > max) continue
     if (t < best) { best = t; bone = b; normal.set(axis[0], axis[1], axis[2]) }
   }
   if (bone < 0) return false

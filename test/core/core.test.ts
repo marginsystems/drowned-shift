@@ -26,6 +26,71 @@ describe('clock', () => {
     c.advance(STEP, 0, 1); c.advance(STEP, 0, 1)
     expect(c.advance(STEP, 0, 1)).toBe(1)
   })
+  it('leaves normal frames and other hit stops on the original clock', () => {
+    const c = createClock(), reference = createClock()
+    let ticks = 0
+    const tick = () => { ticks++; return true }
+    for (const hz of [15, 24, 30, 60, 144]) {
+      for (const stop of [0, 0.022, 0, 0, 0.045, 0]) {
+        ticks = 0
+        c.run(1 / hz, stop, 1, false, tick)
+        expect(ticks).toBe(reference.advance(1 / hz, stop, 1))
+        expect(c.alpha).toBe(reference.alpha)
+      }
+    }
+  })
+  it('shows a cleaver contact on any tick in a catch-up frame before moving again', () => {
+    for (let hit = 1; hit <= 6; hit++) {
+      const c = createClock()
+      let ticks = 0
+      const tick = () => ++ticks !== hit
+      c.run(STEP / 2, 0, 1, false, tick)
+      c.run(6 * STEP, 0, 1, false, tick)
+      expect(ticks).toBe(hit)
+      expect(c.alpha).toBe(0)
+      // The rest of that frame has already paid for part of the 98 ms chop pause.
+      c.run(0.098 - (6.5 - hit) * STEP, 0.098, 1, false, tick)
+      expect(ticks).toBe(hit)
+      expect(c.alpha).toBeCloseTo(0)
+      c.run(STEP, 0, 1, false, tick)
+      expect(ticks).toBe(hit + 1)
+    }
+  })
+  it('counts unused slow-motion time in real seconds and can show another contact on the next frame', () => {
+    const c = createClock()
+    let ticks = 0
+    const tick = () => ++ticks > 2
+    c.run(4 * STEP, 0, 0.5, false, tick)
+    expect(ticks).toBe(1)
+    c.run(STEP, 2 * STEP, 1, false, tick)
+    expect(ticks).toBe(2)
+    c.run(STEP, STEP, 1, false, tick)
+    expect(ticks).toBe(2)
+  })
+  it('keeps catch-up bounded after a short pause and clears deferred time on restart', () => {
+    const c = createClock()
+    c.run(LONGEST, 0, 1, false, () => false)
+    expect(c.advance(LONGEST, 0.016, 1)).toBe(6)
+    expect(c.advance(0.016, 0, 1)).toBe(5)
+    c.run(LONGEST, 0, 1, false, () => false)
+    c.reset()
+    expect(c.advance(STEP, 0, 1)).toBe(1)
+  })
+  it('carries the excess through a second interrupted draw and a change of pace', () => {
+    const c = createClock()
+    c.run(LONGEST, 0, 1, false, () => false)
+    c.run(LONGEST, STEP, 0.5, false, () => false)
+    // 12 real ticks less the first hit, one frozen tick, and two for the slow hit.
+    expect(c.advance(0, STEP, 1)).toBe(6)
+    expect(c.advance(0, 0, 1)).toBe(1)
+    expect(c.advance(0, 0, 1)).toBe(0)
+  })
+  it('keeps an early press on the clock even when the first tick cuts', () => {
+    const c = createClock()
+    c.run(STEP, 0, 0.5, true, () => false)
+    expect(c.advance(STEP * 2, STEP, 0.5)).toBe(0)
+    expect(c.advance(STEP * 2, 0, 0.5)).toBe(1)
+  })
   it('gives slow motion fewer steps, not shorter ones', () => {
     const c = createClock()
     let n = 0

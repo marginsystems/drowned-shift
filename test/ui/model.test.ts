@@ -30,6 +30,33 @@ describe('what cuts', () => {
   })
 })
 describe('aim', () => {
+  it('clears the centre for the cleaver alone, including after upgrades and rapid swaps', () => {
+    const g = game()
+    g.weapons.slots[1] = { id: 'cleaver', level: 2, mag: 0, reserve: 0 }
+    g.rules.prompt = { id: 'w1', kind: 'board', label: 'Nail up a plank', cost: 0, can: true, hold: 1 }
+    g.die(); g.run(DT)
+    expect(g.hud.hideAim).toBe(false)
+    expect(g.hud.markAge).toBeLessThan(MARK_LIFE.kill)
+    g.weapons.active = 1; g.run(DT)
+    expect(g.hud.hideAim).toBe(true)
+    expect(g.hud.prompt).toBe(g.rules.prompt)
+    g.weapons.active = 0; g.run(DT)
+    expect(g.hud.hideAim).toBe(false)
+    expect(g.hud.markAge).toBeGreaterThan(MARK_LIFE.kill)
+    for (const id of ['machete', 'saw']) {
+      g.weapons.slots[0] = { id, mag: 0, reserve: 0 }; g.run(DT)
+      expect(g.hud.hideAim).toBe(false)
+    }
+  })
+  it('never shows a cleaver hit or kill at the centre, even when swapping before the next frame', () => {
+    const g = game(), hit = { id: 1, part: 'head', point: at(), dir: at(), weapon: 'cleaver' } as const
+    g.weapons.slots[1] = { id: 'cleaver', mag: 0, reserve: 0 }; g.weapons.active = 1; g.run(DT)
+    g.bus.emit('zombie:hit', { ...hit, damage: 205, lethal: true })
+    g.bus.emit('zombie:die', { ...hit, by: 'melee', gibbed: true })
+    g.weapons.active = 0; g.run(DT)
+    expect(g.hud.markAge).toBeGreaterThan(MARK_LIFE.kill)
+    g.hit(); expect(g.hud.mark).toBe('hit'); expect(g.hud.markAge).toBe(0)
+  })
   it('draws the true cone', () => {
     // Half of a 90 degree view is 45 degrees and half of the height: a cone of 45 degrees touches the edge.
     expect(coneRadius(Math.PI / 4, 90, 900)).toBeCloseTo(450, 6)

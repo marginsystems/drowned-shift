@@ -197,6 +197,14 @@ function step() {
   input.end()
   if (ending && ctx.now >= ending) { ending = 0; show('over') }
 }
+// Draw the blade at contact before another catch-up step can move it or the body.
+let cleaverHit = false
+bus.on('zombie:hit', e => { if (e.weapon === 'cleaver') cleaverHit = true })
+function playStep() {
+  cleaverHit = false
+  if (screen === 'play') step()
+  return !cleaverHit
+}
 /** Who draws what the camera sees has it on its way during a shot. The player, the gun, the ear and the screen keep the eyes, and so
  *  do the steps: they never see that the camera was away. */
 const OUTSIDE = new Set(['world', 'zombies', 'rules', 'stations', 'fx'])
@@ -213,10 +221,7 @@ function lead() {
  *  follow, but nobody waits longer for it to begin: the opening takes its 5 seconds everywhere. */
 function frame(dt: number, draw = true, real = dt) {
   const fx = ctx.fx as CoreFx, pressed = input.waiting
-  if (screen === 'play' && !early) {
-    const steps = clock.advance(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed)
-    for (let i = 0; i < steps && screen === 'play'; i++) step()
-  }
+  if (screen === 'play' && !early) clock.run(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed, playStep)
   // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end the opening only.
   try { fx.film(early ? real : dt, input.takeAny() > (early ? 0 : 1)) } catch (e) { trouble('fx.film', e) }
   if (early) lead()
