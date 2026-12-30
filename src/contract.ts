@@ -346,6 +346,10 @@ export interface Zombies extends Part {
   spawn(at: WindowSpot, o: { health: number; gait: Gait; damage: number }): number | null
   /** All bodies a ray meets, nearest first. Weapons compare the distance with world.ray. */
   ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): ZombieHit[]
+  /** First contact with the posed surface for a hand tool, or null on a miss.
+   *  Unit direction, max in metres. The caller checks scenery and consumes
+   *  the borrowed hit before starting the next query. */
+  surfaceRay?(origin: THREE.Vector3, dir: THREE.Vector3, max: number): ZombieHit | null
   /** Everything within reach in front, for the melee. */
   near(p: THREE.Vector3, dir: THREE.Vector3, reach: number, halfAngle: number): ZombieHit[]
   /** Emits zombie:hit and zombie:die. push is metres per second. */
