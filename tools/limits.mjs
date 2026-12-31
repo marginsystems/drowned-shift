@@ -1,0 +1,110 @@
+// How heavy the game may get. The stations were one piece of 260,000 triangles that was drawn from everywhere, and 1.3 GB of pictures were on the graphics card. That once
+// made a laptop with 8 GB freeze for seconds, and nothing had said so. Neither number depends on the graphics card, so they are the same here.
+import assert from 'node:assert/strict'
+
+/** They stand just above what the game has. They go down when it gets lighter, and never up without a reason in the pull request.
+ *  frame: triangles of one frame, all its passes together: the picture, the shadows and the mirror in wet floors, which has the rooms once more.
+ *  aside: triangles that the parts draw for themselves in one frame, on top of that. When a door has opened, the lamps look anew at how far their light goes, for 42 frames.
+ *  piece: triangles of one draw. A larger one cannot be left out where only a corner of it is in sight.
+ *  pictures: megabytes on the graphics card with their smaller levels, without what is drawn into, as that grows with the window.
+ *  Raised from 700 to 750 MB after main grew from 668 MB (d825022) to 715 MB with the opening shots and new weapons (15bc853..dbb4936). */
+export const LIMITS = { frame: 900_000, aside: 250_000, piece: 160_000, pictures: 750 }
+
+/** Before the page is opened: keeps the size of every picture on the graphics card, and of what is drawn. */
+export function count() {
+  const G = WebGL2RenderingContext.prototype, now = {}, card = new Map(), target = new Set(), unknown = new Set()
+  // Bytes of a point, by the format it is stored in.
+  const BYTES = { 0x8229: 1, 0x822B: 2, 0x822D: 2, 0x81A5: 2, 0x1908: 4, 0x8236: 4, 0x8058: 4, 0x8C43: 4, 0x8C3A: 4, 0x8C3D: 4, 0x8059: 4, 0x822E: 4, 0x822F: 4, 0x81A6: 4, 0x8CAC: 4, 0x88F0: 4, 0x881A: 8, 0x8230: 8, 0x8CAD: 8, 0x8814: 16 }
+  const per = f => { if (!(f in BYTES)) unknown.add('0x' + f.toString(16)); return BYTES[f] ?? 4 }
+  const on = (name, see) => { const was = G[name]; G[name] = function (...a) { see(a); return was.apply(this, a) } }
+  // Every level of every side of a picture, whichever way it got its size. A cube is bound as one and filled side by side.
+  const bound = kind => now[kind >= 0x8515 && kind <= 0x851A ? 0x8513 : kind], fixed = new Set()
+  const put = (kind, level, f, w, h, d) => { const t = bound(kind), all = card.get(t) ?? new Map(); card.set(t, all); all.set(`${kind} ${level}`, { kind, level, f, w, h, d }) }
+  const below = (kind, n, f, w, h, d) => { for (let i = 0; i < n; i++) put(kind, i, f, Math.max(1, w >> i), Math.max(1, h >> i), kind === 0x806F ? Math.max(1, d >> i) : d) }
+  on('bindTexture', ([kind, t]) => { now[kind] = t })
+  on('texStorage2D', ([kind, n, f, w, h]) => { fixed.add(now[kind]); for (let i = 0; i < (kind === 0x8513 ? 6 : 1); i++) below(kind === 0x8513 ? 0x8515 + i : kind, n, f, w, h, 1) })
+  on('texStorage3D', ([kind, n, f, w, h, d]) => { fixed.add(now[kind]); below(kind, n, f, w, h, d) })
+  on('texImage2D', a => { const [kind, level, f, w, h, o] = a; if (a.length > 6) put(kind, level, f, w, h, 1); else put(kind, level, f, o.videoWidth ?? o.naturalWidth ?? o.width, o.videoHeight ?? o.naturalHeight ?? o.height, 1) }) // with a size, or with an image that has one
+  on('texImage3D', ([kind, level, f, w, h, d]) => put(kind, level, f, w, h, d))
+  on('generateMipmap', ([kind]) => { if (!fixed.has(now[kind])) for (const { kind: side, level, f, w, h, d } of [...card.get(now[kind])?.values() ?? []]) if (!level) below(side, 1 + Math.floor(Math.log2(Math.max(w, h, side === 0x806F ? d : 1))), f, w, h, d) })
+  for (const name of ['compressedTexImage2D', 'compressedTexImage3D', 'copyTexImage2D']) on(name, () => unknown.add(name))
+  on('deleteTexture', ([t]) => { card.delete(t); fixed.delete(t) })
+  on('framebufferTexture2D', a => target.add(a[3])); on('framebufferTextureLayer', a => target.add(a[2]))
+  // Every triangle that is drawn, whoever draws it, and the largest thing since somebody set it to 0. Many of a kind in one draw are one thing: each of them is small, or is left out by itself.
+  const all = window.__drawn = { triangles: 0, largest: 0 }, some = (mode, points) => mode === 4 ? points / 3 : mode === 5 || mode === 6 ? Math.max(0, points - 2) : 0
+  const drawn = (mode, points, copies = 1) => { all.triangles += some(mode, points) * copies; all.largest = Math.max(all.largest, some(mode, points)) }
+  on('drawArrays', ([mode, , n]) => drawn(mode, n)); on('drawArraysInstanced', ([mode, , n, copies]) => drawn(mode, n, copies)); on('drawElements', ([mode, n]) => drawn(mode, n))
+  on('drawElementsInstanced', ([mode, n, , , copies]) => drawn(mode, n, copies)); on('drawRangeElements', ([mode, , , n]) => drawn(mode, n))
+  // A batch is one piece, whatever is in it: it goes to the graphics card as a whole.
+  const extension = G.getExtension, batch = (mode, counts, from, n, copies, first) => { let one = 0; for (let i = 0; i < n; i++) { const t = some(mode, counts[from + i]); one += t; all.triangles += t * (copies ? copies[first + i] : 1) } all.largest = Math.max(all.largest, one) }
+  G.getExtension = function (name) {
+    const e = extension.call(this, name); if (name !== 'WEBGL_multi_draw' || !e || e.seen) return e
+    const see = (fn, f) => { const was = e[fn]; e[fn] = function (...a) { f(a); return was.apply(e, a) } }; e.seen = true
+    see('multiDrawElementsWEBGL', ([mode, counts, from, , , , n]) => batch(mode, counts, from, n)); see('multiDrawArraysWEBGL', ([mode, , , counts, from, n]) => batch(mode, counts, from, n))
+    see('multiDrawElementsInstancedWEBGL', ([mode, counts, from, , , , copies, first, n]) => batch(mode, counts, from, n, copies, first)); see('multiDrawArraysInstancedWEBGL', ([mode, , , counts, from, copies, first, n]) => batch(mode, counts, from, n, copies, first))
+    return e
+  }
+  window.__card = () => { let n = 0; for (const [t, all] of card) if (!target.has(t)) for (const { f, w, h, d } of all.values()) n += w * h * d * per(f); return { pictures: n / 1048576, unknown: [...unknown] } }
+}
+
+/** On high quality, with every door open and two dozen of the drowned in the rooms: the heaviest frame there is, seen from every window in four directions. */
+export async function heaviest(page, url) {
+  await page.addInitScript(count)
+  await page.addInitScript(() => localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', muted: true })))
+  await page.goto(url + '?check'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 240000, polling: 200 })
+  // The close versions of the drowned come after the menu, and they have the largest pictures.
+  await page.waitForFunction(() => __shift.ctx.scene.getObjectByName('drowned-close'), null, { timeout: 240000, polling: 200 })
+  // The stations come late as well, and nothing says when the last one is in: so until nothing has come for two seconds.
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(async () => {
+    const have = () => { let n = 0; __shift.ctx.scene.traverse(() => n++); return n + ' ' + window.__card().pictures }
+    for (let was = '', same = 0; same < 4;) { await new Promise(r => setTimeout(r, 500)); const is = have(); same = is === was ? same + 1 : 0; was = is }
+  })
+  return page.evaluate(() => {
+    const s = __shift, c = s.ctx, r = c.renderer, w = c.world.windows, eye = c.player.position; s.hold(); s.start(5)
+    c.rules.step = () => {}; c.player.hurt = () => {}; for (const d of c.world.doors) c.world.setDoor(d.id, true)
+    s.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 }
+    for (let i = 0; i < 24; i++) c.zombies.spawn(w[i % w.length], { health: 1e6, gait: 'run', damage: 0 })
+    const draw = r.renderBufferDirect, places = [['the start', eye.x, eye.z], ...w.map(o => [o.id, o.inside.x, o.inside.z])]; let pieces = new Map()
+    const unseen = new Set(), drawn = window.__drawn
+    r.renderBufferDirect = (camera, scene, g, m, o, group) => {
+      const from = drawn.triangles, theirs = r.info.render.triangles, name = o.name || o.parent?.name || o.type; drawn.largest = 0; draw.call(r, camera, scene, g, m, o, group)
+      const n = drawn.triangles - from, p = pieces.get(name) ?? { name, all: 0, draws: 0, one: 0 }; p.all += n; p.draws++; p.one = Math.max(p.one, drawn.largest); pieces.set(name, p)
+      if (r.info.render.triangles - theirs > n + 1) unseen.add(name) // three.js has drawn more than was counted here, so there is a way to draw that count() does not know
+    }
+    /** The triangles of all that is drawn meanwhile, in every pass and by every part. */
+    const during = what => { pieces = new Map(); const from = drawn.triangles; what(); return drawn.triangles - from }
+    const most = () => [...pieces.values()].sort((a, b) => b.all - a.all).slice(0, 5).map(p => `${p.name} ${Math.round(p.all)} in ${p.draws}`)
+    // Here only the parts draw, like the lamps, which look anew at how far their light goes when a door has opened. That comes on top of any picture, so it has its own limit.
+    const aside = { triangles: 0, most: [] }; for (let i = 0; i < 240; i++) { const all = during(() => s.run(1 / 20)); if (all > aside.triangles) { aside.triangles = all; aside.most = most() } }
+    let shadows = 0; c.scene.traverse(o => { if (o.isLight && o.castShadow) shadows++ })
+    const out = { shadows, aside, frame: { triangles: 0 }, piece: { triangles: 0 }, views: 0 }
+    for (const [name, x, z] of places) for (let k = 0; k < 4; k++) {
+      eye.set(x, eye.y, z); c.player.yaw = k * Math.PI / 2; s.run(1 / 60)
+      s.draw(0); out.views++ // not this one: the first after a jump still has some of what was in sight before
+      // The lamps draw their shadows in turns, one with each frame, and whose turn it is depends on how long the menu was there. So all of them get theirs.
+      const view = `${name}, turned by ${k * 90}°`
+      for (let i = 0; i < shadows; i++) {
+        const all = during(() => s.draw(0))
+        if (all > out.frame.triangles) out.frame = { triangles: all, view, most: most() }
+        for (const p of pieces.values()) if (p.one > out.piece.triangles) out.piece = { triangles: Math.round(p.one), name: p.name, view }
+      }
+    }
+    r.renderBufferDirect = draw
+    return { ...out, ...window.__card(), unseen: [...unseen], drowned: c.zombies.alive }
+  })
+}
+
+const n = x => Math.round(x).toLocaleString('en')
+/** Says what the heaviest frame has, and fails when it is over a limit. */
+export async function limits(page, url) {
+  const r = await heaviest(page, url), over = []
+  assert.deepEqual(r.unknown, [], 'pictures of a kind whose size is not known here')
+  assert.deepEqual(r.unseen, [], 'drawn in a way that is not counted here')
+  if (r.frame.triangles > LIMITS.frame) over.push(`${n(r.frame.triangles)} triangles in one frame, and ${n(LIMITS.frame)} are allowed: at ${r.frame.view}. The most have ${r.frame.most.join(', ')}`)
+  if (r.aside.triangles > LIMITS.aside) over.push(`${n(r.aside.triangles)} triangles in one frame that a part draws for itself, and ${n(LIMITS.aside)} are allowed: after the doors have opened. The most have ${r.aside.most.join(', ')}`)
+  if (r.piece.triangles > LIMITS.piece) over.push(`${n(r.piece.triangles)} triangles in one piece, and ${n(LIMITS.piece)} are allowed: ${r.piece.name}, seen at ${r.piece.view}. Divide it, so that what is out of sight can be left out`)
+  if (r.pictures > LIMITS.pictures) over.push(`${n(r.pictures)} MB of pictures on the graphics card, and ${LIMITS.pictures} are allowed`)
+  assert.deepEqual(over, [], 'too heavy for a laptop with 8 GB (tools/limits.mjs)')
+  return `${n(r.frame.triangles)} triangles in one frame at most, ${n(r.aside.triangles)} more after a door has opened, ${n(r.piece.triangles)} in one piece, ${n(r.pictures)} MB of pictures, ${r.drowned} of the drowned up`
+}

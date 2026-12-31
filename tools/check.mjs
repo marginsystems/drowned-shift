@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync } from 'node:fs'
 import { preview } from 'vite'
 import { guard, launch, watch } from './browser.mjs'
+import { limits } from './limits.mjs'
 
 const server = await preview({ preview: { port: 5211 }, logLevel: 'warn' }), url = server.resolvedUrls.local[0]
 const browser = await launch(), shots = process.argv.includes('--shots')
@@ -352,10 +353,17 @@ async function refused() {
   await page.close()
 }
 
-// Two at a time, or they starve each other on a machine without a graphics card. All go on to their end, so that one failure
-// never hides the other.
+/** The heaviest frame and the pictures on the graphics card, against tools/limits.mjs. */
+async function light() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } }); watch(page, bad); await guard(page, bad)
+  const r = await limits(page, url); await ok(`is light enough: ${r}`); await page.close()
+}
+
+// Two lanes at a time: all WebGL checks stay sequential in the first lane so SwiftShader never runs two heavy scenes at once,
+// while the second lane runs the headless `?check=blind` / no-WebGL checks alongside them. All go on to their end, so one failure
+// never hides another.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens), turns(refused, late, first, wholeRun, sameRun, opening, hits, framed)])
+await Promise.all([turns(screens, late, first, light), turns(refused, wholeRun, sameRun, opening, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')
