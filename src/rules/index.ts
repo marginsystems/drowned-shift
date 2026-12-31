@@ -209,7 +209,7 @@ export function createRules(ctx: Ctx): Rules {
     over = true
     rules.prompt = null; rules.progress = 0; target = null; setBusy(false)
     const before = rules.best!, blow = tale.blow(), { streak } = tale, rising = rules.phase === 'rising'
-    if (rules.tide > 0) { rules.best = beat(before, rules.tide, earned, streak); report(earned) }
+    if (rules.tide > 0 && !ctx.practice) { rules.best = beat(before, rules.tide, earned, streak); report(earned) }
     ctx.bus.emit('run:over', {
       tide: rules.tide, kills: rules.kills, headshots: rules.headshots, scrip: earned, seconds: ctx.now - startedAt,
       streak, combo: combo.best, before, left: rising ? director.pending + director.alive.size : 0,

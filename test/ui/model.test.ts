@@ -374,9 +374,12 @@ describe('the end of a run', () => {
     // What this computer kept may be anything.
     expect(lastTime(30, '12' as unknown as number)).toBe(''); expect(lastTime(30, NaN)).toBe('')
   })
-  it('keeps every run that ended for the next one', () => {
+  it('keeps the last scored shift across weapon practice', () => {
     const g = fake(), kept: Past[] = [], first: Past = { tide: 2, seconds: 61, scrip: 700, kills: 12, headshots: 3, combo: 0, streak: 12 }, model = createModel(g.ctx, first, p => kept.push(p))
     const end = (tide: number) => g.bus.emit('run:over', { tide, kills: tide * 10, headshots: 4, scrip: 900, seconds: 100, streak: 7 })
+    g.ctx.practice = true
+    end(8); expect(model.result().past).toBeNull(); expect(kept).toEqual([]); model.clear()
+    g.ctx.practice = false
     end(3); expect(model.result().past).toEqual(first); model.clear()
     end(5); expect(model.result().past).toEqual({ tide: 3, seconds: 100, scrip: 900, kills: 30, headshots: 4, combo: 0, streak: 7 }); expect(kept.map(p => p.tide)).toEqual([3, 5])
   })

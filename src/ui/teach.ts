@@ -74,7 +74,13 @@ export function createTeacher(ctx: Ctx, learned: Set<LessonId>, keep: () => void
     update(dt: number) {
       const p = ctx.player
       // What it is all about, once, in the first quiet second of the first shift.
-      if ((begun += dt) > 0.5 && !learned.has('goal')) { learn('goal'); headline('The night shift', 'Hold the cannery. Every tide brings more of them', 5) }
+      const first = begun <= 0.5
+      begun += dt
+      if (ctx.practice && first && begun > 0.5) {
+        const swap = { mouse: 'Q', pad: 'Y', touch: 'Tap the arrows' }[ctx.input.device]
+        headline('Weapon practice', swap + ' to switch between the cleaver and double barrel', 5)
+      }
+      if (!ctx.practice && begun > 0.5 && !learned.has('goal')) { learn('goal'); headline('The night shift', 'Hold the cannery. Every tide brings more of them', 5) }
       if (!fresh) {
         const step = Math.hypot(p.position.x - last.x, p.position.z - last.z)
         if (step < 1) walked += step

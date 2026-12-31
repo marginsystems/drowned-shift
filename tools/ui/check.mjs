@@ -133,6 +133,7 @@ const steps = [
     const page = await open('menu'), at = () => page.evaluate(() => { const a = document.activeElement; return a.closest('.line')?.querySelector('.name').textContent ?? a.textContent })
     const press = async (...all) => { for (const k of all) await page.keyboard.press(k) }
     same('focus in the menu', await at(), 'Start the shift')
+    await press('ArrowDown'); same('practice next to start', await page.evaluate(() => document.activeElement.querySelector('span').textContent), 'Try cleaver + double barrel')
     await press('ArrowDown', 'Enter'); same('settings by keys', await at(), 'Volume')
     await press('ArrowRight'); same('volume up at once', await page.evaluate(() => window.fake.ctx.settings.volume), 0.85)
     await press('ArrowDown', 'ArrowDown', 'Enter'); same('mute at once', await page.evaluate(() => window.fake.ctx.settings.muted), true)
@@ -149,7 +150,7 @@ const steps = [
       same(`the page ${name}`, await page.evaluate(has => { const p = document.querySelector('.page.on'), w = document.querySelector('.water').getBoundingClientRect().top; return [p.querySelector('h2').textContent, p.innerText.includes(has), [...document.querySelectorAll('.title')].map(t => getComputedStyle(t).opacity).join(), w < innerHeight * 0.1] }, has), [name, true, '0,0', true])
       await press('Escape'); same(`back from ${name}`, await at(), name)
     }
-    await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'); same('started', await page.evaluate(() => [document.body.dataset.screen, document.querySelector('.menus').dataset.page]), ['play', 'none'])
+    await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'); same('started', await page.evaluate(() => [document.body.dataset.screen, document.querySelector('.menus').dataset.page]), ['play', 'none'])
     await page.close()
   },
   async function maker() {
@@ -179,7 +180,7 @@ const steps = [
     same('back from the maker', await at(), 'Start the shift'); await page.keyboard.press('ArrowUp'); same('the last stop of the keys', await at(), 'Fewer flashes: off')
     await page.keyboard.press('Enter'); same('the switch under the warning', [await at(), await page.evaluate(() => window.fake.ctx.settings.fewerFlashes)], ['Fewer flashes: on', true]); await page.click('text=Settings'); await page.focus('label:has-text("Fewer flashes") input'); same('the same switch in the settings', await page.evaluate(() => document.activeElement.checked), true); await page.keyboard.press('Escape'); await page.click('.flashes button', { timeout: 5000 }); same('and back with the mouse', await page.evaluate(() => [document.querySelector('.flashes button').textContent, window.fake.ctx.settings.fewerFlashes]), ['Fewer flashes: off', false])
     const next = async () => { await page.keyboard.press('Tab'); return page.evaluate(() => document.activeElement.textContent || document.activeElement.className) }
-    await page.focus('.page.menu .main'); same('Tab through the menu', [await next(), await next(), await next(), await next(), await next()], ['Settings', 'Controls', 'Credits', 'Built by Mergestorm', 'Fewer flashes: off'])
+    await page.focus('.page.menu .main'); same('Tab through the menu', [await next(), await next(), await next(), await next(), await next(), await next()], ['Try cleaver + double barrelPractice · No score', 'Settings', 'Controls', 'Credits', 'Built by Mergestorm', 'Fewer flashes: off'])
     for (const screen of ['loading', 'play', 'pause', 'over', 'settings']) same('the maker in ' + screen, await page.evaluate(screen => {
       const { fake } = window, line = document.querySelector('.maker'); if (screen === 'settings') { fake.show('menu'); [...document.querySelectorAll('.page.menu button')].find(b => b.textContent === 'Settings').click() } else fake.show(screen)
       // It fades with its page: a busy machine draws the frames of that late.
@@ -204,11 +205,11 @@ const steps = [
     const hold = (i, down) => page.evaluate(([i, down]) => { Object.assign(window.pad.buttons[i], { pressed: down, value: Number(down) }); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }, [i, down]), tap = async (...all) => { for (const i of all) { await hold(i, true); await hold(i, false) } }
     const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, RIGHT = 15
     // What is held when the menu first looks at the gamepad is no press, so the first press waits for that look.
-    await page.goto(server.resolvedUrls.local[0]); await on('menu'); await page.waitForFunction(() => window.reads > 2, null, { timeout: 45000, polling: 30 }); await tap(DOWN, A); await until('the settings open', () => document.querySelector('.menus').dataset.page === 'settings')
+    await page.goto(server.resolvedUrls.local[0]); await on('menu'); await page.waitForFunction(() => window.reads > 2, null, { timeout: 45000, polling: 30 }); await tap(DOWN, DOWN, A); await until('the settings open', () => document.querySelector('.menus').dataset.page === 'settings')
     const range = () => page.evaluate(() => { const at = document.activeElement; return at.type === 'range' ? Number(at.value) : null }); for (let i = 0; i < 12 && await range() === null; i++) await tap(DOWN)
     const was = await range(); await page.evaluate(() => { const at = document.activeElement; if (Number(at.value) >= Number(at.max)) { at.value = at.min; at.dispatchEvent(new Event('input', { bubbles: true })) } }); const low = await range(), kept = await page.evaluate(() => JSON.stringify(__shift.ctx.settings)); await tap(RIGHT)
     if (was === null || !(await range() > low)) bad.push('gamepad: a slider does not move'); if (kept === await page.evaluate(() => JSON.stringify(__shift.ctx.settings))) bad.push('gamepad: the slider changes no setting')
-    await tap(B); await until('back to the menu', () => document.querySelector('.menus').dataset.page === 'menu'); await tap(UP, A); await on('play')
+    await tap(B); await until('back to the menu', () => document.querySelector('.menus').dataset.page === 'menu'); await tap(UP, UP, A); await on('play')
     await page.evaluate(() => { window.pad.axes[1] = -1 }); await until('the stick walks', () => __shift.ctx.input.move.y > 0.9 && __shift.ctx.input.device === 'pad'); await page.evaluate(() => { window.pad.axes[1] = 0 })
     await tap(START); await on('pause'); await tap(B); await on('play'); await tap(START); await on('pause')
     // Nothing has the focus, as in a frame that nobody has clicked into: A still goes on.
