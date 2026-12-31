@@ -9,7 +9,7 @@ const pulse = (heavy: number, light: number, ms: number): Pulse => ({ heavy, lig
 
 /** Each gun by its own. Those of the fast ones end before the next shot, so that a burst is felt as shots and not as a hum. */
 export const SHOTS: Record<string, Pulse> = {
-  sidearm: pulse(0.35, 0.75, 55), pump: pulse(1, 0.6, 170), carbine: pulse(0.52, 0.8, 60), smg: pulse(0.14, 0.6, 36),
+  sidearm: pulse(0.58, 0.8, 75), pump: pulse(1, 0.6, 170), carbine: pulse(0.6, 0.8, 60), smg: pulse(0.14, 0.6, 36),
   lever: pulse(0.82, 0.7, 120), lmg: pulse(0.74, 0.45, 72), harpoon: pulse(0.92, 0.1, 230), flare: pulse(0.45, 0.25, 160),
 }
 export const HANDS = { out: pulse(0, 0.3, 24), in: pulse(0.2, 0.32, 30), ready: pulse(0.36, 0.7, 48), cycle: pulse(0.18, 0.42, 34), dry: pulse(0, 0.22, 16) }

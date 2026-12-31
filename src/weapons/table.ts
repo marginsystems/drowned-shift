@@ -57,12 +57,13 @@ export const GUNS: Record<string, Gun> = {
     stats: {
       id: 'sidearm', name: 'Tallyman', kind: 'pistol', damage: 34, head: 2.8, pellets: 1, rpm: 400, auto: false,
       mag: 9, reserve: 72, reload: 1.65, range: 22, pierce: 1, spread: 0.014, aimSpread: 0.0012,
-      recoil: { pitch: 0.021, yaw: 0.006 }, cost: 500, ammoCost: 250, crateOdds: 0,
+      recoil: { pitch: 0.042, yaw: 0.007 }, cost: 500, ammoCost: 250, crateOdds: 0,
     },
     feel: {
       reload: { kind: 'mag', out: 0.3, in: 0.82, end: 1.22, rack: 0.43, alwaysRack: true }, aim: 0.13, wake: 0.03, raise: 0.24, lower: 0.13, zoom: 1.18, weight: 1,
-      pattern: [[1, 0.2], [0.95, -0.5], [1.05, 0.6], [1, -0.2], [1, 0.5], [0.95, -0.4]], loop: 2, settle: { hold: 0.05, rate: 24 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
-      push: 2.2, far: 0.55, through: 0.6, shake: 0.005, punch: 0.012, tilt: 0.005, bite: { punch: 0.005, hold: 0, kill: 0.045 }, heat: 0.16, jam: { odds: 200, clear: 0.36, back: 0.18 },
+      // Twice the rise, then recover quickly enough to reacquire the head at 400 rpm.
+      pattern: [[1, 0.2], [0.95, -0.5], [1.05, 0.6], [1, -0.2], [1, 0.5], [0.95, -0.4]], loop: 2, settle: { hold: 0.046, rate: 32 }, calm: 0.35, bloom: 0.011, bloomMax: 0.032, bloomBack: 0.12,
+      push: 3.45, far: 0.55, through: 0.6, shake: 0.006, punch: 0.027, tilt: 0.011, bite: { punch: 0.009, hold: 0.014, kill: 0.056 }, heat: 0.21, jam: { odds: 200, clear: 0.36, back: 0.18 },
     },
   },
   // Meant for the gulls on the drying racks. The old rack key stays the same. Left barrel, then right.
@@ -83,12 +84,12 @@ export const GUNS: Record<string, Gun> = {
     stats: {
       id: 'carbine', name: 'Breakwater', kind: 'rifle', damage: 68, head: 2.4, pellets: 1, rpm: 390, auto: false,
       mag: 15, reserve: 120, reload: 1.9, range: 42, pierce: 2, spread: 0.022, aimSpread: 0.0005,
-      recoil: { pitch: 0.017, yaw: 0.005 }, cost: 1200, ammoCost: 600, crateOdds: 2,
+      recoil: { pitch: 0.022, yaw: 0.005 }, cost: 1200, ammoCost: 600, crateOdds: 2,
     },
     feel: {
       reload: { kind: 'mag', out: 0.48, in: 1.42, end: 1.9, rack: 0.42 }, aim: 0.19, wake: 0.07, raise: 0.34, lower: 0.17, zoom: 1.4, weight: 0.97,
-      pattern: [[1, 0.3], [0.9, 0.4], [1, -0.6], [0.9, -0.5], [1.05, 0.4], [0.9, 0.2]], loop: 2, settle: { hold: 0.02, rate: 18.5 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
-      push: 3, far: 0.7, through: 0.65, shake: 0.006, punch: 0.015, tilt: 0.005, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2, jam: { odds: 200, clear: 0.42, back: 0.2 },
+      pattern: [[1, 0.3], [0.9, 0.4], [1, -0.6], [0.9, -0.5], [1.05, 0.4], [0.9, 0.2]], loop: 2, settle: { hold: 0.02, rate: 21 }, calm: 0.4, bloom: 0.007, bloomMax: 0.024, bloomBack: 0.09,
+      push: 3.6, far: 0.7, through: 0.65, shake: 0.006, punch: 0.019, tilt: 0.006, bite: { punch: 0.006, hold: 0, kill: 0.05 }, heat: 0.2, jam: { odds: 200, clear: 0.42, back: 0.2 },
     },
   },
   // Small rounds, very many. Climbs for six shots, then walks to the right and back.

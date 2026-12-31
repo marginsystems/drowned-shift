@@ -12,6 +12,39 @@ const play = (name: string, o: { seconds?: number; muted?: boolean; rate?: numbe
 it('24 of the drowned and full automatic fire stay under -1 dBTP', async () => { const m = await play('worst', { seconds: 12 }); expect(m.bad).toBe(0); expect(m.peak).toBeLessThan(-1); expect(m.loudest).toBeLessThan(-8); expect(m.played).toBeGreaterThan(1000); expect(m.voices).toBeLessThanOrEqual(44); expect(m.perFrame).toBeLessThan(1.5) }, 90000)
 it('a card at 44100 sounds the same, rooms too', async () => { const [a, b] = [await play('gun.pump', { seconds: 3 }), await play('gun.pump', { seconds: 3, rate: 44100 })]; expect(b.bad).toBe(0); expect(b.peak).toBeLessThan(-1); expect(Math.abs(a.average - b.average)).toBeLessThan(1) }, 60000)
 it('muted is silence', async () => { const m = await play('gun.lmg', { seconds: 1.5, muted: true }); expect(m.loudest).toBeLessThan(-100) }, 60000)
+it('a full Tallyman magazine over the Foreman bell, warning and kill leaves headroom', async () => {
+  const m = await desk.page.evaluate(async () => {
+    let step!: (tick: number) => void
+    const { bad, peak, voices, played, loudest } = await lab.render('quiet', {
+      seconds: 3,
+      only(s, emit) {
+        const id = 5, at = s.ctx.player.position.clone().set(-1, 0, -2)
+        const point = at.clone().setY(1.5), dir = point.clone().setY(0).normalize(), muzzle = at.clone().set(.1, 1.5, -.6)
+        s.ctx.rules = { ...s.ctx.rules, foreman: { id, maxHealth: 306 } }
+        step = tick => {
+          if (tick === 12) emit('foreman:rise', { id, at })
+          if (tick === 27) emit('zombie:growl', { id, at, mood: 'scream' })
+          // One shot every nine frames at 60 Hz is the pistol's 400 rpm limit.
+          if (tick < 18 || tick > 90 || tick % 9) return
+          emit('weapon:fire', { weapon: 'sidearm', origin: muzzle, dir, muzzle })
+          emit('zombie:hit', { id, part: 'torso', damage: 34, point, dir, weapon: 'sidearm', lethal: tick === 90 })
+          if (tick === 90) {
+            emit('zombie:die', { id, part: 'torso', point, dir, weapon: 'sidearm', by: 'gun', gibbed: false })
+            emit('foreman:down', { id, at })
+          }
+        }
+      },
+      look: (_, t) => step(Math.round(t * 60)),
+    })
+    return { bad, peak, voices, played, loudest }
+  })
+  console.info('Tallyman and Foreman mix', m)
+  expect(m.bad).toBe(0)
+  expect(m.played).toBeGreaterThan(45)
+  expect(m.voices).toBeLessThanOrEqual(44)
+  expect(m.loudest).toBeGreaterThan(-26)
+  expect(m.peak).toBeLessThan(-1)
+}, 60000)
 it('no two shots of a held trigger are the same', async () => {
   const most = await desk.page.evaluate(async () => {
     // From the moment of one shot to the moment of the next, lined up as well as they can be within 2 ms.

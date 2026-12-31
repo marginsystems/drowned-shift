@@ -20,6 +20,24 @@ describe('a row of kills', () => {
   it('leaves nothing behind for the next run', () => { feats.row(6, false); feats.tide(); feats.reset(); frame(); expect(heard).toEqual([]) })
 })
 const run = (sec: number) => { for (let i = 0; i < sec * 60; i++) frame() }
+describe('the Foreman', () => {
+  it('takes the place of a combo knock after a freeze, never the sound of the last kill', () => {
+    feats.foremanDown(); feats.row(5, false); feats.worth(false); frame(true)
+    expect(names()).toEqual(['foreman.down'])
+    expect(heard[0].after).toBeGreaterThan(TIMES.hole + .1)
+    run(1); feats.foremanDown(); feats.row(6, false); feats.tide(); feats.worth(true); frame(true)
+    expect(names()).toEqual(['foreman.down', 'tide.held'])
+  })
+  it('clears an unplayed award at the next run', () => {
+    feats.foremanDown(); feats.reset(); frame(); expect(heard).toEqual([])
+  })
+  it('finishes the warning within the wind-up and leaves the threat bus free afterwards', () => {
+    const warning = bake('foreman.rush', 0)
+    expect(warning.channels[0].length / warning.rate).toBeLessThan(.86)
+    expect(CUES[warning.name].bus).toBe('dead')
+    expect(CUES['foreman.down'].bus).toBe('self')
+  })
+})
 describe('a tide that is held', () => {
   it('rings once, louder when the last kill was a moment, and softer after Dead Calm', () => { feats.tide(); run(1); feats.worth(true); feats.tide(); run(1); feats.calmed(); feats.tide(); run(1); expect(heard.map(h => [h.name, h.more])).toEqual([['tide.held', 0], ['tide.held', 2], ['tide.held', -6]]) })
   it('rings after the hole, and not in it', () => { feats.worth(true); feats.tide(); frame(true); expect(heard[0].after).toBeGreaterThan(TIMES.hole + .1) })

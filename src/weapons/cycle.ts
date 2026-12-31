@@ -15,7 +15,7 @@ const hand = (seconds: number, back: Blow, forward: Blow): Cycle => ({
 })
 const CYCLE: Record<string, Cycle> = {
   lever: hand(0.4, [0.28, 0.58, 0.62], [-0.4, -0.88, -0.7]),
-  sidearm: { bolt: 0.034, rear: 0.025, home: 0.075, staysOpen: true, back: [0.2, 0.84, -0.22], forward: [-0.23, -1.06, 0.3] },
+  sidearm: { bolt: 0.034, rear: 0.025, home: 0.075, staysOpen: true, back: [0.27, 1.1, -0.3], forward: [-0.32, -1.38, 0.4] },
   carbine: { bolt: 0.062, rear: 0.029, home: 0.1, staysOpen: true, back: [0.23, 0.46, -0.3], forward: [-0.29, -0.59, 0.28] },
   smg: { bolt: 0.06, rear: 0.022, home: 0.068, back: [0.16, 0.38, -0.46], forward: [-0.19, -0.45, 0.42] },
   lmg: { bolt: 0.075, rear: 0.033, home: 0.1, back: [0.34, 0.61, 0.55], forward: [-0.32, -0.54, -0.45] },

@@ -11,7 +11,7 @@ describe('the table', () => {
     expect([1, 2, 9].map(TIDE.health)).toEqual([90, 145, 530])
     expect(TIDE.health(10)).toBe(578)
   })
-  it('lets all of them walk on tides 1 and 2, some run from 3 and some sprint from 9', () => {
+  it('keeps ordinary drowned walking on tides 1 and 2, with the Foreman chosen separately', () => {
     const at = (n: number) => new Set(Array.from({ length: 100 }, (_, i) => pickGait(n, i / 100)))
     expect([...at(1), ...at(2)]).toEqual(['walk', 'walk'])
     for (let n = 1; n < 80; n++) expect(GAIT(n).run + GAIT(n).sprint).toBeLessThanOrEqual(0.951)

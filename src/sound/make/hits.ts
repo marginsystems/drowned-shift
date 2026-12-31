@@ -49,6 +49,10 @@ export function head(d: Dsp): Wave {
 export function kill(d: Dsp, i: number): Wave {
   const x = d.buf(.7), k = 1 + deal(i, 4) * .12, drop = d.env(d.sine(.55, glide(d.about(104, .03) * k, 40 * k, d.rand(.12, .19))), .003, .42); d.drive(drop, 1.9)
   d.add(x, drop, 1); d.add(x, d.env(d.low(d.white(.2), glide(1300, 240, .12)), .001, .14), .55); d.add(x, d.gain(d.bubbles(.45, t => 90 * Math.exp(-t * 5) + 6, 240, 900, .3), t => Math.exp(-t * 5)), .4, .05)
+  // A short, pitched-down reply to the initial hit. The falling bass alone disappears on a phone.
+  const knock = d.env(d.sine(.15, glide(425 * k, 161 * k, .042)), .001, .125)
+  d.add(x, d.drive(knock, 1.8, .15), .63, .012)
+  d.add(x, d.peak(d.env(d.band(d.pink(.1), glide(1350, 330, .038), 1.3), .001, .09)), .75, .022)
   return d.seal(x, .0006, .06)
 }
 /** The mark on top for the head: a cracked bell under the bone, falling a little. */
