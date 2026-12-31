@@ -128,6 +128,8 @@ export const DIE = { to: 0.3, falls: 0.6, back: 1.4 }
 export const CLEAR = 0.26
 /** Where it gets on the eye, from the middle to the side, for a die from -1 to 1. It runs straight down, so it never gets to the middle later either. */
 export const wetAt = (die: number, aspect: number) => { const free = Math.min(CLEAR, aspect / 4); return (die < 0 ? -1 : 1) * (free + (Math.min(0.8, aspect / 2) - free) * Math.abs(die)) }
+/** How much of the dust of the last shot goes while the camera is with the one who falls. */
+export const VEIL = 0.92
 const small = (g: Readonly<Grain>): Grain => ({ ...g, size: g.size * SHOT.small, grow: g.grow * SHOT.small })
 const SMALL = { flash: small(G.flash), flashB: small(G.flashB), glow: small(G.glow) }
 /** With the setting fewerFlashes a shot and an explosion do not light the room. What is left is a spark at the muzzle, so that one sees
@@ -373,7 +375,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     soil: soil.dress,
     takeStop() { const s = stop; stop = 0; return s },
     film(dt, pressed) {
-      if (playing && film.frame(dt, pressed)) moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold)
+      if (playing && film.frame(dt, pressed)) { moments.stretch(FILM_TIME.hold, FILM.wait + film.shot!.seconds - FILM_TIME.early - FILM_TIME.hold); particles.veil.value.set(0, ctx.now) }
       if (fx.shot && !film.shot) moments.stop()
       opening.frame(dt, pressed); if (opening.cut()) frame.blink()
       fx.shot = opening.shot ?? film.shot
@@ -428,6 +430,8 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       // In slow motion there are few steps, so there it also gets the time that has gone by since the last one.
       const shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : t
       particles.time.value = marks.time.value = shown
+      // The dust of the last shot gives way as the picture turns to the one who falls. What is gone stays gone when the shot is over.
+      if (film.focus > 0) particles.veil.value.x = VEIL * film.focus / FILM.focus
       debris.frame(alpha)
       for (let i = 0; i < lamps.length; i++) { const s = shine[i]!, age = (playing ? shown : ctx.now) - s.from; lamps[i]!.intensity = age < 0 ? 0 : i ? s.peak * Math.max(0, 1 - age / s.fade) ** 2 : muzzleAt(age) }
       // In a shot nobody fires, and the lamp of the muzzle lights the one who falls.

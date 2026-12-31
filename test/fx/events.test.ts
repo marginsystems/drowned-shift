@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Ctx, type Hit, type Surface, type WeaponId, type World } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import { BIG, CLEAR, CLOSE, createFx, SHOT, wetAt } from '../../src/fx/index.ts'
+import { BIG, CLEAR, CLOSE, createFx, SHOT, VEIL, wetAt } from '../../src/fx/index.ts'
 import { FILM } from '../../src/fx/film.ts'
 import { MOMENTS } from '../../src/fx/moments.ts'
 
@@ -228,6 +228,16 @@ describe('what answers an event', () => {
     begin(); frame(true); expect(r.fx.shot).toBeNull(); expect(r.fx.timeScale).toBe(1)
     begin(); r.bus.emit('player:hurt', { amount: 20, from: at(0, 0, 3), health: 60 } as never); expect(r.fx.shot).toBeNull()
     begin(); r.bus.emit('screen', { screen: 'pause', from: 'play' }); expect(r.fx.shot).toBeNull(); begin(); r.fx.reset(); expect(r.fx.shot).toBeNull(); expect(r.fx.timeScale).toBe(1)
+  })
+  it('clears the dust of the last shot away while the picture is with the one who falls, and only that', async () => {
+    const r = await room(), veil = () => r.dust().uniforms.veil!.value as THREE.Vector2, frame = () => { r.fx.film(STEP, false); r.fx.frame(STEP, 1) }
+    r.settings.cinematic = true; r.fx.reset(); r.run(1); expect(veil().x).toBe(0); r.bus.emit('screen', { screen: 'play', from: 'menu' })
+    r.bus.emit('moment', { kind: 'last', at: at(0, 1.5, -7), id: 4, safe: true }); const killed = r.time()
+    let was = 0, most = 0; for (let i = 0; i < 300 && (i < 20 || r.fx.shot); i++) { frame(); most = Math.max(most, veil().x - was); was = veil().x }
+    expect(r.fx.shot).toBeNull(); expect(was).toBeCloseTo(VEIL); expect(most, 'no jump').toBeLessThan(0.1)
+    // It does not come back with the eyes, and what is born after the cut is as thick as ever.
+    r.run(0.5); expect(veil().x).toBeCloseTo(VEIL); expect(veil().y).toBeGreaterThanOrEqual(killed); expect(veil().y).toBeLessThan(r.time() - 0.4)
+    r.fx.reset(); expect(veil().x).toBe(0)
   })
   it('moves what flies between two steps in slow motion', async () => {
     const r = await room(); r.settings.cinematic = true; r.bus.emit('screen', { screen: 'play', from: 'menu' }); r.fx.reset(); r.run(1)

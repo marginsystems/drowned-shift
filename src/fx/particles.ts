@@ -2,7 +2,7 @@
 // is born. After that the graphics card works out where it is from the time, so a thousand of them cost nothing here.
 import * as THREE from 'three'
 import type { Glows } from '../contract.ts'
-import { TILES } from './atlas.ts'
+import { TILE, TILES } from './atlas.ts'
 
 const FLOATS = 24
 export interface Grain {
@@ -30,6 +30,8 @@ export interface Grain {
 const LAMP = 0.1
 /** The `size` a streak of light has at most, as a part of its distance. `size` is half of what is drawn, so a spark of 0.006 is 12 mm wide, from 1.5 m on. */
 const LINE = '.004'
+/** Clouds that live shorter than this make way for a shot. The smoke of a fire and the fog of the place stay. */
+const BRIEF = '2.'
 export const GRAIN: Readonly<Grain> = { life: 1, size: 0.1, grow: 0.1, r: 1, g: 1, b: 1, a: 1, glow: 0, fall: 9.8, drag: 0.2, tile: 0, spin: 0, stretch: 0, flat: 0, soft: 0.02 }
 
 export interface Particles {
@@ -42,6 +44,8 @@ export interface Particles {
   flares: { value: THREE.Vector4[] }; flareColors: { value: THREE.Color[] }
   /** From here on the coloured lamps of the world light everything that does not glow itself, and what stands between counts. Once, before the first picture. */
   lamps(glows: Glows): void
+  /** Dust and gun smoke that are in the way of a shot. x: how much of them is gone, y: only of those born up to this time, so what the body stirs up when it lands stays. */
+  veil: { value: THREE.Vector2 }
   readonly next: number; readonly room: number
   clear(): void
 }
@@ -55,8 +59,9 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
   for (let i = 0; i < FLOATS / 4; i++) geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
   geometry.instanceCount = room
   const time = { value: 0 }, light = { value: new THREE.Color(0.2, 0.24, 0.28) }
+  const veil = { value: new THREE.Vector2(0, -1e3) }
   const flares = { value: [new THREE.Vector4(), new THREE.Vector4()] }, flareColors = { value: [new THREE.Color(), new THREE.Color()] }
-  const uniforms: Record<string, THREE.IUniform> = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light, flares, flareColors }
+  const uniforms: Record<string, THREE.IUniform> = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light, veil, flares, flareColors }
   const material = new THREE.ShaderMaterial({
     uniforms,
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
@@ -64,7 +69,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: `
     attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
-    uniform float time;uniform vec4 flares[2];uniform vec3 flareColors[2];varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec3 vLamp;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
+    uniform float time;uniform vec2 veil;uniform vec4 flares[2];uniform vec3 flareColors[2];varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec3 vLamp;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
     void main(){
       float age=time-i0.w,life=i1.w;
       if(life<=0.||age<0.||age>life){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -105,6 +110,8 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       vOld=smoothstep(.2,1.,t)*.7;
       // In fast, or at once: a flash belongs to the frame of the click, when its age is 0. Out slowly. Close to the eye big ones would fill the picture, so they go.
       vColor.a*=(i5.z>0.?smoothstep(0.,i5.z,t):1.)*(1.-smoothstep(.45,1.,t))*smoothstep(size*.35+.02,size*1.6+.09,-at.z);
+      // What a wall gives back is as bright as it is because it is gone in a moment. In slow motion it would hang there white, in front of the one who falls.
+      if(i5.x==0.&&life<${BRIEF}&&i0.w<=veil.y&&(i4.x==${TILE.puff}.||i4.x==${TILE.puffB}.))vColor.a*=1.-veil.x;
     }`,
     fragmentShader: `
     uniform sampler2D map;uniform vec3 light;varying vec3 vLamp;varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vOld;varying vec2 vUp;
@@ -135,7 +142,7 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
   mesh.matrixAutoUpdate = false
   let next = 0
   return {
-    mesh, time, light, flares, flareColors, room,
+    mesh, time, light, veil, flares, flareColors, room,
     lamps(glows) { Object.assign(uniforms, glows.uniforms); material.defines = { LAMPS: glows.count }; material.vertexShader = glows.glsl + material.vertexShader; material.needsUpdate = true },
     get next() { return next },
     add(x, y, z, vx, vy, vz, g, angle, floor = -1e3) {
@@ -149,6 +156,6 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       next = (next + 1) % room // the oldest makes room
       buffer.needsUpdate = true
     },
-    clear() { data.fill(0); next = 0; buffer.needsUpdate = true },
+    clear() { data.fill(0); next = 0; veil.value.set(0, -1e3); buffer.needsUpdate = true },
   }
 }
