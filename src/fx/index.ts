@@ -34,6 +34,10 @@ export interface CoreFx extends Fx {
   film(dt: number, pressed: boolean): void
   /** The camera is taken to its place in the shot, for those who draw what it sees, or back into the eyes. */
   away(on: boolean): void
+  /** Draws what is not in the scene and does not show yet, so that nothing of it is built in the middle of play. */
+  prepare(): void
+  /** The eye is used to the next picture at once. */
+  blink(): void
   /** One point: how bright the eye takes the picture to be, in stops. For checks. */
   seen(): THREE.WebGLRenderTarget
 }
@@ -337,7 +341,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     on('screen', e => { cut(); playing = e.screen === 'play'; menu = e.screen === 'menu'; paused = e.screen === 'pause'; if (e.screen === 'menu') over = false })
     // Every target of the frame is drawn anew for each picture, but for one: what the eye is used to is carried over from picture
     // to picture. It is gone with the card's memory, and it is ours to make again.
-    on('graphics:restored', () => frame.blink())
+    on('graphics:restored', () => { frame.blink(); frame.spatter.lost() })
   }
 
   /** Follows the light of the place: at once for what is close by, and slowly for the air of a whole room. */
@@ -356,7 +360,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
   }
 
   const fx: CoreFx = {
-    target: frame.target, seen: frame.seen, timeScale: 1, shot: null,
+    target: frame.target, seen: frame.seen, prepare: frame.spatter.prepare, blink: frame.blink, timeScale: 1, shot: null,
     hitStop(s) { stop = Math.max(stop, s) },
     soil: soil.dress,
     takeStop() { const s = stop; stop = 0; return s },

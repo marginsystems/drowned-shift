@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { everything } from '../../src/core/everything.ts'
 
 describe('everything in one picture', () => {
@@ -14,6 +14,14 @@ describe('everything in one picture', () => {
     expect([on, off, inside].map(o => seen.has(o))).toEqual([true, false, false])
     expect([on, off, inside].map(o => o.shadow.needsUpdate)).toEqual([true, false, false])
     back(); expect(state()).toEqual(before)
+  })
+  it('asks for a shader for the shadow of every thing, and leaves what a thing does for its shadow by itself', () => {
+    const scene = new THREE.Scene(), shutter = new THREE.Mesh(), batch = new THREE.BatchedMesh(1, 3), body = new THREE.Mesh(), glass = new THREE.Mesh(), lamp = new THREE.SpotLight(), all = [shutter, batch, body, glass]
+    let done = 0; const its = () => { done++ }; body.onBeforeShadow = its; shutter.castShadow = batch.castShadow = body.castShadow = lamp.castShadow = true; scene.add(...all, lamp)
+    const dark = new THREE.MeshDepthMaterial(), shadow = (o: THREE.Object3D) => { const was = dark.version; o.onBeforeShadow(null as never, scene, null as never, new THREE.PerspectiveCamera(), new THREE.BufferGeometry(), dark, null as never); return dark.version - was }
+    const batched = vi.spyOn(THREE.BatchedMesh.prototype, 'onBeforeRender').mockImplementation(() => {}), back = everything(scene)
+    expect(all.map(shadow)).toEqual([1, 1, 1, 0]); expect(done).toBe(1); expect(batched).toHaveBeenCalledTimes(1) // it finds out what of it is in sight
+    back(); expect(all.map(shadow)).toEqual([0, 0, 0, 0]); expect(body.onBeforeShadow).toBe(its); expect(all.map(o => Object.hasOwn(o, 'onBeforeShadow'))).toEqual([false, false, true, false]); batched.mockRestore()
   })
   it('shows one of what there is none of yet, or its first would be drawn in the middle of play', () => {
     const scene = new THREE.Scene(), bits = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), 40), drops = new THREE.Mesh(new THREE.InstancedBufferGeometry()), line = new THREE.Mesh(new THREE.BufferGeometry()), some = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), 7)

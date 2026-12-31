@@ -120,7 +120,7 @@ function take() {
   if (want === ctx.quality) return
   ctx.quality = want; bus.emit('quality', { quality: want })
 }
-bus.on('quality', () => { stale = unsent = true })
+bus.on('quality', () => { stale = unsent = unprepared = true; warmAt = warmBackoff = 0 })
 async function change() {
   changing = true; curtain.hidden = false
   try {
@@ -132,7 +132,7 @@ async function change() {
 }
 
 // ---------------------------------------------------------------- the picture's size
-let stale = true, unsent = false
+let stale = true, unsent = false, unprepared = false, warmAt = 0, warmBackoff = 0
 const sharpness = () => (ctx.fx as CoreFx).ratio(Math.max(innerWidth, 2), Math.max(innerHeight, 2), devicePixelRatio || 1)
 function resize() {
   stale = false
@@ -152,7 +152,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   const now = losses, jobs: Promise<unknown>[] = [assets.again()]
   bus.emit('graphics:restored', { wait: p => { jobs.push(p) } })
   // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
-  void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = true } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
+  void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = unsent = unprepared = true; warmAt = warmBackoff = 0 } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
 })
 
 /** Nothing goes on from here, and the loading screen says why. */
@@ -174,13 +174,21 @@ async function warm() {
     renderer.setRenderTarget(null)
     await built
   } finally { back() }
+  unsent = unprepared = true; warmAt = warmBackoff = 0
   sendAll()
 }
 /** One picture with all there is, so that nothing has to go to the graphics card when it first comes into view. */
 function sendAll() {
-  unsent = false
-  const back = everything(ctx.scene)
-  try { ctx.fx.render(0) } catch (e) { trouble('fx.render', e) } finally { back() }
+  const wantRender = unsent, wantPrepare = unprepared
+  if (wantRender) {
+    const back = everything(ctx.scene)
+    try { ctx.fx.render(0); unsent = false } catch (e) { trouble('fx.render', e) } finally { back() }
+  }
+  if (wantPrepare) {
+    try { (ctx.fx as CoreFx).prepare(); unprepared = false } catch (e) { trouble('fx.prepare', e) }
+  }
+  if (!unsent && !unprepared) warmAt = warmBackoff = 0
+  else { warmBackoff = Math.min(warmBackoff ? warmBackoff * 2 : 1000, 10_000); warmAt = performance.now() + warmBackoff }
 }
 
 // ---------------------------------------------------------------- the loop
@@ -231,7 +239,7 @@ function frame(dt: number, draw = true, real = dt) {
   if (screen === 'menu') drift(dt)
   if (!draw || blind || lostContext) return
   if (stale || renderer.getPixelRatio() !== sharpness()) resize()
-  if (unsent && screen !== 'play') sendAll()
+  if ((unsent || unprepared) && screen !== 'play' && performance.now() >= warmAt) { const rendered = unsent; sendAll(); if (rendered && !unsent) (ctx.fx as CoreFx).blink() } // the eye saw every lamp at once there
   renderer.info.reset()
   try { fx.away(true); fx.render(dt) } catch (e) { trouble('fx.render', e) } finally { fx.away(false) }
 }

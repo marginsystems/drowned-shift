@@ -4,7 +4,7 @@ import { createDice } from '../../src/core/random.ts'
 import { createSoil, SOIL } from '../../src/fx/soil.ts'
 import { CLEAR, createSpatter } from '../../src/fx/spatter.ts'
 
-const spatter = (seed: number) => { const dice = createDice(seed); return createSpatter(() => dice.random(), (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, fragmentShader }), () => {}, () => {}) }
+const spatter = (seed: number, drawn: string[] = []) => { const dice = createDice(seed); return createSpatter(() => dice.random(), (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, fragmentShader }), (_m, to) => { drawn.push('dry ' + to!.texture.id) }, (o, to) => { drawn.push(`${((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount} on ${to!.texture.id}`) }) }
 
 describe('blood on the eye', () => {
   it('never gets to the middle, where one aims, from whatever side the blow comes', () => {
@@ -22,6 +22,33 @@ describe('blood on the eye', () => {
     expect(large.filter(([d, y]) => d.r === 0 || d.y < y - 0.02).length).toBe(large.length)
     for (let n = 0; n < 60 * 40; n++) s.frame(1 / 60, 16 / 9)
     s.render(); expect(s.drops.every(d => d.r === 0)).toBe(true); expect(s.uniforms.filmed.value).toBe(0)
+  })
+  it('is drawn once before anybody is hit, and that leaves alone what is on the glass', () => {
+    const drawn: string[] = [], s = spatter(3, drawn); s.frame(0, 16 / 9); s.prepare(); const [a, b] = [drawn[0]!.slice(4), drawn[2]!.slice(4)]
+    expect(a).not.toBe(b); expect(drawn.splice(0)).toEqual(['dry ' + a, '1 on ' + a, 'dry ' + b, '1 on ' + b]); s.render(); expect(drawn).toEqual([]); expect(s.uniforms.filmed.value).toBe(0)
+    s.blow(-1, 0, 1); s.frame(1 / 60, 16 / 9); s.render(); const film = s.uniforms.film.value; expect(drawn.shift()).toBe('dry ' + film.id); expect(parseInt(drawn.shift()!)).toBeGreaterThan(20)
+    s.prepare(); expect(s.uniforms.film.value).toBe(film); expect(drawn.length).toBe(2); expect(drawn.splice(0)[0]).not.toBe('dry ' + film.id) // in the pause, after another quality
+    s.frame(1 / 60, 16 / 9); s.render(); expect(parseInt(drawn[1]!)).toBeGreaterThan(20)
+  })
+  it('restores drop instanceCount when prepare throws partway through', () => {
+    let fail = true, seen = -1
+    const dice = createDice(3), s = createSpatter(
+      () => dice.random(),
+      (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, fragmentShader }),
+      () => { if (fail) { fail = false; throw new Error('boom') } },
+      o => { seen = ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount },
+    )
+    s.frame(0, 16 / 9); s.blow(-1, 0, 1); s.frame(1 / 60, 16 / 9)
+    expect(() => s.prepare()).toThrow('boom')
+    s.render(); expect(seen).toBeGreaterThan(20)
+  })
+  it('rebuilds both film targets after lost() even when blood was on the glass', () => {
+    const drawn: string[] = [], s = spatter(3, drawn)
+    s.frame(0, 16 / 9); s.blow(-1, 0, 1); s.frame(1 / 60, 16 / 9); s.render()
+    drawn.length = 0
+    s.lost(); s.prepare()
+    expect(drawn.length).toBe(4)
+    expect(drawn[0]).not.toBe(drawn[2])
   })
 })
 

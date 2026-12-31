@@ -21,15 +21,25 @@ export interface Spatter {
   /** For the tests. x, y in heights of the picture from its middle, r: how large, 0 is none. */
   readonly drops: readonly Drop[]
   render(): void
+  /** Draws the film once where nobody sees it, or its shaders would be built at the first hit one takes. What is on the glass stays. */
+  prepare(): void
+  /** Marks the film targets lost after a graphics reset so the next prepare() rebuilds both. */
+  lost(): void
   reset(): void
 }
 export function createSpatter(random: () => number, pass: (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => THREE.ShaderMaterial, draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void, put: (mesh: THREE.Object3D, to: THREE.WebGLRenderTarget) => void): Spatter {
   const kind = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false } as const
   const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true
-  let films: THREE.WebGLRenderTarget[] | null = null
+  let films: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null
   const drops: Drop[] = Array.from({ length: ROOM }, () => ({ x: 0, y: 0, r: 0, run: 0, hold: 0, age: 0, long: 1, turn: 0, seed: 0 }))
   const uniforms = { film: u<THREE.Texture>(none), filmed: u(0) }
   let left = 0, wide = 16 / 9, next = 0, step = 0
+  /** What was there, and what is drawn into next. */
+  const sized = () => {
+    films ??= [new THREE.WebGLRenderTarget(4, 4, kind), new THREE.WebGLRenderTarget(4, 4, kind)]
+    const w = Math.round(TALL * wide); if (films[0].width !== w) for (const f of films) f.setSize(w, TALL)
+    return films
+  }
   // What was there runs together and dries: thick fast, thin slowly.
   const dry = pass({ was: u<THREE.Texture | null>(null), dt: u(0) }, `
   uniform sampler2D was;uniform float dt;
@@ -86,12 +96,17 @@ export function createSpatter(random: () => number, pass: (uniforms: Record<stri
       }
       shape.instanceCount = n; buffer.needsUpdate = true
     },
+    prepare() {
+      const n = shape.instanceCount; dry.uniforms.was!.value = none; shape.instanceCount = 1
+      try {
+        for (const f of sized()) if (f.texture !== uniforms.film.value) { draw(dry, f); put(mesh, f) } // all of it is drawn anew before anybody sees it
+      } finally { shape.instanceCount = n }
+    },
+    lost() { uniforms.film.value = none },
     render() {
       uniforms.filmed.value = left > 0 ? Math.min(1, left) : 0
       if (left <= 0) { uniforms.film.value = none; return }
-      if (!films) films = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, kind))
-      const w = Math.round(TALL * wide); if (films[0]!.width !== w) for (const f of films) f.setSize(w, TALL)
-      const [was, now] = films as [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
+      const films = sized(), [was, now] = films
       if (step > 0) { dry.uniforms.was!.value = uniforms.film.value === none ? none : was.texture; dry.uniforms.dt!.value = step; draw(dry, now); (mesh.material as THREE.ShaderMaterial).uniforms.wide!.value = wide; put(mesh, now); films.reverse(); uniforms.film.value = now.texture; step = 0 }
     },
     reset() { for (const d of drops) d.r = 0; left = 0; uniforms.film.value = none; uniforms.filmed.value = 0 },
