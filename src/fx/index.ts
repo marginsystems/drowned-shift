@@ -19,6 +19,7 @@ import { createOpening } from './opening.ts'
 import { createParticles, GRAIN, type Grain } from './particles.ts'
 import { createSoil } from './soil.ts'
 import { createSplash } from './splash.ts'
+import { createBrine } from './brine.ts'
 import { createTaste } from './taste.ts'
 
 export interface CoreFx extends Fx {
@@ -142,6 +143,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
   const now = () => ctx.now
   const particles = createParticles(particleSheet(), 1400, now), marks = createMarks(markSheet(), MARKS, now)
   const blood = createBlood(ctx, particles, marks, dice.random), splash = createSplash(ctx, particles, marks, dice.random), soil = createSoil()
+  const brine = createBrine(ctx, particles, dice.random)
   const caseLight = { value: new THREE.Color() }, debris = createDebris({ brass: 48, shell: 16, plank: 36, gib: 40, bone: 14, stone: 40 }, caseLight), air = createAir(420), fog = createFog()
   // Two lamps for everything that flares up. They are always there, dark most of the time: a lamp that comes and goes would
   // make every shader in the scene be built again.
@@ -259,6 +261,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
   const cut = () => { loan.back(); if (opening.shot) frame.blink(); opening.stop(); if (film.stop()) moments.stop(); fx.shot = null }
   const on = ctx.bus.on
   function listen() {
+    brine.listen()
     on('weapon:fire', e => {
       const quiet = e.weapon === 'harpoon', heavy = e.weapon === 'pump' || e.weapon === 'lmg' || e.weapon === 'lever'
       const often = (ctx.weapons.stats[e.weapon]?.rpm ?? 0) > SHOT.often, calm = ctx.settings.fewerFlashes
@@ -302,6 +305,9 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       const long = b.length(); b.multiplyScalar(PELLET / long); pellet.life = Math.min(G.pellet.life, long / PELLET); particles.add(barrel.x, barrel.y, barrel.z, b.x, b.y, b.z, pellet, 0)
     })
     on('zombie:hit', e => { blood.hit(e); splash.hit(e.id) })
+    // Let the bell strike before the spray breaks. Stops on the same tick
+    // use the longer duration, even on the final kill of a tide.
+    on('foreman:down', () => { if (ctx.settings.cinematic && !ctx.settings.fewerFlashes) fx.hitStop(0.085) })
     on('zombie:die', e => {
       if (killed.at !== ctx.now) { killed.at = ctx.now; killed.big = 0 }
       killed.big = Math.max(killed.big, e.by === 'gun' && e.part === 'head' ? BIG.head : e.by === 'blast' || (e.by === 'gun' && e.gibbed && e.point.distanceTo(ctx.player.eye(a)) < BIG.near) ? BIG.torn : 0)
@@ -382,6 +388,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     reset() {
       particles.clear(); marks.clear(); debris.clear()
       loan.back(); film.stop(); opening.stop(); fx.shot = null; moments.reset(); taste.stop(); blood.reset(); splash.reset(); killed.at = -9; began = -8
+      brine.reset()
       stop = slow = hold = hung = wet = low = tide = flames = 0; lastStop = fired = rose = dusted = -9; burning = over = false; breathe = puffs = mist = 0
       for (const s of shine) { s.peak = 0; s.from = -9 }
       for (const h of hits) h.left = 0
@@ -392,6 +399,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
     },
     step(dt) {
       debris.step(dt, ctx.world); fog.step(dt, ctx.rules); adjust(dt)
+      brine.step(dt)
       if ((puffs += dt) > 0.25) {
         puffs = 0; place()
         // Low mist around the player, never on the other side of a wall.

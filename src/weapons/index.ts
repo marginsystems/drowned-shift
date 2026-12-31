@@ -358,7 +358,14 @@ export function createWeapons(ctx: Ctx): Arms {
     })
     if (f.flight) flight.launch(g, origin, dir, cone(), tip, me.aiming); else shot.fire(g, origin, dir, cone())
 
-    if (kicks) { b.kick(up, turn, f.settle.hold, f.settle.rate); b.shake(f.shake * near, 0.12) } b.steady(0.3); if (kicks) b.punch(blow, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw))); smoke.shot(f.heat)
+    if (kicks) {
+      // A one percent lens punch gives the shoulder about 6.4 mm of travel.
+      // Bracing, aiming and the brass rings scale the two together.
+      b.kick(up, turn, f.settle.hold, f.settle.rate, blow * 46)
+      b.shake(f.shake * near, 0.12)
+      b.punch(blow, f.tilt * near * (tilted = s.auto ? -tilted : Math.sign(yaw)))
+    }
+    b.steady(0.3); smoke.shot(f.heat)
     bloom = Math.min(f.bloomMax, bloom + f.bloom); since = 0
     me.spread = cone()
   }

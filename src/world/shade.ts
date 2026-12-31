@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import { SIGNALS, type V3 } from './layout.ts'
 import { GLOW, glowLights } from './glow.ts'
 import { ROOMS } from './rooms.ts'
+import { WAKE } from './wake.ts'
 
 const vec = (v: V3) => `vec3(${v.map(n => n.toFixed(5)).join(', ')})`, { tide: T, red: R, green: G, far: F } = SIGNALS, cd = (w: number) => (w / (4 * Math.PI)).toFixed(4)
 /** The lamps that move, for every shader: signals.ts says where they point, the bake how much of each gets to a place. */
@@ -216,6 +217,7 @@ uniform float wTime, wGust;
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
 uniform sampler2DArray wColor, wShape; uniform sampler2D wMapA, wMapB, wMapC, wMirror; uniform mat4 wMirrorAt; uniform float wMirrorOn; uniform float wReachA, wReachB, wReachC, wGlow, wTime, wAge; uniform vec3 wLamp;
 ${PROBES}${SHINES}uniform sampler2D wGrain; uniform float wScans;
+${WAKE}
 float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 `, f)
     t = swap('#include <map_fragment>', /* glsl */`
@@ -314,6 +316,16 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		vec2 away = (fract(vWorldAt.xz / 1.4) - 0.5) * 1.4 - (texture(wGrain, ((cell + floor(beat) * vec2(17.0, 29.0)) * 8.0 + 0.5) / 512.0).yz - 0.5) * 0.4;
 		float far = length(away), off = far - age * 0.45, wave = step(0.5, own.w) * (1.0 - age) * (1.0 - age) * exp(-off * off * 900.0) * sin(off * 90.0);
 		normal = normalize(normal + (viewMatrix * vec4(away.x, 0.0, away.y, 0.0)).xyz * (wave * 0.35 * wPool / max(far, 0.01))); }` : ''}
+	// Bend both highlights and the image below with the same normal. About a
+	// quarter metre per wave. Fade before the eye can no longer resolve it.
+	if (wWaveCount > 0) {
+		vec2 pixel = fwidth(vWorldAt.xz);
+		float depth = max(wPool, 0.38 * wSheet) * (1.0 - smoothstep(0.025, 0.075, max(pixel.x, pixel.y)));
+		if (depth > 0.0 && abs(vWorldAt.y) < 0.04 && vData.z == 0.0) {
+			vec2 slope = wSlope(vWorldAt.xz) * depth;
+			normal = normalize(normal - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
+		}
+	}
 	// The film fills the joints between the bricks. With their edges in it, it glitters, and jumps from edge to edge with every kick of a gun.
 	if (wFilm > 0.0) normal = normalize(mix(normal, wFlat, max(min(1.0, wRun * 1.5), 0.8 * wFilm)) + (viewMatrix * vec4(abs(wFace.z) * wLean * wRun, wTip, abs(wFace.x) * wLean * wRun, 0.0)).xyz);
 	// Relief that is finer than a pixel becomes roughness, or it would glitter.
@@ -358,7 +370,9 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		${high() ? /* glsl */`float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
 		if (low > 0.0) { // The floor shows what stands on it: sharp where water stands, soft where it is only damp.
 			vec4 at = wMirrorAt * vec4(vWorldAt, 1.0); vec2 bent = (wN.xz - wFace.xz) * vec2(0.12, 0.2) / (1.0 + 0.3 * at.w);
-			shine = mix(shine, textureLod(wMirror, at.xy / at.w + bent, material.roughness * 9.0).rgb, low); }` : ''}
+			vec2 uv = at.xy / at.w, edge = min(uv, 1.0 - uv);
+			bent *= smoothstep(0.0, 0.04, min(edge.x, edge.y));
+			shine = mix(shine, textureLod(wMirror, uv + bent, material.roughness * 9.0).rgb, low); }` : ''}
 		shine *= 1.0 + 1.6 * wWet * wUp * (1.0 - wPool); // a film of water on all of the floor, too thin to be a puddle
 		radiance += shine;
 	}

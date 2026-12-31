@@ -104,6 +104,25 @@
 /* A narrow one with a mouse: whatever is said stands above health and gun, not between them. */
 @media(max-width:600px){.hud:not(.thumbs) :is(.prompt,.help){bottom:calc(var(--bottom) + 9.5em);max-width:calc(100vw - 2*var(--left))}.hud:not(.thumbs) .combo{bottom:calc(var(--bottom) + 16.5em)}}
 
+/* The bell and the key share a space. The pale line catches up after the hit. */
+.foreman{position:absolute;left:50%;top:max(5%,env(safe-area-inset-top));transform:translateX(-50%);opacity:0;transition:opacity .2s;display:grid;gap:.32em;justify-items:center;width:min(19em,50vw);color:var(--foam);text-align:center;background:linear-gradient(90deg,transparent,#06131bd4 27%,#06131bd4 73%,transparent);padding:.4em 0 .55em}
+.foreman.on{opacity:1}
+.foreman-name,.route{display:flex;align-items:center;gap:.55em;line-height:1.05}
+.foreman-name strong{font:400 1.3em/1.1 Crate,serif;letter-spacing:.025em;color:var(--bone)}
+.foreman-name svg,.route svg{width:1.24em;height:1.24em}
+.route{font-weight:700}.route svg{display:block;flex:none}
+.foreman-life{height:.45em;width:88%;background:#071315;outline:1px solid #ccf2ea88;position:relative;transform:skew(-20deg)}
+.foreman-life i,.foreman-life:after{position:absolute;inset:0;background:#ffe5b3;transform-origin:left;transform:scaleX(var(--lag))}
+.foreman-life i+i{background:linear-gradient(0deg,#5ea89e,#b7f1db);transform:scaleX(var(--hp))}
+.foreman-life:after{content:"";background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#061920bf calc(10% - 2px) 10%);transform:none}
+.foreman.armed{color:var(--brass)}.foreman.armed .foreman-life,.foreman.armed .foreman-name svg{display:none!important}
+.finds:has(.on)~.foreman{top:max(4.2em,calc(env(safe-area-inset-top) + 3em))}
+.bounty{position:absolute;display:flex;align-items:baseline;gap:.36em;white-space:nowrap;left:calc(50% + min(5em,9vw));top:44%;opacity:0;color:var(--bone);font-weight:700;transform-origin:0 50%;transition:opacity .18s}
+.bounty.on{opacity:1;transition:none;transform:translateY(calc(var(--age)*-1.2em)) scale(calc(1 + max(0, .24 - var(--age)*1.55)))}
+.bounty b,.bounty i{font:700 1.12em/1 Form,sans-serif;color:var(--brass)}
+.bounty i{color:var(--foam);font-size:1.35em}.bounty i:empty{display:none}
+@media(max-width:660px){.bounty{left:50%;top:38%;translate:-50% 0;transform-origin:50% 50%}}
+@media(prefers-reduced-motion:reduce){.bounty.on{transform:none}}
 /* A combo: water rises over a brass tag. The number is stamped in and stays dark, over and under water, so that one look is enough. */
 .combo{--time:1;--grow:1;--kick:1;position:absolute;right:var(--right);bottom:calc(var(--bottom) + 8.6em);width:4.4em;display:grid;justify-items:center;gap:.3em;white-space:nowrap;opacity:0;transform:translateY(.7em) scale(calc(var(--grow)*var(--kick)));transform-origin:100% 100%;transition:opacity .3s}.combo.on{opacity:1;transform:scale(calc(var(--grow)*var(--kick)));transition-duration:.1s}
 .disc{position:relative;width:4.4em;height:4.4em;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:radial-gradient(circle at 50% 12%,#071013 0 .24em,#7a5a22 .27em .36em,#0000 .4em),radial-gradient(circle,#0000 0 1.86em,#7a5a2299 1.9em 1.98em,#0000 2.02em),linear-gradient(150deg,#f3d48b,#cf9c42 45%,#a87a2e);box-shadow:0 0 0 2px #071013b3,0 .2em .8em #000a}
@@ -159,9 +178,15 @@
 .thumbs .finds{top:max(8px,env(safe-area-inset-top))}.thumbs .combo{font-size:.82em;right:max(14px,env(safe-area-inset-right));top:98px;bottom:auto;transform-origin:100% 0}.thumbs .news{top:26%}.thumbs .news b{font-size:1.5em}.thumbs .call{--call:min(6.4vw,11vh);top:calc(max(10px,env(safe-area-inset-top)) + 50px);gap:.3em}.thumbs .more{font-size:1.15em}
 .thumbs .help{top:46px;bottom:auto;max-width:min(21em,34vw);font-size:1em;line-height:1.35;padding:.4em .7em}
 .thumbs .slot{top:100px;right:calc(max(20px,env(safe-area-inset-right)) + 56px)}.thumbs .slot .card{font-size:.8em}.thumbs .slot .row:not(.last):not(:has(+.last)){display:none}
+.thumbs .foreman{font-size:.92em;top:max(10px,env(safe-area-inset-top));width:min(17em,39vw)}
+.thumbs .foreman.on~.bounty{max-width:35vw}
+.thumbs:has(.foreman.on) .help{opacity:0}
 /* Held upright: health at the top, the gun under the pause button, then a find, and under it whatever is said, one thing at a time beside the tide staff. The prompt stands above the buttons. */
 @media(orientation:portrait){
   .touch,.thumbs{--t:clamp(.86px,100vw/390,1.2px)}.use{--x:140;--y:128}
+  .thumbs .foreman,.thumbs .finds:has(.on)~.foreman{top:calc(max(10px,env(safe-area-inset-top)) + 152px);left:calc(var(--left) + 6em);right:var(--right);width:auto;transform:none}
+  .thumbs .bounty{top:max(38%,calc(env(safe-area-inset-top) + 230px))}
+  .thumbs .foreman.on~.bounty{max-width:none}
   .thumbs .gun{top:calc(max(10px,env(safe-area-inset-top)) + 50px);right:var(--right)}.thumbs .staff{top:calc(max(10px,env(safe-area-inset-top)) + 86px)}.thumbs .staff.slack .float span{display:none}
   .thumbs .finds{top:calc(max(10px,env(safe-area-inset-top)) + 112px);left:auto;right:var(--right);transform:none}.thumbs .slot{display:none}
   .thumbs .combo{left:var(--left);right:auto;top:calc(max(10px,env(safe-area-inset-top)) + 218px);transform-origin:0 0}

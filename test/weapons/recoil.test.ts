@@ -33,10 +33,11 @@ describe('the recoil', () => {
       const frames = shot(k, hz)
       const peakBack = Math.max(...frames.map(p => p.z))
       const peakRise = Math.max(...frames.map(p => p.rx))
-      expect(peakBack).toBeGreaterThan(0.039)
-      expect(peakBack).toBeLessThan(0.055)
-      expect(peakRise).toBeGreaterThan(0.20)
-      expect(peakRise).toBeLessThan(0.26)
+      // A decisive 5–6 cm compression with about 15–18 degrees of wrist travel.
+      expect(peakBack).toBeGreaterThan(0.05)
+      expect(peakBack).toBeLessThan(0.061)
+      expect(peakRise).toBeGreaterThan(0.26)
+      expect(peakRise).toBeLessThan(0.32)
       // By the next legal shot the wrists have taken most of the kick.
       const next = Math.ceil(hz * 60 / GUNS.sidearm.stats.rpm) - 1
       expect(Math.abs(frames[next].rx)).toBeLessThan(0.04)

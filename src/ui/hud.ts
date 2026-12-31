@@ -4,6 +4,7 @@ import { ARC_LIFE, CARD_LIFE, COMBO, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, c
 import { createCard } from './card.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
+import { createForeman } from './foreman.ts'
 import type { Teacher } from './teach.ts'
 import { FINDS, FIND_ORDER, TINS, TIN_ORDER, money } from './words.ts'
 
@@ -31,6 +32,11 @@ function createWheels(most: number) {
 
 export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const { hud, arcs, gains, combo } = model
+  const foreman = createForeman(ctx)
+  const cause = el('span'), paid = el('b'), chain = el('i')
+  const stamp = el('div', 'bounty', chain, cause, paid)
+  const stampOn = toggler(stamp, 'on'), setCause = writer(cause), setBounty = counter(paid, n => '+' + n)
+  const setChain = counter(chain, n => n < 2 ? '' : '×' + n), setAge = styler(stamp, '--age', 0.02, plain)
 
   // Aim
   const cross = el('div', 'cross', el('i'), el('i'), el('i'), el('i'), el('u'))
@@ -92,13 +98,21 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   }
 
   const root = el('div', 'hud', cross, ...arcView.map(a => a.n), mark, prompt, staff, el('div', 'body', shelf, purse, tin), gun, tag, finds, news, call, help, cardBox)
+  root.append(foreman.root, stamp)
 
   const gone = toggler(root, 'gone'), thumbs = toggler(root, 'thumbs')
 
   function draw(dt: number) {
     const touch = ctx.input.device === 'touch', calls = hud.callAge < hud.callLife
+    foreman.draw(dt, !hud.down && !calls && hud.newsAge >= NEWS_LIFE)
+    const fresh = hud.stampAge < 0.85 && !hud.down && !hud.away
+    stampOn(fresh)
+    if (fresh) {
+      setChain(hud.chain); setCause(hud.stamp); setBounty(hud.bounty)
+      setAge(ctx.settings.cinematic && !ctx.settings.fewerFlashes ? hud.stampAge / 0.85 : 0.3)
+    }
     // With thumbs a tide is announced where the help stands.
-    gone(hud.over); thumbs(touch); teach(hud.down || touch && calls ? '' : teacher.line)
+    gone(hud.over); thumbs(touch); teach(hud.down || hud.prompt || touch && calls ? '' : teacher.line)
     // Aim
     if (cross.hidden !== hud.hideAim) cross.hidden = mark.hidden = hud.hideAim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))

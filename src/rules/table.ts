@@ -18,6 +18,13 @@ export const TIDE = {
   rise: 0.1, fall: 0.12,
 }
 
+// Take one place in the second burst on Tide 1. A careful pair of headshots can
+// stop him, and there is always someone still to come after him.
+export const FOREMAN = {
+  place: (total: number) => Math.max(2, Math.round(total * 0.6)),
+  health: (base: number) => base + Math.min(base, 280),
+}
+
 /** Chance of each gait. What is left walks: never less than one in twenty. */
 export function GAIT(n: number): { sprint: number; run: number } {
   const sprint = n < 9 ? 0 : Math.min(0.1 + 0.04 * (n - 9), 0.45)

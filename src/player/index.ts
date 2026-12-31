@@ -30,8 +30,8 @@ export interface Body extends Player {
   away: boolean
   /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
   steady(seconds: number): void
-  /** A kick, as in the contract. The aim then hangs for `hold` seconds and comes back by `rate`. */
-  kick(pitch: number, yaw: number, hold?: number, rate?: number): void
+  /** The aim hangs for `hold` seconds and comes back by `rate`. A shot also drives the shoulder back at `drive` metres per second. */
+  kick(pitch: number, yaw: number, hold?: number, rate?: number, drive?: number): void
   /** A blow to the eye that turns nothing: the picture jumps closer by this share and tilts by so many radians, and is back within a tenth of a second. */
   punch(closer: number, tilt: number): void
   /** Goes at this speed for so many seconds, for the lunge of the knife. */
@@ -50,6 +50,8 @@ export function createPlayer(ctx: Ctx): Body {
   let crouched = false, crouchBefore = 0, strideBefore = 0, lift = 0, liftBefore = 0, dead = 0
   // The weight of the head: it trails the legs. How much of a sprint the eye shows, and the speed at the end of the last step.
   const carry = new Spring(2.6, 0.5); let rush = 0, hadX = 0, hadZ = 0
+  // The slide starts moving immediately. The shoulder takes the weight one step later.
+  const shoulder = new Spring(4.2, 1); let shoulderBefore = 0
   // Aim: where the kick wants the view, and how much of it is on screen.
   const aim = { pitch: 0, yaw: 0, still: 0, hold: 0.12, rate: 9.5 }, aimBefore = { pitch: 0, yaw: 0 }, shown = { pitch: 0, yaw: 0 }
   // Only for the eye, never for the aim.
@@ -69,7 +71,7 @@ export function createPlayer(ctx: Ctx): Body {
       body.yaw = ctx.world.start.yaw; body.pitch = 0
       perks.clear(); body.maxHealth = T.health; body.health = T.health; body.alive = true; body.down = 0
       body.grounded = true; body.sprinting = false; body.crouch = crouchBefore = 0; body.breath = 1; body.stride = strideBefore = body.strideDrawn = 0.5; body.pace = 0
-      carry.rest(); rush = hadX = hadZ = body.surge.along = body.surge.side = 0
+      carry.rest(); shoulder.rest(); shoulderBefore = rush = hadX = hadZ = body.surge.along = body.surge.side = 0
       crouched = false; offGround = 0; wantJump = 9; jumped = false; sinceHurt = 99; calm = grace = 0; resting = false; lift = liftBefore = 0; dead = 0
       aim.pitch = aim.yaw = aimBefore.pitch = aimBefore.yaw = shown.pitch = shown.yaw = pull.yaw = pull.pitch = 0; aim.still = 9; body.away = shot = false
       for (const s of [dip, roll, nod, tilt, lean]) s.rest()
@@ -105,8 +107,9 @@ export function createPlayer(ctx: Ctx): Body {
     },
 
     // Half of the kick is on screen in the very frame of the shot, the rest follows within three.
-    kick(pitch, yaw, hold = 0.12, rate = 9.5) {
+    kick(pitch, yaw, hold = 0.12, rate = 9.5, drive = 0) {
       const k = jump(ctx)
+      if (k && !ctx.settings.fewerFlashes) shoulder.v += drive
       aim.pitch += pitch * k; aim.yaw += yaw * k; aimBefore.pitch += pitch * k; aimBefore.yaw += yaw * k; aim.still = 0; aim.hold = hold; aim.rate = rate
       shown.pitch += pitch * k * 0.5; shown.yaw += yaw * k * 0.5
     },
@@ -123,6 +126,9 @@ export function createPlayer(ctx: Ctx): Body {
       before.copy(position); crouchBefore = body.crouch; strideBefore = body.stride; liftBefore = lift
       const now = !!ctx.fx.shot; body.away = now || shot; shot = now
       turn(); assist(dt); settleAim(dt)
+      shoulderBefore = shoulder.x
+      if (ctx.settings.fewerFlashes || !ctx.settings.shake) { shoulderBefore = 0; shoulder.rest() }
+      else shoulder.step(dt)
       if (!body.alive) dead += dt
       heal(dt); walk(dt)
     },
@@ -320,6 +326,9 @@ export function createPlayer(ctx: Ctx): Body {
       body.yaw - pull.yaw * (1 - alpha) + shown.yaw + sy,
       lean.x + roll.x * 0.12 + tilt.x + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35)
 
+    // Move along the optical axis so the target stays in the middle. Leave the
+    // player's eye, movement and ray origin alone even during sustained fire.
+    if (!ctx.settings.fewerFlashes) cam.translateZ(k * Math.min(T.recoilTravel, lerp(shoulderBefore, shoulder.x, alpha)))
     const zoom = arms.zoom ?? 1, run = body.sprinting ? 1.045 : 1
     fov = ease(fov || ctx.settings.fov, ctx.settings.fov * run, 8, dt)
     const now = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / lerp(1, zoom, aiming) * (1 - closer)))

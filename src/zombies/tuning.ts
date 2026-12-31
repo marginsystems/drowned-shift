@@ -15,6 +15,9 @@ export const GAITS: Record<Gait, { speed: [number, number]; turn: number; board:
 export const QUICKER = { perTide: 0.015, most: 1.22 }
 export const RATE: [number, number] = [0.7, 1.95] // how far a clip may be slowed or hurried
 
+/** The Foreman plants, draws breath and commits. Seconds, metres and radians per second. */
+export const CHARGE = { wind: 0.86, run: 1.05, rest: 0.68, again: 5, near: 3, turn: 1.65 }
+
 export const ATTACK = {
   // how fast the clip goes on once the blow has landed
   after: 0.95,

@@ -1,13 +1,14 @@
 // Decides when and where the next one comes in. It knows windows and numbers, nothing of money or doors.
 import { Vector3 } from 'three'
 import type { Ctx, Habit, SpecialTide, WindowSpot, ZoneId } from '../contract.ts'
-import { BURST, CREST, DIRECTOR, HURRY, SETTLED, SPECIAL, STRAGGLER, TIDE, pickGait } from './table.ts'
+import { BURST, CREST, DIRECTOR, FOREMAN, HURRY, SETTLED, SPECIAL, STRAGGLER, TIDE, pickGait } from './table.ts'
 
 export interface Director {
   /** Still to come in this tide. */
   pending: number
   /** Everyone who came in and has not died. */
   readonly alive: ReadonlySet<number>
+  readonly foreman: { id: number; maxHealth: number } | null
   start(tide: number, special?: SpecialTide | null): void
   reset(): void
   step(dt: number): void
@@ -20,6 +21,7 @@ export interface Director {
 
 export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: ReadonlySet<Habit>): Director {
   const alive = new Set<number>(), missing = new Set<number>(), here = new Set<number>()
+  let marked = 0, boss: Director['foreman'] = null
   let tide = 0, special: SpecialTide | null = null, wait = 0, refused = 0, check = 0, last: WindowSpot | null = null
   /** Still to come in this burst, whether it is over and for how long, seconds since the last one came in, and whether the last few run. */
   let burst = 0, first = true, resting = false, lull = 0, since = 0, hurried = false
@@ -86,12 +88,14 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
 
   const director: Director = {
     pending: 0, alive,
+    get foreman() { return boss && alive.has(boss.id) ? boss : null },
     start(n, kind = null) {
       tide = n; special = kind; wait = 1; refused = lull = since = 0; hurried = resting = false; first = true; burst = size()
       director.pending = Math.max(1, Math.round(TIDE.count(n) * (kind ? SPECIAL.count[kind] : 1)))
+      marked = FOREMAN.place(director.pending); boss = null
       crest = !kind && n >= CREST.from && n <= CREST.to ? Math.round(director.pending * CREST.share) : 0; high = false; straggler = !kind && n >= STRAGGLER.from
     },
-    reset() { alive.clear(); missing.clear(); director.pending = 0; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = crest = 0; hurried = resting = high = straggler = false; first = true; anchor.set(0, -1e3, 0) },
+    reset() { alive.clear(); missing.clear(); director.pending = marked = 0; boss = null; tide = 0; special = last = null; wait = refused = check = burst = lull = since = still = crest = 0; hurried = resting = high = straggler = false; first = true; anchor.set(0, -1e3, 0) },
     ready() { for (const w of ctx.world.windows) if (open.has(w.zone)) return true; return false },
     came(id) { alive.add(id) },
     died(id) { missing.delete(id); return alive.delete(id) },
@@ -111,15 +115,22 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
       if (resting && special === null && lull > BURST.breath && alive.size < BURST.few) { resting = false; wait = 0 }
       if (wait > 0 || alive.size >= Math.min(ctx.zombies.max, TIDE.crowd(tide) + (high ? CREST.more : 0))) return
       const at = pick()
-      const id = at && ctx.zombies.spawn(at, { health: Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1)), gait: straggler && director.pending === 1 ? 'walk' : pickGait(tide, ctx.random(), special, learned.has('low')), damage: TIDE.damage(tide) })
+      if (!at) { refuse(); return }
+      const foreman = director.pending === marked
+      const base = Math.round(TIDE.health(tide) * (special ? SPECIAL.health[special] : 1))
+      const health = foreman ? FOREMAN.health(base) : base
+      const gait = straggler && director.pending === 1 ? 'walk' : pickGait(tide, ctx.random(), special, learned.has('low'))
+      const id = ctx.zombies.spawn(at, { health, gait: foreman ? 'run' : gait, damage: TIDE.damage(tide) })
       if (id === null) {
-        wait = DIRECTOR.retry; resting = false
-        // Refused again and again, whoever else is up: the rest of the tide stays in the sea.
-        if ((refused += DIRECTOR.retry) >= DIRECTOR.giveUp) director.pending = 0
+        refuse()
         return
       }
       refused = since = 0
       director.came(id); director.pending--; last = at
+      if (foreman) {
+        boss = { id, maxHealth: health }
+        ctx.bus.emit('foreman:rise', { id, at: at.outside.clone() })
+      }
       resting = first = --burst <= 0; lull = 0
       wait = pause(resting) * (0.7 + 0.6 * ctx.random())
       if (resting) burst = size()
@@ -127,4 +138,10 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
     },
   }
   return director
+
+  function refuse() {
+    wait = DIRECTOR.retry; resting = false
+    // A rejected spawn keeps its place in the tide, including the Foreman's.
+    if ((refused += DIRECTOR.retry) >= DIRECTOR.giveUp) director.pending = 0
+  }
 }

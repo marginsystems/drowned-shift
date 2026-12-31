@@ -28,4 +28,6 @@ export const TUNE = {
   pitchMax: 1.52,
   /** The most that shots may pull the picture closer, as a share. */
   punchMost: 0.06,
+  /** Maximum backward travel of the eye from a shot, in metres. */
+  recoilTravel: 0.032,
 }

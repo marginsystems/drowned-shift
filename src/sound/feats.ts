@@ -16,8 +16,10 @@ export class Feats {
   private rung = -1; private end = -1; private held = false; private last = false; private moment = false; private calm = -99
   /** The next knock may come at this time. */
   private free = 0
+  private award = false
   constructor(private readonly mix: Mixer) {}
-  reset() { this.rung = this.end = -1; this.held = this.last = this.moment = false; this.calm = -99; this.free = 0 }
+  reset() { this.rung = this.end = -1; this.award = this.held = this.last = this.moment = false; this.calm = -99; this.free = 0 }
+  foremanDown() { this.award = true }
   row(count: number, over: boolean) {
     if (!over) { this.rung = rungOf(count); return }
     // Two in a row happen all the time: an end three seconds later would only be a riddle.
@@ -31,11 +33,13 @@ export class Feats {
   /** shown: fx makes something of the moment, see SlowMotion. */
   frame(shown: boolean) {
     const { mix } = this, t = mix.now, after = this.moment && shown ? LATER : AFTER
-    if (this.rung >= 0 && t + after >= this.free) { mix.play(`combo.${this.rung}`, null, 0, 1, after); this.free = t + after + GAP }
+    // Give the end of a tide its own space. The Foreman's bell takes the place of a combo knock.
+    if (this.award && !this.last && !this.held) { mix.play('foreman.down', null, 0, 1, after); this.free = t + after + GAP }
+    else if (!this.award && this.rung >= 0 && t + after >= this.free) { mix.play(`combo.${this.rung}`, null, 0, 1, after); this.free = t + after + GAP }
     // The pay for the row comes at the same time, so the lid falls a little later.
     if (this.end >= 0) mix.play(`combo.end.${this.end}`, null, 0, 1, .15)
     // The hull rings for every tide that is held, and runs over into the water.
     if (this.held) mix.play('tide.held', null, t - this.calm < 3 ? -6 : this.last ? 2 : 0, 1, after)
-    this.rung = this.end = -1; this.held = this.last = this.moment = false
+    this.rung = this.end = -1; this.award = this.held = this.last = this.moment = false
   }
 }
