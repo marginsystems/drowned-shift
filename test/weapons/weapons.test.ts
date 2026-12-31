@@ -136,6 +136,22 @@ describe('in the hand', () => {
     return { ...s, run, w: ctx.weapons }
   }
   it('starts a run with the sidearm', async () => { const { w } = await armed(); expect(w.slots).toEqual([{ id: 'sidearm', mag: 9, reserve: 72 }, null]); expect(w.has('sidearm')).toBe(true) })
+  it('puts the cleaver in hand and a loaded Gullscare in reserve only for practice', async () => {
+    const { ctx, keys, run, w } = await armed(), swaps: string[] = []
+    const arm = ctx.scene.getObjectByName('gun in hand')!.children[0]
+    const visible = () => arm.children.filter(o => o.visible).map(o => o.name)
+    ctx.bus.on('weapon:swap', e => swaps.push(e.to))
+    ctx.practice = true; w.reset()
+    expect(w.active).toBe(0); expect(visible()).toEqual(['cleaver'])
+    expect(w.slots).toMatchObject([{ id: 'cleaver' }, { id: 'pump', mag: 2, reserve: 42 }])
+    keys.tap('swap'); run(1); w.frame(STEP, 1)
+    expect(visible()).toEqual(['pump'])
+    keys.tap('fire'); run(STEP); expect(w.slots[1]!.mag).toBe(1)
+    w.reset(); expect(w.active).toBe(0); expect(w.slots[1]!.mag).toBe(2)
+    ctx.practice = false; w.reset()
+    expect(w.slots).toEqual([{ id: 'sidearm', mag: 9, reserve: 72 }, null])
+    expect(visible()).toEqual(['sidearm']); expect(swaps).toEqual(['pump'])
+  })
   it('keeps the light of the flare in the scene in the menu too, dark, so that no shader is built again at the start of a run', async () => {
     const { ctx, keys, run, w } = await armed(), light = ctx.scene.getObjectByName('flare light') as THREE.PointLight, seen = () => { for (let o: THREE.Object3D | null = light; o; o = o.parent) if (!o.visible) return false; return true }
     expect(seen()).toBe(true); expect(light.intensity).toBe(0)
