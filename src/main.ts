@@ -58,7 +58,10 @@ const named: [string, Part][] = [
   ['fx', (ctx.fx = createFx(ctx, manages(renderer.getContext())))], ['sound', (ctx.sound = createSound(ctx))], ['ui', (ctx.ui = createUi(ctx))],
 ]
 const parts = named.map(([, p]) => p), drift = createDrift(ctx)
-Object.assign(ctx.ui.on, { play: () => start(), resume, restart: () => start(), quit })
+Object.assign(ctx.ui.on, {
+  play: (mode?: 'practice') => start(undefined, undefined, mode === 'practice'),
+  resume, restart: () => start(undefined, false, ctx.practice), quit,
+})
 
 // ---------------------------------------------------------------- screens
 /** Milliseconds. Whoever starts again so soon wants to play. */
@@ -76,23 +79,24 @@ function show(next: Screen) {
   ctx.ui.show(next)
   bus.emit('screen', { screen: next, from })
 }
-function reset() {
+function reset(practice = false) {
+  ctx.practice = practice
   ctx.now = 0; ending = 0; early = false
   clock.reset(); ctx.fx.takeStop()
   for (const p of parts) p.reset()
 }
 /** A new run, also from the pause and from the end of the last one. open: with the opening shot, but not for who has seen it a moment ago. */
-function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'menu' && performance.now() - begun > AGAIN) {
+function start(n = seed || (Math.random() * 2 ** 32) >>> 0, open = screen === 'menu' && performance.now() - begun > AGAIN, practice = false) {
   if (screen === 'loading' || lostContext || changing) return
   ctx.sound.wake()
   dice.seed(n)
-  reset()
+  reset(practice)
   bus.emit('run:start', { seed: n })
   if (screen === 'play') input.clear()
   show('play')
   input.lock()
   begun = performance.now()
-  if (open) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead; last = performance.now() } }
+  if (open && !practice) { const lead = (ctx.fx as CoreFx).open(); if (lead) { early = true; ctx.now = -lead; last = performance.now() } }
 }
 function resume() {
   if (screen !== 'pause' || lostContext || changing) return

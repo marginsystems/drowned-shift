@@ -129,6 +129,8 @@ export interface Ctx {
   input: Input
   settings: Settings
   quality: 'high' | 'low'
+  /** True only during a weapon practice run, including pauses and its result screen. Set before parts reset. */
+  practice?: boolean
   /** Simulation time in seconds. Stops in the pause. Between two steps, for drawing: now - STEP + alpha * STEP. Below zero it is the time before
    *  a run, while the opening shot plays: pictures are drawn and nobody takes a step. The first step is at 0. */
   now: number
@@ -463,5 +465,5 @@ export interface Ui extends Part {
   setProgress(done: number, label: string): void
   show(screen: Screen): void
   /** main.ts passes these in; ui calls them from its buttons. */
-  on: { play(): void; resume(): void; restart(): void; quit(): void }
+  on: { play(mode?: 'practice'): void; resume(): void; restart(): void; quit(): void }
 }
