@@ -12,7 +12,7 @@ It opens a window, takes a few minutes and prints two tables. Put them here, wit
 
 ## What was played
 
-`npm run check` opens the built game in a browser and plays it: start, walk, shoot, clear tide 1, buy a gun from the wall, open a door, take a tin, use the crane, die, start again. It also takes the graphics away and gives them back, plays the same seed twice, and runs the game in a sandboxed frame. All 32 steps pass. CI does the same for every pull request.
+`npm run check` opens the built game in a browser and plays it: start, walk, shoot, clear tide 1, buy a gun from the wall, open a door, take a tin, use the crane, die, start again. It also takes the graphics away and gives them back, plays the same seed twice, and runs the game in a sandboxed frame. All 33 steps pass. CI does the same for every pull request.
 
 `npm run pilot -- --tides 10 --seeds 1,2,3 --wall 1500` lets a player made of code play ten tides. A blow that would end the run is called off and counted, so that every run gets to the end.
 

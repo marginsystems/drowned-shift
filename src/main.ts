@@ -8,9 +8,11 @@ import { createDrift } from './core/drift.ts'
 import { everything } from './core/everything.ts'
 import { createRenderer } from './core/graphics.ts'
 import { createInput } from './core/input.ts'
+import { isPhone } from './core/phone.ts'
 import { createDice } from './core/random.ts'
 import { createSettings } from './core/settings.ts'
 import { quickShadows } from './core/shadows.ts'
+import { disposeGraphics, installPageHide } from './core/teardown.ts'
 import { createFx, type CoreFx } from './fx/index.ts'
 import { manages, weak } from './fx/pace.ts'
 import { createPlayer } from './player/index.ts'
@@ -19,7 +21,7 @@ import { createSound } from './sound/index.ts'
 import { createStations } from './stations/index.ts'
 import { createUi } from './ui/index.ts'
 import { createWeapons } from './weapons/index.ts'
-import { createWorld } from './world/index.ts'
+import { createWorld, type CoreWorld } from './world/index.ts'
 import { createZombies } from './zombies/index.ts'
 
 const AFTERMATH = 2.6 // s of simulation between the end of a run and the screen that says so
@@ -111,7 +113,7 @@ function takeSettings() {
   if (!running || blind) take() // a check goes on at once, and waits for nothing
   stale = true
 }
-function firstQuality(): 'high' | 'low' { return settings.quality === 'auto' ? (weak(renderer.getContext()) ? 'low' : 'high') : settings.quality }
+function firstQuality(): 'high' | 'low' { return settings.quality === 'auto' ? (isPhone() || weak(renderer.getContext()) ? 'low' : 'high') : settings.quality }
 // Another quality has other lights, and so other shaders. The graphics card builds all of it anew, which can take seconds, so it never happens
 // in play: by hand in the menu or in the pause, on auto in the menu or after a run. A curtain says so as long as it takes.
 let want = ctx.quality, changing = false
@@ -147,12 +149,20 @@ function resize() {
 addEventListener('resize', () => { stale = true })
 
 // The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostContext = true; losses++; if (screen === 'play') show('pause') })
+let disposing = false, rafId = 0
+canvas.addEventListener('webglcontextlost', e => { if (disposing) return; e.preventDefault(); lostContext = true; losses++; if (screen === 'play') show('pause') })
 canvas.addEventListener('webglcontextrestored', () => {
+  if (disposing) return
   const now = losses, jobs: Promise<unknown>[] = [assets.again()]
   bus.emit('graphics:restored', { wait: p => { jobs.push(p) } })
   // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
   void Promise.all(jobs).then(() => { if (now === losses) { lostContext = false; stale = unsent = unprepared = true; warmAt = warmBackoff = 0 } }, e => { if (now === losses) giveUp(e, 'The picture did not come back. Reload the page.') })
+})
+installPageHide(window, () => {
+  disposing = true; running = false
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0 }
+  assets.dropTranscoder()
+  disposeGraphics(ctx.scene, renderer, () => { (ctx.fx as CoreFx).dispose(); (ctx.world as CoreWorld).dispose() })
 })
 
 /** Nothing goes on from here, and the loading screen says why. */
@@ -245,7 +255,8 @@ function frame(dt: number, draw = true, real = dt) {
 }
 let last = 0, running = true
 function loop(t: number) {
-  requestAnimationFrame(loop)
+  if (disposing) return
+  rafId = requestAnimationFrame(loop)
   const real = Math.max((t - last) / 1000, 0), dt = Math.min(real, 0.1)
   last = t
   if (!running || changing) return
@@ -268,19 +279,21 @@ try {
     started++
     tell()
   }))
-  ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
-  reset()
-  resize()
-  if (!blind) {
-    await warm() // now, behind the loading screen, and not at the first shot
-    reset() // the eye has got used to a picture that nobody sees
+  if (!disposing) {
+    ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
+    reset()
+    resize()
+    if (!blind) {
+      await warm() // now, behind the loading screen, and not at the first shot
+      if (!disposing) reset() // the eye has got used to a picture that nobody sees
+    }
+    assets.dropTranscoder()
+    if (import.meta.env.DEV || query.has('check')) {
+      const { openHatch } = await import('./core/hatch.ts')
+      openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on }, lost: () => lostContext })
+    }
+    if (!disposing) { show('menu'); rafId = requestAnimationFrame(t => { last = t; loop(t) }) }
   }
-  if (import.meta.env.DEV || query.has('check')) {
-    const { openHatch } = await import('./core/hatch.ts')
-    openHatch({ ctx, parts: named, input, start, resume, quit, step, frame, screen: () => screen, setRunning: on => { running = on }, lost: () => lostContext })
-  }
-  show('menu')
-  requestAnimationFrame(t => { last = t; loop(t) })
 } catch (e) {
-  giveUp(e, 'Something did not load. Check the connection, then reload the page.')
+  if (!disposing) giveUp(e, 'Something did not load. Check the connection, then reload the page.')
 }

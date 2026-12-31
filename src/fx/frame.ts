@@ -113,8 +113,9 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer), haze = createHaze(contact.uniforms, contact.places, pass, draw)
   const alone = new THREE.Scene(), spatter = createSpatter(random, pass, draw, (mesh, to) => { alone.children = [mesh]; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(to); renderer.render(alone, lens); renderer.autoClear = auto })
 
+  const tones = toneCube()
   const end = pass({
-    seen: u<THREE.Texture | null>(null), tones: u(toneCube()), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
+    seen: u<THREE.Texture | null>(null), tones: u(tones), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
     map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
     exposure: u(1), keen: u(0), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, SANE + TONED + CONTACT + SPATTER + `
@@ -272,6 +273,13 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       const kind = look.gore ? BLOOD : MURK; e.stain!.value = kind.stain; e.own!.value = kind.own
       draw(end, null)
       renderer.shadowMap.autoUpdate = auto
+    },
+    dispose() {
+      scene.dispose(); for (const t of downs) t.dispose(); for (const t of ups) t.dispose()
+      meter.dispose(); for (const t of seen) t.dispose()
+      contact.dispose(); haze.dispose(); spatter.dispose()
+      tones.dispose(); quad.geometry.dispose()
+      down.dispose(); up.dispose(); measure.dispose(); adapt.dispose(); end.dispose()
     },
   }
 }

@@ -3,6 +3,7 @@
 // how the gun is carried and what the hands do.
 import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type WeaponId, type WeaponStats, type Weapons } from '../contract.ts'
+import { isPhone } from '../core/phone.ts'
 import type { Body } from '../player/index.ts'
 import { clamp, lerp, smooth, toward } from '../player/spring.ts'
 import { jump } from '../player/tune.ts'
@@ -59,6 +60,7 @@ export function createWeapons(ctx: Ctx): Arms {
   let tossSeed = 0
   // Until when there is something in the crane, and what came out of it.
   let hauled = 0, find: WeaponId | null = null
+  const phone = isPhone(), loading = new Set<WeaponId>()
   const pictures = createPictures(ctx), fineness: Record<string, number> = {}
   let screen = 'loading', up = 0, upBefore = 0, bloom = 0, round = 0, since = 9, busy = false, change = 0, low = 1, drawn = 0, tilted = 1, held = -9, bitten = -9, worn = 0, wears = '', turns = 0, fired = 0, staged = 'none', through = 0
   // out: there is a gun to be seen. pulled: a trigger that was held while the camera was away, and has not been let go since.
@@ -125,12 +127,13 @@ export function createWeapons(ctx: Ctx): Arms {
       // The same files as from ctx.assets, but their pictures wait until somebody sees them.
       const files = Object.create(ctx, { assets: { value: { gltf: pictures.gltf } } }) as Ctx
       reach = await createReach(files, dress); if (reach) rig.use(reach)
-      made = await loadModels(files, Object.keys(ARMS), id => !!reach && (id === 'knife' || reach.knows(id)))
+      const initial = phone ? [START] : Object.keys(ARMS)
+      made = await loadModels(files, initial, id => !!reach && (id === 'knife' || reach.knows(id)), phone)
       for (const id in ARMS) add(id, made.gun(id))
       knife.name = 'quick knife'; knife.add(dress(made.knife())); knife.visible = false; rig.root.add(knife)
       reach?.knife(knife)
       flight.warm()
-      ctx.bus.on('crate', e => { hauled = e.stage === 'move' ? 0 : ctx.now + (e.seconds ?? 5) + 1; find = e.stage === 'lift' || e.stage === 'roll' ? null : e.weapon ?? find })
+      ctx.bus.on('crate', e => { hauled = e.stage === 'move' ? 0 : ctx.now + (e.seconds ?? 5) + 1; find = e.stage === 'lift' || e.stage === 'roll' ? null : e.weapon ?? find; if (e.weapon) ensure(e.weapon) })
       me.reset(); see(); await pictures.all()
     },
     reset() {
@@ -143,6 +146,7 @@ export function createWeapons(ctx: Ctx): Arms {
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
     give(id) {
       if (!ARMS[id]) return
+      ensure(id)
       const has = me.slots.findIndex(s => s?.id === id), from = slot()?.id ?? null
       if (has >= 0) { fill(me.slots[has]!); if (has !== me.active) choose(has); else take(); return }
       const free = me.slots.indexOf(null), at = free >= 0 ? free : me.active
@@ -404,6 +408,18 @@ export function createWeapons(ctx: Ctx): Arms {
     // The crane can put the whole rack in view. Keep the spare knife small then until drawn.
     pictures.want('arms', SIZE.hands); pictures.want('knife', ctx.now < hauled && blade.time < 0 ? SIZE.crane : SIZE.slot)
     if (!reach) pictures.want('hands', SIZE.crane)
+  }
+  function ensure(id: WeaponId) {
+    if (!phone || !made || made.loaded(id) || loading.has(id)) return
+    loading.add(id)
+    void made.load(id).then(root => {
+      if (!root) return
+      const old = models.get(id), active = rig.model === old
+      add(id, root)
+      old?.root.removeFromParent()
+      if (active) { rig.show(models.get(id) ?? null); wears = '' }
+      see()
+    }).finally(() => { loading.delete(id) })
   }
   function add(id: WeaponId, root: THREE.Object3D) {
     // A missing gun may have brought the stand-in gloves with it. Keep just the skinned pair.

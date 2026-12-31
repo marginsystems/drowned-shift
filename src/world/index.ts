@@ -10,7 +10,11 @@ import { lightAll, type Shared } from './shade.ts'
 const v = (p: V3) => new THREE.Vector3(...p)
 const spot = (p: Place): Spot => ({ id: p.id, zone: p.zone, position: v(p.at), yaw: p.yaw })
 
-export function createWorld(ctx: Ctx): World {
+export interface CoreWorld extends World {
+  dispose(): void
+}
+
+export function createWorld(ctx: Ctx): CoreWorld {
   const collider = createCollider()
   let nav: Nav | null = null
   const ways = () => (nav ??= createNav(collider))
@@ -52,5 +56,6 @@ export function createWorld(ctx: Ctx): World {
     light(root) { lightAll(root, shared); if (!look) waiting.push(root) },
     get glows() { return look?.glows },
     setTide(to) { level = Math.min(1, Math.max(0, to)) },
+    dispose() { look?.dispose() },
   }
 }

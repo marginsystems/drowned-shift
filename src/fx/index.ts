@@ -40,6 +40,8 @@ export interface CoreFx extends Fx {
   blink(): void
   /** One point: how bright the eye takes the picture to be, in stops. For checks. */
   seen(): THREE.WebGLRenderTarget
+  /** Releases offscreen render targets and post-processing passes on page teardown. */
+  dispose(): void
 }
 
 const TAU = Math.PI * 2
@@ -473,6 +475,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       frame.resize(ctx.quality)
       air.uniforms.tall.value = frame.target.height
     },
+    dispose() { frame.dispose() },
   }
 
   /** Drops stand still, let go, run and get thinner. */

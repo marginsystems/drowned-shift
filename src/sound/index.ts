@@ -2,6 +2,7 @@
 // before the first click; all of it is made in the browser (make/), balanced in one table (cues.ts) and mixed in mixer.ts.
 import * as THREE from 'three'
 import type { Ctx, Events, Screen, Sound, Surface, WeaponId } from '../contract.ts'
+import { isPhone, releaseBytes } from '../core/phone.ts'
 import { Air } from './air.ts'
 import { Bank } from './bank.ts'
 import { Blades } from './blades.ts'
@@ -46,7 +47,8 @@ export interface Desk extends Sound { readonly mixer: Mixer | null; readonly cro
 const LANDS = { knee: 2.4, hand: 2.9, body: 2.4 } as const
 
 export function createSound(ctx: Ctx, options: Options = {}): Desk {
-  const page = typeof window !== 'undefined', bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
+  const page = typeof window !== 'undefined', phone = isPhone(), bank = options.bank ?? new Bank(), rand = seeded(0x5ea), cover = new Cover(ctx)
+  const tape = () => ctx.assets.binary('sound/guns.bin').then(b => { releaseBytes(ctx.assets, 'sound/guns.bin'); return b })
   let mix: Mixer | null = null, crowd: Crowd | null = null, air: Air | null = null, slow: SlowMotion | null = null, feats: Feats | null = null, lessons: Lessons | null = null, opening: Opening | null = null, screen: Screen = 'loading', sleep = 0
   let volume = 1, music = 1, muted = false, told = false
   let left = -1, tide = false, total = 1, dip = 0, deaf = 0, hurt = 0, beat = 0, stun = 0, cut = OPEN, level = 1, wait = 0, room: Room = 'floor', over = 0
@@ -56,7 +58,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   function wake() {
     if (!mix) {
       let card = options.card; if (!card) { if (!page || !window.AudioContext) return; card = new AudioContext({ latencyHint: 'interactive' }) }
-      bank.start(); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand); slow = new SlowMotion(mix, crowd, air); feats = new Feats(mix); lessons = new Lessons(mix, air); opening = new Opening(mix, air); tide = ctx.rules.phase === 'rising'
+      bank.start(undefined, phone && page && !options.card ? tape() : undefined); mix = new Mixer(card, bank, rand); crowd = new Crowd(ctx, mix, cover, rand); air = new Air(ctx, mix, rand); slow = new SlowMotion(mix, crowd, air); feats = new Feats(mix); lessons = new Lessons(mix, air); opening = new Opening(mix, air); tide = ctx.rules.phase === 'rising'
       if (!told) { volume = ctx.settings.volume; music = ctx.settings.music; muted = ctx.settings.muted } loudness(0); gate()
     }
     run()
@@ -248,7 +250,7 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   }
   return {
     get mixer() { return mix }, get crowd() { return crowd }, get air() { return air }, bank,
-    async init() { if (page && !options.card) bank.start(undefined, ctx.assets.binary('sound/guns.bin')); air?.look() },
+    async init() { if (page && !options.card && !phone) bank.start(undefined, tape()); air?.look() },
     reset: quiet,
     step(dt) {
       if (dip > 0 && (dip -= dt) <= 0) air?.dipLamps(.82)

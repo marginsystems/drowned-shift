@@ -607,7 +607,11 @@ describe('what is drawn', () => {
   })
   it('fits the budget', () => {
     // As it is sent: vite.config.ts packs what ends in .bin. The limit is the one in the table of docs/DESIGN.md.
-    const at = (f: string) => new URL('../../public/world/' + f, import.meta.url), size = readdirSync(at('')).reduce((n, f) => n + (f.endsWith('.bin') ? gzipSync(readFileSync(at(f)), { level: 9 }).length : statSync(at(f)).size), 0)
+    const at = (f: string) => new URL('../../public/world/' + f, import.meta.url)
+    const size = (readdirSync(at(''), { recursive: true }) as string[]).reduce((n, f) => {
+      const s = statSync(at(f)); if (!s.isFile()) return n
+      return n + (f.endsWith('.bin') ? gzipSync(readFileSync(at(f)), { level: 9 }).length : s.size)
+    }, 0)
     const row = Number(/\| World[^|]*\|\s*([\d.]+)/.exec(readFileSync(new URL('../../docs/DESIGN.md', import.meta.url), 'utf8'))![1])
     expect(row).toBeLessThan(25); expect(size / 1e6).toBeLessThan(row)
     expect(info.meshes.reduce((n, m) => n + m.triangles, 0)).toBeLessThan(650000); expect(info.meshes.length).toBeLessThan(40)

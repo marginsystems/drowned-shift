@@ -1,6 +1,7 @@
 // One material for the whole part, whatever a shape is made of, and one drawn sheet with every sign, tag and label on it.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
+import { isPhone, releaseBytes } from '../core/phone.ts'
 import { Batch } from './batch.ts'
 import type { Mat } from './build.ts'
 import { readShapes, type Shapes } from './sculpt.ts'
@@ -259,10 +260,11 @@ export function createLook(ctx: Ctx): Look {
       return c => { for (const p of all[0]) solid.dim(p, c); for (const p of all[1]) decal.dim(p, c) }
     },
     async load() {
-      const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s) }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
-      const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b) }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
+      const phone = isPhone()
+      const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s); releaseBytes(ctx.assets, 'stations/sculpt.bin') }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
+      const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b); releaseBytes(ctx.assets, 'stations/gate.bin') }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
       await Promise.all(SURFACES.map(async k => {
-        const colour = k.endsWith('A'), path = `stations/${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
+        const colour = k.endsWith('A'), path = `stations/${phone ? 'phone/' : ''}${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
         t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
         t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = k.startsWith('wood') ? 16 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
         let turn = 0

@@ -4,6 +4,7 @@
 // They are on the graphics card only while the opening can come: their room there is as much as that of a third of the building.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
+import { isPhone } from '../core/phone.ts'
 import { line, picture, type Sent } from './card.ts'
 import { coast, SWELL } from './coast.ts'
 import { SHOTS, WATER } from './layout.ts'
@@ -67,6 +68,7 @@ const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n
 
 export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
   const { assets, renderer } = ctx, group = new THREE.Group(); group.name = 'opening'; group.visible = false
+  if (isPhone()) return { group, show: () => false, fill: async () => {} }
   const next = line(), high = () => ctx.quality === 'high'
   const plain = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter }, exact = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter }
   const shots = INFO.shots as PlateShot[], sent: Sent<THREE.Texture>[] = []

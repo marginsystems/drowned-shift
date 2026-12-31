@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { Assets, Ctx } from '../contract.ts'
+import { isPhone, releaseBytes } from '../core/phone.ts'
 import { unpack } from './unpack.ts'
 import UnpackWorker from './unpack.worker.ts?worker&inline'
 
@@ -43,7 +44,7 @@ export interface Pictures {
 }
 
 export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): Pictures {
-  const files = new Map<string, File>(), here: Unpacked[] = [], done: (() => void)[] = [], work = createWork()
+  const files = new Map<string, File>(), here: Unpacked[] = [], done: (() => void)[] = [], work = createWork(), phone = isPhone()
   let busy = 0, rush = false, warned = false
   const sharp = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy?.() ?? 1), goal = (p: Picture) => Math.min(p.file.size, p.full)
 
@@ -57,7 +58,8 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
       loadTexture(i: number) {
         const json = parser.json as Json, t = json.textures[i], image = json.images[t.extensions?.EXT_texture_webp?.source ?? t.source ?? 0], view = json.bufferViews[image.bufferView], how = json.samplers?.[t.sampler ?? -1]
         const texture = new THREE.Texture(); texture.name = image.name ?? ''; texture.flipY = false; texture.anisotropy = sharp; texture.wrapS = wrap(how?.wrapS); texture.wrapT = wrap(how?.wrapT)
-        file.pictures.push({ file, packed: new Uint8Array(data, start + (view.byteOffset ?? 0), view.byteLength), texture, full: Infinity, has: 0, asked: 0, failed: 0, bytes: 0 })
+        const offset = start + (view.byteOffset ?? 0)
+        file.pictures.push({ file, packed: new Uint8Array(data.slice(offset, offset + view.byteLength)), texture, full: Infinity, has: 0, asked: 0, failed: 0, bytes: 0 })
         return Promise.resolve(texture)
       },
     }))
@@ -99,9 +101,15 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     async gltf(path) {
       // A test has shapes and no files.
       if (!('binary' in ctx.assets)) return (ctx.assets as Assets).gltf(path)
-      const { scene, animations } = await open(path.replace(/^.*\/|\.glb$/g, ''), await ctx.assets.binary(path)); return { scene, animations }
+      const data = await ctx.assets.binary(path)
+      const { scene, animations } = await open(path.replace(/^.*\/|\.glb$/g, ''), data)
+      releaseBytes(ctx.assets, path)
+      return { scene, animations }
     },
-    want(name, size) { const f = files.get(name); if (f && f.size !== size) { f.size = size; for (const p of f.pictures) if (p.failed) p.failed = p.asked = 0; ask() } },
+    want(name, size) {
+      const f = files.get(name), target = phone && size > 0 ? Math.max(128, size >> 1) : size
+      if (f && f.size !== target) { f.size = target; for (const p of f.pictures) if (p.failed) p.failed = p.asked = 0; ask() }
+    },
     frame() { if (here.length) send() },
     all,
     held(name) { let sum = 0; for (const [n, f] of files) if (!name || n === name) for (const p of f.pictures) sum += p.bytes; return sum },

@@ -54,5 +54,6 @@ export function createHaze(depth: Record<string, THREE.IUniform>, places: THREE.
       look ??= make(glows!); eye.value.copy(camera.matrixWorld); thick.value = density * THROWN
       draw(look, raw); draw(blur, calm)
     },
+    dispose() { raw.dispose(); calm.dispose(); none.dispose(); look?.dispose(); blur.dispose() },
   }
 }

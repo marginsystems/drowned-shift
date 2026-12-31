@@ -154,6 +154,7 @@ export async function createReach(ctx: Ctx, dress: (o: THREE.Object3D) => void):
       }
     },
     add(id, m) {
+      known.get(id)?.spare?.removeFromParent()
       const table = HELDS[id]!, k: Known = { takes: { left: new Map(), right: new Map() }, rest: new Map(), spare: null, model: m, told: {} }, told = k.told
       for (const [name, p] of m.parts) k.rest.set(name, within(p.node, m.root, new THREE.Matrix4()).invert())
       root.updateWorldMatrix(true, false); m.root.updateWorldMatrix(true, true); gun.copy(root.matrixWorld).invert().multiply(m.root.matrixWorld); known.set(id, k)

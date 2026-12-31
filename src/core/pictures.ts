@@ -2,9 +2,12 @@
 // 600 MB for the guns and the drowned. Here only the packed file stays, a megabyte or less, for the day the graphics card is lost.
 import * as THREE from 'three'
 import type { GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { isPhone } from './phone.ts'
 
 /** Milliseconds until a picture that did not unpack is tried once more. */
 const AGAIN = 1000
+/** Longest side of a model picture on a phone: keeps the drowned under a quarter of their desktop graphics memory. */
+const PHONE_MAX = 512
 
 /** on: those of its textures that are on the graphics card. */
 interface Held { file: Blob; textures: Set<THREE.Texture>; on: Set<THREE.Texture> }
@@ -24,7 +27,28 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
   const files = new WeakMap<object, Blob>(), held = new Map<THREE.Source, Held>()
   // One after the other: ten guns at once would be half a gigabyte that nobody needs at the same time.
   let line: Promise<unknown> = Promise.resolve(), turn = 0
-  const unpack = (file: Blob) => { const p = line.then(() => createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); line = p.catch(() => {}); return p }
+  const unpack = (file: Blob) => {
+    const p = line.then(async () => {
+      const bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+      if (!isPhone()) return bmp
+      const top = Math.max(bmp.width, bmp.height)
+      if (top <= PHONE_MAX) return bmp
+      const scale = PHONE_MAX / top
+      try {
+        const small = await createImageBitmap(bmp, {
+          resizeWidth: Math.max(1, Math.round(bmp.width * scale)),
+          resizeHeight: Math.max(1, Math.round(bmp.height * scale)),
+          resizeQuality: 'high',
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+        })
+        bmp.close()
+        return small
+      } catch { return bmp }
+    })
+    line = p.catch(() => {})
+    return p
+  }
 
   class Loader extends THREE.ImageBitmapLoader {
     override load(url: string, onLoad?: (picture: ImageBitmap) => void, _onProgress?: unknown, onError?: (e: unknown) => void): undefined {

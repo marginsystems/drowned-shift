@@ -26,6 +26,7 @@ export interface Spatter {
   /** Marks the film targets lost after a graphics reset so the next prepare() rebuilds both. */
   lost(): void
   reset(): void
+  dispose(): void
 }
 export function createSpatter(random: () => number, pass: (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => THREE.ShaderMaterial, draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void, put: (mesh: THREE.Object3D, to: THREE.WebGLRenderTarget) => void): Spatter {
   const kind = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false } as const
@@ -110,6 +111,7 @@ export function createSpatter(random: () => number, pass: (uniforms: Record<stri
       if (step > 0) { dry.uniforms.was!.value = uniforms.film.value === none ? none : was.texture; dry.uniforms.dt!.value = step; draw(dry, now); (mesh.material as THREE.ShaderMaterial).uniforms.wide!.value = wide; put(mesh, now); films.reverse(); uniforms.film.value = now.texture; step = 0 }
     },
     reset() { for (const d of drops) d.r = 0; left = 0; uniforms.film.value = none; uniforms.filmed.value = 0 },
+    dispose() { if (films) { for (const f of films) f.dispose(); films = null } none.dispose(); dry.dispose(); shape.dispose(); (mesh.material as THREE.Material).dispose() },
   }
 }
 /** Goes into the last pass. vec2 through(vec2 q): where one looks through the film. vec3 stained(vec3 c, float room): the picture with the film before it; room: how bright it is around. */

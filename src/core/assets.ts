@@ -21,6 +21,10 @@ export interface CoreAssets extends Assets {
   again(): Promise<void>
   /** When the pictures that somebody took off the graphics card are there to be drawn again. */
   ready(): Promise<void>
+  /** Drops the cached raw bytes of a one-shot binary once its owner has parsed it. */
+  release(path: string): void
+  /** Terminates the KTX2 Basis transcoder worker once startup textures are decoded. */
+  dropTranscoder(): void
 }
 
 export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: string) => void): CoreAssets {
@@ -49,7 +53,7 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   const manager = new THREE.LoadingManager()
   manager.setURLModifier(url => url.endsWith('basis_transcoder.js') ? basisJs : url.endsWith('basis_transcoder.wasm') ? basisWasm : url)
   let ktx2: KTX2Loader | null = null
-  const basis = () => (ktx2 ??= new KTX2Loader(manager).setTranscoderPath('./').detectSupport(renderer))
+  const basis = () => (ktx2 ??= new KTX2Loader(manager).setTranscoderPath('./').setWorkerLimit(1).detectSupport(renderer))
   const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy()), pictures = createPictures(renderer)
   const models = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).register(p => pictures.plugin(p))
 
@@ -66,6 +70,8 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     get progress() { return best },
     again: () => pictures.again(),
     ready: () => pictures.ready(),
+    release(path) { release(path) },
+    dropTranscoder() { if (ktx2) { ktx2.dispose(); ktx2 = null } },
     gltf: path => once('gltf:' + path, async () => {
       const data = await bytes(path)
       if (path.endsWith('.ktx2.glb') || holds(data, 'KHR_texture_basisu')) models.setKTX2Loader(basis())

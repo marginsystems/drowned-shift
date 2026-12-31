@@ -1,6 +1,7 @@
 // The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
 import type { Ctx, DoorId, Glows, ZoneId } from '../contract.ts'
+import { isPhone, releaseBytes } from '../core/phone.ts'
 import { DOORS, MOON, MOON_COLOR, MOON_LIGHT, SIGNS, SKY_LIGHT, WATER, ZONES, zoneOf } from './layout.ts'
 import { createAge } from './age.ts'
 import { createAir } from './air.ts'
@@ -39,6 +40,8 @@ export interface Look {
   building: THREE.Group; lamps: Lamps; mirror: Mirror; glows: Glows
   /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.mjs needs that. */
   open(): THREE.Object3D[]
+  /** Releases world textures and reflection targets on page teardown. */
+  dispose(): void
 }
 
 const SURFACES = 19, PROP_LAYERS = 20
@@ -67,17 +70,22 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
 
 /** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
-  const { assets, renderer, scene } = ctx, high = ctx.quality === 'high'
+  const { assets, renderer, scene } = ctx, high = ctx.quality === 'high', phone = isPhone()
   // The files come side by side, and are unpacked one by one.
   const next = line(), plain = (t: THREE.Texture) => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter }, photo = (t: THREE.Texture) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8 }
-  const one = (name: string, like: (t: THREE.Texture) => void) => { const path = `world/${name}`; return assets.binary(path).then(() => next(() => picture(assets, renderer, path, like))) }
+  const one = (name: string, like: (t: THREE.Texture) => void, width?: () => number) => { const path = `world/${name}`; return assets.binary(path).then(() => next(() => picture(assets, renderer, path, like, width))) }
+  const ktx = (name: string) => assets.texture(`world/phone/${name}.ktx2`, { srgb: false }).then(texture => {
+    texture.generateMipmaps = false; texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.anisotropy = 1
+    return { texture, fill: async () => { texture.needsUpdate = true; renderer.initTexture(texture) } }
+  })
+  const lightMap = (name: string) => phone ? ktx(name) : one(`${name}.webp`, plain)
   const set = (name: string, count: number, size: number, fine: number) => Promise.all(['color', 'slope', 'arm'].map(k => assets.binary(`world/${name}-${k}.webp`))).then(() => next(() => layers(assets, renderer, name, count, size, fine)))
   const [file, less, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
-    assets.binary('world/cannery.bin'), assets.binary('world/rooms-thin.bin'), one('light-moon.webp', plain), one('light-lamps.webp', plain), one('light-live.webp', plain),
-    set('surfaces', SURFACES, high ? 1024 : 512, 512), set('props', PROP_LAYERS, high ? 512 : 256, 256), one('sky.jpg', t => { photo(t); t.wrapS = THREE.RepeatWrapping }), one('signs.webp', photo), assets.binary('world/rooms-soft.webp').then(() => next(() => createRooms(assets, shared))),
+    assets.binary('world/cannery.bin'), phone ? Promise.resolve(null) : assets.binary('world/rooms-thin.bin'), lightMap('light-moon'), lightMap('light-lamps'), lightMap('light-live'),
+    set(phone ? 'phone/surfaces' : 'surfaces', SURFACES, phone ? 256 : high ? 1024 : 512, phone ? 256 : 512), set(phone ? 'phone/props' : 'props', PROP_LAYERS, phone ? 128 : high ? 512 : 256, phone ? 128 : 256), one('sky.jpg', t => { photo(t); t.wrapS = THREE.RepeatWrapping }, phone ? () => 1024 : undefined), one(phone ? 'phone/signs.webp' : 'signs.webp', photo), assets.binary('world/rooms-soft.webp').then(() => next(() => createRooms(assets, shared, phone))),
   ])
   const head = new DataView(file).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Info, base = 4 + head
-  const brief = new DataView(less).getUint32(0, true), thin = (JSON.parse(new TextDecoder().decode(new Uint8Array(less, 4, brief))) as Thin).meshes
+  const brief = less ? new DataView(less).getUint32(0, true) : 0, thin = less ? (JSON.parse(new TextDecoder().decode(new Uint8Array(less, 4, brief))) as Thin).meshes : null
 
   // ---- light for whatever moves
   const P = info.probes
@@ -144,7 +152,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = !!door
     if (kind === 'glass') mesh.renderOrder = 2.55 // after the mist, which hangs outside
     if (kind === 'outside' || kind === 'above' || zone && !door) {
-      const lists = [list, ...thin.find(q => q.name === m.name && q.props === m.props)!.levels.map(([o, n]) => new Uint32Array(less, 4 + brief + o * 4, n * 3))], p = g.getAttribute('position').array
+      const lists = thin ? [list, ...thin.find(q => q.name === m.name && q.props === m.props)!.levels.map(([o, n]) => new Uint32Array(less!, 4 + brief + o * 4, n * 3))] : [list], p = g.getAttribute('position').array
       const length = lists.reduce((n, l) => n + l.length * 2, 0), every = m.short ? new Uint16Array(length) : new Uint32Array(length); let from = 0
       const kinds = lists.map(l => ([0, 2] as const).map(axis => {
         const part = every.subarray(from, from + l.length); part.set(l); const slices = slice(p, part, axis); for (const s of slices) s.start += from
@@ -156,6 +164,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     into.add(mesh)
     if (door) { const d = DOORS.find(q => q.id === door)!; doors.set(door, { mesh: into, zone: d.zone, open: false, now: 0, opening: OPENINGS.find(o => o.door === door)!.box, way: door === 'freezer-door' ? new THREE.Vector3(-d.w * 0.985, 0, 0) : door === 'net-gate' ? new THREE.Vector3(d.w * 0.985, 0, 0) : new THREE.Vector3(0, d.h * 0.985, 0) }) }
   }
+  releaseBytes(assets, 'world/cannery.bin')
+  if (less) releaseBytes(assets, 'world/rooms-thin.bin')
   const words = signs(paint.texture, shared); building.add(words)
   scene.add(building)
   const sea = createSea(ctx, sky.texture, shared, toMoon); scene.add(sea.group)
@@ -182,7 +192,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   settle()
   const range: [number, number] = [0, 0], sight = createSight()
   /** Takes the order in which less of a room is left for this part of the picture, and no more of it than that. */
-  const fit = (p: typeof pieces[number], part: Part, kind: number) => { let least = Infinity; for (const slices of p.kinds[kind]!) { sight.range(slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry.setDrawRange(range[0], n) } } }
+  const fit = (p: typeof pieces[number], part: Part, kind: number) => { let least = Infinity; for (const slices of p.kinds[Math.min(kind, p.kinds.length - 1)]!) { sight.range(slices, part, range); const n = range[1] - range[0]; if (n < least) { least = n; p.mesh.geometry.setDrawRange(range[0], n) } } }
   /** Whether one can look through a door: at the net always, and at the others from the moment they are paid for. Stations begins to open
    *  them then, and says so with setDoor only when somebody fits through. From behind, a shut door stands at the far end of its opening,
    *  and the threshold before it belongs to the other room. */
@@ -261,5 +271,10 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     },
     reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) { d.open = false; move(d, 0) } },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) move(d, Number(open)) } },
+    dispose() {
+      for (const t of [surfaces.color, surfaces.shape, props.color, props.shape, lightA.texture, lightB.texture, lightC.texture, sky.texture, paint.texture, shines.texture, probes, shared.wGrain?.value as THREE.Texture | undefined]) t?.dispose()
+      for (const rt of seen) rt.dispose()
+      seen = []
+    },
   }
 }

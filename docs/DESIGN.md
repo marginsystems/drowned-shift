@@ -144,12 +144,12 @@ The base game has a 60 MB target. The Dock Cleaver adds a separate 12.1 MB allow
 
 | Part | At most |
 | --- | --- |
-| World | 24.4 |
-| Eight guns | 13.8 |
-| Zombies | 9.8 |
-| Stations | 2 |
-| Code and interface | 2.8 |
+| World | 24.9 |
+| Eight guns | 13.7 |
+| Zombies | 9.7 |
+| Stations | 2.1 |
+| Code and interface | 2.9 |
 | Hands | 3 |
-| Sound recordings | 1.3 |
-| Knife and the rest of the weapons | 2.8 |
+| Sound recordings | 1 |
+| Knife and the rest of the weapons | 2.6 |
 | Together | 59.9 |

@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import { preview } from 'vite'
 import { guard, launch, watch } from './browser.mjs'
 import { limits } from './limits.mjs'
+import { phoneCheck } from './mobile.mjs'
 
 const server = await preview({ preview: { port: 5211 }, logLevel: 'warn' }), url = server.resolvedUrls.local[0]
 const browser = await launch(), shots = process.argv.includes('--shots')
@@ -122,12 +123,15 @@ async function meter(page, seconds = 1, turn = 0) {
 async function screens() {
   // Small, because the processor draws it. Only pictures for people are large.
   const [width, height] = shots ? [1440, 900] : [480, 270], page = await browser.newPage({ viewport: { width, height } })
+  const phoneAssets = []
+  page.on('request', r => { if (/\/phone\//.test(r.url())) phoneAssets.push(r.url()) })
   watch(page, bad)
   await page.goto(url + '?check&seed=7')
   // There is lightning behind the menu, so the warning has to stand before that.
   const warned = () => page.evaluate(() => [document.body.dataset.screen, document.querySelector('.flashes')?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && /flashing lights/.test(document.querySelector('.flashes').innerText)])
   await page.waitForSelector('.flashes'); assert.deepEqual(await warned(), ['loading', true])
   await at(page, 'menu'); await ok('loads and reaches the menu', page); assert.deepEqual(await warned(), ['menu', true]); await ok('warns of flashing lights while it loads and in the menu')
+  assert.deepEqual(phoneAssets, [], 'desktop must not request phone-only textures')
   await page.evaluate(() => { window.built = new Set(__shift.ctx.renderer.info.programs.map(p => p.id)) })
 
   // The opening takes its 5 seconds, however few pictures this machine draws in them.
@@ -359,11 +363,17 @@ async function light() {
   const r = await limits(page, url); await ok(`is light enough: ${r}`); await page.close()
 }
 
+/** Mobile touch (430x739, pointer: coarse) stays under Safari's download, graphics and script memory limits. */
+async function mobile() {
+  const summary = await phoneCheck(browser, url, { shots })
+  await ok(summary)
+}
+
 // Two lanes at a time: all WebGL checks stay sequential in the first lane so SwiftShader never runs two heavy scenes at once,
 // while the second lane runs the headless `?check=blind` / no-WebGL checks alongside them. All go on to their end, so one failure
 // never hides another.
 const failed = [], turns = async (...list) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens, late, first, light), turns(refused, wholeRun, sameRun, opening, hits, framed)])
+await Promise.all([turns(screens, late, first, light, mobile), turns(refused, wholeRun, sameRun, opening, hits, framed)])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')

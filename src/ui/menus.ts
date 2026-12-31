@@ -96,7 +96,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   const quiet = () => { sound.setAttribute('aria-pressed', String(!ctx.settings.muted)); sound.setAttribute('aria-label', ctx.settings.muted ? 'Turn sound on' : 'Turn sound off') }
   const mute = () => { ctx.settings.muted = !ctx.settings.muted; ctx.settings.save(); quiet(); settings.read() }
   sound.addEventListener('click', mute)
-  const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Turn the phone on its side'))
+  const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Wider view: hold the phone sideways'))
   // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
   // already. It is not a part of the loading page, whose content a screen reader leaves out.
   const flashes = el('p', 'flashes', el('b', '', 'Warning: flashing lights'), el('span', '', el('span', 'which', 'Gunfire, lightning and failing lamps flash in this game. '), 'This can set off seizures in people with photosensitive epilepsy. Normal shooting can flash more than is recommended for them; “Fewer flashes” cuts that down, but is no guarantee. If you feel unwell, stop playing.'))

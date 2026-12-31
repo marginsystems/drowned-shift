@@ -89,6 +89,7 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
       shared.glass.value.set(1 / p[0]!, 1 / p[5]!, 1 / near, 1 / far - 1 / near); shared.tall.value = shared.size.value.y * 0.5 * p[5]!; shared.fog.value = fog
       draw(look, raw); draw(blur, calm)
     },
+    dispose() { raw.dispose(); calm.dispose(); scene.depthTexture?.dispose(); look.dispose(); blur.dispose() },
   }
 }
 /** float touch(vec2 uv, out vec3 air): how open the place is, 0..1, and the haze before it. Takes the four nearest points of the small picture, those on the same surface first. */
