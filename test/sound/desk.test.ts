@@ -241,6 +241,21 @@ it('a row of kills knocks, has an end unless the player is down, and a tide that
   ctx.bus.emit('tide:clear', { tide: 1, slack: 20 }); run(2); expect(feats()).toEqual(['tide.held']); expect(heard).toContain('release'); heard.length = 0
   ctx.player.alive = false; row(12, true); expect(feats()).toEqual([])
 })
+it('the Foreman has a directional bell and an unmistakable wind-up even after another scream', () => {
+  wake(); run(1)
+  const m = desk.mixer!, play = m.play.bind(m), notes: [string, number | undefined, number][] = []
+  m.play = (name, at, more, rate, delay = 0, cut) => {
+    if (/^foreman\.|^overhaul\.|^pay$/.test(name)) notes.push([name, at?.x, delay])
+    return play(name, at, more, rate, delay, cut)
+  }
+  const at = v(-2, 0, -1)
+  ctx.rules = { ...ctx.rules, foreman: { id: 5, maxHealth: 400 } }
+  ctx.bus.emit('foreman:rise', { id: 5, at })
+  for (const id of [4, 5]) ctx.bus.emit('zombie:growl', { id, at, mood: 'scream' })
+  ctx.bus.emit('foreman:down', { id: 5, at }); run(.3)
+  ctx.bus.emit('buy', { kind: 'weapon', id: 'sidearm', at, cost: 0, level: 1 })
+  expect(notes).toEqual([['foreman.rise', -2, 0], ['foreman.rush', -2, 0], ['foreman.down', undefined, .09], ['overhaul.1', -2, 0]])
+})
 it('one hears a magazine run out', () => {
   wake(); run(1); const seen: [string, number, number][] = [], play = desk.mixer!.play.bind(desk.mixer!); desk.mixer!.play = (name, at, more = 0, rate = 1, ...a) => { seen.push([name, more, rate]); return play(name, at, more, rate, ...a) }
   // The desk leans every shot by dice of its own, 1.2 dB to the crack for each dB off the body. That is taken out again here, so that what is left is the magazine alone.

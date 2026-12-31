@@ -45,8 +45,11 @@ export function createRules(ctx: Ctx): Rules {
   const paid = new Map<number, { step: number; hits: number }>()
   /** True while rules itself puts bodies down: nobody earns that. */
   let tidying = false
+  let key = false, supply = false
 
   const rules: Rules = {
+    get foreman() { return director.foreman },
+    get key() { return key },
     tide: 0, phase: 'slack', special: null as SpecialTide | null, left: 0, scrip: SCRIP.start, kills: 0, headshots: 0, best: { tide: 0, scrip: 0, streak: 0 } as Best, perks, boards, openDoors, buffs, prompt: null, progress: 0,
     earn(amount, reason, at) {
       if (over || !(amount > 0) || !Number.isFinite(amount)) return
@@ -78,7 +81,15 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.on('zombie:hit', e => { quiet = 0; if (e.damage > 0) hit(e.id, e.point) })
       ctx.bus.on('zombie:die', e => {
         paid.delete(e.id); quiet = 0
+        const marked = director.foreman?.id === e.id
         if (!director.died(e.id) || over || tidying) return
+        if (marked && e.by !== 'pickup') {
+          // Once the route is open, or if the last key went unused, take just
+          // the ammunition. Wait for the shot to finish before filling a gun.
+          supply = key || openDoors.size >= ctx.world.doors.length
+          if (!supply) key = true
+          ctx.bus.emit('foreman:down', { id: e.id, at: e.point })
+        }
         const last = director.pending + director.alive.size === 0
         rules.kills++; tale.kill()
         // Dead Calm is luck and no deed, but it may end a tide.
@@ -96,6 +107,7 @@ export function createRules(ctx: Ctx): Rules {
       ctx.bus.on('player:down', e => { if (e.revives) { spent = true; upBy = ctx.now + DIRECTOR.getUp } else end() })
     },
     reset() {
+      key = supply = false
       rules.tide = specialAt = 0; rules.phase = 'slack'; rules.special = null; rules.left = 0; rules.scrip = SCRIP.start; rules.kills = rules.headshots = 0
       rules.prompt = null; rules.progress = 0
       perks.clear(); boards.clear(); openDoors.clear(); openZones.clear(); buffs.clear(); paid.clear(); learned.clear()
@@ -115,6 +127,7 @@ export function createRules(ctx: Ctx): Rules {
         if (!started) ctx.bus.emit('run:start', { seed: Math.floor(ctx.random() * 2 ** 32) })
       }
       if (spent) loseTins()
+      if (supply) { supply = false; ctx.weapons.refill() }
       tick(dt)
       crane.step(dt); finds.step(dt)
       water(dt)
@@ -253,7 +266,7 @@ export function createRules(ctx: Ctx): Rules {
 
   /** What is asked at a spot that can be used, or -1 when there is nothing for sale. One price for the prompt, for asks and for the purse. */
   function askedAt(t: Thing): number {
-    if (t.kind === 'door') return (t.spot as DoorSpot).cost
+    if (t.kind === 'door') return key ? 0 : (t.spot as DoorSpot).cost
     if (t.kind === 'perk') return tinPrice((t.spot as PerkSpot).perk)
     if (t.kind === 'crate') return crane.stage === 'idle' && crane.stocked() ? CRANE.price : -1
     const { weapon } = t.spot as WeaponSpot
@@ -276,7 +289,7 @@ export function createRules(ctx: Ctx): Rules {
     if (kind === 'board') return 'Nail up a plank'
     // A door is called what it is, "Freezer door".
     const { label } = spot as DoorSpot
-    return `Open the ${label.charAt(0).toLowerCase()}${label.slice(1)}`
+    return key ? `Unlock ${label.toLowerCase()} · resupply` : `Open the ${label.charAt(0).toLowerCase()}${label.slice(1)}`
   }
   function describe(t: Thing) {
     if (t.kind === 'board') setPrompt(t, 'board', 0, true, USE.hold.board * (perks.has('quickhands') ? TIN.quick : 1))
@@ -317,14 +330,32 @@ export function createRules(ctx: Ctx): Rules {
   }
   function setBusy(on: boolean) { if (busy !== on) ctx.weapons.setBusy((busy = on)) }
 
+  // The first overhaul of one gun is on the house. Prefer the one in
+  // hand, then the other slot (including a gun carried behind a cleaver).
+  function service(at: Vector3) {
+    const w = ctx.weapons
+    w.refill()
+    if (!w.overhaul) return
+    for (let i = 0; i < w.slots.length; i++) {
+      const slot = w.slots[(w.active + i) % w.slots.length]
+      if (!slot || slot.level || !workOn(slot.id)) continue
+      w.overhaul(slot.id, OVERHAUL.damage[0]!)
+      ctx.bus.emit('buy', { kind: 'weapon', id: slot.id, cost: 0, at, level: 1 })
+      break
+    }
+  }
+
   function buy(t: Thing, p: Prompt) {
     const at = t.spot.position.clone()
     if (!p.can) { ctx.bus.emit('buy:refused', { reason: rules.scrip < p.cost ? 'scrip' : t.kind === 'crate' && crane.stage !== 'idle' ? 'busy' : 'owned', at }); return }
     if (!rules.spend(p.cost)) return
     if (t.kind === 'door') {
+      const earned = key
+      key = false
       openDoors.add(t.spot.id); findZones()
       ctx.bus.emit('buy', { kind: 'door', id: t.spot.id, cost: p.cost, at })
       ctx.bus.emit('door:open', { door: t.spot.id, at })
+      if (earned) service(at)
     } else if (t.kind === 'perk') {
       const { perk } = t.spot as PerkSpot
       if (perk === 'secondwind') winds++

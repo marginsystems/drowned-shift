@@ -46,6 +46,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     bare: false, fuel: false,
     other: null as string | null, reload: 0,
     scrip: 0, tide: 0, rising: false, left: 0,
+    stamp: '', stampAge: GONE, bounty: 0, chain: 0,
     /** 0 low water .. 1 high water: what is left of a tide, or how close the next one is. */
     level: 0,
     /** Seconds until the next tide, null when nobody has said. */
@@ -72,7 +73,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
   /** How many went down in a row, 0 when there is nothing to show. left: 1 just after a kill .. 0 the time is up. kick: seconds since the last kill. */
   const combo = { count: 0, left: 0, over: false, paid: 0, kick: GONE, age: GONE }
-  let comboEnds = 0, comboFor = 1
+  let comboEnds = 0, comboFor = 1, carried = false
   const rows: Row[] = []
   let total = 0, seenTide = 0, seenRising = false, begun: number | null = null, killsBefore = 0, ends: number | null = null, slackFor = 0
   let nextGain = 0, version = 0, told = '', planks = 0, learned: Habit | null = null
@@ -82,6 +83,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   const waiting: { head: string; more: string; seconds: number }[] = []
 
   function clear() {
+    hud.stampAge = GONE; hud.bounty = hud.chain = 0; carried = false
     hud.markAge = hud.newsAge = hud.cardAge = hud.noAge = hud.callAge = GONE; hud.news = hud.newsMore = hud.call = hud.callTail = hud.callHead = hud.callMore = ''; next = null; calling = false; waiting.length = 0
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
@@ -141,6 +143,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   bus.on('zombie:die', e => { if (e.by !== 'pickup' && e.weapon !== 'cleaver') mark('kill') })
   bus.on('player:hurt', hurt)
   bus.on('combo', e => {
+    hud.chain = e.over ? 0 : e.count
     if (e.over) { if (combo.count && !combo.over) { combo.count = Math.max(combo.count, e.count); combo.over = true; combo.age = 0 } return }
     // The end of the last one stands until the next is worth showing.
     if (e.count < COMBO.from) return
@@ -150,9 +153,27 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   bus.on('scrip', e => { if (e.reason === 'combo') combo.paid += e.amount; gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount); if (e.reason === 'board') planks++ })
   bus.on('tide:clear', e => { ends = ctx.now + e.slack; slackFor = e.slack; learned = e.learned ?? null })
   bus.on('tide:start', () => { learned = null })
+  // Use the payout itself, so a double, multi-kill or boosted hit is
+  // never guessed from the weapon. Fold one blast into one impression.
+  bus.on('scrip', e => {
+    if (e.reason !== 'kill' && e.reason !== 'headshot' && e.reason !== 'melee') return
+    const same = hud.stampAge < 0.12
+    hud.bounty = (same ? hud.bounty : 0) + e.amount
+    hud.stampAge = 0
+    hud.stamp = same ? 'Multi-kill' : e.reason === 'headshot' ? 'Headshot' : e.reason === 'melee' ? 'Cut down' : 'Kill'
+  })
+  bus.on('door:open', () => { carried = false })
+  bus.on('foreman:down', () => {
+    if (!ctx.rules.key || carried) { news('Foreman down', 'Ammo replenished'); return }
+    carried = true
+    const w = ctx.weapons, fresh = w.slots.some(s => s && !s.level && w.stats[s.id]?.kind !== 'melee')
+    news('Foreman’s key', fresh ? 'Open a door for ammo and a free gun upgrade' : 'Open a door for a free refill')
+  })
   bus.on('perk', e => { const t = TINS[e.perk as PerkId]; if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '') })
   bus.on('pickup:take', e => { const f = FINDS[e.pickup as PickupId]; if (f) news(f.name, f.does) })
-  bus.on('buy', e => { if (e.level) news(named(e.id, e.level), 'Overhauled. It hits harder') })
+  bus.on('buy', e => {
+    if (e.level) news(named(e.id, e.level), e.cost === 0 ? 'Full ammo · 50% more damage' : 'Overhauled. It hits harder')
+  })
   bus.on('buy:refused', e => { hud.noAge = 0; hud.noScrip = e.reason === 'scrip' })
   bus.on('crate', e => {
     if (e.stage !== 'move') return
@@ -224,6 +245,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud.progress = p ? Math.min(1, Math.max(0, rules.progress)) : 0
 
     const seen = hud.away ? 0 : dt
+    hud.stampAge += dt
     combo.kick += dt; combo.age += seen
     if (combo.count && !combo.over) { combo.left = Math.min(1, Math.max(0, (comboEnds - ctx.now) / comboFor)); if (ctx.now > comboEnds + COMBO.late) { combo.over = true; combo.age = 0 } }
     if (combo.over && combo.age >= COMBO.life) { combo.count = 0; combo.over = false }

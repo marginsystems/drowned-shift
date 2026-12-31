@@ -95,7 +95,13 @@ export function overhaul(d: Dsp, level: number): Wave {
     const f = 610 * tune * (1 + k * .09); d.add(x, d.modes(.34, [[f, 1, .2 / tune], [f * 2.71, .6, .11], [f * 4.9, .25, .05]], .01), .5 * v, t + after); d.add(x, d.env(d.sine(.12, glide(190, 105, .04)), .0008, .07), .9 * v, t + after); d.add(x, d.env(d.low(d.white(.04), 1500), .0005, .014), .6 * v, t + after)
   }
   t += .02; d.add(x, slide(d, .16, 700, 1500), .3, t); d.add(x, slide(d, .16, 1500, 700), .34, t + .17); d.add(x, slide(d, .07, 900, 2100), .5, t + .37); d.add(x, clack(d, 2.1, .9, .85), 1.1, t + .43); d.add(x, d.env(d.sine(.12, glide(150, 78, .05)), .001, .08), .8, t + .435)
-  return d.seal(x.subarray(0, Math.ceil((t + .85) * d.rate)) as Wave, .0006, .12)
+  // The brass sings under tension, then locks into a chord when the bolt meets the frame.
+  const ring = [293.7, 349.2, 440][level - 1]
+  const charge = d.band(d.pulses(.43, glide(43, 140, .42), .25), glide(315, ring * 3, .41), 1.2)
+  d.add(x, d.gain(d.peak(charge), swell([0, 0], [.34, .17], [.41, .4], [.43, 0])), 1, t)
+  // Keep the lock in time with the hands, even after all three pairs of taps.
+  d.add(x, d.modes(.21, [[ring, .42, .16], [ring * 1.5, .32, .13], [ring * 2.71, .2, .08]], .003), 1, t + .435)
+  return d.seal(x.subarray(0, Math.ceil((t + .65) * d.rate)) as Wave, .0006, .075)
 }
 /** What the rings of an overhauled gun do after a shot. */
 export function ringing(d: Dsp): Wave { const f = d.hz(560, 610), x = d.modes(.9, [[f, 1, .62], [f * 1.49, .7, .5], [f * 2.76, .28, .26], [f * 4.05, .08, .12]], .01); return d.seal(d.gain(x, t => Math.min(1, t / .006)), .002, .2) }

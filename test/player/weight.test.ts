@@ -28,6 +28,53 @@ async function stage(id = 'carbine', height = 0) {
 }
 
 describe('weight', () => {
+  it('kicks the Tallyman on the click, then yields at the shoulder without dragging the shot off its line', async () => {
+    const { ctx, player, run, keys } = await stage('sidearm')
+    const origin = player.eye(new THREE.Vector3()), aimed = player.look(new THREE.Vector3())
+    let shots = 0
+    ctx.bus.on('weapon:fire', e => {
+      shots++
+      expect(e.origin.distanceTo(origin)).toBeLessThan(1e-7)
+      expect(e.dir.angleTo(aimed)).toBeLessThan(0.002)
+    })
+    const travel = () => ctx.camera.position.distanceTo(origin)
+    keys.tap('fire'); run(STEP)
+    expect(ctx.camera.rotation.x).toBeGreaterThan(0.03)
+    expect(ctx.camera.fov).toBeLessThan(ctx.settings.fov - 0.9)
+    expect(travel()).toBeLessThan(1e-6)
+    run(2 * STEP)
+    expect(travel()).toBeGreaterThan(0.016)
+    expect(travel()).toBeLessThan(0.018)
+    const back = ctx.camera.position.clone().sub(origin)
+    expect(back.angleTo(ctx.camera.getWorldDirection(new THREE.Vector3()).negate())).toBeLessThan(1e-6)
+    // Hit stop can draw the same simulation instant many times.
+    for (let i = 0; i < 4; i++) player.frame(STEP, 1)
+    expect(travel()).toBeCloseTo(back.length(), 9)
+    run(6 * STEP); keys.tap('fire'); run(2 * STEP)
+    expect(shots).toBe(2)
+    run(1)
+    expect(travel()).toBeLessThan(1e-6)
+    expect(ctx.camera.getWorldDirection(new THREE.Vector3()).angleTo(aimed)).toBeLessThan(1e-6)
+  })
+  it('braces the shoulder behind the sights and respects shake, fewer flashes and restarts', async () => {
+    const recoil = async (aim: boolean, shake = 1, fewer = false, upgraded = false) => {
+      const { ctx, player, run, keys, w } = await stage('sidearm')
+      ctx.settings.shake = shake; ctx.settings.fewerFlashes = fewer
+      if (upgraded) w.overhaul!('sidearm', 1.5)
+      if (aim) keys.press('aim')
+      run(2); keys.tap('fire'); run(3 * STEP)
+      const at = player.eye(new THREE.Vector3()), back = ctx.camera.position.distanceTo(at)
+      player.reset(); player.frame(STEP, 1)
+      expect(ctx.camera.position.distanceTo(at)).toBeLessThan(1e-6)
+      return back
+    }
+    const hip = await recoil(false)
+    expect(await recoil(true)).toBeCloseTo(hip * 0.6, 6)
+    expect(await recoil(false, 0.5)).toBeCloseTo(hip / 2, 6)
+    expect(await recoil(false, 0)).toBeLessThan(1e-6)
+    expect(await recoil(false, 1, true)).toBeLessThan(1e-6)
+    expect(await recoil(false, 1, false, true)).toBeGreaterThan(hip)
+  })
   it('gathers a sprint within 0.25 s, and stands still again within 0.2 s and half a metre', async () => {
     const { player, keys, run } = await stage(); let t = 0
     keys.input.move.y = 1; keys.press('sprint'); run(0.25, () => { t++; if (t === 4) expect(-player.velocity.z).toBeGreaterThan(2.5) }); const top = -player.velocity.z; run(0.5); expect(top).toBeCloseTo(-player.velocity.z, 5)

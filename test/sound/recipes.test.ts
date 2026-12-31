@@ -80,6 +80,15 @@ describe.each([['with the tape', taped], ['without it', made]])('told apart with
       expect(power(pump, .11, .15) - power(pistol, .11, .15)).toBeGreaterThan(12)
     }
   })
+  it('the Tallyman slide strikes the rear stop and comes home with the animation', () => {
+    for (const b of of('action.sidearm')) {
+      const x = b.channels[0], total = sum(x)
+      const impact = (t: number) => sum(x.subarray((t - .004) * RATE, (t + .013) * RATE)) / total
+      expect(impact(.025)).toBeGreaterThan(.12)
+      expect(impact(.075)).toBeGreaterThan(.2)
+      expect(impact(.05)).toBeLessThan(.1)
+    }
+  })
   it('the shotgun spreads behind the initial crack and keeps its low mids when folded to mono', () => {
     for (const b of of('body.pump')) {
       expect(b.channels).toHaveLength(2)

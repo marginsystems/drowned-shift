@@ -71,6 +71,9 @@ export interface Events {
    *  no 'melee', which is the knife. heavy: from above, with both shoulders. side: 1 from right to left, -1 back. */
   'weapon:swing': { weapon: WeaponId; heavy: boolean; side: 1 | -1 }
   'zombie:spawn': { id: number; gait: Gait; at: THREE.Vector3 }
+  /** Rules marks one runner per tide. Only a kill by the player earns the key. */
+  'foreman:rise': { id: number; at: THREE.Vector3 }
+  'foreman:down': { id: number; at: THREE.Vector3 }
   'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
   'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
   /** From rules. count of them went down in a row. over comes once, when the row has ended. seconds is how long there
@@ -383,6 +386,10 @@ export type Best = Readonly<{ tide: number; scrip: number; streak?: number }>
  *  the one that struck included. behind: it came from outside the front half of the view. */
 export interface LastBlow { by: Gait | 'blast'; near: number; behind: boolean }
 export interface Rules extends Part {
+  /** Identity and starting health while the Foreman is alive. Current health comes from zombies.list. */
+  readonly foreman?: { id: number; maxHealth: number } | null
+  /** A key opens one door and services the player's weapons. Unused keys carry between tides. */
+  readonly key?: boolean
   tide: number
   phase: 'slack' | 'rising'
   /** What is special about this tide, or about the next one in slack water. */

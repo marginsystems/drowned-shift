@@ -12,7 +12,38 @@ export function rung(d: Dsp, k: number, take = 0): Wave {
   d.add(x, d.modes(.65, brass ? [[f, 1, .48], [f * 2.003, .6, .36], [f * 2.76, .5 * up, .24], [f * 4.1, .4 * up, .14], [f * .5, low, .45]] : [[f, 1, .34], [f * 1.012, .35, .3], [f * 2.41, .95 * up, .22], [f * 3.73, .9 * up, .14], [f * 5.6, .7, .08], [f * .5, low, .24]], .004), .75)
   d.add(x, d.env(d.band(d.white(.05), Math.min(2600, f * 2.6), .7), .0006, .018), brass ? .5 : 1.1); d.add(x, d.env(d.low(d.white(.05), 420), .001, .03), brass ? .3 : .8)
   if (k > 2) d.add(x, d.high(rattle(d, .09, 4, .7), 900), brass ? .1 : .2, .035)
+  // Two kills strike one tin. A longer run lets a second piece of brass ring in sympathy.
+  if (k) d.add(x, d.modes(.45, [[f * .75, .82, .4], [f * 1.5, .46, .29], [f * 2.99, .21, .18]], .005), k * .085, .067)
   return d.seal(d.low(x, 6500), .0008, .15)
+}
+/** The Foreman punches in. A cracked ship's bell, two close partials beating against each other,
+ *  a second, softer strike, and a sustained cold breath below it. */
+export function bell(d: Dsp): Wave {
+  const x = d.buf(3.1)
+  const brass = d.modes(2.8, [[110, .72, 2.3], [220, 1, 2.9], [222.6, .55, 2.5], [265, .42, 1.8], [329, .38, 1.6], [440, .5, 1.2], [606, .35, .95], [876, .31, .7], [1182, .24, .52]])
+  d.add(brass, d.peak(clack(d, 2.6, .48, .75)), .8)
+  d.add(x, brass)
+  d.add(x, brass, .55, .48)
+  const breath = d.band(d.pink(2.6), glide(1200, 170, 1.5), 1.65)
+  d.add(x, d.gain(d.peak(breath), swell([0, 0], [.35, .42], [1.1, .64], [2.55, 0])), .9, .11)
+  return d.seal(x, .0006, .26)
+}
+/** A warning, heard at the shoulder wind-up. No impact at the end as the rush can be interrupted. */
+export function wind(d: Dsp): Wave {
+  const x = d.buf(.77)
+  d.add(x, d.modes(.6, [[220, .75, .57], [265, .42, .45], [440, .56, .29], [606, .43, .2]]))
+  const drag = d.band(d.pulses(.67, glide(48, 135, .57), .55), glide(340, 1510, .59), 1.7)
+  d.add(x, d.gain(d.peak(drag), swell([0, 0], [.1, .33], [.56, 1], [.67, 0])), 1.2, .018)
+  return d.seal(x, .0004, .07)
+}
+/** The same bell as the warning, now answered a fifth lower by the hull in D. */
+export function answer(d: Dsp): Wave {
+  const x = d.buf(1.55)
+  d.add(x, d.modes(.68, [[220, 1, .46], [440, .43, .34], [606, .33, .25], [876, .19, .16]]))
+  d.add(x, d.peak(clack(d, 2.4, .6, .7)), .65)
+  d.add(x, d.modes(1.4, [[73.4, .66, .94], [146.8, 1, 1.26], [293.7, .66, 1.05], [440, .44, .7], [805, .26, .33]]), 1, .115)
+  d.add(x, d.env(d.low(d.pink(.75), glide(1700, 240, .33)), .012, .69), 1.7, .122)
+  return d.seal(x, .0006, .14)
 }
 /** The end of a row: the chain runs out through a brass eye, and the lid falls shut. That is the last of it. size 0 .. 2. */
 export function rungs(d: Dsp, size: number): Wave {

@@ -24,10 +24,10 @@ interface Gun {
 export const GUNS: Record<string, Gun> = {
   // A heavy slide with a sharp attack and a short, low report. Leave space for the slide to close before the next shot.
   sidearm: {
-    crack: { ms: 1.2, bite: 2340, fade: .046, push: 3.6 },
-    body: { bands: [[210, 1.3], [360, 1], [740, .7], [1420, .34]], fade: .195, push: 3.5, close: [3400, 310] },
-    thump: { from: 178, to: 74, fade: .137, grit: 2.4, drop: .025 },
-    steel: [[1420, 1, .042], [2930, .75, .031], [4960, .4, .021]], action: [[.036, 'knock', .76], [.082, 'knock', 1]],
+    crack: { ms: 1.4, bite: 2340, fade: .046, push: 3.6 },
+    body: { bands: [[232, 1.5], [370, 1.25], [740, .6], [1420, .3]], fade: .195, push: 3.5, close: [3400, 310] },
+    thump: { from: 185, to: 76, fade: .135, grit: 2.7, drop: .022 },
+    steel: [[1420, 1, .042], [2930, .75, .031], [4960, .4, .021]], action: [[.025, 'knock', .84], [.075, 'knock', 1]],
   },
   // A long blast with a bright leading edge. Both barrels stay locked until the reload.
   pump: {
@@ -95,14 +95,14 @@ export function crack(d: Dsp, id: string, i = 0): Wave {
       const edge = played(d, 'pump.near', i + 1, d.about(1.08, .05))
       if (edge) d.add(out, d.peak(d.env(d.high(edge.x, 1800), .0002, .08)), .9, d.rand(.004, .008))
     }
-    if (id === 'sidearm') d.low(out, 2750)
+    if (id === 'sidearm') d.low(out, glide(6700, 2150, .013))
     return d.seal(d.drive(d.peak(d.high(out, id === 'pump' ? 150 : 260)), 1.6 + g.push * 1.1, .1), .0001, .01)
   }
   const x = d.blast(.012 + g.fade * 1.6, ms), hiss = d.env(d.high(d.white(.01 + g.fade * 1.6), d.about(g.bite * .55, .1)), .00025, g.fade)
   // The gas is torn, not smooth: it comes in two or three breaths.
   const tear = d.env(d.band(d.white(g.fade * 1.4), d.about(g.bite, .12), .8), .0008, g.fade * .7)
   let out = d.drive(d.mix([x, 1.5], [hiss, .75], [tear, .8, d.rand(.002, .005)]), g.push, .12)
-  if (id === 'sidearm') d.low(out, 2750)
+  if (id === 'sidearm') d.low(out, glide(6700, 2150, .013))
   if (id === 'lever') out = d.mix([out, 1], [ring(d), .8, .001])
   if (id === 'harpoon') out = d.mix([d.env(d.band(d.white(.5), glide(5200, 1900, .3), .7), .004, .26), 1], [d.high(out, 700), .25])
   return d.seal(d.high(out, id === 'pump' || id === 'flare' || id === 'harpoon' ? 120 : 260), .0001, .01)
@@ -151,6 +151,14 @@ export function body(d: Dsp, id: string, i = 0): Wave | [Wave, Wave] {
     d.env(pressure, .0012, g.fade * .74, pump ? .018 : .007)
     d.add(all, d.drive(d.peak(pressure), 2.8, .17), .95, at)
     if (pump) return spread(d, all)
+    // A short pressure front through the grip. Keep the lowest part in the thump layer.
+    // Carry its harmonics into the range of a phone speaker, then clear the slide and the hit.
+    const bark = d.sine(.09, glide(d.about(465, .1), d.about(236, .08), .026))
+    d.add(bark, d.peak(d.band(d.pink(.09), 580, .8)), .8)
+    d.drive(bark, 1.85, .24)
+    d.add(all, d.env(d.high(bark, 195), .001, .095, .009), 1.1, .002)
+    // Round off coincident peaks before loudness matching so the limiter doesn't swallow the slide.
+    d.drive(d.peak(all), 2.25)
   }
   if (id === 'harpoon') {
     // The tube rings, the spring settles, the line runs out behind it and slows down.
@@ -212,14 +220,17 @@ export function action(d: Dsp, id: string, i = 0): Wave {
   else if (id === 'lever') { put(clack(d, 1.05, 1.1, 1.1), .8, 0); put(slide(d, .06, 1700, 3400), .35, .02); put(d.modes(.12, [[1510, .5, .1], [2660, .4, .08], [3890, .3, .06]], .03), .5, .085); put(clack(d, 1.2, 1.2), 1.05, d.about(.2, .05)) }
   else for (const [n, [when, kind, level]] of GUNS[id].action.entries()) {
     // The slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it.
-    const t = d.about(when, .1), real = kind === 'knock' && lay(d, x, id, n ? 'home' : 'back', i, t, level * .8, { lead: .012, rest: .03, weight: .5 })
+    // Tallyman's rear and forward stops follow the slide contacts in cycle.ts.
+    const pistol = id === 'sidearm', t = pistol ? when : d.about(when, .1)
+    const real = kind === 'knock' && lay(d, x, id, n ? 'home' : 'back', i, t, level * .8, { lead: pistol ? .004 : .012, rest: .03, weight: pistol ? 1.15 : .5 })
+    if (pistol) put(d.modes(.06, [[365, .6, .046], [930, .35, .031]], .04), level * (real ? .75 : .28), t)
     put(kind === 'belt' ? rattle(d, .06, 5, 1.1) : kind === 'spring' ? twang(d, id === 'harpoon' ? 190 : 415) : kind === 'air' ? d.env(d.high(d.white(.12), 2600), .004, .09) : knock(d, GUNS[id].steel), real ? level * .5 : level, t)
   }
   return d.seal(x, .0004, .02)
 }
 /** The last round is out: back it goes, and there it is caught and stays. One hit, and the empty gun that rings after it. */
 export function lock(d: Dsp, id: string, i = 0): Wave {
-  const x = d.buf(.34), { steel } = GUNS[id], t = d.about(id === 'sidearm' ? .05 : .062, .06), real = lay(d, x, id, 'back', i, t, 1, { lead: .014, rest: .16, weight: .8 })
+  const x = d.buf(.34), { steel } = GUNS[id], t = id === 'sidearm' ? .025 : d.about(.062, .06), real = lay(d, x, id, 'back', i, t, 1, { lead: id === 'sidearm' ? .004 : .014, rest: .16, weight: .8 })
   d.add(x, d.peak(knock(d, steel)), real ? .3 : 1, t); d.add(x, d.peak(d.modes(.24, steel.map(([f, g, s]) => [f * .82, g, s * 3.2] as Mode), .02)), .22, t + .002); return d.seal(x, .0004, .04)
 }
 /** The guns that can jam: those that feed themselves. */

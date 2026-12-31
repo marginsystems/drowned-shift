@@ -25,7 +25,7 @@ import { SHUT, SlowMotion } from './slowmo.ts'
 
 const OPEN = 21000
 /** For each gun: how much of the building it wakes in dB, how deep that sounds, how soon in seconds, and how bright in Hz. */
-const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [2, .93, .012, 8200], pump: [4.5, .74, .027, 7600], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
+const WAKES: Record<string, [level: number, pitch: number, after: number, top: number]> = { sidearm: [3, .84, .02, 6700], pump: [4.5, .74, .027, 7600], carbine: [2.5, 1.02, .012, 21000], smg: [-9, 1.24, .008, 5200], lever: [4, .9, .016, 13000], lmg: [0, .88, .018, 3600], harpoon: [-15, 1.1, .03, 3000], flare: [-7, .78, .03, 1500] }
 /** The cold store swallows most of a shot, the boiler house and the open water keep it. */
 const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
 /**
@@ -33,7 +33,7 @@ const KEEPS: Record<Room, number> = { floor: 1, cold: -2, boiler: 1.5, slip: 1 }
  * left). So the mark of a hit comes a little later, when the shot has fallen, and louder by this many dB. What flies slower is
  * heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
  */
-const THROUGH: Record<string, number | undefined> = { sidearm: 2.5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
+const THROUGH: Record<string, number | undefined> = { sidearm: 3.5, pump: 4, carbine: 1.5, smg: 2, lever: 3, lmg: 4 }, LATE = .045, AFTER = .09
 /** These actions move only on an explicit cycle or reload. */
 const BY_HAND: Record<string, boolean> = { pump: true, lever: true }
 const KIND: Record<string, string> = { pistol: 'sidearm', shotgun: 'pump', rifle: 'carbine', smg: 'smg', heavy: 'lmg', special: 'harpoon' }
@@ -164,8 +164,16 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     there(`${e.part === 'body' ? 'flop' : e.part === 'hand' ? 'slap' : 'knee'}.${floor}`, at, more); if (e.part === 'body') { crowd!.knocked(e.id); there('rest', at, 0, 1, .16 + rand() * .12) }
   })
   on('blast', e => blast(e.at, e.radius))
+  // The bell carries through the building. The intake of breath comes from the Foreman himself.
+  on('foreman:rise', (e, m) => {
+    m.play('foreman.rise', eyes(e.at, 1.5))
+    m.duck('place', 4, .65, .55)
+    m.duck('music', 4, .65, .55)
+  })
+  on('foreman:down', () => feats?.foremanDown())
   // A scream is worth something only while it is rare.
   on('zombie:growl', (e, m) => {
+    if (e.mood === 'scream' && e.id === ctx.rules.foreman?.id) there('foreman.rush', e.at)
     // Whatever you are firing, one that goes for you from close by gets through it.
     if (e.mood === 'attack' && m.now > warned && m.distance(e.at) < 4.5) { warned = m.now + .8; m.duck('gun', 6, .32, .2) }
     const over = e.mood === 'attack' && m.now - shotAt < .2 ? 5 : 0
@@ -183,7 +191,12 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
   // A door with a motor tells its story itself, moment by moment.
   const roller = new Gate(there, (s, over) => mix?.stop(s, over)); on('door:machine', e => { roller.machine(e) })
   on('door:open', e => { if (!ctx.stations?.machine?.(e.door)) there(/freez|cold/i.test(e.door) ? 'door.freezer' : /net|slip|gate/i.test(e.door) ? 'door.net' : 'door.shutter', eyes(e.at, 1)) })
-  on('buy', (e, m) => { m.play('pay', e.at); if (e.kind === 'weapon') m.play(e.level ? `overhaul.${Math.min(3, e.level)}` : 'unhook', e.at, 0, 1, .28); if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, .28) })
+  on('buy', (e, m) => {
+    const delay = e.cost > 0 ? .28 : 0
+    if (e.cost > 0) m.play('pay', e.at)
+    if (e.kind === 'weapon') m.play(e.level ? `overhaul.${Math.min(3, e.level)}` : 'unhook', e.at, 0, 1, delay)
+    if (e.kind === 'ammo') m.play('ammo', e.at, 0, 1, delay)
+  })
   on('buy:refused', (e, m) => { m.play('refused', e.at) })
   on('scrip', (e, m) => { if (e.amount > 0) m.play(e.reason === 'hit' || e.reason === 'board' ? 'token' : 'tokens') })
   ctx.bus.on('moment', e => { slow?.moment(); feats?.worth(e.kind === 'last') })

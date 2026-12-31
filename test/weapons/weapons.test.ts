@@ -316,6 +316,20 @@ describe('in the hand', () => {
         for (let i = 0; i < 20; i++) { run(STEP); wide() } expect(wide()).toBeCloseTo(before, 0)
       }
     })
+    it('gives the pistol a short stop on a body, a deeper one on a kill and none on a miss', async () => {
+      const { ctx, keys, run, dummies } = await armed([V(0, 0, -3)])
+      const stops: number[] = []
+      ctx.fx.hitStop = t => stops.push(t)
+      dummies.list[0].health = 150
+      keys.press('aim'); run(1)
+      for (let i = 0; i < 3; i++) { keys.tap('fire'); run(0.45) }
+      expect(dummies.list[0].took).toHaveLength(2)
+      expect(stops).toHaveLength(2)
+      expect(stops[0]).toBeGreaterThan(0.01)
+      expect(stops[0]).toBeLessThan(STEP)
+      expect(stops[1]).toBeGreaterThan(3 * STEP)
+      expect(stops[1]).toBeLessThan(4 * STEP)
+    })
     it('holds the picture on a kill, longer for a slow gun, and not at every kill of a fast one', async () => {
       const longest: Record<string, number> = {}
       for (const id of ['pump', 'lever', 'smg'] as const) {

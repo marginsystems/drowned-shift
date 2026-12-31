@@ -28,7 +28,9 @@ The owner of each part may tune these after playing. Keep them in one table per 
 - Player: 100 health, back to full 4 s after the last hit. A hit takes 34 at first. Walk 4.2 m/s, sprint 6.4 m/s for 4 s.
 - Tide *n* has `min(6 + 4n + floor(n² / 6), 90)` drowned, at most 24 up at once.
 - Health `90 + 55(n - 1)` to tide 9, then 9% more each tide. Slack water is 7 s after the first tide and a second more after each, up to 12.
-- Gaits: all walk on tides 1 and 2; runners from 3; from 6 most run; sprinters from 9. Losing one leg is enough. A survivor falls and crawls after you, even with both legs gone.
+- Ordinary drowned walk on tides 1 and 2. Runners join from 3, most run from 6 and sprinters join from 9. Losing one leg is enough. A survivor falls and crawls after you, even with both legs gone.
+- The Foreman takes one regular place each tide. He alone runs on the first two tides. A bell announces him. Mist gathers for 0.86 seconds before he charges. A hit breaks his rush. He has double health up to 280 extra points.
+- Kill the Foreman to earn a key. Dead Calm earns none. Follow the needle or choose any other locked door. Opening one with a key costs no scrip, replenishes both slots and gives one unmodified gun its first overhaul, favouring the one in hand. A second key or one earned after all doors are open pays out as ammo instead.
 - From 3 on the very last one of a tide sets out behind the others and always walks, so that it can be left alive for a breath. It stays for five minutes as long as it keeps moving. On 4 and 5 the second half comes in one go. Special tides have neither.
 - From 10 on they learn, one thing at a time: planks go two at a time (10), each lot comes in at two ends (11), one in eight crawls in (13), slack water is 7 s (15). A tide later when a special tide is in the way.
 - Special tides, the first on 5 to 7 and then every four to six: in fog they come without bursts and from all around, half as many run and none sprint. A spring tide has 60% of them, with less health, none walks, in packs that each come from one side.
@@ -42,7 +44,7 @@ The owner of each part may tune these after playing. Keep them in one table per 
 
 The bar is [Spider Simulator](https://github.com/marginsystems/spider-simulator): real light, one calm camera, nothing that jitters, every action answered at once, and sounds made in the browser.
 
-**Gunplay punches.** The shot answers on the frame of the click: flash with real light on the walls, kick that recovers by itself, a case that tumbles, sound with a body and a tail that knows the room. A hit has a different sound and mark than a miss, a kill another, a head another again. 30 to 50 ms of hit stop on a kill. The drowned react to where they are hit: a shoulder turns, a knee gives, a head goes.
+**Gunplay punches.** The shot answers on the frame of the click. The muzzle lights the walls, the gun kicks and recovers, a case tumbles and the report echoes around the room. The Tallyman pauses for 14 ms on contact and 56 ms on a kill. A Foreman kill gets an 85 ms beat with cinematic effects on and fewer flashes off. One stamp shows the payout and the length of the chain. The drowned react to where they are hit. A shoulder turns, a knee gives, a head goes.
 
 **The dead are frightening.** Mostly because of what you cannot see. Dark, wet, backlit in the windows, water running off them. Heard before they are seen: a wet breath behind you is louder than one in front. They are uneven, with a drag, a twitch, a head at the wrong angle, a stare. Fast ones do not start fast: they stop, look, then run. Hands come through between the boards first. No jump scare without a cause in the world.
 

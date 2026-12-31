@@ -22,6 +22,7 @@ import { OPENINGS, createSight, slice, type Box as Space, type Part, type Slice 
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
 import { createTraces } from './traces.ts'
+import { createWake } from './wake.ts'
 import { createWet } from './wet.ts'
 
 /** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
@@ -115,6 +116,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const zones = new Map<string, THREE.Group>(), materials = new Map<string, THREE.MeshStandardMaterial[]>(), doors = new Map<string, { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3; opening: Space }>()
   const index = (z: string) => Math.max(0, P.boxes.findIndex(b => b.zone === z))
   const wGlow = { value: 26 }, wTide = { value: 0 }, lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
+  const wake = createWake(ctx)
   /** Every room as six lists of triangles one after another, over the same corners: whole, thinned for where it is far away and thinned for the puddles, each once
    *  in order along x and once along z. Every picture takes the shorter piece of the kind that it needs. All of it is one buffer, so a change of kind costs nothing. */
   const pieces: { room: string; mesh: THREE.Mesh; whole: number; kinds: Slice[][][] }[] = []
@@ -142,7 +144,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
       const b = buildingMaterial({
         wColor: { value: set.color }, wShape: { value: set.shape }, wMapA: { value: lightA.texture }, wMapB: { value: lightB.texture }, wMapC: { value: lightC.texture }, wReachA: { value: info.reach.moon }, wReachB: { value: info.reach.lamps }, wReachC: { value: info.reach.live },
-        wLamp, wGlow, wScans: { value: m.props ? 1 : 0 },
+        wLamp, wGlow, wScans: { value: m.props ? 1 : 0 }, ...wake.uniforms,
       }, shared, () => ctx.quality === 'high')
       if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
       const list = materials.get(home); if (list) list.push(b); else materials.set(home, [b])
@@ -262,6 +264,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     },
     frame(dt, alpha) {
       time.value = ctx.now + alpha / 60; wTide.value = tide; wAge.value = age.now
+      wake.frame(time.value)
       for (const d of doors.values()) { const k = d.now * d.now * (3 - 2 * d.now); d.mesh.position.copy(d.way).multiplyScalar(k) }
       place(dt, eye.jumped(), false); flash.value = lamps.sky
       signals.frame(time.value, tide, life.gust); colours.frame(); glowing.frame(); glowing.draw(renderer, 1, around)
@@ -269,7 +272,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       life.frame(alpha, eye.zone); air.frame(dt, ctx); feet.frame(eye.at, fog.density); left.frame(); wet.frame(time.value, fog.density)
       sea.frame(WATER.calm + (WATER.high - WATER.calm) * tide + life.creep, tide)
     },
-    reset() { life.reset(); wet.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) { d.open = false; move(d, 0) } },
+    reset() { life.reset(); wet.reset(); wake.reset(); lamps.reset(); age.reset(); tide = 0; for (const d of doors.values()) { d.open = false; move(d, 0) } },
     setDoor(id, open, at_once) { const d = doors.get(id); if (d) { d.open = open; if (at_once || !open) move(d, Number(open)) } },
     dispose() {
       for (const t of [surfaces.color, surfaces.shape, props.color, props.shape, lightA.texture, lightB.texture, lightC.texture, sky.texture, paint.texture, shines.texture, probes, shared.wGrain?.value as THREE.Texture | undefined]) t?.dispose()
