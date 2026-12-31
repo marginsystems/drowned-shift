@@ -137,10 +137,13 @@ export function createWeapons(ctx: Ctx): Arms {
       me.reset(); see(); await pictures.all()
     },
     reset() {
-      me.slots[0] = full(START); me.slots[1] = null; me.active = 0
+      const first = ctx.practice ? 'cleaver' : START
+      me.slots[0] = full(first); me.slots[1] = ctx.practice ? full('pump') : null; me.active = 0
+      // On phones only the sidearm was loaded at the menu. Practice bypasses the racks.
+      if (ctx.practice) { ensure(first); ensure('pump') }
       perks.clear(); busy = pulled = swapping = false; turns = fired = tossSeed = 0; late = 0; up = upBefore = me.aiming = 0; since = 9; change = 0; low = 1
       nailing = false; putAway = 0; pending = null; boarding?.reset()
-      rig.reset(); blade.reset(); for (const t in tools) tools[t]!.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(START) ?? null)
+      rig.reset(); blade.reset(); for (const t in tools) tools[t]!.reset(); flight.clear(); smoke.clear(); rumble.reset(); held = bitten = -9; take(); rig.show(models.get(first) ?? null)
     },
 
     // Fills an empty slot, else replaces the gun in hand. Two of the same would be no use: one that is owned already is filled up instead.
@@ -414,7 +417,7 @@ export function createWeapons(ctx: Ctx): Arms {
     loading.add(id)
     void made.load(id).then(root => {
       if (!root) return
-      const old = models.get(id), active = rig.model === old
+      const old = models.get(id), active = rig.model === (old ?? null) && slot()?.id === id
       add(id, root)
       old?.root.removeFromParent()
       if (active) { rig.show(models.get(id) ?? null); wears = '' }

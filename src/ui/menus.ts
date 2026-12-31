@@ -69,15 +69,20 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   // The link lets go of the focus, so that whoever comes back stands on the main button again.
   const away = (a: HTMLAnchorElement) => a.addEventListener('click', e => { a.blur(); if ((globalThis as { OWA?: { open?(url: string): boolean } }).OWA?.open?.(a.href)) e.preventDefault() })
   away(maker)
-  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')), maker), record)
+  const practice = button('Try cleaver + double barrel', () => ui.on.play('practice'), 'practice')
+  practice.append(el('small', '', 'Practice · No score'))
+  const links = el('div', 'menu-links', button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Credits', () => open('credits')))
+  const menu = el('section', 'page menu', el('div', 'acts', button('Start the shift', () => ui.on.play(), 'main'), practice, links, maker), record)
 
   // Pause
   const owned = el('ul', 'owned')
-  const pause = el('section', 'page pause', el('div', 'acts', button('Back to work', () => ui.on.resume(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), button('Start over', () => ui.on.restart()), button('Main menu', () => ui.on.quit())), owned)
+  const restart = button('Start over', () => ui.on.restart())
+  const pause = el('section', 'page pause', el('div', 'acts', button('Back to work', () => ui.on.resume(), 'main'), button('Settings', () => open('settings')), button('Controls', () => open('controls')), restart, button('Main menu', () => ui.on.quit())), owned)
 
   // The end
   const card = createCard(12), said = el('p', 'said'), how = el('p', 'how'), mark = el('p', 'mark-to-beat'), hint = el('p', 'hint'), sums = el('dl', 'sums')
-  const over = el('section', 'page over', el('div', 'tally', said, how, mark, sums, hint, el('div', 'acts', button('Start another shift', () => ui.on.restart(), 'main'), button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
+  const againRun = button('Start another shift', () => ui.on.restart(), 'main')
+  const over = el('section', 'page over', el('div', 'tally', said, how, mark, sums, hint, el('div', 'acts', againRun, button('Main menu', () => ui.on.quit()))), el('div', 'desk', card.root))
 
   const settings = createSettings(ctx, () => quiet())
   const settingsPage = el('section', 'page sub', el('h2', '', 'Settings'), el('div', 'scroll', settings.root), el('div', 'acts', button('Back', () => open(back))))
@@ -126,7 +131,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   function tellEnd() {
     const r = model.result(), t = tell(r.before ? r : { ...r, before: { tide: before, scrip: 0 } })
     told = model.version
-    said.textContent = t.said; how.textContent = t.how; mark.textContent = t.mark; hint.textContent = t.next
+    said.textContent = t.said; how.textContent = t.how; mark.textContent = ctx.practice ? 'Practice run. Scores and records stay unchanged.' : t.mark; hint.textContent = t.next
+    againRun.firstElementChild!.textContent = ctx.practice ? 'Practice again' : 'Start another shift'
     // A number that beats the last run says what it was then.
     const rows: [string, string, string][] = [['On shift', length(r.seconds), lastTime(r.seconds, r.past?.seconds, length)], ['Scrip', money(r.scrip), lastTime(r.scrip, r.past?.scrip)], ['Put down', money(r.kills), lastTime(r.kills, r.past?.kills)], ['In the head', money(r.headshots), lastTime(r.headshots, r.past?.headshots)]]
     if (r.combo >= COMBO.from) rows.push(['Best combo', money(r.combo), lastTime(r.combo, r.past?.combo)])
@@ -143,6 +149,7 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     if (next === 'menu') { title('Drowned', 'Shift'); const best = ctx.rules.best; record.textContent = best?.tide ? `Longest shift: tide ${best.tide}, ${money(best.scrip)} scrip earned` : '' }
     if (next === 'pause') {
       title('Paused', '')
+      restart.firstElementChild!.textContent = ctx.practice ? 'Restart practice' : 'Start over'
       owned.replaceChildren(...TIN_ORDER.filter(id => ctx.rules.perks.has(id)).map(id => el('li', '', el('b', '', TINS[id].name), el('span', '', TINS[id].does))))
     }
     if (next === 'over') { title('Drowned', ''); tellEnd() }

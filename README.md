@@ -8,6 +8,12 @@ Drowned Shift is an open-source, first-person, round-based zombie survival game 
 
 > **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing. The switch "Fewer flashes" in the menu and in the settings turns some of them down, not all.
 
+## Try both weapons
+
+Choose **Try cleaver + double barrel** on the main menu. You start with the Dock Cleaver in hand. Switch to the Gullscare with Q, Y on a controller or the arrows on a phone. Fire both barrels and reload to see the break action and shell throws. Practice leaves your records and Arcade score alone.
+
+In a regular shift, turn around at spawn, step up to the board just to your right and sign out the Dock Cleaver for 300 scrip. The Gullscare costs 700 on the right wall past the dock shutter as you face the windows from spawn. If you have two weapons, switch to the one you want to trade in before buying.
+
 ## A night at work
 
 Each round is a **tide**. The water rises, the lamps dip, and the drowned climb in at the windows. When the last one is down there are seven to twelve seconds of **slack water** to nail planks, reload and spend, or eighteen before a special tide. Then more of them come, tougher, and from the third tide on some of them run. The very last one usually only walks: let it live, and you have a few minutes more. Now and then a tide is special: one brings **fog**, out of which they come one by one and from all sides, another is a **spring tide**, with fewer of them, in packs, and none of those walks. You are told one tide ahead. From the tenth tide on they also learn, one thing at a time: how to take planks off two at once, to come in at two ends, to crawl, and to leave you less slack water.
@@ -16,7 +22,7 @@ Each round is a **tide**. The water rises, the lamps dip, and the drowned climb 
 - **Combos** are kills in a row, each within three seconds of the last, and less the longer it goes. A brass tag counts them while the water rises over it. When it is under, or when you are hurt, you are paid 10 for each from the third on.
 - **Shutters, a freezer door and a net gate** open the rest of the building, and with it a way round.
 - **Tool boards** on the walls hold the guns that the workers signed out. Come back for ammunition at half the price.
-- **Two of the boards hold no gun.** The Kelpcutter cuts up to three in one sweep, and comes down on one alone when you hold it up first. The Keelhauler is a saw that holds on to whoever it bites, for as long as there is fuel. A blade pays 30 a kill on top.
+- **Three of the boards hold blades.** The Dock Cleaver cuts where its edge lands. The Kelpcutter cuts up to three in one sweep, and comes down on one alone when you hold it up first. The Keelhauler is a saw that holds on to whoever it bites, for as long as there is fuel. A blade pays 30 a kill on top.
 - **The salvage crane** hauls a crate out of the sea and opens it. It can be anything. Sometimes it is only something drowned.
 - **Odd tins** from the canteen lockers change what you can do: Ironbelly, Quick Hands, Sea Legs and Second Wind.
 - **What the dead still carry** glows for a while where they fell: a full crate of ammunition, a dead calm, double scrip or fresh boards.
@@ -37,8 +43,8 @@ Your time card is punched for every tide. It is also your result.
 | Look | Mouse | Right stick | Right thumb |
 | Shoot | Left button | Right trigger | Big button, drag on it to aim |
 | Aim | Right button | Left trigger | The sight |
-| Swing the machete or run the saw | Left button | Right trigger | Big button |
-| With the machete or saw equipped, chop from above or lunge | V, middle button, or hold right and press left | RB, or hold the left trigger and pull the right | The knife |
+| Swing the cleaver or machete, or run the saw | Left button | Right trigger | Big button |
+| With a cleaver, machete or saw equipped, chop from above or lunge | V, middle button, or hold right and press left | RB, or hold the left trigger and pull the right | The knife |
 | Reload | R | X | The magazine |
 | Use, hold to nail planks | E or F | LB | The hand |
 | Change weapon | Q, 1, 2 or the wheel | Y | The arrows |

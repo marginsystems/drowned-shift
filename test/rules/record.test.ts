@@ -40,6 +40,25 @@ describe('the best run', () => {
 })
 
 describe('the arcade', () => {
+  it('keeps practice earnings on the tally and scores the next regular shift normally', async () => {
+    const before = { tide: 1, scrip: 10, streak: 1 }, s = shelf(JSON.stringify(before)), score = vi.fn()
+    vi.stubGlobal('localStorage', s); vi.stubGlobal('OWA', { score })
+    const c = await startCannery(3)
+    c.ctx.practice = true; c.reset(); clearTo(c, 2); die(c)
+    const earned = c.of('scrip').reduce((total, e) => total + Math.max(0, e.amount), 0)
+    expect(earned).toBeGreaterThan(before.scrip)
+    expect(c.of('run:over')[0]).toMatchObject({ tide: 2, scrip: earned, before })
+    expect(c.rules.best).toEqual(before)
+    expect(JSON.parse(s.map.get(KEY)!)).toEqual(before)
+    expect(score).not.toHaveBeenCalled()
+
+    c.ctx.practice = false; c.reset(); clearTo(c, 1); die(c)
+    const over = c.of('run:over')[0]!
+    expect(over.before).toEqual(before)
+    expect(c.rules.best).toMatchObject({ tide: 1, scrip: over.scrip })
+    expect(JSON.parse(s.map.get(KEY)!)).toEqual(c.rules.best)
+    expect(score.mock.calls).toEqual([[over.scrip, { unit: 'pts' }]])
+  })
   it('hears all scrip earned in the run, once', async () => {
     const score = vi.fn(); vi.stubGlobal('OWA', { score }); const { c, over } = await play(2); c.player.hurt(500, new Vector3()); die(c); c.run(3)
     expect(over.scrip).toBeGreaterThan(1000); expect(score.mock.calls).toEqual([[over.scrip, { unit: 'pts' }]])

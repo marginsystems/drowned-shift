@@ -162,8 +162,10 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   /** What only this part knows of the end: where it was, what was left in the pocket and whether a plank was nailed. */
   const last = () => ({ zone: ctx.world?.zoneAt(ctx.player.position) ?? null, spare: ctx.rules.scrip, planks })
   bus.on('run:over', e => {
-    result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds, streak: e.streak ?? 0, combo: e.combo ?? 0, left: e.left ?? 0, before: e.before ?? null, blow: e.blow ?? null, ...last(), past }
-    past = { tide: e.tide, seconds: e.seconds, scrip: e.scrip, kills: e.kills, headshots: e.headshots, combo: e.combo ?? 0, streak: e.streak ?? 0 }; keep(past); version++
+    result = { tide: e.tide, kills: e.kills, headshots: e.headshots, scrip: e.scrip, seconds: e.seconds, streak: e.streak ?? 0, combo: e.combo ?? 0, left: e.left ?? 0, before: e.before ?? null, blow: e.blow ?? null, ...last(), past: ctx.practice ? null : past }
+    version++
+    if (ctx.practice) return
+    past = { tide: e.tide, seconds: e.seconds, scrip: e.scrip, kills: e.kills, headshots: e.headshots, combo: e.combo ?? 0, streak: e.streak ?? 0 }; keep(past)
   })
 
   /** The card is punched from what rules says is going on, not from the events. */
