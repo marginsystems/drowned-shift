@@ -4,6 +4,7 @@ import { STEP } from '../../src/contract.ts'
 import { plainBody } from '../../src/zombies/fallback.ts'
 import { B, BONES } from '../../src/zombies/motion.ts'
 import { P } from '../../src/zombies/points.ts'
+import { RIMS } from '../../src/zombies/skin.ts'
 import { SEVER, SLOTS } from '../../src/zombies/tuning.ts'
 import { View } from '../../src/zombies/view.ts'
 import { files, stage } from './stage.ts'
@@ -121,7 +122,7 @@ describe('a cleaver follows the point along the arm', () => {
     camera.position.set(-3, 1.2, 3)
     v.frame(sim.shown, 1, camera, 9, s.ctx.now)
     const data = (v as unknown as { data: Float32Array }).data, width = data.length / (sim.shown.length + 1)
-    const a = width - 16, b = a + SLOTS * width
+    const a = width - RIMS * 8, b = a + SLOTS * width
     for (let i = 0; i < 4; i++) expect(data[a+i]).toBeCloseTo(-data[b+i], 5)
     const centre = new Vector3().fromArray(data, a + 4)
     expect(centre.distanceTo(new Vector3().fromArray(data, b + 4))).toBeLessThan(0.00001)

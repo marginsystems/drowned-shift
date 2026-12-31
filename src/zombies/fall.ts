@@ -39,7 +39,7 @@ export class Fall {
   air = new Float32Array(3)
   /** Points that are still on their way out of a wall, one bit each. */
   hidden = 0
-  /** Free ends that have gone with a detached arm. These no longer prop the body against the world. */
+  /** Joints beyond a cut still drive the skin with blood off, but cannot support the body. */
   detached = 0
   /** For who listens: points that were in the air, those that came down in this step, how fast (m/s) and on what, and what the listener was told already. One bit each. */
   high = 0; fell = 0; told = 0; speed = new Float32Array(POINTS); under: Surface[] = Array<Surface>(POINTS).fill('concrete')
@@ -175,11 +175,19 @@ export function fall(f: Fall, rig: Rig, body: Body, world: Pick<World, 'ray'>, w
     if (dead) { bear(f, world, dt); if (player) apart(f, player, APART.player) }
     if (f.pin) { x[3] = o[3] = f.pin.x; x[4] = o[4] = f.pin.y; x[5] = o[5] = f.pin.z }
     if (f.pin) heap = null
-    for (let n = 0; n < 7; n++) { if (heap && n % 3 === 0) heap.press(f, n === 0, dt); links(x, build, size, f.pin !== null, f.detached); waist(x, f.wrung, f.pin !== null); bends(x, o); legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt); shoulders(f, build, n === 0, dt); hold(f) }
+    for (let n = 0; n < 7; n++) {
+      if (heap && n % 3 === 0) heap.press(f, n === 0, dt)
+      links(x, build, size, f.pin !== null, f.detached); waist(x, f.wrung, f.pin !== null)
+      bends(x, o, f.detached)
+      legs(x, o, f0, build.legs, f.knees.axis, f.bent, held(f), n === 0, f.way >= 0 || f.time < YIELD.from ? LEGS.close * dt : -YIELD.by * dt, f.detached)
+      shoulders(f, build, n === 0, dt); hold(f)
+    }
     land(f, world, dt); links(x, build, size, f.pin !== null, f.detached); links(x, build, size, f.pin !== null, f.detached); soles(f, 0); for (let i = 0; i < POINTS; i++) { const up = f.floor[i] + THICK[i] * size - x[i * 3 + 1]; if (up > 0 && (up < PULL || Math.abs(f.floor[i] - f.ground) < 0.05)) x[i * 3 + 1] += up } // onto a table little by little, but never into the floor it stood on
     if (dead) { grip(f); settle(f, dt) }
     soles(f, 1)
-    for (let i = 0; i < POINTS; i++) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - before[k]) + Math.abs(x[k + 1] - before[k + 1]) + Math.abs(x[k + 2] - before[k + 2])) } // by its way, not by o: that is shifted along with what gives way
+    // A loose end settling against the floor cannot keep the trunk awake.
+    for (let i = 0; i < POINTS; i++) if (!(f.detached & 1 << i)) { const k = i * 3; moved = Math.max(moved, Math.abs(x[k] - before[k]) + Math.abs(x[k + 1] - before[k + 1]) + Math.abs(x[k + 2] - before[k + 2])) }
+    f.high &= ~f.detached; f.fell &= ~f.detached
     f.still = moved < 0.12 * dt ? f.still + dt : 0; if (!f.pin && f.time > 0.7 && (f.still > 0.25 || f.time > 5 || dead && f.rest > DEATH.rest[1] + 0.4)) { f.asleep = true; settled(f) }
   }
   write(f, rig, body, build, wq, wp)
@@ -190,8 +198,7 @@ function links(x: Float32Array, build: Build, size: number, pinned: boolean, det
     if (d >= lo && d <= hi) continue
     let wa = 1 / HEAVY[l[0]], wb = 1 / HEAVY[l[1]]
     if (pinned) { if (l[0] === P.chest) wa = 0; if (l[1] === P.chest) wb = 0 }
-    // For gore off, still pose the missing arm on the floor. Across a cut only that arm can move:
-    // the invisible elbow cannot prop the chest up or pull the shoulder along with it.
+    // Across a cut only the loose side of the joint can move.
     if (detached) {
       const offA = detached & 1 << l[0], offB = detached & 1 << l[1]
       if (offA && !offB) wb = 0
@@ -203,12 +210,27 @@ function links(x: Float32Array, build: Build, size: number, pinned: boolean, det
 }
 /** Knees bend forward, and a thigh does not go far behind the hips. most: how far that moves a knee each time at most (metres), keep: how much of it is no speed: where forward is turns with the hips, and a stiff one would fling the leg after it. */
 export const KNEE = { most: 0.022, keep: 0.7 }
-function bends(x: Float32Array, o: Float32Array) {
+function bends(x: Float32Array, o: Float32Array, detached: number) {
   frame(x, P.thighL, P.thighR, -1, P.chest, q1); const fx = f0[6], fy = f0[7], fz = f0[8], n = KNEE.keep
   for (let i = 0; i < 2; i++) {
     const a = THIGHS[i] * 3, k = a + 3, e = a + 6; let d = (x[k] - (x[a] + x[e]) / 2) * fx + (x[k + 1] - (x[a + 1] + x[e + 1]) / 2) * fy + (x[k + 2] - (x[a + 2] + x[e + 2]) / 2) * fz
-    if (d < 0.015) { d = Math.min(KNEE.most, (0.015 - d) * 0.3); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[a] -= px * 0.4; x[a + 1] -= py * 0.4; x[a + 2] -= pz * 0.4; x[e] -= px; x[e + 1] -= py; x[e + 2] -= pz
-      o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[a] -= px * 0.4 * n; o[a + 1] -= py * 0.4 * n; o[a + 2] -= pz * 0.4 * n; o[e] -= px * n; o[e + 1] -= py * n; o[e + 2] -= pz * n }
+    const looseKnee = detached & 1 << (THIGHS[i] + 1), looseAnkle = detached & 1 << (THIGHS[i] + 2)
+    if (d < 0.015) {
+      d = Math.min(KNEE.most, (0.015 - d) * 0.3)
+      const px = fx * d, py = fy * d, pz = fz * d
+      // A missing ankle can follow the knee but cannot push that knee forward.
+      if (!looseAnkle || looseKnee) {
+        x[k] += px; x[k + 1] += py; x[k + 2] += pz
+        o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n
+      }
+      if (!looseAnkle) {
+        x[a] -= px * 0.4; x[a + 1] -= py * 0.4; x[a + 2] -= pz * 0.4
+        o[a] -= px * 0.4 * n; o[a + 1] -= py * 0.4 * n; o[a + 2] -= pz * 0.4 * n
+      }
+      x[e] -= px; x[e + 1] -= py; x[e + 2] -= pz
+      o[e] -= px * n; o[e + 1] -= py * n; o[e + 2] -= pz * n
+    }
+    if (looseKnee) continue
     d = (x[k] - x[a]) * fx + (x[k + 1] - x[a + 1]) * fy + (x[k + 2] - x[a + 2]) * fz; if (d < -0.2) { d = Math.min(KNEE.most, (-0.2 - d) * 0.25); const px = fx * d, py = fy * d, pz = fz * d; x[k] += px; x[k + 1] += py; x[k + 2] += pz; x[0] -= px * 0.3; x[1] -= py * 0.3; x[2] -= pz * 0.3; o[k] += px * n; o[k + 1] += py * n; o[k + 2] += pz * n; o[0] -= px * 0.3 * n; o[1] -= py * 0.3 * n; o[2] -= pz * 0.3 * n }
   }
 }

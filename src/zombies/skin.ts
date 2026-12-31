@@ -4,6 +4,7 @@ import { B, rotate } from './motion.ts'
 
 export const trunk: readonly number[] = [B.pelvis, B.spine1, B.spine2, B.spine3, B.clavL, B.clavR]
 export const RIM_WIDTH = 0.016 // metres over which the skin folds in to close the cut
+export const RIMS = 4 // one end per attached limb, or both ends of a loose piece
 
 const FROM = 0.7, TO = 0.3, HAIR = 5, WEED = 6, C = new Float32Array(3), N = new Float32Array(6)
 /** What meet() found: the place in the bind pose, and the three corners with how much of each. */
@@ -117,9 +118,9 @@ export class Skin {
   private move(d: Float32Array, row: number, i: number) {
     const v = i * 3; if (this.known[i] === this.pose) return v; this.known[i] = this.pose; const X = this.X; let x = 0, y = 0, z = 0
     for (let k = i * 4, e = k + 4; k < e; k++) { const w = this.by[k]; if (w <= 0) continue; const o = row + this.at[k] * 8, g = d[o + 7]; rotate(d, o, this.place[v] * g, this.place[v + 1] * g, this.place[v + 2] * g, C, 0); x += w * (C[0] + d[o + 4]); y += w * (C[1] + d[o + 5]); z += w * (C[2] + d[o + 6]) }
-    // Match pose() in view.ts BEFORE intersecting the triangle: a removed
-    // sleeve can no longer hide an otherwise visible head behind it.
-    if (this.rims >= 0) for (let m = this.rims; m < this.rims + 16; m += 8) {
+    // Match pose() in view.ts before intersecting the triangle, including
+    // when both sleeves and both trouser legs have been shortened.
+    if (this.rims >= 0) for (let m = this.rims; m < this.rims + 8 * RIMS; m += 8) {
       const bone = d[m + 7]; if (!bone) break
       const over = d[m] * this.place[v] + d[m+1] * this.place[v+1] + d[m+2] * this.place[v+2] + d[m+3]
       if (over < 0) continue

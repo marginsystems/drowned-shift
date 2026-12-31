@@ -10,6 +10,15 @@ import { facing } from './strokes.ts'
 const HALF = Math.tan(GUN_FOV * Math.PI / 360)
 const UP = new Vector3(0, 1, 0)
 const SPANS = 16
+/** A deep downward swing brings the shoulder lower. Intersect the same
+ * screen ray with a sphere around that shoulder. This buys vertical reach
+ * at the player's boots without extending the swing across the room. */
+export function edgeReach(extension: number, rayY: number, eyeHeight: number) {
+  const radius = CHOP.reach * Math.min(1, extension / 0.71)
+  const bend = Math.max(0, Math.min(1, (-rayY - 0.45) / 0.45))
+  const drop = Math.min(radius * 0.5, Math.max(0, eyeHeight - 1.09)) * bend * bend * (3 - 2 * bend)
+  return Math.sqrt(radius * radius - drop * drop * (1 - rayY * rayY)) - drop * rayY
+}
 /** Heel to toe, in metres from the grip. The slight belly follows cross
  * sections of the SimReady mesh. Neither the spine nor the handle cuts. */
 export function bevel(u: number, p: Vector3) {
@@ -55,7 +64,7 @@ export function createEdge(ctx: Ctx) {
           ray.copy(look).multiplyScalar(depth).addScaledVector(right, sample.x * wide).addScaledVector(up, sample.y * wide).normalize()
           // The view model is foreshortened. Reach peaks at full extension
           // and falls as the hand draws back. An overlapping silhouette alone cannot score.
-          const reach = CHOP.reach * Math.min(1, sample.length() / 0.71)
+          const reach = edgeReach(sample.length(), ray.y, eye.y - ctx.player.position.y)
           const h = ctx.zombies.surfaceRay ? ctx.zombies.surfaceRay(eye, ray, reach) : ctx.zombies.ray(eye, ray, reach)[0]
           const wall = (h || (checkWall && j === steps)) && ctx.world.ray(eye, ray, h ? h.distance : reach)
           if (wall) {

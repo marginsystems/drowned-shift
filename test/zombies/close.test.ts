@@ -6,6 +6,7 @@ import { BONES, readRig } from '../../src/zombies/motion.ts'
 import { OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { Wounds } from '../../src/zombies/wounds.ts'
 import { SHAPES } from '../../src/zombies/face.ts'
+import { RIMS } from '../../src/zombies/skin.ts'
 import { type Close, CLOSEST, FILM, filmAt, type Shown, View } from '../../src/zombies/view.ts'
 import { files } from './stage.ts'
 
@@ -110,7 +111,7 @@ describe('who is drawn close', () => {
     const near = meshes(v).find(m => m.name.endsWith('near'))!, s = text(near.material as THREE.Material, THREE.ShaderLib.standard); expect(s.vertexShader).toContain('shape(posed, posedN); pose(')
     for (const m of meshes(v)) { expect(text(m.customDepthMaterial!, THREE.ShaderLib.depth).vertexShader).not.toContain('faceMap'); if (m.material !== near.material) expect(text(m.material as THREE.Material, THREE.ShaderLib.standard).vertexShader).not.toContain('faceMap') }
     v.frame([z], 0.25, eye, 9, 0); const { data, width } = (s.uniforms.boneMap.value as THREE.DataTexture).image
-    const end = width * 4 - 16 // two signed planes and their centres follow the face
+    const end = width * 4 - RIMS * 8 // one signed plane and centre per limb follow the face
     const weights = Array.from(data as Float32Array).slice(end - SHAPES.length, end)
     weights.forEach((w, k) => expect(w).toBeCloseTo((k + 1) / 40, 5))
   })

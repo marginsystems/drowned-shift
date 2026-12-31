@@ -10,7 +10,7 @@ import { SWINGS } from './swing.ts'
 import { PIECE, PIECES, STIFF, worn } from './outfits.ts'
 import { WOUNDS } from './tuning.ts'
 import { Tears } from './tears.ts'
-import { RIM_WIDTH, Skin, met } from './skin.ts'
+import { RIMS, RIM_WIDTH, Skin, met } from './skin.ts'
 import { part, sweep } from './hits.ts'
 import type { Drowned } from './sim.ts'
 import type { ZombieHit } from '../contract.ts'
@@ -21,7 +21,7 @@ export interface Shown {
   body: number
   wq: Float32Array; wp: Float32Array; pq: Float32Array; pp: Float32Array
   size: number; gone: Float32Array
-  /** A cross-section on either arm, or two ends of a loose piece. */
+  /** A cross-section on each shortened limb, or two ends of a loose piece. */
   stump?: Float32Array; cutBone?: number; cutFrom?: number
   /** See wounds.ts. */
   wounds: Wounds
@@ -39,7 +39,7 @@ export interface Shown {
 const ROOT = new Float32Array(6)
 /** All that a corner can hang on: the bones, and behind them what swings. */
 const JOINTS = BONES + SWINGS
-const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, CUT = EYES + 1, FACE = CUT + WOUNDS * 2, RIM = FACE + SHAPES.length / 4, WIDE = RIM + 4, SUNK = 0.07 // metres
+const HURT = JOINTS * 2, WORN = HURT + WOUNDS * EACH + GRID, EYES = WORN + PIECES, CUT = EYES + 1, FACE = CUT + WOUNDS * 2, RIM = FACE + SHAPES.length / 4, WIDE = RIM + RIMS * 2, SUNK = 0.07 // metres
 // Signed plane in bind space plus the interpolated world centre. The two
 // pieces use opposite signs so the same ring of the original sleeve meets.
 function rim(d: Float32Array, at: number, z: Shown, alpha: number, rest: Float32Array, bone: number, mix: number, sign: number) {
@@ -52,19 +52,20 @@ function rim(d: Float32Array, at: number, z: Shown, alpha: number, rest: Float32
     d[at+4+k] = old + (now - old) * alpha
   }
 }
-const armBones = [B.armL, B.foreL, B.armR, B.foreR]
+const limbBones = [B.armL, B.foreL, B.armR, B.foreR, B.thighL, B.calfL, B.footL, B.thighR, B.calfR, B.footR]
 const VERTEX = /* glsl */`
 uniform highp sampler2D boneMap; attribute vec4 boneAt; attribute vec4 boneBy; attribute vec4 one; attribute vec4 piece; varying vec4 vOne; varying vec3 vBind; varying float vStump; varying vec3 vTone; varying vec3 vFace; varying vec4 vWorn; varying float vBare; varying float vPiece;
 vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void pose(inout vec3 p, inout vec3 n) {
   vec3 sp = vec3(0.0), sn = vec3(0.0); vStump = 0.0; int row = int(one.x + 0.5);
   for (int i = 0; i < 4; i++) { float w = boneBy[i]; if (w <= 0.0) continue; int c = int(boneAt[i] + 0.5) * 2; vec4 q = texelFetch(boneMap, ivec2(c, row), 0), t = texelFetch(boneMap, ivec2(c + 1, row), 0); sp += w * (spin(q, p * t.w) + t.xyz); sn += w * spin(q, n); if (t.w < 0.01) vStump += w; }
-  // Only shortened arms carry the extra bit in the instance colour.
+  // Only shortened limbs carry the extra bit in the instance colour.
   // Close the skin at the rim instead of stretching it back to a joint.
-  if (one.w >= 256.0) for (int i = 0; i < 2; ++i) {
+  if (one.w >= 256.0) for (int i = 0; i < ${RIMS}; ++i) {
     int m = ${RIM} + i * 2;
     vec4 centre = texelFetch(boneMap, ivec2(m+1, row), 0);
-    if (centre.w == 0.0 || dot(vec4(equal(boneAt, vec4(centre.w))), boneBy) <= 0.0) continue;
+    if (centre.w == 0.0) break;
+    if (dot(vec4(equal(boneAt, vec4(centre.w))), boneBy) <= 0.0) continue;
     vec4 plane = texelFetch(boneMap, ivec2(m, row), 0);
     float over = dot(plane, vec4(p, 1.0));
     if (over < 0.0) continue;
@@ -397,10 +398,10 @@ export class View {
     const bodies = this.rig.bodies, par = this.rig.parent, join = this.join
     const rest = bodies[z.body].rest, sz = z.size, build = worn(z.body, z.outfit).build
     let end = row + RIM * 4
-    d[end + 7] = d[end + 15] = 0
+    for (let i = 0; i < RIMS; i++) d[end + 8 * i + 7] = 0
     if (gore && z.stump) {
       if (z.cutFrom && z.cutBone) { rim(d, end, z, alpha, rest, z.cutBone, z.cutFrom, -1); end += 8 }
-      for (const b of armBones) if (z.stump[b]) { rim(d, end, z, alpha, rest, b, z.stump[b], 1); end += 8 }
+      for (const b of limbBones) if (z.stump[b]) { rim(d, end, z, alpha, rest, b, z.stump[b], 1); end += 8 }
     }
     const x0 = z.wp[0], y0 = z.wp[1], z0 = z.wp[2]
     let reach = 0
@@ -457,9 +458,9 @@ export class View {
     for (const z of list) {
       if (!z.alive) continue
       const body = this.rig.bodies[z.body]
-      // With Blood off the intact arm can be in front of the head even
-      // when its shortened simulation capsule no longer reaches that ray.
-      const intact = !this.showCuts && (z.gone[B.handL] || z.gone[B.handR])
+      // With Blood off visible limbs can block a ray even past the end
+      // of their shortened simulation capsules.
+      const intact = !this.showCuts && (z.gone[B.handL] || z.gone[B.handR] || z.gone[B.ballL] || z.gone[B.ballR])
       if (!intact && !sweep(z, body, o, dir, max + 0.06, this.probe, p, 0.03)) continue
       if (!this.contact(z, tick, o, dir, Math.min(max + 1e-7, h.distance))) continue
       const distance = met.away

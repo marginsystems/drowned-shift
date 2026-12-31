@@ -71,6 +71,31 @@ function target(close: boolean) {
 }
 
 describe.each([false, true])('cleaver contact with the posed skin, close detail %s', close => {
+  it.each([B.calfL, B.calfR])('removes only the struck length of shin %i, with the boot', bone => {
+    const { z, sim, at, ray, joint, frame } = target(close)
+    const knee = joint(bone), ankle = joint(bone + 1)
+    const along = (t: number) => at(knee.clone().lerp(ankle, t))
+    const chop = { by: 'melee', weapon: 'cleaver', dir: forward, push: 4, severs: true } as const
+    const hit = ray(along(0.52))!
+    expect(hit).toMatchObject({ bone, part: 'leg' })
+    const axis = ankle.clone().sub(knee)
+    const fraction = hit.point.clone().sub(knee).dot(axis) / axis.lengthSq()
+    sim.damage(hit, 164, chop)
+    expect(z.stump[bone]).toBeCloseTo(fraction, 5)
+    expect(z.gone[bone + 1]).toBe(1)
+    expect(sim.arms.slots[0].gone[bone + 1]).toBe(0)
+    frame(true)
+    expect(ray(along(0.28))?.bone).toBe(bone)
+    expect(ray(along(0.77))).toBeNull()
+    frame(false)
+    const visible = ray(along(0.77))!
+    expect(visible).toMatchObject({ part: 'leg', intact: true })
+    sim.damage(visible, 164, chop)
+    expect(sim.arms.slots[1].body).toBe(-1)
+    frame(true)
+    expect(ray(along(0.77))).toBeNull()
+  })
+
   it('misses above the visible crown even where the old head capsule registers a hit', () => {
     const { z, sim, at, ray, body, joint } = target(close)
     const graze = at(z.position.clone().add(new Vector3().fromArray(body.top)))

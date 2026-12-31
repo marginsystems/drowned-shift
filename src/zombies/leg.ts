@@ -13,17 +13,26 @@ function past(strain: Float32Array, i: number, over: number, first: boolean, clo
 
 /** Both legs. f0: the axes of the hips, to the left, up and forward. rest: for each leg where the thigh points and the axis of its knee, in these axes, as it stands. axis: of the skin of
  *  each leg, see Knees. stands: 1 for the left foot, 2 for the right one that is held where it is, and 4 and 8 if only its toes are. first: once a step the limits close, by so much, or give way, for one that lies. */
-export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number) {
+export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: Float32Array, axis: Float32Array, strain: Float32Array, stands: number, first: boolean, close: number, detached = 0) {
   const calm = LEGS.calm, Xx = f0[0], Xy = f0[1], Xz = f0[2], Yx = f0[3], Yy = f0[4], Yz = f0[5], Zx = f0[6], Zy = f0[7], Zz = f0[8]
   for (let i = 0; i < 2; i++) {
     const a = HIPS[i] * 3, k = a + 3, e = a + 6, t = a + 9, side = i ? -1 : 1, s = i * 4, r = i * 6
+    // Keep shaping the whole leg for the intact skin. At a cut the joint
+    // beyond it takes all of the correction and the nearer joint none.
+    const looseKnee = detached & 1 << (HIPS[i] + 1), looseAnkle = detached & 1 << (HIPS[i] + 2)
+    if (detached & 1 << (HIPS[i] + 3)) stands &= ~(5 << i)
     let ux = x[k] - x[a], uy = x[k + 1] - x[a + 1], uz = x[k + 2] - x[a + 2]; const l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l
     // The thigh, up to the front or back, and to the side.
     const up = -(ux * Yx + uy * Yy + uz * Yz), fore = ux * Zx + uy * Zy + uz * Zz, out = (ux * Xx + uy * Xy + uz * Xz) * side; let dx = 0, dy = 0, dz = 0, far = Math.atan2(fore, up); if (far > HALF + Math.PI) far -= 2 * Math.PI; else if (far < HALF - Math.PI) far += 2 * Math.PI
     let by = past(strain, s, Math.sqrt(fore * fore + up * up) > 0.35 ? Math.max(0, far - LEGS.front, LEGS.behind - far) : 0, first, close); if (by > 0) { if (far > HALF) by = -by; by *= l; dx = (Zx * up + Yx * fore) * by; dy = (Zy * up + Yy * fore) * by; dz = (Zz * up + Yz * fore) * by }
     by = past(strain, s + 1, Math.max(0, out - LEGS.out, LEGS.across - out), first, close); if (by > 0) { by *= l * side * (out > 0 ? -1 : 1); dx += Xx * by; dy += Xy * by; dz += Xz * by }
     if (dx !== 0 || dy !== 0 || dz !== 0) {
-      for (let p = k; p <= t; p += 3) { x[p] += dx; x[p + 1] += dy; x[p + 2] += dz; o[p] += dx * calm; o[p + 1] += dy * calm; o[p + 2] += dz * calm } dx *= LEGS.hip; dy *= LEGS.hip; dz *= LEGS.hip; x[a] -= dx; x[a + 1] -= dy; x[a + 2] -= dz; x[0] -= dx; x[1] -= dy; x[2] -= dz; o[a] -= dx * calm; o[a + 1] -= dy * calm; o[a + 2] -= dz * calm; o[0] -= dx * calm; o[1] -= dy * calm; o[2] -= dz * calm
+      for (let p = k; p <= t; p += 3) { x[p] += dx; x[p + 1] += dy; x[p + 2] += dz; o[p] += dx * calm; o[p + 1] += dy * calm; o[p + 2] += dz * calm }
+      if (!looseKnee) {
+        dx *= LEGS.hip; dy *= LEGS.hip; dz *= LEGS.hip
+        x[a] -= dx; x[a + 1] -= dy; x[a + 2] -= dz; x[0] -= dx; x[1] -= dy; x[2] -= dz
+        o[a] -= dx * calm; o[a + 1] -= dy * calm; o[a + 2] -= dz * calm; o[0] -= dx * calm; o[1] -= dy * calm; o[2] -= dz * calm
+      }
       ux = (x[k] - x[a]) / l; uy = (x[k + 1] - x[a + 1]) / l; uz = (x[k + 2] - x[a + 2]) / l
     }
     // About what the knee bends, from where that axis would be, had the thigh only swung.
@@ -34,7 +43,8 @@ export function legs(x: Float32Array, o: Float32Array, f0: Float32Array, rest: F
       let turn = -side * Math.atan2((ay * nz - az * ny) * ux + (az * nx - ax * nz) * uy + (ax * ny - ay * nx) * uz, ax * nx + ay * ny + az * nz); if (turn > HALFWAY + Math.PI) turn -= 2 * Math.PI; else if (turn < HALFWAY - Math.PI) turn += 2 * Math.PI
       by = past(strain, s + 2, Math.max(0, turn - LEGS.most, LEGS.least - turn), first, close)
       if (by > 0) { // The foot goes round the thigh, and the knee a little the other way.
-        by *= Math.min(1, (bent - 0.12) / 0.28) * side * (turn > HALFWAY ? 1 : -1); dx = nx * by; dy = ny * by; dz = nz * by; const f = 1 - LEGS.knee, b = LEGS.knee
+        by *= Math.min(1, (bent - 0.12) / 0.28) * side * (turn > HALFWAY ? 1 : -1); dx = nx * by; dy = ny * by; dz = nz * by
+        const b = looseAnkle && !looseKnee ? 0 : LEGS.knee, f = 1 - b
         for (let p = e; p <= t; p += 3) { x[p] += dx * f; x[p + 1] += dy * f; x[p + 2] += dz * f; o[p] += dx * f * calm; o[p + 1] += dy * f * calm; o[p + 2] += dz * f * calm } x[k] -= dx * b; x[k + 1] -= dy * b; x[k + 2] -= dz * b; o[k] -= dx * b * calm; o[k + 1] -= dy * b * calm; o[k + 2] -= dz * b * calm
         gx = x[e] - x[k]; gy = x[e + 1] - x[k + 1]; gz = x[e + 2] - x[k + 2]
       }

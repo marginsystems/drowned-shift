@@ -44,7 +44,9 @@ export class Heap {
       const a = list[i]; if (a === z || !bears(a) || a.downAt > z.downAt || a.downAt === z.downAt && a.id > z.id) continue
       const e = a.fall.x; if (e[0] < x0 - 1.4 || e[0] > x1 + 1.4 || e[2] < z0 - 1.4 || e[2] > z1 + 1.4) continue
       for (let b = 0; b < N; b++) {
-        if (a.gone[BONE[b]]) continue; const u = FROM[b], v = TO[b]
+        // The skin can retain a short stump on a bar whose other joint
+        // has gone. Never use the hidden joint as a support.
+        if (a.gone[BONE[b]] || (a.fall.detached & (1 << TO[b] / 3))) continue; const u = FROM[b], v = TO[b]
         if (e[u] < x0 && e[v] < x0 || e[u] > x1 && e[v] > x1 || e[u + 1] < y0 && e[v + 1] < y0 || e[u + 1] > y1 && e[v + 1] > y1 || e[u + 2] < z0 && e[v + 2] < z0 || e[u + 2] > z1 && e[v + 2] > z1) continue
         whose[this.count] = a; const o = this.count++ * 7; for (let k = 0; k < 3; k++) { bars[o + k] = e[u + k]; bars[o + 3 + k] = e[v + k] } bars[o + 6] = WIDE[b] * a.size
       }
@@ -55,7 +57,7 @@ export class Heap {
     const z = this.own; if (!z || !this.count) return; const x = f.x, o = f.o
     if (first) { // As balls round their middles, a little larger, for they move while the links are drawn tight.
       this.near = 0; for (let i = 0; i < N; i++) {
-        if (z.gone[BONE[i]] || f.legs > 0 && PART[i] === Of.Shin) continue; const u = FROM[i], v = TO[i], mx = x[u] + x[v], my = x[u + 1] + x[v + 1], mz = x[u + 2] + x[v + 2], half = long(x[u] - x[v], x[u + 1] - x[v + 1], x[u + 2] - x[v + 2]), r = WIDE[i] * f.size
+        if (z.gone[BONE[i]] || (f.detached & (1 << TO[i] / 3)) || f.legs > 0 && PART[i] === Of.Shin) continue; const u = FROM[i], v = TO[i], mx = x[u] + x[v], my = x[u + 1] + x[v + 1], mz = x[u + 2] + x[v + 2], half = long(x[u] - x[v], x[u + 1] - x[v + 1], x[u + 2] - x[v + 2]), r = WIDE[i] * f.size
         for (let j = 0; j < this.count; j++) { const b = j * 7, dx = mx - bars[b] - bars[b + 3], dy = my - bars[b + 1] - bars[b + 4], dz = mz - bars[b + 2] - bars[b + 5], reach = half + long(bars[b] - bars[b + 3], bars[b + 1] - bars[b + 4], bars[b + 2] - bars[b + 5]) + 2 * (r + bars[b + 6] + 0.04); if (dx * dx + dy * dy + dz * dz < reach * reach) pairs[this.near++] = i << 10 | j }
       }
     }

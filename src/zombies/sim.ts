@@ -33,8 +33,8 @@ interface Win { spot: WindowSpot; ix: number; iz: number; sx: number; sz: number
 export class Drowned implements ZombieView {
   /** Damage at each upper arm and forearm, indexed by bone. */
   hurtArm = new Float32Array(B.handR + 1)
-  /** Retained fraction of the last arm segment, or zero for an uncut joint. */
-  stump = new Float32Array(B.handR + 1)
+  /** Retained fraction of the last limb segment, or zero for an uncut joint. */
+  stump = new Float32Array(B.ballR + 1)
   id = 0; position = new THREE.Vector3(); yaw = 0; gait: Gait = 'walk'; state: ZombieView['state'] = 'gone'; health = 0
   mode = Mode.Dying; since = 0; full = 1; damage = 34; body = -1; size = 1; seed = 0; speed = 1; quick = 1
   // motion
@@ -422,7 +422,13 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (z.since > z.until || long(p.x - z.position.x, p.z - z.position.z) < 2) { const first = !z.stared; z.stared = true; if (first) growl(z, 'scream'); chase(z) }
   }
   /** Nothing solid between its chest and the player's. */
-  function clear(z: Drowned) { const p = ctx.player.position; V.set(z.position.x, z.position.y + 1.1, z.position.z); D.set(p.x - V.x, p.y + 1.1 - V.y, p.z - V.z); const l = D.length(); return l < 1e-3 || !ctx.world.ray(V, D.multiplyScalar(1 / l), l) }
+  function clear(z: Drowned) {
+    const p = ctx.player.position, height = z.gait === 'crawl' ? CLAW.leg : 1.1
+    V.set(z.position.x, z.position.y + height, z.position.z)
+    D.set(p.x - V.x, p.y + height - V.y, p.z - V.z)
+    const l = D.length()
+    return l < 1e-3 || !ctx.world.ray(V, D.multiplyScalar(1 / l), l)
+  }
   function swinging() { let n = 0; for (const z of list) if (z.mode === Mode.Attack && !z.struck) n++; return n }
   function attack(z: Drowned) {
     enter(z, Mode.Attack); blowAt = ctx.now + ATTACK.apart; z.struck = false; z.wind = GAITS[z.gait].windup / z.quick * (0.9 + ctx.random() * 0.25); const set = z.gait === 'walk' ? cast.blow.walk : z.gait === 'crawl' ? cast.blow.crawl : cast.blow.run
@@ -457,7 +463,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (bites(z)) reach = Math.min(reach, SEVER.bite)
     z.face.bite()
     const p = ctx.player.position, dx = p.x - z.position.x, dz = p.z - z.position.z, d = long(dx, dz), hit = ctx.player.alive && d < reach && Math.abs(p.y - z.position.y) < ATTACK.high && (d < 0.5 || Math.abs(wrap(yawTo(dx, dz) - z.yaw)) < ATTACK.angle) && clear(z)
-    ctx.bus.emit('zombie:swing', { id: z.id, at: point(z.position.x, z.position.y + 1.2, z.position.z), hit }); if (hit) ctx.player.hurt(z.damage, point(z.position.x, z.position.y + 1.2, z.position.z))
+    const y = z.position.y + (z.gait === 'crawl' ? CLAW.leg : 1.2)
+    ctx.bus.emit('zombie:swing', { id: z.id, at: point(z.position.x, y, z.position.z), hit }); if (hit) ctx.player.hurt(z.damage, point(z.position.x, y, z.position.z))
   }
   function stagger(z: Drowned, dt: number) { const own = z.clip.travel; go(z, z.impact.stagger ? 0 : own ? travel(z.clip, z.at + dt * z.rate) - travel(z.clip, z.at) : -0.9 * Math.max(0, 1 - z.since / 0.3) * dt, dt); if (z.since > z.until) chase(z) }
   function crown(z: Drowned) { const b = rig.bodies[z.body], h = B.head * 3; rotate(z.wq, B.head * 4, (b.top[0] - b.rest[h]) * z.size, (b.top[1] - b.rest[h + 1]) * z.size, (b.top[2] - b.rest[h + 2]) * z.size, TP, 0); for (let k = 0; k < 3; k++) TP[k] += z.wp[h + k]; return TP }
@@ -493,7 +500,15 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   function down(z: Drowned, dt: number) {
     const f = z.fall; z.look = 0; z.hands = 0; z.markAt = ctx.now; shift(z, z.wp[0] - z.position.x, z.wp[2] - z.position.z, 2 * dt); if (z.feign) { playDead(z, dt); return }
     if (z.since < z.until || !(f.asleep || z.since > z.until + 0.8)) return
-    if (z.gait === 'crawl') { rebone(z, clip(gaitClip(z))); play(z, gaitClip(z), 0.5); chase(z); return }
+    if (z.gait === 'crawl') {
+      // Match the prone pose to where the hips actually landed. Give the
+      // arms a chance to take the weight before the first low swipe.
+      const name = gaitClip(z), blend = 0.5
+      rebone(z, clip(name)); play(z, name, blend, 0, 0)
+      z.pace = z.going = 0; z.stared = z.seen = true
+      z.nextBlow = Math.max(z.nextBlow, ctx.now + blend)
+      chase(z, true); return
+    }
     // The way up that begins on the side it lies on.
     const back = faceUp(f) > 0; let best = cast.up[0]; for (const n of cast.up) if (onBack(n) === back && (onBack(best) !== back || chance(0.5))) best = n
     rebone(z, clip(best)); play(z, best, 0.5, 0, DOWN.rate * (z.gait === 'walk' ? 1 : 1.25)); enter(z, Mode.Up); if (chance(0.5)) growl(z, 'hurt')
@@ -721,6 +736,16 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     if (worst < 0 || (z.hurtArm[worst] < limit && !(lethal && worst === bone))) return false
     return arms.release(z, worst, z.struckBy, o.push)
   }
+  function loseFooting(z: Drowned, h: Contact, o: How) {
+    z.gait = 'crawl'; z.speed = between(GAITS.crawl.speed) * z.quick
+    z.shows = BROKEN.crawl.shows; z.pace = z.going = z.grope = z.grabs = z.hark = 0
+    z.planted.fill(0); z.step.fill(0); z.soles = 0
+    // A second hit in mid-fall must keep the current momentum. Outside,
+    // keep the window slot and let the existing crawler entry carry it in.
+    if (onFeet(z)) knock(z, h, o.dir, Math.min(4, o.push), 0.12, 0.3)
+    else if (z.mode < Mode.Climb) play(z, gaitClip(z), 0.45)
+    growl(z, 'hurt')
+  }
   function damage(h: Contact, amount: number, o: How) {
     const z = list.find(a => a.id === h.id); if (!z || !z.alive) return
     const arm = armOf(z, h)
@@ -728,6 +753,13 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     // With Blood off, the visible sleeve still absorbs a strike. release()
     // refuses a second detachment even if this part was already lost.
     if (h.part === 'arm' && (arm < 0 || (z.gone[arm] && !(cleaver && h.intact)))) return
+    const leg = cleaver && h.part === 'leg' ? h.bone ?? boneAt(z, rig.bodies[z.body], h.point, 'leg') : -1
+    if (cleaver && h.part === 'leg') {
+      if (leg < B.thighL || leg > B.ballR || (z.gone[leg] && !h.intact)) return
+      // On tide one even a light stroke exceeds full health. A first cut
+      // can finish a wounded victim, but leaves a healthy one to pursue.
+      if (z.gait !== 'crawl') amount = Math.min(amount, z.full * 0.6)
+    }
     if (cleaver && h.part === 'head') amount = Math.max(amount, z.health)
     z.face.wince(); z.health -= amount; const lethal = z.health <= 0, share = amount / z.full, power = Math.min(1.7, 0.45 + share * 1.1 + o.push * 0.09), left = h.part === 'leg' && h.bone !== undefined && o.by !== 'blast' ? h.bone < B.thighR : side(z, h.point) > 0; z.struckBy.copy(o.dir).normalize(); harm(z, h, share, lethal, o, arm)
     const outside = z.mode === Mode.Approach || (z.mode === Mode.Pull && !z.creep)
@@ -737,12 +769,17 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const brace = standing && o.weapon === 'pump' && share < STAGGER.share
     const stepBack = standing && (outside || brace || o.push <= DOWN.push)
     if (!z.fall.on) flinch(z, h, stepBack ? path(h, o.dir) : o.dir, stepBack && h.part === 'torso' ? power * 0.68 : power, arm, left)
-    const torn = cleaver && arm >= 0 ? arms.release(z, arm, z.struckBy, o.push, h.point)
+    const limb = leg >= 0 ? leg : arm
+    const torn = cleaver && limb >= 0 ? arms.release(z, limb, z.struckBy, o.push, h.point)
       : o.by === 'gun' && (arm >= 0 || !!o.pellets?.length) && damageArms(z, arm, amount, lethal, o)
     ctx.bus.emit('zombie:hit', { id: z.id, part: h.part, damage: amount, point: h.point, dir: o.dir, weapon: o.weapon, lethal })
     if (lethal) { die(z, h, o, torn, arm, left); return }
     if (z.feign) { z.feign = 0; z.until = Math.min(z.until, z.since + 0.25); jolt(z, o, 0.5) } // found out
     if (h.part === 'leg') {
+      if (leg >= 0) {
+        if (torn && z.gait !== 'crawl') loseFooting(z, h, o)
+        return
+      }
       z.hurtLeg[left ? 0 : 1] += share; const both = o.by === 'blast' && chance(DOWN.blast)
       if (z.gait !== 'crawl' && onFeet(z) && (both || z.hurtLeg[left ? 0 : 1] > DOWN.legs)) { if (both || left) lose(z, B.calfL); if (both || !left) lose(z, B.calfR); z.gait = 'crawl'; z.speed = between(GAITS.crawl.speed) * z.quick; knock(z, h, o.dir, Math.min(4, o.push), 0.12, 0.3); growl(z, 'hurt'); return }
     }
@@ -810,8 +847,8 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     const was = z.mode, a = z.yaw + Math.PI, l = long(o.dir.x, o.dir.z) || 1, on = (o.dir.x * Math.sin(a) + o.dir.z * Math.cos(a)) / l, aside = (o.dir.x * Math.cos(a) - o.dir.z * Math.sin(a)) / l, steady = onFeet(z) || was === Mode.Pull || was === Mode.Approach, d = cast.death
     leaveWindow(z); z.perched = false; z.health = 0; alive--; z.deadAt = ctx.now
     // A long blade: the limb it goes through is off, and out of a chest it takes an arm along now and then. No dice, so that a run stays what it was.
-    // A cleaver arm cut was already made at contact, even if it wasn't fatal.
-    const off = !!o.severs && (cleaves(o) ? h.part === 'leg' : h.part !== 'head' && (h.part !== 'torso' || luck(z, 6151) < 0.3))
+    // The cleaver already separated the struck limb at contact.
+    const off = !!o.severs && !cleaves(o) && h.part !== 'head' && (h.part !== 'torso' || luck(z, 6151) < 0.3)
     if (off) {
       if (h.part === 'leg') lose(z, left ? B.calfL : B.calfR)
       else arms.release(z, arm >= 0 ? arm : side(z, h.point) > 0 ? B.foreL : B.foreR, z.struckBy, o.push)
