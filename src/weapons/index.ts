@@ -417,7 +417,7 @@ export function createWeapons(ctx: Ctx): Arms {
     loading.add(id)
     void made.load(id).then(root => {
       if (!root) return
-      const old = models.get(id), active = rig.model === old
+      const old = models.get(id), active = rig.model === (old ?? null) && slot()?.id === id
       add(id, root)
       old?.root.removeFromParent()
       if (active) { rig.show(models.get(id) ?? null); wears = '' }
