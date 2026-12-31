@@ -22,6 +22,17 @@ async function wholeRun() {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } }), began = performance.now()
   watch(page, bad); await guard(page, bad)
   await page.goto(url + '?check=blind'); await at(page, 'menu')
+  const starts = await page.evaluate(() => {
+    const { ctx, screen } = __shift, { on } = ctx.ui
+    const read = () => [screen(), ctx.practice, ctx.now]
+    on.play('practice')
+    const first = read()
+    on.restart()
+    const again = read()
+    on.quit()
+    return [first, again, read()]
+  })
+  assert.deepEqual(starts, [['play', true, 0], ['play', true, 0], ['menu', false, 0]], 'practice restarts immediately and ends on quit')
   // Plays on until `done` says so, or gives up after `most` seconds of the game.
   const until = (done, most) => page.evaluate(([done, most]) => {
     const s = __shift, c = s.ctx, yes = new Function('c', 'r', 'seen', 'return ' + done), end = c.now + most
