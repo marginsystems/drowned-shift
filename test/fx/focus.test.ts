@@ -14,6 +14,19 @@ function set(bodies: { id: number; at: [number, number, number] }[], aspect = 1.
 const seen = (camera: THREE.PerspectiveCamera, x: number, y: number, z: number) => { const p = new THREE.Vector3(x, y, z).project(camera); return [p.x * camera.aspect / 2, p.y / 2] as const }
 
 describe('what the picture looks at in bullet time', () => {
+  it('only pulls focus for a visible, safe last kill, in metres along the view axis', () => {
+    const s = set([{ id: 7, at: [2, 0, -5] }])
+    const last = { kind: 'last', at: new THREE.Vector3(), safe: true, id: 7 } as const
+    s.ask(7); s.focus.frame(DT, 1); expect(s.focus.distance).toBe(0)
+    s.focus.ask({ ...last, safe: false }); s.focus.frame(DT, 1); expect(s.focus.distance).toBe(0)
+    s.focus.ask(last); s.focus.frame(DT, 1); expect(s.focus.distance).toBeCloseTo(5)
+    s.focus.frame(DT, 0); expect(s.focus.distance).toBe(0)
+    s.list[0]!.position.x = 0.44 * 10 * Math.tan(39 * Math.PI / 180) * s.camera.aspect
+    s.focus.frame(DT, 1); expect(s.focus.visibility).toBeCloseTo(0.5)
+    s.list[0]!.position.x = 12; s.focus.frame(DT, 1); expect(s.focus.distance).toBe(0)
+    s.camera.rotation.y = Math.PI; s.focus.frame(DT, 1); expect(s.focus.distance).toBe(0)
+    s.list.length = 0; s.focus.frame(DT, 1); expect(s.focus.distance).toBe(0)
+  })
   it('is the body that matters, wherever it is and whatever the shape of the picture', () => {
     for (const aspect of [1.6, 0.46]) for (const at of [[0, 0, -4], [2, 0, -7], [-3, -0.6, -12]] as [number, number, number][]) {
       const s = set([{ id: 3, at: [9, 0, -9] }, { id: 7, at }], aspect); s.ask(7); s.focus.frame(DT, 1)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Ctx, Hit } from '../../src/contract.ts'
-import { createFilm, FILM } from '../../src/fx/film.ts'
+import { createFilm, crossesCoat, FILM } from '../../src/fx/film.ts'
 import { createLoan } from '../../src/fx/loan.ts'
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), DT = 1 / 60
@@ -22,6 +22,36 @@ function set(walls: THREE.Box3[] = [], { body = at(0, 0, -7), aspect = 16 / 9, i
 const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
 
 describe('the shot of the last of a tide', () => {
+  it('pulls the lens to the landing once without moving the camera or following other falls', () => {
+    const a = set(), b = set()
+    expect(a.film.distance).toBe(0)
+    const land = { id: 4, at: at(0, 0, -8.5), speed: 3, part: 'body', surface: 'concrete' } as const
+    a.film.land(land)
+    for (const s of [a, b]) { s.film.ask(s.moment); s.go(1.2) }
+    a.film.land({ ...land, id: 5 }); a.film.land({ ...land, part: 'knee' })
+    a.go(0.1); b.go(0.1)
+    expect(a.film.distance).toBeCloseTo(b.film.distance)
+    a.film.land(land); land.at.set(0, 0, -5); a.film.land(land)
+    expect(a.go(0.16)).toEqual(b.go(0.16))
+    const half = a.film.distance - b.film.distance
+    expect(half).toBeGreaterThan(0.3); expect(half).toBeLessThan(0.9)
+    expect(a.go(0.3)).toEqual(b.go(0.3))
+    expect(a.film.distance - b.film.distance).toBeGreaterThan(1)
+    a.film.stop(); expect(a.film.distance).toBe(0)
+    a.film.ask(a.moment); a.go(1.2); expect(a.film.distance).toBeLessThan(3)
+  })
+  it('keeps the lens out of the hanging oilskins without blocking the clear aisle', () => {
+    // Reported path through the right-hand coat in the packing hall (#614).
+    expect(crossesCoat(at(-3.39, 1.57, -8.49), at(-3.6, 1.55, -7.94), 0)).toBe(true)
+    for (const x of [-8.9, -7.95, -6.1, -5.35, -3.7]) {
+      expect(crossesCoat(at(x, 2, -9), at(x, 2, -7), 0)).toBe(true)
+      expect(crossesCoat(at(x, 2, -9), at(x, 2, -8.8), FILM.tight)).toBe(false)
+      expect(crossesCoat(at(x, 1, -9), at(x, 1, -7), FILM.tight)).toBe(false)
+    }
+    const s = set([], { eye: at(-3.7, 1.7, -11), body: at(-3.7, 0, -4) })
+    s.film.ask({ ...s.moment, at: at(-3.7, 1.65, -4) })
+    expect(s.go(4)).toEqual([])
+  })
   it('stays in the eyes first, flies up to the body, goes round it and ends', () => {
     const s = set(); expect(s.film.ask(s.moment)).toBe(true)
     expect(s.go(FILM.wait - 2 * DT)).toEqual([])
@@ -68,12 +98,12 @@ describe('the shot of the last of a tide', () => {
       s.film.stop(); expect(s.film.glow).toBe(0)
     }
   })
-  it('cuts straight to the body where the storm comes in, and keeps the stripes of sky, sea and boards still', () => {
-    const s = set([], { zone: 'slip' }), body = at(0, 0, -7); s.film.ask(s.moment); expect(s.go(FILM.wait - 2 * DT)).toEqual([]); expect(s.film.dark).toBe(false); const way = s.go(4); expect(way.length * DT).toBeGreaterThan(FILM.seconds - 0.05)
+  it.each(['slip', 'cold', 'boiler'])('cuts to a steady orbit past bright high-contrast scenery in %s', zone => {
+    const s = set([], { zone }), body = at(0, 0, -7); s.film.ask(s.moment); expect(s.go(FILM.wait - 2 * DT)).toEqual([]); expect(s.film.dark).toBe(false); const way = s.go(4); expect(way.length * DT).toBeGreaterThan(FILM.seconds - 0.05)
     for (const w of way) { expect(flat(at(0, 0, 0).subVectors(w.p, body))).toBeCloseTo(FILM.stand); expect(w.p.y).toBeCloseTo(FILM.high); expect(w.look.y).toBeCloseTo(way[0]!.look.y); expect(w.fov).toBeCloseTo(FILM.fov) }
     expect(Math.abs(Math.atan2(way[0]!.p.x, way[0]!.p.z + 7))).toBeLessThan(0.02) // from the same side as the eyes
     const round = way[0]!.p.clone().sub(body).setY(0).angleTo(way.at(-1)!.p.clone().sub(body).setY(0)) * 180 / Math.PI; expect(round).toBeGreaterThan(10); expect(round).toBeLessThan(FILM.turns[0]! * FILM.calm + 0.5)
-    const other = set([], { zone: 'slip' }); other.film.ask(other.moment); other.go(0.4); expect(other.film.shot).not.toBeNull(); expect(other.film.rush).toBe(0); expect(other.film.focus).toBe(FILM.focus)
+    const other = set([], { zone }); other.film.ask(other.moment); other.go(0.4); expect(other.film.shot).not.toBeNull(); expect(other.film.rush).toBe(0); expect(other.film.focus).toBe(FILM.focus)
   })
   it('finds the floor under one who is already gone', () => {
     const a = set(), b = set(); a.film.ask(a.moment); b.film.ask({ ...b.moment, id: 6 }); const last = (s: typeof a) => s.go(4).at(-1)!.p.y; expect(last(b)).toBeCloseTo(last(a))

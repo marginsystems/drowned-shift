@@ -31,6 +31,8 @@ export interface Look {
   rush: number
   /** 0..1: the sides go dark, and what is in the middle counts. */
   focus: number
+  /** Focus distance in metres and visibility. Zero leaves the finishing lens off. */
+  subject: THREE.Vector2
   /** 0..1: the middle opens up while they do. For a dark room: a bright sky would flicker with everything that passes in front of it. */
   lift: number
   /** What stays sharp in bullet time, see focus.ts. w is 0 at any other time. */
@@ -48,7 +50,7 @@ export interface Look {
   dropCount: number
 }
 export function createLook(): Look {
-  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0, gore: true, eye: true }
+  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, subject: new THREE.Vector2(), lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0, gore: true, eye: true }
 }
 
 /** random: for the drops on the eye. */
@@ -116,10 +118,16 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   const tones = toneCube()
   const end = pass({
     seen: u<THREE.Texture | null>(null), tones: u(tones), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
-    map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0),
+    map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0), subject: u(new THREE.Vector2()),
     exposure: u(1), keen: u(0), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
   }, SANE + TONED + CONTACT + SPATTER + `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,keen,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
+  uniform vec2 subject;
+  // Signed defocus. The sights have their own depth range and stay sharp.
+  float defocus(vec2 at){
+    vec2 z=sees(ivec2(clamp(at,vec2(0.),1.-pixel)*vec2(textureSize(depth,0))));
+    return z.y>.5?0.:clamp(1.-subject.x/max(.01,z.x),-1.,1.);
+  }
   float noise(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float soft(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(noise(i),noise(i+vec2(1.,0.)),f.x),mix(noise(i+vec2(0.,1.)),noise(i+1.),f.x),f.y);}
   void main(){
@@ -143,12 +151,42 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       }
     }
     vec3 c;bool clearView=false;
+    float finish=subject.x>0.?max(focus,spot.w*.7)*subject.y:0.;
     // A blow smears the picture outwards, a little more for red than for blue. Many small steps, because two or three would stand
     // beside each other as copies and turn windows and tiles into a rainbow.
     if(jolt>.002){
       vec2 off=(q-.5)*jolt*.014;vec3 all=vec3(0.);c=vec3(0.);
       for(int i=0;i<8;i++){float f=(float(i)+.5)/8.;vec3 w=vec3(f,1.-abs(f*2.-1.),1.-f)+.35;c+=sane(texture2D(map,q+off*(f*2.-1.)).rgb,999.)*w;all+=w;}
       c/=all;sharp=1.-clamp(jolt*1.2*r,0.,1.);
+    }
+    // An oval iris during the last fall. The sharp region follows the
+    // subject in depth even as the camera goes round to the side.
+    else if(finish>.002){
+      float coc=defocus(q),iris=smoothstep(.14,.78,abs(coc))*finish;
+      if(spot.w>0.)iris*=smoothstep(${FOCUS.centre.toFixed(2)},.24,length(p));
+      float wide=max(blur,iris*.019*min(aspect,1.)+(1.-subject.y)*side*.007);
+      float fly=rush*smoothstep(.005,.34,r);
+      if(wide<pixel.y*.4 && fly<.001){
+        c=sane(texture2D(map,q).rgb,999.);clearView=true;
+      }else{
+        float n=noise(gl_FragCoord.xy);
+        c=sane(texture2D(map,q).rgb,24.);
+        float all=1./(1.+1.4*max(c.r,max(c.g,c.b)));
+        c*=all;
+        sharp=1.-clamp(wide*160.+fly*12.,0.,1.);
+        for(int i=0;i<20;i++){
+          float f=(float(i)+n)/20.,a=float(i)*2.4+n*6.283;
+          vec2 tap=q-(q-.5)*fly*f+vec2(.73*cos(a)/aspect,sin(a))*wide*sqrt(f);
+          // Keep the silhouette out of the background blur. Allow more
+          // of a highlight through at the rim of the iris.
+          float same=smoothstep(.025,.16,sign(coc)*defocus(tap));
+          vec3 s=sane(texture2D(map,tap).rgb,24.);
+          float hot=max(s.r,max(s.g,s.b));
+          float w=mix(1.,same,smoothstep(.02,.26,iris))*(1.+.55*f*iris)/(1.+1.4*hot);
+          c+=s*w;all+=w;
+        }
+        c/=all;
+      }
     }
     // What a shutter that stays open does to the picture of a camera in flight, and what a lens does to all that is not in the middle.
     // The glitter of the sea must run together there: a camera that moves would make each spark of it a flash.
@@ -201,7 +239,19 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     float drained=clamp(low*.75+grey,0.,1.),g=dot(c,vec3(.27,.6,.13));
     c=mix(c,vec3(g)*vec3(.94,1.,1.04),drained);
     // Bullet time takes colour too, but blood stays red.
-    if(pale>0.)c=mix(c,vec3(g),pale*(1.-.67*smoothstep(.35,.75,(c.r-max(c.g,c.b))/max(c.r,1e-4))));
+    if(pale>0.)c=mix(c,vec3(g),pale*(1.-.82*finish)*(1.-.67*smoothstep(.35,.75,(c.r-max(c.g,c.b))/max(c.r,1e-4))));
+    if(finish>.002){
+      // Cold blacks under amber practicals. Bleed the brightest light
+      // sideways through the glass, using the existing bloom pyramid.
+      vec3 streak=vec3(0.);
+      for(int i=1;i<=5;i++){
+        float k=float(i)/5.;
+        vec2 dx=vec2(k*k*.088/aspect,0.);
+        streak+=(texture2D(bloom,q+dx).rgb+texture2D(bloom,q-dx).rgb)*(1.-k*.8);
+      }
+      vec3 split=mix(vec3(.78,1.04,1.18),vec3(1.18,1.02,.86),smoothstep(.035,.52,g));
+      c=mix(c,c*split+min(vec3(.16),streak*.019*gain),finish);
+    }
     float beat=.5+.5*sin(time*5.2);
     c*=1.-low*(.55+.2*beat)*smoothstep(.12,.95,r);
     c+=vec3(.05,.002,.001)*low*(.35+.65*beat)*smoothstep(.45,1.1,r);
@@ -266,6 +316,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
         draw(adapt, seen[odd]!)
       }
       const e = end.uniforms
+      e.subject!.value = look.subject
       e.seen!.value = seen[odd]!.texture
       e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt; e.rush!.value = look.rush; e.focus!.value = look.focus; e.spot!.value = look.spot; e.pale!.value = look.pale; e.lift!.value = look.lift
       e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount

@@ -319,7 +319,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       blood.die(e)
       if (e.point.distanceTo(ctx.player.position) < 2.6) { wet = Math.min(1, wet + 0.35); if (ctx.settings.gore) { frame.spatter.specks(many(7)); soil.blood(e.gibbed || e.by === 'melee' ? 0.34 : 0.16) } else soil.splash(0.12) }
     })
-    on('zombie:land', e => splash.land(e))
+    on('zombie:land', e => { splash.land(e); film.land(e) })
     on('zombie:growl', e => { if (cold > 0.5 && ctx.zombies.alive) { a.copy(e.at); if (a.y < 0.8) a.y += 1.55; burst(2, G.breath, a, up, 0.25, 0.25) } })
     on('board:break', e => {
       dir.copy(e.dir).setY(0).normalize()
@@ -450,6 +450,11 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       look.rush = film.rush; look.focus = film.focus || opening.focus; look.lift = film.dark ? film.focus : 0
       // From outside the body is in the middle anyway, and the shot has a focus of its own.
       focus.frame(dt, fx.shot ? 0 : moments.depth); look.spot = focus.spot; look.pale = FOCUS.pale * moments.depth
+      // The depth and strength of the focus ease to where they are wanted, so that it does not pop at the start or end of a shot. The depth
+      // stays where it was while the strength fades out.
+      const wantD = film.distance || focus.distance, wantV = ctx.settings.fewerFlashes ? 0 : film.distance ? 1 : focus.visibility, ease = 1 - Math.exp(-dt * 8)
+      if (wantD > 0) look.subject.x += (wantD - look.subject.x) * ease
+      look.subject.y += (wantV - look.subject.y) * ease
       look.eye = !fx.shot; look.gore = ctx.settings.gore; frame.spatter.frame(dt, ctx.camera.aspect); soil.frame(playing ? dt : 0, sea * 0.8, look.gore)
       look.low = fx.shot ? 0 : low // what the player feels is not seen from outside
       look.grey += ((over ? 0.85 : 0) - look.grey) * (1 - Math.exp(-dt * 1.6))
