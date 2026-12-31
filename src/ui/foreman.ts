@@ -4,14 +4,18 @@ import { bearing } from './model.ts'
 
 // The needle points through the next opening. Never send somebody through
 // a wall to a nearer shutter in another room. Search only when rooms change.
-export function keyRoute(doors: DoorSpot[], open: ReadonlySet<string>, start: string): DoorSpot[] {
+type KeyStep = { waypoint: DoorSpot; destination: DoorSpot; hint: string }
+export function keyRoute(doors: DoorSpot[], open: ReadonlySet<string>, start: string): KeyStep[] {
   const seen = new Set([start])
   const queue: { zone: string; first?: DoorSpot }[] = [{ zone: start }]
   for (const { zone, first } of queue) {
     const exits = doors.filter(d => d.joins.includes(zone) && !open.has(d.id))
-    if (exits.length) return first ? [first] : exits
+    if (exits.length) return exits.map(destination => ({
+      waypoint: first ?? destination, destination,
+      hint: first ? `Via ${first.label.toLowerCase()}` : destination.label,
+    }))
     for (const door of doors) {
-      if (!door.joins.includes(zone)) continue
+      if (!open.has(door.id) || !door.joins.includes(zone)) continue
       const next = door.joins[door.joins[0] === zone ? 1 : 0]
       if (!seen.has(next)) { seen.add(next); queue.push({ zone: next, first: first ?? door }) }
     }
@@ -32,7 +36,7 @@ export function createForeman(ctx: Ctx) {
   const on = toggler(root, 'on'), armed = toggler(root, 'armed')
   const hp = styler(bar, '--hp', 0.001, String), drag = styler(bar, '--lag', 0.001, String)
   const angle = styler(dial, 'transform', 0.01, n => 'rotate(' + n.toFixed(3) + 'rad)')
-  let zone = '', opened = -1, choices: DoorSpot[] = [], lag = 0, last = -1
+  let zone = '', opened = -1, choices: KeyStep[] = [], lag = 0, last = -1
   ctx.bus.on('run:start', () => { opened = last = -1 })
   function draw(dt: number, clear: boolean) {
     const { rules, zombies, world, player } = ctx
@@ -55,15 +59,17 @@ export function createForeman(ctx: Ctx) {
       opened = rules.openDoors.size; zone = here
       choices = keyRoute(world.doors, rules.openDoors, zone)
     }
-    let target: DoorSpot | undefined, nearest = Infinity
+    let target: KeyStep | undefined, nearest = Infinity
     for (const d of choices) {
-      const range = d.position.distanceToSquared(p)
+      const range = d.waypoint.position.distanceToSquared(p)
       if (range < nearest) { nearest = range; target = d }
     }
     if (!target) { on(false); return }
-    on(true); armed(true); setName('Foreman’s key'); setDistance(Math.round(Math.sqrt(nearest)))
-    setHint(target.label)
-    angle(bearing(target.position.x, target.position.z, p.x, p.z, player.yaw))
+    const { waypoint, destination } = target
+    on(true); armed(true); setName(waypoint === destination ? 'Foreman’s key' : destination.label)
+    setDistance(Math.round(Math.sqrt(nearest)))
+    setHint(target.hint)
+    angle(bearing(waypoint.position.x, waypoint.position.z, p.x, p.z, player.yaw))
   }
   return { root, draw }
 }

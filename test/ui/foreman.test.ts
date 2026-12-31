@@ -12,15 +12,22 @@ describe('following the key', () => {
   const doors = [freezer, gate, end]
   it('offers all local exits before routing back through a connected room', () => {
     const open = new Set<string>()
-    expect(keyRoute(doors, open, 'packing')).toEqual([freezer, gate])
+    expect(keyRoute(doors, open, 'packing').map(step => step.destination)).toEqual([freezer, gate])
     open.add('freezer')
-    expect(keyRoute(doors, open, 'cold')).toEqual([freezer])
-    expect(keyRoute(doors, open, 'packing')).toEqual([gate])
+    expect(keyRoute(doors, open, 'cold')).toEqual([{ waypoint: freezer, destination: gate, hint: 'Via freezer' }])
+    expect(keyRoute(doors, open, 'packing')).toEqual([{ waypoint: gate, destination: gate, hint: 'gate' }])
     open.add('gate')
-    expect(keyRoute(doors, open, 'cold')).toEqual([freezer])
-    expect(keyRoute(doors, open, 'packing')).toEqual([gate])
+    expect(keyRoute(doors, open, 'cold')).toEqual([{ waypoint: freezer, destination: end, hint: 'Via freezer' }])
+    expect(keyRoute(doors, open, 'packing')).toEqual([{ waypoint: gate, destination: end, hint: 'Via gate' }])
     open.add('net')
     expect(keyRoute(doors, open, 'cold')).toEqual([])
+  })
+  it('names the locked shutter beyond the open freezer when both packing exits are open', () => {
+    const boiler = door('Boiler house shutter', 'cold', 'boiler')
+    const open = new Set(['freezer', 'gate'])
+    expect(keyRoute([...doors, boiler], open, 'packing')).toEqual([
+      { waypoint: freezer, destination: boiler, hint: 'Via freezer' },
+    ])
   })
   it('announces a refill for the spare key and avoids promising an unavailable upgrade', () => {
     const g = fake(), m = createModel(g.ctx), down = () => g.bus.emit('foreman:down', { id: 7, at: at() })
