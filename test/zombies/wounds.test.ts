@@ -11,21 +11,13 @@ import { View } from '../../src/zombies/view.ts'
 import type { Shown } from '../../src/zombies/view/shown.ts'
 import { EACH, GRID, Kind, Wounds, hurtBy } from '../../src/zombies/wounds.ts'
 import { files, stage, type Stage, type StageOptions } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
-const file = readFileSync('public/zombies/bodies.glb'),
-  head = file.readUInt32LE(12),
-  start = 28 + head
-
-const g = JSON.parse(file.toString('utf8', 20, 20 + head)) as {
-  meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number }[] }[]
-  accessors: { bufferView: number; count: number }[]
-  bufferViews: { byteOffset: number }[]
-}
+const { file, g, from } = openGlb(readFileSync('public/zombies/bodies.glb'))
 
 function body(b: number) {
   const p = g.meshes.find(m => m.name === `body${b}_0`)!.primitives[0],
     n = g.accessors[p.attributes.POSITION].count,
-    from = (k: number) => start + g.bufferViews[g.accessors[k].bufferView].byteOffset,
     geometry = new THREE.BufferGeometry()
   const P = new Float32Array(n * 3),
     J = new Uint8Array(n * 4),

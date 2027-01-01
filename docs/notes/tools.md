@@ -244,6 +244,13 @@ Says after a build how large each part is, next to what [DESIGN.md](../DESIGN.md
 - `PARTS`: which files of `dist/` belong to which row of the table. The first that fits counts.
 - `budgets` reads the rows of the table, as megabytes by name. `sizes` takes files as [path in `dist/`, bytes] and gives rows of name, megabytes and budget, the largest first, and the sum at the end.
 
+## tools/gltf.ts
+
+How our model files are built, and the one place that opens them without three.js, for the tests and for the tools of the weapons. It knows the parts that our own files have, not the whole format.
+
+- **`openGlb`.** `start` is where the numbers begin in the file, `from` where those of an accessor begin, and `bytes` gives a whole view. A view packed with meshopt has to be unpacked by whoever reads it.
+- **`unpainted`.** The file without its pictures, because nothing in a test can open one. `plain` says what is left of each material.
+
 ## vite.config.ts
 
 - What a clone of the private files holds besides the files the game reads may never be in a build, see [AGENTS.md](../../AGENTS.md).

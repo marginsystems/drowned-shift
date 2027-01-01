@@ -5,6 +5,7 @@ import type { Ctx, WeaponId } from '../../src/contract.ts'
 import { loadModels, type Models } from '../../src/weapons/models.ts'
 import { createPictures } from '../../src/weapons/pictures.ts'
 import { GUNS } from '../../src/weapons/table.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
 const IDS = [...Object.keys(GUNS), 'cleaver'] as WeaponId[]
 const meshes = (o: THREE.Object3D) => {
@@ -69,10 +70,9 @@ describe('the guns on the boards and in the crane', () => {
       expect(light.map, id).toBeTruthy()
       expect(light, id).toBe(meshes(bare(made, id))[0].material)
     }
-    const file = readFileSync('public/weapons/boards.glb'),
-      json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as Record<string, unknown>
-    expect(json.images).toBeUndefined()
-    expect(json.materials).toBeUndefined()
+    const { g } = openGlb(readFileSync('public/weapons/boards.glb'))
+    expect(g.images).toBeUndefined()
+    expect(g.materials).toBeUndefined()
     expect(statSync('public/weapons/boards.glb').size).toBeLessThan(600_000 + 36_000)
   })
   it('are the whole guns when the file did not come', async () => {

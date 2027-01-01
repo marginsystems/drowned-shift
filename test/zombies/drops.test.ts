@@ -7,25 +7,12 @@ import { DROPS, Drops, type Place, PLACES, placesOf, whereIs, type Wet } from '.
 import { createZombies } from '../../src/zombies/index.ts'
 import { OUTFITS, PIECE, worn } from '../../src/zombies/outfits.ts'
 import { dir, files, sourceOnOneLine, stage, text } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
 const rig = files().rig
 
-interface Accessor {
-  bufferView: number
-  byteOffset?: number
-  componentType: number
-  count: number
-  type: string
-}
-
 const shapes = (() => {
-  const file = readFileSync('public/zombies/bodies.glb'),
-    n = file.readUInt32LE(12),
-    g = JSON.parse(file.toString('utf8', 20, 20 + n)) as {
-      meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[]
-      accessors: Accessor[]
-      bufferViews: { byteOffset?: number; byteStride?: number }[]
-    }
+  const { file, g, from: first } = openGlb(readFileSync('public/zombies/bodies.glb'))
   return rig.bodies.map((_, b) => {
     const at = g.meshes.find(m => m.name === `body${b}_0`)!.primitives[0].attributes,
       out = new THREE.BufferGeometry()
@@ -39,7 +26,7 @@ const shapes = (() => {
         v = g.bufferViews[a.bufferView],
         width = a.type === 'VEC3' ? 3 : 4,
         size = a.componentType === 5126 ? 4 : a.componentType === 5123 || a.componentType === 5122 ? 2 : 1,
-        start = 28 + n + (v.byteOffset ?? 0) + (a.byteOffset ?? 0),
+        start = first(at[from]),
         step = v.byteStride ?? width * size,
         list = new Float32Array(a.count * width)
       for (let i = 0; i < a.count; i++)

@@ -9,38 +9,16 @@ import { GUNS } from '../../src/weapons/table.ts'
 import { FROM, only, TO } from '../../tools/weapons/knife-hand.ts'
 import { budgets } from '../../tools/size.ts'
 import { gltf } from './files.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
-interface GltfNode {
-  name: string
-  mesh?: number
-  children?: number[]
-  translation?: number[]
-}
-
-interface Gltf {
-  nodes: GltfNode[]
-  meshes: { primitives: { indices: number; material: number; attributes: Record<string, number> }[] }[]
-  accessors: { count: number }[]
-  bufferViews: { byteOffset?: number; byteLength: number }[]
-  images: { bufferView: number; mimeType: string }[]
-  materials: {
-    normalTexture?: object
-    occlusionTexture?: object
-    pbrMetallicRoughness: { baseColorTexture?: object; metallicRoughnessTexture?: object }
-  }[]
-}
 const path = (id: string) => `public/weapons/${id}.glb`
 function read(id: string, from = path(id)) {
-  const b = readFileSync(from),
-    long = b.readUInt32LE(12),
-    json = JSON.parse(b.toString('utf8', 20, 20 + long)) as Gltf,
-    bin = b.subarray(20 + long + 8)
+  const { g: json, bytes } = openGlb(readFileSync(from))
   const faces = (mesh: number) =>
     json.meshes[mesh].primitives.reduce((n, p) => n + json.accessors[p.indices].count / 3, 0)
 
-  const sizes = json.images.map(i => {
-    const v = json.bufferViews[i.bufferView],
-      w = bin.subarray(v.byteOffset ?? 0),
+  const sizes = json.images!.map(i => {
+    const w = bytes(i.bufferView),
       kind = w.toString('latin1', 12, 16)
     if (kind === 'VP8X') return [w.readUIntLE(24, 3) + 1, w.readUIntLE(27, 3) + 1]
     if (kind === 'VP8 ') return [w.readUInt16LE(26) & 0x3fff, w.readUInt16LE(28) & 0x3fff]
@@ -81,11 +59,11 @@ describe('the modelled guns', () => {
       for (const name of ['gun', 'body', 'sight', 'muzzle', ...(GUNS[id].feel.flight ? [] : ['eject']), ...MOVING[id]])
         expect(g.names, name).toContain(name)
       expect(g.json.materials).toHaveLength(1)
-      const m = g.json.materials[0]
+      const m = g.json.materials![0]
       expect(
         m.normalTexture &&
           m.occlusionTexture &&
-          m.pbrMetallicRoughness.baseColorTexture &&
+          m.pbrMetallicRoughness?.baseColorTexture &&
           m.pbrMetallicRoughness.metallicRoughnessTexture,
       ).toBeTruthy()
       const wide = REAL.includes(id) ? 2048 : 1024
@@ -122,13 +100,7 @@ describe('the modelled guns', () => {
       expect(statSync(path(id)).size / 1e6).toBeLessThan(id === 'cleaver' ? 12.1 : 2)
     })
   it('the hands leave the sights free, and light falls on them the right way round', () => {
-    const file = readFileSync(FROM),
-      g = hands.json as Gltf & {
-        accessors: { count: number; bufferView: number; componentType: number }[]
-        bufferViews: { byteStride?: number }[]
-        extensionsRequired: string[]
-      },
-      start = 28 + file.readUInt32LE(12)
+    const { file, g, from } = openGlb(readFileSync(FROM))
     expect(file.length / 1e6).toBeLessThan(6)
     expect(g.extensionsRequired).toContain('KHR_mesh_quantization')
     for (const n of g.nodes) {
@@ -138,17 +110,17 @@ describe('the modelled guns', () => {
         sight = gun?.nodes.find(o => o.name === 'sight')!.translation,
         [x0, y0, z0] = n.translation ?? [0, 0, 0]
       const glove = g.meshes[n.mesh].primitives[0],
-        P = g.accessors[glove.attributes.POSITION],
-        N = g.accessors[glove.attributes.NORMAL],
-        I = g.accessors[glove.indices],
-        from = (a: { bufferView: number }) => start + (g.bufferViews[a.bufferView].byteOffset ?? 0)
+        { POSITION, NORMAL } = glove.attributes,
+        P = g.accessors[POSITION],
+        N = g.accessors[NORMAL],
+        I = g.accessors[glove.indices]
       const at = (i: number) =>
           new THREE.Vector3(
-            ...([0, 4, 8].map(o => file.readFloatLE(from(P) + i * 12 + o)) as [number, number, number]),
+            ...([0, 4, 8].map(o => file.readFloatLE(from(POSITION) + i * 12 + o)) as [number, number, number]),
           ),
         out = (i: number) =>
           new THREE.Vector3(
-            ...([0, 1, 2].map(o => file.readInt8(from(N) + i * 4 + o) / 127) as [number, number, number]),
+            ...([0, 1, 2].map(o => file.readInt8(from(NORMAL) + i * 4 + o) / 127) as [number, number, number]),
           )
       expect(N.componentType, n.name).toBe(5120)
       let inTheWay = 0,
@@ -161,7 +133,7 @@ describe('the modelled guns', () => {
           inTheWay++
       }
       for (let i = 0; i < I.count; i += 3) {
-        const [a, b, c] = [0, 1, 2].map(k => file.readUInt16LE(from(I) + (i + k) * 2)),
+        const [a, b, c] = [0, 1, 2].map(k => file.readUInt16LE(from(glove.indices) + (i + k) * 2)),
           p = at(a),
           face = at(b).sub(p).cross(at(c).sub(p))
         if (face.dot(out(a).add(out(b)).add(out(c))) < 0) wrong++
@@ -177,29 +149,8 @@ describe('the modelled guns', () => {
       one = readFileSync(TO)
     expect(TO).toBe(path('hands'))
     expect(one.equals(only(all, 'knife_hand')), 'run node tools/weapons/knife-hand.ts').toBe(true)
-    interface File {
-      nodes: { name: string; mesh: number; extras: object }[]
-      meshes: { primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[]
-      accessors: { bufferView: number; count: number }[]
-      bufferViews: { byteOffset?: number; byteLength: number }[]
-      images: { bufferView: number; name: string }[]
-      materials: object[]
-      textures: object[]
-    }
-    const open = (b: Buffer) => {
-      const long = b.readUInt32LE(12),
-        g = JSON.parse(b.toString('utf8', 20, 20 + long)) as File,
-        bin = b.subarray(28 + long)
-      return {
-        g,
-        bytes: (v: number) => {
-          const { byteOffset = 0, byteLength } = g.bufferViews[v]
-          return bin.subarray(byteOffset, byteOffset + byteLength)
-        },
-      }
-    }
-    const a = open(all),
-      b = open(one),
+    const a = openGlb(all),
+      b = openGlb(one),
       was = a.g.nodes.find(n => n.name === 'knife_hand')!,
       is = b.g.nodes[0]
     expect(b.g.nodes).toHaveLength(1)
@@ -207,12 +158,12 @@ describe('the modelled guns', () => {
     expect(is.extras).toEqual(was.extras)
     expect(b.g.materials).toEqual(a.g.materials)
     expect(b.g.textures).toEqual(a.g.textures)
-    expect(b.g.images.map(i => i.name)).toEqual(a.g.images.map(i => i.name))
-    b.g.images.forEach((i, k) =>
-      expect(b.bytes(i.bufferView).equals(a.bytes(a.g.images[k].bufferView)), i.name).toBe(true),
+    expect(b.g.images!.map(i => i.name)).toEqual(a.g.images!.map(i => i.name))
+    b.g.images!.forEach((i, k) =>
+      expect(b.bytes(i.bufferView).equals(a.bytes(a.g.images![k].bufferView)), i.name).toBe(true),
     )
-    b.g.meshes[is.mesh].primitives.forEach((p, k) => {
-      const q = a.g.meshes[was.mesh].primitives[k],
+    b.g.meshes[is.mesh!].primitives.forEach((p, k) => {
+      const q = a.g.meshes[was.mesh!].primitives[k],
         same = (x: number, y: number, what: string) =>
           expect(b.bytes(b.g.accessors[x].bufferView).equals(a.bytes(a.g.accessors[y].bufferView)), what).toBe(true)
       expect(p.material).toBe(q.material)

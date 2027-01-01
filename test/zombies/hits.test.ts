@@ -6,6 +6,7 @@ import { B, BONES } from '../../src/zombies/bones.ts'
 import { sweep } from '../../src/zombies/hits.ts'
 import type { Drowned } from '../../src/zombies/sim/drowned.ts'
 import { stage, files } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
 const at = (z: { wp: Float32Array }, a: number, b: number, k = 0.5) =>
   new THREE.Vector3(
@@ -94,24 +95,14 @@ describe.each([
   })
 })
 
-interface Gltf {
-  nodes: { name: string; mesh: number }[]
-  meshes: { primitives: { attributes: { POSITION: number }; indices: number }[] }[]
-  accessors: { bufferView: number; count: number; componentType: number }[]
-  bufferViews: { byteOffset: number }[]
-}
-
 function drawn(name: string): THREE.BufferGeometry {
-  const file = readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)),
-    n = file.readUInt32LE(12),
-    g = JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf,
-    bin = 28 + n,
+  const { file, g, from } = openGlb(readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url))),
     node = g.nodes.find(o => o.name === name)!,
-    prim = g.meshes[node.mesh].primitives[0]
+    prim = g.meshes[node.mesh!].primitives[0]
   const at = (k: number, type: number) => {
     const a = g.accessors[k]
     expect(a.componentType).toBe(type)
-    return { from: bin + g.bufferViews[a.bufferView].byteOffset, count: a.count }
+    return { from: from(k), count: a.count }
   }
   const P = at(prim.attributes.POSITION, 5126),
     I = at(prim.indices, 5123),

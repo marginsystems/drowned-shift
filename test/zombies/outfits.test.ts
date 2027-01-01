@@ -5,24 +5,9 @@ import { BONES } from '../../src/zombies/bones.ts'
 import { LOOKS, OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { COVERED } from '../../src/zombies/view/light.ts'
 import { files, stage } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
-interface Accessor {
-  bufferView: number
-  count: number
-  componentType: number
-  type: string
-}
-
-interface Gltf {
-  meshes: { name: string; primitives: { attributes: { NORMAL: number; _PART: number }; indices: number }[] }[]
-  accessors: Accessor[]
-  bufferViews: { byteOffset: number; byteStride?: number }[]
-}
-
-const file = readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)),
-  n = file.readUInt32LE(12),
-  g = JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf,
-  start = 28 + n
+const { file, g, from: first } = openGlb(readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)))
 
 const names = Object.keys(PIECE) as (keyof typeof PIECE)[]
 
@@ -30,8 +15,8 @@ function count(name: string) {
   const p = g.meshes.find(m => m.name === name)!.primitives[0],
     a = g.accessors[p.attributes._PART],
     I = g.accessors[p.indices],
-    from = start + g.bufferViews[a.bufferView].byteOffset,
-    at = start + g.bufferViews[I.bufferView].byteOffset,
+    from = first(p.attributes._PART),
+    at = first(p.indices),
     all = new Array<number>(PIECES).fill(0)
   let between = 0
   expect(a.componentType).toBe(5120)

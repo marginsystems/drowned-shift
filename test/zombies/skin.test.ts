@@ -15,17 +15,16 @@ import { bodiesFrom, closeFrom } from '../../src/zombies/files.ts'
 import { readRig } from '../../src/zombies/motion.ts'
 import { Drowned, Mode } from '../../src/zombies/sim/drowned.ts'
 import { View } from '../../src/zombies/view.ts'
+import { openGlb, unpainted } from '../../tools/gltf.ts'
 import { dir, files, stage } from './stage.ts'
 
 const { rig } = files()
 let view: View
 
 async function geometry(name: string) {
-  const file = readFileSync(new URL(name, dir)),
-    end = 20 + file.readUInt32LE(12)
-  const json = JSON.parse(file.toString('utf8', 20, end)) as Record<string, unknown> & { materials: unknown[] }
-  json.materials = json.materials.map(() => ({}))
-  for (const key of ['images', 'textures', 'samplers', 'extensionsRequired', 'extensionsUsed']) delete json[key]
+  const { file, g, start } = openGlb(readFileSync(new URL(name, dir))),
+    end = start - 8,
+    json = unpainted(g, () => ({}))
   file.fill(32, 20, end)
   file.write(JSON.stringify(json), 20, end - 20)
   return (await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, '')).scene

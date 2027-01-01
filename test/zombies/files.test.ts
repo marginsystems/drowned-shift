@@ -4,28 +4,16 @@ import { BONES } from '../../src/zombies/bones.ts'
 import { OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { CLOSEST } from '../../src/zombies/view/closest.ts'
 import { files } from './stage.ts'
+import { openGlb, type Glb } from '../../tools/gltf.ts'
 
-interface Gltf {
-  meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number; material?: number }[] }[]
-  accessors: { bufferView: number; count: number; componentType: number }[]
-  bufferViews: { byteOffset: number }[]
-  materials: Record<string, unknown>[]
-  images: unknown[]
-}
-
-const open = (name: string) => {
-  const file = readFileSync(`public/zombies/${name}`),
-    n = file.readUInt32LE(12)
-  return { file, g: JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf, start: 28 + n }
-}
+const open = (name: string) => openGlb(readFileSync(`public/zombies/${name}`))
 
 const whole = open('bodies.glb'),
   close = open('close.glb'),
   names = Object.keys(PIECE) as (keyof typeof PIECE)[]
 
-function mesh({ file, g, start }: typeof close, name: string) {
+function mesh({ file, g, from }: Glb, name: string) {
   const p = g.meshes.find(m => m.name === name)!.primitives[0],
-    from = (k: number) => start + g.bufferViews[g.accessors[k].bufferView].byteOffset,
     P = from(p.attributes.POSITION),
     N = from(p.attributes.NORMAL),
     J = from(p.attributes.JOINTS_0),
@@ -135,11 +123,11 @@ describe('the close version', () => {
 })
 
 it('every point of every version has a normal: one without a length is not a number in the shader, and the wet floor spreads that over the picture', () => {
-  const { file, g, start } = whole
+  const { file, g, from: first } = whole
   expect(g.meshes.length).toBe(18)
   for (const m of g.meshes) {
     const a = g.accessors[m.primitives[0].attributes.NORMAL],
-      from = start + g.bufferViews[a.bufferView].byteOffset
+      from = first(m.primitives[0].attributes.NORMAL)
     let short = 0
     expect(a.componentType).toBe(5120)
     for (let i = 0; i < a.count; i++)

@@ -1,41 +1,18 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { openGlb } from '../../tools/gltf.ts'
 
 type Four = [number, number, number, number]
 interface Grip {
   hold: { at: [number, number, number]; turn: Four }
   bones: Record<string, Four>
 }
-interface GltfNode {
-  name: string
-  children?: number[]
-  rotation: Four
-  skin: number
-  extras: { grips: Record<'R' | 'L', Record<string, Grip>> }
-}
-interface Accessor {
-  bufferView: number
-  byteOffset?: number
-  componentType: 5121 | 5122 | 5123 | 5125 | 5126
-  count: number
-  type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4'
+interface Grips {
+  grips: Record<'R' | 'L', Record<string, Grip>>
 }
 
-interface Gltf {
-  nodes: GltfNode[]
-  meshes: {
-    name: string
-    primitives: { attributes: Record<'WEIGHTS_0' | 'JOINTS_0' | 'TEXCOORD_0', number> }[]
-  }[]
-  skins: { joints: number[] }[]
-  accessors: Accessor[]
-  bufferViews: { byteOffset?: number; byteStride?: number }[]
-}
-const file = readFileSync('public/weapons/arms.glb'),
-  long = file.readUInt32LE(12),
-  g = JSON.parse(file.toString('utf8', 20, 20 + long)) as Gltf,
-  start = 28 + long
+const { file, g, from } = openGlb(readFileSync('public/weapons/arms.glb'))
 const read = (i: number) => {
   const a = g.accessors[i],
     v = g.bufferViews[a.bufferView],
@@ -44,6 +21,7 @@ const read = (i: number) => {
   const [size, get] = (
     {
       5126: [4, 'readFloatLE'],
+      5120: [1, 'readInt8'],
       5123: [2, 'readUInt16LE'],
       5121: [1, 'readUInt8'],
       5122: [2, 'readInt16LE'],
@@ -51,11 +29,7 @@ const read = (i: number) => {
     } as const
   )[a.componentType]
   for (let k = 0; k < a.count; k++)
-    out.push(
-      Array.from({ length: n }, (_, j) =>
-        file[get](start + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + k * (v.byteStride ?? n * size) + j * size),
-      ),
-    )
+    out.push(Array.from({ length: n }, (_, j) => file[get](from(i) + k * (v.byteStride ?? n * size) + j * size)))
   return out
 }
 const node = (name: string) => g.nodes.find(n => n.name === name)!
@@ -81,7 +55,7 @@ const NAMES = [
   'support',
   'open',
 ]
-const grips = node('arms').extras.grips
+const { grips } = node('arms').extras as Grips
 const Q = (q: Four) => new THREE.Quaternion(...q)
 
 describe('the arms', () => {
@@ -106,7 +80,7 @@ describe('the arms', () => {
     const at = g.meshes.find(m => m.name === 'arm_' + side)!.primitives[0].attributes,
       w = read(at.WEIGHTS_0),
       j = read(at.JOINTS_0),
-      bones = g.skins[node('arm_' + side).skin].joints.length,
+      bones = g.skins![node('arm_' + side).skin!].joints.length,
       full =
         g.accessors[at.WEIGHTS_0].componentType === 5121
           ? 255
@@ -134,7 +108,7 @@ describe('the arms', () => {
     for (const s of ['R', 'L'] as const)
       for (const [name, grip] of Object.entries(grips[s]))
         for (const b of BENT) {
-          const half = Q(node(`${b}_${s}`).rotation).slerp(Q(grip.bones[b]), 0.5)
+          const half = Q(node(`${b}_${s}`).rotation!).slerp(Q(grip.bones[b]), 0.5)
           expect(half.angleTo(Q(grip.bones[b + '_half'])), `${name} ${b}_${s}`).toBeLessThan(0.02)
         }
   })
@@ -142,7 +116,7 @@ describe('the arms', () => {
   it('close by a negative turn around x, on both hands', () => {
     for (const s of ['R', 'L'] as const)
       for (const b of ['index2', 'middle2', 'ring2', 'little2']) {
-        const turn = Q(node(`${b}_${s}`).rotation)
+        const turn = Q(node(`${b}_${s}`).rotation!)
             .invert()
             .multiply(Q(grips[s].knife.bones[b])),
           x = 2 * Math.atan2(turn.x, turn.w)

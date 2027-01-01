@@ -8,6 +8,7 @@ import { facesOf } from '../../src/zombies/files.ts'
 import { FEEL } from '../../src/zombies/tuning.ts'
 import { ACROSS } from '../../src/zombies/view/layout.ts'
 import { stage } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
 const at = Object.fromEntries(SHAPES.map((n, i) => [n, i])) as Record<(typeof SHAPES)[number], number>
 const calm: Doing = { alive: true, attack: false, stare: false, hurt: false, feign: false, pace: 0 }
@@ -302,30 +303,7 @@ describe('faces in a run', () => {
 })
 
 describe('the shapes in the file', () => {
-  const file = readFileSync('public/zombies/close.glb'),
-    n = file.readUInt32LE(12),
-    start = 28 + n
-  interface Sparse {
-    count: number
-    indices: { bufferView: number }
-    values: { bufferView: number }
-  }
-  const g = JSON.parse(file.toString('utf8', 20, 20 + n)) as {
-    meshes: {
-      name: string
-      primitives: {
-        attributes: Record<string, number>
-        indices: number
-        targets?: { POSITION: number; NORMAL: number }[]
-      }[]
-    }[]
-    accessors: { bufferView?: number; count: number; sparse?: Sparse }[]
-    bufferViews: { byteOffset: number; byteLength: number }[]
-  }
-  const bytes = (v: number) => {
-    const { byteOffset, byteLength } = g.bufferViews[v]
-    return file.subarray(start + byteOffset, start + byteOffset + byteLength)
-  }
+  const { g, bytes } = openGlb(readFileSync('public/zombies/close.glb'))
   const near = Array.from({ length: 6 }, (_, b) => g.meshes.find(m => m.name === `close${b}_near`)!.primitives[0])
   const moved = (k: number) => {
     const s = g.accessors[k].sparse!,
@@ -350,9 +328,9 @@ describe('the shapes in the file', () => {
   })
   it('the corners that move come first, and none of them lies along the cut, on the teeth or in an eye', () => {
     for (const p of near) {
-      const P = bytes(g.accessors[p.attributes.POSITION].bufferView!),
-        J = bytes(g.accessors[p.attributes.JOINTS_0].bufferView!),
-        W = bytes(g.accessors[p.attributes.WEIGHTS_0].bufferView!),
+      const P = bytes(g.accessors[p.attributes.POSITION].bufferView),
+        J = bytes(g.accessors[p.attributes.JOINTS_0].bufferView),
+        W = bytes(g.accessors[p.attributes.WEIGHTS_0].bufferView),
         at = new Set(p.targets!.flatMap(t => moved(t.POSITION).map(m => m.at)))
       expect(Math.max(...at)).toBeLessThan(at.size * 1.6)
       expect(Math.max(...at)).toBeLessThan(9000)
@@ -361,7 +339,7 @@ describe('the shapes in the file', () => {
             m.primitives[0].attributes !== p.attributes &&
             m.name === g.meshes.find(x => x.primitives[0] === p)!.name.replace('near', 'far'),
         )!.primitives[0],
-        F = bytes(g.accessors[far.attributes.POSITION].bufferView!),
+        F = bytes(g.accessors[far.attributes.POSITION].bufferView),
         key = (b: Buffer, i: number) => [0, 4, 8].map(o => Math.round(b.readFloatLE(i * 12 + o) * 1e5)).join(),
         rim = new Set(Array.from({ length: F.length / 12 }, (_, i) => key(F, i)))
       for (const i of at) {
@@ -380,7 +358,7 @@ describe('the shapes in the file', () => {
       plain = 0,
       count = 0
     for (const p of near) {
-      const N = bytes(g.accessors[p.attributes.NORMAL].bufferView!)
+      const N = bytes(g.accessors[p.attributes.NORMAL].bufferView)
       for (const t of p.targets!) {
         const s = g.accessors[t.NORMAL].sparse!,
           i = bytes(s.indices.bufferView),

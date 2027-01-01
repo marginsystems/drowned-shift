@@ -1,33 +1,22 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { openGlb } from '../gltf.ts'
 
 export const FROM = 'tools/weapons/hands.glb',
   TO = 'public/weapons/hands.glb'
 
-interface Glb {
-  scene?: number
-  scenes: object[]
-  nodes: { name: string; mesh: number }[]
-  accessors: { bufferView: number }[]
-  bufferViews: { byteOffset?: number; byteLength: number }[]
-  meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[]
-  images: { bufferView: number }[]
-}
-
 export function only(file: Buffer, name: string): Buffer {
-  const long = file.readUInt32LE(12),
-    g = JSON.parse(file.toString('utf8', 20, 20 + long)) as Glb,
-    old = file.subarray(28 + long)
-  const node = g.nodes.find(n => n.name === name)
+  const { g, bytes } = openGlb(file),
+    node = g.nodes.find(n => n.name === name)
   if (!node) throw new Error(`There is no ${name}`)
+  if (node.mesh === undefined) throw new Error(`${name} has no mesh`)
   const accessors: object[] = [],
     views: object[] = [],
     parts: Buffer[] = []
   let end = 0
   const view = (i: number) => {
     const v = g.bufferViews[i],
-      from = v.byteOffset ?? 0,
       gap = -end & 3
-    parts.push(Buffer.alloc(gap), old.subarray(from, from + v.byteLength))
+    parts.push(Buffer.alloc(gap), bytes(i))
     views.push({ ...v, byteOffset: end + gap })
     end += gap + v.byteLength
     return views.length - 1
@@ -39,7 +28,7 @@ export function only(file: Buffer, name: string): Buffer {
       attributes: Object.fromEntries(Object.entries(p.attributes).map(([k, i]) => [k, accessor(i)])),
       indices: accessor(p.indices),
     }))
-  const images = g.images.map(i => ({ ...i, bufferView: view(i.bufferView) })),
+  const images = (g.images ?? []).map(i => ({ ...i, bufferView: view(i.bufferView) })),
     rest = -end & 3
   parts.push(Buffer.alloc(rest))
   end += rest

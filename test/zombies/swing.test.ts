@@ -9,6 +9,7 @@ import type { Drowned } from '../../src/zombies/sim/drowned.ts'
 import { readSwings, Swings, SWINGS } from '../../src/zombies/swing.ts'
 import { rotate } from '../../src/zombies/turns.ts'
 import { files, stage } from './stage.ts'
+import { openGlb } from '../../tools/gltf.ts'
 
 const { rig, clips } = files(),
   named = (n: string) => rig.bodies.find(b => b.name === n)!
@@ -104,18 +105,8 @@ describe('what swings', () => {
   it.each(['bodies', 'close'])(
     '%s.glb: the weights of every corner add up, and hang on joints that this body has',
     name => {
-      const file = readFileSync(`public/zombies/${name}.glb`),
-        n = file.readUInt32LE(12),
-        g = JSON.parse(file.toString('utf8', 20, 20 + n)) as {
-          meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[]
-          accessors: { bufferView: number; count: number }[]
-          bufferViews: { byteOffset?: number }[]
-        }
-      const bytes = (k: number) => {
-        const a = g.accessors[k],
-          at = 28 + n + (g.bufferViews[a.bufferView].byteOffset ?? 0)
-        return file.subarray(at, at + a.count * 4)
-      }
+      const { file, g, from } = openGlb(readFileSync(`public/zombies/${name}.glb`))
+      const bytes = (k: number) => file.subarray(from(k), from(k) + g.accessors[k].count * 4)
       for (const m of g.meshes) {
         const b = Number(/\d/.exec(m.name)![0]),
           all = BONES + rig.bodies[b].swings.length,

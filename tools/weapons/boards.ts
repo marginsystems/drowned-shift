@@ -2,41 +2,12 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptDecoder as D, MeshoptEncoder as M } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { createGlb } from './glb.ts'
+import { openGlb } from '../gltf.ts'
 await Promise.all([D.ready, M.ready])
 
 type Row = readonly number[]
 type V3 = [number, number, number]
 
-interface Packed {
-  byteOffset: number
-  byteLength: number
-  byteStride: number
-  count: number
-  mode: string
-  filter?: string
-}
-interface Accessor {
-  bufferView: number
-  componentType: number
-  count: number
-  normalized?: boolean
-}
-
-interface GlbNode {
-  name: string
-  mesh?: number
-  children?: number[]
-  translation?: V3
-  rotation?: [number, number, number, number]
-  scale?: V3
-}
-
-interface Glb {
-  accessors: Accessor[]
-  bufferViews: { extensions: { EXT_meshopt_compression: Packed } }[]
-  meshes: { primitives: { attributes: { POSITION: number; NORMAL: number; TEXCOORD_0: number }; indices: number }[] }[]
-  nodes: GlbNode[]
-}
 interface Numbers {
   new (from: ArrayBuffer): Float32Array | Int8Array | Uint16Array | Uint32Array
   readonly BYTES_PER_ELEMENT: number
@@ -54,23 +25,14 @@ const at = process.argv.indexOf('--budget'),
 const OFF = (id: string): string[] => (id === 'flare' ? [] : id === 'saw' ? ['tie', 'cut'] : ['shell'])
 
 function read(id: string) {
-  const file = readFileSync(`public/weapons/${id}.glb`),
-    long = file.readUInt32LE(12),
-    json = JSON.parse(file.subarray(20, 20 + long).toString()) as Glb,
-    bin = file.subarray(28 + long)
+  const { file, g: json, start } = openGlb(readFileSync(`public/weapons/${id}.glb`))
   const open = (i: number) => {
     const a = json.accessors[i],
       v = json.bufferViews[a.bufferView],
-      e = v.extensions.EXT_meshopt_compression,
+      e = v.extensions!.EXT_meshopt_compression!,
+      from = start + (e.byteOffset ?? 0),
       out = new Uint8Array(e.count * e.byteStride)
-    D.decodeGltfBuffer(
-      out,
-      e.count,
-      e.byteStride,
-      bin.subarray(e.byteOffset, e.byteOffset + e.byteLength),
-      e.mode,
-      e.filter,
-    )
+    D.decodeGltfBuffer(out, e.count, e.byteStride, file.subarray(from, from + e.byteLength), e.mode, e.filter)
     const [Kind, unit] = (
         {
           5126: [Float32Array, 1],
