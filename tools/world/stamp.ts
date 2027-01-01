@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import * as layout from '../../src/world/layout.ts'
+import { values } from './values.ts'
 
 export function stamp(root = '.'): string {
   const h = createHash('sha256'),
@@ -9,12 +9,6 @@ export function stamp(root = '.'): string {
     .filter(f => !f.startsWith('rooms') && !f.startsWith('open-') && statSync(dir + f).isFile())
     .sort())
     h.update(f).update(readFileSync(dir + f))
-  h.update(
-    JSON.stringify(
-      Object.entries(layout)
-        .filter(([name, v]) => typeof v !== 'function' && name !== 'SHOTS')
-        .sort(([a], [b]) => (a < b ? -1 : 1)),
-    ),
-  )
+  h.update(JSON.stringify(values().filter(([name]) => name !== 'SHOTS')))
   return h.digest('hex').slice(0, 16)
 }

@@ -18,6 +18,100 @@ Most of them play the built game, so run `npm run build` first. Lengths are metr
   - It is stuck when the page is still in the very same call, or in something beside the steps while no part gets its turn any more.
   - The report comes with or without the code. `Debugger.resume` answers only after the page goes on, and it fails when the page has been closed or is on its way to another one.
   - The next look is timed from the end of this one, so that the page has that long to get on.
+- **`openBlind`.** A small page of the built game that draws nothing by itself, watched and guarded, as soon as it shows the menu. `timeout` is how long it may take to get there, in milliseconds.
+
+## tools/check.ts
+
+Plays the built game in a real browser and fails on any error. `CHROME=/path` picks the browser.
+
+`node tools/check.ts [--shots] [name ...] [2/3]`
+
+- Without a name every check runs. With names only those do: `node tools/check.ts first mobile`.
+- `light 2/3` looks from every third place, beginning with the second. That spreads the slowest check over several machines. No other check comes in parts.
+- `--shots` writes pictures of many of the stages to `shots/`.
+- `tools/check/asked.ts` reads these words, and it does so before a browser is started. A name that is no check and a part that does not exist end it with an error, because a run that checks nothing would look like a good one.
+
+Two lanes run at a time. The checks that draw stay one after the other in the first lane, so that two heavy scenes are never drawn by the processor at once. The second lane has the checks with `?check=blind`, where the page draws nothing by itself, and the one without WebGL. All of them go on to their end, so that one failure never hides another.
+
+Each check is one function in `tools/check/`, and it gets a `Game`: the browser, the address and what all of them share. `drowned` says whether `src/zombies` is more than the one file that does nothing, with which that part began. As soon as it is, the drowned have to come.
+
+What is given to `page.evaluate` and `addInitScript` is sent to the page as text. It can use nothing from the file around it, only what it gets as its argument.
+
+### tools/check/record.ts
+
+`addRecord` puts `window.record` into the page. It holds the game and writes down where a run is, every 120 steps, so that two runs can be compared. `row` says what goes into a line beside the player's place, the scrip, the tide, how many are left and the magazine. Whoever starts another run sets `sum` and `steps` back.
+
+### tools/check/whole-run.ts
+
+The pilot plays a whole run, without a picture: a gun from the wall, tide 1, a door, a tin, the crane, death, and once more from the start.
+
+- `until` plays on until `done` says so, or gives up after `most` seconds of the game.
+- The quality is high, whatever this browser would choose: nothing is drawn, and the effects are the ones a graphics card gets.
+- The scrip is a present, because what follows is about the things and not about earning them.
+- At the end nobody is at the keys any more. A tin may get the player up again, so it waits for up to 400 s.
+
+### tools/check/hits.ts
+
+Every way to hit and to kill one of the drowned, on high quality: what a graphics card gets, and this browser would never choose.
+
+- For the flash only what fx throws into the air is drawn, on the frame of the click and one step later. `lit` counts the points that are brighter than 1.
+- A gun that shoots fast has a small flash (`SHOT` in `src/fx`), so the lever gun has to pass the whole test, and the carbine has to be seen.
+
+### tools/check/screens.ts
+
+Screens, keys, the mouse, the pause and a graphics reset.
+
+- **`meter`.** What the eye makes of the picture after so many seconds of drawing, in stops: somewhere between a dark corner and a bright lamp.
+- The window is small, because the processor draws it. Only pictures for people are large.
+- There is lightning behind the menu, so the warning has to stand before that.
+- The opening takes its 5 seconds, however few pictures this machine draws in them.
+- The stations draw the doors. The map has leaves of its own, for its page, with the same names, and they must not stand behind them.
+- Shaders are built behind the loading screen, those for shadows too. One that is built during play is a stutter, at the first shot of a gun for instance. What cuts has a stroke, or an engine that comes up, and no shot.
+- Every browser has room for 16 textures in a shader, and some for no more.
+- The first click catches the mouse, the next one is a shot, and losing the mouse is a pause.
+- Around the graphics reset the light is read twice, and in between a lamp may flicker or the current may fail. So the lamps stay as they are until then, and come to rest first. The first picture after the reset is right, and not on its way from black.
+- The same seed is the same run, to the last digit.
+- The last seconds of a run are played at once. In real time they take this machine a quarter of a minute.
+
+### tools/check/same-run.ts
+
+Slow motion, frozen frames and shots from outside change when a step is taken and what one sees, and nothing in the run: the pilot plays the same seed with them and without, frame by frame.
+
+- In a shot no press counts. So the run without them has the keys taken away in the very steps in which the other one was shown from outside.
+- How often the camera leaves in a run is up to the dice, once or three times. So it goes on with the next seed until there was enough of it, and every run has to be the same.
+- The rules are stingy with these moments, so here every kill is one, and every other one is shown from outside.
+
+### tools/check/opening.ts
+
+The opening shot comes before the run and changes nothing in it, and the press that ends it is no shot.
+
+- In CI the press got lost in 2 of about 150 runs, and nobody knows why (#525). So `trace` writes down what becomes of it, and the error shows it.
+- The first step comes with the end of the opening, and the pilot after it.
+- The pause ends the opening too: time stands at 0 behind the menu, and the first step comes after it.
+
+### tools/check/framed.ts
+
+The arcade shows the game in a frame that has no origin of its own: no store, and every file comes from elsewhere. Tab would take the keyboard to the page around it, and the run would go on without anybody at the keys. In a menu it goes on to the next button.
+
+### tools/check/late.ts
+
+On a first visit the map comes last, because it is the largest. On this machine every file is there at once, so here the map is held back until the rest has come. A part that counts on the map being there first shows it as an error in the console, most often of a shader, and is not drawn.
+
+- The map goes on when nothing else has come for a second and a half, so it does not hang on how fast this machine is.
+- Then every gun comes into the hand, with a look all the way round and the drowned in the room.
+- Of a shader the error has only its name and the first thing wrong with it: the whole text is long, and comes once for every material.
+
+### tools/check/first.ts
+
+A shader or a picture that is made for the first time in the middle of a fight stops the game for a moment. So here everything happens once, and nothing may be made for it. The close versions of the drowned come after the menu, so it waits for them.
+
+### tools/check/refused.ts
+
+A browser with hardware acceleration turned off gives no WebGL. The page has to say so, and not stay black. The refusal is an error, and here the right one. So this page has its own list of errors, and nothing else may be on it.
+
+### tools/check/weight.ts
+
+`light` holds the heaviest frame and the pictures on the graphics card against `tools/limits.ts`. `mobile` is the phone of `tools/mobile.ts`, which has to stay under the limits of Safari for download, graphics and script memory.
 
 ## tools/flashes.ts
 
@@ -85,6 +179,28 @@ How long a picture takes on the graphics card of this machine. Plug a laptop in 
 - `--sharp` is the number of points of the canvas for each point of the window: 2 on most laptops of Apple. `--software` tries the tool out on a machine without a card.
 - The crowd is two dozen. The boards are gone, or the drowned would stand outside and hardly be seen, and after half a minute most are in the rooms.
 - The quality stays as it is once it is set.
+
+## tools/limits.ts
+
+How heavy the game may get. The stations were one piece of 260,000 triangles that was drawn from everywhere, and 1.3 GB of pictures were on the graphics card. That once made a laptop with 8 GB freeze for seconds, and nothing had said so. Neither number depends on the graphics card, so they are the same here.
+
+- **`LIMITS`.** They stand just above what the game has. They go down when it gets lighter, and never up without a reason in the pull request.
+  - `frame`: triangles of one frame, all its passes together: the picture, the shadows and the mirror in wet floors, which has the rooms once more.
+  - `aside`: triangles that the parts draw for themselves in one frame, on top of that. When a door has opened, the lamps look anew at how far their light goes, for 42 frames.
+  - `piece`: triangles of one draw. A larger one cannot be left out where only a corner of it is in sight.
+  - `pictures`: megabytes on the graphics card with their smaller levels, without what is drawn into, as that grows with the window. Raised from 700 to 750 MB after main grew from 668 MB (d825022) to 715 MB with the opening shots and new weapons (15bc853..dbb4936).
+- **`Calls`.** What each call of a graphics context comes with. The sixth of `texImage2D` is the border when there is a size, and the picture when there is none.
+- **`BYTES`.** Bytes of a point, by the format it is stored in. `count` and the phone check get it as an argument, because both run in the page. A format that is not in it makes `limits` fail, so that no picture goes uncounted.
+- **`count`.** Runs in the page before the game does, and keeps the size of every picture on the graphics card, and of what is drawn.
+  - It has every level of every side of a picture, whichever way it got its size. A cube is bound as one and filled side by side.
+  - It counts every triangle that is drawn, whoever draws it, and the largest thing since somebody set `largest` to 0. Many of a kind in one draw are one thing: each of them is small, or is left out by itself. A batch is one piece, whatever is in it: it goes to the graphics card as a whole.
+- **`heaviest`.** On high quality, with every door open and two dozen of the drowned in the rooms: the heaviest frame there is, seen from the start and from every window in four directions. With a part it looks from some of these places only.
+  - The close versions of the drowned come after the menu, and they have the largest pictures. The stations come late as well, and nothing says when the last one is in: so it waits until nothing has come for two seconds.
+  - `unseen` has what three.js has drawn more of than was counted here. Then there is a way to draw that `count` does not know.
+  - For `aside` only the parts draw, like the lamps after a door has opened. That comes on top of any picture, so it has its own limit.
+  - The first picture after a jump does not count: it still has some of what was in sight before.
+  - The lamps draw their shadows in turns, one with each frame, and whose turn it is depends on how long the menu was there. So all of them get theirs.
+- **`limits`.** Says what the heaviest frame has, and fails when it is over a limit.
 
 ## tools/mobile.ts
 

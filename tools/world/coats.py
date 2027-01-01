@@ -1,8 +1,3 @@
-"""What the night shift took off: five things of oiled cloth on five hooks. cloth.py lets them fall, this says how each is cut, how it was hung up, and what years of work did to it.
-
-piece(number) gives a Piece. Its `parts` are a list of (points, normals, colour, how far it swings, cells that are cut out, what it is) in metres round the hook, which is at the origin. Everything opens to -Z.
-The normals look along (d/dj) x (d/di), and the other way for what is "inside"."""
-
 import numpy as np
 
 from cloth import Cloth, along, round_the_body, rows
@@ -14,7 +9,6 @@ def soft(v, a, b): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 *
 
 
 def cloud(p, size, seed):
-    """Noise without a seam, in space: stains and dirt."""
     r = np.random.default_rng(seed); out = np.zeros(p.shape[:-1])
     for k in range(7): out += np.sin(p @ (r.normal(0, 1, 3) * 6.28 / size * (0.6 + 0.25 * k)) + r.uniform(0, 6.28)) / (1 + 0.35 * k)
     return np.clip(0.5 + out * 0.17, 0, 1)
@@ -32,7 +26,6 @@ class Piece:
     def __init__(self, tint, worn, seed): self.parts, self.tint, self.worn, self.seed, self.floor = [], np.array(tint, float), worn, seed, 0
 
     def colour(self, p, n, dirt=1.0):
-        """Dirt from the hem up, stains, and pale where the folds have rubbed the oil off."""
         d, w = -p[..., 1], self.worn; low = soft(d, self.floor - 0.55, self.floor)
         bend = np.linalg.norm(np.gradient(n, axis=1), axis=-1) if n.shape[1] > 2 else np.zeros(p.shape[:2])
         k = 1 - 0.55 * w * low * (0.5 + cloud(p, 0.16, self.seed)) - 0.35 * w * soft(cloud(p, 0.33, self.seed + 1), 0.52, 0.75) + 0.45 * w * soft(bend, 0.35, 1.0) * cloud(p, 0.1, self.seed + 2)
@@ -40,16 +33,14 @@ class Piece:
         return np.maximum(self.tint * k[..., None] * (1 - mud) + earth * mud, 0.004)
 
     def cloth(self, p, skip=None, closed=False, inside=True):
-        """inside: the cells (or rows) that are seen from within as well."""
         n = normals(p, closed); c = self.colour(p, n); s = np.maximum(0, -p[..., 1] * 0.62)
         self.parts.append((p, n, c, s, skip, "cloth"))
-        if inside is not None:  # what one can look into: a row of cells or all of them
+        if inside is not None:
             lost = np.zeros(p.shape[:2], bool) if skip is None else skip.copy(); lost[:-1, :-1] |= ~np.broadcast_to(inside, p.shape[:2])[:-1, :-1]
             self.parts.append((p - n * 0.004, -n, c * 0.22, s, lost, "inside"))
         return n
 
     def strip(self, p, n, i, j, wide, tone=0.8, lift=0.004, what="cloth"):
-        """A band of cloth that is sewn on, along a line of the sheet p. i, j: where, in rows and columns."""
         i, j = np.broadcast_arrays(np.asarray(i, float), np.asarray(j, float)); i, j = np.clip(i, 0, p.shape[0] - 1.001), np.clip(j, 0, p.shape[1] - 1.001); a, b = i.astype(int), j.astype(int); u, v = (i - a)[:, None], (j - b)[:, None]
         read = lambda g: (g[a, b] * (1 - u) + g[a + 1, b] * u) * (1 - v) + (g[a, b + 1] * (1 - u) + g[a + 1, b + 1] * u) * v
         c, m = read(p), read(n); m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9); t = np.gradient(c, axis=0); s = np.cross(t, m); s /= np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1e-9)
@@ -59,7 +50,6 @@ class Piece:
         return c, m, s
 
     def lump(self, at, out, side, size, what="metal", colour=(0.3, 0.25, 0.16)):
-        """A clasp, a buckle, a knot: a small box on the cloth."""
         up = np.cross(side, out); a = np.linspace(0, 2 * np.pi, 7); w, h, d = size
         ring = lambda k, l: at + out * l + np.cos(a)[:, None] * side * w * k + np.sin(a)[:, None] * up * h * k
         p = np.stack([ring(1, 0), ring(1, d), ring(0.02, d * 1.25)]); n = np.gradient(p, axis=0); n = np.stack([np.cos(a)[:, None] * side + np.sin(a)[:, None] * up + out * k for k in (0, 0.6, 3)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
@@ -77,8 +67,8 @@ def coat(kind, seed, tint, worn, long, flare, hood, open_, arms=(0.78, 0.78), be
     c, w = Cloth(seed), Piece(tint, worn, seed); shape = rows((HOOD if hood else COLLAR) + trunk(long, flare), GAP); p, side = round_the_body(shape, COLUMNS); down = shape[:, 0]
     col = np.abs((np.arange(COLUMNS + 1) + 0.5) / COLUMNS * 2 - 1); skip = np.zeros(p.shape[:2], bool)
     if hood: skip |= ((down[:, None] > -0.27) & (down[:, None] < -0.05) & (col[None] > 0.74))
-    if torn: x = np.arange(COLUMNS + 1); skip |= (down[:, None] > long - torn * np.clip(1 - np.abs(x - COLUMNS * 0.68) / 2.4, 0, 1)[None])  # a tear up from the hem
-    stiff = (0.3 if hood else 0.5) * np.clip(1 - np.abs(down - 0.12) / 0.2, 0, 1) + 0.02 * (down > 0.3)  # two layers on the shoulders
+    if torn: x = np.arange(COLUMNS + 1); skip |= (down[:, None] > long - torn * np.clip(1 - np.abs(x - COLUMNS * 0.68) / 2.4, 0, 1)[None])
+    stiff = (0.3 if hood else 0.5) * np.clip(1 - np.abs(down - 0.12) / 0.2, 0, 1) + 0.02 * (down > 0.3)
     body = c.sheet(p, side[None], closed=not open_, skip=skip, bend=bend, stiff=stiff)
     sleeves = []
     for s, l in zip((-1, 1), arms):
@@ -91,15 +81,13 @@ def coat(kind, seed, tint, worn, long, flare, hood, open_, arms=(0.78, 0.78), be
     m = len(down) - 1; first = int(np.argmin(np.abs(down - 0.03)))
     hem = np.arange(0, COLUMNS + 0.01, 1)
     if not torn: w.strip(g, n, m - 0.55, hem, 0.034, 0.72)
-    # Down the front: the flap over the clasps, and the edge.
     if open_:
         for j, k in ((0.45, 1), (COLUMNS - 0.45, -1)): w.strip(g, n, np.arange(0, m + 0.01, 1), j, 0.036, 0.78)
     else: w.strip(g, n, np.arange(first, m + 0.01, 1), 0.75, 0.05, 0.82, 0.007)
     r = np.random.default_rng(seed + 9)
     for k, i in enumerate(np.linspace(first + 3, m * 0.8, 5)):
-        if r.random() < 0.2: continue  # that one is gone
+        if r.random() < 0.2: continue
         i, j = float(i), 0.9 if not open_ else 0.6; a, b = int(i), int(j); at, out = g[a, b + 1], n[a, b + 1]; s = g[a, b + 2] - g[a, b]; s /= np.linalg.norm(s); w.lump(at + out * 0.006, out, s, (0.02, 0.009, 0.007))
-    # A yoke across the back and the shoulders, side seams, and pockets with a flap.
     i = np.argmin(np.abs(down - 0.26)); w.strip(g, n, i + 0.3, np.arange(COLUMNS * 0.27, COLUMNS * 0.73, 1), 0.02, 0.7, 0.005)
     for j in (COLUMNS * 0.25, COLUMNS * 0.75): w.strip(g, n, np.arange(i, m, 1), j, 0.012, 0.6, 0.003)
     i = np.argmin(np.abs(down - 0.72))
@@ -110,7 +98,6 @@ def coat(kind, seed, tint, worn, long, flare, hood, open_, arms=(0.78, 0.78), be
 
 
 def trousers(seed, tint, worn):
-    """Bib and braces. The legs stand a little open, as they do when a coat of oil has gone hard."""
     c, w = Cloth(seed), Piece(tint, worn, seed); n = 26
     shape = rows([(0.0, 0.2, 0.125), (0.12, 0.215, 0.14), (0.27, 0.225, 0.15)], GAP); p, side = round_the_body(shape, n); p[..., 1] -= 0.43; seat = c.sheet(p, side[None], closed=True, bend=0.08)
     x = np.linspace(-1, 1, 10); t = np.linspace(0, 1, 10)
@@ -118,7 +105,6 @@ def trousers(seed, tint, worn):
     legs = []
     for s in (-1, 1):
         q = along([(s * 0.11, -0.66, 0), (s * 0.12, -0.76, 0), (s * 0.135, -1.1, 0), (s * 0.145, -1.36, 0)], [0.118, 0.115, 0.108, 0.122], 16, GAP); a = c.sheet(q, closed=True, bend=0.08); c.pin(a[:2], seat[-3:]); legs.append(a)
-    # The braces: from the corners of the bib over the hook to the back.
     ends = [front[0, 0], front[0, -1], seat[0, n // 2 - 2], seat[0, n // 2 + 2]]; hook = c.sheet(np.array([[(0, 0, 0), (0.01, 0, 0)], [(0, -0.01, 0), (0.01, -0.01, 0)]]), 0)
     for e, l in zip(ends, (0.21, 0.23, 0.41, 0.41)): c.sew([e], [hook[0, 0]], l)
     q = c.fall(hook.ravel(), np.array([(0, -0.02, 0), (0.01, -0.02, 0), (0, -0.03, 0), (0.01, -0.03, 0)])); w.floor = float(-q[legs[0]][..., 1].min())
@@ -135,7 +121,6 @@ def trousers(seed, tint, worn):
 
 
 def apron(seed, tint, worn):
-    """Black rubber, by the loop that goes round the neck."""
     c, w = Cloth(seed), Piece(tint, worn, seed); m, n = 28, 20; t = np.linspace(0, 1, m); x = np.linspace(-1, 1, n); wide = np.interp(t, (0, 0.27, 0.36, 1), (0.13, 0.17, 0.4, 0.42))
     p = np.stack([x[None] * wide[:, None], np.repeat(-0.24 - 1.02 * t[:, None], n, 1), 0.02 * np.sin(x * 7)[None] + 0.0 * t[:, None]], -1); s = c.sheet(p, 0, bend=0.3, stiff=np.linspace(0.35, 0.06, m))
     hook = c.sheet(np.array([[(0, 0, 0), (0.01, 0, 0)], [(0, -0.01, 0), (0.01, -0.01, 0)]]), 0)
@@ -149,7 +134,6 @@ def apron(seed, tint, worn):
 
 
 def piece(i):
-    """In the order of the hooks, from the west. Those under the lamp are the dark ones."""
     if i == 0: return coat("hood", 41, (0.075, 0.082, 0.05), 0.9, 1.1, 0.06, True, False)
     if i == 1: return coat("loop", 52, (0.24, 0.07, 0.012), 1.0, 0.82, 0.02, False, True, (0.74, 0.7))
     if i == 2: return trousers(63, (0.032, 0.027, 0.017), 1.0)

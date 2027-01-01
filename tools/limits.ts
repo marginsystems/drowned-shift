@@ -1,5 +1,3 @@
-// How heavy the game may get. The stations were one piece of 260,000 triangles that was drawn from everywhere, and 1.3 GB of pictures were on the graphics card. That once
-// made a laptop with 8 GB freeze for seconds, and nothing had said so. Neither number depends on the graphics card, so they are the same here.
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright-core'
 import type { Light } from 'three'
@@ -37,7 +35,6 @@ type Named =
   | 'renderbufferStorage'
   | 'renderbufferStorageMultisample'
   | 'deleteRenderbuffer'
-/** What each call of a graphics context comes with. The sixth of texImage2D is the border when there is a size, and the picture when there is none. */
 export type Calls = { [K in Named]: Parameters<WebGL2RenderingContext[K]> } & {
   texImage2D: [kind: number, level: number, f: number, w: number, h: number, o: Picture, ...more: unknown[]]
   bufferData: [kind: number, src: number | ArrayBufferView | null, use: number]
@@ -60,6 +57,21 @@ interface Piece {
   draws: number
   one: number
 }
+interface Most {
+  triangles: number
+  most: string[]
+}
+interface Heaviest {
+  shadows: number
+  aside: Most
+  frame: Most & { view: string }
+  piece: { triangles: number; name: string; view: string }
+  views: number
+  pictures: number
+  unknown: string[]
+  unseen: string[]
+  drowned: number
+}
 
 declare global {
   interface Window {
@@ -68,47 +80,40 @@ declare global {
   }
 }
 
-/** They stand just above what the game has. They go down when it gets lighter, and never up without a reason in the pull request.
- *  frame: triangles of one frame, all its passes together: the picture, the shadows and the mirror in wet floors, which has the rooms once more.
- *  aside: triangles that the parts draw for themselves in one frame, on top of that. When a door has opened, the lamps look anew at how far their light goes, for 42 frames.
- *  piece: triangles of one draw. A larger one cannot be left out where only a corner of it is in sight.
- *  pictures: megabytes on the graphics card with their smaller levels, without what is drawn into, as that grows with the window.
- *  Raised from 700 to 750 MB after main grew from 668 MB (d825022) to 715 MB with the opening shots and new weapons (15bc853..dbb4936). */
 export const LIMITS = { frame: 900_000, aside: 250_000, piece: 160_000, pictures: 750 }
 
-/** Before the page is opened: keeps the size of every picture on the graphics card, and of what is drawn. */
-export function count() {
+export const BYTES: Record<number, number> = {
+  0x8229: 1,
+  0x822b: 2,
+  0x822d: 2,
+  0x81a5: 2,
+  0x1908: 4,
+  0x8236: 4,
+  0x8058: 4,
+  0x8c43: 4,
+  0x8c3a: 4,
+  0x8c3d: 4,
+  0x8059: 4,
+  0x822e: 4,
+  0x822f: 4,
+  0x81a6: 4,
+  0x8cac: 4,
+  0x88f0: 4,
+  0x881a: 8,
+  0x8230: 8,
+  0x8cad: 8,
+  0x8814: 16,
+}
+
+export function count(sizes = BYTES): void {
   const G = WebGL2RenderingContext.prototype as unknown as Methods<keyof Calls | 'getExtension'>,
     now: Record<number, WebGLTexture | null> = {},
     card = new Map<WebGLTexture | null, Map<string, Level>>(),
     target = new Set<WebGLTexture | null>(),
     unknown = new Set<string>()
-  // Bytes of a point, by the format it is stored in.
-  const BYTES: Record<number, number> = {
-    0x8229: 1,
-    0x822b: 2,
-    0x822d: 2,
-    0x81a5: 2,
-    0x1908: 4,
-    0x8236: 4,
-    0x8058: 4,
-    0x8c43: 4,
-    0x8c3a: 4,
-    0x8c3d: 4,
-    0x8059: 4,
-    0x822e: 4,
-    0x822f: 4,
-    0x81a6: 4,
-    0x8cac: 4,
-    0x88f0: 4,
-    0x881a: 8,
-    0x8230: 8,
-    0x8cad: 8,
-    0x8814: 16,
-  }
   const per = (f: number) => {
-    if (!(f in BYTES)) unknown.add('0x' + f.toString(16))
-    return BYTES[f] ?? 4
+    if (!(f in sizes)) unknown.add('0x' + f.toString(16))
+    return sizes[f] ?? 4
   }
   const on = <K extends keyof Calls>(name: K, see: (a: Calls[K]) => void) => {
     const was = G[name]
@@ -117,7 +122,6 @@ export function count() {
       return was.apply(this, a)
     }
   }
-  // Every level of every side of a picture, whichever way it got its size. A cube is bound as one and filled side by side.
   const bound = (kind: number) => now[kind >= 0x8515 && kind <= 0x851a ? 0x8513 : kind],
     fixed = new Set<WebGLTexture | null>()
   const put = (kind: number, level: number, f: number, w: number, h: number, d: number) => {
@@ -145,7 +149,7 @@ export function count() {
     const [kind, level, f, w, h, o] = a
     if (a.length > 6) put(kind, level, f, w, h, 1)
     else put(kind, level, f, o.videoWidth ?? o.naturalWidth ?? o.width, o.videoHeight ?? o.naturalHeight ?? o.height, 1)
-  }) // with a size, or with an image that has one
+  })
   on('texImage3D', ([kind, level, f, w, h, d]) => put(kind, level, f, w, h, d))
   on('generateMipmap', ([kind]) => {
     if (!fixed.has(now[kind]))
@@ -160,7 +164,6 @@ export function count() {
   })
   on('framebufferTexture2D', a => target.add(a[3]))
   on('framebufferTextureLayer', a => target.add(a[2]))
-  // Every triangle that is drawn, whoever draws it, and the largest thing since somebody set it to 0. Many of a kind in one draw are one thing: each of them is small, or is left out by itself.
   const all = (window.__drawn = { triangles: 0, largest: 0 }),
     some = (mode: number, points: number) =>
       mode === 4 ? points / 3 : mode === 5 || mode === 6 ? Math.max(0, points - 2) : 0
@@ -173,7 +176,6 @@ export function count() {
   on('drawElements', ([mode, n]) => drawn(mode, n))
   on('drawElementsInstanced', ([mode, n, , , copies]) => drawn(mode, n, copies))
   on('drawRangeElements', ([mode, , , n]) => drawn(mode, n))
-  // A batch is one piece, whatever is in it: it goes to the graphics card as a whole.
   const extension = G.getExtension,
     batch = (mode: number, counts: List, from: number, n: number, copies?: List, first = 0) => {
       let one = 0
@@ -212,20 +214,17 @@ export function count() {
   }
 }
 
-/** On high quality, with every door open and two dozen of the drowned in the rooms: the heaviest frame there is, seen from every window in four directions. */
-export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
-  await page.addInitScript(count)
+export async function heaviest(page: Page, url: string, part = 1, parts = 1): Promise<Heaviest> {
+  await page.addInitScript(count, BYTES)
   await page.addInitScript(() =>
     localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', muted: true })),
   )
   await page.goto(url + '?check')
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 240000, polling: 200 })
-  // The close versions of the drowned come after the menu, and they have the largest pictures.
   await page.waitForFunction(() => __shift.ctx.scene.getObjectByName('drowned-close'), null, {
     timeout: 240000,
     polling: 200,
   })
-  // The stations come late as well, and nothing says when the last one is in: so until nothing has come for two seconds.
   await page.waitForLoadState('networkidle')
   await page.evaluate(async () => {
     const have = () => {
@@ -254,7 +253,7 @@ export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
       for (const d of c.world.doors) c.world.setDoor(d.id, true)
       s.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 }
       for (let i = 0; i < 24; i++) c.zombies.spawn(w[i % w.length], { health: 1e6, gait: 'run', damage: 0 })
-      const draw = r.renderBufferDirect,
+      const draw = r.renderBufferDirect.bind(r),
         places: [string, number, number][] = [
           ['the start', eye.x, eye.z],
           ...w.map((o): [string, number, number] => [o.id, o.inside.x, o.inside.z]),
@@ -268,16 +267,15 @@ export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
           theirs = r.info.render.triangles,
           name = o.name || o.parent?.name || o.type
         drawn.largest = 0
-        draw.call(r, camera, scene, g, m, o, group)
+        draw(camera, scene, g, m, o, group)
         const n = drawn.triangles - from,
           p = pieces.get(name) ?? { name, all: 0, draws: 0, one: 0 }
         p.all += n
         p.draws++
         p.one = Math.max(p.one, drawn.largest)
         pieces.set(name, p)
-        if (r.info.render.triangles - theirs > n + 1) unseen.add(name) // three.js has drawn more than was counted here, so there is a way to draw that count() does not know
+        if (r.info.render.triangles - theirs > n + 1) unseen.add(name)
       }
-      /** The triangles of all that is drawn meanwhile, in every pass and by every part. */
       const during = (what: () => void) => {
         pieces = new Map()
         const from = drawn.triangles
@@ -289,7 +287,6 @@ export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
           .sort((a, b) => b.all - a.all)
           .slice(0, 5)
           .map(p => `${p.name} ${Math.round(p.all)} in ${p.draws}`)
-      // Here only the parts draw, like the lamps, which look anew at how far their light goes when a door has opened. That comes on top of any picture, so it has its own limit.
       const aside = { triangles: 0, most: [] as string[] }
       for (let i = 0; i < 240; i++) {
         const all = during(() => s.run(1 / 20))
@@ -315,8 +312,7 @@ export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
           c.player.yaw = (k * Math.PI) / 2
           s.run(1 / 60)
           s.draw(0)
-          out.views++ // not this one: the first after a jump still has some of what was in sight before
-          // The lamps draw their shadows in turns, one with each frame, and whose turn it is depends on how long the menu was there. So all of them get theirs.
+          out.views++
           const view = `${name}, turned by ${k * 90}°`
           for (let i = 0; i < shadows; i++) {
             const all = during(() => s.draw(0))
@@ -333,8 +329,7 @@ export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
 }
 
 const n = (x: number) => Math.round(x).toLocaleString('en')
-/** Says what the heaviest frame has, and fails when it is over a limit. */
-export async function limits(page: Page, url: string, part = 1, parts = 1) {
+export async function limits(page: Page, url: string, part = 1, parts = 1): Promise<string> {
   const r = await heaviest(page, url, part, parts),
     over: string[] = []
   assert.deepEqual(r.unknown, [], 'pictures of a kind whose size is not known here')

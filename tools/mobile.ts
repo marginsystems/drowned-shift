@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
 import { preview } from 'vite'
 import { launch, watch } from './browser.ts'
-import type { Calls, Methods } from './limits.ts'
+import { BYTES, type Calls, type Methods } from './limits.ts'
 
 interface Level {
   k: number
@@ -35,50 +35,29 @@ export const BUDGET = {
   scriptMB: 100,
 }
 
-export function trackGpu(): void {
+const COMPRESSED: Record<number, number> = {
+  0x83f0: 0.5,
+  0x83f1: 0.5,
+  0x8c4c: 0.5,
+  0x8c4d: 0.5,
+  0x83f2: 1,
+  0x83f3: 1,
+  0x8c4e: 1,
+  0x8c4f: 1,
+  0x8e8c: 1,
+  0x8e8d: 1,
+  0x9274: 0.5,
+  0x9275: 0.5,
+  0x9278: 1,
+  0x9279: 1,
+  0x93b0: 1,
+  0x93d0: 1,
+}
+const PHONE_BYTES: Record<number, number> = { ...BYTES, 0x1903: 1, 0x8227: 2, 0x1907: 3, ...COMPRESSED }
+
+export function trackGpu(sizes: Record<number, number>): void {
   const G = WebGL2RenderingContext.prototype as unknown as Methods<keyof Calls>
-  const BYTES: Record<number, number> = {
-    0x8229: 1,
-    0x822b: 2,
-    0x822d: 2,
-    0x81a5: 2,
-    0x1908: 4,
-    0x8236: 4,
-    0x8058: 4,
-    0x8c43: 4,
-    0x8c3a: 4,
-    0x8c3d: 4,
-    0x8059: 4,
-    0x822e: 4,
-    0x822f: 4,
-    0x81a6: 4,
-    0x8cac: 4,
-    0x88f0: 4,
-    0x881a: 8,
-    0x8230: 8,
-    0x8cad: 8,
-    0x8814: 16,
-    0x1903: 1,
-    0x8227: 2,
-    0x1907: 3,
-    0x83f0: 0.5,
-    0x83f1: 0.5,
-    0x8c4c: 0.5,
-    0x8c4d: 0.5,
-    0x83f2: 1,
-    0x83f3: 1,
-    0x8c4e: 1,
-    0x8c4f: 1,
-    0x8e8c: 1,
-    0x8e8d: 1,
-    0x9274: 0.5,
-    0x9275: 0.5,
-    0x9278: 1,
-    0x9279: 1,
-    0x93b0: 1,
-    0x93d0: 1,
-  }
-  const per = (f: number) => BYTES[f] ?? 4
+  const per = (f: number) => sizes[f] ?? 4
   const texBound: Record<number, WebGLTexture | null> = {},
     texMap = new Map<WebGLTexture | null, Map<string, Level & { bytes: number }>>(),
     texFixed = new Set<WebGLTexture | null>(),
@@ -215,7 +194,7 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
   try {
     const page = await context.newPage()
     watch(page, wrong)
-    await page.addInitScript(trackGpu)
+    await page.addInitScript(trackGpu, PHONE_BYTES)
     await page.addInitScript(() => localStorage.setItem('drowned-shift', JSON.stringify({ muted: true })))
 
     const cdp = await context.newCDPSession(page)

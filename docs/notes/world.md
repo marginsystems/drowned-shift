@@ -1,6 +1,6 @@
 # Notes on the world
 
-What the code of `src/world/`, `test/world/` and `tools/world/` cannot say by itself: reasons, units, traps and measured numbers.
+What the code of `src/world/`, `test/world/` and the TypeScript tools in `tools/world/` cannot say by itself: reasons, units, traps and measured numbers. The Python scripts that build and bake the map are in [world-build.md](world-build.md).
 
 Lengths are metres, times are seconds and angles are radians unless a line says otherwise. Y is up, -Z is the sea side (north) and +X is east. The floor of the building is y 0.
 
@@ -29,8 +29,14 @@ Moonlight and lamp light that shows in the damp, and mist that lies on the floor
   - The lighthouse comes in through the mouth of the slip and the high windows beside it, flatter than the moon.
   - `gaps` has for each shaft how much of it the lintel keeps dark (0: no low window), how many planks there are, where somebody stands in the light, and how much of it that body takes.
   - In `frame`, the nearer somebody is to the window, the more of the light is behind them. Two metres away they are too low to be in it.
+  - Only the far faces of the box are drawn, so a shaft is there even when its near side is behind the eye. For the windows on the other wall the slanted box is turned inside out, so there x runs the other way.
+  - `lit` is how much light there is between the lower edge of the window and a height. Between two heights it is the difference: exact, and so without noise or steps.
+  - The shader adds up the whole length at once, so it counts only where the far side of the box can be seen. A wall or a body halfway along the look hides all of it, even when the eye stands inside.
+  - `thin`: the dust gets thin towards the sides, or a shaft would end in a line. It is the mean of 1.25 (1 - x⁴) along the look, across and up. With the 1.25 a shaft holds as much dust as an even one. A look from side to side keeps its brightness, one along the middle gets up to 1.56 times as much.
 - **`mist`.** Soft puffs that always face the eye, lit by the probes. Each keeps to its own bit of floor. Behind each window hangs a bright bank of it, so that whoever comes up to the boards stands out black against it. Where the boilers leak, steam goes up one puff after the other, lit by the fires. Its rows hold 10 plus how dense it is, how high it goes and how wide it gets.
-- **`frost`.** Frost hangs in the air of the cold store and sinks: specks that catch the light and let go of it again, each slowly.
+  - For an eye outside, the banks are only blobs before the windows, so they are not drawn.
+  - A puff is gone where it touches the floor, or the floor would cut it off in a line.
+- **`frost`.** Frost hangs in the air of the cold store and sinks: specks that catch the light and let go of it again, each slowly. They fill a box of 9 m round the eye that goes on for ever: whoever walks through them does not take them along.
 
 ## card.ts
 
@@ -47,7 +53,7 @@ Pictures that live on the graphics card and nowhere else. A picture is a megabyt
 
 Live water under the two outside shots. The shore is fixed, so where a wave can break is worked out only once.
 
-- `feet` holds the feet of the old jetty in `tools/world/cannery.py` and the pier and the outlying ledges in `tools/world/opening.py`: metres in the water, from their centres.
+- `feet` holds the feet of the old jetty in `tools/world/building/outside.py` and the pier and the outlying ledges in `tools/world/opening.py`: metres in the water, from their centres.
 - **`offshore`.** Distance to where the surf breaks. It leaves a clear channel between the arms of the slipway.
 - **`coast`.** One indexed surface. The waves are on a 40 cm grid around the cameras, and the last row is stretched out to the horizon. The height comes from the waves, so the unused y holds the distance to the shore.
 - `SWELL` has the wave number in radians per metre. Deep water dispersion gives the longer swells a head start on the chop. The same lift and normal move the buoy in the direct view and in the mirror.
@@ -98,6 +104,8 @@ What stands between a lamp and a point comes from a picture of distances all rou
 - `GLOWS` is how many there can be. The shader looks at each of them for each point, and most are too far away after one line.
 - `SIDE` is the points along the side of a square. `NEAR` is how near to a lamp something can stand and still count: less than that is its own cage.
 - `SWING` is how far from the place its squares were drawn from a lamp may be: a lantern swings.
+- `gFree(i, v)` is how much of lamp i gets to a point that is v away from it, past the building: 0 to 1, soft over about two points of the sheet. `gFrom` is the one place the squares of a lamp were drawn from.
+- `gShine(i, p, to)` is the light of lamp i at p, without what stands between. It ends softly at its reach and at the sides of its beam. `to` is the way to the lamp.
 - `glowLights` goes behind the live lights of three.js, for what moves. What the room throws back of these lamps is in the probes.
 - **`Glowing`.** `frame` hands the lamps to the shaders, before each picture. `draw` draws up to n squares that are old. `show` puts up what this camera can see from its lamp and gives back what takes it away again. Its far plane is where the light ends, all round. `renew`: something has moved in this box, or anywhere, so every square that can have it in it is old. It says how many are old now.
 - **`turn`** looks from lamp i to its side k. Beyond its reach a lamp gives no light, so nobody asks what stands there.
@@ -141,12 +149,98 @@ Lamps that flicker, and the few of them that are live. Everything on the wall is
 - **`step`.** Lightning comes twice a minute at slack water, oftener at high tide and late in the night, and not while the current fails. No lamp stutters around a flash or while the current fails. Otherwise one stutters now and then, oftener when the tide is in. Fire does not need current.
 - **`frame`.** One shadow map is drawn per frame, in turns: nobody sees a shadow that is a sixtieth of a second late. The lamps nearest to the eye are the live ones. How strong a lamp is goes into the intensity, and how red it is into the colour. The shadow map of the moon walks with the player in whole texels, so that edges stand still. After a cut the matrices are updated here, because the picture is being drawn already.
 
+## layout.ts and layout/
+
+The cannery as plain data. Collision, navigation, the drawn level, the tests and the Blender build all read it, so what you see, what stops you and where they walk can never disagree. There is no three.js in here: it runs anywhere. [MAP.md](../MAP.md) describes the map for the other parts.
+
+`layout.ts` is the one door to it. It names what the other parts use, and they import it from there. The files in `layout/` import each other and never `layout.ts`.
+
+The names and the values of its exports are also what `tools/world/export-layout.ts` hands to the Blender build and what `tools/world/stamp.ts` sums up. Both take them from `tools/world/values.ts`. An export more or less, or a number changed, makes another stamp, and then the pictures of the rooms have to be taken again. `values.ts` adds `FACE`, `APRON` and `EYE`, which no other part of the game uses: they are in the stamp, and `tools/world/building/ground.py` reads `APRON` from the JSON.
+
+### layout/building.ts
+
+- `FACE` is the yaw that looks to that side: N is -Z, E is +X.
+- `DECK` is the floor of the gantry. `APRON` is the ground around the building, and `SEABED` the bed of the sea.
+- `SHORE` is how far from the wall the ground stays level, and where it has come down to the sea bed. The drowned rise there.
+- `BUILDING` has the outer faces of the walls.
+- `SLIP` is a ramp from the dock floor into the sea. The living stop at `boom`, a floating chain, and the drowned come up under it.
+- The `rects` of `ZONES` reach to the middle of the walls, so that a doorway belongs to one of its two zones.
+- `outsideGround` is the height of the ground outside the walls: a narrow apron, then a slope of rock into the sea.
+
+### layout/places.ts
+
+Places the other parts build on. Their ids never change.
+
+- `OUT` and `IN` are how far from the wall the drowned rise from the sea, and where they land in the room.
+- For a door, `at` is the middle of the opening on the floor. The opening runs along `axis`, and `yaw` looks into the first zone of `joins`.
+- `HIGH` are glazed windows high in the walls, for the moon. `wall` is the middle of the wall, and `at` the middle of the window along it.
+- For a wall weapon, `at` is on the floor at the face of the wall. The weapon hangs above it, at about 1.5 m.
+- `LOCKER` and `CRADLE` are the room a tin locker and a crane cradle take on the floor: width along the wall, depth and height. `at` is the middle of it.
+
+### layout/floors.ts
+
+- A `Floor` is a walkable rectangle. `y` is the height at the low-coordinate end, and `y1` at the high end along the axis `up`.
+- After the floors of the rooms come those under the doors, then the gantry in the boiler house, through the wall, and the landing in the slipway.
+- `floorAt` is the highest floor under a point that is not above y, and null outside.
+
+### layout/shapes.ts
+
+- `Blocks`: `solid` is as drawn. `tall` also blocks above itself, so that nobody can stand on it. `none` is for shots only. `only` is for people only, never for shots, and never drawn.
+- `corners` are eight: the bottom four, then the top four, both counter-clockwise from (-x, -z), seen from below to above. A `tube` is an upright or lying cylinder.
+- `ramp` is a slab under a sloping floor. `depth` is how thick it is, or it goes down to `to`.
+- `rail` is a handrail from a to b, the feet of the posts. Shots pass between the bars. People do not pass, not even with a jump: the unseen part that stops them goes from the feet of the posts to over their heads.
+
+### layout/shell.ts
+
+- `wall` is a wall with holes. `axis` is the way it runs, and `face` its low-coordinate side. A low window gets a pane that only stops people, so that nobody climbs out.
+- `SHELL` goes round: the sea side, the west, the land side, the east, the walls inside, the roofs, and the ground slabs with the slip cut out of them. The last two are the arms of the breakwater beside the slip, outside.
+
+### layout/gantry.ts
+
+Nobody walks under the stairs: corrugated sheet closes that place, and an unseen wedge stops people there. The last two rails are those beside the slip.
+
+### layout/furniture.ts
+
+What fills the rooms. The boxes here are what stops people and shots, and the drawn thing stands inside its box.
+
+- `table` is one that shots can pass under: a top and what is below it.
+- The cold store has rows of hanging fish on racks, with one long look from the west window through the middle. The boiler house has two boilers with their fire doors to the south, and the gantry runs over them.
+- `bench` is where the shift changed: 0.35 m of seat at the wall and the row of their boots before it, which is in the box so that nobody walks through them. On the slipway there is a boat on its cradle, and the winch above the slip.
+- `alongTheWalls` is what stands at the walls: cases, buckets, boxes, pots for lobsters. `tools/world/litter.py` fills each box with what belongs to the room. The pipes and rods that lean in three of them stand higher than their box. A shot meets them up there, and nobody walks into that.
+- `roomForStations` leaves room for what the stations draw.
+- The order of `SOLIDS` is shell, gantry, furniture, and the order of the calls in here counts as well: both are in the stamp.
+
+### layout/lights.ts
+
+- `MOON` is the way the light of the moon travels. `MOON_LIGHT` and `SKY_LIGHT` are the strength of the moon and the sky in the bake. `SKY_TURN` puts the bright gap in the clouds where the moon is.
+- The colour of a `Lamp` is linear, and `power` is how strong the bake makes it, in watts in Blender. `kind` is what hangs there, and a `fire` burns on when the current fails. `dir` is the way it shines and `cone` how wide, as the full angle.
+- There is one strong colour for each room against a cold night: work lamps in the packing hall, blue-green in the cold store with one amber bulb at its door, the fires in the boiler house, and on the slip a storm with the two lights of the harbour. What stands around is muted, so that the colour is theirs.
+- `FIRES` is where the fires of the boilers burn, in z.
+- `slipway-outside` hangs over the arm of the slip, for whoever comes home by sea.
+- `SIGNALS` are the lamps that move. Each is baked alone, as it reaches every point past walls and tables, into one channel of `light-live.webp`. `signals.ts` says where it points right now, and `shade.ts` multiplies the two. `field` is 0 red, 1 green or 2 blue. Two may share a channel when a wall is between them. `power` is the watts of a bulb that shines all round, but for the lighthouse, which is as far as the moon.
+- The tide lamp is over the dock shutter. Whoever comes home has red to the left and green to the right.
+- `LANTERN` is how much chain the lanterns of the harbour hang on.
+
+### layout/views.ts
+
+- `VIEWS` is where the pictures all round were taken that shiny things show (`rooms.ts`): three in each zone, one in the nook of the boiler house and one out at sea. The zones come in the order packing, cold, boiler, slipway, and that is the order of the layers in the files. After a change here, or a new bake, run `node tools/world/rooms.ts`.
+- `VIEW_BOXES` are the boxes a picture is set right to: x, y and z from, then to. The lid is at the height of the lamps and not at the ceiling, because the lamps are what one sees in a table, and over them it is dark.
+- `SHOTS` are ways for the camera at the start of a run, to be shown in this order: in from the sea, along the lit windows, and down to where the player's eyes are. The last one ends there, with the same look, so that nothing jumps when the player takes over. They are short: a camera that rushes past glittering water and lit tables makes them flash. At 2, 1.5 and 1.5 s they keep to three flashes a second.
+
+### layout/signs.ts
+
+- For each sign: the middle of it, where it looks, how wide it is (half as high), and its cell in `signs.webp` (`tools/world/signs.py`). `tall`: only so much of the height of the cell, from its middle. `left`: how much of the paint is left at its left and right end.
+- Cell 13 is on the gable, for whoever comes by sea.
+- Cell 14 is the shoal on the wall of the packing hall, between the lower and the upper windows. Someone thought it would cheer the place up. The last one, cell 15, is no cod. It hangs before the beam of the last window hides the wall, and from where the shift begins it is behind a jacket. None of them is behind a post of the roof.
+
 ## leaks.ts
 
 Where the roof has given up: a string of water that falls into the puddle under it, one more every tide or two. It is picture only, and one walks through it.
 
 - `LEAKS`: each falls into the middle of a hollow, where `shade.ts` has the rings of a puddle. x and z are the middle of a cell of 1.4 m, beside the ways and not on them. `tide` is the one that opens it.
 - In the geometry x goes across, y from the roof (0) to the floor (1), and z says what it is: the string, the rings on the water or the spray over it.
+- The string: what left the roof at one time falls together (`left`). At the top it is one thread, and on the way down it tears into drops.
+- There are three rings at a time, and they run out one after the other. The spray is what jumps up where the water lands.
 - The blending only adds, because water only ever catches light.
 - It is one draw call, and none before the first leak opens or where no room in the picture has one.
 
@@ -161,10 +255,16 @@ What moves in the cannery when nobody does: hooks on chains in the draught, drop
 - **`chains`.** A chain is two crossed ribbons that the shader cuts into links, and a hook is a bent rod. It is one mesh: `only` puts together the triangles of the rooms that are in the picture, and nothing of the others. In `SWING` each swings in its own time, the long ones slowly, and the lower end a little behind the upper. In `LINK` an oval ring one way and an edge the other way take turns down the chain. Far away it thickens to a line, because a line that is thinner than a point would flicker.
 - `CELL` and `BEAT`: the rings in the puddles of `shade.ts` keep to these, so a drop lands where and when its ring begins.
 - **`drips`.** Where it drips. In a room that is every hollow of the floor with a ring of its own, thinned out. At the mouth of the slip it runs off the lintel. `layer` is which scan lies on the floor and `wet` how wet the map says it is. Both belong to the formula of the puddles in `shade.ts`.
-- **`strand`.** The slip under the highest water so far is black and slick, and at the height of each of the last four tides lies a line of weed and froth.
+  - The drop that is on its way belongs to the next beat, the ring to the one that has just been.
+  - `near` is how near the drop itself comes. The place where it lands is 1.65 m under the eye, however close the drop goes by.
+  - A streak is thinner than a pixel. Without the bounds in the shader its edge runs far past 1 and turns the drop inside out.
+- **`strand`.** The slip under the highest water so far is black and slick, and at the height of each of the last four tides lies a line of weed and froth. The weed lies along the line in dark ribbons, and a little froth dries at its upper edge. The older the line, the less there is of it.
 - `OUTSIDE` is how far from the inner face of the wall somebody walks. The boards hang at 0, the wall ends at 0.4, and the mist behind begins at 2.6.
 - **`gait`.** How far along the way somebody is, 0 to 1, after `t` seconds. One leg is stiff: a lurch and a wait, and in the middle a stop and a look in.
 - **`somebody`.** A flat shape that turns to the eye, black against the mist: a sou'wester, a long oilskin, arms that hang too low and a boathook that drags behind.
+  - `wGait` is the step, the look in, which way it goes, and how much of the figure there is.
+  - The near leg swings, the far one is stiff and is pulled after. The coat is shoulders, back and a hem that swings. The arms reach below the knee, and the one at the back drags the boathook.
+  - The head hangs, and the brim of the hat is long at the back. When the figure looks in, the brim is even on both sides, and the figure straightens up.
 - `shared.wGust`: the fish in the cold store hang in the same draught, see `shade.ts`.
 - `marks.x` belongs to the tide that comes now and grows with it, however high the ones before stood. Late tides all rise as high, so each leaves its line a few centimetres elsewhere.
 - **`taken`.** Whether one of the drowned is near this window, on either side of it: then nobody else goes past.
@@ -217,7 +317,7 @@ Ways through the cannery: a grid of floor points on every level, linked where a 
 - `BODY` is the room a way has around its middle, and `SLIM` what a person needs at the least. `NEAR`: what a point costs that has a wall within 0.75 m, against 1 elsewhere, so that a way does not scrape along corners.
 - The ground under a flight of stairs gets no points.
 - Links go eight ways and do not cut corners. Points nobody can get to, like the hollow inside of a big crate, are no points.
-- `around` holds points round a place, in the order of the grid. `search` takes the nearest, and sorts them by nearness only if that one cannot be walked to. It is kept and not made anew.
+- `around` holds points round a place, in the order of the grid; `search` sorts them by nearness for its second, wider try. It is kept and not made anew.
 - **`slips`.** Can a slim body walk from here to that point in a line? It asks the walls and the shut doors and not the grid, because a gap has no points.
 - **`search`.** A person is slimmer than a way is wide, and gets into gaps that have no point, like the one behind the cradle of a crane. From there the nearest point may be behind a wall, or too far off. Then the nearest that one can walk to in a line is the one that counts.
 - `last`: everyone asks for the way to the same player, so the last place that was looked for is kept, and the same place asked for again costs nothing. Another place or a door that moves makes it search again.
@@ -231,9 +331,13 @@ Ways through the cannery: a grid of floor points on every level, linked where a 
 What an eye outside sees of the life in the cannery: light behind the boards and the panes, the glow it leaves in the wet air, and the smoke of the two stacks. It is two draw calls, and none at all for an eye inside, because nobody inside can see any of it.
 
 - `GLOW` is the light of each room as one sees it from far away.
-- `STACKS` are the tops of the stacks, as in `above()` of `tools/world/cannery.py`.
+- `STACKS` are the tops of the stacks, as in `above` of `tools/world/building/outside.py`.
 - `LIT` is every opening one can look into from outside: the middle of its outer face, the way out, half its width and height, and its room.
 - **`light`.** Three times the same square: behind the boards, as a glow on the wall, and as what falls out onto the ground.
+  - From near one looks into the room itself, through what hangs in its air. From far away its windows are all that is left of it, so they get brighter with the distance. The mouth of the slip stands open and has no such square.
+  - What falls out between the planks lies in stripes over wet ground.
+  - Behind the boards the light is not even: things stand in the room, and most of it comes from above.
+- **`smoke`.** The wind blows the way it does in the rain. It takes the smoke along, and pulls it apart. The fire under it still lights the first of it.
 
 ## plates.ts
 
@@ -249,9 +353,24 @@ They are on the graphics card only while the opening can come: their room there 
 - **`shotAt`.** Which shot of the layout the eye is in, or an empty name.
 - **`below`.** Puts `out` where the eye is seen from in water at this height. What it takes stands on its head, as it does in the water.
 - `NOWHERE` is the depth of what is as far away as anything can be.
+- `light` in the shader: the files hold light as film does, in stops.
+- `skyAt` draws the moon with its seas, as much of it as the cloud lets through.
 - `dome` clears whatever of the world was drawn before, and its depth as well.
 - `begun`: the run has begun, and nobody sees the pictures again before the menu.
 - `reflect`: the moon itself glitters on the crests, so the gain is 1 there.
+- The water of the opening:
+  - `slope` is how steep the water is. What is too far away to be seen as a wave only makes the picture in it longer.
+  - A moored buoy sheds rings. Its red lamp breaks up in them, just like the moon. The small red lens is narrower than what one point of the rough mirror takes in, so its light is worked out by itself (`beacon`).
+  - `most`: the picture in the water does not know that a lamp stands before this water and cannot be seen in it. All of the lamps are nearer than forty metres, so from 38 m on the water mirrors nothing brighter than 0.5.
+  - A wave shows what stands higher, and never what is under the water.
+  - Wind tears the foam off breaking crests. On the rocks the last wash recedes as the next one rolls in. Where the look is almost along the water, a single pixel can span a metre, so the foam is read from sharper pictures (the bias of -1.6) and smaller eddies stay visible.
+  - Over all of it lies wet air, which takes it towards the sky with the distance.
+  - Waves close by cover each other and the feet of the rocks. From 42 to 62 m the depth goes to `NOWHERE`, which leaves the horizon to the mist in the far picture.
+- The two nets of a shot:
+  - `pBuoy`: in the near net of the sea there is clear water between the jetty and the buoy. So all of the buoy, right of 0.8, moves as one rigid body.
+  - The lamps hang in the wind and burn oil: what is warm breathes a little, never faster than somebody asleep.
+  - A file ends at 4, a lamp does not, and that shows in the water. So with `pUpside` the brightest places are made brighter.
+  - Mist hides nothing that is drawn behind it later on, so it is as far away as the sky. `pBack`: what is close by stands closer still, or the two nets would cut into each other.
 
 ## rooms.ts
 
@@ -262,7 +381,12 @@ A picture is an octahedron laid flat: up is in the middle, down in the four corn
 - `INNER` is how much of the width is the octahedron itself. `roughAt` is how rough a surface is for which a level was made.
 - `COLUMNS` is where the levels from the second on lie beside each other in `rooms-soft.webp`, in columns with one picture under the other.
 - **`createRooms`.** The file as one texture, and how to fill it again when the graphics card was lost. It begins with the second level (the third on phones) and takes a quarter of what it would with the first. Nothing in it is compressed. A `CompressedArrayTexture` is the one array texture that takes levels made by hand: a `DataArrayTexture` uploads the first alone (`WebGLTextures.js` in three 0.180). With RGBA this one goes the plain way, through `texSubImage3D`.
-- **`plain`** is for a material that nobody has given to `world.light`: the picture of each zone, small and in the form three.js wants.
+- `wEdge` is how far it is from p along r to the side of the box it goes to. Who stands outside of the box, on a gantry or in a doorway, makes it larger.
+- `wFires`: whoever stands before the boilers has their fires for a wall, as wide and as high as the boilers are. x and y are where the look goes past there.
+- `wBehind`: the third picture of the boiler house was taken behind the boilers and knows nothing of the fires.
+- `wPicture`: what is close to the surface is sharp in it. `roughAt` counts from a level of 1024 that nobody keeps, so the shader takes one level less.
+- `wShine` is what a surface at p shows of the room, looking along r. `off` is where to stand to be in the room and not in its wall. Of the three pictures of a zone the nearest counts the most and the farthest nothing, so that none comes or goes at once. Where all three are equally far there is nothing to share out, and the first one is as good as the others.
+- **`plain`** is for a material that nobody has given to `world.light`: the picture of each zone, small and in the form three.js wants. It cuts `wFold` out of `ROOMS`, from its first line to the line of `wEdge`, so the two have to stay neighbours.
 
 ## sea.ts
 
@@ -272,8 +396,14 @@ The storm outside: the sky, the sea that rises, and the rain.
 - `haze`: the haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at the horizon: as much as `FAR` metres of it would, and a third of that straight up. Without a fog tide it is nothing.
 - `wPart` is the part of the picture in which the outside can be. In the puddles one looks under the foot of a wall, and there must be no sky.
 - The grid of the sea is fine near the walls, where it breaks, and coarse further out. Each corner knows how high the ground is under it.
+- `wSkyAt` puts the moon itself behind thin cloud.
+- The shader of the sea:
+  - The cosine for `f` is held between 0 and 1. Rounding takes it above 1, and `pow` would give what is not a number.
+  - The moonlight on the crests is broken up. Indoors it is only where the moon looks in through the mouth of the slip (`gate`).
+  - Foam is where the water is shallow, and torn off the crests at high tide. It gets darker the further it comes in under the roof.
+  - Alpha is how far the look goes through black water.
 - **`slip`.** The sea comes in and up the ramp, and ends behind the edge of the quay and not before it.
-- Rain falls only out of doors: streaks in a box that goes with the eye, and none where the building stands.
+- Rain falls only out of doors: streaks in a box that goes with the eye, and none where the building stands. Both ends of a streak are placed by its head.
 
 ## shade.ts
 
@@ -284,16 +414,55 @@ Whatever moves takes the same light from probes, one box of them for each zone, 
 Our own live lights are the ones that cast shadows: a few spots, put on the lamps nearest to the player, and the moon. The bake already holds their light. So on the building they only take light away, where something that moves stands in it, and add a highlight. On things that move, their part of the probe light is swapped for the real thing, with an edge and a shadow. Lights without a shadow map (a muzzle flash) are not ours and do what they always do.
 
 - `LIVE` has the lamps that move, for every shader: `signals.ts` says where they point, and the bake how much of each gets to a place. `SHINES` is what shines, for the shader of a pixel.
+  - `wLive(p)` is how much of the full light of each lamp goes to p right now. In the packing hall red is the tide lamp, on the slip it is the red lantern of the harbour. The cap of a lantern keeps its light down, and the edge of the cap swings over the walls.
+  - `wCalm` is for the setting `fewerFlashes`: what is left of the lamps on the quay, and how pale all of them are. `wBeam` is the way the light of the lighthouse goes.
+  - `wToLamp` is the way from p to a lamp, and in w the most that can get here from it, with nothing between.
+- `wProbe`: the texture is four equal slabs along z. The place is held to the middles of the probes first, so a look never mixes two slabs.
+- `wLight` is the irradiance on a face that looks along n. `wAll` is all of it, for what has no sides: mist and drops.
+- `wGlance` is the way a rough surface looks: less and less like a mirror, and more straight ahead.
 - **`lights`.** The chunk of three.js that adds up the live lights, with ours singled out. `own` is what happens with one of ours, and `point` what the surface does with the light of the shots and the flare.
   - The shadow map is only looked at where the lamp has something to give: 16 texels for each lamp are most of what a pixel costs.
   - Most of the time the points are off, and then not even their distance is worked out.
   - Where a light does not get to, three.js works out a highlight all the same. The `if (directLight.visible)` stops that.
 - `MOVING` is for everything that is not the building. Of what the probes have of the lamps that move, two thirds come straight from them. For those `glow.ts` draws the real thing, with an edge and a shadow. The lighthouse is too far away for that.
+  - Close to the wall outside it is almost night: what comes, comes from the sea. Whoever stands at a window is black against the mist, with an edge of light.
+  - `seen` in `W_OWN` is how much of the lamp gets here past the building: what the probes see from its side, against what it would give with nothing between.
 - **`grain`.** Smooth noise to tile: 64 cells of 8 texels, four of them that have nothing to do with each other. A look into it costs a tenth of making it.
 - **`lightMaterial`.** Gives a material that three.js lights the light of the cannery. It keeps an `onBeforeCompile` that is already there. `shared` may still be empty: the files of the map can come after those of a gun. The place among the changes of the shader is taken at once all the same, because another part puts its own on top. A shader that has `wProbes` already is a copy of a material that was here before.
 - **`lightAll`.** The same for all that hangs under `root`. `again`: it has been drawn before the light was there.
-- **`glassMaterial`.** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). `cannery.py` writes both from 0 to 2 and `build.py` stores the half of every tint, so here 1 is all of it.
+- **`glassMaterial`.** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). `building/windows.py` writes both from 0 to 2 and `build.py` stores the half of every tint, so here 1 is all of it.
 - **`buildingMaterial`.** The building: layers of an array texture, light from the map or from the vertices, water, frost and dirt. Its light is a `centroid` varying. At the edge of a thin triangle the light would otherwise be guessed from outside of it, and its cube is a white dot.
+- What the surfaces of the building are made of, in the order of the shader:
+  - `wLayer` is the number of the surface in `tools/world/surfaces.json`. `wKind` is the same, and -1 for the things that were scanned whole.
+  - `wSpot` is the place for the noise. On what is round it goes by all three axes, so round a boiler there is no line where the side ends and the top begins.
+  - What has no pattern of its own must not get one from its tile. On high quality such a surface is cut from another place of the tile from patch to patch, and the seams follow what is painted there.
+  - `wBare`: where the enamel is off there is steel, or rust.
+  - The tiles of the floor are grey under their dirt: the brown comes from the lamps.
+  - Rust runs down from each seam of enamel and painted plates: every plate is as high as a sheet was wide, 1.05 m.
+  - Tread plate has rust in the hollows and is bare where the boots go.
+  - `wDirt` climbs up from the floor and runs down from above.
+  - `wSteel`: the tables, trays and legs of the packing hall are steel (`STEEL` in `tools/world/building/materials.py`), told by how smooth it is. It is bright where it was wiped, with fine scratches, and dull where the filth sits.
+  - `wSea`: in 1961 the sea stood in here, as high in every room. It left its mud below, and a hem of salt where it stopped and where it rested on its way out. Only flat walls have that, and not the strips of a round tank. In the cold store frost has covered the mud, and a coat there is as brown.
+  - Water: everything damp is darker and smoother, and in the hollows of a floor it stands. Each tide leaves more of it: the hollows run into each other, first on the side of the sea, and the foot of the walls soaks it up (`wDamp`). It runs off a grating.
+  - `wSheet`: between the puddles lies a film in which one still knows a window and a lamp. On the slip the sea leaves its silt.
+  - `wFilm` and `wRun`: the storm finds its way in. Here and there water runs down the walls, a dark film with threads in it that wander a little, and drops that slide down them. It comes from the sea, so the boilers and the wall opposite the fires are dry. The edge of the film moves by 0.21 at most, so most of the walls need no look at it.
+  - `wTip`: small waves run down the film, and in them the lamps above are to be seen.
+  - `wIce`: frost grows from the corners, in fine needles, and is thickest where the surface is rough. Corners are the top and the foot of a wall, and rough is where the picture of the surface is dark.
+  - `wGloss`, for glaze and paint: smooth where hands and water have been, dull where it is dirty, and gone where the rust came through.
+- How the building is lit, and what is done to its normal:
+  - The roof leaks. Under every second cell of 1.4 m, or so, a drop falls now and then, and its ring runs out over the water. Only high quality draws the ring.
+  - The ripples of `wake.ts` bend the highlights and the picture in the puddle with the same normal. A wave is about a quarter of a metre long, and it fades before the eye can no longer resolve it.
+  - The film on a wall fills the joints between the bricks. With their edges in it, it glitters, and jumps from edge to edge with every kick of a gun.
+  - Relief that is finer than a pixel becomes roughness, or it would glitter.
+  - `wA` and `wB`: the light at the corners is stored as bytes, 0 to 1, and is held to that. On a sliver that the floor of the mirror cuts it was measured at 48, and the cube of that burns streaks into the puddles.
+  - On high quality the probes say which way the light comes from, so that the relief shows in it.
+  - `wC`: of the lamps that move, how much gets here is baked, and `wLive` says how much of it goes this way right now. A second loop puts their light in what is wet or smooth.
+  - `W_NEEDS`: a wall that is turned away from a lamp gets nothing from it, even where the ridges of its relief just look around the corner: they would glitter.
+  - Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get. So of the highlight of a shot up to 85 % is taken off there.
+  - `shine` is what the surface shows of the room. In a dark corner there is less of it. The factor for `wGloss` is on this alone and not on the lights that are live: a shot must not flash more for it.
+  - A thin film mirrors the open fires, and they are many times brighter than the wall under it: it looked like brass, with no brick behind it. So `shine` is held down there. The threads keep their shine.
+  - On high quality the floor shows what stands on it: sharp where water stands, soft where it is only damp. A film of water lies on all of a wet floor, too thin to be a puddle, and makes it shine more.
+  - The back of the outer walls, seen through a hairline, is black.
 
 ## sight.ts
 
@@ -356,6 +525,7 @@ The splashes in the air and the ripples on the floor start from the same contact
 - **`place`.** Keeps the heavy hits in a crowd. It replaces a fading crest before a new one, even during the few frames the new one takes to spread out from the foot.
 - **`splash`.** For a body there are two places a little apart: two feet bracing, or one shoulder hitting just before the other.
 - **`frame`.** Sends just the centre, the travelling radius and the amplitude as a signed slope. Time follows the simulation, including hit stop and the last kill.
+- **`wSlope`.** Opposing crests cancel. The sum is held to a slope of 0.2, so a pile of bodies can never tip a reflection over.
 
 ## wet.ts
 
@@ -368,6 +538,15 @@ What the sea leaves behind those who come in: a wet sole for each step, a smear 
 - `place` is where, and which way the mark points (0: towards +Z). `form` is when it was made, how long it takes to dry, how dry it was from the start, and its cell in the pictures, below zero for a left one.
 - `lastX` and `lastZ` are where the last mark of each foot is. One who crawls needs the first alone.
 - The colour that is written is what the film mirrors, and alpha is how much of the floor is seen through it.
+- In the shader of the marks:
+  - A mark that is dry, or was never there, is thrown out of the picture.
+  - On the ramp of the slip a mark is tilted with the floor. `vMirrors`: the picture in the puddles is that of a floor at height 0, so only marks there show it. Without the picture it is the floor itself that gets lighter.
+  - `vTone` is how much light there is, held down where there is much of it. `vLamp` is where most of it comes from.
+  - `stands` is softer than the edge of the film itself, or one sees the points of the picture.
+  - Where the end of one smear lies under the start of the next, both together are as wet as one (`vAlong`).
+  - `shine`: from above the film is only dark, along the floor it is a mirror.
+  - `glint`: water stands up at its edge and in its drops. Some of that always faces the lamps, wherever one stands, and glints. On a floor as dark as the mark that is all one sees of it.
+  - `edge` stays below 1/23, which is never a tenth of the brightest there is: from there on an edge that jumps with the view counts as a flash.
 - **`wetAt`.** The number of the slot of one who may leave a mark here, or -1, and in `ground` how high the floor is. The feet are wet again where the sea reaches, and dry after `STEPS`. There is no mark outside or for a hand on the sill, and on a grating the water runs through.
 - On a step, `side` is 1 for the left foot, and `k` is then `s * 2 + 1`. The mark is set from the ankle to the middle of the sole.
 - **`step`.** One who crawls sets down no soles, so nothing tells of it and the smear is laid here. The floor is looked up once for each smear, and not in every step.
@@ -380,17 +559,37 @@ What the sea leaves behind those who come in: a wet sole for each step, a smear 
   - At 1440 x 900 the top face of a shaft passed through the gun at row 800 and was clipped away by row 850. That is where the ray of that test comes from: it is measured by distance along -Z of the camera.
   - In another test the eye is inside a shaft that ends one metre away. Somebody halfway through the beam must block it, but the far wall must still show it.
 - **`card.test.ts`.** `Fake` is a picture that only knows how large it is and what is in the cell that one looks at. Every file has four cells in a row. There are two rows of them, and for the slopes twice as many: across under along, so cell i of the one is cell i + 8 of the other. Six layers of each are sent, and the small levels are made once, after the last. There are never more open at a time than the colour and the small one beside it. The slopes are turned over once: a second time would undo it.
+- **`collide.test.ts`.** `inside` leaves the corners of the box of the tank free, because the tank is round. Of the random moves some are metres in one step.
 - **`eye.test.ts`.** The walks go 5 m/s at 60 and at 10 pictures a second.
 - **`glow.test.ts`.** The limits come from `tools/flashes.ts --fewer`. At full strength the shutter had 58 % of a view with more than three red flashes in a second, and the quay 46 % with bright ones. 25 % is the limit. The table says how much of its light each lamp had left when it was measured, and how much of that was red. Whoever raises one of these measures again. Another test runs the lines of the shader that choose a square and a place in it, as they stand there. Every point of an opening that the light of a lamp gets to has to be in a square that was drawn.
 - **`lamps.test.ts`.** `changes` plays so many seconds at a height of the tide, with a new tide every 40 s, and gives back the most changes that the light of one room and of the sky make in any one second. A change is one that a pale wall could show: by an eighth of the full light. In the opening shot the camera is at the windows from -3 on.
 - **`life.test.ts`.** What moves by itself is the same twice, costs next to nothing and never gets in the way. The figure outside is an arm's length and more from the outer face of the wall. The drowned in that test are on their way, just climbed in, and in the window. Cold store and slipway without the packing floor between them is one of the views in which both can be seen.
 - **`light.test.ts`.** `shaderOf` gives what three.js would hand to a graphics card, as far as the changes of the parts go. `another` is like the gun in the hand: on top of what is there already, it opens the loop over the lights and changes it. What the second half of our change uses, the first half has to have made.
+- **`layout.test.ts`.** `pushed` is how far a body is pushed when it stands still somewhere. The glazed windows let the moon in and nobody else, so they must not pass for one of the low ones.
+- **`look.test.ts`.** The files of `tools/world/build.py` against `layout.ts`, so that nobody changes one and forgets the other. `built.ts` reads `cannery.bin` for it.
+  - Netting, coal and sacks bulge more than their boxes do.
+  - What stands free has a box between shin and eye, and what is lower one steps over. What hangs on a wall may stand out from it by a hand's breadth, for no body comes closer than that.
+  - What lies on a table stays over it, and low enough to see who comes. A rag and a fish may hang over the edge by a hand's breadth. The clothes hang over the last table and nowhere else, clear of what lies there.
+  - `lit` is how bright it is at a place, moon and lamps together, as the probes have it: the mean of all six ways. The lamps that move count at the least they give. What is left of them reaches a place in the last three numbers behind the two sets.
+  - The darkest side of a door has 0.03. That is the dock shutter in slack water, when the red lamp over it only glows: one still reads what is on it. While a tide runs its beam comes by every four seconds. Two sides had 0.02 once, and nobody found them.
+  - The cold store is measured at the height of the eye over the whole room. With 0.59 for the brightest tenth you saw every corner from every corner.
+  - The looks for holes go from everywhere a body can stand, in every direction, with all doors shut. The back of a surface is not drawn, so what shows it first is a hole. Some things are open or made of many small parts: one looks into a tin, between the boards of a crate, at the end of a bolt. Seen one by one, none of those holes was wider than a hand. The wall behind a window, whose back is 0.4 m further, is not part of it. `above` is only drawn for an eye outside. A thin sheet has its front right behind its back.
+  - For the ways of the camera, 1.65 is `eyeTall` in `src/player/tune.ts`, and the sea counts as high as a wave. What a look meets is the front of something, or the sea, or the sky.
+  - The budget is measured as the map is sent: `vite.config.ts` packs what ends in `.bin`. The limit is the one in the table of [DESIGN.md](../DESIGN.md).
 - **`mirror.test.ts`.** A picture that was not turned left to right would show the back of every triangle. The floor looks up its place in the picture, and there the camera below has drawn the thing. What holds a lamp stays in the picture. Only a change throws the old target away.
+- **`nav.test.ts`.** For the ways from right in front of a shut door the body is pressed against it, the way a player stands who wants it open. No leg of a way goes through the door.
+- **`night.test.ts`.** The mouth of the slip is the window that is open. An opening is free in the middle, and the wall is a little beside it. What falls out of a window lies on the flat ground before it, so that has to be wide enough.
 - **`plates.test.ts`.** Whoever moves the camera in `layout.ts` paints anew with `tools/world/opening.py`. A net with loss would be a crumpled one. The picture in the water goes from -2.3 to 0.5 where the eye sees from -1 to 1. The picture that builds every shader has the plates in it, and the building as well. When the card comes back in the middle of a run, they are not wanted there.
 - **`rooms.test.ts`.** The functions of the shader are made to run here from their own text, so that nobody has to keep a second one. One of them goes from p along r to the box: what a surface at p is shown. The measure is by how many degrees a thing is away from its place in a mirror, with each picture counting for as much as the shader takes of it.
   - The nook is a part of the boiler house with a box of its own, as in `wShine`. It has no window today. One that is put there is measured against its box. The slip is a gate to the sea and no window. A fire shines only on what is before it.
   - The lower half is folded out: where it ends, the picture goes on at the mirrored place of the same side. The outermost look falls on the middle of the outermost texel, even in the smallest level, so nothing has to be blended with what is not there.
   - `rooms.ts` gives its levels to a `CompressedArrayTexture` with RGBA, because a `DataArrayTexture` uploads only the first. If a new three no longer sends that the plain way, it shows here.
+- **`sight.test.ts`.** In half of the pictures the doors are open, in the other half shut. What a look meets first has to belong to a room that would be drawn, in the part that would be.
+  - `shut` is as in `look.ts`, with nothing paid for. `beyond` has the rooms one could ever see from here with the doors shut. With the doors open it was all four, so the test also counts how often it is fewer.
+  - The last quarter of the pictures is from a camera on its own, from a hand above the floor to under the roof.
+  - The look into a puddle goes on from a little before the floor: at the foot of a wall it would start behind it. `behind` counts the looks that a shut door stopped.
+  - The eye outside goes round the outline, from an arm's length away to far out.
+  - Putting triangles in order loses none and has none twice.
 - **`signals.test.ts`.** What a place in the packing hall gets of the tide lamp is worked out as in `wLive` of `shade.ts`. Measured with `tools/flashes.ts --fewer` at the shutter and on the quay with four guns, 12 % of a view at most has more than three flashes in a second, and 6 % has red ones. 25 % is the limit. `things.json` has [what, x0, x1, z0, z1] and is written by `tools/world/build.py` with the map. Nothing is counted on the ramp of the slip, where the sea takes everything along, and nothing on the gantry.
 - **`thin.test.ts`.** The numbers are in millimetres: half of all places, 90 and 99 of 100, and the furthest. Far away nothing moves by two centimetres. In a puddle thin rods, cords and papers are gone, so the furthest says nothing there.
 - **`wake.test.ts`.** A borrowed point can be used again at once.

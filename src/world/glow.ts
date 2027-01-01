@@ -10,8 +10,6 @@ export const SWING = 0.8
 
 export const GLOW = `
 uniform vec4 gAt[${GLOWS}], gLight[${GLOWS}], gWay[${GLOWS}]; uniform vec3 gFrom[${GLOWS}]; uniform highp sampler2D gFar;
-/** How much of lamp i gets to a point that is v away from it, past the building. 0..1, soft over about two points of the sheet.
- * A lantern swings, but its squares were drawn from one place: gFrom. */
 float gFree(int i, vec3 v) {
 	v += gAt[i].xyz - gFrom[i];
 	vec3 a = abs(v), s = vec3(greaterThanEqual(v, vec3(0.0))) * 2.0 - 1.0; vec2 uv; float side;
@@ -24,7 +22,6 @@ float gFree(int i, vec3 v) {
 	d = step(vec4(least), d);
 	return mix(mix(d.x, d.y, f.x), mix(d.z, d.w, f.x), f.y);
 }
-/** The light of lamp i at p, without what stands between: it ends softly at its reach and at the sides of its beam. to: the way to the lamp. */
 vec3 gShine(int i, vec3 p, out vec3 to) {
 	vec3 v = gAt[i].xyz - p; float r2 = dot(v, v), k = r2 / (gAt[i].w * gAt[i].w); to = v;
 	if (k >= 1.0) return vec3(0.0);

@@ -3,7 +3,7 @@ import { preview } from 'vite'
 import type { Action } from '../src/contract.ts'
 import type { Bot } from '../src/core/input.ts'
 import { arg } from './arg.ts'
-import { guard, launch, watch } from './browser.ts'
+import { launch, openBlind } from './browser.ts'
 
 const seeds = arg('seeds', '1,2,3').split(',').map(Number),
   seconds = Number(arg('seconds', 600)),
@@ -11,11 +11,7 @@ const seeds = arg('seeds', '1,2,3').split(',').map(Number),
 const server = await preview({ preview: { port: 5214 }, logLevel: 'warn' }),
   browser = await launch(),
   bad: string[] = []
-const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
-watch(page, bad)
-await guard(page, bad)
-await page.goto(server.resolvedUrls!.local[0] + '?check=blind')
-await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+const page = await openBlind(browser, server.resolvedUrls!.local[0], bad, 120000)
 
 for (const seed of seeds) {
   const r = await page.evaluate(play, { seed, seconds, late }),

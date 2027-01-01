@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { LAMPS, MOON, MOON_COLOR, MOON_LIGHT, ZONES, type Lamp } from './layout.ts'
 
-export interface Lamps {
+interface Lamps {
   group: THREE.Group
   flash: number
   sky: number

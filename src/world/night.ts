@@ -101,8 +101,7 @@ attribute vec4 at, out4; attribute vec3 tone; varying vec2 vOn; varying vec4 vTo
 void main() {
 	vec3 way = vec3(out4.x, 0.0, out4.y), along = vec3(-out4.y, 0.0, out4.x), toEye = cameraPosition - at.xyz; float d = length(toEye), face = dot(toEye / d, way), far = d * wFog; vec3 p;
 	bool glow = position.z > 0.5, ground = position.z > 1.5; vOn = position.xy; vSeed = ground ? -2.0 : glow ? -1.0 : fract(at.x * 0.37 + at.z * 0.71 + at.y * 0.13) * 40.0;
-	// From near one looks into the room itself, through what hangs in its air. From far away its windows are all that is left of it.
-	float s = ground ? (at.y < 2.5 ? 0.16 : 0.0) : glow ? 0.055 * smoothstep(3.0, 16.0, d) * max(0.0, face) : out4.w > 2.0 ? 0.0 : mix(0.2 * smoothstep(0.8, 2.5, d), 0.6, smoothstep(4.0, 26.0, d)); // the mouth of the slip stands open
+	float s = ground ? (at.y < 2.5 ? 0.16 : 0.0) : glow ? 0.055 * smoothstep(3.0, 16.0, d) * max(0.0, face) : out4.w > 2.0 ? 0.0 : mix(0.2 * smoothstep(0.8, 2.5, d), 0.6, smoothstep(4.0, 26.0, d));
 	if (ground) { p = at.xyz + way * (0.04 + 0.78 * (position.y + 1.0)) + along * position.x * (out4.z + 0.35 * (position.y + 1.0)); p.y = 0.05; face = 1.0; }
 	else if (glow) p = at.xyz + way * 0.05 + along * position.x * (out4.z + 3.2) + vec3(0.0, position.y * (out4.w + 2.6), 0.0);
 	else p = at.xyz - way * ${(WALL + 0.35).toFixed(2)} + along * position.x * (out4.z + 0.5) + vec3(0.0, position.y * (out4.w + 0.5), 0.0);
@@ -113,9 +112,7 @@ void main() {
 varying vec2 vOn; varying vec4 vTone; varying float vSeed; uniform sampler2D wGrain;
 void main() {
 	float r = max(0.0, 1.0 - dot(vOn, vOn)), a = r * r * r;
-	// Between the planks it falls out in stripes, over wet ground.
 	if (vSeed < -1.5) { float y = vOn.y * 0.5 + 0.5; a = (1.0 - vOn.x * vOn.x) * smoothstep(0.0, 0.12, y) * (1.0 - y) * (0.45 + 0.55 * smoothstep(-0.2, 0.5, sin(y * 21.0 + 0.6))) * (0.5 + texture(wGrain, vOn * vec2(0.09, 0.05) + vTone.g).g); }
-	// Behind the boards the light is not even: things stand in the room, and most of it comes from above.
 	if (vSeed >= 0.0) { vec2 q = vOn * vec2(1.3, 0.8) + vSeed; a = (0.6 + 0.4 * vOn.y) * (0.55 + 0.9 * (texture(wGrain, q / 40.0).r * 0.7 + texture(wGrain, q / 17.0).g * 0.3 - 0.5)); }
 	gl_FragColor = vec4(vTone.rgb, vTone.a * a);
 	#include <tonemapping_fragment>
@@ -147,7 +144,6 @@ function smoke(shared: Shared, wFog: THREE.IUniform<number>): THREE.Mesh {
       vertexShader: `
 attribute vec4 from; varying vec2 vOn; varying float vAge, vSeed, vFar; uniform float wTime, wFog;
 void main() {
-	// The same wind as in the rain. It takes the smoke along, and pulls it apart.
 	float t = wTime / 9.0 + from.w, n = floor(t); vAge = t - n; vSeed = fract(sin((n + from.w * 7.0) * 91.7) * 437.5) * 60.0; float s = vAge * 9.0;
 	vec3 c = from.xyz + vec3(1.5 * s, 1.5 * s * (1.0 - 0.35 * vAge), 3.0 * s) * (0.35 + 0.65 * vAge) + vec3(sin(s * 1.1 + vSeed), 0.0, cos(s * 0.9 + vSeed)) * 0.5 * vAge;
 	vec3 look = normalize(cameraPosition - c), right = normalize(vec3(look.z, 0.0, -look.x)), up = cross(look, right); float a = vSeed + vAge * 0.8, r = 0.45 + 3.6 * vAge;
@@ -159,7 +155,7 @@ varying vec2 vOn; varying float vAge, vSeed, vFar; uniform sampler2D wGrain; uni
 void main() {
 	vec2 q = vOn * 1.1 + vSeed; float n = texture(wGrain, q / 12.0).r * 0.6 + texture(wGrain, q / 4.5).g * 0.4;
 	float a = smoothstep(0.0, 0.85, (1.0 - length(vOn)) * 1.25 + (n - 0.55) * 0.9) * 0.62 * smoothstep(0.0, 0.05, vAge) * (1.0 - vAge) * vFar;
-	vec3 c = vec3(0.016, 0.02, 0.024) * (0.7 + n) * (1.0 + 7.0 * wFlash) + vec3(0.11, 0.035, 0.008) * exp(-vAge * 26.0); // the fire under it still lights the first of it
+	vec3 c = vec3(0.016, 0.02, 0.024) * (0.7 + n) * (1.0 + 7.0 * wFlash) + vec3(0.11, 0.035, 0.008) * exp(-vAge * 26.0);
 	gl_FragColor = vec4(c, a);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

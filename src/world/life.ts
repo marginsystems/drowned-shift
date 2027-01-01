@@ -297,13 +297,11 @@ attribute vec4 drip; attribute vec3 cell; attribute float land; centroid varying
 void main() {
 	float beat = wTime * ${BEAT.toFixed(1)} + drip.z, age = fract(beat), n = floor(beat), y = land < -0.01 ? max(land, wSea) : land; vec3 p; float a;
 	vRing = position.z; vOn = position.xy;
-	// The drop that is on its way belongs to the next beat, the ring to the one that has just been.
 	vec2 off = cell.z * (textureLod(wGrain, ((cell.xy + (n + 1.0 - position.z) * vec2(17.0, 29.0)) * 8.0 + 0.5) / 512.0, 0.0).yz - 0.5) * 0.4;
 	vec3 to = vec3(drip.x + off.x, y, drip.y + off.y); float d = distance(cameraPosition, to);
 	if (vRing > 0.5) { float s = age / ${BEAT.toFixed(1)}; p = to + vec3(position.x, 0.0, position.y) * (0.015 + 0.3 * s) * step(s, 0.35) + vec3(0.0, 0.012, 0.0); a = 0.5 * (1.0 - s / 0.35) * (1.0 - smoothstep(5.0, 11.0, d)); }
 	else { float t = sqrt(2.0 * (drip.w - y) / 9.8) - (1.0 - age) / ${BEAT.toFixed(1)}, fall = 4.9 * t * t, streak = 0.02 + min(fall, 9.8 * t * 0.022);
 		vec3 way = to - cameraPosition, side = normalize(vec3(-way.z, 0.0, way.x));
-		// How near it comes is for the drop itself to say: the place where it lands is 1.65 m under the eye, however close the drop goes by.
 		float near = distance(cameraPosition, vec3(to.x, drip.w - fall + 0.5 * streak, to.z)); a = step(0.0, t) * 0.75 * (1.0 - smoothstep(9.0, 17.0, d)) * smoothstep(0.5, 1.6, near);
 		p = vec3(to.x, drip.w - fall + streak * position.y, to.z) + side * position.x * max(0.0028, d * 0.0007); }
 	Baked k = wProbe(vec3(to.x, max(0.6, min(p.y, 3.0)), to.z)); a *= exp(-wFog * wFog * d * d); vTone = vec4(wAll(k) * 1.5 + 0.004, a);
@@ -312,7 +310,6 @@ void main() {
     fragmentShader: `
 centroid varying vec2 vOn; varying vec4 vTone; varying float vRing;
 void main() {
-	// A streak is thinner than a pixel: without the bounds its edge runs far past 1 and turns the drop inside out.
 	float r = length(vOn), a = vRing > 0.5 ? smoothstep(0.72, 0.88, r) * (1.0 - smoothstep(0.88, 1.0, r)) : max(0.0, 1.0 - vOn.x * vOn.x) * (1.0 - 0.7 * clamp(vOn.y, 0.0, 1.0));
 	gl_FragColor = vec4(vTone.rgb, vTone.a * a);
 	#include <tonemapping_fragment>
@@ -399,7 +396,6 @@ float n(vec2 p) { return texture(wGrain, p / 64.0).g; }
 void main() {
 	vec2 p = vec2(vAt.x + vAt.y * 2.0, vAt.z); float wave = (n(p * 0.8) - 0.5) * 0.09 + (n(p * 3.1 + 7.0) - 0.5) * 0.035, high = max(max(wMarks.x, wMarks.y), max(wMarks.z, wMarks.w));
 	float up = vAt.y + wave, film = 1.0 - smoothstep(high - 0.05, high + 0.004, up);
-	// Weed lies along the line in dark ribbons, and a little froth dries at its upper edge. The older the line, the less there is of it.
 	float weed = 0.0, froth = 0.0, patch_ = n(p * 0.9 + 3.0), curl = n(p * 6.0) * 2.6, near = 1.0 - smoothstep(0.004, 0.02, fwidth(p.x));
 	float ribbon = 1.0 - smoothstep(0.03, 0.11, min(abs(n(vec2(p.x * 4.0 + curl, p.y * 17.0 + curl)) - 0.5), abs(n(vec2(p.x * 7.0 - curl, p.y * 11.0 + 5.0)) - 0.47)));
 	float lace = (1.0 - smoothstep(0.02, 0.08, abs(n(p * 34.0) - 0.5))) * smoothstep(0.45, 0.62, n(p * 4.3 + 9.0)); lace = mix(0.18, lace, near); ribbon = mix(0.5, ribbon, near);
@@ -462,21 +458,17 @@ function somebody(
 uniform vec3 wAt; uniform vec4 wGait; varying vec2 vP;
 void main() { vP = position.xy; vec3 way = wAt - cameraPosition, side = normalize(vec3(-way.z, 0.0, way.x)) * wGait.z; gl_Position = projectionMatrix * viewMatrix * vec4(wAt + side * position.x + vec3(0.0, position.y, 0.0), 1.0); }`,
       fragmentShader: `
-uniform vec4 wGait; uniform vec3 wAt; uniform float wFlash, wFog; varying vec2 vP; // the step, the look, which way, how much of him there is
+uniform vec4 wGait; uniform vec3 wAt; uniform float wFlash, wFog; varying vec2 vP;
 float rod(vec2 p, vec2 a, vec2 b, float r0, float r1) { vec2 d = b - a; float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * k) - mix(r0, r1, k); }
 float blend(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 void main() {
 	float phase = wGait.x * 3.14159265, lurch = sin(phase * 2.0 - 0.7), sway = sin(phase), look = wGait.y; vec2 p = vP;
 	vec2 hip = vec2(0.02 * lurch, 0.93 + 0.035 * lurch), chest = hip + vec2(0.2 + 0.04 * lurch - 0.1 * look, 0.44 + 0.03 * look), head = chest + vec2(0.17 - 0.14 * look, 0.2 + 0.02 * lurch + 0.06 * look);
-	// Legs: the near one swings, the far one is stiff and is pulled after.
 	float d = rod(p, hip, vec2(0.26 * sway, 0.02 + 0.07 * max(0.0, cos(phase))), 0.1, 0.06); d = min(d, rod(p, hip, vec2(-0.05 - 0.24 * sway, 0.0), 0.1, 0.065));
-	// The coat: shoulders, back, and a hem that swings.
 	float coat = rod(p, chest + vec2(-0.02, 0.02), hip + vec2(-0.04, -0.1), 0.2, 0.2); coat = blend(coat, rod(p, hip, hip + vec2(-0.05 - 0.06 * lurch, -0.42), 0.19, 0.25), 0.12); d = blend(d, coat, 0.05);
-	// Arms that reach below the knee; the back one drags the boathook.
 	vec2 hand = chest + vec2(0.13 + 0.1 * sway, -0.93), back = chest + vec2(-0.3 - 0.05 * lurch, -0.72);
 	d = blend(d, rod(p, chest + vec2(0.06, -0.02), chest + vec2(0.17 + 0.03 * sway, -0.46), 0.085, 0.06), 0.05); d = min(d, rod(p, chest + vec2(0.17 + 0.03 * sway, -0.46), hand, 0.058, 0.035));
 	d = min(d, rod(p, chest + vec2(-0.1, -0.02), back, 0.085, 0.045)); d = min(d, rod(p, back + vec2(0.18, 0.3), vec2(-1.38, 0.03), 0.017, 0.015)); d = min(d, rod(p, vec2(-1.3, 0.09), vec2(-1.36, 0.2), 0.014, 0.004));
-	// The head hangs, and the hat has a brim that is long at the back. When he looks in it is even on both sides, and he straightens up.
 	d = blend(d, rod(p, chest + vec2(0.04, 0.04), head, 0.08, 0.065), 0.04); d = min(d, length((p - head + vec2(0.0, 0.03)) * vec2(1.12, 0.88)) - 0.105);
 	vec2 h = p - head - vec2(-0.015, 0.03); float tilt = -0.2 * (1.0 - look); h = vec2(h.x * cos(tilt) - h.y * sin(tilt), h.x * sin(tilt) + h.y * cos(tilt));
 	d = min(d, max(length(h * vec2(0.95, 1.0)) - 0.13, -h.y - 0.02)); d = blend(d, rod(h, vec2(-0.06, 0.012), vec2(mix(-0.31, -0.185, look), mix(-0.075, -0.028, look)), 0.034, 0.016), 0.02); d = blend(d, rod(h, vec2(0.06, 0.012), vec2(mix(0.155, 0.185, look), mix(-0.03, -0.028, look)), 0.034, 0.016), 0.02);

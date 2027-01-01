@@ -66,7 +66,7 @@ const quad = new THREE.Mesh(
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
 uniform samplerCube from; uniform float wide, rough, face, many;
-vec3 look(vec2 e) { // e: -1 to 1 is the octahedron, and what lies beyond is folded back
+vec3 look(vec2 e) {
 	if (abs(e.x) > 1.0) e = vec2(sign(e.x) * (2.0 - abs(e.x)), -e.y); if (abs(e.y) > 1.0) e = vec2(-e.x, sign(e.y) * (2.0 - abs(e.y)));
 	vec3 d = vec3(e.x, 1.0 - abs(e.x) - abs(e.y), e.y);
 	if (d.y < 0.0) d.xz = (1.0 - abs(d.zx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);

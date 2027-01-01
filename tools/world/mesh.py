@@ -1,8 +1,3 @@
-"""Patches: grids of points that carry a surface, a tint and their own room in the light map. Everything in the cannery is made of them.
-
-Coordinates here are the game's: metres, Y up, -Z out to sea.
-"""
-
 import json
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,11 +9,10 @@ SET = json.loads((HERE / "surfaces.json").read_text())
 LAYERS = [s["id"] for s in SET["surfaces"]]
 METRES = {s["id"]: s["metres"] for s in SET["surfaces"]}
 PROPS = [p["id"] for p in SET["props"]]
-GRAIN = {"planks", "wood"}  # their boards run along v in the scan, not along u
+GRAIN = {"planks", "wood"}
 
 
 class Mat:
-    """A layer of the surface array, tinted. wet and frost are 0..1, glow is light it gives off (it follows the lamps)."""
 
     def __init__(self, layer, tint=(1, 1, 1), rough=1.0, wet=0.0, frost=0.0, glow=0.0, scale=1.0):
         self.layer, self.rough, self.wet, self.frost, self.glow, self.scale = layer, rough, wet, frost, glow, scale
@@ -42,10 +36,8 @@ class Builder:
         self.frames = []
         self.rng = np.random.default_rng(1961)
 
-    # ------------------------------------------------ where things go
     @contextmanager
     def at(self, x=0, y=0, z=0, yaw=0, pitch=0, roll=0, scale=1.0):
-        """Everything added inside is turned (yaw as in the game: 0 looks to -Z) and then moved."""
         cy, sy, cp, sp, cr, sr = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(roll), np.sin(roll)
         turn = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]])
         self.frames.append((turn * scale, turn, np.array([x, y, z], float)))
@@ -70,7 +62,6 @@ class Builder:
 
     @contextmanager
     def own(self, seed, instead=0):
-        """Chance of its own for one thing, so that all that is built after it stays where it was. instead: how many numbers the older form of the thing drew."""
         was, self.rng = self.rng, np.random.default_rng(seed)
         try:
             yield
@@ -78,16 +69,13 @@ class Builder:
             self.rng = was
             was.bit_generator.advance(instead)
 
-    # ------------------------------------------------ the one primitive
     def grid(self, p, uv, mat, lit="vertex", density=None, normal=None, tint=None, sway=None, tris=None, prop=None):
-        """p: (m, n, 3) points. The face looks along (d/di) x (d/dj). uv in metres."""
         q = Patch()
         p = np.asarray(p, float)
         if normal is None:
             du = np.gradient(p, axis=0) if p.shape[0] > 2 else np.repeat((p[-1] - p[0])[None], p.shape[0], 0)
             dv = np.gradient(p, axis=1) if p.shape[1] > 2 else np.repeat((p[:, -1] - p[:, 0])[:, None], p.shape[1], 1)
             normal = np.cross(du, dv)
-            # Where a grid closes to a point, take the normal of the neighbours.
             size = np.linalg.norm(normal, axis=-1, keepdims=True)
             mean = normal.sum(axis=(0, 1))
             normal = np.where(size > 1e-12, normal / np.maximum(size, 1e-12), mean / max(np.linalg.norm(mean), 1e-9))
@@ -101,7 +89,6 @@ class Builder:
         return q
 
     def rect(self, o, u, v, mat, lit="map", density=None, step=None, shift=None):
-        """A flat rectangle from corner o along u and v. It looks along u x v."""
         o, u, v = (np.asarray(a, float) for a in (o, u, v))
         lu, lv = np.linalg.norm(u), np.linalg.norm(v)
         if lu < 1e-5 or lv < 1e-5:
@@ -113,16 +100,14 @@ class Builder:
         s, t = np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1)
         p = o + s[:, None, None] * u + t[None, :, None] * v
         if shift is None and not self.frames:
-            a, b = o @ u / lu, o @ v / lv  # neighbours line up
+            a, b = o @ u / lu, o @ v / lv
         else:
             a, b = shift if shift is not None else self.rng.uniform(0, 5, 2)
         uv = np.stack(np.broadcast_arrays(a + s[:, None] * lu, b + t[None, :] * lv), -1)
         n = np.cross(u, v) / (lu * lv)
         return self.grid(p, uv, mat, lit, density, normal=np.broadcast_to(n, p.shape))
 
-    # ------------------------------------------------ made of it
     def box(self, x0, x1, y0, y1, z0, z1, mat, faces="xXyYzZ", lit="vertex", density=None, step=None, along=None):
-        """faces: small letter for the low side, capital for the high side. along: the way the boards run, 'x', 'y' or 'z'."""
         w, h, d = x1 - x0, y1 - y0, z1 - z0
         X, Y, Z = np.array([w, 0, 0.0]), np.array([0, h, 0.0]), np.array([0, 0, d * 1.0])
         k = dict(lit=lit, density=density, step=step, shift=tuple(self.rng.uniform(0, 5, 2)) if along else None)
@@ -134,21 +119,20 @@ class Builder:
             o, u, v = todo[f]
             if along:
                 axis = {"x": 0, "y": 1, "z": 2}[along]
-                if abs(u[axis]) > 1e-9:  # the grain runs along v
+                if abs(u[axis]) > 1e-9:
                     o, u, v = np.asarray(o, float) + u, v, -u
             self.rect(o, u, v, mat, **k)
 
     def block(self, x0, x1, y0, y1, z0, z1, mat, r=0.01, faces="xXyYzZ", lit="map", density=16):
-        """A box whose edges are broken, r wide. The light rolls over them: nothing one can walk up to ends in a line."""
         lo, hi = np.array([x0, y0, z0], float), np.array([x1, y1, z1], float)
         self.box(x0, x1, y0 + r, y1 - r, z0 + r, z1 - r, mat, faces="".join(f for f in faces if f in "xX"), lit=lit, density=density)
         self.box(x0 + r, x1 - r, y0, y1, z0 + r, z1 - r, mat, faces="".join(f for f in faces if f in "yY"), lit=lit, density=density)
         self.box(x0 + r, x1 - r, y0 + r, y1 - r, z0, z1, mat, faces="".join(f for f in faces if f in "zZ"), lit=lit, density=density)
         has = lambda axis, s: "xyz"[axis] in faces if s < 0 else "XYZ"[axis] in faces
-        def corner(on, s):  # the point on the face `on`, next to the corner s
+        def corner(on, s):
             c = np.where(np.array(s) > 0, hi - r, lo + r); c[on] = (hi if s[on] > 0 else lo)[on]
             return c
-        for a in range(3):  # the edges that run along a
+        for a in range(3):
             u, v = [i for i in range(3) if i != a]
             for su in (-1, 1):
                 for sv in (-1, 1):
@@ -168,7 +152,6 @@ class Builder:
             self.grid([[c[o[0]], c[o[2]]], [c[o[1]], c[o[1]]]], np.zeros((2, 2, 2)), mat, normal=np.array([[n[o[0]], n[o[2]]], [n[o[1]], n[o[1]]]]))
 
     def stud(self, c, n, r, mat, high=0.5, sides=6):
-        """The head of a rivet or a bolt: five corners and a point, shaded as if it were round."""
         c, n = np.asarray(c, float), np.asarray(n, float) / np.linalg.norm(n)
         s = np.cross(n, (0, 1, 0) if abs(n[1]) < 0.9 else (1, 0, 0)); s /= np.linalg.norm(s)
         a = np.linspace(0, 2 * np.pi, sides + 1); ring = np.cos(a)[:, None] * s + np.sin(a)[:, None] * np.cross(n, s)
@@ -176,7 +159,6 @@ class Builder:
         self.grid(p, np.stack([p[..., 0] + p[..., 2], p[..., 1]], -1), mat, normal=np.stack([np.broadcast_to(n, ring.shape), ring * 0.9 + n * 0.45]))
 
     def beam(self, a, b, w, h, mat, up=(0, 1, 0), lit="vertex", step=0.7, ends=False):
-        """A bar from a to b, w wide and h high."""
         a, b, up = (np.asarray(v, float) for v in (a, b, up))
         d = b - a
         l = np.linalg.norm(d)
@@ -188,10 +170,9 @@ class Builder:
         t = np.cross(s, f)
         shift = tuple(self.rng.uniform(0, 5, 2))
         for n, e, wn, we in ((s, t, w, h), (-s, -t, w, h), (t, -s, h, w), (-t, s, h, w)):
-            # u along the bar, v across. u x v has to be n, and f x e = n.
             e = e if np.dot(np.cross(f, e), n) > 0 else -e
             o = a + n * wn / 2 - e * we / 2
-            if mat.layer in GRAIN: self.rect(o + d, e * we, -d, mat, lit=lit, step=step, shift=shift)  # wood is sawn along its grain
+            if mat.layer in GRAIN: self.rect(o + d, e * we, -d, mat, lit=lit, step=step, shift=shift)
             else: self.rect(o, d, e * we, mat, lit=lit, step=step, shift=shift)
         if ends:
             self.rect(b - s * w / 2 - t * h / 2, s * w, t * h, mat, lit=lit, shift=shift) if np.dot(np.cross(s, t), f) > 0 else self.rect(b - s * w / 2 - t * h / 2, t * h, s * w, mat, lit=lit, shift=shift)
@@ -205,7 +186,6 @@ class Builder:
         self.beam(a, b, 0.014, h - 2 * t, mat, up, step=step)
 
     def tube(self, points, r, mat, sides=8, step=0.8, lit="vertex", density=None, caps=False, sway=None):
-        """A pipe through the points. r may differ at each of them."""
         pts = [np.asarray(p, float) for p in points]
         rs = list(r) if hasattr(r, "__len__") else [r] * len(pts)
         rings, radii = [pts[0]], [rs[0]]
@@ -217,7 +197,7 @@ class Builder:
         rings = np.array(rings)
         d = np.gradient(rings, axis=0)
         still = np.linalg.norm(d, axis=1) < 1e-9
-        d[still] = rings[-1] - rings[0]  # two rings in one place make a step
+        d[still] = rings[-1] - rings[0]
         d /= np.linalg.norm(d, axis=1, keepdims=True)
         up = np.array([0, 1.0, 0]) if abs(d[0][1]) < 0.9 else np.array([1.0, 0, 0])
         s = np.cross(d[0], up)
@@ -234,7 +214,6 @@ class Builder:
         along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(rings, axis=0), axis=1))]
         around = turn / (2 * np.pi) * max(METRES[mat.layer] * mat.scale * max(1, round(2 * np.pi * max(rs) / (METRES[mat.layer] * mat.scale))), 1e-3)
         uv = np.stack(np.broadcast_arrays(along[:, None], around[None, :]), -1) + self.rng.uniform(0, 3, 2)
-        # d x (around) looks inwards for this frame, so turn the grid over.
         self.grid(p[:, ::-1], uv[:, ::-1], mat, lit, density, normal=n[:, ::-1], sway=sway)
         if caps:
             for k, sign in ((0, -1), (-1, 1)):
@@ -253,7 +232,6 @@ class Builder:
         self.grid(p, uv, mat, lit, density, normal=np.broadcast_to(n, p.shape), tint=tint)
 
     def turned(self, profile, mat, sides=16, lit="vertex", density=None, axis="y", smooth=True):
-        """profile: (radius, height) pairs from the bottom up, turned round the axis."""
         a = np.linspace(0, 2 * np.pi, sides + 1)
         prof = np.array(profile, float)
         along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(prof, axis=0), axis=1))]
@@ -278,7 +256,6 @@ class Builder:
                 self.grid(p[:, ::-1], uv[:, ::-1], mat, lit, density, normal=n[:, ::-1])
 
     def lump(self, c, size, mat, sides=10, rings=7, rough=0.12, tint=None):
-        """A sack, a stone, a heap."""
         a, b = np.linspace(0, 2 * np.pi, sides + 1), np.linspace(-np.pi / 2, np.pi / 2, rings)
         k = 1 + self.rng.normal(0, rough, (rings, sides + 1))
         k[:, -1] = k[:, 0]
@@ -290,9 +267,7 @@ class Builder:
         self.grid(p, uv, mat, tint=tint)
 
 
-# ---------------------------------------------------------------- room in the light map
 def pack(patches, size, pad=2):
-    """Shelves, tall ones first. Sets patch.lm = (x, y, w, h, turned) in texels; the patch covers exactly that."""
     todo = []
     for q in patches:
         if q.lit != "map":
@@ -332,7 +307,6 @@ def light_uv(q, size):
 
 
 def triangles(m, n):
-    """Two for every cell, looking along (d/di) x (d/dj)."""
     i, j = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing="ij")
     a, b, c, d = i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1
     return np.stack([a, b, c, a, c, d], -1).reshape(-1, 3)

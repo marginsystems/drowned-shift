@@ -114,7 +114,6 @@ vec2 wSlope(vec2 p) {
     float envelope = max(0.0, 1.0 - off * off / (0.28 * 0.28));
     slope += d * (w.w * cos(25.0 * off) * envelope * envelope / max(0.055, r));
   }
-  // Opposing crests cancel. A pile of bodies can never tip a reflection over.
   return slope * inversesqrt(1.0 + dot(slope, slope) * 25.0);
 }
 `

@@ -80,6 +80,7 @@ Takes the pictures all round that `src/world/rooms.ts` shows in everything that 
 
 - The pictures that are about to be taken are black until then: the first round is lit by the bake alone. One round is every place, seen in the light of the bake and in what the last round has put into the texture.
 - Then each goes from a cube to an octahedron, blurred as GGX would, in the levels from 512 down, as the game takes them.
+- `look(e)`: from -1 to 1, `e` is the octahedron, and what lies beyond is folded back.
 
 ## dev/world-solids.ts
 

@@ -228,8 +228,6 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
 attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps, way; uniform vec3 wFar; flat varying float vFar; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
 void main() {
 	vGaps = gaps; vFar = way.w;
-	// Use the exit face for coverage even when the entry is behind the near plane.
-	// The windows on the other wall reverse the winding of the slanted box.
 	float across = dot(cross(wide, high), way.xyz) < 0.0 ? 1.0 - position.x : position.x;
 	vAt = origin + wide * across + high * position.y + way.xyz * strong.y * position.z; vStrong = strong;
 	mat3 box = transpose(inverse(mat3(wide, high, way.xyz * strong.y))); vRow0 = box[0]; vRow1 = box[1]; vRow2 = box[2];
@@ -241,7 +239,6 @@ varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
 const float SLOT[${MAX_BOARDS}] = float[${MAX_BOARDS}](${SLOTS.map(v => v.toFixed(1)).join(', ')});
-/** How much light there is between the lower edge of the window and this height. Between two heights it is the difference: exact, and so without noise or steps. */
 float lit(float y, float x) {
 	y = min(y, 1.0 - vGaps.x); float open = y;
 	for (int i = 0; i < ${MAX_BOARDS}; i++) {
@@ -254,9 +251,6 @@ void main() {
 	vec3 ray = normalize(vAt - cameraPosition), r = vec3(dot(vRow0, ray), dot(vRow1, ray), dot(vRow2, ray)), a = -vEye / r, b = (1.0 - vEye) / r, near = min(a, b), far = max(a, b);
 	float t0 = max(0.0, max(near.x, max(near.y, near.z))), t1 = min(far.x, min(far.y, far.z));
 	if (t1 <= t0) discard;
-	// The shader integrates the whole interval, so only add it when the
-	// exit is visible. A wall or body halfway along the ray occludes the
-	// full contribution even when the camera starts inside the volume.
 	#ifdef USE_REVERSED_DEPTH_BUFFER
 		gl_FragDepth = min(gl_FragCoord.z, ${(1 - AIR_DEPTH).toFixed(3)});
 	#else
@@ -264,8 +258,6 @@ void main() {
 	#endif
 	vec3 middle = cameraPosition + ray * 0.5 * (t0 + t1); float along = clamp(vEye.z + r.z * 0.5 * (t0 + t1), 0.0, 1.0);
 	float dust = 0.45 + 1.1 * n(middle * 0.8 + vec3(wTime * 0.08, -wTime * 0.05, wTime * 0.06)) * (0.5 + n(middle * 2.3 - vec3(wTime * 0.1, 0.0, 0.0)));
-	// The dust gets thin towards the sides, or a shaft would end in a line: the mean of 1.25 (1 - x⁴) along the look, across and up.
-	// With the 1.25 a shaft holds as much dust as an even one. A look from side to side keeps its brightness, one along the middle gets up to 1.56 times as much.
 	vec4 e = 2.0 * vec4(vEye.xy + r.xy * t0, vEye.xy + r.xy * t1) - 1.0; vec2 p = e.xy, q = e.zw, thin = 1.25 - 0.25 * (p * p * p * p + p * p * p * q + p * p * q * q + p * q * q * q + q * q * q * q);
 	float s = vStrong.x * min(t1 - t0, 5.0) * thin.x * thin.y * dust * (1.0 - 0.75 * along) * smoothstep(0.0, 0.4, cameraPosition.y + ray.y * t0 + 0.25);
 	if (vGaps.x != 0.0) {
@@ -394,7 +386,6 @@ void main() {
 	Baked k = wProbe(c + vec3(0.0, 0.5, 0.0));
 	vTone = bank ? vec4(vec3(0.12, 0.165, 0.2) * (1.0 + 5.0 * wFlash), -mix(how.x, how.y, wTide)) : vec4(wAll(k) * 0.9, mix(how.x, how.y, wTide) * smoothstep(0.8, 3.5, d)); vUv2 = position.xy; vY = p.y; vSeed = how.w;
 	if (steam) vTone = vec4(wAll(k) * 1.5, (how.x - 10.0) * smoothstep(0.0, 0.2, up) * (1.0 - up) * smoothstep(0.6, 2.2, d));
-	// For an eye outside they are only blobs before the windows.
 	vec2 past = max(vec2(${BUILDING.x0.toFixed(1)}, ${BUILDING.z0.toFixed(1)}) - cameraPosition.xz, cameraPosition.xz - vec2(${BUILDING.x1.toFixed(1)}, ${BUILDING.z1.toFixed(1)})); if (bank && max(past.x, past.y) > 0.0) vTone.a = 0.0;
 	gl_Position = vTone.a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
@@ -404,7 +395,7 @@ uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).b; }
 void main() {
 	vec2 q = vUv2 * vec2(2.4, 1.6) + vSeed * 40.0;
-	float s = (1.0 - smoothstep(0.1, 1.0, length(vUv2))) * (0.35 + 0.9 * n(q + vec2(wTime * 0.07, -wTime * 0.03)) * (0.5 + n(q * 2.3 - wTime * 0.05))) * smoothstep(0.0, 0.55, vY); // gone where it touches the floor, or the floor cuts it off in a line
+	float s = (1.0 - smoothstep(0.1, 1.0, length(vUv2))) * (0.35 + 0.9 * n(q + vec2(wTime * 0.07, -wTime * 0.03)) * (0.5 + n(q * 2.3 - wTime * 0.05))) * smoothstep(0.0, 0.55, vY);
 	gl_FragColor = vec4(vTone.rgb, vTone.a * s);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
@@ -440,7 +431,6 @@ function frost(shared: Shared): THREE.Mesh {
         `
 attribute vec4 speck; varying vec2 vOn; varying vec3 vTone; uniform float wTime;
 void main() {
-	// They fill a box of 9 m round the eye that goes on for ever: whoever walks through them does not take them along.
 	vec3 p = speck.xyz * vec3(9.0, 3.2, 9.0) + vec3(0.12 * wTime + 0.2 * sin(wTime * 0.4 + speck.w * 40.0), -0.09 * wTime * (0.6 + speck.w), 0.2 * cos(wTime * 0.33 + speck.w * 25.0));
 	p.y = mod(p.y, 3.2) + 0.05; p.xz = cameraPosition.xz + mod(p.xz - cameraPosition.xz, 9.0) - 4.5;
 	vec3 way = p - cameraPosition; float d = length(way), a = smoothstep(0.35, 0.9, d) * (1.0 - smoothstep(3.0, 4.4, d)), turn = 0.5 + 0.5 * sin(wTime * (0.5 + speck.w) + speck.w * 60.0);

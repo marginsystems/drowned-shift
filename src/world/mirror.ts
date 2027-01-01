@@ -73,7 +73,7 @@ export function alike(target: THREE.WebGLRenderTarget, into: THREE.WebGLRenderTa
     : null
 }
 
-export interface Mirror {
+interface Mirror {
   target: THREE.WebGLRenderTarget
   draws: number
 }

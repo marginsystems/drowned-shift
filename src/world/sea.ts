@@ -10,7 +10,6 @@ vec3 wSkyAt(vec3 d, float blur) {
 	vec3 c = textureGrad(wSky, vec2(u, 1.0 - v), vec2(0.0003 + blur * 0.03, 0.0), vec2(0.0, (0.0006 + blur * 0.05) * 1088.0 / 2048.0)).rgb;
 	float m = max(0.0, dot(d, wMoonDir));
 	c *= 0.42 + 1.5 * pow(m, 5.0);
-	// The moon itself, behind thin cloud.
 	float thin = smoothstep(0.1, 0.65, c.b);
 	c += vec3(0.62, 0.8, 1.0) * (smoothstep(0.99955, 0.9998, m) * (0.5 + 2.0 * thin) + pow(m, 260.0) * 0.45 + pow(m, 40.0) * 0.1);
 	c = max(vec3(0.0), c + vec3(0.75, 0.85, 1.0) * wFlash * (0.08 + 1.6 * c) * smoothstep(-0.05, 0.25, d.y));
@@ -137,19 +136,17 @@ void main() {
 	float e = 0.06 + d * 0.004, w = wave(vAt.xz);
 	vec3 nor = normalize(vec3(w - wave(vAt.xz + vec2(e, 0.0)), e * 1.5, w - wave(vAt.xz + vec2(0.0, e))));
 	nor = normalize(mix(nor, vec3(0.0, 1.0, 0.0), smoothstep(20.0, 110.0, d) * 0.75));
-	float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(nor, toEye), 0.0, 1.0), 5.0); // above 1 by rounding, pow would give NaN
+	float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(nor, toEye), 0.0, 1.0), 5.0);
 	vec3 r = reflect(-toEye, nor); r.y = abs(r.y);
 	vec3 c = vec3(0.006, 0.013, 0.015) * (0.6 + w) + wSkyAt(r, 0.35) * f * 0.9;
-	// Moonlight on the crests, broken up.
-	float past = step(${BUILDING.x0.toFixed(1)}, vAt.x) * step(vAt.x, ${BUILDING.x1.toFixed(1)}) * step(vAt.z, ${BUILDING.z1.toFixed(1)}) * max(0.0, vAt.z - ${BUILDING.z0.toFixed(1)}); vec3 gate = vAt + wMoonDir * past / max(0.05, -wMoonDir.z); // indoors only where the moon looks in through the mouth of the slip
+	float past = step(${BUILDING.x0.toFixed(1)}, vAt.x) * step(vAt.x, ${BUILDING.x1.toFixed(1)}) * step(vAt.z, ${BUILDING.z1.toFixed(1)}) * max(0.0, vAt.z - ${BUILDING.z0.toFixed(1)}); vec3 gate = vAt + wMoonDir * past / max(0.05, -wMoonDir.z);
 	float moon = past > 0.0 ? (1.0 - smoothstep(-0.3, 0.3, gate.y - ${SLIP.mouth.toFixed(1)})) * smoothstep(-0.3, 0.3, min(gate.x - ${SLIP.x0.toFixed(1)}, ${SLIP.x1.toFixed(1)} - gate.x)) : 1.0;
 	c += vec3(0.6, 0.8, 1.0) * pow(max(0.0, dot(normalize(toEye + wMoonDir), nor)), 220.0) * 1.6 * moon;
-	// Foam: where it is shallow, and torn off the crests at high tide.
 	float edge = (1.0 - smoothstep(0.0, 0.22, vDeep + (n(vAt.xz * 1.7 + wTime * 0.3) - 0.5) * 0.3 + sin(wTime * 0.7 + vAt.x * 0.4 + vAt.z * 0.3) * 0.06));
 	float lace = smoothstep(0.42, 0.75, n(vAt.xz * 4.5 + vec2(wTime * 0.4, -wTime * 0.25)) * 0.45 + n(vAt.xz * 11.0) * 0.3 + n(vAt.xz * 31.0) * 0.3);
 	float foam = clamp(edge * (0.25 + lace) + smoothstep(0.66 - 0.06 * wTide, 0.82, w) * lace * 0.7, 0.0, 1.0);
-	c = mix(c, vec3(0.085, 0.11, 0.12) * (1.0 + wFlash * 4.0) * mix(1.0, 0.45, smoothstep(-18.5, -15.0, vAt.z)), foam * 0.8); // darker the further it comes in under the roof
-	gl_FragColor = vec4(c, max(1.0 - exp(-5.0 * max(0.0, vDeep) / max(0.2, toEye.y)), foam * 0.85) * step(0.0, vDeep + 0.02)); // how far the look goes through black water
+	c = mix(c, vec3(0.085, 0.11, 0.12) * (1.0 + wFlash * 4.0) * mix(1.0, 0.45, smoothstep(-18.5, -15.0, vAt.z)), foam * 0.8);
+	gl_FragColor = vec4(c, max(1.0 - exp(-5.0 * max(0.0, vDeep) / max(0.2, toEye.y)), foam * 0.85) * step(0.0, vDeep + 0.02));
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 	#include <fog_fragment>
@@ -185,7 +182,7 @@ void main() {
 uniform float wTime, wTide; varying float vSee;
 void main() {
 	float tail = step(1.0, position.z); vec3 seed = vec3(position.xy, position.z - 2.0 * tail), box = vec3(34.0, 14.0, 34.0), fall = vec3(1.6, -11.0 - 3.0 * seed.x, 3.4) * (1.0 + 0.2 * wTide);
-	vec3 p = mod(seed * box + fall * wTime - cameraPosition, box) - box * 0.5 + cameraPosition; // the head of the streak, for both of its ends
+	vec3 p = mod(seed * box + fall * wTime - cameraPosition, box) - box * 0.5 + cameraPosition;
 	vec2 d = max(vec2(${(BUILDING.x0 - 0.1).toFixed(2)}, ${(BUILDING.z0 - 0.1).toFixed(2)}) - p.xz, p.xz - vec2(${(BUILDING.x1 + 0.1).toFixed(2)}, ${(BUILDING.z1 + 0.1).toFixed(2)}));
 	vSee = step(0.0, max(d.x, d.y)) * (1.0 - smoothstep(6.0, 17.0, length(p.xz - cameraPosition.xz))) * (1.0 - 0.75 * tail);
 	p -= fall * 0.028 * tail;

@@ -1,7 +1,4 @@
-"""Fetches a material from ambientCG (CC0) in the form textures.py reads: Diffuse.jpg, nor_gl.jpg and arm.jpg (occlusion, roughness, metal).
-
-python fetch_ambient.py Metal037 SCANS/Metal037 [2K]
-"""
+"""The materials it fetches are from ambientCG (CC0)."""
 
 import io
 import json

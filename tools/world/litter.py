@@ -1,7 +1,3 @@
-"""What lies about, hangs down and leans at the walls: at any place where a player stands there are at least five things of different sizes within three metres.
-
-What lies on the floor is flat and stops nobody. What stands there stands in a box of the layout (look 'things'). It has chance of its own, so that nothing else in the house moves for it."""
-
 import json
 
 import numpy as np
@@ -13,26 +9,23 @@ PI = np.pi
 PAPER = Mat("tiles", (1.0, 0.93, 0.74), rough=1.0, scale=0.25)
 GLASS = Mat("stained", (0.42, 0.55, 0.52), rough=0.12, scale=0.2, wet=1.0)
 CLOTH = Mat("sacking", (0.5, 0.5, 0.46), scale=0.8)
-OIL = Mat("concrete", (1.5, 0.85, 0.2), rough=0.5, scale=0.3)  # oilskin
+OIL = Mat("concrete", (1.5, 0.85, 0.2), rough=0.5, scale=0.3)
 ZINC = Mat("stained", (0.62, 0.7, 0.74), rough=0.5, scale=0.4)
 WEED = Mat("slime", (0.9, 1.05, 0.6), rough=0.5, wet=1.0)
 SHELL = Mat("tiles", (0.95, 0.9, 0.85), rough=0.6, scale=0.1)
 SLAT = Mat("wood", (1.6, 1.3, 0.95), scale=0.6)
 CABLE = c.RUBBER.but(tint=(0.2, 0.2, 0.22), rough=0.6)
 RED, OCHRE = (1.5, 0.28, 0.16), (1.9, 1.25, 0.4)
-HIGH = 0.007  # over the floor, so that nothing flickers
+HIGH = 0.007
 
 
 def flat(b, p, uv, mat, tint=None):
-    """A sheet that is seen from above, whichever way it was built."""
     p = np.asarray(p, float); up = np.cross(p[1, 0] - p[0, 0], p[0, 1] - p[0, 0])[1] > 0
     turn = lambda a: a if up or a is None else np.asarray(a)[:, ::-1]
     b.grid(turn(p), turn(np.asarray(uv, float)), mat, tint=turn(tint))
 
 
-# ---------------------------------------------------------------- flat on the floor. Each is put at x, z on the height y of the floor.
 def paper(b, r, x, y, z):
-    """Pages of the books, tally sheets and labels, a few at a time."""
     for i in range(r.integers(1, 4)):
         label = r.random() < 0.3; w, l = (0.11, 0.26) if label else (0.21, 0.3); s, t = np.meshgrid(np.linspace(0, 1, 3), np.linspace(0, 1, 9), indexing="ij")
         bend, corner = r.uniform(-0.012, 0.012), r.uniform(0, 0.035) * (r.random() < 0.5); q = np.stack([(s - 0.5) * w, HIGH + i * 0.002 + abs(bend) * np.sin(t * PI) + corner * (s * t) ** 3, (t - 0.5) * l], -1)
@@ -47,7 +40,6 @@ def glass(b, r, x, y, z, n=9, far=0.35):
 
 
 def rope(b, r, x, y, z, mat=None, thick=None, long=None):
-    """A length of it, dropped: some turns, and the end that ran off."""
     m, w = mat or c.ROPE.but(tint=c.ROPE.tint * r.uniform(0.45, 0.9)), thick or r.uniform(0.009, 0.016); n = int((long or r.uniform(1.6, 3.4)) / 0.13); a, bend, out, at = r.uniform(0, 6.3), r.choice((-1, 1)) * r.uniform(1.8, 3.2), [], np.array([x, z])
     for i in range(n):
         if mat is None or i % 9 == 0: bend = bend * 0.94 + r.normal(0, 0.32)
@@ -62,7 +54,6 @@ def cable(b, r, x, y, z): rope(b, r, x, y, z, CABLE, 0.008, 3.0)
 
 
 def slats(b, r, x, y, z):
-    """A fish box that somebody stepped on."""
     for i in range(r.integers(2, 6)):
         with b.at(x + r.normal(0, 0.16), y + HIGH + 0.013 * (i % 3), z + r.normal(0, 0.16), r.uniform(0, 3.2), r.uniform(-0.03, 0.03), r.uniform(-0.05, 0.05)): l = r.uniform(0.12, 0.31); b.box(-l, l, 0, 0.013, -0.042, 0.042, SLAT.but(tint=SLAT.tint * r.uniform(0.35, 0.9)), faces="xXzZY", step=1, along="x")
 
@@ -78,7 +69,6 @@ def oilskin(b, r, x, y, z): rag(b, r, x, y, z, OIL.but(tint=OIL.tint * r.uniform
 
 
 def net(b, r, x, y, z):
-    """A piece of net with three corks on its line."""
     s, t = np.meshgrid(np.linspace(-1, 1, 10), np.linspace(-1, 1, 8), indexing="ij"); k = r.uniform(0, 6.3, 5); w = r.uniform(0.35, 0.55)
     q = np.stack([s * w * (1 + 0.2 * np.sin(t * 2.4 + k[0])), HIGH + 0.03 * (1 + np.sin(s * 5 + k[1]) * np.sin(t * 4 + k[2])) * np.clip(1.3 - np.hypot(s, t), 0.1, 1), t * w * 0.6 * (1 + 0.25 * np.sin(s * 2.7 + k[3]))], -1)
     with b.at(x, y, z, r.uniform(0, 6.3)):
@@ -92,7 +82,6 @@ def hooks(b, r, x, y, z):
 
 
 def tins(b, r, x, y, z):
-    """Flattened tins and lids."""
     for _ in range(r.integers(2, 6)):
         a = r.uniform(0.03, 0.05)
         with b.at(x + r.normal(0, 0.2), y + HIGH, z + r.normal(0, 0.2), r.uniform(0, 6.3), r.uniform(-0.12, 0.12), r.uniform(-0.12, 0.12)): b.disc((0, 0.012, 0), (0, 1, 0), a, c.TIN, 9); b.turned([(a, 0), (a * 1.04, 0.012)], c.TIN, 9)
@@ -105,7 +94,6 @@ def bottle(b, r, x, y, z):
 
 
 def head(b, r, x, y, z):
-    """Heads of fish that missed the tub."""
     for _ in range(r.integers(1, 3)):
         with b.at(x + r.normal(0, 0.15), y + 0.045, z + r.normal(0, 0.15), r.uniform(0, 6.3), PI / 2, PI / 2 * r.choice((-1, 1))): c.a_fish(b, 0.7, plain=True, part="head", dim=0.7)
 
@@ -150,7 +138,6 @@ def pipes(b, r, x, y, z):
 def buoy(b, r, x, y, z): b.lump((x, y + 0.045, z), (0.12, 0.1, 0.12), Mat("rust", [(2, 0.8, 0.4), (0.9, 1.5, 1.4), (2, 1.6, 0.6)][r.integers(3)]), 9, 6, 0.02)
 
 
-# ---------------------------------------------------------------- standing, in a box of the layout
 def bucket(b, r, x, y, z, k=1.0):
     m = ZINC.but(tint=ZINC.tint * r.uniform(0.5, 0.95)) if r.random() < 0.7 else c.PAINT.but(tint=[(0.3, 0.75, 1.0), (1.4, 0.4, 0.3)][r.integers(2)])
     with b.at(x, y, z, r.uniform(0, 6.3), 0, 0, k):
@@ -159,13 +146,11 @@ def bucket(b, r, x, y, z, k=1.0):
 
 
 def label(b, r, w, h):
-    """Paper on the long side of a box: a band of colour and what is written under it."""
     s, t = np.meshgrid(np.linspace(0, 1, 3), np.linspace(0, 1, 10), indexing="ij"); col = np.array(RED if r.random() < 0.6 else OCHRE) * 0.62; k = np.where(np.arange(10) % 2 == 0, 0.75, 0.42)[None, :, None] * np.ones((3, 10, 3)) * PAPER.tint; k[:, 6:] = col
     b.grid(np.stack([(s - 0.5) * w, (t - 0.5) * h, np.zeros_like(s)], -1), np.stack([s * w, t * h], -1), PAPER, tint=k)
 
 
 def case(b, r, x, y, z, yaw, w=0.56, h=0.34, d=0.4):
-    """A case for tins: boards, battens at the ends, the label of the house."""
     m = SLAT.but(tint=SLAT.tint * r.uniform(0.5, 1.0))
     with b.at(x, y, z, yaw):
         n = 3
@@ -180,18 +165,16 @@ def case(b, r, x, y, z, yaw, w=0.56, h=0.34, d=0.4):
 
 
 def pot(b, r, x, y, z, yaw):
-    """For lobsters: slats below, hoops over them, net round it."""
     with b.at(x, y, z, yaw):
         b.box(-0.33, 0.33, 0, 0.03, -0.21, 0.21, SLAT.but(tint=(0.7, 0.62, 0.5)), faces="xXzZY", step=0.4, along="x"); t = np.linspace(0, PI, 9)
         for px in (-0.31, 0, 0.31): b.tube([(px, 0.03 + np.sin(v) * 0.3, np.cos(v) * 0.2) for v in t], 0.011, SLAT, 5, step=None)
         for v in (0.55, 1.57, 2.59): b.tube([(-0.33, 0.035 + np.sin(v) * 0.3, np.cos(v) * 0.2), (0.33, 0.035 + np.sin(v) * 0.3, np.cos(v) * 0.2)], 0.008, SLAT, 5, step=1)
-        X, V = np.meshgrid(np.linspace(-0.31, 0.31, 14), np.linspace(0, PI, 13), indexing="ij")  # the net: strings one way and the other
+        X, V = np.meshgrid(np.linspace(-0.31, 0.31, 14), np.linspace(0, PI, 13), indexing="ij")
         for i in range(0, 14, 1): b.tube([(X[i, 0], 0.03 + np.sin(v) * 0.292, np.cos(v) * 0.194) for v in np.linspace(0, PI, 7)], 0.003, c.NET, 3, step=None)
         for v in np.linspace(0.18, PI - 0.18, 9): b.tube([(-0.31, 0.03 + np.sin(v) * 0.292, np.cos(v) * 0.194), (0.31, 0.03 + np.sin(v) * 0.292, np.cos(v) * 0.194)], 0.003, c.NET, 3, step=1)
 
 
 def pile(b, r, q, zone):
-    """Fills a box of the layout with what belongs to the room."""
     x0, x1, z0, z1 = q["x0"], q["x1"], q["z0"], q["z1"]; along = x1 - x0 > z1 - z0; long, deep = (x1 - x0, z1 - z0) if along else (z1 - z0, x1 - x0); n = max(1, int(long / 0.66)); at = lambda i, off=0.0: ((x0 + (i + 0.5) * long / n, (z0 + z1) / 2 + off) if along else ((x0 + x1) / 2 + off, z0 + (i + 0.5) * long / n)); yaw = 0 if along else PI / 2
     for i in range(n):
         kind = (i + int(abs(x0) * 7 + abs(z0) * 3)) % 3; x, z = at(i)
@@ -205,14 +188,12 @@ def pile(b, r, q, zone):
         elif zone == "boiler":
             for k in range(5): a = r.uniform(0.02, 0.045); lean = r.uniform(0.05, 0.2); px, pz = (x + (k - 2) * 0.1, z0 + 0.12) if along else (x0 + 0.12, z + (k - 2) * 0.1); b.tube([(px, 0, pz + (0.3 if along else 0)), (px + lean * 0.3, r.uniform(1.0, 1.9), pz)], a, c.RUST if k % 2 else c.STEEL, 8, caps=True, step=0.6)
         else:
-            assert q["y1"] >= 0.61, f"two crates do not fit into {q}"  # shots go by the box of the layout
+            assert q["y1"] >= 0.61, f"two crates do not fit into {q}"
             c.crate(b, x, 0, z, yaw + r.normal(0, 0.06)); c.crate(b, x, 0.305, z, yaw + r.normal(0, 0.12), fish=0)
             with b.at(x, 0.36, z): c.coil(b, 0, 0, 0, 0.13, 3)
 
 
-# ---------------------------------------------------------------- at the walls and overhead
 def peg(b, r, x, y, z, yaw):
-    """A coil of rope on a peg of the wall. yaw: the way the wall looks, as in the game."""
     with b.at(x, y, z, yaw):
         b.tube([(0, 0, 0.0), (0, 0.012, -0.12)], 0.011, c.IRON, 6, caps=True, step=None); m = c.ROPE.but(tint=c.ROPE.tint * r.uniform(0.5, 0.9)); t = np.linspace(0, 4 * 2 * PI, 53); k = r.uniform(0.15, 0.2)
         b.tube([(np.sin(v) * k * (1 + 0.08 * np.sin(v * 0.31)), -k * 1.45 + np.cos(v) * k * 1.45, -0.035 - 0.012 * v / 3.2 - 0.01 * np.sin(v * 1.3)) for v in t], 0.011, m, 5, step=None)
@@ -227,32 +208,27 @@ def notices(b, r, x, y, z, yaw):
 
 
 def bundle(b, r, a, e, n=4, sag=0.3):
-    """Cables from a to e, each sagging as it likes."""
     a, e = np.array(a, float), np.array(e, float); t = np.linspace(0, 1, max(6, int(np.linalg.norm(e - a) / 0.7))); side = np.cross(e - a, (0, 1, 0)); side /= np.linalg.norm(side)
     for i in range(n): s, w = sag * r.uniform(0.6, 1.5), r.uniform(0.007, 0.019); b.tube(a + (e - a) * t[:, None] + side * (i - n / 2) * 0.035 - np.array([0, 1, 0]) * (s * 4 * t * (1 - t))[:, None], w, CABLE if i % 3 else c.RUST, 5, step=None)
 
 
 def loose(b, r, x, y, z, low):
-    """A cable that came down: it hangs, and its copper sticks out."""
     t = np.linspace(0, 1, 10); k = r.uniform(0, 6.3); p = np.stack([x + 0.1 * np.sin(t * 5 + k) * t, y - (y - low) * t, z + 0.12 * np.sin(t * 3.7 + k * 2) * t], -1); b.tube(p, 0.009, CABLE, 5, step=None)
     for _ in range(4): b.tube([p[-1], p[-1] + r.normal(0, 0.02, 3) - (0, 0.05, 0)], 0.002, Mat("rust", (2.4, 1.2, 0.7), rough=0.5), 3, step=None)
 
 
 def block(b, r, x, y, z, low):
-    """A pulley on its rope, with a hook."""
     b.tube([(x - 0.03, y, z), (x - 0.045, low + 0.14, z)], 0.009, c.ROPE, 5, step=0.9); b.tube([(x + 0.03, y, z), (x + 0.045, low + 0.14, z)], 0.009, c.ROPE, 5, step=0.9)
     for s in (-1, 1): b.lump((x, low + 0.1, z + s * 0.032), (0.13, 0.22, 0.018), c.WOOD, 9, 5, 0.01)
     b.tube([(x, low + 0.12, z - 0.022), (x, low + 0.12, z + 0.022)], 0.05, c.STEEL, 10, step=1); b.tube([(x, low, z), (x, low - 0.07, z), (x + 0.05, low - 0.12, z), (x + 0.045, low - 0.18, z), (x, low - 0.2, z), (x - 0.04, low - 0.17, z)], 0.011, c.IRON, 6, step=None)
 
 
 def floats(b, r, x, y, z, low):
-    """A bunch of floats in what is left of a net."""
     b.tube([(x, y, z), (x, low + 0.55, z)], 0.01, c.ROPE, 5, step=0.9)
     for i in range(6): a = i * 2.4; k = r.uniform(0.2, 0.28); b.lump((x + np.cos(a) * 0.14, low + 0.1 + i * 0.075, z + np.sin(a) * 0.14), (k, k, k), Mat("rust", [(2, 0.8, 0.4), (0.9, 1.5, 1.4), (2, 1.6, 0.6)][i % 3]), 11, 8, 0.012)
     for i in range(9): a = i / 9 * 2 * PI; b.tube([(x + np.cos(a + v * 0.9) * np.sin(v * PI * 0.94 + 0.06) * 0.27, low + 0.56 - v * 0.6, z + np.sin(a + v * 0.9) * np.sin(v * PI * 0.94 + 0.06) * 0.27) for v in np.linspace(0, 1, 7)], 0.004, c.NET, 3, step=None)
 
 
-# ---------------------------------------------------------------- who gets what
 FLAT = {
     "packing": [(paper, 5), (tins, 4), (rope, 2), (slats, 3), (hooks, 2), (head, 2), (rag, 2), (bottle, 0.4), (weed, 1.5), (glass, 1.5), (hose, 1), (bolts, 1), (oilskin, 1)],
     "cold": [(ice, 4), (hooks, 3), (paper, 2), (rope, 2), (slats, 3), (head, 2), (rag, 2), (bolts, 1), (cable, 1), (bottle, 0.3)],
@@ -263,7 +239,6 @@ FREE = {}
 
 
 def free(x, z, r=0.0):
-    """Is there bare floor at a place? The slip is not: the sea takes what lies there."""
     k = (float(x), float(z), r)
     if k not in FREE: FREE[k] = any(f["x0"] + r <= x <= f["x1"] - r and f["z0"] + r <= z <= f["z1"] - r for f in free.floors) and not any(q[0] - r < x < q[1] + r and q[2] - r < z < q[3] + r for q in free.full)
     return FREE[k]
@@ -280,14 +255,12 @@ def scatter(b, L):
     for q in L["PROPS"]:
         if q["look"] == "things":
             with b.room(zone(q["x0"], q["z0"])): pile(b, r, q, b.zone)
-    # Glass and weed under every window: that is where they come in.
     for w in L["WINDOWS"]:
         if w.get("open"): continue
         x, z = w["at"][0], w["at"][2]; nx, nz = np.sin(w["yaw"]) * -1, np.cos(w["yaw"]) * -1; inward = -1 if zone_or(L, x + nx * 0.6, z + nz * 0.6) is None else 1; nx, nz = nx * inward, nz * inward
         with b.room(w["zone"]):
             glass(b, r, x + nx * 0.8, 0, z + nz * 0.8, 34, 0.5); weed(b, r, x + nx * 1.0, 0, z + nz * 1.0, 9); slats(b, r, x + nx * 0.9 + 0.3, 0, z + nz * 0.9); add("glass", x + nx * 0.8, z + nz * 0.8); add("weed", x + nx, z + nz); add("slats", x + nx * 0.9, z + nz * 0.9)
-    # Pegs with rope, notices, and what hangs from the roof.
-    N, SO, W, E = 0.0, PI, PI / 2, -PI / 2  # the way a wall looks
+    N, SO, W, E = 0.0, PI, PI / 2, -PI / 2
     for room, x, y, z, yaw in (("packing", -21.98, 1.75, -4.2, E), ("packing", -21.98, 1.75, -3.5, E), ("packing", -14.7, 1.7, -16.97, SO), ("packing", 1.98, 1.75, -6.9, W), ("packing", 1.98, 1.75, -14.5, W), ("cold", -21.96, 1.7, 5.9, E), ("cold", -4.04, 1.75, 8.4, W), ("boiler", 11.6, 1.8, 17.37, N), ("boiler", 19.3, 1.9, 17.37, N), ("boiler", 11, 1.8, 5.43, SO), ("boiler", -3.57, 1.75, 7.3, E),
                                ("slipway", 2.43, 1.75, -14.2, E), ("slipway", 2.43, 1.75, -13.5, E), ("slipway", 22.37, 1.75, -12.3, W), ("slipway", 22.37, 1.75, -6.4, W), ("slipway", 22.37, 1.75, 1.9, W), ("slipway", 18.6, 1.75, 4.97, N), ("slipway", 14.2, 1.8, 4.97, N)):
         with b.room(room): peg(b, r, x, y, z, yaw); add("peg", x, z)
@@ -313,7 +286,6 @@ def scatter(b, L):
         for x, z, low in ((4.6, -6.6, 2.5), (14.6, -14.6, 2.4), (19.6, 2.4, 2.6), (7.4, 2.4, 3.4)): loose(b, r, x, 6.85, z, low); add("loose", x, z)
         for x, z in ((5.2, -14.6), (14.9, -6.6), (13, 2.4), (19.9, -14.6)): block(b, r, x, 6.85, z, 2.7); add("block", x, z)
         for x, z in ((4.0, -14.6), (21, -6.6), (16.4, 2.4)): floats(b, r, x, 6.85, z, 2.55); add("floats", x, z)
-    # The floor: until there are enough different things round every place where somebody can stand.
     X, Z = np.meshgrid(np.arange(-21.75, 22.4, 0.75), np.arange(-16.75, 17.4, 0.75), indexing="ij"); spots = [(x, z) for x, z in zip(X.ravel(), Z.ravel()) if free(round(x, 2), round(z, 2), 0.3)]; r.shuffle(spots)
     near = lambda x, z, far=3.0: {t[0] for t in things if np.hypot(max(t[3][0] - x, 0, x - t[3][1]), max(t[3][2] - z, 0, z - t[3][3])) < far and (zone_or(L, t[1], t[2]) or "") == (zone_or(L, x, z) or "")}
     for x, z in spots:
@@ -325,7 +297,6 @@ def scatter(b, L):
             if kind.__name__ in close or zone_or(L, px, pz) != room or not free(round(px, 2), round(pz, 2), 0.22): continue
             with b.room(room): kind(b, r, px, 0, pz)
             add(kind.__name__, px, pz)
-    # On the gantry and its landings, at the rails.
     for x, z, room in ((3.0, 9.0, "boiler"), (6.2, 8.5, "boiler"), (9.6, 9.7, "boiler"), (12.5, 8.5, "boiler"), (15.6, 9.7, "boiler"), (18.8, 8.5, "boiler"), (21.8, 9.5, "boiler"), (4.3, 6.6, "boiler"), (2.8, 3.6, "slipway"), (5.6, 4.7, "slipway")):
         with b.room(room):
             for kind in r.permutation(np.array([bolts, rag, spanner, paper, pipes, bottle, coal], object))[:3]: kind(b, r, x + r.uniform(-0.3, 0.3), L["DECK"], z + r.uniform(-0.12, 0.12)) if kind is not pipes else pipes(b, r, x, L["DECK"], z)

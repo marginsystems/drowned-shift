@@ -16,6 +16,14 @@ export function watch(page: Page, bad: string[]): void {
     if (m.type() === 'error') bad.push(`${m.text()} ${m.location().url}`)
   })
 }
+export async function openBlind(browser: Browser, url: string, bad: string[], timeout = 240000): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
+  watch(page, bad)
+  await guard(page, bad)
+  await page.goto(url + '?check=blind')
+  await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout, polling: 50 })
+  return page
+}
 interface Beat {
   calls: number
   what: string

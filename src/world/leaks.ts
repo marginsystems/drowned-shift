@@ -65,12 +65,12 @@ centroid varying vec2 vOn; varying vec4 vTone; varying float vFall, vKind; flat 
 float grain(vec2 p) { return texture(wGrain, p / 64.0).r; }
 void main() {
 	float a;
-	if (vKind < 0.5) { // What left the roof at one time falls together. At the top it is one thread, and on the way down it tears into drops.
+	if (vKind < 0.5) {
 		float left = wTime - sqrt(vFall / 4.9), body = grain(vec2(left * 34.0, vOwn)) * 0.6 + grain(vec2(left * 83.0, vOwn + 7.0)) * 0.4, torn = smoothstep(0.1, 1.8, vFall);
 		float wide = mix(0.55, 0.35 + 0.9 * body, torn), x = vOn.x / wide; a = max(0.0, 1.0 - x * x) * mix(0.7, 0.12 + smoothstep(0.42, 0.68, body), torn);
-	} else if (vKind < 1.5) { // rings that run out, one after the other
+	} else if (vKind < 1.5) {
 		float r = length(vOn); a = 0.0; for (float i = 0.0; i < 3.0; i++) { float t = fract(wTime * 1.1 + i / 3.0 + vOwn); a += (1.0 - smoothstep(0.0, 0.05, abs(r - t * 0.95))) * (1.0 - t) * (1.0 - t); } a += 0.5 * (1.0 - smoothstep(0.0, 0.16, r));
-	} else { // what jumps up where it lands
+	} else {
 		float t = wTime * 2.3 + vOwn; vec2 q = vec2(vOn.x * 3.0, vOn.y * 2.0 + 4.0 * (fract(t) - fract(t) * fract(t) * 0.9)); a = smoothstep(0.66, 0.8, grain(q * 7.0 + floor(t) * vec2(13.0, 5.0))) * (1.0 - smoothstep(0.3, 1.0, length(vec2(vOn.x, vOn.y * 0.5 + 0.5))));
 	}
 	gl_FragColor = vec4(vTone.rgb, vTone.a * a);

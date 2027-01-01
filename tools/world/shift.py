@@ -1,28 +1,21 @@
-"""The packing hall as the shift left it: what lies on the four tables, and what hangs over the last of them. Each table is one step of the work, and each place on it was somebody's.
-
-Along a table u runs from 0 to its length, east, and v from the middle to the south. Nothing here is rolled by chance, but for how crooked it lies."""
-
 import numpy as np
 
 from cannery import IRON, PAINT, PI, ROPE, SACK, SKIN, STEEL, TIN, TOP, WOOD, a_fish, crate, dial, prop, props_of, tin
 from coats import GAP, piece
 from mesh import METRES, Mat
 
-HIGHEST = 0.45  # over a table, so that one sees who comes behind it. test/world/world.test.ts holds the build to it
+HIGHEST = 0.45
 BLOOD, WASTE, PALE = SKIN.but(tint=(0.2, 0.03, 0.02), rough=0.5, wet=0.6), SKIN.but(tint=(0.34, 0.07, 0.05), rough=0.4), SKIN.but(tint=(1.5, 1.25, 1.0), rough=0.7)
 SALT, PAPER, ENAMEL = Mat("stained", (2.0, 2.0, 2.0), rough=1.2), Mat("stained", (1.7, 1.5, 1.1), rough=1.3), Mat("stained", (1.6, 1.6, 1.45), rough=0.35)
 INK, OIL = Mat("flaking", 0.12), Mat("stained", rough=0.55, scale=0.25)
 RED, OCHRE = (1.15, 0.22, 0.13), (1.5, 1.0, 0.34)
 
 
-# ---------------------------------------------------------------- small things, each at the origin
 def scan(b, name, x, y, z, yaw=0.0, pitch=0.0, roll=0.0, **k):
-    """A scan on this table. Scans are not turned and moved with the rest."""
     prop(b, name, b.base[0] + x, b.top + y, b.base[1] + z, yaw, pitch, roll, **k)
 
 
 def stain(b, x, z, r, mat=BLOOD, y=0.0015):
-    """What ran out and dried, or was spilled: flat, and at its edge it is the steel of the table again."""
     a = np.linspace(0, 2 * PI, 15); k = 1 + b.rng.normal(0, 0.16, 15); k[-1] = k[0]; w = np.array([0, 0.5, 0.82, 1.15])[:, None]; tint = mat.tint * np.array([1, 1, 0.9, 0])[:, None, None] + TOP.tint * np.array([0, 0, 0.1, 1.0])[:, None, None]
     p = np.stack([x + np.cos(a) * r * k * w, np.full((4, 15), y), z - np.sin(a) * r * 0.7 * k * w], -1)
     b.grid(p, p[..., ::2], mat.but(wet=0.7), normal=np.broadcast_to((0, 1.0, 0), p.shape), tint=np.broadcast_to(tint, p.shape))
@@ -36,7 +29,6 @@ def cup(b, lies=False):
 
 
 def sheet(b, w, d, lines=0, curl=0.012, mat=PAPER, two=False):
-    """Paper with a hand of writing on it, and a corner that has come up in the damp."""
     s, t = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5), indexing="ij"); up = 0.002 + curl * (np.clip(s + t - 1.25, 0, 1) ** 1.6 * 2.2 + 0.15 * np.sin(s * 5 + t * 3) ** 2)
     p = np.stack([(t - 0.5) * w, up, (s - 0.5) * d], -1)
     b.grid(p, p[..., ::2], mat)
@@ -49,7 +41,6 @@ def pencil(b, l=0.15): b.tube([(0, 0.005, 0), (l * 0.88, 0.005, 0), (l, 0.004, 0
 
 
 def book(b):
-    """The foreman's, open at the night it stops."""
     b.box(-0.225, 0.225, 0, 0.006, -0.15, 0.15, Mat("flaking", (0.5, 0.35, 0.3)), faces="xXzZY", step=1)
     for side in (-1, 1):
         t = np.linspace(0, 1, 8); up = 0.008 + 0.02 * np.sin(np.clip(t * 1.15, 0, 1) * PI) ** 0.7 * (1 - 0.35 * t) + 0.004; x = side * t * 0.21
@@ -67,7 +58,6 @@ def spectacles(b):
 
 
 def scale(b):
-    """It shows what lies in its pan, and nobody wrote it down."""
     b.box(-0.16, 0.16, 0, 0.05, -0.12, 0.12, PAINT, step=1); b.box(-0.06, 0.06, 0.05, 0.16, -0.05, 0.05, PAINT, faces="xXzZ", step=1)
     b.beam((0, 0.05, -0.09), (0, 0.24, -0.09), 0.05, 0.04, PAINT, up=(0, 0, 1))
     with b.at(0, 0.3, -0.08): dial(b, 0.11)
@@ -76,7 +66,6 @@ def scale(b):
 
 
 def empty(b, x, z, y=0.0, r=0.052, h=0.075, **turn):
-    """A tin that nobody filled: one looks down into it."""
     with b.at(x, y, z, **turn): b.turned([(r, 0), (r, h)], TIN, 9); b.turned([(r - 0.002, h), (r - 0.002, 0.004), (0, 0.003)], TIN.but(tint=(0.5, 0.55, 0.6)), 9); b.disc((0, 0.001, 0), (0, -1, 0), r, TIN, 9)
 
 
@@ -99,7 +88,6 @@ def tray(b, x, y, z, yaw, fish):
 
 
 def slab(b, x, y, z, yaw):
-    """A side of cod."""
     with b.at(x, y, z, yaw):
         t = np.linspace(0, 1, 7); w = np.interp(t, (0, 0.12, 0.45, 0.8, 1), (0.012, 0.03, 0.062, 0.055, 0.02)); a = np.linspace(-1, 1, 5); h = 0.022 * (1 - np.abs(a) ** 3)[None] * np.interp(t, (0, 0.4, 1), (0.3, 1, 0.5))[:, None]
         p = np.stack([(t[:, None] - 0.5) * 0.36 + 0 * h, h, a[None] * w[:, None]], -1); b.grid(p[:, ::-1], p[:, ::-1, ::2], PALE.but(tint=PALE.tint * b.rng.uniform(0.75, 1)))
@@ -120,7 +108,6 @@ def bundle(b, x, z, yaw, colour, high=0.05):
 
 
 def press(b):
-    """Closes the tins: one is still in it."""
     b.box(-0.13, 0.13, 0, 0.035, -0.17, 0.12, IRON, faces="xXzZY", step=1); b.beam((0, 0.03, -0.12), (0, 0.36, -0.12), 0.07, 0.06, PAINT, up=(0, 0, 1)); b.beam((0, 0.36, -0.16), (0, 0.36, 0.05), 0.06, 0.07, PAINT, ends=True)
     b.tube([(0, 0.36, 0.0), (0, 0.17, 0.0)], 0.016, STEEL, 8, step=None); b.turned([(0.0, 0.135), (0.055, 0.135), (0.058, 0.15), (0.03, 0.17), (0.0, 0.172)], IRON, 12); tin(b, 0, 0.035, 0, 0.052, 0.098)
     a = np.linspace(0, 2 * PI, 17); c = np.array((0.05, 0.3, -0.12))
@@ -130,7 +117,6 @@ def press(b):
 
 
 def rag(b, x, edge, side, w=0.26, colour=(0.75, 0.7, 0.6)):
-    """Wiped with, and left over the edge of the table."""
     m, n = 15, 12; s = np.linspace(-0.2, 0.24, m); t = np.linspace(-0.5, 0.5, n); S, T = np.meshgrid(s, t, indexing="ij"); over = np.clip(S / 0.24, 0, 1)
     fold = np.sin(T * 17 + 1.3 * S) * (0.006 + 0.014 * over) + np.sin(T * 41 + 9 * S) * 0.0035
     y = np.where(S < 0, 0.012 + np.abs(fold) * 1.4 + 0.022 * np.clip(1 + S / 0.05, 0, 1), 0.034 - 0.26 * over ** 1.15); z = np.where(S < 0, S, 0.016 + 0.012 * np.sin(np.clip(over * 6, 0, PI / 2)) + fold * over)
@@ -140,32 +126,24 @@ def rag(b, x, edge, side, w=0.26, colour=(0.75, 0.7, 0.6)):
 
 
 def cod(b, x, z, yaw, l=0.62, y=0.045, part=None, plain=False):
-    """It lies on its side, with its tail at (x, z). With yaw 0 its head is in the east."""
     with b.at(x, y, z, yaw, 0, PI / 2): a_fish(b, l, plain=plain, part=part)
 
 
-# ---------------------------------------------------------------- the four tables
 def cutting(b, L, n):
-    """The near one on the left. Everybody stood here with a knife."""
     s, r = 0.3, b.rng
-    # Who stood at the end had just taken the head off.
     k = board(b, L - 0.78, s, 0.1); cod(b, L - 1.08, s + 0.02, 0.06, 0.6, k + 0.04, "body"); cod(b, L - 0.93, s + 0.1, 0.22, 0.6, 0.043, "head"); stain(b, L - 0.57, s + 0.06, 0.15); stain(b, L - 0.36, s - 0.1, 0.05)
     knife(b, L - 0.72, 0, s + 0.19, 1.4); scan(b, "gloves", L - 0.3, 0, s - 0.27, 2.3, tint=(1.5, 0.75, 0.7)); heap(b, L - 1.5, s + 0.05, 0.075, WASTE)
-    # Opposite: finished, wiped, and the knife stuck where it belongs.
     k = board(b, L - 1.75, -s, PI + 0.05); knife(b, L - 1.62, k + 0.1, -s - 0.03, 0.4, stuck=True); rag(b, L - 1.2, -0.6, -1)
     with b.at(L - 2.15, 0, -s + 0.14): cup(b)
-    # A side of it done, and three more on the tray.
     k = board(b, L - 3.05, s - 0.02, -0.12); slab(b, L - 3.05, k, s, 0.1); knife(b, L - 2.72, 0, s + 0.1, 0.2); stain(b, L - 2.85, s + 0.14, 0.11)
     tray(b, L - 3.75, 0, s - 0.06, 0.05, 0)
     for i, (dx, dz) in enumerate(((-0.05, -0.1), (0.04, 0.03), (0.0, 0.0))): slab(b, L - 3.75 + dx, 0.01 + 0.018 * i, s - 0.06 + dz, 0.15 - 0.2 * i)
-    # This one left in the middle of a fish, and took nothing along.
     k = board(b, L - 4.55, -s + 0.02, PI - 0.2); cod(b, L - 4.28, -s + 0.02, PI - 0.15, 0.66, k + 0.045); knife(b, L - 4.9, 0, -s + 0.25, 2.5); scan(b, "gloves", L - 4.0, 0, -s - 0.12, 0.5, tint=(1.5, 0.75, 0.7)); stain(b, L - 4.6, -s + 0.16, 0.13)
     scan(b, "tub", L - 5.25, 0, 0.12, 1.0, scale=0.62); heap(b, L - 5.25, 0.12, 0.11, WASTE, 0.13, 5)
     crate(b, L - 6.1, 0, -0.05, 0.12, h=0.24, fish=8); cod(b, L - 5.5, -0.32, 0.25, 0.7); cod(b, L - 5.75, 0.44, 0.0, 0.64)
 
 
 def packing(b, L, n):
-    """The near one on the right. From here the rows are full up to where it stopped."""
     s, r = 0.26, b.rng
     def rows(x, z, yaw, wide, deep, full, inside=(1.15, 0.8, 0.62)):
         with b.at(x, 0, z, yaw):
@@ -175,8 +153,8 @@ def packing(b, L, n):
                 if i < full: tin(b, x_, 0.018, z_, 0.052, 0.075, inside=np.array(inside) * r.uniform(0.7, 1.1))
                 elif r.random() < 0.9: empty(b, x_, z_, 0.018)
     rows(0.62, s - 0.02, 0.06, 6, 4, 14); scan(b, "tub", 0.42, 0, -0.3, 0.4, scale=0.55); heap(b, 0.42, -0.3, 0.09, PALE, 0.115, 5); slab(b, 0.75, 0.0, -0.28, 0.5); knife(b, 1.0, 0, -0.33, 2.0)
-    empty(b, 1.18, s + 0.16); empty(b, 1.33, s + 0.02, 0.052, yaw=0.7, roll=PI / 2)  # the next one, and the one that fell
-    with b.at(1.85, 0, -0.15, -0.7): scale(b)  # its face to whoever comes in, and to the lamp
+    empty(b, 1.18, s + 0.16); empty(b, 1.33, s + 0.02, 0.052, yaw=0.7, roll=PI / 2)
+    with b.at(1.85, 0, -0.15, -0.7): scale(b)
     with b.at(1.85, 0.205, -0.15, -0.7): cod(b, -0.21, 0.03, 0.12, 0.42, 0.03, plain=True)
     scan(b, "clipboard", 2.3, 0, s + 0.05, -0.2)
     with b.at(2.3, 0.012, s + 0.07, -0.2): sheet(b, 0.19, 0.27, 9)
@@ -189,7 +167,6 @@ def packing(b, L, n):
 
 
 def salting(b, L, n):
-    """The far one on the left."""
     r = b.rng
     with b.at(L - 0.95, 0, 0.05, 0.08):
         w, d, h, t = 0.68, 0.46, 0.27, 0.018; m = WOOD.but(tint=(1.3, 1.1, 0.8))
@@ -206,7 +183,6 @@ def salting(b, L, n):
 
 
 def closing(b, L, n):
-    """The far one on the right, under the coats. Here sat the foreman."""
     r = b.rng
     with b.at(0.75, 0, 0.18, 0.12): book(b)
     with b.at(0.58, 0.031, 0.16, 0.12 + 0.5): spectacles(b)
@@ -216,16 +192,14 @@ def closing(b, L, n):
     with b.at(0.4, 0, -0.28, 0.5): sheet(b, 0.21, 0.29, 12)
     with b.at(0.52, 0.004, -0.22, 0.1): sheet(b, 0.21, 0.29, 7, 0.03)
     for i, (x, z, yaw) in enumerate(((2.95, -0.25, 0.1), (3.17, -0.27, -0.05), (2.97, -0.1, 0.3), (3.6, 0.3, 0.8))): bundle(b, x, z, yaw, RED if i != 2 else OCHRE, 0.05 if i < 3 else 0.03)
-    for i in range(9):  # and loose ones, blown about since
+    for i in range(9):
         with b.at(3.2 + r.uniform(-0.35, 0.45), 0.001 * i, 0.12 + r.uniform(-0.18, 0.3), r.uniform(0, 6.28)): sheet(b, 0.17, 0.11, 0, 0.02, Mat("concrete", RED if i % 4 else OCHRE, scale=0.2))
     with b.at(2.3, 0, 0.02, 0.35): press(b)
     for x, z in ((2.18, 0.42), (2.33, 0.45), (2.25, 0.33)): tin(b, x, 0, z, 0.052, 0.098)
-    # What was ready to go: a wall of them that somebody has taken from.
     for k, row in enumerate((6, 5, 3)):
         for i in range(row):
             for j in range(3 - k // 2): tin(b, 3.95 + i * 0.112 + k * 0.056 + r.normal(0, 0.003), k * 0.1, -0.15 + j * 0.115 + r.normal(0, 0.003), 0.052, 0.098, label=RED if (i + j) % 5 else OCHRE, yaw=r.uniform(0, 6))
     tin(b, 4.75, 0.053, 0.34, 0.052, 0.098, label=RED, yaw=0.6, roll=PI / 2)
-    # Bread for the middle of the night, in its tin.
     with b.at(5.55, 0, 0.12, -0.25):
         for s in (-1, 1): b.box(-0.12, 0.12, 0, 0.06, *sorted((s * 0.08, s * 0.077)), STEEL, faces="zZY", step=1); b.box(*sorted((s * 0.12, s * 0.117)), 0, 0.06, -0.08, 0.08, STEEL, faces="xXY", step=1)
         b.box(-0.12, 0.12, 0.002, 0.006, -0.08, 0.08, STEEL, faces="Y", step=1); b.lump((-0.03, 0.035, 0.0), (0.12, 0.06, 0.11), WOOD.but(tint=(3.0, 2.0, 1.1), scale=0.4), 9, 6, 0.05)
@@ -234,7 +208,6 @@ def closing(b, L, n):
 
 
 def below(b, L, n):
-    """On the shelf under a table, where nobody tidied up."""
     r = b.rng
     for u in ((0.7, 2.6, 5.4), (1.0, 3.3, 4.3), (1.2, 2.1, 4.9), (0.9, 3.0, 5.7))[n]: crate(b, u + r.normal(0, 0.05), 0, r.normal(0, 0.05), r.normal(0, 0.1), h=0.24)
     if n in (0, 3):
@@ -244,9 +217,7 @@ def below(b, L, n):
     if n == 1: scan(b, "tub", 5.4, 0, 0.05, 2.0, scale=0.9); scan(b, "tub", 2.2, 0, -0.1, 0.4, scale=0.72)
 
 
-# ---------------------------------------------------------------- over the last one
 def clothes(b):
-    """Five hooks, from the west. From across the room they stand there."""
     mean = np.array(MEAN["stained"])
     for i, (x, yaw) in enumerate(((-8.9, 0.35), (-7.95, -0.45), (-6.1, 0.2), (-5.35, 2.2), (-3.7, -0.25))):
         look = {"cloth": OIL.but(rough=(0.5, 0.42, 0.55, 0.4, 0.55)[i]), "inside": OIL.but(rough=1.1), "leather": OIL.but(rough=1.0), "metal": Mat("stained", rough=0.6)}
