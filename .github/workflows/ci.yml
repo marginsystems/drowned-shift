@@ -18,10 +18,13 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
-      - run: node tools/secrets.ts
       - run: npm ci
-      - run: npm run typecheck
+      - run: npm run sources
+      - run: npm run types
       - run: npm run lint
+      - run: npm run unused
+      - run: npm run copies
+      - run: npm run format:check
       - run: npm audit --omit=dev --audit-level=high
   test:
     runs-on: ubuntu-latest

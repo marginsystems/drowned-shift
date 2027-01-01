@@ -111,12 +111,19 @@ class Shade {
   }
 }
 
+interface HungTool {
+  shape: THREE.BufferGeometry
+  x: number
+  y: number
+  turn: number
+}
+
 function chalk(
   look: Look,
   key: string,
   hung: Hung | null,
   y: number,
-  tools: readonly { shape: THREE.BufferGeometry; x: number; y: number; turn: number }[],
+  tools: readonly HungTool[],
   w: number,
   h: number,
 ): Rect {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { budgets, PARTS, sizes } from '../../tools/size.ts'
+import { budgets, PARTS, sizes, tooLarge } from '../../tools/size.ts'
 
 describe('the size of each part', () => {
   const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8'))
@@ -8,7 +8,19 @@ describe('the size of each part', () => {
     const names = PARTS.map(([name]) => name)
     expect([...allowed.keys()].sort()).toEqual([...names, 'Together'].sort())
     expect(names.reduce((a, n) => a + allowed.get(n)!, 0)).toBeCloseTo(allowed.get('Together')!, 5)
-    expect(allowed.get('Together')).toBeLessThan(60)
+    const onTop = allowed.get('Dock Cleaver')! + allowed.get('Recorded motion')!
+    expect(allowed.get('Together')! - onTop).toBeLessThan(60)
+  })
+  it('names a part that has grown over its share, and nothing that has none', () => {
+    const rows = sizes(
+      [
+        ['stations/crane.bin', 2.2e6],
+        ['weapons/cleaver.glb', 12e6],
+        ['new/thing.bin', 9e6],
+      ],
+      allowed,
+    )
+    expect(tooLarge(rows)).toEqual(['Stations takes 2.2 MB in dist/. docs/DESIGN.md allows 2.1.'])
   })
   it('counts each file once, and says what belongs to nobody', () => {
     const rows = sizes(

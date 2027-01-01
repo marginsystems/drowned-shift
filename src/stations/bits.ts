@@ -6,10 +6,15 @@ import { THROUGH } from './materials.ts'
 const MOST = 220
 export type Bit = 'splinter' | 'chip' | 'dust' | 'frost' | 'drop' | 'rill' | 'grit'
 
-const LOOK: Record<
-  Bit,
-  { size: [number, number, number]; color: number; drag: number; bounce: number; heavy?: number }
-> = {
+interface BitLook {
+  size: [number, number, number]
+  color: number
+  drag: number
+  bounce: number
+  heavy?: number
+}
+
+const LOOK: Record<Bit, BitLook> = {
   splinter: { size: [0.007, 0.05, 0.004], color: 0xb39a78, drag: 0.6, bounce: 0.25 },
   chip: { size: [0.007, 0.003, 0.021], color: 0xcfa977, drag: 0.7, bounce: 0.3 },
   dust: { size: [0.0035, 0.0035, 0.0035], color: 0xd2c4aa, drag: 3.2, bounce: 0, heavy: 0.09 },

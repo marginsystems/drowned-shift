@@ -27,7 +27,6 @@ const CONTROLS: [string, string, string, string][] = [
   ['Sound', 'M', '', 'Top right, in the menus'],
 ]
 
-/** Who made what is not ours. ASSETS.md has every file. The first motion row has to be here: its licence asks for the names. */
 const CREDITS: [string, string][] = [
   [
     'The game',

@@ -46,6 +46,15 @@ export interface Hold {
 
   over?: { tip: number; at: number }
 }
+interface PartState {
+  node: THREE.Object3D
+  home: THREE.Vector3
+  turn: THREE.Euler
+  now: Offset
+  want: Offset
+  hidden: boolean
+}
+
 export interface Model {
   root: THREE.Object3D
 
@@ -54,10 +63,7 @@ export interface Model {
 
   eject: THREE.Object3D | null
 
-  parts: Map<
-    string,
-    { node: THREE.Object3D; home: THREE.Vector3; turn: THREE.Euler; now: Offset; want: Offset; hidden: boolean }
-  >
+  parts: Map<string, PartState>
 
   metal: THREE.Group
 

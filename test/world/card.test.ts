@@ -79,8 +79,15 @@ const assets = {
   },
   binary: () => Promise.resolve(new ArrayBuffer(8)),
 } as unknown as Assets
+interface Upload {
+  layer: number
+  mips: boolean
+  data: Uint8Array
+  to: THREE.Texture
+}
+
 const card = () => {
-  const said: { layer: number; mips: boolean; data: Uint8Array; to: THREE.Texture }[] = [],
+  const said: Upload[] = [],
     rooms: THREE.Texture[] = [],
     seen = new Set<THREE.Texture>(),
     left = new Set<THREE.Texture>()

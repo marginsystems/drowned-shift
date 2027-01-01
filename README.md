@@ -90,7 +90,7 @@ npm run dev
 
 Then open <http://localhost:5210>.
 
-`npm test` plays the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. `npm run pilot` lets a player made of code play ten tides, `npm run monkey` presses everything at random, and `npm run frames` measures how long a picture takes on your graphics card. Serve `dist/` over HTTP.
+`npm run check` runs the types, the lint and all tests, which play the rules, the controls, the weapons and the drowned without a browser. `npm run build` writes a static site to `dist/`, and `npm run check:game` opens that build in a real browser, muted, and plays it: start, pause, a lost graphics card, the end of a run, and the sandboxed frame of an arcade. Set `CHROME` if it does not find your browser. `npm run pilot` lets a player made of code play ten tides, `npm run monkey` presses everything at random, and `npm run frames` measures how long a picture takes on your graphics card. Serve `dist/` over HTTP.
 
 ## Can a crew reach 50 kills?
 

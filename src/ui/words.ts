@@ -59,7 +59,7 @@ const NUMBERS = [
 const tides = (n: number) => (n === 1 ? 'one tide' : count(n) + ' tides'),
   capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-export type Past = Readonly<{
+interface Figures {
   tide: number
   seconds: number
   scrip: number
@@ -67,7 +67,9 @@ export type Past = Readonly<{
   headshots: number
   combo: number
   streak: number
-}>
+}
+
+export type Past = Readonly<Figures>
 
 const number = (value: unknown) => (typeof value === 'number' && value >= 0 && value < Infinity ? value : 0),
   whole = (value: unknown) => (Number.isInteger(value) ? number(value) : 0)

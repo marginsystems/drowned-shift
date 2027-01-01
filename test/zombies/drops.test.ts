@@ -10,12 +10,20 @@ import { dir, files, sourceOnOneLine, stage, text } from './stage.ts'
 
 const rig = files().rig
 
+interface Accessor {
+  bufferView: number
+  byteOffset?: number
+  componentType: number
+  count: number
+  type: string
+}
+
 const shapes = (() => {
   const file = readFileSync('public/zombies/bodies.glb'),
     n = file.readUInt32LE(12),
     g = JSON.parse(file.toString('utf8', 20, 20 + n)) as {
       meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[]
-      accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }[]
+      accessors: Accessor[]
       bufferViews: { byteOffset?: number; byteStride?: number }[]
     }
   return rig.bodies.map((_, b) => {

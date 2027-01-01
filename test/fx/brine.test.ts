@@ -7,6 +7,16 @@ import { TILE } from '../../src/fx/atlas.ts'
 import { createBrine } from '../../src/fx/brine.ts'
 import type { Grain } from '../../src/fx/particles.ts'
 
+interface FallingDrop {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  floor?: number | undefined
+}
+
 function setup(quality = 'high') {
   const bus = createBus(),
     z: ZombieView = { id: 3, position: new Vector3(0, 1, -4), yaw: 0, state: 'chase', gait: 'run', health: 100 }
@@ -19,15 +29,7 @@ function setup(quality = 'high') {
     zombies: { list: [z] },
     rules,
   }
-  const air: (Grain & {
-    x: number
-    y: number
-    z: number
-    vx: number
-    vy: number
-    vz: number
-    floor?: number | undefined
-  })[] = []
+  const air: (Grain & FallingDrop)[] = []
   const dice = createDice(4)
   const brine = createBrine(
     ctx as unknown as Ctx,

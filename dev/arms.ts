@@ -27,7 +27,14 @@ const OVER: Place = { ...PISTOL, pose: 'support', turn: [-8, -8, 0], over: true 
     turn,
     seat: true,
   })
-const GRIP: Record<string, { right: Place; left: Place; trigger: number; mag?: Place }> = {
+interface Grip {
+  right: Place
+  left: Place
+  trigger: number
+  mag?: Place
+}
+
+const GRIP: Record<string, Grip> = {
   sidearm: { right: PISTOL, left: OVER, trigger: -0.019 },
   flare: { right: PISTOL, left: OVER, trigger: -0.019 },
   smg: {

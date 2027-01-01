@@ -9,6 +9,15 @@ const DT = 1 / 60,
   v = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2]),
   all = OPENING.ways.reduce((a, b) => a + b)
 
+interface SeenShot {
+  p: THREE.Vector3
+  turn: THREE.Quaternion
+  fov: number
+  k: number
+  cut: boolean
+  focus: number
+}
+
 function set({ fov = 78, aspect = 1.6, cinematic = true, ways = SHOTS.length } = {}) {
   const camera = new THREE.PerspectiveCamera(fov, aspect, 0.03, 200)
   camera.rotation.order = 'YXZ'
@@ -26,7 +35,7 @@ function set({ fov = 78, aspect = 1.6, cinematic = true, ways = SHOTS.length } =
     opening = createOpening(ctx as unknown as Ctx, loan)
 
   const go = (seconds: number, press = -1) => {
-    const out: { p: THREE.Vector3; turn: THREE.Quaternion; fov: number; k: number; cut: boolean; focus: number }[] = []
+    const out: SeenShot[] = []
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       opening.frame(DT, i === press)
       const cut = opening.cut()

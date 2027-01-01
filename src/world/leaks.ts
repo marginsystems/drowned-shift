@@ -3,7 +3,15 @@ import type { ZoneId } from '../contract.ts'
 import { ageOf } from './age.ts'
 import { PROBES, type Shared } from './shade.ts'
 
-export const LEAKS: readonly { zone: ZoneId; x: number; z: number; top: number; tide: number }[] = [
+interface Leak {
+  zone: ZoneId
+  x: number
+  z: number
+  top: number
+  tide: number
+}
+
+export const LEAKS: readonly Leak[] = [
   { zone: 'packing', x: -16.1, z: -2.1, top: 5.5, tide: 3 },
   { zone: 'slipway', x: 4.9, z: 0.7, top: 7.4, tide: 4 },
   { zone: 'packing', x: -0.7, z: -13.3, top: 5.5, tide: 5 },

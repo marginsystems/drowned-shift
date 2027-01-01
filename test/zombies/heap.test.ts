@@ -103,12 +103,19 @@ const LIES = 0.05
 
 const found = new Map<string, number>()
 
+interface Landing {
+  id: number
+  part: string
+  y: number
+  speed: number
+}
+
 function pair(seed: number, up = false) {
   const key = `${seed} ${up}`
   for (let t = found.get(key) ?? 0; t < 120; t++) {
     const s = stage({ seed: seed + t * 100, boards: 0 }),
       [a, b, c] = come(s, 3, 'run'),
-      lands: { id: number; part: string; y: number; speed: number }[] = []
+      lands: Landing[] = []
     s.bus.on('zombie:land', e => {
       lands.push({ id: e.id, part: e.part, y: e.at.y, speed: e.speed })
     })

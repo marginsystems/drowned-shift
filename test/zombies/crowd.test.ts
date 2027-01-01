@@ -5,6 +5,13 @@ import { Mode } from '../../src/zombies/sim/drowned.ts'
 import { overlaps } from './overlap.ts'
 import { captured, files, stage } from './stage.ts'
 
+interface Mark {
+  x: number
+  z: number
+  at: number
+  mode: string
+}
+
 function tides(seed: number, total: number, o: { walk: boolean; kill: number; captured?: boolean }) {
   const s = stage({ seed, ...(o.captured !== undefined && { captured: o.captured }), walk: o.walk, boards: 6 }),
     ids = s.world.windows.map(w => w.id),
@@ -20,7 +27,7 @@ function tides(seed: number, total: number, o: { walk: boolean; kill: number; ca
     moved = 0,
     read = 0,
     t = 0
-  const mark = new Map<number, { x: number; z: number; at: number; mode: string }>(),
+  const mark = new Map<number, Mark>(),
     max = { up: 0 },
     bad: string[] = []
   while (dead < total && t < 1500) {

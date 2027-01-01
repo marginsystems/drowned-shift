@@ -217,6 +217,13 @@ describe('the numbers of the gate', () => {
   })
 })
 
+interface Said {
+  what: string
+  at: THREE.Vector3
+  t: number
+  seconds?: number | undefined
+}
+
 function start() {
   const fake = createFake(),
     door = fake.ctx.world.doors.find(d => d.id === 'shutter')!
@@ -227,7 +234,7 @@ function start() {
     leaf = l
   }
   const stations = createStations(fake.ctx),
-    said: { what: string; at: THREE.Vector3; t: number; seconds?: number | undefined }[] = []
+    said: Said[] = []
   let from = 0
   fake.ctx.stations = stations
   fake.clear()

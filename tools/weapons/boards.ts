@@ -15,18 +15,27 @@ interface Packed {
   mode: string
   filter?: string
 }
+interface Accessor {
+  bufferView: number
+  componentType: number
+  count: number
+  normalized?: boolean
+}
+
+interface GlbNode {
+  name: string
+  mesh?: number
+  children?: number[]
+  translation?: V3
+  rotation?: [number, number, number, number]
+  scale?: V3
+}
+
 interface Glb {
-  accessors: { bufferView: number; componentType: number; count: number; normalized?: boolean }[]
+  accessors: Accessor[]
   bufferViews: { extensions: { EXT_meshopt_compression: Packed } }[]
   meshes: { primitives: { attributes: { POSITION: number; NORMAL: number; TEXCOORD_0: number }; indices: number }[] }[]
-  nodes: {
-    name: string
-    mesh?: number
-    children?: number[]
-    translation?: V3
-    rotation?: [number, number, number, number]
-    scale?: V3
-  }[]
+  nodes: GlbNode[]
 }
 interface Numbers {
   new (from: ArrayBuffer): Float32Array | Int8Array | Uint16Array | Uint32Array

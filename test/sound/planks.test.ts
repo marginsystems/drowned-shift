@@ -43,8 +43,15 @@ class Puller {
   }
 }
 
+interface Heard {
+  name: string
+  at: Place
+  more: number
+  t: number
+}
+
 let all: Puller[],
-  heard: { name: string; at: Place; more: number; t: number }[],
+  heard: Heard[],
   now: number,
   planks: Planks,
   grip: ((id: number) => ReturnType<Puller['grip']>) | undefined

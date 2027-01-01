@@ -10,8 +10,15 @@ import { FROM, only, TO } from '../../tools/weapons/knife-hand.ts'
 import { budgets } from '../../tools/size.ts'
 import { gltf } from './files.ts'
 
+interface GltfNode {
+  name: string
+  mesh?: number
+  children?: number[]
+  translation?: number[]
+}
+
 interface Gltf {
-  nodes: { name: string; mesh?: number; children?: number[]; translation?: number[] }[]
+  nodes: GltfNode[]
   meshes: { primitives: { indices: number; material: number; attributes: Record<string, number> }[] }[]
   accessors: { count: number }[]
   bufferViews: { byteOffset?: number; byteLength: number }[]

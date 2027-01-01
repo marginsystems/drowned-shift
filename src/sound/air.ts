@@ -1,7 +1,7 @@
 import type { Ctx } from '../contract.ts'
 import { clamp, lerp, type Rand } from './dsp.ts'
 import { ROOM_IDS, type Room } from './make/rooms.ts'
-import { type Mixer, type Place } from './mixer.ts'
+import type { Mixer, Place } from './mixer.ts'
 
 type Bed = 'sea' | 'wind' | 'rain' | 'roof' | 'lamps' | 'boiler' | 'frost'
 

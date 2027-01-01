@@ -5,3 +5,4 @@ public/local/
 .DS_Store
 *.blend1
 shots/
+__pycache__/

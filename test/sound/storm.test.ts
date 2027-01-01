@@ -5,7 +5,15 @@ import type { Ctx } from '../../src/contract.ts'
 import type { Desk } from '../../src/sound/index.ts'
 import { Card, deskOn, v } from './card.ts'
 
-let ctx: Ctx, desk: Desk, card: Card, heard: { name: string; more: number; far: number; hz: number; t: number }[]
+interface Heard {
+  name: string
+  more: number
+  far: number
+  hz: number
+  t: number
+}
+
+let ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
 
 beforeEach(() => {
   card = new Card()

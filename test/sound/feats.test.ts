@@ -6,9 +6,14 @@ import { RUNGS } from '../../src/sound/make/feats.ts'
 import type { Mixer } from '../../src/sound/mixer.ts'
 import { TIMES } from '../../src/sound/slowmo.ts'
 
-let mix: { now: number; play: (...a: unknown[]) => null },
-  feats: Feats,
-  heard: { name: string; more: number; after: number; at: number }[]
+interface Heard {
+  name: string
+  more: number
+  after: number
+  at: number
+}
+
+let mix: { now: number; play: (...a: unknown[]) => null }, feats: Feats, heard: Heard[]
 
 beforeEach(() => {
   heard = []

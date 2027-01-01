@@ -1,0 +1,1 @@
+{ "pattern": "{src,tools}/**/*.ts", "format": ["typescript"], "minTokens": 60, "minLines": 6, "threshold": 0, "gitignore": true, "reporters": ["console"] }

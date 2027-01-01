@@ -7,6 +7,14 @@ import { readShapes } from '../../src/stations/sculpt.ts'
 const raw = readFileSync('public/stations/sculpt.bin'),
   shapes = readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 
+interface Corner {
+  x: number
+  y: number
+  z: number
+  u: number
+  v: number
+}
+
 const W = 0.38,
   FRONT = 0.45,
   of = (id: 'ironbelly' | 'quickhands' | 'sealegs', kind: number) => {
@@ -14,7 +22,7 @@ const W = 0.38,
       k = g.getAttribute('kind'),
       p = g.getAttribute('position'),
       uv = g.getAttribute('uv'),
-      out: { x: number; y: number; z: number; u: number; v: number }[] = []
+      out: Corner[] = []
     for (let i = 0; i < k.count; i++)
       if (k.getX(i) === kind) out.push({ x: p.getX(i), y: p.getY(i), z: p.getZ(i), u: uv.getX(i), v: uv.getY(i) })
     return out

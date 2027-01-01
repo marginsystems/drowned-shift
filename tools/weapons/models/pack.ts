@@ -3,9 +3,17 @@ import { MeshoptEncoder as M } from 'meshoptimizer'
 import { createGlb } from '../glb.ts'
 await M.ready
 
+interface GunNode {
+  name: string
+  at: number
+  points: number
+  corners: number
+  home: number[]
+}
+
 interface Gun {
   name: string
-  nodes: { name: string; at: number; points: number; corners: number; home: number[] }[]
+  nodes: GunNode[]
   marks: Record<string, number[]>
   images: { name: string; file: string }[]
 }

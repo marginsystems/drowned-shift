@@ -1,6 +1,6 @@
 # Drowned Shift: working here
 
-A first-person, round-based survival game in Three.js. Public, MIT. Read [docs/DESIGN.md](docs/DESIGN.md) for what we make and [src/contract.ts](src/contract.ts) for how the parts fit together, before anything else.
+A first-person, round-based survival game in Three.js. Public, MIT. Read [docs/DESIGN.md](docs/DESIGN.md) for what we make and [src/contract.ts](src/contract.ts) with [its notes](docs/notes/core.md) for how the parts fit together, before anything else.
 
 ## Several people build this at the same time
 
@@ -31,14 +31,18 @@ The Three.js skills are in `.claude/skills/`. Use `threejs-game-rendering` for e
 
 - Everything is strict TypeScript: the game, its tests, its test pages and its tools. A `.js`, `.mjs` or `.jsx` file fails the lint. Node starts a tool directly: `node tools/<name>.ts`.
 - On top of `strict`, `tsconfig.json` refuses unused names, paths without a return value, and `undefined` where a type does not name it. Only syntax that disappears with the types is allowed, so no `enum`, no `namespace` and no parameter properties. A set of numbers is an object `as const` with a type of the same name.
-- `npm run lint` has to pass without a warning, and CI runs it. `any`, `@ts-ignore`, `@ts-expect-error` and `eslint-disable` are errors, and so are a forgotten promise, a `switch` with a missing case and a file over 1,000 lines.
+- Every exported function says what it takes and what it returns. A shape with more than three members has a name, in the file that owns it.
+- `npm run lint` has to pass without a warning, and CI runs it. `any`, `@ts-ignore`, `@ts-expect-error` and `eslint-disable` are errors, and so are a forgotten promise, a `switch` with a missing case, a comment and a file over 1,000 lines. `test/lint.test.ts` shows that each rule works. `npm run sources` holds style sheets, pages and the Blender scripts to the same 1,000 lines and no comments; licence lines stay.
+- No export that nobody imports, no passage that exists twice, no files that import each other in a circle.
 - JSON, page data and files get their type once, at the place where they are read.
 - When a type could have caught a bug, the fix includes that type.
 - A rule that does not suit this game is changed in `eslint.config.ts`, in a pull request of its own that says why.
 
 ## Code style
 
-- New code comes without comments. Say it with the name, the type or a test. Reasons and measurements go into the pull request or into `docs/`.
+- The code has no comments, also not inside a shader. Say it with the name, the type or a test. A reason, a measured number or a trap goes into `docs/notes/<folder>.md`, under the file and the function. Read the notes on a function before you change it, and change the note in the same pull request.
+- Prettier does the layout: `npm run format`.
+- Split a file by what its parts do before it gets long. A file called helpers or utils says nothing.
 - A test carries the name of the file it tests: `test/weapons/reach.test.ts` belongs to `src/weapons/reach.ts`.
 - The interface draws its own controls. No native `<select>`, checkbox, radio button, file button, `alert`, `confirm` or `prompt`. Every control works with the keyboard, a gamepad and a screen reader.
 
@@ -52,7 +56,14 @@ The Three.js skills are in `.claude/skills/`. Use `threejs-game-rendering` for e
 ## Before a pull request
 
 ```bash
-npm run typecheck && npm run lint && npm test && npm run build && npm run check
+npm run check && npm run check:game
 ```
 
-`npm run check` opens the built game in a real browser and plays it. Then look at your work at 1440 × 900 with your own eyes: take a screenshot, open it, and say in the pull request what you saw, what you measured and what is not finished. Do not write that something works if you did not see it work.
+| Command | What it does |
+| --- | --- |
+| `npm run check` | everything that needs no browser: types, lint, lost tests and import circles, keys and private files, unused code, copied code, layout, tests, the build and the size of each part |
+| `npm run check:game` | opens the built game in a real browser and plays it. `node tools/check.ts first mobile` runs only those checks |
+| `npm run types`, `lint`, `sources`, `unused`, `copies`, `format:check`, `test`, `build` | one part of `check` alone |
+| `npm run format` | lays out the TypeScript, CSS and HTML |
+
+CI runs the same commands side by side. Then look at your work at 1440 × 900 with your own eyes: take a screenshot, open it, and say in the pull request what you saw, what you measured and what is not finished. Do not write that something works if you did not see it work.

@@ -10,6 +10,13 @@ const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) =>
   new THREE.Box3(at(x0, y0, z0), at(x1, y1, z1))
 
+interface SeenShot {
+  p: THREE.Vector3
+  look: THREE.Vector3
+  fov: number
+  k: number
+}
+
 function set(
   walls: THREE.Box3[] = [],
   { body = at(0, 0, -7), aspect = 16 / 9, id = 4, eye = at(0, 1.65, 0), inside = 40, zone = 'packing' } = {},
@@ -45,7 +52,7 @@ function set(
     moment = { kind: 'last', at: at(body.x, body.y + 1.5, body.z), id, safe: true } as const
 
   const go = (seconds: number, press = -1) => {
-    const out: { p: THREE.Vector3; look: THREE.Vector3; fov: number; k: number }[] = []
+    const out: SeenShot[] = []
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       rays = 0
       film.frame(DT, i === press)

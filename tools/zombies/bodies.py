@@ -1,5 +1,3 @@
-# Needs the add-on MPFB 2.0.18 (extensions.blender.org) and the CC0 asset packs listed in ASSETS.md, unpacked into the
-# user data folder of MPFB. Every body comes from MakeHuman's base mesh, wears CC0 clothes, is aged, soaked and torn by
 import bpy, os, sys, json, math, struct, io, gzip, argparse
 import numpy as np
 from mathutils import Vector

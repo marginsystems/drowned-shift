@@ -1,5 +1,4 @@
 #!/bin/bash
-# The raw files of a Poly Haven model as plain glTF with 2K pictures: tools/weapons/models/scan.sh <name> <folder>. For a machine, never into public/.
 set -e
 mkdir -p "$2/textures"
 curl -sfL -A 'gun-workshop' "https://api.polyhaven.com/files/$1" -o "$2/files.json"

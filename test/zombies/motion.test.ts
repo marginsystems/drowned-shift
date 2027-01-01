@@ -79,6 +79,13 @@ describe('a set of clips that is laid over the free one', () => {
   })
 })
 
+interface Stance {
+  f: number[]
+  soles: number
+  step: number[]
+  d: number[]
+}
+
 describe.each([['free', false], ...(captured ? [['captured', true] as [string, boolean]] : [])] as [string, boolean][])(
   'feet with the %s motion',
   (_n, own) => {
@@ -88,7 +95,7 @@ describe.each([['free', false], ...(captured ? [['captured', true] as [string, b
         spike = 0
       for (let seed = 1; seed <= 4; seed++) {
         const s = stage({ seed, captured: own, walk: true, boards: 0 }),
-          old = new Map<number, { f: number[]; soles: number; step: number[]; d: number[] }>()
+          old = new Map<number, Stance>()
         for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, gait, 100)
         for (let i = 0; i < 60 * 25; i++) {
           s.step()

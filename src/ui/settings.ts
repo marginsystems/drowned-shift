@@ -3,7 +3,16 @@ import { el } from './dom.ts'
 
 const percent = (v: number) => Math.round(v * 100) + '%'
 type NumberKey = 'volume' | 'music' | 'sensitivity' | 'fov' | 'shake'
-const RANGES: { key: NumberKey; name: string; min: number; max: number; step: number; say(v: number): string }[] = [
+interface Slider {
+  key: NumberKey
+  name: string
+  min: number
+  max: number
+  step: number
+  say(v: number): string
+}
+
+const RANGES: Slider[] = [
   { key: 'volume', name: 'Volume', min: 0, max: 1, step: 0.05, say: percent },
   { key: 'music', name: 'Music', min: 0, max: 1, step: 0.05, say: percent },
   { key: 'sensitivity', name: 'Look speed', min: 0.2, max: 3, step: 0.1, say: v => v.toFixed(1) + '×' },

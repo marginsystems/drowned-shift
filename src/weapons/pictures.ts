@@ -212,6 +212,13 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
   }
 }
 
+interface Answer {
+  id: number
+  image: ImageBitmap
+  full: number
+  error?: string
+}
+
 function createWork(): typeof unpack {
   interface Job {
     packed: Uint8Array<ArrayBuffer>
@@ -233,7 +240,7 @@ function createWork(): typeof unpack {
   function begin() {
     try {
       const w = (worker = new UnpackWorker())
-      w.onmessage = (e: MessageEvent<{ id: number; image: ImageBitmap; full: number; error?: string }>) => {
+      w.onmessage = (e: MessageEvent<Answer>) => {
         const j = jobs.get(e.data.id)
         jobs.delete(e.data.id)
         if (!j) {

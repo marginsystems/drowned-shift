@@ -55,6 +55,7 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 
 - The water is the interface's own clock. It rises while the game loads, stands halfway up the title in the menu, runs out when the shift starts and closes over everything at the end.
 - **Pads.** A frame may be refused the pads, and then asking for them throws.
+- **`CREDITS`.** Who made what is not ours. `ASSETS.md` has every file. The first row about motion has to be there, because its licence asks for the names.
 - **Links.** The arcade's frame may open no tab. The page around it may, and `OWA.open` says true when it has passed the address on. Without it, or after a no, the link opens itself. It lets go of the focus, so that whoever comes back stands on a button again: the main one in the menu, Back in the credits.
 - **Credits.** The address of a model on Sketchfab can be followed to it. The other addresses are plain text.
 - The top left corner belongs to the arcade.

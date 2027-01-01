@@ -17,6 +17,14 @@ const EYES = [
   eye([3, 1.65, 9], 0.2, -2.9),
 ]
 
+interface Drawn {
+  target: unknown
+  seen: string[]
+  block: boolean
+  small: boolean
+  texture: unknown
+}
+
 describe('the mirror in the floor', () => {
   it('shows a point above the floor where its mirror image is seen', () => {
     const out = new THREE.PerspectiveCamera(),
@@ -97,7 +105,7 @@ describe('the mirror in the floor', () => {
       all,
     )
     const into = new THREE.WebGLRenderTarget(1440, 900),
-      log: { target: unknown; seen: string[]; block: boolean; small: boolean; texture: unknown }[] = []
+      log: Drawn[] = []
     let now: unknown = into,
       fail = false
     const r = {

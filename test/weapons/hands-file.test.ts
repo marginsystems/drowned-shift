@@ -14,6 +14,14 @@ interface GltfNode {
   skin: number
   extras: { grips: Record<'R' | 'L', Record<string, Grip>> }
 }
+interface Accessor {
+  bufferView: number
+  byteOffset?: number
+  componentType: 5121 | 5122 | 5123 | 5125 | 5126
+  count: number
+  type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4'
+}
+
 interface Gltf {
   nodes: GltfNode[]
   meshes: {
@@ -21,13 +29,7 @@ interface Gltf {
     primitives: { attributes: Record<'WEIGHTS_0' | 'JOINTS_0' | 'TEXCOORD_0', number> }[]
   }[]
   skins: { joints: number[] }[]
-  accessors: {
-    bufferView: number
-    byteOffset?: number
-    componentType: 5121 | 5122 | 5123 | 5125 | 5126
-    count: number
-    type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4'
-  }[]
+  accessors: Accessor[]
   bufferViews: { byteOffset?: number; byteStride?: number }[]
 }
 const file = readFileSync('public/weapons/arms.glb'),

@@ -6,9 +6,16 @@ import { LOOKS, OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
 import { COVERED } from '../../src/zombies/view/light.ts'
 import { files, stage } from './stage.ts'
 
+interface Accessor {
+  bufferView: number
+  count: number
+  componentType: number
+  type: string
+}
+
 interface Gltf {
   meshes: { name: string; primitives: { attributes: { NORMAL: number; _PART: number }; indices: number }[] }[]
-  accessors: { bufferView: number; count: number; componentType: number; type: string }[]
+  accessors: Accessor[]
   bufferViews: { byteOffset: number; byteStride?: number }[]
 }
 

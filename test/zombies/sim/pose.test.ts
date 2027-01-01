@@ -53,6 +53,14 @@ function jumps(own: boolean, gait: Gait, seed: number, seconds: number) {
   return { out, steps }
 }
 
+interface LastSeen {
+  x: number
+  z: number
+  v: number
+  clip: string
+  state: string
+}
+
 describe.each([
   ['free', false],
   ['captured', true],
@@ -80,7 +88,7 @@ describe.each([
       slower = 0
     for (let seed = 1; seed <= 8; seed++) {
       const s = stage({ seed, captured: own, boards: 0 }),
-        was = new Map<number, { x: number; z: number; v: number; clip: string; state: string }>()
+        was = new Map<number, LastSeen>()
       for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, 'run', 1e6)
       for (let i = 0; i < 60 * 25; i++) {
         s.player.health = 100

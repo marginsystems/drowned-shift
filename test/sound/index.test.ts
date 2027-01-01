@@ -77,12 +77,20 @@ it('a burst ends with the full answer of the room, also when another gun speaks 
   expect(heard.filter(([n]) => /^(tail|action)/.test(n))).toEqual([])
 })
 
+interface Heard {
+  name: string
+  more: number
+  rate: number
+  delay: number
+  cut?: number | undefined
+}
+
 it('a room answers each gun in its own way: how much, how deep, how soon and how bright', () => {
   const { ctx, desk, wake, run } = room()
   wake()
   run(1)
   const play = desk.mixer!.play.bind(desk.mixer!),
-    seen: { name: string; more: number; rate: number; delay: number; cut?: number | undefined }[] = []
+    seen: Heard[] = []
   desk.mixer!.play = (name, at = null, more = 0, rate = 1, delay = 0, cut) => {
     if (/^tail/.test(name)) seen.push({ name, more, rate, delay, cut })
     return play(name, at, more, rate, delay, cut)

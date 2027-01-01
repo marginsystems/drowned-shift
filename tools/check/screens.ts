@@ -33,6 +33,13 @@ async function meter(page: Page, seconds = 1, turn = 0): Promise<number> {
   return stops
 }
 
+interface Lead {
+  kind: string | undefined
+  from: number
+  took: number
+  longest: number
+}
+
 export async function screens({ browser, url, bad, shots, ok }: Game): Promise<void> {
   const [width, height] = shots ? [1440, 900] : [480, 270],
     page = await browser.newPage({ viewport: { width, height } })
@@ -61,7 +68,7 @@ export async function screens({ browser, url, bad, shots, ok }: Game): Promise<v
 
   const lead = await page.evaluate(
     () =>
-      new Promise<{ kind: string | undefined; from: number; took: number; longest: number }>(done => {
+      new Promise<Lead>(done => {
         const { ctx } = __shift,
           began = performance.now()
         let last = began,

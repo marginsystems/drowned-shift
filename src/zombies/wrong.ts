@@ -2,9 +2,16 @@ import { B } from './bones.ts'
 
 type Turns = [bone: number, x: number, y: number, z: number][]
 
+interface WrongArm {
+  arm: 1 | 2
+  high: number
+  out: number
+  far: number
+}
+
 interface Wrong {
   turns: Turns
-  arms: { arm: 1 | 2; high: number; out: number; far: number }[]
+  arms: WrongArm[]
 }
 
 export const WRONGS: Wrong[] = [

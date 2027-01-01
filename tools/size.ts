@@ -7,7 +7,9 @@ export const PARTS: [string, RegExp][] = [
   ['Sound recordings', /^sound\//],
   ['Hands', /^weapons\/(hands|arms)/],
   ['Eight guns', /^weapons\/(sidearm|smg|carbine|lever|pump|lmg|flare|harpoon)/],
+  ['Dock Cleaver', /^weapons\/(cleaver|LICENSE-NVIDIA)/],
   ['Knife and the rest of the weapons', /^weapons\//],
+  ['Recorded motion', /^local\//],
   ['Code and interface', /^(assets\/|ui\/|index\.html$)/],
 ]
 export function budgets(text: string): Map<string, number> {
@@ -33,14 +35,23 @@ export function sizes(
   ).map(([name, mb]): [string, number, number | undefined] => [name, mb, allowed.get(name)])
 }
 
+type Row = ReturnType<typeof sizes>[number]
+
+export const tooLarge = (rows: readonly Row[]): string[] =>
+  rows
+    .filter(([, mb, most]) => most !== undefined && mb > most)
+    .map(([name, mb, most]) => `${name} takes ${mb.toFixed(1)} MB in dist/. docs/DESIGN.md allows ${most!.toFixed(1)}.`)
+
 if (process.argv[1]?.endsWith('size.ts') && existsSync('dist')) {
   const files = readdirSync('dist', { recursive: true, encoding: 'utf8' })
     .map((p): [string, Stats] => [p.replaceAll('\\', '/'), statSync('dist/' + p)])
     .filter(([, s]) => s.isFile())
     .map(([p, s]): [string, number] => [p, s.size])
   console.log('\n' + 'Size of dist/ in MB'.padEnd(34) + '   now   at most')
-  for (const [name, mb, most] of sizes(files, budgets(readFileSync('docs/DESIGN.md', 'utf8'))))
-    console.log(
-      `${name.padEnd(34)}${mb.toFixed(1).padStart(6)}${(most?.toFixed(1) ?? '-').padStart(10)}${most !== undefined && mb > most ? '   over' : ''}`,
-    )
+  const rows = sizes(files, budgets(readFileSync('docs/DESIGN.md', 'utf8')))
+  for (const [name, mb, most] of rows)
+    console.log(`${name.padEnd(34)}${mb.toFixed(1).padStart(6)}${(most?.toFixed(1) ?? '-').padStart(10)}`)
+  const problems = tooLarge(rows)
+  for (const problem of problems) console.error(problem)
+  if (problems.length > 0) process.exitCode = 1
 }

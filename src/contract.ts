@@ -305,6 +305,15 @@ export interface DoorLeaf {
   readonly free: number
   ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
 }
+interface OpeningShot {
+  id: string
+  from: THREE.Vector3
+  to: THREE.Vector3
+  look: THREE.Vector3
+  fov: number
+  tall?: number | undefined
+}
+
 export interface World extends Part {
   start: Spot
   windows: WindowSpot[]
@@ -326,14 +335,7 @@ export interface World extends Part {
   leaf?(id: DoorId, leaf: DoorLeaf): void
   light(root: THREE.Object3D): void
   glows?: Glows | undefined
-  shots?: {
-    id: string
-    from: THREE.Vector3
-    to: THREE.Vector3
-    look: THREE.Vector3
-    fov: number
-    tall?: number | undefined
-  }[]
+  shots?: OpeningShot[]
   setTide(level: number): void
 }
 
@@ -384,9 +386,16 @@ export interface Motor {
   load: number
   starts: number
 }
+interface Slot {
+  id: WeaponId
+  mag: number
+  reserve: number
+  level?: number
+}
+
 export interface Weapons extends Part {
   stats: Readonly<Record<string, WeaponStats>>
-  slots: (null | { id: WeaponId; mag: number; reserve: number; level?: number })[]
+  slots: (null | Slot)[]
   active: number
   aiming: number
   spread: number

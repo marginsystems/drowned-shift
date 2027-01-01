@@ -239,7 +239,7 @@ Pictures of every effect in the test room, in `shots/`. It uses the dev server. 
 
 ## tools/size.ts
 
-Says after a build how large each part is, next to what [DESIGN.md](../DESIGN.md) allows it under "Size". It only says so and fails nothing.
+Says after a build how large each part is, next to what [DESIGN.md](../DESIGN.md) allows it under "Size". A part over its share fails the build, and so does the sum of all.
 
 - `PARTS`: which files of `dist/` belong to which row of the table. The first that fits counts.
 - `budgets` reads the rows of the table, as megabytes by name. `sizes` takes files as [path in `dist/`, bytes] and gives rows of name, megabytes and budget, the largest first, and the sum at the end.

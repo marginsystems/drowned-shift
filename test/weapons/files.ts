@@ -11,26 +11,37 @@ interface Packed {
   mode: string
   filter?: string
 }
+interface GltfNode {
+  name: string
+  mesh?: number
+  children?: number[]
+  translation?: number[]
+  rotation?: number[]
+  scale?: number[]
+  extras?: object
+}
+
+interface Accessor {
+  count: number
+  bufferView: number
+  byteOffset?: number
+  componentType: number
+}
+
+interface BufferView {
+  byteOffset?: number
+  byteLength: number
+  byteStride?: number
+  extensions?: { EXT_meshopt_compression?: Packed }
+}
+
 interface Gltf {
   scene?: number
   scenes: { nodes: number[] }[]
-  nodes: {
-    name: string
-    mesh?: number
-    children?: number[]
-    translation?: number[]
-    rotation?: number[]
-    scale?: number[]
-    extras?: object
-  }[]
+  nodes: GltfNode[]
   meshes: { primitives: { indices: number; attributes: { POSITION: number } }[] }[]
-  accessors: { count: number; bufferView: number; byteOffset?: number; componentType: number }[]
-  bufferViews: {
-    byteOffset?: number
-    byteLength: number
-    byteStride?: number
-    extensions?: { EXT_meshopt_compression?: Packed }
-  }[]
+  accessors: Accessor[]
+  bufferViews: BufferView[]
 }
 interface Scene {
   scene: THREE.Object3D

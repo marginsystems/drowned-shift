@@ -145,6 +145,22 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   return mesh
 }
 
+interface SeenDoor {
+  mesh: THREE.Group
+  zone: string
+  open: boolean
+  now: number
+  way: THREE.Vector3
+  opening: Space
+}
+
+interface Piece {
+  room: string
+  mesh: THREE.Mesh
+  whole: number
+  kinds: Slice[][][]
+}
+
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx,
     high = ctx.quality === 'high',
@@ -268,10 +284,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   )
   const zones = new Map<string, THREE.Group>(),
     materials = new Map<string, THREE.MeshStandardMaterial[]>(),
-    doors = new Map<
-      string,
-      { mesh: THREE.Group; zone: string; open: boolean; now: number; way: THREE.Vector3; opening: Space }
-    >()
+    doors = new Map<string, SeenDoor>()
   const index = (z: string) =>
     Math.max(
       0,
@@ -281,7 +294,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     wTide = { value: 0 },
     lit: [THREE.IUniform<THREE.Vector3>, number][] = []
   const wake = createWake(ctx)
-  const pieces: { room: string; mesh: THREE.Mesh; whole: number; kinds: Slice[][][] }[] = []
+  const pieces: Piece[] = []
   for (const m of info.meshes) {
     const at = <T>(Kind: { new (b: ArrayBuffer, o: number, n: number): T }, o: number, n: number) =>
       new Kind(file, base + o, n)

@@ -6,10 +6,15 @@ export const MAX = 24,
 export const RADIUS = 0.27,
   HEIGHT = 1.6
 
-export const GAITS: Record<
-  Gait,
-  { speed: [number, number]; turn: number; board: number; climb: number; windup: number }
-> = {
+interface GaitNumbers {
+  speed: [number, number]
+  turn: number
+  board: number
+  climb: number
+  windup: number
+}
+
+export const GAITS: Record<Gait, GaitNumbers> = {
   walk: { speed: [0.72, 1.02], turn: 2.6, board: 2.1, climb: 1.9, windup: 0.62 },
   run: { speed: [2.3, 3.1], turn: 4.6, board: 1.45, climb: 1.35, windup: 0.5 },
   sprint: { speed: [4.3, 5.0], turn: 6, board: 1.05, climb: 1.05, windup: 0.42 },

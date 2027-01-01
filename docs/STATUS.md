@@ -12,7 +12,7 @@ It opens a window, takes a few minutes and prints two tables. Put them here, wit
 
 ## What was played
 
-`npm run check` opens the built game in a browser and plays it: start, walk, shoot, clear tide 1, buy a gun from the wall, open a door, take a tin, use the crane, die, start again. It also takes the graphics away and gives them back, plays the same seed twice, and runs the game in a sandboxed frame. All 33 steps pass. CI does the same for every pull request.
+`npm run check:game` opens the built game in a browser and plays it: start, walk, shoot, clear tide 1, buy a gun from the wall, open a door, take a tin, use the crane, die, start again. It also takes the graphics away and gives them back, plays the same seed twice, and runs the game in a sandboxed frame. All 33 steps pass. CI does the same for every pull request.
 
 `npm run pilot -- --tides 10 --seeds 1,2,3 --wall 1500` lets a player made of code play ten tides. A blow that would end the run is called off and counted, so that every run gets to the end.
 
@@ -43,8 +43,8 @@ The pilot aims well, but it runs away badly and does not lead them in a circle a
 | From the click on the link to the menu, on a line held to 50 Mbit ¹ | 15 s | Missed here: 37 to 40 s in three runs on 25 December 2026. Without drawing 14.0 to 14.6 s. It depends on the container: a version that took 23 to 27 s in the morning took 37 and 38 s later that day. The shaders are built on the processor here, which a graphics card does not do. Not measured on one |
 | Work of the game itself with 24 of them up, without drawing ¹ | | 1.2 to 1.5 ms for a step, nearly all of it for the drowned, and 0.9 to 1.1 ms for a frame, both for all parts together |
 | Draw calls and triangles on low, with 24 of them up | | 87 calls and 0.48 million triangles in the packing hall, 94 and 0.70 million on the slipway |
-| The heaviest frame on high, with 24 of them up and every door open: triangles in all passes, in the largest piece, and pictures on the graphics card | 0.9 million, 160,000 and 750 MB at most (plus 250,000 after a door opens), `npm run check` holds it (`tools/limits.ts`) | 0.79 million, 151,000 and 715 MB on 31 December 2026 (up from 668 MB on 27 December 2026 after the opening shots and new weapons landed on `main`), and up to 213,000 triangles more in each of the 42 frames after a door has opened, when the coloured lamps look anew at how far their light goes. The first public version had 2.08 million, 260,000 and 1,346 MB |
-| Shaders that are still built during play | none | none, `npm run check` holds it |
+| The heaviest frame on high, with 24 of them up and every door open: triangles in all passes, in the largest piece, and pictures on the graphics card | 0.9 million, 160,000 and 750 MB at most (plus 250,000 after a door opens), `npm run check:game` holds it (`tools/limits.ts`) | 0.79 million, 151,000 and 715 MB on 31 December 2026 (up from 668 MB on 27 December 2026 after the opening shots and new weapons landed on `main`), and up to 213,000 triangles more in each of the 42 frames after a door has opened, when the coloured lamps look anew at how far their light goes. The first public version had 2.08 million, 260,000 and 1,346 MB |
+| Shaders that are still built during play | none | none, `npm run check:game` holds it |
 | Memory over twelve new starts and then eleven minutes of play ¹ | does not grow | Meshes, textures and shaders stay the same in number. The JavaScript heap creeps: 19.8 MB after the third start, 20.5 MB after the twelfth, 21.2 MB at the end |
 | Flashes in any second, over a quarter of the worst 10 degrees of the view | 3 at most, the limit in WCAG 2.3.1 | The light: 3 at most. In normal play the view and the gun jump with every shot, and their edges go over it, on purpose: see [Flashes](#flashes) |
 

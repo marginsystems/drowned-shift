@@ -4,19 +4,21 @@ import { arc, conj, frame, long, mul, nlerp, rotate, turn } from './turns.ts'
 
 export { B, BONES }
 
+interface BodyFile {
+  name: string
+  joints: number[][]
+  top: number[]
+  toe: number[][]
+  girth: number
+  hem?: number[]
+  swings?: SwingFile[]
+}
+
 export interface RigFile {
   bones: string[]
   parent: number[]
   lods: number
-  bodies: {
-    name: string
-    joints: number[][]
-    top: number[]
-    toe: number[][]
-    girth: number
-    hem?: number[]
-    swings?: SwingFile[]
-  }[]
+  bodies: BodyFile[]
 }
 
 export interface Blow {
@@ -56,12 +58,21 @@ export interface Cast {
   climb: ClimbClips
 }
 
+interface ClipEntry {
+  name: string
+  at: number
+  frames: number
+  loop: boolean
+  travel: number
+  marks?: Record<string, number>
+}
+
 export interface ClipFile {
   fps: number
   bones: number
   per: number
   cast?: Partial<Cast>
-  clips: { name: string; at: number; frames: number; loop: boolean; travel: number; marks?: Record<string, number> }[]
+  clips: ClipEntry[]
 }
 
 export interface Body {

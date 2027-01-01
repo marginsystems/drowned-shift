@@ -59,6 +59,13 @@ function ceiling(top: number, knee = 0.5, n = 4097): Float32Array<ArrayBuffer> {
   return c
 }
 
+interface Hall {
+  gain: GainNode
+  conv: ConvolverNode
+  on: boolean
+  off: number
+}
+
 export class Mixer {
   readonly bus = {} as Record<BusId, GainNode>
   private readonly dip = {} as Record<BusId, GainNode>
@@ -68,7 +75,7 @@ export class Mixer {
   readonly gate: GainNode
   readonly out: GainNode
   readonly room: GainNode
-  private readonly halls = new Map<Room, { gain: GainNode; conv: ConvolverNode; on: boolean; off: number }>()
+  private readonly halls = new Map<Room, Hall>()
   private hall: Room | null = null
   private readonly spots: Strip[] = []
   private readonly flats: Strip[] = []

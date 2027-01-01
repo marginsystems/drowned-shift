@@ -13,18 +13,42 @@ interface TideLog {
   planks: number
   broken: number
 }
+interface RunEnd {
+  tide: number
+  kills: number
+  scrip: number
+  seconds: number
+}
+
+interface Purchase {
+  at: number
+  tide: number
+  kind: string
+  id: string
+  cost: number
+}
+
+interface Stuck {
+  id: number
+  state: string
+  at: number[]
+  player: number[]
+  tide: number
+  seconds: number
+}
+
 export interface PilotReport {
   tides: TideLog[]
   saves: number[]
-  over: { tide: number; kills: number; scrip: number; seconds: number } | null
+  over: RunEnd | null
   shots: number
   hits: number
-  bought: { at: number; tide: number; kind: string; id: string; cost: number }[]
+  bought: Purchase[]
   toured: number
   unreachable: string[]
   silent: string[]
   blocked: string[]
-  stuck: { id: number; state: string; at: number[]; player: number[]; tide: number; seconds: number }[]
+  stuck: Stuck[]
 }
 type Kind = 'board' | 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'pickup' | 'seek' | 'post'
 interface Goal {
@@ -62,6 +86,14 @@ const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z)
 const round = (v: Vector3) => v.toArray().map(n => Math.round(n * 10) / 10),
   where = (v: Vector3) => round(v).join()
+
+interface Resting {
+  x: number
+  y: number
+  z: number
+  since: number
+  state: string
+}
 
 export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false }: PilotOptions = {}): Pilot {
   const dice = createDice(seed).random,
@@ -170,7 +202,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     for (const d of ctx.world.doors) ctx.world.setDoor(d.id, true)
   }
 
-  const still = new Map<number, { x: number; y: number; z: number; since: number; state: string }>(),
+  const still = new Map<number, Resting>(),
     loot = new Map<number, Vector3>(),
     later = new Map<string, number>(),
     costs = new Map<string, number>()
