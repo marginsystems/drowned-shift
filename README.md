@@ -70,7 +70,7 @@ The game explains itself while you play, one line at a time. Sound, sensitivity,
 | Signs, tags and labels | [Lettering made for this game](src/stations/letters.ts): strokes of a flat brush, no font file. |
 | Smoke, sparks and splinters | [Written once when they are born](src/fx/particles.ts). After that the graphics card works out where they are. |
 | A picture that keeps up | [Sharpness goes down only when that makes the game run better](src/fx/pace.ts), and comes back when things are calm. |
-| Sound | [Made in the browser](src/sound/cues.ts), every one of them. There are no audio files. The [nearest eight drowned have a throat of their own](src/sound/crowd.ts) that moves with them. |
+| Sound | [Made in the browser](src/sound/cues.ts), nearly all of it. Only the sounds of the guns and the engine of the saw start from [recordings](ASSETS.md#sound). The [nearest eight drowned have a throat of their own](src/sound/crowd.ts) that moves with them. |
 | Rules you can test | [Tides, scrip, doors and boards](src/rules/index.ts) are numbers without a picture and run in Node. [The same seed is the same night](src/core/random.ts). |
 | The interface | The water is its clock: it rises while the game loads, stands in the title of the [menu](src/ui/menus.ts), and closes over everything at the end. What the HUD shows is [read from the game each frame](src/ui/model.ts), never added up from events. |
 | Help when you need it | [A line comes when it is useful](src/ui/teach.ts), in the words of the device in your hands, and never again once you have done it. |

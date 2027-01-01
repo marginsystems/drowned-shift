@@ -680,7 +680,7 @@ Every body is drawn with one call for each body and level of detail. The bones c
 
 ## Tests: `test/zombies`
 
-A test has the name of the file it is about: `test/zombies/sim/climb.test.ts` would be for `src/zombies/sim/climb.ts`.
+A test has the name of the file it is about: `test/zombies/sim/planks.test.ts` is for `src/zombies/sim/planks.ts`.
 
 What holds for all of them: they run in Node on a small test level, with the free clips and, where they are on this machine, with the private ones too. A clone of the repository alone does not have the private ones. Many of them measure anew what the source works out, on purpose, so that a mistake in the source shows.
 

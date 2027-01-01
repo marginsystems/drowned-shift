@@ -15,7 +15,7 @@ For Three.js humanoid rigs, motion capture and movement transitions, use $threej
 
 ## Reuse the working code
 
-For Three.js WebGLRenderer projects start with the [rendering kit](../../KIT.md). In a repository checkout read KIT.md and example/main.js and reuse src/ and blender/. A standalone skill install contains the guide and inspector only. For standalone use, clone https://github.com/marginsystems/threejs-game-rendering.git at a verified commit and open KIT.md from its root. Check Three.js chunk compatibility, adapt the scene and grid and regenerate the baked data. Keep existing renderer ownership and custom shaders in mind when integrating.
+For Three.js WebGLRenderer projects start with the [rendering kit](https://github.com/marginsystems/threejs-game-rendering/blob/main/KIT.md). In a repository checkout read KIT.md and example/main.js and reuse src/ and blender/. A standalone skill install contains the guide and inspector only. For standalone use, clone https://github.com/marginsystems/threejs-game-rendering.git at a verified commit and open KIT.md from its root. Check Three.js chunk compatibility, adapt the scene and grid and regenerate the baked data. Keep existing renderer ownership and custom shaders in mind when integrating.
 
 ## 1. Inspect the actual assets
 
