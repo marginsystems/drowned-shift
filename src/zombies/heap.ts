@@ -1,7 +1,8 @@
-import type { Fall } from './fall.ts'
-import { B, long } from './motion.ts'
+import { B } from './bones.ts'
+import type { Fall } from './fall/body.ts'
 import { LOUD, P, THICK } from './points.ts'
 import { HEAP, SLOTS } from './tuning.ts'
+import { long } from './turns.ts'
 
 const Of = { Limb: 0, Trunk: 1, Shin: 2 } as const
 type Of = (typeof Of)[keyof typeof Of]

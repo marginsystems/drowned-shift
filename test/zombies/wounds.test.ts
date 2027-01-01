@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { B, BONES } from '../../src/zombies/motion.ts'
+import { B, BONES } from '../../src/zombies/bones.ts'
 import { PIECE, worn } from '../../src/zombies/outfits.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
-import { Swings, SWINGS } from '../../src/zombies/swing.ts'
+import type { Drowned } from '../../src/zombies/sim/drowned.ts'
 import { met, type Skin } from '../../src/zombies/skin.ts'
+import { Swings, SWINGS } from '../../src/zombies/swing.ts'
 import { WOUND, WOUNDS } from '../../src/zombies/tuning.ts'
-import { type Shown, View } from '../../src/zombies/view.ts'
-import { EACH, GRID, Kind, Wounds } from '../../src/zombies/wounds.ts'
-import { files, stage } from './stage.ts'
+import { View } from '../../src/zombies/view.ts'
+import type { Shown } from '../../src/zombies/view/shown.ts'
+import { EACH, GRID, Kind, Wounds, hurtBy } from '../../src/zombies/wounds.ts'
+import { files, stage, type Stage, type StageOptions } from './stage.ts'
 
 const file = readFileSync('public/zombies/bodies.glb'),
   head = file.readUInt32LE(12),
@@ -66,7 +67,6 @@ const view = () =>
     24,
   )
 
-const drawn = (v: View) => v as unknown as { data: Float32Array; map: THREE.DataTexture }
 const B_TEXELS = (BONES + SWINGS) * 2
 
 const X = new THREE.Vector3(),
@@ -122,7 +122,7 @@ function entry(b: number, at: Float32Array, from: THREE.Vector3, dir: THREE.Vect
   return found
 }
 
-function hunter(o: Parameters<typeof stage>[0] = {}) {
+function hunter(o: StageOptions = {}) {
   const s = stage({ boards: 0, ...o })
   s.spawn('w1', 'walk', 1e6)
   const z = s.sim.list[0]
@@ -133,9 +133,7 @@ function hunter(o: Parameters<typeof stage>[0] = {}) {
   return { s, z }
 }
 
-type S = ReturnType<typeof stage>
-
-function shoot(s: S, z: Drowned, bone: number, side: number, damage = 10, by: 'gun' | 'melee' | 'blast' = 'gun') {
+function shoot(s: Stage, z: Drowned, bone: number, side: number, damage = 10, by: 'gun' | 'melee' | 'blast' = 'gun') {
   const to = new THREE.Vector3().fromArray(z.wp, bone * 3),
     a = z.yaw + Math.PI + side,
     from = to.clone().add(new THREE.Vector3(Math.sin(a) * 2, 0.1, Math.cos(a) * 2)),
@@ -151,7 +149,7 @@ describe('where the holes are', () => {
   it('on each body nine in ten lie within a centimetre of where the shot meets what one sees', () => {
     const s = stage({ boards: 0 }),
       v = view(),
-      d = drawn(v).data,
+      d = v.data,
       wide = d.length / 25,
       good = new Map<number, [number, number]>()
     for (let i = 0; i < 6; i++) {
@@ -237,7 +235,7 @@ describe('what a hit leaves', () => {
     for (let k = 0; k < z.wounds.count; k++) expect(Math.floor(texel(z, k, 1).w)).toBe(Kind.Torn)
   })
   it('a shell leaves a hole for its other pellets as well, only so many, and one that is hit by nearly all of it can lose an arm', () => {
-    const shell = (z: Drowned, s: S, n: number, damage: number) => {
+    const shell = (z: Drowned, s: Stage, n: number, damage: number) => {
       const point = new THREE.Vector3().fromArray(z.wp, B.spine2 * 3),
         a = z.yaw + Math.PI,
         dir = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a))
@@ -432,7 +430,7 @@ describe('what the view does with them', () => {
   it('keeps the split fixed on the same skin as a walking body moves underneath it', () => {
     const { s, z } = hunter(),
       v = view(),
-      d = drawn(v).data
+      d = v.data
     shoot(s, z, B.spine2, 0.3)
     shoot(s, z, B.armR, 1)
     v.frame(s.sim.list, 1, camera, 4, s.ctx.now)
@@ -570,7 +568,7 @@ describe('tears in the chest', () => {
     expect(frame()).toBe(0)
     hit()
     expect(frame()).toBeGreaterThan(0)
-    const point = entry(body, posed(body, drawn(v).data, 0), eye.position, new THREE.Vector3(0, 0, -1))!
+    const point = entry(body, posed(body, v.data, 0), eye.position, new THREE.Vector3(0, 0, -1))!
     expect(point).not.toBeNull()
     expect(new THREE.Vector3().fromArray(z.wounds.seen).distanceTo(point)).toBeLessThan(0.001)
     expect(z.wounds.surface[3]).toBeGreaterThan(0)
@@ -701,7 +699,7 @@ describe('only for the eye', () => {
   it('in slow motion the blood runs on between two steps', () => {
     const { s, z } = hunter(),
       v = view(),
-      d = drawn(v).data,
+      d = v.data,
       at = B_TEXELS * 4 + 11,
       at_ = (alpha: number) => {
         v.frame(s.sim.list, alpha, camera, 4, 0)
@@ -747,7 +745,7 @@ describe('only for the eye', () => {
   it('with gore off nothing of them is drawn, and turned on again they are there', () => {
     const { s, z } = hunter(),
       v = view(),
-      d = drawn(v),
+      d = v,
       at = B_TEXELS * 4,
       all = () => d.data.slice(at, at + WOUNDS * EACH * 4)
     shoot(s, z, B.spine2, 0)
@@ -792,4 +790,9 @@ describe('only for the eye', () => {
     v.frame(list, 1, camera, 4, 0)
     expect(left()).toBe(0)
   })
+})
+
+it('no remark in the shader of the wounds swallows the end of a line of code', () => {
+  const text = hurtBy(1, 2, 3).replace(/\/\/.*$/gm, '')
+  for (const [open, close] of ['{}', '()', '[]']) expect(text.split(open).length).toBe(text.split(close).length)
 })

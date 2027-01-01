@@ -1,4 +1,6 @@
-import { arc, B, BONES, type Body, long, mul, rotate } from './motion.ts'
+import { B, BONES } from './bones.ts'
+import type { Body } from './motion.ts'
+import { arc, long, mul, rotate } from './turns.ts'
 
 export const SWINGS = 10
 

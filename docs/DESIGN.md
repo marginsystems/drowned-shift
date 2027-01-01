@@ -114,7 +114,7 @@ What happened a moment ago can still be seen.
 ## A shot gets an answer
 
 - **A wall** gives dust in its own colour, that first shoots out and then hangs and drifts, stones or splinters with a weight that bounce and stay for 12 to 20 seconds, and a hole with a pale rim. Metal gives sparks and flakes, and no dust.
-- **A body** gives blood back towards the one who shoots and more of it out behind, along the shot, and the part that was hit jerks ([src/zombies/sim.ts](../src/zombies/sim.ts)). With gore off it is water.
+- **A body** gives blood back towards the one who shoots and more of it out behind, along the shot, and the part that was hit jerks ([src/zombies/sim/flinch.ts](../src/zombies/sim/flinch.ts)). With gore off it is water.
 - Dust, smoke and blood take the light of the coloured lamps, of the muzzle and of an explosion, by how far away they are. The baked light they take is one average for each kind of room.
 - A fast gun held on one place does not fill the air: the more dust hangs there, the less each shot adds. Its jet stays.
 

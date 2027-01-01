@@ -1,7 +1,8 @@
 import * as THREE from 'three'
+import { B, BODY, BONES } from './bones.ts'
 import type { BodyMesh } from './files.ts'
-import { B, BODY, BONES, type Cast, type ClipFile, type RigFile } from './motion.ts'
 import { shapes } from './hits.ts'
+import type { Cast, ClipFile, RigFile } from './motion.ts'
 
 const JOINTS = [
   [0, 0.969, 0.007],

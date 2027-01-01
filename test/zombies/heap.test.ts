@@ -1,14 +1,12 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { BEDS, Heap, held, type Lying } from '../../src/zombies/heap.ts'
-import { B } from '../../src/zombies/motion.ts'
 import { P, THICK } from '../../src/zombies/points.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { Mode, type Drowned } from '../../src/zombies/sim/drowned.ts'
 import { DOWN, HEAP } from '../../src/zombies/tuning.ts'
-import { captured, stage } from './stage.ts'
-
-type Stage = ReturnType<typeof stage>
+import { captured, stage, type Stage } from './stage.ts'
 
 const BARS: [number, number, number][] = [
   [P.pelvis, P.chest, 0.12],

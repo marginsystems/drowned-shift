@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
-import type { Fall } from './fall.ts'
-import { long } from './motion.ts'
+import type { Fall } from './fall/body.ts'
 import { P, THICK } from './points.ts'
 import { DEATH } from './tuning.ts'
+import { long } from './turns.ts'
 
 export const Way = { Weight: 0, Drop: 1, Stumble: 2, Knees: 3, Spin: 4, Fold: 5, Thrown: 6 } as const
 export type Way = (typeof Way)[keyof typeof Way]

@@ -167,8 +167,6 @@ function tissue() {
         .replace(
           '#include <opaque_fragment>',
           `
-      // Restrict mirror-bright spots on exposed strands and occlude the
-      // narrow floor, which the room probes cannot resolve.
       outgoingLight *= (1.0 - 0.94 * smoothstep(0.12, 0.91, vFibre.z)) /
                        (1.0 + 1.8 * max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)));
       #include <opaque_fragment>

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { BONES } from '../../src/zombies/motion.ts'
+import { BONES } from '../../src/zombies/bones.ts'
 import { LOOKS, OUTFITS, PIECE, PIECES } from '../../src/zombies/outfits.ts'
-import { COVERED } from '../../src/zombies/view.ts'
+import { COVERED } from '../../src/zombies/view/light.ts'
 import { files, stage } from './stage.ts'
 
 interface Gltf {

@@ -1,9 +1,10 @@
 import type * as THREE from 'three'
-import type { Fall } from './fall.ts'
-import { arc, B, conj, long, mul, rotate, turn } from './motion.ts'
+import { B } from './bones.ts'
+import type { Fall } from './fall/body.ts'
 import { CORPSE, WATCH } from './tuning.ts'
+import { arc, conj, long, mul, rotate, turn } from './turns.ts'
 
-export interface Watcher {
+interface Watcher {
   seed: number
   size: number
   wq: Float32Array

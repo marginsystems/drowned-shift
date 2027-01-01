@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { STEP, type Ctx } from '../../src/contract.ts'
+import { B, BONES } from '../../src/zombies/bones.ts'
 import { DROPS, Drops, type Place, PLACES, placesOf, whereIs, type Wet } from '../../src/zombies/drops.ts'
-import { B, BONES } from '../../src/zombies/motion.ts'
-import { OUTFITS, PIECE, worn } from '../../src/zombies/outfits.ts'
 import { createZombies } from '../../src/zombies/index.ts'
+import { OUTFITS, PIECE, worn } from '../../src/zombies/outfits.ts'
 import { dir, files, sourceOnOneLine, stage, text } from './stage.ts'
 
 const rig = files().rig

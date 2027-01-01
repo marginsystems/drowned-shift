@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { LEG_AXIS } from '../../src/zombies/elbow.ts'
 import { LEGS, legs } from '../../src/zombies/leg.ts'
-import { B, Pose, sample, solve } from '../../src/zombies/motion.ts'
+import { Pose, sample, solve } from '../../src/zombies/motion.ts'
 import { P } from '../../src/zombies/points.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
+import type { Drowned } from '../../src/zombies/sim/drowned.ts'
 import { captured, files, stage } from './stage.ts'
 
 type Bones = ArrayLike<number>

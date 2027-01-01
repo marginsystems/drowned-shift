@@ -1,4 +1,5 @@
-import { B, mul, rotate } from './motion.ts'
+import { B } from './bones.ts'
+import { mul, rotate } from './turns.ts'
 
 export const AXIS = [
   [-0.74, -0.67, -0.08],
@@ -12,7 +13,7 @@ export const LEG_AXIS = [
   [0.995, 0.087, 0],
 ] as const
 
-export const LEG = { free: [0.35, 0.4], bent: [0.12, 0.4], most: 0.3, toes: 0.5 }
+const LEG = { free: [0.35, 0.4], bent: [0.12, 0.4], most: 0.3, toes: 0.5 }
 
 class Joint {
   near: number[]

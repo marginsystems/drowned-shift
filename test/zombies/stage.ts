@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { STEP, type Bus, type Events, type Gait, type Player, type Rules } from '../../src/contract.ts'
-import { stubBus } from './stubs.ts'
 import { plainCast, plainClips, plainRig } from '../../src/zombies/fallback.ts'
 import {
   castOf,
@@ -13,8 +12,10 @@ import {
   type Rig,
   type RigFile,
 } from '../../src/zombies/motion.ts'
-import { createSim, type Sim, type SimCtx } from '../../src/zombies/sim.ts'
+import { createSim, type Sim } from '../../src/zombies/sim.ts'
+import type { SimCtx } from '../../src/zombies/sim/context.ts'
 import { makeLevel, type Level } from './level.ts'
+import { stubBus } from './stubs.ts'
 
 export function mulberry(seed: number) {
   let a = seed >>> 0
@@ -31,7 +32,7 @@ export const dir = new URL('../../public/zombies/', import.meta.url),
 
 export const sourceOnOneLine = (file: string): string => readFileSync(file, 'utf8').replace(/\s+/g, ' ')
 
-export interface ClipFiles {
+interface ClipFiles {
   table: ClipFile
   bin: ArrayBuffer
 }
@@ -47,7 +48,7 @@ export const read = (at: URL): ClipFiles => {
 const own = new URL('../../public/local/zombies/', import.meta.url)
 export const captured = existsSync(new URL('clips.json', own))
 
-export interface Files {
+interface Files {
   rig: Rig
   clips: Map<string, Clip>
   cast: Cast
@@ -86,7 +87,7 @@ export interface StageOptions {
   dress?: ((f: Files) => void) | undefined
 }
 
-export interface Logged {
+interface Logged {
   t: number
   name: string
   e: unknown

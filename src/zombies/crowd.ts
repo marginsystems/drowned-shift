@@ -1,7 +1,10 @@
 import * as THREE from 'three'
-import { B, limb, long, type Rig } from './motion.ts'
-import { Mode, type Drowned, type SimCtx } from './sim.ts'
+import { B } from './bones.ts'
+import { limb, type Rig } from './motion.ts'
+import type { SimCtx } from './sim/context.ts'
+import { Mode, type Drowned } from './sim/drowned.ts'
 import { APART, HEIGHT, MAX } from './tuning.ts'
+import { long } from './turns.ts'
 
 const N = MAX + 1,
   PAIRS = N * MAX
@@ -313,6 +316,17 @@ export function createCrowd(ctx: SimCtx, rig: Rig): Crowd {
     return c
   }
 
+  function feelWall(stop: Float32Array, k: number, beyond: number) {
+    const l = PUSH.length(),
+      h = l > 0.05 ? ctx.world.ray(FROM, PUSH.multiplyScalar(1 / l), l + beyond) : null
+    if (h && Math.abs(h.normal.y) < 0.5) {
+      stop[k] = h.normal.x
+      stop[k + 1] = h.normal.z
+      stop[k + 2] = h.point.x * h.normal.x + h.point.z * h.normal.z
+      stop[k + 3] = 0.08
+    }
+  }
+
   function arms(z: Drowned, wq: Float32Array, wp: Float32Array, dt: number) {
     if (z.place < 0) {
       z.evade.fill(0)
@@ -362,14 +376,7 @@ export function createCrowd(ctx: SimCtx, rig: Rig): Crowd {
       if ((tick + z.id) % 4 === side) {
         FROM.set(wp[A], wp[A + 1], wp[A + 2])
         PUSH.set(x + (x - wp[M]) * 0.45, y + (y - wp[M + 1]) * 0.45, w + (w - wp[M + 2]) * 0.45).sub(FROM)
-        const l = PUSH.length(),
-          h = l > 0.05 ? ctx.world.ray(FROM, PUSH.multiplyScalar(1 / l), l + 0.1) : null
-        if (h && Math.abs(h.normal.y) < 0.5) {
-          stop[k] = h.normal.x
-          stop[k + 1] = h.normal.z
-          stop[k + 2] = h.point.x * h.normal.x + h.point.z * h.normal.z
-          stop[k + 3] = 0.08
-        }
+        feelWall(stop, k, 0.1)
       }
       if (stop[k + 3] > 0) {
         stop[k + 3] -= dt
@@ -415,14 +422,7 @@ export function createCrowd(ctx: SimCtx, rig: Rig): Crowd {
       if (z.place >= 0 && (tick + z.id) % 4 === side + 2) {
         FROM.set(wp[0], wp[H + 1] + 0.05, wp[2])
         PUSH.set(wp[H], FROM.y, wp[H + 2]).sub(FROM)
-        const l = PUSH.length(),
-          h = l > 0.05 ? ctx.world.ray(FROM, PUSH.multiplyScalar(1 / l), l + 0.2) : null
-        if (h && Math.abs(h.normal.y) < 0.5) {
-          stop[k] = h.normal.x
-          stop[k + 1] = h.normal.z
-          stop[k + 2] = h.point.x * h.normal.x + h.point.z * h.normal.z
-          stop[k + 3] = 0.08
-        }
+        feelWall(stop, k, 0.2)
       }
       let by = 0
       if (stop[k + 3] > 0) {

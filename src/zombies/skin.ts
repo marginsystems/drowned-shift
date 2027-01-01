@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
-import { B, rotate } from './motion.ts'
+import { B } from './bones.ts'
+import { rotate } from './turns.ts'
 
 export const trunk: readonly number[] = [B.pelvis, B.spine1, B.spine2, B.spine3, B.clavL, B.clavR]
 export const RIM_WIDTH = 0.016

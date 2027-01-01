@@ -1,8 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
+import { B, BONES } from '../../src/zombies/bones.ts'
 import { plainBody } from '../../src/zombies/fallback.ts'
-import { B, BONES } from '../../src/zombies/motion.ts'
 import { SEVER } from '../../src/zombies/tuning.ts'
 import { View } from '../../src/zombies/view.ts'
 import { files, stage } from './stage.ts'
@@ -110,7 +110,7 @@ describe('Dock Cleaver head contact', () => {
       camera = new PerspectiveCamera(70, 1.6, 0.1, 80)
     camera.position.set(-3, 1.5, 3)
     view.frame(sim.shown, 1, camera, 9, s.ctx.now)
-    const data = (view as unknown as { data: Float32Array }).data
+    const data = view.data
     const size = (i: number, b: number) => data[i * (data.length / (sim.shown.length + 1)) + b * 8 + 7]
     expect(size(sim.shown.indexOf(z), B.head)).toBe(0)
     expect(size(sim.shown.indexOf(head), B.head)).toBeGreaterThan(0)

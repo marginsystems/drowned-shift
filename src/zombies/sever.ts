@@ -1,11 +1,10 @@
 import { Quaternion, Vector3 } from 'three'
 import { STEP, type World } from '../contract.ts'
-import { B, BONES } from './motion.ts'
+import { B, BONES } from './bones.ts'
+import { Loose } from './loose.ts'
 import { P, THICK } from './points.ts'
-import type { Drowned } from './sim.ts'
+import type { Drowned } from './sim/drowned.ts'
 import { SEVER } from './tuning.ts'
-import type { Shown } from './view.ts'
-import { Wounds } from './wounds.ts'
 
 const down = new Vector3(0, -1, 0),
   delta = new Vector3(),
@@ -69,20 +68,7 @@ const branches = [
 
 type Branch = (typeof branches)[number]
 
-export class DetachedLimb implements Shown {
-  body = -1
-  size = 1
-  outfit = 0
-  seed = 0
-  wet = 0
-  moon = 0
-  fade = 0
-  wq = new Float32Array(BONES * 4)
-  pq = new Float32Array(BONES * 4)
-  wp = new Float32Array(BONES * 3)
-  pp = new Float32Array(BONES * 3)
-  gone = new Float32Array(BONES)
-  wounds = new Wounds()
+class DetachedLimb extends Loose {
   stump = new Float32Array(B.ballR + 1)
   cutBone = 0
   cutFrom = 0
@@ -93,7 +79,6 @@ export class DetachedLimb implements Shown {
   private stop = 0
   private branch = branches[0]
   private extras = 0
-  private life = 0
   private still = 0
 
   take(z: Drowned, branch: Branch, bone: number, dir: Vector3, push: number, from = 0): void {
@@ -105,16 +90,8 @@ export class DetachedLimb implements Shown {
     this.stump.fill(0)
     const last = upper + this.stop - 1,
       until = (this.stump[last] = z.stump[last])
-    this.body = z.body
-    this.size = z.size
-    this.outfit = z.outfit
-    this.seed = z.seed
-    this.wet = z.wet
-    this.moon = z.moon
-    this.fade = this.life = this.still = 0
-    this.wounds.copyFrom(z.wounds)
-    this.wp.set(z.wp)
-    this.wq.set(z.wq)
+    this.takeFrom(z)
+    this.still = 0
     this.bind.set(z.wp)
     this.pose.set(z.wq)
     this.gone.fill(1)
@@ -165,15 +142,7 @@ export class DetachedLimb implements Shown {
   }
 
   step(world: World, dt: number): void {
-    if (this.body < 0) return
-    this.life += dt
-    if (this.life >= SEVER.seconds) {
-      this.body = -1
-      return
-    }
-    this.fade = Math.max(0, 1 - (SEVER.seconds - this.life) / SEVER.fade)
-    this.wounds.step(this.wq, dt)
-    if (this.still > 0.2) return
+    if (!this.lasts(dt) || this.still > 0.2) return
     this.pq.set(this.wq)
     this.pp.set(this.wp)
     const joints = this.joints

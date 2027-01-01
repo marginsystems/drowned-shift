@@ -1,4 +1,4 @@
-import { B, BONES } from './motion.ts'
+import { B, BONES } from './bones.ts'
 
 export const PIECE = { rest: 0, main: 1, other: 2, head: 3, loose: 4, hair: 5, weed: 6, shoes: 7 } as const
 export const PIECES = 8
@@ -109,7 +109,7 @@ const BAKED = [
 
 const MUCH = 0.88
 
-export interface Worn {
+interface Worn {
   texels: Float32Array
   spill: number
   build: Float32Array

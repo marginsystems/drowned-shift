@@ -1,9 +1,7 @@
-import type { Zombies, ZombieHit } from '../contract.ts'
-import { B } from './motion.ts'
-import type { Drowned } from './sim.ts'
+import { B } from './bones.ts'
+import type { Contact, How } from './contact.ts'
+import type { Drowned } from './sim/drowned.ts'
 
-type Round = ZombieHit & { dx?: number | undefined; dy?: number | undefined; dz?: number | undefined }
-type Shot = Parameters<Zombies['damage']>[2]
 const clamp = (x: number, extent: number) => Math.max(-extent, Math.min(extent, x))
 
 export class Impact {
@@ -17,7 +15,7 @@ export class Impact {
   drive = 1
   stagger = false
 
-  hit(body: Drowned, h: Round, shot: Shot): void {
+  hit(body: Drowned, h: Contact, shot: How): void {
     const chest = B.spine3 * 3,
       wp = body.wp
     let mx = 0,
@@ -28,7 +26,7 @@ export class Impact {
     const pellets = shot.pellets
     for (let i = 0; i < (pellets?.length || 1); i++) {
       const pellet = pellets?.[i],
-        hit: Round = pellet?.hit ?? h
+        hit: Contact = pellet?.hit ?? h
       const dx = hit.dx ?? shot.dir.x,
         dy = hit.dy ?? shot.dir.y,
         dz = hit.dz ?? shot.dir.z

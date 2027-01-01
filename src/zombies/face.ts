@@ -1,3 +1,4 @@
+import { smooth, span } from './ease.ts'
 import { luck } from './scare.ts'
 import { FEEL } from './tuning.ts'
 
@@ -5,7 +6,7 @@ export const SHAPES = ['lidL', 'lidR', 'wide', 'rage', 'scream', 'pain', 'breath
 const [LIDL, LIDR, WIDE, RAGE, SCREAM, PAIN, BREATH, CROOKED] = SHAPES.map((_, i) => i)
 export type Mood = keyof typeof FEEL.voice
 
-export interface Feeler {
+interface Feeler {
   seed: number
   gaze: Float32Array
 }
@@ -75,9 +76,9 @@ export class Face {
       const last = 1 - smooth(this.dead / F.last)
       t[PAIN] = last
       t[BREATH] = 0.4 * last
-      t[LIDL] = lerp(F.slack, own(4177)) * (1 - last)
-      t[LIDR] = lerp(F.slack, own(9311)) * (1 - last)
-      jaw = lerp(F.drop, own(6143)) + 0.12 * last
+      t[LIDL] = span(F.slack, own(4177)) * (1 - last)
+      t[LIDR] = span(F.slack, own(9311)) * (1 - last)
+      jaw = span(F.drop, own(6143)) + 0.12 * last
       quick = F.slow
       open = F.fall
     } else {
@@ -85,7 +86,7 @@ export class Face {
       this.air = (this.air + dt * (F.breath[0] + (F.breath[1] - F.breath[0]) * d.pace)) % 1
       const out = 0.5 - 0.5 * Math.cos(this.air * 2 * Math.PI),
         hard = 0.35 + 0.65 * d.pace
-      jaw = lerp(F.hang, own(5519)) + out * F.pant * hard
+      jaw = span(F.hang, own(5519)) + out * F.pant * hard
       t[BREATH] = 0.55 * out * hard
 
       const a = time + z.seed * 300,
@@ -132,12 +133,12 @@ export class Face {
 
       const down = Math.max(0, -z.gaze[1]) * F.follow,
         busy = d.attack || d.stare || d.hurt || t[SCREAM] > 0.2,
-        every = lerp(F.blink, own(2741)),
+        every = span(F.blink, own(2741)),
         at = (time + z.seed * 500) % every,
         lag = 0.03 + 0.1 * own(8219),
         awake = 1 - Math.max(t[WIDE], 0.8 * t[RAGE])
-      t[LIDL] = Math.max(lerp(F.heavy, own(1237)) * awake + down, busy ? 0 : lid(at), 0.75 * ache)
-      t[LIDR] = Math.max(lerp(F.heavy, own(6871)) * awake + down, busy ? 0 : lid(at - lag), 0.5 * ache)
+      t[LIDL] = Math.max(span(F.heavy, own(1237)) * awake + down, busy ? 0 : lid(at), 0.75 * ache)
+      t[LIDR] = Math.max(span(F.heavy, own(6871)) * awake + down, busy ? 0 : lid(at - lag), 0.5 * ache)
       t[WIDE] = Math.max(t[WIDE], z.gaze[1] * 0.8)
     }
     for (let k = 0; k < w.length; k++) {
@@ -154,13 +155,6 @@ export class Face {
     }
     this.jaw += Math.max(-open * dt, Math.min(open * dt, Math.min(F.most, jaw) - this.jaw))
   }
-}
-
-const lerp = (r: readonly [number, number], k: number) => r[0] + (r[1] - r[0]) * k
-
-const smooth = (u: number) => {
-  u = u < 0 ? 0 : u > 1 ? 1 : u
-  return u * u * (3 - 2 * u)
 }
 
 const lid = (t: number) => (t < 0 || t > 0.5 ? 0 : smooth(t / 0.1) * (1 - smooth((t - 0.16) / 0.32)))

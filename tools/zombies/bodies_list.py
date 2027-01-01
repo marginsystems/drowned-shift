@@ -1,4 +1,3 @@
-# Who is under the water, and the bones the game poses. Data only.
 FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb']
 BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'jaw']
 PARENT = {'spine_01': 'pelvis', 'spine_02': 'spine_01', 'spine_03': 'spine_02', 'neck_01': 'spine_03', 'head': 'neck_01', 'jaw': 'head'}
@@ -8,20 +7,16 @@ for s in 'lr':
 for s in 'lr':
     for a, b in (('thigh', 'pelvis'), ('calf', 'thigh_' + s), ('foot', 'calf_' + s), ('ball', 'foot_' + s)):
         BONES.append(f'{a}_{s}'); PARENT[f'{a}_{s}'] = b
-# Fingers last: the game poses them by a curl and skips them far away.
 for s in 'lr':
     for f in FINGERS:
         BONES += [f'{f}_01_{s}', f'{f}_02_{s}']; PARENT[f'{f}_01_{s}'] = 'hand_' + s; PARENT[f'{f}_02_{s}'] = f'{f}_01_{s}'
 MERGE = {'Root': 'pelvis', **{f'{f}_03_{s}': f'{f}_02_{s}' for f in FINGERS for s in 'lr'}}
 
 def both(**k): return {x: w for n, w in k.items() for s in 'lr' for x in ['/'.join((n.split('__')[0], f"{s}-{n.split('__')[1].replace('_', '-')}"))] for w in [w]}
-# What the sea did to every face: eyes sunk in and open, cheeks and temples hollow, lips drawn back from the teeth.
 FACE = {**both(eyes__eye_push1_in=.8, eyes__eye_push2_in=.7, eyes__eye_height2_incr=.55, eyes__eye_height1_incr=.4, eyes__eye_bag_incr=.7, cheek__cheek_volume_decr=1, cheek__cheek_inner_decr=.9, cheek__cheek_bones_incr=.5),
         'mouth/mouth-upperlip-height-decr': .8, 'mouth/mouth-lowerlip-height-decr': .8, 'mouth/mouth-upperlip-volume-decr': 1, 'mouth/mouth-lowerlip-volume-decr': 1, 'mouth/mouth-upperlip-middle-up': .7, 'mouth/mouth-lowerlip-middle-down': .9,
         'mouth/mouth-scale-horiz-incr': .4, 'forehead/forehead-temple-decr': .8, 'head/head-fat-decr': .8, 'nose/nose-volume-decr': .5, 'expression/units/caucasian/mouth-retraction': .5, 'expression/units/caucasian/mouth-parling': .45}
 
-# What a face does, for the close version: expression units of MakeHuman and how much of each. src/zombies/face.ts mixes them in this order.
-# With a side, only that half of the face follows.
 def pair(name, k): return [(name.replace('*', s), k) for s in ('left', 'right')]
 SHAPES = {
     'lidL': [('eye-left-closure', 1)], 'lidR': [('eye-right-closure', 1)],
@@ -33,9 +28,6 @@ SHAPES = {
     'crooked': [('mouth-corner-puller', .7, 'left'), ('mouth-elevation', .7, 'left'), ('nose-left-elevation', 1), ('eye-left-slit', .5), ('eyebrows-right-up', 1)],
 }
 
-# hem: how much wider than the leg the cloth is for a shot, at thigh and calf.
-# shape: MakeHuman macros, 0..1. wear: (kind, asset, look). face: what differs from FACE. extra: what bodies_extra.py hangs on them.
-# The looks are in bodies_look.py.
 EYES = ('eyes', 'low-poly', 'eyes'); TEETH = ('teeth', 'teeth_shape03', 'teeth')
 BODIES = [
     dict(name='gutter', shape=dict(gender=1, age=.74, muscle=.5, weight=.42, height=.55), skin='jartur69_old_slavic_male_with_genitals_and_beard',

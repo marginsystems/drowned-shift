@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { Heft, HEFT } from '../../src/zombies/heft.ts'
-import { B, limb } from '../../src/zombies/motion.ts'
-import { Mode } from '../../src/zombies/sim.ts'
+import { limb } from '../../src/zombies/motion.ts'
+import { Mode } from '../../src/zombies/sim/drowned.ts'
 import { captured, files, stage } from './stage.ts'
 
 const V = THREE.Vector3,

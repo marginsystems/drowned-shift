@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
-import { B } from '../../src/zombies/motion.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { RADIUS } from '../../src/zombies/tuning.ts'
 import { stage } from './stage.ts'
 

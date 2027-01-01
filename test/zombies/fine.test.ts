@@ -1,11 +1,9 @@
 import { readFileSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
-import { PIECE, STIFF } from '../../src/zombies/outfits.ts'
 import { FINE, LAYERS, SHEET, plainSheet, slopes } from '../../src/zombies/fine.ts'
+import { PIECE, STIFF } from '../../src/zombies/outfits.ts'
 import { sourceOnOneLine } from './stage.ts'
-
-const own = sourceOnOneLine('src/zombies/view.ts')
 
 it('the picture of the fine surface is there, as large as the game expects it, and small to load', () => {
   const file = 'public/zombies/detail.webp',
@@ -45,7 +43,7 @@ it('without the picture it is flat and not looked into, and it is off on low qua
   const t = plainSheet()
   expect([t.image.width, t.image.height, t.image.depth]).toEqual([1, 1, 1])
   const index = sourceOnOneLine('src/zombies/index.ts')
-  expect(own).toContain('fineOn = { value: 0 }')
+  expect(sourceOnOneLine('src/zombies/view/materials.ts')).toContain('fineOn = { value: 0 }')
   expect(index).toContain("view.closeOn = ctx.quality !== 'low' view.fineOn.value = fine && view.closeOn ? 1 : 0")
   expect(index).toMatch(/void sheet\.then\( ?t => \{.*fine = true \}, e => console\.warn/)
   expect(index).not.toMatch(/await (sheet|readSheet)/)
@@ -66,7 +64,7 @@ it('it fades out before it ends, asks for no derivative inside a branch, and thr
   expect(rough).toBeGreaterThan(0)
   expect(maps).toBeGreaterThan(rough)
   expect(lit.indexOf('#include <lights_physical_fragment>')).toBeGreaterThan(maps)
-  expect(own).toMatch(/replace\( ?'#include <normal_fragment_maps>'/)
+  expect(sourceOnOneLine('src/zombies/view/fragment.ts')).toMatch(/replace\( ?'#include <normal_fragment_maps>'/)
   expect(THREE.ShaderChunk.aomap_fragment).toContain('float ambientOcclusion =')
   expect(THREE.ShaderLib.standard.fragmentShader).toContain('varying vec3 vViewPosition;')
 })

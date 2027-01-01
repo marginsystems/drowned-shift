@@ -1,6 +1,9 @@
 import type { Stations } from '../contract.ts'
-import { B, BONES, conj, hand, limb, long, mul, nlerp, rotate, turn, type Body, type Rig } from './motion.ts'
+import { B, BONES } from './bones.ts'
+import { smooth } from './ease.ts'
+import { hand, limb, type Body, type Rig } from './motion.ts'
 import { GRIP } from './tuning.ts'
+import { conj, long, mul, nlerp, rotate, turn } from './turns.ts'
 
 export type Held = NonNullable<ReturnType<NonNullable<Stations['grip']>>>
 
@@ -25,11 +28,7 @@ export class Clasp {
   }
 }
 
-const smooth = (x: number) => {
-    x = x < 0 ? 0 : x > 1 ? 1 : x
-    return x * x * (3 - 2 * x)
-  },
-  hold = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x)
+const hold = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x)
 
 const R = new Float32Array(4),
   Q = new Float32Array(12),

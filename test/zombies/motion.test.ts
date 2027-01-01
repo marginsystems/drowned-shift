@@ -1,9 +1,12 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { arc, B, readSet, rotate, type ClipFile } from '../../src/zombies/motion.ts'
-import { Mode } from '../../src/zombies/sim.ts'
-import { captured, dir, read, stage } from './stage.ts'
+import { B } from '../../src/zombies/bones.ts'
+import { plainCast } from '../../src/zombies/fallback.ts'
+import { readSet, castOf, type ClipFile, type Cast } from '../../src/zombies/motion.ts'
+import { Mode } from '../../src/zombies/sim/drowned.ts'
+import { arc, rotate } from '../../src/zombies/turns.ts'
 import { joint, leg, readRig } from '../../tools/zombies/motion.ts'
+import { captured, dir, read, stage, files } from './stage.ts'
 
 let seed = 7
 const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
@@ -120,3 +123,36 @@ describe.each([['free', false], ...(captured ? [['captured', true] as [string, b
     })
   },
 )
+
+describe('which clip plays which part', () => {
+  const { clips, cast } = files(false, captured)
+  it('names only clips that are there', () => {
+    const walk = (o: unknown): void => {
+      if (typeof o === 'string') expect(clips.has(o), o).toBe(true)
+      else if (o && typeof o === 'object')
+        Object.values(o).forEach(v => {
+          if (typeof v !== 'number') walk(v)
+        })
+    }
+    walk(cast)
+    walk(castOf(plainCast, undefined, clips))
+  })
+  it('fills in what a set leaves out or names wrongly', () => {
+    const c = castOf(
+      cast,
+      {
+        walk: ['nothing', 'walk_limp'],
+        run: ['nothing'],
+        blow: { walk: [{ clip: 'nothing', hit: 1, end: 2 }] } as Cast['blow'],
+        climb: { up: 'climb', over: 'nothing' },
+      },
+      clips,
+    )
+    expect(c.walk).toEqual(['walk_limp'])
+    expect(c.run).toEqual(cast.run)
+    expect(c.blow).toEqual(cast.blow)
+    expect(c.climb).toEqual(cast.climb)
+    expect(c.death).toEqual(cast.death)
+    expect(castOf(plainCast, (JSON.parse('{}') as ClipFile).cast, clips)).toEqual(plainCast)
+  })
+})

@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { part } from '../../src/zombies/hits.ts'
-import { B } from '../../src/zombies/motion.ts'
 import { captured, stage } from './stage.ts'
 
 function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') {

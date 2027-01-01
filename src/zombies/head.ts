@@ -1,12 +1,11 @@
 import { Quaternion, Vector3 } from 'three'
 import { STEP, type World } from '../contract.ts'
+import { B, BONES } from './bones.ts'
 import { SHAPES } from './face.ts'
-import { B, BONES, type Rig } from './motion.ts'
-import type { Drowned } from './sim.ts'
+import { Loose } from './loose.ts'
+import type { Rig } from './motion.ts'
+import type { Drowned } from './sim/drowned.ts'
 import { SWINGS } from './swing.ts'
-import { SEVER } from './tuning.ts'
-import type { Shown } from './view.ts'
-import { Wounds } from './wounds.ts'
 
 const down = new Vector3(0, -1, 0),
   axis = new Vector3(),
@@ -16,20 +15,8 @@ const down = new Vector3(0, -1, 0),
 
 const joint = B.head * 3
 
-class Head implements Shown {
-  body = -1
-  size = 1
-  outfit = 0
-  seed = 0
-  wet = 0
-  moon = 0
-  fade = 0
-  wq = new Float32Array(BONES * 4)
-  pq = new Float32Array(BONES * 4)
-  wp = new Float32Array(BONES * 3)
-  pp = new Float32Array(BONES * 3)
-  gone = new Float32Array(BONES).fill(1).fill(0, B.head, B.jaw + 1)
-  wounds = new Wounds()
+class Head extends Loose {
+  override gone = new Float32Array(BONES).fill(1).fill(0, B.head, B.jaw + 1)
   gaze = new Float32Array(2)
   face = { was: new Float32Array(SHAPES.length), now: new Float32Array(SHAPES.length) }
   swings = { pq: new Float32Array(SWINGS * 4), wq: new Float32Array(SWINGS * 4) }
@@ -37,21 +24,11 @@ class Head implements Shown {
   private speed = new Vector3()
   private spin = new Vector3()
   private radius = 0
-  private life = 0
   private still = false
 
   take(z: Drowned, rig: Rig, point: Vector3, dir: Vector3, push: number) {
-    this.body = z.body
-    this.size = z.size
-    this.outfit = z.outfit
-    this.seed = z.seed
-    this.wet = z.wet
-    this.moon = z.moon
+    this.takeFrom(z)
     this.still = false
-    this.fade = this.life = 0
-    this.wp.set(z.wp)
-    this.wq.set(z.wq)
-    this.wounds.copyFrom(z.wounds)
     this.gaze.set(z.gaze)
     this.face.was.set(z.face.now)
     this.face.now.set(z.face.now)
@@ -89,15 +66,7 @@ class Head implements Shown {
   }
 
   step(world: World, dt: number) {
-    if (this.body < 0) return
-    this.life += dt
-    if (this.life >= SEVER.seconds) {
-      this.body = -1
-      return
-    }
-    this.fade = Math.max(0, 1 - (SEVER.seconds - this.life) / SEVER.fade)
-    this.wounds.step(this.wq, dt)
-    if (this.still) return
+    if (!this.lasts(dt) || this.still) return
     this.pp.set(this.wp)
     this.pq.set(this.wq)
     this.swings.pq.set(this.swings.wq)
@@ -154,7 +123,7 @@ class Head implements Shown {
 
 const parts = [B.pelvis, B.head, B.jaw]
 
-export const HEADS = 6
+const HEADS = 6
 
 export class LooseHeads {
   readonly slots = Array.from({ length: HEADS }, () => new Head())

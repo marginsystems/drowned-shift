@@ -1,10 +1,23 @@
 import * as THREE from 'three'
 import { SHAPES } from './face.ts'
-import { ACROSS, type Close } from './view.ts'
+import { ACROSS } from './view/layout.ts'
 
 export interface BodyMesh {
   geometry: THREE.BufferGeometry
   material: THREE.MeshStandardMaterial
+}
+
+export interface Faces {
+  map: THREE.DataTexture
+  count: number
+  eyes: THREE.Vector4[]
+}
+
+export interface Close {
+  near: THREE.BufferGeometry
+  far: THREE.BufferGeometry
+  material: THREE.MeshStandardMaterial
+  faces?: Faces | undefined
 }
 
 export const bodiesFrom = (scene: THREE.Object3D, bodies: number, lods: number): BodyMesh[][] =>
@@ -31,8 +44,8 @@ export const closeFrom = (scene: THREE.Object3D, bodies: number): Close[] =>
     }
   })
 
-export function facesOf(g: THREE.BufferGeometry, eyes?: number[][]): Close['faces'] {
-  if (g.userData.faces) return g.userData.faces as Close['faces']
+export function facesOf(g: THREE.BufferGeometry, eyes?: number[][]): Faces | undefined {
+  if (g.userData.faces) return g.userData.faces as Faces
   const P = g.morphAttributes.position,
     N = g.morphAttributes.normal
   if (P?.length !== SHAPES.length || N?.length !== SHAPES.length) return undefined

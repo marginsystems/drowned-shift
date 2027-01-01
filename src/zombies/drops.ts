@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { STEP } from '../contract.ts'
-import { B, BONES, type Body, long, rotate } from './motion.ts'
+import { B, BONES } from './bones.ts'
+import type { Body } from './motion.ts'
 import { PIECE, worn } from './outfits.ts'
+import { long, rotate } from './turns.ts'
 
 export const DROPS = {
   near: 5,
@@ -16,7 +18,7 @@ export const DROPS = {
   g: 9.81,
 } as const
 
-export const GLASS = { body: 0.05, edge: 0.5, point: 0.9, clear: 0.3 } as const
+const GLASS = { body: 0.05, edge: 0.5, point: 0.9, clear: 0.3 } as const
 
 const NORMAL = `vec2 disc = vUv_ * 2.0 - 1.0; float out_ = length(disc), soft = max(fwidth(out_), 1e-3); if (out_ >= 1.0) discard;
   #include <normal_fragment_begin>

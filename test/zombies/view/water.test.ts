@@ -1,0 +1,106 @@
+import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { STEP } from '../../../src/contract.ts'
+import { FILM, WATER } from '../../../src/zombies/view/water.ts'
+
+const fragment = readFileSync('src/zombies/view/fragment.ts', 'utf8'),
+  index = readFileSync('src/zombies/index.ts', 'utf8')
+
+function rise(p: number[], grain: (x: number, y: number, z: number) => number) {
+  const i = p.map(Math.floor),
+    f = p.map((v, k) => v - i[k]),
+    u = f.map(t => t * t * (3 - 2 * t)),
+    d = f.map(t => 6 * t * (1 - t)),
+    at = (x: number, y: number, z: number) => grain(i[0] + x, i[1] + y, i[2] + z)
+  const a = at(0, 0, 0),
+    b = at(1, 0, 0),
+    c = at(0, 1, 0),
+    e = at(1, 1, 0),
+    g = at(0, 0, 1),
+    h = at(1, 0, 1),
+    k = at(0, 1, 1),
+    l = at(1, 1, 1),
+    kx = b - a,
+    ky = c - a,
+    kz = g - a,
+    xy = a - b - c + e,
+    yz = a - c - g + k,
+    zx = a - b - g + h,
+    all = -a + b + c - e + g - h - k + l
+  return [
+    d[0] * (kx + xy * u[1] + zx * u[2] + all * u[1] * u[2]),
+    d[1] * (ky + yz * u[2] + xy * u[0] + all * u[2] * u[0]),
+    d[2] * (kz + zx * u[0] + yz * u[1] + all * u[0] * u[1]),
+    a +
+      kx * u[0] +
+      ky * u[1] +
+      kz * u[2] +
+      xy * u[0] * u[1] +
+      yz * u[1] * u[2] +
+      zx * u[2] * u[0] +
+      all * u[0] * u[1] * u[2],
+  ]
+}
+
+describe('the film of water', () => {
+  it('knows its own slope: what the shader works out in one go is what one gets from two heights side by side', () => {
+    const text = WATER.replace(/\s+/g, ' ')
+    for (const part of [
+      'kx + xy * u.y + zx * u.z + all_ * u.y * u.z',
+      'ky + yz * u.z + xy * u.x + all_ * u.z * u.x',
+      'kz + zx * u.x + yz * u.y + all_ * u.x * u.y',
+      'xy = a - b - c + e',
+      'yz = a - c - g + k',
+      'zx = a - b - g + h',
+      'all_ = -a + b + c - e + g - h - k + l',
+    ])
+      expect(text).toContain(part)
+    const grain = (x: number, y: number, z: number) => {
+      const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453
+      return s - Math.floor(s)
+    }
+    for (let n = 0; n < 200; n++) {
+      const p = [n * 0.137 - 9, n * 0.291 + 3, n * 0.073 - 4],
+        r = rise(p, grain)
+      for (let k = 0; k < 3; k++) {
+        const q = p.slice(),
+          o = p.slice()
+        q[k] += 1e-5
+        o[k] -= 1e-5
+        if (Math.floor(q[k]) !== Math.floor(o[k])) continue
+        expect((rise(q, grain)[3] - rise(o, grain)[3]) / 2e-5).toBeCloseTo(r[k], 4)
+      }
+    }
+  })
+
+  it('is only there close to the eye, on what stands upright, and never on eyes, teeth, hair or weed', () => {
+    const line = fragment.split('\n').filter(l => l.includes('film = water('))
+    expect(line).toHaveLength(1)
+    expect(line[0]).toMatch(/if \(wade > 0\.0 && \(vPiece < 4\.5 \|\| vPiece > 6\.5\)\)/)
+    expect(fragment).toContain('float wade = max(vOne.x - floor(vOne.x + 0.5), 0.0) * 2.5;')
+    expect(line[0]).toContain('vFace.y')
+    expect(fragment).toMatch(/if \(close > 0\.0 && eye < 0\.5\) \{\n/)
+    expect(fragment).toMatch(/close \*= .*\(1\.0 - tooth\)/)
+    expect(line[0]).toContain('close * wade * min(1.0, 1.4 * vOne.w)')
+    expect(FILM.thin).toBeLessThan(FILM.wide)
+    expect(FILM.wide).toBeLessThan(0.01)
+  })
+
+  it('runs in the time of the game, and evenly between two steps when that time is slow', () => {
+    expect(WATER).not.toMatch(/uniform|time/i)
+    expect(fragment).toContain('water(vBind, vOne.z, pixel)')
+    expect(index).toContain('ctx.now - (1 - alpha) * STEP')
+    expect(index).not.toMatch(/performance|Date\./)
+    const at = (now: number, alpha: number) => now - (1 - alpha) * STEP
+    expect(at(1, 1)).toBeCloseTo(at(1 + STEP, 0), 12)
+  })
+
+  it('no names of the shader are taken twice, and brackets close', () => {
+    for (const [open, close] of ['{}', '()', '[]']) expect(WATER.split(open).length).toBe(WATER.split(close).length)
+    const mine = [...WATER.matchAll(/^(?:float|vec[234]) (\w+)\(/gm)].map(m => m[1]),
+      three = THREE.ShaderLib.standard.fragmentShader + Object.values(THREE.ShaderChunk).join('\n')
+    expect(mine).toEqual(expect.arrayContaining(['rise', 'runnel', 'water']))
+    for (const name of mine) expect(three).not.toMatch(new RegExp(`(float|vec[234]) ${name}\\(`))
+  })
+})

@@ -1,11 +1,9 @@
-import { B, limb, long, mul } from './motion.ts'
+import { B } from './bones.ts'
+import { smooth } from './ease.ts'
+import { limb } from './motion.ts'
+import { long, mul } from './turns.ts'
 
 export const HEFT = { most: 3, blow: 5, fast: 6.5, back: 14, slide: 2.5, tip: 0.03 }
-
-const smooth = (u: number) => {
-  u = u < 0 ? 0 : u > 1 ? 1 : u
-  return u * u * (3 - 2 * u)
-}
 
 const U = new Float64Array(3),
   X = new Float64Array(3),

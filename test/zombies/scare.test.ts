@@ -1,16 +1,16 @@
-import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { B } from '../../src/zombies/motion.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
+import { describe, expect, it } from 'vitest'
+import { B } from '../../src/zombies/bones.ts'
+import type { Drowned } from '../../src/zombies/sim/drowned.ts'
 import { CORPSE, LISTEN, QUICKER, SILL, WATCH, WINDOW } from '../../src/zombies/tuning.ts'
-import { captured, stage } from './stage.ts'
+import { captured, stage, type Stage } from './stage.ts'
 
 const eye = new THREE.Vector3(),
   v = new THREE.Vector3(),
   q = new THREE.Quaternion(),
   middle = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]
 
-function past(s: ReturnType<typeof stage>, z: Drowned) {
+function past(s: Stage, z: Drowned) {
   s.player.eye(eye)
   const h = B.head
   q.set(z.wq[h * 4], z.wq[h * 4 + 1], z.wq[h * 4 + 2], z.wq[h * 4 + 3]).invert()
@@ -287,7 +287,7 @@ describe.each([
     return z.feign === 1 ? { s, z } : null
   }
 
-  function step(s: ReturnType<typeof stage>, z: Drowned, far: number) {
+  function step(s: Stage, z: Drowned, far: number) {
     const a = B.armL * 3,
       x = (z.wp[a] + z.wp[a + 9]) / 2,
       w = (z.wp[a + 2] + z.wp[a + 11]) / 2,

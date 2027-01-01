@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { STEP } from '../../src/contract.ts'
+import { B, BONES } from '../../src/zombies/bones.ts'
 import { type Doing, Face, SHAPES } from '../../src/zombies/face.ts'
 import { facesOf } from '../../src/zombies/files.ts'
-import { B, BONES } from '../../src/zombies/motion.ts'
 import { FEEL } from '../../src/zombies/tuning.ts'
-import { ACROSS } from '../../src/zombies/view.ts'
+import { ACROSS } from '../../src/zombies/view/layout.ts'
 import { stage } from './stage.ts'
 
 const at = Object.fromEntries(SHAPES.map((n, i) => [n, i])) as Record<(typeof SHAPES)[number], number>

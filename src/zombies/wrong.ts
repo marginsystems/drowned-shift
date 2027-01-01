@@ -1,8 +1,8 @@
-import { B } from './motion.ts'
+import { B } from './bones.ts'
 
 type Turns = [bone: number, x: number, y: number, z: number][]
 
-export interface Wrong {
+interface Wrong {
   turns: Turns
   arms: { arm: 1 | 2; high: number; out: number; far: number }[]
 }

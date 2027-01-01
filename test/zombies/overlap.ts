@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import type { Player, World } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { shapes, tip } from '../../src/zombies/hits.ts'
-import { B, type Rig } from '../../src/zombies/motion.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import type { Rig } from '../../src/zombies/motion.ts'
+import { Mode, type Drowned } from '../../src/zombies/sim/drowned.ts'
 
 const TRUNK = new Set<number>([B.head, B.neck, B.pelvis, B.spine2]),
   ARM = new Set<number>([B.armL, B.foreL, B.armR, B.foreR]),
@@ -37,7 +38,7 @@ function apart(a: number[], b: number[]) {
   return Math.hypot(wx + ux * s - vx * t, wy + uy * s - vy * t, wz + uz * s - vz * t)
 }
 
-export class Tally {
+class Tally {
   n = 0
   deep: number[] = []
   longest = 0
@@ -81,7 +82,7 @@ export class Tally {
   }
 }
 
-export interface Overlaps {
+interface Overlaps {
   trunk: Tally
   arm: Tally
   you: Tally

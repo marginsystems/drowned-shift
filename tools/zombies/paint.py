@@ -1,14 +1,9 @@
-"""How dark and how different is the paint of the bodies? Reads the files that the game loads, at every corner of every body.
-
-    python3 -I tools/zombies/paint.py [folder with bodies.glb]
-
-Skin is to be dark, with pale and black in it; what they wear is to be darker at the hems than at the shoulders, for it is soaked from below. Ends with 1 if one of them is not."""
 import io, json, struct, sys
 import numpy as np
 from PIL import Image
 
-SKIN = dict(median=(.02, .075), spread=2.2) # brightness, 0 to 1 as light: the middle, and how many times brighter the light tenth is than the dark one
-HEMS = .85 # at most that much of the brightness of the shoulders, on the average of all six
+SKIN = dict(median=(.02, .075), spread=2.2)
+HEMS = .85
 
 
 def read(path):
@@ -38,7 +33,7 @@ def main(folder):
         if not SKIN['median'][0] < mid < SKIN['median'][1]: bad.append(f'body {body}: the skin is {mid:.3f}')
         if high / low < SKIN['spread']: bad.append(f'body {body}: all of its skin is alike')
     soaked = float(np.nanmean(hems)); print(f'hems against shoulders: {soaked:.2f}')
-    if not soaked <= HEMS: bad.append('the hems are not soaked, or nobody wears anything') # not a number is no pass either
+    if not soaked <= HEMS: bad.append('the hems are not soaked, or nobody wears anything')
     print('\n'.join(bad) or 'ok'); return bool(bad)
 
 

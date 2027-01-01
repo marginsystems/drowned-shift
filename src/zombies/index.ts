@@ -2,9 +2,9 @@ import type * as THREE from 'three'
 import { STEP, type Ctx, type Zombies } from '../contract.ts'
 import { isPhone, releaseBytes } from '../core/phone.ts'
 import { Drops, placesOf } from './drops.ts'
+import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
 import { bodiesFrom, closeFrom } from './files.ts'
 import { readSheet } from './fine.ts'
-import { plainBody, plainCast, plainClips, plainRig } from './fallback.ts'
 import { castOf, readClips, readRig, readSet, type ClipFile, type RigFile } from './motion.ts'
 import { createSim, type Sim } from './sim.ts'
 import { MAX } from './tuning.ts'
@@ -63,7 +63,7 @@ export function createZombies(ctx: Ctx): Zombies {
         whole = 0
       }
       const aniso = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy()),
-        sharp = (list: THREE.MeshStandardMaterial[]) => {
+        sharp = (list: readonly THREE.MeshStandardMaterial[]) => {
           for (const m of list) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = aniso
         }
       sharp(view.mats)

@@ -1,7 +1,9 @@
 import type * as THREE from 'three'
 import type { HitPart } from '../contract.ts'
-import { B, type Body, long } from './motion.ts'
-import type { Drowned } from './sim.ts'
+import { B } from './bones.ts'
+import type { Body } from './motion.ts'
+import type { Drowned } from './sim/drowned.ts'
+import { long } from './turns.ts'
 
 const SHAPE: [number, number, number, number?][] = [
   [B.head, -1, 0.115],

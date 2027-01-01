@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
+import { B } from '../../src/zombies/bones.ts'
 import { AXIS, ELBOW, Elbows } from '../../src/zombies/elbow.ts'
-import { B, Pose, sample, solve } from '../../src/zombies/motion.ts'
+import { Pose, sample, solve } from '../../src/zombies/motion.ts'
 import { captured, files, stage } from './stage.ts'
 
 type Bones = ArrayLike<number>
