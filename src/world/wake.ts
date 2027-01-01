@@ -4,12 +4,14 @@ import { Vector4, type Vector3 } from 'three'
 import type { Ctx } from '../contract.ts'
 import { FLOORS } from './layout.ts'
 
-const LIMIT = 6, LIFE = 0.92
+const LIMIT = 6,
+  LIFE = 0.92
 const floors = FLOORS.filter(f => !f.up && f.y === 0 && (f.surface === 'concrete' || f.surface === 'wood'))
 
 export function createWake(ctx: Ctx) {
   const waves = Array.from({ length: LIMIT }, () => ({ x: 0, z: 0, born: -Infinity, strength: 0 }))
-  const wWaves = { value: waves.map(() => new Vector4()) }, wWaveCount = { value: 0 }
+  const wWaves = { value: waves.map(() => new Vector4()) },
+    wWaveCount = { value: 0 }
 
   function find(id: number) {
     return ctx.zombies?.list.find(z => z.id === id)
@@ -18,16 +20,27 @@ export function createWake(ctx: Ctx) {
   function place(x: number, z: number, strength: number, delay: number) {
     // Keep the heavy hits in a crowd. Replace a fading crest before a new
     // one, even during the few frames it takes to spread out from the foot.
-    let slot = -1, least = strength
+    let slot = -1,
+      least = strength
     for (let i = 0; i < LIMIT; i++) {
-      const w = waves[i]!, age = (ctx.now - w.born) / LIFE
-      if (age >= 1) { slot = i; break }
+      const w = waves[i]!,
+        age = (ctx.now - w.born) / LIFE
+      if (age >= 1) {
+        slot = i
+        break
+      }
       const left = w.strength * (1 - Math.max(0, age)) ** 2
-      if (left < least) { least = left; slot = i }
+      if (left < least) {
+        least = left
+        slot = i
+      }
     }
     if (slot < 0) return
     const w = waves[slot]!
-    w.x = x; w.z = z; w.strength = strength; w.born = ctx.now + delay
+    w.x = x
+    w.z = z
+    w.strength = strength
+    w.born = ctx.now + delay
   }
 
   function splash(p: Vector3, strength: number, span = 0, yaw = 0) {
@@ -37,7 +50,8 @@ export function createWake(ctx: Ctx) {
       if (!span) place(p.x, p.z, strength, 0)
       else {
         // Two feet bracing, or one shoulder hitting just before the other.
-        const x = span * Math.cos(yaw), z = -span * Math.sin(yaw)
+        const x = span * Math.cos(yaw),
+          z = -span * Math.sin(yaw)
         place(p.x - x, p.z - z, strength, 0)
         place(p.x + x, p.z + z, strength * 0.81, 0.04)
       }
@@ -71,7 +85,8 @@ export function createWake(ctx: Ctx) {
       const scale = ctx.settings?.fewerFlashes ? 0.35 : 1
       let count = 0
       for (let i = 0; i < LIMIT; i++) {
-        const w = waves[i]!, t = time - w.born
+        const w = waves[i]!,
+          t = time - w.born
         if (t <= 0 || t >= LIFE) continue
         const radius = 0.055 + t * (1.02 + w.strength * 2.6)
         const slope = w.strength * Math.min(1, t / 0.05) * (1 - t / LIFE) ** 2
@@ -79,11 +94,14 @@ export function createWake(ctx: Ctx) {
       }
       wWaveCount.value = count
     },
-    reset() { for (const w of waves) w.born = -Infinity; wWaveCount.value = 0 },
+    reset() {
+      for (const w of waves) w.born = -Infinity
+      wWaveCount.value = 0
+    },
   }
 }
 
-export const WAKE = /* glsl */`
+export const WAKE = /* glsl */ `
 uniform vec4 wWaves[${LIMIT}];
 uniform int wWaveCount;
 vec2 wSlope(vec2 p) {

@@ -11,28 +11,49 @@ export const FINE = { near: 2.5, far: 5 }
 
 /** From the heights (four bytes a texel, the first counts) to slopes in x and y (0 to 255, 128 is flat) and the height, layer by layer. */
 export function slopes(rgba: ArrayLike<number>, { size, edge, layers } = SHEET): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(size * size * layers * 4), wrap = size - 1
+  const out = new Uint8Array(size * size * layers * 4),
+    wrap = size - 1
   for (let l = 0, o = 0; l < layers; l++) {
-    const top = l * (size + edge * 2) + edge, at = (x: number, y: number) => rgba[((top + (y & wrap)) * size + (x & wrap)) * 4]!
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++, o += 4) { out[o] = 128 + Math.max(-127, Math.min(127, at(x + 1, y) - at(x - 1, y))); out[o + 1] = 128 + Math.max(-127, Math.min(127, at(x, y + 1) - at(x, y - 1))); out[o + 2] = at(x, y); out[o + 3] = 255 }
+    const top = l * (size + edge * 2) + edge,
+      at = (x: number, y: number) => rgba[((top + (y & wrap)) * size + (x & wrap)) * 4]!
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++, o += 4) {
+        out[o] = 128 + Math.max(-127, Math.min(127, at(x + 1, y) - at(x - 1, y)))
+        out[o + 1] = 128 + Math.max(-127, Math.min(127, at(x, y + 1) - at(x, y - 1)))
+        out[o + 2] = at(x, y)
+        out[o + 3] = 255
+      }
   }
   return out
 }
 export async function readSheet(data: ArrayBuffer): Promise<THREE.DataArrayTexture> {
-  const { size, edge, layers } = SHEET, picture = await createImageBitmap(new Blob([data])), high = (size + edge * 2) * layers
-  if (picture.width !== size || picture.height !== high) throw new Error(`the fine surface is ${picture.width} x ${picture.height}`)
-  const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = high; const c = canvas.getContext('2d', { willReadFrequently: true })!; c.drawImage(picture, 0, 0); picture.close()
+  const { size, edge, layers } = SHEET,
+    picture = await createImageBitmap(new Blob([data])),
+    high = (size + edge * 2) * layers
+  if (picture.width !== size || picture.height !== high)
+    throw new Error(`the fine surface is ${picture.width} x ${picture.height}`)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = high
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
+  c.drawImage(picture, 0, 0)
+  picture.close()
   return sheet(slopes(c.getImageData(0, 0, size, high).data), size, layers)
 }
 export function sheet(data: Uint8Array<ArrayBuffer>, size: number, layers: number): THREE.DataArrayTexture {
-  const t = new THREE.DataArrayTexture(data, size, size, layers); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true
+  const t = new THREE.DataArrayTexture(data, size, size, layers)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.needsUpdate = true
   return t
 }
 /** Without the picture: flat, and never looked into. */
 export const plainSheet = () => sheet(new Uint8Array([128, 128, 128, 255]), 1, 1)
 
 /** Slopes are metres up for a metre along; the last number of each is how long its tile is, in metres. */
-export const LAYERS = /* glsl */`
+export const LAYERS = /* glsl */ `
 uniform highp sampler2DArray fineMap; uniform float fineOn, stiff;
 /** Slope of one layer in the space of the bind pose, and its height. The steps across a pixel come from outside, for no branch may ask for them. */
 vec4 fine(float layer, float tile, vec3 w, vec3 dx, vec3 dy) {

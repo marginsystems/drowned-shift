@@ -25,38 +25,45 @@ function encounter(gait: Gait = 'walk', health = 90, own = false) {
 }
 
 describe.each(captured ? [false, true] : [false])('cleaver pursuit with captured clips %s', own => {
-  it.each([B.thighL, B.thighR, B.calfL, B.calfR, B.footL, B.footR])('separates bone %i, hits the floor and follows a moving player', bone => {
-    const { s, z, cut, at } = encounter('walk', 90, own)
-    const high = at(B.pelvis).y
-    cut(bone)
-    expect(z.gait).toBe('crawl')
-    expect(z.health).toBeCloseTo(36)
-    expect(z.stump[bone]).toBeCloseTo(0.58)
-    expect(z.gone[bone + 1]).toBe(1)
-    expect(z.gone[bone < B.thighR ? B.ballR : B.ballL]).toBe(0)
-    expect(z.fall.on).toBe(true)
-    expect(s.log.find(e => e.name === 'zombie:hit')?.e).toMatchObject({ damage: 54, lethal: false })
-    let low = high
-    for (let i = 0; i < 2 / STEP && z.fall.on; i++) {
-      s.step(); low = Math.min(low, at(B.pelvis).y)
-      expect(z.wp.every(Number.isFinite)).toBe(true)
-    }
-    expect(low).toBeLessThan(high - 0.25)
-    expect(z.fall.on).toBe(false)
-    expect(z.mode).toBe(Mode.Chase)
-    s.player.position.set(-2.5, 0, 1)
-    const distance = () => s.player.position.distanceTo(z.position)
-    const before = distance()
-    for (let i = 0; i < 30 / STEP && !s.stats.hurt; i++) {
-      s.step()
-      if (z.mode === Mode.Up || z.gait !== 'crawl') throw Error('stood up after a cut')
-    }
-    expect(distance()).toBeLessThan(before)
-    expect(s.stats.hurt).toBeGreaterThan(0)
-    expect(at(B.head).y).toBeLessThan(1)
-    expect(s.log.filter(e => e.name === 'zombie:swing').at(-1)?.e).toMatchObject({ hit: true, at: { y: expect.closeTo(z.position.y + CLAW.leg, 2) } })
-    expect(s.log.some(e => e.name === 'zombie:die')).toBe(false)
-  })
+  it.each([B.thighL, B.thighR, B.calfL, B.calfR, B.footL, B.footR])(
+    'separates bone %i, hits the floor and follows a moving player',
+    bone => {
+      const { s, z, cut, at } = encounter('walk', 90, own)
+      const high = at(B.pelvis).y
+      cut(bone)
+      expect(z.gait).toBe('crawl')
+      expect(z.health).toBeCloseTo(36)
+      expect(z.stump[bone]).toBeCloseTo(0.58)
+      expect(z.gone[bone + 1]).toBe(1)
+      expect(z.gone[bone < B.thighR ? B.ballR : B.ballL]).toBe(0)
+      expect(z.fall.on).toBe(true)
+      expect(s.log.find(e => e.name === 'zombie:hit')?.e).toMatchObject({ damage: 54, lethal: false })
+      let low = high
+      for (let i = 0; i < 2 / STEP && z.fall.on; i++) {
+        s.step()
+        low = Math.min(low, at(B.pelvis).y)
+        expect(z.wp.every(Number.isFinite)).toBe(true)
+      }
+      expect(low).toBeLessThan(high - 0.25)
+      expect(z.fall.on).toBe(false)
+      expect(z.mode).toBe(Mode.Chase)
+      s.player.position.set(-2.5, 0, 1)
+      const distance = () => s.player.position.distanceTo(z.position)
+      const before = distance()
+      for (let i = 0; i < 30 / STEP && !s.stats.hurt; i++) {
+        s.step()
+        if (z.mode === Mode.Up || z.gait !== 'crawl') throw Error('stood up after a cut')
+      }
+      expect(distance()).toBeLessThan(before)
+      expect(s.stats.hurt).toBeGreaterThan(0)
+      expect(at(B.head).y).toBeLessThan(1)
+      expect(s.log.filter(e => e.name === 'zombie:swing').at(-1)?.e).toMatchObject({
+        hit: true,
+        at: { y: expect.closeTo(z.position.y + CLAW.leg, 2) },
+      })
+      expect(s.log.some(e => e.name === 'zombie:die')).toBe(false)
+    },
+  )
 })
 
 it('interrupts a running attack and never delivers the old strike as the body falls', () => {
@@ -74,8 +81,10 @@ it('interrupts a running attack and never delivers the old strike as the body fa
 
 it('keeps a fall in progress through a second cut and rejects a lost foot', () => {
   const { z, cut, s } = encounter('sprint', 950)
-  cut(B.thighL); s.run(0.17)
-  const since = z.since, hp = z.health
+  cut(B.thighL)
+  s.run(0.17)
+  const since = z.since,
+    hp = z.health
   cut(B.footL)
   expect(z.health).toBe(hp)
   cut(B.calfR)
@@ -102,12 +111,20 @@ it('allows a fatal first chop on a wounded victim and keeps the correct length o
 
 it('keeps a falling victim vulnerable to a follow-up head strike and clears wounds on reuse', () => {
   const { s, z, at, cut, dir } = encounter()
-  cut(B.thighR); s.run(0.2)
-  s.sim.damage({ id: z.id, part: 'head', point: at(B.head), normal: dir, distance: 1 }, 1, { by: 'melee', weapon: 'cleaver', dir, push: 4, severs: true })
+  cut(B.thighR)
+  s.run(0.2)
+  s.sim.damage({ id: z.id, part: 'head', point: at(B.head), normal: dir, distance: 1 }, 1, {
+    by: 'melee',
+    weapon: 'cleaver',
+    dir,
+    push: 4,
+    severs: true,
+  })
   expect(z.alive).toBe(false)
   expect(z.gone[B.head]).toBe(1)
   expect(s.log.filter(e => e.name === 'zombie:die')).toHaveLength(1)
-  s.sim.reset(); s.spawn('w1')
+  s.sim.reset()
+  s.spawn('w1')
   expect(z.stump.some(Boolean)).toBe(false)
   expect(z.fall.detached).toBe(0)
   expect(z.gait).toBe('walk')

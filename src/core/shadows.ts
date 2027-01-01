@@ -4,8 +4,9 @@
 // read the remaining 7 and reuse all 9 to match three.js's 16-texel filter exactly.
 import * as THREE from 'three'
 
-const FROM = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', TO = '#elif defined( SHADOWMAP_TYPE_VSM )'
-const SOFT = /* glsl */`
+const FROM = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',
+  TO = '#elif defined( SHADOWMAP_TYPE_VSM )'
+const SOFT = /* glsl */ `
 			vec2 texelSize = vec2( 1.0 ) / shadowMapSize, uv = shadowCoord.xy, f = fract( uv * shadowMapSize + 0.5 );
 			uv -= f * texelSize;
 			vec2 hi = step( vec2( 0.5 ), f ), s = hi * 3.0 - 1.0, o = 2.0 - hi * 3.0, a = max( f, 1.0 - f ), b = 1.0 - a;
@@ -27,7 +28,9 @@ const SOFT = /* glsl */`
 
 /** Before the first shader is built. */
 export function quickShadows(): void {
-  const s = THREE.ShaderChunk.shadowmap_pars_fragment, i = s.indexOf(FROM), j = s.indexOf(TO)
+  const s = THREE.ShaderChunk.shadowmap_pars_fragment,
+    i = s.indexOf(FROM),
+    j = s.indexOf(TO)
   if (s.includes('#define AT(')) return
   if (i < 0 || j < i) throw new Error('three.js changed its soft shadows')
   THREE.ShaderChunk.shadowmap_pars_fragment = s.slice(0, i + FROM.length) + '\n' + SOFT + s.slice(j)

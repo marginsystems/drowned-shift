@@ -13,27 +13,34 @@ function stubPointer(coarse: boolean) {
   vi.stubGlobal('window', { matchMedia: (q: string) => ({ matches: q === '(pointer: coarse)' ? coarse : false }) })
 }
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('phone detection and teardown', () => {
   it('decides phone mode solely from (pointer: coarse)', () => {
     expect(isPhone()).toBe(false)
-    stubPointer(false); expect(isPhone()).toBe(false)
-    stubPointer(true); expect(isPhone()).toBe(true)
+    stubPointer(false)
+    expect(isPhone()).toBe(false)
+    stubPointer(true)
+    expect(isPhone()).toBe(true)
   })
 
   it('ignores bfcache pagehide (persisted=true) and disposes once on non-persisted pagehide', () => {
     const listeners = new Map<string, Set<(e: Event) => void>>()
     const win = {
       addEventListener(name: string, fn: EventListenerOrEventListenerObject) {
-        let s = listeners.get(name); if (!s) listeners.set(name, s = new Set())
+        let s = listeners.get(name)
+        if (!s) listeners.set(name, (s = new Set()))
         s.add(fn as (e: Event) => void)
       },
       removeEventListener(name: string, fn: EventListenerOrEventListenerObject) {
         listeners.get(name)?.delete(fn as (e: Event) => void)
       },
     }
-    const fire = (persisted: boolean) => { for (const fn of listeners.get('pagehide') ?? []) fn({ persisted } as PageTransitionEvent) }
+    const fire = (persisted: boolean) => {
+      for (const fn of listeners.get('pagehide') ?? []) fn({ persisted } as PageTransitionEvent)
+    }
     const onDispose = vi.fn()
     const off = installPageHide(win, onDispose)
     fire(true)
@@ -48,19 +55,28 @@ describe('phone detection and teardown', () => {
 
   it('disposes scene geometries, materials, textures, shader uniforms, and loses the WebGL context', () => {
     const scene = new THREE.Scene()
-    const map = new THREE.Texture(), uTex = new THREE.Texture(), env = new THREE.Texture()
-    const g1 = new THREE.BoxGeometry(), g2 = new THREE.PlaneGeometry()
+    const map = new THREE.Texture(),
+      uTex = new THREE.Texture(),
+      env = new THREE.Texture()
+    const g1 = new THREE.BoxGeometry(),
+      g2 = new THREE.PlaneGeometry()
     const m1 = new THREE.MeshStandardMaterial({ map })
     const m2 = new THREE.ShaderMaterial({ uniforms: { uTex: { value: uTex } } })
     scene.add(new THREE.Mesh(g1, m1), new THREE.Mesh(g2, m2))
     scene.environment = env
 
     const spies = [map, uTex, env, m1, m2, g1, g2].map(x => vi.spyOn(x, 'dispose'))
-    const loseContext = vi.fn(), renderListsDispose = vi.fn(), rendererDispose = vi.fn(), extra = vi.fn()
+    const loseContext = vi.fn(),
+      renderListsDispose = vi.fn(),
+      rendererDispose = vi.fn(),
+      extra = vi.fn()
     const renderer = {
       renderLists: { dispose: renderListsDispose },
       dispose: rendererDispose,
-      getContext: () => ({ isContextLost: () => false, getExtension: (name: string) => name === 'WEBGL_lose_context' ? { loseContext } : null }),
+      getContext: () => ({
+        isContextLost: () => false,
+        getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext } : null),
+      }),
     } as unknown as THREE.WebGLRenderer
 
     disposeGraphics(scene, renderer, extra)
@@ -78,9 +94,21 @@ describe('phone picture downscaling', () => {
     let closed = 0
     vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob([new Uint8Array(4)]) }))
     vi.stubGlobal('createImageBitmap', async (src: unknown, opts?: { resizeWidth?: number; resizeHeight?: number }) => {
-      if (opts?.resizeWidth) calls.push({ resizeWidth: opts.resizeWidth, ...(opts.resizeHeight !== undefined && { resizeHeight: opts.resizeHeight }) })
-      const w = opts?.resizeWidth ?? 2048, h = opts?.resizeHeight ?? 1024
-      return { width: w, height: h, close() { closed++ }, src }
+      if (opts?.resizeWidth)
+        calls.push({
+          resizeWidth: opts.resizeWidth,
+          ...(opts.resizeHeight !== undefined && { resizeHeight: opts.resizeHeight }),
+        })
+      const w = opts?.resizeWidth ?? 2048,
+        h = opts?.resizeHeight ?? 1024
+      return {
+        width: w,
+        height: h,
+        close() {
+          closed++
+        },
+        src,
+      }
     })
 
     const loadOne = async () => {
@@ -88,7 +116,9 @@ describe('phone picture downscaling', () => {
       const pictures = createPictures(gpu)
       const parser = { textureLoader: new THREE.ImageBitmapLoader() }
       pictures.plugin(parser as never)
-      return new Promise<ImageBitmap>((yes, no) => parser.textureLoader.load('x', pic => yes(pic as unknown as ImageBitmap), undefined, no))
+      return new Promise<ImageBitmap>((yes, no) =>
+        parser.textureLoader.load('x', pic => yes(pic as unknown as ImageBitmap), undefined, no),
+      )
     }
 
     stubPointer(false)
@@ -109,14 +139,33 @@ describe('phone lazy weapon loading and upright menu copy', () => {
     stubPointer(true)
     const fetched: string[] = []
     const makeScene = () => {
-      const scene = new THREE.Group(), gun = new THREE.Group(); gun.name = 'gun'
-      const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()); body.name = 'body'
-      gun.add(body); scene.add(gun); return scene
+      const scene = new THREE.Group(),
+        gun = new THREE.Group()
+      gun.name = 'gun'
+      const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+      body.name = 'body'
+      gun.add(body)
+      scene.add(gun)
+      return scene
     }
     const makeBoards = () => {
       const scene = new THREE.Group()
-      for (const id of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare', 'machete', 'cleaver', 'saw']) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()); m.name = id; scene.add(m)
+      for (const id of [
+        'sidearm',
+        'pump',
+        'carbine',
+        'smg',
+        'lever',
+        'lmg',
+        'harpoon',
+        'flare',
+        'machete',
+        'cleaver',
+        'saw',
+      ]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+        m.name = id
+        scene.add(m)
       }
       return scene
     }
@@ -128,9 +177,12 @@ describe('phone lazy weapon loading and upright menu copy', () => {
     }
     const s = createStage([box(-20, -1, -20, 20, 0, 20)], [], new THREE.Vector3(0, 0, 0))
     const ctx = s.ctx as Ctx & Record<string, unknown>
-    Object.assign(ctx, { assets: { gltf }, renderer: { capabilities: { reversedDepthBuffer: false, getMaxAnisotropy: () => 1 }, initTexture() {} } })
+    Object.assign(ctx, {
+      assets: { gltf },
+      renderer: { capabilities: { reversedDepthBuffer: false, getMaxAnisotropy: () => 1 }, initTexture() {} },
+    })
     ctx.player = createPlayer(ctx)
-    const weapons = ctx.weapons = createWeapons(ctx)
+    const weapons = (ctx.weapons = createWeapons(ctx))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await ctx.player.init()
     await weapons.init()

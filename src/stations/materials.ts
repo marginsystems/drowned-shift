@@ -8,7 +8,12 @@ import { readShapes, type Shapes } from './sculpt.ts'
 import { readSolids, type Solids } from './solids.ts'
 
 /** A rectangle of the sheet, in uv. */
-export interface Rect { u0: number; v0: number; u1: number; v1: number }
+export interface Rect {
+  u0: number
+  v0: number
+  u1: number
+  v1: number
+}
 
 /** The height of that canvas. It is no square any more since two boards more hang on the walls. */
 export const HIGH = 2560
@@ -22,38 +27,84 @@ export class Sheet {
   private bottom = 4
   private readonly known = new Map<string, Rect>()
   /** Pictures are measured on a sheet of `size` by `high`. A smaller scale keeps their places and draws them coarser. */
-  readonly size: number; private readonly scale: number; readonly high: number
-  constructor(size = 2048, scale = 1, high = size) { this.size = size; this.scale = scale; this.high = high
+  readonly size: number
+  private readonly scale: number
+  readonly high: number
+  constructor(size = 2048, scale = 1, high = size) {
+    this.size = size
+    this.scale = scale
+    this.high = high
     const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
-    if (canvas) { canvas.width = size * scale; canvas.height = high * scale }
+    if (canvas) {
+      canvas.width = size * scale
+      canvas.height = high * scale
+    }
     this.g = canvas?.getContext('2d') ?? null
     this.texture = canvas ? new THREE.CanvasTexture(canvas) : new THREE.Texture()
-    this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 8
+    this.texture.colorSpace = THREE.SRGBColorSpace
+    this.texture.anisotropy = 8
   }
   /** draw gets a clean area of w x h pixels with its origin at the top left. */
   picture(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): Rect {
-    const old = this.known.get(key); if (old) return old
+    const old = this.known.get(key)
+    if (old) return old
     let row: (typeof this.rows)[number] | null = null
     for (const r of this.rows) if (r.h >= h && r.x + w + 4 <= this.size && (!row || r.h < row.h)) row = r
     // Far too low for that row: better a row of its own, while there is room for one.
-    if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.high) { row = { x: 4, y: this.bottom, h }; this.rows.push(row); this.bottom += h + 6 }
-    if (!row) { console.error(`stations: no room on the sheet for ${key}`); return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 } }
-    const { x, y } = row, g = this.g; row.x += w + 6
-    if (g) { g.save(); g.scale(this.scale, this.scale); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); this.texture.needsUpdate = true }
-    const s = this.size, t = this.high, r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / t, v1: 1 - y / t }
+    if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.high) {
+      row = { x: 4, y: this.bottom, h }
+      this.rows.push(row)
+      this.bottom += h + 6
+    }
+    if (!row) {
+      console.error(`stations: no room on the sheet for ${key}`)
+      return { u0: 0, v0: 0, u1: 0.001, v1: 0.001 }
+    }
+    const { x, y } = row,
+      g = this.g
+    row.x += w + 6
+    if (g) {
+      g.save()
+      g.scale(this.scale, this.scale)
+      g.beginPath()
+      g.rect(x - 2, y - 2, w + 4, h + 4)
+      g.clip()
+      g.translate(x, y)
+      draw(g, w, h)
+      g.restore()
+      this.texture.needsUpdate = true
+    }
+    const s = this.size,
+      t = this.high,
+      r = { u0: x / s, u1: (x + w) / s, v0: 1 - (y + h) / t, v1: 1 - y / t }
     this.known.set(key, r)
     return r
   }
 }
 
 /** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = { wood: 0, paint: 1, steel: 2, brass: 3, sign: 4, glow: 5, plain: 6, wet: 7, bright: 8, frost: 9, rubber: 10, hide: 11, pane: 12, glove: 13 }
+export const KIND: Record<Exclude<Mat, 'decal'>, number> = {
+  wood: 0,
+  paint: 1,
+  steel: 2,
+  brass: 3,
+  sign: 4,
+  glow: 5,
+  plain: 6,
+  wet: 7,
+  bright: 8,
+  frost: 9,
+  rubber: 10,
+  hide: 11,
+  pane: 12,
+  glove: 13,
+}
 
 /**
  * A lump of noise in space with its slope, for things that no picture lies flat on: x is 0 to 1, and yzw how fast it grows along each axis.
  * The slope times how the place changes from pixel to pixel bends the normal, and that is right for every pixel by itself.
  */
-const LUMPS = /* glsl */`
+const LUMPS = /* glsl */ `
 float die( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
 vec4 lump( vec3 p ) {
   vec3 i = floor( p + 400. ), f = p + 400. - i, u = f * f * ( 3. - 2. * f ), d = 6. * f * ( 1. - f );
@@ -68,19 +119,20 @@ vec4 ridge( vec3 p ) { vec4 n = lump( p ); float s = n.x > .5 ? - 2. : 2.; retur
 // The kind of a surface is the same at all corners of a triangle. It is not `flat` for all that: Metal takes the value of the first corner and not of the last,
 // so a browser on a Mac has to write a new list of corners for every piece in every picture, and the memory of a small one is gone in a second.
 /** How many metres of a surface a pixel shows, from what its place changes by to the next one. */
-const PIXEL = (x: string, y: string) => `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
+const PIXEL = (x: string, y: string) =>
+  `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
 /**
  * Rime close by: grains of a few millimetres, each with a face of its own that glints for itself, and dark blue between them. m is the place in metres.
  * tilt is which way its face leans, gap 0 between the grains and 1 on them, one a number of its own for each. From afar the grains go and leave their mean: px is how many metres a pixel is wide there, taken outside of any branch.
  */
-const GRAINS = /* glsl */`
+const GRAINS = /* glsl */ `
 vec2 dice( vec2 p ) { p = fract( p * vec2( .1031, .1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.xx + p.yx ) * p.xy ); }
 void grains( vec2 m, float px, float many, out vec2 tilt, out float gap, out float one ) {
   vec2 p = m * many + 300., i = floor( p ), f = p - i, way = vec2( 0. ), own = way; float a = 9., b = 9.;
   for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) { vec2 g = vec2( x, y ), o = dice( i + g ), r = g + o - f; float d = dot( r, r ); if ( d < a ) { b = a; a = d; way = r; own = o; } else b = min( b, d ); }
   float near = 1. - smoothstep( .35, 1.1, px * many ); one = mix( .5, own.x, near ); tilt = ( ( own - .5 ) * 1.3 - way * .9 ) * near; gap = mix( .8, smoothstep( .02, .3, sqrt( b ) - sqrt( a ) ), near );
 }`
-const SURFACE = /* glsl */`
+const SURFACE = /* glsl */ `
   int kind = int( vKind + .5 );
   vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st ); float px = ${PIXEL('gx', 'gy')};
   vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
@@ -162,10 +214,13 @@ const SURFACE = /* glsl */`
     rough = mix( .42 - .2 * wet + .16 * dirt, .7 - .24 * wet, sleeve ) + .05 * ( pebble.x - .5 ) * close; }
   // Milk glass with no light behind it is grey: most of what falls on it goes through.
   diffuseColor.rgb *= kind == 12 ? skin * vec3( .27, .29, .3 ) : skin;`
-const PARS = 'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; varying float vKind; varying vec3 vSpot;' + GRAINS + LUMPS
+const PARS =
+  'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; varying float vKind; varying vec3 vSpot;' +
+  GRAINS +
+  LUMPS
 
 /** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
-const HOAR = /* glsl */`
+const HOAR = /* glsl */ `
   vec2 lean = vec2( 0. ), m = vMapUv * vKind * 10., mx = dFdx( m ), my = dFdy( m ); float px = ${PIXEL('mx', 'my')};
   if ( vKind > .5 && vKind < 4.5 && diffuseColor.a > .004 ) {
     vec2 clump, big, fine; float a, b, gap, chink, one, two, much = diffuseColor.a; grains( m + 1.3, px, 24., clump, a, b ); much = smoothstep( .22, .78, much + ( b - .5 ) * .5 * smoothstep( 0., .3, much ) );
@@ -180,7 +235,7 @@ export const WEED = 0.2
  * In place of the colours of three.js: each piece of the batch has one of its own (see Batch.dim), and that is not for its paint. It says how much the lamp gives
  * that it was made with, and how much glows on it what glows. A picture that is nothing but light gets thinner by it and not black.
  */
-const DIMMED = /* glsl */`vColor = color; vec3 dim = vec3( 1. );
+const DIMMED = /* glsl */ `vColor = color; vec3 dim = vec3( 1. );
 #ifdef USE_BATCHING_COLOR
   dim = getBatchingColor( getIndirectIndex( gl_DrawID ) );
 #endif
@@ -192,22 +247,37 @@ export const THROUGH = 'normal = normalize( normal + .6 * normalize( vViewPositi
  * none its colour is black. What hangs under a lamp but is not of this part gets one lamp for all of it, at lampAt in the world.
  */
 export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung = false) {
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${hung ? 'uniform vec3 lampAt; uniform vec4 lampGlow;' : 'attribute vec4 lamp; attribute vec3 lampColor;'} varying vec4 vLamp; varying vec3 vLampColor;`).replace('#include <project_vertex>', `#include <project_vertex>\n` + (hung
-    ? `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, lampGlow.w ); vLampColor = lampGlow.rgb;`
-    : `vec3 toLamp = lamp.xyz;
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>\n${hung ? 'uniform vec3 lampAt; uniform vec4 lampGlow;' : 'attribute vec4 lamp; attribute vec3 lampColor;'} varying vec4 vLamp; varying vec3 vLampColor;`,
+    )
+    .replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>\n` +
+        (hung
+          ? `vLamp = vec4( ( viewMatrix * vec4( lampAt, 1. ) ).xyz - mvPosition.xyz, lampGlow.w ); vLampColor = lampGlow.rgb;`
+          : `vec3 toLamp = lamp.xyz;
     #ifdef USE_BATCHING
       toLamp = mat3( batchingMatrix ) * toLamp;
     #endif
-    vLamp = vec4( mat3( modelViewMatrix ) * toLamp, lamp.w ); vLampColor = lampColor * dim;`))
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLamp; varying vec3 vLampColor;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    vLamp = vec4( mat3( modelViewMatrix ) * toLamp, lamp.w ); vLampColor = lampColor * dim;`),
+    )
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec4 vLamp; varying vec3 vLampColor;')
+    .replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
     if ( vLamp.w > 0. ) { float d2 = max( dot( vLamp.xyz, vLamp.xyz ), .004 ); vec3 way = vLamp.xyz / sqrt( d2 ), half_ = normalize( way + normalize( vViewPosition ) );
       float lit = vLamp.w * max( dot( normal, way ), 0. ) / d2, gloss = 1. - material.roughness;
-      reflectedLight.directDiffuse += vLampColor * lit * ( material.diffuseColor * .32 + material.specularColor * pow( max( dot( normal, half_ ), 0. ), 4. + 60. * gloss * gloss ) * ( .2 + 1.6 * gloss ) ); }`)
+      reflectedLight.directDiffuse += vLampColor * lit * ( material.diffuseColor * .32 + material.specularColor * pow( max( dot( normal, half_ ), 0. ), 4. + 60. * gloss * gloss ) * ( .2 + 1.6 * gloss ) ); }`,
+    )
 }
 
 export interface Look {
   /** Everything that does not see through, and what is painted on it. */
-  solid: Batch; decal: Batch
+  solid: Batch
+  decal: Batch
   sheet: Sheet
   /** The modelled shapes. Empty until load() is done, and when the file is missing. */
   shapes: Shapes
@@ -227,56 +297,162 @@ export interface Look {
 const SURFACES = ['woodA', 'woodB', 'paintA', 'paintB', 'steelA', 'steelB'] as const
 export function createLook(ctx: Ctx): Look {
   const sheet = new Sheet(2048, ctx.quality === 'low' ? 0.5 : 1, HIGH)
-  const one = (r: number, g: number, b: number, srgb: boolean) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t }
-  const flat = one(128, 128, 200, false), uniforms = Object.fromEntries(SURFACES.map(k => [k, { value: (k.endsWith('A') ? one(150, 146, 140, true) : flat) as THREE.Texture }])) as Record<(typeof SURFACES)[number], { value: THREE.Texture }>
+  const one = (r: number, g: number, b: number, srgb: boolean) => {
+    const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1)
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace
+    t.needsUpdate = true
+    return t
+  }
+  const flat = one(128, 128, 200, false),
+    uniforms = Object.fromEntries(
+      SURFACES.map(k => [k, { value: (k.endsWith('A') ? one(150, 146, 140, true) : flat) as THREE.Texture }]),
+    ) as Record<(typeof SURFACES)[number], { value: THREE.Texture }>
   function own(name: string, o: THREE.MeshStandardMaterialParameters = {}) {
     // The two maps are there for what three.js prepares because of them: the uv and the tangent frame.
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o }); m.name = `stations:${name}`
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o })
+    m.name = `stations:${name}`
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind; varying vec3 vSpot;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;').replace('#include <color_vertex>', DIMMED)
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <map_fragment>', SURFACE).replace('#include <color_fragment>', '')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
-        .replace('#include <normal_fragment_maps>', `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN ); vec3 ex = - dFdx( vViewPosition ), ey = - dFdy( vViewPosition );\nif ( kind > 9 ) { vec3 one = cross( ey, normal ), two = cross( normal, ex ); float det = dot( ex, one ) * faceDirection; if ( abs( det ) > 1e-12 ) normal = normalize( abs( det ) * normal - sign( det ) * ( dot( grow, sx ) * one + dot( grow, sy ) * two ) ); }\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`)
-        .replace('#include <emissivemap_fragment>', 'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb; if ( kind == 12 ) totalEmissiveRadiance += skin * vLampColor * vColor.a;')
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float kind; varying float vKind; varying vec3 vSpot;',
+        )
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vSpot = position;')
+        .replace('#include <color_vertex>', DIMMED)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${PARS}`)
+        .replace('#include <map_fragment>', SURFACE)
+        .replace('#include <color_fragment>', '')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+        .replace(
+          '#include <normal_fragment_maps>',
+          `vec3 mapN = vec3( ( relief.xy * 2. - 1. ) * bump, 0. ); mapN.z = sqrt( max( .04, 1. - dot( mapN.xy, mapN.xy ) ) ); normal = normalize( tbn * mapN ); vec3 ex = - dFdx( vViewPosition ), ey = - dFdy( vViewPosition );\nif ( kind > 9 ) { vec3 one = cross( ey, normal ), two = cross( normal, ex ); float det = dot( ex, one ) * faceDirection; if ( abs( det ) > 1e-12 ) normal = normalize( abs( det ) * normal - sign( det ) * ( dot( grow, sx ) * one + dot( grow, sy ) * two ) ); }\nif ( kind == 6 && vColor.a < ${WEED + 0.01} ) { ${THROUGH} } else if ( kind == 9 ) normal = normalize( normal + .2 * normalize( vViewPosition ) + .42 * viewMatrix[ 1 ].xyz );`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          'if ( kind == 5 ) totalEmissiveRadiance += vColor.rgb; if ( kind == 12 ) totalEmissiveRadiance += skin * vLampColor * vColor.a;',
+        )
       lampLit(shader)
     }
     m.customProgramCacheKey = () => 'stations'
     return m
   }
-  const paint = new THREE.MeshStandardMaterial({ name: 'stations:decal', vertexColors: true, map: sheet.texture, roughness: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  const paint = new THREE.MeshStandardMaterial({
+    name: 'stations:decal',
+    vertexColors: true,
+    map: sheet.texture,
+    roughness: 0.85,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  })
   paint.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
-      .replace('#include <color_vertex>', `${DIMMED}\nif ( kind > 4.5 ) { float most = max( dim.r, max( dim.g, dim.b ) ); vColor = vec4( color.rgb * dim / max( most, .001 ), color.a * most ); }`)
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vKind; ${GRAINS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`).replace('#include <normal_fragment_maps>', 'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }').replace('#include <emissivemap_fragment>', 'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }')
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind;')
+      .replace(
+        '#include <color_vertex>',
+        `${DIMMED}\nif ( kind > 4.5 ) { float most = max( dim.r, max( dim.g, dim.b ) ); vColor = vec4( color.rgb * dim / max( most, .001 ), color.a * most ); }`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vKind; ${GRAINS}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${HOAR}`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        'vec3 across = dFdx( vViewPosition ); if ( vKind > .5 && vKind < 4.5 ) { vec3 dx = normalize( across ), up = normalize( cross( normal, dx ) ); normal = normalize( normal + dx * lean.x + up * lean.y ); }',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        'if ( vKind > 4.5 ) { totalEmissiveRadiance += diffuseColor.rgb; diffuseColor.rgb = vec3( 0. ); }',
+      )
     lampLit(shader)
   }
   paint.customProgramCacheKey = () => 'stations-decal'
-  const root = new THREE.Group(); root.name = 'stations'
+  const root = new THREE.Group()
+  root.name = 'stations'
   const shapes: Shapes = new Map()
   return {
-    shapes, solids: null, solid: new Batch(own('solid'), 'stations:solid', true), decal: new Batch(paint, 'stations:decal', false), sheet, root, own, fine: ctx.quality !== 'low',
+    shapes,
+    solids: null,
+    solid: new Batch(own('solid'), 'stations:solid', true),
+    decal: new Batch(paint, 'stations:decal', false),
+    sheet,
+    root,
+    own,
+    fine: ctx.quality !== 'low',
     dimmer(...on) {
-      const under = (o: THREE.Object3D | null): boolean => !!o && (on.includes(o) || under(o.parent)), { solid, decal } = this, all = [solid, decal].map(b => b.placed.filter(p => under(p.o)))
-      return c => { for (const p of all[0]) solid.dim(p, c); for (const p of all[1]) decal.dim(p, c) }
+      const under = (o: THREE.Object3D | null): boolean => !!o && (on.includes(o) || under(o.parent)),
+        { solid, decal } = this,
+        all = [solid, decal].map(b => b.placed.filter(p => under(p.o)))
+      return c => {
+        for (const p of all[0]) solid.dim(p, c)
+        for (const p of all[1]) decal.dim(p, c)
+      }
     },
     async load() {
       const phone = isPhone()
-      const file = ctx.assets.binary('stations/sculpt.bin').then(b => { for (const [k, s] of readShapes(b)) shapes.set(k, s); releaseBytes(ctx.assets, 'stations/sculpt.bin') }).catch((e: Error) => { console.info(`Doing without stations/sculpt.bin: ${e.message}`) })
-      const gate = ctx.assets.binary('stations/gate.bin').then(b => { this.solids = readSolids(b); releaseBytes(ctx.assets, 'stations/gate.bin') }).catch((e: Error) => { console.info(`Doing without stations/gate.bin: ${e.message}`) })
-      await Promise.all(SURFACES.map(async k => {
-        const colour = k.endsWith('A'), path = `stations/${phone ? 'phone/' : ''}${k.slice(0, -1)}${colour ? '' : '_b'}.webp`, t = new THREE.Texture()
-        t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = k.startsWith('wood') ? 16 : 8; if (colour) t.colorSpace = THREE.SRGBColorSpace
-        let turn = 0
-        /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */
-        const send = async () => {
-          const mine = ++turn, image = await createImageBitmap(new Blob([await ctx.assets.binary(path)]), { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
-          try { if (mine === turn) { t.image = image; t.needsUpdate = true; ctx.renderer.initTexture(t) } } finally { image.close() }
-        }
-        await send().then(() => { uniforms[k].value = t; ctx.bus.on('graphics:restored', ({ wait }) => wait(send())) }, (e: Error) => { console.info(`Doing without ${path}: ${e.message}`) })
-      }))
-      await file; await gate
+      const file = ctx.assets
+        .binary('stations/sculpt.bin')
+        .then(b => {
+          for (const [k, s] of readShapes(b)) shapes.set(k, s)
+          releaseBytes(ctx.assets, 'stations/sculpt.bin')
+        })
+        .catch((e: Error) => {
+          console.info(`Doing without stations/sculpt.bin: ${e.message}`)
+        })
+      const gate = ctx.assets
+        .binary('stations/gate.bin')
+        .then(b => {
+          this.solids = readSolids(b)
+          releaseBytes(ctx.assets, 'stations/gate.bin')
+        })
+        .catch((e: Error) => {
+          console.info(`Doing without stations/gate.bin: ${e.message}`)
+        })
+      await Promise.all(
+        SURFACES.map(async k => {
+          const colour = k.endsWith('A'),
+            path = `stations/${phone ? 'phone/' : ''}${k.slice(0, -1)}${colour ? '' : '_b'}.webp`,
+            t = new THREE.Texture()
+          t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
+          t.wrapS = t.wrapT = THREE.RepeatWrapping
+          t.anisotropy = k.startsWith('wood') ? 16 : 8
+          if (colour) t.colorSpace = THREE.SRGBColorSpace
+          let turn = 0
+          /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */
+          const send = async () => {
+            const mine = ++turn,
+              image = await createImageBitmap(new Blob([await ctx.assets.binary(path)]), {
+                imageOrientation: 'flipY',
+                premultiplyAlpha: 'none',
+              })
+            try {
+              if (mine === turn) {
+                t.image = image
+                t.needsUpdate = true
+                ctx.renderer.initTexture(t)
+              }
+            } finally {
+              image.close()
+            }
+          }
+          await send().then(
+            () => {
+              uniforms[k].value = t
+              ctx.bus.on('graphics:restored', ({ wait }) => wait(send()))
+            },
+            (e: Error) => {
+              console.info(`Doing without ${path}: ${e.message}`)
+            },
+          )
+        }),
+      )
+      await file
+      await gate
     },
   }
 }

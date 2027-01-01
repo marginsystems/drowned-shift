@@ -8,9 +8,11 @@ import { createHaze } from './haze.ts'
 import { createSpatter, SPATTER } from './spatter.ts'
 import { toneCube, TONED } from './tone.ts'
 
-export const DROPS = 14, HITS = 3
+export const DROPS = 14,
+  HITS = 3
 /** What the drops on the eye do to light that goes through them, and what comes back from them: blood, or the water that is there instead when somebody wants no blood. */
-const BLOOD = { stain: new THREE.Vector3(3.4, 17, 19), own: new THREE.Vector3(0.17, 0.004, 0.003) }, MURK = { stain: new THREE.Vector3(1.5, 0.85, 0.8), own: new THREE.Vector3(0.09, 0.13, 0.12) }
+const BLOOD = { stain: new THREE.Vector3(3.4, 17, 19), own: new THREE.Vector3(0.17, 0.004, 0.003) },
+  MURK = { stain: new THREE.Vector3(1.5, 0.85, 0.8), own: new THREE.Vector3(0.09, 0.13, 0.12) }
 const LEVELS = 5
 /** How far the eye opens. at: stops at which it does nothing. share: how much of the difference it makes up for. most: stops. */
 const EYE = { at: -4.1, share: 0.55, most: 2.6 }
@@ -46,24 +48,66 @@ export interface Look {
   /** x, y in heights from the middle, z radius, w how long it is stretched. */
   drops: THREE.Vector4[]
   /** Whether the spatter on the eye is blood, and whether it is seen at all: not from outside. */
-  gore: boolean; eye: boolean
+  gore: boolean
+  eye: boolean
   dropCount: number
 }
 export function createLook(): Look {
-  return { exposure: 1, low: 0, grey: 0, fade: 0, jolt: 0, rush: 0, focus: 0, subject: new THREE.Vector2(), lift: 0, spot: new THREE.Vector4(), pale: 0, wash: new THREE.Vector4(), hits: Array.from({ length: HITS }, () => new THREE.Vector3()), drops: Array.from({ length: DROPS }, () => new THREE.Vector4()), dropCount: 0, gore: true, eye: true }
+  return {
+    exposure: 1,
+    low: 0,
+    grey: 0,
+    fade: 0,
+    jolt: 0,
+    rush: 0,
+    focus: 0,
+    subject: new THREE.Vector2(),
+    lift: 0,
+    spot: new THREE.Vector4(),
+    pale: 0,
+    wash: new THREE.Vector4(),
+    hits: Array.from({ length: HITS }, () => new THREE.Vector3()),
+    drops: Array.from({ length: DROPS }, () => new THREE.Vector4()),
+    dropCount: 0,
+    gore: true,
+    eye: true,
+  }
 }
 
 /** random: for the drops on the eye. */
 export function createFrame(renderer: THREE.WebGLRenderer, random: () => number) {
   const gl = renderer.getContext() as WebGL2RenderingContext
   /** What the card can do for this very format, which can be less than for the canvas. */
-  const supported = (format: number) => Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null) ?? [])
+  const supported = (format: number) =>
+    Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null) ?? [])
   const depth = supported(gl.DEPTH_COMPONENT24)
   const most = Math.max(0, ...supported(gl.RGBA16F).filter(n => n <= 4 && depth.includes(n)))
-  const flat = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false } as const
-  const scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: most, depthBuffer: true })
-  const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)), ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
-  const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) => new THREE.ShaderMaterial({ uniforms, defines, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false })
+  const flat = {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+    stencilBuffer: false,
+  } as const
+  const scene = new THREE.WebGLRenderTarget(4, 4, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    samples: most,
+    depthBuffer: true,
+  })
+  const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)),
+    ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
+  const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) =>
+    new THREE.ShaderMaterial({
+      uniforms,
+      defines,
+      vertexShader: full,
+      fragmentShader: 'varying vec2 vUv;\n' + fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    })
 
   // A pixel that is not a number must not get past the first look at the scene: the bloom would spread it over the whole picture, and the
   // eye would keep it for good. min and max give one or the other of two values for it, each renderer its own, so this looks at the bits.
@@ -74,7 +118,10 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
 
   // 13 taps, so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels
   // and lets only light through that is brighter than a lit wall.
-  const down = pass({ map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) }, SANE + `
+  const down = pass(
+    { map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) },
+    SANE +
+      `
   uniform sampler2D map;uniform vec2 pixel;uniform float first;
   vec3 s(float x,float y){return sane(texture2D(map,vUv+vec2(x,y)*pixel).rgb,48.);}
   vec3 lit(vec3 c){float l=max(c.r,max(c.g,c.b));return first>.5?c*smoothstep(.55,2.6,l)/(1.+l*.12):c;}
@@ -83,44 +130,112 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     c+=lit((s(-2.,-2.)+s(0.,-2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,-2.)+s(0.,-2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
     c+=lit((s(-2.,2.)+s(0.,2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,2.)+s(0.,2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
     gl_FragColor=vec4(c,1.);
-  }`)
-  const up = pass({ map: u<THREE.Texture | null>(null), base: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()) }, `
+  }`,
+  )
+  const up = pass(
+    { map: u<THREE.Texture | null>(null), base: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()) },
+    `
   uniform sampler2D map,base;uniform vec2 pixel;
   vec3 s(float x,float y){return texture2D(map,vUv+vec2(x,y)*pixel).rgb;}
-  void main(){gl_FragColor=vec4((s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.*.9+texture2D(base,vUv).rgb,1.);}`)
+  void main(){gl_FragColor=vec4((s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.*.9+texture2D(base,vUv).rgb,1.);}`,
+  )
 
   // The eye gets used to the dark. A small picture of how bright things are, in stops, is averaged by its own mipmaps down to
   // one point, and `seen` follows that point. What the player looks at counts, the gun in the corner hardly does.
-  const meter = new THREE.WebGLRenderTarget(64, 64, { ...flat, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true })
-  const seen = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...flat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }))
-  const measure = pass({ map: u(scene.texture) }, SANE + `
+  const meter = new THREE.WebGLRenderTarget(64, 64, {
+    ...flat,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    generateMipmaps: true,
+  })
+  const seen = [0, 1].map(
+    () =>
+      new THREE.WebGLRenderTarget(1, 1, { ...flat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+  )
+  const measure = pass(
+    { map: u(scene.texture) },
+    SANE +
+      `
   uniform sampler2D map;
   float stops(float x,float y){return log2(clamp(dot(sane(texture2D(map,vUv+vec2(x,y)/256.).rgb,999.),vec3(.27,.6,.13)),.0005,8.));}
   void main(){
     vec2 p=vUv-.5;float w=exp(-dot(p,p)*5.)*mix(1.,.15,smoothstep(.45,.6,vUv.x)*(1.-smoothstep(.3,.45,vUv.y)));
     gl_FragColor=vec4((stops(-1.,-1.)+stops(1.,-1.)+stops(-1.,1.)+stops(1.,1.))*.25*w,w,0.,1.);
-  }`)
-  const adapt = pass({ map: u(meter.texture), last: u<THREE.Texture | null>(null), k: u(1) }, SANE + `
+  }`,
+  )
+  const adapt = pass(
+    { map: u(meter.texture), last: u<THREE.Texture | null>(null), k: u(1) },
+    SANE +
+      `
   uniform sampler2D map,last;uniform float k;
   void main(){
     vec2 m=textureLod(map,vec2(.5),6.).rg;float l=m.r/max(m.g,1e-4),was=texture2D(last,vec2(.5)).r;
     if(odd(was))was=l;
     // Into the light it goes twice as fast as into the dark.
     gl_FragColor=vec4(mix(was,l,l>was?min(1.,k*2.):k),0.,0.,1.);
-  }`)
-  let odd = 0, fresh = true
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), post = new THREE.Scene(), lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  quad.frustumCulled = false; post.add(quad); post.matrixWorldAutoUpdate = false
-  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => { quad.material = material as THREE.MeshBasicMaterial; renderer.setRenderTarget(to); renderer.render(post, lens) }
-  const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer), haze = createHaze(contact.uniforms, contact.places, pass, draw)
-  const alone = new THREE.Scene(), spatter = createSpatter(random, pass, draw, (mesh, to) => { alone.children = [mesh]; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(to); renderer.render(alone, lens); renderer.autoClear = auto })
+  }`,
+  )
+  let odd = 0,
+    fresh = true
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)),
+    post = new THREE.Scene(),
+    lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  quad.frustumCulled = false
+  post.add(quad)
+  post.matrixWorldAutoUpdate = false
+  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => {
+    quad.material = material as THREE.MeshBasicMaterial
+    renderer.setRenderTarget(to)
+    renderer.render(post, lens)
+  }
+  const contact = createContact(scene, pass, draw, renderer.capabilities.reversedDepthBuffer),
+    haze = createHaze(contact.uniforms, contact.places, pass, draw)
+  const alone = new THREE.Scene(),
+    spatter = createSpatter(random, pass, draw, (mesh, to) => {
+      alone.children = [mesh]
+      const auto = renderer.autoClear
+      renderer.autoClear = false
+      renderer.setRenderTarget(to)
+      renderer.render(alone, lens)
+      renderer.autoClear = auto
+    })
 
   const tones = toneCube()
-  const end = pass({
-    seen: u<THREE.Texture | null>(null), tones: u(tones), ...contact.uniforms, haze: haze.air, ...spatter.uniforms, stain: u(BLOOD.stain), own: u(BLOOD.own),
-    map: u(scene.texture), bloom: u(ups[0]!.texture), pixel: u(new THREE.Vector2()), aspect: u(1), time: u(0), subject: u(new THREE.Vector2()),
-    exposure: u(1), keen: u(0), low: u(0), grey: u(0), fade: u(0), jolt: u(0), rush: u(0), focus: u(0), lift: u(0), spot: u(new THREE.Vector4()), pale: u(0), wash: u(new THREE.Vector4()), hits: u<THREE.Vector3[]>([]), drops: u<THREE.Vector4[]>([]), dropCount: u(0),
-  }, SANE + TONED + CONTACT + SPATTER + `
+  const end = pass(
+    {
+      seen: u<THREE.Texture | null>(null),
+      tones: u(tones),
+      ...contact.uniforms,
+      haze: haze.air,
+      ...spatter.uniforms,
+      stain: u(BLOOD.stain),
+      own: u(BLOOD.own),
+      map: u(scene.texture),
+      bloom: u(ups[0]!.texture),
+      pixel: u(new THREE.Vector2()),
+      aspect: u(1),
+      time: u(0),
+      subject: u(new THREE.Vector2()),
+      exposure: u(1),
+      keen: u(0),
+      low: u(0),
+      grey: u(0),
+      fade: u(0),
+      jolt: u(0),
+      rush: u(0),
+      focus: u(0),
+      lift: u(0),
+      spot: u(new THREE.Vector4()),
+      pale: u(0),
+      wash: u(new THREE.Vector4()),
+      hits: u<THREE.Vector3[]>([]),
+      drops: u<THREE.Vector4[]>([]),
+      dropCount: u(0),
+    },
+    SANE +
+      TONED +
+      CONTACT +
+      SPATTER +
+      `
   uniform sampler2D map,bloom,seen;uniform vec2 pixel;uniform float aspect,time,exposure,keen,low,grey,fade,jolt,rush,focus,lift,pale;uniform vec4 wash,spot;uniform vec3 hits[${HITS}];uniform vec4 drops[${DROPS}];uniform int dropCount;
   uniform vec2 subject;
   // Signed defocus. The sights have their own depth range and stay sharp.
@@ -267,7 +382,8 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));
     c+=n*(.012+.03*(1.-light)*smoothstep(0.,.12,light))+n*.004;
     gl_FragColor=vec4(c*(1.-fade),1.);
-  }`)
+  }`,
+  )
 
   const size = new THREE.Vector2()
   let used = LEVELS
@@ -276,61 +392,109 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     spatter,
     target: scene,
     /** The next picture is a new place: the eye is used to it at once. */
-    blink() { fresh = true },
+    blink() {
+      fresh = true
+    },
     seen: () => seen[odd]!,
-    get samples() { return scene.samples },
+    get samples() {
+      return scene.samples
+    },
     /** How much is done against the softness of a picture that is stretched, 0 to 1. */
-    set keen(k: number) { end.uniforms.keen!.value = k },
+    set keen(k: number) {
+      end.uniforms.keen!.value = k
+    },
     /** Match the canvas and keep the same supported sample count across resizes and quality changes. */
     resize(quality: 'high' | 'low') {
       renderer.getDrawingBufferSize(size)
-      const w = Math.max(2, size.x), h = Math.max(2, size.y)
+      const w = Math.max(2, size.x),
+        h = Math.max(2, size.y)
       scene.setSize(w, h)
       used = quality === 'high' ? LEVELS : 4
-      contact.resize(w, h); contact.quality(quality); haze.resize(w, h); haze.quality(quality)
+      contact.resize(w, h)
+      contact.quality(quality)
+      haze.resize(w, h)
+      haze.quality(quality)
       downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
-      ;(end.uniforms.pixel!.value as THREE.Vector2).set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
+      ;(end.uniforms.pixel!.value as THREE.Vector2).set(1 / w, 1 / h)
+      end.uniforms.aspect!.value = w / h
     },
     /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
     render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows) {
-      renderer.setRenderTarget(scene); renderer.render(world, camera)
+      renderer.setRenderTarget(scene)
+      renderer.render(world, camera)
       const auto = renderer.shadowMap.autoUpdate
       renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
       const density = world.fog instanceof THREE.FogExp2 ? world.fog.density : 0
-      contact.render(camera as THREE.PerspectiveCamera, density); haze.render(camera, glows, density)
+      contact.render(camera as THREE.PerspectiveCamera, density)
+      haze.render(camera, glows, density)
       let from = scene
       for (let i = 0; i < used; i++) {
-        down.uniforms.map!.value = from.texture; (down.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1
-        draw(down, downs[i]!); from = downs[i]!
+        down.uniforms.map!.value = from.texture
+        ;(down.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
+        down.uniforms.first!.value = i ? 0 : 1
+        draw(down, downs[i]!)
+        from = downs[i]!
       }
       for (let i = used - 2; i >= 0; i--) {
-        up.uniforms.map!.value = from.texture; up.uniforms.base!.value = downs[i]!.texture; (up.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
-        draw(up, ups[i]!); from = ups[i]!
+        up.uniforms.map!.value = from.texture
+        up.uniforms.base!.value = downs[i]!.texture
+        ;(up.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
+        draw(up, ups[i]!)
+        from = ups[i]!
       }
       // A fresh eye looks once, in the pause too. After a graphics reset the pause is on, what it was used to is lost, and
       // without this look the picture would be a dark one until the game goes on.
       if (fresh || watched > 0) {
         draw(measure, meter)
-        adapt.uniforms.last!.value = seen[odd]!.texture; adapt.uniforms.k!.value = fresh ? 1 : 1 - Math.exp(-watched * 0.9); odd = 1 - odd; fresh = false
+        adapt.uniforms.last!.value = seen[odd]!.texture
+        adapt.uniforms.k!.value = fresh ? 1 : 1 - Math.exp(-watched * 0.9)
+        odd = 1 - odd
+        fresh = false
         draw(adapt, seen[odd]!)
       }
       const e = end.uniforms
       e.subject!.value = look.subject
       e.seen!.value = seen[odd]!.texture
-      e.time!.value = time; e.exposure!.value = look.exposure; e.low!.value = look.low; e.grey!.value = look.grey; e.fade!.value = look.fade; e.jolt!.value = look.jolt; e.rush!.value = look.rush; e.focus!.value = look.focus; e.spot!.value = look.spot; e.pale!.value = look.pale; e.lift!.value = look.lift
-      e.wash!.value = look.wash; e.hits!.value = look.hits; e.drops!.value = look.drops; e.dropCount!.value = look.dropCount
-      spatter.render(); if (!look.eye) spatter.uniforms.filmed.value = 0
-      const kind = look.gore ? BLOOD : MURK; e.stain!.value = kind.stain; e.own!.value = kind.own
+      e.time!.value = time
+      e.exposure!.value = look.exposure
+      e.low!.value = look.low
+      e.grey!.value = look.grey
+      e.fade!.value = look.fade
+      e.jolt!.value = look.jolt
+      e.rush!.value = look.rush
+      e.focus!.value = look.focus
+      e.spot!.value = look.spot
+      e.pale!.value = look.pale
+      e.lift!.value = look.lift
+      e.wash!.value = look.wash
+      e.hits!.value = look.hits
+      e.drops!.value = look.drops
+      e.dropCount!.value = look.dropCount
+      spatter.render()
+      if (!look.eye) spatter.uniforms.filmed.value = 0
+      const kind = look.gore ? BLOOD : MURK
+      e.stain!.value = kind.stain
+      e.own!.value = kind.own
       draw(end, null)
       renderer.shadowMap.autoUpdate = auto
     },
     dispose() {
-      scene.dispose(); for (const t of downs) t.dispose(); for (const t of ups) t.dispose()
-      meter.dispose(); for (const t of seen) t.dispose()
-      contact.dispose(); haze.dispose(); spatter.dispose()
-      tones.dispose(); quad.geometry.dispose()
-      down.dispose(); up.dispose(); measure.dispose(); adapt.dispose(); end.dispose()
+      scene.dispose()
+      for (const t of downs) t.dispose()
+      for (const t of ups) t.dispose()
+      meter.dispose()
+      for (const t of seen) t.dispose()
+      contact.dispose()
+      haze.dispose()
+      spatter.dispose()
+      tones.dispose()
+      quad.geometry.dispose()
+      down.dispose()
+      up.dispose()
+      measure.dispose()
+      adapt.dispose()
+      end.dispose()
     },
   }
 }

@@ -4,20 +4,36 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const WORLD_IN = 'public/world', WORLD_OUT = 'public/world/phone'
-const STATIONS_IN = 'public/stations', STATIONS_OUT = 'public/stations/phone'
+const WORLD_IN = 'public/world',
+  WORLD_OUT = 'public/world/phone'
+const STATIONS_IN = 'public/stations',
+  STATIONS_OUT = 'public/stations/phone'
 
 mkdirSync(WORLD_OUT, { recursive: true })
 mkdirSync(STATIONS_OUT, { recursive: true })
 
 /** Exact power-of-two area downscale keeps every tile cell inside its own boundary with zero cross-cell bleed. */
 function webp(src: string, dst: string, w: number, h: number, quality: number) {
-  execFileSync('ffmpeg', [
-    '-y', '-v', 'error', '-i', src,
-    '-vf', `scale=${w}:${h}:flags=area`,
-    '-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '6',
-    dst,
-  ], { stdio: 'inherit' })
+  execFileSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-v',
+      'error',
+      '-i',
+      src,
+      '-vf',
+      `scale=${w}:${h}:flags=area`,
+      '-c:v',
+      'libwebp',
+      '-quality',
+      String(quality),
+      '-compression_level',
+      '6',
+      dst,
+    ],
+    { stdio: 'inherit' },
+  )
   console.log(`${dst}: ${(statSync(dst).size / 1e3).toFixed(1)} KB`)
 }
 
@@ -38,21 +54,47 @@ for (const name of ['wood', 'wood_b', 'paint', 'paint_b', 'steel', 'steel_b']) {
 // Light maps: 1024x1024 Basis ETC1S linear KTX2, Y-flipped to match Three.js UV origin (flipY=false on compressed textures).
 const mod = process.env.KTX2_ENCODER || 'ktx2-encoder'
 interface Encoder {
-  encodeToKTX2(rgba: Uint8Array, o: {
-    isUASTC: boolean; qualityLevel: number; compressionLevel: number; generateMipmap: boolean; isPerceptual: boolean; isSetKTX2SRGBTransferFunc: boolean; isYFlip: boolean
-    imageDecoder(buf: Uint8Array): Promise<{ width: number; height: number; data: Uint8Array }>
-  }): Promise<Uint8Array>
+  encodeToKTX2(
+    rgba: Uint8Array,
+    o: {
+      isUASTC: boolean
+      qualityLevel: number
+      compressionLevel: number
+      generateMipmap: boolean
+      isPerceptual: boolean
+      isSetKTX2SRGBTransferFunc: boolean
+      isYFlip: boolean
+      imageDecoder(buf: Uint8Array): Promise<{ width: number; height: number; data: Uint8Array }>
+    },
+  ): Promise<Uint8Array>
 }
-const { encodeToKTX2 } = await import(mod) as Encoder
+const { encodeToKTX2 } = (await import(mod)) as Encoder
 for (const name of ['light-moon', 'light-lamps', 'light-live']) {
-  const rgba = execFileSync('ffmpeg', [
-    '-v', 'error', '-i', join(WORLD_IN, `${name}.webp`),
-    '-vf', 'scale=1024:1024:flags=area',
-    '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1',
-  ], { maxBuffer: 16 * 1024 * 1024 })
+  const rgba = execFileSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-i',
+      join(WORLD_IN, `${name}.webp`),
+      '-vf',
+      'scale=1024:1024:flags=area',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgba',
+      'pipe:1',
+    ],
+    { maxBuffer: 16 * 1024 * 1024 },
+  )
   const ktx = await encodeToKTX2(new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), {
-    isUASTC: false, qualityLevel: 128, compressionLevel: 3,
-    generateMipmap: false, isPerceptual: false, isSetKTX2SRGBTransferFunc: false, isYFlip: true,
+    isUASTC: false,
+    qualityLevel: 128,
+    compressionLevel: 3,
+    generateMipmap: false,
+    isPerceptual: false,
+    isSetKTX2SRGBTransferFunc: false,
+    isYFlip: true,
     imageDecoder: async buf => ({ width: 1024, height: 1024, data: buf }),
   })
   const dst = join(WORLD_OUT, `${name}.ktx2`)

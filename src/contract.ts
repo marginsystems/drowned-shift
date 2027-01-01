@@ -25,9 +25,9 @@ export type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'over'
 // ---------------------------------------------------------------- events
 // Facts, after they happened. Never use an event to ask for something: call the part that owns it.
 export interface Events {
-  'screen': { screen: Screen; from: Screen }
+  screen: { screen: Screen; from: Screen }
   /** ctx.quality has changed while the game runs. */
-  'quality': { quality: Ctx['quality'] }
+  quality: { quality: Ctx['quality'] }
   /** The browser took the graphics card away and gave it back. Textures and meshes come back by themselves. What was drawn
    *  into a target once, like an environment map, has to be made again by its owner. Whoever needs time for that hands in a
    *  promise: nothing is drawn, and nobody can go on, until all of them are done. */
@@ -37,18 +37,41 @@ export interface Events {
    *  scrip is all that was earned in the run, not what is left of it. special is the kind of the tide it ended in, left how many of
    *  that tide were still to come or still up, streak the most put down in a row without being hurt, combo the longest combo,
    *  before the best of all earlier runs. */
-  'run:over': { tide: number; kills: number; headshots: number; scrip: number; seconds: number; special?: SpecialTide; left?: number; streak?: number; combo?: number; before?: Best; blow?: LastBlow }
+  'run:over': {
+    tide: number
+    kills: number
+    headshots: number
+    scrip: number
+    seconds: number
+    special?: SpecialTide
+    left?: number
+    streak?: number
+    combo?: number
+    before?: Best
+    blow?: LastBlow
+  }
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
   'tide:clear': { tide: number; slack: number; next?: SpecialTide | undefined; learned?: Habit | undefined }
   /** From world: a stroke of lightning over the sea begins to flash. Once for every stroke that is drawn, and for nothing else. In a run it comes from
    *  step(), and in the opening shot, where ctx.now is below zero, from frame(). With settings.fewerFlashes it comes for the slow swell as well. */
-  'lightning': Record<string, never>
+  lightning: Record<string, never>
   // amount is below zero when it was spent.
-  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 | undefined }
+  scrip: {
+    amount: number
+    total: number
+    reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'
+    at?: THREE.Vector3 | undefined
+  }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
-  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; eject?: THREE.Vector3 | undefined }
+  'weapon:fire': {
+    weapon: WeaponId
+    origin: THREE.Vector3
+    dir: THREE.Vector3
+    muzzle: THREE.Vector3
+    eject?: THREE.Vector3 | undefined
+  }
   // The pump or the lever is worked after a shot. Comes in the moment the hand moves.
   'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 | undefined }
   'weapon:dry': { weapon: WeaponId }
@@ -65,8 +88,8 @@ export interface Events {
   'weapon:swap': { from: WeaponId | null; to: WeaponId }
   'weapon:impact': { point: THREE.Vector3; normal: THREE.Vector3; surface: Surface; weapon: WeaponId }
   // Something went up, like the round of the flare launcher. The damage is already done, through zombies.blast.
-  'blast': { at: THREE.Vector3; radius: number; weapon: WeaponId }
-  'melee': { hit: boolean }
+  blast: { at: THREE.Vector3; radius: number; weapon: WeaponId }
+  melee: { hit: boolean }
   /** From weapons, for a blade that has a slot of its own: it sets out. Who is in its way gets a zombie:hit each, a little later, and there is no weapon:fire and
    *  no 'melee', which is the knife. heavy: from above, with both shoulders. side: 1 from right to left, -1 back. */
   'weapon:swing': { weapon: WeaponId; heavy: boolean; side: 1 | -1 }
@@ -74,15 +97,37 @@ export interface Events {
   /** Rules marks one runner per tide. Only a kill by the player earns the key. */
   'foreman:rise': { id: number; at: THREE.Vector3 }
   'foreman:down': { id: number; at: THREE.Vector3 }
-  'zombie:hit': { id: number; part: HitPart; damage: number; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; lethal: boolean }
-  'zombie:die': { id: number; part: HitPart; point: THREE.Vector3; dir: THREE.Vector3; weapon: WeaponId; by: 'gun' | 'melee' | 'blast' | 'pickup'; gibbed: boolean }
+  'zombie:hit': {
+    id: number
+    part: HitPart
+    damage: number
+    point: THREE.Vector3
+    dir: THREE.Vector3
+    weapon: WeaponId
+    lethal: boolean
+  }
+  'zombie:die': {
+    id: number
+    part: HitPart
+    point: THREE.Vector3
+    dir: THREE.Vector3
+    weapon: WeaponId
+    by: 'gun' | 'melee' | 'blast' | 'pickup'
+    gibbed: boolean
+  }
   /** From rules. count of them went down in a row. over comes once, when the row has ended. seconds is how long there
    *  is for the next one, in ctx.now, and is not there with over. */
-  'combo': { count: number; at: THREE.Vector3; over?: boolean; seconds?: number }
+  combo: { count: number; at: THREE.Vector3; over?: boolean; seconds?: number }
   /** From rules: something worth slowing down for, see "Moments" in docs/DESIGN.md. multi: several down at almost the same time. close: a kill at
    *  arm's length with little health left. last: the last kill of a tide. id is the one that matters, dir the way the shot went. safe: nobody else is
    *  up and nobody comes for some seconds. Sent whatever the settings say, and as often as it happens: fx decides whether anything is shown. */
-  'moment': { kind: 'combo' | 'multi' | 'close' | 'last'; at: THREE.Vector3; id?: number; dir?: THREE.Vector3; safe: boolean }
+  moment: {
+    kind: 'combo' | 'multi' | 'close' | 'last'
+    at: THREE.Vector3
+    id?: number
+    dir?: THREE.Vector3
+    safe: boolean
+  }
   'zombie:growl': { id: number; at: THREE.Vector3; mood: 'idle' | 'chase' | 'attack' | 'hurt' | 'scream' }
   'zombie:step': { id: number; at: THREE.Vector3; gait: Gait }
   'zombie:swing': { id: number; at: THREE.Vector3; hit: boolean }
@@ -97,15 +142,31 @@ export interface Events {
    *  contactor: the switch in the box pulls in. motor: it starts, and runs for `seconds`. chain: its slack is out and it goes tight. free: the bottom bar lets go
    *  of the wet floor. slat: one hangs in its guide and jumps out, which may happen more than once or not at all. off: the limit switch has opened the
    *  contactor. stop: the brake holds, and everything swings out. at is only good during the call. */
-  'door:machine': { door: DoorId; what: 'contactor' | 'motor' | 'chain' | 'free' | 'slat' | 'off' | 'stop'; at: THREE.Vector3; seconds?: number | undefined }
+  'door:machine': {
+    door: DoorId
+    what: 'contactor' | 'motor' | 'chain' | 'free' | 'slat' | 'off' | 'stop'
+    at: THREE.Vector3
+    seconds?: number | undefined
+  }
   /** level only for a gun that was owned already and has been overhauled: the level it has now, from 1. */
-  'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3; level?: number }
+  buy: {
+    kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'
+    id: string
+    cost: number
+    at: THREE.Vector3
+    level?: number
+  }
   'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
   // lift: the crate comes up. roll: it opens, weapon is what it will show, and none means something drowned. offer: weapon can be taken.
   // sunk: it goes down again, with a weapon that nobody took or, without one, with something drowned. move: at is the new place, a spot of world.crates.
   // seconds is how long the stage lasts.
-  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId | undefined; at: THREE.Vector3; seconds?: number }
-  'perk': { perk: PerkId; owned: boolean }
+  crate: {
+    stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'
+    weapon?: WeaponId | undefined
+    at: THREE.Vector3
+    seconds?: number
+  }
+  perk: { perk: PerkId; owned: boolean }
   // seconds is how long it lies there. After that comes pickup:gone, unless it was taken.
   'pickup:drop': { id: number; pickup: PickupId; at: THREE.Vector3; seconds?: number }
   'pickup:take': { id: number; pickup: PickupId; at: THREE.Vector3 }
@@ -178,7 +239,8 @@ export interface Assets {
   optional<T>(load: () => Promise<T>, manifestKey: string): Promise<T | null>
 }
 
-export type Action = 'fire' | 'aim' | 'reload' | 'melee' | 'use' | 'swap' | 'jump' | 'sprint' | 'crouch' | 'pause' | 'slot1' | 'slot2'
+export type Action =
+  'fire' | 'aim' | 'reload' | 'melee' | 'use' | 'swap' | 'jump' | 'sprint' | 'crouch' | 'pause' | 'slot1' | 'slot2'
 export interface Input {
   /** -1..1, x right, y forward. Keyboard, gamepad and touch all end up here. */
   move: { x: number; y: number }
@@ -189,12 +251,23 @@ export interface Input {
   pressed(a: Action): boolean
   device: 'mouse' | 'pad' | 'touch'
   /** The touch controls that ui draws feed this. move as above. look in radians like takeLook, before sensitivity. */
-  touch: { move(x: number, y: number): void; look(yaw: number, pitch: number): void; press(a: Action, down: boolean): void }
+  touch: {
+    move(x: number, y: number): void
+    look(yaw: number, pitch: number): void
+    press(a: Action, down: boolean): void
+  }
 }
 
 // ui changes a value and calls save(): that keeps it, and hands volume and quality to the parts that need them.
 export interface Settings {
-  volume: number; music: number; muted: boolean; sensitivity: number; fov: number; shake: number; gore: boolean; quality: 'auto' | 'high' | 'low'
+  volume: number
+  music: number
+  muted: boolean
+  sensitivity: number
+  fov: number
+  shake: number
+  gore: boolean
+  quality: 'auto' | 'high' | 'low'
   /** For people whom flashing light harms. Whoever draws light that flashes reads it when it does, and keeps the light steady or leaves it out. What the player needs to see stays. */
   fewerFlashes: boolean
   /** Off: no slow motion and no shots, and the camera stays in the player's eyes. The short hit stop stays. fx keeps to it, so nobody else has to ask. */
@@ -204,15 +277,37 @@ export interface Settings {
 
 // ---------------------------------------------------------------- world: src/world
 export type Surface = 'concrete' | 'metal' | 'wood' | 'water' | 'ice' | 'flesh' | 'glass' | 'brick'
-export interface Hit { point: THREE.Vector3; normal: THREE.Vector3; distance: number; surface: Surface }
-export interface Spot { id: string; zone: ZoneId; position: THREE.Vector3; yaw: number }
-export interface WindowSpot extends Spot { outside: THREE.Vector3; inside: THREE.Vector3; width: number; sill: number
+export interface Hit {
+  point: THREE.Vector3
+  normal: THREE.Vector3
+  distance: number
+  surface: Surface
+}
+export interface Spot {
+  id: string
+  zone: ZoneId
+  position: THREE.Vector3
+  yaw: number
+}
+export interface WindowSpot extends Spot {
+  outside: THREE.Vector3
+  inside: THREE.Vector3
+  width: number
+  sill: number
   /** A way in that is never boarded, like the slip. It has no entry in rules.boards. */
-  open?: boolean }
-export interface DoorSpot extends Spot { cost: number; joins: [ZoneId, ZoneId]; label: string; size: { w: number; h: number } }
+  open?: boolean
+}
+export interface DoorSpot extends Spot {
+  cost: number
+  joins: [ZoneId, ZoneId]
+  label: string
+  size: { w: number; h: number }
+}
 /** A coloured lamp that is not in the baked light. It lights whatever stands near it, the building and what moves alike, and the haze takes its colour. */
 export interface Glow {
-  id: string; zone: ZoneId; position: THREE.Vector3
+  id: string
+  zone: ZoneId
+  position: THREE.Vector3
   /** Linear, times how strong it is: at one metre a white wall gets this much. */
   color: THREE.Color
   /** Metres. Beyond it the lamp gives nothing. */
@@ -229,7 +324,9 @@ export interface Glows {
   list: readonly Glow[]
   /** GLSL for `count` lamps: gAt[i] place and reach, gLight[i].rgb colour, vec3 gShine(int i, vec3 p, out vec3 to) the light at p without what stands between,
    *  float gFree(int i, vec3 fromLamp) how much of it gets past the building. */
-  glsl: string; count: number; uniforms: Record<string, THREE.IUniform>
+  glsl: string
+  count: number
+  uniforms: Record<string, THREE.IUniform>
 }
 /** What hangs in a door and moves, for as long as the game runs. Whoever moves it keeps it up to date. */
 export interface DoorLeaf {
@@ -252,7 +349,12 @@ export interface World extends Part {
    *  not, and never the closed door as well. */
   ray(origin: THREE.Vector3, dir: THREE.Vector3, max: number): Hit | null
   /** Moves an upright capsule (feet at p) and slides it along what it meets. Writes p, returns what is under the feet. */
-  move(p: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number): { ground: Surface | null; hitWall: boolean; hitHead: boolean }
+  move(
+    p: THREE.Vector3,
+    delta: THREE.Vector3,
+    radius: number,
+    height: number,
+  ): { ground: Surface | null; hitWall: boolean; hitHead: boolean }
   /** Points on the floor from a to b, through open doors only. Empty when there is no way. Cheap enough for 24 zombies at 4 Hz. */
   path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[]
   setDoor(id: DoorId, open: boolean): void
@@ -268,7 +370,14 @@ export interface World extends Part {
   glows?: Glows | undefined
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. tall: the most degrees
    *  that may be seen from top to bottom, on a phone held upright, where there is nothing to see above and below that. */
-  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number; tall?: number | undefined }[]
+  shots?: {
+    id: string
+    from: THREE.Vector3
+    to: THREE.Vector3
+    look: THREE.Vector3
+    fov: number
+    tall?: number | undefined
+  }[]
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
   setTide(level: number): void
 }
@@ -278,10 +387,12 @@ export interface Player extends Part {
   /** Feet. */
   position: THREE.Vector3
   velocity: THREE.Vector3
-  yaw: number; pitch: number
+  yaw: number
+  pitch: number
   eye(out: THREE.Vector3): THREE.Vector3
   look(out: THREE.Vector3): THREE.Vector3
-  health: number; maxHealth: number
+  health: number
+  maxHealth: number
   alive: boolean
   radius: number
   hurt(damage: number, from: THREE.Vector3): void
@@ -295,17 +406,38 @@ export interface Player extends Part {
 
 // ---------------------------------------------------------------- weapons: src/weapons
 export interface WeaponStats {
-  id: WeaponId; name: string; kind: 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'heavy' | 'special' | 'melee'
-  damage: number; head: number; pellets: number; rpm: number; auto: boolean
-  mag: number; reserve: number; reload: number; range: number; pierce: number; spread: number; aimSpread: number
-  recoil: { pitch: number; yaw: number }; cost: number; ammoCost: number; crateOdds: number
+  id: WeaponId
+  name: string
+  kind: 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'heavy' | 'special' | 'melee'
+  damage: number
+  head: number
+  pellets: number
+  rpm: number
+  auto: boolean
+  mag: number
+  reserve: number
+  reload: number
+  range: number
+  pierce: number
+  spread: number
+  aimSpread: number
+  recoil: { pitch: number; yaw: number }
+  cost: number
+  ammoCost: number
+  crateOdds: number
   /** It burns something instead of firing rounds: mag is a full tank in hundredths, its slot counts down in fractions of one, and there is no reserve. Of kind
    *  'melee' without this a weapon needs nothing at all: mag, reserve and ammoCost are 0, and its board sells it once. */
   fuel?: boolean
 }
 /** An engine in the hands, for the sound. rev: how fast it turns, 0 idling to 1. load: how hard what it cuts holds it back, 0 to 1. on is false while it is out of
  *  fuel or on its way up. starts counts the pulls of the cord. */
-export interface Motor { weapon: WeaponId; on: boolean; rev: number; load: number; starts: number }
+export interface Motor {
+  weapon: WeaponId
+  on: boolean
+  rev: number
+  load: number
+  starts: number
+}
 export interface Weapons extends Part {
   stats: Readonly<Record<string, WeaponStats>>
   /** level: how often this gun has been overhauled, nothing when never. It goes with the slot when another gun takes its place. */
@@ -333,7 +465,10 @@ export interface Weapons extends Part {
    *  station can draw its own hands. Otherwise return a callback to call after each board frame.
    *  The callback takes the world-space nail and palm targets (or null to release the plank) and
    *  the swing amount. It converts the targets to eye space and returns hand lift from 0 to 1. */
-  boarding?(hammer: THREE.Mesh, face: THREE.Vector3): ((work: { point: THREE.Vector3; hold: THREE.Vector3 } | null, swing: number) => number) | null
+  boarding?(
+    hammer: THREE.Mesh,
+    face: THREE.Vector3,
+  ): ((work: { point: THREE.Vector3; hold: THREE.Vector3 } | null, swing: number) => number) | null
   /** The engine of the weapon in hand, the same object all the time. null while that one has none or it is put away. */
   readonly motor?: Readonly<Motor> | null
   /** A stand-alone model for the wall and the salvage crate, shared geometry. */
@@ -341,8 +476,21 @@ export interface Weapons extends Part {
 }
 
 // ---------------------------------------------------------------- zombies: src/zombies
-export interface ZombieHit { id: number; part: HitPart; point: THREE.Vector3; normal: THREE.Vector3; distance: number }
-export interface ZombieView { id: number; position: THREE.Vector3; yaw: number; gait: Gait; state: 'outside' | 'window' | 'chase' | 'attack' | 'stagger' | 'dying' | 'gone'; health: number }
+export interface ZombieHit {
+  id: number
+  part: HitPart
+  point: THREE.Vector3
+  normal: THREE.Vector3
+  distance: number
+}
+export interface ZombieView {
+  id: number
+  position: THREE.Vector3
+  yaw: number
+  gait: Gait
+  state: 'outside' | 'window' | 'chase' | 'attack' | 'stagger' | 'dying' | 'gone'
+  health: number
+}
 export interface Zombies extends Part {
   /** Most that may be up at once. The director keeps to it. */
   max: number
@@ -358,17 +506,24 @@ export interface Zombies extends Part {
   /** Everything within reach in front, for the melee. */
   near(p: THREE.Vector3, dir: THREE.Vector3, reach: number, halfAngle: number): ZombieHit[]
   /** Emits zombie:hit and zombie:die. push is metres per second. */
-  damage(hit: ZombieHit, amount: number, o: {
-    weapon: WeaponId; dir: THREE.Vector3; push: number; by: 'gun' | 'melee' | 'blast' | 'pickup'
-    /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
-    also?: readonly THREE.Vector3[]
-    /** All pellets that hit this body, including the primary hit. Each damage is already in amount.
-     *  Used for local injuries only. These entries are borrowed for the duration of damage(). */
-    pellets?: readonly { hit: ZombieHit; damage: number }[] | undefined
-    /** A fatal blade strike can remove the head, the struck section of an arm or the lower leg.
-     *  A torso strike sometimes takes a forearm on the side of the hit. */
-    severs?: boolean | undefined
-  }): void
+  damage(
+    hit: ZombieHit,
+    amount: number,
+    o: {
+      weapon: WeaponId
+      dir: THREE.Vector3
+      push: number
+      by: 'gun' | 'melee' | 'blast' | 'pickup'
+      /** Where the other pellets of the same shot went in. Only the eye asks for them: they add no damage and no scrip. */
+      also?: readonly THREE.Vector3[]
+      /** All pellets that hit this body, including the primary hit. Each damage is already in amount.
+       *  Used for local injuries only. These entries are borrowed for the duration of damage(). */
+      pellets?: readonly { hit: ZombieHit; damage: number }[] | undefined
+      /** A fatal blade strike can remove the head, the struck section of an arm or the lower leg.
+       *  A torso strike sometimes takes a forearm on the side of the hit. */
+      severs?: boolean | undefined
+    },
+  ): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void
   /** The harpoon holds this one at a point of the world, for so long. Alive it cannot walk, dead it hangs there. Call it after damage(). */
@@ -379,12 +534,23 @@ export interface Zombies extends Part {
 
 // ---------------------------------------------------------------- rules: src/rules (numbers only, no three.js meshes, runs in node)
 /** label is a whole sentence without the key or the price: "Nail up a plank". hold is how many seconds use is held, 0 for a press. */
-export interface Prompt { id: string; kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'board'; label: string; cost: number; can: boolean; hold: number }
+export interface Prompt {
+  id: string
+  kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'board'
+  label: string
+  cost: number
+  can: boolean
+  hold: number
+}
 /** Each its own maximum, and not all from the same run. streak: the most put down in a row without being hurt. */
 export type Best = Readonly<{ tide: number; scrip: number; streak?: number }>
 /** What ended the run. by: the gait of the one that struck, or the player's own blast. near: how many of the drowned were within 4 m,
  *  the one that struck included. behind: it came from outside the front half of the view. */
-export interface LastBlow { by: Gait | 'blast'; near: number; behind: boolean }
+export interface LastBlow {
+  by: Gait | 'blast'
+  near: number
+  behind: boolean
+}
 export interface Rules extends Part {
   /** Identity and starting health while the Foreman is alive. Current health comes from zombies.list. */
   readonly foreman?: { id: number; maxHealth: number } | null
@@ -427,14 +593,21 @@ export const MAX_BOARDS = 6
 // What stands in the world and answers to rules: boards, doors, wall weapons, the salvage crane, the tin lockers, pickups.
 /** A door that a motor opens. seconds: from door:open until everything hangs still. view: a good place for a camera during that time, free of walls, with
  *  the machine and the opening in the picture. */
-export interface DoorMachine { seconds: number; view: { from: THREE.Vector3; look: THREE.Vector3; fov: number } }
+export interface DoorMachine {
+  seconds: number
+  view: { from: THREE.Vector3; look: THREE.Vector3; fov: number }
+}
 export interface Stations extends Part {
   /**
    * Where one of the drowned holds the plank that it pulls at, as of the last step, or null when it holds none. Left hand first.
    * on: 0 away, 1 holds. at: the place on the edge of the plank. turn: x along the plank to its left, y over the edge, z into the room. In the world.
    * The same object each time: read it, do not keep it.
    */
-  grip?(id: number): { on: [number, number]; at: readonly [THREE.Vector3, THREE.Vector3]; turn: readonly [THREE.Quaternion, THREE.Quaternion] } | null
+  grip?(id: number): {
+    on: [number, number]
+    at: readonly [THREE.Vector3, THREE.Vector3]
+    turn: readonly [THREE.Quaternion, THREE.Quaternion]
+  } | null
   /** Rules asks the crane for a weapon to be shown; stations plays it out and rules gives the weapon. */
   crateAt: Spot
   /** The machine of a door, or null when it has none. The same object each time. It sends door:machine. */

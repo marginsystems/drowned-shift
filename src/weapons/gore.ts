@@ -3,9 +3,12 @@
 import * as THREE from 'three'
 import type { Settings } from '../contract.ts'
 
-const DRY = 20, OFF = 75, MOST = 0.82, CUTS = 3
+const DRY = 20,
+  OFF = 75,
+  MOST = 0.82,
+  CUTS = 3
 
-const HEAD = /* glsl */`
+const HEAD = /* glsl */ `
 #define BLADE_FILM
 uniform vec2 gore; // amount, dryness of the underlying stain
 uniform vec4 goreAt, goreCuts[${CUTS}]; // bounds and recent cuts (centre, slant, load, freshness)
@@ -32,7 +35,7 @@ float goreBead(vec2 p, float density) {
 
 // Last material layer, after the steel's normal, grain and fx/soil drops but before
 // Three builds the BRDF. Both the baked field and the room reflection see the same normal.
-const FILM = /* glsl */`
+const FILM = /* glsl */ `
 float wetGlint = 0.0;
 if (gore.x > 0.001) {
 	vec2 blade = (vGore.zy - goreAt.xz) / (goreAt.yw - goreAt.xz);
@@ -101,35 +104,64 @@ export interface Gore {
   reset(): void
 }
 /** @param from where it begins along the blade and where it is all there (z), and the heights of the edge and the back (y) */
-export function createGore(settings: Pick<Settings, 'gore'>, from: readonly [z0: number, z1: number, edge: number, back: number] = [-0.12, -0.3, -0.04, 0.02]): Gore {
-  const now = { value: new THREE.Vector2() }, at = { value: new THREE.Vector4(...from) }, red = { value: 0 }, done = new WeakSet<THREE.Material>()
+export function createGore(
+  settings: Pick<Settings, 'gore'>,
+  from: readonly [z0: number, z1: number, edge: number, back: number] = [-0.12, -0.3, -0.04, 0.02],
+): Gore {
+  const now = { value: new THREE.Vector2() },
+    at = { value: new THREE.Vector4(...from) },
+    red = { value: 0 },
+    done = new WeakSet<THREE.Material>()
   const cuts = { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, 0, 0)) }
   let next = 0
   function reset() {
-    now.value.set(0, 0); red.value = 0; next = 0
+    now.value.set(0, 0)
+    red.value = 0
+    next = 0
     for (let i = 0; i < CUTS; i++) cuts.value[i].set(0, 0, 0, 0)
   }
   function dress(m: THREE.Material) {
     if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || done.has(m)) return
-    done.add(m); const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+    done.add(m)
+    const before = m.onBeforeCompile.bind(m),
+      key = m.customProgramCacheKey.bind(m)
     m.onBeforeCompile = (s, renderer) => {
-      before(s, renderer); s.uniforms.gore = now; s.uniforms.goreAt = at; s.uniforms.goreCuts = cuts
-      const put = (t: string, after: string, what: string) => { if (!t.includes(after)) throw new Error('three.js changed: ' + after); return t.replace(after, after + '\n' + what) }
-      s.vertexShader = 'varying vec3 vGore;\n' + put(s.vertexShader, '#include <begin_vertex>', '\t#ifdef USE_INSTANCING\n\tvGore = (instanceMatrix * vec4(position, 1.0)).xyz;\n\t#else\n\tvGore = position;\n\t#endif')
+      before(s, renderer)
+      s.uniforms.gore = now
+      s.uniforms.goreAt = at
+      s.uniforms.goreCuts = cuts
+      const put = (t: string, after: string, what: string) => {
+        if (!t.includes(after)) throw new Error('three.js changed: ' + after)
+        return t.replace(after, after + '\n' + what)
+      }
+      s.vertexShader =
+        'varying vec3 vGore;\n' +
+        put(
+          s.vertexShader,
+          '#include <begin_vertex>',
+          '\t#ifdef USE_INSTANCING\n\tvGore = (instanceMatrix * vec4(position, 1.0)).xyz;\n\t#else\n\tvGore = position;\n\t#endif',
+        )
       s.fragmentShader = put(put(s.fragmentShader, '#include <common>', HEAD), '#include <emissivemap_fragment>', FILM)
     }
-    m.customProgramCacheKey = () => key() + '|gore'; m.needsUpdate = true
+    m.customProgramCacheKey = () => key() + '|gore'
+    m.needsUpdate = true
   }
   return {
     red,
-    dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m) }) },
+    dress(root) {
+      root.traverse(o => {
+        if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m)
+      })
+    },
     add(much) {
       if (!settings.gore || much <= 0) return
       const v = now.value
       if (!v.x) v.y = 0
-      v.x = Math.min(MOST, v.x + much * (1 - v.x / MOST * 0.7)); red.value = v.x / MOST
+      v.x = Math.min(MOST, v.x + much * (1 - (v.x / MOST) * 0.7))
+      red.value = v.x / MOST
       // A replayable spread across the edge, independent of the simulation's random stream.
-      const centre = 0.34 + 0.76 * (((next + 1) * 0.618034) % 1), tilt = (next % 2 ? -1 : 1) * (0.12 + 0.16 * centre)
+      const centre = 0.34 + 0.76 * (((next + 1) * 0.618034) % 1),
+        tilt = (next % 2 ? -1 : 1) * (0.12 + 0.16 * centre)
       cuts.value[next++ % CUTS].set(centre, tilt, Math.min(1, much / 0.16), 1)
     },
     frame(dt) {
@@ -138,10 +170,13 @@ export function createGore(settings: Pick<Settings, 'gore'>, from: readonly [z0:
       const v = now.value
       if (!v.x || !dt) return
       const fade = 0.5 ** (dt / OFF)
-      v.y = Math.min(1, v.y + dt / DRY); v.x *= fade; red.value = v.x / MOST
+      v.y = Math.min(1, v.y + dt / DRY)
+      v.x *= fade
+      red.value = v.x / MOST
       for (let i = 0; i < CUTS; i++) {
         const cut = cuts.value[i]
-        cut.w = Math.max(0, cut.w - dt / DRY); cut.z *= fade
+        cut.w = Math.max(0, cut.w - dt / DRY)
+        cut.z *= fade
       }
       if (v.x < 0.001) reset()
     },

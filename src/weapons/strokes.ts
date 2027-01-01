@@ -5,7 +5,18 @@ import * as THREE from 'three'
 import { clamp, lerp, smooth } from '../player/spring.ts'
 
 /** Seconds; the middle of the palm; the way of the blade; the way to the elbow. Metres from the eye, x to the right, y up, -z ahead. */
-export type Mark = readonly [t: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, ex: number, ey: number, ez: number]
+export type Mark = readonly [
+  t: number,
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  ex: number,
+  ey: number,
+  ez: number,
+]
 const N = 9
 
 /** Up in the right hand, its edge to the front. */
@@ -50,38 +61,70 @@ export const DOWN: readonly Mark[] = [
   [0.82, 0.13, -0.42, -0.4, -0.35, 0.4, -0.84, 0.75, -0.1, 0.6],
   [1.02, ...tail(READY)],
 ]
-function tail(m: Mark) { return m.slice(1) as unknown as readonly [number, number, number, number, number, number, number, number, number] }
+function tail(m: Mark) {
+  return m.slice(1) as unknown as readonly [number, number, number, number, number, number, number, number, number]
+}
 
 /** One number of the way, by a curve after Fritsch and Carlson: never past a mark. `first` stands for the first mark. */
 function along(marks: readonly Mark[], first: ArrayLike<number>, i: number, c: number, u: number, h: number): number {
-  const last = marks.length - 1, at = (k: number) => k <= 0 ? first[c]! : marks[k]![c + 1]!
-  const step = (k: number) => k < 0 || k >= last ? 0 : (at(k + 1) - at(k)) / (marks[k + 1]![0] - marks[k]![0]), lean = (k: number) => { const p = step(k - 1), q = step(k); return p * q <= 0 ? 0 : 2 * p * q / (p + q) }
-  const u2 = u * u, u3 = u2 * u
-  return at(i) * (2 * u3 - 3 * u2 + 1) + at(i + 1) * (3 * u2 - 2 * u3) + h * (lean(i) * (u3 - 2 * u2 + u) + lean(i + 1) * (u3 - u2))
+  const last = marks.length - 1,
+    at = (k: number) => (k <= 0 ? first[c]! : marks[k]![c + 1]!)
+  const step = (k: number) => (k < 0 || k >= last ? 0 : (at(k + 1) - at(k)) / (marks[k + 1]![0] - marks[k]![0])),
+    lean = (k: number) => {
+      const p = step(k - 1),
+        q = step(k)
+      return p * q <= 0 ? 0 : (2 * p * q) / (p + q)
+    }
+  const u2 = u * u,
+    u3 = u2 * u
+  return (
+    at(i) * (2 * u3 - 3 * u2 + 1) +
+    at(i + 1) * (3 * u2 - 2 * u3) +
+    h * (lean(i) * (u3 - 2 * u2 + u) + lean(i + 1) * (u3 - u2))
+  )
 }
 
 /** Nine numbers of a mark without its time, at t seconds. `first`: the same nine, where it began. */
 export function follow(marks: readonly Mark[], first: ArrayLike<number>, t: number, out: Float64Array): Float64Array {
-  const last = marks.length - 1; let i = 0; while (i < last - 1 && t > marks[i + 1]![0]) i++
-  const h = marks[i + 1]![0] - marks[i]![0], u = Math.min(1, Math.max(0, (t - marks[i]![0]) / h))
+  const last = marks.length - 1
+  let i = 0
+  while (i < last - 1 && t > marks[i + 1]![0]) i++
+  const h = marks[i + 1]![0] - marks[i]![0],
+    u = Math.min(1, Math.max(0, (t - marks[i]![0]) / h))
   for (let c = 0; c < N; c++) out[c] = along(marks, first, i, c, u, h)
   return out
 }
-export function hold(m: Mark, out: Float64Array): Float64Array { for (let c = 0; c < N; c++) out[c] = m[c + 1]!; return out }
+export function hold(m: Mark, out: Float64Array): Float64Array {
+  for (let c = 0; c < N; c++) out[c] = m[c + 1]!
+  return out
+}
 
 /** The blow of somebody who wants fewer flashes: how far down across it is, 0 to 1, t seconds into it. With side 1 it goes over, with -1 back, from wherever the last one left it, and home when no other follows.
  *  It never turns round in a blow. Two and a half times a second whatever passes a spot is a flash there, and the real blow passes one three times: as it is drawn back, as it cuts and as it comes home. */
-export function simple(k: { from: number; to: number; next: number; all: number }, t: number, side: 1 | -1, from: number): number {
-  return lerp(from, side === 1 ? 1 : 0, smooth(clamp((t - k.from + 0.05) / (k.to - k.from + 0.08), 0, 1))) * (1 - smooth(clamp((t - k.next) / (k.all - k.next), 0, 1)))
+export function simple(
+  k: { from: number; to: number; next: number; all: number },
+  t: number,
+  side: 1 | -1,
+  from: number,
+): number {
+  return (
+    lerp(from, side === 1 ? 1 : 0, smooth(clamp((t - k.from + 0.05) / (k.to - k.from + 0.08), 0, 1))) *
+    (1 - smooth(clamp((t - k.next) / (k.all - k.next), 0, 1)))
+  )
 }
-const back = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), m4 = new THREE.Matrix4()
+const back = new THREE.Vector3(),
+  up = new THREE.Vector3(),
+  side = new THREE.Vector3(),
+  m4 = new THREE.Matrix4()
 /** The turn of a blade that lies along -z with its edge down and its back to the elbow. */
 export function facing(w: ArrayLike<number>, out: THREE.Quaternion): THREE.Quaternion {
-  back.set(-w[3]!, -w[4]!, -w[5]!).normalize(); up.set(w[6]!, w[7]!, w[8]!); up.addScaledVector(back, -up.dot(back)).normalize()
+  back.set(-w[3]!, -w[4]!, -w[5]!).normalize()
+  up.set(w[6]!, w[7]!, w[8]!)
+  up.addScaledVector(back, -up.dot(back)).normalize()
   return out.setFromRotationMatrix(m4.makeBasis(side.crossVectors(up, back), up, back))
 }
 /** How far to the right of the middle of the picture a point of the blade is seen, `far` metres before the hand, in radians. `wide`: how much wider the world is drawn than what is in the hands. */
 export function bearing(w: ArrayLike<number>, far: number, wide: number): number {
   const l = Math.hypot(w[3]!, w[4]!, w[5]!) || 1
-  return Math.atan2((w[0]! + w[3]! / l * far) * wide, Math.max(0.02, -(w[2]! + w[5]! / l * far)))
+  return Math.atan2((w[0]! + (w[3]! / l) * far) * wide, Math.max(0.02, -(w[2]! + (w[5]! / l) * far)))
 }

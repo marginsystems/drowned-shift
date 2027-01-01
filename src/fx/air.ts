@@ -3,16 +3,28 @@
 import * as THREE from 'three'
 
 export function createAir(count: number) {
-  const seed = new Float32Array(count * 4), BOX = 9
+  const seed = new Float32Array(count * 4),
+    BOX = 9
   let s = 1234567
   const next = () => (s = (s * 16807) % 2147483647) / 2147483647 // only looks: the same specks every time
   for (let i = 0; i < seed.length; i++) seed[i] = next()
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
   geometry.setAttribute('seed', new THREE.BufferAttribute(seed, 4))
-  const uniforms = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, light: { value: new THREE.Color() }, amount: { value: 1 }, wind: { value: new THREE.Vector3() }, tall: { value: 1080 } }
+  const uniforms = {
+    time: { value: 0 },
+    eye: { value: new THREE.Vector3() },
+    light: { value: new THREE.Color() },
+    amount: { value: 1 },
+    wind: { value: new THREE.Vector3() },
+    tall: { value: 1080 },
+  }
   const material = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
     vertexShader: `
     attribute vec4 seed;uniform float time,amount,tall;uniform vec3 eye,wind;varying float vA;
     void main(){
@@ -29,6 +41,9 @@ export function createAir(count: number) {
     fragmentShader: `uniform vec3 light;varying float vA;void main(){vec2 p=gl_PointCoord*2.-1.;float a=max(0.,1.-dot(p,p))*vA;if(a<.003)discard;gl_FragColor=vec4(light*a,1.);}`,
   })
   const points = new THREE.Points(geometry, material)
-  points.frustumCulled = false; points.renderOrder = 21; points.name = 'fx:air'; points.matrixAutoUpdate = false
+  points.frustumCulled = false
+  points.renderOrder = 21
+  points.name = 'fx:air'
+  points.matrixAutoUpdate = false
   return { points, uniforms }
 }

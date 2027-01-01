@@ -4,7 +4,7 @@ import type { Ctx } from '../contract.ts'
 import { BUILDING, SKY_TURN, SLIP, WATER, outsideGround, slipFloor } from './layout.ts'
 import type { Shared } from './shade.ts'
 
-const SKY = /* glsl */`
+const SKY = /* glsl */ `
 uniform sampler2D wSky; uniform vec3 wMoonDir; uniform float wFlash;
 vec3 wSkyAt(vec3 d, float blur) {
 	float u = fract(0.5 - (atan(d.z, -d.x) + ${SKY_TURN.toFixed(4)}) / 6.2831853), v = 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;
@@ -23,39 +23,94 @@ vec3 wSkyAt(vec3 d, float blur) {
 const FAR = 15
 
 export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: THREE.Vector3) {
-  const group = new THREE.Group(); group.name = 'outside'
-  const u: Shared = { wSky: { value: sky }, wMoonDir: { value: toMoon }, wFlash: shared.wFlash!, wTime: shared.wTime!, wGrain: shared.wGrain!, wLevel: { value: WATER.calm }, wTide: { value: 0 } }
+  const group = new THREE.Group()
+  group.name = 'outside'
+  const u: Shared = {
+    wSky: { value: sky },
+    wMoonDir: { value: toMoon },
+    wFlash: shared.wFlash!,
+    wTime: shared.wTime!,
+    wGrain: shared.wGrain!,
+    wLevel: { value: WATER.calm },
+    wTide: { value: 0 },
+  }
 
   // The haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at
   // the horizon: as much as `FAR` metres of it would, and a third of that straight up. Without a fog tide it is nothing.
   const haze = { value: 0 }
   // `wPart`: the part of the picture in which the outside can be. In the puddles one looks under the foot of a wall, and there must be no sky.
   const wPart = { value: new THREE.Vector4(-1, -1, 1, 1) }
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, wHaze: haze, wPart }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: true,
-    vertexShader: 'varying vec3 vWay, vOn; void main() { vWay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); vOn = p.xyw; gl_Position = p.xyww; }',
-    fragmentShader: SKY + `varying vec3 vWay, vOn; uniform vec3 fogColor; uniform float fogDensity, wHaze; uniform vec4 wPart;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 16),
+    new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, wHaze: haze, wPart },
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: true,
+      fog: true,
+      vertexShader:
+        'varying vec3 vWay, vOn; void main() { vWay = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); vOn = p.xyw; gl_Position = p.xyww; }',
+      fragmentShader:
+        SKY +
+        `varying vec3 vWay, vOn; uniform vec3 fogColor; uniform float fogDensity, wHaze; uniform vec4 wPart;
 void main() {
 	vec2 on = vOn.xy / vOn.z; if (any(lessThan(on, wPart.xy)) || any(greaterThan(on, wPart.zw))) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 	vec3 d = normalize(vWay); float lies = max(0.0, fogDensity - wHaze) * ${FAR.toFixed(1)} * mix(1.0, 0.33, smoothstep(0.05, 0.8, d.y));
-	gl_FragColor = vec4(mix(fogColor, wSkyAt(d, 0.0), exp(-lies * lies)), 1.0);` + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
-  }))
-  dome.frustumCulled = false; dome.renderOrder = -1; group.add(dome)
+	gl_FragColor = vec4(mix(fogColor, wSkyAt(d, 0.0), exp(-lies * lies)), 1.0);` +
+        '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    }),
+  )
+  dome.frustumCulled = false
+  dome.renderOrder = -1
+  group.add(dome)
 
   // Fine near the walls, where it breaks; coarse further out. Each corner knows how high the ground is under it.
-  const line = (a: number, b: number) => { const out: number[] = []; for (let x = a; x <= b; x += 0.9) out.push(x); for (let d = 1.6; d < 150; d *= 1.5) { out.unshift(a - d); out.push(out[out.length - 1]! + (d - d / 1.5)) } return out }
-  const xs = line(BUILDING.x0 - 16, BUILDING.x1 + 16), zs = line(BUILDING.z0 - 18, BUILDING.z1 + 16), at: number[] = [], ground: number[] = [], tri: number[] = []
-  const inside = (x: number, z: number) => x > BUILDING.x0 + 0.3 && x < BUILDING.x1 - 0.3 && z > BUILDING.z0 + 0.3 && z < BUILDING.z1 - 0.3 && !(x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z < SLIP.top)
-  const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1 // it comes in and up the ramp, and ends behind the edge of the quay and not before it
-  for (const z of zs) for (const x of xs) { at.push(x, 0, z); ground.push(slip(x, z) ? slipFloor(z) : inside(x, z) ? 0 : outsideGround(x, z)) }
-  for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length; i++) {
-    if (inside((xs[i - 1]! + xs[i]!) / 2, (zs[j - 1]! + zs[j]!) / 2)) continue
-    const a = (j - 1) * xs.length + i - 1, b = a + 1, c = a + xs.length, d = c + 1; tri.push(a, c, b, b, c, d)
+  const line = (a: number, b: number) => {
+    const out: number[] = []
+    for (let x = a; x <= b; x += 0.9) out.push(x)
+    for (let d = 1.6; d < 150; d *= 1.5) {
+      out.unshift(a - d)
+      out.push(out[out.length - 1]! + (d - d / 1.5))
+    }
+    return out
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('ground', new THREE.Float32BufferAttribute(ground, 1)); g.setIndex(tri)
-  const water = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u }, transparent: true, fog: true,
-    vertexShader: /* glsl */`
+  const xs = line(BUILDING.x0 - 16, BUILDING.x1 + 16),
+    zs = line(BUILDING.z0 - 18, BUILDING.z1 + 16),
+    at: number[] = [],
+    ground: number[] = [],
+    tri: number[] = []
+  const inside = (x: number, z: number) =>
+    x > BUILDING.x0 + 0.3 &&
+    x < BUILDING.x1 - 0.3 &&
+    z > BUILDING.z0 + 0.3 &&
+    z < BUILDING.z1 - 0.3 &&
+    !(x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z < SLIP.top)
+  const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1 // it comes in and up the ramp, and ends behind the edge of the quay and not before it
+  for (const z of zs)
+    for (const x of xs) {
+      at.push(x, 0, z)
+      ground.push(slip(x, z) ? slipFloor(z) : inside(x, z) ? 0 : outsideGround(x, z))
+    }
+  for (let j = 1; j < zs.length; j++)
+    for (let i = 1; i < xs.length; i++) {
+      if (inside((xs[i - 1]! + xs[i]!) / 2, (zs[j - 1]! + zs[j]!) / 2)) continue
+      const a = (j - 1) * xs.length + i - 1,
+        b = a + 1,
+        c = a + xs.length,
+        d = c + 1
+      tri.push(a, c, b, b, c, d)
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  g.setAttribute('ground', new THREE.Float32BufferAttribute(ground, 1))
+  g.setIndex(tri)
+  const water = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u },
+      transparent: true,
+      fog: true,
+      vertexShader: /* glsl */ `
 attribute float ground; varying vec3 vAt; varying float vDeep;
 uniform float wTime, wLevel, wTide;
 #include <fog_pars_vertex>
@@ -66,7 +121,9 @@ void main() {
 	vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition;
 	#include <fog_vertex>
 }`,
-    fragmentShader: SKY + /* glsl */`
+      fragmentShader:
+        SKY +
+        /* glsl */ `
 varying vec3 vAt; varying float vDeep; uniform float wTime, wTide;
 #include <common>
 #include <fog_pars_fragment>
@@ -95,19 +152,35 @@ void main() {
 	#include <colorspace_fragment>
 	#include <fog_fragment>
 }`,
-  }))
-  water.frustumCulled = false; water.renderOrder = 1; group.add(water)
-  const w = (water.material as THREE.ShaderMaterial).uniforms; for (const k in u) w[k] = u[k]!
+    }),
+  )
+  water.frustumCulled = false
+  water.renderOrder = 1
+  group.add(water)
+  const w = (water.material as THREE.ShaderMaterial).uniforms
+  for (const k in u) w[k] = u[k]!
 
   // Rain, only out of doors: streaks in a box that goes with the eye, and none where the building stands.
-  const drops = ctx.quality === 'high' ? 1500 : 500, from = new Float32Array(drops * 6)
+  const drops = ctx.quality === 'high' ? 1500 : 500,
+    from = new Float32Array(drops * 6)
   let seed = 9
   const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let i = 0; i < drops; i++) { const x = roll(), y = roll(), z = roll(); from.set([x, y, z, x, y, z + 2], i * 6) }
-  const streaks = new THREE.BufferGeometry(); streaks.setAttribute('position', new THREE.BufferAttribute(from, 3))
-  const rain = new THREE.LineSegments(streaks, new THREE.ShaderMaterial({
-    uniforms: u, transparent: true, depthWrite: false, fog: false,
-    vertexShader: /* glsl */`
+  for (let i = 0; i < drops; i++) {
+    const x = roll(),
+      y = roll(),
+      z = roll()
+    from.set([x, y, z, x, y, z + 2], i * 6)
+  }
+  const streaks = new THREE.BufferGeometry()
+  streaks.setAttribute('position', new THREE.BufferAttribute(from, 3))
+  const rain = new THREE.LineSegments(
+    streaks,
+    new THREE.ShaderMaterial({
+      uniforms: u,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      vertexShader: /* glsl */ `
 uniform float wTime, wTide; varying float vSee;
 void main() {
 	float tail = step(1.0, position.z); vec3 seed = vec3(position.xy, position.z - 2.0 * tail), box = vec3(34.0, 14.0, 34.0), fall = vec3(1.6, -11.0 - 3.0 * seed.x, 3.4) * (1.0 + 0.2 * wTide);
@@ -117,13 +190,26 @@ void main() {
 	p -= fall * 0.028 * tail;
 	gl_Position = vSee > 0.0 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: 'uniform float wFlash; varying float vSee;\nvoid main() { gl_FragColor = vec4(vec3(0.3, 0.38, 0.46) * (1.0 + 4.0 * wFlash), vSee * 0.4);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
-  }))
-  rain.frustumCulled = false; rain.renderOrder = 1.5; group.add(rain)
+      fragmentShader:
+        'uniform float wFlash; varying float vSee;\nvoid main() { gl_FragColor = vec4(vec3(0.3, 0.38, 0.46) * (1.0 + 4.0 * wFlash), vSee * 0.4);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    }),
+  )
+  rain.frustumCulled = false
+  rain.renderOrder = 1.5
+  group.add(rain)
 
   return {
-    group, part: wPart.value, water: [dome, water] as THREE.Object3D[],
-    frame(level: number, tide: number) { u.wLevel!.value = level; u.wTide!.value = tide },
-    follow(eye: THREE.Vector3, density: number) { dome.position.copy(eye); dome.updateMatrixWorld(); haze.value = density },
+    group,
+    part: wPart.value,
+    water: [dome, water] as THREE.Object3D[],
+    frame(level: number, tide: number) {
+      u.wLevel!.value = level
+      u.wTide!.value = tide
+    },
+    follow(eye: THREE.Vector3, density: number) {
+      dome.position.copy(eye)
+      dome.updateMatrixWorld()
+      haze.value = density
+    },
   }
 }

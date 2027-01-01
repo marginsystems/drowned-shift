@@ -8,36 +8,88 @@ const zone = (id: string) => ZONES.findIndex(z => z.id === id)
 
 /** The cones under the lamps, in one mesh. A side seen flat on is bright and one seen along its edge is not, which makes the whole look round and soft. */
 function cones(shared: Shared): THREE.Mesh {
-  const at: number[] = [], normal: number[] = [], color: number[] = [], data: number[] = [], tri: number[] = []
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3()
+  const at: number[] = [],
+    normal: number[] = [],
+    color: number[] = [],
+    data: number[] = [],
+    tri: number[] = []
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    n = new THREE.Vector3()
   /** A tube from one ring of points to another. */
   const tube = (from: THREE.Vector3[], to: THREE.Vector3[], c: V3, strong: number, z: number, fade: number) => {
-    const k = from.length, first = at.length / 3, end = to.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(k)
-    const put = (p: THREE.Vector3, long: number) => { at.push(...p.toArray()); normal.push(...n.toArray()); color.push(...c); data.push(long, strong, z, fade) }
+    const k = from.length,
+      first = at.length / 3,
+      end = to.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(k)
+    const put = (p: THREE.Vector3, long: number) => {
+      at.push(...p.toArray())
+      normal.push(...n.toArray())
+      color.push(...c)
+      data.push(long, strong, z, fade)
+    }
     for (let i = 0; i < k; i++) {
-      const j = (i + 1) % k, o = first + i * 4
-      for (const [p, q] of [[from[i]!, to[i]!], [from[j]!, to[j]!]] as const) { a.copy(q).sub(end); b.copy(q).sub(p).normalize(); n.copy(a).addScaledVector(b, -a.dot(b)).normalize(); put(p, 0); put(q, p.distanceTo(q)) }
+      const j = (i + 1) % k,
+        o = first + i * 4
+      for (const [p, q] of [
+        [from[i]!, to[i]!],
+        [from[j]!, to[j]!],
+      ] as const) {
+        a.copy(q).sub(end)
+        b.copy(q).sub(p).normalize()
+        n.copy(a).addScaledVector(b, -a.dot(b)).normalize()
+        put(p, 0)
+        put(q, p.distanceTo(q))
+      }
       tri.push(o, o + 1, o + 2, o + 2, o + 1, o + 3)
     }
   }
   for (const l of LAMPS) {
     if (l.kind === 'wall' || l.kind === 'red' || l.kind === 'tube') continue
-    const d = new THREE.Vector3(...l.dir).normalize(), side = new THREE.Vector3(1, 0, 0); if (Math.abs(d.x) > 0.9) side.set(0, 0, 1)
-    side.addScaledVector(d, -side.dot(d)).normalize(); const up = new THREE.Vector3().crossVectors(d, side), fire = l.kind === 'fire'
-    const wide = Math.tan(fire ? 0.6 : Math.min(l.cone / 2, 0.85) * 0.8), long = fire ? 2.6 : l.at[1] / Math.max(0.35, -d.y), ring = (r: number, k: number) => Array.from({ length: 20 }, (_, i) => new THREE.Vector3(...l.at).addScaledVector(d, k).addScaledVector(side, Math.cos((i / 20) * 2 * Math.PI) * r).addScaledVector(up, Math.sin((i / 20) * 2 * Math.PI) * r))
-    tube(ring(fire ? 0.2 : 0.14, 0.02), ring(long * wide, long), l.color, fire ? 0.1 : l.kind === 'flood' ? 0.085 : 0.075, zone(l.zone), fire ? 0.9 : 1.7)
+    const d = new THREE.Vector3(...l.dir).normalize(),
+      side = new THREE.Vector3(1, 0, 0)
+    if (Math.abs(d.x) > 0.9) side.set(0, 0, 1)
+    side.addScaledVector(d, -side.dot(d)).normalize()
+    const up = new THREE.Vector3().crossVectors(d, side),
+      fire = l.kind === 'fire'
+    const wide = Math.tan(fire ? 0.6 : Math.min(l.cone / 2, 0.85) * 0.8),
+      long = fire ? 2.6 : l.at[1] / Math.max(0.35, -d.y),
+      ring = (r: number, k: number) =>
+        Array.from({ length: 20 }, (_, i) =>
+          new THREE.Vector3(...l.at)
+            .addScaledVector(d, k)
+            .addScaledVector(side, Math.cos((i / 20) * 2 * Math.PI) * r)
+            .addScaledVector(up, Math.sin((i / 20) * 2 * Math.PI) * r),
+        )
+    tube(
+      ring(fire ? 0.2 : 0.14, 0.02),
+      ring(long * wide, long),
+      l.color,
+      fire ? 0.1 : l.kind === 'flood' ? 0.085 : 0.075,
+      zone(l.zone),
+      fire ? 0.9 : 1.7,
+    )
   }
   const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('tone', new THREE.Float32BufferAttribute(color, 3)); g.setAttribute('data', new THREE.Float32BufferAttribute(data, 4)); g.setIndex(tri)
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+  g.setAttribute('tone', new THREE.Float32BufferAttribute(color, 3))
+  g.setAttribute('data', new THREE.Float32BufferAttribute(data, 4))
+  g.setIndex(tri)
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: shared,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
 attribute vec3 tone; attribute vec4 data; varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform vec3 wPower[4];
 void main() {
 	vAt = position; vFace = normal; vTone = tone * wPower[int(data.z + 0.5)]; vData = data;
 	gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * viewMatrix * vec4(vAt, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */ `
 varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform float wTime;
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
@@ -49,8 +101,11 @@ void main() {
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
-  }))
-  m.frustumCulled = false; m.renderOrder = 3; m.name = 'cones'
+    }),
+  )
+  m.frustumCulled = false
+  m.renderOrder = 3
+  m.name = 'cones'
   return m
 }
 
@@ -59,46 +114,140 @@ const CLEAR = 0.26
 /** The nearest 6% is reserved for the hands and held tools by weapons/rig.ts. Leave a little room for depth rounding. */
 const AIR_DEPTH = 0.061
 /** Planks go on from the edges to the middle: the order is SLOT in src/stations/boards.ts, which this part may not read. Each covers this much of its sixth of the window. */
-const SLOTS = [0, 5, 1, 4, 2, 3], COVERS = 0.82, nobody: readonly ZombieView[] = []
+const SLOTS = [0, 5, 1, 4, 2, 3],
+  COVERS = 0.82,
+  nobody: readonly ZombieView[] = []
 /** How strong the light in the gaps is, for each part of them. An eye gets used to the dark: the fewer gaps, the more it sees in each. But every plank takes
  *  light away from the whole: with none it is 3.2, with all six 1.8, and in between it goes straight from one to the other. */
-const inGaps = (planks: number) => (3.2 - 1.4 * planks / MAX_BOARDS) / (1 - COVERS * planks / MAX_BOARDS), LOW = 0.007, PANE = 0.012
-interface Low { id: WindowId; k: number; x: boolean; wall: number; a: number; w: number; out: number; along: number; planks: number }
+const inGaps = (planks: number) => (3.2 - (1.4 * planks) / MAX_BOARDS) / (1 - (COVERS * planks) / MAX_BOARDS),
+  LOW = 0.007,
+  PANE = 0.012
+interface Low {
+  id: WindowId
+  k: number
+  x: boolean
+  wall: number
+  a: number
+  w: number
+  out: number
+  along: number
+  planks: number
+}
 /** Moonlight through each window: a slanted box from the opening down to the floor. What is added is the way the look goes through it, so it has no edges.
  *  At the low windows it comes in between the planks, and whoever stands outside takes his part of it away. */
 function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(dt: number, ctx: Ctx): void } {
-  const way = new THREE.Vector3(...MOON).normalize(), ways: number[] = [], from: number[] = [], wide: number[] = [], high: number[] = [], strong: number[] = [], gaps: number[] = [], low: Low[] = []
-  const add = (axis: 'x' | 'z', wall: number, x: number, w: number, y0: number, y1: number, k: number, id?: WindowId) => {
+  const way = new THREE.Vector3(...MOON).normalize(),
+    ways: number[] = [],
+    from: number[] = [],
+    wide: number[] = [],
+    high: number[] = [],
+    strong: number[] = [],
+    gaps: number[] = [],
+    low: Low[] = []
+  const add = (
+    axis: 'x' | 'z',
+    wall: number,
+    x: number,
+    w: number,
+    y0: number,
+    y1: number,
+    k: number,
+    id?: WindowId,
+  ) => {
     const inward = (axis === 'x' ? way.z : way.x) * -Math.sign(wall)
     if (inward < 0.2) return // the moon does not get in here
     // It begins before the planks, so there is illuminated air on their near side as well.
     const s = CLEAR / inward
     const [fx, fy, fz] = axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2]
-    ways.push(way.x, way.y, way.z, 0); from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s); wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w])); high.push(0, y1 - y0, 0); strong.push(k, y1 / -way.y - s)
+    ways.push(way.x, way.y, way.z, 0)
+    from.push(fx + way.x * s, fy + way.y * s, fz + way.z * s)
+    wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w]))
+    high.push(0, y1 - y0, 0)
+    strong.push(k, y1 / -way.y - s)
     // A low window is measured on the inner face of the wall, where the planks hang. The light has come down through the wall by then: the lintel keeps the uppermost part dark.
-    gaps.push(id ? (-way.y * WALL / inward) / (y1 - y0) : 0, 0, 0.5, 0)
-    if (id) low.push({ id, k: gaps.length / 4 - 1, x: axis === 'x', wall, a: x - w / 2, w, out: Math.sign(wall), along: (axis === 'x' ? way.x : way.z) / inward, planks: 0 })
+    gaps.push(id ? (-way.y * WALL) / inward / (y1 - y0) : 0, 0, 0.5, 0)
+    if (id)
+      low.push({
+        id,
+        k: gaps.length / 4 - 1,
+        x: axis === 'x',
+        wall,
+        a: x - w / 2,
+        w,
+        out: Math.sign(wall),
+        along: (axis === 'x' ? way.x : way.z) / inward,
+        planks: 0,
+      })
   }
-  for (const w of WINDOWS) if (!w.open) { const x = Math.abs(Math.sin(w.yaw)) < 0.5; add(x ? 'x' : 'z', w.at[x ? 2 : 0], w.at[x ? 0 : 2], w.width, WINDOW.sill, WINDOW.top, LOW * inGaps(0), w.id as WindowId) }
+  for (const w of WINDOWS)
+    if (!w.open) {
+      const x = Math.abs(Math.sin(w.yaw)) < 0.5
+      add(
+        x ? 'x' : 'z',
+        w.at[x ? 2 : 0],
+        w.at[x ? 0 : 2],
+        w.width,
+        WINDOW.sill,
+        WINDOW.top,
+        LOW * inGaps(0),
+        w.id as WindowId,
+      )
+    }
   for (const h of HIGH) add(h.axis, h.wall, h.at, h.w, h.y0, h.y1, PANE)
   // The lighthouse comes in through the mouth of the slip and the high windows beside it, flatter than the moon.
-  const sent = new THREE.Vector3(...SIGNALS.far.at).negate().normalize(), long = 22 / sent.z
-  const far = { from: [] as number[], wide: [] as number[], high: [] as number[], ways: [] as number[], strong: [] as number[], gaps: [] as number[] }
-  for (const [x, w, y0, y1] of [[(SLIP.x0 + SLIP.x1) / 2, SLIP.x1 - SLIP.x0, 0, SLIP.mouth], ...HIGH.filter(h => h.axis === 'x' && h.wall < 0 && h.at > SLIP.x0 - 4).map(h => [h.at, h.w, h.y0, h.y1])] as [number, number, number, number][]) {
-    far.ways.push(sent.x, sent.y, sent.z, 1); far.from.push(x - w / 2, y0, BUILDING.z0 + WALL + CLEAR); far.wide.push(w, 0, 0); far.high.push(0, y1 - y0, 0); far.strong.push(0.011, long); far.gaps.push(0, 0, 0.5, 0)
+  const sent = new THREE.Vector3(...SIGNALS.far.at).negate().normalize(),
+    long = 22 / sent.z
+  const far = {
+    from: [] as number[],
+    wide: [] as number[],
+    high: [] as number[],
+    ways: [] as number[],
+    strong: [] as number[],
+    gaps: [] as number[],
+  }
+  for (const [x, w, y0, y1] of [
+    [(SLIP.x0 + SLIP.x1) / 2, SLIP.x1 - SLIP.x0, 0, SLIP.mouth],
+    ...HIGH.filter(h => h.axis === 'x' && h.wall < 0 && h.at > SLIP.x0 - 4).map(h => [h.at, h.w, h.y0, h.y1]),
+  ] as [number, number, number, number][]) {
+    far.ways.push(sent.x, sent.y, sent.z, 1)
+    far.from.push(x - w / 2, y0, BUILDING.z0 + WALL + CLEAR)
+    far.wide.push(w, 0, 0)
+    far.high.push(0, y1 - y0, 0)
+    far.strong.push(0.011, long)
+    far.gaps.push(0, 0, 0.5, 0)
   }
   const boxes = (s: typeof far) => {
-    const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5)
-    g.index = box.index; g.setAttribute('position', box.getAttribute('position')); g.instanceCount = s.strong.length / 2
-    for (const [k, v, n] of [['origin', s.from, 3], ['wide', s.wide, 3], ['high', s.high, 3], ['way', s.ways, 4], ['strong', s.strong, 2], ['gaps', s.gaps, 4]] as const) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), n))
+    const g = new THREE.InstancedBufferGeometry(),
+      box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5)
+    g.index = box.index
+    g.setAttribute('position', box.getAttribute('position'))
+    g.instanceCount = s.strong.length / 2
+    for (const [k, v, n] of [
+      ['origin', s.from, 3],
+      ['wide', s.wide, 3],
+      ['high', s.high, 3],
+      ['way', s.ways, 4],
+      ['strong', s.strong, 2],
+      ['gaps', s.gaps, 4],
+    ] as const)
+      g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), n))
     return g
   }
   // gaps, for each shaft: how much of it the lintel keeps dark (0: no low window), how many planks there are, and where somebody stands in the light, and how much of it is his.
-  const g = boxes({ from, wide, high, ways, strong, gaps }), power = g.getAttribute('strong') as THREE.InstancedBufferAttribute, gap = g.getAttribute('gaps') as THREE.InstancedBufferAttribute
-  power.setUsage(THREE.DynamicDrawUsage); gap.setUsage(THREE.DynamicDrawUsage)
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`
+  const g = boxes({ from, wide, high, ways, strong, gaps }),
+    power = g.getAttribute('strong') as THREE.InstancedBufferAttribute,
+    gap = g.getAttribute('gaps') as THREE.InstancedBufferAttribute
+  power.setUsage(THREE.DynamicDrawUsage)
+  gap.setUsage(THREE.DynamicDrawUsage)
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: shared,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
 attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps, way; uniform vec3 wFar; flat varying float vFar; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
 void main() {
 	vGaps = gaps; vFar = way.w;
@@ -110,7 +259,7 @@ void main() {
 	vEye = vec3(dot(vRow0, cameraPosition - origin), dot(vRow1, cameraPosition - origin), dot(vRow2, cameraPosition - origin));
 	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
 }`,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */ `
 varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps; flat varying float vFar; uniform float wTime, wFlash; uniform vec3 wFar;
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
@@ -152,27 +301,60 @@ void main() {
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
-  }))
-  const passing = new THREE.Mesh(boxes(far), m.material), wFar = shared.wFar as THREE.IUniform<THREE.Vector3> | undefined
-  for (const [mesh, name] of [[m, 'shafts'], [passing, 'lighthouse']] as const) { mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = name }
-  const now = gap.array as Float32Array; let moved = false
-  const set = (i: number, v: number) => { v = Math.fround(v); if (now[i] !== v) { now[i] = v; moved = true } }
+    }),
+  )
+  const passing = new THREE.Mesh(boxes(far), m.material),
+    wFar = shared.wFar as THREE.IUniform<THREE.Vector3> | undefined
+  for (const [mesh, name] of [
+    [m, 'shafts'],
+    [passing, 'lighthouse'],
+  ] as const) {
+    mesh.frustumCulled = false
+    mesh.renderOrder = 3
+    mesh.name = name
+  }
+  const now = gap.array as Float32Array
+  let moved = false
+  const set = (i: number, v: number) => {
+    v = Math.fround(v)
+    if (now[i] !== v) {
+      now[i] = v
+      moved = true
+    }
+  }
   return {
-    mesh: m, passing,
+    mesh: m,
+    passing,
     frame(dt, ctx) {
-      moved = false; passing.visible = !!wFar && wFar.value.z > 0
+      moved = false
+      passing.visible = !!wFar && wFar.value.z > 0
       for (const w of low) {
-        const planks = Math.min(MAX_BOARDS, ctx.rules?.boards.get(w.id) ?? MAX_BOARDS), i = w.k * 4, step = dt * 7
-        if (planks !== w.planks) { w.planks += Math.max(-step, Math.min(step, planks - w.planks)); set(i + 1, w.planks); power.array[w.k * 2] = LOW * inGaps(w.planks); power.needsUpdate = true }
+        const planks = Math.min(MAX_BOARDS, ctx.rules?.boards.get(w.id) ?? MAX_BOARDS),
+          i = w.k * 4,
+          step = dt * 7
+        if (planks !== w.planks) {
+          w.planks += Math.max(-step, Math.min(step, planks - w.planks))
+          set(i + 1, w.planks)
+          power.array[w.k * 2] = LOW * inGaps(w.planks)
+          power.needsUpdate = true
+        }
         // Who stands before the window: the nearer, the more of the light is behind him. Two metres away he is too low to be in it.
-        let much = 0, where = now[i + 2]!
+        let much = 0,
+          where = now[i + 2]!
         for (const z of ctx.zombies?.list ?? nobody) {
           if (z.state !== 'outside' && z.state !== 'window') continue
-          const far = ((w.x ? z.position.z : z.position.x) - w.wall) * w.out; if (far < -0.4 || far > 1.6) continue
-          const at = ((w.x ? z.position.x : z.position.z) + Math.max(0, far) * w.along - w.a) / w.w, k = Math.min(1, (1.6 - far) / 0.8); if (at < -0.2 || at > 1.2 || k <= much) continue
-          much = k; where = at
+          const far = ((w.x ? z.position.z : z.position.x) - w.wall) * w.out
+          if (far < -0.4 || far > 1.6) continue
+          const at = ((w.x ? z.position.x : z.position.z) + Math.max(0, far) * w.along - w.a) / w.w,
+            k = Math.min(1, (1.6 - far) / 0.8)
+          if (at < -0.2 || at > 1.2 || k <= much) continue
+          much = k
+          where = at
         }
-        const k = Math.min(1, dt * 9); set(i + 2, now[i + 3]! < 0.02 ? where : now[i + 2]! + (where - now[i + 2]!) * k); const next = now[i + 3]! + (much - now[i + 3]!) * k; set(i + 3, next < 0.002 ? 0 : next)
+        const k = Math.min(1, dt * 9)
+        set(i + 2, now[i + 3]! < 0.02 ? where : now[i + 2]! + (where - now[i + 2]!) * k)
+        const next = now[i + 3]! + (much - now[i + 3]!) * k
+        set(i + 3, next < 0.002 ? 0 : next)
       }
       if (moved) gap.needsUpdate = true
     },
@@ -181,24 +363,55 @@ void main() {
 
 /** Soft puffs that always face the eye, lit by the probes. Each keeps to its own bit of floor. */
 function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
-  const at: number[] = [], how: number[] = []
+  const at: number[] = [],
+    how: number[] = []
   let seed = 77
   const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   // Behind each window hangs a bright bank of it, so that whoever comes up to the boards stands out black against it.
-  for (const w of WINDOWS) for (const far of w.open ? [] : [2.6, 5.5]) {
-    const x = Math.sign(w.outside[0] - w.at[0]) * Number(Math.abs(w.outside[0] - w.at[0]) > 1), z = Math.sign(w.outside[2] - w.at[2]) * Number(Math.abs(w.outside[2] - w.at[2]) > 1)
-    at.push(w.at[0] + x * far, 1.5 + far * 0.05, w.at[2] + z * far); how.push(-0.62, -0.8, 1.9 + far * 0.55, roll())
+  for (const w of WINDOWS)
+    for (const far of w.open ? [] : [2.6, 5.5]) {
+      const x = Math.sign(w.outside[0] - w.at[0]) * Number(Math.abs(w.outside[0] - w.at[0]) > 1),
+        z = Math.sign(w.outside[2] - w.at[2]) * Number(Math.abs(w.outside[2] - w.at[2]) > 1)
+      at.push(w.at[0] + x * far, 1.5 + far * 0.05, w.at[2] + z * far)
+      how.push(-0.62, -0.8, 1.9 + far * 0.55, roll())
+    }
+  const lay = (x0: number, x1: number, z0: number, z1: number, count: number, calm: number, high: number) => {
+    for (let i = 0; i < count; i++) {
+      at.push(x0 + (x1 - x0) * roll(), 0.35 + roll() * 0.35, z0 + (z1 - z0) * roll())
+      how.push(calm, high, 2.2 + roll() * 2.2, roll())
+    }
   }
-  const lay = (x0: number, x1: number, z0: number, z1: number, count: number, calm: number, high: number) => { for (let i = 0; i < count; i++) { at.push(x0 + (x1 - x0) * roll(), 0.35 + roll() * 0.35, z0 + (z1 - z0) * roll()); how.push(calm, high, 2.2 + roll() * 2.2, roll()) } }
-  lay(-21, -5, 2.5, 16.5, 16, 0.1, 0.17); lay(4, 21, -16, -1, 16, 0.05, 0.2); lay(6.5, 13.5, -24, -14, 8, 0.12, 0.26); lay(-21, 1, -16.5, -11, 12, 0.02, 0.17); lay(-2, 21, 13.5, 16.8, 8, 0.03, 0.12)
+  lay(-21, -5, 2.5, 16.5, 16, 0.1, 0.17)
+  lay(4, 21, -16, -1, 16, 0.05, 0.2)
+  lay(6.5, 13.5, -24, -14, 8, 0.12, 0.26)
+  lay(-21, 1, -16.5, -11, 12, 0.02, 0.17)
+  lay(-2, 21, 13.5, 16.8, 8, 0.03, 0.12)
   // Steam where the boilers leak, one puff after the other: 10 and how dense it is, how high it goes, how wide it gets. The fires light it.
-  for (const [x, y, z, dense, up, r] of [[10.65, 0.05, 14.3, 0.34, 3.4, 1.15], [9.25, 2.5, 13.7, 0.3, 2.6, 0.8], [14.9, 1.9, 13.75, 0.3, 3, 0.85], [5.7, 0.1, 13.9, 0.26, 2.8, 0.9]] as const) for (let i = 0; i < 6; i++) { at.push(x, y, z); how.push(10 + dense, up, r, (i + 0.4 * roll()) / 6) }
+  for (const [x, y, z, dense, up, r] of [
+    [10.65, 0.05, 14.3, 0.34, 3.4, 1.15],
+    [9.25, 2.5, 13.7, 0.3, 2.6, 0.8],
+    [14.9, 1.9, 13.75, 0.3, 3, 0.85],
+    [5.7, 0.1, 13.9, 0.26, 2.8, 0.9],
+  ] as const)
+    for (let i = 0; i < 6; i++) {
+      at.push(x, y, z)
+      how.push(10 + dense, up, r, (i + 0.4 * roll()) / 6)
+    }
   const g = new THREE.InstancedBufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
-  g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at), 3)); g.setAttribute('how', new THREE.InstancedBufferAttribute(new Float32Array(how), 4)); g.instanceCount = how.length / 4
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...shared, wTide: tide }, transparent: true, depthWrite: false,
-    vertexShader: PROBES + /* glsl */`
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
+  g.setIndex([0, 1, 2, 0, 2, 3])
+  g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(at), 3))
+  g.setAttribute('how', new THREE.InstancedBufferAttribute(new Float32Array(how), 4))
+  g.instanceCount = how.length / 4
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: { ...shared, wTide: tide },
+      transparent: true,
+      depthWrite: false,
+      vertexShader:
+        PROBES +
+        /* glsl */ `
 attribute vec3 place; attribute vec4 how; varying vec2 vUv2; varying vec4 vTone; varying float vY, vSeed; uniform float wTide, wTime;
 void main() {
 	float t = wTime * 0.05 + how.w * 6.28, r = how.z; bool bank = how.x < 0.0, steam = how.x > 9.0; vec3 c = place + vec3(sin(t), 0.0, cos(t * 0.8)) * (bank ? 0.25 : 1.2); float up = 0.0;
@@ -212,7 +425,7 @@ void main() {
 	vec2 past = max(vec2(${BUILDING.x0.toFixed(1)}, ${BUILDING.z0.toFixed(1)}) - cameraPosition.xz, cameraPosition.xz - vec2(${BUILDING.x1.toFixed(1)}, ${BUILDING.z1.toFixed(1)})); if (bank && max(past.x, past.y) > 0.0) vTone.a = 0.0;
 	gl_Position = vTone.a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */ `
 varying vec2 vUv2; varying vec4 vTone; varying float vY, vSeed; uniform float wTime;
 uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).b; }
@@ -223,20 +436,36 @@ void main() {
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
-  }))
-  m.frustumCulled = false; m.renderOrder = 2.5; m.name = 'mist'
+    }),
+  )
+  m.frustumCulled = false
+  m.renderOrder = 2.5
+  m.name = 'mist'
   return m
 }
 
 /** Frost that hangs in the air of the cold store and sinks: specks that catch the light and let go of it again, each slowly. */
 function frost(shared: Shared): THREE.Mesh {
-  const g = new THREE.InstancedBufferGeometry(), at: number[] = [], room = ZONES[zone('cold')]!.rects[0]!; let seed = 1933
+  const g = new THREE.InstancedBufferGeometry(),
+    at: number[] = [],
+    room = ZONES[zone('cold')]!.rects[0]!
+  let seed = 1933
   const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 420; i++) at.push(roll(), roll(), roll(), roll())
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('speck', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.instanceCount = at.length / 4
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: PROBES + /* glsl */`
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
+  g.setIndex([0, 1, 2, 0, 2, 3])
+  g.setAttribute('speck', new THREE.InstancedBufferAttribute(new Float32Array(at), 4))
+  g.instanceCount = at.length / 4
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: shared,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader:
+        PROBES +
+        /* glsl */ `
 attribute vec4 speck; varying vec2 vOn; varying vec3 vTone; uniform float wTime;
 void main() {
 	// They fill a box of 9 m round the eye that goes on for ever: whoever walks through them does not take them along.
@@ -247,21 +476,32 @@ void main() {
 	vOn = position.xy; vTone = inside && a > 0.0 ? wAll(wProbe(p)) * a * (0.15 + turn * turn * turn) * 5.0 : vec3(0.0); float r = (0.0016 + 0.0022 * speck.w) + 0.0007 * d;
 	vec4 c = viewMatrix * vec4(p, 1.0); c.xy += position.xy * r; gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * c : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */ `
 varying vec2 vOn; varying vec3 vTone;
 void main() {
 	gl_FragColor = vec4(vTone * max(0.0, 1.0 - dot(vOn, vOn)), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
-  }))
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((room[0] + room[1]) / 2, 1.6, (room[2] + room[3]) / 2), Math.hypot(room[1] - room[0], room[3] - room[2]) / 2)
-  m.renderOrder = 2.8; m.name = 'frost'
+    }),
+  )
+  g.boundingSphere = new THREE.Sphere(
+    new THREE.Vector3((room[0] + room[1]) / 2, 1.6, (room[2] + room[3]) / 2),
+    Math.hypot(room[1] - room[0], room[3] - room[2]) / 2,
+  )
+  m.renderOrder = 2.8
+  m.name = 'frost'
   return m
 }
 
-export function createAir(shared: Shared, tide: THREE.IUniform<number>): { group: THREE.Group; frame(dt: number, ctx: Ctx): void } {
-  const group = new THREE.Group(), moon = shafts(shared), specks = frost(shared); group.name = 'air'
+export function createAir(
+  shared: Shared,
+  tide: THREE.IUniform<number>,
+): { group: THREE.Group; frame(dt: number, ctx: Ctx): void } {
+  const group = new THREE.Group(),
+    moon = shafts(shared),
+    specks = frost(shared)
+  group.name = 'air'
   group.add(cones(shared), moon.mesh, moon.passing, mist(shared, tide), specks)
   return { group, frame: moon.frame }
 }

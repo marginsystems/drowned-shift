@@ -35,11 +35,16 @@ export function disposeGraphics(scene: THREE.Scene, renderer: THREE.WebGLRendere
   try {
     const gl = renderer.getContext()
     if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
-  } catch { /* context already gone */ }
+  } catch {
+    /* context already gone */
+  }
 }
 
 /** Runs onDispose once when the page is discarded (event.persisted === false). Leaves bfcache snapshots intact. */
-export function installPageHide(win: Pick<Window, 'addEventListener' | 'removeEventListener'>, onDispose: () => void): () => void {
+export function installPageHide(
+  win: Pick<Window, 'addEventListener' | 'removeEventListener'>,
+  onDispose: () => void,
+): () => void {
   let done = false
   const handle = (e: Event) => {
     if ((e as PageTransitionEvent).persisted || done) return

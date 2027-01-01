@@ -12,7 +12,8 @@ let view: View
 async function geometry(name: string) {
   // Load the shipped triangles and joint weights. Drop the image references
   // so GLTFLoader can read the GLB in Node without any browser image codecs.
-  const file = readFileSync(new URL(name, dir)), end = 20 + file.readUInt32LE(12)
+  const file = readFileSync(new URL(name, dir)),
+    end = 20 + file.readUInt32LE(12)
   const json = JSON.parse(file.toString('utf8', 20, end))
   json.materials = json.materials.map(() => ({}))
   for (const key of ['images', 'textures', 'samplers', 'extensionsRequired', 'extensionsUsed']) delete json[key]
@@ -29,18 +30,25 @@ beforeAll(async () => {
 
 const forward = new Vector3(0, 0, -1)
 function target(close: boolean) {
-  const s = stage({ boards: 0 }), { sim } = s
+  const s = stage({ boards: 0 }),
+    { sim } = s
   s.spawn('w1', 'walk', 5000)
-  const z = sim.list[0], body = rig.bodies[0]
-  z.body = 0; z.outfit = 2 // no hat
-  z.size = 1; z.position.set(-3, 0, 1)
+  const z = sim.list[0],
+    body = rig.bodies[0]
+  z.body = 0
+  z.outfit = 2 // no hat
+  z.size = 1
+  z.position.set(-3, 0, 1)
   const joint = (b: number) => new Vector3().fromArray(z.wp, b * 3)
   z.wp.set(body.rest)
   for (let i = 0; i < BONES; i++) {
-    joint(i).add(z.position).toArray(z.wp, i * 3)
+    joint(i)
+      .add(z.position)
+      .toArray(z.wp, i * 3)
     new Quaternion().toArray(z.wq, i * 4)
   }
-  z.pp.set(z.wp); z.pq.set(z.wq)
+  z.pp.set(z.wp)
+  z.pq.set(z.wq)
   const camera = new PerspectiveCamera(70, 1.6, 0.1, 60)
   camera.position.set(-3, 1.5, 2)
   view.closeOn = close
@@ -55,7 +63,11 @@ function target(close: boolean) {
     const elbow = joint(B.foreL)
     const q = new Quaternion().setFromUnitVectors(joint(B.handL).sub(elbow).normalize(), direction.normalize())
     for (const b of [B.foreL, B.handL, ...Array.from({ length: 10 }, (_, i) => B.indexL + i)]) {
-      joint(b).sub(elbow).applyQuaternion(q).add(to).toArray(z.wp, b * 3)
+      joint(b)
+        .sub(elbow)
+        .applyQuaternion(q)
+        .add(to)
+        .toArray(z.wp, b * 3)
       q.toArray(z.wq, b * 4)
     }
     return (t: number) => at(to.clone().lerp(joint(B.handL), t))
@@ -65,7 +77,8 @@ function target(close: boolean) {
     expect(hit).toMatchObject({ id: z.id, part: 'arm', bone: B.foreL })
     view.forgetContact()
     sim.damage(hit, 164, { by: 'melee', weapon: 'cleaver', dir: forward, push: 4, severs: true })
-    expect(z.alive).toBe(true); expect(z.gone[B.head]).toBe(0)
+    expect(z.alive).toBe(true)
+    expect(z.gone[B.head]).toBe(0)
   }
   return { z, sim, joint, at, ray, cut, body, forearm, frame }
 }
@@ -73,7 +86,8 @@ function target(close: boolean) {
 describe.each([false, true])('cleaver contact with the posed skin, close detail %s', close => {
   it.each([B.calfL, B.calfR])('removes only the struck length of shin %i, with the boot', bone => {
     const { z, sim, at, ray, joint, frame } = target(close)
-    const knee = joint(bone), ankle = joint(bone + 1)
+    const knee = joint(bone),
+      ankle = joint(bone + 1)
     const along = (t: number) => at(knee.clone().lerp(ankle, t))
     const chop = { by: 'melee', weapon: 'cleaver', dir: forward, push: 4, severs: true } as const
     const hit = ray(along(0.52))!
@@ -102,7 +116,8 @@ describe.each([false, true])('cleaver contact with the posed skin, close detail 
     graze.y += 0.035
     expect(sim.ray(graze, forward, 2)[0]?.part).toBe('head')
     expect(ray(graze)).toBeNull()
-    const from = at(joint(B.head)); from.y += 0.07
+    const from = at(joint(B.head))
+    from.y += 0.07
     const head = ray(from)!
     expect(head.part).toBe('head')
     expect(head.point.distanceTo(from)).toBeCloseTo(head.distance, 6)
@@ -114,12 +129,17 @@ describe.each([false, true])('cleaver contact with the posed skin, close detail 
 
   it('hits a raised forearm first, then reaches the exposed face beyond the cut', () => {
     const { z, ray, joint, cut, forearm, frame } = target(close)
-    const shoulder = joint(B.armL), elbow = joint(B.foreL)
-    const upper = new Quaternion().setFromUnitVectors(elbow.clone().sub(shoulder).normalize(), new Vector3(-0.21, 0.68, 0.70).normalize())
+    const shoulder = joint(B.armL),
+      elbow = joint(B.foreL)
+    const upper = new Quaternion().setFromUnitVectors(
+      elbow.clone().sub(shoulder).normalize(),
+      new Vector3(-0.21, 0.68, 0.7).normalize(),
+    )
     const raised = elbow.clone().sub(shoulder).applyQuaternion(upper).add(shoulder)
     upper.toArray(z.wq, B.armL * 4)
     const along = forearm(raised, new Vector3(-0.94, 0.34, 0.04))
-    const through = along(0.58), before = ray(through)!
+    const through = along(0.58),
+      before = ray(through)!
     expect(before.bone).toBe(B.foreL)
     const distance = before.distance
     cut(along(0.37))
@@ -157,7 +177,8 @@ describe.each([false, true])('cleaver contact with the posed skin, close detail 
     expect(ray(along(0.85))?.bone).toBe(B.foreL)
     cut(along(0.68))
     const first = z.stump[B.foreL]
-    expect(first).toBeGreaterThan(0.5); expect(first).toBeLessThan(0.85)
+    expect(first).toBeGreaterThan(0.5)
+    expect(first).toBeLessThan(0.85)
     expect(ray(along(0.85))).toBeNull()
     cut(along(0.32))
     expect(z.stump[B.foreL]).toBeLessThan(first)

@@ -11,7 +11,9 @@ export interface Clock {
 }
 const pace = (scale: number) => Math.min(Math.max(scale, 0.05), 1)
 export function createClock(): Clock {
-  let owed = 0, frozen = 0, deferred = 0
+  let owed = 0,
+    frozen = 0,
+    deferred = 0
   return {
     /** dt: real seconds since the last frame. stop: hit stop asked for since then. Returns how many steps to take.
      *  hurry: somebody pressed something. In slow motion the next step can be 60 ms away, and a shot must not wait for it.
@@ -20,7 +22,8 @@ export function createClock(): Clock {
       let left = Math.min(Math.max(dt, 0), LONGEST) + deferred
       frozen = Math.max(frozen, stop)
       const used = Math.min(frozen, left)
-      frozen -= used; left -= used
+      frozen -= used
+      left -= used
       // Bound the work of this draw without dropping time from the interrupted one.
       const budget = Math.min(left, LONGEST)
       deferred = left - budget
@@ -43,7 +46,11 @@ export function createClock(): Clock {
         break
       }
     },
-    get alpha() { return Math.min(Math.max(owed / STEP, 0), 1) },
-    reset() { owed = frozen = deferred = 0 },
+    get alpha() {
+      return Math.min(Math.max(owed / STEP, 0), 1)
+    },
+    reset() {
+      owed = frozen = deferred = 0
+    },
   }
 }

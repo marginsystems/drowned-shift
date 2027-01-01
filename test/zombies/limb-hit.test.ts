@@ -31,8 +31,12 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
   }
   const from = z.position.clone()
   if (how === 'shell') {
-    const torso = hit(B.spine2), limb = hit(bone)
-    const pellets = [{ hit: torso, damage: 20 }, { hit: limb, damage: 20 }]
+    const torso = hit(B.spine2),
+      limb = hit(bone)
+    const pellets = [
+      { hit: torso, damage: 20 },
+      { hit: limb, damage: 20 },
+    ]
     s.sim.damage(torso, 40, { by: 'gun', weapon: 'pump', dir, push: 5.1, pellets, also: [limb.point] })
     // Weapons borrow these vectors until damage returns.
     limb.point.set(0, 0, 0)
@@ -44,11 +48,16 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
   // of the swing a nearly horizontal humerus has very little travel left.
   function knee(calf: number) {
     const joint = at(calf)
-    return joint.clone().sub(at(calf - 1)).angleTo(at(calf + 1).sub(joint))
+    return joint
+      .clone()
+      .sub(at(calf - 1))
+      .angleTo(at(calf + 1).sub(joint))
   }
   function arm(shoulder: number) {
     const undo = new Quaternion().fromArray(z.wq, 4 * B.spine3).invert()
-    return -at(shoulder + 1).sub(at(B.spine3)).applyQuaternion(undo).z
+    return -at(shoulder + 1)
+      .sub(at(B.spine3))
+      .applyQuaternion(undo).z
   }
   const frames = Array.from({ length: 90 }, () => {
     s.step()
@@ -75,26 +84,30 @@ function response(struck: Frames, other: Frames, key: keyof Frames[number], mini
 
 describe('a local hit on a walking target', () => {
   it('folds the struck knee and straightens into the stride', () => {
-    const l = replay(B.calfL), r = replay(B.calfR)
+    const l = replay(B.calfL),
+      r = replay(B.calfR)
     response(l, r, 'kneeL', 0.23, 0.1)
     response(r, l, 'kneeR', 0.23, 0.1)
   })
 
   it('also folds the knee hit by a secondary pellet in a torso shot', () => {
-    const l = replay(B.thighL, 'shell'), r = replay(B.thighR, 'shell')
+    const l = replay(B.thighL, 'shell'),
+      r = replay(B.thighR, 'shell')
     response(l, r, 'kneeL', 0.23, 0.1)
     response(r, l, 'kneeR', 0.23, 0.1)
   })
 
   it.each(['single', 'follow-up', 'shell'] as const)('throws the struck arm back at the shoulder (%s)', how => {
-    const l = replay(B.armL, how), r = replay(B.armR, how)
+    const l = replay(B.armL, how),
+      r = replay(B.armR, how)
     const minimum = how === 'shell' ? 0.012 : 0.025
     response(l, r, 'armL', minimum, 0.02)
     response(r, l, 'armR', minimum, 0.02)
   })
 
   it('responds at the top of the shoulder even where the collarbone counts as torso', () => {
-    const l = replay(B.clavL), r = replay(B.clavR)
+    const l = replay(B.clavL),
+      r = replay(B.clavR)
     response(l, r, 'armL', 0.015, 0.02)
     response(r, l, 'armR', 0.015, 0.02)
   })
@@ -109,11 +122,21 @@ it.skipIf(!captured)('lands a sprinter caught with both feet in the air', () => 
   s.run(0.21)
   const at = (b: number) => new Vector3().fromArray(z.wp, 3 * b)
   const lowerToe = () => Math.min(at(B.ballL).y, at(B.ballR).y) - z.position.y
-  const bend = () => at(B.calfL).sub(at(B.thighL)).angleTo(at(B.footL).sub(at(B.calfL)))
+  const bend = () =>
+    at(B.calfL)
+      .sub(at(B.thighL))
+      .angleTo(at(B.footL).sub(at(B.calfL)))
   const start = bend()
   expect(lowerToe()).toBeGreaterThan(0.12)
   const dir = new Vector3(Math.sin(z.yaw), 0, Math.cos(z.yaw))
-  const hit = { id: z.id, part: part(B.calfL), bone: B.calfL, point: at(B.calfL), normal: dir.clone().negate(), distance: 3 }
+  const hit = {
+    id: z.id,
+    part: part(B.calfL),
+    bone: B.calfL,
+    point: at(B.calfL),
+    normal: dir.clone().negate(),
+    distance: 3,
+  }
   s.sim.damage(hit, 22, { by: 'gun', weapon: 'smg', dir, push: 1.2 })
   s.run(4 * STEP)
   for (let i = 0; i < 4; i++) {
@@ -143,7 +166,8 @@ it.skipIf(!captured)('drives a raised elbow away from a side shot during a claw 
       return at(B.foreR).sub(at(B.spine3)).dot(dir)
     })
   }
-  const hit = attack(true), free = attack(false)
+  const hit = attack(true),
+    free = attack(false)
   const extra = hit.map((d, i) => d - free[i])
   expect(extra.filter(d => d > 0.05).length).toBeGreaterThan(3)
 })

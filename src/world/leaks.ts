@@ -6,21 +6,53 @@ import { PROBES, type Shared } from './shade.ts'
 
 /** Each falls into the middle of a hollow, where shade.ts has the rings of a puddle. x and z are the middle of a cell of 1.4 m, beside the ways and not on them. tide: the one that opens it. */
 export const LEAKS: readonly { zone: ZoneId; x: number; z: number; top: number; tide: number }[] = [
-  { zone: 'packing', x: -16.1, z: -2.1, top: 5.5, tide: 3 }, { zone: 'slipway', x: 4.9, z: 0.7, top: 7.4, tide: 4 }, { zone: 'packing', x: -0.7, z: -13.3, top: 5.5, tide: 5 },
-  { zone: 'boiler', x: 0.7, z: 11.9, top: 7.4, tide: 6 }, { zone: 'packing', x: -18.9, z: -10.5, top: 5.5, tide: 8 }, { zone: 'slipway', x: 16.1, z: 0.7, top: 7.4, tide: 10 },
+  { zone: 'packing', x: -16.1, z: -2.1, top: 5.5, tide: 3 },
+  { zone: 'slipway', x: 4.9, z: 0.7, top: 7.4, tide: 4 },
+  { zone: 'packing', x: -0.7, z: -13.3, top: 5.5, tide: 5 },
+  { zone: 'boiler', x: 0.7, z: 11.9, top: 7.4, tide: 6 },
+  { zone: 'packing', x: -18.9, z: -10.5, top: 5.5, tide: 8 },
+  { zone: 'slipway', x: 16.1, z: 0.7, top: 7.4, tide: 10 },
 ]
-const OPENS = 0.09, ROWS = 8
+const OPENS = 0.09,
+  ROWS = 8
 
-export function createLeaks(shared: Shared, wFog: THREE.IUniform<number>): { mesh: THREE.Mesh; show(seen: (zone: string) => boolean): void } {
-  const g = new THREE.InstancedBufferGeometry(), at: number[] = [], tri: number[] = []
+export function createLeaks(
+  shared: Shared,
+  wFog: THREE.IUniform<number>,
+): { mesh: THREE.Mesh; show(seen: (zone: string) => boolean): void } {
+  const g = new THREE.InstancedBufferGeometry(),
+    at: number[] = [],
+    tri: number[] = []
   // x across, y from the roof (0) to the floor (1), z what it is: the string, the rings on the water, the spray over it.
-  for (let i = 0; i <= ROWS; i++) { at.push(-1, i / ROWS, 0, 1, i / ROWS, 0); if (i) { const k = i * 2; tri.push(k - 2, k, k - 1, k - 1, k, k + 1) } }
-  for (const kind of [1, 2]) { const k = at.length / 3; at.push(-1, -1, kind, 1, -1, kind, 1, 1, kind, -1, 1, kind); tri.push(k, k + 1, k + 2, k, k + 2, k + 3) }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(tri)
-  g.setAttribute('leak', new THREE.InstancedBufferAttribute(new Float32Array(LEAKS.flatMap(l => [l.x, l.z, l.top, ageOf(l.tide)])), 4))
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...shared, wFog }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, // like the drops: water only ever catches light
-    vertexShader: PROBES + /* glsl */`
+  for (let i = 0; i <= ROWS; i++) {
+    at.push(-1, i / ROWS, 0, 1, i / ROWS, 0)
+    if (i) {
+      const k = i * 2
+      tri.push(k - 2, k, k - 1, k - 1, k, k + 1)
+    }
+  }
+  for (const kind of [1, 2]) {
+    const k = at.length / 3
+    at.push(-1, -1, kind, 1, -1, kind, 1, 1, kind, -1, 1, kind)
+    tri.push(k, k + 1, k + 2, k, k + 2, k + 3)
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  g.setIndex(tri)
+  g.setAttribute(
+    'leak',
+    new THREE.InstancedBufferAttribute(new Float32Array(LEAKS.flatMap(l => [l.x, l.z, l.top, ageOf(l.tide)])), 4),
+  )
+  const mesh = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      uniforms: { ...shared, wFog },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, // like the drops: water only ever catches light
+      vertexShader:
+        PROBES +
+        /* glsl */ `
 attribute vec4 leak; centroid varying vec2 vOn; varying vec4 vTone; varying float vFall, vKind; flat varying float vOwn; uniform float wAge, wTime, wFog;
 void main() {
 	float open = smoothstep(leak.w - ${OPENS}, leak.w, wAge); vKind = position.z; vOn = position.xy; vOwn = leak.x * 3.7 + leak.y; vFall = 0.0;
@@ -31,7 +63,7 @@ void main() {
 	Baked k = wProbe(vec3(p.x, max(0.6, p.y), p.z)); float far = distance(cameraPosition, p) * wFog; vTone = vec4(wAll(k) * 1.7 + 0.004, a * exp(-far * far));
 	gl_Position = open > 0.001 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: /* glsl */`
+      fragmentShader: /* glsl */ `
 centroid varying vec2 vOn; varying vec4 vTone; varying float vFall, vKind; flat varying float vOwn; uniform float wTime; uniform sampler2D wGrain;
 float grain(vec2 p) { return texture(wGrain, p / 64.0).r; }
 void main() {
@@ -48,9 +80,24 @@ void main() {
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }`,
-  }))
-  mesh.name = 'leaks'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 2.7; mesh.visible = false
+    }),
+  )
+  mesh.name = 'leaks'
+  mesh.frustumCulled = false
+  mesh.matrixAutoUpdate = false
+  mesh.renderOrder = 2.7
+  mesh.visible = false
   const age = shared.wAge as THREE.IUniform<number>
   /** One draw call, and none before the first of them opens or where no room in the picture has one. */
-  return { mesh, show(seen) { mesh.visible = false; for (const l of LEAKS) if (age.value > ageOf(l.tide) - OPENS && seen(l.zone)) { mesh.visible = true; return } } }
+  return {
+    mesh,
+    show(seen) {
+      mesh.visible = false
+      for (const l of LEAKS)
+        if (age.value > ageOf(l.tide) - OPENS && seen(l.zone)) {
+          mesh.visible = true
+          return
+        }
+    },
+  }
 }

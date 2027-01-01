@@ -19,17 +19,25 @@ function walker() {
   function shoot(dir: Vector3, offset = 0, push = 2.2, amount = 34, weapon = 'sidearm') {
     const point = at(B.spine3).addScaledVector(dir, -0.1)
     point.x += offset
-    s.sim.damage({ id: z.id, part: 'torso', distance: 3, point, normal: dir.clone().negate() }, amount, { weapon, by: 'gun', dir, push })
+    s.sim.damage({ id: z.id, part: 'torso', distance: 3, point, normal: dir.clone().negate() }, amount, {
+      weapon,
+      by: 'gun',
+      dir,
+      push,
+    })
   }
   return { ...s, z, at, shoot }
 }
 
 describe('a shot into a moving chest', () => {
   it.each([-1, 1])('carries the walker along a side shot (%i X) and lets it recover', sign => {
-    const s = walker(), { z } = s, start = z.position.clone()
+    const s = walker(),
+      { z } = s,
+      start = z.position.clone()
     s.shoot(new Vector3(sign, 0, 0))
     expect(z.position.equals(start)).toBe(true)
-    let far = 0, largest = 0
+    let far = 0,
+      largest = 0
     const last = start.clone()
     s.run(0.28, () => {
       far = Math.max(far, sign * (z.position.x - start.x))
@@ -46,7 +54,8 @@ describe('a shot into a moving chest', () => {
 
   it('turns the struck shoulder back when the shot moves across the chest', () => {
     const turn = (x: number) => {
-      const s = walker(), span = s.at(B.armL).sub(s.at(B.armR)).normalize()
+      const s = walker(),
+        span = s.at(B.armL).sub(s.at(B.armR)).normalize()
       s.shoot(new Vector3(0, 0, -1), x)
       let yaw = 0
       for (let i = 0; i < 10; i++) {
@@ -63,10 +72,14 @@ describe('a shot into a moving chest', () => {
 
   it('drives a sturdy target farther back with a shotgun and lets it regain its stride', () => {
     function retreat(push: number, amount: number, weapon: string) {
-      const s = walker(), { z } = s, start = z.position.z
+      const s = walker(),
+        { z } = s,
+        start = z.position.z
       s.shoot(new Vector3(0, 0, -1), 0, push, amount, weapon)
       let back = 0
-      s.run(0.36, () => { back = Math.max(back, start - z.position.z) })
+      s.run(0.36, () => {
+        back = Math.max(back, start - z.position.z)
+      })
       expect(z.health).toBe(1000 - amount)
       s.run(1.2)
       expect(z.state).toBe('chase')
@@ -82,7 +95,8 @@ describe('a shot into a moving chest', () => {
   })
 
   it('keeps a rapid burst inside the wall and resumes pursuit', () => {
-    const s = walker(), { z } = s
+    const s = walker(),
+      { z } = s
     // West wall of the test room. Leave three centimetres to the capsule.
     const limit = -7 + 0.12 + RADIUS
     z.position.set(limit + 0.03, 0, -3.8)
@@ -93,7 +107,9 @@ describe('a shot into a moving chest', () => {
     let closest = Infinity
     for (let i = 0; i < 8; i++) {
       s.shoot(new Vector3(-1, 0, 0), 0, 1.2, 24, 'smg')
-      s.run(4 * STEP, () => { closest = Math.min(closest, z.position.x) })
+      s.run(4 * STEP, () => {
+        closest = Math.min(closest, z.position.x)
+      })
     }
     expect(closest).toBeCloseTo(limit, 3)
     expect(z.health).toBe(1000 - 8 * 24)
@@ -103,7 +119,9 @@ describe('a shot into a moving chest', () => {
   })
 
   it('respects a harpoon pin and hands a lethal follow-up to the fall', () => {
-    const s = walker(), { z } = s, pin = s.at(B.spine3)
+    const s = walker(),
+      { z } = s,
+      pin = s.at(B.spine3)
     s.sim.pin(z.id, pin, 0.8)
     s.shoot(new Vector3(1, 0, 0))
     s.run(0.6)
@@ -126,9 +144,14 @@ it('steps away from the boards and returns to the same window', () => {
   for (let i = 0; i < 1500 && z.state !== 'window'; i++) s.step()
   expect(z.state).toBe('window')
   s.run(0.4)
-  const start = z.position.z, point = new Vector3().fromArray(z.wp, B.spine3 * 3)
-  s.sim.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 0, 1), distance: 3 }, 34,
-    { weapon: 'sidearm', dir: new Vector3(0, 0, -1), push: 2.2, by: 'gun' })
+  const start = z.position.z,
+    point = new Vector3().fromArray(z.wp, B.spine3 * 3)
+  s.sim.damage({ id: z.id, part: 'torso', point, normal: new Vector3(0, 0, 1), distance: 3 }, 34, {
+    weapon: 'sidearm',
+    dir: new Vector3(0, 0, -1),
+    push: 2.2,
+    by: 'gun',
+  })
   s.run(0.14)
   expect(z.position.z).toBeLessThan(start - 0.09)
   expect(s.boards.get('w1')).toBe(6)
@@ -147,8 +170,12 @@ it('releases the boards even on a short braced step during a burst', () => {
   const dir = new Vector3(0, -1, -0.2).normalize()
   function tap() {
     const point = new Vector3().fromArray(z.wp, B.spine3 * 3)
-    s.sim.damage({ id: z.id, part: 'torso', point, normal: dir.clone().negate(), distance: 3 }, 12,
-      { weapon: 'smg', dir, push: 0.4, by: 'gun' })
+    s.sim.damage({ id: z.id, part: 'torso', point, normal: dir.clone().negate(), distance: 3 }, 12, {
+      weapon: 'smg',
+      dir,
+      push: 0.4,
+      by: 'gun',
+    })
   }
   tap()
   s.run(4 * STEP)
@@ -166,10 +193,21 @@ it('releases the boards even on a short braced step during a burst', () => {
 })
 
 it('uses the rays that hit the body once even if the centre of the cone missed', () => {
-  const s = walker(), { z } = s, origin = z.position.clone()
+  const s = walker(),
+    { z } = s,
+    origin = z.position.clone()
   const pellet = (dx: number, damage: number) => ({
     damage,
-    hit: { id: z.id, point: s.at(B.spine3), normal: new Vector3(-dx, 0, 0), distance: 3, part: 'torso' as const, dx, dy: 0, dz: 0 }
+    hit: {
+      id: z.id,
+      point: s.at(B.spine3),
+      normal: new Vector3(-dx, 0, 0),
+      distance: 3,
+      part: 'torso' as const,
+      dx,
+      dy: 0,
+      dz: 0,
+    },
   })
   const pellets = [pellet(1, 10), pellet(-1, 30)]
   s.sim.damage(pellets[0].hit, 40, { by: 'gun', weapon: 'pump', dir: new Vector3(0, 0, -1), push: 5.1, pellets })

@@ -8,8 +8,12 @@ const FLOATS = 24
 export interface Grain {
   life: number
   /** Metres at the start and at the end, from the middle to the edge: what is drawn is twice as wide. */
-  size: number; grow: number
-  r: number; g: number; b: number; a: number
+  size: number
+  grow: number
+  r: number
+  g: number
+  b: number
+  a: number
   /** 1 adds light, 0 covers what is behind it. */
   glow: number
   /** m/s², down. Smoke that rises has it below zero. */
@@ -32,41 +36,92 @@ const LAMP = 0.1
 const LINE = '.004'
 /** Clouds that live shorter than this make way for a shot. The smoke of a fire and the fog of the place stay. */
 const BRIEF = '2.'
-export const GRAIN: Readonly<Grain> = { life: 1, size: 0.1, grow: 0.1, r: 1, g: 1, b: 1, a: 1, glow: 0, fall: 9.8, drag: 0.2, tile: 0, spin: 0, stretch: 0, flat: 0, soft: 0.02 }
+export const GRAIN: Readonly<Grain> = {
+  life: 1,
+  size: 0.1,
+  grow: 0.1,
+  r: 1,
+  g: 1,
+  b: 1,
+  a: 1,
+  glow: 0,
+  fall: 9.8,
+  drag: 0.2,
+  tile: 0,
+  spin: 0,
+  stretch: 0,
+  flat: 0,
+  soft: 0.02,
+}
 
 export interface Particles {
   mesh: THREE.Mesh
   /** It does not fall below floor. */
-  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, g: Readonly<Grain>, angle: number, floor?: number): void
+  add(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    g: Readonly<Grain>,
+    angle: number,
+    floor?: number,
+  ): void
   /** For the shader: simulation time, and the light that falls on dust. */
-  time: { value: number }; light: { value: THREE.Color }
+  time: { value: number }
+  light: { value: THREE.Color }
   /** What flares up, a muzzle and an explosion: where it is and, in w, the colour's strength. Dust and blood in front of it are lit as the wall is. */
-  flares: { value: THREE.Vector4[] }; flareColors: { value: THREE.Color[] }
+  flares: { value: THREE.Vector4[] }
+  flareColors: { value: THREE.Color[] }
   /** From here on the coloured lamps of the world light everything that does not glow itself, and what stands between counts. Once, before the first picture. */
   lamps(glows: Glows): void
   /** Dust and gun smoke that are in the way of a shot. x: how much of them is gone, y: only of those born up to this time, so what the body stirs up when it lands stays. */
   veil: { value: THREE.Vector2 }
-  readonly next: number; readonly room: number
+  readonly next: number
+  readonly room: number
   clear(): void
 }
 
 export function createParticles(atlas: THREE.Texture, room: number, now: () => number): Particles {
-  const data = new Float32Array(room * FLOATS), buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS)
+  const data = new Float32Array(room * FLOATS),
+    buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS)
   buffer.setUsage(THREE.DynamicDrawUsage)
   const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
+  geometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
+  )
   geometry.setIndex([0, 1, 2, 0, 2, 3])
-  for (let i = 0; i < FLOATS / 4; i++) geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
+  for (let i = 0; i < FLOATS / 4; i++)
+    geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
   geometry.instanceCount = room
-  const time = { value: 0 }, light = { value: new THREE.Color(0.2, 0.24, 0.28) }
+  const time = { value: 0 },
+    light = { value: new THREE.Color(0.2, 0.24, 0.28) }
   const veil = { value: new THREE.Vector2(0, -1e3) }
-  const flares = { value: [new THREE.Vector4(), new THREE.Vector4()] }, flareColors = { value: [new THREE.Color(), new THREE.Color()] }
-  const uniforms: Record<string, THREE.IUniform> = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: atlas }, time, light, veil, flares, flareColors }
+  const flares = { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    flareColors = { value: [new THREE.Color(), new THREE.Color()] }
+  const uniforms: Record<string, THREE.IUniform> = {
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+    map: { value: atlas },
+    time,
+    light,
+    veil,
+    flares,
+    flareColors,
+  }
   const material = new THREE.ShaderMaterial({
     uniforms,
-    fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    fog: true,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
     // Colour comes in already multiplied by its cover. So light that adds and dust that covers fit in one draw.
-    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendEquation: THREE.AddEquation,
     vertexShader: `
     attribute vec4 i0,i1,i2,i3,i4,i5; // place+birth, speed+life, colour, size grow fall drag, tile spin stretch floor, glow flat soft angle
     uniform float time;uniform vec2 veil;uniform vec4 flares[2];uniform vec3 flareColors[2];varying vec2 vUv,vTile;varying vec4 vColor;varying float vGlow,vFogDepth,vOld;varying vec3 vLamp;varying vec2 vUp; // how high above its floor in half metres, and how much that counts
@@ -138,24 +193,62 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     }`,
   })
   const mesh = new THREE.Mesh(geometry, material)
-  mesh.frustumCulled = false; mesh.renderOrder = 20; mesh.name = 'fx:particles'
+  mesh.frustumCulled = false
+  mesh.renderOrder = 20
+  mesh.name = 'fx:particles'
   mesh.matrixAutoUpdate = false
   let next = 0
   return {
-    mesh, time, light, veil, flares, flareColors, room,
-    lamps(glows) { Object.assign(uniforms, glows.uniforms); material.defines = { LAMPS: glows.count }; material.vertexShader = glows.glsl + material.vertexShader; material.needsUpdate = true },
-    get next() { return next },
+    mesh,
+    time,
+    light,
+    veil,
+    flares,
+    flareColors,
+    room,
+    lamps(glows) {
+      Object.assign(uniforms, glows.uniforms)
+      material.defines = { LAMPS: glows.count }
+      material.vertexShader = glows.glsl + material.vertexShader
+      material.needsUpdate = true
+    },
+    get next() {
+      return next
+    },
     add(x, y, z, vx, vy, vz, g, angle, floor = -1e3) {
       const o = next * FLOATS
-      data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = now()
-      data[o + 4] = vx; data[o + 5] = vy; data[o + 6] = vz; data[o + 7] = g.life
-      data[o + 8] = g.r; data[o + 9] = g.g; data[o + 10] = g.b; data[o + 11] = g.a
-      data[o + 12] = g.size; data[o + 13] = g.grow; data[o + 14] = g.fall; data[o + 15] = g.drag
-      data[o + 16] = g.tile; data[o + 17] = g.spin; data[o + 18] = g.stretch; data[o + 19] = floor
-      data[o + 20] = g.glow; data[o + 21] = g.flat; data[o + 22] = g.soft; data[o + 23] = angle
+      data[o] = x
+      data[o + 1] = y
+      data[o + 2] = z
+      data[o + 3] = now()
+      data[o + 4] = vx
+      data[o + 5] = vy
+      data[o + 6] = vz
+      data[o + 7] = g.life
+      data[o + 8] = g.r
+      data[o + 9] = g.g
+      data[o + 10] = g.b
+      data[o + 11] = g.a
+      data[o + 12] = g.size
+      data[o + 13] = g.grow
+      data[o + 14] = g.fall
+      data[o + 15] = g.drag
+      data[o + 16] = g.tile
+      data[o + 17] = g.spin
+      data[o + 18] = g.stretch
+      data[o + 19] = floor
+      data[o + 20] = g.glow
+      data[o + 21] = g.flat
+      data[o + 22] = g.soft
+      data[o + 23] = angle
       next = (next + 1) % room // the oldest makes room
       buffer.needsUpdate = true
     },
-    clear() { data.fill(0); next = 0; veil.value.set(0, -1e3); buffer.needsUpdate = true },
+    clear() {
+      data.fill(0)
+      next = 0
+      veil.value.set(0, -1e3)
+      buffer.needsUpdate = true
+    },
   }
 }

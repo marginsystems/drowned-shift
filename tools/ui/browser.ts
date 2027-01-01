@@ -9,6 +9,11 @@ declare global {
   }
 }
 export function launch(): Promise<Browser> {
-  const at = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].find(p => existsSync(p))
-  return chromium.launch({ ...(at ? { executablePath: at } : { channel: 'chrome' }), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  const at =
+    process.env.CHROME ??
+    ['/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].find(p => existsSync(p))
+  return chromium.launch({
+    ...(at ? { executablePath: at } : { channel: 'chrome' }),
+    args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  })
 }

@@ -10,7 +10,8 @@ const noEslintDisable: Rule.RuleModule = {
   create: context => ({
     Program() {
       for (const comment of context.sourceCode.getAllComments()) {
-        if (/eslint-disable/.test(comment.value) && comment.loc) context.report({ loc: comment.loc, messageId: 'banned' })
+        if (/eslint-disable/.test(comment.value) && comment.loc)
+          context.report({ loc: comment.loc, messageId: 'banned' })
       }
     },
   }),
@@ -20,7 +21,9 @@ const noPlainJavaScript: Rule.RuleModule = {
   meta: {
     type: 'problem',
     schema: [],
-    messages: { plain: 'No plain JavaScript in this repository. Write it as strict TypeScript: node runs .ts files directly.' },
+    messages: {
+      plain: 'No plain JavaScript in this repository. Write it as strict TypeScript: node runs .ts files directly.',
+    },
   },
   create: context => ({
     Program(node) {

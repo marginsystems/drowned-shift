@@ -3,7 +3,8 @@ import type { Gait, Habit, PerkId, PickupId, SpecialTide, WeaponId } from '../co
 
 export const TIDE = {
   /** Seconds before the first tide, and of slack water after tide n: short while there is little to buy and nobody was hurt yet. */
-  first: 6, slack: (n: number) => Math.min(6 + n, 12),
+  first: 6,
+  slack: (n: number) => Math.min(6 + n, 12),
   /** How many drowned come in on tide n. */
   count: (n: number) => Math.min(6 + 4 * n + Math.floor((n * n) / 6), 90),
   /** 90 + 55 a tide up to the ninth, then 9% more each. */
@@ -15,7 +16,8 @@ export const TIDE = {
   /** World.setTide while the water is up. */
   level: (n: number) => 0.55 + 0.45 * Math.min(1, n / 10),
   /** How fast the water rises and falls, per second. */
-  rise: 0.1, fall: 0.12,
+  rise: 0.1,
+  fall: 0.12,
 }
 
 // Take one place in the second burst on Tide 1. A careful pair of headshots can
@@ -46,15 +48,23 @@ export const BURST = {
   gap: (n: number) => Math.max(0.3, 1.1 * 0.92 ** (n - 1)),
   lull: (n: number) => Math.max(2.5, 7 - 0.35 * n),
   /** With fewer than this many up a lull is over after a breath. */
-  few: 3, breath: 1.5,
+  few: 3,
+  breath: 1.5,
 }
 
 /** What the drowned learn late in a run and keep, one thing at a time and in this order, each for this tide at the earliest.
  *  Before a special tide nobody learns anything: then it is a tide later. */
-export const HABITS: readonly { habit: Habit; from: number }[] = [{ habit: 'planks', from: 10 }, { habit: 'sides', from: 11 }, { habit: 'low', from: 13 }, { habit: 'rest', from: 15 }]
+export const HABITS: readonly { habit: Habit; from: number }[] = [
+  { habit: 'planks', from: 10 },
+  { habit: 'sides', from: 11 },
+  { habit: 'low', from: 13 },
+  { habit: 'rest', from: 15 },
+]
 export const LEARN = {
   /** Planks that go at one pull, the share of them that crawl in, and the seconds of slack water that are left. */
-  planks: 2, low: 0.12, rest: 7,
+  planks: 2,
+  low: 0.12,
+  rest: 7,
 }
 
 /** A player who stays within `room` metres for `after` seconds has settled. */
@@ -62,9 +72,13 @@ export const SETTLED = { room: 4, after: 10, near: 22 }
 
 /** The second half of these tides comes in one go. Between the first door and the first special tide that is the first time it is a lot. */
 export const CREST = {
-  from: 4, to: 5, share: 0.5,
+  from: 4,
+  to: 5,
+  share: 0.5,
   /** Seconds of quiet before it, so many times as close together as usual, and so many more up at once. */
-  lull: 3, gap: 0.25, more: 6,
+  lull: 3,
+  gap: 0.25,
+  more: 6,
 }
 /** From this tide on the very last one sets out behind the others and always walks: one that can be left alive for a breath. */
 export const STRAGGLER = { from: 3 }
@@ -74,12 +88,16 @@ export const HURRY = { last: 4, early: 2, wait: 20 }
 
 export const SPECIAL = {
   /** The first one comes on tide 5 to 7, the next four to six tides later. */
-  from: 5, first: 3, every: 4, spread: 3,
+  from: 5,
+  first: 3,
+  every: 4,
+  spread: 3,
   slack: 18,
   count: { fog: 0.9, rush: 0.6 } as Record<SpecialTide, number>,
   health: { fog: 1, rush: 0.7 } as Record<SpecialTide, number>,
   /** So many more of a rush sprint than usual. The others run. Of those who would run or sprint in fog only this part runs. */
-  sprint: 0.1, slow: 0.5,
+  sprint: 0.1,
+  slow: 0.5,
   /** A rush comes in packs, each on one side: so many times the size of a burst, so many times as close together, and seconds between two. */
   pack: { size: 2, gap: 0.5, lull: 7 },
 }
@@ -88,17 +106,20 @@ export const DIRECTOR = {
   /** Windows this near are the likeliest: the weight falls by e every so many metres. */
   near: 11,
   /** Nobody climbs in right in front of you when there is another way in. */
-  tooNear: 3.5, tooNearWeight: 0.25,
+  tooNear: 3.5,
+  tooNearWeight: 0.25,
   /** The same window twice in a row is this much less likely. */
   again: 0.35,
   /** Another floor counts as so many metres. */
   floor: 8,
   /** Seconds until a refused spawn is tried again, and until the rest of a tide is given up when every one is refused. */
-  retry: 0.25, giveUp: 20,
+  retry: 0.25,
+  giveUp: 20,
   /** Seconds without anybody coming in, a plank, a hit, a death or a wound, after which the sea takes back whoever is up. */
   stuck: 75,
   /** But the last one of a tide is not stuck while it keeps going so many metres. Then it is so many seconds. */
-  roam: 3, patience: 300,
+  roam: 3,
+  patience: 300,
   /** Whoever is this low has fallen out of the world and is not waited for. Nobody comes from deeper than 5.2 m below the floor. */
   lost: -8,
   /** Seconds in which a player who is getting up again may count as not alive. */
@@ -110,7 +131,11 @@ export const LEFT = [3, 4, 2, 5, 3, 4]
 
 export const SCRIP = {
   start: 500,
-  hit: 10, kill: 50, head: 40, melee: 70, board: 10,
+  hit: 10,
+  kill: 50,
+  head: 40,
+  melee: 70,
+  board: 10,
   /** For a kill with a blade that was bought. The knife is short and slow, so nothing pays more than that. */
   blade: 30,
   /** Boards pay at most this much for one tide and the slack water before it. */
@@ -129,22 +154,28 @@ export const COMBO = {
 /** What earns a moment of slow motion or a shot from elsewhere. fx decides what it looks like. */
 export const MOMENT = {
   /** A combo of so many, and then of every ten. */
-  first: 5, every: 10,
+  first: 5,
+  every: 10,
   /** So many down within so many seconds. */
-  multi: 3, span: 0.4,
+  multi: 3,
+  span: 0.4,
   /** A kill this near, in metres, with this much health or less. A blow lands from 1.6 m. */
-  near: 2, health: 35,
+  near: 2,
+  health: 35,
   /** Seconds between two. Slow motion only stretches time, so for the player it is never less. */
   apart: 12,
   /** The end of tide n is not to go without one because of another shortly before: with so few left the others are left out. */
-  keep: (n: number) => n < 4 ? 0 : Math.min(n, 10),
+  keep: (n: number) => (n < 4 ? 0 : Math.min(n, 10)),
   /** Seconds in which nobody may come when the camera leaves the eyes of the player. */
   safe: 4,
 }
 
 export const PRICE = {
   /** Only used when the weapons part gives no price. */
-  weapon: { pump: 700, smg: 1000, lever: 500, carbine: 1200, lmg: 1800, harpoon: 1500, flare: 1500 } as Record<WeaponId, number>,
+  weapon: { pump: 700, smg: 1000, lever: 500, carbine: 1200, lmg: 1800, harpoon: 1500, flare: 1500 } as Record<
+    WeaponId,
+    number
+  >,
   otherWeapon: 1000,
   /** Ammo costs this part of the weapon. */
   ammo: 0.5,
@@ -166,7 +197,8 @@ export const USE = {
   /** Another floor starts here. */
   height: 1.5,
   /** Where the eye looks to see whether something is in the way, above the floor, and how far short of it a wall may be. */
-  aim: 1.25, slack: 0.75,
+  aim: 1.25,
+  slack: 0.75,
   /** Seconds a look through world.ray stays true. */
   fresh: 0.2,
   /** Seconds of holding use. */
@@ -176,14 +208,23 @@ export const USE = {
 export const CRANE = {
   price: 900,
   /** Seconds of each stage. move is how long it takes to get to its new place. */
-  lift: 2.4, roll: 3.2, offer: 10, sunk: 1.6, move: 4,
+  lift: 2.4,
+  roll: 3.2,
+  offer: 10,
+  sunk: 1.6,
+  move: 4,
   /** So many pulls at one spot are safe. After that the chance of something drowned grows by step, up to most. */
-  safe: 3, step: 0.12, most: 0.5,
+  safe: 3,
+  step: 0.12,
+  most: 0.5,
 }
 
 export const TIN = {
   price: { secondwind: 1500, sealegs: 2000, quickhands: 2500, ironbelly: 3000 } as Record<PerkId, number>,
-  name: { secondwind: 'Second Wind', sealegs: 'Sea Legs', quickhands: 'Quick Hands', ironbelly: 'Ironbelly' } as Record<PerkId, string>,
+  name: { secondwind: 'Second Wind', sealegs: 'Sea Legs', quickhands: 'Quick Hands', ironbelly: 'Ironbelly' } as Record<
+    PerkId,
+    string
+  >,
   /** Every Second Wind of a run costs this much more than the one before. */
   again: 1500,
   /** Boarding takes this part of the time with Quick Hands. */
@@ -193,16 +234,20 @@ export const TIN = {
 export const FIND = {
   /** Finds are spread evenly over the dead of a tide so that about this many turn up, and never more than most() of them.
    *  The long tides have more: with two on every tide there was only one in two minutes from the eighth on. */
-  hope: (n: number) => 2 + Math.min(2, Math.max(0, n - 6) * 0.35), most: (n: number) => n < 3 ? 1 : n < 8 ? 3 : n < 11 ? 4 : 5,
+  hope: (n: number) => 2 + Math.min(2, Math.max(0, n - 6) * 0.35),
+  most: (n: number) => (n < 3 ? 1 : n < 8 ? 3 : n < 11 ? 4 : 5),
   /** Seconds between two, and how long one lies there. */
-  apart: 8, life: 25,
+  apart: 8,
+  life: 25,
   /** Metres in which it is taken by walking over it. */
-  reach: 1.3, height: 1.6,
+  reach: 1.3,
+  height: 1.6,
   weight: { fullcrate: 1, deadcalm: 0.7, doublescrip: 1, boards: 0.7 } as Record<PickupId, number>,
   /** Nobody sells rounds for what the crane brings up. Who carries only such guns, each with less than this part of its rounds,
    *  gets a Full Crate from the next one down, one a tide, and another if that one could not be reached. It is one of the finds of its tide and does not come on top. */
   low: 0.15,
   /** Fresh Boards only turn up when so many planks are missing. */
   missing: 6,
-  double: 30, calm: 20,
+  double: 30,
+  calm: 20,
 }

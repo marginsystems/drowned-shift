@@ -7,8 +7,13 @@ export function createBus(): Bus {
       let set = all.get(name)
       if (!set) all.set(name, (set = new Set()))
       set.add(fn as Fn)
-      return () => { set.delete(fn as Fn) }
+      return () => {
+        set.delete(fn as Fn)
+      }
     },
-    emit(name, e) { const set = all.get(name); if (set) for (const fn of set) (fn as (e: unknown) => void)(e) },
+    emit(name, e) {
+      const set = all.get(name)
+      if (set) for (const fn of set) (fn as (e: unknown) => void)(e)
+    },
   }
 }

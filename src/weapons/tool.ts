@@ -10,7 +10,8 @@ import type { Gun } from './table.ts'
 /** What the player asks for in a step. */
 export interface Ask {
   /** The trigger was pulled in this step, or is held. */
-  pull: boolean; held: boolean
+  pull: boolean
+  held: boolean
   /** The sights of a gun: here it is held up, for the other way to strike. */
   aim: boolean
   /** The key of the knife, whose work these do themselves. */

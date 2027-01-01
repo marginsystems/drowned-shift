@@ -8,7 +8,9 @@ import type { Assets } from '../contract.ts'
 import { FIRES, VIEWS, VIEW_BOXES } from './layout.ts'
 import type { Shared } from './shade.ts'
 
-export const LEVELS = 6, WIDE = 1024, REACH = 48
+export const LEVELS = 6,
+  WIDE = 1024,
+  REACH = 48
 /** How much of the width is the octahedron itself. */
 export const INNER = 1 - 1 / (WIDE >> (LEVELS - 1))
 /** How rough a surface is for which a level was made. */
@@ -16,7 +18,7 @@ export const roughAt = (level: number) => 0.85 * (level / (LEVELS - 1)) ** 1.5
 /** Where the levels from the second on lie beside each other in rooms-soft.webp, in columns with one picture under the other. */
 export const COLUMNS = Array.from({ length: LEVELS - 1 }, (_, i) => ({ w: WIDE >> (i + 1), x: WIDE - (WIDE >> i) }))
 
-export const ROOMS = /* glsl */`
+export const ROOMS = /* glsl */ `
 uniform mediump sampler2DArray wRooms; uniform float wRoomBias; uniform vec3 wViews[${VIEWS.length}], wViewLow[${VIEW_BOXES.length}], wViewHigh[${VIEW_BOXES.length}];
 vec2 wFold(vec3 d) {
 	float s = abs(d.x) + abs(d.y) + abs(d.z), x = d.x / s, z = d.z / s;
@@ -53,40 +55,84 @@ vec3 wShine(vec3 p, vec3 off, vec3 r, float rough) {
 
 /** The file as one texture, and how to fill it again when the graphics card was lost. It begins with the second level (or third on phones) and takes a quarter of what it would with the first. */
 export async function createRooms(assets: Assets, shared: Shared, phone = false) {
-  const n = VIEWS.length, cols = phone ? COLUMNS.slice(1) : COLUMNS, levels = cols.map(({ w }) => ({ data: null as unknown as Uint8Array, width: w, height: w }))
+  const n = VIEWS.length,
+    cols = phone ? COLUMNS.slice(1) : COLUMNS,
+    levels = cols.map(({ w }) => ({ data: null as unknown as Uint8Array, width: w, height: w }))
   // Nothing in it is compressed. This is the one array texture that takes levels made by hand: a DataArrayTexture uploads the first alone (WebGLTextures.js in
   // three 0.180), and with RGBA this one goes the plain way, through texSubImage3D.
-  const t = new THREE.CompressedArrayTexture(levels, levels[0]!.width, levels[0]!.height, n, THREE.RGBAFormat as unknown as THREE.CompressedPixelFormat, THREE.UnsignedByteType)
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false
+  const t = new THREE.CompressedArrayTexture(
+    levels,
+    levels[0]!.width,
+    levels[0]!.height,
+    n,
+    THREE.RGBAFormat as unknown as THREE.CompressedPixelFormat,
+    THREE.UnsignedByteType,
+  )
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.generateMipmaps = false
   async function fill() {
     const soft = await assets.pixels('world/rooms-soft.webp')
     try {
       const read = (x: number, w: number) => {
-        const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = w * n
-        const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!; g.drawImage(soft, -x, 0)
-        const data = new Uint8Array(g.getImageData(0, 0, w, w * n).data.buffer); canvas.width = canvas.height = 0
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = w * n
+        const g = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!
+        g.drawImage(soft, -x, 0)
+        const data = new Uint8Array(g.getImageData(0, 0, w, w * n).data.buffer)
+        canvas.width = canvas.height = 0
         return data
       }
-      cols.forEach(({ x, w }, i) => { levels[i]!.data = read(x, w) })
+      cols.forEach(({ x, w }, i) => {
+        levels[i]!.data = read(x, w)
+      })
       t.needsUpdate = true
-    } finally { soft.close() }
+    } finally {
+      soft.close()
+    }
   }
   await fill()
   const v = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2])
-  Object.assign(shared, { wRooms: { value: t }, wRoomBias: { value: phone ? 1 : 0 }, wViews: { value: VIEWS.map(v) }, wViewLow: { value: VIEW_BOXES.map(b => v(b[0])) }, wViewHigh: { value: VIEW_BOXES.map(b => v(b[1])) } } satisfies Shared)
+  Object.assign(shared, {
+    wRooms: { value: t },
+    wRoomBias: { value: phone ? 1 : 0 },
+    wViews: { value: VIEWS.map(v) },
+    wViewLow: { value: VIEW_BOXES.map(b => v(b[0])) },
+    wViewHigh: { value: VIEW_BOXES.map(b => v(b[1])) },
+  } satisfies Shared)
   const plainLod = phone ? '0.0' : '1.0'
   return {
-    texture: t, fill,
+    texture: t,
+    fill,
     /** For a material that nobody has given to world.light: the picture of each zone, small and in the form three.js wants. */
     plain(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget[] {
-      const make = new THREE.PMREMGenerator(renderer), scene = new THREE.Scene(), layer = { value: 0 }, tone = renderer.toneMapping
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 16), new THREE.ShaderMaterial({
-        side: THREE.BackSide, uniforms: { wRooms: { value: t }, layer }, vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: ROOMS.slice(ROOMS.indexOf('vec2 wFold'), ROOMS.indexOf('/** How far it is')) + `uniform mediump sampler2DArray wRooms; uniform float layer; varying vec3 way; void main() { vec3 c = textureLod(wRooms, vec3(wFold(way) * ${(INNER / 2).toFixed(6)} + 0.5, layer), ${plainLod}).rgb; c *= c; gl_FragColor = vec4(c * c * ${REACH.toFixed(1)}, 1.0); }`,
-      }))
-      scene.add(ball); renderer.toneMapping = THREE.NoToneMapping
-      const out = [1, 4, 7, 10].map(i => { layer.value = i; return make.fromScene(scene, 0, 0.1, 20, { size: 64 }) })
-      renderer.toneMapping = tone; make.dispose(); ball.geometry.dispose(); (ball.material as THREE.Material).dispose()
+      const make = new THREE.PMREMGenerator(renderer),
+        scene = new THREE.Scene(),
+        layer = { value: 0 },
+        tone = renderer.toneMapping
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(5, 32, 16),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          uniforms: { wRooms: { value: t }, layer },
+          vertexShader:
+            'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader:
+            ROOMS.slice(ROOMS.indexOf('vec2 wFold'), ROOMS.indexOf('/** How far it is')) +
+            `uniform mediump sampler2DArray wRooms; uniform float layer; varying vec3 way; void main() { vec3 c = textureLod(wRooms, vec3(wFold(way) * ${(INNER / 2).toFixed(6)} + 0.5, layer), ${plainLod}).rgb; c *= c; gl_FragColor = vec4(c * c * ${REACH.toFixed(1)}, 1.0); }`,
+        }),
+      )
+      scene.add(ball)
+      renderer.toneMapping = THREE.NoToneMapping
+      const out = [1, 4, 7, 10].map(i => {
+        layer.value = i
+        return make.fromScene(scene, 0, 0.1, 20, { size: 64 })
+      })
+      renderer.toneMapping = tone
+      make.dispose()
+      ball.geometry.dispose()
+      ;(ball.material as THREE.Material).dispose()
       return out
     },
   }

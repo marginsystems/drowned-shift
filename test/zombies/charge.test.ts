@@ -17,13 +17,18 @@ function aisle(own: boolean) {
   for (let i = 0; i < 30 / STEP && !z.charging; i++) s.step()
   expect(z.charging).toBe(true)
   expect(z.mode).toBe(Mode.Stare)
-  expect(s.log.some(row => row.t === s.ctx.now && row.name === 'zombie:growl' && (row.e as { mood: string }).mood === 'scream')).toBe(true)
+  expect(
+    s.log.some(
+      row => row.t === s.ctx.now && row.name === 'zombie:growl' && (row.e as { mood: string }).mood === 'scream',
+    ),
+  ).toBe(true)
   return { s, z, at: (bone: number) => new Vector3().fromArray(z.wp, bone * 3) }
 }
 
 describe.each(captured ? [false, true] : [false])('Foreman with captured clips %s', own => {
   it('plants before a short charge and leaves the attack on its own wind-up', () => {
-    const { s, z } = aisle(own), start = z.position.clone()
+    const { s, z } = aisle(own),
+      start = z.position.clone()
     s.run(CHARGE.wind - 2 * STEP)
     expect(z.position.distanceTo(start)).toBeLessThan(0.04)
     expect(z.brace).toBeGreaterThan(0.9)
@@ -52,7 +57,12 @@ describe.each(captured ? [false, true] : [false])('Foreman with captured clips %
     s.run(seconds)
     expect(z.charging).toBe(true)
     const dir = new Vector3(0, 0, -1)
-    s.sim.damage({ id: z.id, part: 'torso', point: at(B.spine3), normal: dir.clone().negate(), distance: 3 }, 5, { by: 'gun', weapon: 'sidearm', dir, push: 1 })
+    s.sim.damage({ id: z.id, part: 'torso', point: at(B.spine3), normal: dir.clone().negate(), distance: 3 }, 5, {
+      by: 'gun',
+      weapon: 'sidearm',
+      dir,
+      push: 1,
+    })
     expect(z.charging).toBe(false)
     s.run(1, () => expect(z.gait).toBe('run'))
     expect(z.brace).toBe(0)
@@ -62,7 +72,9 @@ describe.each(captured ? [false, true] : [false])('Foreman with captured clips %
   it('never resumes the charge after losing a leg', () => {
     const { s, z, at } = aisle(own)
     s.run(CHARGE.wind + 0.15)
-    const bone = B.calfL, point = at(bone).lerp(at(bone + 1), 0.55), dir = new Vector3(0.6, -0.5, -0.2).normalize()
+    const bone = B.calfL,
+      point = at(bone).lerp(at(bone + 1), 0.55),
+      dir = new Vector3(0.6, -0.5, -0.2).normalize()
     const hit = { id: z.id, part: 'leg' as const, bone, point, normal: dir.clone().negate(), distance: 1 }
     s.sim.damage(hit, 160, { by: 'melee', weapon: 'cleaver', severs: true, dir, push: 7 })
     expect(z.gait).toBe('crawl')

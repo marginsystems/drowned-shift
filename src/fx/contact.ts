@@ -7,7 +7,9 @@ import * as THREE from 'three'
 /** How the gun on screen is drawn: src/weapons/rig.ts squeezes its depth into this first part, so that it never cuts into a wall. A test holds the two together. */
 export const GUN_DEPTH = 0.06
 /** Metres. The baked light knows the walls and the machines already, so this is for what is close, and shorter still for the gun in front of the eye. */
-const REACH = 0.6, GUN_REACH = 0.045, FAR = 16
+const REACH = 0.6,
+  GUN_REACH = 0.045,
+  FAR = 16
 /** How many ways to look, and how many steps each way. */
 const WAYS = { high: [2, 5], low: [1, 4] } as const
 const u = <T>(value: T) => ({ value })
@@ -21,12 +23,39 @@ export const DEPTH = `
 /** GLSL: which of sixteen neighbours this is, the same in each picture, for `cell`. The blurs take exactly these sixteen together. */
 export const SIXTEEN = 'turn=(float((((cell.x+cell.y)&3)<<2)+(cell.x&3))+.5)*.0625'
 
-export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines?: Record<string, unknown>) => THREE.ShaderMaterial, draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void, reversed = false) {
-  const small = { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false } as const
-  const raw = new THREE.WebGLRenderTarget(4, 4, small), calm = new THREE.WebGLRenderTarget(4, 4, small)
+export function createContact(
+  scene: THREE.WebGLRenderTarget,
+  pass: (
+    uniforms: Record<string, THREE.IUniform>,
+    fragmentShader: string,
+    defines?: Record<string, unknown>,
+  ) => THREE.ShaderMaterial,
+  draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void,
+  reversed = false,
+) {
+  const small = {
+    type: THREE.HalfFloatType,
+    format: THREE.RGFormat,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false,
+    stencilBuffer: false,
+  } as const
+  const raw = new THREE.WebGLRenderTarget(4, 4, small),
+    calm = new THREE.WebGLRenderTarget(4, 4, small)
   scene.depthTexture = new THREE.DepthTexture(4, 4)
-  const shared = { depth: u(scene.depthTexture), turned: u(Number(reversed)), glass: u(new THREE.Vector4()), size: u(new THREE.Vector2()), tall: u(1), fog: u(0) }
-  const look = pass({ ...shared }, DEPTH + `
+  const shared = {
+    depth: u(scene.depthTexture),
+    turned: u(Number(reversed)),
+    glass: u(new THREE.Vector4()),
+    size: u(new THREE.Vector2()),
+    tall: u(1),
+    fog: u(0),
+  }
+  const look = pass(
+    { ...shared },
+    DEPTH +
+      `
   uniform vec2 size;uniform float tall,fog;
   vec3 at(ivec2 p,float z){return vec3(((vec2(p)+.5)/size*2.-1.)*glass.xy*z,z);}
   void main(){
@@ -62,8 +91,12 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
     open/=float(WAYS);
     float haze=fog*z,near=exp(-haze*haze)*(1.-smoothstep(${(FAR * 0.3).toFixed(1)},${FAR.toFixed(1)},z))*smoothstep(3.,14.,wide);
     gl_FragColor=vec4(mix(1.,open,near),z*sign_,0.,1.);
-  }`, { WAYS: 2, STEPS: 5 })
-  const blur = pass({ map: u(raw.texture), last: u(new THREE.Vector2()) }, `
+  }`,
+    { WAYS: 2, STEPS: 5 },
+  )
+  const blur = pass(
+    { map: u(raw.texture), last: u(new THREE.Vector2()) },
+    `
   uniform sampler2D map;uniform vec2 last;
   void main(){
     ivec2 p=ivec2(gl_FragCoord.xy),end=ivec2(last);vec2 me=texelFetch(map,p,0).rg;float sum=0.,all=0.,k=1./(abs(me.g)*.04+.006);
@@ -72,28 +105,52 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
     vec2 tilt=vec2(abs(l)<abs(r)?l:r,abs(b)<abs(t_)?b:t_);
     for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 t=texelFetch(map,clamp(p+ivec2(x,y),ivec2(0),end),0).rg;float w=1.-smoothstep(.5,1.,abs(t.g-me.g-dot(tilt,vec2(x,y)))*k)+1e-4;sum+=t.r*w;all+=w;}
     gl_FragColor=vec4(pow(clamp(sum/all,0.,1.),1.8),me.g,0.,1.);
-  }`)
+  }`,
+  )
   return {
     /** How open each point of the small picture is, and how far away: less than 0 for the gun. */
     places: raw.texture,
     /** For the shader that takes it. */
     uniforms: { depth: shared.depth, turned: shared.turned, glass: shared.glass, contact: u(calm.texture) },
     resize(w: number, h: number) {
-      const a = Math.max(1, w >> 1), b = Math.max(1, h >> 1)
-      raw.setSize(a, b); calm.setSize(a, b); shared.size.value.set(w, h); (blur.uniforms.last!.value as THREE.Vector2).set(a - 1, b - 1)
+      const a = Math.max(1, w >> 1),
+        b = Math.max(1, h >> 1)
+      raw.setSize(a, b)
+      calm.setSize(a, b)
+      shared.size.value.set(w, h)
+      ;(blur.uniforms.last!.value as THREE.Vector2).set(a - 1, b - 1)
     },
-    quality(q: 'high' | 'low') { const [ways, steps] = WAYS[q]; if (look.defines.WAYS !== ways) { look.defines.WAYS = ways; look.defines.STEPS = steps; look.needsUpdate = true } },
+    quality(q: 'high' | 'low') {
+      const [ways, steps] = WAYS[q]
+      if (look.defines.WAYS !== ways) {
+        look.defines.WAYS = ways
+        look.defines.STEPS = steps
+        look.needsUpdate = true
+      }
+    },
     /** After the scene is drawn, before the picture is put together. */
     render(camera: THREE.PerspectiveCamera, fog: number) {
-      const p = camera.projectionMatrix.elements, { near, far } = camera
-      shared.glass.value.set(1 / p[0]!, 1 / p[5]!, 1 / near, 1 / far - 1 / near); shared.tall.value = shared.size.value.y * 0.5 * p[5]!; shared.fog.value = fog
-      draw(look, raw); draw(blur, calm)
+      const p = camera.projectionMatrix.elements,
+        { near, far } = camera
+      shared.glass.value.set(1 / p[0]!, 1 / p[5]!, 1 / near, 1 / far - 1 / near)
+      shared.tall.value = shared.size.value.y * 0.5 * p[5]!
+      shared.fog.value = fog
+      draw(look, raw)
+      draw(blur, calm)
     },
-    dispose() { raw.dispose(); calm.dispose(); scene.depthTexture?.dispose(); look.dispose(); blur.dispose() },
+    dispose() {
+      raw.dispose()
+      calm.dispose()
+      scene.depthTexture?.dispose()
+      look.dispose()
+      blur.dispose()
+    },
   }
 }
 /** float touch(vec2 uv, out vec3 air): how open the place is, 0..1, and the haze before it. Takes the four nearest points of the small picture, those on the same surface first. */
-export const CONTACT = DEPTH + `
+export const CONTACT =
+  DEPTH +
+  `
   uniform sampler2D contact,haze; // haze: as large as contact, or one black point while no lamp is near
   // The small point c was taken at pixel 2c, and the blur takes the points c-2 to c+1 together, so what it leaves in c belongs to pixel 2c-1.
   // Pixel p is therefore at (p+1)/2 in the small picture, and not at p/2.
