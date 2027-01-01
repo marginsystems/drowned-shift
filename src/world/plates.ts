@@ -1,7 +1,3 @@
-// The two outside pictures of the opening: the cannery from the sea, and the walk along its windows. tools/world/opening.py paints them, with stones,
-// lamps and wet walls that no game could draw. Each is two pictures with holes, what is close by and all the rest, and a net that knows how far away
-// their points are: so the camera can move a little in front of them. The sky, the sea and what the sea gives back are live.
-// They are on the graphics card only while the opening can come: their room there is as much as that of a third of the building.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { isPhone } from '../core/phone.ts'
@@ -30,35 +26,27 @@ export interface PlateShot {
   moon: number[]
   layers: Plate[]
 }
-export interface Plates {
+interface Plates {
   readonly group: THREE.Group
-  /** Before a picture is drawn. True when it is one of these, and nothing else of the world but smoke and rain belongs into it. all: this is the picture that builds every shader. */
   show(all: boolean): boolean
-  /** Once more to the graphics card, after it was lost. */
   fill(): Promise<void>
 }
 
-/** Metres. The camera has to be on the way of a shot, or the picture would not fit what it sees. */
 const NEAR = 0.05
-/** The picture in the water goes further than the eye sees: a wave that leans to the eye shows the sky high above. Where it begins and ends, as three.js counts a picture, from -1 to 1. */
 const WIDE = 1.15,
   DEEP = -2.3,
   HIGH = 0.5
-/** How bright each is shown. The eye of fx gets used to the dark and would make a bright night of it. */
 const GAIN: Record<string, number> = { sea: 0.75, windows: 0.6 }
-/** On a small device the pictures have so much less of a side. */
 const SMALL = 0.5
 
 const at = new THREE.Vector3(),
   seat = new THREE.Vector3(),
   WAYS = SHOTS.map(s => ({ id: s.id, way: new THREE.Line3(new THREE.Vector3(...s.from), new THREE.Vector3(...s.to)) }))
-/** Which shot of the layout the eye is in, or an empty name. */
 export function shotAt(eye: THREE.Vector3): string {
   for (const w of WAYS) if (w.way.closestPointToPoint(eye, true, at).distanceTo(eye) < NEAR) return w.id
   return ''
 }
 
-/** Puts `out` where the eye is seen from in water at this height. What it takes stands on its head, as it does in the water. */
 export function below(eye: THREE.PerspectiveCamera, out: THREE.PerspectiveCamera, level: number): void {
   out.matrixWorld
     .makeScale(1, -1, 1)
@@ -72,14 +60,14 @@ export function below(eye: THREE.PerspectiveCamera, out: THREE.PerspectiveCamera
   out.projectionMatrixInverse.copy(out.projectionMatrix).invert()
 }
 
-const LIGHT = /* glsl */ `
+const LIGHT = `
 uniform float wFlash, pGain;
 /** The files hold light as film does, in stops. */
 vec3 light(vec3 c) { return (exp2(c * ${Math.log2(1 + INFO.fine * INFO.most).toFixed(5)}) - 1.0) / ${INFO.fine.toFixed(1)}; }
 `
 const SKY =
   LIGHT +
-  /* glsl */ `
+  `
 uniform sampler2D pSky; uniform vec3 pMoon; uniform float pDisc;
 vec3 skyAt(vec3 d) {
 	vec2 m = normalize(pMoon.xz); vec2 on = degrees(vec2(atan(m.x * d.z - m.y * d.x, dot(d.xz, m)), asin(clamp(d.y, -1.0, 1.0))));
@@ -93,7 +81,6 @@ vec3 skyAt(vec3 d) {
 	return max(vec3(0.0), c + vec3(0.75, 0.85, 1.0) * wFlash * (0.03 + 1.5 * c) * smoothstep(-0.05, 0.25, d.y));
 }
 `
-/** As far away as anything can be. */
 const NOWHERE = '\n#ifdef USE_REVERSED_DEPTH_BUFFER\n0.0\n#else\n1.0\n#endif\n'
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
 
@@ -138,15 +125,14 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
         get(`open-${s.id}-stroke.webp`, plain),
         ...s.layers.map(l => get(l.file, plain, l.width)),
       ])
-      return { net: net!, stroke: stroke!, pictures }
+      return { net: net, stroke: stroke, pictures }
     }),
   ])
 
-  // ---- the sky and the sea, for whichever shot it is
   const u: Shared = {
-    wFlash: shared.wFlash!,
-    wTime: shared.wTime!,
-    wGrain: shared.wGrain!,
+    wFlash: shared.wFlash,
+    wTime: shared.wTime,
+    wGrain: shared.wGrain,
     pSky: { value: sky },
     pMoon: { value: new THREE.Vector3(0, 1, 0) },
     pDisc: { value: 1 },
@@ -161,7 +147,7 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
       side: THREE.DoubleSide,
       transparent: true,
       depthFunc: THREE.AlwaysDepth,
-      fog: false, // whatever of the world was drawn before is gone, and how far away it was as well
+      fog: false,
       vertexShader:
         'varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; }',
       fragmentShader:
@@ -191,7 +177,7 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
       fog: false,
       vertexShader:
         SWELL +
-        /* glsl */ `
+        `
 varying vec3 vAt; varying vec4 vOn, vSea; uniform float pLevel;
 void main() {
 	vec2 p = position.xz;
@@ -205,7 +191,7 @@ void main() {
       fragmentShader:
         SKY +
         SWELL +
-        /* glsl */ `
+        `
 varying vec3 vAt; varying vec4 vOn, vSea; uniform sampler2D wGrain, pMirror; uniform vec4 pSee;
 float n(vec2 p) { return texture2D(wGrain, p / 64.0).a; }
 float wave(vec2 p) { float t = wTime; return n(p * 0.21 + vec2(t * 0.11, t * 0.17)) * 0.9 + n(p * 0.55 + vec2(t * 0.28, t * 0.4)) * 0.55 + n(p * 1.4 + vec2(-t * 0.5, t * 0.6)) * 0.27 + n(p * 3.7 + vec2(t * 0.8, t * 0.9)) * 0.1; }
@@ -256,9 +242,8 @@ void main() {
   sea.renderOrder = 0.5
   sea.frustumCulled = dome.frustumCulled = false
   group.add(dome, sea)
-  const see = sea.material.uniforms.pSee!.value as THREE.Vector4
+  const see = sea.material.uniforms.pSee.value as THREE.Vector4
 
-  // ---- the pictures, each on its net
   const nets = new Map<string, THREE.BufferGeometry>()
   const net = (w: number, h: number) => {
     const key = `${w} ${h}`
@@ -279,13 +264,13 @@ void main() {
     group.add(set)
     s.layers.forEach((l, k) => {
       const m = new THREE.Mesh(
-        net(l.cells[0]!, l.cells[1]!),
+        net(l.cells[0], l.cells[1]),
         new THREE.ShaderMaterial({
           uniforms: {
             ...u,
-            pPicture: { value: all[i]!.pictures[k] },
-            pNet: { value: all[i]!.net },
-            pStroke: { value: all[i]!.stroke },
+            pPicture: { value: all[i].pictures[k] },
+            pNet: { value: all[i].net },
+            pStroke: { value: all[i].stroke },
             pPart: { value: new THREE.Vector4().fromArray(l.stroke) },
             pCells: { value: v2(l.cells) },
             pRow: { value: l.row },
@@ -305,7 +290,7 @@ void main() {
           fog: false,
           vertexShader:
             SWELL +
-            /* glsl */ `
+            `
 uniform bool pBuoy; uniform float pLevel;
 uniform highp sampler2D pNet; uniform vec2 pCells, pFar, pAcross, pUp; uniform float pRow; uniform vec3 pEye, pX, pY, pZ; varying vec2 vOn; varying float vHigh;
 void main() {
@@ -323,7 +308,7 @@ void main() {
 }`,
           fragmentShader:
             LIGHT +
-            /* glsl */ `
+            `
 uniform sampler2D pPicture, pStroke, wGrain; uniform vec4 pPart; uniform float wTime, pLevel, pUpside, pBack; varying vec2 vOn; varying float vHigh;
 void main() {
 	if (pUpside > 0.5 && vHigh < pLevel - 0.05) discard;
@@ -365,7 +350,6 @@ void main() {
     await Promise.all(sent.map(s => next(() => (mine === turn ? s.fill() : Promise.resolve()))))
     if (mine === turn) there = true
   }
-  // The run has begun: nobody sees them again before the menu.
   let begun = false
   ctx.bus?.on('run:start', () => {
     begun = true
@@ -395,18 +379,18 @@ void main() {
     }
     if (mirror.width !== w || mirror.height !== h) mirror.setSize(w, h)
     see.set(1 / (tall * eye.aspect * WIDE), 2 / (tall * (HIGH - DEEP)), high() ? 1.3 : 0.8, 0)
-    below(eye, under, u.pLevel!.value as number)
+    below(eye, under, u.pLevel.value as number)
     sea.visible = false
-    u.pDisc!.value = 0.12
-    u.pUpside!.value = u.pGain!.value = 1 // the moon itself glitters on the crests
+    u.pDisc.value = 0.12
+    u.pUpside.value = u.pGain.value = 1
     try {
       renderer.setRenderTarget(mirror)
       renderer.clear()
       renderer.render(group, under)
     } finally {
       sea.visible = true
-      u.pDisc!.value = 1
-      u.pUpside!.value = 0
+      u.pDisc.value = 1
+      u.pUpside.value = 0
       renderer.setRenderTarget(into, face, level)
     }
   }
@@ -419,16 +403,16 @@ void main() {
       const id =
         there && ctx.fx?.shot?.kind === 'opening' ? shotAt(seat.setFromMatrixPosition(ctx.camera.matrixWorld)) : ''
       let i = -1
-      for (let k = 0; id && k < shots.length; k++) if (shots[k]!.id === id) i = k
+      for (let k = 0; id && k < shots.length; k++) if (shots[k].id === id) i = k
       const on = i >= 0
       group.visible = on || (every && there)
       if (!group.visible) return false
-      for (let k = 0; k < sets.length; k++) sets[k]!.visible = every || k === i
-      const moon = u.pMoon!.value as THREE.Vector3
-      moon.fromArray(shots[Math.max(0, i)]!.moon)
+      for (let k = 0; k < sets.length; k++) sets[k].visible = every || k === i
+      const moon = u.pMoon.value as THREE.Vector3
+      moon.fromArray(shots[Math.max(0, i)].moon)
       group.updateMatrixWorld()
       reflect()
-      u.pGain!.value = GAIN[id] ?? 1
+      u.pGain.value = GAIN[id] ?? 1
       return on
     },
   }

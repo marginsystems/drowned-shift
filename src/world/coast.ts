@@ -1,8 +1,6 @@
-// Live water under the two outside shots. The shore is fixed, so work out where a wave can break only once.
 import * as THREE from 'three'
 import { BUILDING, SLIP } from './layout.ts'
 
-// Feet of the old jetty in cannery.py, outlying ledges in opening.py. Metres in the water, from their centres.
 const feet: [number, number, number][] = [
   [-17, -27, 0.17],
   [-14.6, -28, 0.17],
@@ -25,7 +23,6 @@ const feet: [number, number, number][] = [
   [-20.4, -23.6, 1.5],
   [-26, -20.8, 1.6],
 ]
-/** Distance to where the surf breaks. Leave a clear channel between the arms of the slipway. */
 export function offshore(x: number, z: number): number {
   if (z < -35 || z > -12) return 6
   const shore = Math.hypot(Math.max(0, BUILDING.x0 - x, x - BUILDING.x1), Math.min(0, z - BUILDING.z0)) - 4.9
@@ -40,12 +37,11 @@ export function offshore(x: number, z: number): number {
   return Math.max(0, d)
 }
 
-/** One indexed surface. Keep the waves on a 40 cm grid around the cameras and stretch the last row out to the horizon. */
 export function coast(): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(96, 64, 240, 160).rotateX(-Math.PI / 2).translate(12, 0, -38)
   g.deleteAttribute('normal')
   g.deleteAttribute('uv')
-  const p = g.getAttribute('position') // Height comes from the waves. The unused y channel can hold the distance to shore.
+  const p = g.getAttribute('position')
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = p.getZ(i)
@@ -59,9 +55,7 @@ export function coast(): THREE.BufferGeometry {
   return g
 }
 
-// Wave number in radians per metre. Deep water dispersion gives the longer swells a head start on the chop.
-// The same lift and normal move the buoy in both the direct view and the mirror.
-export const SWELL = /* glsl */ `
+export const SWELL = `
 uniform float wTime;
 const vec2 buoy = vec2(12.0, -37.0);
 vec3 train(vec2 p, vec2 k, float amplitude) {

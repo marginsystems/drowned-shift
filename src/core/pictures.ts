@@ -1,36 +1,26 @@
-// The pictures inside the models. Unpacked, each of 2048 × 2048 takes 16 MB, and three.js keeps it for good beside the copy on the graphics card:
-// 600 MB for the guns and the drowned. Here only the packed file stays, a megabyte or less, for the day the graphics card is lost.
 import * as THREE from 'three'
 import type { GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { isPhone } from './phone.ts'
 
-/** Milliseconds until a picture that did not unpack is tried once more. */
 const AGAIN = 1000
-/** Longest side of a model picture on a phone: keeps the drowned under a quarter of their desktop graphics memory. */
 const PHONE_MAX = 512
 
-/** on: those of its textures that are on the graphics card. */
 interface Held {
   file: Blob
   textures: Set<THREE.Texture>
   on: Set<THREE.Texture>
 }
 
-export interface Pictures {
-  /** For GLTFLoader.register. */
+interface Pictures {
   plugin(parser: GLTFParser): { name: string }
-  /** For a model that has just been read: each of its pictures is let go as soon as it is on the graphics card. */
   watch(root: THREE.Object3D): void
-  /** Unpacks and sends those that were on the graphics card again, one after the other, when it is back. */
   again(): Promise<void>
-  /** When all that were taken off the card so far have their picture again, or did not get it at the first try. */
   ready(): Promise<void>
 }
 
 export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
   const files = new WeakMap<object, Blob>(),
     held = new Map<THREE.Source, Held>()
-  // One after the other: ten guns at once would be half a gigabyte that nobody needs at the same time.
   let line: Promise<unknown> = Promise.resolve(),
     turn = 0
   const unpack = (file: Blob) => {
@@ -75,7 +65,6 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       })().catch(e => onError?.(e))
     }
   }
-  /** Two textures can share a picture. It goes when the last of them is on the card. */
   function sent(source: THREE.Source, h: Held, t: THREE.Texture) {
     h.on.add(t)
     if (h.on.size === h.textures.size) {
@@ -83,11 +72,9 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       source.data = null
     }
   }
-  /** Somebody took it off the card. Whoever draws with it again finds its picture, as three.js has it. */
   function gone(source: THREE.Source, h: Held, t: THREE.Texture) {
     if (h.on.delete(t)) wake(source, h)
   }
-  /** It could be unpacked once, so if it can't be now, memory is short, and it is tried until it can. three.js asks for it with every draw. */
   function wake(source: THREE.Source, h: Held) {
     if (source.data || h.on.size === h.textures.size) return
     unpack(h.file).then(
@@ -105,7 +92,6 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       await line
     },
     plugin(parser) {
-      // Browsers that cannot do it this way get an <img> from three.js, and those look after their memory themselves.
       const p = parser as unknown as { textureLoader: THREE.Loader & { isImageBitmapLoader?: boolean } }
       if (p.textureLoader.isImageBitmapLoader) p.textureLoader = new Loader(p.textureLoader.manager)
       return { name: 'pictures' }
@@ -137,7 +123,7 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
         if (mine !== turn) {
           picture.close()
           return
-        } // the graphics card went a second time, and a newer one is at it
+        }
         ;(source.data as ImageBitmap | null)?.close()
         source.data = picture
         const back = [...h.on]

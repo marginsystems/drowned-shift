@@ -1,10 +1,9 @@
-// The storm outside: the sky, the sea that rises, and the rain.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { BUILDING, SKY_TURN, SLIP, WATER, outsideGround, slipFloor } from './layout.ts'
 import type { Shared } from './shade.ts'
 
-const SKY = /* glsl */ `
+const SKY = `
 uniform sampler2D wSky; uniform vec3 wMoonDir; uniform float wFlash;
 vec3 wSkyAt(vec3 d, float blur) {
 	float u = fract(0.5 - (atan(d.z, -d.x) + ${SKY_TURN.toFixed(4)}) / 6.2831853), v = 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;
@@ -19,26 +18,30 @@ vec3 wSkyAt(vec3 d, float blur) {
 }
 `
 
-/** How much air there is in front of the sky, in metres. At a fog tide's thickest one sees 16. */
 const FAR = 15
 
-export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: THREE.Vector3) {
+interface Sea {
+  group: THREE.Group
+  part: THREE.Vector4
+  water: THREE.Object3D[]
+  frame(level: number, tide: number): void
+  follow(eye: THREE.Vector3, density: number): void
+}
+
+export function createSea(ctx: Ctx, sky: THREE.Texture, shared: Shared, toMoon: THREE.Vector3): Sea {
   const group = new THREE.Group()
   group.name = 'outside'
   const u: Shared = {
     wSky: { value: sky },
     wMoonDir: { value: toMoon },
-    wFlash: shared.wFlash!,
-    wTime: shared.wTime!,
-    wGrain: shared.wGrain!,
+    wFlash: shared.wFlash,
+    wTime: shared.wTime,
+    wGrain: shared.wGrain,
     wLevel: { value: WATER.calm },
     wTide: { value: 0 },
   }
 
-  // The haze of an ordinary tide is in the photograph already. What a fog tide lays on top of it hides the sky like all else, the most at
-  // the horizon: as much as `FAR` metres of it would, and a third of that straight up. Without a fog tide it is nothing.
   const haze = { value: 0 }
-  // `wPart`: the part of the picture in which the outside can be. In the puddles one looks under the foot of a wall, and there must be no sky.
   const wPart = { value: new THREE.Vector4(-1, -1, 1, 1) }
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 16),
@@ -64,13 +67,12 @@ void main() {
   dome.renderOrder = -1
   group.add(dome)
 
-  // Fine near the walls, where it breaks; coarse further out. Each corner knows how high the ground is under it.
   const line = (a: number, b: number) => {
     const out: number[] = []
     for (let x = a; x <= b; x += 0.9) out.push(x)
     for (let d = 1.6; d < 150; d *= 1.5) {
       out.unshift(a - d)
-      out.push(out[out.length - 1]! + (d - d / 1.5))
+      out.push(out[out.length - 1] + (d - d / 1.5))
     }
     return out
   }
@@ -85,7 +87,7 @@ void main() {
     z > BUILDING.z0 + 0.3 &&
     z < BUILDING.z1 - 0.3 &&
     !(x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z < SLIP.top)
-  const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1 // it comes in and up the ramp, and ends behind the edge of the quay and not before it
+  const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1
   for (const z of zs)
     for (const x of xs) {
       at.push(x, 0, z)
@@ -93,7 +95,7 @@ void main() {
     }
   for (let j = 1; j < zs.length; j++)
     for (let i = 1; i < xs.length; i++) {
-      if (inside((xs[i - 1]! + xs[i]!) / 2, (zs[j - 1]! + zs[j]!) / 2)) continue
+      if (inside((xs[i - 1] + xs[i]) / 2, (zs[j - 1] + zs[j]) / 2)) continue
       const a = (j - 1) * xs.length + i - 1,
         b = a + 1,
         c = a + xs.length,
@@ -110,7 +112,7 @@ void main() {
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u },
       transparent: true,
       fog: true,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 attribute float ground; varying vec3 vAt; varying float vDeep;
 uniform float wTime, wLevel, wTide;
 #include <fog_pars_vertex>
@@ -123,7 +125,7 @@ void main() {
 }`,
       fragmentShader:
         SKY +
-        /* glsl */ `
+        `
 varying vec3 vAt; varying float vDeep; uniform float wTime, wTide;
 #include <common>
 #include <fog_pars_fragment>
@@ -157,10 +159,9 @@ void main() {
   water.frustumCulled = false
   water.renderOrder = 1
   group.add(water)
-  const w = (water.material as THREE.ShaderMaterial).uniforms
+  const w = water.material.uniforms
   for (const k in u) w[k] = u[k]!
 
-  // Rain, only out of doors: streaks in a box that goes with the eye, and none where the building stands.
   const drops = ctx.quality === 'high' ? 1500 : 500,
     from = new Float32Array(drops * 6)
   let seed = 9
@@ -180,7 +181,7 @@ void main() {
       transparent: true,
       depthWrite: false,
       fog: false,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 uniform float wTime, wTide; varying float vSee;
 void main() {
 	float tail = step(1.0, position.z); vec3 seed = vec3(position.xy, position.z - 2.0 * tail), box = vec3(34.0, 14.0, 34.0), fall = vec3(1.6, -11.0 - 3.0 * seed.x, 3.4) * (1.0 + 0.2 * wTide);
@@ -201,12 +202,12 @@ void main() {
   return {
     group,
     part: wPart.value,
-    water: [dome, water] as THREE.Object3D[],
-    frame(level: number, tide: number) {
-      u.wLevel!.value = level
-      u.wTide!.value = tide
+    water: [dome, water],
+    frame(level, tide) {
+      u.wLevel.value = level
+      u.wTide.value = tide
     },
-    follow(eye: THREE.Vector3, density: number) {
+    follow(eye, density) {
       dome.position.copy(eye)
       dome.updateMatrixWorld()
       haze.value = density

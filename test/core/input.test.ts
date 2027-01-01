@@ -1,4 +1,3 @@
-// The mouse at the start and in the pause: what the browser answers late must not pause the game or keep the cursor.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createInput } from '../../src/core/input.ts'
 
@@ -56,7 +55,7 @@ beforeEach(() => {
   promises = true
   vi.useFakeTimers()
   doc = Object.assign(new EventTarget(), {
-    pointerLockElement: null as unknown,
+    pointerLockElement: null,
     exitPointerLock() {
       doc.pointerLockElement = null
       say('pointerlockchange')
@@ -144,12 +143,12 @@ it('says that somebody pressed something, also when it does nothing in the game,
   expect(input.takeAny()).toBe(1)
   key('KeyW')
   key('KeyD', { repeat: true })
-  expect(input.takeAny()).toBe(0) // it is still held
+  expect(input.takeAny()).toBe(0)
   key('KeyD')
   key('Enter')
   key('KeyA')
   expect(input.takeAny()).toBe(2)
-  expect(input.waiting).toBe(true) // the two with a use in the game wait for a step
+  expect(input.waiting).toBe(true)
   at('pointerdown', { pointerType: 'touch' })
   expect(input.takeAny()).toBe(2)
   input.active = false
@@ -185,7 +184,7 @@ it('hears any button of a gamepad once, and no stick', () => {
   input.poll(0.016)
   expect(input.takeAny()).toBe(0)
   for (const b of buttons) {
-    if (b === buttons[9]) continue /* that is the pause */
+    if (b === buttons[9]) continue
     b.pressed = true
     input.poll(0.016)
     expect(input.takeAny()).toBe(2)

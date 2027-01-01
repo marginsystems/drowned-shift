@@ -1,7 +1,3 @@
-// The drowned on a test level, without the rest of the game. Click to look, WASD to walk, left button shoots, right button blasts.
-//   ?n=12 how many  &gait=walk|run|sprint|crawl  &boards=0..6  &seed=1  &skip=20 seconds played before the first picture
-//   &cam=x,y,z,tx,ty,tz a fixed camera  &follow=1 the camera looks at the first one  &day=1 bright light  &hold=1 stop after skip
-//   &shoot=head|torso|arm|leg@22.5 one shot at that second  &q=low
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { STEP, type Ctx, type Gait, type Player, type Rules } from '../src/contract.ts'

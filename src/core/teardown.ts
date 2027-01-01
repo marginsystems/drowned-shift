@@ -1,5 +1,3 @@
-// Releases WebGL resources when the page is actually leaving, so mobile Safari reclaims graphics memory between visits.
-// Never tears down on bfcache (pagehide with event.persisted === true), where the page can come straight back alive.
 import * as THREE from 'three'
 
 export function disposeGraphics(scene: THREE.Scene, renderer: THREE.WebGLRenderer, extra?: () => void): void {
@@ -32,15 +30,18 @@ export function disposeGraphics(scene: THREE.Scene, renderer: THREE.WebGLRendere
   for (const g of geometries) g.dispose()
   renderer.renderLists?.dispose()
   renderer.dispose()
+  giveBackContext(renderer)
+}
+function giveBackContext(renderer: THREE.WebGLRenderer): boolean {
   try {
     const gl = renderer.getContext()
     if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
   } catch {
-    /* context already gone */
+    return false
   }
 }
 
-/** Runs onDispose once when the page is discarded (event.persisted === false). Leaves bfcache snapshots intact. */
 export function installPageHide(
   win: Pick<Window, 'addEventListener' | 'removeEventListener'>,
   onDispose: () => void,

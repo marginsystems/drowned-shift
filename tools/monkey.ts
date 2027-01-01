@@ -1,17 +1,10 @@
-// Plays the built game as nobody would: every key at random, pauses, new starts, other settings in the middle of a shot. Run `npm run build` first.
-//   node tools/monkey.ts [--seeds 1,2,3] [--seconds 600] [--late]
-// After each half second it looks at everything that must hold whatever happens, and says what did not.
-// --late: no new starts. The pilot plays 40 seconds of each minute, so that the nonsense gets to the later tides.
 import type { Vector3 } from 'three'
 import { preview } from 'vite'
 import type { Action } from '../src/contract.ts'
 import type { Bot } from '../src/core/input.ts'
+import { arg } from './arg.ts'
 import { guard, launch, watch } from './browser.ts'
 
-const arg = <T extends string | number | undefined = undefined>(name: string, or?: T) => {
-  const i = process.argv.indexOf('--' + name)
-  return (i < 0 ? or : process.argv[i + 1]) as string | T
-}
 const seeds = arg('seeds', '1,2,3').split(',').map(Number),
   seconds = Number(arg('seconds', 600)),
   late = process.argv.includes('--late')
@@ -42,7 +35,6 @@ if (bad.length) {
   process.exitCode = 1
 }
 
-/** In the page. Its own dice, so that a seed always presses the same keys. */
 function play({ seed, seconds, late }: { seed: number; seconds: number; late: boolean }) {
   let state = seed * 7919 + 1
   const dice = () => {
@@ -68,7 +60,6 @@ function play({ seed, seconds, late }: { seed: number; seconds: number; late: bo
     for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }))
   }
 
-  // The walls of the map, and a little: nobody may ever be on the other side of them. The sea bed, where some of them come from, is 3.2 m down.
   const box: Record<'x' | 'z', [number, number]> = { x: [Infinity, -Infinity], z: [Infinity, -Infinity] }
   for (const w of c.world.windows)
     for (const k of ['x', 'z'] as const) {
@@ -94,7 +85,6 @@ function play({ seed, seconds, late }: { seed: number; seconds: number; late: bo
         if (t.fuel ? !(w.mag >= 0 && w.mag <= t.mag) : !whole(w.mag, t.mag + 1) || !whole(w.reserve, t.reserve * 1.5))
           say(`rounds of ${w.id}`, `${w.mag} and ${w.reserve}`)
       }
-    // Only those who are still on their way through the water, or lie dead in it, may be further out.
     for (const z of zombies.list)
       if (
         !fine(z.position.x + z.position.y + z.position.z) ||
@@ -148,7 +138,7 @@ function play({ seed, seconds, late }: { seed: number; seconds: number; late: bo
       if (dice() < 0.3) bot.held.delete(a)
       if (dice() < 0.15) bot.tap.add(a)
     }
-    if (dice() < 0.05) c.rules.scrip += 1500 // so that it can buy
+    if (dice() < 0.05) c.rules.scrip += 1500
     if (dice() < 0.03) {
       const a = pick(spots),
         p = c.player.position

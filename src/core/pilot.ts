@@ -1,11 +1,9 @@
-// Plays the game by itself, with the same buttons as a person: for the checks and for looking at a long run. Loaded with the hatch only.
-// It finds out whether the parts hold together. It is no measure of how hard the game feels.
 import { Vector3 } from 'three'
 import { MAX_BOARDS, STEP, type Ctx, type Prompt, type Spot, type WeaponStats, type ZombieView } from '../contract.ts'
 import type { Bot } from './input.ts'
 import { createDice } from './random.ts'
 
-export interface TideLog {
+interface TideLog {
   tide: number
   seconds: number
   earned: number
@@ -17,18 +15,15 @@ export interface TideLog {
 }
 export interface PilotReport {
   tides: TideLog[]
-  /** The tide of every death that was called off, the first one is where an honest run would have ended. */
   saves: number[]
   over: { tide: number; kills: number; scrip: number; seconds: number } | null
   shots: number
   hits: number
   bought: { at: number; tide: number; kind: string; id: string; cost: number }[]
-  /** Places without a way to them, places where nothing was offered, and where the pilot itself hung. */
   toured: number
   unreachable: string[]
   silent: string[]
   blocked: string[]
-  /** Drowned that did not move although they should. */
   stuck: { id: number; state: string; at: number[]; player: number[]; tide: number; seconds: number }[]
 }
 type Kind = 'board' | 'weapon' | 'ammo' | 'door' | 'perk' | 'crate' | 'take' | 'pickup' | 'seek' | 'post'
@@ -39,17 +34,36 @@ interface Goal {
   face: Vector3 | null
 }
 
+export interface PilotOptions {
+  help?: boolean
+  tour?: boolean
+}
+export interface Doing {
+  goal: Kind | null
+  id: string | null
+  target: number | null
+  at: number[]
+  fleeing: boolean
+}
+export interface Pilot {
+  bot: Bot
+  report: PilotReport
+  readonly done: boolean
+  readonly doing: Doing
+  stop(): void
+}
+
 const TURN = 7,
-  WOBBLE = 0.014 // rad/s of a quick wrist, rad that the hand is off
-const STILL = 25 // seconds without a step after which a drowned counts as stuck
+  WOBBLE = 0.014
+const STILL = 25
 const UP: Record<ZombieView['gait'], number> = { walk: 1.45, run: 1.4, sprint: 1.35, crawl: 0.35 }
 const TRY = [0, -0.25, -0.5, 0.15]
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z)
-const round = (v: Vector3) => v.toArray().map(n => Math.round(n * 10) / 10)
+const round = (v: Vector3) => v.toArray().map(n => Math.round(n * 10) / 10),
+  where = (v: Vector3) => round(v).join()
 
-/** help: a blow that would end the run is called off and counted. tour: nobody comes, all doors are open, and the pilot walks to every place of the map. */
-export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false } = {}) {
+export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false }: PilotOptions = {}): Pilot {
   const dice = createDice(seed).random,
     eye = new Vector3(),
     look = new Vector3(),
@@ -74,7 +88,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     if (!list.includes(what)) list.push(what)
   }
 
-  // ---------------------------------------------------------------- what happens, written down
   let log: TideLog | null = null,
     since = 0
   const off = [
@@ -134,16 +147,15 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       report.over = e
     }),
   ]
-  // A blow that would end the run is called off and counted, so that one run shows both how far it goes and what comes after.
   const { player, zombies } = ctx,
-    { hurt } = player,
-    { spawn } = zombies
+    hurt = player.hurt.bind(player),
+    spawn = zombies.spawn.bind(zombies)
   if (help)
     player.hurt = (damage, from) => {
       if (damage >= player.health && !ctx.rules.perks.has('secondwind')) {
         report.saves.push(ctx.rules.tide)
         player.heal(player.maxHealth)
-      } else hurt.call(player, damage, from)
+      } else hurt(damage, from)
     }
 
   const places = [
@@ -158,7 +170,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     for (const d of ctx.world.doors) ctx.world.setDoor(d.id, true)
   }
 
-  // ---------------------------------------------------------------- memory
   const still = new Map<number, { x: number; y: number; z: number; since: number; state: string }>(),
     loot = new Map<number, Vector3>(),
     later = new Map<string, number>(),
@@ -213,7 +224,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       goal = null
     }
     if (near < 2.4 && crowd(4.5) >= 3 && flee()) return
-    // Rounds are fetched while the drowned are after him, or there will be none when they have him.
     if (n % 30 === 0 && (!goal || goal.kind !== 'ammo') && short()) goal = short()
     const dry = ctx.weapons.slots.every(s => !rounds(s))
     if (goal?.kind === 'ammo' && short() && near > 1.6) {
@@ -231,13 +241,11 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       knife(target)
       return bump()
     }
-    // Nobody in sight. Something close behind a corner is let come.
     if (n % 30 === 0 || !goal) goal = plan(near) ?? goal
     if (goal) pursue(goal)
     bump()
   }
 
-  // ---------------------------------------------------------------- the drowned
   const up = (z: ZombieView) => z.state !== 'dying' && z.state !== 'gone'
   function nearest() {
     let d = Infinity
@@ -253,9 +261,8 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     return c
   }
   function height(z: ZombieView) {
-    return z.position.y + UP[z.gait] + TRY[missed % TRY.length]!
+    return z.position.y + UP[z.gait] + TRY[missed % TRY.length]
   }
-  /** Would a bullet towards p get to this body's head? The ray through the drowned knows nothing of walls. */
   function meets(z: ZombieView, p: Vector3) {
     to.copy(p).sub(eye)
     const d = to.length(),
@@ -264,8 +271,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     const wall = ctx.world.ray(eye, to, d + 1)
     return !wall || wall.distance > hit.distance
   }
-  /** Where its head is, into `aim`. How low and how far to the front they carry it depends on the motion, so it is looked for with
-   *  rays, as a bullet flies: the middle of all that meet it, kept beside the body until a ray through it meets no head any more. */
   function sight(z: ZombieView) {
     if (head.id !== z.id) {
       head.id = z.id
@@ -273,7 +278,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       head.next = 0
     }
     if (head.seen && meets(z, aim.copy(z.position).add(head.off))) return
-    head.seen = false // a plank or the head has moved: until the next look the body is what there is
+    head.seen = false
     if (ctx.now >= head.next) {
       head.next = ctx.now + 0.1
       head.off.set(0, 0, 0)
@@ -310,7 +315,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       if (!up(z)) continue
       const d = z.position.distanceTo(player.position)
       if (d > (z.state === 'outside' ? Math.min(12, reach) : reach)) continue
-      // Whoever is close goes first, then whoever is already looked at.
       const score =
         d +
         (z.state === 'outside' ? 8 : z.state === 'window' ? 3 : 0) +
@@ -328,7 +332,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
     target = best
   }
-  /** Notes who stands still although the player is somewhere else. */
   function watch() {
     for (const z of ctx.zombies.list) {
       if (!up(z)) {
@@ -361,13 +364,10 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
   }
 
-  // ---------------------------------------------------------------- hands
   const gun = () => ctx.weapons.slots[ctx.weapons.active] ?? null
-  /** What cuts has no rounds, and this one keeps its distance: it neither buys a blade nor counts on one, so that the balance stays that of the guns. */
   const cuts = (id: string | undefined) => ctx.weapons.stats[id ?? '']?.kind === 'melee'
   const rounds = (s: { id: string; mag: number; reserve: number } | null | undefined) =>
     s && !cuts(s.id) ? s.mag + s.reserve : 0
-  /** How much a gun does in a second, in the hands of somebody who has to aim. */
   const worth = (s: WeaponStats | undefined) =>
     s && s.kind !== 'melee'
       ? (s.damage * s.pellets * Math.min(s.rpm, s.auto ? 1e9 : 200) * Math.min(2, 1 + (s.pierce - 1) * 0.3)) / 60
@@ -395,9 +395,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       nextBlow = ctx.now + 0.8
     }
     if (!g || weapons.reloading > 0 || ctx.now - swapped < 1) return
-    // The better gun as long as it has rounds.
     const other = weapons.slots.findIndex((s, i) => i !== weapons.active && s && rounds(s) > 0)
-    // In front of a new gun the worse one stays in the hand, loaded or not: the new one takes its place.
     const swapping = (goal?.kind === 'weapon' || goal?.kind === 'take') && flat(goal.stand, player.position) < 2
     if (other >= 0 && !swapping && (!rounds(g) || power(weapons.slots[other]!.id) > power(g.id) * 1.1)) {
       bot.tap.add('swap')
@@ -418,10 +416,8 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     if (d > 7) bot.held.add('aim')
     onIt = err < 0.05 ? onIt + STEP : 0
     if (!stats || !gun()?.mag || ctx.weapons.reloading > 0) return
-    // As the shot flies: what stands behind a wall is not hit, and not on the cross either.
     const reach = Math.min(d + 1.5, ctx.world.ray(eye, look, d + 1.5)?.distance ?? Infinity),
       [hit] = err < 0.25 ? ctx.zombies.ray(eye, look, reach) : []
-    // The cross is on it and nothing is there: it holds its head somewhere else.
     if (!hit) {
       if (onIt > 0.35) {
         missed++
@@ -441,7 +437,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
   }
 
-  /** No rounds left: in, one blow, and out of reach until the next. */
   function knife(z: ZombieView) {
     aim.copy(z.position).setY(height(z)).sub(eye)
     turn(Math.atan2(-aim.x, -aim.z), Math.atan2(aim.y, Math.hypot(aim.x, aim.z)))
@@ -454,7 +449,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
   }
 
-  // ---------------------------------------------------------------- feet
   function go(x: number, z: number, run = false) {
     const l = Math.hypot(x, z)
     if (l < 1e-4) return
@@ -467,7 +461,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     bot.move.y = -x * s - z * c
     if (run && bot.move.y > 0.8) bot.held.add('sprint')
   }
-  /** Steps away from whoever is close, to where there is room. */
   function back() {
     if (n % 9 === 0 || dodge.lengthSq() === 0) {
       let best = -Infinity
@@ -495,13 +488,12 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
     go(dodge.x, dodge.z)
   }
-  /** Runs to the place that is furthest from all of them and whose way does not lead through them. */
   function flee() {
     let best: Vector3 | null = null,
       most = 6
     const spots = [ctx.world.start.position, ...ctx.world.windows.map(w => w.inside), ...ctx.world.crates.map(front)]
     for (let i = 0; i < 6; i++) {
-      const at = spots[Math.floor(dice() * spots.length)]!
+      const at = spots[Math.floor(dice() * spots.length)]
       let gap = Infinity
       for (const z of ctx.zombies.list) if (up(z)) gap = Math.min(gap, z.position.distanceTo(at))
       if (gap < most) continue
@@ -520,7 +512,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     target = null
     return true
   }
-  /** True while there is a way and it is not at its end. */
   function follow(p: Vector3, run = false) {
     if (ctx.now - routeAt > 0.7 || routeTo.distanceToSquared(p) > 0.1) {
       route = ctx.world.path(player.position, p).slice()
@@ -531,7 +522,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
         return false
       }
     }
-    while (route.length && flat(route[0]!, player.position) < 0.35) route.shift()
+    while (route.length && flat(route[0], player.position) < 0.35) route.shift()
     const next = route[0]
     if (!next) return false
     go(next.x - player.position.x, next.z - player.position.z, run)
@@ -544,7 +535,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
   function lost(p: Vector3) {
     if (goal) {
       if (goal.stand === p && goal.kind !== 'seek' && goal.id !== 'away')
-        note(report.unreachable, `${goal.id} from ${round(player.position)}`)
+        note(report.unreachable, `${goal.id} from ${where(player.position)}`)
       drop(20)
     }
   }
@@ -554,7 +545,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     arrived = 0
     bumps = 0
   }
-  /** Pushing against something for a second: a jump and a step aside. */
   function bump() {
     if (ctx.now < bumpUntil) {
       const { x, y } = bot.move
@@ -572,10 +562,9 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       side = -side
       bumpUntil = ctx.now + 0.45
       bot.tap.add('jump')
-      // With one of them in the way it is a fight, and not a wall.
       if (target && target.position.distanceTo(player.position) < 4) bumps = 0
       else if (++bumps >= 4 && goal) {
-        note(report.blocked, `${goal.id} at ${round(player.position)}`)
+        note(report.blocked, `${goal.id} at ${where(player.position)}`)
         drop(20)
       }
     } else bumps = 0
@@ -583,14 +572,12 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     wasAt = ctx.now
   }
 
-  // ---------------------------------------------------------------- errands
   function front(s: Spot) {
     return new Vector3(s.position.x - Math.sin(s.yaw) * 1.1, s.position.y, s.position.z - Math.cos(s.yaw) * 1.1)
   }
   const free = (id: string) => (later.get(id) ?? 0) <= ctx.now
-  /** Is there a way to this place? Asked for every place of the map twice a second, so an answer stays good for a while. */
   function way(p: Vector3) {
-    const k = round(p).join(),
+    const k = where(p),
       old = ways.get(k)
     if (old && ctx.now - old.at < 4 && old.doors === ctx.rules.openDoors.size) return old.yes
     const yes = ctx.world.path(player.position, p).length > 0
@@ -636,7 +623,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
           w => power(w.weapon) > top * 1.2 && !weapons.has(w.weapon) && free(w.id) && way(front(w)),
         )
       if (armed) {
-        // The side of the door that can be stood on is the one with a way to it.
         for (const d of [...world.doors].sort((a, b) => a.cost - b.cost)) {
           if (rules.openDoors.has(d.id) || !free(d.id) || scrip < d.cost) continue
           const a = front(d),
@@ -663,7 +649,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
         }
       if (win) return win
     }
-    // Somebody is up and does not show: go and look. Else wait where the shift began.
     let z: ZombieView | null = null,
       d = Infinity
     if (rules.phase === 'rising')
@@ -684,7 +669,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     return { kind: 'post', id: 'start', stand: world.start.position, face: null }
   }
 
-  /** The best gun is nearly empty, and the rounds can be paid for. */
   function short(): Goal | null {
     const { weapons, rules, world } = ctx
     let best: { id: string; mag: number; reserve: number } | null = null
@@ -705,7 +689,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     }
     if (!follow(goal.stand, true) && goal) {
       if (flat(goal.stand, player.position) < 0.6) report.toured++
-      else note(report.unreachable, `${goal.id} from ${round(player.position)}`)
+      else note(report.unreachable, `${goal.id} from ${where(player.position)}`)
       goal = null
     }
     bump()
@@ -724,7 +708,7 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       arrived = 0
       return
     }
-    if (goal !== g) return // there was no way
+    if (goal !== g) return
     if (!g.face) {
       if (g.kind !== 'post') drop(2)
       return
@@ -742,7 +726,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
       bot.held.add('use')
       if (n % 30 === 0) bot.tap.add('use')
     } else if (err < 0.4 && ctx.now > nextUse) {
-      // The new gun takes the place of the one in the hand: that must not be the good one.
       const { slots, active } = ctx.weapons
       if (
         (p.kind === 'weapon' || p.kind === 'take') &&
@@ -763,7 +746,6 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
   return {
     bot,
     report,
-    /** The tour is over. */
     get done() {
       return tour && !goal && stop > places.length
     },
@@ -783,4 +765,3 @@ export function createPilot(ctx: Ctx, seed: number, { help = false, tour = false
     },
   }
 }
-export type Pilot = ReturnType<typeof createPilot>

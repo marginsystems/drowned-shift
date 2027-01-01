@@ -1,28 +1,12 @@
-// Does the picture flash more than people with photosensitive epilepsy can take? Plays what flashes in the built game, draws every
-// sixtieth of a second of it (every thirtieth where nothing is faster) and counts, as WCAG 2.3.1 says: a flash is a pair of opposing changes of 0.1 or more in relative
-// luminance, the darker of the two under 0.8. No more than three in any second, unless they cover less than a quarter of every
-// 10 degrees of the view, which is a window of 341 by 256 points in a view of 1024 by 768. Run `npm run build` first.
-//   node tools/flashes.ts [--only storm,power,stutter,blast,last,opening,smg,...] [--at slip,...] [--fewer] [--shake 1] [--light] [--moment] [--size 256x160] [--dist dir] [--json file]
-// Two things must be within the limit: normal play with --light, and the setting for fewer flashes, --fewer, with everything counted. Normal play has the
-// full recoil, and the edges that jump with it are over the limit on purpose, so without either of the two a gun may fail here.
-// --fewer switches the setting for fewer flashes on, --shake is the one for camera shake. Bright edges that jump
-// with the view, or on the gun in the hand, count too. --light holds the view and the zoom of the sights still and hides the gun, so that what is left is light. Exit code 1 when something is over the limit.
-// --moment starts bullet time with the first shot of a gun.
-// machete and saw are swung and run in the air or into whatever is within reach, and with -meat somebody stands there and is cut.
-// Saturated red counts on its own, as WCAG 2.0 and 2.1 say: a pair of changes of more than 20 in (R - G - B) x 320, with one side of them at least
-// four fifths red, R, G and B being the linear values. The current text has another formula, by the distance of the two colours, which this does not count.
-// A small picture runs patches of light and dark into each other and can miss a flash: next to the boiler take --size 768x480 as well. Measure again
-// whenever a room gets darker, since the same light counts for more there.
-// last is the shot of the camera for the last of a tide, with the way there and the cut back. opening is the one before a run, with its cuts. It knows no place: it ends where a run begins, which is in the hall, so it is listed there. smg is from the hip and smg-aimed through the sights. sidearm-tapped shoots just twice a second, so that every shot lights the room. What the interface draws over the picture is not looked at.
 import { writeFileSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import type { DirectionalLight, SpotLight, Vector3 } from 'three'
 import { preview } from 'vite'
 import type { ZombieHit, Zombies } from '../src/contract.ts'
 import type { Bot } from '../src/core/input.ts'
+import { arg } from './arg.ts'
 import { launch, watch } from './browser.ts'
 
-/** The start of a name of the map, or x, z, the yaw and the height of the floor. */
 type At = string | number[]
 type Row =
   | { place: string; scene: string; missing: true }
@@ -39,23 +23,24 @@ type Row =
       mean: [number, number]
       fine: boolean
     }
+interface Dealings {
+  near: Zombies['near']
+  ray: Zombies['ray']
+  pin: Zombies['pin']
+  damage: Zombies['damage']
+}
 declare global {
   interface Window {
     counter: typeof counter
     stood: Vector3
     bot: Bot
-    /** Gets a scene ready and says how many pictures it takes, 0 when it does not happen here. begin() lets it go, bleed() is called for each picture of 'blood'. */
     scene(name: string, place: string): number
     begin(): void
     bleed(i: number): void
-    own?: { near: Zombies['near']; ray: Zombies['ray']; pin: Zombies['pin']; damage: Zombies['damage'] }
+    own?: Dealings
   }
 }
 
-const arg = <T extends string | number | undefined = undefined>(name: string, or?: T) => {
-  const i = process.argv.indexOf('--' + name)
-  return (i < 0 ? or : process.argv[i + 1]) as string | T
-}
 const [width, height] = arg('size', '256x160').split('x').map(Number),
   fewer = process.argv.includes('--fewer'),
   light = process.argv.includes('--light'),
@@ -81,7 +66,6 @@ const BLADES = ['machete', 'cleaver', 'saw'],
     ...GUNS.flatMap(g => [g, g + '-aimed']),
     ...BLADES.flatMap(g => [g, g + '-meat']),
   ].filter(s => !only || only.includes(s))
-/** Where the player stands: where every game starts, at a pale table under a lamp, close beside pale tiles in the dark, the four rooms, right under a lamp of the cold store with a pale wall ahead, where the gun in the hand shows most, in the boiler house close to rust that a shot lights up, there with metal right in front of the eye, where the gun is held back and every hit glows, at a railing of the slipway (the fourth number is the height of the floor), where it is held back with the light of the window on it, and in front of the ways to the sea, where the storm is brightest. near and step are 0.86 m and 1.56 m from the wall behind the post, the darkest there is, where a fast gun lights all one sees. */
 const PLACES = Object.entries<At>({
   start: 'start',
   table: [-14.2, -2.5, 0.15],
@@ -109,7 +93,6 @@ if (!SCENES.length || !PLACES.length) {
   process.exit(1)
 }
 
-/** Runs in the page. Counts the changes of every point and keeps the worst second. */
 function counter(rate: number) {
   const canvas = __shift.ctx.renderer.domElement,
     gl = __shift.ctx.renderer.getContext(),
@@ -118,7 +101,6 @@ function counter(rate: number) {
     all = w * h
   const raw = new Uint8Array(all * 4),
     line = new Float32Array(256)
-  /** One kind of change: how far a point has to go, and where it has been. `mark` is what one side of a change needs: dark enough, or red enough. */
   const kind = (far: number) => ({
     far,
     hi: new Float32Array(all).fill(-1e9),
@@ -156,12 +138,10 @@ function counter(rate: number) {
     const c = i / 255
     line[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   }
-  // WCAG's window is a third of the view across and a third of it down, whatever its shape.
   const ww = Math.round((w * 341) / 1024),
     wh = Math.round((h * 256) / 768),
     table = new Uint32Array((w + 1) * (h + 1))
   const worst = (sum: Uint8Array, least: number) => {
-    // the largest share of a window in which every point has at least so many changes
     for (let y = 0; y < h; y++)
       for (let x = 0, row = 0; x < w; x++) {
         if (sum[y * w + x] >= least) row++
@@ -211,7 +191,6 @@ function counter(rate: number) {
       }
       result.frames++
       result.mean.push(mean / all)
-      // share[k]: k flashes in a second, that is 2 k changes. share[0] is not used.
       for (const [sum, share] of [
         [light.sum, result.share],
         [red.sum, result.red],
@@ -233,7 +212,6 @@ const server = await preview({
   bad: string[] = [],
   rows: Row[] = [],
   began = performance.now()
-// Every place has a browser of its own: the pages of one share one thread that draws.
 const visit = async ([place, at]: [string, At]) => {
   const browser = await launch()
   try {
@@ -265,7 +243,7 @@ async function look(page: Page, place: string, at: At) {
       const hide = () => {
         if (light) c.scene.getObjectByName('gun in hand')!.traverse(o => o.layers.set(9))
       }
-      if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} }) // or through the sights every edge moves as the view goes in and out
+      if (light) Object.defineProperty(c.weapons, 'zoom', { get: () => 1, set() {} })
       const stand = () => {
         s.start(5)
         c.world.setTide(0)
@@ -287,12 +265,11 @@ async function look(page: Page, place: string, at: At) {
         window.stood = c.player.position.clone()
         s.input.bot = window.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw, pitch: 0 }
       }
-      /** Runs to a moment and back, since the same seed and the same steps always play the same. */
       const until = (tide: number, found: () => boolean, most: number, before = 0.1) => {
         stand()
         c.world.setTide(tide)
         s.run(1)
-        s.draw(0) /* or the lamps near the eye are still those of the menu */
+        s.draw(0)
         s.run(15)
         let n = 0
         while (!found() && n++ < most * 60) s.run(1 / 60, 60)
@@ -305,7 +282,6 @@ async function look(page: Page, place: string, at: At) {
       }
       window.scene = (name, place) => {
         window.begin = () => {}
-        // From the dark to the flash itself, and not to one of its echoes: the first step of it is six times as bright as the moon, or a third brighter with the setting on.
         if (name === 'storm') {
           let dark = 1e9,
             was = 1e9
@@ -358,7 +334,7 @@ async function look(page: Page, place: string, at: At) {
           c.world.setTide(1)
           s.run(8)
           return 250
-        } // the coloured lamps: two turns of the red one, of four seconds each. Without a gun two pictures are 1/30 s apart, see `slow`
+        }
         if (name === 'blast') {
           const e = c.player.eye(c.player.position.clone()),
             d = c.player.look(c.player.position.clone()),
@@ -367,9 +343,8 @@ async function look(page: Page, place: string, at: At) {
           e.y = 0.6
           window.begin = () => c.bus.emit('blast', { at: e, radius: 3.4, weapon: 'flare' })
           return 100
-        } // its light takes 1.1 s to go
+        }
         if (name === 'last') {
-          // somebody who is not there falls 4 to 8 m away, the way with the most room
           const e = c.player.eye(c.player.position.clone()),
             d = e.clone()
           let far = 0,
@@ -394,7 +369,6 @@ async function look(page: Page, place: string, at: At) {
           return 190
         }
         if (name === 'blood') {
-          // fourteen hits a second into bodies at arm's length, and three of them fall in a second, where one sees the floor
           const e = c.player.eye(c.player.position.clone()),
             dir = c.player.look(c.player.position.clone()),
             point = e.clone().addScaledVector(dir, 1.4),
@@ -420,14 +394,13 @@ async function look(page: Page, place: string, at: At) {
           return 340
         }
         const own = (window.own ??= {
-          near: c.zombies.near,
-          ray: c.zombies.ray,
-          pin: c.zombies.pin,
-          damage: c.zombies.damage,
+          near: c.zombies.near.bind(c.zombies),
+          ray: c.zombies.ray.bind(c.zombies),
+          pin: c.zombies.pin?.bind(c.zombies),
+          damage: c.zombies.damage.bind(c.zombies),
         })
         Object.assign(c.zombies, own)
         if (name.endsWith('-meat')) {
-          // somebody who is not there stands at arm's length, and never moves: the blade does all it does to one, and every tenth cut is the end of him
           const e = c.player.eye(c.player.position.clone()),
             d = c.player.look(c.player.position.clone()),
             v = () => e.clone(),
@@ -461,9 +434,9 @@ async function look(page: Page, place: string, at: At) {
           if (!/^slip/.test(c.world.zoneAt(c.player.position) ?? '')) return 0
           s.run(20)
         }
-        s.run(1.5) // wet: long enough in the rain that the gun shines
+        s.run(1.5)
         hide()
-        return aimed === 'tide' ? 250 : c.weapons.stats[gun].kind === 'melee' ? 150 : gun === 'flare' ? 160 : 72 // with the tide a whole turn of the red lamp, 1/60 s between two pictures; a round that flies far, and the next one into a room that still burns
+        return aimed === 'tide' ? 250 : c.weapons.stats[gun].kind === 'melee' ? 150 : gun === 'flare' ? 160 : 72
       }
     },
     [at, fewer, light] as const,
@@ -473,12 +446,14 @@ async function look(page: Page, place: string, at: At) {
       async ([scene, moment, place]) => {
         const s = __shift,
           frames = window.scene(scene, place)
-        // Under the floor, or pushed out of a wall, it would look at something nobody sees.
-        const at = s.ctx.player.position
+        const at = s.ctx.player.position,
+          where = (p: Vector3) =>
+            p
+              .toArray()
+              .map(v => v.toFixed(2))
+              .join()
         if (at.distanceTo(window.stood) > 0.5)
-          throw new Error(
-            `the player was put at ${window.stood.toArray().map(v => v.toFixed(2))} and is at ${at.toArray().map(v => v.toFixed(2))}`,
-          )
+          throw new Error(`the player was put at ${where(window.stood)} and is at ${where(at)}`)
         if (!frames) return null
         const stats = s.ctx.weapons.stats[scene.split('-')[0]],
           gun = !!stats,
@@ -486,12 +461,12 @@ async function look(page: Page, place: string, at: At) {
           still = scene === 'last' || scene === 'opening',
           slow = !gun && scene !== 'blast' && scene !== 'blood' && !still,
           count = window.counter(slow ? 30 : 60)
-        if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0) // the eye gets used to the place first
+        if (!gun && scene !== 'power' && scene !== 'blast' && !still) s.draw(0)
         for (let i = 0; i < 3; i++) s.draw(0.001)
         let shown = 0
         const began = s.ctx.now
         count.look()
-        window.begin() // It has to see the dark before the light, or it misses half of the flash.
+        window.begin()
         for (let i = 0; i < frames; i++) {
           if (gun) {
             if (i === 4 || (!stats.auto && i % tap === 4)) {
@@ -502,16 +477,16 @@ async function look(page: Page, place: string, at: At) {
           if (gun && moment && i === 5) s.ctx.bus.emit('moment', { kind: 'multi', at, safe: false })
           if (scene === 'blood') window.bleed(i)
           if (slow) s.run(1 / 60, 60)
-          s.draw(1 / 60) // the picture takes a step as well, so without a gun it is two steps
+          s.draw(1 / 60)
           if (s.ctx.fx.shot) shown++
-          count.look() // before the page gets a turn: the browser wipes the picture then
+          count.look()
           if (i % 10 === 9) await new Promise(r => setTimeout(r))
         }
         const took = s.ctx.now - began
         if (scene.endsWith('tide') && took < 4)
           throw new Error(`${scene} took ${took.toFixed(2)} s, and the red lamp needs 4 for one turn`)
         window.bot.held.clear()
-        return still && !shown ? null : count.result // no way was free for the camera
+        return still && !shown ? null : count.result
       },
       [scene, moment, place] as const,
     )
@@ -520,7 +495,6 @@ async function look(page: Page, place: string, at: At) {
       continue
     }
     if (Math.min(...r.mean) === 0) bad.push(`${place}, ${scene}: a picture was black, so this counts for nothing`)
-    // How many flashes a quarter of a window gets in the worst second.
     const most = (share: number[]) => share.reduce((m, v, k) => (k && v >= 0.25 ? k : m), 0),
       flashes = most(r.share),
       red = most(r.red)

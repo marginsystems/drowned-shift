@@ -7,7 +7,6 @@ const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 describe('behind the menu', () => {
   for (const yaw of [0, Math.PI / 2, -2.2])
     it(`floats inside the room and has the window on its right, with a wall that faces ${yaw}`, () => {
-      // yaw faces into the room, the way three.js looks: along -z at 0.
       const into = v(-Math.sin(yaw), 0, -Math.cos(yaw)),
         w = { zone: 'packing', yaw, position: v(3, 0, -7) },
         camera = new THREE.PerspectiveCamera(75, 1.6)

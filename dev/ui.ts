@@ -1,5 +1,3 @@
-// The interface with a pretend game behind it. ?screen=menu|play|pause|over|settings|loading shows one of them, and the
-// tests in tools/ui drive it through window.fake. ?thumbs shows the touch controls. Not part of the build.
 import * as THREE from 'three'
 import type { Ctx, Habit, PerkId, PickupId, Screen } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -104,7 +102,6 @@ function start() {
   show('play')
 }
 Object.assign(ui.on, { play: start, resume: () => show('play'), restart: start, quit: () => show('menu') })
-/** One step of the pretend game, with drawing, without waiting. */
 function run(seconds: number) {
   for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
     if (screen === 'play') ctx.now += 1 / 60
@@ -131,7 +128,6 @@ const fake = {
     Object.assign(ctx.rules, { phase: 'slack', left: 0 })
     ctx.bus.emit('tide:clear', { tide: ctx.rules.tide, slack, learned })
   },
-  /** A run of some tides, played in no time. */
   shift(tides: number) {
     start()
     for (let n = 1; n <= tides; n++) {
@@ -148,7 +144,6 @@ const fake = {
       }
     }
   },
-  /** Everything the HUD can show at once. */
   busy() {
     fake.shift(4)
     const r = ctx.rules
@@ -167,7 +162,6 @@ const fake = {
     ctx.bus.emit('zombie:die', { id: 1, part: 'head', point: v(), dir: v(), weapon: 'pump', by: 'gun', gibbed: false })
     run(0.05)
   },
-  /** One more in a row, and the end of it with what it paid. */
   combo(count: number, seconds = 3) {
     ctx.bus.emit('combo', { count, at: v(), seconds })
   },
@@ -179,7 +173,6 @@ const fake = {
       ctx.bus.emit('scrip', { amount, total: ctx.rules.scrip, reason: 'combo' })
     }
   },
-  /** The camera goes away, or comes back. */
   shot(on = true, kind = 'last', k = 0) {
     ctx.fx.shot = on ? { kind, seconds: kind === 'opening' ? 5 : 2.5, k } : null
   },

@@ -4,14 +4,6 @@ import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { describe, expect, it } from 'vitest'
 
-const open = (path: string) => {
-  const raw = readFileSync(path),
-    file = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer,
-    head = new Uint32Array(file, 0, 1)[0]!
-  return { raw, file, info: JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))), base: 4 + head }
-}
-const whole = open('public/world/cannery.bin'),
-  thin = open('public/world/rooms-thin.bin')
 interface Room {
   name: string
   props: boolean
@@ -22,7 +14,27 @@ interface Room {
   p: number
   d: number
 }
-const rooms = (whole.info.meshes as Room[])
+interface Thin {
+  name: string
+  props: boolean
+  levels: [number, number][]
+}
+interface Packed<T> {
+  raw: Buffer
+  file: ArrayBuffer
+  info: { meshes: T[]; of?: string }
+  base: number
+}
+function packed<T>(path: string): Packed<T> {
+  const raw = readFileSync(path),
+    file = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+    head = new Uint32Array(file, 0, 1)[0]
+  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, head))) as Packed<T>['info']
+  return { raw, file, info, base: 4 + head }
+}
+const whole = packed<Room>('public/world/cannery.bin'),
+  thin = packed<Thin>('public/world/rooms-thin.bin')
+const rooms = whole.info.meshes
   .filter(m => !/door|glass/.test(m.name))
   .map(m => ({
     m,
@@ -33,7 +45,7 @@ const rooms = (whole.info.meshes as Room[])
       ? new Uint16Array(whole.file.slice(whole.base + m.index, whole.base + m.index + m.triangles * 6))
       : new Uint32Array(whole.file.slice(whole.base + m.index, whole.base + m.index + m.triangles * 12)),
     less:
-      (thin.info.meshes as { name: string; props: boolean; levels: [number, number][] }[])
+      thin.info.meshes
         .find(q => q.name === m.name && q.props === m.props)
         ?.levels.map(([at, n]) => new Uint32Array(thin.file, thin.base + at * 4, n * 3)) ?? [],
   }))
@@ -46,9 +58,9 @@ describe('the thinned rooms', () => {
   it('use only corners of their room, and have far fewer triangles', () => {
     const sum = [0, 0, 0]
     for (const r of rooms) {
-      sum[0]! += r.list.length
+      sum[0] += r.list.length
       r.less.forEach((l, i) => {
-        sum[i + 1]! += l.length
+        sum[i + 1] += l.length
         expect(l.length % 3).toBe(0)
         expect(
           l.reduce((a, v) => Math.max(a, v), 0),
@@ -57,16 +69,16 @@ describe('the thinned rooms', () => {
         expect(l.length, r.name).toBeLessThanOrEqual(r.list.length)
       })
     }
-    expect(sum[1]! / sum[0]!).toBeLessThan(0.6)
-    expect(sum[2]! / sum[0]!).toBeLessThan(0.28)
+    expect(sum[1] / sum[0]).toBeLessThan(0.6)
+    expect(sum[2] / sum[0]).toBeLessThan(0.28)
   })
   it('have every triangle that glows', () => {
-    const key = (l: ArrayLike<number>, i: number) => [l[i]!, l[i + 1]!, l[i + 2]!].sort((a, b) => a - b).join(' ')
+    const key = (l: ArrayLike<number>, i: number) => [l[i], l[i + 1], l[i + 2]].sort((a, b) => a - b).join(' ')
     let many = 0
     for (const r of rooms) {
       const glows: string[] = []
       for (let i = 0; i < r.list.length; i += 3)
-        if ([0, 1, 2].some(c => r.data[r.list[i + c]! * 4 + 3]! > 0)) glows.push(key(r.list, i))
+        if ([0, 1, 2].some(c => r.data[r.list[i + c] * 4 + 3] > 0)) glows.push(key(r.list, i))
       many += glows.length
       for (const l of r.less) {
         const has = new Set<string>()
@@ -83,7 +95,7 @@ describe('the thinned rooms', () => {
     const p = new THREE.Vector3(),
       a = new THREE.Vector3(),
       b = new THREE.Vector3(),
-      told: string[] = [] // in millimetres: half of all places, 90 and 99 of 100, and the furthest
+      told: string[] = []
     for (const r of rooms)
       r.less.forEach((l, i) => {
         const g = new THREE.BufferGeometry()
@@ -92,15 +104,14 @@ describe('the thinned rooms', () => {
         const tree = new MeshBVH(g),
           off: number[] = []
         for (let t = 0; t < r.list.length; t += 3 * 29) {
-          p.fromArray(r.places, r.list[t]! * 3)
-            .add(a.fromArray(r.places, r.list[t + 1]! * 3))
-            .add(b.fromArray(r.places, r.list[t + 2]! * 3))
+          p.fromArray(r.places, r.list[t] * 3)
+            .add(a.fromArray(r.places, r.list[t + 1] * 3))
+            .add(b.fromArray(r.places, r.list[t + 2] * 3))
             .divideScalar(3)
           off.push(tree.closestPointToPoint(p)!.distance)
         }
         off.sort((x, y) => x - y)
-        const at = (k: number) => off[Math.min(off.length - 1, Math.floor(off.length * k))]! * 1000
-        // Far away nothing moves by two centimetres. In a puddle thin rods, cords and papers are gone, so the furthest says nothing there.
+        const at = (k: number) => off[Math.min(off.length - 1, Math.floor(off.length * k))] * 1000
         if (i ? at(0.5) > 10 || at(0.9) > 50 : at(0.99) > 15 || at(1) > 20)
           told.push(`${r.name} ${i}: ${[0.5, 0.9, 0.99, 1].map(k => at(k).toFixed(1)).join(' ')}`)
       })

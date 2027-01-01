@@ -1,22 +1,14 @@
-// Coloured lamps: the red lamp of the tide, the amber bulb in the cold, the fires, the harbour lights. What they do to the building is baked, those that
-// turn or swing as a set of their own (shade.ts). Here they light what moves, the gun, the hands and the drowned, with an edge, a highlight and a shadow.
-//
-// What stands between a lamp and a point comes from a picture of distances all round the lamp, six squares in a row of one sheet. It is drawn
-// when the map is there, and those that can see a door again when it has opened or shut, a square with each picture, so a lamp costs no shadow map while the game runs.
 import * as THREE from 'three'
 import type { Glow } from '../contract.ts'
 import type { Shared } from './shade.ts'
 import { covers, distance, type Box, type Part } from './sight.ts'
 
-/** How many there can be. The shader looks at each of them for each point, and most are too far away after one line. */
 export const GLOWS = 8
-/** Points along the side of a square, and how near to a lamp something can stand and still count: less than that is its own cage. */
 const SIDE = 128,
   NEAR = 0.22
-/** How far from the place its squares were drawn from a lamp may be, in metres: a lantern swings. */
 export const SWING = 0.8
 
-export const GLOW = /* glsl */ `
+export const GLOW = `
 uniform vec4 gAt[${GLOWS}], gLight[${GLOWS}], gWay[${GLOWS}]; uniform vec3 gFrom[${GLOWS}]; uniform highp sampler2D gFar;
 /** How much of lamp i gets to a point that is v away from it, past the building. 0..1, soft over about two points of the sheet.
  * A lantern swings, but its squares were drawn from one place: gFrom. */
@@ -40,8 +32,7 @@ vec3 gShine(int i, vec3 p, out vec3 to) {
 	return gLight[i].rgb * (k * k / max(r2, 0.04) * smoothstep(gWay[i].w, gLight[i].w, -dot(to, gWay[i].xyz)));
 }
 `
-/** Goes behind the live lights of three.js, for what moves. What the room throws back of these lamps is in the probes. */
-export const glowLights = /* glsl */ `
+export const glowLights = `
 for (int i = 0; i < ${GLOWS}; i++) {
 	vec3 to, gives = gShine(i, vWorldAt, to); float most = max(gives.r, max(gives.g, gives.b));
 	if (most < 0.0006) continue;
@@ -64,16 +55,13 @@ export const SIDES: [THREE.Vector3, THREE.Vector3][] = (
   ] as const
 ).map(f => [new THREE.Vector3(...f), f[1] ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)])
 
-export interface Glowing {
-  /** Hands the lamps to the shaders. Before each picture. */
+interface Glowing {
   frame(): void
-  /** Draws up to n squares that are old. `show` puts up what this camera can see from its lamp, and gives back what takes it away again. Its far plane is where the light ends, all round. */
   draw(
     renderer: THREE.WebGLRenderer,
     n: number,
     show: (camera: THREE.PerspectiveCamera) => { what: THREE.Object3D; done(): void },
   ): void
-  /** Something has moved in this box, or anywhere: every square that can have it in it is old. Says how many are old now. */
   renew(box?: Box): number
 }
 export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
@@ -101,14 +89,13 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
   const all: Part = [-1, -1, 1, 1],
     part: Part = [0, 0, 0, 0],
     sees = new THREE.Matrix4()
-  /** Looks from lamp i to its side k. Beyond its reach a lamp gives no light, so nobody asks what stands there. */
   const turn = (i: number, k: number) => {
-    const [f, up] = SIDES[k]!,
-      p = from[i]!
+    const [f, up] = SIDES[k],
+      p = from[i]
     eye.position.copy(p)
     eye.up.copy(up)
     eye.lookAt(look.copy(p).add(f))
-    eye.far = list[i]!.reach + SWING
+    eye.far = list[i].reach + SWING
     eye.updateProjectionMatrix()
     eye.updateMatrixWorld(true)
   }
@@ -127,16 +114,16 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
   const self: Glowing = {
     frame() {
       list.forEach((g, i) => {
-        at[i]!.set(g.position.x, g.position.y, g.position.z, g.reach)
+        at[i].set(g.position.x, g.position.y, g.position.z, g.reach)
         const b = g.beam
-        light[i]!.set(g.color.r * g.power, g.color.g * g.power, g.color.b * g.power, b ? Math.cos(b.inner) : -1)
-        if (b) way[i]!.set(b.dir.x, b.dir.y, b.dir.z, Math.cos(b.outer))
-        else way[i]!.w = -2
+        light[i].set(g.color.r * g.power, g.color.g * g.power, g.color.b * g.power, b ? Math.cos(b.inner) : -1)
+        if (b) way[i].set(b.dir.x, b.dir.y, b.dir.z, Math.cos(b.outer))
+        else way[i].w = -2
       })
     },
     renew(box) {
       list.forEach((g, i) => {
-        if (box && distance(box, from[i]!) > g.reach + SWING) return
+        if (box && distance(box, from[i]) > g.reach + SWING) return
         for (let k = 0; k < 6; k++) {
           if (old.includes(i * 6 + k)) continue
           if (box) {
@@ -167,7 +154,7 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
           k = job % 6
         turn(i, k)
         const s = show(eye)
-        ;(far.uniforms.from!.value as THREE.Vector3).copy(from[i]!)
+        ;(far.uniforms.from.value as THREE.Vector3).copy(from[i])
         sheet.viewport.set(k * SIDE, i * SIDE, SIDE, SIDE)
         sheet.scissor.copy(sheet.viewport)
         sheet.scissorTest = true

@@ -1,4 +1,3 @@
-// Every file of the game comes through here: one queue, one progress, one retry, and one shared result per path.
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -10,21 +9,16 @@ import { get } from './fetch.ts'
 import { unpack } from './packed.ts'
 import { createPictures } from './pictures.ts'
 
-// Both are filled in by vite.config.ts from what lies in public/ when the game is built.
 declare const __SIZES__: Record<string, number>
 declare const __LOCAL__: string[]
 const sizes: Record<string, number> = __SIZES__,
   local = new Set(__LOCAL__)
 
-export interface CoreAssets extends Assets {
+interface CoreAssets extends Assets {
   readonly progress: number
-  /** Sends the pictures of the models again, after the graphics card was lost. */
   again(): Promise<void>
-  /** When the pictures that somebody took off the graphics card are there to be drawn again. */
   ready(): Promise<void>
-  /** Drops the cached raw bytes of a one-shot binary once its owner has parsed it. */
   release(path: string): void
-  /** Terminates the KTX2 Basis transcoder worker once startup textures are decoded. */
   dropTranscoder(): void
 }
 
@@ -35,7 +29,6 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   const kept = new Map<string, Promise<unknown>>()
   const once = <T>(key: string, make: () => Promise<T>): Promise<T> => {
     let p = kept.get(key) as Promise<T> | undefined
-    // What failed is not kept, so that a second try can work.
     if (!p) {
       kept.set(key, (p = make()))
       p.catch(() => kept.delete(key))
@@ -59,14 +52,12 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
           tell(path)
         },
       })
-      if (got < guess) wanted -= guess - got // served smaller than it lies here
+      if (got < guess) wanted -= guess - got
       tell(path)
       return unpack(data)
     })
-  // Files are held once, by whoever parsed them, not a second time as raw bytes. Those for pixels() are held here, since nobody else does.
   const release = (path: string) => kept.delete('bytes:' + path)
 
-  // The Basis decoder has a fixed name in the loader and a hashed one in the build. It is only fetched when a .ktx2 is.
   const manager = new THREE.LoadingManager()
   manager.setURLModifier(url =>
     url.endsWith('basis_transcoder.js') ? basisJs : url.endsWith('basis_transcoder.wasm') ? basisWasm : url,
@@ -137,8 +128,6 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
         return JSON.parse(new TextDecoder().decode(data)) as T
       }),
     binary: bytes,
-    // Not from an <img>: the browser soon forgets what it decoded for one, and does it again on the main thread, half a second for a large one.
-    // The file stays: it is asked for again when the graphics card was lost, maybe with no connection by then.
     pixels: async path => createImageBitmap(new Blob([await bytes(path)])),
     optional: async (load, key) => {
       if (!local.has(key)) return null
@@ -152,7 +141,6 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   }
 }
 
-/** Looks for a word in the JSON part of a .glb, which comes first. */
 function holds(data: ArrayBuffer, word: string): boolean {
   const v = new DataView(data)
   if (data.byteLength < 20 || v.getUint32(0, true) !== 0x46546c67) return false

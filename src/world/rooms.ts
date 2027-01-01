@@ -1,8 +1,3 @@
-// What shines shows the room it stands in. tools/world/rooms.ts has stood at each of VIEWS (layout.ts) and taken a picture all round, first
-// sharp and then five times blurred for rougher and rougher surfaces. Here they become one texture, and a formula that finds the right place in it.
-//
-// A picture is an octahedron laid flat: up is in the middle, down in the four corners, x to the right and z down. It goes on over its edge
-// for half a texel of the smallest level, so that the card can blend across it. The light is stored as its fourth root, 1 being REACH.
 import * as THREE from 'three'
 import type { Assets } from '../contract.ts'
 import { FIRES, VIEWS, VIEW_BOXES } from './layout.ts'
@@ -11,14 +6,11 @@ import type { Shared } from './shade.ts'
 export const LEVELS = 6,
   WIDE = 1024,
   REACH = 48
-/** How much of the width is the octahedron itself. */
 export const INNER = 1 - 1 / (WIDE >> (LEVELS - 1))
-/** How rough a surface is for which a level was made. */
-export const roughAt = (level: number) => 0.85 * (level / (LEVELS - 1)) ** 1.5
-/** Where the levels from the second on lie beside each other in rooms-soft.webp, in columns with one picture under the other. */
+export const roughAt = (level: number): number => 0.85 * (level / (LEVELS - 1)) ** 1.5
 export const COLUMNS = Array.from({ length: LEVELS - 1 }, (_, i) => ({ w: WIDE >> (i + 1), x: WIDE - (WIDE >> i) }))
 
-export const ROOMS = /* glsl */ `
+export const ROOMS = `
 uniform mediump sampler2DArray wRooms; uniform float wRoomBias; uniform vec3 wViews[${VIEWS.length}], wViewLow[${VIEW_BOXES.length}], wViewHigh[${VIEW_BOXES.length}];
 vec2 wFold(vec3 d) {
 	float s = abs(d.x) + abs(d.y) + abs(d.z), x = d.x / s, z = d.z / s;
@@ -53,17 +45,20 @@ vec3 wShine(vec3 p, vec3 off, vec3 r, float rough) {
 }
 `
 
-/** The file as one texture, and how to fill it again when the graphics card was lost. It begins with the second level (or third on phones) and takes a quarter of what it would with the first. */
-export async function createRooms(assets: Assets, shared: Shared, phone = false) {
+interface Rooms {
+  texture: THREE.CompressedArrayTexture
+  fill(): Promise<void>
+  plain(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget[]
+}
+
+export async function createRooms(assets: Assets, shared: Shared, phone = false): Promise<Rooms> {
   const n = VIEWS.length,
     cols = phone ? COLUMNS.slice(1) : COLUMNS,
     levels = cols.map(({ w }) => ({ data: null as unknown as Uint8Array, width: w, height: w }))
-  // Nothing in it is compressed. This is the one array texture that takes levels made by hand: a DataArrayTexture uploads the first alone (WebGLTextures.js in
-  // three 0.180), and with RGBA this one goes the plain way, through texSubImage3D.
   const t = new THREE.CompressedArrayTexture(
     levels,
-    levels[0]!.width,
-    levels[0]!.height,
+    levels[0].width,
+    levels[0].height,
     n,
     THREE.RGBAFormat as unknown as THREE.CompressedPixelFormat,
     THREE.UnsignedByteType,
@@ -85,7 +80,7 @@ export async function createRooms(assets: Assets, shared: Shared, phone = false)
         return data
       }
       cols.forEach(({ x, w }, i) => {
-        levels[i]!.data = read(x, w)
+        levels[i].data = read(x, w)
       })
       t.needsUpdate = true
     } finally {
@@ -105,8 +100,7 @@ export async function createRooms(assets: Assets, shared: Shared, phone = false)
   return {
     texture: t,
     fill,
-    /** For a material that nobody has given to world.light: the picture of each zone, small and in the form three.js wants. */
-    plain(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget[] {
+    plain(renderer) {
       const make = new THREE.PMREMGenerator(renderer),
         scene = new THREE.Scene(),
         layer = { value: 0 },

@@ -1,7 +1,3 @@
-// The body the player looks out of: walking, falling, health and the camera.
-//
-// Position moves in steps of 1/60 s and is drawn between the last two. Look does not wait for a step: it goes straight into yaw
-// and pitch on the frame it arrives, so that aiming has no lag on a fast screen.
 import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type Player, type Surface } from '../contract.ts'
 import type { Arms } from '../weapons/index.ts'
@@ -9,38 +5,24 @@ import { createHelp } from './help.ts'
 import { Spring, clamp, ease, lerp, smooth, toward } from './spring.ts'
 import { TUNE as T, jump } from './tune.ts'
 
-/** What src/weapons needs to know as well. Both folders have one owner; everybody else uses Player. */
 export interface Body extends Player {
   grounded: boolean
   sprinting: boolean
-  /** 0 standing .. 1 crouched. */
   crouch: number
-  /** 0..1, what is left of the sprint. */
   breath: number
-  /** Steps walked: a foot lands at every whole number. And the same between two steps of the clock, for everything that swings with the stride. */
   stride: number
   strideDrawn: number
-  /** 0 standing still .. 1 walking .. about 1.5 sprinting, softened. */
   pace: number
-  /** Radians turned since the last drawn frame, for the sway of the gun. */
   turned: { yaw: number; pitch: number }
-  /** Metres per second gained since the last drawn frame, along the view and to its right, for what trails behind the body. */
   surge: { along: number; side: number }
-  /** Seconds left on the floor with Second Wind. */
   down: number
-  /** The camera is somewhere else for a shot, or came back within this step: no press counts, and nothing turns the view. */
   away: boolean
-  /** Not sprinting for a moment: a shot, a knife, an aimed gun. */
   steady(seconds: number): void
-  /** The aim hangs for `hold` seconds and comes back by `rate`. A shot also drives the shoulder back at `drive` metres per second. */
   kick(pitch: number, yaw: number, hold?: number, rate?: number, drive?: number): void
-  /** A blow to the eye that turns nothing: the picture jumps closer by this share and tilts by so many radians, and is back within a tenth of a second. */
   punch(closer: number, tilt: number): void
-  /** Goes at this speed for so many seconds, for the lunge of the knife. */
   dash(x: number, z: number, seconds: number): void
 }
 
-/** How long the view takes to begin its way back after a shot. */
 const SOFT = 0.08
 
 export function createPlayer(ctx: Ctx): Body {
@@ -69,19 +51,15 @@ export function createPlayer(ctx: Ctx): Body {
     lift = 0,
     liftBefore = 0,
     dead = 0
-  // The weight of the head: it trails the legs. How much of a sprint the eye shows, and the speed at the end of the last step.
   const carry = new Spring(2.6, 0.5)
   let rush = 0,
     hadX = 0,
     hadZ = 0
-  // The slide starts moving immediately. The shoulder takes the weight one step later.
   const shoulder = new Spring(4.2, 1)
   let shoulderBefore = 0
-  // Aim: where the kick wants the view, and how much of it is on screen.
   const aim = { pitch: 0, yaw: 0, still: 0, hold: 0.12, rate: 9.5 },
     aimBefore = { pitch: 0, yaw: 0 },
     shown = { pitch: 0, yaw: 0 }
-  // Only for the eye, never for the aim.
   const dip = new Spring(3.2, 0.62),
     roll = new Spring(2.6, 0.55),
     nod = new Spring(3.4, 0.5),
@@ -117,11 +95,12 @@ export function createPlayer(ctx: Ctx): Body {
     down: 0,
     away: false,
 
-    async init() {
+    init() {
       ctx.bus.on('screen', e => {
         screen = e.screen
       })
       body.reset()
+      return Promise.resolve()
     },
 
     reset() {
@@ -172,7 +151,6 @@ export function createPlayer(ctx: Ctx): Body {
       if (!body.alive || body.down > 0 || grace > 0 || damage <= 0) return
       body.health = Math.max(0, body.health - damage)
       sinceHurt = 0
-      // The view is knocked away from where the blow came from.
       flat.subVectors(position, at).setY(0)
       if (flat.lengthSq() > 1e-6) flat.normalize()
       else flat.set(0, 0, 1)
@@ -206,7 +184,6 @@ export function createPlayer(ctx: Ctx): Body {
       body.health = Math.min(body.health, body.maxHealth)
     },
 
-    // Half of the kick is on screen in the very frame of the shot, the rest follows within three.
     kick(pitch, yaw, hold = 0.12, rate = 9.5, drive = 0) {
       const k = jump(ctx)
       if (k && !ctx.settings.fewerFlashes) shoulder.v += drive
@@ -265,7 +242,6 @@ export function createPlayer(ctx: Ctx): Body {
     frame(_dt, alpha) {
       if (screen === 'play') turn()
       if (screen === 'loading') return
-      // Everything the camera does by itself goes by the clock of the simulation: it holds its breath with a hit stop and in the pause.
       const at = ctx.now + alpha * STEP,
         passed = clamp(at - drawn, 0, 0.1)
       drawn = at
@@ -279,7 +255,6 @@ export function createPlayer(ctx: Ctx): Body {
     return body.alive ? h : lerp(h, 0.24, smooth(dead / 0.75))
   }
 
-  // Pulling down against the climb of a gun uses the climb up first. Otherwise the view would dive when the kick recovers.
   function turn() {
     const l = ctx.input.takeLook()
     if (!l.yaw && !l.pitch) return
@@ -317,14 +292,12 @@ export function createPlayer(ctx: Ctx): Body {
     aim.still += dt
     aimBefore.pitch = aim.pitch
     aimBefore.yaw = aim.yaw
-    // It lets go softly: from almost still to its full rate within SOFT seconds, most of them before the end of the hold.
     const rate = lerp(1.5, aim.rate, smooth((aim.still - aim.hold) / SOFT + 0.6))
     aim.pitch = ease(aim.pitch, 0, rate, dt)
     aim.yaw = ease(aim.yaw, 0, rate, dt)
     aim.pitch = Math.min(aim.pitch, T.pitchMax - body.pitch)
   }
 
-  // Full again regenWait + regenTime after the last hit, however much was gone.
   function heal(dt: number) {
     sinceHurt += dt
     grace = Math.max(0, grace - dt)
@@ -361,11 +334,9 @@ export function createPlayer(ctx: Ctx): Body {
     }
     calm = Math.max(0, calm - dt)
 
-    // Crouch is held. Standing up waits until there is room for the head.
     if (!body.away) crouched = can && (input.held('crouch') || (crouched && !room()))
     body.crouch = toward(body.crouch, crouched ? 1 : 0, dt / T.crouchTime)
 
-    // Sprint: forward only, until out of breath, then not again before some of it is back.
     if (body.breath <= 0) resting = true
     else if (body.breath > T.sprintLow || !input.held('sprint')) resting = false
     body.sprinting =
@@ -392,7 +363,6 @@ export function createPlayer(ctx: Ctx): Body {
       cos = Math.cos(body.yaw)
     wish.set((x * cos - y * sin) * top, 0, (-x * sin - y * cos) * top)
 
-    // Speed goes to the wanted one along a straight line, so that a turn does not swing wide.
     const more = wish.lengthSq() > 0.01,
       gathers = body.sprinting && velocity.x * wish.x + velocity.z * wish.z > T.walk * top
     const rate = body.grounded ? (more ? (gathers ? T.gather : T.ground) : T.stop) : more ? T.air : 0
@@ -431,7 +401,6 @@ export function createPlayer(ctx: Ctx): Body {
       body.stride += (speed * dt) / (body.sprinting ? T.strideSprint : crouched ? T.strideCrouch : T.strideWalk)
       if (Math.floor(body.stride) > had) ctx.bus.emit('player:step', { at: position, surface: ground, speed })
     }
-    // What was gained in this step: no more than legs can do, so that a wall or a lunge is not a blow to the neck, and little at the pace of a walk.
     const gainX = velocity.x - hadX,
       gainZ = velocity.z - hadZ,
       hard = clamp(Math.max(speed, Math.hypot(hadX, hadZ)) / T.sprint, 0.25, 1),
@@ -445,7 +414,6 @@ export function createPlayer(ctx: Ctx): Body {
     if (Math.abs(lift) < 1e-4) lift = 0
   }
 
-  // Is there room to stand up, over the whole width of the body?
   function room() {
     if (body.crouch < 0.05) return true
     up.copy(position)
@@ -455,7 +423,6 @@ export function createPlayer(ctx: Ctx): Body {
     return true
   }
 
-  // In pieces shorter than half the body, so that no speed carries it through a wall.
   function travel(dt: number) {
     const height = lerp(T.tall, T.short, body.crouch),
       was = body.grounded,
@@ -477,7 +444,6 @@ export function createPlayer(ctx: Ctx): Body {
       on = r.ground
       wall ||= r.hitWall
       head ||= r.hitHead
-      // Stopped by something low: try again from a step higher and come down on it.
       if (r.hitWall && was && want > 1e-5 && Math.hypot(position.x - fromX, position.z - fromZ) < want * 0.95) {
         up.set(fromX, fromY, fromZ)
         ctx.world.move(up, part.set(0, T.step, 0), T.radius, height)
@@ -493,7 +459,6 @@ export function createPlayer(ctx: Ctx): Body {
         }
       }
     }
-    // Walking down a step or a ramp: stay on it rather than fall for a few frames.
     if (was && !jumped && !on) {
       up.copy(position)
       const r = ctx.world.move(up, part.set(0, -T.stick, 0), T.radius, height)
@@ -517,7 +482,6 @@ export function createPlayer(ctx: Ctx): Body {
       velocity.y = 0
     } else body.grounded = false
     if (head && velocity.y > 0) velocity.y = 0
-    // What a wall took away is gone, so that nothing is stored up against it.
     if (wall && dt > 0) {
       const gx = (position.x - from.x) / dt,
         gz = (position.z - from.z) / dt
@@ -527,7 +491,6 @@ export function createPlayer(ctx: Ctx): Body {
   }
 
   function draw(dt: number, alpha: number) {
-    // All of it between two steps, also how far the sights are up: in slow motion there are three pictures or more to a step.
     const cam = ctx.camera,
       k = ctx.settings.shake,
       arms = ctx.weapons as Partial<Arms> & typeof ctx.weapons,
@@ -545,7 +508,6 @@ export function createPlayer(ctx: Ctx): Body {
     lean.step(dt, -clamp(side / T.walk, -1, 1) * 0.011 * k)
     rush = ease(rush, body.sprinting ? 1 : 0, 9, dt)
     const ahead = carry.step(dt, body.sprinting ? T.sprintLean : 0) * k * (1 - 0.85 * aiming)
-    // A few millimetres of the stride: enough to feel feet, not enough to read as shaking. The eye is lowest when a foot lands.
     const bob = body.pace * (1 - 0.75 * aiming) * k
     const eye =
       eyeHeight(lerp(crouchBefore, body.crouch, alpha)) +
@@ -590,8 +552,6 @@ export function createPlayer(ctx: Ctx): Body {
       lean.x + roll.x * 0.12 + tilt.x + sr + Math.sin(phase) * 0.0012 * bob + fallen * 1.2 + floor * 0.35,
     )
 
-    // Move along the optical axis so the target stays in the middle. Leave the
-    // player's eye, movement and ray origin alone even during sustained fire.
     if (!ctx.settings.fewerFlashes)
       cam.translateZ(k * Math.min(T.recoilTravel, lerp(shoulderBefore, shoulder.x, alpha)))
     const zoom = arms.zoom ?? 1,
@@ -609,7 +569,7 @@ export function createPlayer(ctx: Ctx): Body {
   return body
 }
 
-export function direction(out: THREE.Vector3, yaw: number, pitch: number) {
+export function direction(out: THREE.Vector3, yaw: number, pitch: number): THREE.Vector3 {
   const c = Math.cos(pitch)
   return out.set(-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c)
 }

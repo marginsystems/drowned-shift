@@ -23,19 +23,17 @@ describe('the mirror in the floor', () => {
       place = new THREE.Matrix4()
     for (const c of EYES) {
       mirrored(c, out, place)
-      expect(out.matrixWorld.determinant()).toBeCloseTo(1) // or every triangle would show its back
+      expect(out.matrixWorld.determinant()).toBeCloseTo(1)
       for (const [ahead, side, high] of [
         [4, 0.5, 1.7],
         [9, -2, 0.3],
         [14, 5, 3.2],
       ] as const) {
-        // A thing, and the spot of the floor in which the eye sees it.
         const p = c.localToWorld(new THREE.Vector3(side, 0, -ahead))
         p.y = high
         const e = c.position,
           spot = e.clone().lerp(new THREE.Vector3(p.x, -p.y, p.z), e.y / (e.y + p.y))
         expect(spot.y).toBeCloseTo(0)
-        // The floor looks up its place in the picture. There the camera below has drawn the thing.
         const looked = spot.clone().applyMatrix4(place),
           drawn = p.clone().applyMatrix4(out.matrixWorldInverse).applyMatrix4(out.projectionMatrix)
         expect(looked.x).toBeCloseTo(drawn.x / 2 + 0.5, 4)
@@ -66,7 +64,6 @@ describe('the mirror in the floor', () => {
     expect(looksDown(eye([0, -1, 0], -0.5, 1))).toBe(false)
   })
 
-  /** A scene, and a renderer that only writes down what it is asked to draw. */
   function stage(high = true, all = () => false) {
     const scene = new THREE.Scene(),
       c = eye([0, 1.65, 0], -0.2, 0),
@@ -120,7 +117,7 @@ describe('the mirror in the floor', () => {
           seen: s.children.filter(o => o.visible).map(o => o.name),
           block: block.visible,
           small: small.visible,
-          texture: uniforms.wMirror!.value,
+          texture: uniforms.wMirror.value,
         })
         if (fail && now === mirror.target) throw new Error('lost')
       },
@@ -148,12 +145,12 @@ describe('the mirror in the floor', () => {
     const t = stage()
     t.r.render(t.scene, t.c)
     expect(t.log.length).toBe(2)
-    expect(t.log[0]!.target).toBe(t.mirror.target)
-    expect(t.log[0]!.seen).toEqual(['cannery', 'rounds in flight', 'drowned', 'stations']) // what holds a lamp stays
-    expect([t.log[0]!.block, t.log[0]!.small]).toEqual([false, true])
-    expect(t.log[0]!.texture).not.toBe(t.mirror.target.texture) // nobody looks into the picture while it is drawn
+    expect(t.log[0].target).toBe(t.mirror.target)
+    expect(t.log[0].seen).toEqual(['cannery', 'rounds in flight', 'drowned', 'stations'])
+    expect([t.log[0].block, t.log[0].small]).toEqual([false, true])
+    expect(t.log[0].texture).not.toBe(t.mirror.target.texture)
     expect(t.log[1]).toMatchObject({ target: t.into, block: true, texture: t.mirror.target.texture })
-    expect(t.uniforms.wMirrorOn!.value).toBe(1)
+    expect(t.uniforms.wMirrorOn.value).toBe(1)
     expect([t.gun.visible, t.block.visible, t.off.visible]).toEqual([true, true, false])
     expect([t.mirror.target.width, t.mirror.target.height]).toEqual([1440, 900])
     t.into.setSize(1920, 1080)
@@ -207,7 +204,7 @@ describe('the mirror in the floor', () => {
     expect(r.shadowMap).toEqual({ autoUpdate: true, needsUpdate: false })
     r.render(scene, c)
     expect(drawn.slice(2)).toEqual([false, true])
-    expect(r.shadowMap).toEqual({ autoUpdate: true, needsUpdate: false }) // and no more after that
+    expect(r.shadowMap).toEqual({ autoUpdate: true, needsUpdate: false })
     expect(mirror.draws).toBe(2)
   })
 
@@ -215,7 +212,7 @@ describe('the mirror in the floor', () => {
     const low = stage(false)
     low.r.render(low.scene, low.c)
     expect(low.log.length).toBe(1)
-    expect(low.uniforms.wMirrorOn!.value).toBe(0)
+    expect(low.uniforms.wMirrorOn.value).toBe(0)
     const other = stage()
     other.r.render(other.scene, new THREE.PerspectiveCamera())
     expect(other.log.length).toBe(1)
@@ -225,7 +222,7 @@ describe('the mirror in the floor', () => {
     up.c.updateMatrixWorld()
     up.r.render(up.scene, up.c)
     expect(up.log.length).toBe(3)
-    expect(up.uniforms.wMirrorOn!.value).toBe(0)
+    expect(up.uniforms.wMirrorOn.value).toBe(0)
   })
 
   it('is of the same kind as the picture itself: samples, type and depth, also after a change', () => {
@@ -253,7 +250,6 @@ describe('the mirror in the floor', () => {
       expect(kind(t.mirror.target)).toEqual(kind(t.into))
       expect(t.mirror.target.depthTexture).not.toBe(t.into.depthTexture)
     }
-    // Only a change throws the old one away.
     const was = gone,
       depth = t.mirror.target.depthTexture
     t.r.render(t.scene, t.c)
@@ -271,7 +267,7 @@ describe('the mirror in the floor', () => {
     t.c.updateMatrixWorld()
     t.r.render(t.scene, t.c)
     expect(t.log.length).toBe(2)
-    expect(t.log[0]!.target).toBe(t.mirror.target)
+    expect(t.log[0].target).toBe(t.mirror.target)
     all = false
     t.r.render(t.scene, t.c)
     expect(t.log.length).toBe(3)
@@ -285,8 +281,8 @@ describe('the mirror in the floor', () => {
     t.breaks()
     expect(() => t.r.render(t.scene, t.c)).toThrow('lost')
     expect([t.gun.visible, t.block.visible, t.off.visible]).toEqual([true, true, false])
-    expect(t.uniforms.wMirrorOn!.value).toBe(0)
-    expect(t.uniforms.wMirror!.value).not.toBe(t.mirror.target.texture)
+    expect(t.uniforms.wMirrorOn.value).toBe(0)
+    expect(t.uniforms.wMirror.value).not.toBe(t.mirror.target.texture)
     expect(t.target()).toBe(t.into)
   })
 })

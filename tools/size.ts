@@ -1,7 +1,5 @@
-// Says after a build how large each part is, next to what docs/DESIGN.md allows it under "Size". It only says so and fails nothing.
 import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs'
 
-/** Which files of dist/ belong to which row of the table. The first that fits counts. */
 export const PARTS: [string, RegExp][] = [
   ['World', /^world\//],
   ['Zombies', /^zombies\//],
@@ -12,15 +10,16 @@ export const PARTS: [string, RegExp][] = [
   ['Knife and the rest of the weapons', /^weapons\//],
   ['Code and interface', /^(assets\/|ui\/|index\.html$)/],
 ]
-/** The rows of the table, as megabytes by name. */
-export function budgets(text: string) {
+export function budgets(text: string): Map<string, number> {
   const part = text.split(/^## /m).find(p => p.startsWith('Size')) ?? ''
   return new Map(
     [...part.matchAll(/^\| ([^|]+?) +\| *([\d.]+) *\|/gm)].map(([, name, mb]): [string, number] => [name, +mb]),
   )
 }
-/** files: [path in dist/, bytes]. Rows of name, megabytes and budget, the largest first, and the sum at the end. */
-export function sizes(files: readonly [string, number][], allowed: ReadonlyMap<string, number>) {
+export function sizes(
+  files: readonly [string, number][],
+  allowed: ReadonlyMap<string, number>,
+): [name: string, mb: number, most: number | undefined][] {
   const now = new Map(PARTS.map(([name]) => [name, 0]))
   for (const [path, bytes] of files) {
     const name = PARTS.find(([, fits]) => fits.test(path))?.[0] ?? 'In no part'

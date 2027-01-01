@@ -5,11 +5,8 @@ const SORRY = [
   'Drowned Shift draws with WebGL 2. Turn on hardware acceleration in the settings of this browser, or open the game in another one. Then reload the page.',
 ]
 
-/** The renderer of the game. A browser may refuse one, for instance with hardware acceleration turned off. At that point there is no
- *  interface yet, so the page itself says what is wrong, in plain text, and nothing starts half. */
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   try {
-    // The scene is drawn into fx's own targets, so smoothing belongs there and not to the canvas.
     return new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   } catch (e) {
     document.body.dataset.failed = 'graphics'

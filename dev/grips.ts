@@ -1,6 +1,3 @@
-// Every grip of public/weapons/arms.glb around the thing it was made for (tools/weapons/hands/README.md): npm run dev, then /dev/grips.html?grip=bolt.
-// The whole picture is what the player sees. The two small ones look at the same hand from its two sides.
-//   &trigger=0..1, &closed=0..1   as in dev/arms.html
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -11,7 +8,6 @@ const steel = new THREE.MeshStandardMaterial({ color: 0x4a5054, metalness: 0.9, 
   brass = new THREE.MeshStandardMaterial({ color: 0xa8843c, metalness: 1, roughness: 0.35 }),
   wood = new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.6 })
 type V3 = [number, number, number]
-/** In millimetres, like the table of the README. `tilt`: degrees that the foot is swung back. */
 function box(at: V3, size: V3, r: number, paint = steel, tilt = 0) {
   const m = new THREE.Mesh(new RoundedBoxGeometry(size[0] / 1000, size[1] / 1000, size[2] / 1000, 5, r / 1000), paint)
   m.position.set(at[0] / 1000, at[1] / 1000, at[2] / 1000)
@@ -43,7 +39,7 @@ const pistol = () => [
 interface Shown {
   side: Side
   things: () => THREE.Mesh[]
-  /** Where the grip point is, from the eye, and how it is turned, in degrees. */ at: V3
+  at: V3
   turn?: V3
   other?: string
 }
@@ -80,7 +76,7 @@ const GRIPS: Record<string, Shown> = {
     things: () => [rod([0, 0, 30], [0, 0, -18], 6, brass), rod([0, 0, -18], [0, 0, -42], 4.5)],
     at: NEAR,
     turn: [12, -10, 165],
-  }, // round, so it can be turned around itself until the arm comes from below
+  },
   shell_push: {
     side: 'left',
     things: () => [

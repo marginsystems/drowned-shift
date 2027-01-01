@@ -5,7 +5,6 @@ import { SLIP, STAIRS, slipFloor } from '../../src/world/layout.ts'
 import { CELLS, SMEAR, SOAKED, atlas } from '../../src/world/traces.ts'
 import { FULL, MOST, STEPS, createWet } from '../../src/world/wet.ts'
 
-/** One room, whoever we put into it, and the marks they leave. yaw 0 looks to the sea, along -Z. */
 function hall(...list: ZombieView[]) {
   const heard: ((e: { id: number; at: THREE.Vector3; gait: string }) => void)[] = [],
     ctx = {
@@ -54,23 +53,23 @@ const one = (id: number, x: number, z: number, o: Partial<ZombieView> = {}): Zom
 
 describe('what the sea leaves behind them', () => {
   it('is a sole for each step, that points where they go and lies on the side of its foot', () => {
-    const h = hall(one(7, -11, -8, { yaw: Math.PI })) // into the house, along +Z, so the left is +X
+    const h = hall(one(7, -11, -8, { yaw: Math.PI }))
     h.step(7, -10.9, 0, -8)
     h.step(7, -11.1, 0, -7.5)
     const [l, r] = h.marks()
     expect(h.marks()).toHaveLength(2)
-    for (const m of [l!, r!]) {
+    for (const m of [l, r]) {
       expect(Math.cos(m.turn)).toBeGreaterThan(0.9)
       expect(SOAKED).toContain(Math.abs(m.cell))
       expect(m.dry).toBe(0)
     }
-    expect(l!.x).toBeGreaterThan(-10.9)
-    expect(r!.x).toBeLessThan(-11.1)
-    expect(l!.cell).toBeLessThan(0)
-    expect(r!.cell).toBeGreaterThan(0)
-    expect(l!.z).toBeGreaterThan(-8)
-    expect(Math.sin(l!.turn)).toBeGreaterThan(0)
-    expect(Math.sin(r!.turn)).toBeLessThan(0) // the toes point outwards
+    expect(l.x).toBeGreaterThan(-10.9)
+    expect(r.x).toBeLessThan(-11.1)
+    expect(l.cell).toBeLessThan(0)
+    expect(r.cell).toBeGreaterThan(0)
+    expect(l.z).toBeGreaterThan(-8)
+    expect(Math.sin(l.turn)).toBeGreaterThan(0)
+    expect(Math.sin(r.turn)).toBeLessThan(0)
   })
   it('is not there for a hand on the sill, outside, at a window, on a grating, under the high water, or twice for one foot', () => {
     const s = STAIRS.boiler,
@@ -94,7 +93,7 @@ describe('what the sea leaves behind them', () => {
     h.step(6, -11.1, 0, -7.85)
     expect(h.marks()).toHaveLength(1)
     h.step(6, -10.9, 0, -7.9)
-    expect(h.marks()).toHaveLength(2) // the other foot beside it
+    expect(h.marks()).toHaveLength(2)
   })
   it('gets fainter with the steps and ends, for each of them alone, and the sea makes them wet again', () => {
     const z = one(1, 8, -4),
@@ -105,9 +104,9 @@ describe('what the sea leaves behind them', () => {
     walk(STEPS + 9)
     const m = h.marks()
     expect(m).toHaveLength(STEPS)
-    expect(m[FULL]!.dry).toBe(0)
-    expect(m[FULL + 1]!.dry).toBeGreaterThan(0)
-    expect(m.at(-1)!.dry).toBeGreaterThan(m[FULL + 1]!.dry)
+    expect(m[FULL].dry).toBe(0)
+    expect(m[FULL + 1].dry).toBeGreaterThan(0)
+    expect(m.at(-1)!.dry).toBeGreaterThan(m[FULL + 1].dry)
     expect(m.at(-1)!.dry).toBeLessThan(1)
     h.step(2, -11, 0, -8)
     expect(h.marks()).toHaveLength(STEPS + 1)
@@ -146,7 +145,7 @@ describe('what the sea leaves behind them', () => {
     const m = h.marks()
     expect(m).toHaveLength(4)
     expect(m.every(q => Math.abs(q.cell) === SMEAR)).toBe(true)
-    expect(m[1]!.turn).toBeCloseTo(Math.PI / 4, 4)
+    expect(m[1].turn).toBeCloseTo(Math.PI / 4, 4)
   })
   it('sends the marks to the graphics card only when there is a new one, never needs more room than it has, and starts dry again', () => {
     const list = Array.from({ length: 40 }, (_, i) => one(i, -11, -8)),
@@ -164,14 +163,14 @@ describe('what the sea leaves behind them', () => {
     expect(h.wet.mesh.visible).toBe(false)
     h.step(1, -11, 0, -8)
     expect(h.marks()).toHaveLength(1)
-    expect(h.marks()[0]!.dry).toBe(0)
+    expect(h.marks()[0].dry).toBe(0)
   })
   it('has a full shape for a wet sole, with drops around it, that is deepest in the middle', () => {
     const a = atlas(),
       size = Math.sqrt(a.length),
       cell = size / CELLS,
       at = (c: number, x: number, y: number) =>
-        a[(Math.floor(c / CELLS) * cell + Math.floor(y * cell)) * size + (c % CELLS) * cell + Math.floor(x * cell)]!
+        a[(Math.floor(c / CELLS) * cell + Math.floor(y * cell)) * size + (c % CELLS) * cell + Math.floor(x * cell)]
     for (const c of SOAKED) {
       expect(at(c, 0.49, 0.6)).toBeGreaterThan(120)
       expect(at(c, 0.51, 0.33)).toBeGreaterThan(90)

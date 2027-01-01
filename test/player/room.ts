@@ -1,6 +1,3 @@
-// A room of boxes and a few dummies, so that the player and the weapons can be tested and tried while the real parts are stubs.
-// move() is naive on purpose: it jumps to the end of the way and only then looks what it is stuck in. A caller that asks for too
-// long a way at once goes through a wall here, which is what the tests are after.
 import * as THREE from 'three'
 import type { Ctx, Hit, HitPart, Input, Surface, World, ZombieHit, Zombies } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
@@ -20,7 +17,7 @@ export const box = (
   surface: Surface = 'concrete',
 ): Box => ({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1), surface })
 
-export function createRoom(boxes: Box[], start = new THREE.Vector3()): World {
+function createRoom(boxes: Box[], start = new THREE.Vector3()): World {
   const b3 = new THREE.Box3(),
     ray = new THREE.Ray(),
     at = new THREE.Vector3()
@@ -91,18 +88,21 @@ export function createRoom(boxes: Box[], start = new THREE.Vector3()): World {
       return { ground, hitWall, hitHead }
     },
   }
-  return world as World
+  return world
 }
 
-export interface Dummy {
+interface Dummy {
   id: number
   at: THREE.Vector3
   health: number
   took: { part: HitPart; amount: number }[]
   flash: number
 }
-/** Bodies made of a head, a chest and legs. */
-export function createDummies(ctx: () => Ctx, places: THREE.Vector3[], health = 90) {
+interface Dummies {
+  list: Dummy[]
+  zombies: Zombies
+}
+function createDummies(ctx: () => Ctx, places: THREE.Vector3[], health = 90): Dummies {
   const list: Dummy[] = places.map((at, id) => ({ id, at, health, took: [], flash: 0 }))
   const parts: [HitPart, number, number, number][] = [
     ['head', 1.62, 0.12, 0.12],
@@ -165,11 +165,7 @@ export function createDummies(ctx: () => Ctx, places: THREE.Vector3[], health = 
       }
       return hits.sort((a, b) => a.distance - b.distance)
     },
-    damage(
-      hit: ZombieHit,
-      amount: number,
-      o: { weapon: string; dir: THREE.Vector3; by: 'gun' | 'melee' | 'blast' | 'pickup' },
-    ) {
+    damage(hit: ZombieHit, amount: number, o: Pick<Parameters<Zombies['damage']>[2], 'weapon' | 'dir' | 'by'>) {
       const d = list[hit.id]
       if (d.health <= 0) return
       d.health -= amount
@@ -210,11 +206,18 @@ export function createDummies(ctx: () => Ctx, places: THREE.Vector3[], health = 
       }
     },
   }
-  return { list, zombies: zombies as unknown as Zombies }
+  return { list, zombies }
 }
 
-/** Keys that a test holds down. */
-export function createKeys() {
+interface Keys {
+  input: Input
+  look: { yaw: number; pitch: number }
+  press(a: string): void
+  release(a: string): void
+  tap(a: string): void
+  clear(): void
+}
+export function createKeys(): Keys {
   const down = new Set<string>(),
     fresh = new Set<string>(),
     look = { yaw: 0, pitch: 0 }
@@ -233,14 +236,14 @@ export function createKeys() {
   return {
     input,
     look,
-    press(a: string) {
+    press(a) {
       down.add(a)
       fresh.add(a)
     },
-    release(a: string) {
+    release(a) {
       down.delete(a)
     },
-    tap(a: string) {
+    tap(a) {
       fresh.add(a)
     },
     clear() {
@@ -251,8 +254,7 @@ export function createKeys() {
   }
 }
 
-/** The same numbers on every run. */
-export function createDice(seed = 1) {
+export function createDice(seed = 1): () => number {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -261,8 +263,17 @@ export function createDice(seed = 1) {
   }
 }
 
-/** A Ctx with a room, dummies and keys, and the real player and weapons put in by the caller. */
-export function createStage(boxes: Box[], places: THREE.Vector3[] = [], start = new THREE.Vector3(), health = 90) {
+interface Stage {
+  ctx: Ctx
+  keys: Keys
+  dummies: Dummies
+}
+export function createStage(
+  boxes: Box[],
+  places: THREE.Vector3[] = [],
+  start = new THREE.Vector3(),
+  health = 90,
+): Stage {
   const keys = createKeys()
   const ctx = {
     scene: new THREE.Scene(),

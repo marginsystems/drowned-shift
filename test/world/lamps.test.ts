@@ -4,8 +4,6 @@ import { STEP, type Ctx } from '../../src/contract.ts'
 import { createLamps, FIRST_STROKE } from '../../src/world/lamps.ts'
 import { ZONES } from '../../src/world/layout.ts'
 
-/** Plays so many seconds at a height of the tide, with a new tide every 40 s, and gives back the most changes that the light of one
- *  room and of the sky make in any one second. A change is one that a pale wall could show: by an eighth of the full light. */
 function changes(seconds: number, tide: number, calm: boolean, age = 0) {
   const heard: (() => void)[] = [],
     power = ZONES.map(() => new THREE.Vector3(1, 1, 1)),
@@ -21,7 +19,7 @@ function changes(seconds: number, tide: number, calm: boolean, age = 0) {
         emit() {},
       },
     }
-  const lamps = createLamps(ctx as unknown as Ctx, power, {}, { now: age }),
+  const lamps = createLamps(ctx as unknown as Ctx, power, { now: age }),
     seen = ZONES.filter(z => z.id !== 'boiler').map(z => ({
       i: ZONES.indexOf(z),
       at: [] as number[],
@@ -50,10 +48,10 @@ function changes(seconds: number, tide: number, calm: boolean, age = 0) {
     flashes += sky.at.length - was
     for (const s of seen) {
       const had = s.at.length
-      turn(s, power[s.i]!.x)
+      turn(s, power[s.i].x)
       dark += s.at.length - had
       const since = (v: number[]) => {
-        while (v.length && v[0]! < ctx.now - 1) v.shift()
+        while (v.length && v[0] < ctx.now - 1) v.shift()
         return v.length
       }
       most = Math.max(most, since(s.at) + since(sky.at))
@@ -94,7 +92,6 @@ describe('the lamps and the storm', () => {
       }
   })
   it('show the cannery in one stroke before the run, while nobody takes a step', () => {
-    /** The light of the sky for every picture of the opening shot, and after the first step. */
     const seen = (calm: boolean) => {
       const ctx = {
           now: -5,
@@ -106,7 +103,6 @@ describe('the lamps and the storm', () => {
         lamps = createLamps(
           ctx as unknown as Ctx,
           ZONES.map(() => new THREE.Vector3(1, 1, 1)),
-          {},
         ),
         all: [number, number][] = []
       for (let n = 0; n < 300; n++) {
@@ -122,19 +118,18 @@ describe('the lamps and the storm', () => {
     const { all, after } = seen(false),
       most = Math.max(...all.map(([, v]) => v)),
       peaks = all.filter(
-        ([, v], i) => i > 0 && i < all.length - 1 && v > all[i - 1]![1] && v >= all[i + 1]![1] && v > 0.3,
+        ([, v], i) => i > 0 && i < all.length - 1 && v > all[i - 1][1] && v >= all[i + 1][1] && v > 0.3,
       )
     expect(most).toBeGreaterThan(0.6)
     expect(peaks.length, 'a flash and its echo').toBe(2)
     expect(after).toBe(0)
     const swell = seen(true).all
     for (const [t, v] of [...all, ...swell])
-      if (t < FIRST_STROKE - 1e-6 || t > FIRST_STROKE + 1.2 + 1e-6) expect(v, `at ${t.toFixed(2)} s`).toBe(0) // the camera is at the windows from -3 on
+      if (t < FIRST_STROKE - 1e-6 || t > FIRST_STROKE + 1.2 + 1e-6) expect(v, `at ${t.toFixed(2)} s`).toBe(0)
     const calm = swell.map(([, v]) => v)
     expect(Math.max(...calm)).toBeGreaterThan(0.05)
     expect(Math.max(...calm)).toBeLessThanOrEqual(0.1)
   })
-  /** The lamps with a bus that keeps the time of every stroke it is told of. */
   const heard = (now: number, calm: boolean, age = 0) => {
     const told: number[] = [],
       on: Record<string, () => void> = {}
@@ -159,7 +154,6 @@ describe('the lamps and the storm', () => {
       lamps: createLamps(
         ctx as unknown as Ctx,
         ZONES.map(() => new THREE.Vector3(1, 1, 1)),
-        {},
         { now: age },
       ),
     }
@@ -174,7 +168,7 @@ describe('the lamps and the storm', () => {
           drawn: number[] = []
         for (let n = 0, was = 0; n < 1800 / STEP; n++) {
           ctx.now += STEP
-          if (n % (40 / STEP) === 0) on['tide:start']!()
+          if (n % (40 / STEP) === 0) on['tide:start']()
           lamps.step(STEP, tide)
           lamps.frame(STEP, 'packing')
           if (lamps.flash > 0 && was === 0) drawn.push(ctx.now)
@@ -201,8 +195,8 @@ describe('the lamps and the storm', () => {
       for (let run = 0; run < 2; run++) {
         play(0)
         expect(told.length, `run ${run + 1}`).toBe(1)
-        expect(told[0]! - FIRST_STROKE).toBeGreaterThanOrEqual(-1e-6)
-        expect(told[0]! - FIRST_STROKE).toBeLessThan(2 / 60)
+        expect(told[0] - FIRST_STROKE).toBeGreaterThanOrEqual(-1e-6)
+        expect(told[0] - FIRST_STROKE).toBeLessThan(2 / 60)
       }
       play(FIRST_STROKE - 0.1)
       expect(told).toEqual([])

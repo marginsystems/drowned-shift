@@ -1,8 +1,6 @@
-// Pictures of every effect in the test room, in shots/. Uses the dev server.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from './browser.ts'
-/** What dev/fx.ts leaves on its window. */
 interface Room {
   dev: { acts: Record<string, () => void>; hold(): void; run(seconds: number): void }
 }

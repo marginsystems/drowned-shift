@@ -1,5 +1,3 @@
-// The stations in a plain hall, without the rest of the game. Click to look round, WASD to walk. The buttons play what rules would do.
-// From a script: stations.at(x, y, z, yaw, pitch) puts the camera, stations.play(seconds) runs the clock.
 import * as THREE from 'three'
 import { STEP, type PerkId } from '../src/contract.ts'
 import { createStations } from '../src/stations/index.ts'
@@ -103,7 +101,6 @@ function step() {
   hold()
   stations.step(STEP)
 }
-// A player who holds use at a window, as rules would count it.
 let nail: string | null = null
 function hold() {
   const r = fake.rules
@@ -225,7 +222,6 @@ Object.assign(window, {
       pitch = p
       place()
     },
-    /** Runs the clock without drawing. draw() shows where it got to. */
     play(seconds: number) {
       auto = false
       for (let i = 0, n = Math.round(seconds / STEP); i < n; i++) {

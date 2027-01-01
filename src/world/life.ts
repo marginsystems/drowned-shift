@@ -1,23 +1,15 @@
-// What moves in the cannery when nobody does: hooks on chains in the draught, drops from the roof, the lines the tides leave on the
-// slip, and now and then somebody in oilskins who goes past a window. None of it can be touched and none of it changes the game.
-//
-// Everything hangs on ctx.now and on where the eye is, never on chance, so that a run looks the same twice.
 import * as THREE from 'three'
 import type { Ctx, ZoneId } from '../contract.ts'
 import { DECK, PROPS, SLIP, STAIRS, WATER, WINDOWS, slipFloor, type WindowPlace } from './layout.ts'
 import { PROBES, lightMaterial, type Shared } from './shade.ts'
 
-export interface Life {
+interface Life {
   group: THREE.Group
-  /** By how much the sea stands higher than its lowest, in metres. It rests a little higher after each tide. Only to look at: no more than the way to the chain on the slip. */
   readonly creep: number
-  /** How hard the draught blows right now, see gust(). */
   readonly gust: number
-  /** Who goes past which window, for the tests. */
   readonly passing: { window: WindowPlace; at: THREE.Vector3 } | null
   step(dt: number, tide: number): void
   frame(alpha: number, zone: string): void
-  /** Right before a picture: only what hangs in a room that is in it. */
   show(seen: (zone: string) => boolean, zone?: string): void
   reset(): void
 }
@@ -25,14 +17,12 @@ const dice = (n: number) => {
   const s = Math.sin(n * 91.7 + 47.3) * 43758.5453
   return s - Math.floor(s)
 }
-const LOW = WATER.calm - 0.08 // no line yet: under the water at its lowest
+const LOW = WATER.calm - 0.08
 const smooth = (a: number, b: number, x: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return k * k * (3 - 2 * k)
 }
 
-// ---------------------------------------------------------------- the draught
-/** How much more than ever things swing: 0 in still air. A gust goes through the house every 17 seconds or so, and a hard one when a tide starts. */
 export function gust(now: number, tide: number, start: number): number {
   const slot = Math.floor(now / 17),
     k = (now - slot * 17 - dice(slot) * 9) / 7,
@@ -41,7 +31,6 @@ export function gust(now: number, tide: number, start: number): number {
   return Math.min(2.6, 0.5 * tide + blow * (1 + 0.4 * tide) + 2 * Math.exp(-since / 5) * (1 - Math.exp(-since * 2.5)))
 }
 
-/** Chains with hooks: zone, x, where they are made fast, z, length. They hang from what is there, and end over everybody's head. */
 export const CHAINS: readonly (readonly [ZoneId, number, number, number, number])[] = [
   ['cold', -19.4, 3.24, 9.5, 0.85],
   ['cold', -15, 3.24, 9.1, 0.7],
@@ -73,9 +62,8 @@ const HOOK: [number, number][] = [
   [-0.005, -0.215],
   [-0.04, -0.19],
   [-0.055, -0.145],
-] // x, y under the last link
+]
 
-/** A chain is two crossed ribbons that the shader cuts into links, a hook is a bent rod. One mesh: `only` puts together the triangles of the rooms that are in the picture, and nothing of the others. */
 function chains(
   shared: Shared,
   wGust: THREE.IUniform<number>,
@@ -129,8 +117,8 @@ function chains(
       s = Math.sin(turn),
       sides = 5
     HOOK.forEach(([hx, hy], i) => {
-      const a = HOOK[Math.max(0, i - 1)]!,
-        b = HOOK[Math.min(HOOK.length - 1, i + 1)]!
+      const a = HOOK[Math.max(0, i - 1)],
+        b = HOOK[Math.min(HOOK.length - 1, i + 1)]
       t.set((b[0] - a[0]) * c, b[1] - a[1], (b[0] - a[0]) * s).normalize()
       side.set(-s, 0, c)
       p.crossVectors(t, side)
@@ -156,17 +144,15 @@ function chains(
   g.setAttribute('hang', new THREE.Float32BufferAttribute(hang, 4))
   g.setAttribute('link', new THREE.Float32BufferAttribute(link, 3))
   g.setIndex(tri)
-  // Each swings in its own time, the long ones slowly, and the lower end a little behind the upper.
-  const SWING = /* glsl */ `
+  const SWING = `
 	{ float d = hang.y - transformed.y, w = sqrt(9.8 / hang.w), own = hang.x * 3.7 + hang.z * 5.3, t = wTime * w - 0.35 * d / hang.w;
 	vec2 a = (0.016 + 0.034 * wGust) * vec2(sin(t + own) + 0.4 * sin(t * 1.13 + own * 2.0), 0.6 * sin(t * 0.97 + own * 3.0) + 0.3 * sin(t * 1.21 + own));
 	transformed.xz += a * d; transformed.y += 0.5 * dot(a, a) * d; }`
-  // An oval ring one way and an edge the other, in turns down the chain. Far away it thickens to a line, for a line that is thinner than a point would flicker.
-  const LINK = /* glsl */ `
+  const LINK = `
 	if (vLink.z < 1.5) { float y = mod(vLink.y + vLink.z, 2.0) - 1.0, wide = fwidth(vLink.x) * 0.7;
 		float ring = abs(length(vec2(vLink.x, max(0.0, abs(y) - 0.22) * 1.65)) - 0.72) - 0.24, edge = max(abs(vLink.x) - 0.22, abs(1.0 - abs(y)) - 0.68);
 		if (mix(min(ring, edge), abs(vLink.x) - 0.45, smoothstep(0.5, 1.4, wide)) > wide * 0.5) discard; }`
-  const own = { wTime: shared.wTime!, wGust },
+  const own = { wTime: shared.wTime, wGust },
     vertex = (s: string) =>
       'attribute vec4 hang; attribute vec3 link; varying vec3 vLink; uniform float wTime, wGust;\n' +
       s.replace('#include <begin_vertex>', '#include <begin_vertex>\n	vLink = link;' + SWING)
@@ -201,13 +187,13 @@ function chains(
     mesh,
     only(seen) {
       let now = 0
-      for (let i = 0; i < rooms.length; i++) if (seen(rooms[i]!.zone)) now |= 1 << i
+      for (let i = 0; i < rooms.length; i++) if (seen(rooms[i].zone)) now |= 1 << i
       if (now === had) return
       had = now
       let n = 0
       for (let i = 0; i < rooms.length; i++)
         if (now & (1 << i)) {
-          const { piece } = rooms[i]!
+          const { piece } = rooms[i]
           ;(index.array as Uint16Array).set(piece, n)
           n += piece.length
         }
@@ -218,10 +204,9 @@ function chains(
   }
 }
 
-// ---------------------------------------------------------------- drops
 const CELL = 1.4,
-  BEAT = 0.4 // the rings in the puddles of shade.ts keep to these, so a drop lands where and when its ring begins
-export interface Drip {
+  BEAT = 0.4
+interface Drip {
   zone: ZoneId
   x: number
   z: number
@@ -230,10 +215,9 @@ export interface Drip {
   floor: number
   cell: [number, number] | null
 }
-/** Where it drips. In a room that is every hollow of the floor with a ring of its own, thinned out; at the mouth of the slip it runs off the lintel. */
 export function drips(noise: { data: ArrayLike<number>; width: number }): Drip[] {
   const { data, width: n } = noise,
-    texel = (x: number, y: number, c: number) => data[((((y % n) + n) % n) * n + (((x % n) + n) % n)) * 4 + c]! / 255
+    texel = (x: number, y: number, c: number) => data[((((y % n) + n) % n) * n + (((x % n) + n) % n)) * 4 + c] / 255
   const look = (x: number, y: number) => {
     const u = (x / 64) * n - 0.5,
       v = (y / 64) * n - 0.5,
@@ -250,7 +234,6 @@ export function drips(noise: { data: ArrayLike<number>; width: number }): Drip[]
   const under = (x: number, z: number) =>
     PROPS.some(p => x > p.x0 - 0.3 && x < p.x1 + 0.3 && z > p.z0 - 0.3 && z < p.z1 + 0.3) ||
     Object.values(STAIRS).some(s => x > s.x0 - 0.3 && x < s.x1 + 0.3 && z > s.z0 - 0.3 && z < s.z1 + 0.3)
-  // layer: which scan lies on the floor, wet: how wet the map says it is. Both belong to the formula of the puddles in shade.ts.
   for (const [zone, x0, x1, z0, z1, top, layer, wet, most] of [
     ['packing', -21.5, 1.6, -16.6, 0.6, 5.5, 3, 0.85, 26],
     ['cold', -21.5, -4.4, 1.9, 16.9, 3.3, 5, 0.5, 10],
@@ -295,7 +278,7 @@ export function drips(noise: { data: ArrayLike<number>; width: number }): Drip[]
   return out
 }
 function drops(shared: Shared, wSea: THREE.IUniform<number>, wFog: THREE.IUniform<number>): Map<string, THREE.Mesh> {
-  const all = drips((shared.wGrain!.value as THREE.DataTexture).image as { data: Uint8Array; width: number }),
+  const all = drips((shared.wGrain.value as THREE.DataTexture).image),
     out = new Map<string, THREE.Mesh>()
   const position = new THREE.Float32BufferAttribute(
     [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1],
@@ -306,10 +289,10 @@ function drops(shared: Shared, wSea: THREE.IUniform<number>, wFog: THREE.IUnifor
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending, // water only ever catches light: a drop is never darker than what is behind it
+    blending: THREE.AdditiveBlending,
     vertexShader:
       PROBES +
-      /* glsl */ `
+      `
 attribute vec4 drip; attribute vec3 cell; attribute float land; centroid varying vec2 vOn; varying vec4 vTone; varying float vRing; uniform float wTime, wSea, wFog; uniform sampler2D wGrain;
 void main() {
 	float beat = wTime * ${BEAT.toFixed(1)} + drip.z, age = fract(beat), n = floor(beat), y = land < -0.01 ? max(land, wSea) : land; vec3 p; float a;
@@ -326,7 +309,7 @@ void main() {
 	Baked k = wProbe(vec3(to.x, max(0.6, min(p.y, 3.0)), to.z)); a *= exp(-wFog * wFog * d * d); vTone = vec4(wAll(k) * 1.5 + 0.004, a);
 	gl_Position = a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: `
 centroid varying vec2 vOn; varying vec4 vTone; varying float vRing;
 void main() {
 	// A streak is thinner than a pixel: without the bounds its edge runs far past 1 and turns the drop inside out.
@@ -362,8 +345,6 @@ void main() {
   return out
 }
 
-// ---------------------------------------------------------------- what the tides leave
-/** The slip under the highest water so far is black and slick, and at each of the last four tides' heights lies a line of weed and froth. */
 function strand(shared: Shared, wMarks: THREE.IUniform<THREE.Vector4>, wFog: THREE.IUniform<number>): THREE.Mesh {
   const at: number[] = [],
     tri: number[] = [],
@@ -409,10 +390,10 @@ function strand(shared: Shared, wMarks: THREE.IUniform<THREE.Vector4>, wFog: THR
       polygonOffsetUnits: -1,
       vertexShader:
         PROBES +
-        /* glsl */ `
+        `
 varying vec3 vAt, vLit;
 void main() { vAt = position; Baked k = wProbe(position + vec3(0.0, 0.4, 0.0)); vLit = wAll(k); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec3 vAt, vLit; uniform vec4 wMarks; uniform float wFog; uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).g; }
 void main() {
@@ -439,11 +420,8 @@ void main() {
   return m
 }
 
-// ---------------------------------------------------------------- somebody outside
-/** From the inner face of the wall to where he goes, in metres. The boards hang at 0, the wall ends at 0.4 and the mist that he shows against begins at 2.6. */
 export const OUTSIDE = 2
 const PASS = { every: 40, spread: 30, first: 22, long: 9, half: 2.4, near: 2.2, far: 17, free: 9.5 }
-/** How far along his way he is, 0 to 1, after `t` seconds. One leg is stiff: he lurches and waits, and in the middle he stands still and looks in. */
 export function gait(t: number): { way: number; step: number; look: number } {
   const STOP = 3.6,
     stand = 1.7,
@@ -458,7 +436,6 @@ export function gait(t: number): { way: number; step: number; look: number } {
     look: smooth(STOP, STOP + 0.45, t) * (1 - smooth(STOP + stand - 0.3, STOP + stand + 0.1, t)),
   }
 }
-/** A flat shape that turns to the eye, black against the mist: a sou'wester, a long oilskin, arms that hang too low and a boathook that drags behind. */
 function somebody(
   shared: Shared,
   wFog: THREE.IUniform<number>,
@@ -474,17 +451,17 @@ function somebody(
     new THREE.ShaderMaterial({
       uniforms: {
         wFog,
-        wFlash: shared.wFlash!,
+        wFlash: shared.wFlash,
         wAt: { value: new THREE.Vector3() },
         wGait: { value: new THREE.Vector4() },
       },
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 uniform vec3 wAt; uniform vec4 wGait; varying vec2 vP;
 void main() { vP = position.xy; vec3 way = wAt - cameraPosition, side = normalize(vec3(-way.z, 0.0, way.x)) * wGait.z; gl_Position = projectionMatrix * viewMatrix * vec4(wAt + side * position.x + vec3(0.0, position.y, 0.0), 1.0); }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 uniform vec4 wGait; uniform vec3 wAt; uniform float wFlash, wFog; varying vec2 vP; // the step, the look, which way, how much of him there is
 float rod(vec2 p, vec2 a, vec2 b, float r0, float r1) { vec2 d = b - a; float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * k) - mix(r0, r1, k); }
 float blend(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
@@ -523,9 +500,9 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
   group.name = 'life'
   const wGust = { value: 0 },
     wFog = { value: 0 },
-    wSea = { value: WATER.calm as number },
+    wSea = { value: WATER.calm },
     marks = new THREE.Vector4()
-  shared.wGust = wGust // the fish in the cold store hang in the same draught, see shade.ts
+  shared.wGust = wGust
   const chain = chains(shared, wGust),
     drop = drops(shared, wSea, wFog),
     weed = strand(shared, { value: marks }, wFog),
@@ -547,15 +524,14 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
     here = '',
     shown = 0,
     middle = 0
-  const pass: { window: WindowPlace; at: THREE.Vector3 } = { window: WINDOWS[0]!, at: wAt.value }
+  const pass: { window: WindowPlace; at: THREE.Vector3 } = { window: WINDOWS[0], at: wAt.value }
   let on = false
   ctx.bus?.on('tide:start', () => {
     start = ctx.now
     tides++
     marks.set(LOW, marks.x, marks.y, marks.z)
-  }) // x belongs to the tide that comes now and grows with it, however high the ones before stood
+  })
 
-  /** Whether one of the drowned is near this window, on either side of it: then nobody else goes past. */
   const taken = (w: WindowPlace) => {
     for (const z of ctx.zombies?.list ?? []) {
       const p = z.position
@@ -563,12 +539,11 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
     }
     return false
   }
-  /** The window that the eye looks at, if it is one of this room, near enough and free. */
   function choose(): WindowPlace | null {
     const e = ctx.camera.matrixWorld.elements,
-      x = e[12]!,
-      z = e[14]!,
-      long = Math.hypot(e[8]!, e[10]!) || 1
+      x = e[12],
+      z = e[14],
+      long = Math.hypot(e[8], e[10]) || 1
     let best: WindowPlace | null = null,
       most = 0.72
     for (const w of WINDOWS) {
@@ -577,7 +552,7 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
         dz = w.at[2] - z,
         d = Math.hypot(dx, dz),
         out = Math.abs(Math.sin(w.yaw)) > 0.5 ? Math.abs(dx) : Math.abs(dz),
-        cos = (-dx * e[8]! - dz * e[10]!) / (d * long)
+        cos = (-dx * e[8] - dz * e[10]) / (d * long)
       if (d > PASS.near && d < PASS.far && out > d * 0.45 && cos > most && !taken(w)) {
         most = cos
         best = w
@@ -611,7 +586,7 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
       level = tide
       blow = gust(ctx.now, tide, start)
       creep += (Math.min(0.17, 0.03 * Math.max(0, tides - 1)) - creep) * Math.min(1, dt / 5)
-      marks.x = Math.max(marks.x, WATER.calm + (WATER.high - WATER.calm) * tide - 0.06 * dice(tides + 0.4)) // late tides all rise as high: each leaves its line a few centimetres elsewhere
+      marks.x = Math.max(marks.x, WATER.calm + (WATER.high - WATER.calm) * tide - 0.06 * dice(tides + 0.4))
       if (on) {
         since += dt
         shown = Math.max(0, Math.min(1, shown + (taken(pass.window) || pass.window.zone !== here ? -dt * 3 : dt * 2)))
@@ -625,19 +600,19 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
         const e = ctx.camera.matrixWorld.elements,
           along = Math.abs(Math.sin(w.yaw)) > 0.5 ? 2 : 0,
           wall = 2 - along,
-          off = Math.abs(e[12 + wall]! - w.at[wall]!)
+          off = Math.abs(e[12 + wall] - w.at[wall])
         pass.window = w
         since = shown = 0
         on = true
         side = dice(times + 0.2) < 0.5 ? -1 : 1
-        middle = Math.max(-0.9, Math.min(0.9, ((w.at[along]! - e[12 + along]!) * OUTSIDE) / Math.max(1.5, off))) // where the look through the middle of the window meets his way
+        middle = Math.max(-0.9, Math.min(0.9, ((w.at[along] - e[12 + along]) * OUTSIDE) / Math.max(1.5, off)))
       }
     },
     show(seen, zone = here) {
       here = zone
       chain.only(seen)
       weed.visible = seen('slipway')
-      for (const [z, m] of drop) m.visible = z === here && !(on && weed.visible) // while somebody goes past and the slip is in view too, four draw calls are enough
+      for (const [z, m] of drop) m.visible = z === here && !(on && weed.visible)
     },
     frame(alpha, zone) {
       here = zone
@@ -652,11 +627,11 @@ export function createLife(ctx: Ctx, shared: Shared): Life {
         k = middle + side * PASS.half * (2 * g.way - 1),
         out = Math.sin(w.yaw) * OUTSIDE,
         back = Math.cos(w.yaw) * OUTSIDE,
-        x = Math.abs(back) > 1 // yaw looks into the room, so this leads out of it
+        x = Math.abs(back) > 1
       wAt.value.set(w.at[0] + (x ? k : out), 0, w.at[2] + (x ? back : k))
       const e = ctx.camera.matrixWorld.elements,
-        rx = -(wAt.value.z - e[14]!),
-        rz = wAt.value.x - e[12]!
+        rx = -(wAt.value.z - e[14]),
+        rz = wAt.value.x - e[12]
       wGait.value.set(
         g.step,
         g.look,

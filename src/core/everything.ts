@@ -1,14 +1,5 @@
-import type { DirectionalLight, InstancedBufferGeometry, InstancedMesh, Material, Object3D } from 'three'
+import type { DirectionalLight, InstancedBufferGeometry, InstancedMesh, Object3D } from 'three'
 
-/**
- * Shows all there is in `scene`, hidden or not, in front of the camera or not, and asks every light for its shadows, so that one
- * picture sends all of it to the graphics card. Lights stay on or off, because another number of them makes other shaders.
- * A mesh of which there is none yet, like the splinters of a board, gets one, or its first would be drawn in the middle of play. Gives back
- * what undoes it.
- * three.js draws nearly all shadows with one material, which takes on the sides and the picture of each thing in turn. It asks whether that needs another
- * shader only when the kind of mesh changes. So which shaders there are would depend on what happens to be drawn one after the other, and a missing
- * one would be built in the middle of play. Here it asks for every thing.
- */
 export function everything(scene: Object3D): () => void {
   const lit = new Set<Object3D>(),
     was: [Object3D, boolean, boolean][] = []
@@ -44,14 +35,14 @@ export function everything(scene: Object3D): () => void {
       })
     }
     if (o.castShadow && !isLight(o)) {
-      const before = o.onBeforeShadow,
-        own = Object.hasOwn(o, 'onBeforeShadow')
-      o.onBeforeShadow = function (...a) {
-        ;(a[5] as Material).needsUpdate = true
-        before.apply(this, a)
+      const own = Object.getOwnPropertyDescriptor(o, 'onBeforeShadow'),
+        before = o.onBeforeShadow.bind(o)
+      o.onBeforeShadow = (...a) => {
+        a[5].needsUpdate = true
+        before(...a)
       }
       undo.push(() => {
-        if (own) o.onBeforeShadow = before
+        if (own) Object.defineProperty(o, 'onBeforeShadow', own)
         else delete (o as Partial<Object3D>).onBeforeShadow
       })
     }
@@ -64,7 +55,6 @@ export function everything(scene: Object3D): () => void {
     for (const f of undo) f()
   }
 }
-/** Any light. Only those that can throw a shadow have `castShadow` set, and they all have a `shadow`. */
 function isLight(o: Object3D): o is DirectionalLight {
   return 'isLight' in o
 }

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { runInThisContext } from 'node:vm'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { GLOW, GLOWS, SIDES, SWING, createGlows } from '../../src/world/glow.ts'
@@ -23,13 +24,12 @@ const made = (fewerFlashes = false) => {
     ctx: ctx as { now: number },
     shared,
     list: glows.list,
-    frame(tide: number) {
+    frame: (tide: number) => {
       signals.frame(ctx.now, tide, 0)
       glows.frame()
     },
   }
 }
-/** How much light a wall one metre from the lamp in the direction (x, z) gets. */
 const reaches = (g: ReturnType<typeof made>['list'][number], x: number, z: number) => {
   const b = g.beam!,
     d = new THREE.Vector3(x, -0.42, z).normalize().dot(b.dir)
@@ -76,14 +76,12 @@ describe('the coloured lamps', () => {
     }
   })
   it('are as weak with fewer flashes as they were when that was measured, less red, and themselves again without', () => {
-    // tools/flashes.ts --fewer: at full strength the shutter had 58 % of a view with more than three red flashes in a second, and the quay 46 % with bright ones. 25 % is the limit.
     const { ctx, list, frame } = made(),
       settings = (ctx as unknown as Ctx).settings,
       sum = (c: THREE.Color) => c.r + c.g + c.b,
       full = list.map(g => g.color.clone())
     settings.fewerFlashes = true
     frame(1)
-    // How much of its light each one had left when it was measured, and how much of that was red. Whoever raises one of these measures again.
     const measured: Record<string, [light: number, red: number]> = {
       tide: [0.339, 0.7],
       'tide-rest': [0.339, 0.7],
@@ -95,20 +93,18 @@ describe('the coloured lamps', () => {
     }
     expect(Object.keys(measured).sort()).toEqual(list.map(g => g.id).sort())
     list.forEach((g, i) => {
-      const [light, red] = measured[g.id]!
-      expect(sum(g.color) / sum(full[i]!), g.id).toBeLessThan(light + 0.002)
+      const [light, red] = measured[g.id]
+      expect(sum(g.color) / sum(full[i]), g.id).toBeLessThan(light + 0.002)
       expect(g.color.r / sum(g.color), g.id).toBeLessThan(red + 0.002)
     })
     settings.fewerFlashes = false
     frame(1)
-    list.forEach((g, i) => expect(g.color.equals(full[i]!), g.id).toBe(true))
+    list.forEach((g, i) => expect(g.color.equals(full[i]), g.id).toBe(true))
   })
   it('find in the sheet what the camera drew there', () => {
-    // The lines of the shader that choose a square and a place in it, as they stand there.
     const lines = GLOW.match(/if \(a\.x >= a\.y[\s\S]*?5\.0; }/)![0],
-      pick = new Function(
-        'v',
-        `let uv,side;const vec2=(x,y)=>({x,y,d(k){return{x:x/k,y:y/k}}}),a={x:Math.abs(v.x),y:Math.abs(v.y),z:Math.abs(v.z)},s={x:v.x<0?-1:1,y:v.y<0?-1:1,z:v.z<0?-1:1};${lines.replace(/(vec2\([^;]*\)) \/ (a\.[xyz]);/g, '$1.d($2);')}return{uv,side}`,
+      pick = runInThisContext(
+        `v => {let uv,side;const vec2=(x,y)=>({x,y,d(k){return{x:x/k,y:y/k}}}),a={x:Math.abs(v.x),y:Math.abs(v.y),z:Math.abs(v.z)},s={x:v.x<0?-1:1,y:v.y<0?-1:1,z:v.z<0?-1:1};${lines.replace(/(vec2\([^;]*\)) \/ (a\.[xyz]);/g, '$1.d($2);')}return{uv,side}}`,
       ) as (v: THREE.Vector3) => { uv: { x: number; y: number }; side: number }
     const eye = new THREE.PerspectiveCamera(90, 1, 0.1, 60),
       v = new THREE.Vector3(),
@@ -117,7 +113,7 @@ describe('the coloured lamps', () => {
       v.set(Math.sin(i * 1.7), Math.sin(i * 2.9 + 1), Math.sin(i * 4.3 + 2))
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 0.05) continue
       const { uv, side } = pick(v),
-        [f, up] = SIDES[side]!
+        [f, up] = SIDES[side]
       eye.position.set(0, 0, 0)
       eye.up.copy(up)
       eye.lookAt(f)
@@ -130,7 +126,7 @@ describe('the coloured lamps', () => {
   })
   it('stand in their own room, clear of the walls, so that what the room throws back of them stays in it', () => {
     for (const g of made().list) {
-      const [x0, x1, z0, z1] = ZONES.find(z => z.id === g.zone)!.rects[0]!,
+      const [x0, x1, z0, z1] = ZONES.find(z => z.id === g.zone)!.rects[0],
         { x, z } = g.position
       expect(Math.min(x - x0, x1 - x, z - z0, z1 - z), g.id).toBeGreaterThan(0.5)
     }
@@ -138,7 +134,7 @@ describe('the coloured lamps', () => {
   it('go with the flame of a lantern that swings, while their squares stay where they were drawn', () => {
     const { ctx, shared, list, frame } = made(),
       port = list.find(g => g.id === 'port')!,
-      flame = (shared.wLanternAt!.value as THREE.Vector3[])[0]!
+      flame = (shared.wLanternAt.value as THREE.Vector3[])[0]
     let most = 0
     for (let i = 0; i < 600; i++) {
       ctx.now = i / 60
@@ -149,7 +145,7 @@ describe('the coloured lamps', () => {
     expect(most).toBeGreaterThan(0.05)
     expect(most).toBeLessThan(SWING)
     createGlows(list, shared)
-    const from = (shared.gFrom!.value as THREE.Vector3[])[list.indexOf(port)]!,
+    const from = (shared.gFrom.value as THREE.Vector3[])[list.indexOf(port)],
       before = from.clone()
     ctx.now += 1.3
     frame(1)
@@ -183,7 +179,7 @@ describe('the coloured lamps', () => {
     expect(drawn.length).toBe(list.length * 6)
     expect(glows.renew()).toBe(list.length * 6)
     glows.draw(card, Infinity, none)
-    const from = shared.gFrom!.value as THREE.Vector3[],
+    const from = shared.gFrom.value as THREE.Vector3[],
       v = new THREE.Vector4(),
       many: Record<string, number> = {}
     for (const d of DOORS) {
@@ -195,17 +191,16 @@ describe('the coloured lamps', () => {
       expect(glows.renew(box)).toBe(n)
       glows.draw(card, Infinity, none)
       expect(drawn.length).toBe(n)
-      // Every point of the opening that the light of a lamp gets to is in a square that was drawn.
       list.forEach((g, i) => {
         for (let k = 0; k < 9 ** 3; k++) {
           const p = [k % 9, Math.floor(k / 9) % 9, Math.floor(k / 81)].map(
-            (s, c) => low[c]! + ((high[c]! - low[c]!) * s) / 8,
+            (s, c) => low[c] + ((high[c] - low[c]) * s) / 8,
           )
-          if (from[i]!.distanceTo(new THREE.Vector3(...p)) > g.reach) continue
+          if (from[i].distanceTo(new THREE.Vector3(...p)) > g.reach) continue
           expect(
             drawn.some(q => {
-              if (!q.at.equals(from[i]!)) return false
-              v.set(p[0]!, p[1]!, p[2]!, 1).applyMatrix4(q.sees)
+              if (!q.at.equals(from[i])) return false
+              v.set(p[0], p[1], p[2], 1).applyMatrix4(q.sees)
               return (
                 v.w > 0 && Math.abs(v.x) <= v.w * 1.000001 && Math.abs(v.y) <= v.w * 1.000001 && Math.abs(v.z) <= v.w
               )

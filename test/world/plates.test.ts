@@ -22,7 +22,7 @@ describe('the painted pictures of the opening', () => {
     for (const s of shots) {
       const way = SHOTS.find(q => q.id === s.id)!,
         eye = middle(s.id)
-      expect(eye.distanceTo(v(s.eye))).toBeLessThan(0.001) // whoever moves the camera in layout.ts paints anew: tools/world/opening.py
+      expect(eye.distanceTo(v(s.eye))).toBeLessThan(0.001)
       expect(v(way.look).sub(eye).normalize().dot(v(s.ahead))).toBeGreaterThan(0.99999)
       expect(Math.abs(v(s.right).cross(v(s.up)).dot(v(s.ahead)) + 1)).toBeLessThan(0.0001)
     }
@@ -31,13 +31,13 @@ describe('the painted pictures of the opening', () => {
     for (const s of shots) {
       const way = SHOTS.find(q => q.id === s.id)!,
         tall = Math.tan((way.fov * Math.PI) / 360),
-        far = s.layers[0]!
-      expect(Math.max(...s.layers.map(l => l.across[1]!))).toBeGreaterThan((tall * 21) / 9)
-      expect(Math.min(...s.layers.map(l => l.across[0]!))).toBeLessThan((-tall * 21) / 9)
+        far = s.layers[0]
+      expect(Math.max(...s.layers.map(l => l.across[1]))).toBeGreaterThan((tall * 21) / 9)
+      expect(Math.min(...s.layers.map(l => l.across[0]))).toBeLessThan((-tall * 21) / 9)
       if (way.tall) {
         const k = Math.tan((way.tall * Math.PI) / 360)
-        expect(far.up[1]!).toBeGreaterThan(k)
-        expect(Math.min(...s.layers.map(l => l.up[0]!))).toBeLessThan(-k)
+        expect(far.up[1]).toBeGreaterThan(k)
+        expect(Math.min(...s.layers.map(l => l.up[0]))).toBeLessThan(-k)
       }
     }
   })
@@ -73,7 +73,7 @@ describe('the painted pictures of the opening', () => {
     for (const s of shots) {
       const b = readFileSync(file(`open-${s.id}-net.webp`))
       expect(b.toString('latin1', 12, 16)).toBe('VP8L')
-    } // a net with loss would be a crumpled one
+    }
   })
 })
 
@@ -124,12 +124,12 @@ describe('where the camera is', () => {
     eye.updateMatrixWorld()
     below(eye, under, WATER.calm)
     const p = v([1, 5, -17]),
-      q = v([1, 2 * WATER.calm - 5, -17]) // the same point, and where it seems to be under the water
+      q = v([1, 2 * WATER.calm - 5, -17])
     p.applyMatrix4(under.matrixWorldInverse).applyMatrix4(under.projectionMatrix)
     q.applyMatrix4(eye.matrixWorldInverse).applyMatrix4(eye.projectionMatrix)
     expect(p.x * 1.15).toBeCloseTo(q.x, 5)
     expect(p.y * 1.4 - 0.9).toBeCloseTo(q.y, 5)
-    expect(p.z).toBeCloseTo(q.z, 5) // it goes from -2.3 to 0.5 where the eye sees from -1 to 1
+    expect(p.z).toBeCloseTo(q.z, 5)
   })
 })
 
@@ -139,9 +139,9 @@ describe('on the graphics card', () => {
   let asked: { resizeWidth?: number }[] = []
   beforeEach(() => {
     asked = []
-    global.createImageBitmap = async (_b: Blob, o: { resizeWidth?: number }) => {
+    global.createImageBitmap = (_b: Blob, o: { resizeWidth?: number }) => {
       asked.push(o)
-      return { width: 4, height: 4, close() {} }
+      return Promise.resolve({ width: 4, height: 4, close() {} })
     }
   })
   afterEach(() => {
@@ -180,7 +180,7 @@ describe('on the graphics card', () => {
         quality,
         now: 0,
         fx: { shot: null as unknown },
-        assets: { binary: async () => new ArrayBuffer(8) },
+        assets: { binary: () => Promise.resolve(new ArrayBuffer(8)) },
       },
       plates = await createPlates(ctx as unknown as Ctx, {
         wFlash: { value: 0 },
@@ -204,14 +204,14 @@ describe('on the graphics card', () => {
     w.go(middle('windows'))
     expect(w.plates.show(false)).toBe(true)
     expect(w.drawn).toEqual(['sea', 'windows'])
-    w.go(v(SHOTS[2]!.from))
+    w.go(v(SHOTS[2].from))
     expect(w.plates.show(false)).toBe(false)
     expect(w.plates.group.visible).toBe(false)
     w.ctx.fx.shot = null
     w.go(middle('sea'))
     expect(w.plates.show(false)).toBe(false)
     expect(w.plates.show(true)).toBe(false)
-    expect(w.plates.group.visible).toBe(true) // the picture that builds every shader has them in it, and the building as well
+    expect(w.plates.group.visible).toBe(true)
   })
   it('lets go of them once the run has begun, and has them again in the menu', async () => {
     const w = await world()
@@ -232,7 +232,7 @@ describe('on the graphics card', () => {
     expect(w.plates.show(false)).toBe(false)
     expect(gone).toBe(shots.reduce((n, s) => n + s.layers.length, 0))
     await w.plates.fill()
-    expect(w.sent()).toBe(FILES) // the card came back in the middle of a run: they are not wanted there
+    expect(w.sent()).toBe(FILES)
     w.bus.emit('screen', { screen: 'menu', from: 'over' })
     await settle()
     expect(w.sent()).toBe(FILES * 2)

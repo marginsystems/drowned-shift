@@ -29,8 +29,8 @@ function setup(from: Place = 'packing') {
   return { camera, fog, eye, go, to, frame }
 }
 const off = (fog: THREE.FogExp2, p: Place) =>
-  Math.abs(fog.density - THICK[p]!) +
-  (['r', 'g', 'b'] as const).reduce((n, k) => n + Math.abs(fog.color[k] - (HAZE[p] ?? HAZE.slipway!)[k]), 0)
+  Math.abs(fog.density - THICK[p]) +
+  (['r', 'g', 'b'] as const).reduce((n, k) => n + Math.abs(fog.color[k] - (HAZE[p] ?? HAZE.slipway)[k]), 0)
 
 describe('the eye', () => {
   it('finds the air of the place it is put in at once, from anywhere to anywhere', () => {
@@ -49,7 +49,6 @@ describe('the eye', () => {
   })
   it('gets used to the air of a room it walks or runs into, however slow the pictures come', () => {
     for (const step of [0.08, 0.5]) {
-      // 5 m/s at 60 and at 10 pictures a second
       const s = setup('packing')
       let z = -1.5
       s.go(-17.2, 1.65, z)
@@ -64,7 +63,7 @@ describe('the eye', () => {
       }
       expect(s.eye.zone).toBe('cold')
       expect(cuts).toBe(0)
-      expect(s.fog.density).toBeLessThan(at + (THICK.cold! - at) * 0.2)
+      expect(s.fog.density).toBeLessThan(at + (THICK.cold - at) * 0.2)
       for (let i = 0; i < 300; i++) s.frame()
       expect(off(s.fog, 'cold')).toBeLessThan(1e-4)
     }
@@ -73,11 +72,11 @@ describe('the eye', () => {
     const s = setup('packing')
     s.to('slipway')
     s.fog.density = 0.14
-    s.fog.color.setRGB(0.1, 0.12, 0.13) // the thick of a fog tide
+    s.fog.color.setRGB(0.1, 0.12, 0.13)
     s.eye.place(0, 0, true, true)
     expect(s.fog.density).toBeCloseTo(0.14, 1)
     expect(s.fog.color.g).toBeCloseTo(0.12, 1)
-    expect(s.eye.density).toBeCloseTo(THICK.slipway!, 6)
+    expect(s.eye.density).toBeCloseTo(THICK.slipway, 6)
     s.frame()
     expect(off(s.fog, 'slipway')).toBeLessThan(1e-6)
   })
@@ -90,7 +89,6 @@ describe('the live lamps after a cut', () => {
       lamps = createLamps(
         { now: 0, quality, settings: {}, camera, bus: { on: () => () => {}, emit() {} } } as unknown as Ctx,
         power,
-        {},
       )
     const spots = lamps.group.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[]
     return {
@@ -120,7 +118,7 @@ describe('the live lamps after a cut', () => {
             s.go(b, 0, true)
             const sorted = (l: number[][]) =>
               l
-                .filter(v => v[0]! > 0)
+                .filter(v => v[0] > 0)
                 .map(v => v.join())
                 .sort()
             expect(sorted(s.now()), `${quality}: ${a} to ${b}`).toEqual(sorted(after.now()))

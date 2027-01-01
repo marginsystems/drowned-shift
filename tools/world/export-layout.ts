@@ -1,4 +1,3 @@
-// Writes src/world/layout.ts as JSON for the Blender build: node tools/world/export-layout.ts out.json
 import { writeFileSync } from 'node:fs'
 import * as L from '../../src/world/layout.ts'
 writeFileSync(

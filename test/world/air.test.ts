@@ -11,7 +11,6 @@ describe('the moonlight in the air', () => {
   const way = new THREE.Vector3(...MOON).normalize(),
     at = new THREE.Vector3(),
     get = (name: string) => g.getAttribute(name) as THREE.BufferAttribute
-  /** Every opening that the moon could shine through: its wall, and its lower corner. */
   const open = [
     ...WINDOWS.filter(w => !w.open).map(w => {
       const x = Math.abs(Math.sin(w.yaw)) < 0.5
@@ -23,17 +22,16 @@ describe('the moonlight in the air', () => {
     const met = new Set<number>()
     for (let i = 0; i < g.instanceCount; i++) {
       at.fromBufferAttribute(get('origin'), i)
-      // Back along the light one comes to the corner of one opening.
       const k = open.findIndex(o => {
           const s = ((o.x ? at.z : at.x) - o.wall) / (o.x ? way.z : way.x),
             p = at.clone().addScaledVector(way, -s)
           return s > 0 && Math.abs((o.x ? p.x : p.z) - o.a) < 1e-4 && Math.abs(p.y - o.y) < 1e-4
         }),
-        o = open[k]!
+        o = open[k]
       expect(k, `shaft ${i} belongs to no window`).toBeGreaterThanOrEqual(0)
       met.add(k)
       expect(Math.abs((o.x ? at.z : at.x) - o.wall)).toBeGreaterThan(WALL / 2 + 0.05)
-      expect(at.y + (o.top - o.y) + way.y * get('strong').getY(i)).toBeCloseTo(0, 4) // its upper edge ends on the floor
+      expect(at.y + (o.top - o.y) + way.y * get('strong').getY(i)).toBeCloseTo(0, 4)
     }
     expect(met.size).toBe(g.instanceCount)
     expect(met.size).toBe(open.filter(o => (o.x ? way.z : way.x) * -Math.sign(o.wall) >= 0.2).length)
@@ -42,7 +40,7 @@ describe('the moonlight in the air', () => {
   it('keeps moonlight behind the hands when the near plane slices the packing window shaft', () => {
     const material = (air.group.getObjectByName('shafts') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>)
       .material
-    expect(material.side).toBe(THREE.BackSide) // The exit face covers the whole shaft here.
+    expect(material.side).toBe(THREE.BackSide)
     expect(material.depthTest).toBe(true)
     expect(material.depthWrite).toBe(false)
     const plain = Number(material.fragmentShader.match(/gl_FragDepth = max\(gl_FragCoord\.z, ([\d.]+)/)?.[1])
@@ -50,8 +48,6 @@ describe('the moonlight in the air', () => {
     expect(plain).toBeGreaterThan(GUN_DEPTH)
     expect(1 - reversed).toBeCloseTo(plain)
 
-    // At 1440 × 900 the top face passed through the gun at row 800 and was clipped
-    // away by row 850. The ray is parametrised by distance along the camera's -Z.
     const camera = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200)
     camera.rotation.x = -0.2
     const top = WINDOW.top + (way.y / way.z) * 1.2
@@ -77,8 +73,6 @@ describe('the moonlight in the air', () => {
     expect(band).toBeLessThan(GUN_DEPTH)
     expect(onScreen(850)).toBeLessThan(0)
 
-    // The eye is inside. The shaft ends one metre away. A person halfway
-    // through the beam must block it, but the far wall must still show it.
     const depth = (t: number) => new THREE.Vector3(0, 0, -t).applyMatrix4(camera.projectionMatrix).z * 0.5 + 0.5
     const dust = Math.max(plain, depth(1)),
       reverseDust = Math.min(reversed, 1 - depth(1))
@@ -147,8 +141,8 @@ describe('the moonlight in the air', () => {
         whole.push(get('strong').getX(i) * (1 - (0.82 * n) / 6))
       }
       for (let n = 1; n <= 6; n++) {
-        expect(whole[n]!, `${n} planks`).toBeLessThan(whole[n - 1]!)
-        expect(gap[n]!).toBeGreaterThan(gap[n - 1]!)
+        expect(whole[n], `${n} planks`).toBeLessThan(whole[n - 1])
+        expect(gap[n]).toBeGreaterThan(gap[n - 1])
       }
       expect(get('strong').getX(pane)).toBe(was)
     })

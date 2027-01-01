@@ -6,9 +6,9 @@ export function createBus(): Bus {
     on(name, fn) {
       let set = all.get(name)
       if (!set) all.set(name, (set = new Set()))
-      set.add(fn as Fn)
+      set.add(fn)
       return () => {
-        set.delete(fn as Fn)
+        set.delete(fn)
       }
     },
     emit(name, e) {

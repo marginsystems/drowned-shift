@@ -1,5 +1,3 @@
-// Where the eye is, and the air it looks through. Whoever walks into a room gets used to its air. A camera that jumps to another place, at the
-// end of a tide or at the start of a run, has to find it there at once.
 import * as THREE from 'three'
 import { zoneOf } from './layout.ts'
 
@@ -17,15 +15,11 @@ export const THICK: Record<string, number> = {
   outside: 0.014,
 }
 
-export interface Eye {
+interface Eye {
   readonly at: THREE.Vector3
   readonly zone: string
-  /** Without what fx lays on top. */
   readonly density: number
-  /** Whether the camera has jumped since place() was last called: more than 2 m, or more than 0.7 m and into another room. Nobody walks as far from
-   *  one picture to the next, not even through a door. It knows rooms and no walls: a short move behind a wall of the same room is no jump. */
   jumped(): boolean
-  /** `cut`: nothing fades. `drawing`: a picture is on its way, and fx has lent the fog for it. What a fog tide adds to it stays. */
   place(dt: number, tide: number, cut: boolean, drawing: boolean): void
 }
 export function createEye(camera: THREE.Camera, fog: THREE.FogExp2): Eye {
@@ -49,8 +43,8 @@ export function createEye(camera: THREE.Camera, fog: THREE.FogExp2): Eye {
         { r, g, b } = own.color,
         was = own.density,
         c = fog.color
-      own.color.lerp(HAZE[eye.zone] ?? HAZE.slipway!, k)
-      own.density += (THICK[eye.zone]! * (1 + tide * 0.9) - was) * k
+      own.color.lerp(HAZE[eye.zone] ?? HAZE.slipway, k)
+      own.density += (THICK[eye.zone] * (1 + tide * 0.9) - was) * k
       if (drawing) {
         c.setRGB(
           Math.max(0, c.r + own.color.r - r),

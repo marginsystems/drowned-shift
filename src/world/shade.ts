@@ -1,13 +1,3 @@
-// How the cannery is lit. The light is baked in Blender (tools/world/build.py) in three sets: `a` is the moon and the sky, `b` is every
-// lamp and fire that stands still, `live` those that turn, swing or pass by (signals.ts), one of them in each colour. b is multiplied by the
-// power of its zone, so that the light on the walls dips with the lamp that makes it, and live by where its lamps point right now.
-//
-// Whatever moves takes the same light from probes, one box of them for each zone so that none leaks through a wall.
-//
-// Our own live lights are the ones that cast shadows: a few spots, put on the lamps nearest to the player, and the moon. The bake already
-// holds their light. So on the building they only take light away, where something that moves stands in it, and add a highlight. On
-// things that move, their part of the probe light is swapped for the real thing, with an edge and a shadow. Lights without a shadow map
-// (a muzzle flash) are not ours and do what they always do.
 import * as THREE from 'three'
 import { SIGNALS, type V3 } from './layout.ts'
 import { GLOW, glowLights } from './glow.ts'
@@ -17,8 +7,7 @@ import { WAKE } from './wake.ts'
 const vec = (v: V3) => `vec3(${v.map(n => n.toFixed(5)).join(', ')})`,
   { tide: T, red: R, green: G, far: F } = SIGNALS,
   cd = (w: number) => (w / (4 * Math.PI)).toFixed(4)
-/** The lamps that move, for every shader: signals.ts says where they point, the bake how much of each gets to a place. */
-const LIVE = /* glsl */ `
+const LIVE = `
 uniform vec4 wTideLamp; uniform vec3 wLanternAt[2], wLanternWay[2], wFar; uniform vec2 wCalm; // what is left of the lamps on the quay, and how pale all of them are: with fewer flashes on
 const vec3 wBeam = normalize(${vec(F.at.map(v => -v) as unknown as V3)}); // the way of the lighthouse's light
 /** How much of the full light of each lamp goes to p right now. In the packing hall red is the tide lamp, on the slip the harbour. */
@@ -39,7 +28,7 @@ vec4 wToLamp(int i, vec3 p) {
 }
 `
 
-export const PROBES = /* glsl */ `
+export const PROBES = `
 uniform highp sampler3D wProbes;
 uniform vec3 wLow[4], wStep[4], wCount[4], wProbeSize, wMoonDir, wMoonColor, wSkyColor;
 uniform float wFirst[4], wFlash; uniform vec3 wPower[4];
@@ -66,13 +55,11 @@ float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 wAll(Baked k) { return k.a + k.b + wHues(k.live); }
 `
 
-/** What shines, for the shader of a pixel. */
-const SHINES = /* glsl */ `${ROOMS}
+const SHINES = `${ROOMS}
 /** The way a rough surface looks: less and less like a mirror, and more straight ahead. */
 vec3 wGlance(vec3 v, vec3 n, float rough) { return inverseTransformDirection(normalize(mix(reflect(-v, n), n, rough * rough)), viewMatrix); }
 `
 
-/** The chunk of three.js that adds up the live lights, with ours singled out. `own` is what happens with one of ours. */
 function lights(point = ''): string {
   const re =
     'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'
@@ -86,7 +73,6 @@ function lights(point = ''): string {
     ['spot', 'NUM_SPOT_LIGHT_SHADOWS', 'spotLightShadow = spotLightShadows[ i ];'],
     ['dir', 'NUM_DIR_LIGHT_SHADOWS', 'directionalLightShadow = directionalLightShadows[ i ];'],
   ] as const) {
-    // The shadow map is only looked at where the lamp has something to give: 16 texels for each lamp are most of what a pixel costs.
     const own = kind === 'spot' ? 'wBakedB' : 'wBakedA',
       all = '( directLight.visible && receiveShadow )',
       from = s.indexOf(all, s.indexOf(at))
@@ -99,20 +85,16 @@ function lights(point = ''): string {
       `#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < ${count} )\n if (directLight.visible) W_OWN(${own})\n #else\n ${re}\n #endif` +
       s.slice(i + re.length)
   }
-  // The points are the shots and the flare. point: what the surface does with their light.
-  // Most of the time they are off, and then not even their distance is worked out.
   const at = 'pointLight = pointLights[ i ];'
   if (!s.includes(at)) throw new Error('three.js changed its light loop: ' + at)
   const i = s.indexOf(re, s.indexOf(at))
   s = s.slice(0, i) + (point || re) + ' }' + s.slice(i + re.length)
   swap(at, at + ' if ( pointLight.color != vec3( 0.0 ) ) {')
-  // Where a light does not get to, three.js works out a highlight all the same.
   return s.replaceAll(re, `if (directLight.visible) ${re}`)
 }
 
-/** For everything that is not the building. */
 const MOVING = {
-  before: /* glsl */ `
+  before: `
 vec3 wN = inverseTransformDirection(normal, viewMatrix);
 Baked wBaked = wProbe(vWorldAt + wN * 0.12);
 { // Close to the wall outside it is almost night: what comes, comes from the sea. Whoever stands at a window is black against the mist, with an edge of light.
@@ -133,15 +115,14 @@ vec4 wBakedA = vec4(wBaked.aSlope, wLum(wBaked.a)), wBakedB = vec4(wBaked.bSlope
 	wIrr = max(vec3(0.0), wIrr - wBefore * seen * max(0.0, (abs(l.x) + abs(l.y) + abs(l.z)) / 6.0 + 0.5 * dot(l, wN))); \\
 	directLight.color *= seen; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
 `,
-  /** Of what the probes have of the lamps that move, two thirds come straight from them. For those glow.ts draws the real thing, with an edge and a shadow. The lighthouse is too far away for that. */
-  live: /* glsl */ `
+  live: `
 for (int i = 0; i < 3; i++) if (wBaked.live[i] > 1e-4) {
 	wIrr += wHue(i) * wBaked.live[i] * 1.05; if (i < 2) continue;
 	vec4 to = wToLamp(i, vWorldAt); IncidentLight one; one.visible = true; one.direction = (viewMatrix * vec4(to.xyz, 0.0)).xyz; one.color = wHue(i) * min(8.4 * wBaked.live[i], to.w);
 	RE_Direct( one, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 }
 `,
-  after: /* glsl */ `
+  after: `
 irradiance = wIrr; iblIrradiance = vec3(0.0);
 #ifdef RE_IndirectSpecular
 	radiance += wShine(vWorldAt, wN * 0.12, wGlance(geometryViewDir, geometryNormal, material.roughness), material.roughness) * clamp(wLum(wIrr) * 3.0 + 0.3, 0.3, 1.2);
@@ -152,7 +133,6 @@ irradiance = wIrr; iblIrradiance = vec3(0.0);
 `,
 }
 
-/** Smooth noise to tile: 64 cells of 8 texels, four of them that have nothing to do with each other. A look into it costs a tenth of making it. */
 export function grain(): THREE.DataTexture {
   const cells = 64,
     k = 8,
@@ -172,7 +152,7 @@ export function grain(): THREE.DataTexture {
         i1 = (i + 1) % cells,
         j1 = (j + 1) % cells
       for (let c = 0; c < 4; c++) {
-        const d = (a: number, b: number) => dots[(b * cells + a) * 4 + c]!
+        const d = (a: number, b: number) => dots[(b * cells + a) * 4 + c]
         out[(y * n + x) * 4 + c] = Math.round(
           255 * ((d(i, j) * (1 - fx) + d(i1, j) * fx) * (1 - fy) + (d(i, j1) * (1 - fx) + d(i1, j1) * fx) * fy),
         )
@@ -189,19 +169,17 @@ export function grain(): THREE.DataTexture {
 
 export type Shared = Record<string, THREE.IUniform>
 const done = new WeakSet<THREE.Material>()
-/** Gives a material that three.js lights the light of the cannery. Keeps an onBeforeCompile that is already there.
- *  shared may still be empty: the files of the map can come after those of a gun. The place among the changes of the shader is taken at once all the same, because another part puts its own on top. */
-export function lightMaterial(m: THREE.Material, shared: Shared) {
+export function lightMaterial(m: THREE.Material, shared: Shared): void {
   if (done.has(m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
   done.add(m)
-  const was = m.onBeforeCompile,
+  const was = m.onBeforeCompile.bind(m),
     key = m.customProgramCacheKey(),
     there = () => 'wProbes' in shared
   m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r)
+    was(s, r)
     if (!there()) return
     Object.assign(s.uniforms, shared)
-    if (s.fragmentShader.includes('wProbes')) return // a copy of a material that was here before
+    if (s.fragmentShader.includes('wProbes')) return
     s.vertexShader =
       'varying vec3 vWorldAt;\n' +
       s.vertexShader.replace(
@@ -224,8 +202,7 @@ export function lightMaterial(m: THREE.Material, shared: Shared) {
   m.customProgramCacheKey = () => key + (there() ? ':cannery' : '')
   m.needsUpdate = true
 }
-/** The same for all that hangs under root. again: it has been drawn before the light was there. */
-export function lightAll(root: THREE.Object3D, shared: Shared, again = false) {
+export function lightAll(root: THREE.Object3D, shared: Shared, again = false): void {
   root.traverse(o => {
     const m = (o as THREE.Mesh).material
     for (const q of Array.isArray(m) ? m : m ? [m] : []) {
@@ -235,7 +212,6 @@ export function lightAll(root: THREE.Object3D, shared: Shared, again = false) {
   })
 }
 
-/** The panes of the high windows and the splinters in the low ones. The tint of the vertices says what is a broken edge (red), which gathers the light of the sky and is brighter than what is behind it, and what is dirty (green). cannery.py writes both from 0 to 2 and build.py stores the half of every tint, so here 1 is all of it. */
 export function glassMaterial(shared: Shared): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
       color: 0x35424a,
@@ -266,14 +242,12 @@ export function glassMaterial(shared: Shared): THREE.MeshStandardMaterial {
   return m
 }
 
-/** The building: layers of an array texture, light from the map or from the vertices, water, frost and dirt. */
 export function buildingMaterial(own: Shared, shared: Shared, high: () => boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 })
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, own)
-    // centroid: at the edge of a thin triangle the light would else be guessed from outside of it, and its cube is a white dot.
     s.vertexShader =
-      /* glsl */ `
+      `
 attribute float aSway; attribute vec2 aLm; attribute vec4 aLa, aLb, aLc, aData, aTint;
 varying vec2 vSurf; varying vec3 vWorldAt, vFace; centroid varying vec2 vLm; centroid varying vec4 vLa, vLb, vLc, vData, vTint;
 uniform float wTime, wGust;
@@ -307,7 +281,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
     )
     t = swap(
       '#include <map_fragment>',
-      /* glsl */ `
+      `
 	float wLayer = floor(vData.x * 255.0 + 0.5), wKind = wScans > 0.5 ? -1.0 : wLayer; // of tools/world/surfaces.json, and -1 for the things that were scanned whole
 	vec4 wTexel, wForm;
 	vec3 wFace = normalize(vFace);
@@ -317,7 +291,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	float wBroad = wNoise(wSpot * 0.55 + wLayer * 7.0), wFine = wNoise(wSpot * 2.3 + 3.0);
 	${
     high()
-      ? /* glsl */ `{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
+      ? `{ // What has no pattern of its own must not get one from its tile. From patch to patch it is cut from another place, and the seams follow what is painted there.
 		vec2 du = dFdx(vSurf), dv = dFdy(vSurf);
 		if (wKind == 5.0 || wKind == 8.0 || wKind == 9.0 || wKind == 15.0 || wKind == 16.0) {
 			float lot = wNoise(wSpot * 1.3 + 17.0) * 7.0, one = floor(lot);
@@ -408,7 +382,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
     )
     t = swap(
       '#include <normal_fragment_maps>',
-      /* glsl */ `
+      `
 	vec3 wFlat = normal;
 	{ vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition); vec2 du1 = dFdx(vSurf), du2 = dFdy(vSurf);
 	vec3 a = cross(dp2, normal), b = cross(normal, dp1), T = a * du1.x + b * du2.x, B = a * du1.y + b * du2.y;
@@ -416,7 +390,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 	if (k > 0.0) { k = inversesqrt(k); normal = normalize(T * k * n.x * faceDirection + B * k * n.y * faceDirection + normal * sqrt(max(0.05, 1.0 - dot(n, n)))); } }
 	${
     high()
-      ? /* glsl */ `if (wPool > 0.0) { // The roof leaks. Under one place in four a drop falls now and then, and its ring runs out over the water.
+      ? `if (wPool > 0.0) { // The roof leaks. Under one place in four a drop falls now and then, and its ring runs out over the water.
 		vec2 cell = floor(vWorldAt.xz / 1.4); vec4 own = texture(wGrain, (cell * 8.0 + 0.5) / 512.0); float beat = wTime * 0.4 + own.x * 9.0, age = fract(beat);
 		vec2 away = (fract(vWorldAt.xz / 1.4) - 0.5) * 1.4 - (texture(wGrain, ((cell + floor(beat) * vec2(17.0, 29.0)) * 8.0 + 0.5) / 512.0).yz - 0.5) * 0.4;
 		float far = length(away), off = far - age * 0.45, wave = step(0.5, own.w) * (1.0 - age) * (1.0 - age) * exp(-off * off * 900.0) * sin(off * 90.0);
@@ -443,17 +417,17 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
     t = swap('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vTint.rgb * 2.0 * vData.w * wGlow * wLamp;', t)
     t = swap(
       '#include <lights_fragment_begin>',
-      /* glsl */ `
+      `
 	// The light at the corners is stored as bytes, 0 to 1. On a sliver that the floor of the mirror cuts it was measured at 48, and the cube of that burns streaks into the puddles.
 	vec3 wA = vLa.a > 0.5 ? clamp(vLa.rgb, 0.0, 1.0) : texture(wMapA, vLm).rgb, wB = vLb.a > 0.5 ? clamp(vLb.rgb, 0.0, 1.0) : texture(wMapB, vLm).rgb;
 	wA = wA * wA * wA * wReachA * PI * (1.0 + wFlash * 5.0); wB = wB * wB * wB * wReachB * PI * wLamp;
 	vec3 wN = inverseTransformDirection(normal, viewMatrix);
 	${
     high()
-      ? /* glsl */ `{ // Which way the light comes from, so that the relief shows in it.
+      ? `{ // Which way the light comes from, so that the relief shows in it.
 		Baked k = wProbe(vWorldAt + wFace * 0.35);
 		wA *= clamp((1.0 + dot(k.aSlope, wN)) / max(0.25, 1.0 + dot(k.aSlope, wFace)), 0.25, 2.2); wB *= clamp((1.0 + dot(k.bSlope, wN)) / max(0.25, 1.0 + dot(k.bSlope, wFace)), 0.25, 2.2); }`
-      : /* glsl */ `
+      : `
 	{ float relief = clamp(1.0 + dot(normal - wFlat, normalize(vec3(0.3, 0.8, 0.4))) * 0.9, 0.4, 1.7); wA *= relief; wB *= relief; }`
   }
 	float wBakedA = wLum(wA), wBakedB = wLum(wB);
@@ -467,9 +441,9 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		wTaken += (wBefore - directLight.color) * nl * seen; vec3 keep = reflectedLight.directDiffuse; directLight.color *= seen; \\
 		if (directLight.color != vec3(0.0)) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directDiffuse = keep; }
 ` +
-        lights(/* glsl */ `{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
+        lights(`{ // Water that runs down a wall is a thousand small mirrors. With every shot they light up, and with every kick each of them is in another place: more flashes than anybody should get.
 			vec3 dry = reflectedLight.directSpecular; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dry, wFilm * 0.85); }`) +
-        /* glsl */ `
+        `
 	for (int i = 0; i < 3; i++) if (wC[i] > 1e-4) { // their light in what is wet or smooth
 		vec4 to = wToLamp(i, vWorldAt); float nl = dot(to.xyz, wFace); if (nl < 0.02) continue;
 		IncidentLight one; one.visible = true; one.direction = (viewMatrix * vec4(to.xyz, 0.0)).xyz; one.color = wHue(i) * min(wC[i] / max(nl, 0.06), to.w * 1.2) * wTexel.a;
@@ -480,7 +454,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
     )
     t = swap(
       '#include <lights_fragment_maps>',
-      /* glsl */ `
+      `
 	irradiance = max(wIrr - wTaken, wIrr * 0.18); iblIrradiance = vec3(0.0);
 	#ifdef RE_IndirectSpecular
 	if (material.roughness < 0.72) {
@@ -490,7 +464,7 @@ float wNoise(vec2 p) { return texture(wGrain, p / 64.0).r; }
 		shine /= 1.0 + wFilm * mix(9.0, 0.8, smoothstep(0.1, 0.5, wRun)) * wLum(shine);
 		${
       high()
-        ? /* glsl */ `float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
+        ? `float low = wMirrorOn * wUp * smoothstep(0.02, 0.3, wWet) * (1.0 - smoothstep(0.02, 0.06, abs(vWorldAt.y)));
 		if (low > 0.0) { // The floor shows what stands on it: sharp where water stands, soft where it is only damp.
 			vec4 at = wMirrorAt * vec4(vWorldAt, 1.0); vec2 bent = (wN.xz - wFace.xz) * vec2(0.12, 0.2) / (1.0 + 0.3 * at.w);
 			vec2 uv = at.xy / at.w, edge = min(uv, 1.0 - uv);

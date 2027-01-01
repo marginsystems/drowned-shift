@@ -1,4 +1,3 @@
-// Takes the pictures all round that src/world/rooms.ts shows in everything that shines. Opened by tools/world/rooms.ts, not by hand.
 import * as THREE from 'three'
 import type { Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -35,7 +34,6 @@ const ctx = {
       return t
     },
     binary: async (path: string) => (await get(path)).arrayBuffer(),
-    // The pictures that we are about to take are black until then: the first round is lit by the bake alone.
     pixels: async (path: string) =>
       path.startsWith('world/rooms')
         ? createImageBitmap(new ImageData(WIDE, WIDE * n))
@@ -53,7 +51,6 @@ ctx.scene.fog = null
 ctx.scene.background = null
 ctx.scene.environment = null
 
-// ---- from a cube to an octahedron, blurred as GGX would
 const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
@@ -67,7 +64,7 @@ const quad = new THREE.Mesh(
         many: { value: 1 },
       },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 uniform samplerCube from; uniform float wide, rough, face, many;
 vec3 look(vec2 e) { // e: -1 to 1 is the octahedron, and what lies beyond is folded back
 	if (abs(e.x) > 1.0) e = vec2(sign(e.x) * (2.0 - abs(e.x)), -e.y); if (abs(e.y) > 1.0) e = vec2(-e.x, sign(e.y) * (2.0 - abs(e.y)));
@@ -99,7 +96,6 @@ card.add(quad)
 const u = quad.material.uniforms,
   pause = () => new Promise(r => setTimeout(r))
 
-/** One round: every place, seen in the light of the bake and in what the last round has put into the texture. */
 async function round(face: number, many: number, say: (s: string) => void): Promise<Uint8Array[]> {
   const cube = new THREE.WebGLCubeRenderTarget(face, {
       type: THREE.HalfFloatType,
@@ -107,9 +103,9 @@ async function round(face: number, many: number, say: (s: string) => void): Prom
       minFilter: THREE.LinearMipmapLinearFilter,
     }),
     camera = new THREE.CubeCamera(0.05, 150, cube)
-  const out = COLUMNS.map(({ w }) => new Uint8Array(w ** 2 * 4 * n)) // the levels from 512 down, as the game takes them
+  const out = COLUMNS.map(({ w }) => new Uint8Array(w ** 2 * 4 * n))
   for (let i = 0; i < n; i++) {
-    const [x, y, z] = VIEWS[i]!,
+    const [x, y, z] = VIEWS[i],
       home = zoneOf(x, z)
     for (const g of look.building.children)
       g.visible = home
@@ -122,17 +118,17 @@ async function round(face: number, many: number, say: (s: string) => void): Prom
     camera.position.set(x, y, z)
     camera.update(renderer, ctx.scene)
     for (let l = 1; l < LEVELS; l++) {
-      const w = COLUMNS[l - 1]!.w,
+      const w = COLUMNS[l - 1].w,
         into = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false }),
         part = w * w * 4
-      u.from!.value = cube.texture
-      u.wide!.value = w
-      u.rough!.value = roughAt(l)
-      u.face!.value = face
-      u.many!.value = many
+      u.from.value = cube.texture
+      u.wide.value = w
+      u.rough.value = roughAt(l)
+      u.face.value = face
+      u.many.value = many
       renderer.setRenderTarget(into)
       renderer.render(card, flat)
-      renderer.readRenderTargetPixels(into, 0, 0, w, w, out[l - 1]!.subarray(i * part, (i + 1) * part))
+      renderer.readRenderTargetPixels(into, 0, 0, w, w, out[l - 1].subarray(i * part, (i + 1) * part))
       into.dispose()
     }
     renderer.setRenderTarget(null)
@@ -161,7 +157,7 @@ Object.assign(window, {
   zones: ZONES,
   async take(face: number, quality: number) {
     const say = (s: string) => console.log(s),
-      rooms = shared.wRooms!.value as THREE.CompressedArrayTexture
+      rooms = shared.wRooms.value as THREE.CompressedArrayTexture
     const first = await round(256, 64, s => say('first round, ' + s))
     first.forEach((data, l) => {
       ;(rooms.mipmaps[l] as { data: Uint8Array }).data = data
@@ -169,7 +165,7 @@ Object.assign(window, {
     rooms.needsUpdate = true
     const last = await round(face, 256, s => say('second round, ' + s))
     return pack(
-      COLUMNS.map(({ w, x }, i) => ({ data: last[i]!, w, x })),
+      COLUMNS.map(({ w, x }, i) => ({ data: last[i], w, x })),
       quality,
     )
   },

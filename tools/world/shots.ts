@@ -1,5 +1,3 @@
-// Pictures of the map from the player's eye, drawn by the game itself, with what each one costs.
-// node tools/world/shots.ts [out folder] [--quality low] [--only name,name] [--tide 0..1] [--size 1440x900] [--open ""] [--dummy 4] [--built]
 import { mkdirSync } from 'node:fs'
 import { createServer, preview } from 'vite'
 import type { dummy as Dummy } from '../../dev/world-dummy.ts'
@@ -14,7 +12,6 @@ const quality = arg('quality', 'high'),
   tide = Number(arg('tide', '0')),
   only = arg('only', ''),
   size = arg('size', '1440x900').split('x').map(Number)
-// x, y (eye), z, yaw, pitch
 export const VIEWS: Record<string, number[]> = {
   'packing-start': [-11, 1.65, -1.2, 0, 0],
   'packing-windows': [-6, 1.65, -9.5, 0.55, 0],
@@ -84,7 +81,7 @@ try {
       for (let next; (next = todo.shift());) {
         const [name, p] = next
         const cost = await page.evaluate(
-          async ([[x, y, z, yaw, pitch], ahead]) => {
+          async ([[x, y, z, yaw, pitch], ahead, file]) => {
             const { ctx } = __shift,
               c = ctx.camera,
               r = ctx.renderer
@@ -92,7 +89,7 @@ try {
             c.rotation.set(pitch, yaw, 0, 'YXZ')
             c.updateMatrixWorld()
             for (let i = 0; i < 3; i++) ctx.world.frame(1, 1)
-            if (ahead) ((await import('/dev/world-dummy.ts' as string)) as { dummy: typeof Dummy }).dummy(ctx, ahead)
+            if (ahead) ((await import(file)) as { dummy: typeof Dummy }).dummy(ctx, ahead)
             r.info.reset()
             ctx.fx.render(0)
             const gl = r.getContext()
@@ -107,7 +104,7 @@ try {
               geometries: r.info.memory.geometries,
             }
           },
-          [p, Number(arg('dummy', '0'))] as const,
+          [p, Number(arg('dummy', '0')), '/dev/world-dummy.ts'] as const,
         )
         await page.screenshot({ path: `${out}/${name}${quality === 'low' ? '-low' : ''}.png`, timeout: 120000 })
         console.log(name.padEnd(18), JSON.stringify(cost))

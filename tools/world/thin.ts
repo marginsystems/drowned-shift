@@ -1,26 +1,15 @@
-// Makes the rooms once more with far fewer triangles, for where nobody can tell: public/world/rooms-thin.bin. See `thin` in src/world/look.ts.
-// npm install --no-save meshoptimizer@0.22   (MIT, only for this)
-// node tools/world/thin.ts [--out public/world]   after every bake of the building. A second or two.
-//
-// It writes only lists of triangles. Their corners are some of those the room has, so the light, the pictures and the places are the same.
-// What glows stays as it is: a lamp in a puddle is the first thing one sees there.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { MeshoptSimplifier as M } from 'meshoptimizer/meshopt_simplifier.module.js'
 
 const out = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : 'public/world'
-/** far: how far a surface may move, in metres, as meshoptimizer reckons it. test/world/thin.test.ts measures what comes of it. loose: whether whole things that are about as small as that may go. */
 export const LEVELS = [
   { far: 0.01, loose: false },
   { far: 0.04, loose: true },
 ]
-/** What else is a loss, beside the place of a surface: so many metres does a whole step of each of these count, from 0 to 1 or by a length of 1.
- *  The way it faces, its tint, its three kinds of light, and where it lies in the maps of light and in its picture. The light counts so much because the
- *  corners hold its cube root. With less, a long pipe under the ceiling had the light of its brightest end all along. */
 const COUNTS = { n: 0.08, t: 1.6, a: 6.4, b: 6.4, c: 6.4, lm: 40, uv: 0.4 }
 await M.ready
-M.useExperimentalFeatures = true // that is what it calls the leaving out of small things
-/** A mesh of cannery.bin: how much there is of it, and where in the file each list of it begins. wide: how far uv reaches. */
+M.useExperimentalFeatures = true
 interface Mesh {
   name: string
   props: boolean

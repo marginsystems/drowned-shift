@@ -1,12 +1,8 @@
-// Soft shadows for less. three.js looks at 16 texels of a shadow map for every pixel and every lamp, and most of a room is either all in the
-// light or all in the shade. The 9 heaviest texels for the current sub-texel offset f hold (2 + a.x) * (2 + a.y) / 9 of the filter weight.
-// When all 9 agree and the 7 omitted texels together weigh at most 0.22 (at least 7.02 / 9 probed), we return 0 or 1 directly; otherwise we
-// read the remaining 7 and reuse all 9 to match three.js's 16-texel filter exactly.
 import * as THREE from 'three'
 
 const FROM = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',
   TO = '#elif defined( SHADOWMAP_TYPE_VSM )'
-const SOFT = /* glsl */ `
+const SOFT = `
 			vec2 texelSize = vec2( 1.0 ) / shadowMapSize, uv = shadowCoord.xy, f = fract( uv * shadowMapSize + 0.5 );
 			uv -= f * texelSize;
 			vec2 hi = step( vec2( 0.5 ), f ), s = hi * 3.0 - 1.0, o = 2.0 - hi * 3.0, a = max( f, 1.0 - f ), b = 1.0 - a;
@@ -26,7 +22,6 @@ const SOFT = /* glsl */ `
 
 		`
 
-/** Before the first shader is built. */
 export function quickShadows(): void {
   const s = THREE.ShaderChunk.shadowmap_pars_fragment,
     i = s.indexOf(FROM),

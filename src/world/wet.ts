@@ -1,12 +1,10 @@
-// What the sea leaves behind those who come in: a wet sole for each step, a smear for one who crawls. They dry from the edge inwards.
-// Picture only. Nothing here is read by the simulation or takes from ctx.random(): what differs comes from the id and the number of the step.
 import * as THREE from 'three'
 import type { Ctx, ZombieView } from '../contract.ts'
 import { SLIP, WATER, floorAt, slipFloor } from './layout.ts'
+import { createMarks } from './marks.ts'
 import { PROBES, type Shared } from './shade.ts'
 import { CELLS, SMEAR, SOAKED } from './traces.ts'
 
-/** A ring of marks: enough for 24 who walk in at once. The first steps are as wet as can be, and after STEPS the feet are dry: that is from the windows of the packing hall to the lamps over the tables. */
 export const MOST = 720,
   FULL = 16,
   STEPS = 30
@@ -14,43 +12,26 @@ const DRY = 20,
   LONGER = 20,
   SMEARS = 0.42,
   SAME = 0.25,
-  SLOTS = 256 // seconds, and up to so many more. Metres from one smear to the next, and how far a foot has to go for a new mark: some gaits set it down twice. A tide has 90 of them at most and ends with the last, so two that are there together never have ids 256 apart, and no two share a slot
+  SLOTS = 256
 const RAMP = slipFloor(SLIP.top - 1) - slipFloor(SLIP.top - 2),
   nobody: readonly ZombieView[] = []
 const dice = (id: number, n: number) => {
   const s = Math.sin(id * 12.9898 + n * 78.233) * 43758.5453
   return s - Math.floor(s)
 }
-export interface Wet {
+interface Wet {
   mesh: THREE.Mesh
   step(): void
   frame(now: number, fog: number): void
   reset(): void
 }
 
-/** shared: with the picture in the puddles, see mirror.ts. A film of water shows by what it mirrors. */
 export function createWet(ctx: Ctx, map: THREE.Texture, shared: Shared = {}): Wet {
-  const g = new THREE.InstancedBufferGeometry()
-  g.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([-0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5], 3),
-  )
-  g.setIndex([0, 1, 2, 0, 2, 3])
-  const make = (name: string) => {
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
-    a.setUsage(THREE.DynamicDrawUsage)
-    g.setAttribute(name, a)
-    return a
-  }
-  /** Where, and which way it points (0: towards +Z). Then: when it was made, how long it takes to dry, how dry it was from the start, and its cell in the pictures, below zero for a left one. */
-  const place = make('place'),
-    form = make('form'),
-    at = place.array as Float32Array,
-    how = form.array as Float32Array
+  const { geometry: g, place, form, at, how } = createMarks(MOST)
   const who = new Int32Array(SLOTS).fill(-1),
     done = new Float32Array(SLOTS),
     lastX = new Float32Array(SLOTS * 2),
-    lastZ = new Float32Array(SLOTS * 2) // where the last mark is, of each foot. One who crawls needs the first alone
+    lastZ = new Float32Array(SLOTS * 2)
   let next = 0,
     fresh = false,
     until = -Infinity,
@@ -72,10 +53,10 @@ export function createWet(ctx: Ctx, map: THREE.Texture, shared: Shared = {}): We
       blendSrc: THREE.OneFactor,
       blendDst: THREE.SrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor,
-      blendDstAlpha: THREE.OneFactor, // the colour is what it mirrors, alpha how much of the floor is seen through it
+      blendDstAlpha: THREE.OneFactor,
       vertexShader:
         PROBES +
-        /* glsl */ `
+        `
 attribute vec4 place, form; uniform float wNow; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors; flat varying vec3 vTurn, vTone, vLamp; uniform mat4 wMirrorAt; uniform float wMirrorOn;
 void main() {
 	float t = form.y > 0.0 ? (wNow - form.x) / form.y : 1.0; if (t >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // dry, or never there
@@ -87,7 +68,7 @@ void main() {
 	Baked k = wProbe(place.xyz + vec3(0.0, 0.5, 0.0)); vTone = wAll(k); vTone *= 3.2 / (1.0 + 6.0 * wLum(vTone)); vLamp = k.aSlope * wLum(k.a) + k.bSlope * wLum(k.b) + vec3(0.0, 1e-3, 0.0); for (int i = 0; i < 3; i++) vLamp += wToLamp(i, place.xyz).xyz * wLum(wHue(i)) * k.live[i]; vLamp = normalize(vLamp); // how much light there is, held down where there is much of it, and where most of it comes from
 	p += place.xyz; vTo = cameraPosition - p; vMirror = wMirrorAt * vec4(p.x, 0.0, p.z, 1.0); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 uniform sampler2D map, wMirror; uniform float wFog; varying vec2 vAt; varying vec3 vTo; varying vec4 vMirror; varying float vAlong; flat varying float vDry, vMirrors; flat varying vec3 vTurn, vTone, vLamp;
 float wLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float stands(vec2 at) { return smoothstep(vDry * 0.85, vDry * 0.85 + 0.45, texture(map, at, 1.5).r); } // softer than the edge itself, or one sees the points of the picture
@@ -126,11 +107,10 @@ void main() {
     fresh = true
     until = Math.max(until, ctx.now + long)
   }
-  /** The number of the slot of one who may leave a mark here, or -1, and in `ground` how high the floor is. The feet are wet again where the sea reaches, and dry after STEPS. */
   function wetAt(id: number, x: number, y: number, z: number): number {
     const s = id % SLOTS,
       floor = floorAt(x, z, y + 0.1)
-    if (!floor || y - floor.y > 0.12) return -1 // outside, or a hand on the sill
+    if (!floor || y - floor.y > 0.12) return -1
     if (who[s] !== id) {
       who[s] = id
       done[s] = 0
@@ -141,7 +121,7 @@ void main() {
       return -1
     }
     ground = floor.y
-    return done[s]! < STEPS && floor.floor.surface !== 'metal' ? s : -1 // it runs through a grating
+    return done[s] < STEPS && floor.floor.surface !== 'metal' ? s : -1
   }
   const find = (id: number) => {
     for (const z of ctx.zombies?.list ?? nobody) if (z.id === id) return z
@@ -153,12 +133,12 @@ void main() {
     if (!z || z.state === 'outside' || z.state === 'window') return
     const fx = -Math.sin(z.yaw),
       fz = -Math.cos(z.yaw),
-      side = (e.at.x - z.position.x) * fz - (e.at.z - z.position.z) * fx > 0 ? 1 : -1 // 1: the left one
+      side = (e.at.x - z.position.x) * fz - (e.at.z - z.position.z) * fx > 0 ? 1 : -1
     const x = e.at.x + fx * 0.07 + fz * 0.035 * side,
       w = e.at.z + fz * 0.07 - fx * 0.035 * side,
-      k = s * 2 + (side > 0 ? 1 : 0) // from the ankle to the middle of the sole
-    if (Math.hypot(x - lastX[k]!, w - lastZ[k]!) < SAME) return
-    const n = done[s]!++
+      k = s * 2 + (side > 0 ? 1 : 0)
+    if (Math.hypot(x - lastX[k], w - lastZ[k]) < SAME) return
+    const n = done[s]++
     lastX[k] = x
     lastZ[k] = w
     put(
@@ -168,28 +148,27 @@ void main() {
       ground,
       w,
       z.yaw + Math.PI + side * (0.04 + 0.2 * dice(e.id, n + 40)),
-      -side * SOAKED[dice(e.id, n + 80) < 0.5 ? 0 : 1]!,
+      -side * SOAKED[dice(e.id, n + 80) < 0.5 ? 0 : 1],
     )
   })
   return {
     mesh,
     step() {
-      // One who crawls sets down no soles, so nothing tells of it.
       for (const z of ctx.zombies?.list ?? nobody) {
         if (z.gait !== 'crawl' || z.state === 'outside' || z.state === 'window' || z.state === 'gone') continue
         const p = z.position,
           s = z.id % SLOTS,
           k = s * 2,
           known = who[s] === z.id,
-          dx = p.x - lastX[k]!,
-          dz = p.z - lastZ[k]!,
+          dx = p.x - lastX[k],
+          dz = p.z - lastZ[k],
           far = known ? Math.hypot(dx, dz) : Infinity
         if (far < SMEARS) continue
         const wet = wetAt(z.id, p.x, p.y, p.z) >= 0
         lastX[k] = p.x
         lastZ[k] = p.z
-        if (!wet) continue // the floor is looked up once for each smear, and not in every step
-        const n = done[s]!++
+        if (!wet) continue
+        const n = done[s]++
         put(
           z.id,
           n,
@@ -208,7 +187,7 @@ void main() {
       if (fresh) {
         place.needsUpdate = form.needsUpdate = true
         fresh = false
-      } // 23 KB, and only when there is a new one
+      }
     },
     reset() {
       who.fill(-1)

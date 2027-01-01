@@ -5,10 +5,8 @@ import { defineConfig } from 'vitest/config'
 
 const files = resolve(import.meta.dirname, 'public'),
   manifest = join(files, 'local/manifest.json')
-// What a clone of the private files holds besides the files the game reads. See AGENTS.md: it may never be in a build.
 const RAW = ['.git', '.gitignore', 'raw', 'build', 'README.md']
 
-/** Numbers and models shrink to half, and servers do not pack them by themselves. src/core/packed.ts unpacks them. */
 const packed = new Map<string, Buffer>()
 function pack(name: string, at: string): number {
   const data = readFileSync(at),
@@ -18,7 +16,6 @@ function pack(name: string, at: string): number {
   return small.length
 }
 
-/** How big every file in public/ is, so that the loading bar can tell the truth. In a build some of them are packed. */
 function sizes(build: boolean) {
   const out: Record<string, number> = {}
   const walk = (dir: string) => {
@@ -35,7 +32,6 @@ function sizes(build: boolean) {
   if (existsSync(files)) walk(files)
   return out
 }
-/** Names in public/local/manifest.json: a list, an object by name, or either of them under "files". Without the file, none. */
 function local(): string[] {
   if (!existsSync(manifest)) return []
   const all = JSON.parse(readFileSync(manifest, 'utf8')) as { files?: object } | unknown[],
@@ -50,7 +46,6 @@ export default defineConfig(({ mode, command }) => ({
     mode === 'test'
       ? { __SIZES__: '{}', __LOCAL__: '[]' }
       : { __SIZES__: JSON.stringify(sizes(command === 'build')), __LOCAL__: JSON.stringify(local()) },
-  // The game also runs in a frame without an origin of its own, and there every file is a request from elsewhere.
   server: { cors: true },
   preview: { cors: true },
   plugins: [
@@ -66,6 +61,5 @@ export default defineConfig(({ mode, command }) => ({
       },
     },
   ],
-  // Long simulations share the processor with everything else that runs.
   test: { include: ['test/**/*.test.ts'], testTimeout: 30000 },
 }))

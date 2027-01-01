@@ -1,4 +1,3 @@
-// A bench to look at a gun file from close by: /dev/guns.html?file=/weapons/pump.glb. Drag to turn, wheel to come nearer. tools/weapons/models/look.ts takes pictures with it.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -41,7 +40,6 @@ const size = () => {
 }
 size()
 addEventListener('resize', size)
-/** Looks at a point in metres from a side, `wide` metres of it across the picture. */
 function look(at: number[], from: number[], wide: number) {
   const to = new THREE.Vector3(...at),
     way = new THREE.Vector3(...from).normalize()

@@ -1,12 +1,7 @@
-// How long a picture takes on the graphics card of this machine. Run `npm run build` first, plug a laptop in and leave the window in front.
-//   node tools/frames.ts [--size 1440x900] [--sharp 1] [--quality high,low] [--play 60] [--software] [--json file]
-// First still scenes: each picture is waited for until the card has really drawn it, so the time is that of the game and the card one after
-// the other, and a little more than in play. Then the pilot plays for --play seconds of real time, and every picture that comes late is counted.
-// --sharp is the number of points of the canvas for each point of the window: 2 on most laptops of Apple. --software tries the tool out
-// on a machine without a card.
 import { writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { arg } from './arg.ts'
 import { launch, watch } from './browser.ts'
 
 interface Row {
@@ -28,10 +23,6 @@ interface Played {
   away: number
 }
 
-const arg = <T extends string | number | undefined = undefined>(name: string, or?: T) => {
-  const i = process.argv.indexOf('--' + name)
-  return (i < 0 ? or : process.argv[i + 1]) as string | T
-}
 const software = process.argv.includes('--software'),
   [width, height] = arg('size', '1440x900').split('x').map(Number),
   sharp = Number(arg('sharp', 1)),
@@ -66,8 +57,8 @@ for (const quality of arg('quality', 'high,low').split(',')) {
   await page.addInitScript(q => {
     try {
       localStorage.setItem('drowned-shift', JSON.stringify({ quality: q, muted: true }))
-    } catch {
-      /* then it stays as it is */
+    } catch (e) {
+      console.debug('This page keeps no settings:', e)
     }
   }, quality)
   const began = Date.now()
@@ -94,7 +85,6 @@ for (const quality of arg('quality', 'high,low').split(',')) {
       rows: Row[] = [],
       warm = software ? 1 : 40,
       count = software ? 3 : 160
-    // Reading a point of the canvas waits until the card is done with everything before it.
     const picture = () => {
       const t = performance.now()
       s.draw(1 / 60)
@@ -135,7 +125,6 @@ for (const quality of arg('quality', 'high,low').split(',')) {
         inside: c.zombies.list.filter(z => ['chase', 'attack', 'stagger'].includes(z.state)).length,
       })
     }
-    // Two dozen of them. The boards are gone, or they would stand outside and hardly be seen, and after half a minute most are in the rooms.
     const crowd = () => {
       let n = 0
       const w = c.world.windows,

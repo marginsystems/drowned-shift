@@ -1,7 +1,6 @@
-// Bullet time and shots: steps come three or more pictures apart, and the camera may be somewhere else.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { STEP, type Action, type Ctx, type Fx } from '../../src/contract.ts'
+import { STEP, type Action, type Ctx } from '../../src/contract.ts'
 import { createPlayer, type Body } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { GUNS } from '../../src/weapons/table.ts'
@@ -9,12 +8,12 @@ import { box, createStage } from './room.ts'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   KEYS: Action[] = ['fire', 'aim', 'reload', 'melee', 'use', 'swap', 'jump', 'sprint', 'crouch', 'slot1', 'slot2']
-const SHOT = { kind: 'last', seconds: 1, k: 0 } as NonNullable<Fx['shot']>
+const SHOT = { kind: 'last', seconds: 1, k: 0 }
 
 async function play(gun = 'carbine') {
   const s = createStage([box(-20, -1, -40, 20, 0, 20), box(-20, 0, -30.2, 20, 6, -30, 'metal')], [], V(0, 0, 0), 1e6),
     { ctx, keys } = s
-  const me = (ctx.player = createPlayer(ctx) as Body),
+  const me = (ctx.player = createPlayer(ctx)),
     w = (ctx.weapons = createWeapons(ctx))
   await me.init()
   await w.init()
@@ -24,7 +23,6 @@ async function play(gun = 'carbine') {
   ctx.bus.on('weapon:fire', () => {
     fired++
   })
-  /** One picture. The keys go up again after a step, as those of core do. */
   const frame = (scale = 1, dt = STEP) => {
     for (owed += dt * scale; owed >= STEP - 1e-9; owed -= STEP) {
       ctx.now += STEP
@@ -42,7 +40,7 @@ async function play(gun = 'carbine') {
   if (gun !== 'sidearm') w.give(gun)
   frames(120)
   const root = ctx.scene.getObjectByName('gun in hand')!,
-    arm = root.children[0]!
+    arm = root.children[0]
   return {
     ...s,
     me,
@@ -56,7 +54,7 @@ async function play(gun = 'carbine') {
     },
   }
 }
-/** What each picture adds to the one before. */
+const two = (way: number[]) => way.map(v => v.toFixed(2)).join()
 function watch(see: () => number, n: number, frame: () => void) {
   const out: number[] = []
   let was = see()
@@ -87,13 +85,10 @@ describe('bullet time', () => {
         way = all.slice(from, to + 1),
         most = Math.max(...way)
       expect(way.length).toBeGreaterThan(20)
-      expect(Math.min(...way), `${way.map(v => v.toFixed(2))}`).toBeGreaterThan(0)
+      expect(Math.min(...way), two(way)).toBeGreaterThan(0)
       way.forEach((v, i) => {
-        if (i && v > most / 2 && way[i - 1]! > most / 2)
-          expect(
-            Math.max(v / way[i - 1]!, way[i - 1]! / v),
-            `picture ${i}: ${way.map(v => v.toFixed(2))}`,
-          ).toBeLessThan(1.35)
+        if (i && v > most / 2 && way[i - 1] > most / 2)
+          expect(Math.max(v / way[i - 1], way[i - 1] / v), `picture ${i}: ${two(way)}`).toBeLessThan(1.35)
       })
     })
   it('the view comes back from a kick evenly', async () => {
@@ -112,7 +107,7 @@ describe('bullet time', () => {
       const [a, b, c] = way.slice(i - 1, i + 2) as [number, number, number],
         lo = Math.max(a, c),
         hi = Math.min(a, c)
-      expect(b, `picture ${i}: ${way.map(v => v.toFixed(2))}`).toBeLessThanOrEqual(lo + Math.abs(lo) * 0.1)
+      expect(b, `picture ${i}: ${two(way)}`).toBeLessThanOrEqual(lo + Math.abs(lo) * 0.1)
       expect(b).toBeGreaterThanOrEqual(hi - Math.abs(hi) * 0.1)
     }
   })
@@ -218,7 +213,6 @@ describe('while the camera is away on a shot', () => {
         frame()
         expect(root.visible).toBe(false)
       }
-      // Trigger and aim key stay as they are: held from the hip, and the aim key let go when it was aimed.
       ctx.fx.shot = null
       keys.input.move.x = keys.input.move.y = 0
       for (const k of KEYS) if (k !== 'fire' && k !== 'aim') keys.release(k)
@@ -230,7 +224,6 @@ describe('while the camera is away on a shot', () => {
       expect(ctx.camera.fov).toBeCloseTo(fov, 1)
       expect(arm.position.distanceTo(gun)).toBeLessThan(0.004)
       expect(s.fired).toBe(0)
-      // From the next step on the aim key counts again. The trigger does not, it was never let go.
       s.frames(40)
       expect(w.aiming).toBe(aimed ? 0 : 1)
       expect(s.fired).toBe(0)
@@ -262,7 +255,7 @@ describe('while the camera is away on a shot', () => {
     expect(w.slots[1]!.mag).toBe(2)
     ctx.fx.shot = SHOT
     s.frames(130)
-    expect(w.slots[1]!.mag).toBe(GUNS.carbine!.stats.mag)
+    expect(w.slots[1]!.mag).toBe(GUNS.carbine.stats.mag)
     expect(w.reloading).toBe(0)
     ctx.fx.shot = null
     s.frame()

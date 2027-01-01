@@ -1,31 +1,26 @@
-// What an eye outside sees of the life in the cannery: light behind the boards and the panes, the glow it leaves in the wet air, and the smoke
-// of the two stacks. Two draw calls, and none at all for an eye inside. Nobody inside can see any of it.
 import * as THREE from 'three'
 import type { ZoneId } from '../contract.ts'
 import { BUILDING, HIGH, SLIP, WALL, WINDOW, WINDOWS, ZONES, zoneOf, type V3 } from './layout.ts'
 import type { Shared } from './shade.ts'
 
-export interface Night {
+interface Night {
   group: THREE.Group
   windows: THREE.Mesh
   show(outside: boolean, fog: number): void
 }
 
-/** The light of each room as one sees it from far away. */
 const GLOW: Record<ZoneId, V3> = {
   packing: [1, 0.52, 0.17],
   cold: [0.2, 0.75, 0.7],
   boiler: [1, 0.27, 0.04],
   slipway: [0.45, 0.6, 0.62],
 }
-/** The tops of the stacks, as in above() of tools/world/cannery.py. */
 export const STACKS: V3[] = [
   [8.02, 19.2, 12.35],
   [13.2, 17.6, 12.35],
 ]
 const PUFFS = 14
 
-/** Every opening one can look into from outside: the middle of its outer face, the way out, half its width and height, its room. */
 export const LIT = [
   ...WINDOWS.filter(w => !w.open).map(w => ({
     x: w.at[0],
@@ -64,8 +59,8 @@ export const LIT = [
   const out = Math.sign(o.side ? o.z : o.x),
     face = o.side ? (out < 0 ? BUILDING.z0 : BUILDING.z1) : out < 0 ? BUILDING.x0 : BUILDING.x1
   return {
-    at: (o.side ? [o.x, o.y, face] : [face, o.y, o.z]) as V3,
-    out: (o.side ? [0, out] : [out, 0]) as [number, number],
+    at: o.side ? [o.x, o.y, face] : [face, o.y, o.z],
+    out: o.side ? [0, out] : [out, 0],
     w: o.w,
     h: o.h,
     zone: o.zone,
@@ -75,7 +70,6 @@ export const LIT = [
 function light(shared: Shared, wFog: THREE.IUniform<number>): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry(),
     index = (z: ZoneId) => ZONES.findIndex(q => q.id === z)
-  // Three times the same square: behind the boards, as a glow on the wall, and as what falls out onto the ground.
   g.setAttribute(
     'position',
     new THREE.Float32BufferAttribute(
@@ -102,7 +96,7 @@ function light(shared: Shared, wFog: THREE.IUniform<number>): THREE.Mesh {
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 attribute vec4 at, out4; attribute vec3 tone; varying vec2 vOn; varying vec4 vTone; varying float vSeed; uniform float wFog; uniform vec3 wPower[4];
 void main() {
 	vec3 way = vec3(out4.x, 0.0, out4.y), along = vec3(-out4.y, 0.0, out4.x), toEye = cameraPosition - at.xyz; float d = length(toEye), face = dot(toEye / d, way), far = d * wFog; vec3 p;
@@ -115,7 +109,7 @@ void main() {
 	vTone = vec4(tone * wPower[int(at.w + 0.5)], s * exp(-far * far));
 	gl_Position = face > 0.02 && vTone.a > 0.003 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec2 vOn; varying vec4 vTone; varying float vSeed; uniform sampler2D wGrain;
 void main() {
 	float r = max(0.0, 1.0 - dot(vOn, vOn)), a = r * r * r;
@@ -150,7 +144,7 @@ function smoke(shared: Shared, wFog: THREE.IUniform<number>): THREE.Mesh {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 attribute vec4 from; varying vec2 vOn; varying float vAge, vSeed, vFar; uniform float wTime, wFog;
 void main() {
 	// The same wind as in the rain. It takes the smoke along, and pulls it apart.
@@ -160,7 +154,7 @@ void main() {
 	vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy; vOn = position.xy; float far = distance(cameraPosition, c) * wFog; vFar = exp(-far * far);
 	gl_Position = projectionMatrix * viewMatrix * vec4(c + (right * q.x + up * q.y) * r, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec2 vOn; varying float vAge, vSeed, vFar; uniform sampler2D wGrain; uniform float wFlash;
 void main() {
 	vec2 q = vOn * 1.1 + vSeed; float n = texture(wGrain, q / 12.0).r * 0.6 + texture(wGrain, q / 4.5).g * 0.4;

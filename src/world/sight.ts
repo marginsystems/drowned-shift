@@ -1,24 +1,16 @@
-// Which rooms can be in a picture. One looks from room to room through a doorway and out of the building through a window, so what lies
-// behind an opening is drawn only if that opening is in view, and then no more of it than the opening shows. The same holds for an eye
-// outside, in a shot from the sea: it looks in through the windows on its side of the building. Only such an eye sees what is `above`: the
-// roofs, the gables and the stacks, which no look from inside can meet.
 import * as THREE from 'three'
 import { BUILDING, DOORS, HIGH, SEABED, SLIP, WALL, WINDOW, WINDOWS, ZONES, zoneOf } from './layout.ts'
 
-/** A part of the picture: left, bottom, right, top, from -1 to 1. */
 export type Part = [number, number, number, number]
-/** x0, y0, z0, x1, y1, z1. */
 export type Box = readonly [number, number, number, number, number, number]
 interface Opening {
   door: string
   from: string
   to: string
   box: Box
-  /** For a look in from outside: the axis across the wall, where its outer face stands on it, and which way is out. */
   face?: readonly [axis: 0 | 2, wall: number, out: number]
 }
 
-/** Frames stand a little before the wall, and an eye that sways must not come before its room. */
 const LOOSE = 0.25
 const loose = (b: Box): Box => [b[0] - LOOSE, b[1] - LOOSE, b[2] - LOOSE, b[3] + LOOSE, b[4] + LOOSE, b[5] + LOOSE]
 
@@ -36,7 +28,7 @@ for (const d of DOORS) {
 const out = (room: string, b: Box, axis: 0 | 2) => {
   const low = axis ? BUILDING.z0 : BUILDING.x0,
     high = axis ? BUILDING.z1 : BUILDING.x1,
-    north = b[axis] - low < high - b[axis + 3]!,
+    north = b[axis] - low < high - b[axis + 3],
     box = loose(b)
   OPENINGS.push(
     { door: '', from: room, to: 'outside', box },
@@ -49,7 +41,7 @@ for (const w of WINDOWS)
       dx = Math.sin(w.yaw),
       dz = Math.cos(w.yaw),
       a = w.width / 2,
-      along = Math.abs(dz) > 0.5 // the wall is behind whoever looks out of it into the room
+      along = Math.abs(dz) > 0.5
     const far = along ? z + Math.sign(dz) * WALL : x + Math.sign(dx) * WALL
     out(
       w.zone,
@@ -74,14 +66,11 @@ for (const h of HIGH) {
 }
 out('slipway', [SLIP.x0, SEABED, BUILDING.z0, SLIP.x1, SLIP.mouth, BUILDING.z0 + WALL], 2)
 
-/** The same openings, and the image of each in the floor. A look into a puddle comes through an image on its way down to the floor, or
- *  through the opening itself on its way up from there. */
 const DEEP = OPENINGS.flatMap(o => [
   o,
   { ...o, box: [o.box[0], -o.box[4], o.box[2], o.box[3], -o.box[1], o.box[5]] as Box },
 ])
 
-/** How far a point is from a box, and 0 inside it. */
 export const distance = (b: Box, p: { x: number; y: number; z: number }): number =>
   Math.hypot(
     Math.max(b[0] - p.x, 0, p.x - b[3]),
@@ -92,7 +81,6 @@ export const distance = (b: Box, p: { x: number; y: number; z: number }): number
 const at = new Float64Array(24),
   NEAR = 0.02
 const EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7]
-/** The part of `within` that a box covers in the picture of a camera, or false if it covers nothing of it. `m` leads from the world into the picture. */
 export function covers(m: ArrayLike<number>, b: Box, within: Part, part: Part): boolean {
   let x0 = Infinity,
     y0 = Infinity,
@@ -108,21 +96,20 @@ export function covers(m: ArrayLike<number>, b: Box, within: Part, part: Part): 
     const x = b[i & 1 ? 3 : 0],
       y = b[i & 2 ? 4 : 1],
       z = b[i & 4 ? 5 : 2],
-      w = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!
-    at[i * 3] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!
-    at[i * 3 + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!
+      w = m[3] * x + m[7] * y + m[11] * z + m[15]
+    at[i * 3] = m[0] * x + m[4] * y + m[8] * z + m[12]
+    at[i * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]
     at[i * 3 + 2] = w
-    if (w >= NEAR) see(at[i * 3]! / w, at[i * 3 + 1]! / w)
+    if (w >= NEAR) see(at[i * 3] / w, at[i * 3 + 1] / w)
   }
-  // Where an edge goes past the eye, what counts is the place at which it leaves the picture.
   for (let e = 0; e < 24; e += 2) {
-    const i = EDGES[e]! * 3,
-      j = EDGES[e + 1]! * 3,
-      a = at[i + 2]!,
-      c = at[j + 2]!
+    const i = EDGES[e] * 3,
+      j = EDGES[e + 1] * 3,
+      a = at[i + 2],
+      c = at[j + 2]
     if (a < NEAR !== c < NEAR) {
       const k = (NEAR - a) / (c - a)
-      see((at[i]! + (at[j]! - at[i]!) * k) / NEAR, (at[i + 1]! + (at[j + 1]! - at[i + 1]!) * k) / NEAR)
+      see((at[i] + (at[j] - at[i]) * k) / NEAR, (at[i + 1] + (at[j + 1] - at[i + 1]) * k) / NEAR)
     }
   }
   part[0] = Math.max(within[0], x0)
@@ -133,19 +120,15 @@ export function covers(m: ArrayLike<number>, b: Box, within: Part, part: Part): 
 }
 
 const ALL: Part = [-1, -1, 1, 1]
-/** What of the picture each room can be in. A room that is not in here is not in the picture. */
-export interface Sight {
+interface Sight {
   parts: Map<string, Part>
-  /** How far away the nearest opening is through which one sees each of them, and 0 for the room one is in. */
   near: Map<string, number>
-  /** `puddle`: the camera is the one of the mirror in the floor. `most`: how many metres it sees, all round. */
   look(camera: THREE.Camera, through: (door: string, from: string) => boolean, puddle?: boolean, most?: number): void
-  /** The piece of the list, first and past the last corner, that holds every slice in this part of the picture. */
   range(slices: Slice[], part: Part, into: [number, number]): void
 }
 export function createSight(): Sight {
   const parts = new Map<string, Part>(),
-    kept = new Map<string, Part>([...ZONES.map(z => z.id as string), 'outside', 'above'].map(k => [k, [0, 0, 0, 0]])),
+    kept = new Map<string, Part>([...ZONES.map(z => z.id), 'outside', 'above'].map(k => [k, [0, 0, 0, 0]])),
     steps: Part[] = ['', ...ZONES].map(() => [0, 0, 0, 0]),
     m = new THREE.Matrix4(),
     way: string[] = []
@@ -174,12 +157,12 @@ export function createSight(): Sight {
   }
   function go(room: string, within: Part, through: (door: string, from: string) => boolean): void {
     const depth = way.push(room) - 1,
-      part = steps[depth]!
+      part = steps[depth]
     for (const o of openings)
       if (
         o.from === room &&
         !way.includes(o.to) &&
-        (!o.face || (eye[o.face[0]]! - o.face[1]) * o.face[2] > 0) &&
+        (!o.face || (eye[o.face[0]] - o.face[1]) * o.face[2] > 0) &&
         (!o.door || through(o.door, room)) &&
         covers(m.elements, o.box, within, part)
       ) {
@@ -198,7 +181,7 @@ export function createSight(): Sight {
       const e = camera.matrixWorld.elements,
         x = (eye[0] = e[12]!),
         z = (eye[2] = e[14]!),
-        inside = z > BUILDING.z0 ? zoneOf(x, z) : null // the ramp goes on out in the sea
+        inside = z > BUILDING.z0 ? zoneOf(x, z) : null
       const room =
         inside ??
         (x < BUILDING.x0 - LOOSE || x > BUILDING.x1 + LOOSE || z < BUILDING.z0 - LOOSE || z > BUILDING.z1 + LOOSE
@@ -210,7 +193,7 @@ export function createSight(): Sight {
         add(room, ALL)
         if (room === 'outside') add('above', ALL)
         go(room, ALL, through)
-      } else for (const k of kept.keys()) add(k, ALL) // inside a wall
+      } else for (const k of kept.keys()) add(k, ALL)
     },
     range(slices, part, into) {
       into[0] = Infinity
@@ -225,20 +208,17 @@ export function createSight(): Sight {
   }
 }
 
-/** A slice of a mesh: where its corners stand in the list, how many they are, and the room they take. */
 export interface Slice {
   start: number
   count: number
   box: Box
 }
-/** How thick a slice is, in metres. */
 const THICK = 1.2
-/** Puts the triangles of a mesh in order along x (0) or z (2), in `index` itself, so that what is in view is one piece of the list and one draw call. */
 export function slice(position: ArrayLike<number>, index: Uint16Array | Uint32Array, axis: 0 | 2): Slice[] {
   let low = Infinity,
     high = -Infinity
   for (let i = 0; i < index.length; i++) {
-    const v = position[index[i]! * 3 + axis]!
+    const v = position[index[i] * 3 + axis]
     if (v < low) low = v
     if (v > high) high = v
   }
@@ -249,28 +229,25 @@ export function slice(position: ArrayLike<number>, index: Uint16Array | Uint32Ar
     many = new Uint32Array(n)
   for (let t = 0; t < key.length; t++) {
     const middle =
-      (position[old[t * 3]! * 3 + axis]! +
-        position[old[t * 3 + 1]! * 3 + axis]! +
-        position[old[t * 3 + 2]! * 3 + axis]!) /
-      3
-    many[(key[t] = Math.min(n - 1, Math.max(0, Math.floor(((middle - low) / wide) * n))))]!++
+      (position[old[t * 3] * 3 + axis] + position[old[t * 3 + 1] * 3 + axis] + position[old[t * 3 + 2] * 3 + axis]) / 3
+    many[(key[t] = Math.min(n - 1, Math.max(0, Math.floor(((middle - low) / wide) * n))))]++
   }
   const boxes = Array.from({ length: n }, () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]),
     next = new Uint32Array(n),
     slices: Slice[] = []
-  for (let i = 1; i < n; i++) next[i] = next[i - 1]! + many[i - 1]! * 3
+  for (let i = 1; i < n; i++) next[i] = next[i - 1] + many[i - 1] * 3
   for (let i = 0; i < n; i++)
-    if (many[i]) slices.push({ start: next[i]!, count: many[i]! * 3, box: boxes[i] as unknown as Box })
+    if (many[i]) slices.push({ start: next[i], count: many[i] * 3, box: boxes[i] as unknown as Box })
   for (let t = 0; t < key.length; t++) {
-    const k = key[t]!,
-      b = boxes[k]!
+    const k = key[t],
+      b = boxes[k]
     for (let c = 0; c < 3; c++) {
-      const v = old[t * 3 + c]!
-      index[next[k]!++] = v
+      const v = old[t * 3 + c]
+      index[next[k]++] = v
       for (let a = 0; a < 3; a++) {
-        const q = position[v * 3 + a]!
-        if (q < b[a]!) b[a] = q
-        if (q > b[a + 3]!) b[a + 3] = q
+        const q = position[v * 3 + a]
+        if (q < b[a]) b[a] = q
+        if (q > b[a + 3]) b[a + 3] = q
       }
     }
   }

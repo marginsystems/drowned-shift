@@ -1,4 +1,3 @@
-// Contact sheet: one clip in several moments, or several clips in a row. ?clips=walk_drag,idle&n=6&body=0&yaw=40  ?outfits&mix&clips=idle,idle,idle,idle,idle,idle: every body in every outfit; without mix one body in all of them
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -21,7 +20,7 @@ import { Wounds } from '../src/zombies/wounds.ts'
 const q = new URLSearchParams(location.search),
   names = (q.get('clips') ?? 'idle').split(','),
   n = +(q.get('n') ?? 6),
-  base = q.get('base') ?? '../zombies/' // base: another set of clips, the bodies stay
+  base = q.get('base') ?? '../zombies/'
 const [rf, cf, bin] = await Promise.all([
   fetch('../zombies/rig.json').then(r => r.json() as Promise<RigFile>),
   fetch(base + 'clips.json').then(r => r.json() as Promise<ClipFile>),

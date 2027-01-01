@@ -8,7 +8,7 @@ import { CRATES, DOORS, PERKS, SLIP, START, WALL_WEAPONS, WINDOWS, ZONES, zoneOf
 import { LEAKS, createLeaks } from '../../src/world/leaks.ts'
 import { drips } from '../../src/world/life.ts'
 import { createNav } from '../../src/world/nav.ts'
-import { grain, type Shared } from '../../src/world/shade.ts'
+import { grain } from '../../src/world/shade.ts'
 
 function night() {
   const heard: ((e: { tide: number }) => void)[] = [],
@@ -49,8 +49,8 @@ describe('how long the night has been', () => {
       },
       a = play()
     for (let i = 1; i < a.length; i++) {
-      expect(a[i]).toBeGreaterThanOrEqual(a[i - 1]!)
-      expect(a[i]! - a[i - 1]!).toBeLessThan(0.01)
+      expect(a[i]).toBeGreaterThanOrEqual(a[i - 1])
+      expect(a[i] - a[i - 1]).toBeLessThan(0.01)
     }
     expect(play()).toEqual(a)
     const n = night()
@@ -78,7 +78,6 @@ describe('how long the night has been', () => {
       const l = createLamps(
         { now: 0, quality: 'high', settings: {}, camera, bus: { on: () => () => {}, emit() {} } } as unknown as Ctx,
         power,
-        {},
         { now: age },
       )
       l.step(STEP, 0)
@@ -96,9 +95,9 @@ describe('how long the night has been', () => {
       expect(p.x).toBeLessThan(1.1)
       expect(p.y).toBe(p.x)
       expect(p.z).toBe(p.x)
-    } // the fires are never quite still
+    }
     ZONES.forEach((z, i) => {
-      const p = old.power[i]!.clone().divide(young.power[i]!)
+      const p = old.power[i].clone().divide(young.power[i])
       if (z.id === 'boiler') {
         expect(p.toArray()).toEqual([1, 1, 1])
         return
@@ -110,11 +109,11 @@ describe('how long the night has been', () => {
       expect(p.y).toBeGreaterThan(p.z)
     })
     old.live.forEach((o, i) => {
-      const w = young.live[i]!
+      const w = young.live[i]
       expect(o.much).toBeLessThan(w.much * 0.9)
       expect(o.much).toBeGreaterThan(w.much * 0.7)
       expect(o.c.b / w.c.b).toBeLessThan((0.6 * o.c.r) / w.c.r)
-    }) // the lamps that move go with those of the bake
+    })
   })
 })
 
@@ -131,7 +130,6 @@ describe('the clouds', () => {
         l = createLamps(
           ctx as unknown as Ctx,
           ZONES.map(() => new THREE.Vector3()),
-          {},
           { now },
         )
       let calm = NaN,
@@ -161,7 +159,7 @@ describe('the holes in the roof', () => {
     const c = createCollider(),
       from = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0),
-      wet = drips(grain().image as { data: Uint8Array; width: number })
+      wet = drips(grain().image)
     for (const l of LEAKS) {
       const where = `${l.zone} ${l.x},${l.z}`
       expect(zoneOf(l.x, l.z), where).toBe(l.zone)
@@ -190,16 +188,16 @@ describe('the holes in the roof', () => {
       for (const t of things) {
         const way = [v(w.inside), ...nav.path(v(w.inside), v(t.at))]
         for (let i = 1; i < way.length; i++)
-          if (way[i]!.y < 2 && way[i - 1]!.y < 2 && way[i]!.distanceTo(way[i - 1]!) > 1e-3)
+          if (way[i].y < 2 && way[i - 1].y < 2 && way[i].distanceTo(way[i - 1]) > 1e-3)
             for (const l of LEAKS) {
-              line.set(way[i - 1]!, way[i]!).closestPointToPoint(p.set(l.x, 0, l.z), true, q)
+              line.set(way[i - 1], way[i]).closestPointToPoint(p.set(l.x, 0, l.z), true, q)
               expect(Math.hypot(q.x - l.x, q.z - l.z), `${w.id} to ${t.id} by ${l.x},${l.z}`).toBeGreaterThan(0.35)
             }
       }
   })
   it('are one mesh, which is not drawn before the third tide or where no room with one is in the picture', () => {
     const wAge = { value: 0 },
-      l = createLeaks({ wAge } as unknown as Shared, { value: 0 }),
+      l = createLeaks({ wAge }, { value: 0 }),
       seen = (...z: string[]) => {
         l.show(q => z.includes(q))
         return l.mesh.visible

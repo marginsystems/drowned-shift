@@ -1,10 +1,3 @@
-// The arms of src/weapons/arms.ts on the real guns, still or in motion: npm run dev, then /dev/arms.html.
-//   ?gun=sidearm    any gun of GRIP below
-//   &view=eye       from the eye of the player. aim: behind the sights. left, right, below, front, top: close to the grip, or with &at=left to the other hand
-//   &trigger=0..1   the first finger on the trigger  &closed=0..1  how far both hands are closed
-//   &pose=, &left=  another pose for the right or the left hand, straight from the file and not fitted. &alone: without the left arm
-//   &put=x,y,z,rx,ry,rz  tries another place for the left hand, in millimetres and degrees. &hold= the same for the right one, and &from= the grip it begins with
-//   &move           the gun sways, the finger pulls and the left hand goes to the magazine and back
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -15,16 +8,10 @@ import { HOLDS } from '../src/weapons/holds.ts'
 interface Place {
   pose: string
   at: [number, number, number]
-  /** Degrees around x, y and z. */ turn?: [number, number, number] | undefined
+  turn?: [number, number, number] | undefined
   seat?: boolean
-  /** Also around the right hand. */ over?: boolean
+  over?: boolean
 }
-/**
- * Where each hand holds each gun: the grip points in the space of the gun, metres. For whoever puts the arms into the game.
- * `trigger`: the middle of what can be touched of its front. Below the body of the smg only its lower end looks out.
- *   right hand  turned around the grip until the first finger lies across the trigger, and every finger touches
- *   left hand   the axis of the fore-end. fit() moves the hand from there until its palm lies on it. Over the right hand where there is no fore-end
- */
 const PISTOL: Place = { pose: 'pistol', at: [0.001, -0.034, 0], turn: [-10, 8, 0], seat: true }
 const wide = (y: number, z: number, rx: number, ry: number): Place => ({
     pose: 'rifle',
@@ -43,22 +30,18 @@ const OVER: Place = { ...PISTOL, pose: 'support', turn: [-8, -8, 0], over: true 
 const GRIP: Record<string, { right: Place; left: Place; trigger: number; mag?: Place }> = {
   sidearm: { right: PISTOL, left: OVER, trigger: -0.019 },
   flare: { right: PISTOL, left: OVER, trigger: -0.019 },
-  // Rolled a little, so that neither thumb nor fingers stand higher than 59 mm: the sights are at 59.5. The other hand holds the rope around the magazine:
-  // on the thin barrel its fingers would reach over the top and hide the front ring.
   smg: {
     right: { ...PISTOL, at: [0.0049, -0.0346, 0.011], turn: [-2.2, -10.7, -2.2] },
     left: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], seat: true },
     trigger: -0.03,
     mag: { pose: 'mag_hold', at: [0, -0.095, -0.1358], seat: true },
   },
-  // The bodies of these two are so wide that the thumb has no room beside them. It lies around the grip instead.
   lmg: {
     right: { ...wide(0, 0, 0, 0), at: [0.0209, -0.0485, 0.0139], turn: [-7.1, 24.7, -20.1] },
     left: under(-0.012, -0.02, -0.335, [0, -20, 15]),
     trigger: -0.019,
   },
   harpoon: { right: wide(-0.04, 0.01, 2, -6), left: under(-0.012, 0.002, -0.25, [12, 0, 0]), trigger: -0.019 },
-  // The fore-end lies near the heel of the hand, not in the middle of it: so the ends of the fingers stay 6 to 12 mm below the line of the sights.
   pump: { right: stock(-0.022, -22), left: under(-0.012, -0.003, -0.375), trigger: -0.026 },
   carbine: { right: stock(-0.022, -22), left: under(-0.012, 0.002, -0.28, [0, 10, 0]), trigger: -0.024 },
   lever: { right: stock(-0.03, -20), left: under(-0.012, 0.0025, -0.3, [0, 20, 0]), trigger: -0.028 },
@@ -104,7 +87,6 @@ gun.rotation.order = 'XYZ'
 eye.add(gun, arms.root)
 scene.add(eye)
 
-/** The gun is held in the space of the eye, so its grip points are brought there. */
 const at = V(0, 0, 0),
   turn = new THREE.Quaternion(),
   there = V(0, 0, 0),
@@ -176,7 +158,7 @@ function frame(dt: number, time: number) {
   scene.updateMatrixWorld(true)
 }
 arms.right.fit('fit', { pose: grips.right.pose, ...right, gun, solid: [gun] })
-frame(0, 0) // so that the left hand finds the right one on the gun
+frame(0, 0)
 told.length = 0
 fit(arms.right, 'fit', grips.right)
 arms.snap()

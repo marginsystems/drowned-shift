@@ -1,8 +1,6 @@
-// Damped springs, solved exactly instead of step by step: the same motion at 30, 60 or 144 frames a second, and never unstable.
 export class Spring {
   x = 0
   v = 0
-  /** hz: how fast it answers. damp: 1 comes to rest without swinging, less than 1 swings past. */
   public hz: number
   public damp: number
   constructor(hz: number, damp: number) {
@@ -29,19 +27,17 @@ export class Spring {
     }
     return this.x
   }
-  rest(x = 0) {
+  rest(x = 0): void {
     this.x = x
     this.v = 0
   }
 }
 
-/** Moves a towards b by the same share in the same time, whatever dt is. */
-export const ease = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt)
-export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x)
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-export const smooth = (x: number) => {
+export const ease = (a: number, b: number, rate: number, dt: number): number => b + (a - b) * Math.exp(-rate * dt)
+export const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x)
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
+export const smooth = (x: number): number => {
   x = clamp(x, 0, 1)
   return x * x * (3 - 2 * x)
 }
-/** Goes to b at a fixed speed and stops there. */
-export const toward = (a: number, b: number, by: number) => (a < b ? Math.min(b, a + by) : Math.max(b, a - by))
+export const toward = (a: number, b: number, by: number): number => (a < b ? Math.min(b, a + by) : Math.max(b, a - by))

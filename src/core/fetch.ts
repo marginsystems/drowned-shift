@@ -1,15 +1,13 @@
-// Downloads that survive a bad connection: when nothing arrives for a while the request is dropped and asked for again.
 const STALL = 20000,
   TRIES = 4,
-  REST = 700 // ms without a byte; tries; ms, doubled each time
+  REST = 700
 const rest = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-export interface GetOptions {
-  onBytes?(n: number): void
+interface GetOptions {
+  onBytes?: (n: number) => void
   stall?: number
   pause?: number
 }
-/** onBytes gets new bytes only: what comes a second time is not counted twice. */
 export async function get(
   url: string,
   { onBytes = () => {}, stall = STALL, pause = REST }: GetOptions = {},
@@ -53,7 +51,7 @@ export async function get(
       }
       return all.buffer
     } catch (e) {
-      if (final || turn >= TRIES) throw new Error(`Could not load ${url}: ${(e as Error).message}`)
+      if (final || turn >= TRIES) throw new Error(`Could not load ${url}: ${(e as Error).message}`, { cause: e })
       console.info(`Asking again for ${url}: ${(e as Error).message}`)
       await rest(pause * 2 ** (turn - 1))
     } finally {

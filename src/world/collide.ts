@@ -1,5 +1,3 @@
-// What stops people and shots. Two static meshes, each with a bounding volume tree: one for shots, as drawn, and one for people, where
-// furniture and railings also block above themselves, so that everything a person can stand on is a floor of layout.ts.
 import * as THREE from 'three'
 import { type ExtendedTriangle, MeshBVH } from 'three-mesh-bvh'
 import type { Hit, Surface } from '../contract.ts'
@@ -21,17 +19,15 @@ import {
 } from './layout.ts'
 
 const SURFACES: Surface[] = ['concrete', 'metal', 'wood', 'water', 'ice', 'flesh', 'glass', 'brick']
-/** What a foot climbs without a jump. Lower things never stop anybody. */
-export const STEP_UP = 0.36
+const STEP_UP = 0.36
 const SNAP = 0.4
 
-/** Triangles of one solid, wound so that they face out. */
 export function triangles(s: Solid): number[] {
   const out: number[] = []
   if (s.corners) {
     const c = s.corners,
       quad = (a: number, b: number, d: number, e: number) => {
-        for (const i of [a, b, d, a, d, e]) out.push(...c[i]!)
+        for (const i of [a, b, d, a, d, e]) out.push(...c[i])
       }
     quad(0, 1, 2, 3)
     quad(4, 7, 6, 5)
@@ -47,15 +43,14 @@ export function triangles(s: Solid): number[] {
     const g = new THREE.CylinderGeometry(r, r, axis.length(), n).toNonIndexed()
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize()))
     g.translate(a.x + axis.x / 2, a.y + axis.y / 2, a.z + axis.z / 2)
-    out.push(...g.attributes.position!.array)
+    out.push(...g.attributes.position.array)
   }
   return out
 }
 function lifted(s: Solid): Solid {
   if (s.blocks !== 'tall' || !s.corners) return s
-  // To the roof, so that nobody lands on it from the gantry either; only to head height where a deck runs above.
-  const [x0, base, z0] = s.corners[0]!,
-    [x1, , z1] = s.corners[6]!
+  const [x0, base, z0] = s.corners[0],
+    [x1, , z1] = s.corners[6]
   const deck = FLOORS.some(f => f.y === DECK && f.x0 < x1 && f.x1 > x0 && f.z0 < z1 && f.z1 > z0),
     top = base + (deck ? 2.6 : 5.5)
   return { ...s, corners: s.corners.map((c, i) => (i < 4 ? c : ([c[0], Math.max(c[1], top), c[2]] as const))) }
@@ -76,7 +71,6 @@ function mesh(solids: Solid[], extra?: { points: number[]; surface: Surface }) {
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points), 3))
   return { bvh: new MeshBVH(g, { indirect: true }), surface: new Uint8Array(surface) }
 }
-/** The rock around the building, as a coarse grid with a hole where the building stands. */
 export function outsideTriangles(reach = 34, cell = 1): number[] {
   const { x0, x1, z0, z1 } = BUILDING,
     out: number[] = []
@@ -98,10 +92,10 @@ export function outsideTriangles(reach = 34, cell = 1): number[] {
     zs = line(z0 - reach, z1 + reach, [z0, z1, z0 - SHORE.flat, z1 + SHORE.flat, SLIP.bottom])
   for (let i = 0; i + 1 < xs.length; i++)
     for (let j = 0; j + 1 < zs.length; j++) {
-      const a = xs[i]!,
-        b = xs[i + 1]!,
-        c = zs[j]!,
-        d = zs[j + 1]!,
+      const a = xs[i],
+        b = xs[i + 1],
+        c = zs[j],
+        d = zs[j + 1],
         mx = (a + b) / 2,
         mz = (c + d) / 2
       if (mx > x0 && mx < x1 && mz > z0 && mz < z1) continue
@@ -111,12 +105,21 @@ export function outsideTriangles(reach = 34, cell = 1): number[] {
   return out
 }
 
-export interface Moved {
+interface Moved {
   ground: Surface | null
   hitWall: boolean
   hitHead: boolean
 }
-export function createCollider() {
+export interface Collider {
+  ray: (origin: THREE.Vector3, dir: THREE.Vector3, max: number) => Hit | null
+  move: (p: THREE.Vector3, delta: THREE.Vector3, radius: number, height: number) => Moved
+  overlap: (x: number, y: number, z: number, radius: number, height: number) => number
+  setDoor: (id: string, open: boolean) => void
+  isOpen: (id: string) => boolean
+  setWater: (level: number) => void
+}
+
+export function createCollider(): Collider {
   const shots = mesh(
     SOLIDS.filter(s => s.blocks !== 'only'),
     { points: outsideTriangles(), surface: 'concrete' },
@@ -150,7 +153,7 @@ export function createCollider() {
     const hit = shots.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, max)
     if (hit) {
       best = hit.distance
-      surface = SURFACES[shots.surface[hit.faceIndex!]!]!
+      surface = SURFACES[shots.surface[hit.faceIndex!]]!
       _n.copy(hit.face!.normal)
       if (_n.dot(_ray.direction) > 0) _n.negate()
     }
@@ -160,7 +163,6 @@ export function createCollider() {
       if (at >= best) continue
       best = at
       surface = 'metal'
-      // The side it came in by.
       _q.copy(_p)
       let least = Infinity
       for (const [axis, sign] of SIDES) {
@@ -171,7 +173,6 @@ export function createCollider() {
         }
       }
     }
-    // The sea is flat and moves up and down, so it is not in the mesh.
     if (_ray.direction.y < -1e-4 && _ray.origin.y > water) {
       const at = (water - _ray.origin.y) / _ray.direction.y
       if (at < best) {
@@ -199,7 +200,6 @@ export function createCollider() {
     head = false,
     push = true,
     under: Floor | null = null
-  /** One for all calls: read it before the next move. */
   const result: Moved = { ground: null, hitWall: false, hitHead: false }
   const cast = {
     intersectsBounds: (b: THREE.Box3) => b.intersectsBox(box),
@@ -216,7 +216,6 @@ export function createCollider() {
       return false
     },
   }
-  /** Moves the capsule out along `way`: sideways for walls, straight down for a ceiling. */
   function shove(way: THREE.Vector3, depth: number) {
     const len = way.length() || 1,
       ny = way.y / len
@@ -243,7 +242,6 @@ export function createCollider() {
       _p.set(seg.start.x - x, 0, seg.start.z - z)
       const dist = _p.length()
       if (dist < 1e-6) {
-        // the middle is inside the door: out by the nearer face
         const thin = d.box.max.x - d.box.min.x < d.box.max.z - d.box.min.z
         if (thin) _p.set(seg.start.x < (d.box.min.x + d.box.max.x) / 2 ? -1 : 1, 0, 0)
         else _p.set(0, 0, seg.start.z < (d.box.min.z + d.box.max.z) / 2 ? -1 : 1)
@@ -268,7 +266,6 @@ export function createCollider() {
     box.min.set(x - r, lo - r, z - r)
     box.max.set(x + r, hi + r, z + r)
   }
-  /** How far a standing capsule would be inside something, 0 when there is room. */
   function overlap(x: number, y: number, z: number, radius: number, height: number): number {
     r = radius
     place(x, y, z, height)
@@ -325,7 +322,6 @@ export function createCollider() {
           if (!moved) break
           touched = true
         }
-        // In a corner too tight for the body: stay where there was room.
         if (
           touched &&
           overlap(p.x, p.y, p.z, radius, height) > 0.02 &&
@@ -336,7 +332,6 @@ export function createCollider() {
           wall = true
         }
       }
-      // The chain across the slip lets them in, but nobody out.
       if (before.z >= SLIP.boom && p.z < SLIP.boom && p.x > SLIP.x0 && p.x < SLIP.x1) {
         p.z = SLIP.boom
         wall = true
@@ -372,16 +367,13 @@ export function createCollider() {
     ray,
     move,
     overlap,
-    setDoor(id: string, open: boolean) {
+    setDoor(id, open) {
       const d = doors.get(id)
       if (d) d.open = open
     },
-    isOpen: (id: string) => doors.get(id)?.open ?? true,
-    setWater(level: number) {
+    isOpen: id => doors.get(id)?.open ?? true,
+    setWater(level) {
       water = level
-    },
-    get water() {
-      return water
     },
   }
 }
@@ -393,6 +385,4 @@ const SIDES: [number, number][] = [
   [2, -1],
   [2, 1],
 ]
-/** Is there sea, not floor, at this place. */
-export const isSea = (x: number, z: number) => zoneOf(x, z) === null || (x > SLIP.x0 && x < SLIP.x1 && z < SLIP.top)
-export type Collider = ReturnType<typeof createCollider>
+const isSea = (x: number, z: number) => zoneOf(x, z) === null || (x > SLIP.x0 && x < SLIP.x1 && z < SLIP.top)

@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { lightAll, type Shared } from '../../src/world/shade.ts'
 
-/** What three.js would hand to a graphics card, as far as the changes of the parts go. */
 function shaderOf(m: THREE.MeshStandardMaterial) {
   const s = {
     uniforms: {} as Record<string, THREE.IUniform>,
@@ -12,7 +11,6 @@ function shaderOf(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile(s as never, null as never)
   return s
 }
-/** Like the gun in the hand: on top of what is there already, it opens the loop over the lights and changes it. */
 function another(m: THREE.MeshStandardMaterial) {
   const before = m.onBeforeCompile.bind(m),
     key = m.customProgramCacheKey.bind(m)
@@ -50,7 +48,6 @@ describe('the light for what the other parts draw', () => {
     expect(b.vertexShader).toBe(a.vertexShader)
     expect(b.uniforms.wProbes).toBe(coming.wProbes)
     expect(late.m.customProgramCacheKey()).toBe(early.m.customProgramCacheKey())
-    // What the second half of our change uses, the first half has to have made.
     for (const s of [a, b]) {
       expect(s.fragmentShader.match(/vec3 wIrr = /g)).toHaveLength(1)
       expect(s.fragmentShader).toContain('irradiance = wIrr;')

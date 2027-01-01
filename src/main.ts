@@ -1,4 +1,3 @@
-// Makes the context and the parts, moves the game from screen to screen, and runs the loop.
 import * as THREE from 'three'
 import { STEP, type Ctx, type Part, type Screen } from './contract.ts'
 import { createAssets } from './core/assets.ts'
@@ -24,10 +23,9 @@ import { createWeapons } from './weapons/index.ts'
 import { createWorld, type CoreWorld } from './world/index.ts'
 import { createZombies } from './zombies/index.ts'
 
-const AFTERMATH = 2.6 // s of simulation between the end of a run and the screen that says so
+const AFTERMATH = 2.6
 
 const query = new URLSearchParams(location.search)
-// ?check=blind plays without a picture, for the long runs of tools/pilot.ts.
 const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const renderer = createRenderer(canvas)
@@ -92,11 +90,9 @@ Object.assign(ctx.ui.on, {
   quit,
 })
 
-// ---------------------------------------------------------------- screens
-/** Milliseconds. Whoever starts again so soon wants to play. */
 const AGAIN = 60_000
 let early = false,
-  begun = -Infinity // early: the opening plays, and the run has not begun
+  begun = -Infinity
 const seed = Number(query.get('seed')) || 0
 let screen: Screen = 'loading',
   ending = 0,
@@ -122,7 +118,6 @@ function reset(practice = false) {
   ctx.fx.takeStop()
   for (const p of parts) p.reset()
 }
-/** A new run, also from the pause and from the end of the last one. open: with the opening shot, but not for who has seen it a moment ago. */
 function start(
   n = seed || (Math.random() * 2 ** 32) >>> 0,
   open = screen === 'menu' && performance.now() - begun > AGAIN,
@@ -170,17 +165,14 @@ document.addEventListener('visibilitychange', () => {
 
 function takeSettings() {
   ctx.sound.setVolume(settings.volume, settings.music, settings.muted)
-  // Automatic starts from the guess again, and from there follows the frame time.
   if (settings.quality !== chosen) want = firstQuality()
   chosen = settings.quality
-  if (!running || blind) take() // a check goes on at once, and waits for nothing
+  if (!running || blind) take()
   stale = true
 }
 function firstQuality(): 'high' | 'low' {
   return settings.quality === 'auto' ? (isPhone() || weak(renderer.getContext()) ? 'low' : 'high') : settings.quality
 }
-// Another quality has other lights, and so other shaders. The graphics card builds all of it anew, which can take seconds, so it never happens
-// in play: by hand in the menu or in the pause, on auto in the menu or after a run. A curtain says so as long as it takes.
 let want = ctx.quality,
   changing = false
 const curtain = document.querySelector<HTMLElement>('#moment')!
@@ -199,10 +191,10 @@ async function change() {
   try {
     await new Promise(done => {
       setTimeout(done, 80)
-    }) // or nobody would see the words before the work begins
+    })
     take()
     resize()
-    if (ctx.quality === 'high') await assets.ready() // low let go of the pictures of the drowned close by, and they come back one after the other
+    if (ctx.quality === 'high') await assets.ready()
     await warm()
   } catch (e) {
     trouble('quality', e)
@@ -213,7 +205,6 @@ async function change() {
   }
 }
 
-// ---------------------------------------------------------------- the picture's size
 let stale = true,
   unsent = false,
   unprepared = false,
@@ -231,12 +222,10 @@ function resize() {
   ctx.camera.updateProjectionMatrix()
   ctx.fx.resize()
 }
-// A new size empties the canvas, so it is only taken on right before the next picture is drawn.
 addEventListener('resize', () => {
   stale = true
 })
 
-// The browser may take the graphics card away at any time. three.js puts its own things back when it returns.
 let disposing = false,
   rafId = 0
 canvas.addEventListener('webglcontextlost', e => {
@@ -255,7 +244,6 @@ canvas.addEventListener('webglcontextrestored', () => {
       jobs.push(p)
     },
   })
-  // Until all of it is back nothing is drawn and nobody can go on, and not at all if the card was taken away once more in between.
   void Promise.all(jobs).then(
     () => {
       if (now === losses) {
@@ -283,7 +271,6 @@ installPageHide(window, () => {
   })
 })
 
-/** Nothing goes on from here, and the loading screen says why. */
 function giveUp(e: unknown, label: string) {
   console.error(e, (e as Error).cause ?? '')
   document.body.dataset.failed = ''
@@ -291,8 +278,6 @@ function giveUp(e: unknown, label: string) {
   ctx.ui.setProgress(assets.progress, label)
 }
 
-/** Builds the shaders of all there is, without holding up the page. Every part draws a frame first, without a picture: what it sets there, like
- *  the light all round, makes another shader. So does fx's own target beside the canvas. */
 async function warm() {
   frame(0, false)
   const back = everything(ctx.scene)
@@ -308,7 +293,6 @@ async function warm() {
   warmAt = warmBackoff = 0
   sendAll()
 }
-/** One picture with all there is, so that nothing has to go to the graphics card when it first comes into view. */
 function sendAll() {
   const wantRender = unsent,
     wantPrepare = unprepared
@@ -338,8 +322,6 @@ function sendAll() {
   }
 }
 
-// ---------------------------------------------------------------- the loop
-// One part that fails must not stop the others. It says so once a second at most, and the checks fail on that.
 const failed = new Map<string, number>()
 function trouble(name: string, e: unknown) {
   const now = performance.now()
@@ -362,7 +344,6 @@ function step() {
     show('over')
   }
 }
-// Draw the blade at contact before another catch-up step can move it or the body.
 let cleaverHit = false
 bus.on('zombie:hit', e => {
   if (e.weapon === 'cleaver') cleaverHit = true
@@ -372,11 +353,7 @@ function playStep() {
   if (screen === 'play') step()
   return !cleaverHit
 }
-/** Who draws what the camera sees has it on its way during a shot. The player, the gun, the ear and the screen keep the eyes, and so
- *  do the steps: they never see that the camera was away. */
 const OUTSIDE = new Set(['world', 'zombies', 'rules', 'stations', 'fx'])
-/** The time before a run, while the opening plays: the sea, the rain and the lamps go by ctx.now, and nobody takes a step. At its end the run
- *  begins as it does without one. The press that ended it is forgotten, and a key that is held stays held. */
 function lead() {
   const { shot } = ctx.fx
   if (shot?.kind === 'opening') {
@@ -390,13 +367,10 @@ function lead() {
   input.takeLook()
   if (screen === 'play') step()
 }
-/** real: the time that has really gone by, where dt counts a long picture as a tenth of a second. The run goes slower on a computer that cannot
- *  follow, but nobody waits longer for it to begin: the opening takes its 5 seconds everywhere. */
 function frame(dt: number, draw = true, real = dt) {
   const fx = ctx.fx as CoreFx,
     pressed = input.waiting
   if (screen === 'play' && !early) clock.run(dt, ctx.fx.takeStop(), ctx.fx.timeScale, pressed, playStep)
-  // Whoever fights taps the keys to walk with all the time, and would never see the last one fall. So those end the opening only.
   try {
     fx.film(early ? real : dt, input.takeAny() > (early ? 0 : 1))
   } catch (e) {
@@ -417,7 +391,7 @@ function frame(dt: number, draw = true, real = dt) {
     const rendered = unsent
     sendAll()
     if (rendered && !unsent) (ctx.fx as CoreFx).blink()
-  } // the eye saw every lamp at once there
+  }
   renderer.info.reset()
   try {
     fx.away(true)
@@ -448,7 +422,6 @@ function loop(t: number) {
   frame(dt, true, real)
 }
 
-// ---------------------------------------------------------------- getting going
 function tell(label = 'Unlocking the gate') {
   ctx.ui.setProgress(Math.min(1, assets.progress * 0.85 + (started / parts.length) * 0.15), label)
 }
@@ -472,8 +445,8 @@ try {
     reset()
     resize()
     if (!blind) {
-      await warm() // now, behind the loading screen, and not at the first shot
-      if (!disposing) reset() // the eye has got used to a picture that nobody sees
+      await warm()
+      if (!disposing) reset()
     }
     assets.dropTranscoder()
     if (import.meta.env.DEV || query.has('check')) {

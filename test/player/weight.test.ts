@@ -1,4 +1,3 @@
-// The weight of the body: what the eye and the gun do when it starts, stops, lands and turns, and what they must never do to the aim.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
@@ -23,7 +22,6 @@ async function stage(id = 'carbine', height = 0) {
   const arm = ctx.scene.getObjectByName('gun in hand')!.children[0],
     p = V(0, 0, 0),
     wide = 50 / Math.tan((26 * Math.PI) / 180)
-  // Only the direct child is the rifle. A shotgun also has a moving part named lever.
   const gun = arm.children.find(o => o.name === id)!
   const tick = () => {
     ctx.now += STEP
@@ -38,13 +36,11 @@ async function stage(id = 'carbine', height = 0) {
       each?.()
     }
   }
-  /** Where a point of the gun is in the picture, in per cent of its height from the middle. */
   const seen = (name: string) => {
     ctx.scene.updateMatrixWorld(true)
     gun.getObjectByName(name)!.getWorldPosition(p).applyMatrix4(ctx.camera.matrixWorldInverse)
     return new THREE.Vector2(p.x, p.y).multiplyScalar(wide / -p.z)
   }
-  /** What one lays on the mark, in the same way: the rear sight, or the bead of a gun that has nothing else. */
   const mark = () => {
     const over = HOLDS[id].over
     if (!over) return seen('sight')
@@ -58,7 +54,6 @@ async function stage(id = 'carbine', height = 0) {
     player.position.y = height
     player.grounded = false
   }
-  /** How far the eye is ahead of where it belongs, and above it. */
   const eye = () => ({
     ahead: player.position.z - ctx.camera.position.z,
     above: ctx.camera.position.y - player.position.y - 1.65,
@@ -88,7 +83,6 @@ describe('weight', () => {
     expect(travel()).toBeLessThan(0.018)
     const back = ctx.camera.position.clone().sub(origin)
     expect(back.angleTo(ctx.camera.getWorldDirection(new THREE.Vector3()).negate())).toBeLessThan(1e-6)
-    // Hit stop can draw the same simulation instant many times.
     for (let i = 0; i < 4; i++) player.frame(STEP, 1)
     expect(travel()).toBeCloseTo(back.length(), 9)
     run(6 * STEP)
@@ -208,7 +202,6 @@ describe('weight', () => {
     expect(two.low).toBeGreaterThan(jump.low * 1.6)
     expect(four.low).toBeGreaterThan(two.low * 1.4)
     expect(four.low).toBeLessThan(170)
-    // It floats up in the fall and is driven down by the floor.
     expect(jump.high).toBeGreaterThan(2)
     expect(jump.gun).toBeGreaterThan(4)
     expect(two.gun).toBeGreaterThan(jump.gun * 1.3)
@@ -237,7 +230,7 @@ describe('weight', () => {
       expect(high - low).toBeGreaterThan(0.008)
       expect(high - low).toBeLessThan(0.03)
       expect(at.length).toBeGreaterThan(6)
-      for (const y of at) expect((y - low) / (high - low), sprint ? 'sprint' : 'walk').toBeLessThan(0.6) // a step of the clock is a tenth of a step of the foot
+      for (const y of at) expect((y - low) / (high - low), sprint ? 'sprint' : 'walk').toBeLessThan(0.6)
       expect(at.reduce((a, b) => a + b) / at.length - low).toBeLessThan((high - low) * 0.35)
     }
   })
@@ -270,7 +263,7 @@ describe('weight', () => {
         let worst = 0,
           n = 0
         keys.press('aim')
-        run(Math.ceil((GUNS[id].feel.aim + (how === 'sprint' ? GUNS[id].feel.wake : 0)) / STEP) * STEP) // out of a sprint they begin a little later
+        run(Math.ceil((GUNS[id].feel.aim + (how === 'sprint' ? GUNS[id].feel.wake : 0)) / STEP) * STEP)
         run(1.2, () => {
           if (how === 'turn') keys.look.yaw = 0.02 * Math.cos(n++ / 8)
           worst = Math.max(worst, mark().length(), seen('muzzle').sub(rest).length())

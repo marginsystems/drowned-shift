@@ -1,34 +1,25 @@
-// The lamps that move: the red one over the dock shutter that turns while a tide runs, the two lanterns of the harbour that swing over the slip, and the beam of a lighthouse that
-// passes now and then. What reaches a point from each of them is baked (SIGNALS in layout.ts); here is where they point, and what one sees of the lamps themselves.
-//
-// Everything hangs on ctx.now, and nothing here goes on or off at once: a turn takes 4 s, the beam of the lighthouse needs more than a second for any one place and comes every 12 s.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { LANTERN, SIGNALS } from './layout.ts'
 import { lightMaterial, type Shared } from './shade.ts'
 
-/** Seconds: a turn of the tide lamp, from one beam of the lighthouse to the next, and how long one is on its way through the slipway. */
 export const TURN = 4,
   ROUND = 12.4,
   PASS = 4.4
-/** What the tide lamp gives to all sides: while it does not turn, and beside its beam while it does. */
 export const REST = 0.2,
   ASIDE = 0.05
-/** On the building, with the setting fewerFlashes: what the red lamp gives to all sides while a tide runs, what is left of the two on the quay, and how far their colour goes towards grey. */
 export const CALM = { tide: 0.26, quay: 0.4, grey: 0.5 }
 const smooth = (a: number, b: number, x: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return k * k * (3 - 2 * k)
 }
-/** How much of the full light of the tide lamp a place gets that is this far off its beam, as the cosine. As in wLive of shade.ts. */
-export const beam = (cosine: number) => Math.exp((cosine - 1) * 6)
+export const beam = (cosine: number): number => Math.exp((cosine - 1) * 6)
 
-export interface Signals {
+interface Signals {
   group: THREE.Group
   frame(now: number, tide: number, gust: number): void
 }
 
-/** What shade.ts needs of them. They are there before anything is drawn. */
 export function signalUniforms(): Shared {
   const { red, green } = SIGNALS
   return {
@@ -40,15 +31,14 @@ export function signalUniforms(): Shared {
   }
 }
 
-/** A lathe round the y axis: radius and height of each ring, and how much it glows. */
 function turned(rings: readonly (readonly [number, number, number])[], sides = 14): THREE.BufferGeometry {
   const at: number[] = [],
     normal: number[] = [],
     glow: number[] = [],
     tri: number[] = []
   for (let i = 0; i + 1 < rings.length; i++) {
-    const [r0, y0, g] = rings[i]!,
-      [r1, y1] = rings[i + 1]!,
+    const [r0, y0, g] = rings[i],
+      [r1, y1] = rings[i + 1],
       l = Math.hypot(r1 - r0, y1 - y0) || 1,
       nr = (y0 - y1) / l,
       ny = (r1 - r0) / l,
@@ -107,12 +97,11 @@ export function createSignals(ctx: Ctx, shared: Shared): Signals {
   const group = new THREE.Group()
   group.name = 'signals'
   const { tide: lamp, red, green } = SIGNALS,
-    turning = shared.wTideLamp!.value as THREE.Vector4,
-    far = shared.wFar!.value as THREE.Vector3,
-    paler = shared.wCalm!.value as THREE.Vector2,
-    at = shared.wLanternAt!.value as THREE.Vector3[],
-    way = shared.wLanternWay!.value as THREE.Vector3[]
-  // A lantern: a cap, a glass between two rings, and the chain it hangs on. Its middle is the flame.
+    turning = shared.wTideLamp.value as THREE.Vector4,
+    far = shared.wFar.value as THREE.Vector3,
+    paler = shared.wCalm.value as THREE.Vector2,
+    at = shared.wLanternAt.value as THREE.Vector3[],
+    way = shared.wLanternWay.value as THREE.Vector3[]
   const lantern = turned([
     [0.006, LANTERN, 0],
     [0.006, 0.24, 0],
@@ -135,7 +124,6 @@ export function createSignals(ctx: Ctx, shared: Shared): Signals {
   lanterns.setColorAt(0, new THREE.Color(...red.color))
   lanterns.setColorAt(1, new THREE.Color(...green.color))
   lanterns.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-  // The tide lamp stands on a bracket of the wall: a foot and a dome of red glass.
   const shine = { value: 0 },
     dome = new THREE.InstancedMesh(
       turned(
@@ -172,26 +160,27 @@ export function createSignals(ctx: Ctx, shared: Shared): Signals {
         on = smooth(0.02, 0.3, tide),
         a = (now / TURN) * 2 * Math.PI,
         e = ctx.camera.matrixWorld.elements
-      turning.set(Math.cos(a), Math.sin(a), calm ? 0 : on, REST + on * ((calm ? CALM.tide : ASIDE) - REST)) // in slack water it only glows, so that one finds the door
+      turning.set(Math.cos(a), Math.sin(a), calm ? 0 : on, REST + on * ((calm ? CALM.tide : ASIDE) - REST))
       if (calm) paler.set(CALM.quay, CALM.grey)
       else paler.set(1, 0)
-      const x = e[12]! - lamp.at[0],
-        z = e[14]! - lamp.at[2],
+      const x = e[12] - lamp.at[0],
+        z = e[14] - lamp.at[2],
         l = Math.hypot(x, z) || 1
-      shine.value = 2 + 3.4 * on + turning.z * 26 * beam((x * turning.x + z * turning.y) / l) // it is brightest for whoever it looks at
+      shine.value = 2 + 3.4 * on + turning.z * 26 * beam((x * turning.x + z * turning.y) / l)
       for (const [i, s] of [red, green].entries()) {
         const t = now * pace * (1 - i * 0.04) + i * 2.1,
           k = 0.05 + 0.075 * gust
-        way[i]!.set(
-          k * (Math.sin(t) + 0.35 * Math.sin(t * 1.31 + 1)),
-          -1,
-          k * (0.7 * Math.sin(t * 0.93 + 2 + i) + 0.2 * Math.sin(t * 1.7)),
-        ).normalize()
-        at[i]!.set(s.at[0], s.at[1] + LANTERN, s.at[2]).addScaledVector(way[i]!, LANTERN)
-        lanterns.setMatrixAt(i, m.compose(at[i]!, turn.setFromUnitVectors(down, way[i]!), one))
+        way[i]
+          .set(
+            k * (Math.sin(t) + 0.35 * Math.sin(t * 1.31 + 1)),
+            -1,
+            k * (0.7 * Math.sin(t * 0.93 + 2 + i) + 0.2 * Math.sin(t * 1.7)),
+          )
+          .normalize()
+        at[i].set(s.at[0], s.at[1] + LANTERN, s.at[2]).addScaledVector(way[i], LANTERN)
+        lanterns.setMatrixAt(i, m.compose(at[i], turn.setFromUnitVectors(down, way[i]), one))
       }
       lanterns.instanceMatrix.needsUpdate = true
-      // It comes in from the right and goes out to the left. Outside of that it lights the sea somewhere else.
       const u = ((((now + 5) % ROUND) + ROUND) % ROUND) / PASS
       far.set(29 - 36 * u, 0.2, calm || u >= 1 ? 0 : smooth(0, 0.12, u) * (1 - smooth(0.88, 1, u)))
     },

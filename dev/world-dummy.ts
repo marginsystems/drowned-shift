@@ -1,9 +1,8 @@
-// Somebody to look at: a plain figure of a person's size, to judge light, shadow and silhouette by. Used by tools/world/shots.ts --dummy.
 import * as THREE from 'three'
 import type { Ctx } from '../src/contract.ts'
 
 let body: THREE.Group | null = null
-export function dummy(ctx: Ctx, ahead = 4) {
+export function dummy(ctx: Ctx, ahead = 4): void {
   if (!body) {
     body = new THREE.Group()
     const cloth = new THREE.MeshStandardMaterial({ color: 0x6b7466, roughness: 0.8 }),

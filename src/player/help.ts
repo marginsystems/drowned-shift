@@ -1,14 +1,21 @@
-// Aim help for thumbs: gamepad and touch only, never the mouse. Two small things and no snapping. Over a body the look is slower, and
-// while the player moves, the view follows a part of the way that body moves across it.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { clamp } from './spring.ts'
 
-/** Radians round the middle of the view in which it helps, how far it reaches, how much slower and how much of the way. */
 const HELP = { wide: 0.075, body: 0.35, reach: 24, slow: 0.45, follow: 0.45, most: 1.2 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export function createHelp(ctx: Ctx) {
+interface Turn {
+  yaw: number
+  pitch: number
+}
+interface Help {
+  slow: number
+  reset(): void
+  step(dt: number, turn: Turn): void
+}
+
+export function createHelp(ctx: Ctx): Help {
   const eye = new THREE.Vector3(),
     to = new THREE.Vector3(),
     dir = new THREE.Vector3()
@@ -16,15 +23,13 @@ export function createHelp(ctx: Ctx) {
     yaw = 0,
     pitch = 0,
     tick = 0
-  const help = {
-    /** What the look is multiplied with. */
+  const help: Help = {
     slow: 1,
     reset() {
       id = -1
       help.slow = 1
     },
-    /** Adds what it follows to `turn`. */
-    step(dt: number, turn: { yaw: number; pitch: number }) {
+    step(dt, turn) {
       if (ctx.input.device === 'mouse' || !ctx.player.alive) {
         help.reset()
         return
@@ -53,7 +58,6 @@ export function createHelp(ctx: Ctx) {
           bestPitch = p
         }
       }
-      // Not through walls. Looked up a few times a second, that is enough.
       if (found >= 0 && (found !== id || ++tick % 8 === 0)) {
         const z = ctx.zombies.list.find(o => o.id === found)!
         to.copy(z.position).sub(eye)

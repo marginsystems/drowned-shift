@@ -1,5 +1,3 @@
-// The map on its own, for its owner: walk with WASD and the mouse, 1 to 4 opens a door, T brings the tide in, N shows the ways, G what is solid.
-// ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1, ?open=1 and ?night=1..10 (the tide that has just begun) set the scene, ?quality=low. For screenshots: tools/world/shots.ts.
 import * as THREE from 'three'
 import { STEP, type Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -68,7 +66,7 @@ let yaw = world.start.yaw,
 const at = q.get('at')?.split(',').map(Number)
 if (at) {
   fixed = true
-  eye.set(at[0]!, at[1]!, at[2]!)
+  eye.set(at[0], at[1], at[2])
   yaw = at[3] ?? 0
   pitch = at[4] ?? 0
 }
@@ -108,9 +106,9 @@ addEventListener('keydown', e => {
   keys.add(e.code)
   const n = Number(e.key)
   if (n >= 1 && n <= world.doors.length) {
-    const d = world.doors[n - 1]!
+    const d = world.doors[n - 1]
     open[n - 1] = !open[n - 1]
-    world.setDoor(d.id, open[n - 1]!)
+    world.setDoor(d.id, open[n - 1])
   }
   if (e.code === 'KeyT') world.setTide((up = up > 0.5 ? 0 : 1))
   if (e.code === 'KeyN') ways()

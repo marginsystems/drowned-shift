@@ -1,42 +1,25 @@
-// The dark under whoever stands on the floor. The live lamps throw his shadow, but the light that comes from all sides is baked and knows
-// nothing of him: without this he hangs a hand above the ground, and on low quality, where one lamp at most throws shadows, always.
 import * as THREE from 'three'
 import type { Ctx, ZombieView } from '../contract.ts'
-import { SLIP, STAIRS, slipFloor, zoneOf } from './layout.ts'
+import { SLIP, STAIRS, slipFloor, zoneOf, type Floor } from './layout.ts'
+import { createMarks } from './marks.ts'
 
 const FALL = 0.5,
-  SLOTS = 256 // seconds from standing to lying. A tide has 90 of them at most and ends with the last, so no two that are there together share a slot
+  SLOTS = 256
 const MOST = 40,
-  FAR = 24 // there are 40 bodies in all, 24 of them up at most (src/zombies/tuning.ts), so nobody goes without
+  FAR = 24
 const { boiler, slipway } = STAIRS,
   nobody: readonly ZombieView[] = []
-const inside = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) =>
+const inside = (r: Pick<Floor, 'x0' | 'x1' | 'z0' | 'z1'>, x: number, z: number) =>
     x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1,
   onStairs = (x: number, z: number) => inside(boiler, x, z) || inside(slipway, x, z)
 const between = (a: number, b: number, k: number) => a + (b - a) * k
-export interface Feet {
+interface Feet {
   mesh: THREE.Mesh
   frame(eye: THREE.Vector3, fog: number): void
 }
 
 export function createFeet(ctx: Ctx): Feet {
-  const g = new THREE.InstancedBufferGeometry()
-  g.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([-0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5], 3),
-  )
-  g.setIndex([0, 1, 2, 0, 2, 3])
-  const make = (name: string) => {
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
-    a.setUsage(THREE.DynamicDrawUsage)
-    g.setAttribute(name, a)
-    return a
-  }
-  /** Where, and how dark. Then: the way he looks, how long and how wide it is from edge to edge in metres (the edge is soft: 0.7 of that is at least half as dark as the middle), and how much the floor falls towards the sea. */
-  const place = make('place'),
-    form = make('form'),
-    at = place.array as Float32Array,
-    how = form.array as Float32Array
+  const { geometry: g, place, form, at, how } = createMarks(MOST)
   const who = new Int32Array(SLOTS).fill(-1),
     when = new Float32Array(SLOTS)
   ctx.bus?.on('zombie:die', e => {
@@ -55,15 +38,15 @@ export function createFeet(ctx: Ctx): Feet {
       blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation,
       blendSrc: THREE.ZeroFactor,
-      blendDst: THREE.SrcColorFactor, // what is there, times this
-      vertexShader: /* glsl */ `
+      blendDst: THREE.SrcColorFactor,
+      vertexShader: `
 attribute vec4 place, form; varying vec2 vAt; flat varying float vDark;
 void main() {
 	vAt = 2.0 * position.xz; vDark = place.w; float s = sin(form.x), c = cos(form.x); vec2 q = position.xz * form.zy;
 	vec3 p = vec3(q.x * c + q.y * s, 0.012, q.y * c - q.x * s); p.y += p.z * form.w;
 	gl_Position = projectionMatrix * viewMatrix * vec4(place.xyz + p, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec2 vAt; flat varying float vDark;
 void main() { float d = max(0.0, 1.0 - dot(vAt, vAt)); gl_FragColor = vec4(vec3(1.0 - vDark * d * d * (3.0 - 2.0 * d)), 1.0); }`,
     }),
@@ -94,7 +77,7 @@ void main() { float d = max(0.0, 1.0 - dot(vAt, vAt)); gl_FragColor = vec4(vec3(
             z.state !== 'dying'
               ? 0
               : who[z.id % SLOTS] === z.id
-                ? Math.min(1, Math.max(0, (ctx.now - when[z.id % SLOTS]!) / FALL))
+                ? Math.min(1, Math.max(0, (ctx.now - when[z.id % SLOTS]) / FALL))
                 : 1,
           lies = u * u * (3 - 2 * u),
           crawls = z.gait === 'crawl',

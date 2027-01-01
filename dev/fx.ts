@@ -1,4 +1,3 @@
-// Every effect against a test room, while the other parts are stubs. Open /dev/fx.html, press the buttons.
 import * as THREE from 'three'
 import { STEP, type Ctx, type Hit, type Surface } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -105,7 +104,6 @@ const ctx = {
   },
   zombies: { alive: 1 },
   rules: {},
-  // Only how fast each gun shoots counts here: it says how much a shot lights the room.
   weapons: {
     stats: { sidearm: { rpm: 400 }, smg: { rpm: 840 }, lmg: { rpm: 560 }, lever: { rpm: 76 }, pump: { rpm: 72 } },
   },
@@ -129,7 +127,6 @@ fill.position.set(0, 3, -4.5)
 scene.add(fill)
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 let id = 0
-/** Aims at a point on the far wall. */
 function shoot(x: number, y: number, weapon = 'sidearm') {
   const muzzle = v(0.16, 1.5, -0.55),
     dir = v(x, y, -6.9).sub(eye).normalize()

@@ -24,7 +24,6 @@ describe('everything in one picture', () => {
       seen.add(o)
     })
     expect([closed, gun, crate].every(o => seen.has(o) && !o.frustumCulled)).toBe(true)
-    // `inside` was on, but in a closed room. Now that the room shows, it must not add to the lights.
     expect([on, off, inside].map(o => seen.has(o))).toEqual([true, false, false])
     expect([on, off, inside].map(o => o.shadow.needsUpdate)).toEqual([true, false, false])
     back()
@@ -63,10 +62,10 @@ describe('everything in one picture', () => {
       back = everything(scene)
     expect(all.map(shadow)).toEqual([1, 1, 1, 0])
     expect(done).toBe(1)
-    expect(batched).toHaveBeenCalledTimes(1) // it finds out what of it is in sight
+    expect(batched).toHaveBeenCalledTimes(1)
     back()
     expect(all.map(shadow)).toEqual([0, 0, 0, 0])
-    expect(body.onBeforeShadow).toBe(its)
+    expect(Object.getOwnPropertyDescriptor(body, 'onBeforeShadow')!.value).toBe(its)
     expect(all.map(o => Object.hasOwn(o, 'onBeforeShadow'))).toEqual([false, false, true, false])
     batched.mockRestore()
   })

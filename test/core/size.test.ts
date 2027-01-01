@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { budgets, PARTS, sizes } from '../../tools/size.ts'
 
 describe('the size of each part', () => {
-  const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8')) as Map<string, number>
+  const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8'))
   it('has a row in the design for each part, and they add up to less than the limit', () => {
-    const names = (PARTS as [string, RegExp][]).map(([name]) => name)
+    const names = PARTS.map(([name]) => name)
     expect([...allowed.keys()].sort()).toEqual([...names, 'Together'].sort())
     expect(names.reduce((a, n) => a + allowed.get(n)!, 0)).toBeCloseTo(allowed.get('Together')!, 5)
     expect(allowed.get('Together')).toBeLessThan(60)
@@ -22,7 +22,7 @@ describe('the size of each part', () => {
         ['new/thing.bin', 5e5],
       ],
       allowed,
-    ) as [string, number, number | undefined][]
+    )
     const by = new Map(rows.map(([name, mb]) => [name, mb]))
     expect([
       by.get('World'),

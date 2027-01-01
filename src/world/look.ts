@@ -1,4 +1,3 @@
-// The drawn cannery: loads what tools/world/ made, and puts it in the scene. Nothing here decides where anything is; layout.ts does.
 import * as THREE from 'three'
 import type { Ctx, DoorId, Glows, ZoneId } from '../contract.ts'
 import { isPhone, releaseBytes } from '../core/phone.ts'
@@ -10,10 +9,10 @@ import { createFeet } from './feet.ts'
 import { createGlows, GLOW, GLOWS } from './glow.ts'
 import { createGlowList } from './glows.ts'
 import { createEye } from './eye.ts'
-import { createLamps, type Lamps } from './lamps.ts'
+import { createLamps } from './lamps.ts'
 import { createLeaks } from './leaks.ts'
 import { createLife } from './life.ts'
-import { createMirror, type Mirror } from './mirror.ts'
+import { createMirror } from './mirror.ts'
 import { createNight } from './night.ts'
 import { createPlates } from './plates.ts'
 import { createRooms } from './rooms.ts'
@@ -25,7 +24,6 @@ import { createTraces } from './traces.ts'
 import { createWake } from './wake.ts'
 import { createWet } from './wet.ts'
 
-/** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
 interface MeshInfo {
   name: string
   props: boolean
@@ -52,15 +50,22 @@ interface Box {
   count: number[]
   first: number
 }
-/** rooms-thin.bin, by tools/world/thin.ts: for each room the lists of triangles that are left of it, where each begins and how many it has. */
 interface Thin {
   meshes: { name: string; props: boolean; levels: [number, number][] }[]
+}
+interface Probes {
+  width: number
+  height: number
+  depth: number
+  boxes: Box[]
+  moon: number
+  lamps: number
 }
 interface Info {
   size: number
   reach: { moon: number; lamps: number; live: number }
   meshes: MeshInfo[]
-  probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number }
+  probes: Probes
 }
 
 export interface Look {
@@ -68,29 +73,20 @@ export interface Look {
   frame(dt: number, alpha: number): void
   reset(): void
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
-  /** For the tests and the page of this part. */
   building: THREE.Group
-  lamps: Lamps
-  mirror: Mirror
   glows: Glows
-  /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.ts needs that. */
   open(): THREE.Object3D[]
-  /** Releases world textures and reflection targets on page teardown. */
   dispose(): void
 }
 
 const SURFACES = 19,
   PROP_LAYERS = 20
-/** The whole picture. */
 const ALL: Part = [-1, -1, 1, 1]
-/** The kinds in which there is each room, as LEVELS in tools/world/thin.ts has them: whole, with surfaces that moved by a centimetre at most, and by four. */
 const WHOLE = 0,
   AFAR = 1,
   WET = 2
-/** How far away the opening is, in metres, from which on what lies behind it is thinned: a centimetre is less than a point of the picture there. */
 const FAR = 8
 
-/** Enamel plates and paint, all in one mesh. */
 function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   const at: number[] = [],
     normal: number[] = [],
@@ -148,12 +144,10 @@ function signs(paint: THREE.Texture, shared: Shared): THREE.Mesh {
   return mesh
 }
 
-/** shared: what our shaders have in common. It comes in empty, and whoever has it already finds it full when this is done. */
 export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const { assets, renderer, scene } = ctx,
     high = ctx.quality === 'high',
     phone = isPhone()
-  // The files come side by side, and are unpacked one by one.
   const next = line(),
     plain = (t: THREE.Texture) => {
       t.generateMipmaps = false
@@ -174,10 +168,12 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       texture.anisotropy = 1
       return {
         texture,
-        fill: async () => {
-          texture.needsUpdate = true
-          renderer.initTexture(texture)
-        },
+        fill: () =>
+          new Promise<void>(done => {
+            texture.needsUpdate = true
+            renderer.initTexture(texture)
+            done()
+          }),
       }
     })
   const lightMap = (name: string) => (phone ? ktx(name) : one(`${name}.webp`, plain))
@@ -210,10 +206,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   const brief = less ? new DataView(less).getUint32(0, true) : 0,
     thin = less ? (JSON.parse(new TextDecoder().decode(new Uint8Array(less, 4, brief))) as Thin).meshes : null
 
-  // ---- light for whatever moves
   const P = info.probes
-  // The bake stores the lamp volume immediately after the moon volume. Share one sampler
-  // so the station boards, including the textures for batching, fit in 16 texture units.
   const probeWords = P.width * P.height * P.depth * 4
   if (P.lamps !== P.moon + probeWords * Uint16Array.BYTES_PER_ELEMENT)
     throw new Error('Unexpected probe layout in cannery.bin')
@@ -255,12 +248,10 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   } satisfies Shared)
 
   const painted = createPlates(ctx, shared)
-  painted.catch(() => {}) // it is waited for below
+  painted.catch(() => {})
 
-  // ---- the building
   const building = new THREE.Group()
   building.name = 'cannery'
-  /** Core shows all there is in one picture, so that nothing has to go to the graphics card in a run, and leaves nothing out that is not in front of the camera. Then no room is taken away either. */
   const all = () => !building.frustumCulled
   const mirror = createMirror(
     scene,
@@ -268,7 +259,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     shared,
     () =>
       ctx.quality === 'high' &&
-      (all() || !!zoneOf(ctx.camera.matrixWorld.elements[12]!, ctx.camera.matrixWorld.elements[14]!)), // from outside one sees no floor
+      (all() || !!zoneOf(ctx.camera.matrixWorld.elements[12], ctx.camera.matrixWorld.elements[14])),
     building,
     new Set(['outside', 'stations', 'drowned']),
     camera => show(camera),
@@ -287,10 +278,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     )
   const wGlow = { value: 26 },
     wTide = { value: 0 },
-    lit: [THREE.IUniform<THREE.Vector3>, number][] = [] // whose light follows the power of which zone
+    lit: [THREE.IUniform<THREE.Vector3>, number][] = []
   const wake = createWake(ctx)
-  /** Every room as six lists of triangles one after another, over the same corners: whole, thinned for where it is far away and thinned for the puddles, each once
-   *  in order along x and once along z. Every picture takes the shorter piece of the kind that it needs. All of it is one buffer, so a change of kind costs nothing. */
   const pieces: { room: string; mesh: THREE.Mesh; whole: number; kinds: Slice[][][] }[] = []
   for (const m of info.meshes) {
     const at = <T>(Kind: { new (b: ArrayBuffer, o: number, n: number): T }, o: number, n: number) =>
@@ -304,7 +293,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true))
     const steps = at(Uint16Array, m.uv, n * 2),
       uv = new Float32Array(n * 2)
-    for (let i = 0; i < uv.length; i++) uv[i] = m.low[i & 1]! + (steps[i]! / 65535) * m.wide[i & 1]!
+    for (let i = 0; i < uv.length; i++) uv[i] = m.low[i & 1] + (steps[i] / 65535) * m.wide[i & 1]
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setAttribute('aLm', new THREE.BufferAttribute(at(Uint16Array, m.lm, n * 2), 2, true))
     for (const [k, o] of [
@@ -328,7 +317,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     else {
       const set = m.props ? props : surfaces,
         wLamp = { value: new THREE.Vector3(1, 1, 1) }
-      lit.push([wLamp, index(zone ? home : 'slipway')]) // what falls on the walls outside comes for the most part from there
+      lit.push([wLamp, index(zone ? home : 'slipway')])
       const b = buildingMaterial(
         {
           wColor: { value: set.color },
@@ -347,7 +336,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
         shared,
         () => ctx.quality === 'high',
       )
-      if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide // the walls are hollow: through a hairline between two pieces one sees the back of the outer one, not the sky
+      if (kind === 'outside' || kind === 'above') b.side = THREE.DoubleSide
       const list = materials.get(home)
       if (list) list.push(b)
       else materials.set(home, [b])
@@ -357,7 +346,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     mesh.name = m.name + (m.props ? ' scans' : '')
     mesh.receiveShadow = true
     mesh.matrixAutoUpdate = !!door
-    if (kind === 'glass') mesh.renderOrder = 2.55 // after the mist, which hangs outside
+    if (kind === 'glass') mesh.renderOrder = 2.55
     if (kind === 'outside' || kind === 'above' || (zone && !door)) {
       const lists = thin
           ? [
@@ -417,7 +406,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   scene.add(building)
   const sea = createSea(ctx, sky.texture, shared, toMoon)
   scene.add(sea.group)
-  const lamps = createLamps(ctx, power, shared, age)
+  const lamps = createLamps(ctx, power, age)
   scene.add(lamps.group)
   const colours = createGlowList(ctx, power, shared),
     glowing = createGlows(colours.list, shared)
@@ -437,7 +426,6 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   scene.add(night.group)
   const plates = await painted
   scene.add(plates.group)
-  /** What is not in the two pictures of the opening, or is painted in them. */
   const live = [
     words,
     zones.get('glass')!,
@@ -453,23 +441,20 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   ]
   let hidden: boolean[] | null = null
 
-  // ---- what shines back
   let seen: THREE.WebGLRenderTarget[] = []
-  /** Sends the pictures of the rooms to the graphics card and lets go of our own copy. */
   function settle() {
     renderer.initTexture(shines.texture)
     for (const m of shines.texture.mipmaps) (m as { data: unknown }).data = null
     for (const t of seen) t.dispose()
     seen = shines.plain(renderer)
-    scene.environment = seen[3]!.texture // here and not at the first picture, or every plain material gets its shader built twice
+    scene.environment = seen[3].texture
   }
   settle()
   const range: [number, number] = [0, 0],
     sight = createSight()
-  /** Takes the order in which less of a room is left for this part of the picture, and no more of it than that. */
   const fit = (p: (typeof pieces)[number], part: Part, kind: number) => {
     let least = Infinity
-    for (const slices of p.kinds[Math.min(kind, p.kinds.length - 1)]!) {
+    for (const slices of p.kinds[Math.min(kind, p.kinds.length - 1)]) {
       sight.range(slices, part, range)
       const n = range[1] - range[0]
       if (n < least) {
@@ -478,14 +463,10 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       }
     }
   }
-  /** Whether one can look through a door: at the net always, and at the others from the moment they are paid for. Stations begins to open
-   *  them then, and says so with setDoor only when somebody fits through. From behind, a shut door stands at the far end of its opening,
-   *  and the threshold before it belongs to the other room. */
   const through = (id: string, from: string) => {
     const d = doors.get(id)!
     return id === 'net-gate' || d.now > 0.001 || from !== d.zone || !!ctx.rules?.openDoors.has(id)
   }
-  /** What stands around a coloured lamp: as far as this side of it sees, and no further than its light goes. The leaf of a door only while it is shut. */
   const around = (side: THREE.PerspectiveCamera) => {
     const was = building.children.map(o => [o, o.visible] as const),
       cut = pieces.map(p => ({ ...p.mesh.geometry.drawRange })),
@@ -510,16 +491,16 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       what: building,
       done() {
         for (const [o, v] of was) o.visible = v
-        pieces.forEach((p, i) => p.mesh.geometry.setDrawRange(cut[i]!.start, cut[i]!.count))
+        pieces.forEach((p, i) => p.mesh.geometry.setDrawRange(cut[i].start, cut[i].count))
         for (const o of panes) o.visible = true
       },
     }
   }
   glowing.draw(renderer, Infinity, around)
   let returns = 0
-  ctx.bus?.on('graphics:restored', ({ wait }) => {
+  ctx.bus?.on('graphics:restored', back => {
     const mine = ++returns
-    wait(
+    back.wait(
       Promise.all(
         [surfaces, props, lightA, lightB, lightC, sky, paint, shines, plates].map(p => next(() => p.fill())),
       ).then(() => {
@@ -534,21 +515,17 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
     for (const list of materials.values()) for (const m of list) m.needsUpdate = true
   })
 
-  /** Moves the leaf of a door. In the squares of the lamps it is either in its place, shut, or not at all: never on its way, nor where it goes. So they look
-   *  anew when it leaves that place and when it is back in it, and only those that see the opening: the same box by which `sight` decides what is seen behind it. */
   const move = (d: { now: number; opening: Space }, now: number) => {
     if ((d.now === 0) !== (now === 0)) glowing.renew(d.opening)
     d.now = now
   }
 
-  // ---- fog, and which zones can be seen
   const fog = new THREE.FogExp2(0x070c10, 0.012)
   scene.fog = fog
   scene.background = null
   const eye = createEye(ctx.camera, fog)
   let tide = 0
-  /** All that goes by where the eye is, and not by the time: the air, the lamps that are live, the sky, what shines back. */
-  let cutTo = false // the shadow maps are of the place before the cut, until the eye has had its picture
+  let cutTo = false
   function place(dt: number, cut: boolean, drawing: boolean) {
     cutTo ||= cut
     eye.place(dt, tide, cut, drawing)
@@ -559,7 +536,6 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
   }
   const rooms = [...zones].filter(([k]) => k === 'outside' || k === 'above' || ZONES.some(z => z.id === k)),
     leaves = [...zones].filter(([k]) => k.startsWith('door:'))
-  /** Just before a picture, or the picture in the puddles, is drawn: takes away what cannot be in it. Says whether the shadows have to be drawn for it. */
   const inPicture = (zone: string) => zones.get(zone)!.visible
   function show(camera: THREE.Camera): boolean {
     if (eye.jumped()) place(0, true, true)
@@ -582,7 +558,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       leaks.show(inPicture)
       wFog.value = fog.density
       night.show(every || sight.parts.has('above'), fog.density)
-    } // the mirror leaves both out
+    }
     if (camera === ctx.camera) {
       const still = plates.show(every)
       if (hidden && !still) {
@@ -598,29 +574,27 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
         sea.group.visible = night.group.visible = true
       }
     }
-    for (const [, g] of leaves) g.visible = !ctx.stations // it draws the doors that move. These are for our own page and for the pictures of what shines back
+    for (const [, g] of leaves) g.visible = !ctx.stations
     const fresh = cutTo
     if (camera === ctx.camera && cutTo) {
       lamps.renew()
       cutTo = false
-    } // the puddles have used them up, and without what they leave out
+    }
     return fresh
   }
 
   return {
     building,
-    lamps,
-    mirror,
     glows: {
       list: colours.list,
       glsl: GLOW,
       count: GLOWS,
       uniforms: {
-        gAt: shared.gAt!,
-        gLight: shared.gLight!,
-        gWay: shared.gWay!,
-        gFrom: shared.gFrom!,
-        gFar: shared.gFar!,
+        gAt: shared.gAt,
+        gLight: shared.gLight,
+        gWay: shared.gWay,
+        gFrom: shared.gFrom,
+        gFar: shared.gFar,
       },
     },
     open() {
@@ -652,7 +626,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       colours.frame()
       glowing.frame()
       glowing.draw(renderer, 1, around)
-      for (const [u, z] of lit) u.value.copy(power[z]!)
+      for (const [u, z] of lit) u.value.copy(power[z])
       life.frame(alpha, eye.zone)
       air.frame(dt, ctx)
       feet.frame(eye.at, fog.density)
@@ -697,6 +671,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
         t?.dispose()
       for (const rt of seen) rt.dispose()
       seen = []
+      mirror.target.dispose()
     },
   }
 }

@@ -1,5 +1,3 @@
-// What the player chose, kept between visits. A browser may refuse the store (a sandboxed frame, a private window) or hold
-// something broken in it: then the defaults apply and nothing is said.
 import type { Settings } from '../contract.ts'
 
 const KEY = 'drowned-shift'
@@ -41,29 +39,34 @@ export function clean(raw: unknown, first = DEFAULTS): Values {
   return out
 }
 
-const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-/** onSave runs after every save(), so that the game can take over what changed. */
-export function createSettings(store: () => Storage | undefined, onSave: (s: Settings) => void = () => {}): Settings {
-  let raw: unknown = null
+function stored(store: () => Storage | undefined): unknown {
   try {
-    raw = JSON.parse(store()?.getItem(KEY) ?? 'null')
+    return JSON.parse(store()?.getItem(KEY) ?? 'null')
   } catch {
-    /* no store, or nonsense in it */
+    return null
   }
-  // Whoever wants less motion starts without, and may still turn it on. Only a choice is kept, or the browser would never be asked again.
-  const first = !still()
+}
+function keep(store: () => Storage | undefined, text: string): boolean {
+  try {
+    store()?.setItem(KEY, text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+export function createSettings(store: () => Storage | undefined, onSave: (s: Settings) => void = () => {}): Settings {
+  const raw = stored(store),
+    first = !still()
   let chose = typeof (raw as Partial<Values> | null)?.cinematic === 'boolean'
   const settings: Settings = {
     ...clean(raw, { ...DEFAULTS, cinematic: first }),
     save() {
-      Object.assign(settings, clean(settings))
-      const { save: _, ...values } = settings
+      const values = clean(settings)
+      Object.assign(settings, values)
       chose ||= values.cinematic !== first
-      try {
-        store()?.setItem(KEY, JSON.stringify(chose ? values : { ...values, cinematic: undefined }))
-      } catch {
-        /* only for this visit, then */
-      }
+      keep(store, JSON.stringify(chose ? values : { ...values, cinematic: undefined }))
       onSave(settings)
     },
   }

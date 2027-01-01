@@ -1,4 +1,3 @@
-// The air in the cannery: moonlight and lamp light that shows in the damp, and mist that lies on the floor and thickens with the tide.
 import * as THREE from 'three'
 import { MAX_BOARDS, type Ctx, type WindowId, type ZombieView } from '../contract.ts'
 import { BUILDING, HIGH, LAMPS, MOON, SIGNALS, SLIP, WALL, WINDOW, WINDOWS, ZONES, type V3 } from './layout.ts'
@@ -6,7 +5,6 @@ import { PROBES, type Shared } from './shade.ts'
 
 const zone = (id: string) => ZONES.findIndex(z => z.id === id)
 
-/** The cones under the lamps, in one mesh. A side seen flat on is bright and one seen along its edge is not, which makes the whole look round and soft. */
 function cones(shared: Shared): THREE.Mesh {
   const at: number[] = [],
     normal: number[] = [],
@@ -16,7 +14,6 @@ function cones(shared: Shared): THREE.Mesh {
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
     n = new THREE.Vector3()
-  /** A tube from one ring of points to another. */
   const tube = (from: THREE.Vector3[], to: THREE.Vector3[], c: V3, strong: number, z: number, fade: number) => {
     const k = from.length,
       first = at.length / 3,
@@ -31,8 +28,8 @@ function cones(shared: Shared): THREE.Mesh {
       const j = (i + 1) % k,
         o = first + i * 4
       for (const [p, q] of [
-        [from[i]!, to[i]!],
-        [from[j]!, to[j]!],
+        [from[i], to[i]],
+        [from[j], to[j]],
       ] as const) {
         a.copy(q).sub(end)
         b.copy(q).sub(p).normalize()
@@ -83,13 +80,13 @@ function cones(shared: Shared): THREE.Mesh {
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 attribute vec3 tone; attribute vec4 data; varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform vec3 wPower[4];
 void main() {
 	vAt = position; vFace = normal; vTone = tone * wPower[int(data.z + 0.5)]; vData = data;
 	gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * viewMatrix * vec4(vAt, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec3 vAt, vFace, vTone; varying vec4 vData; uniform float wTime;
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
@@ -109,16 +106,11 @@ void main() {
   return m
 }
 
-/** How far from the middle of the wall the light in the air begins. The wall ends at 0.2 m, and the planks on a window lie on it. */
 const CLEAR = 0.26
-/** The nearest 6% is reserved for the hands and held tools by weapons/rig.ts. Leave a little room for depth rounding. */
 const AIR_DEPTH = 0.061
-/** Planks go on from the edges to the middle: the order is SLOT in src/stations/boards.ts, which this part may not read. Each covers this much of its sixth of the window. */
 const SLOTS = [0, 5, 1, 4, 2, 3],
   COVERS = 0.82,
   nobody: readonly ZombieView[] = []
-/** How strong the light in the gaps is, for each part of them. An eye gets used to the dark: the fewer gaps, the more it sees in each. But every plank takes
- *  light away from the whole: with none it is 3.2, with all six 1.8, and in between it goes straight from one to the other. */
 const inGaps = (planks: number) => (3.2 - (1.4 * planks) / MAX_BOARDS) / (1 - (COVERS * planks) / MAX_BOARDS),
   LOW = 0.007,
   PANE = 0.012
@@ -133,8 +125,6 @@ interface Low {
   along: number
   planks: number
 }
-/** Moonlight through each window: a slanted box from the opening down to the floor. What is added is the way the look goes through it, so it has no edges.
- *  At the low windows it comes in between the planks, and whoever stands outside takes his part of it away. */
 function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(dt: number, ctx: Ctx): void } {
   const way = new THREE.Vector3(...MOON).normalize(),
     ways: number[] = [],
@@ -155,8 +145,7 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
     id?: WindowId,
   ) => {
     const inward = (axis === 'x' ? way.z : way.x) * -Math.sign(wall)
-    if (inward < 0.2) return // the moon does not get in here
-    // It begins before the planks, so there is illuminated air on their near side as well.
+    if (inward < 0.2) return
     const s = CLEAR / inward
     const [fx, fy, fz] = axis === 'x' ? [x - w / 2, y0, wall] : [wall, y0, x - w / 2]
     ways.push(way.x, way.y, way.z, 0)
@@ -164,7 +153,6 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
     wide.push(...(axis === 'x' ? [w, 0, 0] : [0, 0, w]))
     high.push(0, y1 - y0, 0)
     strong.push(k, y1 / -way.y - s)
-    // A low window is measured on the inner face of the wall, where the planks hang. The light has come down through the wall by then: the lintel keeps the uppermost part dark.
     gaps.push(id ? (-way.y * WALL) / inward / (y1 - y0) : 0, 0, 0.5, 0)
     if (id)
       low.push({
@@ -182,19 +170,9 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
   for (const w of WINDOWS)
     if (!w.open) {
       const x = Math.abs(Math.sin(w.yaw)) < 0.5
-      add(
-        x ? 'x' : 'z',
-        w.at[x ? 2 : 0],
-        w.at[x ? 0 : 2],
-        w.width,
-        WINDOW.sill,
-        WINDOW.top,
-        LOW * inGaps(0),
-        w.id as WindowId,
-      )
+      add(x ? 'x' : 'z', w.at[x ? 2 : 0], w.at[x ? 0 : 2], w.width, WINDOW.sill, WINDOW.top, LOW * inGaps(0), w.id)
     }
   for (const h of HIGH) add(h.axis, h.wall, h.at, h.w, h.y0, h.y1, PANE)
-  // The lighthouse comes in through the mouth of the slip and the high windows beside it, flatter than the moon.
   const sent = new THREE.Vector3(...SIGNALS.far.at).negate().normalize(),
     long = 22 / sent.z
   const far = {
@@ -233,7 +211,6 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
       g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), n))
     return g
   }
-  // gaps, for each shaft: how much of it the lintel keeps dark (0: no low window), how many planks there are, and where somebody stands in the light, and how much of it is his.
   const g = boxes({ from, wide, high, ways, strong, gaps }),
     power = g.getAttribute('strong') as THREE.InstancedBufferAttribute,
     gap = g.getAttribute('gaps') as THREE.InstancedBufferAttribute
@@ -247,7 +224,7 @@ function shafts(shared: Shared): { mesh: THREE.Mesh; passing: THREE.Mesh; frame(
       depthWrite: false,
       side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
+      vertexShader: `
 attribute vec3 origin, wide, high; attribute vec2 strong; attribute vec4 gaps, way; uniform vec3 wFar; flat varying float vFar; varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps;
 void main() {
 	vGaps = gaps; vFar = way.w;
@@ -259,7 +236,7 @@ void main() {
 	vEye = vec3(dot(vRow0, cameraPosition - origin), dot(vRow1, cameraPosition - origin), dot(vRow2, cameraPosition - origin));
 	gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec3 vAt; flat varying vec3 vEye, vRow0, vRow1, vRow2; flat varying vec2 vStrong; flat varying vec4 vGaps; flat varying float vFar; uniform float wTime, wFlash; uniform vec3 wFar;
 uniform sampler2D wGrain;
 float n(vec3 p) { return 0.5 * (texture(wGrain, p.xy / 64.0).r + texture(wGrain, p.zy / 64.0).g); }
@@ -338,9 +315,8 @@ void main() {
           power.array[w.k * 2] = LOW * inGaps(w.planks)
           power.needsUpdate = true
         }
-        // Who stands before the window: the nearer, the more of the light is behind him. Two metres away he is too low to be in it.
         let much = 0,
-          where = now[i + 2]!
+          where = now[i + 2]
         for (const z of ctx.zombies?.list ?? nobody) {
           if (z.state !== 'outside' && z.state !== 'window') continue
           const far = ((w.x ? z.position.z : z.position.x) - w.wall) * w.out
@@ -352,8 +328,8 @@ void main() {
           where = at
         }
         const k = Math.min(1, dt * 9)
-        set(i + 2, now[i + 3]! < 0.02 ? where : now[i + 2]! + (where - now[i + 2]!) * k)
-        const next = now[i + 3]! + (much - now[i + 3]!) * k
+        set(i + 2, now[i + 3] < 0.02 ? where : now[i + 2] + (where - now[i + 2]) * k)
+        const next = now[i + 3] + (much - now[i + 3]) * k
         set(i + 3, next < 0.002 ? 0 : next)
       }
       if (moved) gap.needsUpdate = true
@@ -361,13 +337,11 @@ void main() {
   }
 }
 
-/** Soft puffs that always face the eye, lit by the probes. Each keeps to its own bit of floor. */
 function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
   const at: number[] = [],
     how: number[] = []
   let seed = 77
   const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  // Behind each window hangs a bright bank of it, so that whoever comes up to the boards stands out black against it.
   for (const w of WINDOWS)
     for (const far of w.open ? [] : [2.6, 5.5]) {
       const x = Math.sign(w.outside[0] - w.at[0]) * Number(Math.abs(w.outside[0] - w.at[0]) > 1),
@@ -386,7 +360,6 @@ function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
   lay(6.5, 13.5, -24, -14, 8, 0.12, 0.26)
   lay(-21, 1, -16.5, -11, 12, 0.02, 0.17)
   lay(-2, 21, 13.5, 16.8, 8, 0.03, 0.12)
-  // Steam where the boilers leak, one puff after the other: 10 and how dense it is, how high it goes, how wide it gets. The fires light it.
   for (const [x, y, z, dense, up, r] of [
     [10.65, 0.05, 14.3, 0.34, 3.4, 1.15],
     [9.25, 2.5, 13.7, 0.3, 2.6, 0.8],
@@ -411,7 +384,7 @@ function mist(shared: Shared, tide: THREE.IUniform<number>): THREE.Mesh {
       depthWrite: false,
       vertexShader:
         PROBES +
-        /* glsl */ `
+        `
 attribute vec3 place; attribute vec4 how; varying vec2 vUv2; varying vec4 vTone; varying float vY, vSeed; uniform float wTide, wTime;
 void main() {
 	float t = wTime * 0.05 + how.w * 6.28, r = how.z; bool bank = how.x < 0.0, steam = how.x > 9.0; vec3 c = place + vec3(sin(t), 0.0, cos(t * 0.8)) * (bank ? 0.25 : 1.2); float up = 0.0;
@@ -425,7 +398,7 @@ void main() {
 	vec2 past = max(vec2(${BUILDING.x0.toFixed(1)}, ${BUILDING.z0.toFixed(1)}) - cameraPosition.xz, cameraPosition.xz - vec2(${BUILDING.x1.toFixed(1)}, ${BUILDING.z1.toFixed(1)})); if (bank && max(past.x, past.y) > 0.0) vTone.a = 0.0;
 	gl_Position = vTone.a > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec2 vUv2; varying vec4 vTone; varying float vY, vSeed; uniform float wTime;
 uniform sampler2D wGrain;
 float n(vec2 p) { return texture(wGrain, p / 64.0).b; }
@@ -444,11 +417,10 @@ void main() {
   return m
 }
 
-/** Frost that hangs in the air of the cold store and sinks: specks that catch the light and let go of it again, each slowly. */
 function frost(shared: Shared): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry(),
     at: number[] = [],
-    room = ZONES[zone('cold')]!.rects[0]!
+    room = ZONES[zone('cold')].rects[0]
   let seed = 1933
   const roll = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 420; i++) at.push(roll(), roll(), roll(), roll())
@@ -465,7 +437,7 @@ function frost(shared: Shared): THREE.Mesh {
       blending: THREE.AdditiveBlending,
       vertexShader:
         PROBES +
-        /* glsl */ `
+        `
 attribute vec4 speck; varying vec2 vOn; varying vec3 vTone; uniform float wTime;
 void main() {
 	// They fill a box of 9 m round the eye that goes on for ever: whoever walks through them does not take them along.
@@ -476,7 +448,7 @@ void main() {
 	vOn = position.xy; vTone = inside && a > 0.0 ? wAll(wProbe(p)) * a * (0.15 + turn * turn * turn) * 5.0 : vec3(0.0); float r = (0.0016 + 0.0022 * speck.w) + 0.0007 * d;
 	vec4 c = viewMatrix * vec4(p, 1.0); c.xy += position.xy * r; gl_Position = dot(vTone, vec3(1.0)) > 0.0 ? projectionMatrix * c : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 varying vec2 vOn; varying vec3 vTone;
 void main() {
 	gl_FragColor = vec4(vTone * max(0.0, 1.0 - dot(vOn, vOn)), 1.0);
@@ -503,5 +475,10 @@ export function createAir(
     specks = frost(shared)
   group.name = 'air'
   group.add(cones(shared), moon.mesh, moon.passing, mist(shared, tide), specks)
-  return { group, frame: moon.frame }
+  return {
+    group,
+    frame(dt, ctx) {
+      moon.frame(dt, ctx)
+    },
+  }
 }

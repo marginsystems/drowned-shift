@@ -92,8 +92,10 @@ describe('phone picture downscaling', () => {
   it('caps decoded GLB bitmaps to 512px on touch devices and leaves desktop bitmaps intact', async () => {
     const calls: { resizeWidth?: number; resizeHeight?: number }[] = []
     let closed = 0
-    vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob([new Uint8Array(4)]) }))
-    vi.stubGlobal('createImageBitmap', async (src: unknown, opts?: { resizeWidth?: number; resizeHeight?: number }) => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob([new Uint8Array(4)])) }),
+    )
+    vi.stubGlobal('createImageBitmap', (src: unknown, opts?: { resizeWidth?: number; resizeHeight?: number }) => {
       if (opts?.resizeWidth)
         calls.push({
           resizeWidth: opts.resizeWidth,
@@ -101,14 +103,14 @@ describe('phone picture downscaling', () => {
         })
       const w = opts?.resizeWidth ?? 2048,
         h = opts?.resizeHeight ?? 1024
-      return {
+      return Promise.resolve({
         width: w,
         height: h,
         close() {
           closed++
         },
         src,
-      }
+      })
     })
 
     const loadOne = async () => {
@@ -116,9 +118,7 @@ describe('phone picture downscaling', () => {
       const pictures = createPictures(gpu)
       const parser = { textureLoader: new THREE.ImageBitmapLoader() }
       pictures.plugin(parser as never)
-      return new Promise<ImageBitmap>((yes, no) =>
-        parser.textureLoader.load('x', pic => yes(pic as unknown as ImageBitmap), undefined, no),
-      )
+      return new Promise<ImageBitmap>((yes, no) => parser.textureLoader.load('x', pic => yes(pic), undefined, no))
     }
 
     stubPointer(false)
@@ -169,11 +169,10 @@ describe('phone lazy weapon loading and upright menu copy', () => {
       }
       return scene
     }
-    const gltf = async (path: string) => {
+    const gltf = (path: string) => {
       fetched.push(path)
-      if (path === 'weapons/boards.glb') return { scene: makeBoards(), animations: [] }
-      if (path === 'weapons/arms.glb') throw new Error('skip arms in unit test')
-      return { scene: makeScene(), animations: [] }
+      if (path === 'weapons/arms.glb') return Promise.reject(new Error('skip arms in unit test'))
+      return Promise.resolve({ scene: path === 'weapons/boards.glb' ? makeBoards() : makeScene(), animations: [] })
     }
     const s = createStage([box(-20, -1, -20, 20, 0, 20)], [], new THREE.Vector3(0, 0, 0))
     const ctx = s.ctx as Ctx & Record<string, unknown>
@@ -195,10 +194,8 @@ describe('phone lazy weapon loading and upright menu copy', () => {
     expect(fetched).not.toContain('weapons/cleaver.glb')
     expect(fetched).not.toContain('weapons/lmg.glb')
 
-    // Wall board model is available immediately from boards.glb even before pump.glb is downloaded.
     expect(weapons.model('pump').getObjectByName('light')).toBeDefined()
 
-    // Giving a non-starting weapon triggers lazy fetch of its .glb.
     weapons.give('pump')
     await new Promise(r => setTimeout(r, 10))
     expect(fetched).toContain('weapons/pump.glb')

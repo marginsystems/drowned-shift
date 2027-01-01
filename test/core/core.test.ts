@@ -28,7 +28,7 @@ describe('clock', () => {
     c.advance(STEP / 2, 0, 1)
     const at = c.alpha
     expect(c.advance(STEP, 0.05, 1)).toBe(0)
-    expect(c.alpha).toBeCloseTo(at) // nothing on screen moves either
+    expect(c.alpha).toBeCloseTo(at)
     c.advance(STEP, 0, 1)
     c.advance(STEP, 0, 1)
     expect(c.advance(STEP, 0, 1)).toBe(1)
@@ -59,7 +59,6 @@ describe('clock', () => {
       c.run(6 * STEP, 0, 1, false, tick)
       expect(ticks).toBe(hit)
       expect(c.alpha).toBe(0)
-      // The rest of that frame has already paid for part of the 98 ms chop pause.
       c.run(0.098 - (6.5 - hit) * STEP, 0.098, 1, false, tick)
       expect(ticks).toBe(hit)
       expect(c.alpha).toBeCloseTo(0)
@@ -91,7 +90,6 @@ describe('clock', () => {
     const c = createClock()
     c.run(LONGEST, 0, 1, false, () => false)
     c.run(LONGEST, STEP, 0.5, false, () => false)
-    // 12 real ticks less the first hit, one frozen tick, and two for the slow hit.
     expect(c.advance(0, STEP, 1)).toBe(6)
     expect(c.advance(0, 0, 1)).toBe(1)
     expect(c.advance(0, 0, 1)).toBe(0)
@@ -175,9 +173,14 @@ describe('settings', () => {
     a.fewerFlashes = true
     a.save()
     expect(saved).toHaveBeenCalledOnce()
-    const { save, ...values } = createSettings(() => store(held))
-    expect(values).toEqual({ ...DEFAULTS, volume: 0.3, quality: 'low', fewerFlashes: true })
-    expect(save).toBeTypeOf('function')
+    const again = createSettings(() => store(held))
+    expect(again).toEqual({
+      ...DEFAULTS,
+      volume: 0.3,
+      quality: 'low',
+      fewerFlashes: true,
+      save: expect.any(Function) as unknown,
+    })
   })
   it('does without a store, and with nonsense in it', () => {
     const none = createSettings(() => {
@@ -212,7 +215,6 @@ describe('settings', () => {
       a.save()
       vi.unstubAllGlobals()
       expect(createSettings(() => store(held)).cinematic).toBe(false)
-      // Nobody chose: another setting is saved, and later the browser no longer asks for less motion.
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       const other = {},
         b = createSettings(() => store(other))
@@ -250,10 +252,9 @@ describe('downloads', () => {
   const answer = (...with_: (() => Response | Error)[]) =>
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => {
-        const r = (with_.length > 1 ? with_.shift()! : with_[0]!)()
-        if (r instanceof Error) throw r
-        return r
+      vi.fn(() => {
+        const r = (with_.length > 1 ? with_.shift()! : with_[0])()
+        return r instanceof Error ? Promise.reject(r) : Promise.resolve(r)
       }),
     )
   it('asks again after a lost connection and counts no byte twice', async () => {
@@ -281,7 +282,7 @@ describe('downloads', () => {
     answer(() => new Response('jpeg'))
     vi.stubGlobal(
       'createImageBitmap',
-      vi.fn(async (b: Blob) => ({ bytes: b.size, close() {} })),
+      vi.fn((b: Blob) => Promise.resolve({ bytes: b.size, close() {} })),
     )
     const assets = createAssets({ capabilities: { getMaxAnisotropy: () => 1 } } as never, () => {})
     const [one, two] = await Promise.all([assets.pixels('a.jpg'), assets.pixels('a.jpg')])

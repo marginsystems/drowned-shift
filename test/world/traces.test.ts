@@ -21,8 +21,8 @@ describe('what the people of 1961 left', () => {
       [-1, 1],
     ].map(([a, b]) =>
       v(q.at)
-        .addScaledVector(side, (a! * q.w) / 2)
-        .addScaledVector(up, (b! * q.h) / 2),
+        .addScaledVector(side, (a * q.w) / 2)
+        .addScaledVector(up, (b * q.h) / 2),
     )
   }
   it('is no more than there is room for, and the same each time', () => {
@@ -38,7 +38,10 @@ describe('what the people of 1961 left', () => {
       for (const p of corners(q)) {
         const out = v(q.out),
           hit = c.ray(p.clone().addScaledVector(out, 0.12), out.clone().negate(), 0.3)
-        const where = `${q.what} at ${p.toArray().map(n => n.toFixed(2))}`
+        const where = `${q.what} at ${p
+          .toArray()
+          .map(n => n.toFixed(2))
+          .join()}`
         expect(hit, where).toBeTruthy()
         expect(Math.abs(hit!.distance - 0.12 - (q.out[1] ? 0.005 : 0.004)), where).toBeLessThan(0.012)
       }
@@ -66,13 +69,13 @@ describe('what the people of 1961 left', () => {
     const feet = all.filter(q => q.what === 'foot'),
       walk = feet.slice(0, -2),
       bench = PROPS.find(p => p.look === 'bench')!
-    expect(Math.hypot(walk[0]!.at[0] + 7.4, walk[0]!.at[2] - 12.7)).toBeLessThan(0.6)
-    expect(zoneOf(walk[0]!.at[0], walk[0]!.at[2])).toBe('cold')
+    expect(Math.hypot(walk[0].at[0] + 7.4, walk[0].at[2] - 12.7)).toBeLessThan(0.6)
+    expect(zoneOf(walk[0].at[0], walk[0].at[2])).toBe('cold')
     expect(zoneOf(feet.at(-1)!.at[0], feet.at(-1)!.at[2])).toBe('boiler')
     expect(bench.z0 - feet.at(-1)!.at[2]).toBeLessThan(0.4)
     for (let i = 1; i < walk.length; i++) {
-      const a = walk[i - 1]!,
-        b = walk[i]!,
+      const a = walk[i - 1],
+        b = walk[i],
         d = Math.hypot(b.at[0] - a.at[0], b.at[2] - a.at[2])
       expect(d).toBeGreaterThan(0.4)
       expect(d).toBeLessThan(1.9)
@@ -95,7 +98,7 @@ describe('what the people of 1961 left', () => {
         sides = 0
       for (let j = 0; j < 128; j++)
         for (let i = 0; i < 128; i++) {
-          const w = a[(y + j) * 512 + x + i]!
+          const w = a[(y + j) * 512 + x + i]
           most = Math.max(most, w)
           sum += w
           if (i === 0 || i === 127) sides = Math.max(sides, w)
@@ -119,7 +122,7 @@ describe('what the people of 1961 left', () => {
         expect(all.filter(q => q.what === 'hand' && Math.abs(q.at[0] - w.at[0]) < 1.4 && q.at[2] < -16).length).toBe(4)
   })
   it('gets more of it with every tide, round the windows of all four rooms, and none before its time', () => {
-    for (let i = 1; i < every.length; i++) expect(every[i]!.tide).toBeGreaterThanOrEqual(every[i - 1]!.tide)
+    for (let i = 1; i < every.length; i++) expect(every[i].tide).toBeGreaterThanOrEqual(every[i - 1].tide)
     for (const z of ['packing', 'cold', 'boiler', 'slipway'])
       expect(
         late.filter(q => q.what === 'hand' && zoneOf(q.at[0] + q.out[0] * 0.3, q.at[2] + q.out[2] * 0.3) === z).length,

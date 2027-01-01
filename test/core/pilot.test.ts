@@ -4,7 +4,6 @@ import { STEP, type Ctx, type Prompt, type ZombieView } from '../../src/contract
 import { createBus } from '../../src/core/bus.ts'
 import { createPilot } from '../../src/core/pilot.ts'
 
-/** An empty floor with a gun on the wall, a player who does what the buttons say, and drowned that are only targets. */
 function room({ help = false, tour = false } = {}) {
   const bus = createBus(),
     list: ZombieView[] = [],
@@ -90,7 +89,6 @@ function room({ help = false, tour = false } = {}) {
     },
   }
   const pilot = createPilot(ctx as unknown as Ctx, 5, { help, tour })
-  /** held: something is in the way, and the player gets nowhere. */
   function run(seconds: number, held = false) {
     const here = player.position.clone()
     for (let i = 0; i < seconds / STEP; i++) {
@@ -164,14 +162,13 @@ describe('the pilot', () => {
       const r = room(),
         z = r.drowned(1, -9),
         at = { head: 0, body: 0 }
-      // A ball for the head, and a post under it.
       const off = (p: Vector3, o: Vector3, d: Vector3) => p.clone().sub(o).cross(d).length()
-      r.ctx.zombies.ray = ((o: Vector3, d: Vector3) =>
+      r.ctx.zombies.ray = (o: Vector3, d: Vector3) =>
         head && off(z.position.clone().add(head), o, d) < 0.11
           ? [{ id: z.id, part: 'head' }]
           : off(new Vector3(z.position.x, 1.2, z.position.z), o, d) < 0.25
             ? [{ id: z.id, part: 'torso' }]
-            : []) as never
+            : []
       for (let i = 0, last = 0; i < 60; i++) {
         r.run(0.1)
         z.position.x += 0.02
@@ -183,7 +180,7 @@ describe('the pilot', () => {
           if (hit) at[hit.part === 'head' ? 'head' : 'body']++
         }
       }
-      if (head) expect(at.head, `head at ${head.toArray()}`).toBeGreaterThan(4 * Math.max(1, at.body))
+      if (head) expect(at.head, `head at ${head.toArray().join()}`).toBeGreaterThan(4 * Math.max(1, at.body))
       else expect(at.body).toBeGreaterThan(4)
     }
   })
@@ -192,12 +189,11 @@ describe('the pilot', () => {
       z = r.drowned(0, -9),
       high = new Vector3(0, 1.62, 0),
       y = () => r.player.eye(new Vector3()).y + 9 * Math.tan(r.player.pitch)
-    r.ctx.zombies.ray = ((o: Vector3, d: Vector3) => [
+    r.ctx.zombies.ray = (o: Vector3, d: Vector3) => [
       { id: z.id, distance: 9, part: z.position.clone().add(high).sub(o).cross(d).length() < 0.11 ? 'head' : 'torso' },
-    ]) as never
+    ]
     r.run(2)
     expect(Math.abs(y() - 1.62)).toBeLessThan(0.25)
-    // The plank covers everything over 1.55 m, two metres in front of it.
     r.ctx.world.ray = ((o: Vector3, d: Vector3) => (o.y + d.y * 7 > 1.55 ? { distance: 7 } : null)) as never
     r.run(2)
     expect(y()).toBeLessThan(1.6)
@@ -212,7 +208,7 @@ describe('the pilot', () => {
     r.ctx.world.ray = (() => ({ distance: 7 })) as never
     r.run(4)
     expect(r.log.shots).toBe(0)
-    r.ctx.world.ray = (() => null) as never
+    r.ctx.world.ray = () => null
     r.run(2)
     expect(r.log.shots).toBeGreaterThan(3)
   })
@@ -233,11 +229,10 @@ describe('the pilot', () => {
     s.drowned(30, 30)
     s.run(40)
     expect(s.pilot.report.stuck).toMatchObject([{ id: 1, state: 'chase', tide: 1 }])
-    // Somebody who stood next to the player has every reason to stand. Only the time after that counts.
     const t = room()
     t.rules.phase = 'rising'
     t.ctx.world.ray = (() => ({ distance: 0.1 })) as never
-    t.world.path = (() => []) as never
+    t.world.path = () => []
     const z = t.drowned(1, 1)
     t.run(30)
     expect(t.player.position.length()).toBeLessThan(0.6)
@@ -268,10 +263,9 @@ describe('the pilot', () => {
     expect(r.ctx.zombies.spawn()).toBe(1)
   })
   it('calls off a deadly blow only when asked to, and gives everything back', () => {
-    const r = room({ help: true }),
-      hurt = r.player.hurt
-    hurt.call(r.player, 60)
-    hurt.call(r.player, 60)
+    const r = room({ help: true })
+    r.player.hurt(60)
+    r.player.hurt(60)
     expect(r.player.health).toBe(100)
     expect(r.pilot.report.saves).toEqual([1])
     r.pilot.stop()

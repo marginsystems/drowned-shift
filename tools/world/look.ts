@@ -1,4 +1,3 @@
-// node tools/world/look.ts ROOT OUT PORT QUALITY WxH "name:x,y,z,yaw,pitch;…" [open doors] : the whole game in a build, from given eyes, no HUD
 import { preview } from 'vite'
 import { launch } from '../browser.ts'
 import { mkdirSync } from 'node:fs'
@@ -11,8 +10,10 @@ const p = await b.newPage({ viewport: { width, height } })
 await p.addInitScript(q => localStorage.setItem('drowned-shift', JSON.stringify({ quality: q, muted: true })), q)
 if (process.env.DBG)
   await p.addInitScript(d => {
-    const was = WebGL2RenderingContext.prototype.shaderSource
-    WebGL2RenderingContext.prototype.shaderSource = function (sh, src) {
+    const gl: { shaderSource: (this: WebGL2RenderingContext, shader: WebGLShader, source: string) => void } =
+        WebGL2RenderingContext.prototype,
+      was = gl.shaderSource
+    gl.shaderSource = function (sh, src) {
       for (const [a, b] of JSON.parse(d) as [string, string][]) src = src.replace(a, b)
       was.call(this, sh, src)
     }

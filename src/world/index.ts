@@ -1,4 +1,3 @@
-// The cannery. layout.ts says where everything is; this file puts it together behind the contract.
 import * as THREE from 'three'
 import type { Ctx, DoorSpot, Spot, WindowSpot, World } from '../contract.ts'
 import { createCollider } from './collide.ts'
@@ -33,7 +32,7 @@ export function createWorld(ctx: Ctx): CoreWorld {
   const ways = () => (nav ??= createNav(collider))
   let look: Look | null = null
   const shared: Shared = {},
-    waiting: THREE.Object3D[] = [] // what asked for light before there was any
+    waiting: THREE.Object3D[] = []
   let level = 0,
     shown = 0
 
@@ -60,9 +59,8 @@ export function createWorld(ctx: Ctx): CoreWorld {
   apply(0)
   return {
     async init() {
-      // The ways take half a second and need no file, so they are worked out while the files of all parts are on their way.
       ;[look] = await Promise.all([createLook(ctx, shared), new Promise<void>(r => setTimeout(r)).then(ways)])
-      for (const o of waiting.splice(0)) lightAll(o, shared, true) // once more, for what has been hung on it since
+      for (const o of waiting.splice(0)) lightAll(o, shared, true)
     },
     reset() {
       for (const d of DOORS) collider.setDoor(d.id, false)
@@ -73,7 +71,7 @@ export function createWorld(ctx: Ctx): CoreWorld {
     },
     step(dt) {
       if (shown !== level) {
-        const by = dt / 14 // a whole tide comes in or runs out in 14 s
+        const by = dt / 14
         shown = shown < level ? Math.min(level, shown + by) : Math.max(level, shown - by)
         apply(shown)
       }

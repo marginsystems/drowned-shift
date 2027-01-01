@@ -1,5 +1,3 @@
-// What the people of 1961 left on the walls and the floors, hands in the frost, bare feet, a count in chalk, and what those who come tonight add to it with every tide. Told by things: no words, no numbers, no blood.
-// One mesh for all rooms, written once. Each piece multiplies what is behind it by a factor (1: nothing), so it has the light of its wall, whatever that is.
 import * as THREE from 'three'
 import { ageOf } from './age.ts'
 import { CRATES, DOORS, PERKS, PROPS, STAIRS, WALL_WEAPONS, WINDOWS, WINDOW, type V3 } from './layout.ts'
@@ -7,7 +5,7 @@ import { CRATES, DOORS, PERKS, PROPS, STAIRS, WALL_WEAPONS, WINDOWS, WINDOW, typ
 export const MOST = 320
 export const CELLS = 4,
   SMEAR = 10,
-  SOAKED = [11, 12] // the last two are for wet.ts
+  SOAKED = [11, 12]
 const CELL = 128,
   SIZE = CELL * CELLS
 const HAND = [0, 1, 2, 3],
@@ -16,8 +14,7 @@ const HAND = [0, 1, 2, 3],
   CHALK = 7,
   RUN = 8,
   BOOT = 9
-/** at: the middle. out: away from the wall. up: where the top of the print points. The factor is by red, green and blue. tide: the one that leaves it, 0 for those of 1961. */
-export interface Trace {
+interface Trace {
   what: 'hand' | 'foot' | 'nails' | 'chalk' | 'run' | 'boot'
   tide: number
   cell: number
@@ -30,7 +27,6 @@ export interface Trace {
   factor: V3
 }
 
-/** A row of numbers of its own: these prints are in the same place in every run, and take nothing from ctx.random(). */
 function row(seed: number) {
   let s = seed
   return (lo = 0, hi = 1) => {
@@ -41,8 +37,6 @@ function row(seed: number) {
   }
 }
 
-/** The factors go above 2: every target the world is drawn into (the picture, the puddles, the reflections) has half floats, so half of 5.5 is written as it is and not cut off at 1. On walls this dark 2 is not to be seen.
- *  Their hands and feet were wet with the sea. In the cold it froze, elsewhere it dried to salt: both are pale, and one sees them on a dark wall. */
 const ICE: V3 = [3.4, 4.2, 4.8],
   SALT: V3 = [3.4, 4.1, 4.6],
   MUD: V3 = [0.12, 0.1, 0.08],
@@ -53,7 +47,6 @@ const weaker = (f: V3, k: number): V3 => [1 + (f[0] - 1) * k, 1 + (f[1] - 1) * k
 export function traces(): Trace[] {
   const all: Trace[] = [],
     r = row(1961)
-  // On a wall along x: out is +1 or -1 along z. turn 0: fingers up.
   const wall = (
     what: Trace['what'],
     cell: number,
@@ -81,10 +74,9 @@ export function traces(): Trace[] {
     })
   const hand = (x: number, y: number, z: number, out: number, turn: number, factor: V3) => {
     const s = r(0.2, 0.245)
-    wall('hand', HAND[Math.floor(r(0, 4))]!, x, y, z, out, turn, s, s, factor, r() < 0.5)
+    wall('hand', HAND[Math.floor(r(0, 4))], x, y, z, out, turn, s, s, factor, r() < 0.5)
   }
 
-  // The shift was in the cold store when the water came, and the freezer door opens from the other side. The higher, the fewer.
   const door = DOORS.find(d => d.id === 'freezer-door')!,
     face = door.at[2] + 0.2,
     edge = door.w / 2 + 0.24,
@@ -120,7 +112,6 @@ export function traces(): Trace[] {
       [0.3, 0.3, 0.32],
     )
 
-  // One of the canvases on the rack by the shutter hangs open and empty. From there to the one place at the bench without boots, and not back.
   const way = new THREE.CatmullRomCurve3(
     [
       [-7.05, 12.68],
@@ -144,7 +135,7 @@ export function traces(): Trace[] {
     all.push({
       what: 'foot',
       tide: 0,
-      cell: FOOT[Math.floor(r(0, 2))]!,
+      cell: FOOT[Math.floor(r(0, 2))],
       at: [x, 0.005, z],
       out: [0, 1, 0],
       up: [Math.sin(turn), 0, Math.cos(turn)],
@@ -158,7 +149,7 @@ export function traces(): Trace[] {
     way.getTangentAt(i / steps, t)
     const left = i % 2 === 0,
       s = left ? 1 : -1
-    if (Math.abs(p.x - shutter.at[0]) < 0.36) continue // the shutter stands here
+    if (Math.abs(p.x - shutter.at[0]) < 0.36) continue
     foot(
       p.x + t.z * 0.085 * s + r(-0.02, 0.02),
       p.z - t.x * 0.085 * s + r(-0.02, 0.02),
@@ -168,21 +159,19 @@ export function traces(): Trace[] {
     )
   }
   foot(8.57, 16.52, Math.PI - 0.12, true, 1)
-  foot(8.37, 16.5, Math.PI + 0.16, false, 1) // here he sat down
+  foot(8.37, 16.5, Math.PI + 0.16, false, 1)
 
-  // Over the empty place somebody counted. Five to a bundle, and the last one is not finished.
   const bench = PROPS.find(q => q.look === 'bench')!,
     back = bench.z1
   for (let i = 0; i < 48; i++) {
     const bundle = Math.floor(i / 5),
       n = i % 5,
       x = 8.83 - (bundle % 3) * 0.21 - (n < 4 ? n * 0.036 : 0.054) + r(-0.004, 0.004),
-      y = 1.58 - Math.floor(bundle / 3) * 0.16 + r(-0.006, 0.006) // seen from the room, x runs to the left
+      y = 1.58 - Math.floor(bundle / 3) * 0.16 + r(-0.006, 0.006)
     if (n < 4) wall('chalk', CHALK, x, y, back, -1, r(-0.09, 0.09), 0.034, r(0.11, 0.13), weaker(WHITE, r(0.75, 1)))
     else wall('chalk', CHALK, x, y, back, -1, 1.02 + r(-0.08, 0.08), 0.034, 0.2, weaker(WHITE, r(0.8, 1)))
   }
 
-  // At the windows to the sea: what came in took hold on this side, under the sill and beside the opening.
   for (const w of WINDOWS)
     if (w.id.startsWith('window-packing')) {
       const z = w.at[2],
@@ -203,14 +192,13 @@ export function traces(): Trace[] {
         grip(w.at[0] + side * r(1.14, 1.26), r(1.1, 1.55), side * r(0.9, 1.5), k)
     }
 
-  // Tonight. With each tide more hands have held on to the walls round the windows of all four rooms, and in the two rooms where the floor does not drown, boots have come in.
   const busy = [...WALL_WEAPONS, ...PERKS, ...CRATES],
     late: Trace[] = []
   for (const w of WINDOWS)
     if (!w.open) {
       const o: V3 = [Math.sign(Math.round(w.inside[0] - w.at[0])), 0, Math.sign(Math.round(w.inside[2] - w.at[2]))],
         a: V3 = [o[2], 0, -o[0]],
-        held: [number, number][] = [] // a: along the wall, to the right of who looks at it
+        held: [number, number][] = []
       const put = (
         what: Trace['what'],
         cell: number,
@@ -253,7 +241,7 @@ export function traces(): Trace[] {
           held.push([u, y])
           put(
             'hand',
-            HAND[Math.floor(r(0, 4))]!,
+            HAND[Math.floor(r(0, 4))],
             tide,
             u,
             y,
@@ -285,7 +273,7 @@ export function traces(): Trace[] {
                 q => px > q.x0 - 0.25 && px < q.x1 + 0.25 && pz > q.z0 - 0.25 && pz < q.z1 + 0.25,
               )
             )
-              break // here something stands in the way
+              break
             late.push({
               what: 'boot',
               tide,
@@ -297,19 +285,18 @@ export function traces(): Trace[] {
               h: 0.36,
               mirrored: s < 0,
               factor: weaker(SILT, 1 - i * 0.095),
-            }) // the water in them does not last
+            })
           }
         }
     }
   return [...all, ...late.sort((p, q) => p.tide - q.tide)]
 }
 
-/** How much of the print there is at each point, 0 to 255. Worked out, not painted: the same bytes everywhere, and nothing to download. */
 export function atlas(): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(SIZE * SIZE),
     r = row(7),
     grain = Float32Array.from({ length: 64 * 64 }, () => r())
-  const at = (x: number, y: number) => grain[(y & 63) * 64 + (x & 63)]!,
+  const at = (x: number, y: number) => grain[(y & 63) * 64 + (x & 63)],
     soft = (x: number, y: number) => {
       const i = Math.floor(x),
         j = Math.floor(y),
@@ -321,7 +308,6 @@ export function atlas(): Uint8Array<ArrayBuffer> {
     const k = Math.min(1, Math.max(0, (x - a) / (b - a)))
     return k * k * (3 - 2 * k)
   }
-  /** A line with round ends that gets thinner: 1 inside, 0 outside. */
   const line = (
     x: number,
     y: number,
@@ -339,7 +325,7 @@ export function atlas(): Uint8Array<ArrayBuffer> {
     return 1 - step(-e, e, Math.hypot(x - ax - dx * k, y - ay - dy * k) - ra - (rb - ra) * k)
   }
   const blob = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
-    (Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry) // how far outside
+    (Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry)
   const limb = (x: number, y: number, ax: number, ay: number, bx: number, by: number, ra: number, rb: number) => {
     const dx = bx - ax,
       dy = by - ay,
@@ -349,10 +335,9 @@ export function atlas(): Uint8Array<ArrayBuffer> {
   const join = (a: number, b: number, k: number) => {
     const h = Math.max(k - Math.abs(a - b), 0) / k
     return Math.min(a, b) - h * h * k * 0.25
-  } // two shapes that run into each other
+  }
   const fat = (x: number, y: number, cx: number, cy: number, r: number) =>
-    Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r)) // where the weight is
-  // Little finger, ring, middle, first: three joints each, a little bent, and the tip is the widest part.
+    Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r))
   const fingers = [
     [0.335, 0.47, 0.265, 0.6, 0.205, 0.71, 0.034],
     [0.425, 0.52, 0.385, 0.69, 0.36, 0.83, 0.037],
@@ -411,20 +396,19 @@ export function atlas(): Uint8Array<ArrayBuffer> {
       0.8 * fat(x, y, 0.58, 0.8, 0.1)
     return (1 - step(-0.02, 0.012, d)) * (0.25 + 0.75 * step(0.15, 0.85, w))
   }
-  /** Worked out once for each point of a cell, and then read as often as it takes. */
   const once = (f: (x: number, y: number) => number) => {
     const a = Float32Array.from({ length: CELL * CELL }, (_, k) =>
       f(((k % CELL) + 0.5) / CELL, (Math.floor(k / CELL) + 0.5) / CELL),
     )
     return (x: number, y: number) =>
-      x <= 0 || x >= 1 || y <= 0 || y >= 1 ? 0 : a[Math.floor(y * CELL) * CELL + Math.floor(x * CELL)]!
+      x <= 0 || x >= 1 || y <= 0 || y >= 1 ? 0 : a[Math.floor(y * CELL) * CELL + Math.floor(x * CELL)]
   }
   const palm = once(print),
     bare = once(sole),
     draw: ((x: number, y: number) => number)[] = [
       palm,
       (x, y) => palm(x, y) * step(0.2, 0.55, y + 0.25 * (x - 0.5)),
-      (x, y) => palm(x, y) * step(0.25, 0.6, soft(x * 5 + 20, y * 5)), // whole, more fingers than palm, in patches
+      (x, y) => palm(x, y) * step(0.25, 0.6, soft(x * 5 + 20, y * 5)),
       (x, y) => {
         const at = y * 0.8 + 0.2
         let v = palm(x, at)
@@ -434,7 +418,7 @@ export function atlas(): Uint8Array<ArrayBuffer> {
             palm(x + i * 0.004, Math.min(0.96, at + i * 0.035)) * (0.6 - i * 0.09) * (0.4 + 0.6 * soft(x * 40, 5)),
           )
         return v
-      }, // it slid down
+      },
       bare,
       (x, y) => bare(x, y) * (0.35 + 0.65 * step(0.35, 0.6, soft(x * 7 + 9, y * 7))),
       (x, y) => {
@@ -459,7 +443,7 @@ export function atlas(): Uint8Array<ArrayBuffer> {
         let v = 0
         for (let i = 0; i < 5; i++) {
           const a = 0.18 + i * 0.155,
-            end = [0.35, 0.08, 0.5, 0.2, 0.62][i]!
+            end = [0.35, 0.08, 0.5, 0.2, 0.62][i]
           v = Math.max(
             v,
             line(x, y, a, 1.05, a + 0.02 * Math.sin(y * 6 + i), end, 0.028, 0.012, 0.02) * (0.4 + 0.6 * y),
@@ -468,7 +452,6 @@ export function atlas(): Uint8Array<ArrayBuffer> {
         return v
       },
       (x, y) => {
-        // a rubber boot: the ball and the heel, with bars across, and a waist that hardly touches
         const wx = x + (soft(x * 6 + 71, y * 6) - 0.5) * 0.02,
           d = Math.min(
             join(blob(wx, y, 0.485, 0.68, 0.135, 0.2), limb(wx, y, 0.505, 0.5, 0.52, 0.36, 0.085, 0.07), 0.1),
@@ -479,13 +462,11 @@ export function atlas(): Uint8Array<ArrayBuffer> {
         return (1 - step(-0.014, 0.01, d)) * waist * (0.35 + 0.65 * step(0.25, 0.6, bar))
       },
       (x, y) => {
-        // a wet belly and wet sleeves, dragged along: streaks with dry floor between them, the fewer the further out. wet.ts lays one piece over the end of the other
         const out = Math.abs(x - 0.5) / 0.46 + 0.3 * (soft(5 + x * 3, y * 5) - 0.5),
           streak = 0.6 * soft(x * 17, y * 1.3 + 3) + 0.4 * soft(x * 41 + 9, y * 2.7)
         return step(0.3, 0.62, streak + 0.24 - 0.55 * out * out) * (1 - step(0.85, 1, out))
       },
       ...[3, 8].map(seed => {
-        // a soaked foot, in a rag or a boot or bare: a full shape that gets deeper towards the middle, so that it dries from the edge, and drops beside it
         const q = row(seed),
           drops = Array.from({ length: 16 }, () => {
             const a = q(0, 6.283),
@@ -512,7 +493,7 @@ export function atlas(): Uint8Array<ArrayBuffer> {
             cell === CHALK
               ? 1
               : 0.62 + 0.38 * step(0.2, 0.55, soft(x * 11 + cell * 7, y * 11) * 0.5 + soft(x * 37, y * 37 + cell) * 0.5)
-        const rim = Math.min(1, Math.min(i, j, CELL - 1 - i, CELL - 1 - j) / 3) // no print touches the one in the next cell, not in the small pictures either
+        const rim = Math.min(1, Math.min(i, j, CELL - 1 - i, CELL - 1 - j) / 3)
         out[(Math.floor(cell / CELLS) * CELL + j) * SIZE + (cell % CELLS) * CELL + i] = Math.round(
           255 * Math.min(1, f(x, y)) * worn * (cell === CHALK || cell === RUN ? 1 : rim),
         )
@@ -522,7 +503,6 @@ export function atlas(): Uint8Array<ArrayBuffer> {
 }
 
 const FADE = 0.09
-/** wAge: how long the night has been, see age.ts. What a tide leaves fades in while the house gets older. */
 export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): {
   mesh: THREE.Mesh
   map: THREE.Texture
@@ -552,7 +532,7 @@ export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): {
     ).forEach(([a, b], k) => {
       const o = i * 4 + k
       for (const [j, c] of (['x', 'y', 'z'] as const).entries()) {
-        position[o * 3 + j] = q.at[j]! + (side[c] * a * q.w) / 2 + (up[c] * b * q.h) / 2
+        position[o * 3 + j] = q.at[j] + (side[c] * a * q.w) / 2 + (up[c] * b * q.h) / 2
         factor[o * 3 + j] = q.factor[j]!
       }
       since[o] = q.tide ? ageOf(q.tide) : -1
@@ -587,11 +567,11 @@ export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): {
       blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation,
       blendSrc: THREE.DstColorFactor,
-      blendDst: THREE.SrcColorFactor, // 2 × this × what is there: half of the factor is written, and so it can brighten too
-      vertexShader: /* glsl */ `
+      blendDst: THREE.SrcColorFactor,
+      vertexShader: `
 attribute vec3 factor; attribute float since; uniform float wAge; varying vec2 vAt; varying float vFar; flat varying vec3 vFactor;
 void main() { vAt = uv; vFactor = mix(vec3(1.0), factor, since < 0.0 ? 1.0 : smoothstep(since - ${FADE}, since, wAge)); vec4 p = viewMatrix * vec4(position, 1.0); vFar = length(p.xyz); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 uniform sampler2D map; uniform float fogDensity; varying vec2 vAt; varying float vFar; flat varying vec3 vFactor;
 void main() { gl_FragColor = vec4(0.5 * mix(vec3(1.0), vFactor, texture(map, vAt).r * exp(-fogDensity * fogDensity * vFar * vFar)), 1.0); }`,
     }),
@@ -599,12 +579,11 @@ void main() { gl_FragColor = vec4(0.5 * mix(vec3(1.0), vFactor, texture(map, vAt
   mesh.name = 'traces'
   mesh.renderOrder = 1.8
   mesh.matrixAutoUpdate = false
-  // They stand in the order of their tide, so that what has not happened yet is not drawn.
   const from = all.map(q => (q.tide ? ageOf(q.tide) - FADE : -1))
   let shown = -1
   const frame = () => {
     let k = 0
-    while (k < n && from[k]! < wAge.value) k++
+    while (k < n && from[k] < wAge.value) k++
     if (k !== shown) g.setDrawRange(0, (shown = k) * 6)
   }
   frame()

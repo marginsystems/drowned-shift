@@ -1,10 +1,8 @@
-// Where the roof has given up: a string of water that falls into the puddle under it, one more every tide or two. Picture only: one walks through it.
 import * as THREE from 'three'
 import type { ZoneId } from '../contract.ts'
 import { ageOf } from './age.ts'
 import { PROBES, type Shared } from './shade.ts'
 
-/** Each falls into the middle of a hollow, where shade.ts has the rings of a puddle. x and z are the middle of a cell of 1.4 m, beside the ways and not on them. tide: the one that opens it. */
 export const LEAKS: readonly { zone: ZoneId; x: number; z: number; top: number; tide: number }[] = [
   { zone: 'packing', x: -16.1, z: -2.1, top: 5.5, tide: 3 },
   { zone: 'slipway', x: 4.9, z: 0.7, top: 7.4, tide: 4 },
@@ -23,7 +21,6 @@ export function createLeaks(
   const g = new THREE.InstancedBufferGeometry(),
     at: number[] = [],
     tri: number[] = []
-  // x across, y from the roof (0) to the floor (1), z what it is: the string, the rings on the water, the spray over it.
   for (let i = 0; i <= ROWS; i++) {
     at.push(-1, i / ROWS, 0, 1, i / ROWS, 0)
     if (i) {
@@ -49,10 +46,10 @@ export function createLeaks(
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, // like the drops: water only ever catches light
+      blending: THREE.AdditiveBlending,
       vertexShader:
         PROBES +
-        /* glsl */ `
+        `
 attribute vec4 leak; centroid varying vec2 vOn; varying vec4 vTone; varying float vFall, vKind; flat varying float vOwn; uniform float wAge, wTime, wFog;
 void main() {
 	float open = smoothstep(leak.w - ${OPENS}, leak.w, wAge); vKind = position.z; vOn = position.xy; vOwn = leak.x * 3.7 + leak.y; vFall = 0.0;
@@ -63,7 +60,7 @@ void main() {
 	Baked k = wProbe(vec3(p.x, max(0.6, p.y), p.z)); float far = distance(cameraPosition, p) * wFog; vTone = vec4(wAll(k) * 1.7 + 0.004, a * exp(-far * far));
 	gl_Position = open > 0.001 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: /* glsl */ `
+      fragmentShader: `
 centroid varying vec2 vOn; varying vec4 vTone; varying float vFall, vKind; flat varying float vOwn; uniform float wTime; uniform sampler2D wGrain;
 float grain(vec2 p) { return texture(wGrain, p / 64.0).r; }
 void main() {
@@ -88,7 +85,6 @@ void main() {
   mesh.renderOrder = 2.7
   mesh.visible = false
   const age = shared.wAge as THREE.IUniform<number>
-  /** One draw call, and none before the first of them opens or where no room in the picture has one. */
   return {
     mesh,
     show(seen) {

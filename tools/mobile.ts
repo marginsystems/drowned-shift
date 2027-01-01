@@ -1,5 +1,3 @@
-// Checks mobile (430x739, touch / pointer: coarse) download size, graphics memory, script memory, upright UI, lazy weapon loading, and pagehide teardown.
-// Run standalone after `npm run build`: node tools/mobile.ts [--shots]
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
@@ -17,29 +15,27 @@ interface Level {
   compressed?: boolean
 }
 
+interface GpuUse {
+  texturesMB: number
+  buffersMB: number
+  renderbuffersMB: number
+  totalMB: number
+  compressedCount: number
+}
+
 declare global {
   interface Window {
-    __gpu(): {
-      texturesMB: number
-      buffersMB: number
-      renderbuffersMB: number
-      totalMB: number
-      compressedCount: number
-    }
+    __gpu(): GpuUse
   }
 }
 
 export const BUDGET = {
-  /** Megabytes (decimal, 1e6) downloaded before the menu appears. */
   downloadMB: 25,
-  /** Megabytes (MiB, 1048576) of textures + renderbuffers + geometry buffers on WebGL2. */
   graphicsMB: 250,
-  /** Megabytes (MiB, 1048576) of JS heap in use. */
   scriptMB: 100,
 }
 
-/** Injected before load: tracks WebGL2 textures (uncompressed + compressed), renderbuffers, and buffers. */
-export function trackGpu() {
+export function trackGpu(): void {
   const G = WebGL2RenderingContext.prototype as unknown as Methods<keyof Calls>
   const BYTES: Record<number, number> = {
     0x8229: 1,
@@ -65,23 +61,22 @@ export function trackGpu() {
     0x1903: 1,
     0x8227: 2,
     0x1907: 3,
-    // Compressed GPU texture formats (bytes per texel: 0.5 for 4bpp, 1 for 8bpp)
     0x83f0: 0.5,
     0x83f1: 0.5,
     0x8c4c: 0.5,
-    0x8c4d: 0.5, // DXT1 / BC1
+    0x8c4d: 0.5,
     0x83f2: 1,
     0x83f3: 1,
     0x8c4e: 1,
-    0x8c4f: 1, // DXT3 / DXT5 / BC2 / BC3
+    0x8c4f: 1,
     0x8e8c: 1,
-    0x8e8d: 1, // BPTC / BC7
+    0x8e8d: 1,
     0x9274: 0.5,
-    0x9275: 0.5, // ETC2 RGB8
+    0x9275: 0.5,
     0x9278: 1,
-    0x9279: 1, // ETC2 RGBA8
+    0x9279: 1,
     0x93b0: 1,
-    0x93d0: 1, // ASTC 4x4
+    0x93d0: 1,
   }
   const per = (f: number) => BYTES[f] ?? 4
   const texBound: Record<number, WebGLTexture | null> = {},
@@ -209,7 +204,7 @@ export function trackGpu() {
   }
 }
 
-export async function phoneCheck(browser: Browser, url: string, { shots = false } = {}) {
+export async function phoneCheck(browser: Browser, url: string, { shots = false } = {}): Promise<string> {
   const wrong: string[] = []
   const context = await browser.newContext({
     viewport: { width: 430, height: 739 },
@@ -241,14 +236,14 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
       wireBytes += e.encodedDataLength
       fetched.push({ path: u.slice(url.length), bytes: e.encodedDataLength })
     })
-    page.on('response', async res => {
+    page.on('response', res => {
       if (frozen || !res.url().startsWith(url)) return
-      try {
-        const b = await res.body()
-        bodyBytes += b.byteLength
-      } catch {
-        /* ignore aborted */
-      }
+      res.body().then(
+        b => {
+          bodyBytes += b.byteLength
+        },
+        () => {},
+      )
     })
 
     await page.goto(url + '?check&seed=7')
@@ -269,7 +264,6 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
       await page.screenshot({ path: 'shots/mobile-01-menu.png' })
     }
 
-    // Verify phone-specific asset selection and budgets before menu.
     const paths = fetched.map(f => f.path)
     assert.ok(
       paths.some(p => p.includes('world/phone/light-moon.ktx2')),
@@ -292,7 +286,6 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
     )
     assert.ok(jsHeapMB < BUDGET.scriptMB, `phone script heap ${jsHeapMB.toFixed(1)} MB >= ${BUDGET.scriptMB} MB`)
 
-    // Verify upright menu wording and interactive Start / Settings without blocking portrait play.
     const turnText = await page.locator('.turn').innerText()
     assert.equal(turnText.trim(), 'Wider view: hold the phone sideways')
     assert.ok(!turnText.includes('Turn the phone on its side'))
@@ -301,7 +294,6 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
     await page.getByRole('button', { name: 'Back' }).tap()
     await page.waitForSelector('.menus[data-page="menu"]', { timeout: 10000 })
 
-    // Start a shift upright and verify play runs and lazy weapon loading works cleanly.
     await page.evaluate(() => __shift.start(7, false))
     await page.waitForFunction(() => document.body.dataset.screen === 'play' && __shift.ctx.now > 0.2, null, {
       timeout: 60000,
@@ -318,7 +310,6 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
       `phone graphics after lazy weapon ${gpuAfterWeapon.totalMB.toFixed(1)} MB >= ${BUDGET.graphicsMB} MB`,
     )
 
-    // Verify pagehide teardown: persisted=true (bfcache) MUST keep WebGL alive; persisted=false MUST release it.
     const bfcacheAlive = await page.evaluate(() => {
       window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
       return !__shift.ctx.renderer.getContext().isContextLost() && !__shift.lost()

@@ -1,5 +1,3 @@
-// A place to try the player and the weapons while the other parts are stubs: npm run dev, then /dev/player.html.
-// Click to play. Mouse, WASD, shift, ctrl, space, R, V, Q, 1 and 2 for the slots; 3 to 0 give a weapon. tools/weapons/look.ts drives it for pictures.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -95,10 +93,9 @@ ctx.assets = {
   json: async p => (await fetch('/' + p)).json() as Promise<unknown>,
   binary: async p => (await fetch('/' + p)).arrayBuffer(),
   pixels: async p => createImageBitmap(await (await fetch('/' + p)).blob()),
-  optional: async () => null,
+  optional: () => Promise.resolve(null),
 } as Assets
 
-// What src/fx will do much better: a light and a mark, so that a shot can be seen.
 const flash = new THREE.PointLight(0xffc27a, 0, 14, 1.8),
   marks: THREE.Mesh[] = []
 scene.add(flash)
@@ -222,7 +219,6 @@ function advance(dt: number, paint = true) {
   })
   if (!paint) return
   renderer.render(scene, camera)
-  // From the click to the frame that shows the flash being handed to the screen, and how many frames went by without it.
   if (lit) {
     latency = performance.now() - clicked
     clicked = 0
@@ -239,7 +235,6 @@ function advance(dt: number, paint = true) {
   })
   say.textContent = `${s ? w.stats[s.id].name : ''}  ${s?.mag} / ${s?.reserve}   health ${Math.round(ctx.player.health)}   speed ${Math.hypot(ctx.player.velocity.x, ctx.player.velocity.z).toFixed(1)}   kills ${kills}   click to flash ${latency.toFixed(1)} ms`
 }
-/** For pictures: hold the clock and move it by hand. */
 const dev = {
   hold: false,
   run(n: number) {

@@ -1,4 +1,3 @@
-// The level drawn from layout.ts itself, in plain colours with a one-metre grid. What you see here is exactly what stops you.
 import * as THREE from 'three'
 import { outsideTriangles, triangles } from '../src/world/collide.ts'
 import { SOLIDS } from '../src/world/layout.ts'

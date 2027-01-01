@@ -1,9 +1,7 @@
-// A stage without a game: a camera, a crowd that walks in circles, and the real sound part. Buttons play it live; the
-// test and tools/sound/render.ts play the same scenes through an OfflineAudioContext and measure what comes out.
 import * as THREE from 'three'
 import type { Ctx, Events, Gait, WeaponId, ZombieView } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
-import { bake } from '../src/sound/bake.ts'
+import { bake, type Baked } from '../src/sound/bake.ts'
 import { Bank } from '../src/sound/bank.ts'
 import { CUES } from '../src/sound/cues.ts'
 import { seeded } from '../src/sound/dsp.ts'
@@ -39,7 +37,7 @@ function stage(seed = 1): Stage {
     zombies: ZombieView[] = []
   camera.position.set(0, 1.65, 0)
   camera.updateMatrixWorld()
-  const s = { r, zombies, zone: 'packing' as Zone, health: 100, now: 0, look: 0 } as Stage,
+  const s = { r, zombies, zone: 'packing', health: 100, now: 0, look: 0 } as Stage,
     v = () => new THREE.Vector3(),
     windows = [-6, 0, 6].map((x, i) => ({
       id: `w${i}`,
@@ -110,22 +108,19 @@ function drowned(s: Stage, id: number, gait: Gait, x: number, z: number): Zombie
 type Emit = <K extends keyof Events>(name: K, e: Events[K]) => void
 interface Scene {
   seconds: number
-  /** Called 60 times a second. */ step(s: Stage, t: number, emit: Emit, tick: number): void
+  step(s: Stage, t: number, emit: Emit, tick: number): void
   start?(s: Stage, emit: Emit): void
 }
 const every = (tick: number, sec: number, at = 0) => tick % Math.max(1, Math.round(sec * 60)) === Math.round(at * 60)
-/** Is there a shot in this frame, at so many a minute? In whole frames 850 would be 900. */
 const shot = (tick: number, rpm: number) => Math.floor((tick * rpm) / 3600) > Math.floor(((tick - 1) * rpm) / 3600)
 const MUZZLE = new THREE.Vector3(0.1, 1.5, -0.6),
   AHEAD = new THREE.Vector3(0, 0, -1)
 const shoot = (emit: Emit, weapon: WeaponId) =>
   emit('weapon:fire', { weapon, origin: MUZZLE, dir: AHEAD, muzzle: MUZZLE })
-/** Pump and lever are worked by hand, a moment after the shot. */
 const work = (emit: Emit, weapon: WeaponId, tick: number) => {
   if ((weapon === 'pump' || weapon === 'lever') && tick > 14 && shot(tick - 14, RPM[weapon]))
     emit('weapon:cycle', { weapon, eject: MUZZLE })
 }
-/** A crowd that circles in on you, mutters, steps and swings. */
 function crowd(s: Stage, n: number) {
   for (let i = 0; i < n; i++)
     drowned(
@@ -179,14 +174,12 @@ function fight(s: Stage, emit: Emit, weapon: WeaponId, tick: number) {
   }
 }
 export const SCENES: Record<string, Scene> = {
-  /** Nobody there: what the building does by itself. */
   quiet: {
     seconds: 30,
     step(s, _t, _e, tick) {
       if (every(tick, 7.5)) s.zone = (['packing', 'cold', 'boiler', 'slipway'] as Zone[])[Math.floor(tick / 450) % 4]
     },
   },
-  /** The worst there is: 24 of them, the heavy gun held down, blows, planks and a blast. */
   worst: {
     seconds: 20,
     start(s) {
@@ -210,7 +203,6 @@ export const SCENES: Record<string, Scene> = {
       s.health = t > 14 ? 25 : 100
     },
   },
-  /** One comes from far in front, passes and stops close behind you. */
   behind: {
     seconds: 16,
     start(s) {
@@ -224,7 +216,6 @@ export const SCENES: Record<string, Scene> = {
       if (every(tick, 3.2, 0.6)) emit('zombie:growl', { id: 7, at: v.position, mood: t > 13 ? 'attack' : 'idle' })
     },
   },
-  /** Slack water ends: the hush, the horn, the first of them at the windows. */
   tide: {
     seconds: 24,
     start(_s, emit) {
@@ -241,7 +232,6 @@ export const SCENES: Record<string, Scene> = {
           if ((tick + v.id * 40) % 160 === 0) emit('zombie:growl', { id: v.id, at: v.position, mood: 'idle' })
     },
   },
-  /** The Gullscare on its own, a shot every 1.5 s: into the open, into concrete, into brick, and into a body that dies of it. */
   gullscare: {
     seconds: 6.2,
     step(s, _t, emit, tick) {
@@ -265,7 +255,6 @@ export const SCENES: Record<string, Scene> = {
       }
     },
   },
-  /** Each gun by itself: 1.5 s (90 frames) in every room, with a burst of .7 s that starts anew in each. */
   ...Object.fromEntries(
     WEAPONS.map(w => [
       `gun.${w}`,
@@ -281,7 +270,6 @@ export const SCENES: Record<string, Scene> = {
   ),
 }
 
-// ---------------------------------------------------------------- through an offline card
 insert(await fetch('../sound/guns.bin').then(r => r.arrayBuffer()))
 const bank = new Bank()
 export interface Measured {
@@ -298,20 +286,15 @@ export interface Measured {
   left: Float32Array
   right: Float32Array
 }
-export async function render(
-  name: string,
-  o: {
-    seconds?: number
-    only?: (s: Stage, emit: Emit, desk: Desk) => void
-    volume?: number
-    muted?: boolean
-    /** Called after every frame. May take its time: the card waits. */ look?: (
-      desk: Desk,
-      t: number,
-    ) => void | Promise<void>
-    rate?: number
-  } = {},
-): Promise<Measured> {
+interface Take {
+  seconds?: number
+  only?: (s: Stage, emit: Emit, desk: Desk) => void
+  volume?: number
+  muted?: boolean
+  look?: (desk: Desk, t: number) => void | Promise<void>
+  rate?: number
+}
+export async function render(name: string, o: Take = {}): Promise<Measured> {
   bank.fill()
   const scene = SCENES[name],
     sec = o.seconds ?? scene.seconds,
@@ -394,12 +377,10 @@ export async function render(
     right,
   }
 }
-/** One take of a cue as the desk would play it, for the tools. */
-export function take(name: string, i = 0) {
+export function take(name: string, i = 0): Pick<Baked, 'rate' | 'gain' | 'channels'> {
   const b = bake(name, i)
   return { rate: b.rate, gain: b.gain, channels: b.channels }
 }
-/** Waveform over spectrogram, one row for each sound: 60 dB from black to white, 40 Hz to 16 kHz. */
 export function sheet(
   rows: { name: string; x: Float32Array; rate: number }[],
   seconds: number,
@@ -532,7 +513,6 @@ declare global {
 }
 window.lab = lab
 
-// ---------------------------------------------------------------- and live, for a person with ears
 let desk: Desk | null = null,
   live: Stage | null = null,
   running = 0

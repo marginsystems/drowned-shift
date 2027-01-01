@@ -1,17 +1,10 @@
-// Lets the pilot play the built game in several seeds at once, without drawing, and says what went wrong. Run `npm run build` first.
-//   node tools/pilot.ts [--tides 10] [--seeds 1,2,3] [--wall 600] [--honest] [--shots] [--loud] [--json file]
-// --wall is the most seconds it may take here, --loud says how far every seed is.
-// A blow that would end the run is called off and counted, so that every run gets to the last tide. --honest lets the pilot die, and says in which tide.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { preview } from 'vite'
 import type { Spot } from '../src/contract.ts'
+import { arg } from './arg.ts'
 import { guard, launch, watch } from './browser.ts'
 
-const arg = <T extends string | number | undefined = undefined>(name: string, or?: T) => {
-  const i = process.argv.indexOf('--' + name)
-  return (i < 0 ? or : process.argv[i + 1]) as string | T
-}
 const has = (name: string) => process.argv.includes('--' + name)
 const tides = Number(arg('tides', 10)),
   seeds = arg('seeds', '1,2,3').split(',').map(Number),
@@ -28,7 +21,6 @@ const open = async (bad: string[]) => {
   await guard(page, bad)
   await page.goto(url + (has('shots') ? '?check' : '?check=blind'))
   await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
-  // On high, whatever this browser would choose: the effects are the ones a graphics card gets.
   await page.evaluate(() => {
     __shift.hold()
     __shift.ctx.settings.quality = 'high'
@@ -37,7 +29,6 @@ const open = async (bad: string[]) => {
   return page
 }
 
-/** Walks to every place of the map, with nobody there. */
 async function tour() {
   const bad: string[] = [],
     page = await open(bad)
@@ -51,7 +42,6 @@ async function tour() {
   await page.close()
   return { ...r, lost, bad }
 }
-/** Every place of the map with all doors open: is there a way from the start, and from every way in to the start? */
 const survey = (page: Page) =>
   page.evaluate(() => {
     __shift.start(1)
@@ -105,7 +95,13 @@ async function play(seed: number) {
         doors: [...c.rules.openDoors],
         up: c.zombies.list
           .filter(z => z.state !== 'gone' && z.state !== 'dying')
-          .map(z => `${z.state} ${z.position.toArray().map(n => n.toFixed(1))}`),
+          .map(
+            z =>
+              `${z.state} ${z.position
+                .toArray()
+                .map(n => n.toFixed(1))
+                .join()}`,
+          ),
       }
     }, tides)
     if (has('loud'))
@@ -135,7 +131,6 @@ const wrong = (what: string, list: readonly unknown[]) => {
   }
 }
 try {
-  // One that breaks off is told about like the others, and does not take them with it.
   const [toured, ...played] = await Promise.allSettled([tour(), ...seeds.map(play)])
   const walk =
     toured.status === 'fulfilled'
@@ -170,7 +165,6 @@ try {
     console.log(
       `  at the end: ${r.scrip} scrip, ${r.guns.filter(Boolean).join(', ')}, perks ${r.perks.join(' ') || 'none'}, doors ${r.doors.join(' ') || 'none'}`,
     )
-    // An honest run may end early, that is what it is for. Anything else has to get to the last tide.
     if (!r.done && !(r.died && has('honest'))) {
       failed = true
       console.log(`  still up: ${r.up.join(' | ') || 'nobody'}; the pilot: ${JSON.stringify(r.doing)}`)

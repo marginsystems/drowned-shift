@@ -1,4 +1,3 @@
-// What moves by itself: it is the same twice, costs next to nothing and never gets in the way.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
@@ -43,9 +42,8 @@ function setup() {
       if (level && !tide) heard.get('tide:start')!({})
       tide = level
     },
-    /** Stands `far` metres before a window and looks at it. */
     stand(k: number, far = 5) {
-      const w = WINDOWS[k]!
+      const w = WINDOWS[k]
       camera.position.set(w.at[0] - Math.sin(w.yaw) * far, 1.65, w.at[2] - Math.cos(w.yaw) * far)
       camera.lookAt(w.at[0], 1.65, w.at[2])
       camera.updateMatrixWorld()
@@ -87,7 +85,7 @@ describe('somebody outside', () => {
       expect(seen, w.id).toBeGreaterThan(50)
       expect(off).toBe(0)
     }
-    expect(OUTSIDE - WALL).toBeGreaterThan(1.5) // an arm's length and more from the outer face
+    expect(OUTSIDE - WALL).toBeGreaterThan(1.5)
   })
   it('comes about once a minute, the same in every run, and not at all where nobody looks', () => {
     const times = () => {
@@ -106,8 +104,8 @@ describe('somebody outside', () => {
     expect(a).toEqual(times())
     expect(a.length).toBeGreaterThan(3)
     for (let i = 1; i < a.length; i++) {
-      expect(a[i]! - a[i - 1]!).toBeGreaterThan(450)
-      expect(a[i]! - a[i - 1]!).toBeLessThan(820)
+      expect(a[i] - a[i - 1]).toBeGreaterThan(450)
+      expect(a[i] - a[i - 1]).toBeLessThan(820)
     }
     const s = setup()
     s.stand(1)
@@ -120,9 +118,8 @@ describe('somebody outside', () => {
     expect(seen).toBe(0)
   })
   it('keeps away while one of the drowned is at that window, and is gone at once when one comes', () => {
-    const w = WINDOWS[1]!
+    const w = WINDOWS[1]
     for (const at of [w.outside, w.inside, w.at]) {
-      // on its way, just climbed in, in the window
       const s = setup()
       s.stand(1)
       const z = { position: new THREE.Vector3(at[0], at[1], at[2]) }
@@ -190,7 +187,7 @@ describe('chains and drops', () => {
       g = mesh.geometry,
       hang = g.getAttribute('hang'),
       whole = new Map<string, number>()
-    const zones = ZONES.map(z => z.id as string),
+    const zones = ZONES.map(z => z.id),
       drawn = () => {
         const by = new Map<string, number>()
         if (mesh.visible)
@@ -205,12 +202,11 @@ describe('chains and drops', () => {
     for (const [z, n] of drawn()) whole.set(z, n)
     expect([...whole.keys()].sort()).toEqual([...zones].sort())
     for (let set = 0; set < 16; set++) {
-      // cold store and slipway without the packing floor between them is one of these
       const seen = zones.filter((_, i) => set & (1 << i))
       s.life.show(z => seen.includes(z))
       expect(drawn()).toEqual(
         new Map(
-          CHAINS.map(c => c[0] as string)
+          CHAINS.map(c => c[0])
             .filter(z => seen.includes(z))
             .map(z => [z, whole.get(z)!]),
         ),
@@ -240,7 +236,7 @@ describe('the sea', () => {
     const s = setup()
     s.stand(0)
     const marks = ((s.life.group.getObjectByName('strand') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
-        .wMarks!.value as THREE.Vector4,
+        .wMarks.value as THREE.Vector4,
       high = (level: number) => WATER.calm + (WATER.high - WATER.calm) * level
     const levels = [0.7, 1, 0.6, 0.85, 1, 1, 1, 1]
     for (const [n, level] of levels.entries()) {
@@ -281,8 +277,6 @@ describe('the sea', () => {
     const fresh = setup()
     fresh.stand(0)
     fresh.run(0.1)
-    let a = '',
-      b = ''
     const state = (g: THREE.Object3D) =>
       JSON.stringify(
         g.children.map(c => [
@@ -290,12 +284,10 @@ describe('the sea', () => {
           c.visible,
           ...Object.entries(((c as THREE.Mesh).material as THREE.ShaderMaterial).uniforms ?? {})
             .filter(([k]) => /wMarks|wSea/.test(k))
-            .map(([, u]) => u.value),
+            .map(([, u]) => u.value as unknown),
         ]),
       )
-    a = state(s.life.group)
-    b = state(fresh.life.group)
-    expect(a).toBe(b)
+    expect(state(s.life.group)).toBe(state(fresh.life.group))
   })
 })
 

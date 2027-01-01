@@ -1,15 +1,11 @@
-// How long the night has been. The sea goes and comes, but what it does to the house stays: each tide leaves it wetter, darker and more broken than the one before.
 import type { Ctx } from '../contract.ts'
 
-export interface Age {
-  /** 0 before the first tide, 1 from the tenth on. It never goes back in a run. */
+interface Age {
   readonly now: number
   step(dt: number): void
   reset(): void
 }
-/** What the tenth tide is to the first. A trace or a leak that comes with a tide comes at this. */
-export const ageOf = (tide: number) => Math.min(1, Math.max(0, (tide - 1) / 9))
-/** So long the house takes to get from one to the next, in seconds: it happens while the current fails and everybody looks at the windows. */
+export const ageOf = (tide: number): number => Math.min(1, Math.max(0, (tide - 1) / 9))
 const TAKES = 10
 
 export function createAge(ctx: Pick<Ctx, 'bus'>): Age {

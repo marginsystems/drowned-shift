@@ -1,3 +1,4 @@
+import { runInThisContext } from 'node:vm'
 import { expect, it } from 'vitest'
 import * as THREE from 'three'
 import { quickShadows } from '../../src/core/shadows.ts'
@@ -6,7 +7,6 @@ quickShadows()
 const chunk = THREE.ShaderChunk.shadowmap_pars_fragment,
   from = chunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'),
   part = chunk.slice(from, chunk.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )'))
-/** Evaluates the patched GLSL logic directly for any 4 × 4 binary shadow map and fractional offset f in [0, 1)^2. */
 const body = part
   .slice(part.indexOf('vec2 hi ='), part.indexOf('#undef AT'))
   .replace(/#define AT[^\n]+\n/, '')
@@ -16,25 +16,25 @@ const body = part
   )
   .replaceAll('float ', 'let ')
 let reads = 0
-const soft = new Function('AT', 'f', `let shadow = 1.0; ${body} return shadow`) as (
+const soft = runInThisContext(`(AT, f) => { let shadow = 1.0; ${body} return shadow }`) as (
   at: (x: number, y: number) => number,
   f: { x: number; y: number },
 ) => number
+const all = (lit: number): number[] => Array.from({ length: 16 }, () => lit)
 const shade = (map: number[], x: number, y: number) => {
   reads = 0
   return soft(
     (i, j) => {
       reads++
-      return map[(j + 1) * 4 + i + 1]!
+      return map[(j + 1) * 4 + i + 1]
     },
     { x, y },
   )
 }
-/** What three.js gives: a square of three texels that lies between them. */
 const box = (map: number[], x: number, y: number) => {
   const w = (k: number) => [1 - k, 1, 1, k]
   let s = 0
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += map[j * 4 + i]! * w(x)[i]! * w(y)[j]!
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += map[j * 4 + i] * w(x)[i] * w(y)[j]
   return s / 9
 }
 
@@ -43,7 +43,6 @@ it('gives at the edge of a shadow what three.js gives', () => {
     seen = 0
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let n = 0; n < 4000; n++) {
-    // An edge that goes through the square at any angle.
     const a = dice() * 7,
       off = dice() * 4 - 2,
       map = Array.from(
@@ -62,7 +61,7 @@ it('gives at the edge of a shadow what three.js gives', () => {
   expect(seen).toBeGreaterThan(1000)
 })
 it('bounds omitted contribution to at most 0.22 across all 65,536 shadow patterns', () => {
-  const map = Array(16).fill(0)
+  const map = all(0)
   const samples = [
     [0, 0],
     [0.25, 0.25],
@@ -86,15 +85,14 @@ it('bounds omitted contribution to at most 0.22 across all 65,536 shadow pattern
     }
   }
   expect(worst).toBeLessThanOrEqual(0.22 + 1e-10)
-  // At f = (0.5, 0.5) the omitted weight exceeds 0.22, so every pattern reads all 16 texels with zero error.
   const sparse = Array.from({ length: 16 }, (_, i) => ([0, 4, 9, 13, 14, 15].includes(i) ? 1 : 0))
   expect(shade(sparse, 0.5, 0.5)).toBeCloseTo(box(sparse, 0.5, 0.5), 10)
   expect(reads).toBe(16)
 })
 it('reads nine of the sixteen where there is no edge and weight is bounded', () => {
-  expect([shade(Array(16).fill(1), 0.2, 0.8), reads]).toEqual([1, 9])
-  expect([shade(Array(16).fill(0), 0.2, 0.8), reads]).toEqual([0, 9])
-  expect([shade(Array(16).fill(1), 0.5, 0.5), reads]).toEqual([1, 16])
+  expect([shade(all(1), 0.2, 0.8), reads]).toEqual([1, 9])
+  expect([shade(all(0), 0.2, 0.8), reads]).toEqual([0, 9])
+  expect([shade(all(1), 0.5, 0.5), reads]).toEqual([1, 16])
 })
 it('misses no spot of 2 × 2 texels, wherever it lies', () => {
   for (let x = 0; x < 3; x++)
