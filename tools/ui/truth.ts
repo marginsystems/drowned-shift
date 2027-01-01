@@ -43,7 +43,7 @@ async function play(seed: string) {
       if (r.tide) same('tide', num('.plate b'), r.tide)
       if (r.phase === 'rising') same('left', num('.float b'), Math.max(0, r.left))
       if (slot) {
-        same('gun', q('.gun .name').textContent, w.stats[slot.id].name)
+        same('gun', q('.gun .name').textContent, w.stats[slot.id].name + (slot.level ? ` +${slot.level}` : ''))
         same('spare', num('.spare b'), slot.reserve)
       }
       same('prompt', on(q('.prompt')), !!p)

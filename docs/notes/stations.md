@@ -1075,4 +1075,4 @@ python3 tools/stations/textures.py <raw> public/stations
 
 ## truth.ts
 
-Does what the stations show agree with what the rules hold? The pilot of core plays whole runs of the built game, everything is compared four times a second, and a run is broken off in the middle and begun anew. It takes no pictures. Run `npm run build` first, then `node tools/stations/truth.ts [tides] [seed,seed...]`. `most` is how long a thing may take to get there. A comparison of nothing proves nothing, so it counts what it compared.
+Does what the stations show agree with what the rules hold? The pilot of core plays whole runs of the built game, everything is compared four times a second, and a run is broken off in the middle and begun anew. It takes no pictures. Run `npm run build` first, then `node tools/stations/truth.ts [tides] [seed,seed...]`. `most` is how long a thing may take to get there. A door counts as open from 0.95 on, because the gate with its motor comes to rest at 0.964 of its opening and never at 1. A comparison of nothing proves nothing, so it counts what it compared.

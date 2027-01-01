@@ -335,6 +335,7 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.
 - First a tide that comes in, then one that was held, and the headline that has waited for it. On a busy machine 2 s may not be enough for the water in the headline, so that and the title are brought to their end.
 - Where the water stands in the letters one ink meets the other. That line says nothing about the wall.
+- The measure is a mean, and the bright edges of the letters are in it. So the prompt says 5.6, though the ground behind it has a contrast of 14, and without that ground it says 4.2. The limit of 5 lies between the two.
 
 ### tools/ui/check/room.ts
 

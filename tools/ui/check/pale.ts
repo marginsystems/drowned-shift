@@ -51,7 +51,7 @@ export async function pale({ open, same }: Bench): Promise<void> {
           '.combo > span': 3,
           '.spare b': 3,
           '.spare span': 3,
-          '.prompt .what': 6,
+          '.prompt .what': 5,
           '.cross i': 3,
         },
       ],

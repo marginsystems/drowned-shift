@@ -55,6 +55,8 @@ export function createSway(): Sway {
       yaw.rest()
       pitch.rest()
       fall.rest()
+      along.rest()
+      aside.rest()
     },
   }
 }

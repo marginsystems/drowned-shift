@@ -33,15 +33,12 @@ async function shoot(name: string, options: BrowserContextOptions) {
 }
 
 try {
-  await Promise.all(
-    (
-      [
-        ['1440', { viewport: { width: 1440, height: 900 } }],
-        ['1280', { viewport: { width: 1280, height: 720 } }],
-        ['844', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
-      ] as [string, BrowserContextOptions][]
-    ).map(a => shoot(...a)),
-  )
+  for (const [name, options] of [
+    ['1440', { viewport: { width: 1440, height: 900 } }],
+    ['1280', { viewport: { width: 1280, height: 720 } }],
+    ['844', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+  ] as [string, BrowserContextOptions][])
+    await shoot(name, options)
 } finally {
   await stage.close()
 }

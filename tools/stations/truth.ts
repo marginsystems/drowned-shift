@@ -81,7 +81,7 @@ async function play(seed: number) {
         }
       for (const d of c.world.doors) {
         const open = r.openDoors.has(d.id)
-        same(d.id, s.doors.openness(d.id) === 1, open, 4)
+        same(d.id, s.doors.openness(d.id) >= 0.95, open, 4)
         if (open) t.seen.doors++
         else if (s.doors.openness(d.id) !== 0 || s.doors.told(d.id)) t.wrong.push(`${d.id} opens, and nobody bought it`)
       }
