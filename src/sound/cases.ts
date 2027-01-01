@@ -11,7 +11,8 @@ const DOWN = new THREE.Vector3(0, -1, 0)
 
 export class Cases {
   private way = new THREE.Vector3(); private at = new THREE.Vector3()
-  constructor(private ctx: Ctx, private floor: (surface: Surface | undefined, at: THREE.Vector3) => string, private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null) {}
+  private ctx: Ctx; private floor: (surface: Surface | undefined, at: THREE.Vector3) => string; private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null
+  constructor(ctx: Ctx, floor: (surface: Surface | undefined, at: THREE.Vector3) => string, there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null) { this.ctx = ctx; this.floor = floor; this.there = there }
   /** from: where it leaves the gun. look: where the gun points. */
   fly(id: string, from: THREE.Vector3, look: THREE.Vector3) {
     const what = THROWN[id]; if (!what) return

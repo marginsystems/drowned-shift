@@ -74,7 +74,7 @@ describe('what answers an event', () => {
     for (const [fast, every] of [['smg', 4], ['lmg', 6], ['sidearm', 9], ['carbine', 9]] as const) {
       expect(light(fast, 1), fast).toBeCloseTo(SHOT.first); for (let i = 0; i < every; i++) { r.run(STEP); expect(bright(), fast).toBeGreaterThan(SHOT.burst * SHOT.keep * 0.95) }
       // From shot to shot it may sink by a fifth and no more. It is back in full with every shot, and nothing caps that: it is a flash on nearly white
-      // things only, which tools/flashes.mjs counts.
+      // things only, which tools/flashes.ts counts.
       for (let n = 0; n < 12; n++) for (let i = 0; i < every; i++) { if (i) r.run(STEP); else { r.run(STEP); r.bus.emit('weapon:fire', { weapon: fast, ...shot }) } const now = bright(); expect(now, fast).toBeLessThanOrEqual(SHOT.burst + 1e-6); expect(now, fast).toBeGreaterThan(SHOT.burst * SHOT.keep * 0.95) }
       r.run(0.5); expect(bright(), fast).toBe(0)
     }

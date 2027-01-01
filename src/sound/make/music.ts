@@ -1,7 +1,7 @@
 // Hardly music: loops of different length that never line up the same way twice, faded by how bad it is and by how far the
 // tide has come. The notes are D, a flat second that beats against it, and a fifth, A. The horn stands on F, the third
 // between them, so that it belongs. The two motifs are D and A, once climbing out of the water, once going under.
-import { Dsp, path, swell, type Wave } from '../dsp.ts'
+import { type Dsp, path, swell, type Wave } from '../dsp.ts'
 
 const D = 36.71
 const TAU = 2 * Math.PI

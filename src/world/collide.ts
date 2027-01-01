@@ -1,7 +1,7 @@
 // What stops people and shots. Two static meshes, each with a bounding volume tree: one for shots, as drawn, and one for people, where
 // furniture and railings also block above themselves, so that everything a person can stand on is a floor of layout.ts.
 import * as THREE from 'three'
-import { ExtendedTriangle, MeshBVH } from 'three-mesh-bvh'
+import { type ExtendedTriangle, MeshBVH } from 'three-mesh-bvh'
 import type { Hit, Surface } from '../contract.ts'
 import { BUILDING, DECK, DOORS, floorAt, FLOORS, outsideGround, SHORE, SLIP, SOLIDS, type Floor, type Solid, WALL, WATER, zoneOf } from './layout.ts'
 
@@ -117,7 +117,7 @@ export function createCollider() {
       if (d.open || !box.intersectsBox(d.box)) continue
       const x = Math.min(Math.max(seg.start.x, d.box.min.x), d.box.max.x), z = Math.min(Math.max(seg.start.z, d.box.min.z), d.box.max.z)
       _p.set(seg.start.x - x, 0, seg.start.z - z)
-      let dist = _p.length()
+      const dist = _p.length()
       if (dist < 1e-6) { // the middle is inside the door: out by the nearer face
         const thin = d.box.max.x - d.box.min.x < d.box.max.z - d.box.min.z
         if (thin) _p.set(seg.start.x < (d.box.min.x + d.box.max.x) / 2 ? -1 : 1, 0, 0); else _p.set(0, 0, seg.start.z < (d.box.min.z + d.box.max.z) / 2 ? -1 : 1)

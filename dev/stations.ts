@@ -21,7 +21,7 @@ const stations = createStations(fake.ctx); fake.ctx.stations = stations
 await stations.init(); stations.reset()
 let yaw = Math.PI, pitch = 0, owed = 0, last = performance.now(), auto = !ask.has('still')
 const eye = new THREE.Vector3(0, 1.65, 3), keys = new Set<string>()
-addEventListener('keydown', e => keys.add(e.code)); addEventListener('keyup', e => keys.delete(e.code)); canvas.addEventListener('click', () => canvas.requestPointerLock())
+addEventListener('keydown', e => keys.add(e.code)); addEventListener('keyup', e => keys.delete(e.code)); canvas.addEventListener('click', () => { void canvas.requestPointerLock() })
 addEventListener('mousemove', e => { if (document.pointerLockElement) { yaw -= e.movementX * 0.002; pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.002)) } })
 function size() { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
 addEventListener('resize', size); size()

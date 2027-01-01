@@ -113,8 +113,8 @@ const MIST = [0.6, 0.18, 0.05] // how strongly each kind of place mists the air:
  *  shot. From dark it goes on twice a second at most, however one pulls the trigger, and a shot that may not switch it on gives next to nothing
  *  (`quick`, which hardly falls off at all, `flat`). While it is on it does flutter: it sinks to `keep` of itself and is back in full with the next
  *  shot, 14 times a second for the fastest gun. That is not capped. WCAG counts a change from 0.1 on, and 13 % of the light is less than that
- *  wherever the wall is darker than 0.77, so only what is nearly white can count as a flash with each shot. tools/flashes.mjs counts those points
- *  like all others, and a smaller `keep` makes more of them. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.mjs --light`. */
+ *  wherever the wall is darker than 0.77, so only what is nearly white can count as a flash with each shot. tools/flashes.ts counts those points
+ *  like all others, and a smaller `keep` makes more of them. Whoever changes this, or makes a room darker, measures again: `node tools/flashes.ts --light`. */
 export const SHOT = { decay: 1.2, flat: 0.3, often: 180, rest: 0.5, slow: 16, first: 7, quick: 0.18, small: 0.54, burst: 1.7, near: 1.7, keep: 0.87, out: 0.06 }
 const MUZZLE = { slow: new THREE.Color(0xffb468), quick: new THREE.Color(0xffe2c0) }
 /** The lamp of a shot from outside: cold, as from the sea. */
@@ -220,7 +220,7 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       case 'glass': burst(8, G.shard, a, n, 2.4 * big, 1.1, 0.5); mark(MARK.crack, 0.12); break
       case 'flesh': if (ctx.settings.gore) { burst(2, G.haze, a, n, 0.8, 0.2); burst(4, G.clot, a, n, 1.8, 0.8, 0.5) } burst(ctx.settings.gore ? 3 : 7, G.brine, a, n, 1.8, 0.8, 0.5); break
       case 'brick': chips(n, k, big); crumble(n, k, 1, 0.94, 0.86, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4, 2); mark(MARK.brick, 0.15, 1.05, 0.98, 0.9); break
-      default: chips(n, k, big); crumble(n, k, 0.95, 0.98, 1, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.13)
+      case 'concrete': default: chips(n, k, big); crumble(n, k, 0.95, 0.98, 1, 'stone', 0.012); burst(2 * apart(CLOSE.sparks), G.spark, a, n, 4.5, 2); mark(dice.random() < 0.5 ? MARK.hole : MARK.holeB, 0.13)
     }
   }
   /** The chain on a wall: what it tears out comes back along its lower side, at the one who holds it, and it leaves a groove. */

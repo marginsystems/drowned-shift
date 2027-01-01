@@ -96,7 +96,7 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
       renderer.getClearColor(clear); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false
       while (n-- > 0 && old.length) {
         const job = old.shift()!, i = Math.floor(job / 6), k = job % 6; turn(i, k); const s = show(eye)
-        far.uniforms.from!.value.copy(from[i]!)
+        ;(far.uniforms.from!.value as THREE.Vector3).copy(from[i]!)
         sheet.viewport.set(k * SIDE, i * SIDE, SIDE, SIDE); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true
         renderer.setRenderTarget(sheet); renderer.setClearColor(none, 1); renderer.clear(true, true, false)
         const parent = s.what.parent; scene.children = [s.what]; renderer.render(scene, eye); scene.children = []; s.what.parent = parent; s.done()

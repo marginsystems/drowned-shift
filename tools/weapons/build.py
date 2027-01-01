@@ -4,7 +4,7 @@
     .venv/bin/python tools/weapons/build.py                  every gun, the knife and the hands
     .venv/bin/python tools/weapons/build.py pump hands       only these
     .venv/bin/python tools/weapons/build.py joints           only where the fingers of the hands bend, without a new bake
-    node tools/weapons/knife-hand.mjs                        after the hands or their joints: the one hand that is shipped
+    node tools/weapons/knife-hand.ts                        after the hands or their joints: the one hand that is shipped
 
 Set THREADS=1 to run several at once. The result is the same for the same version of Blender.
 """
@@ -396,7 +396,7 @@ def hands():
     export('hands', done, tint=True)
     path = os.path.join(OUT, 'hands.glb')
     slim(path)
-    # All of them stay here: the arms of arms.glb hold the guns. knife-hand.mjs takes out the one that is shipped.
+    # All of them stay here: the arms of arms.glb hold the guns. knife-hand.ts takes out the one that is shipped.
     os.replace(path, HANDS)
     return joints(HANDS), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
 

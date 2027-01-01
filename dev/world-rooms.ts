@@ -1,4 +1,4 @@
-// Takes the pictures all round that src/world/rooms.ts shows in everything that shines. Opened by tools/world/rooms.mjs, not by hand.
+// Takes the pictures all round that src/world/rooms.ts shows in everything that shines. Opened by tools/world/rooms.ts, not by hand.
 import * as THREE from 'three'
 import type { Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'

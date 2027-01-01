@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { MAX_BOARDS, STEP, type Ctx, type DoorSpot, type Hit, type PerkId, type PickupId, type Prompt, type Spot, type WeaponId, type WeaponStats, type WindowSpot, type ZombieView } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
 
-export interface Block { min: THREE.Vector3; max: THREE.Vector3; door?: string }
+export interface Block { min: THREE.Vector3; max: THREE.Vector3; door?: string | undefined }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 export const HALL = { x: 12, z: 7, h: 4.4, t: 0.3 }
 interface Hole { at: number; w: number; from: number; to: number; door?: string }
@@ -35,12 +35,12 @@ export function gun(long = 0.8): THREE.Object3D {
 
 export interface Fake {
   ctx: Ctx; blocks: Block[]; doorCalls: { id: string; open: boolean; now: number }[]; busy: boolean[]
-  rules: { boards: Map<string, number>; openDoors: Set<string>; perks: Set<PerkId>; prompt: Prompt | null; progress: number; scrip: number; priceOf?: (p: PerkId) => number; asks?: (spot: string) => number }
+  rules: { boards: Map<string, number>; openDoors: Set<string>; perks: Set<PerkId>; prompt: Prompt | null; progress: number; scrip: number; priceOf?: ((p: PerkId) => number) | undefined; asks?: ((spot: string) => number) | undefined }
   list: ZombieView[]; blocked: Set<string>
   /** What rules would do: change its numbers first, then tell the bus. */
   tear(id: string, inward?: boolean): void; fix(id: string): void; open(id: string): void; perk(id: PerkId, owned?: boolean): void
   drop(id: number, pickup: PickupId, at?: THREE.Vector3, seconds?: number): void; take(id: number): void; gone(id: number): void
-  crate(stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move', o?: { weapon?: WeaponId; seconds?: number; at?: THREE.Vector3 }): void
+  crate(stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move', o?: { weapon?: WeaponId | undefined; seconds?: number; at?: THREE.Vector3 | undefined }): void
   /** Signs a gun out at its board, or takes one from elsewhere. It lands in the empty slot, else in the first one. */
   sign(id: WeaponId): void; give(id: WeaponId): void
   /** A new run: rules has nothing, nobody is there, the player stands in the middle. The stations are not told. */

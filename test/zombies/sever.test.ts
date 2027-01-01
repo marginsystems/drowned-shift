@@ -115,7 +115,7 @@ describe('a cleaver follows the point along the arm', () => {
   })
 
   it('closes the sleeve at one plane in both poses and restores the intact view with gore off', () => {
-    const { z, sim, dir, s, rig, aim } = target(120, true)
+    const { sim, dir, s, rig, aim } = target(120, true)
     const hit = sim.ray(aim(B.armL), dir, 4)[0]
     sim.damage(hit, 164, { ...cut, dir })
     const v = new View(rig, plainBody(), sim.shown.length), camera = new PerspectiveCamera(70, 1.6, 0.1, 80)

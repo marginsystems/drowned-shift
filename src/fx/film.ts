@@ -8,7 +8,7 @@ import { upright, type Loan } from './loan.ts'
 const RAD = Math.PI / 180
 /** Metres, seconds and degrees. A faster flight, a longer way round, or a place nearer to the body draws bright edges over the
  *  picture more than three times a second, which is the limit for flashes. Whoever changes one of them measures again, at every place:
- *  `node tools/flashes.mjs --only last`. */
+ *  `node tools/flashes.ts --only last`. */
 export const FILM = {
   /** Real seconds in the eyes first: the frozen frame, and time for the click too many that comes after a kill. */
   wait: 0.25,

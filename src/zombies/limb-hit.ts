@@ -5,7 +5,7 @@ import { boneAt } from './hits.ts'
 import { B, hand, limb, long, mul, rotate, turn, type Body, type Rig } from './motion.ts'
 import type { Drowned } from './sim.ts'
 
-type Contact = ZombieHit & { bone?: number; dx?: number; dy?: number; dz?: number }
+type Contact = ZombieHit & { bone?: number; dx?: number | undefined; dy?: number | undefined; dz?: number | undefined }
 type Blow = Parameters<Zombies['damage']>[2]
 const q = new Float32Array(7)
 

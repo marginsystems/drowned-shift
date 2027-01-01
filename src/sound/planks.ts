@@ -16,7 +16,8 @@ function across(x: number, y: number, z: number, q: Turn) { const l = x * (1 - 2
 export class Planks {
   private readonly holds: Hold[] = Array.from({ length: MOST }, () => ({ id: -1, seen: -9, has: 0, was: new Float64Array(6), from: new Float64Array(6), off: 0, since: 9, over: false }))
   private turn = 0
-  constructor(private readonly ctx: Ctx, private readonly there: (name: string, at: Place, more?: number) => unknown, private readonly far: (at: Place) => number) {}
+  private readonly ctx: Ctx; private readonly there: (name: string, at: Place, more?: number) => unknown; private readonly far: (at: Place) => number
+  constructor(ctx: Ctx, there: (name: string, at: Place, more?: number) => unknown, far: (at: Place) => number) { this.ctx = ctx; this.there = there; this.far = far }
   reset() { for (const h of this.holds) h.seen = -9 }
   /** Its place in the list, a fresh one when it was not at a window a step ago. */
   private of(id: number): Hold | null {

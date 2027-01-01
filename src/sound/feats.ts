@@ -17,7 +17,8 @@ export class Feats {
   /** The next knock may come at this time. */
   private free = 0
   private award = false
-  constructor(private readonly mix: Mixer) {}
+  private readonly mix: Mixer
+  constructor(mix: Mixer) { this.mix = mix }
   reset() { this.rung = this.end = -1; this.award = this.held = this.last = this.moment = false; this.calm = -99; this.free = 0 }
   foremanDown() { this.award = true }
   row(count: number, over: boolean) {

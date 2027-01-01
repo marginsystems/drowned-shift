@@ -1,6 +1,5 @@
 // What stands on the lockers and hangs from them, so that each is known by its outline from the other end of a dark room:
 // the end of a boiler, a pair of gloves, a pair of sea boots, a life ring. And the signs on their doors, cut to four shapes.
-import * as THREE from 'three'
 import type { PerkId } from '../contract.ts'
 import { box, clamp, jitter, Kit, lathe, mix, noise, pipe, plate, smooth, type Geo, type Put, type V3 } from './build.ts'
 import type { Rect } from './materials.ts'

@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import type { Ctx, WeaponId, WeaponStats } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
-import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, rod, smooth, thud, type Lamp } from './build.ts'
+import { clamp, jitter, Kit, mix, noise, picture, pipe, rod, smooth, thud, type Lamp } from './build.ts'
 import type { Piece } from './batch.ts'
 import { payLamp, shade, type PayLamp } from './lamps.ts'
 import { letters, measure } from './letters.ts'
@@ -35,7 +35,8 @@ export function hang(ctx: Ctx, id: WeaponId, long = WALL.long): Hung | null {
 /** The shadow of shapes on a board of w by h metres, as pixels, and how far every other pixel is from it. */
 class Shade {
   readonly far: Float32Array
-  constructor(readonly px: number, readonly py: number, private readonly w: number, private readonly h: number) { this.far = new Float32Array(px * py).fill(1e3) }
+  readonly px: number; readonly py: number; private readonly w: number; private readonly h: number
+  constructor(px: number, py: number, w: number, h: number) { this.px = px; this.py = py; this.w = w; this.h = h; this.far = new Float32Array(px * py).fill(1e3) }
   /** Every triangle of g, after put has moved its points to where they are on the board. */
   add(g: THREE.BufferGeometry, put: (a: THREE.Vector3) => void) {
     const { px, py, far } = this, at = g.getAttribute('position'), ix = g.index, a = new THREE.Vector3(), X = [0, 0, 0], Y = [0, 0, 0]

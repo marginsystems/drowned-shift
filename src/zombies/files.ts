@@ -8,8 +8,8 @@ export const bodiesFrom = (scene: THREE.Object3D, bodies: number, lods: number) 
   return { geometry: m.geometry, material: m.material as THREE.MeshStandardMaterial }
 }))
 export const closeFrom = (scene: THREE.Object3D, bodies: number): Close[] => Array.from({ length: bodies }, (_, b) => {
-  const [near, far] = ['near', 'far'].map(k => { const m = scene.getObjectByName(`close${b}_${k}`) as THREE.Mesh | undefined; if (!m) throw new Error(`close${b}_${k} is missing`); return m })
-  return { near: near.geometry, far: far.geometry, material: near.material as THREE.MeshStandardMaterial, faces: facesOf(near.geometry, near.userData.eyes) }
+  const [near, far] = (['near', 'far'] as const).map(k => { const m = scene.getObjectByName(`close${b}_${k}`) as THREE.Mesh | undefined; if (!m) throw new Error(`close${b}_${k} is missing`); return m })
+  return { near: near.geometry, far: far.geometry, material: near.material as THREE.MeshStandardMaterial, faces: facesOf(near.geometry, near.userData.eyes as Parameters<typeof facesOf>[1]) }
 })
 /** The shapes of a face are in the file as morph targets, of which only the corners that move are there. The tool put those first. three.js would mix them for a whole
  *  mesh at once, but here each one of the drowned has its own face, so they go into a texture that the shader reads. The normals are halved in the file, as they can turn by more than 1. */

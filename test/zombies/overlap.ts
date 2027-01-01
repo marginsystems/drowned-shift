@@ -15,7 +15,8 @@ function apart(a: number[], b: number[]) {
 /** Of one kind of overlap: how deep, how often and for how long without a break. */
 export class Tally {
   n = 0; deep: number[] = []; longest = 0; private runs = new Map<string, number>(); private seen = new Set<string>()
-  constructor(readonly name: string, /** deeper than this counts as inside, metres */ readonly inside: number) {}
+  readonly name: string; readonly inside: number
+  constructor(name: string, /** deeper than this counts as inside, metres */ inside: number) { this.name = name; this.inside = inside }
   add(key: string, depth: number) { this.n++; if (depth <= 0) return; this.deep.push(depth); if (depth > this.inside) { const r = (this.runs.get(key) ?? 0) + 1; this.runs.set(key, r); this.seen.add(key); this.longest = Math.max(this.longest, r / 60) } }
   /** The end of a step: whoever is out of the other now begins anew. */
   turn() { for (const k of this.runs.keys()) if (!this.seen.has(k)) this.runs.delete(k); this.seen.clear() }

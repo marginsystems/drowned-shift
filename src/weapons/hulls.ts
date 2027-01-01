@@ -32,8 +32,8 @@ function unfolded(live: THREE.BufferGeometry) {
 
 /** Only the two chamber copies change. The hand always takes the live mesh. */
 export function hulls(left?: THREE.Object3D, right?: THREE.Object3D) {
-  if (!(left instanceof THREE.Mesh) || !(right instanceof THREE.Mesh)) return
-  const live = left.geometry, empty = unfolded(live)
+  if (!(left instanceof THREE.Mesh) || !(right instanceof THREE.Mesh)) return undefined
+  const live = left.geometry as THREE.BufferGeometry, empty = unfolded(live)
   return (spent: number) => {
     left.geometry = spent & 1 ? empty : live
     right.geometry = spent & 2 ? empty : live

@@ -24,7 +24,8 @@ import { LooseArms } from './sever.ts'
 import { LooseHeads } from './head.ts'
 
 export type SimCtx = Pick<Ctx, 'bus' | 'now' | 'random' | 'world' | 'player' | 'rules'> & { stations?: Pick<Stations, 'grip'> }
-export const enum Mode { Rise, Approach, Pull, Climb, Chase, Stare, Attack, Stagger, Down, Up, Dying }
+export const Mode = { Rise: 0, Approach: 1, Pull: 2, Climb: 3, Chase: 4, Stare: 5, Attack: 6, Stagger: 7, Down: 8, Up: 9, Dying: 10 } as const
+export type Mode = typeof Mode[keyof typeof Mode]
 const VIEW = ['outside', 'outside', 'window', 'window', 'chase', 'chase', 'attack', 'stagger', 'stagger', 'stagger', 'dying'] as const
 const WAYS = 48
 
@@ -36,7 +37,7 @@ export class Drowned implements ZombieView {
   /** Retained fraction of the last limb segment, or zero for an uncut joint. */
   stump = new Float32Array(B.ballR + 1)
   id = 0; position = new THREE.Vector3(); yaw = 0; gait: Gait = 'walk'; state: ZombieView['state'] = 'gone'; health = 0
-  mode = Mode.Dying; since = 0; full = 1; damage = 34; body = -1; size = 1; seed = 0; speed = 1; quick = 1
+  mode: Mode = Mode.Dying; since = 0; full = 1; damage = 34; body = -1; size = 1; seed = 0; speed = 1; quick = 1
   // motion
   clip!: Clip; at = 0; rate = 1; fadeIn = new Fade(); shown = new Pose(); layer = new Float32Array(BODY * 3)
   wq = new Float32Array(BONES * 4); wp = new Float32Array(BONES * 3); pq = new Float32Array(BONES * 4); pp = new Float32Array(BONES * 3); snap = true
@@ -231,9 +232,9 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   /** How far beside the straight way this one goes, so that a crowd comes abreast. As much as there is room for. */
   function lane(z: Drowned, x: number, w: number, far: number) {
     if (far < 1.4) return 1e-6
-    let l = ((z.seed * 7919 % 1) * 2 - 1 + FAN.sway * Math.sin(ctx.now * 0.45 + z.seed * 90)) * Math.min(FAN.wide / far, FAN.share), near = FAN.ahead, ix = x / far, iz = w / far
+    let l = ((z.seed * 7919 % 1) * 2 - 1 + FAN.sway * Math.sin(ctx.now * 0.45 + z.seed * 90)) * Math.min(FAN.wide / far, FAN.share), near = FAN.ahead; const ix = x / far, iz = w / far
     // Somebody right in front of it: past them, on the side where it already is.
-    for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, along = ox * ix + oz * iz, off = oz * ix - ox * iz; if (along > 0.2 && along < near && Math.abs(off) < FAN.off) { near = along; const d = long(ox, oz), past = (off > 0 || off === 0 && z.mirror ? -1 : 1) * (FAN.off + 0.15); l = Math.max(-FAN.turn, Math.min(FAN.turn, (off + past) / Math.max(0.5, along))) } if (near < 0.3) break }
+    for (const o of list) { if (o === z || !o.alive || o.left >= z.left || o.mode < Mode.Chase) continue; const ox = o.position.x - z.position.x, oz = o.position.z - z.position.z, along = ox * ix + oz * iz, off = oz * ix - ox * iz; if (along > 0.2 && along < near && Math.abs(off) < FAN.off) { near = along; const past = (off > 0 || off === 0 && z.mirror ? -1 : 1) * (FAN.off + 0.15); l = Math.max(-FAN.turn, Math.min(FAN.turn, (off + past) / Math.max(0.5, along))) } if (near < 0.3) break }
     for (let k = 0; k < 2; k++, l *= 0.4) {
       const tx = x - w * l, tz = w + x * l, d = long(tx, tz), side = Math.sign(l) * RADIUS; D.set(tx / d, 0, tz / d); V.set(z.position.x - D.z * side, z.position.y + 0.35, z.position.z + D.x * side)
       if (!ctx.world.ray(V, D, Math.min(d, 3) + RADIUS)) return l
@@ -560,7 +561,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
     TQ[0] = 0; TQ[1] = -Math.sin(a / 2); TQ[2] = 0; TQ[3] = Math.cos(a / 2); mul(TQ, 0, wq, 0, z.shown.q, 0); for (let i = 1; i < BODY; i++) { conj(wq, rig.parent[i] * 4, TQ, 0); mul(TQ, 0, wq, i * 4, z.shown.q, i * 4) }
     z.fall.on = false; z.slips = 1; z.pitch = 0; z.fadeIn.left = 0; z.spring.fill(0); z.fling.fill(0); z.dip = z.dipping = 0; z.vy = 0
   }
-  function dying(z: Drowned, dt: number) {
+  function dying(z: Drowned) {
     z.look = 0; z.hands = 0; z.curlL = z.curlR = 0.35; if (z.pinned > ctx.now) { z.since = Math.min(z.since, DEAD.lie * 0.6); z.fall.asleep = false }
     if (z.since > DEAD.lie) z.fade = Math.min(1, (z.since - DEAD.lie) / DEAD.fade); if (z.fade >= 1) free(z)
   }
@@ -731,7 +732,7 @@ export function createSim(ctx: SimCtx, rig: Rig, clips: Map<string, Clip>, cast:
   // Keep the capsule on the hit. A raised hand often crosses to the other side of the body.
   // The impulse follows the aim, but a wound follows the individual ray. Keep
   // scalars so a pooled pellet snapshot cannot share the next ray's direction.
-  type Contact = ZombieHit & { bone?: number; intact?: boolean; dx?: number; dy?: number; dz?: number }
+  type Contact = ZombieHit & { bone?: number; intact?: boolean; dx?: number | undefined; dy?: number | undefined; dz?: number | undefined }
   const trajectory = new THREE.Vector3()
   function path(h: Contact, fallback: THREE.Vector3) {
     return h.dx === undefined ? fallback : trajectory.set(h.dx, h.dy!, h.dz!)

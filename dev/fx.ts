@@ -33,7 +33,7 @@ const ctx = {
     ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null {
       caster.set(o, d); caster.far = max
       const h = caster.intersectObjects(solid, false)[0]
-      return h ? { point: h.point, normal: h.face!.normal.clone(), distance: h.distance, surface: h.object.userData.surface } : null
+      return h ? { point: h.point, normal: h.face!.normal.clone(), distance: h.distance, surface: h.object.userData.surface as Surface } : null
     },
   },
   player: { position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, health: 100, maxHealth: 100, alive: true, eye: (o: THREE.Vector3) => o.copy(eye), look: (o: THREE.Vector3) => o.set(0, 0, -1) },

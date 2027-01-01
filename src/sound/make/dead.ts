@@ -1,6 +1,6 @@
 // The voices of the drowned. A throat with water in it: pulses that stumble, breath, three or four resonances that move
 // like a mouth does, and bubbles that open and close the sound. Then what is left of the body: feet, cloth and water.
-import { deal, Dsp, glide, path, swell, type Curve, type Mode, type Wave } from '../dsp.ts'
+import { deal, type Dsp, glide, path, swell, type Curve, type Mode, type Wave } from '../dsp.ts'
 
 type Mood = 'idle' | 'chase' | 'attack' | 'hurt' | 'run' | 'scream' | 'die'
 interface Throat { sec: number; pitch: Curve; loud: Curve; rough: number; breath: number; wet: number; push: number; mouth: [t: number, f1: number, f2: number, f3: number][]; size: number }

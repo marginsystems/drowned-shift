@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { Ctx, DoorId, DoorMachine, DoorSpot } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
 import type { Bits } from './bits.ts'
-import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type V3 } from './build.ts'
+import { clamp, jitter, Kit, lathe, mix, noise, picture, pipe, smooth, type V3 } from './build.ts'
 import { BEHIND, BOX, payLamp, priceBox, type PayLamp } from './lamps.ts'
 import { createGate, fits, type Gate } from './gate.ts'
 import { GATE, lifted, when } from './machine.ts'
@@ -115,7 +115,7 @@ function shutter(look: Look, root: THREE.Group, w: number, h: number, z: number)
   const link = pipe([[0, 0.016, 0], [0.009, 0.008, 0], [0.009, -0.008, 0], [0, -0.016, 0], [-0.009, -0.008, 0], [-0.009, 0.008, 0]], 0.0028, 3, 4, true), one = new Kit(); one.add('steel', link)
   const loop = 1.75, step = 0.0265, many = Math.floor(loop * 2 / step / 2) * 2, chain = new THREE.InstancedMesh(one.geometry(), look.own('hand-chain'), many)
   // From afar each link is a flat stone of the same width.
-  const stone = new Kit(), eight = new THREE.OctahedronGeometry(1).getAttribute('position'), [X, Y, Z] = [0.0118, 0.0188, 0.0028]; stone.add('steel', { p: Array.from(eight.array, (x, i) => x * [X, Y, Z][i % 3]), n: Array.from({ length: eight.count }, (_, i) => { const f = i - i % 3, s = (a: number) => Math.sign(eight.array[f * 3 + a] + eight.array[f * 3 + 3 + a] + eight.array[f * 3 + 6 + a]), l = Math.hypot(1 / X, 1 / Y, 1 / Z); return [s(0) / X / l, s(1) / Y / l, s(2) / Z / l] }).flat(), uv: new Array(eight.count * 2).fill(0), i: Array.from({ length: eight.count }, (_, i) => i) })
+  const stone = new Kit(), eight = new THREE.OctahedronGeometry(1).getAttribute('position'), [X, Y, Z] = [0.0118, 0.0188, 0.0028]; stone.add('steel', { p: Array.from(eight.array, (x, i) => x * [X, Y, Z][i % 3]), n: Array.from({ length: eight.count }, (_, i) => { const f = i - i % 3, s = (a: number) => Math.sign(eight.array[f * 3 + a] + eight.array[f * 3 + 3 + a] + eight.array[f * 3 + 6 + a]), l = Math.hypot(1 / X, 1 / Y, 1 / Z); return [s(0) / X / l, s(1) / Y / l, s(2) / Z / l] }).flat(), uv: new Array<number>(eight.count * 2).fill(0), i: Array.from({ length: eight.count }, (_, i) => i) })
   chain.castShadow = true; chain.frustumCulled = false; root.add(chain); look.solid.ease(chain, stone.geometry(), new THREE.Sphere(new THREE.Vector3(w / 2 + 0.2, h + 0.2 - loop / 2, z + 0.2), loop / 2))
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1), cx = w / 2 + 0.2, top = h + 0.2, cz = z + 0.2
   const run = (d: number, t: number) => {
@@ -321,7 +321,7 @@ const geared = (g: Gate): Leaf => ({ kind: 'gate', group: g.group, set: g.set, m
 
 export function createDoors(ctx: Ctx, look: Look, bits: Bits, lamp: Loan): Doors {
   const air = createAir(ctx), open = new THREE.Vector4(); look.root.add(air.mesh)
-  const dark = new THREE.Color(), doors = new Map<DoorId, Door>(), up = new THREE.Vector3(0, 0.5, 0), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
+  const dark = new THREE.Color(), doors = new Map<DoorId, Door>(), v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), hop = new THREE.Vector3(0, 0.9, 0)
   for (const spot of ctx.world.doors) {
     const kind = fits(ctx, spot) ? 'gate' : kindOf(spot), { w, h } = spot.size, root = anchor(spot, `door:${spot.id}`), off = w / 2 + 0.3
     const z = Math.max(wallAt(ctx.world, spot, off, 1.2), wallAt(ctx.world, spot, -off, 1.2))

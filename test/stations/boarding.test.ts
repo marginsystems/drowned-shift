@@ -1,4 +1,4 @@
-import { Mesh, Vector3 } from 'three'
+import { type Mesh, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
 import type { Boards } from '../../src/stations/boards.ts'

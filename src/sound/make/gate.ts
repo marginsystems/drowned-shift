@@ -1,6 +1,6 @@
 // The dock shutter with its motor: forty-three slats, a drum, a chain, a gearbox and a brake, all of it wet and too old. Each thing that the
 // machine does is a sound of its own, because stations says when it happens (door:machine) and no two openings have to be alike.
-import { Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
+import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { clack, rattle } from './guns.ts'
 
 /** How long motor and curtain are made, in seconds. The gate at the dock needs 3.5 of them. */

@@ -54,7 +54,7 @@ describe('the hand on a gamepad', () => {
   it('is not robbed of a strong pulse by a weak one: that waits, or is dropped', async () => {
     const s = await stage('pad'), die = () => s.ctx.bus.emit('zombie:die', { id: 1, part: 'torso', point: V(0, 1, -3), dir: V(0, 0, -1), weapon: 'pump', by: 'gun', gibbed: false })
     const fire = (weapon: string) => s.ctx.bus.emit('weapon:fire', { weapon, origin: V(0, 1, 0), dir: V(0, 0, -1), muzzle: V(0, 1, -1) })
-    await s.run(1); s.last(); fire('pump'); die(); await s.run(1); let [a, b, ...more] = s.last()
+    await s.run(1); s.last(); fire('pump'); die(); await s.run(1); const [a, b, ...more] = s.last()
     expect(more).toEqual([]); expect(a!.ms).toBe(SHOTS.pump!.ms); expect(b!.ms).toBe(BODIES.kill.ms); expect(b!.at - a!.at).toBeGreaterThanOrEqual(SHOTS.pump!.ms / 1000); expect(b!.at - a!.at).toBeLessThan(SHOTS.pump!.ms / 1000 + 0.04)
     fire('smg'); fire('pump'); await s.run(1); expect(s.last().map(o => o.ms)).toEqual([SHOTS.smg!.ms, SHOTS.pump!.ms])
   })

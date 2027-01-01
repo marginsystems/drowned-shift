@@ -35,7 +35,8 @@ export class SlowMotion {
   /** Seconds in which a moment may still be shown. fresh: it came with the steps of this very frame. */
   private waits = 0; private fresh = false
   private held = 0; private was = -1; private again = 0; private water: Strip | null = null
-  constructor(private readonly mix: Mixer, private readonly crowd: Crowd, private readonly air: Air) {}
+  private readonly mix: Mixer; private readonly crowd: Crowd; private readonly air: Air
+  constructor(mix: Mixer, crowd: Crowd, air: Air) { this.mix = mix; this.crowd = crowd; this.air = air }
 
   /** Rules says that something was worth it. Whether it is shown, the time scale tells: see hit(). */
   moment() { this.waits = TIMES.wait; this.fresh = true }

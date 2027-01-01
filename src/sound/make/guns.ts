@@ -1,7 +1,7 @@
 // Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body, the
 // thump you feel in the chest, and the action working, each of its own steel. The room adds its own tail (see rooms.ts). No two shots are alike,
 // because the layers are picked, pitched and levelled one by one.
-import { deal, Dsp, glide, swell, type Mode, type Wave } from '../dsp.ts'
+import { deal, type Dsp, glide, swell, type Mode, type Wave } from '../dsp.ts'
 import { cut, TAPE_RATE } from '../tape.ts'
 import { under, type Floor } from './dead.ts'
 

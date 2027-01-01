@@ -41,16 +41,16 @@ export interface Events {
   // Rounds are called tides. Between two of them is slack water.
   'tide:start': { tide: number; total: number; special?: SpecialTide }
   // learned holds from the next tide on. Each is told once, and never in the slack water before a special tide.
-  'tide:clear': { tide: number; slack: number; next?: SpecialTide; learned?: Habit }
+  'tide:clear': { tide: number; slack: number; next?: SpecialTide | undefined; learned?: Habit | undefined }
   /** From world: a stroke of lightning over the sea begins to flash. Once for every stroke that is drawn, and for nothing else. In a run it comes from
    *  step(), and in the opening shot, where ctx.now is below zero, from frame(). With settings.fewerFlashes it comes for the slow swell as well. */
   'lightning': Record<string, never>
   // amount is below zero when it was spent.
-  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 }
+  'scrip': { amount: number; total: number; reason: 'hit' | 'kill' | 'headshot' | 'melee' | 'combo' | 'board' | 'pickup' | 'spend'; at?: THREE.Vector3 | undefined }
   // eject is where an empty case leaves the gun. Missing when none does, or when it only leaves with weapon:cycle.
-  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; eject?: THREE.Vector3 }
+  'weapon:fire': { weapon: WeaponId; origin: THREE.Vector3; dir: THREE.Vector3; muzzle: THREE.Vector3; eject?: THREE.Vector3 | undefined }
   // The pump or the lever is worked after a shot. Comes in the moment the hand moves.
-  'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 }
+  'weapon:cycle': { weapon: WeaponId; eject?: THREE.Vector3 | undefined }
   'weapon:dry': { weapon: WeaponId }
   /** From weapons, for a gun whose bolt gets caught. stops: with the shot it got caught on, right after its weapon:fire. The next pull of the trigger is a
    *  weapon:dry, and no round is lost. racks: the next one after that, and a hand goes to the bolt. clears: the bolt has run home, or in a reload or by
@@ -97,14 +97,14 @@ export interface Events {
    *  contactor: the switch in the box pulls in. motor: it starts, and runs for `seconds`. chain: its slack is out and it goes tight. free: the bottom bar lets go
    *  of the wet floor. slat: one hangs in its guide and jumps out, which may happen more than once or not at all. off: the limit switch has opened the
    *  contactor. stop: the brake holds, and everything swings out. at is only good during the call. */
-  'door:machine': { door: DoorId; what: 'contactor' | 'motor' | 'chain' | 'free' | 'slat' | 'off' | 'stop'; at: THREE.Vector3; seconds?: number }
+  'door:machine': { door: DoorId; what: 'contactor' | 'motor' | 'chain' | 'free' | 'slat' | 'off' | 'stop'; at: THREE.Vector3; seconds?: number | undefined }
   /** level only for a gun that was owned already and has been overhauled: the level it has now, from 1. */
   'buy': { kind: 'weapon' | 'ammo' | 'door' | 'perk' | 'crate'; id: string; cost: number; at: THREE.Vector3; level?: number }
   'buy:refused': { reason: 'scrip' | 'owned' | 'busy'; at: THREE.Vector3 }
   // lift: the crate comes up. roll: it opens, weapon is what it will show, and none means something drowned. offer: weapon can be taken.
   // sunk: it goes down again, with a weapon that nobody took or, without one, with something drowned. move: at is the new place, a spot of world.crates.
   // seconds is how long the stage lasts.
-  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId; at: THREE.Vector3; seconds?: number }
+  'crate': { stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move'; weapon?: WeaponId | undefined; at: THREE.Vector3; seconds?: number }
   'perk': { perk: PerkId; owned: boolean }
   // seconds is how long it lies there. After that comes pickup:gone, unless it was taken.
   'pickup:drop': { id: number; pickup: PickupId; at: THREE.Vector3; seconds?: number }
@@ -265,10 +265,10 @@ export interface World extends Part {
   /** Brings the bounce light and the reflections of the room to things that move. Attach once to a material set. */
   light(root: THREE.Object3D): void
   /** The coloured lamps, always the same list. fx colours the haze around them. */
-  glows?: Glows
+  glows?: Glows | undefined
   /** Ways for the camera that fx may use for the opening shot. Each goes from from to to, looks at look and is free of walls. tall: the most degrees
    *  that may be seen from top to bottom, on a phone held upright, where there is nothing to see above and below that. */
-  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number; tall?: number }[]
+  shots?: { id: string; from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; fov: number; tall?: number | undefined }[]
   /** 0 calm .. 1 the height of a tide: water level at the windows, fog, lamps that flicker. */
   setTide(level: number): void
 }
@@ -364,10 +364,10 @@ export interface Zombies extends Part {
     also?: readonly THREE.Vector3[]
     /** All pellets that hit this body, including the primary hit. Each damage is already in amount.
      *  Used for local injuries only. These entries are borrowed for the duration of damage(). */
-    pellets?: readonly { hit: ZombieHit; damage: number }[]
+    pellets?: readonly { hit: ZombieHit; damage: number }[] | undefined
     /** A fatal blade strike can remove the head, the struck section of an arm or the lower leg.
      *  A torso strike sometimes takes a forearm on the side of the hit. */
-    severs?: boolean
+    severs?: boolean | undefined
   }): void
   blast(at: THREE.Vector3, radius: number, amount: number, weapon: WeaponId): void
   killAll(by: 'pickup'): void

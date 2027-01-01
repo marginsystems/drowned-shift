@@ -200,7 +200,7 @@ export const SEEN = { flesh: 0.35, wide: 78, second: 2.4, keep: 0.05, turn: 0.35
  *  a map of their own, the rest is another with the map of the body. */
 export const CLOSEST = { most: 3, within: 3.6, keep: 0.1 }
 /** faces: what each shape of the face does to the first `count` corners of near. */
-export interface Close { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; faces?: { map: THREE.DataTexture; count: number; /** middle and radius of the left and the right eye */ eyes: THREE.Vector4[] } }
+export interface Close { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; faces?: { map: THREE.DataTexture; count: number; /** middle and radius of the left and the right eye */ eyes: THREE.Vector4[] } | undefined }
 /** Behind a wall: how many rays a picture may ask, how far eye and body may move until it is asked again, how far to the side of the eye it looks from
  *  as well, and nearer than what nobody is hidden. */
 export const WALL = { rays: 6, moved: 0.5, eye: 0.55, near: 2.5 }
@@ -236,7 +236,8 @@ export class View {
   private showCuts = true
   private skins: Skin[]
   private eye: THREE.Camera | null = null; private sees = new THREE.Frustum(); private lit = new THREE.Frustum(); private light: THREE.Camera | null = null; private at = new THREE.Vector3()
-  constructor(private rig: Rig, private bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], private slots: number) {
+  private rig: Rig; private bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][]; private slots: number
+  constructor(rig: Rig, bodies: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }[][], slots: number) { this.rig = rig; this.bodies = bodies; this.slots = slots
     this.rows = slots; this.lods = bodies[0]?.length ?? 1; this.rough = Math.max(1, this.lods - 1); this.fine = bodies.length * this.lods; this.data = new Float32Array(WIDE * 4 * (slots + 1)) // The last row stays empty: whoever is drawn with it is a point.
     this.closest = this.fine + bodies.length * this.rough; this.picked = new Uint8Array(slots)
     const all = this.closest + bodies.length * 2; this.drawn = new Uint8Array(all); this.shaded = new Uint8Array(all); this.count = new Uint8Array(all); this.below = new Uint8Array(all)
@@ -428,7 +429,7 @@ export class View {
 
   private contactPose = new Float32Array(WIDE * 4)
   private contactAt = -1
-  private contactBody?: Shown
+  private contactBody: Shown | undefined
   /** The capsule only selects candidates. A ray through air, hair or
    * discarded clothing must fail even when it crosses the head capsule. */
   private contact(z: Shown, tick: number, point: THREE.Vector3, dir: THREE.Vector3, limit: number) {

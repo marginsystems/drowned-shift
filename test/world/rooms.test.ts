@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FIRES, LAMPS, VIEWS, VIEW_BOXES, WINDOWS, ZONES, zoneOf, type V3 } from '../../src/world/layout.ts'
 import { INNER, LEVELS, ROOMS, WIDE, roughAt } from '../../src/world/rooms.ts'
-import { stamp } from '../../tools/world/stamp.mjs'
+import { stamp } from '../../tools/world/stamp.ts'
 
 /** A function out of the shader, made to run here: its own text, so that nobody has to keep a second one. */
 function shader<T>(name: string, ...args: string[]): T {
@@ -74,7 +74,7 @@ describe('what shines', () => {
     const plain = kind.slice(kind.indexOf('} else {\n\n\t\t\t\t\t\t\tif ( useTexStorage ) {'))
     expect(from).toBeGreaterThan(0); expect(kind).toContain('if ( texture.format !== RGBAFormat ) {'); expect(plain).toContain('state.texSubImage3D( _gl.TEXTURE_2D_ARRAY, i, 0, 0, 0,'); expect(plain).not.toContain('compressedTex')
   })
-  it('was taken of the map as it is now: node tools/world/rooms.mjs', () => {
+  it('was taken of the map as it is now: node tools/world/rooms.ts', () => {
     expect(JSON.parse(readFileSync(new URL('../../tools/world/rooms.json', import.meta.url), 'utf8')).map).toBe(stamp())
   })
 })

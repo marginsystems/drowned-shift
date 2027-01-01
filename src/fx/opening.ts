@@ -8,7 +8,7 @@ import { upright, type Loan } from './loan.ts'
  *  goes at an even speed. `focus`: how far the sides are dark and out of focus in the hall, until it opens up in the last `clear` seconds. Without
  *  that the floor and the tables sweep past the eye so close that 42 % of a window of 10 degrees flashes more than three times a second, and 25 %
  *  is the limit. Whoever changes any of this, or the light in the hall, measures again, also with `--size 768x480`:
- *  `node tools/flashes.mjs --only opening`. `last`: a long picture does not take these last seconds with it, see frame(). */
+ *  `node tools/flashes.ts --only opening`. `last`: a long picture does not take these last seconds with it, see frame(). */
 export const OPENING = { ways: [2, 1.5, 1.5], into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8, last: 0.1 }
 
 export interface Opening {

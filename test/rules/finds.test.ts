@@ -184,7 +184,7 @@ describe('what the dead still carry', () => {
   })
   it('does that once a tide, and again only when it could not be reached', async () => {
     const c = await startCannery(3), here = c.player.position.clone(), there = here.clone(), got: PickupId[] = [], drops = () => c.log.filter(l => l.name === 'pickup:drop').map(l => (l.e as { pickup: PickupId }).pickup)
-    let dry = true; there.z -= 3
+    const dry = true; there.z -= 3
     const f = createFinds(c.ctx, new Set([c.world.zoneAt(here)!]), new Map(), p => { got.push(p) }, () => dry)
     const die = (n: number, at = there) => { for (let i = 0; i < n; i++) f.died(-1, at) }
     f.tide(12); die(1); expect(drops()).toEqual(['fullcrate']); die(3); expect(drops().length).toBe(1)

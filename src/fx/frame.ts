@@ -290,7 +290,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       contact.resize(w, h); contact.quality(quality); haze.resize(w, h); haze.quality(quality)
       downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
-      end.uniforms.pixel!.value.set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
+      ;(end.uniforms.pixel!.value as THREE.Vector2).set(1 / w, 1 / h); end.uniforms.aspect!.value = w / h
     },
     /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
     render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows) {
@@ -301,11 +301,11 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       contact.render(camera as THREE.PerspectiveCamera, density); haze.render(camera, glows, density)
       let from = scene
       for (let i = 0; i < used; i++) {
-        down.uniforms.map!.value = from.texture; down.uniforms.pixel!.value.set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1
+        down.uniforms.map!.value = from.texture; (down.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height); down.uniforms.first!.value = i ? 0 : 1
         draw(down, downs[i]!); from = downs[i]!
       }
       for (let i = used - 2; i >= 0; i--) {
-        up.uniforms.map!.value = from.texture; up.uniforms.base!.value = downs[i]!.texture; up.uniforms.pixel!.value.set(1 / from.width, 1 / from.height)
+        up.uniforms.map!.value = from.texture; up.uniforms.base!.value = downs[i]!.texture; (up.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
         draw(up, ups[i]!); from = ups[i]!
       }
       // A fresh eye looks once, in the pause too. After a graphics reset the pause is on, what it was used to is lost, and

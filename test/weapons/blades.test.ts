@@ -13,10 +13,10 @@ import { box, createStage } from '../player/room.ts'
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), DEG = Math.PI / 180
 const at = (deg: number, far: number, y = 0) => V(Math.sin(deg * DEG) * far, y, -Math.cos(deg * DEG) * far)
 const M = BLADES.machete!.stats, S = BLADES.saw!.stats
-type Dealt = { id: number; part: string; amount: number; push: number; severs?: boolean; by: string; dir: THREE.Vector3; now: number }
+type Dealt = { id: number; part: string; amount: number; push: number; severs?: boolean | undefined; by: string; dir: THREE.Vector3; now: number }
 
 async function armed(id: 'machete' | 'saw' | 'cleaver', places: THREE.Vector3[], o: { health?: number; calm?: boolean; wall?: number } = {}) {
-  const s = createStage([box(-30, -1, -30, 30, 0, 30), ...o.wall ? [box(-30, 0, -o.wall - 0.5, 30, 4, -o.wall, 'metal')] : []], places, V(0, 0, 0), o.health ?? 1e5), { ctx, keys } = s, stops: number[] = [], dealt: Dealt[] = [], pins: { id: number; to: THREE.Vector3 }[] = []
+  const s = createStage([box(-30, -1, -30, 30, 0, 30), ...o.wall ? [box(-30, 0, -o.wall - 0.5, 30, 4, -o.wall, 'metal')] : []], places, V(0, 0, 0), o.health ?? 1e5), { ctx } = s, stops: number[] = [], dealt: Dealt[] = [], pins: { id: number; to: THREE.Vector3 }[] = []
   if (o.calm) (ctx.settings as { fewerFlashes: boolean }).fewerFlashes = true
   ctx.fx = { hitStop: (t: number) => { stops.push(t) } } as never; ctx.player = createPlayer(ctx); ctx.weapons = createWeapons(ctx); await ctx.player.init(); await ctx.weapons.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   const damage = ctx.zombies.damage.bind(ctx.zombies); ctx.zombies.damage = (h, amount, w) => { dealt.push({ id: h.id, part: h.part, amount, push: w.push, severs: w.severs, by: w.by, dir: w.dir.clone(), now: ctx.now }); damage(h, amount, w) }

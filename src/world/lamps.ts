@@ -24,7 +24,7 @@ const smooth = (t: number, seed: number) => { const i = Math.floor(t), f = t - i
 
 // Everything here that goes bright and dark fills the view. More than three times in one second is a danger to people with photosensitive
 // epilepsy (WCAG 2.3.1), so each of these does it twice at most, and they keep out of each other's way: see step().
-// Whoever changes them runs `node tools/flashes.mjs`. With `calm`, for the setting fewerFlashes, they swell and fade instead.
+// Whoever changes them runs `node tools/flashes.ts`. With `calm`, for the setting fewerFlashes, they swell and fade instead.
 
 /** Lightning, 0..1: a flash, and an echo that rolls away. */
 export const lightning = (since: number, calm = false) => since < 0 || since > 1.2 + +calm ? 0 : calm ? 0.1 * Math.sin(Math.PI * since / 2.2) ** 2
@@ -40,7 +40,7 @@ export function stutter(t: number, seed: number) {
 }
 
 /** Before a run, while the opening shot plays and ctx.now is still under 0, nobody takes a step. One stroke of lightning then shows the cannery over the water,
- *  this many seconds before the run: in the first way of the camera, and over before it is at the windows. `node tools/flashes.mjs --only opening` measures it. */
+ *  this many seconds before the run: in the first way of the camera, and over before it is at the windows. `node tools/flashes.ts --only opening` measures it. */
 export const FIRST_STROKE = -4.4
 const STROKE: Record<string, never> = {}
 

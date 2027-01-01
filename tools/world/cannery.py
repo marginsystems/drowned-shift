@@ -27,7 +27,7 @@ PLANKS = Mat("planks", (1.25, 1.2, 1.15), wet=0.6)
 WOOD = Mat("wood", (1.5, 1.35, 1.15))
 CRATE = Mat("wood", (1.9, 1.5, 1.05), scale=0.6)
 STEEL = Mat("stained", (0.75, 0.82, 0.86), rough=0.45, scale=0.7)
-TOP = STEEL.but(tint=(0.45, 0.49, 0.52))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.mjs
+TOP = STEEL.but(tint=(0.45, 0.49, 0.52))  # of the tables. Right under a lamp paler steel flashes with every kick of a gun: tools/flashes.ts
 IRON = Mat("flaking", (0.8, 0.8, 0.85))
 DARK = Mat("flaking", (0.42, 0.42, 0.45))
 RUST = Mat("rust", (0.9, 0.9, 0.9))

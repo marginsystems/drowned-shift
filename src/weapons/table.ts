@@ -42,7 +42,7 @@ export interface Feel {
   heat: number
   /** The lever is worked this long after a shot. */
   cycle?: number
-  flight?: Flight
+  flight?: Flight | undefined
   /** Of a gun that feeds itself: one shot in `odds` leaves its bolt caught half open. `clear`: seconds of the rack until the bolt has run home, `back`: until the
    *  hand is on the grip again. None: a hand feeds it, and it never jams. */
   jam?: { odds: number; clear: number; back: number }

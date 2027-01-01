@@ -1,4 +1,4 @@
-// A bench to look at a gun file from close by: /dev/guns.html?file=/weapons/pump.glb. Drag to turn, wheel to come nearer. tools/weapons/models/look.mjs takes pictures with it.
+// A bench to look at a gun file from close by: /dev/guns.html?file=/weapons/pump.glb. Drag to turn, wheel to come nearer. tools/weapons/models/look.ts takes pictures with it.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'

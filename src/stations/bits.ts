@@ -39,7 +39,7 @@ export function createBits(ctx: Ctx): Bits {
   mesh.name = 'stations:bits'; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   const pos = new Float32Array(MOST * 3), vel = new Float32Array(MOST * 3), spin = new Float32Array(MOST), life = new Float32Array(MOST), ground = new Float32Array(MOST), turn = new Float32Array(MOST)
-  const kinds: Bit[] = new Array(MOST).fill('drop')
+  const kinds = new Array<Bit>(MOST).fill('drop')
   const color = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   for (let i = 0; i < MOST; i++) mesh.setColorAt(i, color.set(0xffffff))
   let next = 0, seed = 0, alive = 0

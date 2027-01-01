@@ -36,7 +36,7 @@ describe('the coloured lamps', () => {
     }
   })
   it('are as weak with fewer flashes as they were when that was measured, less red, and themselves again without', () => {
-    // tools/flashes.mjs --fewer: at full strength the shutter had 58 % of a view with more than three red flashes in a second, and the quay 46 % with bright ones. 25 % is the limit.
+    // tools/flashes.ts --fewer: at full strength the shutter had 58 % of a view with more than three red flashes in a second, and the quay 46 % with bright ones. 25 % is the limit.
     const { ctx, list, frame } = made(), settings = (ctx as unknown as Ctx).settings, sum = (c: THREE.Color) => c.r + c.g + c.b, full = list.map(g => g.color.clone())
     settings.fewerFlashes = true; frame(1)
     // How much of its light each one had left when it was measured, and how much of that was red. Whoever raises one of these measures again.

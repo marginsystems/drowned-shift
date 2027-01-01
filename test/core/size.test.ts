@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { budgets, PARTS, sizes } from '../../tools/size.mjs'
+import { budgets, PARTS, sizes } from '../../tools/size.ts'
 
 describe('the size of each part', () => {
   const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8')) as Map<string, number>

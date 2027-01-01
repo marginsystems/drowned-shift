@@ -10,7 +10,7 @@ import { box, createStage } from '../player/room.ts'
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), DEG = Math.PI / 180
 const at = (deg: number, far: number, y = 0) => V(Math.sin(deg * DEG) * far, y, -Math.cos(deg * DEG) * far)
 async function armed(places: THREE.Vector3[], pitch = 0) {
-  const s = createStage([box(-30, -1, -30, 30, 0, 30)], places), { ctx, keys } = s, stops: number[] = [], cuts: boolean[] = []
+  const s = createStage([box(-30, -1, -30, 30, 0, 30)], places), { ctx } = s, stops: number[] = [], cuts: boolean[] = []
   ctx.fx = { hitStop: (t: number) => { stops.push(t) } } as never; ctx.player = createPlayer(ctx); ctx.weapons = createWeapons(ctx); await ctx.player.init(); await ctx.weapons.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   ctx.bus.on('melee', e => cuts.push(e.hit)); ctx.player.pitch = pitch
   const run = (seconds: number, each?: () => void) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { ctx.now += STEP; ctx.player.step(STEP); ctx.weapons.step(STEP); ctx.player.frame(STEP, 0); ctx.weapons.frame(STEP, 0); each?.() } }

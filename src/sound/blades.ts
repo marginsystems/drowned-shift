@@ -16,7 +16,8 @@ const soft = (x: number) => { const u = clamp(x, 0, 1); return u * u * (3 - 2 * 
 export class Blades {
   private readonly layers: Layer[] = LAYERS.map(name => ({ name, strip: null, level: 0, rate: 0, cut: 0 }))
   private starts = 0; private on = false; private warm = 0; private blip: Strip | null = null; private high = false; private since = 0; private gnawed = -9; private walled = -9; private room = -9
-  constructor(private readonly ctx: Ctx, private readonly there: There) {}
+  private readonly ctx: Ctx; private readonly there: There
+  constructor(ctx: Ctx, there: There) { this.ctx = ctx; this.there = there }
   has(id: WeaponId) { return this.ctx.weapons.stats?.[id]?.kind === 'melee' }
 
   swing(m: Mixer, e: Events['weapon:swing']) { if (e.weapon === 'saw') return; m.play(e.heavy ? 'blade.hard' : 'blade.swing', null, 0, (e.side > 0 ? 1 : 1.07) * (e.weapon === 'cleaver' ? .9 : 1)) }

@@ -1,5 +1,5 @@
 // The cannery itself: sea, wind, rain on tin, drips, steel that complains, lamps, a boiler, and the tide with its horn.
-import { Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
+import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { splash } from './dead.ts'
 import { creak } from './things.ts'
 

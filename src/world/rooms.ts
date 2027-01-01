@@ -1,4 +1,4 @@
-// What shines shows the room it stands in. tools/world/rooms.mjs has stood at each of VIEWS (layout.ts) and taken a picture all round, first
+// What shines shows the room it stands in. tools/world/rooms.ts has stood at each of VIEWS (layout.ts) and taken a picture all round, first
 // sharp and then five times blurred for rougher and rougher surfaces. Here they become one texture, and a formula that finds the right place in it.
 //
 // A picture is an octahedron laid flat: up is in the middle, down in the four corners, x to the right and z down. It goes on over its edge

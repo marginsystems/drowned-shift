@@ -45,7 +45,8 @@ export class Crowd {
   private readonly look: Place = { x: 0, y: 0, z: -1 }
   /** The same for those near without a body of their own, five times a second. */
   private others = 0; private readonly spot: Place = { x: 0, y: 0, z: 0 }
-  constructor(private readonly ctx: Ctx, private readonly mix: Mixer, private readonly cover: Cover, private readonly rand: Rand) { for (let i = 0; i < BODIES; i++) this.bodies.push(this.body()) }
+  private readonly ctx: Ctx; private readonly mix: Mixer; private readonly cover: Cover; private readonly rand: Rand
+  constructor(ctx: Ctx, mix: Mixer, cover: Cover, rand: Rand) { this.ctx = ctx; this.mix = mix; this.cover = cover; this.rand = rand; for (let i = 0; i < BODIES; i++) this.bodies.push(this.body()) }
   private body(): Body {
     const { ac } = this.mix, g = (v: number) => { const n = ac.createGain(); n.gain.value = v; return n }, gain = g(0), mouth = ac.createBiquadFilter(), back = ac.createBiquadFilter(), low = ac.createBiquadFilter(), pan = ac.createPanner(), send = g(.2), air = g(0), says0 = g(0), says1 = g(0), feet = [g(0), g(0)], puffs = [g(0), g(0)]
     mouth.type = 'peaking'; mouth.Q.value = 1.4; mouth.gain.value = 5; back.type = 'peaking'; back.frequency.value = 1050; back.Q.value = .8; back.gain.value = 0; low.type = 'lowpass'; low.Q.value = .4; low.frequency.value = OPEN

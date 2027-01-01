@@ -22,7 +22,8 @@ export class Sheet {
   private bottom = 4
   private readonly known = new Map<string, Rect>()
   /** Pictures are measured on a sheet of `size` by `high`. A smaller scale keeps their places and draws them coarser. */
-  constructor(readonly size = 2048, private readonly scale = 1, readonly high = size) {
+  readonly size: number; private readonly scale: number; readonly high: number
+  constructor(size = 2048, scale = 1, high = size) { this.size = size; this.scale = scale; this.high = high
     const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
     if (canvas) { canvas.width = size * scale; canvas.height = high * scale }
     this.g = canvas?.getContext('2d') ?? null

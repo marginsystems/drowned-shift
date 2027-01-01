@@ -25,7 +25,8 @@ export class Crane {
   private beats: Beat[] = []; private next = 0; private since = 0; private long = 1; private paid = 0; private strip: Strip | null = null
   /** How far the move is: 0 none, 1 up out of the water, 2 away along the rail, 3 in at the new place. */
   private leg = 0; private reach = 0; private yaw = 0; private readonly here = new THREE.Vector3(); private readonly to = new THREE.Vector3(); private readonly spot = new THREE.Vector3(); private readonly way = new THREE.Vector3()
-  constructor(private readonly ctx: Ctx, private readonly there: There, private readonly stop: (s: Strip | null, over: number) => void) {}
+  private readonly ctx: Ctx; private readonly there: There; private readonly stop: (s: Strip | null, over: number) => void
+  constructor(ctx: Ctx, there: There, stop: (s: Strip | null, over: number) => void) { this.ctx = ctx; this.there = there; this.stop = stop }
   reset() { this.beats = []; this.next = this.leg = this.paid = 0; this.hush(.2) }
   pay(cost: number) { this.paid = cost }
   /** Great is what no wall sells. Poor is what a wall sells for less than the pull has cost. */

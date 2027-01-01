@@ -111,7 +111,7 @@ export const DROWNED = {
 interface Body extends ZombieView { state: ZombieView['state']; damage: number; at: WindowSpot; timer: number; swing: boolean; rest: number; health: number; full: number; speed: number; quick: number; stared: boolean; way: number; glance: number; steady: number; lies: number; up: number }
 
 export interface Play { move: { x: number; z: number }; sprint: boolean; use: boolean; lookAt: Vector3 | null }
-export interface Cannery extends ReturnType<typeof build> {}
+export type Cannery = ReturnType<typeof build>
 export const createCannery = (seed = 1, o: { spawns?: boolean } = {}) => build(seed, o)
 
 function build(seed: number, { spawns = true }: { spawns?: boolean }) {

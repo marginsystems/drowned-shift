@@ -86,5 +86,5 @@ async function main() {
   }
   if (process.argv.includes('--runs')) for (const n in results) for (const r of results[n]!.slice(0, 6)) console.log(n, r.tide, f(r.seconds), r.kills, r.bought.join(' '))
 }
-if (!isMainThread && workerData === 'rules') parentPort!.on('message', async ({ name, seed }: { name: string; seed: number }) => { parentPort!.postMessage({ name, seed, run: await play(PLAYERS[name]!, seed) }) })
+if (!isMainThread && workerData === 'rules') parentPort!.on('message', ({ name, seed }: { name: string; seed: number }) => { void (async () => { parentPort!.postMessage({ name, seed, run: await play(PLAYERS[name]!, seed) }) })() })
 else if (process.argv[1]?.endsWith('simulate.ts')) await main()

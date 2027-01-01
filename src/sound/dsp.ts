@@ -32,7 +32,8 @@ export const path = (...p: [number, number][]) => (t: number) => {
 export const swell = (...p: [number, number][]) => { const f = path(...p); return (t: number) => (f(t - .02) + f(t) * 2 + f(t + .02)) / 4 }
 
 export class Dsp {
-  constructor(readonly rate: number, readonly r: Rand) {}
+  readonly rate: number; readonly r: Rand
+  constructor(rate: number, r: Rand) { this.rate = rate; this.r = r }
   rand(a: number, b: number) { return a + (b - a) * this.r() }
   /** Even on the scale of pitch. */
   hz(a: number, b: number) { return a * Math.pow(b / a, this.r()) }

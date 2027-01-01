@@ -1,6 +1,6 @@
 // The whole desk through an OfflineAudioContext in a real browser: this is what would reach the loudspeaker.
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { openDesk } from '../../tools/sound/browser.mjs'
+import { openDesk } from '../../tools/sound/browser.ts'
 import type { lab as Lab, Measured } from '../../dev/sound.ts'
 
 declare const lab: typeof Lab

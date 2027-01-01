@@ -9,7 +9,7 @@ import { needsRack, reloadTime, type Gun } from './table.ts'
  *  left: a reload that was broken off with the magazine out ('in' is next) or not racked yet, and bare: whether the gun was empty when it began.
  *  spent: fired cases still in Gullscare, left bit 1 and right bit 2. One live shell always occupies the right barrel.
  *  lot: how many more shots until this magazine jams the gun, drawn with the first one. jam: the bolt is caught, and felt once the trigger has been pulled on it. */
-export interface Slot { id: string; mag: number; reserve: number; spent?: number; level?: number; gun?: Gun; fresh?: boolean; left?: 'in' | 'rack'; bare?: boolean; lot?: number; jam?: 'caught' | 'felt' }
+export interface Slot { id: string; mag: number; reserve: number; spent?: number | undefined; level?: number; gun?: Gun; fresh?: boolean; left?: 'in' | 'rack' | undefined; bare?: boolean; lot?: number | undefined; jam?: 'caught' | 'felt' | undefined }
 export type Stage = 'start' | 'out' | 'in' | 'rack' | 'done'
 export interface Hands {
   /** One shot, `late` seconds before the end of this step. */
@@ -17,7 +17,7 @@ export interface Hands {
   dry(): void
   stage(stage: Stage, seconds: number): void
   /** Draw once, only when both chambers and two fresh shells are available. */
-  pair?(): boolean
+  pair?: (() => boolean) | undefined
   /** The lever moves. */
   cycle(): void
   /** Which round of a new magazine jams the gun, from 0. More than there are in it: none does. */

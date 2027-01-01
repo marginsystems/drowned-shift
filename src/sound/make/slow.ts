@@ -1,5 +1,5 @@
 // Slow motion: the one shot that matters, the water around it, and the way back up.
-import { Dsp, glide, path, swell, type Wave } from '../dsp.ts'
+import { type Dsp, glide, path, swell, type Wave } from '../dsp.ts'
 
 /** Long and deep: a push that sinks for a second and a half, a crack with hardly any edge left, and the hull that takes it. What lies above 120 Hz is all that a small speaker gives of it. */
 export function shot(d: Dsp): Wave {

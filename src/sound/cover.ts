@@ -9,7 +9,8 @@ export class Cover {
   private readonly from = new THREE.Vector3(); private readonly dir = new THREE.Vector3(); private left = 0
   /** The last answers, x z and how much, for when the rays of a frame are spent. */
   private readonly known = new Float32Array(3 * KNOWN).fill(1e6); private next = 0
-  constructor(private readonly ctx: Ctx) {}
+  private readonly ctx: Ctx
+  constructor(ctx: Ctx) { this.ctx = ctx }
   /** At the start of a frame, with where the ear is. */
   begin(ear: Place, rays = 6) { this.from.set(ear.x, ear.y, ear.z); this.left = rays }
   /** was: what it was the last time, for a thing that is asked about again and again. */

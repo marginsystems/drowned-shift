@@ -43,7 +43,7 @@ describe('an overhaul', () => {
     c.play.use = true; c.run(0.5); expect(c.weapons.busy).toBe(true); c.run(USE.hold.overhaul); expect(slot().level).toBe(1); expect(c.rules.progress).toBe(0)
   })
   it('takes one level for one press, and says so when the scrip does not reach', async () => {
-    const { c, slot, hold } = await owner(); hold(USE.hold.overhaul * 3); expect(slot().level).toBe(1)
+    const { slot, hold } = await owner(); hold(USE.hold.overhaul * 3); expect(slot().level).toBe(1)
     const poor = await owner(OVERHAUL.price[0]! - 10); expect(poor.c.rules.prompt).toMatchObject({ kind: 'weapon', can: false })
     poor.hold(); expect(poor.c.of('buy:refused')).toMatchObject([{ reason: 'scrip' }]); expect(poor.slot().level).toBeUndefined()
   })

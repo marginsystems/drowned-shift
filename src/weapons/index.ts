@@ -448,7 +448,7 @@ export function createWeapons(ctx: Ctx): Arms {
     root.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false
-      o.material = Array.isArray(o.material) ? o.material.map(mine) : mine(o.material)
+      const mesh = o as THREE.Mesh; mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mine) : mine(mesh.material)
     })
     ctx.world.light(root)
     // Gloves and sleeves have their own fine pictures, and the stand-ins of blocks.ts have none to go with it.

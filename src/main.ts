@@ -27,7 +27,7 @@ import { createZombies } from './zombies/index.ts'
 const AFTERMATH = 2.6 // s of simulation between the end of a run and the screen that says so
 
 const query = new URLSearchParams(location.search)
-// ?check=blind plays without a picture, for the long runs of tools/pilot.mjs.
+// ?check=blind plays without a picture, for the long runs of tools/pilot.ts.
 const blind = query.get('check') === 'blind'
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!
 const renderer = createRenderer(canvas)
@@ -67,7 +67,8 @@ Object.assign(ctx.ui.on, {
 /** Milliseconds. Whoever starts again so soon wants to play. */
 const AGAIN = 60_000
 let early = false, begun = -Infinity // early: the opening plays, and the run has not begun
-let screen: Screen = 'loading', seed = Number(query.get('seed')) || 0, ending = 0, lostContext = false, losses = 0
+const seed = Number(query.get('seed')) || 0
+let screen: Screen = 'loading', ending = 0, lostContext = false, losses = 0
 function show(next: Screen) {
   const from = screen
   if (from === next) return

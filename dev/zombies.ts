@@ -42,7 +42,7 @@ function view() {
   camera.updateMatrixWorld()
 }
 const skip = num('skip', 0); for (let i = 0; i < skip * 60; i++) step()
-canvas.addEventListener('click', () => { if (!fixed) canvas.requestPointerLock() }); addEventListener('keydown', e => keys.add(e.code)); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('contextmenu', e => e.preventDefault())
+canvas.addEventListener('click', () => { if (!fixed) void canvas.requestPointerLock() }); addEventListener('keydown', e => keys.add(e.code)); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('contextmenu', e => e.preventDefault())
 addEventListener('mousemove', e => { if (document.pointerLockElement) { player.yaw -= e.movementX * 0.0022; player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - e.movementY * 0.0022)) } })
 addEventListener('mousedown', e => { if (!document.pointerLockElement) return; player.eye(eye); player.look(dir); if (e.button === 0) shoot(); else { const w = level.world.ray(eye, dir, 40); if (w) zombies.blast(w.point, 3.2, 300, 'harpoon') } })
 let last = performance.now(), owed = 0, frames = 0, busy = 0

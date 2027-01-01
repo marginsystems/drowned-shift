@@ -1,6 +1,6 @@
 // You: boots, breath, heart, and what a blow does to them.
 import type { Surface } from '../../contract.ts'
-import { deal, Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
+import { deal, type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { splash } from './dead.ts'
 
 const GRATE: Mode[] = [[312, .7, .12], [688, .8, .1], [1290, .5, .08], [2460, .3, .05]]

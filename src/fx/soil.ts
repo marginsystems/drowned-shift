@@ -75,7 +75,7 @@ export function createSoil(): Soil {
   }
   return {
     now,
-    dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) dress(m) }) },
+    dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m) }) },
     blood(much) { now.x = Math.min(SOIL.most, now.x + much * (1 - now.x)); pace = (now.x - now.y) / SOIL.dry },
     splash(much) { now.z = Math.min(1, now.z + much) },
     frame(dt, rain, gore = true) {

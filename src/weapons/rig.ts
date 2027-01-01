@@ -84,7 +84,7 @@ export interface Model {
   metal: THREE.Group
   /** The cartridges on the magazine, and whether they are to be seen. */
   ammo: Ammo | null; spent: boolean
-  hulls?: (spent: number) => void
+  hulls?: ((spent: number) => void) | undefined
   /** The hands whose fingers move. */
   hands: Map<string, Limb>
   /** The stand-ins of blocks.ts have no fingers: how far it is to where the palm lies on what they take, and the part that this goes with. */

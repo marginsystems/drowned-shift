@@ -174,7 +174,7 @@ describe('in the hand', () => {
     }
   })
   it('the sights of the flare gun bring nothing closer, those of the others do', async () => {
-    // Measured, tools/flashes.mjs next to the boiler at 768 x 480: the zoom of 1.15 going down for the reload and up again was half of what flashed red.
+    // Measured, tools/flashes.ts next to the boiler at 768 x 480: the zoom of 1.15 going down for the reload and up again was half of what flashed red.
     const { ctx, keys, run, w } = await armed([]), wide = () => { ctx.player.frame(STEP, 1); w.frame(STEP, 1); return ctx.camera.fov }
     for (const id in GUNS) {
       keys.clear(); ctx.player.reset(); w.reset(); if (id !== 'sidearm') w.give(id); run(1.5); const hip = wide(); keys.press('aim'); run(1); const closer = hip - wide(); expect(w.aiming).toBe(1)
@@ -201,7 +201,7 @@ describe('in the hand', () => {
   })
   describe('the kick', () => {
     /** Frame by frame: how far back the gun is, in metres, and how high its muzzle stands in the picture, in % of its height. */
-    async function range60(id: keyof typeof GUNS & string, aimed: boolean, wall = -30, rail = 0, fewer = false) {
+    async function range60(id: keyof typeof GUNS  , aimed: boolean, wall = -30, rail = 0, fewer = false) {
       const { ctx, keys, run, w } = await armed([], wall, rail); ctx.settings.fewerFlashes = fewer; const arm = ctx.scene.getObjectByName('gun in hand')!.children[0], glare = ctx.scene.getObjectByName('glare')!, at = V(0, 0, 0)
       if (id !== 'sidearm') w.give(id); if (aimed) keys.press('aim')
       const look = () => { glare.getWorldPosition(at).applyMatrix4(ctx.camera.matrixWorldInverse); return { back: arm.position.z, up: at.y / -at.z / Math.tan(ctx.camera.fov * Math.PI / 360) * 50 } }
@@ -360,7 +360,7 @@ describe('in the hand', () => {
     expect(moved).toBeGreaterThan(1); expect(worst).toBeLessThan(12)
   })
   describe('its own character', () => {
-    const all = Object.keys(GUNS) as (keyof typeof GUNS & string)[]
+    const all = Object.keys(GUNS) as (keyof typeof GUNS  )[]
     it('no two magazines go out and in to the same rhythm, and no reload takes longer than it says', () => {
       const beats = all.flatMap(id => { const { stats, feel: { reload: r } } = GUNS[id]; return r.kind === 'mag' ? [{ id, out: r.out / stats.reload, in: r.in / stats.reload }] : [] }); expect(beats).toHaveLength(6)
       for (const a of beats) for (const b of beats) if (a.id < b.id) expect(Math.max(Math.abs(a.out - b.out), Math.abs(a.in - b.in)), `${a.id} and ${b.id}`).toBeGreaterThan(0.08)
@@ -481,7 +481,7 @@ describe('in the hand', () => {
   })
   it('says what the hands do between the stages of a reload, once each, and nothing of what they never got to', async () => {
     const wants: Record<string, string> = { sidearm: 'spin', carbine: 'knock', smg: 'knock', lmg: 'knock', harpoon: 'knock', pump: 'throw', lever: 'throw', flare: 'throw' }, flies = ['carbine', 'smg']
-    for (const id of Object.keys(GUNS) as (keyof typeof GUNS & string)[]) for (const level of [0, 1]) for (const left of [0, 1]) for (const fast of [false, true]) {
+    for (const id of Object.keys(GUNS) as (keyof typeof GUNS  )[]) for (const level of [0, 1]) for (const left of [0, 1]) for (const fast of [false, true]) {
       if (left && GUNS[id].stats.mag < 2) continue
       const { ctx, run, w, keys } = await armed([]), told: string[] = [], name = `${id} ${level} ${left} ${fast}`; if (id !== 'sidearm') w.give(id); if (level) w.overhaul!(id, 1); if (fast) w.setPerks?.(new Set(['quickhands'] as const)); run(3)
       ctx.bus.on('weapon:reload', e => told.push(e.stage)); ctx.bus.on('weapon:handle', e => { expect(e.weapon).toBe(id); told.push(e.what) })

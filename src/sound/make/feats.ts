@@ -1,6 +1,6 @@
 // What the player has earned: a row of kills that climbs a step each time, its end, and the end of a tide. All of it lies
 // about in the cannery: tins, a chain, brass, and the hull under it. Single notes, never a melody: the player makes the order.
-import { Dsp, glide, path, swell, type Wave } from '../dsp.ts'
+import { type Dsp, glide, path, swell, type Wave } from '../dsp.ts'
 import { clack, rattle } from './guns.ts'
 
 /** A, D and F, upwards. D and A are the notes of the music, F is the one of the horn. */

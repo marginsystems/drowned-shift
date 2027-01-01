@@ -2,7 +2,8 @@
 export class Spring {
   x = 0; v = 0
   /** hz: how fast it answers. damp: 1 comes to rest without swinging, less than 1 swings past. */
-  constructor(public hz: number, public damp: number) {}
+  public hz: number; public damp: number
+  constructor(hz: number, damp: number) { this.hz = hz; this.damp = damp }
   step(dt: number, target = 0): number {
     const w = Math.PI * 2 * this.hz, z = this.damp, d = this.x - target, v = this.v
     if (z < 0.999) {

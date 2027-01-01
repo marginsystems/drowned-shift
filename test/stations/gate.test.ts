@@ -9,7 +9,7 @@ import { DRIVE, FILM, GATE, HEARD, hinges, HINGES, lifted, LOOSE, moment, OPEN, 
 import { DOORS as MAP, SIGNALS } from '../../src/world/layout.ts'
 import { createFake } from './fake.ts'
 
-const { slat, drum, guide, bar, chain, teeth, opening } = GATE, now: Moment = { drum: 0, motor: 0, lift: 0, lag: 0, slack: 0, brake: 0, contact: 0, strain: 0 }
+const { slat, drum, bar, chain, teeth, opening } = GATE, now: Moment = { drum: 0, motor: 0, lift: 0, lag: 0, slack: 0, brake: 0, contact: 0, strain: 0 }
 const TIMES = Array.from({ length: 1201 }, (_, i) => i / 200)
 
 describe('the numbers of the gate', () => {
@@ -88,7 +88,7 @@ describe('the numbers of the gate', () => {
 function start() {
   const fake = createFake(), door = fake.ctx.world.doors.find(d => d.id === 'shutter')!; Object.assign(door, { id: 'dock-shutter', label: 'Dock shutter', size: { w: 2.8, h: 2.8 } })
   let leaf: DoorLeaf | null = null; fake.ctx.world.leaf = (id, l) => { expect(id).toBe('dock-shutter'); leaf = l }
-  const stations = createStations(fake.ctx), said: { what: string; at: THREE.Vector3; t: number; seconds?: number }[] = []; let from = 0
+  const stations = createStations(fake.ctx), said: { what: string; at: THREE.Vector3; t: number; seconds?: number | undefined }[] = []; let from = 0
   fake.ctx.stations = stations; fake.clear(); stations.reset(); fake.ctx.bus.on('door:machine', e => said.push({ what: e.what, at: new THREE.Vector3().copy(e.at), t: fake.ctx.now - from, seconds: e.seconds }))
   return { fake, stations, said, door, leaf: () => leaf!, open() { from = fake.ctx.now; fake.open('dock-shutter') }, run: (s: number, each?: () => void) => { for (let i = Math.round(s / STEP); i--;) { fake.run(stations, STEP); each?.() } }, root: fake.ctx.scene.getObjectByName('door:dock-shutter')! }
 }

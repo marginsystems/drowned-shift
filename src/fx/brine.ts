@@ -21,7 +21,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
   function settle() { current = undefined; wind = 0; rushing = false }
   const sparse = () => ctx.quality === 'low' || ctx.settings?.fewerFlashes
   function body(id: number): ZombieView | undefined {
-    for (const z of ctx.zombies.list) if (z.id === id) return z
+    return ctx.zombies.list.find(z => z.id === id)
   }
   const turn = () => random() * Math.PI * 2
   const marked = (id: number) => ctx.rules.foreman?.id === id

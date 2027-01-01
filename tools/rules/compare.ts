@@ -1,5 +1,5 @@
 // Puts core's pilot in the real game beside the simulated decent player.
-//   npm run build && node tools/pilot.mjs --honest --tides 30 --seeds 1,2,3,4 --json real-1.json
+//   npm run build && node tools/pilot.ts --honest --tides 30 --seeds 1,2,3,4 --json real-1.json
 //   node tools/rules/compare.ts real-1.json real-2.json … [--write]
 // --honest matters: without it the pilot cannot die. --write puts the table into tools/rules/README.md.
 import { readFileSync, writeFileSync } from 'node:fs'

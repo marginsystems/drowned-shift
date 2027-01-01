@@ -1,6 +1,6 @@
 // What cuts: air along an edge, the edge in somebody, and the engine of the saw. The engine was recorded (see tape.ts and tools/sound/engine.py). Without
 // the tape it is made here, out of strokes that come a little unevenly and a pipe they go through.
-import { Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
+import { type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { cut, TAPE_RATE } from '../tape.ts'
 import { BONE } from './dead.ts'
 import { flesh } from './hits.ts'

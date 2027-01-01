@@ -1,5 +1,6 @@
 // What the hands take in a reload, and how they lie around it: the joints of a hand in the space of the gun, with each part where it rests.
 // The holds a gun is carried by are in tools/weapons/guns.py. These need no mesh of their own: fingers.ts bends the hand that is there.
+import type { Fitting } from './arms.ts'
 import type { Joints, P, Taken } from './fingers.ts'
 
 type Hand = Omit<Joints, 'at'>
@@ -102,7 +103,7 @@ export interface Take {
   trigger?: P
   /** Fingers, 0 to 3, whose tip goes on around something thin until it lies on something as well. */
   around?: readonly number[]
-  tuck?: import('./arms.ts').Fitting['tuck']
+  tuck?: Fitting['tuck']
 }
 const balance: Record<string, Take> = {
   gun: { pose: 'knife', at: [-0.205, -0.265, -0.4], hand: [[0.45, 0.35, -0.82], [0.75, -0.55, 0.2]], eye: true, fit: false },

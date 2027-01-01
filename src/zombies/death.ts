@@ -8,7 +8,8 @@ import { long } from './motion.ts'
 import { P, THICK } from './points.ts'
 import { DEATH } from './tuning.ts'
 
-export const enum Way { Weight, Drop, Stumble, Knees, Spin, Fold, Thrown }
+export const Way = { Weight: 0, Drop: 1, Stumble: 2, Knees: 3, Spin: 4, Fold: 5, Thrown: 6 } as const
+export type Way = typeof Way[keyof typeof Way]
 export const WAYS = ['weight', 'drop', 'stumble', 'knees', 'spin', 'fold', 'thrown'] as const
 /** What there is to know about a death: where it was hit, how fast it goes (m/s), whether the shot came from behind, and whether nobody else is up. */
 export interface Case { part: 'head' | 'arm' | 'chest' | 'belly' | 'leg'; going: number; behind: boolean; last: boolean }
@@ -21,7 +22,7 @@ export function choose(c: Case, dice: number, before: ArrayLike<number>): Way {
   if (c.last) W[Way.Drop - 1] *= 0.4
   if (before[0] === before[1] && before[0] >= Way.Drop && before[0] <= Way.Fold) W[before[0] - 1] = 0
   let all = 0; for (let i = 0; i < 5; i++) all += W[i]
-  let at = dice * all; for (let i = 0; i < 5; i++) { at -= W[i]; if (at < 0) return i + 1 }
+  let at = dice * all; for (let i = 0; i < 5; i++) { at -= W[i]; if (at < 0) return i + 1 as Way }
   return Way.Drop
 }
 
@@ -36,7 +37,7 @@ export function start(f: Fall, way: Way, faceX: number, faceZ: number, dirX: num
   f.faceX = faceX; f.faceZ = faceZ; f.side = side; f.goX = dirX; f.goZ = dirZ; f.tall = f.hip = x[1] - floor; if (way === Way.Weight) return // all of it, or a body from the pool goes over as the one before it did
   f.over = more < DEATH.side ? -side : 0; more = more < DEATH.side ? more / DEATH.side : (more - DEATH.side) / (1 - DEATH.side)
   if (way === Way.Thrown) { const up = Math.min(DEATH.off, long(x[3] - f.o[3], 0, x[5] - f.o[5]) / dt * 0.35); for (let i = 0; i < 18; i++) kick(f, i, 0, i === P.footL || i === P.footR || i === P.toeL || i === P.toeR ? up * 2 : up, 0, dt); return }
-  let vx = (x[0] - f.o[0]) / dt, vz = (x[2] - f.o[2]) / dt; const v = long(vx, vz, 0) || 1e-3
+  const vx = (x[0] - f.o[0]) / dt, vz = (x[2] - f.o[2]) / dt; const v = long(vx, vz, 0) || 1e-3
   // Which way it goes: on with its own speed, and with the shot. Standing still it goes with the shot alone.
   let gx = vx + dirX * 0.6, gz = vz + dirZ * 0.6; const g = long(gx, gz, 0) || 1; f.goX = gx /= g; f.goZ = gz /= g
   for (let i = 0; i < 2; i++) { const k = FEET[i] * 3; for (let n = 0; n < 6; n++) f.stand[i * 6 + n] = x[k + n]; tread(f, i, Math.max(x[k + 4] - x[k + 1], floor + THICK[P.toeL] * s - x[k + 1])); f.swing[i] = x[k + 1] - floor > 0.17 * s || x[k + 4] - floor > (THICK[P.toeL] + 0.025) * s ? -2 : -1 } // in the air with one of them, it is put down first

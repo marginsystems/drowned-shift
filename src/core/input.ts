@@ -98,7 +98,7 @@ export function createInput(canvas: HTMLElement, settings: Pick<Settings, 'sensi
       try {
         const answer = ask()
         silent = !answer // older browsers give no promise: there the events below are the answer
-        answer?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; return ask() } }).catch(() => {}).finally(() => { asking = false })
+        answer?.catch((e: Error) => { if (raw && e.name === 'NotSupportedError') { raw = false; return ask() } return undefined }).catch(() => {}).finally(() => { asking = false })
       } catch { refused++; asking = false }
     },
     unlock() { if (isLocked()) document.exitPointerLock() },

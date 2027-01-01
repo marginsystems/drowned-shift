@@ -1,5 +1,5 @@
 // A stage without a game: a camera, a crowd that walks in circles, and the real sound part. Buttons play it live; the
-// test and tools/sound/render.mjs play the same scenes through an OfflineAudioContext and measure what comes out.
+// test and tools/sound/render.ts play the same scenes through an OfflineAudioContext and measure what comes out.
 import * as THREE from 'three'
 import type { Ctx, Events, Gait, WeaponId, ZombieView } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -81,11 +81,11 @@ export async function render(name: string, o: { seconds?: number; only?: (s: Sta
   desk.setVolume(o.volume ?? 1, .6, o.muted ?? false); await desk.init(); desk.wake(); emit('screen', { screen: 'play', from: 'menu' }); scene.start?.(s, emit); o.only?.(s, emit, desk)
   let tick = 0, voices = 0, spent = 0, worst = 0, out!: AudioBuffer
   await new Promise<void>((done, fail) => {
-    const next = async () => {
-      const t = tick / 60; s.now = t; let wait: void | Promise<void>; try { scene.step(s, t, emit, tick); const a = performance.now(); desk.step(1 / 60); desk.frame(1 / 60, 0); const b = performance.now() - a; spent += b; if (tick > 30) worst = Math.max(worst, b); voices = Math.max(voices, desk.mixer!.voices); wait = o.look?.(desk, t) } catch (e) { fail(e); return }
-      tick++; if (tick / 60 < sec - .01) void card.suspend(tick / 60).then(next); if (wait) try { await wait } catch (e) { fail(e); return } if (t > 0) void card.resume()
+    const stop = (e: unknown) => { fail(e instanceof Error ? e : new Error(String(e))) }, next = async () => {
+      const t = tick / 60; s.now = t; let wait: void | Promise<void>; try { scene.step(s, t, emit, tick); const a = performance.now(); desk.step(1 / 60); desk.frame(1 / 60, 0); const b = performance.now() - a; spent += b; if (tick > 30) worst = Math.max(worst, b); voices = Math.max(voices, desk.mixer!.voices); wait = o.look?.(desk, t) } catch (e) { stop(e); return }
+      tick++; if (tick / 60 < sec - .01) void card.suspend(tick / 60).then(next); if (wait) try { await wait } catch (e) { stop(e); return } if (t > 0) void card.resume()
     }
-    next(); card.startRendering().then(b => { out = b; done() }, fail)
+    void next(); void card.startRendering().then(b => { out = b; done() }, fail)
   })
   const left = out.getChannelData(0), right = out.getChannelData(1); let bad = 0, click = 0
   for (const c of [left, right]) for (let i = 2; i < c.length; i++) { if (!Number.isFinite(c[i])) bad++; click = Math.max(click, Math.abs(c[i] - 2 * c[i - 1] + c[i - 2])) }
@@ -102,7 +102,7 @@ export function sheet(rows: { name: string; x: Float32Array; rate: number }[], s
     const re = new Float64Array(N), im = new Float64Array(N)
     for (let px = 0; px < w; px++) {
       const from = Math.floor(px / w * seconds * rate), to = Math.floor((px + 1) / w * seconds * rate); let a = 0, b = 0; for (let i = from; i <= to && i < x.length; i++) { a = Math.min(a, x[i]); b = Math.max(b, x[i]) } g.fillRect(px, y + wave / 2 - b / (peak || 1) * wave / 2, 1, Math.max(.6, (b - a) / (peak || 1) * wave / 2))
-      if (from < x.length) { for (let i = 0; i < N; i++) { re[i] = (x[from + i - N / 2] ?? 0) * win[i]; im[i] = 0 } fft(re, im) } else re.fill(0), im.fill(0)
+      if (from < x.length) { for (let i = 0; i < N; i++) { re[i] = (x[from + i - N / 2] ?? 0) * win[i]; im[i] = 0 } fft(re, im) } else { re.fill(0); im.fill(0) }
       for (let py = 0; py < spec; py++) { const hz = 40 * Math.pow(400, 1 - py / spec), k = Math.min(N / 2 - 1, Math.max(1, Math.round(hz / rate * N))), m = 10 * Math.log10((re[k] ** 2 + im[k] ** 2) / N / N * 16 + 1e-12) - 20 * Math.log10(peak || 1), v = Math.max(0, Math.min(1, (m + 72) / 60)), o = (py * w + px) * 4; img.data[o] = 255 * Math.min(1, v * 1.6); img.data[o + 1] = 255 * v ** 1.5; img.data[o + 2] = 90 * Math.sin(v * 3.14) + 160 * v ** 4; img.data[o + 3] = 255 }
     }
     g.putImageData(img, 0, y + wave); g.fillStyle = '#ffffff55'; for (const hz of [100, 1000, 10000]) { const py = y + wave + spec * (1 - Math.log(hz / 40) / Math.log(400)); g.fillRect(w - 10, py, 10, 1) }

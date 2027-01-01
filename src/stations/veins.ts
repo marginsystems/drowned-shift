@@ -7,7 +7,7 @@ import { mix, noise } from './build.ts'
 /** root is where on the wrist they all end, seen the side of the hand that is looked at, and from says where one may begin. */
 export function traceVeins(hand: Geo, root: V3, seen: V3, from: (x: number, y: number, z: number) => boolean, many = 13): THREE.BufferGeometry {
   const some = hand.p.length / 3, at = Array.from({ length: some }, (_, i) => new THREE.Vector3().fromArray(hand.p, i * 3)), out = Array.from({ length: some }, (_, i) => new THREE.Vector3().fromArray(hand.n, i * 3)), eye = new THREE.Vector3(...seen).normalize()
-  const red = Array.from({ length: some }, (_, i) => hand.c ? hand.c[i * 4 + 3] : 1), near: Map<number, number>[] = at.map(() => new Map()), join = (a: number, b: number) => { const l = at[a].distanceTo(at[b]); near[a].set(b, l); near[b].set(a, l) }
+  const red = Array.from({ length: some }, (_, i) => hand.c ? hand.c[i * 4 + 3] : 1), near = at.map(() => new Map<number, number>()), join = (a: number, b: number) => { const l = at[a].distanceTo(at[b]); near[a].set(b, l); near[b].set(a, l) }
   // The hand has few points where it is smooth, too few for a vein to bend: one more stands in the middle of every long side.
   const mids = new Map<number, number>(), between = (a: number, b: number) => {
     if (at[a].distanceTo(at[b]) < 0.003) return -1

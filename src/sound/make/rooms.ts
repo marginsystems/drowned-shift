@@ -1,6 +1,6 @@
 // The four rooms as an ear knows them. One answer to a clap for the reverb, and one long tail for guns, which are so loud
 // that they wake the whole building and, on the slipway, the far side of the water.
-import { Dsp, glide, type Wave } from '../dsp.ts'
+import { type Dsp, glide, type Wave } from '../dsp.ts'
 
 export type Room = 'floor' | 'cold' | 'boiler' | 'slip'
 interface Shape { sec: number; first: number[]; top: [number, number]; low: number; dense: number; ring?: [number, number, number][] }

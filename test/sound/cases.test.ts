@@ -38,7 +38,7 @@ describe('an empty case', () => {
     const n = heard.length; cases.fly('harpoon', v(0, 1.5, 0), v(0, 0, -1)); cases.fly('flare', v(0, 1.5, 0), v(0, 0, -1)); expect(heard).toHaveLength(n)
   })
   it('rings on stone and metal, not on wood, and plops in water; a hull is duller', () => {
-    const all = Object.fromEntries(['case', 'hull'].flatMap(k => FLOORS.map(f => { const b = bake(`${k}.${f}`, 0), x = b.channels[0], total = x.reduce((s, y) => s + y * y, 0); let sum = 0, long = 0; while (sum < total * .97) sum += x[long] ** 2, long++; let edge = 0; for (let j = 1; j < x.length; j++) edge += (x[j] - x[j - 1]) ** 2; return [`${k}.${f}`, { bright: 10 * Math.log10(edge / total), long: long / b.rate }] })))
+    const all = Object.fromEntries(['case', 'hull'].flatMap(k => FLOORS.map(f => { const b = bake(`${k}.${f}`, 0), x = b.channels[0], total = x.reduce((s, y) => s + y * y, 0); let sum = 0, long = 0; while (sum < total * .97) { sum += x[long] ** 2; long++ } let edge = 0; for (let j = 1; j < x.length; j++) edge += (x[j] - x[j - 1]) ** 2; return [`${k}.${f}`, { bright: 10 * Math.log10(edge / total), long: long / b.rate }] })))
     expect(all['case.stone'].bright).toBeGreaterThan(all['case.wood'].bright + 3); expect(all['case.stone'].bright).toBeGreaterThan(all['case.grate'].bright + 3); expect(all['case.stone'].bright).toBeGreaterThan(all['hull.stone'].bright + 3)
     expect(all['case.stone'].bright).toBeGreaterThan(all['case.water'].bright + 3); expect(all['case.wood'].long).toBeLessThan(all['case.stone'].long)
   })

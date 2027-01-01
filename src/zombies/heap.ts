@@ -6,7 +6,8 @@ import { LOUD, P, THICK } from './points.ts'
 import { HEAP, SLOTS } from './tuning.ts'
 
 // from, to, how thick, the bone it goes with, and whether it is of the trunk, or a leg from the knee down: that stands on the floor while the legs still carry it.
-const enum Of { Limb, Trunk, Shin }
+const Of = { Limb: 0, Trunk: 1, Shin: 2 } as const
+type Of = typeof Of[keyof typeof Of]
 const BARS: readonly (readonly [number, number, number, number, Of])[] = [
   [P.pelvis, P.chest, THICK[P.pelvis], B.pelvis, Of.Trunk], [P.armL, P.armR, 0.09, B.spine3, Of.Trunk], [P.thighL, P.thighR, THICK[P.thighL], B.pelvis, Of.Trunk], [P.neck, P.top, THICK[P.top], B.head, Of.Limb],
   [P.armL, P.foreL, 0.055, B.armL, Of.Limb], [P.foreL, P.handL, 0.045, B.foreL, Of.Limb], [P.armR, P.foreR, 0.055, B.armR, Of.Limb], [P.foreR, P.handR, 0.045, B.foreR, Of.Limb],

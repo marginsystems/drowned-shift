@@ -1,5 +1,5 @@
 // The things in the cannery: planks and nails, shutters, the freezer door, the crane, tins, brass tokens.
-import { clamp, Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
+import { clamp, type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { casing, clack, rattle, slide } from './guns.ts'
 import { splash } from './dead.ts'
 

@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { layers, line, picture } from '../../src/world/card.ts'
 import type { Assets } from '../../src/contract.ts'

@@ -41,7 +41,8 @@ export class Air {
   /** Seconds until the thunder of a stroke is here, below 0 for none, and how near the stroke was: 0 far out .. 1 over the pier. */
   private roll = -1; private by = 0
   readonly seaward: Place = { x: 0, y: 1, z: -1 }
-  constructor(private readonly ctx: Ctx, private readonly mix: Mixer, private readonly rand: Rand) {
+  private readonly ctx: Ctx; private readonly mix: Mixer; private readonly rand: Rand
+  constructor(ctx: Ctx, mix: Mixer, rand: Rand) { this.ctx = ctx; this.mix = mix; this.rand = rand
     for (const id of [...BEDS, ...TUNES]) { const gain = mix.ac.createGain(), low = mix.ac.createBiquadFilter(); gain.gain.value = 0; low.type = 'lowpass'; low.Q.value = .4; low.frequency.value = 3000; low.connect(gain).connect(mix.bus[id.startsWith('music') ? 'music' : 'place']); this.lines.set(id, { gain, low, src: null, was: -1, hz: 0, base: 0 }) }
   }
   /** The side the sea is on, from the windows of the start zone. */

@@ -5,7 +5,7 @@ crate. Made here, from nothing but numbers. The gloves are those of the hands on
   python3 tools/stations/sculpt.py public/stations/sculpt.bin [name ...]
 
 With names only those are made anew, and the others stay in the file as they are. So do the gloves and boots of rubber.ts.
-Then thin out what is new: node tools/stations/lighter.mjs public/stations/sculpt.bin
+Then thin out what is new: node tools/stations/lighter.ts public/stations/sculpt.bin
 
 A shape is a distance function: smooth unions of capsules and balls. Marching cubes gives the surface, the function itself
 gives the normals and how deep a point lies in a fold, so few triangles look round. Metres.

@@ -11,7 +11,7 @@ Metres, real size. The muzzle points along −z, up is y, right is x. The origin
 There hangs a light copy of at most 4,000 triangles with the maps of the whole gun, from `public/weapons/boards.glb`. When a gun file changes, its shape or its UVs, make that one again, about 45 seconds, and commit both:
 
 ```bash
-node tools/weapons/boards.mjs
+node tools/weapons/boards.ts
 ```
 
 Without the file the whole gun hangs there.
@@ -79,10 +79,10 @@ The cleaver, machete and saw lie in a slot like a gun and hang on a board like o
 ## Check
 
 ```bash
-node tools/weapons/models/look.mjs public/weapons/pump.glb /tmp/shots
-node tools/weapons/play.mjs /tmp/shots pump
+node tools/weapons/models/look.ts public/weapons/pump.glb /tmp/shots
+node tools/weapons/play.ts /tmp/shots pump
 npx vitest run test/weapons
-npm run build && node tools/flashes.mjs --fewer --only pump
+npm run build && node tools/flashes.ts --fewer --only pump
 ```
 
-The first takes pictures on a bench, from all sides and from close by. The second takes them in the game: hip, aimed, reload. Look at them at full size. With `--fewer`, the setting for fewer flashes, `tools/flashes.mjs` must not find more than three flashes in a second, nor more than on `main`. In normal play the full recoil goes over that on purpose, and only the light has to keep to it: `--light`.
+The first takes pictures on a bench, from all sides and from close by. The second takes them in the game: hip, aimed, reload. Look at them at full size. With `--fewer`, the setting for fewer flashes, `tools/flashes.ts` must not find more than three flashes in a second, nor more than on `main`. In normal play the full recoil goes over that on purpose, and only the light has to keep to it: `--light`.

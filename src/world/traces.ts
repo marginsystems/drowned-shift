@@ -162,7 +162,7 @@ export function createTraces(wAge: THREE.IUniform<number> = { value: 0 }): { mes
   all.forEach((q, i) => {
     up.set(...q.up); out.set(...q.out); side.crossVectors(up, out)
     ;([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([a, b], k) => {
-      const o = i * 4 + k; for (const [j, c] of (['x', 'y', 'z'] as const).entries()) position[o * 3 + j] = q.at[j]! + side[c] * a * q.w / 2 + up[c] * b * q.h / 2, factor[o * 3 + j] = q.factor[j]!
+      const o = i * 4 + k; for (const [j, c] of (['x', 'y', 'z'] as const).entries()) { position[o * 3 + j] = q.at[j]! + side[c] * a * q.w / 2 + up[c] * b * q.h / 2; factor[o * 3 + j] = q.factor[j]! }
       since[o] = q.tide ? ageOf(q.tide) : -1
       uv[o * 2] = (q.cell % CELLS + (q.mirrored ? -a : a) * 0.5 + 0.5) / CELLS; uv[o * 2 + 1] = (Math.floor(q.cell / CELLS) + b * 0.5 + 0.5) / CELLS
     })

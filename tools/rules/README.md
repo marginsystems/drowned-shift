@@ -52,7 +52,7 @@ The pilot ended on tide **9** in the median, the middle half of them on 9 to 9 (
 | 9 | 27,350 | 23,820 | 209 | 189 | 306 | 238 |
 <!-- /real -->
 
-The left columns are `tools/pilot.mjs --honest` on seeds 1 to 16 of `main` at 855f64b, the right ones the decent player above on 40 seeds. All are medians of the runs that got to that tide.
+The left columns are `tools/pilot.ts --honest` on seeds 1 to 16 of `main` at 855f64b, the right ones the decent player above on 40 seeds. All are medians of the runs that got to that tide.
 
 - **Money, time and damage agree.** From tide 5 on the pilot has 12 to 16% more scrip. Tides last about as long, but for tide 4, which takes it a minute longer. Both are first hurt in most runs on tide 6, and the pilot a little more after that.
 - **The pilot still ends about four tides earlier,** below the 10 to 15 meant for a decent player. Tide 9 stops it: nine of the twelve runs that got there ended there. It is the first with sprinters, at 4.3 to 5 m/s, and the pilot mostly shoots while it backs away, at 3.6. That fits, but it was not tried.

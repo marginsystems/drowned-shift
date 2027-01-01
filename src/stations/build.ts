@@ -134,7 +134,7 @@ export function pipe(points: readonly V3[], r: number, seg = 8, steps = 0, close
 }
 export function from(geometry: THREE.BufferGeometry, uv = 1): Geo {
   const get = (k: string) => Array.from((geometry.getAttribute(k) as THREE.BufferAttribute).array as ArrayLike<number>), p = get('position')
-  const out: Geo = { p, n: get('normal'), uv: geometry.getAttribute('uv') ? get('uv').map(x => x * uv) : new Array(p.length / 3 * 2).fill(0), i: geometry.index ? Array.from(geometry.index.array) : p.slice(0, p.length / 3).map((_, i) => i) }
+  const out: Geo = { p, n: get('normal'), uv: geometry.getAttribute('uv') ? get('uv').map(x => x * uv) : new Array<number>(p.length / 3 * 2).fill(0), i: geometry.index ? Array.from(geometry.index.array) : p.slice(0, p.length / 3).map((_, i) => i) }
   geometry.dispose()
   return out
 }

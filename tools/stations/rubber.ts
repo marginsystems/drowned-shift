@@ -1,6 +1,6 @@
 // Moulds what is made of thick rubber and stands on the lockers: a pair of long gloves and a sea boot. Made here, from nothing but numbers, as sculpt.py does it
 // for the hands, and put into the same file. The game only reads them.
-//   node --experimental-transform-types tools/stations/rubber.ts public/stations/sculpt.bin && node tools/stations/lighter.mjs public/stations/sculpt.bin
+//   node tools/stations/rubber.ts public/stations/sculpt.bin && node tools/stations/lighter.ts public/stations/sculpt.bin
 import { readFileSync, writeFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { clamp, mix, smooth, type Geo, type V3 } from '../../src/stations/build.ts'

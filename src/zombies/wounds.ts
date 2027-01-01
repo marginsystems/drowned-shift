@@ -6,7 +6,8 @@ import { met, trunk, type Skin } from './skin.ts'
 import { WOUND, WOUNDS } from './tuning.ts'
 
 /** A shot that went in, one that came out, a blade, and what a blast tore off. */
-export const enum Kind { In, Out, Cut, Torn }
+export const Kind = { In: 0, Out: 1, Cut: 2, Torn: 3 } as const
+export type Kind = typeof Kind[keyof typeof Kind]
 /** Each mark holds its position and radius, shot direction and kind, direction of gravity and fluid age,
  *  then the direction of the split in the shot plane, its aspect ratio and the damage already there. */
 export const EACH = 4

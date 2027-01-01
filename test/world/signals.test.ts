@@ -39,7 +39,7 @@ describe('the lamps that move', () => {
     expect(passes).toBeGreaterThanOrEqual(4); expect(passes).toBeLessThanOrEqual(5); expect(on / (ROUND * 4)).toBeLessThan((PASS + 0.5) / ROUND)
   })
   it('are weaker and paler on the building with fewer flashes, and themselves again without', () => {
-    // Measured with tools/flashes.mjs --fewer at the shutter and on the quay, four guns: 12 % of a view at most with more than three flashes in a second, 6 % with red ones. 25 % is the limit.
+    // Measured with tools/flashes.ts --fewer at the shutter and on the quay, four guns: 12 % of a view at most with more than three flashes in a second, 6 % with red ones. 25 % is the limit.
     expect(CALM.tide).toBeLessThanOrEqual(0.26); expect(CALM.quay).toBeLessThanOrEqual(0.4); expect(CALM.grey).toBeGreaterThanOrEqual(0.5)
     const shared = signalUniforms(), settings = { fewerFlashes: true }, signals = createSignals({ camera: new THREE.PerspectiveCamera(), settings } as unknown as Ctx, shared), pale = shared.wCalm!.value as THREE.Vector2, tide = shared.wTideLamp!.value as THREE.Vector4
     signals.frame(3, 1, 0); expect(pale.toArray()).toEqual([CALM.quay, CALM.grey]); expect(tide.z).toBe(0); expect(tide.w).toBeCloseTo(CALM.tide)

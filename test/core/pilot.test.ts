@@ -81,7 +81,7 @@ describe('the pilot', () => {
   })
   it('does not shoot at a wall with a drowned behind it', () => {
     const r = room(), z = r.drowned(0, -9)
-    r.ctx.zombies.ray = ((o: Vector3, d: Vector3, max: number) => { const distance = Math.hypot(z.position.x - o.x, z.position.z - o.z); return max > distance ? [{ id: z.id, distance, part: 'torso' }] : [] }) as never
+    r.ctx.zombies.ray = ((o: Vector3, _d: Vector3, max: number) => { const distance = Math.hypot(z.position.x - o.x, z.position.z - o.z); return max > distance ? [{ id: z.id, distance, part: 'torso' }] : [] }) as never
     r.ctx.world.ray = (() => ({ distance: 7 })) as never
     r.run(4); expect(r.log.shots).toBe(0)
     r.ctx.world.ray = (() => null) as never; r.run(2); expect(r.log.shots).toBeGreaterThan(3)

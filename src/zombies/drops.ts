@@ -76,7 +76,8 @@ export class Drops {
   private last = 0; private fresh = FRESH
   /** Which drop each one drawn is: the place it hangs at, or, of those that fell, PLACES times `near` and how many had fallen before it. */
   private which = new Int32Array(DROPS.near * PLACES + DROPS.falling); private nth = new Int32Array(DROPS.falling); private falls = 0
-  constructor(private bodies: readonly Body[], private places: readonly (readonly Place[])[]) {
+  private bodies: readonly Body[]; private places: readonly (readonly Place[])[]
+  constructor(bodies: readonly Body[], places: readonly (readonly Place[])[]) { this.bodies = bodies; this.places = places
     const g = new THREE.PlaneGeometry(2, 2), m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false })
     m.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vUv_; varying vec3 vUp_;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUv_ = uv; vUp_ = (modelViewMatrix * vec4(instanceMatrix[1].xyz, 0.0)).xyz;')

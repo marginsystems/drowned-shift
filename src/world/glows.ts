@@ -12,7 +12,7 @@ const lamp = (id: string, zone: Glow['zone'], at: V3, color: V3, strong: number,
   ({ id, zone, position: new THREE.Vector3(...at), color: new THREE.Color(...color).multiplyScalar(strong / (4 * Math.PI)), reach, power: 1, baked: true, ...(beam ? { beam: { dir: new THREE.Vector3(...beam.dir).normalize(), inner: beam.inner, outer: beam.outer } } : {}) })
 
 /** What is left of a lamp with the setting fewerFlashes: its strength, and how far its colour goes towards grey. A gun that jumps in strong light
- *  is a flash as well, and in saturated red even more so. Whoever changes a lamp measures: `node tools/flashes.mjs --fewer --at shutter,quay`. The building has its own, in signals.ts. */
+ *  is a flash as well, and in saturated red even more so. Whoever changes a lamp measures: `node tools/flashes.ts --fewer --at shutter,quay`. The building has its own, in signals.ts. */
 export const CALM = { power: 0.4, quay: 0.12, grey: 0.5 }
 const calmer = (c: THREE.Color, power: number) => { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return new THREE.Color(l, l, l).lerp(c, 1 - CALM.grey).multiplyScalar(power) }
 

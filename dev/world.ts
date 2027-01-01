@@ -1,5 +1,5 @@
 // The map on its own, for its owner: walk with WASD and the mouse, 1 to 4 opens a door, T brings the tide in, N shows the ways, G what is solid.
-// ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1, ?open=1 and ?night=1..10 (the tide that has just begun) set the scene, ?quality=low. For screenshots: tools/world/shots.mjs.
+// ?at=x,y,z,yaw,pitch puts the eye there, ?tide=0..1, ?open=1 and ?night=1..10 (the tide that has just begun) set the scene, ?quality=low. For screenshots: tools/world/shots.ts.
 import * as THREE from 'three'
 import { STEP, type Ctx } from '../src/contract.ts'
 import { createBus } from '../src/core/bus.ts'
@@ -18,7 +18,7 @@ const ctx = {
   assets: {
     texture: async (path: string, o?: { srgb?: boolean; repeat?: boolean }) => { const t = await textures.loadAsync(url(path)); if (o?.srgb) t.colorSpace = THREE.SRGBColorSpace; if (o?.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t },
     gltf: async (path: string) => { const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); return new GLTFLoader().loadAsync(url(path)) },
-    json: async (path: string) => (await get(path)).json(), binary: async (path: string) => (await get(path)).arrayBuffer(), pixels: async (path: string) => createImageBitmap(await (await get(path)).blob()), optional: async (load: () => Promise<unknown>) => load().catch(() => null),
+    json: async (path: string) => (await get(path)).json() as Promise<unknown>, binary: async (path: string) => (await get(path)).arrayBuffer(), pixels: async (path: string) => createImageBitmap(await (await get(path)).blob()), optional: async (load: () => Promise<unknown>) => load().catch(() => null),
   },
 } as unknown as Ctx
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap

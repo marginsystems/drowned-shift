@@ -15,7 +15,8 @@ export class Skin {
   private piece: Uint8Array
   private rims = -1
   private place: Float32Array; private at: Uint8Array; private by: Float32Array; private corners: Uint32Array; private first: Uint32Array; private ball: Float32Array; private X: Float32Array; private known: Uint32Array; private pose = 0
-  constructor(g: THREE.BufferGeometry, private joints: number) {
+  private joints: number
+  constructor(g: THREE.BufferGeometry, joints: number) { this.joints = joints
     const P = g.getAttribute('position'), A = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), kind = g.getAttribute('_part'), I = g.index, corner = (i: number) => I ? I.getX(i) : i, n = P.count, count = Math.floor((I ? I.count : n) / 3), own = new Uint8Array(count)
     this.piece = new Uint8Array(n)
     if (kind) for (let i = 0; i < n; i++) this.piece[i] = Math.round(kind.getW(i))

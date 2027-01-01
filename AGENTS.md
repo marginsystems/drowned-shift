@@ -23,14 +23,36 @@ The Three.js skills are in `.claude/skills/`. Use `threejs-game-rendering` for e
 - **Never commit Mixamo files to this repository**, nor anything made from them. Adobe allows them inside a game but not passed on as files. They live in the private repository `marginsystems/drowned-shift-private-assets`, cloned into `public/local/`, which git ignores. A clone without them must run and look finished with the free clips. Never attach a build that contains them to a public release, a public CI artifact or an issue.
 - The game runs in a sandboxed frame with an opaque origin: relative paths only, no request to another host, no IndexedDB, no SharedArrayBuffer, no `alert`. `localStorage` works, inside a `try`.
 - It starts muted-safe: no sound before the first click. Tests and playtests run muted.
-- Strict TypeScript. `three` 0.180. No new runtime dependency without a reason in the pull request.
+- `three` 0.180. No new runtime dependency without a reason in the pull request.
 - The simulation is deterministic: `ctx.random()` and `ctx.now`, never `Math.random` or the clock, so that tests can replay a run.
 - No allocation per step or per frame in a hot loop. Pools for shots, blood, sounds and the drowned.
+
+## TypeScript
+
+- Everything is strict TypeScript: the game, its tests, its test pages and its tools. A `.js`, `.mjs` or `.jsx` file fails the lint. Node starts a tool directly: `node tools/<name>.ts`.
+- On top of `strict`, `tsconfig.json` refuses unused names, paths without a return value, and `undefined` where a type does not name it. Only syntax that disappears with the types is allowed, so no `enum`, no `namespace` and no parameter properties. A set of numbers is an object `as const` with a type of the same name.
+- `npm run lint` has to pass without a warning, and CI runs it. `any`, `@ts-ignore`, `@ts-expect-error` and `eslint-disable` are errors, and so are a forgotten promise, a `switch` with a missing case and a file over 1,000 lines.
+- JSON, page data and files get their type once, at the place where they are read.
+- When a type could have caught a bug, the fix includes that type.
+- A rule that does not suit this game is changed in `eslint.config.ts`, in a pull request of its own that says why.
+
+## Code style
+
+- New code comes without comments. Say it with the name, the type or a test. Reasons and measurements go into the pull request or into `docs/`.
+- A test carries the name of the file it tests: `test/weapons/reach.test.ts` belongs to `src/weapons/reach.ts`.
+- The interface draws its own controls. No native `<select>`, checkbox, radio button, file button, `alert`, `confirm` or `prompt`. Every control works with the keyboard, a gamepad and a screen reader.
+
+## Issues and pull requests
+
+- Open an issue first. Its title names the problem, and the pull request says `Closes #N`.
+- Wait for the review of the issue with `mergestorm issue wait N`, and answer its points in one comment.
+- Send the branch through Mergestorm with Auto land on and watch it with `mergestorm stack watch <id>` until it has landed. Nobody pushes to `main`.
+- Small pull requests, one subject each. A big move goes out in several that can land one after another.
 
 ## Before a pull request
 
 ```bash
-npm run typecheck && npm test && npm run build && npm run check
+npm run typecheck && npm run lint && npm test && npm run build && npm run check
 ```
 
 `npm run check` opens the built game in a real browser and plays it. Then look at your work at 1440 × 900 with your own eyes: take a screenshot, open it, and say in the pull request what you saw, what you measured and what is not finished. Do not write that something works if you did not see it work.

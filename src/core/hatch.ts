@@ -15,7 +15,7 @@ interface Inside {
 export function openHatch(inside: Inside) {
   const { input, step, frame, screen } = inside
   let pilot: Pilot | null = null
-  // Which part is at work and since when, so that a call that never comes back has a name. See guard() in tools/browser.mjs.
+  // Which part is at work and since when, so that a call that never comes back has a name. See guard() in tools/browser.ts.
   const busy = { what: '', since: 0, calls: 0 }
   for (const [name, p] of inside.parts) for (const kind of ['step', 'frame'] as const) {
     const was = p[kind].bind(p) as (dt: number, alpha: number) => void, what = `${name}.${kind}`
@@ -52,6 +52,13 @@ export function openHatch(inside: Inside) {
     report() { return pilot && { ...pilot.report, doing: pilot.doing, done: pilot.done } },
     input,
   }
-  ;(window as unknown as { __shift: typeof hatch }).__shift = hatch
+  globalThis.__shift = hatch
+  return hatch
 }
 export type Hatch = Parameters<typeof openHatch>[0]
+export type Shift = ReturnType<typeof openHatch>
+
+declare global {
+  /** Only there in dev, or with ?check in the address. */
+  var __shift: Shift
+}

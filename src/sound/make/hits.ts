@@ -1,7 +1,7 @@
 // What a bullet meets, and what it did. A miss is dry and has a material. Flesh is a wet slap in the middle, the head a
 // bright bone crack over it, a kill drops the floor away underneath: three places on the scale, so eyes shut still works.
 import type { Surface } from '../../contract.ts'
-import { deal, Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
+import { deal, type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { clack } from './guns.ts'
 import { BONE, splash } from './dead.ts'
 

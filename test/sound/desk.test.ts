@@ -53,7 +53,7 @@ it('a burst ends with the full answer of the room, also when another gun speaks 
   burst(); other(); expect(heard.filter(([n]) => /^(tail|action)/.test(n)).map(([n]) => n)).toEqual(['tail.floor', 'action.lmg', 'action.sidearm', 'tail.floor']); expect(heard.find(([n]) => n === 'tail.floor')![1]).toBe(full); heard.length = 0; run(1); expect(heard.filter(([n]) => /^(tail|action)/.test(n))).toEqual([])
 })
 it('a room answers each gun in its own way: how much, how deep, how soon and how bright', () => {
-  wake(); run(1); const play = desk.mixer!.play.bind(desk.mixer!), seen: { name: string; more: number; rate: number; delay: number; cut?: number }[] = []
+  wake(); run(1); const play = desk.mixer!.play.bind(desk.mixer!), seen: { name: string; more: number; rate: number; delay: number; cut?: number | undefined }[] = []
   desk.mixer!.play = (name, at = null, more = 0, rate = 1, delay = 0, cut) => { if (/^tail/.test(name)) seen.push({ name, more, rate, delay, cut }); return play(name, at, more, rate, delay, cut) }
   const guns = ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'harpoon', 'flare'] as const; for (const weapon of guns) { ctx.bus.emit('weapon:fire', { weapon, origin: v(), dir: v(0, 0, -1), muzzle: v() }); run(1) }
   expect(seen.length).toBeGreaterThanOrEqual(guns.length); const first = guns.map((_, i) => seen.filter(s => s.delay > 0)[i])

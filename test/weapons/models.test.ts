@@ -7,8 +7,8 @@ import type { Ctx } from '../../src/contract.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { loadModels } from '../../src/weapons/models.ts'
 import { GUNS } from '../../src/weapons/table.ts'
-import { FROM, only, TO } from '../../tools/weapons/knife-hand.mjs'
-import { budgets } from '../../tools/size.mjs'
+import { FROM, only, TO } from '../../tools/weapons/knife-hand.ts'
+import { budgets } from '../../tools/size.ts'
 import { gltf } from './files.ts'
 
 interface Gltf {
@@ -66,7 +66,7 @@ describe('the modelled guns', () => {
   })
   it('only the hand with the knife is shipped, with every byte it had, since the arms hold every gun', () => {
     for (const id of Object.keys(GUNS)) expect(id in HELDS, `${id} is held by the arms`).toBe(true)
-    const all = readFileSync(FROM), one = readFileSync(TO); expect(TO).toBe(path('hands')); expect(one.equals(only(all, 'knife_hand')), 'run node tools/weapons/knife-hand.mjs').toBe(true)
+    const all = readFileSync(FROM), one = readFileSync(TO); expect(TO).toBe(path('hands')); expect(one.equals(only(all, 'knife_hand')), 'run node tools/weapons/knife-hand.ts').toBe(true)
     interface File { nodes: { name: string; mesh: number; extras: object }[]; meshes: { primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[]; accessors: { bufferView: number; count: number }[]; bufferViews: { byteOffset?: number; byteLength: number }[]; images: { bufferView: number; name: string }[]; materials: object[]; textures: object[] }
     const open = (b: Buffer) => { const long = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + long)) as File, bin = b.subarray(28 + long); return { g, bytes: (v: number) => { const { byteOffset = 0, byteLength } = g.bufferViews[v]; return bin.subarray(byteOffset, byteOffset + byteLength) } } }
     const a = open(all), b = open(one), was = a.g.nodes.find(n => n.name === 'knife_hand')!, is = b.g.nodes[0]

@@ -12,7 +12,8 @@ export class Hands {
   /** Since this reload began: the magazine has flown already, and the gun was thrown shut already. */
   private flown = false; private shut = false; private twirl: Strip | null = null
   private from = new THREE.Vector3(); private look = new THREE.Vector3()
-  constructor(private ctx: Ctx, private floor: (surface: Surface | undefined, at: THREE.Vector3) => string, private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null) {}
+  private ctx: Ctx; private floor: (surface: Surface | undefined, at: THREE.Vector3) => string; private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null
+  constructor(ctx: Ctx, floor: (surface: Surface | undefined, at: THREE.Vector3) => string, there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null) { this.ctx = ctx; this.floor = floor; this.there = there }
 
   stage(m: Mixer, id: string, stage: Events['weapon:reload']['stage']) {
     if (stage === 'start') { this.release(m); this.flown = this.shut = false }
@@ -32,7 +33,7 @@ export class Hands {
   release(m: Mixer) { if (this.twirl?.name === 'spin') m.stop(this.twirl, .05); this.twirl = null }
   private get proud() { const { slots, active } = this.ctx.weapons; return (slots?.[active]?.level ?? 0) > 0 }
   private fall(kind: 'magazine' | 'hull') {
-    const { from, look } = this, p = this.ctx.player.position; this.ctx.player.look?.(look) ?? look.set(0, 0, -1); look.y = 0; const l = look.length() || 1; from.set(p.x + look.z / l * ASIDE + look.x / l * .3, p.y + 1, p.z - look.x / l * ASIDE + look.z / l * .3)
+    const { from, look } = this, p = this.ctx.player.position; if (!this.ctx.player.look?.(look)) look.set(0, 0, -1); look.y = 0; const l = look.length() || 1; from.set(p.x + look.z / l * ASIDE + look.x / l * .3, p.y + 1, p.z - look.x / l * ASIDE + look.z / l * .3)
     const h = this.ctx.world.ray(from, DOWN, 6); from.y = h ? h.point.y : p.y; this.there(`${kind}.${this.floor(h?.surface, from)}`, from, 0, 1, FALLS)
   }
 }

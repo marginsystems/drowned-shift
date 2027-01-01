@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { arc, B, readSet, rotate, type ClipFile } from '../../src/zombies/motion.ts'
 import { Mode, type Drowned } from '../../src/zombies/sim.ts'
 import { captured, dir, read, stage } from './stage.ts'
-import { joint, leg, readRig } from '../../tools/zombies/motion.mjs'
+import { joint, leg, readRig } from '../../tools/zombies/motion.ts'
 
 let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
 

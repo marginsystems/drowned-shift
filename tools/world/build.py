@@ -1,6 +1,6 @@
 """Builds the cannery and bakes its light. pip install bpy pillow numpy, then
 
-node --experimental-strip-types tools/world/export-layout.mjs layout.json
+node tools/world/export-layout.ts layout.json
 python tools/world/build.py layout.json SCANS public/world [--size 2048] [--samples 256] [--view out.png@x,y,z,yaw,pitch ...]
 
 SCANS is the folder textures.py uses. With --view it renders pictures instead of baking.

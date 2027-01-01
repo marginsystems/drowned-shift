@@ -35,7 +35,8 @@ const LAST = { bow: 1.4, heave: 0.1, crack: 1.4, lean: 0.4, up: 0.8, in: 1.6 }
 const PULL: Record<Gait, [number, number]> = { walk: [0.62, 1.83], run: [0.46, 1.25], sprint: [0.35, 0.9], crawl: [0.7, 2.1] }
 /** Who stands so near to a window with a gap is what they reach for, and no plank is pulled. Metres into the room and to each side of the opening. */
 const NEAR = { deep: 1.55, side: 0.7 }
-const enum At { Off, On, Hands, Loose }
+const At = { Off: 0, On: 1, Hands: 2, Loose: 3 } as const
+type At = typeof At[keyof typeof At]
 /** A piece of wood that may fall. Its place is that of its own middle. */
 interface Body { pos: THREE.Vector3; q: THREE.Quaternion; vel: THREE.Vector3; spin: THREE.Vector3; settle: number; still: boolean; inside: boolean; long: number; high: number }
 interface Plank {
@@ -124,7 +125,7 @@ function plankShape(long: number, high: number, k: number, end: number, crack: n
   // Only the torn end has a point for each tooth. From there on a plank is a box with its bevels: these points of the ring.
   const plain = [0, C - 1, C, C + 1, C + 2, 2 * C + 1, 2 * C + 2, 2 * C + 3], whole = ring.map((_, j) => j)
   function piece(at: ((j: number) => number)[], cap: number) { // from the left to the right, and a cap on the outer end
-    const sets = at.map((x, s) => { const on = x === torn ? whole : plain, base = out.p.length / 3; for (const j of on) { const [y, z, ny, nz, u] = ring[j], px = x(j); put(px, y + wave(px), z, 0, ny, nz, tint, 1, KIND.wood, mix(u0, u1, u), px / 2 + shift) } return { on, base } })
+    const sets = at.map(x => { const on = x === torn ? whole : plain, base = out.p.length / 3; for (const j of on) { const [y, z, ny, nz, u] = ring[j], px = x(j); put(px, y + wave(px), z, 0, ny, nz, tint, 1, KIND.wood, mix(u0, u1, u), px / 2 + shift) } return { on, base } })
     /** Joins two rings, the left one first. Between two corners of the box the longer row goes to the nearest of the shorter one. */
     const join = (a: (typeof sets)[number], b: (typeof sets)[number], to: number[]) => { for (let m = 0; m < 8; m++) {
       const row = ({ on, base }: typeof a) => { const from = on.indexOf(plain[m]), end = on.indexOf(plain[(m + 1) % 8]), n = (end - from + on.length) % on.length; return Array.from({ length: n + 1 }, (_, i) => base + (from + i) % on.length) }, p = row(a), q = row(b)
@@ -196,7 +197,8 @@ class Window {
   readonly told: Held = { on: [0, 0], at: [new THREE.Vector3(), new THREE.Vector3()], turn: [new THREE.Quaternion(), new THREE.Quaternion()] }
   private readonly rest: Float32Array; private readonly restN: Float32Array
   private readonly pos: THREE.BufferAttribute; private readonly nor: THREE.BufferAttribute
-  constructor(ctx: Ctx, look: Look, material: THREE.Material, readonly spot: WindowSpot, readonly index: number) {
+  readonly spot: WindowSpot; readonly index: number
+  constructor(ctx: Ctx, look: Look, material: THREE.Material, spot: WindowSpot, index: number) { this.spot = spot; this.index = index
     this.root = anchor(spot, `boards:${spot.id}`)
     const side = spot.width / 2 + 0.12, wall = Math.max(wallAt(ctx.world, spot, side, spot.sill + 0.5), wallAt(ctx.world, spot, -side, spot.sill + 0.5))
     // The contract gives the sill. The top is where a ray up through the opening meets the lintel.

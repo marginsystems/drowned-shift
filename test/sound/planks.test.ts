@@ -11,7 +11,8 @@ const STEP = 1 / 60, v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 /** One at a window, whose plank lies along the wall, turned by yaw. off: how far the plank is off the wall, slide: how far the hand has gone along it. */
 class Puller {
   state = 'window'; on: [number, number] = [0, 0]; off = 0; slide = 0; at = [v(), v()] as const; turn = [new THREE.Quaternion(), new THREE.Quaternion()] as const; away = false
-  constructor(readonly id: number, readonly x = 0, readonly yaw = 0, readonly z = -4) {}
+  readonly id: number; readonly x: number; readonly yaw: number; readonly z: number
+  constructor(id: number, x = 0, yaw = 0, z = -4) { this.id = id; this.x = x; this.yaw = yaw; this.z = z }
   grip() { if (this.away || !(this.on[0] + this.on[1])) return null; const q = new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), this.yaw); for (const s of [0, 1]) { this.at[s].set((s ? -.16 : .16) + this.slide, 1.5 + this.off * .5, this.off * .866).applyQuaternion(q).add(v(this.x, 0, this.z)); this.turn[s].copy(q) } return { on: this.on, at: this.at, turn: this.turn } }
 }
 let all: Puller[], heard: { name: string; at: Place; more: number; t: number }[], now: number, planks: Planks, grip: ((id: number) => ReturnType<Puller['grip']>) | undefined

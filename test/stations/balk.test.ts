@@ -1,5 +1,5 @@
 // What one cannot pay for gives a little and falls back. Only the picture of it moves, and it ends exactly where it was.
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STEP, type Spot } from '../../src/contract.ts'
 import { BALK } from '../../src/stations/balk.ts'

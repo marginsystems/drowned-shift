@@ -32,7 +32,7 @@ function sizes(build: boolean) {
 /** Names in public/local/manifest.json: a list, an object by name, or either of them under "files". Without the file, none. */
 function local(): string[] {
   if (!existsSync(manifest)) return []
-  const all = JSON.parse(readFileSync(manifest, 'utf8')), at = all.files ?? all
+  const all = JSON.parse(readFileSync(manifest, 'utf8')) as { files?: object } | unknown[], at = 'files' in all && all.files ? all.files : all
   return Array.isArray(at) ? at.map(String) : Object.keys(at)
 }
 

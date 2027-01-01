@@ -13,7 +13,7 @@ export const LEG_AXIS = [[0.995, 0.093, 0], [0.995, 0.087, 0]] as const
 /** toes: a straight leg has no such axis, and lies as its toes do: how far they may point beside its front. */
 export const LEG = { free: [0.35, 0.4], bent: [0.12, 0.4], most: 0.3, toes: 0.5 }
 /** What a hinge is, for the left and the right one of a body: the bone above it, and the values above. near, calm: the cosines of free and most. */
-class Joint { near: number[]; calm: number; constructor(readonly left: number, readonly right: number, readonly axis: readonly (readonly number[])[], readonly free: number[], readonly bent: number[], readonly most: number, readonly toes = 0) { this.near = free.map(Math.cos); this.calm = Math.cos(most) } }
+class Joint { near: number[]; calm: number; readonly left: number; readonly right: number; readonly axis: readonly (readonly number[])[]; readonly free: number[]; readonly bent: number[]; readonly most: number; readonly toes: number; constructor(left: number, right: number, axis: readonly (readonly number[])[], free: number[], bent: number[], most: number, toes = 0) { this.left = left; this.right = right; this.axis = axis; this.free = free; this.bent = bent; this.most = most; this.toes = toes; this.near = free.map(Math.cos); this.calm = Math.cos(most) } }
 const ELBOWS = new Joint(B.armL, B.armR, AXIS, ELBOW.free, ELBOW.bent, ELBOW.most), KNEES = new Joint(B.thighL, B.thighR, LEG_AXIS, LEG.free, LEG.bent, LEG.most, LEG.toes)
 /** Of the arm in hand: where its two bones point, about what the elbow bends and how much that counts, and the axis of one bone. */
 const D = new Float32Array(6), N = new Float32Array(3), A = new Float32Array(3), Q = new Float32Array(4)
@@ -22,7 +22,8 @@ let much = 0
 /** What a body has to remember of its arms, or of its legs: for each of the four bones (upper arm and forearm on the left, then on the right) where it pointed a step ago, and where its axis did. */
 class Hinges {
   to = new Float32Array(12); axis = new Float32Array(12); known = false
-  constructor(private joint: Joint) {}
+  private joint: Joint
+  constructor(joint: Joint) { this.joint = joint }
   /** Both arms of a body that stands. fresh: it was just put there, so there is nothing to go on from. */
   step(wq: Float32Array, wp: Float32Array, fresh: boolean) { const j = this.joint; if (fresh) this.known = false; this.limb(0, wq, wp, j.left); this.limb(1, wq, wp, j.right); this.known = true }
   /** Only looks how both lie, to go on from there. */

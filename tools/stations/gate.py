@@ -2,7 +2,7 @@
 
     pip install build123d trimesh embreex scipy numpy
     python tools/stations/gate.py public/stations/gate.bin [--no-check]
-    node tools/stations/lighter.mjs public/stations/gate.bin
+    node tools/stations/lighter.ts public/stations/gate.bin
 
 The second step leaves out the corners that nobody can see; the tests hold the file to what it weighs after that.
 

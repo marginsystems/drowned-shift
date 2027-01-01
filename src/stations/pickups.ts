@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import type { Ctx, PickupId } from '../contract.ts'
 import type { Bits } from './bits.ts'
-import { clamp, from, Kit, lathe, mix, noise, picture, pipe, smooth, type Geo, type Lamp } from './build.ts'
+import { clamp, from, Kit, lathe, mix, noise, pipe, smooth, type Geo, type Lamp } from './build.ts'
 import { letters } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
 import { eyes, type Station } from './place.ts'

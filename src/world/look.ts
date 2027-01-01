@@ -28,7 +28,7 @@ import { createWet } from './wet.ts'
 /** short: two bytes for each index and not four. low, wide: where the texture coordinates begin, and how far they go in the 65,535 steps of the file. */
 interface MeshInfo { name: string; props: boolean; vertices: number; triangles: number; short: boolean; low: [number, number]; wide: [number, number]; index: number; p: number; n: number; uv: number; lm: number; a: number; b: number; c: number; d: number; t: number }
 interface Box { zone: ZoneId; low: number[]; step: number[]; count: number[]; first: number }
-/** rooms-thin.bin, by tools/world/thin.mjs: for each room the lists of triangles that are left of it, where each begins and how many it has. */
+/** rooms-thin.bin, by tools/world/thin.ts: for each room the lists of triangles that are left of it, where each begins and how many it has. */
 interface Thin { meshes: { name: string; props: boolean; levels: [number, number][] }[] }
 interface Info { size: number; reach: { moon: number; lamps: number; live: number }; meshes: MeshInfo[]; probes: { width: number; height: number; depth: number; boxes: Box[]; moon: number; lamps: number } }
 
@@ -39,7 +39,7 @@ export interface Look {
   setDoor(id: DoorId, open: boolean, at_once?: boolean): void
   /** For the tests and the page of this part. */
   building: THREE.Group; lamps: Lamps; mirror: Mirror; glows: Glows
-  /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.mjs needs that. */
+  /** Opens the sea and every room all round, for pictures that no eye of the game takes. tools/world/rooms.ts needs that. */
   open(): THREE.Object3D[]
   /** Releases world textures and reflection targets on page teardown. */
   dispose(): void
@@ -48,7 +48,7 @@ export interface Look {
 const SURFACES = 19, PROP_LAYERS = 20
 /** The whole picture. */
 const ALL: Part = [-1, -1, 1, 1]
-/** The kinds in which there is each room, as LEVELS in tools/world/thin.mjs has them: whole, with surfaces that moved by a centimetre at most, and by four. */
+/** The kinds in which there is each room, as LEVELS in tools/world/thin.ts has them: whole, with surfaces that moved by a centimetre at most, and by four. */
 const WHOLE = 0, AFAR = 1, WET = 2
 /** How far away the opening is, in metres, from which on what lies behind it is thinned: a centimetre is less than a point of the picture there. */
 const FAR = 8

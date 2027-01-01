@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { count } from '../../tools/limits.mjs'
+import { count } from '../../tools/limits.ts'
 
 const FLAT = 0x0DE1, CUBE = 0x8513, LAYERS = 0x8C1A, DEEP = 0x806F, RGBA8 = 0x8058, HALF = 0x881A, MB = 1048576
 const batch = { multiDrawElementsWEBGL() {}, multiDrawArraysWEBGL() {}, multiDrawElementsInstancedWEBGL() {}, multiDrawArraysInstancedWEBGL() {} }
-let gl: Record<string, (...a: unknown[]) => any>, look: { __card(): { pictures: number; unknown: string[] }; __drawn: { triangles: number; largest: number } }
+let gl: Record<string, (...a: unknown[]) => unknown>, look: { __card(): { pictures: number; unknown: string[] }; __drawn: { triangles: number; largest: number } }
 beforeEach(() => {
   const names = ['bindTexture', 'texStorage2D', 'texStorage3D', 'texImage2D', 'texImage3D', 'generateMipmap', 'compressedTexImage2D', 'compressedTexImage3D', 'copyTexImage2D', 'deleteTexture', 'framebufferTexture2D', 'framebufferTextureLayer', 'drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'drawRangeElements']
   class Fake {} for (const n of names) (Fake.prototype as Record<string, unknown>)[n] = () => {}
@@ -41,7 +41,7 @@ it('counts every triangle, one copy of what is drawn many times for a piece, and
   const T = 4, had = () => { const { triangles, largest } = look.__drawn; look.__drawn.triangles = look.__drawn.largest = 0; return [triangles, largest] }
   gl.drawElementsInstanced!(T, 300, 0, 0, 5000); expect(had()).toEqual([500000, 100]); gl.drawArraysInstanced!(T, 0, 30, 7); expect(had()).toEqual([70, 10])
   gl.drawElements!(T, 900, 0, 0); gl.drawArrays!(T, 0, 600); gl.drawArrays!(1, 0, 60000); gl.drawArrays!(5, 0, 4); expect(had()).toEqual([502, 300]) // lines have none, a strip of 4 points has two
-  const e = gl.getExtension!('WEBGL_multi_draw'); e.multiDrawElementsWEBGL(T, new Int32Array([999, 300, 600]), 1, 0, null, 0, 2); expect(had()).toEqual([300, 300])
+  const e = gl.getExtension!('WEBGL_multi_draw') as Record<keyof typeof batch, (...a: unknown[]) => void>; e.multiDrawElementsWEBGL(T, new Int32Array([999, 300, 600]), 1, 0, null, 0, 2); expect(had()).toEqual([300, 300])
   e.multiDrawArraysWEBGL(T, null, 0, [300, 300], 0, 2); expect(had()).toEqual([200, 200])
   e.multiDrawElementsInstancedWEBGL(T, [300, 600], 0, 0, null, 0, [9, 2, 3], 1, 2); expect(had()).toEqual([800, 300]); e.multiDrawArraysInstancedWEBGL(T, null, 0, [300, 600], 0, [2, 3], 0, 2); expect(had()).toEqual([800, 300])
 })

@@ -59,13 +59,13 @@ export interface Fitting {
   /** What the fingers must not go through: all that can be seen below these. The other arm can be one of them, after a frame in which it holds the gun. */
   solid: readonly THREE.Object3D[]
   /** The middle of the front of the trigger, in the space of `gun`. None: where the grip of the file has it. */
-  trigger?: THREE.Vector3
+  trigger?: THREE.Vector3 | undefined
   /** The thing is thicker or thinner than what the grip was made for: moves the hand up to 12 mm along where its palm looks, until the palm lies on it. */
-  seat?: boolean
+  seat?: boolean | undefined
   /** Fingers, 0 to 3, that hold something thin: once they touch it, their last joint goes on around it until the tip lies on something too. */
-  around?: readonly number[]
+  around?: readonly number[] | undefined
   /** Little finger around a corner. Local knuckle angles and curl of both outer joints, in radians, before fitting. */
-  tuck?: readonly [lift: number, roll: number, inward: number, curl: number]
+  tuck?: readonly [lift: number, roll: number, inward: number, curl: number] | undefined
 }
 /** What came of it, for index, middle, ring, little finger and thumb: whether it has found something to touch, and how far it is from it, in metres (below 0: in it).
  *  `pull`: the same for the first finger on the trigger. `seat`: how far the hand was moved towards the thing. */

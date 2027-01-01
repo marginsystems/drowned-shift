@@ -43,7 +43,7 @@ void main() {
   dome.frustumCulled = false; dome.renderOrder = -1; group.add(dome)
 
   // Fine near the walls, where it breaks; coarse further out. Each corner knows how high the ground is under it.
-  const line = (a: number, b: number) => { const out: number[] = []; for (let x = a; x <= b; x += 0.9) out.push(x); for (let k = 1, d = 1.6; d < 150; k++, d *= 1.5) { out.unshift(a - d); out.push(out[out.length - 1]! + (d - d / 1.5)) } return out }
+  const line = (a: number, b: number) => { const out: number[] = []; for (let x = a; x <= b; x += 0.9) out.push(x); for (let d = 1.6; d < 150; d *= 1.5) { out.unshift(a - d); out.push(out[out.length - 1]! + (d - d / 1.5)) } return out }
   const xs = line(BUILDING.x0 - 16, BUILDING.x1 + 16), zs = line(BUILDING.z0 - 18, BUILDING.z1 + 16), at: number[] = [], ground: number[] = [], tri: number[] = []
   const inside = (x: number, z: number) => x > BUILDING.x0 + 0.3 && x < BUILDING.x1 - 0.3 && z > BUILDING.z0 + 0.3 && z < BUILDING.z1 - 0.3 && !(x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z < SLIP.top)
   const slip = (x: number, z: number) => x > SLIP.x0 - 1 && x < SLIP.x1 + 1 && z > BUILDING.z0 && z < SLIP.top + 1 // it comes in and up the ramp, and ends behind the edge of the quay and not before it

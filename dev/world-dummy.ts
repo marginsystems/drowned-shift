@@ -1,4 +1,4 @@
-// Somebody to look at: a plain figure of a person's size, to judge light, shadow and silhouette by. Used by tools/world/shots.mjs --dummy.
+// Somebody to look at: a plain figure of a person's size, to judge light, shadow and silhouette by. Used by tools/world/shots.ts --dummy.
 import * as THREE from 'three'
 import type { Ctx } from '../src/contract.ts'
 

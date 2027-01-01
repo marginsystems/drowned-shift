@@ -23,7 +23,7 @@ export interface Now {
   /** 0..1 behind the sights, and how often the gun has been overhauled. */
   aimed?: number; level?: number
   /** 0..1 how far a wall holds the gun back, as it was in the picture before. */
-  tuck?: number
+  tuck?: number | undefined
   /** The setting for fewer flashes: nothing crosses the picture. */
   calm?: boolean
   /** A flare flies or burns. */
@@ -67,7 +67,7 @@ export const CUES: Record<string, readonly Cue[]> = {
 /** Position then rotation of a part, from its rest. */
 export type Offset = [number, number, number, number, number, number]
 /** `part` adds up within one frame: the hand can let go of a magazine and reach for the bolt at once. */
-export interface Frame { gun: Pose; /** Width divided by height of the gameplay view. */ aspect?: number; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** See Hold.out. */ out?: number; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; /** What is in the hand. A blade is moved by its whole self. */ model?: Model | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
+export interface Frame { gun: Pose; /** Width divided by height of the gameplay view. */ aspect?: number; /** Its place from the hip: x, y, z and the three turns. */ hip?: readonly number[]; /** See Hold.out. */ out?: number | undefined; /** The arms of reach.ts, if they hold this gun. */ arms?: Reach | null; /** What is in the hand. A blade is moved by its whole self. */ model?: Model | null; part(name: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number): void; hide(name: string, on: boolean): void
   /** A hand lets go and takes something else: one of the grips in grips.ts, `k` of the way there, held off it by x, y, z. A later one goes over an earlier one. */
   hold(hand: 'left' | 'right', grip: string, k: number, x?: number, y?: number, z?: number): void
   /** The fingers of a hand let go, `k` of the way. */
@@ -105,7 +105,7 @@ function alone(n: Now, f: Frame, from: number, to: number, share: number, size =
   f.gun.rz -= 0.17 * k; f.gun.ry += 0.07 * k; f.gun.y += 0.012 * k; f.gun.x -= 0.006 * k; f.gun.rx += 0.06 * rock; f.gun.z += 0.008 * rock
 }
 /** A bolt that the last round has left open: a glance into the empty chamber, from the last shot until the hands get to work. The right side of the gun rolls to the eye for it.
- *  A long gun only leans: rolled all the way and back right after its last shots, it flashed more than three times a second next to the boiler (tools/flashes.mjs). */
+ *  A long gun only leans: rolled all the way and back right after its last shots, it flashed more than three times a second next to the boiler (tools/flashes.ts). */
 export function glance(n: Now, f: Frame, size = 1) {
   if (n.mag > 0 || !n.empty && n.stage !== 'none' || n.stage !== 'none' && n.stage !== 'out') return
   const was = key(n.since, [0.14, 0], [0.3, 1], [0.8, 1], [1.3, 0]), k = (n.stage === 'none' ? was : Math.max(was * key(n.part, [0.05, 1], [0.7, 0]), key(n.part, [0, 0], [0.24, 0.6], [0.7, 0]))) * (1 - (n.aimed ?? 0)) * size
@@ -184,7 +184,7 @@ export const beside = (n: Now) => n.stage === 'none' ? n.tuck ?? 0 : 0
 /** The lever of an overhauled gun in one hand: the gun is thrown down and up again, and what it weighs opens and shuts it. 0 shut and 1 open. */
 export const thrown = (n: Now) => n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
 export function fling(n: Now, f: Frame, size: number) {
-  // Once up and back down. With a swing down before it, or twice as far, it flashed more than three times a second next to the boiler (tools/flashes.mjs).
+  // Once up and back down. With a swing down before it, or twice as far, it flashed more than three times a second next to the boiler (tools/flashes.ts).
   const k = key(n.part, [0, 0], [0.16, -0.12], [0.48, 1], [0.95, 0]) * size
   f.gun.rx += 0.16 * k; f.gun.y += 0.018 * k; f.gun.z -= 0.02 * k
 }

@@ -262,7 +262,7 @@ const CONE = Math.cos(SHOULDER.cone), MIDDLE = (SHOULDER.least + SHOULDER.most) 
 function shoulders(f: Fall, build: Build, first: boolean, dt: number) {
   const x = f.x, o = f.o, r = build.arms, strain = f.strain; frame(x, P.armL, P.armR, P.chest, P.neck, q1)
   for (let i = 0; i < 2; i++) {
-    const a = ARMS[i] * 3, e = a + 3, h = a + 6, side = i ? -1 : 1; let ux = x[e] - x[a], uy = x[e + 1] - x[a + 1], uz = x[e + 2] - x[a + 2], n = 1 / (long(ux, uy, uz) || 1); ux *= n; uy *= n; uz *= n
+    const a = ARMS[i] * 3, e = a + 3, h = a + 6, side = i ? -1 : 1; let ux = x[e] - x[a], uy = x[e + 1] - x[a + 1], uz = x[e + 2] - x[a + 2]; const n = 1 / (long(ux, uy, uz) || 1); ux *= n; uy *= n; uz *= n
     rotate(q1, 0, r[i * 6], r[i * 6 + 1], r[i * 6 + 2], v0, 0); const along = v0[0] * ux + v0[1] * uy + v0[2] * uz
     if (along < CONE) { const d = Math.min(0.02, (CONE - along) * SHOULDER.share / n); for (let k = 0; k < 3; k++) { const w = v0[k] * d; x[e + k] += w; x[h + k] += w; o[e + k] += w * 0.7; o[h + k] += w * 0.7 } }
     const lx = x[h] - x[e], ly = x[h + 1] - x[e + 1], lz = x[h + 2] - x[e + 2], nx = uy * lz - uz * ly, ny = uz * lx - ux * lz, nz = ux * ly - uy * lx, bent = long(nx, ny, nz) / (long(lx, ly, lz) || 1); if (bent < 0.12) continue

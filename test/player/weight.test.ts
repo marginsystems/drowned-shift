@@ -10,7 +10,7 @@ import { box, createStage } from './room.ts'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 async function stage(id = 'carbine', height = 0) {
-  const s = createStage([box(-60, -1, -90, 60, 0, 60)], [], V(0, 0, 0)), { ctx, keys } = s, player = createPlayer(ctx), w = createWeapons(ctx)
+  const s = createStage([box(-60, -1, -90, 60, 0, 60)], [], V(0, 0, 0)), { ctx } = s, player = createPlayer(ctx), w = createWeapons(ctx)
   ctx.player = player; ctx.weapons = w; await player.init(); await w.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' }); if (id !== 'sidearm') w.give(id)
   const arm = ctx.scene.getObjectByName('gun in hand')!.children[0], p = V(0, 0, 0), wide = 50 / Math.tan(26 * Math.PI / 180)
   // Only the direct child is the rifle. A shotgun also has a moving part named lever.

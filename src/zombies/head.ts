@@ -91,7 +91,8 @@ export const HEADS = 6
 export class LooseHeads {
   readonly slots = Array.from({ length: HEADS }, () => new Head())
   private next = 0
-  constructor(private rig: Rig) {}
+  private rig: Rig
+  constructor(rig: Rig) { this.rig = rig }
   clear() { this.next = 0; for (const head of this.slots) head.body = -1 }
   step(world: World, dt: number) { for (const head of this.slots) head.step(world, dt) }
   release(z: Drowned, point: Vector3, dir: Vector3, push: number) {

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Events, Gait } from '../../src/contract.ts'
-import { Way, WAYS } from '../../src/zombies/death.ts'
+import { WAYS } from '../../src/zombies/death.ts'
 import { B } from '../../src/zombies/motion.ts'
 import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, stage } from './stage.ts'

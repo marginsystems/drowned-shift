@@ -12,7 +12,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { loadArms, type Arm } from '../src/weapons/arms.ts'
 import { HOLDS } from '../src/weapons/holds.ts'
 
-interface Place { pose: string; at: [number, number, number]; /** Degrees around x, y and z. */ turn?: [number, number, number]; seat?: boolean; /** Also around the right hand. */ over?: boolean }
+interface Place { pose: string; at: [number, number, number]; /** Degrees around x, y and z. */ turn?: [number, number, number] | undefined; seat?: boolean; /** Also around the right hand. */ over?: boolean }
 /**
  * Where each hand holds each gun: the grip points in the space of the gun, metres. For whoever puts the arms into the game.
  * `trigger`: the middle of what can be touched of its front. Below the body of the smg only its lower end looks out.

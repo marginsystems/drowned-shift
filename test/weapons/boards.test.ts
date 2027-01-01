@@ -1,4 +1,4 @@
-// The light guns for the boards and the crane, from the real files. tools/weapons/boards.mjs makes them.
+// The light guns for the boards and the crane, from the real files. tools/weapons/boards.ts makes them.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'

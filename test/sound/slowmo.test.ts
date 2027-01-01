@@ -10,7 +10,7 @@ import { DEEP, TIMES } from '../../src/sound/slowmo.ts'
 
 /** A dial that really turns, worked out from what it was told, so that a sound can be followed to its end. */
 class Dial {
-  told: { t: number; v: number; tau: number }[] = []; private base = 0; constructor(private readonly clock: { currentTime: number }) {}
+  told: { t: number; v: number; tau: number }[] = []; private base = 0; private readonly clock: { currentTime: number }; constructor(clock: { currentTime: number }) { this.clock = clock }
   get value() { return this.at(this.clock.currentTime) } set value(v: number) { this.base = v; this.told = [] }
   setValueAtTime(v: number, t: number) { this.told.push({ t, v, tau: 0 }) } setTargetAtTime(v: number, t: number, tau: number) { this.told.push({ t, v, tau }) } cancelScheduledValues(t: number) { const now = this.at(t); this.told = this.told.filter(e => e.t < t); if (!this.told.length) this.base = now }
   at(t: number) { let v = this.base, to = v, tau = 0, from = 0; const get = (u: number) => tau ? to + (v - to) * Math.exp(-(u - from) / tau) : to; for (const e of this.told) { if (e.t > t) break; v = get(e.t); from = e.t; to = e.v; tau = e.tau; if (!tau) v = to } return get(t) }

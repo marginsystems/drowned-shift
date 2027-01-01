@@ -80,7 +80,7 @@ export function createContact(scene: THREE.WebGLRenderTarget, pass: (uniforms: R
     uniforms: { depth: shared.depth, turned: shared.turned, glass: shared.glass, contact: u(calm.texture) },
     resize(w: number, h: number) {
       const a = Math.max(1, w >> 1), b = Math.max(1, h >> 1)
-      raw.setSize(a, b); calm.setSize(a, b); shared.size.value.set(w, h); blur.uniforms.last!.value.set(a - 1, b - 1)
+      raw.setSize(a, b); calm.setSize(a, b); shared.size.value.set(w, h); (blur.uniforms.last!.value as THREE.Vector2).set(a - 1, b - 1)
     },
     quality(q: 'high' | 'low') { const [ways, steps] = WAYS[q]; if (look.defines.WAYS !== ways) { look.defines.WAYS = ways; look.defines.STEPS = steps; look.needsUpdate = true } },
     /** After the scene is drawn, before the picture is put together. */

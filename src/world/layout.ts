@@ -360,7 +360,7 @@ export const SIGNALS: Record<'tide' | 'red' | 'green' | 'far', Signal> = {
 /** The lanterns of the harbour hang on this much chain. */
 export const LANTERN = 3.5
 /** Where the pictures all round were taken that shiny things show (rooms.ts): three in each zone, one in the nook of the boiler house and one out at sea.
- *  The order is that of the layers in the files. After a change here, or a new bake: node tools/world/rooms.mjs */
+ *  The order is that of the layers in the files. After a change here, or a new bake: node tools/world/rooms.ts */
 export const VIEWS: V3[] = [
   [-17, 1.6, -6.2], [-4.6, 1.6, -6.2], [-11, 1.6, -14.3], // packing
   [-17.2, 1.5, 9.6], [-9.3, 1.5, 9.6], [-13.1, 1.5, 2.7], // cold

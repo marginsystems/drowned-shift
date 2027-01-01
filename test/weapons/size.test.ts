@@ -9,7 +9,7 @@ import { GUNS } from '../../src/weapons/table.ts'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 async function stage(gun: WeaponId) {
-  const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6), { ctx, keys } = s
+  const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6), { ctx } = s
   const me = ctx.player = createPlayer(ctx) as Body, w = ctx.weapons = createWeapons(ctx); await me.init(); await w.init(); ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
   const run = (seconds: number) => { for (let i = Math.round(seconds / STEP); i > 0; i--) { ctx.now += STEP; me.step(STEP); w.step(STEP); me.frame(STEP, 1); w.frame(STEP, 1) } }
   if (gun !== 'sidearm') w.give(gun); run(2)

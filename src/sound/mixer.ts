@@ -48,7 +48,8 @@ export class Mixer {
   /** Counted for the tests. */
   played = 0; dropped = 0
 
-  constructor(readonly ac: BaseAudioContext, readonly bank: Bank, private readonly rand: Rand) {
+  readonly ac: BaseAudioContext; readonly bank: Bank; private readonly rand: Rand
+  constructor(ac: BaseAudioContext, bank: Bank, rand: Rand) { this.ac = ac; this.bank = bank; this.rand = rand
     const g = (v = 1) => { const n = ac.createGain(); n.gain.value = v; return n }
     this.outer = g(); this.gate = g(0); this.hole = g(); this.out = g(0); this.room = g(); this.ear = ac.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = OPEN; this.ear.Q.value = .5
     for (const id of BUSES) { this.bus[id] = g(); this.dip[id] = g(); this.bus[id].connect(this.dip[id]).connect(id === 'self' || id === 'music' ? this.gate : this.outer) }

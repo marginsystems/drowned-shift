@@ -78,7 +78,7 @@ describe('phone picture downscaling', () => {
     let closed = 0
     vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob([new Uint8Array(4)]) }))
     vi.stubGlobal('createImageBitmap', async (src: unknown, opts?: { resizeWidth?: number; resizeHeight?: number }) => {
-      if (opts?.resizeWidth) calls.push({ resizeWidth: opts.resizeWidth, resizeHeight: opts.resizeHeight })
+      if (opts?.resizeWidth) calls.push({ resizeWidth: opts.resizeWidth, ...(opts.resizeHeight !== undefined && { resizeHeight: opts.resizeHeight }) })
       const w = opts?.resizeWidth ?? 2048, h = opts?.resizeHeight ?? 1024
       return { width: w, height: h, close() { closed++ }, src }
     })

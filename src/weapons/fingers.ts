@@ -87,7 +87,7 @@ const near = (now: number, want: number, quick: boolean, dt: number) => quick ||
 export function limb(node: THREE.Object3D, j: Joints, grips: Readonly<Record<string, Taken>> = {}, part: (name: string) => THREE.Object3D | null = () => null, carry = j) {
   const rest = grip(j), idle = grip(carry).ways, o = vec(j.at), back = rest.turn.clone().invert(), wrist = vec(j.wrist).sub(o)
   const bones = Array.from({ length: ARM + 1 }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b }), skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()))
-  const meshes: THREE.Mesh[] = []; node.traverse(m => { if (m instanceof THREE.Mesh) meshes.push(m) })
+  const meshes: THREE.Mesh[] = []; node.traverse(m => { if (m instanceof THREE.Mesh) meshes.push(m as THREE.Mesh) })
   for (const m of meshes) {
     const g = m.geometry as THREE.BufferGeometry
     // The same hand loaded once is weighed once.
@@ -140,7 +140,7 @@ export function limb(node: THREE.Object3D, j: Joints, grips: Readonly<Record<str
       // The arm goes from the wrist to the elbow, wherever the gun has taken the hand, as far as a wrist bends.
       if (away > 0) {
         const arm = ways[WAYS - 1]; swung.copy(node.quaternion); goal.copy(elbow).sub(spot.copy(wrist).applyQuaternion(swung).add(node.position)).normalize().applyQuaternion(swung.multiply(rest.turn).invert())
-        if (goal.y > -BENDS) goal.y = 0, goal.setLength(Math.sqrt(1 - BENDS * BENDS)).y = -BENDS
+        if (goal.y > -BENDS) { goal.y = 0; goal.setLength(Math.sqrt(1 - BENDS * BENDS)).y = -BENDS }
         arm.lerp(goal, away).normalize()
       }
       hand.bend()

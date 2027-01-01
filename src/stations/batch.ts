@@ -20,7 +20,8 @@ export class Batch {
   private sealed = false
   private readonly pieces: Piece[] = []
   get placed(): readonly Piece[] { return this.pieces }
-  constructor(private readonly material: THREE.Material, private readonly name: string, private readonly casts: boolean) {}
+  private readonly material: THREE.Material; private readonly name: string; private readonly casts: boolean
+  constructor(material: THREE.Material, name: string, casts: boolean) { this.material = material; this.name = name; this.casts = casts }
   /** From now on `o` is drawn as the first of these shapes. The same shape may be used by many. Only before seal(). */
   add(o: THREE.Object3D, ...forms: THREE.BufferGeometry[]): Piece {
     if (this.sealed) throw new Error(`stations: ${o.name} came too late for ${this.name}`)
@@ -42,7 +43,7 @@ export class Batch {
       const shapes = new Map<THREE.BufferGeometry, number>(), lean = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>(); let points = 0, corners = 0
       const more = (g: THREE.BufferGeometry) => { shapes.set(g, -1); points += g.getAttribute('position').count; corners += g.index!.count }
       for (const p of pieces) for (const g of p.forms) {
-        if (!shapes.has(g)) { more(g); const far: THREE.BufferGeometry | null = this.casts ? g.userData.far ?? farther(g) : null; lean.set(g, far); if (far) more(far) }
+        if (!shapes.has(g)) { more(g); const far: THREE.BufferGeometry | null = this.casts ? (g.userData.far as THREE.BufferGeometry | undefined) ?? farther(g) : null; lean.set(g, far); if (far) more(far) }
         p.lean.push(lean.get(g)!)
       }
       const mesh = new THREE.BatchedMesh(pieces.length, points, corners, this.material)

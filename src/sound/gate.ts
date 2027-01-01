@@ -9,7 +9,8 @@ const ONCE: Record<Machine['what'], string | null> = { contactor: 'gate.contacto
 const GRIP = .035
 export class Gate {
   private motor: Strip | null = null; private curtain: Strip | null = null; private door: DoorId | null = null
-  constructor(private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null, private stop: (s: Strip, over: number) => void) {}
+  private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null; private stop: (s: Strip, over: number) => void
+  constructor(there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null, stop: (s: Strip, over: number) => void) { this.there = there; this.stop = stop }
   machine(e: Machine) {
     const once = ONCE[e.what]; if (once) this.there(once, e.at)
     if (e.what === 'motor') { this.quiet(.05); this.door = e.door; this.motor = this.there('gate.motor', e.at) }

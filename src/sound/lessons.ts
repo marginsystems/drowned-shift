@@ -10,7 +10,8 @@ interface Hint { name: string; at: Place; more: number; rate: number; cut: numbe
 
 export class Lessons {
   private readonly next: Hint[] = []; private breath: Strip | null = null
-  constructor(private readonly mix: Mixer, private readonly air: Air) {}
+  private readonly mix: Mixer; private readonly air: Air
+  constructor(mix: Mixer, air: Air) { this.mix = mix; this.air = air }
   /** Nothing more of it, and no breath that is being heard. */
   reset() { this.next.length = 0; if (this.breath?.name === 'learned') this.mix.stop(this.breath, .2); this.breath = null }
   /** All of it waits here, and none of it as a delay of play(): that one is stretched when a slow motion is on, and the last kill often brings one.

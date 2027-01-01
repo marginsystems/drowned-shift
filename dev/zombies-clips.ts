@@ -2,13 +2,13 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { BONES, Pose, place, readClips, readRig, sample, solve, travel } from '../src/zombies/motion.ts'
+import { BONES, Pose, place, readClips, readRig, sample, solve, travel, type ClipFile, type RigFile } from '../src/zombies/motion.ts'
 import { View, type Shown } from '../src/zombies/view.ts'
 import { LOOKS } from '../src/zombies/outfits.ts'
 import { bodiesFrom } from '../src/zombies/files.ts'
 import { Wounds } from '../src/zombies/wounds.ts'
 const q = new URLSearchParams(location.search), names = (q.get('clips') ?? 'idle').split(','), n = +(q.get('n') ?? 6), base = q.get('base') ?? '../zombies/' // base: another set of clips, the bodies stay
-const [rf, cf, bin] = await Promise.all([fetch('../zombies/rig.json').then(r => r.json()), fetch(base + 'clips.json').then(r => r.json()), fetch(base + 'clips.bin').then(r => r.arrayBuffer())])
+const [rf, cf, bin] = await Promise.all([fetch('../zombies/rig.json').then(r => r.json() as Promise<RigFile>), fetch(base + 'clips.json').then(r => r.json() as Promise<ClipFile>), fetch(base + 'clips.bin').then(r => r.arrayBuffer())])
 const rig = readRig(rf), clips = readClips(cf, bin), glb = await new GLTFLoader().loadAsync('../zombies/bodies.glb')
 const slots: Shown[] = []
 const view = new View(rig, bodiesFrom(glb.scene, rig.bodies.length, rf.lods), 96), r = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas')!, antialias: true })

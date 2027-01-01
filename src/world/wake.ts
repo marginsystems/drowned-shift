@@ -12,7 +12,7 @@ export function createWake(ctx: Ctx) {
   const wWaves = { value: waves.map(() => new Vector4()) }, wWaveCount = { value: 0 }
 
   function find(id: number) {
-    if (ctx.zombies) for (const z of ctx.zombies.list) if (z.id === id) return z
+    return ctx.zombies?.list.find(z => z.id === id)
   }
 
   function place(x: number, z: number, strength: number, delay: number) {

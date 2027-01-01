@@ -1,6 +1,6 @@
 """Paints the two outside pictures of the opening: the cannery from the sea, and the walk along its windows. pip install bpy pillow numpy fonttools brotli, then
 
-node --experimental-strip-types tools/world/export-layout.mjs layout.json
+node tools/world/export-layout.ts layout.json
 python tools/world/opening.py layout.json SCANS public/world [--only sea|windows|sky] [--width 3840] [--samples 128] [--again]
 python tools/world/opening.py layout.json SCANS out --look out/sea.jpg@sea:0.5 [--width 960] [--samples 32]
 

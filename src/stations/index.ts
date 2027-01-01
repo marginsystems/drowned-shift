@@ -1,6 +1,6 @@
 // Everything in the world that a player uses. rules decides, this part shows it: it reads ctx.rules, listens to the bus
 // and never takes scrip or gives a weapon. What is on screen always follows from rules, the events only add the movement.
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { STEP, type Ctx, type DoorId, type Spot, type Stations, type ZoneId } from '../contract.ts'
 import { createBits, type Bits } from './bits.ts'
 import { createBoards, type Boards } from './boards.ts'

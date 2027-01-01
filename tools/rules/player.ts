@@ -49,7 +49,7 @@ export const SKILLS: Record<'beginner' | 'decent' | 'good', Skill> = {
 const DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.sin((i * Math.PI) / 8), z: Math.cos((i * Math.PI) / 8) }))
 
 export function createPlayer(c: Cannery, skill: Skill, seed: number) {
-  const dice = seeded(seed ^ 0x5bd1e995), { ctx, player, zombies, weapons, play, rules, world } = c
+  const dice = seeded(seed ^ 0x5bd1e995), { player, zombies, weapons, play, rules, world } = c
   let think = 0, trigger = 0, blade = 0, stuck = 0, wish = 0, pulls = 0, goal: Vector3 | null = null, use = false, dir = { x: 0, z: 1 }, moving = false, sprint = false
   let shop: Spot | null = null, last: unknown = null, nearby = Infinity
   const finds = new Map<number, Vector3>(), offers: { at: Vector3 | null; weapon: WeaponId } = { at: null, weapon: '' }

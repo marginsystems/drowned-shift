@@ -663,7 +663,7 @@ def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
 
 # ---------------------------------------------------------------- writing
 def write(path, name, nodes, marks, pictures, quality=(84, 88, 80)):
-    """nodes: name -> (Mesh, the place of its origin), and 'barrel/shell' for a part that hangs on another. marks: name -> place. Goes through pack.mjs, which makes the numbers small."""
+    """nodes: name -> (Mesh, the place of its origin), and 'barrel/shell' for a part that hangs on another. marks: name -> place. Goes through pack.ts, which makes the numbers small."""
     with tempfile.TemporaryDirectory() as d:
         blob, out = b'', dict(name=name, nodes=[], marks={k: [float(x) for x in v] for k, v in marks.items()}, images=[])
         for key, (m, home) in nodes.items():
@@ -679,5 +679,5 @@ def write(path, name, nodes, marks, pictures, quality=(84, 88, 80)):
             out['images'].append(dict(name=label, file=f))
         open(os.path.join(d, 'mesh.bin'), 'wb').write(blob)
         json.dump(out, open(os.path.join(d, 'gun.json'), 'w'))
-        subprocess.run(['node', os.path.join(HERE, 'pack.mjs'), d, path], check=True)
+        subprocess.run(['node', os.path.join(HERE, 'pack.ts'), d, path], check=True)
     return os.path.getsize(path)

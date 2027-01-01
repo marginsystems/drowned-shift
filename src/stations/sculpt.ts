@@ -24,7 +24,7 @@ export function readShapes(file: ArrayBuffer): Shapes {
     const p = take(Int16Array, s.points * 3), n = take(Int8Array, s.points * 3), rgba = take(Uint8Array, s.points * 4), i = take(Uint16Array, s.corners), tint: number[] = []
     for (let j = 0; j < rgba.length; j += 4) { c.setRGB(rgba[j] / 255, rgba[j + 1] / 255, rgba[j + 2] / 255, THREE.SRGBColorSpace); tint.push(c.r, c.g, c.b, rgba[j + 3] / 255) }
     const at = Array.from(p, x => x * head.scale), rubber = RUBBER.includes(s.name)
-    out.set(s.name, { p: at, n: Array.from(n, x => x / 127), uv: Array.from({ length: s.points * 2 }, (_, j) => rubber ? at[(j >> 1) * 3 + j % 2] : 0), i: Array.from(i), c: tint, k: new Array(s.points).fill(GLOVED.includes(s.name) ? KIND.glove : rubber ? KIND.rubber : KIND.plain) })
+    out.set(s.name, { p: at, n: Array.from(n, x => x / 127), uv: Array.from({ length: s.points * 2 }, (_, j) => rubber ? at[(j >> 1) * 3 + j % 2] : 0), i: Array.from(i), c: tint, k: new Array<number>(s.points).fill(GLOVED.includes(s.name) ? KIND.glove : rubber ? KIND.rubber : KIND.plain) })
   }
   return out
 }

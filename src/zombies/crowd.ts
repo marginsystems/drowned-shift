@@ -21,7 +21,7 @@ function closest(a: Float32Array, i: number, b: Float32Array, j: number) {
 const clamp = (v: number) => Math.min(APART.lean, Math.max(-APART.lean, v))
 export function createCrowd(ctx: SimCtx, rig: Rig) {
   /** Of each: its trunk from the hips to the crown, how thick, its own speed, the push, how light it is. The last is the player. */
-  const seg = new Float32Array(N * 6), thick = new Float32Array(N), own = new Float32Array(N * 2), push = new Float32Array(N * 2), light = new Float32Array(N), who: (Drowned | null)[] = new Array(N).fill(null)
+  const seg = new Float32Array(N * 6), thick = new Float32Array(N), own = new Float32Array(N * 2), push = new Float32Array(N * 2), light = new Float32Array(N), who = new Array<Drowned | null>(N).fill(null)
   const one = new Int16Array(PAIRS), two = new Int16Array(PAIRS), nx = new Float32Array(PAIRS), nz = new Float32Array(PAIRS), least = new Float32Array(PAIRS)
   /** Where the player was when this was last done, so that one knows which way he goes. */
   let px = NaN, pz = NaN, met1 = 0, tick = 0

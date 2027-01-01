@@ -122,7 +122,7 @@ export function createGore(settings: Pick<Settings, 'gore'>, from: readonly [z0:
   }
   return {
     red,
-    dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) dress(m) }) },
+    dress(root) { root.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m) }) },
     add(much) {
       if (!settings.gore || much <= 0) return
       const v = now.value

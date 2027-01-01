@@ -11,7 +11,7 @@ function setup(quality = 'high') {
   const bus = createBus(), z: ZombieView = { id: 3, position: new Vector3(0, 1, -4), yaw: 0, state: 'chase', gait: 'run', health: 100 }
   const rules = { foreman: null as null | { id: number; maxHealth: number } }
   const ctx = { quality, bus, player: { position: new Vector3(), alive: true }, settings: { fewerFlashes: false }, zombies: { list: [z] }, rules }
-  const air: (Grain & { x: number; y: number; z: number; vx: number; vy: number; vz: number; floor?: number })[] = []
+  const air: (Grain & { x: number; y: number; z: number; vx: number; vy: number; vz: number; floor?: number | undefined })[] = []
   const brine = createBrine(ctx as unknown as Ctx, {
     add(x, y, z, vx, vy, vz, g, _angle, floor) { air.push({ ...g, x, y, z, vx, vy, vz, floor }) },
   }, createDice(4).random)

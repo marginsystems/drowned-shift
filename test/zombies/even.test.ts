@@ -5,7 +5,7 @@ import { captured, stage } from './stage.ts'
 
 type Dress = NonNullable<Parameters<typeof stage>[0]>['dress']
 /** Six at a time after a player who walks through the rooms, for a minute in each of `seeds` runs: how fast they come, and how often they strike. */
-function chased(gait: Gait, o: { captured?: boolean; dress?: Dress }, seeds: number) {
+function chased(gait: Gait, o: { captured?: boolean; dress?: NonNullable<Dress> }, seeds: number) {
   let way = 0, time = 0, hurt = 0
   for (let seed = 1; seed <= seeds; seed++) {
     const s = stage({ seed, walk: true, boards: 0, ...o }), at = new Map<number, [number, number]>(); let n = 0; s.rules.tide = 6

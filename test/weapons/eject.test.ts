@@ -99,7 +99,7 @@ it('varies the two arcs between reloads and clears the gameplay view before chan
     const rotation = new THREE.Euler(g.rx, g.ry, g.rz)
     return [left, right].map(node => {
       const center = node.position.clone().applyEuler(rotation).add(new THREE.Vector3(g.x, g.y, g.z))
-      expect(view.intersectsSphere(new THREE.Sphere(center, 0.039)), node.name + ' at ' + center.toArray()).toBe(false)
+      expect(view.intersectsSphere(new THREE.Sphere(center, 0.039)), `${node.name} at ${center.toArray()}`).toBe(false)
       return node.matrix.toArray()
     })
   }

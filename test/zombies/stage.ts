@@ -19,7 +19,7 @@ export function files(plain = false, more = false) {
   const p = plainClips(), free = read(dir), top = more ? read(own) : null, clips = new Map([...readClips(p.table, p.bin), ...readClips(free.table, free.bin), ...(top ? readClips(top.table, top.bin) : [])]), cast = castOf(plainCast, free.table.cast, clips)
   return { rig: readRig(text('rig.json') as RigFile), clips, cast: top ? castOf(cast, top.table.cast, clips) : cast, even: cast }
 }
-export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean; up?: number; /** other clips, laid over the free ones */ dress?(f: ReturnType<typeof files>): void } = {}) {
+export function stage(o: { seed?: number; plain?: boolean; captured?: boolean; boards?: number; walk?: boolean; up?: number; /** other clips, laid over the free ones */ dress?: ((f: ReturnType<typeof files>) => void) | undefined } = {}) {
   const level = makeLevel(), up = o.up ?? 0, bus = stubBus(), log: { t: number; name: string; e: unknown }[] = []
   const hurt: number[] = [], position = new THREE.Vector3(0, up, 1), stats = { hurt: 0 }
   if (up) { // The same level on another storey.

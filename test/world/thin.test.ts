@@ -14,7 +14,7 @@ const rooms = (whole.info.meshes as Room[]).filter(m => !/door|glass/.test(m.nam
 }))
 
 describe('the thinned rooms', () => {
-  it('were made from the building that is there: after a bake run tools/world/thin.mjs', () => {
+  it('were made from the building that is there: after a bake run tools/world/thin.ts', () => {
     expect(thin.info.of).toBe(createHash('sha256').update(whole.raw).digest('hex').slice(0, 16))
     expect(rooms.filter(r => r.less.length !== 2).map(r => r.name)).toEqual([])
   })

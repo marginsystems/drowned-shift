@@ -102,7 +102,7 @@ export function createBeams(C: { w: number; h: number; d: number }, hatch: { w: 
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('data', new THREE.Float32BufferAttribute(data, 4)); g.setIndex(ix)
-  const power: number[] = new Array(BEAMS).fill(0), at = power.map(() => new THREE.Vector3()), tint = power.map(() => new THREE.Color()), lit = power.map(() => new THREE.Vector3()), time = { value: 0 }, turned = { value: new THREE.Vector4(1, 0, LEAN, 1) }
+  const power = new Array<number>(BEAMS).fill(0), at = power.map(() => new THREE.Vector3()), tint = power.map(() => new THREE.Color()), lit = power.map(() => new THREE.Vector3()), time = { value: 0 }, turned = { value: new THREE.Vector4(1, 0, LEAN, 1) }
   const mat = new THREE.ShaderMaterial({
     name: 'stations:beams', uniforms: { uAt: { value: at }, uLit: { value: lit }, uTime: time, uTurn: turned }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`

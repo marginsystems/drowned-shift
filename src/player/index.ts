@@ -133,7 +133,7 @@ export function createPlayer(ctx: Ctx): Body {
       heal(dt); walk(dt)
     },
 
-    frame(dt, alpha) {
+    frame(_dt, alpha) {
       if (screen === 'play') turn()
       if (screen === 'loading') return
       // Everything the camera does by itself goes by the clock of the simulation: it holds its breath with a hit stop and in the pause.

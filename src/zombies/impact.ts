@@ -4,7 +4,7 @@ import type { Zombies, ZombieHit } from '../contract.ts'
 import { B } from './motion.ts'
 import type { Drowned } from './sim.ts'
 
-type Round = ZombieHit & { dx?: number; dy?: number; dz?: number }
+type Round = ZombieHit & { dx?: number | undefined; dy?: number | undefined; dz?: number | undefined }
 type Shot = Parameters<Zombies['damage']>[2]
 const clamp = (x: number, extent: number) => Math.max(-extent, Math.min(extent, x))
 

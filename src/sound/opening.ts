@@ -27,7 +27,8 @@ export class Opening {
   /** Above 0 while the beds have to be somewhere else at once. */
   quick = 0
   private on = false; private at = 0; private seconds = 1; private thunder: Strip | null = null; private horn: Strip | null = null; private struck = false; private rolls = NEVER; private blown = false; private inside = false
-  constructor(private readonly mix: Mixer, private readonly air: Air) {}
+  private readonly mix: Mixer; private readonly air: Air
+  constructor(mix: Mixer, air: Air) { this.mix = mix; this.air = air }
   /** A stroke of lightning during the shot, see `lightning` in the contract. Whether it was one: without the shot it is not for here. */
   strike(late: number) { if (this.on && !this.struck) { this.struck = true; this.rolls = this.at + (late + ROLLS) / this.seconds } return this.on }
   reset() { this.leave(true); this.quick = 0 }
