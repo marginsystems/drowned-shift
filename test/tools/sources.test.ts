@@ -1,8 +1,15 @@
 import { stripTypeScriptTypes } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { circles, comments, longFiles, lostTests, shaderComments } from '../../tools/sources.ts'
+import { circles, comments, longFiles, lostTests, plainScripts, shaderComments } from '../../tools/sources.ts'
 
 describe('sources', () => {
+  it('finds plain JavaScript in every folder, also where the other rules do not look', () => {
+    expect(plainScripts(['src/a.ts', '.claude/skills/motion/gait.js', 'public/b.mjs', 'docs/notes/a.json'])).toEqual([
+      '.claude/skills/motion/gait.js is plain JavaScript. Write it as strict TypeScript: node runs .ts files directly.',
+      'public/b.mjs is plain JavaScript. Write it as strict TypeScript: node runs .ts files directly.',
+    ])
+  })
+
   it('names a test that vitest would never run', () => {
     expect(
       lostTests(['test/fx/light.test.ts', 'src/fx/light.test.ts', 'test/fx/light.spec.ts', 'src/fx/light.ts']),

@@ -1,6 +1,6 @@
 # Make the movement match the performance
 
-Start with the [working player and low-level helpers](runtime.md).
+Start with the code of this game in `src/zombies/`.
 
 A blend can soften a pose change while the actor still travels at full speed on frame one. Debug the controller, the stride and the pose separately. These values come from The Lost Storm at [44ccbdc](https://github.com/marginsystems/the-lost-storm/tree/44ccbdc8c5e66158aaaadaabe0af34ec99ba02e6). Tune them for the new character and camera.
 

@@ -29,7 +29,7 @@ The Three.js skills are in `.claude/skills/`. Use `threejs-game-rendering` for e
 
 ## TypeScript
 
-- Everything is strict TypeScript: the game, its tests, its test pages and its tools. A `.js`, `.mjs` or `.jsx` file fails the lint. Node starts a tool directly: `node tools/<name>.ts`.
+- Everything is strict TypeScript: the game, its tests, its test pages and its tools. A `.js`, `.mjs` or `.jsx` file anywhere in the repository fails the checks. Node starts a tool directly: `node tools/<name>.ts`.
 - On top of `strict`, `tsconfig.json` refuses unused names, paths without a return value, and `undefined` where a type does not name it. Only syntax that disappears with the types is allowed, so no `enum`, no `namespace` and no parameter properties. A set of numbers is an object `as const` with a type of the same name.
 - Every exported function says what it takes and what it returns. A shape with more than three members has a name, in the file that owns it.
 - `npm run lint` has to pass without a warning, and CI runs it. `any`, `@ts-ignore`, `@ts-expect-error` and `eslint-disable` are errors, and so are a forgotten promise, a `switch` with a missing case, a comment and a file over 1,000 lines. `test/lint.test.ts` shows that each rule works. `npm run sources` holds style sheets, pages and the Blender scripts to the same 1,000 lines and no comments; licence lines stay.

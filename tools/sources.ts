@@ -6,6 +6,7 @@ import ts from 'typescript'
 export type Sources = ReadonlyMap<string, string>
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/
+const PLAIN = /\.(?:[cm]?js|jsx)$/
 const MOST_LINES = 1000
 const KEPT = /^(?:\/\*|<!--|\/\/|#)[\s*!#]*(?:@?licen[cs]e|(?:©\s*)?copyright|SPDX|CC(?:0| BY)\b|SIL Open Font)/i
 const YAML = /(?<=^\s*|[:-]\s+|[,[{]\s*)(?:"(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*')|(?<=^|\s)#[^\n]*/gm
@@ -26,6 +27,12 @@ const RUNS = /^test\/(?!.*\.config\.).+\.test\.ts$/
 
 const ending = (file: string): string => posix.extname(file).slice(1)
 const isWritten = (file: string): boolean => CODE.test(file) || ending(file) in STRING_OR_COMMENT
+
+export function plainScripts(files: Iterable<string>): string[] {
+  return [...files]
+    .filter(file => PLAIN.test(file))
+    .map(file => `${file} is plain JavaScript. Write it as strict TypeScript: node runs .ts files directly.`)
+}
 
 export function lostTests(files: Iterable<string>): string[] {
   return [...files]
@@ -116,15 +123,17 @@ export function circles(sources: Sources): string[] {
 
 function main(): void {
   const root = resolve(import.meta.dirname, '..')
-  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+  const all = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
     cwd: root,
     encoding: 'utf8',
   })
     .split('\0')
-    .filter(file => isWritten(file) && !NOT_OURS.test(file) && existsSync(join(root, file)))
+    .filter(file => existsSync(join(root, file)))
+  const files = all.filter(file => isWritten(file) && !NOT_OURS.test(file))
   const sources: Sources = new Map(files.map(file => [file, readFileSync(join(root, file), 'utf8')]))
   const code: Sources = new Map([...sources].filter(([file]) => CODE.test(file)))
   const problems = [
+    ...plainScripts(all),
     ...lostTests(files),
     ...longFiles(sources),
     ...comments(sources),

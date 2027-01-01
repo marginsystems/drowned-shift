@@ -5,7 +5,7 @@ description: Build and debug humanoid animation in Three.js browser games. Use f
 
 # Three.js character animation
 
-Reuse the bundled [Three.js motion code](assets/motion/index.js) and [integration example](references/runtime.md) for blending, gait selection, planted stops and foot contact. Copy the whole motion folder with its license.
+Blending, gait selection, planted stops and foot contact of this game are in `src/zombies/`. Code to start another game from lies in [threejs-game-rendering](https://github.com/marginsystems/threejs-game-rendering).
 
 Start with a character, a compatible performance library and one playable sequence. Prove idle → walk → jog → stop → strike → recovery on the hero before producing more outfits or NPCs.
 
