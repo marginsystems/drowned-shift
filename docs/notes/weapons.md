@@ -6,7 +6,7 @@ Unless a note says otherwise, lengths are metres, times are seconds and angles a
 
 ## How the files fit together
 
-`index.ts` has the two slots, the trigger, the cone of fire, the knife and the gun on screen. `table.ts` has the numbers, `action.ts` the trigger and the reload, `shot.ts` and `flight.ts` what a shot hits. `rig.ts`, `holds.ts` and `moves.ts` say how the gun is carried and what the hands do. `reach.ts` has both arms on the guns, `drills.ts` the reloads of the guns those arms hold.
+`index.ts` has the two slots, the trigger, the cone of fire, the knife and the gun on screen. `table.ts` has the numbers, `action.ts` the trigger and the reload, `shot.ts` and `flight.ts` what a shot hits. `rig.ts`, `holds.ts` and `moves.ts` say how the gun is carried and what the hands do. `assemble.ts` takes a model apart into what moves, and `screen.ts` is how it is drawn. `reach.ts` has both arms on the guns, `arms/` bends them, `drills/` has the reloads of the guns those arms hold, one file for each gun.
 
 "Fewer flashes" is a setting. With it every edge that jumps counts: a gun that swings in front of something darker or lighter flashes as a lamp does, and more than three flashes in a second are too many (WCAG 2.3.1). Many numbers below exist for that reason. They were measured with `tools/flashes.ts`.
 
@@ -48,6 +48,102 @@ The cartridges on top of a magazine are part of its mesh, and an empty one must 
 - `Ammo.bare`: how many corners of triangles there are without the cartridges.
 - `ammo`: the geometry is copied, because the gun on the wall has the same. Null means there is no cartridge to be seen on it. Corners at the same place count as one whatever way they face, and what hangs together is one body.
 
+## arms.ts and arms/
+
+The two arms of the player, from `public/weapons/arms.glb`: where each hand is, how its fingers lie around a thing, and where the elbow goes. What is in that file and which way its bones point is in `tools/weapons/hands/README.md`.
+
+`loadArms` gives null when the file is missing or is not what it should be. Then the game goes on with the hands of `hands.glb`. `root` hangs in the space of the eye, and all places below are in the space of `root`. It is used like this:
+
+- Once for each gun and hand, with the grip point in the space of the gun: `arms.right.fit('sidearm', { pose: 'pistol', at, turn, gun: model.root, solid: [model.metal], trigger, seat: true })`.
+- In every frame, for each hand: `arms.right.take('sidearm', at, turn, 1, pulled)` closes it all the way, with the first finger `pulled` of the way to the trigger. `arms.left.take('foreend', at, turn)` takes a grip of the file as it is. A second `arms.left.take('mag_hold', there, turned, closed, 0, k)` puts it `k` of the way from the fore-end to the magazine.
+- Then once for both: `arms.frame(dt)`, before the matrices of the scene are worked out.
+
+A grip point has the axes of a gun: -z to the muzzle, y up, x to the right. Which point of a thing it is stands in the table of that README. Places that were tried on the real guns are in `dev/arms.ts`, and that page shows them.
+
+Without a `k` a hand goes over softly by itself: one that takes another pose than in the last frame gets there in `fade` seconds. `snap` leaves that out once. Both `meshes` have one material, so that it can be bent for the screen like that of a gun.
+
+`loadArms` works on a copy, because a skeleton can only be in one place. The shape and the pictures are shared. The arms are always in the picture, and a hand of the player throws no shadow on the world.
+
+`arms/arm.ts`, one arm:
+
+- `Fitting`: what `fit` is told. `pose` is the grip to begin with, `at` and `turn` the grip point in the space of `gun`. `solid` is what the fingers must not go through: all that can be seen below these. The other arm can be one of them, after a frame in which it holds the gun. `trigger` is the middle of the front of the trigger, and without it the trigger is where the grip of the file has it. `seat`: the thing is thicker or thinner than what the grip was made for, so the hand moves up to 12 mm along where its palm looks, until the palm lies on it. `around`: fingers, 0 to 3, that hold something thin: once they touch it, their last joint goes on around it until the tip lies on something too. `tuck`: the little finger around a corner: local knuckle angles and the curl of both outer joints, in radians, before the fitting.
+- `Fingers`: how far each finger opens from its fitted grip.
+- `Arm`: `bones` go by the names of the README, without the ending. `shoulder` and `pole` are where the arm comes from and where its elbow goes while it is stretched out ahead. They can be changed at any time. `elbow` is where it is now, to look at only. `fade`: seconds to go over to another pose, 0 is at once. `soften`: the next frame begins such a way over whatever pose it takes, from where the hand is now.
+- `take`: puts the hand on a grip point. The first one in a frame counts all the way, each one after it `share` of the way from there. `closed` 0 is open fingers, 1 as the pose has them. `trigger` 0 has the first finger along the frame, 1 on the trigger: `closed` leads to whichever of the two it is. On the way to and from the trigger the finger swings out around the frame.
+- `relax`: opens the knuckles and the pads separately. Without numbers for the pads the whole finger moves together. The middle joint keeps some of the bend as the knuckle lifts away.
+- `thumb`: reaches a control with the thumb only. The other fingers stay on the grip.
+- `fit`: closes the fingers of a grip around the real thing and keeps it as a pose called `name`. For when a gun is loaded, not for every frame. Everything is worked out in the space of the hand, where nothing moves but the fingers. The trigger faces down the barrel even when the grip is raked or the wrist is rolled.
+- `facing`: the turn of a grip point at which the fingers of a pose point one way and its palm looks another.
+- `createArm`: the hand must not shift on the grip when it pulls the trigger, so the first finger alone goes to where the other grip has it. `taken` is what has been taken in this frame, `held` and `shown` what was shown in the last one. `point` and `axes` are the grip point that counts all the way, and `was`, `wasAt` and `wasTurn` the hand as it was when it began to go over to another pose, seen from that point: it starts from where it was on the thing, so that it stays there however the thing moves meanwhile.
+
+`arms/elbow.ts`, where the elbow is and all of the arm below it. The hand stays where it is. An arm that is too short, or has no room, moves its shoulder.
+
+- `UPPER`: from the shoulder to the elbow, which nobody sees. `FORE`: from there to the wrist. `SHOULDER`: from the eye. `POLE`: where the elbows go while the arms are stretched out ahead, down and out to the side.
+- `FOLLOW`: the elbow also goes to where the hand comes from. Under 1, so that the two can never cancel each other out and the elbow always knows where to go.
+- `SOFT` and `NEAREST`: the last and the first bit of the way of an arm. There the shoulder begins to give way, so that the elbow does not snap straight.
+- `ASIDE` and `BENDS`: how far a wrist bends to the side and up or down. It gives way from `GIVES` of it on. `ROLLS`: how far the forearm turns around itself. More than that no arm does, and beyond it goes back instead of jumping to the other side.
+- `place`: the pole goes round with the arm by the shortest way, so there is no direction in front of the shoulder in which it is lost. `out` is out of the plane of the arm, on the side of the back of a hand whose thumb is up: this is how an elbow is hinged.
+- `spareWrist`: the way to the elbow as the hand sees it. A wrist only bends so far, then the elbow goes with the hand and the shoulder gives way again.
+- `roll`: what is left of the turn between hand and elbow is spread along the forearm.
+
+`arms/joints.ts`: `Pose` is where the hand is, seen from the grip point, and how each joint of `JOINTS` is turned. `trigger` is a row like `q` for the pull, and only the three joints of the first finger in it are used. `blend` goes over from a to b by t, for whole rows of turns.
+
+`arms/sleeve.ts`, `longer`: the sleeve ends a little behind the elbow, and a hand that reaches across the picture brings that end into it. So the sleeve goes on from its last row as its own mirror image, for as long as it is itself. Shape and picture go through without a seam.
+
+- `CUFF` and `LAST`: the rows of the sleeve in its picture, the first one behind the hem of the cuff and the last one before the elbow ends it. `MORE`: the mirror image is this much longer than what it shows.
+- All that hangs together with the point furthest from the hand is the sleeve. The plane of the last row is its middle, and across it by Newell. All of the new piece hangs on the bone of the last row. The old end goes, and the mirror turns its triangles round.
+
+`arms/metal.ts`: what the fingers close on.
+
+- `triangles`: the triangles near the hand, in its space: three corners, then the middle and the radius of a ball around them. Those that lie together stand together, and `heaps` has a ball around each such lot, and where it begins and ends, so most of them never have to be looked at. `TRIANGLE` and `HEAP` are how many numbers each takes.
+- `away`: the square of how far a point is from a triangle. After Ericson, Real-Time Collision Detection, 5.1.5.
+
+`arms/skin.ts`: the fingers as rows of balls inside the skin, and the palm the same way. All in the space of the hand.
+
+- `Skin.balls`: for the 15 bones of the fingers x, y, z and radius of each ball, y along the bone. `length` is how long each bone is. `palm`: balls that touch the skin from inside, and how far each follows the outer half of it. `THICK`: the radius of a ball of the palm. `TIP`: the last ball of a finger is this far from its end.
+- The root of a finger is part of the palm and does not go where the finger goes, and the tip is a ball itself. The end of the thumb is flat and lies on things with the side of its pad: half a millimetre less than round. The last ball also stands for the end of the finger, which is rounder than a ball that only fits its sides.
+
+`arms/finger.ts`: where the bones of a finger are.
+
+- `bend`: where the three bones of a finger are when they are turned as in `row`. `carry`: takes a point on one of those bones into the space of the hand. `padNow`: the ball that lies on the trigger.
+- `reach`: turns the first finger so that its pad lies at `goal`: the two outer joints for how far away that is, more or less bent than in `like`, and the knuckle for the direction. `pad`: where a grip has the pad of the first finger, for a hand that has the same thing in another grip.
+- `thumb`: aims the fitted thumb at a moving control and uncurls it only as much as the reach needs. The last ball lies inside the pad, just short of the tip.
+
+`arms/clearance.ts`: how much room there is.
+
+- `PRESS`: how close the skin comes when it touches: a little into the metal, as a finger gives way. `FAR`: further away than this nothing is near.
+- `pick`: picks the heaps that are not further than `far` from a point. For each ball the last place at which it was measured is kept, and how far it was from everything then: while it has not moved that far there is nothing to measure. The heap that was the closest to each ball the last time mostly still is, and after it nearly all others are too far away to look at.
+- `room`: the room between a ball and what is near it, or `best` if that is less. It is measured a little further than asked for, or every ball would have to be measured again at every step. A triangle without a surface may give no number at all, and that is never less.
+- `ofFinger`: the room around a finger, from its bone `first` on. `touched` is the bone that is the closest. `tip`: only the outer half of each bone. `ofPalm`: the same for a palm that is moved by `z` along where it looks.
+
+`arms/search.ts`: `until` goes from s, where there is room, to `to` until it is used up, and gives back the last place where it was not. NaN means nothing was touched. `back` goes back from s to `to`, out of whatever is there, and gives back the first place with room.
+
+`arms/fitting.ts`, `createClose`: closes all fingers of a pose on the triangles, bone by bone from the knuckle out.
+
+- `Fitted`: what came of it, for index, middle, ring, little finger and thumb: whether it has found something to touch, and how far it is from it (below 0: in it). `pull` is the same for the first finger on the trigger, `seat` how far the hand was moved towards the thing.
+- `SEATS`: how far a hand goes to lie on something. `SLANTS`: so many degrees a finger moves aside for something. `BEYOND`, `CURLS` and `WRAPS`: how far a finger looks for something to touch: this much of the way from the open hand to the grip, its outer joints alone further still, and the last joint of one that goes around something thin. `FURTHER` and `FURTHER_THUMB`: past the grip a joint turns by so much for each whole way, three joints of a finger and then of the thumb.
+- `seatPalm`: from a little off the thing the hand goes on until the palm lies on it.
+- Fingers go back the way to the open hand. A thumb goes off the thing the way its nail looks: the open hand has it beside the palm, and that leads along the thing.
+- `speedOf`: how fast the tip can go. Nothing between two looks may be thinner than what it moves.
+- `lay`: a finger starts where the grip has it and not at the open hand: from there the way of a finger under the guard would lead through the guard. If something is in its way there, it first moves aside a little and then opens until there is room. The open hand may have no room either, as beside a very wide frame: then a finger too goes off like a thumb. And a thumb for which there is none at all lets its root be in there, which is half palm and hidden by it. What touches nothing stays as the grip has it. The bones after the one that has found something go on without it.
+- `pullTrigger`: the pad lies on the front of the trigger, as near as the rest of the finger lets it.
+
+## assemble.ts
+
+A model on its way to the screen: how it is carried, what moves on it and what the hands take.
+
+- `Blow`: a blow through the arms, as speeds: back (metres a second), up and roll (radians a second).
+- `Hold`: how a gun is carried and how it throws.
+  - `eye`: eye to the rear sight when aimed. `kick.sights`: the share of the way up that is left with the eye behind the sights.
+  - `ride`: a burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes.
+  - `last`: the last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds.
+  - `blows`: what the arms feel of a reload when the old one comes out, when the new one goes in, and when it is ready to fire, which is the strongest.
+  - `length`: from the grip to the muzzle. `glare`: how wide the light of a shot is, 0 for none. `bell`: the muzzle is wider than the flame, so the gun hides the middle of it and the light comes round the rim.
+  - `sink`: how far the right hand goes down when aimed. `out`: how much further out the hip is than the place that the reload below the picture was made for. Only a gun with this has the arms of `SHOULDERS.hip` and `.aim`. One that is held where it always was (the harpoon, the flare gun, the knife) keeps the arms it was made with.
+  - `over`: a gun with nothing but a bead at the front. The eye is a little above the barrel, and the gun is tipped up by `tip` about that bead, `at` metres ahead of the grip. So one looks along the top of it and not into the back, and the bead stays where the shot goes.
+- `Model`: `sight` is on the line of the sights, at the rear one. `eject` is where the empty case comes out. `parts` is what moves, with where it rests and how far from there it is drawn. `metal` is all of it but the hands: what turns around the finger. `hands` are those whose fingers move. `stiff`: the stand-ins of `blocks.ts` have no fingers, so it says how far it is to where the palm lies on what they take, and the part that this goes with.
+- `assemble`: the loose round of Gullscare is a third instance. So one hand can load without disturbing a live round on the other side, or the two flying empties. `cast` is a target of its own for the wrist once the shells leave the fingers. The paired grasp is fitted in a rest position: local +y becomes left across the breech when the round rolls into alignment. `lid` and `next` are places that a hand goes with and nobody sees: the lid, which it does not lift all the way up, and the next round or magazine while the empty one still flies. Parts are looked for below the gun only: its own name is its id, and the lever rifle and the shotgun share theirs with the part that moves.
+
 ## blades.ts
 
 What cuts and has a slot of its own: cleaver, machete and saw. `table.ts` has the guns, `ARMS` is all of them together.
@@ -81,9 +177,7 @@ What the harpoon gun gives back: a blast of cold air at the muzzle and a streak 
 - `HANG`: how long the mist hangs in one place. `BLAST`: the same for the blast at the muzzle.
 - `PUFFS`: metres ahead of the muzzle at once, metres it is thrown on, half its size at once, what it grows by, how thick it is, and the side it goes to when aimed. The gun hides what is ahead of it then, so the air leaves as two jets and the target stays clear.
 - `JET`: metres from the middle of the muzzle to where it is seen first, its length at once and what it grows by, half its width at once and what it grows by, how thick it is.
-- `TONE`: water in the air, pale. The room decides how bright it is: `LEAST` in the dark, where it would not be seen at all, and never more than a little over half, or it would glare right under a lamp.
 - `picture`: three pictures side by side: a puff, the streak (soft across and torn along), and a jet that leaves on the left and spreads. Only the alpha counts. It never ends at an edge or a hole: seen alone in front of something dark, that would be a ball of cotton and not air.
-- `mist`: paint for anything that hangs in the air. It takes the light of the room as the guns do, from above whichever way it is turned.
 - `path`: where the spear was seen `age` seconds after the shot. Once it sticks it is seen on its true line, so the streak has to end there.
 - `fire`: `now` is the simulation time of the shot, `v` the speed of the spear, `off` from the eye to the muzzle, `aimed` 0 to 1. `frame`: `end` is how long the spear has flown, or flew before it stuck. The rod itself covers the last bit.
 
@@ -108,6 +202,11 @@ The gun casts no shadow on the room, but its own light has to stop under the fin
 
 - `PADS`: joint, distance along its local y axis and radius, in millimetres. One row for each pad, and both hands use the same rows. The thicker middle phalanges and the bare tips cover both sides of a closed fist.
 - `frame`: reads the final pose, after the springs and the slide have moved. `vViewPosition` is in eye space, before the field of view and the depth slice are applied.
+- `SHADOW`: a pad that faces the back of a surface is on its other side and counts for nothing. This also keeps the fingers from darkening their own skin. The shade of a pad is zero from four times its radius on.
+
+## curve.ts
+
+A curve through marks that never stops at one and never goes past one, after Fritsch and Carlson. Where the way turns back it stands still for a moment. `at` is the number at a mark, `step` the slope from it to the next one. `reach.ts` and `strokes.ts` both go by it.
 
 ## cycle.ts
 
@@ -119,46 +218,48 @@ The two stops of the action. A moving part hits the back of its track, then it b
 - `step`: splits a frame at each stop, also a slow frame that spans both. Pausing, drawing twice or switching guns never delivers the same blow twice.
 - `fire`: at 840 rounds a minute the bolt can seat and the next shot leave between the same two pictures.
 
-## drills.ts
+## drills.ts and drills/
 
 The reloads of the guns that the arms of `reach.ts` hold. `moves.ts` has the reloads for the hands of `hands.glb`, and what is the same for both. Gullscare's reload is in `twinload.ts` for either kind of hand.
 
 One clock runs through a whole reload, and everything is a mark on it: where the gun is before the eye, where its parts are, what each hand takes. The stages of `action.ts` drive the clock, so the picture can never say anything else than the numbers do.
 
+`drills/clock.ts` has that clock and what every gun does with it. `drills.ts` only says which gun has which reload.
+
 - `clock`: one unit for each stage. `out` is 0 to 1, `in` 1 to 2, `rack` 2 to 3 (of an empty gun; the Tallyman racks after every reload, and `tallyman` counts its `end` from 3 itself), `end` 3 to 4 if the gun was empty, else 2 to 3. Rounds one by one: `open` is 0 to 1, `each` 1 to 2 for every one of them, `close` 2 to 3. Without a reload it is -1.
 - `lay`: the whole gun along its marks, which are places before the eye, from the hip to the hip. No two reloads tip it by the same amount.
 - `touch`: the gun gives way under a hand, swings past its place and is still again. `at` is on the clock, and the stage there is `long` seconds.
+- `rackBolt`: a jam, for the three guns whose bolt the right hand draws: the gun rolls to its left side and the hand goes to the bolt as it does in a reload. `rack` says which moment of `right` that is.
 - `later`: the same keys, so much later. `PALM`: overhauled, the palm strikes the magazine of the Netmender and the Breakwater once more, `left` after the first blow and `leftBare` after the bolt has run home. The gun waits for it.
 
-Tallyman (`TALLY`, sidearm):
+Tallyman (`drills/tallyman.ts`, `TALLY`, sidearm):
 
 - The heel of the open glove receives the magazine and presses it home.
 - `gunJam` and `leftJam`: the gun rolls to its side, the left hand comes over the slide, draws it and lets it run home. `clear` is 0 to 1, `back` 1 to 2.
 - `gun`: one continuous roll shows the well. Then the side of the slide is presented, so that the support hand and the travel of the top can both be read.
 - `mag`: the base comes out 60 mm into the open palm and pauses for the fingers to close. The way into the well reverses that handoff. The brass in the fresh magazine shows before it straightens for the well.
 - `left`: meets the base with an open palm, rocks onto the side to draw, and unrolls the fingers before pushing home, so that they clear the other hand. The open hand rolls over the top, closes onto the slide before it starts to move, and the fingers uncurl as the palm lifts.
-- `DRILLS.sidearm`: both partial and empty reloads finish with a slide stroke. On a portrait display the two hands need room, also for the overhand stroke, so the whole assembly moves and the contacts stay. The loaded gun rolls back towards the sights with the wrist, and the firing grip is kept all the way through.
+- `tallyman`: both partial and empty reloads finish with a slide stroke. On a portrait display the two hands need room, also for the overhand stroke, so the whole assembly moves and the contacts stay. The loaded gun rolls back towards the sights with the wrist, and the firing grip is kept all the way through.
 
-Netmender (`NET`, smg), Breakwater (`WATCH`, carbine) and Foghorn (`HORN`, lmg):
+Netmender (`drills/netmender.ts`, `NET`, smg), Breakwater (`drills/breakwater.ts`, `WATCH`, carbine) and Foghorn (`drills/foghorn.ts`, `HORN`, lmg):
 
-- `gunJam`: the gun rolls to its left side and the right hand goes to the bolt as it does in a reload. `rack` says which moment of `right` that is.
-- `NET.gone`, `falls` and `turns`: where the hand lets the empty one go, and how it flies. `FREED` is when the empty magazine of the Breakwater drops: the first finger lets it go, and it falls while the other hand is on its way to the next.
+- `NET.gone`, `falls` and `turns`: where the hand lets the empty one go, and how it flies. `FREED` is when the empty magazine drops. At the Breakwater the first finger lets it go, and it falls while the other hand is on its way to the next.
 - The Breakwater is caught open by the last round. The hand draws it a little further, and it runs home.
 - Foghorn: the left hand throws the lid open and goes with it to its stop, takes the box out from below, brings the next one and shuts the lid again. `lid` is lifted by the hand and thrown the rest of the way. `leftBare` is the same way home while the other hand is at the bolt, where a stage is shorter. With fewer flashes the lid stays shut: open it would stand up into the picture. The heaviest gun gives way the least. The box that goes was shot empty, the next one has a belt.
 - `HORN_AGAIN`: overhauled, the hand claps back onto its hold, and that is the blow that is heard.
 
-Gaffer (`GAFF`, harpoon):
+Gaffer (`drills/gaffer.ts`, `GAFF`, harpoon):
 
 - The only one that is loaded from the front: a spear comes up from below, its end goes into the muzzle, and the hand pushes it home. `clap` is the overhauled one: the hand claps back onto its hold, and that is the blow that is heard. The last stage is at 3 on this clock however the gun was loaded.
 
-Distress Call (`CALL`, flare):
+Distress Call (`drills/distress.ts`, `CALL`, flare):
 
 - The barrel tips, the empty shell jumps out over it, and the left hand brings the next one, pushes it home and swings the barrel shut. `out` is when the barrel is open and lets the empty one go.
 - `flick`: thrown shut with the wrist, down and up again so fast that the barrel stays behind. `away`: the other hand is away by then.
 - `shell` is in the space of the barrel, whose breech looks up and back by then. Let go at the rim, it slides home by itself.
 - With fewer flashes nothing is tossed: out of a lowered gun it would jump up into the picture. The barrel meets its stop, the shell the rim, and the barrel shuts. There is no bolt to draw, so the clock goes from 2 to 3 at once.
 
-Longshoreman (`LONG`, lever):
+Longshoreman (`drills/longshoreman.ts`, `LONG`, lever):
 
 - The rifle feeds from the left. The hand withdraws on that side of the lever once the round is seated.
 - It is loaded with the lever shut. One that was shot empty stands open, so the hand shuts it on the way up. At the end it gets a whole stroke, which brings the first round into the chamber.
@@ -223,6 +324,12 @@ The light of a shot that spills over the gun into the eye. The flash itself belo
 A film on the cutting edge, in addition to the fine spray on everything the player holds. It works in blade metres, so it stays put through a swing and across the seams of the steel's UVs.
 
 - `FILM`: the last layer of the material, after the normal, the grain and the drops of `src/fx/soil.ts`, but before three.js builds the BRDF. Both the baked field and the room reflection see the same normal.
+- Uniforms: `gore` is how much blood there is and how dry the older stain under it is. `goreAt` holds the bounds (`from` of `createGore`). `goreCuts` are the recent cuts: centre, slant, load and freshness.
+- `goreBead`: a raised cap inside each cell of a grid. In `FILM` smaller drops break away from the smear with it. A bead on bare steel stands proud, and in a pool it joins the film.
+- A hit brings fresh streaks across the older ones. Only the new strokes glisten again.
+- `height` is in metres: a narrow raised lip at the rim of the film, ripples where the steel dragged, and rounded drops.
+- Thick blood absorbs more light, and a thin wipe still lets some of the steel show through. Under a shallow wet film a part of the metal is kept, so its tinted reflection stays.
+- The film fills in fine scratches first and bends the highlights after that. The slope is limited, or it would be too steep on faces that one sees almost edge on.
 - `createGore`: `from` is where it begins along the blade and where it is all there (z), and the heights of the edge and the back (y).
 - `add`: a replayable spread across the edge, independent of the random stream of the simulation.
 - `frame`: blood can be switched off in the pause, while the clock is stopped.
@@ -316,7 +423,7 @@ The lathed rings in `tools/weapons/models/gullscare.py` share their atlas betwee
   - The flash has to sit on the barrel in the frame that shows the kick, so the gun and the view kick first. Of the view, four fifths show by then. A gun that is still in the shoulder shakes the head less as well.
   - The picture jumps closer in the same frame and the gun does not. So what stands in the room at its muzzle has to be as much nearer to the middle.
   - A one percent lens punch gives the shoulder about 6.4 mm of travel. Bracing, aiming and the brass rings scale the two together.
-- `bite`: any hit holds the picture for `feel.bite.hold` seconds of the gun, a kill for `feel.bite.kill`. `hold` is above 0 for the Tallyman, Gullscare, the Longshoreman and the Gaffer, so each body they hit stops time for a blink. For the Breakwater, the Netmender, the Foghorn and Distress Call it is 0: only a kill does. A kill within 0.25 s of the last one that got `kill` gets `hold`.
+- `bite`: any hit holds the picture for `feel.bite.hold` seconds of the gun, a kill for `feel.bite.kill`. `hold` is above 0 for the Tallyman, Gullscare, the Longshoreman and the Gaffer, so each body they hit stops time for a blink. For the Breakwater, the Netmender, the Foghorn and Distress Call it is 0: only a kill does. A kill that comes 0.25 s or less after the last one that got `kill` counts as a mere hit and gets `hold`.
 - `cut`: the blade comes from one side, goes across the middle where it lands, and leaves on the other. The next cut goes back. It lands where the body is seen that it is for, stays in it for a moment and is pulled out the way it came. It is the left arm both ways, so the forearm always comes from below and only the blade is turned over in the hand, to lead with its edge. It is not a step behind like the rest: a hit stops the world in the frame of the blow, and there the blade has to be in the body. It is turned about the eye towards the body, and the gun has its own field of view, so the same place in the picture is another angle for it.
 - `see`: how fine the pictures of each gun have to be now. The one in the hands is in its slot, or still on its way down. The crane can put the whole rack in view, so the spare knife stays small then until it is drawn.
 - `add`: a missing gun may have brought the stand-in gloves with it, and only the skinned pair stays. The round that the hand brings has no hand here, and what sits in the gun stays.
@@ -348,6 +455,14 @@ Hand blades: slashes that go to and fro, and one from above. The rule of the kni
 - `sweep`: everybody between where the blade was and where it is. Whoever is close fills more of the picture.
 - `step`: stops at the first contact inside the tick, not at its far end. With nobody there the wall gets it, in the middle of the way.
 - `move`: during a swap the old blade is still going down, and it keeps its last pose even if taking it back at once has already reset the swing on the simulation clock. The edge is never drawn beyond the last tested position: a hit is held at the fraction of the step where the sharpened edge first touched. It hangs from the place of the hip, which has no turn of its own. The left hand is there while the blade cuts and a moment longer. With fewer flashes it stays down: before a pale table it is one more change from light to dark in every blow. The arms do it, not the hand: the right shoulder goes along, and the left one goes back for it.
+
+## mist.ts
+
+What the breath of the harpoon gun and the smoke over a muzzle are made of: one strip of points that is moved by hand and lies in the light of the room.
+
+- `TONE`: water in the air, pale. The room decides how bright it is: `LEAST` in the dark, where it would not be seen at all, and never more than a little over half, or it would glare right under a lamp.
+- `mist`: paint for anything that hangs in the air. It takes the light of the room as the guns do, from above whichever way it is turned.
+- `createMist`: the normals all look up. `cut` are the places in the picture. Only the smoke moves them in every frame.
 
 ## models.ts
 
@@ -424,16 +539,16 @@ A picture has one `THREE.Texture` for good, in whatever material it lies, and on
 
 ## reach.ts
 
-Both arms of the player on the guns: what each hand takes on each gun, and its way from one to the next. `arms.ts` bends the fingers, `drills.ts` says when. A gun that has no entry in `HELDS` keeps the hands of `hands.glb`.
+Both arms of the player on the guns: what each hand takes on each gun, and its way from one to the next. `arms/` bends the fingers, `drills/` says when. A gun that has no entry in `HELDS` keeps the hands of `hands.glb`.
 
 All places are in the space of the gun, with every part of it at rest, but for a take with `eye`, which is in the space of the eye. A take that goes `on` a part follows it: the hand that has a magazine moves the way the magazine does, so nothing can slip or hang in the air.
 
 - `Key`: a hand at one moment: which take, how `open` its fingers are, how far `off` beside the thing it is (gun space) and how it is turned there (degrees). `bow`: the way to it leads around, by so much in the middle. `fingers`: how open the knuckles are. `pads`: separate opening at the last joints, the same as the knuckles without it. `way`: soft at both ends, a `blow` that is fastest where it lands, or `off` from there at once.
 - `Mark`: a part or the gun at one moment: place and turn from its rest.
-- `through`: through the marks without a stop at any of them, and never past one: a curve after Fritsch and Carlson. Where the way turns back it stands still for a moment. `from` is what the marks count from. A mark with nothing but its time is there.
+- `through`: through the marks by `curve.ts`. `from` is what the marks count from. A mark with nothing but its time is there.
 - `goesOn`: whether the end of one way is the beginning of the next. No way at all means the hand is on the gun. A short first stage can be a quarter done before the next picture, and its initial pose is already the steady grip, so another cross-fade would send the thumb through steel. Each shell starts in the same hand at the same pocket: with Quick Hands a single frame can skip the end of one stroke and the beginning of the next, and blending from the last frame drops the shell.
 - `home`: a cancelled shot or aim can come with either hand still around a moving part. The hand follows its authored clearance path to the nearest full grip, because a straight blend cuts through the receiver. Once a magazine is in, it reaches up from its foot: reversing the insertion stroke puts the thumb in the bolt, because the magazine no longer travels down with it.
-- `Reach`: `add` lays the fingers of every take around the gun and takes a moment for each, so it is done while the game loads, and on phones when a gun first comes. `knife`: the same left glove grips the gutting knife, whichever gun was lowered. `hand`: the way of a hand in this frame, without one it holds the gun. `thumb`: the centre of the pad on the top lever, in gun coordinates. `toss`: the old magazine, or the empty shell of a gun that has none, falls from where it is when the clock `t` of a reload goes past `at`. `from` is how far it has come out of the gun by then. It is asked for in every frame: a reload that is taken up again later has its old one on the floor already. `lean`: a shoulder goes along with a blow in this frame. `pull`: how far the first finger pulls. `frame`: after the gun and its parts are where this picture shows them, and with `jump` the hands go over softly from where they were.
+- `Reach`: `add` lays the fingers of every take around the gun and takes a moment for each, so it is done while the game loads, and on phones when a gun first comes. `knife`: the same left glove grips the gutting knife, whichever gun was lowered. `hand`: the way of a hand in this frame, without one it holds the gun. `thumb`: the centre of the pad on the top lever, in gun coordinates. `toss`: the old magazine, or the empty shell of a gun that has none, falls from where it is when the clock `t` of a reload goes past `at`. `from` is how far it has come out of the gun by then. It is asked for in every frame: a reload that is taken up again later has its old one on the floor already. `lean`: a shoulder goes along with a blow in this frame. `pull`: how far the first finger pulls. `frame`: after the gun and its parts are where this picture shows them, and with `fresh` (another gun has just come up) the hands are there at once instead of going over softly.
 - `createReach`: `fly` is the magazine that falls: its speed and spin, in the space of the eye. `known` and `told` are for the pages in `dev/` and the tests.
 - `put`: a hand on its way to something else opens first and closes when it is there.
 - `knife`: the edge leads in both directions, so the hand is fitted against the handle on each stroke.
@@ -460,37 +575,18 @@ What a shot does to the gun in the hands, link by link: the gun goes back, that 
 
 The gun on screen: where it is held and everything that moves it. Nothing in here decides anything, it only follows.
 
-It hangs in the scene in front of the camera, so the lamps of the room light it. Two things are bent in the vertex shader: it is drawn in the nearest slice of the depth range, so that no wall can cut into it, and with its own field of view, so that it keeps its shape on a wide screen.
+It hangs in the scene in front of the camera, so the lamps of the room light it. How it is drawn is in `screen.ts`, what hangs on a model in `assemble.ts`, and how it lags behind the body in `sway.ts`.
 
-- `GUN_FOV`: degrees, vertical. `SLICE`: the share of the depth range that belongs to the gun. `GUN_DEPTH` in `src/fx/contact.ts` is the same number, and `test/fx/contact.test.ts` reads it out of this file as text. `inFront`: GLSL for the z of what is drawn in it.
 - `LOOK`: a look at the gun: how it is turned for it, on top of how it is held, and for how long.
-- `Blow`: a blow through the arms, as speeds: back (metres a second), up and roll (radians a second).
-- `Hold`: how a gun is carried and how it throws.
-  - `eye`: eye to the rear sight when aimed. `kick.sights`: the share of the way up that is left with the eye behind the sights.
-  - `ride`: a burst pushes the gun into the shoulder: how far back and up it is held, and what share of that one shot takes.
-  - `last`: the last round: how much harder it throws, and the blow with which the empty gun falls forward `after` so many seconds.
-  - `blows`: what the arms feel of a reload when the old one comes out, when the new one goes in, and when it is ready to fire, which is the strongest.
-  - `length`: from the grip to the muzzle. `glare`: how wide the light of a shot is, 0 for none. `bell`: the muzzle is wider than the flame, so the gun hides the middle of it and the light comes round the rim.
-  - `sink`: how far the right hand goes down when aimed. `out`: how much further out the hip is than the place that the reload below the picture was made for. Only a gun with this has the arms of `SHOULDERS.hip` and `.aim`. One that is held where it always was (the harpoon, the flare gun, the knife) keeps the arms it was made with.
-  - `over`: a gun with nothing but a bead at the front. The eye is a little above the barrel, and the gun is tipped up by `tip` about that bead, `at` metres ahead of the grip. So one looks along the top of it and not into the back, and the bead stays where the shot goes.
-- `SHOULDERS`: where the arms come from, seen from the eye. Nobody sees a shoulder, but it says from where a forearm comes into the picture: from below and never across it. The left one is well ahead of a real one, or a hand that far out on a long gun would pull it straight. `work`: in a reload, where a hand goes to the pocket and back, and for a gun without `Hold.out`, it is further behind, so that a sleeve never ends in the picture, as in `arms.ts`.
+- `SHOULDERS`: where the arms come from, seen from the eye. Nobody sees a shoulder, but it says from where a forearm comes into the picture: from below and never across it. The left one is well ahead of a real one, or a hand that far out on a long gun would pull it straight. `work`: in a reload, where a hand goes to the pocket and back, and for a gun without `Hold.out`, it is further behind, so that a sleeve never ends in the picture, as in `arms/elbow.ts`.
 - `ELBOWS`: how far an elbow points out to its side for every metre that it points down: close to the body while a gun is held, and where the reloads were made for in one.
-- `Model`: `sight` is on the line of the sights, at the rear one. `eject` is where the empty case comes out. `parts` is what moves, with where it rests and how far from there it is drawn. `metal` is all of it but the hands: what turns around the finger. `hands` are those whose fingers move. `stiff`: the stand-ins of `blocks.ts` have no fingers, so it says how far it is to where the palm lies on what they take, and the part that this goes with.
-- `assemble`: the loose round of Gullscare is a third instance. So one hand can load without disturbing a live round on the other side, or the two flying empties. `cast` is a target of its own for the wrist once the shells leave the fingers. The paired grasp is fitted in a rest position: local +y becomes left across the breech when the round rolls into alignment. `lid` and `next` are places that a hand goes with and nobody sees: the lid, which it does not lift all the way up, and the next round or magazine while the empty one still flies. Parts are looked for below the gun only: its own name is its id, and the lever rifle and the shotgun share theirs with the part that moves.
 - `LEFT` and `RIGHT`: the elbows of the shooter, from the eye.
 - `FOLLOW`: the first shot throws the gun hardest. The ones that follow it within `APART` seconds find it still in the shoulder and have this share of the whole kick. `PULLED`: a wall close ahead pulls gun and hands in, and this much of the kick is left there, or the gun would come through the eye.
 - `SINK`: the way down and up in a swap. 1 would be even, more keeps the gun longer in sight. Out of sight the gun is low, and on the way there and back it lies on its side: that is when one sees what it carries there. So most of the way down is at the far end of it.
 - `eased`: how far the gun is on its way to the eye, for how far the aim has come. It runs ahead of the aim and slows at the end: the sights are all but there before the aim is full.
 - `QUICK`: these parts snap, and so do the moving parts of Gullscare, the magazines of the Tallyman in a reload, and what nobody sees. Everything else is drawn towards where it should be.
-- `MATT` and `DULL`: what is left of the streaks of the lamp below, with fewer flashes, and on a gun that a wall has pulled in all the way. `SHOTS`: where the light of a shot on the gun begins to count for less, see `softShots`.
-- `FILL`: a soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than a little below what the eye can still read, and in a bright room it adds next to nothing.
-  - Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
-  - A wall close ahead pulls the gun in, where it fills much of the picture. There the bright streaks of this lamp with dark gaps between them, as on the ribs of the lmg, flash with the smallest shift. So they go down to `DULL` there. In front of a wall the lamp would not reach the gun like that anyway.
-  - With fewer flashes they are down at `MATT` everywhere: on a gun that turns with a shot they run along the metal, and next to a bright lamp that was enough to be over the limit.
-- `NEAR`: the lamp of a shot hangs a hand's breadth off the barrel. By the square of the distance every edge would blaze like a neon tube and stay so until the lamp goes out.
-- `softShots`: the light of a shot or a burning flare on the gun, by a logarithm. In a dark corner it would hit a gun that rattles in its own burst with full force, and that flashes. It keeps its shades, where a ceiling would leave flat patches. Those lights are the point lights, and three.js adds them up first: at this place nothing else is in the sum yet, so the lamps of the room and the moon stay as they are. The world may have put its own loop over the lights in place of the chunk already, and it has the same order.
-- `onScreen`: bends a material for the gun on screen and keeps what another part put into it, the bounce light above all. `fine` is the grain of paint and metal, see `grain.ts`.
-- `createRig`: `loose` says whether the last shot threw the gun all the way. `drag` and `drift` are what trails behind the body when it starts, stops or steps aside, and `falling` the speed of a fall that has not landed yet. `ride` is how far a burst has pushed the gun back, `pushed` how much of that is shown, `ridden` the seconds since its last shot. `falls`: until the empty gun falls forward, 0 if it does not. `gaze`: since the hands began to turn the gun for a look at its new ring, below 0 if they do not. `whirl`: how far the gun has turned around the finger.
+- `MATT` and `DULL`: what is left of the streaks of the lamp in `screen.ts`, with fewer flashes, and on a gun that a wall has pulled in all the way.
+- `createRig`: `loose` says whether the last shot threw the gun all the way. `ride` is how far a burst has pushed the gun back, `pushed` how much of that is shown, `ridden` the seconds since its last shot. `falls`: until the empty gun falls forward, 0 if it does not. `gaze`: since the hands began to turn the gun for a look at its new ring, below 0 if they do not. `whirl`: how far the gun has turned around the finger.
 - `asSeen`: a point of the gun in the space of the camera, where it is seen: the gun has its own field of view, so its own coordinates would miss it.
 - `since`: time since this gun fired. Taking out a fresh gun must not work its action for the shot of the previous gun.
 - `wide`: how much wider the world is drawn than the gun: the same place in the picture is a smaller angle for the gun.
@@ -503,7 +599,7 @@ It hangs in the scene in front of the camera, so the lamps of the room light it.
   - With fewer flashes bolt and hammer stay where they are. On a pistol the bolt is the whole bright top of the gun, and what is scratched into it flickers even if it moves by 4 mm. Not for a jam, and the bolt of the harpoon gun is where it is for another reason.
   - What comes into sight is there at once. But the left hand was only out of sight, at the round: a shot in the middle of loading sends it back from there. The hinged pair and both rims share one sampled angle: filtering positions after rotation makes them travel on chords through steel. The fallback glove must track the same curve up to release too.
   - What a hand holds is in its place before the hand is moved, so the hand can be there too.
-  - The gun lags behind the turn and swings past it a little. In the air it comes up as the body drops away, and the landing drives it down, the harder the longer the fall. In a burst it is held back for as long as the finger stays on it, then let forward again.
+  - In a burst it is held back for as long as the finger stays on it, then let forward again.
   - Close to a wall the arms come in and the muzzle goes up. It goes by where the player looks and not by where the recoil has the view: that jumps onto a thin rail and off it again, and the gun would swing in and out with every shot. With fewer flashes not while a flare lights the room: one that goes off right ahead pushes the player aside, past the post that was in the way, and the gun would swing across the fire into the sights. Its edges flashed more than three times in a second. A gun that a wall holds back leaves the eye again: up there one would look at the back of it, and with a long one into it.
   - The broad flat face of the cleaver reflects the entire fill panel, so the room and the lamps supply most of the highlight on that stroke of steel.
   - `foot` is 0 just after a foot has landed and 1 in the middle of the step: the gun goes down with the foot, a little behind the eye. Coming up to the eye the gun swings in from below instead of sliding along a line.
@@ -537,6 +633,22 @@ The saw: an engine, a chain that runs, and somebody on the bar. It does not hit,
 - `move`: up and ahead when it runs, further when it is in somebody, and with a push all the way out. Held up it lies on its side, for a neck.
 - `frame`: at full speed whole links go by in a picture: then it is the band that one sees, and the links only shimmer through it. Idling it creeps now and then, as a worn clutch lets it.
 
+## screen.ts
+
+How a material is drawn on the gun on screen. Two things are bent in the vertex shader: it is drawn in the nearest slice of the depth range, so that no wall can cut into it, and with its own field of view, so that it keeps its shape on a wide screen.
+
+- `GUN_FOV`: degrees, vertical. `SLICE`: the share of the depth range that belongs to the gun. `GUN_DEPTH` in `src/fx/contact.ts` is the same number, and `test/fx/contact.test.ts` reads it out of this file as text. `inFront`: GLSL for the z of what is drawn in it.
+- `uniforms`: one set for everything in the hands. `rig.ts` writes them once a frame, all but `gunFill`, which stays 1.
+- `SHOTS`: where the light of a shot on the gun begins to count for less, see `softShots`.
+- `FILL`: a soft lamp over the left shoulder for the gun on screen alone, in the colour of the light that reaches it. Worn steel only shows what it reflects, and in a dark room that is nothing: without this the gun is a black shape. It never gets darker than a little below what the eye can still read, and in a bright room it adds next to nothing.
+  - Right under a lamp it is the other way round: the gun is far nearer to it than the floor that the eye has got used to, and would burn out to a pale shape that flashes with every kick. So above 0.25 each bit of light adds less, and it never gets more than 0.54. With twice as much the belt of the lmg, bright cases with dark gaps, counted as four flashes in the second in which a reload turns the gun.
+  - A wall close ahead pulls the gun in, where it fills much of the picture. There the bright streaks of this lamp with dark gaps between them, as on the ribs of the lmg, flash with the smallest shift. So they go down to `DULL` there. In front of a wall the lamp would not reach the gun like that anyway.
+  - With fewer flashes they are down at `MATT` everywhere: on a gun that turns with a shot they run along the metal, and next to a bright lamp that was enough to be over the limit.
+  - `BLADE_FILM` comes from `gore.ts`. `glint` catches the narrow, bright part of this lamp on the crests of fresh drops. The BRDF still weakens it, and it is gone when the blood is dry (`wetGlint`).
+- `NEAR`: the lamp of a shot hangs a hand's breadth off the barrel. By the square of the distance every edge would blaze like a neon tube and stay so until the lamp goes out.
+- `softShots`: the light of a shot or a burning flare on the gun, by a logarithm. In a dark corner it would hit a gun that rattles in its own burst with full force, and that flashes. It keeps its shades, where a ceiling would leave flat patches. Those lights are the point lights, and three.js adds them up first: at this place nothing else is in the sum yet, so the lamps of the room and the moon stay as they are. The world may have put its own loop over the lights in place of the chunk already, and it has the same order.
+- `onScreen`: bends a material for the gun on screen and keeps what another part put into it, the bounce light above all. `fine` is the grain of paint and metal, see `grain.ts`.
+
 ## shot.ts
 
 Where a shot goes and what it does there: the wall, the bodies in front of it, falloff and going through.
@@ -546,6 +658,7 @@ Where a shot goes and what it does there: the wall, the bodies in front of it, f
 - `FULL` and `GRAZE`: how hard a shell throws a body: all of its push once `FULL` of the pellets are in there, and `GRAZE` of it for next to none. From far away it makes one stagger, from close by it takes one off its feet.
 - `createRing`: vectors for events, handed out in a ring. A listener that wants to keep one copies it.
 - `Pellet`: the contacts are kept, including coincident pellets. Only visual marks are deduplicated.
+- `impact`: what every weapon says when it meets a wall. The cleaver says it with vectors of its own.
 - `bend`: turns `dir` by up to `cone` radians: `r` 0 to 1 from the middle out, `turn` 0 to 1 round it.
 - `along`: a ray lends its contact. It is copied into the slot of this pellet before the next ray is asked for, with the contact fields of the body as well as both vectors.
 - `fire`: what one body takes from all pellets of a shot is added up and given to it once, at the part that took the most, so that a shell full of pellets is one hit in the scrip and one blow to the body. One pellet alone lands anywhere in the cone. Several fill it evenly: one in the middle, a third of the rest round that, and the others along the edge.
@@ -577,10 +690,16 @@ The way of the machete through a blow. Each mark says where the hand is before t
 - `ACROSS`: from the right shoulder down across to the left hip, and out of the picture. The first mark is wherever the hand is when it begins. The elbow drops as the fist crosses the centre: a level elbow exposes the open sleeve on ultrawide screens between ticks, just after the edge goes through the target.
 - `BACK`: back up again, from the left hip out to the right: the elbow stays low before the body, the back of the hand leads and the tip comes after it. Were the tip ahead, the forearm would lie across the picture.
 - `DOWN`: straight down, with both shoulders behind it, and out of the picture below.
-- `along`: one number of the way, by a curve after Fritsch and Carlson: never past a mark. `follow`: nine numbers of a mark without its time, at `t` seconds. In both `first` stands for the first mark.
+- `along`: one number of the way, by `curve.ts`. `follow`: nine numbers of a mark without its time, at `t` seconds. In both `first` stands for the first mark.
 - `simple`: the blow of somebody who wants fewer flashes: how far down across it is, `t` seconds into it. With side 1 it goes over, with -1 back, from wherever the last one left it, and home when no other follows. It never turns round in a blow. Two and a half times a second whatever passes a spot is a flash there, and the real blow passes one three times: as it is drawn back, as it cuts and as it comes home.
 - `facing`: the turn of a blade that lies along -z with its edge down and its back to the elbow.
 - `bearing`: how far to the right of the middle of the picture a point of the blade is seen, `far` metres before the hand, in radians. `wide`: how much wider the world is drawn than what is in the hands.
+
+## sway.ts
+
+The gun lags behind the turn of the view and swings past it a little (`yaw`, `pitch`). In the air it comes up as the body drops away, and the landing drives it down, the harder the longer the fall (`fall`). `along` and `aside` are what trails behind the body when it starts, stops or steps aside. `falling` is the speed of a fall that has not landed yet. `heavy` is how much a long gun adds to `along` and `aside`.
+
+`step`: `real` is the seconds this picture took, and it takes what the body has turned and gained since the last one. `rest` leaves `along` and `aside` as they are, as it always was.
 
 ## table.ts
 
@@ -632,7 +751,15 @@ Gullscare. Each rim is placed from the same hinge as the bores, also while it op
 
 ## Tests
 
-- `test/weapons/files.ts`: the real models from `public/weapons/` in a test: shapes, places and joints. There are no pictures, because nothing in a test looks at them. `gltf` gives what `ctx.assets.gltf` gives, without a browser. The guns from `tools/weapons/models/` come packed, the others plain. `every` is the same but with every old hand and not only the one with the knife: from `tools/weapons/hands.glb`, which is not shipped. `skinned` keeps the skins of a file and drops its pictures, because nothing here could unpack them.
+- `handled.ts`: a gun in the hands of the real game, with the real arms. `play` gives it, 120 steps in, and `step` goes on: with 0 ticks nothing is drawn. `reload` goes through all of a reload frame by frame, and a little of what comes after. No two reloads are the same, so some tests look at more than one. `LOWERED`: guns without a reload of their own for the arms. They go down out of the picture for it, with every setting. `WAYS`: every reload there is, from empty and not, as the gun was bought and overhauled. One that holds a single round is loaded from empty only, and what cuts has nothing to load. The `LOWERED` ones only as bought. `pause`: the tests with these models are long and never wait for anything. Without it after each of them vitest cannot reach its worker for a minute and gives up on it.
+- `armed.ts`: the same with the stand-ins of `blocks.ts`. `rail` is how high a handrail of 4 cm stands across the way, half a metre from the eye.
+- `picture.ts`: `seen` says whether any point of the skin of the two hands is above the lower edge of the picture. It does not go by the joints: a fingertip lies outside of its joint. `shows` is the same for the gun, for every point that is drawn of it. What is behind the eye is in no picture. `rim` is the open end of the sleeve, the row furthest from the hand.
+- `surface.ts`: `FINGER` are the two outer joints of every finger. What is left of a hand is in thick leather and may give way twice as far.
+  - `metal`: how far a place is outside of a thing, below 0 inside. The faces of the thing are in its own space, in boxes of 8 mm, and it looks ring by ring until no nearer face can come. On an edge two faces are as near: the one that looks at the place more squarely says which side it is on. `within` says whether more than half of what a place can see around it is this thing, all of it inside and none outside. That holds for a shell too that is open somewhere, where the nearest face may show its back to a place outside. With no face within 24 mm all of its box, 14 mm across, is on the same side, and one look into the distance does for every place in there. It is exact for the first place. For another one it is less by the way between the two, but never less than those 24 mm, so no place counts as further from a face than it is.
+  - `grains`: points on all the faces of a thing in its own space, one in every 4 mm.
+  - `skin`: the skin of a hand, every third point of it or as many as asked for, without the sleeve and the wrist. `lay`: where the skin is in this frame and which way it looks. `sunk`: how deep a place is in a hand, by the piece of skin that is nearest to it, and in which joint. It is 0 outside, and where the nearest skin only looks past it. The boxes of 16 mm let a place find the skin near it. No part of a hand is thicker than two of them.
+- `overlap.ts`, `overlaps`: three questions in every third frame, the body of the gun included. How deep is the skin in the metal: 3 mm for the two outer joints of a finger, 6 mm for the rest. How deep is the metal in a hand: it finds a thin rod that lies in a palm and touches no skin, which the first question never can. And how deep is one hand in the other. Those two may be 6 mm in a finger that is 16 mm thick, and 8.5 mm in the rest. When the firing hand threads back through the long guard of the Netmender a touch can last just one tick, so each one is checked on the way out and back. What happens below the picture is seen by nobody.
+- `files.ts`: the real models from `public/weapons/` in a test: shapes, places and joints. There are no pictures, because nothing in a test looks at them. `gltf` gives what `ctx.assets.gltf` gives, without a browser. The guns from `tools/weapons/models/` come packed, the others plain. `every` is the same but with every old hand and not only the one with the knife: from `tools/weapons/hands.glb`, which is not shipped. `skinned` keeps the skins of a file and drops its pictures, because nothing here could unpack them.
 - `action.test.ts`: `lot` is which round of a magazine jams the gun, from 0, none as it is. The long run is checked with one comparison instead of `expect()`: 90,000 steps with four calls each take longer than a test may.
 - `ammo.test.ts`: one cartridge is about a centimetre thick, and a belt of six lies over the edge of its box. The magazine of the Tallyman has holes at its side that show the next two as well.
 - `balance.test.ts`: the health of the drowned is from `docs/DESIGN.md`. The time to kill counts from the first shot to the one that kills, all in the chest and close by. The damage a second is over a whole magazine and its reload.
@@ -642,31 +769,44 @@ Gullscare. Each rim is placed from the same hinge as the bores, also while it op
 - `breath.test.ts`: the streak is seen from one side of its line. Aimed, the eye sits all but on that line, and the gun hides it. With nothing in the way the spear is given up after four seconds, while the mist behind it still hangs.
 - `contact.test.ts`: a joint can be very close to the right place while the pad hangs clear, so the drawn skin is measured. The broad steel face is left out: a finger that lies flat on the blade can otherwise pass the distance check without closing around the handle. In the local coordinates of the Netmender the test looks across the grip at the far side of the twine, clear of the narrow steel guard and above the foot ring. The machete is held one-handed.
 - `cycle.test.ts`: the shipped gun in the player's hands. The part is sampled in the frame of its parent, so that the wrist and the camera can move freely. One of each throw is replayed from a known run seed.
-- `drills.test.ts`: the Tallyman in the new arms when it has jammed: one way to the bolt and one way back. From the hand at the slide until it lets go, the gun stays where it is.
+- `drills.test.ts`: the Tallyman in the new arms when it has jammed: one way to the bolt and one way back. From the hand at the slide until it lets go, the gun stays where it is. An empty magazine falls when the new hand lets go of it, and that is later than it fell out by itself. The fallback hand still twirls the gun. Lowered, nothing of the gun looks up from below either.
+- `drills/distress.test.ts`: from the moment the barrel is empty until the hand has the next shell, the shell is in the picture only with a hand at it.
+- `drills/foghorn.test.ts`: `told` is how far each part moves, in mm and degrees: in all, and while a point of it or of the skin of an arm is above the lower edge of the picture. That is stricter than being in the picture: what has gone out over another edge still counts as seen. One test follows the box from the old one out to the new one in.
+- `drills/longshoreman.test.ts`: emptied, it opens. While a round is in the hand it is shut, and after the last one it goes all the way.
+- `drills/tallyman.test.ts`: a fresh reload should still be held the whole way. Each joint is measured in the space of its parent, so moving the wrist cannot stand in for finger motion, and fractions of the range of each joint are compared: the knuckle closes first on approach and opens first on release. The skinned glove is measured in the space of the part: a fingertip pinch can pass a distance check even with daylight between the knuckles and the slide.
+- `edge.test.ts`: compares the bevel triangles in the shipped file with a contact in the world, through two different lenses. It does not use the curve of the trace itself.
 - `eject.test.ts`: the packed storage of the normals is matched by hand, because the geometry-only loader leaves it out. The eight creases on the 40-sided rim can miss their peak by 0.09 mm.
 - `fingers.test.ts`: a tip lies 8 to 10 mm deep in its finger, so around 10 mm it touches. The bolts are drawn with two fingers, and a hand on the foot of a magazine has the grip between. A flat hand on something round has it in the middle. The empty places stand for something, and the thumb that pushes the flare in has its fingers around the barrel. Without the finger on the trigger, that one alone is a little ahead of it. The new magazine comes from the belt in the first third of `in`, and by then the hand has it.
+- `flight.test.ts`: the flare, once lit, may only get darker, or a little brighter where it bursts, once. That part stands in `index.test.ts`.
 - `gore.test.ts`: light, grain and rain have already dressed the weapon before the blade is given its film.
 - `grain.test.ts`: from the last row or column to the first it changes as much as between any two others.
+- `grips.test.ts`: the mean over all sides of a fingertip: one that lies on something has 5 to 8 mm. The Longshoreman is held by its lever, and that begins further ahead. An interrupted reload fires with the left hand still reaching for a magazine or carrying a shell. With Quick Hands it aims as soon as the bolt is home, or fires after one shell.
 - `gullscare.test.ts`: parallel rays test the opening all the way through. A second ring must meet the muzzle itself, even when it is viewed perfectly end on. The rounds are followed from closed to open with one already seated, then along the actual insertion path from just outside the barrels to the rebate, and through the carry, the free flight and both sides of the change from loose to seated.
 - `hand.test.ts`: what the hand told the gun is not forgotten: a reload that was broken off goes on, and a press that came too early counts. The magazines start with one round left, or none in the two that hold a single one. Each time the lit side of a gun goes up and down across a dark wall is a flash, and two shots fall in a second.
 - `hands-file.test.ts`: what `tools/weapons/hands/README.md` promises to those who move the arms.
+- `index.test.ts`: the zoom of 1.15 going down for the reload and up again was half of what flashed red, measured with `tools/flashes.ts` next to the boiler at 768 x 480. A reload that is broken off a moment after it began has its magazine still in. The blade of the knife reaches 0.8 m, so 1.1 m of arm and blade would cut the air. What the shots before the loop throw up together is counted with 0.8 of it behind the sights, and the view sinks a little in between, by a sixth in this time.
 - `jam.test.ts`: measured with 12,000 shots of each gun and three seeds: one jam in 207. The last round of a magazine cannot jam, so it is not quite one in 200. A click in a jam does not shoot, it goes to the bolt, and the reload takes over from there. The bolt test follows the original rigid hand poses, now kept in the workshop file. In the long count an empty magazine is filled up by hand: that is a new one as well, and takes no time. The hand goes with the bolt from a tenth of a second after it has got there.
 - `knife.test.ts`: the point of the knife is taken as the picture shows it, because the gun is drawn with its own field of view. The sleeve is measured along the middle of the one in `public/weapons/hands.glb`, which is what a player sees. It is a hand's breadth wide.
 - `models.test.ts`: every part and mark that the code moves or looks for, the maps, and the budget, see `docs/GUNS.md`. The guns from the workshop in `tools/weapons/models/` have maps of 2048 and a budget of their own. The packed sizes follow the production packer in `vite.config.ts`, including its 10% threshold.
 - `moves.test.ts`: nothing on a gun may move by itself while a hand is meant to do it.
+  - Between two stages of a reload what a hand holds is part of where it is: each grip counts as 30 cm to a side of its own.
   - In a 240th of a second 3 cm are 7 metres a second, and more than any hand here does. The way to a thing is 42 cm at most (`fingers.test.ts`), so 0.08 of it are about those 3 cm. Four turns a second are allowed, and a whole turn is none.
   - How far below and left of the gate a hand has to be to be out of sight was measured on screens from 4:3 to 32:9 with every second corner of both.
   - In front of a wall loading is the same: there the hand has to get somewhere. All of a round is in before it is put away: it lies still at the end of its way for a while, whatever the thumb does. Gullscare starts fanned, straightens in flight and then takes up the fore-aft stagger.
   - Everything before the last stage of an overhauled reload is as on any other gun, but for the smaller flick before the big one.
 - `overhaul.test.ts`: half a second after a look the gun is where it would have been without it. No two reloads tip it equally far: a tenth of 0.62 more or less. One shell in Gullscare fires the right barrel, so the same bore is compared both times. Some of the reloads are in the stage before the last, where the gun cannot fire yet.
 - `pictures.test.ts`: the files are the real ones, the card and the unpacking are stand-ins that count. The size of a picture is near the start of its WebP. A gun that the new arms do not hold yet has the gloves and sleeves of `hands.glb`, whole: 24 MB more. A bought gun is whole within the time that the swap takes, and the Gullscare that went for it is small. When the card refuses for longer than it is tried, the old maps stay, and the next size that is wanted comes.
+- `reach.test.ts`: the arms on the guns they hold, in the real game: what a hand carries does not slip, and nothing jumps. A frame at 24 Hz can catch the slash halfway between two fixed steps, so the full arc is sampled more finely, with the return stroke and the projection of the weapon. Split, paired and top-up grips are played even when the draw skips the hand disappearing into the pocket between two throws. In the test of the curve it goes from rest to rest: a mark with nothing but a time is the place where the gun is anyway. Between two keys that say the same the hand and its thing are one.
 - `recoil.test.ts`: the numbers of a hold say how far the shoulder really goes. The Tallyman gives a decisive 5 to 6 cm of compression with about 15 to 18 degrees of wrist travel, and by the next legal shot the wrists have taken most of the kick.
+- `rig.test.ts`: how a shot moves the gun, frame by frame: how far back it is, and how high its muzzle stands in the picture, in percent of its height. It does not go on without end: the gun does not wander out of the picture or into the eye. All the guns hang there and only one is to be seen. `poses` is where gun, its parts and the view are, step by step, with somebody at the trigger or not, after the hand has turned the new ring to the light. The invisible flash marker of Gullscare selects a bore, and nothing on the gun travels with it. Right in front of a wall the flare hurts whoever fires it. The rail stands just above the middle of the view: 1.65 m is the height of the eye, and the first shot lifts the view by half a degree to three.
 - `rumble.test.ts`: what a gamepad and a phone are told to do. How it feels in a hand no test can say.
+- `shot.test.ts`: no third of the ring of pellets is empty. The next ray may reuse the same record and vectors.
 - `size.test.ts`: how large the guns stand in the picture, and that one sees the side that was decorated: when one runs, and on the way up in a swap. The place of a gun is in half heights from the middle, the way the gun is drawn.
+- `twinload.test.ts`: the moving finger wraps down onto the shell. Its travel is measured relative to the palm, so that swinging a frozen hand cannot pass. The back of the glove is towards the eye and the thumb supports the hulls.
 
 ## Tools
 
-All of them start from the root of the repository.
+All of them start from the root of the repository. The Python scripts are in [weapons-models.md](weapons-models.md).
 
 - `boards.ts`: the light guns for the boards and the crane: `node tools/weapons/boards.ts [--budget 3900]`. Run it again when a gun in `public/weapons/` has changed. Each finished gun becomes one mesh of at most 4,000 triangles, in its own axes and metres, with its own UVs: `src/weapons/models.ts` gives it the maps of the whole gun. Its points are points of the whole gun, and what slips on the maps counts when they are chosen. Not in it is what the game takes off a gun that hangs, and what nobody sees from outside, such as the inside of a barrel or a magazine in its well.
   - Left out are the round that a hand brings, as in `add` in `src/weapons/index.ts`, but not in the flare gun, where it lies in the barrel and stays. And the one link of the saw that all others are copies of: it lies where the first palm is, see `chain.ts`.
@@ -675,11 +815,13 @@ All of them start from the root of the repository.
   - Simplifying draws one end of an edge after the other to the other end, always where the shape changes least (Garland and Heckbert), until the budget of triangles is left. An edge may be a seam of the maps: these guns are made of many small parts, and nearly every edge of them is one. So the UVs belong to the triangles. One that gets a corner in its own piece of the map takes the UV from there, and one at a seam goes on as it was, a little over the rim of its piece, which costs. Nothing lies outside the sheet. An open rim, where what nobody sees has been taken away, stays where it is, and what lay beside it may not touch the other end. Two triangles that lie back to back are a leaf without thickness: nothing is left of that part.
   - Normals: a point that lay in the middle of a rounded edge now belongs to large flat sides as well, and with its old normal they would shine like the edge. So each triangle asks at fifteen places what normal the whole gun has there, and its three corners get those that come closest to all of them: least squares, held a little by the mean, so that a sliver does not swing. Corners of one point that nearly agree are one, the large sides first, so the light runs over the edge between them. The whole gun is kept as points about a millimetre apart, in boxes of three.
 - `film.ts`: a reload as a strip of pictures, twelve moments a weapon: `node tools/weapons/film.ts <out folder> [--moments=24] [weapon ...]`. The gun is empty, so that every stage is in it. `dev/player.html`, 960 x 600.
+- `glb.ts`: writes a GLB whose points and triangles are packed with meshopt, for `boards.ts` and `models/pack.ts`. `addShape` adds the four rows of one mesh, `addBytes` a picture. The bounds are those of the numbers as they come out again: a mantissa of 24 bits and its power of two. Triangles take 16 bits for each corner as long as that is enough.
 - `knife-hand.ts`: takes the hand that holds the knife out of `tools/weapons/hands.glb`, with its pictures, and writes `public/weapons/hands.glb`. Nothing in it is packed or rounded anew: every byte is the one of the large file. The other 18 hands are not shipped, since the arms of `arms.glb` hold the guns. Run it after `build.py` has made the hands.
 - `latency.ts`: how long from a real click to the frame with the flash, in `dev/player.html` with the clock running. Without a graphics card a frame is slow, so the picture is small. What counts is the second number: frames drawn after the click without the flash.
 - `look.ts`: pictures of a weapon in the hand from `dev/player.html`, at 1440 x 900: `node tools/weapons/look.ts <out folder> [weapon ...]`. Each one at the hip, aimed, on the frame of a shot, in the middle of a reload, sprinting and with the knife out. Three at a time: drawing without a graphics card keeps a core busy.
 - `models/look.ts`: pictures of a gun file on the bench of `dev/guns.html`, all sides and from close by: `node tools/weapons/models/look.ts <gun.glb> <out folder> [name of a view ...]`. It puts a copy of the file in `public/local/`, which git does not see, and removes it at the end.
-- `models/pack.ts`: the last step of `shop.py`: `node pack.ts <folder with gun.json, mesh.bin and the pictures> <out.glb>`. Points and triangles go through meshopt, which the game reads (`src/core/assets.ts`). Places keep to a hundredth of a millimetre. No node is scaled, so that whatever hangs on a part stays in metres. `barrel/shell` hangs on `barrel` and goes along with it. The bounds are those of the numbers as they come out again: a mantissa of 24 bits and its power of two.
+- `models/pack.ts`: the last step of `shop.py`: `node pack.ts <folder with gun.json, mesh.bin and the pictures> <out.glb>`. Points and triangles go through meshopt, which the game reads (`src/core/assets.ts`). Places keep to a hundredth of a millimetre. No node is scaled, so that whatever hangs on a part stays in metres. `barrel/shell` hangs on `barrel` and goes along with it.
+- `player-page.ts`: opens `dev/player.html` for `latency.ts` and `touch.ts`, on a port of their own each, and closes browser and server when the work is done or has failed.
 - `play.ts`: weapons in the real game, against the drowned: `node tools/weapons/play.ts <out folder> [weapon ...]`. It plays seed 7 until somebody comes close, then takes each gun: at the hip, aimed, on the frame of a shot, and reloading. Nobody bites while the picture is taken.
 - `strip.ts`: how a shot feels, frame by frame: `node tools/weapons/strip.ts <out folder> [--no-pictures] [--high] [weapon ...]`. Every gun in the real game, at the hip and aimed: one picture each 16 ms from the click to the end of the recovery, and a table. It runs the loop of the game itself, hit stop and all.
   - `first`: how much of the whole kick the frame of the click shows (gun up, gun back, view up).

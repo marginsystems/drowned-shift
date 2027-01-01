@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp, lerp, smooth } from '../player/spring.ts'
+import { curve } from './curve.ts'
 
 export type Mark = readonly [
   t: number,
@@ -61,19 +62,8 @@ function tail([, ...way]: Mark) {
 function along(marks: readonly Mark[], first: ArrayLike<number>, i: number, c: number, u: number, h: number): number {
   const last = marks.length - 1,
     at = (k: number) => (k <= 0 ? first[c] : marks[k][c + 1])
-  const step = (k: number) => (k < 0 || k >= last ? 0 : (at(k + 1) - at(k)) / (marks[k + 1][0] - marks[k][0])),
-    lean = (k: number) => {
-      const p = step(k - 1),
-        q = step(k)
-      return p * q <= 0 ? 0 : (2 * p * q) / (p + q)
-    }
-  const u2 = u * u,
-    u3 = u2 * u
-  return (
-    at(i) * (2 * u3 - 3 * u2 + 1) +
-    at(i + 1) * (3 * u2 - 2 * u3) +
-    h * (lean(i) * (u3 - 2 * u2 + u) + lean(i + 1) * (u3 - u2))
-  )
+  const step = (k: number) => (k < 0 || k >= last ? 0 : (at(k + 1) - at(k)) / (marks[k + 1][0] - marks[k][0]))
+  return curve(at, step, i, i + 1, u, h)
 }
 
 export function follow(marks: readonly Mark[], first: ArrayLike<number>, t: number, out: Float64Array): Float64Array {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { GUN_DEPTH } from '../../src/fx/contact.ts'
 
 describe('contact shadows', () => {
-  const rig = readFileSync(new URL('../../src/weapons/rig.ts', import.meta.url), 'utf8')
+  const rig = readFileSync(new URL('../../src/weapons/screen.ts', import.meta.url), 'utf8')
 
   it('know which part of the depth is the gun', () => {
     expect(rig).toMatch(/const SLICE = [\d.]+/)

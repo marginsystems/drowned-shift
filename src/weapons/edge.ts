@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Ctx, ZombieHit } from '../contract.ts'
 import { CHOP } from './blades.ts'
-import { GUN_FOV } from './rig.ts'
+import { GUN_FOV } from './screen.ts'
 import { facing } from './strokes.ts'
 
 const HALF = Math.tan((GUN_FOV * Math.PI) / 360)

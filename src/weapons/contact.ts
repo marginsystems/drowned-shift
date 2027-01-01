@@ -64,8 +64,6 @@ export const SHADOW = `
         vec3 toPad = pad.xyz + vViewPosition;
         float r2 = pad.w * pad.w;
         float d2 = max(dot(toPad, toPad), 1e-8);
-        // A back-facing pad is on the other side of the surface. This also keeps
-        // the fingers from darkening their own skin. Fade to zero within four radii.
         float coverage = clamp((r2 / d2 - 0.0625) * 1.067, 0.0, 1.0);
         shade += coverage * max(0.0, dot(normal, toPad) * inversesqrt(d2));
       }

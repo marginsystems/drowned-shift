@@ -136,3 +136,4 @@ Says after a build how large each part is, next to what [DESIGN.md](../DESIGN.md
 - `public/local/manifest.json` is a list, an object by name, or either of them under "files". Without the file there are no names.
 - The game also runs in a frame without an origin of its own, and there every file is a request from elsewhere. That is why the server allows every origin.
 - Long simulations in the tests share the processor with everything else that runs, so they get more time.
+- `test/breathe.ts` gives a test file a turn of the event loop after every test. Without it a file that computes for a minute never answers vitest, which then fails the whole run with `Timeout calling "onTaskUpdate"` although every test has passed.

@@ -1,7 +1,6 @@
 import type { BufferGeometry, Material, Mesh, Object3D, Vector3 } from 'three'
-import { createServer } from 'vite'
-import { launch, watch } from '../browser.ts'
 import type { DevWindow } from './dev.d.ts'
+import { onPlayerPage } from './player-page.ts'
 declare const window: DevWindow
 type Solid = Mesh<BufferGeometry, Material>
 type Visit = (o: Object3D) => void
@@ -24,16 +23,8 @@ interface Seen {
   fresh?: boolean
 }
 const all = process.argv.includes('--all'),
-  only = process.argv.slice(2).filter(a => a !== '--all'),
-  server = await createServer({ server: { port: 5223 }, logLevel: 'error' })
-await server.listen()
-const browser = await launch(),
-  bad: string[] = []
-try {
-  const page = await browser.newPage({ viewport: { width: 320, height: 200 } })
-  watch(page, bad)
-  await page.goto(server.resolvedUrls!.local[0] + 'dev/player.html?hold')
-  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
+  only = process.argv.slice(2).filter(a => a !== '--all')
+await onPlayerPage({ port: 5223, logLevel: 'error', query: '?hold' }, async (page, bad) => {
   for (const id of only.length ? only : await page.evaluate(() => Object.keys(window.dev.ctx.weapons.stats))) {
     console.log(
       await page.evaluate(
@@ -197,7 +188,4 @@ try {
     )
   }
   if (bad.length) throw new Error(bad.join('\n'))
-} finally {
-  await browser.close()
-  await server.close()
-}
+})

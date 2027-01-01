@@ -3,7 +3,7 @@ import type { Motor } from '../contract.ts'
 import type { Body } from '../player/index.ts'
 import type { Slot } from './action.ts'
 import type { Frame, Now } from './moves.ts'
-import type { Model } from './rig.ts'
+import type { Model } from './assemble.ts'
 import type { Gun } from './table.ts'
 
 export interface Ask {

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import type { Ctx, Weapons } from '../contract.ts'
 import { clamp, smooth, toward } from '../player/spring.ts'
 import type { Fitted } from './arms.ts'
-import { GUN_FOV, onScreen, type Rig } from './rig.ts'
+import type { Rig } from './rig.ts'
+import { GUN_FOV, onScreen } from './screen.ts'
 import type { Reach } from './reach.ts'
 
 type Board = NonNullable<ReturnType<NonNullable<Weapons['boarding']>>>

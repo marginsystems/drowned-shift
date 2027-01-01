@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptDecoder as D, MeshoptEncoder as M } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
+import { createGlb } from './glb.ts'
 await Promise.all([D.ready, M.ready])
 
 type Row = readonly number[]
@@ -670,39 +671,9 @@ function shade(cloud: Cloud, tris: readonly Row[][], ids: number[][]) {
   return out
 }
 
-const chunks: Buffer[] = [],
-  views: object[] = [],
-  accessors: object[] = [],
+const glb = createGlb(),
   meshes: object[] = [],
   nodes: object[] = []
-let size = 0,
-  open = 0
-function stream(data: Uint8Array, count: number, stride: number, mode: string, filter: string, target: number) {
-  const packed = M.encodeGltfBuffer(data, count, stride, mode),
-    long = count * stride
-  views.push({
-    buffer: 1,
-    byteOffset: open,
-    byteLength: long,
-    ...(mode === 'ATTRIBUTES' ? { byteStride: stride } : {}),
-    target,
-    extensions: {
-      EXT_meshopt_compression: {
-        buffer: 0,
-        byteOffset: size,
-        byteLength: packed.length,
-        byteStride: stride,
-        count,
-        mode,
-        ...(filter ? { filter } : {}),
-      },
-    },
-  })
-  open += long + (-long & 3)
-  chunks.push(Buffer.from(packed), Buffer.alloc(-packed.length & 3))
-  size += packed.length + (-packed.length & 3)
-  return views.length - 1
-}
 for (const id of IDS) {
   const g = read(id),
     keep = seen(g),
@@ -722,50 +693,8 @@ for (const id of IDS) {
     for (let k = 0; k < 2; k++) uv[j * 2 + k] = Math.round(light.uv[i * 2 + k] * 65535)
   }
   if (light.uv.some(c => !(c >= 0 && c <= 1))) throw new Error(`${id}: a point lies outside the sheet of its maps`)
-  const near = M.encodeFilterExp(pos, points, 12, 15),
-    bits = new Int32Array(near.buffer, near.byteOffset, points * 3),
-    lo = [1e9, 1e9, 1e9],
-    hi = [-1e9, -1e9, -1e9],
-    a = accessors.length
-  for (let i = 0; i < points * 3; i++) {
-    const v = ((bits[i] << 8) >> 8) * 2 ** (bits[i] >> 24)
-    lo[i % 3] = Math.min(lo[i % 3], v)
-    hi[i % 3] = Math.max(hi[i % 3], v)
-  }
-  accessors.push(
-    {
-      bufferView: stream(near, points, 12, 'ATTRIBUTES', 'EXPONENTIAL', 34962),
-      componentType: 5126,
-      count: points,
-      type: 'VEC3',
-      min: lo.map(Math.fround),
-      max: hi.map(Math.fround),
-    },
-    {
-      bufferView: stream(M.encodeFilterOct(nor, points, 4, 8), points, 4, 'ATTRIBUTES', 'OCTAHEDRAL', 34962),
-      componentType: 5120,
-      normalized: true,
-      count: points,
-      type: 'VEC3',
-    },
-    {
-      bufferView: stream(new Uint8Array(uv.buffer), points, 4, 'ATTRIBUTES', '', 34962),
-      componentType: 5123,
-      normalized: true,
-      count: points,
-      type: 'VEC2',
-    },
-    {
-      bufferView: stream(new Uint8Array(Uint16Array.from(index).buffer), index.length, 2, 'TRIANGLES', '', 34963),
-      componentType: 5123,
-      count: index.length,
-      type: 'SCALAR',
-    },
-  )
-  meshes.push({
-    name: id,
-    primitives: [{ attributes: { POSITION: a, NORMAL: a + 1, TEXCOORD_0: a + 2 }, indices: a + 3 }],
-  })
+  const shape = glb.addShape({ positions: pos, normals: nor, uvs: uv, index, points })
+  meshes.push({ name: id, primitives: [shape] })
   nodes.push({ name: id, mesh: meshes.length - 1 })
   console.log(
     `${id.padEnd(8)} ${g.count} triangles, ${keep.reduce((s, k) => s + k, 0)} seen from outside, ${index.length / 3} left, ${points} points`,
@@ -775,30 +704,14 @@ for (const id of IDS) {
     process.exitCode = 1
   }
 }
-const file = {
-  asset: { version: '2.0', generator: 'Drowned Shift, tools/weapons/boards.ts' },
-  extensionsUsed: ['EXT_meshopt_compression', 'KHR_mesh_quantization'],
-  extensionsRequired: ['EXT_meshopt_compression', 'KHR_mesh_quantization'],
-  scene: 0,
-  scenes: [{ name: 'Scene', nodes: nodes.map((_, i) => i) }],
-  nodes,
-  meshes,
-  accessors,
-  bufferViews: views,
-  buffers: [{ byteLength: size }, { byteLength: open, extensions: { EXT_meshopt_compression: { fallback: true } } }],
-}
-let text = Buffer.from(JSON.stringify(file))
-text = Buffer.concat([text, Buffer.alloc(-text.length & 3, 32)])
-const head = Buffer.alloc(20),
-  mid = Buffer.alloc(8)
-head.write('glTF', 0)
-head.writeUInt32LE(2, 4)
-head.writeUInt32LE(28 + text.length + size, 8)
-head.writeUInt32LE(text.length, 12)
-head.write('JSON', 16)
-mid.writeUInt32LE(size, 0)
-mid.write('BIN\0', 4)
 if (!process.exitCode) {
-  writeFileSync('public/weapons/boards.glb', Buffer.concat([head, text, mid, ...chunks]))
-  console.log(`public/weapons/boards.glb: ${Math.round((28 + text.length + size) / 1000)} kB`)
+  const file = glb.write({
+    generator: 'Drowned Shift, tools/weapons/boards.ts',
+    extensions: ['EXT_meshopt_compression', 'KHR_mesh_quantization'],
+    roots: nodes.map((_, i) => i),
+    nodes,
+    meshes,
+  })
+  writeFileSync('public/weapons/boards.glb', file)
+  console.log(`public/weapons/boards.glb: ${Math.round(file.length / 1000)} kB`)
 }

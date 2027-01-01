@@ -1,15 +1,3 @@
-"""The finishes of the cannery's armoury. Every gun gets its steel, wood, brass, rust and dirt from here, so that they hang on one wall and look it.
-
-    b = Bench(sheet, paint)
-    b.wear(steel, mesh)                                   first: where edges are worn
-    b.blued(steel, hands=..., rub=..., damp=...)          then the steel
-    b.walnut(wood, mesh, (1, 2), grip=...)                and the wood, with the numbers of its pieces
-    b.relief(plate, where, a, b)                          an emblem, cut in, with brass for what was drawn with ink = 1
-    b.letters(plate, where, a, b)                         engraved words
-    b.stencil(plate, where, a, b)                         worn paint
-    pictures = b.pictures()
-
-Masks are pictures of N x N dots, 0 to 1 or true and false. Lengths are metres, on a Plate they are millimetres."""
 import math
 import numpy as np
 from scipy import ndimage
@@ -18,16 +6,15 @@ from scipy.spatial import cKDTree
 from engrave import smooth
 from shop import N, field, mix, noise, scratches, srgb, tone
 
-BLUE, BROWN = '#50565e', '#57524d'      # blued steel, and where it has turned brown
-GREY, BARE = '#8b877f', '#a8a39a'       # thin blueing, bare steel
-BRASS, SILVER = '#c79a4c', '#cbc6bb'    # an inlay, polished relief
+BLUE, BROWN = '#50565e', '#57524d'
+GREY, BARE = '#8b877f', '#a8a39a'
+BRASS, SILVER = '#c79a4c', '#cbc6bb'
 PAINT, SOOT, DIRT = '#b9ae92', '#1a1817', '#15120f'
 RUST = ('#2a1e17', '#4b3020')
-PALE, GRIME = '#86684a', '#1d120a'      # wood without its oil, wood full of dirt
+PALE, GRIME = '#86684a', '#1d120a'
 
 
 class Bench:
-    """broad, middle, small, speck: soft chance of 6 cm, 14, 3.5 and 1.6 mm. along: streaks along the gun. high: what is cut or worn away, in metres."""
 
     def __init__(self, sheet, paint, seed=0):
         self.sheet, self.p = sheet, paint
@@ -39,12 +26,9 @@ class Bench:
         self.hair = scratches(2600, 330, seed + 1)
         self.high = np.zeros((N, N), np.float32)
         self.edge, self.fine, self.steel_tone = np.zeros((N, N), np.float32), np.zeros((N, N), np.float32), None
-        self.inside = sheet.on & (paint.shade < 0.25)     # where nothing reaches: neither sleeve nor rust nor paint
+        self.inside = sheet.on & (paint.shade < 0.25)
 
     def wear(self, steel, mesh, timber=None, holes=None, sharp=30, rims=()):
-        """Finds the edges that a sleeve, a hand or a table reaches. timber: a Mesh of the wood, steel that lies against it stays dark.
-        holes: (n, 4) places and radii that nothing gets into, such as the slots of screws.
-        rims: pieces whose open border can be touched, see Sheet.edges()."""
         tree = None if timber is None else cKDTree(timber.pos.reshape(-1, 3))
         for piece in np.unique(self.sheet.part[steel]):
             here = steel & (self.sheet.part == piece) & ~self.inside
@@ -53,7 +37,7 @@ class Bench:
             try:
                 points, much = self.sheet.edges(sharp, mesh.part == piece, piece in rims)
             except ValueError:
-                continue    # it has no sharp edge
+                continue
             for h in [] if holes is None else holes:
                 much = much * np.where(np.linalg.norm(points - h[:3], axis=1) < h[3], 0.12, 1)
             if tree is not None:
@@ -63,8 +47,6 @@ class Bench:
             self.fine += self.sheet.near(points, much, here, 0.0014)
 
     def blued(self, steel, hands=0.0, rub=0.0, damp=0.0, keep=1.0, base=(BLUE, BROWN), rust=1.0):
-        """Blued steel that has stood in salt air. hands: carried here, thin and grey. rub: something slides here, bare in streaks. damp: more rust.
-        keep: how much of the light and dark of the model's own picture stays. For parkerised or painted steel give another `base` and add to the roughness after."""
         p, k = self.p, steel.astype(np.float32)
         free = k * ~self.inside
         self.steel_tone = blue = mix(tone(base[0]), tone(base[1]), smooth(-0.4, 0.6, self.broad)[..., None]) * (1 + 0.13 * self.middle + 0.08 * self.small)[..., None]
@@ -73,9 +55,7 @@ class Bench:
         level = float(np.median(p.rough[steel])) if steel.any() else 0.44
         own = 1 + keep * (0.35 + 0.65 * np.clip(light / max(usual, 1e-3), 0.3, 2.2) - 1)
         p.to(k, blue * own[..., None], np.clip(0.27 + 0.06 * self.middle + 0.04 * self.small + 0.10 * smooth(0, 0.8, self.broad) + 0.6 * keep * (p.rough - level), 0.16, 0.9), 1.0)
-        # Thin where it is carried and gone where it is touched: first grey, then bare.
         streak = rub * smooth(-0.2, 0.9, self.along)
-        # Not a soft cloud: thousands of small rubs, denser where more hands go.
         rubs = 0.45 * self.middle + 0.40 * self.small + 0.45 * self.speck + 0.35 * self.along
         grey = np.clip(smooth(0.10, 0.90, self.edge + 0.22 * rubs) * 0.6 + streak + smooth(0.55, 1.15, np.asarray(hands) + 0.45 * rubs) * 0.75, 0, 1) * free
         p.to(grey * 0.62, tone(GREY), 0.31)
@@ -85,7 +65,6 @@ class Bench:
         self.high -= bare * 1.2e-5
         p.to(self.hair * k * 0.30, tone('#8d8a84'), 0.42)
         self.high -= self.hair * k * 0.8e-5
-        # A freckle here and there, more where salt water has run and nobody wipes.
         wet = np.clip(0.35 + 0.5 * self.broad + damp + 0.3 * smooth(0.9, 0.4, p.shade), 0, 1)
         r = smooth(0.98, 1.22, wet * 0.75 + self.speck * 0.55 + self.middle * 0.35) * free * (1 - bare) * rust
         p.to(r * 0.8, mix(tone(RUST[0]), tone(RUST[1]), smooth(0, 1, self.speck)[..., None]), 0.84, 0.25)
@@ -93,15 +72,12 @@ class Bench:
         p.to(smooth(0.85, 0.35, p.shade) * free * 0.55, tone(DIRT), 0.62, 0.6)
 
     def white(self, where, polish=0.28):
-        """Steel in the white: a bolt, a chamber, a bore. Bright, with streaks along the gun."""
         self.p.to(where.astype(np.float32), tone('#8d8a84') * (1 + 0.18 * self.along + 0.08 * self.middle)[..., None], np.clip(polish + 0.06 * self.along + 0.05 * self.middle, 0.12, 1), 1.0)
 
     def soot(self, k):
-        """Burnt powder. k: how much."""
         self.p.to(np.clip(k * (0.8 + 0.5 * self.middle), 0, 1), tone(SOOT), 0.72, 0.35)
 
     def walnut(self, wood, mesh, parts, grip=0.0, worn=1.0, warm=0.55):
-        """Oiled walnut. grip: dark and smooth from hands. worn: how pale the edges are, a number or a mask. parts: the numbers of the wooden pieces."""
         p, w = self.p, wood.astype(np.float32)
         light = p.base.mean(-1, keepdims=True)
         usual = float(np.median(light[wood]))
@@ -122,9 +98,7 @@ class Bench:
         p.to(nicks * 0.45, tone('#2c1a0f'), 0.7)
         self.high -= nicks * 5e-5
 
-    # ------------------------------------------------------------ what we put on it
     def lay(self, plate, where, a, b, turn=0.0):
-        """A plate on the gun. a, b: millimetres to the right and up from its middle, for every dot. Returns height (m), touch, what belongs to it, and what is brass."""
         c, s = math.cos(turn), math.sin(turn)
         a, b = a[where], b[where]
         q = plate.px(np.stack([a * c + b * s, b * c - a * s], -1))
@@ -136,7 +110,6 @@ class Bench:
         return out
 
     def relief(self, plate, where, a, b, turn=0.0, silver=SILVER, brass=BRASS):
-        """An emblem cut into steel: its ground dark and matt, what stands highest polished by eighty years of sleeves, inlays in brass."""
         p, (cut, touch, there, inlay) = self.p, self.lay(plate, where, a, b, turn)
         self.high = self.high * (1 - 0.7 * there) + cut
         deep = smooth(-0.10e-3, -0.50e-3, cut) * there
@@ -149,26 +122,22 @@ class Bench:
         p.shade *= 1 - 0.75 * np.clip(low * 5200, 0, 1) * there
 
     def letters(self, plate, where, a, b, turn=0.0, tint='#b5afa4'):
-        """Words engraved in steel, bright at the walls and dark at the bottom."""
         cut = self.lay(plate, where, a, b, turn)[0]
         self.high += cut
         self.p.to(smooth(0.02e-3, 0.12e-3, -cut) * 0.95, tone(tint), 0.42, 1.0)
         self.p.to(smooth(0.20e-3, 0.32e-3, -cut) * 0.8, tone('#1a1715'), 0.7, 0.3)
 
     def stencil(self, plate, where, a, b, turn=0.0, colour=PAINT, left=0.10, size=0.0060):
-        """Paint through a stencil, by plate.touch, flaked off in places. left: more of it stays the higher this is."""
         touch = self.lay(plate, where, a, b, turn)[1]
         self.painted(touch, colour, left, size)
 
     def painted(self, touch, colour=PAINT, left=0.10, size=0.0060):
-        """The same with a mask of your own: bands, marks, a whole part."""
         flakes = field(self.sheet, size, 5, 21)
         k = smooth(0.35, 0.65, touch) * smooth(-0.16, 0.02, flakes + 0.55 * self.broad - 0.5 * self.edge + left) * (1 - smooth(0.2, 0.6, self.hair))
         self.p.to(k * (0.86 + 0.10 * self.middle), tone(colour) * (1 + 0.08 * self.small[..., None]), 0.70, 0.0)
         self.high += ndimage.gaussian_filter(k, 1.0) * 3e-5
 
     def carved(self, plate, where, a, b, turn=0.0, burnt=0.85):
-        """Cut into wood with a knife, or burnt in, dark with years of hands."""
         cut = self.lay(plate, where, a, b, turn)[0]
         self.high += cut
         self.p.to(smooth(0.05e-3, 0.45e-3, -cut) * burnt, tone('#1a100a'), 0.8)
@@ -179,8 +148,6 @@ class Bench:
         self.p.to(k, tone('#b48a45') * (1 + 0.14 * self.middle + 0.08 * self.small)[..., None] * (1 - 0.35 * dull), 0.30 + 0.10 * self.middle + 0.2 * dull, 1.0)
 
     def oiled(self, dark=0.45, edge=4.0, gloss=0.78):
-        """The last step for all steel. By the light of one lamp an even grey looks like paint: the flat has to go dark and shine, and only what is rubbed bare may be bright.
-        dark, edge: how much of the light of the flat and of a bare edge is left. gloss: how much of the dullness."""
         p = self.p
         light, high = p.base.mean(-1), srgb(p.base)
         colour = (high.max(-1) - high.min(-1)) / np.maximum(high.max(-1), 0.02)

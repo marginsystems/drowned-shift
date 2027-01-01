@@ -6,7 +6,7 @@ import { handShadows } from '../../src/weapons/contact.ts'
 import { HELDS } from '../../src/weapons/grips.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import { createReach } from '../../src/weapons/reach.ts'
-import { assemble } from '../../src/weapons/rig.ts'
+import { assemble } from '../../src/weapons/assemble.ts'
 import { gltf, skinned } from './files.ts'
 
 function surface(...roots: THREE.Object3D[]) {

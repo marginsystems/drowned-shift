@@ -1,5 +1,3 @@
-"""An engraver's tools: a plate of metal or wood as a field of heights, in millimetres, y up. What is cut into it has real depth,
-and the light of the game finds it there. Everything on the guns is drawn with these from numbers, so it is ours and can be made again."""
 import math
 import os
 import numpy as np
@@ -16,7 +14,6 @@ def smooth(a, b, x):
 
 
 def curve(points, n=160):
-    """A soft line through the points (Catmull-Rom), n steps of equal length."""
     p = np.asarray(points, float)
     if len(p) == 2:
         return p[0] + (p[1] - p[0]) * np.linspace(0, 1, n)[:, None]
@@ -30,8 +27,6 @@ def curve(points, n=160):
 
 
 class Plate:
-    """`high`: millimetres above the face, below 0 is cut away. `touch`: 0 to 1, where the finish has gone first. `inside`: what belongs to the picture.
-    `kind`: what it is made of, the number in `ink` while it was drawn: 0 the plate itself, 1 an inlay."""
 
     def __init__(self, wide, tall, fine=20):
         self.wide, self.tall, self.fine = wide, tall, fine
@@ -41,7 +36,6 @@ class Plate:
         self.inside = np.zeros((self.h, self.w), bool)
         self.kind, self.ink = np.zeros((self.h, self.w), np.uint8), 0
 
-    # Plate millimetres, the middle is (0, 0).
     def px(self, p):
         p = np.asarray(p, float)
         return np.stack([(p[..., 0] + self.wide / 2) * self.fine, (self.tall / 2 - p[..., 1]) * self.fine], -1)
@@ -61,7 +55,6 @@ class Plate:
         return np.asarray(im.resize((self.w, self.h), Image.BOX), np.float32) / 255
 
     def text(self, words, x, y, tall, font='plex-condensed-700.woff2', gap=0.0, spread=1.0):
-        """Letters as a mask, `tall` the height of a capital in mm, the middle of the line at (x, y). `gap`: mm more between two letters."""
         size = round(tall * self.fine * 2 / 0.70)
         f = ImageFont.truetype(os.path.join(FONTS, font), size)
         at, places = 0.0, []
@@ -75,21 +68,17 @@ class Plate:
             d.text((px[0] - (at - gap * self.fine * 2) / 2 + a, px[1] + tall * self.fine), c, font=f, fill=255, anchor='ls')
         return np.asarray(im.resize((self.w, self.h), Image.BOX), np.float32) / 255
 
-    # ---------------------------------------------------------------- cutting
     def sink(self, mask, deep, wall=0.5):
-        """Takes the ground away inside the mask. The wall leans over `wall` mm."""
         d = ndimage.distance_transform_edt(mask > 0.5) / self.fine
         self.high -= deep * smooth(0, wall, d)
         self.inside |= mask > 0.5
 
     def engrave(self, mask, deep, slope=1.0):
-        """Cut with a pointed tool: deeper where the shape is wider, at most `deep`."""
         d = ndimage.distance_transform_edt(mask > 0.5) / self.fine
         self.high -= np.minimum(d * slope, deep).astype(np.float32)
         self.inside |= mask > 0.5
 
     def stroke(self, points, width, deep, ends=(0.0, 0.0), n=160, swell=0.0):
-        """One pull of the graver: it swells and thins out. `ends`: the share of the width at the beginning and at the end."""
         c = curve(points, n)
         t = np.linspace(0, 1, n)
         w = width / 2 * np.minimum(1, np.minimum(ends[0] + (1 - ends[0]) * t / 0.25, ends[1] + (1 - ends[1]) * (1 - t) / 0.35)) * (1 + swell * np.sin(t * math.pi))
@@ -102,9 +91,7 @@ class Plate:
         self.high[at] -= cut.astype(np.float32)
         self.inside[at] |= cut > 0
 
-    # ---------------------------------------------------------------- what stands out of the ground
     def feather(self, points, width, base, dome=0.16, tip=5.0, barbs=0.62, root=0.4, quill=True, touch=0.8, rise=0.0):
-        """One feather over what is there: a rounded blade with a quill and barbs. `base`: how high its edge lies, `rise`: how much higher at its tip."""
         n = 220
         c = curve(points, n)
         t = np.linspace(0, 1, n)
@@ -132,7 +119,6 @@ class Plate:
         self.kind[at] = np.where(on, self.ink, self.kind[at])
 
     def lump(self, polygon, base, dome, round_=2.0, touch=0.9):
-        """A rounded body with this outline: a head, a breast, a beak."""
         m = self.mask(polygon) > 0.5
         d = ndimage.distance_transform_edt(m) / self.fine
         k = np.clip(d / round_, 0, 1)
@@ -143,7 +129,6 @@ class Plate:
         self.kind[m] = self.ink
 
     def rope(self, points, width, base, dome=0.2, lay=1.9, touch=0.8):
-        """Two strands laid around each other along a line."""
         c = curve(points, 900)
         at, X, Y = self.grid(c.min(0) - width, c.max(0) + width)
         q = np.stack([X.ravel(), Y.ravel()], 1)
@@ -161,7 +146,6 @@ class Plate:
         self.kind[at] = np.where(on, self.ink, self.kind[at])
 
     def punch(self, where, pitch=0.62, deep=0.07, seed=1):
-        """The ground beaten matt with a round punch, one blow beside the other."""
         r = np.random.default_rng(seed)
         n = int(self.wide * self.tall / pitch ** 2 * 1.5)
         spots = np.zeros((self.h, self.w), bool)
@@ -170,9 +154,7 @@ class Plate:
         d = ndimage.distance_transform_edt(~spots) / self.fine
         self.high -= np.where(where, deep * np.clip(1 - (d / (pitch * 0.55)) ** 2, 0, 1), 0).astype(np.float32)
 
-    # ---------------------------------------------------------------- looking at it
     def proof(self, steel=(0.62, 0.62, 0.60), dark=0.10, light=(-0.45, 0.6, 0.66)):
-        """How it looks on worn steel under a lamp from the upper left. For the drawing board only."""
         gy, gx = np.gradient(ndimage.gaussian_filter(self.high, 0.6) * self.fine)
         n = np.stack([-gx, gy, np.ones_like(gx)], -1)
         n /= np.linalg.norm(n, axis=-1)[..., None]

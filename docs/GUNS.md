@@ -18,7 +18,7 @@ Without the file the whole gun hangs there.
 
 ## Nodes
 
-`gun` is the root. Below it lies one mesh for each part that moves, with its origin where the part turns or rests, and empty nodes for the marks. All meshes share one material. Names are lower case and exact; [`PARTS` in rig.ts](../src/weapons/rig.ts) lists them all.
+`gun` is the root. Below it lies one mesh for each part that moves, with its origin where the part turns or rests, and empty nodes for the marks. All meshes share one material. Names are lower case and exact; [`PARTS` in assemble.ts](../src/weapons/assemble.ts) lists them all.
 
 | File | Gun | Parts besides `body`, and what the code does with them | Rests at | `sight` y, z | `muzzle` y, z | `eject` | Left palm |
 | --- | --- | --- | --- | --- | --- | --- | --- |

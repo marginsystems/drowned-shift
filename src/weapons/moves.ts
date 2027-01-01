@@ -1,4 +1,4 @@
-import type { Model, Pose } from './rig.ts'
+import type { Model, Pose } from './assemble.ts'
 import { smooth } from '../player/spring.ts'
 import type { Reach } from './reach.ts'
 import { breakOpen, UNLOCK, EJECT, LOCK, RELEASE } from './twinload.ts'
@@ -348,7 +348,7 @@ export function stroke(n: Now, long: number, wait: number): { open: number; rock
     : { open: key((n.since - n.cycle) / long, [0, 0], [0.38, 1]), rock: n.stage === 'none' ? rock : 0 }
 }
 
-export const beside = (n: Now): number => (n.stage === 'none' ? (n.tuck ?? 0) : 0)
+const beside = (n: Now): number => (n.stage === 'none' ? (n.tuck ?? 0) : 0)
 
 const thrown = (n: Now): number =>
   n.empty ? key(n.part, [0.34, 1], [SHUT_BARE, 0]) : key(n.part, [0.1, 0], [0.3, 1], [0.38, 1], [SHUT, 0])
@@ -414,6 +414,17 @@ export const caught = (n: Now): number =>
       : n.stage === 'out'
         ? key(n.part, [0.5, CAUGHT], [0.7, 0])
         : CAUGHT
+
+export function workLever(n: Now, f: Frame, open: number, rock: number): void {
+  const k = rock * (1 - beside(n))
+  f.part('lever', 0, 0, 0, 0.95 * open)
+  f.part('bolt', 0, 0, n.calm ? 0 : 0.02 * open)
+  f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
+  f.gun.rx += k * 0.13
+  f.gun.rz += k * 0.1
+  f.gun.y -= k * 0.012
+  f.gun.z += k * 0.02
+}
 
 const ran = (n: Now) => (n.stage === 'back' ? 1 : n.stage === 'clear' && n.part > LETS_GO ? 1 - caught(n) : 0)
 
@@ -501,17 +512,10 @@ export const MOVES: Record<string, (n: Now, f: Frame) => void> = {
       into: [0.0204, 0, -0.0425],
     })
     const solo = n.stage === 'close' && proud(n),
-      { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0),
-      k = rock * (1 - beside(n))
+      { open, rock } = solo ? { open: thrown(n), rock: 0 } : stroke(n, 0.4, 0)
     if (solo) fling(n, f, 1.15)
-    f.part('lever', 0, 0, 0, 0.95 * open)
-    f.part('bolt', 0, 0, n.calm ? 0 : 0.02 * open)
+    workLever(n, f, open, rock)
     f.part('right', 0, -0.045 * open, -0.045 * open, 0.4 * open)
-    f.part('hammer', 0, 0, 0, n.since < n.cycle ? -0.7 : open * 0.2)
-    f.gun.rx += k * 0.13
-    f.gun.rz += k * 0.1
-    f.gun.y -= k * 0.012
-    f.gun.z += k * 0.02
   },
   lmg(n, f) {
     tip(n, f, { rz: -0.24, ry: 0.62, rx: 0.12, x: 0.01, y: 0.075 }, 0.35)

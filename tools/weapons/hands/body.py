@@ -1,5 +1,4 @@
-"""The bare hand below the glove of the model, and the glove laid over it. Needs Blender's Python (bpy)."""
-import bpy  # noqa: F401  first, or mathutils is not there
+import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -10,7 +9,6 @@ import source
 from frame import FINGERS, JOINTS, Axis
 from mesh import fair, halve, normals, unit
 
-#: Where the leather ends: so far before the middle joint of a finger, or the last joint of the thumb.
 EDGE = {'index': 0.0075, 'middle': 0.0085, 'ring': 0.008, 'little': 0.0050, 'thumb': 0.0105}
 UP = {'index': (-0.12, 0, 1), 'middle': (0.03, 0, 1), 'ring': (0.05, 0, 1), 'little': (0.0, 0, 1)}
 
@@ -19,7 +17,7 @@ def axes():
     out = {k: Axis(JOINTS[k], UP[k]) for k in FINGERS if k != 'thumb'}
     a = Axis(JOINTS['thumb'], (-0.75, 0.6, 0.1))
     _, z, x = a.frame(a.at[3])
-    out['thumb'] = Axis(JOINTS['thumb'], (z - x) / 2 ** 0.5)  # the nail of the thumb looks an eighth of a turn further round
+    out['thumb'] = Axis(JOINTS['thumb'], (z - x) / 2 ** 0.5)
     return out
 
 
@@ -27,7 +25,6 @@ AXES = axes()
 
 
 def edge(k):
-    """How far along its line the leather of a finger ends."""
     return AXES[k].at[2 if k == 'thumb' else 1] - EDGE[k]
 
 
@@ -36,7 +33,6 @@ def tree(p, f):
 
 
 def cast(bvh, at, way, far=0.08):
-    """How far it is from each point to the skin, looking the given way."""
     out = np.empty(len(at))
     for i, (a, w) in enumerate(zip(at.tolist(), way.tolist())):
         out[i] = bvh.ray_cast(Vector(a), Vector(w), far)[3] or np.nan
@@ -44,7 +40,6 @@ def cast(bvh, at, way, far=0.08):
 
 
 def bare(raw):
-    """The hand without plates, strap and glove, closed at the end of the forearm: a net of corners and faces."""
     place, _, uv, face = source.load(raw)
     colour = source.picture(raw, 'baseColor')
     _, p, f = source.weld(place, face)
@@ -56,14 +51,12 @@ def bare(raw):
     x, y, z = ((p + source.WRIST) * 1000).T
     plates = ((y > 18) & (y < 143) & (x > -34) & (n[:, 2] > -0.15) & (z > 4)) | ((y >= 135) & (y < 168) & (n[:, 2] > 0.25) & (z > 8)) | ((y > 3) & (y < 60))
     p = fair(p, f, plates)
-    # Then the leather itself comes off: everything under the glove moves in by its thickness, and is laid smooth with the skin around it.
     n = normals(p, f)
     glove = ~skin & (p[:, 1] > -0.03)
     near = glove.copy()
     near[f[glove[f].any(1)].ravel()] = True
     p = p - n * 0.0014 * glove[:, None]
     p = fair(p, f, near, 0.02)
-    # The sleeve goes, the forearm below it is drawn on as it begins.
     keep = (p[f][:, :, 1] > -0.098).all(1)
     used, f = np.unique(f[keep], return_inverse=True)
     p, f = p[used], f.reshape(-1, 3)
@@ -75,7 +68,6 @@ def bare(raw):
 
 
 def whole(f, some, least=60):
-    """Only those of the chosen faces that hang together in a large piece: a brown thread in the glove is not skin."""
     i = np.flatnonzero(some)
     n = f.max() + 1
     tie = coo_matrix((np.ones(3 * len(i)), (f[i].ravel(), np.roll(f[i], 1, 1).ravel())), (n, n))
@@ -86,7 +78,6 @@ def whole(f, some, least=60):
 
 
 def lift(p, f):
-    """How far each corner stands out from the middle of its neighbours. Rims stay where they are."""
     from mesh import edges, flow
     e, of = edges(f)
     rim = np.zeros(len(p), bool)
@@ -118,7 +109,6 @@ def read(o):
 
 
 def slice_off(o, at, way, fill=True):
-    """Takes away what lies beyond a plane."""
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.bisect(plane_co=at, plane_no=way, use_fill=fill, clear_outer=True, threshold=1e-7)
@@ -130,12 +120,9 @@ def bump(x, wide):
 
 
 def finger(bvh, k, around=20):
-    """The skin of a finger as a tube of rings: places (rings, around + 1, 3), and for each ring how far along the line it is. The seam runs along the
-    side of the palm. The model gives the thickness; joints, pads and creases, which it lacks, are added here."""
     a = AXES[k]
     first, tip = edge(k) - 0.007, a.at[3]
     joints = a.at[1:3] if k != 'thumb' else a.at[2:3]
-    # Rings lie closest at the joints, where they have to bend.
     s = [first]
     while s[-1] < tip:
         s.append(s[-1] + 0.0031 - 0.0011 * max(bump(s[-1] - j, 0.007) for j in joints))
@@ -150,7 +137,7 @@ def finger(bvh, k, around=20):
     at = np.broadcast_to(a.point(s)[:, None], way.shape)
     r = cast(bvh, at.reshape(-1, 3), way.reshape(-1, 3)).reshape(way.shape[:2])
     r[:, -1] = r[:, 0]
-    for _ in range(2):  # a little smoother than the model, whose edges show here and there
+    for _ in range(2):
         ring = r[:, :-1]
         ring = ring * 0.6 + 0.2 * (np.roll(ring, 1, 1) + np.roll(ring, -1, 1))
         ring[1:-1] = ring[1:-1] * 0.6 + 0.2 * (ring[2:] + ring[:-2])
@@ -165,12 +152,10 @@ def finger(bvh, k, around=20):
     if k != 'thumb':
         add += bump(s - joints.mean(), 0.0065)[:, None] * (0.8 * down - 0.35 * up)
     r = r + add * size / 1000
-    # A nail is flatter from side to side than the finger is round.
     return at + way * r[..., None], s, lean, turn
 
 
 def beyond(p):
-    """For each corner the finger whose line is nearest, how far along that line it lies, and how far from it."""
     far, along = [], []
     for k in FINGERS:
         a = AXES[k]
@@ -184,12 +169,10 @@ def beyond(p):
     return who, np.array(along)[who, i], np.array(far)[who, i]
 
 
-#: What is further from the line of a finger than this belongs to the web between two of them.
 NEAR = np.array([0.0128, 0.0128, 0.0118, 0.0112, 0.021])
 
 
 def loops(f):
-    """The rims of an open net, each as a row of corners in turn."""
     e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
     have = set(map(tuple, e.tolist()))
     after = {b: a for a, b in have if (b, a) not in have}
@@ -206,7 +189,6 @@ def loops(f):
 
 
 def close(p, f):
-    """Lids on all rims."""
     new, lids = [], []
     for row in loops(f):
         c = len(p) + len(new)
@@ -216,14 +198,12 @@ def close(p, f):
 
 
 def trim(p, f, drop):
-    """Without some corners and the faces at them."""
     keep = ~drop[f].any(1)
     used, f = np.unique(f[keep], return_inverse=True)
     return p[used], f.reshape(-1, 3)
 
 
 def glove(p, f, thick=0.0016, size=0.0037):
-    """The leather, as one closed net of even squares that runs a little beyond the places where it will be cut open."""
     q = p + normals(p, f) * thick
     who, along, near = beyond(q)
     far = np.array([edge(k) + 0.007 for k in FINGERS])

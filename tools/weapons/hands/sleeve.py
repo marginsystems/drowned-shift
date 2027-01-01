@@ -1,25 +1,21 @@
-"""The oilskin sleeve: a stiff coated cloth, pushed together over the forearm by Blender's cloth, so that its folds are real ones."""
 import bpy
 import numpy as np
 
-from frame import *  # noqa: F401,F403
+from frame import *
 
 ROWS, ROUND = 150, 108
 TOP, END = -0.058, -0.400
 
 
 def middle(y):
-    """The middle of the forearm at height y."""
     return np.stack([np.full_like(y, 0.0025), y, np.interp(y, [-0.06, -0.01], [0.0095, 0.0055])], -1)
 
 
 def wide(y):
-    """Half the width of the sleeve as it was sewn: wide enough for a pullover under it."""
     return np.interp(y, [-0.40, -0.30, -0.16, TOP], [0.0620, 0.0580, 0.0515, 0.0450])
 
 
 def arm(y):
-    """What the sleeve lies on: the forearm in a woollen pullover, (across, through)."""
     a = np.interp(y, [-0.40, -0.28, -0.20, -0.12, -0.085, -0.05], [0.0480, 0.0455, 0.0425, 0.0405, 0.0405, 0.0400])
     return a, a * 0.88
 
@@ -42,17 +38,15 @@ def tube(name, grid):
 
 
 def fold(squeeze=0.24, turn=0.45, frames=70, seed=5):
-    """The folded sleeve as rings of points, (ROWS, ROUND, 3), from the hem at the wrist to the elbow."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     s.frame_start, s.frame_end = 1, frames
-    y = np.linspace(-0.03, -0.44, 60)  # downwards, so that its faces look out: cloth only stops at the outside
+    y = np.linspace(-0.03, -0.44, 60)
     a, b = arm(y)
     solid = tube('arm', ring(y, a, 48, 0.88))
     solid.modifiers.new('hit', 'COLLISION')
     solid.collision.thickness_outer = 0.0015
     solid.collision.cloth_friction = 12
-    # Sewn longer than the way from wrist to elbow; the elbow end is pushed towards the hand and turned a little.
     long = (TOP - END) * (1 + squeeze)
     t = np.linspace(0, 1, ROWS)
     y0 = TOP - t * long
@@ -60,7 +54,6 @@ def fold(squeeze=0.24, turn=0.45, frames=70, seed=5):
     grid = ring(y0, r, ROUND)
     rng = np.random.default_rng(seed)
     way = grid - middle(y0)[:, None]
-    # Cloth that was creased before: a few broad dents to start from.
     ang = np.linspace(0, 2 * np.pi, ROUND, endpoint=False)
     dent = sum(rng.uniform(0.3, 1) * np.sin(k * ang[None] + rng.uniform(5, 40) * t[:, None] * rng.choice([-1, 1]) + rng.uniform(0, 6.3)) for k in (1, 2, 2, 3, 3, 4))
     grid = grid + way * 0.010 * dent[..., None] * np.minimum(1, t[:, None, None] * 8)
@@ -102,7 +95,6 @@ def fold(squeeze=0.24, turn=0.45, frames=70, seed=5):
     h.use_self_collision = True
     h.self_distance_min = 0.0012
     m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
-    # The forearm is held level, back of the hand up.
     s.gravity = (0, 0, -6)
     for i in range(1, frames + 1):
         s.frame_set(i)

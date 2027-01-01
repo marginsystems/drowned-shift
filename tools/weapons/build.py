@@ -1,13 +1,3 @@
-"""Builds the knife for public/weapons/ and the hands for tools/weapons/hands.glb: shapes, unwrapping, baking, export. Nothing else is needed than Blender as a Python module:
-
-    python -m venv .venv && .venv/bin/pip install bpy
-    .venv/bin/python tools/weapons/build.py                  every gun, the knife and the hands
-    .venv/bin/python tools/weapons/build.py pump hands       only these
-    .venv/bin/python tools/weapons/build.py joints           only where the fingers of the hands bend, without a new bake
-    node tools/weapons/knife-hand.ts                        after the hands or their joints: the one hand that is shipped
-
-Set THREADS=1 to run several at once. The result is the same for the same version of Blender.
-"""
 import json
 import math
 import os
@@ -28,7 +18,6 @@ from kit import v
 OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/weapons'))
 HANDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hands.glb')
 SIZE = 1024
-# One tile of the glove and of the sleeve is this wide, in metres.
 TILE = 0.12
 
 
@@ -50,7 +39,6 @@ def cycles(samples):
     sc.render.threads_mode, sc.render.threads = ('FIXED', int(os.environ['THREADS'])) if 'THREADS' in os.environ else ('AUTO', 0)
 
 
-# ---------------------------------------------------------------- one texture sheet for a whole gun
 def unwrap(obs):
     select(obs)
     bpy.ops.object.mode_set(mode='EDIT')
@@ -64,7 +52,6 @@ def unwrap(obs):
         share = np.ones(len(me.polygons), np.float32)
         me.attributes['detail'].data.foreach_get('value', share)
         if kit.STORY:
-            # Whoever holds the gun hardly ever sees what looks forward or down.
             way = np.empty(len(me.polygons) * 3, np.float32)
             me.polygons.foreach_get('normal', way)
             way = way.reshape(-1, 3)
@@ -82,7 +69,6 @@ def unwrap(obs):
             p.select = not again
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.uv.select_all(action='SELECT')
-    # The tighter one leaves three dots between two pieces and a fifth more for each. The guns without a story keep the sheet they have.
     how = dict(margin_method='ADD', margin=0.0016) if kit.STORY else dict(margin_method='FRACTION', margin=0.0035)
     bpy.ops.uv.pack_islands(rotate=True, scale=True, shape_method='CONCAVE', **how)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -94,7 +80,6 @@ def copies(ob):
 
 
 def share_place(obs, away=False):
-    """What looks the same takes the place of the first of its kind on the sheet. `away`: off the sheet, so that only the first is baked."""
     first = {}
     for o in obs:
         if 'twin' not in o.data.attributes:
@@ -111,7 +96,6 @@ def share_place(obs, away=False):
 
 
 def bake(obs, name):
-    """Colour, normal, and occlusion with roughness and metalness."""
     mats = {s.material for o in obs for s in o.material_slots}
     out = {}
     for what, kind, samples in (('color', 'EMIT', 12), ('pack', 'EMIT', 12), ('all', 'NORMAL', 8)):
@@ -130,7 +114,6 @@ def bake(obs, name):
 
 
 def painted(name, color, pack, normal, scale=1.0, tint=False):
-    """What goes into the file: a plain material with three pictures."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     t = m.node_tree
@@ -187,7 +170,6 @@ def export(name, obs, tint=False):
 
 
 def opened(path):
-    """The words and the numbers of a file."""
     data = open(path, 'rb').read()
     n = struct.unpack_from('<I', data, 12)[0]
     return json.loads(data[20:20 + n]), data[28 + n:]
@@ -202,7 +184,6 @@ def closed(path, j, numbers):
 
 
 def slim(path):
-    """A direction needs three bytes and not twelve: a sixth of the file (KHR_mesh_quantization, which three.js reads)."""
     j, old = opened(path)
     turned = {j['accessors'][p['attributes']['NORMAL']]['bufferView'] for m in j['meshes'] for p in m['primitives']}
     new = bytearray()
@@ -227,7 +208,6 @@ def slim(path):
 
 
 def joints(path):
-    """Writes to each hand where it bends, for src/weapons/fingers.ts: the points that it was built from, in the space of its gun."""
     short = lambda p: [round(float(x), 5) for x in p]
     real, found = (guns.glove, guns.pivot), {}
     for name in GUNS:
@@ -260,13 +240,11 @@ def gun(name):
     mat = painted(name, maps['color'], maps['pack'], maps['all'])
     for o in obs:
         wear_one(o, mat)
-    # Not by the name of the gun: the pump and the lever are parts as well.
     root = bpy.data.objects.new('gun', None)
     bpy.context.collection.objects.link(root)
     ends = [kit.empty(k, *p) for k, p in marks.items()]
     for o in obs + ends:
         o.parent = root
-    # A flare lies in the barrel and swings down with it.
     if 'barrel' in parts and 'shell' in parts:
         parts['shell'].location = parts['shell'].location - parts['barrel'].location
         parts['shell'].parent = parts['barrel']
@@ -274,9 +252,7 @@ def gun(name):
     return size, sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons)
 
 
-# ---------------------------------------------------------------- hands: a colour per corner, and two small tiles that they all share
 def noise(low, high, seed, stretch=(1, 1)):
-    """Noise without a seam: random waves of `low` to `high` periods across the tile. Mean 0, spread 1."""
     f = np.fft.fft2(np.random.default_rng(seed).standard_normal((SIZE, SIZE)))
     a = np.fft.fftfreq(SIZE) * SIZE
     r = np.hypot(a[None, :] * stretch[0], a[:, None] * stretch[1])
@@ -302,7 +278,6 @@ def picture(name, rgb, srgb=False):
 
 
 def tile(name, height, shade, rough):
-    """height in metres."""
     step = TILE / SIZE
     dx, dy = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / (2 * step), (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / (2 * step)
     n = np.dstack([-dx, -dy, np.ones_like(dx)])
@@ -312,7 +287,6 @@ def tile(name, height, shade, rough):
 
 
 def glove_tile():
-    # The shape has the large folds. Here are the shallow ones between them, a fine pebbled grip, a thin film of water in patches. No thin lines: they read as worms up close.
     folds = 1 - soft(np.abs(noise(8, 24, 1, (1, 0.6))), 0.0, 1.1)
     small = 1 - soft(np.abs(noise(30, 70, 7)), 0.0, 1.0)
     pebble, wide_, wet = noise(120, 260, 2), noise(3, 10, 3), soft(noise(3, 11, 4), -0.4, 1.4)
@@ -335,7 +309,6 @@ def oilskin_tile():
 
 
 def wrap(ob):
-    """Each face takes the tile from the side it looks to."""
     me = ob.data
     uv = me.uv_layers.new(name='UVMap').data if not me.uv_layers else me.uv_layers.active.data
     for p in me.polygons:
@@ -358,7 +331,6 @@ def hands():
     kit.MATS.clear()
     done = []
     for name in GUNS:
-        # The gun is there while the shade in the hands is worked out, then it goes.
         random.seed(name)
         parts, _, holds = GUNS[name]()
         loose = [o for k, o in parts.items() if k == 'shell' and name in ('pump', 'lever')]
@@ -374,7 +346,6 @@ def hands():
         cycles(48)
         for m in bpy.data.materials:
             m.node_tree.links.new(m.node_tree.nodes['color'].outputs[0], m.node_tree.nodes['out'].inputs[0])
-        # The hand that brings a round is never there together with the one it stands in for: neither throws shade on the other.
         for some in ([o for o in mine if 'pinch' not in o.name], [o for o in mine if 'pinch' in o.name]):
             for o in mine:
                 o.hide_render = o not in some
@@ -396,13 +367,11 @@ def hands():
     export('hands', done, tint=True)
     path = os.path.join(OUT, 'hands.glb')
     slim(path)
-    # All of them stay here: the arms of arms.glb hold the guns. knife-hand.ts takes out the one that is shipped.
     os.replace(path, HANDS)
     return joints(HANDS), sum(len(p.vertices) - 2 for o in done for p in o.data.polygons)
 
 
 if __name__ == '__main__':
-    # These come from tools/weapons/models/ now. Their shapes stay in guns.py: the hands are baked around them.
     made = ('lmg', 'carbine', 'pump', 'flare', 'harpoon', 'lever', 'smg', 'sidearm')
     if old := [name for name in sys.argv[1:] if name in made]:
         sys.exit(f"{', '.join(old)}: made by a recipe in tools/weapons/models/ now, and this would write the old gun over it")

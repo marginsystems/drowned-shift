@@ -224,12 +224,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
               grind = 0.12
               if (sparks <= 0) {
                 sparks = SPARKS
-                ctx.bus.emit('weapon:impact', {
-                  point: shot.ring().copy(wall.point),
-                  normal: shot.ring().copy(wall.normal),
-                  surface: wall.surface,
-                  weapon: ID,
-                })
+                shot.impact(wall, ID)
                 if (!ctx.settings.fewerFlashes) b.shake(0.003, 0.1)
               }
             }

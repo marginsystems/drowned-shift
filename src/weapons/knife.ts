@@ -124,12 +124,7 @@ export function createKnife(ctx: Ctx, shot: Shot): Knife {
           target = -1
           const wall = ctx.world.ray(eye, dir, K.reach)
           if (wall) {
-            ctx.bus.emit('weapon:impact', {
-              point: shot.ring().copy(wall.point),
-              normal: shot.ring().copy(wall.normal),
-              surface: wall.surface,
-              weapon: 'knife',
-            })
+            shot.impact(wall, 'knife')
             b.shake(0.005, 0.1)
           }
         }

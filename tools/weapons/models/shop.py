@@ -1,12 +1,3 @@
-"""The gun workshop: from a downloaded model (glTF, triangles, one texture sheet) to public/weapons/<gun>.glb.
-
-    python -m venv .venv && .venv/bin/pip install numpy scipy pillow brotli
-    git clone --depth 1 -b raw-models <the private repository with the raw files> <raw>       never into public/
-    .venv/bin/python tools/weapons/models/gullscare.py <raw> <out.glb>
-
-A recipe such as gullscare.py takes the parts apart, puts them on the axes of the game (metres, the muzzle along -z, y up, the grip at the origin),
-wipes out every mark of the real maker, cuts our own emblem, wears the finish down and writes the file. The sheet keeps its layout, and all work
-on it is done at 4096 dots with the place in space of every dot at hand: so wear follows the edges, and an emblem has the size it has in millimetres."""
 import base64
 import io
 import json
@@ -27,7 +18,6 @@ N = 4096
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-# ---------------------------------------------------------------- colours
 def linear(c):
     c = np.asarray(c, np.float32)
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
@@ -39,7 +29,6 @@ def srgb(c):
 
 
 def tone(text):
-    """'#40403e' as light."""
     return linear(np.array([int(text[i:i + 2], 16) for i in (1, 3, 5)]) / 255)
 
 
@@ -47,9 +36,7 @@ def mix(a, b, k):
     return a + (b - a) * k
 
 
-# ---------------------------------------------------------------- reading
 class Mesh:
-    """Triangles with their own corners. pos, nor: (n, 3, 3). uv: (n, 3, 2), v down. part: (n,), the number of the loose piece."""
 
     def __init__(self, pos, nor, uv, part=None):
         self.pos, self.nor, self.uv = pos.astype(np.float64), nor.astype(np.float64), uv.astype(np.float64)
@@ -68,7 +55,6 @@ class Mesh:
 
 
 def inside(path, g, thing):
-    """What a buffer or a picture of a .gltf holds: from a file beside it, from its own text, or from a piece of the buffer."""
     if 'uri' not in thing:
         v = g['bufferViews'][thing['bufferView']]
         at = v.get('byteOffset', 0)
@@ -81,7 +67,6 @@ def inside(path, g, thing):
 
 
 def refuse(path, g, by='material'):
-    """read() and skins() take plain files. Anything else is named here at once, instead of a gun that is wrong somewhere."""
     prims = [p for m in g['meshes'] for p in m['primitives']]
     maps = [t for m in g.get('materials', ()) for p in (m, m.get('pbrMetallicRoughness', {})) for k, t in p.items() if k.endswith('Texture')]
     twice = lambda names: len(set(names)) < len(names)
@@ -100,13 +85,10 @@ def refuse(path, g, by='material'):
 
 
 def called(g, i):
-    """The name of a material. It need not have one, and a mesh need not have a material: that one is called ''."""
     return '' if i is None else g['materials'][i].get('name', f'material {i}')
 
 
 def read(path, by='material'):
-    """name of the material -> Mesh, in the space of the file. by='node': name of the node -> Mesh, for files that have their parts as nodes.
-    Made for the guns we start from: one .bin beside the .gltf, triangles, no compression, no skins, no morphs."""
     with open(path) as f:
         g = json.load(f)
     refuse(path, g, by)
@@ -139,7 +121,7 @@ def read(path, by='material'):
                 pos = data(a['POSITION']) @ m[:3, :3].T + m[:3, 3]
                 nor = data(a['NORMAL']) @ np.linalg.inv(m[:3, :3])
                 nor /= np.maximum(np.linalg.norm(nor, axis=1), 1e-9)[:, None]
-                if np.linalg.det(m[:3, :3]) < 0:  # a mirrored part: its triangles would face inwards
+                if np.linalg.det(m[:3, :3]) < 0:
                     i_ = i_[:, ::-1]
                 mesh, name = Mesh(pos[i_], nor[i_], data(a['TEXCOORD_0'])[i_]), called(g, p.get('material')) if by == 'material' else n.get('name', str(i))
                 out[name] = Mesh.join(out[name], mesh) if name in out else mesh
@@ -151,12 +133,10 @@ def read(path, by='material'):
 
 
 def zoom_to(a, shape):
-    """A picture in the size of another one."""
     return a if a.shape[:2] == tuple(shape[:2]) else ndimage.zoom(a, (shape[0] / a.shape[0], shape[1] / a.shape[1], 1), order=1, grid_mode=True, mode='nearest')
 
 
 def skins(path):
-    """name of the material -> (base, normal, orm), ready for Paint or relay(). A material without a picture gets an even one."""
     with open(path) as f:
         g = json.load(f)
     refuse(path, g)
@@ -168,7 +148,6 @@ def skins(path):
     out = {}
     for i, m in [*enumerate(g.get('materials', ())), (None, {})]:
         pbr = m.get('pbrMetallicRoughness', {})
-        # A file may turn each picture down with a factor. Without a picture the factor is all there is.
         base = one(pbr.get('baseColorTexture'), (1, 1, 1))
         tint = np.array(pbr.get('baseColorFactor', (1, 1, 1, 1))[:3], np.float32)
         if (tint != 1).any():
@@ -180,7 +159,6 @@ def skins(path):
             length = np.linalg.norm(way, axis=2, keepdims=True)
             normal = np.where(length > 1e-6, way / np.maximum(length, 1e-6), (0, 0, 1)) * 0.5 + 0.5
         orm = one(pbr.get('metallicRoughnessTexture'), (1, 1, 1)) * np.array((1, pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)), np.float32)
-        # The red channel is only shade if the file says so. Otherwise it may hold anything, and the shade may lie in a picture of its own.
         shade = m.get('occlusionTexture')
         if shade is None:
             orm[..., 0] = 1
@@ -194,7 +172,6 @@ def skins(path):
 
 
 def loose(m, snap=1e-4):
-    """Numbers the pieces that do not touch, the largest first."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     _, at = np.unique(np.round(m.pos.reshape(-1, 3) / snap).astype(np.int64), axis=0, return_inverse=True)
@@ -209,8 +186,6 @@ def loose(m, snap=1e-4):
 
 
 def rounder(m, on, off=4e-5, times=3):
-    """Round things get round: an edge whose curve leaves it by more than `off` metres is split there, up to `times` times. The curve comes from
-    the normals. Where two faces meet in a crease it runs along both of them, so that the mouth of a barrel turns into a circle. Flat stays flat."""
     rest, m = m.pick(~on), m.pick(on)
     unit = lambda v: v / max(np.linalg.norm(v), 1e-12)
     for _ in range(times):
@@ -266,7 +241,7 @@ def rounder(m, on, off=4e-5, times=3):
             if len(cut) == 3:
                 new = [(c[0], h[0], h[2]), (h[0], c[1], h[1]), (h[2], h[1], c[2]), (h[0], h[1], h[2])]
             elif len(cut) == 2:
-                k = next(x for x in range(3) if h[x] is None)    # the side that stays whole, from corner k to corner k + 1
+                k = next(x for x in range(3) if h[x] is None)
                 a, b, d = c[k], c[(k + 1) % 3], c[(k + 2) % 3]
                 e, g = h[(k + 1) % 3], h[(k + 2) % 3]
                 new = [(a, b, e), (a, e, g), (g, e, d)]
@@ -285,9 +260,7 @@ def picture(path):
     return np.asarray(im.convert('RGB') if im.size == (N, N) else im.convert('RGB').resize((N, N), Image.LANCZOS), np.float32) / 255
 
 
-# ---------------------------------------------------------------- where every dot of the sheet lies on the gun
 class Sheet:
-    """at: which triangle (-1: none). pos, nor: the place in metres and the way it faces. grain: metres per dot along u and v."""
 
     def __init__(self, mesh):
         if mesh.uv.min() < -1e-4 or mesh.uv.max() > 1 + 1e-4:
@@ -322,21 +295,17 @@ class Sheet:
         self.mpu, self.mpv = np.maximum(np.linalg.norm(self.du, axis=1), 1e-7), np.maximum(np.linalg.norm(self.dv, axis=1), 1e-7)
 
     def slopes(self, high):
-        """A field of heights in metres as the two slopes of a normal map, y up. None across the border of a piece of the sheet."""
-        piece = np.where(self.on, islands(self.mesh)[self.at], -1)     # two pieces may touch on the sheet and lie far apart on the gun
+        piece = np.where(self.on, islands(self.mesh)[self.at], -1)
         on, u, v = self.on, np.where(self.on, self.mpu[self.at], 1), np.where(self.on, self.mpv[self.at], 1)
         out = []
         for axis, step in ((1, u), (0, v)):
             a, b = np.roll(high, 1, axis), np.roll(high, -1, axis)
             oa, ob = (np.roll(piece, 1, axis) == piece) & on, (np.roll(piece, -1, axis) == piece) & on
-            # The far border of the sheet is no neighbour.
             np.moveaxis(oa, axis, 0)[0] = np.moveaxis(ob, axis, 0)[-1] = False
             out.append((np.where(ob, b, high) - np.where(oa, a, high)) / np.maximum(oa.astype(int) + ob, 1) / step)
         return -out[0].astype(np.float32), out[1].astype(np.float32)
 
     def edges(self, sharp=28, only=None, rims=False):
-        """Points along the outer edges that are sharper than so many degrees, one every half millimetre, and how sharp each is, 0 to 1.
-        A border where the surface just ends is left out: on a model that is mostly a joint, and wear would draw a line around every part. rims=True takes those too."""
         m = self.mesh
         use = np.ones(len(m.pos), bool) if only is None else only
         idx = np.nonzero(use)[0]
@@ -359,13 +328,13 @@ class Sheet:
                     seen[(a, b)] = i, k
                     continue
                 j = seen[(b, a)][0]
-                seen[(b, a)] = j, None      # it has a neighbour
+                seen[(b, a)] = j, None
                 turn = math.degrees(math.acos(float(np.clip(face[i] @ face[j], -1, 1))))
                 if turn < sharp:
                     continue
                 far = pos[j].mean(0) - pos[i].mean(0)
                 if face[i] @ far > 0:
-                    continue    # it bends inward
+                    continue
                 line(i, k, min(1, (turn - sharp) / 50 + 0.35))
         for i, k in seen.values() if rims else ():
             if k is not None:
@@ -373,7 +342,6 @@ class Sheet:
         return np.concatenate(points), np.concatenate(much)
 
     def near(self, points, much, where, reach):
-        """1 on the points, 0 at `reach` metres from them."""
         out = np.zeros((N, N), np.float32)
         d, i = cKDTree(points).query(self.pos[where], distance_upper_bound=reach, workers=-1)
         hit = np.isfinite(d)
@@ -383,9 +351,7 @@ class Sheet:
         return out
 
 
-# ---------------------------------------------------------------- chance
 def noise(pos, size, layers=4, seed=0):
-    """Soft chance in space, -1 to 1, without a seam anywhere. `size`: metres of the largest lumps."""
     r = np.random.default_rng(1961 + seed)
     table = r.random(1 << 16).astype(np.float32) * 2 - 1
     out, amp, total = np.zeros(pos.shape[:-1], np.float32), 1.0, 0.0
@@ -407,7 +373,6 @@ def noise(pos, size, layers=4, seed=0):
 
 
 def field(sheet, size, layers=4, seed=0):
-    """noise() on the whole sheet, made at half its size."""
     half = np.zeros((N // 2, N // 2), np.float32)
     on = sheet.on[::2, ::2]
     half[on] = noise(sheet.pos[::2, ::2][on], size, layers, seed)
@@ -415,7 +380,6 @@ def field(sheet, size, layers=4, seed=0):
 
 
 def scratches(many, long, seed=0, along=0.75, thin=1.0):
-    """Hair scratches over the whole sheet, 0 to 1. `along`: the share that runs up and down or across."""
     from PIL import ImageDraw
     r = np.random.default_rng(77 + seed)
     im = Image.new('L', (N, N))
@@ -430,9 +394,7 @@ def scratches(many, long, seed=0, along=0.75, thin=1.0):
     return ndimage.gaussian_filter(np.asarray(im, np.float32) / 255, 0.6)
 
 
-# ---------------------------------------------------------------- one new sheet out of many
 def islands(m):
-    """The number of the island on the sheet for each triangle: what hangs together there and on the gun."""
     a = np.concatenate([m.pos / 2e-5, m.uv * 65536], -1)
     _, at = np.unique(np.round(a.reshape(-1, 5)).astype(np.int64), axis=0, return_inverse=True)
     from scipy.sparse import coo_matrix
@@ -445,11 +407,6 @@ def islands(m):
 
 
 def relay(sources, weight=None, cell=8, gap=1):
-    """Lays every island of several meshes out anew on ONE sheet: for models with several materials, and for those whose halves share a place.
-    sources: a list of (Mesh, pictures), pictures as (base, normal, orm) from picture(), or None for new pieces (their uv in metres or any even scale).
-    weight(mesh): how large each triangle's island gets, for one mesh: an array, 1 is usual, 2 twice as sharp. By it the sheet goes to what is seen.
-    Returns the joined mesh, its Sheet and the Paint, all on the new sheet. Dots per millimetre are the same all over, but for the weight.
-    `cell`: the grid for finding room, in dots."""
     from PIL import Image as I, ImageDraw
     from scipy.signal import fftconvolve
     all_, tables, offset = [], [], 0
@@ -462,7 +419,7 @@ def relay(sources, weight=None, cell=8, gap=1):
             real = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum() / 2
             d1, d2 = u[:, 1] - u[:, 0], u[:, 2] - u[:, 0]
             flat = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum() / 2
-            tables.append([math.sqrt(real / max(flat, 1e-14)) * w[on].mean(), k])      # metres for one whole sheet
+            tables.append([math.sqrt(real / max(flat, 1e-14)) * w[on].mean(), k])
         all_.append(i + offset)
         offset += i.max() + 1
     mesh, of = Mesh.join(*[m for m, _ in sources]), np.concatenate(all_)
@@ -477,7 +434,6 @@ def relay(sources, weight=None, cell=8, gap=1):
     shapes = [uv[of == j] for j in range(offset)]
 
     def place(scale):
-        """scale: cells per metre. None if it does not fit."""
         full, out = np.zeros((G, G), np.float32), {}
         for j in order:
             best = None
@@ -525,7 +481,7 @@ def relay(sources, weight=None, cell=8, gap=1):
             break
     scale, where, used = found
     print(f'  {offset} islands on one sheet, {used * 100:.0f} % of it used, {scale * cell / 1000:.1f} dots per mm at 4096')
-    back = np.zeros((offset, 2, 3))     # from a dot of the new sheet to a place on the old one
+    back = np.zeros((offset, 2, 3))
     for j, (x, y, turned) in where.items():
         on, tall = of == j, shapes[j][..., 0].max()
         q = shapes[j]
@@ -549,13 +505,11 @@ def relay(sources, weight=None, cell=8, gap=1):
         me = source == k
         for o, pic in zip(out, pics):
             h, w = pic.shape[:2]
-            # Smoothed first where the new place is smaller than the old one.
             steps = 1 / (scale * cell * size[[t[1] == k for t in tables]]) * max(h, w)
             blur = float(np.median(steps))
             src = ndimage.uniform_filter(pic, (round(blur), round(blur), 1)) if blur >= 1.7 else pic
             for c in range(3):
                 o[yy[me], xx[me], c] = ndimage.map_coordinates(src[..., c], [(v[me] % 1) * h - 0.5, (u[me] % 1) * w - 0.5], order=1, mode='wrap')
-    # A turned island has its slopes turned with it.
     ny, nx = yy[turned], xx[turned]
     a = out[1][ny, nx].copy()
     out[1][ny, nx, 0], out[1][ny, nx, 1] = 1 - a[:, 1], a[:, 0]
@@ -563,8 +517,6 @@ def relay(sources, weight=None, cell=8, gap=1):
 
 
 def shaded(mesh, size=1024, samples=48, reach=0.03):
-    """The shade in the corners (ambient occlusion) as a picture of N x N dots, 0 to 1, baked in Cycles, for a model that came without or that got new
-    pieces: paint.shade = shaded(mesh). Leave out what moves away in the game. `reach`: from how far something still shades, in metres."""
     import sys
     with tempfile.TemporaryDirectory() as d:
         np.savez(os.path.join(d, 'in.npz'), pos=mesh.pos, nor=mesh.nor, uv=mesh.uv, size=size, samples=samples, reach=reach)
@@ -573,12 +525,10 @@ def shaded(mesh, size=1024, samples=48, reach=0.03):
     return np.clip(ndimage.zoom(ndimage.gaussian_filter(a, 0.7), N // size, order=1), 0, 1)
 
 
-# ---------------------------------------------------------------- the paint on the sheet
 class Paint:
-    """The three pictures while we work: light (linear), slopes of the normal, rough, metal, shade (ambient occlusion)."""
 
     def __init__(self, base, normal, orm):
-        base, normal, orm = (zoom_to(a, (N, N)) for a in (base, normal, orm))  # skins() gives a small even picture where the model has none
+        base, normal, orm = (zoom_to(a, (N, N)) for a in (base, normal, orm))
         self.base = linear(base)
         n = normal * 2 - 1
         z = np.maximum(n[..., 2], 0.08)
@@ -586,7 +536,6 @@ class Paint:
         self.shade, self.rough, self.metal = (orm[..., i].copy() for i in range(3))
 
     def wipe(self, x0, y0, x1, y1, from_x, from_y, soft=14, flat=True):
-        """Puts a clean piece of the same sheet over a mark. Dots of the 4096 sheet; the piece comes from (from_x, from_y)."""
         k = np.ones((y1 - y0, x1 - x0), np.float32)
         k[0], k[-1], k[:, 0], k[:, -1] = 0, 0, 0, 0
         k = np.clip(ndimage.distance_transform_edt(k) / soft, 0, 1).astype(np.float32)
@@ -597,7 +546,6 @@ class Paint:
             a[to] = mix(a[to], 0 if flat else a[of].copy(), k)
 
     def to(self, k, base=None, rough=None, metal=None):
-        """Mixes in another finish, k: how much of it, 0 to 1."""
         if base is not None:
             self.base = mix(self.base, np.asarray(base, np.float32), k[..., None])
         if rough is not None:
@@ -606,20 +554,17 @@ class Paint:
             self.metal = mix(self.metal, metal, k)
 
     def cut(self, sheet, high):
-        """Heights in metres go into the normals."""
         x, y = sheet.slopes(high)
         self.sx += x
         self.sy += y
 
     def pictures(self, sheet, size):
-        """Fills the gaps between the pieces, takes it down to its size and gives colour, normal and pack as bytes."""
         near = ndimage.distance_transform_edt(~sheet.on, return_distances=False, return_indices=True)
         fill = lambda a: a[near[0], near[1]]
         k = N // size
         down = lambda a: a.reshape(size, k, size, k, *a.shape[2:]).mean((1, 3))
         sx, sy = fill(self.sx), fill(self.sy)
         mx, my = down(sx), down(sy)
-        # What gets too small to see as a slope goes into the roughness, or a fine engraving glitters.
         lost = np.clip(down(sx * sx + sy * sy) - mx * mx - my * my, 0, 0.35)
         rough = down(fill(self.rough))
         rough = np.clip(np.sqrt(np.sqrt(np.clip(rough ** 4 + lost * 0.5, 0, 1))), 0.05, 1)
@@ -629,10 +574,7 @@ class Paint:
         return byte(srgb(down(fill(self.base)))), byte(n * 0.5 + 0.5), byte(np.stack([down(fill(self.shade)), rough, down(fill(self.metal))], -1))
 
 
-# ---------------------------------------------------------------- new pieces
 def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
-    """Turned around z. points: (z, radius) from one end to the other, along the outside. The faces look away from the axis if z falls, and at it if z rises, as in a bore.
-    rect: x0, y0, x1, y1 on the sheet in shares of it: around it goes along x, along it goes along y."""
     p = np.array(points, float)
     step = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
     step /= step[-1]
@@ -640,7 +582,7 @@ def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
     ring = np.stack([np.cos(a), np.sin(a)], 1)
     x0, y0, x1, y1 = rect
     seg = np.diff(p, axis=0)
-    out = np.stack([-seg[:, 1], seg[:, 0]], 1)     # (z, r) of the way a face looks: the other way round for a falling z
+    out = np.stack([-seg[:, 1], seg[:, 0]], 1)
     out /= np.maximum(np.linalg.norm(out, axis=1), 1e-12)[:, None]
     out = -out
     soft = lambda i, j: out[i] if j < 0 or j >= len(out) or math.degrees(math.acos(float(np.clip(out[i] @ out[j], -1, 1)))) > crease else (out[i] + out[j]) / np.linalg.norm(out[i] + out[j])
@@ -661,14 +603,11 @@ def lathe(points, sides, rect, axis=(0, 0, 0), start=0.0, crease=35):
     return Mesh(np.array(pos) + np.array(axis), np.array(nor), np.array(uv))
 
 
-# ---------------------------------------------------------------- writing
 def write(path, name, nodes, marks, pictures, quality=(84, 88, 80)):
-    """nodes: name -> (Mesh, the place of its origin), and 'barrel/shell' for a part that hangs on another. marks: name -> place. Goes through pack.ts, which makes the numbers small."""
     with tempfile.TemporaryDirectory() as d:
         blob, out = b'', dict(name=name, nodes=[], marks={k: [float(x) for x in v] for k, v in marks.items()}, images=[])
         for key, (m, home) in nodes.items():
             rows = np.concatenate([m.pos.reshape(-1, 3) - np.asarray(home), m.nor.reshape(-1, 3), m.uv.reshape(-1, 2)], 1)
-            # Corners that are the same to 5 micrometres, half a degree and an eighth of a dot are one point.
             _, first, back = np.unique(np.round(rows * np.repeat([2e5, 200, 16384], [3, 3, 2])).astype(np.int64), axis=0, return_index=True, return_inverse=True)
             data = rows[first].astype('<f4').tobytes() + back.ravel().astype('<u4').tobytes()
             out['nodes'].append(dict(name=key, home=[float(x) for x in home], at=len(blob), points=len(first), corners=len(rows)))

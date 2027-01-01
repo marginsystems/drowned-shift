@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
 import { clamp, smooth } from '../player/spring.ts'
 import { loadArms, type Arms, type Fingers, type Fitted } from './arms.ts'
+import type { Model } from './assemble.ts'
+import { curve } from './curve.ts'
 import { HELDS } from './grips.ts'
-import type { Model } from './rig.ts'
 
 export type P = readonly [x: number, y: number, z: number]
 
@@ -42,17 +43,7 @@ export function through(marks: readonly Mark[], t: number, out: number[], from?:
       },
       step = (k: number) =>
         k < 0 || k >= n - 1 ? 0 : (at(k + 1) - at(k)) / Math.max(marks[k + 1][0] - marks[k][0], 1e-6)
-    const lean = (k: number) => {
-      const p = step(k - 1),
-        q = step(k)
-      return p * q <= 0 ? 0 : (2 * p * q) / (p + q)
-    }
-    const u2 = u * u,
-      u3 = u2 * u
-    out[c - 1] =
-      at(i) * (2 * u3 - 3 * u2 + 1) +
-      at(Math.min(i + 1, n - 1)) * (3 * u2 - 2 * u3) +
-      h * (lean(i) * (u3 - 2 * u2 + u) + lean(i + 1) * (u3 - u2))
+    out[c - 1] = curve(at, step, i, Math.min(i + 1, n - 1), u, h)
   }
   return out
 }

@@ -1,4 +1,3 @@
-"""How much of the sky each dot of the sheet sees, baked with Cycles: python shade.py <in.npz> <out.npy>. Called by shop.shaded(). Needs `pip install bpy`."""
 import sys
 import bpy
 import numpy as np

@@ -49,7 +49,7 @@ The sea comes in with the drowned: footfalls of runners kick water backwards, an
 
 Where things meet, less light gets in: feet on the floor, a crate against the wall, fingers round a grip. It works from the depth of the picture, with the horizon method of Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion", 2016. It has half as many points as the picture along each side, then a blur that stops at edges. `frame.ts` takes the result, where bright light keeps its strength.
 
-- `GUN_DEPTH`: `src/weapons/rig.ts` squeezes the depth of the gun into this first part, so that it never cuts into a wall. `test/fx/contact.test.ts` holds the two numbers together by reading the source text of `rig.ts` and `contact.ts`, so the text of `SLICE`, of the two `gl_Position` lines and of the blur loop matters to it.
+- `GUN_DEPTH`: `src/weapons/screen.ts` squeezes the depth of the gun into this first part, so that it never cuts into a wall. `test/fx/contact.test.ts` holds the two numbers together by reading the source text of `screen.ts` and `contact.ts`, so the text of `SLICE`, of the two `gl_Position` lines and of the blur loop matters to it.
 - `REACH`: the baked light knows the walls and machines already, so this is only for what is close, and shorter still for the gun in front of the eye.
 - `WAYS` is how many directions are looked at, and how many steps each.
 - `DEPTH` is GLSL that reads the depth. `sees(p).x` is the distance from the eye, `.y` is 1 for the gun. `turned` is 1 when the renderer counts depth from far to near. Counted back, the gun lies in the first part again.

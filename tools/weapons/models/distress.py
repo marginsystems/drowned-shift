@@ -16,7 +16,7 @@ from shop import N, Mesh, lathe, loose, mix, noise, read, relay, scratches, shad
 
 RAW = os.path.join(sys.argv[1], 'weapons/flare-distress-call/scene.gltf')
 TO = sys.argv[2]
-AXIS = metal.AXIS = 0.028                   # the height of the bore
+AXIS = metal.AXIS = 0.028
 HINGE, SHELL, HAMMER = np.array([0, -0.002, -0.066]), np.array([0, 0.028, -0.064]), np.array([0, 0.034, 0.027])
 PARTS, made = {}, []
 number = lambda name: PARTS.setdefault(name, len(PARTS))
@@ -30,7 +30,6 @@ def add(name, *meshes):
 
 
 def screw(place, way, r, high=0.0008, turn=0.0, soft=0.00035):
-    """The head of a screw that looks along `way`."""
     o = join(rod(r, -high, 0.0012, 32, 0, 0), solid([[(-0.02, -0.00055, h), (0.02, -0.00055, h), (0.02, 0.00055, h), (-0.02, 0.00055, h)] for h in (-high - 0.01, -high + 0.0011)]))
     m = finished(o, soft, y=0)
     way = unit(np.asarray(way, float))
@@ -41,7 +40,6 @@ def screw(place, way, r, high=0.0008, turn=0.0, soft=0.00035):
     return facing(m)
 
 
-# ================================================================ the frame, cast in gunmetal
 SIDE = 0.0140
 outline = rounded([(-0.0535, 0.0425), (-0.0535, 0.0068), (-0.0746, 0.0068), (-0.0746, -0.0112), (-0.0560, -0.0122), (-0.0160, -0.0122), (0.0100, -0.0122), (0.0345, -0.0122), (0.0360, -0.0060), (0.0432, 0.0030), (0.0430, 0.0200), (0.0385, 0.0330), (0.0290, 0.0398), (0.0120, 0.0425)],
                   [0.001, 0.001, 0.0050, 0.0075, 0.004, 0, 0, 0.001, 0.006, 0.006, 0.012, 0.008, 0.008, 0.01], 7)
@@ -49,20 +47,18 @@ frame = join(flat(outline, -SIDE, SIDE), bar(rect(-SIDE, SIDE, -0.02, 0.0425, 0.
 shield = [(-0.0535, 0.0232), (-0.0528, 0.0238), (-0.0452, 0.0238), (-0.0444, 0.0232), (-0.0432, 0.0214), (-0.0405, 0.0192), (-0.0360, 0.0168), (-0.0300, 0.0148), (-0.0220, 0.0128), (-0.0120, 0.0110)]
 frame = join(frame, solid([polygon(circle(r, 88), z) for z, r in shield]), how='UNION')
 frame = join(frame, rod(0.0246, -0.0800, -0.0535, 88), flat(rect(-0.0800, -0.0572, -0.03, 0.03, 0.0001), -0.0088, 0.0088),
-             flat(rect(0.0186, 0.06, 0.0250, 0.07, 0.0030), -0.0047, 0.0047),              # where the hammer swings
-             rod(0.0017, -0.06, 0.03, 24), rod(0.0060, -0.06, -0.0523, 48),                  # the hole of the pin, and the plate around it
+             flat(rect(0.0186, 0.06, 0.0250, 0.07, 0.0030), -0.0047, 0.0047),
+             rod(0.0017, -0.06, 0.03, 24), rod(0.0060, -0.06, -0.0523, 48),
              tall(np.array([(math.cos(a) * 0.0068, math.sin(a) * 0.0068 - 0.0250) for a in np.linspace(0, 2 * math.pi, 40, endpoint=False)]), 0.0419, 0.06))
 add('frame', finished(frame, 0.0008))
 add('pinplate', turned([(-0.0523, 0.0058), (-0.0529, 0.0056), (-0.0531, 0.0050), (-0.0531, 0.0019), (-0.0527, 0.0015)], 40), turned([(-0.0522, 0.0014), (-0.0526, 0.0010), (-0.0528, 0.0001)], 16))
 
-# The grip: a strap of the same casting, and a scale of wood on each side.
 LINE = np.array([(-0.0122, -0.0165, 0.0338, 0.0140), (-0.0180, -0.0156, 0.0322, 0.0146), (-0.0260, -0.0136, 0.0316, 0.0153), (-0.0340, -0.0116, 0.0332, 0.0158), (-0.0500, -0.0086, 0.0375, 0.0160), (-0.0660, -0.0054, 0.0407, 0.0157), (-0.0820, -0.0023, 0.0440, 0.0154), (-0.0935, 0.0002, 0.0466, 0.0158)])[::-1]
 front, back, wide = (PchipInterpolator(LINE[:, 0], LINE[:, i]) for i in (1, 2, 3))
 tilt = lambda y: 0.21 * smooth(-0.0350, -0.0900, y)
 
 
 def around(y, out=0.0, n=2.7, many=56):
-    """A section of the grip, as points in space."""
     a = np.linspace(0, 2 * math.pi, many, endpoint=False)
     c, s = np.cos(a), np.sin(a)
     r = (np.abs(c) ** n + np.abs(s) ** n) ** (-1 / n)
@@ -96,7 +92,6 @@ for s in (-1, 1):
 box = lambda n: lambda far, a: 0.0052 * (np.abs(np.cos(a)) ** n + np.abs(np.sin(a)) ** n) ** (-1 / n) + 0 * far
 guard, _ = sweep(bent([(0, -0.0110, -0.0500), (0, -0.0140, -0.0640), (0, -0.0230, -0.0755), (0, -0.0420, -0.0700), (0, -0.0428, -0.0260), (0, -0.0250, -0.0100)], 0.0125, arc=12), box(5), 20, up=(1, 0, 0), wide=0.30)
 add('guard', guard)
-# The spur below the guard: with it the barrel is let go, as on the pistol this one comes from.
 t = np.linspace(0, 1, 14)
 spur, P = sweep(np.stack([0 * t, -0.0420 - 0.0165 * t, -0.0520 - 0.0100 * t], 1), lambda far, a: (0.0040 - 0.0010 * t[:, None]) * np.sqrt(np.clip((1.02 - t[:, None]) / 0.16, 0.02, 1)) * (np.abs(np.cos(a)) ** 3 + np.abs(np.sin(a)) ** 3) ** (-1 / 3), 20, up=(1, 0, 0), wide=0.62)
 add('guard', spur)
@@ -105,12 +100,11 @@ raw = loose(next(m for m in read(RAW).values() if len(m.pos) > 5000))
 trigger = raw.pick(raw.part == 20)
 q = trigger.pos.reshape(-1, 3)
 mid = (q.min(0) + q.max(0)) / 2
-v = trigger.pos - mid                                                   # there the muzzle looks along +z
+v = trigger.pos - mid
 trigger.pos = np.stack([-v[..., 0] * 1.05, v[..., 1] - 0.0180, -v[..., 2] - 0.0440], -1)
 trigger.nor = unit(np.stack([-trigger.nor[..., 0] / 1.05, trigger.nor[..., 1], -trigger.nor[..., 2]], -1))
 add('trigger', chart(facing(trigger), round_=False))
 
-# The lever on top that holds the barrel shut, with its screw.
 arm = rounded([(0.0036, -0.0290), (0.0032, -0.0120), (0.0034, -0.0060), (0.0058, -0.0010), (0.0056, 0.0098), (-0.0056, 0.0098), (-0.0058, -0.0010), (-0.0034, -0.0060), (-0.0032, -0.0120), (-0.0036, -0.0290)], [0, 0.006, 0.006, 0.004, 0.003, 0.003, 0.004, 0.006, 0.006, 0], 6)
 disc = np.array([(math.cos(a) * 0.0064, math.sin(a) * 0.0064 - 0.0250) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)])
 lever = join(tall(disc, 0.0412, 0.0452), tall(arm, 0.0418, 0.0446), solid([[(-0.0056, 0.0430, z), (0.0056, 0.0430, z), (0.0056, h, z), (-0.0056, h, z)] for z, h in ((-0.0010, 0.0442), (0.0040, 0.0462), (0.0094, 0.0466), (0.0097, 0.0440))]), how='UNION')
@@ -119,7 +113,6 @@ add('lever', finished(lever, 0.0004, round_=False))
 add('screws', screw((0, 0.0452, -0.0250), (0, 1, 0), 0.0038, 0.0004, turn=0.7), *[screw((s * SIDE, HINGE[1], HINGE[2]), (s, 0, 0), 0.0058, 0.0008, turn=0.35 * s + 0.2) for s in (-1, 1)],
     *[screw((s * SIDE, 0.0330, 0.0270), (s, 0, 0), 0.0030, 0.0005, turn=1.1 * s) for s in (-1, 1)])
 
-# ================================================================ the barrel, and what hangs on it
 add('barrel', turned([(-0.0545, 0.0179), (-0.0545, 0.0233), (-0.0550, 0.0240), (-0.0715, 0.0240), (-0.0722, 0.0236), (-0.0730, 0.0224), (-0.0738, 0.0222), (-0.1062, 0.0222), (-0.1064, 0.0219), (-0.1072, 0.0219), (-0.1074, 0.0222), (-0.1545, 0.0222), (-0.1552, 0.0219), (-0.1588, 0.0205), (-0.1596, 0.0203), (-0.2030, 0.0201), (-0.2036, 0.0205), (-0.2042, 0.0224), (-0.2050, 0.0231),
                       (-0.2095, 0.0231), (-0.2098, 0.0228), (-0.2106, 0.0228), (-0.2109, 0.0231), (-0.2154, 0.0231), (-0.2164, 0.0224), (-0.2170, 0.0206), (-0.2170, 0.0174), (-0.2163, 0.0165)], 88, crease=32))
 add('bore', turned([(-0.2163, 0.0165), (-0.2140, 0.0160), (-0.1275, 0.0160), (-0.1262, 0.0168), (-0.0563, 0.0168), (-0.0563, 0.0179), (-0.0545, 0.0179)], 64, crease=32))
@@ -137,7 +130,6 @@ hook = np.array([(0.0205 * math.sin(a), AXIS - 0.0205 * math.cos(a)) for a in np
 hook = np.vstack([hook, [(0.0171 * math.sin(a), AXIS - 0.0171 * math.cos(a)) for a in np.linspace(0.30, -0.30, 12)]])
 add('hook', finished(bar(hook, -0.0580, -0.0541), 0.0002, round_=False))
 
-# ================================================================ the cartridge, and the hammer
 add('case', turned([(-0.0540, 0.0001), (-0.0540, 0.0026), (-0.0536, 0.0034), (-0.0536, 0.0037), (-0.0541, 0.0039), (-0.0541, 0.0043), (-0.0535, 0.0046), (-0.0535, 0.0170), (-0.0539, 0.0175), (-0.0554, 0.0175), (-0.0558, 0.0170), (-0.0561, 0.0161), (-0.0600, 0.0161), (-0.0604, 0.0163), (-0.0616, 0.0163), (-0.0620, 0.0161), (-0.0716, 0.0161), (-0.0722, 0.0158)], 72, crease=32))
 add('hull', turned([(-0.0720, 0.0159), (-0.1208, 0.0159), (-0.1224, 0.0156), (-0.1234, 0.0146), (-0.1235, 0.0135), (-0.1228, 0.0126), (-0.1212, 0.0122), (-0.1210, 0.0118), (-0.1210, 0.0001)], 56, crease=45))
 hammer = join(flat(rounded([(0.0192, 0.0262), (0.0190, 0.0400), (0.0212, 0.0446), (0.0300, 0.0484), (0.0392, 0.0530), (0.0426, 0.0520), (0.0408, 0.0484), (0.0352, 0.0446), (0.0336, 0.0380), (0.0338, 0.0262)], [0.002, 0.004, 0.004, 0.008, 0.0016, 0.0014, 0.004, 0.006, 0.006, 0.003], 6), -0.0043, 0.0043),
@@ -155,14 +147,11 @@ if '--shape' in sys.argv:
     sys.exit()
 
 
-# ================================================================ what is drawn on it
 ball = lambda x, y, r, n=36: np.stack([x + r * np.cos(np.linspace(0, 2 * math.pi, n)), y + r * np.sin(np.linspace(0, 2 * math.pi, n))], 1)
 SKY = [(-31, -15.5), (25, -15.5), (31, -8.5), (30.5, 5), (22, 13.6), (-31, 13.6)]
 
 
 def badge():
-    """The left side of the frame, the muzzle to the left. Cells of enamel between walls of metal: night, sea, and a star that three in a boat have sent up.
-    What each dot is made of lies in p.cells: 1 sky, 2 sea, 3 red, 4 silver, 5 bronze."""
     p = Plate(68, 36, 28)
     p.cells = np.zeros((p.h, p.w), np.uint8)
     X, Y = np.meshgrid((np.arange(p.w) + 0.5) / p.fine - p.wide / 2, p.tall / 2 - (np.arange(p.h) + 0.5) / p.fine)
@@ -181,7 +170,6 @@ def badge():
         p.cells[on_] = what
 
     def wire(points, w, what=4, base=0.22, ends=0.35):
-        """A thin wall of metal along a line, thinner towards its ends."""
         c = curve(np.asarray(points, float), 220) if len(points) > 2 else np.linspace(points[0], points[1], 220)
         way = np.gradient(c, axis=0)
         n = np.stack([-way[:, 1], way[:, 0]], 1) / np.maximum(np.hypot(*way.T), 1e-6)[:, None]
@@ -189,17 +177,15 @@ def badge():
         half = w / 2 * (ends + (1 - ends) * np.sin(np.clip(t, 0.0, 1) * math.pi) ** 0.5)
         lay(np.vstack([c + n * half[:, None], (c - n * half[:, None])[::-1]]), what, base, 0.10, w / 2)
 
-    # The sea: three swells, one behind the other.
     lines = [lambda x: -4.6 + 1.5 * np.sin((x + 9) / 9.5) + 0.5 * np.sin(x / 3.7), lambda x: -8.2 + 1.7 * np.sin((x - 4) / 8.0) + 0.4 * np.sin(x / 3.1 + 1), lambda x: -12.0 + 1.4 * np.sin((x + 17) / 7.2)]
     xs = np.linspace(-33, 33, 260)
     for i, f in enumerate(lines):
         lay(np.vstack([np.stack([xs, f(xs)], 1), [(33, -20), (-33, -20)]]), 2, 0.02 + 0.05 * i)
         wire(np.stack([xs, f(xs)], 1)[::6], 0.62, 4, 0.24 + 0.03 * i, 1.0)
-        for k in range(7):                                                       # short lines where the light lies on the water
+        for k in range(7):
             x = -28 + 8.6 * k + r.normal(0, 1.2)
             q = np.linspace(x, x + 3.5 + 2.5 * r.random(), 12)
             wire(np.stack([q, f(q) - 1.55 - 0.7 * r.random()], 1), 0.34, 4, 0.14)
-    # The star, eight long rays and eight short ones, not one like the other, and its fire.
     cx, cy = 13.0, 5.4
     a = np.linspace(0, 2 * math.pi, 17)[:-1] + 0.12
     for i, q in enumerate(a):
@@ -210,27 +196,24 @@ def badge():
     lay(p.mask(np.stack([cx + np.where(np.arange(32) % 2 == 0, 5.8, 3.5) * np.cos(tips), cy + np.where(np.arange(32) % 2 == 0, 5.8, 3.5) * np.sin(tips)], 1)), 5, 0.24, 0.06, 0.4)
     lay(burst, 3, 0.16, 0.16, 1.6)
     lay(ball(cx, cy, 1.25), 4, 0.36, 0.14, 1.2)
-    # Its way up, in dots that come closer together the slower it gets.
     way = curve(np.array([(-9.8, 6.6), (-5.2, 10.4), (1.0, 11.0), (7.2, 8.4)]), 200)
     for t_ in (0.02, 0.17, 0.31, 0.44, 0.56, 0.67, 0.77, 0.86, 0.94):
         lay(ball(*way[int(t_ * 199)], 0.42), 5, 0.22, 0.12, 0.4)
-    for x, y, q in ((9.5, -2.2, 0.36), (14.5, -2.9, 0.42), (17.6, -1.6, 0.32), (11.8, -3.6, 0.30), (20.6, 0.6, 0.3)):       # sparks that fall
+    for x, y, q in ((9.5, -2.2, 0.36), (14.5, -2.9, 0.42), (17.6, -1.6, 0.32), (11.8, -3.6, 0.30), (20.6, 0.6, 0.3)):
         lay(ball(x, y, q), 3, 0.2, 0.12, 0.3)
-    for f, dx, l in ((1, 13.6, 5.2), (1, 7.8, 2.6), (2, 12.4, 6.0), (2, 19.6, 3.0), (0, 13.0, 3.2)):                                 # and lie red on the sea
+    for f, dx, l in ((1, 13.6, 5.2), (1, 7.8, 2.6), (2, 12.4, 6.0), (2, 19.6, 3.0), (0, 13.0, 3.2)):
         q = np.linspace(dx - l / 2, dx + l / 2, 12)
         wire(np.stack([q, lines[f](q) - 1.05], 1), 0.62, 3, 0.16)
     for x, y, q in ((-26.5, 9.8, 0.34), (-20.4, 11.6, 0.24), (-15.4, 9.2, 0.26), (-27.6, 3.6, 0.24), (24.6, 9.6, 0.28), (27.4, 1.6, 0.3), (-3.8, 5.0, 0.22), (2.2, 3.4, 0.26), (22.8, -1.2, 0.2)):
         lay(ball(x, y, q), 4, 0.18, 0.1, 0.2)
-    # The boat, built of planks, its bow up on the swell.
     lean = math.radians(-7)
     put = lambda q: np.asarray(q, float) @ np.array([[math.cos(lean), math.sin(lean)], [-math.sin(lean), math.cos(lean)]]) + np.array([-12.6, -3.2])
     sheer = curve(np.array([(-12.6, 4.4), (-8.5, 2.2), (-2.5, 0.9), (4.0, 1.0), (9.0, 2.3), (12.4, 4.6)]), 60)
     keel_ = curve(np.array([(12.4, 4.6), (10.9, 0.6), (7.4, -2.6), (0.0, -3.9), (-7.4, -2.8), (-11.0, 0.5), (-12.6, 4.4)]), 80)
-    # Those who sit in it: two at the oars, one stands and holds the pistol up.
     for x, h, w in ((-3.6, 3.2, 1.6), (4.6, 3.3, 1.6)):
         lay(put([(x - w, 0.6), (x - w * 0.85, h - 0.6), (x - 0.5, h + 0.3), (x + 0.5, h + 0.3), (x + w * 0.85, h - 0.6), (x + w, 0.6)]), 5, 0.26, 0.20, 0.9)
         lay(ball(*put([(x - 0.1, h + 1.45)])[0], 1.02), 5, 0.28, 0.26, 0.9)
-        lay(put([(x - 1.25, h + 1.75), (x + 1.25, h + 1.75), (x + 0.75, h + 2.75), (x - 0.75, h + 2.75)]), 5, 0.44, 0.10, 0.4)       # a sou'wester
+        lay(put([(x - 1.25, h + 1.75), (x + 1.25, h + 1.75), (x + 0.75, h + 2.75), (x - 0.75, h + 2.75)]), 5, 0.44, 0.10, 0.4)
     lay(put([(-0.9, 0.6), (-0.8, 5.4), (-0.3, 6.1), (0.9, 6.1), (1.5, 5.3), (1.5, 0.6)]), 5, 0.30, 0.22, 0.9)
     lay(ball(*put([(0.35, 7.2)])[0], 1.05), 5, 0.32, 0.26, 0.9)
     lay(put([(-0.95, 7.5), (1.6, 7.5), (1.1, 8.5), (-0.4, 8.5)]), 5, 0.46, 0.10, 0.4)
@@ -238,15 +221,15 @@ def badge():
     wire(put([(1.95, 8.8), (2.9, 10.2)]), 0.66, 4, 0.54, 0.9)
     lay(np.vstack([put(sheer), put(keel_)]), 5, 0.30, 0.22, 1.4)
     hull = p.mask(np.vstack([put(sheer), put(keel_)])) > 0.5
-    for f in (0.30, 0.58, 0.82):                                                 # the planks
+    for f in (0.30, 0.58, 0.82):
         q = put(np.stack([np.interp(np.linspace(0, 1, 60), np.linspace(0, 1, 60), sheer[:, 0]) * (1 - 0.10 * f), sheer[:, 1] * (1 - f) + (-3.9 + 0.036 * sheer[:, 0] ** 2) * f], 1))
         s = p.mask(np.vstack([q + [0, 0.13], (q - [0, 0.13])[::-1]])) * hull
         p.high -= (0.20 * s).astype(np.float32)
     wire(put(sheer[::4] + [0, 0.15]), 0.75, 5, 0.52, 0.9)
-    for x in (-3.0, 5.2):                                                        # and the oars
+    for x in (-3.0, 5.2):
         wire(put([(x, 2.6), (x - 3.2, -1.2), (x - 5.6, -4.8)]), 0.50, 4, 0.56, 0.9)
         lay(put([(x - 5.0, -4.0), (x - 5.9, -3.6), (x - 7.6, -6.6), (x - 6.7, -7.2)]), 4, 0.50, 0.08, 0.4)
-    line = ndimage.gaussian_filter((inner < 0.72).astype(np.float32), 0.6)       # a wall of bronze runs round it all
+    line = ndimage.gaussian_filter((inner < 0.72).astype(np.float32), 0.6)
     p.high = np.maximum(p.high, (ground + 0.40 * smooth(0.3, 0.7, line)) * (field_ > 0.5) + p.high * (field_ < 0.5)).astype(np.float32)
     p.cells[(line > 0.5) & (field_ > 0.5)] = 5
     p.high = ndimage.gaussian_filter(p.high, 0.7)
@@ -255,7 +238,6 @@ def badge():
 
 
 def proof(p):
-    """The badge in its colours, on the drawing board."""
     from PIL import Image
     c = np.array([(0.34, 0.25, 0.13), (0.03, 0.06, 0.10), (0.05, 0.17, 0.17), (0.62, 0.07, 0.04), (0.78, 0.77, 0.72), (0.66, 0.48, 0.22)])[p.cells]
     gy, gx = np.gradient(p.high * p.fine)
@@ -269,7 +251,6 @@ if '--draw' in sys.argv:
     proof(badge()).save(f'{TO}-badge.png')
     sys.exit()
 
-# ================================================================ the sheet, and the shade in the corners
 WEIGHT = {'frame': 1.25, 'pinplate': 1.0, 'scale': 0.75, 'strap': 0.7, 'cap': 0.5, 'ring': 0.5, 'bush': 0.7, 'screws': 1.3, 'guard': 0.75, 'trigger': 0.9, 'lever': 1.7, 'barrel': 1.25, 'bore': 0.55, 'lug': 0.7, 'rib': 1.6, 'post': 1.6, 'hook': 0.9, 'case': 1.35, 'hull': 1.1, 'hammer': 1.5}
 
 
@@ -278,7 +259,7 @@ def weight(m):
     w = np.array([WEIGHT[q.split('-')[0]] for q in names])[m.part]
     c = m.pos.mean(1)
     f = unit(np.cross(m.pos[:, 1] - m.pos[:, 0], m.pos[:, 2] - m.pos[:, 0]))
-    w = np.where((n == 'frame') & (f[:, 0] < -0.9) & (c[:, 0] < -0.0130), 1.75, w)       # the badge
+    w = np.where((n == 'frame') & (f[:, 0] < -0.9) & (c[:, 0] < -0.0130), 1.75, w)
     w = np.where((n == 'frame') & ((np.abs(c[:, 0]) < 0.0089) & (c[:, 2] < -0.0540) | (f[:, 1] < -0.8)), 0.5, w)
     return np.where((n == 'barrel') & (c[:, 1] < 0.0120), 0.8, w)
 
@@ -309,7 +290,6 @@ def full(k, v, empty=0.0):
 
 
 def paint(k, much, base=None, rough=None, shiny=None):
-    """Paint.to() for the dots of k alone, everything given for those."""
     much = np.broadcast_to(np.clip(np.asarray(much, np.float32), 0, 1), (int(k.sum()),))
     if base is not None:
         p.base[k] = mix(p.base[k], np.asarray(base, np.float32), much[:, None])
@@ -320,7 +300,6 @@ def paint(k, much, base=None, rough=None, shiny=None):
 
 
 def at(plate, a, c, *pictures):
-    """Pictures of the size of a plate, looked up at a, c in millimetres from its middle. A plate is finer than the sheet: smoothed first, or thin lines come out dotted."""
     q = plate.px(np.stack([a, c], -1))
     return [map_coordinates(ndimage.gaussian_filter(np.asarray(s, np.float32), 0.042 * plate.fine), [q[:, 1] - 0.5, q[:, 0] - 0.5], order=1, cval=0) for s in pictures]
 
@@ -337,14 +316,12 @@ p.shade[k] = 0.5 + 0.5 * p.shade[k]
 print('  worn edges found')
 
 
-# ================================================================ gunmetal, that turns brown and green where nobody rubs it
 def gunmetal():
     k = bronze_
     wide_, mid, fine = chance(k)
     x, y, z = X[k], Y[k], Z[k]
     c = mix(tone('#80592a'), tone('#684824'), smooth(-0.7, 0.8, wide_ + 0.3 * mid)[:, None]) * (1 + 0.05 * mid + 0.05 * fine)[:, None]
     p.base[k], p.rough[k], p.metal[k] = c, 0.29 + 0.035 * mid + 0.035 * fine, 1.0
-    # The skin of the casting, never quite even.
     b.high[k] += 5e-6 * fine + 7e-6 * noise(sheet.pos[k], 0.0011, 2, 31)
     deep = np.clip(1.15 - 1.15 * p.shade[k], 0, 1)
     paint(k, np.clip(0.10 + 1.4 * deep + 0.14 * mid, 0, 1) * 0.75, tone('#2a1f13'), 0.50, 0.9)
@@ -359,13 +336,11 @@ def gunmetal():
     paint(k, smooth(0.40, 0.62, b.fine[k] * 0.95 + 0.14 * mid + 0.14 * fine), tone('#dcb673') * (1 + 0.10 * fine)[:, None], 0.24 + 0.05 * fine, 1.0)
     paint(k, b.hair[k] * 0.45, tone('#c39c5d'), 0.36)
     b.high[k] -= b.hair[k] * 0.8e-5
-    # What burns blows back a little each time.
     paint(k, 0.70 * smooth(-0.0445, -0.0530, z) * smooth(0.0150, 0.0225, r_[k]) * (y > 0.005) * np.clip(0.55 + 0.6 * mid, 0, 1), tone('#17130f'), 0.66, 0.5)
     k = on('frame') & ((Z < -0.0530) & (sheet.nor[..., 2] < -0.7) | (np.abs(X) < 0.0050) & (Z > 0.0180) & (Y > 0.0240))
     paint(k, 0.62, tone('#1b1611'), 0.62, 0.6)
 
 
-# ================================================================ steel
 def steel():
     hands = 0.8 * on('trigger') + 0.70 * on('lever', 'hammer') + 0.2 * on('screws') + 0.35 * on('ring')
     spray = 0.30 * on('barrel') * smooth(-0.15, -0.21, Z) + 0.28 * on('post') + 0.25 * on('ring', 'lug')
@@ -379,13 +354,11 @@ def steel():
     paint(on('hook'), 0.35, tone('#24201c'), 0.5)
     k = on('pinplate')
     paint(k, 0.45 + 0.4 * b.middle[k], tone('#231f1b'), 0.55)
-    # The tube was turned, and it burnt blue and straw where it gets hot.
     k = on('barrel')
     b.high[k] += 1.2e-6 * np.sin(Z[k] * 2 * math.pi / 0.00042 + 2 * b.middle[k])
     m = k & (Z < -0.2040)
     paint(m, 0.45 * smooth(-0.2040, -0.2120, Z[m]) * np.clip(0.6 + 0.6 * b.middle[m], 0, 1), mix(tone('#6a5a86'), tone('#8d7446'), smooth(-0.2060, -0.2150, Z[m])[:, None]), 0.30, 1.0)
     paint(m, 0.75 * smooth(0.0205, 0.0175, r_[m]) + 0.35 * smooth(-0.2150, -0.2170, Z[m]), tone('#15120f'), 0.70, 0.4)
-    # Fine lines on what stands behind the sight, against the light.
     m = on('rib') & (sheet.nor[..., 2] > 0.7) & (Y > 0.0530)
     b.high[m] -= 0.9e-4 * smooth(0.1, 0.9, np.cos(Y[m] * 2 * math.pi / 0.00080))
     paint(m, 0.6, tone('#17181a'), 0.60)
@@ -394,22 +367,19 @@ def steel():
     paint(m, dot, tone('#d6d0bd'), 0.5, 0.0)
     m = on('post') & (sheet.nor[..., 2] > 0.3) & (Y > 0.0568)
     paint(m, 0.95, tone('#b3260f'), 0.45, 0.0)
-    # The spur of the hammer, cut crosswise for a wet thumb.
     m = on('hammer') & (sheet.nor[..., 1] > 0.6) & (Z > 0.0315)
     d = np.minimum(np.abs(((X[m] + Z[m]) / 0.00125) % 1 - 0.5), np.abs(((X[m] - Z[m]) / 0.00125) % 1 - 0.5)) * 2
     b.high[m] -= 1.7e-4 * smooth(0.45, 0.0, d)
     paint(m, smooth(0.5, 0.1, d) * 0.7, tone('#12100e'), 0.7, 0.4)
 
 
-# ================================================================ red lead and white, as on everything that has to be found again
-BANDS = (-0.1140, -0.1305, -0.1470)          # where the brass rings of an overhauled one sit: each takes the place of a white band
+BANDS = (-0.1140, -0.1305, -0.1470)
 
 
 def painted():
     k = on('barrel') & (Z > -0.2036) & (Z < -0.1068)
     red = full(k, smooth(-0.1066, -0.1074, Z[k]) * smooth(-0.2036, -0.2028, Z[k]))
     white_ = sum(full(k, smooth(0.0042, 0.0038, np.abs(Z[k] - z0))) for z0 in BANDS)
-    # It goes first along the top and the sides, where the locker, the sleeve and the thwart rub.
     flakes = 0.55 * b.middle + 0.40 * b.small + 0.30 * b.broad + 0.35 * b.speck
     rubbed = full(k, 0.38 * smooth(-0.4, 0.95, (Y[k] - AXIS) / 0.0222) + 0.30 * smooth(0.0216, 0.0223, r_[k]) + 0.42 * smooth(-0.1930, -0.2030, Z[k]))
     stays = smooth(0.10, -0.02, flakes + rubbed - 0.70 + 0.75 * b.edge) * (1 - 0.9 * smooth(0.2, 0.6, b.hair))
@@ -417,12 +387,10 @@ def painted():
     wide_, mid, fine = chance(k)
     c = tone('#8e1d10') * (1 + 0.16 * wide_ + 0.10 * mid)[:, None]
     c = mix(c, tone('#b9b09a') * (1 + 0.06 * mid)[:, None], white_[k][:, None])
-    # Under the red there is an older red, and under that the lead.
     under = smooth(0.18, 0.42, coat[k]) * smooth(0.86, 0.55, coat[k])
     paint(k, smooth(0.35, 0.60, coat[k]), c, 0.46 + 0.07 * mid + 0.05 * fine, 0.0)
     paint(k, under * 0.8, tone('#7a3a1c'), 0.75, 0.0)
     b.high[k] += coat[k] * 5.5e-5
-    # Salt has dulled it, soot has run back from the muzzle, and dirt lies along each band.
     paint(k, coat[k] * smooth(0.1, 0.9, wide_ + 0.5 * mid) * 0.22, tone('#b98d78'), 0.72)
     paint(k, 0.60 * smooth(-0.1880, -0.2036, Z[k] + 0.004 * mid), tone('#1c1310'), 0.70)
     for z0 in BANDS:
@@ -435,12 +403,10 @@ def painted():
 
 
 def side(k, z0, s=-1):
-    """Millimetres along the tube and around it, for its left side (s = -1) or its right one."""
     return (Z[k] - z0) * 1000 * -s, np.arctan2(Y[k] - AXIS, X[k] * s) * r_[k] * 1000
 
 
 def told():
-    # The name, cut into the bare steel of the chamber.
     k = on('barrel') & (X < 0) & (Z > -0.1064) & (Z < -0.0736)
     words = Plate(34, 36, 30)
     words.engrave(words.text('DISTRESS', 0, 8.6, 4.9, gap=0.42), 0.40, 1.1)
@@ -449,7 +415,6 @@ def told():
     words.engrave(words.text('LIFEBOAT No. 2', 0, -4.2, 2.0, gap=0.28), 0.24, 1.2)
     a, c = side(k, -0.0900)
     b.letters(words, k, full(k, a, -99), full(k, c, -99))
-    # On the red, for whoever holds it for the first time.
     sign = Plate(44, 26, 26)
     sign.touch = np.maximum.reduce([sign.text('THIS END TO', 3.0, 3.6, 4.3, 'stardos-stencil.woff2', gap=0.1), sign.text('THE SKY', 3.0, -2.6, 4.3, 'stardos-stencil.woff2', gap=0.3),
                                     sign.mask([(-20.5, 0.5), (-16.6, 4.4), (-16.6, 1.7), (-12.6, 1.7), (-12.6, -0.7), (-16.6, -0.7), (-16.6, -3.4)])])
@@ -457,12 +422,11 @@ def told():
     for s in (-1, 1):
         k = on('barrel') & (X * s > 0) & (Z < -0.1595) & (Z > -0.2036)
         a, c = side(k, -0.1815, s)
-        if s > 0:                                                               # the arrow looks to the muzzle on this side too
+        if s > 0:
             turned_ = Plate(44, 26, 26)
             turned_.touch = ndimage.gaussian_filter(np.maximum.reduce([turned_.text('THIS END TO', -3.0, 3.6, 4.3, 'stardos-stencil.woff2', gap=0.1), turned_.text('THE SKY', -3.0, -2.6, 4.3, 'stardos-stencil.woff2', gap=0.3), turned_.mask([(20.5, 0.5), (16.6, 4.4), (16.6, 1.7), (12.6, 1.7), (12.6, -0.7), (16.6, -0.7), (16.6, -3.4)])]), 1.2)
             sign = turned_
         b.stencil(sign, k, full(k, a, -99), full(k, c - 3.0, -99), colour='#c9c0a8', left=0.50, size=0.0040)
-    # The call itself along the rib: three short, three long, three short, laid in with brass.
     k = on('rib') & (sheet.nor[..., 1] > 0.8) & (Z < -0.0730)
     z, x = (Z[k] + 0.0788) * -1000, np.abs(X[k]) * 1000
     ink, at_ = np.zeros(len(z), np.float32), 0.0
@@ -479,7 +443,6 @@ def told():
 
 
 def enamelled():
-    """The badge: glass that was melted into the cells, and the walls between them, rubbed bright."""
     plate = badge()
     k = on('frame') & (X < -0.0130) & (sheet.nor[..., 0] < -0.8)
     a, c = (Z[k] + 0.0055) * 1000, (Y[k] - 0.0205) * 1000
@@ -493,16 +456,15 @@ def enamelled():
     c_ = c_ * (1 + 0.22 * b.broad[k] + 0.12 * mid)[:, None]
     much = smooth(0.35, 0.65, glass) * there
     paint(k, much, c_, 0.16 + 0.05 * np.clip(mid, 0, 1), 0.0)
-    # In places the glass has gone: dark metal is left, with a pale rim where it broke.
     gone = noise(sheet.pos[k], 0.0052, 4, 91) + 0.35 * noise(sheet.pos[k], 0.0011, 2, 92)
     out = smooth(0.66, 0.70, gone) * much * (1 - 0.75 * of[:, 2])
     paint(k, smooth(0.58, 0.66, gone) * much * (1 - 0.75 * of[:, 2]) * 0.55, tone('#8f9a98'), 0.5)
     paint(k, out, tone('#2b2015') * (1 + 0.2 * fine)[:, None], 0.62, 0.8)
-    b.high[k] -= out * 1.6e-4   # as deep as the glass was
+    b.high[k] -= out * 1.6e-4
     crack = np.abs(noise(sheet.pos[k], 0.0075, 2, 93))
     paint(k, smooth(0.020, 0.006, crack) * much * 0.45, tone('#04070a'), 0.4)
     silver, bronze = smooth(0.35, 0.65, of[:, 3]) * there, smooth(0.35, 0.65, of[:, 4]) * there
-    paint(k, silver, tone('#d2cdc0') * 1.7 * (1 + 0.10 * fine)[:, None], 0.27 + 0.05 * fine, 1.0)        # oiled() takes half of it again
+    paint(k, silver, tone('#d2cdc0') * 1.7 * (1 + 0.10 * fine)[:, None], 0.27 + 0.05 * fine, 1.0)
     paint(k, bronze, tone('#c79a52') * (1 + 0.10 * fine)[:, None], 0.29 + 0.05 * fine, 1.0)
     paint(k, np.clip(silver + bronze, 0, 1) * (1 - deep) * 0.65, tone('#1b130b'), 0.6, 0.8)
     rim = ndimage.gaussian_filter(full(k, wall * there), 2.0)[k]
@@ -513,7 +475,6 @@ def enamelled():
 
 
 def called():
-    """The right side of the frame: how often it was used, and how often somebody came."""
     k = on('frame') & (X > 0.0130) & (sheet.nor[..., 0] > 0.8)
     plate, r = Plate(68, 36, 28), np.random.default_rng(3)
     plate.engrave(plate.text('CALLED', -18.4, 5.2, 3.2, gap=0.42), 0.32, 1.1)
@@ -536,7 +497,6 @@ def called():
 
 
 def behind():
-    """What the one who holds it sees all the time: the back of the frame."""
     k = on('frame') & (Z > 0.0335) & (sheet.nor[..., 2] > 0.70) & (Y > -0.0010) & (Y < 0.0245)
     plate = Plate(30, 26, 30)
     words = np.maximum(plate.text('FOR THOSE', 0, 7.6, 2.65, gap=0.16), plate.text('IN PERIL', 0, 3.3, 2.65, gap=0.34))
@@ -548,16 +508,14 @@ def behind():
     cut, letters, red = at(plate, a, c, plate.high, words, star)
     b.high[k] += cut / 1000
     paint(k, smooth(0.03, 0.12, -cut) * 0.9, tone('#15100a'), 0.7, 0.3)
-    old = smooth(0.95, 0.55, 0.5 * b.middle[k] + 0.45 * b.small[k] + 0.4 * b.speck[k])        # the white and the red have fallen out here and there
+    old = smooth(0.95, 0.55, 0.5 * b.middle[k] + 0.45 * b.small[k] + 0.4 * b.speck[k])
     paint(k, smooth(0.35, 0.75, letters) * smooth(0.10, 0.24, -cut) * old, tone('#d9d1b8'), 0.55, 0.0)
     paint(k, smooth(0.35, 0.75, red) * smooth(0.10, 0.24, -cut) * old, tone('#b3200e'), 0.5, 0.0)
-    # The corners, bright from the pocket and the hook it hung on.
     k = on('frame') & (Z > 0.026) & ~b.inside
     round_ = smooth(0.35, 0.62, np.abs(sheet.nor[..., 0][k])) * smooth(0.96, 0.78, np.abs(sheet.nor[..., 0][k]))
     paint(k, round_ * smooth(-0.7, 0.5, b.middle[k] + 0.5 * b.small[k]) * 0.6, tone('#cfa65f'), 0.22, 1.0)
 
 
-# ================================================================ the wood of the grip, and the cartridge
 def teak():
     k = wood
     at_ = sheet.pos[k].astype(np.float64)
@@ -572,7 +530,6 @@ def teak():
     pores = smooth(0.45, 0.85, noise(lean * [1, 0.8, 1], 0.00042, 2, 79) + 0.25 * late)
     p.base[k], p.rough[k] = mix(c, tone('#140b06'), (0.6 * pores)[:, None]), 0.40 + 0.06 * fibre + 0.14 * pores + 0.05 * mid
     b.high[k] -= pores * 2.6e-5
-    # Checkered where the fingers lie, inside a cut line.
     y, z = Y[k], Z[k] - (front(Y[k]) + back(Y[k])) / 2 + 0.0
     u = z / ((back(Y[k]) - front(Y[k])) / 2)
     edge_ = np.minimum.reduce([(0.66 - np.abs(u)) * 22, (-0.0190 - y) * 1000, (y + 0.0830) * 1000, np.hypot((Z[k] - 0.0145) * 1000, (y + 0.0540) * 1000) - 9.0])
@@ -599,10 +556,8 @@ def cartridge():
     paint(k, smooth(0.1, 0.8, wide_ + 0.6 * mid) * 0.45, tone('#6d4d24'), 0.46)
     m = k & (sheet.nor[..., 2] > 0.8) & (Z > -0.0545)
     r = r_[m] * 1000
-    paint(m, smooth(4.25, 3.95, r) * 0.55, tone('#b9774a'), 0.34)                 # the cap is copper
+    paint(m, smooth(4.25, 3.95, r) * 0.55, tone('#b9774a'), 0.34)
     paint(m, (smooth(0.32, 0.10, np.abs(r - 4.1)) + 0.6 * smooth(17.3, 17.0, r) * smooth(16.2, 16.9, r)) * 0.8, tone('#1a120a'), 0.7, 0.3)
-    # Around the cap, stamped: what it is, and what the storekeeper thought of it.
-    # The line lies on a circle of 10.6 mm, 66.6 mm round, and is 63 mm long: it closes with a gap between two words.
     plate = Plate(70, 6, 28)
     plate.engrave(plate.text('ONE RED STAR · USE ONCE ·', 0, 0, 3.1, gap=0.42), 0.30, 1.1)
     a = np.arctan2(X[m], Y[m] - AXIS)
@@ -616,7 +571,7 @@ def cartridge():
     b.high[k] += 7e-6 * fibre
     z = Z[k]
     paint(k, smooth(0.0, 0.7, mid + 0.5 * fine - 0.2) * 0.30 + 0.5 * smooth(-0.1205, -0.1230, z), tone('#b4705a'), 0.75)
-    paint(k, smooth(0.0128, 0.0120, r_[k]) * (z < -0.1190) * 0.95, tone('#b3a88d') * (1 + 0.08 * fibre)[:, None], 0.8)      # a disc of card shuts it
+    paint(k, smooth(0.0128, 0.0120, r_[k]) * (z < -0.1190) * 0.95, tone('#b3a88d') * (1 + 0.08 * fibre)[:, None], 0.8)
     paint(k, smooth(-0.0735, -0.0722, z) * 0.6, tone('#1d0d08'), 0.7)
     sign = Plate(46, 60, 22)
     sign.touch = ndimage.gaussian_filter(np.maximum.reduce([sign.text('RED', 0, 5.6, 9.0, 'stardos-stencil.woff2', gap=0.5), sign.text('ONE STAR', 0, -3.6, 4.4, 'stardos-stencil.woff2', gap=0.2), sign.text('BEST BEFORE 1961', 0, -9.6, 2.5, gap=0.2)]), 1.1)
@@ -627,7 +582,6 @@ def cartridge():
 
 
 def last():
-    # The last pass of the emery cloth, too fine to see for itself.
     k = metal_ & ~on('case') & (p.metal > 0.5)
     g = np.random.default_rng(5).normal(0, 1, (N // 2, N // 2)).astype(np.float32)
     g = np.repeat(np.repeat(ndimage.gaussian_filter(g, 0.6), 2, 0), 2, 1)[k]
@@ -638,7 +592,6 @@ def last():
 for work in (gunmetal, steel, painted, told, enamelled, called, behind, teak, cartridge, last):
     work()
 
-# ================================================================ done
 nodes = dict(body=(mesh.pick(body), np.zeros(3)), barrel=(mesh.pick(is_(*TUBE)), HINGE), hammer=(mesh.pick(is_('hammer')), HAMMER))
 nodes['barrel/shell'] = (mesh.pick(is_(*ROUND)), SHELL)
 write(TO, 'flare', nodes, dict(sight=(0, 0.0595, -0.0720), muzzle=(0, AXIS, -0.225)), b.pictures(), (92, 93, 87))

@@ -144,12 +144,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks): Flight {
       }
     }
     if (wall) {
-      ctx.bus.emit('weapon:impact', {
-        point: shot.ring().copy(wall.point),
-        normal: shot.ring().copy(wall.normal),
-        surface: wall.surface,
-        weapon: r.gun.stats.id,
-      })
+      shot.impact(wall, r.gun.stats.id)
       if (f.blast) {
         blow(r, out.copy(wall.point).addScaledVector(wall.normal, 0.08))
         return

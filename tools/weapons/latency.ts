@@ -1,16 +1,7 @@
-import { createServer } from 'vite'
-import { launch, watch } from '../browser.ts'
 import type { DevWindow } from './dev.d.ts'
+import { onPlayerPage } from './player-page.ts'
 declare const window: DevWindow
-const server = await createServer({ server: { port: 5213 }, logLevel: 'warn' })
-await server.listen()
-const browser = await launch(),
-  bad: string[] = []
-try {
-  const page = await browser.newPage({ viewport: { width: 320, height: 200 } })
-  watch(page, bad)
-  await page.goto(server.resolvedUrls!.local[0] + 'dev/player.html')
-  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 })
+await onPlayerPage({ port: 5213, logLevel: 'warn' }, async (page, bad) => {
   await page.mouse.click(160, 100)
   await page.waitForFunction(() => document.pointerLockElement, null, { timeout: 5000 })
   for (let i = 0; i < 40; i++) {
@@ -40,7 +31,4 @@ try {
     `${record.length} of 40 clicks fired; a frame takes ${frame.toFixed(1)} ms; click to flash: middle ${ms[ms.length >> 1].toFixed(1)} ms, worst ${ms.at(-1)!.toFixed(1)} ms; frames without it: at most ${Math.max(...late)}`,
   )
   if (record.length < 38 || Math.max(...late) > 0) process.exitCode = 1
-} finally {
-  await browser.close()
-  await server.close()
-}
+})

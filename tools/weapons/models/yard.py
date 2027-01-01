@@ -1,7 +1,3 @@
-"""Gullscare's two barrels, swinging fore-end, standing breech and top lever.
-All dimensions are in the game's gun frame, in metres. Each assembly is a
-single mesh on the original PBR atlas. See gullscare.py for the walnut.
-"""
 import json
 from pathlib import Path
 import re
@@ -10,20 +6,16 @@ from metal import bar, finished, flat, join, laid, oblong, rod, rounded, tall
 from shop import Mesh, lathe
 
 
-# Read the same numeric literals as the animation and muzzle effects.
 source = (Path(__file__).resolve().parents[3] / 'src/weapons/gullscare.ts').read_text()
 numbers = source.split('export const TWIN = {')[1].split('}')[0].strip().rstrip(',')
 TWIN = json.loads('{' + re.sub(r'(\w+)\s*:', r'"\1":', numbers) + '}')
 AXIS, BACK, TIP = TWIN['axis'], TWIN['breech'], TWIN['muzzleZ']
 HALF = TWIN['half']
-SILVER = np.array([367, 878, 398, 896]) / 1500  # the brushed metal of the primer
+SILVER = np.array([367, 878, 398, 896]) / 1500
 BRASS = np.array([115, 815, 220, 834]) / 1500
 
 
 def steel(solid, soft=0.00042, brass=False):
-    """Weathered steel. Project the three pairs of faces onto clean strips
-    of the original maps, away from the lettering. The yellow metal shares
-    the sheet with the shell heads."""
     m = finished(solid, soft, round_=False)
     side = np.argmax(np.abs(m.nor.mean(1)), axis=1)
     x, y, z = m.pos.transpose(2, 0, 1)
@@ -37,8 +29,6 @@ def steel(solid, soft=0.00042, brass=False):
 
 
 def tubes(x):
-    """Concentric lands. The full-depth bore passes through separate chamfers
-    at each end. The brass rim sits in the wider counterbore at the back."""
     def ring(points, rect):
         return lathe(points, 48, np.array(rect) / 1500, (x, AXIS, 0), start=-np.pi / 2)
     outer = [(BACK, 0.0124), (BACK - 0.0005, 0.01275), (-0.216, 0.01275),
@@ -54,8 +44,6 @@ def tubes(x):
 
 
 def standing():
-    """Wide shoulders taper into the standing breech. Two narrow cheeks
-    either side of the hinge leave the swinging lug free to turn."""
     z = TWIN['hinge'][2]
     pieces = [steel(bar(oblong(0.0272, 0.0165, 0.012, z=0.0287), BACK + 0.00085, -0.123), 0.00075),
               steel(flat(rounded([(BACK + 0.001, 0.014), (-0.122, 0.020), (-0.122, -0.015),
@@ -73,7 +61,6 @@ def standing():
         pieces.append(pin.move(TWIN['hinge']))
         pieces.append(steel(flat(oblong(0.0033, 0.00062, 0.0005, x=z),
                                  *sorted([side * 0.01915, side * 0.0194])), 0.0001))
-        # Two concentric striker bushes face the primers in the closed gun.
         bush = [(BACK + 0.001, 0.0104), (BACK + 0.00048, 0.0102), (BACK + 0.00048, 0.0096),
                 (BACK + 0.00062, 0.0094), (BACK + 0.00062, 0.003), (BACK + 0.00035, 0.0027),
                 (BACK + 0.00035, 0.0016), (BACK + 0.001, 0.00135)]
@@ -82,8 +69,6 @@ def standing():
 
 
 def block():
-    """The two bores pass through the solid shoulders. A separate brass
-    crescent hugs the edge below each chamber, clear of its rim rebate."""
     shoulders = bar(oblong(0.0274, 0.0153, 0.0124, z=AXIS), BACK - 0.012, BACK - 0.00024)
     pieces = []
     for side in (-1, 1):
@@ -108,7 +93,6 @@ def top_lever():
                        (y + 0.005, 0.0058), (y + 0.0055, 0.0062), (y + 0.0055, 0.0068),
                        (y + 0.005, 0.008), (y - 0.004, 0.008)], 36, BRASS), 'y').move([x, 0, z])
     slot = oblong(0.00072, 0.0042, 0.00065) @ np.array([[0.8, 0.6], [-0.6, 0.8]]) + [x, z]
-    # A forked brass inlay and raised chevrons under the thumb.
     inlay = [(0, z + 0.001), (0.0016, z + 0.015), (0.00066, -0.012), (0.0038, -0.006),
              (0, -0.008), (-0.0038, -0.006), (-0.00066, -0.012), (-0.0016, z + 0.015)]
     parts = [steel(tall(lever, y, y + 0.0047), 0.0008), axle,
@@ -122,8 +106,6 @@ def top_lever():
 
 
 def twin(receiver, stock, walnut, bead):
-    # Shorten the salvaged receiver in front of the trigger; lower the tang
-    # beneath the top lever without shifting the grip or the guard.
     p = receiver.pos
     p[..., 2] -= np.minimum(0, p[..., 2] + 0.040) * 0.386
     p[..., 1] -= np.maximum(0, p[..., 1] - 0.032) * np.clip((p[..., 2] + 0.103) * 13, 0, 0.36)
@@ -131,7 +113,6 @@ def twin(receiver, stock, walnut, bead):
     z = TWIN['hinge'][2]
     lug = rounded([(z - 0.011, 0.018), (z - 0.010, -0.009), (z + 0.010, -0.009),
                    (z + 0.012, 0.016), (-0.135, 0.014), (-0.135, 0.018)], 0.006)
-    # Centre web, recessed sight rib, cap the old magazine well in the walnut.
     rib = [(0.0015, 0.035), (0.0015, 0.038), (0.0045, 0.038), (0.0045, 0.0478), (0.003, 0.0478), (0.0023, 0.0469)]
     rib = rib + [(-x, y) for x, y in rib[::-1]]
     carrier = [*tubes(-HALF), *tubes(HALF), *block(), walnut, bead,

@@ -1,5 +1,5 @@
 import type { Now } from './moves.ts'
-import type { Blow, Model } from './rig.ts'
+import type { Blow, Model } from './assemble.ts'
 import type { Recoil } from './recoil.ts'
 
 interface Cycle {

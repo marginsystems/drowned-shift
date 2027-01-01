@@ -6,7 +6,7 @@ import { BOARDS } from '../../src/stations/boards.ts'
 import { HAMMER, hammerShape, swing } from '../../src/stations/hands.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import type { Reach } from '../../src/weapons/reach.ts'
-import { GUN_FOV } from '../../src/weapons/rig.ts'
+import { GUN_FOV } from '../../src/weapons/screen.ts'
 import { box, createStage } from '../player/room.ts'
 import { gltf, skinned } from './files.ts'
 

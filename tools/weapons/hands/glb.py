@@ -1,4 +1,3 @@
-"""Writes a glTF file from numpy arrays, and nothing that was not put in."""
 import json
 import struct
 
@@ -27,7 +26,6 @@ class File:
         return len(self.doc[what]) - 1
 
     def array(self, a, target=None, normalized=False, bounds=False):
-        """One accessor. Corners are padded to four bytes, as the format asks for."""
         a = np.asarray(a)
         if a.ndim == 1:
             a = a[:, None]

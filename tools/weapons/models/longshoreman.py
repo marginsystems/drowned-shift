@@ -3,7 +3,7 @@ What moves, the barrel, the sights and the receiver are cut anew here. Its idea:
 import math
 import os
 import sys
-import bpy  # noqa: F401  mathutils only comes with it
+import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
@@ -20,12 +20,10 @@ TO = sys.argv[2]
 BORE_Y, TUBE_Y = 0.0365, 0.0156
 PIVOT, COCK = np.array([0, -0.022, -0.075]), np.array([0, 0.008, -0.022])
 HOME = np.array([-0.03, -0.12, -0.06])
-LINES = []      # edges that wear: (points, how much, piece)
+LINES = []
 
 
-# ---------------------------------------------------------------- cutting metal
 def rounded(points, r=0.002, n=5):
-    """A polygon (k, 2) with its corners rounded off. r: one radius, or one for each corner."""
     p, out = np.asarray(points, float), []
     r = np.broadcast_to(np.asarray(r, float), len(p))
     for i in range(len(p)):
@@ -45,14 +43,12 @@ def rounded(points, r=0.002, n=5):
 
 
 def dense(line, step=1.2e-4):
-    """A line in space with a point every `step` metres."""
     far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
     s = np.linspace(0, far[-1], max(2, int(far[-1] / step)))
     return np.stack([np.interp(s, far, line[:, k]) for k in range(3)], 1)
 
 
 def patch(P, M, U, part, skip=None):
-    """A net of points (m, n, 3) with its normals and its place on the sheet, as triangles that look the way of their normals."""
     pos, nor, uv = [], [], []
     for i in range(P.shape[0] - 1):
         for k in range(P.shape[1] - 1):
@@ -71,9 +67,6 @@ def patch(P, M, U, part, skip=None):
 
 
 def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.003, steps=4, worn=1.0, back=True):
-    """A plate cut to an outline (a, b), its rim rounded by r (one number or one for each point), from lo to hi along `axis`. For axis 0 the outline is
-    (z, y), for axis 2 it is (x, y). holes: outlines through the face at `hi`, with walls that go `wall` deep. slots: (from, to, half width) in points of the
-    outline, left open in the rim. cuts: points where the rim starts a new piece on the sheet."""
     p = np.asarray(outline, float)
     if np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]) < 0:
         raise ValueError('the outline has to run against the clock')
@@ -83,7 +76,7 @@ def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.0
     d /= np.linalg.norm(d, axis=1)[:, None]
     e = np.stack([d[:, 1], -d[:, 0]], 1)
     out = e + np.roll(e, 1, 0)
-    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None] ** 2 / 2       # a mitre
+    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None] ** 2 / 2
     long = np.linalg.norm(out, axis=1)
     out *= (np.minimum(long, 1.3) / long)[:, None]
     way = out / np.linalg.norm(out, axis=1)[:, None]
@@ -94,7 +87,6 @@ def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.0
         q[..., 2 if axis == 0 else 0] = a[..., 0]
         return q
     out_, face = [], p - out * r[:, None]
-    # The rim.
     f = np.linspace(0, math.pi / 2, steps + 1)
     wide = sorted({w for *_, w in slots})
     mid = (lo + hi) / 2
@@ -125,7 +117,6 @@ def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.0
         k = steps // 2 + 1
         for c in (k, col - 1 - k):
             LINES.append((dense(P[:, c]), worn, part))
-    # The two faces.
     for x, s in ((lo, -1), (hi, 1)) if back else ((hi, 1),):
         rings = [face] + ([np.asarray(h, float) for h in holes] if s > 0 else [])
         q = np.concatenate(rings)
@@ -146,7 +137,7 @@ def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.0
         t /= np.linalg.norm(t, axis=1)[:, None]
         c = h.mean(0)
         w = np.stack([-t[:, 1], t[:, 0]], 1)
-        w *= np.sign(np.sum((c - h) * w, 1))[:, None]        # into the hole
+        w *= np.sign(np.sum((c - h) * w, 1))[:, None]
         P, M, U = np.zeros((m + 1, 5, 3)), np.zeros((m + 1, 5, 3)), np.zeros((m + 1, 5, 2))
         far = np.r_[0, np.cumsum(np.linalg.norm(np.roll(h, -1, 0) - h, axis=1))]
         for i in range(m + 1):
@@ -163,7 +154,6 @@ def slab(outline, lo, hi, r, part, axis=0, holes=(), slots=(), cuts=(), wall=0.0
 
 
 def sweep(path, wide, thick, r, part, n=120, closed=False, steps=4, worn=0.0, cuts=(), flat=False, straight=False):
-    """A bar along a line (z, y) in the middle plane of the gun. wide, thick: half of it, a number or values along the line. r: how round its edges are."""
     c = np.asarray(path, float) if straight else curve(np.vstack([path, path[:1]]) if closed else path, n)
     n = len(c)
     t = np.linspace(0, 1, n)
@@ -177,7 +167,7 @@ def sweep(path, wide, thick, r, part, n=120, closed=False, steps=4, worn=0.0, cu
     a = np.concatenate([np.linspace(q, q + math.pi / 2, steps + 1) for q in (0, math.pi / 2, math.pi, math.pi * 1.5)] + [[0]])
     sx = np.concatenate([np.full(steps + 1, s) for s in (1, -1, -1, 1)] + [[1]])
     sy = np.concatenate([np.full(steps + 1, s) for s in (1, 1, -1, -1)] + [[1]])
-    a, sx, sy = (np.roll(v[:-1], -(steps + 1) * 3) for v in (a, sx, sy))    # the seam lies on the lower side
+    a, sx, sy = (np.roll(v[:-1], -(steps + 1) * 3) for v in (a, sx, sy))
     a, sx, sy = (np.r_[v, v[:1]] for v in (a, sx, sy))
     P, M, U = np.zeros((n, len(a), 3)), np.zeros((n, len(a), 3)), np.zeros((n, len(a), 2))
     far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
@@ -203,7 +193,6 @@ def sweep(path, wide, thick, r, part, n=120, closed=False, steps=4, worn=0.0, cu
 
 
 def turned(points, sides, part, y=0.0, axis=None, **k):
-    """lathe(), with its place on the sheet in metres."""
     p = np.array(points, float)
     long = np.linalg.norm(np.diff(p, axis=0), axis=1).sum()
     m = lathe(points, sides, (0, 0, 2 * math.pi * max(np.median(p[:, 1]), 0.6 * p[:, 1].max()), long), (0, y, 0) if axis is None else axis, **k)
@@ -212,7 +201,6 @@ def turned(points, sides, part, y=0.0, axis=None, **k):
 
 
 def split(m, at, way=(0, 0, 1)):
-    """Cuts the triangles where they cross a plane, so that a piece can be parted there."""
     d = m.pos @ np.asarray(way, float) - at
     over = (d.min(1) < -1e-7) & (d.max(1) > 1e-7)
     P, M, U, Q = [], [], [], []
@@ -234,7 +222,6 @@ def split(m, at, way=(0, 0, 1)):
     return Mesh.join(m.pick(~over), Mesh(np.array(P), np.array(M), np.array(U), np.array(Q)))
 
 
-# ---------------------------------------------------------------- the wood of the model
 raw = loose(read(RAW)['rifle'], 1e-3)
 raw.pos, raw.nor = raw.pos * np.array([-0.01, 0.01, -0.01]) + np.array([0, -0.147, -0.163]), raw.nor * np.array([-1, 1, -1])
 raw = raw.pick(raw.part == 0)
@@ -253,7 +240,6 @@ bend = lambda z: -0.0095 * smooth(-0.022, 0.050, z).astype(float)
 
 
 def crest(zs, up=1, wide=0.0035, axis=1):
-    """The upper or the lower line of the stock, or with axis=0 how wide it is."""
     out, w = [], raw.pos[raw.part == STOCK]
     for q in zs:
         d = w[:, :, 2] - q
@@ -268,7 +254,6 @@ def crest(zs, up=1, wide=0.0035, axis=1):
     return np.array(out)
 
 
-# The hand hangs lower than on the model, and where the stock meets the receiver the wood takes its shape and stands a hair above the steel.
 zs = np.linspace(-0.0085, 0.046, 16)
 lines = [crest(zs) + bend(zs), crest(zs, -1) + bend(zs), crest(zs, 1, 1.0, 0)]
 
@@ -281,7 +266,6 @@ def polar(P):
 
 
 def fitted(P, far):
-    """Where a point of the stock goes. far: how far it lies from the middle, 1 on an even oval."""
     x, y, z, _, c, h, ang, _ = polar(P)
     k = smooth(0.036, -0.004, z).astype(float)
     n = 2 + 3.2 * k
@@ -304,11 +288,10 @@ for on, to in ((fore, widened), (~fore, fitted)):
     e = 2e-4
     m = np.cross(to(P + side * e, far) - to(P - side * e, far), to(P + other * e, far) - to(P - other * e, far))
     raw.pos[on], raw.nor[on] = to(P, far), m / np.maximum(np.linalg.norm(m, axis=-1), 1e-15)[..., None]
-joint = np.array([0, -0.0143, 0.0406]) / math.hypot(0.0143, 0.0406)       # the plane of the joint, looking back
+joint = np.array([0, -0.0143, 0.0406]) / math.hypot(0.0143, 0.0406)
 at = joint @ np.array([0, 0.0168, -0.0062]) + 1e-4
 raw = split(raw, at, joint)
 raw = raw.pick((raw.part == FOREND) | (raw.pos.mean(1) @ joint > at))
-# The forend is a little wider than the receiver: its end is closed with a face.
 ends = []
 for t in raw.pos[raw.part == FOREND]:
     on = np.abs(t[:, 2] + 0.1736) < 2e-6
@@ -325,7 +308,6 @@ mid = raw.pos.mean(1)[:, 2]
 raw.uv += np.where(raw.part == STOCK, np.where(mid < 0.045, 1.0, np.where(mid < 0.115, 2.0, 0.0)), 0)[:, None, None]
 print(f'  wood: {len(raw.pos)} triangles, forend {np.ptp(x[fore]):.4f} wide, y {y[fore].min():.4f} to {y[fore].max():.4f}')
 
-# ---------------------------------------------------------------- the receiver
 W = 0.0158
 corners = [(-0.1745, -0.0068, 0.0012), (-0.1250, -0.0068, 0.02), (-0.0900, -0.0082, 0.02), (-0.0560, -0.0112, 0.02), (-0.0205, -0.0238, 0.0012),
            (-0.0062, 0.0168, 0.0012), (-0.0200, 0.0222, 0.010), (-0.0345, 0.0365, 0.010), (-0.0445, 0.0492, 0.0035), (-0.1500, 0.0492, 0.002), (-0.1540, 0.0470, 0.002), (-0.1745, 0.0470, 0.0008)]
@@ -334,7 +316,6 @@ near = lambda z, y: int(np.argmin(np.hypot(shape[:, 0] - z, shape[:, 1] - y)))
 
 
 def between(z0, z1, y, s):
-    """Adds two points to the outline, on its upper or lower side, for the ends of a slot, and gives their numbers."""
     global shape
     for z in (z0, z1):
         k = [i for i in range(len(shape)) if min(shape[i, 0], shape[(i + 1) % len(shape), 0]) < z < max(shape[i, 0], shape[(i + 1) % len(shape), 0]) and (shape[i, 1] > 0.012) == (y > 0.012)][0]
@@ -352,7 +333,6 @@ receiver = slab(shape, -W, W, soft, RECEIVER, holes=[PORT], slots=[below, above]
 
 
 def trim(P):
-    """The ends of the receiver get the round corners of its sides."""
     P = P.reshape(-1, 3)
     A, B = np.array([-0.0062, 0.0168]), np.array([-0.0205, -0.0238])
     d = (B - A) / np.linalg.norm(B - A)
@@ -375,12 +355,10 @@ def trim(P):
 
 receiver.pos = trim(receiver.pos.copy()).reshape(-1, 3, 3)
 LINES[:] = [(trim(l[0].copy()), l[1], l[2]) if l[2] == RECEIVER else l for l in LINES]
-# Slots have walls, and what lies in them.
 parts = [receiver, Mesh(ends, np.tile([0.0, 0, 1], (len(ends), 3, 1)), ends[..., :2] + 30, np.full(len(ends), WELL))]
 
 
 def well(a, b, x, deep):
-    """The walls of a slot in the rim, from point a to point b of the outline, `deep` a way (z, y)."""
     q = shape[a:b + 1]
     long = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
     for s in (-1, 1):
@@ -394,14 +372,11 @@ def well(a, b, x, deep):
 
 
 well(below[0], below[1], 0.0050, (0, 0.0190)), well(above[0], above[1], 0.0044, (0, -0.0240))
-# The carrier lifts the cartridge out of the tube: it closes the well from above. Behind it the locking block.
 parts.append(slab(rounded([(-0.0958, 0.0022), (-0.0610, 0.0000), (-0.0600, 0.0085), (-0.0958, 0.0085)], 0.0012), -0.0046, 0.0046, 0.0008, CARRIER, worn=0.6))
 parts.append(slab(rounded([(-0.0590, -0.0040), (-0.0378, -0.0100), (-0.0378, 0.0090), (-0.0590, 0.0090)], 0.0012), -0.0042, 0.0042, 0.0008, CARRIER, worn=0.6))
-# The bolt, round, with its extractor. Its tail looks out behind, where the hammer strikes it.
 bolt = turned([(-0.0326, 0.0), (-0.0326, 0.0022), (-0.0331, 0.0023), (-0.0331, 0.0074), (-0.0339, 0.0084), (-0.1476, 0.0084), (-0.1480, 0.0080), (-0.1480, 0.0062), (-0.1468, 0.0060), (-0.1468, 0.0)], 40, BOLT, BORE_Y, crease=30)
 claw = slab(rounded([(-0.1484, BORE_Y - 0.0021), (-0.1120, BORE_Y - 0.0021), (-0.1120, BORE_Y + 0.0021), (-0.1484, BORE_Y + 0.0021)], 0.0008), 0.0060, 0.0092, 0.0006, BOLT, worn=0.8)
 bolt = Mesh.join(bolt, claw)
-# The way it runs in, open on the right where the port is, and the chamber in front of it.
 f = np.linspace(math.radians(52), math.radians(308), 22)
 q = np.vstack([[0.0131, 0.0443], np.stack([0.0104 * np.cos(f), BORE_Y + 0.0104 * np.sin(f)], 1), [0.0131, 0.0272]])
 m = np.vstack([[0, -1], np.stack([-np.cos(f), -np.sin(f)], 1), [0, 1]])
@@ -410,18 +385,15 @@ P = np.stack([np.concatenate([q, np.full((24, 1), z)], 1) for z in (-0.1505, -0.
 parts.append(patch(P, np.stack([np.concatenate([m, np.zeros((24, 1))], 1)] * 2), np.stack([np.stack([far, np.full(24, z)], -1) for z in (0, 0.1035)]), WELL))
 parts.append(turned([(-0.1500, 0.0118), (-0.1500, 0.0066), (-0.1506, 0.0062)], 36, CHAMBER, BORE_Y))
 parts.append(turned([(-0.1506, 0.0062), (-0.1830, 0.0060), (-0.1845, 0.0056), (-0.2000, 0.0056), (-0.2000, 0.0)], 28, CHAMBER, BORE_Y))
-# Two cheeks below hold the lever and its pin.
 cheek = rounded([(-0.0990, -0.0060), (-0.0900, -0.0130), (-0.0836, -0.0262), (-0.0750, -0.0300), (-0.0672, -0.0262), (-0.0640, -0.0165), (-0.0560, -0.0110), (-0.0560, -0.0040), (-0.0990, -0.0040)], [0.004, 0.008, 0.006, 0.006, 0.005, 0.006, 0.003, 0.001, 0.001], 6)
 for s in (-1, 1):
     parts.append(slab(cheek, *sorted((s * 0.0052, s * 0.0098)), 0.0011, LUG, worn=0.8))
     parts.append(slab(rounded([(PIVOT[2] + 0.0037 * math.cos(a), PIVOT[1] + 0.0037 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)], 0), *sorted((s * 0.0090, s * 0.0104)), 0.0005, PIN, worn=0.6))
 
-# ---------------------------------------------------------------- the barrel: eight flats, then round
 AP, MUZZLE = 0.0098, -0.7550
 
 
 def octagon(z):
-    """Half the width over the flats and the radius of its edges."""
     a = np.interp(z, [-0.755, -0.40, -0.166], [0.0089, 0.0093, AP])
     return a, 0.0007 + (a - 0.0007) * float(smooth(-0.462, -0.476, z))
 
@@ -444,7 +416,7 @@ P, M = np.stack([r[0] for r in rings]), np.stack([r[1] for r in rings])
 U = np.stack([np.stack([np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))], np.full(len(p), -z)], -1) for (p, _), z in zip(rings, places)])
 for a, b in ((0, 2), (2, 5), (5, 18), (18, len(places) - 1)):
     parts.append(patch(P[a:b + 1], M[a:b + 1], U[a:b + 1] + np.array([a * 0.2, 0]), BARREL))
-for k in range(8):      # the flats end in edges, and those wear
+for k in range(8):
     c = math.radians(45 * k - 67.5)
     z = np.arange(-0.468, -0.166, 1.2e-4)
     a = np.interp(z, [-0.755, -0.40, -0.166], [0.0089, 0.0093, AP]) / math.cos(math.pi / 8) - 0.0002
@@ -454,7 +426,6 @@ crown = [(MUZZLE + 0.0012, r1), (MUZZLE + 0.0004, r1 - 0.0004), (MUZZLE, r1 - 0.
 parts.append(turned(crown, 72, BARREL, BORE_Y, crease=60))
 q = np.linspace(0, 2 * math.pi, 500)
 LINES.append((np.stack([np.cos(q) * (r1 - 0.0004), BORE_Y + np.sin(q) * (r1 - 0.0004), np.full(500, MUZZLE + 0.0004)], 1), 0.9, BARREL))
-# Six grooves that turn to the right.
 a = np.linspace(0, 2 * math.pi, 97)
 zz = np.linspace(MUZZLE + 0.0012, -0.655, 9)
 P, M = np.zeros((9, 97, 3)), np.zeros((9, 97, 3))
@@ -471,7 +442,6 @@ face = np.stack([np.stack([np.cos(a) * 0.0061, BORE_Y + np.sin(a) * 0.0061, np.f
 parts.append(patch(face, np.tile([0.0, 0, -1], (2, 97, 1)), np.stack([np.stack([a * 0.006, np.full(97, 2 + k * 0.0004)], -1) for k in (0, 1)]), BORE))
 parts.append(turned([(-0.655, 0.0058), (-0.500, 0.0058), (-0.500, 0.0)][::1], 24, BORE, BORE_Y))
 
-# ---------------------------------------------------------------- the tube below it, its cap and its band
 parts.append(turned([(-0.366, 0.0080), (-0.700, 0.0080)], 60, TUBE, TUBE_Y))
 parts.append(turned([(-0.372, 0.0080), (-0.372, 0.0094), (-0.3728, 0.0100), (-0.3782, 0.0100), (-0.3790, 0.0092), (-0.3790, 0.0080)], 40, CAP, TUBE_Y, crease=50))
 parts.append(turned([(-0.6985, 0.0080), (-0.6985, 0.0086), (-0.6990, 0.0089), (-0.7100, 0.0089), (-0.7112, 0.0083), (-0.7118, 0.0070), (-0.7118, 0.0)], 60, CAP, TUBE_Y, crease=50))
@@ -480,7 +450,6 @@ hull = [(top * math.cos(a), BORE_Y + top * math.sin(a)) for a in np.linspace(-0.
 parts.append(slab(np.array(hull), -0.6490, -0.6360, 0.0007, BAND, axis=2, worn=0.9))
 parts.append(slab(np.array([(-0.0042 + 0.0022 * math.cos(a), 0.0262 + 0.0022 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)]) + np.array([0.0042 - 0.6425, 0]), -0.0104, 0.0104, 0.0004, PIN))
 
-# ---------------------------------------------------------------- the sights
 SIGHT, LINE = -0.1850, 0.0607
 parts.append(sweep([(-0.2640, 0.0464), (-0.2300, 0.0466), (-0.1760, 0.0470)], [0.0062, 0.0062, 0.0050, 0.0050, 0.0050], 0.0008, 0.0005, LEAF, 12, worn=0.7))
 parts.append(slab(rounded([(-0.2160, 0.0474), (SIGHT - 0.0010, 0.0474), (SIGHT - 0.0010, 0.0548), (-0.1900, 0.0548), (-0.1905, 0.0535), (-0.1946, 0.0535), (-0.1951, 0.0521), (-0.1992, 0.0521), (-0.1997, 0.0507), (-0.2040, 0.0507), (-0.2045, 0.0493), (-0.2160, 0.0490)], 0.0003, 3), -0.0030, 0.0030, 0.0005, LEAF, steps=2, worn=0.7))
@@ -493,7 +462,6 @@ parts.append(slab(rounded([(TIP - 0.0070, floor), (TIP + 0.0250, floor), (TIP + 
 parts.append(slab(rounded([(TIP - 0.0056, 0.0530), (TIP + 0.0062, 0.0530), (TIP + 0.0046, LINE + 0.0003), (TIP - 0.0024, LINE + 0.0003)], [0.0002, 0.0002, 0.0006, 0.003], 5), -0.0009, 0.0009, 0.0003, RAMP, steps=2, worn=0.8))
 parts.append(turned([(TIP + 0.0068, 0.0), (TIP + 0.0066, 0.0011), (TIP + 0.0058, 0.0018), (TIP + 0.0046, 0.0021), (TIP + 0.0030, 0.0021), (TIP + 0.0026, 0.0017), (TIP + 0.0026, 0.0)], 20, BEAD, LINE - 0.0001, crease=60))
 
-# ---------------------------------------------------------------- tang, trigger, butt plate
 wood = raw.pick(raw.part == STOCK)
 flat = wood.pos.reshape(-1, 3)
 
@@ -529,7 +497,6 @@ butt = slab(plate_line, last - 0.0010, last + 0.0060, 0.0020, BUTT, axis=2, worn
 parts.append(butt)
 print('  butt', np.round([rim.min(0), rim.max(0)], 4))
 
-# ---------------------------------------------------------------- what moves
 bow = [(-0.0800, 0.0040), (-0.0782, -0.0080), (-0.0762, -0.0200), (-0.0758, -0.0310), (-0.0725, -0.0405), (-0.0640, -0.0470), (-0.0520, -0.0490), (-0.0400, -0.0488), (-0.0290, -0.0510), (-0.0180, -0.0575), (-0.0060, -0.0685), (0.0070, -0.0820), (0.0190, -0.0935), (0.0320, -0.0995), (0.0440, -0.0975), (0.0510, -0.0880), (0.0500, -0.0760), (0.0420, -0.0650), (0.0290, -0.0545), (0.0140, -0.0430), (-0.0020, -0.0335), (-0.0180, -0.0272), (-0.0330, -0.0215), (-0.0440, -0.0150)]
 lever = sweep(bow, [0.0040, 0.0044, 0.0044, 0.0044, 0.0044, 0.0044, 0.0044, 0.0046, 0.0048, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0048, 0.0044, 0.0042, 0.0042, 0.0042, 0.0042, 0.0042, 0.0042, 0.0042, 0.0042], [0.0040, 0.0040, 0.0040, 0.0030, 0.0025, 0.0023, 0.0023, 0.0024, 0.0025, 0.0025, 0.0025, 0.0025, 0.0025, 0.0024, 0.0023, 0.0022, 0.0021, 0.0021, 0.0021, 0.0021, 0.0021, 0.0021, 0.0021, 0.0021], 0.0016, LEVER, 120, worn=0.9, cuts=(40, 80), steps=3)
 limb = sweep([(-0.0345, -0.0215), (-0.0338, -0.0300), (-0.0345, -0.0390), (-0.0385, -0.0485)], 0.0042, [0.0034, 0.0022, 0.0022, 0.0034], 0.0014, LEVER, 16, worn=0.7)
@@ -541,7 +508,7 @@ lean = lambda p: (np.asarray(p, float) - COCK[[2, 1]]) @ np.array([[math.cos(0.7
 body = rounded([(-0.0430, 0.0040), (-0.0300, -0.0020), (-0.0170, 0.0000), (-0.0120, 0.0080), (-0.0145, 0.0170), (-0.0190, 0.0245), (-0.0255, 0.0310), (-0.0325, 0.0350), (-0.0335, 0.0400), (-0.0350, 0.0436), (-0.0405, 0.0442), (-0.0430, 0.0420)], [0.002, 0.004, 0.004, 0.004, 0.008, 0.008, 0.006, 0.003, 0.003, 0.003, 0.002, 0.001], 6)
 hammer = Mesh.join(slab(lean(body), -0.0038, 0.0038, 0.0009, HAMMER, worn=0.9),
                    sweep(lean([(-0.0385, 0.0405), (-0.0335, 0.0428), (-0.0288, 0.0468), (-0.0244, 0.0506), (-0.0196, 0.0514)]), [0.0036, 0.0036, 0.0037, 0.0042, 0.0048, 0.0054, 0.0060, 0.0060, 0.0056, 0.0044], [0.0028, 0.0028, 0.0027, 0.0025, 0.0023, 0.0021, 0.0019, 0.0017, 0.0013, 0.0004], 0.0011, HAMMER, 26, worn=0.8))
-LINES[-4:] = [(l[0][np.abs(l[0][:, 0]) > 0.0041], *l[1:]) for l in LINES[-4:]]     # not where it is inside the hammer
+LINES[-4:] = [(l[0][np.abs(l[0][:, 0]) > 0.0041], *l[1:]) for l in LINES[-4:]]
 shell = turned([(0.0200, 0.0), (0.0200, 0.0020), (0.0198, 0.0022), (0.0200, 0.0024), (0.0200, 0.0059), (0.0196, 0.0063), (0.0186, 0.0063), (0.0183, 0.0055), (0.0172, 0.0055), (0.0166, 0.0060), (-0.0145, 0.0058), (-0.0150, 0.0055), (-0.0150, 0.0054), (-0.0250, 0.0053), (-0.0318, 0.0046), (-0.0356, 0.0036), (-0.0366, 0.0028), (-0.0367, 0.0)][::1], 48, SHELL, crease=50)
 shell.move(HOME)
 body = Mesh.join(raw, *parts)
@@ -549,9 +516,7 @@ nodes = dict(body=(body, np.zeros(3)), lever=(lever, PIVOT), hammer=(hammer, COC
 print('  triangles', {k: len(v[0].pos) for k, v in nodes.items()}, sum(len(v[0].pos) for v in nodes.values()))
 
 
-# ---------------------------------------------------------------- the emblem
 def laid(p, points, width, base, dome=0.45, lay=2.0, closed=False, touch=0.9, over=None):
-    """Three strands laid around each other along a line. over: how far a turn around a rod bends down at its ends, in mm."""
     c = np.asarray(points, float)
     c = np.vstack([c, c[:1]]) if closed else curve(c, 200)
     far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
@@ -586,10 +551,8 @@ def laid(p, points, width, base, dome=0.45, lay=2.0, closed=False, touch=0.9, ov
 
 
 def hook(p, at, rod=5.6, high=-0.55, turns=6, long=1.0, pitch=4.3):
-    """A cargo hook with its cross handle, in brass, and a rope wound around its shank. at: from the drawing, where the shank lies along x, to the plate. long: how much smaller widths are."""
     line = lambda pts: [tuple(at(*q)) for q in pts]
     w = rod * long
-    # The handle: turned wood in the hand of a man, two ferrules, the shank riveted through it.
     p.feather(line([(35.0, -13.6), (35.0, -6), (35.0, 0), (35.0, 6), (35.0, 13.6)]), 9.4 * long, high + 0.10, 0.50, tip=14, barbs=0, quill=False, root=0.80, touch=0.70)
     for y in (-10.4, -9.0, 9.0, 10.4):
         p.stroke(line([(30.4, y), (35, y + 0.5 * np.sign(y)), (39.6, y)]), 0.75 * long, 0.22, (0.6, 0.6))
@@ -600,7 +563,6 @@ def hook(p, at, rod=5.6, high=-0.55, turns=6, long=1.0, pitch=4.3):
     p.feather(line(body), w, high + 0.16, 0.46, tip=9, barbs=0, quill=False, root=1, touch=1.0)
     p.lump(emblems.ring(*at(37.6, 0), 2.3 * long, 2.3 * long), high + 0.52, 0.22, 1.6 * long, touch=1)
     p.ink = 0
-    # The rope: laid around the shank turn beside turn.
     r = np.linalg.norm(np.subtract(at(0, 1), at(0, 0)))
     e = (w / 2 + 0.55 * long) / r
     for i in range(turns):
@@ -609,7 +571,6 @@ def hook(p, at, rod=5.6, high=-0.55, turns=6, long=1.0, pitch=4.3):
 
 
 def panel(p, outline, deep=0.55, thick=2.5, seed=5):
-    """The ground of an emblem with the outline of its place on the gun, and a rope laid around it."""
     c = np.asarray(outline)
     m = p.mask(c)
     p.sink(m, deep, 0.35)
@@ -619,16 +580,14 @@ def panel(p, outline, deep=0.55, thick=2.5, seed=5):
     laid(p, c + np.stack([-t[:, 1], t[:, 0]], 1) * (thick / 2 + 0.3), thick, -deep + 0.06, 0.47, 2.2, closed=True)
 
 
-MID = (-0.0960, 0.0190)     # z, y of the middle of the plate on the left side
+MID = (-0.0960, 0.0190)
 to_plate = lambda pts, side=-1: np.stack([(np.asarray(pts)[:, 0] - MID[0]) * 1000 * -side, (np.asarray(pts)[:, 1] - MID[1]) * 1000], 1)
 PANEL = [(-0.1660, 0.0000), (-0.1250, 0.0000), (-0.0900, -0.0012), (-0.0600, -0.0040), (-0.0370, -0.0118), (-0.0290, 0.0165), (-0.0415, 0.0280), (-0.0500, 0.0412), (-0.1660, 0.0412)]
 
 
 def dockers():
-    """The left side: the hook of the gang, as large as the steel allows."""
     p = Plate(144, 64, 24)
     panel(p, rounded(to_plate(PANEL), [5, 9, 20, 20, 5, 6, 14, 6, 5], 14))
-    # Its loose end runs off to the rope around the panel, once behind the handle and once under it.
     g, s = -0.55, 0.95
     laid(p, [(-12.0, 8.6), (-16.5, 5.6), (-19.5, 1.0), (-17.5, -4.6), (-9.0, -6.4), (0.0, -2.4), (9.0, 0.2), (18.0, -2.0), (27.0, -7.4), (38.0, -10.6), (47.0, -16.0), (56.6, -26.0)], 2.6, g + 0.05, 0.46, 2.2)
     hook(p, lambda x, y: (x * s - 6.0, y * s + 8.6), long=s)
@@ -636,7 +595,6 @@ def dockers():
 
 
 def small_hook():
-    """The same hook, alone, on the top of the receiver."""
     p = Plate(64, 16, 32)
     m = p.mask(rounded([(-27, -5.9), (27, -5.9), (27, 5.9), (-27, 5.9)], 5.8, 12))
     p.sink(m, 0.30, 0.4)
@@ -646,7 +604,6 @@ def small_hook():
 
 
 def gate():
-    """The right side: the loading gate, and behind it the hook hangs from its handle."""
     p = Plate(144, 64, 24)
     q = lambda pts: to_plate(pts, 1)
     edge = rounded(q([(-0.1480, 0.0010), (-0.1040, 0.0010), (-0.1040, 0.0178), (-0.1480, 0.0178)][::-1]), 7.0, 14)
@@ -666,7 +623,6 @@ def gate():
 
 
 def knife():
-    """The gang of eight, each with a knife of their own. Two are crossed out."""
     p = Plate(120, 56, 20)
     r = np.random.default_rng(11)
     glyph = dict(A=[[(0, 0), (0.42, 1), (0.85, 0)], [(0.18, 0.38), (0.68, 0.36)]], B=[[(0, 0), (0, 1)], [(0, 1), (0.6, 0.8), (0, 0.52)], [(0, 0.52), (0.72, 0.28), (0, 0)]], D=[[(0, 0), (0, 1)], [(0, 1), (0.66, 0.72), (0.66, 0.28), (0, 0)]],
@@ -682,7 +638,6 @@ def knife():
         for ch in words:
             for cut in glyph[ch]:
                 pts = [((run + u * tall * 0.92) + r.normal(0, 0.12), v * tall + r.normal(0, 0.12)) for u, v in cut]
-                # The knife goes a little too far.
                 if len(pts) == 2:
                     a, b = np.array(pts[0]), np.array(pts[1])
                     pts = [tuple(a), tuple(b + (b - a) / np.linalg.norm(b - a) * abs(r.normal(0.3, 0.3)))]
@@ -704,7 +659,6 @@ if '--shape' in sys.argv:
     sys.exit()
 
 
-# ---------------------------------------------------------------- one sheet: the most of it for what the player sees
 def share(m):
     n = np.cross(m.pos[:, 1] - m.pos[:, 0], m.pos[:, 2] - m.pos[:, 0])
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-15)[:, None]
@@ -725,13 +679,12 @@ def share(m):
 fresh = Mesh.join(*parts, lever, hammer, bolt, shell)
 count = {k: len(v[0].pos) for k, v in nodes.items()}
 mesh, sheet, p = relay([(raw, skins(RAW)['rifle']), (fresh, None)], share)
-# The same order as before: the wood, the pieces of the body, what moves.
 ends = np.cumsum([len(raw.pos) + sum(len(q.pos) for q in parts), len(lever.pos), len(hammer.pos), len(bolt.pos), len(shell.pos)])
-piece = np.searchsorted(ends, np.arange(len(mesh.pos)), side='right')      # 0 body, 1 lever, 2 hammer, 3 bolt, 4 shell
+piece = np.searchsorted(ends, np.arange(len(mesh.pos)), side='right')
 print('  sheet laid out')
 part = sheet.part = sheet.part.astype(np.int16)
 timber = np.isin(part, (STOCK, FOREND)) & sheet.on
-capped = timber & (part == FOREND) & (sheet.pos[..., 2] < -0.3599)            # the steel cap on the forend
+capped = timber & (part == FOREND) & (sheet.pos[..., 2] < -0.3599)
 wood = timber & ~capped
 own = p.shade.copy()
 p.shade = shaded(mesh)
@@ -746,7 +699,6 @@ dark = sheet.on & np.isin(part, (WELL, CARRIER, CHAMBER, BORE))
 bright = sheet.on & np.isin(part, (BOLT, CARRIER, CHAMBER, BORE))
 steel = sheet.on & ~wood & ~np.isin(part, (CORD, SHELL, BEAD, BOLT, CARRIER, CHAMBER, BORE))
 b.inside = dark | (b.inside & steel)
-# Edges that were cut round have no sharp line left to find: they were written down when they were cut.
 for q in np.unique([l[2] for l in LINES]):
     here = steel & (part == q) & ~b.inside
     if not here.any():
@@ -757,7 +709,6 @@ for q in np.unique([l[2] for l in LINES]):
     b.fine += sheet.near(points, much, here, 0.0014)
 print('  worn edges found')
 
-# ---------------------------------------------------------------- blued steel, and a receiver that was hardened in colours
 top = sheet.nor[..., 1] > 0.55
 is_ = lambda *q: np.isin(part, q)
 hands = np.zeros((N, N), np.float32)
@@ -768,14 +719,12 @@ damp = np.float32(0.30) * smooth(-0.60, -0.70, Z) * is_(BARREL, TUBE, CAP) + 0.2
 hard = is_(RECEIVER, LEVER, HAMMER, LUG, BUTT, TANG)
 b.blued(steel & ~hard, hands, rub, damp, keep=0.0)
 b.blued(steel & hard, hands, rub, damp, keep=0.0, base=('#565a60', '#625a4f'))
-# What is left of the colours: straw, violet and blue in clouds, thin.
 cloud, other = field(sheet, 0.022, 4, 41), field(sheet, 0.015, 4, 43)
 k = (steel & hard & ~b.inside) * np.clip(1 - 1.1 * b.edge, 0, 1) * smooth(1.0, 0.3, hands * 0.8 + 0.3 * middle)
 p.to((0.50 * smooth(0.05, 0.65, cloud) * k).astype(np.float32), tone('#7a6143') * (1 + 0.1 * small)[..., None])
 p.to((0.46 * smooth(0.05, 0.60, -cloud) * smooth(-0.3, 0.3, other) * k).astype(np.float32), tone('#3f4a66'))
 p.to((0.34 * smooth(0.20, 0.7, other) * k).astype(np.float32), tone('#5c4a55'))
 del cloud, other, k, hands, rub, damp
-# How it was made: planed along the receiver and the flats, turned on the lathe, polished in bands.
 p.sx[capped], p.sy[capped] = 0, 0
 p.shade[capped] = np.maximum(p.shade[capped], 0.85)
 on = steel | bright
@@ -789,10 +738,8 @@ ringed = steel & is_(TUBE, CAP)
 b.high += np.where(ringed, 1.4e-6 * np.sin(Z * 2 * math.pi / 0.00042 + 2 * middle), 0)
 b.soot(((is_(BARREL) & (Z < -0.690)) * smooth(-0.700, -0.753, Z) * 0.45).astype(np.float32))
 
-# ---------------------------------------------------------------- what is inside: bolt, chamber, bore
 b.white(sheet.on & is_(BOLT, CARRIER, CHAMBER), 0.30)
 b.high += np.where(is_(BOLT), v * 2.5e-6, 0)
-# The bolt is dressed with a turning stick: one swirl beside the other.
 face = is_(BOLT) & (Z > -0.1478) & (Z < -0.0345) & (np.hypot(X, Y - BORE_Y) < 0.0086)
 g, step = np.stack([0.0084 * np.arctan2(X[face], Y[face] - BORE_Y), Z[face]], 1), np.array([0.0036, 0.0040])
 swirl, best = np.zeros(len(g)), np.full(len(g), 9.0)
@@ -815,13 +762,10 @@ mouth = is_(BARREL) & (Z < MUZZLE + 0.0011) & (r < 0.0088)
 p.to(mouth * np.clip(0.75 + 0.3 * middle, 0, 1), tone('#a39d93'), 0.28, 1.0)
 p.to((is_(PIN) & (np.abs(X) > 0.0100)) * np.clip(0.55 + 0.6 * middle, 0, 1), tone('#8d887f'), 0.33, 1.0)
 
-# ---------------------------------------------------------------- walnut, and the hands that held it
-# The checkering of the model is soft. It is planed off, all but the wide curve of the wood, and cut anew with sharp points.
 even = lambda a, s: ndimage.gaussian_filter(np.where(wood, a, 0), s) / np.maximum(ndimage.gaussian_filter(wood.astype(np.float32), s), 1e-3)
 
 
 def rim_of(points, u, v, skip=()):
-    """How deep a place lies inside an outline, in metres, less than nothing outside. skip: edges that are none, where both halves meet."""
     q = np.asarray(points, float)
     inside, far = np.zeros(len(u), bool), np.full(len(u), 9.0)
     for i in range(len(q)):
@@ -834,7 +778,6 @@ def rim_of(points, u, v, skip=()):
     return np.where(inside, far, -far)
 
 
-# The outlines, seen from the side as (z, y). On the forend they are laid around its belly.
 deep_ = np.full((N, N), -1.0, np.float32)
 c = wood & (part == FOREND)
 around = 0.0185 * np.arctan2(np.abs(X[c]), 0.0110 - Y[c])
@@ -846,8 +789,7 @@ deep_[c] = rim_of(outline, Z[c], around, (2,))
 c = wood & (part == STOCK) & (Z < 0.14)
 deep_[c] = rim_of([(-0.0058, 0.0125), (0.0080, 0.0050), (0.0230, -0.0050), (0.0380, -0.0138), (0.0599, -0.0206), (0.1170, -0.0790), (0.0580, -0.0550), (0.0380, -0.0475), (0.0280, -0.0425), (0.0080, -0.0331), (-0.0135, -0.0240)], Z[c], Y[c])
 planed = smooth(-0.0016, -0.0008, deep_)
-deep_[c] = np.minimum(deep_[c], -rim_of([(-0.0001, -0.0109), (0.0211, -0.0131), (0.0374, -0.0306), (0.0174, -0.0288)], Z[c], Y[c]))      # a diamond in it stays plain
-# Where the model had its tang painted on.
+deep_[c] = np.minimum(deep_[c], -rim_of([(-0.0001, -0.0109), (0.0211, -0.0131), (0.0374, -0.0306), (0.0174, -0.0288)], Z[c], Y[c]))
 planed = np.maximum(planed, (part == STOCK) * wood * smooth(0.0010, 0.0, np.abs(X) - np.interp(Z, [0, 0.015, 0.030], [0.0132, 0.0108, 0.0085])) * smooth(0.0800, 0.0760, Z) * (sheet.nor[..., 1] > 0.2)).astype(np.float32)
 c = wood & (planed > 0)
 deep, calm = deep_[c], planed[c]
@@ -870,7 +812,7 @@ print('  checkered', int((deep > 0).sum()), 'dots')
 grip = np.where(part == FOREND, 1.0 * smooth(-0.40, -0.33, Z) * smooth(-0.175, -0.22, Z) + 0.15, 1.1 * smooth(0.075, 0.025, Z)).astype(np.float32)
 b.walnut(wood, mesh, (FOREND, STOCK), grip)
 grey = p.base.mean(-1, keepdims=True)
-p.base = np.where(wood[..., None], (grey + (p.base - grey) * 0.84) * 0.80, p.base).astype(np.float32)       # old, and dark with oil
+p.base = np.where(wood[..., None], (grey + (p.base - grey) * 0.84) * 0.80, p.base).astype(np.float32)
 pores = np.zeros((N // 2, N // 2), np.float32)
 half = wood[::2, ::2]
 pores[half] = noise((sheet.pos[::2, ::2] * np.array([1, 1, 0.055]))[half], 0.0010, 2, 61)
@@ -878,7 +820,7 @@ pores = np.repeat(np.repeat(pores, 2, 0), 2, 1)
 k = smooth(0.28, 0.75, pores) * wood
 p.to(k * 0.50, tone('#22130a'), 0.70)
 b.high -= k * 2.2e-5
-rubbed = np.clip(0.75 + 0.35 * middle[c], 0.3, 1)       # its points are rubbed round where the hand lies
+rubbed = np.clip(0.75 + 0.35 * middle[c], 0.3, 1)
 b.high[c] -= inner * np.maximum(groove, 0.30 * (1.2 - rubbed)) * 3.4e-4 * rubbed + border * 3.0e-4
 valley, point = np.zeros((N, N), np.float32), np.zeros((N, N), np.float32)
 valley[c] = np.clip(inner * smooth(0.55, 0.95, groove) + border, 0, 1)
@@ -887,7 +829,6 @@ p.to(valley * 0.72, tone('#1a0f08'), 0.72)
 p.to(point * 0.30, tone('#8a6040'), 0.42)
 p.shade *= 1 - 0.35 * valley
 
-# ---------------------------------------------------------------- the emblem
 left = is_(RECEIVER) & (sheet.nor[..., 0] < -0.9) & ~b.inside
 right = is_(RECEIVER) & (sheet.nor[..., 0] > 0.9) & ~b.inside
 GOLD = '#d2a557'
@@ -896,7 +837,6 @@ b.relief(gate(), right, -(Z - MID[0]) * 1000, (Y - MID[1]) * 1000, brass=GOLD)
 b.relief(small_hook(), is_(RECEIVER) & top & (Z < -0.052) & (Z > -0.149), (Z + 0.0800) * 1000, X * -1000, brass=GOLD)
 print('  the hook is in')
 
-# ---------------------------------------------------------------- words on the barrel, initials in the stock
 words = Plate(100, 7, 24)
 words.engrave(words.text('LIGHTERAGE GANG No. 8 · RETURN TO THE HOOK', 0, 0, 2.7, gap=0.26), 0.34, 1.1)
 HALF = math.sqrt(0.5)
@@ -911,10 +851,8 @@ b.letters(number, is_(TANG) & top, X * 1000, -(Z - 0.0290) * 1000)
 line = smooth(0.00022, 0.00008, np.abs(np.abs(X) - np.interp(Z, [0.004, 0.012, 0.052], [0.0060, 0.0039, 0.0038]).astype(np.float32))) * (is_(TANG) & top & (Z > 0.0) & (Z < 0.0420))
 b.high -= line * 1.6e-4
 p.to((line * 0.8).astype(np.float32), tone('#1a1715'), 0.7, 0.3)
-# A line and a point of silver under the notch, for bad light.
 mark = is_(HORN) & (sheet.nor[..., 2] > 0.8) & (np.abs(X) * 1.0 + np.abs(Y - 0.0560) * 0.75 < 0.00125)
 
-# ---------------------------------------------------------------- screws and pins that hold it together
 screw = Plate(12, 12, 40)
 screw.engrave(np.clip(screw.mask(emblems.ring(0, 0, 3.6)) - screw.mask(emblems.ring(0, 0, 3.25)), 0, 1), 0.30, 2.0)
 screw.sink(screw.mask([(-3.1, -0.42), (3.1, -0.42), (3.1, 0.42), (-3.1, 0.42)]), 0.75, 0.10)
@@ -923,7 +861,6 @@ screw.inside |= screw.mask(emblems.ring(0, 0, 3.6)) > 0.5
 
 
 def fix(where, a, b_, turn, size=1.0):
-    """A screw with its slot. size: 1 is 7 mm wide."""
     cut, touch, there, _ = b.lay(screw, where, a * 1000 / size, b_ * 1000 / size, turn)
     b.high = np.where(there > 0.5, cut * min(1, size * 1.1), b.high)
     p.to(np.clip(touch, 0, 1) * np.clip(0.30 + 0.5 * middle, 0, 1), tone('#8b877f'), 0.32, 1.0)
@@ -937,14 +874,12 @@ fix(is_(TANG) & top, Z - 0.0480, -X, 0.25, 0.95)
 fix(capped & (np.abs(sheet.nor[..., 0]) > 0.6), np.sign(X) * (Z + 0.3691), Y - 0.0195, 0.9, 0.85)
 fix(is_(LEAF) & top, Z + 0.2480, -X, 1.2, 1.0)
 fix(is_(PIN) & (np.abs(X) > 0.0103), np.where(X < 0, 1, -1) * (Z - PIVOT[2]), Y - PIVOT[1], 0.7, 0.86)
-# Ridges for the thumb, and against the light on the rear sight.
 spur = is_(HAMMER) & top & (Y > 0.036) & (Z > -0.012)
 b.high -= spur * 2.2e-4 * smooth(0.2, 0.9, np.cos(Z * 2 * math.pi / 0.0011)) * smooth(0.0050, 0.0040, np.abs(X))
 b.high -= (is_(HORN) & (sheet.nor[..., 2] > 0.8)) * 0.35e-4 * smooth(0.0, 0.9, np.cos(Y * 2 * math.pi / 0.0008))
 p.to(mark.astype(np.float32), tone('#d8d2c4'), 0.35, 1.0)
 p.rough = np.where(is_(HORN, RAMP) & ~mark, np.clip(p.rough + 0.12, 0, 1), p.rough)
 
-# ---------------------------------------------------------------- tarred twine around the lever
 c = is_(CORD) & sheet.on
 road = curve(bow, 2000)
 far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(road, axis=0), axis=1))]
@@ -963,13 +898,12 @@ gap[c] = smooth(0.62, 1.0, np.abs(q))
 b.high = np.where(c, h, b.high)
 p.to(c.astype(np.float32), tone('#4c4133') * (1 + 0.25 * middle + 0.22 * small)[..., None], 0.88 - 0.10 * middle, 0.0)
 turn = np.zeros((N, N), np.float32)
-turn[c] = np.sin(np.floor(turnp) * 12.9898) * 43758.5453 % 1 - 0.5 + 0.35 * twist       # no turn is as light as the next
+turn[c] = np.sin(np.floor(turnp) * 12.9898) * 43758.5453 % 1 - 0.5 + 0.35 * twist
 p.base = np.where(c[..., None], p.base * (1 + 0.42 * turn)[..., None], p.base)
 p.to(gap * 0.85, tone('#130d08'), 0.9)
 p.to((c * smooth(0.0, 0.9, middle + 0.3) * 0.45).astype(np.float32), tone('#211a13'), 0.50)
 p.shade = np.where(c, p.shade * (1 - 0.6 * gap), p.shade)
 
-# ---------------------------------------------------------------- brass bead, and a cartridge
 b.brass(is_(BEAD))
 s = sidep
 z, a = Z - HOME[2], np.arctan2(Y - HOME[1], X - HOME[0])
@@ -987,7 +921,6 @@ b.high += b.lay(stamp, face, (X - HOME[0]) * 1000, (Y - HOME[1]) * 1000)[0]
 tarnish = s * smooth(0.1, 0.8, middle) * 0.35
 p.to(tarnish.astype(np.float32), tone('#5e4322'), 0.45)
 
-# ---------------------------------------------------------------- done
 pictures = b.pictures()
 whole = {k: (mesh.pick(piece == i), nodes[k][1]) for i, k in enumerate(('body', 'lever', 'hammer', 'bolt', 'shell'))}
 write(TO, 'lever', whole, dict(sight=(0, LINE + 0.0006, SIGHT), muzzle=(0, BORE_Y, MUZZLE - 0.002), eject=(0.018, 0.0357, -0.119)), pictures, (88, 90, 84))

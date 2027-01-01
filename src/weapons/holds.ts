@@ -1,4 +1,4 @@
-import { pose, type Hold } from './rig.ts'
+import { pose, type Hold } from './assemble.ts'
 
 const QUIET: Omit<Hold, 'hip' | 'run' | 'length'> = {
   eye: 0.3,

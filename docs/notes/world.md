@@ -20,7 +20,7 @@ Moonlight and lamp light that shows in the damp, and mist that lies on the floor
 
 - **`cones`.** The cones under the lamps, in one mesh. A side seen flat on is bright and one seen along its edge is not, which makes the whole look round and soft. `tube` goes from one ring of points to another.
 - `CLEAR` is how far into the room the light in the air begins: from the inner face of the wall at a low window, from the middle of the wall at a high one. The wall ends 0.2 m from its middle, and the planks on a window lie on it.
-- `AIR_DEPTH`: the nearest 6 % of the depth is reserved for the hands and held tools by `weapons/rig.ts`. A little room is left for depth rounding.
+- `AIR_DEPTH`: the nearest 6 % of the depth is reserved for the hands and held tools by `src/weapons/screen.ts`. A little room is left for depth rounding.
 - `SLOTS`: planks go on from the edges to the middle. The order is `SLOT` in `src/stations/boards.ts`, which this part may not read. Each covers `COVERS` of its sixth of the window.
 - **`inGaps`.** How strong the light in the gaps is, for each part of them. An eye gets used to the dark: the fewer gaps, the more it sees in each. But every plank takes light away from the whole. In each gap it is 3.2 with no plank and 10 with six. For the window as a whole that comes to 3.2 and 1.8, and in between it goes straight from one to the other.
 - **`shafts`.** Moonlight through each window the moon looks into: a slanted box from the opening down to the floor. What is added is the length of the look through it, so it has no edges. At the low windows it comes in between the planks, and whoever stands outside takes a part of it away.

@@ -1,10 +1,3 @@
-"""Keelhauler, the saw of the slip. Made here from nothing but numbers. Its idea: the yard built it itself, out of a winch engine, to cut hulls and piles off the slip when
-they had to go. It burns what the cannery has: the tank is a tin of cod liver oil, strapped on. The holes that make its bar lighter are the bones of a herring, the cover of the
-starter is a scallop, the cord ends in a cork off a net, and both handles are bound with tarred twine.
-
-    python -B tools/weapons/models/keelhauler.py <anything> <out.glb>        an .npz instead dumps the shape alone, for a quick look
-
-The gun lies as in the game: metres, the bar along -z, y up, the right palm at the origin. The numbers of the chain are the same as in src/weapons/saw.ts, and a test compares them."""
 import math
 import sys
 import numpy as np
@@ -22,9 +15,8 @@ PARTS, made, HOLES = {}, [], []
 number = lambda name: PARTS.setdefault(name, len(PARTS))
 box = lambda x0, x1, y0, y1, z0, z1: flat([(z0, y0), (z1, y0), (z1, y1), (z0, y1)], x0, x1)
 
-# ================================================================ where things are
-BX, BY = 0.012, -0.018                      # the bar: its middle plane, and its middle line
-SPROCKET, NOSE, RIDE = -0.235, -0.690, 0.0365   # the wheels the chain runs round, and how far its rivets are from their middle
+BX, BY = 0.012, -0.018
+SPROCKET, NOSE, RIDE = -0.235, -0.690, 0.0365
 LINKS = 120
 AROUND = math.pi * RIDE
 LONG = 2 * (SPROCKET - NOSE) + 2 * AROUND
@@ -40,7 +32,6 @@ def add(name, *meshes):
 
 
 def facing_to(m, way, at):
-    """Something made around z that looks along -z is turned until it looks along `way`, and put at `at`."""
     way = unit(np.asarray(way, float))
     a = unit(np.cross([0, 0, 1.0] if abs(way[2]) < 0.9 else [0, 1.0, 0], way))
     turn = np.stack([a, np.cross(-way, a), -way])
@@ -56,7 +47,6 @@ def screw(at, way, r=0.0034, high=0.0012, turn=0.4, sides=12):
 
 
 def nut(at, way, r=0.0062, high=0.0052):
-    """Six sides, a washer under it and the end of a stud in it."""
     six = [(r * math.sin(i * math.pi / 3 + 0.3), r * math.cos(i * math.pi / 3 + 0.3)) for i in range(6)]
     o = finished(bar(six, -high, 0.0004), 0.0006, y=0, round_=False)
     washer = turned([(0.0004, r * 1.35), (-0.0008, r * 1.35), (-0.0010, r * 1.25), (-0.0010, r * 0.6)], 18, y=0)
@@ -64,27 +54,22 @@ def nut(at, way, r=0.0062, high=0.0052):
     return facing_to(Mesh.join(o, washer, stud), way, at)
 
 
-# ================================================================ the rear handle: a loop, cast in one piece, bound where the palm lies
 loop = flat(rounded([(-0.0700, 0.0150), (0.0400, 0.0155), (0.0760, 0.0050), (0.0880, -0.0300), (0.0820, -0.0780), (0.0600, -0.0920), (-0.0700, -0.0900)], [0, 0.03, 0.03, 0.03, 0.016, 0.016, 0], 7), -0.0130, 0.0130)
 hole = flat(rounded([(-0.0520, -0.0155), (0.0340, -0.0150), (0.0580, -0.0230), (0.0650, -0.0400), (0.0600, -0.0660), (0.0460, -0.0745), (-0.0520, -0.0730)], [0.004, 0.02, 0.014, 0.014, 0.010, 0.010, 0.006], 6), -0.03, 0.03)
 add('loop', finished(join(loop, hole), 0.0058, y=0, round_=False, segments=3))
 add('lock', finished(flat(rounded([(-0.0120, 0.0140), (0.0260, 0.0140), (0.0260, 0.0168), (0.0120, 0.0196), (-0.0060, 0.0190), (-0.0120, 0.0168)], [0, 0, 0.001, 0.004, 0.003, 0.001], 3), -0.0050, 0.0050), 0.0009, round_=False))
 add('trigger', finished(flat(rounded([(-0.0500, -0.0100), (-0.0200, -0.0100), (-0.0235, -0.0190), (-0.0330, -0.0310), (-0.0420, -0.0345), (-0.0440, -0.0310), (-0.0380, -0.0240), (-0.0400, -0.0170), (-0.0500, -0.0150)], [0, 0, 0.006, 0.006, 0.0012, 0.0012, 0.006, 0.005, 0], 4), -0.0045, 0.0045), 0.0014, round_=False, segments=2))
 
-# ================================================================ the case of the engine
 side = rounded([(-0.0600, 0.0100), (-0.0600, -0.0900), (-0.0680, -0.0960), (-0.2700, -0.0960), (-0.2960, -0.0720), (-0.2960, 0.0080), (-0.2720, 0.0270), (-0.1580, 0.0270), (-0.1480, 0.0100)], [0.006, 0.004, 0.008, 0.016, 0.014, 0.010, 0.010, 0.006, 0.006], 5)
 case = join(flat(side, -0.0480, 0.0380), bar(rect(-0.0480, 0.0380, -0.0960, 0.0270, 0.0120, 5), -0.31, -0.05), how='INTERSECT')
 case = join(case, bar(rect(-0.0505, 0.0405, -0.0350, -0.0290, 0.0010, 2), -0.2900, -0.0660), flat(rect(-0.1400, -0.0700, -0.0840, -0.0480, 0.006), -0.0505, 0), how='UNION')
-# Where the bar goes in, and what somebody cut out of the foot to save weight.
 case = join(case, box(BX - 0.0085, BX + 0.0085, BY - 0.0520, BY + 0.0520, -0.31, -0.2560), box(-0.0600, -0.0440, -0.0790, -0.0530, -0.1345, -0.0755), tall(rect(-0.030, 0.022, -0.235, -0.115, 0.010), -0.12, -0.0880))
 add('case', finished(case, 0.0016, round_=False, segments=2))
-# The plate of the yard sits in the pocket on the left.
 PLATE = (-0.0450, -0.0660, -0.1050)
 add('plate', finished(flat(rect(-0.1330, -0.0770, -0.0775, -0.0545, 0.0020, 3), -0.0452, -0.0430), 0.0004, round_=False))
 add('screws', *[screw((-0.0452, y, z), (-1, 0, 0), 0.0021, 0.0008, 0.5 + 9 * z) for y in (-0.0570, -0.0750) for z in (-0.0800, -0.1300)])
 add('screws', *[screw((-0.0480, y, z), (-1, 0, 0), 0.0038, 0.0016, 7 * y + 30 * z) for y, z in ((0.0150, -0.2700), (-0.0840, -0.2700), (-0.0840, -0.1560), (0.0000, -0.0720), (0.0180, -0.1660))])
 
-# ---------------------------------------------------------------- the cylinder, its fins and the plug
 FX, FZ = -0.0050, -0.2130
 fins = [finished(tall(rect(FX - 0.0385, FX + 0.0385, FZ - 0.0470, FZ + 0.0470, 0.0170, 5), y, y + 0.0021), 0.0005, round_=False) for y in np.arange(7) * 0.0053 + 0.0310]
 add('fins', *fins)
@@ -100,7 +85,6 @@ add('boot', facing_to(turned([(-0.0140, 0.0030), (-0.0140, 0.0062), (-0.0150, 0.
 end = PLUG + OUT * 0.0215
 add('cable', sweep(bend([end, end + np.array([-0.0150, 0.0050, 0.0040]), (-0.0520, 0.0520, -0.2450), (-0.0540, 0.0330, -0.2300), (-0.0460, 0.0180, -0.2260)], 26), 0.0031, 8)[0])
 
-# ================================================================ the tank: a tin of oil on its side, and two bands that hold it
 TIN = np.array([-0.0040, 0.0500, -0.1060])
 R, HALF = 0.0360, 0.0490
 rim = lambda z, s: [(z + s * 0.0000, R), (z - 0.0006, R + 0.0012), (z - 0.0022, R + 0.0014), (z - 0.0030, R + 0.0004)]
@@ -117,13 +101,11 @@ CAP = TIN + np.array([-0.0050, R - 0.0010, 0.0060])
 add('cap', facing_to(turned([(0.0010, 0.0135), (-0.0016, 0.0135), (-0.0022, 0.0125), (-0.0022, 0.0100)], 28, y=0), (0, 1, 0.16), CAP))
 knurl = [((0.0112 + 0.0007 * (i % 2)) * math.sin(i * math.pi / 18), (0.0112 + 0.0007 * (i % 2)) * math.cos(i * math.pi / 18)) for i in range(36)]
 add('cap', facing_to(finished(bar(knurl, -0.0102, -0.0020), 0.0005, y=0, round_=False), (0, 1, 0.16), CAP))
-# The oil goes down to the engine through a thin copper pipe.
 add('pipe', sweep(bent([TIN + np.array([-HALF + 0.004, -0.0200, -0.0180]), TIN + np.array([-HALF - 0.0060, -0.0200, -0.0180]), (-0.0590, 0.0180, -0.1560), (-0.0560, -0.0020, -0.1700), (-0.0460, -0.0020, -0.1700)], 0.007, arc=6), 0.0021, 8)[0])
 
-# ================================================================ the starter: a scallop
 SY, SZ = -0.0300, -0.2130
 a = np.linspace(0, 2 * math.pi, 112, endpoint=False)
-low = smooth(-0.55, 0.15, -np.cos(a))           # its lower edge is wavy, its hinge is straight
+low = smooth(-0.55, 0.15, -np.cos(a))
 edge = lambda r: r * (1 + 0.040 * low * np.cos(a * 16))
 rings = [np.c_[edge(r) * np.sin(a), edge(r) * np.cos(a), np.full(112, z)] for r, z in ((0.0490, 0.0030), (0.0490, -0.0040), (0.0475, -0.0080), (0.0410, -0.0128), (0.0280, -0.0158), (0.0140, -0.0166))]
 shell = solid(rings)
@@ -142,7 +124,6 @@ add('cord', sweep([CORD - WAY * 0.012, CORD, CORD + WAY * 0.006], 0.0019, 8)[0])
 add('cork', facing_to(turned([(-0.0040, 0.0026), (-0.0040, 0.0074), (-0.0052, 0.0092), (-0.0110, 0.0116), (-0.0200, 0.0126), (-0.0290, 0.0118), (-0.0350, 0.0096), (-0.0364, 0.0078), (-0.0364, 0.0030)], 24, y=0, crease=40), WAY, CORD))
 add('cord', facing_to(turned([(-0.0360, 0.0044), (-0.0390, 0.0046), (-0.0410, 0.0036), (-0.0416, 0.00001)], 12, y=0), WAY, CORD))
 
-# ================================================================ the front handle: a bent tube over the engine and down its left side
 TUBE = bent([(0.0480, -0.0600, -0.1900), (0.0590, -0.0480, -0.1920), (0.0590, 0.0700, -0.2020), (0.0440, 0.0980, -0.2040), (-0.0440, 0.1060, -0.2060), (-0.0900, 0.0560, -0.2040), (-0.0930, -0.0620, -0.1960), (-0.0780, -0.0860, -0.1940), (-0.0440, -0.0860, -0.1940)], 0.020, arc=9)
 FAR = np.r_[0, np.cumsum(np.linalg.norm(np.diff(TUBE, axis=0), axis=1))]
 FINE = np.stack([np.interp(np.linspace(0, FAR[-1], 74), FAR, TUBE[:, i]) for i in range(3)], 1)
@@ -154,7 +135,6 @@ add('tube', sweep(FINE, 0.0098 + 0.0026 * wrapped, 14, up=(0, 0, 1))[0])
 add('foot', finished(flat(rounded([(-0.2100, -0.1000), (-0.2100, -0.0740), (-0.1800, -0.0740), (-0.1800, -0.1000)], 0.005, 4), -0.0640, -0.0440), 0.0015, round_=False), finished(flat(rounded([(-0.2050, -0.0740), (-0.2050, -0.0440), (-0.1770, -0.0440), (-0.1770, -0.0740)], 0.005, 4), 0.0360, 0.0560), 0.0015, round_=False))
 add('nuts', nut((-0.0640, -0.0870, -0.1950), (-1, 0, 0), 0.0050, 0.0042))
 
-# ================================================================ the exhaust, and the claws that hold on to the wood
 pot = join(flat(rounded([(-0.2900, -0.0480), (-0.2900, 0.0200), (-0.3280, 0.0140), (-0.3360, 0.0020), (-0.3360, -0.0360), (-0.3260, -0.0480)], [0, 0, 0.006, 0.008, 0.008, 0.006], 4), -0.0470, -0.0060), *[flat(rect(-0.3230, -0.2990, y, y + 0.0036, 0.0016, 2), -0.06, -0.0440) for y in (-0.0380, -0.0290, -0.0200, -0.0110, -0.0020)])
 add('pot', finished(pot, 0.0016, round_=False, segments=2))
 add('spout', sweep(bent([(-0.0360, 0.0060, -0.3150), (-0.0360, 0.0260, -0.3180), (-0.0520, 0.0330, -0.3260)], 0.010, arc=6), 0.0072, 14)[0], sweep(bent([(-0.0520, 0.0330, -0.3260), (-0.0460, 0.0304, -0.3230), (-0.0380, 0.0268, -0.3190)], 0.010, arc=4), 0.0060, 14)[0])
@@ -165,12 +145,10 @@ for i in range(5):
 claws += [(-0.3010, -0.0640)]
 for x in (BX - 0.0125, BX + 0.0095):
     add('claws', finished(flat(rounded(claws, 0.0016, 2), x, x + 0.0032), 0.0007, round_=False))
-# The cover over the wheel that drives the chain. It is on the right, where nobody looks.
 cover = flat(rounded([(-0.3080, -0.0640), (-0.3080, 0.0160), (-0.2500, 0.0230), (-0.1750, 0.0160), (-0.1600, 0.0000), (-0.1600, -0.0560), (-0.1750, -0.0720), (-0.2950, -0.0720)], 0.009, 4), 0.0260, 0.0500)
 add('cover', finished(cover, 0.0030, round_=False, segments=2))
 add('nuts', nut((0.0500, -0.0060, -0.2650), (1, 0, 0)), nut((0.0500, -0.0330, -0.2650), (1, 0, 0)))
 
-# ================================================================ the bar, with the bones of a herring for its holes
 WIDE = 0.0320
 arc = lambda z, a0, a1, r, n: [(z + r * math.cos(t), BY + r * math.sin(t)) for t in np.linspace(a0, a1, n)]
 blade = flat(np.array(arc(NOSE, math.pi / 2, 3 * math.pi / 2, WIDE, 28) + [(SPROCKET, BY - WIDE), (SPROCKET, BY + WIDE)]), BX - 0.0019, BX + 0.0019)
@@ -180,7 +158,6 @@ for i in range(9):
     for s in (-1, 1):
         q = [(z, BY + s * 0.0034), (z - 0.0165, BY + s * 0.0034), (z - 0.0165 + 0.62 * tall_, BY + s * (0.0034 + tall_)), (z + 0.62 * tall_, BY + s * (0.0034 + tall_))]
         bones.append(flat(rounded(q if s > 0 else q[::-1], 0.0026, 3), 0, 0.03))
-# The tail towards the engine; the head with its eye and its mouth towards the nose.
 for s in (-1, 1):
     q = [(-0.3700, BY + s * 0.0040), (-0.3440, BY + s * 0.0200), (-0.3560, BY + s * 0.0040)]
     bones.append(flat(rounded(q if s > 0 else q[::-1], 0.0022, 3), 0, 0.03))
@@ -189,7 +166,6 @@ bones.append(flat(rounded([(-0.6660, BY - 0.0030), (-0.6440, BY - 0.0060), (-0.6
 add('bar', finished(join(blade, *bones), 0.0005, y=BY, x=BX, round_=False))
 add('nose', *[facing_to(facing(lathe([(0.0006, 0.0022), (-0.0004, 0.0021), (-0.0007, 0.0014), (-0.0007, 0.00001)], 12, (0, 0, 0.0132, 0.003))), (s, 0, 0), (BX + s * 0.0019, BY + 0.0110 * math.sin(t), NOSE + 0.0110 * math.cos(t))) for s in (-1, 1) for t in np.arange(4) * math.pi / 2 + 0.5])
 
-# ================================================================ three links, made at the origin: they run towards -z, and y is away from the bar
 half = PITCH / 2
 eight = rounded([(-half - 0.0032, 0), (-half, 0.0033), (0, 0.0024), (half, 0.0033), (half + 0.0032, 0), (half, -0.0033), (0, -0.0022), (-half, -0.0033)], [0.002, 0.002, 0.004, 0.002, 0.002, 0.002, 0.004, 0.002], 2)
 tie = finished(flat(eight, -0.0034, 0.0034), 0.0005, y=0, round_=False)
@@ -208,7 +184,6 @@ names = np.array(sorted(PARTS, key=PARTS.get))
 
 
 def run(s):
-    """The place on the round of the chain, s metres from above the wheel: where (z, y), and how far it has turned over."""
     s, flat_ = s % LONG, SPROCKET - NOSE
     if s < flat_:
         return SPROCKET - s, BY + RIDE, 0.0
@@ -224,7 +199,6 @@ def run(s):
 
 
 def laid_on(m, s, flip):
-    """A link on its place, turned about x. flip: its teeth on the other side."""
     z, y, t = run(s)
     pos, nor, uv = m.pos.copy(), m.nor.copy(), m.uv.copy()
     if flip:
@@ -236,7 +210,6 @@ def laid_on(m, s, flip):
 
 
 def chained(m):
-    """The whole chain, as far as it is seen."""
     out = []
     for i in range(LINKS):
         if run(i * PITCH)[0] < -0.2700:
@@ -249,7 +222,6 @@ if TO.endswith('.npz'):
     np.savez(TO, pos=whole.pos, nor=whole.nor, uv=whole.uv, part=whole.part, names=names)
     sys.exit()
 
-# ================================================================ the sheet, and the shade in the corners
 WEIGHT = dict(loop=0.85, lock=1.1, trigger=0.8, case=0.95, plate=2.0, screws=1.1, fins=0.55, head=0.9, plug=1.0, china=1.0, boot=0.9, cable=0.7, tin=1.45, bands=1.0, nuts=1.1, cradle=0.4, cap=1.3, pipe=0.9, shell=1.25, behind=0.3, eye=0.9, cord=0.9, cork=1.3,
               tube=0.95, foot=0.4, pot=0.7, spout=0.8, claws=0.7, cover=0.35, bar=1.15, nose=1.0, tie=1.9, cut=1.9)
 
@@ -293,7 +265,6 @@ def full(k, v):
 
 
 def paint(k, much, base=None, rough=None, metal_=None):
-    """Paint.to() for the dots of k alone, everything given for those."""
     much = np.broadcast_to(np.clip(np.asarray(much, np.float32), 0, 1), (int(k.sum()),))
     if base is not None:
         p.base[k] = mix(p.base[k], np.asarray(base, np.float32), much[:, None])
@@ -312,11 +283,9 @@ b.edge *= 0.40 + 0.75 * part_way
 print('  worn edges found')
 
 
-# ================================================================ bare metal
 def steel():
     b.blued(on('bands', 'nuts', 'screws', 'trigger', 'lock', 'plug', 'claws', 'eye', 'cradle'), (0.6 * on('trigger', 'lock')).astype(np.float32), 0, 0.35, keep=0, base=('#54565a', '#57493d'))
     b.blued(on(*PAINTED), 0.2, 0, 0.5, keep=0, base=('#6a6864', '#5d4d41'))
-    # The bar was painted once. The chain has polished its edges, and wood and worse have rubbed the rest.
     k = on('bar', 'nose')
     wide, mid, fine = chance(k)
     y = np.abs(Y[k] - BY)
@@ -329,14 +298,12 @@ def steel():
     long = noise(sheet.pos[k] * np.array([1, 1, 0.025]), 0.0011, 2, 61)
     b.high[k] -= smooth(0.35, 0.8, long) * 1.0e-5
     paint(k, smooth(0.45, 0.85, long) * 0.35, tone('#b4aea3'), 0.30, 1.0)
-    # The wheel in its nose shows as a ring.
     r = np.hypot(Y[k] - BY, Z[k] - NOSE)
     b.high[k] -= 1.8e-4 * np.exp(-((r - 0.0215) / 0.0005) ** 2)
     paint(k, 0.8 * np.exp(-((r - 0.0215) / 0.0007) ** 2), tone('#15110e'), 0.7, 0.4)
 
 
 def links():
-    """Dark and oily between the plates, and ground bright where the file has been."""
     k = on(*CHAIN)
     _, mid, fine = chance(k)
     paint(k, 1.0, tone('#4a4844') * (1 + 0.2 * mid + 0.1 * fine)[:, None], 0.38 + 0.08 * mid, 1.0)
@@ -351,7 +318,6 @@ def links():
 
 
 def cast():
-    """The cylinder: cast light metal gone grey, black with oil and heat near the exhaust."""
     k = on('fins', 'head')
     _, mid, fine = chance(k)
     paint(k, 1.0, tone('#75736e') * (1 + 0.14 * mid + 0.10 * fine)[:, None], np.clip(0.52 + 0.08 * fine, 0.2, 0.9), 1.0)
@@ -370,14 +336,12 @@ def cast():
     paint(k, smooth(-0.044, -0.052, X[k]) * 0.8, tone('#0c0a09'), 0.85, 0.1)
 
 
-# ================================================================ paint: the orange of the buoys, twenty summers old
 def coat():
     k = on(*PAINTED)
     wide, mid, fine = chance(k)
     at = sheet.pos[k]
     flake = noise(at, 0.0085, 6, 71)
     worn = 1.05 * b.edge[k] + 0.75 * b.fine[k] + 0.60 * flake + 0.30 * wide + 0.10 * noise(at, 0.05, 2, 73)
-    # Gone where the left arm rubs, and where the oil runs down.
     worn = worn + 0.20 * smooth(0.0, 0.025, Y[k]) * on('case')[k] + 0.10 * on('shell')[k]
     top_, under = smooth(0.700, 0.670, worn), smooth(0.790, 0.750, worn)
     paint(k, under, mix(tone('#4c241a'), tone('#5e3326'), smooth(-0.4, 0.5, mid)[:, None]), 0.74, 0.0)
@@ -388,7 +352,6 @@ def coat():
     down = noise(at * np.array([1, 0.06, 1]), 0.0030, 3, 77)
     paint(k, smooth(0.40, 0.95, down + 0.4 * mid) * 0.42 * (np.abs(NY[k]) < 0.6), tone('#1a1510'), 0.55)
     paint(k, smooth(0.92, 0.45, p.shade[k]) * 0.80, tone('#0f0d0a'), 0.72)
-    # Oil and sawdust below the tank and round the slot of the bar.
     oil = 0.75 * smooth(-0.015, 0.012, Y[k]) * (Z[k] > -0.165) + 0.6 * smooth(-0.262, -0.292, Z[k])
     paint(k, oil * smooth(-0.35, 0.6, mid + 0.5 * wide), tone('#17110b'), 0.34)
     h = b.hair[k] * top_
@@ -418,7 +381,6 @@ def marks():
 
 
 def plaque():
-    """Its name, on a plate of brass that somebody still polishes with a thumb."""
     q = Plate(58, 25, 30)
     line = lambda y, half_: smooth(0.21, 0.11, np.abs((q.tall / 2 - (np.arange(q.h) + 0.5) / 30) - y))[:, None] * (np.abs((np.arange(q.w) + 0.5) / 30 - 29) < half_)[None]
     words = np.maximum.reduce([q.text('KEELHAULER', 0, 3.6, 6.4, gap=0.55), line(-0.9, 21), q.text('YARD MADE · CUTS WHAT FLOATS', 0, -4.2, 2.35, gap=0.16), q.text('AND WHAT DOES NOT', 0, -8.0, 2.35, gap=0.30)])
@@ -439,20 +401,17 @@ def plaque():
 
 
 def label():
-    """Printed tin: a cream band with a cod on it, blue above and below, and rust coming through."""
     k = on('tin')
     x, r = X[k] - TIN[0], np.hypot(Y[k] - TIN[1], Z[k] - TIN[2])
-    a = np.arctan2(Z[k] - TIN[2], Y[k] - TIN[1])     # 0 on top, and more towards the shooter
+    a = np.arctan2(Z[k] - TIN[2], Y[k] - TIN[1])
     wide, mid, fine = chance(k)
     side_ = np.abs(NX[k]) < 0.5
     paint(k, 1.0, tone('#8b877e') * (1 + 0.12 * mid)[:, None], 0.34 + 0.06 * fine, 1.0)
-    # Read from behind the saw: the words run from left to right along the tin.
     cod = np.zeros((1, 1), np.float32)
     v, u = R * 1000 * a, x * 1000
     q2 = Plate(98, 230, 16)
     for y0 in (-41.0, 72.0):
         words2 = np.maximum.reduce([q2.text('COD LIVER', 0, y0 + 11.5, 6.4, gap=0.45), q2.text('OIL', -14.5, y0 + 1.6, 6.4, gap=0.45), q2.text('THIRD PRESSING', 8.5, y0 + 3.4, 2.4, gap=0.14), q2.text('NOT FOR CHILDREN', 8.5, y0 - 0.6, 2.4, gap=0.06)])
-        # The cod: a long body, a fork for a tail, three fins and the thread on its chin.
         g = lambda pts: [(px_ * 0.80, py_ * 0.80 + y0 - 9.5) for px_, py_ in pts]
         t = np.linspace(0, 1, 40)
         back, belly = 5.2 * np.sin(np.pi * t ** 0.62) ** 0.9, 4.6 * np.sin(np.pi * t ** 0.55) ** 1.0
@@ -478,15 +437,12 @@ def label():
     paint(k, rust * 0.85, mix(tone('#3a2115'), tone('#6b3c20'), smooth(-0.4, 0.6, fine)[:, None]), 0.80, 0.2)
     b.high[k] += rust * 2.5e-5 * b.speck[k]
     paint(k, smooth(0.95, 0.5, p.shade[k]) * 0.75, tone('#120d08'), 0.6)
-    # What has run over at the cap, on its way down to the shooter.
     run_ = np.exp(-((u + 5.0 + 1.5 * mid) / 7.0) ** 2) * smooth(-0.3, 0.1, a) * smooth(2.2, 1.0, a)
     paint(k, run_ * 0.70, tone('#2a1a0a'), 0.22)
-    # A dent, where it once fell.
     b.high[k] -= 9e-4 * np.exp(-(((u - 21) / 9) ** 2 + ((v - 33) / 11) ** 2))
 
 
 def bound():
-    """Tarred twine, turn beside turn, and the bare tube below it."""
     k = on('tube')
     tree = cKDTree(np.stack([np.interp(np.linspace(0, FAR[-1], 4000), FAR, TUBE[:, i]) for i in range(3)], 1))
     far = np.linspace(0, FAR[-1], 4000)[tree.query(sheet.pos[k])[1]]
@@ -495,7 +451,6 @@ def bound():
     paint(k, smooth(0.0, 0.7, wide + 0.5 * mid) * 0.7, tone('#3e281b'), 0.8, 0.3)
     on_ = smooth(BOUND[0] - 0.001, BOUND[0] + 0.001, far) * smooth(BOUND[1] + 0.001, BOUND[1] - 0.001, far)
     twine(k, far, on_, 0.0027)
-    # The right hand's: round the bar of the loop.
     k = on('loop')
     wide, mid, fine = chance(k)
     paint(k, 1.0, tone('#1d1b1a') * (1 + 0.15 * mid)[:, None], np.clip(0.50 + 0.08 * mid, 0.2, 0.9), 0.0)
@@ -541,7 +496,6 @@ for work in (steel, links, cast, coat, marks, plaque, label, bound, rest):
     work()
     print('  ' + work.__name__)
 
-# ================================================================ done
 pictures = b.pictures()
 home = lambda name: (mesh.pick(is_(name)), np.zeros(3))
 nodes = dict(body=(mesh.pick(body), np.zeros(3)), lever=(mesh.pick(is_('trigger')), TRIGGER), chain=(chained(mesh), np.zeros(3)), tie=home('tie'), cut=home('cut'))

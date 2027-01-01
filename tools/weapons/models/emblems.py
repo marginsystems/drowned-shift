@@ -1,4 +1,3 @@
-"""What is cut into the guns. One idea for each, from a fish cannery on a tidal island. python emblems.py <picture.png> [name ...] shows them on worn steel."""
 import math
 import sys
 from PIL import Image
@@ -11,7 +10,6 @@ def ring(x, y, rx, ry=None, n=48):
 
 
 def wing(p, arm, trail, base, long=6, short=11, wide=1.0):
-    """`arm`: the front edge from the shoulder to the wrist. `trail`: the back edge from the tip of the wing to the body."""
     arm, trail = curve(arm, 200), curve(trail, 200)
     on, to = lambda t: arm[int(np.clip(t, 0, 1) * 199)], lambda t: trail[int(np.clip(t, 0, 1) * 199)]
     span = np.linalg.norm(np.diff(arm, axis=0), axis=1).sum()
@@ -22,7 +20,6 @@ def wing(p, arm, trail, base, long=6, short=11, wide=1.0):
     turn = 1 if np.cross(np.r_[arm[-1] - arm[0], 0], np.r_[trail[-1] - arm[0], 0])[2] > 0 else -1
     n = long + short
     for i in range(n):
-        # The long ones fan out from the wrist, the others stand side by side along the arm.
         far = i < long
         r = on(1 - 0.05 * i) if far else on(1 - 0.05 * long - (0.95 - 0.05 * long) * (i - long + 1) / short)
         q = to(0.5 * (i / long) ** 1.15) if far else to(0.5 + 0.5 * (i - long + 0.4) / short)
@@ -38,7 +35,6 @@ def wing(p, arm, trail, base, long=6, short=11, wide=1.0):
 
 
 def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
-    """A herring along a line, from the tail to the mouth. In brass: the company pays in tokens, and a token melts."""
     p.ink = 1
     c = curve(points, 200)
     n, way = len(c), np.gradient(c, axis=0)
@@ -46,7 +42,6 @@ def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
     side = np.stack([-way[:, 1], way[:, 0]], 1)
     long = np.linalg.norm(np.diff(c, axis=0), axis=1).sum()
     t = np.linspace(0, 1, n)
-    # The tail, two fins, then the body over them.
     for s in (1, -1):
         r = c[int(n * 0.13)]
         p.feather([tuple(r), tuple(r - way[5] * long * 0.10 + side[5] * s * width * 0.24), tuple(r - way[5] * long * 0.21 + side[5] * s * width * 0.62)], width * 0.42, base - 0.02, 0.10, tip=6, barbs=0.4, quill=False, root=0.35)
@@ -54,7 +49,6 @@ def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
         p.feather([tuple(c[k] + side[k] * s * width * 0.36), tuple(c[k] + side[k] * s * width * 0.72 - way[k] * long * 0.09)], width * 0.42, base - 0.02, 0.08, tip=4, barbs=0.4, quill=False)
     half = width / 2 * np.interp(t, [0, 0.10, 0.16, 0.36, 0.62, 0.80, 0.93, 1], [0.16, 0.16, 0.30, 0.82, 1.0, 0.86, 0.46, 0.10])
     p.lump(np.vstack([c + side * half[:, None], (c - side * half[:, None])[::-1]]), base, dome, width * 0.42, touch=0.95)
-    # Scales, the lid of the gills, the eye, the mouth.
     for row in range(int(long * 0.62 / 0.95)):
         k = int(n * (0.16 + 0.60 * row / (long * 0.62 / 0.95)))
         for j in range(-3, 4):
@@ -71,12 +65,10 @@ def fish(p, points, width, base, dome=0.42, seed=1, hung=False):
 
 
 def gull(p):
-    """It dives away to the left with a herring in its beak, seen from above and a little from the side."""
     g = -0.55
     for i, a in enumerate((-0.40, 0.40, -0.22, 0.22, 0.0)):
         p.feather([(3.0, 0.4 + a * 3), (9.0, -0.2 + a * 10), (16.5 - abs(a) * 5, -0.6 + a * 19)], 3.7, g + 0.02 + 0.03 * i, 0.14, tip=7)
     wing(p, [(-25.0, 3.4), (-21.5, 9.2), (-14.5, 13.6), (-5.5, 15.6)], [(25.5, 15.4), (15.0, 9.6), (5.5, 6.8), (-3.0, 4.4), (-10.5, 2.6)], g + 0.05, wide=0.92)
-    # The back and the breast in one, then feathers over it, from the tail to the neck.
     p.lump(curve([(-33.5, 3.9), (-26, 5.9), (-15, 5.4), (-4, 3.0), (6.0, 0.8), (6.0, -0.9), (-4, -3.4), (-15, -5.6), (-26, -5.2), (-33.5, -2.2), (-35.5, 1.0), (-33.5, 3.9)], 300), g + 0.18, 0.50, 5.0)
     for row in range(17):
         x = 4.0 - row * 2.05
@@ -87,9 +79,7 @@ def gull(p):
             if abs(y) < half * 0.97:
                 p.feather([(x - 1.9, y * 0.96 + 0.3), (x + 1.5, y + 0.25)], 2.35, g + 0.46 + 0.22 * (1 - (y / 6) ** 2), 0.07, tip=3, barbs=0, quill=False, touch=0.9)
     wing(p, [(-27.0, -2.4), (-23.5, -8.4), (-15.5, -13.0), (-5.0, -15.2)], [(30.5, -15.0), (17.5, -9.4), (7.0, -6.6), (-2.5, -4.0), (-12.0, -0.6)], g + 0.30, wide=1.0)
-    # The neck and the head in one line with the back.
     p.lump(curve([(-28.0, 5.0), (-33.0, 5.6), (-37.0, 6.4), (-40.6, 5.6), (-42.6, 3.2), (-42.2, 0.6), (-39.6, -1.4), (-35.0, -2.9), (-29.5, -4.2), (-26.5, 0.4), (-28.0, 5.0)], 300), g + 0.48, 0.50, 4.2, touch=1)
-    # Small feathers that lie over the seam, so that the neck grows out of the back.
     for row, x in enumerate((-27.4, -29.0, -30.6, -32.2, -33.9, -35.7)):
         top, low = float(np.interp(x, [-38, -28], [5.8, 5.3])), float(np.interp(x, [-38, -28], [-2.0, -4.6]))
         many = 7 - row // 3
@@ -97,7 +87,6 @@ def gull(p):
             y = low + (top - low) * (i + 0.5 * (1 - row % 2)) / many
             if low + 0.3 < y < top - 0.3:
                 p.feather([(x - 1.3, y + 0.1), (x + 1.9 - row * 0.12, y)], 1.75 - row * 0.10, g + 0.80 + 0.17 * (1 - ((y - 0.7) / 5.4) ** 2) - 0.012 * row, 0.05, tip=3, barbs=0, quill=False, touch=0.95)
-    # The lower half of the beak, the fish it holds, the upper half with its hook over it.
     p.lump(curve([(-41.4, 1.0), (-45.6, -0.5), (-48.8, -1.9), (-50.6, -1.7), (-49.6, -0.5), (-46.0, 1.3), (-41.6, 2.4), (-41.4, 1.0)], 200), g + 0.42, 0.34, 0.9, touch=1)
     fish(p, [(-43.6, 11.6), (-45.4, 5.6), (-47.4, -0.4), (-50.2, -6.2), (-53.6, -11.2)], 5.2, g + 0.30)
     p.lump(curve([(-41.4, 4.5), (-45.0, 4.5), (-49.0, 4.0), (-51.6, 2.9), (-52.5, 1.0), (-52.0, -0.4), (-51.0, 0.6), (-49.4, 1.3), (-46.0, 1.5), (-41.4, 1.7), (-41.4, 4.5)], 200), g + 0.72, 0.34, 0.95, touch=1)
@@ -107,7 +96,6 @@ def gull(p):
 
 
 def rack(p, x0, x1, y, gap):
-    """The pole that the herring dry on. One of them is gone, and its loop hangs empty."""
     g = -0.55
     for x in (x0 + 1.4, x1 - 1.4):
         p.feather([(x, y + 3.2), (x + 0.2, -16.6)], 2.0, g + 0.05, 0.28, tip=40, barbs=0, quill=False, root=1, touch=0.8)
@@ -123,7 +111,6 @@ def rack(p, x0, x1, y, gap):
 
 
 def frame(p, wide, tall, cut=4.0, deep=0.55, rope=True, seed=3):
-    """The ground of a panel with cut corners, a rope laid around it."""
     w, h = wide / 2, tall / 2
     ring = lambda d: [(-w + cut + d * 0.42, h - d), (w - cut - d * 0.42, h - d), (w - d, h - cut - d * 0.42), (w - d, -h + cut + d * 0.42), (w - cut - d * 0.42, -h + d), (-w + cut + d * 0.42, -h + d), (-w + d, -h + cut + d * 0.42), (-w + d, h - cut - d * 0.42)]
     p.sink(p.mask(np.array(ring(0))), deep, 0.35)
@@ -135,10 +122,8 @@ def frame(p, wide, tall, cut=4.0, deep=0.55, rope=True, seed=3):
 
 
 def gullscare():
-    """What the gun is for."""
     p = Plate(132, 38)
     frame(p, 130, 36.5)
-    # The air it dives through: long thin lines over the ground.
     for i, (y, a, b) in enumerate(((13.2, -58, -30), (9.6, -60, -52), (6.6, 12, 26), (3.6, 18, 29), (0.8, 19, 27), (-2.4, 14, 29), (-5.4, 20, 28), (-13.6, -60, -30), (-10.2, -44, -29), (-6.6, -42, -31), (15.0, -56, -26))):
         p.stroke([(a, y), ((a + b) / 2, y + 0.3), (b, y)], 0.6, 0.16, (0.1, 0.1))
     rack(p, 30.5, 61.5, 12.2, 1)
@@ -147,7 +132,6 @@ def gullscare():
 
 
 def bait():
-    """One herring let into the top of the receiver, where the eye rests."""
     p = Plate(34, 12, 40)
     p.sink(p.mask(ring(-0.4, 0, 15.6, 4.6)), 0.16, 0.5)
     p.punch(p.mask(ring(-0.4, 0, 15.2, 4.2)) > 0.5, 0.5, 0.05)

@@ -28,7 +28,6 @@ def add(name, *meshes):
 
 
 def facing_to(m, way, at):
-    """Something made around z that looks along -z is turned until it looks along `way`, and put at `at`."""
     way = unit(np.asarray(way, float))
     a = unit(np.cross([0, 0, 1.0] if abs(way[2]) < 0.9 else [0, 1.0, 0], way))
     turn = np.stack([a, np.cross(-way, a), -way])
@@ -37,11 +36,10 @@ def facing_to(m, way, at):
 
 
 def screw(at, way, r=0.0034, high=0.0010, turn=0.4, sides=11):
-    """A slotted head. The slot is real, so it is dark by itself."""
     c, s, w, l = math.cos(turn), math.sin(turn), r * 0.17, r * 1.3
     o = join(rod(r, -high, 0.0010, sides, 0, 0), solid([[(a * c - b * s, a * s + b * c, h) for a, b in ((-l, -w), (l, -w), (l, w), (-l, w))] for h in (-high - 0.01, -high + min(0.00075, high * 0.8))]))
     HOLES.append([*at, r * 0.8])
-    seen = way[0] < 0.5 and way[1] > -0.5           # nobody looks at the others from close by
+    seen = way[0] < 0.5 and way[1] > -0.5
     return facing_to(finished(o, 0.00028 if seen else 0, y=0), way, at)
 
 
@@ -49,7 +47,6 @@ def rivet(at, way, r=0.0022, high=0.0011, sides=14):
     return facing_to(facing(lathe([(0.0006, r), (0, r), (-high * 0.45, r * 0.90), (-high * 0.85, r * 0.58), (-high, 0.00001)], sides, (0, 0, r * 6, r * 1.8), crease=70)), way, at)
 
 
-# ================================================================ barrel: ten lands, a fathom each, and two fins between them
 LAND, STEP, FINE = 0.0262, 0.024, 30
 land = lambda i: (-0.240 - STEP * i, -0.252 - STEP * i)
 line = [(-0.2390, 0.0180), (-0.2390, LAND - 0.0005)]
@@ -64,7 +61,6 @@ barrel = turned(line[1:], FINE)
 hidden = (barrel.pos[..., 1] < -0.0005).all(1) & (barrel.pos[..., 2] > -0.428).all(1) & (barrel.pos[..., 2] < -0.2405).all(1)
 add('barrel', barrel.pick(~hidden))
 add('bare', turned([(-0.4680, 0.0186), (-0.4735, 0.0186), (-0.4742, 0.0194), (-0.4985, 0.0194), (-0.4995, 0.0184), (-0.4995, 0.0132), (-0.5035, 0.0118), (-0.6400, 0.0113), (-0.6440, 0.0135), (-0.6475, 0.0135), (-0.6480, 0.0128)], 32, crease=30))
-# The bell. Brass, turned, with a rolled rim.
 add('bell', turned([(-0.6470, 0.0120), (-0.6470, 0.0145), (-0.6477, 0.0152), (-0.6535, 0.0152), (-0.6542, 0.0145), (-0.6550, 0.0136), (-0.6680, 0.0140), (-0.6700, 0.0152), (-0.6722, 0.0152), (-0.6740, 0.0143), (-0.6860, 0.0155), (-0.6970, 0.0177), (-0.7060, 0.0206), (-0.7140, 0.0243), (-0.7205, 0.0281), (-0.7250, 0.0306),
                     (-0.7262, 0.0317), (-0.7280, 0.0322), (-0.7298, 0.0317), (-0.7308, 0.0305), (-0.7304, 0.0293)], 40, crease=42))
 add('throat', turned([(-0.7304, 0.0293), (-0.7230, 0.0262), (-0.7140, 0.0212), (-0.7040, 0.0168), (-0.6920, 0.0136), (-0.6780, 0.0117), (-0.6690, 0.0112)], 40, crease=60))
@@ -74,7 +70,6 @@ rifled = skin(lambda z, a: np.stack([np.sin(a) * lands(z, a), 0.020 + np.cos(a) 
 rifled.nor *= np.sign((rifled.nor * (np.array([0, 0.020, 0]) - rifled.pos) * np.array([1, 1, 0])).sum())
 add('bore', facing(rifled), lid(np.c_[circle(0.0046, 20), np.full(20, -0.6300)], (0, 0, -1)))
 
-# ---------------------------------------------------------------- front sight: a post between two horns
 U = [(-0.0060, 0.0360), (-0.0064, 0.0460), (-0.0120, 0.0545), (-0.0128, 0.0790), (-0.0104, 0.0790), (-0.0096, 0.0570), (-0.0040, 0.0510), (0.0040, 0.0510), (0.0096, 0.0570), (0.0104, 0.0790), (0.0128, 0.0790), (0.0120, 0.0545), (0.0064, 0.0460), (0.0060, 0.0360)]
 U = rounded(U, [0, 0.006, 0.006, 0.0010, 0.0010, 0.004, 0.003, 0.003, 0.004, 0.0010, 0.0010, 0.006, 0.006, 0], 4)
 side = flat(rounded([(-0.4965, 0.0340), (-0.4765, 0.0340), (-0.4775, 0.0560), (-0.4790, 0.0830), (-0.4870, 0.0830), (-0.4905, 0.0560)], [0, 0, 0.02, 0, 0, 0.02], 4), -0.02, 0.02)
@@ -82,7 +77,6 @@ post = solid([[(-w, y, z0), (w, y, z0), (w, y, z1), (-w, y, z1)] for y, w, z0, z
 add('front', finished(join(join(bar(U, -0.4965, -0.4765), side, how='INTERSECT'), post, how='UNION'), 0.0004, round_=False))
 add('screws', *[screw((s * 0.0194, 0.0200, -0.4865), (s, 0, 0), 0.0030, 0.0007, 0.5 + s) for s in (-1, 1)])
 
-# ---------------------------------------------------------------- the legs, folded forward
 ring_ = join(rod(0.0158, -0.5300, -0.5140, 24), flat(rounded([(-0.5290, 0.0120), (-0.5290, 0.0012), (-0.5150, 0.0012), (-0.5150, 0.0120)], [0, 0.004, 0.004, 0], 4), -0.0100, 0.0100), how='UNION')
 add('legs', finished(join(ring_, rod(0.0114, -0.54, -0.50, 12)), 0.0006))
 for s in (-1, 1):
@@ -91,12 +85,10 @@ for s in (-1, 1):
     add('legs', finished(solid([np.c_[c[:, 0] + s * 0.0153, c[:, 1] - 0.0016, np.full(len(c), z)] for z, c in ((-0.6300, oblong(0.0040, 0.0040, 0.0020, 3)), (-0.6360, oblong(0.0030, 0.0062, 0.0020, 3)), (-0.6440, oblong(0.0022, 0.0070, 0.0018, 3)))]), 0.0005, round_=False))
     add('screws', screw((s * 0.0188, 0.0052, -0.5195), (s, 0, 0), 0.0028, 0.0006, 1.1 * s))
 
-# ================================================================ forend
 f = np.linspace(-math.pi / 2, math.pi / 2, 17)
 
 
 def forend(t, shrink=0.0):
-    """Its outline across the gun: a trough around the barrel."""
     w, d = 0.0246 + 0.0009 * math.sin(t * math.pi) - 0.0022 * t ** 3 - shrink, 0.0334 + 0.0006 * math.sin(t * math.pi) - 0.0030 * t ** 3 - shrink
     k = (np.abs(np.sin(f)) ** 2.5 + np.abs(np.cos(f)) ** 2.5) ** (-1 / 2.5)
     out = np.c_[np.sin(f) * k * w, 0.0020 - np.cos(f) * k * d]
@@ -113,7 +105,6 @@ add('forend', finished(wood, 0.0011, y=0.0, round_=False, segments=2))
 add('cap', finished(solid([np.c_[forend(t, k), np.full(26, z)] for z, t, k in ((-0.4275, 1.0, -0.0010), (-0.4350, 1.0, -0.0010), (-0.4385, 1.0, 0.0012))]), 0.0006, round_=False, segments=2))
 add('screws', *[screw((s * 0.0236, 0.0040 - 0.0065, -0.4310), (s, 0, 0), 0.0024, 0.0008, 0.3 + s) for s in (-1, 1)], screw((0, -0.0311, -0.4180), (0, -1, 0), 0.0036, 0.0006), screw((0, -0.0320, -0.2600), (0, -1, 0), 0.0036, 0.0006))
 
-# ---------------------------------------------------------------- the handle to carry it by
 C0 = -0.2580
 hub = join(rod(0.0283, C0 - 0.0052, C0 + 0.0052, 36), bar(rounded([(-0.0150, 0.0380), (-0.0280, 0.0310), (-0.0372, 0.0405), (-0.0322, 0.0492), (-0.0170, 0.0470)], [0, 0, 0.0046, 0.0046, 0], 6), C0 - 0.0046, C0 + 0.0046), how='UNION')
 hub = join(hub, rod(0.0240, C0 - 0.02, C0 + 0.02, 20), bar([(-0.03, -0.02), (0.03, -0.02), (0.03, 0.0005), (-0.03, 0.0005)], C0 - 0.02, C0 + 0.02))
@@ -124,7 +115,6 @@ add('rod', sweep(way, 0.0033, 12, up=(0, 0, 1))[0])
 add('hold', turned([(-0.2720, 0.0034), (-0.2720, 0.0068), (-0.2730, 0.0082), (-0.2760, 0.0090), (-0.2800, 0.0086), (-0.2860, 0.0080), (-0.2960, 0.0088), (-0.3080, 0.0094), (-0.3200, 0.0092), (-0.3300, 0.0083), (-0.3360, 0.0080), (-0.3410, 0.0087), (-0.3440, 0.0088), (-0.3465, 0.0076), (-0.3470, 0.0060), (-0.3470, 0.0030)], 24, y=0.0560, crease=50, x=-0.0510))
 add('nut', turned([(-0.3470, 0.0030), (-0.3470, 0.0056), (-0.3476, 0.0060), (-0.3500, 0.0060), (-0.3508, 0.0054), (-0.3528, 0.0040), (-0.3536, 0.0001)], 16, y=0.0560, crease=40, x=-0.0510), turned([(-0.2690, 0.0030), (-0.2690, 0.0058), (-0.2696, 0.0062), (-0.2716, 0.0062), (-0.2722, 0.0056), (-0.2722, 0.0030)], 20, y=0.0560, crease=40, x=-0.0510))
 
-# ================================================================ receiver
 W = 0.0235
 shape = flat(rounded([(-0.2300, 0.0045), (0.0040, 0.0045), (0.0200, 0.0105), (0.0350, 0.0105), (0.0350, 0.0420), (-0.2300, 0.0420)], [0, 0.012, 0.010, 0, 0, 0], 6), -W, W)
 shape = join(shape, bar(rect(-W, W, -0.0050, 0.0420, 0.0026, 5), -0.30, 0.10), how='INTERSECT')
@@ -141,7 +131,6 @@ cuts = [tall(rect(-0.0205, 0.0205, -0.2045, -0.0265, 0.0022), 0.0225, 0.06), rod
         flat(rect(-0.0868, 0.0006, 0.0253, 0.0347, 0.0030), 0.0100, 0.04),
         flat(rect(-0.1440, -0.1010, 0.0010, 0.0172, 0.0035), 0.0050, 0.04),
         tall(oblong(0.0036, 0.0150, 0.0015, 3, z=-0.0500), -0.02, 0.0060),
-        # where the horn is cast in
         flat(rect(-0.0590, 0.0310, 0.0120, 0.0385, 0.0040), -0.04, -W + 0.0010)]
 add('receiver', finished(join(shape, *cuts), 0.0006, y=0.0, round_=False))
 back = join(bar(rect(-0.0252, 0.0252, 0.0080, 0.0440, 0.0045), 0.0340, 0.0400), bar(rect(-0.0180, 0.0180, 0.0100, 0.0420, 0.0040), 0.0380, 0.0420), how='UNION')
@@ -152,12 +141,10 @@ add('rivets', *[rivet((-W - 0.0011, y, z), (-1, 0, 0), 0.0019, 0.0009, 10) for z
 add('screws', screw((-W, 0.0072, -0.0820), (-1, 0, 0), 0.0030, 0.0008, 0.9), screw((-W, 0.0345, -0.2130), (-1, 0, 0), 0.0036, 0.0010, 2.2), screw((-W, 0.0345, -0.1800), (-1, 0, 0), 0.0030, 0.0009, 0.2),
     screw((W, 0.0345, -0.2130), (1, 0, 0), 0.0036, 0.0010, 1.2), screw((W, 0.0100, -0.2000), (1, 0, 0), 0.0036, 0.0010, 0.5), screw((W, 0.0100, -0.0600), (1, 0, 0), 0.0032, 0.0009, 2.5), screw((W, 0.0150, 0.0200), (1, 0, 0), 0.0032, 0.0009, 1.7),
     *[screw((s * 0.0222, -0.0165, -0.2190), (s, 0, 0), 0.0034, 0.0009, 1.0 + s) for s in (-1, 1)], *[screw((s * 0.0160, -0.0020, z), (s, 0, 0), 0.0028, 0.0007, z * 90 + s, 14) for s in (-1, 1) for z in (-0.0830, -0.0130)])
-# The lugs of the hinge, its pin, and the plate that throws the empty cases down and forward.
 lug = lambda a, e: flat(rounded([(-0.0300, 0.0405), (-0.0100, 0.0405), (-0.0125, 0.0560), (-0.0275, 0.0560)], [0, 0, 0.0070, 0.0070], 7), a, e)
 add('lugs', *[finished(lug(*sorted((s * 0.0124, s * 0.0222))), 0.0006, y=0.0, round_=False) for s in (-1, 1)])
 add('screws', *[screw((s * 0.0222, 0.0500, -0.0200), (s, 0, 0), 0.0040, 0.0012, 0.7 * s) for s in (-1, 1)])
 
-# ---------------------------------------------------------------- what one sees when the lid is up: tray, guides, chamber
 slot = tall(oblong(0.0060, 0.0480, 0.0030, 5, z=-0.1130), 0.02, 0.05)
 tray = join(tall(rect(-0.0236, 0.0204, -0.1655, -0.0560, 0.0010, 2), 0.0310, 0.0332), slot, box(-0.03, -0.0204, 0.02, 0.05, -0.0725, -0.04))
 guides = [box(x, x + 0.0024, 0.0320, 0.0348, a, e) for x in (-0.0125, 0.0092) for a, e in ((-0.1640, -0.0580),)]
@@ -167,18 +154,15 @@ block = tall(rect(-0.0204, 0.0204, -0.2044, -0.1660, 0.0012, 2), 0.0020, 0.0330)
 block = join(block, solid([np.c_[circle(r, 28), np.full(28, z)] for z, r in ((-0.2100, 0.0050), (-0.1700, 0.0052), (-0.1655, 0.0078))]), solid([[(-0.0055, 0.0240, z) if k else (-0.0055, 0.0400, z) for k in (0, 1)] + [(0.0055, 0.0240, z), (0.0055, 0.0400, z)] for z in (-0.1700, -0.1600)]))
 add('chamber', finished(block, 0.0005, segments=1))
 add('screws', *[screw((s * 0.0135, 0.0330, -0.1950), (0, 1, 0), 0.0032, 0.0008, 1 + s) for s in (-1, 1)])
-# The lip that leads the belt in, bent from plate.
 lip = bend([(-0.0215, 0.0320), (-0.0262, 0.0302), (-0.0325, 0.0248), (-0.0370, 0.0176), (-0.0396, 0.0112), (-0.0436, 0.0082)], 15)
 n = unit(np.c_[-np.gradient(lip[:, 1]), np.gradient(lip[:, 0])])
 add('lip', finished(bar(np.vstack([lip + n * 0.0008, (lip - n * 0.0008)[::-1]]), -0.1610, -0.0790), 0.0005, y=0.0, round_=False),
     *[finished(bar([(-0.0230, 0.0300), (-0.0270, 0.0282), (-0.0324, 0.0224), (-0.0352, 0.0168), (-0.0230, 0.0060)], z - 0.0010, z + 0.0010), 0.0004, y=0.0, round_=False) for z in (-0.1560, -0.0840)])
-# The bracket that the box hangs from, and its catch.
 bracket = join(flat(rect(-0.1640, -0.0990, -0.0215, -0.0065, 0.0020, 3), -0.0262, -0.0215), flat(rect(-0.1620, -0.1010, -0.0110, -0.0075, 0.0010, 3), -0.0290, -0.0255), how='UNION')
 add('bracket', finished(join(bracket, *[box(-0.04, -0.0240, -0.03, 0.0, z - 0.0040, z + 0.0040) for z in (-0.1460, -0.1170)]), 0.0005, y=0.0, round_=False))
 add('screws', *[screw((-0.0262, -0.0165, z), (-1, 0, 0), 0.0026, 0.0007, z * 50, 14) for z in (-0.1560, -0.1070)])
 
-# ---------------------------------------------------------------- the horn, cast in brass, and three rings of its sound
-HX, HY, HZ = -W + 0.0010, 0.0252, -0.0160           # the ground it lies on, its axis, the mouth of its bell
+HX, HY, HZ = -W + 0.0010, 0.0252, -0.0160
 horn = [(0.0268, 0.0001), (0.0268, 0.0026), (0.0262, 0.0032), (0.0248, 0.0034), (0.0240, 0.0030), (0.0236, 0.0021), (0.0180, 0.0021), (0.0174, 0.0030), (0.0158, 0.0030), (0.0152, 0.0022), (0.0100, 0.0025), (0.0040, 0.0031), (-0.0020, 0.0041), (-0.0070, 0.0056), (-0.0110, 0.0076), (-0.0138, 0.0096), (-0.0150, 0.0107), (-0.0156, 0.0112), (-0.0166, 0.0113), (-0.0172, 0.0107), (-0.0166, 0.0096), (-0.0150, 0.0070), (-0.0138, 0.0001)]
 cast = turned(horn, 32, y=HY, crease=45)
 cast.pos = cast.pos * np.array([0.60, 1, 1]) + np.array([HX, 0, 0])
@@ -188,12 +172,11 @@ feet = [finished(flat(rounded([(z - 0.0022, 0.0136), (z + 0.0022, 0.0136), (z + 
 add('horn', *feet, finished(flat(rect(-0.0024, 0.0206, 0.0131, 0.0150, 0.0008, 3), HX - 0.0019, HX + 0.0003), 0.0003, y=0.0, round_=False))
 for r, open_, thick in ((0.0125, 40, 0.00110), (0.0200, 35, 0.00125), (0.0275, 28, 0.00140)):
     t = np.linspace(-1, 1, 17)
-    t = np.sign(t) * (1 - (1 - np.abs(t)) ** 1.5)                     # close together at its ends, which are round
+    t = np.sign(t) * (1 - (1 - np.abs(t)) ** 1.5)
     a, high = np.radians(t * open_), np.sqrt(np.clip(1 - ((np.abs(t) * r * math.radians(open_) - (r * math.radians(open_) - thick)).clip(0) / thick) ** 2, 0.02, 1))
     arc, _ = sweep(np.stack([np.full(17, HX), HY + np.sin(a) * r, HZ + 0.0010 - np.cos(a) * r], -1), thick * high, 10, up=(1, 0, 0), wide=1.0)
     add('rings', arc.pick((arc.pos[..., 0] < HX + 0.0001).any(1)))
 
-# ---------------------------------------------------------------- trigger, guard, grip, butt
 blade = rounded([(-0.0520, -0.0060), (-0.0425, -0.0060), (-0.0420, -0.0150), (-0.0440, -0.0215), (-0.0480, -0.0290), (-0.0505, -0.0295), (-0.0486, -0.0215), (-0.0482, -0.0150)], [0, 0, 0.01, 0.01, 0.001, 0.0010, 0.012, 0.012], 5)
 add('trigger', finished(flat(blade, -0.0031, 0.0031), 0.0011, y=0.0, round_=False))
 line = bent([(0, -0.0240, -0.1080), (0, -0.0345, -0.0880), (0, -0.0350, -0.0350), (0, -0.0390, -0.0120), (0, -0.0400, 0.0)], 0.010, arc=6)
@@ -211,7 +194,6 @@ def grip(y, out=0.0):
 
 add('grip', finished(solid([grip(y) for y in np.linspace(-0.0088, -0.0975, 12)]), 0.0008, round_=False))
 add('foot', finished(solid([grip(y, o) for y, o in ((-0.0970, 0.0008), (-0.1010, 0.0008), (-0.1024, -0.0015))]), 0.0005, round_=False))
-# The butt: narrow where the cheek lies, wide below, with a tongue of steel let into its top.
 STOCK = [(0.0405, 0.0405, 0.0125, 0.0166), (0.0500, 0.0405, 0.0120, 0.0166), (0.0600, 0.0404, 0.0100, 0.0166), (0.0750, 0.0402, 0.0040, 0.0168), (0.1000, 0.0398, -0.0070, 0.0176), (0.1400, 0.0394, -0.0220, 0.0190), (0.1800, 0.0392, -0.0355, 0.0202), (0.2220, 0.0390, -0.0480, 0.0210)]
 a32 = np.linspace(0, 2 * math.pi, 32, endpoint=False)
 
@@ -228,7 +210,6 @@ tongue = join(flat([(0.0390, 0.0340), (0.0390, 0.0412), (0.0700, 0.0409), (0.108
 add('tongue', finished(tongue, 0.0005, y=0.0, round_=False))
 add('screws', screw((0, 0.0410, 0.0560), (0, 1, 0), 0.0036, 0.0009, 1.9, 18), screw((0, 0.0404, 0.0960), (0, 1, 0), 0.0034, 0.0009, 0.5, 18))
 
-# ---------------------------------------------------------------- rear sight: a ladder with a notch at 0.0765
 base = flat(rounded([(0.0020, 0.0410), (0.0320, 0.0410), (0.0320, 0.0445), (0.0290, 0.0475), (0.0050, 0.0475), (0.0020, 0.0445)], [0, 0, 0.001, 0.002, 0.002, 0.001], 3), -0.0140, 0.0140)
 ears = [flat(rounded([(0.0070, 0.0440), (0.0300, 0.0440), (0.0285, 0.0580), (0.0255, 0.0770), (0.0225, 0.0805), (0.0180, 0.0805), (0.0150, 0.0770), (0.0110, 0.0580)], [0, 0, 0.02, 0.003, 0.003, 0.003, 0.003, 0.02], 4), *sorted((s * 0.0110, s * 0.0140))) for s in (-1, 1)]
 add('sight', finished(join(base, *ears, how='UNION'), 0.0006, y=0.0, round_=False))
@@ -241,7 +222,6 @@ r = np.where(np.arange(36) % 2, 0.0058, 0.0052)
 wheel = finished(solid([np.c_[np.sin(teeth) * (r + o), np.cos(teeth) * (r + o), np.full(36, z)] for z, o in ((0.0006, 0.0), (-0.0044, 0.0), (-0.0050, -0.0007))]), 0, smooth_=20, y=0)
 add('wheel', facing_to(wheel, (1, 0, 0), (0.0140, 0.0560, 0.0195)), rivet((0.0190, 0.0560, 0.0195), (1, 0, 0), 0.0024, 0.0010), rivet((-0.0140, 0.0560, 0.0195), (-1, 0, 0), 0.0032, 0.0011))
 
-# ================================================================ bolt
 rib = box(-0.0034, 0.0034, 0.0280, 0.0326, -0.1610, -0.0400)
 body_ = join(rod(0.0124, -0.1640, -0.0300, 24), rib, flat(rounded([(-0.0520, 0.0250), (-0.0380, 0.0250), (-0.0400, 0.0395), (-0.0500, 0.0395)], [0, 0, 0.004, 0.004], 5), -0.0042, 0.0042), how='UNION')
 body_ = join(body_, rod(0.0056, -0.17, -0.1622, 20), box(0.0088, 0.02, 0.0165, 0.0225, -0.1700, -0.1240), *[join(rod(0.02, z - 0.0012, z + 0.0012, 12), rod(0.0116, z - 0.01, z + 0.01, 24)) for z in (-0.0680, -0.0610)])
@@ -250,7 +230,6 @@ add('bolt', finished(rod(0.0009, -0.1632, -0.1600, 10), 0.0002))
 stem = [(0.0060, 0.0040), (0.0335, 0.0040), (0.0342, 0.0052), (0.0356, 0.0058), (0.0372, 0.0055), (0.0400, 0.0060), (0.0440, 0.0066), (0.0500, 0.0068), (0.0560, 0.0066), (0.0600, 0.0056), (0.0622, 0.0036), (0.0630, 0.0001)]
 add('knob', facing_to(facing(lathe([(-x, r) for x, r in stem], 28, (0, 0, 0.040, 0.066), crease=40)), (1, 0, 0), (0, BOLT[1], BOLT[2])))
 
-# ================================================================ lid
 plate = tall(rect(-0.0238, 0.0238, -0.2070, -0.0300, 0.0030), 0.0428, 0.0490)
 hump = solid([np.c_[c[:, 0], np.full(len(c), y), c[:, 1]] for y, c in ((0.0470, rect(-0.0202, 0.0202, -0.2030, -0.0330, 0.0040)), (0.0505, rect(-0.0202, 0.0202, -0.2030, -0.0330, 0.0040)), (0.0600, rect(-0.0176, 0.0176, -0.1985, -0.0385, 0.0036)), (0.0622, rect(-0.0158, 0.0158, -0.1965, -0.0410, 0.0030)))])
 knuckle = flat(rounded([(-0.0480, 0.0450), (-0.0180, 0.0436), (-0.0134, 0.0470), (-0.0134, 0.0530), (-0.0200, 0.0566), (-0.0330, 0.0590), (-0.0480, 0.0590)], [0, 0.004, 0.004, 0.005, 0.006, 0.01, 0], 5), -0.0118, 0.0118)
@@ -260,19 +239,17 @@ under = join(tall(rect(-0.0160, 0.0160, -0.1900, -0.0520, 0.0030), 0.03, 0.0575)
 add('lid', finished(join(join(plate, hump, knuckle, nose, *ribs, how='UNION'), under), 0.0007, y=0.0, round_=False))
 latch = flat(rounded([(-0.1990, 0.0600), (-0.1990, 0.0645), (-0.1965, 0.0662), (-0.1800, 0.0650), (-0.1780, 0.0615), (-0.1780, 0.0600)], [0, 0.0012, 0.0012, 0.002, 0.001, 0], 4), -0.0105, 0.0105)
 add('latch', finished(join(latch, *[box(-0.02, 0.02, 0.0647, 0.07, z - 0.0007, z + 0.0007) for z in np.arange(-0.1955, -0.1820, 0.0026)]), 0.0003, y=0.0, round_=False))
-SIGN = (0.0144, -0.0670, 0.0205)            # half its width, its middle, half its length
+SIGN = (0.0144, -0.0670, 0.0205)
 sign = tall(oblong(SIGN[0], SIGN[2], 0.0020, 4, z=SIGN[1]), 0.0616, 0.0631)
 add('sign', finished(sign, 0.0004, y=0.0, round_=False))
 add('pegs', *[rivet((sx * 0.0122, 0.0631, SIGN[1] + sz * 0.0182), (0, 1, 0), 0.0013, 0.0007, 12) for sx in (-1, 1) for sz in (-1, 1)])
 add('caps', *[rivet((s * 0.0194, 0.0555 - 0.0008, z), (s, 0.27, 0), 0.0023, 0.0012, 10) for s in (-1, 1) for z in (-0.1880, -0.1580, -0.1280, -0.0980, -0.0680, -0.0450)])
-# Under it: the curved track that the bolt works, two claws that pull the belt, and their spring.
 track = bend([(0.0060, -0.0560), (0.0050, -0.0850), (-0.0020, -0.1150), (-0.0040, -0.1400), (-0.0030, -0.1800)], 13)
 n = unit(np.c_[-np.gradient(track[:, 1]), np.gradient(track[:, 0])])
 for s in (-1, 1):
     add('under', finished(tall(np.vstack([track + n * s * 0.0068, (track + n * s * 0.0048)[::-1]]), 0.0490, 0.0580), 0.0003, y=0.0, round_=False))
 add('under', *[finished(flat(rounded([(z - 0.0070, 0.0580), (z - 0.0070, 0.0480), (z - 0.0045, 0.0440), (z + 0.0045, 0.0440), (z + 0.0070, 0.0480), (z + 0.0070, 0.0580)], 0.001, 2), -0.0145, -0.0090), 0.0004, y=0.0, round_=False) for z in (-0.1420, -0.1000)])
 
-# ================================================================ the box with the belt
 BX, BZ = -0.0625, -0.1200
 mouth = lambda: tall(rect(-0.0725, -0.0425, -0.1580, -0.0820, 0.0030, 4), -0.0600, 0.02)
 can = tall(oblong(0.0328, 0.0650, 0.0070, 6, BX, BZ), -0.0960, -0.0180)
@@ -283,7 +260,6 @@ top = tall(oblong(0.0344, 0.0666, 0.0084, 6, BX, BZ), -0.0225, -0.0068)
 top = join(top, tall(oblong(0.0298, 0.0620, 0.0055, 6, BX, BZ), -0.0078, 0.01))
 top = join(join(top, tall(rect(-0.0750, -0.0400, -0.1605, -0.0795, 0.0045, 5), -0.0100, -0.0052), how='UNION'), mouth())
 add('top', finished(top, 0.0006, y=0.0, round_=False))
-# A clasp on the end that looks at us, and a bail on the side to carry it by.
 hasp = [(BZ + 0.0600, -0.0075), (BZ + 0.0600, -0.0050), (BZ + 0.0690, -0.0050), (BZ + 0.0705, -0.0080), (BZ + 0.0694, -0.0230), (BZ + 0.0680, -0.0330), (BZ + 0.0705, -0.0370), (BZ + 0.0685, -0.0380), (BZ + 0.0645, -0.0340), (BZ + 0.0665, -0.0230), (BZ + 0.0675, -0.0085)]
 add('clasp', finished(flat(rounded(hasp, [0, 0.0006, 0.002, 0.002, 0.002, 0.003, 0.0005, 0.0005, 0.003, 0.002, 0.001], 3), BX - 0.0085, BX + 0.0085), 0.0005, y=0.0, round_=False))
 wire = bent([(BX - 0.0365, -0.0150, BZ + 0.0300), (BX - 0.0375, -0.0330, BZ + 0.0300), (BX - 0.0375, -0.0330, BZ - 0.0300), (BX - 0.0365, -0.0150, BZ - 0.0300)], 0.0070, arc=6)
@@ -298,7 +274,6 @@ for i, (x, y) in enumerate(BELT):
 
 
 def hoop(c, r, open_, gap, z0, z1, thick=0.0006):
-    """A spring clip around a cartridge, open towards the angle open_."""
     t = np.linspace(open_ + gap, open_ + 2 * math.pi - gap, 11)
     e = np.stack([np.cos(t), np.sin(t)], 1)
     return bar(np.vstack([c + e * r, (c + e * (r + thick))[::-1]]), z0, z1)
@@ -307,7 +282,7 @@ def hoop(c, r, open_, gap, z0, z1, thick=0.0006):
 for i in range(len(BELT) - 1):
     a_, b_ = BELT[i], BELT[i + 1]
     d = unit(b_ - a_)
-    up = np.array([-d[1], d[0]])                   # away from the gun
+    up = np.array([-d[1], d[0]])
     open_ = math.atan2(-up[1], -up[0])
     q = np.vstack([a_ + up * 0.0052, a_ + up * 0.0058, b_ + up * 0.0058, b_ + up * 0.0052])
     link = join(hoop(a_, 0.0052, open_, 0.75, -0.1000, -0.1060), hoop(b_, 0.0051, open_, 0.75, -0.1085, -0.1145), bar(q, -0.1090, -0.1055), how='UNION')
@@ -323,7 +298,6 @@ if TO.endswith('.npz'):
     np.savez(TO, pos=mesh.pos, nor=mesh.nor, uv=mesh.uv, part=mesh.part, names=np.array(sorted(PARTS, key=PARTS.get)))
     sys.exit()
 
-# ================================================================ the sheet, and the shade in the corners
 WEIGHT = dict(barrel=0.98, bare=0.50, bell=0.95, throat=0.45, muzzle=0.6, bore=0.4, front=1.0, legs=0.45, forend=0.70, cap=0.7, hub=0.9, rod=0.8, hold=1.0, nut=0.9, receiver=1.15, back=1.0, rivets=1.0, lugs=1.3, tray=0.85, chamber=0.65,
               lip=0.9, bracket=0.6, horn=1.9, rings=1.9, trigger=0.6, guard=0.4, grip=0.40, foot=0.2, butt=0.85, tongue=1.3, shoe=0.2, sight=1.3, leaf=1.7, slide=1.7, wheel=0.9, bolt=0.75, knob=0.9, lid=1.45, latch=1.4, sign=2.3, pegs=1.4, caps=1.3, under=0.35,
               can=0.85, top=1.2, clasp=0.9, rounds=1.15, links=1.0, screws=1.1)
@@ -335,7 +309,6 @@ def weight(m):
     f = unit(np.cross(m.pos[:, 1] - m.pos[:, 0], m.pos[:, 2] - m.pos[:, 0]))
     of, c = names[m.part], m.pos.mean(1)
     far = np.hypot(c[:, 0], c[:, 1] - 0.020)
-    # An island goes as a whole: what is turned away from the eye, and what lies inside, gets little.
     w = np.where((of == 'barrel') & (np.abs(f[:, 2]) > 0.8), 0.32, w)
     w = np.where((of == 'barrel') & (far < 0.019), 0.32, w)
     r = of == 'receiver'
@@ -357,7 +330,6 @@ X, Y, Z = (sheet.pos[..., i] for i in range(3))
 NX, NY, NZ = (sheet.nor[..., i] for i in range(3))
 on = lambda *n: np.isin(part, [number(q) for q in n])
 print('  dots per mm where it counts', round(float(1 / np.median(sheet.mpu[sheet.at[on('lid')]]) / 2000), 2))
-# What moves throws no shade on what stays, or it would be left behind there.
 body = ~is_(*MOVES, *BOXED, *COVERS)
 for with_, for_ in ((body, ~on(*MOVES, *BOXED, *COVERS)), (body | is_(*MOVES), on(*MOVES)), (is_(*BOXED), on(*BOXED)), (is_(*COVERS), on(*COVERS))):
     p.shade = np.where(for_, shaded(mesh.pick(with_), reach=0.020), p.shade)
@@ -376,7 +348,6 @@ def full(k, v):
 
 
 def paint(k, much, base=None, rough=None, metal_=None):
-    """Paint.to() for the dots of k alone, everything given for those: the sheet is large, and what is worked on is small."""
     much = np.broadcast_to(np.clip(np.asarray(much, np.float32), 0, 1), (int(k.sum()),))
     if base is not None:
         p.base[k] = mix(p.base[k], np.asarray(base, np.float32), much[:, None])
@@ -391,15 +362,13 @@ receiver, can = on('receiver'), on('can', 'top')
 b.inside |= receiver & (np.hypot(X, Y - 0.020) < 0.0137) | receiver & (np.abs(X) < 0.0207) & (Z > -0.2047) & (Z < -0.0262) & (Y > 0.0222)
 b.inside |= can & (np.abs(X + 0.0575) < 0.0152) & (np.abs(Z + 0.120) < 0.0382) & (Y < -0.0085)
 b.wear(metal_ & ~on('rounds', 'links', 'bolt', 'bore', 'muzzle', 'throat', 'sign', 'under', *COATED), mesh, holes=np.array(HOLES))
-b.wear(on(*COATED), mesh, sharp=17)       # paint goes from blunt edges too
-# No edge is worn the same all along: here and there it is still blue, and corners go first.
+b.wear(on(*COATED), mesh, sharp=17)
 part_way = smooth(-0.55, 0.65, 0.9 * b.middle + 0.7 * b.broad)
 b.fine *= 0.34 + 0.80 * part_way
 b.edge *= 0.40 + 0.75 * part_way
 print('  worn edges found')
 
 
-# ================================================================ steel
 def steel():
     hands = 0.9 * on('latch') + 0.15 * on('lugs', 'sight', 'tongue') + 0.7 * on('hub', 'rod') + 0.3 * on('back') + 0.9 * on('knob')
     hands[receiver] = 0.10 * smooth(0.036, 0.042, Y[receiver]) * smooth(-0.03, 0.0, Z[receiver]) + 0.45 * smooth(0.010, -0.004, Y[receiver]) * smooth(-0.09, -0.03, Z[receiver])
@@ -408,12 +377,9 @@ def steel():
     rub += 0.55 * on('lip', 'tray') * (NY > 0.2)
     b.blued(metal_ & ~on(*BRASSY, 'bolt', 'bore', 'muzzle', 'links', 'legs', 'guard', 'shoe', 'foot', 'can', 'top', 'lid'), hands.astype(np.float32), rub, 0.0, keep=0)
     b.blued(on('legs', 'guard', 'shoe', 'foot'), 0.4, 0, 0.35, keep=0, base=('#4d4f50', '#524b43'))
-    # What will be painted has steel under it that was never blued, and has rusted a little wherever the paint has gone.
     b.blued(on('can', 'top', 'lid'), 0.2, 0, 0.45, keep=0, base=('#5c5b58', '#5a4d42'))
-    # Old oil, dark, wiped along the gun.
     k = receiver & ~b.inside
     paint(k, (0.55 - 0.35 * (NY[k] > 0.7)) * smooth(-0.1, 0.8, b.along[k] + 0.5 * b.broad[k]), tone('#24272a'), 0.24)
-    # The fins stand in the heat: brown between them.
     k = on('barrel')
     far = np.hypot(X[k], Y[k] - 0.020)
     paint(k, smooth(0.0225, 0.0190, far) * 0.7, tone('#1c1613'), 0.66, 0.6)
@@ -430,7 +396,6 @@ def white():
     paint(k, smooth(0.95, 0.5, p.shade[k]) * 0.7, tone('#1a1714'), 0.6, 0.6)
     k = on('chamber')
     paint(k, smooth(-0.1700, -0.1658, Z[k]) * 0.8, tone('#8d8a84') * (1 + 0.15 * b.along[k])[:, None], 0.26, 1.0)
-    # Grease and powder where the empty cases fly out, and a dark line of oil under the bolt.
     k = receiver & (X > 0.0220) & ~b.inside
     d = np.hypot((Z[k] + 0.1225) / 0.040, (Y[k] - 0.0100) / 0.018)
     paint(k, 0.55 * smooth(1.6, 0.6, d) * smooth(-0.6, 0.7, b.middle[k]), tone('#151311'), 0.62, 0.4)
@@ -441,7 +406,6 @@ def white():
 
 
 def yellow():
-    """Brass that nobody polishes: brown, with bright places where a sleeve or a hand goes."""
     k = on('bell', 'nut', 'horn', 'rings', 'sign')
     wide, mid, fine = chance(k)
     edge, line = b.edge[k], b.fine[k]
@@ -449,7 +413,6 @@ def yellow():
     paint(k, smooth(0.35, 1.05, 0.9 * edge + 0.7 * line + 0.35 * mid + 0.15), tone('#d0a253') * (1 + 0.08 * fine)[:, None], 0.25, 1.0)
     paint(k, smooth(0.9, 0.45, p.shade[k]) * 0.8, tone('#1f1509'), 0.62, 0.6)
     k = on('bell')
-    # Heat has blued its throat, and salt water runs green out of the groove.
     paint(k, 0.55 * smooth(-0.700, -0.655, Z[k]) * smooth(-0.5, 0.5, b.middle[k] + 0.3), tone('#3a2a1c'), 0.42, 1.0)
     paint(k, 0.55 * smooth(0.45, 0.95, b.middle[k] + 0.5 * b.broad[k] + 0.35 * smooth(0.035, 0.0, Y[k])) * (1 - smooth(0.1, 0.5, b.fine[k])), tone('#4c6a5a'), 0.72, 0.3)
     k = on('throat')
@@ -458,7 +421,6 @@ def yellow():
     b.brass(on('rounds'))
     k = on('rounds')
     paint(k, 1.0 * (Z[k] < -0.0900 - 0.0456), tone('#9a6446') * (1 + 0.1 * b.middle[k])[:, None], 0.28, 1.0)
-    # The primer, and the groove around it.
     r = np.min([np.hypot(X[k] - x, Y[k] - y) for x, y in BELT], 0) * 1000
     base = NZ[k] > 0.9
     b.high[k] -= base * (1.6e-4 * smooth(0.30, 0.10, np.abs(r - 2.35)))
@@ -472,12 +434,10 @@ white()
 yellow()
 
 
-# ================================================================ paint: sea green, eighty years of it
 def coat():
     k = on('lid', 'can', 'top', 'caps')
     wide, mid, fine = chance(k)
     at = sheet.pos[k]
-    # It chips in sharp flakes from the edges on, and in a few places on the flat. Under it is red lead, under that is steel.
     flake = noise(at, 0.0075, 6, 71)
     worn = 1.05 * b.edge[k] + 0.75 * b.fine[k] + 0.62 * flake + 0.28 * wide + 0.10 * noise(at, 0.045, 2, 73)
     worn = worn + 0.14 * np.isin(part[k], [number('caps')]) - 0.9 * b.inside[k]
@@ -486,11 +446,9 @@ def coat():
     lead = mix(tone('#5c2a1b'), tone('#6e3a26'), smooth(-0.4, 0.5, mid)[:, None])
     paint(k, under, lead, 0.72, 0.0)
     green = mix(tone('#23322d'), tone('#33433b'), smooth(-0.6, 0.6, 0.8 * wide + 0.5 * mid)[:, None]) * (1 + 0.07 * fine)[:, None]
-    # Faded where the light has stood on it, and worn smooth where hands go.
     green = mix(green, tone('#4d5b51'), (0.40 * smooth(0.1, 0.9, wide + 0.4 * mid) * (NY[k] > 0.5))[:, None])
     paint(k, top_, green, np.clip(0.46 + 0.10 * mid + 0.06 * fine, 0.2, 0.9), 0.0)
     b.high[k] += top_ * 9.0e-5 + under * 5.0e-5 + 0.5e-5 * noise(at, 0.0011, 2, 75) * top_
-    # A dark run below every rivet and every edge, and dirt where no rag gets.
     down = noise(at * np.array([1, 0.06, 1]), 0.0030, 3, 77)
     paint(k, smooth(0.45, 0.95, down + 0.4 * mid) * 0.35 * (np.abs(NY[k]) < 0.6), tone('#1a1510'), 0.60)
     paint(k, smooth(0.92, 0.45, p.shade[k]) * 0.75, tone('#0f0d0a'), 0.72)
@@ -504,12 +462,10 @@ def coat():
 coat()
 print('  painted')
 
-# ================================================================ words, marks and signs
 STENCIL = 'stardos-stencil.woff2'
 
 
 def marks():
-    """The number on the lid, the watch on the box: put on once, with a brush, through sheet brass."""
     q = Plate(34, 40, 24)
     q.touch = ndimage.gaussian_filter(q.text('07', 0, 0, 20.0, STENCIL, gap=0.6), 1.3)
     k = on('lid') & (NY > 0.8) & (Y > 0.0610)
@@ -533,14 +489,12 @@ def stencilled(plate, k, a, up, colour, left):
     touch = b.lay(plate, k, full(k, a), full(k, up))[1][k]
     at = sheet.pos[k]
     keep = smooth(-0.10, 0.02, 0.8 * noise(at, 0.0050, 5, 81) + 0.3 * noise(at, 0.0012, 2, 82) - 0.45 * b.edge[k] + left) * smooth(0.40, 0.60, touch)
-    # Where the paint below has gone, this has gone with it.
     keep = keep * (p.metal[k] < 0.3) * (1 - 0.7 * b.hair[k])
     paint(k, keep * 0.90, tone(colour) * (1 + 0.10 * b.middle[k] + 0.06 * b.small[k])[:, None], 0.62, 0.0)
     b.high[k] += keep * 3.5e-5
 
 
 def lead_line():
-    """The barrel as a sounding line: every land is a fathom, painted white, with a bar at five and ten."""
     k = on('barrel') & (np.abs(np.hypot(X, Y - 0.020) - LAND) < 0.0004) & (np.abs(NZ) < 0.6)
     a, z = np.arctan2(X[k], Y[k] - 0.020), Z[k]
     white = np.zeros(len(a), np.float32)
@@ -550,12 +504,10 @@ def lead_line():
         q.touch = ndimage.gaussian_filter(q.text(str(i + 1), 0, 0.2 if i % 5 < 4 else 0, 8.0 if i % 5 < 4 else 6.4, STENCIL, gap=0.3), 1.2)
         here = np.abs(z - mid) < 0.0060
         v = -(z[here] - mid) * 1000
-        # One is read from behind, one from either side.
         for turn, to in ((-0.25, 0), (-1.22, -1), (1.22, 1)):
             far = ((a[here] - turn + math.pi) % (2 * math.pi) - math.pi) * LAND * 1000
             px = q.px(np.stack([far, v] if to == 0 else [v * to, -far * to], -1))
             white[here] = np.maximum(white[here], ndimage.map_coordinates(q.touch, [px[:, 1] - 0.5, px[:, 0] - 0.5], order=1, cval=0))
-        # Between the numbers a scale of short strokes, at five and ten a ring on either side.
         t = (a[here] / math.radians(7.5)) % 1
         stroke = smooth(0.17, 0.10, np.abs(t - 0.5)) * (v < -3.6) * (np.abs(a[here] + 0.25) > 0.20) * (np.abs(np.abs(a[here]) - 1.22) > 0.20) if i % 5 < 4 else smooth(3.7, 3.9, np.abs(v)) * smooth(5.0, 4.8, np.abs(v))
         white[here] = np.maximum(white[here], stroke)
@@ -574,7 +526,6 @@ def engraved():
 
 
 def stamped():
-    """What the armoury has struck into it: an anchor and the year, and the number of the gun on every piece that was fitted to it."""
     q = Plate(30, 14, 30)
     for line, w in (([(-6, 3.6), (-6, -3.4)], 0.55), ([(-8.3, 2.0), (-3.7, 2.0)], 0.5), ([(-9.4, -1.0), (-8.6, -2.9), (-6, -3.9), (-3.4, -2.9), (-2.6, -1.0)], 0.6), ([(-10.2, -1.9), (-9.4, -0.7), (-8.4, -1.5)], 0.45), ([(-3.6, -1.5), (-2.6, -0.7), (-1.8, -1.9)], 0.45), ([(-6 + 0.85 * math.sin(t), 4.5 + 0.85 * math.cos(t)) for t in np.linspace(0, 6.28, 14)], 0.4)):
         q.stroke(line, w, 0.24, (1, 1))
@@ -589,7 +540,6 @@ def stamped():
 
 
 def line_of(q, words, y, tall, gap, wide):
-    """Letters that keep within `wide` mm: smaller if they have to be."""
     m = q.text(words, 0, y, tall, gap=gap)
     at = np.nonzero(m.max(0) > 0.3)[0]
     much = (at[-1] - at[0]) / q.fine / wide if at[0] > 0 and at[-1] < q.w - 1 else 1.35
@@ -597,7 +547,6 @@ def line_of(q, words, y, tall, gap, wide):
 
 
 def plaque():
-    """What the keeper of the horn has to know, cast in brass, dark between the letters."""
     q = Plate(30, 43, 30)
     w, h = SIGN[0] * 1000, SIGN[2] * 1000
     gx, gy = np.meshgrid((np.arange(q.w) + 0.5) / 30 - 15, 21.5 - (np.arange(q.h) + 0.5) / 30)
@@ -618,13 +567,11 @@ def plaque():
 
 
 def ground():
-    """Behind the horn: beaten matt and dark, with the lines of a swell cut into it."""
     k = receiver & (np.abs(X + W - 0.0010) < 0.0002) & (NX < -0.9)
     q = Plate(94, 30, 24)
     q.inside[:] = True
     gx, gy = np.meshgrid((np.arange(q.w) + 0.5) / 24 - 47, 15 - (np.arange(q.h) + 0.5) / 24)
     q.punch(np.ones_like(q.inside), 0.75, 0.085, 4)
-    # The swell below, closer and flatter towards the horizon.
     flat_ = q.high.copy()
     for i, (y, amp, long, wide_) in enumerate(((-10.4, 0.85, 14.8, 1.05), (-7.0, 0.65, 11.8, 0.90), (-4.3, 0.48, 9.3, 0.76), (-2.2, 0.33, 7.3, 0.62))):
         s_ = np.linspace(-44.5, 44.5, 260)
@@ -637,7 +584,6 @@ def ground():
 
 
 def ladder():
-    """Fine lines across the leaf of the sight, so that no lamp shines in the eye, and a scale of white strokes."""
     k = on('leaf') & (NZ > 0.8)
     x, y = X[k] * 1000, Y[k] * 1000
     paint(k, 0.75, tone('#17181a'), 0.62)
@@ -653,9 +599,7 @@ def ladder():
     b.high[k] -= 0.9e-4 * (1 - f) * fine_
 
 
-# ================================================================ wood
 def timber(k, along, centre, seed, dark=1.0):
-    """Walnut out of one tree: rings about an axis beside the piece, pores that run with the grain, and oil. along: the way of the grain."""
     at = sheet.pos[k].astype(np.float64)
     way = unit(np.asarray(along, float))
     far = at @ way
@@ -664,7 +608,6 @@ def timber(k, along, centre, seed, dark=1.0):
     r = np.linalg.norm(flow - (flow @ way)[:, None] * way, axis=1)
     ring = (r / 0.0037 + 0.30 * noise(at, 0.03, 2, seed + 5)) % 1
     late = smooth(0.35, 0.92, ring) * smooth(1.0, 0.95, ring)
-    # Every fibre begins somewhere else, or the lattice of the noise shows as bricks.
     side = flow - (flow @ way)[:, None] * way
     start = far + 0.090 * noise(side, 0.0011, 2, seed + 11) + 0.045 * noise(side, 0.0004, 1, seed + 12)
     fibre = noise(side + start[:, None] * way * 0.012, 0.0016, 3, seed + 7)
@@ -697,7 +640,6 @@ def oiled_wood():
     nicks = scratches(420, 150, 5, along=0.3, thin=2)[k]
     paint(k, nicks * 0.45, tone('#24150c'), 0.7)
     b.high[k] -= nicks * 6e-5
-    # The grip is checkered.
     k = on('grip') & (np.abs(NX) > 0.55) & (Y < -0.020) & (Y > -0.090)
     u, v = (Y[k] + Z[k] * 0.9) / 0.0019, (Y[k] - Z[k] * 0.9) / 0.0019
     d = np.minimum(np.abs(u % 1 - 0.5), np.abs(v % 1 - 0.5)) * 2
@@ -706,7 +648,6 @@ def oiled_wood():
 
 
 def grained():
-    """The last pass of the emery cloth: along the gun on all that was milled, and too fine to see for itself."""
     k = metal_ & (p.metal > 0.5)
     g = np.random.default_rng(5).normal(0, 1, (N // 2, N // 2)).astype(np.float32)
     g = np.repeat(np.repeat(ndimage.gaussian_filter(g, 0.6), 2, 0), 2, 1)[k]
@@ -718,7 +659,6 @@ for work in (marks, lead_line, engraved, stamped, plaque, ground, ladder, oiled_
     work()
     print('  ' + work.__name__)
 
-# ================================================================ done
 pictures = b.pictures()
 nodes = dict(body=(mesh.pick(body), np.zeros(3)), bolt=(mesh.pick(is_(*MOVES)), BOLT), mag=(mesh.pick(is_(*BOXED)), MAG), cover=(mesh.pick(is_(*COVERS)), COVER))
 write(TO, 'lmg', nodes, dict(sight=(0, 0.0765, 0.020), muzzle=(0, 0.020, -0.735), eject=(0.028, 0.008, -0.120)), pictures, (92, 93, 87))

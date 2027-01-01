@@ -12,7 +12,6 @@ from shop import N, Mesh, Paint, loose, picture, read, relay, rounder, scratches
 RAW = sys.argv[1]
 TO = sys.argv[2]
 
-# ---------------------------------------------------------------- the pieces
 FRAME, LEFT, RIGHT, SCREW, STOP, FRONT, BUTTON, PIN = 0, 1, 2, 4, 7, 8, 9, 10
 SLIDE, RAMP, SAFETY, RIDER, LEAF, NEEDLE = range(20, 26)
 HAMMER, TRIGGER, MAG, ROUND, TAG = 30, 31, 40, 41, 50
@@ -20,7 +19,6 @@ raw = read(os.path.join(RAW, 'service_pistol.gltf'), by='node')
 
 
 def part(name, first, home=(0, 0, 0)):
-    """One node of the file on our axes: there the barrel looks along x."""
     m = raw['service_pistol_' + name]
     m = loose(Mesh(*(np.stack([a[..., 2], a[..., 1], -a[..., 0]], -1) for a in (m.pos + np.array(home), m.nor)), m.uv))
     m.part += first
@@ -28,7 +26,6 @@ def part(name, first, home=(0, 0, 0)):
 
 
 def turned(m, at, angle):
-    """Around x through (y, z)."""
     c, s = math.cos(angle), math.sin(angle)
     way = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
     at = np.array([0, *at])
@@ -38,12 +35,11 @@ def turned(m, at, angle):
 
 frame, slide, mag = part('pistol_a', FRAME), part('slide_a', SLIDE), part('magazine_loaded', MAG, (0.1, 0, 0))
 hammer, trigger = turned(part('hammer_a', HAMMER), (0.0494, 0.0290), 0.55), part('trigger_a', TRIGGER)
-frame = frame.pick(frame.part != 3)                     # one screw of the left grip makes room for the tag
+frame = frame.pick(frame.part != 3)
 frame.part[np.isin(frame.part, (4, 5, 6))] = SCREW
 for m, on in ((frame, np.isin(frame.part, (FRAME, FRONT, PIN))), (trigger, trigger.part == TRIGGER)):
-    m.pos[on, :, 0] += 0.00055                          # the barrel and its sight stood a hair to the left
+    m.pos[on, :, 0] += 0.00055
 
-# A little larger than it was and with a longer grip: the hands are made for that. A magazine is as long as its grip.
 SCALE, HOME, LONG = 1.05, np.array([0, -0.038, 0.011]), 1.12
 
 
@@ -58,12 +54,11 @@ def fit(p):
 rounds = [mag.pick(mag.part == i) for i in range(MAG + 1, MAG + 10)]
 rounds.sort(key=lambda m: -m.pos[..., 1].mean())
 steps = [fit(m.pos.reshape(-1, 3).mean(0)) - fit(rounds[0].pos.reshape(-1, 3).mean(0)) for m in rounds]
-top = rounds[0]                                          # they are all the same: one place on the sheet for all of them
+top = rounds[0]
 top.pos, top.part[:] = (top.pos - top.pos.reshape(-1, 3).mean(0)) * SCALE + fit(top.pos.reshape(-1, 3).mean(0)), ROUND
 mag = mag.pick(mag.part == MAG)
 for m in (frame, slide, hammer, trigger, mag):
     m.pos = fit(m.pos)
-# Sights one can find in a dark hall: a wider notch, a stronger post, and both of the same height.
 SIGHT = 0.0457
 rear = np.isin(slide.part, (RAMP, RIDER, LEAF))
 v = slide.pos[rear]
@@ -85,8 +80,7 @@ muzzle = muzzle[muzzle[:, 2] < muzzle[:, 2].min() + 2e-4]
 BORE_X, BORE_Y, END = (muzzle[:, 0].min() + muzzle[:, 0].max()) / 2, (muzzle[:, 1].min() + muzzle[:, 1].max()) / 2, muzzle[:, 2].min()
 print(f'  bore at x {BORE_X:.4f}, y {BORE_Y:.4f}, muzzle at {END:.4f}')
 
-# The tag of brass follows the round of the grip where the screw was.
-TAG_AT, TAG_A, TAG_B = np.array([-0.0612, 0.0238]), 0.0125, 0.0088      # y, z, half its length and its height
+TAG_AT, TAG_A, TAG_B = np.array([-0.0612, 0.0238]), 0.0125, 0.0088
 near = (gun.part == LEFT) & (gun.nor[..., 0].mean(1) < -0.8) & (np.hypot(*(gun.pos[..., 1:].mean(1) - TAG_AT).T) < 0.022)
 q = gun.pos[near].reshape(-1, 3)
 sides = lambda y, z: np.stack([np.ones_like(y), y, z, y * y, y * z, z * z], -1)
@@ -120,14 +114,12 @@ def disc(rings=((0, 1.0), (0.55, 1.0), (0.80, 1.0), (0.93, 0.97), (0.975, 0.86),
 
 tag = disc()
 
-# ---------------------------------------------------------------- the pictures, without what somebody wrote on them
 at = lambda name: picture(os.path.join(RAW, 'textures', f'service_pistol_{name}_4k.jpg'))
 p = Paint(at('diff'), at('nor_gl'), at('arm'))
 red = np.clip((p.base[..., 0] - 2.5 * p.base[..., 1]) * 4, 0, 1) * (p.base[..., 0] > 0.15) * (p.base[..., 2] < 0.05)
 
 
 def film(v):
-    """A soap film over the hole: only the rim of `v` counts."""
     v = v.copy()
     h, w = v.shape
     u, t = np.arange(w)[None] / (w - 1), np.arange(h)[:, None] / (h - 1)
@@ -138,7 +130,6 @@ def film(v):
 
 
 def clean(x0, y0, x1, y1, from_x, from_y, soft=10):
-    """Like wipe(), but the clean piece takes on the light and the shine of the place where it comes to lie, and the slopes run on through it."""
     pad = 60
     k = np.ones((y1 - y0, x1 - x0), np.float32)
     k[0], k[-1], k[:, 0], k[:, -1] = 0, 0, 0, 0
@@ -159,26 +150,24 @@ def clean(x0, y0, x1, y1, from_x, from_y, soft=10):
         a[to] += (run - a[to]) * k
 
 
-# The slopes came as a JPEG: on oiled steel its small squares show. What is nearly even gets even, what is an edge stays.
 for a in (p.sx, p.sy):
     even = ndimage.gaussian_filter(a, 7)
     a += (even - a) * smooth(0.030, 0.012, np.abs(a - even))
-clean(160, 1694, 385, 1790, 640, 1694)                  # "Military Issue, Kal. 9mm" on the slide
-clean(2630, 4003, 2960, 4066, 1800, 3085, soft=5)       # the number of the frame
-clean(3140, 2355, 3290, 2590, 3400, 3510)               # "9 ROUNDS, Kal. 9 mm" on the magazine
-here = slice(2347, 2598), slice(3132, 3298)              # and what is left of its shadow
+clean(160, 1694, 385, 1790, 640, 1694)
+clean(2630, 4003, 2960, 4066, 1800, 3085, soft=5)
+clean(3140, 2355, 3290, 2590, 3400, 3510)
+here = slice(2347, 2598), slice(3132, 3298)
 for a in (p.rough, p.shade, p.sx, p.sy):
     a[here] = film(ndimage.gaussian_filter(a[2300:2650, 3090:3340], 4)[47:47 + 251, 42:42 + 166])
 grain = p.base[here].mean(-1)
 grain = np.clip(grain / np.maximum(ndimage.gaussian_filter(grain, 12), 1e-4), 0.8, 1.25)
 for i in range(3):
     p.base[here + (i,)] = film(ndimage.gaussian_filter(p.base[2300:2650, 3090:3340, i], 4)[47:47 + 251, 42:42 + 166]) * grain
-clean(1394, 1426, 1444, 1476, 1340, 1436, soft=5)       # the F of the safety
-clean(560, 3872, 638, 4000, 2600, 3280, soft=5)         # the numbers of the rear sight
+clean(1394, 1426, 1444, 1476, 1340, 1436, soft=5)
+clean(560, 3872, 638, 4000, 2600, 3280, soft=5)
 
 
 def along(x0, y0, x1, y1, dx, dy, soft=4):
-    """Half a word lies across an edge: takes everything, colour, dullness and slopes, from (dx, dy) further along that edge."""
     k = np.zeros((y1 - y0 + 2, x1 - x0 + 2), np.float32)
     k[1:-1, 1:-1] = 1
     k = np.clip(ndimage.distance_transform_edt(k) / soft, 0, 1).astype(np.float32)[1:-1, 1:-1]
@@ -187,9 +176,9 @@ def along(x0, y0, x1, y1, dx, dy, soft=4):
         a[to] += (a[of].copy() - a[to]) * (k[..., None] if a.ndim == 3 else k)
 
 
-along(584, 1418, 660, 1474, 76, -21)                    # half a word under an edge
-along(568, 1430, 588, 1456, -2, -22)                    # and where it begins, around the corner
-disc = slice(3866, 3912), slice(1824, 1876)             # a crescent on a disc, only in the slopes: there it is flat
+along(584, 1418, 660, 1474, 76, -21)
+along(568, 1430, 588, 1456, -2, -22)
+disc = slice(3866, 3912), slice(1824, 1876)
 for a in (p.sx, p.sy):
     a[disc] = np.median(a[disc])
 z = 1 / np.sqrt(1 + p.sx ** 2 + p.sy ** 2)
@@ -198,7 +187,6 @@ old = p
 
 
 def weight(m):
-    """Sharp where the eye is, small where it never looks."""
     if m.part[0] == TAG:
         return np.full(len(m.pos), 1.9)
     n, c, u = m.nor.mean(1), m.pos.mean(1), np.clip((m.uv.mean(1) * N).astype(int), 0, N - 1)
@@ -224,7 +212,6 @@ is_ = lambda *v: np.isin(part_, v)
 R = np.hypot(X - BORE_X, Y - BORE_Y)
 print('  sheet laid out')
 
-# ---------------------------------------------------------------- which dot is what
 wood = on & is_(LEFT, RIGHT) & (p.metal < 0.5)
 dots = on & is_(FRONT, LEAF) & (p.base[..., 0] > 3 * p.base[..., 1]) & (p.base[..., 0] > 0.12)
 p.metal = np.where(on & ~wood, 1.0, p.metal)
@@ -234,19 +221,17 @@ bore = barrel & (R < 0.0056)
 bright = steel & is_(HAMMER, STOP, SAFETY, TRIGGER, SCREW, BUTTON, PIN, NEEDLE)
 b.wear(steel & ~bright, mesh)
 b.wear(bright, mesh, sharp=40)
-# What rubs on an edge comes and goes: here bare, there still blue.
 patchy = np.clip(0.55 + 1.1 * middle + 0.7 * broad, 0.0, 1.25)
 b.edge, b.fine = b.edge * (0.35 + 0.65 * patchy), b.fine * patchy
-b.edge = np.where(is_(MAG) & (np.abs(nor[..., 0]) > 0.9) & (np.abs(Z - 0.00085 + 0.224 * Y) < 0.0145), b.edge * 0.2, b.edge)     # the flat of the magazine has no edge
+b.edge = np.where(is_(MAG) & (np.abs(nor[..., 0]) > 0.9) & (np.abs(Z - 0.00085 + 0.224 * Y) < 0.0145), b.edge * 0.2, b.edge)
 print('  worn edges found')
 
-# ---------------------------------------------------------------- steel
 side = is_(SLIDE) & (np.abs(nor[..., 0]) > 0.85)
 hands = smooth(-0.030, 0.010, Z) * smooth(0.30, 0.9, nor[..., 1]) * is_(SLIDE) * 0.75 + 0.9 * is_(SLIDE) * smooth(-0.004, 0.006, Z) * smooth(0.034, 0.024, Z)
 sleeve = is_(SLIDE) * 0.45 * smooth(-0.060, -0.098, Z)
 b.blued(steel & is_(SLIDE, RAMP, RIDER, LEAF), hands, sleeve, 0.0, keep=0.40, base=('#575d63', '#5f5952'))
-p.to(side * 0.45, tone('#33363a') * (1 + 0.15 * middle[..., None]), 0.36 + 0.05 * middle)      # flat sides rub on nothing
-p.to(side * smooth(0.25, 0.95, along + 0.35 * middle) * 0.30, tone(GREY), 0.36)       # but the holster
+p.to(side * 0.45, tone('#33363a') * (1 + 0.15 * middle[..., None]), 0.36 + 0.05 * middle)
+p.to(side * smooth(0.25, 0.95, along + 0.35 * middle) * 0.30, tone(GREY), 0.36)
 b.blued(steel & is_(FRAME, FRONT) & ~barrel, 0.6 * smooth(0.035, 0.055, Z) + 0.8 * smooth(-0.015, -0.05, Y), 0.0, 0.05, keep=0.45)
 b.blued(barrel, 0.0, 0.40 * smooth(-0.125, -0.165, Z), 0.10, keep=0.35)
 b.blued(steel & is_(MAG), 0.15, 0.45, -0.1, keep=0.20)
@@ -261,13 +246,11 @@ inner = steel & b.inside & ~barrel
 p.to(inner.astype(np.float32), tone('#3b3a38') * (1 + 0.12 * middle[..., None]), 0.50, 1.0)
 p.shade = np.where(inner, np.maximum(p.shade, 0.12), p.shade)
 p.sx, p.sy = (np.where(inner, a * 0.6, a) for a in (p.sx, p.sy))
-p.sx, p.sy = (np.where(wood, a * 1.35, a) for a in (p.sx, p.sy))       # the chequering has to bite
+p.sx, p.sy = (np.where(wood, a * 1.35, a) for a in (p.sx, p.sy))
 b.walnut(wood, mesh, (LEFT, RIGHT), 1.0, warm=0.45)
-p.base = np.where(wood[..., None], p.base * np.array([0.66, 0.70, 0.74], np.float32), p.base)   # small wood, always in a hand: darker than a stock
+p.base = np.where(wood[..., None], p.base * np.array([0.66, 0.70, 0.74], np.float32), p.base)
 
-# ---------------------------------------------------------------- the emblem: the count
 def shaky(plate, seed, much=0.07, chatter=0.35):
-    """No tool runs through steel like through butter: the rims get rough and the depth uneven."""
     r = np.random.default_rng(seed)
     soft = lambda size: (lambda f: f / (np.abs(f).max() + 1e-9))(ndimage.gaussian_filter(r.standard_normal(plate.high.shape).astype(np.float32), size * plate.fine))
     y, x = np.mgrid[0:plate.h, 0:plate.w].astype(np.float32)
@@ -276,8 +259,6 @@ def shaky(plate, seed, much=0.07, chatter=0.35):
 
 
 def fives(plate, r, x, y, tall, many=5, gap=2.6, width=1.0, deep=0.3, lean=0.1, wild=0.3, passes=1, ends=(0.8, 0.35), over=1.0, rise=0.25):
-    """One count in somebody's hand: four strokes and one across. lean: how the hand slants. wild: how unsteady it is, in mm. passes: how often the tool went along.
-    rise: how much the fifth goes up, in shares of the height."""
     j = lambda k: r.normal(0, wild * k)
     for i in range(min(many, 4)):
         a, up, off, bow = x + (i - 1.5) * gap + j(0.45), tall * (1 + r.normal(0, 0.04) + j(0.09)), y + j(0.8), j(0.35)
@@ -291,21 +272,15 @@ def fives(plate, r, x, y, tall, many=5, gap=2.6, width=1.0, deep=0.3, lean=0.1, 
 
 
 def count():
-    """The left side of the slide, from the muzzle back: every hand has its own tool and its own time."""
     r = np.random.default_rng(55)
     old, used, fresh = (Plate(98, 24, 24) for _ in range(3))
-    # The first had a cold chisel and all day.
     fives(old, r, -39.4, 1.5, 14.6, gap=3.5, width=1.5, deep=0.30, lean=0.03, wild=0.25, ends=(0.9, 0.7), rise=0.30)
     fives(old, r, -21.6, -0.9, 10.6, gap=3.2, width=1.35, deep=0.27, lean=0.10, wild=0.36, ends=(0.9, 0.6), rise=0.16)
-    # Then somebody with a three-cornered file, small and neat, who wrote with the left hand.
     for x, y in ((-7.4, 3.7), (-6.2, -3.9)):
         fives(used, r, x, y, 5.6, gap=1.75, width=0.80, deep=0.28, lean=-0.08, wild=0.13, ends=(1, 1), over=0.7, rise=-0.24)
-    # A gutting knife, in a hurry.
     fives(used, r, 7.6, 0.2, 12.6, gap=2.9, width=0.72, deep=0.24, lean=0.27, wild=0.55, passes=2, ends=(0.5, 0.03), over=1.25, rise=0.34)
-    # And since the water came a nail, deep. The last count is not full yet.
     fives(fresh, r, 25.4, 0.4, 13.6, gap=3.5, width=1.05, deep=0.34, lean=0.13, wild=0.50, passes=2, ends=(0.7, 0.10), rise=0.20)
     fives(fresh, r, 41.0, -0.3, 13.0, many=3, gap=3.3, width=1.05, deep=0.34, lean=0.19, wild=0.55, passes=2, ends=(0.7, 0.10))
-    # Where the nail slipped.
     fresh.stroke([(33.6, -3.6), (37.0, -5.2), (42.5, -6.1)], 0.35, 0.07, (0.6, 0.0))
     used.stroke([(11.5, -4.4), (17.0, -5.6), (22.0, -6.0)], 0.32, 0.06, (0.6, 0.0))
     for i, (q, much, chatter) in enumerate(((old, 0.05, 0.25), (used, 0.05, 0.30), (fresh, 0.07, 0.35))):
@@ -314,7 +289,6 @@ def count():
 
 
 def scratched(plate, where, a, b_, age, turn=0.0):
-    """age 0: today, bright, with a burr along the rims. 1: worn soft by eighty years of sleeves, dirt in the bottom."""
     if age > 0:
         plate.high = ndimage.gaussian_filter(plate.high, age * 0.10 * plate.fine)
     else:
@@ -332,7 +306,6 @@ def scratched(plate, where, a, b_, age, turn=0.0):
 flank = is_(SLIDE) & (nor[..., 0] < -0.85) & (X < -0.0128)
 for plate, age in zip(count(), (1.0, 0.5, 0.0)):
     scratched(plate, flank, (Z + 0.0525) * 1000, (Y - 0.0191) * 1000, age)
-# Where the thumb cocks it and the eye always is, the one who has it now goes on counting.
 night = Plate(27, 20, 32)
 r = np.random.default_rng(8)
 fives(night, r, -7.4, 0.2, 9.6, gap=1.75, width=0.72, deep=0.30, lean=0.10, wild=0.24, passes=2, ends=(0.7, 0.15), over=0.75)
@@ -341,7 +314,6 @@ shaky(night, 7, 0.05, 0.35)
 scratched(night, is_(SLIDE) & (nor[..., 2] > 0.35) & (nor[..., 1] > 0.2) & (Z > 0.03), X * 1000, ((Y - 0.0272) * 0.76 - (Z - 0.0415) * 0.65) * 1000, 0.0)
 print('  the count is in')
 
-# ---------------------------------------------------------------- where the number and the maker's words were, the owner's
 words = Plate(60, 9, 30)
 words.engrave(words.text('TALLY OFFICE · No. 5', 0, 0, 2.2, gap=0.24), 0.28, 1.1)
 b.letters(words, on & (part_ == FRAME) & (nor[..., 0] < -0.85) & (X < -0.0095) & ~barrel, (Z + 0.0610) * 1000, (Y - 0.0074) * 1000)
@@ -350,7 +322,6 @@ words.engrave(words.text('TALLY OFFICE', 0, 2.4, 4.2, gap=0.7), 0.36, 1.1)
 words.engrave(words.text('COUNT TWICE · SIGN ONCE', 0, -3.4, 2.1, gap=0.34), 0.28, 1.1)
 b.letters(words, is_(SLIDE) & (nor[..., 0] > 0.85) & (X > 0.0128), -(Z + 0.062) * 1000, (Y - 0.0188) * 1000)
 
-# ---------------------------------------------------------------- the check of a worker, let into the grip
 a, h = (Z - TAG_AT[1]) * 1000, (Y - TAG_AT[0]) * 1000
 far = np.hypot(a / (TAG_A * 1000), h / (TAG_B * 1000))
 t = is_(TAG)
@@ -358,7 +329,7 @@ face = Plate(26, 19, 44)
 ring = lambda k: [(math.cos(v) * TAG_A * 1000 * k, math.sin(v) * TAG_B * 1000 * k) for v in np.linspace(0, 2 * math.pi, 120)]
 face.sink(face.mask(ring(0.905), less=[ring(0.855)]), 0.10, 0.12)
 face.engrave(face.text('CHECK', 0, 4.7, 1.7, gap=0.5), 0.22, 1.2)
-for word, x, y in (('5', -2.75, -1.75), ('5', 2.65, -1.25)):       # one stamp, two blows
+for word, x, y in (('5', -2.75, -1.75), ('5', 2.65, -1.25)):
     face.engrave(face.text(word, x, y, 7.4, 'courier-prime.woff2'), 0.42, 0.9)
 for x in (-9.0, 9.0):
     d = np.hypot(*(np.stack(np.meshgrid((np.arange(face.w) + 0.5) / face.fine - face.wide / 2, face.tall / 2 - (np.arange(face.h) + 0.5) / face.fine)) - np.array([x, 0.0])[:, None, None]))
@@ -374,34 +345,30 @@ p.to(t * smooth(0.55, 0.25, far) * (1 - low) * 0.5 * np.clip(0.7 + 0.6 * small, 
 nicks = scratches(1500, 130, 31, along=0.2) * t
 p.to(nicks * 0.55, tone('#d9bd86'), 0.36, 1.0)
 b.high -= nicks * 2.5e-5
-p.to(t * smooth(0.62, 1.05, 0.55 * low + 0.45 * b.speck + 0.45 * middle + 0.35 * smooth(0.6, 1.0, far)) * 0.55, tone('#4f5a45'), 0.8, 0.25)    # verdigris in the corners
+p.to(t * smooth(0.62, 1.05, 0.55 * low + 0.45 * b.speck + 0.45 * middle + 0.35 * smooth(0.6, 1.0, far)) * 0.55, tone('#4f5a45'), 0.8, 0.25)
 gap = is_(LEFT) & (nor[..., 0] < -0.5) & (far < 1.13)
 soft = gap * smooth(1.13, 1.09, far)
 p.sx *= 1 - soft
 p.sy *= 1 - soft
 p.to(gap * smooth(1.10, 1.03, far) * 0.9, tone('#120b07'), 0.8, 0)
 
-# ---------------------------------------------------------------- the dots of the sights: old bone, that is what they had
 p.to(ndimage.gaussian_filter(dots.astype(np.float32), 0.8) * on, tone('#d9cda6') * (1 + 0.12 * small[..., None]), 0.55, 0.0)
 
-# ---------------------------------------------------------------- cartridges
 s = is_(ROUND)
 lead = s & (p.base[..., 0] > 1.9 * p.base[..., 1])
 base = s & (nor[..., 2] > 0.9)
 r = np.linalg.norm(sheet.pos - np.median(sheet.pos[base], 0), axis=-1)
-plain = base & (r > 0.0023) & (r < 0.0044)              # "9mm LUGER" stood here
+plain = base & (r > 0.0023) & (r < 0.0044)
 p.sx[plain], p.sy[plain] = 0, 0
 b.brass(s & ~lead, 0.15)
 p.to(lead.astype(np.float32), tone('#8c5a41') * (1 + 0.14 * middle)[..., None], 0.33 + 0.08 * small, 1.0)
 p.to(s * smooth(0.3, 1.0, middle) * 0.35, tone('#4a3520'), 0.5)
 
-# ---------------------------------------------------------------- the walls of the well: nobody ever sees more of them than a grey shine
-well = is_(FRAME) & ~barrel & ~bore & (np.abs(nor[..., 0]) > 0.85) & (np.abs(X) < 0.0074) & (Z > -0.028) & (Y < 0.0205) & ~((Z < -0.0105) & (Y < -0.016))     # not the hinge of the guard
+well = is_(FRAME) & ~barrel & ~bore & (np.abs(nor[..., 0]) > 0.85) & (np.abs(X) < 0.0074) & (Z > -0.028) & (Y < 0.0205) & ~((Z < -0.0105) & (Y < -0.016))
 p.to(well.astype(np.float32), tone('#3a3834') * (1 + 0.10 * broad[..., None]), 0.52 + 0.06 * broad, 1.0)
 p.sx[well], p.sy[well] = 0, 0
 b.high = np.where(well, ndimage.gaussian_filter(b.high, 12), b.high)
 
-# ---------------------------------------------------------------- done
 def finish():
     pictures = b.pictures()
     moving = np.isin(mesh.part, range(SLIDE, NEEDLE + 1))

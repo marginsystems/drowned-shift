@@ -1,4 +1,3 @@
-"""Writes both arms, their bones and their grips into one file."""
 import numpy as np
 
 import rig
@@ -9,7 +8,6 @@ FLIP = np.diag([-1.0, 1, 1, 1])
 
 
 def mirrored(m):
-    """A place on the right arm, seen in the mirror. The x axis of a bone turns round as well, so the axes stay right-handed."""
     return FLIP @ m @ FLIP
 
 
@@ -18,7 +16,6 @@ def trs(m):
 
 
 def grips(poses, side):
-    """Each grip as the turn of every bone against its parent, and the place of `hold`."""
     out = {}
     for name, (q, hold) in poses.items():
         world = rig.pose(q, {'hold': None})
@@ -34,7 +31,6 @@ def grips(poses, side):
 
 
 def write(path, parts, poses, tint, images=None, extra=None):
-    """`tint(part, side)`: the colour of each corner, 0 to 1."""
     g = File(generator='tools/weapons/hands/build.py')
     g.doc['extensionsUsed'] = ['KHR_mesh_quantization']
     g.doc['extensionsRequired'] = ['KHR_mesh_quantization']

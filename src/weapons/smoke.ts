@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { clamp } from '../player/spring.ts'
-import { TONE, mist } from './breath.ts'
+import { addQuad, createMist } from './mist.ts'
 
 const POINTS = 26,
   RATE = 20,
@@ -44,30 +44,10 @@ function picture() {
 }
 
 export function createSmoke(): Smoke {
-  const place = new Float32Array(POINTS * 6),
-    tint = new Float32Array(POINTS * 8),
-    uv = new Float32Array(POINTS * 4),
-    above = new Float32Array(POINTS * 6),
-    index: number[] = []
-  for (let i = 0; i < POINTS; i++) {
-    above[i * 6 + 1] = above[i * 6 + 4] = 1
-    tint.set([...TONE, 0, ...TONE, 0], i * 8)
-    if (i < POINTS - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3)
-  }
-  const shape = new THREE.BufferGeometry(),
-    at = new THREE.BufferAttribute(place, 3).setUsage(THREE.DynamicDrawUsage),
-    dye = new THREE.BufferAttribute(tint, 4).setUsage(THREE.DynamicDrawUsage),
-    cut = new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage)
-  shape.setAttribute('position', at)
-  shape.setAttribute('color', dye)
-  shape.setAttribute('uv', cut)
-  shape.setAttribute('normal', new THREE.BufferAttribute(above, 3))
-  shape.setIndex(index)
-
-  const mesh = new THREE.Mesh(shape, mist(picture()))
-  mesh.name = 'smoke'
-  mesh.frustumCulled = false
-  mesh.renderOrder = 7
+  const index: number[] = []
+  for (let i = 0; i < POINTS - 1; i++) addQuad(index, i * 2)
+  const { mesh, place, tint, uv, at, dye, cut } = createMist('smoke', POINTS * 2, index, picture(), 7)
+  cut.setUsage(THREE.DynamicDrawUsage)
   mesh.material.side = THREE.DoubleSide
   mesh.material.forceSinglePass = true
 

@@ -1,19 +1,10 @@
-"""Builds public/weapons/arms.glb. From the root of the repository:
-
-    git clone --depth 1 --single-branch -b raw-models https://github.com/marginsystems/drowned-shift-private-assets.git /tmp/raw-models
-    python3.13 -m venv /tmp/arms && /tmp/arms/bin/pip install bpy==5.1.2 scipy scikit-image pillow
-    /tmp/arms/bin/python tools/weapons/hands/build.py /tmp/raw-models /tmp/arms-work
-
-The second folder keeps the leather it downloads and the slow steps: `sleeve.pkl` (the cloth, 3 minutes) and `grips.pkl` (the grips, 1 minute). Delete one
-of them after a change to `sleeve.py` or `grips.py`. Neither folder may lie in the repository: the raw model is not ours to pass on as it is.
-"""
 import os
 import pickle
 import sys
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor
 
-import bpy  # noqa: F401  first, or mathutils is not there
+import bpy
 import numpy as np
 
 import arm
@@ -28,12 +19,10 @@ LEATHER = 'https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/fabric_leathe
 
 
 def scans(folder):
-    """The leather of Poly Haven (CC0)."""
     for name, short in (('Diffuse', 'diff'), ('Displacement', 'disp'), ('Rough', 'rough')):
         path = os.path.join(folder, f'fabric_leather_02_{name}_2k.png')
         if not os.path.exists(path):
             ask = urllib.request.Request(LEATHER.format(short), headers={'User-Agent': 'Mozilla/5.0'})
-            # Under its real name only when it is whole: a file cut off by the network must not stay for the next run.
             with urllib.request.urlopen(ask) as a, open(path + '.part', 'wb') as b:
                 b.write(a.read())
             os.replace(path + '.part', path)
@@ -51,7 +40,6 @@ def kept(path, make):
 def one(job):
     name, pads, begin = job
     g = grips.table()[name]
-    # Beside another hand there is little room, and from a start moved at random it ends on the wrong side of it.
     q, hold, _ = g.solve(pads, 1 if g.over else 3, begin=begin)
     gaps, deep, _, _ = g.measure(pads, q, hold)
     print(f'{name:15s} deepest {deep:.1f} mm, widest gap {max(gaps[k] for k in gaps if g.touch.get(k, 1) > 0):.1f} mm', flush=True)
@@ -59,7 +47,6 @@ def one(job):
 
 
 def fit(parts, done):
-    """All grips. Those that start from another one wait for it."""
     pads, table = grips.Pads(parts), grips.table()
     with ProcessPoolExecutor(4) as pool:
         while set(table) - set(done):

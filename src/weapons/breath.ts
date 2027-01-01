@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { addQuad, createMist } from './mist.ts'
 
 export const JOIN = 22
 
@@ -14,9 +15,6 @@ const PUFFS = [
 ]
 
 const JET = { from: 0.03, long: 0.13, longer: 0.3, wide: 0.045, wider: 0.085, thick: 0.6 }
-
-export const TONE = [0.78, 0.87, 0.92]
-const LEAST = [0.085, 0.1, 0.108]
 
 interface Breath {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
@@ -69,48 +67,13 @@ function picture() {
   return t
 }
 
-export function mist(map: THREE.Texture): THREE.MeshStandardMaterial {
-  const paint = new THREE.MeshStandardMaterial({
-    map,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    roughness: 1,
-    metalness: 0,
-    envMapIntensity: 0,
-    emissive: new THREE.Color().fromArray(LEAST),
-  })
-  paint.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      'outgoingLight /= 1.0 + 1.7 * outgoingLight;\n#include <opaque_fragment>',
-    )
-  }
-  return paint
-}
-
 export function createBreath(): Breath {
+  const index: number[] = []
+  for (let i = 0; i < STEPS; i++) addQuad(index, i * 2)
+  for (let k = 0; k < PUFFS.length; k++) addQuad(index, (STEPS + 1) * 2 + k * 4)
   const count = (STEPS + 1) * 2 + PUFFS.length * 4,
-    place = new Float32Array(count * 3),
-    tint = new Float32Array(count * 4),
-    uv = new Float32Array(count * 2),
-    index: number[] = []
-  for (let i = 0; i <= STEPS; i++) {
-    uv.set([1 / 3, i / STEPS, 2 / 3, i / STEPS], i * 4)
-    if (i < STEPS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3)
-  }
-  for (let p = 0, v = (STEPS + 1) * 2; p < PUFFS.length; p++, v += 4) {
-    index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3)
-  }
-  const above = new Float32Array(count * 3)
-  for (let v = 0; v < count; v++) {
-    tint.set(TONE, v * 4)
-    above[v * 3 + 1] = 1
-  }
-  const shape = new THREE.BufferGeometry(),
-    at = new THREE.BufferAttribute(place, 3).setUsage(THREE.DynamicDrawUsage),
-    dye = new THREE.BufferAttribute(tint, 4).setUsage(THREE.DynamicDrawUsage),
-    cut = new THREE.BufferAttribute(uv, 2)
+    { mesh, place, tint, uv, at, dye, cut } = createMist('breath', count, index, picture(), 6)
+  for (let i = 0; i <= STEPS; i++) uv.set([1 / 3, i / STEPS, 2 / 3, i / STEPS], i * 4)
 
   const show = (k: number, jet: boolean) => {
     const v = (STEPS + 1) * 2 + k * 4,
@@ -119,16 +82,6 @@ export function createBreath(): Breath {
     for (let i = 0; i < 4; i++) cut.setXY(v + i, i % 2 ? b : a, i < 2 ? 0 : 1)
   }
   for (let k = 0; k < PUFFS.length; k++) show(k, false)
-  shape.setAttribute('position', at)
-  shape.setAttribute('color', dye)
-  shape.setAttribute('uv', cut)
-  shape.setAttribute('normal', new THREE.BufferAttribute(above, 3))
-  shape.setIndex(index)
-
-  const mesh = new THREE.Mesh(shape, mist(picture()))
-  mesh.name = 'breath'
-  mesh.frustumCulled = false
-  mesh.renderOrder = 6
 
   const from = new THREE.Vector3(),
     way = new THREE.Vector3(),

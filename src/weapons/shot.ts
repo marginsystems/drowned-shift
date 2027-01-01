@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Ctx, HitPart, ZombieHit } from '../contract.ts'
+import type { Ctx, Hit, HitPart, WeaponId, ZombieHit } from '../contract.ts'
 import type { Gun } from './table.ts'
 
 const FAR = 120
@@ -46,6 +46,7 @@ export interface Shot {
   ring: Ring
   bend(this: void, out: THREE.Vector3, dir: THREE.Vector3, cone: number, r: number, turn: number): THREE.Vector3
   fire(gun: Gun, origin: THREE.Vector3, dir: THREE.Vector3, cone: number): number
+  impact(wall: Hit, weapon: WeaponId): void
 }
 
 export function createShot(ctx: Ctx): Shot {
@@ -58,6 +59,15 @@ export function createShot(ctx: Ctx): Shot {
     also: THREE.Vector3[] = [],
     pellets: Pellet[] = []
   let used = 0
+
+  function impact(wall: Hit, weapon: WeaponId) {
+    ctx.bus.emit('weapon:impact', {
+      point: ring().copy(wall.point),
+      normal: ring().copy(wall.normal),
+      surface: wall.surface,
+      weapon,
+    })
+  }
 
   function bend(out: THREE.Vector3, dir: THREE.Vector3, cone: number, r: number, turn: number) {
     right.set(-dir.z, 0, dir.x)
@@ -111,13 +121,7 @@ export function createShot(ctx: Ctx): Shot {
         mine.hit = pellet.hit
       }
     }
-    if (wall && seen.length < gun.stats.pierce)
-      ctx.bus.emit('weapon:impact', {
-        point: ring().copy(wall.point),
-        normal: ring().copy(wall.normal),
-        surface: wall.surface,
-        weapon: gun.stats.id,
-      })
+    if (wall && seen.length < gun.stats.pierce) impact(wall, gun.stats.id)
   }
 
   function fire(gun: Gun, origin: THREE.Vector3, dir: THREE.Vector3, cone: number) {
@@ -157,5 +161,5 @@ export function createShot(ctx: Ctx): Shot {
     }
     return used
   }
-  return { fire, bend, ring }
+  return { fire, bend, ring, impact }
 }

@@ -1,8 +1,3 @@
-"""Paints the arms: skin that is cold and wet, a worn leather glove, a knitted cuff, an oilskin sleeve.
-
-    Every part is painted in its own room of the texture, from the place of each point in space, so that a stain runs on over a seam. Colours are
-    sRGB from 0 to 1, heights and lengths are millimetres.
-"""
 import io
 import os
 
@@ -30,7 +25,6 @@ def rgb(*c):
 
 
 def noise(p, size, seed, rounds=3):
-    """Soft noise in space with grains of `size` millimetres, about -1 to 1, each round half as large."""
     grid = np.random.default_rng(seed).standard_normal((32, 32, 32))
     out, k, sum_ = 0, 1.0, 0
     for i in range(rounds):
@@ -42,7 +36,6 @@ def noise(p, size, seed, rounds=3):
 
 
 class Field:
-    """One part spread over its room: for every point of the texture its place, its normal and the size of a point."""
 
     def __init__(self, part, room=None, top=None):
         x, y, self.w, self.h = ROOM[room or part.name]
@@ -73,7 +66,6 @@ class Field:
         bary = bary[self.near][..., None]
         self.p = (part.p[f] * bary).sum(2) * 1000
         self.n = unit((n[f] * bary).sum(2))
-        # The size of a point: measured where the part really is.
         tri = part.p[part.f] * 1000
         e = uv[part.f]
         m = np.stack([e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]], 1)
@@ -81,12 +73,11 @@ class Field:
         m[flat] = np.eye(2)
         d = np.linalg.inv(m) @ np.stack([tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]], 1)
         d[flat] = np.eye(3)[:2]
-        self.along = d[who[self.near]]  # how the place changes with a step to the right and a step down
+        self.along = d[who[self.near]]
         size = np.linalg.norm(self.along, axis=-1)
         self.du, self.dv = gaussian_filter(size[..., 0], 4), gaussian_filter(size[..., 1], 4)
 
     def normal(self, height, tilt=None):
-        """The normal map of a height: x to the right, y up. `tilt` is a slope there already is."""
         hv, hu = np.gradient(height)
         m = np.minimum(self.du, self.dv)
         x, y = -hu / m, hv / m
@@ -96,13 +87,11 @@ class Field:
         return n * 0.5 + 0.5
 
     def blur(self, a, size):
-        """Softened by so many millimetres."""
         s = (size / np.median(self.dv[self.mask]), size / np.median(self.du[self.mask]))
         return gaussian_filter(a, s + (0,) * (a.ndim - 2))
 
 
 def under(raw, p):
-    """The colour of the model below each point."""
     from mathutils import Vector
     from body import tree
     place, _, uv, face = source.load(raw)
@@ -127,7 +116,6 @@ def under(raw, p):
     return np.stack([map_coordinates(colour[..., i], q, order=1, mode='nearest') for i in range(3)], -1)
 
 
-#: Half the width of each nail, seen from above, its length, and how far its edge lies before the tip, in millimetres.
 NAIL = {'index': (5.5, 11.2, 1.6), 'middle': (5.8, 11.8, 1.6), 'ring': (5.4, 11.2, 1.6), 'little': (4.4, 9.2, 1.4), 'thumb': (7.4, 13.8, 1.8)}
 COLD = rgb(190, 156, 138)
 
@@ -138,9 +126,9 @@ def skin(part, raw, seed=1):
     rng = np.random.default_rng(seed)
     row = 1 - (np.arange(f.h) + 0.5 - 3) / (f.h - 6)
     long = part.more['long']
-    from_tip = (long[-1] - np.clip(row, 0, 1) * long[-1])[:, None] * np.ones(f.w)  # millimetres from the tip along the skin
-    out = np.interp(row, 1 - part.more['down'], part.more['along'])[:, None] * np.ones(f.w)  # millimetres out of the leather
-    col = ((np.arange(f.w) + 0.5 - 3) / (f.w - 6) - 0.5)[None] * np.ones((f.h, 1))  # 0 in the middle of the nail, a half at the palm
+    from_tip = (long[-1] - np.clip(row, 0, 1) * long[-1])[:, None] * np.ones(f.w)
+    out = np.interp(row, 1 - part.more['down'], part.more['along'])[:, None] * np.ones(f.w)
+    col = ((np.arange(f.w) + 0.5 - 3) / (f.w - 6) - 0.5)[None] * np.ones((f.h, 1))
     girth = gaussian_filter1d(np.median(f.du, 1) * (f.w - 6), 3)[:, None]
     side = col * girth
     back = np.cos(col * 2 * np.pi)
@@ -148,11 +136,9 @@ def skin(part, raw, seed=1):
     c = under(raw, f.p)
     light = c @ [0.35, 0.5, 0.15]
     fine = light / np.maximum(f.blur(light, 1.6), 0.05) - 1
-    # The model is blank in places. There, and where its own nail was, the detail comes from the good skin beside it.
     busy = f.blur(abs(light - f.blur(light, 0.35)), 1.0)
     blank = ease(0.0065, 0.0035, busy)
     half, length, back_off = NAIL[k]
-    # The nail is laid out flat above the finger, so that it keeps its shape where the skin closes over the tip.
     from body import AXES, edge
     a, e = AXES[k], edge(k)
     way, up, over = a.frame(np.array(a.at[3] - 0.006))
@@ -164,16 +150,15 @@ def skin(part, raw, seed=1):
     r = 3.2 if k != 'thumb' else 4.2
     qx, qy = abs(side) - (half - r), np.maximum(r - y, y - (length - r))
     round_ = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
-    d = np.where(y < length * 0.45, np.maximum(abs(side) - half, -y), round_)  # square at the edge, round at the root
+    d = np.where(y < length * 0.45, np.maximum(abs(side) - half, -y), round_)
     d = np.where(f.n @ up > 0.12, d, np.maximum(d, 3))
     lost = np.maximum(blank, ease(2.6, 1.2, d) if k != 'thumb' else ease(8.5, 6.0, d))
     lost = np.maximum(lost, ease(5.5, 4.0, from_tip) * (back > -0.2))
-    lost = np.maximum(lost, ease(0.3, 0.6, f.blur((c[..., 0] < c[..., 1] * 1.25).astype(float), 0.7) * 2))  # the green glove of the model
+    lost = np.maximum(lost, ease(0.3, 0.6, f.blur((c[..., 0] < c[..., 1] * 1.25).astype(float), 0.7) * 2))
     pores = noise(f.p, 0.55, 11, 2) * 0.030 + noise(f.p, 1.5, 12, 2) * 0.018
     cells = -abs(noise(f.p * [1, 0.7, 1], 0.9, 13, 1)) * 0.05 + 0.03
     fine = mix(np.clip(fine, -0.5, 0.3), pores + cells, np.clip(f.blur(lost, 0.5), 0, 1))
 
-    # Tone: cold and wet, red where the bone is near and at the tips, bluish around the nails.
     spots = noise(f.p, 9, 21, 3)
     tone = mix(np.broadcast_to(COLD, f.p.shape).copy(), rgb(170, 128, 116), 0.30 + 0.22 * spots)
     for j in (a.at[2:3] if k == 'thumb' else a.at[1:3]):
@@ -189,14 +174,12 @@ def skin(part, raw, seed=1):
     tone = tone * (1 + np.stack([0.75 * fine, 1.0 * fine, 1.1 * fine], -1) * 1.05)
     height = np.clip(fine, -0.35, 0.2) * 0.42
 
-    # Dirt sits in every fold, at the edge of the leather, and in patches of grease.
     deep = ease(0.03, 0.22, -fine)
     stain = ease(0.25, 1.5, noise(f.p, 5, 41, 4) + 0.35)
     tone = mix(tone, rgb(70, 48, 36), np.clip(0.38 * deep + 0.20 * stain, 0, 0.8))
     tone = mix(tone, rgb(84, 56, 40), 0.60 * ease(4.5, 0.2, out + 1.2 * noise(f.p, 2.5, 42, 2)))
     tone = tone * (0.55 + 0.45 * ease(-1.0, 2.2, out))[..., None]
 
-    # The nail: a plate in its bed, short, ridged, with dirt below its edge.
     plate = ease(0.12, -0.12, d)
     edge_ = np.where(y < length * 0.45, 0, 1)
     ridges = np.interp(side * 6, np.arange(-80, 81), gaussian_filter1d(rng.standard_normal(161), 0.8)) * 0.012
@@ -216,7 +199,6 @@ def skin(part, raw, seed=1):
     height = height - 0.55 * under_edge * ease(-3, -1, y)
     tone = mix(tone, rgb(96, 62, 50), 0.6 * under_edge * ease(-2.4, -0.6, y))
 
-    # A graze on one knuckle, half healed.
     if k in ('index', 'ring'):
         at = (a.at[1] - e) * 1000
         g = np.hypot((side - (2.2 if k == 'index' else -2.6)) / 1.9, (out - at - 1.6) / 1.1) + 0.35 * noise(f.p, 1.3, 61, 2)
@@ -226,7 +208,6 @@ def skin(part, raw, seed=1):
         tone = mix(tone, rgb(190, 96, 86), 0.4 * ease(2.2, 1.0, g) * (1 - scab))
         height = height + 0.16 * scab * (1 + 0.5 * noise(f.p, 0.6, 62, 2))
 
-    # Wet: a thin film that lies in patches; between them skin is dull.
     film = ease(-0.2, 1.0, noise(f.p, 7, 71, 3))
     rough = 0.60 - 0.17 * film + 0.12 * deep - 0.06 * np.clip(-back, 0, 1) + 0.03 * noise(f.p, 0.7, 72, 2)
     rough = mix(rough, 0.36 + 0.10 * noise(f.p, 1.5, 73, 2), plate * (1 - 0.5 * white))
@@ -234,7 +215,6 @@ def skin(part, raw, seed=1):
 
 
 class Hide:
-    """A photographed piece of leather: its colour against its mean, its height and its roughness, by place in millimetres."""
 
     def __init__(self, folder, shrink=0.55, size=500.0):
         at = lambda k: np.asarray(Image.open(os.path.join(folder, f'fabric_leather_02_{k}_2k.png'))).astype(float)
@@ -257,7 +237,6 @@ class Hide:
 
 
 def rim(field):
-    """For every point: how far it is from the cut edge of its piece, and how far along that edge its nearest point lies."""
     from scipy.spatial import cKDTree
     from skimage.measure import find_contours
     best = max(find_contours(np.pad(gaussian_filter(field.top.astype(float), 1.2), 1), 0.5), key=len) - 1
@@ -271,7 +250,6 @@ def rim(field):
 
 
 def stitch(d, along, off, pitch=2.7, thick=0.42):
-    """A row of stitches `off` millimetres from a line: (thread 0 to 1, height of the thread, the dent around it)."""
     t = (along / pitch) % 1 - 0.5
     dx, dy = np.maximum(abs(t) - 0.34, 0) * pitch, d - off - 0.10 * np.sin(t * 6.28)
     r = np.hypot(dx, dy)
@@ -290,7 +268,6 @@ def leather(part, room, hide, seed=1, tear=False):
     x, y, w, h = ROOM[part.name]
     v, u = np.mgrid[:f.h, :f.w]
     k = part.more['scale'] / 1000
-    # Each piece is cut from its own part of the hide, clear of the edge of the photograph.
     flat = np.stack([u, v], -1) / k + {'back': (6, 8), 'back_L': (134, 78), 'palm': (100, 6), 'thumb': (8, 190)}[room]
     d, along = rim(f)
     fine, broad, crease, gloss = (hide.at(a, flat) for a in (hide.fine, hide.broad, hide.crease, hide.rough))
@@ -305,14 +282,12 @@ def leather(part, room, hide, seed=1, tear=False):
     out = grow(out) * 1000
     knuckles = np.exp(-(out / 11) ** 2) * ease(-0.1, 0.7, n[..., 2]) if part.name == 'back' else np.zeros_like(out)
 
-    # Folds the glove has taken from the hand: across the backs of the knuckles and between thumb and first finger.
     fold = np.zeros_like(out)
     if part.name == 'back':
         warp = out + 1.6 * noise(p, 6, s + 4, 2)
         fold = np.clip(np.cos(warp * 2 * np.pi / 4.6 + 1.4 * noise(p, 11, s + 11, 2)), -0.2, 1) * np.exp(-((out - 2) / 9) ** 2) * ease(0.0, 0.6, noise(p * [0.5, 1, 1], 7, s + 5, 2) + 0.45)
     height = 0.055 * np.clip(crease, -3, 2) + 0.35 * np.clip(fine, -0.3, 0.3) + 0.10 * mid - 0.30 * fold
 
-    # Use: lighter where it rubs, dark with grease where it grips.
     rub = np.clip(0.75 * knuckles + 0.55 * ease(0.2, 1.4, mid + 0.5 * big) + 1.1 * ease(3.2, 0.3, d + 0.7 * small) * ease(-0.7, 0.8, mid), 0, 1)
     rub = np.clip(rub * (0.65 + 0.35 * np.clip(crease, -1, 1.5)) , 0, 1)
     tone = mix(np.broadcast_to(DARK, p.shape).copy(), WORN, 0.72 * rub)
@@ -320,11 +295,9 @@ def leather(part, room, hide, seed=1, tear=False):
     grease = ease(0.1, 1.4, noise(p, 16, s + 6, 4) + (0.7 if part.name != 'back' else -0.2))
     tone = mix(tone, rgb(38, 29, 23), 0.55 * grease)
     tone = mix(tone, rgb(34, 24, 18), np.clip(0.50 * np.clip(fold, 0, 1) + 0.35 * ease(0.6, 2.4, -crease), 0, 0.85))
-    # Salt dries at the edge of old wet patches.
     tide = noise(p, 19, s + 7, 3)
     line = np.exp(-((tide - 0.55) / 0.055) ** 2) * ease(-0.2, 0.7, small + 0.4)
     tone = mix(tone, rgb(158, 148, 130), 0.34 * line)
-    # Scratches.
     rng = np.random.default_rng(s + 8)
     scratch = np.zeros((f.h, f.w))
     for _ in range(46):
@@ -339,13 +312,11 @@ def leather(part, room, hide, seed=1, tear=False):
     tone = mix(tone, rgb(140, 112, 82), 0.45 * scratch)
     height = height - 0.10 * scratch
 
-    # The seam: the edge is turned under, and sewn twice at the wrist and the fingers.
     roll = np.sqrt(np.clip(1 - ((np.clip(d, 0, 1.3) - 1.3) / 1.3) ** 2, 0, 1))
     height = height + 0.55 * roll - 0.30 * np.exp(-((d - 2.9) / 0.5) ** 2)
     tone = tone * (0.62 + 0.38 * ease(-0.2, 0.9, d))[..., None]
     rows = [(d, along, 2.0)]
     if part.name == 'back':
-        # Three seams run down the back, as on every working glove.
         knuckle = [AXES[k_].p[0] * 1000 for k_ in FINGERS[:4]]
         for i in range(3):
             a = (knuckle[i] + knuckle[i + 1]) / 2 + [0, 3, 0]
@@ -359,13 +330,12 @@ def leather(part, room, hide, seed=1, tear=False):
             rows.append((line, t * np.linalg.norm((b - a)[:2]), 0.0))
     for at, long, off in rows:
         thread, high, dent, hole = stitch(at, long, off, *((2.7, 0.40) if off else (3.1, 0.34)))
-        worn = ease(-1.6, -1.1, noise(p, 5, s + 9, 2))  # here and there a stitch is gone
+        worn = ease(-1.6, -1.1, noise(p, 5, s + 9, 2))
         thread = thread * worn
         height = height * 1.0 - 0.16 * dent * (off > 0) + 0.30 * high * thread - 0.2 * hole
         tone = mix(tone, rgb(112, 96, 72) * (0.8 + 0.2 * np.clip(high, 0, 1)[..., None]), 0.88 * thread)
         tone = tone * (1 - 0.45 * hole * (1 - thread))[..., None]
     if tear:
-        # The left glove was cut once and sewn up by hand.
         a, b = np.array([-15.0, 66]), np.array([4.0, 48])
         t = np.clip(((p[..., :2] - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
         c = a + t[..., None] * (b - a)
@@ -381,7 +351,6 @@ def leather(part, room, hide, seed=1, tear=False):
     tone = tone * (1 - 0.22 * wet)[..., None]
     rough = 0.62 + 0.45 * gloss + 0.10 * rub - 0.13 * grease - 0.17 * wet + 0.05 * scratch
     rough = np.where(f.top, rough, 0.85)
-    # The strip that shows the thickness of the hide is raw and pale at the edge, dark further in.
     raw_ = rgb(120, 94, 68) * (1 + 0.12 * small)[..., None]
     strip = mix(raw_, rgb(40, 30, 24), ease(1.0, 2.6, -d))
     tone = np.where(f.top[..., None], tone, strip)
@@ -407,7 +376,6 @@ def wool(part):
     tone = mix(np.broadcast_to(rgb(34, 35, 40), f.p.shape).copy(), rgb(86, 86, 90), np.clip(high * 0.85 + 0.12 * hair, 0, 1))
     tone = tone * (1 + 0.14 * noise(f.p, 11, 203, 3) + 0.10 * hair)[..., None]
     tone = mix(tone, rgb(70, 58, 46), 0.35 * ease(0.1, 1.4, noise(f.p, 9, 204, 3)))
-    # Under the sleeve it is dark.
     tone = tone * (0.35 + 0.65 * ease(-68, -55, f.p[..., 1]))[..., None]
     return f, tone, 0.93 - 0.08 * ease(0, 1.2, noise(f.p, 12, 205, 2)), 0.95 * high + 0.05 * hair, None
 
@@ -432,7 +400,6 @@ def wrist(part):
 
 
 def oilskin(part, true):
-    """`true`: the folded cloth as the simulation left it, normals and cavities by (row, around)."""
     f = Field(part)
     u = (np.arange(f.w) + 0.5 - 3) / (f.w - 6)
     row = np.interp((np.arange(f.h) + 0.5 - 3) / (f.h - 6), part.more['down'], np.arange(len(part.more['down'])))
@@ -447,7 +414,7 @@ def oilskin(part, true):
     z = np.maximum((n * f.n).sum(-1), 0.25)
     tilt = (n * s).sum(-1) / z * f.du / m, -(n * t).sum(-1) / z * f.dv / m
     inside = np.interp((np.arange(f.h) + 0.5 - 3) / (f.h - 6), part.more['down'], np.arange(len(part.more['down'])))
-    show = ease(2.0, 3.0, inside)[:, None] * np.ones(f.w)  # 1 on the outside, 0 where the hem is turned in
+    show = ease(2.0, 3.0, inside)[:, None] * np.ones(f.w)
     tilt = tuple(a * show for a in tilt)
     p = f.p
     big, mid, small = noise(p, 38, 401, 3), noise(p, 11, 402, 4), noise(p, 2.4, 403, 3)
@@ -455,13 +422,11 @@ def oilskin(part, true):
     from_hem = -58.0 - p[..., 1]
     tone = np.broadcast_to(rgb(108, 88, 56), p.shape).copy()
     tone = tone * (1 + 0.05 * big + 0.035 * mid + 0.03 * weave)[..., None]
-    # The coating is rubbed off along the ridges and cracks in the folds.
     bare = ease(0.45, 1.3, crest + 0.25 * small)
     tone = mix(tone, rgb(142, 122, 86), 0.42 * bare)
     tone = mix(tone, rgb(50, 41, 28), 0.62 * ease(0.15, 1.1, pit))
     crack = ease(0.16, 0.03, abs(noise(p * [1, 0.8, 1], 5.5, 404, 3))) * ease(0.0, 1.0, noise(p, 20, 405, 2) + 0.2)
     tone = mix(tone, rgb(58, 47, 32), 0.30 * crack)
-    # Fish oil and soot: a haze that grows towards the hand, not patches.
     grime = ease(-0.8, 2.0, 0.22 * noise(p, 60, 406, 3) + 0.45 * noise(p, 3.5, 409, 4) + 1.3 * ease(80, 0, from_hem) - 0.2)
     tone = mix(tone, rgb(58, 48, 34), 0.50 * grime)
     speck = ease(1.25, 1.7, noise(p, 2.0, 410, 2))
@@ -469,7 +434,6 @@ def oilskin(part, true):
     blood = ease(0.95, 1.5, noise(p, 17, 407, 4)) * ease(170, 60, from_hem)
     tone = mix(tone, rgb(66, 26, 20), 0.55 * blood)
     height = 0.05 * weave * 0.4 + 0.05 * small - 0.10 * crack
-    # A double seam at the hem and one along the underside.
     around = u[None] * np.ones((f.h, 1)) * np.median(f.du, 1)[:, None] * f.w
     for off in (11.0, 13.6):
         thread, high, dent, hole = stitch(from_hem, around, off, 3.4, 0.45)
@@ -484,14 +448,13 @@ def oilskin(part, true):
         height = height + (0.3 * high * thread - 0.3 * dent) * show
     height = height + 0.55 * ease(3.4, 2.6, abs(side)) * show
     tone = tone * (0.40 + 0.60 * show)[..., None]
-    wet = ease(0.2, 0.5, ease(150, 20, from_hem + 26 * noise(p * [1, 0.2, 1], 16, 408, 3)))  # the sea has run down it from the cuff
+    wet = ease(0.2, 0.5, ease(150, 20, from_hem + 26 * noise(p * [1, 0.2, 1], 16, 408, 3)))
     tone = tone * (1 - 0.17 * wet)[..., None]
     rough = 0.58 - 0.17 * wet + 0.16 * bare + 0.08 * grime + 0.04 * small
     return f, tone, rough, height, tilt
 
 
 def sheet(parts, raw, scans, true):
-    """All rooms together: colour, normal and roughness, SIZE by SIZE."""
     colour, normal, rough = np.zeros((SIZE, SIZE, 3)), np.zeros((SIZE, SIZE, 3)) + [0.5, 0.5, 1.0], np.full((SIZE, SIZE), 0.7)
     hide = Hide(scans)
 

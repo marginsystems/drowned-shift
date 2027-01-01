@@ -1,9 +1,3 @@
-"""The grips. Each one is worked out against the shape it holds: the hand is laid on roughly, and then all its joints and its place are moved until
-the pads touch, and nothing goes through anything.
-
-A held thing lies in the space of `hold`, which has the axes of a gun: -z to the muzzle, y up, x to the right. All of this is for the right hand; the
-left one is its mirror image, so a shape for the left hand is written down here as the mirror shows it.
-"""
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -14,9 +8,7 @@ from mesh import unit
 MM = 1000.0
 
 
-# --- Shapes: how far a point (in mm) lies outside of each. ---
 def box(mid, size, r=2.0, tilt=0.0):
-    """A block with round edges. `tilt`: how far its foot is swung back, in degrees, around the x axis."""
     mid, half, t = np.array(mid, float), np.array(size, float) / 2 - r, np.radians(tilt)
     c, s = np.cos(t), np.sin(t)
 
@@ -29,7 +21,6 @@ def box(mid, size, r=2.0, tilt=0.0):
 
 
 def rod(a, b, r, flat=1.0):
-    """A round bar from a to b, its ends cut off straight and their edges a little round."""
     a, b = np.array(a, float), np.array(b, float)
     way, long = unit(b - a), np.linalg.norm(b - a)
 
@@ -49,7 +40,6 @@ def all_of(*shapes):
     return lambda p: np.min([s(p) for s in shapes], axis=0)
 
 
-# --- The places on a hand that touch. ---
 class Pads:
     def __init__(self, parts):
         tag, places = [], []
@@ -91,21 +81,17 @@ class Pads:
         self.set['web'] = self.leather & (np.linalg.norm(self.p - [-0.034, 0.063, -0.012], axis=1) < 0.013)
         self.set['knuckles'] = under & (y > 0.080) & (y < 0.105)
         self.index = {k: np.flatnonzero(v) for k, v in self.set.items()}
-        # For the search every third corner is enough; the measuring takes them all.
         keep = np.zeros(len(self.p), bool)
         keep[::3] = True
         self.some = np.flatnonzero(keep)
 
 
-#: Bones as round bars, so that fingers do not go through each other: joints and how thick, in mm.
 THICK = {'index': (10.5, 9.3, 8.3), 'middle': (10.5, 9.5, 8.5), 'ring': (10, 9.0, 8.0), 'little': (9.5, 7.8, 7.0), 'thumb': (15, 12.5, 11)}
-#: How far each angle may go, in degrees, in the order of rig.PARTS.
 LOW = np.array([-2] + [-12, -14, 0, -4] * 4 + [-30, -30, -45, -12, -14.0])
 HIGH = np.array([14] + [92, 14, 108, 72] * 4 + [55, 50, 45, 62, 75.0])
 
 
 def between(a, b, c, d):
-    """The least distance of two lines from a to b and from c to d."""
     u, v, w = b - a, d - c, a - c
     A, B, C, D, E = u @ u, u @ v, v @ v, u @ w, v @ w
     n = A * C - B * B
@@ -129,7 +115,6 @@ PAIRS = None
 
 
 def clash(world):
-    """How deep bones lie in each other, for each pair that could meet."""
     global PAIRS
     b = bars(world)
     if PAIRS is None:
@@ -139,8 +124,6 @@ def clash(world):
 
 
 def lay(fingers, back, at, on=(0, 0, 0)):
-    """The place of `hold` in the hand: where the fingers point and where the back of the hand looks, in the space of the thing, and which point of the
-    hand (mm) lies on which point of the thing."""
     y = unit(np.array(fingers, float))
     z = unit(np.array(back, float) - y * (np.array(back, float) @ y))
     m = np.eye(4)
@@ -150,7 +133,6 @@ def lay(fingers, back, at, on=(0, 0, 0)):
 
 
 def shift(m, v):
-    """Moves (mm) and turns (degrees) a place a little."""
     out = m.copy()
     out[:3, 3] += v[:3] / MM
     r = np.radians(v[3:])
@@ -159,15 +141,11 @@ def shift(m, v):
 
 
 class Grip:
-    """`touch`: which pads must lie on the shape, and how much each matters. `free`: how far hand and thing may move against each other.
-    `near`: where on the thing the middle of a pad should come to lie (mm), and how much that matters."""
 
     def __init__(self, shape, start, hold, touch, free=(12, 12, 12, 14, 14, 14), extra=None, stay=0.018, near=None, like=None, own=None, over=None):
         self.shape, self.start, self.hold, self.touch, self.extra, self.stay, self.near = shape, start, hold, touch, extra or [], stay, near or {}
         self.free = np.array(free, float)
-        #: The grip this one starts from, and which of its angles start as written here all the same.
         self.like, self.own = like, own
-        #: The grip of the other hand that this one closes around.
         self.over = over
 
     def solve(self, pads, tries=4, seed=3, begin=None):
@@ -218,14 +196,12 @@ class Grip:
             r = least_squares(cost, v0, method='trf', x_scale=np.concatenate([np.full(22, 10.0), np.full(3, 4.0), np.full(3, 6.0)]), diff_step=1e-3, max_nfev=60)
             if best is None or r.cost < best.cost:
                 best = r
-        # Once more from there, with the metal harder than before.
         for press in (2.5, 6.0):
             best = least_squares(cost, best.x, method='trf', x_scale=np.concatenate([np.full(22, 10.0), np.full(3, 4.0), np.full(3, 6.0)]), diff_step=1e-3, max_nfev=40, kwargs={'press': press})
         q, m = best.x[:22], shift(self.hold, best.x[22:])
         return q, m, best.cost
 
     def measure(self, pads, q, m):
-        """The gap of each pad that must touch, and how deep the deepest corner of skin or leather lies in the thing. In mm, over all corners."""
         x = rig.bend(pads.p, pads.w, rig.pose(q))
         y = (x - m[:3, 3]) @ m[:3, :3] * MM
         d = self.shape(y)
@@ -246,12 +222,10 @@ THREE = {k: v for k, v in ALL.items() if not k.startswith('index')}
 AHEAD, UP, RIGHT = np.array([0, 0, -1.0]), np.array([0, 1.0, 0]), np.array([1.0, 0, 0])
 
 
-#: The thumb stretched out beside the first finger.
 ASIDE = np.array([-12, 0, 0, 0, 0.0])
 
 
 def shapes():
-    """The things of the right size, for the tests and the pictures too. In mm."""
     grip = box((0, -30, 9), (30, 104, 48), 11, 14)
     frame = box((0, 34, -52), (26, 26, 190), 4)
     guard = all_of(rod((0, -8, -32), (0, -8, -74), 2.5), rod((0, -8, -74), (0, 24, -80), 2.5))
@@ -268,7 +242,6 @@ def shapes():
 
 
 def other(q, m):
-    """The hand that holds the pistol already, as round bars, for the hand that closes around it. Seen in the mirror, like all that is for the left."""
     out = []
     for _, _, a, b, r in bars(rig.pose(q)):
         a, b = ((x - m[:3, 3] * MM) @ m[:3, :3] * [-1, 1, 1] for x in (a, b))
@@ -280,7 +253,7 @@ def table():
     s = shapes()
     trigger, frame = box((0, 9, -41), (8, 22, 7), 2.5), box((0, 34, -52), (26, 26, 190), 4)
     body = box((0, 36, -60), (44, 34, 230), 6)
-    over = (4, 12, 0, 6, 12)  # the thumb forward along the far side, below the slide
+    over = (4, 12, 0, 6, 12)
     high = {'thumb 3': ((-24, 13, -36), 0.16), 'web': ((3, -2, 42), 0.06)}
     wrap = {'thumb 3': ((-27, -8, -16), 0.06), 'web': ((3, -1, 43), 0.06)}
     past = {**high, 'index 3': ((17, 26, -88), 0.16)}
@@ -291,7 +264,6 @@ def table():
     g['pistol_trigger'] = Grip(s['pistol_trigger'], hand(4, (34, 2, 40, 22), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.7}, extra=[(trigger, 'index 3', 1.4)], near=high, like='rifle_trigger')
     g['rifle'] = Grip(s['rifle'], hand(4, (22, 4, 10, 6), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.8}, extra=[(body, 'index all', 0.9), (body, 'index 3', 0.6)], near={**wrap, 'index 3': ((26, 27, -84), 0.10)})
     g['rifle_trigger'] = Grip(s['rifle_trigger'], hand(4, (34, 2, 40, 22), *FIST[1:], over), side, {**THREE, 'web': 1.0, 'palm': 0.6, 'thumb 3': 0.8}, extra=[(trigger, 'index 3', 1.4)], near=wrap)
-    # The same with the thumb along the near side, as one aims with a stock at the cheek: across the wrist of the stock it would stand in the picture.
     for k, start, own in (('rifle', 'rifle', slice(17, 22)), ('rifle_trigger', 'stock', slice(1, 5))):
         r, near = g[k], {'thumb 3': ((31, 45, -42), 0.12), **{a: b for a, b in g[k].near.items() if a.startswith('index')}}
         g[k.replace('rifle', 'stock')] = Grip(r.shape, np.concatenate([r.start[:17], ASIDE]), side, {**THREE, 'palm': 0.6, 'thumb 3': 0.0}, extra=[*r.extra, (body, 'thumb 3', 0.9)], near=near, like=start, own=own)
@@ -304,11 +276,9 @@ def table():
     g['lever'] = Grip(s['lever'], hand(5, (50, 0, 84, 42), (50, 0, 86, 42), (50, 0, 86, 42), (50, 0, 82, 42), (14, 18, 0, 25, 25)), lay((0, 0.22, -1), (1, 0, 0), (4, 92, -31)), {**{f'{k} {i}': w for k in FINGERS[:4] for i, w in ((1, 1.0), (2, 1.0), (3, 0.7))}, 'knuckles': 0.5}, free=(16, 16, 16, 20, 20, 20), stay=0.010)
     g['break_open'] = Grip(s['break_open'], hand(4, *[(30, 0, 38, 24)] * 4, (0, 20, 0, 8, 8)), lay((-0.85, 0.05, -0.45), (0, -1, 0), (0, 72, -34)), {**ALL, 'palm': 1.0, 'thumb 3': 0.8, 'ball': 0.4})
     g['knife'] = Grip(s['knife'], hand(6, *FIST, (28, 30, 0, 32, 32)), lay((-0.1, 1, -0.25), (1, 0, 0), (-6, 76, -28)), {**ALL, 'palm': 0.8, 'thumb 3': 0.8})
-    # Around the other hand, for a pistol held with both: palm on the free side of the grip, fingers over the fingers, thumb forward below the slide.
     g['support'] = Grip(s['pistol'], hand(6, (50, 2, 52, 28), (52, 0, 54, 28), (54, 0, 54, 28), (56, -2, 52, 28), (-6, -10, 0, 6, 8)), lay((-0.25, -0.12, -1), (1, 0.05, -0.25), (4, 46, -33), (18, -45, 12)),
         {**{k: 0.6 * v for k, v in ALL.items()}, 'heel': 0.4, 'thumb 3': 0.4}, near={'thumb 3': ((9, -8, -60), 0.05)}, free=(10, 10, 10, 4, 4, 4), over='pistol')
     return g
 
 
-#: Nothing in it: a hand on its way from one thing to the next.
 OPEN = hand(2, (10, 4, 18, 10), (13, 0, 20, 12), (16, -2, 22, 13), (18, -6, 24, 14), (4, 6, 0, 12, 14))

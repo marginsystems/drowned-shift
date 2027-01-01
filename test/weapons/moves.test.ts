@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { CUES, MOVES, differ, paced, type Frame, type Now, type Offset, type Own } from '../../src/weapons/moves.ts'
+import { pose } from '../../src/weapons/assemble.ts'
 import { FAN, TWIN, SEAT } from '../../src/weapons/gullscare.ts'
 import { EJECT, LOCK, RELEASE, UNLOCK } from '../../src/weapons/twinload.ts'
 import { GUNS, needsRack } from '../../src/weapons/table.ts'
+import { pause } from './handled.ts'
+
+afterEach(pause)
 
 function at(id: string, now: Partial<Now>) {
   const parts = new Map<string, Offset>(),
@@ -634,5 +638,68 @@ describe('moves', () => {
             ).toBe(true)
           }
         }
+  })
+})
+
+describe('in the hand', () => {
+  it('a hand never jumps while a reload goes from one stage to the next', () => {
+    const at = (id: string, stage: string, part: number, empty: boolean) => {
+      const v = [0, 0, 0],
+        far = new Map<string, number>()
+      MOVES[id](
+        { stage, part, empty, since: 9, mag: empty ? 0 : 3, interval: 0.1, cycle: 0 },
+        {
+          gun: pose(),
+          hide() {},
+          swap() {},
+          open() {},
+          spin() {},
+          hold(hand, grip, k) {
+            if (hand === 'left') far.set(grip, k * 0.3)
+          },
+          part(name, x = 0, y = 0, z = 0) {
+            if (name === 'left') {
+              v[0] += x
+              v[1] += y
+              v[2] += z
+            }
+          },
+        },
+      )
+      return {
+        distanceTo: (o: { v: number[]; far: Map<string, number> }) =>
+          Math.hypot(
+            ...v.map((a, i) => a - o.v[i]),
+            ...[...new Set([...far.keys(), ...o.far.keys()])].map(g => (far.get(g) ?? 0) - (o.far.get(g) ?? 0)),
+          ),
+        v,
+        far,
+      }
+    }
+    for (const [id, gun] of Object.entries(GUNS)) {
+      const steps =
+        gun.feel.reload.kind === 'single'
+          ? [
+              ['open', 'each'],
+              ['each', 'close'],
+            ]
+          : gun.feel.reload.rack
+            ? [
+                ['out', 'in'],
+                ['in', 'rack'],
+                ['rack', 'end'],
+              ]
+            : [
+                ['out', 'in'],
+                ['in', 'end'],
+              ]
+      for (const [a, b] of steps)
+        expect(at(id, a, 1, true).distanceTo(at(id, b, 0, true)), `${id} ${a} to ${b}`).toBeLessThan(0.05)
+      if (gun.feel.reload.kind === 'mag') {
+        const partial = gun.feel.reload.alwaysRack ? steps : [['in', 'end']]
+        for (const [a, b] of partial)
+          expect(at(id, a, 1, false).distanceTo(at(id, b, 0, false)), `${id} partial ${a} to ${b}`).toBeLessThan(0.05)
+      }
+    }
   })
 })

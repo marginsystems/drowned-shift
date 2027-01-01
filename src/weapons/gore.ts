@@ -8,8 +8,8 @@ const DRY = 20,
 
 const HEAD = `
 #define BLADE_FILM
-uniform vec2 gore; // amount, dryness of the underlying stain
-uniform vec4 goreAt, goreCuts[${CUTS}]; // bounds and recent cuts (centre, slant, load, freshness)
+uniform vec2 gore;
+uniform vec4 goreAt, goreCuts[${CUTS}];
 varying vec3 vGore;
 
 vec3 goreDice(vec2 cell) {
@@ -22,7 +22,6 @@ float goreNoise(vec2 p) {
 	return mix(mix(goreDice(i).x, goreDice(i + vec2(1, 0)).x, f.x),
 		mix(goreDice(i + vec2(0, 1)).x, goreDice(i + 1.0).x, f.x), f.y);
 }
-// A raised cap inside a cell, with smaller drops breaking away from the smear.
 float goreBead(vec2 p, float density) {
 	vec3 h = goreDice(floor(p));
 	float r = 0.12 + 0.29 * h.x * h.x;
@@ -43,7 +42,6 @@ if (gore.x > 0.001) {
 	float drag = goreNoise(vec2(across * 170.0, p.y * 23.0));
 	float streak = goreNoise(vec2(across * 510.0, p.y * 39.0));
 	float grain = goreNoise(p * 425.0);
-	// A hit brings fresh streaks across the older ones. Only the new strokes glisten again.
 	float load = 0.0, wet = 1.0 - gore.y;
 	for (int i = 0; i < ${CUTS}; i++) {
 		vec4 cut = goreCuts[i];
@@ -59,28 +57,23 @@ if (gore.x > 0.001) {
 	float smear = smoothstep(-aa, aa, field);
 	float density = (0.13 * tip + 0.30 * amount + 0.42 * load) * smoothstep(0.16, 0.76, pool);
 	float bead = max(goreBead(p * vec2(126.0, 92.0), density), 0.56 * goreBead(p * 275.0, density * 0.57));
-	// A bead on bare steel stands proud. In a pool it joins the film.
 	bead *= 1.0 - smoothstep(0.0, 0.25, field);
 	float cap = smoothstep(0.0, 0.18, bead);
 	float mask = reach * smoothstep(0.001, 0.045, gore.x) * max(smear, cap);
 	float thick = max(smoothstep(-0.04, 0.42, field) * (0.72 + 0.28 * drag), bead);
-	// Narrow raised lip, ripples where the steel dragged, and rounded drops. Heights in metres.
 	float height = mask * (0.00011 + 0.00014 * thick + 0.00023 * drag + 0.00012 * streak
 		+ 0.00024 * (1.0 - smoothstep(0.0, 0.08, abs(field))) + 0.00072 * bead) * mix(0.18, 1.0, wet);
 	vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
 	vec2 slope = vec2(dFdx(height), dFdy(height));
 	if (mask > 0.0) {
-		// Thick blood absorbs more light. A thin wipe still lets some of the steel show through.
 		vec3 fresh = mix(vec3(0.20, 0.004, 0.002), vec3(0.046, 0.0013, 0.0008), thick);
 		vec3 dry = mix(vec3(0.061, 0.010, 0.005), vec3(0.020, 0.003, 0.002), thick);
 		float thin = 1.0 - thick;
 		wetGlint = mask * wet * (0.3 + 0.7 * thick);
 		vec3 through = diffuseColor.rgb * vec3(0.14, 0.008, 0.004) * thin;
 		diffuseColor.rgb = mix(diffuseColor.rgb, mix(dry + through * 0.25, fresh + through, wet), mask);
-		// Preserve a fraction of the tinted reflection from the steel under shallow liquid.
 		metalnessFactor *= 1.0 - mask * (1.0 - 0.34 * wet * thin * thin);
 		roughnessFactor = mix(roughnessFactor, mix(0.59 + 0.13 * grain, 0.17 - 0.07 * thick + 0.03 * grain, wet), mask);
-		// Fill in fine scratches, then bend the highlights. Limit the slope on grazing faces.
 		vec3 a = cross(dy, nonPerturbedNormal), b = cross(nonPerturbedNormal, dx);
 		float det = dot(dx, a);
 		vec3 rise = (a * slope.x + b * slope.y) * sign(det) / max(1e-10, abs(det));

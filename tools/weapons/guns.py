@@ -1,23 +1,15 @@
-"""The eight guns, the knife and the spear, and how each is held. All of it made up: no real gun, maker or mark.
-
-Origin: where the web of the right hand meets the grip. The barrel points along -z, y is up, x to the right.
-Each function gives its moving parts by the names that src/weapons/moves.ts moves, and marks: sight, muzzle, eject.
-"""
 import math
 from mathutils import Vector
 from kit import *
 
 
-# ---------------------------------------------------------------- pieces that several guns share
 def rivet(x, y, z, rad=0.002, axis='x', side=1, mat='steel'):
-    """A round head on a face that looks along `axis`."""
     ob = lathe(mat, [(0, rad), (0.0008, rad * 0.68), (0.0011, 0)], 0, 0, 8, smooth=60)
     ob.data.transform(Matrix.Translation(v(x, y, z)) @ (turn(0, side * math.pi / 2, 0) if axis == 'x' else turn(-math.pi / 2, 0, 0)))
     return ob
 
 
 def wide(ob, k):
-    """Flattens a round rod into a strip, across the gun."""
     ob.data.transform(Matrix.Diagonal((k, 1, 1, 1)))
     return ob
 
@@ -31,7 +23,6 @@ def guard(front=-0.072, back=-0.012, low=-0.039, top=-0.004, mat='steel'):
 
 
 def pistol_grip(mat='wood', core='steel'):
-    """Leaning back 14 degrees, 31 mm wide."""
     side = [(-0.0145, -0.008), (-0.0085, -0.040), (0.0025, -0.090), (0.0445, -0.097), (0.0350, -0.052), (0.0275, -0.026), (0.0330, -0.006)]
     inner = [(-0.0165, -0.002), (-0.0105, -0.040), (0.0000, -0.094), (0.0475, -0.101), (0.0380, -0.052), (0.0310, -0.026), (0.0420, 0.002)]
     return [plate(core, inner, 0.0225, r=0.004), plate(mat, side, 0.0315, r=0.0072, seg=3), screw(0.0157, -0.045, 0.011, 0.0036, 1, 'brass'), screw(-0.0157, -0.045, 0.011, 0.0036, -1, 'brass'),
@@ -39,7 +30,6 @@ def pistol_grip(mat='wood', core='steel'):
 
 
 def stock(top=0.012, long=0.29, butt='pad', hw=1.0):
-    """A walnut stock with a curved wrist, thin where the hand goes around it."""
     s = loft('wood', [(0, top, -0.006, 0.0160 * hw, 0.0265, 0), (0, top - 0.011, 0.012, 0.0155, 0.0235, 0.2), (0, top - 0.028, 0.032, 0.0155, 0.0225, 0.35), (0, top - 0.047, 0.054, 0.0160, 0.0240, 0.3), (0, top - 0.055, 0.080, 0.0180, 0.0310, 0.1),
                       (0, top - 0.054, 0.115, 0.0200, 0.0385, 0), (0, top - 0.055, 0.180, 0.0212, 0.0460, 0), (0, top - 0.062, long, 0.0215, 0.0580, 0)], 22, 2.5)
     end = loft(butt, [(0, top - 0.062, long - 0.0005, 0.0218, 0.0585, 0), (0, top - 0.0625, long + 0.009, 0.0222, 0.0592, 0), (0, top - 0.063, long + 0.014, 0.0205, 0.0570, 0)], 22, 2.5)
@@ -47,7 +37,6 @@ def stock(top=0.012, long=0.29, butt='pad', hw=1.0):
 
 
 def notch(y, z, wide_=0.022, base=0.045, gap=0.0036, deep=0.006, ears=0.0, thick=0.009):
-    """A rear sight whose notch has its upper edge on the line of sight."""
     top = y + ears
     ob = box('dark', wide_, top - base, thick, 0, (top + base) / 2, z, r=0.0008, seg=1)
     ob = cut(ob, box('dark', gap, deep + ears + 0.01, thick * 3, 0, y - deep + (deep + ears + 0.01) / 2, z, r=0))
@@ -61,13 +50,11 @@ def dots(y, z, x):
 
 
 def post(y, z, base, thick=0.003, bead=True, long=0.013):
-    """A front sight: its flat back faces the eye, its top is on the line of sight."""
     b = plate('dark', [(z - long, base), (z - 0.003, y), (z, y), (z, base)], thick, r=0.0004, seg=1)
     return [b, lathe('brass', [(z + 0.0008, 0), (z + 0.0008, thick * 0.42), (z - 0.001, thick * 0.42), (z - 0.001, 0)], y - thick * 0.75, 0, 12)] if bead else [b]
 
 
 def round_(x, y, z, rad=0.0055, long=0.056, tip='bright', name='round', sides=12):
-    """A cartridge, its base at z and its point forward."""
     a, r = long * 0.68, rad
     case = lathe('brass', [(z, 0), (z, r * 0.92), (z - 0.0012, r), (z - 0.0022, r * 0.84), (z - 0.0034, r), (z - a, r * 0.97), (z - a - 0.004, r * 0.74), (z - a - 0.007, r * 0.74), (z - a - 0.007, 0)], y, x, sides, smooth=50)
     lead = lathe(tip, [(z - a - 0.005, 0), (z - a - 0.005, r * 0.7), (z - a - 0.011, r * 0.68), (z - long + 0.003, r * 0.34), (z - long, 0)], y, x, sides, smooth=50)
@@ -75,7 +62,6 @@ def round_(x, y, z, rad=0.0055, long=0.056, tip='bright', name='round', sides=12
 
 
 def shot_shell(x, y, z, rad=0.0097, long=0.052, back=1):
-    """A cartridge for the pump or the flare gun, lying along the gun: brass at z, wax-red forward."""
     return [lathe('brass', [(z, 0), (z, rad * 1.1), (z - 0.0018, rad * 1.1), (z - 0.0022, rad), (z - 0.014, rad), (z - 0.014, 0)], y, x, 16),
             lathe('shell', [(z - 0.013, 0), (z - 0.013, rad * 0.965), (z - long + 0.002, rad * 0.965), (z - long, rad * 0.82), (z - long + 0.003, rad * 0.5), (z - long + 0.003, 0)], y, x, 16)]
 
@@ -84,9 +70,7 @@ def octagon(r):
     return [(math.cos((i + 0.5) / 8 * TAU) * r, math.sin((i + 0.5) / 8 * TAU) * r) for i in range(8)]
 
 
-# ---------------------------------------------------------------- hands
 def right(lean=0.0, w=0.0155, d=0.0225, trig=(-0.018, -0.040), name='right'):
-    """Around a grip that starts at the web of the hand and leans back by 14 degrees and `lean` more, the first finger on the trigger."""
     a0 = 0.247 + lean
     down, ahead = Vector((0, -math.cos(a0), math.sin(a0))), Vector((0, -math.sin(a0), -math.cos(a0)))
 
@@ -101,7 +85,6 @@ def right(lean=0.0, w=0.0155, d=0.0225, trig=(-0.018, -0.040), name='right'):
 
 
 def under(x, y, z, w, h=0.036, way=(-0.52, -0.46, 0.72), name='left'):
-    """The left hand under something that is 2w wide: palm at (x, y, z), fingers up its right side, thumb up its left."""
     o = Vector((x, y, z))
     fingers = []
     for along, k in ((-0.034, 1.0), (-0.0115, 1.06), (0.0105, 1.0), (0.031, 0.84)):
@@ -111,8 +94,6 @@ def under(x, y, z, w, h=0.036, way=(-0.52, -0.46, 0.72), name='left'):
 
 
 def pinch(x, y, z, r, roll=0.0, way=(-0.56, -0.44, 0.70)):
-    """The left hand with a round between the thumb and two fingers, the other two curled in. The round lies along z, its middle at (x, y, z), 2r thick.
-    The hand comes from the left, the thumb on top. `roll` turns it around the round: a quarter turn, and it comes from below."""
     c, s = math.cos(roll), math.sin(roll)
 
     def at(a, b, f):
@@ -128,7 +109,6 @@ def pinch(x, y, z, r, roll=0.0, way=(-0.56, -0.44, 0.70)):
 
 
 def around(name='left'):
-    """The left hand over the right one, for a gun without anything to hold in front."""
     a0 = 0.247
     down, ahead = Vector((0, -math.cos(a0), math.sin(a0))), Vector((0, -math.sin(a0), -math.cos(a0)))
 
@@ -142,15 +122,12 @@ def around(name='left'):
 
 
 def fist(name='hand'):
-    """The left hand around the handle of the knife, which lies along z."""
     fingers = [[(-0.0270, 0.0190, z + 0.004), (0.0020, 0.0265 * k, z), (0.0215, 0.0080, z), (0.0125, -0.0150, z + 0.001)] for z, k in ((-0.020, 1.0), (0.0015, 1.03), (0.0225, 1.0), (0.0420, 0.92))]
     thumb = [(-0.0290, -0.0080, 0.036), (-0.0230, -0.0150, 0.010), (-0.0150, -0.0150, -0.018), (-0.0050, -0.0135, -0.040)]
     return glove(name, (-0.0540, -0.0020, 0.082), fingers, thumb, (-0.42, -0.24, 0.87))
 
 
-# ---------------------------------------------------------------- the guns
 def sidearm():
-    """Tallyman. A dock office pistol: somebody has kept count on its slide."""
     slide = bar('steel', dome(0.0262, 0.029, 0.0075), 0.0375, -0.1475, 0.0011, 1, 0, 0.031)
     slots = [box('steel', 0.0026, 0.0200, 0.0020, s * 0.0135, 0.0290, 0.0085 + i * 0.0043, 0.16, r=0) for i in range(6) for s in (-1, 1)]
     tally = [box('steel', 0.0014, 0.0110, 0.0011, -0.0133, 0.0300, -0.1180 + i * 0.0036, r=0) for i in range(4)] + [box('steel', 0.0014, 0.0011, 0.0185, -0.0133, 0.0300, -0.1126, 0.5, r=0)]
@@ -167,7 +144,6 @@ def sidearm():
 
 
 def pump():
-    """Gullscare. A yard shotgun with a rack of shells on its side."""
     rec = bar('steel', dome(0.0370, 0.0640, 0.0130, 8), 0.0100, -0.1900, 0.0020, 1, 0, 0.0135)
     rec = cut(rec, box('steel', 0.0140, 0.0200, 0.0640, 0.0170, 0.0250, -0.0950, r=0), box('steel', 0.0220, 0.0120, 0.0760, 0, -0.0190, -0.0860, r=0))
     ribs = [(0, -0.0015, -0.4640 + i * 0.0105 / 2, 0.0218 if i % 2 else 0.0198, 0.0210 if i % 2 else 0.0192, 0) for i in range(31)]
@@ -193,7 +169,6 @@ def pump():
 
 
 def carbine():
-    """Breakwater. Issued to the harbour watch, looked after by nobody."""
     rec = bar('steel', dome(0.0305, 0.0420, 0.0130, 8), 0.0120, -0.1920, 0.0014, 1, 0, 0.0240)
     rec = cut(rec, box('steel', 0.0160, 0.0125, 0.1080, 0.0130, 0.0350, -0.0880, r=0))
     front = loft('wood', [(0, 0.0020, 0.0060, 0.0170, 0.0205, 0), (0, 0.0010, -0.0800, 0.0180, 0.0205, 0), (0, 0.0010, -0.2000, 0.0190, 0.0205, 0), (0, 0.0030, -0.3300, 0.0185, 0.0190, 0), (0, 0.0060, -0.4300, 0.0165, 0.0165, 0), (0, 0.0070, -0.4600, 0.0155, 0.0150, 0)], 22, 2.6)
@@ -215,7 +190,6 @@ def carbine():
 
 
 def smg():
-    """Netmender. Pressed steel and tarred twine, made in a shed."""
     shell = cut(tube('steel', 0.0208, 0.0680, -0.2020, 0.0220, sides=30), box('steel', 0.0140, 0.0085, 0.1080, 0.0170, 0.0310, -0.0500, r=0), box('steel', 0.0180, 0.0180, 0.0420, 0.0160, 0.0300, -0.1230, r=0))
     jacket = cut(tube('dark', 0.0172, -0.1950, -0.3560, 0.0220, sides=26), tube('dark', 0.0146, -0.2050, -0.3700, 0.0220, sides=26))
     holes = [lathe('dark', [(-0.04, 0), (-0.04, 0.0062), (0.04, 0.0062), (0.04, 0)], 0, 0, 14, axis=a) for i in range(5) for a in ('x', 'y')]
@@ -242,7 +216,6 @@ def smg():
 
 
 def lever():
-    """Longshoreman. Older than the harbour, with the badge of a union that no longer exists."""
     rec = plate('steel', [(-0.1660, 0.0420), (-0.1660, -0.0180), (-0.1500, -0.0240), (-0.0100, -0.0240), (0.0080, -0.0120), (0.0120, 0.0100), (0.0060, 0.0300), (-0.0160, 0.0420)], 0.0305, r=0.0026)
     rec = cut(rec, box('steel', 0.0170, 0.0200, 0.0800, 0, 0.0430, -0.0720, r=0), box('steel', 0.0020, 0.0420, 0.1180, 0.0157, 0.0080, -0.0820, r=0), box('steel', 0.0020, 0.0420, 0.1180, -0.0157, 0.0080, -0.0820, r=0))
     barrel = cut(bar('steel', octagon(0.0135), -0.1600, -0.7400, 0.0008, 1, 0, 0.0300), tube('dark', 0.0056, -0.7000, -0.7600, 0.0300, sides=16))
@@ -263,7 +236,6 @@ def lever():
 
 
 def lmg():
-    """Foghorn. Off a patrol boat, with a horn on its muzzle that everybody in the harbour knows."""
     tell(rub=[((-0.024, 0.060, -0.202), (0.024, 0.060, -0.202), 0.013), ((-0.020, 0.062, -0.176), (0.006, 0.062, -0.150), 0.017), ((0.012, 0.062, -0.026), (0.026, 0.058, -0.052), 0.009), ((-0.026, 0.040, -0.085), (-0.026, 0.040, -0.165), 0.012), ((-0.026, 0.030, 0.034), (-0.026, 0.044, -0.030), 0.014),
               ((0, -0.020, 0.000), (0, -0.090, 0.022), 0.034), ((0, -0.030, -0.300), (0, -0.030, -0.375), 0.030), ((-0.056, 0.050, -0.268), (-0.056, 0.050, -0.322), 0.020), ((0, 0.024, 0.060), (0, 0.020, 0.180), 0.022), ((-0.092, -0.012, -0.080), (-0.092, -0.012, -0.160), 0.010), ((0.060, 0.030, -0.080), (0.040, 0.030, -0.080), 0.012)],
          oil=[((-0.024, 0.052, -0.022), (0.024, 0.052, -0.022), 0.009), ((0.026, 0.030, -0.020), (0.026, 0.030, -0.130), 0.009), ((-0.026, 0.036, -0.110), (0.010, 0.036, -0.140), 0.012), ((0, 0.020, -0.240), (0, 0.020, -0.246), 0.032)],
@@ -294,7 +266,6 @@ def lmg():
     for i, (x, y) in enumerate(((-0.0560, -0.0060), (-0.0555, 0.0065), (-0.0505, 0.0180), (-0.0420, 0.0275), (-0.0315, 0.0345), (-0.0200, 0.0385))):
         belt.append(round_(x, y, -0.0900, 0.0054, 0.0600, sides=10))
         links.append(ring_at((x, y, -0.1080), (0, 0, 1), 0.0058, 0.0009, 'dark', 8, 3))
-    # The fourth is seen best: the others show the same picture.
     for same in (*zip(*belt), links):
         detail(1.2, twins(same[3], *same[:3], *same[4:]))
     belt = [belt, links]
@@ -305,7 +276,6 @@ def lmg():
 
 
 def spear(z=-0.26):
-    """What the Gaffer shoots: a rod with barbs, forged on the slip."""
     rod = lathe('bright', [(z, 0), (z, 0.0064), (z - 0.39, 0.0064), (z - 0.395, 0.0092), (z - 0.420, 0.0098), (z - 0.4780, 0.0008), (z - 0.4790, 0)], 0.028, sides=14)
     barbs = []
     for i in range(3):
@@ -317,7 +287,6 @@ def spear(z=-0.26):
 
 
 def harpoon():
-    """Gaffer. A line thrower that somebody has given more pressure than it was built for."""
     tell(rub=[((-0.0600, 0.0330, -0.0400), (-0.0600, 0.0330, -0.1150), 0.013), ((-0.0430, 0.0440, 0.0150), (-0.0430, 0.0440, 0.0060), 0.014), ((0, 0.0520, 0.0400), (0, 0.0520, 0.0120), 0.016), ((-0.0100, 0.0500, -0.2300), (0.0040, 0.0510, -0.1950), 0.016), ((0, 0.0280, -0.3500), (0, 0.0280, -0.3640), 0.030),
               ((0, -0.020, 0.000), (0, -0.090, 0.022), 0.034), ((0, -0.018, -0.215), (0, -0.018, -0.285), 0.026), ((0, 0.018, 0.060), (0, 0.006, 0.170), 0.022), ((0.0400, 0.0300, -0.0300), (0.0400, 0.0300, 0.0100), 0.014)],
          oil=[((0.0220, 0.0300, -0.0300), (0.0300, 0.0300, -0.0300), 0.011), ((-0.0200, -0.0260, -0.1230), (0.0200, -0.0260, -0.1230), 0.016), ((-0.0430, 0.0260, -0.1740), (-0.0430, 0.0260, -0.1820), 0.013), ((-0.0200, 0.0380, -0.0160), (-0.0200, 0.0380, -0.0100), 0.010)],
@@ -325,11 +294,9 @@ def harpoon():
          marks=[('SLIP 2', 'stencil', (-0.0410, 0.0455, -0.0780), (0, 0, -1), (-1, 0, 0), 0.0150), ('MIND THE LINE', 'stencil', (0.0020, 0.0500, -0.2620), (0, 0, -1), (-1, 0, 0), 0.0100), ('S-61', 'stamp', (0.0060, 0.0500, 0.0250), (1, 0, 0), (0, 0, -1), 0.0070)])
     clamp = [[loft('steel', [(-0.0200, 0.0270, z, 0.0440, 0.0255, 0), (-0.0200, 0.0270, z - 0.0120, 0.0440, 0.0255, 0)], 24, 3.0)] for z in (-0.0100, -0.1340)]
     tank = lathe('red', [(0.0220, 0), (0.0220, 0.0080), (0.0180, 0.0150), (0.0100, 0.0196), (-0.1540, 0.0196), (-0.1660, 0.0150), (-0.1720, 0.0090), (-0.1820, 0.0080), (-0.1820, 0)], 0.0260, -0.0430, 26)
-    # Where its two ends are welded on.
     tank = [tank, [ring_at((-0.0430, 0.0260, z), (0, 0, 1), 0.0196, 0.0011, 'red', 26, 5) for z in (0.0085, -0.1520)]]
     gauge = [lathe('brass', [(0.0200, 0), (0.0200, 0.0150), (0.0290, 0.0156), (0.0310, 0.0142), (0.0296, 0.0132), (0.0290, 0)], 0, 0, 26), lathe('dial', [(0.0294, 0), (0.0294, 0.0130), (0.0284, 0.0130), (0.0284, 0)], 0, 0, 26), box('red', 0.0014, 0.0100, 0.0006, 0.0022, 0.0030, 0.0298, 0, 0, -0.65, r=0),
              [box('dark', 0.0008, 0.0024, 0.0006, math.sin(a) * 0.0108, math.cos(a) * 0.0108, 0.0296, 0, 0, -a, r=0) for a in [-2.2 + i * 0.55 for i in range(9)]],
-             # The last third is red, and that is where the needle stands.
              [box('red', 0.0036, 0.0016, 0.0004, math.sin(a) * 0.0084, math.cos(a) * 0.0084, 0.0295, 0, 0, -a, r=0) for a in [0.62 + i * 0.40 for i in range(5)]]]
     for o in flat(gauge):
         o.data.transform(Matrix.Translation(v(-0.0430, 0.0420, 0.0040)) @ turn(-0.5, -0.12, 0))
@@ -351,7 +318,6 @@ def harpoon():
 
 
 def flare():
-    """Distress Call. Out of a lifeboat locker."""
     frame = plate('red', [(-0.0600, 0.0270), (-0.0660, 0.0060), (-0.0640, -0.0080), (-0.0200, -0.0100), (0.0380, -0.0060), (0.0440, 0.0080), (0.0380, 0.0260), (0.0240, 0.0370), (-0.0050, 0.0390), (-0.0600, 0.0390)], 0.0300, r=0.0040, seg=2)
     frame = cut(frame, box('red', 0.0400, 0.0480, 0.0200, 0, 0.0280, -0.0600, r=0), box('red', 0.0110, 0.0300, 0.0300, 0, 0.0440, 0.0300, r=0))
     body = [frame, pistol_grip('pad', 'dark'), guard(mat='dark'), trigger(), lathe('brass', [(-0.0172, 0), (-0.0172, 0.0060), (0.0172, 0.0060), (0.0172, 0)], 0, 0, 16, axis='x'), box('steel', 0.0320, 0.0070, 0.0160, 0, 0.0400, -0.0360, r=0.0016),
@@ -368,9 +334,7 @@ def flare():
 
 
 def knife():
-    """For gutting, and lately for more than that."""
     blade = plate('bright', [(-0.0340, 0.0120), (-0.1250, 0.0130), (-0.1600, 0.0070), (-0.1760, -0.0010), (-0.1600, -0.0085), (-0.1200, -0.0130), (-0.0340, -0.0120)], 0.0032, r=0.0010, seg=1)
-    # Ground thin towards the edge below.
     for q in blade.data.vertices:
         low = max(0.0, min(1.0, (0.006 - q.co.z) / 0.018))
         q.co.x *= 1 - 0.85 * low

@@ -45,7 +45,7 @@ Skin of the fingers and of a strip at the wrist; a glove without fingertips, of 
 | `grips.py`                                     | the things to hold, and the search for each grip                                                           |
 | `paint.py`                                     | the three textures                                                                                         |
 | `export.py`, `glb.py`                          | the file                                                                                                   |
-| `build.py`                                     | runs all of it. How to run it stands at its top                                                            |
+| `build.py`                                     | runs all of it. How to run it is in [the notes](../../../docs/notes/weapons-models.md)                     |
 
 ## Grips
 

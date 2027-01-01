@@ -20,11 +20,10 @@ from shop import N, Mesh, loose, mix, noise, read, relay, scratches, shaded, ski
 RAW, TO = sys.argv[1], sys.argv[2]
 WOOD, COLLAR, BLADE, PEGS = 0, 1, 2, 3
 
-# ================================================================ the handle, slimmer than it was: the hands are made for 26 mm
 raw = loose(next(iter(read(os.path.join(RAW, 'scene.gltf')).values())))
 raw = raw.pick(raw.part < 2)
 THIN, DEEP, SHORT, MIDDLE = 0.70, 0.80, 0.74, -0.0860
-way = np.array([[1, 0, 0], [0, 0, -1], [0, -1, 0]], float)         # the file has the blade along y and its broad side along z
+way = np.array([[1, 0, 0], [0, 0, -1], [0, -1, 0]], float)
 raw.pos = (raw.pos - np.array([0, MIDDLE, 0.0048])) @ way.T * np.array([THIN, DEEP, SHORT])
 raw.nor = unit(raw.nor @ way.T / np.array([THIN, DEEP, SHORT]))
 f = np.cross(raw.pos[:, 1] - raw.pos[:, 0], raw.pos[:, 2] - raw.pos[:, 0])
@@ -34,8 +33,7 @@ for a in (raw.pos, raw.nor, raw.uv):
 FRONT = raw.pos[..., 2].min()
 print('  handle from', raw.pos.reshape(-1, 3).min(0).round(4), 'to', raw.pos.reshape(-1, 3).max(0).round(4))
 
-# ================================================================ the blade
-LONG, HEEL = 0.505, FRONT + 0.004                                  # from the collar to the tip
+LONG, HEEL = 0.505, FRONT + 0.004
 END = HEEL - LONG
 t = np.r_[np.linspace(0, 0.80, 21), 0.80 + 0.20 * np.sin(np.linspace(0, math.pi / 2, 17))[1:]]
 over = lambda u: np.interp(u, [0, 0.03, 0.40, 0.78, 1], [0.0120, 0.0150, 0.0160, 0.0195, 0.0195])
@@ -45,7 +43,6 @@ TIPY = 0.0060
 
 
 def outline(u):
-    """Spine and edge at u, 0 at the collar and 1 at the tip. The spine drops in a soft line at the end, and the belly comes up to meet it."""
     s, e = soft_(over)(u), soft_(under)(u)
     k = np.clip((u - 0.80) / 0.20, 0, 1)
     s = TIPY + (s - TIPY) * np.sqrt(np.clip(1 - k ** 2.1, 0, 1))
@@ -59,12 +56,11 @@ for u in t:
     h = max(s - e, 0.0012)
     s, e = (s + e) / 2 + h / 2, (s + e) / 2 - h / 2
     thick = 0.00175 - 0.00045 * u
-    sharp = smooth(0.045, 0.075, u)                                # square in front of the collar, ground from there on
+    sharp = smooth(0.045, 0.075, u)
     b = min(0.0125, h * 0.42)
     lip = 0.00012 + (thick - 0.00012) * (1 - sharp)
     rings.append(np.array([(x, y, HEEL - LONG * u) for x, y in ((thick, s), (thick * 0.96, e + b), (lip, e), (-lip, e), (-thick * 0.96, e + b), (-thick, s))]))
 blade = solid(rings)
-# What stones and bones have taken out of the edge, and the hole it hung from.
 rng = np.random.default_rng(12)
 nicks = []
 for u, deep in ((0.17, 0.8), (0.29, 1.5), (0.335, 0.9), (0.47, 1.1), (0.515, 2.1), (0.60, 0.8), (0.655, 1.3), (0.70, 0.9), (0.745, 0.8)):
@@ -75,7 +71,6 @@ hole = flat([(END + 0.052 + 0.0046 * math.cos(a), 0.0040 + 0.0046 * math.sin(a))
 steel = finished(join(blade, hole, *nicks), 0.00022, smooth_=24, y=0, round_=False)
 steel.part = np.full(len(steel.pos), BLADE)
 
-# Three brass pins hold the tang.
 pins = []
 for z in (0.0520, 0.0040, -0.0440):
     near = np.abs(raw.pos[..., 2].mean(1) - z) < 0.006
@@ -134,7 +129,6 @@ def full(k, v):
     return out
 
 
-# ================================================================ steel: black from the forge on its flat, ground by hand at the edge, brown where the salt sat
 def forged():
     k = iron
     wide, mid, fine = b.broad[k], b.middle[k], b.small[k]
@@ -143,39 +137,31 @@ def forged():
     scale = noise(at, 0.0085, 5, 301)
     skin_ = mix(tone('#3f3b37'), tone('#51473c'), smooth(-0.5, 0.6, wide + 0.4 * mid)[:, None]) * (1 + 0.12 * fine)[:, None]
     paint(k, 1.0, skin_, np.clip(0.50 + 0.08 * mid + 0.05 * fine, 0.2, 0.9), 0.85)
-    # Hammered: shallow facets, one beside the other.
     dents = noise(at * np.array([1, 1, 1.0]), 0.0110, 2, 303)
     b.high[k] += 9.0e-5 * dents * (np.abs(NX[k]) > 0.8) + 1.4e-5 * b.speck[k]
-    # Where the scale has gone, grey steel, and most of it low on the blade, where it goes through things.
     low = smooth(0.034, 0.010, up)
     gone = smooth(0.42, 0.60, 0.62 * scale + 0.45 * low + 0.35 * b.edge[k] + 0.14 * b.along[k] + 0.17)
     paint(k, gone * 0.92, tone('#7e7a73') * (1 + 0.16 * b.along[k] + 0.10 * mid)[:, None], np.clip(0.34 + 0.07 * mid + 0.04 * fine, 0.16, 0.8), 1.0)
     b.high[k] -= gone * 2.6e-5
-    # Rust in the lee of the collar, along the back and in spots.
     rust = smooth(0.30, 0.62, 0.55 * noise(at, 0.016, 5, 305) + 0.35 * wide + 0.30 * smooth(0.12, 0.0, U[k]) + 0.16 * smooth(0.012, 0.0, SPINE[k] - Y[k]) - 0.35 * low + 0.10)
     paint(k, rust * 0.82, mix(tone('#38211a'), tone('#6a3b22'), smooth(-0.4, 0.7, 0.6 * fine + 0.6 * b.speck[k])[:, None]), 0.80, 0.25)
     b.high[k] += rust * 1.8e-5 * b.speck[k] - rust * 1.5e-5
-    # The grind: bright, across the blade, with the marks of the stone in it.
     wide_ = np.minimum(0.0125, 0.42 * (SPINE[k] - EDGE[k]))
     ground = smooth(0.0004, -0.0004, up - wide_ + 0.0007 * mid) * smooth(0.045, 0.07, U[k])
     stone = noise(at * np.array([1, 0.10, 1]) + np.array([0, 0, 0.35]) * (at[:, 1:2]), 0.0009, 2, 307)
     dull = smooth(0.35, 0.8, noise(at, 0.022, 4, 309) + 0.3 * wide)
-    # Rough enough to take the light of a lamp from far to the side: polished it would be a black line in a dark room.
     paint(k, ground * (0.97 - 0.20 * dull), tone('#cdc8bd') * (1 + 0.12 * stone + 0.07 * mid)[:, None], np.clip(0.40 + 0.08 * stone + 0.05 * mid, 0.2, 0.8), 0.92)
     b.high[k] += ground * 1.3e-5 * stone
     paint(k, smooth(0.0030, 0.0006, up) * (U[k] > 0.05) * 0.95, tone('#ece7dc'), 0.30, 0.95)
-    # Long cuts from sand and shell, all of them with the swing.
     long = scratches(1500, 420, 31, along=0.9, thin=1.3)[k]
     paint(k, long * 0.35, tone('#98938a'), 0.34, 1.0)
     b.high[k] -= long * 1.6e-5
-    # Old sap and worse, dried in runs away from the edge.
     stain = smooth(0.30, 0.75, noise(at * np.array([1, 0.35, 1]), 0.010, 5, 311) + 0.25 * wide) * smooth(0.95, 0.75, U[k]) * (1 - 0.8 * ground)
     paint(k, stain * 0.42, tone('#1d1510'), 0.42, 0.55)
     paint(k, smooth(0.92, 0.4, p.shade[k]) * 0.7, tone('#130e0a'), 0.72, 0.4)
 
 
 def kelp():
-    """A strand along the back: a stem that swings, a blade to each side by turns, and a float at the foot of each."""
     q = Plate(270, 20, 22)
     s = np.linspace(-130, 130, 90)
     y = 2.0 * np.sin(s / 17.0) * smooth(-130, -60, s)
@@ -200,7 +186,6 @@ def kelp():
 
 
 def handle():
-    """The scan's own wood, darker where the palm lies, and its iron collar."""
     k = wood
     mid, fine = b.middle[k], b.small[k]
     light = p.base[k].mean(-1, keepdims=True)

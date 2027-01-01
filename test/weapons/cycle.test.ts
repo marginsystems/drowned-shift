@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
 import { createPlayer } from '../../src/player/index.ts'
 import { createCycle, pullAt } from '../../src/weapons/cycle.ts'
@@ -7,10 +7,13 @@ import { TWIN } from '../../src/weapons/gullscare.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 import type { Now } from '../../src/weapons/moves.ts'
 import { createRecoil } from '../../src/weapons/recoil.ts'
-import type { Model } from '../../src/weapons/rig.ts'
+import type { Model } from '../../src/weapons/assemble.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
 import { gltf, skinned } from './files.ts'
+import { pause } from './handled.ts'
+
+afterEach(pause)
 
 const arms = skinned('weapons/arms.glb')
 async function range(id: string) {

@@ -1,4 +1,3 @@
-"""What one does with a net of triangles: normals, halving, smoothing over, cutting."""
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import splu
@@ -16,13 +15,11 @@ def normals(p, f):
 
 
 def edges(f):
-    """Every edge once, and for each face which three are its own: between its corners 0-1, 1-2 and 2-0."""
     e, of = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0, return_inverse=True)
     return e, of.reshape(3, -1).T
 
 
 def halve(p, f, *more):
-    """Each face in four. `more`: other values of the corners, halved the same way."""
     e, of = edges(f)
     m = len(p) + of
     f = np.concatenate([np.stack([f[:, 0], m[:, 0], m[:, 2]], 1), np.stack([m[:, 0], f[:, 1], m[:, 1]], 1), np.stack([m[:, 2], m[:, 1], f[:, 2]], 1), m])
@@ -30,7 +27,6 @@ def halve(p, f, *more):
 
 
 def stiff(p, f):
-    """How strongly each corner is tied to its neighbours, by the angles of the faces between them."""
     n, i, j, w = len(p), [], [], []
     for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
         u, v = p[f[:, a]] - p[f[:, c]], p[f[:, b]] - p[f[:, c]]
@@ -50,7 +46,6 @@ def area(p, f):
 
 
 def fair(p, f, free, keep=0.0):
-    """Lays the smoothest skin over the free corners that still meets the others without an edge. `keep`: how much of the old place they hold on to."""
     s = stiff(p, f)
     q = (s @ diags(1 / area(p, f)) @ s).tocsr()
     i, k = np.flatnonzero(free), np.flatnonzero(~free)
@@ -64,7 +59,6 @@ def fair(p, f, free, keep=0.0):
 
 
 def flow(p, f, values, steps, share=0.5):
-    """Lets values run evenly over the net."""
     e, _ = edges(f)
     n = len(p)
     tie = coo_matrix((np.ones(len(e) * 2), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), (n, n)).tocsr()
@@ -75,7 +69,6 @@ def flow(p, f, values, steps, share=0.5):
 
 
 def rim(p, f, at, way):
-    """The loops in which a plane cuts the net, each a set of points."""
     d = (p - at) @ way
     over = d[f] > 0
     cut = f[over.any(1) & ~over.all(1)]

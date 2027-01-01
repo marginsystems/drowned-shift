@@ -8,7 +8,7 @@ import { CARRY, CROSSCUT, PORTRAIT, RETURN, SPLIT } from './cleaver.ts'
 import { createEdge } from './edge.ts'
 import { createGore } from './gore.ts'
 import type { Key } from './reach.ts'
-import { inFront } from './rig.ts'
+import { inFront } from './screen.ts'
 import type { Shot } from './shot.ts'
 import { createSmear } from './smear.ts'
 import {
@@ -355,12 +355,7 @@ export function createMachete(
           said = true
           const wall = ctx.world.ray(eye, dir, Math.min(K.reach, 1.2))
           if (wall) {
-            ctx.bus.emit('weapon:impact', {
-              point: shot.ring().copy(wall.point),
-              normal: shot.ring().copy(wall.normal),
-              surface: wall.surface,
-              weapon: ID,
-            })
+            shot.impact(wall, ID)
             if (!ctx.settings.fewerFlashes) b.shake(0.006, 0.12)
             drag = K.sticks
           }

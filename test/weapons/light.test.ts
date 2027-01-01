@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { softShots } from '../../src/weapons/rig.ts'
+import { softShots } from '../../src/weapons/screen.ts'
 
 describe('the light of a shot on the gun', () => {
   const chunk = '#include <lights_fragment_begin>',
