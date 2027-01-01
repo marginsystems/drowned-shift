@@ -9,7 +9,7 @@ type Clear = { tide: number; slack: number; next?: SpecialTide; learned?: Habit 
 const all = (c: Cannery) => {
   for (const id of c.rules.boards.keys()) (c.rules.boards as Map<string, number>).set(id, MAX_BOARDS)
 }
-/** Every door open, the player in the middle of the packing floor and never hurt. */
+
 async function open(seed: number) {
   const c = await startCannery(seed)
   c.player.hurt = () => {}
@@ -27,7 +27,7 @@ async function open(seed: number) {
   c.player.position.set(0, 0, 4)
   return c
 }
-/** Who came in during each tide: when, how fast and in which direction from the player, who does not move. */
+
 function came(c: Cannery) {
   const p = c.player.position,
     list: { tide: number; special?: SpecialTide; at: { now: number; gait: Gait; angle: number }[] }[] = []
@@ -40,11 +40,10 @@ function came(c: Cannery) {
   }
   return list
 }
-/** 1 when the two directions are opposite, -1 when they are the same. */
+
 const across = (a: number, b: number) => -Math.cos(a - b)
 const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length
-/** How far from the one before each of them came in, on average. */
-const spread = (at: { angle: number }[]) => mean(at.slice(1).map((z, i) => across(z.angle, at[i]!.angle)))
+const spread = (at: { angle: number }[]) => mean(at.slice(1).map((z, i) => across(z.angle, at[i].angle)))
 
 describe('what they learn late', () => {
   it('comes one at a time and in order, is told once and never before a special tide', async () => {
@@ -56,9 +55,8 @@ describe('what they learn late', () => {
       expect(told.map(e => e.learned)).toEqual(HABITS.map(h => h.habit))
       for (const [i, e] of told.entries()) {
         expect(e.next).toBeUndefined()
-        expect(e.tide + 1).toBeGreaterThanOrEqual(HABITS[i]!.from)
-        // Later than planned only because a special tide was in the way, or because the one before it was late.
-        for (let t = Math.max(HABITS[i]!.from - 1, (told[i - 1]?.tide ?? 0) + 1); t < e.tide; t++)
+        expect(e.tide + 1).toBeGreaterThanOrEqual(HABITS[i].from)
+        for (let t = Math.max(HABITS[i].from - 1, (told[i - 1]?.tide ?? 0) + 1); t < e.tide; t++)
           expect(clears.find(x => x.tide === t)!.next).toBeDefined()
       }
       const rest = told.at(-1)!.tide
@@ -80,7 +78,6 @@ describe('what they learn late', () => {
         .slice(before)
         .map(e => e.left),
     ).toEqual([5, 4, 3, 2, 1, 0])
-    // An odd one is left when somebody was nailing meanwhile.
     ;(c.rules.boards as Map<string, number>).set('pack-1', 1)
     expect(c.rules.breakBoard('pack-1', new Vector3())).toBe(0)
     expect(c.count('board:break')).toBe(before + 7)
@@ -138,7 +135,6 @@ describe('what they learn late', () => {
         }
         last = inside
       })
-      // Back and forth: whoever settles is attacked from two sides on every tide.
       for (let i = 0; c.rules.tide < 16; i++) {
         if (i % 90 === 0) p.x = i % 180 ? 6 : -6
         c.step(1 / 30)
@@ -156,9 +152,8 @@ describe('what they learn late', () => {
         p = c.player.position
       clearTo(c, 15)
       const from = c.rules.tide
-      // Less than a right angle between any two that are left.
       const way = (w: { inside: Vector3 }) => Math.atan2(w.inside.x - p.x, w.inside.z - p.z),
-        only = way(c.world.windows[0]!)
+        only = way(c.world.windows[0])
       c.zombies.spawn = (w, o) => (Math.cos(way(w) - only) > 0.72 ? spawn(w, o) : null)
       clearTo(c, from + 3)
       const list = came(c)
@@ -183,7 +178,7 @@ describe('the two special tides are not like the others', () => {
       for (const t of came(c))
         if (t.special === 'fog') {
           seen++
-          const gaps = t.at.slice(1).map((z, i) => z.now - t.at[i]!.now),
+          const gaps = t.at.slice(1).map((z, i) => z.now - t.at[i].now),
             size = BURST.size(t.tide),
             usual = ((size - 1) * BURST.gap(t.tide) + BURST.lull(t.tide)) / size
           pace.push(mean(gaps) / usual)
@@ -193,11 +188,9 @@ describe('the two special tides are not like the others', () => {
           expect(t.at.some(z => z.gait === 'sprint')).toBe(false)
         }
     }
-    // As many a minute as a usual burst with the lull after it.
     expect(seen).toBeGreaterThan(3)
     expect(mean(pace)).toBeGreaterThan(0.93)
     expect(mean(pace)).toBeLessThan(1.07)
-    // Nor is the wait cut short where a burst would end with nobody left on the floor. Later in a run it is shorter than that anyway.
     expect(Math.max(...after)).toBeGreaterThan(BURST.breath + 0.2)
     for (let n = 3; n < 40; n++)
       for (let r = 0; r < 1; r += 0.01) {
@@ -220,7 +213,7 @@ describe('the two special tides are not like the others', () => {
           const size = BURST.size(t.tide) * SPECIAL.pack.size
           for (let k = size; k < t.at.length; k += size) {
             seen++
-            expect(t.at[k]!.now - t.at[k - 1]!.now).toBeGreaterThan(SPECIAL.pack.lull * 0.7 - DAWDLE)
+            expect(t.at[k].now - t.at[k - 1].now).toBeGreaterThan(SPECIAL.pack.lull * 0.7 - DAWDLE)
           }
         }
     }
@@ -241,16 +234,14 @@ describe('the two special tides are not like the others', () => {
           const size = BURST.size(t.tide) * SPECIAL.pack.size,
             first = t.at.slice(0, size)
           if (first.length < size) continue
-          expect(first.at(-1)!.now - first[0]!.now).toBeLessThan(size * BURST.gap(t.tide) * SPECIAL.pack.gap * 1.3)
+          expect(first.at(-1)!.now - first[0].now).toBeLessThan(size * BURST.gap(t.tide) * SPECIAL.pack.gap * 1.3)
           within.push(spread(first))
           if (t.at[size]) between.push(across(first.at(-1)!.angle, t.at[size].angle))
         }
     }
-    // One pack may spread out where a side has few windows. All together do not: 0 is what comes of chance.
     expect(within.length).toBeGreaterThan(3)
     expect(mean(within)).toBeLessThan(-0.4)
     expect(mean(between)).toBeGreaterThan(0.3)
   })
 })
-/** The clock of the tests is a thirtieth of a second. */
 const DAWDLE = 0.05

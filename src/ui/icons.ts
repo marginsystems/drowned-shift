@@ -1,8 +1,6 @@
-// Small drawings, all made for this game. 24 by 24, drawn with the colour of the text around them.
 const icon = (inner: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`
 const line = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
 export const ICONS = {
-  // A brass token with a square hole, so that it can hang on a wire.
   token: icon(
     '<circle cx="12" cy="12" r="10.4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="#0007" stroke-width="1"/><path d="m12 8.4 3.6 3.6-3.6 3.6L8.4 12Z" fill="#071013"/>',
   ),

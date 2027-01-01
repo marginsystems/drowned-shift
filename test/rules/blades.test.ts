@@ -1,4 +1,3 @@
-// The boards of what cuts: the price, what they say to somebody who has it already, the fuel, and what a kill with it pays.
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { WeaponStats } from '../../src/contract.ts'
@@ -7,30 +6,30 @@ import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
 import { BLADES } from '../../src/weapons/blades.ts'
 import { by, press, risen, standAt } from './kit.ts'
 
-/** The pretend cannery knows only guns, and its balance player has to stay with them. Try each blade in place of the pump. */
 async function shop(id: 'machete' | 'saw' | 'cleaver') {
   const c = await startCannery(),
     rack = by(c.world.wallWeapons, 'wall-pump') as { weapon: string }
-  ;(c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, [id]: BLADES[id]!.stats }
+  ;(c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, [id]: BLADES[id].stats }
   rack.weapon = id
   const slots = c.weapons.slots as (null | { id: string; mag: number; reserve: number })[]
   Object.assign(c.ctx.weapons, {
     give: (w: string) => {
-      slots[1] = { id: w, mag: BLADES[w]!.stats.mag, reserve: 0 }
+      slots[1] = { id: w, mag: BLADES[w].stats.mag, reserve: 0 }
     },
     refill: (w: string) => {
       const s = slots.find(x => x?.id === w)
-      if (s) s.mag = BLADES[w]!.stats.mag
+      if (s) s.mag = BLADES[w].stats.mag
     },
   })
   standAt(c, rack as never)
   c.step()
   return { c, slots }
 }
+
 describe('a board with a blade', () => {
   it.each(['saw', 'machete', 'cleaver'] as const)('offers no gun upgrade for a full %s', async id => {
     const { c } = await shop(id)
-    expect(c.ctx.weapons.overhaul).toBeTypeOf('function')
+    expect(typeof c.ctx.weapons.overhaul).toBe('function')
     c.rules.earn(10000, 'kill')
     c.step()
     press(c)
@@ -84,7 +83,7 @@ describe('a board with a blade', () => {
   })
   it('a kill with one pays less on top than the knife does', async () => {
     const c = await risen()
-    ;(c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, machete: BLADES.machete!.stats }
+    ;(c.weapons as { stats: Record<string, WeaponStats> }).stats = { ...GUNS, machete: BLADES.machete.stats }
     const pay = (weapon: string) => {
       const b = c.zombies.bodies.find(z => z.state !== 'dying' && z.state !== 'gone')!,
         was = c.rules.scrip

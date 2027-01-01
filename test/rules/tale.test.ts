@@ -5,9 +5,9 @@ import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { clearTo, risen, shoot } from './kit.ts'
 
 const over = (c: Cannery) => c.of('run:over').at(-1)!
-/** Puts one of them somewhere around the player: metres to the right and ahead of where it looks. */
+
 function put(c: Cannery, i: number, right: number, ahead: number, state: 'chase' | 'dying' = 'chase') {
-  const b = c.zombies.bodies[i]!,
+  const b = c.zombies.bodies[i],
     s = Math.sin(c.player.yaw),
     k = Math.cos(c.player.yaw),
     { position: p } = c.player
@@ -15,14 +15,15 @@ function put(c: Cannery, i: number, right: number, ahead: number, state: 'chase'
   b.position.set(p.x + right * k - ahead * s, p.y, p.z - right * s - ahead * k)
   return b
 }
-/** Enough of them up, and none of them moves any more. */
+
 async function crowded(seed = 1) {
   const c = await risen(seed)
   while (c.zombies.bodies.length < 5) c.step()
   return c
 }
+
 const strike = (c: Cannery, i: number, damage = 1e3) => {
-  c.player.hurt(damage, c.zombies.bodies[i]!.position.clone().setY(1.2))
+  c.player.hurt(damage, c.zombies.bodies[i].position.clone().setY(1.2))
 }
 
 describe('the last blow', () => {
@@ -67,7 +68,7 @@ describe('the last blow', () => {
   it('is not the blast that went up a moment before', async () => {
     const c = await crowded()
     put(c, 0, 0, 1).gait = 'run'
-    const at = c.zombies.bodies[0]!.position.clone()
+    const at = c.zombies.bodies[0].position.clone()
     c.bus.emit('blast', { at, radius: 3, weapon: 'flare' })
     c.step()
     put(c, 0, 0, 1)
@@ -86,7 +87,7 @@ describe('the last blow', () => {
 describe('the streak', () => {
   it('is the most in a row without being hurt, and the last blow does not take it away', async () => {
     const c = await risen()
-    c.player.position.set(0, -50, 0) // Nobody gets there: only this test hurts.
+    c.player.position.set(0, -50, 0)
     const down = (n: number) => {
       for (let k = 0; k < n; k++) {
         while (!c.zombies.bodies.some(b => b.state !== 'dying' && b.state !== 'gone')) c.step()
@@ -118,7 +119,7 @@ describe('the streak', () => {
 describe('what is left to beat', () => {
   it('is how many of the tide were still to come or up, and the best before this run', async () => {
     const c = await crowded()
-    const { total } = c.of('tide:start')[0]!
+    const { total } = c.of('tide:start')[0]
     shoot(c)
     c.bus.emit('player:down', { revives: false })
     expect(over(c)).toMatchObject({ tide: 1, left: total - 1, before: { tide: 0, scrip: 0, streak: 0 } })

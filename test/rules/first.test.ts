@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { MAX_BOARDS, type HitPart, type Weapons } from '../../src/contract.ts'
+import { MAX_BOARDS, type HitPart } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
 import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
@@ -69,10 +69,9 @@ describe('tides', () => {
     const c = await risen()
     c.player.hurt = () => {}
     c.zombies.spawn = () => null
-    const b = c.zombies.bodies[0]!
+    const b = c.zombies.bodies[0]
     b.timer = 1e9
     expect(c.rules.left).toBeGreaterThan(1)
-    // The other one walks to its window and tears the boards off meanwhile: the clock of being stuck starts after both.
     const walkAndBoards = 40
     c.run(Math.max(DIRECTOR.giveUp, walkAndBoards) + DIRECTOR.stuck + 5)
     expect(c.count('tide:clear')).toBe(1)
@@ -107,9 +106,8 @@ describe('tides', () => {
         c.step()
         if (c.rules.left > 1) shoot(c)
       }
-      c.zombies.bodies[0]!.timer = 1e9
-      c.zombies.bodies[0]!.state = 'outside'
-      // What the kills in a row pay comes when they have ended.
+      c.zombies.bodies[0].timer = 1e9
+      c.zombies.bodies[0].state = 'outside'
       c.run(4)
       const { scrip, kills } = c.rules
       if (deaf) c.zombies.damage = () => {}
@@ -153,12 +151,12 @@ describe('scrip', () => {
     const c = await risen()
     c.run(5)
     const was = c.rules.scrip,
-      id = c.zombies.bodies[0]!.id
+      id = c.zombies.bodies[0].id
     for (let i = 0; i < 8; i++) shoot(c, 1)
     expect(c.rules.scrip - was).toBe(10)
     c.step()
     shoot(c)
-    const died = c.of('zombie:die')[0]!
+    const died = c.of('zombie:die')[0]
     c.bus.emit('zombie:die', died)
     c.bus.emit('zombie:hit', {
       id,
@@ -206,7 +204,7 @@ describe('buying', () => {
       ...c.world.doors,
       ...c.world.wallWeapons,
       ...c.world.perks,
-      c.world.crates[0]!,
+      c.world.crates[0],
       by(c.world.windows, 'pack-1'),
     ].map(s => {
       standAt(c, s)
@@ -215,7 +213,7 @@ describe('buying', () => {
     })
     expect(says).toContain('Open the freezer door')
     expect(says).toContain('Open the net gate')
-    for (const l of says) expect(l).toMatch(/^(Open|Sign out|Take|Work|Nail up) [^0-9\[\]]+$/)
+    for (const l of says) expect(l).toMatch(/^(Open|Sign out|Take|Work|Nail up) [^0-9[\]]+$/)
   })
   it('shows a door from both sides, opens it once and takes the price once', async () => {
     const c = await startCannery(),
@@ -241,12 +239,11 @@ describe('buying', () => {
   })
   it('sells a weapon, then ammo for it at half price, and refuses when it is full', async () => {
     const c = await startCannery(),
-      { cost, reserve } = GUNS.carbine!
+      { cost, reserve } = GUNS.carbine
     standAt(c, by(c.world.wallWeapons, 'wall-carbine'))
     c.rules.earn(cost - 500, 'kill')
     c.step()
-    // While the weapons part has no overhaul nothing else is offered.
-    delete (c.ctx.weapons as Weapons).overhaul
+    delete c.ctx.weapons.overhaul
     expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost, can: true })
     press(c)
     expect(c.weapons.has('carbine')).toBe(true)
@@ -255,7 +252,7 @@ describe('buying', () => {
     c.step()
     expect(c.rules.prompt).toMatchObject({ kind: 'ammo', cost: cost / 2, can: false })
     press(c)
-    expect(c.of('buy:refused')).toEqual([{ reason: 'owned', at: expect.anything() }])
+    expect(c.of('buy:refused')).toEqual([{ reason: 'owned', at: expect.anything() as Vector3 }])
     expect(c.rules.scrip).toBe(1000)
     c.weapons.slots[1]!.reserve = 3
     c.step()
@@ -305,7 +302,6 @@ describe('boards', () => {
       full = first.filter(([, n]) => n >= MAX_BOARDS)
     expect(full).toEqual([])
     expect(Math.min(...first.map(([, n]) => n))).toBeGreaterThanOrEqual(2)
-    // Something to nail in the room where it starts, for all that boards pay before the first tide.
     const here = first
       .filter(([id]) => by(c.world.windows, id).zone === 'packing')
       .reduce((sum, [, n]) => sum + MAX_BOARDS - n, 0)
@@ -408,7 +404,7 @@ describe('a run', () => {
         kills: 1,
         headshots: 0,
         scrip: 60,
-        seconds: expect.any(Number),
+        seconds: expect.any(Number) as number,
         streak: 1,
         combo: 0,
         left: 9,

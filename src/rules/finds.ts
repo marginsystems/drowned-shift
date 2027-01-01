@@ -1,20 +1,19 @@
-// What the dead still carry: which one drops, where it lies, and when it is taken or gone. index.ts does what it says on it.
 import { Vector3 } from 'three'
 import { MAX_BOARDS } from '../contract.ts'
 import type { Ctx, PickupId, WindowId, ZoneId } from '../contract.ts'
 import { FIND, TIDE } from './table.ts'
 
 const ALL: readonly PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards']
+
 interface Find {
   id: number
   pickup: PickupId
   at: Vector3
   left: number
 }
-export interface Finds {
-  /** A new tide has its own share. */
+
+interface Finds {
   tide(n: number): void
-  /** Somebody died here, maybe with something on them. `sure` names what they leave for certain. */
   died(id: number, point: Vector3, sure?: PickupId): void
   reset(): void
   step(dt: number): void
@@ -33,17 +32,12 @@ export function createFinds(
     tide = 0,
     dropped = 0,
     wait = 0
-  /** So many had something on them that could not be left there, or came too soon after another: the next ones have it. */
   let owed = 0
-  /** So many bodies until the next one has something on them. */
   let until = 0
-  /** The Full Crate that came in this tide because there were no rounds left and nobody sells any. 0: none yet. */
   let help = 0
-  /** Bodies from one find to the next, so that about hope() of them turn up in a tide. */
   const share = () => TIDE.count(tide) / FIND.hope(tide)
   const floor = new Vector3()
 
-  /** The floor under the body, if the player can walk there. */
   function under(id: number, point: Vector3): Vector3 | null {
     floor.copy(point)
     let known = false
@@ -53,12 +47,11 @@ export function createFinds(
         known = true
         break
       }
-    // Already out of the list: the floor of the player is the best guess.
     if (!known) floor.y = Math.abs(point.y - ctx.player.position.y) < 2.2 ? ctx.player.position.y : point.y - 1
     const zone = ctx.world.zoneAt(floor)
     return zone !== null && open.has(zone) ? floor : null
   }
-  /** Just inside the nearest window of the open zones: for what has to be left somewhere when a body fell outside. */
+
   function indoors(point: Vector3): Vector3 | null {
     let best: Vector3 | null = null,
       near = Infinity
@@ -71,6 +64,7 @@ export function createFinds(
     }
     return best
   }
+
   function weightOf(p: PickupId) {
     if (p === last) return 0
     if (p !== 'boards') return FIND.weight[p]
@@ -78,6 +72,7 @@ export function createFinds(
     for (const n of boards.values()) missing += MAX_BOARDS - n
     return missing >= FIND.missing ? FIND.weight.boards : 0
   }
+
   function draw(): PickupId {
     let sum = 0
     for (const p of ALL) sum += weightOf(p)
@@ -96,8 +91,6 @@ export function createFinds(
       until = ctx.random() * share()
     },
     died(id, point, sure) {
-      // Counted by the body and not drawn for each: with a chance for each, one tide in ten had none, and forty could die between two.
-      // Where one falls does not matter for the count, so it does not change the rest of the run.
       if (--until <= 0) {
         owed++
         until += (0.5 + ctx.random()) * share()
@@ -110,9 +103,7 @@ export function createFinds(
         starved() &&
         !lying.some(f => f.pickup === 'fullcrate')
       if (rescue) {
-        // Whatever the last one was: never the same twice in a row is for those that are drawn.
         sure = 'fullcrate'
-        // The next find comes now, and the one after it a whole share later.
         if (owed === 0) {
           owed = 1
           until = (0.5 + ctx.random()) * share()
@@ -141,7 +132,7 @@ export function createFinds(
       if (wait > 0) wait -= dt
       const p = ctx.player.position
       for (let i = lying.length - 1; i >= 0; i--) {
-        const f = lying[i]!
+        const f = lying[i]
         if (
           ctx.player.alive &&
           Math.abs(p.y - f.at.y) < FIND.height &&
@@ -152,7 +143,6 @@ export function createFinds(
           taken(f.pickup)
         } else if ((f.left -= dt) <= 0) {
           lying.splice(i, 1)
-          // It lay in the middle of them and could not be reached: that was no help.
           if (f.id === help) help = 0
           ctx.bus.emit('pickup:gone', { id: f.id })
         }

@@ -1,9 +1,7 @@
-// What a stylesheet may not ask of a browser that is a year old.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
-/** Every sum that divides by something else than a plain number. A length divided by a length is a number only in new browsers: in the others the whole rule falls away. */
 function badDivisions(css: string) {
   const bad: string[] = [],
     open: boolean[] = [],

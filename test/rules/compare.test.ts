@@ -13,8 +13,8 @@ describe('the pilot beside the simulation', () => {
       ],
     })
     expect(runs).toHaveLength(1)
-    expect(runs[0]!.earned.slice(1)).toEqual([500, 1500, 3500])
-    expect(runs[0]!.seconds.slice(1), 'a tide nobody finished has no length').toEqual([60, 61])
+    expect(runs[0].earned.slice(1)).toEqual([500, 1500, 3500])
+    expect(runs[0].seconds.slice(1), 'a tide nobody finished has no length').toEqual([60, 61])
   })
   it('has a row for every tide up to the median of the pilot', () => {
     const real = pilotRuns({ runs: [2, 3, 4].map(tide => ({ screen: 'over', tide, bad: [], tides: tides(tide) })) })

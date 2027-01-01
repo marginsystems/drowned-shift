@@ -1,5 +1,4 @@
-// The HUD. It is built once; after that only what has changed is written.
-import type { Ctx, PickupId } from '../contract.ts'
+import type { Ctx } from '../contract.ts'
 import {
   ARC_LIFE,
   CARD_LIFE,
@@ -23,7 +22,6 @@ const percent = (n: number) => (n * 100).toFixed(1) + '%',
   px = (n: number) => n.toFixed(1) + 'px',
   plain = (n: number) => n.toFixed(3)
 
-/** A mechanical counter: wheels of digits behind a window, which roll to the number. */
 function createWheels(most: number) {
   const root = el('div', 'wheels'),
     wheels = Array.from({ length: most }, () => {
@@ -53,7 +51,12 @@ function createWheels(most: number) {
   }
 }
 
-export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
+interface Hud {
+  readonly root: HTMLElement
+  draw(dt: number): void
+}
+
+export function createHud(ctx: Ctx, model: Model, teacher: Teacher): Hud {
   const { hud, arcs, gains, combo } = model
   const foreman = createForeman(ctx)
   const cause = el('span'),
@@ -66,7 +69,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
   const setChain = counter(chain, n => (n < 2 ? '' : '×' + n)),
     setAge = styler(stamp, '--age', 0.02, plain)
 
-  // Aim
   const cross = el('div', 'cross', el('i'), el('i'), el('i'), el('i'), el('u'))
   const setCone = styler(cross, '--r', 0.3, px),
     setCross = styler(cross, 'opacity', 0.02, plain)
@@ -90,7 +92,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     return { n, turn: styler(n, '--a', 0.01, v => v.toFixed(3) + 'rad'), see: styler(n, 'opacity', 0.02, plain) }
   })
 
-  // Prompt
   const keyText = el('span'),
     key = el('kbd', '', keyText),
     label = el('span', 'what'),
@@ -111,7 +112,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     setHeld = styler(prompt, '--held', 0.005, percent),
     setNo = styler(prompt, '--no', 0.2, px)
 
-  // Tide staff
   const tideNo = el('b'),
     leftNo = el('b'),
     leftWord = el('span'),
@@ -138,7 +138,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     noTide = toggler(staff, 'none')
   let level = 0
 
-  // Purse and body
   const total = el('b'),
     purse = el('div', 'purse', svg(ICONS.token), total),
     setTotal = counter(total, money),
@@ -171,7 +170,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       return { id, on: toggler(n, 'on') }
     })
 
-  // Gun
   const wheels = createWheels(3),
     reserve = el('b'),
     spare = el('span', '', 'spare'),
@@ -192,7 +190,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     loading = toggler(gun, 'loading'),
     setLoad = styler(gun, '--load', 0.01, percent)
 
-  // A combo: a brass tag with the number stamped in. The water rises over it, and when it is under, the time is up.
   const tagNo = el('b'),
     tagPaid = el('b'),
     tagPay = el('div', 'pay', svg(ICONS.token), tagPaid),
@@ -208,7 +205,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     setKick = styler(tag, '--kick', 0.005, plain)
   tag.setAttribute('aria-hidden', 'true')
 
-  // Finds that run, news, card
   const finds = el('div', 'finds'),
     findView = FIND_ORDER.map(id => {
       const secs = el('b'),
@@ -230,7 +226,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     setMore = writer(newsMore),
     newsOn = toggler(news, 'on')
   news.setAttribute('role', 'status')
-  // A tide comes in, or was held: its number in the letters of the title, and the water rises through them or runs off.
   const words = [0, 1].map(() => {
     const word = el('span'),
       tail = el('span')
@@ -256,13 +251,13 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     cardOn = toggler(cardBox, 'on')
   let drawn = -1
 
-  // One line of help. {R} in it is a key.
   const helpLine = el('span'),
     help = el('div', 'help', helpLine),
     helpOn = toggler(help, 'on'),
     helpDone = toggler(help, 'done')
   let said = ''
   help.setAttribute('role', 'status')
+
   function teach(line: string) {
     helpOn(line !== '')
     helpDone(teacher.done)
@@ -310,11 +305,9 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       setBounty(hud.bounty)
       setAge(ctx.settings.cinematic && !ctx.settings.fewerFlashes ? hud.stampAge / 0.85 : 0.3)
     }
-    // With thumbs a tide is announced where the help stands.
     gone(hud.over)
     thumbs(touch)
     teach(hud.down || hud.prompt || (touch && calls) ? '' : teacher.line)
-    // Aim
     if (cross.hidden !== hud.hideAim) cross.hidden = mark.hidden = hud.hideAim
     setCone(Math.min(innerHeight * 0.4, Math.max(3, coneRadius(hud.spread, ctx.camera.fov, innerHeight))))
     setCross(hud.down ? 0 : hud.weapon ? Math.max(0, 1 - hud.aiming * 1.8) * (hud.reload ? 0.35 : 1) : 0.4)
@@ -333,7 +326,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       arcView[i].see(on ? (0.55 + 0.45 * a.hard) * Math.min(1, (ARC_LIFE - a.age) / 0.7) : 0)
     }
 
-    // Prompt
     const p = hud.prompt
     promptOn(!!p)
     if (p) {
@@ -347,12 +339,10 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       promptHold(p.hold > 0)
     }
     setHeld(hud.progress)
-    // Pressed, and nothing happened: the prompt shakes its head, and when it was the price, the purse says so.
     const no = hud.noAge < NO_LIFE
     setNo(no ? Math.sin(hud.noAge * 42) * 7 * (1 - hud.noAge / NO_LIFE) : 0)
     purseNo(no && hud.noScrip)
 
-    // Tide staff: the water glides to its height
     const gap = hud.level - level
     level = Math.abs(gap) < 0.002 ? hud.level : level + gap * Math.min(1, dt * 5)
     setSea(level)
@@ -370,7 +360,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       setLeftWord('slack water')
     }
 
-    // Purse and body
     setTotal(hud.scrip)
     for (let i = 0; i < gains.length; i++) {
       const g = gains[i],
@@ -392,13 +381,11 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     calm(since > 2.5)
     for (const v of tinView) v.on(ctx.rules.perks.has(v.id))
 
-    // Gun
     gunOn(!!hud.weapon)
     if (hud.weapon) {
       setGun(hud.weapon)
       bare(hud.bare)
     }
-    // What has no rounds keeps the last numbers while they fold away.
     if (hud.weapon && !hud.bare) {
       wheels.set(hud.mag, hud.magSize)
       setReserve(hud.fuel ? '%' : String(hud.reserve))
@@ -411,7 +398,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
     otherOn(!!hud.other)
     if (hud.other) setOther(hud.other)
 
-    // Combo
     tagOn(combo.count > 0)
     if (combo.count) {
       const kick = Math.max(0, 1 - combo.kick / 0.24)
@@ -425,9 +411,8 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       setPaid(combo.paid)
     }
 
-    // Finds, news, card
     for (const v of findView) {
-      const s = ctx.rules.buffs.get(v.id as PickupId) ?? 0,
+      const s = ctx.rules.buffs.get(v.id) ?? 0,
         on = s > 0
       v.on(on)
       if (on) {
@@ -458,5 +443,6 @@ export function createHud(ctx: Ctx, model: Model, teacher: Teacher) {
       card.draw(model.rows)
     }
   }
+
   return { root, draw }
 }

@@ -1,14 +1,9 @@
-// Plays src/rules/ with simulated players and says where the numbers lead.
-//   node tools/rules/simulate.ts [--seeds 200] [--only decent] [--runs] [--write]
-// --runs prints what was bought in the first six runs of each, --write puts the table into tools/rules/README.md. The same seeds
-// give the same table.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { startCannery } from './cannery.ts'
 import { createPlayer, SKILLS, type Skill } from './player.ts'
 
-/** Nobody plays longer than this. A run that gets here has found a way to win forever. */
 export const LAST = 60
 const STEP = 1 / 30
 
@@ -17,12 +12,12 @@ export interface Run {
   seconds: number
   kills: number
   scrip: number
-  /** Scrip earned until the start of tide n, the 500 at the start with it. */ earned: number[]
+  earned: number[]
   bought: string[]
-  /** When tide n started. */ at: number[]
-  /** Damage taken in tide n. */ hurt: number[]
+  at: number[]
+  hurt: number[]
 }
-/** Every way of playing that is tried: the three players, and what somebody might find to win forever. */
+
 const good = SKILLS.good
 export const PLAYERS: Record<string, Skill> = {
   ...SKILLS,
@@ -70,12 +65,27 @@ export async function play(skill: Skill, seed: number, last = LAST): Promise<Run
   return run
 }
 
-export const pick = (list: number[], share: number) =>
+export const pick = (list: number[], share: number): number =>
   [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))] ?? 0
-export function summary(runs: Run[]) {
+
+interface Summary {
+  runs: number
+  low: number
+  q1: number
+  median: number
+  q3: number
+  high: number
+  most: number
+  minutes: number
+  by3: number
+  by6: number
+  scrip: number
+  between(first: number, last: number): number
+}
+
+export function summary(runs: Run[]): Summary {
   const tides = runs.map(r => r.tide),
-    got = (n: number) => runs.filter(r => r.earned[n] !== undefined).map(r => r.earned[n]!)
-  /** NaN when nobody got that far. */
+    got = (n: number) => runs.filter(r => r.earned[n] !== undefined).map(r => r.earned[n])
   const by = (n: number) => (got(n).length ? pick(got(n), 0.5) : NaN)
   return {
     runs: runs.length,
@@ -96,16 +106,16 @@ export function summary(runs: Run[]) {
       runs.map(r => r.scrip),
       0.5,
     ),
-    between: (a: number, b: number) => tides.filter(t => t >= a && t <= b).length / runs.length,
+    between: (a, b) => tides.filter(t => t >= a && t <= b).length / runs.length,
   }
 }
 
-/** Puts text between the two marks of that name. Without them there is nowhere to put it, and that is an error. */
-export function between(page: string, name: string, text: string) {
+export function between(page: string, name: string, text: string): string {
   const marks = new RegExp(`<!-- ${name} -->[\\s\\S]*<!-- /${name} -->`)
   if (!marks.test(page)) throw new Error(`no <!-- ${name} --> and <!-- /${name} --> in the README`)
   return page.replace(marks, () => `<!-- ${name} -->\n${text}\n<!-- /${name} -->`)
 }
+
 async function main() {
   const arg = (name: string) => {
     const i = process.argv.indexOf('--' + name)
@@ -122,7 +132,7 @@ async function main() {
     )
   if (!jobs.length) throw new Error(`--only "${only}" is none of: ${Object.keys(PLAYERS).join(', ')}`)
   if (process.argv.includes('--write'))
-    between(readFileSync(new URL('README.md', import.meta.url), 'utf8'), 'table', '') // before the long run, not after it
+    between(readFileSync(new URL('README.md', import.meta.url), 'utf8'), 'table', '')
   if (only !== undefined && process.argv.includes('--write'))
     throw new Error('--write wants all players: the table in the README has a row for each')
   const results: Record<string, Run[]> = {},
@@ -155,7 +165,7 @@ async function main() {
   const rows = Object.keys(PLAYERS)
     .filter(n => results[n])
     .map(name => {
-      const s = summary(results[name]!)
+      const s = summary(results[name])
       return `| ${name} | ${s.runs} | ${s.low} | ${s.q1} | **${s.median}** | ${s.q3} | ${s.high} | ${s.most} | ${f(s.minutes)} | ${f(s.by3)} | ${f(s.by6)} | ${f(s.scrip)} |`
     })
   const table = [
@@ -164,7 +174,7 @@ async function main() {
     ...rows,
   ].join('\n')
   const goal = (name: string, a: number, b: number, text: string) =>
-    results[name] ? [`${(summary(results[name]!).between(a, b) * 100).toFixed(0)}% of the runs of a ${text}`] : []
+    results[name] ? [`${(summary(results[name]).between(a, b) * 100).toFixed(0)}% of the runs of a ${text}`] : []
   const goals =
     [
       ...goal('beginner', 4, 7, 'beginner end on tides 4 to 7'),
@@ -182,12 +192,13 @@ async function main() {
   }
   if (process.argv.includes('--runs'))
     for (const n in results)
-      for (const r of results[n]!.slice(0, 6)) console.log(n, r.tide, f(r.seconds), r.kills, r.bought.join(' '))
+      for (const r of results[n].slice(0, 6)) console.log(n, r.tide, f(r.seconds), r.kills, r.bought.join(' '))
 }
+
 if (!isMainThread && workerData === 'rules')
   parentPort!.on('message', ({ name, seed }: { name: string; seed: number }) => {
     void (async () => {
-      parentPort!.postMessage({ name, seed, run: await play(PLAYERS[name]!, seed) })
+      parentPort!.postMessage({ name, seed, run: await play(PLAYERS[name], seed) })
     })()
   })
 else if (process.argv[1]?.endsWith('simulate.ts')) await main()

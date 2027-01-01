@@ -9,7 +9,7 @@ import { clearTo } from './kit.ts'
 
 type Moment = Events['moment']
 const STEP = 1 / 60
-/** A tide in which nobody moves or bites, so that only the test decides who falls when. A late one has more of them. */
+
 async function calm(tide = 1, seed = 1) {
   const c = await startCannery(seed)
   if (tide > 1) clearTo(c, tide - 1)
@@ -17,15 +17,15 @@ async function calm(tide = 1, seed = 1) {
   while (c.rules.phase !== 'rising' || c.zombies.bodies.length < 5) c.step()
   return c
 }
-/** Puts n of them down in this very moment, far away from the player, and lets the step pass. */
+
 function fell(c: Cannery, n = 1, by: 'gun' | 'melee' | 'blast' | 'pickup' = 'gun') {
   for (let i = 0; i < n; i++) {
-    const b = c.zombies.bodies[0]!
+    const b = c.zombies.bodies[0]
     c.zombies.damage(c.aim(b), 1e9, { weapon: 'sidearm', dir: new Vector3(0, 0, -1), push: 0, by })
   }
   c.step()
 }
-/** So many one after the other, half a second apart, which is too slow for a multi. Waits when nobody is up. */
+
 function row(c: Cannery, n: number) {
   for (let i = 0; i < n; i++) {
     c.run(0.5)
@@ -33,8 +33,9 @@ function row(c: Cannery, n: number) {
     fell(c)
   }
 }
+
 const moments = (c: Cannery) => c.log.flatMap(l => (l.name === 'moment' ? [{ ...(l.e as Moment), now: l.now }] : []))
-/** What c.of gives from here on. */
+
 function since(c: Cannery) {
   const from = c.log.length
   return <K extends keyof Events>(name: K) =>
@@ -57,11 +58,11 @@ describe('a combo', () => {
       [2, undefined],
       [4, undefined],
     ])
-    expect(Math.abs(of('combo')[1]!.seconds! - COMBO.window(4))).toBeLessThan(STEP * 1.01)
+    expect(Math.abs(of('combo')[1].seconds! - COMBO.window(4))).toBeLessThan(STEP * 1.01)
     c.run(COMBO.window(4) - 2 * STEP)
     expect(of('combo').length).toBe(2)
     c.run(3 * STEP)
-    expect(of('combo').slice(2)).toEqual([{ count: 4, at: expect.any(Vector3), over: true }])
+    expect(of('combo').slice(2)).toEqual([{ count: 4, at: expect.any(Vector3) as Vector3, over: true }])
     c.run(5)
     expect(of('combo').length).toBe(3)
   })
@@ -83,7 +84,6 @@ describe('a combo', () => {
     expect(COMBO.window(40)).toBe(1.5)
   })
   it('does not take one that falls in the very step in which time has run out', async () => {
-    // The drowned and the guns take their step before the rules do.
     for (const late of [0, 1]) {
       const c = await calm(),
         of = since(c)
@@ -94,7 +94,7 @@ describe('a combo', () => {
         if (!done && c.ctx.now + STEP * (1 - late) > until + 1e-6) {
           done = true
           expect(c.ctx.now > until).toBe(late === 1)
-          c.zombies.damage(c.aim(c.zombies.bodies[0]!), 1e9, {
+          c.zombies.damage(c.aim(c.zombies.bodies[0]), 1e9, {
             weapon: 'sidearm',
             dir: new Vector3(0, 0, -1),
             push: 0,
@@ -131,7 +131,6 @@ describe('a combo', () => {
         .filter(e => e.reason === 'combo')
         .map(e => e.amount),
     ).toEqual([30])
-    // Two in a row are told, but not paid.
     row(c, 2)
     c.run(4)
     expect(of('scrip').filter(e => e.reason === 'combo').length).toBe(1)
@@ -163,17 +162,16 @@ describe('a combo', () => {
     c.run(4)
     row(c, 3)
     c.bus.emit('player:down', { revives: false })
-    expect(c.of('run:over')[0]!.combo).toBe(5)
+    expect(c.of('run:over')[0].combo).toBe(5)
     expect(c.of('combo').at(-1)).toMatchObject({ count: 3, over: true })
-    // Its pay still counts for the run.
     const earned = c.of('scrip').reduce((n, e) => n + Math.max(0, e.amount), 0)
-    expect(c.of('run:over')[0]!.scrip).toBe(earned)
+    expect(c.of('run:over')[0].scrip).toBe(earned)
     const d = await calm()
     row(d, 3)
     d.run(4)
     row(d, 6)
     d.bus.emit('player:down', { revives: false })
-    expect(d.of('run:over')[0]!.combo).toBe(6)
+    expect(d.of('run:over')[0].combo).toBe(6)
     d.reset()
     d.step()
     d.bus.emit('player:down', { revives: false })
@@ -182,7 +180,6 @@ describe('a combo', () => {
 })
 
 describe('a moment', () => {
-  /** Nothing has happened for long enough. */
   const rest = (c: Cannery) => c.run(MOMENT.apart + 0.1)
   it('comes at a combo of five, of ten and of every ten after that', async () => {
     const c = await calm(12)
@@ -192,7 +189,6 @@ describe('a moment', () => {
     c.bus.on('moment', e => {
       if (e.kind === 'combo') at.push(c.of('combo').at(-1)!.count)
     })
-    // One a second, so that there are more than 12 s between two.
     for (let i = 0; i < 32; i++) {
       c.run(1.3)
       while (!c.zombies.bodies.length) c.step()
@@ -224,7 +220,7 @@ describe('a moment', () => {
     c.run(0.15)
     fell(c)
     c.run(0.15)
-    const id = c.zombies.bodies[0]!.id
+    const id = c.zombies.bodies[0].id
     fell(c)
     expect(moments(c).at(-1)).toMatchObject({ kind: 'multi', id, safe: false })
     expect(moments(c).at(-1)!.dir!.z).toBe(-1)
@@ -239,7 +235,7 @@ describe('a moment', () => {
     const c = await calm(6)
     rest(c)
     const n = moments(c).length,
-      b = c.zombies.bodies[0]!
+      b = c.zombies.bodies[0]
     b.position.copy(c.player.position).x += metres
     c.player.health = health
     fell(c)
@@ -275,7 +271,6 @@ describe('a moment', () => {
         .slice(n)
         .map(m => m.kind),
     ).toEqual(['multi'])
-    // All that are left of a first tide at once.
     const d = await calm()
     while (d.rules.left > 3) {
       while (!d.zombies.bodies.length) d.step()
@@ -297,12 +292,12 @@ describe('a moment', () => {
       const m = moments(c)
       expect(m.length).toBeGreaterThan(20)
       m.slice(1).forEach((e, i) => {
-        expect(e.now - m[i]!.now).toBeGreaterThanOrEqual(MOMENT.apart - 1e-6)
+        expect(e.now - m[i].now).toBeGreaterThanOrEqual(MOMENT.apart - 1e-6)
       })
     }
   })
   it('of another kind gives way when few are left, from tide 4 on', async () => {
-    const until = async (c: Cannery, left: number) => {
+    const until = (c: Cannery, left: number) => {
       while (c.rules.left > left) {
         while (!c.zombies.bodies.length) c.step()
         c.run(3.1)
@@ -311,14 +306,13 @@ describe('a moment', () => {
       while (c.zombies.bodies.length < left - +(c.rules.tide >= STRAGGLER.from)) c.step()
       rest(c)
     }
-    // Three at once: with seven left four stay, with eight one more.
     for (const [tide, left, yes] of [
       [4, 7, false],
       [4, 8, true],
       [3, 7, true],
     ] as const) {
       const c = await calm(tide)
-      await until(c, left)
+      until(c, left)
       const n = moments(c).length
       fell(c, 3)
       expect(
@@ -345,9 +339,8 @@ describe('a moment', () => {
     expect(c.rules.phase).toBe('slack')
     c.run(2)
     expect(of('moment')).toMatchObject([{ kind: 'last', id: b.id, safe: true }])
-    expect(of('moment')[0]!.at.toArray()).toEqual(at)
+    expect(of('moment')[0].at.toArray()).toEqual(at)
     expect(of('combo')).toEqual([])
-    // In the middle of one there is none.
     const d = await calm(6)
     rest(d)
     const od = since(d)
@@ -359,7 +352,6 @@ describe('a moment', () => {
 })
 
 describe('safe', () => {
-  /** One is left of the first tide, and nothing has happened for a while. */
   async function one() {
     const c = await calm()
     while (c.rules.left > 1) {
@@ -370,6 +362,7 @@ describe('safe', () => {
     c.run(MOMENT.apart)
     return c
   }
+
   it('is the last one of a tide, with nobody else up', async () => {
     const c = await one()
     fell(c)
@@ -377,7 +370,7 @@ describe('safe', () => {
   })
   it('is not when somebody is up whom the tide has lost sight of', async () => {
     const c = await one()
-    c.zombies.bodies.push({ ...c.zombies.bodies[0]!, id: 999, position: new Vector3(5, 0, 5) })
+    c.zombies.bodies.push({ ...c.zombies.bodies[0], id: 999, position: new Vector3(5, 0, 5) })
     fell(c)
     expect(moments(c).at(-1)).toMatchObject({ kind: 'last', safe: false })
   })
@@ -453,7 +446,6 @@ describe('safe', () => {
       }
     expect(seen).toBeGreaterThan(60)
     expect(seen).toBe(last)
-    // Nearly every tide that is won ends with one.
     expect(last / tides).toBeGreaterThan(0.85)
     for (let n = 1; n < 40; n++) expect(TIDE.slack(n)).toBeGreaterThan(MOMENT.safe)
   }, 60000)
@@ -463,7 +455,7 @@ it('a run is the same whatever the settings say', async () => {
   const play = async (on: boolean) => {
     const c = await startCannery(4)
     Object.assign(c.ctx, { settings: { cinematic: on, fewerFlashes: on, shake: +on } })
-    const step = createPlayer(c, SKILLS.decent!, 4)
+    const step = createPlayer(c, SKILLS.decent, 4)
     while (c.rules.tide < 7 && !c.count('run:over')) {
       step(1 / 30)
       c.step(1 / 30)

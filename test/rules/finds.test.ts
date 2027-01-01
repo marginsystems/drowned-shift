@@ -12,8 +12,9 @@ async function rich(seed = 1) {
   c.rules.earn(100000, 'kill')
   return c
 }
+
 const atCrane = (c: Cannery, i = 0) => {
-  standAt(c, c.world.crates[i]!, 1.8)
+  standAt(c, c.world.crates[i], 1.8)
   c.step()
 }
 const stages = (c: Cannery) => c.of('crate').map(e => e.stage)
@@ -28,12 +29,12 @@ describe('the salvage crane', () => {
     expect(was - c.rules.scrip).toBe(900)
     expect(stages(c)).toEqual(['lift'])
     press(c)
-    expect(c.of('buy:refused')).toEqual([{ reason: 'busy', at: expect.anything() }])
+    expect(c.of('buy:refused')).toEqual([{ reason: 'busy', at: expect.anything() as Vector3 }])
     c.run(CRANE.lift + CRANE.roll)
     expect(stages(c)).toEqual(['lift', 'roll', 'offer'])
-    const { weapon, seconds } = c.of('crate')[2]!
+    const { weapon, seconds } = c.of('crate')[2]
     expect(seconds).toBe(10)
-    expect(weapon).toBe(c.of('crate')[1]!.weapon)
+    expect(weapon).toBe(c.of('crate')[1].weapon)
     expect(c.rules.prompt).toMatchObject({ kind: 'take', cost: 0, can: true })
     press(c)
     expect(c.weapons.has(weapon!)).toBe(true)
@@ -48,7 +49,7 @@ describe('the salvage crane', () => {
     press(c)
     c.player.position.set(2, 0, 2)
     c.run(CRANE.lift + CRANE.roll + CRANE.offer + 0.1)
-    expect(c.of('crate').at(-1)).toMatchObject({ stage: 'sunk', weapon: c.of('crate')[1]!.weapon })
+    expect(c.of('crate').at(-1)).toMatchObject({ stage: 'sunk', weapon: c.of('crate')[1].weapon })
     expect(c.weapons.slots[1]).toBeNull()
     c.run(CRANE.sunk + 0.1)
     atCrane(c)
@@ -62,14 +63,14 @@ describe('the salvage crane', () => {
       atCrane(c)
       press(c)
       c.run(CRANE.lift + 0.1)
-      const w = c.of('crate')[1]!.weapon!
+      const w = c.of('crate')[1].weapon!
       got.set(w, (got.get(w) ?? 0) + 1)
     }
     expect(got.has('smg')).toBe(false)
     expect(got.has('sidearm')).toBe(false)
     expect(got.size).toBe(6)
     const sum = 400 / Object.values(GUNS).reduce((n, g) => n + (g.id === 'smg' ? 0 : g.crateOdds), 0)
-    for (const [id, n] of got) expect(Math.abs(n - GUNS[id]!.crateOdds * sum)).toBeLessThan(35)
+    for (const [id, n] of got) expect(Math.abs(n - GUNS[id].crateOdds * sum)).toBeLessThan(35)
   })
   it('refuses, unpaid, when there is nothing left to draw', async () => {
     const c = await rich()
@@ -78,7 +79,7 @@ describe('the salvage crane', () => {
     const was = c.rules.scrip
     press(c)
     expect(c.rules.scrip).toBe(was)
-    expect(c.of('buy:refused')[0]!.reason).toBe('owned')
+    expect(c.of('buy:refused')[0].reason).toBe('owned')
     expect(c.count('crate')).toBe(0)
   })
   it('fills up a weapon that was bought while it was at work', async () => {
@@ -86,12 +87,12 @@ describe('the salvage crane', () => {
     atCrane(c)
     press(c)
     c.run(CRANE.lift + CRANE.roll + 0.1)
-    const w = c.of('crate')[2]!.weapon!
+    const w = c.of('crate')[2].weapon!
     c.weapons.give(w)
     c.weapons.slots[1]!.reserve = 0
     press(c)
     expect(c.weapons.slots.filter(s => s?.id === w)).toHaveLength(1)
-    expect(c.weapons.slots[1]!.reserve).toBe(GUNS[w]!.reserve)
+    expect(c.weapons.slots[1]!.reserve).toBe(GUNS[w].reserve)
   })
   it('has something drowned in it now and then, never before the fourth pull, and moves on', async () => {
     let moved = 0
@@ -113,9 +114,9 @@ describe('the salvage crane', () => {
         c.run(CRANE.sunk)
         const [sunk, move] = c.of('crate').slice(-2)
         expect(sunk).not.toHaveProperty('weapon')
-        expect(sunk!.stage).toBe('sunk')
-        expect(move!.stage).toBe('move')
-        const next = c.world.crates.findIndex(s => s.position.equals(move!.at))
+        expect(sunk.stage).toBe('sunk')
+        expect(move.stage).toBe('move')
+        const next = c.world.crates.findIndex(s => s.position.equals(move.at))
         expect(next).not.toBe(at)
         c.run(0.1)
         expect(c.rules.prompt).toBeNull()
@@ -162,7 +163,7 @@ describe('the odd tins', () => {
     const c = await startCannery()
     standAt(c, by(c.world.perks, 'tin-sealegs'))
     hold(c, 3)
-    expect(c.of('buy:refused')).toEqual([{ reason: 'scrip', at: expect.anything() }])
+    expect(c.of('buy:refused')).toEqual([{ reason: 'scrip', at: expect.anything() as Vector3 }])
     expect(c.rules.perks.size).toBe(0)
     expect(c.rules.scrip).toBe(500)
   })
@@ -233,7 +234,6 @@ describe('the odd tins', () => {
 })
 
 describe('what the dead still carry', () => {
-  /** Drops one of this kind by asking until it comes, and stands on it. */
   async function find(kind: PickupId) {
     for (let seed = 0; ; seed++) {
       const c = await risen(seed)
@@ -247,6 +247,7 @@ describe('what the dead still carry', () => {
       if (e?.pickup === kind) return { c, e }
     }
   }
+
   it('lies where the player can walk, for a while, and is gone after that', async () => {
     const { c, e } = await find('fullcrate')
     expect(e.seconds).toBe(FIND.life)
@@ -269,7 +270,7 @@ describe('what the dead still carry', () => {
     c.player.position.copy(e.at)
     c.run(0.5)
     expect(c.count('pickup:take')).toBe(1)
-    expect(c.weapons.slots.map(s => s!.reserve)).toEqual([GUNS.sidearm!.reserve, GUNS.pump!.reserve])
+    expect(c.weapons.slots.map(s => s!.reserve)).toEqual([GUNS.sidearm.reserve, GUNS.pump.reserve])
   })
   it('Dead Calm drops every one of them, for a little each and no find', async () => {
     const { c, e } = await find('deadcalm')
@@ -331,7 +332,6 @@ describe('what the dead still carry', () => {
         if (l.name === 'zombie:die') left--
         if (l.name !== 'pickup:drop') continue
         const { pickup } = l.e as { pickup: string }
-        // What the last one of a special tide leaves comes on top.
         if (special && left === 0) {
           expect(pickup).toBe('fullcrate')
           last = pickup
@@ -360,7 +360,6 @@ describe('what the dead still carry', () => {
     }
   })
   it('brings a Full Crate from the next one down when nobody sells rounds for either gun and both are empty', async () => {
-    /** In how many of 12 runs the first one down leaves a Full Crate. */
     async function crates(...guns: [string, number][]) {
       let n = 0
       for (let seed = 1; seed <= 12; seed++) {
@@ -371,9 +370,9 @@ describe('what the dead still carry', () => {
       }
       return n
     }
+
     expect(await crates(['harpoon', 0], ['flare', 0])).toBe(12)
     expect(await crates(['sidearm', 0], ['flare', 2])).toBe(12)
-    // Rounds are left, a wall sells them, or a hand is free for a gun from the wall.
     for (const guns of [
       [
         ['harpoon', 0],
@@ -412,7 +411,6 @@ describe('what the dead still carry', () => {
     expect(drops()).toEqual(['fullcrate'])
     die(3)
     expect(drops().length).toBe(1)
-    // Nobody got to it. The next one down has another.
     f.step(FIND.life + 0.1)
     die(1, here)
     expect(drops()).toEqual(['fullcrate', 'fullcrate'])
@@ -420,7 +418,6 @@ describe('what the dead still carry', () => {
     expect(got).toEqual(['fullcrate'])
     die(3)
     expect(drops().length).toBe(2)
-    // It is one of the finds of its tide: not sooner after another than they are, and not one more than there may be.
     f.tide(13)
     die(1)
     expect(drops().length).toBe(2)
@@ -442,7 +439,6 @@ describe('what the dead still carry', () => {
         at = c.player.position.clone(),
         f = createFinds(c.ctx, new Set([c.world.zoneAt(at)!]), new Map(), () => {}),
         before = c.count('pickup:drop')
-      // Four shares die in one step. At least three of them had something, and there are 8 s between two.
       f.tide(12)
       for (let i = 0; i < TIDE.count(12); i++) f.died(-1, at)
       expect(c.count('pickup:drop') - before).toBe(1)
@@ -467,7 +463,6 @@ describe('what the dead still carry', () => {
         since = 0,
         here = 0,
         special = false
-      // Two seconds of a crowd may die at once and there are 8 s between two finds, so some more than one and a half shares are allowed.
       const share = () => TIDE.count(tide) / FIND.hope(tide),
         done = () => {
           if (tide < 3 || dead < total) return
@@ -475,8 +470,8 @@ describe('what the dead still carry', () => {
           if (!special) {
             const k = tide < 7 ? 0 : tide > 8 ? 1 : -1
             if (k >= 0) {
-              mean[k]! += here
-              tides[k]!++
+              mean[k] += here
+              tides[k]++
             }
           }
         }
@@ -500,8 +495,8 @@ describe('what the dead still carry', () => {
         }
       }
     }
-    expect(mean[0]! / tides[0]!).toBeGreaterThan(1.4)
-    expect(mean[1]! / tides[1]!).toBeGreaterThan((mean[0]! / tides[0]!) * 1.4)
+    expect(mean[0] / tides[0]).toBeGreaterThan(1.4)
+    expect(mean[1] / tides[1]).toBeGreaterThan((mean[0] / tides[0]) * 1.4)
   })
 })
 
@@ -516,13 +511,12 @@ describe('what a spot asks', () => {
       first = all(c)
     expect(first).toEqual([
       ...doors.map(d => d.cost),
-      ...wallWeapons.map(w => GUNS[w.weapon]!.cost),
+      ...wallWeapons.map(w => GUNS[w.weapon].cost),
       ...perks.map(p => TIN.price[p.perk]),
       ...crates.map((_, i) => (i ? -1 : CRANE.price)),
     ])
     expect(windows.map(w => c.rules.asks!(w.id))).toEqual(windows.map(() => -1))
     expect(c.rules.asks!('nowhere')).toBe(-1)
-    // Scrip changes nothing about a price. A purchase does, in the very step.
     c.rules.earn(100000, 'kill')
     expect(all(c)).toEqual(first)
     const buy = (s: { id: string; position: Vector3; yaw: number }, metres?: number) => {
@@ -533,8 +527,8 @@ describe('what a spot asks', () => {
       hold(c, 2)
       expect(was - c.rules.scrip, s.id).toBe(asks)
     }
-    buy(doors[0]!)
-    expect(c.rules.asks!(doors[0]!.id)).toBe(-1)
+    buy(doors[0])
+    expect(c.rules.asks!(doors[0].id)).toBe(-1)
     buy(by(perks, 'tin-secondwind'))
     expect(c.rules.asks!('tin-secondwind')).toBe(-1)
     expect(c.rules.priceOf!('secondwind')).toBe(TIN.price.secondwind + TIN.again)
@@ -546,20 +540,20 @@ describe('what a spot asks', () => {
     for (const price of OVERHAUL.price) {
       expect(c.rules.asks!(gun.id)).toBe(price)
       slot().reserve--
-      expect(c.rules.asks!(gun.id)).toBe(GUNS.carbine!.ammoCost)
+      expect(c.rules.asks!(gun.id)).toBe(GUNS.carbine.ammoCost)
       slot().reserve++
       buy(gun)
     }
     expect(c.rules.asks!(gun.id)).toBe(-1)
     atCrane(c)
     press(c)
-    expect(c.rules.asks!(crates[0]!.id)).toBe(-1)
+    expect(c.rules.asks!(crates[0].id)).toBe(-1)
     c.run(CRANE.lift + CRANE.roll + 0.1)
     expect(c.rules.prompt!.kind).toBe('take')
-    expect(c.rules.asks!(crates[0]!.id)).toBe(-1)
+    expect(c.rules.asks!(crates[0].id)).toBe(-1)
     press(c)
     c.run(CRANE.sunk)
-    expect(c.rules.asks!(crates[0]!.id)).toBe(CRANE.price)
+    expect(c.rules.asks!(crates[0].id)).toBe(CRANE.price)
     c.reset()
     c.step()
     expect(all(c)).toEqual(first)
@@ -588,7 +582,7 @@ describe('whatever is pressed', () => {
     }
     for (let i = 0; i < 900; i++) {
       const list = spots(c),
-        s = list[Math.floor(dice() * list.length)]!
+        s = list[Math.floor(dice() * list.length)]
       standAt(c, s, 0.6 + dice() * 1.6)
       c.play.use = dice() < 0.8
       if (dice() < 0.02) c.rules.earn(Math.floor(dice() * 4000), 'kill')
@@ -599,7 +593,6 @@ describe('whatever is pressed', () => {
       }
       c.play.use = false
       c.step()
-      // One price: what is asked at a spot is what its prompt says there, and whether one can have it follows from that alone.
       const p = c.rules.prompt
       if (!p || p.kind === 'board' || p.kind === 'take') continue
       const asks = c.rules.asks!(p.id)

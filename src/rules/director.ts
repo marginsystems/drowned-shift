@@ -1,20 +1,15 @@
-// Decides when and where the next one comes in. It knows windows and numbers, nothing of money or doors.
 import { Vector3 } from 'three'
 import type { Ctx, Habit, SpecialTide, WindowSpot, ZoneId } from '../contract.ts'
 import { BURST, CREST, DIRECTOR, FOREMAN, HURRY, SETTLED, SPECIAL, STRAGGLER, TIDE, pickGait } from './table.ts'
 
-export interface Director {
-  /** Still to come in this tide. */
+interface Director {
   pending: number
-  /** Everyone who came in and has not died. */
   readonly alive: ReadonlySet<number>
   readonly foreman: { id: number; maxHealth: number } | null
   start(tide: number, special?: SpecialTide | null): void
   reset(): void
   step(dt: number): void
-  /** At least one window in an open zone. Without one no tide may start. */
   ready(): boolean
-  /** zombie:spawn and zombie:die. died() is true once for each body. */
   came(id: number): void
   died(id: number): boolean
 }
@@ -31,33 +26,27 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
     refused = 0,
     check = 0,
     last: WindowSpot | null = null
-  /** Still to come in this burst, whether it is over and for how long, seconds since the last one came in, and whether the last few run. */
   let burst = 0,
     first = true,
     resting = false,
     lull = 0,
     since = 0,
     hurried = false
-  /** How many are left when the crest comes in, 0 without one, and whether it has. Whether the last one walks behind the others. */
   let crest = 0,
     high = false,
     straggler = false
-  /** Where the player was when they last moved on, and for how long that is true. */
   const anchor = new Vector3()
   let still = 0
   let weights = new Float64Array(0)
 
   const size = () => BURST.size(tide) * (special === 'rush' ? SPECIAL.pack.size : 1)
-  /** Seconds until the next one, after the last of a burst or in it. In fog there are no bursts: as many a minute, one after the other. */
+
   function pause(end: boolean) {
     if (special === 'fog') return ((BURST.size(tide) - 1) * BURST.gap(tide) + BURST.lull(tide)) / BURST.size(tide)
     if (special === 'rush') return end ? SPECIAL.pack.lull : BURST.gap(tide) * SPECIAL.pack.gap
     return end ? BURST.lull(tide) : BURST.gap(tide) * (high ? CREST.gap : 1)
   }
 
-  /** A window in an open zone, the nearer the likelier, seldom the same twice. Behind the back of a player who has settled, from all around in fog,
-   *  and a pack of a rush all on one side. Once they have learned it, always on the other side of the last one, if a window there is open.
-   *  After a refusal the side does not count: any window that lets one in is right. */
   function pick(): WindowSpot | null {
     const { windows } = ctx.world,
       p = ctx.player.position
@@ -78,7 +67,7 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
           break
         }
     for (let i = 0; i < windows.length; i++) {
-      const w = windows[i]!
+      const w = windows[i]
       weights[i] = 0
       if (!open.has(w.zone) || (across && (w.inside.x - p.x) * lx + (w.inside.z - p.z) * lz >= 0)) continue
       const dx = w.inside.x - p.x,
@@ -88,18 +77,16 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
       let weight = Math.exp(-d / near)
       if (d < DIRECTOR.tooNear) weight *= DIRECTOR.tooNearWeight
       if (w === last && !pack) weight *= DIRECTOR.again
-      // 1 straight across from the last one, next to nothing on its side. For a pack the other way round.
       if (around && ll > 0 && flat > 0)
         weight *= 0.03 + ((1 - ((pack ? -1 : 1) * (dx * lx + dz * lz)) / (ll * flat)) / 2) ** 2
       sum += weights[i] = weight
     }
     if (sum <= 0) return null
     let roll = ctx.random() * sum
-    for (let i = 0; i < windows.length; i++) if (weights[i]! > 0 && (roll -= weights[i]!) <= 0) return windows[i]!
+    for (let i = 0; i < windows.length; i++) if (weights[i] > 0 && (roll -= weights[i]) <= 0) return windows[i]
     return null
   }
 
-  /** Bodies that are gone without a zombie:die must not hold the tide open. Missing in two looks in a row is gone. */
   function reconcile() {
     here.clear()
     for (const z of ctx.zombies.list) if (z.state !== 'gone' && z.state !== 'dying') here.add(z.id)
@@ -112,7 +99,6 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
     }
   }
 
-  /** Nobody is still to come but the straggler. Once, when only a few are left. */
   function hurry() {
     if (
       hurried ||
@@ -183,13 +169,11 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
       if (director.pending <= (straggler ? 1 : 0)) {
         hurry()
         if (director.pending <= 0 || (!hurried && alive.size > 0)) return
-        // The others have been told to run, or there are none. Nobody tells the straggler to.
         hurried = true
         wait = Math.min(wait, DIRECTOR.retry)
       }
       wait -= dt
       lull += dt
-      // Nobody waits out a lull with an empty floor. The special tides keep their own time: that is what makes them special.
       if (resting && special === null && lull > BURST.breath && alive.size < BURST.few) {
         resting = false
         wait = 0
@@ -235,7 +219,6 @@ export function createDirector(ctx: Ctx, open: ReadonlySet<ZoneId>, learned: Rea
   function refuse() {
     wait = DIRECTOR.retry
     resting = false
-    // A rejected spawn keeps its place in the tide, including the Foreman's.
     if ((refused += DIRECTOR.retry) >= DIRECTOR.giveUp) director.pending = 0
   }
 }

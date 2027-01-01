@@ -3,13 +3,12 @@ import { DIRECTOR, OVERHAUL, SPECIAL, TIDE } from '../../src/rules/table.ts'
 import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { by, clearTo, press, shoot, standAt } from './kit.ts'
 
-// Stop on the step the marked runner rises, leaving just him in the room.
 function waitForForeman(c: Cannery) {
   for (let i = 0; i < 90 * 30; i++) {
     c.step(1 / 30)
     if (c.rules.foreman) {
       expect(c.zombies.bodies[0]?.id).toBe(c.rules.foreman.id)
-      return c.zombies.bodies[0]!
+      return c.zombies.bodies[0]
     }
     shoot(c)
   }
@@ -28,7 +27,7 @@ describe('the Foreman', () => {
     expect(rises).toHaveLength(tides)
     let start = 0
     waves.forEach(({ total }, index) => {
-      const spot = spawns.slice(start, start + total).findIndex(s => s.id === rises[index]!.id)
+      const spot = spawns.slice(start, start + total).findIndex(s => s.id === rises[index].id)
       expect(spot).toBeGreaterThan(0)
       expect(spot).toBeLessThan(total - 1)
       expect(spawns[start + spot]).toMatchObject({ ...rises[index], gait: 'run' })
@@ -42,7 +41,7 @@ describe('the Foreman', () => {
 
   it('retries a refused slot, then awards one key at the lethal hit', async () => {
     const c = await startCannery(),
-      spawn = c.zombies.spawn
+      spawn = c.zombies.spawn.bind(c.zombies)
     let refused = false
     c.zombies.spawn = (at, o) => {
       if (!refused && o.gait === 'run') {
@@ -101,7 +100,7 @@ describe('the Foreman', () => {
       id: 'freezer',
       can: true,
       cost: 0,
-      label: expect.stringMatching(/resupply/i),
+      label: expect.stringMatching(/resupply/i) as string,
     })
     expect(c.rules.asks!('shutter')).toBe(0)
     expect(pump.reserve).toBe(0)
@@ -112,9 +111,9 @@ describe('the Foreman', () => {
       { kind: 'weapon', id: 'pump', cost: 0, level: 1 },
     ])
     expect(c.count('door:open')).toBe(1)
-    expect(pistol.reserve).toBe(GUNS.sidearm!.reserve)
+    expect(pistol.reserve).toBe(GUNS.sidearm.reserve)
     expect(pistol.level).toBeUndefined()
-    expect(pump).toMatchObject({ reserve: GUNS.pump!.reserve, times: OVERHAUL.damage[0] })
+    expect(pump).toMatchObject({ reserve: GUNS.pump.reserve, times: OVERHAUL.damage[0] })
     expect(c.rules.scrip).toBe(0)
     expect(c.rules.key).toBe(false)
     expect(c.rules.asks!('freezer')).toBe(-1)
@@ -135,7 +134,7 @@ describe('the Foreman', () => {
     shoot(c)
     expect(gun.reserve).toBe(2)
     c.step()
-    expect(gun.reserve).toBe(GUNS.sidearm!.reserve)
+    expect(gun.reserve).toBe(GUNS.sidearm.reserve)
     expect(gun.level).toBeUndefined()
     standAt(c, by(c.world.doors, 'freezer'))
     press(c)
@@ -156,7 +155,7 @@ describe('the Foreman', () => {
     gun.reserve = 0
     shoot(c, 1e9, 'torso', 'blast')
     c.step()
-    expect(gun.reserve).toBe(GUNS.sidearm!.reserve)
+    expect(gun.reserve).toBe(GUNS.sidearm.reserve)
     expect(gun.level).toBeUndefined()
     expect(c.rules.key).toBe(false)
   })

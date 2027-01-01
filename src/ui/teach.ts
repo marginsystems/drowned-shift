@@ -1,17 +1,27 @@
-// First-run help: one line at a time, when it is needed, gone once it was done. No DOM in here.
-// In the words, {R} is a key. Each line is written for the device in use.
 import { MAX_BOARDS, type Ctx, type ZombieView } from '../contract.ts'
 import { fewLeft } from './model.ts'
 
 type Device = Ctx['input']['device']
 const PAY = 'Hits and kills pay scrip, for doors and the guns on the walls'
 const LAST = 'The last one only walks. Nail up and spend while it lives'
-/** From this tide on the last one walks and is waited for, but not on a special tide: docs/DESIGN.md. */
 const LAST_FROM = 3
-export type LessonId =
-  'reload' | 'shoot' | 'melee' | 'run' | 'walk' | 'aim' | 'swap' | 'spend' | 'board' | 'last' | 'goal' | 'cut' | 'saw'
-/** `once`: something to know, not a key to press. It is said a single time, and makes way for what is `urgent`.
- *  `brief`: its moment is short, so it takes the place of a line that can wait. */
+const IDS = [
+  'reload',
+  'shoot',
+  'melee',
+  'run',
+  'walk',
+  'aim',
+  'swap',
+  'spend',
+  'board',
+  'last',
+  'goal',
+  'cut',
+  'saw',
+] as const
+export type LessonId = (typeof IDS)[number]
+
 interface Lesson {
   id: LessonId
   needs(): boolean
@@ -20,21 +30,36 @@ interface Lesson {
   once?: true
   brief?: true
 }
+
+export interface Teacher {
+  readonly line: string
+  readonly done: boolean
+  readonly current: LessonId | null
+  readonly ids: readonly LessonId[]
+  clear(): void
+  forget(): void
+  update(dt: number): void
+}
+
+const isLesson = (id: unknown): id is LessonId => (IDS as readonly unknown[]).includes(id)
+
+export function readLearned(kept: unknown): Set<LessonId> {
+  return new Set(Array.isArray(kept) ? kept.filter(isLesson) : [])
+}
+
 const MOST = 12,
   PAUSE = 1.2,
   AGAIN = 40,
   LINGER = 0.7
-/** How long a line that is said once stands, and after how long it counts as read when something cuts it off. */
 const ONCE = 7,
   READ = 3
 
-/** `headline` says something in the middle of the screen, where finds and tins are named too. */
 export function createTeacher(
   ctx: Ctx,
   learned: Set<LessonId>,
   keep: () => void,
   headline: (head: string, more: string, seconds: number) => void = () => {},
-) {
+): Teacher {
   let begun = 0,
     walked = 0,
     turned = 0,
@@ -44,7 +69,6 @@ export function createTeacher(
     fresh = true
   const last = { x: 0, z: 0 }
   const slot = () => ctx.weapons.slots[ctx.weapons.active]
-  /** What is in the hands cuts, so nobody has to be told of a trigger, of sights or of the knife. */
   const blade = () => {
     const s = slot(),
       t = s && ctx.weapons.stats[s.id]
@@ -60,13 +84,11 @@ export function createTeacher(
     for (const z of ctx.zombies.list) if ((z.state === 'chase' || z.state === 'attack') && close(z)) return true
     return false
   }
-  /** A plank is missing somewhere, and nobody is at the windows. */
   const calm = () => {
     if (ctx.rules.phase !== 'slack' || !ctx.rules.tide) return false
     for (const n of ctx.rules.boards.values()) if (n < MAX_BOARDS) return true
     return false
   }
-  /** Nobody is left but one, and that one walks and is not here yet. */
   const alone = () => {
     const r = ctx.rules
     if (r.phase !== 'rising' || r.tide < LAST_FROM || r.special || r.left !== 1 || ctx.zombies.alive !== 1) return false
@@ -74,7 +96,6 @@ export function createTeacher(
       if (z.state !== 'dying' && z.state !== 'gone') return z.gait === 'walk' && !close(z)
     return false
   }
-  // What needs a hand now stands before what can wait.
   const LESSONS: Lesson[] = [
     {
       id: 'reload',
@@ -185,7 +206,6 @@ export function createTeacher(
     wanted = (l: Lesson) =>
       !!now && l !== now && !now.urgent && now.id !== 'shoot' && (l.urgent ? !!now.once : !!l.brief) && ready(l),
     read = () => !!now?.once && age >= READ
-  /** The line goes. One that is said once and was read is not said again, another one comes back later unless it was done. */
   const leave = () => {
     const l = now,
       over = read(),
@@ -224,9 +244,7 @@ export function createTeacher(
   })
 
   const teacher = {
-    /** The line to show, or an empty one. */
     line: '',
-    /** It was just done: it may leave with a nod. */
     done: false,
     clear() {
       now = null
@@ -240,7 +258,6 @@ export function createTeacher(
       fresh = true
       wait.clear()
     },
-    /** Everything from the start, for whoever asks for it. */
     forget() {
       learned.clear()
       keep()
@@ -248,7 +265,6 @@ export function createTeacher(
     },
     update(dt: number) {
       const p = ctx.player
-      // What it is all about, once, in the first quiet second of the first shift.
       const first = begun <= 0.5
       begun += dt
       if (ctx.practice && first && begun > 0.5) {
@@ -276,7 +292,6 @@ export function createTeacher(
         else wait.set(id, t - dt)
       }
 
-      // A prompt says what to do here and now. The line waits until it has gone, and one that was done meanwhile is not shown again.
       if (ctx.rules.prompt) {
         if (done || read()) leave()
         teacher.line = ''
@@ -307,4 +322,3 @@ export function createTeacher(
   }
   return teacher
 }
-export type Teacher = ReturnType<typeof createTeacher>

@@ -6,7 +6,7 @@ import { clearTo, shoot } from './kit.ts'
 
 const windowOf = (c: Cannery, at: { x: number; z: number }): WindowSpot =>
   c.world.windows.find(w => Math.hypot(w.outside.x - at.x, w.outside.z - at.z) < 0.01)!
-/** The seconds at which somebody came in during tide n. */
+
 function arrivals(c: Cannery, n: number) {
   const from = c.log.findIndex(l => l.name === 'tide:start' && (l.e as { tide: number }).tide === n),
     to = c.log.findIndex((l, i) => i > from && l.name === 'tide:clear')
@@ -22,8 +22,7 @@ describe('rhythm', () => {
     c.player.hurt = () => {}
     c.run(TIDE.first + 40)
     const at = arrivals(c, 1),
-      gaps = at.slice(1).map((t, i) => t - at[i]!)
-    // Nobody shoots, so three are up after the first burst and every lull is a whole one.
+      gaps = at.slice(1).map((t, i) => t - at[i])
     expect(gaps.slice(0, 5).map(g => g > 3)).toEqual([false, false, true, false, false])
     expect(Math.max(...gaps.slice(0, 2))).toBeLessThan(BURST.gap(1) * 1.4)
   })
@@ -36,7 +35,7 @@ describe('rhythm', () => {
     }
     for (const n of [1, 2, 3]) {
       const at = arrivals(c, n)
-      expect(Math.max(...at.slice(1).map((t, i) => t - at[i]!))).toBeLessThan(BURST.breath + 0.1)
+      expect(Math.max(...at.slice(1).map((t, i) => t - at[i]))).toBeLessThan(BURST.breath + 0.1)
     }
   })
   it('brings in as many as it said', async () => {
@@ -89,7 +88,7 @@ describe('the last few', () => {
       const c = await startCannery(seed)
       let calls = 0,
         tide = 0
-      const { hurry } = c.zombies
+      const hurry = c.zombies.hurry.bind(c.zombies)
       c.zombies.hurry = () => {
         calls++
         expect(tide).not.toBe(c.rules.tide)
@@ -101,7 +100,6 @@ describe('the last few', () => {
         )
         hurry()
       }
-      // On the first two tides they are shot before it is time. After that the last few are left alone until they hurry.
       c.player.hurt = () => {}
       for (let i = 0; c.rules.tide < 8 || c.rules.phase === 'rising'; i++) {
         c.step(1 / 30)
@@ -139,7 +137,6 @@ describe('the straggler', () => {
         if (c.rules.left === 1 || arrivals(c, c.rules.tide).length === c.of('tide:start').at(-1)!.total)
           from = c.ctx.now
       })
-      // Some are shot early and some late, so that it comes behind nobody as well as behind four.
       for (let i = 0; c.rules.tide < 10; i++) {
         c.step(1 / 30)
         const { tide, special, phase } = c.rules,
@@ -168,7 +165,8 @@ describe('the straggler', () => {
       const c = await startCannery(2)
       clearTo(c, 2)
       let told = 0
-      const { hurry, spawn } = c.zombies
+      const hurry = c.zombies.hurry.bind(c.zombies),
+        spawn = c.zombies.spawn.bind(c.zombies)
       c.zombies.hurry = () => {
         told = c.ctx.now
         hurry()
@@ -198,7 +196,7 @@ describe('the straggler', () => {
             c.log
               .filter(
                 l =>
-                  l.name === 'zombie:spawn' && l.now >= arrivals(c, t.tide)[0]! && l.now <= arrivals(c, t.tide).at(-1)!,
+                  l.name === 'zombie:spawn' && l.now >= arrivals(c, t.tide)[0] && l.now <= arrivals(c, t.tide).at(-1)!,
               )
               .map(l => (l.e as { gait: string }).gait)
               .at(-1)!,
@@ -208,7 +206,7 @@ describe('the straggler', () => {
     expect(last).not.toContain('walk')
     expect(STRAGGLER.from).toBe(3)
   })
-  /** Only the last one of tide 3 is left, and it does what the test says. */
+
   async function alone() {
     const c = await startCannery(5)
     clearTo(c, 2)
@@ -217,8 +215,9 @@ describe('the straggler', () => {
       if (c.rules.left > 1) shoot(c)
     }
     c.zombies.step = () => {}
-    return { c, z: c.zombies.bodies[0]!, from: c.ctx.now }
+    return { c, z: c.zombies.bodies[0], from: c.ctx.now }
   }
+
   it('can be led around for minutes, but not for ever', async () => {
     const { c, z, from } = await alone()
     while (c.rules.phase === 'rising') {
@@ -232,7 +231,6 @@ describe('the straggler', () => {
     const { c, z, from } = await alone(),
       { scrip, kills } = c.rules,
       finds = c.count('pickup:drop')
-    // Out of the sea at the window it comes from deep down, but not from that deep.
     z.position.y = -5.2
     c.run(5)
     expect(c.rules.left).toBe(1)
@@ -252,7 +250,7 @@ describe('the straggler', () => {
     const { left } = c.rules,
       up = c.zombies.alive
     c.zombies.max = 0
-    c.zombies.bodies[1]!.position.y = -20
+    c.zombies.bodies[1].position.y = -20
     c.step()
     expect(c.rules.left).toBe(left - 1)
     expect(c.zombies.alive).toBe(up - 1)
@@ -267,7 +265,6 @@ describe('the straggler', () => {
     }
     expect(c.ctx.now - from).toBeLessThan(DIRECTOR.stuck + 1)
     expect(c.ctx.now - from).toBeGreaterThan(DIRECTOR.stuck - 1)
-    // One that stops after a while has as long from then on.
     const o = await alone()
     while (o.c.rules.phase === 'rising') {
       o.c.step()
@@ -279,7 +276,6 @@ describe('the straggler', () => {
 })
 
 describe('the crest', () => {
-  /** When they came on tide n, with five of them left up all the time until the last part, and the most that were up. */
   async function come(n: number, seed: number) {
     const c = await startCannery(seed)
     clearTo(c, n - 1)
@@ -293,17 +289,17 @@ describe('the crest', () => {
     }
     return { at: arrivals(c, n), most, special: c.rules.special }
   }
+
   it('is the second half of tides 4 and 5 in one go, after a moment of quiet', async () => {
     for (const n of [4, 5])
       for (let seed = 0, seen = 0; seen < 4; seed++) {
         const { at, most, special } = await come(n, seed),
           half = Math.round(TIDE.count(n) * (1 - CREST.share)),
-          gaps = at.slice(1).map((t, i) => t - at[i]!)
-        // Tide 5 may be a special one, and then it has none.
+          gaps = at.slice(1).map((t, i) => t - at[i])
         if (special) continue
         seen++
         const crest = gaps.slice(half),
-          quiet = gaps[half - 1]!
+          quiet = gaps[half - 1]
         expect(quiet).toBeGreaterThan(CREST.lull - 0.1)
         expect(Math.max(...crest)).toBeLessThan(BURST.gap(n) * CREST.gap * 1.3 + 0.07)
         expect(most).toBeGreaterThan(TIDE.crowd(n))
@@ -314,7 +310,7 @@ describe('the crest', () => {
     for (const n of [3, 6])
       for (let seed = 0; seed < 4; seed++) {
         const { at, most } = await come(n, seed),
-          gaps = at.slice(1).map((t, i) => t - at[i]!)
+          gaps = at.slice(1).map((t, i) => t - at[i])
         let row = 0,
           longest = 0
         for (const g of gaps)
@@ -352,19 +348,18 @@ describe('special tides', () => {
       expect(tides[0]).toBeLessThanOrEqual(7)
       expect(tides.length).toBeGreaterThan(1)
       for (let i = 1; i < tides.length; i++) {
-        expect(tides[i]! - tides[i - 1]!).toBeGreaterThanOrEqual(4)
-        expect(tides[i]! - tides[i - 1]!).toBeLessThanOrEqual(6)
+        expect(tides[i] - tides[i - 1]).toBeGreaterThanOrEqual(4)
+        expect(tides[i] - tides[i - 1]).toBeLessThanOrEqual(6)
       }
       for (const s of special) {
         kinds.add(s.special!)
         expect(s.total).toBe(Math.round(TIDE.count(s.tide) * SPECIAL.count[s.special!]))
       }
-      // Nobody walks in a rush.
       let rush = false
       for (const l of c.log) {
         if (l.name === 'tide:start') rush = (l.e as { special?: string }).special === 'rush'
         if (rush && l.name === 'zombie:spawn') expect((l.e as { gait: string }).gait).not.toBe('walk')
-      } // and what crawls is in late.test.ts
+      }
     }
     expect(kinds).toEqual(new Set(['fog', 'rush']))
   })

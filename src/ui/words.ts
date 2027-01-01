@@ -1,4 +1,3 @@
-// Everything the interface says about things that other parts own by id.
 import type { Best, Habit, LastBlow, PerkId, PickupId, SpecialTide, ZoneId } from '../contract.ts'
 
 export const TINS: Record<PerkId, { name: string; does: string; lost: string }> = {
@@ -21,7 +20,6 @@ export const SPECIALS: Record<SpecialTide, { name: string; now: string; soon: st
   fog: { name: 'Fog', now: 'You see less far', soon: 'It comes with the next tide' },
   rush: { name: 'Spring tide', now: 'Fewer, and fast', soon: 'The next one: fewer, and fast' },
 }
-/** What the drowned learn on late tides and keep. Told in the slack water before it first shows. */
 export const HABITS: Record<Habit, { name: string; soon: string }> = {
   planks: { name: 'They have learned', soon: 'They pull planks off in pairs' },
   sides: { name: 'From two sides', soon: 'They come in at two ends at once' },
@@ -61,8 +59,6 @@ const NUMBERS = [
 const tides = (n: number) => (n === 1 ? 'one tide' : count(n) + ' tides'),
   capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-/** What the end of a run is told from. */
-/** The run before this one, as far as this computer remembers it. */
 export type Past = Readonly<{
   tide: number
   seconds: number
@@ -72,6 +68,24 @@ export type Past = Readonly<{
   combo: number
   streak: number
 }>
+
+const number = (value: unknown) => (typeof value === 'number' && value >= 0 && value < Infinity ? value : 0),
+  whole = (value: unknown) => (Number.isInteger(value) ? number(value) : 0)
+
+export function readPast(kept: unknown): Past | null {
+  if (typeof kept !== 'object' || !kept) return null
+  const run: Partial<Record<keyof Past, unknown>> = kept
+  return {
+    tide: whole(run.tide),
+    seconds: number(run.seconds),
+    scrip: whole(run.scrip),
+    kills: whole(run.kills),
+    headshots: whole(run.headshots),
+    combo: whole(run.combo),
+    streak: whole(run.streak),
+  }
+}
+
 export interface Tale {
   tide: number
   kills: number
@@ -80,17 +94,23 @@ export interface Tale {
   before: Best | null
   blow: LastBlow | null
   zone: ZoneId | null
-  /** Scrip that was not spent, and planks that were paid for. */
   spare: number
   planks: number
   past?: Past | null
 }
-/** What a number was the time before, but only where this one is more. Whoever did worse is not told so. */
-export function lastTime(now: number, before: number | undefined, say: (n: number) => string = money) {
+
+interface Told {
+  said: string
+  how: string
+  mark: string
+  next: string
+}
+
+export function lastTime(now: number, before: number | undefined, say: (n: number) => string = money): string {
   return typeof before === 'number' && before > 0 && Math.floor(now) > Math.floor(before) ? `was ${say(before)}` : ''
 }
-/** How far it went, how it ended, how that compares, and one thing to do better. Every sentence may be empty but the first. */
-export function tell(t: Tale) {
+
+export function tell(t: Tale): Told {
   const held = Math.max(0, t.tide - 1),
     close = t.left > 0 && t.left <= 5 ? ` with only ${count(t.left)} left` : ''
   const said = held ? `You held ${tides(held)}. Tide ${t.tide} took you${close}.` : `The first tide took you${close}.`
@@ -105,7 +125,6 @@ export function tell(t: Tale) {
   }
   const best = t.before?.tide ?? 0,
     more = best - t.tide + 1
-  // Further than last time is good news of its own, while the best is still ahead.
   const on = t.past && t.past.tide > 0 ? t.tide - t.past.tide : 0,
     further = on > 0 && more > 0 ? `${capital(tides(on))} further than last time. ` : ''
   const mark =
@@ -130,18 +149,16 @@ export function tell(t: Tale) {
   return { said, how, mark, next }
 }
 
-/** 1240 is 1,240. Not toLocaleString: the numbers must look the same everywhere. */
-export const money = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',')
-/** Seconds on shift as a length: 14:05, 1:02:09. */
-export function length(seconds: number) {
+export const money = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',')
+const two = (n: number) => String(n).padStart(2, '0')
+
+export function length(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds)),
-    h = Math.floor(s / 3600),
-    two = (n: number) => String(n).padStart(2, '0')
+    h = Math.floor(s / 3600)
   return (h ? h + ':' + two(Math.floor(s / 60) % 60) : String(Math.floor(s / 60))) + ':' + two(s % 60)
 }
-/** What the time clock on the wall prints. The night shift starts at 22:00, and a minute is a minute. */
-export function clock(seconds: number) {
-  const m = Math.max(0, Math.floor(seconds / 60)),
-    two = (n: number) => String(n).padStart(2, '0')
+
+export function clock(seconds: number): string {
+  const m = Math.max(0, Math.floor(seconds / 60))
   return two((22 + Math.floor(m / 60)) % 24) + ':' + two(m % 60)
 }

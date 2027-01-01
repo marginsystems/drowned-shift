@@ -4,6 +4,7 @@ import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
 import { clearTo } from './kit.ts'
 
 const KEY = 'drowned-shift.best'
+
 function shelf(kept?: string) {
   const map = new Map<string, string>(kept === undefined ? [] : [[KEY, kept]])
   return {
@@ -14,16 +15,18 @@ function shelf(kept?: string) {
     map,
   }
 }
+
 function die(c: Cannery) {
   c.bus.emit('player:down', { revives: false })
 }
-/** Plays to the end of a tide and dies. Gives what run:over said. */
+
 async function play(tide: number) {
   const c = await startCannery(3)
   clearTo(c, tide)
   die(c)
-  return { c, over: c.of('run:over')[0]! }
+  return { c, over: c.of('run:over')[0] }
 }
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the best run', () => {
@@ -107,7 +110,7 @@ describe('the arcade', () => {
     c.reset()
     clearTo(c, 1)
     die(c)
-    const over = c.of('run:over')[0]!
+    const over = c.of('run:over')[0]
     expect(over.before).toEqual(before)
     expect(c.rules.best).toMatchObject({ tide: 1, scrip: over.scrip })
     expect(JSON.parse(s.map.get(KEY)!)).toEqual(c.rules.best)

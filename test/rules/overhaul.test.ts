@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Weapons } from '../../src/contract.ts'
 import { OVERHAUL, USE } from '../../src/rules/table.ts'
 import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
 import { by, press, standAt } from './kit.ts'
 
-/** In front of the carbine's tool board with that gun, all of its rounds and a good deal of scrip. */
 async function owner(scrip = 1e6) {
   const c = await startCannery()
   standAt(c, by(c.world.wallWeapons, 'wall-carbine'))
-  c.rules.earn(GUNS.carbine!.cost, 'kill')
+  c.rules.earn(GUNS.carbine.cost, 'kill')
   c.step()
   press(c)
   expect(c.weapons.has('carbine')).toBe(true)
@@ -30,8 +28,8 @@ describe('an overhaul', () => {
     const { price, damage } = OVERHAUL
     expect(damage).toHaveLength(price.length)
     for (let i = 0; i < price.length; i++) {
-      expect(price[i]!).toBeGreaterThan(price[i - 1] ?? Math.max(...Object.values(GUNS).map(g => g.cost)))
-      expect(damage[i]!).toBeGreaterThan(damage[i - 1] ?? 1)
+      expect(price[i]).toBeGreaterThan(price[i - 1] ?? Math.max(...Object.values(GUNS).map(g => g.cost)))
+      expect(damage[i]).toBeGreaterThan(damage[i - 1] ?? 1)
     }
   })
   it('is offered at the board of a gun one owns, level after level, and then no more', async () => {
@@ -43,7 +41,7 @@ describe('an overhaul', () => {
       expect(c.rules.prompt).toMatchObject({
         kind: 'weapon',
         id: 'wall-carbine',
-        label: `Overhaul the ${GUNS.carbine!.name} to hit harder`,
+        label: `Overhaul the ${GUNS.carbine.name} to hit harder`,
         cost,
         can: true,
         hold: USE.hold.overhaul,
@@ -56,9 +54,8 @@ describe('an overhaul', () => {
     expect(c.rules.prompt).toMatchObject({ kind: 'ammo', can: false })
     hold()
     expect(c.rules.scrip).toBe(scrip - all)
-    // The same gun in the same slot with the same rounds, and never handed out anew.
     expect(slot()).toBe(before)
-    expect(slot()).toMatchObject({ mag: GUNS.carbine!.mag, reserve: GUNS.carbine!.reserve })
+    expect(slot()).toMatchObject({ mag: GUNS.carbine.mag, reserve: GUNS.carbine.reserve })
   })
   it('comes after the rounds, and a second press for them does not spend on it', async () => {
     const { c, slot, hold } = await owner(),
@@ -70,10 +67,9 @@ describe('an overhaul', () => {
     press(c)
     press(c)
     c.run(0.3)
-    expect(slot().reserve).toBe(GUNS.carbine!.reserve)
-    expect(c.rules.scrip).toBe(scrip - GUNS.carbine!.ammoCost)
+    expect(slot().reserve).toBe(GUNS.carbine.reserve)
+    expect(c.rules.scrip).toBe(scrip - GUNS.carbine.ammoCost)
     expect(slot().level).toBeUndefined()
-    // Nor does a key that has stayed down since then.
     slot().reserve--
     c.step()
     hold(5)
@@ -93,7 +89,7 @@ describe('an overhaul', () => {
     const { slot, hold } = await owner()
     hold(USE.hold.overhaul * 3)
     expect(slot().level).toBe(1)
-    const poor = await owner(OVERHAUL.price[0]! - 10)
+    const poor = await owner(OVERHAUL.price[0] - 10)
     expect(poor.c.rules.prompt).toMatchObject({ kind: 'weapon', can: false })
     poor.hold()
     expect(poor.c.of('buy:refused')).toMatchObject([{ reason: 'scrip' }])
@@ -106,7 +102,7 @@ describe('an overhaul', () => {
     c.weapons.give('pump')
     expect(c.weapons.has('carbine')).toBe(false)
     c.step()
-    expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: GUNS.carbine!.cost, hold: 0 })
+    expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: GUNS.carbine.cost, hold: 0 })
     press(c)
     expect(slot().level).toBeUndefined()
     expect(c.rules.prompt).toMatchObject({ kind: 'weapon', cost: OVERHAUL.price[0] })
@@ -115,7 +111,7 @@ describe('an overhaul', () => {
   })
   it('is not offered while the weapons part cannot do it', async () => {
     const { c } = await owner()
-    delete (c.ctx.weapons as Weapons).overhaul
+    delete c.ctx.weapons.overhaul
     c.step()
     expect(c.rules.prompt).toMatchObject({ kind: 'ammo', can: false })
   })

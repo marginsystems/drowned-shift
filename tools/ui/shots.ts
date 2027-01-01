@@ -1,7 +1,5 @@
-// Pictures of every screen of the interface with a pretend game behind it: node tools/ui/shots.ts [folder] [screen...]
 import { mkdirSync } from 'node:fs'
-import { createServer } from 'vite'
-import { launch } from './browser.ts'
+import { openStage } from './browser.ts'
 const [out = 'shots/ui', ...only] = process.argv.slice(2)
 const SIZES = [
   [1440, 900],
@@ -9,17 +7,12 @@ const SIZES = [
   [844, 390],
 ]
 mkdirSync(out, { recursive: true })
-const server = await createServer({ server: { port: 5231 }, logLevel: 'warn' })
-await server.listen()
-const browser = await launch().catch(async e => {
-    await server.close()
-    throw e
-  }),
+const stage = await openStage(5231),
   bad: string[] = []
 try {
   await Promise.all(
     SIZES.map(async ([width, height]) => {
-      const page = await browser.newPage({
+      const page = await stage.browser.newPage({
         viewport: { width, height },
         hasTouch: height < 480,
         isMobile: height < 480,
@@ -29,7 +22,7 @@ try {
         if (m.type() === 'error') bad.push(m.text() + ' ' + m.location().url)
       })
       for (const screen of only.length ? only : ['loading', 'menu', 'settings', 'controls', 'play', 'pause', 'over']) {
-        await page.goto(`${server.resolvedUrls!.local[0]}dev/ui.html?screen=${screen}${height < 480 ? '&thumbs' : ''}`)
+        await page.goto(`${stage.url}dev/ui.html?screen=${screen}${height < 480 ? '&thumbs' : ''}`)
         await page.evaluate(() => document.fonts.ready)
         await page.evaluate(s => {
           if (s === 'play') window.fake.hold()
@@ -45,8 +38,7 @@ try {
     }),
   )
 } finally {
-  await browser.close()
-  await server.close()
+  await stage.close()
 }
 if (bad.length) {
   console.error(bad.join('\n'))

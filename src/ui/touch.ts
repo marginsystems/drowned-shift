@@ -1,15 +1,33 @@
-// Two thumbs instead of a mouse. Everything goes into ctx.input.touch; the rest of the game does not know the difference.
 import type { Action, Ctx, Input } from '../contract.ts'
 import { el, svg, toggler } from './dom.ts'
 import { ICONS } from './icons.ts'
 
-/** Radians for a swipe over the short side of the screen: a thumb turns as far with the phone upright as on its side. */
 const SWIPE = 2.5,
   REACH = 46,
   RUN = 1.25
-type Hold = { kind: 'stick' | 'look' | 'button'; x: number; y: number; action?: Action }
 
-export function createTouch(ctx: Ctx, playing: () => boolean) {
+interface Hold {
+  kind: 'stick' | 'look' | 'button'
+  x: number
+  y: number
+  action?: Action
+}
+
+interface Thumbs {
+  readonly root: HTMLElement
+  letGo(): void
+  frame(): void
+}
+
+function capture(node: HTMLElement, pointer: number): void {
+  try {
+    node.setPointerCapture(pointer)
+  } catch {
+    return
+  }
+}
+
+export function createTouch(ctx: Ctx, playing: () => boolean): Thumbs {
   const feed = (): Input['touch'] | undefined => ctx.input.touch
   const stickNub = el('i'),
     stick = el('div', 'stick', stickNub),
@@ -43,6 +61,7 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
     running = false
 
   const press = (a: Action, down: boolean) => feed()?.press(a, down)
+
   function run(on: boolean) {
     if (on !== running) {
       running = on
@@ -50,6 +69,7 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
       stick.classList.toggle('run', on)
     }
   }
+
   function steer(h: Hold, x: number, y: number) {
     const dx = (x - h.x) / REACH,
       dy = (y - h.y) / REACH,
@@ -59,14 +79,15 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
     run(n > RUN && -dy * k > 0.5)
     stickNub.style.transform = `translate(${(dx * k * REACH).toFixed(1)}px,${(dy * k * REACH).toFixed(1)}px)`
   }
+
   function look(h: Hold, x: number, y: number) {
-    // The short side, not the height: the same centimetre of thumb turns as far whichever way the phone is held.
     const short = Math.max(320, Math.min(innerWidth, innerHeight)),
       turn = (SWIPE / short) * (1 - 0.45 * ctx.weapons.aiming)
     feed()?.look(-(x - h.x) * turn, -(y - h.y) * turn)
     h.x = x
     h.y = y
   }
+
   function drop(id: number) {
     const h = holds.get(id)
     if (!h) return
@@ -78,14 +99,13 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
       stick.style.cssText = ''
       stickNub.style.transform = ''
     }
-    // Two fingers can be on one button. Only the last one lets go of it.
     for (const other of holds.values()) if (h.action && other.action === h.action) return
     if (h.action) {
       nodeOf.get(h.action)?.classList.remove('down')
       if (h.action !== 'aim') press(h.action, false)
     }
   }
-  /** Nothing held, nothing to do: feeding the input would make it a phone. */
+
   function letGo() {
     if (!holds.size && !aiming) return
     for (const id of [...holds.keys()]) drop(id)
@@ -101,11 +121,7 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
     node.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button) return
       e.preventDefault()
-      try {
-        node.setPointerCapture(e.pointerId)
-      } catch {
-        /* a made-up pointer */
-      }
+      capture(node, e.pointerId)
       holds.set(e.pointerId, start(e))
     })
     node.addEventListener('pointermove', e => {
@@ -118,7 +134,6 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
       node.addEventListener(end, e => drop(e.pointerId))
   }
   take(left, e => {
-    // The stick comes to the thumb. A second finger on this side only looks.
     if ([...holds.values()].some(h => h.kind === 'stick')) return { kind: 'look', x: e.clientX, y: e.clientY }
     const r = left.getBoundingClientRect()
     stick.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;bottom:auto`
@@ -142,7 +157,6 @@ export function createTouch(ctx: Ctx, playing: () => boolean) {
   })
   addEventListener('blur', letGo)
 
-  // Turned upright, the game waits. Whoever goes on upright may.
   const upright = matchMedia('(orientation: portrait)')
   upright.addEventListener('change', () => {
     if (upright.matches && playing() && ctx.input.device === 'touch') {

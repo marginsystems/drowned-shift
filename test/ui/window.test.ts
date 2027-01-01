@@ -1,4 +1,3 @@
-// The shop window: what the arcade reads about the game, and whether the links in the README lead somewhere.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -32,13 +31,12 @@ describe('the arcade entry', () => {
     expect(entry.summary.length).toBeGreaterThanOrEqual(20)
     expect(entry.summary.length).toBeLessThanOrEqual(160)
     expect(entry.description.length).toBeGreaterThan(100)
-    expect(entry.controls.length).toBeLessThanOrEqual(400) /* the arcade takes no more */
+    expect(entry.controls.length).toBeLessThanOrEqual(400)
     expect(entry.description).toContain('Built with AI agents')
   })
   it('has a cover that is big enough', () => {
     const jpg = readFileSync(join(root, entry.cover))
     expect(jpg.readUInt16BE(0)).toBe(0xffd8)
-    // The size stands in the first frame header.
     let at = 2
     while (![0xc0, 0xc1, 0xc2].includes(jpg[at + 1])) at += 2 + jpg.readUInt16BE(at + 2)
     expect(jpg.readUInt16BE(at + 7)).toBeGreaterThanOrEqual(1280)
@@ -47,7 +45,6 @@ describe('the arcade entry', () => {
 })
 
 it('names in the game whoever has to be named', () => {
-  // CC BY asks for the names where the work is used, and a player of the arcade never sees ASSETS.md.
   const rows = readFileSync(join(root, 'ASSETS.md'), 'utf8')
       .split('\n')
       .filter(l => l.startsWith('|') && /CC BY/.test(l)),
@@ -55,7 +52,7 @@ it('names in the game whoever has to be named', () => {
   expect(rows.length).toBeGreaterThan(0)
   for (const row of rows)
     for (const name of row
-      .split('|')[3]!
+      .split('|')[3]
       .split(',')
       .map(n => n.trim()))
       expect(menus).toContain(name)
@@ -63,7 +60,6 @@ it('names in the game whoever has to be named', () => {
 })
 
 it('says in the menu who built the game', () => {
-  // In the menu itself: the page "Credits" is one that hardly anybody opens.
   const menus = readFileSync(join(root, 'src/ui/menus.ts'), 'utf8')
   expect(menus).toContain("'Built by ', el('b', '', 'Mergestorm')")
   expect(menus).toContain("maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&")

@@ -1,19 +1,17 @@
-// What the player looks at and stands near enough to use. Seen from above: every thing is a line on the floor with a front.
 import { Vector3 } from 'three'
 import type { Ctx, Spot } from '../contract.ts'
 import { USE } from './table.ts'
 
 export type Kind = 'weapon' | 'door' | 'perk' | 'crate' | 'board'
+
 export interface Thing<S extends Spot = Spot> {
   kind: Kind
   spot: S
   width: number
-  /** The unit vector out of its front, and the one along it. */
   fx: number
   fz: number
   rx: number
   rz: number
-  /** The last look at it through world.ray. */
   seenAt: number
   seen: boolean
 }
@@ -28,7 +26,6 @@ const look = new Vector3(),
   eye = new Vector3(),
   dir = new Vector3()
 
-/** The best thing in front of the player that `usable` says yes to, or null. The one from the last step wins a draw. */
 export function lookedAt(
   ctx: Ctx,
   things: readonly Thing[],
@@ -45,20 +42,18 @@ export function lookedAt(
   let best: Thing | null = null,
     bestScore = -Infinity
   for (let i = 0; i < things.length; i++) {
-    const t = things[i]!,
+    const t = things[i],
       p = t.spot.position
     const dx = at.x - p.x,
       dz = at.z - p.z,
       reach = USE.reach[t.kind],
       half = t.width / 2
     if (Math.abs(at.y - p.y) > USE.height || Math.abs(dx) > reach + half || Math.abs(dz) > reach + half) continue
-    // The player in the frame of the thing: x along it, y out of its front.
     const x = dx * t.rx + dz * t.rz,
       y = dx * t.fx + dz * t.fz
     if (t.kind !== 'door' && y < -0.2) continue
     const near = Math.hypot(x - clamp(x, half), y)
     if (near > reach) continue
-    // The point of it that the look meets, or the end of it that is nearest to that.
     const ax = lx * t.rx + lz * t.rz,
       ay = lx * t.fx + lz * t.fz
     const hitX = clamp(ay * y < 0 ? x - (ax * y) / ay : x, half)
@@ -83,4 +78,5 @@ export function lookedAt(
   }
   return best
 }
+
 const clamp = (v: number, half: number) => Math.max(-half, Math.min(half, v))

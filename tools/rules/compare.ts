@@ -1,27 +1,52 @@
-// Puts core's pilot in the real game beside the simulated decent player.
-//   npm run build && node tools/pilot.ts --honest --tides 30 --seeds 1,2,3,4 --json real-1.json
-//   node tools/rules/compare.ts real-1.json real-2.json … [--write]
-// --honest matters: without it the pilot cannot die. --write puts the table into tools/rules/README.md.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { between, PLAYERS, pick, play } from './simulate.ts'
 
-/** What this needs of a run, whoever played it. Lists are by tide: [1] is the first. */
 export interface Played {
   tide: number
   earned: number[]
   seconds: number[]
   hurt: number[]
 }
-interface Report {
-  runs: {
-    screen: string
-    tide: number
-    bad: string[]
-    tides: { tide: number; seconds: number; earned: number; hurt: number }[]
-  }[]
+
+interface PilotTide {
+  tide: number
+  seconds: number
+  earned: number
+  hurt: number
 }
 
-/** The runs of the pilot that ended by dying. One that ran out of time says nothing about where it would have ended. */
+interface PilotRun {
+  screen: string
+  tide: number
+  bad: string[]
+  tides: PilotTide[]
+}
+
+interface Report {
+  runs: PilotRun[]
+}
+
+const numbers = (value: object, names: readonly string[]) =>
+  names.every(name => typeof (value as Record<string, unknown>)[name] === 'number')
+const isTide = (value: unknown): value is PilotTide =>
+  typeof value === 'object' && !!value && numbers(value, ['tide', 'seconds', 'earned', 'hurt'])
+const isRun = (value: unknown): value is PilotRun =>
+  typeof value === 'object' &&
+  !!value &&
+  numbers(value, ['tide']) &&
+  'screen' in value &&
+  'tides' in value &&
+  Array.isArray(value.tides) &&
+  value.tides.every(isTide)
+const isReport = (value: unknown): value is Report =>
+  typeof value === 'object' && !!value && 'runs' in value && Array.isArray(value.runs) && value.runs.every(isRun)
+
+function readReport(file: string): Report {
+  const report: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  if (!isReport(report)) throw new Error(`${file} is no report of the pilot`)
+  return report
+}
+
 export function pilotRuns(report: Report): Played[] {
   return report.runs
     .filter(r => r.screen === 'over')
@@ -38,7 +63,7 @@ export function pilotRuns(report: Report): Played[] {
     })
 }
 
-export function table(real: Played[], simulated: Played[], cut = 0) {
+export function table(real: Played[], simulated: Played[], cut = 0): string {
   const f = (n: number) => Math.round(n).toLocaleString('en-US')
   const mid = (runs: Played[], of: 'earned' | 'seconds' | 'hurt', n: number) => {
     const l = runs
@@ -72,12 +97,12 @@ async function main() {
   const reports = process.argv
       .slice(2)
       .filter(a => !a.startsWith('--'))
-      .map(f => JSON.parse(readFileSync(f, 'utf8')) as Report),
+      .map(readReport),
     real = reports.flatMap(pilotRuns),
     simulated: Played[] = []
   if (!real.length) throw new Error('No run of the pilot that ended. Was it started with --honest?')
   for (let seed = 1; seed <= 40; seed++) {
-    const r = await play(PLAYERS.decent!, seed)
+    const r = await play(PLAYERS.decent, seed)
     simulated.push({
       tide: r.tide,
       earned: r.earned,
@@ -92,4 +117,5 @@ async function main() {
     writeFileSync(file, between(readFileSync(file, 'utf8'), 'real', text))
   }
 }
+
 if (process.argv[1]?.endsWith('compare.ts')) await main()

@@ -7,6 +7,7 @@ import { at, fake } from './fake.ts'
 function door(id: string, zone: string, other: string): DoorSpot {
   return { id, label: id, zone, joins: [zone, other], position: at(), cost: 750, yaw: 0, size: { w: 2, h: 2 } }
 }
+
 describe('following the key', () => {
   const freezer = door('freezer', 'packing', 'cold'),
     gate = door('gate', 'packing', 'dock'),

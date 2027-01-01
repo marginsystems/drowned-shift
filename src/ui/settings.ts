@@ -1,4 +1,3 @@
-// The settings page. A change is in force and saved the moment it is made.
 import type { Ctx, Settings } from '../contract.ts'
 import { el } from './dom.ts'
 
@@ -27,10 +26,14 @@ const QUALITIES: { value: Settings['quality']; name: string }[] = [
   { value: 'low', name: 'Low' },
 ]
 
-export function createSettings(ctx: Ctx, muted: () => void) {
+interface SettingsPage {
+  readonly root: HTMLElement
+  read(): void
+}
+
+export function createSettings(ctx: Ctx, muted: () => void): SettingsPage {
   const root = el('div', 'settings'),
     reads: (() => void)[] = []
-  /** Keeps it, and hands volume and quality to the parts that need them. The rest is read where it is used. */
   const keep = () => ctx.settings.save()
   const line = (name: string, ...rest: Node[]) => {
     const l = el('label', 'line', el('span', 'name', name), ...rest)

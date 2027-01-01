@@ -1,17 +1,18 @@
-// What the interface keeps on this computer. A sandboxed page may refuse all of it, then it lasts as long as the page.
 const NAME = 'drowned-shift:ui:'
-export function load<T>(key: string, fallback: T): T {
+
+export function load(key: string): unknown {
   try {
-    const s = localStorage.getItem(NAME + key)
-    return s ? (JSON.parse(s) as T) : fallback
+    const kept = localStorage.getItem(NAME + key)
+    return kept ? JSON.parse(kept) : null
   } catch {
-    return fallback
+    return null
   }
 }
-export function save(key: string, value: unknown) {
+
+export function save(key: string, value: unknown): void {
   try {
     localStorage.setItem(NAME + key, JSON.stringify(value))
   } catch {
-    /* not allowed here */
+    return
   }
 }

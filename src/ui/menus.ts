@@ -1,5 +1,3 @@
-// Every screen that is not the game itself. The water is the interface's own clock: it rises while the game loads, stands
-// halfway up the title in the menu, runs out when the shift starts and closes over everything at the end.
 import type { Ctx, Screen, Ui } from '../contract.ts'
 import { createCard } from './card.ts'
 import { el, svg, toggler, writer } from './dom.ts'
@@ -10,7 +8,6 @@ import { TINS, TIN_ORDER, length, money, tell, lastTime } from './words.ts'
 
 type Page = 'loading' | 'menu' | 'pause' | 'over' | 'settings' | 'controls' | 'credits' | 'none'
 
-/** What it does, with keys and mouse, on a pad, on glass. */
 const CONTROLS: [string, string, string, string][] = [
   ['Walk', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'],
   ['Look', 'Mouse', 'Right stick', 'Right thumb, anywhere on the right'],
@@ -93,7 +90,6 @@ const CREDITS: [string, string][] = [
   ],
 ]
 
-/** A frame may be refused the pads, and then asking throws. */
 function pads() {
   try {
     return navigator.getGamepads?.() ?? []
@@ -102,7 +98,14 @@ function pads() {
   }
 }
 
-export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAgain: () => void) {
+interface Menus {
+  readonly root: HTMLElement
+  show(next: Screen): void
+  progress(part: number, label: string): void
+  frame(dt: number): void
+}
+
+export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAgain: () => void): Menus {
   const titleA = [el('span'), el('span')],
     titleB = [el('span'), el('span')]
   const dry = el('h1', 'title', titleA[0], titleB[0]),
@@ -125,14 +128,13 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     return b
   }
   const root = el('div', 'menus')
-  const fresh = new Set<string>() // the keys that went down since this page opened
+  const fresh = new Set<string>()
   let screen: Screen = 'loading',
     page: Page = 'loading',
     back: Page = 'menu',
     before = 0,
     told = -1
 
-  // Loading
   const percent = el('b', '', '0%'),
     what = el('span', '', 'Coming in on the ferry'),
     loading = el('section', 'page loading', el('div', 'tidemark', percent, what))
@@ -145,14 +147,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     warms = toggler(loading, 'warming')
   let done = 0
 
-  // Menu
   const record = el('p', 'record'),
     maker = el('a', 'maker', 'Built by ', el('b', '', 'Mergestorm'))
   maker.href = 'https://mergestorm.ai/?utm_source=drowned-shift&utm_medium=game&utm_campaign=built-by'
   maker.target = '_blank'
   maker.rel = 'noopener'
-  // The arcade's frame may open no tab. The page around it may, and OWA.open says true when it has passed the address on. Without it, or after a no, the link opens itself.
-  // The link lets go of the focus, so that whoever comes back stands on the main button again.
   const away = (a: HTMLAnchorElement) =>
     a.addEventListener('click', e => {
       a.blur()
@@ -182,7 +181,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     record,
   )
 
-  // Pause
   const owned = el('ul', 'owned')
   const restart = button('Start over', () => ui.on.restart())
   const pause = el(
@@ -200,7 +198,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     owned,
   )
 
-  // The end
   const card = createCard(12),
     said = el('p', 'said'),
     how = el('p', 'how'),
@@ -281,7 +278,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     ),
   )
 
-  // An address in a credit can be followed to the model it is about.
   const linked = (text: string) =>
     text.split(/(sketchfab\.com\/[\w./-]+)/).map((s, i) => {
       if (i % 2 === 0) return s
@@ -318,7 +314,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     controls: controlsPage,
     credits: creditsPage,
   }
-  // The top left corner belongs to the arcade.
   const sound = el('button', 'sound', svg(ICONS.sound))
   sound.type = 'button'
   const quiet = () => {
@@ -333,8 +328,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   }
   sound.addEventListener('click', mute)
   const turn = el('p', 'turn', svg(ICONS.phone), el('span', '', 'Wider view: hold the phone sideways'))
-  // It stands from the first picture on, in the same place while the game loads and in the menu: there is lightning behind the menu
-  // already. It is not a part of the loading page, whose content a screen reader leaves out.
   const flashes = el(
     'p',
     'flashes',
@@ -346,7 +339,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       'This can set off seizures in people with photosensitive epilepsy. Normal shooting can flash more than is recommended for them; “Fewer flashes” cuts that down, but is no guarantee. If you feel unwell, stop playing.',
     ),
   )
-  // The switch of the settings again, where those it is for read about the flashes. Only in the menu, and where there is room.
   const less = button('', () => {
       ctx.settings.fewerFlashes = !ctx.settings.fewerFlashes
       ctx.settings.save()
@@ -356,10 +348,8 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       less.firstElementChild!.textContent = 'Fewer flashes: ' + (ctx.settings.fewerFlashes ? 'on' : 'off')
     }
   flashes.append(less)
-  // Tab goes by this order: from the menu to the switch.
   root.append(warp, el('div', 'shade'), air, water, ...Object.values(pages), flashes, sound, turn)
 
-  // A list that goes on fades out at its lower edge: a phone shows no scroll bar.
   const lists = [...root.querySelectorAll<HTMLElement>('.scroll')],
     fade = () => {
       for (const l of lists) l.classList.toggle('overflowing', l.scrollTop + l.clientHeight < l.scrollHeight - 4)
@@ -391,13 +381,13 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       return
     }
     if (next === 'settings') settings.read()
-    // Coming back, the button that led away has the focus again.
     const node = pages[next],
       again =
         (from === 'settings' || from === 'controls' || from === 'credits') &&
         [...node.querySelectorAll('button')].find(b => b.textContent?.toLowerCase() === from)
     aim(again || node.querySelector<HTMLElement>('.main') || first(node))
   }
+
   const stops = (node: HTMLElement) =>
     [
       ...node.querySelectorAll<HTMLElement>('button,input,.credits a'),
@@ -414,7 +404,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     mark.textContent = ctx.practice ? 'Practice run. Scores and records stay unchanged.' : t.mark
     hint.textContent = t.next
     againRun.firstElementChild!.textContent = ctx.practice ? 'Practice again' : 'Start another shift'
-    // A number that beats the last run says what it was then.
     const rows: [string, string, string][] = [
       ['On shift', length(r.seconds), lastTime(r.seconds, r.past?.seconds, length)],
       ['Scrip', money(r.scrip), lastTime(r.scrip, r.past?.scrip)],
@@ -435,7 +424,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
 
   function show(next: Screen) {
     screen = next
-    // The record to beat is the one from before this run: rules has the new one by the time this page opens.
     if (next !== 'over') before = ctx.rules?.best?.tide ?? 0
     if (next === 'loading') title('Drowned', 'Shift')
     if (next === 'menu') {
@@ -460,17 +448,16 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     open(next === 'play' ? 'none' : next)
   }
 
-  // The arcade's frame may only take the focus once somebody has clicked into it. Until then nothing asks for it.
   function aim(to: HTMLElement | null | undefined) {
     if (document.hasFocus()) to?.focus({ preventScroll: true })
   }
+
   addEventListener('focus', () => {
     const node = page === 'none' ? null : pages[page]
     if (node && !node.contains(document.activeElement) && document.activeElement !== less)
       aim(node.querySelector<HTMLElement>('.main') || first(node))
   })
 
-  // Keys and pad walk through the page the same way.
   function step(by: number) {
     const node = page === 'none' ? null : pages[page]
     if (!node) return
@@ -478,13 +465,13 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       at = all.indexOf(document.activeElement as HTMLElement)
     const to = all[at < 0 ? 0 : (at + by + all.length) % all.length]
     aim(to)
-    // In a list that is longer than its window, the window comes along.
     const list = to?.closest('.scroll')
     if (!list) return
-    const a = to!.getBoundingClientRect(),
+    const a = to.getBoundingClientRect(),
       b = list.getBoundingClientRect()
     list.scrollTop += a.top < b.top ? a.top - b.top - 8 : a.bottom > b.bottom ? a.bottom - b.bottom + 8 : 0
   }
+
   function change(by: number) {
     const at = document.activeElement
     if (!(at instanceof HTMLInputElement)) {
@@ -505,16 +492,19 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
       }
     }
   }
+
   const isSub = () => page === 'settings' || page === 'controls' || page === 'credits'
+
   function leave() {
     if (isSub()) open(back)
   }
-  // Before the first click into the arcade's frame nothing has the focus. The pad then means the main button.
+
   function press() {
     const at = document.activeElement
     if (at instanceof HTMLElement && root.contains(at)) at.click()
     else if (page !== 'none') pages[page].querySelector<HTMLElement>('.main')?.click()
   }
+
   const byKeys = (on: boolean) => {
     document.documentElement.classList.toggle('keys', on)
   }
@@ -522,8 +512,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     'keydown',
     e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      // Whoever dies while they walk or jump still holds the key when the end comes, and the browser repeats it. It was not pressed
-      // on this page, so it does nothing here, or the next run would begin before anybody has seen how this one ended.
       if (!e.repeat) fresh.add(e.code)
       else if (page !== 'none' && !fresh.has(e.code)) {
         e.preventDefault()
@@ -550,7 +538,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
           Escape: leave,
         } as Record<string, () => void>
       )[e.code]
-      // On a page inside the pause, Escape goes back to the pause. Core would take it for the end of the pause.
       if (act) {
         byKeys(true)
         act()
@@ -564,7 +551,6 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     },
     { capture: true },
   )
-  // The finger that opened a page lifts over it, and the browser calls that a click on whatever has come to lie there. It is not one.
   let pressedOn: Page = page
   addEventListener(
     'pointerdown',
@@ -592,9 +578,9 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     { passive: true },
   )
 
-  // Core hears Start and Escape in every screen. The rest of the pad is asked here, once per frame, only in the menus. A button that was already down when the page opened does not count.
   let was = 0xffff,
     repeat = 0
+
   function pad(dt: number) {
     if (page === 'none' || page === 'loading') {
       was = 0xffff
@@ -638,19 +624,18 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   return {
     root,
     show,
-    progress(part: number, label: string) {
+    progress(part, label) {
       done = Math.max(done, Math.min(1, Number.isFinite(part) ? part : 0))
       const p = Math.floor(done * 100 + 1e-6)
       root.style.setProperty('--done', done.toFixed(3))
       setPercent(p + '%')
       loading.setAttribute('aria-valuenow', String(p))
-      // All is here, and the shaders are built. Nobody knows how far that is, so there is no number. A word about a failure comes first.
       const warming = done === 1 && !('failed' in document.body.dataset)
       warms(warming)
       if (warming) setWhat('Warming up the lamps')
       else if (label) setWhat(label)
     },
-    frame(dt: number) {
+    frame(dt) {
       pad(dt)
       if (screen === 'over' && told !== model.version) tellEnd()
     },

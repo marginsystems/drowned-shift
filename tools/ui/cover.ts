@@ -1,10 +1,6 @@
-// Pictures for cover.jpg, out of the real game: a pilot stands its ground, and every good moment of the fight is kept.
-// node tools/ui/cover.ts [folder] [seed] [tide] [weapon] [how many] [packing or slipway]
-// The same words give the same pictures. Choose one by eye and copy it to cover.jpg.
 import { mkdirSync } from 'node:fs'
-import { createServer } from 'vite'
 import type { ZombieView } from '../../src/contract.ts'
-import { launch } from './browser.ts'
+import { openStage, playInHigh } from './browser.ts'
 
 declare global {
   interface Window {
@@ -15,43 +11,23 @@ declare global {
 const [out = 'shots/ui/cover', seed = '7', tide = '4', gun = 'pump', many = '12', room = 'packing'] =
   process.argv.slice(2)
 mkdirSync(out, { recursive: true })
-const server = await createServer({ server: { port: 5260 + (Number(seed) % 30) }, logLevel: 'warn' })
-await server.listen()
-const browser = await launch().catch(async e => {
-  await server.close()
-  throw e
-})
+const stage = await openStage(5260 + (Number(seed) % 30))
 try {
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } }),
-    on = (s: string) =>
-      page.waitForFunction(s => document.body.dataset.screen === s, s, { timeout: 90000, polling: 50 })
-  page.on('pageerror', e => console.error(e.message))
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high' }))
-    } catch {
-      /* then it is what this computer can do */
-    }
-  })
-  await page.goto(`${server.resolvedUrls!.local[0]}?seed=${seed}`)
-  await on('menu')
-  await page.keyboard.press('Enter')
-  await on('play')
+  const page = await playInHigh(stage, seed, 1600, 900)
   await page.addStyleTag({ content: '#ui{display:none!important}' })
   const reached = await page.evaluate(
     ([tide, gun, room]) => {
-      const { ctx, input, hold, run } = window.__shift
-      hold()
+      const shift = window.__shift,
+        { ctx, input } = shift
+      shift.hold()
       const { player, zombies, weapons } = ctx
-      // The first tides are not worth a picture: whoever comes in goes down again at once.
       for (let i = 0; i < 1200 && ctx.rules.tide < tide; i++) {
         zombies.killAll('pickup')
         player.health = player.maxHealth
-        run(0.5)
+        shift.run(0.5)
       }
       const bot = (input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 })
       if (room === 'slipway') {
-        // Pays for the shutter like everybody else, and then stands over the slip with the sea in front.
         const door = ctx.world.doors.find(d => d.id === 'dock-shutter')!
         ctx.rules.earn(door.cost, 'kill')
         for (const side of [1, -1])
@@ -62,15 +38,15 @@ try {
               door.position.z - Math.cos(door.yaw) * 1.2 * side,
             )
             player.yaw = door.yaw + (side > 0 ? Math.PI : 0)
-            run(0.3)
+            shift.run(0.3)
             bot.tap.add('use')
-            run(0.3)
+            shift.run(0.3)
           }
         if (!ctx.rules.openDoors.has(door.id)) throw new Error('the shutter stays shut')
         player.position.set(10.6, 0, -3.4)
         player.yaw = 0
         zombies.killAll('pickup')
-        run(1)
+        shift.run(1)
       }
       weapons.give(gun)
       const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -91,7 +67,6 @@ try {
       ctx.bus.on('zombie:hit', () => {
         struck = true
       })
-      // A blow, or a body that bursts close by, leaves drops on the lens for a while. They belong to the game, but in a picture that stands still they look like a mistake.
       let wet = 0
       ctx.bus.on('player:hurt', () => {
         wet = ctx.now
@@ -99,8 +74,6 @@ try {
       ctx.bus.on('zombie:die', e => {
         if (e.point.distanceTo(player.position) < 2.6) wet = ctx.now
       })
-      // Aims at the chest: the arcade writes over the lower half, so the heads have to be above the middle.
-      // Plays until a shot hits while several are close in front. Answers how full the picture is, or 0 when the time is over.
       window.moment = seconds => {
         for (const end = ctx.now + seconds; ctx.now < end;) {
           if (room === 'slipway' && away() > 4) {
@@ -113,7 +86,6 @@ try {
           bot.move.x = bot.move.y = 0
           struck = false
           const front = all.filter(o => Math.abs(o.off) < 0.6 && o.d < 9)
-          // On the slipway it looks at the sea and holds its fire until three are in front. Whoever gets too close is shot at once.
           if (near && room === 'slipway' && front.length < 3 && near.d > 2.8) {
             bot.yaw = clamp(turn(-player.yaw) * 0.25, 0.07)
             bot.pitch = clamp(-player.pitch * 0.25, 0.05)
@@ -135,8 +107,7 @@ try {
             if (!slot.mag) bot.tap.add('reload')
           }
           player.health = player.maxHealth
-          run(1 / 60)
-          // On the slipway the sea has to be in the picture.
+          shift.run(1 / 60)
           if (
             struck &&
             front.length > 2 &&
@@ -171,6 +142,5 @@ try {
   } else console.log(`tide ${reached}, the fullest first:`)
   for (const [full, file] of kept.sort((a, b) => Number(b[0]) - Number(a[0]))) console.log(full, file)
 } finally {
-  await browser.close()
-  await server.close()
+  await stage.close()
 }

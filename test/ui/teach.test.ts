@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createTeacher, type LessonId } from '../../src/ui/teach.ts'
+import { createTeacher, readLearned, type LessonId } from '../../src/ui/teach.ts'
 import { at, fake } from './fake.ts'
 
 const DT = 1 / 60
+
 function game(known: LessonId[] = []) {
   const g = fake(),
     learned = new Set<LessonId>(['goal', ...known])
@@ -32,7 +33,7 @@ function game(known: LessonId[] = []) {
         if (teacher.current !== shown.at(-1)) shown.push(teacher.current)
       }
     },
-    walk() {
+    walk: () => {
       g.player.position.x += 4.2 * DT
       g.player.yaw += 0.02
     },
@@ -49,8 +50,8 @@ function game(known: LessonId[] = []) {
     },
   }
 }
+
 const lines = (s: (LessonId | null)[]) => s.filter(x => x !== null)
-/** Nobody of tide 3 is left but one, far away, and that one walks. */
 const lastOne = (g: ReturnType<typeof game>) => {
   Object.assign(g.rules, { tide: 3, phase: 'rising', left: 1, special: null })
   g.zombies.alive = 1
@@ -307,7 +308,6 @@ describe('first-run help', () => {
     expect([g.teacher.line, g.learned.has('last')]).toEqual(['', true])
     g.run(60)
     expect(lines(g.shown)).toEqual(['last'])
-    // Shot before anybody could read it: then the next time.
     const h = game(known)
     lastOne(h)
     h.run(2)
@@ -321,7 +321,6 @@ describe('first-run help', () => {
     h.rules.tide = 4
     h.run(3)
     expect(h.teacher.current).toBe('last')
-    // Its moment is short, so what can wait makes way, and what is urgent does not.
     const k = game(['walk', 'shoot', 'spend'])
     k.die()
     k.run(3)
@@ -370,13 +369,13 @@ describe('first-run help', () => {
       [
         'one that runs',
         g => {
-          g.zombies.list[0]!.gait = 'run'
+          g.zombies.list[0].gait = 'run'
         },
       ],
       ...['chase', 'window', 'outside', 'stagger'].map((state): [string, (g: ReturnType<typeof game>) => void] => [
         'one that is close: ' + state,
         g => {
-          Object.assign(g.zombies.list[0]!, { position: at(1, 0, 1), state })
+          Object.assign(g.zombies.list[0], { position: at(1, 0, 1), state })
         },
       ]),
       [
@@ -398,7 +397,6 @@ describe('first-run help', () => {
     }
   })
   it('finds room for the boards in slack water, whatever else could be said', () => {
-    // A kill without aiming, and then slack water: the line about aiming would fill all of it.
     const g = game(['walk', 'shoot', 'spend'])
     g.rules.boards.set('w1', 2)
     Object.assign(g.rules, { tide: 1, phase: 'rising' })
@@ -414,7 +412,6 @@ describe('first-run help', () => {
     g.rules.phase = 'rising'
     g.run(40)
     expect(lines(g.shown)).toEqual(['aim', 'board', 'aim'])
-    // Not over what is urgent.
     const h = game(['walk'])
     h.rules.boards.set('w1', 2)
     h.rules.tide = 1
@@ -445,7 +442,6 @@ describe('first-run help', () => {
     expect(g.teacher.line).not.toBe('')
     g.teacher.clear()
     expect(g.teacher.line).toBe('')
-    // The jump back to the start is not a walk, and not a run either.
     g.player.position.x += 30
     g.player.yaw += 3
     g.run(DT)
@@ -498,4 +494,9 @@ describe('first-run help', () => {
       }
     }
   })
+})
+
+it('reads the lessons back in their order and leaves out what is none', () => {
+  expect([...readLearned(['run', 'reload', 'dance', 3, 'run'])]).toEqual(['run', 'reload'])
+  for (const nothing of [null, undefined, 'run', { 0: 'run' }]) expect(readLearned(nothing).size).toBe(0)
 })

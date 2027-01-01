@@ -2,9 +2,17 @@ import type { Ctx, DoorSpot } from '../contract.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { bearing } from './model.ts'
 
-// The needle points through the next opening. Never send somebody through
-// a wall to a nearer shutter in another room. Search only when rooms change.
-type KeyStep = { waypoint: DoorSpot; destination: DoorSpot; hint: string }
+interface KeyStep {
+  waypoint: DoorSpot
+  destination: DoorSpot
+  hint: string
+}
+
+interface ForemanPanel {
+  readonly root: HTMLElement
+  draw(dt: number, clear: boolean): void
+}
+
 export function keyRoute(doors: DoorSpot[], open: ReadonlySet<string>, start: string): KeyStep[] {
   const seen = new Set([start])
   const queue: { zone: string; first?: DoorSpot }[] = [{ zone: start }]
@@ -33,7 +41,7 @@ const bell =
 const needle =
   '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><circle cx="16" cy="16" r="15"/><path fill="currentColor" stroke="none" d="M16 3 24 26 16 20 8 26Z"/></svg>'
 
-export function createForeman(ctx: Ctx) {
+export function createForeman(ctx: Ctx): ForemanPanel {
   const name = el('strong'),
     hint = el('span'),
     distance = el('b')
@@ -57,6 +65,7 @@ export function createForeman(ctx: Ctx) {
   ctx.bus.on('run:start', () => {
     opened = last = -1
   })
+
   function draw(dt: number, clear: boolean) {
     const { rules, zombies, world, player } = ctx
     const boss = rules.foreman
@@ -119,5 +128,6 @@ export function createForeman(ctx: Ctx) {
     setHint(target.hint)
     angle(bearing(waypoint.position.x, waypoint.position.z, p.x, p.z, player.yaw))
   }
+
   return { root, draw }
 }

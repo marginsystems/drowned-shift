@@ -1,33 +1,106 @@
-// What the HUD shows, without a DOM, so that the tests can run it in node.
-//
-// Numbers are read from ctx on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts
-// away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
-import type { Ctx, Events, Habit, PerkId, PickupId, Prompt } from '../contract.ts'
+import type { Ctx, Events, Habit, Prompt } from '../contract.ts'
 import { FINDS, HABITS, SPECIALS, TINS, type Past, type Tale } from './words.ts'
 
-export type MarkKind = 'hit' | 'head' | 'kill'
-export interface Arc {
+type MarkKind = 'hit' | 'head' | 'kill'
+
+interface Arc {
   age: number
   x: number
   z: number
   bearing: number
   hard: number
 }
-export interface Gain {
+
+interface Gain {
   age: number
   amount: number
 }
+
 export interface Row {
   tide: number
   in: number
   out: number | null
   kills: number
 }
-export interface Result extends Tale {
+
+interface Result extends Tale {
   scrip: number
   seconds: number
   streak: number
   combo: number
+}
+
+interface Streak {
+  count: number
+  left: number
+  over: boolean
+  paid: number
+  kick: number
+  age: number
+}
+
+interface HudState {
+  health: number
+  maxHealth: number
+  down: boolean
+  weapon: string | null
+  mag: number
+  reserve: number
+  magSize: number
+  bare: boolean
+  fuel: boolean
+  other: string | null
+  reload: number
+  scrip: number
+  tide: number
+  rising: boolean
+  left: number
+  stamp: string
+  stampAge: number
+  bounty: number
+  chain: number
+  level: number
+  slack: number | null
+  special: string
+  specialMore: string
+  over: boolean
+  away: boolean
+  slow: boolean
+  spread: number
+  aiming: number
+  hideAim: boolean
+  prompt: Prompt | null
+  broke: boolean
+  short: number
+  refused: boolean
+  progress: number
+  noAge: number
+  noScrip: boolean
+  mark: MarkKind
+  markAge: number
+  news: string
+  newsMore: string
+  newsAge: number
+  cardAge: number
+  call: string
+  callTail: string
+  callHead: string
+  callMore: string
+  callAge: number
+  callLife: number
+}
+
+export interface Model {
+  readonly hud: Readonly<HudState>
+  readonly arcs: readonly Readonly<Arc>[]
+  readonly gains: readonly Readonly<Gain>[]
+  readonly combo: Readonly<Streak>
+  readonly rows: readonly Readonly<Row>[]
+  readonly version: number
+  update(dt: number): void
+  clear(): void
+  readonly news: (head: string, more: string, seconds?: number) => void
+  result(): Result
 }
 
 export const MARK_LIFE = { hit: 0.16, head: 0.24, kill: 0.34 } as const
@@ -36,23 +109,17 @@ export const ARC_LIFE = 1.6,
   NEWS_LIFE = 3.2,
   CARD_LIFE = 3.4,
   NO_LIFE = 0.32
-/** The announcement of a tide: how long it stands, how much longer with something to read, and how long after the last kill it comes. */
 export const CALL = { life: 2.8, read: 0.8, after: 0.8 } as const
-/** A combo is shown from this many on, and its end stands for some seconds. When nobody says that it is over, it is so this long after its time. */
 export const COMBO = { from: 3, life: 1.6, late: 0.5 } as const
-/** Scrip that comes within this time is one number that grows. Shorter, and a fast gun writes its numbers on top of each other: they need this long to drift clear. */
 export const TOGETHER = 0.6
-/** Is the magazine nearly empty: a quarter of its rounds or fewer, or the last one? Never while it is full, as a gun that holds a single round is with that one. */
-export const fewLeft = (mag: number, full: number) => mag < full && mag <= Math.max(1, full * 0.25)
+export const fewLeft = (mag: number, full: number): boolean => mag < full && mag <= Math.max(1, full * 0.25)
 const RANK = { hit: 0, head: 1, kill: 2 } as const
 const GONE = 1e9
 
-/** Pixels from the middle of the picture to the edge of a cone with this half angle. */
-export const coneRadius = (spread: number, fovDegrees: number, height: number) =>
+export const coneRadius = (spread: number, fovDegrees: number, height: number): number =>
   ((Math.tan(Math.min(Math.max(spread, 0), 1.2)) / Math.tan((fovDegrees * Math.PI) / 360)) * height) / 2
 
-/** Where a point is, seen from a player with this yaw: 0 ahead, positive to the right, clockwise, -PI..PI. */
-export function bearing(x: number, z: number, px: number, pz: number, yaw: number) {
+export function bearing(x: number, z: number, px: number, pz: number, yaw: number): number {
   const dx = x - px,
     dz = z - pz,
     s = Math.sin(yaw),
@@ -60,22 +127,18 @@ export function bearing(x: number, z: number, px: number, pz: number, yaw: numbe
   return Math.atan2(dx * c - dz * s, -dx * s - dz * c)
 }
 
-/** past: what this computer remembers of the last run. keep: called with every run that ends. */
-export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past) => void = () => {}) {
-  const hud = {
+export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past) => void = () => {}): Model {
+  const hud: HudState = {
     health: 0,
     maxHealth: 100,
-    /** On the floor, for good or until Second Wind has done its work: nothing to aim at and nothing to buy. */
     down: false,
-    /** null when the hands are empty. */
-    weapon: null as string | null,
+    weapon: null,
     mag: 0,
     reserve: 0,
     magSize: 0,
-    /** The weapon in hand needs no rounds, so nothing is counted. Or it burns fuel: then mag is what is in the tank, of a hundred. */
     bare: false,
     fuel: false,
-    other: null as string | null,
+    other: null,
     reload: 0,
     scrip: 0,
     tide: 0,
@@ -85,37 +148,29 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     stampAge: GONE,
     bounty: 0,
     chain: 0,
-    /** 0 low water .. 1 high water: what is left of a tide, or how close the next one is. */
     level: 0,
-    /** Seconds until the next tide, null when nobody has said. */
-    slack: null as number | null,
-    /** What is special about this tide, or in slack water about the next or what they have learned for it. Empty when nothing is. */
+    slack: null,
     special: '',
     specialMore: '',
-    /** The run is lost, and the simulation goes on for a moment. */
     over: false,
-    /** The camera is away from the player's eyes, so nothing of this is to be seen, and nothing runs out meanwhile. */
     away: false,
-    /** Bullet time: what does not matter now steps back. */
     slow: false,
     spread: 0,
     aiming: 0,
     hideAim: false,
-    prompt: null as Prompt | null,
+    prompt: null,
     broke: false,
     short: 0,
-    /** Not possible now, and not because of the price. */
     refused: false,
     progress: 0,
     noAge: GONE,
     noScrip: false,
-    mark: 'hit' as MarkKind,
+    mark: 'hit',
     markAge: GONE,
     news: '',
     newsMore: '',
     newsAge: GONE,
     cardAge: GONE,
-    /** A tide has come in or was held: "Tide 7" and "held", and below it what goes with that. */
     call: '',
     callTail: '',
     callHead: '',
@@ -125,8 +180,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   }
   const arcs: Arc[] = Array.from({ length: 4 }, () => ({ age: GONE, x: 0, z: 0, bearing: 0, hard: 0 }))
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
-  /** How many went down in a row, 0 when there is nothing to show. left: 1 just after a kill .. 0 the time is up. kick: seconds since the last kill. */
-  const combo = { count: 0, left: 0, over: false, paid: 0, kick: GONE, age: GONE }
+  const combo: Streak = { count: 0, left: 0, over: false, paid: 0, kick: GONE, age: GONE }
   let comboEnds = 0,
     comboFor = 1,
     carried = false
@@ -144,7 +198,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     planks = 0,
     learned: Habit | null = null
   let result: Result | null = null
-  /** The announcement that is due, in how many seconds, whether one stands, and the headlines that wait for its end. */
   let next: 'in' | 'held' | null = null,
     due = 0,
     calling = false
@@ -173,30 +226,30 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     learned = null
     version++
   }
+
   function mark(kind: MarkKind) {
-    // One shot can be a hit and a kill: the stronger one stays, whichever comes first.
     if (hud.markAge < 0.05 && RANK[hud.mark] > RANK[kind]) return
     hud.mark = kind
     hud.markAge = 0
   }
-  /** A headline. It stands for NEWS_LIFE, or for so many seconds. */
+
   function news(head: string, more: string, seconds = NEWS_LIFE) {
-    // It stands where a tide is announced, so it waits for that, and for those that wait already.
     if (next || calling || waiting.length) {
       waiting.push({ head, more, seconds })
       return
     }
     say(head, more, seconds)
   }
+
   function say(head: string, more: string, seconds: number) {
     hud.news = head
     hud.newsMore = more
     hud.newsAge = NEWS_LIFE - seconds
   }
+
   function call(what: 'in' | 'held') {
     next = null
     calling = true
-    // A headline that has only just come is said again afterwards.
     if (hud.newsAge < NEWS_LIFE - 2) waiting.unshift({ head: hud.news, more: hud.newsMore, seconds: NEWS_LIFE })
     hud.newsAge = GONE
     const held = what === 'held',
@@ -217,6 +270,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud.callAge = 0
     hud.callLife = CALL.life + (special ? CALL.read : 0)
   }
+
   function gain(amount: number) {
     if (!amount) return
     for (const g of gains)
@@ -229,11 +283,11 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     g.age = 0
     g.amount = amount
   }
+
   function hurt(e: Events['player:hurt']) {
     const x = e.from.x,
       z = e.from.z,
       hard = Math.min(1, e.damage / 50)
-    // The same attacker again strengthens its arc, it does not pile a second one on top.
     let use = arcs[0]
     for (const a of arcs) {
       if (a.age < ARC_LIFE && Math.hypot(a.x - x, a.z - z) < 0.8) {
@@ -248,11 +302,9 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     use.hard = hard
   }
 
-  /** What a gun is called, with how often it was overhauled: Longshoreman +2. */
   const named = (id: string, level = 0) => {
       const name = ctx.weapons.stats[id]?.name ?? id
       if (!level) return name
-      // Asked on every frame, so each name is put together once.
       let all = names.get(id)
       if (!all) names.set(id, (all = []))
       return (all[level] ??= `${name} +${level}`)
@@ -261,7 +313,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
 
   const bus = ctx.bus
   bus.on('run:start', clear)
-  // A swing can land and the player can swap back to a gun before the next draw.
   bus.on('zombie:hit', e => {
     if (e.weapon !== 'cleaver') mark(e.part === 'head' ? 'head' : 'hit')
   })
@@ -279,7 +330,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
       }
       return
     }
-    // The end of the last one stands until the next is worth showing.
     if (e.count < COMBO.from) return
     if (!combo.count || combo.over) {
       combo.over = false
@@ -303,8 +353,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   bus.on('tide:start', () => {
     learned = null
   })
-  // Use the payout itself, so a double, multi-kill or boosted hit is
-  // never guessed from the weapon. Fold one blast into one impression.
   bus.on('scrip', e => {
     if (e.reason !== 'kill' && e.reason !== 'headshot' && e.reason !== 'melee') return
     const same = hud.stampAge < 0.12
@@ -326,11 +374,11 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     news('Foreman’s key', fresh ? 'Open a door for ammo and a free gun upgrade' : 'Open a door for a free refill')
   })
   bus.on('perk', e => {
-    const t = TINS[e.perk as PerkId]
+    const t = TINS[e.perk]
     if (t) news(e.owned ? t.name : t.lost, e.owned ? t.does : '')
   })
   bus.on('pickup:take', e => {
-    const f = FINDS[e.pickup as PickupId]
+    const f = FINDS[e.pickup]
     if (f) news(f.name, f.does)
   })
   bus.on('buy', e => {
@@ -346,7 +394,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
       place = ctx.world?.zones.find(z => z.id === id)
     news('The crane rolls on', place ? `Now at the ${place.label.toLowerCase()}` : '')
   })
-  /** What only this part knows of the end: where it was, what was left in the pocket and whether a plank was nailed. */
   const last = () => ({ zone: ctx.world?.zoneAt(ctx.player.position) ?? null, spare: ctx.rules.scrip, planks })
   bus.on('run:over', e => {
     result = {
@@ -377,7 +424,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     keep(past)
   })
 
-  /** The card is punched from what rules says is going on, not from the events. */
   function punch() {
     const r = ctx.rules,
       rising = r.phase === 'rising' && r.tide > 0
@@ -423,7 +469,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud.down = player.health <= 0
     const slot = weapons.slots[weapons.active] ?? null
     hud.hideAim = slot?.id === 'cleaver'
-    if (hud.hideAim) hud.markAge = GONE // Don't bring a previous gun hit back after a quick swap.
+    if (hud.hideAim) hud.markAge = GONE
     if (slot) {
       const stats = weapons.stats[slot.id]
       hud.weapon = named(slot.id, slot.level)
@@ -467,7 +513,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud.specialMore = (hud.rising ? special?.now : (special ?? habit)?.soon) ?? ''
     hud.over = result !== null
     const { shot = null, timeScale = 1 } = ctx.fx ?? {}
-    // Two thresholds, so that nothing flickers between them.
     hud.away = shot !== null && !hud.over
     hud.slow = !hud.over && !hud.away && timeScale < (hud.slow ? 0.85 : 0.6)
     if (calling && hud.callAge >= hud.callLife) {
@@ -478,7 +523,6 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
       const w = waiting.shift()!
       say(w.head, w.more, w.seconds)
     }
-    // Once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge: with the tide it belongs to, or alone.
     if (next && !hud.away && (due -= dt) <= 0) call(next)
     else if (!next && hud.specialMore !== told) {
       told = hud.specialMore
@@ -522,17 +566,15 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud,
     arcs,
     gains,
-    combo: combo as Readonly<typeof combo>,
-    rows: rows as readonly Row[],
+    combo,
+    rows,
     update,
     clear,
     news,
-    /** Goes up when the card or the result has changed, so that the view need not compare rows. */
     get version() {
       return version
     },
-    /** The numbers of the run that just ended. Without the event they come from rules, which still has them. */
-    result(): Result {
+    result() {
       if (result) return result
       const r = ctx.rules
       return {
@@ -551,4 +593,3 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     },
   }
 }
-export type Model = ReturnType<typeof createModel>

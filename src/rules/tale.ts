@@ -1,19 +1,24 @@
-// What a run was like, told when it is over: the longest streak and what gave the last blow. Works on events only, never per step.
 import { Vector3 } from 'three'
 import type { Ctx, Gait, LastBlow } from '../contract.ts'
 
-/** Metres in which the drowned count as being around the player. */
 const AROUND = 4
 
-export function createTale(ctx: Ctx) {
-  /** Where the last blow came from, and where and when something last went up. */
+interface Tale {
+  readonly streak: number
+  reset(): void
+  kill(): void
+  blast(at: Vector3): void
+  hurt(at: Vector3, health: number): void
+  blow(): LastBlow | undefined
+}
+
+export function createTale(ctx: Ctx): Tale {
   const from = new Vector3(),
     burst = new Vector3()
   let burstAt = -1,
     now = 0,
     by: Gait | 'blast' | null = null
   const tale = {
-    /** The most put down in a row without being hurt. */
     streak: 0,
     reset() {
       burstAt = -1
@@ -23,12 +28,10 @@ export function createTale(ctx: Ctx) {
     kill() {
       if (++now > tale.streak) tale.streak = now
     },
-    /** What goes up hurts whoever fired it in the same moment and from the same place. */
     blast(at: Vector3) {
       burst.copy(at)
       burstAt = ctx.now
     },
-    /** Only the blow that takes the last of the health is looked into. */
     hurt(at: Vector3, health: number) {
       now = 0
       by = null
@@ -47,7 +50,6 @@ export function createTale(ctx: Ctx) {
         }
       }
     },
-    /** What ended the run, asked in the moment it ends. */
     blow(): LastBlow | undefined {
       if (!by) return undefined
       const { position: p, yaw } = ctx.player

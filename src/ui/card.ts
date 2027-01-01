@@ -1,10 +1,13 @@
-// The time card: one line per tide, punched when it comes in and when it has gone out. The same card slides in while you
-// play and is your result at the end.
 import type { Row } from './model.ts'
 import { el } from './dom.ts'
 import { clock } from './words.ts'
 
-export function createCard(lines: number) {
+interface Card {
+  readonly root: HTMLElement
+  draw(rows: readonly Row[], lost?: boolean): void
+}
+
+export function createCard(lines: number): Card {
   const body = el('div', 'rows'),
     who = el('b'),
     stamp = el('div', 'stamp', el('span', '', 'Drowned'))
@@ -24,12 +27,10 @@ export function createCard(lines: number) {
   })
   return {
     root,
-    /** `lost`: the last tide was not held. */
     draw(rows: readonly Row[], lost = false) {
       const first = Math.max(0, rows.length - lines)
       who.textContent = 'Night shift'
       root.classList.toggle('lost', lost)
-      // The stamp goes on the first free lines, or over the last ones of a full card.
       root.style.setProperty('--n', String(Math.min(rows.length, lines - 3)))
       for (let i = 0; i < lines; i++) {
         const r = rows[first + i],
@@ -45,4 +46,3 @@ export function createCard(lines: number) {
     },
   }
 }
-export type Card = ReturnType<typeof createCard>

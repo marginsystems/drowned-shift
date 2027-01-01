@@ -1,8 +1,4 @@
-// The pilot plays the real game, and every number that the HUD writes is compared with what the game says, twice a second.
-// Then the run ends, the time card has to add up, and a second run has to start clean.
-// node tools/ui/truth.ts [tides] [seeds] [seconds it may take]
-import { createServer } from 'vite'
-import { launch } from './browser.ts'
+import { onScreen, openStage } from './browser.ts'
 
 declare global {
   interface Window {
@@ -15,20 +11,13 @@ declare global {
 
 const [tides = '5', seeds = '1,2', wall = '80'] = process.argv.slice(2),
   bad: string[] = []
-const server = await createServer({ server: { port: 5255 }, logLevel: 'error' })
-await server.listen()
-const browser = await launch().catch(async e => {
-  await server.close()
-  throw e
-})
+const stage = await openStage(5255, 'error')
 
 async function play(seed: string) {
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } }),
-    on = (s: string) =>
-      page.waitForFunction(s => document.body.dataset.screen === s, s, { timeout: 60000, polling: 50 })
+  const page = await stage.browser.newPage({ viewport: { width: 640, height: 360 } })
   page.on('pageerror', e => bad.push(`${seed}: ${e.message}`))
-  await page.goto(`${server.resolvedUrls!.local[0]}?check=blind`)
-  await on('menu')
+  await page.goto(`${stage.url}?check=blind`)
+  await onScreen(page, 'menu')
   await page.evaluate(() => {
     const { ctx } = window.__shift,
       q = (s: string) => document.querySelector(s)!,
@@ -81,7 +70,7 @@ async function play(seed: string) {
       },
       Number(seed) + run * 100,
     )
-    await on('play')
+    await onScreen(page, 'play')
     while (tide <= until && Date.now() - began < Number(wall) * 1000)
       tide = await page.evaluate(() => {
         const s = window.__shift
@@ -104,14 +93,14 @@ async function play(seed: string) {
       s.hold(false)
       return { tide, kills, headshots }
     })
-    await on('over')
+    await onScreen(page, 'over')
     await page.waitForTimeout(300)
     const card = await page.evaluate(() => ({
       rows: [...document.querySelectorAll('.page.over .card .row em')].map(n => Number(n.textContent) || 0),
       text: document.querySelector<HTMLElement>('.page.over')!.innerText.replace(/\s+/g, ' '),
     }))
     if (is.tide <= card.rows.length && card.rows.reduce((a, b) => a + b, 0) !== is.kills)
-      bad.push(`${seed}, run ${run}: the card says ${card.rows}, the game ${is.kills}`)
+      bad.push(`${seed}, run ${run}: the card says ${card.rows.join()}, the game ${is.kills}`)
     for (const [what, n] of [
       ['Put down', is.kills],
       ['In the head', is.headshots],
@@ -123,11 +112,11 @@ async function play(seed: string) {
   }
   await page.close()
 }
+
 try {
   await Promise.all(seeds.split(',').map(s => play(s).catch((e: Error) => bad.push(`${s}: ${e.message}`))))
 } finally {
-  await browser.close()
-  await server.close()
+  await stage.close()
 }
 if (bad.length) {
   console.error(bad.join('\n'))
