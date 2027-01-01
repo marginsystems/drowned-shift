@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import type { Ctx, DoorSpot, ZoneId } from '../contract.ts'
+import { covers, type Part } from '../core/covers.ts'
 import type { Batch, Group } from './batch.ts'
-
-type Part = [number, number, number, number]
 
 export interface Place {
   name: string
@@ -17,56 +16,18 @@ export interface Place {
 const SHADOW = 2
 
 const LOOSE = 0.3,
-  NEAR = 0.02,
   ALL: Part = [-1, -1, 1, 1]
-const EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7],
-  at = new Float64Array(24)
 const m = new THREE.Matrix4(),
-  low = new THREE.Vector3(),
-  high = new THREE.Vector3(),
+  box: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0],
   eye = new THREE.Vector3(),
   all = new THREE.Sphere()
-let x0 = 0,
-  y0 = 0,
-  x1 = 0,
-  y1 = 0
-const see = (x: number, y: number) => {
-  if (x < x0) x0 = x
-  if (x > x1) x1 = x
-  if (y < y0) y0 = y
-  if (y > y1) y1 = y
-}
-
-function covers(within: Part, part: Part): boolean {
-  const e = m.elements
-  x0 = y0 = Infinity
-  x1 = y1 = -Infinity
-  for (let i = 0; i < 8; i++) {
-    const x = i & 1 ? high.x : low.x,
-      y = i & 2 ? high.y : low.y,
-      z = i & 4 ? high.z : low.z,
-      w = e[3] * x + e[7] * y + e[11] * z + e[15]
-    at[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]
-    at[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]
-    at[i * 3 + 2] = w
-    if (w >= NEAR) see(at[i * 3] / w, at[i * 3 + 1] / w)
-  }
-
-  for (let n = 0; n < 24; n += 2) {
-    const i = EDGES[n] * 3,
-      j = EDGES[n + 1] * 3,
-      a = at[i + 2],
-      c = at[j + 2]
-    if (a < NEAR !== c < NEAR) {
-      const k = (NEAR - a) / (c - a)
-      see((at[i] + (at[j] - at[i]) * k) / NEAR, (at[i + 1] + (at[j + 1] - at[i + 1]) * k) / NEAR)
-    }
-  }
-  part[0] = Math.max(within[0], x0)
-  part[1] = Math.max(within[1], y0)
-  part[2] = Math.min(within[2], x1)
-  part[3] = Math.min(within[3], y1)
-  return part[0] < part[2] && part[1] < part[3]
+const put = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+  box[0] = x0
+  box[1] = y0
+  box[2] = z0
+  box[3] = x1
+  box[4] = y1
+  box[5] = z1
 }
 
 export interface Sight {
@@ -117,9 +78,8 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
         b = (d.size.w / 2) * s + LOOSE,
         { x, y, z } = d.position
 
-      low.set(x - a, -y - d.size.h - LOOSE, z - b)
-      high.set(x + a, y + d.size.h + LOOSE, z + b)
-      if (covers(within, part)) go(to, part)
+      put(x - a, -y - d.size.h - LOOSE, z - b, x + a, y + d.size.h + LOOSE, z + b)
+      if (covers(m.elements, box, within, part)) go(to, part)
     }
     way.pop()
   }
@@ -133,9 +93,8 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
   const inPart = (b: THREE.Sphere, part: Part, more = 0) => {
     const { x, y, z } = b.center,
       r = b.radius + more
-    low.set(x - r, -Math.abs(y) - r, z - r)
-    high.set(x + r, y + r, z + r)
-    return covers(part, spare)
+    put(x - r, -Math.abs(y) - r, z - r, x + r, y + r, z + r)
+    return covers(m.elements, box, part, spare)
   }
 
   const shown = (z: ZoneId, here: ZoneId, b: THREE.Sphere) => {

@@ -230,6 +230,19 @@ Turns the uneven length of drawn frames into whole simulation steps. Hit stop an
 - **`advance`.** `dt` is the real seconds since the last frame, `stop` the hit stop asked for since then. It returns how many steps to take. `hurry`: somebody pressed something. In slow motion the next step can be 60 ms away, and a shot must not wait for it. That step is taken ahead of time and not given away: `owed` goes below zero, and no other step comes before that is made up for. The work of one draw is bounded without dropping time from the interrupted one.
 - **`run`.** A tick returns false to be drawn immediately. The rest of the frame counts against the incoming hit stop in real seconds, including the fraction between ticks. A negative balance from a press that took a step ahead of time is kept.
 
+## src/core/covers.ts
+
+How much of the picture a box covers, for the rooms of the map and for the stations.
+
+- `Part` is a part of the picture: left, bottom, right, top, from -1 to 1. `Box` is x0, y0, z0, x1, y1, z1.
+- **`covers`.** The part of `within` that a box covers in the picture of a camera, or false if it covers nothing of it. `m` leads from the world into the picture. Where an edge goes past the eye, what counts is the place at which it leaves the picture.
+
+## src/core/dresser.ts
+
+Puts something more into the shader of every solid material under an object: the dirt on a gun and the blood on a blade. Each material gets it once, after whatever changed it before, and what one sees through gets none.
+
+- **`swap`.** Puts text in the place of a piece of a shader of three.js. It throws when the piece is not there, so a new version of three.js cannot drop the change without a word.
+
 ## src/core/drift.ts
 
 Behind the menu the eye floats just over the water in front of a boarded window, and the swell moves it.

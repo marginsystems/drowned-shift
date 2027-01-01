@@ -468,12 +468,10 @@ Our own live lights are the ones that cast shadows: a few spots, put on the lamp
 
 Which rooms can be in a picture. One looks from room to room through a doorway and out of the building through a window. So what lies behind an opening is drawn only if that opening is in view, and then no more of it than the opening shows. The same holds for an eye outside, in a shot from the sea: it looks in through the windows on its side of the building. Only such an eye sees what is `above`: the roofs, the gables and the stacks, which no look from inside can meet.
 
-- `Part` is a part of the picture: left, bottom, right, top, from -1 to 1. `Box` is x0, y0, z0, x1, y1, z1.
 - `Opening.face` is for a look in from outside: the axis across the wall, where its outer face stands on it, and which way is out.
 - `LOOSE`: frames stand a little before the wall, and an eye that sways must not come before its room.
 - `DEEP` has the same openings, and the image of each in the floor. A look into a puddle comes through an image on its way down to the floor, or through the opening itself on its way up from there.
 - **`distance`.** How far a point is from a box, and 0 inside it.
-- **`covers`.** The part of `within` that a box covers in the picture of a camera, or false if it covers nothing of it. `m` leads from the world into the picture. Where an edge goes past the eye, what counts is the place at which it leaves the picture.
 - **`Sight`.** A room that is not in `parts` is not in the picture. `near` is how far away the nearest opening is through which one sees each of them, and 0 for the room one is in. In `look`, `puddle` means the camera is the one of the mirror in the floor, and `most` is how many metres it sees, all round. `range` gives the piece of the list, first and past the last corner, that holds every slice in this part of the picture.
 - In `look` the ramp goes on out in the sea. An eye inside a wall gets every room whole, and the outside and what is above.
 - **`Slice`.** A slice of a mesh: where its corners stand in the list, how many they are, and the room they take. `THICK` is how thick one is.

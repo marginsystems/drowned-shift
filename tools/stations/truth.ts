@@ -1,5 +1,5 @@
 import { preview } from 'vite'
-import { guard, launch, watch } from '../browser.ts'
+import { launch, openBlind } from '../browser.ts'
 import type { AllStations } from '../../src/stations/index.ts'
 
 interface Truth {
@@ -22,11 +22,7 @@ let failed = false
 
 async function play(seed: number) {
   const bad: string[] = [],
-    page = await browser.newPage({ viewport: { width: 320, height: 180 } })
-  watch(page, bad)
-  await guard(page, bad)
-  await page.goto(server.resolvedUrls!.local[0] + '?check=blind')
-  await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 120000, polling: 50 })
+    page = await openBlind(browser, server.resolvedUrls!.local[0], bad, 120000)
   await page.evaluate(() => {
     const g = window.__shift,
       c = g.ctx,

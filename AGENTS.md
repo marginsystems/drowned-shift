@@ -5,7 +5,7 @@ A first-person, round-based survival game in Three.js. Public, MIT. Read [docs/D
 ## Several people build this at the same time
 
 - Every part has one owner and one folder: `src/world`, `src/player` + `src/weapons`, `src/zombies`, `src/rules`, `src/stations`, `src/fx` + `src/core` + `src/main.ts`, `src/ui`, `src/sound`. Stay in yours. Tools and tests for a part go in `tools/<part>/` and `test/<part>/`, its files in `public/<part>/`.
-- Parts talk through `src/contract.ts` only. No import from another part's folder. Every part starts as a stub that does nothing, so the game always runs: replace your own stub.
+- Parts talk through `src/contract.ts` only. No import from another part's folder, but for one thing: a helper that several parts need and that knows nothing of the game lies once in `src/core/`, like `phone.ts`, `covers.ts` and `dresser.ts`. Every part starts as a stub that does nothing, so the game always runs: replace your own stub.
 - `src/contract.ts`, `package.json`, `vite.config.ts`, `index.html` and `.github/` belong to core. Need a change there? Make it the smallest one that works, in a pull request of its own, and add rather than rename.
 - Land early and often: a first version of your part that plays, then better ones. A pull request that waits for perfection blocks everyone else. Rebase on `main` before each one.
 - **Before each new piece of work, look at `gh issue list --label <your part>`** (`core`, `world`, `player`, `zombies`, `rules`, `stations`, `ui`, `sound`). An issue that starts with "Playtest" comes from someone who played the merged game on a real graphics card, which no container has. It goes before anything else you had planned.

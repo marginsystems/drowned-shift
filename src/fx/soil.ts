@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createDresser, swap } from '../core/dresser.ts'
 
 export const SOIL = { dry: 22, rain: 14, air: 50, most: 0.75 }
 
@@ -55,48 +56,30 @@ export interface Soil {
 
 export function createSoil(): Soil {
   const now = new THREE.Vector4(),
-    soil = { value: now },
-    done = new WeakSet<THREE.Material>()
+    soil = { value: now }
   let pace = 0
-  function dress(m: THREE.Material) {
-    if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || done.has(m)) return
-    done.add(m)
-    const before = m.onBeforeCompile.bind(m),
-      key = m.customProgramCacheKey.bind(m)
-    m.onBeforeCompile = (s, renderer) => {
-      before(s, renderer)
-      s.uniforms.soil = soil
-      const swap = (t: string, from: string, to: string) => {
-        if (!t.includes(from)) throw new Error('three.js changed: ' + from)
-        return t.replace(from, to)
-      }
-      s.vertexShader =
-        'varying vec3 vSoil;\n' +
-        swap(
-          s.vertexShader,
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\n\tvSoil = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));',
-        )
-      let f = swap(s.fragmentShader, '#include <common>', '#include <common>\n' + HEAD)
-      f = swap(f, '#include <color_fragment>', '#include <color_fragment>\n' + COLOR)
-      f = swap(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + SHINE)
-      f = swap(
-        f,
-        '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n\tmetalnessFactor *= 1.0 - max(soilBlood, soilBead * 0.8);',
+  const dress = createDresser('soil', s => {
+    s.uniforms.soil = soil
+    s.vertexShader =
+      'varying vec3 vSoil;\n' +
+      swap(
+        s.vertexShader,
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n\tvSoil = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));',
       )
-      s.fragmentShader = swap(f, '#include <emissivemap_fragment>', BUMP + '#include <emissivemap_fragment>')
-    }
-    m.customProgramCacheKey = () => key() + '|soil'
-    m.needsUpdate = true
-  }
+    let f = swap(s.fragmentShader, '#include <common>', '#include <common>\n' + HEAD)
+    f = swap(f, '#include <color_fragment>', '#include <color_fragment>\n' + COLOR)
+    f = swap(f, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + SHINE)
+    f = swap(
+      f,
+      '#include <metalnessmap_fragment>',
+      '#include <metalnessmap_fragment>\n\tmetalnessFactor *= 1.0 - max(soilBlood, soilBead * 0.8);',
+    )
+    s.fragmentShader = swap(f, '#include <emissivemap_fragment>', BUMP + '#include <emissivemap_fragment>')
+  })
   return {
     now,
-    dress(root) {
-      root.traverse(o => {
-        if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m)
-      })
-    },
+    dress,
     blood(much) {
       now.x = Math.min(SOIL.most, now.x + much * (1 - now.x))
       pace = (now.x - now.y) / SOIL.dry

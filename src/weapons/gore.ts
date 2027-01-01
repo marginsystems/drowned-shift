@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Settings } from '../contract.ts'
+import { createDresser, swap } from '../core/dresser.ts'
 
 const DRY = 20,
   OFF = 75,
@@ -98,8 +99,7 @@ export function createGore(
 ): Gore {
   const now = { value: new THREE.Vector2() },
     at = { value: new THREE.Vector4(...from) },
-    red = { value: 0 },
-    done = new WeakSet<THREE.Material>()
+    red = { value: 0 }
   const cuts = { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, 0, 0)) }
   let next = 0
   function reset() {
@@ -108,39 +108,23 @@ export function createGore(
     next = 0
     for (let i = 0; i < CUTS; i++) cuts.value[i].set(0, 0, 0, 0)
   }
-  function dress(m: THREE.Material) {
-    if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || done.has(m)) return
-    done.add(m)
-    const before = m.onBeforeCompile.bind(m),
-      key = m.customProgramCacheKey.bind(m)
-    m.onBeforeCompile = (s, renderer) => {
-      before(s, renderer)
-      s.uniforms.gore = now
-      s.uniforms.goreAt = at
-      s.uniforms.goreCuts = cuts
-      const put = (t: string, after: string, what: string) => {
-        if (!t.includes(after)) throw new Error('three.js changed: ' + after)
-        return t.replace(after, after + '\n' + what)
-      }
-      s.vertexShader =
-        'varying vec3 vGore;\n' +
-        put(
-          s.vertexShader,
-          '#include <begin_vertex>',
-          '\t#ifdef USE_INSTANCING\n\tvGore = (instanceMatrix * vec4(position, 1.0)).xyz;\n\t#else\n\tvGore = position;\n\t#endif',
-        )
-      s.fragmentShader = put(put(s.fragmentShader, '#include <common>', HEAD), '#include <emissivemap_fragment>', FILM)
-    }
-    m.customProgramCacheKey = () => key() + '|gore'
-    m.needsUpdate = true
-  }
+  const dress = createDresser('gore', s => {
+    s.uniforms.gore = now
+    s.uniforms.goreAt = at
+    s.uniforms.goreCuts = cuts
+    const put = (t: string, after: string, what: string) => swap(t, after, after + '\n' + what)
+    s.vertexShader =
+      'varying vec3 vGore;\n' +
+      put(
+        s.vertexShader,
+        '#include <begin_vertex>',
+        '\t#ifdef USE_INSTANCING\n\tvGore = (instanceMatrix * vec4(position, 1.0)).xyz;\n\t#else\n\tvGore = position;\n\t#endif',
+      )
+    s.fragmentShader = put(put(s.fragmentShader, '#include <common>', HEAD), '#include <emissivemap_fragment>', FILM)
+  })
   return {
     red,
-    dress(root) {
-      root.traverse(o => {
-        if (o instanceof THREE.Mesh) for (const m of [(o as THREE.Mesh).material].flat()) dress(m)
-      })
-    },
+    dress,
     add(much) {
       if (!settings.gore || much <= 0) return
       const v = now.value

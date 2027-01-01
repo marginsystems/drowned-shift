@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Glow } from '../contract.ts'
+import { covers, type Box, type Part } from '../core/covers.ts'
 import type { Shared } from './shade.ts'
-import { covers, distance, type Box, type Part } from './sight.ts'
+import { distance } from './sight.ts'
 
 export const GLOWS = 8
 const SIDE = 128,
