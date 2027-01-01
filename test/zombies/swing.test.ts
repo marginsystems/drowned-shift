@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { STEP, type ZombieHit } from '../../src/contract.ts'
+import { STEP } from '../../src/contract.ts'
 import { B, BONES, place, Pose, rotate, sample, solve, type Body } from '../../src/zombies/motion.ts'
 import { P } from '../../src/zombies/points.ts'
 import type { Drowned } from '../../src/zombies/sim.ts'
@@ -10,8 +10,17 @@ import { files, stage } from './stage.ts'
 
 const { rig, clips } = files(),
   named = (n: string) => rig.bodies.find(b => b.name === n)!
-/** A body that stands, in the pose of a clip, bowed about its hips and turned as asked. */
-function stand(body: Body, o: { x?: number; z?: number; yaw?: number; bow?: number; thigh?: number; y?: number } = {}) {
+
+interface Stance {
+  x?: number
+  y?: number
+  z?: number
+  yaw?: number
+  bow?: number
+  thigh?: number
+}
+
+function stand(body: Body, o: Stance = {}) {
   const wq = new Float32Array(BONES * 4),
     wp = new Float32Array(BONES * 3),
     p = new Pose(),
@@ -23,13 +32,14 @@ function stand(body: Body, o: { x?: number; z?: number; yaw?: number; bow?: numb
   place(wq, wp, o.x ?? 0, o.y ?? 0, o.z ?? 0, o.yaw ?? 0)
   return { wq, wp }
 }
-/** Where the end of what hangs there points, in the world. */
+
 const points = (s: Swings, body: Body, k: number) => {
   const o = new Float32Array(3),
     d = body.swings[k].dir
   rotate(s.wq, k * 4, d[0], d[1], d[2], o, 0)
   return o
 }
+
 const root = (s: Swings, at: { wq: Float32Array; wp: Float32Array }, body: Body, k: number, size = 1): number[] => {
   const h = body.swings[k],
     up = h.on - BONES,
@@ -48,6 +58,7 @@ const root = (s: Swings, at: { wq: Float32Array; wp: Float32Array }, body: Body,
   )
   return [o[0] + p[0], o[1] + p[1], o[2] + p[2]]
 }
+
 const which = (body: Body, name: string) => {
   const k = body.swings.findIndex(h => h.name === name)
   expect(k, `${body.name} has ${name}`).toBeGreaterThanOrEqual(0)
@@ -157,7 +168,7 @@ describe('how it swings', () => {
       r = root(s, at, body, behind),
       d = points(s, body, behind)
     rotate(at.wq, h.back * 4, h.out[0], h.out[1], h.out[2], out, 0)
-    // The line along the back, which it lies on: not in it, nowhere on its way, though it slides to the side.
+
     const along = h.under.map(m => {
         const e = new Float32Array(3)
         rotate(at.wq, m.bone * 4, m.at[0], m.at[1], m.at[2], e, 0)
@@ -196,7 +207,7 @@ describe('how it swings', () => {
     for (let i = 0; i < 40; i++) ahead = Math.max(ahead, step(0))
     expect(last).toBeLessThanOrEqual(rest + 0.01)
     expect(ahead).toBeGreaterThan(rest + 0.3)
-    // The same behind: weed on the back leaves it when the body runs.
+
     const w = which(body, 'weed1'),
       t = new Swings()
     z = v = 0
@@ -242,7 +253,6 @@ describe('how it swings', () => {
             let gap = 9
             for (const c of h.round)
               for (const share of [0.4, 0.7, 1]) {
-                // How far that place is from the middle of a thigh, the hips or the trunk.
                 const a = c.from * 3,
                   b = c.to * 3,
                   p = [0, 1, 2].map(i => r[i] + d[i] * h.long * share - at.wp[a + i]),
@@ -265,7 +275,6 @@ describe('how it swings', () => {
   })
   it('what a fall throws up collapses at once, and does not stand there like a stick', () => {
     const thrown = (name: string, what: string, limp: boolean) => {
-      // How many steps until it is down, from almost straight up.
       const body = {
           ...named(name),
           swings: named(name).swings.map(h => ({ ...h, most: 3, limp: limp ? h.limp : 0 })),
@@ -316,14 +325,14 @@ describe('how it swings', () => {
             point: dir.clone().set(z.wp[9], z.wp[10], z.wp[11]),
             normal: dir,
             distance: 3,
-          } as ZombieHit,
+          },
           5000,
           { dir, push: 4, weapon: 'sidearm', by: 'gun' },
         )
       })
       const up = (z: Drowned, k: number) => points(z.swings, rig.bodies[z.body], k)[1]
       s.run(2.5)
-      for (const z of s.sim.list as Drowned[])
+      for (const z of s.sim.list)
         if (!z.alive)
           rig.bodies[z.body].swings.forEach((_, k) => {
             if (up(z, k) >= 0.8) early++
@@ -343,7 +352,6 @@ describe('how it swings', () => {
     expect(early, 'strands that a fall threw up and that have yet to tip over').toBeLessThan(2)
   })
   it('on those that lie everything lies on them, or falls off, and does not stand in the air', () => {
-    // From joint to joint, how thick: what a strand can lie on.
     const flesh: [number, number, number][] = [
       [P.pelvis, P.chest, 0.12],
       [P.armL, P.armR, 0.09],
@@ -373,7 +381,7 @@ describe('how it swings', () => {
       let n = 0
       s.run(20, () => {
         const p = s.player.position,
-          all = s.sim.list as Drowned[]
+          all = s.sim.list
         n++
         if (n % 45 === 1) s.spawn('w1', 'run', 100)
         if (n % 20 === 0)
@@ -387,7 +395,7 @@ describe('how it swings', () => {
                   point: new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11]),
                   normal: dir.clone().negate(),
                   distance: 1,
-                } as ZombieHit,
+                },
                 5000,
                 { dir, push: 2.4, weapon: 'x', by: 'gun' },
               )
@@ -460,7 +468,7 @@ describe('how it swings', () => {
         expect(first, `${body.name}: the first step`).toBeLessThan(0.006)
         expect(most, body.name).toBeLessThan(0.035)
       }
-    // What is asked about while one stands is asked about at once, and just as thick.
+
     for (const body of rig.bodies)
       for (const h of body.swings)
         for (const c of h.round)
@@ -553,6 +561,7 @@ describe('how it swings', () => {
     expect(run().turns).toEqual(a.turns)
   })
 })
+
 describe('loose arms', () => {
   it('stay behind when it turns, and come to rest again', () => {
     const s = stage({ seed: 4, boards: 0 })

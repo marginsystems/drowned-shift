@@ -1,5 +1,3 @@
-// A cleaver leaves the head intact. Hand the current head and jaw to another
-// instance of the same skin at the instant the body loses them.
 import { Quaternion, Vector3 } from 'three'
 import { STEP, type World } from '../contract.ts'
 import { SHAPES } from './face.ts'
@@ -15,6 +13,7 @@ const down = new Vector3(0, -1, 0),
   old = new Vector3(),
   turn = new Quaternion(),
   q = new Quaternion()
+
 const joint = B.head * 3
 
 class Head implements Shown {
@@ -66,8 +65,7 @@ class Head implements Shown {
       .multiplyScalar(z.size)
       .applyQuaternion(q.fromArray(z.wq, B.head * 4))
     this.radius = 0.105 * body.girth * z.size
-    // View folds every missing ancestor into the root joint. Tuck those
-    // vertices inside the neck, leaving the posed head and jaw untouched.
+
     old
       .copy(at)
       .addScaledVector(axis, 0.09)
@@ -80,9 +78,9 @@ class Head implements Shown {
       .divideScalar(STEP)
       .clampLength(0, 1.5)
       .addScaledVector(dir, impulse)
-    // The physics pivot lives inside the skull, separate from the skin joints.
+
     this.centre.addScaledVector(axis, 0.37)
-    // The same stroke catching opposite sides of the head gives opposite spin.
+
     this.spin
       .subVectors(point, this.centre)
       .cross(dir)
@@ -117,7 +115,7 @@ class Head implements Shown {
       at.addScaledVector(axis, Math.max(0, wall.distance - r))
       v.addScaledVector(wall.normal, -1.26 * v.dot(wall.normal)).multiplyScalar(0.82)
     } else at.addScaledVector(v, dt)
-    // A separate vertical sweep lets the head land on a table or roll off it.
+
     const floor = world.ray(axis.set(at.x, old.y + r, at.z), down, 2 * r + Math.max(0, old.y - at.y) + 0.01)
     if (floor && at.y <= floor.point.y + r) {
       at.y = floor.point.y + r
@@ -153,24 +151,30 @@ class Head implements Shown {
     }
   }
 }
+
 const parts = [B.pelvis, B.head, B.jaw]
 
 export const HEADS = 6
+
 export class LooseHeads {
   readonly slots = Array.from({ length: HEADS }, () => new Head())
   private next = 0
   private rig: Rig
+
   constructor(rig: Rig) {
     this.rig = rig
   }
-  clear() {
+
+  clear(): void {
     this.next = 0
     for (const head of this.slots) head.body = -1
   }
-  step(world: World, dt: number) {
+
+  step(world: World, dt: number): void {
     for (const head of this.slots) head.step(world, dt)
   }
-  release(z: Drowned, point: Vector3, dir: Vector3, push: number) {
+
+  release(z: Drowned, point: Vector3, dir: Vector3, push: number): void {
     if (z.gone[B.head]) return
     this.slots[this.next].take(z, this.rig, point, dir, push)
     this.next = (this.next + 1) % this.slots.length

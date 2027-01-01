@@ -1,13 +1,8 @@
-// Water that falls off them. A drop gathers at the end of a finger, at the chin, at a hem, at the end of a rope, of weed or of wet hair, hangs there and grows,
-// lets go with the speed its place had, and falls to the floor. Only for the eye: nothing in the run asks for a drop, and none of them takes a number from its dice.
-// Plain arrays from the beginning, and nothing to do while nobody is near.
 import * as THREE from 'three'
 import { STEP } from '../contract.ts'
 import { B, BONES, type Body, long, rotate } from './motion.ts'
 import { PIECE, worn } from './outfits.ts'
 
-/** near: for how many at most, the nearest ones. within: metres from the eye, and over the last `fade` of them they grow smaller. every: seconds from one drop to the next at one place.
- *  r: how large one gets, the radius in metres. blur: for how much of a picture's time its way is drawn, and for how many seconds at most. fast: m/s, no arm throws one faster. */
 export const DROPS = {
   near: 5,
   within: 4.5,
@@ -20,32 +15,31 @@ export const DROPS = {
   fast: 6,
   g: 9.81,
 } as const
-/** What makes a drop water and not a bead: one sees through it, and as a lens it turns things round, so its lower edge holds the light from above and its upper one is dark. One small point
- *  of the lamp on top of that. All of it is a share of the light there is where it hangs, which is taken as something that faces up would get it: so none is ever brighter than a white thing there. */
+
 export const GLASS = { body: 0.05, edge: 0.5, point: 0.9, clear: 0.3 } as const
-// Each is a flat piece that faces the eye, and how round it is comes from the place on it: smooth from as near as one likes, and two triangles, while a ball of
-// some hundred tiny ones is shaded once for each of them.
+
 const NORMAL = `vec2 disc = vUv_ * 2.0 - 1.0; float out_ = length(disc), soft = max(fwidth(out_), 1e-3); if (out_ >= 1.0) discard;
   #include <normal_fragment_begin>
   vec3 over = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), up_ = normalize(vUp_), round_ = normalize(cross(up_, normal) * disc.x + up_ * disc.y + normal * sqrt(1.0 - out_ * out_)); normal = normalize(over + round_ * 0.35);`
+
 const WATER = `{ vec3 lamp = min((reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(1e-3)), vec3(8.0)); float up = dot(round_, over), rim = 1.0 - clamp(round_.z, 0.0, 1.0);
   float low = smoothstep(0.1, 0.95, -up), spot = smoothstep(0.86, 0.97, dot(round_, normalize(over + vec3(-0.45, 0.0, 0.9)))), lit = ${GLASS.body} + ${GLASS.edge} * low + ${GLASS.point} * spot;
   outgoingLight = lamp * min(1.0, lit); diffuseColor.a = clamp(${GLASS.clear} + 0.55 * rim * rim + 0.5 * low + spot, 0.0, 0.95) * min(1.0, (1.0 - out_) / soft); }
   #include <opaque_fragment>`
-/** One place where water gathers: the joint it hangs on (from BONES on: a swing), the piece it belongs to, and corners of the body, three numbers each. Where there are several of them,
- *  as round the tip of a finger, it is the one that is lowest as a drop begins. */
+
 export interface Place {
   joint: number
   at: Float32Array
   piece: number
 }
+
 export const PLACES = 32
-/** How far apart two places on one swing are at least, in metres, and how many there are: a hem is wide, a rope has one end. */
+
 const APART = 0.07,
   ENDS = 3
+
 const FRESH = 30
 
-/** Finds them in the finest version of a body. */
 export function placesOf(body: Body, g: THREE.BufferGeometry): Place[] {
   const at = g.attributes.position,
     joint = g.attributes.skinIndex,
@@ -125,9 +119,9 @@ export function placesOf(body: Body, g: THREE.BufferGeometry): Place[] {
   if (!body.swings.some(s => s.name === 'beard')) {
     const i = best(B.jaw, 0, -1, 0, bare)
     if (i >= 0) add(i)
-  } // a beard takes the water of the chin
+  }
   body.swings.forEach((s, k) => {
-    if (body.swings.some(o => o.on === BONES + k)) return // another one hangs on its end
+    if (body.swings.some(o => o.on === BONES + k)) return
     const had: number[] = []
     for (let n = 0; n < (s.hem ? ENDS : s.name.startsWith('weed') ? 2 : 1); n++) {
       const i = best(BONES + k, 0, -1, 0, i =>
@@ -141,7 +135,6 @@ export function placesOf(body: Body, g: THREE.BufferGeometry): Place[] {
   return out
 }
 
-/** What a drop needs to know of the one it falls from. */
 export interface Wet {
   id: number
   body: number
@@ -156,7 +149,6 @@ export interface Wet {
   swings: { wq: Float32Array }
 }
 
-/** Three numbers from 0 to 1 that belong to a place on somebody, always the same ones. */
 function own(a: number, b: number, c: number) {
   let h = Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c + 1, 0xc2b2ae35)
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
@@ -168,8 +160,16 @@ const R = new Float32Array(3),
   O = new Float32Array(3),
   L = new Float32Array(3),
   part = (x: number) => Math.min(1, Math.max(0, x))
-/** Where a corner of the body is that hangs on one joint alone, as view.ts draws it. */
-export function whereIs(z: Wet, body: Body, build: Float32Array, p: Place, k: number, out: Float32Array, o: number) {
+
+export function whereIs(
+  z: Wet,
+  body: Body,
+  build: Float32Array,
+  p: Place,
+  k: number,
+  out: Float32Array,
+  o: number,
+): void {
   const s = p.joint - BONES,
     h = s < 0 ? null : body.swings[s],
     up = h && h.on >= BONES ? body.swings[h.on - BONES] : null,
@@ -215,11 +215,9 @@ export function whereIs(z: Wet, body: Body, build: Float32Array, p: Place, k: nu
 
 export class Drops {
   readonly mesh: THREE.InstancedMesh
-  /** Those near enough, as places in the list. */
   private near = new Int32Array(DROPS.near).fill(-1)
   private far = new Float32Array(DROPS.near)
   private had = new Int32Array(DROPS.near).fill(-1)
-  /** For each of the near ones: who it is, and for each place on it where it was a step ago and is now, which drop it is at, from which corner that one hangs, and how full it is. */
   private who = new Int32Array(DROPS.near).fill(-1)
   private at = new Float32Array(DROPS.near * PLACES * 6)
   private turn = new Int32Array(DROPS.near * PLACES)
@@ -227,18 +225,17 @@ export class Drops {
   private full = new Float32Array(DROPS.near * PLACES)
   private rate = new Float32Array(DROPS.near * PLACES)
   private size = new Float32Array(DROPS.near * PLACES)
-  /** Those that fall: from where, how fast, since when, down to where, how large. A ring: the oldest one makes room. */
   private fell = new Float32Array(DROPS.falling * 8)
   private since = new Float64Array(DROPS.falling).fill(-1e9)
   private next = 0
   private last = 0
   private fresh = FRESH
-  /** Which drop each one drawn is: the place it hangs at, or, of those that fell, PLACES times `near` and how many had fallen before it. */
   private which = new Int32Array(DROPS.near * PLACES + DROPS.falling)
   private nth = new Int32Array(DROPS.falling)
   private falls = 0
   private bodies: readonly Body[]
   private places: readonly (readonly Place[])[]
+
   constructor(bodies: readonly Body[], places: readonly (readonly Place[])[]) {
     this.bodies = bodies
     this.places = places
@@ -272,36 +269,36 @@ export class Drops {
     this.mesh.visible = false
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }
-  /** Draws one of no size for a few pictures, behind the loading screen or after a change of quality, so that the shader is there when the first drop is. on: not on low, where there never is one. */
-  warm(on: boolean) {
+
+  warm(on: boolean): void {
     this.fresh = on ? FRESH : 0
   }
-  clear() {
+
+  clear(): void {
     this.who.fill(-1)
     this.since.fill(-1e9)
   }
-  /** One step of the run, after they have moved. eye: from where one looks. */
-  step(list: readonly Wet[], now: number, eye: { x: number; y: number; z: number }) {
+
+  step(list: readonly Wet[], now: number, eye: { x: number; y: number; z: number }): void {
     const near = this.near,
       far = this.far,
       had = this.had
     had.set(this.who)
     near.fill(-1)
     far.fill(DROPS.within)
-    // Who is among the nearest. Whoever was in it keeps his line in the arrays.
+
     for (let s = 0; s < list.length; s++) {
       const z = list[s]
       if (z.body < 0 || z.fade > 0 || z.wet <= 0) continue
       const d = long(z.wp[B.spine3 * 3] - eye.x, z.wp[B.spine3 * 3 + 1] - eye.y, z.wp[B.spine3 * 3 + 2] - eye.z)
       let k = 0
-      for (let i = 1; i < DROPS.near; i++) if (far[i] > far[k]) k = i // the furthest of them makes room
+      for (let i = 1; i < DROPS.near; i++) if (far[i] > far[k]) k = i
       if (d < far[k]) {
         far[k] = d
         near[k] = s
       }
     }
     for (let i = 0; i < DROPS.near; i++) {
-      // back to the line it had
       for (;;) {
         const s = near[i]
         if (s < 0) break
@@ -329,7 +326,7 @@ export class Drops {
         close = part((DROPS.within - far[i]) / DROPS.fade),
         floor = z.position.y
       this.who[i] = z.id
-      this.size.fill(0, i * PLACES + places.length, (i + 1) * PLACES) // whoever had this line before may have had more places
+      this.size.fill(0, i * PLACES + places.length, (i + 1) * PLACES)
       for (let k = 0; k < places.length; k++) {
         const p = places[k],
           n = i * PLACES + k,
@@ -338,7 +335,7 @@ export class Drops {
         if (z.gone[holds] > 0 || (wear.texels[p.piece * 4 + 3] < 0 && p.piece !== PIECE.rest)) {
           this.size[n] = 0
           continue
-        } // shot off, or never there
+        }
         for (let c = 0; c < 3; c++) this.at[o + c] = this.at[o + 3 + c]
         whereIs(z, body, wear.build, p, this.from[n], this.at, o + 3)
         const every = DROPS.every[0] + (DROPS.every[1] - DROPS.every[0]) * own(z.id, k, 0),
@@ -359,7 +356,7 @@ export class Drops {
             }
           }
         }
-        // A finger that points up lets its water run down the hand, and what lies on the floor has nowhere to let it fall.
+
         const j = p.joint * 3,
           y = this.at[o + 4],
           up =
@@ -377,6 +374,7 @@ export class Drops {
       }
     }
   }
+
   private fall(o: number, speed: number, now: number, floor: number, r: number) {
     const f = this.next * 8,
       a = this.at,
@@ -391,8 +389,8 @@ export class Drops {
     this.fell[f + 6] = floor
     this.fell[f + 7] = r
   }
-  /** now: the time of the run at the last step. alpha: how far the picture is between the step before and that one. eye: from where one looks. */
-  frame(now: number, alpha: number, eye: { x: number; y: number; z: number }) {
+
+  frame(now: number, alpha: number, eye: { x: number; y: number; z: number }): void {
     EYE.x = eye.x
     EYE.y = eye.y
     EYE.z = eye.z
@@ -427,7 +425,7 @@ export class Drops {
     }
     for (let i = 0; i < DROPS.falling; i++) {
       const u = t - this.since[i]
-      if (u > 3 || u < -STEP) continue // below 0: between the step before and the one in which it let go, it still went along with its place
+      if (u > 3 || u < -STEP) continue
       const f = i * 8,
         d = this.fell,
         down = DROPS.g * Math.max(0, u),
@@ -459,10 +457,10 @@ export class Drops {
       this.mesh.count = 1
     }
     this.mesh.visible = this.mesh.count > 0
-    if (this.mesh.visible) this.mesh.instanceMatrix.needsUpdate = true // the point too, or the graphics card still has the last drop in its place
+    if (this.mesh.visible) this.mesh.instanceMatrix.needsUpdate = true
   }
-  /** Where all of them are now that are drawn, and which: for tests. */
-  get drawn() {
+
+  get drawn(): number[][] {
     const e = this.mesh.instanceMatrix.array,
       out: number[][] = []
     if (this.mesh.visible)
@@ -471,15 +469,15 @@ export class Drops {
     return out
   }
 }
-/** The bone that holds a swing. */
+
 function hold(body: Body, joint: number) {
   let j = joint
   while (j >= BONES) j = body.swings[j - BONES].on
   return j
 }
+
 const EYE = { x: 0, y: 0, z: 0 }
-/** Writes one of them: where, along which way it is long, how thick and how long, from its middle. It is drawn as what the eye sees of an egg: as wide as that is thick, and as high as it
- *  looks from there, which is less the more one looks along it. */
+
 function put(
   e: Float32Array,
   n: number,

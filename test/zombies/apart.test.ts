@@ -1,17 +1,18 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { Mode } from '../../src/zombies/sim.ts'
 import { overlaps } from './overlap.ts'
 import { captured, files, stage } from './stage.ts'
 
 const rig = files().rig,
   GAITS: Gait[] = ['walk', 'run', 'walk', 'sprint', 'run', 'run']
+
 const rest = () =>
   new Promise(r => {
     setTimeout(r)
   })
-/** 24 of them come for a player who stands at (x, z). */
+
 function crowd(own: boolean, x: number, z: number, seed = 3) {
   const s = stage({ seed, captured: own, boards: 0 }),
     ids = s.world.windows.map(w => w.id),
@@ -22,7 +23,7 @@ function crowd(own: boolean, x: number, z: number, seed = 3) {
   return {
     ...s,
     p,
-    list: s.sim.list as Drowned[],
+    list: s.sim.list,
     step() {
       if (n++ % 12 === 0 && s.sim.alive < 24) {
         s.spawn(ids[sent % ids.length], GAITS[sent % GAITS.length], 1e6)
@@ -52,14 +53,14 @@ describe.each([['free', false], ...(captured ? [['captured', true] as [string, b
         moved = Math.max(moved, Math.abs(s.p.x - a), Math.abs(s.p.z - b))
         if (i > 300) o.step(s.list, rig, s.player, s.world)
       }
-      // Before there was crowd.ts: 6 to 14, 11 to 16, 3 to 15, 0 to 4 and 2 to 12 %, and up to 9 seconds without a break.
-      for (const t of [o.trunk, o.arm, o.you]) expect(t.n, `${t}`).toBeGreaterThan(3000)
-      expect(o.trunk.share(), `${o.trunk}`).toBeLessThan(0.03)
-      expect(o.trunk.longest, `${o.trunk}`).toBeLessThan(2)
-      expect(o.arm.share(), `${o.arm}`).toBeLessThan(0.085)
-      expect(o.you.share(), `${o.you}`).toBeLessThan(0.01)
-      expect(o.eye.share(), `${o.eye}`).toBeLessThan(0.005)
-      expect(o.wall.share(), `${o.wall}`).toBeLessThan(0.07)
+
+      for (const t of [o.trunk, o.arm, o.you]) expect(t.n, t.toString()).toBeGreaterThan(3000)
+      expect(o.trunk.share(), o.trunk.toString()).toBeLessThan(0.03)
+      expect(o.trunk.longest, o.trunk.toString()).toBeLessThan(2)
+      expect(o.arm.share(), o.arm.toString()).toBeLessThan(0.085)
+      expect(o.you.share(), o.you.toString()).toBeLessThan(0.01)
+      expect(o.eye.share(), o.eye.toString()).toBeLessThan(0.005)
+      expect(o.wall.share(), o.wall.toString()).toBeLessThan(0.07)
       expect(moved, 'the player, who stands still').toBe(0)
     })
     it.each([

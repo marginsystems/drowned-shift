@@ -35,7 +35,7 @@ function drop(mask: number) {
     new Vector3(0, 0, -3),
     STEP,
   )
-  f.high |= mask // the cut can happen while the leg is already in the air
+  f.high |= mask
   return { f, wp, wq }
 }
 
@@ -46,7 +46,7 @@ it.each([P.calfL, P.calfR, P.footL, P.footR, P.toeL, P.toeR])(
     const mask = (1 << (toe + 1)) - (1 << first)
     const a = drop(mask),
       b = drop(mask)
-    // Same body, same blow. Push only the hidden joints back and into the floor.
+
     for (let i: number = first; i <= toe; i++) {
       b.f.o[i * 3 + 1] += 3 * STEP
       b.f.o[i * 3 + 2] += 5 * STEP

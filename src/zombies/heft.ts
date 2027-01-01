@@ -1,18 +1,16 @@
-// A hand has weight. Clips change, a hand reaches for the sill, lets go of a plank or is held out to you: each of these says where the hand is to be, and from one
-// step to the next that can be somewhere else. The hand follows, but its speed changes only so much in a step. What is left of the way it makes up for softly, and
-// as an arm goes: round the shoulder, not through it.
 import { B, limb, long, mul } from './motion.ts'
 
-/** most: how much the speed of a hand may change in one step, in metres a second, beside what going round the shoulder changes in it. A man who strikes hits about that. blow: and while it strikes. fast: how fast it goes at most when it does not strike. back: how soon it makes up for what is left, per second. slide: how fast it comes out of a wall. tip: how much flesh there is beyond the last bone of a finger. */
 export const HEFT = { most: 3, blow: 5, fast: 6.5, back: 14, slide: 2.5, tip: 0.03 }
+
 const smooth = (u: number) => {
   u = u < 0 ? 0 : u > 1 ? 1 : u
   return u * u * (3 - 2 * u)
 }
+
 const U = new Float64Array(3),
   X = new Float64Array(3),
   Q = new Float32Array(4)
-/** Turns (x, y, z) about the axis (a, b, c), as far as that is long, into U. */
+
 function spin(a: number, b: number, c: number, x: number, y: number, z: number) {
   const by = long(a, b, c)
   if (by < 1e-6) {
@@ -31,29 +29,25 @@ function spin(a: number, b: number, c: number, x: number, y: number, z: number) 
   U[1] = y * k + (c * x - a * z) * s + b * d
   U[2] = z * k + (a * y - b * x) * s + c * d
 }
+
 export class Heft {
-  /** Of the left hand and the right one, from the shoulder on, in the axes of the body: by how much the arm is turned from where it is to be, and longer; how fast that changes; where the hand was, and how fast it went, both in metres a second. */
   off = new Float32Array(8)
   rate = new Float32Array(8)
   was = new Float32Array(6)
   go = new Float32Array(6)
   known = false
-  /** Where it was to be, a step ago. free: 1 for an arm that is where it is to be. reach: how long each arm is. */
   private aim = new Float32Array(6)
   private free = new Uint8Array(2)
   private reach = new Float32Array(2)
-  /** And the elbow, which swings about the line from the shoulder to the hand: by how much it is turned, how fast that changes, where it points, and how fast it turned, in radians a second. */
   bend = new Float32Array(2)
   eases = new Float32Array(2)
   side = new Float32Array(6)
   whirl = new Float32Array(2)
-  /** The wall under a window, while it is in front of one: where that is (x, z), the way in (x, z), how far in that way a wrist gets, and up to where. */
   wall = new Float64Array(6)
   walled = false
-  /** How deep each wrist is behind the face of that wall: one that comes down there from over the sill slides out, it is not thrown out. */
   private sunk = new Float32Array(2)
-  /** After everything else that moves an arm. s, c: how the body is turned. Tells which hands are elsewhere now, 1 the left and 2 the right one: their fingers have to go with them. */
-  step(wq: Float32Array, wp: Float32Array, s: number, c: number, dt: number, blow: boolean, fresh: boolean) {
+
+  step(wq: Float32Array, wp: Float32Array, s: number, c: number, dt: number, blow: boolean, fresh: boolean): number {
     if (dt <= 0) return 0
     const most = blow ? HEFT.blow : HEFT.most,
       can = most * dt,
@@ -76,7 +70,6 @@ export class Heft {
       X[1] = ty
       X[2] = tz
       if (this.known) {
-        // Nearly always a hand is where it is to be, and that is where it goes: then there is nothing to hold back. The arc it is on is no further from the straight line than v * v / n.
         const n = Math.max(1e-3, long(was[k], was[k + 1], was[k + 2])),
           gx = go[k] * dt,
           gy = go[k + 1] * dt,
@@ -129,7 +122,7 @@ export class Heft {
     this.known = true
     return moved
   }
-  /** What is left of the way grows less, and the hand gets as far as it can in one step. l, n: how far from the shoulder it is to be, and was. Tells if it could not follow. */
+
   private follow(i: number, l: number, n: number, can: number, way: number, dt: number) {
     const { off, rate, was, go } = this,
       k = i * 3,
@@ -160,7 +153,7 @@ export class Heft {
         z = U[2] * m
       }
     }
-    // Left alone, the hand of a stretched arm goes on round the shoulder, and that of a bent one straight on. Only so far from there does it get in one step.
+
     const reach = this.reach[i],
       wx = was[k],
       wy = was[k + 1],
@@ -183,7 +176,7 @@ export class Heft {
       z -= dz * m
       less = true
     }
-    // It brakes before the arm is straight, or that would stop it dead.
+
     const far = long(x, y, z),
       left = Math.max(0, reach - n),
       out = Math.min(left, Math.sqrt((can * can) / 4 + 2 * can * left) - can / 2)
@@ -207,7 +200,7 @@ export class Heft {
     X[2] = z
     return less
   }
-  /** A hand does not go into the wall, but along it. And no finger comes out on the other side: the hand goes back as a whole, for a finger does not leave its hand. Tells if it was stopped. */
+
   private stop(wp: Float32Array, i: number, s: number, c: number, dt: number) {
     const w = this.wall,
       A = (i ? B.armR : B.armL) * 3,
@@ -222,7 +215,7 @@ export class Heft {
     if (wrist < -0.3) {
       this.sunk[i] = 0
       return false
-    } // a hand is shorter
+    }
     const low = w[5] - high + wp[H + 1],
       f0 = (i ? B.indexR : B.indexL) * 3
     let tip = 0
@@ -237,7 +230,7 @@ export class Heft {
     X[2] -= by * (w[2] * s + w[3] * c)
     return true
   }
-  /** Only so far did it get, and that is where it is from now on. It goes on as fast as it goes now, seen from where it is to be: that goes on too, if it did not jump. But never faster than what is left of the way can use up, or it shoots past. */
+
   private lag(i: number, tx: number, ty: number, tz: number, l: number, dt: number) {
     const { off, rate, was, aim } = this,
       k = i * 3,
@@ -275,7 +268,7 @@ export class Heft {
     }
     rate[o + 3] = Math.max(-q, Math.min(q, rate[o + 3]))
   }
-  /** The hand is (x, y, z) from the shoulder. The elbow goes round that line, no faster than a hand. */
+
   private elbow(
     wq: Float32Array,
     wp: Float32Array,
@@ -315,7 +308,7 @@ export class Heft {
       side[k + 2] = ez * n
       return
     }
-    // Where it pointed, had the arm only swung.
+
     const o = Math.max(1e-6, long(was[k], was[k + 1], was[k + 2])),
       px = was[k] / o,
       py = was[k + 1] / o,
@@ -330,7 +323,7 @@ export class Heft {
       side[k + 2] = sz
       bend[i] = eases[i] = whirl[i] = 0
       return
-    } // a straight arm has no side
+    }
     const can = most / h,
       m = 1 / h,
       sin = ((sy * ez - sz * ey) * x + (sz * ex - sx * ez) * y + (sx * ey - sy * ex) * z) * m,
@@ -342,7 +335,7 @@ export class Heft {
       side[k + 1] = ey * m
       side[k + 2] = ez * m
       return
-    } // it follows, as nearly always
+    }
     const e = Math.exp(-HEFT.back * dt),
       v = (eases[i] + HEFT.back * bend[i]) * dt
     eases[i] = (eases[i] - HEFT.back * v) * e

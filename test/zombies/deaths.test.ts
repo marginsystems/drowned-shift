@@ -1,4 +1,3 @@
-// How the dead go down: on legs that hold for a moment, each in another way, and nothing slides, rises or stays kneeling.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
@@ -11,16 +10,16 @@ import { APART, DOWN } from '../../src/zombies/tuning.ts'
 import { captured, mulberry, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
-/** One that hunts, with half a second of its way behind it, or null. */
+
 function hunter(seed: number, gait: Gait, own: boolean, more = 0.5) {
   const s = stage({ seed, captured: own, boards: 0 })
   s.spawn('w1', gait, 500)
-  const z = s.sim.list[0] as Drowned
+  const z = s.sim.list[0]
   for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
   s.run(more)
   return z.state === 'chase' ? { s, z } : null
 }
-/** A deadly shot at a joint, from ahead of it or from behind. */
+
 function kill(s: Stage, z: Drowned, bone: number, back: boolean, push: number) {
   const a = z.yaw + Math.PI,
     f = back ? -1 : 1,
@@ -31,6 +30,7 @@ function kill(s: Stage, z: Drowned, bone: number, back: boolean, push: number) {
   if (h) s.sim.damage(h, 5000, { weapon: 'x', dir: d, push, by: 'gun' })
   return !!h
 }
+
 interface Seen {
   way: number
   rise: number
@@ -42,7 +42,7 @@ interface Seen {
   under: number
   rests: boolean
 }
-/** What a fall is like, over three and a half seconds. */
+
 function watch(s: Stage, z: Drowned): Seen {
   const w = z.wp,
     first = w[1],
@@ -63,7 +63,7 @@ function watch(s: Stage, z: Drowned): Seen {
       cz = w[chest + 2]
     }
     if (down) o.slid = Math.max(o.slid, Math.hypot(w[chest] - cx, w[chest + 2] - cz))
-    // A sole that stands: ankle low, hips up, and no step under way. It may roll over its toes, so the one of the two that moves less counts.
+
     for (let f = 0; f < 2; f++) {
       const [a, t] = [0, 1].map(k => {
         const b = spots[f * 2 + k] * 3,
@@ -76,13 +76,14 @@ function watch(s: Stage, z: Drowned): Seen {
       if (w[spots[f * 2] * 3 + 1] < 0.12 && w[1] > 0.55 && !(z.fall.legs > 0 && z.fall.swing[f] >= 0))
         o.skate += Math.min(a, t)
     }
-    if (i > 6) for (let b = 0; b < 23; b++) o.under = Math.min(o.under, w[b * 3 + 1]) // one that ran on all fours had its hands there before
+    if (i > 6) for (let b = 0; b < 23; b++) o.under = Math.min(o.under, w[b * 3 + 1])
   }
   o.hips = w[1]
   o.up = faceUp(z.fall)
   o.rests = z.fall.asleep
   return o
 }
+
 const at = (v: number[], share: number) => v.sort((a, b) => a - b)[Math.floor(v.length * share)]
 const share = (v: Seen[], f: (o: Seen) => boolean) => v.filter(f).length / v.length
 
@@ -177,7 +178,7 @@ describe('deaths', () => {
     expect(most(count({ part: 'belly' }))).toBe(Way.Fold)
     expect(most(count({ part: 'leg' }))).toBe(Way.Stumble)
     expect(count({ going: 4 })[Way.Stumble]).toBeGreaterThan(count({ going: 0.5 })[Way.Stumble] + 0.1)
-    expect(count({ part: 'head', last: true })[Way.Drop]).toBeLessThan(count({ part: 'head' })[Way.Drop] - 0.08) // the last one is looked at
+    expect(count({ part: 'head', last: true })[Way.Drop]).toBeLessThan(count({ part: 'head' })[Way.Drop] - 0.08)
   })
   it('throws only from the push on that throws down the living, and one that crawls is only weight', () => {
     for (const [push, thrown] of [

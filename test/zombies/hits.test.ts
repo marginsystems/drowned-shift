@@ -10,6 +10,7 @@ const at = (z: { wp: Float32Array }, a: number, b: number, k = 0.5) =>
     z.wp[a * 3 + 1] * (1 - k) + z.wp[b * 3 + 1] * k,
     z.wp[a * 3 + 2] * (1 - k) + z.wp[b * 3 + 2] * k,
   )
+
 describe.each([
   ['the bodies', false],
   ['the plain body', true],
@@ -42,7 +43,7 @@ describe.each([
             d = p.clone().sub(o).normalize(),
             h = s.sim.ray(o, d, 20)[0]
           n++
-          // Something nearer may be in the way, but the ray never passes through them.
+
           expect(h?.id).toBe(z.id)
           expect(h.distance).toBeLessThan(o.distanceTo(p) + (part === 'arm' ? 0.8 : 0.01))
           expect(h.normal.length()).toBeCloseTo(1, 3)

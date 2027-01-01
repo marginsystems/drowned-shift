@@ -1,4 +1,3 @@
-// What they do to frighten: they watch you, one stops and listens, a hand comes before the body, and one was not dead.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { B } from '../../src/zombies/motion.ts'
@@ -10,7 +9,7 @@ const eye = new THREE.Vector3(),
   v = new THREE.Vector3(),
   q = new THREE.Quaternion(),
   middle = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]
-/** How far the face points past your eyes, in radians, and how far the eyes in it still do. */
+
 function past(s: ReturnType<typeof stage>, z: Drowned) {
   s.player.eye(eye)
   const h = B.head
@@ -38,7 +37,7 @@ describe.each([
       for (let i = 0; i < 60 * 25; i++) {
         s.player.health = 100
         s.step()
-        for (const z of s.sim.list as Drowned[]) {
+        for (const z of s.sim.list) {
           if ((z.state !== 'window' && z.state !== 'outside') || z.since < 1) continue
           const p = past(s, z),
             d = z.position.distanceTo(s.player.position)
@@ -50,8 +49,8 @@ describe.each([
           expect(Math.abs(z.gaze[1])).toBeLessThanOrEqual(WATCH.updown)
         }
       }
-      // You step aside: a tenth of a second later the eyes have come nearer to you than the face has.
-      const z = s.sim.list[0] as Drowned
+
+      const z = s.sim.list[0]
       s.player.position.x += 1.2
       const a = past(s, z)
       for (let i = 0; i < 6; i++) s.step()
@@ -80,10 +79,9 @@ describe.each([
         if (i % 90 === 0 && s.sim.alive < 6) s.spawn(s.world.windows[n++ % 3].id, 'walk', 1e9)
         s.step()
         let at = 0
-        for (const z of s.sim.list as Drowned[]) {
+        for (const z of s.sim.list) {
           let w = was.get(z.id)
           if (z.hark === 1 && !about.has(z.id)) {
-            // It has not seen you: something is between you, or it faces away.
             about.add(z.id)
             s.player.eye(eye)
             v.set(z.wp[B.head * 3], z.wp[B.head * 3 + 1], z.wp[B.head * 3 + 2])
@@ -103,11 +101,10 @@ describe.each([
             }
             expect(z.state).toBe('chase')
             const g = gone.get(z.id)
-            if (g && s.ctx.now - w!.at > 0.5)
+            if (g && s.ctx.now - w.at > 0.5)
               expect(Math.hypot(z.position.x - g.x, z.position.z - g.z) * 60).toBeLessThan(0.25)
             gone.set(z.id, z.position.clone())
           } else if (w) {
-            // It is over: how long it took, and whether it growled before it came.
             const took = s.ctx.now - w.at
             was.delete(z.id)
             gone.delete(z.id)
@@ -147,7 +144,7 @@ describe.each([
       if (s.player.position.distanceTo(w.inside) < 2.4)
         s.player.position.copy(w.inside).addScaledVector(v.copy(w.inside).sub(w.position).setY(0).normalize(), 2.4)
       s.spawn(w.id, 'walk', 1e9)
-      const z = s.sim.list[0] as Drowned,
+      const z = s.sim.list[0],
         sill = w.position.y + w.sill,
         nx = w.inside.x - w.position.x,
         nz = w.inside.z - w.position.z,
@@ -166,7 +163,7 @@ describe.each([
           began = true
           expect(z.palm).toBe(deep(B.armR) > deep(B.armL))
           if (z.palm) right++
-        } // the arm that is nearer
+        }
         const h = (z.palm ? B.handR : B.handL) * 3,
           inside = ((z.wp[h] - w.position.x) * nx + (z.wp[h + 2] - w.position.z) * nz) / l,
           on = inside > -0.25 && inside < 0.1 && Math.abs(z.wp[h + 1] - sill) < 0.16,
@@ -176,7 +173,7 @@ describe.each([
             z.creep > 0.45 &&
               ((z.wp[b * 3] - w.position.x) * nx + (z.wp[b * 3 + 2] - w.position.z) * nz) / l > -0.04 &&
               z.wp[b * 3 + 1] < sill - 0.07,
-          ).toBe(false) // nothing comes through the wall below it
+          ).toBe(false)
         if (on) {
           hold += 1 / 60
           if (head < sill - 0.1) alone += 1 / 60
@@ -205,8 +202,8 @@ describe.each([
           v.copy(w.inside).sub(w.position).setY(0).normalize()
           s.player.position.copy(w.position).addScaledVector(v, far)
           s.spawn(w.id, 'walk', 1e9)
-          const z = s.sim.list[0] as Drowned
-          z.seed = ((seed / 7) * SILL.share) / 6113 // the one that sends its hand first
+          const z = s.sim.list[0]
+          z.seed = ((seed / 7) * SILL.share) / 6113
           let starts = 0,
             was = 0
           for (let i = 0; i < 60 * 40 && z.state !== 'chase'; i++) {
@@ -230,7 +227,7 @@ describe.each([
       v.copy(w.inside).sub(w.position).setY(0).normalize()
       s.player.position.copy(w.inside).addScaledVector(v, 2.4)
       s.spawn(w.id, 'walk', 1e9)
-      const z = s.sim.list[0] as Drowned
+      const z = s.sim.list[0]
       for (let i = 0; i < 60 * 25 && z.creep < 1; i++) s.step()
       if (z.creep < 1) continue
       const how = times % 3
@@ -271,7 +268,6 @@ describe.each([
     expect(shot).toBe(2)
   })
 
-  /** A few of them, late enough, and one of those on its feet is thrown down and plays dead. Null when none came to be thrown. */
   function thrown(seed: number, tide = 1) {
     const s = stage({ seed, captured: own, boards: 0 })
     s.rules.tide = tide
@@ -279,10 +275,10 @@ describe.each([
     let z: Drowned | undefined
     for (let i = 0; i < 60 * 40 && !z; i++) {
       s.step()
-      if (s.ctx.now > CORPSE.first + 0.5) z = (s.sim.list as Drowned[]).find(o => o.state === 'chase' && o.since > 0.5)
+      if (s.ctx.now > CORPSE.first + 0.5) z = s.sim.list.find(o => o.state === 'chase' && o.since > 0.5)
     }
     if (!z) return null
-    z.seed = (0.5 / 8513) * CORPSE.share // the one that does it
+    z.seed = (0.5 / 8513) * CORPSE.share
     const at = new THREE.Vector3(z.wp[B.spine3 * 3], z.wp[B.spine3 * 3 + 1], z.wp[B.spine3 * 3 + 2]),
       dir = at.clone().sub(s.player.position).setY(0).normalize(),
       hit = s.sim.ray(at.clone().addScaledVector(dir, -1.5), dir, 3).find(h => h.id === z.id)
@@ -290,7 +286,7 @@ describe.each([
     s.sim.damage(hit, 30, { weapon: 'x', dir, push: 8, by: 'gun' })
     return z.feign === 1 ? { s, z } : null
   }
-  /** You stand beside its nearer shoulder, on the side of the middle of the room. */
+
   function step(s: ReturnType<typeof stage>, z: Drowned, far: number) {
     const a = B.armL * 3,
       x = (z.wp[a] + z.wp[a + 9]) / 2,
@@ -318,7 +314,7 @@ describe.each([
           let growl = -1,
             blow = -1,
             hit = false,
-            moved = 0 // the pose before the step in which it growls
+            moved = 0
           for (let i = 0; i < 60 * 5 && blow < 0; i++) {
             if (z.feign === 1) {
               step(s, z, 0.6)
@@ -336,7 +332,7 @@ describe.each([
               }
             }
             if (growl >= 0 && s.ctx.now - growl < 0.1)
-              for (let b = B.thighL * 3; b < 69; b++) moved = Math.max(moved, Math.abs(z.wp[b] - old[b])) // the twitch, right with the growl: in the legs, which the lifted hand does not move
+              for (let b = B.thighL * 3; b < 69; b++) moved = Math.max(moved, Math.abs(z.wp[b] - old[b]))
           }
           if (growl < 0) continue
           times++
@@ -396,7 +392,6 @@ describe.each([
           alive = s.sim.alive
         s.player.position.set(z.position.x, 0, z.position.z + (z.position.z > 0 ? -4 : 4))
         if (seed % 3 === 0) {
-          // left alone: it lies for a few seconds and gets up
           let lay = 0
           while (z.state === 'stagger' && z.feign && lay < 12) {
             s.step()
@@ -415,7 +410,6 @@ describe.each([
         s.run(1.6)
         if (z.feign !== 1) continue
         if (seed % 3 === 1) {
-          // found out
           const health = z.health,
             h = s.sim
               .ray(new THREE.Vector3(z.wp[9], z.wp[10] + 1, z.wp[11]), new THREE.Vector3(0, -1, 0), 2)
@@ -465,14 +459,14 @@ it('of the last few, none plays dead and none waits to listen', () => {
     for (let i = 0; i < 60 * 40; i++) {
       s.step()
       if (i % 200 === 199)
-        for (const z of s.sim.list as Drowned[])
+        for (const z of s.sim.list)
           if (z.state === 'chase') {
             const o = new THREE.Vector3(z.wp[9], z.wp[10], z.wp[11] + 1),
               d = new THREE.Vector3(0, 0, -1),
               h = s.sim.ray(o, d, 3).find(h => h.id === z.id)
             if (h) s.sim.damage(h, 1, { weapon: 'x', dir: d, push: 8, by: 'gun' })
           }
-      for (const z of s.sim.list as Drowned[]) {
+      for (const z of s.sim.list) {
         expect(z.feign).toBe(0)
         expect(z.hark).toBe(0)
       }

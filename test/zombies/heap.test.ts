@@ -1,4 +1,3 @@
-// The dead lie on each other: how deep flesh gives way, who bears whom, and that nobody floats when the one below has gone.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
@@ -10,7 +9,7 @@ import { DOWN, HEAP } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
-/** What they are made of here: from joint to joint, how thick. Written down anew, all of them, so that a mistake in heap.ts shows. */
+
 const BARS: [number, number, number][] = [
   [P.pelvis, P.chest, 0.12],
   [P.armL, P.armR, 0.09],
@@ -27,10 +26,11 @@ const BARS: [number, number, number][] = [
   [P.calfR, P.footR, 0.055],
   [P.footR, P.toeR, 0.04],
 ]
+
 const V = THREE.Vector3,
   at = (z: Drowned, b: number) => new V().fromArray(z.wp, b * 3),
   point = (z: Drowned, p: number) => new V().fromArray(z.fall.x, p * 3)
-/** The least distance of two bars, exactly: between their ends and the other one, or where the two lines are nearest, if that is on both. */
+
 function between(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) {
   const p = new THREE.Line3(a, b),
     q = new THREE.Line3(c, d),
@@ -47,7 +47,7 @@ function between(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.
     r = w.clone().cross(u).dot(n) / l
   return s > 0 && s < 1 && r > 0 && r < 1 ? Math.min(least, Math.abs(w.dot(n)) / Math.sqrt(l)) : least
 }
-/** How far two of them are in each other, in metres: the deepest pair of bars, and the trunks alone. */
+
 function depth(a: Drowned, b: Drowned) {
   let most = 0,
     trunk = 0
@@ -61,13 +61,14 @@ function depth(a: Drowned, b: Drowned) {
   )
   return { most, trunk: Math.max(0, trunk) }
 }
-const lying = (s: Stage) => (s.sim.list as Drowned[]).filter(z => z.fall.on && z.fall.asleep && z.fade === 0)
-/** So many that are inside and hunt. */
+
+const lying = (s: Stage) => s.sim.list.filter(z => z.fall.on && z.fall.asleep && z.fade === 0)
+
 function come(s: Stage, n: number, gait: Gait = 'walk') {
   s.player.position.set(8, 0, 2.5)
   const all = Array.from({ length: n }, () => {
     s.spawn('w1', gait, 100)
-    return s.sim.list[s.sim.list.length - 1] as Drowned
+    return s.sim.list[s.sim.list.length - 1]
   })
   for (let i = 0; i < 6000 && all.some(d => d.state !== 'chase'); i++) {
     s.step()
@@ -75,13 +76,14 @@ function come(s: Stage, n: number, gait: Gait = 'walk') {
   }
   return all
 }
-/** One stands here and looks that way. */
+
 function put(s: Stage, d: Drowned, x: number, z: number, yaw: number, step = true) {
   d.position.set(x, 0, z)
   d.yaw = yaw
   d.snap = true
   if (step) s.step()
 }
+
 function shoot(s: Stage, z: Drowned, dx: number, dz: number, push = 2.4) {
   const dir = new V(dx, 0, dz).normalize()
   s.sim.damage({ id: z.id, part: 'torso', point: at(z, B.spine3), normal: dir.clone().negate(), distance: 1 }, 5000, {
@@ -91,18 +93,18 @@ function shoot(s: Stage, z: Drowned, dx: number, dz: number, push = 2.4) {
     by: 'gun',
   })
 }
-/** How much air there is under its trunk: from the skin of whichever of its points is the lowest down to the floor. */
+
 const air = (z: Drowned) =>
   Math.min(
     ...[P.pelvis, P.chest, P.neck, P.armL, P.armR, P.thighL, P.thighR].map(
       p => z.fall.x[p * 3 + 1] - z.fall.floor[p] - THICK[p] * z.size,
     ),
   )
-/** With less than that it lies, see settle() in death.ts. */
+
 const LIES = 0.05
-/** One that lies, another that has come to lie on it, and a third one that hunts yet: tries until there is such a pair. up: the one below is only knocked over. */
-/** Which try it was, so that nobody looks for the same pair twice. */
+
 const found = new Map<string, number>()
+
 function pair(seed: number, up = false) {
   const key = `${seed} ${up}`
   for (let t = found.get(key) ?? 0; t < 120; t++) {
@@ -130,7 +132,7 @@ function pair(seed: number, up = false) {
     put(s, b, a.wp[0] + 0.45, a.wp[2], 1.5)
     shoot(s, b, -1, 0)
     s.run(2.4)
-    if (lands.some(l => l.id === b.id && l.part === 'body' && l.y > 0.01)) continue // it fell against the table of this room first
+    if (lands.some(l => l.id === b.id && l.part === 'body' && l.y > 0.01)) continue
     if (air(b) > LIES && a.fade === 0 && b.fall.asleep && b.fall.beds && b.fall.bed[0] === a && b.fall.borne) {
       found.set(key, t)
       return { s, a, b, c, was, lands }
@@ -145,7 +147,7 @@ describe('a heap', () => {
       new Promise(r => {
         setTimeout(r)
       }),
-  ) // these take long: the runner must hear of each one
+  )
   it.each(captured ? [false, true] : [false])(
     'lies on each other, not in each other, and comes to rest (captured: %s)',
     own => {
@@ -164,13 +166,13 @@ describe('a heap', () => {
             s.spawn(s.world.windows[0].id, (['walk', 'run', 'sprint'] as const)[seed % 3], 100)
           const p = s.player.position
           if (n % 20 === 0)
-            for (const z of s.sim.list as Drowned[])
+            for (const z of s.sim.list)
               if (z.alive && Math.hypot(z.wp[0] - p.x, z.wp[2] - p.z) < 2.6) {
                 shoot(s, z, z.wp[0] - p.x, z.wp[2] - p.z)
                 fell++
                 break
               }
-          for (const z of s.sim.list as Drowned[])
+          for (const z of s.sim.list)
             if (!z.alive && z.fall.on) {
               if (z.fall.asleep) {
                 if (since.has(z.id)) loose.push(s.ctx.now - since.get(z.id)!)
@@ -213,7 +215,6 @@ describe('a heap', () => {
   }, 60000)
 
   it('comes down when the one below is taken away: as it fades, when the pool needs it, and when a living one gets up from under it', () => {
-    // It fades.
     {
       const { s, a, b } = pair(1),
         high = air(b)
@@ -225,7 +226,7 @@ describe('a heap', () => {
         expect(air(b)).toBeLessThan(Math.min(LIES, high))
       }
     }
-    // It is gone from one step to the next.
+
     {
       const { s, a, b } = pair(2)
       s.run(0.3)
@@ -233,7 +234,7 @@ describe('a heap', () => {
       const id = a.id
       for (let i = 0; i < 90 && a.id === id; i++) {
         s.spawn('w1', 'walk', 100)
-        const z = s.sim.list[s.sim.list.length - 1] as Drowned
+        const z = s.sim.list[s.sim.list.length - 1]
         if (z.id !== id && s.sim.list.filter(o => o.alive).length > 20) shoot(s, z, 1, 0)
       }
       expect(a.id, 'the pool has taken the oldest of the dead').not.toBe(id)
@@ -251,7 +252,7 @@ describe('a heap', () => {
       expect(b.fall.beds).toBe(0)
       expect(air(b)).toBeLessThan(LIES)
     }
-    // It gets up.
+
     {
       const { s, a, b } = pair(3, true)
       expect(a.alive).toBe(true)
@@ -327,7 +328,7 @@ describe('a heap', () => {
     const { a, b } = pair(5),
       x = b.fall.x.slice(),
       o = b.fall.o.slice()
-    // Laid out for it: the hips level and the shin well above, or one of those would touch first, however this one came to lie.
+
     for (const p of [P.thighL, P.thighR]) x[p * 3 + 1] = x[P.pelvis * 3 + 1]
     for (const p of [P.calfL, P.footL, P.toeL]) x[p * 3 + 1] += 0.6
     b.fall.x.set(x)
@@ -341,8 +342,8 @@ describe('a heap', () => {
       size: b.size,
       gone: bones(B.pelvis, B.calfL),
       fall: b.fall,
-    } // its trunk and a shin, for its arms may hang lower
-    /** Of these there is only one bone: the same as in b, so far under it, square to its back. */
+    }
+
     const only = (n: number, bone: number, down: number): Lying[] =>
       Array.from({ length: n }, () => ({
         id: -bone,
@@ -374,7 +375,7 @@ describe('a heap', () => {
       moved: false,
     })
     expect(lie(only(1, B.pelvis, all - 0.02)), 'on it').toEqual({ borne: true, beds: 1, moved: true })
-    // What it lies on with its trunk it remembers before anything else, however much there is under its legs.
+
     const shins = only(BEDS, B.calfL, 0.05),
       below = only(1, B.pelvis, all + 0.02)
     expect(lie(shins)).toMatchObject({ borne: false, beds: BEDS })
@@ -466,13 +467,13 @@ describe('a heap', () => {
       s.run(9, () => {
         if (n++ % 40 === 0) s.spawn('w1', 'run', 100)
         if (n % 20 === 0)
-          for (const z of s.sim.list as Drowned[])
+          for (const z of s.sim.list)
             if (z.alive && Math.hypot(z.wp[0], z.wp[2] - 1) < 2.6) {
               shoot(s, z, z.wp[0], z.wp[2] - 1)
               break
             }
       })
-      return (s.sim.list as Drowned[]).map(z => [...z.wp])
+      return s.sim.list.map(z => [...z.wp])
     }
     expect(run()).toEqual(run())
   })

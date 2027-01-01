@@ -1,4 +1,3 @@
-// Where the holes are, which wounds a hit leaves, and that all of it is only for the eye.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -15,11 +14,13 @@ import { files, stage } from './stage.ts'
 const file = readFileSync('public/zombies/bodies.glb'),
   head = file.readUInt32LE(12),
   start = 28 + head
+
 const g = JSON.parse(file.toString('utf8', 20, 20 + head)) as {
   meshes: { name: string; primitives: { attributes: Record<string, number>; indices: number }[] }[]
   accessors: { bufferView: number; count: number }[]
   bufferViews: { byteOffset: number }[]
 }
+
 function body(b: number) {
   const p = g.meshes.find(m => m.name === `body${b}_0`)!.primitives[0],
     n = g.accessors[p.attributes.POSITION].count,
@@ -53,23 +54,25 @@ function body(b: number) {
   geometry.setIndex(new THREE.BufferAttribute(I, 1))
   return geometry
 }
+
 const { rig } = files(),
   bodies = rig.bodies.map((_, b) => body(b)),
   camera = new THREE.PerspectiveCamera(70, 1.6, 0.1, 60)
+
 const view = () =>
   new View(
     rig,
     bodies.map(geometry => [{ geometry, material: new THREE.MeshStandardMaterial() }]),
     24,
   )
-/** The bones as they are drawn, and what follows them in the picture. */
+
 const drawn = (v: View) => v as unknown as { data: Float32Array; map: THREE.DataTexture }
-const B_TEXELS = (BONES + SWINGS) * 2 // the bones, and what hangs on them
+const B_TEXELS = (BONES + SWINGS) * 2
+
 const X = new THREE.Vector3(),
   Y = new THREE.Vector3(),
   Q = new THREE.Quaternion()
 
-/** Slow and simple, and with nothing of skin.ts: every triangle of a body as it is drawn, and the first one that a shot meets from the front. */
 function posed(b: number, d: Float32Array, row: number) {
   const at = bodies[b].attributes,
     n = at.position.count,
@@ -81,7 +84,7 @@ function posed(b: number, d: Float32Array, row: number) {
         o = row + at.skinIndex.getComponent(i, k) * 8
       if (w > 0)
         X.addScaledVector(
-          Y.fromBufferAttribute(at.position as THREE.BufferAttribute, i)
+          Y.fromBufferAttribute(at.position, i)
             .multiplyScalar(d[o + 7])
             .applyQuaternion(Q.set(d[o], d[o + 1], d[o + 2], d[o + 3]))
             .add(new THREE.Vector3(d[o + 4], d[o + 5], d[o + 6])),
@@ -92,6 +95,7 @@ function posed(b: number, d: Float32Array, row: number) {
   }
   return out
 }
+
 function entry(b: number, at: Float32Array, from: THREE.Vector3, dir: THREE.Vector3, outfit = 0) {
   const wear = worn(b, outfit).texels
   const I = bodies[b].index!,
@@ -117,6 +121,7 @@ function entry(b: number, at: Float32Array, from: THREE.Vector3, dir: THREE.Vect
   }
   return found
 }
+
 function hunter(o: Parameters<typeof stage>[0] = {}) {
   const s = stage({ boards: 0, ...o })
   s.spawn('w1', 'walk', 1e6)
@@ -127,7 +132,9 @@ function hunter(o: Parameters<typeof stage>[0] = {}) {
   z.full = 100
   return { s, z }
 }
+
 type S = ReturnType<typeof stage>
+
 function shoot(s: S, z: Drowned, bone: number, side: number, damage = 10, by: 'gun' | 'melee' | 'blast' = 'gun') {
   const to = new THREE.Vector3().fromArray(z.wp, bone * 3),
     a = z.yaw + Math.PI + side,
@@ -137,6 +144,7 @@ function shoot(s: S, z: Drowned, bone: number, side: number, damage = 10, by: 'g
   s.sim.damage(hit, damage, { weapon: 'x', dir, push: 1, by })
   return { from, dir, hit }
 }
+
 const texel = (z: Drowned, k: number, i: number) => new THREE.Vector4().fromArray(z.wounds.seen, (k * EACH + i) * 4)
 
 describe('where the holes are', () => {
@@ -172,7 +180,7 @@ describe('where the holes are', () => {
           const p = entry(z.body, at, o.from, o.dir, z.outfit)
           if (!p) return
           met++
-          const e = p.sub(X.copy(texel(z, k, 0) as unknown as THREE.Vector3)),
+          const e = p.sub(X.copy(texel(z, k, 0))),
             way = texel(z, k, 1),
             t = e.x * way.x + e.y * way.y + e.z * way.z
           if (Math.hypot(e.x - way.x * t, e.y - way.y * t, e.z - way.z * t) < 0.01 && t > -0.2 && t < 0.14) fine++
@@ -229,7 +237,6 @@ describe('what a hit leaves', () => {
     for (let k = 0; k < z.wounds.count; k++) expect(Math.floor(texel(z, k, 1).w)).toBe(Kind.Torn)
   })
   it('a shell leaves a hole for its other pellets as well, only so many, and one that is hit by nearly all of it can lose an arm', () => {
-    // Keep this pattern on the torso. An arm that crosses in front can break from its own direct hit, even from a partial shell.
     const shell = (z: Drowned, s: S, n: number, damage: number) => {
       const point = new THREE.Vector3().fromArray(z.wp, B.spine2 * 3),
         a = z.yaw + Math.PI,
@@ -295,7 +302,7 @@ describe('what a hit leaves', () => {
       shoot(s, z, B.spine2, i)
       expect(z.wounds.count).toBe(i + 1)
       for (let k = 0; k < WOUNDS; k++) expect(texel(z, k, 0).w > 0).toBe(k <= i)
-    } // the shader stops at the first that is empty
+    }
     const old = [...z.wounds.data],
       stride = EACH * 4
     shoot(s, z, B.head, 0.5)
@@ -340,10 +347,12 @@ describe('the shape of an impact', () => {
   const rest = new Float32Array(BONES * 3),
     q = new Float32Array(BONES * 4)
   for (let i = 0; i < BONES; i++) q[i * 4 + 3] = 1
+
   function mark(w: Wounds, x = 0, weapon = 'sidearm', dz = -1) {
     w.add(B.spine2, rest, q, rest, 1, x, 1.31, 0.114, 0, 0, dz, WOUND.shot, Kind.In, WOUND.bone.ribs, weapon)
     return w.seen.slice((w.count - 1) * EACH * 4, w.count * EACH * 4)
   }
+
   it('opens up a patch hit from the same side, leaving distant and opposing hits alone', () => {
     const w = new Wounds(),
       a = mark(w),
@@ -543,7 +552,7 @@ describe('tears in the chest', () => {
     }
     return { v, z, eye, hit, frame }
   }
-  /** Only the indexed triangles in this frame count. The pool also holds the last body's unused vertices. */
+
   function bounds(v: View) {
     const g = v.tears.mesh.geometry,
       p = g.getAttribute('position') as THREE.BufferAttribute,
@@ -555,6 +564,7 @@ describe('tears in the chest', () => {
     for (let i = start; i < start + count; i++) box.expandByPoint(X.fromBufferAttribute(p, g.index!.getX(i)))
     return box
   }
+
   it.each([0, 1, 2, 3, 4, 5])('opens at the first visible triangle of body %i, with depth behind it', body => {
     const { v, z, eye, hit, frame } = chest(body)
     expect(frame()).toBe(0)
@@ -658,7 +668,6 @@ describe('the grid over the body', () => {
         all++
         if (!mask) none++
         for (let k = 0; k < WOUNDS; k++) {
-          // As the shader asks, see hurt().
           const o = k * EACH * 4,
             d = X.set(x - out[o], y - out[o + 1], z - out[o + 2]),
             b = Y.set(out[o + 4], out[o + 5], out[o + 6]),

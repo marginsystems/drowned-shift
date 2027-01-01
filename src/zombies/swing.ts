@@ -1,26 +1,23 @@
-// What hangs on them and is not them: hair, a beard, hems, ropes, weed, the end of a hose. Each is one pendulum on a bone, or two for what bends half way,
-// stepped with the run: it hangs down when the body bends, stays behind when it turns or starts, and goes on when it stops. Only for the eye: nothing in the
-// run asks where they are, and they take nothing from the dice. Plain arrays, no allocation while it runs, and nothing to do when a body lies still.
 import { arc, B, BONES, type Body, long, mul, rotate } from './motion.ts'
 
 export const SWINGS = 10
-/** As the tool writes it into rig.json: what it hangs on, a bone or, from BONES on, the end of one before it in the list, and where it begins and ends in the bind pose. */
+
 export interface SwingFile {
   name: string
   on: number
   at: number[]
   tip: number[]
 }
-/** pull: back to how it was made, per second squared. drag: by what it hangs on, and by the air, per second. most: how far it goes from there, in radians. limp: how fast it
- * gives way when it is thrown above its root, per second: a pendulum would stand there for a while, a wet strand does not. */
+
 interface Kind {
   pull: number
   drag: number
   air: number
   most: number
   limp: number
-  /** how far it may sink into what lies behind it, as a share of its length */ sink?: number
+  sink?: number
 }
+
 const KINDS: Record<string, Kind> = {
   hair: { pull: 6, drag: 4.5, air: 0.6, most: 2.5, limp: 12, sink: 0.35 },
   beard: { pull: 45, drag: 6, air: 0.5, most: 0.9, limp: 0 },
@@ -30,37 +27,30 @@ const KINDS: Record<string, Kind> = {
   scarf: { pull: 6, drag: 3.6, air: 0.7, most: 1.3, limp: 10 },
   hose: { pull: 16, drag: 3, air: 0.2, most: 0.8, limp: 4 },
 }
+
 export interface Hang extends Kind {
   name: string
   on: number
   at: Float32Array
-  /** Its direction in the bind pose, and the length of the pendulum. */
   dir: Float32Array
   long: number
-  /** The body lies behind it: which way is out, and seen from which bone. */
   out: Float32Array
   back: number
-  /** A hem: both thighs push it. */
   hem: boolean
-  /** What it lies on further down, at a third, two thirds and the end of it: the bone, and where, from the joint. So it follows a back that is bent and a thigh that
-   *  is lifted, and stays outside of a round one. None when it lies on nothing but what holds it. */
   under: { bone: number; at: Float32Array }[]
-  /** For what hangs about the hips instead: hips, thighs and trunk, each from a joint to another and as thick as it lies on them. So a rope slides off a thigh and
-   *  hangs down beside it. */
   round: Bar[]
-  /** The same for one that lies: all of the body that is near it, as round as it is, so that it lies on it or falls off its side. */
   lies: Bar[]
 }
-/** r: how thick. stood: the same while its owner stands, 0 for what is not asked about then. */
+
 interface Bar {
   from: number
   to: number
   r: number
   stood: number
 }
-/** Where along a strand it is asked whether it touches the body. */
+
 const SPOTS = [0.4, 0.7, 1]
-/** What it may lie on when its owner is down, from joint to joint, and how thick that is at most. */
+
 const flesh = (): [number, number, number][] => [
   [B.pelvis, B.spine3, 0.17],
   [B.spine3, B.neck, 0.13],
@@ -72,20 +62,21 @@ const flesh = (): [number, number, number][] => [
   [B.armL, B.foreL, 0.07],
   [B.armR, B.foreR, 0.07],
 ]
-/** For one that is down. free: how far a strand may turn there at least, in radians, bend: how
- *  far its middle may sink into the flesh, for a pendulum cannot bend round it, and an end that stands off is worse, pull: how much its own shape still pulls, wet: how it clings to what it is pressed
- *  against (it holds up to a slope of so much), drag: what a strand loses there besides, per second, down and up: how fast it goes over to all that and back, per second. */
+
 const LIES = { free: 2, bend: 0.7, pull: 0.25, wet: 0.8, drag: 3, down: 4, up: 1.8 }
+
 const G = 9.81,
   SHORT = 0.24,
   STILL = 0.0004,
   TRUNK = [0, 1, 2, 3]
+
 const unit = (x: number, y: number, z: number) => {
   const l = long(x, y, z) || 1
   return Float32Array.of(x / l, y / l, z / l)
 }
+
 const C = new Float32Array(3)
-/** How far a point is from the line between two joints. C is the way from there to it. */
+
 function off(x: number, y: number, z: number, p: Float32Array, a: number, b: number) {
   const ux = p[b] - p[a],
     uy = p[b + 1] - p[a + 1],
@@ -99,7 +90,7 @@ function off(x: number, y: number, z: number, p: Float32Array, a: number, b: num
   C[2] = z - uz * t
   return long(C[0], C[1], C[2])
 }
-/** Reads what the tool wrote. A file from before there were any gives none. */
+
 export function readSwings(list: SwingFile[] | undefined, rest: Float32Array): Hang[] {
   const all: Hang[] = [],
     skirt = (list ?? []).some(s => s.name.startsWith('hem'))
@@ -131,7 +122,7 @@ export function readSwings(list: SwingFile[] | undefined, rest: Float32Array): H
             o = bone * 3
           return { bone, at: Float32Array.of(px - rest[o], py - rest[o + 1], pz - rest[o + 2]) }
         })
-    // About the hips it goes round: as thick as in the bind pose, where it lies on them, but no thicker than hips, thighs and trunk are. Only a skirt stands off.
+
     const about = !free && ay < rest[1] + 0.2,
       round = !about
         ? []
@@ -158,7 +149,7 @@ export function readSwings(list: SwingFile[] | undefined, rest: Float32Array): H
         r = Math.min(r, off(ax + x * t, ay + y * t, az + z * t, rest, from * 3, to * 3) * 0.97)
       return [{ from, to, r, stood }]
     })
-    // What falls from the head lies on the neck, the chest and the back, not on the head: that one can hang upside down.
+
     all.push({
       ...kind,
       name: s.name,
@@ -187,7 +178,7 @@ const T = new Float32Array(4),
   U = new Float32Array(3),
   E = new Float32Array(3),
   UP = Float32Array.of(0, 1, 0)
-/** Turns U until its share along `axis` is `share`, the short way. */
+
 function lean(axis: Float32Array, share: number) {
   const a = U[0] * axis[0] + U[1] * axis[1] + U[2] * axis[2]
   let x = U[0] - axis[0] * a,
@@ -206,9 +197,8 @@ function lean(axis: Float32Array, share: number) {
   U[1] = y * k + axis[1] * share
   U[2] = z * k + axis[2] * share
 }
-/** The state of all that hangs on one of them. */
+
 export class Swings {
-  /** Turns in the world like those of the bones, a step ago and now. */
   pq = new Float32Array(SWINGS * 4)
   wq = new Float32Array(SWINGS * 4)
   private x = new Float32Array(SWINGS * 3)
@@ -217,19 +207,20 @@ export class Swings {
   private snap = true
   private quiet = 0
   private loose = 0
+
   constructor() {
     for (let i = 3; i < SWINGS * 4; i += 4) this.pq[i] = this.wq[i] = 1
   }
-  /** Somewhere else, or somebody else: it hangs there at once. */
-  reset() {
+
+  reset(): void {
     this.snap = true
     this.quiet = 0
   }
-  /** Whether there is nothing left to do for a body that lies still. */
-  get rests() {
+
+  get rests(): boolean {
     return this.quiet > 0.4
   }
-  /** wq, wp: the bones in the world. floor: how high it is there. still: the body has not moved since the last step. down: it lies, or is on its way there. */
+
   step(
     body: Body,
     size: number,
@@ -239,7 +230,7 @@ export class Swings {
     dt: number,
     still = false,
     down = false,
-  ) {
+  ): void {
     const all = body.swings
     if (!all.length) return
     this.pq.set(this.wq)
@@ -275,7 +266,7 @@ export class Swings {
           root[i + k] = P[k]
           x[i + k] = o[i + k] = P[k] + D[k] * L
         }
-      // Where it was going, less what the water in it and the air take from that, and the pulls of the earth and of its own shape.
+
       const keep = 1 - (h.drag + h.air + LIES.drag * loose) * dt,
         along = h.drag * dt,
         g = dt * dt,
@@ -287,7 +278,7 @@ export class Swings {
           (pull * (P[k] + D[k] * L - x[i + k]) - (k === 1 ? G : 0)) * g
       const slow = Math.min(1, (9 * dt) / (long(U[0], U[1], U[2]) || 1))
       for (let k = 0; k < 3; k++) U[k] = x[i + k] + U[k] * slow - P[k]
-      // What was thrown up collapses, and to its own side: between two limits it could get caught on the other.
+
       if (U[1] > 0.1 * L) {
         U[1] -= (U[1] - 0.1 * L) * h.limp * dt
         if (D[1] < 0.5) {
@@ -301,13 +292,12 @@ export class Swings {
         U[1] /= l
         U[2] /= l
       } else U.set(D)
-      // Not further from its shape than it bends, not into the body, and not through the floor. A thigh that comes forward takes the hem along.
+
       const far = Math.cos(h.most + Math.max(0, LIES.free - h.most) * loose)
       if (U[0] * D[0] + U[1] * D[1] + U[2] * D[2] < far) lean(D, far)
       let held = false,
         press = 0
       if (loose < 1 && !h.round.length) {
-        // Flat beside one that stands, round beside one that lies.
         let least = h.dir[0] * h.out[0] + h.dir[1] * h.out[1] + h.dir[2] * h.out[2] - (h.sink ?? 0)
         if (h.hem)
           least = Math.min(
@@ -315,7 +305,6 @@ export class Swings {
             least + Math.max(0, thigh(B.thighL * 3, h, rest, wp), thigh(B.thighR * 3, h, rest, wp)) * 0.85,
           )
         if (h.under.length) {
-          // Out is now square to the line along the body, from its root to where its end lies, and at least so far out that it clears what is between.
           for (let k = 2; k >= 0; k--) {
             const m = h.under[k],
               t = m.bone * 3
@@ -362,7 +351,6 @@ export class Swings {
       const low = Math.min(0.98, (floor + 0.015 - P[1]) / L)
       if (U[1] < low && P[1] > floor) press += (low - U[1]) * L
       if (loose > 0 && press > 0) {
-        // Wet as it is, it does not creep on: of its way along what it lies on it loses as much as it is pressed.
         for (let k = 0; k < 3; k++) E[k] = P[k] + U[k] * L - x[i + k] - (P[k] - root[i + k])
         const way = long(E[0], E[1], E[2]),
           k = way > 1e-9 ? Math.min(1, (LIES.wet * press) / way) * loose : 0
@@ -372,14 +360,14 @@ export class Swings {
         U[1] /= w
         U[2] /= w
       }
-      if (U[1] < low && P[1] > floor) lean(UP, low) // the floor has the last word
+      if (U[1] < low && P[1] > floor) lean(UP, low)
       for (let k = 0; k < 3; k++) {
         const to = P[k] + U[k] * L
         moved = Math.max(moved, Math.abs(to - x[i + k]))
         const by = P[k] - root[i + k]
         o[i + k] = held ? to - by - (to - x[i + k] - by) * 0.4 : x[i + k]
         x[i + k] = to
-        /* what it touches holds it back */ root[i + k] = P[k]
+        root[i + k] = P[k]
       }
       arc(D[0], D[1], D[2], U[0], U[1], U[2], T, 0)
       mul(T, 0, tq, q, this.wq, s * 4)
@@ -391,7 +379,7 @@ export class Swings {
     }
   }
 }
-/** How much further out a thigh points than in the bind pose, seen from the hips. N is the way out in the world. */
+
 function thigh(k: number, h: Hang, rest: Float32Array, wp: Float32Array) {
   const x = rest[k + 3] - rest[k],
     y = rest[k + 4] - rest[k + 1],

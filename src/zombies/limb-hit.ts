@@ -1,5 +1,3 @@
-// The stride and reach still play underneath a hit. These springs move
-// the struck side and lose their energy over the next half second.
 import type { ZombieHit, Zombies } from '../contract.ts'
 import { boneAt } from './hits.ts'
 import { B, hand, limb, long, mul, rotate, turn, type Body, type Rig } from './motion.ts'
@@ -14,8 +12,6 @@ class Bend {
   speed = 0
 
   push(strength: number) {
-    // Change velocity at the current bend. Even a burst can only drive
-    // the joint as far as the remaining travel allows.
     const v = this.speed + 22 * strength
     this.speed = Math.max(-24 * (1 + this.value), Math.min(24 * (1 - this.value), v))
   }
@@ -44,7 +40,7 @@ class Side {
     const back = this.back.value,
       across = this.across.value
     if (!back && !across) return
-    // Lead with the collarbone and let the elbow flex as the wrist trails.
+
     const c = clav * 3,
       shrug = Math.abs(back) + Math.abs(across) * 0.5
     layer[c + 1] += sign * back * 0.41
@@ -52,14 +48,11 @@ class Side {
     layer[c + 6] -= shrug * 0.23
   }
 
-  // Ease into the fold so a straight leg does not snap on the first tick.
   get fold() {
     const k = Math.max(0, this.knee.value)
     return k * k * (2 - k)
   }
 
-  // Apply torque after reaching. An elbow raised to strike needs to
-  // swing around a different axis from one hanging by the hip.
   swing(z: Drowned, rig: Rig, body: Body, right: boolean) {
     const arm = right ? B.armR : B.armL,
       back = this.back.value,
@@ -71,8 +64,7 @@ class Side {
     const x = p[a + 3] - p[a],
       y = p[a + 4] - p[a + 1],
       f = p[a + 5] - p[a + 2]
-    // (shoulder to elbow) cross the shot. A little outward travel
-    // lets a straight reach fold when the shot runs along the bone.
+
     const k = 0.94 / (long(x, y, f) || 1)
     const out = (right ? -1 : 1) * Math.abs(back) * 0.22
     turn((0.21 - y * k) * back, (f * across + x * back) * k, out - y * across * k, q, 0)
@@ -99,7 +91,7 @@ export class LimbHits {
   left = new Side()
   right = new Side()
 
-  hit(z: Drowned, body: Body, h: Contact, amount: number, o: Blow) {
+  hit(z: Drowned, body: Body, h: Contact, amount: number, o: Blow): void {
     const a = z.yaw + Math.PI,
       s = Math.sin(a),
       c = Math.cos(a)
@@ -114,8 +106,6 @@ export class LimbHits {
         const side = b < B.thighR ? this.left : this.right
         side.knee.push(strength * (b === B.footL || b === B.footR ? 0.74 : 1))
       } else {
-        // The clavicle scores as chest, but its arm goes with it. Use
-        // the actual pellet direction in the axes of the body.
         const left = b < B.clavR,
           arm = left ? B.armL : B.armR
         if (z.gone[arm]) continue
@@ -130,12 +120,11 @@ export class LimbHits {
     }
   }
 
-  step(layer: Float32Array, dt: number) {
+  step(layer: Float32Array, dt: number): void {
     this.left.step(dt, layer, 1, B.clavL)
     this.right.step(dt, layer, -1, B.clavR)
     const roll = this.roll
-    // Drop the injured hip. Counterrotate the thighs so the feet still
-    // follow their original targets, and let the ribs catch the weight.
+
     layer[B.pelvis * 3 + 2] += roll
     layer[B.thighL * 3 + 2] -= roll
     layer[B.thighR * 3 + 2] -= roll
@@ -143,16 +132,15 @@ export class LimbHits {
     layer[B.spine1 * 3] += this.drop * 1.65
   }
 
-  get roll() {
+  get roll(): number {
     return 0.36 * (this.right.fold - this.left.fold)
   }
-  get drop() {
+
+  get drop(): number {
     return 0.12 * Math.max(this.left.fold, this.right.fold)
   }
 
-  // Undo the shift of each hip at the feet. Keep the ball of the struck
-  // foot in place as its heel comes up and the knee folds forward.
-  feet(z: Drowned, dip: number) {
+  feet(z: Drowned, dip: number): void {
     const p = z.wp,
       w = z.wq,
       s = Math.sin(-this.roll),
@@ -181,10 +169,7 @@ export class LimbHits {
     }
   }
 
-  // Recoil can stall a running clip in its flight phase. Bring the
-  // weight down with the buckle without straightening the struck knee.
-  // Resolve either toe sinking during the transition out of a climb.
-  land(z: Drowned) {
+  land(z: Drowned): void {
     const p = z.wp,
       weight = Math.min(1, this.drop * 19)
     if (!weight) return
@@ -204,7 +189,7 @@ export class LimbHits {
     }
   }
 
-  clear() {
+  clear(): void {
     this.left.clear()
     this.right.clear()
   }

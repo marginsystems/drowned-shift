@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { Mode } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
-/** Several tides, up to 24 at once, and a player who walks through both rooms and shoots now and then. */
 function tides(seed: number, total: number, o: { walk: boolean; kill: number; captured?: boolean }) {
   const s = stage({ seed, ...(o.captured !== undefined && { captured: o.captured }), walk: o.walk, boards: 6 }),
     ids = s.world.windows.map(w => w.id),
@@ -49,7 +48,7 @@ function tides(seed: number, total: number, o: { walk: boolean; kill: number; ca
     t += 1 / 60
     for (; read < s.log.length; read++) if (s.log[read].name === 'zombie:die') dead++
     max.up = Math.max(max.up, s.sim.alive)
-    const up = s.sim.list as Drowned[]
+    const up = s.sim.list
     for (const z of up) {
       if (!z.alive) {
         mark.delete(z.id)
@@ -131,10 +130,10 @@ describe('crowds', () => {
         n = files().rig.bodies.length
       for (let i = 0; i < 24; i++) {
         expect(s.spawn(s.world.windows[i % s.world.windows.length].id, 'walk', 100)).not.toBeNull()
-        const count = Array.from({ length: n }, (_, b) => (s.sim.list as Drowned[]).filter(z => z.body === b).length)
+        const count = Array.from({ length: n }, (_, b) => s.sim.list.filter(z => z.body === b).length)
         expect(Math.max(...count) - Math.min(...count)).toBeLessThanOrEqual(1)
       }
-      first.add((s.sim.list as Drowned[])[0].body)
+      first.add(s.sim.list[0].body)
     }
     expect(first.size).toBeGreaterThan(2)
   })

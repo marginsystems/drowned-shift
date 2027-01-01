@@ -1,4 +1,3 @@
-// No joint leaves its place in one picture: a jump is a step that is much longer than the one before and the one after it.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { Gait } from '../../src/contract.ts'
@@ -6,7 +5,6 @@ import { B, BODY } from '../../src/zombies/motion.ts'
 import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, mulberry, stage } from './stage.ts'
 
-/** The whole life of a few of them, three at a time, shot at every second and a half: head, chest, thigh and arm in turn. */
 function lives(s: ReturnType<typeof stage>, gait: Gait, seconds: number, each: (z: Drowned) => void) {
   const eye = new THREE.Vector3()
   for (const w of s.world.windows.slice(0, 3)) s.spawn(w.id, gait, 160)
@@ -24,9 +22,10 @@ function lives(s: ReturnType<typeof stage>, gait: Gait, seconds: number, each: (
     }
     s.step()
     if (s.sim.list.filter(z => z.alive).length < 2) s.spawn(s.world.windows[i % 3].id, gait, 160)
-    for (const z of s.sim.list as Drowned[]) each(z)
+    for (const z of s.sim.list) each(z)
   }
 }
+
 function jumps(own: boolean, gait: Gait, seed: number, seconds: number) {
   const paths = new Map<number, Float32Array[]>(),
     out: { by: number; what: string }[] = []
@@ -87,8 +86,7 @@ describe.each([
         s.player.health = 100
         if (i % 240 === 0) s.player.position.set(i % 480 ? 8 : -3, 0, i % 480 ? 2.5 : 1)
         s.step()
-        for (const z of s.sim.list as Drowned[]) {
-          // Shoves by others do not count, nor that the root is put under the hips after the climb and after getting up.
+        for (const z of s.sim.list) {
           const w = was.get(z.id),
             v = w ? Math.hypot(z.position.x - w.x - z.pushX / 60, z.position.z - w.z - z.pushZ / 60) * 60 : 0
           if (
@@ -152,7 +150,7 @@ describe.each([
         for (let i = 0; i < 60 * 40; i++) {
           s.player.health = 100
           s.step()
-          for (const z of s.sim.list as Drowned[]) {
+          for (const z of s.sim.list) {
             const w =
               z.state === 'window' && z.since < z.until * 0.5
                 ? windows.find(w => w.position.distanceTo(z.position) < 1.7)

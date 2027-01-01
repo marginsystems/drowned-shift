@@ -1,4 +1,3 @@
-// The legs of those that fall: soles are as long as they are and stand on the floor, nothing is flung round, and what lies still is at rest.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
@@ -12,19 +11,21 @@ import { captured, stage } from './stage.ts'
 
 const GAITS: Gait[] = ['walk', 'run', 'sprint'],
   FEET = [P.footL, P.footR]
+
 const far = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number) =>
   Math.hypot(a[i * 3] - b[j * 3], a[i * 3 + 1] - b[j * 3 + 1], a[i * 3 + 2] - b[j * 3 + 2])
-/** One that hunts. */
+
 function hunter(seed: number, own: boolean) {
   const s = stage({ seed, captured: own, boards: 0 })
   s.player.health = 1e9
   s.player.position.set(8, 0, 2.5)
   s.spawn('w1', GAITS[seed % 3], 500)
-  const z = s.sim.list[0] as Drowned
+  const z = s.sim.list[0]
   for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
   s.run(0.5 + (seed % 7) * 0.11)
   return z.state === 'chase' ? { s, z } : null
 }
+
 function shoot(s: ReturnType<typeof stage>, z: Drowned, push: number, damage: number, bone: number = B.spine3) {
   const a = z.yaw + Math.PI,
     dir = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a))
@@ -85,7 +86,7 @@ describe.each([
               ) /
               l /
               m
-            if (Math.acos(Math.min(1, cos)) > SOLE.most * 2) turned++ // the floor may lift the toes on top of that
+            if (Math.acos(Math.min(1, cos)) > SOLE.most * 2) turned++
           })
           was = x.slice()
         }
@@ -159,7 +160,7 @@ describe('what the falls brought to light', () => {
       z.pushZ = side * 3
       s.step()
       expect(z.going).toBeGreaterThan(own * 0.75)
-    } // apart() takes 0.6 of it before it moves
+    }
   })
   it('one that listened looks at where you are, not at where you were when it last thought of you', () => {
     let seen = 0
@@ -170,18 +171,18 @@ describe('what the falls brought to light', () => {
       for (let i = 0; i < 60 * 50 && !z; i++) {
         if (i % 90 === 0 && s.sim.alive < 6) s.spawn(s.world.windows[n++ % 3].id, 'walk', 1e9)
         s.step()
-        z = (s.sim.list as Drowned[]).find(o => o.hark === 2 && o.since > o.until)
+        z = s.sim.list.find(o => o.hark === 2 && o.since > o.until)
       }
       if (!z) continue
       const eye = s.player.eye(new THREE.Vector3()),
         l = Math.hypot(eye.x - z.position.x, eye.z - z.position.z)
       if (l < WATCH.lost + 0.5) continue
-      // It has you two metres beside where you are, and does not think of you for the next second.
+
       z.see[0] = eye.x + ((eye.z - z.position.z) / l) * 4
       z.see[1] = eye.y
       z.see[2] = eye.z - ((eye.x - z.position.x) / l) * 4
       const turn = (s.ctx.now / WATCH.every) % 1
-      z.seed = (((0.01 - turn + 38) % 1) + 1) / 37 // attend() in scare.ts
+      z.seed = (((0.01 - turn + 38) % 1) + 1) / 37
       s.run(LISTEN.snap - 0.05)
       expect(z.hark).toBe(2)
       const f = new Float32Array(3)

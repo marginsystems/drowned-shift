@@ -1,22 +1,17 @@
-// Fits motion from any humanoid skeleton (BVH, glTF, FBX) to the bones of the drowned. Used by clips.ts here and by the
-// build script of the private motion.
-//
-// The game keeps one convention: in the bind pose every bone's world rotation is the identity, so a clip stores only how
-// far each bone turned away from the bind pose, in the body's own axes (left is +X, up is +Y, forward is +Z).
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import type { ClipFile, RigFile } from '../../src/zombies/motion.ts'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   Q = () => new THREE.Quaternion()
-export const BODY = 23 // bones that clips drive: everything before the fingers
 
-/** The bones of the drowned. rest: where the joints of the first body are in the bind pose. index: name -> number. */
+export const BODY = 23
+
 export interface Rig extends RigFile {
   rest: THREE.Vector3[]
   index: Record<string, number>
 }
-/** One picture of a take: where the pelvis is, and the world rotation of each bone. */
+
 export interface Frame {
   p: THREE.Vector3
   w: THREE.Quaternion[]
@@ -28,8 +23,6 @@ export function readRig(path: string): Rig {
   return { ...j, rest, index: Object.fromEntries(j.bones.map((b, i) => [b, i])) }
 }
 
-// ------------------------------------------------------------ sources
-// A source is { fps, frames, bones: Map name -> index, rest: { p: Vector3[], q: Quaternion[] }, at(frame, p[], q[]) } in metres.
 export interface Source {
   fps: number
   frames: number
@@ -37,6 +30,7 @@ export interface Source {
   rest: { p: THREE.Vector3[]; q: THREE.Quaternion[] }
   at(frame: number, p: THREE.Vector3[], q: THREE.Quaternion[]): void
 }
+
 export function readBVH(path: string, scale = 0.01): Source {
   const text = readFileSync(path, 'utf8'),
     cut = text.indexOf('MOTION'),
@@ -109,7 +103,6 @@ export function readBVH(path: string, scale = 0.01): Source {
   }
 }
 
-// Anything three.js can load: a root object and one clip. The bind pose is the pose the file opens in, unless rest is given.
 export function readObject(
   root: THREE.Object3D,
   clip: THREE.AnimationClip,
@@ -152,7 +145,6 @@ export function readObject(
   }
 }
 
-// ------------------------------------------------------------ maps: our bone -> theirs
 export const UE: Record<string, string> = Object.fromEntries(
   [
     'pelvis',
@@ -166,6 +158,7 @@ export const UE: Record<string, string> = Object.fromEntries(
     ),
   ].map(b => [b, b]),
 )
+
 const sided = (l: string, r: string, f: (side: string) => Record<string, string>): Record<string, string> =>
   Object.fromEntries(
     [
@@ -173,6 +166,7 @@ const sided = (l: string, r: string, f: (side: string) => Record<string, string>
       ['r', r],
     ].flatMap(([s, t]) => Object.entries(f(t)).map(([a, b]) => [`${a}_${s}`, b])),
   )
+
 export const STYLE100: Record<string, string> = {
   pelvis: 'Hips',
   spine_01: 'Chest',
@@ -191,6 +185,7 @@ export const STYLE100: Record<string, string> = {
     ball: t + 'Toe',
   })),
 }
+
 export const MIXAMO: Record<string, string> = {
   pelvis: 'mixamorigHips',
   spine_01: 'mixamorigSpine',
@@ -210,29 +205,29 @@ export const MIXAMO: Record<string, string> = {
   })),
 }
 
-// ------------------------------------------------------------ fitting
 const NEXT: Record<string, string> = { upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' }
-/** World rotations away from the bind pose and the pelvis position, for the frames from..to at 30 fps. */
+
+export interface FitOptions {
+  from?: number
+  to?: number
+  fps?: number
+  mirror?: boolean | undefined
+}
+
 export function fit(
   rig: Rig,
   src: Source,
   map: Record<string, string>,
-  {
-    from = 0,
-    to = src.frames - 1,
-    fps = 30,
-    mirror = false,
-  }: { from?: number; to?: number; fps?: number; mirror?: boolean | undefined } = {},
+  { from = 0, to = src.frames - 1, fps = 30, mirror = false }: FitOptions = {},
 ): Frame[] {
   const n = BODY,
     at = (b: string) => rig.index[b],
     ours = (b: string) => rig.rest[at(b)],
     theirs = (b: string) => src.bones.get(map[b])!
   for (const b of Object.keys(map)) if (theirs(b) === undefined) throw new Error('missing bone ' + map[b])
-  // Turn that takes our limb onto theirs while both stand in their bind poses.
+
   const align: Record<string, THREE.Quaternion> = {}
-  for (const [b, i] of Object.entries(map)) {
-    void i
+  for (const b of Object.keys(map)) {
     const [part, s] = b.split('_'),
       next = NEXT[part] && `${NEXT[part]}_${s}`
     align[b] = Q()
@@ -245,8 +240,7 @@ export function fit(
   align.hand_l = align.lowerarm_l.clone()
   align.hand_r = align.lowerarm_r.clone()
   const inv = Object.fromEntries(Object.keys(map).map(b => [b, src.rest.q[theirs(b)].clone().invert()]))
-  const low = Math.min(...['ball_l', 'ball_r', 'foot_l', 'foot_r'].map(b => src.rest.p[theirs(b)].y)),
-    hip = src.rest.p[theirs('thigh_l')].y,
+  const hip = src.rest.p[theirs('thigh_l')].y,
     ankle = src.rest.p[theirs('foot_l')].y
   const reach = hip - ankle,
     our = ours('thigh_l').y - ours('foot_l').y,
@@ -272,12 +266,12 @@ export function fit(
     const w = Array.from({ length: n }, Q)
     for (const b of Object.keys(map)) w[at(b)].copy(q[theirs(b)]).multiply(inv[b]).multiply(align[b])
     w[at('jaw')].copy(w[at('head')])
-    // Pelvis: height above the ankles is kept as a share of the leg, so that a crouch stays a crouch.
+
     const pel = p[theirs('pelvis')].clone(),
       rel = pel.clone().sub(src.rest.p[theirs('pelvis')]).multiplyScalar(k),
       P = V(rel.x, ours('pelvis').y + rel.y, rel.z)
     const frame = { p: P, w }
-    // The feet go where theirs went: solve each leg for the scaled ankle.
+
     for (const s of ['l', 'r']) {
       const theirAnkle = p[theirs('foot_' + s)],
         hipT = p[theirs('thigh_' + s)],
@@ -288,10 +282,10 @@ export function fit(
     }
     out.push(frame)
   }
-  void low
   if (mirror) out.forEach(f => flip(rig, f))
   return out
 }
+
 function flip(rig: Rig, f: Frame) {
   const w = f.w.map(q => new THREE.Quaternion(q.x, -q.y, -q.z, q.w))
   f.p.x *= -1
@@ -300,14 +294,14 @@ function flip(rig: Rig, f: Frame) {
     f.w[i] = w[rig.index[o]]
   })
 }
-/** World position of one joint in a frame. */
+
 export function joint(rig: Rig, f: Frame, i: number): THREE.Vector3 {
   if (i === 0) return f.p.clone()
   const p = rig.parent[i]
   return joint(rig, f, p).add(rig.rest[i].clone().sub(rig.rest[p]).applyQuaternion(f.w[p]))
 }
-/** Two-bone solve: turns thigh and calf so that the ankle reaches goal, keeping the plane of the knee. */
-export function leg(rig: Rig, f: Frame, s: string, goal: THREE.Vector3) {
+
+export function leg(rig: Rig, f: Frame, s: string, goal: THREE.Vector3): void {
   const ix = (b: string) => rig.index[b + '_' + s],
     T = ix('thigh'),
     C = ix('calf'),
@@ -344,15 +338,15 @@ export function leg(rig: Rig, f: Frame, s: string, goal: THREE.Vector3) {
   )
 }
 
-// ------------------------------------------------------------ cleaning
 const heading = (q: THREE.Quaternion) => {
   const f = V(0, 0, 1).applyQuaternion(q)
   return Math.atan2(f.x, f.z)
 }
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
   up = V(0, 1, 0)
-/** Turns the take so that it travels along +Z, and starts at the origin. face: by where it looks, not by where it goes. */
-export function forward(_rig: Rig, frames: Frame[], { face = false }: { face?: boolean } = {}) {
+
+export function forward(_rig: Rig, frames: Frame[], { face = false }: { face?: boolean } = {}): Frame[] {
   const n = frames.length,
     a = frames[0].p,
     b = frames[n - 1].p,
@@ -374,6 +368,7 @@ export function forward(_rig: Rig, frames: Frame[], { face = false }: { face?: b
   }
   return frames
 }
+
 const FEATURE = [
   'pelvis',
   'neck_01',
@@ -387,13 +382,13 @@ const FEATURE = [
   'ball_l',
   'ball_r',
 ]
-/** Where a loop begins and ends, in frames. The less the score, the better the two fit. */
+
 export interface Loop {
   score: number
   from: number
   to: number
 }
-/** Best place to cut a loop: the two ends look and move alike, and the way between is straight. */
+
 export function findLoop(
   rig: Rig,
   frames: Frame[],
@@ -427,14 +422,14 @@ export function findLoop(
     }
   return best
 }
-/** Cuts frames from..to and bends the end onto the start, so that the last frame equals the first plus the travel. */
+
 export function closeLoop(_rig: Rig, frames: Frame[], { from, to }: { from: number; to: number }, ease = 9): Frame[] {
   const cut = frames.slice(from, to + 1).map(f => ({ p: f.p.clone(), w: f.w.map(q => q.clone()) })),
     n = cut.length - 1,
     first = cut[0],
     last = cut[n]
   const dy = wrap(heading(last.w[0]) - heading(first.w[0]))
-  // Slow drift of the heading, spread over the loop.
+
   cut.forEach((f, i) => {
     const r = Q().setFromAxisAngle(up, (-dy * i) / n)
     f.w.forEach(q => q.premultiply(r))
@@ -454,13 +449,13 @@ export function closeLoop(_rig: Rig, frames: Frame[], { from, to }: { from: numb
   }
   return cut
 }
-/** Takes the travel along Z (and X for one-shots) out of the pose and returns it as a curve in metres. */
-export function split(frames: Frame[], { sway = true } = {}) {
+
+export function split(frames: Frame[], { sway = true } = {}): number[] {
   const n = frames.length,
     x0 = frames[0].p.x,
     z = frames.map(f => f.p.z),
     total = z[n - 1] - z[0]
-  // The body leans and catches up within a step: the root moves with the pelvis, smoothed over about a third of a second.
+
   const root = z.map((_, i) => {
     let s = 0,
       w = 0
@@ -490,8 +485,8 @@ export function split(frames: Frame[], { sway = true } = {}) {
   })
   return root.map(r => r - r0)
 }
-/** Puts the middle of a loop over the root, so that the body stands where the game thinks it stands. */
-export function centre(frames: Frame[]) {
+
+export function centre(frames: Frame[]): Frame[] {
   const n = frames.length,
     x = frames.reduce((s, f) => s + f.p.x, 0) / n,
     z = frames.reduce((s, f) => s + f.p.z, 0) / n
@@ -501,8 +496,8 @@ export function centre(frames: Frame[]) {
   }
   return frames
 }
-/** Metres a second at which a gait that was keyed on the spot walks: how fast the standing sole slides back. */
-export function strideSpeed(rig: Rig, frames: Frame[]) {
+
+export function strideSpeed(rig: Rig, frames: Frame[]): number {
   let s = 0,
     n = 0
   for (let i = 1; i < frames.length; i++)
@@ -517,8 +512,8 @@ export function strideSpeed(rig: Rig, frames: Frame[]) {
     }
   return n ? s / n : 0
 }
-/** Keeps the soles on the floor: lifts what is under it, and in clips that stand, sets the lowest sole to it. */
-export function ground(rig: Rig, frames: Frame[], { stand = true } = {}) {
+
+export function ground(rig: Rig, frames: Frame[], { stand = true } = {}): number {
   const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(b => rig.index[b])
   let low = Infinity
   for (const f of frames) for (const i of feet) low = Math.min(low, joint(rig, f, i).y - rig.rest[i].y)
@@ -528,8 +523,8 @@ export function ground(rig: Rig, frames: Frame[], { stand = true } = {}) {
     })
   return low
 }
-/** Each frame on its own: the lowest joint touches the floor. For what lies, crawls or crouches. */
-export function rest(rig: Rig, frames: Frame[], pad = 0.055) {
+
+export function rest(rig: Rig, frames: Frame[], pad = 0.055): void {
   const ids = [
     'foot_l',
     'foot_r',
@@ -555,8 +550,6 @@ export function rest(rig: Rig, frames: Frame[], pad = 0.055) {
   })
 }
 
-// ------------------------------------------------------------ file
-/** One clip to write. root: how far the travel is at each frame, in metres. */
 export interface Cut {
   name: string
   frames: Frame[]
@@ -564,7 +557,7 @@ export interface Cut {
   loop?: boolean
   marks?: Record<string, number> | undefined
 }
-/** clips: { name, frames, root: number[], loop, marks } -> clips.bin and its table. Rotations are local, 16 bit. */
+
 export function pack(rig: Rig, clips: Cut[]): { bin: Buffer; table: ClipFile } {
   const bytes: Buffer[] = [],
     table: ClipFile['clips'] = [],
@@ -605,7 +598,7 @@ export function pack(rig: Rig, clips: Cut[]): { bin: Buffer; table: ClipFile } {
   }
   return { bin: Buffer.concat(bytes), table: { fps: 30, bones: BODY, per, clips: table } }
 }
-/** Bit 1: the left sole stands, bit 2: the right. It is near the floor and, with the travel added back, does not move. */
+
 function contact(rig: Rig, c: Cut, i: number) {
   let bits = 0
   const n = c.frames.length

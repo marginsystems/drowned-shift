@@ -1,37 +1,60 @@
-// A run without a browser: the test level, a player that walks about, rules that count boards, and the simulation.
 import { existsSync, readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { STEP, type Events, type Gait, type Player, type Rules } from '../../src/contract.ts'
+import { STEP, type Bus, type Events, type Gait, type Player, type Rules } from '../../src/contract.ts'
 import { stubBus } from './stubs.ts'
 import { plainCast, plainClips, plainRig } from '../../src/zombies/fallback.ts'
-import { castOf, readClips, readRig, type ClipFile, type RigFile } from '../../src/zombies/motion.ts'
-import { createSim, type SimCtx } from '../../src/zombies/sim.ts'
-import { makeLevel } from './level.ts'
+import {
+  castOf,
+  readClips,
+  readRig,
+  type Cast,
+  type Clip,
+  type ClipFile,
+  type Rig,
+  type RigFile,
+} from '../../src/zombies/motion.ts'
+import { createSim, type Sim, type SimCtx } from '../../src/zombies/sim.ts'
+import { makeLevel, type Level } from './level.ts'
 
 export function mulberry(seed: number) {
   let a = seed >>> 0
-  return () => {
+  return (): number => {
     a = (a + 0x6d2b79f5) | 0
     let t = Math.imul(a ^ (a >>> 15), 1 | a)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+
 export const dir = new URL('../../public/zombies/', import.meta.url),
-  text = (f: string) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))
-/** Tests that look into a source file must not mind how it is laid out. */
-export const sourceOnOneLine = (file: string) => readFileSync(file, 'utf8').replace(/\s+/g, ' ')
-export const read = (at: URL) => {
+  text = (f: string): unknown => JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as unknown
+
+export const sourceOnOneLine = (file: string): string => readFileSync(file, 'utf8').replace(/\s+/g, ' ')
+
+export interface ClipFiles {
+  table: ClipFile
+  bin: ArrayBuffer
+}
+
+export const read = (at: URL): ClipFiles => {
   const b = readFileSync(new URL('clips.bin', at))
   return {
     table: JSON.parse(readFileSync(new URL('clips.json', at), 'utf8')) as ClipFile,
-    bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
+    bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength),
   }
 }
-/** The private clips. A clone of this repository alone does not have them. */
+
 const own = new URL('../../public/local/zombies/', import.meta.url)
 export const captured = existsSync(new URL('clips.json', own))
-export function files(plain = false, more = false) {
+
+export interface Files {
+  rig: Rig
+  clips: Map<string, Clip>
+  cast: Cast
+  even: Cast
+}
+
+export function files(plain = false, more = false): Files {
   if (plain) {
     const c = plainClips()
     return { rig: readRig(plainRig), clips: readClips(c.table, c.bin), cast: plainCast, even: plainCast }
@@ -52,27 +75,47 @@ export function files(plain = false, more = false) {
     even: cast,
   }
 }
-export function stage(
-  o: {
-    seed?: number
-    plain?: boolean
-    captured?: boolean
-    boards?: number
-    walk?: boolean
-    up?: number
-    /** other clips, laid over the free ones */ dress?: ((f: ReturnType<typeof files>) => void) | undefined
-  } = {},
-) {
+
+export interface StageOptions {
+  seed?: number
+  plain?: boolean
+  captured?: boolean
+  boards?: number
+  walk?: boolean
+  up?: number
+  dress?: ((f: Files) => void) | undefined
+}
+
+export interface Logged {
+  t: number
+  name: string
+  e: unknown
+}
+
+export interface Stage extends Level {
+  bus: Bus
+  log: Logged[]
+  player: Player & { yaw: number }
+  rules: Rules & { tide: number }
+  boards: Map<string, number>
+  ctx: SimCtx
+  sim: Sim
+  step: () => void
+  spawn: (id: string, gait?: Gait, health?: number) => number | null
+  stats: { hurt: number }
+  run: (seconds: number, each?: () => void) => void
+}
+
+export function stage(o: StageOptions = {}): Stage {
   const level = makeLevel(),
     up = o.up ?? 0,
     bus = stubBus(),
-    log: { t: number; name: string; e: unknown }[] = []
+    log: Logged[] = []
   const hurt: number[] = [],
     position = new THREE.Vector3(0, up, 1),
     stats = { hurt: 0 }
   if (up) {
-    // The same level on another storey.
-    const path = level.world.path
+    const path = level.world.path.bind(level.world)
     level.world.path = (a, b) => path(a, b).map(p => p.setY(up))
     for (const b of new Set([...level.boxes, level.door])) {
       b.y0 += up
@@ -132,6 +175,7 @@ export function stage(
       [-3, 2],
     ]
   let leg = 0
+
   function step() {
     ctx.now += STEP
     if (o.walk) {
@@ -151,6 +195,7 @@ export function stage(
     }
     sim.step(STEP)
   }
+
   const spawn = (id: string, gait: Gait = 'walk', health = 100) =>
     sim.spawn(
       level.world.windows.find(w => w.id === id)!,

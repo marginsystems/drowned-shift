@@ -50,11 +50,11 @@ it('their skin takes only a part of the colour of a warm lamp: after all light i
   expect(PALE.much).toBeGreaterThan(0.5)
   expect(PALE.much).toBeLessThan(1)
   expect(PALE.tint[1]).toBeGreaterThan(PALE.tint[0])
-  expect(Math.max(...PALE.tint)).toBeLessThanOrEqual(1.4) // green against red, and no glow
+  expect(Math.max(...PALE.tint)).toBeLessThanOrEqual(1.4)
   const own = readFileSync('src/zombies/view.ts', 'utf8')
   expect(own).toContain("replace('#include <opaque_fragment>', WAN)")
-  expect(own).toContain('if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }') // the mark of skin: below 0
+  expect(own).toContain('if (piece.w < 0.5) { vTone *= vWorn.rgb; vWorn.a = -1.0; }')
   for (const list of OUTFITS)
     for (const o of list)
-      for (let i = 7; i < 32; i += 4) if (!o.off.length) expect(o.texels[i]).toBeGreaterThanOrEqual(0) // no cloth has it
+      for (let i = 7; i < 32; i += 4) if (!o.off.length) expect(o.texels[i]).toBeGreaterThanOrEqual(0)
 })

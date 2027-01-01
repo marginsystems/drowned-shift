@@ -1,11 +1,5 @@
-// What a hip, a knee and an ankle let a leg do. The points of a body that falls only know how long its bones are: left alone a thigh ends up beside the head, a
-// knee bends to the side, and the toes point backwards.
 import { P } from './points.ts'
 
-/** About what nineteen of twenty of all that walk, climb, crawl and strike do. behind, front: how far a thigh swings back and up to the front from where it hangs, in radians. across,
- *  out: how far to the side, as a sine. least, most: how far the thigh is turned about itself, out is more: for a knee that bends elsewhere wrings it. toes: how far
- *  they point beside where the knee does. A fall may begin with more, and close is how fast that goes, in radians a second. share, step: how much of what is over is taken back
- *  each time, and at most, in radians. knee, hip: how much of it these do, and not the foot. calm: how much of it is no speed. */
 export const LEGS = {
   behind: -0.45,
   front: 1.9,
@@ -21,18 +15,17 @@ export const LEGS = {
   hip: 0.3,
   calm: 0.5,
 }
+
 const HIPS = [P.thighL, P.thighR],
   HALF = (LEGS.behind + LEGS.front) / 2,
   HALFWAY = (LEGS.least + LEGS.most) / 2
-/** What is over a limit now, less what the fall began with. */
+
 function past(strain: Float32Array, i: number, over: number, first: boolean, close: number) {
   if (first) strain[i] = Math.min(over, Math.max(0, strain[i] - close))
   over -= strain[i]
   return over > 0 ? Math.min(LEGS.step, over * LEGS.share) : 0
 }
 
-/** Both legs. f0: the axes of the hips, to the left, up and forward. rest: for each leg where the thigh points and the axis of its knee, in these axes, as it stands. axis: of the skin of
- *  each leg, see Knees. stands: 1 for the left foot, 2 for the right one that is held where it is, and 4 and 8 if only its toes are. first: once a step the limits close, by so much, or give way, for one that lies. */
 export function legs(
   x: Float32Array,
   o: Float32Array,
@@ -44,7 +37,7 @@ export function legs(
   first: boolean,
   close: number,
   detached = 0,
-) {
+): void {
   const calm = LEGS.calm,
     Xx = f0[0],
     Xy = f0[1],
@@ -63,8 +56,7 @@ export function legs(
       side = i ? -1 : 1,
       s = i * 4,
       r = i * 6
-    // Keep shaping the whole leg for the intact skin. At a cut the joint
-    // beyond it takes all of the correction and the nearer joint none.
+
     const looseKnee = detached & (1 << (HIPS[i] + 1)),
       looseAnkle = detached & (1 << (HIPS[i] + 2))
     if (detached & (1 << (HIPS[i] + 3))) stands &= ~(5 << i)
@@ -75,7 +67,7 @@ export function legs(
     ux /= l
     uy /= l
     uz /= l
-    // The thigh, up to the front or back, and to the side.
+
     const up = -(ux * Yx + uy * Yy + uz * Yz),
       fore = ux * Zx + uy * Zy + uz * Zz,
       out = (ux * Xx + uy * Xy + uz * Xz) * side
@@ -136,7 +128,7 @@ export function legs(
       uy = (x[k + 1] - x[a + 1]) / l
       uz = (x[k + 2] - x[a + 2]) / l
     }
-    // About what the knee bends, from where that axis would be, had the thigh only swung.
+
     let gx = x[e] - x[k],
       gy = x[e + 1] - x[k + 1],
       gz = x[e + 2] - x[k + 2]
@@ -166,7 +158,6 @@ export function legs(
       else if (turn < HALFWAY - Math.PI) turn += 2 * Math.PI
       by = past(strain, s + 2, Math.max(0, turn - LEGS.most, LEGS.least - turn), first, close)
       if (by > 0) {
-        // The foot goes round the thigh, and the knee a little the other way.
         by *= Math.min(1, (bent - 0.12) / 0.28) * side * (turn > HALFWAY ? 1 : -1)
         dx = nx * by
         dy = ny * by
@@ -192,7 +183,7 @@ export function legs(
         gz = x[e + 2] - x[k + 2]
       }
     }
-    // The toes go round the shin.
+
     const g = 1 / (Math.sqrt(gx * gx + gy * gy + gz * gz) || 1)
     gx *= g
     gy *= g
@@ -216,12 +207,11 @@ export function legs(
       vx = gy * sz - gz * sy,
       vy = gz * sx - gx * sz,
       vz = gx * sy - gy * sx,
-      wide = Math.atan2(fx * vx + fy * vy + fz * vz, cos) // minus the angle from the front to the toes
+      wide = Math.atan2(fx * vx + fy * vy + fz * vz, cos)
     by = past(strain, s + 3, Math.max(0, Math.abs(wide) - LEGS.toes), first, close)
     if (by <= 0) continue
     if (wide < 0) by = -by
     if (stands & (1 << i)) {
-      // Of one that stands the knee comes round to the toes, about the line from the hip to the ankle.
       const px = x[e] - x[a],
         py = x[e + 1] - x[a + 1],
         pz = x[e + 2] - x[a + 2],

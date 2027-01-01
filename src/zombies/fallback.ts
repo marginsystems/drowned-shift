@@ -1,6 +1,5 @@
-// What the drowned are made of when no file can be read: a skeleton, a few clips from sines and a body from capsules.
-// Plain, but it rises, climbs, hunts and dies. The tests run on it too.
 import * as THREE from 'three'
+import type { BodyMesh } from './files.ts'
 import { B, BODY, BONES, type Cast, type ClipFile, type RigFile } from './motion.ts'
 import { shapes } from './hits.ts'
 
@@ -49,10 +48,12 @@ const JOINTS = [
   [-0.486, 1.115, 0.249],
   [-0.464, 1.107, 0.272],
 ]
+
 const PARENT = [
   -1, 0, 1, 2, 3, 4, 5, 3, 7, 8, 9, 3, 11, 12, 13, 0, 15, 16, 17, 0, 19, 20, 21, 10, 23, 10, 25, 10, 27, 10, 29, 10, 31,
   14, 33, 14, 35, 14, 37, 14, 39, 14, 41,
 ]
+
 export const plainRig: RigFile = {
   bones: [],
   parent: PARENT,
@@ -72,6 +73,7 @@ export const plainRig: RigFile = {
 }
 
 const swipe = [{ clip: 'swipe', hit: 0.3, end: 1.15 }]
+
 export const plainCast: Cast = {
   idle: ['idle'],
   walk: ['walk_drag'],
@@ -85,9 +87,12 @@ export const plainCast: Cast = {
   up: ['idle'],
   climb: { up: 'climb' },
 }
+
 type Key = (u: number, set: (bone: number, x: number, y: number, z: number) => void) => { y?: number; sole?: number }
+
 const PER = 3 + BODY * 4 + 2,
   TAU = Math.PI * 2
+
 const legs = (u: number, a: number, set: (b: number, x: number, y: number, z: number) => void) => {
   const s = Math.sin(u * TAU) * a
   set(B.thighL, -s, 0, 0)
@@ -96,10 +101,12 @@ const legs = (u: number, a: number, set: (b: number, x: number, y: number, z: nu
   set(B.calfR, Math.max(0, -Math.cos(u * TAU)) * a * 1.3, 0, 0)
   return { y: -0.02 * a, sole: Math.cos(u * TAU) < 0 ? 1 : 2 }
 }
+
 const arms = (set: (b: number, x: number, y: number, z: number) => void, x: number, wide = 0.7) => {
   set(B.armL, -x, 0, -wide)
   set(B.armR, -x, 0, wide)
 }
+
 const LIST: [string, number, number, Key][] = [
   [
     'idle',
@@ -214,6 +221,7 @@ const LIST: [string, number, number, Key][] = [
     },
   ],
 ]
+
 export function plainClips(): { table: ClipFile; bin: ArrayBuffer } {
   const clips: ClipFile['clips'] = [],
     out: number[] = [],
@@ -241,7 +249,8 @@ export function plainClips(): { table: ClipFile; bin: ArrayBuffer } {
   }
   return { table: { fps: 30, bones: BODY, per: PER, clips }, bin: Int16Array.from(out).buffer }
 }
-export function plainBody() {
+
+export function plainBody(): BodyMesh[][] {
   const pos: number[] = [],
     nor: number[] = [],
     uv: number[] = [],

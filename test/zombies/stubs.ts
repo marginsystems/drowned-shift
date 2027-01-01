@@ -1,4 +1,3 @@
-// What the drowned need from other parts, in a few lines, so that their tests and pages do not reach into other folders.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Assets, Bus, Events } from '../../src/contract.ts'
 
@@ -17,6 +16,7 @@ export function stubBus(): Bus {
     },
   }
 }
+
 export function stubAssets(local: readonly string[] = []): Assets {
   const get = async (p: string) => {
     const r = await fetch(p)
@@ -26,7 +26,7 @@ export function stubAssets(local: readonly string[] = []): Assets {
   return {
     gltf: p => new GLTFLoader().loadAsync(p),
     texture: () => Promise.reject(new Error('no textures here')),
-    json: async p => (await get(p)).json(),
+    json: async <T>(p: string) => (await get(p)).json() as Promise<T>,
     binary: async p => (await get(p)).arrayBuffer(),
     pixels: async p => createImageBitmap(await (await get(p)).blob()),
     optional: async (load, key) => {

@@ -5,8 +5,6 @@ import { B } from '../../src/zombies/motion.ts'
 import { RADIUS } from '../../src/zombies/tuning.ts'
 import { stage } from './stage.ts'
 
-// The same walker in the clear aisle every time. Compare the moving shoulders
-// with a centre hit at the same gait phase to remove their usual sway.
 function walker() {
   const s = stage({ seed: 3, boards: 0 })
   s.player.position.set(-3, 0, 3.6)
@@ -16,6 +14,7 @@ function walker() {
   s.run(0.5)
   expect(z.state).toBe('chase')
   const at = (bone: number) => new Vector3().fromArray(z.wp, bone * 3)
+
   function shoot(dir: Vector3, offset = 0, push = 2.2, amount = 34, weapon = 'sidearm') {
     const point = at(B.spine3).addScaledVector(dir, -0.1)
     point.x += offset
@@ -26,6 +25,7 @@ function walker() {
       push,
     })
   }
+
   return { ...s, z, at, shoot }
 }
 
@@ -86,9 +86,10 @@ describe('a shot into a moving chest', () => {
       expect(z.position.z).toBeGreaterThan(start - back + 0.15)
       return back
     }
+
     const pistol = retreat(2.2, 34, 'sidearm')
     expect(pistol).toBeGreaterThan(0.01)
-    // Two pellets out of ten give 60% of the full shell's 8.5 m/s.
+
     const partial = retreat(5.1, 40, 'pump')
     expect(partial).toBeGreaterThan(pistol + 0.04)
     expect(retreat(8.5, 200, 'pump')).toBeGreaterThan(partial)
@@ -97,7 +98,7 @@ describe('a shot into a moving chest', () => {
   it('keeps a rapid burst inside the wall and resumes pursuit', () => {
     const s = walker(),
       { z } = s
-    // West wall of the test room. Leave three centimetres to the capsule.
+
     const limit = -7 + 0.12 + RADIUS
     z.position.set(limit + 0.03, 0, -3.8)
     z.yaw = Math.PI
@@ -166,8 +167,9 @@ it('releases the boards even on a short braced step during a burst', () => {
   const z = s.sim.list[0]
   for (let i = 0; i < 1500 && z.state !== 'window'; i++) s.step()
   expect(z.state).toBe('window')
-  // Light, steep rounds allow the grip to return before the brace wears off.
+
   const dir = new Vector3(0, -1, -0.2).normalize()
+
   function tap() {
     const point = new Vector3().fromArray(z.wp, B.spine3 * 3)
     s.sim.damage({ id: z.id, part: 'torso', point, normal: dir.clone().negate(), distance: 3 }, 12, {
@@ -177,6 +179,7 @@ it('releases the boards even on a short braced step during a burst', () => {
       by: 'gun',
     })
   }
+
   tap()
   s.run(4 * STEP)
   tap()

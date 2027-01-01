@@ -9,26 +9,27 @@ import { dir, files, stage } from './stage.ts'
 
 const { rig } = files()
 let view: View
+
 async function geometry(name: string) {
-  // Load the shipped triangles and joint weights. Drop the image references
-  // so GLTFLoader can read the GLB in Node without any browser image codecs.
   const file = readFileSync(new URL(name, dir)),
     end = 20 + file.readUInt32LE(12)
-  const json = JSON.parse(file.toString('utf8', 20, end))
+  const json = JSON.parse(file.toString('utf8', 20, end)) as Record<string, unknown> & { materials: unknown[] }
   json.materials = json.materials.map(() => ({}))
   for (const key of ['images', 'textures', 'samplers', 'extensionsRequired', 'extensionsUsed']) delete json[key]
   file.fill(32, 20, end)
   file.write(JSON.stringify(json), 20, end - 20)
   return (await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, '')).scene
 }
+
 beforeAll(async () => {
   view = new View(rig, bodiesFrom(await geometry('bodies.glb'), rig.bodies.length, 1), 1)
   const close = view.refine(closeFrom(await geometry('close.glb'), rig.bodies.length))
-  // Close detail becomes eligible only once its warm-up draw has finished.
+
   for (const part of close.children) (part.onAfterRender as () => void)()
 })
 
 const forward = new Vector3(0, 0, -1)
+
 function target(close: boolean) {
   const s = stage({ boards: 0 }),
     { sim } = s
@@ -36,7 +37,7 @@ function target(close: boolean) {
   const z = sim.list[0],
     body = rig.bodies[0]
   z.body = 0
-  z.outfit = 2 // no hat
+  z.outfit = 2
   z.size = 1
   z.position.set(-3, 0, 1)
   const joint = (b: number) => new Vector3().fromArray(z.wp, b * 3)
@@ -57,8 +58,7 @@ function target(close: boolean) {
   expect(view.group.getObjectByName('drowned-0-near')?.visible).toBe(close)
   const at = (p: Vector3) => p.clone().addScaledVector(forward, -1)
   const ray = (from: Vector3, max = 2) => view.surfaceRay(sim.list, sim.tick, from, forward, max)
-  // Preserve every bone length, rotating the hand and fingers as a unit.
-  // The previous pose still has the arm down.
+
   function forearm(to: Vector3, direction: Vector3) {
     const elbow = joint(B.foreL)
     const q = new Quaternion().setFromUnitVectors(joint(B.handL).sub(elbow).normalize(), direction.normalize())
@@ -72,6 +72,7 @@ function target(close: boolean) {
     }
     return (t: number) => at(to.clone().lerp(joint(B.handL), t))
   }
+
   function cut(from: Vector3) {
     const hit = ray(from)!
     expect(hit).toMatchObject({ id: z.id, part: 'arm', bone: B.foreL })
@@ -80,6 +81,7 @@ function target(close: boolean) {
     expect(z.alive).toBe(true)
     expect(z.gone[B.head]).toBe(0)
   }
+
   return { z, sim, joint, at, ray, cut, body, forearm, frame }
 }
 
@@ -147,7 +149,7 @@ describe.each([false, true])('cleaver contact with the posed skin, close detail 
     const behind = ray(through)!
     expect(behind).toMatchObject({ part: 'head' })
     expect(behind.distance).toBeGreaterThan(distance)
-    // Blood off keeps the arm visible. It must still shield the face.
+
     frame(false)
     expect(ray(through)?.part).toBe('arm')
   })
@@ -172,7 +174,7 @@ describe.each([false, true])('cleaver contact with the posed skin, close detail 
 
   it('shortens the remaining sleeve on the next swing without ever hitting a lost section', () => {
     const { sim, z, ray, joint, cut, forearm } = target(close)
-    // Look across the forearm so a ray past the cut cannot hit the cap.
+
     const along = forearm(joint(B.foreL), new Vector3(1, 0, 0))
     expect(ray(along(0.85))?.bone).toBe(B.foreL)
     cut(along(0.68))

@@ -6,8 +6,6 @@ import { Mode } from '../../src/zombies/sim.ts'
 import { CHARGE } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
-// The aisle below w1 has a clear shot down its length. Stepping behind
-// the packing table to the player's right breaks it.
 function aisle(own: boolean) {
   const s = stage({ seed: 3, boards: 0, captured: own })
   s.player.position.set(-3, 0, 3.6)

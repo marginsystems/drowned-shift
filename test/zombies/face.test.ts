@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { STEP, type ZombieHit } from '../../src/contract.ts'
+import { STEP } from '../../src/contract.ts'
 import { type Doing, Face, SHAPES } from '../../src/zombies/face.ts'
 import { facesOf } from '../../src/zombies/files.ts'
 import { B, BONES } from '../../src/zombies/motion.ts'
@@ -11,7 +11,7 @@ import { stage } from './stage.ts'
 
 const at = Object.fromEntries(SHAPES.map((n, i) => [n, i])) as Record<(typeof SHAPES)[number], number>
 const calm: Doing = { alive: true, attack: false, stare: false, hurt: false, feign: false, pace: 0 }
-/** One alone. tell: what happens to it at which second. */
+
 function watch(
   seed: number,
   seconds: number,
@@ -30,6 +30,7 @@ function watch(
   }
   return out
 }
+
 const seeds = [0.03, 0.18, 0.31, 0.52, 0.77, 0.94]
 
 describe('the face', () => {
@@ -138,7 +139,7 @@ describe('the face', () => {
       const low = watch(seed, 2, {}, [], new Float32Array([0, -0.35])),
         level = watch(seed, 2)
       expect(low[60].w[at.lidL]).toBeGreaterThan(level[60].w[at.lidL] + 0.2)
-      expect(Math.max(...watch(seed, 30, { stare: true }).map(x => x.w[at.lidL]))).toBeLessThan(0.3) // who stares does not blink
+      expect(Math.max(...watch(seed, 30, { stare: true }).map(x => x.w[at.lidL]))).toBeLessThan(0.3)
     }
     expect(apart).toBeGreaterThanOrEqual(5)
   })
@@ -185,7 +186,7 @@ describe('the face', () => {
         expect(r.jaw).toBe(a.jaw)
       }
       for (const k of ['wide', 'rage', 'scream', 'pain', 'breath', 'crooked'] as const) expect(a.w[at[k]]).toBe(0)
-      expect(Math.max(...end.slice(0, 30).map(r => r.w[at.pain]))).toBeGreaterThan(0.5) // but first it hurts
+      expect(Math.max(...end.slice(0, 30).map(r => r.w[at.pain]))).toBeGreaterThan(0.5)
     }
     expect(
       new Set(
@@ -245,7 +246,7 @@ describe('faces in a run', () => {
     for (const lying of [false, true]) {
       const s = stage({ seed: 4, boards: 0 })
       s.player.health = 1e9
-      for (const w of s.world.windows.slice(0, 5)) s.spawn(w.id, 'run', 300) // one plays dead only among others
+      for (const w of s.world.windows.slice(0, 5)) s.spawn(w.id, 'run', 300)
       const z = s.sim.list[0],
         jaw = () => {
           const q = z.wq,
@@ -266,7 +267,7 @@ describe('faces in a run', () => {
             distance: 1,
             point: at.set(z.wp[9], z.wp[10], z.wp[11]),
             normal: dir,
-          } as ZombieHit,
+          },
           much,
           { dir, push, weapon: 'sidearm', by: 'gun' },
         )
@@ -370,7 +371,7 @@ describe('the shapes in the file', () => {
           const j = J[i * 4 + q]
           if (W[i * 4 + q] > 0 && ((j >= B.armL && j <= B.handL) || (j >= B.armR && j < BONES))) limb++
         }
-        expect(limb).toBe(0) // from the right arm on the skeleton has only limbs: arm, legs and all fingers
+        expect(limb).toBe(0)
       }
     }
   })
@@ -417,7 +418,7 @@ describe('the shapes in the file', () => {
       d = map.image.data as Uint16Array
     expect(count).toBe(ACROSS + 4)
     expect(geometry.morphAttributes).toEqual({})
-    expect(facesOf(geometry)!.map).toBe(map) // the same file, read again from what the game keeps
+    expect(facesOf(geometry)!.map).toBe(map)
     expect(map.image.width).toBe(ACROSS * 2)
     expect(map.image.height).toBe(2 * SHAPES.length)
     for (let k = 0; k < SHAPES.length; k++)

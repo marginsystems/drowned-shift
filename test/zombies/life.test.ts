@@ -6,7 +6,9 @@ const SETS: [string, { plain?: boolean; captured?: boolean }][] = [
   ['with their files', {}],
   ['with no files', { plain: true }],
 ]
+
 if (captured) SETS.push(['with the captured motion', { captured: true }])
+
 describe.each(SETS)('one drowned %s', (_n, set) => {
   it('rises, takes the boards off, climbs in, finds the player, strikes and dies', () => {
     const s = stage({ ...set, boards: 2 }),

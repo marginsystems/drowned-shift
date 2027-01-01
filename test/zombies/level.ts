@@ -1,7 +1,6 @@
-// A small level for tests and for dev/zombies.html: two rooms with a doorway between them, a third behind a closed door,
-// tables, four windows and a slip. Boxes only, with the same promises as the real World.
 import * as THREE from 'three'
 import type { DoorSpot, Hit, WindowSpot, World } from '../../src/contract.ts'
+
 export interface Box {
   x0: number
   x1: number
@@ -11,6 +10,7 @@ export interface Box {
   z1: number
   kind: 'wall' | 'table' | 'floor' | 'sill' | 'lintel'
 }
+
 const H = 3,
   T = 0.12,
   CELL = 0.2,
@@ -19,13 +19,20 @@ const H = 3,
   NX = 125,
   NZ = 70
 
-export function makeLevel(open = new Set<string>()) {
+export interface Level {
+  world: World
+  boxes: Box[]
+  door: Box
+  solid: () => Box[]
+}
+
+export function makeLevel(open = new Set<string>()): Level {
   const boxes: Box[] = [],
     windows: WindowSpot[] = [],
     doors: DoorSpot[] = []
   const box = (kind: Box['kind'], x0: number, x1: number, z0: number, z1: number, y0 = 0, y1 = H) =>
     boxes.push({ kind, x0, x1, y0, y1, z0, z1 })
-  /** A wall along x or z with holes: [centre, width, sill]. A sill of 0 is a doorway. */
+
   function wall(axis: 'x' | 'z', at: number, a: number, b: number, holes: [number, number, number][]) {
     const put = (kind: Box['kind'], p: number, q: number, y0: number, y1: number) =>
       axis === 'x' ? box(kind, p, q, at - T, at + T, y0, y1) : box(kind, at - T, at + T, p, q, y0, y1)
@@ -38,6 +45,7 @@ export function makeLevel(open = new Set<string>()) {
     }
     put('wall', p, b, 0, H)
   }
+
   box('floor', -20, 30, -20, 20, -1, 0)
   wall('x', -5, -7, 13, [
     [-3, 1.3, 0.95],
@@ -90,6 +98,7 @@ export function makeLevel(open = new Set<string>()) {
   const shut = [...boxes, door],
     solid = () => (open.has('closed') ? boxes : shut)
   let grid: Uint8Array
+
   function flood() {
     grid = new Uint8Array(NX * NZ)
     for (let j = 0; j < NZ; j++)
@@ -104,6 +113,7 @@ export function makeLevel(open = new Set<string>()) {
           }
       }
   }
+
   flood()
   const cell = (p: THREE.Vector3) => {
     let i = Math.round((p.x - X0) / CELL),
@@ -131,6 +141,7 @@ export function makeLevel(open = new Set<string>()) {
       if (grid[Math.round(ay + ((by - ay) * k) / n) * NX + Math.round(ax + ((bx - ax) * k) / n)]) return false
     return true
   }
+
   function path(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3[] {
     const s = cell(a),
       e = cell(b)
@@ -184,6 +195,7 @@ export function makeLevel(open = new Set<string>()) {
     out[out.length - 1].copy(b)
     return out
   }
+
   function ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null {
     let best = max,
       n = 0,
@@ -191,8 +203,8 @@ export function makeLevel(open = new Set<string>()) {
       hit: Box | null = null,
       t0 = 0,
       t1 = 0,
-      a = -1,
-      g = 0
+      a: number,
+      g: number
     const slab = (k: number, at: number, by: number, lo: number, hi: number) => {
       if (Math.abs(by) < 1e-9) return at >= lo && at <= hi
       const u = (lo - at) / by,
@@ -234,6 +246,7 @@ export function makeLevel(open = new Set<string>()) {
       surface: 'concrete',
     }
   }
+
   function move(p: THREE.Vector3, delta: THREE.Vector3, r: number, h: number) {
     p.x += delta.x
     p.z += delta.z
@@ -273,6 +286,7 @@ export function makeLevel(open = new Set<string>()) {
       }
     return { ground: ground ? ('concrete' as const) : null, hitWall, hitHead: false }
   }
+
   const none = () => {}
   const world: World = {
     init: async () => {},

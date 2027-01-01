@@ -1,10 +1,9 @@
-// Where a shot meets what one sees. The simulation knows only capsules, so the view looks for the place on the mesh, once for each wound, when it draws it for the first time.
 import type * as THREE from 'three'
 import { B, rotate } from './motion.ts'
 
 export const trunk: readonly number[] = [B.pelvis, B.spine1, B.spine2, B.spine3, B.clavL, B.clavR]
-export const RIM_WIDTH = 0.016 // metres over which the skin folds in to close the cut
-export const RIMS = 4 // one end per attached limb, or both ends of a loose piece
+export const RIM_WIDTH = 0.016
+export const RIMS = 4
 
 const FROM = 0.7,
   TO = 0.3,
@@ -12,7 +11,7 @@ const FROM = 0.7,
   WEED = 6,
   C = new Float32Array(3),
   N = new Float32Array(6)
-/** What meet() found: the place in the bind pose, and the three corners with how much of each. */
+
 export const met = {
   place: new Float32Array(3),
   corner: new Uint32Array(3),
@@ -24,7 +23,6 @@ export const met = {
   face: new Float32Array(3),
 }
 
-/** One body: its triangles, sorted by the bone that moves most of each, so that a line needs to look at only a few of them. */
 export class Skin {
   private piece: Uint8Array
   private rims = -1
@@ -38,6 +36,7 @@ export class Skin {
   private known: Uint32Array
   private pose = 0
   private joints: number
+
   constructor(g: THREE.BufferGeometry, joints: number) {
     this.joints = joints
     const P = g.getAttribute('position'),
@@ -69,7 +68,6 @@ export class Skin {
     }
     const sum = new Float32Array(joints)
     for (let t = 0; t < count; t++) {
-      // Hair and weed let a shot through.
       const p = kind ? Math.round(kind.getW(corner(t * 3))) : 0
       if (p === HAIR || p === WEED) {
         own[t] = 255
@@ -120,12 +118,12 @@ export class Skin {
       this.ball[o + 3] = r * 1.1 + 0.05
     }
   }
-  /** From here on the bones are others. */
-  moved(rims = -1) {
+
+  moved(rims = -1): void {
     this.pose++
     this.rims = rims
   }
-  /** d, row: the bones as they are drawn (see view.ts). Goes along the line from 70 cm before the place to a little behind it, and takes the first surface that faces it. */
+
   meet(
     d: Float32Array,
     row: number,
@@ -138,7 +136,7 @@ export class Skin {
     wear?: Float32Array,
     from = -FROM,
     near = TO,
-  ) {
+  ): boolean {
     const X = this.X,
       B = this.ball,
       K = this.corners
@@ -174,7 +172,7 @@ export class Skin {
           py = dz * bx - dx * bz,
           pz = dx * by - dy * bx,
           e = ax * px + ay * py + az * pz
-        if (e < 1e-10) continue // it faces away
+        if (e < 1e-10) continue
         const sx = x - X[i],
           sy = y - X[i + 1],
           sz = z - X[i + 2],
@@ -196,7 +194,7 @@ export class Skin {
       }
     }
     if (i0 < 0) return false
-    // The surface normal in the posed mesh, before going back to bind space.
+
     const a = K[i0] * 3,
       b = K[i0 + 1] * 3,
       c = K[i0 + 2] * 3
@@ -235,16 +233,16 @@ export class Skin {
     }
     return true
   }
-  /** The middle of what a bone moves, as it is now, in C. */
-  middle(d: Float32Array, row: number, j: number) {
+
+  middle(d: Float32Array, row: number, j: number): Float32Array {
     const o = row + j * 8,
       g = d[o + 7]
     rotate(d, o, this.ball[j * 4] * g, this.ball[j * 4 + 1] * g, this.ball[j * 4 + 2] * g, C, 0)
     for (let i = 0; i < 3; i++) C[i] += d[o + 4 + i]
     return C
   }
-  /** A way in the world, as it is in the bind pose at the place that was found. */
-  back(d: Float32Array, row: number, x: number, y: number, z: number, out: Float32Array, at: number) {
+
+  back(d: Float32Array, row: number, x: number, y: number, z: number, out: Float32Array, at: number): void {
     let a = 0,
       b = 0,
       c = 0
@@ -268,9 +266,7 @@ export class Skin {
     out[at + 1] = b / l
     out[at + 2] = c / l
   }
-  /** A ring of points around the entry in bind space. Project all of them in
-   * one pass over the local triangles. Keep the outer layer, including a coat
-   * over a shirt, but never attach a point to a missing apron or to a sleeve. */
+
   pin(
     points: Float32Array,
     normal: Float32Array,
@@ -279,7 +275,7 @@ export class Skin {
     indices: Uint32Array,
     weights: Float32Array,
     heights: Float32Array,
-  ) {
+  ): void {
     const p = this.place,
       K = this.corners,
       dx = -normal[0],
@@ -341,8 +337,7 @@ export class Skin {
     }
   }
 
-  /** Interpolate the skinned corners, exactly as the rasterizer does. */
-  follow(d: Float32Array, row: number, indices: Uint32Array, weights: Float32Array, out: Float32Array) {
+  follow(d: Float32Array, row: number, indices: Uint32Array, weights: Float32Array, out: Float32Array): void {
     for (let i = 0; i < indices.length; i += 3) {
       const a = this.move(d, row, indices[i]),
         b = this.move(d, row, indices[i + 1]),
@@ -351,6 +346,7 @@ export class Skin {
         out[i + j] = this.X[a + j] * weights[i] + this.X[b + j] * weights[i + 1] + this.X[c + j] * weights[i + 2]
     }
   }
+
   private move(d: Float32Array, row: number, i: number) {
     const v = i * 3
     if (this.known[i] === this.pose) return v
@@ -369,8 +365,7 @@ export class Skin {
       y += w * (C[1] + d[o + 5])
       z += w * (C[2] + d[o + 6])
     }
-    // Match pose() in view.ts before intersecting the triangle, including
-    // when both sleeves and both trouser legs have been shortened.
+
     if (this.rims >= 0)
       for (let m = this.rims; m < this.rims + 8 * RIMS; m += 8) {
         const bone = d[m + 7]

@@ -1,10 +1,9 @@
 import type { Gait } from '../../src/contract.ts'
 import { describe, expect, it } from 'vitest'
-import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, stage } from './stage.ts'
 
 type Dress = NonNullable<Parameters<typeof stage>[0]>['dress']
-/** Six at a time after a player who walks through the rooms, for a minute in each of `seeds` runs: how fast they come, and how often they strike. */
+
 function chased(gait: Gait, o: { captured?: boolean; dress?: NonNullable<Dress> }, seeds: number) {
   let way = 0,
     time = 0,
@@ -18,7 +17,7 @@ function chased(gait: Gait, o: { captured?: boolean; dress?: NonNullable<Dress> 
       s.player.health = 100
       s.step()
       if (s.sim.alive < 6 && i % 60 === 0) s.spawn(s.world.windows[n++ % 3].id, gait, 1e6)
-      for (const z of s.sim.list as Drowned[]) {
+      for (const z of s.sim.list) {
         const p = at.get(z.id)
         if (z.state !== 'chase') {
           at.delete(z.id)
@@ -38,7 +37,6 @@ function chased(gait: Gait, o: { captured?: boolean; dress?: NonNullable<Dress> 
 }
 
 describe('whoever has other clips plays the same game', () => {
-  // Clips that cover the same ground in half the time. Without a common pace these could be hurried to 6 m/s, and never go below 2.
   const swift: Dress = f => {
     for (const n of f.cast.run) {
       const c = f.clips.get(n)!

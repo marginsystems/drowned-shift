@@ -1,4 +1,3 @@
-// How far bodies are in each other as they are drawn: the capsules one hits, of everyone who is up, against each other, against the player and against the walls.
 import * as THREE from 'three'
 import type { Player, World } from '../../src/contract.ts'
 import { shapes, tip } from '../../src/zombies/hits.ts'
@@ -8,7 +7,7 @@ import { Mode, type Drowned } from '../../src/zombies/sim.ts'
 const TRUNK = new Set<number>([B.head, B.neck, B.pelvis, B.spine2]),
   ARM = new Set<number>([B.armL, B.foreL, B.armR, B.foreR]),
   LEG = new Set<number>([B.thighL, B.calfL, B.thighR, B.calfR])
-/** Closest distance between two segments. */
+
 function apart(a: number[], b: number[]) {
   const ux = a[3] - a[0],
     uy = a[4] - a[1],
@@ -37,7 +36,7 @@ function apart(a: number[], b: number[]) {
   }
   return Math.hypot(wx + ux * s - vx * t, wy + uy * s - vy * t, wz + uz * s - vz * t)
 }
-/** Of one kind of overlap: how deep, how often and for how long without a break. */
+
 export class Tally {
   n = 0
   deep: number[] = []
@@ -46,11 +45,13 @@ export class Tally {
   private seen = new Set<string>()
   readonly name: string
   readonly inside: number
-  constructor(name: string, /** deeper than this counts as inside, metres */ inside: number) {
+
+  constructor(name: string, inside: number) {
     this.name = name
     this.inside = inside
   }
-  add(key: string, depth: number) {
+
+  add(key: string, depth: number): void {
     this.n++
     if (depth <= 0) return
     this.deep.push(depth)
@@ -61,22 +62,36 @@ export class Tally {
       this.longest = Math.max(this.longest, r / 60)
     }
   }
-  /** The end of a step: whoever is out of the other now begins anew. */
-  turn() {
+
+  turn(): void {
     for (const k of this.runs.keys()) if (!this.seen.has(k)) this.runs.delete(k)
     this.seen.clear()
   }
-  share(over = this.inside) {
+
+  share(over = this.inside): number {
     return this.deep.filter(d => d > over).length / Math.max(1, this.n)
   }
-  get most() {
+
+  get most(): number {
     return this.deep.reduce((a, b) => Math.max(a, b), 0)
   }
-  toString() {
+
+  toString(): string {
     return `${this.name}: ${(100 * this.share()).toFixed(2)} % deeper than ${Math.round(this.inside * 100)} cm (over 10 cm ${(100 * this.share(0.1)).toFixed(2)} %), deepest ${(this.most * 100).toFixed(0)} cm, longest ${this.longest.toFixed(2)} s [${this.n}]`
   }
 }
-export function overlaps() {
+
+export interface Overlaps {
+  trunk: Tally
+  arm: Tally
+  you: Tally
+  eye: Tally
+  wall: Tally
+  all: Tally[]
+  step: (list: readonly Drowned[], rig: Rig, player: Player, world: World) => void
+}
+
+export function overlaps(): Overlaps {
   const trunk = new Tally('trunk in trunk', 0.04),
     arm = new Tally('arm in trunk', 0.04),
     you = new Tally('trunk in the player', 0.04),
@@ -86,6 +101,7 @@ export function overlaps() {
     C = new Map<number, number[][]>(),
     from = new THREE.Vector3(),
     way = new THREE.Vector3()
+
   function caps(z: Drowned, rig: Rig) {
     const body = rig.bodies[z.body]
     return shapes.map(([b, to, r, share]) => {
@@ -94,6 +110,7 @@ export function overlaps() {
       return [z.wp[b * 3], z.wp[b * 3 + 1], z.wp[b * 3 + 2], e[0], e[1], e[2], r * z.size * body.girth, b]
     })
   }
+
   return {
     trunk,
     arm,

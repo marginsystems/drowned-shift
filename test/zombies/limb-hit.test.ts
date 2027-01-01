@@ -5,8 +5,6 @@ import { part } from '../../src/zombies/hits.ts'
 import { B } from '../../src/zombies/motion.ts'
 import { captured, stage } from './stage.ts'
 
-// Replay the same gait phase with the other side struck. World translation,
-// the shared torso recoil and the normal bend of the walking leg cancel out.
 function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') {
   const s = stage({ seed: 3, boards: 0 })
   s.player.position.set(-3, 0, 3.6)
@@ -18,12 +16,14 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
 
   const at = (b: number) => new Vector3().fromArray(z.wp, 3 * b)
   const dir = new Vector3(0, 0, -1)
+
   function hit(b: number) {
     const point = at(b)
     if (b === B.clavL || b === B.clavR) point.lerp(at(b + 1), 0.85)
     point.addScaledVector(dir, -0.06)
     return { id: z.id, part: part(b), bone: b, point, distance: 3, normal: dir.clone().negate() }
   }
+
   const shoot = (b: number) => s.sim.damage(hit(b), 34, { by: 'gun', weapon: 'sidearm', dir, push: 2.2 })
   if (how === 'follow-up') {
     shoot(B.calfL)
@@ -38,14 +38,11 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
       { hit: limb, damage: 20 },
     ]
     s.sim.damage(torso, 40, { by: 'gun', weapon: 'pump', dir, push: 5.1, pellets, also: [limb.point] })
-    // Weapons borrow these vectors until damage returns.
+
     limb.point.set(0, 0, 0)
   } else shoot(bone)
   expect(z.position.equals(from)).toBe(true)
 
-  // Flexion in radians, zero for a straight leg. Measure upper arm retreat
-  // relative to the ribs, including movement of the collarbone. At the back
-  // of the swing a nearly horizontal humerus has very little travel left.
   function knee(calf: number) {
     const joint = at(calf)
     return joint
@@ -53,12 +50,14 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
       .sub(at(calf - 1))
       .angleTo(at(calf + 1).sub(joint))
   }
+
   function arm(shoulder: number) {
     const undo = new Quaternion().fromArray(z.wq, 4 * B.spine3).invert()
     return -at(shoulder + 1)
       .sub(at(B.spine3))
       .applyQuaternion(undo).z
   }
+
   const frames = Array.from({ length: 90 }, () => {
     s.step()
     return { kneeL: knee(B.calfL), kneeR: knee(B.calfR), armL: arm(B.armL), armR: arm(B.armR) }
@@ -73,9 +72,10 @@ function replay(bone: number, how: 'single' | 'follow-up' | 'shell' = 'single') 
 }
 
 type Frames = ReturnType<typeof replay>
+
 function response(struck: Frames, other: Frames, key: keyof Frames[number], minimum: number, settled: number) {
   const delta = struck.map((frame, i) => frame[key] - other[i][key])
-  // A single bad pose must never pass as a visible reaction.
+
   const sustained = delta.slice(0, 16).map((d, i) => Math.min(d, delta[i + 1], delta[i + 2]))
   expect(Math.max(...sustained), key).toBeGreaterThan(minimum)
   const late = delta.slice(-12)
@@ -166,6 +166,7 @@ it.skipIf(!captured)('drives a raised elbow away from a side shot during a claw 
       return at(B.foreR).sub(at(B.spine3)).dot(dir)
     })
   }
+
   const hit = attack(true),
     free = attack(false)
   const extra = hit.map((d, i) => d - free[i])

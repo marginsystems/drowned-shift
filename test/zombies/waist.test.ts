@@ -1,16 +1,14 @@
-// The back of one that falls: it turns and bends as far as a back does.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
 import { wrung } from '../../src/zombies/fall.ts'
 import { P } from '../../src/zombies/points.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
 const V = THREE.Vector3,
   point = (x: ArrayLike<number>, i: number) => new V(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]),
   line = (x: ArrayLike<number>, a: number, b: number) => point(x, b).sub(point(x, a))
-/** Measured anew here: how far the ribs are turned against the hips about the back, and how far the back is bent over backwards. In degrees. */
+
 function back(x: ArrayLike<number>) {
   const a = point(x, P.chest)
       .sub(point(x, P.thighL).add(point(x, P.thighR)).multiplyScalar(0.5))
@@ -25,6 +23,7 @@ function back(x: ArrayLike<number>) {
     arch: THREE.MathUtils.radToDeg(arch),
   }
 }
+
 describe('the waist', () => {
   it('is measured right, whichever way the body lies and bends', () => {
     const rest = files().rig.bodies[0].rest,
@@ -70,7 +69,7 @@ describe('the waist', () => {
         s.run(30, () => {
           n++
           const p = s.player.position,
-            all = s.sim.list as Drowned[]
+            all = s.sim.list
           if (n % 60 === 1 && all.length < 18)
             s.spawn(
               ((n / 60) | 0) % 2 ? 'w1' : s.world.windows[s.world.windows.length - 1].id,
@@ -92,7 +91,6 @@ describe('the waist', () => {
           }
           for (const z of all)
             if (z.fall.on && z.fall.time > 0.7) {
-              // before that the blow and the muscles have their say
               const b = back(z.fall.x)
               if (!z.fall.asleep) {
                 down++
@@ -118,7 +116,7 @@ describe('the waist', () => {
     for (const turn of [2.8, -2.8]) {
       const s = stage({ seed: 3, boards: 0 })
       s.spawn('w1', 'walk', 100)
-      const z = s.sim.list[0] as Drowned
+      const z = s.sim.list[0]
       for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
       s.sim.damage(
         { id: z.id, part: 'torso', point: new V().fromArray(z.wp, 9), normal: new V(0, 0, 1), distance: 1 },
@@ -137,7 +135,7 @@ describe('the waist', () => {
             .applyAxisAngle(up, more)
             .add(chest)
             .toArray(v, i * 3)
-      } // each about its own chest: it is turned, and not pushed, and just so far, however it came to lie
+      }
       expect(back(x).turn).toBeGreaterThan(120)
       s.run(2)
       expect(z.fall.asleep).toBe(true)
@@ -147,7 +145,7 @@ describe('the waist', () => {
   it('does not move the chest of one that hangs on a harpoon, however it is bent', () => {
     const s = stage({ seed: 3, boards: 0 })
     s.spawn('w1', 'walk', 100)
-    const z = s.sim.list[0] as Drowned
+    const z = s.sim.list[0]
     for (let i = 0; i < 3000 && z.state !== 'chase'; i++) s.step()
     const to = z.position.clone().setY(1.3)
     s.sim.damage(
@@ -159,7 +157,6 @@ describe('the waist', () => {
     s.run(1)
     let bent = 0
     for (let k = 0; k < 40; k++) {
-      // neck and arms are thrown over backwards again and again
       const { x, o } = z.fall,
         front = line(x, P.thighR, P.thighL)
           .cross(line(x, P.pelvis, P.chest))

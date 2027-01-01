@@ -59,7 +59,7 @@ describe.each(captured ? [false, true] : [false])('cleaver pursuit with captured
       expect(at(B.head).y).toBeLessThan(1)
       expect(s.log.filter(e => e.name === 'zombie:swing').at(-1)?.e).toMatchObject({
         hit: true,
-        at: { y: expect.closeTo(z.position.y + CLAW.leg, 2) },
+        at: { y: expect.closeTo(z.position.y + CLAW.leg, 2) as number },
       })
       expect(s.log.some(e => e.name === 'zombie:die')).toBe(false)
     },

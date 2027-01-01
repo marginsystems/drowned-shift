@@ -1,4 +1,3 @@
-// The hands of one that pulls at a plank lie on it, and all that brings them there is only seen: the same planks go at the same steps.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
@@ -9,11 +8,12 @@ import { PLANKS } from '../../src/zombies/tuning.ts'
 import { captured, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
+
 const PITCH = 0.21,
   DEEP = 0.12,
   X = new THREE.Vector3(1, 0, 0),
   Z = new THREE.Vector3(0, 0, 1)
-/** Speaks of hands as the stations do: one plank after the other, its lower edge where it hangs high, a hand after the other, and with a wide gap only one. */
+
 function grips(s: Stage) {
   const all = new Map<number, Held & { plank: number }>(),
     q = new THREE.Quaternion(),
@@ -23,7 +23,7 @@ function grips(s: Stage) {
     return g && g.on[0] + g.on[1] > 0 ? g : null
   }
   const step = () => {
-    for (const z of s.sim.list as Drowned[]) {
+    for (const z of s.sim.list) {
       let g = all.get(z.id)
       if (!g)
         all.set(
@@ -79,7 +79,7 @@ function grips(s: Stage) {
   }
   return { grip, step }
 }
-/** One at a window with six planks, from the first grip to the last plank. */
+
 function pulls(seed: number, gait: Gait, own: boolean, held: boolean, each?: (z: Drowned, g: Held | null) => void) {
   const s = stage({ seed, captured: own, boards: 6 }),
     h = grips(s),
@@ -87,7 +87,7 @@ function pulls(seed: number, gait: Gait, own: boolean, held: boolean, each?: (z:
     gone: number[] = []
   if (held) s.ctx.stations = h
   s.spawn('w1', gait, 900)
-  const z = s.sim.list[0] as Drowned
+  const z = s.sim.list[0]
   let left = 6
   for (let i = 0; i < 4000 && z.mode <= Mode.Pull; i++) {
     h.step()
@@ -105,6 +105,7 @@ function pulls(seed: number, gait: Gait, own: boolean, held: boolean, each?: (z:
   gone.push(s.sim.tick)
   return { s, z, where, gone }
 }
+
 const at = (v: number[], share: number) => v.sort((a, b) => a - b)[Math.floor(v.length * share)]
 
 describe('hands on a plank', () => {
@@ -199,7 +200,7 @@ describe('hands on a plank', () => {
           s.ctx.stations = h
           for (let i = 0; i < more; i++) s.sim.spawn(s.world.windows[1], { health: 1, gait: 'walk', damage: 1 })
           s.spawn('w1', 'walk', 900)
-          const z = s.sim.list[more] as Drowned
+          const z = s.sim.list[more]
           for (let i = 0; i < 3000 && z.mode <= Mode.Pull; i++) {
             h.step()
             s.step()
@@ -238,7 +239,7 @@ describe('hands on a plank', () => {
           let last: Held | null = null
           s.ctx.stations = { grip: id => (held ? (last = h.grip(id) ?? last) : null) }
           s.spawn('w1', 'walk', 900)
-          const z = s.sim.list[0] as Drowned
+          const z = s.sim.list[0]
           for (let i = 0; i < 3000 && !(z.mode === Mode.Pull && Math.max(...(h.grip(z.id)?.on ?? [0])) === 1); i++) {
             h.step()
             s.step()

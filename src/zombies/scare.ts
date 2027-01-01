@@ -1,4 +1,3 @@
-// What makes them watch you: where the head looks, where the eyes look before the head gets there, and who may do what is rare.
 import type * as THREE from 'three'
 import type { Fall } from './fall.ts'
 import { arc, B, conj, long, mul, rotate, turn } from './motion.ts'
@@ -12,14 +11,13 @@ export interface Watcher {
   gaze: Float32Array
   see: Float32Array
 }
-/** A number from 0 to 1 that belongs to this one and to this question. It takes nothing from the dice of the run. */
-export const luck = (z: { seed: number }, k: number) => (z.seed * k) % 1
+
+export const luck = (z: { seed: number }, k: number): number => (z.seed * k) % 1
+
 const Q = new Float32Array(8),
   E = new Float32Array(3)
 
-/** Moves the point its head looks at towards your eyes (e, which goes out as that point). Far away it lags, now and then it forgets you for a
- *  moment, and then it finds you again with a jerk. Close by it never loses you. Returns how hard the neck works at it, from 0 to 1. */
-export function attend(z: Watcher, e: THREE.Vector3, d: number, now: number, fixed: boolean, dt: number) {
+export function attend(z: Watcher, e: THREE.Vector3, d: number, now: number, fixed: boolean, dt: number): number {
   const close = fixed ? 1 : Math.min(1, Math.max(0, (WATCH.lost - d) / (WATCH.lost - WATCH.close))),
     turn = (now / WATCH.every + z.seed * 37) % 1
   const lost = turn < WATCH.forgets,
@@ -37,8 +35,8 @@ export function attend(z: Watcher, e: THREE.Vector3, d: number, now: number, fix
   e.set(s[0], s[1], s[2])
   return (jerk ? WATCH.hard : WATCH.much) * Math.min(1, Math.max(0, (WATCH.from - d) / 4))
 }
-/** The eyes have no weight: they are on you before the head is, and stay on you when it is not. Radians in the space of the head. */
-export function eyes(z: Watcher, x: number, y: number, w: number, dt: number) {
+
+export function eyes(z: Watcher, x: number, y: number, w: number, dt: number): void {
   const h = B.head * 3
   conj(z.wq, B.head * 4, Q, 0)
   rotate(Q, 0, x - z.wp[h], y - z.wp[h + 1], w - z.wp[h + 2], E, 0)
@@ -51,8 +49,8 @@ export function eyes(z: Watcher, x: number, y: number, w: number, dt: number) {
   g[0] += ((behind ? 0 : Math.max(-WATCH.side, Math.min(WATCH.side, yaw))) - g[0]) * k
   g[1] += ((behind ? 0 : Math.max(-WATCH.updown, Math.min(WATCH.updown, Math.atan2(up, long(E[0], ahead))))) - g[1]) * k
 }
-/** One on the floor props itself up: chest, neck and crown (points 1, 2 and 3 of the fall) rise over it, slowly, and it holds them there. */
-export function prop(f: Fall, dt: number) {
+
+export function prop(f: Fall, dt: number): void {
   for (let i = 1; i < 4; i++) {
     const k = i * 3 + 1,
       by = f.floor[i] + CORPSE.prop[i - 1] * f.size - f.x[k]
@@ -62,8 +60,8 @@ export function prop(f: Fall, dt: number) {
     }
   }
 }
-/** Its face turns to a point in the world, as far as a neck goes and a bit further, and its mouth opens. For one that the fall has posed: head and jaw only. */
-export function rouse(wq: Float32Array, wp: Float32Array, x: number, y: number, w: number, much: number) {
+
+export function rouse(wq: Float32Array, wp: Float32Array, x: number, y: number, w: number, much: number): void {
   const h = B.head * 4,
     p = B.head * 3,
     j = B.jaw * 4,

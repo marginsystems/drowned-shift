@@ -1,13 +1,11 @@
-// The dead lie on each other. A body that goes down meets those that lie there already as what they are made of: round bars from joint to joint. Only one way: the later one
-// lies on the earlier one, which does not move for it. So nothing pushes to and fro, and a heap comes to rest. No allocation while it runs, no dice.
 import type { Fall } from './fall.ts'
 import { B, long } from './motion.ts'
 import { LOUD, P, THICK } from './points.ts'
 import { HEAP, SLOTS } from './tuning.ts'
 
-// from, to, how thick, the bone it goes with, and whether it is of the trunk, or a leg from the knee down: that stands on the floor while the legs still carry it.
 const Of = { Limb: 0, Trunk: 1, Shin: 2 } as const
 type Of = (typeof Of)[keyof typeof Of]
+
 const BARS: readonly (readonly [number, number, number, number, Of])[] = [
   [P.pelvis, P.chest, THICK[P.pelvis], B.pelvis, Of.Trunk],
   [P.armL, P.armR, 0.09, B.spine3, Of.Trunk],
@@ -24,13 +22,14 @@ const BARS: readonly (readonly [number, number, number, number, Of])[] = [
   [P.calfR, P.footR, 0.055, B.calfR, Of.Shin],
   [P.footR, P.toeR, 0.04, B.footR, Of.Shin],
 ]
+
 const N = BARS.length,
   FROM = Uint8Array.from(BARS, b => b[0] * 3),
   TO = Uint8Array.from(BARS, b => b[1] * 3),
   WIDE = Float32Array.from(BARS, b => b[2]),
   BONE = Uint8Array.from(BARS, b => b[3]),
   PART = Uint8Array.from(BARS, b => b[4])
-/** What there is to know of one that falls or lies. downAt: when it went down. */
+
 export interface Lying {
   id: number
   downAt: number
@@ -40,20 +39,19 @@ export interface Lying {
   fall: Fall
 }
 
-/** All bars of all that there can be: none is ever left out. */
 const MOST = SLOTS * N
-/** On how many others one can lie. */
+
 export const BEDS = 8
 const bears = (a: Lying) => a.fall.on && !a.fall.pin && a.fade <= HEAP.gone
-/** It falls asleep: where the hips and the chest of those are that it lies on. */
-export function settled(f: Fall) {
+
+export function settled(f: Fall): void {
   for (let i = 0; i < f.beds; i++) {
     const x = f.bed[i]!.fall.x
     for (let k = 0; k < 6; k++) f.lay[i * 6 + k] = x[k]
   }
 }
-/** Do all that it lies on still lie there, as they did? */
-export function held(f: Fall) {
+
+export function held(f: Fall): boolean {
   for (let i = 0; i < f.beds; i++) {
     const a = f.bed[i]!
     if (a.id !== f.name[i] || !bears(a)) return false
@@ -68,25 +66,25 @@ export function held(f: Fall) {
   }
   return true
 }
-/** It has lost its hold, or a part of it: for a moment it is loose again, gives way as it did when it died, and settles anew. */
-export function wake(f: Fall) {
+
+export function wake(f: Fall): void {
   f.asleep = false
   f.still = 0
   f.time = Math.min(f.time, 3.5)
   f.rest = Math.min(f.rest, HEAP.again)
   f.low = 0
 }
-/** The bars under one body in this step: both ends and how thick. pairs: which of its own may touch which of these, looked for once a step. */
+
 const bars = new Float32Array(MOST * 7),
   pairs = new Uint16Array(MOST * N),
   whose = Array<Lying | null>(MOST).fill(null)
-/** What one body has under it. One of these is enough for all: it is filled for each in its turn. */
+
 export class Heap {
   count = 0
   private near = 0
   private own: Lying | null = null
-  /** Looks for those that lie under z or near it: whoever went down before it, alive or dead. */
-  gather(z: Lying, list: readonly Lying[]) {
+
+  gather(z: Lying, list: readonly Lying[]): void {
     this.count = 0
     this.own = z
     z.fall.beds = 0
@@ -118,8 +116,6 @@ export class Heap {
       const e = a.fall.x
       if (e[0] < x0 - 1.4 || e[0] > x1 + 1.4 || e[2] < z0 - 1.4 || e[2] > z1 + 1.4) continue
       for (let b = 0; b < N; b++) {
-        // The skin can retain a short stump on a bar whose other joint
-        // has gone. Never use the hidden joint as a support.
         if (a.gone[BONE[b]] || a.fall.detached & (1 << (TO[b] / 3))) continue
         const u = FROM[b],
           v = TO[b]
@@ -142,14 +138,13 @@ export class Heap {
       }
     }
   }
-  /** Out of what it lies on, as far as flesh does not give way. first: once a step also the speed towards it goes, and it drags. */
-  press(f: Fall, first: boolean, dt: number) {
+
+  press(f: Fall, first: boolean, dt: number): void {
     const z = this.own
     if (!z || !this.count) return
     const x = f.x,
       o = f.o
     if (first) {
-      // As balls round their middles, a little larger, for they move while the links are drawn tight.
       this.near = 0
       for (let i = 0; i < N; i++) {
         if (z.gone[BONE[i]] || f.detached & (1 << (TO[i] / 3)) || (f.legs > 0 && PART[i] === Of.Shin)) continue
@@ -188,19 +183,18 @@ export class Heap {
       if (first) {
         pairs[this.near++] = pairs[n]
         if (C[4] >= all + (PART[i] === Of.Trunk ? HEAP.soft : 0)) continue
-      } // the next times only those that are really near
+      }
       const a = whose[j]!
       let k = 0
       while (k < f.beds && f.bed[k] !== a) k++
       if (k === f.beds) {
-        if (k === BEDS) continue /* one that is not remembered cannot wake it, so it does not bear it either */
+        if (k === BEDS) continue
         f.bed[k] = a
         f.name[k] = a.id
         f.beds++
       }
       if (first) {
-        if (PART[i] === Of.Trunk)
-          f.borne = true /* also where their skins only touch: almost at rest it sinks too slowly to press into it again */
+        if (PART[i] === Of.Trunk) f.borne = true
         if (C[4] >= all) continue
       }
       const t = C[3],
@@ -209,7 +203,6 @@ export class Heap {
         a0 = (1 - t) * w,
         a1 = t * w
       if (first) {
-        // The speed towards it is gone, and of the rest a part.
         const vx = (x[u] - o[u]) * (1 - t) + (x[v] - o[v]) * t,
           vy = (x[u + 1] - o[u + 1]) * (1 - t) + (x[v + 1] - o[v + 1]) * t,
           vz = (x[u + 2] - o[u + 2]) * (1 - t) + (x[v + 2] - o[v + 2]) * t,
@@ -230,7 +223,7 @@ export class Heap {
           f.fell |= bit
           f.speed[end] = -go / dt
           f.high &= ~bit
-        } // one hears it as if the floor were there
+        }
       }
       const d = deep * HEAP.firm,
         dx = C[0] * d,
@@ -252,9 +245,9 @@ export class Heap {
     }
   }
 }
-/** Which way out (three numbers), the nearest place on the body's bar (0..1), how far that is from the other, and how far it is asked for. In an array, because a fraction that is handed over is an object made anew each time. */
+
 const C = new Float64Array(6)
-/** Are the two bars nearer than C[5]? Then C tells where and which way out: never downwards, for below is the floor. */
+
 function closest(x: Float32Array, u: number, v: number, b: number) {
   const px = x[u],
     py = x[u + 1],

@@ -1,6 +1,3 @@
-// A detached limb is another instance of the same skin. Keep the pose and outfit at impact, including the
-// curl of each finger. Only the bones on the far side of the cut travel with it. The other bones shrink to
-// the inside of that end, so the same triangles close over the wound on the body and on what came off.
 import { Quaternion, Vector3 } from 'three'
 import { STEP, type World } from '../contract.ts'
 import { B, BONES } from './motion.ts'
@@ -16,8 +13,6 @@ const down = new Vector3(0, -1, 0),
   turn = new Quaternion(),
   q = new Quaternion()
 
-/** A joint follows its momentum. Sweep its path against the world and remember the surface under it
- *  for the length constraints. Only an incoming hit bounces. */
 class Joint {
   at = new Vector3()
   old = new Vector3()
@@ -26,6 +21,7 @@ class Joint {
   radius = 0
   length = 0
   floor = -Infinity
+
   move(world: World, dt: number) {
     const p = this.at,
       r = this.radius
@@ -64,14 +60,13 @@ function link(a: Joint, b: Joint, min: number, max: number) {
   b.at.sub(delta)
 }
 
-// Three moving links per branch. The fingers ride with the hand, and
-// the ball of the foot rides with the boot. The hip stays on the pelvis.
 const branches = [
   { upper: B.armL, end: B.handL, extra: B.indexL, root: P.armL, left: true, leg: false },
   { upper: B.armR, end: B.handR, extra: B.indexR, root: P.armR, left: false, leg: false },
   { upper: B.thighL, end: B.ballL, extra: B.ballL, root: P.thighL, left: true, leg: true },
   { upper: B.thighR, end: B.ballR, extra: B.ballR, root: P.thighR, left: false, leg: true },
 ]
+
 type Branch = (typeof branches)[number]
 
 export class DetachedLimb implements Shown {
@@ -88,7 +83,6 @@ export class DetachedLimb implements Shown {
   pp = new Float32Array(BONES * 3)
   gone = new Float32Array(BONES)
   wounds = new Wounds()
-  /** Plane at either end of the loose segment. A second, higher cut keeps the first cut too. */
   stump = new Float32Array(B.ballR + 1)
   cutBone = 0
   cutFrom = 0
@@ -102,8 +96,7 @@ export class DetachedLimb implements Shown {
   private life = 0
   private still = 0
 
-  /** Only what still lies beyond the cut travels with it. */
-  take(z: Drowned, branch: Branch, bone: number, dir: Vector3, push: number, from = 0) {
+  take(z: Drowned, branch: Branch, bone: number, dir: Vector3, push: number, from = 0): void {
     const { left, upper, extra, root, leg } = (this.branch = branch)
     this.start = bone - upper
     this.stop = z.gone[upper + 1] ? 1 : z.gone[upper + 2] ? 2 : 3
@@ -133,8 +126,7 @@ export class DetachedLimb implements Shown {
     for (let i = this.start; i <= this.stop; i++) {
       const j = this.joints[i],
         b = (i === 3 && !leg ? extra + 3 : upper + i) * 3
-      // The simulated link spans only the part that came off. Rotate the skin about
-      // its actual new end so the wrist and fingers keep their positions on release.
+
       j.at.fromArray(z.wp, b)
       delta.fromArray(z.pp, b)
       if (i === this.start && from) {
@@ -144,18 +136,14 @@ export class DetachedLimb implements Shown {
         j.at.lerp(axis.fromArray(z.wp, b - 3), 1 - until)
         delta.lerp(axis.fromArray(z.pp, b - 3), 1 - until)
       } else if (leg && i === 3 && this.start === 2) {
-        // A strike at the ball can leave only the toe. Use a point
-        // farther along the boot for rotation so the link still has
-        // length even when the cut is exactly at the joint.
         j.at.lerp(axis.fromArray(z.wp, b - 3), -0.36)
         delta.lerp(axis.fromArray(z.pp, b - 3), -0.36)
       }
       j.from.copy(j.at)
       j.radius = (leg ? THICK[root + i] : i < 2 ? 0.059 : i === 2 ? 0.041 : 0.032) * z.size
-      // The impact twists it: the severed end moves faster than the extremity. Limit the speed inherited
-      // from the clip, e.g. when it was reaching for a board just as the shot came.
+
       delta.sub(j.at).clampLength(0, 2.5 * STEP)
-      // A whole leg is heavier. A clipped boot can skid away like a hand.
+
       const kick = (0.65 + Math.min(8, push) * 0.31) * (leg && this.start < 2 ? 0.72 : 1)
       j.old
         .copy(j.at)
@@ -176,7 +164,7 @@ export class DetachedLimb implements Shown {
     this.pp.set(this.wp)
   }
 
-  step(world: World, dt: number) {
+  step(world: World, dt: number): void {
     if (this.body < 0) return
     this.life += dt
     if (this.life >= SEVER.seconds) {
@@ -196,7 +184,6 @@ export class DetachedLimb implements Shown {
           next = joints[i + 1]
         link(j, next, j.length, j.length)
         if (i + 2 <= this.stop) {
-          // The knee and elbow can fold further than the ankle and wrist.
           const span = j.length + next.length
           const limit = this.branch.leg ? (i === 0 ? 0.43 : 0.74) : i === 0 ? 0.33 : 0.71
           link(j, joints[i + 2], span * limit, span)
@@ -237,7 +224,7 @@ export class DetachedLimb implements Shown {
         .applyQuaternion(turn)
         .add(j.at)
         .toArray(this.wp, b * 3)
-      // All missing parents join at the pelvis. Put it just inside the cut, so the ragged rim faces out.
+
       if (i === this.start)
         delta
           .copy(j.at)
@@ -269,22 +256,23 @@ export class DetachedLimb implements Shown {
 export class LooseArms {
   slots = Array.from({ length: SEVER.keep }, () => new DetachedLimb())
   private next = 0
-  clear() {
+
+  clear(): void {
     this.next = 0
     for (const arm of this.slots) arm.body = -1
   }
-  step(world: World, dt: number) {
+
+  step(world: World, dt: number): void {
     for (const arm of this.slots) arm.step(world, dt)
   }
-  /** Remove the same branch from the skin, the ray capsules and the melee targets. */
-  release(z: Drowned, bone: number, dir: Vector3, push: number, point?: Vector3) {
+
+  release(z: Drowned, bone: number, dir: Vector3, push: number, point?: Vector3): boolean {
     if (z.gone[bone]) return false
     const branch = branches.find(b => bone >= b.upper && bone <= b.end)
     if (!branch) return false
     const { upper, end, extra, root, leg } = branch
     let at = 0
-    // The terminal joint has no following bone. The wrist caps the
-    // forearm, and the ball of the foot caps the ankle-to-toe segment.
+
     if (bone === end && (point || leg)) {
       bone--
       at = 1
@@ -293,7 +281,7 @@ export class LooseArms {
       delta.fromArray(z.wp, i)
       axis.fromArray(z.wp, i + 3).sub(delta)
       at = Math.max(0, Math.min(1, delta.subVectors(point, delta).dot(axis) / (axis.lengthSq() || 1)))
-      // A second swipe at the exposed end cannot take the missing piece again.
+
       if (z.stump[bone] && at >= z.stump[bone] - 0.001) return false
     }
     const first = at === 1 && !(leg && bone + 1 === end) ? bone + 1 : bone
@@ -302,7 +290,7 @@ export class LooseArms {
     this.next = (this.next + 1) % this.slots.length
     z.stump.fill(0, bone, end + 1)
     z.stump[bone] = at
-    // Keep the hip or shoulder as part of the torso, even for a whole limb.
+
     for (let i = Math.min(end, bone + 1); i <= end; i++) z.fall.detached |= 1 << (root + i - upper)
     z.gone.fill(1, at ? bone + 1 : bone, end + 1)
     if (!leg) z.gone.fill(1, extra, extra + 10)

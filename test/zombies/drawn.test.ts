@@ -12,7 +12,7 @@ interface Gltf {
   accessors: { bufferView: number; count: number; componentType: number }[]
   bufferViews: { byteOffset: number }[]
 }
-/** The mesh as it is drawn, straight from the file. */
+
 function drawn(name: string): THREE.BufferGeometry {
   const file = readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)),
     n = file.readUInt32LE(12),
@@ -35,6 +35,7 @@ function drawn(name: string): THREE.BufferGeometry {
   o.setIndex(index)
   return o
 }
+
 describe('what is drawn is what is hit', () => {
   const { rig } = files()
   it.each(rig.bodies.map((b, i) => [b.name, i] as const))(

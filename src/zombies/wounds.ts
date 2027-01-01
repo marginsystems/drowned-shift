@@ -1,35 +1,33 @@
-// Where the shots went in, and what it looks like there. What is kept is a line in the bind pose: the place on the capsule that was hit, and the way of the shot.
-// The capsule is not the skin, so the view moves the line to where it meets the mesh, see skin.ts. All of it is only seen: nothing in the simulation asks for it.
 import type { WeaponId } from '../contract.ts'
 import { conj, rotate } from './motion.ts'
 import { met, trunk, type Skin } from './skin.ts'
 import { WOUND, WOUNDS } from './tuning.ts'
 
-/** A shot that went in, one that came out, a blade, and what a blast tore off. */
 export const Kind = { In: 0, Out: 1, Cut: 2, Torn: 3 } as const
 export type Kind = (typeof Kind)[keyof typeof Kind]
-/** Each mark holds its position and radius, shot direction and kind, direction of gravity and fluid age,
- *  then the direction of the split in the shot plane, its aspect ratio and the damage already there. */
+
 export const EACH = 4
-/** After them a grid over the bind pose, seen from the front: for each cell which of them can be seen there, one bit for each. A row of 16 cells is a texel. So a pixel asks only for those near it, and most ask for none. */
+
 export const GRID = 16
-/** Beyond this footprint, use the same split with a single stream and let the microdetail go. */
+
 const AFAR = 0.008
-/** In how many pictures the place on the skin is looked for. */
+
 const TRIES = 6
+
 const WIDTH = 0.085,
   HEIGHT = 0.13,
   cells = new Uint8Array(GRID * 16)
-/** What a wound reaches, in metres: round it, with what has soaked in, and in front of the skin and behind it. */
+
 const REACH = { round: 0.03, soak: 0.07, front: 0.2, back: 0.14, run: 0.47, beside: 0.05, off: 0.224 }
+
 const column = (x: number) => Math.max(0, Math.min(15, Math.floor(x / WIDTH + 8))),
   line = (y: number) => Math.max(0, Math.min(GRID - 1, Math.floor(y / HEIGHT)))
+
 const Q = new Float32Array(4),
   V = new Float32Array(3)
 
-// Penetration and the width of a cut are different. A harpoon leaves a slit, a blast pulls in all directions.
-// The second number is the ratio between the length of the split and its width.
 const ordinary = [1, 1.18] as const
+
 const shapes: Record<string, readonly [number, number]> = {
   sidearm: ordinary,
   smg: [0.89, 1.12],
@@ -44,8 +42,6 @@ const shapes: Record<string, readonly [number, number]> = {
   saw: [1.44, 3.2],
 }
 
-/** Only hits entering the same patch from the same side can widen it. Use capsule coordinates here.
- *  The result must be the same whether or not a frame has already resolved the previous shot against the mesh. */
 function split(d: Float32Array, o: number, serial: number, radius: number, kind: Kind, weapon?: WeaponId) {
   const shape = weapon && Object.hasOwn(shapes, weapon) ? shapes[weapon] : kind === Kind.Cut ? shapes.knife : ordinary
   let damage = 0
@@ -58,7 +54,7 @@ function split(d: Float32Array, o: number, serial: number, radius: number, kind:
     const overlap = 1 - (x * x + y * y + z * z) / (reach * reach)
     damage = Math.max(damage, Math.min(1, (0.42 + d[j + 15]) * overlap))
   }
-  // Turn the split around the shot. Repeated impacts get different edges without advancing the simulation's random stream.
+
   const phase = serial * 2.39996 + d[o] * 47 + d[o + 1] * 95 + d[o + 2] * 23
   const angle = weapon === 'saw' ? Math.PI * 0.5 + 0.38 * Math.sin(phase) : phase
   const pellet = kind === Kind.In && radius <= WOUND.pellet
@@ -72,29 +68,27 @@ function split(d: Float32Array, o: number, serial: number, radius: number, kind:
 }
 
 export class Wounds {
-  /** The line of each shot, as the simulation keeps it. Nothing that is drawn changes it. */
   data = new Float32Array(WOUNDS * EACH * 4)
   private next = 0
   private on = new Uint8Array(WOUNDS)
   private run = new Float32Array(WOUNDS)
   private was = new Float32Array(WOUNDS)
   private soak = new Float32Array(WOUNDS)
-  /** The same as the view has it, with the place on the skin. Only the view reads and changes these. fresh: one bit for each that is not on the skin yet, tries: how often it was looked for. */
   seen = new Float32Array(WOUNDS * EACH * 4)
   fresh = 0
   private tries = new Uint8Array(WOUNDS)
-  /** How many there are. The oldest makes room for a new one. */
-  // Bind normal and piece + 1 for actual torso intersections. A missed ray
-  // nudged onto a nearby capsule can stain it, but must never open a hole.
   readonly surface = new Float32Array(WOUNDS * 4)
   readonly revision = new Uint32Array(WOUNDS)
-  get newest() {
+
+  get newest(): number {
     return (this.next + WOUNDS - 1) % WOUNDS
   }
-  get count() {
+
+  get count(): number {
     return Math.min(this.next, WOUNDS)
   }
-  clear() {
+
+  clear(): void {
     this.surface.fill(0)
     this.data.fill(0)
     this.seen.fill(0)
@@ -105,10 +99,8 @@ export class Wounds {
     this.tries.fill(0)
     this.on.fill(0)
   }
-  /** A detached part keeps the marks it had at separation, even after the original body leaves the pool. */
-  copyFrom(source: Wounds) {
-    // Revisions belong to the destination. Invalidate cached anchors even
-    // if the next body has exactly the same number of hits.
+
+  copyFrom(source: Wounds): void {
     for (let k = 0; k < WOUNDS; k++) this.revision[k]++
     this.surface.fill(0)
     this.next = source.next
@@ -121,7 +113,7 @@ export class Wounds {
     this.was.set(source.was)
     this.soak.set(source.soak)
   }
-  /** b: the bone it is on. (x, y, z): the place on the capsule. (dx, dy, dz): the way in, of length 1. Both in the world. wq, wp: how the bones are now. bone: 0 only flesh .. 1 bone close under the skin. */
+
   add(
     b: number,
     rest: Float32Array,
@@ -138,7 +130,7 @@ export class Wounds {
     kind: Kind,
     bone: number,
     weapon?: WeaponId,
-  ) {
+  ): void {
     const k = this.next % WOUNDS,
       d = this.data,
       o = k * EACH * 4,
@@ -160,8 +152,8 @@ export class Wounds {
     this.fresh |= 1 << k
     for (let i = o; i < o + EACH * 4; i++) this.seen[i] = d[i]
   }
-  /** The view does this: the line goes to where it meets the skin. bones, row: as they are drawn, size: how large the capsules are. If it goes past, as a capsule can be wider than what one sees, it is moved towards the body. One that meets nothing all the same is looked for again in the next pictures, when the body stands otherwise. */
-  settle(skin: Skin, bones: Float32Array, row: number, rest: Float32Array, size: number, wear?: Float32Array) {
+
+  settle(skin: Skin, bones: Float32Array, row: number, rest: Float32Array, size: number, wear?: Float32Array): void {
     const d = this.seen
     skin.moved()
     for (let k = 0; k < WOUNDS; k++) {
@@ -218,7 +210,6 @@ export class Wounds {
       skin.back(bones, row, dx, dy, dz, d, o + 4)
       skin.back(bones, row, ux, uy, uz, d, o + 8)
       if (direct && wear && d[o + 7] < Kind.Cut && trunk.includes(b) && trunk.includes(met.bone)) {
-        // Bias the cut plane a little towards the shot to smooth over folds.
         const n = met.normal,
           len = Math.hypot(n[0], n[1], n[2]),
           a = k * 4
@@ -234,8 +225,8 @@ export class Wounds {
       }
     }
   }
-  /** For a picture between the last two steps, so that it also runs evenly in slow motion. */
-  put(out: Float32Array, at: number, alpha: number) {
+
+  put(out: Float32Array, at: number, alpha: number): void {
     const g = at + WOUNDS * EACH * 4,
       n = this.count
     out.set(this.seen, at)
@@ -269,7 +260,7 @@ export class Wounds {
         y + Math.min(-F * by, H * by) - py,
         y + Math.max(-F * by, H * by) + py,
       )
-      // Where it runs: down, a little to both sides, and as deep as the body is there.
+
       let sx = cy * bz - cz * by,
         sy = cz * bx - cx * bz,
         sz = cx * by - cy * bx,
@@ -298,8 +289,8 @@ export class Wounds {
     for (let i = 0; i < GRID * 4; i++)
       out[g + i] = cells[i * 4] + cells[i * 4 + 1] * 64 + cells[i * 4 + 2] * 4096 + cells[i * 4 + 3] * 262144
   }
-  /** Once a step. It runs as long as down is still where it was: from one that lies it no longer runs along the body. */
-  step(wq: Float32Array, dt: number) {
+
+  step(wq: Float32Array, dt: number): void {
     for (let k = 0, n = this.count; k < n; k++) {
       const o = k * EACH * 4,
         d = this.data
@@ -321,9 +312,7 @@ function mark(k: number, x0: number, x1: number, y0: number, y1: number) {
   for (let j = line(y0), e = line(y1); j <= e; j++) for (let i = a; i <= b; i++) cells[j * 16 + i] |= 1 << k
 }
 
-/** What the wounds leave of a place on the body. first: the texel where they begin, eyes: the one of the eyes, worn: the one of the skin. All lengths are metres in the bind pose.
- *  raw: open flesh. stain: blood on it. water: blood thinned by what runs out of them. bare: skin in a tear of the cloth. lip: the edge of that tear. deep: 0 at the rim of a hole .. 1 at its bottom. pit: how it slopes. */
-export const hurtBy = (first: number, eyes: number, worn: number, cuts = 0) => /* glsl */ `
+export const hurtBy = (first: number, eyes: number, worn: number, cuts = 0): string => `
 uniform highp sampler2D boneMap;
 // Only open the skin if this view has a matching, closed interior. The
 // projection is in bind space so it follows every fold, including underlayers.

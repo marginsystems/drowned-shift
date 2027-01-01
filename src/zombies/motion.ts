@@ -1,10 +1,8 @@
-// Clips, poses and the skeleton, in plain arrays: runs in Node, allocates nothing while playing.
-//
-// Bind pose rule: every bone's rotation is the identity in the bind pose. A clip holds each bone's turn relative to its
-// parent. Body axes: +X left, +Y up, +Z forward. `solve` works in body axes; `place` puts the result into the world.
 import { type Hang, readSwings, type SwingFile } from './swing.ts'
+
 export const BODY = 23,
   BONES = 43
+
 export const B = {
   pelvis: 0,
   spine1: 1,
@@ -55,13 +53,30 @@ export interface RigFile {
     swings?: SwingFile[]
   }[]
 }
-/** A blow: the clip, the moment it lands, and where the clip may be left. */
+
 export interface Blow {
   clip: string
   hit: number
   end: number
 }
-/** Which clip plays which part. A set of clips brings its own; what it leaves out comes from the set below it. */
+
+export interface Deaths {
+  forward: string[]
+  backward: string[]
+  left: string[]
+  right: string[]
+  head: string[]
+}
+
+export interface ClimbClips {
+  up: string
+  from?: number
+  to?: number
+  over?: string
+  sill?: number
+  way?: number
+}
+
 export interface Cast {
   idle: string[]
   walk: string[]
@@ -71,12 +86,11 @@ export interface Cast {
   stare: string[]
   blow: { walk: Blow[]; run: Blow[]; crawl: Blow[] }
   flinch: { head: string[]; body: string[]; knock: string[] }
-  death: { forward: string[]; backward: string[]; left: string[]; right: string[]; head: string[] }
-  /** Getting up from the floor. */
+  death: Deaths
   up: string[]
-  /** up: onto the sill, from and to: the seconds of it that are used. over: from it into the room, made for a sill of this height, with this share of its own way. */
-  climb: { up: string; from?: number; to?: number; over?: string; sill?: number; way?: number }
+  climb: ClimbClips
 }
+
 export interface ClipFile {
   fps: number
   bones: number
@@ -87,26 +101,22 @@ export interface ClipFile {
 
 export interface Body {
   name: string
-  /** Joints in the bind pose, and the step from the parent's joint. */
   rest: Float32Array
   off: Float32Array
-  /** Height of the pelvis next to the pelvis the clips were fitted to. */
   hip: number
   top: Float32Array
   girth: number
-  /** How much wider than the leg the cloth is, at the thigh and at the calf. */
   hem: number[]
-  /** Axis a finger bends about, for the left and the right hand, and the palm it bends to. */
   curl: Float32Array
-  /** The turn that lays a hand of the rest pose, left and right, with the axis its fingers bend about on x, the fingers on y and the palm to z. */
   palm: Float32Array
-  /** What hangs on it: hair, hems, ropes, weed. */
   swings: Hang[]
 }
+
 export interface Rig {
   parent: Int8Array
   bodies: Body[]
 }
+
 export interface Clip {
   name: string
   frames: number
@@ -145,7 +155,7 @@ export function readRig(f: RigFile): Rig {
         x /= l
         y /= l
         w /= l
-        // Bending must take the fingertip towards the palm, which looks down and inwards.
+
         const dx = off[(m + 1) * 3],
           dy = off[(m + 1) * 3 + 1],
           dz = off[(m + 1) * 3 + 2],
@@ -182,6 +192,7 @@ export function readRig(f: RigFile): Rig {
     }),
   }
 }
+
 export function readClips(f: ClipFile, bin: ArrayBuffer): Map<string, Clip> {
   const data = new Int16Array(bin),
     out = new Map<string, Clip>()
@@ -203,7 +214,6 @@ export function readClips(f: ClipFile, bin: ArrayBuffer): Map<string, Clip> {
   return out
 }
 
-/** A set that lies over the free one, or null when it is not whole: a bad file costs only itself. */
 export function readSet(f: ClipFile, bin: ArrayBuffer, per: number): Map<string, Clip> | null {
   try {
     const set = readClips(f, bin)
@@ -215,7 +225,6 @@ export function readSet(f: ClipFile, bin: ArrayBuffer, per: number): Map<string,
   }
 }
 
-/** The parts of `top`, and what is missing there, or names a clip that is not there, from `base`. */
 export function castOf(base: Cast, top: Partial<Cast> | undefined, clips: Map<string, Clip>): Cast {
   const pick = (a: unknown, b: unknown): unknown => {
     if (Array.isArray(b)) {
@@ -223,8 +232,8 @@ export function castOf(base: Cast, top: Partial<Cast> | undefined, clips: Map<st
       return n.length ? n : b
     }
     if (b && typeof b === 'object') {
-      if ('up' in b && typeof (b as Cast['climb']).up === 'string') {
-        const c = a as Cast['climb'] | undefined
+      if ('up' in b && typeof (b as ClimbClips).up === 'string') {
+        const c = a as ClimbClips | undefined
         return c && clips.has(c.up) && (!c.over || clips.has(c.over)) ? c : b
       }
       return Object.fromEntries(
@@ -236,16 +245,15 @@ export function castOf(base: Cast, top: Partial<Cast> | undefined, clips: Map<st
   return pick(top, base) as Cast
 }
 
-/** Turns relative to the parent, and where the pelvis is. */
 export class Pose {
   q = new Float32Array(BODY * 4)
   p = new Float32Array(3)
+
   constructor() {
     for (let i = 3; i < this.q.length; i += 4) this.q[i] = 1
   }
 }
 
-/** Writes the pose at t seconds. Returns which soles stand: 1 left, 2 right. */
 export function sample(c: Clip, t: number, out: Pose): number {
   const x = (clipTime(c, t) / c.seconds) * (c.frames - 1),
     i = Math.min(c.frames - 2, x | 0),
@@ -272,9 +280,10 @@ export function sample(c: Clip, t: number, out: Pose): number {
   }
   return d[(u < 0.5 ? a : b) + c.per - 1]
 }
-export const clipTime = (c: Clip, t: number) =>
+
+export const clipTime = (c: Clip, t: number): number =>
   c.loop ? t - Math.floor(t / c.seconds) * c.seconds : Math.min(Math.max(t, 0), c.seconds)
-/** How far the clip has walked at time t, in metres. Goes on over the seam of a loop. */
+
 export function travel(c: Clip, t: number): number {
   const turns = c.loop ? Math.floor(t / c.seconds) : 0,
     x = (clipTime(c, t) / c.seconds) * (c.frames - 1),
@@ -283,8 +292,8 @@ export function travel(c: Clip, t: number): number {
     a = c.at + i * c.per + c.per - 2
   return turns * c.travel + (c.data[a] * (1 - u) + c.data[a + c.per] * u) / 4096
 }
-/** a moves to b by w, bone by bone when a mask is given. */
-export function mix(a: Pose, b: Pose, w: number, mask?: Float32Array) {
+
+export function mix(a: Pose, b: Pose, w: number, mask?: Float32Array): void {
   const p = mask ? w * mask[0] : w
   for (let k = 0; k < 3; k++) a.p[k] += (b.p[k] - a.p[k]) * p
   for (let i = 0; i < BODY; i++) {
@@ -292,7 +301,16 @@ export function mix(a: Pose, b: Pose, w: number, mask?: Float32Array) {
     if (v > 0) nlerp(a.q, i * 4, b.q, i * 4, v, a.q, i * 4)
   }
 }
-export function nlerp(a: Float32Array, i: number, b: Float32Array, j: number, t: number, o: Float32Array, k: number) {
+
+export function nlerp(
+  a: Float32Array,
+  i: number,
+  b: Float32Array,
+  j: number,
+  t: number,
+  o: Float32Array,
+  k: number,
+): void {
   const s = a[i] * b[j] + a[i + 1] * b[j + 1] + a[i + 2] * b[j + 2] + a[i + 3] * b[j + 3] < 0 ? -t : t,
     r = 1 - t
   const x = a[i] * r + b[j] * s,
@@ -306,13 +324,13 @@ export function nlerp(a: Float32Array, i: number, b: Float32Array, j: number, t:
   o[k + 3] = w * n
 }
 
-/** A change of clip keeps the picture still: what differs at that moment is kept and fades away. Interrupting a fade is safe. */
 export class Fade {
   q = new Float32Array(BODY * 4)
   p = new Float32Array(3)
   left = 0
   span = 1
-  begin(shown: Pose, next: Pose, seconds: number) {
+
+  begin(shown: Pose, next: Pose, seconds: number): void {
     for (let i = 0; i < BODY * 4; i += 4) {
       conj(next.q, i, T, 0)
       mul(shown.q, i, T, 0, this.q, i)
@@ -320,7 +338,8 @@ export class Fade {
     for (let k = 0; k < 3; k++) this.p[k] = shown.p[k] - next.p[k]
     this.left = this.span = Math.max(seconds, 1e-3)
   }
-  apply(pose: Pose, dt: number) {
+
+  apply(pose: Pose, dt: number): void {
     if (this.left <= 0) return
     this.left -= dt
     const u = Math.max(0, this.left / this.span),
@@ -333,9 +352,10 @@ export class Fade {
     for (let k = 0; k < 3; k++) pose.p[k] += this.p[k] * w
   }
 }
+
 const ID = new Float32Array([0, 0, 0, 1]),
   T = new Float32Array(8)
-/** That share of a turn, into T. A small turn goes the cheap way. A large one goes evenly by its angle: near half a circle the cheap way does most of it in one step, and an arm of one that gets up jerks. */
+
 function share(q: Float32Array, i: number, w: number) {
   const c = Math.abs(q[i + 3])
   if (c > 0.8) {
@@ -350,7 +370,8 @@ function share(q: Float32Array, i: number, w: number) {
   T[2] = q[i + 2] * k
   T[3] = Math.cos(half * w)
 }
-export function mul(a: Float32Array, i: number, b: Float32Array, j: number, o: Float32Array, k: number) {
+
+export function mul(a: Float32Array, i: number, b: Float32Array, j: number, o: Float32Array, k: number): void {
   const ax = a[i],
     ay = a[i + 1],
     az = a[i + 2],
@@ -364,14 +385,15 @@ export function mul(a: Float32Array, i: number, b: Float32Array, j: number, o: F
   o[k + 2] = aw * bz + ax * by - ay * bx + az * bw
   o[k + 3] = aw * bw - ax * bx - ay * by - az * bz
 }
-export function conj(a: Float32Array, i: number, o: Float32Array, k: number) {
+
+export function conj(a: Float32Array, i: number, o: Float32Array, k: number): void {
   o[k] = -a[i]
   o[k + 1] = -a[i + 1]
   o[k + 2] = -a[i + 2]
   o[k + 3] = a[i + 3]
 }
-/** Rotation vector (axis times angle) to quaternion. */
-export function turn(x: number, y: number, z: number, o: Float32Array, k: number) {
+
+export function turn(x: number, y: number, z: number, o: Float32Array, k: number): void {
   const a = Math.sqrt(x * x + y * y + z * z),
     s = a > 1e-6 ? Math.sin(a / 2) / a : 0.5
   o[k] = x * s
@@ -379,7 +401,8 @@ export function turn(x: number, y: number, z: number, o: Float32Array, k: number
   o[k + 2] = z * s
   o[k + 3] = Math.cos(a / 2)
 }
-export function rotate(q: Float32Array, i: number, x: number, y: number, z: number, o: Float32Array, k: number) {
+
+export function rotate(q: Float32Array, i: number, x: number, y: number, z: number, o: Float32Array, k: number): void {
   const qx = q[i],
     qy = q[i + 1],
     qz = q[i + 2],
@@ -392,10 +415,8 @@ export function rotate(q: Float32Array, i: number, x: number, y: number, z: numb
   o[k + 2] = z + qw * tz + qx * ty - qy * tx
 }
 
-/** What the game adds on top of a clip: a rotation vector for each bone in body axes. Children follow. */
-export type Layer = Float32Array // BODY * 3
+export type Layer = Float32Array
 
-/** Turns and places of all bones in body axes. `size` scales the whole body. */
 export function solve(
   rig: Rig,
   body: Body,
@@ -406,7 +427,7 @@ export function solve(
   size: number,
   wq: Float32Array,
   wp: Float32Array,
-) {
+): void {
   const off = body.off,
     par = rig.parent
   for (let i = 0; i < BODY; i++) {
@@ -436,6 +457,7 @@ export function solve(
   }
   fingers(rig, body, curlL, curlR, size, wq, wp)
 }
+
 export function fingers(
   rig: Rig,
   body: Body,
@@ -444,11 +466,11 @@ export function fingers(
   size: number,
   wq: Float32Array,
   wp: Float32Array,
-) {
+): void {
   hand(rig, body, false, curlL, size, wq, wp)
   hand(rig, body, true, curlR, size, wq, wp)
 }
-/** The fingers of one hand, wherever that is. */
+
 export function hand(
   rig: Rig,
   body: Body,
@@ -457,7 +479,7 @@ export function hand(
   size: number,
   wq: Float32Array,
   wp: Float32Array,
-) {
+): void {
   const from = right ? B.indexR : B.indexL,
     s = right ? 3 : 0
   for (let i = from; i < from + 10; i++) {
@@ -475,7 +497,7 @@ export function hand(
     wp[v + 2] = wp[o + 2] + T[2]
   }
 }
-/** Every place again from the turns, from bone `from` on: after a limb was moved by `limb`. */
+
 export function follow(
   rig: Rig,
   body: Body,
@@ -484,7 +506,7 @@ export function follow(
   wp: Float32Array,
   from: number,
   to: number,
-) {
+): void {
   for (let i = from; i <= to; i++) {
     const p = rig.parent[i],
       o = p * 3,
@@ -495,9 +517,9 @@ export function follow(
     wp[v + 2] = wp[o + 2] + T[2]
   }
 }
-/** Length. Math.hypot makes garbage at every call, and this runs thousands of times a step. */
-export const long = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z)
-/** Shortest turn from direction a to b, unit vectors. */
+
+export const long = (x: number, y: number, z = 0): number => Math.sqrt(x * x + y * y + z * z)
+
 export function arc(
   ax: number,
   ay: number,
@@ -507,10 +529,9 @@ export function arc(
   bz: number,
   o: Float32Array,
   k: number,
-) {
+): void {
   const w = 1 + ax * bx + ay * by + az * bz
   if (w < 1e-5) {
-    // Straight back: half a turn about any axis that is square to a.
     const flat = Math.abs(ax) < 0.9,
       m = 1 / (flat ? long(ay, az) : long(ax, az))
     o[k] = flat ? 0 : -az * m
@@ -528,7 +549,7 @@ export function arc(
   o[k + 2] = z * n
   o[k + 3] = w * n
 }
-/** The turn that takes x to a (a unit vector) and y as near to b as it can be. */
+
 export function frame(
   ax: number,
   ay: number,
@@ -538,7 +559,7 @@ export function frame(
   bz: number,
   o: Float32Array,
   k: number,
-) {
+): void {
   const d = ax * bx + ay * by + az * bz
   bx -= ax * d
   by -= ay * d
@@ -550,7 +571,7 @@ export function frame(
   const cx = ay * bz - az * by,
     cy = az * bx - ax * bz,
     cz = ax * by - ay * bx,
-    t = ax + by + cz // a, b, c are the columns
+    t = ax + by + cz
   if (t > 0) {
     const s = Math.sqrt(t + 1) * 2
     o[k + 3] = s / 4
@@ -577,7 +598,7 @@ export function frame(
     o[k + 2] = s / 4
   }
 }
-/** Two-bone reach. a, a+1, a+2 are the joints of the limb; the last one goes to x, y, z as far as weight says. The end keeps its own turn. */
+
 export function limb(
   wq: Float32Array,
   wp: Float32Array,
@@ -592,7 +613,7 @@ export function limb(
   end = a + 2,
   side: Float32Array | null = null,
   at = 0,
-) {
+): void {
   const A = a * 3,
     M = A + 3,
     E = A + 6
@@ -609,7 +630,7 @@ export function limb(
   dx /= len
   dy /= len
   dz /= len
-  // The knee or elbow stays on the side it is on, pulled towards the pole.
+
   let kx = wp[M] - wp[A] + poleX,
     ky = wp[M + 1] - wp[A + 1] + poleY,
     kz = wp[M + 2] - wp[A + 2] + poleZ
@@ -628,7 +649,6 @@ export function limb(
   ky /= s
   kz /= s
   if (side) {
-    // Which way the elbow pointed in the step before, and the arm: it swings round to the other side, it does not jump there.
     arc(side[at + 3], side[at + 4], side[at + 5], dx, dy, dz, T, 0)
     rotate(T, 0, side[at], side[at + 1], side[at + 2], T, 4)
     const old = 0.85 * Math.min(1, Math.sqrt(Math.max(0, weight)) * 4),
@@ -662,7 +682,7 @@ export function limb(
     ox = (wp[E] - wp[M]) / l2,
     oy = (wp[E + 1] - wp[M + 1]) / l2,
     oz = (wp[E + 2] - wp[M + 2]) / l2
-  rotate(T, 0, ox, oy, oz, T, 4) // the lower half first goes along with the upper one, then bends: so the joint stays a hinge
+  rotate(T, 0, ox, oy, oz, T, 4)
   wp[M] = wp[A] + mx * l1
   wp[M + 1] = wp[A + 1] + my * l1
   wp[M + 2] = wp[A + 2] + mz * l1
@@ -677,8 +697,8 @@ export function limb(
     wp[i + 2] += mvz
   }
 }
-/** Body axes to the world: turn about Y, then move. */
-export function place(wq: Float32Array, wp: Float32Array, x: number, y: number, z: number, angle: number) {
+
+export function place(wq: Float32Array, wp: Float32Array, x: number, y: number, z: number, angle: number): void {
   const s = Math.sin(angle),
     c = Math.cos(angle)
   T[4] = 0
@@ -695,8 +715,9 @@ export function place(wq: Float32Array, wp: Float32Array, x: number, y: number, 
     mul(T, 4, wq, i * 4, wq, i * 4)
   }
 }
-/** The frame of a gait whose legs look most like the pose that is shown, so that a change of gait lands on the same foot. */
+
 const LEGS = [B.thighL, B.calfL, B.thighR, B.calfR]
+
 export function match(c: Clip, shown: Pose): number {
   let best = Infinity,
     at = 0

@@ -1,4 +1,3 @@
-// Falling, getting up, crawling, and sets of clips that lack something.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { B, castOf, type Cast, type ClipFile } from '../../src/zombies/motion.ts'
@@ -10,6 +9,7 @@ import { captured, files, mulberry, stage } from './stage.ts'
 const LEVEL: Box[] = makeLevel().boxes
 
 type Stage = ReturnType<typeof stage>
+
 function hunter(o: Parameters<typeof stage>[0] = {}) {
   const s = stage({ boards: 0, ...o })
   s.spawn('w1')
@@ -19,7 +19,7 @@ function hunter(o: Parameters<typeof stage>[0] = {}) {
   expect(z.alive).toBe(true)
   return { s, z }
 }
-/** A shot at a bone from a side of the world. */
+
 function shoot(s: Stage, z: Drowned, bone: number, from: THREE.Vector3, damage: number, push: number) {
   const at = new THREE.Vector3(z.wp[bone * 3], z.wp[bone * 3 + 1], z.wp[bone * 3 + 2]),
     o = at
@@ -32,6 +32,7 @@ function shoot(s: Stage, z: Drowned, bone: number, from: THREE.Vector3, damage: 
   s.sim.damage(hit!, damage, { weapon: 'sidearm', dir, push, by: 'gun' })
   return hit!.part
 }
+
 const inWall = (x: number, y: number, z: number) =>
   LEVEL.some(
     b =>
@@ -43,7 +44,9 @@ const inWall = (x: number, y: number, z: number) =>
       z > b.z0 + 0.02 &&
       z < b.z1 - 0.02,
   )
+
 const LIMBS = [B.armL, B.foreL, B.armR, B.foreR, B.thighL, B.calfL, B.thighR, B.calfR]
+
 const CHAINS = [
   [B.armL, B.foreL],
   [B.foreL, B.handL],
@@ -94,6 +97,7 @@ describe('a long blade', () => {
     arm.s.run(3)
   })
 })
+
 describe('falls', () => {
   it.each([
     [0, 1],
@@ -213,7 +217,7 @@ describe('falls', () => {
           calm = z.state === 'chase' ? calm + 1 : 0
         }
         expect(z.state).toBe('chase')
-        expect(z.wp[B.pelvis * 3 + 1]).toBeGreaterThan(0.7) // on its legs, once the blow is over in which it bends: the head of one that walks bent over is lower
+        expect(z.wp[B.pelvis * 3 + 1]).toBeGreaterThan(0.7)
       }
     },
   )
@@ -237,7 +241,6 @@ describe('falls', () => {
       let falls = 0
       for (const seed of [10, 35, 58, 1, 2, 3, 4, 5, 6, 7, 8])
         for (const side of [1, -1]) {
-          // the first three once did
           const s = stage({ seed, captured: own, boards: 0 })
           s.spawn('w1', 'walk', 200)
           const z = s.sim.list[0]
@@ -315,6 +318,7 @@ describe('falls', () => {
     expect(z.wounds.count).toBe(1)
   })
 })
+
 describe('which clip plays which part', () => {
   const { clips, cast } = files(false, captured)
   it('names only clips that are there', () => {
@@ -357,7 +361,7 @@ describe.each(captured ? [false, true] : [false])('a stagger, captured motion: %
         for (let seed = 1; seed < 4; seed++) {
           const s = stage({ seed, captured: own, boards: 0 })
           s.spawn('w1', gait, 1000)
-          const z = s.sim.list[0] as Drowned
+          const z = s.sim.list[0]
           for (let i = 0; i < 6000 && z.state !== 'chase'; i++) s.step()
           s.run(0.4 + seed * 0.13)
           const hips = z.wp[1] - z.position.y

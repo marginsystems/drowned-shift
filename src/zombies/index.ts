@@ -1,4 +1,3 @@
-// The drowned: loads their files, runs the simulation and draws it. The mind is in sim.ts, the bones in motion.ts.
 import type * as THREE from 'three'
 import { STEP, type Ctx, type Zombies } from '../contract.ts'
 import { isPhone, releaseBytes } from '../core/phone.ts'
@@ -12,7 +11,6 @@ import { MAX } from './tuning.ts'
 import { View } from './view.ts'
 
 export function createZombies(ctx: Ctx): Zombies {
-  // Until the files are here, and if they never come, the plain ones are used, so that nothing waits for them.
   const plain = plainClips()
   let sim: Sim = createSim(ctx, readRig(plainRig), readClips(plain.table, plain.bin), plainCast),
     view: View | null = null,
@@ -25,7 +23,7 @@ export function createZombies(ctx: Ctx): Zombies {
       const sheet = phone ? Promise.resolve(null) : ctx.assets.binary('zombies/detail.webp').then(readSheet),
         close = phone ? Promise.resolve(null) : ctx.assets.gltf('zombies/close.glb')
       sheet.catch(() => {})
-      close.catch(() => {}) // They come along with the others, and nobody waits for them.
+      close.catch(() => {})
       try {
         const [rigFile, table, bin, { scene }] = await Promise.all([
           ctx.assets.json<RigFile>('zombies/rig.json'),
@@ -43,7 +41,7 @@ export function createZombies(ctx: Ctx): Zombies {
         )
         drops.warm(ctx.quality !== 'low')
         view.group.add(drops.mesh)
-        // The captured set, where there is one: its own clips for the parts it plays, and the free ones for the rest.
+
         const more = await ctx.assets.optional(
           () =>
             Promise.all([
@@ -76,7 +74,7 @@ export function createZombies(ctx: Ctx): Zombies {
         drops?.warm(ctx.quality !== 'low')
         drops?.clear()
         if (ctx.quality === 'low') seen.free()
-      }) // Other lights, other shaders.
+      })
       view.group.add(view.tears.mesh)
       ctx.scene.add(view.group)
       ctx.world.light(view.group)

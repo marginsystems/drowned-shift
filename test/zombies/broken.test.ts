@@ -5,7 +5,6 @@ import { Mode } from '../../src/zombies/sim.ts'
 import { WRONGS } from '../../src/zombies/wrong.ts'
 import { captured, stage } from './stage.ts'
 
-/** How far a bone is turned away from upright, in degrees. */
 const slant = (q: Float32Array, b: number) => {
   const x = q[b * 4],
     z = q[b * 4 + 2]
@@ -108,7 +107,7 @@ describe.each(
           }
           was = z.struck
         })
-        // A step aside once it no longer aims: what it reaches for stays where it was.
+
         const at = s.player.position.clone()
         let from: number[] | null = null
         s.run(12, () => {
@@ -135,7 +134,7 @@ describe.each(
     expect(at(face, 0.5)).toBeLessThan(28)
     expect(at(face, 0.9)).toBeLessThan(42)
     expect(off).toBe(0)
-    expect(at(high, 0.02)).toBeGreaterThan(0.9) // nor does it go over backwards
+    expect(at(high, 0.02)).toBeGreaterThan(0.9)
   })
   it('on another storey it goes just the same', () => {
     const a = stage({ seed: 5, captured: own, boards: 1 }),
@@ -193,7 +192,7 @@ describe.each(
     }
     expect(blows).toBeGreaterThan(5)
     expect(fist).toBeGreaterThan(0.45)
-    expect(fist).toBeLessThan(0.6) // the hand has opened again
+    expect(fist).toBeLessThan(0.6)
   })
   it('at the window no arm comes through whole boards, and one feels its way in when two are off', () => {
     const s = stage({ seed: 3, captured: own, boards: 6 }),
@@ -220,6 +219,7 @@ describe.each(
     expect(open).toBeGreaterThan(0.1)
   })
 })
+
 describe('coming abreast', () => {
   it('a fast one goes past a slow one right in front of it, with the player far away', () => {
     let near = 9,

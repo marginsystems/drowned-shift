@@ -17,14 +17,17 @@ interface Gltf {
   materials: Record<string, unknown>[]
   images: unknown[]
 }
+
 const open = (name: string) => {
   const file = readFileSync(`public/zombies/${name}`),
     n = file.readUInt32LE(12)
   return { file, g: JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf, start: 28 + n }
 }
+
 const whole = open('bodies.glb'),
   close = open('close.glb'),
   names = Object.keys(PIECE) as (keyof typeof PIECE)[]
+
 function mesh({ file, g, start }: typeof close, name: string) {
   const p = g.meshes.find(m => m.name === name)!.primitives[0],
     from = (k: number) => start + g.bufferViews[g.accessors[k].bufferView].byteOffset,
@@ -37,7 +40,6 @@ function mesh({ file, g, start }: typeof close, name: string) {
     count: g.accessors[p.attributes.POSITION].count,
     material: p.material,
     corners: Array.from({ length: g.accessors[p.indices].count }, (_, i) => file.readUInt16LE(I + i * 2)),
-    /** Its place to a hundredth of a millimetre: corners that lie there together are one. */
     at: (i: number) => [0, 4, 8].map(o => Math.round(file.readFloatLE(P + i * 12 + o) * 1e5)).join(),
     piece: (i: number) => file.readInt8(N + i * 4 + 3),
     normal: (i: number) => [0, 1, 2].map(o => file.readInt8(N + i * 4 + o)),
@@ -48,7 +50,7 @@ function mesh({ file, g, start }: typeof close, name: string) {
     },
   }
 }
-/** Which places the corners of a mesh have, and which edges have a triangle on one side only. */
+
 function rim(m: ReturnType<typeof mesh>) {
   const first = new Map<string, number>(),
     edges = new Map<string, number>()
@@ -94,7 +96,7 @@ describe('the close version', () => {
       expect(along(B.open).length).toBeGreaterThan(60)
       const alone = along(A.open).filter(e => !B.open.includes(e))
       expect(along(B.open).filter(e => !A.open.includes(e))).toEqual([])
-      expect(alone.length).toBeLessThanOrEqual(b === 4 ? 2 : 0) // under the cuffs of the diver the tool has taken the skin away, so a hand ends there
+      expect(alone.length).toBeLessThanOrEqual(b === 4 ? 2 : 0)
       for (const k of both) {
         const i = A.first.get(k)!,
           j = B.first.get(k)!,
@@ -102,7 +104,7 @@ describe('the close version', () => {
           w = far.bones(j)
         for (let q = 0; q < BONES; q++) expect(Math.abs(v[q] - w[q])).toBeLessThanOrEqual(2)
       }
-      // Every corner of the rest that lies on the cut finds one of the head with the same normal.
+
       const lit = new Map<string, number[][]>()
       for (let i = 0; i < near.count; i++)
         if (cut.has(near.at(i))) lit.set(near.at(i), [...(lit.get(near.at(i)) ?? []), near.normal(i)])
@@ -138,6 +140,7 @@ describe('the close version', () => {
 })
 
 type Mesh = THREE.Mesh<THREE.InstancedBufferGeometry>
+
 const rig = readRig(plainRig),
   body = () => {
     const g = new THREE.BufferGeometry()
@@ -152,6 +155,7 @@ const rig = readRig(plainRig),
     g.setIndex([0, 1, 2])
     return g
   }
+
 const meshes = (v: View) => {
   const out: Mesh[] = []
   v.group.traverse(o => {
@@ -159,6 +163,7 @@ const meshes = (v: View) => {
   })
   return out
 }
+
 const past = (v: View) => {
   for (const m of meshes(v))
     for (let i = 0; i < 40; i++) {
@@ -166,6 +171,7 @@ const past = (v: View) => {
       ;(m.onAfterRender as () => void)()
     }
 }
+
 function ready(close = true) {
   const material = new THREE.MeshStandardMaterial(),
     v = new View(rig, [[0, 1, 2].map(() => ({ geometry: body(), material }))], 8)
@@ -174,6 +180,7 @@ function ready(close = true) {
   past(v)
   return v
 }
+
 function one(x: number, z: number): Shown {
   const wp = Float32Array.from(rig.bodies[0].rest),
     wq = new Float32Array(BONES * 4)
@@ -198,13 +205,14 @@ function one(x: number, z: number): Shown {
     outfit: 0,
   }
 }
+
 const eye = (() => {
   const c = new THREE.PerspectiveCamera(78, 1.6, 0.03, 200)
   c.position.set(0, 1.2, 0)
   c.updateMatrixWorld()
   return c
 })()
-/** Who is in the picture and in the shadows, as slot:version. */
+
 function lists(v: View, z: Shown[], from: THREE.Camera = eye) {
   v.frame(z, 1, from, 9, 0)
   const out: string[] = [],
@@ -228,7 +236,7 @@ describe('who is drawn close', () => {
   it('the nearest three in view, as two parts, and nobody else', () => {
     const at = [one(0, -3), one(0.4, -1.6), one(0, 1.5), one(-0.5, -2.2), one(0.2, -2.6), one(0, -8)],
       { seen } = lists(ready(), at)
-    expect(seen).toEqual(['0:0', '1:far', '1:near', '3:far', '3:near', '4:far', '4:near', '5:0']) // the third stands behind the camera
+    expect(seen).toEqual(['0:0', '1:far', '1:near', '3:far', '3:near', '4:far', '4:near', '5:0'])
   })
 
   it('water runs down those three alone, on both of their parts alike, and it is gone before the close version is', () => {
@@ -248,7 +256,7 @@ describe('who is drawn close', () => {
     for (const s of [1, 2, 3]) {
       expect(film.get(`${s}:near`)).toBeGreaterThan(0.1)
       expect(film.get(`${s}:far`)).toBe(film.get(`${s}:near`))
-    } // coat and trousers are drawn with the ordinary material
+    }
     for (const [k, x] of film) if (!/near|far/.test(k)) expect([k, x]).toEqual([k, 0])
     expect(FILM.far).toBeLessThan(CLOSEST.within)
     expect(filmAt(FILM.far)).toBe(0)
@@ -268,7 +276,7 @@ describe('who is drawn close', () => {
     expect(lists(low, at)).toEqual(plain)
     const fresh = ready(false)
     fresh.refine([{ near: body(), far: body(), material: new THREE.MeshStandardMaterial() }])
-    expect(lists(fresh, at).seen).toEqual(['0:0', '1:0', '8:far', '8:near']) // the row of nobody: a point that brings shader and maps there
+    expect(lists(fresh, at).seen).toEqual(['0:0', '1:0', '8:far', '8:near'])
     past(fresh)
     expect(lists(fresh, at).seen).toEqual(['0:far', '0:near', '1:far', '1:near'])
   })
@@ -336,7 +344,7 @@ describe('who is drawn close', () => {
     }
     v.frame([z], 0.25, eye, 9, 0)
     const { data, width } = (s.uniforms.boneMap.value as THREE.DataTexture).image
-    const end = width * 4 - RIMS * 8 // one signed plane and centre per limb follow the face
+    const end = width * 4 - RIMS * 8
     const weights = Array.from(data as Float32Array).slice(end - SHAPES.length, end)
     weights.forEach((w, k) => expect(w).toBeCloseTo((k + 1) / 40, 5))
   })

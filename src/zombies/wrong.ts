@@ -1,15 +1,13 @@
-// What is broken in each of them. A clip walks like a tired man; these turns, laid over it, make a dead one of him.
-// Body axes: x forward is a bow, +y turns to its left, +z leans to its right. All for one side, the others are mirrored.
 import { B } from './motion.ts'
 
 type Turns = [bone: number, x: number, y: number, z: number][]
-/** arms: which reach out (1 the near one, 2 the other), how high and how far to the side, as shares of its height. */
+
 export interface Wrong {
   turns: Turns
   arms: { arm: 1 | 2; high: number; out: number; far: number }[]
 }
+
 export const WRONGS: Wrong[] = [
-  // The neck is broken: the head lies on the shoulder, and that shoulder hangs.
   {
     turns: [
       [B.spine2, 0.12, 0.1, -0.12],
@@ -21,7 +19,6 @@ export const WRONGS: Wrong[] = [
     ],
     arms: [],
   },
-  // One arm leads, the rest of it is dragged along behind.
   {
     turns: [
       [B.spine1, 0.1, 0.16, 0],
@@ -35,7 +32,6 @@ export const WRONGS: Wrong[] = [
     ],
     arms: [{ arm: 2, high: 0.8, out: 0.04, far: 0.34 }],
   },
-  // Bent over, it looks up from under its brow and its hands hang to its knees.
   {
     turns: [
       [B.spine1, 0.32, 0, 0.05],
@@ -51,7 +47,6 @@ export const WRONGS: Wrong[] = [
     ],
     arms: [],
   },
-  // It walks half turned away, and only the face looks where it goes.
   {
     turns: [
       [B.spine1, 0.05, 0.3, 0.08],
@@ -65,7 +60,6 @@ export const WRONGS: Wrong[] = [
     ],
     arms: [{ arm: 2, high: 0.62, out: 0.08, far: 0.2 }],
   },
-  // The back has given way: the chest leads and the head hangs behind it, mouth to the ceiling.
   {
     turns: [
       [B.spine1, -0.14, 0, 0.1],
@@ -81,7 +75,6 @@ export const WRONGS: Wrong[] = [
     ],
     arms: [],
   },
-  // Both arms out, one much higher than the other.
   {
     turns: [
       [B.spine1, 0.14, 0, -0.08],
@@ -97,6 +90,7 @@ export const WRONGS: Wrong[] = [
     ],
   },
 ]
+
 const other = (b: number) =>
   b >= B.thighR
     ? b - B.thighR + B.thighL
@@ -107,8 +101,8 @@ const other = (b: number) =>
         : b >= B.clavL
           ? b - B.clavL + B.clavR
           : b
-/** Adds the turns to the layer, k of them, mirrored or not. */
-export function twist(w: Wrong, mirror: boolean, k: number, layer: Float32Array) {
+
+export function twist(w: Wrong, mirror: boolean, k: number, layer: Float32Array): void {
   for (let i = 0; i < w.turns.length; i++) {
     const t = w.turns[i],
       v = (mirror ? other(t[0]) : t[0]) * 3

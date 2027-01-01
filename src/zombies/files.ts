@@ -1,9 +1,13 @@
-// Splits the bodies into meshes by name.
 import * as THREE from 'three'
 import { SHAPES } from './face.ts'
 import { ACROSS, type Close } from './view.ts'
 
-export const bodiesFrom = (scene: THREE.Object3D, bodies: number, lods: number) =>
+export interface BodyMesh {
+  geometry: THREE.BufferGeometry
+  material: THREE.MeshStandardMaterial
+}
+
+export const bodiesFrom = (scene: THREE.Object3D, bodies: number, lods: number): BodyMesh[][] =>
   Array.from({ length: bodies }, (_, b) =>
     Array.from({ length: lods }, (_, l) => {
       const m = scene.getObjectByName(`body${b}_${l}`) as THREE.Mesh | undefined
@@ -11,6 +15,7 @@ export const bodiesFrom = (scene: THREE.Object3D, bodies: number, lods: number) 
       return { geometry: m.geometry, material: m.material as THREE.MeshStandardMaterial }
     }),
   )
+
 export const closeFrom = (scene: THREE.Object3D, bodies: number): Close[] =>
   Array.from({ length: bodies }, (_, b) => {
     const [near, far] = (['near', 'far'] as const).map(k => {
@@ -25,16 +30,15 @@ export const closeFrom = (scene: THREE.Object3D, bodies: number): Close[] =>
       faces: facesOf(near.geometry, near.userData.eyes as Parameters<typeof facesOf>[1]),
     }
   })
-/** The shapes of a face are in the file as morph targets, of which only the corners that move are there. The tool put those first. three.js would mix them for a whole
- *  mesh at once, but here each one of the drowned has its own face, so they go into a texture that the shader reads. The normals are halved in the file, as they can turn by more than 1. */
+
 export function facesOf(g: THREE.BufferGeometry, eyes?: number[][]): Close['faces'] {
-  if (g.userData.faces) return g.userData.faces as Close['faces'] // the game keeps the files it has read, and this one has been here before
+  if (g.userData.faces) return g.userData.faces as Close['faces']
   const P = g.morphAttributes.position,
     N = g.morphAttributes.normal
   if (P?.length !== SHAPES.length || N?.length !== SHAPES.length) return undefined
   let count = 0
   const n = P[0].count
-  g.morphAttributes = {} // or three.js keeps them, and draws with its own way of mixing
+  g.morphAttributes = {}
   for (let k = 0; k < SHAPES.length; k++)
     for (let i = n - 1; i >= count; i--)
       if (P[k].getX(i) || P[k].getY(i) || P[k].getZ(i) || N[k].getX(i) || N[k].getY(i) || N[k].getZ(i)) {
@@ -44,7 +48,7 @@ export function facesOf(g: THREE.BufferGeometry, eyes?: number[][]): Close['face
   const wide = ACROSS * 2,
     high = Math.max(1, Math.ceil(count / ACROSS)) * SHAPES.length,
     d = new Uint16Array(wide * high * 4),
-    half = THREE.DataUtils.toHalfFloat
+    half = (v: number) => THREE.DataUtils.toHalfFloat(v)
   for (let k = 0; k < SHAPES.length; k++)
     for (let i = 0; i < count; i++) {
       const at = ((Math.floor(i / ACROSS) * SHAPES.length + k) * wide + (i % ACROSS) * 2) * 4

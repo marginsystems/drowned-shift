@@ -10,6 +10,7 @@ import { View } from '../../src/zombies/view.ts'
 import { files, stage } from './stage.ts'
 
 const p = (z: { wp: Float32Array }, bone: number) => new Vector3().fromArray(z.wp, 3 * bone)
+
 function target(health = 350, plain = false) {
   const s = stage({ boards: 0, plain }),
     rig = files(plain).rig,
@@ -17,7 +18,7 @@ function target(health = 350, plain = false) {
   s.spawn('w1', 'walk', health)
   const z = sim.list[0]
   for (let i = 0; i < 1500 && z.state !== 'chase'; i++) s.step()
-  // Use the shipped bind pose, two metres in front of the eye, in the open by the aisle.
+
   z.wp.set(rig.bodies[z.body].rest)
   z.wq.fill(0)
   z.position.set(-3, 0, 1)
@@ -36,6 +37,7 @@ function target(health = 350, plain = false) {
       p(z, bone)
         .lerp(p(z, bone + 1), 0.58)
         .addScaledVector(dir, -2)
+
   function shoot(bone: number, amount: number) {
     const from = aim(bone),
       hit = sim.ray(from, dir, 4)[0]
@@ -43,6 +45,7 @@ function target(health = 350, plain = false) {
     sim.damage(hit, amount, { weapon: 'carbine', dir, by: 'gun', push: 3 })
     return { hit, from }
   }
+
   return { s, sim, z, dir, shoot, rig, aim }
 }
 
@@ -73,7 +76,7 @@ describe('a cleaver follows the point along the arm', () => {
     bone => {
       const { z, sim, dir, s } = target(),
         other = bone < B.armR ? B.armR : B.armL
-      // Keep the bone perpendicular to the view to read exact distances on the ray.
+
       const side = bone < B.armR ? 1 : -1,
         base = p(z, bone)
       const at = (t: number) => base.clone().add(new Vector3(side * 0.3 * t, 0, 0))
@@ -95,7 +98,7 @@ describe('a cleaver follows the point along the arm', () => {
       const face = sim.ray(at(1), new Vector3(-side, 0, 0), 1)[0]
       expect(face.point.distanceTo(at(0.61))).toBeLessThan(0.00001)
       expect(face.normal.x).toBeCloseTo(side)
-      // The next swing can shorten the stump without regrowing the hand.
+
       sim.damage(through(0.3), 200, { ...cut, dir })
       const piece = sim.arms.slots[1]
       expect(z.alive).toBe(false)
@@ -153,7 +156,7 @@ describe('a cleaver follows the point along the arm', () => {
     view.frame(sim.all, 1, camera, 9, s.ctx.now, false)
     const visible = view.surfaceRay(sim.list, sim.tick, hit.point.clone().addScaledVector(dir, -1), dir, 2)
     expect(visible).toMatchObject({ part: 'arm', intact: true })
-    // The plain mesh has one capsule for the whole forearm through the fingertips.
+
     const returnHit = { ...hit, intact: visible!.intact }
     sim.damage(returnHit, 100, { ...cut, dir })
     expect(z.health).toBe(150)
@@ -307,7 +310,7 @@ describe('a bullet in the arm', () => {
     })
     expect(worst).toBeLessThan(0.015)
     expect(z.fall.detached).toBe((1 << P.foreR) | (1 << P.handR))
-    expect(p(z, B.handR).y).toBeGreaterThan(-0.08) // Still a valid pose when gore is off.
+    expect(p(z, B.handR).y).toBeGreaterThan(-0.08)
     expect(p(arm, B.handR).y).toBeGreaterThan(0.015)
     expect(p(arm, B.handR).y).toBeLessThan(0.105)
     expect(p(arm, B.foreR).distanceTo(elbow)).toBeGreaterThan(0.9)

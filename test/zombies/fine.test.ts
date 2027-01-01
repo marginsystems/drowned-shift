@@ -38,7 +38,7 @@ it('slopes run on over the edge of a tile, layer by layer, and the edges between
   for (let y = 0; y < high; y++) steep[(y * 4 + 2) * 4] = 255
   const o = slopes(steep, s)
   expect(o[4]).toBe(255)
-  expect(o[12]).toBe(1) // no slope runs over
+  expect(o[12]).toBe(1)
 })
 
 it('without the picture it is flat and not looked into, and it is off on low quality', () => {
@@ -59,7 +59,7 @@ it('it fades out before it ends, asks for no derivative inside a branch, and thr
   expect(FINE.far).toBeGreaterThan(FINE.near + 1)
   expect(FINE.far).toBeLessThanOrEqual(5)
   expect(LAYERS).toContain('textureGrad(')
-  expect(LAYERS).not.toMatch(/dFd[xy]|texture\(/) // both functions are called inside one
+  expect(LAYERS).not.toMatch(/dFd[xy]|texture\(/)
   const lit = THREE.ShaderLib.standard.fragmentShader,
     rough = lit.indexOf('#include <roughnessmap_fragment>'),
     maps = lit.indexOf('#include <normal_fragment_maps>')

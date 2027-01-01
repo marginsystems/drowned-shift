@@ -1,4 +1,3 @@
-// A second run on the same page. Whoever was up in the first one is used again, and nothing of its last life may show in the next.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { Gait } from '../../src/contract.ts'
@@ -7,7 +6,7 @@ import { captured, mulberry, stage } from './stage.ts'
 
 type Stage = ReturnType<typeof stage>
 const GAITS: Gait[] = ['walk', 'run', 'sprint', 'crawl']
-/** Crowds that come through the same windows, so that they push each other on the way in, and are shot now and then. */
+
 function run(s: Stage, steps: number, each?: (z: Drowned) => void) {
   const eye = new THREE.Vector3(),
     d = new THREE.Vector3()
@@ -28,10 +27,10 @@ function run(s: Stage, steps: number, each?: (z: Drowned) => void) {
       }
     }
     s.step()
-    if (each) for (const z of s.sim.list as Drowned[]) each(z)
+    if (each) for (const z of s.sim.list) each(z)
   }
 }
-/** What core does before a new run, in its order: the dice and the clock first. */
+
 function restart(s: Stage, seed: number) {
   s.ctx.random = mulberry(seed)
   s.ctx.now = 0
@@ -48,17 +47,14 @@ describe.each([
     const used = stage({ seed: 8, captured: own, boards: 2 }),
       fresh = stage({ seed: 4, captured: own, boards: 2 })
     run(used, 3600)
-    expect(
-      (used.sim.all as Drowned[]).filter(z => z.ways || z.left || z.fall.time).length,
-      'have lived',
-    ).toBeGreaterThan(8)
+    expect(used.sim.all.filter(z => z.ways || z.left || z.fall.time).length, 'have lived').toBeGreaterThan(8)
     restart(used, 4)
     expect(used.sim.tick, 'they look for the player by turns, counted in steps').toBe(fresh.sim.tick)
     for (const s of [used, fresh])
       for (let i = 0; i < 12; i++) expect(s.spawn(s.world.windows[i % 3].id, GAITS[i % 4], 100)).toBe(i + 1)
     for (let i = 0; i < 12; i++) {
-      const a = used.sim.list[i] as Drowned,
-        b = fresh.sim.list[i] as Drowned
+      const a = used.sim.list[i],
+        b = fresh.sim.list[i]
       for (const k of Object.keys(b) as (keyof Drowned)[])
         if (k !== 'win') expect(a[k], `${k} of number ${b.id}`).toEqual(b[k])
     }

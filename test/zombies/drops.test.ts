@@ -1,4 +1,3 @@
-// Water that falls off them: where it gathers, how it falls, and that nothing in the run knows of it.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +9,7 @@ import { createZombies } from '../../src/zombies/index.ts'
 import { dir, files, sourceOnOneLine, stage, text } from './stage.ts'
 
 const rig = files().rig
-/** The finest version of each body, from the file: what placesOf needs of it. */
+
 const shapes = (() => {
   const file = readFileSync('public/zombies/bodies.glb'),
     n = file.readUInt32LE(12),
@@ -52,8 +51,9 @@ const shapes = (() => {
     return out
   })
 })()
+
 const places = rig.bodies.map((b, i) => placesOf(b, shapes[i]))
-/** One that stands as it was built, which the tests move by hand. */
+
 function still(body = 0, id = 1) {
   const wq = new Float32Array(BONES * 4),
     turns = new Float32Array(rig.bodies[body].swings.length * 4)
@@ -73,7 +73,7 @@ function still(body = 0, id = 1) {
   } satisfies Wet
   return {
     z,
-    go(x: number, y: number, w: number) {
+    go: (x: number, y: number, w: number) => {
       for (let i = 0; i < BONES; i++) {
         z.wp[i * 3] += x
         z.wp[i * 3 + 1] += y
@@ -82,14 +82,15 @@ function still(body = 0, id = 1) {
     },
   }
 }
+
 const EYE = { x: 0, y: 1.5, z: 1.2 },
   past = (d: Drops) => {
     do d.frame(0, 1, EYE)
     while (d.mesh.visible)
     return d
   },
-  make = () => past(new Drops(rig.bodies, places)) // past the first pictures, in which it draws a point for the shader
-/** Runs so many seconds and gives how many hung or fell in the last picture of each step. */
+  make = () => past(new Drops(rig.bodies, places))
+
 function run(d: Drops, z: Wet[], seconds: number, eye = EYE, from = 0, each?: (now: number) => void) {
   let now = from
   const seen: number[] = []
@@ -102,6 +103,7 @@ function run(d: Drops, z: Wet[], seconds: number, eye = EYE, from = 0, each?: (n
   }
   return { now, seen }
 }
+
 const near = (a: number[], b: ArrayLike<number>, o = 0) => Math.hypot(a[0] - b[o], a[1] - b[o + 1], a[2] - b[o + 2])
 
 describe('where it gathers', () => {
@@ -217,7 +219,6 @@ describe('where it gathers', () => {
   })
 })
 
-/** One place alone, which lets go again and again. */
 const lone = (b = 0): [Drops, Place] => {
   const p = places[b].find(p => p.joint === B.pinkyL + 1)!
   return [
@@ -230,6 +231,7 @@ const lone = (b = 0): [Drops, Place] => {
     p,
   ]
 }
+
 const step = (d: Drops, z: Wet, now: number) => {
   d.step([z], now, EYE)
   d.frame(now, 1, EYE)
@@ -273,7 +275,7 @@ describe('how it falls', () => {
     for (let i = 0; i < 1500; i++) {
       now += STEP
       go(v[0] * STEP, v[1] * STEP, v[2] * STEP)
-      if (i % 250 === 249) go(-v[0] * STEP * 250, -v[1] * STEP * 250, -v[2] * STEP * 250) // back to where it began, which no drop may take for speed
+      if (i % 250 === 249) go(-v[0] * STEP * 250, -v[1] * STEP * 250, -v[2] * STEP * 250)
       const all = step(d, z, now)
       for (const a of all) expect(a[1]).toBeGreaterThan(0)
       const tip = [0, 1, 2].map(k => z.wp[(B.pinkyL + 1) * 3 + k]),
@@ -298,8 +300,8 @@ describe('how it falls', () => {
       if (a[1] > start[1]) {
         start = null
         continue
-      } // the next one
-      // x and z go straight on with the speed of the finger, and from step to step y gains what g gives it.
+      }
+
       expect(Math.abs(a[0] - start[0] - v[0] * t)).toBeLessThan(2e-3)
       expect(Math.abs(a[2] - start[2] - v[2] * t)).toBeLessThan(2e-3)
       last.push(a)
@@ -336,7 +338,7 @@ describe('how it falls', () => {
         }
         d.frame(now, (clock - (now - STEP)) / STEP, EYE)
         const all = d.drawn
-        // Each with itself in the two pictures before: how far it is from where it would be if it went on as it did, but for the last two millimetres, where it lies on the floor. One that has just let go is the one that hung there: there is only one place.
+
         const same = (list: number[][], a: number[]) =>
           list.find(o => o[3] === a[3]) ?? (falls(a) ? list.find(o => !falls(o)) : undefined)
         if (clock > 0.1 && Math.abs(clock - 4) > 0.1)
@@ -357,7 +359,7 @@ describe('how it falls', () => {
       }
       expect(seen).toBeGreaterThan(100)
       expect(left).toBeGreaterThan(1)
-      expect(most).toBeLessThan(DROPS.g * dt * dt + 0.0005) // what falling adds, and half a millimetre for the moment it lets go: a sixth of a drop
+      expect(most).toBeLessThan(DROPS.g * dt * dt + 0.0005)
     }
   })
 
@@ -420,7 +422,7 @@ describe('how it falls', () => {
     }
     expect(far).toBeGreaterThan(0)
     d.frame(now, 1, EYE)
-    expect(long()).toBeLessThan(1.4) // the same moment again
+    expect(long()).toBeLessThan(1.4)
   })
 })
 
@@ -484,10 +486,10 @@ describe('in the game', () => {
       const bin = readFileSync(new URL('clips.bin', dir)),
         whole = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength),
         assets = {
-          json: async (p: string) => (cut && p.endsWith('clips.json') ? {} : text(p.slice(8))),
+          json: (p: string) => Promise.resolve(cut && p.endsWith('clips.json') ? {} : text(p.slice(8))),
           binary: async (p: string) => (p.endsWith('.bin') ? whole : never()),
           gltf: async (p: string) => (p.endsWith('bodies.glb') ? { scene: bodies } : never()),
-          optional: async () => null,
+          optional: () => Promise.resolve(null),
         }
       const ctx = Object.assign(s.ctx, {
         assets,
@@ -500,7 +502,7 @@ describe('in the game', () => {
       Object.assign(ctx.world, { light() {} })
       try {
         const z = createZombies(ctx as unknown as Ctx)
-        await z.init!()
+        await z.init()
         expect(warn.mock.calls.some(c => String(c[0]).includes('without their files'))).toBe(cut)
         let n = 0
         scene.traverse(o => {
@@ -512,7 +514,7 @@ describe('in the game', () => {
         z.spawn(s.world.windows[0], { health: 100, gait: 'walk', damage: 1 })
         for (let i = 0; i < 30; i++) {
           ctx.now += STEP
-          z.step!(STEP)
+          z.step(STEP)
         }
         expect(step.mock.calls.length).toBe(cut ? 0 : 30)
         step.mockRestore()
@@ -523,16 +525,16 @@ describe('in the game', () => {
           shown = () => (mesh.visible && mesh.instanceMatrix.array[13] > -40 ? mesh.count : 0)
         for (let i = 0; i < 2400 && !some; i++) {
           ctx.now += STEP
-          z.step!(STEP)
+          z.step(STEP)
           const p = z.list[0].position
           eye.position.set(p.x, p.y + 1.5, p.z + 1)
-          z.frame!(STEP, 1)
+          z.frame(STEP, 1)
           some = shown()
         }
         expect(some).toBeGreaterThan(0)
         Object.assign(ctx, { quality: 'low' })
         ctx.bus.emit('quality', { quality: 'low' })
-        z.frame!(STEP, 1)
+        z.frame(STEP, 1)
         expect(shown()).toBe(0)
         expect(mesh.visible, 'nor a point for the shader').toBe(false)
       } finally {
@@ -618,7 +620,7 @@ describe('what it costs', () => {
       expect(drawn).toBe(30)
       d.warm(true)
     }
-    // What is written goes to the graphics card, or the last drop would still hang there.
+
     d.warm(true)
     const sent = d.mesh.instanceMatrix.version
     d.frame(8, 1, EYE)

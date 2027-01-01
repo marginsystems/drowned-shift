@@ -11,6 +11,7 @@ import { files, stage } from './stage.ts'
 
 const dir = new Vector3(0, 0, -1)
 const joint = (z: { wp: Float32Array }, bone: number) => new Vector3().fromArray(z.wp, bone * 3)
+
 function pose(plain = false) {
   const s = stage({ plain }),
     sim = s.sim,
@@ -113,8 +114,7 @@ describe('the leg that leaves the body', () => {
       camera = new PerspectiveCamera(70, 1.6, 0.01, 80)
     camera.position.set(-3, 1.3, 3)
     const draw = (blood: boolean) => view.frame(blood ? sim.shown : sim.all, 1, camera, 9, 0, blood)
-    // Move the shin and boot in front of the torso so that the broad
-    // capsule pass still admits the ray once the end has been cut away.
+
     const centre = new Vector3(-3, 1.28, 1.5)
     const shift = centre.clone().sub(at(B.calfR, 0.76))
     for (let b = B.thighR; b <= B.ballR; b++)

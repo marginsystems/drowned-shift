@@ -1,20 +1,19 @@
-// The elbow is a hinge: both bones of an arm lie about their own length as the joint wants it, and never spin.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
 import { AXIS, ELBOW, Elbows } from '../../src/zombies/elbow.ts'
 import { B, Pose, sample, solve } from '../../src/zombies/motion.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
 type Bones = ArrayLike<number>
+
 const V = THREE.Vector3,
   Q = THREE.Quaternion,
   ARMS = [B.armL, B.armR],
   line = (p: Bones, b: number) =>
     new V(p[b * 3 + 3] - p[b * 3], p[b * 3 + 4] - p[b * 3 + 1], p[b * 3 + 5] - p[b * 3 + 2]).normalize(),
   of = (q: Bones, b: number) => new Q(q[b * 4], q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3])
-/** Measured anew: how far a bone of an arm is turned about itself from where the joint wants it, or null for an arm that is nearly straight. In degrees. */
+
 function wrung(q: Bones, p: Bones, arm: number, part: number) {
   const n = line(p, arm).cross(line(p, arm + 1))
   if (n.length() < 0.42) return null
@@ -28,13 +27,14 @@ function wrung(q: Bones, p: Bones, arm: number, part: number) {
       .angleTo(n.projectOnPlane(d)),
   )
 }
-/** How far a bone turned about itself since the step before, beyond what its swing did. */
+
 function spun(q: Bones, p: Bones, q0: Bones, p0: Bones, b: number) {
   const d = line(p, b),
     r = of(q, b).multiply(new Q().setFromUnitVectors(line(p0, b), d).multiply(of(q0, b)).invert()),
     a = 2 * Math.atan2(r.x * d.x + r.y * d.y + r.z * d.z, r.w)
   return Math.abs(a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI)
 }
+
 const share = (v: number[], over: number) => v.filter(a => a > over).length / v.length
 
 describe('the elbow', () => {
@@ -96,7 +96,7 @@ describe('the elbow', () => {
                 .normalize()
                 .toArray(e.axis, v)
             }
-          e.known = true // how it lay a step ago
+          e.known = true
           let last = bad
           for (let i = 0; i < 20; i++) {
             const now = bad.slice()
@@ -131,7 +131,7 @@ describe('the elbow', () => {
               1e6,
             )
           if (n % 90 === 0) {
-            const z = (s.sim.list as Drowned[]).find(z => z.state === 'chase')
+            const z = s.sim.list.find(z => z.state === 'chase')
             if (z) {
               const dir = new V(z.position.x - s.player.position.x, 0, z.position.z - s.player.position.z).normalize()
               s.sim.damage(
@@ -147,9 +147,9 @@ describe('the elbow', () => {
               )
             }
           }
-          for (const z of s.sim.list as Drowned[]) {
+          for (const z of s.sim.list) {
             const w = was.get(z.id),
-              there = w && Math.hypot(z.wp[0] - w[1][0], z.wp[2] - w[1][2]) < 1 // and not put back into the sea, to come in somewhere else
+              there = w && Math.hypot(z.wp[0] - w[1][0], z.wp[2] - w[1][2]) < 1
             if (w && there)
               for (const arm of ARMS)
                 for (const part of [0, 1]) {

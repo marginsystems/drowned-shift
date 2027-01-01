@@ -1,5 +1,3 @@
-// Cut the visible layers at the shot and fill each opening with torn edges,
-// tissue and a recessed floor. All bodies share a draw.
 import * as THREE from 'three'
 import type { Skin } from './skin.ts'
 import { WOUNDS } from './tuning.ts'
@@ -9,21 +7,23 @@ const N = 24,
   RINGS = 6,
   VERTICES = N * RINGS + 1,
   INDICES = N * (6 * (RINGS - 1) + 3)
+
 const normal = new THREE.Vector3(),
   u = new THREE.Vector3(),
   v = new THREE.Vector3(),
   across = new THREE.Vector3()
+
 const points = new Float32Array((N + 1) * 3),
   heights = new Float32Array(N + 1),
   axis = new Float32Array(3)
+
 const center = new THREE.Vector3(),
   p = new THREE.Vector3(),
   q = new THREE.Vector3(),
   cross = new THREE.Vector3()
+
 const accepted = new Float32Array(WOUNDS * 4)
 
-// Fit once per hit and mesh. Only the barycentric anchors are needed again
-// when the zombie bends or is thrown back.
 class Rim {
   indices = new Uint32Array(points.length)
   weights = new Float32Array(points.length)
@@ -35,6 +35,7 @@ class Rim {
   depth = 0
   phase = 0
   valid = false
+
   fit(w: Wounds, k: number, skin: Skin, wear: Float32Array) {
     this.source = w
     this.skin = skin
@@ -46,9 +47,7 @@ class Rim {
     normal.fromArray(w.surface, k * 4)
     this.project(skin, wear, d, o, width)
     if (this.valid) return
-    // A fold or a raised rib can turn the local triangle almost edge on.
-    // Try a more frontal projection and then tighten the edge around the
-    // same hit. Never move the centre sideways in search of intact tissue.
+
     normal.addScaledVector(p.fromArray(d, o + 4), -1.5).normalize()
     this.project(skin, wear, d, o, width * 0.88)
     if (!this.valid) this.project(skin, wear, d, o, width * 0.58)
@@ -75,7 +74,6 @@ class Rim {
       .toArray(this.axes, 4)
     center.fromArray(d, o).toArray(points)
     for (let i = 0; i < N; i++) {
-      // Same irregular aperture as openTear() in wounds.ts.
       const a = (i * 2 * Math.PI) / N,
         r = 1 + 0.11 * Math.sin(3 * a) + 0.07 * Math.cos(5 * a)
       p.copy(center)
@@ -84,7 +82,7 @@ class Rim {
         .toArray(points, 3 + i * 3)
     }
     skin.pin(points, axis, length * 1.2 + 0.05, wear, this.indices, this.weights, heights)
-    // Do not open a silhouette or bridge a missing section of the coat.
+
     for (let i = 0; i <= N; i++) if (!Number.isFinite(heights[i])) return
     this.valid = true
   }
@@ -130,9 +128,8 @@ function stitch(count: number) {
   return new THREE.BufferAttribute(index, 1)
 }
 
-// An unbroken highlight rolls over the torn rim. The grain is carried in
-// local coordinates so it can't swim when the skin stretches or the slot moves.
 const slope = [0.66, 0.1, -0.72, -1.4, -1.04, -0.63, 0]
+
 function tissue() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 })
   m.onBeforeCompile = s => {
@@ -140,7 +137,7 @@ function tissue() {
       'attribute vec3 fibre; varying vec3 vFibre;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFibre = fibre;')
     s.fragmentShader =
-      /* glsl */ `
+      `
       varying vec3 vFibre;
       float tissueNoise(vec2 p) {
         vec2 f = fract(p), g = floor(p); f *= f * (3.0 - 2.0 * f);
@@ -152,7 +149,7 @@ function tissue() {
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
-          /* glsl */ `
+          `
       #include <color_fragment>
       float pulp = tissueNoise(vFibre.xy * 13.0 + vFibre.z * 4.0);
       float strand = tissueNoise(vFibre.xy * vec2(45.0, 17.0) + pulp * 1.6);
@@ -162,14 +159,14 @@ function tissue() {
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          /* glsl */ `
+          `
       #include <roughnessmap_fragment>
       roughnessFactor += 0.18 * (strand - 0.5) * fine + 0.12 * vFibre.z;
     `,
         )
         .replace(
           '#include <opaque_fragment>',
-          /* glsl */ `
+          `
       // Restrict mirror-bright spots on exposed strands and occlude the
       // narrow floor, which the room probes cannot resolve.
       outgoingLight *= (1.0 - 0.94 * smoothstep(0.12, 0.91, vFibre.z)) /
@@ -218,10 +215,11 @@ export class Tears {
     }
   }
 
-  warm() {
+  warm(): void {
     this.cold = true
   }
-  begin() {
+
+  begin(): void {
     this.count = 0
   }
 
@@ -235,7 +233,7 @@ export class Tears {
     w: Wounds,
     wear: Float32Array,
     stiff: number,
-  ) {
+  ): void {
     skin.moved()
     let used = 0
     for (let j = 0; j < w.count; j++) {
@@ -246,8 +244,7 @@ export class Tears {
         at = hurt + k * EACH * 4
       if (rim.source !== w || rim.revision !== w.revision[k] || rim.skin !== skin) rim.fit(w, k, skin, wear)
       if (!rim.valid) continue
-      // Repeated shots widen a split. Keep its stains without drawing
-      // two competing floors in the same opening.
+
       let covered = false
       for (let n = 0; n < used; n += 4) {
         const x = d[at] - accepted[n],
@@ -278,7 +275,7 @@ export class Tears {
       layer = Math.floor(k / N),
       a = ((k % N) * Math.PI * 2) / N
     this.fibre.setXYZ(i, radial * Math.cos(a) + this.phase, radial * Math.sin(a), layer / RINGS)
-    // Project out the slope of the chest before adding the inward roll.
+
     p.copy(q).addScaledVector(normal, -q.dot(normal)).normalize().multiplyScalar(slope[layer]).add(normal).normalize()
     this.normals.setXYZ(i, p.x, p.y, p.z)
   }
@@ -295,8 +292,7 @@ export class Tears {
         flap = grit ** 3
       const red = 0.17 + 0.25 * grit,
         rib = bone > 0.6 && Math.cos(a * 2) > 0.83 && depth > 0.04
-      // Bury the skirt under the intact surface. Roll frayed strands up
-      // over the cut, then fold the edges back down into the chest.
+
       this.vertex(i, 1.29, 0.004, 0.068, 0.004, 0.003)
       const lift = -0.001 - 0.009 * flap
       if (metal) this.vertex(i + N, 1.07, lift, 0.24, 0.18, 0.13)
@@ -317,7 +313,7 @@ export class Tears {
     a.needsUpdate = true
   }
 
-  finish() {
+  finish(): void {
     this.mesh.geometry.setDrawRange(0, this.count * INDICES)
     this.mesh.visible = this.cold || this.count > 0
     if (this.count) {

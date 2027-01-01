@@ -1,4 +1,3 @@
-// They came out of the sea: water that runs down them close to the eye, and dark before a window.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +7,6 @@ import { FILM, PALE, WAN, WATER } from '../../src/zombies/view.ts'
 const view = readFileSync('src/zombies/view.ts', 'utf8'),
   index = readFileSync('src/zombies/index.ts', 'utf8')
 
-/** The noise of the shader, in numbers: the same grains, blended the same way. Gives its slope and its height. */
 function rise(p: number[], grain: (x: number, y: number, z: number) => number) {
   const i = p.map(Math.floor),
     f = p.map((v, k) => v - i[k]),
@@ -57,7 +55,7 @@ describe('the film of water', () => {
       'zx = a - b - g + h',
       'all_ = -a + b + c - e + g - h - k + l',
     ])
-      expect(text).toContain(part) // the sums below
+      expect(text).toContain(part)
     const grain = (x: number, y: number, z: number) => {
       const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453
       return s - Math.floor(s)
@@ -84,9 +82,9 @@ describe('the film of water', () => {
     expect(line[0]).toContain('vFace.y')
     expect(view).toMatch(/if \(close > 0\.0 && eye < 0\.5\) \{\n/)
     expect(view).toMatch(/close \*= .*\(1\.0 - tooth\)/)
-    expect(line[0]).toContain('close * wade * min(1.0, 1.4 * vOne.w)') // the drier one is, the less
+    expect(line[0]).toContain('close * wade * min(1.0, 1.4 * vOne.w)')
     expect(FILM.thin).toBeLessThan(FILM.wide)
-    expect(FILM.wide).toBeLessThan(0.01) // in metres: a thread of water, not a hose
+    expect(FILM.wide).toBeLessThan(0.01)
   })
 
   it('runs in the time of the game, and evenly between two steps when that time is slow', () => {
@@ -95,7 +93,7 @@ describe('the film of water', () => {
     expect(index).toContain('ctx.now - (1 - alpha) * STEP')
     expect(index).not.toMatch(/performance|Date\./)
     const at = (now: number, alpha: number) => now - (1 - alpha) * STEP
-    expect(at(1, 1)).toBeCloseTo(at(1 + STEP, 0), 12) // the end of one step is the beginning of the next
+    expect(at(1, 1)).toBeCloseTo(at(1 + STEP, 0), 12)
   })
 
   it('no names of the shader are taken twice, and brackets close', () => {
@@ -115,12 +113,12 @@ it('before a window the outline comes first: less of the light of the room on th
   expect(WAN).not.toContain('totalEmissive')
   expect(line).toMatch(
     /lamp = \(reflectedLight\.directDiffuse \+ reflectedLight\.indirectDiffuse \* \(1\.0 - [\d.]+ \* before \* \(1\.0 - eye\)\)\)/,
-  ) // the flash of a gun is direct light, and none of it is taken
+  )
 })
 
 it('however bright the lamp and wherever one stands, no light is taken off that is not there', () => {
   expect(WAN).not.toMatch(/outgoingLight -=/)
-  expect(WAN).toContain(', wan) * calm - found)') // all of it in one place, as below
+  expect(WAN).toContain(', wan) * calm - found)')
   const lights = [
     [0, 0, 0],
     [0.01, 0.006, 0.002],
@@ -144,7 +142,7 @@ it('however bright the lamp and wherever one stands, no light is taken off that 
               expect(out).toBeGreaterThanOrEqual(direct[k])
               if (!before) expect(out).toBeCloseTo(direct[k] + room[k], 9)
             }
-          } // and cloth in the hall is as it was lit
+          }
         }
 })
 
@@ -154,7 +152,7 @@ it('a bright light is held back on skin whatever its colour, a dim one is not, a
   expect(calm.split('//')[0]).not.toMatch(/warm|wan/)
   expect(1 / (1 + PALE.tame * 0.1)).toBeGreaterThan(0.98)
   expect(1 / (1 + PALE.tame * 4)).toBeLessThan(0.65)
-  expect(WAN).toContain('float warm = smoothstep(0.0, 0.5, (lamp.r - lamp.b) / max(lamp.r, 1e-4))') // 0 where there is no more red than blue, and then nothing of the colour is exchanged
+  expect(WAN).toContain('float warm = smoothstep(0.0, 0.5, (lamp.r - lamp.b) / max(lamp.r, 1e-4))')
 })
 
 it('a runnel shines only with light that is there: that of the room, and the storm as far as it lies on them', () => {
@@ -163,12 +161,12 @@ it('a runnel shines only with light that is there: that of the room, and the sto
   const [room, sea] = line[0].slice(line[0].indexOf('(line.x')).split('+ line.y')
   expect(room).toContain('* mix(lamp,')
   expect(sea).toMatch(/^ \* storm \* min\(1\.0, 8\.0 \* dot\(found, /)
-  expect(view).toContain('float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y);') // and it goes as they dissolve
+  expect(view).toContain('float storm = vOne.y < 0.0 ? max(0.45, -vOne.y) : 0.45 * (1.0 - vOne.y);')
 })
 
 it('the noise of a compressed map is no eye: an eye glows, and all of them did a little, in patches', () => {
   const [, from, to] = /float eye = smoothstep\(([\d.]+), ([\d.]+), texelRoughness\.b\)/.exec(view)!.map(Number)
   expect(from).toBeGreaterThan(0.41)
   expect(to).toBeLessThan(0.95)
-  expect(from).toBeLessThan(to) // thin flesh goes up to 0.4, an eye is 1
+  expect(from).toBeLessThan(to)
 })

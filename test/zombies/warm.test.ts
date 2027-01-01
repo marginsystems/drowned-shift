@@ -6,6 +6,7 @@ import { View } from '../../src/zombies/view.ts'
 
 const meshes = (v: View) => v.group.children as THREE.Mesh<THREE.InstancedBufferGeometry>[],
   camera = new THREE.PerspectiveCamera()
+
 const picture = (v: View, shadow: boolean) => {
   for (const m of meshes(v))
     if (m.visible) {
@@ -13,6 +14,7 @@ const picture = (v: View, shadow: boolean) => {
       ;(m.onAfterRender as () => void)()
     }
 }
+
 const shown = (v: View) => meshes(v).filter(m => m.visible).length
 
 it('every mesh is in the first picture as a point, so that nothing has to be built when the first of the drowned comes', () => {
@@ -20,7 +22,7 @@ it('every mesh is in the first picture as a point, so that nothing has to be bui
     all = meshes(v).length
   expect(all).toBeGreaterThan(0)
   expect(shown(v)).toBe(all)
-  // The row it points to is the one after the last of the drowned, and stays empty: scale nought.
+
   for (const m of meshes(v)) {
     expect(m.geometry.instanceCount).toBe(1)
     expect(m.geometry.getAttribute('one').getX(0)).toBe(4)

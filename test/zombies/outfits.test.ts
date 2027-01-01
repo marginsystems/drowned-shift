@@ -11,12 +11,14 @@ interface Gltf {
   accessors: { bufferView: number; count: number; componentType: number; type: string }[]
   bufferViews: { byteOffset: number; byteStride?: number }[]
 }
+
 const file = readFileSync(new URL('../../public/zombies/bodies.glb', import.meta.url)),
   n = file.readUInt32LE(12),
   g = JSON.parse(file.toString('utf8', 20, 20 + n)) as Gltf,
   start = 28 + n
+
 const names = Object.keys(PIECE) as (keyof typeof PIECE)[]
-/** How many triangles each piece of a mesh has, and how many hang between two pieces. */
+
 function count(name: string) {
   const p = g.meshes.find(m => m.name === name)!.primitives[0],
     a = g.accessors[p.attributes._PART],
@@ -27,7 +29,7 @@ function count(name: string) {
   let between = 0
   expect(a.componentType).toBe(5120)
   expect(a.type).toBe('VEC4')
-  expect(a.bufferView).toBe(g.accessors[p.attributes.NORMAL].bufferView) // the same bytes, not one more to download
+  expect(a.bufferView).toBe(g.accessors[p.attributes.NORMAL].bufferView)
   const of = (i: number) => file.readInt8(from + file.readUInt16LE(at + i * 2) * 4 + 3)
   for (let i = 0; i < I.count; i += 3) {
     const q = of(i)

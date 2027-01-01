@@ -1,4 +1,3 @@
-// A shoulder lets an arm go so far and no further. The dead lie with arms as an arm can lie, and are not flung about by that.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
@@ -6,10 +5,10 @@ import { AXIS } from '../../src/zombies/elbow.ts'
 import { SHOULDER } from '../../src/zombies/fall.ts'
 import { B, Pose, sample, solve } from '../../src/zombies/motion.ts'
 import { P } from '../../src/zombies/points.ts'
-import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
 type At = (i: number) => THREE.Vector3
+
 const V = THREE.Vector3,
   Q = THREE.Quaternion,
   { rig } = files(),
@@ -23,6 +22,7 @@ const V = THREE.Vector3,
     [P.foreR]: B.foreR,
     [P.handR]: B.handR,
   }
+
 const of = (x: ArrayLike<number>, i: number) => new V(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]),
   bones =
     (x: ArrayLike<number>): At =>
@@ -32,14 +32,14 @@ const of = (x: ArrayLike<number>, i: number) => new V(x[i * 3], x[i * 3 + 1], x[
     (x: ArrayLike<number>): At =>
     i =>
       of(x, i)
-/** The turn of the ribs: from shoulder to shoulder, and up to the neck. */
+
 function ribs(at: At) {
   const x = at(P.armL).sub(at(P.armR)).normalize(),
     y = at(P.neck).sub(at(P.chest))
   y.addScaledVector(x, -y.dot(x)).normalize()
   return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)))
 }
-/** Measured anew: how far an upper arm has swung from where it hangs, and how far it has to turn about itself for its elbow to bend as it does (null: it hardly bends). */
+
 function shoulder(at: At, rest: At, arm: number) {
   const side = arm === P.armL ? 1 : -1,
     turn = ribs(at).multiply(ribs(rest).invert()),
@@ -64,8 +64,9 @@ function shoulder(at: At, rest: At, arm: number) {
     twist: n.length() < 0.35 ? null : Math.atan2(axis.clone().cross(n).dot(u), axis.dot(n)) * side,
   }
 }
-/** The limits are soft: of what is over, a part is taken back in each round. So an arm that lies against one is over it by a hair, one degree in its swing and up to five in its turn. */
+
 const HAIR = { swing: 0.02, twist: 0.08 }
+
 const over = (t: number) => Math.max(0, t - SHOULDER.most, SHOULDER.least - t),
   share = (v: number[], f: (a: number) => boolean) => v.filter(f).length / v.length
 
@@ -124,7 +125,7 @@ describe('the shoulder', () => {
           if (n % 45 === 1 && s.sim.list.filter(z => z.alive).length < 8)
             s.spawn('w1', (['walk', 'run', 'sprint', 'crawl'] as Gait[])[((n / 45) | 0) % 4], 100)
           if (n % 25 === 0) {
-            const z = (s.sim.list as Drowned[]).find(z => z.alive && z.state === 'chase')
+            const z = s.sim.list.find(z => z.alive && z.state === 'chase')
             if (z) {
               const dir = new V(z.position.x - s.player.position.x, 0, z.position.z - s.player.position.z).normalize()
               s.sim.damage(
@@ -134,7 +135,7 @@ describe('the shoulder', () => {
               )
             }
           }
-          for (const z of s.sim.list as Drowned[])
+          for (const z of s.sim.list)
             if (!z.alive && z.fall.on && !lies.has(z.id)) {
               const x = z.fall.x,
                 w = was.get(z.id)

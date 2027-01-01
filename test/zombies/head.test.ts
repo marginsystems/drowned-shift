@@ -8,6 +8,7 @@ import { View } from '../../src/zombies/view.ts'
 import { files, stage } from './stage.ts'
 
 const joint = (z: { wp: Float32Array }, b: number) => new Vector3().fromArray(z.wp, 3 * b)
+
 function target(plain = false, x = -3) {
   const s = stage({ plain }),
     { sim } = s,

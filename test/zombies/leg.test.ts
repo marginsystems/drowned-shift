@@ -1,4 +1,3 @@
-// Hip, knee and ankle let a leg go so far and no further. The dead lie with legs as a leg can lie, their knees bend the way knees bend, and nobody is flung about by that.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Gait } from '../../src/contract.ts'
@@ -10,16 +9,17 @@ import type { Drowned } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
 type Bones = ArrayLike<number>
+
 const V = THREE.Vector3,
   Q = THREE.Quaternion,
   THIGHS = [B.thighL, B.thighR],
   at = (p: Bones, b: number) => new V(p[b * 3], p[b * 3 + 1], p[b * 3 + 2]),
   of = (q: Bones, b: number) => new Q(q[b * 4], q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3])
+
 const flat = (v: THREE.Vector3, d: THREE.Vector3) => v.clone().projectOnPlane(d).normalize(),
   share = (v: number[], over: number) => v.filter(a => Math.abs(a) > over).length / v.length,
   half = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1]
-/** Measured anew, on the bones that are drawn and in degrees. swing: the thigh against where the hips hang it. turn: how far it is turned about itself for its knee to bend as it does. skin: how far the knee of
- *  the skin bends beside that. toes: how far they point beside the front of the shin. null where the knee is nearly straight, or the foot points along the shin. */
+
 function leg(q: Bones, p: Bones, i: number) {
   const t = THIGHS[i],
     side = i ? -1 : 1,
@@ -50,7 +50,7 @@ function leg(q: Bones, p: Bones, i: number) {
     toes: flat(f, g).dot(f) > 0.3 ? about(front, flat(f, g), g) : null,
   }
 }
-/** One that stands with its hips at the origin and looks along z, as the points that fall. */
+
 function standing() {
   const x = new Float32Array(18 * 3),
     set = (i: number, ...v: number[]) => x.set(v, i * 3)
@@ -66,16 +66,18 @@ function standing() {
   }
   return x
 }
+
 const HIPS = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
   REST = new Float32Array([0, -1, 0, 1, 0, 0, 0, -1, 0, 1, 0, 0]),
   AXES = new Float32Array(12).fill(0).map((_, i) => (i % 3 ? 0 : 1))
-/** So many rounds of the limits alone, as in a fall that lasts long enough for all that it began with to be over. */
+
 function rounds(x: Float32Array, stands = 0, n = 400) {
   const o = x.slice(),
     strain = new Float32Array(8)
   for (let i = 0; i < n; i++) legs(x, o, HIPS, REST, AXES, strain, stands, true, 1)
   return { x, o }
 }
+
 const point = (x: Bones, i: number) => at(x, i),
   turned = (x: Float32Array, from: number, to: number, axis: THREE.Vector3, by: number) => {
     const c = point(x, from)
@@ -87,7 +89,7 @@ const point = (x: Bones, i: number) => at(x, i),
         .toArray(x, i * 3)
     return x
   }
-/** The toes beside the front of the shin, of points alone: its axis is x. */
+
 const beside = (x: Float32Array, thigh: number) => {
   const g = point(x, thigh + 2)
     .sub(point(x, thigh + 1))

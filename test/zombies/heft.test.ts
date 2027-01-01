@@ -1,22 +1,24 @@
-// A hand has weight: wherever it is told to be from one step to the next, it goes there and is not suddenly there. And no hand goes through the wall under a sill.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEP, type Gait } from '../../src/contract.ts'
 import { Heft, HEFT } from '../../src/zombies/heft.ts'
 import { B, limb } from '../../src/zombies/motion.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { Mode } from '../../src/zombies/sim.ts'
 import { captured, files, stage } from './stage.ts'
 
 const V = THREE.Vector3,
   { rig } = files(),
   body = rig.bodies[0],
   of = (p: ArrayLike<number>, b: number) => new V(p[b * 3], p[b * 3 + 1], p[b * 3 + 2])
-/** An arm that is told where its hand is to be, from the shoulder on, in each step. Tells where hand and elbow are. The body is turned by yaw. */
-function arm(
-  to: (n: number) => [number, number, number],
-  steps: number,
-  o: { yaw?: number; blow?: boolean; wall?: number[]; fingers?: number } = {},
-) {
+
+interface Reach {
+  yaw?: number
+  blow?: boolean
+  wall?: number[]
+  fingers?: number
+}
+
+function arm(to: (n: number) => [number, number, number], steps: number, o: Reach = {}) {
   const h = new Heft(),
     c = Math.cos(o.yaw ?? 0),
     s = Math.sin(o.yaw ?? 0),
@@ -56,7 +58,7 @@ function arm(
   }
   return { hand, elbow, want }
 }
-/** How much the speed changes from step to step, in metres a second. */
+
 const jerks = (p: THREE.Vector3[]) =>
   p.slice(2).map(
     (v, i) =>
@@ -147,18 +149,12 @@ describe('a hand', () => {
           s.player.health = 1e9
           if (n % 90 === 1 && s.sim.list.length < 8)
             s.spawn(w.id, (['walk', 'run', 'sprint', 'crawl'] as Gait[])[((n / 90) | 0) % 4], 300)
-          for (const z of s.sim.list as Drowned[])
+          for (const z of s.sim.list)
             for (const [i, a] of [B.armL, B.armR].entries()) {
               const k = z.id * 2 + i,
                 p = of(z.wp, a + 2).sub(of(z.wp, a)),
                 o = was.get(k)
-              if (
-                !z.alive ||
-                z.fall.on ||
-                z.snap ||
-                z.state === 'attack' ||
-                (z.mode === Mode.Rise && z.since < 0.04) /* it was stuck, and is put back into the sea */
-              ) {
+              if (!z.alive || z.fall.on || z.snap || z.state === 'attack' || (z.mode === Mode.Rise && z.since < 0.04)) {
                 was.delete(k)
                 continue
               }
@@ -177,7 +173,7 @@ describe('a hand', () => {
                 Math.abs(z.wp[a * 3] - w.position.x) > w.width ||
                 z.wp[a * 3 + 7] > w.position.y + w.sill - 0.1
               )
-                continue // over the edge, or just sinking under it: that one slides out
+                continue
               near++
               const f = i ? B.indexR : B.indexL
               for (const b of [a + 2, ...Array.from({ length: 10 }, (_, k) => f + k)])
@@ -189,7 +185,7 @@ describe('a hand', () => {
         })
       }
       expect(steps).toBeGreaterThan(50000)
-      expect(most, 'the hardest').toBeLessThan(9.5) /* a grab for the sill, 1 of 100 */
+      expect(most, 'the hardest').toBeLessThan(9.5)
       expect(hard / steps, 'over 3.5 m/s in one step').toBeLessThan(0.0006)
       expect(near).toBeGreaterThan(10000)
       expect(through, 'hands or fingers through the wall').toBe(0)

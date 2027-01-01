@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { arc, B, readSet, rotate, type ClipFile } from '../../src/zombies/motion.ts'
-import { Mode, type Drowned } from '../../src/zombies/sim.ts'
+import { Mode } from '../../src/zombies/sim.ts'
 import { captured, dir, read, stage } from './stage.ts'
 import { joint, leg, readRig } from '../../tools/zombies/motion.ts'
 
@@ -75,6 +75,7 @@ describe('a set of clips that is laid over the free one', () => {
     expect(readSet({ ...table, clips: [] }, bin, table.per)).toBe(null)
   })
 })
+
 describe.each([['free', false], ...(captured ? [['captured', true] as [string, boolean]] : [])] as [string, boolean][])(
   'feet with the %s motion',
   (_n, own) => {
@@ -89,7 +90,7 @@ describe.each([['free', false], ...(captured ? [['captured', true] as [string, b
         for (let i = 0; i < 60 * 25; i++) {
           s.step()
           s.player.health = 100
-          for (const z of s.sim.list as Drowned[]) {
+          for (const z of s.sim.list) {
             if (z.mode !== Mode.Chase) {
               old.delete(z.id)
               continue
@@ -115,7 +116,7 @@ describe.each([['free', false], ...(captured ? [['captured', true] as [string, b
       expect(slides[Math.floor(slides.length * 0.5)]).toBeLessThan(0.02)
       expect(slides[Math.floor(slides.length * 0.9)]).toBeLessThan(0.3)
       expect(jump).toBeLessThan(0.6)
-      expect(spike).toBeLessThan(0.2) // The legs of a gallop whip round fast, frame after frame. A foot that jumps does it in one frame, and the frames beside it are slow.
+      expect(spike).toBeLessThan(0.2)
     })
   },
 )

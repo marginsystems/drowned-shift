@@ -7,6 +7,7 @@ import { View } from '../../src/zombies/view.ts'
 
 const eye = new Vector3(0, 1.68, 1),
   dir = new Vector3(0, 0, -1)
+
 function scene() {
   const rig = readRig(plainRig),
     z = new Drowned(),
@@ -28,7 +29,6 @@ function scene() {
   }
 }
 
-/** Distinct depths make a stale level of detail or a reversed hit order observable. */
 function patch(bone: number, depth: number) {
   const g = new BufferGeometry()
   g.setAttribute('position', new Float32BufferAttribute([-0.1, 1.58, depth, 0.1, 1.58, depth, 0, 1.78, depth], 3))
@@ -42,7 +42,7 @@ function patch(bone: number, depth: number) {
 describe('the silhouette under the cleaver', () => {
   it('tests the full sleeve only while Blood is off, including changes within a tick', () => {
     const { z, draw, hit } = scene()
-    // Put the last quarter of the upper arm between camera and face.
+
     const shoulder = new Vector3().fromArray(z.wp, 3 * B.armL)
     const elbow = new Vector3().fromArray(z.wp, 3 * B.foreL)
     const shift = new Vector3(0, eye.y, 0.28).sub(shoulder.clone().lerp(elbow, 0.75))

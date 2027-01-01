@@ -1,10 +1,8 @@
-// Capsules on the bones of the pose that is drawn. What you hit is what you see.
 import type * as THREE from 'three'
 import type { HitPart } from '../contract.ts'
 import { B, type Body, long } from './motion.ts'
 import type { Drowned } from './sim.ts'
 
-// bone, the joint it runs to (-1: the crown of the head, -2: on past the hand), radius, how far it runs there
 const SHAPE: [number, number, number, number?][] = [
   [B.head, -1, 0.115],
   [B.neck, B.head, 0.075],
@@ -23,6 +21,7 @@ const SHAPE: [number, number, number, number?][] = [
   [B.calfR, B.footR, 0.068],
   [B.footR, B.ballR, 0.05],
 ]
+
 export const part = (b: number): HitPart =>
   b === B.head || b === B.neck || b === B.jaw
     ? 'head'
@@ -33,11 +32,10 @@ export const part = (b: number): HitPart =>
         : 'torso'
 
 const end = [0, 0, 0]
-/** The far end of a capsule: a joint, the crown, or a hand's length past the wrist. */
-export function tip(z: Drowned, body: Body, bone: number, to: number, share = 1) {
+
+export function tip(z: Drowned, body: Body, bone: number, to: number, share = 1): number[] {
   const w = z.wp
-  // A cleaver can leave a fraction of a forearm. Its capsule ends at the
-  // same place as the sleeve, without the usual extension beyond the wrist.
+
   if (z.stump?.[bone]) {
     to = bone + 1
     share *= z.stump[bone]
@@ -71,16 +69,16 @@ export function tip(z: Drowned, body: Body, bone: number, to: number, share = 1)
   }
   return end
 }
+
 export const shapes = SHAPE
 
-/** How far the flesh of a bone reaches from its middle. */
-export function thick(z: Drowned, body: Body, bone: number) {
+export function thick(z: Drowned, body: Body, bone: number): number {
   for (const s of SHAPE) if (s[0] === bone) return s[2] * z.size * body.girth
   return 0.06 * z.size
 }
 
-/** Distance along the ray to a capsule, or -1. Writes the point on the axis into `axis`. */
 const axis = [0, 0, 0]
+
 function capsule(
   o: THREE.Vector3,
   d: THREE.Vector3,
@@ -142,8 +140,7 @@ function capsule(
   }
   return t
 }
-/** A severed end is flat. A round cap could catch the same passing blade
- * several centimetres past the cut and block a clear shot behind it. */
+
 function clipEnd(o: THREE.Vector3, d: THREE.Vector3, t: number, a: Float32Array, i: number, end: number[], r: number) {
   const x = end[0] - a[i],
     y = end[1] - a[i + 1],
@@ -166,7 +163,6 @@ function clipEnd(o: THREE.Vector3, d: THREE.Vector3, t: number, a: Float32Array,
   return at
 }
 
-/** Nearest intact part on the ray, including an arm raised in front of the face. */
 export function sweep(
   z: Drowned,
   body: Body,
@@ -209,12 +205,11 @@ export function sweep(
   normal.set(o.x + d.x * best - normal.x, o.y + d.y * best - normal.y, o.z + d.z * best - normal.z).normalize()
   return true
 }
-/** The bone whose flesh is nearest to this point. */
+
 export function boneAt(z: Drowned, body: Body, p: THREE.Vector3, only?: HitPart): number {
   let best = Infinity,
     at: number = only ? -1 : B.spine2
   for (const [b, to, r, share] of SHAPE) {
-    // An explicit arm hit without a bone may be stale. Resolve its original side so damage() can reject it.
     if (only ? part(b) !== only : z.gone[b]) continue
     const e = tip(z, body, b, to, share),
       v = b * 3,
@@ -236,7 +231,7 @@ export function boneAt(z: Drowned, body: Body, p: THREE.Vector3, only?: HitPart)
   }
   return at
 }
-/** For the knife: the part closest to where the player looks, within reach and the angle. */
+
 export function reachOf(
   z: Drowned,
   body: Body,

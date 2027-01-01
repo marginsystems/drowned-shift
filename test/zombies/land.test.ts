@@ -1,4 +1,3 @@
-// What is said when a dead one comes down: a knee, a hand, the trunk.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Events, Gait } from '../../src/contract.ts'
@@ -9,6 +8,7 @@ import { captured, stage } from './stage.ts'
 
 type Land = Events['zombie:land'] & { t: number; x: number; y: number; z: number }
 type Stage = ReturnType<typeof stage>
+
 function listen(s: Stage) {
   const said: Land[] = []
   s.bus.on('zombie:land', e => {
@@ -16,6 +16,7 @@ function listen(s: Stage) {
   })
   return said
 }
+
 function hunter(o: Parameters<typeof stage>[0] = {}, gait: Gait = 'walk') {
   const s = stage({ boards: 0, ...o })
   s.spawn('w1', gait, 500)
@@ -24,6 +25,7 @@ function hunter(o: Parameters<typeof stage>[0] = {}, gait: Gait = 'walk') {
   s.run(0.6)
   return { s, z, said: listen(s) }
 }
+
 function shoot(
   s: Stage,
   z: Drowned,
@@ -44,6 +46,7 @@ function shoot(
   expect(h).toBeTruthy()
   s.sim.damage(h!, damage, { weapon: 'x', dir, push, by })
 }
+
 const parts = (said: Land[]) => said.map(e => e.part)
 
 describe('what comes down is said', () => {
@@ -63,7 +66,7 @@ describe('what comes down is said', () => {
         s.run(4)
         n++
         const p = parts(said),
-          about = `seed ${seed}, ${WAYS[z.fall.way]}: ${said.map(e => `${e.part} ${(e.t - died).toFixed(2)} ${e.speed.toFixed(1)}`)}`
+          about = `seed ${seed}, ${WAYS[z.fall.way]}: ${said.map(e => `${e.part} ${(e.t - died).toFixed(2)} ${e.speed.toFixed(1)}`).join()}`
         expect(p.filter(k => k === 'body').length, about).toBe(1)
         expect(p.filter(k => k === 'hand').length, about).toBeLessThan(3)
         expect(p.filter(k => k === 'knee').length, about).toBeLessThan(3)

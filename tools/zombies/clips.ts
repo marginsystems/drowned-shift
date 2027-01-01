@@ -1,8 +1,3 @@
-// Builds public/zombies/clips.bin and clips.json: the free motion of the drowned.
-//
-//   node tools/zombies/clips.ts <folder with the BVH files of 100STYLE> <folder with the GLB files of Mesh2Motion>
-//
-// 100STYLE is real motion capture by Ian Mason and others (CC BY 4.0). Mesh2Motion's clips are CC0. See ASSETS.md.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -30,12 +25,15 @@ const [bvhDir, glbDir] = process.argv.slice(2),
   here = import.meta.dirname,
   out = join(here, '../../public/zombies'),
   rig = readRig(join(out, 'rig.json'))
+
 globalThis.self ??= globalThis as Window & typeof globalThis
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
   glb = async (f: string) => {
     const b = readFileSync(join(glbDir, f + '.glb'))
     return loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '')
   }
+
 const bind = (await glb('model')).scene,
   cuts = Object.fromEntries(
     readFileSync(join(bvhDir, 'Frame_Cuts.csv'), 'utf8')
@@ -48,16 +46,19 @@ const bind = (await glb('model')).scene,
   ),
   col = Object.fromEntries(['BR', 'BW', 'FR', 'FW', 'ID', 'SR', 'SW', 'TR1'].map((k, i) => [k, i * 2]))
 
-/** A gait from motion capture: the best loop of one to two and a half seconds in the whole take. */
-function gait(
-  name: string,
-  take: string,
-  o: { run?: boolean; least?: number; min?: number; max?: number; mirror?: boolean } = {},
-): Cut {
+interface GaitOptions {
+  run?: boolean
+  least?: number
+  min?: number
+  max?: number
+  mirror?: boolean
+}
+
+function gait(name: string, take: string, o: GaitOptions = {}): Cut {
   const [style, kind] = take.split('_'),
     src = readBVH(join(bvhDir, take + '.bvh')),
     [a, b] = [+cuts[style][col[kind]], +cuts[style][col[kind] + 1]]
-  // The walker goes up and down the room. Look at a stretch in the middle of each way, where the path is straight.
+
   let best: (Loop & { frames: Frame[] }) | { score: number; frames?: undefined } = { score: Infinity }
   const len = o.run ? 150 : 240
   for (let f = a; f + len < b; f += o.run ? 60 : 150) {
@@ -88,7 +89,8 @@ function gait(
   )
   return { name, frames, root, loop: true }
 }
-function still(name: string, take: string, o = {}): Cut {
+
+function still(name: string, take: string): Cut {
   const style = take.split('_')[0],
     src = readBVH(join(bvhDir, take + '.bvh')),
     a = +cuts[style][col.ID],
@@ -99,7 +101,6 @@ function still(name: string, take: string, o = {}): Cut {
   const f = forward(rig, closeLoop(rig, frames, l, 20), { face: true })
   ground(rig, f)
   centre(f)
-  void o
   console.log(
     name.padEnd(14),
     take.padEnd(18),
@@ -110,24 +111,22 @@ function still(name: string, take: string, o = {}): Cut {
   )
   return { name, frames: f, loop: true }
 }
-/** A keyed clip of Mesh2Motion. from and to in seconds. back: played backwards, so that a fall becomes a way up that no living man has. */
-async function keyed(
-  name: string,
-  file: string,
-  o: {
-    from?: number
-    to?: number
-    mirror?: boolean
-    back?: boolean
-    loop?: boolean
-    speed?: number
-    close?: boolean
-    root?: boolean
-    lie?: boolean
-    stand?: boolean
-    marks?: Record<string, number>
-  } = {},
-): Promise<Cut> {
+
+interface KeyedOptions {
+  from?: number
+  to?: number
+  mirror?: boolean
+  back?: boolean
+  loop?: boolean
+  speed?: number
+  close?: boolean
+  root?: boolean
+  lie?: boolean
+  stand?: boolean
+  marks?: Record<string, number>
+}
+
+async function keyed(name: string, file: string, o: KeyedOptions = {}): Promise<Cut> {
   const g = await glb(file),
     clip = g.animations[0],
     src = readObject(g.scene, clip, 30, 1, bind),
@@ -186,10 +185,11 @@ const clips = [
   await keyed('up_back', 'laytoidle', { lie: true }),
   await keyed('up_front', 'death-a', { back: true, lie: true }),
 ]
-// Which clip plays which part. hit: the moment the blow lands. end: where the clip may be left.
+
 const swipe = { clip: 'swipe', hit: 0.3, end: 1.15 },
   slam = { clip: 'slam', hit: 0.82, end: 1.45 },
   hook = { clip: 'hook', hit: 0.2, end: 0.46 }
+
 const cast = {
   idle: ['idle', 'sway'],
   walk: ['walk_reach', 'walk_drag', 'walk_drag2', 'walk_limp'],
@@ -198,7 +198,7 @@ const cast = {
   crawl: ['crawl'],
   stare: ['scream'],
   blow: { walk: [swipe, swipe, slam], run: [swipe, slam, hook], crawl: [] },
-  flinch: { head: ['hit_head'], body: ['hit_chest'], knock: ['hit_chest'] }, // knock: a hard push from the front. It keeps its feet: hit-knockback throws the body flat through the air.
+  flinch: { head: ['hit_head'], body: ['hit_chest'], knock: ['hit_chest'] },
   death: {
     forward: ['die_a'],
     backward: ['die_b', 'die_c', 'die_d'],
@@ -209,6 +209,7 @@ const cast = {
   up: ['up_back', 'up_front'],
   climb: { up: 'climb', from: 0.62, to: 1.02 },
 }
+
 const { bin, table } = pack(rig, clips)
 table.cast = cast
 writeFileSync(join(out, 'clips.bin'), bin)
