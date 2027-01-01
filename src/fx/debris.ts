@@ -30,7 +30,7 @@ export interface Debris {
     seconds: number,
     dice: () => number,
   ): void
-  step(dt: number, world: World, onLand?: (kind: Bit, at: THREE.Vector3, speed: number) => void): void
+  step(dt: number, world: Pick<World, 'ray'>, onLand?: (kind: Bit, at: THREE.Vector3, speed: number) => void): void
   frame(alpha: number): void
   clear(): void
   readonly awake: number

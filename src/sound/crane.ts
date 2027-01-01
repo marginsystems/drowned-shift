@@ -25,7 +25,7 @@ export const WAY = {
 
 export type Worth = 'great' | 'good' | 'poor' | 'drowned'
 
-export interface Beat {
+interface Beat {
   at: number
   name: string
   more: number

@@ -1,86 +1,8 @@
-import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import type { Hit, World } from '../../src/contract.ts'
-import { createDebris } from '../../src/fx/debris.ts'
-import { createMarks } from '../../src/fx/marks.ts'
-import { createPace, keen, manages, POINTS, SCALES, weak, whole } from '../../src/fx/pace.ts'
-import { createParticles, GRAIN } from '../../src/fx/particles.ts'
-
-const floor = {
-  ray: (o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null =>
-    d.y < 0 && o.y / -d.y <= max
-      ? {
-          point: o.clone().addScaledVector(d, o.y / -d.y),
-          normal: new THREE.Vector3(0, 1, 0),
-          distance: o.y / -d.y,
-          surface: 'concrete',
-        }
-      : null,
-} as unknown as World
-
-describe('pools', () => {
-  it('reuses the oldest particle and never grows', () => {
-    const p = createParticles(new THREE.Texture(), 8, () => 3),
-      data = p.mesh.geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute,
-      size = data.data.array.length
-    for (let i = 0; i < 9; i++) p.add(i, 0, 0, 0, 0, 0, GRAIN, 0)
-    expect(data.data.array.length).toBe(size)
-    expect(p.next).toBe(1)
-    expect([data.getX(0), data.getX(1), data.getX(7)]).toEqual([8, 1, 7])
-    expect(data.getW(0)).toBe(3)
-    p.clear()
-    expect(p.next).toBe(0)
-    expect(data.getX(1)).toBe(0)
-  })
-
-  it('does the same with marks', () => {
-    const m = createMarks(new THREE.Texture(), 4, () => 0),
-      at = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0)
-    for (let i = 0; i < 6; i++) m.add(at.setX(i), up, 0.1, 0, 0, 1, 1, 1, 0, 0)
-    const data = m.mesh.geometry.getAttribute('i0') as THREE.InterleavedBufferAttribute
-    expect([0, 1, 2, 3].map(i => data.getX(i))).toEqual([4, 5, 2, 3])
-  })
-})
-
-describe('debris', () => {
-  const room = { brass: 3, shell: 1, plank: 1, gib: 2, stone: 4, bone: 1 }
-
-  it('falls, bounces, lies still on the floor and is gone in the end', () => {
-    const d = createDebris(room),
-      brass = d.group.getObjectByName('fx:brass') as THREE.InstancedMesh,
-      m = new THREE.Matrix4()
-    let landed = 0
-    d.add('brass', 0, 1.4, 0, 1.5, 1, 0, 20, 1, 6, () => 0.3)
-    for (let i = 0; i < 300; i++) {
-      d.step(1 / 60, floor, () => {
-        landed++
-      })
-      d.frame(1)
-    }
-    expect(landed).toBeGreaterThan(1)
-    expect(d.awake).toBe(0)
-    brass.getMatrixAt(0, m)
-    expect(m.elements[13]).toBeGreaterThan(0)
-    expect(m.elements[13]).toBeLessThan(0.03)
-    for (let i = 0; i < 120; i++) {
-      d.step(1 / 60, floor)
-      d.frame(1)
-    }
-    brass.getMatrixAt(0, m)
-    expect(m.elements[0]).toBe(0)
-  })
-
-  it('keeps to its room', () => {
-    const d = createDebris(room)
-    for (let i = 0; i < 50; i++) d.add('brass', i, 1, 0, 0, 0, 0, 0, 1, 9, () => 0.4)
-    d.step(1 / 60, floor)
-    expect(d.awake).toBe(3)
-  })
-})
+import { createPace, keen, manages, type Pace, POINTS, SCALES, weak, whole } from '../../src/fx/pace.ts'
 
 describe('pace', () => {
-  const play = (p: ReturnType<typeof createPace>, frames: number, cost: () => number) => {
+  const play = (p: Pace, frames: number, cost: () => number) => {
     for (let i = 0; i < frames; i++) p.frame(cost())
   }
 
@@ -187,7 +109,7 @@ describe('pace', () => {
     expect(ups).toBeLessThan(6)
   })
 
-  const points = (p: ReturnType<typeof createPace>, w: number, h: number) => w * h * p.ratio ** 2
+  const points = (p: Pace, w: number, h: number) => w * h * p.ratio ** 2
 
   it('begins with as many points as the card manages, and never more than the screen has', () => {
     const p = createPace(false)

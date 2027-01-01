@@ -3,10 +3,9 @@ import * as THREE from 'three'
 export const SOIL = { dry: 22, rain: 14, air: 50, most: 0.75 }
 
 const HEAD = `
-uniform vec4 soil; // how many drops of blood, how many of them are dry, how wet, and how much blood is dried on in patches: 0..1
+uniform vec4 soil;
 varying vec3 vSoil;
 vec4 soilDice(vec3 c) { vec4 p = fract(vec4(c.xyz, c.x + c.z) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); p += dot(p, p.wzxy + 33.33); return fract((p.xxyz + p.yzzw) * p.zywx); }
-/** At most one drop in each cell of a grid, and all of it inside, so one look is enough. x: how thick it is here (m), y: its number, 0..1. The lowest numbers come first. */
 vec2 soilDrop(vec3 at, float cell, float some) {
 	vec3 q = at / cell, c = floor(q); vec4 h = soilDice(c); if (h.w >= some) return vec2(0.0, 1.0);
 	float r = 0.12 + 0.35 * h.x * h.y; vec3 d = (q - c - r - (1.0 - 2.0 * r) * h.zxy) / r; d *= 1.0 + (0.1 + 0.35 * h.z) * sin(d.yzx * 2.6 + h.yzx * 40.0) * vec3(1.0, 0.6, 1.4);
@@ -24,7 +23,7 @@ const COLOR = `
 			a.y /= 1.7; if (b.x > a.x) a = vec2(b.x, b.y / 1.1); if (e.x > a.x) a = vec2(e.x * 0.8, e.y / 0.55);
 			soilThick = a.x; soilBlood = smoothstep(0.00002, 0.00022, a.x); soilFresh = smoothstep(-0.02, 0.06, a.y / max(0.05, smoothstep(0.1, 0.75, here)) - soil.y);
 		}
-		float old = soil.w * smoothstep(0.62, 0.86, here + 0.12 * sin(vSoil.x * 900.0) * sin(vSoil.y * 1100.0 + vSoil.z * 700.0)) * 0.75; // what was wiped over it
+		float old = soil.w * smoothstep(0.62, 0.86, here + 0.12 * sin(vSoil.x * 900.0) * sin(vSoil.y * 1100.0 + vSoil.z * 700.0)) * 0.75;
 		if (soil.z > 0.01 && soilBlood < 0.5) { float w = soilDrop(vSoil + 3.1, 0.0082, soil.z * 0.6 * smoothstep(0.0, 0.5, soilPatch(vSoil * 21.0 + 2.0))).x; soilBead = smoothstep(0.00002, 0.0002, w); soilThick = max(soilThick, w); }
 		diffuseColor.rgb *= 1.0 - 0.4 * soil.z;
 		diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.007, 0.005), old);
@@ -38,7 +37,6 @@ const SHINE = `
 `
 
 const BUMP = `
-	// A drop has a height. The derivatives stand outside the condition: inside one that differs from pixel to pixel they are undefined.
 	vec3 soilX = dFdx(-vViewPosition), soilY = dFdy(-vViewPosition); vec2 soilRise = vec2(dFdx(soilThick), dFdy(soilThick));
 	if (soilThick > 0.0) {
 		vec3 r1 = cross(soilY, normal), r2 = cross(normal, soilX); float det = dot(soilX, r1); vec2 dh = clamp(soilRise * mix(1.0, 0.3 + 0.12 * soilFresh, soilBlood), -0.0012, 0.0012);

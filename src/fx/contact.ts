@@ -66,12 +66,9 @@ export function createContact(
     float reach=me.y>.5?${GUN_REACH.toFixed(3)}:${REACH.toFixed(3)},wide=min(reach*tall/z,130.);
     if(z>${FAR.toFixed(1)}||wide<3.){gl_FragColor=vec4(1.,z*sign_,0.,1.);return;}
     vec3 P=at(p,z),V=-normalize(P);
-    // Which way the surface looks: by the neighbour that is on it too, not by the one across an edge.
     float l=sees(max(p-ivec2(1,0),0)).x,r=sees(min(p+ivec2(1,0),end)).x,b=sees(max(p-ivec2(0,1),0)).x,t=sees(min(p+ivec2(0,1),end)).x;
     vec3 dx=abs(l-z)<abs(r-z)?P-at(p-ivec2(1,0),l):at(p+ivec2(1,0),r)-P,dy=abs(b-z)<abs(t-z)?P-at(p-ivec2(0,1),b):at(p+ivec2(0,1),t)-P;
     vec3 N=normalize(cross(dx,dy));if(dot(N,V)<0.)N=-N;
-    // Each point looks along WAYS lines, STEPS steps to both sides. Which way the first of them goes differs for the sixteen points of a square of
-    // four by four, always in the same order, and the blur below puts such sixteen points together: nothing crawls.
     float turn=float((((cell.x+cell.y)&3)<<2)+(cell.x&3))*.0625,shift=float((cell.y-cell.x)&3)*.25+.125,open=0.;
     for(int i=0;i<WAYS;i++){
       float a=(float(i)+turn)*3.14159265/float(WAYS);vec2 way=vec2(cos(a),sin(a));
@@ -82,7 +79,7 @@ export function createContact(
         float f=(float(s)+shift)/float(STEPS);vec2 o=way*max(f*f*wide,2.+float(s)*2.);
         for(int side=0;side<2;side++){
           ivec2 q=p+ivec2(round(side==0?o:-o));if(any(lessThan(q,ivec2(0)))||any(greaterThan(q,end)))continue;
-          vec2 it=sees(q);if(it.y!=me.y)continue; // the gun is no part of the room
+          vec2 it=sees(q);if(it.y!=me.y)continue;
           vec3 d=at(q,it.x)-P;float dist=length(d),w=clamp((reach-dist)/(reach*.6),0.,1.),h=mix(floor_[side],dot(d,V)/max(dist,1e-5),w);
           top[side]=max(top[side],h);
         }
@@ -90,7 +87,6 @@ export function createContact(
       float h0=-acos(clamp(top.y,-1.,1.)),h1=acos(clamp(top.x,-1.,1.));
       open+=len*.25*((c+2.*h0*sin(n)-cos(2.*h0-n))+(c+2.*h1*sin(n)-cos(2.*h1-n)));
     }
-    // One way alone can say more than all or less than all of a flat floor. Only the sixteen together are right, so nothing is cut off or bent before the blur.
     open/=float(WAYS);
     float haze=fog*z,near=exp(-haze*haze)*(1.-smoothstep(${(FAR * 0.3).toFixed(1)},${FAR.toFixed(1)},z))*smoothstep(3.,14.,wide);
     gl_FragColor=vec4(mix(1.,open,near),z*sign_,0.,1.);
@@ -103,7 +99,6 @@ export function createContact(
   uniform sampler2D map;uniform vec2 last;
   void main(){
     ivec2 p=ivec2(gl_FragCoord.xy),end=ivec2(last);vec2 me=texelFetch(map,p,0).rg;float sum=0.,all=0.,k=1./(abs(me.g)*.04+.006);
-    // A floor runs away from the eye: how much it does from one point to the next is no edge. Without this the sixteen would not count alike there, and their pattern would show.
     float l=me.g-texelFetch(map,max(p-ivec2(1,0),0),0).g,r=texelFetch(map,min(p+ivec2(1,0),end),0).g-me.g,b=me.g-texelFetch(map,max(p-ivec2(0,1),0),0).g,t_=texelFetch(map,min(p+ivec2(0,1),end),0).g-me.g;
     vec2 tilt=vec2(abs(l)<abs(r)?l:r,abs(b)<abs(t_)?b:t_);
     for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 t=texelFetch(map,clamp(p+ivec2(x,y),ivec2(0),end),0).rg;float w=1.-smoothstep(.5,1.,abs(t.g-me.g-dot(tilt,vec2(x,y)))*k)+1e-4;sum+=t.r*w;all+=w;}
@@ -151,9 +146,7 @@ export function createContact(
 export const CONTACT =
   DEPTH +
   `
-  uniform sampler2D contact,haze; // haze: as large as contact, or one black point while no lamp is near
-  // The small point c was taken at pixel 2c, and the blur takes the points c-2 to c+1 together, so what it leaves in c belongs to pixel 2c-1.
-  // Pixel p is therefore at (p+1)/2 in the small picture, and not at p/2.
+  uniform sampler2D contact,haze;
   float touch(vec2 at,out vec3 air){
     ivec2 p=ivec2(clamp(at,0.,.99999)*vec2(textureSize(depth,0))),end=textureSize(contact,0)-1;vec2 me=sees(p),h=vec2(p)*.5+.5,b=floor(h),f=h-b;float z=me.x*(me.y>.5?-1.:1.),sum=0.,all=0.;vec3 any=vec3(0.);air=vec3(0.);
     for(int i=0;i<4;i++){
@@ -161,5 +154,5 @@ export const CONTACT =
       float w=(s.x*s.y+.01)*(1.-smoothstep(.03,.08,abs(t.g-z)/abs(z)));sum+=t.r*w;all+=w;air+=damp*w;any+=damp;
     }
     air=(air+any*.001)/(all+.004);
-    return (sum+.004)/(all+.004); // a thin thing of which the small picture has no point stays as it is
+    return (sum+.004)/(all+.004);
   }`

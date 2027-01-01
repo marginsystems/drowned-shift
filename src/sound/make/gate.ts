@@ -1,5 +1,5 @@
 import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
-import { clack, rattle } from './guns.ts'
+import { clack, rattle } from './steel.ts'
 
 export const RUN = 4.2
 

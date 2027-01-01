@@ -33,7 +33,7 @@ function contents(text: string): [name: string, entries: Entry[]][] {
   })
 }
 
-export interface Cut {
+interface Cut {
   x: Wave
   at: number
 }

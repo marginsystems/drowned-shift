@@ -43,12 +43,11 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
     blendDst: THREE.ZeroFactor,
     blendEquation: THREE.AddEquation,
     vertexShader: `
-    attribute vec4 i0,i1,i2,i3; // place+size, normal+angle, tile birth life spread, tint
+    attribute vec4 i0,i1,i2,i3;
     uniform float time;varying vec2 vUv,vTile;varying vec4 vTint;varying float vFogDepth;
     void main(){
       float age=time-i2.y,life=i2.z;
       if(i0.w<=0.||age<0.||(life>0.&&age>life)){gl_Position=vec4(2.,2.,2.,1.);return;}
-      // On a wall "up" stays up, so that blood runs down.
       vec3 n=i1.xyz,t=abs(n.y)>.7?vec3(1.,0.,0.):normalize(vec3(n.z,0.,-n.x)),b=normalize(cross(n,t));t=cross(b,n);
       float s=sin(i1.w),o=cos(i1.w),size=i0.w*(i2.w>0.?.25+.75*sqrt(clamp(age/i2.w,0.,1.)):1.);
       vec2 c=vec2(position.x*o-position.y*s,position.x*s+position.y*o)*size;

@@ -6,7 +6,7 @@ import { uniform as u, type DrawPass, type MakePass, type Quality } from './pass
 const THROWN = 0.028
 const STEPS = { high: 6, low: 3 } as const
 
-export interface Haze {
+interface Haze {
   air: THREE.IUniform<THREE.Texture>
   resize(w: number, h: number): void
   quality(q: Quality): void

@@ -14,7 +14,6 @@ from tape import MOST, OUT, RATE, fades, pack
 
 SOURCE = 'https://bigsoundbank.com/UPLOAD/ogg/{}.ogg?v=d'
 OVER = .12
-# name: recording, second it starts at, seconds, and whether it runs on
 CUTS = {
     'saw.start': [('0982', 1.86, 1.35, False)],
     'saw.idle': [('0982', 13.0, 3.0, True)],
@@ -33,18 +32,15 @@ def track(folder, name):
             with urllib.request.urlopen(urllib.request.Request(SOURCE.format(name), headers={'User-Agent': 'Mozilla/5.0'}), timeout=120) as r, open(at + '.part', 'wb') as f: f.write(r.read())
             os.replace(at + '.part', at)
         x, rate = soundfile.read(at); assert rate == RATE; x = x if x.ndim == 1 else x.mean(1)
-        # What is under 38 Hz is wind, and the hand on the microphone.
         loaded[name] = sosfiltfilt(butter(2, 38, 'hp', fs=RATE, output='sos'), x)
     return loaded[name]
 
 
 def even(x, over=.3):
-    """The same loudness from beginning to end, or one hears it come round."""
     n = int(over * RATE); e = np.sqrt(np.convolve(np.pad(x * x, n, 'reflect'), np.hanning(n) / np.hanning(n).sum(), 'same')[n:-n]); return x / (e / e.mean())
 
 
 def pitch(x):
-    """Strokes a second, by how it resembles itself a little later."""
     y = x[:RATE] - x[:RATE].mean(); f = np.fft.rfft(y, 2 * len(y)); a = np.fft.irfft(np.abs(f) ** 2); lo, hi = RATE // 260, RATE // 30; k = lo + int(a[lo:hi].argmax()); return RATE / k, a[k] / a[0]
 
 

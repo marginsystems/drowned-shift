@@ -195,6 +195,49 @@ What cuts: air along an edge, the edge in somebody, and the engine of the saw. T
 - The loops lay the end over the beginning. `engine.py` has moved the end so that the strokes fall on each other as well as they do, and so they add up to a little more than noise would: `LIKE` is by how much they are alike.
 - `ENGINE_RATE` must be the rate of the tape: a loop of it is not bent to another.
 
+## make/dead
+
+The voices of the drowned. A throat with water in it: pulses that stumble, breath, three or four resonances that move like a mouth does, and bubbles that open and close the sound. Then what is left of the body: feet, cloth and water.
+
+### make/dead/throat.ts
+
+- `Throat` is one utterance. `size` stretches the resonances: a big chest is below 1, a small one above.
+- `voice`: two cords that do not agree, and air that leaks past them in time with them. Water in the throat closes it for a moment, many times a second and never evenly. What is left gets through dull.
+
+### make/dead/growls.ts
+
+- `KINDS` are the kinds of idle throat, in the order of the takes: take `i` is of kind `i % 4`. One that stands there keeps to its own kind.
+- `breaks` is a voice that gives way: once or twice it falls or jumps for a moment, and finds its note again. `teeth` is the jaw that works by itself.
+- `idle` is a long breath out over water, not aimed at anybody.
+- `chase`: every third one comes in two or three shoves, as running shakes it out of the chest.
+- `hurt` is struck in the middle of a breath: it catches, and spits.
+- `run` is the moment one starts to run: air torn in, then a bark that climbs away from you, in one or two shoves.
+- `scream`: breath in, then two pitches at once that pull apart, breaking into water at the end.
+- `die`: the last breath runs out from under the voice and the water stays.
+
+### make/dead/breath.ts
+
+- `breath` is four seconds that can go round: in through a throat that whistles, out through water.
+- `pant` is one breath of one that runs, short enough to end before the next foot. Even takes go out, hoarse and torn, odd ones are the gasp between. In a sprint there is hardly any air left in it.
+- `drawn` is many of them, far out in the water, who breathe in together and hold it: they have understood something.
+- `sits` is somebody who was drowned, sits up in a crate and breathes in for the first time in a long while.
+
+### make/dead/moves.ts
+
+- `step` is a foot that gives, and lets go of the floor again with a smack. What the coat carries drips off with every step.
+- `rise`: it stands up out of the sea, and water lifts, breaks and runs off. `swing` is an arm that comes round: a miss is only air and sleeve.
+
+### make/dead/falls.ts
+
+- `BOOM` is how much of the deep part of a blow each floor lets through. Stone gives nothing back.
+- `knee` is bone through wet cloth. `slap` is a hand that lands flat to catch the weight, and slides off. `flop` is the weight of all of it: a wet sack, and what follows a moment later, a shoulder or the head.
+- `rest` is what is left when it lies: the weight presses the last air through a throat that nobody closes any more, and the sea runs out of the coat, thick at first, then in drops.
+
+### make/dead/wounds.ts
+
+- `sever` is a leg that comes off below the knee. The bone breaks, once and once more, then wet cloth and what holds under it rip, thread by thread and faster, and it lets go. Each thread that goes is a short rip of its own, higher and closer to the last one the more of them have gone.
+- `burst`: nothing is left to fall.
+
 ## make/feats.ts
 
 What the player has earned, out of things that lie about in the cannery: tins, a chain, brass, and the hull under it. Single notes, never a melody: the player makes the order.
@@ -206,6 +249,15 @@ What the player has earned, out of things that lie about in the cannery: tins, a
 - The warning is heard at the shoulder wind-up. It has no impact at the end, as the rush can be interrupted. At his end the same bell is answered a fifth lower by the hull in D.
 - The end of a row: the chain runs out through a brass eye, faster and faster as a chain does that falls, and the lid falls shut. That is the last of it. `size` is 0 to 2.
 - A tide that is held: the hull is struck, and brass opens over it, one reed after the other: D2, A2, D3, A3. It gives way to the water that runs off. Brass is a rough reed that opens as it is blown harder, and closes again. The higher ones come in later.
+
+## make/flesh.ts, make/floors.ts, make/splash.ts, make/steel.ts and make/wood.ts
+
+What more than one recipe is made of.
+
+- `flesh.ts`: `click` is the small sticky knock of a wet mouth or a joint.
+- `floors.ts`: `FLOORS` is what something can come down on, as far as the ear can tell. `under` is what the floor adds under much weight: wood is hollow and its planks jump, a grating rings and rattles in its frame, stone only slaps.
+- `steel.ts`: `clack` is steel on steel, small: a short knock with a ring, over a scrape of oil and grit. `slide` is something sliding in a steel track. `rattle` is loose metal shaken, many little knocks. `casing` is a spent case, dropped: it rings and bounces quicker and quicker.
+- `wood.ts`: `creak` is something that sticks and slips: a nail drawn out of wood, a dry hinge, a key through tin.
 
 ## make/gate.ts
 
@@ -219,6 +271,77 @@ The dock shutter with its motor: forty-three slats, a drum, a chain, a gearbox a
 - The chain without slack stands like a bar, and rings. The links that lifted off before that belong to the start of the motor.
 - The bar lets go of the floor: the rubber was stuck in the wet for years and comes off with a smack, the bar groans, and what stood on it runs off.
 - The limit switch is a small click up at the drum, the contacts fall open, and the motor is braked down to nothing in a quarter of a second. The two shoes of the brake clap onto their drum and rub until the shaft stands. What hangs from the shaft does not stand yet: the bar bounces, the chain whips, and it swings until it is still.
+
+## make/guns
+
+Eight guns, each in layers that are drawn again for every shot: the crack at the muzzle, the body, the thump you feel in the chest, and the action working, each of its own steel. The room adds its own tail (see `make/rooms.ts`). No two shots are alike, because the layers are picked, pitched and levelled one by one.
+
+### make/guns/specs.ts
+
+- `crack` is the muzzle blast: ms to zero pressure, the bite of the hiss in Hz, its fade in s, and how hard it is pushed. `body` is what rings in barrel and room air, as bands of Hz and level, with the fade in s.
+- `thump` is what pushes you: a low note that falls from one pitch to another, holds, and fades (s). `grit` bends it, which gives it the overtones that carry it on speakers too small for the note itself. `drop` is the seconds of the fall, if it is to be over quickly. A fall that is over while the crack still rings is a punch, a long one is a rumble that comes after it.
+- `steel` is what the working parts are made of: Hz, level, seconds. No two guns share it. `action` is in seconds after the shot, late enough that the shot no longer covers it.
+- The sidearm has a heavy slide with a sharp attack and a short, low report. It leaves space for the slide to close before the next shot.
+- The double is a long blast with a bright leading edge. Both barrels stay locked until the reload.
+- The carbine is a hard, high whip crack over a tight body, and the spring in the stock that sings after it.
+- The submachine gun is light and papery, a tin box that chatters. What chest it has lies above 150 Hz, because running feet are heard under it, at 60 to 130 Hz.
+- The lever gun is a long hunting rifle: a clang in the crack, a slow bloom under it, brass and steel by hand after.
+- The machine gun is heavy and square, with a belt that rattles through it.
+- The harpoon has no powder at all: a valve, a steel tube and a line that runs out.
+- The flare gun is a hollow tube that coughs, then something that burns.
+
+### make/guns/recorded.ts
+
+- `REAL` is the recorded gun under each of ours but the harpoon, how fast it runs (slower is bigger), and how much torn gas is heard over its blast. Null means that only the body is recorded. A flare coughs, so its crack is made, and a dull shotgun blast lies under it.
+- `METAL` is what each gun is made of: how fast its parts run (slower is bigger), Hz of the blow that goes through it when they meet, how much of that, and up to where it is bright. The recordings are all edge: metal as a microphone hears it that is a hand away and holds nothing.
+- `played` is a cut of the tape at another pitch, or null where there is no tape. `at` is when the part of a gun is loudest, in seconds, and 0 for a shot.
+- `lay` puts a part of a gun at work so that it is loudest at `at` seconds. What it does before that is heard for `lead` seconds at most, and what comes after it for `rest`. Under it lies the same metal an octave and a half lower, and the blow. It gives false where there is no tape.
+
+### make/guns/metal.ts
+
+- `ring` is the long receiver of the lever gun after its shot, as a bell that was hit with a rag around it.
+- `knock` is one part of a gun against another: what it is made of rings, over a short dry tap. `twang` is a coil that is pushed together and sings as it opens. `bottle` is full of air, and `lid` is sheet steel.
+
+### make/guns/shot.ts
+
+- `crack`: the blast as a microphone at the muzzle got it, and only a breath of torn gas over it. The push makes it as dense as an ear that is hit by it. On the double a short burst lies above the rumble, brighter and shorter than the recording. The gas is torn and not smooth: it comes in two or three breaths.
+- `spread` keeps the blast in the middle and lets the air spread out behind it. The first swell is shared by both ears, so that the low mids survive on a phone. The shorter bursts to either side break up the tail.
+- `body` leaves the lowest octave to the thump, as here it would be noise on top of it. Recorded behind the shooter, it is the shot as it leans on the air. It grows dull as it fades, as every body here does, because its upper part is the crack's. `played` gives a copy of its own, so it is shaped in place. What is made lies quieter under it, for the lowest bands that a field does not give back.
+- The first push of gas and the ragged part just behind it carry the blow up into the low mids, where a phone speaker can still play it. The long reflections are left to the room.
+- A short pressure front goes through the grip. Its lowest part belongs to the thump, and its harmonics reach into the range of a phone speaker and leave the slide and the hit clear. Peaks that fall together are rounded off before the loudness is matched, so that the limiter does not swallow the slide.
+- On the harpoon the tube rings, the spring settles, and the line runs out behind it and slows down.
+- `thump` is what you feel rather than hear: the gun pushing you, one note that falls and stays a moment. It is its own layer, so that it can vary by itself. Bent more one way than the other, it has its octave as well as its fifth above that. It begins 3 ms into the shot, a moment after the crack. Nothing is left under the note itself: that would only cover the feet of the drowned.
+- `blast` is one close by: a wall of air, earth, and what it threw up coming down again.
+
+### make/guns/action.ts
+
+- `action`: the slide or bolt of the real one goes back at the first knock and home at the second, cut close, because the next shot is near. Its own steel still rings in it. The rear and forward stops of the Tallyman follow the contacts of the slide in `cycle.ts`.
+- `lock`: the last round is out, and the bolt goes back, is caught there and stays. It is one hit, and the empty gun rings after it.
+- `JAMS` are the guns that can jam: those that feed themselves. `RACK` is the seconds from the hand at the bolt until it is right back, as weapons moves it, and `QUICK` how much sooner that is with Quick Hands. The takes are made for quick hands.
+- `jam` is a round that does not go in. At `stops` the bolt runs into brass and stands still, and nothing rings after it. At `back` the hand tears it back. At `home` it runs home, and this time all the way. Brass bends under it: a short bite and no ring, for the hand still feels it.
+- `dry`: the hammer falls on nothing. Each gun has its own, and on the submachine gun it is the whole bolt that runs home.
+
+### make/guns/reload.ts
+
+- There is one sound for each thing the hands do. Guns that are fed shell by shell have their own.
+- `handled` is what the hands do, from the recordings. Metal meets metal at the same moment as in the made ones, because that moment belongs to the hands one sees. It gives false where there is no tape, and for what is not metal on metal.
+- `grip` is both hands closing on the gun at the end. How low that sounds is how heavy it is, and what rings along is its own steel.
+- The double: the hand reaches the cartridge pocket after the ejectors have sprung, and draws away after reaching the pocket and after seating each round. What seats is one rim meeting the lip of its chamber, without a second click baked into the take. Where there is a recorded take of that, the made clack and ring only stand in for it.
+
+### make/guns/hands.ts
+
+- `hinge` is the thumb lever that releases, and the barrels that swing under their own weight on an oiled pin. The stop is separate, so that it only sounds if the gun really reaches the end of its travel. A single extractor lifts the spent shells together, only on opening. Where there is a recorded take of it, it lies under the made clacks and slides, which are always heard.
+- `thrown` is a gun shut with one hand: everything it weighs comes home at once, harder than the other hand would do it. The breech lands flush, then the spring-loaded locking bolt drives home.
+- `blow` is a hand that hits the gun once more: the palm under a magazine, the flat hand on the side of a rifle, on a lid of sheet steel, and on a bottle full of air.
+- `spin` is once around the finger: the air of it, twice as it goes over and under, and the guard that ticks on the knuckle. It is short, for it may be broken off.
+- `flick`: the rim slips off the glove, then a short rush of air. The chamber gets its own sound on arrival.
+- `swap`: the gun in hand changes: canvas, a strap, the weight arriving.
+
+### make/guns/dropped.ts
+
+- `FEEL` is how much the floor itself has to say about something so light.
+- `spent` is what an empty case or the hull of a shell says to the floor it falls on. A hull is paper with a brass foot: more of a tock than a ring. The last of it is that it rolls a hand's breadth.
+- `magazine` is an empty one on the floor: a thin steel box that lands on a corner, falls over, and slides to a stop. Water swallows all of that.
 
 ## make/hits.ts
 
@@ -269,6 +392,50 @@ The four rooms as an ear knows them: one answer to a clap for the reverb, and on
 
 - The shot of slow motion is long and deep: a push that sinks for a second and a half, a crack with hardly any edge left, and the hull that takes it. What lies above 120 Hz is all that a small speaker gives of it.
 - Under water there is hardly more than pressure, and now and then something that rises. On the way back it runs off, and the air is there again.
+
+## make/things
+
+The things in the cannery: planks and nails, shutters, the freezer door, the crane, tins, brass tokens.
+
+### make/things/planks.ts
+
+- `plankHand` is a wet hand that takes hold of a plank: the palm lands, and the fingers come down behind it, one after the other.
+- `plankCreak` is a plank that gives under one heave, as long as the heave is. With `bad` 0 it groans along the grain, with 1 the nails squeal as they come, with 2 it splits. Something inside lets go, but not yet all of it.
+- `plankTear`: a plank comes off. It cracks, wood tears along the grain, the nails squeal out and it clatters down. The heaves before it are `plankCreak`.
+- `lastPlank` is the last one of a window. All of it gives at once, under more weight than any before, and tears along the whole window: the grain lets go from one end to the other. The stumps come down after it, the sea comes over the sill, and the wind stands in the hole.
+- `hammer` is two blows that send the nail home, the second higher and harder. `step` tunes both a little, and `src/sound/index.ts` bends the pitch by how many boards hang.
+
+### make/things/doors.ts
+
+- `shutter` is the bolt, then slats running up over the drum, faster, and the stop.
+- `freezer` is a long lever. The seal lets go with a kiss, air falls out, the weight swings and settles.
+- `netGate` is a ratchet, wet rope, corks and rings, and it falls slack.
+
+### make/things/counter.ts
+
+- `tokens` are brass: one is a tick, more of them pour. `pay` is brass pushed over a counter and swept into a drawer. `refused` is a drawer that is locked, tried twice. `unhook` is a tool that comes off its hook.
+- `overhaul` is a gun on the bench: the bolt comes out, a brass ring for each level is driven on with two blows of a mallet, oil, and the bolt goes home. As a ring gets tight it sounds higher and shorter: it is no loose ring any more. The brass sings under tension, then locks into a chord when the bolt meets the frame. The lock stays in time with the hands, even after all three pairs of taps.
+- `ringing` is what the rings of an overhauled gun do after a shot.
+
+### make/things/tins.ts
+
+- `MEAL` is when what of an odd tin is heard, in seconds after the sale, as one sees it (`EAT` in `src/stations/meal.ts`). `test/sound/recipes.test.ts` holds the two together.
+- `tin`: the locker springs open and the tin leaps into the hand, the lid comes off in two pulls, the air goes in, it is eaten, and the empty one lands on the floor. It is empty and light then: hardly any body, all of it rim. It rolls a little and lies still.
+- `tinLost`: a tin's strength leaves you.
+
+### make/things/crane.ts
+
+- `hoist` is the crane at work, two seconds that go round: motor, teeth, links over the drum.
+- `crateUp`: the crate breaks the surface, a heavy pull with water off all four sides. `crateJack`: the jacks take hold of the lid, a ratchet of five teeth, and the wood under it gives a little. `crateKnock`: something in there wants out, a fist on thick wet planks, heard through them.
+- `crateLid` goes over on hinges that have been under water, then all of it lands on its back. There are 0.48 s from one to the other.
+- `crateFind` is one more find that comes up and sinks back: a tick, so that you hear them get slower.
+- `crateGreat` is what no wall sells: the ship's bell under the hoist, struck twice, and the water thrown off. It is to be heard across the hall. `crateGood` is one short stroke. `cratePoor` is wet, flat, and full of weed. `crateSunk` is only something drowned: it sighs, and goes back down.
+- `rail` is the trolley on its rail with somebody in the net: wheels, joints, a rope that turns, water that drips off him. It goes round.
+
+### make/things/pickups.ts
+
+- `glint` is small and glowing: a wet finger on a glass rim. `lure` is the same glass, three seconds that go round, for as long as it lies there.
+- `pickup` takes the id of a pickup. For Dead Calm the sea breathes in, everything stops, and then they fall.
 
 ## measure.ts
 
@@ -336,7 +503,7 @@ The world is pulled down in pitch and closes up, a heart and water stay, and whe
 
 ## tape.ts
 
-What was recorded and not made: short cuts of real guns from `public/sound/guns.bin`, written by `tools/sound/tape.py`, which says what each is and where it comes from. It is plain arithmetic, so the worker, node and a test read it alike. Without the file every recipe does without it.
+What was recorded and not made: short cuts of real guns from `public/sound/guns.bin`, written by `tools/sound/tape.py`. The head of that script says where they come from, and what each is stands under Tools below. It is plain arithmetic, so the worker, node and a test read it alike. Without the file every recipe does without it.
 
 - All cuts are at `TAPE_RATE`. `at` in a `Cut` is, for a part of a gun at work, the middle of its loudest 2 ms, where metal meets metal. For a shot it is 0, and for a cut of the saw as well, which `engine.py` adds to the file that `tape.py` wrote.
 - `read` throws if this is not such a file: every name has at least one cut, and every cut a whole place, a length and a step that exist, lies inside the file and has its loudest sample inside itself. `insert` takes a file that cannot be read for none. `insert(null)` takes the tape out.
@@ -345,11 +512,15 @@ What was recorded and not made: short cuts of real guns from `public/sound/guns.
 
 ## Tests
 
+- `card.ts` and `room.ts` are no tests. `card.ts` is a sound card that only takes notes of what is made on it, when, and how much of it at once, with a bank of empty sounds. `room.ts` puts the desk on that card in an empty room.
+- `air.test.ts`: in front of you the rain steps back a little. Behind you hardly anything of it is left, and the music goes too.
 - `bank.test.ts` has the bank without a worker, as in a frame that refuses them.
 - `blades.test.ts` runs against a sound card that only takes notes.
 - `browser.test.ts` plays the whole desk through an `OfflineAudioContext` in a real browser: this is what would reach the loudspeaker. One shot every nine frames at 60 Hz is the pistol's limit of 400 rpm. Two shots are compared from the moment of one to the moment of the next, lined up as well as they can be within 2 ms. The same call from both sides is measured without the building: how much lies over 5 kHz, against 700 Hz to 1.5 kHz.
 - `crane.test.ts` holds the crane by ear against the crane by eye.
+- `crowd.test.ts`: when the crowd is told of the steps of one of two crawlers, that one is not heard twice, the other still is, and the first is again once nobody tells. One that runs does not breathe through its own shout. A foot that comes down again ends what is left of its own last step, so none of them is lost sight of. Another one, 64 ids later, runs beside it and keeps its own count.
 - `hands.test.ts`: between the first bounce and the second a grating still rings, and stone does not. No two gestures are the same, not only by name but laid over each other.
+- `index.test.ts`: the desk leans every shot by dice of its own, 1.2 dB to the crack for each dB off the body. That is taken out again when the magazine is heard to run out, so that what is left is the magazine alone.
 - `late.test.ts`: an automatic gun is heard as the burst it is: five rounds, four sixtieths of a second apart.
 - `legs.test.ts` does it as the zombies do: the hit is told first, and then the leg comes off, or does not.
 - `opening.test.ts` has the place of the stroke of lightning from `FIRST_STROKE` of the world.
@@ -362,6 +533,11 @@ What was recorded and not made: short cuts of real guns from `public/sound/guns.
 
 - `bands.ts` holds thirds of an octave from 25 Hz to 16 kHz, tenth of a second by tenth: `e[band][t]` is the mean square. The windows overlap, so that nothing between two of them is lost.
 - `browser.ts` opens the sound desk (`dev/sound.html`) in a real browser, for the test and for `render.ts`. `CHROME=/path` picks the browser.
+- `engine.py` puts the engine of the saw into `public/sound/guns.bin`. Its head says how to run it and where the recordings come from.
+  - `CUTS` has for each name the recording, the second it starts at, how many seconds, and whether it runs on. What runs on goes through `cut` and comes round in the game.
+  - `track`: what is under 38 Hz is wind, and the hand on the microphone.
+  - `even` gives the same loudness from beginning to end, or one hears it come round.
+  - `pitch` is strokes a second, found by how much the sound resembles itself a little later.
 - `game.ts` measures the mix in the whole game. Run `npm run build` first, then `node tools/sound/game.ts [folder] [seconds, 90] [tide, 3] [seed, 1]`. The pilot plays the built game without a picture. When the tide has come, the game gets an offline card in place of the real one. It writes `game.wav` and says how loud it was in each zone and on each bus, how high it peaked, what was heard and how often, and what the sound costs a frame: its own step and frame, and whatever the events of other parts make it play. After the end of a run only the end screen goes on: that is no cheap frame, and nobody is near. Levels are taken over half seconds and seconds, so things are counted in the middle of them. A sound is heard as soon as it stands out in one band, whatever rumbles below it. So for every half second it takes the most by which the bus of the drowned is over all the others together, in any third of an octave and any tenth of a second. A second counts as busy when the gun bus is over -30 LUFS in it.
 - `listen.ts` listens to seven moments of the built game the way a person would. Run `npm run build` first, then `node tools/sound/listen.ts [folder] [moment ...]` with the moments opening, quiet, fight, slow, crane, late and death. Each is written to a WAV, with how loud it is, how high it peaks, how the weight is spread, what sticks out between 2 and 5 kHz and who makes it, and how much of the time each bus can be heard over all the others.
   - Opening: the shot from 1 s to 6 s, with the stroke 0.6 s after it has begun, as `FIRST_STROKE` of the world has it. The same from 13 s on, broken off at 15 s, and at 21 s a tide to compare it with.
@@ -372,4 +548,17 @@ What was recorded and not made: short cuts of real guns from `public/sound/guns.
 - `render.ts` writes sounds to files: `node tools/sound/render.ts <folder> [name ...]`. A name is a scene of `dev/sound.ts`, a cue of `src/sound/cues.ts`, or the start of one with a star, such as `"voice.*"`. Without a name it takes every scene. It also draws one picture with waveform and spectrum for all of them. A name that means nothing is a mistake, not an empty job.
 - `rings.ts` shows what an overhaul does to the sound of a gun: each without rings and with one to three, the same burst in all four rooms. The scenes fire by themselves, and all that the sound reads from the slot is which gun it is and its level.
 - `soak.ts` is a long night in a short time: `node tools/sound/soak.ts [minutes, 10]`. The worst scene goes through an offline card at a low rate, and the audio nodes that the browser really holds are counted minute by minute. It cleans up a little later than it is told to, so the least of five counts in a row is taken. It fails when the last minute holds over 5 % more than the first one did. It says nothing about the level: that needs the real rate, see `test/sound/browser.test.ts`. The page waits while it is counted.
+- `tape.py` cuts the recorded guns into `public/sound/guns.bin`. Its head says how to run it, where the recordings come from and how the file is laid out.
+  - `SHOTS` has for each shot the track, which shot in it, and the channel. `near` is the microphone at the muzzle: the pressure wave and what the gun itself does in the next milliseconds. `back` is the pair behind the shooter: the same shot as it leans on the air around it.
+  - The guns in `SHOTS` are a Colt 1911 in .45 (`sidearm`), a Winchester Model 12 in 12 gauge (`pump`), an SKS in 7.62 x 39 (`carbine`), a Carl Gustaf m/45 in 9 mm, which fires from an open bolt (`smg`), a Winchester 1894 in .32 Special (`lever`) and a Springfield 1917 in .30-06 (`lmg`).
+  - `PARTS` has for each part of a gun at work the track, the second it starts at, and how many seconds. Its loudest moment is noted with it, so that a recipe can put that where the hands are.
+  - Some parts are from other guns than the shots: the magazine of the carbine is that of an AR-15, the parts of the `lmg` are from an AK-47, those of the harpoon are the bolt of a Mosin-Nagant, and those of the flare gun are the cylinder of a small revolver and a shell in a chamber.
+  - `Remote` is a file at a web address, read where it is asked for, so the ZIP of 3.3 GB is never fetched as a whole.
+  - `fetch` keeps a track under another name until all of it is there. One that was cut off must not be taken for a whole one the next time.
+  - `track`: what is under 45 Hz is wind and hands on the microphone.
+  - `envelope` is how loud it is from moment to moment: up at once, down in `fall` seconds.
+  - `lift`: a gun is over in five milliseconds and 60 dB louder than what follows. `by`, 0 to 1, brings up what follows, as an ear that was hit does.
+  - `shot`: behind the shooter it is an open field. Nothing comes back for a tenth of a second, and then the trees do. In a building nobody hears such a gap, so it is cut out.
+  - `pack` is IMA ADPCM, 4 bits a sample. The first step is chosen for the first milliseconds, so that a bang does not begin with the coder catching up, but small enough that it begins near nothing.
+  - `main`: the blasts and the metal are nearly all edge, so they get 8 bits. What rolls away behind the shooter does with 4.
 - `wav.ts`: `wav` writes 16 bit, any number of channels. `pack` runs in the page and turns samples into text, and `floats` turns them back.

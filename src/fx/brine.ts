@@ -65,7 +65,7 @@ const CREST: Grain = {
 const SPRAY: Grain = { ...LIFT, size: 0.017, grow: 0.006, life: 0.38, r: 4, g: 8, b: 9, fall: 8, stretch: 0.037 }
 const WIND = 0.86
 
-export interface Brine {
+interface Brine {
   listen(): void
   step(dt: number): void
   reset(): void

@@ -13,7 +13,7 @@ export const FOCUS = {
   pale: 0.35,
 }
 
-export interface Focus {
+interface Focus {
   readonly spot: THREE.Vector4
   readonly distance: number
   readonly visibility: number

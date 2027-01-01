@@ -1,5 +1,5 @@
 import { type Dsp, glide, path, swell, type Wave } from '../dsp.ts'
-import { clack, rattle } from './guns.ts'
+import { clack, rattle } from './steel.ts'
 
 export const RUNGS = [220, 293.7, 349.2, 440, 587.3, 698.5, 880, 1174.7] as const
 

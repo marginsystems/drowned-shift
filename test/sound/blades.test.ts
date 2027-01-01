@@ -2,99 +2,13 @@ import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Motor } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
-import type { Bank } from '../../src/sound/bank.ts'
-import { CUES } from '../../src/sound/cues.ts'
 import type { Strip } from '../../src/sound/mixer.ts'
-import { createSound, type Desk } from '../../src/sound/index.ts'
-
-interface Param {
-  value: number
-  [k: string]: unknown
-}
-
-interface Note {
-  kind: string
-  stopped?: number
-  started?: number
-  loop?: boolean
-  playbackRate: Param
-  [k: string]: unknown
-}
-
-const made: Note[] = [],
-  param = (): Param => {
-    const p: Param = {
-      value: 0,
-      setValueAtTime(v: number) {
-        p.value = v
-      },
-      setTargetAtTime(v: number) {
-        p.value = v
-      },
-      linearRampToValueAtTime(v: number) {
-        p.value = v
-      },
-      cancelScheduledValues() {},
-    }
-    return p
-  }
-
-class Card {
-  currentTime = 0
-  sampleRate = 48000
-  destination = {}
-  listener = Object.fromEntries(
-    ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [
-      k,
-      param(),
-    ]),
-  )
-}
-
-for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
-  (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
-    const n: Note = {
-      kind,
-      connect: (to: unknown) => to,
-      disconnect() {},
-      start(t: number) {
-        n.started = t
-      },
-      stop(t: number) {
-        n.stopped = t
-      },
-      playbackRate: param(),
-    }
-    for (const k of [
-      'gain',
-      'frequency',
-      'Q',
-      'threshold',
-      'ratio',
-      'knee',
-      'attack',
-      'release',
-      'positionX',
-      'positionY',
-      'positionZ',
-    ])
-      n[k] = param()
-    made.push(n)
-    return n
-  }
-
-const bank = {
-    get: (name: string) =>
-      CUES[name] &&
-      Array.from({ length: CUES[name].n }, () => ({ buffer: { duration: 1, sampleRate: 48000 }, gain: 1 })),
-    start() {},
-  } as unknown as Bank,
-  v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+import type { Desk } from '../../src/sound/index.ts'
+import { Card, deskOn, v, type Note } from './card.ts'
 
 let ctx: Ctx, desk: Desk, card: Card, motor: Motor, said: string[]
 
 beforeEach(() => {
-  made.length = 0
   said = []
   card = new Card()
   motor = { weapon: 'saw', on: false, rev: 0, load: 0, starts: 0 }
@@ -126,7 +40,7 @@ beforeEach(() => {
     },
     fx: { timeScale: 1 },
   } as unknown as Ctx
-  desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank })
+  desk = deskOn(ctx, card, 1)
   void desk.init()
   desk.wake()
   ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
@@ -227,7 +141,7 @@ describe('the engine of the saw', () => {
     run(1)
     go({ rev: 1, load: 1 })
     run(1)
-    const nodes = made.filter(n => n.kind !== 'BufferSource').length
+    const nodes = card.made.filter(n => n.kind !== 'BufferSource').length
     for (let i = 0; i < 600; i++) {
       go({ rev: i % 60 < 30 ? 1 : 0, load: i % 20 < 10 ? 1 : 0 })
       if (i % 6 === 0)
@@ -243,7 +157,7 @@ describe('the engine of the saw', () => {
       run(1 / 60)
       expect(desk.mixer!.voices).toBeLessThanOrEqual(44)
     }
-    expect(made.filter(n => n.kind !== 'BufferSource')).toHaveLength(nodes)
+    expect(card.made.filter(n => n.kind !== 'BufferSource')).toHaveLength(nodes)
     expect(loops().length).toBeLessThanOrEqual(4)
   })
 })

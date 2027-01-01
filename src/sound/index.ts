@@ -10,7 +10,7 @@ import { Cover } from './cover.ts'
 import { Crane } from './crane.ts'
 import { Crowd } from './crowd.ts'
 import { clamp, lerp, seeded } from './dsp.ts'
-import { QUICK, RACK } from './make/guns.ts'
+import { QUICK, RACK } from './make/guns/action.ts'
 import type { Room } from './make/rooms.ts'
 import { Mixer, type Place, type Strip } from './mixer.ts'
 import { Feats } from './feats.ts'
@@ -51,7 +51,7 @@ const KIND: Record<string, string> = {
   special: 'harpoon',
 }
 
-export interface Options {
+interface Options {
   card?: BaseAudioContext
   bank?: Bank
 }

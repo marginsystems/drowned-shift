@@ -10,7 +10,7 @@ const TINT: Record<PerkId, readonly [number, number, number]> = {
   secondwind: [0.9, 0.7, 1.25],
 }
 
-export interface Taste {
+interface Taste {
   ask(perk: PerkId): void
   stop(): void
   frame(wash: Vector4): void

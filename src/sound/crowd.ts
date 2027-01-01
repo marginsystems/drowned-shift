@@ -4,7 +4,7 @@ import type { Take } from './bank.ts'
 import { CUES } from './cues.ts'
 import { clamp, lerp, type Rand } from './dsp.ts'
 import type { Cover } from './cover.ts'
-import { KINDS } from './make/dead.ts'
+import { KINDS, type Mood } from './make/dead/growls.ts'
 import { db, put, type Mixer, type Place } from './mixer.ts'
 
 export const BODIES = 8
@@ -48,7 +48,6 @@ interface Body {
 }
 
 const RANK: Record<string, number> = { idle: 0, chase: 1, hurt: 2, attack: 3, run: 4, scream: 5, die: 6 }
-export type Says = 'idle' | 'chase' | 'attack' | 'hurt' | 'run' | 'scream' | 'die'
 
 const dull = (cover: number, d: number) =>
   Math.min(OPEN / (1 + Math.pow(d / 13, 2)), cover > 0.02 ? lerp(5200, 620, Math.sqrt(cover)) : OPEN)
@@ -465,7 +464,7 @@ export class Crowd {
     return list[i + n * Math.floor(this.rand() * Math.ceil((list.length - i) / n))]
   }
 
-  say(id: number, mood: Says, at: Place, more = 0): void {
+  say(id: number, mood: Mood, at: Place, more = 0): void {
     const name = `voice.${mood}`,
       cue = CUES[name],
       b = this.find(id),

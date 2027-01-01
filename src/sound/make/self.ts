@@ -1,6 +1,6 @@
 import type { Surface } from '../../contract.ts'
 import { deal, type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
-import { splash } from './dead.ts'
+import { splash } from './splash.ts'
 
 const GRATE: Mode[] = [
   [312, 0.7, 0.12],

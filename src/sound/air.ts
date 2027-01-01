@@ -100,7 +100,7 @@ interface Line {
   base: number
 }
 
-export interface Around {
+interface Around {
   playing: boolean
   room: Room
   tide: boolean

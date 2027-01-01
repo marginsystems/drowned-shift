@@ -47,7 +47,6 @@ export function createAir(count: number): Specks {
       gl_Position=projectionMatrix*at;
       float size=(.0016+.0034*seed.w*seed.w)*tall/max(-at.z,.05)*projectionMatrix[1][1]*.5;
       gl_PointSize=clamp(size,1.,14.);
-      // Smaller than a pixel: less light instead of a dot that blinks.
       vA=amount*min(1.,size)*(1.-smoothstep(${(BOX / 2 - 1.6).toFixed(2)},${(BOX / 2).toFixed(2)},far))*smoothstep(.25,.9,far)*(.35+.65*sin(time*.6+seed.z*80.)*sin(time*.37+seed.x*30.));
     }`,
     fragmentShader: `uniform vec3 light;varying float vA;void main(){vec2 p=gl_PointCoord*2.-1.;float a=max(0.,1.-dot(p,p))*vA;if(a<.003)discard;gl_FragColor=vec4(light*a,1.);}`,

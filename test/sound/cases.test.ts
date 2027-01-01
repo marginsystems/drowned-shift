@@ -3,61 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Hit, Surface } from '../../src/contract.ts'
 import { createBus } from '../../src/core/bus.ts'
 import { bake } from '../../src/sound/bake.ts'
-import type { Bank } from '../../src/sound/bank.ts'
 import { Cases } from '../../src/sound/cases.ts'
 import { CUES } from '../../src/sound/cues.ts'
-import { createSound, type Desk } from '../../src/sound/index.ts'
-import { FLOORS } from '../../src/sound/make/dead.ts'
-import { JAMS, QUICK, RACK } from '../../src/sound/make/guns.ts'
+import type { Desk } from '../../src/sound/index.ts'
+import { FLOORS } from '../../src/sound/make/floors.ts'
+import { JAMS, QUICK, RACK } from '../../src/sound/make/guns/action.ts'
+import { Card, deskOn, v } from './card.ts'
 
-const param = () => {
-  const p = {
-    value: 0,
-    setValueAtTime(v: number) {
-      p.value = v
-    },
-    setTargetAtTime(v: number) {
-      p.value = v
-    },
-    cancelScheduledValues() {},
-  }
-  return p
-}
-
-class Card {
-  currentTime = 0
-  sampleRate = 48000
-  destination = {}
-  listener = Object.fromEntries(
-    ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [
-      k,
-      param(),
-    ]),
-  )
-}
-
-for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
-  (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
-    const n: Record<string, unknown> = { kind, connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
-    for (const k of [
-      'gain',
-      'frequency',
-      'Q',
-      'threshold',
-      'ratio',
-      'knee',
-      'attack',
-      'release',
-      'playbackRate',
-      'positionX',
-      'positionY',
-      'positionZ',
-    ])
-      n[k] = param()
-    return n
-  }
-
-const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 type Heard = { name: string; x: number; y: number; z: number; delay: number }
 
 describe('an empty case', () => {
@@ -182,13 +134,6 @@ describe('an empty case', () => {
 describe('a gun that jams', () => {
   let ctx: Ctx, desk: Desk, heard: [string, number][], cut: string[], perks: Set<string>
 
-  const bank = {
-    get: (name: string) =>
-      CUES[name] &&
-      Array.from({ length: CUES[name].n }, () => ({ buffer: { duration: 1, sampleRate: 48000 }, gain: 1 })),
-    start() {},
-  } as unknown as Bank
-
   beforeEach(() => {
     const card = new Card()
     perks = new Set()
@@ -206,7 +151,7 @@ describe('a gun that jams', () => {
       fx: { shot: null },
       rules: { left: 5, boards: new Map(), perks },
     } as unknown as Ctx
-    desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank })
+    desk = deskOn(ctx, card, 1)
     void desk.init()
     desk.wake()
     ctx.bus.emit('screen', { screen: 'play', from: 'menu' })

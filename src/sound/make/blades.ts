@@ -1,6 +1,6 @@
 import { type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { cut, TAPE_RATE } from '../tape.ts'
-import { BONE } from './dead.ts'
+import { BONE } from './flesh.ts'
 import { flesh } from './hits.ts'
 
 const PLATE: Mode[] = [

@@ -105,7 +105,6 @@ export function createSpatter(
     void main(){at=position.xy*1.25;what=vec3(a.z,b.y,b.x);vec2 o=at*a.z;o.y*=a.w;float s=sin(b.z),c=cos(b.z);o=vec2(o.x*c-o.y*s,o.x*s+o.y*c);gl_Position=vec4((a.xy+o)/vec2(wide*.5,.5),0.,1.);}`,
       fragmentShader: `varying vec2 at;varying vec3 what;
     void main(){float g=atan(at.y,at.x),l=length(at)*(1.+.13*sin(g*2.+what.y)+.09*sin(g*3.+what.y*2.3)+.06*sin(g*5.-what.y*3.1)+.035*sin(g*9.+what.y*5.)),h=1.-l*l;if(h<=0.)discard;
-    // Flat in the middle and steep at the rim, as water on glass is.
     gl_FragColor=vec4(pow(h,.42)*what.z,0.,0.,1.);}`,
     }),
   )
@@ -269,8 +268,6 @@ export const SPATTER = `
   }
   vec3 stained(vec3 c,float room){
     float h=thick.z,on=smoothstep(0.,.07,h)*min(1.,filmed);if(on<=0.)return c;
-    // Light that goes through gets redder the thicker it is. A little comes back from the drop itself, and it shines on the side of the lamps.
-    // What falls in from above comes out again at the lower rim, so that is where a drop glows.
     vec3 n=normalize(vec3(-thick.xy*4.5,1.)),gone=exp(-stain*h);
     float glow=.35+1.9*smoothstep(.15,.85,-n.y),shine=smoothstep(.93,.985,dot(n,normalize(vec3(-.32,.6,.73))))*smoothstep(.16,.4,h);
     return mix(c,c*gone+own*room*glow*(1.-gone.g)+vec3(.85,.93,1.)*room*shine*1.3,on);

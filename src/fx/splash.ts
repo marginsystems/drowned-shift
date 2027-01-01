@@ -82,7 +82,7 @@ const FROST: Readonly<Grain> = { ...DUST, life: 1.4, r: 1.68, g: 1.92, b: 2.16, 
 
 const KNOWN = 1024
 
-export interface Splash {
+interface Splash {
   hit(id: number): void
   land(e: Events['zombie:land']): void
   reset(): void

@@ -1,7 +1,7 @@
 import type { Surface } from '../../contract.ts'
 import { deal, type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
-import { clack } from './guns.ts'
-import { BONE, splash } from './dead.ts'
+import { BONE } from './flesh.ts'
+import { splash } from './splash.ts'
 
 const PIPE: Mode[] = [
   [640, 0.8, 0.3],
@@ -248,5 +248,3 @@ export function melee(d: Dsp, hit: boolean): Wave {
   )
   return d.seal(x, 0.0004, 0.05)
 }
-
-export { clack }

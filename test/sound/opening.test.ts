@@ -3,94 +3,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createBus } from '../../src/core/bus.ts'
 import type { Ctx } from '../../src/contract.ts'
 import { HERE, HOME, OUTSIDE } from '../../src/sound/air.ts'
-import type { Bank } from '../../src/sound/bank.ts'
-import { CUES } from '../../src/sound/cues.ts'
-import { createSound, type Desk } from '../../src/sound/index.ts'
+import type { Desk } from '../../src/sound/index.ts'
 import type { Strip } from '../../src/sound/mixer.ts'
+import { Card, deskOn, v } from './card.ts'
 
-const param = () => {
-  const p = {
-    value: 0,
-    setValueAtTime() {},
-    setTargetAtTime(v: number) {
-      p.value = v
-    },
-    cancelScheduledValues() {},
-    linearRampToValueAtTime() {},
-  }
-  return p
-}
-
-const node = (): Record<string, unknown> =>
-  new Proxy<Record<string, unknown>>(
-    { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} },
-    {
-      get: (o, k: string) =>
-        k in o
-          ? o[k]
-          : /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|position[XYZ]|pan|detune)$/.test(k)
-            ? (o[k] = param())
-            : undefined,
-      set: (o, k: string, v: unknown) => {
-        o[k] = v
-        return true
-      },
-    },
-  )
-
-const bank = {
-    get: (name: string) =>
-      CUES[name] &&
-      Array.from({ length: CUES[name].n }, () => ({
-        buffer: {
-          duration: 5,
-          sampleRate: 48000,
-          numberOfChannels: 1,
-          length: 10,
-          getChannelData: () => new Float32Array(10),
-        },
-        gain: 1,
-      })),
-    start() {},
-  } as unknown as Bank,
-  v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-
-let ctx: Ctx,
-  desk: Desk,
-  card: Record<string, unknown> & { currentTime: number },
-  heard: { name: string; more: number }[],
-  stopped: string[]
+let ctx: Ctx, desk: Desk, card: Card, heard: { name: string; more: number }[], stopped: string[]
 
 beforeEach(() => {
-  card = {
-    currentTime: 0,
-    sampleRate: 48000,
-    destination: {},
-    listener: Object.fromEntries(
-      ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [
-        k,
-        { value: 0 },
-      ]),
-    ),
-    createBuffer: (_: number, length: number, sampleRate: number) => ({
-      length,
-      sampleRate,
-      duration: length / sampleRate,
-      copyToChannel() {},
-      getChannelData: () => new Float32Array(length),
-    }),
-  }
-  for (const k of [
-    'Gain',
-    'DynamicsCompressor',
-    'Convolver',
-    'BiquadFilter',
-    'Panner',
-    'WaveShaper',
-    'BufferSource',
-    'StereoPanner',
-  ])
-    card['create' + k] = node
+  card = new Card()
   const camera = new THREE.PerspectiveCamera()
   camera.position.set(60, 20, 60)
   camera.updateMatrixWorld(true)
@@ -116,7 +36,7 @@ beforeEach(() => {
       look: (o: THREE.Vector3) => o.set(0, 0, -1),
     },
   } as unknown as Ctx
-  desk = createSound(ctx, { card: card as unknown as BaseAudioContext, bank })
+  desk = deskOn(ctx, card, 5)
   void desk.init()
   desk.wake()
   ctx.bus.emit('screen', { screen: 'play', from: 'menu' })

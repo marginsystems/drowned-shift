@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-export interface Quads {
+interface Quads {
   data: Float32Array
   geometry: THREE.InstancedBufferGeometry
   changed: () => void

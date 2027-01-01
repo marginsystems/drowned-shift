@@ -1,6 +1,6 @@
 import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
-import { splash } from './dead.ts'
-import { creak } from './things.ts'
+import { splash } from './splash.ts'
+import { creak } from './wood.ts'
 
 const pair = (f: (side: number) => Wave): [Wave, Wave] => [f(-1), f(1)]
 

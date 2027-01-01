@@ -4,7 +4,7 @@ import { upright, type Loan } from './loan.ts'
 
 export const OPENING = { ways: [2, 1.5, 1.5], into: 0.4, ease: 0.6, focus: 0.6, clear: 0.8, last: 0.1 }
 
-export interface Opening {
+interface Opening {
   readonly shot: Fx['shot']
   readonly focus: number
   begin(): number
