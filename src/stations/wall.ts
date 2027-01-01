@@ -1,6 +1,3 @@
-// The tool boards where the workers signed out what hangs there now: a chalk outline, a brass tag and a small lamp,
-// and around it the tools that nobody has taken. A gun that one carries is not on its board: there is its outline, and the tag
-// has fallen open and says what its rounds cost.
 import * as THREE from 'three'
 import type { Ctx, WeaponId, WeaponStats } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
@@ -13,21 +10,20 @@ import { anchor, eyes, show, wallAt, type Station } from './place.ts'
 import { cloud } from './rime.ts'
 import { order, TOOLS } from './tools.ts'
 
-/** Metres. The weapon hangs a little below the eye, under it the tag, and on both sides of that the tools. */
 export const WALL = { w: 1.36, h: 0.92, y: 1.3, long: 1.02, gun: 0.14, lean: 0.03, tag: -0.235, nails: -0.105 }
-/** Seconds. The gun comes off its hooks and goes down to the hands, and is there by the time the one in hand has gone. Then the tag falls open. */
+
 export const SIGN = { take: 0.38, wait: 0.2, fall: 0.27 }
-/** The leaf of the tag, and the axis at its lower edge about which it falls: it lies in front of the plate, and then flat on the board. */
+
 const LEAF = { w: 0.31, h: 0.155, thick: 0.003, z: 0.0535 }
 const FRONT = new THREE.Vector3(0, 0, 1),
   eye = new THREE.Vector3()
 
-export interface Hung {
+interface Hung {
   object: THREE.Object3D
   w: number
   h: number
 }
-/** A weapon turned side on, its barrel to the left, its middle at the origin. Null while its part is still a stub. */
+
 export function hang(ctx: Ctx, id: WeaponId, long = WALL.long): Hung | null {
   const model = ctx.weapons.model(id),
     size = new THREE.Box3().setFromObject(model),
@@ -49,7 +45,7 @@ export function hang(ctx: Ctx, id: WeaponId, long = WALL.long): Hung | null {
   })
   return { object: out, w: w * k, h: s.y * k }
 }
-/** The shadow of shapes on a board of w by h metres, as pixels, and how far every other pixel is from it. */
+
 class Shade {
   readonly far: Float32Array
   readonly px: number
@@ -63,7 +59,7 @@ class Shade {
     this.h = h
     this.far = new Float32Array(px * py).fill(1e3)
   }
-  /** Every triangle of g, after put has moved its points to where they are on the board. */
+
   add(g: THREE.BufferGeometry, put: (a: THREE.Vector3) => void) {
     const { px, py, far } = this,
       at = g.getAttribute('position'),
@@ -85,7 +81,6 @@ class Shade {
       const turn = Math.sign((X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])) || 1
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
-          // Within 0.7 of a pixel of the triangle, so that a thin barrel is not lost between two of them.
           let inside = true
           for (let k = 0; k < 3 && inside; k++) {
             const m = (k + 1) % 3,
@@ -97,7 +92,7 @@ class Shade {
         }
     }
   }
-  /** Fills in the distances, in two sweeps. */
+
   measure() {
     const { px, py, far } = this,
       step = (i: number, a: number, b: number, c: number, d: number) => {
@@ -115,7 +110,7 @@ class Shade {
       }
   }
 }
-/** The outlines of a hung weapon and of the tools, drawn round them with chalk. w and h are the board in metres, y is where the weapon hangs. */
+
 function chalk(
   look: Look,
   key: string,
@@ -165,7 +160,7 @@ function chalk(
     for (let y = 0, i = 0; y < py; y++)
       for (let x = 0; x < px; x++, i++) {
         if ((gun.far[i] > 14 && rest.far[i] > 9) || (gun.far[i] === 0 && rest.far[i] > 9)) continue
-        // The hand that drew it was not steady, and chalk skips over the grain of the wood.
+
         const shake = (cloud(x * 0.021, y * 0.021, 2) - 0.5) * 3,
           band = (d: number, lo: number, hi: number) =>
             smooth(d + shake, lo - 0.8, lo + 0.8) * (1 - smooth(d + shake, hi - 0.9, hi + 0.9))
@@ -181,8 +176,8 @@ function chalk(
     g.drawImage(layer, 0, 0)
   })
 }
-/** A stamped brass tag: a name, and under it larger what it costs. size is how fine its picture is: the sheet has little room left. */
-export function tag(look: Look, key: string, lines: readonly [string, string], size = 1): Rect {
+
+function tag(look: Look, key: string, lines: readonly [string, string], size = 1): Rect {
   const w = 384,
     h = 192
   return look.sheet.picture(`tag:${key}`, w * size, h * size, g => {
@@ -201,7 +196,6 @@ export function tag(look: Look, key: string, lines: readonly [string, string], s
     g.lineWidth = 3
     g.strokeRect(9, 9, w - 18, h - 18)
     const stamp = (t: string, y: number, size: number) => {
-      // What is long gets smaller, and not narrower.
       const long = measure(t, { size }),
         o = { size: size * Math.min(1, (w - 56) / long), weight: 0.17, align: 'center' } as const
       g.strokeStyle = 'rgba(255,232,170,.75)'
@@ -216,18 +210,16 @@ export function tag(look: Look, key: string, lines: readonly [string, string], s
   })
 }
 
-/** What the plate behind the price says: what more of it costs. A blade needs nothing. */
 const refill = (s: WeaponStats | undefined) =>
   s?.fuel ? `FUEL ${s.ammoCost}` : s?.kind === 'melee' ? '' : `ROUNDS ${s?.ammoCost ?? 0}`
 
-/** What a board does for somebody who cannot pay: the gun comes off its hooks by so many metres and turns by so much, and the tag claps. */
 const GIVES = { up: 0.022, turns: 0.03, claps: 0.2 } as const
 const glowOf = (l: Lamp) => {
   const c = new THREE.Color(l.color)
   return new THREE.Vector4(c.r, c.g, c.b, l.power)
 }
-/** A lamp at `at` in the world shines on what hangs there too, whatever material it has. glow: its colour and its power, and both may change. */
-export function lightHung(o: THREE.Object3D, at: THREE.Vector3, glow: THREE.Vector4) {
+
+export function lightHung(o: THREE.Object3D, at: THREE.Vector3, glow: THREE.Vector4): void {
   const own = new Map<THREE.Material, THREE.Material>()
   o.traverse(c => {
     const m = c as THREE.Mesh
@@ -236,12 +228,12 @@ export function lightHung(o: THREE.Object3D, at: THREE.Vector3, glow: THREE.Vect
       let n = own.get(old)
       if (n || !(old as THREE.MeshStandardMaterial).isMeshStandardMaterial) return n ?? old
       n = old.clone()
-      const before = old.onBeforeCompile,
+      const before = old.onBeforeCompile.bind(n),
         key = old.customProgramCacheKey(),
         place = { value: at },
         lamp = { value: glow }
-      n.onBeforeCompile = function (shader, r) {
-        before.call(this, shader, r)
+      n.onBeforeCompile = (shader, r) => {
+        before(shader, r)
         lampLit(shader, true)
         shader.uniforms.lampAt = place
         shader.uniforms.lampGlow = lamp
@@ -259,16 +251,16 @@ interface Board {
   root: THREE.Object3D
   hung: Hung | null
   leaf: Piece
-  /** Where the gun hangs, in the space of the board. */
+
   y: number
   z: number
   out: boolean
-  /** Seconds since the player took the gun off, or less than 0 when nobody just did. */
+
   since: number
-  /** How far the tag has fallen, 1 when it strikes the board, and more while it comes to rest. Below 0 it waits. */
+
   open: number
   open0: number
-  /** Its lamp, what sets how much light the board gets from that, and the light on the gun: all of it, and now. */
+
   pays: PayLamp
   no: Balk
   glow: (c: THREE.Color) => void
@@ -286,13 +278,13 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       s = ctx.weapons.stats[spot.weapon],
       hung = hang(ctx, spot.weapon),
       name = s?.name ?? spot.weapon
-    // The clear stretch of tile between the time cards and the switch box is 1.275 m.
+
     const w = spot.weapon === 'cleaver' ? 1.14 : WALL.w
     if (!hung) missing = true
     const z = wallAt(ctx.world, spot, 0, y),
       board = new Kit(),
       k = spot.id.length + spot.position.x
-    // Six boards on two battens, painted years ago.
+
     for (let i = 0; i < 6; i++)
       board.box('wood', w - noise(k + i) * 0.02, h / 6 - 0.004, 0.02, {
         at: [(noise(k + i * 3) - 0.5) * 0.012, ((i - 2.5) * h) / 6, 0.034],
@@ -305,7 +297,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       board.box('wood', 0.06, h + 0.02, 0.024, { at: [s * (w / 2 - 0.12), 0, 0.012] })
       for (let i = 0; i < 6; i++) board.bolt(s * (w / 2 - 0.12), ((i - 2.5) * h) / 6, 0.044, 0.007)
     }
-    // Four or six tools of the seven, in another order on every board. One of them somebody took and never brought back.
+
     const pins = w < WALL.w ? [-0.415, -0.255, 0.255, 0.415] : [-0.57, -0.415, -0.255, 0.255, 0.415, 0.57]
     const names = order(k).slice(0, pins.length),
       out = Math.floor(noise(k * 5.1) * pins.length)
@@ -336,7 +328,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       ),
       { at: [0, 0, 0.0455] },
     )
-    // The tag: a plate that says what the rounds cost, and in front of it a leaf with the price of the gun, on two rings and held by a pin.
+
     const { w: tw, h: th, thick } = LEAF,
       foot = WALL.tag - th / 2
     board
@@ -362,11 +354,9 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     board.bolt(0, foot + th + 0.005, 0.045, 0.006)
     for (const x of [-1, 1].map(s => s * (tw / 2 - 0.012)))
       for (const e of [-1, 1].map(s => s * (th / 2 - 0.012))) board.bolt(x, WALL.tag + e, 0.0488, 0.004)
-    // Two hooks under the weapon.
+
     const hw = hung ? hung.w : 0.7
     for (const x of [-hw * 0.24, hw * 0.24]) {
-      // Measured from the bottom of the hanging silhouette to each curved hook's centreline.
-      // The left supports the thin cutting edge, the right cradles the much higher handle.
       const rest =
         spot.weapon === 'cleaver' && hung
           ? gun - hung.h / 2 + (x > 0 ? 0.08075 : -0.0035) + x * Math.tan(WALL.lean)
@@ -391,7 +381,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     group.position.set(0, y, z)
     group.add(shade(look, 'wall-lamp', lamp.at))
     root.add(group)
-    // The light on a shape is worked out where it is at rest, and the leaf has two such places: up, and hanging the other way round below.
+
     const leaf = new THREE.Object3D(),
       side = new Kit(),
       way = [0, lamp.at[1] - foot, lamp.at[2] - LEAF.z] as const
@@ -444,7 +434,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
     })
     show(look, root)
   }
-  // Only this one moves a gun. One that comes out of the crane, or goes because another took its place, does so while nobody is at the board.
+
   ctx.bus.on('buy', e => {
     if (e.kind === 'weapon' && !e.level)
       for (const b of boards)
@@ -454,7 +444,6 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
         }
   })
 
-  /** The gun on its way from the hooks to the hands, p from 0 to 1. It stays side on, and turns no further than the wall lets its barrel. */
   function lift(b: Board, p: number) {
     const { object: o, w } = b.hung!,
       up = smooth(p, 0, 0.35),
@@ -483,7 +472,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
       for (const b of boards) {
         b.pays.step(dt)
         b.no.step(dt)
-        // What rules sells here follows from what the player carries, and so does what one sees.
+
         b.out = ctx.weapons.has(b.weapon)
         b.open0 = b.open
         if (!b.out) b.since = -1
@@ -502,7 +491,7 @@ export function createWall(ctx: Ctx, look: Look): Station & { missing: boolean }
         b.onGun.set(b.full.x * light.r, b.full.y * light.g, b.full.z * light.b, b.full.w)
         const fallen = thud(Math.max(0, mix(b.open0, b.open, a))),
           no = b.no.give(t)
-        // It claps away from the board, up as well as down, and on its way from one to the other less and less.
+
         b.leaf.o.rotation.x = fallen * Math.PI + (1 - 2 * fallen) * no * GIVES.claps
         look.solid.turn(b.leaf, fallen > 0.3 ? 1 : 0)
         const o = b.hung?.object

@@ -1,5 +1,3 @@
-// Everything in the world that a player uses. rules decides, this part shows it: it reads ctx.rules, listens to the bus
-// and never takes scrip or gives a weapon. What is on screen always follows from rules, the events only add the movement.
 import type * as THREE from 'three'
 import { STEP, type Ctx, type DoorId, type Spot, type Stations, type ZoneId } from '../contract.ts'
 import { createBits, type Bits } from './bits.ts'
@@ -26,9 +24,8 @@ export interface AllStations extends Stations {
   sight: Sight
 }
 
-/** What the player has in their hands, and what they threw away. It goes where they go. */
 const OWN = /^(can|eat|stations):/
-/** Makes the batches, one for each place, and says from which rooms each can be seen. */
+
 function gather(ctx: Ctx, look: Look): Place[] {
   const { world } = ctx,
     rooms = new Map<string, readonly ZoneId[]>(),
@@ -60,7 +57,7 @@ function gather(ctx: Ctx, look: Look): Place[] {
     o.traverse(q => {
       if ((q as THREE.Mesh).isMesh) p.loose.push(q)
     })
-    // The planks of a window bend and break, so they are a mesh of their own. They fall no further than this.
+
     if (o.name.startsWith('boards:'))
       p.ball = (p.loose[0] as THREE.Mesh).geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld)
   }
@@ -72,8 +69,7 @@ export function createStations(ctx: Ctx): AllStations {
   let all: Station[] = [],
     last = 0
   const it = {} as AllStations
-  // The spots belong to the world and the models to the weapons, and all parts load at the same time.
-  // So nothing is built before everybody is ready: at the first reset, step or frame.
+
   function build() {
     if (all.length) return
     const lamp = loan()
@@ -88,17 +84,17 @@ export function createStations(ctx: Ctx): AllStations {
     if (it.crane) all.push(it.crane)
     look.root.add(it.bits.mesh)
     ctx.scene.add(look.root)
-    // From here on nothing new comes: all that is rigid becomes one mesh for each place.
+
     look.root.updateMatrixWorld(true)
     it.sight = createSight(ctx, gather(ctx, look), look.solid)
     ctx.world.light(look.root)
-    // Asked at the last moment, when the camera is where it will take the picture from. Before the world does the same, which draws its puddles then.
+
     const { scene } = ctx,
-      was = scene.onBeforeRender as (...a: unknown[]) => void
-    scene.onBeforeRender = ((...a: unknown[]) => {
+      was = scene.onBeforeRender.bind(scene)
+    scene.onBeforeRender = (...a) => {
       if (a[2] === ctx.camera) it.sight.look(ctx.camera)
-      was.apply(scene, a)
-    }) as typeof scene.onBeforeRender
+      was(...a)
+    }
     for (const s of all) s.reset()
   }
   const follow = () => {
@@ -133,7 +129,7 @@ export function createStations(ctx: Ctx): AllStations {
     },
     frame(_dt: number, alpha: number) {
       build()
-      // Drawn between the last two steps. Simulation time stands still in a pause, and so does everything here.
+
       const t = ctx.now + (Math.min(alpha, 1) - 1) * STEP,
         dt = Math.min(Math.max(0, t - last), 0.1)
       last = t

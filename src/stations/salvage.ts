@@ -1,18 +1,15 @@
-// What makes a pull of the crane worth watching: beams of light in the damp air, the net that carries somebody away,
-// the weed on a poor find, and how good a find is.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
 import { clamp, jitter, Kit, lathe, mix, noise, pipe, ribbon, smooth, type V3 } from './build.ts'
 import type { Look } from './materials.ts'
 
 export type Grade = 'great' | 'good' | 'poor'
-/** Great is what no wall sells. Poor is what a wall sells for less than the pull has cost. */
+
 export function grade(ctx: Ctx, id: WeaponId, paid: number): Grade {
   if (!ctx.world.wallWeapons.some(w => w.weapon === id)) return 'great'
   return (ctx.weapons.stats[id]?.cost ?? 0) < paid ? 'poor' : 'good'
 }
 
-/** Shares of the opening: the knocks from inside, when the lid goes over, when a hand comes over the rim if somebody drowned is in there, when his head follows (the sound knows that one too), when the first find comes up, and when the last one does. */
 export const TEASE = {
   knocks: [0.07, 0.15, 0.23],
   over: 0.3,
@@ -24,7 +21,7 @@ export const TEASE = {
   slower: 1.28,
 } as const
 const up = { i: -1, u: 0 }
-/** Which of the finds before the last one is up at share k of the opening, and how far it is through its turn. -1 when none is. The same object every time. */
+
 export function parade(k: number): Readonly<{ i: number; u: number }> {
   const { first, last, many, slower } = TEASE
   let at = first,
@@ -43,20 +40,15 @@ export function parade(k: number): Readonly<{ i: number; u: number }> {
   return up
 }
 
-/**
- * What catches light at the crane. The beams: under the lamp of the hoist, out of the open crate, through the gaps of the shut one, out of the hatch.
- * The crate is full of the sea and its light comes from below: pool is its face, lid what plays on the open lid, gush what runs over the
- * rim as that goes over, run what runs off a find and drip off the crate, mist what creeps over the rim.
- */
 export const BEAM = { lamp: 0, shaft: 1, seep: 2, sea: 3, pool: 4, lid: 5, gush: 6, run: 7, drip: 8, mist: 9 } as const
 const BEAMS = 10
-/** How far the crate is full, as a share of its height, and how far the lid goes over, in radians. */
+
 export const FULL = 0.8,
   OVER = 1.91
-/** How far a find leans back to whoever looks down on it. */
+
 export const LEAN = 0.18
-/** turn: how far the find that the water runs off is turned about the upright. broad: how long it is, in metres. */
-export interface Beams {
+
+interface Beams {
   readonly mesh: THREE.Mesh
   readonly power: number[]
   at(beam: number): THREE.Vector3
@@ -65,7 +57,7 @@ export interface Beams {
   broad: number
   frame(t: number): void
 }
-/** One mesh and one draw call for all of them. A beam without power is not drawn at all. */
+
 export function createBeams(
   C: { w: number; h: number; d: number },
   hatch: { w: number; d: number },
@@ -78,7 +70,7 @@ export function createBeams(
     a = new THREE.Vector3(),
     b = new THREE.Vector3(),
     c = new THREE.Vector3()
-  /** A round beam between two ellipses. Seen flat on it is bright and along its edge it is not: so it looks full and soft. */
+
   const cone = (beam: number, from: V3, r0: [number, number], to: V3, r1: [number, number]) => {
     const N = 24,
       M = 6,
@@ -111,7 +103,7 @@ export function createBeams(
         }
       }
   }
-  /** A thin sheet of light that comes out of a gap from a to b and goes the way w. */
+
   const sheet = (beam: number, from: V3, to: V3, way: V3, wider: number, kind = 1) => {
     const N = 12,
       M = 5,
@@ -138,7 +130,7 @@ export function createBeams(
   cone(BEAM.lamp, [0, -0.06, 0], [0.05, 0.05], [0.5, -rail + 0.55, 0.12], [0.95, 0.8])
   cone(BEAM.shaft, [0, C.h * 0.75, 0], [C.w * 0.43, C.d * 0.4], [0, rail - 0.55, 0], [C.w * 0.6, C.d * 0.72])
   cone(BEAM.sea, [0, 0, 0], [hatch.w * 0.44, hatch.d * 0.42], [0, 1.3, 0], [hatch.w * 0.62, hatch.d * 0.64])
-  // Out of the gap under the lid to the front and to both sides, and between the planks.
+
   const w = C.w / 2,
     d = C.d / 2 + 0.015,
     h = C.h + 0.02
@@ -154,7 +146,7 @@ export function createBeams(
     sheet(BEAM.seep, [-w + 0.1, y - 0.004, d - 0.012], [w - 0.1, y - 0.004, d - 0.012], [0, 0.008, 0], 0, 2)
     sheet(BEAM.seep, [-w + 0.1, y, d - 0.01], [w - 0.1, y, d - 0.01], [0, 0.05 - i * 0.05, 0.4], 0.2)
   }
-  /** A flat piece from the corner o along a and b, that has the web of light on it which water throws. It fades along b, by so much. */
+
   const web = (beam: number, o: V3, a_: V3, b_: V3, fade: number) => {
     const base = p.length / 3
     c.set(...a_)
@@ -172,7 +164,7 @@ export function createBeams(
     }
     ix.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
-  /** Water that runs down in a thread, from x, y, z on. It turns its broad side to whoever looks: the normal says how far each edge is from its middle. */
+
   let threads = 0
   const thread = (beam: number, x: number, y: number, z: number, long: number, wide: number) => {
     const base = p.length / 3
@@ -188,12 +180,12 @@ export function createBeams(
   const top = C.h * FULL,
     inner = 0.024
   web(BEAM.pool, [-w + inner, top, C.d / 2 - inner], [C.w - inner * 2, 0, 0], [0, 0, inner * 2 - C.d], 0)
-  // The inside of the lid as it stands open, a hair in front of the wood.
+
   const up_ = Math.sin(OVER),
     back = Math.cos(OVER),
     off = 0.006
   web(BEAM.lid, [-w, C.h + off * -back, -C.d / 2 + off * up_], [C.w, 0, 0], [0, C.d * up_, C.d * back], 0.75)
-  // Over the front rim it falls in a sheet, and in threads at its corners.
+
   for (let j = 0, base = p.length / 3; j <= 8; j++)
     for (let i = 0; i <= 1; i++) {
       const u = j / 8,
@@ -218,14 +210,13 @@ export function createBeams(
       z = s < 2 ? ((s ? -1 : 1) * C.d) / 2 : jitter(i * 5.1) * C.d * 0.46
     thread(BEAM.drip, x, 0.01, z, 0.5 + noise(i) * 0.5, 0.006 + noise(i * 3) * 0.007)
   }
-  /** How far out and how high the mist is, u of its way from the water over the rim and down to the floor. */
+
   const flow = (u: number): [number, number] => [
     -0.1 + 0.2 * smooth(u, 0, 0.3) + 0.62 * smooth(u, 0.45, 1) ** 1.5,
     mix(top + 0.03 + 0.12 * Math.sin((clamp(u * 3.3) * Math.PI) / 2), -0.36, smooth(u, 0.18, 0.88)),
   ]
-  // Mist: a skirt round the front and the sides that comes over the rim, falls and spreads over the floor.
+
   for (let i = 0, N = 30, M = 12, base = p.length / 3; i <= N; i++) {
-    // Round the rim runs a box with soft corners, and dx, dz is where that looks to.
     const s = i / N,
       t = (s - 0.5) * Math.PI * 1.3,
       sx = Math.sin(t),
@@ -272,7 +263,7 @@ export function createBeams(
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
+    vertexShader: `
 attribute vec4 data; uniform vec3 uAt[${BEAMS}]; uniform vec3 uLit[${BEAMS}]; uniform vec4 uTurn; varying vec3 vAt, vFace, vLit; varying vec4 vData;
 void main() {
   int i = int( data.x + .5 ); vLit = uLit[ i ]; vData = data; vFace = mat3( modelMatrix ) * normal; vec3 p = position;
@@ -282,7 +273,7 @@ void main() {
   vAt = w.xyz;
   gl_Position = vLit.x + vLit.y + vLit.z > 0. ? projectionMatrix * viewMatrix * w : vec4( 0. );
 }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: `
 varying vec3 vAt, vFace, vLit; varying vec4 vData; uniform float uTime;
 float hash( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
 float n( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f *= f * ( 3. - 2. * f );
@@ -334,9 +325,8 @@ void main() {
   }
 }
 
-/** Metres. How far the net hangs down from the hook, and how wide it is. */
 export const NET = { long: 1.06, wide: 0.34 }
-/** Somebody drowned in a net of old rope. Its origin is where it hangs on the hook. */
+
 export function netOf(look: Look): THREE.Object3D {
   const k = new Kit(),
     body = look.shapes.get('drowned'),
@@ -370,7 +360,7 @@ export function netOf(look: Look): THREE.Object3D {
       true,
     ),
   )
-  // He sits in an old sail with his head on his chest, and one arm hangs out.
+
   const sail: [number, number][] = []
   for (let j = 0; j <= 9; j++) {
     const u = 1 - (j / 9) * 0.44
@@ -410,7 +400,7 @@ export function netOf(look: Look): THREE.Object3D {
   }
   return k.mesh(look, 'net')
 }
-/** Weed that hangs over a poor find. Its origin is the middle of the weapon. */
+
 export function weedOf(look: Look): THREE.Object3D {
   const k = new Kit()
   for (let i = 0; i < 4; i++) {
@@ -437,8 +427,7 @@ export function weedOf(look: Look): THREE.Object3D {
   return k.mesh(look, 'weed')
 }
 
-/** Who came up in the crate lies in it on his back, along it. He sits up (r from 0 to 0.55), turns to the room, leaning back, and lets his arm fall over the edge. high is the height of the crate. */
-export function sitUp(one: THREE.Object3D, high: number, r: number) {
+export function sitUp(one: THREE.Object3D, high: number, r: number): void {
   const sat = smooth(r, 0, 0.55),
     round = smooth(r, 0.45, 0.88),
     up = smooth(r, 0.45, 0.62) * (1 - smooth(r, 0.84, 1))

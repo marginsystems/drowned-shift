@@ -1,22 +1,19 @@
-// The net of the gate, painted twine by twine: three strands laid round each other, tied in knots, with the relief of both.
-// What is painted is a square piece that repeats. It is seen through between the twines.
 import * as THREE from 'three'
 import { clamp, mix, noise, smooth } from './build.ts'
 
-/** A piece is so many metres wide and has so many meshes in a row. A twine is so thick, in metres. */
 export const TWINE = { piece: 0.4, meshes: 2, thick: 0.0105 }
-/** Seen through where the alpha is under this. */
+
 export const HOLE = 0.4
 
 type P = readonly [x: number, y: number, z: number]
-/** size pixels in a row. Gives the colour with what is covered in its fourth byte, and the relief as a normal map. Pure. */
+
 export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } {
   const all = size * size,
     high = new Float32Array(all).fill(-1),
     tone = new Float32Array(all * 3),
     r = (TWINE.thick / 2 / TWINE.piece) * size,
     wrap = (n: number) => ((n % size) + size) % size
-  /** One twine along a way: later ones lie over earlier ones where they are higher. */
+
   function lay(way: P[], thick: number, colour: P, seed: number) {
     let along = seed * 7
     for (let i = 1; i < way.length; i++) {
@@ -33,7 +30,7 @@ export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } 
             py = y - ay - dy * t,
             off = Math.hypot(px, py) * Math.sign(px * dy - py * dx || 1),
             e = off / thick
-          // Three strands, laid: each comes over the top as a slanted ridge. A few fibres stand off.
+
           const s = along + l * t,
             turn = s / (thick * 2.5) + Math.asin(clamp(e, -1, 1)) / Math.PI,
             strand = Math.abs((turn - Math.floor(turn)) * 2 - 1),
@@ -55,14 +52,14 @@ export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } 
   const n = TWINE.meshes,
     step = size / n / 2,
     knots = n * 2
-  /** The knots sit a little beside where they should. */
+
   const at = (i: number, j: number): [number, number] => {
     const a = ((i % knots) + knots) % knots,
       b = ((j % knots) + knots) % knots,
       s = a * 5.3 + b * 9.7
     return [(i + (noise(s) - 0.5) * 0.16) * step, (j + (noise(s + 40) - 0.5) * 0.16) * step]
   }
-  // Tarred once, green under it, bleached by the sea. One mesh in each piece has been mended with orange.
+
   const colour = (s: number, mended = false): P => {
     const f = mix(0.86, 1.14, noise(s))
     return mended
@@ -85,7 +82,7 @@ export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } 
           }
           lay(way, r, colour(s, i === 1 && j === 1), s)
         }
-  // The knot of a net: a loop of one twine, and the other one round its neck and under itself.
+
   for (let j = 0; j < knots; j++)
     for (let i = 0; i < knots; i++)
       if ((i + j) % 2 === 0) {
@@ -150,7 +147,7 @@ export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } 
           const v = high[wrap(b) * size + wrap(a)]
           return v > -1 ? v : on ? Math.min(here, 0) : 0
         }
-      // Colour runs a little way into the holes, or their edges would be black from afar.
+
       let from = k
       if (!on) {
         let best = 99
@@ -177,7 +174,6 @@ export function twine(size: number): { colour: Uint8Array; normal: Uint8Array } 
   return { colour: colours, normal }
 }
 
-/** Smaller and smaller copies of a picture. With `keep`, each has as much of it covered as the first one: thin twine would be gone from ten metres else. */
 export function smaller(
   data: Uint8Array,
   size: number,
@@ -230,12 +226,11 @@ export function smaller(
   return out
 }
 
-/** The two textures of a net. */
 export function netting(size: number): { map: THREE.Texture; normalMap: THREE.Texture } {
   const { colour, normal } = twine(size),
     of = (data: Uint8Array, keep: boolean) => {
       const t = new THREE.DataTexture(data, size, size)
-      t.mipmaps = smaller(data, size, keep) as unknown as THREE.TextureImageData[]
+      t.mipmaps = smaller(data, size, keep)
       t.generateMipmaps = false
       t.minFilter = THREE.LinearMipmapLinearFilter
       t.magFilter = THREE.LinearFilter

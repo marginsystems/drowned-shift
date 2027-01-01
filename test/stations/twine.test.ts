@@ -1,4 +1,3 @@
-// The net of the gate is painted, not drawn: thin as twine is, and there from afar too.
 import { describe, expect, it } from 'vitest'
 import { HOLE, netting, smaller, twine, TWINE } from '../../src/stations/twine.ts'
 

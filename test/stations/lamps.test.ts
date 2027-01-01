@@ -1,4 +1,3 @@
-// A lamp burns where one can pay, and only glows where one cannot. Looked for in what the graphics card gets: the light of every piece of the batch.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STEP, type PerkId } from '../../src/contract.ts'
@@ -13,7 +12,7 @@ const fake = createFake(),
   color = new THREE.Color()
 const PRICE: Record<PerkId, number> = { ironbelly: 2500, quickhands: 2000, sealegs: 3000, secondwind: 1500 },
   SETTLED = 1
-/** What rules would say: which crane is up, whether it is at work, and what a full gun costs to overhaul. */
+
 let crane = 0,
   atWork = false,
   full = false
@@ -30,7 +29,7 @@ const can = (id: string) => {
   const cost = asks(id)
   return cost >= 0 && rules.scrip >= cost
 }
-/** How much light the pieces with this name get that hang under that one, in the batch itself. */
+
 function light(name: string, under: string) {
   const root = scene.getObjectByName(under)!,
     out: number[] = []
@@ -53,7 +52,7 @@ const number = () =>
     .sort((a, b) => a.o.position.x - b.o.position.x)
     .map(p => p.form)
     .join('')
-/** Every lamp is as rules says. */
+
 function agree(at: string) {
   for (const w of world.wallWeapons)
     for (const n of ['wall-lamp', `tag:${w.id}`, `wall:${w.id}`])
@@ -132,7 +131,6 @@ describe('a lamp at what is for sale', () => {
           const p = pick(world.perks).perk
           fake.perk(p, !rules.perks.has(p))
         } else if (what < 0.97) {
-          // A pull, and now and then the crane is somewhere else after it.
           if (!atWork) {
             atWork = true
             fake.crate('lift', { seconds: 0.4, at: world.crates[crane].position })
@@ -177,7 +175,6 @@ describe('a lamp at what is for sale', () => {
       }
   })
   it('cannot flash, however the scrip goes up and down', () => {
-    // The worst there is: it changes the moment the lamp has got somewhere.
     for (const top of [0.3, 0.5, 0.8, 1])
       for (const low of [0, 0.1, 0.25]) {
         const lamp = payLamp(fake.ctx, 'wall-pump')
@@ -202,7 +199,7 @@ describe('a lamp at what is for sale', () => {
             rules.scrip = 1e4
           }
         }
-        // Three a second would be 60 in this time.
+
         expect(ups, `${low} to ${top}`).toBeLessThanOrEqual(60)
         expect(ups).toBeGreaterThan(5)
       }
@@ -268,7 +265,7 @@ describe('the price of a pull', () => {
     fake.run(stations, STEP)
     expect(number()).toBe('900')
     expect(inside(1)).toBe(true)
-    // Another price is another number, with as many digits as it has, and each in the middle of the box as a whole.
+
     for (const [cost, says] of [
       [1250, '1250'],
       [75, '75'],

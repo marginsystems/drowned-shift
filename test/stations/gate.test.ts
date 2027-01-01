@@ -1,4 +1,3 @@
-// The roller gate: its numbers fit together at every moment, nothing runs into anything, and nobody gets through before there is room.
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { STEP, type DoorLeaf } from '../../src/contract.ts'
@@ -36,20 +35,19 @@ describe('the numbers of the gate', () => {
   it('has gears whose speeds fit', () => {
     const { motor, drum: turns, curtain } = FILM.speeds,
       rpm = (motor * 60) / (2 * Math.PI)
-    // Four poles at 50 Hz turn at 1500 less a little slip.
+
     expect(rpm).toBeGreaterThan(1350)
     expect(rpm).toBeLessThan(1500)
     expect(motor / turns).toBeCloseTo(RATIO.all, 0)
     expect(RATIO.all).toBeCloseTo(
       ((((teeth.box[0][1] / teeth.box[0][0]) * teeth.box[1][1]) / teeth.box[1][0]) * teeth.big) / teeth.small,
     )
-    // Over the whole way the curtain has moved as much as the drum has wound.
+
     moment(STILL + 1, now)
-    let wound = 0
     const z = new Float64Array(HINGES),
       y = new Float64Array(HINGES)
     hinges({ drum: now.drum, lift: now.lift }, z, y)
-    wound = now.drum * radius(SHUT + now.drum / 2)
+    const wound = now.drum * radius(SHUT + now.drum / 2)
     expect(now.lift + LOOSE).toBeGreaterThan(wound * 0.93)
     expect(now.lift + LOOSE).toBeLessThan(wound * 1.07)
     expect(curtain).toBeGreaterThan(0.7)
@@ -90,7 +88,7 @@ describe('the numbers of the gate', () => {
         b[i] = y[i]
       }
     }
-    // The fastest is the moment when the slat jumps out: 2.5 m/s.
+
     expect(far * 240).toBeLessThan(2.8)
   })
   it('winds without running into the wall, the lintel, the lamp or itself', () => {
@@ -105,7 +103,7 @@ describe('the numbers of the gate', () => {
       const on = hinges(now, z, y)
       for (let i = 0; i < on; i++) {
         gap = Math.min(gap, z[i] - thick)
-        // The frame round the opening stands out by 45 mm up to 2.92 m. The lamp hangs over the middle, and gets deeper from 3.05 m up.
+
         if (y[i] < 2.92) gap = Math.min(gap, z[i] - 0.045 - thick)
         else gap = Math.min(gap, Math.hypot(z[i] - 0.045, y[i] - 2.92) - thick)
         for (const [up, deep] of [
@@ -119,7 +117,7 @@ describe('the numbers of the gate', () => {
       layers = Math.min(layers, radius(2 * Math.PI) - radius(0) - 2 * slat.hook)
       expect(outer + thick).toBeLessThan(0.18)
     }
-    // The wheels at its ends: beside the slats, inside of the cheeks, clear of the frame, and never lower than the roll.
+
     expect(HUB.x - HUB.thick / 2).toBeGreaterThan(slat.w / 2 + 0.015)
     expect(HUB.x + HUB.thick / 2).toBeLessThan(1.54)
     expect(Math.hypot(drum.z - 0.045, drum.y - 2.92) - HUB.r).toBeGreaterThan(0.008)
@@ -127,7 +125,7 @@ describe('the numbers of the gate', () => {
     expect(radius(SHUT + now.drum) + thick).toBeLessThan(HUB.r)
     expect(gap).toBeGreaterThan(0.003)
     expect(layers).toBeGreaterThan(0)
-    // The tube is inside of the first turn.
+
     expect(drum.first - drum.r).toBeGreaterThan(slat.hook)
   })
   it('has a chain that is as long as its way, at any slack', () => {
@@ -155,11 +153,11 @@ describe('the numbers of the gate', () => {
     expect(when('stop')).toBeLessThan(4)
     expect(STILL).toBeGreaterThan(when('stop') + 0.3)
     expect(STILL).toBeLessThan(5)
-    // First the slack goes, then the bar still stands on the floor for a moment, and it hangs still for good in the end.
+
     moment(when('chain') + 0.01, now)
     expect(now.lift).toBe(0)
     expect(now.drum).toBeLessThan(0.1)
-    // It takes the motor half a second to tear the bar off, from its left end to its right one, which stays on the floor until the last moment.
+
     const free = when('free')
     expect(free - when('chain')).toBeGreaterThan(0.35)
     expect(free - when('chain')).toBeLessThan(0.7)
@@ -206,7 +204,7 @@ describe('the numbers of the gate', () => {
         all += area
         if (out.dot(n) < 0) wrong += area
       }
-      // A fold of a third of a millimetre, where the curl of a slat meets its sheet, may look inwards.
+
       expect(all, name).toBeGreaterThan(0)
       expect(wrong / all, name).toBeLessThan(0.02)
     }
@@ -243,7 +241,7 @@ function start() {
     said,
     door,
     leaf: () => leaf!,
-    open() {
+    open: () => {
       from = fake.ctx.now
       fake.open('dock-shutter')
     },
@@ -272,7 +270,7 @@ describe('the gate in the game', () => {
     while (t < 8 && !freeAt('gate', travel.gate(t), opening)) t += 0.005
     expect(t).toBeGreaterThan(2.4)
     expect(t).toBeLessThan(3.3)
-    // Once the way is free it stays so, however the curtain swings.
+
     for (; t < 8; t += 0.005) expect(freeAt('gate', travel.gate(t), opening)).toBe(true)
   })
   it('tells what its machine does, only after it was bought, and again in the next run', () => {
@@ -304,7 +302,7 @@ describe('the gate in the game', () => {
     const fake = createFake(),
       door = fake.ctx.world.doors.find(d => d.id === 'shutter')!
     Object.assign(door, { id: 'dock-shutter', size: { w: 2.8, h: 2.8 } })
-    expect(fake.ctx.world.leaf).toBeUndefined()
+    expect(typeof fake.ctx.world.leaf).toBe('undefined')
     const stations = createStations(fake.ctx)
     fake.ctx.stations = stations
     fake.clear()
@@ -340,11 +338,11 @@ describe('the gate in the game', () => {
     expect(free).toBeGreaterThan(0.6)
     expect(shot(free - 0.05)).toBeNull()
     expect(shot(free + 0.05)).not.toBeNull()
-    // From above it may hit the roll, which has a round face.
+
     const roll = shot(2.98)!
     expect(roll.normal.y).toBeGreaterThan(0.05)
     expect(roll.distance).toBeLessThan(shot(2.5)!.distance)
-    // Beside the opening it is the wall that counts, and that is not the business of the gate.
+
     expect(
       leaf().ray(
         door.position

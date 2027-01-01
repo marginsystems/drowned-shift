@@ -1,4 +1,3 @@
-// Splinters, chips and dust of wood, flakes of frost, drops of sea water and grit off old steel: one pool, one draw call.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { jitter, noise } from './build.ts'
@@ -6,7 +5,7 @@ import { THROUGH } from './materials.ts'
 
 const MOST = 220
 export type Bit = 'splinter' | 'chip' | 'dust' | 'frost' | 'drop' | 'rill' | 'grit'
-/** heavy: how much of its weight pulls it down. Dust hangs in the air and sinks. A rill is a piece of the string of water that runs off something wet. */
+
 const LOOK: Record<
   Bit,
   { size: [number, number, number]; color: number; drag: number; bounce: number; heavy?: number }
@@ -21,7 +20,6 @@ const LOOK: Record<
 }
 const WET = (k: Bit) => k === 'drop' || k === 'rill'
 export interface Bits {
-  /** Throws n pieces from at, along dir and spread metres per second wide. floor is where they come to lie. */
   burst(kind: Bit, n: number, at: THREE.Vector3, dir: THREE.Vector3, spread: number, floor: number, area?: number): void
   clear(): void
   frame(dt: number): void
@@ -31,7 +29,6 @@ export function createBits(ctx: Ctx): Bits {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.5 })
   mat.name = 'stations:bits'
   mat.onBeforeCompile = shader => {
-    // Wood and grit have edges, water is as smooth as a ball: the same stone with eight sides, lit in two ways. A drop is as large as a pea.
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float wet; varying float vWet;')
       .replace('#include <beginnormal_vertex>', 'vWet = wet; vec3 objectNormal = mix( normal, position, wet );')
@@ -47,7 +44,7 @@ export function createBits(ctx: Ctx): Bits {
     )
   }
   mat.customProgramCacheKey = () => 'stations-bits'
-  // Each of its sides has corners and a normal of its own, as long as it is not cut finer.
+
   const stone = new THREE.OctahedronGeometry(1),
     wet = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1).setUsage(THREE.DynamicDrawUsage)
   stone.setAttribute('wet', wet)
@@ -136,7 +133,7 @@ export function createBits(ctx: Ctx): Bits {
             q.setFromEuler(e.set(turn[i], turn[i] * 0.7, WET(kinds[i]) ? 0 : turn[i] * 0.4)),
             s.set(L.size[0] * k, L.size[1] * k, L.size[2] * k),
           )
-          // Water is drawn out along its way, the faster the longer.
+
           if (WET(kinds[i])) {
             way.set(vel[j], vel[j + 1], vel[j + 2])
             const v = way.length()

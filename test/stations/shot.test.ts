@@ -1,4 +1,3 @@
-// The camera may leave the player's eyes for a shot from outside. What the player has in their hands is not seen then, and what flies to them or from them does not go by the camera.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
@@ -11,10 +10,10 @@ const fx = { shot: null as { kind: string; seconds: number; k: number } | null }
 beforeAll(async () => {
   const file = readFileSync('public/stations/sculpt.bin')
   fake = createFake({
-    binary: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
+    binary: () => Promise.resolve(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)),
   })
   Object.assign(fake.ctx, { fx })
-  stations = createStations(fake.ctx) as AllStations
+  stations = createStations(fake.ctx)
   fake.ctx.stations = stations
   await stations.init()
   stations.reset()
@@ -39,7 +38,7 @@ function stand(x: number, z: number, atX: number, atZ: number) {
   camera.lookAt(atX, 1.65, atZ)
   camera.updateMatrixWorld()
 }
-/** The camera goes far away and looks somewhere else. */
+
 function leave() {
   const { camera, player } = ctx()
   fx.shot = { kind: 'last', seconds: 2.5, k: 0 }
@@ -47,7 +46,7 @@ function leave() {
   camera.lookAt(20, 0, 20)
   camera.updateMatrixWorld()
 }
-/** What belongs to the player's hands and is drawn: hammer, hands, a tin that they hold, and the steam from it. */
+
 const inHands = () => {
   const out: string[] = []
   for (const root of ['stations:hands', 'stations:eat'])
@@ -101,7 +100,7 @@ it.each(tins)('hides a tin of %s and the hands around it, and throws the empty o
     run(STEP)
     expect(inHands()).toEqual([])
   }
-  // On the floor one may see it, and it lies as near to the player as ever.
+
   expect(can.state).toBe('floor')
   expect(can.o.visible).toBe(true)
   expect(

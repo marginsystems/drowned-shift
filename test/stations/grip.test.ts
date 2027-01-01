@@ -1,4 +1,3 @@
-// What the zombies are told about the plank that one of them pulls at: where its hands belong.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, expect, it } from 'vitest'
@@ -10,9 +9,9 @@ let fake: Fake, stations: AllStations
 beforeAll(async () => {
   const file = readFileSync('public/stations/sculpt.bin')
   fake = createFake({
-    binary: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
+    binary: () => Promise.resolve(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)),
   })
-  stations = createStations(fake.ctx) as AllStations
+  stations = createStations(fake.ctx)
   fake.ctx.stations = stations
   await stations.init()
 }, 60000)
@@ -28,7 +27,7 @@ const come = (id: number, gait: 'walk' | 'run' = 'walk') => {
   fake.list.push({ id, position: spot().outside.clone(), yaw: spot().yaw, gait, state: 'window', health: 100 })
 }
 const grip = (id: number) => stations.grip!(id)
-/** All points of plank k as it is drawn, in the world. */
+
 function wood(k: number) {
   const mesh = root().children[0] as THREE.Mesh,
     at = mesh.geometry.getAttribute('position'),
@@ -40,7 +39,6 @@ function wood(k: number) {
   return out
 }
 
-/** How far a point in the world is from plank k. */
 function toWood(k: number, q: THREE.Vector3) {
   const mesh = root().children[0] as THREE.Mesh,
     at = mesh.geometry.getAttribute('position'),
@@ -64,14 +62,13 @@ it('gives both hands on the edge of the plank that goes next, the left one on th
     let both = 0
     const was = [new THREE.Vector3(), new THREE.Vector3()]
     for (let i = 0; i < 130; i++) {
-      // through a wide gap the second hand comes only for the last pulls
       fake.run(stations, STEP)
       const g = grip(7)
       if (i < 45 || !g) continue
       const p = wood(k),
         high = p.map(q => q.y),
         up = (Math.min(...high) + Math.max(...high)) / 2
-      // The place where a hand is drawn when a picture shows just this step. One that is still coming is not there yet, but this is where it goes.
+
       for (let s = 0; s < 2; s++)
         if (g.on[s] > 0)
           expect(
@@ -82,9 +79,8 @@ it('gives both hands on the edge of the plank that goes next, the left one on th
           ).toBeLessThan(0.001)
       for (let s = 0; s < 2; s++)
         if (g.on[s] === 1) {
-          // On the wood.
           expect(toWood(k, g.at[s]), `plank ${k}, step ${i}, hand ${s}`).toBeLessThan(0.035)
-          // y points away from the plank, over the edge. x goes along it to the left, z into the room.
+
           expect(Math.sign(axis.set(0, 1, 0).applyQuaternion(g.turn[s]).y), `plank ${k}`).toBe(
             Math.sign(g.at[s].y - up),
           )

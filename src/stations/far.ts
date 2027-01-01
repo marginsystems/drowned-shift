@@ -1,15 +1,12 @@
-// A simpler shape for a piece that is far away: what is smaller than a dot of the picture from there is drawn together.
 import * as THREE from 'three'
-import { KIND } from './materials.ts'
+import { KIND } from './kinds.ts'
 
-/** Metres to the eye from which a piece is drawn simpler, and a little less until it is drawn as it is again: who stands at the border should not see it flicker. */
 export const FAR = { from: 8, until: 7.5 }
-/** Metres. From 8 m a dot of a picture with 900 lines is 14 mm wide. */
+
 const CELL = 0.013
-/** What must be left out for it to be worth it: a shape more costs memory. */
+
 const WORTH = 0.75
 
-/** Fourteen ways to look: along the axes and into the corners. For any set of them, those that look the other way than one of the set. */
 const WAYS = [
   [-1, 0, 0],
   [1, 0, 0],
@@ -41,18 +38,13 @@ function way(x: number, y: number, z: number) {
   return on
 }
 
-/**
- * Corners that an edge joins become one while all of them fit into a cell, the nearest first. Two sides that look away from each
- * other never do, so a thin rod stays one, only with fewer sides. It has no gaps: a place goes to the same place for all that meet there.
- * What is written on a sign keeps all of its points. Gives null when it saves too little.
- */
 export function farther(g: THREE.BufferGeometry, cell = CELL): THREE.BufferGeometry | null {
   const p = g.getAttribute('position').array,
     n = g.getAttribute('normal').array,
     k = g.getAttribute('kind').array,
     index = g.index!.array,
     points = p.length / 3
-  // Points at the same place are one corner, whatever they look like. up leads from a corner to the one it went to.
+
   const up = new Int32Array(points),
     first = new Map<number, number>(),
     ways = new Uint16Array(points),
@@ -96,7 +88,7 @@ export function farther(g: THREE.BufferGeometry, cell = CELL): THREE.BufferGeome
         box[i + x + 3] = Math.max(box[i + x + 3], box[j + x + 3])
       }
     }
-  // It goes to the point of them that is furthest out, so that outlines stay where they are.
+
   const { x: X, y: Y, z: Z } = g.boundingSphere!.center,
     out = (v: number) => (p[v * 3] - X) ** 2 + (p[v * 3 + 1] - Y) ** 2 + (p[v * 3 + 2] - Z) ** 2,
     place = new Int32Array(points).fill(-1)
@@ -104,7 +96,7 @@ export function farther(g: THREE.BufferGeometry, cell = CELL): THREE.BufferGeome
     const a = top(v)
     if (place[a] < 0 || out(v) > out(place[a])) place[a] = v
   }
-  // One point for each way that something looks there, and for each stuff. It looks like the one that has always been there, if there is one.
+
   const corner = new Map<number, number>(),
     old = new Map<number, number>(),
     sort = (v: number) => (top(v) * 16 + k[v]) * 16 + way(n[v * 3], n[v * 3 + 1], n[v * 3 + 2])
@@ -140,7 +132,7 @@ export function farther(g: THREE.BufferGeometry, cell = CELL): THREE.BufferGeome
       i = index[t] * 3,
       j = index[t + 1] * 3,
       l = index[t + 2] * 3
-    // One that has turned over, or has no width, is not seen anyway.
+
     if (x * (n[i] + n[j] + n[l]) + y * (n[i + 1] + n[j + 1] + n[l + 1]) + z * (n[i + 2] + n[j + 2] + n[l + 2]) <= 1e-9)
       continue
     const a = A / 3,
@@ -160,7 +152,7 @@ export function farther(g: THREE.BufferGeometry, cell = CELL): THREE.BufferGeome
     from.forEach((v, i) => {
       for (let j = 0; j < many; j++) a[i * many + j] = array[(name === 'position' ? to[i] : v) * many + j]
     })
-    // The way to the lamp is another one from where the point is now.
+
     if (name === 'lamp')
       from.forEach((v, i) => {
         for (let j = 0; j < 3; j++) a[i * 4 + j] += p[v * 3 + j] - p[to[i] * 3 + j]

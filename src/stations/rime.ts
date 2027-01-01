@@ -1,9 +1,8 @@
-// Rime on the freezer door: a crust as thick as a thumb at the edges. It breaks into plates when the seal goes, and most of them fall.
 import { clamp, mix, noise, smooth, type Geo } from './build.ts'
 
 const DICE = Float32Array.from({ length: 1024 }, (_, i) => noise(i * 1.37 + 5))
 const at = (x: number, y: number) => DICE[(x * 73 + y * 179 + ((x * y) & 63) * 31) & 1023]
-/** Smooth noise in the plane, 0..1. */
+
 function wave(x: number, y: number): number {
   const i = Math.floor(x),
     j = Math.floor(y),
@@ -27,13 +26,12 @@ export function cloud(x: number, y: number, octaves = 4): number {
   return s / sum
 }
 
-/** How much rime wants to sit at a place, 0 and less for none: x from the opening edge, y from the floor, on a door of w by h. */
 function wants(x: number, y: number, w: number, h: number): number {
   const edge = Math.max((0.36 - (h - y)) / 0.36, (0.17 - x) / 0.17, (0.13 - (w - x)) / 0.13, (0.26 - y) / 0.26)
   return edge + (cloud(x * 3.1, y * 3.1) - 0.5) * 1.9
 }
-/** Draws thin hoarfrost, ragged and grown out of the edges. The opening edge of the door is on the left. */
-export function hoar(g: CanvasRenderingContext2D, a: number, b: number, w: number, h: number) {
+
+export function hoar(g: CanvasRenderingContext2D, a: number, b: number, w: number, h: number): void {
   const c = document.createElement('canvas')
   c.width = a
   c.height = b
@@ -55,10 +53,8 @@ export function hoar(g: CanvasRenderingContext2D, a: number, b: number, w: numbe
   g.drawImage(c, 0, 0)
 }
 
-/** Seconds until the lowest corner of a plate meets the floor. It starts y above it and tumbles by spin, in radians a second. */
 function falling(p: readonly number[], y: number, spin: Plate['spin']): number {
   for (let f = 0; ; f += 1 / 120) {
-    // The second row of the rotation that Object3D makes of the same three angles.
     const [a, b, c, d, e, g] = spin.flatMap(v => [Math.cos(v * f), Math.sin(v * f)]),
       rx = a * g + b * e * d,
       ry = a * e - b * g * d,
@@ -68,8 +64,8 @@ function falling(p: readonly number[], y: number, spin: Plate['spin']): number {
     if (y + low - 4.9 * f * f <= 0) return f
   }
 }
-/** One plate of the crust. Its shape is around `at`, which is a place on the door, from its middle and from its foot. */
-export interface Plate {
+
+interface Plate {
   geo: Geo
   at: readonly [number, number]
   loose: number
@@ -78,10 +74,7 @@ export interface Plate {
 }
 const CELL = 0.06,
   DEEP = 0.03
-/**
- * The crust as plates that fit together without a seam. lead is the side of the opening edge, and free says where nothing
- * can sit because something moves there. A plate with loose = Infinity stays on the door.
- */
+
 export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: number) => boolean): Plate[] {
   const nx = Math.round(w / CELL),
     ny = Math.round(h / CELL),
@@ -102,7 +95,7 @@ export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: n
       const d = thick(X[n], Y[n])
       deep[n] = d < 0.0012 ? 0 : d
     }
-  // Where it will break: around seeds, along lines that wander.
+
   const seeds: [number, number][] = [],
     G = 0.27
   for (let j = 0; j * G < h; j++)
@@ -154,7 +147,7 @@ export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: n
     }
     cx /= tris.length
     cy /= tris.length
-    // The one that hangs on at the back or low down stays, and so does a crumb.
+
     const from = w / 2 - lead * cx,
       stays = tris.length < 24 || (cy < h - 0.4 && noise(s * 4.3) > (from > w * 0.6 ? 0.45 : 0.8)) || foot < 0.1
     const g: Geo = { p: [], n: [], uv: [], i: [], c: [] },
@@ -191,7 +184,7 @@ export function crust(w: number, h: number, lead: 1 | -1, free: (x: number, y: n
         if (rim.has(`${r} ${q}`)) rim.delete(`${r} ${q}`)
         else rim.set(`${q} ${r}`, [q, r])
     }
-    // The broken edge all round, and the side that was on the door.
+
     for (const [q, r] of rim.values())
       if (deep[q] + deep[r] > 0.002) {
         const dx = X[r] - X[q],

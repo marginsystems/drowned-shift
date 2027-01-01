@@ -1,13 +1,12 @@
-// One material for the whole part, whatever a shape is made of, and one drawn sheet with every sign, tag and label on it.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { isPhone, releaseBytes } from '../core/phone.ts'
 import { Batch } from './batch.ts'
-import type { Mat } from './build.ts'
 import { readShapes, type Shapes } from './sculpt.ts'
 import { readSolids, type Solids } from './solids.ts'
 
-/** A rectangle of the sheet, in uv. */
+export { KIND } from './kinds.ts'
+
 export interface Rect {
   u0: number
   v0: number
@@ -15,18 +14,16 @@ export interface Rect {
   v1: number
 }
 
-/** The height of that canvas. It is no square any more since two boards more hang on the walls. */
-export const HIGH = 2560
+const HIGH = 2560
 
-/** Signs are drawn when they are first asked for, onto one canvas that every sign shares. */
 export class Sheet {
   readonly texture: THREE.Texture
   private readonly g: CanvasRenderingContext2D | null
-  /** Rows of the sheet. A picture goes into the row whose height it wastes least, or starts a new one. */
+
   private readonly rows: { x: number; y: number; h: number }[] = []
   private bottom = 4
   private readonly known = new Map<string, Rect>()
-  /** Pictures are measured on a sheet of `size` by `high`. A smaller scale keeps their places and draws them coarser. */
+
   readonly size: number
   private readonly scale: number
   readonly high: number
@@ -44,13 +41,13 @@ export class Sheet {
     this.texture.colorSpace = THREE.SRGBColorSpace
     this.texture.anisotropy = 8
   }
-  /** draw gets a clean area of w x h pixels with its origin at the top left. */
+
   picture(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): Rect {
     const old = this.known.get(key)
     if (old) return old
     let row: (typeof this.rows)[number] | null = null
     for (const r of this.rows) if (r.h >= h && r.x + w + 4 <= this.size && (!row || r.h < row.h)) row = r
-    // Far too low for that row: better a row of its own, while there is room for one.
+
     if ((!row || row.h > h * 1.5) && this.bottom + h + 4 <= this.high) {
       row = { x: 4, y: this.bottom, h }
       this.rows.push(row)
@@ -82,29 +79,7 @@ export class Sheet {
   }
 }
 
-/** What a shape is made of. The number goes to every vertex, so that one mesh can be of anything. */
-export const KIND: Record<Exclude<Mat, 'decal'>, number> = {
-  wood: 0,
-  paint: 1,
-  steel: 2,
-  brass: 3,
-  sign: 4,
-  glow: 5,
-  plain: 6,
-  wet: 7,
-  bright: 8,
-  frost: 9,
-  rubber: 10,
-  hide: 11,
-  pane: 12,
-  glove: 13,
-}
-
-/**
- * A lump of noise in space with its slope, for things that no picture lies flat on: x is 0 to 1, and yzw how fast it grows along each axis.
- * The slope times how the place changes from pixel to pixel bends the normal, and that is right for every pixel by itself.
- */
-const LUMPS = /* glsl */ `
+const LUMPS = `
 float die( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
 vec4 lump( vec3 p ) {
   vec3 i = floor( p + 400. ), f = p + 400. - i, u = f * f * ( 3. - 2. * f ), d = 6. * f * ( 1. - f );
@@ -116,23 +91,17 @@ vec4 lump( vec3 p ) {
 /** The same as sharp ridges: 1 on top of one. */
 vec4 ridge( vec3 p ) { vec4 n = lump( p ); float s = n.x > .5 ? - 2. : 2.; return vec4( 1. - abs( n.x * 2. - 1. ), s * n.yzw ); }`
 
-// The kind of a surface is the same at all corners of a triangle. It is not `flat` for all that: Metal takes the value of the first corner and not of the last,
-// so a browser on a Mac has to write a new list of corners for every piece in every picture, and the memory of a small one is gone in a second.
-/** How many metres of a surface a pixel shows, from what its place changes by to the next one. */
 const PIXEL = (x: string, y: string) =>
   `min( length( ${x} ), length( ${y} ) ) * .6 + max( length( ${x} ), length( ${y} ) ) * .4`
-/**
- * Rime close by: grains of a few millimetres, each with a face of its own that glints for itself, and dark blue between them. m is the place in metres.
- * tilt is which way its face leans, gap 0 between the grains and 1 on them, one a number of its own for each. From afar the grains go and leave their mean: px is how many metres a pixel is wide there, taken outside of any branch.
- */
-const GRAINS = /* glsl */ `
+
+const GRAINS = `
 vec2 dice( vec2 p ) { p = fract( p * vec2( .1031, .1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.xx + p.yx ) * p.xy ); }
 void grains( vec2 m, float px, float many, out vec2 tilt, out float gap, out float one ) {
   vec2 p = m * many + 300., i = floor( p ), f = p - i, way = vec2( 0. ), own = way; float a = 9., b = 9.;
   for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) { vec2 g = vec2( x, y ), o = dice( i + g ), r = g + o - f; float d = dot( r, r ); if ( d < a ) { b = a; a = d; way = r; own = o; } else b = min( b, d ); }
   float near = 1. - smoothstep( .35, 1.1, px * many ); one = mix( .5, own.x, near ); tilt = ( ( own - .5 ) * 1.3 - way * .9 ) * near; gap = mix( .8, smoothstep( .02, .3, sqrt( b ) - sqrt( a ) ), near );
 }`
-const SURFACE = /* glsl */ `
+const SURFACE = `
   int kind = int( vKind + .5 );
   vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st ); float px = ${PIXEL('gx', 'gy')};
   vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
@@ -219,8 +188,7 @@ const PARS =
   GRAINS +
   LUMPS
 
-/** Thin rime on a decal. The picture only says how much of it there is, and the grains are made here: where there is less, there are fewer of them. */
-const HOAR = /* glsl */ `
+const HOAR = `
   vec2 lean = vec2( 0. ), m = vMapUv * vKind * 10., mx = dFdx( m ), my = dFdy( m ); float px = ${PIXEL('mx', 'my')};
   if ( vKind > .5 && vKind < 4.5 && diffuseColor.a > .004 ) {
     vec2 clump, big, fine; float a, b, gap, chink, one, two, much = diffuseColor.a; grains( m + 1.3, px, 24., clump, a, b ); much = smoothstep( .22, .78, much + ( b - .5 ) * .5 * smoothstep( 0., .3, much ) );
@@ -229,24 +197,17 @@ const HOAR = /* glsl */ `
     diffuseColor.a = mix( much, max( some * ( .6 + .4 * chink ), dust * .85 ), near ) * smoothstep( .02, .14, much ); diffuseColor.rgb *= mix( vec3( .6, .7, .78 ), vec3( .92 ), max( .3 * gap + .7 * chink, 1. - much ) ) * ( .78 + .3 * two ); lean = ( big * some * .5 + fine ) * .4;
   }`
 
-/** How rough weed is. Nothing else that is plain is so wet, and light goes through it as through ice. */
-export const WEED = 0.2
-/**
- * In place of the colours of three.js: each piece of the batch has one of its own (see Batch.dim), and that is not for its paint. It says how much the lamp gives
- * that it was made with, and how much glows on it what glows. A picture that is nothing but light gets thinner by it and not black.
- */
-const DIMMED = /* glsl */ `vColor = color; vec3 dim = vec3( 1. );
+const WEED = 0.2
+
+const DIMMED = `vColor = color; vec3 dim = vec3( 1. );
 #ifdef USE_BATCHING_COLOR
   dim = getBatchingColor( getIndirectIndex( gl_DrawID ) );
 #endif
 if ( kind > 4.5 && kind < 5.5 ) vColor.rgb *= dim;`
-/** For what light goes through, ice and thin splinters: what is turned away from the lamp still gets some, from above and from where it is seen. */
+
 export const THROUGH = 'normal = normalize( normal + .6 * normalize( vViewPosition ) + .6 * viewMatrix[ 1 ].xyz );'
-/**
- * Adds the light of a station's own lamp. Its place comes with every vertex (see Lamp in build.ts), and where a shape has
- * none its colour is black. What hangs under a lamp but is not of this part gets one lamp for all of it, at lampAt in the world.
- */
-export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung = false) {
+
+export function lampLit(shader: { vertexShader: string; fragmentShader: string }, hung = false): void {
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
@@ -275,26 +236,26 @@ export function lampLit(shader: { vertexShader: string; fragmentShader: string }
 }
 
 export interface Look {
-  /** Everything that does not see through, and what is painted on it. */
   solid: Batch
   decal: Batch
   sheet: Sheet
-  /** The modelled shapes. Empty until load() is done, and when the file is missing. */
+
   shapes: Shapes
-  /** The solids of the gate, and where they belong. Missing until load() is done, and when there is no file. */
+
   solids: Solids | null
-  /** Every station hangs below this. */
+
   root: THREE.Group
-  /** Finds every piece that hangs on one of these by now, and gives back what sets the light of all of them: see Batch.dim. */
+
   dimmer(...on: THREE.Object3D[]): (c: THREE.Color) => void
-  /** False on a slow machine, where pictures are half as wide. */
+
   fine: boolean
-  /** The same surfaces for a mesh of its own: one that is bent, or drawn many times. */
+
   own(name: string, o?: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial
   load(): Promise<void>
 }
 
 const SURFACES = ['woodA', 'woodB', 'paintA', 'paintB', 'steelA', 'steelB'] as const
+type Surface = (typeof SURFACES)[number]
 export function createLook(ctx: Ctx): Look {
   const sheet = new Sheet(2048, ctx.quality === 'low' ? 0.5 : 1, HIGH)
   const one = (r: number, g: number, b: number, srgb: boolean) => {
@@ -304,11 +265,18 @@ export function createLook(ctx: Ctx): Look {
     return t
   }
   const flat = one(128, 128, 200, false),
-    uniforms = Object.fromEntries(
-      SURFACES.map(k => [k, { value: (k.endsWith('A') ? one(150, 146, 140, true) : flat) as THREE.Texture }]),
-    ) as Record<(typeof SURFACES)[number], { value: THREE.Texture }>
+    grey = (k: Surface): THREE.IUniform<THREE.Texture> => ({
+      value: k.endsWith('A') ? one(150, 146, 140, true) : flat,
+    }),
+    uniforms: Record<Surface, THREE.IUniform<THREE.Texture>> = {
+      woodA: grey('woodA'),
+      woodB: grey('woodB'),
+      paintA: grey('paintA'),
+      paintB: grey('paintB'),
+      steelA: grey('steelA'),
+      steelB: grey('steelB'),
+    }
   function own(name: string, o: THREE.MeshStandardMaterialParameters = {}) {
-    // The two maps are there for what three.js prepares because of them: the uv and the tangent frame.
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheet.texture, normalMap: flat, ...o })
     m.name = `stations:${name}`
     m.onBeforeCompile = shader => {
@@ -418,12 +386,12 @@ export function createLook(ctx: Ctx): Look {
           const colour = k.endsWith('A'),
             path = `stations/${phone ? 'phone/' : ''}${k.slice(0, -1)}${colour ? '' : '_b'}.webp`,
             t = new THREE.Texture()
-          t.flipY = false // it is turned over while it is unpacked, since WebGL leaves an ImageBitmap as it is
+          t.flipY = false
           t.wrapS = t.wrapT = THREE.RepeatWrapping
           t.anisotropy = k.startsWith('wood') ? 16 : 8
           if (colour) t.colorSpace = THREE.SRGBColorSpace
           let turn = 0
-          /** Unpacks the file, sends it to the graphics card and lets go of what was unpacked, 4 MB each. When the card was lost, once more. */
+
           const send = async () => {
             const mine = ++turn,
               image = await createImageBitmap(new Blob([await ctx.assets.binary(path)]), {
@@ -443,7 +411,7 @@ export function createLook(ctx: Ctx): Look {
           await send().then(
             () => {
               uniforms[k].value = t
-              ctx.bus.on('graphics:restored', ({ wait }) => wait(send()))
+              ctx.bus.on('graphics:restored', e => e.wait(send()))
             },
             (e: Error) => {
               console.info(`Doing without ${path}: ${e.message}`)

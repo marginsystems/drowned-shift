@@ -1,9 +1,7 @@
-// Shapes for everything a player uses. Parts are modelled in metres in code, because a door must fit the opening the
-// world gives it. One Kit gathers any number of shapes and turns them into one piece, whatever they are made of.
 import * as THREE from 'three'
-import { KIND, type Look } from './materials.ts'
+import { KIND } from './kinds.ts'
+import type { Look, Rect } from './materials.ts'
 
-/** wet is soaked wood, bright is tinplate and clean steel, plain has no texture: skin, cloth, rubber, rope. */
 export type Mat =
   | 'wood'
   | 'wet'
@@ -23,29 +21,28 @@ export type Mat =
 export type V3 = readonly [number, number, number]
 export interface Put {
   at?: V3
-  /** Euler angles, order XYZ. */
+
   rot?: V3
   scale?: V3
   color?: THREE.ColorRepresentation
-  /** A decal that is light itself, not paint. */
+
   lit?: boolean
-  /** Multiplies the colour, for hollows that get little light. */
+
   shade?: number
-  /** Which plank of the wood texture, 0..8. */
+
   plank?: number
-  /** How much of the paint has rusted away, 0..1. */
+
   rust?: number
-  /** For plain: how rough it is, 0..1. For rubber: how wrinkled, 0..1. Pips and ribs come with it: none up to 0.3, and all of them from 0.5 on. */
+
   rough?: number
 }
-/** A lamp that belongs to a station. It is not a light of the scene: its light is worked out in the material of what stands near it. */
+
 export interface Lamp {
   at: V3
   color: THREE.ColorRepresentation
   power: number
 }
 
-/** One shape: positions, normals and uvs, with an index. */
 export interface Geo {
   p: number[]
   n: number[]
@@ -62,14 +59,19 @@ const a = new THREE.Vector3(),
   b = new THREE.Vector3(),
   col = new THREE.Color()
 
-export function matrix(o: Put, out = new THREE.Matrix4()): THREE.Matrix4 {
+export const cloud = (x: number, y: number, z: number, f: number): number =>
+  (Math.sin(x * f + 1.3 * Math.sin(y * f * 0.7)) +
+    Math.sin(y * f * 1.1 + 2 + Math.sin(z * f)) +
+    Math.sin(z * f * 1.3 + x * f * 0.6 + 4)) /
+  3
+
+function matrix(o: Put, out = new THREE.Matrix4()): THREE.Matrix4 {
   const [x, y, z] = o.at ?? [0, 0, 0],
     [rx, ry, rz] = o.rot ?? [0, 0, 0],
     [sx, sy, sz] = o.scale ?? [1, 1, 1]
   return out.compose(a.set(x, y, z), quat.setFromEuler(eul.set(rx, ry, rz)), b.set(sx, sy, sz))
 }
 
-/** The scanned wood has nine boards side by side. Gives the u range of one. */
 const EDGE = 39 / 640,
   BOARD = 71.3 / 640
 export const plankU = (plank: number): [number, number] => {
@@ -77,19 +79,13 @@ export const plankU = (plank: number): [number, number] => {
   return [EDGE + BOARD * i + 0.006, EDGE + BOARD * (i + 1) - 0.006]
 }
 
-/** How far a round thing may be from round, in metres. That is one dot of the screen from a metre away. */
 const FLAT = 0.002
-/** And one that is held before the eye. */
+
 export const NEAR = 0.0005
-/** Into how many parts a circle of this radius has to be cut, if it is worth that many. */
+
 const parts = (r: number, most: number, flat: number) =>
   Math.min(most, r > flat ? Math.max(r > 0.005 ? 5 : 4, Math.ceil(Math.PI / Math.acos(1 - flat / r))) : 3)
 
-/**
- * A box with chamfered edges. Its 24 corners carry the normals of the faces, so the chamfer shades as a soft edge and
- * catches the light. A wide one goes round all edges, for 44 triangles, a narrow one along the long edges, for 28, and one that is
- * too narrow to be seen is left out, which takes 12. UVs are in metres, or along one board of the wood texture.
- */
 export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, seed = 0): Geo {
   const H = [w / 2, h / 2, d / 2],
     soft = Math.min(bevel, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9),
@@ -99,7 +95,7 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
     few = e > 0 && e < 0.008,
     shift = (seed * 0.37) % 1,
     [u0, u1] = plankU(plank)
-  // Corner ids: axis * 8 + octant. A narrow bevel goes along the four long edges only, and then each end has eight corners: the other four come last.
+
   for (let n = 0; n < (few ? 4 : 3); n++)
     for (let o = 0; o < 8; o++) {
       const ax = n < 3 ? n : long,
@@ -127,7 +123,6 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
   const id = (ax: number, sx: number, sy: number, sz: number) =>
     ax * 8 + (sx > 0 ? 1 : 0) + (sy > 0 ? 2 : 0) + (sz > 0 ? 4 : 0)
   const tri = (i: number, j: number, k: number) => {
-    // Wind each triangle so that it faces away from the middle.
     a.fromArray(g.p, i * 3)
     b.fromArray(g.p, j * 3).sub(a)
     const c = new THREE.Vector3().fromArray(g.p, k * 3).sub(a)
@@ -152,7 +147,7 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
       quad(at(u, -1, s, -1), at(u, 1, s, -1), at(u, 1, s, 1), at(u, -1, s, 1))
       quad(at(v, -1, -1, s), at(v, 1, -1, s), at(v, 1, 1, s), at(v, -1, 1, s))
       for (const t of [-1, 1]) quad(at(u, -1, s, t), at(u, 1, s, t), at(v, 1, s, t), at(v, -1, s, t))
-      // Round the end: along each of its sides from one bevel to the next.
+
       const ring = [
         at(long, s, -1, -1),
         at(long, s, 1, -1),
@@ -182,7 +177,6 @@ export function box(w: number, h: number, d: number, bevel = 0.004, plank = -1, 
   return g
 }
 
-/** Turns a profile of [radius, y] round the y axis. Two equal points in a row make a hard edge. */
 export function lathe(profile: readonly (readonly [number, number])[], most = 16, arc = Math.PI * 2, flat = FLAT): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [] },
     rows = profile.length,
@@ -222,7 +216,7 @@ export function lathe(profile: readonly (readonly [number, number])[], most = 16
   }
   return g
 }
-/** A capped rod along y with softened rims, middle at the origin. */
+
 export function rod(r: number, len: number, seg = 12, bevel = 0.003): Geo {
   const h = len / 2,
     e = Math.min(bevel, r * 0.5, h * 0.5)
@@ -246,7 +240,7 @@ export function pipe(points: readonly V3[], r: number, seg = 8, steps = 0, close
     closed,
     'centripetal',
   )
-  // As many pieces as its bends need.
+
   const most = steps || points.length * 4,
     a = new THREE.Vector3(),
     b = new THREE.Vector3(),
@@ -282,7 +276,7 @@ export function from(geometry: THREE.BufferGeometry, uv = 1): Geo {
   geometry.dispose()
   return out
 }
-/** A leaf: a flat strip along points, which lie on a surface that looks towards out. Seen from both sides. */
+
 export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [] },
     curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))),
@@ -298,7 +292,7 @@ export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
     curve.getPoint(u, at)
     curve.getTangent(u, way)
     side.crossVectors(way, up).normalize()
-    // Its middle stands a little off the surface and its edges curl.
+
     for (const [x, h, face] of [
       [-1, 0, 1],
       [0, 0.18, 1],
@@ -331,9 +325,9 @@ export function ribbon(points: readonly V3[], wide: number, out: V3): Geo {
   }
   return g
 }
-/** A dent: where, how wide and how deep. */
+
 export type Dent = readonly [x: number, y: number, r: number, deep: number]
-/** Sheet metal that has been kicked: a plate whose front, at z 0, is pushed in here and there. Its edges reach back by thick. */
+
 export function sheetMetal(w: number, h: number, thick: number, dents: readonly Dent[], seed = 0, cell = 0.065): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [] },
     nx = Math.max(2, Math.round(w / cell)),
@@ -387,7 +381,7 @@ export function sheetMetal(w: number, h: number, thick: number, dents: readonly 
   }
   return g
 }
-/** A flat outline pushed out along z. The outline runs anticlockwise. */
+
 export function plate(
   outline: readonly (readonly [number, number])[],
   depth: number,
@@ -411,8 +405,8 @@ export function plate(
   g.translate(0, 0, -depth / 2)
   return from(g, 1)
 }
-/** A picture: a rectangle that faces +z and shows a part of the sign texture. */
-export function picture(w: number, h: number, r: { u0: number; v0: number; u1: number; v1: number }): Geo {
+
+export function picture(w: number, h: number, r: Rect): Geo {
   return {
     p: [-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0],
     n: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
@@ -421,12 +415,11 @@ export function picture(w: number, h: number, r: { u0: number; v0: number; u1: n
   }
 }
 
-/** Shapes that become one piece: its opaque part in one mesh with everything else, and what is painted on it in another. */
 export class Kit {
   private readonly solid: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private readonly decal: Gathered = { p: [], n: [], uv: [], i: [], c: [], k: [] }
   private count = 0
-  /** How it looks from afar, where drawing small things together (far.ts) is not good enough. */
+
   far?: Kit
   add(mat: Mat, g: Geo, o: Put = {}): this {
     return this.take(
@@ -473,11 +466,11 @@ export class Kit {
       o,
     )
   }
-  /** A capped rod. It stands along y until it is turned. */
+
   rod(mat: Mat, r: number, len: number, o: Put & { seg?: number } = {}): this {
     return this.add(mat, rod(r, len, o.seg ?? 12), o)
   }
-  /** A round-headed bolt that looks along +z. */
+
   bolt(x: number, y: number, z: number, r = 0.011, o: Put = {}): this {
     return this.add(
       'steel',
@@ -499,20 +492,20 @@ export class Kit {
       { shade: 0.8, ...o, at: [x, y, z], rot: o.rot ?? [Math.PI / 2, 0, 0] },
     )
   }
-  /** Everything another Kit holds, moved. */
+
   join(other: Kit, o: Put = {}): this {
     this.take(this.solid, 0, other.solid, o, 1)
     return this.take(this.decal, 0, other.decal, o, 1)
   }
-  /** The opaque part. A lamp lights all of it. */
+
   geometry(lamp?: Lamp): THREE.BufferGeometry {
     return shape(this.solid, lamp)
   }
-  /** The whole as one piece of the batch. */
+
   mesh(look: Look, name = '', lamp?: Lamp): THREE.Object3D {
     return this.meshes(look, name, 1, lamp)[0]
   }
-  /** The same piece many times. */
+
   meshes(look: Look, name: string, many: number, lamp?: Lamp): THREE.Object3D[] {
     const all = Array.from({ length: many }, () => {
       const o = new THREE.Object3D()
@@ -551,8 +544,7 @@ function shape(g: Gathered, lamp?: Lamp): THREE.BufferGeometry {
   return out
 }
 
-/** For every point the way to the lamp, and in w its power. The way is exact between points too, so the light is as well. */
-export function lightBy(g: THREE.BufferGeometry, l: Lamp) {
+function lightBy(g: THREE.BufferGeometry, l: Lamp) {
   const p = g.getAttribute('position'),
     out = new Float32Array(p.count * 4),
     tint = new Float32Array(p.count * 3)
@@ -568,15 +560,14 @@ export function lightBy(g: THREE.BufferGeometry, l: Lamp) {
   g.setAttribute('lampColor', new THREE.BufferAttribute(tint, 3))
 }
 
-// ---------------------------------------------------------------- movement
-export const clamp = (x: number, lo = 0, hi = 1) => (x < lo ? lo : x > hi ? hi : x)
-export const mix = (from: number, to: number, t: number) => from + (to - from) * t
-export const smooth = (x: number, lo = 0, hi = 1) => {
+export const clamp = (x: number, lo = 0, hi = 1): number => (x < lo ? lo : x > hi ? hi : x)
+export const mix = (from: number, to: number, t: number): number => from + (to - from) * t
+export const smooth = (x: number, lo = 0, hi = 1): number => {
   const t = clamp((x - lo) / (hi - lo))
   return t * t * (3 - 2 * t)
 }
-/** Falls onto its stop at 1 and bounces twice, a little. */
-export const thud = (t: number) =>
+
+export const thud = (t: number): number =>
   t >= 1.45
     ? 1
     : t < 1
@@ -584,9 +575,9 @@ export const thud = (t: number) =>
       : 1 -
         0.055 * Math.sin(Math.min((t - 1) / 0.3, 1) * Math.PI) -
         (t > 1.3 ? 0.015 * Math.sin(((t - 1.3) / 0.15) * Math.PI) : 0)
-/** The same scatter for the same number, so that nothing here depends on Math.random. */
-export const noise = (n: number) => {
+
+export const noise = (n: number): number => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return x - Math.floor(x)
 }
-export const jitter = (n: number) => noise(n) * 2 - 1
+export const jitter = (n: number): number => noise(n) * 2 - 1

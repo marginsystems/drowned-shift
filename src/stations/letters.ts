@@ -1,8 +1,6 @@
-// Lettering made for this game: every glyph is a few strokes of a flat brush on a 4 x 6 grid, so there is no font file.
-// The same strokes paint a door sign, stamp a brass tag and print a tin.
 import { noise } from './build.ts'
 type P = readonly [number, number]
-// x 0..4, y 0 (foot) .. 6 (top). 'c' at the start of a stroke rounds its corners.
+
 const S = (s: string): { round: boolean; pts: P[] }[] =>
   s.split('|').map(t => ({
     round: t[0] === 'c',
@@ -78,13 +76,13 @@ const glyph = (c: string) => {
   return g
 }
 
-export interface Letters {
+interface Letters {
   size: number
   weight?: number
   gap?: number
   lean?: number
   align?: 'left' | 'center' | 'right'
-  /** How much the hand wavers, 0..1. */ hand?: number
+  hand?: number
   cap?: CanvasLineCap
   fit?: number
 }
@@ -95,7 +93,7 @@ export function measure(text: string, o: Letters): number {
   for (const c of text.toUpperCase()) x += w * (wide[c] ?? 1) + gap
   return x - gap
 }
-/** Paints text with its foot on y, in the current strokeStyle. Returns the width. */
+
 export function letters(g: CanvasRenderingContext2D, text: string, x: number, y: number, o: Letters): number {
   let full = measure(text, o),
     squeeze = 1
@@ -141,8 +139,8 @@ export function letters(g: CanvasRenderingContext2D, text: string, x: number, y:
   g.restore()
   return full
 }
-/** Stains, chips and rust on a painted sign. */
-export function weather(g: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+
+export function weather(g: CanvasRenderingContext2D, w: number, h: number, seed: number): void {
   for (let i = 0; i < 70; i++) {
     const a = noise(seed + i * 1.7)
     g.fillStyle = i % 3 ? `rgba(20,16,10,${0.03 + a * 0.06})` : `rgba(120,64,28,${0.05 + a * 0.12})`

@@ -1,4 +1,3 @@
-// The four odd tins. Each has a shape of its own, and everything on it fits that shape: label, lid, food, and how a hand holds it.
 import * as THREE from 'three'
 import type { PerkId } from '../contract.ts'
 import { Kit, lathe, mix, NEAR, noise, pipe, type Geo, type Lamp, type Put, type V3 } from './build.ts'
@@ -6,14 +5,14 @@ import { letters, weather } from './letters.ts'
 import type { Look, Rect } from './materials.ts'
 import type { ShapeName } from './sculpt.ts'
 
-export interface TinLook {
+interface TinLook {
   name: string
   line: string
   color: string
   ink: string
   glow: number
 }
-/** What a tin costs is not here: the cards on its locker ask rules. */
+
 export const TINS: Record<PerkId, TinLook> = {
   ironbelly: { name: 'Ironbelly', line: 'Whale & barley stew', color: '#a8321f', ink: '#f3e3bf', glow: 0xff5a30 },
   quickhands: { name: 'Quick Hands', line: 'Sprats in mustard', color: '#d39a1e', ink: '#22180a', glow: 0xffc23a },
@@ -21,17 +20,12 @@ export const TINS: Record<PerkId, TinLook> = {
   secondwind: { name: 'Second Wind', line: 'Cod liver & rum', color: '#54407f', ink: '#efe6f6', glow: 0xa77bff },
 }
 
-// ---------------------------------------------------------------- shapes
-/**
- * How a tin is built. a and b are half its width and depth, e makes the round (2) square (8), h is its height. Its foot is
- * at the origin and its front looks along +z. label is where the paper sits, curl how the lid rolls up: how tight and how thick.
- */
 interface Form {
   a: number
   b: number
   e: number
   h: number
-  /** How much smaller the top is. */ slim: number
+  slim: number
   label: [number, number]
   curl: [number, number]
   food: number
@@ -49,7 +43,7 @@ export const FORM: Record<PerkId, Form> = {
     food: 0.0215,
   },
   sealegs: { a: 0.05, b: 0.031, e: 7, h: 0.09, slim: 0.82, label: [0.009, 0.08], curl: [0.0085, 0.0018], food: 0.074 },
-  // A ball with a neck. Its sides are not straight, so it has a profile of its own below.
+
   secondwind: { a: 0.042, b: 0.042, e: 2, h: 0.094, slim: 1, label: [0.018, 0.062], curl: [0, 0], food: 0.084 },
 }
 const BALL: [number, number][] = [
@@ -75,7 +69,7 @@ const BALL: [number, number][] = [
 ]
 const SEG = 48
 type Rim = { x: number; z: number; nx: number; nz: number }
-/** The outline seen from above, in even steps. It starts at the back and runs over the left to the front, so that a label reads round it. */
+
 const rims = new Map<Form, Rim[]>()
 function around(f: Form, i: number): Rim {
   let all = rims.get(f)
@@ -104,7 +98,7 @@ function around(f: Form, i: number): Rim {
   rims.set(f, all)
   return all[i]
 }
-/** A wall along that outline. A row is a height, how far it stands out, and how large the outline is there. Inside looks in. */
+
 function wall(f: Form, rows: readonly (readonly [y: number, out: number])[], label?: Rect, inside = false): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [] },
     size = (y: number) => mix(1, f.slim, y / f.h),
@@ -139,7 +133,7 @@ function wall(f: Form, rows: readonly (readonly [y: number, out: number])[], lab
   }
   return g
 }
-/** Two triangles, turned so that they look the way their first point does. */
+
 function faces(g: Geo, a: number, b: number, c: number, d: number) {
   for (const [i, j, k] of [
     [a, b, c],
@@ -155,7 +149,7 @@ function faces(g: Geo, a: number, b: number, c: number, d: number) {
     else g.i.push(i, j, k)
   }
 }
-/** A flat face over the whole outline. */
+
 function flat(f: Form, y: number, inset: number, up = true): Geo {
   const g: Geo = { p: [0, y, 0], n: [0, up ? 1 : -1, 0], uv: [0, 0], i: [] },
     s = mix(1, f.slim, y / f.h)
@@ -168,11 +162,15 @@ function flat(f: Form, y: number, inset: number, up = true): Geo {
   }
   return g
 }
-/**
- * The lid with `off` metres of it torn loose, from the front to the back. What is loose rolls up on itself, or on the key.
- * At 0 it is shut, at the end it hangs on by its last edge.
- */
-function lid(f: Form, off: number, r?: Rect): { top: Geo; under: Geo; edge: V3; roll: V3 } {
+
+interface Lid {
+  top: Geo
+  under: Geo
+  edge: V3
+  roll: V3
+}
+
+function lid(f: Form, off: number, r?: Rect): Lid {
   const s = f.slim,
     a = f.a * s - 0.0022,
     b = f.b * s - 0.0022,
@@ -227,14 +225,12 @@ function lid(f: Form, off: number, r?: Rect): { top: Geo; under: Geo; edge: V3; 
   return { top, under, edge, roll: [0, y + R, b - off] }
 }
 
-// ---------------------------------------------------------------- paper and print
-/** Pixels on the sheet: the band round the tin, and under it what is printed on the lid. */
 const PAPER = { w: 500, h: 200, lid: 72 }
 interface Paper {
   band: Rect
   lid: Rect
 }
-export function label(look: Look, id: PerkId): Paper {
+function label(look: Look, id: PerkId): Paper {
   const t = TINS[id],
     f = FORM[id],
     { w, h } = PAPER,
@@ -250,7 +246,7 @@ export function label(look: Look, id: PerkId): Paper {
       g.fillStyle = t.ink
       g.fillRect(0, 6, w, 3)
       g.fillRect(0, band - 9, w, 3)
-      // The name stands in front and once more behind, where the band is closed.
+
       for (const x of [0, w / 2, w]) {
         g.save()
         g.translate(x, 0)
@@ -270,7 +266,7 @@ export function label(look: Look, id: PerkId): Paper {
       }
       weather(g, w, band, t.name.length * 250)
       g.restore()
-      // The lid: tinplate with pressed rings. That of the fish tin is painted, for it is all that one sees of it.
+
       const ly = band + 6,
         lh = h - ly,
         lw = wide ? (lh * f.a) / f.b : 92
@@ -322,7 +318,7 @@ export function label(look: Look, id: PerkId): Paper {
     lid: { u0: U(1), u1: U(lw - 1), v0: V(h - 1), v1: V(ly + 1) },
   }
 }
-export function emblem(g: CanvasRenderingContext2D, id: PerkId, x: number, y: number) {
+export function emblem(g: CanvasRenderingContext2D, id: PerkId, x: number, y: number): void {
   g.save()
   g.translate(x, y)
   g.lineWidth = 5
@@ -368,9 +364,8 @@ export function emblem(g: CanvasRenderingContext2D, id: PerkId, x: number, y: nu
   g.restore()
 }
 
-// ---------------------------------------------------------------- the pieces
 const PLATE = 0xe8e6dd
-/** Everything of a tin but its lid and what is in it. bail: how far its handle is folded back, for the one that has one. */
+
 function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
   const k = new Kit(),
     f = FORM[id],
@@ -386,12 +381,12 @@ function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
       ),
       rows = paper.length + 2,
       n = side.uv.length / 2 / rows
-    // It turns the other way round than the sides above, and starts at the right.
+
     for (let i = 0; i < side.uv.length / 2; i++) {
       side.uv[i * 2] = mix(p.band.u1, p.band.u0, ((i % n) / (n - 1) + 0.25) % 1.0001)
       side.uv[i * 2 + 1] = mix(p.band.v0, p.band.v1, Math.floor(i / n) / (rows - 1))
     }
-    // The seam lies where the band is closed, so no face may run over it backwards.
+
     for (let i = 0; i < side.i.length; i += 3) {
       const us = [0, 1, 2].map(j => side.uv[side.i[i + j] * 2])
       if (Math.max(...us) - Math.min(...us) > (p.band.u1 - p.band.u0) / 2) side.i[i + 1] = side.i[i + 2] = side.i[i]
@@ -408,7 +403,7 @@ function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
       ),
       { color: 0x3a2208, rough: 0.12 },
     )
-    // The thread that the cap goes on.
+
     for (const y of [0.0855, 0.0895])
       k.add(
         'bright',
@@ -481,7 +476,6 @@ function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
     k.add('bright', flat(f, 0.004, 0.0024), { color: PLATE, shade: 0.28 })
   }
   if (id === 'ironbelly') {
-    // Two ears, a wire that hangs in them and a wooden grip on it.
     const y = 0.127,
       w = 0.0535,
       c = Math.cos(bail),
@@ -524,7 +518,7 @@ function body(look: Look, id: PerkId, open: boolean, bail: number): Kit {
   }
   return k
 }
-/** What a screw cap looks like, its foot at the origin. */
+
 function cap(): Kit {
   const k = new Kit()
   k.add(
@@ -554,7 +548,7 @@ function cap(): Kit {
   }
   return k
 }
-/** The key that opens it: a wire with a loop, along x, its slot at the origin. */
+
 function winder(): Kit {
   const k = new Kit()
   k.rod('bright', 0.0022, 0.115, { at: [0.008, 0, 0], rot: [0, 0, Math.PI / 2], seg: 8 }).add(
@@ -577,7 +571,7 @@ function winder(): Kit {
   )
   return k
 }
-/** The food: a flat surface with what swims in it, its middle at the origin. It sinks while it is eaten. */
+
 function food(id: PerkId): Kit {
   const k = new Kit(),
     f = FORM[id],
@@ -618,7 +612,7 @@ function food(id: PerkId): Kit {
         },
       )
     }
-  // Sprats lie side by side, heads and tails in turn.
+
   if (id === 'quickhands')
     for (let i = 0; i < 5; i++) {
       const w = i % 2 ? -1 : 1,
@@ -652,7 +646,7 @@ function food(id: PerkId): Kit {
       )
       k.box('bright', 0.012, 0.0016, 0.01, { at: [-half * 0.84 * w, 0.002, z], color: bits, bevel: 0.0004 })
     }
-  // One eel, laid to and fro.
+
   if (id === 'sealegs') {
     const way: V3[] = [
       [-0.034, 0.001, -0.014],
@@ -679,18 +673,17 @@ function food(id: PerkId): Kit {
   return k
 }
 
-/** How many pictures of its lid a tin has, from shut to open. */
 export const LIDS = 18
 export interface OpenTin {
   body: THREE.BufferGeometry
   food: Kit
   lids: THREE.BufferGeometry[]
   key: Kit | null
-  /** For each picture of the lid: where its loose edge is, and the middle of the roll. */ edge: V3[]
+  edge: V3[]
   roll: V3[]
-  /** Points on its outside when it is empty, to know how it lies. */ hull: THREE.Vector3[]
+  hull: THREE.Vector3[]
 }
-/** The tin as it stands in the locker. */
+
 export function shut(look: Look, id: PerkId): Kit {
   const k = body(look, id, false, 0),
     f = FORM[id]
@@ -701,7 +694,7 @@ export function shut(look: Look, id: PerkId): Kit {
   if (id === 'ironbelly') tab(k, [0, f.h - 0.0005, 0.03], 0)
   return k
 }
-/** The ring that one pulls. */
+
 function tab(k: Kit, at: V3, tilt: number) {
   k.add(
     'bright',
@@ -718,7 +711,7 @@ function tab(k: Kit, at: V3, tilt: number) {
     { at, rot: [tilt, 0, 0], color: PLATE },
   )
 }
-/** The same tin in pieces, for the hands. */
+
 export function pieces(look: Look, id: PerkId, lamp: Lamp): OpenTin {
   const f = FORM[id],
     print = label(look, id).lid,
@@ -745,7 +738,7 @@ export function pieces(look: Look, id: PerkId, lamp: Lamp): OpenTin {
       edge.push(l.edge)
       roll.push(l.roll)
     }
-  // The outermost points in many directions.
+
   const seen = new Set<string>(),
     v = new THREE.Vector3(),
     d = new THREE.Vector3(),
@@ -782,11 +775,6 @@ export function pieces(look: Look, id: PerkId, lamp: Lamp): OpenTin {
   }
 }
 
-// ---------------------------------------------------------------- how it is held
-/**
- * x to the right, y up and z towards the player, with the foot of the tin at the origin. A hand that goes round it is made
- * wider or flatter to fit, one that lies flat carries it.
- */
 export const HELD: Record<PerkId, { hand: ShapeName; put: Put; scale: number }> = {
   ironbelly: { hand: 'hug', put: { at: [-0.002, 0.07, 0], rot: [0, Math.PI, 0] }, scale: 1 },
   quickhands: { hand: 'palm', put: { at: [-0.004, -0.001, 0.02], rot: [Math.PI, 0, Math.PI / 2] }, scale: 1.12 },

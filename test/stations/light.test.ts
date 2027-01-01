@@ -1,4 +1,3 @@
-// How much the stations draw in the real map: from one place, and all of it. An 8 GB laptop shares its memory with the picture, so this has a limit.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,22 +5,21 @@ import { MAX_BOARDS, type Ctx, type Spot } from '../../src/contract.ts'
 import { drawn } from '../../src/stations/batch.ts'
 import { Kit } from '../../src/stations/build.ts'
 import { FAR, farther } from '../../src/stations/far.ts'
-import { createStations } from '../../src/stations/index.ts'
-import { Sheet } from '../../src/stations/materials.ts'
+import { createStations, type AllStations } from '../../src/stations/index.ts'
+import { Sheet, type Rect } from '../../src/stations/materials.ts'
 import * as map from '../../src/world/layout.ts'
 import { createFake, toSurface } from './fake.ts'
 
-/** Keep the same budget in view. Each tool rack beyond the first seven adds at most 2,500 triangles to the whole map. */
 const LIMIT = { view: 60_000, all: 155_000 + (map.WALL_WEAPONS.length - 7) * 2_500 },
   EYE = 1.65,
   V = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number]))
-/** The stations in the real map, with every file they load. */
+
 async function start(quality: 'low' | 'high' = 'high') {
   const file = (p: string) => {
     const b = readFileSync(`public/${p}`)
-    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
   }
-  const fake = createFake({ guns: false, binary: async p => file(p) }),
+  const fake = createFake({ guns: false, binary: p => Promise.resolve(file(p)) }),
     { ctx, rules } = fake,
     spot = <T extends map.Place>(p: T) => ({ ...p, position: V(p.at) })
   Object.assign(ctx, { quality })
@@ -40,12 +38,12 @@ async function start(quality: 'low' | 'high' = 'high') {
   for (const w of map.WINDOWS) rules.boards.set(w.id, MAX_BOARDS)
   const stations = createStations(ctx)
   ctx.stations = stations
-  await stations.init!()
+  await stations.init()
   stations.reset()
   return { fake, ctx, stations }
 }
-/** Triangles by place of what a camera sees, or of all there is. Guns belong to the weapons. */
-function count(ctx: Ctx, stations: Awaited<ReturnType<typeof start>>['stations'], view: THREE.Frustum | null) {
+
+function count(ctx: Ctx, stations: AllStations, view: THREE.Frustum | null) {
   const out = new Map<string, number>(),
     ball = new THREE.Sphere(),
     at = new THREE.Matrix4(),
@@ -86,11 +84,14 @@ const sum = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 
 
 describe('the sheet of signs', () => {
   it('has room for every sign in the real map, each in its own place', async () => {
-    // Use the real order and sizes. A weapon's price and its refill tag have different dimensions.
     const spy = vi.spyOn(Sheet.prototype, 'picture')
     try {
       await start()
-      const signs = new Map(spy.mock.calls.map(([key], i) => [key, spy.mock.results[i].value]))
+      const signs = new Map(
+        spy.mock.results.flatMap((r, i): [string, Rect][] =>
+          r.type === 'return' ? [[spy.mock.calls[i][0], r.value]] : [],
+        ),
+      )
       for (const { weapon } of map.WALL_WEAPONS) {
         for (const key of [`chalk:${weapon}`, `tag:${weapon}`, `tag:${weapon}:rounds`])
           expect(signs.has(key), key).toBe(true)
@@ -155,7 +156,7 @@ describe('the triangles of the stations', () => {
       }
     expect(most, `at ${where}`).toBeLessThanOrEqual(LIMIT.view)
     expect(most, 'something is counted').toBeGreaterThan(20_000)
-    // Everything as it is from near, whether it can be seen or not.
+
     const all = count(ctx, stations, null),
       top = [...all]
         .sort((a, b) => b[1] - a[1])
@@ -194,7 +195,7 @@ describe('the triangles of the stations', () => {
     const far = n()
     for (const p of parts) expect(drawn(p), p.o.name).toBe(p.lean[p.form])
     expect(far).toBeLessThan(near * 0.6)
-    // Who sways at the border sees no change after the first time.
+
     for (const from of [3, 12]) {
       stand(from)
       let turns = 0,
@@ -209,7 +210,7 @@ describe('the triangles of the stations', () => {
     }
     stand(7.75)
     for (const p of parts) if (off(p) < FAR.until) expect(drawn(p)).toBe(p.forms[p.form])
-    // What is painted on is never simpler, or it would sink into what it is painted on.
+
     expect(decal.placed.every(p => p.lean.every(g => !g))).toBe(true)
   }, 60_000)
   it('leave out planks and chain links the same way, and slats that lie under others in the roll', async () => {
@@ -253,7 +254,6 @@ describe('the triangles of the stations', () => {
 })
 
 describe('a shape for afar', () => {
-  /** How far each corner and each middle of a is from b, at most. */
   const apart = (a: THREE.BufferGeometry, b: THREE.BufferGeometry, every = 1) => {
     const p = a.getAttribute('position'),
       i = a.index!.array,

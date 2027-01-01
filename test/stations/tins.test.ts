@@ -1,4 +1,3 @@
-// The four lockers and their tins: what one tells them by, how a tin is eaten, and what is left of it.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -15,10 +14,10 @@ import { createFake, HALL, type Fake } from './fake.ts'
 const ALL: PerkId[] = ['ironbelly', 'quickhands', 'sealegs', 'secondwind'],
   file = readFileSync('public/stations/sculpt.bin')
 let fake: Fake, stations: AllStations
-/** With the modelled hands, as in the game. All tests share one hall, as all runs of the game do. */
+
 beforeAll(async () => {
   fake = createFake({
-    binary: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
+    binary: () => Promise.resolve(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)),
   })
   stations = createStations(fake.ctx)
   fake.ctx.stations = stations
@@ -26,7 +25,7 @@ beforeAll(async () => {
   stations.reset()
 })
 const run = (s: number, every = 1) => fake.run(stations, s, every)
-/** A new run, with the player in front of the locker of this tin. */
+
 function start(perk: PerkId = 'ironbelly', away = 1.2) {
   fake.clear()
   stations.reset()
@@ -51,7 +50,6 @@ const root = (p: PerkId) => fake.ctx.scene.getObjectByName(`tin:tin-${p}`)!,
   solid = (o: THREE.Object3D) => stations.look.solid.placed.filter(p => within(p.o, o))
 const can = (p: PerkId) => stations.lockers.meal.cans.find(c => c.id === p)!
 
-/** Which squares of so many metres these pieces cover, seen from the front of `eye`. */
 function outline(pieces: readonly Readonly<Piece>[], eye: THREE.Object3D, cell: number): Set<number> {
   const out = new Set<number>(),
     back = eye.matrixWorld.clone().invert(),
@@ -82,7 +80,7 @@ function outline(pieces: readonly Readonly<Piece>[], eye: THREE.Object3D, cell: 
   }
   return out
 }
-/** The part of the larger one by which two outlines differ. */
+
 const differ = (a: Set<number>, b: Set<number>) => {
   let both = 0
   for (const c of a) if (b.has(c)) both++
@@ -178,7 +176,6 @@ describe('each of the four', () => {
 
 describe('the price', () => {
   it('can be read in a small window from as far away as one can use the locker', () => {
-    // 480 lines, the usual field of view of 78 degrees and the 1.9 m of rules. Under a dozen lines a digit is a smudge.
     expect((CARD.digit * 240) / Math.tan((39 * Math.PI) / 180) / 1.9).toBeGreaterThan(12)
     expect(CARD.digit).toBeLessThan(CARD.h - 0.02)
   })
@@ -214,7 +211,7 @@ describe('the price', () => {
       const rest = on('at rest'),
         tag = bounds(key, door, 0)
       expect(rest[4].max.x, `${p}: the key`).toBeLessThan(tag.min.x)
-      // One laps over the next, so they must not lie in one plane.
+
       for (let i = 1; i < 5; i++)
         expect(Math.abs(rest[i].max.z - rest[i - 1].max.z), `${p}: cards ${i} and ${i + 1}`).toBeGreaterThan(0.0015)
       const { rotation } = cards[0].o,
@@ -254,7 +251,7 @@ describe('a tin that rules has sold', () => {
           expect(tin.visible, `${p} is still on its shelf`).toBe(false)
           expect(can(p).o.visible).toBe(true)
           expect(door.rotation.y).toBeLessThan(-1.7)
-          // In the hand means: before the eyes, and the hand is round it.
+
           camera.worldToLocal(v.copy(can(p).o.position))
           expect(v.z, p).toBeLessThan(-0.25)
           expect(v.z, p).toBeGreaterThan(-0.6)
@@ -277,7 +274,7 @@ describe('a tin that rules has sold', () => {
       }
       expect(full, 'slow enough not to flash').toBeGreaterThan(0.2)
       expect(full).toBeLessThan(0.5)
-      // And stays.
+
       const shut = light.forms.length - 1
       run(4, 3)
       expect(light.form).toBe(shut)
@@ -323,7 +320,7 @@ describe('a tin that rules has sold', () => {
       for (let i = 0; i < points.count; i++) {
         v.fromBufferAttribute(points, i).divideScalar(HELD[p].scale)
         if (v.y < 0.004 || v.y > f.h) continue
-        // The flask is a ball: only its fattest part is looked at.
+
         if (p === 'secondwind' && Math.abs(v.y - 0.04) > 0.006) continue
         deep = Math.max(
           deep,
@@ -345,7 +342,7 @@ describe('a tin that rules has sold', () => {
     expect(scale).toBe(1)
     const points = new Kit().add('plain', stations.look.shapes.get(hand)!, put).geometry().getAttribute('position'),
       sides = new Set<number>()
-    // It touches the tin with the thumb in front and with the fingers behind.
+
     for (let i = 0; i < points.count; i++) {
       v.fromBufferAttribute(points, i)
       if (v.y > 0.004 && v.y < f.h && Math.hypot(v.x, v.z) < f.a + 0.0015) sides.add(Math.sign(v.z))
@@ -385,7 +382,7 @@ describe('a tin that rules has sold', () => {
       expect(most, p).toBeGreaterThan(5)
       run(3)
       expect(puffs(), p).toBe(0)
-      // What is in the air already may drift away. Nothing new begins, even if it is told twice.
+
       for (const early of [0.3, 0.8]) {
         start(p)
         fake.perk(p)
@@ -438,7 +435,6 @@ describe('a tin that rules has sold', () => {
 })
 
 describe('an empty tin', () => {
-  /** The lowest point of what is drawn of it, above the floor, and the middle of it. */
   function lies(p: PerkId) {
     const v = new THREE.Vector3(),
       box = new THREE.Box3()
@@ -539,7 +535,6 @@ describe('after any order of events', () => {
           what = roll()
         if (what < 0.55) fake.perk(p)
         else if (what < 0.7) fake.perk(p, false)
-        // Rules may also change its mind without a word, or let the player die or begin again in the middle of a meal.
         else if (what < 0.8) {
           if (roll() < 0.5) fake.rules.perks.add(p)
           else fake.rules.perks.delete(p)

@@ -1,76 +1,98 @@
-// Reads the solids of the roller gate that tools/stations/gate.py makes: motor, brake, gearbox, chain wheels, drum, guides, bar and control box.
 import type { Geo } from './build.ts'
-import { KIND } from './materials.ts'
+import { KIND } from './kinds.ts'
+import { isRecord, unpack } from './packed.ts'
 
-/**
- * Every solid lies in the axes of the game with its origin at what it turns about or is bolted to. The angle of a wheel is 0 when the middle of a gap
- * between two of its teeth is at +z, and the drum's when the first hinge of the curtain is there.
- */
-export type SolidName =
-  | 'sprocket-big'
-  | 'sprocket-small'
-  | 'link-inner'
-  | 'link-outer'
-  | 'drum'
-  | 'cheek'
-  | 'gearbox'
-  | 'motor'
-  | 'fan'
-  | 'brake-drum'
-  | 'brake-arm'
-  | 'brake-coil'
-  | 'brake-core'
-  | 'bracket'
-  | 'bar'
-  | 'guide'
-  | 'limit-body'
-  | 'limit-lever'
-  | 'box'
-  | 'contactor'
-  | 'contactor-bridge'
-  | 'hand-box'
-  | 'hand-wheel'
+const NAMES = [
+  'sprocket-big',
+  'sprocket-small',
+  'link-inner',
+  'link-outer',
+  'drum',
+  'cheek',
+  'gearbox',
+  'motor',
+  'fan',
+  'brake-drum',
+  'brake-arm',
+  'brake-coil',
+  'brake-core',
+  'bracket',
+  'bar',
+  'guide',
+  'limit-body',
+  'limit-lever',
+  'box',
+  'contactor',
+  'contactor-bridge',
+  'hand-box',
+  'hand-wheel',
+] as const
+export type SolidName = (typeof NAMES)[number]
 export type Solid = Geo & { k: number[] }
+type Triple = [number, number, number]
 export interface Solids {
   parts: Map<SolidName, Solid>
-  /** Where the origins lie that machine.json does not say, in metres. What sits in the control box is measured from the origin of the box. */
-  places: Record<string, [number, number, number]>
+  places: Record<string, Triple>
 }
 
 interface Run {
   kind: keyof typeof KIND
-  tint: [number, number, number]
+  tint: Triple
   rust?: number
   rough?: number
   points: number
 }
+interface Part {
+  name: SolidName
+  points: number
+  corners: number
+  scale: number
+  runs: Run[]
+}
 interface Head {
   places: Solids['places']
-  parts: { name: SolidName; points: number; corners: number; scale: number; runs: Run[] }[]
+  parts: Part[]
 }
 
+const isNumber = (x: unknown): x is number => typeof x === 'number',
+  isMaybeNumber = (x: unknown): x is number | undefined => x === undefined || isNumber(x),
+  isTriple = (x: unknown): x is Triple => Array.isArray(x) && x.length === 3 && x.every(isNumber),
+  isRun = (x: unknown): x is Run =>
+    isRecord(x) &&
+    typeof x.kind === 'string' &&
+    Object.hasOwn(KIND, x.kind) &&
+    isTriple(x.tint) &&
+    isMaybeNumber(x.rust) &&
+    isMaybeNumber(x.rough) &&
+    isNumber(x.points),
+  isPart = (x: unknown): x is Part =>
+    isRecord(x) &&
+    NAMES.some(name => name === x.name) &&
+    isNumber(x.points) &&
+    isNumber(x.corners) &&
+    isNumber(x.scale) &&
+    Array.isArray(x.runs) &&
+    x.runs.every(isRun),
+  isHead = (x: unknown): x is Head =>
+    isRecord(x) &&
+    isRecord(x.places) &&
+    Object.values(x.places).every(isTriple) &&
+    Array.isArray(x.parts) &&
+    x.parts.every(isPart)
+
 export function readSolids(file: ArrayBuffer): Solids {
-  const size = new DataView(file).getUint32(0, true),
-    head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as Head
-  const parts: Solids['parts'] = new Map()
-  let at = 4 + size
-  const take = <T extends ArrayLike<number> & { byteLength: number }>(
-    Kind: new (b: ArrayBuffer, at: number, n: number) => T,
-    n: number,
-  ) => {
-    const a = new Kind(file, at, n)
-    at += Math.ceil(a.byteLength / 4) * 4
-    return a
-  }
+  const packed = unpack(file),
+    { head } = packed,
+    parts: Solids['parts'] = new Map()
+  if (!isHead(head)) throw new Error('this is no file of solids')
   for (const s of head.parts) {
-    const p = Array.from(take(Int16Array, s.points * 3), x => x * s.scale),
-      n = Array.from(take(Int8Array, s.points * 3), x => x / 127),
-      shade = take(Uint8Array, s.points),
-      i = Array.from(take(Uint16Array, s.corners))
+    const p = Array.from(packed.take(Int16Array, s.points * 3), x => x * s.scale),
+      n = Array.from(packed.take(Int8Array, s.points * 3), x => x / 127),
+      shade = packed.take(Uint8Array, s.points),
+      i = Array.from(packed.take(Uint16Array, s.corners))
     const g: Solid = { p, n, uv: [], i, c: [], k: [] }
     let j = 0
     for (const run of s.runs) {
-      // The fourth number of a colour means something else for each surface, see materials.ts.
       const more =
         run.kind === 'paint'
           ? (run.rust ?? 0.09)
@@ -86,7 +108,7 @@ export function readSolids(file: ArrayBuffer): Solids {
           z = Math.abs(n[j * 3 + 2])
         g.c!.push(run.tint[0] * l, run.tint[1] * l, run.tint[2] * l, more)
         g.k.push(KIND[run.kind])
-        // The picture lies on it from the side that it faces most.
+
         if (x >= y && x >= z) g.uv.push(p[j * 3 + 2], p[j * 3 + 1])
         else if (y >= z) g.uv.push(p[j * 3], p[j * 3 + 2])
         else g.uv.push(p[j * 3], p[j * 3 + 1])

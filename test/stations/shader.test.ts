@@ -1,4 +1,3 @@
-// What GLSL leaves open is right on one card and wrong on another, and no container has a card. So it is looked for in the text.
 import { readdirSync, readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +6,7 @@ import { createStations } from '../../src/stations/index.ts'
 import { createFake } from './fake.ts'
 
 const folder = new URL('../../src/stations/', import.meta.url),
-  files = readdirSync(folder)
+  files = readdirSync(folder, { recursive: true, encoding: 'utf8' })
     .filter(f => f.endsWith('.ts'))
     .map(f => ({ f, text: readFileSync(new URL(f, folder), 'utf8') }))
 
@@ -22,8 +21,9 @@ describe('the shaders of the stations', () => {
     let held: { value: number } | undefined
     fake.ctx.scene.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !o.name.startsWith('boards:')) return
-      const tags = o.geometry.getAttribute('timber'),
-        index = o.geometry.index
+      const { geometry, material } = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+        tags = geometry.getAttribute('timber'),
+        index = geometry.index!
       for (let i = 0; i < tags.count; i++) ids.add(tags.getX(i))
       let mixed = 0
       for (let i = 0; i < index.count; i += 3) {
@@ -32,8 +32,8 @@ describe('the shaders of the stations', () => {
       }
       expect(mixed).toBe(0)
       const { vertexShader, fragmentShader } = THREE.ShaderLib.standard,
-        shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> }
-      o.material.onBeforeCompile(shader, null)
+        shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform<number>> }
+      material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!)
       expect(shader.vertexShader).toContain('timber - heldTimber')
       expect(shader.fragmentShader).toContain('vHeldTimber > .5')
       held = shader.uniforms.heldTimber
@@ -64,7 +64,7 @@ describe('the shaders of the stations', () => {
     stations.reset()
     const kinds = new Map<number, number>()
     fake.ctx.scene.traverse(o => {
-      if (!(o instanceof THREE.BatchedMesh) || (o.material as THREE.Material).name !== 'stations:decal') return
+      if (!(o instanceof THREE.BatchedMesh) || o.material.name !== 'stations:decal') return
       const kind = o.geometry.getAttribute('kind') as THREE.BufferAttribute
       for (let i = 0; i < kind.count; i++) kinds.set(kind.getX(i), (kinds.get(kind.getX(i)) ?? 0) + 1)
     })
@@ -75,13 +75,13 @@ describe('the shaders of the stations', () => {
   })
   it('put the light level of a piece on its lamp and on what glows, and on no paint', () => {
     const fake = createFake(),
-      { look } = Object.assign(createStations(fake.ctx)),
+      { look } = createStations(fake.ctx),
       all = { solid: look.own('x'), decal: (look.decal as unknown as { material: THREE.Material }).material }
     for (const [name, m] of Object.entries(all)) {
       const { vertexShader, fragmentShader } = THREE.ShaderLib.standard,
         shader = { vertexShader, fragmentShader, uniforms: {} }
-      m.onBeforeCompile(shader as never, null as never)
-      // Three.js would multiply the paint by it. Its own line is gone, and with it the chunk that has it.
+      m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!)
+
       expect(shader.vertexShader, name).not.toContain('#include <color_vertex>')
       expect(shader.vertexShader, name).toContain('vec3 dim = vec3( 1. );')
       expect(shader.vertexShader, name).toContain('dim = getBatchingColor(')

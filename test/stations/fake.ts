@@ -1,4 +1,3 @@
-// A small hall with every station in it, and a rules that does what it is told. For the tests and for dev/stations.html.
 import * as THREE from 'three'
 import {
   MAX_BOARDS,
@@ -32,7 +31,6 @@ interface Hole {
   door?: string
 }
 
-/** Axis-aligned walls with holes in them. */
 function walls(): Block[] {
   const out: Block[] = [
     { min: V(-HALL.x - 4, -0.3, -HALL.z - 6), max: V(HALL.x + 4, 0, HALL.z + 4) },
@@ -115,8 +113,7 @@ const stats = (id: WeaponId, name: string, cost: number): WeaponStats => ({
   crateOdds: 1,
 })
 
-/** Something long with a stock, a grip and a barrel along -z. */
-export function gun(long = 0.8): THREE.Object3D {
+function gun(long = 0.8): THREE.Object3D {
   const g = new THREE.Group(),
     m = new THREE.MeshStandardMaterial({ color: 0x4a4d50, metalness: 0.6, roughness: 0.5 }),
     w = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.7 })
@@ -134,24 +131,35 @@ export function gun(long = 0.8): THREE.Object3D {
   return g
 }
 
+interface FakeRules {
+  boards: Map<string, number>
+  openDoors: Set<string>
+  perks: Set<PerkId>
+  prompt: Prompt | null
+  progress: number
+  scrip: number
+  priceOf?: ((p: PerkId) => number) | undefined
+  asks?: ((spot: string) => number) | undefined
+}
+
+export interface FakeOptions {
+  scene?: THREE.Scene
+  camera?: THREE.PerspectiveCamera
+  renderer?: THREE.WebGLRenderer
+  guns?: boolean
+  texture?: (path: string) => Promise<THREE.Texture>
+  binary?: (path: string) => Promise<ArrayBuffer>
+}
+
 export interface Fake {
   ctx: Ctx
   blocks: Block[]
   doorCalls: { id: string; open: boolean; now: number }[]
   busy: boolean[]
-  rules: {
-    boards: Map<string, number>
-    openDoors: Set<string>
-    perks: Set<PerkId>
-    prompt: Prompt | null
-    progress: number
-    scrip: number
-    priceOf?: ((p: PerkId) => number) | undefined
-    asks?: ((spot: string) => number) | undefined
-  }
+  rules: FakeRules
   list: ZombieView[]
   blocked: Set<string>
-  /** What rules would do: change its numbers first, then tell the bus. */
+
   tear(id: string, inward?: boolean): void
   fix(id: string): void
   open(id: string): void
@@ -163,24 +171,16 @@ export interface Fake {
     stage: 'lift' | 'roll' | 'offer' | 'taken' | 'sunk' | 'move',
     o?: { weapon?: WeaponId | undefined; seconds?: number; at?: THREE.Vector3 | undefined },
   ): void
-  /** Signs a gun out at its board, or takes one from elsewhere. It lands in the empty slot, else in the first one. */
+
   sign(id: WeaponId): void
   give(id: WeaponId): void
-  /** A new run: rules has nothing, nobody is there, the player stands in the middle. The stations are not told. */
+
   clear(): void
-  /** Steps everything and draws after every so many steps. */
+
   run(part: { step(dt: number): void; frame(dt: number, alpha: number): void }, seconds: number, every?: number): void
 }
-export function createFake(
-  o: {
-    scene?: THREE.Scene
-    camera?: THREE.PerspectiveCamera
-    renderer?: THREE.WebGLRenderer
-    guns?: boolean
-    texture?: (path: string) => Promise<THREE.Texture>
-    binary?: (path: string) => Promise<ArrayBuffer>
-  } = {},
-): Fake {
+
+export function createFake(o: FakeOptions = {}): Fake {
   const bus = createBus(),
     blocks = walls(),
     blocked = new Set(['shutter', 'freezer', 'net']),
@@ -267,9 +267,7 @@ export function createFake(
   const scene = o.scene ?? new THREE.Scene(),
     camera = o.camera ?? new THREE.PerspectiveCamera(75, 1.6, 0.03, 100),
     position = V(0, 0, 0),
-    none = async () => {
-      throw new Error('no files here')
-    }
+    none = () => Promise.reject(new Error('no files here'))
   const ctx = {
     scene,
     camera,
@@ -285,7 +283,7 @@ export function createFake(
       texture: (p: string) => (o.texture ? o.texture(p) : none()),
       json: none,
       binary: (p: string) => (o.binary ? o.binary(p) : none()),
-      optional: async () => null,
+      optional: () => Promise.resolve(null),
     },
     world: {
       start: spotAt('start', 0, 3, 0),
@@ -329,7 +327,7 @@ export function createFake(
         const free = slots.indexOf(null)
         slots[free < 0 ? 0 : free] = { id }
       },
-      /* Like the real one: it does not care to hear the same twice. */ setBusy: (b: boolean) => {
+      setBusy: (b: boolean) => {
         if (b !== (busy.at(-1) ?? false)) busy.push(b)
       },
       model: (id: string) => (o.guns === false ? new THREE.Group() : gun(long[id] ?? 0.8)),
@@ -341,8 +339,7 @@ export function createFake(
     ui: null,
     stations: null,
   } as unknown as Ctx
-  const win = (id: string) => windows.find(w => w.id === id)!,
-    emit = bus.emit as (n: string, e: unknown) => void
+  const win = (id: string) => windows.find(w => w.id === id)!
   return {
     ctx,
     blocks,
@@ -380,16 +377,17 @@ export function createFake(
       bus.emit('perk', { perk: id, owned })
     },
     drop(id, pickup, at = V(0, 0, 0), seconds) {
-      emit('pickup:drop', { id, pickup, at, seconds })
+      bus.emit('pickup:drop', { id, pickup, at, ...(seconds === undefined ? {} : { seconds }) })
     },
     take(id) {
-      emit('pickup:take', { id, pickup: 'boards', at: V(0, 0, 0) })
+      bus.emit('pickup:take', { id, pickup: 'boards', at: V(0, 0, 0) })
     },
     gone(id) {
-      emit('pickup:gone', { id })
+      bus.emit('pickup:gone', { id })
     },
     crate(stage, x = {}) {
-      emit('crate', { stage, weapon: x.weapon, seconds: x.seconds, at: x.at ?? ctx.world.crates[0].position })
+      const { weapon, seconds, at = ctx.world.crates[0].position } = x
+      bus.emit('crate', { stage, weapon, at, ...(seconds === undefined ? {} : { seconds }) })
     },
     give(id) {
       ctx.weapons.give(id)
@@ -429,17 +427,23 @@ export function createFake(
   }
 }
 
+interface OnSurface {
+  near: number
+  on: number[]
+  parts: number[]
+}
+
 const side = new THREE.Triangle(),
   foot = new THREE.Vector3(),
   part = new THREE.Vector3()
-/** How far a point is from a surface of triangles, whose corners `p` gives by their number, and what of three corners the nearest place is made of. */
+
 export function toSurface(
   q: THREE.Vector3,
   index: ArrayLike<number>,
   p: (v: number, out: THREE.Vector3) => THREE.Vector3,
   from = 0,
   to = index.length,
-) {
+): OnSurface {
   let near = Infinity
   const on = [0, 0, 0],
     parts = [0, 0, 0]

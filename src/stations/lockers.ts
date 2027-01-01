@@ -1,4 +1,3 @@
-// The staff canteen lockers. One of each row still has a key in it, and behind it is a tin.
 import * as THREE from 'three'
 import { STEP, type Ctx, type PerkId, type World } from '../contract.ts'
 import { balk, type Balk } from './balk.ts'
@@ -46,7 +45,7 @@ interface Locker {
   light: number
   pays: PayLamp
   no: Balk
-  /** How each card hangs. */ hung: number[]
+  hung: number[]
   glow: (c: THREE.Color) => void
   key0: number
   key1: number
@@ -56,9 +55,9 @@ export interface Lockers extends Station {
   readonly eating: boolean
   readonly meal: Meal
 }
-/** Metres: one locker of a row is so wide and so deep, and its foot is so high above the floor. */
+
 export const BOX = { w: 0.36, d: 0.46, foot: 0.12 } as const
-/** Metres: a number card is so wide and so high, hangs so far from the next one, and its digit is so high: 13 pixels from 1.9 m away in a window of 480 lines. Five of them fill the door up to the key, so they are narrow. rail is where they hang, in the space of the door, lap how far every second one hangs in front of its neighbours. */
+
 export const CARD = {
   w: 0.0505,
   h: 0.112,
@@ -67,13 +66,13 @@ export const CARD = {
   rail: [BOX.w / 2 - 0.03, 0.934, 0.0225],
   lap: 0.002,
 } as const
-/** The light behind a door has so many strengths, from shut to open. */
+
 const LIGHTS = 16
-/** What is left of the light in a locker while one cannot pay. */
+
 const TUBE = 0.02
-/** What a locker does for somebody who cannot pay: the key turns by so much of its way, the door jerks and the cards swing, in radians. */
+
 const GIVES = { key: 0.35, door: 0.05, cards: 0.22 } as const
-/** And while one can. An open door shows the whole of the light, so there it needs less. */
+
 const ASKING = 1.9
 
 export function createLockers(ctx: Ctx, look: Look): Lockers {
@@ -109,7 +108,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       if (!i)
         body.box('paint', W - 0.02, 0.01, D - 0.04, { at: [x, base + 1.32, z + D / 2 - 0.02], color: c, shade: 0.7 })
       if (i) lockerDoor(body, x, base, front, W, h, c, k + i, false)
-      // A lid that stands over a little, and four feet.
+
       body.box('paint', W + (i ? 0.03 : 0.012), 0.022, D + 0.03, {
         at: [x + i * 0.008, base + h + 0.018, z + D / 2 + 0.008],
         color: 0x6f8580,
@@ -119,7 +118,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
           body.box('steel', 0.04, base, 0.04, { at: [x + s * (W / 2 - 0.05), base / 2, z + f], shade: 0.7 })
     }
     root.add(body.mesh(look, 'lockers'))
-    // What stands on it is lit from below by the tube on top, in the colour of the tin.
+
     root.add(
       gear(spot.perk, W, base, z, front, look.shapes).mesh(look, 'locker-gear', {
         at: [0, base + (spot.perk === 'quickhands' ? 1.3 : H) + 0.02, front + 0.42],
@@ -127,7 +126,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
         power: 0.8,
       }),
     )
-    // The inside of the middle one, pale and lit by its own lamp, so that the light comes out through the louvres. It grows stronger when the door opens.
+
     const pale = 0xcfd8d2,
       inside = new THREE.Object3D()
     inside.name = 'locker-light'
@@ -209,7 +208,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     const key = kk.mesh(look, 'locker-key')
     key.position.set(W - 0.055, 0.93, 0.022)
     door.add(key)
-    // The price hangs under it: five number cards on a rail, each with ten faces and an empty one.
+
     const cards = Array.from({ length: 5 }, (_, i) => {
       const o = new THREE.Object3D()
       o.name = 'locker-card'
@@ -300,7 +299,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
         l.was = l.open
         l.open = own ? Math.max(l.open, smooth(l.since, 0, EAT.door)) : Math.max(0, l.open - dt * 1.6)
         l.light = own ? Math.max(l.light, smooth(l.since, 0, EAT.light)) : Math.max(0, l.light - dt * 1.6)
-        // The key goes round while use is held, so that the door can spring open in the very step in which it is paid for.
+
         l.key0 = l.key1
         const to = own ? 1 : prompt?.kind === 'perk' && prompt.id === l.spot.id ? smooth(progress, 0.15, 0.95) : 0
         l.key1 = to > l.key1 ? to : Math.max(to, l.key1 - dt * 5)
@@ -313,7 +312,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       meal.frame(t)
     },
   }
-  /** What rules asks for this tin now, or -1 while nobody says: then the hooks are empty. */
+
   function asked(l: Locker): number {
     const { rules } = ctx,
       p = rules.prompt
@@ -330,13 +329,13 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
       s = l.since - (1 - part) * STEP - EAT.door,
       no = l.owned ? 0 : l.no.give(t),
       sway = l.owned ? 0 : l.no.sway(part) * GIVES.cards
-    // It springs open, goes too far and swings back a little.
+
     l.key.rotation.z = (-Math.min(1, turn + no * GIVES.key) * Math.PI) / 2
     for (let i = 0; i < l.cards.length; i++) l.cards[i].o.rotation.z = l.hung[i] + sway * (1 - 0.13 * i)
     l.door.rotation.y =
       -k * 1.95 - no * GIVES.door - (l.owned && s > 0 && s < 2 ? 0.2 * Math.exp(-s * 4.5) * Math.sin(s * 15) : 0)
     l.tin.visible = !(l.owned && l.since > 0.03)
-    // Shut, it says whether one can pay. Open, its light is what one has paid for. A tube with too little current is dim and keeps its colour.
+
     const shut = l.pays.light(part),
       much = mix(mix(TUBE, ASKING, shut.g), 1, l.light)
     l.glow(tube.setScalar(much))
@@ -346,7 +345,7 @@ export function createLockers(ctx: Ctx, look: Look): Lockers {
     if (l.pool) look.decal.turn(l.pool, n)
   }
 }
-/** What is painted on a sign: the colour and the drawing of its tin and the name, laid out for its shape. */
+
 function signPicture(g: CanvasRenderingContext2D, w: number, h: number, id: PerkId) {
   const t = TINS[id],
     c = w / 2,
@@ -385,7 +384,6 @@ function signPicture(g: CanvasRenderingContext2D, w: number, h: number, id: Perk
     draw(c, 152, 1.2)
     name(t.name, 236, 44, 236)
   } else {
-    // The name runs round the ring, half above and half below.
     g.beginPath()
     g.arc(c, h / 2, 133, 0, 7)
     g.stroke()
@@ -412,7 +410,7 @@ function signPicture(g: CanvasRenderingContext2D, w: number, h: number, id: Perk
   }
   weather(g, w, h, id.length * 7)
 }
-/** An enamel card with a number that hangs from its hole. A blank is no card at all, only its hook. */
+
 function card(look: Look, n: string): THREE.BufferGeometry {
   const k = new Kit(),
     mid = -0.0025 - CARD.h / 2
@@ -443,7 +441,7 @@ function card(look: Look, n: string): THREE.BufferGeometry {
           g.beginPath()
           g.arc(w / 2, 12, 3.5, 0, 7)
           g.fill()
-          // The brush adds its own width to the height.
+
           const high = (CARD.digit / CARD.h) * h,
             brush = 17
           letters(g, n, w / 2, h - 14 - brush / 2, {
@@ -459,9 +457,9 @@ function card(look: Look, n: string): THREE.BufferGeometry {
     )
   return k.geometry({ at: [0, 0.57, 0.28], color: 0xfff2dc, power: 0.16 })
 }
-/** Metres: where the strip light hangs before the slots, the lowest and the highest slot, how far the light is seen to reach. */
-export const SPILL = { lamp: 1.85, gap: 0.115, low: 1.545, high: 1.79, slots: 8, reach: 2.3, wide: 1.25 } as const
-/** Three pictures of light on one part of the sheet: the stripes that fall through the slots, the pool before an open door, and a wisp of steam. */
+
+const SPILL = { lamp: 1.85, gap: 0.115, low: 1.545, high: 1.79, slots: 8, reach: 2.3, wide: 1.25 } as const
+
 function lightPictures(look: Look): { stripes: Rect; pool: Rect; puff: Rect } {
   const W = 400,
     H = 160,
@@ -506,7 +504,7 @@ function lightPictures(look: Look): { stripes: Rect; pool: Rect; puff: Rect } {
           0.34,
         )
       }
-      // A floor is rough and dirty, and takes the light unevenly.
+
       g.save()
       g.beginPath()
       g.rect(134, 0, w, H)
@@ -545,7 +543,7 @@ function lightPictures(look: Look): { stripes: Rect; pool: Rect; puff: Rect } {
     })
   return { stripes: at(0, 0, 128, H), pool: at(134, 0, 128, H), puff: at(268, 16, 128, 128) }
 }
-/** The strip light falls out through the slots and lies on the floor in stripes, each further away and wider than the one before. Behind an open door it is one wide pool. */
+
 function spill(
   look: Look,
   spot: PerkSpot,
@@ -555,14 +553,13 @@ function spill(
   root: THREE.Object3D,
   light: { stripes: Rect; pool: Rect },
 ): { stripes: Piece | null; pool: Piece | null } {
-  // Only as far as there is flat floor and nothing stands on it.
   let far = clearance(world, spot, [0, 0.3, front + 0.05], [0, 0, 1], SPILL.reach)
   for (let z = 0.3; z < far; z += 0.2)
     for (const x of [-0.4, 0, 0.4])
       if (Math.abs(clearance(world, spot, [x, 0.5, front + z], [0, -1, 0], 1) - 0.5) > 0.03)
         far = Math.min(far, z - 0.2)
   if (far < 0.5) return { stripes: null, pool: null }
-  // Foot of the picture at the far end: v runs from there to the locker.
+
   const lay = (r: Rect, wide: number, shade: number, y: number, power: (i: number) => number) => {
     const o = new THREE.Object3D()
     o.name = 'locker-spill'
@@ -584,7 +581,7 @@ function spill(
     pool: lay(light.pool, 1.9, 0.3, 0.007, i => 0.34 * smooth(i / (LIGHTS - 1))),
   }
 }
-/** One dented door: two rows of louvres, a latch, a number. Its hinge is on the left at x - w / 2. */
+
 function lockerDoor(
   k: Kit,
   x: number,
@@ -599,8 +596,7 @@ function lockerDoor(
   const iw = w - 0.012,
     ih = h - 0.02,
     slot = (n: number) => y + h - 0.16 - n * 0.032
-  // The leaf has real slots, so that light inside shows through them.
-  // Its lower part is one sheet, and somebody's boots have been at it.
+
   const dents: Dent[] = []
   for (let i = 0; i < 5; i++)
     dents.push([
@@ -625,7 +621,7 @@ function lockerDoor(
       bevel: 0.001,
     })
   if (!lit) k.box('paint', iw - 0.09, 0.27, 0.004, { at: [x, y + h - 0.24, z - 0.008], color: 0x0c0f10 })
-  // Stiffening ribs.
+
   for (const s of [-1, 1])
     k.box('paint', 0.012, ih - 0.44, 0.008, {
       at: [x + s * (iw / 2 - 0.03), y + (ih - 0.4) / 2, z + 0.01],

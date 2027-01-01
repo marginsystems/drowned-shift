@@ -1,21 +1,17 @@
-// Moulds what is made of thick rubber and stands on the lockers: a pair of long gloves and a sea boot. Made here, from nothing but numbers, as sculpt.py does it
-// for the hands, and put into the same file. The game only reads them.
-//   node tools/stations/rubber.ts public/stations/sculpt.bin && node tools/stations/lighter.ts public/stations/sculpt.bin
 import { readFileSync, writeFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { clamp, mix, smooth, type Geo, type V3 } from '../../src/stations/build.ts'
+import { clamp, cloud, mix, smooth, type Geo, type V3 } from '../../src/stations/build.ts'
+import { shapesHead, type ShapeName } from '../../src/stations/sculpt.ts'
 
-// ---------------------------------------------------------------- a skin round a distance function
-/** Metres to the surface, less than nothing inside. */
 type Field = (x: number, y: number, z: number) => number
-/** Math.hypot takes several times as long, and this is asked for a million times. */
+
 const span = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z)
-/** The smaller of two distances, with a fillet k wide where they meet. */
+
 const melt = (a: number, b: number, k: number) => {
   const h = clamp(0.5 + (0.5 * (b - a)) / k)
   return mix(b, a, h) - k * h * (1 - h)
 }
-/** A round bar from a to b, that is as thick as ra at one end and rb at the other. */
+
 function bar(x: number, y: number, z: number, a: V3, b: V3, ra: number, rb = ra): number {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
@@ -23,14 +19,14 @@ function bar(x: number, y: number, z: number, a: V3, b: V3, ra: number, rb = ra)
     t = clamp(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz))
   return span(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - mix(ra, rb, t)
 }
-/** Its skin, with a point about every cell metres. Hollows and folds come out darker. */
+
 function mould(f: Field, lo: V3, hi: V3, cell: number): Geo {
   const [nx, ny, nz] = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell) + 1),
     d = new Float32Array(nx * ny * nz),
     at = (i: number, j: number, k: number) => i + nx * (j + ny * k),
     up = nx * ny,
     B = 4
-  // First coarse, and then fine only where the skin can be.
+
   for (let k = 0; k < nz; k += B)
     for (let j = 0; j < ny; j += B)
       for (let i = 0; i < nx; i += B) {
@@ -45,7 +41,7 @@ function mould(f: Field, lo: V3, hi: V3, cell: number): Geo {
     id = new Int32Array(d.length).fill(-1),
     e = cell * 0.12,
     n = [0, 0, 0]
-  /** The way out at a point, into n, and how far the skin is. */
+
   const slope = (x: number, y: number, z: number) => {
     const o = f(x, y, z)
     n[0] = f(x + e, y, z) - o
@@ -60,7 +56,6 @@ function mould(f: Field, lo: V3, hi: V3, cell: number): Geo {
   for (let k = 0; k < nz - 1; k++)
     for (let j = 0; j < ny - 1; j++)
       for (let i = 0; i < nx - 1; i++) {
-        // Most cells are all inside or all outside.
         const o = at(i, j, k),
           side = d[o] < 0
         if (
@@ -139,8 +134,6 @@ function mould(f: Field, lo: V3, hi: V3, cell: number): Geo {
   return g
 }
 
-// ---------------------------------------------------------------- dirt
-/** Paints a shape by place: the function gives a colour for every point, and dirt and folds stay as they are. */
 function tint(g: Geo, f: (x: number, y: number, z: number) => THREE.Color): Geo {
   for (let i = 0; i < g.p.length; i += 3) {
     const c = f(g.p[i], g.p[i + 1], g.p[i + 2])
@@ -151,14 +144,7 @@ function tint(g: Geo, f: (x: number, y: number, z: number) => THREE.Color): Geo 
   return g
 }
 const C = (n: number) => new THREE.Color(n)
-/** Smooth noise, -1..1. */
-const cloud = (x: number, y: number, z: number, f: number) =>
-  (Math.sin(x * f + 1.3 * Math.sin(y * f * 0.7)) +
-    Math.sin(y * f * 1.1 + 2 + Math.sin(z * f)) +
-    Math.sin(z * f * 1.3 + x * f * 0.6 + 4)) /
-  3
 
-/** How dirty a place is: blotches, and what has run down from them. more adds to it. */
 const soiled = (x: number, y: number, z: number, more: number) =>
   clamp(
     0.12 +
@@ -167,10 +153,7 @@ const soiled = (x: number, y: number, z: number, more: number) =>
       0.5 * clamp(cloud(x * 3.5, y * 0.5, z * 3.5 + 1, 24) - 0.25) * (0.5 + 0.5 * cloud(x, y, z, 11)),
   )
 
-// ---------------------------------------------------------------- Quick Hands
-/** A long rubber glove that dries on its peg, all five fingers up and nobody in it: flat, dented and folded at the joints. Its hem is at the origin and its palm looks along +z. One finger has fallen over: the ring finger where which is less than 0, and else the little one. Never the first one, which would make a sign with the thumb. */
 function glove(which: number): Geo {
-  // Root, joint and tip of each finger, and how thick it is.
   const fingers: [V3, V3, V3, number, number][] = [
     [[-0.044, 0.565, 0], [-0.077, 0.643, 0.004], [-0.1, 0.7, 0.012], 0.0205, 0.017],
     [[-0.017, 0.585, 0], [-0.03, 0.68, 0.003], [-0.037, 0.755, -0.006], 0.0215, 0.018],
@@ -180,7 +163,6 @@ function glove(which: number): Geo {
   const fallen = fingers[which < 0 ? 2 : 3]
   fallen[2] = [fallen[1][0] + 0.008, fallen[1][1] + 0.03, fallen[1][2] + 0.05]
   const f = (x: number, y: number, z: number) => {
-    // Empty rubber is wider than it is deep. Hand and sleeve are asked only where they can be nearest, which halves the work.
     const flat = z * mix(1.05, 1.32, smooth(y, 0.36, 0.5))
     let d = 1
     if (y > 0.4) {
@@ -214,7 +196,7 @@ function glove(which: number): Geo {
             0.009 * (Math.abs(Math.sin(y * 26 - x * 14 + which)) - 0.6) * Math.exp(-(((y - 0.2) / 0.09) ** 2))
       d = melt(d, Math.max((sleeve - fold) * 0.9, y - 0.47, -y), 0.03)
     }
-    // Dents where the air has gone out of it, least at the hem that stands on the locker.
+
     if (Math.abs(d) < 0.025)
       d +=
         0.0042 * cloud(x + which, y, z, 34) * smooth(y, 0.05, 0.2) +
@@ -232,8 +214,6 @@ function glove(which: number): Geo {
   )
 }
 
-// ---------------------------------------------------------------- Sea Legs
-/** A thigh boot for deep water with its top turned down, toe to the right. It stands on the origin. */
 function boot(): Geo {
   const H = 0.76,
     f = (x: number, y: number, z: number) => {
@@ -246,7 +226,7 @@ function boot(): Geo {
           0.0035 * Math.sin(y * 34 + x * 16) * smooth(y, 0.25, 0.4)
       let d = (span(q * 0.94, z * 1.06) - mix(0.063, 0.092, t) - cuff + fold) * 0.9
       d = Math.max(d, y - H, 0.07 - y)
-      // It is open at the top.
+
       d = Math.max(d, -Math.max(span(q, z) - mix(0.06, 0.078, t), 0.62 - y))
       const foot = melt(
         bar(x, y, z * 0.95, [-0.028, 0.062, 0], [0.13, 0.058, 0], 0.062, 0.057),
@@ -254,12 +234,12 @@ function boot(): Geo {
         0.03,
       )
       d = melt(d, Math.max(foot, 0.016 - y), 0.045)
-      // The sole, with a heel.
+
       const line = span(Math.max(0, Math.abs(x - 0.098) - 0.13), z) - 0.064,
         arch = Math.max(Math.abs(x - 0.05) - 0.02, y - 0.013)
       return Math.min(d, Math.max(line, Math.abs(y - 0.017) - 0.017, -arch))
     }
-  // White rubber as in a fish hall, cold enough not to look like skin under a warm lamp, with a cuff in the colour of the tin.
+
   const rubber = C(0x9db4b8),
     lining = C(0x1f8f8a),
     sole = C(0x22231f),
@@ -272,9 +252,7 @@ function boot(): Geo {
   )
 }
 
-// ---------------------------------------------------------------- the file
-/** Its last colour byte is how wrinkled the rubber is. Pips and ribs come with it from a half on, so the boots have none. */
-const made: [string, Geo, number][] = [
+const made: [ShapeName, Geo, number][] = [
   ['glove-left', glove(-1), 1],
   ['glove-right', glove(1), 1],
   ['boot', boot(), 0.25],
@@ -282,10 +260,7 @@ const made: [string, Geo, number][] = [
 const out = process.argv[2],
   raw = readFileSync(out),
   size = raw.readUInt32LE(0),
-  head = JSON.parse(raw.toString('utf8', 4, 4 + size)) as {
-    scale: number
-    shapes: { name: string; points: number; corners: number }[]
-  },
+  head = shapesHead(JSON.parse(raw.toString('utf8', 4, 4 + size))),
   bodies: Buffer[] = [],
   full = (n: number) => Math.ceil(n / 4) * 4
 const pack = (a: ArrayBufferView) =>

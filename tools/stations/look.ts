@@ -1,11 +1,10 @@
-// Takes pictures of the stations in dev/stations.html: node tools/stations/look.ts <folder> [name ...]. Pictures go to shots/, which git ignores.
 import { existsSync, mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import type { WebGLRenderer } from 'three'
 import { createServer } from 'vite'
 import type { Fake } from '../../test/stations/fake.ts'
 type Cam = [x: number, y: number, z: number, yaw: number, pitch: number]
-/** What dev/stations.ts leaves on the window of its page. */
+
 interface Stage {
   fake: Fake
   renderer: WebGLRenderer
@@ -15,13 +14,13 @@ interface Stage {
   nail(id: string | null): void
   draw(): void
 }
-/** It runs in the page, so it goes there as text. code() is for one with a number in it. */
+
 type Act = string | ((s: Stage) => void)
 declare const window: Window & { stations: Stage }
 const code = (body: string): Act => `s => { ${body} }`
 const [folder = 'shots/stations', ...only] = process.argv.slice(2),
   P = Math.PI
-// name: camera, then what happens before the picture.
+
 const shots: Record<string, [cam: Cam, act: Act]> = {
   hall: [[-3, 1.65, 6, 0.0, -0.05], () => {}],
   boards: [[-6.4, 1.65, -4.6, 0, -0.1], () => {}],
@@ -140,44 +139,20 @@ const shots: Record<string, [cam: Cam, act: Act]> = {
       s.play(2.0)
     },
   ],
-  'crane-lever': [
-    [-4.4, 1.65, 3.6, 0, -0.25],
-    s => {
-      s.fake.crate('lift', { seconds: 3.2 })
-      s.play(3.2)
-      s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 })
-      s.play(0.28)
-    },
-  ],
-  'crane-roll': [
-    [-4.4, 1.65, 3.6, 0, -0.25],
-    s => {
-      s.fake.crate('lift', { seconds: 3.2 })
-      s.play(3.2)
-      s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 })
-      s.play(1.6)
-    },
-  ],
-  'crane-offer': [
-    [-4.4, 1.65, 3.6, 0, -0.25],
-    s => {
-      s.fake.crate('lift', { seconds: 3.2 })
-      s.play(3.2)
-      s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 })
-      s.play(3.4)
-      s.fake.crate('offer', { weapon: 'pump', seconds: 9 })
-      s.play(1)
-    },
-  ],
-  'crane-drowned': [
-    [-4.4, 1.65, 3.6, 0, -0.25],
-    s => {
-      s.fake.crate('lift', { seconds: 3.2 })
-      s.play(3.2)
-      s.fake.crate('roll', { seconds: 3.4 })
-      s.play(3)
-    },
-  ],
+  ...Object.fromEntries(
+    [
+      ['lever', "s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 }); s.play(0.28)"],
+      ['roll', "s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 }); s.play(1.6)"],
+      [
+        'offer',
+        "s.fake.crate('roll', { weapon: 'pump', seconds: 3.4 }); s.play(3.4); s.fake.crate('offer', { weapon: 'pump', seconds: 9 }); s.play(1)",
+      ],
+      ['drowned', "s.fake.crate('roll', { seconds: 3.4 }); s.play(3)"],
+    ].map(([name, then]): [string, [Cam, Act]] => [
+      `crane-${name}`,
+      [[-4.4, 1.65, 3.6, 0, -0.25], code(`s.fake.crate('lift', { seconds: 3.2 }); s.play(3.2); ${then}`)],
+    ]),
+  ),
   'lockers-spill': [[6.6, 1.65, -3.2, -P / 2 + 0.05, -0.28], () => {}],
   'crane-face': [
     [-4.3, 1.5, 2.9, 0.05, -0.3],
@@ -207,7 +182,7 @@ const shots: Record<string, [cam: Cam, act: Act]> = {
 mkdirSync(folder, { recursive: true })
 const server = await createServer({ server: { port: 5231 }, logLevel: 'error' })
 await server.listen()
-// CHROME=/path picks the browser, as in tools/check.ts.
+
 const at =
   process.env.CHROME ??
   ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => existsSync(p))
@@ -249,7 +224,7 @@ async function work() {
     console.log(name.padEnd(16), info.calls, 'draws with the hall and its shadows,', info.triangles, 'triangles')
   }
 }
-// Three pages share the work: the drawing is done by the processor here.
+
 try {
   await Promise.all([work(), work(), work()])
 } finally {

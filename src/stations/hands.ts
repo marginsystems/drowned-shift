@@ -1,6 +1,3 @@
-// The hands at a window. The player's own: one holds the plank, the other swings the hammer. The weapons part has lowered the gun.
-// They hang from the camera and reach for the place boards.ts names. What is further away than an arm is only pointed at.
-// And those of the drowned that crawl, which come round the edge of a plank from outside. boards.ts says where they lie. Who stands at a window holds the plank with the hands of its own body, see src/zombies.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import { BOARDS, type Boards, type Grip } from './boards.ts'
@@ -9,7 +6,6 @@ import type { Look } from './materials.ts'
 import { away, type Station } from './place.ts'
 import { WRIST } from './sculpt.ts'
 
-/** Metres and radians. face is the middle of the hammer's face, turn is where the arm turns. */
 export const HAMMER = {
   face: [0, 0.232, 0.066],
   turn: [-0.03, -0.05, -0.2],
@@ -18,7 +14,6 @@ export const HAMMER = {
   hold: 0.7,
 } as const
 
-/** How far the hammer is swung back when a plank is nailed up to p, 0 on the nail and 1 all the way back. Pure. */
 export function swing(p: number): number {
   let was = BOARDS.raise * 0.7
   for (const b of BOARDS.blows) {
@@ -74,7 +69,7 @@ export function hammerShape(): Kit {
     ),
     { at: [0, y, 0.041], rot: [Math.PI / 2, 0, 0], color: steel },
   )
-  // Two claws that bend down behind the head.
+
   for (const s of [-1, 1])
     k.add(
       'bright',
@@ -97,9 +92,8 @@ export function hammerShape(): Kit {
   return k
 }
 
-/** How a drowned hand comes: from so far behind the plank, and at least from the middle of the wall, and below its edge, up over it, and down onto the front. Metres, and from when on it is shut. arm is how long its sleeve is made. */
 export const CLAW = { back: 0.3, below: 0.13, over: 0.055, shut: 0.72, size: 1.12, arm: 0.375 }
-/** One pair for each window, made with the map and hidden until somebody crawls there. */
+
 function createClaws(look: Look, grips: readonly Grip[]) {
   const shape = (name: 'claw' | 'reach' | 'forearm', side: number) => {
     const s = look.shapes.get(name),
@@ -157,7 +151,7 @@ function createClaws(look: Look, grips: readonly Grip[]) {
           hand.position.copy(grip.at[s]).add(D)
           hand.quaternion.copy(grip.q[s])
           if (piece) look.solid.turn(piece, on > CLAW.shut ? 0 : 1)
-          // The sleeve ends where the hands of the drowned really are, so that it goes on from their own arm. It always goes outwards.
+
           fore.position
             .set(side * WRIST[0], WRIST[1], WRIST[2])
             .multiplyScalar(CLAW.size)
@@ -187,8 +181,7 @@ export interface Hands extends Station {
 export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
   const shape = hammerShape(),
     claws = createClaws(look, boards.grips)
-  // Stations can be built before the arms load. Keep the bare hammer separate from the
-  // sculpted glove below and offer the very same mesh until the rig accepts it.
+
   const hammer = new THREE.Mesh(shape.geometry(), look.own('hammer')),
     face = new THREE.Vector3(...HAMMER.face)
   const bind = () => ctx.weapons?.boarding?.(hammer, face)
@@ -216,7 +209,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
         useRig(ctx.player.alive ? boards.work : null)
       },
     }
-  // The stand-alone station scene and a failed arm load still have the sculpted pair.
+
   const grip = look.shapes.get('grip')
   if (grip) shape.add('plain', grip)
   const root = new THREE.Group(),
@@ -247,7 +240,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
     turn = new THREE.Vector3(...HAMMER.turn),
     a = new THREE.Vector3()
   let p = 0
-  /** The way from the eye to a place, but never further to the side than a hand would go. */
+
   const towards = (to: THREE.Vector3) => {
     D.copy(to).sub(eye)
     const far = D.length() || 1
@@ -292,7 +285,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
       R.set(1, 0, 0).applyQuaternion(q)
       U.set(0, 1, 0).applyQuaternion(q)
       F.set(0, 0, -1).applyQuaternion(q)
-      // The hammer: its face to the nail, its handle down to the right.
+
       let far = towards(nail)
       z.copy(D)
       y.copy(U).multiplyScalar(0.86).addScaledVector(R, -0.5)
@@ -307,7 +300,7 @@ export function createHands(ctx: Ctx, look: Look, boards: Boards): Hands {
       right.quaternion.multiply(back.setFromAxisAngle(X, -swing(p) * HAMMER.back))
       right.position.sub(a.copy(turn).applyQuaternion(right.quaternion))
       right.position.addScaledVector(U, -(1 - up) * 0.55).addScaledVector(R, (1 - up) * 0.12)
-      // The other one: flat on the plank, fingers up and to the right.
+
       far = towards(hold)
       x.copy(out).addScaledVector(D, -0.8).normalize()
       z.copy(U).multiplyScalar(0.84).addScaledVector(R, 0.54)

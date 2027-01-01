@@ -25,19 +25,19 @@ const named = (name: string) => {
   })
   return all
 }
-/** The puddles. Each has its glow and its beads over it. */
+
 const pools = () => {
   const n = named('pickup-pool').length
   expect(named('pickup-air').length).toBe(n)
   return n
 }
-/** What is in a drop: the one thing of the four that is seen. */
+
 const thing = (g: THREE.Object3D) => {
   const seen = g.children.filter(o => o.name.startsWith('pickup:') && o.visible)
   expect(seen.length).toBe(1)
   return seen[0]
 }
-/** How much of its light the skin of a drop has. */
+
 const bright = (g: THREE.Object3D) => {
   const m = (
     g.children.find(
@@ -114,7 +114,6 @@ describe('what the dead carried', () => {
   it('sinks for its last seconds, and its light makes no more than two flashes in any second, and none with the setting for fewer', () => {
     const N = Math.round(PICKUPS.end / STEP)
     for (const calm of [false, true]) {
-      // A change counts once the light has gone a tenth from where it last turned, as in WCAG 2.3.1. Two of them are a flash.
       const turns: number[] = []
       let hi = 1,
         lo = 1,

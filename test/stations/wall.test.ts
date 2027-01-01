@@ -19,11 +19,11 @@ const gun = (id: WeaponId) => {
   root(id).traverse(o => {
     if (o.name === 'hung') hung = o
   })
-  return hung! as THREE.Object3D
+  return hung!
 }
 const ALL: WeaponId[] = ['pump', 'smg', 'lever'],
   SETTLED = SIGN.wait + SIGN.fall * 1.45 + 0.1
-/** Every board shows what rules sells at it: the gun and its price, or an empty place and what rounds cost. */
+
 function agree(at: string) {
   for (const id of ALL) {
     const own = weapons.has(id)
@@ -35,7 +35,7 @@ function agree(at: string) {
     }
   }
 }
-/** The player at the board of a gun, looking at it. */
+
 function stand(id: WeaponId, far = 1.3, side = 0) {
   const p = spotOf(id).position
   fake.ctx.player.position.set(p.x + side, 0, p.z - far)
@@ -60,7 +60,7 @@ describe('a tool board', () => {
     fake.sign('pump')
     run(SETTLED)
     agree('with two of them')
-    // It takes the place of the smg, or of the pump.
+
     fake.sign('lever')
     run(SETTLED)
     agree('after the third')
@@ -116,7 +116,7 @@ describe('a tool board', () => {
           last = t
           expect(o.position.distanceTo(was), `${at}, a leap at ${t.toFixed(2)}`).toBeLessThan(0.35)
           was.copy(o.position)
-          // Its barrel does not go into the boards it hangs on.
+
           box.makeEmpty()
           o.updateMatrixWorld(true)
           o.traverse(m => {
@@ -147,7 +147,7 @@ describe('a tool board', () => {
       if (x < was - 1e-6) over++
       was = x
     }
-    // It comes back a little when it strikes.
+
     expect(over).toBeGreaterThan(0)
     expect(was).toBeCloseTo(Math.PI, 5)
   })

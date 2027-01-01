@@ -1,26 +1,23 @@
-// Every lamp at something that is for sale says the same: it burns while the player can pay there, and only glows when not.
-// So one sees across the hall, and without reading, what can be had. What it goes by is rules.asks and the scrip, nothing else.
 import * as THREE from 'three'
 import type { Ctx } from '../contract.ts'
 import type { Piece } from './batch.ts'
 import { clamp, Kit, lathe, mix, pipe, smooth, type Geo, type Lamp, type V3 } from './build.ts'
 import { letters, measure, weather } from './letters.ts'
-import { KIND, type Look, type Rect } from './materials.ts'
+import { KIND } from './kinds.ts'
+import type { Look, Rect } from './materials.ts'
 
-/** Seconds in which a filament gets hot, and in which it cools: from dark to bright and back takes more than one. rests: how long it stays off once it was switched off, so that a lamp that is only half hot cannot flicker either, whatever the scrip does. Either way it is where it should be within a second. */
-export const FILAMENT = { heats: 0.35, cools: 0.9, rests: 0.25 } as const
+const FILAMENT = { heats: 0.35, cools: 0.9, rests: 0.25 } as const
 const WHITE = new THREE.Color(1, 1, 1),
   EMBER = new THREE.Color(0.05, 0.015, 0.003)
 
 export interface PayLamp {
-  /** 0: it only glows. 1: it burns. */
   readonly level: number
   reset(): void
   step(dt: number): void
-  /** What its light is multiplied by, between the last two steps. A filament with too little current is red. The same object every time. */
+
   light(part: number): THREE.Color
 }
-/** The lamp of the spot with this id. A rules that names no price leaves every lamp burning. */
+
 export function payLamp(ctx: Ctx, id: string): PayLamp {
   let k = 1,
     was = 1,
@@ -43,7 +40,7 @@ export function payLamp(ctx: Ctx, id: string): PayLamp {
       rest = 0
       k = was = on ? 1 : 0
     },
-    // A new run begins with every lamp as it should be: the first step knows better than reset, which may have been called before rules was ready.
+
     step(dt) {
       rest = Math.max(0, rest - dt)
       const can = pays()
@@ -64,7 +61,6 @@ export function payLamp(ctx: Ctx, id: string): PayLamp {
   }
 }
 
-/** A lamp over what hangs on a wall: a pipe from its rosette, an enamel shade, and a bulb that looks out below it, so that one sees from the front whether it burns. at: the middle of the bulb. up: how much higher the pipe leaves the wall. */
 export function shade(look: Look, name: string, at: V3): THREE.Object3D {
   const [x, y, z] = at,
     k = new Kit(),
@@ -112,7 +108,7 @@ export function shade(look: Look, name: string, at: V3): THREE.Object3D {
     ),
     { at, color: 0x35544d, rust: 0.2 },
   )
-  // White enamel inside, brighter towards the bulb. It gets its light from there and from nowhere else, so it is painted as light.
+
   for (const [from, to, much] of [
     [[0.078, 0.046], [rim, 0.013], 0.5],
     [[0.045, 0.074], [0.078, 0.046], 1.1],
@@ -149,10 +145,9 @@ export function shade(look: Look, name: string, at: V3): THREE.Object3D {
   return k.mesh(look, name)
 }
 
-/** What a pane of milk glass with a lamp behind it gives. Its power is 0: the light is in the glass and falls on nothing. */
 export const BEHIND: Lamp = { at: [0, 0, 0], color: new THREE.Color(3.4, 2.4, 1.3), power: 0 }
-/** A picture on milk glass, w by h metres. The bulb is behind its middle, so it is brighter there: mid is where that is on this pane, in metres. */
-export function pane(
+
+function pane(
   w: number,
   h: number,
   r: Rect,
@@ -183,9 +178,9 @@ export function pane(
 
 const INK = '#1b1a17',
   PAPER = '#d9cfb4'
-/** Metres. The box of light that says what something is and, much larger, what it costs. field: where the middle of the number is. */
+
 export const BOX = { w: 0.72, h: 0.45, deep: 0.028, rim: 0.015, field: -0.07 } as const
-/** Its foot is at the origin and its back at z 0. Without a cost the field stays empty, for a number that can change. */
+
 export function priceBox(look: Look, label: string, cost?: number): Kit {
   const { w, h, deep, rim } = BOX,
     k = new Kit(),
@@ -198,7 +193,7 @@ export function priceBox(look: Look, label: string, cost?: number): Kit {
       g.strokeStyle = '#8f2f1f'
       g.lineWidth = 6
       g.strokeRect(9, 69, w - 18, h - 78)
-      // Nobody can read squeezed letters. What does not fit loses its last word: where it leads matters more than what kind of door it is.
+
       let name = label
       while (name.includes(' ') && measure(name, { size: 32 }) > (w - 30) * 1.3)
         name = name.slice(0, name.lastIndexOf(' '))
@@ -220,8 +215,13 @@ export function priceBox(look: Look, label: string, cost?: number): Kit {
     )
   return k.add('pane', pane(w - 2 * rim, h - 2 * rim, pic, [0, BOX.field]), { at: [0, h / 2, deep - 0.0065] })
 }
-/** A number on milk glass, any that has up to `many` digits. h is how high a digit's pane is. It is made of panes side by side, so it can always show what rules asks. */
-export function price(look: Look, parent: THREE.Object3D, many: number, h: number, name: string) {
+
+interface Price {
+  readonly cost: number
+  set(to: number): void
+}
+
+export function price(look: Look, parent: THREE.Object3D, many: number, h: number, name: string): Price {
   const w = h * 0.62,
     gap = w * 0.96,
     faces = [...'0123456789'].map(n =>
@@ -235,7 +235,7 @@ export function price(look: Look, parent: THREE.Object3D, many: number, h: numbe
     )
   const shown: { o: THREE.Object3D; piece: Piece }[] = [],
     sets = new Map<number, number>()
-  // A pane for every digit in every place it can have, because the light behind them stays where it is.
+
   for (let n = 1; n <= many; n++) {
     sets.set(n, shown.length)
     for (let i = 0; i < n; i++) {
@@ -259,7 +259,7 @@ export function price(look: Look, parent: THREE.Object3D, many: number, h: numbe
     get cost() {
       return cost
     },
-    /** Less than 0 shows nothing. */
+
     set(to: number) {
       if (to === cost) return
       cost = to

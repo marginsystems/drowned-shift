@@ -1,10 +1,7 @@
-// The veins of a glove: a tree of lines that lie on the modelled hand and run together towards the elbow. They are found on
-// the shape itself, as the shortest ways over its skin, so they fit whatever hand sculpt.py makes. They shine through the rubber, and go deeper into the arm where the cuff begins.
 import * as THREE from 'three'
 import type { Geo, V3 } from './build.ts'
 import { mix, noise } from './build.ts'
 
-/** root is where on the wrist they all end, seen the side of the hand that is looked at, and from says where one may begin. */
 export function traceVeins(
   hand: Geo,
   root: V3,
@@ -23,7 +20,7 @@ export function traceVeins(
       near[a].set(b, l)
       near[b].set(a, l)
     }
-  // The hand has few points where it is smooth, too few for a vein to bend: one more stands in the middle of every long side.
+
   const mids = new Map<number, number>(),
     between = (a: number, b: number) => {
       if (at[a].distanceTo(at[b]) < 0.003) return -1
@@ -38,7 +35,7 @@ export function traceVeins(
       }
       return m
     }
-  // Only what is rubber: the last of its four numbers is 1 there and 0 on the sleeve.
+
   const link = (a: number, b: number) => {
     if (red[a] > 0.5 && red[b] > 0.5) join(a, b)
   }
@@ -69,7 +66,7 @@ export function traceVeins(
       end = i
     }
   }
-  // The shortest way from every point to the root. Ways over the far side and over rough ground count as longer.
+
   const far = new Float64Array(n).fill(Infinity),
     way = new Int32Array(n).fill(-1),
     edge = new Set([end])
@@ -92,7 +89,6 @@ export function traceVeins(
     ways: number[][] = []
   let longest = 0
   for (let k = 0; k < many; k++) {
-    // The next one starts at the point in view that is furthest from all there are.
     let start = -1,
       most = 0
     for (let i = 0; i < n; i++) {
@@ -115,7 +111,7 @@ export function traceVeins(
     ways.push(line)
     longest = Math.max(longest, far[start])
   }
-  // The mesh makes them jagged: every point goes to the middle of its neighbours a few times, and back onto the skin.
+
   const lie = new Map<number, THREE.Vector3>(),
     above = new Map<number, number[]>()
   for (const j of flow.keys()) {
@@ -196,18 +192,15 @@ export function traceVeins(
   return g
 }
 
-export interface Veins {
+interface Veins {
   mesh: THREE.Mesh
-  /** How far the light has run, 0 at the finger tips and 1 at the wrist, and how strong it is. */ set(
-    front: number,
-    power: number,
-  ): void
+  set(front: number, power: number): void
   color: THREE.Color
 }
-/** The light in them. It is added to what is there, so that it looks as if it came through the rubber. */
+
 export function createVeins(shape: THREE.BufferGeometry): Veins {
   const uniforms = { front: { value: 0 }, power: { value: 0 }, glow: { value: new THREE.Color() } }
-  // Drawn a little nearer to the eye than it is, so that no fold of the rubber cuts it.
+
   const mesh = new THREE.Mesh(
     shape,
     new THREE.ShaderMaterial({

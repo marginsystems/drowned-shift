@@ -1,10 +1,7 @@
-// Does what the stations show agree with what rules holds? Core's pilot plays whole runs of the built game, four times a second
-// everything is compared, and in the middle a new run is begun. Without a picture. Run `npm run build` first.
-//   node tools/stations/truth.ts [tides] [seed,seed…]
 import { preview } from 'vite'
 import { guard, launch, watch } from '../browser.ts'
 import type { AllStations } from '../../src/stations/index.ts'
-/** What play() leaves on the window of its page. */
+
 interface Truth {
   looks: number
   wrong: string[]
@@ -57,7 +54,7 @@ async function play(seed: number) {
         t.look!()
       },
     })
-    /** `most`: seconds that a thing may take to get there. */
+
     const same = (
       what: string,
       shown: string | number | boolean | null | undefined,
@@ -110,7 +107,7 @@ async function play(seed: number) {
     }
     t.begin(1)
   })
-  // First a run that is broken off half way, then one from the start.
+
   for (const [n, most] of [
     [seed + 100, Math.ceil(tides / 2)],
     [seed, tides],
@@ -139,7 +136,7 @@ try {
   await browser.close()
   await server.close()
 }
-// A comparison of nothing proves nothing.
+
 const never = Object.keys(all).filter(k => !all[k])
 console.log(
   failed

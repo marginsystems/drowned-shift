@@ -1,8 +1,7 @@
-// The solids of the roller gate, as the game reads them: what is in the file, how large it is, and whether it still fits the measures of the machine.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DRIVE, GATE, wheel } from '../../src/stations/machine.ts'
-import { KIND } from '../../src/stations/materials.ts'
+import { KIND } from '../../src/stations/kinds.ts'
 import { readSolids, type Solid, type SolidName } from '../../src/stations/solids.ts'
 
 const NAMES: SolidName[] = [
@@ -31,7 +30,7 @@ const NAMES: SolidName[] = [
   'hand-wheel',
 ]
 const raw = readFileSync('public/stations/gate.bin'),
-  { parts, places } = readSolids(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+  { parts, places } = readSolids(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 const solid = (name: SolidName) => parts.get(name)!,
   triangles = (g: Solid) => g.i.length / 3
 const span = (g: Solid, axis: number, only: (j: number) => boolean = () => true) => {
@@ -44,7 +43,7 @@ const span = (g: Solid, axis: number, only: (j: number) => boolean = () => true)
     }
   return [lo, hi] as const
 }
-/** Where points lie round the axis of a wheel, from +z towards +y. */
+
 const round = (g: Solid) =>
   Array.from({ length: g.p.length / 3 }, (_, j) => ({
     r: Math.hypot(g.p[j * 3 + 1], g.p[j * 3 + 2]),
@@ -78,7 +77,7 @@ describe('the file', () => {
     expect(g.i.length % 3).toBe(0)
     expect(g.i.every(i => i < n)).toBe(true)
     expect(new Set(g.i).size, 'every point is used').toBe(n)
-    // The side that a triangle shows is the side that its normals say.
+
     for (let t = 0; t < g.i.length; t += 3) {
       const [a, b, c] = [0, 1, 2].map(k => g.i[t + k] * 3),
         u = [0, 1, 2].map(k => g.p[b + k] - g.p[a + k]),
@@ -126,7 +125,7 @@ describe('the measures', () => {
       step = (2 * Math.PI) / count
     expect(tip).toBeGreaterThan(R)
     expect(tip).toBeLessThan(R + GATE.chain.roller)
-    // Along the rim, each tooth is one run of points that reach the tips.
+
     const at = points
       .filter(q => q.r > tip - 2e-4)
       .map(q => q.a)
@@ -137,7 +136,7 @@ describe('the measures', () => {
     })
     expect(peaks).toBe(count)
     expect(Math.min(...at.map(Math.abs)), 'nothing stands at +z').toBeGreaterThan(step / 4)
-    // A roller that lies in the gap touches the seat and does not go into it.
+
     const seat = points.filter(q => q.r > R - GATE.chain.roller * 1.3),
       far = Math.min(...seat.map(q => Math.hypot(q.r * Math.cos(q.a) - R, q.r * Math.sin(q.a))))
     expect(far).toBeGreaterThan(GATE.chain.roller - 5e-5)
@@ -158,7 +157,7 @@ describe('the measures', () => {
       const [lo, hi] = span(outer, 2, j => near(outer, j) && outer.p[j * 3 + 2] * s > 0)
       expect((lo + hi) / 2).toBeCloseTo(s * half, 3)
     }
-    // The outer plates lie outside of the inner ones, and one link ends where the next but one begins.
+
     expect(span(outer, 0)[1]).toBeGreaterThan(span(inner, 0)[1])
     expect(span(inner, 2)[1]).toBeLessThan(GATE.chain.pitch)
   })
@@ -170,7 +169,7 @@ describe('the measures', () => {
     expect(Math.max(...tube)).toBeCloseTo(GATE.drum.r, 4)
     expect(span(g, 0)[1]).toBeCloseTo(GATE.chain.x + 0.04, 3)
     expect(span(g, 0)[0]).toBeCloseTo(-1.62, 3)
-    // Whatever sticks out of the tube stays below the first layer of the curtain, which has slats of some depth.
+
     expect(Math.max(...round(g).map(q => q.r))).toBeLessThan(GATE.drum.first + GATE.slat.layer - GATE.slat.sag)
   })
   it('the bar fits its guides and strikes the switch in time', () => {
@@ -182,13 +181,13 @@ describe('the measures', () => {
     expect(span(bar, 1)[0]).toBeCloseTo(0, 3)
     const inside = span(bar, 2, j => Math.abs(bar.p[j * 3]) > GATE.opening.w / 2 + 0.006)
     expect(inside[1] - inside[0]).toBeLessThan(GATE.guide.gap - 0.002)
-    // Nothing of the guide stands where the slats run.
+
     for (let j = 0; j < guide.p.length / 3; j++) {
       const [x, y, z] = guide.p.slice(j * 3, j * 3 + 3)
       if (x < GATE.guide.deep - 1e-3 && y < GATE.guide.y - 0.06)
         expect(Math.abs(z - GATE.guide.z)).toBeGreaterThan(GATE.guide.gap / 2 - 1e-3)
     }
-    // The finger is the part of the bar that stands out farthest at its right end. The lever lies level when it meets it.
+
     const lever = solid('limit-lever'),
       reach = -span(lever, 0)[0],
       finger = (j: number) => bar.p[j * 3] > 1.38 && bar.p[j * 3 + 2] > 0.05,

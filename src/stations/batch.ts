@@ -1,10 +1,6 @@
-// Every rigid piece of the part in a few draw calls: one for each place, so that what is behind a wall costs nothing. A piece
-// stays an ordinary object in the scene graph, so that whoever moves it moves an object. Once per frame its place is copied into the batch.
 import * as THREE from 'three'
 import { FAR, farther } from './far.ts'
 
-/** ids are the shapes it can have, in the order of `forms`; form is the one it has now, and measured the one its group knows. mesh is the batch of its place, and id its number in there.
- * far: it is drawn simpler now, from afar or because something else covers it, and lean has those shapes, or null where the shape itself is simple enough. */
 export interface Piece {
   o: THREE.Object3D
   forms: readonly THREE.BufferGeometry[]
@@ -21,14 +17,14 @@ export interface Piece {
   at: THREE.Matrix4
   dim: THREE.Color
 }
-/** A mesh of its own, because it bends or is drawn many times. ball: where it is, in its own space. */
-export interface Loose {
+
+interface Loose {
   mesh: THREE.Mesh
   full: THREE.BufferGeometry
   lean: THREE.BufferGeometry
   ball: THREE.Sphere
 }
-/** What is drawn together. ball: all that shows of it now, in the world. */
+
 export interface Group {
   name: string
   mesh: THREE.BatchedMesh
@@ -38,8 +34,9 @@ export interface Group {
 }
 
 const ball = new THREE.Sphere()
-/** What is drawn of a piece now. */
-export const drawn = (p: Piece) => (p.far ? p.lean[p.form] : null) ?? p.forms[p.form]
+
+export const drawn = (p: Piece): THREE.BufferGeometry => (p.far ? p.lean[p.form] : null) ?? p.forms[p.form]
+
 export class Batch {
   readonly groups: Group[] = []
   readonly loose: Loose[] = []
@@ -56,7 +53,7 @@ export class Batch {
     this.name = name
     this.casts = casts
   }
-  /** From now on `o` is drawn as the first of these shapes. The same shape may be used by many. Only before seal(). */
+
   add(o: THREE.Object3D, ...forms: THREE.BufferGeometry[]): Piece {
     if (this.sealed) throw new Error(`stations: ${o.name} came too late for ${this.name}`)
     const p: Piece = {
@@ -78,26 +75,26 @@ export class Batch {
     this.pieces.push(p)
     return p
   }
-  /** The same for a mesh that is none of its pieces: from afar it is drawn as `lean`. */
-  ease(mesh: THREE.Mesh, lean: THREE.BufferGeometry, ball: THREE.Sphere) {
+
+  ease(mesh: THREE.Mesh, lean: THREE.BufferGeometry, ball: THREE.Sphere): void {
     this.loose.push({ mesh, full: mesh.geometry, lean, ball })
   }
-  /** Gives a piece another one of its shapes. */
-  turn(p: Piece, form: number) {
+
+  turn(p: Piece, form: number): void {
     if (p.form !== form) {
       p.form = form
       p.mesh?.setGeometryIdAt(p.id, (p.far ? p.leanIds : p.ids)[form])
     }
   }
-  /** What the light of its own lamp is multiplied by, and what glows on it. 1 until somebody says otherwise. */
-  dim(p: Piece, c: THREE.Color) {
+
+  dim(p: Piece, c: THREE.Color): void {
     if (!p.dim.equals(c)) {
       p.dim.copy(c)
       p.mesh?.setColorAt(p.id, c)
     }
   }
-  /** Copies all shapes to the graphics card, those of each place together. `place` names it for what hangs directly below root. They are not needed after this. */
-  seal(root: THREE.Object3D, place: (top: THREE.Object3D) => string) {
+
+  seal(root: THREE.Object3D, place: (top: THREE.Object3D) => string): void {
     this.sealed = true
     const by = new Map<string, Piece[]>()
     for (const p of this.pieces) {
@@ -142,13 +139,13 @@ export class Batch {
         }
         p.forms.forEach((g, i) => {
           p.ids.push(id(g))
-          p.leanIds.push(p.lean[i] ? id(p.lean[i]!) : p.ids[i])
+          p.leanIds.push(p.lean[i] ? id(p.lean[i]) : p.ids[i])
         })
         p.mesh = mesh
         p.id = mesh.addInstance(p.ids[p.form])
         mesh.setColorAt(p.id, p.dim)
       }
-      // The whole is left out by its ball, and each piece in it by its own: pieces move.
+
       mesh.frustumCulled = mesh.perObjectFrustumCulled = true
       mesh.boundingSphere = new THREE.Sphere()
       this.groups.push({ name, mesh, pieces, ball: mesh.boundingSphere, shows: true })
@@ -160,8 +157,8 @@ export class Batch {
     }
     this.sync(root, true)
   }
-  /** Draws simpler what is far from the eye. */
-  near(eye: THREE.Vector3) {
+
+  near(eye: THREE.Vector3): void {
     for (const g of this.groups)
       for (const p of g.pieces) {
         if (!p.seen || p.leanIds[p.form] === p.ids[p.form]) continue
@@ -179,8 +176,8 @@ export class Batch {
           ? l.lean
           : l.full
   }
-  /** Follows the objects. The matrices below root must be up to date. */
-  sync(root: THREE.Object3D, all = false) {
+
+  sync(root: THREE.Object3D, all = false): void {
     for (const g of this.groups) {
       let moved = all
       for (const p of g.pieces) {

@@ -1,4 +1,3 @@
-// What one cannot pay for gives a little and falls back. Only the picture of it moves, and it ends exactly where it was.
 import type * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STEP, type Spot } from '../../src/contract.ts'
@@ -21,7 +20,7 @@ const ALL: [string, Spot][] = [
   ...world.perks.map(p => [`tin:${p.id}`, p] as [string, Spot]),
   ...world.wallWeapons.map(w => [`wall:${w.id}`, w] as [string, Spot]),
 ]
-/** Where everything is that belongs to one station: metres and radians. */
+
 function pose(name: string) {
   const out: number[] = []
   scene
@@ -43,7 +42,7 @@ const piece = (name: string, under: string) => {
     if (!found && o.name === name) found = o
   })
   expect(found, `${name} under ${under}`).toBeTruthy()
-  return found! as THREE.Object3D
+  return found!
 }
 
 beforeEach(() => {
@@ -190,7 +189,7 @@ describe('somebody who cannot pay', () => {
       }
       expect(was).toBe(0)
     }
-    // Up and down again in 0.115 s is half of the way in the fastest frame. Turned round it would be twice as much.
+
     expect(most).toBeGreaterThan(0.05)
     expect(most).toBeLessThan(0.12)
   })

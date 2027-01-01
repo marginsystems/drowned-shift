@@ -1,9 +1,8 @@
-// What stands on the lockers and hangs from them, so that each is known by its outline from the other end of a dark room:
-// the end of a boiler, a pair of gloves, a pair of sea boots, a life ring. And the signs on their doors, cut to four shapes.
 import type { PerkId } from '../contract.ts'
 import {
   box,
   clamp,
+  cloud,
   jitter,
   Kit,
   lathe,
@@ -20,7 +19,7 @@ import type { Rect } from './materials.ts'
 import type { Shapes } from './sculpt.ts'
 
 type P2 = readonly [number, number]
-/** How high each of the three lockers of a row is, from left to right. The middle one has the key, and 0 is none. */
+
 export const ROW: Record<PerkId, readonly [number, number, number]> = {
   ironbelly: [1.82, 1.82, 1.82],
   quickhands: [0.98, 1.82, 0.98],
@@ -28,15 +27,6 @@ export const ROW: Record<PerkId, readonly [number, number, number]> = {
   secondwind: [1.42, 1.82, 1.42],
 }
 
-/** Smooth noise, -1..1. */
-const cloud = (x: number, y: number, z: number, f: number) =>
-  (Math.sin(x * f + 1.3 * Math.sin(y * f * 0.7)) +
-    Math.sin(y * f * 1.1 + 2 + Math.sin(z * f)) +
-    Math.sin(z * f * 1.3 + x * f * 0.6 + 4)) /
-  3
-
-// ---------------------------------------------------------------- Ironbelly
-/** The end of a boiler, stood on the locker: half a dished plate with its rivets, its fire door and a valve on top. */
 function boilerPlate(k: Kit) {
   const R = 0.58,
     iron = 0xb9b6a8,
@@ -60,7 +50,7 @@ function boilerPlate(k: Kit) {
     k.bolt(Math.cos(a) * 0.535, Math.sin(a) * 0.535, 0.011, 0.0185, { shade: 1.1 })
   }
   for (let i = -4; i <= 4; i++) k.bolt(i * 0.125, 0.036, 0.037, 0.015, { shade: 1.1 })
-  // The fire door: an oval plate with a bar across and a wheel.
+
   k.add(
     'paint',
     lathe(
@@ -80,7 +70,7 @@ function boilerPlate(k: Kit) {
   for (const a of [0.3, 0.3 + Math.PI / 3, 0.3 + Math.PI / 1.5])
     k.rod('steel', 0.007, 0.138, { at: [0, 0.265, 0.25], rot: [0, 0, a], seg: 6 })
   k.rod('steel', 0.014, 0.08, { at: [0, 0.265, 0.222], rot: [Math.PI / 2, 0, 0], seg: 10 })
-  // A stump of steam pipe with its valve.
+
   k.rod('steel', 0.034, 0.15, { at: [0, R + 0.06, 0], seg: 14 }).add(
     'brass',
     lathe(
@@ -117,14 +107,14 @@ const ringAt = (r: number, x: number, y: number, z: number, n = 14): V3[] =>
     const a = (i / n) * Math.PI * 2
     return [x + Math.cos(a) * r, y + Math.sin(a) * r, z]
   })
-/** A stoker's apron of thick leather on a hook. Its hook is at the origin, and it hangs down in front of z 0. Its uv is in metres, and past 5 along u lies the binding round its edge. */
+
 function apron(): Geo {
   const g: Geo = { p: [], n: [], uv: [], i: [], c: [] },
     nx = 10,
     ny = 16,
     H = 1.12
   const wide = (v: number) => mix(0.115, 0.235, smooth(v, 0.2, 0.42)) * (1 - 0.05 * smooth(v, 0.6, 1))
-  // It is too stiff for pleats: a few broad bends that never repeat, a dent where it is folded at the waist, and a hem that turns up at one corner.
+
   const at = (u: number, v: number): V3 => {
     const w = wide(v),
       hang = smooth(v, 0.05, 0.6),
@@ -138,7 +128,7 @@ function apron(): Geo {
       0.035 * u * u * (1 - hang * 0.6) -
       0.011 * dent +
       0.024 * hem * smooth(u, 0.35, 1)
-    // Where it touches the locker it lies flat on it.
+
     return [
       u * w + 0.012 * Math.sin(v * 5) + 0.006 * Math.sin(v * 23 + u * 2) * Math.abs(u),
       -0.06 -
@@ -181,7 +171,7 @@ function apron(): Geo {
         }
       }
   }
-  // The binding: a strap folded round the edge, down the left side, along the hem, up the right one and back over the top.
+
   const way: P2[] = [],
     strap = 0.021
   for (let j = 0; j < ny; j++) way.push([-1, j / ny])
@@ -213,8 +203,6 @@ function apron(): Geo {
   return g
 }
 
-// ---------------------------------------------------------------- Second Wind
-/** A life ring on its edge, with four bands of cloth and a line round it. Its middle is at the origin. */
 function lifeRing(k: Kit) {
   const R = 0.3,
     r = 0.083,
@@ -244,8 +232,6 @@ function lifeRing(k: Kit) {
   k.add('plain', pipe(line, 0.0085, 7, 150, true), { color: 0xc9b98c, rough: 0.95 })
 }
 
-// ---------------------------------------------------------------- all of it
-/** What belongs on the locker of a tin. shapes has the gloves and the boot, which tools/stations/rubber.ts makes. top is the height of its middle one, z the wall and front the face of the doors. */
 export function gear(id: PerkId, W: number, base: number, z: number, front: number, shapes: Shapes): Kit {
   const k = new Kit(),
     rubber = (name: 'glove-left' | 'glove-right' | 'boot', o: Put) => {
@@ -298,7 +284,7 @@ export function gear(id: PerkId, W: number, base: number, z: number, front: numb
   } else if (id === 'sealegs') {
     rubber('boot', { at: [-W - 0.02, top, mid + 0.03], rot: [0, -0.16, 0.035] })
     rubber('boot', { at: [0.0, top, mid - 0.03], rot: [0, 0.12, -0.05], scale: [1, 0.97, 1] })
-    // Where the third locker would stand: a crate to sit on, with a wet line on it.
+
     const c = W + 0.0
     for (let i = 0; i < 3; i++)
       for (const s of [0, 1])
@@ -338,13 +324,12 @@ export function gear(id: PerkId, W: number, base: number, z: number, front: numb
   return k
 }
 
-// ---------------------------------------------------------------- the signs
 const arc = (x: number, y: number, r: number, from: number, to: number, n: number): P2[] =>
   Array.from({ length: n + 1 }, (_, i) => {
     const a = mix(from, to, i / n)
     return [x + Math.cos(a) * r, y + Math.sin(a) * r] as const
   })
-/** The outline of each sign, anticlockwise, in metres round its middle: a square, a hand, a wave, a ring. */
+
 export function signShape(id: PerkId): { outline: P2[]; holes: P2[][] } {
   const H = Math.PI / 2
   if (id === 'ironbelly') {
@@ -370,7 +355,6 @@ export function signShape(id: PerkId): { outline: P2[]; holes: P2[][] } {
       ],
     }
   if (id === 'sealegs') {
-    // Three breakers that lean to the right, over a swell.
     const o: P2[] = []
     for (let i = 0; i <= 24; i++) {
       const x = i / 24
@@ -391,7 +375,7 @@ export function signShape(id: PerkId): { outline: P2[]; holes: P2[][] } {
         o.push([-0.148 + Math.min((c + x) / 3, 1.0) * 0.296, y - 0.005])
     return { outline: o, holes: [] }
   }
-  // Thumb to the left: the back of a left hand, or a right palm that says stop.
+
   const o: P2[] = [
     [-0.072, -0.145],
     [0.072, -0.145],
@@ -412,9 +396,9 @@ export function signShape(id: PerkId): { outline: P2[]; holes: P2[][] } {
   o.push([-0.082, -0.02], ...arc(q[0], q[1], 0.021, H - t + 0.25, H - t + Math.PI + 0.1, 7), [-0.088, -0.075])
   return { outline: o, holes: [] }
 }
-/** Metres: the picture on a sign is a square with this side. */
-export const SIGN = 0.3
-/** A sign of enamelled iron, cut to its shape, with its picture on the front. */
+
+const SIGN = 0.3
+
 export function sign(id: PerkId, r: Rect): Geo {
   const { outline, holes } = signShape(id),
     g = plate(outline, 0.004, 0.0012, holes)

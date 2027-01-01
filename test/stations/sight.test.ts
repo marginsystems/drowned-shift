@@ -1,4 +1,3 @@
-// What is behind a wall is left out of the picture, and nothing else is.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { everything } from '../../src/core/everything.ts'
@@ -6,7 +5,6 @@ import { Batch } from '../../src/stations/batch.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { createFake, HALL } from './fake.ts'
 
-/** The hall, and behind its shutter another room with a crate in it. */
 function start() {
   const fake = createFake(),
     { world, scene, camera } = fake.ctx,
@@ -186,7 +184,7 @@ describe('the shaders', () => {
         vertexShader: THREE.ShaderLib.standard.vertexShader,
         fragmentShader: THREE.ShaderLib.standard.fragmentShader,
       }
-      m.onBeforeCompile(s as never, null as never)
+      m.onBeforeCompile(s as THREE.WebGLProgramParametersWithUniforms, null!)
       expect(s.vertexShader + s.fragmentShader, m.name).not.toMatch(/\bflat\s+(varying|in|out)\b/)
       const raw = m as THREE.ShaderMaterial
       if (raw.isShaderMaterial)

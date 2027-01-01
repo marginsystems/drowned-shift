@@ -1,4 +1,3 @@
-// A door that opens is a reward: one looks first, light comes out of the other room, and all of it follows from rules.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
@@ -45,7 +44,7 @@ describe('a door that opens', () => {
       expect(after, id).toBeGreaterThanOrEqual(DOORS.look - STEP)
       expect(after, id).toBeLessThanOrEqual(1.8 + STEP)
     }
-    // The dock shutter has a motor and takes its time, see gate.test.ts.
+
     for (const d of MAP) {
       const kind: DoorKind = /freezer/.test(d.id)
         ? 'freezer'
@@ -88,7 +87,7 @@ describe('a door that opens', () => {
         expect(gap(kind, 0, size, side).toArray().every(Number.isFinite)).toBe(true)
         expect(was).toBeGreaterThan(size.w * size.h * 0.95)
       }
-    // The freezer door runs to the right: what is free first is at the left.
+
     expect(gap('freezer', 0.5, size, 1).x).toBeCloseTo(-1.1)
     expect(gap('freezer', 0.5, size, -1).y).toBeCloseTo(1.1)
   })
@@ -113,7 +112,7 @@ describe('a door that opens', () => {
       const { fake, run, light, find, air } = start()
       run(1)
       fake.open(id)
-      // The one real light goes out at the crane, comes up behind the door, goes down there, and only then is it back.
+
       let last = [light.intensity, ...light.getWorldPosition(new THREE.Vector3()).toArray()],
         jumped = 0,
         most = 0
@@ -165,7 +164,7 @@ describe('a door that opens', () => {
       expect(way.dot(f) * from).toBeCloseTo(1)
       expect(air.position.distanceTo(spot.position)).toBeLessThan(0.5)
       expect(air.material.uniforms.uT.value).toBeCloseTo(1, 1)
-      // A new run in the middle of it begins with shut doors and clear air.
+
       fake.clear()
       stations.reset()
       run(STEP)

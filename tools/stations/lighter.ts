@@ -1,16 +1,12 @@
-// Takes points out of the shapes in gate.bin and sculpt.bin where nobody can tell from where one stands. Run it after gate.py or sculpt.py.
-//   node tools/stations/lighter.ts public/stations/gate.bin public/stations/sculpt.bin [--try]
-// A point may go when the surface without it stays as near as `far` to where the point was, and is lit and coloured there as before.
-// Points only go and never move, so folds, seams and outlines stay where they are. A shape that is light already is left alone.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { isRecord } from '../../src/stations/packed.ts'
 
-/** How much may differ at a place that lost its point: metres, the length between two normals, a part of the colour. */
 interface Slack {
   far: number
   bend: number
   tint: number
 }
-/** A shape as numbers: points, normals, four colours a point, the run each point belongs to, and corners. */
+
 interface Surface {
   p: number[]
   n: number[]
@@ -27,22 +23,41 @@ interface Shape {
   light?: number
   runs?: { points: number }[]
 }
-/** gate.bin has parts, sculpt.bin has shapes. */
+
 interface Head {
   scale: number
   parts?: Shape[]
   shapes?: Shape[]
 }
 
-/** What one sees from 2 m and more: a machine over one's head. */
+const isMaybeNumber = (x: unknown): x is number | undefined => x === undefined || typeof x === 'number',
+  isRun = (x: unknown): x is { points: number } => isRecord(x) && typeof x.points === 'number',
+  isShape = (x: unknown): x is Shape =>
+    isRecord(x) &&
+    typeof x.name === 'string' &&
+    typeof x.points === 'number' &&
+    typeof x.corners === 'number' &&
+    isMaybeNumber(x.scale) &&
+    isMaybeNumber(x.light) &&
+    (x.runs === undefined || (Array.isArray(x.runs) && x.runs.every(isRun)))
+
+function headOf(x: unknown): Head {
+  const isHead = (h: unknown): h is Head => {
+    if (!isRecord(h) || typeof h.scale !== 'number') return false
+    const all = h.parts ?? h.shapes
+    return Array.isArray(all) && all.every(isShape)
+  }
+  if (!isHead(x)) throw new Error('this is no file of shapes or solids')
+  return x
+}
+
 const HIGH = { far: 0.0025, bend: 1, tint: 0.5 }
-/** Another amount for what one stands closer to, or what there are many of. */
+
 const own = { far: 0.0008, bend: 0.5, tint: 0.15 },
   bare = { far: 0.003, bend: 1, tint: 0.5 },
   link = { far: 0.0025, bend: 1.2, tint: 0.7 },
   up = { far: 0.0035, bend: 1.1, tint: 0.6 }
 const SLACK: Record<string, Slack> = {
-  // One's own hands are half a metre from the eye. Links there are 78 of, each as long as a finger is wide.
   grip: own,
   palm: own,
   hold: own,
@@ -60,7 +75,7 @@ const SLACK: Record<string, Slack> = {
   box: { far: 0.002, bend: 0.9, tint: 0.45 },
   contactor: { far: 0.0015, bend: 0.7, tint: 0.3 },
   bar: { far: 0.002, bend: 0.8, tint: 0.5 },
-  // Over one's head.
+
   gearbox: up,
   motor: up,
   cheek: up,
@@ -73,17 +88,15 @@ const SLACK: Record<string, Slack> = {
   'sprocket-small': up,
 }
 
-/** Easy ones first, so that what is nearly flat is empty before anything round is touched. */
 const ROUNDS = [0.03, 0.15, 0.5, 1, 1],
   MANY = 28
 
-/** g: what readShape gives. s: how much may differ at a place that lost its point: metres, the length between two normals, a part of the colour. Gives the corners that are left. */
 function simpler(g: Surface, s: Slack) {
   const { p, n, c, k } = g,
     points = p.length / 3,
     tri = Int32Array.from(g.i),
     count = tri.length / 3
-  // Points at the same place are one corner of the surface, whatever their colour or normal is.
+
   const spot = new Int32Array(points),
     first = new Map<string, number>()
   for (let v = 0; v < points; v++) {
@@ -113,7 +126,7 @@ function simpler(g: Surface, s: Slack) {
     to: number[] = [],
     next: number[] = [],
     near = { d: 0, u: 0, v: 0 }
-  /** The place on a triangle that is nearest to point q, as parts of its second and third corner. */
+
   function nearest(q: number, a: number, b: number, d: number) {
     const ax = p[a * 3],
       ay = p[a * 3 + 1],
@@ -136,7 +149,6 @@ function simpler(g: Surface, s: Slack) {
     let u = det > 1e-18 ? (xe * ff - xf * ef) / det : -1,
       v = det > 1e-18 ? (xf * ee - xe * ef) / det : -1
     if (u < 0 || v < 0 || u + v > 1) {
-      // Outside: then it is on one of the three edges.
       let best = Infinity
       const on = (s: number, t: number) => {
         const i = x - ex * s - fx * t,
@@ -159,7 +171,7 @@ function simpler(g: Surface, s: Slack) {
     near.u = u
     near.v = v
   }
-  /** What it costs to pull corner u of the surface into its neighbour v: up to 1 is allowed. Fills from and to with the points that take over from each other. */
+
   function cost(u: number, v: number, limit: number) {
     from.length = to.length = 0
     let left = 0
@@ -204,7 +216,7 @@ function simpler(g: Surface, s: Slack) {
         const a = i === q ? r : i,
           b = j === q ? r : j,
           e = l === q ? r : l
-        // It must not turn over, nor lie flat on its edge.
+
         const x1 = p[b * 3] - p[a * 3],
           y1 = p[b * 3 + 1] - p[a * 3 + 1],
           z1 = p[b * 3 + 2] - p[a * 3 + 2],
@@ -226,7 +238,7 @@ function simpler(g: Surface, s: Slack) {
           oy = Z1 * X2 - X1 * Z2,
           oz = X1 * Y2 - Y1 * X2
         if (nx * ox + ny * oy + nz * oz < 0.5 * size * Math.hypot(ox, oy, oz)) return 2
-        // And it must look where its corners look.
+
         if (
           nx * (n[a * 3] + n[b * 3] + n[e * 3]) +
             ny * (n[a * 3 + 1] + n[b * 3 + 1] + n[e * 3 + 1]) +
@@ -252,7 +264,7 @@ function simpler(g: Surface, s: Slack) {
           m = Math.max(m, Math.abs(c[a * 4 + y] * o + c[b * 4 + y] * f + c[e * 4 + y] * h - c[q * 4 + y]))
         tint = m
       }
-      // Nothing is left of this side: then what counts is how far away it was.
+
       if (d === Infinity) d = Math.hypot(p[q * 3] - p[r * 3], p[q * 3 + 1] - p[r * 3 + 1], p[q * 3 + 2] - p[r * 3 + 2])
       worst = Math.max(worst, off[u] + Math.max(d / s.far, bend / s.bend, tint / s.tint))
       if (worst > limit) return 2
@@ -301,11 +313,10 @@ function simpler(g: Surface, s: Slack) {
   return left
 }
 
-/** Both files: the length of a head in JSON, the head, and then for each shape its points (3 x int16), normals (3 x int8), colours (uint8) and corners (uint16), each filled up to 4 bytes. */
 for (const file of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
   const raw = readFileSync(file),
     size = raw.readUInt32LE(0),
-    head = JSON.parse(raw.toString('utf8', 4, 4 + size)) as Head,
+    head = headOf(JSON.parse(raw.toString('utf8', 4, 4 + size))),
     shapes = head.parts ?? head.shapes!,
     colours = head.parts ? 1 : 4,
     body: Buffer[] = []
@@ -316,7 +327,9 @@ for (const file of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
     Kind: { new (from: ArrayBuffer): T; readonly BYTES_PER_ELEMENT: number },
     n: number,
   ) => {
-    const a = new Kind(raw.buffer.slice(raw.byteOffset + at, raw.byteOffset + at + n * Kind.BYTES_PER_ELEMENT))
+    const long = n * Kind.BYTES_PER_ELEMENT
+    if (!(long >= 0 && at + long <= raw.length)) throw new Error(`${file} ends before its shapes do`)
+    const a = new Kind(raw.buffer.slice(raw.byteOffset + at, raw.byteOffset + at + long))
     at += Math.ceil(a.byteLength / 4) * 4
     return a
   }
@@ -326,7 +339,7 @@ for (const file of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
       col = take(Uint8Array, s.points * colours),
       i = take(Uint16Array, s.corners),
       kind: number[] = []
-    // What a point is made of: the number of its run.
+
     if (s.runs)
       s.runs.forEach((r, j) => {
         for (let n = 0; n < r.points; n++) kind.push(j)

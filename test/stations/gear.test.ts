@@ -1,12 +1,11 @@
-// What stands and hangs on the lockers has to hold up from 1 m, where the camera goes.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { gear } from '../../src/stations/gear.ts'
-import { KIND } from '../../src/stations/materials.ts'
+import { KIND } from '../../src/stations/kinds.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 
 const raw = readFileSync('public/stations/sculpt.bin'),
-  shapes = readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
+  shapes = readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 
 const W = 0.38,
   FRONT = 0.45,
@@ -31,7 +30,7 @@ describe('what is on the lockers', () => {
       expect(p.z).toBeGreaterThan(FRONT)
       expect(p.z).toBeLessThan(FRONT + 0.16)
     }
-    // Each edge of the sheet has some of it close by.
+
     const side = (f: (p: { x: number; y: number }) => number) => {
       const far = Math.max(...sheet.map(f))
       return Math.abs(Math.max(...strap.map(f)) - far)
@@ -43,7 +42,7 @@ describe('what is on the lockers', () => {
       (p: { y: number }) => -p.y,
     ] as ((p: { x: number; y: number }) => number)[])
       expect(side(f)).toBeLessThan(0.012)
-    // Its grain and its seam are laid out in metres.
+
     const long = Math.max(...strap.map(p => p.v))
     expect(long).toBeGreaterThan(2.5)
     expect(long).toBeLessThan(3.6)
@@ -55,7 +54,7 @@ describe('what is on the lockers', () => {
     for (const s of [-1, 1]) {
       const one = all.filter(p => p.x * s > 0)
       expect(one.length).toBeGreaterThan(500)
-      // uv is where a point lies in the glove.
+
       const thumb = one.filter(p => p.u < -0.125),
         first = one.filter(p => p.u > -0.11 && p.u < -0.07 && p.v > 0.64)
       expect(thumb.length).toBeGreaterThan(0)

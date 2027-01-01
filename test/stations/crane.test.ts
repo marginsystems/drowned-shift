@@ -1,4 +1,3 @@
-// The show of the salvage crane: the same tease for every pull, an ending by what the find is worth, and no light that flickers.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +9,6 @@ import { ribbon } from '../../src/stations/build.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { createFake } from './fake.ts'
 
-// In the hall the pump costs 900, the smg 1000 and the lever 800 on a wall. No wall sells the carbine.
 const fake = createFake(),
   stations = createStations(fake.ctx)
 fake.ctx.stations = stations
@@ -147,7 +145,7 @@ describe('a pull of the crane', () => {
           }
           was[k] = crane[k]
         }
-        // The one light may only be moved from the lamp to the crate while it is dark.
+
         const now = light(),
           far = Math.hypot(now[1] - before[1], now[2] - before[2], now[3] - before[3])
         if (far > 0.3) jumped = Math.max(jumped, now[0], before[0])
@@ -190,7 +188,7 @@ describe('a pull of the crane', () => {
         low = y - NET.long,
         root = find('crane')
       expect(root.position.x).toBe(a.position.x)
-      // Until it is well above the floor it is in the hatch, and the hatch is open. It never comes down again.
+
       if (low < 0.6) {
         up++
         expect(Math.abs(x - hatch.x) + NET.wide).toBeLessThan(hatch.w / 2)
@@ -207,7 +205,7 @@ describe('a pull of the crane', () => {
     expect(out).toBeLessThan(-3)
     expect([crane.netted, crane.moving, crane.drowned, crane.crate]).toEqual([false, false, false, 0])
     expect(stations.crateAt).toBe(b)
-    // A find that nobody took goes down without a net, and so does an empty hook.
+
     start()
     play('lift')
     play('roll', 'smg')
@@ -217,7 +215,7 @@ describe('a pull of the crane', () => {
     expect(crane.crate).toBe(0)
     fake.crate('move', { seconds: 4, at: b.position })
     run(1, () => expect(crane.netted).toBe(false))
-    // And a new run in the middle of it begins without one.
+
     start()
     play('lift')
     play('roll')
@@ -231,9 +229,7 @@ describe('a pull of the crane', () => {
   })
   it('holds who sits up in the crate: nothing of him goes through the floor or a wall, only over the edge', () => {
     const file = readFileSync('public/stations/sculpt.bin'),
-      { p } = readShapes(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer).get(
-        'drowned',
-      )!,
+      { p } = readShapes(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)).get('drowned')!,
       { w, h, d } = CRANE.crate,
       one = new THREE.Object3D(),
       v = new THREE.Vector3()
@@ -245,7 +241,7 @@ describe('a pull of the crane', () => {
       for (let i = 0; i < p.length; i += 3) {
         v.fromArray(p, i).applyMatrix4(one.matrix)
         if (v.y > h - 0.01) continue
-        // His hand may hang down before the crate, but not through the planks.
+
         const far = Math.max(
           0.022 - v.y,
           Math.abs(v.x) - w / 2 + 0.022,
@@ -253,7 +249,10 @@ describe('a pull of the crane', () => {
         )
         if (far > out) {
           out = far
-          where = `${r.toFixed(2)}: ${v.toArray().map(n => n.toFixed(3))}`
+          where = `${r.toFixed(2)}: ${v
+            .toArray()
+            .map(n => n.toFixed(3))
+            .join()}`
         }
       }
       if (r === 0) {
@@ -340,7 +339,7 @@ describe('a pull of the crane', () => {
     expect(first).toBeGreaterThan(0)
     expect(hand()).toBe(true)
     expect(sits, 'the hand comes first').toBeGreaterThan(first)
-    // The sound of it is timed by the same share.
+
     expect((sits - began) / LONG.roll).toBeGreaterThan(TEASE.sits - 0.01)
     expect((sits - began) / LONG.roll).toBeLessThan(TEASE.sits + 0.05)
     expect(TEASE.sits).toBe(0.46)

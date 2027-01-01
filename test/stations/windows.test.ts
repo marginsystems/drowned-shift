@@ -1,4 +1,3 @@
-// The boarded windows as one sees them: planks that split, hands from outside, blows of the hammer, and what is about to fall.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -6,20 +5,20 @@ import { MAX_BOARDS, STEP } from '../../src/contract.ts'
 import { BOARDS } from '../../src/stations/boards.ts'
 import { mix } from '../../src/stations/build.ts'
 import { createStations, type AllStations } from '../../src/stations/index.ts'
-import { KIND } from '../../src/stations/materials.ts'
+import { KIND } from '../../src/stations/kinds.ts'
 import { createFake, toSurface, type Fake } from './fake.ts'
 
 let fake: Fake, stations: AllStations
 beforeAll(async () => {
   const file = readFileSync('public/stations/sculpt.bin'),
-    bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
-  fake = createFake({ binary: async () => bytes })
-  stations = createStations(fake.ctx) as AllStations
+    bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
+  fake = createFake({ binary: () => Promise.resolve(bytes) })
+  stations = createStations(fake.ctx)
   fake.ctx.stations = stations
   await stations.init()
 }, 60000)
 const run = (s: number, every = 1) => fake.run(stations, s, every)
-/** A new run, with so many planks at w2. */
+
 function start(n = MAX_BOARDS) {
   fake.clear()
   fake.rules.boards.set('w2', n)
@@ -34,7 +33,6 @@ const spot = (id: string) => fake.ctx.world.windows.find(w => w.id === id)!
 const come = (id: string, gait: 'walk' | 'run' | 'sprint' | 'crawl' = 'walk', who = 1) =>
   fake.list.push({ id: who, position: spot(id).outside.clone(), yaw: 0, gait, state: 'window', health: 100 })
 
-/** The points of one plank in the space of its window, those that are drawn at all, with or without its nails. z is out of the wall into the room. */
 function points(id: string, k: number, nails = true) {
   const g = (fake.ctx.scene.getObjectByName(`boards:${id}`)!.children[0] as THREE.Mesh).geometry,
     at = g.getAttribute('position'),
@@ -46,7 +44,7 @@ function points(id: string, k: number, nails = true) {
       out.push([at.getX(i), at.getY(i), at.getZ(i)])
   return out
 }
-/** How far a point is from plank k as it is drawn, without its nails, and how far above its upper or below its lower edge. In front of the wood that is less than 0. */
+
 function toPlank(id: string, k: number, q: THREE.Vector3) {
   const g = (fake.ctx.scene.getObjectByName(`boards:${id}`)!.children[0] as THREE.Mesh).geometry,
     at = g.getAttribute('position'),
@@ -55,7 +53,7 @@ function toPlank(id: string, k: number, q: THREE.Vector3) {
       const v = a[i - (i % 3)]
       return v >= k * each && v < (k + 1) * each && g.getAttribute('kind').getX(v) === KIND.wood
     })
-  // Where the wood is cut beside the hand: every side of a triangle that crosses there.
+
   const cut: number[] = []
   for (let i = 0; i < index.length; i++) {
     const a = index[i],
@@ -70,7 +68,7 @@ function toPlank(id: string, k: number, q: THREE.Vector3) {
   }
 }
 const ends = (list: number[]) => [Math.min(...list), Math.max(...list)]
-/** What of plank k is on the wall: how many points, and how long that piece is, along itself: it may lean. */
+
 function onWall(id: string, k: number) {
   const p = points(id, k).filter(([, y, z]) => y > spot(id).sill - 0.3 && z > 0.1 && z < 0.3)
   let long = Infinity
@@ -80,11 +78,11 @@ function onWall(id: string, k: number) {
   }
   return { all: p.length > 0 && p.length === points(id, k).length, some: p.length, long }
 }
-/** The face of the wall of the hall, in the space of a window. The nails go into it. */
+
 const WALL = 0.15
-/** How far the farthest point of a plank is out of the wall. */
+
 const out = (id: string, k: number) => ends(points(id, k).map(q => q[2]))[1] - WALL
-/** How far a plank that is still whole bows, between its two ends. */
+
 function arch(id: string, k: number) {
   const p = points(id, k, false),
     [from, to] = ends(p.map(q => q[0])),
@@ -106,20 +104,20 @@ function arch(id: string, k: number) {
   return most
 }
 const claws = (id: string) => fake.ctx.scene.getObjectByName(`boards:${id}`)!.getObjectByName('drowned hands')!
-/** The hands that the stations draw at a window, in its space: only those of one that crawls. */
+
 const hands = (id: string) => {
   const c = claws(id)
   return c.visible
     ? ['drowned hand left', 'drowned hand right'].map(n => c.getObjectByName(n)!).filter(h => h.visible)
     : []
 }
-/** Where the hands of the one with this number are said to lie on the wood, in the space of a window: only those that are on it. */
+
 const told = (id: string, who = 1) => {
   const g = stations.grip!(who),
     root = fake.ctx.scene.getObjectByName(`boards:${id}`)!
   return g ? g.at.filter((_, s) => g.on[s] > 0).map(at => ({ position: root.worldToLocal(at.clone()) })) : []
 }
-/** How many bits are in the air. */
+
 function flying() {
   const m = fake.ctx.scene.getObjectByName('stations:bits') as THREE.InstancedMesh,
     e = m.instanceMatrix.array
@@ -133,7 +131,6 @@ describe('a plank that breaks', () => {
     start()
     come('w2')
     for (let k = MAX_BOARDS - 1; k > 0; k--) {
-      // the last one takes its stump along, see below
       run(1.8)
       fake.tear('w2')
       run(1.4, 3)
@@ -180,7 +177,7 @@ describe('a plank that breaks', () => {
     expect(near, 'all of it is in the room').toBeGreaterThan(0.1)
     expect(far, 'and does not fly through it').toBeLessThan(3)
     expect(high, 'or into the eyes of somebody who may stand there').toBeLessThan(1.35)
-    // Nobody pulls, but all of them go in a moment: the first five leave their stumps on the wall, and those come down with the last one.
+
     start()
     for (let k = MAX_BOARDS - 1; k > 0; k--) {
       fake.tear('w2')
@@ -246,7 +243,6 @@ describe('a plank that breaks', () => {
 })
 
 describe('the hands of the drowned', () => {
-  // Who stands holds it with the hands of its own body, which go where they are told. Who crawls has those that the stations draw.
   it.each([
     ['walk', told],
     ['crawl', hands],
@@ -257,7 +253,6 @@ describe('the hands of the drowned', () => {
       expect(hands('w2').length).toBe(0)
       come('w2', gait)
       for (let k = MAX_BOARDS - 1; k >= 0; k--) {
-        // With two planks left one would see that no body hangs on those arms.
         if (gait === 'crawl' && k === 1) {
           for (let i = 0; i < 108; i++) {
             run(STEP)
@@ -269,14 +264,14 @@ describe('the hands of the drowned', () => {
         let held = 0,
           most = 0
         const was = new THREE.Vector3(),
-          long = gait === 'crawl' ? 125 : 108 // who crawls is slower, and so is its second hand
+          long = gait === 'crawl' ? 125 : 108
         for (let i = 0; i < long; i++) {
           run(STEP)
           const h = hands('w2')
           if (i < 40 || !h.length) continue
           held = Math.max(held, h.length)
           const at = h[0].position
-          // Its fingers lie round an edge: the plank is right there, and the hand is above or below it, never in the middle of the wood.
+
           const { near, over } = toPlank('w2', k, at)
           expect(near, `plank ${k}, step ${i}`).toBeLessThan(0.01)
           expect(over, `plank ${k}, step ${i}`).toBeGreaterThan(-0.01)
@@ -321,7 +316,7 @@ describe('the hands of the drowned', () => {
           planks = fake.rules.boards.get(id)!
         alone.set(id, there ? 0 : (alone.get(id) ?? 0) + 1)
         bare.set(id, planks ? 0 : (bare.get(id) ?? 0) + 1)
-        // They need a moment to draw back.
+
         if (alone.get(id)! > 12 || bare.get(id)! > 12) expect(hands(id).length, `${id}, step ${i}`).toBe(0)
       }
     }
@@ -363,7 +358,7 @@ describe('the hands of the drowned', () => {
       expect(on, gait).toBeGreaterThan(400)
     }
   })
-  /** Goes through so many steps, with something that happens before each. A hand that comes begins outside, one that is there never leaps. Gives how many steps one was seen in, and how often one came. */
+
   function watch(steps: number, before: (i: number) => void) {
     const was = [new THREE.Vector3(), new THREE.Vector3()],
       seen = [false, false]
@@ -396,7 +391,6 @@ describe('the hands of the drowned', () => {
     expect(came).toBeGreaterThan(5)
   })
   it('do not turn up on a plank that another one still holds, nor when one that stands falls and crawls on', () => {
-    // Each takes over from the one before while its hands are on the wood.
     start()
     let who = 1
     const { there, came } = watch(900, i => {
@@ -424,7 +418,7 @@ describe('the hands of the drowned', () => {
 
 describe('a plank that is nailed up', () => {
   const HOLD = 0.75
-  /** Nails one up at w2 as rules counts it. Gives for each step the progress, how far the nail still stands out, and how far the plank is off the wall. */
+
   function nail(hold: number) {
     start(3)
     fake.ctx.player.position.set(-6.4, 0, -5.4)
@@ -548,7 +542,7 @@ describe('a window that is about to fall', () => {
       ]) {
         const a = points(id, lower, false),
           b = points(id, upper, false)
-        // A line between their silhouettes must clear even the ragged ends.
+
         let gap = -Infinity
         for (let i = -32; i <= 32; i++) {
           const height = ([x, y]: number[]) => y - (x * i) / 200

@@ -1,15 +1,13 @@
-// What happens in front of the eyes once a tin is paid for: it leaps out of the locker into the hand, the lid peels back, it
-// is eaten, thrown away, and what it does runs up the arm. The hands go with the camera, and so does the tin until it is thrown.
 import * as THREE from 'three'
 import type { Ctx, PerkId } from '../contract.ts'
 import type { Piece } from './batch.ts'
 import { clamp, jitter, Kit, mix, noise, picture, smooth } from './build.ts'
-import { KIND, type Look, type Rect } from './materials.ts'
+import { KIND } from './kinds.ts'
+import type { Look, Rect } from './materials.ts'
 import { away, eyes } from './place.ts'
 import { FORM, HELD, LIDS, pieces, TINS, type OpenTin } from './tins.ts'
 import { createVeins, traceVeins } from './veins.ts'
 
-/** Seconds after rules has sold it: the door is open, the tin is in the hand, the lid moves, it is eaten, it is thrown, the veins run, and the gun may come up. */
 export const EAT = {
   door: 0.16,
   light: 0.34,
@@ -20,10 +18,10 @@ export const EAT = {
   veins: [1.52, 2.3],
   total: 2.3,
 } as const
-/** An empty tin: metres that it gets away from the player, and seconds that it lies there. It goes when nobody looks. */
+
 export const EMPTY = { reach: 1.75, lies: 30, most: 60 } as const
 const G = 9.8
-/** What runs through the veins: the colour of the tin, at its strongest. */
+
 const BLOOD: Record<PerkId, number> = {
   ironbelly: 0xff3a1c,
   quickhands: 0xffb414,
@@ -31,7 +29,6 @@ const BLOOD: Record<PerkId, number> = {
   secondwind: 0xa04cff,
 }
 
-/** Where the way of an empty tin leads, and how it turns on it. */
 interface Fall {
   from: THREE.Vector3
   to: THREE.Vector3
@@ -57,7 +54,7 @@ interface Can {
   at: number
   fall: Fall
 }
-/** Where the cradle, the place of the tin in the hands, is at a time: x, y, z before the eye, and how far it is tipped to the mouth and to the side. */
+
 const REST: Record<PerkId, readonly [y: number, z: number, tip: number]> = {
   ironbelly: [-0.2, -0.37, 0.34],
   quickhands: [-0.125, -0.33, 0.62],
@@ -85,13 +82,12 @@ function cradle(id: PerkId, s: number, out = place): Float64Array {
   out[4] = away * 0.75
   return out
 }
-/** Part of the lid that is off, 0..1: two pulls. */
+
 const pulled = (s: number) => {
   const x = clamp((s - EAT.lid[0]) / (EAT.lid[1] - EAT.lid[0]))
   return 0.46 * smooth(x, 0, 0.46) + 0.54 * smooth(x, 0.54, 1)
 }
 
-/** A picture that is light itself, in as many strengths as asked for. Each is one more shape of the same piece. */
 export function glows(
   r: Rect,
   w: number,
@@ -114,17 +110,17 @@ export function glows(
 
 export interface Meal {
   readonly eating: boolean
-  /** Rules has sold this one. from is the tin on its shelf. */
+
   start(id: PerkId, from: THREE.Object3D): void
-  /** It is over, or it is broken off. Whatever is in the hand falls. */
+
   stop(up?: boolean): void
   reset(): void
   step(dt: number): void
   frame(t: number): void
-  /** The empty tins, for whoever wants to know. */
+
   readonly cans: readonly Readonly<Can>[]
 }
-/** free says whether a place on the floor is clear of the lockers. */
+
 export function createMeal(
   ctx: Ctx,
   look: Look,
@@ -140,7 +136,7 @@ export function createMeal(
   hand.visible = false
   hand.add(left, right)
   look.root.add(hand)
-  // One hand for each tin, lit by it, and one that is open when it is thrown.
+
   const holds = new Map<PerkId, THREE.Object3D>(),
     pinches = new Kit(),
     pinch = look.shapes.get('pinch'),
@@ -222,7 +218,7 @@ export function createMeal(
         ),
   )
   open.add(veins.mesh)
-  // Steam from the tin, and the breath after it.
+
   const STEAM = 9,
     BREATH = 4,
     FAINT = 9,
@@ -246,7 +242,6 @@ export function createMeal(
     }
   })
 
-  /** last: no steam and no breath begins later than this, because the meal was over by then. */
   let eat = -1,
     since = 99,
     last = 0,
@@ -269,21 +264,20 @@ export function createMeal(
   const seeing = () => {
     eyes(ctx, eye, q)
   }
-  /** The place of the tin in the hands, in the world: into v and r. */
+
   function held(id: PerkId, s: number) {
     const c = cradle(id, s)
     r.copy(q).multiply(lay2.setFromEuler(e.set(c[3], 0, c[4])))
     v.set(c[0], c[1], c[2]).applyQuaternion(q).add(eye)
   }
   const lay2 = new THREE.Quaternion()
-  /** How far the lowest point of it is under its origin when it is turned like this. */
+
   function under(c: Can, turn: THREE.Quaternion): number {
     let low = 0
     for (const p of c.tin.hull) low = Math.min(low, m1.copy(p).applyQuaternion(turn).y)
     return -low * HELD[c.id].scale
   }
 
-  /** Lets go of it: looks for a clear way over the floor, best to the left and ahead, and works out how it falls along it. */
   function toss(c: Can, s: number) {
     seeing()
     held(c.id, s)
@@ -299,7 +293,7 @@ export function createMeal(
     f.floor = feet.y
     let best = 0,
       side = 1
-    /** What is left of max metres from here over the floor before a wall, and it stays this far from the wall itself. */
+
     const room = (from: THREE.Vector3, way: THREE.Vector3, max: number, off: number) => {
       const hit = ctx.world.ray(from, way, max + 1)
       return hit ? Math.min(max, hit.distance - off / Math.max(0.15, -hit.normal.dot(way))) : max
@@ -309,7 +303,7 @@ export function createMeal(
       let far: number = EMPTY.reach
       for (const y of [0.09, 0.45])
         far = Math.min(far, room(high.copy(feet).addScaledVector(Y, y), m3, EMPTY.reach, 0.16))
-      // The floor must be flat all the way, and no locker on it.
+
       for (let d = 0.2; d <= far; d += 0.2) {
         high.copy(feet).addScaledVector(m3, d)
         if (
@@ -321,7 +315,7 @@ export function createMeal(
         }
       }
       if (far < best + 0.15) continue
-      // A tall one needs room beside its way: its top points to where there is some.
+
       const over = [1, -1].find(
         k =>
           room(
@@ -342,7 +336,7 @@ export function createMeal(
     f.long = f.axis.length()
     if (f.long < 0.05) f.axis.copy(ahead)
     f.axis.normalize().cross(Y).negate()
-    // Round ones roll on their side, the flat one slides on its foot, the block comes to lie on its broad face.
+
     const round = c.id === 'ironbelly' || c.id === 'secondwind'
     m1.copy(f.axis)
     m2.copy(Y)
@@ -364,7 +358,7 @@ export function createMeal(
     c.state = 'floor'
     c.at = ctx.now
   }
-  /** Its place t seconds after it was let go. The same time gives the same place, so nothing has to be kept. */
+
   function fallen(c: Can, t: number) {
     const f = c.fall,
       [t1, t2, t3] = f.t,
@@ -374,13 +368,13 @@ export function createMeal(
       roll = clamp((t - t1) / 1.5),
       slow = 1 - (1 - roll) ** 2,
       along = 0.64 * air + 0.36 * slow
-    let turn = 0
+    let turn: number
     if (c.id === 'quickhands') turn = f.roll * air
     else if (c.id === 'sealegs') turn = mix(0, Math.PI * 2, air) + (Math.PI / 2) * smooth(a, 0, 1)
     else turn = Math.PI * 2 * air + (f.roll - Math.PI * 2) * slow
     lay2.copy(f.turn).slerp(f.rest, smooth(air, 0, 0.9))
     r.setFromAxisAngle(f.axis, turn)
-    // A flat tin rings like a coin before it lies still.
+
     if (c.id === 'quickhands' || c.id === 'sealegs') {
       const k = Math.max(0, t - t1 - (c.id === 'sealegs' ? t2 : 0)),
         rock = t > t1 ? 0.3 * Math.exp(-4.5 * k) * Math.sin(k * 22) : 0
@@ -397,7 +391,7 @@ export function createMeal(
     v.y = f.floor + 0.0018 + Math.max(0, hop) + under(c, r)
   }
   const lay3 = new THREE.Quaternion()
-  /** The lid at a stage of its way off, and what is left to eat. gone: it is no longer on the tin. */
+
   function show(c: Can, off: number, eaten: number, gone = false) {
     const i = Math.round(off * (LIDS - 1)),
       cap = c.id === 'secondwind',
@@ -468,7 +462,7 @@ export function createMeal(
     },
     step(dt) {
       if (since < 9) since += dt
-      // Rules lets go of the gun in the same step in which it sells the tin, so the hands are asked for in every step.
+
       if (eat >= 0) {
         eat += dt
         if (mine?.state === 'hand' && eat >= EAT.toss) toss(mine, EAT.toss)
@@ -518,7 +512,7 @@ export function createMeal(
           fly = clamp((s - 0.06) / (EAT.catch - 0.06)),
           to = HELD[id].scale
         show(mine, off, smooth(s, EAT.eat[0], EAT.eat[1] - 0.03), s > EAT.lid[1] + 0.18)
-        // It leaps off its shelf and into the hand, and once round itself.
+
         if (fly < 1) {
           const k = 1 - (1 - fly) ** 1.7
           o.position.copy(shelf).lerp(v, k)
@@ -530,7 +524,7 @@ export function createMeal(
           o.quaternion.copy(r)
           o.scale.setScalar(to)
         }
-        // The other hand: at the ring, at the key, or on the cap.
+
         const at = off * (LIDS - 1),
           i = Math.min(LIDS - 2, Math.floor(at)),
           part = at - i,
@@ -545,7 +539,7 @@ export function createMeal(
         right.visible = s > 0.2 && leave < 1
         m1.set(leave * 0.34, leave * 0.07 - leave * leave * 0.44, 0)
         right.position.set(v.x + come * 0.22 + m1.x, v.y - come * 0.34 + m1.y, v.z + come * 0.1)
-        // The lid goes away with it.
+
         if (leave > 0) {
           m1.applyQuaternion(lay2.setFromEuler(left.rotation).invert()).divideScalar(to)
           mine.lid.position.add(m1)
@@ -555,7 +549,7 @@ export function createMeal(
         else if (mine.key) right.rotation.set(0.1 + stroke * 0.7, Math.PI + 0.35, -0.25)
         else right.rotation.set(0.15 + off * 0.9, Math.PI + 0.12, 0.1)
       } else right.visible = false
-      // The empty hand comes up before the eyes, and it runs up through the glove.
+
       const rise = smooth(s, EAT.veins[0] - 0.02, EAT.veins[0] + 0.2),
         sink = smooth(s, EAT.total - 0.2, EAT.total)
       open.visible = rise > 0 && sink < 1

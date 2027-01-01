@@ -1,4 +1,3 @@
-// At a third of the speed three pictures are drawn for every step. Whatever moves has to move in all of them, and not once a step.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, expect, it } from 'vitest'
@@ -10,15 +9,14 @@ let fake: Fake, stations: AllStations
 beforeAll(async () => {
   const file = readFileSync('public/stations/sculpt.bin')
   fake = createFake({
-    binary: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
+    binary: () => Promise.resolve(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)),
   })
-  stations = createStations(fake.ctx) as AllStations
+  stations = createStations(fake.ctx)
   fake.ctx.stations = stations
   await stations.init()
   stations.reset()
 }, 60000)
 
-/** Points of everything that is seen, by name: three for a rigid thing, and some of the points of a mesh that is written anew. */
 function probe(): Map<string, number[]> {
   const out = new Map<string, number[]>(),
     v = new THREE.Vector3(),
@@ -77,10 +75,7 @@ const far = (a: number[], b: number[]) => {
     m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]))
   return m
 }
-/**
- * Plays it with a picture at both ends of every step, and says what moved mostly between two steps, where nothing is drawn.
- * What comes or goes does so all at once, and there is nothing between. But it blinks when it is there for less than two steps, or back in the same place within two.
- */
+
 function stutter(seconds: number, each: (n: number) => void = () => {}): string[] {
   const jumps = new Map<string, { jump: number; move: number; n: number }>(),
     turned = new Map<string, { picture: number; at: number[] }>(),

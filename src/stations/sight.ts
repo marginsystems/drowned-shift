@@ -1,12 +1,9 @@
-// Which places can be in the picture. From room to room one looks through a doorway, so what stands in the next room is drawn only
-// while its door is open and in view, and then only what the doorway shows. Without this the crane is drawn behind every wall.
 import * as THREE from 'three'
 import type { Ctx, DoorSpot, ZoneId } from '../contract.ts'
 import type { Batch, Group } from './batch.ts'
 
-/** Left, bottom, right, top of the picture, each from -1 to 1. */
 type Part = [number, number, number, number]
-/** What is shown and hidden together. zones: the rooms that it can be seen from, or null when it moves about. always: it is wherever the player is. */
+
 export interface Place {
   name: string
   zones: readonly ZoneId[] | null
@@ -17,9 +14,8 @@ export interface Place {
   shows: boolean
 }
 
-/** Metres. What stands this near to the picture is kept, because its shadow may lie in there. In a hundred places of the real map no shadow was missing without it either, and it costs 2 % of the triangles. */
 const SHADOW = 2
-/** Frames stand a little before the wall, and an eye that sways must not come before its room. */
+
 const LOOSE = 0.3,
   NEAR = 0.02,
   ALL: Part = [-1, -1, 1, 1]
@@ -40,7 +36,7 @@ const see = (x: number, y: number) => {
   if (y < y0) y0 = y
   if (y > y1) y1 = y
 }
-/** The part of `within` that the box from low to high covers in the picture, or false when it covers none of it. */
+
 function covers(within: Part, part: Part): boolean {
   const e = m.elements
   x0 = y0 = Infinity
@@ -55,7 +51,7 @@ function covers(within: Part, part: Part): boolean {
     at[i * 3 + 2] = w
     if (w >= NEAR) see(at[i * 3] / w, at[i * 3 + 1] / w)
   }
-  // Where an edge goes past the eye, what counts is the place at which it leaves the picture.
+
   for (let n = 0; n < 24; n += 2) {
     const i = EDGES[n] * 3,
       j = EDGES[n + 1] * 3,
@@ -75,10 +71,10 @@ function covers(within: Part, part: Part): boolean {
 
 export interface Sight {
   readonly places: readonly Place[]
-  /** Leaves out of the next picture what this camera cannot see, and draws simpler what is far from it. Its matrices must be up to date. */
+
   look(camera: THREE.Camera): void
 }
-/** One can look through a net at any time, and through any other door from the moment it is paid for. */
+
 export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
   const rooms = new Map<ZoneId, { part: Part; seen: boolean }>(),
     way: ZoneId[] = [],
@@ -120,7 +116,7 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
         a = (d.size.w / 2) * c + LOOSE,
         b = (d.size.w / 2) * s + LOOSE,
         { x, y, z } = d.position
-      // Down to its own image in the floor, because a puddle shows what is behind it as well.
+
       low.set(x - a, -y - d.size.h - LOOSE, z - b)
       high.set(x + a, y + d.size.h + LOOSE, z + b)
       if (covers(within, part)) go(to, part)
@@ -141,7 +137,7 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
     high.set(x + r, y + r, z + r)
     return covers(part, spare)
   }
-  // In the room that the eye is in stays also what is only near the picture: its shadow may lie in there.
+
   const shown = (z: ZoneId, here: ZoneId, b: THREE.Sphere) => {
     const r = room(z)
     return r.seen && inPart(b, r.part, z === here ? SHADOW : 0)
@@ -153,7 +149,7 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
       m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       eye.setFromMatrixPosition(camera.matrixWorld)
       const here = ctx.world.zoneAt(eye)
-      // From the sea one looks in through the windows, and in a wall one is nowhere: then all of them are open. The same when somebody asks for all there is, see everything.ts in core.
+
       const whole = here === null || (!!first && !first.frustumCulled)
       if (whole) for (const z of rooms.keys()) add(z, ALL)
       else go(here, ALL)
@@ -176,11 +172,11 @@ export function createSight(ctx: Ctx, places: Place[], solid: Batch): Sight {
         let on = !p.zones && zone === null
         if (p.zones) {
           for (const z of p.zones)
-            if (shown(z, here!, ball!)) {
+            if (shown(z, here, ball!)) {
               on = true
               break
             }
-        } else if (zone !== null) on = shown(zone, here!, ball!)
+        } else if (zone !== null) on = shown(zone, here, ball!)
         show(p, on)
       }
       solid.near(eye)
