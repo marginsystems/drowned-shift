@@ -47,7 +47,7 @@ interface FakeWeapons {
   reloading: number
 }
 
-interface FakeGame {
+export interface FakeGame {
   ctx: Ctx
   bus: Bus
   fx: { shot: Ctx['fx']['shot']; timeScale: number }

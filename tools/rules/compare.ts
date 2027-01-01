@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { between, PLAYERS, pick, play } from './simulate.ts'
 
-export interface Played {
+interface Played {
   tide: number
   earned: number[]
   seconds: number[]

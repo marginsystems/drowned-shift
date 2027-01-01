@@ -2,7 +2,8 @@ import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MAX_BOARDS, type HitPart } from '../../src/contract.ts'
 import { DIRECTOR, GAIT, SCRIP, TIDE, pickGait } from '../../src/rules/table.ts'
-import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { GUNS } from '../../tools/rules/cannery/guns.ts'
 import { by, clearTo, press, risen, shoot, standAt, state } from './kit.ts'
 
 describe('the table', () => {

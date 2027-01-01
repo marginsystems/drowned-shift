@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OVERHAUL, USE } from '../../src/rules/table.ts'
-import { GUNS, startCannery } from '../../tools/rules/cannery.ts'
+import { startCannery } from '../../tools/rules/cannery.ts'
+import { GUNS } from '../../tools/rules/cannery/guns.ts'
 import { by, press, standAt } from './kit.ts'
 
 async function owner(scrip = 1e6) {

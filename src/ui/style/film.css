@@ -1,0 +1,123 @@
+.hud {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.16s;
+  text-shadow:
+    0 0 2px #000,
+    0 1px 2px #000,
+    0 0 0.3em #000c,
+    0 0 0.7em #000b;
+  pointer-events: none;
+}
+
+[data-screen='play'] .hud {
+  opacity: 1;
+}
+
+[data-screen='play'] .hud.gone {
+  opacity: 0;
+  transition-duration: 1.2s;
+}
+
+.film {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s 0.16s;
+}
+
+[data-screen='play'].away .film {
+  visibility: visible;
+  transition: none;
+}
+
+.film i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 9vh;
+  background: #000;
+  transform: translateY(-101%);
+  transition: transform 0.16s ease-in;
+}
+
+.film i + i {
+  top: auto;
+  bottom: 0;
+  transform: translateY(101%);
+}
+
+[data-screen='play'].away .film i {
+  transform: none;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.film i span {
+  position: absolute;
+  right: var(--right);
+  top: 50%;
+  transform: translateY(-50%);
+  font-style: normal;
+  color: var(--dim);
+}
+
+.where {
+  visibility: hidden;
+  position: absolute;
+  left: max(var(--left), env(safe-area-inset-left));
+  bottom: calc(9vh + 1.6em);
+  display: grid;
+  gap: 0.4em;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000,
+    0 0 0.5em #000d,
+    0 0 1.2em #000a;
+}
+
+.where b {
+  font:
+    400 min(3.4em, 7.8vw)/1 Tin,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.where span {
+  font:
+    700 1.5em/1 Ribbon,
+    monospace;
+}
+
+[data-screen='play'].away .where {
+  visibility: visible;
+}
+
+.where :is(b, span) {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.where.place b,
+.where.hour span {
+  opacity: 1;
+  transition-duration: 0.8s;
+}
+
+#ui.away :is(.hud, .touch) {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+:is(.purse, .tins, .finds, .other) {
+  transition: opacity 0.2s;
+}
+
+#ui.slow :is(.staff, .purse, .tins, .finds, .other, .slot, .help.on) {
+  opacity: 0.25;
+}

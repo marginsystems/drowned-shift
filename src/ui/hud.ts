@@ -1,20 +1,11 @@
 import type { Ctx } from '../contract.ts'
-import {
-  ARC_LIFE,
-  CARD_LIFE,
-  COMBO,
-  GAIN_LIFE,
-  MARK_LIFE,
-  NEWS_LIFE,
-  NO_LIFE,
-  coneRadius,
-  fewLeft,
-  type Model,
-} from './model.ts'
+import { ARC_LIFE, CARD_LIFE, GAIN_LIFE, MARK_LIFE, NEWS_LIFE, NO_LIFE, type Model } from './model.ts'
 import { createCard } from './card.ts'
+import { COMBO } from './combo.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
 import { createForeman } from './foreman.ts'
+import { coneRadius, fewLeft } from './sight.ts'
 import type { Teacher } from './teach.ts'
 import { FINDS, FIND_ORDER, TINS, TIN_ORDER, money } from './words.ts'
 

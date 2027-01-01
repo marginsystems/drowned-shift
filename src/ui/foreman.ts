@@ -1,6 +1,6 @@
 import type { Ctx, DoorSpot } from '../contract.ts'
 import { counter, el, styler, svg, toggler, writer } from './dom.ts'
-import { bearing } from './model.ts'
+import { bearing } from './sight.ts'
 
 interface KeyStep {
   waypoint: DoorSpot

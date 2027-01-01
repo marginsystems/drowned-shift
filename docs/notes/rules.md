@@ -204,6 +204,63 @@ Every number of the rules. `docs/DESIGN.md` says where they started.
 
 ## Tools
 
+### tools/rules/cannery.ts
+
+- A cannery without pictures, for the tests and for the balance. It stands in for world, player, weapons and zombies behind the contract, so that the rules run in node exactly as in the game. Its parts are in `tools/rules/cannery/`.
+- The numbers are copied from the real parts, and `tools/rules/README.md` says from which commit: the guns from `src/weapons/table.ts`, how the player heals from `src/player/tune.ts`, the drowned from `src/zombies/tuning.ts`, and what stands in no table there from `src/zombies/sim.ts`.
+- **`keep`.** Every event stays in the log. The balance turns it off.
+- **`step`** has the order of `src/main.ts`.
+
+### tools/rules/cannery/drowned.ts
+
+- **`GAITS`.** `speed` is metres per second, `board` seconds for one plank, `climb` for the climb, `windup` until a blow lands and `after` from there until it can move on: the mean of its blows.
+- **`quicker`, `most`.** Each tide after the first a little quicker, up to this much.
+- **`rise`, `look`.** Seconds to come out of the water and to look at the lights: `RISE.seconds` and `RISE.stare` of `src/zombies/tuning.ts`.
+- **`way`, `slip`.** Then metres to the window and up the slip. On the map it is 8.3 and 13, from up to 0.8 further out to 0.66 before it, and the last metre goes slower: worth 0.56 more.
+- **`stare`, `glance`, `first`, `again`.** All but the walkers stop and stare when they first see somebody. Later each stops for a look now and then: how long, how soon after the window, and how soon again. They come from `hunt` and `chase` in `src/zombies/sim.ts`, not from `RISE.stare`.
+- **`start`, `reach`, `atOnce`, `apart`.** A blow starts this near and lands this near. No more than so many swing at once, and never closer together than `apart`.
+- **`stagger`, `push`, `steady`.** A hit that takes this share of the health or pushes harder than this makes it stagger, longer for a harder one, and not again at once. One that crawls does not stagger.
+- **`down`.** A hit that pushes harder than this, or a blast that takes this share of its health, throws it on the floor, however little it hurts. It lies, then gets up, and can be thrown down again while it does. The seconds were measured in the browser.
+
+### tools/rules/cannery/guns.ts
+
+- Spread and recoil are not copied and nothing here reads them: the contract wants the fields. Whether a shot hits is up to the skill of the simulated player and the distance, see `shoot` in `tools/rules/player.ts`.
+- **`FEEL`.** `push` is how hard a hit pushes: above `DROWNED.push` it makes them stagger however little it hurts. `far` is the share of the damage left at twice the range, `through` after each body. `raise` and `lower` are the seconds to raise the gun and to put it away.
+- **`QUICK`.** With Quick Hands a reload is this much faster.
+- **`BLAST`.** What goes off where it lands.
+
+### tools/rules/cannery/hands.ts
+
+- **`Play`.** What the player does. Tests and simulated players write here.
+
+### tools/rules/cannery/map.ts
+
+- Four rooms round the middle, seen from above, x to the right and z down. They meet at 0, 0.
+- Yaw 0 looks along -z.
+
+### tools/rules/cannery/player.ts
+
+- After Second Wind the player is up again: whole, safe for a moment, and with room around.
+- Whoever heals is whole `HEAL.wait` and `HEAL.time` after the last hit, however much was gone.
+- Nobody walks through a body. What is left of the step goes along it.
+
+### tools/rules/cannery/weapons.ts
+
+- **`times`.** How many times the damage it came with a gun does after its overhauls.
+
+### tools/rules/cannery/world.ts
+
+- **`via`.** The next door on the way through open doors. It searches breadth first from the goal, so the first door found is on the shortest way.
+- **`path`.** The doors on the way and then the goal. Unlike the way on the real map it does not begin with where one stands.
+
+### tools/rules/cannery/zombies.ts
+
+- They climb through a window one at a time. Only the slip has room for more.
+- Behind doors that are all shut there is no way: one waits there, and does not strike through a wall.
+- It stops to stare, but not in a doorway, and not when somebody is close.
+- It goes through a door for good: past its line, so that the next room is where it stands.
+- They keep each other at arm's length. A pair a step is enough for that.
+
 ### tools/rules/player.ts
 
 - A simulated player that knows what a person in its place could know. It buys by pressing use in front of a thing, so the rules can refuse it like anybody else.

@@ -1,0 +1,147 @@
+.card {
+  position: relative;
+  width: 15em;
+  padding: 0.8em 0.8em 0.9em;
+  background: var(--manila);
+  color: #3a2a1a;
+  text-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 1.5em) 0, 100% 1.5em, 100% 100%, 0 100%);
+  line-height: 1.2;
+}
+
+.card .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 1.5em 0.45em 0;
+  border-bottom: 2px solid var(--print);
+  color: var(--print);
+}
+
+.card .head span {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+
+.card .head b {
+  font-weight: 500;
+}
+
+.card .cols,
+.card .row {
+  display: grid;
+  grid-template-columns: 2.6em 1fr 1fr 2.6em;
+  align-items: center;
+}
+
+.card .cols {
+  color: var(--print);
+  font-size: 0.92em;
+  padding: 0.25em 0;
+}
+
+.card .row {
+  height: 1.7em;
+  border-top: 1px solid #8a3b2c66;
+}
+
+.card .row > * {
+  padding: 0 0.3em;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  border-left: 1px solid #8a3b2c66;
+}
+
+.card .row > :first-child {
+  border-left: 0;
+  font-weight: 700;
+  color: var(--print);
+}
+
+.card .row i {
+  font:
+    700 1.12em/1 Ribbon,
+    monospace;
+  color: var(--violet);
+  transform: rotate(-1.4deg) translateY(0.06em);
+  mix-blend-mode: multiply;
+}
+
+.card .row i + i {
+  transform: rotate(1.1deg) translateY(-0.02em);
+}
+
+.card .row em {
+  font-style: normal;
+  justify-content: flex-end;
+}
+
+.card :is(.cols span:last-child) {
+  text-align: right;
+  padding-right: 0.3em;
+}
+
+.card .cols span {
+  padding-left: 0.3em;
+}
+
+.stamp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(4.3em + 1.7em * (var(--n, 0) + 0.5));
+  display: none;
+  justify-content: center;
+  color: #b0301b;
+  mix-blend-mode: multiply;
+}
+
+.stamp span {
+  padding: 0.12em 0.45em 0.2em;
+  border: 0.13em solid;
+  border-radius: 0.2em;
+  font:
+    400 2.1em/1 Tin,
+    sans-serif;
+  rotate: -7deg;
+  opacity: 0.82;
+}
+
+.card.lost .stamp {
+  display: flex;
+}
+
+.slot {
+  position: absolute;
+  right: var(--right);
+  top: max(4.6em, 12vh);
+  transform: translateX(calc(100% + 130px + env(safe-area-inset-right))) rotate(4deg);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1),
+    opacity 0.2s;
+  filter: brightness(0.72) drop-shadow(0 0.3em 0.8em #000b);
+}
+
+.slot.on {
+  transform: rotate(0.6deg);
+}
+
+.slot .card {
+  font-size: 0.92em;
+}
+
+.slot.on .row.last i:not(:empty) {
+  animation: punch 0.2s 0.32s both cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes punch {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}

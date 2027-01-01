@@ -4,7 +4,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { startCannery } from './cannery.ts'
 import { createPlayer, SKILLS, type Skill } from './player.ts'
 
-export const LAST = 60
+const LAST = 60
 const STEP = 1 / 30
 
 export interface Run {

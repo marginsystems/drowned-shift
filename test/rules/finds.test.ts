@@ -1,9 +1,11 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { PickupId } from '../../src/contract.ts'
+import { createDice } from '../../src/core/random.ts'
 import { createFinds } from '../../src/rules/finds.ts'
 import { CRANE, FIND, OVERHAUL, TIDE, TIN } from '../../src/rules/table.ts'
-import { GUNS, seeded, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { GUNS } from '../../tools/rules/cannery/guns.ts'
 import { by, clearTo, hold, press, risen, shoot, standAt, state } from './kit.ts'
 
 async function rich(seed = 1) {
@@ -570,11 +572,11 @@ describe('whatever is pressed', () => {
   ]
   it.each(Array.from({ length: 24 }, (_, i) => [i]))('the books are right (seed %i)', async seed => {
     const c = await startCannery(seed),
-      dice = seeded(seed + 1000),
+      dice = createDice(seed + 1000),
       seen = new Set<string>()
     let start = 500
     c.player.hurt = (d, from) => {
-      if (dice() < 0.1) {
+      if (dice.random() < 0.1) {
         c.player.health = 0
         c.bus.emit('player:hurt', { damage: d, health: 0, from })
         if (c.rules.perks.has('secondwind')) c.bus.emit('player:down', { revives: true })
@@ -582,13 +584,13 @@ describe('whatever is pressed', () => {
     }
     for (let i = 0; i < 900; i++) {
       const list = spots(c),
-        s = list[Math.floor(dice() * list.length)]
-      standAt(c, s, 0.6 + dice() * 1.6)
-      c.play.use = dice() < 0.8
-      if (dice() < 0.02) c.rules.earn(Math.floor(dice() * 4000), 'kill')
-      for (let n = Math.floor(dice() * 30) + 1; n > 0; n--) {
+        s = list[Math.floor(dice.random() * list.length)]
+      standAt(c, s, 0.6 + dice.random() * 1.6)
+      c.play.use = dice.random() < 0.8
+      if (dice.random() < 0.02) c.rules.earn(Math.floor(dice.random() * 4000), 'kill')
+      for (let n = Math.floor(dice.random() * 30) + 1; n > 0; n--) {
         c.step(1 / 30)
-        if (dice() < 0.06) shoot(c)
+        if (dice.random() < 0.06) shoot(c)
         if (!(c.rules.scrip >= 0 && c.rules.left >= 0)) throw new Error('below zero')
       }
       c.play.use = false

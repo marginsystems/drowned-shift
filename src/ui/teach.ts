@@ -1,5 +1,5 @@
 import { MAX_BOARDS, type Ctx, type ZombieView } from '../contract.ts'
-import { fewLeft } from './model.ts'
+import { fewLeft } from './sight.ts'
 
 type Device = Ctx['input']['device']
 const PAY = 'Hits and kills pay scrip, for doors and the guns on the walls'

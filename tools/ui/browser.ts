@@ -16,7 +16,7 @@ export interface Stage {
   close(): Promise<void>
 }
 
-export function launch(): Promise<Browser> {
+function launch(): Promise<Browser> {
   const at =
     process.env.CHROME ??
     ['/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].find(p => existsSync(p))

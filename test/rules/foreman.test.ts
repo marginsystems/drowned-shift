@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DIRECTOR, OVERHAUL, SPECIAL, TIDE } from '../../src/rules/table.ts'
-import { GUNS, startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { startCannery, type Cannery } from '../../tools/rules/cannery.ts'
+import { GUNS } from '../../tools/rules/cannery/guns.ts'
 import { by, clearTo, press, shoot, standAt } from './kit.ts'
 
 function waitForForeman(c: Cannery) {

@@ -1,0 +1,92 @@
+@font-face {
+  font-family: Tin;
+  src: url(/ui/fonts/bowlby-one.woff2) format('woff2');
+  font-display: block;
+}
+
+@font-face {
+  font-family: Form;
+  font-weight: 500;
+  src: url(/ui/fonts/plex-condensed-500.woff2) format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Form;
+  font-weight: 700;
+  src: url(/ui/fonts/plex-condensed-700.woff2) format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Crate;
+  src: url(/ui/fonts/stardos-stencil.woff2) format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Ribbon;
+  src: url(/ui/fonts/courier-prime.woff2) format('woff2');
+  font-display: swap;
+}
+
+@property --level {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+#ui {
+  --ink: #071013;
+  --bone: #e9e6d8;
+  --dim: #e9e6d8a8;
+  --brass: #d9a94e;
+  --red: #ff6a47;
+  --foam: #a9d6cd;
+  --deep: #0a2b30;
+  --manila: #d2b987;
+  --print: #8a3b2c;
+  --violet: #37306f;
+  --left: max(2.2em, env(safe-area-inset-left));
+  --right: max(2.2em, env(safe-area-inset-right));
+  --bottom: max(1.8em, env(safe-area-inset-bottom));
+  font:
+    500 clamp(13px, min(1.18vw, 1.95vh), 30px)/1.25 Form,
+    'Arial Narrow',
+    sans-serif;
+  color: var(--bone);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#ui *,
+#ui *:before,
+#ui *:after {
+  box-sizing: border-box;
+}
+
+#ui b {
+  font-weight: 700;
+}
+
+#ui svg {
+  display: block;
+}
+
+#ui kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7em;
+  height: 1.7em;
+  padding: 0 0.45em;
+  border-radius: 0.22em;
+  border: 1px solid #e9e6d880;
+  border-bottom-width: 3px;
+  background: #071013b3;
+  font:
+    700 1em/1 Form,
+    sans-serif;
+  color: var(--bone);
+}

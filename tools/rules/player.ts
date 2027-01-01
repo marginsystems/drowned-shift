@@ -1,7 +1,11 @@
 import { Vector3 } from 'three'
 import type { PerkId, Spot, WeaponId, ZoneId } from '../../src/contract.ts'
+import { createDice } from '../../src/core/random.ts'
 import { OVERHAUL } from '../../src/rules/table.ts'
-import { BLAST, GUNS, KNIFE, FEEL, ROOMS, roomAt, seeded, type Cannery } from './cannery.ts'
+import type { Cannery } from './cannery.ts'
+import type { Body } from './cannery/drowned.ts'
+import { BLAST, GUNS, KNIFE, FEEL } from './cannery/guns.ts'
+import { ROOMS, roomAt } from './cannery/map.ts'
 
 export interface Skill {
   name: string
@@ -20,7 +24,7 @@ export interface Skill {
   only?: 'circle' | 'corner' | 'melee'
 }
 
-export type Wish = { door: string } | { gun: WeaponId } | { tin: PerkId } | { crane: number } | { overhaul: number }
+type Wish = { door: string } | { gun: WeaponId } | { tin: PerkId } | { crane: number } | { overhaul: number }
 
 export const SKILLS: Record<'beginner' | 'decent' | 'good', Skill> = {
   beginner: {
@@ -115,7 +119,7 @@ export const SKILLS: Record<'beginner' | 'decent' | 'good', Skill> = {
 const DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.sin((i * Math.PI) / 8), z: Math.cos((i * Math.PI) / 8) }))
 
 export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: number) => void {
-  const dice = seeded(seed ^ 0x5bd1e995),
+  const dice = createDice(seed ^ 0x5bd1e995),
     { player, zombies, weapons, play, rules, world } = c
   let think = 0,
     trigger = 0,
@@ -155,7 +159,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
     if (e.stage === 'move') crates.at = world.crates.find(s => s.position.equals(e.at))!
   })
 
-  const chasing = (b: (typeof zombies.bodies)[number]) => b.state === 'chase' || b.state === 'attack'
+  const chasing = (b: Body) => b.state === 'chase' || b.state === 'attack'
   const open = (z: ZoneId) =>
     z === 'packing' ||
     world.doors.some(
@@ -310,7 +314,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
         }
       }
       let score =
-        (dice() - 0.5) * (1.1 - skill.lead) -
+        (dice.random() - 0.5) * (1.1 - skill.lead) -
         threat(x, z, 0.35) +
         (d.x * dir.x + d.z * dir.z) * (0.1 + 0.3 * skill.lead)
       if (skill.lead > 0.3) score -= skill.lead * threat(lx, lz, 1.1)
@@ -345,7 +349,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
   function target() {
     const p = player.position,
       here = roomAt(p)
-    let best: (typeof zombies.bodies)[number] | null = null,
+    let best: Body | null = null,
       value = Infinity,
       away = 0
     for (const b of zombies.bodies) {
@@ -364,7 +368,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
 
   const at = new Vector3()
 
-  function shoot(b: (typeof zombies.bodies)[number], d: number) {
+  function shoot(b: Body, d: number) {
     const s = weapons.slots[weapons.active]!,
       g = GUNS[s.id],
       times = s.times ?? 1
@@ -379,8 +383,8 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
       share = 1
     const line = [b, ...zombies.bodies.filter(o => o !== b && chasing(o) && behind(b, o, way))].slice(0, g.pierce)
     for (const o of line) {
-      if (left-- <= 0 || dice() > chance) break
-      const head = dice() < skill.head,
+      if (left-- <= 0 || dice.random() > chance) break
+      const head = dice.random() < skill.head,
         pellets = g.pellets > 1 ? Math.max(1, Math.round(g.pellets * Math.min(1, 1.15 - d / g.range))) : 1
       zombies.damage(
         c.aim(o, head ? 'head' : 'torso'),
@@ -405,10 +409,10 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
     return along > 0 && along < 9 && Math.abs(dx * way.z - dz * way.x) < 0.45
   }
 
-  function cut(d: number, b: (typeof zombies.bodies)[number]) {
+  function cut(d: number, b: Body) {
     if (blade > 0 || d > 1.9) return
     blade = KNIFE.all
-    if (dice() < 0.55 + skill.hit * 0.4)
+    if (dice.random() < 0.55 + skill.hit * 0.4)
       zombies.damage(c.aim(b), KNIFE.damage, { weapon: 'knife', dir: at.set(0, 0, -1), push: KNIFE.push, by: 'melee' })
   }
 
@@ -419,7 +423,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
     trigger -= dt
     const slack = rules.phase === 'slack'
     if (think <= 0) {
-      think = skill.react * (0.7 + 0.6 * dice())
+      think = skill.react * (0.7 + 0.6 * dice.random())
       const { away, crowd } = nearest()
       nearby = away
       const calm = away > (skill.only ? 4 : 5 + skill.give * 0.4)
@@ -491,7 +495,7 @@ export function createPlayer(c: Cannery, skill: Skill, seed: number): (dt: numbe
         (Math.hypot(shop.position.x - player.position.x, shop.position.z - player.position.z) < 1.8 || !!near) &&
         (away > 2.2 || slack || (!('sill' in shop) && !('perk' in shop)))
     }
-    if (moving && nearby < 6 && dice() < skill.bump * dt) stuck = 0.35 + 0.4 * dice()
+    if (moving && nearby < 6 && dice.random() < skill.bump * dt) stuck = 0.35 + 0.4 * dice.random()
     const go = moving && (stuck -= dt) <= 0
     play.move.x = go ? dir.x : 0
     play.move.z = go ? dir.z : 0

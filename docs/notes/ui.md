@@ -2,12 +2,18 @@
 
 What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: reasons, units, traps and measured numbers.
 
-`model.ts` knows what is true, `hud.ts` and `menus.ts` draw it.
+`model.ts` knows what is true, `hud.ts` and `menus.ts` draw it. `combo.ts` and `sight.ts` are what the model and the HUD need beside that.
 
 ## src/ui/card.ts
 
 - The time card has one line per tide, punched when it comes in and when it has gone out. The same card slides in while you play and is your result at the end.
 - **`draw`.** With `lost` the last tide was not held. The stamp goes on the first free lines, or over the last ones of a full card.
+
+## src/ui/combo.ts
+
+- The tag of a combo is shown from `COMBO.from` on, and its end stands for `COMBO.life` seconds. When nobody says that it is over, it is so `COMBO.late` seconds after its time.
+- **Fields of `shown`.** `count` is 0 when there is nothing to show. `left` is 1 just after a kill and 0 when the time is up. `kick` is seconds since the last kill. `paid` is what it brought, whichever of the two is told first, its end or the scrip.
+- The time of a combo is the time of the game. Its end goes by what the player has seen, so it waits while the camera is away.
 
 ## src/ui/dom.ts
 
@@ -68,12 +74,8 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - It has no DOM, so that the tests can run it in node.
 - Numbers are read from `ctx` on every frame. Events only add what is over in a moment: a mark, an arc, scrip that drifts away, a line of news. So an event that comes twice, late or never cannot leave a wrong number on the screen.
 - **The announcement of a tide** has three times: how long it stands, how much longer with something to read, and how long after the last kill it comes.
-- **The combo** is shown from `COMBO.from` on, and its end stands for some seconds. When nobody says that it is over, it is so a while after its time.
 - **Gains.** Scrip that comes within a short time is one number that grows. With less time a fast gun writes its numbers on top of each other, because they need that long to drift clear.
 - **The payout.** The number comes from the payout itself, so a double, a multi or a boosted hit is never guessed from the weapon. One blast is one impression.
-- **`fewLeft`.** A quarter of the rounds or fewer, or the last one. Never while the magazine is full, as a gun that holds a single round is with that one.
-- **`coneRadius`.** Pixels from the middle of the picture to the edge of a cone with this half angle.
-- **`bearing`.** 0 is ahead, positive is to the right, from -PI to PI.
 - **`createModel`.** `past` is what this computer remembers of the last run. `keep` is called with every run that ends, practice aside.
 - **Fields of `hud`:**
   - `down`: on the floor, for good or until Second Wind has done its work. There is nothing to aim at and nothing to buy.
@@ -86,7 +88,6 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
   - `slow`: bullet time. What does not matter now steps back. After the end of a run time stays slow too, and that is not bullet time.
   - `refused`: not possible now, and not because of the price.
   - `call` and the fields beside it: a tide has come in or was held, and below it what goes with that.
-- **Fields of `combo`.** `count` is 0 when there is nothing to show. `left` is 1 just after a kill and 0 when the time is up. `kick` is seconds since the last kill.
 - **Marks.** One shot can be a hit and a kill. The stronger mark stays, whichever comes first.
 - **Headlines.** They stand where a tide is announced, so they wait for that, and for those that wait already. A headline that has only just come when a tide is announced is said again afterwards.
 - **Arcs.** The same attacker again renews its arc and does not pile a second one on top.
@@ -102,10 +103,85 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 
 - A change is in force and saved the moment it is made. Volume and quality are handed to the parts that need them. The rest is read where it is used.
 
+## src/ui/sight.ts
+
+- **`fewLeft`.** A quarter of the rounds or fewer, or the last one. Never while the magazine is full, as a gun that holds a single round is with that one.
+- **`coneRadius`.** Pixels from the middle of the picture to the edge of a cone with this half angle.
+- **`bearing`.** 0 is ahead, positive is to the right, from -PI to PI.
+
 ## src/ui/store.ts
 
 - A sandboxed page may refuse all of it. Then it lasts as long as the page.
 - `load` gives back whatever was kept there. Who asks for it checks it: `words.ts` the last run, `teach.ts` the lessons.
+
+## src/ui/style.css
+
+- The interface of a fish cannery in 1961: enamel plates, brass tokens, a tide staff, a mechanical counter, a time card. In the dark it stays quiet. Only what matters now has its full colour. Sizes hang on the font size of `#ui`.
+- It only puts the parts in `src/ui/style/` together. Their order matters: of two rules that weigh the same the later one wins, and `small.css` comes last because it takes back what the others say.
+
+## src/ui/style/film.css
+
+- The layer of the HUD, and the two times it steps back.
+- **A shot.** The camera is somewhere else, so nothing of the HUD is to be seen. The thumbs still end it.
+- **`.where`.** It is gone in the picture in which the shot is over. The bars may take their time, a name over another place may not.
+- **Bullet time (`.slow`).** Health, ammunition, the aim and what to do now stay as they are.
+
+## src/ui/style/aim.css
+
+- **`.mark`.** A ticket punch: two halves for a hit, the whole ring for a head, a ring with four spokes for a kill.
+
+## src/ui/style/gauges.css
+
+- **`.staff`.** The tide staff on the left: a painted gauge, and the sea against it.
+- **`.tin`.** Health is a tin. What you lose rolls the lid back on its key.
+- **`.gun`.** Stencil, and wheels that turn. With `.bare` it needs no rounds: the wheels go down out of the way, and the name comes to where they were.
+- In a small window health gives way to the prompt, and the panel under the gauge is wide and low. In a narrow one with a mouse, whatever is said stands above health and gun, not between them.
+
+## src/ui/style/messages.css
+
+- **`.foreman`.** The bell and the key share a space. The pale line catches up after the hit.
+- **`.combo`.** Water rises over a brass tag. The number is stamped in and stays dark, over and under water, so that one look is enough.
+- **`.news`, `.call`, `.help`.** What has gone is gone for a screen reader too. The box itself stays, or it would not read out what comes next.
+- **`.call`.** A tide comes in or was held. The letters stand twice, and the lower half of the second ones is seen through a window that moves the other way. So the water needs no clipping, only transforms.
+
+## src/ui/style/touch.css
+
+- `--t` is a length, and `--x`, `--y` and `--w` are numbers: not every browser can divide a length by a length.
+- With thumbs on the glass the numbers go to the top. The first 56 px belong to the arcade's button.
+- The prompt stands between the stick and the buttons. A long one breaks.
+- Held upright: health at the top, the gun under the pause button, then a find, and under it whatever is said, one thing at a time beside the tide staff. The prompt stands above the buttons.
+
+## src/ui/style/menus.css
+
+- What all pages share: the water, the title, the buttons, the sound. The water stands where the game is.
+- **`.shade`.** While the shaders are built the canvas shows loose parts of everything there is. The menu's picture then comes up out of the dark.
+- **`.title`.** It goes from where it stands. On the way to the menu it comes up in its new place when the words of the page before are gone.
+- **`.page.on`.** Visible at once, or the page could not take the focus.
+
+## src/ui/style/flashes.css
+
+- The warning stands beside the buttons, and left of the words that rise with the water while the game loads. On a low screen it is in the lower left corner, on a narrow one over the title.
+- Its switch stands below the words, and where there is no height for that beside the heading. A finger's 44 px go upwards there.
+- On a small screen its lines stand a little closer, or the last one would push the first one onto the buttons or into the corner of the arcade. On the narrowest and the lowest ones the heading alone says that it flashes.
+
+## src/ui/style/start.css
+
+- The menu itself. **`.maker`**, who built it, is in the lower right corner, with the right edge of the sound above it. In a narrow window the longest shift reaches that far, so there it moves up to the buttons: below the last one, or beside it in a window up to 480 high.
+
+## src/ui/style/end.css
+
+- The pause and the end. The end begins with the water and one word. Then it says what happened, then the numbers come one by one, and the stamp is last. The button works from the first picture on.
+
+## src/ui/style/settings.css
+
+- The pages that stand under water: settings, controls and credits.
+
+## src/ui/style/small.css
+
+- While the game loads the water starts above the warning, or the words that rise with it would begin in it.
+- Up to 480 px there is no height for a third line below a number, so what it was stands beside it, and on the lowest screens not at all.
+- Up to 300 px the buttons leave no room. The whole warning stands while the game loads, and its first line over the title in the menu.
+- Upright the title takes the whole width, so the words of the loading stand below it, where the buttons will be.
 
 ## src/ui/teach.ts
 
@@ -148,8 +224,29 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 
 - A pretend game: plain numbers, no DOM and no scene.
 
+### test/ui/game.ts
+
+- The pretend game of `fake.ts` with the model on top of it, and short words for what happens in a shift.
+
+### test/ui/model.test.ts
+
+- **`said`, `news`.** The announcement that stands now, and the headline that does.
+- Enough scrip and still no: that is not about the price, and must not look like it is possible.
+- A find that is taken in the pause before an announcement or while it stands waits: there are never two in one place. A headline that has just come is said again, one that was read is not. One that comes while others wait takes its turn.
+- A shot that begins while something stands does not use it up.
+- After the end of a run time stays slow, and that is no bullet time.
+- The countdown of slack water goes by the time of the game, so it stands still in the pause. An announcement goes by the time of the frames, so bullet time does not slow it.
+- **"any order"** lets everything happen that can happen to the HUD, in an order that comes from `createDice` with a fixed seed.
+
+### test/ui/sight.test.ts
+
+- Half of a view of 90 degrees is 45 degrees and half of the height, so a cone of 45 degrees touches the edge.
+- 29.347 is tan(0.05) / tan(37.5°) * 450, which is 0.050042 / 0.767327 * 450. Aiming narrows the view, so the same cone is wider in the picture.
+- Yaw 0 looks along -Z, and a positive yaw turns left.
+
 ### test/ui/style.test.ts
 
+- It reads every part in `src/ui/style/`, and it sees that `style.css` puts each of them in.
 - It knows what a stylesheet may not ask of a browser that is a year old. A length divided by a length is a number only in new browsers. In the others the whole rule falls away.
 
 ### test/ui/teach.test.ts
@@ -165,6 +262,12 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - CC BY asks for the names where the work is used, and a player of the arcade never sees `ASSETS.md`.
 - Who built the game stands in the menu itself. The page "Credits" is one that hardly anybody opens.
 
+### test/ui/words.test.ts
+
+- Less far than the last time, or just as far, goes without a word. A new best says enough.
+- 65.9 s and 65.1 s are both 1:05, so there is nothing to say about them.
+- What this computer kept may be anything.
+
 ## Tools
 
 ### tools/ui/browser.ts
@@ -172,6 +275,82 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - **`Window.fake`.** The pretend game behind the interface. Only on `dev/ui.html`.
 - **`openStage`.** A server and a browser. When the browser does not start, the server is closed again.
 - **`playInHigh`.** When the page may not keep the setting, the quality is what this computer can do.
+
+### tools/ui/check.ts
+
+- `node tools/ui/check.ts [step ...]` runs all steps, or only those named. It looks at the interface in a real browser with a pretend game behind it: what stands in the DOM, the keys, and that playing builds nothing. A step is a function in `tools/ui/check/`, and its name is the word for the command line.
+- **`alone`.** `pad` and `real` play the real game. It draws with the processor here and leaves all other pages two frames a second, so that a short fade is not over after seconds. They come last, one after the other.
+
+### tools/ui/check/bench.ts
+
+- What every step gets: the browser, the list `bad` of what is wrong, and ways to open a screen and to compare.
+- **`Pad`.** A gamepad that the checks can press.
+- **`soon`.** Like `same`, for what comes with a transition: a busy machine is given time.
+
+### tools/ui/check/end.ts
+
+- The same end after a worse run: every number that is better says what it was, and the page is never longer than that.
+- First the water and the one word, then what happened, then the numbers and the hint. The button has the focus from the start.
+- Nothing on the page leaves the screen or lies on something else. Only upright, or in a window under 340 high, does the card go on below.
+- The title goes from where it stands. It is not put in the place that it has in the menu.
+- Whoever dies holds a key, and the browser repeats it. None of them does anything here before it is pressed again.
+
+### tools/ui/check/film.ts
+
+- A shot has the picture for itself, and afterwards everything is back at once. How long it takes to come back is read from the style, because the clock of a busy machine says nothing about it.
+- The opening says where one is and when, and no other shot does. It lies in the picture: inside the edges, between the bars.
+- Every fade is brought to its end before the look. At its start a line that should not come is not there either.
+- Bullet time: only what does not matter now steps back, and the card of the end never does.
+
+### tools/ui/check/game.ts
+
+- **`pad`.** The game itself with nothing but a gamepad: into the settings, one of them changed, back, a walk, the pause and on. What is held when the menu first looks at the gamepad is no press, so the first press waits for that look. Later nothing has the focus, as in a frame that nobody has clicked into, and A still goes on.
+- **`real`.** The game itself, not the pretend one: a phone starts it, walks, pauses, goes on and is turned.
+
+### tools/ui/check/hud.ts
+
+- A minute of play with everything going on: no element may be added or taken away. Only a line of help is made, once, when it is another one, so those are counted apart from the rest.
+- When a run starts again, what was said is gone, also for a screen reader, and the places for it are still there.
+
+### tools/ui/check/loading.ts
+
+- **`warm`.** Everything has come and the shaders are built. Nobody knows how far that is, so there is no number, only what is going on.
+- **`flashes`.** The warning about flashing lights stands while the game loads and in the menu, in one place, whole, and over nothing else. Only in a window up to 300 high the menu has no room for all of it, and shows its first line.
+- The arcade has a button of its own in the top left corner of the game's page.
+- How far it is never stands on the title, and behind it nothing shows of what the canvas draws while the shaders are built.
+- What a screen reader gets is looked at too, because `innerText` leaves out what is not shown.
+
+### tools/ui/check/menu.ts
+
+- **`keys`.** Each page of its own stands under water, without the title over it, and gives the focus back.
+- **`maker`.** Who built the game stands in the menu: inside the window and on nothing else. Where the buttons leave no room for it, it is not there at all. A link starts nothing. In the arcade its script opens it, anywhere else the browser does. Back in the game the main button has the focus, and the keys walk through the buttons only.
+- The line fades with its page, and a busy machine draws the frames of that late.
+
+### tools/ui/check/overlaps.ts
+
+- Which boxes of a page lie on each other by more than a pixel. The page only hands over where its parts stand, because a function that runs in the browser cannot use one from here.
+
+### tools/ui/check/pale.ts
+
+- In front of a wall as bright as the door of the freezer: what matters stands out from what is right beside it, measured in the picture.
+- First a tide that comes in, then one that was held, and the headline that has waited for it. On a busy machine 2 s may not be enough for the water in the headline, so that and the title are brought to their end.
+- Where the water stands in the letters one ink meets the other. That line says nothing about the wall.
+
+### tools/ui/check/room.ts
+
+- Everything at once with the longest prompt, then a line of help in its place: nothing may lie on something else, on any phone.
+- The widest number, with a find and the panel of a special tide beside it. The line about the last one, and then the longest there is, with everything else that stands there while a tide is on.
+- One bar at a time, and what somebody buys hangs in the middle of the picture.
+
+### tools/ui/check/still.ts
+
+- Somebody who asked their computer for less motion gets water that stands still. The answer to a press for nothing is a shake, and here only a colour.
+
+### tools/ui/check/thumbs.ts
+
+- Walk, look and shoot at the same time: three fingers.
+- A second finger on the trigger, and the first one leaves: still shooting. These fingers are made up, because the browser's own lift together.
+- The pause lets go of everything, though the fingers are still there.
 
 ### tools/ui/cover.ts
 

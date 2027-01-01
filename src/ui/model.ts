@@ -1,4 +1,6 @@
 import type { Ctx, Events, Habit, Prompt } from '../contract.ts'
+import { createComboTag, type Combo } from './combo.ts'
+import { bearing } from './sight.ts'
 import { FINDS, HABITS, SPECIALS, TINS, type Past, type Tale } from './words.ts'
 
 type MarkKind = 'hit' | 'head' | 'kill'
@@ -28,15 +30,6 @@ interface Result extends Tale {
   seconds: number
   streak: number
   combo: number
-}
-
-interface Streak {
-  count: number
-  left: number
-  over: boolean
-  paid: number
-  kick: number
-  age: number
 }
 
 interface HudState {
@@ -94,7 +87,7 @@ export interface Model {
   readonly hud: Readonly<HudState>
   readonly arcs: readonly Readonly<Arc>[]
   readonly gains: readonly Readonly<Gain>[]
-  readonly combo: Readonly<Streak>
+  readonly combo: Readonly<Combo>
   readonly rows: readonly Readonly<Row>[]
   readonly version: number
   update(dt: number): void
@@ -110,22 +103,9 @@ export const ARC_LIFE = 1.6,
   CARD_LIFE = 3.4,
   NO_LIFE = 0.32
 export const CALL = { life: 2.8, read: 0.8, after: 0.8 } as const
-export const COMBO = { from: 3, life: 1.6, late: 0.5 } as const
 export const TOGETHER = 0.6
-export const fewLeft = (mag: number, full: number): boolean => mag < full && mag <= Math.max(1, full * 0.25)
 const RANK = { hit: 0, head: 1, kill: 2 } as const
 const GONE = 1e9
-
-export const coneRadius = (spread: number, fovDegrees: number, height: number): number =>
-  ((Math.tan(Math.min(Math.max(spread, 0), 1.2)) / Math.tan((fovDegrees * Math.PI) / 360)) * height) / 2
-
-export function bearing(x: number, z: number, px: number, pz: number, yaw: number): number {
-  const dx = x - px,
-    dz = z - pz,
-    s = Math.sin(yaw),
-    c = Math.cos(yaw)
-  return Math.atan2(dx * c - dz * s, -dx * s - dz * c)
-}
 
 export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past) => void = () => {}): Model {
   const hud: HudState = {
@@ -180,10 +160,8 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   }
   const arcs: Arc[] = Array.from({ length: 4 }, () => ({ age: GONE, x: 0, z: 0, bearing: 0, hard: 0 }))
   const gains: Gain[] = Array.from({ length: 5 }, () => ({ age: GONE, amount: 0 }))
-  const combo: Streak = { count: 0, left: 0, over: false, paid: 0, kick: GONE, age: GONE }
-  let comboEnds = 0,
-    comboFor = 1,
-    carried = false
+  const combo = createComboTag(ctx)
+  let carried = false
   const rows: Row[] = []
   let total = 0,
     seenTide = 0,
@@ -214,9 +192,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     waiting.length = 0
     for (const a of arcs) a.age = GONE
     for (const g of gains) g.age = GONE
-    combo.count = 0
-    combo.over = false
-    combo.age = combo.kick = GONE
+    combo.clear()
     rows.length = 0
     total = seenTide = killsBefore = slackFor = nextGain = planks = 0
     seenRising = false
@@ -322,26 +298,8 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
   bus.on('player:hurt', hurt)
   bus.on('combo', e => {
     hud.chain = e.over ? 0 : e.count
-    if (e.over) {
-      if (combo.count && !combo.over) {
-        combo.count = Math.max(combo.count, e.count)
-        combo.over = true
-        combo.age = 0
-      }
-      return
-    }
-    if (e.count < COMBO.from) return
-    if (!combo.count || combo.over) {
-      combo.over = false
-      combo.paid = 0
-    }
-    combo.count = e.count
-    combo.kick = 0
-    comboFor = e.seconds ?? 2
-    comboEnds = ctx.now + comboFor
   })
   bus.on('scrip', e => {
-    if (e.reason === 'combo') combo.paid += e.amount
     gain(e.reason === 'spend' ? -Math.abs(e.amount) : e.amount)
     if (e.reason === 'board') planks++
   })
@@ -537,19 +495,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
 
     const seen = hud.away ? 0 : dt
     hud.stampAge += dt
-    combo.kick += dt
-    combo.age += seen
-    if (combo.count && !combo.over) {
-      combo.left = Math.min(1, Math.max(0, (comboEnds - ctx.now) / comboFor))
-      if (ctx.now > comboEnds + COMBO.late) {
-        combo.over = true
-        combo.age = 0
-      }
-    }
-    if (combo.over && combo.age >= COMBO.life) {
-      combo.count = 0
-      combo.over = false
-    }
+    combo.update(dt, seen)
     hud.markAge += dt
     hud.noAge += dt
     hud.newsAge += seen
@@ -566,7 +512,7 @@ export function createModel(ctx: Ctx, past: Past | null = null, keep: (run: Past
     hud,
     arcs,
     gains,
-    combo,
+    combo: combo.shown,
     rows,
     update,
     clear,
