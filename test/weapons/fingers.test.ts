@@ -1,8 +1,7 @@
-// Fingers that move, on the hands and the guns that are in the game.
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { STEP, type Ctx, type WeaponId } from '../../src/contract.ts'
-import { createPlayer, type Body } from '../../src/player/index.ts'
+import { createPlayer } from '../../src/player/index.ts'
 import { grip, weigh, type Joints, type Limb } from '../../src/weapons/fingers.ts'
 import { CARRY, GRIPS } from '../../src/weapons/grips.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
@@ -19,13 +18,13 @@ const IDS = Object.keys(GUNS) as WeaponId[],
 const models = new Map<WeaponId, Model>()
 beforeAll(async () => {
   const made = await loadModels({ renderer: { capabilities: {} }, assets: { gltf: every } } as unknown as Ctx, IDS)
-  for (const id of IDS) models.set(id, assemble(made.gun(id), HOLDS[id]!))
+  for (const id of IDS) models.set(id, assemble(made.gun(id), HOLDS[id]))
 })
 const hands = () =>
   [...models].flatMap(([id, m]) =>
     [...m.hands].map(([name, h]) => ({ id, name, h, carry: CARRY[id]?.[name as 'left'] })),
   )
-/** How far the bones move the corners of the hand from where they were baked, the worst of them. */
+
 function bent(h: Limb) {
   const p = V(),
     q = V()
@@ -44,7 +43,7 @@ function bent(h: Limb) {
       )
   return far
 }
-/** Where the tip of a finger is, in the space of the gun: `f` 0 to 3 from the first to the little one, 4 the thumb. */
+
 function tip(h: Limb, f: number, joints: Joints) {
   return V(...joints.chains[f][3])
     .sub(V(...joints.at))
@@ -53,7 +52,6 @@ function tip(h: Limb, f: number, joints: Joints) {
     .add(h.node.position)
 }
 
-/** The faces of a part, in the space of the gun. */
 function solid(root: THREE.Object3D, name: string): THREE.Triangle[] {
   const out: THREE.Triangle[] = [],
     part = root.getObjectByName(name)!
@@ -61,8 +59,9 @@ function solid(root: THREE.Object3D, name: string): THREE.Triangle[] {
   const back = root.matrixWorld.clone().invert()
   part.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return
-    const p = o.geometry.getAttribute('position'),
-      n = o.geometry.getIndex()!,
+    const { geometry } = o as THREE.Mesh,
+      p = geometry.getAttribute('position'),
+      n = geometry.getIndex()!,
       by = back.clone().multiply(o.matrixWorld)
     for (let i = 0; i < n.count; i += 3)
       out.push(
@@ -77,7 +76,7 @@ function solid(root: THREE.Object3D, name: string): THREE.Triangle[] {
   })
   return out
 }
-/** How far a point is from it, below 0 inside. */
+
 function off(thing: THREE.Triangle[], p: THREE.Vector3) {
   const c = V(),
     n = V()
@@ -108,7 +107,7 @@ describe('a hand', () => {
       if (!carry) expect(bent(h), `${id} ${name}`).toBeLessThan(1e-6)
       expect(h.node.position.distanceTo(at)).toBe(0)
       expect(h.node.quaternion.angleTo(turn)).toBeLessThan(1e-7)
-      // Without the finger on the trigger, that one alone is a little ahead of it.
+
       h.press = 0
       h.frame(STEP, true, FAR, 0)
       if (carry) continue
@@ -128,7 +127,7 @@ describe('a hand', () => {
       while (!n.userData.joints && n.parent) n = n.parent
       const j = n.userData.joints as Joints | undefined
       expect(j, n.name).toBeDefined()
-      const { index, weight } = weigh(o.geometry.getAttribute('position'), j!)
+      const { index, weight } = weigh((o as THREE.Mesh).geometry.getAttribute('position'), j!)
       let odd = 0,
         two = 0
       const used = on.get(n.name) ?? new Set<number>()
@@ -157,13 +156,12 @@ describe('a hand', () => {
     for (const [name, used] of on) expect(used.size, `${name} hangs on every bone`).toBe(17)
   })
   it('closes around what it takes: the fingers lie on it and not in it', () => {
-    // The thing itself. The empty places stand for something, and the thumb that pushes the flare in has its fingers around the barrel.
     const THING: Record<string, string> = { lid: 'cover' }
-    // How many fingers lie on it, where it is not three: a flat hand on something round has it in the middle.
+
     const FEW: Record<string, number> = { slap: 2 }
     for (const { id, name, h } of hands())
       for (const [what, g] of Object.entries(GRIPS[id]?.[name as 'left'] ?? {})) {
-        if (what === 'twirl') continue // around nothing but the trigger, see below
+        if (what === 'twirl') continue
         const r = h.by.get(what)!,
           j = h.node.userData.joints as Joints,
           m = models.get(id)!
@@ -187,10 +185,10 @@ describe('a hand', () => {
             what === 'push' ? 'barrel' : g.to === 'next' ? (id === 'flare' ? 'shell' : 'mag') : (THING[g.to] ?? g.to),
           ),
           far = [0, 1, 2, 3, 4].map(f => off(thing, tip(h, f, j)) * 1000)
-        // A tip lies 8 to 10 mm deep in its finger: around 10 it touches. The bolts are drawn with two fingers, and a hand on the foot of a magazine has the grip between.
+
         const touch = far.filter(d => d < 22).length
-        expect(touch, `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThanOrEqual(FEW[what] ?? 3)
-        expect(Math.min(...far), `${id} ${what}: ${far.map(Math.round)}`).toBeGreaterThan(-1.5)
+        expect(touch, `${id} ${what}: ${far.map(Math.round).join()}`).toBeGreaterThanOrEqual(FEW[what] ?? 3)
+        expect(Math.min(...far), `${id} ${what}: ${far.map(Math.round).join()}`).toBeGreaterThan(-1.5)
         r.want = 0
         h.node.position.copy(at)
         h.node.quaternion.copy(turn)
@@ -227,7 +225,7 @@ async function play(gun: WeaponId, mag: number, gltf = every) {
   const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6),
     { ctx, keys } = s
   ;(ctx as { assets: unknown }).assets = { gltf }
-  const me = (ctx.player = createPlayer(ctx) as Body),
+  const me = (ctx.player = createPlayer(ctx)),
     w = (ctx.weapons = createWeapons(ctx))
   await me.init()
   await w.init()
@@ -251,7 +249,7 @@ async function play(gun: WeaponId, mag: number, gltf = every) {
   if (gun !== 'sidearm') w.give(gun)
   for (let i = 0; i < 120; i++) step()
   const slot = w.slots.find(x => x?.id === gun)!,
-    root = ctx.scene.getObjectByName('gun in hand')!.children[0]!.children.find(c => c.name === gun)!
+    root = ctx.scene.getObjectByName('gun in hand')!.children[0].children.find(c => c.name === gun)!
   slot.mag = mag
   return {
     ...s,
@@ -267,7 +265,7 @@ async function play(gun: WeaponId, mag: number, gltf = every) {
     },
   }
 }
-/** Where the hand is in the space of a part of the gun. */
+
 const inside = (hand: THREE.Object3D, part: THREE.Object3D) => {
   hand.updateWorldMatrix(true, false)
   part.updateWorldMatrix(true, false)
@@ -275,7 +273,6 @@ const inside = (hand: THREE.Object3D, part: THREE.Object3D) => {
 }
 
 describe('a hand in the game', () => {
-  // From when to when, in seconds from the start, a thing is in the hand for certain, and whether it comes into sight in it.
   const CARRIED: [WeaponId, string, string][] = [
     ['sidearm', 'mag', 'in'],
     ['carbine', 'mag', 'in'],
@@ -294,7 +291,7 @@ describe('a hand in the game', () => {
       p.keys.tap('reload')
       let t = 0
       const seen: THREE.Vector3[] = []
-      // The new one comes from the belt in the first third of 'in', and by then the hand has it.
+
       for (; t < r.out + (r.in - r.out) * 0.3; t += STEP) {
         p.step()
         if (t > r.out + (r.in - r.out) * 0.1) seen.push(inside(hand, part))
@@ -315,15 +312,15 @@ describe('a hand in the game', () => {
         most = 0,
         off = 0
       const on: THREE.Vector3[] = []
-      for (; t < r.in + r.rack! * 0.8; t += STEP) {
+      for (; t < r.in + r.rack * 0.8; t += STEP) {
         p.step()
-        if (t > r.in + r.rack! * 0.5) {
+        if (t > r.in + r.rack * 0.5) {
           on.push(inside(hand, bolt))
           most = Math.max(most, bolt.position.z)
         }
       }
       for (const s of on) expect(s.distanceTo(on[0]), id).toBeLessThan(0.006)
-      for (; t < r.in + r.rack! + 0.03; t += STEP) {
+      for (; t < r.in + r.rack + 0.03; t += STEP) {
         p.step()
         off = Math.max(off, inside(hand, bolt).distanceTo(on[0]))
       }
@@ -395,7 +392,7 @@ describe('a hand in the game', () => {
   it('a stand-in of blocks goes to the same things, stiff as it is', async () => {
     const { blocks } = await import('../../src/weapons/blocks.ts')
     for (const id of IDS) {
-      const m = assemble(blocks(id), HOLDS[id]!)
+      const m = assemble(blocks(id), HOLDS[id])
       expect(m.hands.size).toBe(0)
       for (const [hand, takes] of Object.entries(GRIPS[id] ?? {}))
         for (const what in takes) {

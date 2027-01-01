@@ -1,12 +1,10 @@
-// The light over the gun: all of it on the frame of the shot, nothing left a moment later.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createGlare } from '../../src/weapons/glare.ts'
 import { HOLDS } from '../../src/weapons/holds.ts'
 
 const at = new THREE.Vector3(0, -0.03, -0.8)
-const light = (g: ReturnType<typeof createGlare>) =>
-  g.mesh.scale.x > 0.01 ? (g.mesh.material as THREE.MeshBasicMaterial).color.r : 0
+const light = (g: ReturnType<typeof createGlare>) => (g.mesh.scale.x > 0.01 ? g.mesh.material.color.r : 0)
 
 describe('glare', () => {
   for (const fps of [30, 60, 144])
@@ -50,7 +48,7 @@ describe('glare', () => {
   })
   it('lies over the gun, but stays behind one whose muzzle is wider than the flame', () => {
     const g = createGlare(),
-      hidden = () => (g.mesh.material as THREE.MeshBasicMaterial).depthTest
+      hidden = () => g.mesh.material.depthTest
     expect(hidden()).toBe(false)
     g.fire(0.1, 1, true)
     expect(hidden()).toBe(true)
@@ -58,7 +56,7 @@ describe('glare', () => {
     expect(hidden()).toBe(false)
     expect(
       Object.keys(HOLDS)
-        .filter(id => HOLDS[id]!.bell)
+        .filter(id => HOLDS[id].bell)
         .sort(),
     ).toEqual(['flare', 'lmg'])
   })

@@ -1,5 +1,3 @@
-// The modelled guns from public/weapons/, made by tools/weapons/. hands.glb has the spare knife hand for when the arms did not load.
-// Their pictures go to the graphics card by pictures.ts. A file that does not come leaves the stand-in of blocks.ts in its place: the game goes on.
 import * as THREE from 'three'
 import type { Ctx, WeaponId } from '../contract.ts'
 import * as blocks from './blocks.ts'
@@ -8,16 +6,14 @@ export interface Models {
   gun(id: WeaponId): THREE.Object3D
   knife(): THREE.Object3D
   spear(): THREE.Object3D
-  /** The gun for a board or the crane, from boards.glb: at most 4,000 triangles, with the maps of the whole one. Null if one of the two files did not come. */
+
   board(id: WeaponId): THREE.Object3D | null
-  /** Whether the full .glb for this weapon is already loaded. */
+
   loaded(id: WeaponId): boolean
-  /** Downloads a weapon .glb on demand (used on phones so unused weapons are not downloaded before the menu). */
+
   load(id: WeaponId): Promise<THREE.Object3D | null>
 }
 
-/** @param bare the guns that take no hands of hands.glb, because the arms of reach.ts hold them. Without the arms a gun gets those that are in the file, and
- *  if there are none it is drawn without: a gun whose own file came is never blocks. */
 export async function loadModels(
   ctx: Pick<Ctx, 'assets'>,
   ids: WeaponId[],
@@ -54,7 +50,7 @@ export async function loadModels(
         g.add(h)
       }
     }
-    // The left hand with a round between the fingers, for the guns that are loaded one by one.
+
     const pinch = node(hands, `${id}_pinch`)
     if (pinch) {
       pinch.name = 'pinch'
@@ -103,7 +99,7 @@ export async function loadModels(
     spear() {
       const rod = node(files.get('harpoon'), 'round')
       if (!rod) return blocks.bolt()
-      // It flies along +z, its point a little ahead of its place.
+
       const g = new THREE.Group(),
         turned = new THREE.Group()
       rod.position.set(0, 0, 0.309)

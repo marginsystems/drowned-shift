@@ -1,11 +1,9 @@
-// Weapons in the real game, against the drowned: node tools/weapons/play.ts <out folder> [weapon ...]
-// Plays seed 7 until somebody comes close, then takes each gun: at the hip, aimed, on the frame of a shot, and reloading.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.ts'
 import type { ZombieView } from '../../src/contract.ts'
 import type { Bot } from '../../src/core/input.ts'
-/** What open() leaves on the window for the pictures. */
+
 interface Play {
   bot: Bot
   face(): number
@@ -31,7 +29,7 @@ try {
       const { player, zombies } = __shift.ctx,
         chest = (z: ZombieView) => z.position.clone().sub(player.position),
         up = () => zombies.list.filter(z => z.state === 'chase' || z.state === 'attack')
-      player.hurt = () => {} // nobody bites while the picture is taken
+      player.hurt = () => {}
       const bot = (__shift.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 })
       const face = () => {
         const d = up()

@@ -1,4 +1,3 @@
-// What a gamepad and a phone are told to do. How it feels in a hand no test can say: here are only the orders.
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STEP, type Input, type Screen } from '../../src/contract.ts'
@@ -75,7 +74,7 @@ async function stage(device: Input['device'], answer: Answer = 'yes') {
       ctx.player.step(STEP)
       ctx.weapons.step(STEP)
       keys.clear()
-      await null
+      await Promise.resolve()
     }
   }
   const take = (id: string) => {
@@ -112,15 +111,15 @@ describe('the hand on a gamepad', () => {
       await s.run(STEP)
       s.keys.release('fire')
       const [o] = s.last(),
-        want = SHOTS[id]!
+        want = SHOTS[id]
       expect(o, id).toMatchObject({ at: s.ctx.now, ms: want.ms })
-      expect(o!.heavy).toBeGreaterThanOrEqual(want.heavy)
-      seen.add(`${o!.heavy} ${o!.light} ${o!.ms}`)
+      expect(o.heavy).toBeGreaterThanOrEqual(want.heavy)
+      seen.add(`${o.heavy} ${o.light} ${o.ms}`)
     }
     expect(seen.size).toBe(8)
   })
   it('feels a burst of the fast guns as shots: each pulse ends before the next', () => {
-    for (const id in GUNS) expect(SHOTS[id]!.ms, id).toBeLessThan((60000 / GUNS[id].stats.rpm) * 0.7)
+    for (const id in GUNS) expect(SHOTS[id].ms, id).toBeLessThan((60000 / GUNS[id].stats.rpm) * 0.7)
   })
   it('feels most clearly when the gun is ready, in every reload', async () => {
     const s = await stage('pad')
@@ -161,21 +160,21 @@ describe('the hand on a gamepad', () => {
     await s.run(1)
     const [a, b, ...more] = s.last()
     expect(more).toEqual([])
-    expect(a!.ms).toBe(SHOTS.pump!.ms)
-    expect(b!.ms).toBe(BODIES.kill.ms)
-    expect(b!.at - a!.at).toBeGreaterThanOrEqual(SHOTS.pump!.ms / 1000)
-    expect(b!.at - a!.at).toBeLessThan(SHOTS.pump!.ms / 1000 + 0.04)
+    expect(a.ms).toBe(SHOTS.pump.ms)
+    expect(b.ms).toBe(BODIES.kill.ms)
+    expect(b.at - a.at).toBeGreaterThanOrEqual(SHOTS.pump.ms / 1000)
+    expect(b.at - a.at).toBeLessThan(SHOTS.pump.ms / 1000 + 0.04)
     fire('smg')
     fire('pump')
     await s.run(1)
-    expect(s.last().map(o => o.ms)).toEqual([SHOTS.smg!.ms, SHOTS.pump!.ms])
+    expect(s.last().map(o => o.ms)).toEqual([SHOTS.smg.ms, SHOTS.pump.ms])
   })
   it('feels a blow by what it takes, and a fall but not a jump', async () => {
     const s = await stage('pad'),
       blow = async (damage: number) => {
         s.ctx.bus.emit('player:hurt', { damage, health: 50, from: V(0, 0, 0) })
         await s.run(1)
-        return s.last()[0]!.heavy
+        return s.last()[0].heavy
       }
     await s.run(1)
     s.last()
@@ -249,9 +248,9 @@ describe('the hand on a gamepad', () => {
     fire('smg')
     await s.run(0.3)
     const [a, b] = s.last()
-    expect(a!.ms).toBeLessThan(SHOTS.flare!.ms - 40)
-    expect(b!.at - a!.at).toBeGreaterThanOrEqual(a!.ms / 1000)
-    expect(b!.at - a!.at).toBeLessThan(a!.ms / 1000 + 0.02)
+    expect(a.ms).toBeLessThan(SHOTS.flare.ms - 40)
+    expect(b.at - a.at).toBeGreaterThanOrEqual(a.ms / 1000)
+    expect(b.at - a.at).toBeLessThan(a.ms / 1000 + 0.02)
   })
   it('is stopped where it plays, also when the other device has been touched since', async () => {
     for (const [one, other] of [
@@ -295,7 +294,7 @@ describe('the hand on a gamepad', () => {
     s.last()
     s.keys.press('fire')
     await s.run(STEP)
-    expect(s.last()[0]!.light).toBeCloseTo(SHOTS.sidearm!.light / 2, 6)
+    expect(s.last()[0].light).toBeCloseTo(SHOTS.sidearm.light / 2, 6)
   })
 })
 
@@ -309,10 +308,10 @@ describe('the hand on a phone', () => {
       s.keys.press('fire')
       await s.run(STEP)
       s.keys.release('fire')
-      long.push(s.last()[0]!.ms)
+      long.push(s.last()[0].ms)
     }
-    expect(long[0]).toBeLessThan(long[1]!)
-    expect(long[1]).toBeLessThan(long[2]!)
+    expect(long[0]).toBeLessThan(long[1])
+    expect(long[1]).toBeLessThan(long[2])
     expect(long[0]).toBeGreaterThanOrEqual(8)
   })
 })

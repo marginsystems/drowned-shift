@@ -1,5 +1,3 @@
-// A film on the cutting edge, in addition to the fine spray on everything the player holds.
-// Work in blade metres so it stays put through a swing and across the seams of the steel's UVs.
 import * as THREE from 'three'
 import type { Settings } from '../contract.ts'
 
@@ -8,7 +6,7 @@ const DRY = 20,
   MOST = 0.82,
   CUTS = 3
 
-const HEAD = /* glsl */ `
+const HEAD = `
 #define BLADE_FILM
 uniform vec2 gore; // amount, dryness of the underlying stain
 uniform vec4 goreAt, goreCuts[${CUTS}]; // bounds and recent cuts (centre, slant, load, freshness)
@@ -33,9 +31,7 @@ float goreBead(vec2 p, float density) {
 }
 `
 
-// Last material layer, after the steel's normal, grain and fx/soil drops but before
-// Three builds the BRDF. Both the baked field and the room reflection see the same normal.
-const FILM = /* glsl */ `
+const FILM = `
 float wetGlint = 0.0;
 if (gore.x > 0.001) {
 	vec2 blade = (vGore.zy - goreAt.xz) / (goreAt.yw - goreAt.xz);
@@ -94,16 +90,15 @@ if (gore.x > 0.001) {
 }
 `
 
-export interface Gore {
-  /** 0..1. */
+interface Gore {
   readonly red: { value: number }
   dress(root: THREE.Object3D): void
-  /** One more cut. */
+
   add(much: number): void
   frame(dt: number): void
-  reset(): void
+  reset: () => void
 }
-/** @param from where it begins along the blade and where it is all there (z), and the heights of the edge and the back (y) */
+
 export function createGore(
   settings: Pick<Settings, 'gore'>,
   from: readonly [z0: number, z1: number, edge: number, back: number] = [-0.12, -0.3, -0.04, 0.02],
@@ -159,13 +154,12 @@ export function createGore(
       if (!v.x) v.y = 0
       v.x = Math.min(MOST, v.x + much * (1 - (v.x / MOST) * 0.7))
       red.value = v.x / MOST
-      // A replayable spread across the edge, independent of the simulation's random stream.
+
       const centre = 0.34 + 0.76 * (((next + 1) * 0.618034) % 1),
         tilt = (next % 2 ? -1 : 1) * (0.12 + 0.16 * centre)
       cuts.value[next++ % CUTS].set(centre, tilt, Math.min(1, much / 0.16), 1)
     },
     frame(dt) {
-      // Blood can be switched off in the pause, while the clock is stopped.
       if (!settings.gore) return reset()
       const v = now.value
       if (!v.x || !dt) return

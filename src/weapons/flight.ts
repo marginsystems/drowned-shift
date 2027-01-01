@@ -1,19 +1,17 @@
-// Rounds that take time to arrive: the harpoon and the flare. Each step looks along the whole way it goes, so no speed takes one
-// through a wall or a body. What is seen starts at the muzzle and joins the true line, which starts at the eye, within a moment.
 import * as THREE from 'three'
 import type { Ctx, ZombieHit } from '../contract.ts'
 import type { Shot } from './shot.ts'
 import { JOIN, createBreath } from './breath.ts'
-import { FAR, damageAt } from './shot.ts'
+import { damageAt } from './shot.ts'
 import type { Gun } from './table.ts'
 
 const MOST = 10
-/** Seconds a harpoon stays where it stuck, and that a body is held by it. */
+
 const STAY = 16,
   HOLD = 3.2
-/** A body this near to the wall behind it is carried to the wall. */
+
 const CARRY = 3.5
-/** Seconds the flare burns on after it went up. */
+
 const BURN = 2.6
 
 interface Round {
@@ -29,17 +27,27 @@ interface Round {
   last: ZombieHit | null
   mesh: THREE.Object3D | null
   shake: number
-  /** Seconds it flew, up to where it stuck. */
+
   flew: number
 }
-export interface Looks {
+interface Looks {
   harpoon: () => THREE.Object3D
   flare: () => THREE.Object3D
 }
 
-/** How bright a flare burns with fewer flashes. In its red light a red gun that moves is a string of flashes in saturated red, for which the limit is lower. */
+interface Flight {
+  root: THREE.Group
+  glow: THREE.PointLight
+  rounds: readonly Round[]
+  launch(gun: Gun, origin: THREE.Vector3, dir: THREE.Vector3, cone: number, muzzle: THREE.Vector3, aimed?: number): void
+  step(dt: number): void
+  frame(now: number, alpha: number): void
+  warm(): void
+  clear(): void
+}
+
 const CALM = 0.4
-export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
+export function createFlight(ctx: Ctx, shot: Shot, looks: Looks): Flight {
   const rounds: Round[] = [],
     ray = new THREE.Vector3(),
     out = new THREE.Vector3(),
@@ -47,11 +55,10 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     aim = new THREE.Vector3()
   const root = new THREE.Group()
   root.name = 'rounds in flight'
-  // One light, dark between shots. It stands in the scene by itself and is never hidden: one light more or less, and every shader of the
-  // room is built again. The rest is hidden in the menu.
+
   const glow = new THREE.PointLight(0xff6a44, 0, 13, 1.7)
   glow.name = 'flare light'
-  // The mist of the last spear. The next one takes longer to load than it hangs.
+
   const breath = createBreath()
   let misty: Round | null = null
   root.add(breath.mesh)
@@ -81,7 +88,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     r.live = 'stuck'
     r.age = 0
     r.flew += r.at.distanceTo(at) / r.v.length()
-    // It trembles, but not right in front of the eye: its thick end fills the picture there, and would flash.
+
     r.shake = Math.min(1, Math.max(0, (r.flew * r.v.length() - 0.5) / 2.5))
     r.at.copy(at).addScaledVector(r.dir, 0.06)
     r.before.copy(r.at)
@@ -101,7 +108,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
       .setY(player.position.y + 1)
       .distanceTo(at)
     if (far < b.radius * 0.75) player.hurt(b.self * (1 - far / b.radius), shot.ring().copy(at))
-    // Hardly at all: the room is bright red for as long as it burns, and each edge that jumps in that light counts as a flash. With fewer of them, not at all.
+
     if (!ctx.settings.fewerFlashes) player.shake(0.003 * Math.max(0, 1 - far / 16), 0.6)
   }
 
@@ -147,7 +154,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
         blow(r, out.copy(wall.point).addScaledVector(wall.normal, 0.08))
         return
       }
-      // The last one it went through goes along to the wall, when that is near.
+
       if (r.last && r.last.point.distanceTo(wall.point) < CARRY)
         ctx.zombies.pin?.(r.last.id, shot.ring().copy(wall.point).addScaledVector(wall.normal, 0.22), HOLD)
       stick(r, wall.point)
@@ -162,7 +169,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
     root,
     glow,
     rounds,
-    launch(gun: Gun, origin: THREE.Vector3, dir: THREE.Vector3, cone: number, muzzle: THREE.Vector3, aimed = 0) {
+    launch(gun, origin, dir, cone, muzzle, aimed = 0) {
       let r = rounds.find(o => o.live === 'no')
       if (!r && rounds.length < MOST)
         rounds.push(
@@ -216,7 +223,7 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
       breath.clear()
       misty = null
     },
-    step(dt: number) {
+    step(dt) {
       for (const r of rounds) {
         if (r.live === 'flying') advance(r, dt)
         else if (r.live === 'stuck') {
@@ -231,8 +238,8 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
         }
       }
     },
-    /** @param now simulation time of this picture. */
-    frame(now: number, alpha: number) {
+
+    frame(now, alpha) {
       let power = 0
       const calm = ctx.settings.fewerFlashes
       for (const r of rounds) {
@@ -250,7 +257,6 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
           } else r.mesh.scale.setScalar(1)
         }
         if (r.gun.feel.flight!.blast) {
-          // It spits rather than shines: two waves that never meet. With fewer flashes it burns quietly, and where it hits it only burns out.
           const spit = calm ? CALM : 0.82 + 0.1 * Math.sin(now * 47) + 0.08 * Math.sin(now * 31 + 1)
           const p =
             r.live === 'flying' ? 16 * spit : (r.age < 0.09 && !calm ? 95 : 22 * (1 - r.age / BURN) ** 1.5) * spit
@@ -269,11 +275,10 @@ export function createFlight(ctx: Ctx, shot: Shot, looks: Looks) {
           misty.live !== 'flying',
         )
     },
-    /** Out of every picture and built before the first shot. */
+
     warm() {
       ctx.world.light(breath.mesh)
       for (const id of Object.keys(meshes)) mesh(id).visible = false
     },
   }
 }
-export { FAR }

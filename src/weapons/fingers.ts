@@ -1,29 +1,33 @@
-// Fingers that move. A hand of tools/weapons/hands.glb is frozen around what it holds, and it brings the joints it was made from. Here they become its
-// bones, and each corner finds its own by where it lies, so the file needs no weights. At rest nothing is bent: the hand is what was baked.
 import * as THREE from 'three'
 import { clamp, ease } from '../player/spring.ts'
 
 export type P = readonly [number, number, number]
-/** In the space of the gun. `at`: where the hand has its origin. `way`: where the forearm goes from the wrist.
- *  `chains`: index, middle, ring, little and thumb, each [knuckle, joint, joint, tip], the thumb from its base. */
+
 export interface Joints {
   at: P
   wrist: P
   way: P
   chains: readonly (readonly P[])[]
 }
-/** Where the palm is and how it is turned, and which way each of the 15 bones and the forearm point in it: a hand without the length of its fingers. */
+
 export interface Grip {
   place: THREE.Vector3
   turn: THREE.Quaternion
   ways: THREE.Vector3[]
 }
 
+interface Points {
+  count: number
+  getX(i: number): number
+  getY(i: number): number
+  getZ(i: number): number
+}
+
 const FINGERS = 5,
   BONES = 3,
   ARM = 1 + FINGERS * BONES,
   WAYS = ARM
-/** How thick a finger is at each joint, as tools/weapons/hand.py has it. */
+
 const RADII = [
   [0.0108, 0.0101, 0.0092, 0.0083],
   [0.011, 0.0104, 0.0095, 0.0085],
@@ -37,8 +41,7 @@ const soft = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** The middle of the palm. */
-export const palm = (j: Joints) =>
+export const palm = (j: Joints): THREE.Vector3 =>
   j.chains
     .slice(0, 4)
     .reduce((s, c) => s.add(vec(c[0])), new THREE.Vector3())
@@ -46,7 +49,6 @@ export const palm = (j: Joints) =>
     .add(vec(j.wrist))
     .multiplyScalar(0.5)
 
-/** The palm as a frame: y from the wrist to the knuckles, x from the little finger to the first. */
 export function grip(j: Joints): Grip {
   const place = vec(j.wrist),
     roots = j.chains.slice(0, 4).map(c => vec(c[0]))
@@ -72,17 +74,13 @@ export function grip(j: Joints): Grip {
   return { place, turn, ways: [...ways, vec(j.way).normalize().applyQuaternion(back)] }
 }
 
-/** Which bones a corner hangs on: 0 the palm, then three to a finger, then the forearm. Around a joint it goes over softly from one to the next. */
-export function weigh(
-  at: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number },
-  j: Joints,
-): { index: Uint8Array; weight: Uint8Array } {
+export function weigh(at: Points, j: Joints): { index: Uint8Array; weight: Uint8Array } {
   const n = at.count,
     index = new Uint8Array(n * 4),
     weight = new Uint8Array(n * 4),
     w = j.wrist,
     p = [0, 0, 0]
-  // Across a joint one counts along the middle of the two bones that meet there, or a bend would cut into the edge of the palm.
+
   const way = j.chains
     .slice(0, 4)
     .reduce((s, c) => s.add(vec(c[0])), new THREE.Vector3())
@@ -92,7 +90,7 @@ export function weigh(
     .negate()
     .add(vec(j.way).normalize())
     .normalize()
-  // Each bone: where it begins, which way it goes, how long it is, how thick at both ends. The last five are the bones of the palm.
+
   const bone = (a: P, b: P, ra: number, rb: number) => {
     const d = vec(b).sub(vec(a)),
       long = d.length()
@@ -153,7 +151,7 @@ export function weigh(
       on *= go
     }
     share[3] = on
-    // Where the arm has a share the finger tips have none.
+
     const last = up > 0 ? ARM : 3 + f * BONES
     if (up > 0) {
       share[2] += share[3]
@@ -171,8 +169,6 @@ export function weigh(
   return { index, weight }
 }
 
-/** What a hand can take: how it lies around it, and the part of the gun it belongs to, so that the hand goes where that goes. `now`: how far it is there,
- *  0..1. `off`: how far from there it is held, in the space of the gun. `back`: undoes where the part rests. */
 export interface Reach {
   there: THREE.Vector3
   turn: THREE.Quaternion
@@ -184,11 +180,24 @@ export interface Reach {
   off: THREE.Vector3
   elbow: THREE.Vector3 | null
 }
-/** `elbow`: where the arm comes from for this one, from the eye. None: from where it always does. */
+
 export interface Taken {
   to: string
   joints: Joints
   elbow?: P
+}
+
+export interface Limb {
+  node: THREE.Object3D
+  rest: Grip
+  by: Map<string, Reach>
+  reaches: Reach[]
+  ways: THREE.Vector3[]
+  bones: THREE.Bone[]
+  want: number
+  press: number
+  frame(dt: number, quick: boolean, elbow: THREE.Vector3, tipped: number): void
+  bend(): void
 }
 
 const mid = new THREE.Vector3(),
@@ -201,7 +210,7 @@ const step = new THREE.Quaternion(),
   swung = new THREE.Quaternion(),
   shift = new THREE.Matrix4(),
   went = new THREE.Matrix4()
-/** Where a part is in the space of the gun: it may hang on another one. */
+
 function placed(part: THREE.Object3D, root: THREE.Object3D | null, out: THREE.Matrix4) {
   out.identity()
   for (let p: THREE.Object3D | null = part; p && p !== root; p = p.parent) {
@@ -214,15 +223,13 @@ function placed(part: THREE.Object3D, root: THREE.Object3D | null, out: THREE.Ma
 const near = (now: number, want: number, quick: boolean, dt: number) =>
   quick || Math.abs(now - want) < 1e-4 ? want : ease(now, want, 32, dt)
 
-/** Gives the hand below `node` its bones. The node stays, its meshes are replaced.
- *  @param part finds a part of the gun, while all of them rest @param carry how it carries the gun, if not as it was baked: the palm has to be the same */
 export function limb(
   node: THREE.Object3D,
   j: Joints,
   grips: Readonly<Record<string, Taken>> = {},
   part: (name: string) => THREE.Object3D | null = () => null,
   carry = j,
-) {
+): Limb {
   const rest = grip(j),
     idle = grip(carry).ways,
     o = vec(j.at),
@@ -242,14 +249,14 @@ export function limb(
     if (m instanceof THREE.Mesh) meshes.push(m as THREE.Mesh)
   })
   for (const m of meshes) {
-    const g = m.geometry as THREE.BufferGeometry
-    // The same hand loaded once is weighed once.
+    const g = m.geometry
+
     if (!g.getAttribute('skinIndex')) {
       const { index, weight } = weigh(g.getAttribute('position'), j)
       g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4))
       g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true))
     }
-    // The bones live in the space of the hand, so nothing has to be turned into the room and back.
+
     const s = new THREE.SkinnedMesh(g, m.material)
     s.bindMode = THREE.DetachedBindMode
     s.bind(skeleton, shift.identity())
@@ -274,7 +281,7 @@ export function limb(
   }
   const joints = j.chains.map(c => c.map(p => vec(p).sub(o))),
     long = joints.map(c => [0, 1, 2].map(i => c[i].distanceTo(c[i + 1])))
-  // Which side the palm is on, and a hand that is open: nearly straight fingers, the thumb out to the side.
+
   const inner =
     Math.sign([0, 1, 2, 3].reduce((s, f) => s + rest.ways[f * BONES + 1].z + rest.ways[f * BONES + 2].z, 0)) || 1
   const wide = rest.ways.map((w, i) => {
@@ -291,10 +298,10 @@ export function limb(
         const to = grip(g.joints),
           turn = to.turn.clone().multiply(back),
           thing = part(g.to)
-        // The origin of the hand is not its wrist.
+
         const there = wrist.clone().negate().applyQuaternion(turn).add(to.place),
           home = to.turn.clone().invert()
-        // This hand has its own knuckles and its own length of fingers. So each bone turns half way from where the grip has it to where the next joint should be.
+
         g.joints.chains.forEach((c, f) => {
           const at = joints[f][0].clone().applyQuaternion(turn).add(there)
           for (let i = 0; i < BONES; i++) {
@@ -326,27 +333,26 @@ export function limb(
     ),
     reaches = [...by.values()]
   const ways = rest.ways.map(w => w.clone())
-  /** Turns the fingers of `ways` towards an open hand. */
+
   const open = (k: number) => {
     if (k > 0) for (let i = 0; i < WAYS - 1; i++) ways[i].lerp(wide[i], k * (i % BONES ? 0.62 : 0.42)).normalize()
   }
   let loose = 0,
     finger = 0
 
-  const hand = {
+  const hand: Limb = {
     node,
     rest,
     by,
     reaches,
     ways,
     bones,
-    /** How far the hand has let go of the gun without taking anything else, 0..1. */
+
     want: 0,
-    /** The finger on the trigger: 1 pulls it. It is there at once and comes back in its own time. */
+
     press: 0,
-    /** All that moves on the gun has to be in its place already. @param quick the hand is there at once
-     *  @param elbow where the arm of the shooter comes from, in the space of the gun @param tipped 0..1 how far the gun is turned away from how it is carried */
-    frame(dt: number, quick: boolean, elbow: THREE.Vector3, tipped: number) {
+
+    frame(dt, quick, elbow, tipped) {
       loose = near(loose, hand.want, quick, dt)
       finger = hand.press >= finger ? hand.press : quick ? 0 : Math.max(hand.press, ease(finger, 0, 24, dt))
       for (let i = 0; i < WAYS; i++) ways[i].copy(idle[i])
@@ -365,12 +371,12 @@ export function limb(
         }
         node.position.lerp(spot, k)
         node.quaternion.slerp(swung.multiply(r.turn), k)
-        // It opens on the way there, closes only when it is around it, and the other way round when it lets go.
+
         const closed = soft(k, 0.3, 0.95)
         for (let i = 0; i < WAYS; i++) ways[i].lerp(r.ways[i], i === WAYS - 1 ? k : closed).normalize()
         open(soft(k, 0, 0.35) * soft(1 - k, 0, 0.35))
       }
-      // The arm goes from the wrist to the elbow, wherever the gun has taken the hand, as far as a wrist bends.
+
       if (away > 0) {
         const arm = ways[WAYS - 1]
         swung.copy(node.quaternion)
@@ -387,7 +393,7 @@ export function limb(
       }
       hand.bend()
     },
-    /** Puts the bones where `ways` says. */
+
     bend() {
       for (let f = 0; f < FINGERS; f++) {
         round.identity()
@@ -412,10 +418,9 @@ export function limb(
   const trigger = node.name === 'right'
   return hand
 }
-export type Limb = ReturnType<typeof limb>
-/** How far a finger turns from the direction of the grip to its next point: 0 follows the direction alone, 1 the point alone. */
+
 const AIM = 0.5
-/** The cosine of how far a wrist bends. */
+
 const BENDS = 0.42
-/** How far each bone of the first finger is off the trigger until it is pulled. */
+
 const SLACK = [0.05, 0.16, 0.2]

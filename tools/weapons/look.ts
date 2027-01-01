@@ -1,5 +1,3 @@
-// Pictures of a weapon in the hand from dev/player.html, at 1440 x 900: node tools/weapons/look.ts <out folder> [weapon ...]
-// Each one at the hip, aimed, on the frame of a shot, in the middle of a reload, sprinting and with the knife out.
 import { mkdirSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { createServer } from 'vite'
@@ -94,7 +92,7 @@ try {
   const first = await open(),
     guns = only.length ? only : await first.evaluate(() => Object.keys(window.dev.ctx.weapons.stats)),
     left = [...guns]
-  // Three at a time: drawing without a graphics card keeps a core busy.
+
   await Promise.all(
     [first, ...(await Promise.all(Array.from({ length: Math.min(2, left.length - 1) }, open)))].map(async page => {
       for (let id: string | undefined; (id = left.shift());) await pose(page, id)

@@ -1,4 +1,3 @@
-// What cuts and has a slot of its own: the machete cuts whom it passes when it passes them, and the saw holds on to whoever is on its bar for as long as it has fuel.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -13,8 +12,8 @@ import { box, createStage } from '../player/room.ts'
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   DEG = Math.PI / 180
 const at = (deg: number, far: number, y = 0) => V(Math.sin(deg * DEG) * far, y, -Math.cos(deg * DEG) * far)
-const M = BLADES.machete!.stats,
-  S = BLADES.saw!.stats
+const M = BLADES.machete.stats,
+  S = BLADES.saw.stats
 type Dealt = {
   id: number
   part: string
@@ -66,7 +65,7 @@ async function armed(
     })
     damage(h, amount, w)
   }
-  ;(ctx.zombies as { list: unknown }).list = s.dummies.list // what the saw asks how much is left of somebody
+  ;(ctx.zombies as { list: unknown }).list = s.dummies.list
   ctx.zombies.pin = (n, to) => {
     pins.push({ id: n, to: to.clone() })
   }
@@ -134,8 +133,8 @@ describe('the Dock Cleaver', () => {
     expect(dealt.map(h => h.id)).toEqual([0, 1, 1, 0])
     expect(dealt.every(h => h.by === 'melee' && h.severs)).toBe(true)
     expect(stops).toEqual([CHOP.stop, CHOP.more, CHOP.stop, CHOP.more])
-    expect(dealt[0]!.dir.x).toBeLessThan(0)
-    expect(dealt[2]!.dir.x).toBeGreaterThan(0)
+    expect(dealt[0].dir.x).toBeLessThan(0)
+    expect(dealt[2].dir.x).toBeGreaterThan(0)
   })
   it('drops a heavy edge on one target and never spends a round', async () => {
     const { keys, run, dealt, stops, of, slot } = await armed('cleaver', [at(0, 1), at(8, 1.02)])
@@ -143,7 +142,7 @@ describe('the Dock Cleaver', () => {
     run(1.2)
     expect(of('weapon:swing')).toEqual([{ weapon: 'cleaver', heavy: true, side: 1 }])
     expect(dealt).toHaveLength(1)
-    expect(dealt[0]!.push).toBe(CHOP.throws)
+    expect(dealt[0].push).toBe(CHOP.throws)
     expect(stops).toEqual([CHOP.crash])
     expect([slot.mag, slot.reserve]).toEqual([0, 0])
   })
@@ -178,14 +177,14 @@ describe('the machete', () => {
     keys.tap('fire')
     run(0.6)
     expect(dealt.map(d => d.id)).toEqual([2, 1, 0])
-    expect(dealt[1]!.amount).toBeLessThan(dealt[0]!.amount)
-    expect(dealt[2]!.amount).toBeLessThan(dealt[1]!.amount)
-    expect(dealt[0]!.now).toBeLessThan(dealt[2]!.now)
+    expect(dealt[1].amount).toBeLessThan(dealt[0].amount)
+    expect(dealt[2].amount).toBeLessThan(dealt[1].amount)
+    expect(dealt[0].now).toBeLessThan(dealt[2].now)
     expect(dealt.every(d => d.severs && d.by === 'melee')).toBe(true)
     expect(stops).toEqual([SWING.stop, SWING.more, SWING.more])
-    // The way the blade goes: to the left and away.
-    expect(dealt[1]!.dir.x).toBeLessThan(-0.4)
-    expect(dealt[1]!.dir.z).toBeLessThan(-0.3)
+
+    expect(dealt[1].dir.x).toBeLessThan(-0.4)
+    expect(dealt[1].dir.z).toBeLessThan(-0.3)
   })
   it('goes there and back while the trigger is held, and the way back throws to the right', async () => {
     const { keys, run, dealt, of } = await armed('machete', [at(0, 1.1)])
@@ -194,7 +193,7 @@ describe('the machete', () => {
     keys.clear()
     run(1)
     expect((of('weapon:swing') as Events['weapon:swing'][]).map(e => e.side).slice(0, 4)).toEqual([1, -1, 1, -1])
-    expect(dealt[1]!.dir.x).toBeGreaterThan(0.4)
+    expect(dealt[1].dir.x).toBeGreaterThan(0.4)
     expect(60 / M.rpm).toBeCloseTo(SWING.slash.next, 6)
   })
   it('comes from above on one alone, much harder, when it is held up first or with the key of the knife', async () => {
@@ -207,10 +206,10 @@ describe('the machete', () => {
       } else keys.tap('melee')
       run(1.1)
       expect(dealt, way).toHaveLength(1)
-      expect(dealt[0]!.id).toBe(0)
-      const plain = dealt[0]!.part === 'head' ? M.damage * M.head : M.damage
-      expect(dealt[0]!.amount).toBeCloseTo(plain * SWING.hard, 3)
-      expect(dealt[0]!.push).toBe(SWING.throws)
+      expect(dealt[0].id).toBe(0)
+      const plain = dealt[0].part === 'head' ? M.damage * M.head : M.damage
+      expect(dealt[0].amount).toBeCloseTo(plain * SWING.hard, 3)
+      expect(dealt[0].push).toBe(SWING.throws)
       expect(stops).toEqual([SWING.crash])
       expect(of('melee'), 'that is the knife').toEqual([])
       expect((of('weapon:swing')[0] as Events['weapon:swing']).heavy).toBe(true)
@@ -226,7 +225,7 @@ describe('the machete', () => {
     b.ctx.player.pitch = -0.7
     b.keys.tap('fire')
     b.run(0.5)
-    expect(b.dealt[0]!.part).not.toBe('head')
+    expect(b.dealt[0].part).not.toBe('head')
   })
   it('brings the feet along to one that is a step away, and leaves alone who is further', async () => {
     const a = await armed('machete', [at(0, 2.3)])
@@ -272,9 +271,9 @@ describe('the machete', () => {
       keys.tap('fire')
       run(1)
       return dealt.map(d => d.id)
-    }) // not to the step: there the view is not pushed by a hit
+    })
     const [full, calm] = await Promise.all(all)
-    expect(full!.length).toBeGreaterThan(6)
+    expect(full.length).toBeGreaterThan(6)
     expect(calm).toEqual(full)
   })
   it('waits until it is up, and can be put away in the middle of a blow', async () => {
@@ -296,7 +295,6 @@ describe('the machete', () => {
 })
 
 describe('the blade before the eye', () => {
-  // How far its flat is turned to the eye, a hand's breadth above the middle, and where that spot is: 0 is only an edge.
   const now = new Float64Array(9),
     q = new THREE.Quaternion(),
     flat = new THREE.Vector3(),
@@ -306,7 +304,7 @@ describe('the blade before the eye', () => {
     spot
       .set(0, 0, -0.33)
       .applyQuaternion(q)
-      .add(flat.set(now[0]!, now[1]!, now[2]!))
+      .add(flat.set(now[0], now[1], now[2]))
     return Math.abs(Math.asin(flat.set(1, 0, 0).applyQuaternion(q).dot(spot.clone().normalize()))) / DEG
   }
   it('shows its flat at rest, and its tip stays in the upper half of the picture', () => {
@@ -317,7 +315,7 @@ describe('the blade before the eye', () => {
     const tip = spot
       .set(0, 0, -0.555)
       .applyQuaternion(q)
-      .add(flat.set(now[0]!, now[1]!, now[2]!))
+      .add(flat.set(now[0], now[1], now[2]))
     expect(tip.y / -tip.z).toBeLessThan(0.26)
     expect(tip.x).toBeGreaterThan(0)
   })
@@ -346,11 +344,10 @@ describe('the blow with fewer flashes', () => {
   it('goes over once and back once, without a jump, and turns round only where the next one begins', () => {
     const k = SWING.slash
     let was = 0,
-      first = 0,
       turns = 0,
       way = 1
     for (const [n, side] of ([1, -1, 1, -1, 1] as const).entries()) {
-      first = was
+      const first = was
       for (let t = STEP / 2; t <= (n === 4 ? k.all : k.next); t += STEP / 2) {
         const now = simple(k, t, side, first),
           step = now - was
@@ -398,7 +395,7 @@ describe('the saw', () => {
     const mine = dealt.filter(d => d.id === 1)
     expect(mine.length).toBeGreaterThan(18)
     expect(mine.length).toBeLessThan(23)
-    expect(mine[1]!.now - mine[0]!.now).toBeCloseTo(60 / S.rpm, 1)
+    expect(mine[1].now - mine[0].now).toBeCloseTo(60 / S.rpm, 1)
     expect(new Set(dealt.map(d => d.id)).size, 'two at once').toBe(2)
     expect(dealt.every(d => d.severs)).toBe(true)
     for (const p of pins) {
@@ -423,7 +420,7 @@ describe('the saw', () => {
       expect(hits() - before).toBeGreaterThan(5)
       expect(hits() - before).toBeLessThanOrEqual(S.rpm / 60)
       for (let i = 1; i < dealt.length; i++)
-        expect(dealt[i]!.now - dealt[i - 1]!.now).toBeGreaterThanOrEqual(60 / S.rpm - 1e-9)
+        expect(dealt[i].now - dealt[i - 1].now).toBeGreaterThanOrEqual(60 / S.rpm - 1e-9)
     }
   })
   it('loses the extra force of a missed push when the saw comes back', async () => {
@@ -436,7 +433,7 @@ describe('the saw', () => {
     keys.press('fire')
     run(0.3)
     expect(dealt.length).toBeGreaterThan(0)
-    const hit = dealt[0]!
+    const hit = dealt[0]
     expect(hit.amount).toBe(S.damage * (hit.part === 'head' ? S.head : 1))
   })
   it('runs dry with a word, cuts nothing then, and starts again when the tank is filled', async () => {
@@ -469,7 +466,7 @@ describe('the saw', () => {
     expect((of('weapon:swing')[0] as Events['weapon:swing']).weapon).toBe('saw')
     expect(-ctx.player.position.z).toBeGreaterThan(1)
     expect(dealt.length).toBeGreaterThan(1)
-    expect(dealt[0]!.amount / dealt.at(-1)!.amount).toBeCloseTo(SAW.first, 1)
+    expect(dealt[0].amount / dealt.at(-1)!.amount).toBeCloseTo(SAW.first, 1)
   })
   it('throws sparks off a wall, and is louder than it is quick there', async () => {
     const { keys, run, dealt, of } = await armed('saw', [], { wall: 0.9 })
@@ -518,16 +515,16 @@ describe('a body on the bar', () => {
     a.keys.press('fire')
     a.run(1.2)
     const t = a.dealt.map(d => d.now),
-      long = t.at(-1)! - t[0]!
+      long = t.at(-1)! - t[0]
     expect(long).toBeGreaterThanOrEqual(SAW.through)
     expect(long).toBeLessThan(SAW.through + 0.12)
-    expect(a.dummies.list[0]!.health).toBeLessThanOrEqual(0)
+    expect(a.dummies.list[0].health).toBeLessThanOrEqual(0)
     const b = await armed('saw', [at(0, 1.1)], { health: 1400 })
     b.keys.press('fire')
     b.run(4)
     const u = b.dealt.map(d => d.now)
-    expect(b.dummies.list[0]!.health).toBeLessThanOrEqual(0)
-    expect(u.at(-1)! - u[0]!).toBeGreaterThan(1.2)
+    expect(b.dummies.list[0].health).toBeLessThanOrEqual(0)
+    expect(u.at(-1)! - u[0]).toBeGreaterThan(1.2)
   })
 })
 
@@ -545,8 +542,8 @@ describe('the chain of the saw', () => {
     const n = SAW.chain.links,
       p = Array.from({ length: n }, (_, i) => ({ ...round(i * PITCH, { z: 0, y: 0, turn: 0 }) }))
     for (let i = 0; i < n; i++) {
-      const a = p[i]!,
-        b = p[(i + 1) % n]!,
+      const a = p[i],
+        b = p[(i + 1) % n],
         far = Math.hypot(a.z - b.z, a.y - b.y)
       expect(far, `${i}`).toBeGreaterThan(PITCH * 0.97)
       expect(far, `${i}`).toBeLessThan(PITCH * 1.0001)

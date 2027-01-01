@@ -3,13 +3,12 @@ import { STEP } from '../../src/contract.ts'
 import { createAction } from '../../src/weapons/action.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
-/** Health of the drowned, from docs/DESIGN.md. */
 const health = (tide: number) => (tide < 10 ? 90 + 55 * (tide - 1) : (90 + 55 * 8) * 1.09 ** (tide - 9))
 const WALL = ['lever', 'pump', 'smg', 'carbine', 'lmg'].map(id => GUNS[id].stats)
 const shot = (s: (typeof WALL)[0]) => s.damage * s.pellets
-/** Seconds from the first shot to the one that kills, all in the chest and close by. */
+
 const kill = (s: (typeof WALL)[0], tide: number) => ((Math.ceil(health(tide) / shot(s)) - 1) * 60) / s.rpm
-/** Damage a second over a whole magazine and its reload. */
+
 const steady = (s: (typeof WALL)[0]) => (s.mag * shot(s)) / ((s.mag * 60) / s.rpm + s.reload)
 
 describe('balance', () => {

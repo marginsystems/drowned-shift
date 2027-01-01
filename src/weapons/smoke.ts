@@ -1,19 +1,25 @@
-// The smoke that stands over a hot muzzle after the shots: a thin curl that rises, thicker the longer the burst was. It shines by nothing
-// but the light of the room, so it may be as large as it likes without ever being a flash.
 import * as THREE from 'three'
 import { clamp } from '../player/spring.ts'
 import { TONE, mist } from './breath.ts'
 
-/** Points of the curl, how many are let go in a second, and how long each hangs in the air. */
 const POINTS = 26,
   RATE = 20,
   HANG = 1.15
-/** Share of the heat that is gone in a second, and the least that still smokes. */
+
 const COOL = 1.5,
   COLD = 0.05
-/** The smoke of one muzzle never gets thicker than this, and with the eye behind the sights it may not cover what is aimed at. */
+
 const THICK = 0.5,
   AIMED = 0.3
+
+interface Smoke {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  readonly heat: number
+  shot(by: number): void
+  cool(): void
+  frame(dt: number, muzzle: THREE.Vector3 | null, eye: THREE.Vector3, aimed: number): void
+  clear(): void
+}
 
 function picture() {
   const w = 32,
@@ -24,7 +30,7 @@ function picture() {
       const y = (j / h) * Math.PI * 2,
         x = ((i + 0.5) / w) * 2 - 1,
         off = x + 0.22 * Math.sin(y * 2 + 0.6) + 0.12 * Math.sin(y * 5)
-      // Two threads that wind round each other, in a thin veil.
+
       const a = Math.exp(-(((off - 0.26 * Math.sin(y * 3)) / 0.17) ** 2)),
         b = Math.exp(-(((off + 0.3 * Math.sin(y * 2 + 1)) / 0.22) ** 2)),
         veil = Math.exp(-((off / 0.5) ** 2)) * 0.35
@@ -37,7 +43,7 @@ function picture() {
   return t
 }
 
-export function createSmoke() {
+export function createSmoke(): Smoke {
   const place = new Float32Array(POINTS * 6),
     tint = new Float32Array(POINTS * 8),
     uv = new Float32Array(POINTS * 4),
@@ -57,7 +63,7 @@ export function createSmoke() {
   shape.setAttribute('uv', cut)
   shape.setAttribute('normal', new THREE.BufferAttribute(above, 3))
   shape.setIndex(index)
-  // Always drawn, in one point while there is no smoke: the first curl must not wait for a shader. It may be seen from either side.
+
   const mesh = new THREE.Mesh(shape, mist(picture()))
   mesh.name = 'smoke'
   mesh.frustumCulled = false
@@ -65,7 +71,6 @@ export function createSmoke() {
   mesh.material.side = THREE.DoubleSide
   mesh.material.forceSinglePass = true
 
-  // A ring of points, the newest at `head`. x y z, age in seconds, how thick it was let go, and a number of its own to drift by.
   const ring = Array.from({ length: POINTS }, () => ({ p: new THREE.Vector3(), age: HANG, thick: 0, own: 0 }))
   let head = 0,
     heat = 0,
@@ -75,7 +80,7 @@ export function createSmoke() {
   const way = new THREE.Vector3(),
     see = new THREE.Vector3(),
     side = new THREE.Vector3(),
-    nth = (k: number) => ring[(head - k + POINTS * 2) % POINTS]!
+    nth = (k: number) => ring[(head - k + POINTS * 2) % POINTS]
   function still() {
     live = false
     heat = 0
@@ -93,25 +98,25 @@ export function createSmoke() {
     get heat() {
       return heat
     },
-    /** A shot. @param by how much it heats the barrel, 0..1 */
-    shot(by: number) {
+
+    shot(by) {
       heat = Math.min(1, heat + by * (1 - heat * 0.6))
       if (by > 0) live = true
     },
-    /** Another gun, with a cold barrel. What is in the air stays there. */
+
     cool() {
       heat = 0
     },
     clear: still,
-    /** @param muzzle where it is seen, null when there is none in sight */
-    frame(dt: number, muzzle: THREE.Vector3 | null, eye: THREE.Vector3, aimed: number) {
+
+    frame(dt, muzzle, eye, aimed) {
       if (!live || dt <= 0) return
       heat *= Math.exp(-dt * COOL)
       wait -= dt
       for (const r of ring) {
         if (r.age >= HANG) continue
         r.age += dt
-        // It leaves with a little speed, is caught by the air and curls the more the older it gets.
+
         const u = r.age / HANG,
           w = r.own * 0.55 + r.age * 2.2
         r.p.y += dt * (0.34 - 0.16 * u)
@@ -127,7 +132,7 @@ export function createSmoke() {
           r.age = 0
           r.p.copy(muzzle)
         }
-        // The newest one stays at the muzzle until the next is let go, or the curl would hang in the air beside it.
+
         const r = nth(0)
         r.p.copy(muzzle)
         r.age = 0
@@ -140,10 +145,10 @@ export function createSmoke() {
           last = nth(Math.max(k - 1, 0)),
           u = clamp(r.age / HANG, 0, 1),
           v = k * 2
-        // What is gone, or was never let go, waits at the end of the curl, which fades out there. Else a thread would run from it across the room.
+
         const end = k > 0 && next.age >= HANG
         if (k > 0 && r.age >= HANG) r.p.copy(last.p)
-        // Whoever turns fast tears the curl off instead of dragging it across the picture.
+
         const torn =
           (k > 0 && last.p.distanceToSquared(r.p) > 0.09) ||
           (k < POINTS - 1 && next.age < HANG && next.p.distanceToSquared(r.p) > 0.09)

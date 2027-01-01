@@ -1,11 +1,7 @@
-// The steel ends 234 mm from the palm. Raise the heel first, drive the edge down
-// across the sight line, then let the weight pull the hand below the cut. On the
-// return the wrist turns over so the edge, not the spine, meets the next body.
 import type { Mark } from './strokes.ts'
 
 const REST = [0.204, -0.164, -0.379, -0.32, 0.83, -0.46, 0.69, -0.45, 0.68] as const
-// A tall display crops the sides of the 52° weapon projection. Let the
-// hand settle nearer the centre and the tip clear the crosshair there.
+
 export const PORTRAIT = [0.094, -0.164, -0.492, 0.087, 0.62, -0.78, 0.77, -0.45, 0.66] as const
 export const CARRY = [0, ...REST] as const
 const HOME = [0.73, ...REST] as const

@@ -10,7 +10,7 @@ const like = (over: { stats?: Partial<Gun['stats']>; feel?: Partial<Gun['feel']>
 })
 const single = (stats: Partial<Gun['stats']> = {}) =>
   like({ stats: { mag: 6, ...stats }, feel: { reload: { kind: 'single', open: 0.3, each: 0.5, close: 0.3 } } })
-/** @param lot which round of a magazine jams the gun, from 0. As it is: none. */
+
 function hold(gun: Gun, mag = gun.stats.mag, reserve = gun.stats.reserve, lot = () => Infinity, pair?: () => boolean) {
   const log: string[] = [],
     shots: number[] = [],
@@ -349,8 +349,7 @@ describe('reload', () => {
     expect(g.shots.length - from).toBe(1)
     g.step(1, true)
     expect(g.shots.length).toBeLessThanOrEqual(1 + Math.ceil(((1 + STEP) * GUNS.smg.stats.rpm) / 60))
-    for (let i = 1; i < g.shots.length; i++)
-      expect(g.shots[i]! - g.shots[i - 1]!).toBeCloseTo(60 / GUNS.smg.stats.rpm, 6)
+    for (let i = 1; i < g.shots.length; i++) expect(g.shots[i] - g.shots[i - 1]).toBeCloseTo(60 / GUNS.smg.stats.rpm, 6)
   })
   it('is 45% faster with Quick Hands', () => {
     const g = hold(GUNS.sidearm, 0, 30),
@@ -381,7 +380,7 @@ describe('reload', () => {
         g.action.step(STEP, dice() < 0.08, dice() < 0.4, dice() < 0.95, dice() < 0.5 ? 1 : 1.45)
         if (g.shots.length > fired && was === 'in') expect.fail(`seed ${seed}, step ${i}: a shot with the magazine out`)
         fired = g.shots.length
-        // Checked by hand: 90,000 steps with four calls of expect() each take longer than a test may.
+
         const { mag, reserve } = g.slot
         if (mag < 0 || reserve < 0 || mag > gun.stats.mag || mag + reserve + g.shots.length !== all)
           expect.fail(`seed ${seed}, step ${i}: ${mag} in the gun, ${reserve} spare, ${g.shots.length} fired of ${all}`)

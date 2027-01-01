@@ -1,7 +1,5 @@
-// How each gun is carried, how it comes to the eye and how the arms take the kick. Metres and radians from the eye.
 import { pose, type Hold } from './rig.ts'
 
-/** What has no shot: nothing kicks, nothing glares. */
 const QUIET: Omit<Hold, 'hip' | 'run' | 'length'> = {
   eye: 0.3,
   glare: 0,
@@ -21,18 +19,16 @@ const QUIET: Omit<Hold, 'hip' | 'run' | 'length'> = {
   blows: { out: [0, 0, 0], in: [0, 0, 0], ready: [0, 0, 0] },
 }
 export const HOLDS: Record<string, Hold> = {
-  // Its hip is where strokes.ts begins, without a turn. Running, the point comes down to the side.
   cleaver: { ...QUIET, hip: pose(0.204, -0.164, -0.379), run: pose(0.18, -0.2, -0.36, 0.19, 0.08, -0.2), length: 0.2 },
   machete: { ...QUIET, hip: pose(0.2, -0.185, -0.43), run: pose(0.19, -0.2, -0.4, 0.12, 0.1, -0.3), length: 0.25 },
-  // Low and across, both fists on it. Its bar is let come close to a wall, for that is what it is good at.
+
   saw: {
     ...QUIET,
     hip: pose(0.19, -0.215, -0.38, 0.22, 0.32, 0.05),
     run: pose(0.17, -0.25, -0.35, 0.3, 0.6, 0.2),
     length: 0.4,
   },
-  // A short slide stroke into the palm, then the wrists break upward. Brace
-  // harder behind the sights so the next deliberate shot still finds its mark.
+
   sidearm: {
     hip: pose(0.09, -0.102, -0.345, 0.02, 0.06, -0.02),
     run: pose(0.07, -0.105, -0.29, -0.12, 0.75, 0.2),
@@ -56,7 +52,7 @@ export const HOLDS: Record<string, Hold> = {
     last: { kick: 1.25, after: 0.07, fall: [-0.3, -1.3, 0.4] },
     blows: { out: [0.05, 0.9, -0.9], in: [-0.1, 0.8, 0.3], ready: [-0.3, 1.5, 0.7] },
   },
-  // One heavy blow that does not swing past its place: with fewer flashes the barrel may not cross a dark wall three times for a shot.
+
   pump: {
     hip: pose(0.11, -0.138, -0.325, 0.03, 0.06, -0.06),
     run: pose(0.05, -0.1, -0.29, -0.08, 0.85, 0.26),

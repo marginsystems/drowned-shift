@@ -52,8 +52,6 @@ it('keeps the bead clear above the rib, between the two hollow muzzles', async (
 
   const { bvh } = tree(barrels)
   for (const x of [-half, half]) {
-    // Parallel rays test the opening all the way through. A second ring
-    // must meet the muzzle itself, even when viewed perfectly end on.
     for (let i = 0; i < 24; i++) {
       const a = (i * Math.PI) / 12
       const along = (r: number) =>
@@ -107,8 +105,6 @@ it('opens around the pin without crossing the standing breech and seats both rim
     action.makeRotationX(swing * fraction).setPosition(barrels.position)
     expect(fixed.bvh.intersectsGeometry(moving.shape, action), 'hinge step ' + i).toBe(false)
     for (const x of [-half, half]) {
-      // Closed to open with a round already seated, then along the actual
-      // insertion path from just outside the barrels to the rebate.
       const fit = (travel: number) => cartridge.makeTranslation(x, axis, shellZ + travel - hinge[2])
       expect(fixed.bvh.intersectsGeometry(round.shape, fit(0).premultiply(action)), 'breech step ' + i).toBe(false)
       expect(moving.bvh.intersectsGeometry(round.shape, fit(fraction * 0.06)), 'chamber step ' + i).toBe(false)
@@ -198,7 +194,6 @@ it('keeps the thrown hulls clear of one another, the receiver and both barrels u
     [false, 1],
     [true, 0],
   ] as const) {
-    // Sample the carry, the free flight, then both sides of the change from loose to seated.
     for (let i = 0; i <= 160; i++) {
       const part = i <= 40 ? (RELEASE * i) / 40 : RELEASE + ((SEAT - RELEASE) * (i - 40)) / 120
       const at = `${pair ? 'pair' : mag ? 'left' : 'right'} at ${part.toFixed(4)}`

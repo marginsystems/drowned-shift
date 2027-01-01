@@ -1,7 +1,6 @@
-// Magazines that show their cartridges only while they have some.
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import type { Ctx, WeaponId } from '../../src/contract.ts'
+import type { Ctx } from '../../src/contract.ts'
 import { ammo } from '../../src/weapons/ammo.ts'
 import { blocks } from '../../src/weapons/blocks.ts'
 import { loadModels, type Models } from '../../src/weapons/models.ts'
@@ -10,12 +9,9 @@ import { gltf } from './files.ts'
 
 let made: Models
 beforeAll(async () => {
-  made = await loadModels(
-    { renderer: { capabilities: {} }, assets: { gltf } } as unknown as Ctx,
-    Object.keys(GUNS) as WeaponId[],
-  )
+  made = await loadModels({ renderer: { capabilities: {} }, assets: { gltf } } as unknown as Ctx, Object.keys(GUNS))
 })
-/** The box around the triangles from one place in the list to another, in millimetres. */
+
 function around(m: THREE.Mesh, from: number, to: number) {
   const b = new THREE.Box3(),
     p = m.geometry.getAttribute('position'),
@@ -32,7 +28,7 @@ describe('the cartridges on a magazine', () => {
       const mag = made.gun(id).getObjectByName('mag')!
       let before = 0
       mag.traverse(o => {
-        if (o instanceof THREE.Mesh) before += o.geometry.getIndex()!.count
+        if (o instanceof THREE.Mesh) before += (o as THREE.Mesh).geometry.getIndex()!.count
       })
       const a = ammo(mag)!
       expect(a, id).not.toBeNull()
@@ -41,7 +37,7 @@ describe('the cartridges on a magazine', () => {
       const top = around(a.mesh, a.bare, all),
         rest = around(a.mesh, 0, a.bare),
         size = top.getSize(new THREE.Vector3())
-      // One cartridge is about a centimetre thick, a belt of six lies over the edge of its box. The Tallyman's has holes at its side that show the next two as well.
+
       if (id !== 'lmg') {
         expect(size.x, id).toBeLessThan(0.0105)
         expect(size.y, id).toBeLessThan(id === 'sidearm' ? 0.036 : 0.0105)
@@ -57,7 +53,7 @@ describe('the cartridges on a magazine', () => {
         of = (g: THREE.Object3D) => {
           let m!: THREE.Mesh
           g.getObjectByName('mag')!.traverse(o => {
-            if (o instanceof THREE.Mesh) m = o
+            if (o instanceof THREE.Mesh) m = o as THREE.Mesh
           })
           return m
         }

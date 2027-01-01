@@ -65,7 +65,7 @@ it('keeps a single pair of arms on the hammer or the weapon through breaks, retr
       root.updateMatrixWorld(true)
       if (hammer.visible === gun.visible || hammer.visible !== up > 0) bad.add('overlap ' + tick)
       if (hammer.visible && knife.visible) bad.add('knife overlap ' + tick)
-      // Check both sides of the exchange, including the first draw on an ultrawide.
+
       for (const [j, a] of arms.entries()) {
         if (!a.mesh.visible || !reach.root.visible) {
           if (hammer.visible) bad.add('hidden ' + a.side)
@@ -80,8 +80,7 @@ it('keeps a single pair of arms on the hammer or the weapon through breaks, retr
       }
       if (!hammer.visible) continue
       checked++
-      // All strikes and recoveries have the same hand-to-handle transform. The wrist
-      // never interpolates across from a magazine, a knife or a pump.
+
       relative.copy(hammer.matrixWorld).invert().multiply(reach.arms.right.bones.get('hand')!.matrixWorld)
       if (!previous) previous = relative.clone()
       if (relative.elements.some((v, k) => Math.abs(v - previous!.elements[k]) > 1e-5)) bad.add('slip ' + tick)
@@ -90,8 +89,7 @@ it('keeps a single pair of arms on the hammer or the weapon through breaks, retr
         const wide = Math.tan((ctx.camera.fov * Math.PI) / 360) / half
         expect((-tip.x / tip.z) * wide).toBeCloseTo(0.71 / 1.15, 4)
         expect(tip.y).toBeCloseTo(0, 4)
-        // With a level plank the top edge is at eye height. Even the shortest
-        // finger reaches over it, next to the ring finger, and curls behind it.
+
         const joint = (name: string) =>
           reach.arms.left.bones.get(name)!.getWorldPosition(V()).applyMatrix4(ctx.camera.matrixWorldInverse)
         const little = joint('little3')
@@ -121,8 +119,7 @@ it('keeps a single pair of arms on the hammer or the weapon through breaks, retr
       expect(gun.visible && !hammer.visible).toBe(true)
     }
   }
-  // Weapons run before rules. Releasing Use and pressing another action can
-  // happen in the same input sample, which is cleared before the next tick.
+
   guns.reset()
   guns.give('pump')
   run(80, 1, false)

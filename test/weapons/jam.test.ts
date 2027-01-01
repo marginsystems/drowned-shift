@@ -1,8 +1,7 @@
-// Once in a blue moon a gun jams: how often, what the trigger does then, and that no round is lost in it.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { STEP, type WeaponId } from '../../src/contract.ts'
-import { createPlayer, type Body } from '../../src/player/index.ts'
+import { STEP } from '../../src/contract.ts'
+import { createPlayer } from '../../src/player/index.ts'
 import { createAction, type Slot } from '../../src/weapons/action.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { GUNS, TRUST, type Gun } from '../../src/weapons/table.ts'
@@ -13,7 +12,6 @@ const FEEDS = ['sidearm', 'carbine', 'smg', 'lmg'] as const,
   BY_HAND = ['pump', 'lever', 'harpoon', 'flare'] as const
 const rack = (id: string) => GUNS[id].feel.jam!.clear + GUNS[id].feel.jam!.back
 
-/** The trigger alone. @param lot which round of each magazine jams the gun, from 0 */
 function hold(gun: Gun, lot: () => number, mag = gun.stats.mag, reserve = gun.stats.reserve) {
   const log: string[] = [],
     shots: number[] = [],
@@ -96,7 +94,7 @@ describe('a gun that has jammed', () => {
       g.step(rack(id) + 0.5, true, true)
       expect(g.shots.length).toBeGreaterThan(8)
       for (let i = 6; i < g.shots.length; i++)
-        expect(g.shots[i]! - g.shots[i - 1]!, id).toBeCloseTo(60 / GUNS[id].stats.rpm, 6)
+        expect(g.shots[i] - g.shots[i - 1], id).toBeCloseTo(60 / GUNS[id].stats.rpm, 6)
     }
   })
   it('jams once in a magazine at most, and never on the last round of it', () => {
@@ -129,7 +127,7 @@ describe('a gun that has jammed', () => {
       g.action.cancel()
       expect(g.slot.jam, id).toBe('felt')
       expect(g.shots).toHaveLength(1)
-      // Nor does a click in it shoot: it goes to the bolt. And the reload takes over from there.
+
       g.action.start()
       g.step(r.out * 0.4)
       g.step(STEP, false, true)
@@ -158,7 +156,7 @@ describe('a gun that has jammed', () => {
       cleared = 0
     for (let seed = 1; seed <= 40; seed++) {
       const dice = createDice(seed),
-        id = FEEDS[seed % 4]!,
+        id = FEEDS[seed % 4],
         gun = GUNS[id],
         g = hold(gun, () => Math.floor(dice() * 6), Math.floor(dice() * gun.stats.mag), 60),
         all = g.slot.mag + g.slot.reserve
@@ -202,13 +200,13 @@ async function armed(seed = 1, files = false) {
     log: string[] = []
   let draws = 0,
     shots = 0
-  // The bolt test tracks the original rigid hand poses, now kept in the workshop file.
+
   ctx.random = () => {
     draws++
     return dice()
   }
   if (files) (ctx as { assets: unknown }).assets = { gltf: every }
-  const me = (ctx.player = createPlayer(ctx) as Body),
+  const me = (ctx.player = createPlayer(ctx)),
     w = (ctx.weapons = createWeapons(ctx))
   await me.init()
   await w.init()
@@ -232,7 +230,7 @@ async function armed(seed = 1, files = false) {
   }
   const slot = () => w.slots[w.active] as Slot,
     jams = () => log.filter(x => x.endsWith('stops')).length
-  /** A click every other step, for so many shots. A magazine that is empty is filled up by hand: that is a new one as well, and takes no time. */
+
   const shoot = (n: number, each?: () => void) => {
     for (const end = shots + n; shots < end;) {
       if (!slot().mag) w.refill()
@@ -244,7 +242,7 @@ async function armed(seed = 1, files = false) {
       each?.()
     }
   }
-  /** The next shot of the gun in hand is the last one before it jams, and then the trigger finds it out. */
+
   const jam = () => {
     slot().lot = 0
     while (slot().jam !== 'felt') {
@@ -273,7 +271,6 @@ async function armed(seed = 1, files = false) {
 
 describe('jams in a run', () => {
   it('come about once in 200 shots, and once in a magazine at most', async () => {
-    // Measured with 12,000 shots of each gun and three seeds: one in 207. The last round of a magazine cannot, so it is not quite one in 200.
     let all = 0,
       found = 0
     for (const id of FEEDS) {
@@ -303,7 +300,7 @@ describe('jams in a run', () => {
       runs = 0
     for (let n = 0; n < 150; n++) {
       g.w.reset()
-      const id = FEEDS[n % 4]!
+      const id = FEEDS[n % 4]
       if (n % 4) g.w.give(id)
       g.run(1)
       const from = g.shots,
@@ -442,7 +439,7 @@ describe('jams in a run', () => {
   for (const id of FEEDS)
     it(`the bolt of the ${id} stands half open until a hand draws it all the way and lets it run home`, async () => {
       const g = await armed(1, true)
-      if (id !== 'sidearm') g.w.give(id as WeaponId)
+      if (id !== 'sidearm') g.w.give(id)
       g.run(1.5)
       const root = g.ctx.scene.getObjectByName('gun in hand')!.getObjectByName(id)!,
         bolt = root.getObjectByName('bolt')!,
@@ -457,7 +454,7 @@ describe('jams in a run', () => {
       const { clear, back } = GUNS[id].feel.jam!
       let most = 0
       const on: number[] = []
-      // From a tenth of a second after it has got there, the hand goes with the bolt.
+
       for (let t = 0; t < clear + back; t += STEP) {
         g.run(STEP)
         most = Math.max(most, bolt.position.z - home)

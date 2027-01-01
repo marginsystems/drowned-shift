@@ -1,10 +1,6 @@
-// The gun doesn't cast a shadow on the room. Its own light does need to stop under the fingers,
-// even as they peel off a magazine. Approximate the solid angle of each pad seen from the surface.
 import * as THREE from 'three'
 import type { Arms } from './arms.ts'
 
-// Joint, distance along its local y axis and radius, in millimetres. One row per hand.
-// The thicker middle phalanges and the bare tips cover both sides of a closed fist.
 const PADS = [
   ['hand', 43, 21],
   ['cup', 30, 19],
@@ -20,18 +16,23 @@ const PADS = [
   ['little3', 8, 7],
 ] as const
 
-export function handShadows() {
+interface HandShadows {
+  uniform: THREE.IUniform<Float32Array>
+  bind(arms: Arms): void
+  frame(view: THREE.Matrix4, visible: boolean): void
+}
+
+export function handShadows(): HandShadows {
   const pads = new Float32Array(8 * PADS.length),
     point = new THREE.Vector3()
   const uniform = { value: pads }
   let bones: THREE.Object3D[] | undefined
   return {
-    bind(arms: Arms) {
+    bind(arms) {
       bones = [arms.left, arms.right].flatMap(arm => PADS.map(([name]) => arm.bones.get(name)!))
     },
-    // Read the final pose after the springs and slide have moved. vViewPosition is in eye space,
-    // before the field of view and the depth slice are applied.
-    frame(view: THREE.Matrix4, visible: boolean) {
+
+    frame(view, visible) {
       if (!bones || !visible) {
         pads.fill(0)
         return
@@ -51,7 +52,7 @@ export function handShadows() {
 }
 
 export const PAD_UNIFORM = `uniform vec4 gripPads[${PADS.length * 2}];\n`
-export const SHADOW = /* glsl */ `
+export const SHADOW = `
 {
   float shade = 0.0;
   for (int hand = 0; hand < 2; hand++) {

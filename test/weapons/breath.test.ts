@@ -1,4 +1,3 @@
-// The air of the harpoon gun: a blast on the frame of the shot, and a streak from the muzzle to the spear and no further.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createBreath } from '../../src/weapons/breath.ts'
@@ -15,7 +14,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
 const STREAK = 34
 const hall = (wall: number) =>
   createStage([box(-20, -1, -40, 20, 0, 20), box(-20, 0, wall - 0.2, 20, 4, wall, 'metal')], [], V(0, 0, 0), 1e6).ctx
-/** Every corner that can be seen: its place and how thick the mist is there. */
+
 function seen(mesh: THREE.Mesh, what: 'streak' | 'blast') {
   const p = mesh.geometry.attributes.position,
     c = mesh.geometry.attributes.color,
@@ -87,7 +86,7 @@ describe('the air of the harpoon gun', () => {
               corner.forEach((c, k) => c.fromBufferAttribute(place, index.getX(i + k)))
               face.set(corner[0], corner[1], corner[2])
               if (face.getArea() < 1e-7) continue
-              // The streak is seen from one side of its line. Aimed, the eye sits all but on that line, and the gun hides it.
+
               if (aimed && index.getX(i) < STREAK) continue
               faces++
               expect(
@@ -100,7 +99,7 @@ describe('the air of the harpoon gun', () => {
         }
   })
   it('has no edge and no hole in its pictures', () => {
-    const image = (createBreath().mesh.material as THREE.MeshStandardMaterial).map!.image as {
+    const image = createBreath().mesh.material.map!.image as {
         data: Uint8Array
         width: number
         height: number
@@ -169,7 +168,6 @@ describe('the air of the harpoon gun', () => {
       expect(mesh.geometry.attributes.position.array).toBe(place)
     })
   it('the flare has none, and what is left of a spear goes when the flare takes its place', () => {
-    // Nothing in the way: after four seconds the spear is given up, while the mist behind it still hangs.
     const ctx = hall(-1000),
       flight = createFlight(ctx, createShot(ctx), { harpoon: () => new THREE.Group(), flare: () => new THREE.Group() }),
       mesh = flight.root.getObjectByName('breath') as THREE.Mesh

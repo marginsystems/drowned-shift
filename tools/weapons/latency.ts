@@ -1,5 +1,3 @@
-// How long from a real click to the frame with the flash, in dev/player.html with the clock running: node tools/weapons/latency.ts
-// Without a graphics card a frame is slow, so the picture is small. What counts is the second number: frames drawn after the click without the flash.
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.ts'
 import type { DevWindow } from './dev.d.ts'

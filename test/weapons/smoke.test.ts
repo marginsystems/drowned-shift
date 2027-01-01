@@ -1,4 +1,3 @@
-// The curl of smoke over a hot muzzle: from the muzzle upwards, thicker after more shots, thin behind the sights, and gone after a while.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createSmoke } from '../../src/weapons/smoke.ts'
@@ -55,8 +54,8 @@ describe('the smoke of a hot muzzle', () => {
   it('has no thread from its end to anywhere, not even the very first curl', () => {
     const r = room(),
       g = r.s.mesh.geometry,
-      p = g.attributes.position!,
-      c = g.attributes.color!,
+      p = g.attributes.position,
+      c = g.attributes.color,
       index = g.index!
     r.s.shot(GUNS.pump.feel.heat)
     for (let n = 0; n < 150; n++) {

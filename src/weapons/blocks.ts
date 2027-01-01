@@ -1,5 +1,3 @@
-// Stand-ins made of simple solids. A modelled gun in public/weapons/ has the same named parts and takes the place of its stand-in.
-// The gun looks along -z, y is up, the origin is where the web of the right hand meets the grip.
 import * as THREE from 'three'
 import { TWIN } from './gullscare.ts'
 import type { WeaponId } from '../contract.ts'
@@ -23,7 +21,7 @@ const box = (m: Paint, w: number, h: number, d: number, x = 0, y = 0, z = 0, rx 
   o.rotation.set(rx, ry, rz)
   return o
 }
-/** A tube along z from `back` to `front`. */
+
 const tube = (m: Paint, r: number, back: number, front: number, y = 0, x = 0, sides = 16, r2 = r): Piece => {
   const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r2, Math.abs(back - front), sides), M[m])
   o.rotation.x = Math.PI / 2
@@ -43,7 +41,7 @@ const guard = () => [
   box('steel', 0.01, 0.03, 0.004, 0, -0.024, -0.069),
   box('dark', 0.006, 0.022, 0.005, 0, -0.018, -0.04, -0.2),
 ]
-/** The hand on the grip, with its sleeve. */
+
 const right = () =>
   part(
     'right',
@@ -57,7 +55,7 @@ const right = () =>
     box('glove', 0.018, 0.018, 0.05, -0.022, -0.008, 0.012, 0.1, -0.1),
     box('cloth', 0.078, 0.078, 0.24, 0.03, -0.12, 0.17, -0.42, 0.18),
   )
-/** The hand under the barrel, palm up. Its place is the middle of the palm. */
+
 const left = (x: number, y: number, z: number, wide = 0.05) =>
   part(
     'left',
@@ -69,7 +67,7 @@ const left = (x: number, y: number, z: number, wide = 0.05) =>
     box('glove', 0.02, 0.036, 0.03, -wide / 2 - 0.004, 0.008, 0.02),
     box('cloth', 0.08, 0.08, 0.26, -0.035, -0.07, 0.15, -0.42, -0.32),
   )
-/** The left hand with a round between the fingers. Its place is the round's. */
+
 const pinch = (x: number, y: number, z: number) =>
   part(
     'pinch',
@@ -366,7 +364,7 @@ export function blocks(id: WeaponId): THREE.Group {
   g.add(...(BUILD[id] ?? BUILD.sidearm)())
   return g
 }
-export const knife = (bare = false) => {
+export const knife = (bare = false): THREE.Group => {
   const g = new THREE.Group(),
     body = new THREE.Group()
   g.name = 'knife'
@@ -377,7 +375,7 @@ export const knife = (bare = false) => {
     g.add(box('glove', 0.045, 0.05, 0.075, 0, -0.004, 0.02), box('cloth', 0.078, 0.078, 0.28, 0.01, -0.02, 0.2))
   return g
 }
-export const bolt = () => {
+export const bolt = (): THREE.Group => {
   const g = new THREE.Group(),
     turned = new THREE.Group()
   turned.rotation.y = Math.PI
@@ -389,7 +387,7 @@ export const bolt = () => {
   g.add(turned)
   return g
 }
-export const star = () => {
+export const star = (): THREE.Group => {
   const g = new THREE.Group()
   g.add(
     new THREE.Mesh(

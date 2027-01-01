@@ -1,16 +1,15 @@
-// Pictures of a gun file on the bench of dev/guns.html, all sides and from close by: node tools/weapons/models/look.ts <gun.glb> <out folder> [name of a view ...]
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
 import { createServer, type ViteDevServer } from 'vite'
 import { launch, watch } from '../../browser.ts'
 type View = [at: number[], from: number[], wide: number]
-/** dev/guns.ts makes it. */
+
 declare const bench: { look(...v: View): void }
 const [file, out = 'shots', ...only] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 mkdirSync('public/local', { recursive: true })
 const here = `public/local/bench-${process.pid}.glb`,
-  bad: string[] = [] // git does not see this folder
+  bad: string[] = []
 const VIEWS: Record<string, View> = {
   left: [[0, 0.01, -0.16], [-1, 0.1, 0], 1.03],
   right: [[0, 0.01, -0.16], [1, 0.1, 0], 1.03],

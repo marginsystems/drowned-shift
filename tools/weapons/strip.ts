@@ -1,10 +1,3 @@
-// How a shot feels, frame by frame: node tools/weapons/strip.ts <out folder> [--no-pictures] [--high] [weapon ...]
-// Every gun in the real game, at the hip and aimed: one picture each 16 ms from the click to the end of the recovery, and a table.
-//   first    how much of the whole kick the frame of the click shows (gun up, gun back, view up)
-//   peak     degrees the gun turns up, millimetres it comes back, degrees the view goes up
-//   rest     ms until gun and view stay within a tenth of the peak   swing  how far it falls past its place, in percent of the peak
-//   hidden   how much of the target the gun covers: at rest, at most, and when the next shot could go
-//   burst    the same just before each of eight shots as fast as the gun can, for someone who pulls the climb down, and how far the sights are off by then
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
 import type { BufferGeometry, Material, Mesh, Object3D, Vector3 } from 'three'
@@ -16,7 +9,7 @@ interface Job {
   aimed: boolean
   plain: boolean
 }
-/** How far the gun and the view are from rest in one frame. */
+
 interface Frame {
   up: number
   back: number
@@ -39,7 +32,7 @@ const play = ({ id, aimed, plain }: Job) => {
     s = weapons.stats[id],
     every = 60 / s.rpm,
     deg = 180 / Math.PI,
-    tick = 1 / 60 + 1e-7 // the loop of the game itself, hit stop and all
+    tick = 1 / 60 + 1e-7
   __shift.hold()
   __shift.start(7)
   __shift.hold()
@@ -82,7 +75,7 @@ const play = ({ id, aimed, plain }: Job) => {
             .addScaledVector(right, (x / 4) * 0.038)
             .addScaledVector(high, (y / 4) * 0.038),
         )
-  // Every triangle of the gun on screen, seen with its own field of view, against the points of the target.
+
   const hidden = (pulled?: boolean) => {
     if (pulled) {
       const now = view(),
@@ -265,7 +258,9 @@ try {
       q => {
         try {
           localStorage.setItem('drowned-shift', JSON.stringify({ quality: q, muted: true }))
-        } catch {}
+        } catch {
+          return
+        }
       },
       process.argv.includes('--high') ? 'high' : 'low',
     )

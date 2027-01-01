@@ -1,7 +1,6 @@
-// How large the guns stand in the picture, and that one sees the side that was decorated: when one runs, and on the way up in a swap.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { createPlayer, type Body } from '../../src/player/index.ts'
+import { createPlayer } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { STEP, type WeaponId } from '../../src/contract.ts'
 import { box, createStage } from '../player/room.ts'
@@ -11,7 +10,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 async function stage(gun: WeaponId) {
   const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6),
     { ctx } = s
-  const me = (ctx.player = createPlayer(ctx) as Body),
+  const me = (ctx.player = createPlayer(ctx)),
     w = (ctx.weapons = createWeapons(ctx))
   await me.init()
   await w.init()
@@ -27,11 +26,11 @@ async function stage(gun: WeaponId) {
   }
   if (gun !== 'sidearm') w.give(gun)
   run(2)
-  const arm = ctx.scene.getObjectByName('gun in hand')!.children[0]!,
+  const arm = ctx.scene.getObjectByName('gun in hand')!.children[0],
     side = V(0, 0, 0)
-  /** How much of its left side the gun turns to the eye: 0 seen from behind, 1 from the side. */
+
   const shown = () => side.set(-1, 0, 0).applyEuler(arm.rotation).z
-  /** Where a place of the gun is in the picture, in half heights from the middle, the way the gun is drawn. */
+
   const seen = (name: string) => {
     const p = arm
         .getObjectByName(name)!

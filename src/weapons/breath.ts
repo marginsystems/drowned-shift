@@ -1,31 +1,30 @@
-// What the harpoon gun gives back: a blast of cold air at the muzzle, and a streak of mist along the way of the spear, which is far too
-// thin and fast to be seen by itself. Air, not powder: it only covers what is behind it and never shines.
 import * as THREE from 'three'
 
-/** How fast what is seen joins the true line, per second. The spear starts at the muzzle, its true line at the eye. */
 export const JOIN = 22
-/** Seconds the mist hangs in one place, and the blast at the muzzle. */
+
 const HANG = 0.34,
   BLAST = 0.26
 const STEPS = 16,
   SIDE = 64
-/** The puffs of the blast: metres ahead of the muzzle at once, metres it is thrown on, half its size at once, what it grows by, how thick it is,
- *  and the side it goes to when aimed. The gun hides what is ahead of it then, so the air leaves as two jets, and the target stays clear. */
+
 const PUFFS = [
   [0.03, 0.05, 0.085, 0.08, 0.7, -1],
   [0.13, 0.22, 0.07, 0.11, 0.6, 1],
   [0.28, 0.5, 0.05, 0.13, 0.42, 0],
 ]
-/** A jet: metres from the middle of the muzzle to where it is seen first, its length at once and what it grows by, half its width at once and what it grows by, how thick it is. */
+
 const JET = { from: 0.03, long: 0.13, longer: 0.3, wide: 0.045, wider: 0.085, thick: 0.6 }
 
-/** Water in the air, pale. How bright it is, the room decides: `LEAST` in the dark, where it would not be seen at all, and never more than a little over half,
- *  or it would glare right under a lamp. */
-export const TONE = [0.78, 0.87, 0.92],
-  LEAST = [0.085, 0.1, 0.108]
+export const TONE = [0.78, 0.87, 0.92]
+const LEAST = [0.085, 0.1, 0.108]
 
-/** Three pictures side by side: a puff, the streak, soft across and torn along, and a jet that leaves on the left and spreads. Only the alpha counts, and it never
- *  ends at an edge or a hole: seen alone in front of something dark, that would be a ball of cotton and not air. */
+interface Breath {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  fire(now: number, eye: THREE.Vector3, v: THREE.Vector3, off: THREE.Vector3, fall: number, aimed: number): void
+  frame(now: number, eye: THREE.Vector3, end: number, stuck: boolean): void
+  clear(): void
+}
+
 function picture() {
   const px = new Uint8Array(SIDE * 3 * SIDE * 4).fill(255),
     dot = (x: number, y: number) => {
@@ -70,8 +69,7 @@ function picture() {
   return t
 }
 
-/** Paint for anything that hangs in the air. It takes the light of the room like the guns do, from above whichever way it is turned. */
-export function mist(map: THREE.Texture) {
+export function mist(map: THREE.Texture): THREE.MeshStandardMaterial {
   const paint = new THREE.MeshStandardMaterial({
     map,
     vertexColors: true,
@@ -91,7 +89,7 @@ export function mist(map: THREE.Texture) {
   return paint
 }
 
-export function createBreath() {
+export function createBreath(): Breath {
   const count = (STEPS + 1) * 2 + PUFFS.length * 4,
     place = new Float32Array(count * 3),
     tint = new Float32Array(count * 4),
@@ -113,7 +111,7 @@ export function createBreath() {
     at = new THREE.BufferAttribute(place, 3).setUsage(THREE.DynamicDrawUsage),
     dye = new THREE.BufferAttribute(tint, 4).setUsage(THREE.DynamicDrawUsage),
     cut = new THREE.BufferAttribute(uv, 2)
-  /** A puff out of the first picture, or a jet out of the third. */
+
   const show = (k: number, jet: boolean) => {
     const v = (STEPS + 1) * 2 + k * 4,
       a = jet ? 2 / 3 : 0,
@@ -126,7 +124,7 @@ export function createBreath() {
   shape.setAttribute('uv', cut)
   shape.setAttribute('normal', new THREE.BufferAttribute(above, 3))
   shape.setIndex(index)
-  // Always drawn, all of it in one point between shots: the first shot must not wait for a shader. Every piece shows its front to the eye.
+
   const mesh = new THREE.Mesh(shape, mist(picture()))
   mesh.name = 'breath'
   mesh.frustumCulled = false
@@ -145,7 +143,7 @@ export function createBreath() {
     drop = 0,
     apart = false,
     turn = 0
-  /** Where the spear was seen `age` seconds after the shot. Once it sticks it is seen on its true line, so the streak has to end there. */
+
   const path = (out: THREE.Vector3, age: number, end: number, stuck: boolean) => {
     out.copy(from).addScaledVector(way, age)
     out.y -= (drop * age * age) / 2
@@ -168,8 +166,8 @@ export function createBreath() {
 
   return {
     mesh,
-    /** @param now simulation time of the shot @param v the speed of the spear @param off from the eye to the muzzle @param aimed 0..1 */
-    fire(now: number, eye: THREE.Vector3, v: THREE.Vector3, off: THREE.Vector3, fall: number, aimed: number) {
+
+    fire(now, eye, v, off, fall, aimed) {
       live = true
       fired = now
       from.copy(eye)
@@ -185,15 +183,15 @@ export function createBreath() {
       }
     },
     clear: still,
-    /** @param now simulation time of this picture @param eye the camera @param end seconds the spear has flown, or flew before it stuck */
-    frame(now: number, eye: THREE.Vector3, end: number, stuck: boolean) {
+
+    frame(now, eye, end, stuck) {
       if (!live) return
       const t = Math.max(0, now - fired)
       if (t > Math.max(BLAST, end + HANG)) {
         still()
         return
       }
-      // The rod itself covers the last bit.
+
       const tail = Math.max(0, end - 0.3 / way.length())
       up.set(0, 0, 0)
       for (let i = 0; i <= STEPS; i++) {

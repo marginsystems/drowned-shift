@@ -1,8 +1,3 @@
-// Do the hands touch what they move? node tools/weapons/touch.ts [--all] [weapon ...]. dev/player.html, no pictures.
-// Steps through a whole reload from empty. Whenever a part that a hand carries is on its way, the gap between the two is measured:
-// the smallest distance from a point of a hand to a point of the part, in millimetres, with l or r for the hand. A row shows fourteen
-// moments of each part as step:gap, or every one with --all. The last row says how long nothing in the picture moves: no point of the gun
-// or of a hand by more than 2 pixels a frame at 1440 x 900. An empty case or flare that flies out by itself has no hand near it, and that is right.
 import type { BufferGeometry, Material, Mesh, Object3D, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.ts'
@@ -10,7 +5,7 @@ import type { DevWindow } from './dev.d.ts'
 declare const window: DevWindow
 type Solid = Mesh<BufferGeometry, Material>
 type Visit = (o: Object3D) => void
-/** A part that a hand carries. */
+
 interface Part {
   n: string
   node: Object3D
@@ -20,7 +15,7 @@ interface Part {
   wasX?: number
   pts: Vector3[]
 }
-/** A mesh with its points, and where they were on the screen in the last frame. */
+
 interface Seen {
   o: Solid
   pts: Vector3[]

@@ -1,13 +1,9 @@
-// The numbers of every weapon. stats is what the rest of the game sees, feel is how it behaves in the hand.
 import type { WeaponStats } from '../contract.ts'
 
 export type Reload =
-  /** A magazine: out, in (the rounds move here and nowhere else), then an optional rack. Its duration is added to end. */
   | { kind: 'mag'; out: number; in: number; end: number; rack: number; alwaysRack?: boolean }
-  /** One at a time. each repeats and moves one round; a shot stops it after any of them. */
   | { kind: 'single'; open: number; each: number; close: number }
 
-/** A round that takes time to get there. Metres per second, and how fast it drops. */
 export interface Flight {
   speed: number
   drop: number
@@ -16,49 +12,48 @@ export interface Flight {
 
 export interface Feel {
   reload: Reload
-  /** Seconds to bring the sights up, to raise the gun and to put it away. */
+
   aim: number
   raise: number
   lower: number
-  /** Seconds that the sights wait after a sprint. The shot waits for nothing. */
+
   wake: number
-  /** Magnification when aimed. */
+
   zoom: number
-  /** Walking speed with it in hand. */
+
   weight: number
-  /** The kick, shot by shot, as shares of stats.recoil. After the last one it goes round from `loop`. Learnable on purpose. */
+
   pattern: readonly (readonly [pitch: number, yaw: number])[]
   loop: number
-  /** How the aim comes back: it hangs for `hold` seconds after a shot and then falls by `rate`. High and it snaps, low and it sinks. */
+
   settle: { hold: number; rate: number }
-  /** Seconds without a shot after which the pattern starts again. */
+
   calm: number
-  /** Cone added by one shot, the most it can add, and how fast it goes away in a second. */
+
   bloom: number
   bloomMax: number
   bloomBack: number
-  /** Metres per second given to what is hit. */
+
   push: number
-  /** Share of the damage left at and after twice the range, and after each body it goes through. */
+
   far: number
   through: number
-  /** Camera shake of a shot. */
+
   shake: number
-  /** What a shot does to the eye besides: how much closer the picture jumps, as a share, and how far it tilts, now to one side and now to the other. */
+
   punch: number
   tilt: number
-  /** A body that is hit gives some of that back: the same share, and seconds that the picture holds. `kill`: seconds for the shot that ends it. */
+
   bite: { punch: number; hold: number; kill: number }
-  /** How much one shot heats the barrel, 0..1. That is what smokes afterwards. */
+
   heat: number
-  /** The lever is worked this long after a shot. */
+
   cycle?: number
   flight?: Flight | undefined
-  /** Of a gun that feeds itself: one shot in `odds` leaves its bolt caught half open. `clear`: seconds of the rack until the bolt has run home, `back`: until the
-   *  hand is on the grip again. None: a hand feeds it, and it never jams. */
+
   jam?: { odds: number; clear: number; back: number }
 }
-/** So many shots of a run come before the first magazine that may jam: nobody should meet that before they know the gun. */
+
 export const TRUST = 30
 export interface Gun {
   stats: WeaponStats
@@ -66,7 +61,6 @@ export interface Gun {
 }
 
 export const GUNS: Record<string, Gun> = {
-  // What the night watchman hands over with the keys. Quick, honest, a head shot kills on the first tide.
   sidearm: {
     stats: {
       id: 'sidearm',
@@ -97,7 +91,7 @@ export const GUNS: Record<string, Gun> = {
       lower: 0.13,
       zoom: 1.18,
       weight: 1,
-      // Twice the rise, then recover quickly enough to reacquire the head at 400 rpm.
+
       pattern: [
         [1, 0.2],
         [0.95, -0.5],
@@ -123,7 +117,7 @@ export const GUNS: Record<string, Gun> = {
       jam: { odds: 200, clear: 0.36, back: 0.18 },
     },
   },
-  // Meant for the gulls on the drying racks. The old rack key stays the same. Left barrel, then right.
+
   pump: {
     stats: {
       id: 'pump',
@@ -174,7 +168,7 @@ export const GUNS: Record<string, Gun> = {
       heat: 0.85,
     },
   },
-  // Straight and calm. Rewards a finger that keeps time.
+
   carbine: {
     stats: {
       id: 'carbine',
@@ -230,7 +224,7 @@ export const GUNS: Record<string, Gun> = {
       jam: { odds: 200, clear: 0.42, back: 0.2 },
     },
   },
-  // Small rounds, very many. Climbs for six shots, then walks to the right and back.
+
   smg: {
     stats: {
       id: 'smg',
@@ -296,7 +290,7 @@ export const GUNS: Record<string, Gun> = {
       jam: { odds: 200, clear: 0.38, back: 0.19 },
     },
   },
-  // One round, one body, or two in a row. Everything about it is slow except what it does.
+
   lever: {
     stats: {
       id: 'lever',
@@ -348,7 +342,7 @@ export const GUNS: Record<string, Gun> = {
       cycle: 0.24,
     },
   },
-  // Off the harbour defence boat. Heavy to lift and to turn. Throws up for four shots, then sits down and hums.
+
   lmg: {
     stats: {
       id: 'lmg',
@@ -408,7 +402,7 @@ export const GUNS: Record<string, Gun> = {
       jam: { odds: 200, clear: 0.48, back: 0.24 },
     },
   },
-  // For seals, once. A bolt as long as an arm that goes through whoever stands in line and nails the last one down.
+
   harpoon: {
     stats: {
       id: 'harpoon',
@@ -457,7 +451,7 @@ export const GUNS: Record<string, Gun> = {
       flight: { speed: 62, drop: 5 },
     },
   },
-  // Says that somebody is still alive in here. Also a very good way to clear a doorway.
+
   flare: {
     stats: {
       id: 'flare',
@@ -480,8 +474,7 @@ export const GUNS: Record<string, Gun> = {
       ammoCost: 900,
       crateOdds: 1.5,
     },
-    // The sights bring nothing closer: the reload takes them down while the room is still red, and every pit in the rust of the boiler would jump
-    // across its neighbour, there and back.
+
     feel: {
       reload: { kind: 'mag', out: 0.55, in: 0.86, end: 1.45, rack: 0 },
       aim: 0.17,
@@ -510,13 +503,6 @@ export const GUNS: Record<string, Gun> = {
   },
 }
 
-/**
- * The gutting knife. All lengths go along the floor, from the eye to the middle of a body, and all angles from the middle of the view.
- * The arm is out after `hit` seconds and cuts what stands within `reach`, as far as the blade is seen to go, and for `late` seconds more what walks into it.
- * A body further off is met by a lunge that ends at `keep`: from `find` away if it is within `cone`, from `beside` out to the edge of `wide`.
- * `high` is how far above or below the view a body may be.
- * A hit holds the blade in the body for `stick` seconds and the world for `stop`.
- */
 export const KNIFE = {
   damage: 160,
   push: 3.2,
@@ -537,12 +523,10 @@ export const KNIFE = {
   all: 0.56,
 }
 
-/** The Tallyman needs the slide stroke even on a partial reload. Keep the actual starting ammo separate. */
 export function needsRack(r: Reload, empty: boolean): boolean {
   return r.kind === 'mag' && (empty || !!r.alwaysRack)
 }
 
-/** Seconds for the whole reload, including the return to the firing grip. */
 export function reloadTime(gun: Gun, empty: boolean, missing = 1): number {
   const r = gun.feel.reload
   return r.kind === 'mag' ? r.end + (needsRack(r, empty) ? r.rack : 0) : r.open + r.each * missing + r.close

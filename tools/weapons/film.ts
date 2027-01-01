@@ -1,5 +1,3 @@
-// A reload as a strip of pictures, twelve moments a weapon: node tools/weapons/film.ts <out folder> [--moments=24] [weapon ...]
-// The gun is empty, so that every stage is in it. dev/player.html, 960 x 600.
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { launch, watch } from '../browser.ts'

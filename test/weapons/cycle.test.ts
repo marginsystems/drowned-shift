@@ -12,7 +12,6 @@ import { GUNS } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
 import { gltf, skinned } from './files.ts'
 
-// The shipped gun, in the player's hands. Sample the part in its parent frame so the wrist and camera can move freely.
 const arms = skinned('weapons/arms.glb')
 async function range(id: string) {
   const { ctx, keys } = createStage([box(-10, -1, -20, 10, 0, 10)])
@@ -60,7 +59,7 @@ describe('a shot works the action', () => {
       const { ctx, keys, w, guns, step, parts } = await range('pump'),
         m = guns.get('pump')!.model,
         hinge = parts.get('pump')!.node
-      // Replay one of each throw from a known run seed.
+
       ctx.bus.emit('run:start', { seed: aimed ? 3 : 7 })
       const fired: number[] = [],
         events: string[] = [],
@@ -235,7 +234,7 @@ describe('the blows of the moving steel', () => {
   }
   it('a single slow frame gives the same two blows as twelve fast ones, and a held frame adds nothing', () => {
     const slow = run('sidearm', [0.09]),
-      fast = run('sidearm', Array(12).fill(0.09 / 12))
+      fast = run('sidearm', Array<number>(12).fill(0.09 / 12))
     expect(slow.hits).toEqual([1, -1])
     expect(fast.hits).toEqual(slow.hits)
     expect(slow.z).toBeCloseTo(fast.z, 8)

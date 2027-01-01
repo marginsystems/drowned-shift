@@ -1,4 +1,3 @@
-// The light guns for the boards and the crane, from the real files. tools/weapons/boards.ts makes them.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -11,13 +10,13 @@ const IDS = [...Object.keys(GUNS), 'cleaver'] as WeaponId[]
 const meshes = (o: THREE.Object3D) => {
   const all: THREE.Mesh[] = []
   o.traverse(m => {
-    if (m instanceof THREE.Mesh) all.push(m)
+    if (m instanceof THREE.Mesh) all.push(m as THREE.Mesh)
   })
   return all
 }
 const triangles = (o: THREE.Object3D) =>
   meshes(o).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3, 0)
-/** The files as the game reads them, without a card to send pictures to. */
+
 function load(without?: string): Promise<Models> {
   const binary = (path: string) => {
     if (path.endsWith(`/${without}.glb`) || !existsSync(`public/${path}`)) return Promise.reject(new Error('404'))
@@ -31,7 +30,7 @@ function load(without?: string): Promise<Models> {
   } as unknown as Ctx)
   return loadModels({ assets: { gltf: pictures.gltf } } as unknown as Ctx, IDS)
 }
-/** What hangs there when there is no light one, see add() in src/weapons/index.ts. */
+
 function bare(made: Models, id: WeaponId) {
   const g = made.gun(id)
   for (const n of ['left', 'right', 'pinch', ...(id === 'flare' ? [] : ['shell'])])
@@ -74,7 +73,7 @@ describe('the guns on the boards and in the crane', () => {
       json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as Record<string, unknown>
     expect(json.images).toBeUndefined()
     expect(json.materials).toBeUndefined()
-    expect(statSync('public/weapons/boards.glb').size).toBeLessThan(600_000 + 36_000) // One additional mesh, without its maps.
+    expect(statSync('public/weapons/boards.glb').size).toBeLessThan(600_000 + 36_000)
   })
   it('are the whole guns when the file did not come', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),

@@ -1,5 +1,3 @@
-// Gullscare. Position each rim from the same hinge as the bores, including
-// during opening and closure. No independent springs on the cartridges.
 import { Euler, Quaternion, Vector3 } from 'three'
 import { smooth } from '../player/spring.ts'
 import { eject } from './eject.ts'
@@ -17,8 +15,6 @@ const roll = Math.PI / 2
 const pocket = [-0.185, -0.225, -0.062, -0.19, -0.2, 1.05] as const
 const round = [0, 0, 0, 0, 0, 0]
 
-// Uncurl through the flick. The palm follows through while the shells are
-// already in flight, then turns back down for another pickup or the fore-end.
 function toss(take: 'shell' | 'pair') {
   const go: Key[] = [
     { t: 0.52, take: 'gun' },
@@ -26,8 +22,7 @@ function toss(take: 'shell' | 'pair') {
     { t: 0.76, take: 'gun', open: 0.85, off: [-0.065, -0.085, 0.065] },
     { t: 1, take, bow: [-0.028, -0.025, 0.01] },
   ]
-  // Thumb and middle finger already carry the single. Curl the index
-  // down onto it in view. With two, it is the ring finger that joins in.
+
   const feed: Key[] = [
     { t: 0, take },
     { t: 0.17, take, fingers: take === 'pair' ? [0, 0, 0.4, 0.42, 0] : [0.32, 0, 0.31, 0.38, 0] },
@@ -52,8 +47,6 @@ function toss(take: 'shell' | 'pair') {
 export const GULL = toss('shell'),
   PAIR = toss('pair')
 
-// Two curves meet at the release. Share the first follow-through mark as
-// well so the interpolation gives both the same velocity at the fingertips.
 const windup: Mark[] = [
   [0, ...pocket],
   [0.16, -0.143, 0.077, -0.057, -0.64, -0.39, 1.7],
@@ -71,8 +64,6 @@ const follow: Mark[] = [
   [1, ...pocket],
 ]
 function flight(x: number): Mark[] {
-  // Line up before the nose reaches the lip. The last stretch is strictly
-  // along the bore and slows to a stop with the brass flush.
   const along = (t: number, travel: number): Mark => {
     const d = shellZ - hinge[2] + travel,
       c = Math.cos(swing),
@@ -84,7 +75,6 @@ function flight(x: number): Mark[] {
 const port = flight(-half),
   starboard = flight(half)
 
-// Both moving instances and the hand reference share the GLB shell origin.
 function place(f: Frame, name: string, x: number, y: number, z: number, rx: number, ry = 0, rz = 0) {
   const part = f.model?.parts.get(name),
     p = part?.home
@@ -109,7 +99,7 @@ function chamber(n: Now, f: Frame, angle: number, sign: number) {
   place(f, name, sign * half, c * axis - s * d, hinge[2] + s * axis + c * d, angle, 0, roll)
 }
 
-export function breakOpen(n: Now, f: Frame) {
+export function breakOpen(n: Now, f: Frame): void {
   const t = n.part,
     opening = n.stage === 'open',
     loading = n.stage === 'each',
@@ -122,7 +112,7 @@ export function breakOpen(n: Now, f: Frame) {
   f.part('lever', 0, 0, 0, 0, latch * TWIN.turn)
   if (opening) {
     const a = latch * TWIN.turn
-    // Come up around the stock before sweeping the lever across.
+
     const out = 1 - mix(t, 0.075, UNLOCK) + mix(t, 0.26, 0.37)
     f.arms?.thumb(
       0.008 + 0.059 * Math.sin(a) + 0.03 * out,
@@ -135,8 +125,7 @@ export function breakOpen(n: Now, f: Frame) {
     both = loose && n.pair
   if (!both) chamber(n, f, angle, -1)
   chamber(n, f, angle, 1)
-  // The left arm switches to the knife immediately. Nothing can remain
-  // pinched in empty space. Already airborne shells travel on their own.
+
   const pocketed = !!n.cutting && t <= RELEASE
   f.hide('shell', !loose || pocketed)
   f.swap('left', 'pinch', loading)
@@ -148,8 +137,6 @@ export function breakOpen(n: Now, f: Frame) {
     const [x, y, z, rx, ry, rz] = round
     place(f, 'shell', x, y, z, rx, ry, rz)
     if (both) {
-      // The lower shell sits back and fans out from the middle finger.
-      // Square it with the bore in flight, then let it trail into its seat.
       const fan = 1 - mix(t, RELEASE, 0.575),
         lag = 1 - mix(t, 0.6, SEAT)
       orientation.setFromEuler(angles.set(rx, ry, rz))
@@ -166,7 +153,6 @@ export function breakOpen(n: Now, f: Frame) {
   const stroke = n.pair ? PAIR : GULL
   if (f.arms) f.arms.hand('left', opening ? stroke.go : loading ? stroke.feed : stroke.back, t)
   else {
-    // Rigid emergency glove. Take its palm all the way round the hinge.
     const away = opening ? mix(t, 0.52, 1) : closing ? 1 - mix(t, 0, 0.43) : 1
     const reach = -0.375 - hinge[2]
     f.part(
@@ -183,15 +169,13 @@ export function breakOpen(n: Now, f: Frame) {
     }
   }
   if (n.calm) return
-  // Draw the breech in beneath the eye, then lift it back through the
-  // closing stroke. Keep the two rims clear of the top of the receiver.
+
   const k = opening ? mix(t, 0, 0.65) : closing ? 1 - mix(t, 0.36, 1) : 1
   const snap = closing ? mix(t, 0.42, LOCK) * (1 - mix(t, LOCK, 0.96)) : 0
   const push = loading ? Math.sin(Math.PI * t) ** 2 : 0
   const tuck = n.tuck ?? 0,
     g = f.gun
-  // On a phone, hold the open gun farther out and a little to the right.
-  // Both grips follow this pose. Leave the camera and shell paths alone.
+
   const narrow = k * (1 - mix(f.aspect ?? 1, 0.43, 0.95))
   g.x += 0.032 * narrow
   g.z -= 0.235 * narrow

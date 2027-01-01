@@ -1,20 +1,16 @@
-// What the hands take in a reload, and how they lie around it: the joints of a hand in the space of the gun, with each part where it rests.
-// The holds a gun is carried by are in tools/weapons/guns.py. These need no mesh of their own: fingers.ts bends the hand that is there.
 import type { Fitting } from './arms.ts'
 import type { Joints, P, Taken } from './fingers.ts'
 
 type Hand = Omit<Joints, 'at'>
 const whole = (h: Hand): Joints => ({ at: [0, 0, 0], ...h })
-/** From the far lower left, where the arm of the shooter is. */
+
 const ARM: P = [-0.5, -0.46, 0.73]
 
-/** The left hand around a magazine from the side: the palm on its left, the fingers around its front, the thumb up along it.
- *  `top`: the middle of it where the first finger lies. `lean`: how far its foot is ahead (under 0: behind) for each metre down. `w`, `d`: half as wide and half as deep as it is. */
 function around(top: P, w: number, d: number, lean = 0, way: P = ARM): Joints {
   const n = Math.hypot(1, lean),
     at = (t: number, x: number, f: number): P => [x, top[1] - (t - f * lean) / n, top[2] - (f + t * lean) / n]
   const fingers = [0, 0.0205, 0.0405, 0.0585].map((t, i) => {
-    const k = [1, 1.05, 1, 0.86][i]!
+    const k = [1, 1.05, 1, 0.86][i]
     return [
       at(t + 0.002, -w - 0.0165, -0.006),
       at(t, -w - 0.007, d + 0.0085),
@@ -36,7 +32,7 @@ function around(top: P, w: number, d: number, lean = 0, way: P = ARM): Joints {
     ],
   })
 }
-/** The left hand from below: the palm under (x, y, z), the fingers up the right side of what is 2w wide, the thumb up its left. `k`: how far up they go. */
+
 function below(x: number, y: number, z: number, w: number, k = 1, way: P = ARM): Joints {
   const fingers = (
     [
@@ -65,7 +61,7 @@ function below(x: number, y: number, z: number, w: number, k = 1, way: P = ARM):
     ],
   })
 }
-/** The left fist around a rod along z through (x, y, z), 2r thick. */
+
 function fist(x: number, y: number, z: number, r: number, way: P = [-0.5, -0.34, 0.8]): Joints {
   const q = r + 0.0085,
     fingers = (
@@ -95,7 +91,7 @@ function fist(x: number, y: number, z: number, r: number, way: P = [-0.5, -0.34,
     ],
   })
 }
-/** The right hand over a bolt handle that sticks out to the right at (x, y, z): it comes from behind and above, two fingers go down in front of it. */
+
 function hook(x: number, y: number, z: number, r: number): Joints {
   const fingers = (
     [
@@ -124,8 +120,7 @@ function hook(x: number, y: number, z: number, r: number): Joints {
     ],
   })
 }
-/** The left hand around a big shell of 2r along z from the left, as around a jar: the first finger next to its base at z, the thumb on the side of the shooter.
- *  `push`: further down, around the barrel, with the thumb on the base. */
+
 function jar(x: number, y: number, z: number, r: number, push = false): Joints {
   const a = around([x, z, -y], r, r),
     turn = (p: P): P => [p[0], -p[2], p[1]]
@@ -142,10 +137,10 @@ function jar(x: number, y: number, z: number, r: number, push = false): Joints {
     : a.chains
   return { ...a, wrist: turn(a.wrist), way: turn(a.way), chains: chains.map(c => c.map(turn)) }
 }
-/** The fingers of the left hand under the front edge of a lid at (x, y, z), the thumb on top of it. */
+
 function lift(x: number, y: number, z: number): Joints {
   const fingers = [0, 0.0205, 0.0405, 0.0585].map((a, i): P[] => {
-    const k = [1, 1.05, 1, 0.86][i]!
+    const k = [1, 1.05, 1, 0.86][i]
     return [
       [x - 0.058, y - 0.014, z - 0.02 + a * 0.9],
       [x - 0.024, y - 0.013, z - 0.012 + a],
@@ -167,10 +162,10 @@ function lift(x: number, y: number, z: number): Joints {
     ],
   })
 }
-/** The open left hand flat on something at height y, the fingers to the right. */
+
 function flat(x: number, y: number, z: number): Joints {
   const fingers = [0, 0.0215, 0.0425, 0.061].map((a, i): P[] => {
-    const k = [1, 1.06, 1, 0.82][i]!
+    const k = [1, 1.06, 1, 0.82][i]
     return [
       [x - 0.018 - a * 0.1, y + 0.0165, z + 0.03 - a],
       [x + 0.018 * k, y + 0.015, z + 0.026 - a * 0.98],
@@ -192,10 +187,10 @@ function flat(x: number, y: number, z: number): Joints {
     ],
   })
 }
-/** The left hand over the top of a slide that is 2w wide, its upper edge at y: the fingers down its right side from z on forward, the thumb on its left. */
+
 function cap(y: number, z: number, w: number): Joints {
   const fingers = [0, 0.0205, 0.0405, 0.0585].map((a, i): P[] => {
-    const k = [1, 1.05, 1, 0.86][i]!
+    const k = [1, 1.05, 1, 0.86][i]
     return [
       [-0.03, y + 0.0085, z + 0.004 - a],
       [0.003 * k, y + 0.0115, z - a],
@@ -217,16 +212,15 @@ function cap(y: number, z: number, w: number): Joints {
     ],
   })
 }
-/** The hand of `flat` on the left side of the gun at x, the fingers forward and up. */
+
 function side(x: number, y: number, z: number): Joints {
-  // The hand of `flat` around its middle, stood up: its fingers, its thumb and what is above it each have a new way to go.
   const h = flat(0, 0, 0),
     f = [0, 0.36, -0.933],
     t = [0, 0.933, 0.36],
     turn = (p: P): P => [x - p[1], y + p[0] * f[1] + p[2] * t[1], z + p[0] * f[2] + p[2] * t[2]]
   return { ...h, wrist: turn(h.wrist), way: [-0.55, -0.5, 0.67], chains: h.chains.map(c => c.map(turn)) }
 }
-/** The right hand beside the gun, one finger through the guard at (0, y, z) and the others loose: the gun hangs on that finger. */
+
 function hang(y: number, z: number): Joints {
   const loose = (
     [
@@ -260,10 +254,10 @@ function hang(y: number, z: number): Joints {
     ],
   })
 }
-/** The box of the belt from the left: the fingers under it, the thumb up its side. */
+
 function tray(x: number, y: number, z: number): Joints {
   const fingers = [0, 0.0215, 0.0425, 0.061].map((a, i): P[] => {
-    const k = [1, 1.06, 1, 0.82][i]!
+    const k = [1, 1.06, 1, 0.82][i]
     return [
       [x - 0.024, y - 0.01, z - 0.032 + a],
       [x + 0.01 * k, y - 0.011, z - 0.034 + a],
@@ -286,11 +280,10 @@ function tray(x: number, y: number, z: number): Joints {
   })
 }
 
-/** Where the finger is in the guard of the pistol: the gun turns around this. */
 export const PIVOT = { y: -0.018, z: -0.05 }
-/** The elbow out to the side: the lid is close to the eye, and from its usual place the arm would lie across half of the picture. */
+
 const ASIDE: P = [-0.85, -0.42, -0.5]
-/** `to`: the part it goes with. None: it stays where it is, whatever the gun does. */
+
 export const GRIPS: Record<string, { left?: Record<string, Taken>; right?: Record<string, Taken> }> = {
   sidearm: {
     left: {
@@ -336,9 +329,7 @@ export const GRIPS: Record<string, { left?: Record<string, Taken>; right?: Recor
   },
 }
 
-/** Hands that carry the gun a little differently from how they were baked, the palm where it was. */
 export const CARRY: Record<string, { left?: Joints; right?: Joints }> = {
-  // The fingers lie slanted forward along the jacket: upright, the first one stood in the ring of the sight.
   smg: {
     left: {
       at: [0, 0.0035, -0.27],
@@ -380,22 +371,21 @@ export const CARRY: Record<string, { left?: Joints; right?: Joints }> = {
   },
 }
 
-/** What a hand of arms.glb takes, and where: the grip to begin with (tools/weapons/hands/README.md) and its point in the space of the gun, with every part at rest. */
-export interface Take {
+interface Take {
   pose: string
   at: P
-  /** Degrees around x, y and z. */ turn?: P
-  /** Or which way the fingers point and which way the palm looks. */ hand?: readonly [fingers: P, palm: P]
-  /** The part it goes with. None: the gun. And in the space of the eye instead, for a hand out of the picture. */
+  turn?: P
+  hand?: readonly [fingers: P, palm: P]
+
   on?: string
   eye?: boolean
-  /** What the fingers close around: parts, or the right hand. None: all of the gun. `fit: false`: the fingers stay as the grip has them. */
+
   solid?: readonly string[]
   fit?: false
   seat?: boolean
-  /** The middle of what can be touched of the front of the trigger. */
+
   trigger?: P
-  /** Fingers, 0 to 3, whose tip goes on around something thin until it lies on something as well. */
+
   around?: readonly number[]
   tuck?: Fitting['tuck']
 }
@@ -431,21 +421,19 @@ const balance: Record<string, Take> = {
     fit: false,
   },
 }
-/** Guns held by the arms of reach.ts. `gun` is how each hand carries it. */
+
 export const HELDS: Record<string, { right: Record<string, Take>; left: Record<string, Take> }> = {
-  // One hand has it. The other one is before the body, for balance: at rest, up ahead when the right one winds up, and pulled back past the hip as it cuts.
   cleaver: {
     right: { gun: { pose: 'knife', at: [0.001, 0.004, -0.028], turn: [185, -5, -6] } },
     left: balance,
   },
   machete: {
-    // The fist of the knife turned round, for here the arm is behind the back of the blade, and a little askew, as a handle lies across a palm.
     right: { gun: { pose: 'knife', at: [0.0017, 0.0002, 0.0006], turn: [9.7, 4.4, 180] } },
     left: balance,
   },
   saw: {
     right: { gun: { pose: 'knife', at: [0.0044, 0.0047, -0.0068], turn: [207.6, 1.2, 1.3] } },
-    left: { gun: { pose: 'lever', at: [-0.0931, 0.011, -0.2028], turn: [-26.4, -6.7, -17.1] } }, // its upright on the left side: over the top of it the arm would hide the whole saw
+    left: { gun: { pose: 'lever', at: [-0.0931, 0.011, -0.2028], turn: [-26.4, -6.7, -17.1] } },
   },
   sidearm: {
     right: {
@@ -453,7 +441,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
     left: {
       gun: { pose: 'support', at: [0.0066, -0.0283, -0.0037], turn: [-0.5, -14.5, -1.5], solid: ['body', 'hand'] },
-      // The base of the magazine lies against the cupped glove.
+
       mag: {
         pose: 'foreend',
         at: [-0.0218, -0.0833, 0.026],
@@ -489,8 +477,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.003, -0.375], on: 'pump' },
-      // Thumb underneath the rim. Fit a separate pinch around both hulls
-      // for the double toss, keeping the back of the glove towards the eye.
+
       shell: {
         pose: 'cartridge',
         at: [-0.00987, -0.12363, -0.0691],
@@ -511,7 +498,6 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
   },
   smg: {
     right: {
-      // Wrap all three fingers around the twine inside the guard that extends to the foot.
       gun: { pose: 'pistol', at: [0.0037, -0.0218, 0.0095], turn: [11.8, 21.2, -14.7], trigger: [0, -0.025, -0.0457] },
       bolt: {
         pose: 'lever',
@@ -525,7 +511,6 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
       },
     },
     left: {
-      // The magazine is the handle of this gun, so the hand is where the reload begins.
       gun: { pose: 'mag_hold', at: [0, -0.065, -0.136], turn: [0, -10, 0], on: 'mag', solid: ['mag', 'body'] },
       foot: { pose: 'mag_push', at: [0, -0.186, -0.135], on: 'mag', fit: false },
     },
@@ -553,7 +538,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
       },
     },
   },
-  // Its body is so wide that a thumb has no room beside it. It lies around the grip.
+
   harpoon: {
     right: {
       gun: { pose: 'rifle', at: [0.0035, -0.0363, 0.0132], turn: [2.2, -2.9, -6], trigger: [0, -0.019, -0.0484] },
@@ -576,7 +561,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
     left: {
       gun: { pose: 'support', at: [0.0053, -0.0364, 0.0043], turn: [-11.4, -16.7, 0.8], solid: ['body', 'hand'] },
-      // The next one by its brass, behind the rim of the barrel. And the barrel from the left, to swing it shut.
+
       shell: {
         pose: 'cartridge',
         at: [-0.0075, 0.0295, -0.0761],
@@ -614,7 +599,7 @@ export const HELDS: Record<string, { right: Record<string, Take>; left: Record<s
     },
     left: {
       gun: { pose: 'foreend', at: [-0.012, -0.02, -0.335], turn: [0, -20, 15] },
-      // The lid by its front edge, from the left and from above. The box from below, on the palm. The flat hand for a last blow on the lid.
+
       cover: {
         pose: 'break_open',
         at: [0, 0.066, -0.195],

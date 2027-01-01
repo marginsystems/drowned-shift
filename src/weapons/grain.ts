@@ -1,12 +1,9 @@
-// What a picture of 1024 dots for a whole gun is too coarse for: the grain of paint and metal, and hair scratches. One small tile for all guns,
-// made here when the game loads. It bends the light a little and changes how dull the surface is. It has no colour, so without a light on it nothing shows.
 import * as THREE from 'three'
 
 const SIZE = 256
-/** How often it repeats over the sheet of a gun: every 3 to 7 cm. */
-export const REPEAT = 13
 
-/** r, g: which way the surface leans. b: how dull it is. It has no seam, and it is the same each time. */
+const REPEAT = 13
+
 export function grain(): THREE.DataTexture {
   let seed = 1961
   const lot = () => {
@@ -16,7 +13,7 @@ export function grain(): THREE.DataTexture {
   const high = new Float32Array(SIZE * SIZE),
     dull = new Float32Array(SIZE * SIZE),
     wrap = (i: number) => ((i % SIZE) + SIZE) % SIZE
-  // Grain in three sizes, from soft bumps to dust.
+
   for (const [cells, much, matt] of [
     [24, 0.9, 0.35],
     [64, 0.55, 0.3],
@@ -37,7 +34,7 @@ export function grain(): THREE.DataTexture {
         dull[y * SIZE + x] += n * matt
       }
   }
-  // Scratches, most of them along the gun one way or the other.
+
   for (let i = 0; i < 44; i++) {
     const across = lot() < 0.5 ? Math.PI / 2 : 0,
       way = across + (lot() - 0.5) * (lot() < 0.3 ? 2.4 : 0.5),
@@ -86,8 +83,7 @@ export function grain(): THREE.DataTexture {
   return t
 }
 
-/** Paint and wood lean a good deal. Smooth steel far less, or the rim of a light on a barrel looks like fur. */
-export const GRAIN = /* glsl */ `
+export const GRAIN = `
 #include <normal_fragment_maps>
 {
 	vec3 gunHair = texture2D(gunGrain, vMapUv * ${REPEAT.toFixed(1)}).rgb * 2.0 - 1.0;

@@ -1,4 +1,3 @@
-// The arms from public/weapons/arms.glb as src/weapons/arms.ts moves them: hands on their grip points, arms that hold together, and fingers around things without going into them.
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
@@ -15,7 +14,6 @@ const turned = (x: number, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(
 const context = (load: (path: string) => Promise<unknown>) =>
   ({ assets: { gltf: load }, renderer: {} }) as unknown as Pick<Ctx, 'assets' | 'renderer'>
 
-/** The same turn for the other hand. */
 const mirrored = (q: THREE.Quaternion, s: Side) => (s === 'left' ? new THREE.Quaternion(q.x, -q.y, -q.z, q.w) : q)
 
 const file = skinned('weapons/arms.glb')
@@ -27,7 +25,7 @@ async function load(): Promise<Arms> {
 
 const mark = new THREE.Vector3(),
   axes = new THREE.Quaternion()
-/** How far the `hold` of a pose, worked out from the hand as it stands, is from where it was asked to be: metres and radians. */
+
 function missed(arm: Arm, pose: string, at: THREE.Vector3, turn: THREE.Quaternion): [number, number] {
   const { hold } = (
       arm.mesh.parent!.userData.grips as Record<string, Record<string, { hold: { at: number[]; turn: number[] } }>>
@@ -38,7 +36,7 @@ function missed(arm: Arm, pose: string, at: THREE.Vector3, turn: THREE.Quaternio
     axes.fromArray(hold.turn).premultiply(hand.quaternion).angleTo(turn),
   ]
 }
-/** The skin of each phalanx and of the palm: how far its deepest point is from a thing, below 0 in it. In millimetres. */
+
 function skin(arms: Arms, arm: Arm, away: (p: THREE.Vector3) => number): Record<string, number> {
   arms.root.updateMatrixWorld(true)
   const m = arm.mesh,
@@ -59,10 +57,10 @@ function skin(arms: Arms, arm: Arm, away: (p: THREE.Vector3) => number): Record<
   }
   return deep
 }
-/** The first bone of the thumb is no phalanx but the ball of the thumb, and that belongs to the palm. */
+
 const phalanges = (deep: Record<string, number>, finger: string) =>
   (finger === 'thumb' ? [2, 3] : [1, 2, 3]).map(i => deep[finger + i])
-/** A thing on its own as a gun. `fine`: into how many pieces its sides are cut. */
+
 function thing(shape: THREE.BufferGeometry, at: Vec = [0, 0, 0], tilt = 0) {
   const gun = new THREE.Group(),
     mesh = new THREE.Mesh(shape)
@@ -130,7 +128,7 @@ describe('the file of the arms', () => {
     expect(() => arms.left.take('teapot', V(0, 0, 0), NONE)).toThrow(/teapot/)
     expect(arms.meshes).toHaveLength(2)
     expect(arms.meshes.every(m => !m.frustumCulled && !m.castShadow)).toBe(true)
-    // Two pairs do not share their bones.
+
     expect((await load()).left.bones.get('hand')).not.toBe(arms.left.bones.get('hand'))
   })
 })
@@ -170,7 +168,7 @@ describe('where the arms go', () => {
         expect(hand.distanceTo(arm.elbow), name).toBeCloseTo(0.27, 6)
         expect(along.angleTo(arm.elbow.clone().sub(hand)), `${s} ${name}`).toBeLessThan(1e-3)
       }
-    // A hand that goes on straight from the forearm needs no bent wrist: then the upper arm is as long as it should be too, and the elbow hangs down and out.
+
     for (const s of SIDES)
       for (const [y, z] of [
         [-0.05, -0.35],
@@ -212,7 +210,6 @@ describe('where the arms go', () => {
 })
 
 describe('without jumps', () => {
-  /** Plays `at(k)` for k from 0 to 1 and gives the largest turn of any bone and the largest way of the elbow between two frames. */
   function sweep(arms: Arms, arm: Arm, steps: number, move: (k: number) => void, dt = 1 / 60) {
     const bones = [...arm.bones.values()],
       last = bones.map(b => b.quaternion.clone()),
@@ -269,7 +266,7 @@ describe('without jumps', () => {
         expect(r.turn, `${s} ${r.which}`).toBeLessThan(1.5)
         expect(r.way).toBeLessThan(3)
       }
-      // It really was stretched out, and the shoulder really gave way.
+
       show(arms, arm, 'open', 1, 0, o.clone().add(V(0, 0.1, -0.9)))
       expect(arm.elbow.distanceTo(o)).toBeGreaterThan(0.6)
     }
@@ -279,7 +276,7 @@ describe('without jumps', () => {
       at = V(0.05, -0.15, -0.35),
       there = V(0.02, -0.22, -0.3),
       tilted = turned(0.5, 0.3)
-    // 1 ms from frame to frame, so that a jump cannot hide in a quick movement.
+
     const r = sweep(
       arms,
       arms.right,
@@ -300,7 +297,7 @@ describe('without jumps', () => {
       expect(turn, which).toBeLessThan(2)
       expect(way).toBeLessThan(5)
     }
-    // And at the end it is there.
+
     for (let i = 0; i < 20; i++) {
       arms.right.take('bolt', at, tilted)
       arms.frame(1 / 60)
@@ -353,7 +350,6 @@ describe('without jumps', () => {
 })
 
 describe('fingers around a thing', () => {
-  /** No phalanx deeper than this in the thing, and a finger that touches is no further away than that. Millimetres. */
   const DEEP = -0.7,
     NEAR = 1
   const fitted = (
@@ -383,7 +379,7 @@ describe('fingers around a thing', () => {
           least = Math.min(...bits)
         expect(least, `${s} ${f}: ${bits.map(b => b.toFixed(1)).join(' ')}`).toBeGreaterThan(DEEP)
         expect(least, `${s} ${f}`).toBeLessThan(NEAR)
-        // The bone that touches first does not keep the end of the finger from getting there too.
+
         expect(bits.at(-1), `the end of ${s} ${f}`).toBeLessThan(NEAR)
       }
       if (seat) {
@@ -391,7 +387,7 @@ describe('fingers around a thing', () => {
         expect(Math.min(deep.hand, deep.cup)).toBeLessThan(NEAR)
       }
     }
-    // The grip as it is in the file was made for 44 mm: on anything else the same check has to fail.
+
     if (wide !== 44) {
       show(arms, arms.left, 'foreend')
       const d = skin(arms, arms.left, p => Math.hypot(p.x, p.y) - r)
@@ -430,7 +426,7 @@ describe('fingers around a thing', () => {
         expect(least, `${s} ${f}`).toBeGreaterThan(DEEP)
         if (f !== 'index') expect(least, `${s} ${f}`).toBeLessThan(NEAR)
       }
-      // At 0 it lies beside where a trigger is, at 1 it is on the way of it.
+
       const tip = () => arms[s].bones.get('index3')!.getWorldPosition(V(0, 0, 0)),
         off = tip()
       show(arms, arms[s], 'fitted', 1, 1)
@@ -460,7 +456,7 @@ describe('fingers around a thing', () => {
       { gun, mesh } = rod(0.015),
       index = [...mesh.geometry.index!.array],
       row = 65
-    // Two corners in one place, as they come out of a modeller now and then, all along the rod.
+
     mesh.geometry.setIndex([...Array.from({ length: row * 12 }, (_, i) => [i, i, i + row]).flat(), ...index])
     const told = arms.left.fit('rod', { pose: 'foreend', at: V(0, 0, 0), turn: NONE, gun, solid: [mesh] })
     expect(told.touches.every(Boolean)).toBe(true)
@@ -480,7 +476,7 @@ describe('fingers around a thing', () => {
     expect(tip()).toBeGreaterThan(8)
     show(arms, arms.right, 'a', 1, 1, at)
     expect(tip()).toBeLessThan(4)
-    // It goes to the trigger it is told, not to where the grip was made for one: here the finger is 10 mm lower.
+
     const end = arms.right.bones.get('index3')!,
       high = end.getWorldPosition(V(0, 0, 0)).y,
       low = trigger.clone().setY(trigger.y - 0.01)
@@ -489,7 +485,7 @@ describe('fingers around a thing', () => {
     arms.root.updateMatrixWorld(true)
     expect(end.getWorldPosition(V(0, 0, 0)).y - high).toBeCloseTo(-0.01, 2)
     expect(end.getWorldPosition(V(0, 0, 0)).y).toBeLessThan(high - 0.006)
-    // The gun may hang anywhere in the scene: only what is around the grip point counts.
+
     const hung = gun.clone(true),
       eye = new THREE.Group()
     eye.position.set(3, 2, 1)

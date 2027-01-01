@@ -1,4 +1,3 @@
-// The knife cuts what it is seen to touch, and nothing else.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
@@ -38,7 +37,7 @@ async function armed(places: THREE.Vector3[], pitch = 0) {
     }
   }
   const knife = ctx.scene.getObjectByName('gun in hand')!.children.find(c => c.getObjectByName('knife'))!
-  /** A point of the knife in front of the eye, as the picture shows it: the gun is drawn with its own field of view. */
+
   const seen = (x: number, y: number, z: number) => {
     ctx.scene.updateMatrixWorld(true)
     const p = knife.localToWorld(V(x, y, z)).applyMatrix4(ctx.camera.matrixWorldInverse),
@@ -160,7 +159,6 @@ describe('the knife', () => {
     expect(knife.visible).toBe(false)
   })
   it('never puts its own arm before the eye, on the way there or back, hit or miss', async () => {
-    // Along the middle of the sleeve of public/weapons/hands.glb, which is what a player sees. It is a hand's breadth wide.
     const arm = [
       [-0.08, -0.03, 0.12],
       [-0.13, -0.05, 0.26],

@@ -1,4 +1,3 @@
-// A joint can be very close to the right place while the pad hangs clear. Measure the drawn skin.
 import * as THREE from 'three'
 import { MeshBVH, StaticGeometryGenerator } from 'three-mesh-bvh'
 import { expect, it } from 'vitest'
@@ -36,14 +35,12 @@ function gaps(mesh: THREE.SkinnedMesh, solid: MeshBVH, trigger?: THREE.Vector3, 
     mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld)
     const hit = solid.closestPointToPoint(at, undefined, 0, 0.005),
       d = hit?.distance ?? Infinity
-    // Exclude the broad steel face. A finger lying flat on the blade can
-    // otherwise pass the distance check without closing around the handle.
+
     if (wood && hit && (hit.point.z < -0.044 || hit.point.z > 0.056)) continue
     if (f < 0) palm = Math.min(palm, d)
     else {
       tips[f] = Math.min(tips[f], d)
-      // In Netmender's local coordinates, look across the grip at the far side of
-      // the twine, clear of the narrow steel guard and above the foot ring.
+
       if (
         hit &&
         f >= 1 &&
@@ -87,7 +84,7 @@ it('seats the palms and individual fingertips on each shipped weapon, with the f
     const trigger = mark && new THREE.Vector3(...mark)
     const held = gaps(right, gun, trigger, id === 'cleaver')
     for (const side of ['right', 'left'] as const) {
-      if (h[side].gun.eye) continue // The machete is held one-handed.
+      if (h[side].gun.eye) continue
       const skin =
         side === 'right'
           ? held

@@ -1,4 +1,3 @@
-// What the guns take on the graphics card. The files are the real ones, the card and the unpacking are stand-ins that count.
 import { existsSync, readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +12,7 @@ import { box, createStage } from '../player/room.ts'
 const MB = 2 ** 20,
   V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   soon = () => new Promise(r => setTimeout(r, 0))
-/** How large a picture is in its file: a WebP says so near its start. */
+
 function sizeOf(b: Uint8Array): [number, number] {
   const v = new DataView(b.buffer, b.byteOffset),
     kind = String.fromCharCode(...b.subarray(12, 16))
@@ -24,7 +23,7 @@ function sizeOf(b: Uint8Array): [number, number] {
   }
   return [v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff]
 }
-/** The card: what lies on it, and how often something came. The pictures: how many are unpacked and not closed. */
+
 let card: Map<THREE.Texture, { bytes: number; side: number }>, sent: number, open: number, most: number
 beforeEach(() => {
   card = new Map()
@@ -92,7 +91,7 @@ async function game() {
   await ctx.player.init()
   await w.init()
   ctx.bus.emit('screen', { screen: 'play', from: 'menu' })
-  /** So many pictures on the screen, and never more than one map in each of them. */
+
   const frames = async (n: number) => {
     for (let i = 0; i < n; i++) {
       ctx.now += 1 / 60
@@ -103,7 +102,7 @@ async function game() {
       await soon()
     }
   }
-  /** The longer side of a gun's map on the card. */
+
   const fine = (id: WeaponId) => {
     let most = 0
     w.model(id).traverse(o => {
@@ -119,14 +118,14 @@ describe('the pictures of the guns on the graphics card', () => {
   it('are there after loading without a single frame: the gun in the hands whole, the others small, and nothing unpacked is left', async () => {
     const { fine } = await game()
     expect(fine('sidearm')).toBe(SIZE.hands)
-    for (const id in GUNS) if (id !== 'sidearm') expect(fine(id as WeaponId), id).toBe(SIZE.far)
+    for (const id in GUNS) if (id !== 'sidearm') expect(fine(id), id).toBe(SIZE.far)
     expect(open).toBe(0)
     expect(most, 'three at a time, and a smaller copy of each').toBeLessThanOrEqual(6)
     expect(held()).toBeLessThan(140)
   }, 30000)
   it('take at most 170 MB with two guns, before a board and at the crane, and one map comes per frame', async () => {
     const { ctx, w, frames, fine } = await game()
-    // A gun that the new arms do not hold yet has the gloves and sleeves of hands.glb, whole: 24 MB more.
+
     const limit = () => (w.slots.every(s => !s || s.id in HELDS) ? 170 : 194)
     w.give('pump')
     await frames(120)
@@ -138,7 +137,7 @@ describe('the pictures of the guns on the graphics card', () => {
     expect(fine('lmg')).toBe(1024)
     expect(fine('smg')).toBe(SIZE.far)
     expect(held()).toBeLessThan(limit())
-    // It is bought: whole within the time that the swap takes, and the Gullscare that went for it is small.
+
     w.give('lmg')
     await frames(12)
     expect(fine('lmg'), 'a fifth of a second').toBe(SIZE.hands)
@@ -168,7 +167,7 @@ describe('the pictures of the guns on the graphics card', () => {
     for (let i = 0; i < 9; i++) {
       w.give(i % 2 ? 'pump' : 'sidearm')
       await frames(3)
-      for (const id in GUNS) expect(fine(id as WeaponId), id).toBeGreaterThan(0)
+      for (const id in GUNS) expect(fine(id), id).toBeGreaterThan(0)
     }
     w.give('pump')
     await frames(150)
@@ -221,7 +220,7 @@ describe('the pictures of the guns on the graphics card', () => {
     p.want('pump', 2048)
     await p.all()
     expect(p.held()).toBe(small * 4)
-    // For longer than it is tried: the old maps stay, and the next size that is wanted comes.
+
     vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('no memory')))
     p.want('pump', 512)
     await p.all()

@@ -1,9 +1,7 @@
-// The last step of shop.py: node pack.ts <folder with gun.json, mesh.bin and the pictures> <out.glb>. Points and triangles go through meshopt, which the game reads
-// (src/core/assets.ts). Places keep to a hundredth of a millimetre. No node is scaled, so that whatever hangs on a part stays in metres.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptEncoder as M } from 'meshoptimizer'
 await M.ready
-/** What shop.py writes: where the numbers of each shape are in mesh.bin, and its marks and pictures. */
+
 interface Gun {
   name: string
   nodes: { name: string; at: number; points: number; corners: number; home: number[] }[]
@@ -37,7 +35,7 @@ const add = (bytes: Uint8Array) => {
   }
   return at
 }
-/** One stream: what it is when it is open, and what it is in the file. */
+
 function stream(data: Uint8Array, count: number, stride: number, mode: string, filter: string, target: number) {
   const packed = M.encodeGltfBuffer(data, count, stride, mode),
     at = open
@@ -84,7 +82,7 @@ for (const n of gun.nodes) {
   }
   const near = M.encodeFilterExp(pos, points, 12, 15),
     open_ = new Int32Array(near.buffer, near.byteOffset, points * 3)
-  // The bounds are those of the numbers as they come out again: a mantissa of 24 bits and its power of two.
+
   for (let i = 0; i < points * 3; i++) {
     const v = ((open_[i] << 8) >> 8) * 2 ** (open_[i] >> 24)
     lo[i % 3] = Math.min(lo[i % 3], v)
@@ -128,7 +126,7 @@ for (const n of gun.nodes) {
     name: n.name,
     primitives: [{ attributes: { POSITION: a, NORMAL: a + 1, TEXCOORD_0: a + 2 }, indices: a + 3, material: 0 }],
   })
-  // `barrel/shell` hangs on `barrel` and goes along with it.
+
   const [name, under] = n.name.split('/').reverse(),
     holder = under ? nodes.find(o => o.name === under)! : nodes[0],
     from = (under && holder.translation) || [0, 0, 0],

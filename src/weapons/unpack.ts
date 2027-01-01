@@ -1,4 +1,3 @@
-/** A packed picture as the graphics card takes it, no larger than `size` on its longer side. `full`: how large it is in the file. */
 export async function unpack(
   packed: Uint8Array<ArrayBuffer>,
   size: number,

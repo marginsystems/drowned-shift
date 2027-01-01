@@ -1,4 +1,3 @@
-// What tools/weapons/build.py and the workshop in tools/weapons/models/ made: every part and mark that the code moves or looks for, the maps, and the budget. See docs/GUNS.md.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import * as THREE from 'three'
@@ -31,7 +30,7 @@ function read(id: string, from = path(id)) {
     bin = b.subarray(20 + long + 8)
   const faces = (mesh: number) =>
     json.meshes[mesh].primitives.reduce((n, p) => n + json.accessors[p.indices].count / 3, 0)
-  /** Width and height out of the header of a WebP picture. */
+
   const sizes = json.images.map(i => {
     const v = json.bufferViews[i.bufferView],
       w = bin.subarray(v.byteOffset ?? 0),
@@ -64,7 +63,7 @@ const MOVING: Record<string, string[]> = {
   harpoon: ['round', 'bolt'],
   flare: ['barrel', 'shell', 'hammer'],
 }
-/** These come from the workshop: maps of 2048 and a budget of their own. */
+
 const REAL = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg']
 
 describe('the modelled guns', () => {
@@ -227,9 +226,9 @@ describe('the modelled guns', () => {
     expect(guns + rest, 'all ten together').toBeLessThan(15)
   })
   it('fits the knife, original blades and all boards in the base budget', () => {
-    const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8')) as Map<string, number>
+    const allowed = budgets(readFileSync('docs/DESIGN.md', 'utf8'))
     const limit = allowed.get('Knife and the rest of the weapons')!
-    // Match the production packer in vite.config.ts, including its 10% threshold.
+
     const packed = ['knife', 'machete', 'saw', 'boards'].reduce((sum, id) => {
       const file = readFileSync(path(id)),
         small = gzipSync(file, { level: 9 })

@@ -1,7 +1,3 @@
-// The saw: an engine, a chain that runs, and somebody on the bar.
-//
-// It does not hit, it stays. Whoever the bar has got is held on it (zombies.pin) and loses a little ten times a second until it is through, while the tank empties.
-// Its state is on the clock of the simulation. The shaking and the links of the chain are only for the picture.
 import * as THREE from 'three'
 import { STEP, type Ctx, type Motor, type WeaponId, type ZombieHit } from '../contract.ts'
 import type { Body } from '../player/index.ts'
@@ -14,9 +10,9 @@ import type { Tool } from './tool.ts'
 
 const ID: WeaponId = 'saw'
 const RUN = (Math.ceil(K.dash / STEP) - 0.75) * STEP
-/** Seconds between two sprays of sparks off a wall. */
+
 const SPARKS = 0.11
-/** How far it shakes in the hands: idling, running, in somebody. Metres, and radians for each of them. */
+
 const SHAKE = { idle: 0.0007, run: 0.0013, bite: 0.0026, turns: 2.6 }
 
 export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor; readonly biting: boolean } {
@@ -27,11 +23,11 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
     to = new THREE.Vector3(),
     blow = new THREE.Vector3()
   let chain: Chain | null = null
-  /** Who is on the bar: since when, and when the last tooth was in them. */
+
   const who = new Int32Array(4).fill(-1),
     since = new Float64Array(4),
     last = new Float64Array(4)
-  // wait: seconds until the engine has caught. tooth: until the next bite. thrust: seconds into the push forward, negative while there is none. again: until the next.
+
   let wait = 0,
     tooth = 0,
     thrust = -1,
@@ -59,16 +55,15 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
     return l > 0.3 && !!ctx.world.ray(eye, to.multiplyScalar(1 / l), l - 0.2)
   }
 
-  /** Seconds that the chain has been in this one without a break. */
   function been(id: number): number {
     let i = who.indexOf(id)
-    if (i >= 0 && ctx.now - last[i]! < 0.25) {
+    if (i >= 0 && ctx.now - last[i] < 0.25) {
       last[i] = ctx.now
-      return ctx.now - since[i]!
+      return ctx.now - since[i]
     }
     if (i < 0) {
       i = 0
-      for (let k = 1; k < who.length; k++) if (last[k]! < last[i]!) i = k
+      for (let k = 1; k < who.length; k++) if (last[k] < last[i]) i = k
     }
     who[i] = id
     since[i] = last[i] = ctx.now
@@ -102,7 +97,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
       b.dash((best.point.x - eye.x) * v, (best.point.z - eye.z) * v, K.dash)
     }
   }
-  /** One turn of teeth through whoever is on the bar. */
+
   function bite(b: Body, damage: number, head: number, most: number, shove: number): boolean {
     b.eye(eye)
     b.look(dir)
@@ -121,7 +116,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
         continue
       let at = h
       for (const q of straight) if (q.id === h.id) at = q
-      // The bar holds one where it has got in: not nearer than the engine, not further than its tip. Whoever walks on pushes one along.
+
       const n = bodies++,
         k = clamp(away, K.near, K.far) / Math.max(away, 0.2)
       ctx.zombies.pin?.(
@@ -129,11 +124,11 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
         to.set(eye.x + (h.point.x - eye.x) * k, h.point.y, eye.z + (h.point.z - eye.z) * k),
         K.holds,
       )
-      // The chain runs away from the engine on top and comes back below: it pulls down and to the side what it tears off.
+
       blow.set(dir.x * 0.5 - dir.z * 0.55, -0.45, dir.z * 0.5 + dir.x * 0.55).normalize()
       let much =
         damage * (fresh ? K.first : 1) * (at.part === 'head' ? head : at.part === 'torso' ? 1 : 0.8) * (n ? 0.7 : 1)
-      if (been(h.id) < K.through) much = Math.min(much, left(h.id) * 0.6) // never all of it
+      if (been(h.id) < K.through) much = Math.min(much, left(h.id) * 0.6)
       ctx.zombies.damage(at, much, { weapon: ID, dir: shot.ring().copy(blow), push: shove, by: 'melee', severs: true })
     }
     if (bodies) {
@@ -187,10 +182,10 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
         thrust = -1
         fresh = false
       }
-      // Releasing and pulling again between teeth must not buy another bite or spray of sparks.
+
       tooth = Math.max(0, tooth - dt)
       sparks = Math.max(0, sparks - dt)
-      // Whoever fills the tank of one that has run dry pulls the cord as well.
+
       if (dry) {
         motor.on = false
         wait = K.catches
@@ -251,7 +246,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
         up = smooth(flat),
         p = thrust < 0 ? 0 : Math.sin(Math.PI * smooth(thrust / K.lunge)),
         calm = ctx.settings.fewerFlashes
-      // Up and ahead when it runs, further when it is in somebody, and with a push all the way out. Held up it lies on its side, for a neck.
+
       g.z -= 0.035 * on + 0.035 * hold + 0.15 * p
       g.y += 0.02 * on + 0.03 * up + 0.025 * p
       g.x -= 0.03 * on + 0.05 * up
@@ -287,7 +282,7 @@ export function createSaw(ctx: Ctx, shot: Shot): Tool & { readonly motor: Motor;
       seen = now
       const fast = motor.on ? smooth((motor.rev - 0.12) / 0.6) : smooth(motor.rev)
       if (!model) return
-      // At full speed whole links go by in a picture: then it is the band that one sees, and the links only shimmer through it. Idling it creeps now and then, as a worn clutch lets it.
+
       went =
         K.speed * motor.rev * (1 - 0.35 * motor.load) * dt +
         (motor.on ? Math.max(0, Math.sin(now * 2.1) - 0.72) * 0.35 * dt : 0)

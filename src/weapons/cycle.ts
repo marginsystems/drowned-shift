@@ -1,11 +1,7 @@
-// The two stops of the action. A moving part hits the back of its track, then it brings a round forward and hits home.
-// Both blows go into the same springs as the shot, never into the player's aim.
 import type { Now } from './moves.ts'
 import type { Blow, Model } from './rig.ts'
-import type { createRecoil } from './recoil.ts'
+import type { Recoil } from './recoil.ts'
 
-/** Seconds from the start of a stroke, speeds at contact (m/s back, rad/s up and roll). On a hand-worked gun the
- *  stroke starts before the case leaves. On the self-loaders, bolt is its full travel in metres (docs/GUNS.md). */
 interface Cycle {
   rear: number
   home: number
@@ -14,6 +10,13 @@ interface Cycle {
   bolt?: number
   staysOpen?: boolean
 }
+
+interface CycleBlows {
+  fire(id: string, share: number): void
+  step(n: Now, dt: number): void
+  clear(): void
+}
+
 const hand = (seconds: number, back: Blow, forward: Blow): Cycle => ({
   staysOpen: true,
   rear: 0.38 * seconds,
@@ -43,19 +46,15 @@ const CYCLE: Record<string, Cycle> = {
   lmg: { bolt: 0.075, rear: 0.033, home: 0.1, back: [0.34, 0.61, 0.55], forward: [-0.32, -0.54, -0.45] },
 }
 
-/** The case leaves near the back of the stroke. Keep the cue, the fire rate and the timing of a queued reload. */
-export function pullAt(id: string, eject = 0) {
+export function pullAt(id: string, eject = 0): number {
   const c = CYCLE[id]
   return c && !c.bolt ? eject - c.rear : 0
 }
 
-/** Keep the travel in moves/drills. The slide is already opening as the case leaves. It slows against the spring,
- *  holds at the stop for a moment, then picks up speed on the way home. A caught bolt stays half open. */
-export function slide(model: Model, n: Now) {
+export function slide(model: Model, n: Now): void {
   const c = CYCLE[model.root.name]
   if (!c || n.calm || n.stage !== 'none') return
   if (!c.bolt) {
-    // The hammer rides back with the bolt instead of jumping from down to cocked on the very first movement.
     const hammer = model.parts.get('hammer'),
       lever = model.parts.get('lever')
     if (hammer && lever && n.since >= n.cycle && n.since < n.cycle + c.rear)
@@ -71,9 +70,7 @@ export function slide(model: Model, n: Now) {
   }
 }
 
-/** Split a frame at each stop, including a slow frame which spans both. Pausing, drawing twice or switching guns
- *  never delivers the same blow twice. */
-export function createCycle(recoil: ReturnType<typeof createRecoil>) {
+export function createCycle(recoil: Recoil): CycleBlows {
   let active: Cycle | undefined,
     opened = false,
     scale = 0
@@ -84,14 +81,13 @@ export function createCycle(recoil: ReturnType<typeof createRecoil>) {
     clear() {
       active = undefined
     },
-    fire(id: string, share: number) {
-      // At 840 rpm the bolt can seat and the next shot leave between the same two pictures.
+    fire(id, share) {
       if (active && opened) hit(active.forward)
       active = CYCLE[id]
       opened = false
       scale = share
     },
-    step(n: Now, dt: number) {
+    step(n, dt) {
       if (n.calm || n.stage !== 'none') active = undefined
       while (active) {
         const after = n.since - n.cycle - (opened ? active.home : active.rear)

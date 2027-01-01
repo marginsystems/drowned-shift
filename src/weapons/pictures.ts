@@ -1,8 +1,3 @@
-// The pictures of the guns, the arms and the knife on the graphics card: only as fine as somebody can see them. All eight guns at once took
-// 512 MB there and as much again unpacked in main memory, and a player holds two. The packed files stay, about 14 MB.
-// A picture has one THREE.Texture for good, in whatever material it lies, and only its size changes: a worker unpacks it, and frame() sends
-// one of them per picture on the screen. The old size stays until the new one is there.
-//   const pictures = createPictures(ctx); await pictures.gltf('weapons/pump.glb'); pictures.want('pump', 1024); await pictures.all()
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -11,21 +6,19 @@ import { isPhone, releaseBytes } from '../core/phone.ts'
 import { unpack } from './unpack.ts'
 import UnpackWorker from './unpack.worker.ts?worker&inline'
 
-/** The longer side of a picture, in pixels: of the gun in the hands, of the one in the other slot, of what lies in the crane, and of what is far away or not to be seen. */
 export const SIZE = { hands: 2048, slot: 1024, crane: 512, far: 256 } as const
-/** Guns on a board: from the camera so many metres and nearer, so large. A screen of 1800 lines shows no more of them there. */
+
 export const BOARD = [
   { to: 4, size: 1024 },
   { to: 9, size: 512 },
 ] as const
-/** So much further before it gets smaller again. */
+
 const ROOM = 1.5
-/** So many are unpacked at once: the three of a gun. */
+
 const HANDS = 3
-/** A picture that does not unpack, maybe because memory is short just then, is tried so often, and again when another size is wanted. */
+
 const TRIES = 3
 
-/** How fine a gun on a board has to be, `was` being what it is now. */
 export function onBoard(metres: number, was: number): number {
   for (const { to, size } of BOARD) if (metres < to + (was >= size ? ROOM : 0)) return size
   return SIZE.far
@@ -50,15 +43,14 @@ interface Unpacked {
   size: number
   image: ImageBitmap
 }
-export interface Pictures {
-  /** Like ctx.assets.gltf, for the files of this part. The textures are empty until somebody wants them. */
+interface Pictures {
   gltf: Assets['gltf']
   want(name: string, size: number): void
-  /** Sends one picture at most. */
+
   frame(): void
-  /** Everything that is wanted is on the card. For the loading screen, when nobody minds a long frame. */
+
   all(): Promise<void>
-  /** Bytes on the card, with the smaller copies that belong to every picture. */
+
   held(name?: string): number
 }
 
@@ -86,7 +78,7 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     }
     const wrap = (how?: number) =>
       how === 33071 ? THREE.ClampToEdgeWrapping : how === 33648 ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping
-    // It goes by the name of the loader's own reader for these pictures, and so takes its place.
+
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => ({
       name: 'EXT_texture_webp',
       loadTexture(i: number) {
@@ -119,7 +111,6 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     return loader.parseAsync(data, '')
   }
 
-  /** The largest first: that is the gun in the hands. */
   function next(): Picture | null {
     let best: Picture | null = null
     for (const f of files.values())
@@ -160,7 +151,7 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
       for (const f of done.splice(0)) f()
     }
   }
-  /** Sends the first one that is still wanted. */
+
   function send() {
     for (let u; (u = here.shift());) {
       const { picture: p, size, image } = u,
@@ -181,10 +172,9 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     }
   }
 
-  // The card was taken away and is back, with nothing on it.
-  ctx.bus.on('graphics:restored', ({ wait }) => {
+  ctx.bus.on('graphics:restored', e => {
     for (const f of files.values()) for (const p of f.pictures) p.has = p.asked = p.bytes = 0
-    wait(all())
+    e.wait(all())
   })
   const all = () =>
     new Promise<void>(yes => {
@@ -195,7 +185,6 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     })
   return {
     async gltf(path) {
-      // A test has shapes and no files.
       if (!('binary' in ctx.assets)) return (ctx.assets as Assets).gltf(path)
       const data = await ctx.assets.binary(path)
       const { scene, animations } = await open(path.replace(/^.*\/|\.glb$/g, ''), data)
@@ -223,13 +212,12 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
   }
 }
 
-/** Unpacks in a worker. A sandboxed frame may refuse one: then on the main thread. */
 function createWork(): typeof unpack {
   interface Job {
     packed: Uint8Array<ArrayBuffer>
     size: number
-    yes(got: { image: ImageBitmap; full: number }): void
-    no(e: Error): void
+    yes: (got: { image: ImageBitmap; full: number }) => void
+    no: (e: Error) => void
   }
   const jobs = new Map<number, Job>()
   let worker: Worker | null | undefined,

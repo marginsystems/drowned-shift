@@ -3,7 +3,6 @@ import { HOLDS } from '../../src/weapons/holds.ts'
 import { createRecoil, type Chain } from '../../src/weapons/recoil.ts'
 import { GUNS } from '../../src/weapons/table.ts'
 
-/** One shot from the hip, looked at `hz` times a second: where the gun is after each frame. */
 function shot(k: Chain, hz: number, seconds = 1.5) {
   const r = createRecoil()
   r.take(k)
@@ -14,12 +13,12 @@ function shot(k: Chain, hz: number, seconds = 1.5) {
     return { z: r.z, y: r.y, rx: r.rx, ry: r.ry, rz: r.rz }
   })
 }
-/** The same gun with only its shoulder left. */
+
 const shoulder = (k: Chain): Chain => ({ ...k, back: 0, up: 0, roll: 0 })
 const peak = (xs: number[], hz: number) => {
   let at = 0
   xs.forEach((x, i) => {
-    if (Math.abs(x) > Math.abs(xs[at]!)) at = i
+    if (Math.abs(x) > Math.abs(xs[at])) at = i
   })
   return (at + 1) / hz
 }
@@ -44,12 +43,12 @@ describe('the recoil', () => {
         )
       expect(up).toBeGreaterThan(back)
       expect(push).toBeGreaterThan(up + 0.02)
-      // What the hold says is how far the shoulder really goes.
+
       expect(Math.max(...arm.map(p => p.z))).toBeCloseTo(kick.shoulder.back, 4)
     })
     it(`of the ${id} is the same at 30, 60 and 144 pictures a second, and all of it is over in the end`, () => {
       const fine = shot(kick, 1440),
-        at = (t: number) => fine[Math.round(t * 1440) - 1]!
+        at = (t: number) => fine[Math.round(t * 1440) - 1]
       for (const hz of [30, 60, 144])
         shot(kick, hz).forEach((p, i) => {
           const q = at((i + 1) / hz)
@@ -67,18 +66,18 @@ describe('the recoil', () => {
       const frames = shot(k, hz)
       const peakBack = Math.max(...frames.map(p => p.z))
       const peakRise = Math.max(...frames.map(p => p.rx))
-      // A decisive 5–6 cm compression with about 15–18 degrees of wrist travel.
+
       expect(peakBack).toBeGreaterThan(0.05)
       expect(peakBack).toBeLessThan(0.061)
       expect(peakRise).toBeGreaterThan(0.26)
       expect(peakRise).toBeLessThan(0.32)
-      // By the next legal shot the wrists have taken most of the kick.
+
       const next = Math.ceil((hz * 60) / GUNS.sidearm.stats.rpm) - 1
       expect(Math.abs(frames[next].rx)).toBeLessThan(0.04)
     }
   })
   it('is told a frame ahead without moving anything, and the next frame shows just that', () => {
-    const k = HOLDS.pump!.kick,
+    const k = HOLDS.pump.kick,
       r = createRecoil()
     r.take(k)
     r.fire(k, 1, 1, 0.01)
@@ -94,7 +93,7 @@ describe('the recoil', () => {
     expect({ z: r.z, y: r.y, rx: r.rx, ry: r.ry, rz: r.rz }).toEqual(told)
   })
   it('goes on where it is when the same gun gets other numbers, and starts from rest with another gun', () => {
-    const k = HOLDS.lmg!.kick,
+    const k = HOLDS.lmg.kick,
       less = { ...k, up: k.up * 0.5 },
       r = createRecoil(),
       went = () => {
@@ -116,7 +115,7 @@ describe('the recoil', () => {
     for (const x of Object.values(went())) expect(Math.abs(x)).toBe(0)
   })
   it('of two shots in a row is not quite the same, and of the same run it is', () => {
-    const k = HOLDS.carbine!.kick,
+    const k = HOLDS.carbine.kick,
       run = () => {
         const r = createRecoil()
         r.take(k)
@@ -131,7 +130,7 @@ describe('the recoil', () => {
     const a = run()
     expect(new Set(a.map(x => x.toFixed(4))).size).toBe(3)
     expect(run()).toEqual(a)
-    // A second run with the same gun in the same page as well.
+
     const r = createRecoil(),
       again = () => {
         r.take(k)

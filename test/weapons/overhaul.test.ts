@@ -1,4 +1,3 @@
-// A gun that has been overhauled: harder, marked, a little rougher in the hand, and otherwise the gun one knows.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP } from '../../src/contract.ts'
@@ -75,8 +74,8 @@ describe('an overhauled gun', () => {
         hard = await total(1.5, 2.2)
       expect(plain.took[0], id).toBeGreaterThan(0)
       expect(hard.blasts).toHaveLength(plain.blasts.length)
-      hard.took.forEach((t, i) => expect(t, id).toBeCloseTo(plain.took[i]! * 2.2, 4))
-      hard.blasts.forEach((b, i) => expect(b, id).toBeCloseTo(plain.blasts[i]! * 2.2, 4))
+      hard.took.forEach((t, i) => expect(t, id).toBeCloseTo(plain.took[i] * 2.2, 4))
+      hard.blasts.forEach((b, i) => expect(b, id).toBeCloseTo(plain.blasts[i] * 2.2, 4))
     }
   })
   it('is the same gun to the hand: rate, spread, the path of the aim, reload. Only the blow is stronger', () => {
@@ -125,9 +124,9 @@ describe('an overhauled gun', () => {
       const plain = await burst(id, 0, false),
         hard = await burst(id, 3, false)
       expect(hard).toHaveLength(plain.length)
-      hard.forEach((by, i) => expect(by / plain[i]!, `${id}, shot ${i + 1}`).toBeCloseTo(1.2, 6))
+      hard.forEach((by, i) => expect(by / plain[i], `${id}, shot ${i + 1}`).toBeCloseTo(1.2, 6))
       const calm = await burst(id, 0, true)
-      ;(await burst(id, 3, true)).forEach((by, i) => expect(by, `${id} aimed, shot ${i + 1}`).toBeCloseTo(calm[i]!, 6))
+      ;(await burst(id, 3, true)).forEach((by, i) => expect(by, `${id} aimed, shot ${i + 1}`).toBeCloseTo(calm[i], 6))
     }
   })
   it('turns the aim as before', async () => {
@@ -213,7 +212,7 @@ describe('an overhauled gun', () => {
     const s = await range()
     s.w.give('carbine')
     s.run(1.5)
-    const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!,
+    const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0],
       turned = () => arm.rotation.y
     const rest = turned()
     s.w.overhaul!('carbine', 2)
@@ -233,7 +232,7 @@ describe('an overhauled gun', () => {
     expect(shots).toBe(1)
     expect(Math.abs(turned() - rest)).toBeLessThan(0.12)
     s.run(1)
-    // Half a second later the gun is where it would have been without the look.
+
     const at = (look: boolean, key: string, held: boolean) => {
       s.w.slots[1]!.mag = 3
       if (look) s.w.overhaul!('carbine', 2)
@@ -246,7 +245,7 @@ describe('an overhauled gun', () => {
       s.run(4)
       return y
     }
-    // No two reloads tip it equally far: a tenth of 0.62 more or less.
+
     for (const [key, held, far] of [
       ['aim', true, 0.02],
       ['reload', false, 0.13],
@@ -262,7 +261,7 @@ describe('an overhauled gun', () => {
       w.overhaul!(id, 2)
       w.overhaul!(id, 2)
       s.run(3)
-      const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!,
+      const arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0],
         metal = () => arm.children.find(o => o.name === id)!.getObjectByName('metal')!,
         slot = w.slots[w.active]!,
         kind = GUNS[id].feel.reload.kind
@@ -282,7 +281,7 @@ describe('an overhauled gun', () => {
           spun: metal().rotation.x,
         }
       }
-      // One shell in Gullscare fires the right barrel. Compare the same bore both times.
+
       slot.mag = id === 'pump' ? 1 : 2
       const plain = fire()
       expect(plain.shots, id).toBe(1)
@@ -294,7 +293,7 @@ describe('an overhauled gun', () => {
       s.ctx.bus.on('weapon:reload', e => {
         stage = e.stage
       })
-      // From the moment on that it can fire again: some of these are in the stage before the last, where it can not.
+
       for (const late of [0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
         slot.mag = 0
         slot.reserve = kind === 'single' ? 1 : 99
@@ -312,8 +311,8 @@ describe('an overhauled gun', () => {
         if (hit.shots) {
           tried++
           most = Math.max(most, tipped)
-          hit.turn.forEach((v, i) => expect(Math.abs(v - plain.turn[i]!), `${id} ${late} turn ${i}`).toBeLessThan(0.06))
-          hit.at.forEach((v, i) => expect(Math.abs(v - plain.at[i]!), `${id} ${late} at ${i}`).toBeLessThan(0.02))
+          hit.turn.forEach((v, i) => expect(Math.abs(v - plain.turn[i]), `${id} ${late} turn ${i}`).toBeLessThan(0.06))
+          hit.at.forEach((v, i) => expect(Math.abs(v - plain.at[i]), `${id} ${late} at ${i}`).toBeLessThan(0.02))
           expect(hit.spun, id).toBe(0)
         }
         s.keys.clear()
@@ -326,10 +325,9 @@ describe('an overhauled gun', () => {
     }
   }, 60000)
   it('goes on with the same reload after a cut with the knife, and does not jump into another', async () => {
-    // How the gun lies when the new magazine is in: with and without a knife in between. The next reload lies differently.
     const lies = async (cut: boolean) => {
       const s = await range(),
-        arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!
+        arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]
       s.w.give('smg')
       s.run(1.5)
       const slot = s.w.slots[1]!,
@@ -354,20 +352,20 @@ describe('an overhauled gun', () => {
       cut = await lies(true)
     expect(plain.stages.filter(x => x === 'start')).toHaveLength(2)
     expect(cut.stages.filter(x => x === 'start')).toHaveLength(3)
-    expect(Math.abs(plain.at[0]! - plain.at[1]!)).toBeGreaterThan(0.012)
-    expect(Math.abs(cut.at[0]! - plain.at[0]!)).toBeLessThan(0.006)
-    expect(Math.abs(cut.at[1]! - plain.at[1]!)).toBeLessThan(0.006)
+    expect(Math.abs(plain.at[0] - plain.at[1])).toBeGreaterThan(0.012)
+    expect(Math.abs(cut.at[0] - plain.at[0])).toBeLessThan(0.006)
+    expect(Math.abs(cut.at[1] - plain.at[1])).toBeLessThan(0.006)
   })
   it('shows another reload each time, the same ones in the same run, and draws no lot for it', async () => {
     const film = async () => {
       const s = await range(),
-        arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]!
+        arm = s.ctx.scene.getObjectByName('gun in hand')!.children[0]
       s.w.give('smg')
       s.run(1.5)
       s.w.overhaul!('smg', 2)
       s.run(3)
       const slot = s.w.slots[1]!,
-        random = s.ctx.random
+        random = s.ctx.random.bind(s.ctx)
       let lots = 0
       s.ctx.random = () => {
         lots++
@@ -389,6 +387,6 @@ describe('an overhauled gun', () => {
     }
     const [a, b] = await film()
     expect(await film()).toEqual([a, b])
-    expect(Math.max(...a!.map((v, i) => Math.abs(v - b![i]!)))).toBeGreaterThan(0.01)
+    expect(Math.max(...a.map((v, i) => Math.abs(v - b[i])))).toBeGreaterThan(0.01)
   })
 })

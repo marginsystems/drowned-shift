@@ -11,7 +11,7 @@ function blade() {
     vertexShader: THREE.ShaderLib.standard.vertexShader,
     fragmentShader: THREE.ShaderLib.standard.fragmentShader,
   }
-  // Light, grain and rain have already dressed the weapon before the blade is given its film.
+
   mesh.material.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -84,7 +84,7 @@ it('bounds the amount and reuses the same stroke records across sustained cuts',
 it('changes the material once after rain and before lighting, including on instanced teeth', () => {
   const { shader } = blade(),
     f = shader.fragmentShader
-  expect(shader.uniforms.goreAt.value.toArray()).toEqual([-0.049, -0.224, -0.099, 0.002])
+  expect((shader.uniforms.goreAt.value as THREE.Vector4).toArray()).toEqual([-0.049, -0.224, -0.099, 0.002])
   expect(shader.vertexShader).toContain('instanceMatrix * vec4(position')
   expect(f.match(/uniform vec2 gore;/g)).toHaveLength(1)
   expect(f.indexOf('// rain')).toBeGreaterThan(0)

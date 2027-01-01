@@ -1,7 +1,3 @@
-// The light guns for the boards and the crane: node tools/weapons/boards.ts [--budget 3900]. Run it again when a gun in public/weapons/ has changed.
-// Each finished gun becomes one mesh of at most 4,000 triangles, in its own axes and metres, with its own UVs: src/weapons/models.ts gives it the maps of the
-// whole gun. Its points are points of the whole gun, and what slips on the maps counts when they are chosen. Not in it: what the game takes off a gun that hangs, and what nobody sees
-// from outside, the inside of a barrel or a magazine in its well.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { MeshoptDecoder as D, MeshoptEncoder as M } from 'meshoptimizer'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -9,21 +5,18 @@ await Promise.all([D.ready, M.ready])
 
 type Row = readonly number[]
 type V3 = [number, number, number]
-/** As much of a gun file as is read here. */
+
+interface Packed {
+  byteOffset: number
+  byteLength: number
+  byteStride: number
+  count: number
+  mode: string
+  filter?: string
+}
 interface Glb {
   accessors: { bufferView: number; componentType: number; count: number; normalized?: boolean }[]
-  bufferViews: {
-    extensions: {
-      EXT_meshopt_compression: {
-        byteOffset: number
-        byteLength: number
-        byteStride: number
-        count: number
-        mode: string
-        filter?: string
-      }
-    }
-  }[]
+  bufferViews: { extensions: { EXT_meshopt_compression: Packed } }[]
   meshes: { primitives: { attributes: { POSITION: number; NORMAL: number; TEXCOORD_0: number }; indices: number }[] }[]
   nodes: {
     name: string
@@ -40,17 +33,16 @@ interface Numbers {
 }
 type Gun = ReturnType<typeof read>
 type Cloud = ReturnType<typeof points>
-/** One end of an edge, the end that it goes to, and how old the offer is. */
+
 type Offer = [v: number, u: number, age: number]
 
 const IDS = ['sidearm', 'smg', 'lever', 'harpoon', 'flare', 'pump', 'carbine', 'lmg', 'machete', 'saw', 'cleaver'],
   MOST = 4000
 const at = process.argv.indexOf('--budget'),
   BUDGET = at > 0 ? Number(process.argv[at + 1]) : 3900
-/** The round that a hand brings, see add() in src/weapons/index.ts. In the flare gun it lies in the barrel and stays. The one link of the saw that all others are copies of lies where the first palm is, see chain.ts. */
+
 const OFF = (id: string): string[] => (id === 'flare' ? [] : id === 'saw' ? ['tie', 'cut'] : ['shell'])
 
-/** A gun as triangles, three points each: place, normal and UV of every point, in the space of `gun`. */
 function read(id: string) {
   const file = readFileSync(`public/weapons/${id}.glb`),
     long = file.readUInt32LE(12),
@@ -119,7 +111,6 @@ function read(id: string) {
   return { p, n, uv, count: p.length / 9 }
 }
 
-/** Which triangles somebody sees from outside: the gun is drawn from many sides, and each picture says who is in front. */
 function seen(g: Gun, sides = 72, px = 900) {
   const out = new Uint8Array(g.count),
     P = Float64Array.from(g.p),
@@ -140,7 +131,6 @@ function seen(g: Gun, sides = 72, px = 900) {
     b = new Vector3(),
     look = new Vector3()
   for (let s = 0; s < sides; s++) {
-    // Evenly over a sphere.
     const h = 1 - (2 * (s + 0.5)) / sides,
       r = Math.sqrt(1 - h * h),
       w = s * 2.399963
@@ -182,7 +172,7 @@ function seen(g: Gun, sides = 72, px = 900) {
     }
     for (let q = 0; q < who.length; q++) if (who[q] >= 0) out[who[q]] = 1
   }
-  // And what lies next to it: a bevel can be narrower than a pixel, and must not leave a slit.
+
   const near = new Set<string>(),
     key = (i: number) =>
       `${Math.round(P[i * 3] * 1e5)},${Math.round(P[i * 3 + 1] * 1e5)},${Math.round(P[i * 3 + 2] * 1e5)}`
@@ -191,7 +181,6 @@ function seen(g: Gun, sides = 72, px = 900) {
   return out
 }
 
-/** A heap: the cheapest first. */
 class Heap {
   cost: number[] = []
   what: Offer[] = []
@@ -232,14 +221,12 @@ class Heap {
     return top
   }
 }
-/** Square metres. By surface alone a front sight costs next to nothing and would go first. So how far something moves counts as well, as if that much of the gun moved. */
+
 const SMALL = 5e-4
-/** Metres. A part that lies closer above another one than this keeps its shape as much better: half a millimetre is nothing on a butt, but an emblem sinks into it. */
+
 const CLEAR = 0.004,
   LEAST = 0.001
-/** Draws one end of an edge after the other to the other end, always where the shape changes least (Garland and Heckbert), until `budget` triangles are left.
- *  An edge may be a seam of the maps: these guns are made of many small parts, and nearly every edge of them is one. So the UVs belong to the triangles. One that
- *  gets a corner in its own piece of the map takes the UV from there, and one at a seam goes on as it was, a little over the rim of its piece, which costs. */
+
 function lighten(g: Gun, keep: Uint8Array, budget: number) {
   const ids = new Map<string, number>(),
     P: number[] = [],
@@ -270,7 +257,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
   const many = T.length / 3,
     count = of.length,
     corner = (t: number, v: number) => (T[t * 3] === v ? 0 : T[t * 3 + 1] === v ? 1 : 2)
-  // The pieces of the map: triangles that share an edge there.
+
   const up = Int32Array.from({ length: many }, (_, i) => i),
     head = (i: number) => {
       while (up[i] !== i) i = up[i] = up[up[i]]
@@ -333,7 +320,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
     if (l < 1e-14) continue
     for (let k = 0; k < 3; k++) n[k] /= l
     for (let k = 0; k < 3; k++) plane(T[t * 3 + k], n, -dot(n, a), l / 6)
-    // An open rim, where what nobody sees has been taken away, stays where it is.
+
     for (let k = 0; k < 3; k++) {
       const v = T[t * 3 + k],
         w = T[t * 3 + ((k + 1) % 3)]
@@ -344,7 +331,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
       for (const p of [v, w]) plane(p, m, -dot(m, at(v)), s * s)
     }
   }
-  // The parts, triangles that hang together, and how far each lies above the next one: the height that a quarter of its places keep below, for its rim has nothing under it.
+
   const home = Int32Array.from({ length: count }, (_, i) => i),
     whose = (i: number) => {
       while (home[i] !== i) i = home[i] = home[home[i]]
@@ -395,7 +382,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
       s.delete(v)
       return s
     }
-  /** What it costs to draw v to u, and the UVs that the triangles of v get there. Null: a triangle would turn over, or leave the sheet. */
+
   function draw(v: number, u: number) {
     const p = at(u),
       old = at(v),
@@ -414,7 +401,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
         l0 = Math.hypot(...n0),
         l1 = Math.hypot(...n1)
       if (l1 < 1e-12 || dot(n0, n1) < 0.25 * l0 * l1) return null
-      // Where u lies on the map if this triangle goes on in its plane.
+
       const e = sub(B, old),
         f = sub(C, old),
         d = sub(p, old),
@@ -446,9 +433,9 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
             best = [U[q], U[q + 1]]
           }
         }
-      // Nothing lies outside the sheet.
+
       if (!best && go.some(c => c < 0 || c > 1)) return null
-      // Metres by which the map slips, or by which it is left.
+
       const slip = best ? far * scale : Math.sqrt(Math.max(0, x * de + y * df))
       cost += ((l0 + l1) / 4) * (best ? 0.2 : 0.5) * slip * slip
       uv.push([t, best ?? go])
@@ -474,7 +461,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
   while (left > budget && heap.cost.length) {
     const [cost, [v, u, a]] = heap.pop()
     if (a !== age[v] || !of[v].size) continue
-    // Only along an edge that is still there.
+
     const d = next(v).has(u) ? draw(v, u) : null
     if (!d) {
       offer(v)
@@ -498,7 +485,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
       T[t * 3 + corner(t, v)] = u
       of[u].add(t)
       of[v].delete(t)
-      // Two that lie back to back are a leaf without thickness: nothing is left of that part.
+
       const mine = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]
       for (const s of of[u])
         if (s !== t && mine.every(j => T[s * 3] === j || T[s * 3 + 1] === j || T[s * 3 + 2] === j)) {
@@ -512,13 +499,13 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
     }
     W[u] += W[v]
     for (let k = 0; k < 10; k++) Q[u * 10 + k] += Q[v * 10 + k]
-    // What lay beside v as well: at an open rim it may not touch u.
+
     for (const w of next(u)) near.add(w)
     near.add(u)
     near.delete(v)
     for (const w of near) offer(w)
   }
-  // The triangles that are left, and at each corner the normal that shades it like the whole gun.
+
   const rest: number[] = []
   for (let t = 0; t < many; t++) if (!dead[t]) rest.push(t)
   const N = shade(
@@ -547,7 +534,7 @@ function lighten(g: Gun, keep: Uint8Array, budget: number) {
   })
   return out
 }
-/** So many places spread evenly over a triangle, as shares of its corners. */
+
 const spread = (m: number) =>
   Array.from({ length: m }, (_, i) => {
     let a = (0.5 + i * 0.7548776662) % 1,
@@ -567,7 +554,7 @@ const unit = (a: Row) => {
   },
   mix = (q: readonly Row[], w: Row) => [0, 1, 2].map(k => q[0][k] * w[0] + q[1][k] * w[1] + q[2][k] * w[2]) as V3,
   BOX = 0.003
-/** The whole gun as points, about a millimetre apart, in boxes of three. Ten numbers each: place, the side that its triangle faces, normal, part. */
+
 function points(g: Gun, keep: Uint8Array, part: Int32Array) {
   const boxes = new Map<number, number[]>(),
     near = (x: number, y: number, z: number) =>
@@ -592,12 +579,11 @@ function points(g: Gun, keep: Uint8Array, part: Int32Array) {
     }
   return { S, boxes, near }
 }
-/** Metres that count as much as the other side of a sheet, when the place on the whole gun is looked for. */
+
 const SIDE = 0.004
-/** Corners of one point whose normals lie closer together than this are one, so the light runs over the edge between them. */
+
 const SOFT = Math.cos((25 * Math.PI) / 180)
-/** The normals. A point that lay in the middle of a rounded edge now belongs to large flat sides as well, and with its old normal they would shine like the edge.
- *  So each triangle asks at fifteen places what normal the whole gun has there, and its three corners get those that come closest to all of them. */
+
 function shade(cloud: Cloud, tris: readonly Row[][], ids: number[][]) {
   const { S, boxes, near } = cloud
   const ask = (q: Row, f: Row) => {
@@ -629,7 +615,7 @@ function shade(cloud: Cloud, tris: readonly Row[][], ids: number[][]) {
       got = places.map(w => ask(mix(p, w), f)),
       all = unit(got.reduce<Row>((a, n) => a.map((c, k) => c + n[k]), [0, 0, 0]))
     area.push(Math.hypot(...c))
-    // Least squares, held a little by the mean, so that a sliver does not swing.
+
     const A = [
         [0.3, 0, 0],
         [0, 0.3, 0],
@@ -653,7 +639,7 @@ function shade(cloud: Cloud, tris: readonly Row[][], ids: number[][]) {
         }
     for (let r = 0; r < 3; r++) out.push(unit(b[r].map(c => c / A[r][r])))
   })
-  // One normal for the corners of a point that nearly agree, the large sides first.
+
   const at = new Map<number, number[]>()
   ids.forEach((c, t) =>
     c.forEach((j, k) => {

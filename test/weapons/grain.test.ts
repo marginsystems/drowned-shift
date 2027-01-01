@@ -14,7 +14,6 @@ describe('the grain of a gun', () => {
     }
   })
   it('has no seam where it repeats', () => {
-    // From the last row or column to the first it changes as much as between any two others.
     for (const k of [0, 1, 2])
       for (const way of ['across', 'down']) {
         const step = (i: number) => {

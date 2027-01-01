@@ -1,8 +1,7 @@
-// What the hand told the gun is not forgotten: a reload that was broken off goes on, and a press that came too early counts.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { STEP, type WeaponId } from '../../src/contract.ts'
-import { createPlayer, type Body } from '../../src/player/index.ts'
+import { createPlayer } from '../../src/player/index.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { GUNS, KNIFE } from '../../src/weapons/table.ts'
 import { box, createStage } from '../player/room.ts'
@@ -16,7 +15,7 @@ const MAGS = (Object.keys(GUNS) as WeaponId[]).flatMap(id => {
 async function play(gun: WeaponId, mag = GUNS[gun].stats.mag) {
   const s = createStage([box(-30, -1, -60, 30, 0, 30)], [], V(0, 0, 0), 1e6),
     { ctx, keys } = s
-  const me = (ctx.player = createPlayer(ctx) as Body),
+  const me = (ctx.player = createPlayer(ctx)),
     w = (ctx.weapons = createWeapons(ctx))
   await me.init()
   await w.init()
@@ -66,7 +65,7 @@ async function play(gun: WeaponId, mag = GUNS[gun].stats.mag) {
 }
 
 describe('a reload that is broken off', () => {
-  const BREAKS: Record<string, { by(p: Awaited<ReturnType<typeof play>>): void; back: number }> = {
+  const BREAKS: Record<string, { by: (p: Awaited<ReturnType<typeof play>>) => void; back: number }> = {
     knife: {
       by: p => {
         p.keys.tap('melee')
@@ -93,7 +92,6 @@ describe('a reload that is broken off', () => {
   for (const [id, r] of MAGS)
     for (const [name, { by, back }] of Object.entries(BREAKS))
       it(`${id}, by ${name}: goes on with the new magazine`, async () => {
-        // One round left, or none in the two that hold a single one.
         const left = GUNS[id].stats.mag > 1 ? 1 : 0,
           p = await play(id, left),
           all = p.slot.mag + p.slot.reserve,
@@ -255,7 +253,6 @@ describe('a reload that is broken off', () => {
 })
 
 describe('a press that comes too early', () => {
-  /** A swap to the gun, and the trigger so many seconds before it is up. */
   async function early(id: WeaponId, before: number, held: boolean) {
     const p = await play(id),
       up = GUNS[id].feel.lower + GUNS[id].feel.raise
@@ -426,7 +423,7 @@ describe('out of a sprint', () => {
 describe('the Gullscare after a shot', () => {
   it('is thrown up once, hard, and comes to rest without swinging past its place before the second shot', async () => {
     const p = await play('pump', 2),
-      arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0]!,
+      arm = p.ctx.scene.getObjectByName('gun in hand')!.children[0],
       rest = arm.rotation.x,
       up: number[] = []
     p.keys.tap('fire')
@@ -434,7 +431,7 @@ describe('the Gullscare after a shot', () => {
       p.run(STEP)
       up.push(arm.rotation.x - rest)
     }
-    // Each time its lit side goes up and down across a dark wall is a flash, and two shots fall in a second.
+
     const ready = Math.round(60 / GUNS.pump.stats.rpm / STEP)
     expect(Math.max(...up.slice(0, 3))).toBeGreaterThan(0.12)
     expect(Math.min(...up)).toBeGreaterThan(-0.005)

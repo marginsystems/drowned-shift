@@ -1,18 +1,14 @@
-// A gun that has been overhauled: what it does more, and how one sees it. A ring of brass round it for each level, and steel that
-// has been cleaned and oiled. What the hands have learned about it stays true: the path of the aim, the rate, the spread and the reload.
 import * as THREE from 'three'
 import type { WeaponId } from '../contract.ts'
 import { ARMS } from './blades.ts'
 import type { Gun } from './table.ts'
 
-/** Rings there are, and how much more of a blow a gun of this level gives to the hand: a fifth with all of them. */
 export const RINGS = 3,
-  heft = (level = 0) => 1 + (Math.min(level, RINGS) * 0.2) / RINGS
-/** What is left of the roughness and of the light of the surface with each level. */
+  heft = (level = 0): number => 1 + (Math.min(level, RINGS) * 0.2) / RINGS
+
 const OILED = 0.86,
   DARKER = 0.95
 
-/** The part a ring sits on, the middle of the section there, half its width and height, how square it is (2: round), and where the rings are, from the first towards the muzzle: on the back half of the gun, for that is what one sees from the hip. */
 interface Place {
   on: string
   y: number
@@ -44,7 +40,6 @@ export const PLACES: Record<string, Place> = {
   flare: place('barrel', 0.028, 0.0224, 0.0224, 2, -0.114),
 }
 
-/** The gun with `damage` times the force it came with, and a little more of a blow in the hand for each level. Everything else is the same gun. */
 export function overhauled(id: WeaponId, damage: number, level: number): Gun {
   const { stats, feel } = ARMS[id],
     more = heft(level),
@@ -63,7 +58,6 @@ export function overhauled(id: WeaponId, damage: number, level: number): Gun {
   }
 }
 
-/** A band that fits round a section, rounded outside, so that a line of light runs along it. */
 function band({ rx, ry, square, wide }: Place) {
   const ROUND = 40,
     ACROSS = 6,
@@ -87,14 +81,12 @@ function band({ rx, ry, square, wide }: Place) {
   return g
 }
 
-/** Puts the rings on a gun, out of sight, and gives back what shows as many as a level has. */
 export function rings(id: WeaponId, root: THREE.Object3D): (level: number) => void {
   const p = PLACES[id]
   if (!p) return () => {}
-  // The stand-ins of blocks.ts have no such part: there the ring goes on the whole gun.
-  // The name of the hinged assembly also names the whole gun.
+
   const on = root.children.map(c => c.getObjectByName(p.on)).find(Boolean) ?? root
-  // Old, dark brass. On the Tallyman the rings run back and forth with the slide, and new brass flashed with each shot where a wall holds the gun close to the eye.
+
   const shape = band(p),
     brass = new THREE.MeshStandardMaterial({ color: 0x755a2e, metalness: 1, roughness: 0.3 })
   brass.name = 'brass ring'

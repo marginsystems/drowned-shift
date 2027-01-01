@@ -14,7 +14,7 @@ const { half, axis, shellZ, hinge, breech } = TWIN
 async function action() {
   const gun = (await gltf('weapons/pump.glb')).scene.getObjectByName('gun')!.clone()
   gun.name = 'pump'
-  // Match the packed normal storage omitted by the geometry-only loader.
+
   const shell = gun.getObjectByName('shell') as THREE.Mesh
   const shape = (shell.geometry = shell.geometry.clone())
   shape.setAttribute(
@@ -80,7 +80,7 @@ it('lifts both rims, kicks one first and guides each mouth straight past the lip
     if (new THREE.Vector3().fromBufferAttribute(normals, i).length() > 0.99) lit++
   }
   expect(lit).toBeGreaterThan(normals.count * 0.99)
-  // The eight creases on the 40-sided rim can miss their peak by 0.09 mm.
+
   expect(left.geometry.boundingBox!.min.z).toBeGreaterThanOrEqual(-0.027001)
   expect(left.geometry.boundingBox!.min.z).toBeLessThan(-0.0269)
   body.updateMatrix()
@@ -145,7 +145,9 @@ it('varies the two arcs between reloads and clears the gameplay view before chan
         .clone()
         .applyEuler(rotation)
         .add(new THREE.Vector3(g.x, g.y, g.z))
-      expect(view.intersectsSphere(new THREE.Sphere(center, 0.039)), `${node.name} at ${center.toArray()}`).toBe(false)
+      expect(view.intersectsSphere(new THREE.Sphere(center, 0.039)), `${node.name} at ${center.toArray().join()}`).toBe(
+        false,
+      )
       return node.matrix.toArray()
     })
   }

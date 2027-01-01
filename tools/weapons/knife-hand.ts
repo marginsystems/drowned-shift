@@ -1,12 +1,8 @@
-// Takes the hand that holds the knife out of tools/weapons/hands.glb, with its pictures, and writes public/weapons/hands.glb. Nothing in it is packed or
-// rounded anew: every byte is the one of the large file. The other 18 hands are not shipped, since the arms of arms.glb hold the guns.
-// node tools/weapons/knife-hand.ts   after build.py has made the hands
 import { readFileSync, writeFileSync } from 'node:fs'
 
 export const FROM = 'tools/weapons/hands.glb',
   TO = 'public/weapons/hands.glb'
 
-/** As much of a GLB as is read here. The rest goes along unread. */
 interface Glb {
   scene?: number
   scenes: object[]
@@ -16,8 +12,8 @@ interface Glb {
   meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[]
   images: { bufferView: number }[]
 }
-/** A GLB with the one node of that name, and every material and picture of the old one. */
-export function only(file: Buffer, name: string) {
+
+export function only(file: Buffer, name: string): Buffer {
   const long = file.readUInt32LE(12),
     g = JSON.parse(file.toString('utf8', 20, 20 + long)) as Glb,
     old = file.subarray(28 + long)

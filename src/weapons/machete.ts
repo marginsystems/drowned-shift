@@ -1,7 +1,3 @@
-// Hand blades: slashes that go to and fro, and one from above.
-//
-// The rule of the knife holds here as well: what is cut is what the blade is seen to touch. So a sweep has no list of victims when it begins. In every step
-// the blade has gone a little further across the picture, and whoever it has passed in that step is cut then, one after the other.
 import * as THREE from 'three'
 import type { Ctx, ZombieHit } from '../contract.ts'
 import type { Body } from '../player/index.ts'
@@ -30,14 +26,12 @@ import {
 } from './strokes.ts'
 import type { Tool } from './tool.ts'
 
-/** Seconds of full speed in a step to somebody: whole steps of the clock, and the last of them only sets the foot down. */
 const RUN = (Math.ceil(SWING.dash / STEP) - 0.75) * STEP
-/** With fewer flashes another blow is drawn, `simple` in strokes.ts, and it goes this much of the way across. Where it turns round it is slow, and the pale spots on the steel pass the same place again and again: with less of the way that is most of the picture,
- *  and with all of it the sleeve lies across a pale table. The cleaver follows this shorter path too. */
+
 const CALM = 0.75
-/** And it is held this much lower then: before a dark wall the glove is the brightest there is, and its folds and knuckles go past the same spot many times a second. */
+
 const LOW = 0.09
-/** The left arm swings against the right one, its fingers loose. */
+
 const LEFT: Record<'slash' | 'back' | 'heavy' | 'raised', readonly Key[]> = {
   slash: [
     { t: 0, take: 'gun', open: 0.42 },
@@ -94,15 +88,15 @@ export function createMachete(
     blow = new THREE.Vector3(),
     turn = new THREE.Quaternion(),
     hip = new THREE.Vector3()
-  // Where hand and blade are: now, where this blow began, and at the edge of the last step of the clock.
+
   const now = hold(READY, new Float64Array(9)),
     first = hold(READY, new Float64Array(9)),
     was = new Float64Array(9),
     rest = new Float64Array(9),
     shown = new Float64Array(9)
-  /** Who has been cut in this blow. */
+
   const cut: number[] = []
-  // t: seconds into the blow, negative while there is none. side: 1 across from the right, -1 back. asked: seconds since a press that came too early.
+
   let t = -1,
     previous = 0,
     drawn = -1,
@@ -118,7 +112,7 @@ export function createMachete(
     last = 0,
     said = false,
     look = 0
-  // With fewer flashes: how far down it is and how far raised, now and where this blow began.
+
   let went = 0,
     rose = 0,
     wentFirst = 0,
@@ -129,9 +123,6 @@ export function createMachete(
     left = LEFT.raised,
     when = 0
 
-  // The same hand, turn and portrait adjustment feed the mesh and the sweep.
-  // The gentler motion has no wind-up or bright trail. It must still land
-  // on the edge the player sees, including on the way back.
   function framing(at: number) {
     const k = heavy ? K.heavy : K.slash
     return carryFirst * (1 - smooth(clamp(at / k.from, 0, 1))) + smooth(clamp((at - k.next) / (k.all - k.next), 0, 1))
@@ -139,13 +130,13 @@ export function createMachete(
   function display(out: Float64Array, across: number, high: number, offset: number) {
     if (ctx.settings.fewerFlashes) {
       for (let c = 0; c < 9; c++) {
-        const r = READY[c + 1]!
-        out[c] = r + ((ACROSS[4]![c + 1]! - r) * across + (RAISED[c + 1]! - r) * high) * CALM - (c === 1 ? LOW : 0)
+        const r = READY[c + 1]
+        out[c] = r + ((ACROSS[4][c + 1] - r) * across + (RAISED[c + 1] - r) * high) * CALM - (c === 1 ? LOW : 0)
       }
     }
     if (short) {
       const amount = clamp((1.1 - ctx.camera.aspect) / 0.64, 0, 1) * (ctx.settings.fewerFlashes ? 1 : offset)
-      for (let c = 0; c < 9; c++) out[c] += (PORTRAIT[c]! - READY[c + 1]!) * amount
+      for (let c = 0; c < 9; c++) out[c] += (PORTRAIT[c] - READY[c + 1]) * amount
     }
   }
   function present(at: number, out: Float64Array) {
@@ -155,7 +146,7 @@ export function createMachete(
   }
 
   const flat = (p: THREE.Vector3) => Math.hypot(p.x - eye.x, p.z - eye.z)
-  /** To the right of the view, along the floor. */
+
   const beside = (p: THREE.Vector3) => {
     const x = p.x - eye.x,
       z = p.z - eye.z
@@ -188,7 +179,7 @@ export function createMachete(
     b.eye(eye)
     b.look(dir)
     ctx.bus.emit('weapon:swing', { weapon: ID, heavy, side })
-    // A foot goes along to whoever is just too far away.
+
     let best: ZombieHit | null = null,
       least = Infinity
     for (const h of ctx.zombies.near(eye, dir, Math.hypot(K.find, 0.8), 0.6)) {
@@ -212,12 +203,11 @@ export function createMachete(
     }
   }
 
-  /** The part of a body that the blade goes through: where it is looked at, else at the height at which the blade passes it. */
   function meets(h: ZombieHit): ZombieHit {
     const off = beside(h.point),
       l = flat(h.point)
     if (l < 0.25) return h
-    // The plane of the sweep hangs a little below the eye, and falls towards its end. The one under the crosshair is cut there.
+
     const drop = Math.abs(off) < 0.16 ? 0 : -0.1 - 0.1 * off * -side
     for (const tilt of [drop, drop - 0.12, drop - 0.3, drop + 0.14]) {
       const pitch = clamp(Math.asin(clamp(dir.y, -1, 1)) + tilt, -1.4, 1.4),
@@ -231,7 +221,7 @@ export function createMachete(
     const h = edge ? found : meets(found),
       n = bodies++
     cut.push(h.id)
-    // Along with the blade, and away from whoever swings it. From above: down and away.
+
     if (heavy) blow.set(dir.x, -0.35, dir.z)
     else
       blow.set(dir.x * 0.55 - dir.z * -side * 0.85, short ? -0.46 * side : -0.12, dir.z * 0.55 + dir.x * -side * 0.85)
@@ -258,7 +248,7 @@ export function createMachete(
       b.punch(0.016, 0.011 * side)
     }
   }
-  /** Everybody between where the blade was and where it is. */
+
   function sweep(
     b: Body,
     from: number,
@@ -274,7 +264,7 @@ export function createMachete(
       const off = beside(h.point),
         away = flat(h.point)
       if (cut.includes(h.id) || away > K.reach || Math.abs(above(h.point)) > K.high + (away < 0.7 ? 0.5 : 0)) continue
-      // Whoever is close fills more of the picture.
+
       const width = Math.atan2(0.2, Math.max(0.3, away))
       if (off + width < lo || off - width > hi || walled(h.point)) continue
       strike(b, h, gun.damage, gun.head, push, through)
@@ -338,7 +328,6 @@ export function createMachete(
         if (checkWall) said = true
         const h = edge.trace(eye, dir, Math.max(k.from, before), Math.min(t, k.to), present, cut, checkWall)
         if (h) {
-          // Stop at the first contact inside the tick, not at its far end.
           t = edge.contact
           strike(b, h, gun.stats.damage, gun.stats.head, gun.feel.push, gun.feel.through)
         }
@@ -361,7 +350,7 @@ export function createMachete(
           gun.feel.through,
         )
         last = next
-        // Nobody there: the wall gets it, in the middle of the way.
+
         if (!bodies && !said && t > (k.from + k.to) / 2) {
           said = true
           const wall = ctx.world.ray(eye, dir, Math.min(K.reach, 1.2))
@@ -388,8 +377,6 @@ export function createMachete(
       playing = true
     },
     move(n, f) {
-      // During a swap the old blade is still going down. Keep its last pose even if taking it
-      // back immediately has already reset the swing on the simulation clock.
       if (!playing) {
         f.arms?.hand('left', left, when)
         smear.clear()
@@ -398,8 +385,7 @@ export function createMachete(
       playing = false
       const a = clamp(ctx.now > 0 ? (look - ctx.now) / STEP : 0, 0, 1),
         lift = smooth(upBefore + (up - upBefore) * a)
-      // Never draw the edge beyond the last tested position. A hit is held
-      // at the fraction of the step where the sharpened edge first touched.
+
       drawn =
         t < 0
           ? -1
@@ -411,15 +397,15 @@ export function createMachete(
       if (drawn >= 0) follow(marks, first, drawn, now)
       else {
         hold(READY, rest)
-        for (let c = 0; c < 9; c++) now[c] = rest[c]! + (RAISED[c + 1]! - rest[c]!) * lift
+        for (let c = 0; c < 9; c++) now[c] = rest[c] + (RAISED[c + 1] - rest[c]) * lift
       }
       const { arms } = f
       if (!arms || !f.model) return
-      // It hangs from the place of the hip, which has no turn of its own.
+
       const calm = ctx.settings.fewerFlashes,
         k = heavy ? K.heavy : K.slash,
         h = f.hip!
-      hip.set(h[0]!, h[1]!, h[2]!)
+      hip.set(h[0], h[1], h[2])
       if (drawn < 0) {
         went = 0
         rose = lift
@@ -435,9 +421,9 @@ export function createMachete(
           smooth(clamp((drawn - k.from + 0.08) / 0.08, 0, 1)) * (1 - smooth(clamp((drawn - k.to) / 0.11, 0, 1)))
         edge.seat(shown, 1 - smooth(clamp((drawn - edge.contact) / 0.025, 0, 1)))
       }
-      f.model.root.position.set(shown[0]! - hip.x, shown[1]! - hip.y, shown[2]! - hip.z)
+      f.model.root.position.set(shown[0] - hip.x, shown[1] - hip.y, shown[2] - hip.z)
       f.model.root.quaternion.copy(facing(shown, turn))
-      // There while it cuts, and a moment longer. With fewer flashes not at all, and the left hand stays down: before a pale table each of them is one more change from light to dark in every blow.
+
       smear.draw(
         before,
         drawn,
@@ -448,9 +434,9 @@ export function createMachete(
           : smooth(clamp((drawn - k.from + 0.03) / 0.03, 0, 1)) * (1 - smooth(clamp((drawn - k.to) / 0.05, 0, 1))),
         wide(),
       )
-      // The arms do it, not the hand: the right shoulder goes along, and the left one goes back for it.
-      arms.lean('right', (shown[0]! - READY[1]) * 0.42, (shown[1]! - READY[2]) * 0.3, (shown[2]! - READY[3]) * 0.75)
-      arms.lean('left', (shown[0]! - READY[1]) * 0.18, 0, -(shown[2]! - READY[3]) * 0.4)
+
+      arms.lean('right', (shown[0] - READY[1]) * 0.42, (shown[1] - READY[2]) * 0.3, (shown[2] - READY[3]) * 0.75)
+      arms.lean('left', (shown[0] - READY[1]) * 0.18, 0, -(shown[2] - READY[3]) * 0.4)
       left = calm || drawn < 0 ? LEFT.raised : heavy ? LEFT.heavy : side === 1 ? LEFT.slash : LEFT.back
       when = calm ? 0 : drawn < 0 ? lift : short && !heavy ? (drawn * SWING.slash.all) / CHOP.slash.all : drawn
       arms.hand('left', left, when)

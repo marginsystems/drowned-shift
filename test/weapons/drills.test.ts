@@ -1,4 +1,3 @@
-// The Tallyman in the new arms when it has jammed: one way to the bolt and one way back, and the hand is at the slide while it is drawn.
 import { describe, expect, it } from 'vitest'
 import { DRILLS } from '../../src/weapons/drills.ts'
 import type { Frame, Now } from '../../src/weapons/moves.ts'
@@ -25,7 +24,7 @@ function at(o: Partial<Now>) {
     keys: Key[] = [],
     t = 0
   const gun = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 },
-    h = HOLDS.sidearm!.hip
+    h = HOLDS.sidearm.hip
   const arms = {
     hand: (name: string, k: Key[], on: number) => {
       if (name === 'left') {
@@ -46,7 +45,7 @@ function at(o: Partial<Now>) {
     hold() {},
     spin() {},
   } as unknown as Frame
-  DRILLS.sidearm!(now(o), frame)
+  DRILLS.sidearm(now(o), frame)
   return { gun, bolt, takes: keys.filter(k => k.t <= t).at(-1)?.take, next: keys.find(k => k.t >= t)?.take }
 }
 const far = (g: Frame['gun']) => Math.hypot(g.x, g.y, g.z) + 0.2 * Math.hypot(g.rx, g.ry, g.rz)
@@ -62,11 +61,11 @@ describe('a jammed Tallyman in the new arms', () => {
       expect(Math.max(...way)).toBeGreaterThan(0.1)
       const most = Math.max(...way)
       for (let i = 1; i < way.length; i++) {
-        expect(Math.abs(way[i]! - way[i - 1]!), `${calm} ${i}`).toBeLessThan(most * 0.12)
-        if (i < 24) expect(way[i]!).toBeGreaterThanOrEqual(way[i - 1]! - most * 0.02)
+        expect(Math.abs(way[i] - way[i - 1]), `${calm} ${i}`).toBeLessThan(most * 0.12)
+        if (i < 24) expect(way[i]).toBeGreaterThanOrEqual(way[i - 1] - most * 0.02)
       }
-      // From the hand at the slide until it lets go, the gun stays where it is.
-      for (let i = 27; i < 58; i++) expect(way[i]! / most, `${calm} ${i}`).toBeGreaterThan(0.75)
+
+      for (let i = 27; i < 58; i++) expect(way[i] / most, `${calm} ${i}`).toBeGreaterThan(0.75)
     }
   })
   it('has the hand at the slide for as long as it is drawn, and a bolt that comes from half open', () => {

@@ -1,4 +1,3 @@
-// The file with the player's arms: what tools/weapons/hands/README.md promises to those who move them.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -8,14 +7,37 @@ interface Grip {
   hold: { at: [number, number, number]; turn: Four }
   bones: Record<string, Four>
 }
+interface GltfNode {
+  name: string
+  children?: number[]
+  rotation: Four
+  skin: number
+  extras: { grips: Record<'R' | 'L', Record<string, Grip>> }
+}
+interface Gltf {
+  nodes: GltfNode[]
+  meshes: {
+    name: string
+    primitives: { attributes: Record<'WEIGHTS_0' | 'JOINTS_0' | 'TEXCOORD_0', number> }[]
+  }[]
+  skins: { joints: number[] }[]
+  accessors: {
+    bufferView: number
+    byteOffset?: number
+    componentType: 5121 | 5122 | 5123 | 5125 | 5126
+    count: number
+    type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4'
+  }[]
+  bufferViews: { byteOffset?: number; byteStride?: number }[]
+}
 const file = readFileSync('public/weapons/arms.glb'),
   long = file.readUInt32LE(12),
-  g = JSON.parse(file.toString('utf8', 20, 20 + long)),
+  g = JSON.parse(file.toString('utf8', 20, 20 + long)) as Gltf,
   start = 28 + long
 const read = (i: number) => {
   const a = g.accessors[i],
     v = g.bufferViews[a.bufferView],
-    n = ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 } as Record<string, number>)[a.type],
+    n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type],
     out: number[][] = []
   const [size, get] = (
     {
@@ -25,7 +47,7 @@ const read = (i: number) => {
       5122: [2, 'readInt16LE'],
       5125: [4, 'readUInt32LE'],
     } as const
-  )[a.componentType as 5126]
+  )[a.componentType]
   for (let k = 0; k < a.count; k++)
     out.push(
       Array.from({ length: n }, (_, j) =>
@@ -34,7 +56,7 @@ const read = (i: number) => {
     )
   return out
 }
-const node = (name: string) => g.nodes.find((n: { name: string }) => n.name === name)
+const node = (name: string) => g.nodes.find(n => n.name === name)!
 const FINGERS = ['index', 'middle', 'ring', 'little', 'thumb'],
   BENT = FINGERS.flatMap(k => [1, 2, 3].map(i => k + i)),
   ROOT = ['hand', 'cup', 'wrist_half', 'forearm', 'twist_half', 'twist', 'hold']
@@ -57,7 +79,7 @@ const NAMES = [
   'support',
   'open',
 ]
-const grips = node('arms').extras.grips as Record<'R' | 'L', Record<string, Grip>>
+const grips = node('arms').extras.grips
 const Q = (q: Four) => new THREE.Quaternion(...q)
 
 describe('the arms', () => {
@@ -65,7 +87,7 @@ describe('the arms', () => {
 
   it.each(['R', 'L'])('have every bone of the README, under the right parent: %s', side => {
     const parent = (name: string) =>
-      g.nodes.find((n: { children?: number[] }) => n.children?.includes(g.nodes.indexOf(node(`${name}_${side}`))))?.name
+      g.nodes.find(n => n.children?.includes(g.nodes.indexOf(node(`${name}_${side}`))))?.name
     for (const b of [...ROOT, ...BENT, ...BENT.map(b => b + '_half')]) expect(node(`${b}_${side}`), b).toBeDefined()
     for (const k of FINGERS)
       for (const i of [1, 2, 3])
@@ -79,7 +101,7 @@ describe('the arms', () => {
   })
 
   it.each(['R', 'L'] as const)('hang on their bones with weights that add up: %s', side => {
-    const at = g.meshes.find((m: { name: string }) => m.name === 'arm_' + side).primitives[0].attributes,
+    const at = g.meshes.find(m => m.name === 'arm_' + side)!.primitives[0].attributes,
       w = read(at.WEIGHTS_0),
       j = read(at.JOINTS_0),
       bones = g.skins[node('arm_' + side).skin].joints.length,
@@ -140,8 +162,7 @@ describe('the arms', () => {
   })
 
   it('do not look like one hand in a mirror: the left glove has its own back', () => {
-    const uv = (s: string) =>
-        read(g.meshes.find((m: { name: string }) => m.name === 'arm_' + s).primitives[0].attributes.TEXCOORD_0),
+    const uv = (s: string) => read(g.meshes.find(m => m.name === 'arm_' + s)!.primitives[0].attributes.TEXCOORD_0),
       r = uv('R'),
       l = uv('L')
     expect(r.filter((p, i) => Math.abs(p[0] - l[i][0]) > 1000).length).toBeGreaterThan(1000)

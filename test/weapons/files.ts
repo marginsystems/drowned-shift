@@ -1,9 +1,16 @@
-// The real models from public/weapons/ in a test: shapes, places and joints. No pictures: nothing here looks at them.
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 
+interface Packed {
+  byteOffset?: number
+  byteLength: number
+  byteStride: number
+  count: number
+  mode: string
+  filter?: string
+}
 interface Gltf {
   scene?: number
   scenes: { nodes: number[] }[]
@@ -22,21 +29,16 @@ interface Gltf {
     byteOffset?: number
     byteLength: number
     byteStride?: number
-    extensions?: {
-      EXT_meshopt_compression?: {
-        byteOffset?: number
-        byteLength: number
-        byteStride: number
-        count: number
-        mode: string
-        filter?: string
-      }
-    }
+    extensions?: { EXT_meshopt_compression?: Packed }
   }[]
 }
+interface Scene {
+  scene: THREE.Object3D
+  animations: []
+}
 const read = new Map<string, THREE.Object3D>()
-/** What `ctx.assets.gltf` gives, without a browser. */
-export async function gltf(path: string): Promise<{ scene: THREE.Object3D; animations: [] }> {
+
+export async function gltf(path: string): Promise<Scene> {
   let scene = read.get(path)
   if (!scene) {
     const b = readFileSync(`public/${path}`),
@@ -44,7 +46,7 @@ export async function gltf(path: string): Promise<{ scene: THREE.Object3D; anima
       g = JSON.parse(b.toString('utf8', 20, 20 + long)) as Gltf,
       start = 28 + long,
       paint = new THREE.MeshStandardMaterial()
-    // The guns from tools/weapons/models/ come packed, the others plain.
+
     await MeshoptDecoder.ready
     const views = g.bufferViews.map(v => {
       const e = v.extensions?.EXT_meshopt_compression
@@ -101,11 +103,10 @@ export async function gltf(path: string): Promise<{ scene: THREE.Object3D; anima
   return { scene, animations: [] }
 }
 
-/** The same, but with every old hand and not only the one with the knife: from tools/weapons/hands.glb, which is not shipped. */
-export const every = (path: string) => gltf(path === 'weapons/hands.glb' ? '../tools/weapons/hands.glb' : path)
+export const every = (path: string): Promise<Scene> =>
+  gltf(path === 'weapons/hands.glb' ? '../tools/weapons/hands.glb' : path)
 
-/** The file with its skins, but without its pictures: there is nothing here that could unpack them. */
-export async function skinned(path: string) {
+export async function skinned(path: string): Promise<GLTF> {
   const b = readFileSync(`public/${path}`),
     long = b.readUInt32LE(12),
     g = JSON.parse(b.toString('utf8', 20, 20 + long)) as Record<string, unknown>

@@ -1,30 +1,51 @@
-// What a shot does to the gun in the hands, link by link: the gun goes back, that turns it up in the wrists, and that pushes the shoulder. Each link gets
-// its share later than the one before and comes back slower, so they peak one after another and nothing stops all at once.
 import { Spring, lerp } from '../player/spring.ts'
 
-/** How a gun kicks through the arms. The first line is the gun, the others say what follows. */
+interface Push {
+  back: number
+  lift: number
+  up: number
+  roll: number
+  hz: number
+  lag: number
+}
+
 export interface Chain {
-  /** Back, up and roll of one shot, and how stiff the wrists are. */
   back: number
   up: number
   roll: number
   hz: number
   damp: number
-  /** The share of climb and roll that comes only through the wrists, and how late, in seconds. */
+
   late: number
   lag: number
-  /** What the shoulder does, at its furthest: metres back and up, radians up and roll. How fast it comes back, and how late it gets the blow. */
-  shoulder: { back: number; lift: number; up: number; roll: number; hz: number; lag: number }
-  /** How far behind the grip the gun turns, in metres: at the butt of a long gun, so that the grip goes up with the muzzle. In the wrist of a pistol: 0. */
+
+  shoulder: Push
+
   butt: number
 }
 
-/** The springs are stepped this finely, so that the motion is the same at any frame rate. */
+export interface Recoil {
+  z: number
+  y: number
+  rx: number
+  ry: number
+  rz: number
+  take(k: Chain, still?: boolean): void
+  fire(k: Chain, give: number, rise: number, yaw: number, more?: number): void
+  jolt(this: void, z: number, up: number, roll: number): void
+  drop(): void
+  step(dt: number): void
+  show(k: Chain, aimed: number): void
+  ahead(dt: number, k: Chain, aimed: number): void
+  rest(): void
+  anew(): void
+}
+
 const FINE = 1 / 240
-/** Shot after shot, none is quite like the last one. Shares of the roll and of the way to the side, one after another. */
+
 const VARY = [1, 0.7, 1.2, 0.85, 1.1, 0.65, 0.95, 1.25, 0.75] as const
 
-export function createRecoil() {
+export function createRecoil(): Recoil {
   const back = new Spring(6, 0.55),
     climb = new Spring(5, 0.5),
     twist = new Spring(4.5, 0.5),
@@ -32,7 +53,7 @@ export function createRecoil() {
     push = new Spring(2.4, 1),
     heel = new Spring(2.4, 1)
   const springs = [back, climb, twist, side, push, heel] as const
-  // What is still on its way to a link, as speed that it is going to get. `n`: the number of the shot.
+
   const wait = { climb: 0, twist: 0, push: 0, heel: 0 },
     kept = new Float64Array(springs.length * 2 + 4)
   let lag = 0.02,
@@ -40,7 +61,6 @@ export function createRecoil() {
     gain = 1,
     n = 0
 
-  /** What comes through to the next link in this time: half of it before the springs move and half after, or a slow picture would be a little ahead. */
   function pass(a: number, b: number) {
     climb.v += wait.climb * a
     twist.v += wait.twist * a
@@ -67,15 +87,14 @@ export function createRecoil() {
     wait.climb = wait.twist = wait.push = wait.heel = 0
   }
 
-  const me = {
-    /** Where all of it has the gun now: metres back and up, radians up, to the side and of roll. */
+  const me: Recoil = {
     z: 0,
     y: 0,
     rx: 0,
     ry: 0,
     rz: 0,
-    /** Another gun in the hands, or, if it is `still` the same one, other numbers for it: then what a shot has set going goes on. */
-    take(k: Chain, still = false) {
+
+    take(k, still = false) {
       if (still) hold()
       back.hz = k.hz
       back.damp = climb.damp = twist.damp = k.damp
@@ -85,7 +104,7 @@ export function createRecoil() {
       push.hz = heel.hz = k.shoulder.hz
       lag = k.lag
       slow = k.shoulder.lag
-      // How far the shoulder goes for a blow of 1, so that the numbers of a gun are the way it really goes.
+
       rest()
       wait.push = 1
       let most = 0
@@ -98,10 +117,9 @@ export function createRecoil() {
       if (still) putBack()
       this.show(k, 0)
     },
-    /** `give` and `rise`: how much of the way back and of the climb this shot has, `more`: how much it had if it threw the gun all the way.
-     *  `yaw`: how far the view goes to the side with it. */
-    fire(k: Chain, give: number, rise: number, yaw: number, more = give) {
-      const v = VARY[n++ % VARY.length]!,
+
+    fire(k, give, rise, yaw, more = give) {
+      const v = VARY[n++ % VARY.length],
         up = k.up * 17 * rise,
         roll = k.roll * 24 * (yaw >= 0 ? 1 : -1) * give * v
       back.x += k.back * 0.65 * give
@@ -112,23 +130,23 @@ export function createRecoil() {
       twist.v += roll * (1 - k.late)
       wait.twist += roll * k.late * 1.35
       side.v += yaw * 13 * side.hz * give * v
-      // A shot that finds the gun pinned back is one the shoulder takes: it feels more of it than one sees at the barrel.
+
       wait.push += gain * lerp(give, more, 0.45)
       wait.heel += gain * give * (yaw >= 0 ? 1 : -1) * v
     },
-    jolt(z: number, up: number, roll: number) {
+    jolt(z, up, roll) {
       back.v += z
       climb.v += up
       twist.v += roll
     },
-    /** The shoulder has nothing to push against any more. */
+
     drop() {
       wait.push = wait.heel = 0
       push.v -= push.x * 36
     },
     step,
-    /** Puts the pose together. Behind the sights the shoulder only pushes: what turns the gun or lifts it would take them out of line. */
-    show(k: Chain, aimed: number) {
+
+    show(k, aimed) {
       const s = k.shoulder,
         p = push.x,
         free = 1 - aimed
@@ -138,15 +156,15 @@ export function createRecoil() {
       this.rz = twist.x + s.roll * heel.x * free
       this.y = (this.rx * k.butt + s.lift * p) * free
     },
-    /** The pose a frame from now, and all springs back where they were: whoever asks for the muzzle in a shot gets it where the next frame shows it. */
-    ahead(dt: number, k: Chain, aimed: number) {
+
+    ahead(dt, k, aimed) {
       hold()
       step(dt)
       this.show(k, aimed)
       putBack()
     },
     rest,
-    /** A new run: its shots differ from each other the way those of the last one did. */
+
     anew() {
       rest()
       n = 0
