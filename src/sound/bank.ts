@@ -1,28 +1,28 @@
-// Where finished sounds wait. They are made in a worker while the menu is up. A sandboxed frame may refuse workers: then
-// the same work is done here in slices of a few milliseconds, so that nothing stutters. A sound that cannot be made is
-// left out there, and the rest go on.
 import { bake, order, type Baked } from './bake.ts'
 import BakeWorker from './bake.worker.ts?worker&inline'
 import { insert } from './tape.ts'
 
-/** A tape that has not come after so many seconds is not waited for: a harbour without its guns is worse than guns made in code. */
 const PATIENCE = 20
 
 export interface Take {
   buffer: AudioBuffer
   gain: number
 }
+
 export class Bank {
   private readonly takes = new Map<string, Take[]>()
   private left = order()
   private started = false
-  get done() {
+
+  get done(): boolean {
     return this.left.length === 0
   }
+
   get(name: string): readonly Take[] | undefined {
     return this.takes.get(name)
   }
-  put(b: Baked) {
+
+  put(b: Baked): void {
     const buffer = new AudioBuffer({
       length: b.channels[0].length,
       numberOfChannels: b.channels.length,
@@ -33,8 +33,8 @@ export class Bank {
     if (list) list.push({ buffer, gain: b.gain })
     else this.takes.set(b.name, [{ buffer, gain: b.gain }])
   }
-  /** Begins once, as soon as the tape is there (see tape.ts) or is known not to come. Calls back when everything is made. */
-  start(ready?: () => void, tape?: Promise<ArrayBuffer>) {
+
+  start(ready?: () => void, tape?: Promise<ArrayBuffer>): void {
     if (this.started) return
     this.started = true
     if (!tape) {
@@ -56,6 +56,7 @@ export class Bank {
       go(null)
     })
   }
+
   private make(tape: ArrayBuffer | null, ready?: () => void) {
     let got = 0
     const here = () => {
@@ -93,6 +94,7 @@ export class Bank {
       here()
     }
   }
+
   private slice(ready?: () => void) {
     const t = performance.now()
     let k = 0
@@ -108,8 +110,8 @@ export class Bank {
     if (this.left.length) setTimeout(() => this.slice(ready), 14)
     else ready?.()
   }
-  /** All of it at once, for tests and tools. */
-  fill() {
+
+  fill(): void {
     this.started = true
     for (const [name, i] of this.left) this.put(bake(name, i))
     this.left = []

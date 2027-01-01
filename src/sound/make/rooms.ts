@@ -1,8 +1,7 @@
-// The four rooms as an ear knows them. One answer to a clap for the reverb, and one long tail for guns, which are so loud
-// that they wake the whole building and, on the slipway, the far side of the water.
 import { type Dsp, glide, type Wave } from '../dsp.ts'
 
 export type Room = 'floor' | 'cold' | 'boiler' | 'slip'
+
 interface Shape {
   sec: number
   first: number[]
@@ -11,13 +10,10 @@ interface Shape {
   dense: number
   ring?: [number, number, number][]
 }
-export const ROOMS: Record<Room, Shape> = {
-  // Tiles and steel tables: bright, a flutter between hard walls.
+
+const ROOMS: Record<Room, Shape> = {
   floor: { sec: 1.25, first: [0.011, 0.019, 0.027, 0.034, 0.046, 0.061], top: [8500, 1700], low: 140, dense: 1 },
-  // Full of hanging fish and frost: it swallows everything.
   cold: { sec: 0.26, first: [0.007, 0.013, 0.021], top: [2600, 500], low: 170, dense: 0.8 },
-  // Pipes, a gantry, a furnace: long, brown, and the iron answers. It rings between the notes of the horn and the music
-  // (73, 87, 110, 131, 147, 220, 233 Hz), never on one: a note held for seconds would swell up in it by 20 dB.
   boiler: {
     sec: 1.95,
     first: [0.015, 0.031, 0.044, 0.068, 0.09],
@@ -31,9 +27,9 @@ export const ROOMS: Record<Room, Shape> = {
       [617, 0.2, 0.6],
     ],
   },
-  // A tin roof over water and one end missing: thin, with a gap, then the sea wall.
   slip: { sec: 1.5, first: [0.024, 0.051, 0.093, 0.152], top: [5200, 900], low: 210, dense: 0.35 },
 }
+
 export const ROOM_IDS = Object.keys(ROOMS) as Room[]
 
 export function answer(d: Dsp, room: Room): [Wave, Wave] {
@@ -69,7 +65,7 @@ export function answer(d: Dsp, room: Room): [Wave, Wave] {
   d.gain(b, g)
   return [a, b]
 }
-/** What comes back after a shot. Each room has a floor under it: the air in it is pushed once, and gives way slowly. */
+
 export function gunTail(d: Dsp, room: Room): [Wave, Wave] {
   const push = (from: number, to: number, sec: number) =>
     d.drive(
@@ -84,7 +80,7 @@ export function gunTail(d: Dsp, room: Room): [Wave, Wave] {
       d.add(x, push(96, 71, 0.24), 0.2)
       return x
     }
-    // Twenty-four metres of tiles under a tin roof: the bright part is gone soon, the rest stands in the hall for two seconds, and the far wall gives one slap back.
+
     if (room === 'floor') {
       const x = d.buf(2.5)
       d.add(x, d.env(d.high(d.low(d.white(1.4), glide(5600, 900, 0.6)), 110), 0.003, 1.05), 1)
@@ -132,7 +128,7 @@ export function gunTail(d: Dsp, room: Room): [Wave, Wave] {
       )
       return x
     }
-    // Out over the water: the roof first, then the harbour wall, then the hill behind the town, each later and darker.
+
     const x = d.buf(2.9)
     d.add(x, d.env(d.high(d.low(d.white(0.5), 4600), 350), 0.002, 0.32), 0.75)
     d.add(x, push(88, 47, 0.5), 0.2)

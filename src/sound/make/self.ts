@@ -1,4 +1,3 @@
-// You: boots, breath, heart, and what a blow does to them.
 import type { Surface } from '../../contract.ts'
 import { deal, type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { splash } from './dead.ts'
@@ -9,7 +8,7 @@ const GRATE: Mode[] = [
   [1290, 0.5, 0.08],
   [2460, 0.3, 0.05],
 ]
-/** i is the foot: no two of the same five come down alike. */
+
 export function boot(d: Dsp, surface: Surface, i: number): Wave {
   const x = d.buf(0.4),
     k = 1 + deal(i * 2, 5) * 0.17,
@@ -65,7 +64,7 @@ export function boot(d: Dsp, surface: Surface, i: number): Wave {
   }
   return d.seal(x, 0.0006, 0.04)
 }
-/** Both feet, and the knees. */
+
 export function land(d: Dsp, i: number): Wave {
   const x = d.buf(0.5),
     k = 1 + deal(i, 3) * 0.14,
@@ -76,7 +75,7 @@ export function land(d: Dsp, i: number): Wave {
   d.add(x, d.env(d.band(d.pink(0.3), 800, 0.7), 0.03, 0.24), 0.6, 0.03)
   return d.seal(x, 0.0006, 0.05)
 }
-/** Nails through a coat, and the air knocked out. No voice of anyone in particular. */
+
 export function hurt(d: Dsp): Wave {
   const x = d.buf(0.75),
     hit = d.env(d.sine(0.24, glide(150, 52, 0.06)), 0.0008, 0.17)
@@ -95,7 +94,7 @@ export function hurt(d: Dsp): Wave {
   d.add(x, d.peak(air), 0.5, 0.07)
   return d.seal(x, 0.0004, 0.06)
 }
-/** Down: knees, the lamp swings away, water in the ears. */
+
 export function down(d: Dsp): Wave {
   const x = d.buf(2.4)
   d.add(x, land(d, 0), 1)
@@ -113,7 +112,7 @@ export function down(d: Dsp): Wave {
   )
   return d.seal(x, 0.0006, 0.3)
 }
-/** Up again, once: the breath a drowning man gets. */
+
 export function gasp(d: Dsp): Wave {
   const s = 0.8,
     x = d.mix(
@@ -140,7 +139,7 @@ export function gasp(d: Dsp): Wave {
   )
   return d.seal(y, 0.01, 0.2)
 }
-/** One beat: two valves. The second is the smaller. */
+
 export function heart(d: Dsp): Wave {
   const x = d.buf(0.5),
     b = (f: number) => d.env(d.sine(0.16, glide(f * 1.5, f, 0.04)), 0.006, 0.12)
@@ -150,7 +149,7 @@ export function heart(d: Dsp): Wave {
   d.add(x, d.env(d.band(d.white(0.06), 260, 1), 0.004, 0.035), 0.25, 0.2)
   return d.seal(d.drive(x, 1.5), 0.003, 0.06)
 }
-/** What stays in the ear after a blast. */
+
 export function whine(d: Dsp): Wave {
   const s = 4.5,
     x = d.buf(s)

@@ -1,4 +1,3 @@
-// Thunder belongs to its lightning: in a run it follows a stroke that one could see, and never comes without one.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBus } from '../../src/core/bus.ts'
@@ -19,19 +18,24 @@ const param = () => {
   }
   return p
 }
+
 const node = (): Record<string, unknown> =>
-  new Proxy({ connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} } as Record<string, unknown>, {
-    get: (o, k: string) =>
-      k in o
-        ? o[k]
-        : /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|position[XYZ]|pan|detune)$/.test(k)
-          ? (o[k] = param())
-          : undefined,
-    set: (o, k: string, v) => {
-      o[k] = v
-      return true
+  new Proxy<Record<string, unknown>>(
+    { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} },
+    {
+      get: (o, k: string) =>
+        k in o
+          ? o[k]
+          : /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|position[XYZ]|pan|detune)$/.test(k)
+            ? (o[k] = param())
+            : undefined,
+      set: (o, k: string, v: unknown) => {
+        o[k] = v
+        return true
+      },
     },
-  })
+  )
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -48,10 +52,12 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 let ctx: Ctx,
   desk: Desk,
   card: Record<string, unknown> & { currentTime: number },
   heard: { name: string; more: number; far: number; hz: number; t: number }[]
+
 beforeEach(() => {
   card = {
     currentTime: 0,
@@ -120,6 +126,7 @@ beforeEach(() => {
     return play(name, at, more, rate, delay, cut)
   }
 })
+
 const F = 1 / 30,
   frame = () => {
     card.currentTime += F
@@ -131,7 +138,7 @@ const F = 1 / 30,
     for (let i = 0; i < Math.round(sec / F); i++) frame()
   },
   strike = () => ctx.bus.emit('lightning', {})
-/** A stroke every so many seconds. Gives back when each was. */
+
 const storm = (sec: number, every: number) => {
   const at: number[] = []
   for (let t = 0; t < sec; t += every) {
@@ -147,6 +154,7 @@ describe('thunder in a run', () => {
     run(400)
     expect(heard).toEqual([])
   })
+
   it('follows one, by a second or a few', () => {
     run(40)
     const at = storm(1800, 9)
@@ -157,6 +165,7 @@ describe('thunder in a run', () => {
       expect(since).toBeLessThan(3.9)
     }
   })
+
   it('stays rare, however often it flashes', () => {
     run(40)
     storm(1200, 4)
@@ -165,6 +174,7 @@ describe('thunder in a run', () => {
       if (i) expect(h.t - heard[i - 1].t).toBeGreaterThan(25)
     })
   })
+
   it('is sooner, louder, nearer and brighter the closer the stroke was, and only then one hears it tear', () => {
     run(40)
     const at = storm(3600, 9),
@@ -179,6 +189,7 @@ describe('thunder in a run', () => {
     expect(late.at(-1)!.name).toBe('thunder')
     expect(late.filter(h => h.name === 'clap').length).toBeLessThan(late.length / 2)
   })
+
   it('waits for the slow swell of those who want fewer flashes', () => {
     ctx.settings.fewerFlashes = true
     run(40)
@@ -190,6 +201,7 @@ describe('thunder in a run', () => {
       expect(since).toBeLessThan(5)
     }
   })
+
   it('does not break the silence before a tide, and comes with a later stroke', () => {
     run(40)
     strike()
@@ -203,6 +215,7 @@ describe('thunder in a run', () => {
     run(6)
     expect(heard.length).toBe(1)
   })
+
   it('is forgotten with the run', () => {
     run(40)
     strike()
@@ -211,6 +224,7 @@ describe('thunder in a run', () => {
     run(20)
     expect(heard).toEqual([])
   })
+
   it('has its first stroke heard after 25 s, however lately it has rolled in the menu', () => {
     for (let n = 0; n < 6; n++) {
       ctx.bus.emit('screen', { screen: 'menu', from: 'play' })
@@ -229,6 +243,7 @@ describe('thunder in a run', () => {
       expect(heard.length).toBe(1)
     }
   })
+
   it('rolls by itself in the menu, where nobody takes a step and there is no lightning', () => {
     ctx.bus.emit('screen', { screen: 'menu', from: 'play' })
     run(300)
@@ -236,6 +251,7 @@ describe('thunder in a run', () => {
     expect(heard.every(h => h.name === 'thunder')).toBe(true)
   })
 })
+
 describe('thunder in the opening shot', () => {
   const shot = (from: number, to: number, stroke: number) => {
     for (let k = from; k < to; k += F / 5) {
@@ -248,13 +264,16 @@ describe('thunder in the opening shot', () => {
       card.currentTime += F
     }
   }
+
   let struck = 0
+
   it('comes half a second after the stroke, once', () => {
     shot(0, 0.9, 0.12)
     expect(heard.map(h => h.name)).toEqual(['clap'])
     expect(heard[0].t - struck).toBeGreaterThan(0.4)
     expect(heard[0].t - struck).toBeLessThan(0.5)
   })
+
   it('comes later with fewer flashes, and not at all without a stroke', () => {
     ctx.settings.fewerFlashes = true
     shot(0, 0.9, 0.12)
@@ -266,6 +285,7 @@ describe('thunder in the opening shot', () => {
     shot(0, 0.9, 2)
     expect(heard).toEqual([])
   })
+
   it('is heard once, also when it flashes twice', () => {
     run(40)
     shot(0, 0.5, 0.12)
@@ -275,6 +295,7 @@ describe('thunder in the opening shot', () => {
     run(20)
     expect(heard.map(h => h.name)).toEqual(['clap'])
   })
+
   it('does not follow into the run when somebody presses a key right after it', () => {
     run(40)
     shot(0, 0.25, 0.12)
@@ -283,6 +304,7 @@ describe('thunder in the opening shot', () => {
     run(20)
     expect(heard.length).toBe(1)
   })
+
   it('leaves no roll for the run after it, nor for the next shot', () => {
     shot(0, 0.15, 0.12)
     ctx.fx.shot = null

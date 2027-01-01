@@ -1,4 +1,3 @@
-// The roller gate at the dock: each moment of its machine has its sound, and what runs between them stops with the machine.
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import type { Events } from '../../src/contract.ts'
@@ -10,6 +9,7 @@ import type { Strip } from '../../src/sound/mixer.ts'
 
 const at = new THREE.Vector3(3, 2, 1),
   all = ['contactor', 'motor', 'chain', 'free', 'slat', 'off', 'stop'] as const
+
 function stand() {
   const heard: string[] = [],
     stopped: string[] = [],
@@ -31,6 +31,7 @@ function stand() {
     say: (what: Events['door:machine']['what'], door = 'dock') => gate.machine({ door, what, at }),
   }
 }
+
 it('every moment has a sound of its own, and motor and curtain stop with the switch', () => {
   const { heard, stopped, say } = stand()
   for (const what of all) {
@@ -44,6 +45,7 @@ it('every moment has a sound of its own, and motor and curtain stop with the swi
   expect(heard).toContain('gate.curtain')
   expect(stopped).toEqual(['gate.motor', 'gate.curtain'])
 })
+
 it('a machine that begins again, and one that is cut short, leave nothing running', () => {
   const { heard, stopped, say, gate } = stand()
   say('motor')
@@ -57,6 +59,7 @@ it('a machine that begins again, and one that is cut short, leave nothing runnin
   expect(stopped).toHaveLength(4)
   expect(heard.filter(n => n === 'gate.motor')).toHaveLength(2)
 })
+
 it('a strip that somebody else has by now is left alone', () => {
   const strips: Strip[] = [],
     stopped: Strip[] = [],
@@ -73,6 +76,7 @@ it('a strip that somebody else has by now is left alone', () => {
   gate.machine({ door: 'dock', what: 'off', at })
   expect(stopped).toEqual([])
 })
+
 it('the hard hit comes at the moment of its event', () => {
   for (const what of ['contactor', 'chain', 'free', 'slat', 'off', 'shoes', 'rest'])
     for (let i = 0; i < CUES[`gate.${what}`].n; i++) {
@@ -94,6 +98,7 @@ it('the hard hit comes at the moment of its event', () => {
       expect(when, `${what} ${i}`).toBeLessThan(0.05)
     }
 })
+
 it('motor and curtain last as long as the longest run, and one hears the slats go by', () => {
   for (const what of ['motor', 'curtain']) {
     const {
@@ -120,6 +125,7 @@ it('motor and curtain last as long as the longest run, and one hears the slats g
   expect(knocks(2, 3.5)).toBeGreaterThan(knocks(0.4, 1.5))
   expect(knocks(1.65, 1.77), 'one hangs').toBeLessThan(knocks(0.4, 1.5))
 })
+
 it('the motor stalls against the stuck curtain, and half so when a slat hangs', () => {
   const {
       channels: [x],

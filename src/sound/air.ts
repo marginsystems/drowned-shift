@@ -1,11 +1,10 @@
-// Everything that sounds without anybody doing it: sea, wind, rain, lamps, boiler, drips, steel, the buoy, the music. It
-// also knows when to hold its breath: before a tide, and when only one of them is left.
 import type { Ctx } from '../contract.ts'
 import { clamp, lerp, type Rand } from './dsp.ts'
 import { ROOM_IDS, type Room } from './make/rooms.ts'
 import { type Mixer, type Place } from './mixer.ts'
 
 type Bed = 'sea' | 'wind' | 'rain' | 'roof' | 'lamps' | 'boiler' | 'frost'
+
 const BEDS: Bed[] = ['sea', 'wind', 'rain', 'roof', 'lamps', 'boiler', 'frost'],
   TUNES = [
     'music.under',
@@ -16,7 +15,7 @@ const BEDS: Bed[] = ['sea', 'wind', 'rain', 'roof', 'lamps', 'boiler', 'frost'],
     'music.strain',
     'music.thin',
   ] as const
-/** Level 0..1 and dullness in Hz of each, room by room. */
+
 export const HERE: Record<Room, Record<Bed, [number, number]>> = {
   floor: {
     sea: [0.4, 700],
@@ -55,7 +54,7 @@ export const HERE: Record<Room, Record<Bed, [number, number]>> = {
     frost: [0, 500],
   },
 }
-/** The same out in the storm, high over the water, for the opening shot. */
+
 export const OUTSIDE: Record<Bed, [number, number]> = {
   sea: [2.5, 14000],
   wind: [2.6, 9000],
@@ -65,7 +64,7 @@ export const OUTSIDE: Record<Bed, [number, number]> = {
   boiler: [0, 200],
   frost: [0, 500],
 }
-/** What a room does by itself: name, seconds from one to the next at least and at most, metres away, height over the ear. */
+
 export const HOME: Record<Room, [name: string, from: number, to: number, far: number, up: number][]> = {
   floor: [
     ['hooks', 9, 24, 6, 2.5],
@@ -87,10 +86,11 @@ export const HOME: Record<Room, [name: string, from: number, to: number, far: nu
     ['lap', 2.5, 6.5, 4, -1.5],
   ],
 }
-/** Nearer than this one hears the stroke itself, and not only what rolls away from it. */
+
 const CLOSE = 0.7
-/** Seconds without thunder at the start of a run, and at least that many after each roll. */
+
 const CALM = 25
+
 interface Line {
   gain: GainNode
   low: BiquadFilterNode
@@ -100,10 +100,24 @@ interface Line {
   base: number
 }
 
+export interface Around {
+  playing: boolean
+  room: Room
+  tide: boolean
+  climb: number
+  danger: number
+  hurt: number
+  alone: boolean
+  close: number
+  still: number
+  storm: number
+  dark: number
+  quick: boolean
+}
+
 export class Air {
   private readonly lines = new Map<string, Line>()
   private readonly due: Record<string, number> = { groan: 12, thunder: CALM, buoy: 6, swash: 8 }
-  /** For every sound of HOME the seconds until it may come again. */
   private readonly mine = ROOM_IDS.map(id => HOME[id].map(([, from]) => from * 0.4))
   private climb = 0
   private gust = 0.5
@@ -112,19 +126,17 @@ export class Air {
   private lamp = 1
   private lampTo = 1
   private danger = 0
-  /** 0 as usual .. 1 nearly silent. */
   hush = 0
   hushTo = 0
-  /** 0 clear .. 1 fog: everything outside is further away and has no edges. */
   fogTo = 0
   private fog = 0
-  /** Seconds until the thunder of a stroke is here, below 0 for none, and how near the stroke was: 0 far out .. 1 over the pier. */
   private roll = -1
   private by = 0
   readonly seaward: Place = { x: 0, y: 1, z: -1 }
   private readonly ctx: Ctx
   private readonly mix: Mixer
   private readonly rand: Rand
+
   constructor(ctx: Ctx, mix: Mixer, rand: Rand) {
     this.ctx = ctx
     this.mix = mix
@@ -140,8 +152,8 @@ export class Air {
       this.lines.set(id, { gain, low, src: null, was: -1, hz: 0, base: 0 })
     }
   }
-  /** The side the sea is on, from the windows of the start zone. */
-  look() {
+
+  look(): void {
     const { windows, start } = this.ctx.world
     let x = 0,
       z = 0
@@ -156,6 +168,7 @@ export class Air {
       this.seaward.z = z / l
     }
   }
+
   private set(id: string, level: number, hz: number, tau: number) {
     const l = this.lines.get(id)!,
       t = this.mix.now
@@ -182,15 +195,17 @@ export class Air {
       l.low.frequency.setTargetAtTime(hz, t, tau)
     }
   }
-  /** Lamps go down with the water coming up. */
-  dipLamps(to: number) {
+
+  dipLamps(to: number): void {
     this.lampTo = to
   }
+
   private near(from: number, to: number, y: number): Place {
     const a = this.rand() * 6.283,
       r = lerp(from, to, this.rand())
     return { x: this.mix.at.x + Math.cos(a) * r, y: this.mix.at.y + y, z: this.mix.at.z + Math.sin(a) * r }
   }
+
   out(d: number): Place {
     const { x, z } = this.seaward,
       a = (this.rand() - 0.5) * 0.5
@@ -200,38 +215,19 @@ export class Air {
       z: this.mix.at.z + (x * Math.sin(a) + z * Math.cos(a)) * d,
     }
   }
-  /** A stroke of lightning, see `lightning` in the contract. late: seconds from the event to its brightest moment. Few of them are heard, as there can be five in a
-   *  minute and thunder lies over the steps of the dead. The near ones are heard sooner, louder and brighter. */
-  strike(late: number) {
+
+  strike(late: number): void {
     if (this.due.thunder > 0 || this.roll >= 0) return
     this.by = this.rand()
     this.roll = late + lerp(3.8, 0.9, this.by)
   }
-  /** A new run begins as the first one did: without a stroke of the last one, and without the pause that a roll in the menu has left. */
-  forget() {
+
+  forget(): void {
     this.roll = -1
     this.due.thunder = CALM
   }
-  /** climb 0..1: how far the tide has come, see index.ts. In slack water there is no music at all.
-   *  storm and dark 1 outside .. 0 in the room, for the weather and for the lamps; quick when they have just jumped: see opening.ts.
-   *  hurt is 0 well .. 1 nearly gone. alone when one of them is left. close 0..1 when one is near: the rain steps back, so that you hear it. still 0..1 when it is close and out of sight: all of it falls away. */
-  frame(
-    dt: number,
-    o: {
-      playing: boolean
-      room: Room
-      tide: boolean
-      climb: number
-      danger: number
-      hurt: number
-      alone: boolean
-      close: number
-      still: number
-      storm: number
-      dark: number
-      quick: boolean
-    },
-  ) {
+
+  frame(dt: number, o: Around): void {
     this.hush += (this.hushTo - this.hush) * Math.min(1, dt * (this.hushTo > this.hush ? 2.2 : 5))
     this.lamp += (this.lampTo - this.lamp) * Math.min(1, dt * 1.6)
     this.fog += (this.fogTo - this.fog) * Math.min(1, dt * 0.5)
@@ -239,7 +235,7 @@ export class Air {
     this.climb += (o.climb - this.climb) * Math.min(1, dt * (o.climb > this.climb ? 0.25 : 0.9))
     const own = HOME[o.room],
       mine = this.mine[ROOM_IDS.indexOf(o.room)]
-    // While the building holds its breath, all times stand still, and those of the room itself in a tide too, where you are to hear who comes: nothing is made up for afterwards.
+
     const held = this.hush > 0.25 || o.still > 0.5 || o.storm > 0 || o.dark > 0
     if (this.roll >= 0 && (this.roll -= dt) < 0 && !held) this.thunder(this.by, o.room)
     if (!held) {
@@ -278,7 +274,7 @@ export class Air {
         return u * u * (3 - 2 * u)
       },
       quiet = (1 - 0.9 * this.hush) * (1 - 0.85 * o.still)
-    // Slack water has no music, only the building. The menu keeps the note under it. With one of them left all of it stops but the strain.
+
     const on = o.playing && o.tide ? quiet : 0,
       most = o.alone ? 0 : on,
       c = this.climb,
@@ -321,10 +317,11 @@ export class Air {
       )
     if (due('groan', 13, 38) && o.room !== 'cold' && o.room !== 'slip')
       mix.play('groan', this.near(8, 18, 4), o.tide ? 2 : 0)
-    if (!o.playing && due('thunder', 45, 110)) this.thunder(0.3, o.room) // nobody takes a step in the menu, so there is no lightning to wait for
+    if (!o.playing && due('thunder', 45, 110)) this.thunder(0.3, o.room)
     if (o.playing && due('swash', o.tide ? 5 : 16, o.tide ? 12 : 30))
       mix.play('swash', this.out(o.room === 'slip' ? 9 : 14), o.tide ? 3 : 0, 1, 0, o.room === 'slip' ? 9000 : 1100)
   }
+
   private thunder(by: number, room: Room) {
     this.due.thunder = lerp(CALM, 70, this.rand())
     this.mix.play(
@@ -336,15 +333,15 @@ export class Air {
       (room === 'slip' ? 2200 : 500) * lerp(0.7, 1.8, by),
     )
   }
-  /** Slow motion, see Mixer.tape(): the sea and the wind go with it, the music does not. */
-  tape(k: number, tau: number) {
+
+  tape(k: number, tau: number): void {
     for (const id of BEDS)
       this.lines
         .get(id)!
         .src?.playbackRate.setTargetAtTime(id === 'lamps' ? (0.72 + 0.28 * this.lamp) * k : k, this.mix.now, tau)
   }
-  /** Stops the loops, for the end of the page's life or a test. */
-  stop() {
+
+  stop(): void {
     for (const l of this.lines.values()) {
       l.src?.stop()
       l.src = null

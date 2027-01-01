@@ -1,4 +1,3 @@
-// A dead one goes down in stages: a knee, a hand, the weight of the body, the last air and the water. Each is heard when it happens.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Surface } from '../../src/contract.ts'
@@ -22,6 +21,7 @@ const param = () => {
   }
   return p
 }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -33,6 +33,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
@@ -53,6 +54,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
       n[k] = param()
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -60,6 +62,7 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 interface Heard {
   name: string
   at: Place | null
@@ -67,7 +70,9 @@ interface Heard {
   rate: number
   t: number
 }
+
 let ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
+
 beforeEach(() => {
   heard = []
   card = new Card()
@@ -100,6 +105,7 @@ beforeEach(() => {
   }
   heard = []
 })
+
 const run = (sec: number) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       card.currentTime += 1 / 60
@@ -109,6 +115,7 @@ const run = (sec: number) => {
     }
   },
   names = () => heard.map(h => h.name)
+
 const die = (id = 1, part = 'torso', gibbed = false) =>
   ctx.bus.emit('zombie:die', {
     id,
@@ -119,6 +126,7 @@ const die = (id = 1, part = 'torso', gibbed = false) =>
     by: 'gun',
     gibbed,
   } as never)
+
 const land = (part: 'knee' | 'hand' | 'body', surface: Surface = 'concrete', speed = 2.5, id = 1, at = v(1, 0, -3)) =>
   ctx.bus.emit('zombie:land', { id, part, at, surface, speed })
 
@@ -136,12 +144,14 @@ describe('a dead one that goes down', () => {
     land('hand')
     expect(names().at(-1)).toBe('slap.stone')
   })
+
   it('gives up its air and its water after the weight has come down, never before', () => {
     land('body')
     expect(names()).toEqual(['flop.stone', 'rest'])
     expect(heard[1].t - heard[0].t).toBeGreaterThan(0.1)
     expect(heard[1].t - heard[0].t).toBeLessThan(0.35)
   })
+
   it('loses its voice when the weight comes down, and nobody else does', () => {
     const list = ctx.zombies.list as unknown as object[]
     for (const id of [1, 2]) list.push({ id, position: v(id, 0, -3), yaw: 0, gait: 'walk', state: 'chase', health: 9 })
@@ -163,6 +173,7 @@ describe('a dead one that goes down', () => {
     expect(take.until).toBeCloseTo(t + 0.15)
     expect(other.until).toBe(t + long)
   })
+
   it('that is blown apart bursts at once, and what is left of it still falls', () => {
     die(1, 'torso', true)
     expect(names()).toContain('burst')
@@ -171,6 +182,7 @@ describe('a dead one that goes down', () => {
     land('body', 'concrete', 4)
     expect(names()).toContain('flop.stone')
   })
+
   it('that lay on the floor already is heard to die, and nothing waits for a fall', () => {
     const say = desk.crowd!.say.bind(desk.crowd),
       said: string[] = []
@@ -183,6 +195,7 @@ describe('a dead one that goes down', () => {
     expect(said).toContain('die')
     expect(names().filter(n => /^(fall|knee|slap|flop|rest)/.test(n))).toEqual([])
   })
+
   it('sounds like what it comes down on, and outside everything is wet', () => {
     for (const [surface, floor] of [
       ['concrete', 'stone'],
@@ -203,6 +216,7 @@ describe('a dead one that goes down', () => {
     land('knee', 'wood', 2, 1, v(0, -1, -3))
     expect(names()).toEqual(['knee.water'])
   })
+
   it('is louder the harder it comes down, within bounds, also for a speed that makes no sense, and the weight is never louder than the one fall was', () => {
     for (const [part, usual, top] of [
       ['knee', 2.4, 2],
@@ -222,6 +236,7 @@ describe('a dead one that goes down', () => {
     }
     for (const f of ['stone', 'wood', 'grate', 'water']) expect(CUES[`flop.${f}`].level).toBe(-21)
   })
+
   it('leaves the ear free in a full tide: three limbs, three bodies and two that run out, however many fall', () => {
     for (let i = 0; i < 24; i++) {
       land('knee', i % 2 ? 'wood' : 'concrete', 2, i)
@@ -238,8 +253,8 @@ describe('a dead one that goes down', () => {
     expect(names().length).toBeGreaterThan(24)
   })
 })
+
 describe('the floors', () => {
-  /** How much of a sound lies above some Hz, in dB of the whole. */
   const above = (name: string, hz: number) => {
     let sum = 0
     for (let i = 0; i < CUES[name].n; i++) {
@@ -262,12 +277,14 @@ describe('the floors', () => {
     }
     return 10 * Math.log10(sum)
   }
+
   it('are told apart by ear: stone slaps, wood is hollow, a grating rings', () => {
     for (const part of ['knee', 'slap', 'flop']) {
       const [stone, wood] = ['stone', 'wood'].map(f => above(`${part}.${f}`, 1500))
       expect(stone - wood, part).toBeGreaterThan(3)
     }
   })
+
   it('a grating rings on when stone is long silent', () => {
     const left = (name: string) => {
       let sum = 0
@@ -288,6 +305,7 @@ describe('the floors', () => {
     }
     expect(left('knee.grate')).toBeGreaterThan(left('knee.stone') * 2)
   })
+
   it('are softer than a shot and the weight is the loudest of them', () => {
     for (const f of ['stone', 'wood', 'grate', 'water']) {
       expect(CUES[`flop.${f}`].level).toBeGreaterThan(CUES[`knee.${f}`].level)

@@ -1,13 +1,12 @@
-// Bullet holes, cracks and blood on walls and floors. A mark multiplies the light that is already there, so it is right in
-// any lighting: dark in the dark, and red only where the wall is lit.
 import * as THREE from 'three'
 import { TILES } from './atlas.ts'
+import { createQuads } from './quads.ts'
 
 const FLOATS = 16
+
 export interface Marks {
   mesh: THREE.Mesh
   time: { value: number }
-  /** life: seconds until it is gone, 0 stays until others need the room. spread: seconds in which it grows to its size. wait: seconds until it is there. */
   add(
     at: THREE.Vector3,
     normal: THREE.Vector3,
@@ -21,25 +20,14 @@ export interface Marks {
     spread: number,
     wait?: number,
   ): void
-  /** Whether a mark of this kind that stays and is about as large as `size` or larger lies on this place already. */
   covered(at: THREE.Vector3, size: number, tile: number): boolean
   readonly next: number
   readonly room: number
   clear(): void
 }
+
 export function createMarks(sheet: THREE.Texture, room: number, now: () => number): Marks {
-  const data = new Float32Array(room * FLOATS),
-    buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS)
-  buffer.setUsage(THREE.DynamicDrawUsage)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
-  )
-  geometry.setIndex([0, 1, 2, 0, 2, 3])
-  for (let i = 0; i < FLOATS / 4; i++)
-    geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
-  geometry.instanceCount = room
+  const { data, geometry, changed } = createQuads(room, FLOATS)
   const time = { value: 0 }
   const material = new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: sheet }, time },
@@ -120,17 +108,17 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
       data[o + 14] = b
       data[o + 15] = 1
       next = (next + 1) % room
-      buffer.needsUpdate = true
+      changed()
     },
     covered(at, size, tile) {
       for (let o = 0; o < data.length; o += FLOATS) {
-        const s = data[o + 3]!
+        const s = data[o + 3]
         if (
           s > 0 &&
           data[o + 8] === tile &&
           !data[o + 10] &&
           s >= size * 0.7 &&
-          Math.hypot(data[o]! - at.x, data[o + 1]! - at.y, data[o + 2]! - at.z) < s
+          Math.hypot(data[o] - at.x, data[o + 1] - at.y, data[o + 2] - at.z) < s
         )
           return true
       }
@@ -139,7 +127,7 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
     clear() {
       data.fill(0)
       next = 0
-      buffer.needsUpdate = true
+      changed()
     },
   }
 }

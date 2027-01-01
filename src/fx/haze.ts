@@ -1,25 +1,20 @@
-// The haze around the coloured lamps of the world: the damp air takes their colour, and what stands in their light throws a dark way through it.
-// For each second point of the picture it goes along the look, up to what stands there, and adds up what the air gets from each lamp. The steps
-// lie close together near the lamp, where the light is (equi-angular sampling, Kulla and Fajardo 2012), so a few of them are enough.
 import * as THREE from 'three'
 import type { Glows } from '../contract.ts'
-import { DEPTH, SIXTEEN } from './contact.ts'
+import { DEPTH, SIXTEEN, type DepthUniforms } from './contact.ts'
+import { uniform as u, type DrawPass, type MakePass, type Quality } from './pass.ts'
 
-/** How much of the light that gets to it a metre of air throws to the eye, for each part of the fog's density. */
 const THROWN = 0.028
 const STEPS = { high: 6, low: 3 } as const
-const u = <T>(value: T) => ({ value })
 
-export function createHaze(
-  depth: Record<string, THREE.IUniform>,
-  places: THREE.Texture,
-  pass: (
-    uniforms: Record<string, THREE.IUniform>,
-    fragmentShader: string,
-    defines?: Record<string, unknown>,
-  ) => THREE.ShaderMaterial,
-  draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void,
-) {
+export interface Haze {
+  air: THREE.IUniform<THREE.Texture>
+  resize(w: number, h: number): void
+  quality(q: Quality): void
+  render(camera: THREE.Camera, glows: Glows | undefined, density: number): void
+  dispose(): void
+}
+
+export function createHaze(depth: DepthUniforms, places: THREE.Texture, pass: MakePass, draw: DrawPass): Haze {
   const small = {
     type: THREE.HalfFloatType,
     format: THREE.RGBAFormat,
@@ -74,24 +69,22 @@ export function createHaze(
   }`,
   )
   return {
-    /** For the shader that takes it: the size of the contact shadows, and black as long as there is nothing to show. */
     air,
-    resize(w: number, h: number) {
+    resize(w, h) {
       const a = Math.max(1, w >> 1),
         b = Math.max(1, h >> 1)
       raw.setSize(a, b)
       calm.setSize(a, b)
       last.value.set(a - 1, b - 1)
     },
-    quality(q: 'high' | 'low') {
+    quality(q) {
       steps = STEPS[q]
       if (look && look.defines.STEPS !== steps) {
         look.defines.STEPS = steps
         look.needsUpdate = true
       }
     },
-    /** After the contact shadows, which leave the distance of each point. density: of the fog. */
-    render(camera: THREE.Camera, glows: Glows | undefined, density: number) {
+    render(camera, glows, density) {
       const some = !!glows?.list.some(g => g.power * Math.max(g.color.r, g.color.g, g.color.b) > 0.02)
       air.value = some ? calm.texture : none
       if (!some) return

@@ -1,7 +1,7 @@
-// The pictures of particles and marks, worked out here point by point: two sheets of 4 x 4, nothing to download.
 import * as THREE from 'three'
 
 export const TILES = 4
+
 export const TILE = {
   glow: 0,
   streak: 1,
@@ -20,6 +20,7 @@ export const TILE = {
   clot: 14,
   ember: 15,
 } as const
+
 export const MARK = {
   hole: 0,
   holeB: 1,
@@ -42,17 +43,18 @@ export const MARK = {
 const N = 128
 type Dot = [r: number, g: number, b: number, a: number]
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+
 const ease = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a))
   return t * t * (3 - 2 * t)
 }
 
-/** Smooth noise, the same on every computer. */
 function hash(x: number, y: number, s: number) {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1274126177)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295
 }
+
 function noise(x: number, y: number, s: number) {
   const i = Math.floor(x),
     j = Math.floor(y),
@@ -65,6 +67,7 @@ function noise(x: number, y: number, s: number) {
     (hash(i, j + 1, s) * (1 - u) + hash(i + 1, j + 1, s) * u) * v
   )
 }
+
 function cloud(x: number, y: number, s: number, turns = 4) {
   let a = 0.5,
     sum = 0,
@@ -78,7 +81,7 @@ function cloud(x: number, y: number, s: number, turns = 4) {
   }
   return sum / all
 }
-/** Distance to the edge of a crooked polygon, below zero inside. */
+
 function shard(x: number, y: number, s: number, sides: number, k = 0.72) {
   let d = -9
   for (let i = 0; i < sides; i++) {
@@ -88,7 +91,6 @@ function shard(x: number, y: number, s: number, sides: number, k = 0.72) {
   return d
 }
 
-/** fine: the cover is kept as its root, or the faint edge of a glow ends in a visible ring where eight bits run out. */
 function sheet(tiles: ((x: number, y: number) => Dot)[], fine: boolean): THREE.DataTexture {
   const W = N * TILES,
     data = new Uint8Array(W * W * 4)
@@ -114,22 +116,23 @@ function sheet(tiles: ((x: number, y: number) => Dot)[], fine: boolean): THREE.D
   t.needsUpdate = true
   return t
 }
+
 const white = (a: number, k = 1): Dot => [k, k, k, a]
 
-export function particleSheet() {
+export function particleSheet(): THREE.DataTexture {
   const puff =
     (s: number, thin: number) =>
     (x: number, y: number): Dot => {
       const r = Math.hypot(x, y),
         n = cloud(x * 2.1 + 9, y * 2.1 + 9, s),
-        a = ease(1, 0.15, r + (n - 0.5) * 0.9) * ease(thin, 0.85, n + 0.6 * (1 - r)) * ease(0.98, 0.5, r) // round at its rim, or a thick one is a square
-      return white(a * 0.9, 0.56 + 0.44 * clamp(y * 0.6 + n * 1.5 - 0.25)) // lighter on top and where it is thick
+        a = ease(1, 0.15, r + (n - 0.5) * 0.9) * ease(thin, 0.85, n + 0.6 * (1 - r)) * ease(0.98, 0.5, r)
+      return white(a * 0.9, 0.56 + 0.44 * clamp(y * 0.6 + n * 1.5 - 0.25))
     }
   const chip =
     (s: number, sides: number) =>
     (x: number, y: number): Dot =>
       white(ease(0.03, -0.03, shard(x, y, s, sides)), 0.55 + 0.45 * noise(x * 4 + 5, y * 4 + 5, s))
-  /** Burning gas that tears itself out of a barrel: a hot middle and ragged tongues, none as long as the next. */
+
   const flash =
     (s: number, arms: number) =>
     (x: number, y: number): Dot => {
@@ -139,7 +142,7 @@ export function particleSheet() {
         i = Math.floor(part),
         f = part - i,
         n = hash(i % arms, 3, s)
-      // How far the tongue goes that way: a point in its middle, a gap between two of them.
+
       const long = 0.2 + (0.35 + 0.45 * n) * Math.pow(1 - Math.abs(f - 0.5) * 2, 0.9 + n),
         body = ease(long, long * 0.2, r),
         torn = 0.55 + 0.75 * (cloud(x * 6 + 3, y * 6 + 3, s) - 0.25)
@@ -160,7 +163,6 @@ export function particleSheet() {
         return white(ease(1, 0.1, r) * ease(0.42, 0.78, n) * 0.8)
       },
       chip(3, 5),
-      // A drop of blood in flight: round in front, drawn out behind, uneven, and dark at its rim. Its wet shine goes into green and blue alone, see particles.ts.
       (x, y) => {
         const n = cloud(x * 2.4 + 5, y * 2.6 + 5, 63) - 0.5,
           wide =
@@ -178,7 +180,6 @@ export function particleSheet() {
             ease(0.98, 0.8, Math.abs(y)),
           0.6 + 0.4 * noise(x * 14, y * 1.5 + 3, 5),
         ),
-      // A drop of water: one looks through it, and what light there is gathers low at its rim and in one small spot.
       (x, y) => {
         const n = cloud(x * 1.8 + 3, y * 1.8 + 3, 29) - 0.5,
           r = Math.hypot(x, y) * (1 + n * 0.5),
@@ -195,7 +196,6 @@ export function particleSheet() {
             Math.exp(-Math.pow((r - 0.5) * 14, 2)) * 0.35,
         )
       },
-      // Mist is not smoke: a thin veil, and in it drops too small to be flown one by one.
       (x, y) => {
         const r = Math.hypot(x, y),
           n = cloud(x * 2.4 + 9, y * 2.4 + 9, 51),
@@ -229,8 +229,7 @@ export function particleSheet() {
   )
 }
 
-/** What a mark does to the light of the wall under it: half is "nothing", below is darker, above is brighter. */
-export function markSheet() {
+export function markSheet(): THREE.DataTexture {
   const times = (k: number, a = 1): Dot => [k / 2, k / 2, k / 2, a]
   const hole =
     (s: number, core: number, chipped: number, bright: number) =>
@@ -241,7 +240,7 @@ export function markSheet() {
         rim = chipped * (0.7 + 0.6 * noise(a * 1.6 + 20, 1, s))
       if (r < core * (0.8 + n * 0.4)) return times(0.06)
       if (r < rim) return times(0.45 + (bright - 0.45) * ease(core, rim, r) * (0.6 + 0.8 * n), 0.95)
-      return times(0.55 + 0.35 * n, ease(rim + 0.42, rim, r + (n - 0.5) * 0.3) * 0.55) // dust and soot around it
+      return times(0.55 + 0.35 * n, ease(rim + 0.42, rim, r + (n - 0.5) * 0.3) * 0.55)
     }
   const crack =
     (s: number, arms: number, k: number, powder = 0.3) =>
@@ -257,7 +256,7 @@ export function markSheet() {
       }
       return times(k, Math.max(v, ease(0.5, 0, r) * powder))
     }
-  // Drops around a wet middle, further out ones smaller and pulled outwards.
+
   const splat =
     (s: number, heart: number, drops: number) =>
     (x: number, y: number): Dot => {

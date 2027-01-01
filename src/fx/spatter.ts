@@ -1,15 +1,12 @@
-// Blood on the eye: drops with a thickness, that hang at the edge of the picture, let go, run down and leave a thin trail that dries.
-// They live in a small picture of how thick the film is at each place. What is there gets thinner by itself, and each drop is drawn into it
-// where it is now, so a drop that runs draws its own trail. The last pass bends, darkens and lights the picture by that thickness.
 import * as THREE from 'three'
+import { uniform as u, type DrawPass, type MakePass } from './pass.ts'
 
-/** How many drops there can be, how tall the small picture is, and for how many seconds the last of a film still shows. */
-/** The middle of the picture, where one aims, stays free: so many heights of it to each side. */
 export const CLEAR = 0.17
+
 const ROOM = 120,
   TALL = 540,
   DRY = 9
-const u = <T>(value: T) => ({ value })
+
 export interface Drop {
   x: number
   y: number
@@ -23,27 +20,22 @@ export interface Drop {
 }
 
 export interface Spatter {
-  /** For the shader that takes it. film.r: how thick, 0 nothing .. 1 the middle of a large drop. */
   uniforms: { film: { value: THREE.Texture }; filmed: { value: number } }
-  /** A blow from (x, y), length 1, y up: the side of the picture that gets it. much: 0..1. */
   blow(x: number, y: number, much: number): void
-  /** A few specks from a kill close by. */
   specks(n: number): void
   frame(dt: number, aspect: number): void
-  /** For the tests. x, y in heights of the picture from its middle, r: how large, 0 is none. */
   readonly drops: readonly Drop[]
   render(): void
-  /** Draws the film once where nobody sees it, or its shaders would be built at the first hit one takes. What is on the glass stays. */
   prepare(): void
-  /** Marks the film targets lost after a graphics reset so the next prepare() rebuilds both. */
   lost(): void
   reset(): void
   dispose(): void
 }
+
 export function createSpatter(
   random: () => number,
-  pass: (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => THREE.ShaderMaterial,
-  draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void,
+  pass: MakePass,
+  draw: DrawPass,
   put: (mesh: THREE.Object3D, to: THREE.WebGLRenderTarget) => void,
 ): Spatter {
   const kind = {
@@ -73,14 +65,14 @@ export function createSpatter(
     wide = 16 / 9,
     next = 0,
     step = 0
-  /** What was there, and what is drawn into next. */
+
   const sized = () => {
     films ??= [new THREE.WebGLRenderTarget(4, 4, kind), new THREE.WebGLRenderTarget(4, 4, kind)]
     const w = Math.round(TALL * wide)
     if (films[0].width !== w) for (const f of films) f.setSize(w, TALL)
     return films
   }
-  // What was there runs together and dries: thick fast, thin slowly.
+
   const dry = pass(
     { was: u<THREE.Texture | null>(null), dt: u(0) },
     `
@@ -111,7 +103,6 @@ export function createSpatter(
       blendDst: THREE.OneFactor,
       vertexShader: `attribute vec4 a,b;uniform float wide;varying vec2 at;varying vec3 what;
     void main(){at=position.xy*1.25;what=vec3(a.z,b.y,b.x);vec2 o=at*a.z;o.y*=a.w;float s=sin(b.z),c=cos(b.z);o=vec2(o.x*c-o.y*s,o.x*s+o.y*c);gl_Position=vec4((a.xy+o)/vec2(wide*.5,.5),0.,1.);}`,
-      // Round, a little uneven, no two alike. Large ones are thicker.
       fragmentShader: `varying vec2 at;varying vec3 what;
     void main(){float g=atan(at.y,at.x),l=length(at)*(1.+.13*sin(g*2.+what.y)+.09*sin(g*3.+what.y*2.3)+.06*sin(g*5.-what.y*3.1)+.035*sin(g*9.+what.y*5.)),h=1.-l*l;if(h<=0.)discard;
     // Flat in the middle and steep at the rim, as water on glass is.
@@ -120,7 +111,7 @@ export function createSpatter(
   )
   mesh.frustumCulled = false
   const add = (x: number, y: number, r: number, hold: number, long = 1, turn = 0) => {
-    const d = drops[next]!
+    const d = drops[next]
     next = (next + 1) % ROOM
     d.x = x
     d.y = y
@@ -133,7 +124,7 @@ export function createSpatter(
     d.seed = random() * 6.283
     left = DRY
   }
-  /** A place near the edge, in the direction (x, y). deep: how far in from it. */
+
   const edge = (x: number, y: number, deep: number) => {
     const k = (1 / Math.max(Math.abs(x) / (wide * 0.5), Math.abs(y) / 0.5, 1e-3)) * (1 - deep)
     return [x * k, y * k] as const
@@ -144,7 +135,6 @@ export function createSpatter(
     blow(x, y, much) {
       const from = Math.atan2(y, x)
       for (let i = Math.round(3 + 4 * much); i-- > 0;) {
-        // A splash: a large drop or two that ran together, and fine ones that flew on, away from where the blow came from, the finest the furthest.
         const way = from + (random() - 0.5) * 1.9,
           [px, py] = edge(Math.cos(way), Math.sin(way), 0.02 + 0.26 * random() ** 1.6),
           r = 0.009 + (0.012 + 0.016 * much) * random(),
@@ -183,8 +173,7 @@ export function createSpatter(
         if (d.r <= 0) continue
         d.age += dt
         d.hold -= dt
-        // Over the middle of the picture nothing lets go, or it would run through the place where one aims.
-        // Only what is heavy enough lets go. It runs in jerks, not quite straight, and what it leaves behind it loses.
+
         if (d.hold < 0 && d.r > 0.0085 && (Math.abs(d.x) > CLEAR + 0.03 || d.y < 0)) {
           d.run = Math.min(d.run + dt * 0.55 * (d.r * 45), 0.1 + d.r * 7)
           d.y -= d.run * dt
@@ -217,14 +206,14 @@ export function createSpatter(
     },
     prepare() {
       const n = shape.instanceCount
-      dry.uniforms.was!.value = none
+      dry.uniforms.was.value = none
       shape.instanceCount = 1
       try {
         for (const f of sized())
           if (f.texture !== uniforms.film.value) {
             draw(dry, f)
             put(mesh, f)
-          } // all of it is drawn anew before anybody sees it
+          }
       } finally {
         shape.instanceCount = n
       }
@@ -241,10 +230,10 @@ export function createSpatter(
       const films = sized(),
         [was, now] = films
       if (step > 0) {
-        dry.uniforms.was!.value = uniforms.film.value === none ? none : was.texture
-        dry.uniforms.dt!.value = step
+        dry.uniforms.was.value = uniforms.film.value === none ? none : was.texture
+        dry.uniforms.dt.value = step
         draw(dry, now)
-        ;(mesh.material as THREE.ShaderMaterial).uniforms.wide!.value = wide
+        mesh.material.uniforms.wide.value = wide
         put(mesh, now)
         films.reverse()
         uniforms.film.value = now.texture
@@ -269,7 +258,7 @@ export function createSpatter(
     },
   }
 }
-/** Goes into the last pass. vec2 through(vec2 q): where one looks through the film. vec3 stained(vec3 c, float room): the picture with the film before it; room: how bright it is around. */
+
 export const SPATTER = `
   uniform sampler2D film;uniform float filmed;uniform vec3 stain,own;
   vec3 thick=vec3(0.);

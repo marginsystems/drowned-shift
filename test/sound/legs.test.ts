@@ -1,4 +1,3 @@
-// A living one that loses a leg: the bone, the tear, at the place of the shot, and only when the leg really came off.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Gait } from '../../src/contract.ts'
@@ -22,6 +21,7 @@ const param = () => {
   }
   return p
 }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -33,6 +33,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
@@ -53,6 +54,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
       n[k] = param()
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -60,12 +62,15 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 interface Heard {
   name: string
   at: Place | null
   s: Strip | null
 }
+
 let ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
+
 beforeEach(() => {
   heard = []
   card = new Card()
@@ -98,6 +103,7 @@ beforeEach(() => {
   }
   heard = []
 })
+
 const run = (sec: number) => {
   for (let i = 0; i < Math.round(sec * 60); i++) {
     card.currentTime += 1 / 60
@@ -106,6 +112,7 @@ const run = (sec: number) => {
     desk.frame(1 / 60, 0)
   }
 }
+
 interface One {
   id: number
   position: THREE.Vector3
@@ -114,12 +121,13 @@ interface One {
   state: string
   health: number
 }
+
 const one = (id: number, gait: Gait = 'walk'): One => {
   const z: One = { id, position: v(id, 0, -4), yaw: 0, gait, state: 'chase', health: 100 }
   ;(ctx.zombies.list as unknown as One[]).push(z)
   return z
 }
-/** As the zombies do it: the hit is told first, and then the leg comes off, or does not. */
+
 const shoot = (z: One, off: boolean, part = 'leg', lethal = false) => {
   ctx.bus.emit('zombie:hit', {
     id: z.id,
@@ -133,6 +141,7 @@ const shoot = (z: One, off: boolean, part = 'leg', lethal = false) => {
   if (off) z.gait = 'crawl'
   if (lethal) z.state = 'dying'
 }
+
 const cuts = () => heard.filter(h => h.name === 'sever')
 
 describe('a leg that is shot off', () => {
@@ -147,6 +156,7 @@ describe('a leg that is shot off', () => {
     run(2)
     expect(cuts()).toHaveLength(1)
   })
+
   it('is one leg, however many balls of one shot went into it', () => {
     const z = one(1)
     shoot(z, false)
@@ -156,6 +166,7 @@ describe('a leg that is shot off', () => {
     run(0.5)
     expect(cuts()).toHaveLength(1)
   })
+
   it('is not heard while the leg stays on, and a leg that goes later is heard then', () => {
     const z = one(1)
     shoot(z, false)
@@ -165,6 +176,7 @@ describe('a leg that is shot off', () => {
     run(0.1)
     expect(cuts()).toHaveLength(1)
   })
+
   it('is not heard for one that crawls anyway, one that dies of it, another part, or one that has gone', () => {
     shoot(one(1, 'crawl'), false)
     shoot(one(2), false, 'leg', true)
@@ -179,6 +191,7 @@ describe('a leg that is shot off', () => {
     run(0.5)
     expect(cuts()).toEqual([])
   })
+
   it('says nothing for one that begins to crawl long after a hit', () => {
     const z = one(1)
     shoot(z, false)
@@ -187,6 +200,7 @@ describe('a leg that is shot off', () => {
     run(1)
     expect(cuts()).toEqual([])
   })
+
   it('is heard for two in the same step, and twice at most when a blast takes many', () => {
     shoot(one(1), true)
     shoot(one(2), true)
@@ -198,6 +212,7 @@ describe('a leg that is shot off', () => {
     expect(cuts().length).toBeGreaterThan(2)
     expect(cuts().filter(h => h.s).length).toBeLessThanOrEqual(2)
   })
+
   it('breaks first and tears after it, louder than a hit in the flesh and softer than one that is blown apart', () => {
     expect(CUES.sever.level).toBeGreaterThan(CUES.flesh.level)
     expect(CUES.sever.level).toBeLessThan(CUES.burst.level)

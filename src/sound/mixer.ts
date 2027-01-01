@@ -1,11 +1,9 @@
-// The desk. Every sound goes: source > strip (level, dullness, place) > bus > the ear > limiter > volume. Strips are made
-// once and lent out, so that a long night does not pile up nodes: only the source itself is new for each sound, because
-// Web Audio wants it so, and it is let go when it ends.
 import type { Bank, Take } from './bank.ts'
 import { CUES, type BusId, type Cue } from './cues.ts'
 import { clamp, type Rand } from './dsp.ts'
 import type { Room } from './make/rooms.ts'
 import { ROOM_IDS } from './make/rooms.ts'
+
 const BUSES: readonly BusId[] = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self']
 
 export interface Place {
@@ -13,9 +11,11 @@ export interface Place {
   y: number
   z: number
 }
-export const db = (v: number) => Math.pow(10, v / 20)
-/** How much is left in dB at a distance, the same sum the panner does. */
-export const fade = (cue: Cue, d: number) => -20 * Math.log10(1 + (cue.fall * Math.max(0, d - cue.near)) / cue.near)
+
+export const db = (v: number): number => Math.pow(10, v / 20)
+
+const fade = (cue: Cue, d: number): number => -20 * Math.log10(1 + (cue.fall * Math.max(0, d - cue.near)) / cue.near)
+
 const OPEN = 21000,
   SPOTS = 26,
   FLATS = 18,
@@ -34,20 +34,21 @@ export interface Strip {
   loud: number
   from: number
   until: number
-  /** When its source starts, and the pitch it has at full speed: 0 once it has been told to stop. */
   starts: number
   pitch: number
 }
-/** The heart in your chest and the music are no part of the world: slow motion leaves them as they are. */
+
+export type PlayAt = (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null
+
 const mine = (id: BusId | null) => id === 'self' || id === 'music'
-export function put(p: PannerNode, x: number, y: number, z: number) {
+
+export function put(p: PannerNode, x: number, y: number, z: number): void {
   p.positionX.value = x
   p.positionY.value = y
   p.positionZ.value = z
 }
 
-/** A curve that is straight until 0.5 and then bends over, and never gives more than `top`. */
-export function ceiling(top: number, knee = 0.5, n = 4097): Float32Array<ArrayBuffer> {
+function ceiling(top: number, knee = 0.5, n = 4097): Float32Array<ArrayBuffer> {
   const c = new Float32Array(n),
     room = top - knee
   for (let i = 0; i < n; i++) {
@@ -60,9 +61,7 @@ export function ceiling(top: number, knee = 0.5, n = 4097): Float32Array<ArrayBu
 
 export class Mixer {
   readonly bus = {} as Record<BusId, GainNode>
-  /** What a loud thing pushes down, one per bus, apart from the level of the bus itself. */
   private readonly dip = {} as Record<BusId, GainNode>
-  /** Closed for as long as a freeze frame stands. */
   readonly hole: GainNode
   readonly outer: GainNode
   readonly ear: BiquadFilterNode
@@ -74,17 +73,14 @@ export class Mixer {
   private readonly spots: Strip[] = []
   private readonly flats: Strip[] = []
   private readonly last = new Map<string, { t: number; i: number }>()
-  /** Where the ear is. The panners get it from the listener, the voice limits from here. */
   readonly at: Place = { x: 0, y: 0, z: 0 }
-  /** For slow motion: the world turns this much slower than it should. Only tape() changes it. */
   slow = 1
-  /** Counted for the tests. */
   played = 0
   dropped = 0
-
   readonly ac: BaseAudioContext
   readonly bank: Bank
   private readonly rand: Rand
+
   constructor(ac: BaseAudioContext, bank: Bank, rand: Rand) {
     this.ac = ac
     this.bank = bank
@@ -109,14 +105,14 @@ export class Mixer {
       this.bus[id].connect(this.dip[id]).connect(id === 'self' || id === 'music' ? this.gate : this.outer)
     }
     this.outer.connect(this.ear).connect(this.gate)
-    // The compressor turns itself up to make up for what it takes away, by a sum in the standard. PRE takes that out again.
+
     const lim = ac.createDynamicsCompressor()
     lim.threshold.value = -11
     lim.knee.value = 8
     lim.ratio.value = 20
     lim.attack.value = 0.001
     lim.release.value = 0.14
-    // At four times the rate, the last curve also bends what bulges between two samples: 1 dB less peak, just as loud.
+
     const pre = g(PRE),
       top = ac.createWaveShaper()
     top.curve = ceiling(0.7, 0.44)
@@ -125,6 +121,7 @@ export class Mixer {
     for (let i = 0; i < SPOTS + SPARE; i++) this.spots.push(this.strip(true))
     for (let i = 0; i < FLATS + SPARE; i++) this.flats.push(this.strip(false))
   }
+
   private strip(placed: boolean): Strip {
     const { ac } = this,
       gain = ac.createGain(),
@@ -160,12 +157,12 @@ export class Mixer {
       pitch: 0,
     }
   }
-  get now() {
+
+  get now(): number {
     return this.ac.currentTime
   }
 
-  /** The room you stand in. The old one rings out while the new one opens. */
-  setRoom(id: Room) {
+  setRoom(id: Room): void {
     if (id === this.hall || !this.build(id)) return
     const t = this.now,
       h = this.halls.get(id)!
@@ -185,7 +182,7 @@ export class Mixer {
     }
     this.hall = id
   }
-  /** Working out a room takes some milliseconds, so it is done once, and before it is needed: see tidy(). */
+
   private build(id: Room): boolean {
     if (this.halls.has(id)) return true
     const take = this.bank.get(`room.${id}`)?.[0]
@@ -199,7 +196,7 @@ export class Mixer {
     this.halls.set(id, { gain, conv, on: false, off: 0 })
     return true
   }
-  /** Unlike everything else on the desk, a room has to come at the rate of the card, and cards differ (44100, 48000). */
+
   private atCardRate(b: AudioBuffer): AudioBuffer {
     const to = this.ac.sampleRate,
       k = b.sampleRate / to
@@ -218,8 +215,8 @@ export class Mixer {
     }
     return out
   }
-  /** Once a frame: the next room is built, one at a time, and those that have rung out are taken off the desk. */
-  tidy() {
+
+  tidy(): void {
     if (this.halls.size < ROOM_IDS.length) for (const id of ROOM_IDS) if (!this.halls.has(id) && this.build(id)) break
     for (const id of ROOM_IDS) {
       const h = this.halls.get(id)
@@ -232,10 +229,10 @@ export class Mixer {
     }
   }
 
-  distance(p: Place) {
+  distance(p: Place): number {
     return Math.hypot(p.x - this.at.x, p.y - this.at.y, p.z - this.at.z)
   }
-  /** The next take of a sound, never the same twice running. */
+
   take(name: string): Take | null {
     const list = this.bank.get(name)
     if (!list?.length) return null
@@ -249,7 +246,7 @@ export class Mixer {
           : (l.i + 1 + Math.floor(this.rand() * (list.length - 1))) % list.length
     return list[l.i]
   }
-  /** Too soon after the last one of its kind? Marks the time if not. */
+
   soon(name: string, gap: number): boolean {
     const l = this.last.get(name),
       t = this.now
@@ -261,39 +258,34 @@ export class Mixer {
     l.t = t
     return false
   }
-  vary(cue: Cue) {
+
+  vary(cue: Cue): number {
     return (this.rand() * 2 - 1) * cue.vary
   }
-  bend(cue: Cue) {
+
+  bend(cue: Cue): number {
     return 1 + (this.rand() * 2 - 1) * cue.bend
   }
-  /**
-   * Slow motion, as on a tape that somebody holds: whatever sounds in the world goes to k times its pitch, and so does what
-   * starts from now on. tau as in setTargetAtTime. A sound then ends later or sooner, and its strip must not be lent out
-   * before that: the time worked out here is never too early, also when one ramp runs into another.
-   */
-  tape(k: number, tau: number) {
+
+  tape(k: number, tau: number): void {
     const was = this.slow
     if (k === was) return
     this.slow = k
     for (const s of this.spots) this.turn(s, was, k, tau)
     for (const s of this.flats) this.turn(s, was, k, tau)
   }
+
   private turn(s: Strip, was: number, k: number, tau: number) {
     const t = this.now
     if (!s.src || !s.pitch || !s.name || s.until <= t || mine(s.bus)) return
     s.src.playbackRate.setTargetAtTime(s.pitch * k, t, tau)
     if (s.until < Infinity) s.until = this.later(Math.max(t, s.starts), s.until, was, k, tau)
   }
-  /** When something ends that would have ended at `until` at the old speed. */
-  later(t: number, until: number, was: number, k: number, tau: number) {
+
+  later(t: number, until: number, was: number, k: number, tau: number): number {
     return t + ((until - t) * was) / k + tau * Math.max(0, 1 - was / k)
   }
 
-  /**
-   * Plays a sound once. at null is at the ear itself. more is in dB, rate bends the pitch, delay in seconds, cut dulls it
-   * (Hz). Gives null when it is not made yet, too soon, too far to be heard, or when louder ones have all the voices.
-   */
   play(name: string, at: Place | null = null, more = 0, rate = 1, delay = 0, cut = OPEN): Strip | null {
     const cue = CUES[name]
     if (!cue || !this.bank.get(name)) return null
@@ -351,12 +343,7 @@ export class Mixer {
     this.played++
     return s
   }
-  /**
-   * A free strip. When as many sound as may, the one that matters least makes room, if it matters less than this: it
-   * fades where it is, and the new sound gets a spare strip, so that nothing is cut off or moved while it is heard.
-   * The fade takes 10 ms, less than a frame, so eight may be taken over in one frame. A ninth is left out, on purpose:
-   * nobody hears it among the other 44, and the worst scene of dev/sound.ts never gets there.
-   */
+
   private lend(pool: Strip[], most: number, cue: Cue, loud: number, t: number): Strip | null {
     let same = 0,
       busy = 0,
@@ -372,7 +359,7 @@ export class Mixer {
       }
       if (!s.name) continue
       busy++
-      // What has nearly ended counts for less.
+
       const worth = s.until === Infinity ? Infinity : s.loud - 24 * clamp((t - s.from) / (s.until - s.from), 0, 1)
       if (s.kin === cue.kin) {
         same++
@@ -398,8 +385,8 @@ export class Mixer {
     gone.name = ''
     return free
   }
-  /** Lets a loop or a long sound go without a click. */
-  stop(s: Strip | null, over = 0.1) {
+
+  stop(s: Strip | null, over = 0.1): void {
     if (!s?.src) return
     const t = this.now
     if (s.until <= t) return
@@ -409,17 +396,17 @@ export class Mixer {
     s.until = t + over * 1.6
     s.pitch = 0
   }
-  stopAll(over = 0.1) {
+
+  stopAll(over = 0.1): void {
     for (const s of this.spots) this.stop(s, over)
     for (const s of this.flats) this.stop(s, over)
   }
-  /** What pushes each bus down now. Three at once are enough: a scream, a blast and the shots. */
+
   private readonly held = Object.fromEntries(
     BUSES.map(id => [id, [0, 1, 2].map(() => ({ by: 0, until: 0, back: 0 }))]),
   ) as Record<BusId, { by: number; until: number; back: number }[]>
-  /** Pushes a bus down by some dB for a while, for something that must be heard over it. The deepest of those that last counts, so that
-   *  a shot does not end what a scream or a blast has asked for: when the deeper one is over, the bus goes back to the longer one. */
-  duck(id: BusId, by: number, hold: number, back: number) {
+
+  duck(id: BusId, by: number, hold: number, back: number): void {
     const p = this.dip[id].gain,
       t = this.now,
       end = t + hold,
@@ -446,8 +433,8 @@ export class Mixer {
       over = deep.back
     }
   }
-  /** Nothing pushes any more: a new run does not begin under what the last one had asked for. */
-  unduck() {
+
+  unduck(): void {
     const t = this.now
     for (const id of BUSES) {
       for (const h of this.held[id]) h.by = h.until = 0
@@ -456,8 +443,8 @@ export class Mixer {
       p.setTargetAtTime(1, t, 0.02)
     }
   }
-  /** For the tests: voices that sound now. */
-  get voices() {
+
+  get voices(): number {
     const t = this.now
     let n = 0
     for (const s of this.spots) if (s.until > t && s.name) n++
@@ -465,5 +452,5 @@ export class Mixer {
     return n
   }
 }
-/** The limiter's make-up gain is 4.7 dB. This takes it back and 4 dB more, so that one shot stays clear of the limit and only a fight leans on it. */
-export const PRE = 0.368
+
+const PRE = 0.368

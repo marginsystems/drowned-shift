@@ -1,4 +1,3 @@
-// The engine of the saw against a sound card that only takes notes: it runs while the motor does, it follows the trigger, and slow motion, the pause and the end of a run reach it.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Motor } from '../../src/contract.ts'
@@ -12,6 +11,7 @@ interface Param {
   value: number
   [k: string]: unknown
 }
+
 interface Note {
   kind: string
   stopped?: number
@@ -20,6 +20,7 @@ interface Note {
   playbackRate: Param
   [k: string]: unknown
 }
+
 const made: Note[] = [],
   param = (): Param => {
     const p: Param = {
@@ -37,6 +38,7 @@ const made: Note[] = [],
     }
     return p
   }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -48,6 +50,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Note = {
@@ -79,6 +82,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
     made.push(n)
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -86,7 +90,9 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 let ctx: Ctx, desk: Desk, card: Card, motor: Motor, said: string[]
+
 beforeEach(() => {
   made.length = 0
   said = []
@@ -130,6 +136,7 @@ beforeEach(() => {
     return play(name, ...a)
   }
 })
+
 const run = (sec: number) => {
   for (let i = 0; i < sec * 60; i++) {
     card.currentTime += 1 / 60
@@ -137,12 +144,14 @@ const run = (sec: number) => {
     desk.frame(1 / 60, 0)
   }
 }
+
 const loops = () =>
     (desk.mixer as unknown as { flats: Strip[] }).flats
       .filter(s => s.src && s.name.startsWith('saw.') && s.until === Infinity)
       .map(s => s.name)
       .sort(),
   strip = (name: string) => (desk.mixer as unknown as { flats: Strip[] }).flats.find(s => s.name === name && s.src)!
+
 const go = (o: Partial<Motor>) => Object.assign(motor, o)
 
 describe('the engine of the saw', () => {
@@ -170,6 +179,7 @@ describe('the engine of the saw', () => {
     expect(loops()).toEqual([])
     expect(said.filter(n => n === 'saw.stop')).toHaveLength(1)
   })
+
   it('says nothing of a start when it was running already, and starts again after it stood', () => {
     go({ on: true, starts: 1 })
     run(1)
@@ -179,6 +189,7 @@ describe('the engine of the saw', () => {
     run(1)
     expect(said.filter(n => n === 'saw.start')).toHaveLength(2)
   })
+
   it('turns slower in slow motion, also when it only starts to run there', () => {
     go({ on: true, starts: 1, rev: 1 })
     run(1)
@@ -195,6 +206,7 @@ describe('the engine of the saw', () => {
     run(1)
     expect(rate()).toBeCloseTo(was, 1)
   })
+
   it('is behind the gate in the pause, and gone when the run is over', () => {
     go({ on: true, starts: 1, rev: 1 })
     run(1)
@@ -209,6 +221,7 @@ describe('the engine of the saw', () => {
     run(1)
     expect(loops()).toEqual([])
   })
+
   it('makes no new nodes but its own sources, and never too many', () => {
     go({ on: true, starts: 1 })
     run(1)
@@ -234,6 +247,7 @@ describe('the engine of the saw', () => {
     expect(loops().length).toBeLessThanOrEqual(4)
   })
 })
+
 describe('the machete', () => {
   it('has a sound for a blow, for a harder one, for what it goes through and for what stops it', () => {
     const last = (f: () => void) => {

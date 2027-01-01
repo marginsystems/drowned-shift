@@ -1,11 +1,8 @@
-// Hardly music: loops of different length that never line up the same way twice, faded by how bad it is and by how far the
-// tide has come. The notes are D, a flat second that beats against it, and a fifth, A. The horn stands on F, the third
-// between them, so that it belongs. The two motifs are D and A, once climbing out of the water, once going under.
 import { type Dsp, path, swell, type Wave } from '../dsp.ts'
 
 const D = 36.71
 const TAU = 2 * Math.PI
-/** A note that comes back to where it began after `sec`, wobble and all, so that the loop needs no seam. */
+
 const round = (d: Dsp, sec: number, f: number, wob: number) => {
   const p = d.r() * TAU,
     hz = Math.round(f * sec) / sec,
@@ -13,16 +10,18 @@ const round = (d: Dsp, sec: number, f: number, wob: number) => {
     depth = (0.0025 * f * TAU) / w
   return d.fill(sec, t => Math.sin(TAU * hz * t + p + depth * Math.sin(w * t + p * 3)))
 }
+
 const slow =
   (sec: number, turns: number, low: number, at = 0) =>
   (t: number) =>
     1 - low + low * Math.sin((TAU * turns * t) / sec + at)
+
 const tone = (d: Dsp, sec: number, f: number, wob: number) => {
   const p = d.r() * 6.28,
     q = d.r() * 6.28
   return d.sine(sec, t => f * (1 + 0.0025 * Math.sin(t * wob + p) + 0.0011 * Math.sin(t * wob * 2.7 + q)), p)
 }
-/** Under everything: the building's own note. */
+
 export function under(d: Dsp): Wave {
   const s = 17,
     x = d.buf(s)
@@ -36,7 +35,7 @@ export function under(d: Dsp): Wave {
     d.add(x, round(d, s, D * r, 0.31), v)
   return d.gain(d.peak(x), slow(s, 2, 0.2))
 }
-/** They are near: a bowed plate, a flat second that rubs. */
+
 export function near(d: Dsp): Wave {
   const s = 15,
     bow = d.pulses(s, t => D * 4 * (1 + 0.004 * Math.sin(t * 1.3)), 0.06, 0.2),
@@ -58,7 +57,7 @@ export function near(d: Dsp): Wave {
   for (const f of [146.8, 155.6, 220]) d.add(y, round(d, len, f, 0.8), 0.25)
   return d.gain(y, slow(len, 3, 0.3, 1))
 }
-/** Many of them: a slow tread that will not settle on a beat. */
+
 export function tread(d: Dsp): Wave {
   const s = 13.2,
     x = d.buf(s)
@@ -71,11 +70,11 @@ export function tread(d: Dsp): Wave {
   }
   return d.loop(d.peak(x), 0.3)
 }
-/** Adds a note that goes on over the end of a loop into its start. */
+
 const wrap = (out: Wave, x: Wave, level: number, at: number) => {
   for (let i = 0; i < x.length; i++) out[(at + i) % out.length] += x[i] * level
 }
-/** The tide wears on: one low note after another, each leaning into the next, D with the horn's F in it now and then. gap is the time between two. */
+
 export function climb(d: Dsp, gap: number): Wave {
   const line = [73.4, 73.4, 87.3, 73.4, 73.4, 110, 87.3, 77.8],
     n = 16,
@@ -96,7 +95,7 @@ export function climb(d: Dsp, gap: number): Wave {
   }
   return d.peak(x)
 }
-/** It is nearly over, and that is the worst of it: A and the half step above, high up and hardly there. */
+
 export function strain(d: Dsp): Wave {
   const s = 11,
     x = d.buf(s)
@@ -109,7 +108,7 @@ export function strain(d: Dsp): Wave {
   ].forEach(([f, v], i) => d.add(x, d.gain(round(d, s, f, 1.7), slow(s, i + 1, 0.45, i * 1.9)), v))
   return d.peak(x)
 }
-/** You are nearly gone: glass, very high, and thin. */
+
 export function thin(d: Dsp): Wave {
   const s = 10,
     x = d.buf(s)
@@ -132,7 +131,7 @@ const bowed = (d: Dsp, f: number, sec: number): Wave => {
   )
   return d.gain(x, swell([0, 0], [sec * 0.4, 1], [sec * 0.7, 0.7], [sec, 0]))
 }
-/** The tide comes: out of the low note, a fifth, and the half step above it that should not be there. */
+
 export function rising(d: Dsp): Wave {
   const x = d.buf(7)
   d.add(x, bowed(d, 73.4, 5), 1)
@@ -141,7 +140,7 @@ export function rising(d: Dsp): Wave {
   d.add(x, bowed(d, 233.1, 2.6), 0.22, 3.5)
   return d.seal(d.low(d.peak(x), 1800), 0.02, 0.6)
 }
-/** The shift is over. The same notes the other way, slower, and the last one goes under. */
+
 export function over(d: Dsp): Wave {
   const x = d.buf(11),
     put = (f: number, sec: number, v: number, t: number) => d.add(x, bowed(d, f, sec), v, t)

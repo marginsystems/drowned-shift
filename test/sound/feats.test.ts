@@ -1,4 +1,3 @@
-// What the player has earned, by ear: which knock comes when, how a row ends, and what a tide sounds like that is held.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bake } from '../../src/sound/bake.ts'
 import { CUES } from '../../src/sound/cues.ts'
@@ -10,6 +9,7 @@ import { TIMES } from '../../src/sound/slowmo.ts'
 let mix: { now: number; play: (...a: unknown[]) => null },
   feats: Feats,
   heard: { name: string; more: number; after: number; at: number }[]
+
 beforeEach(() => {
   heard = []
   mix = {
@@ -26,6 +26,7 @@ beforeEach(() => {
   }
   feats = new Feats(mix as unknown as Mixer)
 })
+
 const frame = (slow = false) => {
     feats.frame(slow)
     mix.now += 1 / 60
@@ -43,6 +44,7 @@ describe('a row of kills', () => {
     expect(rungOf(400)).toBe(6)
     expect(rungOf(401)).toBe(7)
   })
+
   it('waits until the shot has fallen, and knocks once when three fall in one step', () => {
     feats.row(2, false)
     feats.row(3, false)
@@ -58,6 +60,7 @@ describe('a row of kills', () => {
     frame()
     expect(names()[1]).toBe('combo.4')
   })
+
   it('does not begin in the hole of a freeze frame, but at once when the moment is not shown', () => {
     feats.row(5, false)
     feats.worth(false)
@@ -69,6 +72,7 @@ describe('a row of kills', () => {
     frame(false)
     expect(heard[1].after).toBeCloseTo(0.09)
   })
+
   it('two have no end, and three, five and ten each have their own', () => {
     for (const n of [2, 3, 4, 5, 9, 10, 40]) {
       feats.row(n, true)
@@ -76,12 +80,14 @@ describe('a row of kills', () => {
     }
     expect(names()).toEqual([0, 0, 1, 1, 2, 2].map(k => `combo.end.${k}`))
   })
+
   it('an end takes the knock of the same step with it', () => {
     feats.row(6, false)
     feats.row(6, true)
     frame()
     expect(names()).toEqual(['combo.end.1'])
   })
+
   it('leaves nothing behind for the next run', () => {
     feats.row(6, false)
     feats.tide()
@@ -90,9 +96,11 @@ describe('a row of kills', () => {
     expect(heard).toEqual([])
   })
 })
+
 const run = (sec: number) => {
   for (let i = 0; i < sec * 60; i++) frame()
 }
+
 describe('the Foreman', () => {
   it('takes the place of a combo knock after a freeze, never the sound of the last kill', () => {
     feats.foremanDown()
@@ -109,12 +117,14 @@ describe('the Foreman', () => {
     frame(true)
     expect(names()).toEqual(['foreman.down', 'tide.held'])
   })
+
   it('clears an unplayed award at the next run', () => {
     feats.foremanDown()
     feats.reset()
     frame()
     expect(heard).toEqual([])
   })
+
   it('finishes the warning within the wind-up and leaves the threat bus free afterwards', () => {
     const warning = bake('foreman.rush', 0)
     expect(warning.channels[0].length / warning.rate).toBeLessThan(0.86)
@@ -122,6 +132,7 @@ describe('the Foreman', () => {
     expect(CUES['foreman.down'].bus).toBe('self')
   })
 })
+
 describe('a tide that is held', () => {
   it('rings once, louder when the last kill was a moment, and softer after Dead Calm', () => {
     feats.tide()
@@ -138,6 +149,7 @@ describe('a tide that is held', () => {
       ['tide.held', -6],
     ])
   })
+
   it('rings after the hole, and not in it', () => {
     feats.worth(true)
     feats.tide()
@@ -145,8 +157,8 @@ describe('a tide that is held', () => {
     expect(heard[0].after).toBeGreaterThan(TIMES.hole + 0.1)
   })
 })
+
 describe('what it is made of', () => {
-  /** How strong a take is at this pitch. */
   const at = (x: Float32Array, rate: number, hz: number) => {
     let re = 0,
       im = 0
@@ -159,6 +171,7 @@ describe('what it is made of', () => {
     }
     return re * re + im * im
   }
+
   it('each knock is higher than the one before, by its strongest note, and never a pure one', () => {
     for (let k = 0; k < RUNGS.length; k++) {
       const {
@@ -179,12 +192,14 @@ describe('what it is made of', () => {
       ).toBeGreaterThan(0.02)
     }
   })
+
   it('is softer than the mark of a kill, and what is higher is softer still', () => {
     for (let k = 0; k < 8; k++) {
       expect(CUES[`combo.${k}`].level).toBeLessThanOrEqual(CUES.kill.level - 5)
       if (k) expect(CUES[`combo.${k}`].level).toBeLessThan(CUES[`combo.${k - 1}`].level)
     }
   })
+
   it('belongs to the player, so that no slow motion turns it down in pitch', () => {
     for (const n in CUES) if (/^combo\./.test(n)) expect(CUES[n].bus, n).toBe('self')
     expect(CUES['tide.held'].bus).toBe('music')

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMoments, MOMENTS, TIMES, type Kind } from '../../src/fx/moments.ts'
 
 const DT = 1 / 60
+
 describe('moments', () => {
   const play = (kind: Kind, fps = 60) => {
     const m = createMoments(),
@@ -13,6 +14,7 @@ describe('moments', () => {
     }
     return seen
   }
+
   it('go down fast, stay, and come back to full speed, without a leap', () => {
     for (const kind of Object.keys(MOMENTS) as Kind[])
       for (const fps of [30, 60, 144]) {
@@ -26,9 +28,10 @@ describe('moments', () => {
         expect(seen.filter(s => s < 1).length / fps).toBeLessThan(TIMES.in + hold + TIMES.out + 1.5 / fps)
         if (fps === 144)
           for (let i = 1; i < seen.length; i++)
-            expect(Math.abs(seen[i]! - seen[i - 1]!), `${kind} ${i}`).toBeLessThan(0.09)
+            expect(Math.abs(seen[i] - seen[i - 1]), `${kind} ${i}`).toBeLessThan(0.09)
       }
   })
+
   it('leave the player 15 to 21 steps a second, and last 0.6 to 1.2 s', () => {
     for (const { to, hold } of Object.values(MOMENTS)) {
       expect(60 * to).toBeGreaterThanOrEqual(15)
@@ -37,6 +40,7 @@ describe('moments', () => {
       expect(hold).toBeLessThanOrEqual(1.2)
     }
   })
+
   it('come once in twelve seconds at most, and none is kept for later', () => {
     const m = createMoments()
     let began = 0,
@@ -55,6 +59,7 @@ describe('moments', () => {
     one.frame(DT)
     expect(one.scale).toBe(1)
   })
+
   it('can be made longer for a shot, and still come back without a leap', () => {
     const m = createMoments(),
       seen: number[] = []
@@ -65,10 +70,11 @@ describe('moments', () => {
       m.frame(DT)
       seen.push(m.scale)
     }
-    for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i]! - seen[i - 1]!)).toBeLessThan(0.03)
+    for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i] - seen[i - 1])).toBeLessThan(0.03)
     expect(seen.filter(s => s < 1).length * DT).toBeCloseTo(2.55 - 0.25, 1)
     expect(m.start('last')).toBe(false)
   })
+
   it('can be ended at once, which does not bring the next one closer, and are gone with a new run', () => {
     const m = createMoments()
     m.start('combo')

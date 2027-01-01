@@ -1,12 +1,24 @@
-// What hangs in the air: specks that drift through the light. They live in a box that follows the eye, and one that leaves
-// on the left comes back on the right, so there are always the same few hundred.
 import * as THREE from 'three'
 
-export function createAir(count: number) {
+interface SpeckUniforms extends Record<string, THREE.IUniform> {
+  time: THREE.IUniform<number>
+  eye: THREE.IUniform<THREE.Vector3>
+  light: THREE.IUniform<THREE.Color>
+  amount: THREE.IUniform<number>
+  wind: THREE.IUniform<THREE.Vector3>
+  tall: THREE.IUniform<number>
+}
+
+interface Specks {
+  points: THREE.Points
+  uniforms: SpeckUniforms
+}
+
+export function createAir(count: number): Specks {
   const seed = new Float32Array(count * 4),
     BOX = 9
   let s = 1234567
-  const next = () => (s = (s * 16807) % 2147483647) / 2147483647 // only looks: the same specks every time
+  const next = () => (s = (s * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < seed.length; i++) seed[i] = next()
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))

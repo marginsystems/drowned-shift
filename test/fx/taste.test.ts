@@ -5,11 +5,12 @@ import { createTaste, TASTE } from '../../src/fx/taste.ts'
 import type { Ctx, PerkId } from '../../src/contract.ts'
 
 const DT = 1 / 60
+
 function set(fewerFlashes = false) {
   const ctx = { now: 10, settings: { ...DEFAULTS, fewerFlashes } },
     taste = createTaste(ctx as unknown as Ctx),
     wash = new Vector4(0, 0, 0, 0)
-  /** Plays on and gives the strength of the wash in each picture. It fades as in src/fx/index.ts. */
+
   const run = (seconds: number, dt = DT) => {
     const all: number[] = []
     for (let t = 0; t < seconds - 1e-9; t += dt) {
@@ -22,6 +23,7 @@ function set(fewerFlashes = false) {
   }
   return { ctx, taste, wash, run }
 }
+
 describe('the taste of a tin', () => {
   it('lies over nothing until it works, then rises slowly, half as strong as it was, and fades', () => {
     const s = set()
@@ -36,6 +38,7 @@ describe('the taste of a tin', () => {
     expect(all.at(-1)).toBe(0)
     expect(Math.max(...s.run(3))).toBe(0)
   })
+
   it('has another colour for each tin', () => {
     const of = (p: PerkId) => {
       const s = set()
@@ -45,6 +48,7 @@ describe('the taste of a tin', () => {
     }
     expect(new Set((['ironbelly', 'quickhands', 'sealegs', 'secondwind'] as const).map(of)).size).toBe(4)
   })
+
   it('does not come after a new run, for who wants fewer flashes, or over another wash', () => {
     const s = set()
     s.taste.ask('sealegs')
@@ -60,8 +64,9 @@ describe('the taste of a tin', () => {
     calm.wash.set(0.65, 0.95, 1.1, 0.8)
     const all = calm.run(4)
     expect(calm.wash.x).toBe(0.65)
-    for (let i = 1; i < all.length; i++) expect(all[i]!).toBeLessThanOrEqual(all[i - 1]!)
+    for (let i = 1; i < all.length; i++) expect(all[i]).toBeLessThanOrEqual(all[i - 1])
   })
+
   it('gives way to a wash that comes while it rises', () => {
     const s = set()
     s.taste.ask('quickhands')
@@ -75,6 +80,7 @@ describe('the taste of a tin', () => {
     s.run(4)
     expect(s.wash.w).toBe(0)
   })
+
   it('comes with slow pictures too', () => {
     const s = set()
     s.taste.ask('quickhands')

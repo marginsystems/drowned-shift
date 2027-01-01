@@ -1,5 +1,3 @@
-// What comes out of a body that is hit: dark blood with sea water in it, thrown along the way of the shot. Many small drops that are
-// fast and soon stopped by the air, and a few heavy ones that fly on, fall, and leave a mark where they land.
 import * as THREE from 'three'
 import type { Ctx, Events } from '../contract.ts'
 import { MARK, TILE } from './atlas.ts'
@@ -7,11 +5,8 @@ import type { Marks } from './marks.ts'
 import { whole } from './pace.ts'
 import { GRAIN, type Grain, type Particles } from './particles.ts'
 
-/** For each step of the game, however many bodies are hit in it: how many clouds of mist, drops and marks of heavy drops there are at most. A dozen
- *  clouds on one spot fill up to a flat red disc. near: metres up to which a shotgun tears a body open. shell: how far from the middle of a shell its pellets still draw blood. */
 export const SPILL = { mist: 5, drops: 110, marks: 9, near: 2.6, shell: 0.17 }
-/** How it is thrown when one body is hit, which is once for all pellets of a shot. fast: m/s. wide: how far off the way of the shot, 1 is 45
- *  degrees. lift: m/s up. water: the part of it that is sea water. heavy: drops that leave a mark, when it kills. */
+
 interface Way {
   drops: number
   mist: number
@@ -21,21 +16,21 @@ interface Way {
   water: number
   heavy: number
 }
+
 export const WAYS = {
   head: { drops: 46, mist: 3, fast: 7, wide: 0.3, lift: 1.5, water: 0.2, heavy: 3 },
   body: { drops: 32, mist: 2, fast: 5, wide: 0.36, lift: 0.4, water: 0.45, heavy: 3 },
   near: { drops: 60, mist: 3, fast: 7.5, wide: 0.62, lift: 0.9, water: 0.3, heavy: 6 },
-  /** Back out of the hole, on the side that one sees: slower, and in a wide fan. */
   back: { drops: 18, mist: 1, fast: 3.4, wide: 0.75, lift: 0.7, water: 0.3, heavy: 0 },
-  /** Off a chain, ten times a second: up, and back over the bar to the open side, where one sees it. More of it, or thicker mist, is more than three red flashes in a second. */
   chain: { drops: 30, mist: 1, fast: 4.6, wide: 0.55, lift: 2, water: 0, heavy: 5 },
 } satisfies Record<string, Way>
 
 const WATER = { r: 1.3, g: 1.55, b: 1.5 },
   RED = { r: 0.6, g: 0.03, b: 0.022 }
-/** What a mark does to the light of the floor or the wall. */
+
 const STAIN = { r: 0.3, g: 0.045, b: 0.036 },
   DAMP = { r: 0.6, g: 0.66, b: 0.6 }
+
 const MIST: Readonly<Grain> = {
   ...GRAIN,
   life: 0.39,
@@ -49,7 +44,9 @@ const MIST: Readonly<Grain> = {
   spin: 1.2,
   soft: 0.02,
 }
-const VEIL: Readonly<Grain> = { ...MIST, r: 0.36, g: 0.02, b: 0.015, a: 0.42 } // off a chain
+
+const VEIL: Readonly<Grain> = { ...MIST, r: 0.36, g: 0.02, b: 0.015, a: 0.42 }
+
 const CLOT: Readonly<Grain> = {
   ...GRAIN,
   life: 0.8,
@@ -62,7 +59,7 @@ const CLOT: Readonly<Grain> = {
   tile: TILE.clot,
   spin: 8,
 }
-/** Up to here (s) a heavy drop is followed to where it lands. */
+
 const LONGEST = 1.3
 
 export interface Blood {
@@ -70,6 +67,7 @@ export interface Blood {
   die(e: Events['zombie:die']): void
   reset(): void
 }
+
 export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random: () => number): Blood {
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
@@ -97,13 +95,13 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
         : part === 'head'
           ? WAYS.head
           : WAYS.body
-  /** A blade cuts close to the eye and often, and a big drop of water is a hollow ring there. So it throws none, or fine ones where no blood is to be seen. */
+
   const cuts = (weapon: string) => weapon === 'saw' || weapon === 'machete' || weapon === 'cleaver'
-  /** One drop. heavy: 0 a speck of the spray .. 1 a drop that flies on. torn: a strand that is still being pulled out. */
+
   function fling(at: THREE.Vector3, d: THREE.Vector3, way: Way, heavy: number, water: boolean, k = 1, torn = false) {
     const speed = way.fast * k * (0.4 + 0.6 * random()) * (1.15 - 0.25 * heavy),
       tint = water ? WATER : RED
-    // Close together in the middle, and a few far out.
+
     const wide = way.wide * (0.25 + 1.1 * random() * random()) * 1.5
     v.set(
       (d.x + spread(wide)) * speed,
@@ -120,7 +118,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
     drop.a = water ? 0.6 : 0.96
     drop.tile = water ? TILE.drop : TILE.blood
     drop.stretch = 0.03 - 0.01 * heavy
-    if (way === WAYS.back) drop.life *= 0.5 // it falls in front of the one who shoots, and a fast gun must not fill the pool with it
+    if (way === WAYS.back) drop.life *= 0.5
     if (torn) {
       drop.life *= 0.6
       drop.size = 0.006 + 0.006 * random()
@@ -130,11 +128,11 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
     if (way === WAYS.back) {
       drop.size *= 0.7
       drop.grow *= 0.7
-    } // close to the eye, and in front of what one shoots at
+    }
     const y = ctx.player.position.y
     particles.add(at.x, at.y, at.z, v.x, v.y, v.z, drop, random() * Math.PI * 2, at.y > y - 0.05 ? y + 0.01 : -1e3)
   }
-  /** Where a drop begins. A shell opens a body over a hand's breadth or two, so there each comes out of another place, dealt like the seeds of a sunflower. No dice. */
+
   function hole(at: THREE.Vector3, d: THREE.Vector3, weapon: string, i: number) {
     if (weapon !== 'pump') return at
     const r = SPILL.shell * Math.sqrt((i * 0.618) % 1),
@@ -142,7 +140,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
       l = Math.hypot(d.x, d.z) || 1
     return a.set(at.x - (d.z / l) * Math.cos(t) * r, at.y + Math.sin(t) * r * 1.3, at.z + (d.x / l) * Math.cos(t) * r)
   }
-  /** Follows a drop of speed v, thrown just now, in three straight pieces to what it meets, and lets the mark appear when it is there. */
+
   function land(at: THREE.Vector3, gore: boolean) {
     const k = drop.drag,
       g = drop.fall / k,
@@ -181,7 +179,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
       return
     }
   }
-  /** What flies out of the back of a body lands on whatever is behind it. */
+
   function stain(from: THREE.Vector3, way: THREE.Vector3, reach: number, size: number, gore: boolean) {
     const hit = ctx.world.ray(from, way, reach)
     if (!hit || hit.surface === 'water') return
@@ -211,10 +209,10 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
         blade = cuts(e.weapon),
         fine = blade && !gore ? 0.15 : 1,
         d = chain ? fan.set(-e.dir.x * 0.6, 0.85, -e.dir.z * 0.6) : e.dir
-      // The one that kills throws twice as much, and a gun that fires fast leaves room for the rest in the pool.
+
       let n = Math.min(whole(e.lethal ? way.drops : way.drops / 2, low), SPILL.drops - drops)
       drops += n
-      // Few are heavy: the fourth power leaves one in six above a half.
+
       for (; n > 0; n--) {
         const water = blade ? !gore && random() < 0.5 : random() < way.water
         if (gore || water)
@@ -232,7 +230,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
             chain ? VEIL : MIST,
             random() * Math.PI * 2,
           )
-      // They are full of water, and some of it comes back at the one who shoots.
+
       n = chain ? 0 : Math.min(whole(gore ? WAYS.back.drops : 9, low), SPILL.drops - drops)
       drops += n
       c.copy(e.dir).negate()
@@ -298,7 +296,7 @@ export function createBlood(ctx: Ctx, particles: Particles, marks: Marks, random
             true,
           )
       }
-      // The floor under it, a little later than the hit: it grows while the body falls.
+
       stain(e.point, c.set(spread(0.25), -1, spread(0.25)).normalize(), 3, gore ? 0.75 : 0.9, gore)
     },
     reset() {

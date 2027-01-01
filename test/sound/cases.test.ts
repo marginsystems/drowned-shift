@@ -1,4 +1,3 @@
-// The empty case: where it comes down, when, and on what. And the bolt that gets caught.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Hit, Surface } from '../../src/contract.ts'
@@ -24,6 +23,7 @@ const param = () => {
   }
   return p
 }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -35,6 +35,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Record<string, unknown> = { kind, connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
@@ -62,8 +63,14 @@ type Heard = { name: string; x: number; y: number; z: number; delay: number }
 describe('an empty case', () => {
   let floor: Surface | null, wall: number, rays: number, heard: Heard[]
   const velocity = v()
-  const hit = (point: THREE.Vector3, distance: number, surface: Surface): Hit =>
-    ({ point, distance, surface, normal: v(0, 1, 0) }) as Hit
+
+  const hit = (point: THREE.Vector3, distance: number, surface: Surface): Hit => ({
+    point,
+    distance,
+    surface,
+    normal: v(0, 1, 0),
+  })
+
   const world = {
     ray(from: THREE.Vector3, dir: THREE.Vector3, max: number) {
       rays++
@@ -71,6 +78,7 @@ describe('an empty case', () => {
       return wall < max ? hit(from.clone().addScaledVector(dir, wall), wall, 'brick') : null
     },
   }
+
   const cases = new Cases(
     { world, player: { velocity } } as unknown as Ctx,
     s => (s === 'metal' ? 'grate' : s === 'wood' || s === 'water' ? s : 'stone'),
@@ -79,6 +87,7 @@ describe('an empty case', () => {
       return null
     },
   )
+
   beforeEach(() => {
     floor = 'concrete'
     wall = 99
@@ -101,6 +110,7 @@ describe('an empty case', () => {
     cases.fly('sidearm', v(0, 1.5, 0), v(1, 0, 0))
     expect(heard[1].z).toBeGreaterThan(1)
   })
+
   it('lands sooner on a table, and is carried along by somebody who runs', () => {
     cases.fly('smg', v(0, 1.5, 0), v(0, 0, -1))
     cases.fly('smg', v(0, 0.6, 0), v(0, 0, -1))
@@ -109,6 +119,7 @@ describe('an empty case', () => {
     cases.fly('smg', v(0, 1.5, 0), v(0, 0, -1))
     expect(heard[2].z).toBeLessThan(-3)
   })
+
   it('does not fly through a wall, and says nothing where there is no floor', () => {
     wall = 0.5
     cases.fly('lmg', v(0, 1.5, 0), v(0, 0, -1))
@@ -117,6 +128,7 @@ describe('an empty case', () => {
     cases.fly('lmg', v(0, 1.5, 0), v(0, 0, -1))
     expect(heard).toHaveLength(1)
   })
+
   it('tells what it falls on, and what it is', () => {
     for (const [s, name] of [
       ['concrete', 'stone'],
@@ -139,6 +151,7 @@ describe('an empty case', () => {
     cases.fly('flare', v(0, 1.5, 0), v(0, 0, -1))
     expect(heard).toHaveLength(n)
   })
+
   it('rings on stone and metal, not on wood, and plops in water; a hull is duller', () => {
     const all = Object.fromEntries(
       ['case', 'hull'].flatMap(k =>
@@ -168,12 +181,14 @@ describe('an empty case', () => {
 
 describe('a gun that jams', () => {
   let ctx: Ctx, desk: Desk, heard: [string, number][], cut: string[], perks: Set<string>
+
   const bank = {
     get: (name: string) =>
       CUES[name] &&
       Array.from({ length: CUES[name].n }, () => ({ buffer: { duration: 1, sampleRate: 48000 }, gain: 1 })),
     start() {},
   } as unknown as Bank
+
   beforeEach(() => {
     const card = new Card()
     perks = new Set()
@@ -216,7 +231,9 @@ describe('a gun that jams', () => {
       }
     }
   })
+
   let run: (sec: number) => void
+
   const fire = (weapon: (typeof JAMS)[number]) =>
       ctx.bus.emit('weapon:fire', { weapon, origin: v(), dir: v(0, 0, -1), muzzle: v() }),
     jam = (weapon: (typeof JAMS)[number], what: 'stops' | 'racks' | 'clears') =>
@@ -240,6 +257,7 @@ describe('a gun that jams', () => {
       expect(of(/^jam/)).toEqual([`jam.stops.${id}`, `jam.back.${id}`, `jam.home.${id}`])
     }
   })
+
   it('at the end of a burst the bolt stays silent as well, and the next burst closes again', () => {
     for (let i = 0; i < 4; i++) {
       fire('smg')
@@ -259,12 +277,14 @@ describe('a gun that jams', () => {
     run(1)
     expect(of(/^action/)).toEqual(['action.smg'])
   })
+
   it('with nobody at the bolt there is nothing to hear when it is cleared', () => {
     fire('lmg')
     jam('lmg', 'stops')
     jam('lmg', 'clears')
     expect(of(/^jam/)).toEqual(['jam.stops.lmg'])
   })
+
   it('the bolt is heard right back when it is, also with quick hands', () => {
     for (const id of JAMS) {
       const {

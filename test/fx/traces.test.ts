@@ -13,7 +13,7 @@ const spatter = (seed: number, drawn: string[] = []) => {
       drawn.push('dry ' + to!.texture.id)
     },
     (o, to) => {
-      drawn.push(`${((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount} on ${to!.texture.id}`)
+      drawn.push(`${((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount} on ${to.texture.id}`)
     },
   )
 }
@@ -39,6 +39,7 @@ describe('blood on the eye', () => {
         }
       }
   })
+
   it('lands on the side the blow comes from, runs down, and is gone after a while', () => {
     const s = spatter(3)
     s.frame(0, 16 / 9)
@@ -54,12 +55,13 @@ describe('blood on the eye', () => {
     expect(s.drops.every(d => d.r === 0)).toBe(true)
     expect(s.uniforms.filmed.value).toBe(0)
   })
+
   it('is drawn once before anybody is hit, and that leaves alone what is on the glass', () => {
     const drawn: string[] = [],
       s = spatter(3, drawn)
     s.frame(0, 16 / 9)
     s.prepare()
-    const [a, b] = [drawn[0]!.slice(4), drawn[2]!.slice(4)]
+    const [a, b] = [drawn[0].slice(4), drawn[2].slice(4)]
     expect(a).not.toBe(b)
     expect(drawn.splice(0)).toEqual(['dry ' + a, '1 on ' + a, 'dry ' + b, '1 on ' + b])
     s.render()
@@ -74,11 +76,12 @@ describe('blood on the eye', () => {
     s.prepare()
     expect(s.uniforms.film.value).toBe(film)
     expect(drawn.length).toBe(2)
-    expect(drawn.splice(0)[0]).not.toBe('dry ' + film.id) // in the pause, after another quality
+    expect(drawn.splice(0)[0]).not.toBe('dry ' + film.id)
     s.frame(1 / 60, 16 / 9)
     s.render()
-    expect(parseInt(drawn[1]!)).toBeGreaterThan(20)
+    expect(parseInt(drawn[1])).toBeGreaterThan(20)
   })
+
   it('restores drop instanceCount when prepare throws partway through', () => {
     let fail = true,
       seen = -1
@@ -103,6 +106,7 @@ describe('blood on the eye', () => {
     s.render()
     expect(seen).toBeGreaterThan(20)
   })
+
   it('rebuilds both film targets after lost() even when blood was on the glass', () => {
     const drawn: string[] = [],
       s = spatter(3, drawn)
@@ -128,9 +132,11 @@ describe('what is on gun and gloves', () => {
     s.frame(0, 0, false)
     expect(s.now.toArray()).toEqual([0, 0, 0.7, 0])
   })
+
   const run = (s: ReturnType<typeof createSoil>, seconds: number, rain = 0) => {
     for (let i = 0; i < seconds * 60; i++) s.frame(1 / 60, rain)
   }
+
   it('dries, gets more with each kill but never covers everything, and is washed off by the rain', () => {
     const s = createSoil()
     s.blood(0.2)
@@ -140,7 +146,7 @@ describe('what is on gun and gloves', () => {
     expect(s.now.y).toBeLessThan(first * 0.5)
     run(s, SOIL.dry)
     expect(s.now.y).toBeCloseTo(s.now.x, 5)
-    // Little blood takes as long as much, and what comes on top does not make the rest dry at once.
+
     for (const much of [0.05, 0.16, 0.6]) {
       const o = createSoil()
       o.blood(much)
@@ -151,7 +157,7 @@ describe('what is on gun and gloves', () => {
       run(o, SOIL.dry * 0.5)
       expect(o.now.y / o.now.x).toBeLessThan(0.85)
     }
-    // What comes on top is fresh, and what was dry stays dry.
+
     const dry = s.now.y
     s.blood(0.2)
     expect(s.now.y).toBe(dry)
@@ -167,11 +173,12 @@ describe('what is on gun and gloves', () => {
     s.reset()
     expect(s.now.toArray()).toEqual([0, 0, 0, 0])
   })
+
   it('goes into the shader of three.js once, and takes no texture', () => {
     const s = createSoil(),
       m = new THREE.MeshStandardMaterial(),
       mesh = new THREE.Mesh(new THREE.BufferGeometry(), m),
-      { vertexShader, fragmentShader } = THREE.ShaderLib.physical!
+      { vertexShader, fragmentShader } = THREE.ShaderLib.physical
     let before = 0
     m.onBeforeCompile = () => {
       before++
@@ -181,7 +188,7 @@ describe('what is on gun and gloves', () => {
     const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader, fragmentShader }
     m.onBeforeCompile(shader as never, null as never)
     expect(before).toBe(1)
-    expect(shader.uniforms.soil!.value).toBe(s.now)
+    expect(shader.uniforms.soil.value).toBe(s.now)
     expect(shader.fragmentShader.split('uniform vec4 soil;').length).toBe(2)
     expect(shader.fragmentShader.split('sampler').length).toBe(fragmentShader.split('sampler').length)
     expect(shader.vertexShader).toContain('vSoil = position')

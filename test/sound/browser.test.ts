@@ -1,21 +1,24 @@
-// The whole desk through an OfflineAudioContext in a real browser: this is what would reach the loudspeaker.
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { openDesk } from '../../tools/sound/browser.ts'
+import { openDesk, type OpenDesk } from '../../tools/sound/browser.ts'
 import type { lab as Lab, Measured } from '../../dev/sound.ts'
 
 declare const lab: typeof Lab
-let desk: Awaited<ReturnType<typeof openDesk>>
+let desk: OpenDesk
+
 beforeAll(async () => {
   desk = await openDesk()
 }, 60000)
+
 afterAll(async () => {
   await desk?.close()
 })
+
 type Numbers = Omit<Measured, 'left' | 'right'>
+
 const play = (name: string, o: { seconds?: number; muted?: boolean; rate?: number } = {}): Promise<Numbers> =>
   desk.page.evaluate(
     async ([name, o]) => {
-      const { left, right, ...m } = await lab.render(name as string, o as object)
+      const { left, right, ...m } = await lab.render(name, o)
       return m
     },
     [name, o] as const,
@@ -30,16 +33,19 @@ it('24 of the drowned and full automatic fire stay under -1 dBTP', async () => {
   expect(m.voices).toBeLessThanOrEqual(44)
   expect(m.perFrame).toBeLessThan(1.5)
 }, 90000)
+
 it('a card at 44100 sounds the same, rooms too', async () => {
   const [a, b] = [await play('gun.pump', { seconds: 3 }), await play('gun.pump', { seconds: 3, rate: 44100 })]
   expect(b.bad).toBe(0)
   expect(b.peak).toBeLessThan(-1)
   expect(Math.abs(a.average - b.average)).toBeLessThan(1)
 }, 60000)
+
 it('muted is silence', async () => {
   const m = await play('gun.lmg', { seconds: 1.5, muted: true })
   expect(m.loudest).toBeLessThan(-100)
 }, 60000)
+
 it('a full Tallyman magazine over the Foreman bell, warning and kill leaves headroom', async () => {
   const m = await desk.page.evaluate(async () => {
     let step!: (tick: number) => void
@@ -55,7 +61,7 @@ it('a full Tallyman magazine over the Foreman bell, warning and kill leaves head
         step = tick => {
           if (tick === 12) emit('foreman:rise', { id, at })
           if (tick === 27) emit('zombie:growl', { id, at, mood: 'scream' })
-          // One shot every nine frames at 60 Hz is the pistol's 400 rpm limit.
+
           if (tick < 18 || tick > 90 || tick % 9) return
           emit('weapon:fire', { weapon: 'sidearm', origin: muzzle, dir, muzzle })
           emit('zombie:hit', { id, part: 'torso', damage: 34, point, dir, weapon: 'sidearm', lethal: tick === 90 })
@@ -76,9 +82,9 @@ it('a full Tallyman magazine over the Foreman bell, warning and kill leaves head
   expect(m.loudest).toBeGreaterThan(-26)
   expect(m.peak).toBeLessThan(-1)
 }, 60000)
+
 it('no two shots of a held trigger are the same', async () => {
   const most = await desk.page.evaluate(async () => {
-    // From the moment of one shot to the moment of the next, lined up as well as they can be within 2 ms.
     const out: Record<string, number> = {}
     for (const gun of ['smg', 'lmg', 'carbine'] as const) {
       const { left } = await lab.render(`gun.${gun}`, { seconds: 0.75 }),
@@ -115,6 +121,7 @@ it('no two shots of a held trigger are the same', async () => {
     expect(most[gun], gun).toBeLessThan(0.9)
   }
 }, 60000)
+
 it('close behind you it is louder and drier than the same one in front', async () => {
   const [front, behind] = await desk.page.evaluate(async () => {
     const one = async (z: number) => {
@@ -144,9 +151,9 @@ it('close behind you it is louder and drier than the same one in front', async (
   console.info(`front ${front.toFixed(1)} LUFS, behind ${behind.toFixed(1)} LUFS`)
   expect(behind - front).toBeGreaterThan(3)
 }, 60000)
+
 it('behind you it is darker than in front, and not only louder', async () => {
   const [front, behind] = await desk.page.evaluate(async () => {
-    // The same call from both sides, without the building: how much lies over 5 kHz, against 700 Hz to 1.5 kHz.
     const part = (x: Float32Array, lo: number, hi: number) => {
       let s = 0
       for (let hz = lo; hz < hi; hz *= 1.03)
@@ -192,6 +199,7 @@ it('behind you it is darker than in front, and not only louder', async () => {
   console.info(`over 5 kHz against 1 kHz: front ${front.toFixed(1)} dB, behind ${behind.toFixed(1)} dB`)
   expect(front - behind).toBeGreaterThan(4)
 }, 90000)
+
 it('a measurement that fails says so, and does not hang', async () => {
   for (const at of [0, 0.5])
     await expect(
@@ -200,7 +208,7 @@ it('a measurement that fails says so, and does not hang', async () => {
           lab.render('quiet', {
             seconds: 1,
             look: async (_, t) => {
-              await null
+              await Promise.resolve()
               if (t >= at) throw new Error('no good')
             },
           }),
@@ -208,6 +216,7 @@ it('a measurement that fails says so, and does not hang', async () => {
       ),
     ).rejects.toThrow('no good')
 }, 20000)
+
 it('nothing went wrong in the page', () => {
   expect(desk.errors).toEqual([])
 })

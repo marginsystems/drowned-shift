@@ -1,4 +1,3 @@
-// The crane by ear against the crane by eye: every moment one sees has its sound, at its time, and none of them tells too early.
 import * as THREE from 'three'
 import { beforeEach, expect, it } from 'vitest'
 import type { Ctx, WeaponId } from '../../src/contract.ts'
@@ -15,6 +14,7 @@ interface Heard {
   over: number
   strip: Strip
 }
+
 const a = new THREE.Vector3(4, 0, -6),
   b = new THREE.Vector3(-20, 0, 9),
   spots = [
@@ -22,11 +22,13 @@ const a = new THREE.Vector3(4, 0, -6),
     { id: 'b', zone: 'z', position: b, yaw: -1.2 },
   ],
   param = () => ({ value: 0 })
+
 let ctx: Ctx,
   crane: Crane,
   heard: Heard[],
   now = 0,
   wall = 9
+
 beforeEach(() => {
   heard = []
   now = 0
@@ -52,6 +54,7 @@ beforeEach(() => {
     },
   )
 })
+
 const run = (sec: number) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       now += 1 / 60
@@ -59,9 +62,10 @@ const run = (sec: number) => {
     }
   },
   names = () => heard.map(h => h.name)
+
 const roll = (weapon: string | undefined, seconds = 3.2) => {
   crane.pay(900)
-  crane.event({ stage: 'roll', at: a, seconds, ...(weapon ? { weapon: weapon as WeaponId } : {}) })
+  crane.event({ stage: 'roll', at: a, seconds, ...(weapon ? { weapon: weapon } : {}) })
   now = 0
   heard.forEach(h => {
     h.t = 0
@@ -80,7 +84,7 @@ it('goes by the same shares as the picture', () => {
     CRANE.leave,
     CRANE.enter,
   ])
-  // Each find ticks as it comes up.
+
   const ticks = opening('good')
     .filter(b => b.name === 'crane.find')
     .map(b => b.at)
@@ -90,6 +94,7 @@ it('goes by the same shares as the picture', () => {
     expect(parade(at - 1e-6).i).toBe(i - 1)
   })
 })
+
 it('calls a find great, good or poor just as the picture does', () => {
   for (const id of ['dear', 'cheap', 'rare'] as unknown as WeaponId[])
     for (const paid of [10, 900, 2000]) {
@@ -98,6 +103,7 @@ it('calls a find great, good or poor just as the picture does', () => {
     }
   expect(crane.worth()).toBe('drowned')
 })
+
 it('every beat comes at its time, however long the opening is', () => {
   for (const seconds of [1.5, 3.2, 7]) {
     heard = []
@@ -109,6 +115,7 @@ it('every beat comes at its time, however long the opening is', () => {
     })
   }
 })
+
 it('nothing tells what is in it before the lid has gone over', () => {
   const all = (['great', 'good', 'poor', 'drowned'] as Worth[]).map(opening),
     early = all.map(l => l.filter(b => b.at <= OPENING.over))
@@ -116,11 +123,12 @@ it('nothing tells what is in it before the lid has gone over', () => {
   expect(early[0].map(b => b.name)).toEqual(['crane.jack', 'crane.knock', 'crane.knock', 'crane.knock', 'crane.lid'])
   expect(new Set(all.map(l => l[l.length - 1].name)).size).toBe(4)
   for (const l of all) for (const b of l) expect(CUES[b.name], b.name).toBeDefined()
-  // Each knock is louder than the one before, and the finds get slower.
+
   const knocks = early[0].filter(b => b.name === 'crane.knock').map(b => b.more)
   expect(knocks[1]).toBeGreaterThan(knocks[0])
   expect(knocks[2]).toBeGreaterThan(knocks[1])
 })
+
 it('somebody drowned: no finds, a breath, and then he is carried off along the rail to the new place', () => {
   wall = 4
   roll(undefined)
@@ -155,6 +163,7 @@ it('somebody drowned: no finds, a breath, and then he is carried off along the r
   expect(comes.over).toBeCloseTo(4.8, 1)
   expect(heard).toHaveLength(3)
 })
+
 it('after a reset nothing more is heard, whatever it was in the middle of', () => {
   for (const [stage, t] of [
     ['lift', 0.5],

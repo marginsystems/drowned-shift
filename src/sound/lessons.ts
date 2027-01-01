@@ -1,11 +1,9 @@
-// What the drowned learn on a late tide, by ear, in the slack water before it: they breathe in together, far out, and then
-// one hears the thing itself, with sounds that belong to it anyway.
 import type { Habit } from '../contract.ts'
 import type { Air } from './air.ts'
 import type { Mixer, Place, Strip } from './mixer.ts'
 
-/** Seconds from the breath to the thing. */
 export const BREATH = 2.5
+
 interface Hint {
   name: string
   at: Place
@@ -20,19 +18,19 @@ export class Lessons {
   private breath: Strip | null = null
   private readonly mix: Mixer
   private readonly air: Air
+
   constructor(mix: Mixer, air: Air) {
     this.mix = mix
     this.air = air
   }
-  /** Nothing more of it, and no breath that is being heard. */
-  reset() {
+
+  reset(): void {
     this.next.length = 0
     if (this.breath?.name === 'learned') this.mix.stop(this.breath, 0.2)
     this.breath = null
   }
-  /** All of it waits here, and none of it as a delay of play(): that one is stretched when a slow motion is on, and the last kill often brings one.
-   *  wait: seconds until the breath. look: where the player looks, for what comes from both sides. */
-  tell(habit: Habit, wait: number, look: Place) {
+
+  tell(habit: Habit, wait: number, look: Place): void {
     const { mix, air } = this,
       from = mix.now + wait + BREATH,
       l = Math.hypot(look.x, look.z) || 1,
@@ -62,7 +60,8 @@ export class Lessons {
       hint('swash', 0.85, air.out(12), 7, 3500, 1.1)
     }
   }
-  frame() {
+
+  frame(): void {
     while (this.next.length && this.next[0].when <= this.mix.now) {
       const h = this.next.shift()!,
         s = this.mix.play(h.name, h.at, h.more, h.rate, 0, h.cut)

@@ -1,19 +1,24 @@
-// The fog of a fog tide. The world has a thin haze of its own and eases it all the time. This one lies on top of it only while the
-// scene is drawn, so that the two never pull at the same number.
 import * as THREE from 'three'
 import type { Rules } from '../contract.ts'
 
-/** At its thickest a shape at 8 m is half gone and one at 16 m is gone. GLOW: how much of the light that the place gives to smoke. */
 const THICK = 0.115,
   GLOW = 0.34
-/** How much of it lies there in the slack water before the tide. */
+
 const EARLY = 0.35
-/** Seconds from nothing to all of it, and back. */
+
 const IN = 7,
   OUT = 10
 
-export function createFog() {
-  const own = { color: new THREE.Color(), density: 0 } // the world's, while ours is on
+export interface Fog {
+  readonly level: number
+  reset(): void
+  step(dt: number, tide: Pick<Rules, 'special' | 'phase'>): void
+  put(fog: THREE.FogExp2, light: THREE.Color): void
+  back(fog: THREE.FogExp2): void
+}
+
+export function createFog(): Fog {
+  const own = { color: new THREE.Color(), density: 0 }
   let level = 0
   return {
     get level() {
@@ -22,12 +27,11 @@ export function createFog() {
     reset() {
       level = 0
     },
-    step(dt: number, { special, phase }: Pick<Rules, 'special' | 'phase'>) {
+    step(dt, { special, phase }) {
       const want = special !== 'fog' ? 0 : phase === 'slack' ? EARLY : 1
       level = want > level ? Math.min(want, level + dt / IN) : Math.max(want, level - dt / OUT)
     },
-    /** light: what the place gives to smoke and dust. It has to be drawn between put() and back(). */
-    put(fog: THREE.FogExp2, light: THREE.Color) {
+    put(fog, light) {
       own.color.copy(fog.color)
       own.density = fog.density
       if (level <= 0) return
@@ -39,7 +43,7 @@ export function createFog() {
         fog.color.b + (light.b * GLOW - fog.color.b) * k,
       )
     },
-    back(fog: THREE.FogExp2) {
+    back(fog) {
       fog.color.copy(own.color)
       fog.density = own.density
     },

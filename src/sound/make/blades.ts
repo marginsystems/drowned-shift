@@ -1,11 +1,8 @@
-// What cuts: air along an edge, the edge in somebody, and the engine of the saw. The engine was recorded (see tape.ts and tools/sound/engine.py). Without
-// the tape it is made here, out of strokes that come a little unevenly and a pipe they go through.
 import { type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { cut, TAPE_RATE } from '../tape.ts'
 import { BONE } from './dead.ts'
 import { flesh } from './hits.ts'
 
-/** Half a metre of thin steel, held at one end by a hand: it has a voice, and not for long. */
 const PLATE: Mode[] = [
   [1140, 0.5, 0.2],
   [2270, 0.8, 0.26],
@@ -13,7 +10,7 @@ const PLATE: Mode[] = [
   [5210, 0.7, 0.16],
   [7900, 0.4, 0.09],
 ]
-/** The exhaust and the tin around it. */
+
 const PIPE: Mode[] = [
   [165, 1, 0.03],
   [390, 1, 0.022],
@@ -23,7 +20,6 @@ const PIPE: Mode[] = [
   [5200, 0.25, 0.005],
 ]
 
-/** Air along the flat and off the back of it: a rush that opens and shuts, and over it the thin note of the edge. hard: from above, with the shoulders. */
 export function swing(d: Dsp, hard: boolean): Wave {
   const s = hard ? 0.36 : 0.25,
     peak = hard ? 0.62 : 0.5,
@@ -40,7 +36,7 @@ export function swing(d: Dsp, hard: boolean): Wave {
     edge = d.gain(d.band(d.white(s), path([0, 900], [s * peak, top * 2], [s, 1300]), 3.2), t => hump(t) ** 2)
   return d.seal(d.mix([rush, 1.5], [edge, 0.5], [d.gain(d.low(d.brown(s), 190), hump), hard ? 1.6 : 0.7]), 0.004, 0.04)
 }
-/** Out of its strap: a hand's width of steel along leather, and it rings on for a moment. */
+
 export function draw(d: Dsp): Wave {
   const s = 0.24,
     x = d.buf(0.7),
@@ -62,7 +58,7 @@ export function draw(d: Dsp): Wave {
   )
   return d.seal(x, 0.003, 0.08)
 }
-/** Through somebody: skin that parts, wet weight behind it, and fibres that go one after the other. deep: and what lies under that. */
+
 export function slice(d: Dsp, deep: boolean): Wave {
   const x = d.buf(deep ? 0.55 : 0.4),
     part = d.env(d.band(d.white(0.14), glide(d.hz(4600, 6200), 1300, 0.07), 1.2), 0.001, deep ? 0.12 : 0.085)
@@ -92,7 +88,7 @@ export function slice(d: Dsp, deep: boolean): Wave {
   d.drive(d.peak(x), 1.5)
   return d.seal(x, 0.0004, 0.06)
 }
-/** It has met something that is harder: the plate sings, and the hand feels it. */
+
 export function clang(d: Dsp): Wave {
   const x = d.modes(
     0.5,
@@ -108,14 +104,15 @@ const taped = (name: string, i: number): Wave | null => {
   const c = cut(name, i)
   return c && c.x.slice()
 }
-/** A little more chest than the microphone heard, that stood two steps off. */
+
 const chest = (d: Dsp, x: Wave, much: number) => {
   const low = d.low(x.slice(), 240, 0.8)
   d.drive(d.peak(low), 1.6)
   return d.mix([d.peak(x), 1], [low, much])
 }
-/** Lays the end over the beginning. engine.py has moved the end so that the strokes fall on each other as well as they do, and so they add up to a little more than noise would: LIKE is by how much they are alike. */
+
 const LIKE = 0.15
+
 function round(d: Dsp, x: Wave, over: number): Wave {
   const m = Math.round(over * d.rate),
     n = x.length - m,
@@ -128,6 +125,7 @@ function round(d: Dsp, x: Wave, over: number): Wave {
   }
   return out
 }
+
 function strokes(d: Dsp, sec: number, hz: (t: number) => number, rough: number, open: number): Wave {
   const p = d.pulses(sec, hz, rough, 0.34),
     hiss = d.high(d.white(sec), 2200)
@@ -142,9 +140,10 @@ function strokes(d: Dsp, sec: number, hz: (t: number) => number, rough: number, 
   d.drive(x, 2.4)
   return d.low(x, 2600 + 7000 * open)
 }
-/** Must be the rate of the tape: a loop of it is not bent to another. */
+
 export const ENGINE_RATE = TAPE_RATE
 const SEAM = 0.12
+
 export const idle = (d: Dsp): Wave => {
   const x = taped('saw.idle', 0)
   return x
@@ -154,6 +153,7 @@ export const idle = (d: Dsp): Wave => {
         0.3,
       )
 }
+
 export const run = (d: Dsp): Wave => {
   const x = taped('saw.run', 0)
   return x
@@ -163,6 +163,7 @@ export const run = (d: Dsp): Wave => {
         0.3,
       )
 }
+
 export const start = (d: Dsp): Wave => {
   const x = taped('saw.start', 0)
   return d.seal(
@@ -176,6 +177,7 @@ export const start = (d: Dsp): Wave => {
     0.1,
   )
 }
+
 export const blip = (d: Dsp, i: number): Wave => {
   const x = taped('saw.blip', i)
   return d.seal(
@@ -189,6 +191,7 @@ export const blip = (d: Dsp, i: number): Wave => {
     0.1,
   )
 }
+
 export const stop = (d: Dsp): Wave => {
   const x = taped('saw.stop', 0)
   return d.seal(
@@ -199,7 +202,7 @@ export const stop = (d: Dsp): Wave => {
     0.15,
   )
 }
-/** The chain in somebody: every tooth takes a bit along and throws it, and it is wet in there. */
+
 export function chew(d: Dsp): Wave {
   const s = 2.1,
     x = d.buf(s)
@@ -214,7 +217,7 @@ export function chew(d: Dsp): Wave {
   d.drive(d.peak(x), 1.8)
   return d.loop(x, 0.3)
 }
-/** The chain on iron or stone. */
+
 export function screech(d: Dsp): Wave {
   const s = 1.7,
     x = d.buf(s)

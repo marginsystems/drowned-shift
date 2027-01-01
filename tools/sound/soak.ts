@@ -1,14 +1,13 @@
-// A long night in a short time: node tools/sound/soak.ts [minutes, 10]. The worst scene, with the drowned coming and
-// going, through an offline card at a low rate. Counts the audio nodes the browser really holds, minute by minute. It cleans
-// up a little later than it is told to, so the least of five counts in a row is taken. Fails when the last minute holds over
-// 5 % more than the first one did. Says nothing about the level: that needs the real rate, see test/sound/browser.test.ts.
 import type { lab as Lab } from '../../dev/sound.ts'
 import { openDesk } from './browser.ts'
+
 type Only = NonNullable<NonNullable<Parameters<typeof Lab.render>[1]>['only']>
 type Minute = (at: number, last: boolean, voices: number, played: number) => Promise<void>
 declare const lab: typeof Lab, window: Window & typeof globalThis & { minute: Minute }
+
 const minutes = Number(process.argv[2] ?? 10),
   { page, errors, close } = await openDesk()
+
 try {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Performance.enable')
@@ -21,7 +20,7 @@ try {
   }
   const started = Date.now(),
     seen: number[] = []
-  let least = Infinity // The page waits while it is counted.
+  let least = Infinity
   await page.exposeFunction('minute', async (at: number, last: boolean, voices: number, played: number) => {
     const c = await count()
     least = Math.min(least, c.nodes)

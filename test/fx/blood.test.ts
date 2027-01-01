@@ -9,7 +9,7 @@ import type { Grain, Particles } from '../../src/fx/particles.ts'
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   WALL = -7
-/** A room with a floor at 0 and a wall 7 m ahead. */
+
 function ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null {
   const down = d.y < 0 ? o.y / -d.y : Infinity,
     on = d.z < 0 ? (WALL - o.z) / d.z : Infinity,
@@ -23,8 +23,10 @@ function ray(o: THREE.Vector3, d: THREE.Vector3, max: number): Hit | null {
       }
     : null
 }
+
 type Flying = Grain & { at: THREE.Vector3; v: THREE.Vector3 }
 type Mark = { at: THREE.Vector3; wall: boolean; size: number; tile: number; r: number; g: number; wait: number }
+
 function set({ gore = true, quality = 'high', seed = 1 } = {}) {
   const air: Flying[] = [],
     marks: Mark[] = [],
@@ -60,7 +62,7 @@ function set({ gore = true, quality = 'high', seed = 1 } = {}) {
           marks.push({ at: at.clone(), wall: n.y < 0.5, size, tile, r, g, wait })
         },
       } as unknown as Marks,
-      dice.random,
+      () => dice.random(),
     )
   const kill = (part: HitPart = 'head', { weapon = 'lever', z = -5, gibbed = part === 'head', id = 1 } = {}) => {
     const e = { id, part, point: v(0, part === 'head' ? 1.6 : 1.1, z), dir: v(0, 0, -1), weapon: weapon as 'lever' }
@@ -77,6 +79,7 @@ function set({ gore = true, quality = 'high', seed = 1 } = {}) {
     red: () => air.filter(g => g.g < g.r * 0.5),
   }
 }
+
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length
 
 describe('blood', () => {
@@ -95,6 +98,7 @@ describe('blood', () => {
     expect(Math.max(...drops.map(g => g.size)) / Math.min(...drops.map(g => g.size))).toBeGreaterThan(3)
     expect(mean(drops.filter(g => g.tile === TILE.blood).map(g => g.v.z))).toBeLessThan(-1.5)
   })
+
   it('has a limit for each step, however many are hit, and the next step has a new one', () => {
     const s = set()
     for (let id = 0; id < 20; id++) s.kill('head', { id })
@@ -120,6 +124,7 @@ describe('blood', () => {
     expect(s.mist()).toHaveLength(SPILL.mist + WAYS.head.mist + WAYS.back.mist)
     expect(drops()).toBeGreaterThan(first)
   })
+
   it('leaves room in the pool: for a blast into eight bodies, and for a gun that hits fourteen times a second', () => {
     const all = set()
     for (let id = 0; id < 8; id++) all.kill('head', { id, weapon: 'pump', z: -1.5 })
@@ -146,6 +151,7 @@ describe('blood', () => {
     dead.blood.hit({ ...e, lethal: true })
     expect(dead.air.length).toBeGreaterThan(one.air.length * 1.5)
   })
+
   it('leaves marks where heavy drops come down, at the time they get there', () => {
     let floor = 0,
       wall = 0
@@ -161,7 +167,7 @@ describe('blood', () => {
           floor++
           expect(m.at.y).toBeCloseTo(0, 5)
         }
-        // One of the drops is there then. Its way is followed in three straight pieces, so there are some centimetres between them.
+
         const near = Math.min(
           ...heavy.map(g => {
             const k = g.drag,
@@ -180,6 +186,7 @@ describe('blood', () => {
     expect(wall).toBeGreaterThan(20)
     expect(floor + wall, 'and hardly one is lost').toBeGreaterThan(29 * WAYS.head.heavy * 0.9)
   })
+
   it("is another thing for a head, a chest and a shotgun at arm's length", () => {
     const of = (part: HitPart, o = {}) => {
       const s = set()
@@ -205,6 +212,7 @@ describe('blood', () => {
     expect(near.wide).toBeGreaterThan(chest.wide * 1.5)
     expect(far).toEqual(chest)
   })
+
   it('is only sea water without gore, and less on low quality', () => {
     for (const part of ['head', 'torso'] as const) {
       const s = set({ gore: false })

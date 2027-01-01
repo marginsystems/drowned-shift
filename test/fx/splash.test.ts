@@ -8,12 +8,21 @@ import type { Grain, Particles } from '../../src/fx/particles.ts'
 import { createSplash, SPLASH } from '../../src/fx/splash.ts'
 
 type Part = Events['zombie:land']['part']
+
+interface Landing {
+  speed?: number
+  surface?: Surface
+  id?: number
+  x?: number
+}
+
 function set({ gore = true, quality = 'high' } = {}) {
   const air: (Grain & { vy: number; out: number })[] = [],
     marks: { size: number; life: number; spread: number }[] = [],
-    ctx = { now: 0, quality, settings: { gore } }
+    ctx = { now: 0, quality, settings: { gore } },
+    dice = createDice(3)
   const pool = createMarks(new THREE.Texture(), 220, () => ctx.now),
-    lay = pool.add
+    lay = pool.add.bind(pool)
   pool.add = (at, n, size, angle, tile, r, g, b, life, spread, wait) => {
     marks.push({ size, life, spread })
     lay(at, n, size, angle, tile, r, g, b, life, spread, wait)
@@ -26,9 +35,9 @@ function set({ gore = true, quality = 'high' } = {}) {
       },
     } as unknown as Particles,
     pool,
-    createDice(3).random,
+    () => dice.random(),
   )
-  const land = (part: Part = 'body', { speed = 3, surface = 'concrete' as Surface, id = 1, x = 1 } = {}) =>
+  const land = (part: Part = 'body', { speed = 3, surface = 'concrete', id = 1, x = 1 }: Landing = {}) =>
     splash.land({ id, part, at: new THREE.Vector3(x, 0, 2), surface, speed })
   return {
     ctx,
@@ -41,6 +50,7 @@ function set({ gore = true, quality = 'high' } = {}) {
     red: () => air.filter(g => g.g < g.r * 0.5),
   }
 }
+
 describe('what a body throws up when it comes down', () => {
   it('is more and faster with more speed, and next to nothing from one that is laid down', () => {
     const at = (speed: number) => {
@@ -54,6 +64,7 @@ describe('what a body throws up when it comes down', () => {
     expect(at(4).out).toBeGreaterThan(at(1).out * 1.4)
     expect(at(9)).toEqual(at(4))
   })
+
   it('begins with nothing: no jump between a body that slides down and one that falls', () => {
     const at = (speed: number) => {
       const s = set()
@@ -79,6 +90,7 @@ describe('what a body throws up when it comes down', () => {
       wide = w
     }
   })
+
   it('flies flat along the floor, and is a lot for the trunk and little for a hand', () => {
     const s = set(),
       h = set()
@@ -88,12 +100,13 @@ describe('what a body throws up when it comes down', () => {
     expect(d.filter(g => g.out > g.vy).length).toBeGreaterThan(d.length * 0.6)
     expect(d.length).toBeGreaterThan(h.drops().length * 3)
     expect(h.air).toHaveLength(h.drops().length)
-    expect(s.marks[0]!.size).toBeGreaterThan(h.marks[0]!.size * 4)
-    expect(s.marks[0]!.spread).toBe(1)
+    expect(s.marks[0].size).toBeGreaterThan(h.marks[0].size * 4)
+    expect(s.marks[0].spread).toBe(1)
     const k = set()
     k.land('knee')
     expect(k.marks).toEqual([])
   })
+
   it('leaves a wet place that stays, and no second one on top wherever and however often they fall', () => {
     const s = set(),
       next = (x: number, part: Part = 'body', speed = 3) => {
@@ -102,7 +115,7 @@ describe('what a body throws up when it comes down', () => {
         return s.marks.length
       }
     for (let i = 0; i < 30; i++) expect(next(1 + (i % 3) * 0.1)).toBe(1)
-    expect(s.marks[0]!.life).toBe(0)
+    expect(s.marks[0].life).toBe(0)
     expect(next(1.4, 'hand')).toBe(1)
     expect(next(2, 'hand')).toBe(2)
     expect(next(2.02, 'hand'), 'a hand on a hand').toBe(2)
@@ -114,16 +127,18 @@ describe('what a body throws up when it comes down', () => {
     const n = s.marks.length
     for (let i = 0; i < 40; i++) next(10 + i * 2)
     expect(s.marks.length, 'forty places, twice').toBe(n)
-    // Others needed the room: the floor is dry again there.
+
     s.pool.clear()
     expect(next(1)).toBe(n + 1)
   })
+
   it('is a ring on water and no mark', () => {
     const s = set()
     s.land('body', { surface: 'water' })
     expect(s.marks).toEqual([])
     expect(s.air.filter(g => g.tile === TILE.ring)).toHaveLength(1)
   })
+
   it('has blood in it only from one that was hit, and never without gore', () => {
     const dry = set()
     dry.land()
@@ -148,6 +163,7 @@ describe('what a body throws up when it comes down', () => {
     many.land('body', { id: 1 })
     expect(many.red().length).toBeGreaterThan(2)
   })
+
   it('has a limit for each step, and half of it on low quality', () => {
     const s = set()
     for (let id = 0; id < 12; id++) for (const p of ['body', 'hand', 'knee'] as const) s.land(p, { id, speed: 5 })

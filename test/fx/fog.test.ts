@@ -1,19 +1,14 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { createFog } from '../../src/fx/fog.ts'
+import { createFog, type Fog } from '../../src/fx/fog.ts'
 
 describe('the fog of a fog tide', () => {
   const place = new THREE.Color(0.2, 0.22, 0.22),
-    run = (
-      f: ReturnType<typeof createFog>,
-      seconds: number,
-      special: 'fog' | 'rush' | null,
-      phase: 'slack' | 'rising',
-    ) => {
+    run = (f: Fog, seconds: number, special: 'fog' | 'rush' | null, phase: 'slack' | 'rising') => {
       for (let i = Math.round(seconds * 60); i--;) f.step(1 / 60, { special, phase })
     }
-  /** The part of a thing that far away that the fog hides, while the scene is drawn. */
-  const hides = (f: ReturnType<typeof createFog>, fog: THREE.FogExp2, metres: number) => {
+
+  const hides = (f: Fog, fog: THREE.FogExp2, metres: number) => {
     f.put(fog, place)
     const d = fog.density
     f.back(fog)
@@ -37,6 +32,7 @@ describe('the fog of a fog tide', () => {
     run(f, 11, null, 'slack')
     expect(f.level).toBe(0)
   })
+
   it("leaves the world's own value as it was, and does nothing without a fog tide", () => {
     const f = createFog(),
       fog = new THREE.FogExp2(0x070c10, 0.03),

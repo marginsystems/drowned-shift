@@ -1,16 +1,9 @@
-// The dock shutter with its motor: forty-three slats, a drum, a chain, a gearbox and a brake, all of it wet and too old. Each thing that the
-// machine does is a sound of its own, because stations says when it happens (door:machine) and no two openings have to be alike.
 import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { clack, rattle } from './guns.ts'
 
-/** How long motor and curtain are made, in seconds. The gate at the dock needs 3.5 of them. */
 export const RUN = 4.2
-/**
- * How the machine at the dock goes, as stations works it out, and the same each time. TURNS: how fast the motor turns, 0 .. 1, from its start: it takes up the
- * slack, stalls against a curtain that sticks to the floor, is free, and stalls half once more when a slat hangs. SLATS: how many go over the drum in a second,
- * from when the bar comes free: it leaps, waits for the motor, and later hangs and jumps. The roll grows, so that they come quicker and quicker.
- */
-export const TURNS = path(
+
+const TURNS = path(
   [0, 0.05],
   [0.08, 0.53],
   [0.18, 1],
@@ -28,7 +21,8 @@ export const TURNS = path(
   [2.5, 0.96],
   [2.6, 1],
 )
-export const SLATS = path(
+
+const SLATS = path(
   [0, 11],
   [0.12, 7.4],
   [0.2, 1.5],
@@ -43,6 +37,7 @@ export const SLATS = path(
   [2.9, 15],
   [RUN, 15.5],
 )
+
 const BOX: Mode[] = [
     [176, 0.9, 0.13],
     [322, 0.8, 0.1],
@@ -62,9 +57,10 @@ const BOX: Mode[] = [
     [341, 0.6, 0.2],
     [702, 0.35, 0.12],
   ]
+
 const some = (d: Dsp, list: readonly Mode[], by: number): Mode[] =>
   list.map(([f, g, t]) => [f * d.about(1, by), g * d.rand(0.6, 1.1), t * d.about(1, 0.2)])
-/** Something heavy that comes to rest: the blow, and what it stands in. */
+
 function thud(d: Dsp, hz: number, sec: number, ring: readonly Mode[]): Wave {
   return d.mix(
     [d.env(d.sine(sec * 1.6, glide(hz * 1.5, hz * 0.8, 0.05)), 0.0012, sec), 1],
@@ -73,7 +69,6 @@ function thud(d: Dsp, hz: number, sec: number, ring: readonly Mode[]): Wave {
   )
 }
 
-/** The switch in its box: a coil pulls three contacts shut, which bounce once, and the lid buzzes with it. */
 export function contactor(d: Dsp): Wave {
   const x = d.buf(0.7)
   d.add(x, d.peak(clack(d, 1.9, 0.7, 0.85)), 1, 0.002)
@@ -86,12 +81,8 @@ export function contactor(d: Dsp): Wave {
   d.add(x, d.env(hum, 0.01, 0.5), 0.13, 0.03)
   return d.seal(x, 0.0004, 0.1)
 }
-/**
- * The motor under its load: the hum of the current, which sags while the curtain is still stuck, the whine of the first pair of wheels that
- * climbs with it, and the growl of the second. It runs until it is stopped, for RUN seconds at most.
- */
+
 export function motor(d: Dsp): Wave {
-  // The slower it is held, the more current it draws, and the louder it hums and growls.
   const sway = d.rand(0, 6),
     speed = (t: number) => TURNS(t) * (1 + 0.018 * Math.sin(t * 5.1 + sway) + 0.012 * Math.sin(t * 11.7)),
     stalls = (t: number) => (t < 0.18 ? 0 : 1 - TURNS(t)),
@@ -129,12 +120,12 @@ export function motor(d: Dsp): Wave {
     [d.peak(d.ring(d.brown(RUN), HOUSING, 0.02)), 0.4],
   )
   d.peak(d.gain(x, path([0, 0], [0.02, 0.9], [0.2, 1], [0.9, 0.82], [RUN - 0.3, 0.8], [RUN, 0])))
-  // The slack of the chain: link after link lifts off, quicker and quicker.
+
   for (let t = 0.02, gap = 0.024; t < 0.1; t += gap * d.rand(0.85, 1.1), gap *= 0.8)
     d.add(x, d.peak(clack(d, d.rand(1, 1.5), 0.45, d.rand(0.85, 1.15))), 0.35 + (0.024 - gap) * 14, t)
   return d.seal(x, 0.002, 0.2)
 }
-/** The curtain going over the drum, slat by slat: each lies down on the last one with a knock, the hinges grate, and the ends scrape in the channels. */
+
 export function curtain(d: Dsp): Wave {
   const x = d.buf(RUN)
   let t = 0.03,
@@ -156,7 +147,7 @@ export function curtain(d: Dsp): Wave {
   d.add(x, d.peak(scrape), 0.2)
   return d.seal(x, 0.002, 0.15)
 }
-/** The chain has no slack left: it stands like a bar, and rings. The links that lifted off before that belong to the start of the motor. */
+
 export function chain(d: Dsp): Wave {
   const x = d.buf(0.9)
   d.add(x, thud(d, 92, 0.16, HOUSING), 1, 0.004)
@@ -183,7 +174,7 @@ export function chain(d: Dsp): Wave {
     d.add(x, d.peak(clack(d, d.rand(1, 1.5), 0.45, d.rand(0.85, 1.15))), 0.22 - i * 0.04, 0.06 + i * d.rand(0.04, 0.06))
   return d.seal(x, 0.0005, 0.12)
 }
-/** The bar lets go of the floor: the rubber was stuck in the wet for years and comes off with a smack, the bar groans, and what stood on it runs off. */
+
 export function free(d: Dsp): Wave {
   const x = d.buf(1.35),
     at = 0.03,
@@ -210,7 +201,7 @@ export function free(d: Dsp): Wave {
   d.add(x, d.peak(rain), 0.16, at + 0.02)
   return d.seal(x, 0.001, 0.15)
 }
-/** A slat that hung in its channel jumps out, and all of the sheet above it shakes and groans. */
+
 export function slat(d: Dsp): Wave {
   const x = d.buf(1),
     at = 0.012,
@@ -240,7 +231,7 @@ export function slat(d: Dsp): Wave {
   d.add(x, rattle(d, 0.34, 11, 1.5), 0.4, 0.05)
   return d.seal(x, 0.001, 0.12)
 }
-/** The limit switch: a small click up at the drum, the contacts fall open, and the motor is braked down to nothing in a quarter of a second. */
+
 export function off(d: Dsp): Wave {
   const x = d.buf(0.6)
   d.add(x, d.peak(clack(d, 0.7, 0.3, 1.3)), 0.5, 0.002)
@@ -257,7 +248,7 @@ export function off(d: Dsp): Wave {
   d.add(x, d.peak(down), 0.34, 0.01)
   return d.seal(x, 0.0005, 0.12)
 }
-/** The two shoes of the brake clap onto their drum and rub until the shaft stands. */
+
 export function shoes(d: Dsp): Wave {
   const x = d.buf(0.45),
     rub = d.ring(
@@ -276,7 +267,7 @@ export function shoes(d: Dsp): Wave {
   d.add(x, d.peak(rub), 0.4, 0.006)
   return d.seal(x, 0.0005, 0.06)
 }
-/** The shaft stands and all that hangs from it does not: the bar bounces, the chain whips, and it swings until it is still. */
+
 export function rest(d: Dsp): Wave {
   const x = d.buf(1.3)
   d.add(x, thud(d, 74, 0.2, some(d, SLAT, 0.05)), 1, 0.004)

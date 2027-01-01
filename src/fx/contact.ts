@@ -1,38 +1,41 @@
-// Where things meet, less light gets in: feet on the floor, a crate against the wall, fingers round a grip. This looks at how far away
-// everything in the picture is and works out for each point how much of the sky above it is covered by what stands close by (the horizon
-// method of Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion", 2016). Half as many points as the
-// picture along each side, then a blur that stops at edges. The picture takes it in frame.ts, where bright light keeps its strength.
 import * as THREE from 'three'
+import { uniform as u, type DrawPass, type MakePass, type Quality } from './pass.ts'
 
-/** How the gun on screen is drawn: src/weapons/rig.ts squeezes its depth into this first part, so that it never cuts into a wall. A test holds the two together. */
 export const GUN_DEPTH = 0.06
-/** Metres. The baked light knows the walls and the machines already, so this is for what is close, and shorter still for the gun in front of the eye. */
+
 const REACH = 0.6,
   GUN_REACH = 0.045,
   FAR = 16
-/** How many ways to look, and how many steps each way. */
-const WAYS = { high: [2, 5], low: [1, 4] } as const
-const u = <T>(value: T) => ({ value })
 
-/** What a shader needs to read the depth of the picture. sees(p).x: metres from the eye, .y: 1 for the gun. turned: 1 when the renderer counts depth from far to near;
- *  counted back, the gun lies in the first part again. */
+const WAYS = { high: [2, 5], low: [1, 4] } as const
+
 export const DEPTH = `
   uniform highp sampler2D depth;uniform float turned;uniform vec4 glass;
   vec2 sees(ivec2 p){float d=abs(turned-texelFetch(depth,p,0).r),gun=step(d,${GUN_DEPTH.toFixed(3)});return vec2(1./(glass.z+glass.w*(gun>.5?d/${GUN_DEPTH.toFixed(3)}:d)),gun);}`
 
-/** GLSL: which of sixteen neighbours this is, the same in each picture, for `cell`. The blurs take exactly these sixteen together. */
 export const SIXTEEN = 'turn=(float((((cell.x+cell.y)&3)<<2)+(cell.x&3))+.5)*.0625'
+
+export interface DepthUniforms {
+  depth: THREE.IUniform<THREE.DepthTexture>
+  turned: THREE.IUniform<number>
+  glass: THREE.IUniform<THREE.Vector4>
+}
+
+export interface Contact {
+  places: THREE.Texture
+  uniforms: DepthUniforms & { contact: THREE.IUniform<THREE.Texture> }
+  resize(w: number, h: number): void
+  quality(q: Quality): void
+  render(camera: THREE.PerspectiveCamera, fog: number): void
+  dispose(): void
+}
 
 export function createContact(
   scene: THREE.WebGLRenderTarget,
-  pass: (
-    uniforms: Record<string, THREE.IUniform>,
-    fragmentShader: string,
-    defines?: Record<string, unknown>,
-  ) => THREE.ShaderMaterial,
-  draw: (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => void,
+  pass: MakePass,
+  draw: DrawPass,
   reversed = false,
-) {
+): Contact {
   const small = {
     type: THREE.HalfFloatType,
     format: THREE.RGFormat,
@@ -108,19 +111,17 @@ export function createContact(
   }`,
   )
   return {
-    /** How open each point of the small picture is, and how far away: less than 0 for the gun. */
     places: raw.texture,
-    /** For the shader that takes it. */
     uniforms: { depth: shared.depth, turned: shared.turned, glass: shared.glass, contact: u(calm.texture) },
-    resize(w: number, h: number) {
+    resize(w, h) {
       const a = Math.max(1, w >> 1),
         b = Math.max(1, h >> 1)
       raw.setSize(a, b)
       calm.setSize(a, b)
       shared.size.value.set(w, h)
-      ;(blur.uniforms.last!.value as THREE.Vector2).set(a - 1, b - 1)
+      ;(blur.uniforms.last.value as THREE.Vector2).set(a - 1, b - 1)
     },
-    quality(q: 'high' | 'low') {
+    quality(q) {
       const [ways, steps] = WAYS[q]
       if (look.defines.WAYS !== ways) {
         look.defines.WAYS = ways
@@ -128,12 +129,11 @@ export function createContact(
         look.needsUpdate = true
       }
     },
-    /** After the scene is drawn, before the picture is put together. */
-    render(camera: THREE.PerspectiveCamera, fog: number) {
+    render(camera, fog) {
       const p = camera.projectionMatrix.elements,
         { near, far } = camera
-      shared.glass.value.set(1 / p[0]!, 1 / p[5]!, 1 / near, 1 / far - 1 / near)
-      shared.tall.value = shared.size.value.y * 0.5 * p[5]!
+      shared.glass.value.set(1 / p[0], 1 / p[5], 1 / near, 1 / far - 1 / near)
+      shared.tall.value = shared.size.value.y * 0.5 * p[5]
       shared.fog.value = fog
       draw(look, raw)
       draw(blur, calm)
@@ -147,7 +147,7 @@ export function createContact(
     },
   }
 }
-/** float touch(vec2 uv, out vec3 air): how open the place is, 0..1, and the haze before it. Takes the four nearest points of the small picture, those on the same surface first. */
+
 export const CONTACT =
   DEPTH +
   `

@@ -1,57 +1,43 @@
-// The camera: a linear half-float picture with several samples a pixel, a little bloom, a filmic curve, grain, a vignette,
-// and what happens to the eye behind it: hits, blood loss, water on the lens. Colour is converted once, at the very end.
 import * as THREE from 'three'
 import type { Glows } from '../contract.ts'
 import { CONTACT, createContact } from './contact.ts'
 import { FOCUS } from './focus.ts'
 import { createHaze } from './haze.ts'
-import { createSpatter, SPATTER } from './spatter.ts'
+import { uniform as u, type DrawPass, type MakePass, type Quality } from './pass.ts'
+import { createSpatter, SPATTER, type Spatter } from './spatter.ts'
 import { toneCube, TONED } from './tone.ts'
 
 export const DROPS = 14,
   HITS = 3
-/** What the drops on the eye do to light that goes through them, and what comes back from them: blood, or the water that is there instead when somebody wants no blood. */
+
 const BLOOD = { stain: new THREE.Vector3(3.4, 17, 19), own: new THREE.Vector3(0.17, 0.004, 0.003) },
   MURK = { stain: new THREE.Vector3(1.5, 0.85, 0.8), own: new THREE.Vector3(0.09, 0.13, 0.12) }
+
 const LEVELS = 5
-/** How far the eye opens. at: stops at which it does nothing. share: how much of the difference it makes up for. most: stops. */
+
 const EYE = { at: -4.1, share: 0.55, most: 2.6 }
 const full = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
-const u = <T>(value: T) => ({ value })
 
 export interface Look {
   exposure: number
-  /** 0..1: colour drained, edges closed. */
   low: number
-  /** Turned away from grey by this much more. The run is over, or the player lies down. */
   grey: number
-  /** To black. */
   fade: number
-  /** Colours pulled apart for a moment. */
   jolt: number
-  /** The camera flies towards the middle of the picture: how far that smears it, as a part of the way from the middle to the edge. */
   rush: number
-  /** 0..1: the sides go dark, and what is in the middle counts. */
   focus: number
-  /** Focus distance in metres and visibility. Zero leaves the finishing lens off. */
   subject: THREE.Vector2
-  /** 0..1: the middle opens up while they do. For a dark room: a bright sky would flicker with everything that passes in front of it. */
   lift: number
-  /** What stays sharp in bullet time, see focus.ts. w is 0 at any other time. */
   spot: THREE.Vector4
-  /** 0..1: colours go to grey, and what is clearly red hardly does. */
   pale: number
-  /** A tint that washes over everything for a moment: rgb and strength. */
   wash: THREE.Vector4
-  /** x, y: from which side of the picture. z: how strong. */
   hits: THREE.Vector3[]
-  /** x, y in heights from the middle, z radius, w how long it is stretched. */
   drops: THREE.Vector4[]
-  /** Whether the spatter on the eye is blood, and whether it is seen at all: not from outside. */
   gore: boolean
   eye: boolean
   dropCount: number
 }
+
 export function createLook(): Look {
   return {
     exposure: 1,
@@ -74,10 +60,20 @@ export function createLook(): Look {
   }
 }
 
-/** random: for the drops on the eye. */
-export function createFrame(renderer: THREE.WebGLRenderer, random: () => number) {
+export interface Frame {
+  spatter: Spatter
+  target: THREE.WebGLRenderTarget
+  set keen(share: number)
+  blink(): void
+  seen(): THREE.WebGLRenderTarget
+  resize(quality: Quality): void
+  render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows): void
+  dispose(): void
+}
+
+export function createFrame(renderer: THREE.WebGLRenderer, random: () => number): Frame {
   const gl = renderer.getContext() as WebGL2RenderingContext
-  /** What the card can do for this very format, which can be less than for the canvas. */
+
   const supported = (format: number) =>
     Array.from((gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null) ?? [])
   const depth = supported(gl.DEPTH_COMPONENT24)
@@ -98,7 +94,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   })
   const downs = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, flat)),
     ups = Array.from({ length: LEVELS - 1 }, () => new THREE.WebGLRenderTarget(4, 4, flat))
-  const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, defines = {}) =>
+  const pass: MakePass = (uniforms, fragmentShader, defines = {}) =>
     new THREE.ShaderMaterial({
       uniforms,
       defines,
@@ -109,15 +105,10 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       toneMapped: false,
     })
 
-  // A pixel that is not a number must not get past the first look at the scene: the bloom would spread it over the whole picture, and the
-  // eye would keep it for good. min and max give one or the other of two values for it, each renderer its own, so this looks at the bits.
-  // A highlight that is too bright for the picture is infinite and no mistake: it is held to `top` like every other.
   const SANE = `
   bool odd(float x){return (floatBitsToUint(x)&0x7fffffffu)>0x7f800000u;}
   vec3 sane(vec3 c,float top){return odd(c.r)||odd(c.g)||odd(c.b)?vec3(0.):clamp(c,0.,top);}`
 
-  // 13 taps, so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels
-  // and lets only light through that is brighter than a lit wall.
   const down = pass(
     { map: u<THREE.Texture | null>(null), pixel: u(new THREE.Vector2()), first: u(0) },
     SANE +
@@ -140,8 +131,6 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   void main(){gl_FragColor=vec4((s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2.+s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.*.9+texture2D(base,vUv).rgb,1.);}`,
   )
 
-  // The eye gets used to the dark. A small picture of how bright things are, in stops, is averaged by its own mipmaps down to
-  // one point, and `seen` follows that point. What the player looks at counts, the gun in the corner hardly does.
   const meter = new THREE.WebGLRenderTarget(64, 64, {
     ...flat,
     minFilter: THREE.LinearMipmapLinearFilter,
@@ -182,8 +171,8 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   quad.frustumCulled = false
   post.add(quad)
   post.matrixWorldAutoUpdate = false
-  const draw = (material: THREE.Material, to: THREE.WebGLRenderTarget | null) => {
-    quad.material = material as THREE.MeshBasicMaterial
+  const draw: DrawPass = (material, to) => {
+    quad.material = material
     renderer.setRenderTarget(to)
     renderer.render(post, lens)
   }
@@ -210,7 +199,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       stain: u(BLOOD.stain),
       own: u(BLOOD.own),
       map: u(scene.texture),
-      bloom: u(ups[0]!.texture),
+      bloom: u(ups[0].texture),
       pixel: u(new THREE.Vector2()),
       aspect: u(1),
       time: u(0),
@@ -391,20 +380,14 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   return {
     spatter,
     target: scene,
-    /** The next picture is a new place: the eye is used to it at once. */
     blink() {
       fresh = true
     },
-    seen: () => seen[odd]!,
-    get samples() {
-      return scene.samples
-    },
-    /** How much is done against the softness of a picture that is stretched, 0 to 1. */
+    seen: () => seen[odd],
     set keen(k: number) {
-      end.uniforms.keen!.value = k
+      end.uniforms.keen.value = k
     },
-    /** Match the canvas and keep the same supported sample count across resizes and quality changes. */
-    resize(quality: 'high' | 'low') {
+    resize(quality) {
       renderer.getDrawingBufferSize(size)
       const w = Math.max(2, size.x),
         h = Math.max(2, size.y)
@@ -416,66 +399,64 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       haze.quality(quality)
       downs.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
       ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
-      ;(end.uniforms.pixel!.value as THREE.Vector2).set(1 / w, 1 / h)
-      end.uniforms.aspect!.value = w / h
+      ;(end.uniforms.pixel.value as THREE.Vector2).set(1 / w, 1 / h)
+      end.uniforms.aspect.value = w / h
     },
-    /** watched: seconds the eye had to get used to what it sees. 0 in the pause, where the picture must not change. */
-    render(world: THREE.Scene, camera: THREE.Camera, look: Look, time: number, watched: number, glows?: Glows) {
+    render(world, camera, look, time, watched, glows) {
       renderer.setRenderTarget(scene)
       renderer.render(world, camera)
       const auto = renderer.shadowMap.autoUpdate
-      renderer.shadowMap.autoUpdate = false // the passes below have no shadows of their own
+      renderer.shadowMap.autoUpdate = false
       const density = world.fog instanceof THREE.FogExp2 ? world.fog.density : 0
       contact.render(camera as THREE.PerspectiveCamera, density)
       haze.render(camera, glows, density)
       let from = scene
       for (let i = 0; i < used; i++) {
-        down.uniforms.map!.value = from.texture
-        ;(down.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
-        down.uniforms.first!.value = i ? 0 : 1
-        draw(down, downs[i]!)
+        down.uniforms.map.value = from.texture
+        ;(down.uniforms.pixel.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
+        down.uniforms.first.value = i ? 0 : 1
+        draw(down, downs[i])
         from = downs[i]!
       }
       for (let i = used - 2; i >= 0; i--) {
-        up.uniforms.map!.value = from.texture
-        up.uniforms.base!.value = downs[i]!.texture
-        ;(up.uniforms.pixel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
-        draw(up, ups[i]!)
+        up.uniforms.map.value = from.texture
+        up.uniforms.base.value = downs[i].texture
+        ;(up.uniforms.pixel.value as THREE.Vector2).set(1 / from.width, 1 / from.height)
+        draw(up, ups[i])
         from = ups[i]!
       }
-      // A fresh eye looks once, in the pause too. After a graphics reset the pause is on, what it was used to is lost, and
-      // without this look the picture would be a dark one until the game goes on.
+
       if (fresh || watched > 0) {
         draw(measure, meter)
-        adapt.uniforms.last!.value = seen[odd]!.texture
-        adapt.uniforms.k!.value = fresh ? 1 : 1 - Math.exp(-watched * 0.9)
+        adapt.uniforms.last.value = seen[odd].texture
+        adapt.uniforms.k.value = fresh ? 1 : 1 - Math.exp(-watched * 0.9)
         odd = 1 - odd
         fresh = false
-        draw(adapt, seen[odd]!)
+        draw(adapt, seen[odd])
       }
       const e = end.uniforms
-      e.subject!.value = look.subject
-      e.seen!.value = seen[odd]!.texture
-      e.time!.value = time
-      e.exposure!.value = look.exposure
-      e.low!.value = look.low
-      e.grey!.value = look.grey
-      e.fade!.value = look.fade
-      e.jolt!.value = look.jolt
-      e.rush!.value = look.rush
-      e.focus!.value = look.focus
-      e.spot!.value = look.spot
-      e.pale!.value = look.pale
-      e.lift!.value = look.lift
-      e.wash!.value = look.wash
-      e.hits!.value = look.hits
-      e.drops!.value = look.drops
-      e.dropCount!.value = look.dropCount
+      e.subject.value = look.subject
+      e.seen.value = seen[odd].texture
+      e.time.value = time
+      e.exposure.value = look.exposure
+      e.low.value = look.low
+      e.grey.value = look.grey
+      e.fade.value = look.fade
+      e.jolt.value = look.jolt
+      e.rush.value = look.rush
+      e.focus.value = look.focus
+      e.spot.value = look.spot
+      e.pale.value = look.pale
+      e.lift.value = look.lift
+      e.wash.value = look.wash
+      e.hits.value = look.hits
+      e.drops.value = look.drops
+      e.dropCount.value = look.dropCount
       spatter.render()
       if (!look.eye) spatter.uniforms.filmed.value = 0
       const kind = look.gore ? BLOOD : MURK
-      e.stain!.value = kind.stain
-      e.own!.value = kind.own
+      e.stain.value = kind.stain
+      e.own.value = kind.own
       draw(end, null)
       renderer.shadowMap.autoUpdate = auto
     },

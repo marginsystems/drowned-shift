@@ -1,10 +1,9 @@
-// The cannery itself: sea, wind, rain on tin, drips, steel that complains, lamps, a boiler, and the tide with its horn.
 import { type Dsp, glide, path, swell, type Mode, type Wave } from '../dsp.ts'
 import { splash } from './dead.ts'
 import { creak } from './things.ts'
 
 const pair = (f: (side: number) => Wave): [Wave, Wave] => [f(-1), f(1)]
-/** Waves on a wall, some seconds apart, each its own size. */
+
 export const sea = (d: Dsp): [Wave, Wave] => {
   const waves = Array.from({ length: 3 }, (_, i) => [i * 3.6 + d.rand(0.2, 0.9), d.rand(0.6, 1)])
   return pair(side => {
@@ -20,9 +19,9 @@ export const sea = (d: Dsp): [Wave, Wave] => {
     return d.loop(x, 1)
   })
 }
-/** Only the air. What it does with the gaps in the wall is played live, so that it never repeats. */
+
 export const wind = (d: Dsp): [Wave, Wave] => pair(() => d.loop(d.high(d.pink(9), 60), 1))
-/** Thousands of drops on a tin roof: each one a tick with the sheet under it. */
+
 export const rain = (d: Dsp): [Wave, Wave] =>
   pair(() => {
     const s = 7,
@@ -39,7 +38,7 @@ export const rain = (d: Dsp): [Wave, Wave] =>
     d.add(x, d.low(d.high(d.white(s), 5200), 12500), 0.035)
     return d.loop(x, 0.5)
   })
-/** The same rain from right under the roof: big drops, the sheet that drums under them, and the patter of it. From 250 Hz to 1.5 kHz it leaves room for the voices of the drowned. */
+
 export const roof = (d: Dsp): [Wave, Wave] =>
   pair(() => {
     const s = 7.7,
@@ -57,7 +56,7 @@ export const roof = (d: Dsp): [Wave, Wave] =>
     d.add(x, d.low(d.high(d.high(d.pink(s), 2400), 2400), 6500), 0.25)
     return d.loop(x, 0.5)
   })
-/** Fifty times a second, and all that rattles with it. */
+
 export const lamps = (d: Dsp): Wave =>
   d.fill(2, t => {
     const p = t * 2 * Math.PI * 100
@@ -72,7 +71,7 @@ export const lamps = (d: Dsp): Wave =>
       0.4
     )
   })
-/** The furnace breathes; behind it water knocks in a pipe. */
+
 export const boiler = (d: Dsp): [Wave, Wave] =>
   pair(side => {
     const s = 8.6,
@@ -96,7 +95,7 @@ export const boiler = (d: Dsp): [Wave, Wave] =>
       )
     return d.loop(x, 0.6)
   })
-/** Cold pipes and a compressor two walls away. */
+
 export const frost = (d: Dsp): Wave => {
   const s = 6.4,
     x = d.low(d.pulses(s, 24.5, 0.05, 0.5), 190)
@@ -114,7 +113,7 @@ export function drip(d: Dsp): Wave {
   if (d.r() < 0.5) d.add(x, d.env(d.sine(0.07, glide(f * 1.5, f * 2.3, 0.03)), 0.001, 0.04), 0.4, d.rand(0.05, 0.1))
   return d.seal(x, 0.0004, 0.04)
 }
-/** A drop on hot iron: it dances for a moment and is gone. */
+
 export function sizzle(d: Dsp): Wave {
   const s = 0.75,
     x = d.buf(s),
@@ -141,7 +140,7 @@ export function sizzle(d: Dsp): Wave {
   )
   return d.seal(x, 0.0005, 0.12)
 }
-/** Steel that carries a building and feels the sea: slow slips through a long beam. */
+
 export function groan(d: Dsp): Wave {
   const s = d.rand(2, 3.6),
     f = d.hz(31, 62),
@@ -170,6 +169,7 @@ export function groan(d: Dsp): Wave {
     )
   return d.seal(y, 0.02, 0.4)
 }
+
 export function thunder(d: Dsp): Wave {
   const s = 6,
     x = d.buf(s)
@@ -181,7 +181,7 @@ export function thunder(d: Dsp): Wave {
   }
   return d.seal(x, 0.05, 1)
 }
-/** A stroke close by. The air tears in a row of small cracks that run together, and breaks; what is left of it rolls away as thunder does. */
+
 export function clap(d: Dsp): Wave {
   const s = 6,
     x = d.buf(s),
@@ -206,7 +206,7 @@ export function clap(d: Dsp): Wave {
   }
   return d.seal(x, 0.001, 1)
 }
-/** The buoy out in the roads: four clappers, a cracked bronze, struck when the swell says so. */
+
 export function buoy(d: Dsp): Wave {
   const x = d.buf(6.5),
     f = 392
@@ -238,8 +238,6 @@ export function buoy(d: Dsp): Wave {
   return d.seal(x, 0.001, 0.8)
 }
 
-// ---- what each room does by itself, and no other
-/** Packing hall: a chain over the tables swings, and its hook touches the next one. */
 export function hooks(d: Dsp): Wave {
   const s = 3.4,
     x = d.buf(s + 0.8),
@@ -273,7 +271,7 @@ export function hooks(d: Dsp): Wave {
   d.low(x, 4200)
   return d.seal(x, 0.002, 0.2)
 }
-/** Packing hall: the wind gets under a sheet of the roof and lets it go again. */
+
 export function flap(d: Dsp): Wave {
   const s = 2.2,
     x = d.buf(s),
@@ -299,9 +297,8 @@ export function flap(d: Dsp): Wave {
     )
   return d.seal(x, 0.02, 0.2)
 }
-/** Cold store: ice lets go somewhere in the wall. The high of the crack runs ahead of the low, as it does in a sheet. */
+
 export function ice(d: Dsp): Wave {
-  // The first one and up to seven after it, the last of them 1.88 s in at the latest.
   const x = d.buf(2.1),
     one = (hi: number, lo: number, sec: number) =>
       d.mix(
@@ -314,7 +311,7 @@ export function ice(d: Dsp): Wave {
   d.low(x, 3600)
   return d.seal(x, 0.0006, 0.1)
 }
-/** Cold store: what hangs there turns on its hook, and knocks against its neighbour, frozen hard. */
+
 export function sway(d: Dsp): Wave {
   const x = d.buf(2.4)
   d.add(
@@ -356,7 +353,7 @@ export function sway(d: Dsp): Wave {
     )
   return d.seal(x, 0.01, 0.15)
 }
-/** Boiler house: a valve lifts, lets some steam go, and sits down again. */
+
 export function valve(d: Dsp): Wave {
   const s = d.rand(1.3, 2.4),
     x = d.buf(s + 0.5),
@@ -378,7 +375,7 @@ export function valve(d: Dsp): Wave {
   d.add(x, knock(), 0.8, s * 0.93)
   return d.seal(x, 0.001, 0.1)
 }
-/** Boiler house: water hammers in a pipe and runs away along it. */
+
 export function pipe(d: Dsp): Wave {
   const x = d.buf(3.2),
     n = 4 + Math.floor(d.r() * 5),
@@ -402,7 +399,7 @@ export function pipe(d: Dsp): Wave {
   }
   return d.seal(x, 0.0008, 0.2)
 }
-/** Slipway: a mooring rope takes the weight of a boat, and gives it back. */
+
 export function rope(d: Dsp): Wave {
   const s = d.rand(1.6, 2.6),
     x = d.buf(s * 2),
@@ -417,7 +414,7 @@ export function rope(d: Dsp): Wave {
   d.high(d.high(x, 210), 210)
   return d.seal(x, 0.02, 0.2)
 }
-/** Slipway: a halyard beats against its mast as long as the gust lasts. */
+
 export function halyard(d: Dsp): Wave {
   const x = d.buf(4.2),
     f = d.rand(560, 720)
@@ -441,7 +438,7 @@ export function halyard(d: Dsp): Wave {
   d.low(x, 3000)
   return d.seal(x, 0.001, 0.5)
 }
-/** Slipway: a wave comes in under the boards and slaps them from below. */
+
 export function lap(d: Dsp): Wave {
   const at = [d.rand(0.05, 0.2)]
   while (at.length < 2 || (at.length < 4 && d.r() < 0.5)) at.push(at[at.length - 1] + d.rand(0.4, 0.7))
@@ -466,7 +463,6 @@ export function lap(d: Dsp): Wave {
   return d.seal(x, 0.004, 0.2)
 }
 
-/** The harbour horn. Compressed air through a slotted piston: it grunts, holds a rough low note, and falls off the end. */
 export function horn(d: Dsp): Wave {
   const s = 5.4,
     f = 87.3,
@@ -484,10 +480,10 @@ export function horn(d: Dsp): Wave {
     )
   d.gain(d.peak(bell), loud)
   d.drive(bell, 2.1)
-  // Heard across water: the sea wall and the hill give it back.
+
   return d.seal(d.slap(bell, [0.42, 0.55, 0.8], 0.4, 900, 0.1), 0.01, 0.6)
 }
-/** Slack water: the sea lets its breath go, the last of it runs out between stones, and it is quiet. */
+
 export function release(d: Dsp): Wave {
   const s = 5.5,
     x = d.low(d.pink(s), path([0, 380], [0.9, 2200], [2.6, 700], [s, 180]))
@@ -510,7 +506,7 @@ export function release(d: Dsp): Wave {
     d.add(x, d.gain(d.sine(s, f), swell([0, 0], [1.4, 1], [3, 0.6], [s, 0])), v * 0.5)
   return d.seal(x, 0.02, 0.6)
 }
-/** Fog on the way, told in slack water: another ship, very far out, that calls twice and gets no answer. */
+
 export function fogComes(d: Dsp): Wave {
   const s = 7,
     x = d.buf(s),
@@ -524,7 +520,7 @@ export function fogComes(d: Dsp): Wave {
   d.low(x, 520)
   return d.seal(d.slap(x, [0.7, 0.9], 0.45, 300, 0.2), 0.02, 0.8)
 }
-/** A rush on the way: the sea is drawn out over stones, much too fast, and chains go slack all along the quay. */
+
 export function rushComes(d: Dsp): Wave {
   const s = 3.6,
     x = d.band(d.white(s), path([0, 900], [0.5, 2600], [2.6, 420], [s, 260]), 0.5)
@@ -550,7 +546,7 @@ export function rushComes(d: Dsp): Wave {
   d.add(x, d.gain(d.sine(s, path([0, 62], [2.6, 34])), swell([0, 0], [1.8, 1], [2.9, 0])), 0.8)
   return d.seal(x, 0.01, 0.3)
 }
-/** The water reaches the sill. */
+
 export const swash = (d: Dsp): Wave =>
   d.seal(
     d.mix(

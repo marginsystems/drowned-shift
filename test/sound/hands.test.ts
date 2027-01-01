@@ -1,4 +1,3 @@
-// What the hands do with the gun between the stages of a reload, each at its moment and none of it twice.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Events } from '../../src/contract.ts'
@@ -22,6 +21,7 @@ const param = () => {
   }
   return p
 }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -33,6 +33,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
@@ -53,6 +54,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
       n[k] = param()
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -60,13 +62,16 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 interface Heard {
   name: string
   at: Place | null
   s: Strip | null
   t: number
 }
+
 let floor: string | null, ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
+
 beforeEach(() => {
   heard = []
   floor = 'concrete'
@@ -110,6 +115,7 @@ beforeEach(() => {
   }
   heard = []
 })
+
 const run = (sec: number) => {
   for (let i = 0; i < Math.round(sec * 60); i++) {
     card.currentTime += 1 / 60
@@ -118,9 +124,11 @@ const run = (sec: number) => {
     desk.frame(1 / 60, 0)
   }
 }
+
 const stage = (weapon: string, s: Events['weapon:reload']['stage']) =>
     ctx.bus.emit('weapon:reload', { weapon, seconds: 2, stage: s }),
   handle = (weapon: string, what: Events['weapon:handle']['what']) => ctx.bus.emit('weapon:handle', { weapon, what })
+
 const names = () => heard.map(h => h.name),
   slot = (id: string, level?: number) => {
     ;(ctx.weapons as unknown as { slots: unknown[]; active: number }).slots = [{ id, level }]
@@ -131,6 +139,7 @@ describe('a magazine', () => {
     for (const s of ['start', 'out', 'in', 'done'] as const) stage('smg', s)
     expect(names()).toEqual(['start.smg', 'out.smg', 'in.smg', 'done.smg'])
   })
+
   it('that flies is heard when it leaves, not once more at the end of the stage, and lands half a second later beside the player', () => {
     stage('smg', 'start')
     handle('smg', 'drop')
@@ -147,6 +156,7 @@ describe('a magazine', () => {
     stage('smg', 'rack')
     expect(names()).toEqual(['in.smg', 'rack.smg'])
   })
+
   it('is forgotten with the next reload', () => {
     stage('smg', 'start')
     handle('smg', 'drop')
@@ -155,6 +165,7 @@ describe('a magazine', () => {
     stage('smg', 'out')
     expect(names()).toEqual(['start.smg', 'out.smg'])
   })
+
   it('lands on what is there', () => {
     for (const [on, name] of [
       ['concrete', 'stone'],
@@ -176,6 +187,7 @@ describe('a magazine', () => {
     handle('smg', 'drop')
     expect(names().at(-1)).toBe('magazine.water')
   })
+
   it('sounds different on each floor, and never louder than the hands', () => {
     const low = (n: string) => {
       let sum = 0
@@ -200,7 +212,7 @@ describe('a magazine', () => {
     expect(low('magazine.wood')).toBeGreaterThan(low('magazine.stone') * 3)
     for (const f of ['stone', 'wood', 'grate', 'water'])
       expect(CUES[`magazine.${f}`].level).toBeLessThan(CUES['out.smg'].level)
-    // Between the first bounce and the second a grating still rings, and stone does not.
+
     const rings = (n: string) => {
       let sum = 0
       for (let i = 0; i < CUES[n].n; i++) {
@@ -220,6 +232,7 @@ describe('a magazine', () => {
     expect(rings('magazine.grate')).toBeGreaterThan(rings('magazine.stone') * 3)
   })
 })
+
 describe('the double barrel', () => {
   it('plays one soft flick per toss and waits for the shell to land', () => {
     handle('pump', 'spin')
@@ -238,6 +251,7 @@ describe('the double barrel', () => {
       expect(channels[0].length / rate).toBeLessThan(0.11)
     }
   })
+
   it('keeps the action shut through both shots and only extracts on opening', () => {
     for (let i = 0; i < 2; i++) {
       ctx.bus.emit('weapon:fire', { weapon: 'pump', origin: v(), dir: v(0, 0, -1), muzzle: v() })
@@ -261,6 +275,7 @@ describe('the double barrel', () => {
     stage('pump', 'done')
     expect(names().filter(n => n.endsWith('.pump'))).toEqual(['in.pump', 'in.pump', 'throw.pump', 'done.pump'])
   })
+
   it('seats only the shells that made it in, even after a swap and a fresh opening', () => {
     stage('pump', 'start')
     handle('pump', 'knock')
@@ -282,6 +297,7 @@ describe('the double barrel', () => {
     expect(names()).toEqual(['start.pump', 'knock.pump', 'out.pump', 'in.pump', 'throw.pump', 'done.pump'])
   })
 })
+
 describe('an overhauled gun', () => {
   it('gets its second knock, each gun its own', () => {
     const guns = ['carbine', 'smg', 'lmg', 'harpoon']
@@ -290,7 +306,7 @@ describe('an overhauled gun', () => {
       handle(id, 'knock')
       expect(names()).toEqual([`knock.${id}`])
     }
-    // Not only by name: laid over each other, no two of them are the same.
+
     const like = (a: string, b: string) => {
       const x = bake(`knock.${a}`, 0).channels[0],
         y = bake(`knock.${b}`, 0).channels[0]
@@ -306,6 +322,7 @@ describe('an overhauled gun', () => {
     }
     for (const a of guns) for (const b of guns) if (a < b) expect(like(a, b), `${a} and ${b}`).toBeLessThan(0.75)
   })
+
   it('that is thrown shut is heard then, and the double or the lever not once more after it', () => {
     for (const id of ['pump', 'lever']) {
       stage(id, 'start')
@@ -321,6 +338,7 @@ describe('an overhauled gun', () => {
       expect(names()).toEqual([`start.${id}`, `rack.${id}`])
     }
   })
+
   it('the flare gun shuts by hand until it is overhauled, and then with the throw that comes after', () => {
     slot('flare')
     stage('flare', 'start')
@@ -334,6 +352,7 @@ describe('an overhauled gun', () => {
     handle('flare', 'throw')
     expect(names().at(-1)).toBe('throw.flare')
   })
+
   it('turns around the finger, and a shot, another gun or a reload ends the sound of it', () => {
     for (const end of [
       () => ctx.bus.emit('weapon:fire', { weapon: 'sidearm', origin: v(), dir: v(0, 0, -1), muzzle: v(0, 1, -1) }),
@@ -356,6 +375,7 @@ describe('an overhauled gun', () => {
       run(1)
     }
   })
+
   it('makes no sound for what its gun does not have, and none for a gun nobody knows', () => {
     handle('lever', 'knock')
     handle('sidearm', 'throw')

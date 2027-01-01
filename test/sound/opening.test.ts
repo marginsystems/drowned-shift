@@ -1,4 +1,3 @@
-// The opening shot by ear: out in the storm first, in the hall at its end, and in the hall at once when a press ends it.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBus } from '../../src/core/bus.ts'
@@ -21,19 +20,24 @@ const param = () => {
   }
   return p
 }
+
 const node = (): Record<string, unknown> =>
-  new Proxy({ connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} } as Record<string, unknown>, {
-    get: (o, k: string) =>
-      k in o
-        ? o[k]
-        : /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|position[XYZ]|pan|detune)$/.test(k)
-          ? (o[k] = param())
-          : undefined,
-    set: (o, k: string, v) => {
-      o[k] = v
-      return true
+  new Proxy<Record<string, unknown>>(
+    { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} },
+    {
+      get: (o, k: string) =>
+        k in o
+          ? o[k]
+          : /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|position[XYZ]|pan|detune)$/.test(k)
+            ? (o[k] = param())
+            : undefined,
+      set: (o, k: string, v: unknown) => {
+        o[k] = v
+        return true
+      },
     },
-  })
+  )
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -50,11 +54,13 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 let ctx: Ctx,
   desk: Desk,
   card: Record<string, unknown> & { currentTime: number },
   heard: { name: string; more: number }[],
   stopped: string[]
+
 beforeEach(() => {
   card = {
     currentTime: 0,
@@ -128,6 +134,7 @@ beforeEach(() => {
     stop(s, over)
   }
 })
+
 const F = 1 / 60,
   frame = () => {
     card.currentTime += F
@@ -138,10 +145,10 @@ const F = 1 / 60,
   run = (sec: number) => {
     for (let i = 0; i < Math.round(sec / F); i++) frame()
   }
-/** The shot from one place in it to another, at so many pictures a second. */
-/** Where the stroke of lightning is, see FIRST_STROKE of the world. */
+
 const STROKE = 0.12,
   strike = () => ctx.bus.emit('lightning', {})
+
 const shot = (from: number, to: number, kind = 'opening', each = F / 5) => {
     for (let k = from; k < to; k += each) {
       ctx.fx.shot = { kind, seconds: 5, k }
@@ -152,10 +159,12 @@ const shot = (from: number, to: number, kind = 'opening', each = F / 5) => {
   over = () => {
     ctx.fx.shot = null
   }
+
 const line = (id: string) =>
     (desk.air as unknown as { lines: Map<string, { was: number; hz: number }> }).lines.get(id)!,
   hall = () => (desk.mixer as unknown as { hall: string }).hall,
   said = (n: string) => heard.filter(h => h.name === n)
+
 const BEDS = ['sea', 'wind', 'rain', 'roof', 'lamps', 'boiler', 'frost'] as const,
   inside = () => {
     const l = BEDS.map(id => line(id).was)
@@ -176,6 +185,7 @@ describe('the opening shot', () => {
     for (const id of ['lamps', 'roof', 'boiler'] as const) expect(line(id).was, id).toBeLessThan(0.03)
     expect(hall()).toBe('slip')
   })
+
   it('ends in the hall as it always sounds, so that nothing jumps when it is over', () => {
     run(1)
     shot(0, 1)
@@ -187,20 +197,20 @@ describe('the opening shot', () => {
       if (id !== 'wind') expect(Math.abs(line(id).was - was[i]), id).toBeLessThan(0.08)
     })
   })
+
   it('closes the storm first and lights the lamps last, never by a step', () => {
     run(1)
     shot(0, 0.6)
-    let sea = line('sea').was,
-      lamps = line('lamps').was
+    let sea = line('sea').was
     const most = (sea * F) / 0.06
     for (let k = 0.6; k < 1; k += F / 5) {
       shot(k, k + F / 10)
       expect(Math.abs(line('sea').was - sea)).toBeLessThan(most * 2.5)
       sea = line('sea').was
-      lamps = line('lamps').was
-      if (k < 0.68) expect(lamps).toBeLessThan(0.02)
+      if (k < 0.68) expect(line('lamps').was).toBeLessThan(0.02)
     }
   })
+
   it('is in the lee of the building along the windows, and in the hall with the cut of the camera', () => {
     run(1)
     shot(0, 0.38)
@@ -220,6 +230,7 @@ describe('the opening shot', () => {
     shot(0.75, 0.84)
     inside()
   })
+
   it('hears the horn through the wall after the cut, and it goes on', () => {
     run(1)
     shot(0, 0.69)
@@ -230,6 +241,7 @@ describe('the opening shot', () => {
     expect(horn.name).toBe('horn')
     expect(stopped).toEqual([])
   })
+
   it('has the thunder of its stroke and the horn once each, also when frames are missing, and the horn is softer than that of a tide', () => {
     run(1)
     shot(0, 1, 'opening', 0.21)
@@ -240,6 +252,7 @@ describe('the opening shot', () => {
     ctx.bus.emit('tide:start', { tide: 1, total: 6 })
     expect(said('horn')[1].more).toBe(0)
   })
+
   for (const k of [0.1, 0.15, 0.25, 0.5, 0.8, 0.94, 0.97, 0.99])
     it(`is in the hall 0.3 s after a press at ${k}, and thunder and horn are gone`, () => {
       run(1)
@@ -251,6 +264,7 @@ describe('the opening shot', () => {
       run(2)
       expect(said('clap').length).toBe(k > 0.22 ? 1 : 0)
     })
+
   it('lets the horn ring out when it has come to its end, at any number of pictures a second', () => {
     for (const fps of [240, 60, 24]) {
       ctx.bus.emit('run:start', { seed: 1 })
@@ -267,6 +281,7 @@ describe('the opening shot', () => {
       expect(stopped, `${fps}`).toEqual(['clap 1.4', 'horn 1.4'])
     }
   })
+
   it('tells a press from the end to the picture, also on a slow machine', () => {
     for (const fps of [144, 60, 24, 12])
       for (const left of [1.1, 1.3, 2, 5]) {
@@ -285,6 +300,7 @@ describe('the opening shot', () => {
         expect(stopped, `${left} pictures left at ${fps}`).toEqual(['clap 0.2', 'horn 0.2'])
       }
   })
+
   it('needs no step of the simulation: fx plays it before the run, with a clock that comes up to 0', () => {
     ctx.bus.emit('run:start', { seed: 1 })
     heard = []
@@ -308,6 +324,7 @@ describe('the opening shot', () => {
     expect(heard.filter(h => /^(thunder|clap|horn)$/.test(h.name)).map(h => h.name)).toEqual(['clap', 'horn'])
     expect(stopped).toEqual(['clap 1.4', 'horn 1.4'])
   })
+
   it('has nothing of the rooms in it, no buoy and no groaning, and makes up for none of it afterwards', () => {
     run(1)
     heard = []
@@ -321,6 +338,7 @@ describe('the opening shot', () => {
     run(0.5)
     expect(heard.filter(h => own.includes(h.name)).length).toBeLessThan(3)
   })
+
   it('another shot changes nothing, and neither does a run without one', () => {
     run(1)
     shot(0, 1, 'last')
@@ -330,6 +348,7 @@ describe('the opening shot', () => {
     inside()
     expect(said('horn')).toEqual([])
   })
+
   it('does not go on in the menu, nor in the next run', () => {
     run(1)
     shot(0, 0.5)
@@ -343,6 +362,7 @@ describe('the opening shot', () => {
     shot(0, 0.4)
     expect(said('horn').length).toBe(1)
   })
+
   it('OUTSIDE has a value for each bed', () => {
     for (const id of BEDS) expect(OUTSIDE[id].length).toBe(2)
   })

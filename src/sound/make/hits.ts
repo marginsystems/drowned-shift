@@ -1,5 +1,3 @@
-// What a bullet meets, and what it did. A miss is dry and has a material. Flesh is a wet slap in the middle, the head a
-// bright bone crack over it, a kill drops the floor away underneath: three places on the scale, so eyes shut still works.
 import type { Surface } from '../../contract.ts'
 import { deal, type Dsp, glide, path, type Mode, type Wave } from '../dsp.ts'
 import { clack } from './guns.ts'
@@ -12,12 +10,14 @@ const PIPE: Mode[] = [
   [3720, 0.5, 0.14],
   [5230, 0.3, 0.09],
 ]
+
 const PLANK: Mode[] = [
   [210, 1, 0.06],
   [395, 0.8, 0.05],
   [730, 0.5, 0.035],
   [1240, 0.3, 0.02],
 ]
+
 const PANE: Mode[] = [
   [2350, 0.7, 0.16],
   [3480, 1, 0.13],
@@ -25,6 +25,7 @@ const PANE: Mode[] = [
   [6700, 0.6, 0.08],
   [9100, 0.4, 0.05],
 ]
+
 const ICE: Mode[] = [
   [1250, 0.6, 0.05],
   [2140, 1, 0.06],
@@ -44,7 +45,6 @@ function grit(d: Dsp, x: Wave, count: number, lo: number, hi: number, level: num
   }
 }
 
-/** A shot that hits the building. */
 export function impact(d: Dsp, surface: Surface): Wave {
   const x = d.buf(0.8),
     tick = (f: number, fade: number) => d.env(d.high(d.white(fade * 1.5), f), 0.00015, fade),
@@ -97,7 +97,6 @@ export function impact(d: Dsp, surface: Surface): Wave {
   return d.seal(x, 0.0001, 0.04)
 }
 
-/** A whole shell in a wall: one dull blow that shakes it, a crunch of what gives way, and no single crumb to be told from the next. */
 export function slam(d: Dsp): Wave {
   const x = d.buf(0.55),
     blow = d.env(
@@ -117,7 +116,6 @@ export function slam(d: Dsp): Wave {
   return d.seal(x, 0.0004, 0.06)
 }
 
-/** Wet meat: a slap around 300 to 900 Hz, hardly anything high in it. */
 export function flesh(d: Dsp): Wave {
   const x = d.buf(0.3),
     slap = d.env(d.low(d.high(d.white(0.12), 240), glide(1500, 420, 0.06), 1.1), 0.0006, 0.085)
@@ -133,7 +131,7 @@ export function flesh(d: Dsp): Wave {
   )
   return d.seal(x, 0.0002, 0.03)
 }
-/** Bone: two cracks a hair apart, bright, with the shell ringing for a moment. */
+
 export function head(d: Dsp): Wave {
   const x = d.buf(0.34),
     crack = (f: number) =>
@@ -168,7 +166,7 @@ export function head(d: Dsp): Wave {
   d.drive(x, 1.6)
   return d.seal(x, 0.0001, 0.04)
 }
-/** It stops. A drop you feel, a gulp of water let go, and no more. */
+
 export function kill(d: Dsp, i: number): Wave {
   const x = d.buf(0.7),
     k = 1 + deal(i, 4) * 0.12,
@@ -185,13 +183,13 @@ export function kill(d: Dsp, i: number): Wave {
     0.4,
     0.05,
   )
-  // A short, pitched-down reply to the initial hit. The falling bass alone disappears on a phone.
+
   const knock = d.env(d.sine(0.15, glide(425 * k, 161 * k, 0.042)), 0.001, 0.125)
   d.add(x, d.drive(knock, 1.8, 0.15), 0.63, 0.012)
   d.add(x, d.peak(d.env(d.band(d.pink(0.1), glide(1350, 330, 0.038), 1.3), 0.001, 0.09)), 0.75, 0.022)
   return d.seal(x, 0.0006, 0.06)
 }
-/** The mark on top for the head: a cracked bell under the bone, falling a little. */
+
 export function headKill(d: Dsp): Wave {
   const f = d.about(1175, 0.02)
   return d.seal(
@@ -212,7 +210,7 @@ export function headKill(d: Dsp): Wave {
     0.08,
   )
 }
-/** The pipe wrench: air, or a blunt end in something soft. */
+
 export function melee(d: Dsp, hit: boolean): Wave {
   if (!hit) {
     const s = 0.26,
@@ -250,4 +248,5 @@ export function melee(d: Dsp, hit: boolean): Wave {
   )
   return d.seal(x, 0.0004, 0.05)
 }
+
 export { clack }

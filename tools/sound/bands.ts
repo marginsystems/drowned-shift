@@ -1,8 +1,8 @@
-/** Thirds of an octave from 25 Hz to 16 kHz, tenth of a second by tenth: e[band][t] is the mean square. Overlapping windows, so that nothing between two of them is lost. */
 export class Bands {
   readonly hz: number[]
   readonly n: number
   readonly e: Float64Array[]
+
   constructor(x: ArrayLike<number>, rate: number, tenth = rate / 10, size = 8192) {
     this.hz = Array.from({ length: 29 }, (_, k) => 25 * 2 ** (k / 3))
     this.n = Math.floor(x.length / tenth)
@@ -28,17 +28,20 @@ export class Bands {
           if (of[i] >= 0) this.e[of[i]][t] += (re[i] * re[i] + im[i] * im[i]) / (power * size)
       }
   }
-  sum(a: number, b: number) {
+
+  sum(a: number, b: number): number {
     let s = 0
     for (let k = a; k < b; k++) for (const v of this.e[k]) s += v
     return s
   }
-  at(t: number) {
+
+  at(t: number): number {
     let s = 0
     for (const b of this.e) s += b[t]
     return s
   }
-  range(lo: number, hi: number) {
+
+  range(lo: number, hi: number): number {
     let s = 0
     this.hz.forEach((hz, k) => {
       if (hz >= lo && hz < hi) s += this.sum(k, k + 1)
@@ -46,6 +49,7 @@ export class Bands {
     return s
   }
 }
+
 function fft(re: Float64Array, im: Float64Array) {
   const n = re.length
   for (let i = 1, j = 0; i < n; i++) {

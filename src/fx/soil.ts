@@ -1,11 +1,8 @@
-// Blood and water on what the player holds: gun, gloves, sleeves. Nothing is painted. Each material works out from the place on the
-// surface, as it is at rest, where a drop sits, so a drop stays on its finger when the hand moves. No picture is needed for it.
 import * as THREE from 'three'
 
-/** Seconds until fresh blood is dry, until rain has made everything wet, and until that is gone. most: the largest part of the drops that ever shows, or the gun would be lost under it. */
 export const SOIL = { dry: 22, rain: 14, air: 50, most: 0.75 }
 
-const HEAD = /* glsl */ `
+const HEAD = `
 uniform vec4 soil; // how many drops of blood, how many of them are dry, how wet, and how much blood is dried on in patches: 0..1
 varying vec3 vSoil;
 vec4 soilDice(vec3 c) { vec4 p = fract(vec4(c.xyz, c.x + c.z) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); p += dot(p, p.wzxy + 33.33); return fract((p.xxyz + p.yzzw) * p.zywx); }
@@ -17,7 +14,8 @@ vec2 soilDrop(vec3 at, float cell, float some) {
 }
 float soilPatch(vec3 p) { p += 0.4 * sin(p.yzx * 1.7); return sin(p.x + sin(p.z * 1.3)) * sin(p.y * 1.1 + sin(p.x * 0.7)) * 0.5 + sin(p.z * 2.3 + p.x) * sin(p.y * 2.9) * 0.25 + 0.5; }
 `
-const COLOR = /* glsl */ `
+
+const COLOR = `
 	float soilThick = 0.0, soilBlood = 0.0, soilFresh = 0.0, soilBead = 0.0;
 	if (soil.x + soil.z + soil.w > 0.001) {
 		float here = soilPatch(vSoil * 34.0);
@@ -34,10 +32,12 @@ const COLOR = /* glsl */ `
 		soilBlood = max(soilBlood, old);
 	}
 `
-const SHINE = /* glsl */ `
+
+const SHINE = `
 	roughnessFactor = mix(roughnessFactor, max(0.16, roughnessFactor * 0.6), soil.z * 0.8); roughnessFactor = mix(mix(roughnessFactor, 0.1, soilBead), mix(0.68, 0.3, soilFresh), soilBlood);
 `
-const BUMP = /* glsl */ `
+
+const BUMP = `
 	// A drop has a height. The derivatives stand outside the condition: inside one that differs from pixel to pixel they are undefined.
 	vec3 soilX = dFdx(-vViewPosition), soilY = dFdy(-vViewPosition); vec2 soilRise = vec2(dFdx(soilThick), dFdy(soilThick));
 	if (soilThick > 0.0) {
@@ -45,23 +45,21 @@ const BUMP = /* glsl */ `
 		normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
 	}
 `
+
 export interface Soil {
-  /** Blood, dry, wet, patches: what the shaders read. */
   readonly now: THREE.Vector4
   dress(root: THREE.Object3D): void
-  /** Blood from a kill close by. much: 0..1. */
   blood(much: number): void
-  /** Sea water at once. */
   splash(much: number): void
-  /** rain: 0..1, how much of it there is where the player stands. */
   frame(dt: number, rain: number, gore?: boolean): void
   reset(): void
 }
+
 export function createSoil(): Soil {
   const now = new THREE.Vector4(),
     soil = { value: now },
     done = new WeakSet<THREE.Material>()
-  let pace = 0 // how much dries in a second: little blood takes as long as much
+  let pace = 0
   function dress(m: THREE.Material) {
     if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || done.has(m)) return
     done.add(m)
@@ -115,7 +113,7 @@ export function createSoil(): Soil {
         pace = 0
         return
       }
-      // The drops that came first are dry first. Some of it is wiped into the glove, and water takes all of it along, slowly.
+
       now.y = Math.min(now.x, now.y + dt * pace)
       now.w += (now.x * 0.8 - now.w) * (1 - Math.exp(-dt / 30))
       now.x = Math.max(0, now.x - dt * (0.003 * now.x + 0.02 * now.z))

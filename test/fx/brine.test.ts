@@ -28,6 +28,7 @@ function setup(quality = 'high') {
     vz: number
     floor?: number | undefined
   })[] = []
+  const dice = createDice(4)
   const brine = createBrine(
     ctx as unknown as Ctx,
     {
@@ -35,7 +36,7 @@ function setup(quality = 'high') {
         air.push({ ...g, x, y, z, vx, vy, vz, floor })
       },
     },
-    createDice(4).random,
+    () => dice.random(),
   )
   brine.listen()
   const step = () => bus.emit('zombie:step', { id: z.id, at: z.position, gait: z.gait })

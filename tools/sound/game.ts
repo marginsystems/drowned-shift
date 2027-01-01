@@ -1,21 +1,16 @@
-// Measures the mix in the whole game. Run `npm run build` first, then: node tools/sound/game.ts [folder] [seconds, 90] [tide, 3] [seed, 1]
-// The pilot plays the built game without a picture. When the tide has come, the game gets an offline card in place of the
-// real one, and everything it plays goes through it, step by step. Writes game.wav, and says how loud it was in each
-// zone and on each bus, how high it peaked, what was heard and how often, and what the sound costs a frame.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { preview } from 'vite'
 import { average, loudest, truePeak } from '../../src/sound/measure.ts'
-import { launch, watch } from '../browser.ts'
-import type { BusId } from '../../src/sound/cues.ts'
+import { launch } from '../browser.ts'
 import type { Awake } from './browser.ts'
+import { BUSES, openGame, RATE } from './recorder.ts'
 import { floats, wav } from './wav.ts'
+
 const [folder = 'shots', seconds = 90, tide = 3, seed = 1] = process.argv
-    .slice(2)
-    .map((a, i) => (i ? Number(a) : a)) as [string?, number?, number?, number?],
-  RATE = 48000,
-  BUSES: BusId[] = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self']
-/** Mean square of one third of an octave, tenth by tenth of a second. */
+  .slice(2)
+  .map((a, i) => (i ? Number(a) : a)) as [string?, number?, number?, number?]
+
 function band(x: Float32Array, hz: number, rate: number, hop: number) {
   const w = (2 * Math.PI * hz) / rate,
     a = Math.sin(w) / (2 * 4.3),
@@ -44,18 +39,14 @@ function band(x: Float32Array, hz: number, rate: number, hop: number) {
   }
   return out
 }
+
 const server = await preview({ preview: { port: 0 }, logLevel: 'warn' }),
   browser = await launch(),
   bad: string[] = []
+
 try {
-  const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
-  watch(page, bad)
-  await page.addInitScript(() => {
-    ;(window as { AudioContext: unknown }).AudioContext = undefined
-  })
-  await page.goto(server.resolvedUrls!.local[0] + '?check=blind')
-  await page.waitForFunction(() => document.body.dataset.screen === 'menu' && window.__shift, null, { timeout: 120000 })
-  // Without a card up to here: as if the browser had none.
+  const page = await openGame(browser, server.resolvedUrls!.local[0], bad)
+
   const at = await page.evaluate(
     ([tide, seed]) => {
       const s = __shift,
@@ -74,18 +65,7 @@ try {
     async ([seconds, RATE, BUSES]) => {
       const s = __shift,
         c = s.ctx as Awake,
-        card = new OfflineAudioContext(2 + BUSES.length, seconds * RATE, RATE)
-      ;(window as { AudioContext: unknown }).AudioContext = function () {
-        return card
-      }
-      c.sound.setVolume(1, 0.6, false)
-      c.sound.wake()
-      while (!c.sound.bank.done) await new Promise(r => setTimeout(r, 100))
-      // Beside the two channels that a player hears, one for each bus after its ducking.
-      const all = card.createChannelMerger(2 + BUSES.length)
-      card.destination.channelInterpretation = 'discrete'
-      BUSES.forEach((id, i) => c.sound.mixer['dip'][id].connect(all, 0, 2 + i))
-      all.connect(card.destination)
+        card = await window.openCard(c.sound, seconds, RATE, BUSES)
       const { mixer } = c.sound,
         heard: Record<string, [number, number]> = {},
         play = mixer.play.bind(mixer)
@@ -105,7 +85,7 @@ try {
         ;(heard['steps ' + gait] ??= [0, 0])[0]++
         return steps(id, gait, ...a)
       }
-      // What the sound costs in a frame: its own step and frame, and whatever the events of other parts make it play.
+
       let spent = 0,
         deep = 0,
         voices = 0,
@@ -137,70 +117,52 @@ try {
       for (const k of ['step', 'frame'] as const) timed(c.sound, k)
       timed(mixer, 'play')
       for (const k of ['say', 'step', 'answer'] as const) timed(c.sound.crowd, k)
-      const out = await new Promise<AudioBuffer>((done, fail) => {
-        const next = () => {
-          // After the end of a run only the end screen goes on: that is no cheap frame, and nobody is near.
-          const on = s.screen() === 'play'
-          spent = 0
-          try {
-            if (on) s.run(1 / 60, 60)
-            else s.frame(1 / 60, false)
-          } catch (e) {
-            fail(e as Error)
-          }
-          n++
-          if (on) cost.push(spent)
-          voices = Math.max(voices, mixer.voices)
-          // In the middle of every half second and every second, since that is what the levels are taken over.
-          if (n % 30 === 15) {
-            const p = c.player.position
-            near.push(
-              !on
-                ? 99
-                : Math.min(
-                    99,
-                    ...c.zombies.list
-                      .filter(z => z.state !== 'gone' && z.state !== 'dying')
-                      .map(z => z.position.distanceTo(p)),
-                  ),
-            )
-          }
-          // Of those behind you and near, how many have a place of their own in the mix.
-          if (on && n % 30 === 15) {
-            c.camera.getWorldDirection(eye)
-            const p = c.player.position,
-              flat = Math.hypot(eye.x, eye.z) || 1
-            let k = 0
-            for (const z of c.zombies.list) {
-              const x = z.position.x - p.x,
-                w = z.position.z - p.z,
-                d = Math.hypot(x, w)
-              if (z.state === 'gone' || z.state === 'dying' || d > 10 || x * eye.x + w * eye.z > -0.2 * d * flat)
-                continue
-              back[1]++
-              if (c.sound.crowd.find(z.id)) back[0]++
-              k++
-            }
-            back[2] += Math.max(0, k - 8)
-          }
-          if (n % 60 === 30) {
-            zones.push(!on ? 'over' : (c.world.zoneAt(c.player.position) ?? 'outside'))
-            ups.push(c.zombies.list.length)
-          }
-          if (n / 60 < seconds - 0.01) void card.suspend(n / 60).then(next)
-          if (n > 1) void card.resume()
+      const sound = await window.renderSteps(card, seconds, () => {
+        const on = s.screen() === 'play'
+        spent = 0
+        if (on) s.run(1 / 60, 60)
+        else s.frame(1 / 60, false)
+        n++
+        if (on) cost.push(spent)
+        voices = Math.max(voices, mixer.voices)
+
+        if (n % 30 === 15) {
+          const p = c.player.position
+          near.push(
+            !on
+              ? 99
+              : Math.min(
+                  99,
+                  ...c.zombies.list
+                    .filter(z => z.state !== 'gone' && z.state !== 'dying')
+                    .map(z => z.position.distanceTo(p)),
+                ),
+          )
         }
-        next()
-        card.startRendering().then(done, fail)
+
+        if (on && n % 30 === 15) {
+          c.camera.getWorldDirection(eye)
+          const p = c.player.position,
+            flat = Math.hypot(eye.x, eye.z) || 1
+          let k = 0
+          for (const z of c.zombies.list) {
+            const x = z.position.x - p.x,
+              w = z.position.z - p.z,
+              d = Math.hypot(x, w)
+            if (z.state === 'gone' || z.state === 'dying' || d > 10 || x * eye.x + w * eye.z > -0.2 * d * flat) continue
+            back[1]++
+            if (c.sound.crowd.find(z.id)) back[0]++
+            k++
+          }
+          back[2] += Math.max(0, k - 8)
+        }
+        if (n % 60 === 30) {
+          zones.push(!on ? 'over' : (c.world.zoneAt(c.player.position) ?? 'outside'))
+          ups.push(c.zombies.list.length)
+        }
       })
-      const pack = (x: Float32Array) => {
-        const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength)
-        let t = ''
-        for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768))
-        return btoa(t)
-      }
       return {
-        sound: [...BUSES, 0, 0].map((_, i) => pack(out.getChannelData(i))),
+        sound,
         heard,
         zones,
         ups,
@@ -235,8 +197,7 @@ try {
   console.log(
     `${r.voices} voices at most, ${r.played} played, ${r.dropped} left out, ${(r.cost.reduce((a, b) => a + b, 0) / Math.max(1, r.cost.length)).toFixed(3)} ms a frame, one in a hundred over ${worst(0.99)}, the worst ${worst(1)}`,
   )
-  // Can the drowned be heard? A sound is heard as soon as it stands out in one band, whatever rumbles below it. So for every
-  // half second: the most by which their bus is over all the others together, in any third of an octave and any tenth of a second.
+
   const rest = new Float32Array(left.length),
     dead = BUSES.indexOf('dead'),
     hop = RATE / 10
@@ -295,7 +256,7 @@ try {
       `  ${z.padEnd(9)} ${String(l.length).padStart(4)} s   quietest ${q(0)}   half ${q(0.5)}   loudest ${q(1)} LUFS a second`,
     )
   }
-  // A second counts as busy when a gun was fired in it. What the dead have over the place is how well they are heard.
+
   const level = (b: Float32Array, i: number) => average([b.subarray(i * RATE, (i + 1) * RATE)], RATE),
     busy = r.zones.map((_, i) => level(buses[0], i) > -30)
   for (const [k, is] of [

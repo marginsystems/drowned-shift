@@ -1,15 +1,12 @@
-// The drowned at the planks, by ear: fingers that close round the wood, and a creak with every heave, worse from one to the next. Nothing is
-// guessed. The stations say where each hand lies, and the hand moves with the plank, so its speed is the heave (see PULL in stations/boards.ts).
 import type { Ctx } from '../contract.ts'
 import type { Place } from './mixer.ts'
 
-/** speed: metres a second at which the wood gives. again: seconds from one heave to the next, at least. bad: how far off the wall a plank has been, in metres, when it squeals and when it splits. */
-export const HEAVE = { speed: 0.4, again: 0.25, bad: [0.04, 0.125] } as const
-/** The second hand is so much softer, in dB. Further off than FAR, in metres, nobody hears any of it. */
+const HEAVE = { speed: 0.4, again: 0.25, bad: [0.04, 0.125] } as const
+
 const SECOND = -4,
   FAR = 16,
   MOST = 32
-/** One that stands at a window. has: which hands hold, one bit each. was, from: where each of them was a step ago, and where it took hold. off: how far the plank has been from there. */
+
 interface Hold {
   id: number
   seen: number
@@ -20,13 +17,14 @@ interface Hold {
   since: number
   over: boolean
 }
+
 interface Turn {
   x: number
   y: number
   z: number
   w: number
 }
-/** How long a way is without what goes along the plank: a hand slides on the wood as well, to make room for the other one. */
+
 function across(x: number, y: number, z: number, q: Turn) {
   const l = x * (1 - 2 * (q.y * q.y + q.z * q.z)) + y * 2 * (q.x * q.y + q.w * q.z) + z * 2 * (q.x * q.z - q.w * q.y)
   return Math.sqrt(Math.max(0, x * x + y * y + z * z - l * l))
@@ -47,15 +45,17 @@ export class Planks {
   private readonly ctx: Ctx
   private readonly there: (name: string, at: Place, more?: number) => unknown
   private readonly far: (at: Place) => number
+
   constructor(ctx: Ctx, there: (name: string, at: Place, more?: number) => unknown, far: (at: Place) => number) {
     this.ctx = ctx
     this.there = there
     this.far = far
   }
-  reset() {
+
+  reset(): void {
     for (const h of this.holds) h.seen = -9
   }
-  /** Its place in the list, a fresh one when it was not at a window a step ago. */
+
   private of(id: number): Hold | null {
     let free: Hold | null = null
     for (const h of this.holds) {
@@ -68,8 +68,8 @@ export class Planks {
     }
     return free
   }
-  /** Once a step. */
-  step(dt: number) {
+
+  step(dt: number): void {
     const { ctx } = this,
       { stations } = ctx
     this.turn++
@@ -95,7 +95,6 @@ export class Planks {
           continue
         }
         if (!(h.has & bit)) {
-          // It has arrived. When no other hand was there, this is another plank, and that one begins from the start.
           const first = !h.has
           if (first) {
             h.off = 0

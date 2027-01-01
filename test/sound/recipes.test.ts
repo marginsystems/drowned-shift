@@ -1,4 +1,3 @@
-// Every sound of the game, made here in node: sound numbers, clean ends, the same each time, and apart from each other.
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { HERE } from '../../src/sound/air.ts'
@@ -11,20 +10,22 @@ import { loudest, truePeak, weigh } from '../../src/sound/measure.ts'
 import { cut, insert, read } from '../../src/sound/tape.ts'
 import { EAT } from '../../src/stations/meal.ts'
 
-// Once as they are played, on the recorded guns, and the guns once more as they are where the file did not come.
 const file = readFileSync('public/sound/guns.bin'),
   tape = file.buffer.slice(file.byteOffset, file.byteOffset + file.length),
   guns = new RegExp(`\\.(${GUN_IDS.join('|')})$`)
+
 insert(tape)
 const taped = order().map(([name, i]) => bake(name, i))
 insert(null)
+
 const made = order()
   .filter(([name]) => guns.test(name))
   .map(([name, i]) => bake(name, i))
+
 insert(tape)
 let all = taped
 const of = (name: string) => all.filter(b => b.name === name)
-/** Where the weight of a sound lies, in Hz, from how much is left above each octave. */
+
 function centre(b: Baked): number {
   const x = weigh(b.channels[0], b.rate)
   let a = 0,
@@ -35,6 +36,7 @@ function centre(b: Baked): number {
   }
   return (Math.sqrt(d / a) * b.rate) / (2 * Math.PI)
 }
+
 const mean = (name: string, f: (b: Baked) => number) => of(name).reduce((s, b) => s + f(b), 0) / of(name).length
 
 describe('every sound', () => {
@@ -49,6 +51,7 @@ describe('every sound', () => {
         expect(peak, b.name).toBeGreaterThan(0.001)
       }
   })
+
   it('starts and ends at nothing, so that it cannot click', () => {
     for (const b of all) {
       if (CUES[b.name].loop) continue
@@ -60,6 +63,7 @@ describe('every sound', () => {
       }
     }
   })
+
   it('goes round without a seam, if it goes round', () => {
     for (const b of all) {
       if (!CUES[b.name].loop || b.name.startsWith('room.')) continue
@@ -72,6 +76,7 @@ describe('every sound', () => {
       }
     }
   })
+
   it('comes out at the loudness the table asks for', () => {
     for (const b of all) {
       const cue = CUES[b.name]
@@ -81,6 +86,7 @@ describe('every sound', () => {
       expect(truePeak(x[0]), `${b.name} ${b.i}`).toBeLessThan(7.5)
     }
   })
+
   it('is the same again from the same seed, and another from another', () => {
     for (const name of ['crack.lmg', 'voice.idle', 'board.break']) {
       expect(bake(name, 1).channels[0]).toEqual(of(name)[1].channels[0])
@@ -88,6 +94,7 @@ describe('every sound', () => {
     }
   })
 })
+
 describe('a room', () => {
   it('does not boom on a note that the horn or the music holds', () => {
     for (const id of ['floor', 'cold', 'boiler', 'slip'])
@@ -103,6 +110,7 @@ describe('a room', () => {
           expect(10 * Math.log10(re * re + im * im), `${id} at ${hz} Hz`).toBeLessThan(16)
         }
   })
+
   it('has an air of its own, told by its thirds of an octave from 80 Hz to 10 kHz', () => {
     const hz = Array.from({ length: 22 }, (_, k) => 80 * 2 ** (k / 3)),
       beds = Object.keys(HERE.floor) as (keyof typeof HERE.floor)[],
@@ -146,6 +154,7 @@ describe('a room', () => {
     )
   })
 })
+
 describe('the tape', () => {
   it('is small, and every cut on it is a sound with clean ends', () => {
     expect(file.length).toBeLessThan(2e6)
@@ -163,12 +172,12 @@ describe('the tape', () => {
           peak = Math.max(peak, Math.abs(v))
         }
         expect(peak, `${name} ${i}`).toBeGreaterThan(0.85)
-        if (name === 'saw.idle' || name === 'saw.run')
-          return /* their end is laid over their beginning, see the seams above */
+        if (name === 'saw.idle' || name === 'saw.run') return
         expect(Math.abs(x[0]), `${name} ${i} starts`).toBeLessThan(0.05)
         expect(Math.abs(x[x.length - 1]), `${name} ${i} ends`).toBeLessThan(0.02)
       })
   })
+
   it('that is cut off or is something else counts as none, and says so', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (const bad of [tape.slice(0, tape.byteLength / 2), new TextEncoder().encode('<!doctype html>').buffer]) {
@@ -180,6 +189,7 @@ describe('the tape', () => {
     insert(tape)
     expect(cut('pump.near', 0)).not.toBeNull()
   })
+
   it('is heard in every gun that burns powder, and in no other', () => {
     for (const id of GUN_IDS)
       for (const l of ['crack', 'body']) {
@@ -190,6 +200,7 @@ describe('the tape', () => {
       }
   })
 })
+
 describe.each([
   ['with the tape', taped],
   ['without it', made],
@@ -211,7 +222,7 @@ describe.each([
       for (let k = 0; k < i; k++)
         expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${ids[i]} and ${ids[k]}`).toBeGreaterThan(0.3)
   })
-  // The whole shot as it is played, all layers at their level. Pump and lever are worked by hand, later.
+
   const APART = 0.9,
     RATE = 48000,
     d = new Dsp(RATE, () => 0),
@@ -241,14 +252,13 @@ describe.each([
       GUN_IDS.map(id => [id, [0, 1, 2].reduce((s, k) => s + below(shot(id, k), 200) / 3, 0)]),
     )
     console.info('under 200 Hz: ' + GUN_IDS.map(id => `${id} ${low[id].toFixed(1)} dB`).join(', '))
-    // The submachine gun is light on purpose: seventy milliseconds apart, a low layer would cover the feet of the drowned.
+
     for (const id of GUN_IDS) expect(low[id], id).toBeGreaterThan(id === 'smg' ? -14 : -10)
     for (const id of ['pump', 'lever', 'lmg']) expect(low[id], id).toBeGreaterThan(-5.5)
     expect(low.smg).toBeLessThan(low.lmg - 3)
     expect(low.sidearm).toBeLessThan(low.pump - 3)
   })
   it('the pistol hits hard on small speakers and clears before the next shot, while the shotgun rolls on', () => {
-    // Exclude both the sub-bass and the bright edge. At 400 rpm the pistol fires again after 150 ms.
     const middle = (id: string, take: number) => d.low(d.high(shot(id, take), 150), 600)
     const power = (x: Float32Array, from: number, to: number) =>
       dB(sum(x.subarray(from * RATE, to * RATE)) / ((to - from) * RATE))
@@ -345,6 +355,7 @@ describe.each([
       for (let k = 0; k < i; k++) expect(Math.abs(list[i] - list[k]), `${i} and ${k}`).toBeGreaterThan(0.05)
   })
 })
+
 describe.each([
   ['with the tape', taped],
   ['without it', made],
@@ -377,14 +388,13 @@ describe.each([
         }
     }
   })
-  // The moments of the hands on the screen, in ms after the event: when the hardest hit of each stage comes. The winder of the harpoon has five alike.
+
   const HITS: Record<string, Record<string, number>> = {
     out: { lever: 51 },
     in: { pump: 8, lever: 47, harpoon: 201, flare: 87, sidearm: 70, carbine: 70, smg: 70, lmg: 70 },
     rack: { lever: 202, flare: 4, sidearm: 158, carbine: 158, smg: 158, lmg: 158 },
   }
   it('a slide that is caught is one hit, and one that comes home is two', () => {
-    // How many times the loudness of 4 ms rises to a third of the loudest, at least 25 ms after it did so before.
     const hits = (b: Baked) => {
       const x = b.channels[0],
         w = Math.round(b.rate * 0.004),
@@ -433,6 +443,7 @@ describe.each([
       }
   })
 })
+
 describe('an empty gun', () => {
   it('clicks with its own hammer', () => {
     const at = GUN_IDS.map(id => [
@@ -450,9 +461,9 @@ describe('an empty gun', () => {
         expect(Math.hypot(...at[i].map((v, n) => v - at[k][n])), `${GUN_IDS[i]} and ${GUN_IDS[k]}`).toBeGreaterThan(0.3)
   })
 })
+
 describe('many of a kind', () => {
   it('a shot is gone at once in the cold store and stands in the packing hall', () => {
-    // Seconds until 20 ms of it are 40 dB under the loudest 20 ms, for good.
     const fall = (b: Baked) => {
       const x = b.channels[0],
         w = Math.round(b.rate * 0.02),
@@ -471,6 +482,7 @@ describe('many of a kind', () => {
     expect(hall).toBeGreaterThan(1.1)
     for (const r of ['boiler', 'slip']) expect(mean(`tail.${r}`, fall), r).toBeGreaterThan(cold * 3)
   })
+
   it('a kill is felt below 130 Hz, bone is heard above 1800 Hz, and flesh is neither', () => {
     const part = (b: Baked, side: 'low' | 'high', hz: number) => {
       const d = new Dsp(b.rate, () => 0),
@@ -488,6 +500,7 @@ describe('many of a kind', () => {
     expect(high('head') / high('flesh')).toBeGreaterThan(3)
     expect(high('head') / high('kill')).toBeGreaterThan(6)
   })
+
   const dots = (a: Float32Array, b: Float32Array) => {
     let ab = 0,
       aa = 0,
@@ -499,6 +512,7 @@ describe('many of a kind', () => {
     }
     return Math.abs(ab / Math.sqrt(aa * bb))
   }
+
   it('an odd tin is heard as it is seen: the lid in two pulls, both gulps while it is eaten, and the empty one on the floor', () => {
     expect(MEAL.catch).toBe(EAT.catch)
     expect(MEAL.toss).toBe(EAT.toss)
@@ -508,7 +522,7 @@ describe('many of a kind', () => {
       expect(t + MEAL.pull).toBeLessThan(from + (to - from) * [0.54, 1.02][k])
     })
     expect(MEAL.air).toBe(to)
-    // On the wave itself: from 150 to 320 Hz there is nothing as strong as the gulps, and nothing of them outside of 1.1 to 1.45 s.
+
     for (const b of of('tin')) {
       const x = b.channels[0],
         hop = Math.round(b.rate * 0.02),
@@ -533,7 +547,7 @@ describe('many of a kind', () => {
       expect(Math.max(...strong)).toBeLessThan(1.45)
       expect(strong.some(t => t < 1.27)).toBe(true)
       expect(strong.some(t => t > 1.3)).toBe(true)
-      // The empty tin lands with a clear edge.
+
       const e = (a: number, z: number) => {
         let v = 0
         for (let i = Math.round(a * b.rate); i < z * b.rate; i++) v += x[i] * x[i]
@@ -542,6 +556,7 @@ describe('many of a kind', () => {
       for (const t of MEAL.floor) expect(e(t, t + 0.03) / e(t - 0.04, t - 0.01), `${t}`).toBeGreaterThan(5)
     }
   })
+
   it('takes of one sound are not copies', () => {
     for (const name of Object.keys(CUES)) {
       const l = of(name)

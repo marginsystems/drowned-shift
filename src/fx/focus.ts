@@ -1,11 +1,6 @@
-// In bullet time the picture looks at the one that matters: what is near them on the screen stays sharp, and so does the middle, because
-// the player goes on aiming. The rest goes out of focus and a little darker, never so far that somebody who comes from there is missed.
 import * as THREE from 'three'
 import type { Ctx, Events } from '../contract.ts'
 
-/** Metres: how tall a body is, and where its middle is. Heights of the picture: least and most for the circle round it, how large the sharp part
- *  in the middle is, and over how much it gets soft. back: seconds until the circle is in the middle when the body is behind the player or gone.
- *  dark: how much light the sides lose. pale: how far the colours go to grey. */
 export const FOCUS = {
   tall: 1.9,
   middle: 0.95,
@@ -19,16 +14,13 @@ export const FOCUS = {
 }
 
 export interface Focus {
-  /** x, y in heights from the middle of the picture, z the radius, w how far it is on, 0..1. */
   readonly spot: THREE.Vector4
-  /** View depth for a safe last kill that stays in first person. */
   readonly distance: number
-  /** Fade the finish back into ordinary bullet time at the picture edges. */
   readonly visibility: number
   ask(moment: Events['moment']): void
-  /** depth: how deep the slow motion is, 0..1. */
   frame(dt: number, depth: number): void
 }
+
 export function createFocus(ctx: Ctx): Focus {
   const spot = new THREE.Vector4(0, 0, FOCUS.least, 0),
     at = new THREE.Vector3(),
@@ -38,7 +30,7 @@ export function createFocus(ctx: Ctx): Focus {
     last = false,
     distance = 0,
     visibility = 0
-  /** Where the body is on the screen, or the middle. */
+
   function find() {
     for (const z of ctx.zombies.list)
       if (z.id === id) {

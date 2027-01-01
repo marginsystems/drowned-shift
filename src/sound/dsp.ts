@@ -1,13 +1,10 @@
-// The workbench every sound is made on: plain arithmetic on Float32Array, no Web Audio, so it runs in a worker, in node
-// and in a test alike. One Dsp belongs to one sound: it carries the sample rate and a seeded source of chance.
 export type Wave = Float32Array<ArrayBuffer>
-/** A fixed value, or one that changes over the seconds of the sound. */
+
 export type Curve = number | ((t: number) => number)
-/** Frequency in Hz, level, seconds until it has faded by 60 dB. */
+
 export type Mode = [hz: number, level: number, t60: number]
 export type Rand = () => number
 
-/** Small seeded generator (mulberry32), 0..1. Sound never touches ctx.random(), which belongs to the simulation. */
 export function seeded(seed: number): Rand {
   let a = seed >>> 0
   return () => {
@@ -17,7 +14,7 @@ export function seeded(seed: number): Rand {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-/** The same name always gives the same seed. */
+
 export function seedOf(name: string): number {
   let h = 2166136261
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619)
@@ -25,63 +22,79 @@ export function seedOf(name: string): number {
 }
 
 const at = (c: Curve, t: number) => (typeof c === 'number' ? c : c(t))
-export const lerp = (a: number, b: number, k: number) => a + (b - a) * k
-/** -1 .. 1, dealt out evenly over n takes: by chance alone two of them would come out nearly the same. */
-export const deal = (i: number, n: number) => (n < 2 ? 0 : ((i % n) / (n - 1)) * 2 - 1)
-export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
-/** From a to b over d seconds on a scale the ear finds even, then b. */
-export const glide = (a: number, b: number, d: number) => (t: number) => (t >= d ? b : a * Math.pow(b / a, t / d))
-/** Straight lines between points [t, v]. */
+export const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
+
+export const deal = (i: number, n: number): number => (n < 2 ? 0 : ((i % n) / (n - 1)) * 2 - 1)
+export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
+
+export const glide =
+  (a: number, b: number, d: number): ((t: number) => number) =>
+  (t: number) =>
+    t >= d ? b : a * Math.pow(b / a, t / d)
+
 export const path =
   (...p: [number, number][]) =>
-  (t: number) => {
+  (t: number): number => {
     if (t <= p[0][0]) return p[0][1]
     for (let i = 1; i < p.length; i++)
       if (t < p[i][0]) return lerp(p[i - 1][1], p[i][1], (t - p[i - 1][0]) / (p[i][0] - p[i - 1][0]))
     return p[p.length - 1][1]
   }
-/** The same with rounded corners, for loudness and pitch of something alive. */
+
 export const swell = (...p: [number, number][]) => {
   const f = path(...p)
-  return (t: number) => (f(t - 0.02) + f(t) * 2 + f(t + 0.02)) / 4
+  return (t: number): number => (f(t - 0.02) + f(t) * 2 + f(t + 0.02)) / 4
+}
+
+interface Pole {
+  w: number
+  rr: number
+  c: number
+  d: number
 }
 
 export class Dsp {
   readonly rate: number
   readonly r: Rand
+
   constructor(rate: number, r: Rand) {
     this.rate = rate
     this.r = r
   }
-  rand(a: number, b: number) {
+
+  rand(a: number, b: number): number {
     return a + (b - a) * this.r()
   }
-  /** Even on the scale of pitch. */
-  hz(a: number, b: number) {
+
+  hz(a: number, b: number): number {
     return a * Math.pow(b / a, this.r())
   }
-  about(v: number, by: number) {
+
+  about(v: number, by: number): number {
     return v * (1 + (this.r() * 2 - 1) * by)
   }
+
   pick<T>(list: readonly T[]): T {
     return list[Math.floor(this.r() * list.length)]
   }
+
   buf(sec: number): Wave {
     return new Float32Array(Math.max(1, Math.round(sec * this.rate)))
   }
+
   fill(sec: number, f: (t: number, i: number) => number): Wave {
     const x = this.buf(sec)
     for (let i = 0; i < x.length; i++) x[i] = f(i / this.rate, i)
     return x
   }
 
-  // -------------------------------------------------------------- sources
   white(sec: number): Wave {
     const x = this.buf(sec),
       r = this.r
     for (let i = 0; i < x.length; i++) x[i] = r() * 2 - 1
     return x
   }
+
   pink(sec: number): Wave {
     const x = this.buf(sec),
       r = this.r
@@ -97,6 +110,7 @@ export class Dsp {
     }
     return x
   }
+
   brown(sec: number): Wave {
     const x = this.buf(sec),
       r = this.r
@@ -107,6 +121,7 @@ export class Dsp {
     }
     return x
   }
+
   sine(sec: number, f: Curve, phase = 0): Wave {
     const x = this.buf(sec),
       k = (2 * Math.PI) / this.rate
@@ -119,7 +134,7 @@ export class Dsp {
     }
     return x
   }
-  /** Pulses that come unevenly: a throat, a stick that slips, a link of chain. rough 0 is a clean tone, 1 has lost its pitch. */
+
   pulses(sec: number, f: Curve, rough: number, open = 0.5): Wave {
     const x = this.buf(sec),
       n = x.length
@@ -138,7 +153,7 @@ export class Dsp {
       }
       i += Math.max(2, len) | 0
     }
-    // The ear hears the change in pressure, not the pressure.
+
     let last = 0
     for (let k = 0; k < n; k++) {
       const v = x[k]
@@ -147,22 +162,19 @@ export class Dsp {
     }
     return x
   }
-  /** The blast of a gun or a burst: pressure up in one step, down through zero, back. ms is the time to zero. */
+
   blast(sec: number, ms: number): Wave {
     const T = ms / 1000,
       rise = 0.00006
     return this.fill(sec, t => (t < rise ? t / rise : (1 - (t - rise) / T) * Math.exp(-(t - rise) / T)))
   }
-  /** Struck metal, wood or glass: each mode rings and fades by itself. */
+
   modes(sec: number, list: readonly Mode[], jitter = 0): Wave {
     const x = this.buf(sec)
     for (const [f0, level, t60] of list) {
-      const f = this.about(f0, jitter)
-      if (f > this.rate * 0.46) continue
-      const w = (2 * Math.PI * f) / this.rate,
-        rr = Math.pow(0.001, 1 / (t60 * this.rate)),
-        c = 2 * rr * Math.cos(w),
-        d = rr * rr
+      const pole = this.pole(f0, t60, jitter)
+      if (!pole) continue
+      const { w, rr, c, d } = pole
       let y1 = 0,
         y2 = (-Math.sin(w) * level * this.about(1, jitter * 3)) / rr
       const n = Math.min(x.length, Math.ceil(t60 * 1.15 * this.rate))
@@ -175,16 +187,13 @@ export class Dsp {
     }
     return x
   }
-  /** Runs a sound through things that ring. */
+
   ring(src: Wave, list: readonly Mode[], jitter = 0): Wave {
     const x = new Float32Array(src.length)
     for (const [f0, level, t60] of list) {
-      const f = this.about(f0, jitter)
-      if (f > this.rate * 0.46) continue
-      const w = (2 * Math.PI * f) / this.rate,
-        rr = Math.pow(0.001, 1 / (t60 * this.rate)),
-        c = 2 * rr * Math.cos(w),
-        d = rr * rr,
+      const pole = this.pole(f0, t60, jitter)
+      if (!pole) continue
+      const { rr, c, d } = pole,
         g = level * (1 - rr) * 2
       let y1 = 0,
         y2 = 0
@@ -197,7 +206,7 @@ export class Dsp {
     }
     return x
   }
-  /** Air that closes into bubbles: each one is a very short note that rises a little. perSec is how many, small ones are common and quiet. */
+
   bubbles(sec: number, perSec: Curve, lo: number, hi: number, rise = 0.1): Wave {
     const x = this.buf(sec)
     let t = 0
@@ -223,7 +232,14 @@ export class Dsp {
     }
   }
 
-  // -------------------------------------------------------------- shaping, in place
+  private pole(hz: number, t60: number, jitter: number): Pole | null {
+    const f = this.about(hz, jitter)
+    if (f > this.rate * 0.46) return null
+    const w = (2 * Math.PI * f) / this.rate,
+      rr = Math.pow(0.001, 1 / (t60 * this.rate))
+    return { w, rr, c: 2 * rr * Math.cos(w), d: rr * rr }
+  }
+
   private svf(x: Wave, mode: 0 | 1 | 2 | 3, f: Curve, q: number): Wave {
     const k = 1 / q,
       top = this.rate * 0.47
@@ -249,23 +265,28 @@ export class Dsp {
     }
     return x
   }
-  low(x: Wave, f: Curve, q = 0.707) {
+
+  low(x: Wave, f: Curve, q = 0.707): Wave {
     return this.svf(x, 0, f, q)
   }
-  high(x: Wave, f: Curve, q = 0.707) {
+
+  high(x: Wave, f: Curve, q = 0.707): Wave {
     return this.svf(x, 1, f, q)
   }
-  band(x: Wave, f: Curve, q = 1) {
+
+  band(x: Wave, f: Curve, q = 1): Wave {
     return this.svf(x, 2, f, q)
   }
-  notch(x: Wave, f: Curve, q = 1) {
+
+  notch(x: Wave, f: Curve, q = 1): Wave {
     return this.svf(x, 3, f, q)
   }
+
   gain(x: Wave, g: Curve): Wave {
     for (let i = 0; i < x.length; i++) x[i] *= typeof g === 'number' ? g : g(i / this.rate)
     return x
   }
-  /** Up in `a` seconds, then fading by 60 dB in `d`. */
+
   env(x: Wave, a: number, d: number, hold = 0): Wave {
     const n = Math.max(1, a * this.rate),
       h = n + hold * this.rate,
@@ -282,19 +303,20 @@ export class Dsp {
     }
     return x
   }
-  /** Louder and denser, never past 1. */
+
   drive(x: Wave, amount: number, lean = 0): Wave {
     const off = Math.tanh(lean)
     for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * amount + lean) - off
     return x
   }
+
   add(out: Wave, x: Wave, level = 1, when = 0): Wave {
     const o = Math.round(when * this.rate),
       n = Math.min(x.length, out.length - o)
     for (let i = Math.max(0, -o); i < n; i++) out[o + i] += x[i] * level
     return out
   }
-  /** Everything to the length of the longest. */
+
   mix(...parts: [x: Wave, level: number, when?: number][]): Wave {
     let n = 1
     for (const [x, , t = 0] of parts) n = Math.max(n, x.length + Math.round(t * this.rate))
@@ -302,6 +324,7 @@ export class Dsp {
     for (const [x, level, t = 0] of parts) this.add(out, x, level, t)
     return out
   }
+
   peak(x: Wave, to = 1): Wave {
     let m = 0
     for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i]))
@@ -311,7 +334,7 @@ export class Dsp {
     }
     return x
   }
-  /** The walls nearest to it: a few early echoes, darker each time. */
+
   slap(x: Wave, gaps: readonly number[], level: number, dark: number, extra = 0.05): Wave {
     const out: Wave = new Float32Array(x.length + Math.ceil((Math.max(...gaps) + extra) * this.rate))
     out.set(x)
@@ -324,7 +347,7 @@ export class Dsp {
     }
     return out
   }
-  /** A loop without a seam: the end is laid over the start. */
+
   loop(x: Wave, over: number): Wave {
     const m = Math.round(over * this.rate),
       n = x.length - m,
@@ -335,7 +358,7 @@ export class Dsp {
     }
     return out
   }
-  /** Last step of every sound that is played once: no rumble below hearing, nothing after it has faded, silent at both ends. */
+
   seal(x: Wave, fadeIn = 0.0004, fadeOut = 0.02): Wave {
     this.high(x, 22, 0.6)
     let m = 0

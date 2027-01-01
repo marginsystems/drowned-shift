@@ -1,5 +1,5 @@
-// The bank without a worker, as in a frame that refuses them.
 import { expect, it, vi } from 'vitest'
+
 vi.mock('../../src/sound/bake.ts', () => ({
   order: () => [
     ['a', 0],
@@ -12,12 +12,14 @@ vi.mock('../../src/sound/bake.ts', () => ({
     return { name, i, rate: 48000, gain: 1, channels: [new Float32Array(8)] }
   },
 }))
+
 vi.stubGlobal(
   'AudioBuffer',
   class {
     copyToChannel() {}
   },
 )
+
 const { Bank } = await import('../../src/sound/bank.ts')
 
 it('a sound that cannot be made is left out, and all the others are there', async () => {

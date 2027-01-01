@@ -1,4 +1,3 @@
-// How loud a sound is to an ear, and how high it really peaks. The mix is set in these numbers, not by hand: see cues.ts.
 import type { Wave } from './dsp.ts'
 
 function biquad(x: Float32Array, b0: number, b1: number, b2: number, a1: number, a2: number): Wave {
@@ -18,7 +17,7 @@ function biquad(x: Float32Array, b0: number, b1: number, b2: number, a1: number,
   }
   return y
 }
-/** The K weighting of ITU-R BS.1770 for any sample rate: a head, and an ear that is dull below 100 Hz. */
+
 export function weigh(x: Float32Array, rate: number): Wave {
   let K = Math.tan((Math.PI * 1681.974450955533) / rate)
   const Q1 = 0.7071752369554196,
@@ -38,11 +37,7 @@ export function weigh(x: Float32Array, rate: number): Wave {
     e = 1 + K / Q2 + K * K
   return biquad(y, 1, -2, 1, (2 * (K * K - 1)) / e, (1 - K / Q2 + K * K) / e)
 }
-/**
- * The loudest `window` seconds, in LUFS. A short window, because most sounds here are over before the usual 400 ms.
- * What is shorter still counts as if silence followed, on purpose: an ear sums over about 200 ms, so a click of 20 ms is
- * fainter than a tone of the same strength, and the levels in cues.ts are set for that.
- */
+
 export function loudest(channels: readonly Float32Array[], rate: number, window = 0.2): number {
   const n = Math.round(window * rate),
     hop = Math.round(n / 8),
@@ -60,7 +55,7 @@ export function loudest(channels: readonly Float32Array[], rate: number, window 
   }
   return best > 0 ? -0.691 + 10 * Math.log10(best / n) : -120
 }
-/** The whole of it, in LUFS, without the gate. */
+
 export function average(channels: readonly Float32Array[], rate: number): number {
   let s = 0
   for (const c of channels) {
@@ -69,8 +64,10 @@ export function average(channels: readonly Float32Array[], rate: number): number
   }
   return s > 0 ? -0.691 + 10 * Math.log10(s / channels[0].length) : -120
 }
+
 const TAPS = 32,
   PHASES = 4
+
 const table = Array.from({ length: PHASES }, (_, p) => {
   const h = new Float64Array(TAPS)
   let sum = 0
@@ -83,7 +80,7 @@ const table = Array.from({ length: PHASES }, (_, p) => {
   for (let i = 0; i < TAPS; i++) h[i] /= sum
   return h
 })
-/** What a converter makes of it between the samples, in dB (4 times oversampled). Skips stretches that cannot matter. */
+
 export function truePeak(x: Float32Array): number {
   let m = 0
   for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i]))

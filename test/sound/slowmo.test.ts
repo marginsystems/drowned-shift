@@ -1,4 +1,3 @@
-// Slow motion by ear: when it goes in, when it opens, when there is a hole, and what is left to itself.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, ZombieView } from '../../src/contract.ts'
@@ -8,32 +7,38 @@ import { CUES } from '../../src/sound/cues.ts'
 import { createSound, type Desk } from '../../src/sound/index.ts'
 import { DEEP, TIMES } from '../../src/sound/slowmo.ts'
 
-/** A dial that really turns, worked out from what it was told, so that a sound can be followed to its end. */
 class Dial {
   told: { t: number; v: number; tau: number }[] = []
   private base = 0
   private readonly clock: { currentTime: number }
+
   constructor(clock: { currentTime: number }) {
     this.clock = clock
   }
+
   get value() {
     return this.at(this.clock.currentTime)
   }
+
   set value(v: number) {
     this.base = v
     this.told = []
   }
+
   setValueAtTime(v: number, t: number) {
     this.told.push({ t, v, tau: 0 })
   }
+
   setTargetAtTime(v: number, t: number, tau: number) {
     this.told.push({ t, v, tau })
   }
+
   cancelScheduledValues(t: number) {
     const now = this.at(t)
     this.told = this.told.filter(e => e.t < t)
     if (!this.told.length) this.base = now
   }
+
   at(t: number) {
     let v = this.base,
       to = v,
@@ -51,26 +56,32 @@ class Dial {
     return get(t)
   }
 }
+
 class Src {
   playbackRate: Dial
   buffer: { duration: number } | null = null
   loop = false
   started = -1
   stopped = Infinity
+
   constructor(c: { currentTime: number }) {
     this.playbackRate = new Dial(c)
   }
+
   connect(to: unknown) {
     return to
   }
+
   disconnect() {}
+
   start(t: number) {
     this.started = t
   }
+
   stop(t: number) {
     this.stopped = t
   }
-  /** When it has been played to its end, at the speeds it was given. */
+
   end() {
     let t = this.started,
       left = this.buffer!.duration
@@ -81,7 +92,9 @@ class Src {
     return t
   }
 }
+
 const made: Src[] = []
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -92,12 +105,14 @@ class Card {
       { value: 0 },
     ]),
   )
+
   createBufferSource() {
     const s = new Src(this)
     made.push(s)
     return s
   }
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = function (this: Card) {
     const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {} }
@@ -117,6 +132,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
       n[k] = new Dial(this)
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -124,7 +140,9 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 let ctx: Ctx, desk: Desk, card: Card, list: ZombieView[], heard: { name: string; t: number; after: number }[]
+
 beforeEach(() => {
   made.length = 0
   list = []
@@ -173,8 +191,9 @@ beforeEach(() => {
     return play(name, ...a)
   }
 })
+
 const F = 1 / 60
-/** One picture. stop: it stands. */
+
 const frame = (scale = 1, stop = false) => {
     card.currentTime += F
     ctx.fx.timeScale = scale
@@ -185,6 +204,7 @@ const frame = (scale = 1, stop = false) => {
   run = (sec: number, scale = 1) => {
     for (let i = 0; i < Math.round(sec / F); i++) frame(scale)
   }
+
 const moment = () => ctx.bus.emit('moment', { kind: 'multi', at: v(), safe: false }),
   hole = () => desk.mixer!.hole.gain.value,
   said = (name: string) => heard.filter(h => h.name === name).length,
@@ -204,10 +224,11 @@ describe('into slow motion and out again', () => {
     run(0.3, 0.3)
     expect(s.src!.playbackRate.value / own).toBeCloseTo(DEEP, 2)
     expect(dim()).toBeLessThan(1200)
-    // The loops of the place go with it. Those of the music, started first by nobody else, keep their pitch.
+
     expect(sea.filter((x, i) => Math.abs(x.playbackRate.value / was[i] - DEEP) < 0.01).length).toBeGreaterThan(2)
     expect(sea.filter((x, i) => x.playbackRate.value === was[i]).length).toBeGreaterThan(0)
   })
+
   it('is open again before full speed is back', () => {
     run(0.5)
     run(0.8, 0.3)
@@ -218,7 +239,7 @@ describe('into slow motion and out again', () => {
     run(0.2)
     expect(dim()).toBeGreaterThan(18000)
   })
-  /** Down, a second there, and back in so many seconds. How long before full speed the world has its pitch again. */
+
   const early = (back: number, fps: number, curve: (x: number) => number, breaks = 2) => {
       ctx.bus.emit('run:start', { seed: 1 })
       run(0.5)
@@ -241,6 +262,7 @@ describe('into slow motion and out again', () => {
       return -1
     },
     smooth = (x: number) => x * x * (3 - 2 * x)
+
   it('opens just before full speed, however long the way back is', () => {
     for (const fps of [30, 60, 144])
       for (const back of [0.35, 0.55, 1, 1.6]) {
@@ -255,6 +277,7 @@ describe('into slow motion and out again', () => {
       expect(s).toBeLessThan(0.6)
     }
   })
+
   it('does not open on the way down, however small the steps are, and goes in and comes out once', () => {
     for (const fps of [24, 30, 60, 100, 144, 240])
       for (const down of [0.1, 0.4]) {
@@ -282,11 +305,13 @@ describe('into slow motion and out again', () => {
         expect(said('slow.back')).toBe(1)
       }
   })
+
   it('opens at once when a long one is broken off', () => {
     const s = early(1.6, 60, smooth, 0.25)
     expect(1.6 - s).toBeLessThan(0.4 + 2 * F)
     expect(1.6 - s).toBeGreaterThan(0.4 - F)
   })
+
   it('what is yours keeps its pitch: the heart, the hit, the music', () => {
     run(0.5)
     run(0.3, 0.3)
@@ -294,6 +319,7 @@ describe('into slow motion and out again', () => {
       expect(desk.mixer!.play(n)!.src!.playbackRate.value, n).toBeGreaterThan(0.9)
     expect(desk.mixer!.play('buoy', v(0, 0, -4))!.src!.playbackRate.value).toBeLessThan(0.7)
   })
+
   it('leaves a heart and water, for as long as it lasts', () => {
     run(0.5)
     run(2, 0.3)
@@ -303,6 +329,7 @@ describe('into slow motion and out again', () => {
     run(3)
     expect(said('heart') + said('slow.water')).toBe(0)
   })
+
   it('goes in again when it slows down while it still opens', () => {
     run(0.5)
     run(0.5, 0.3)
@@ -311,6 +338,7 @@ describe('into slow motion and out again', () => {
     for (const k of [0.5, 0.4, 0.3]) frame(k)
     expect(desk.mixer!.slow).toBe(DEEP)
   })
+
   it('lends no strip out while its sound still goes on, however the ramps fall', () => {
     for (const [a, b] of [
       [0.05, 0.9],
@@ -334,6 +362,7 @@ describe('into slow motion and out again', () => {
       run(2)
     }
   })
+
   it('the drowned go with it, and get their own voices back', () => {
     list.push({ id: 1, position: v(0, 0, -3), yaw: 0, gait: 'walk', state: 'chase', health: 100 })
     run(0.6)
@@ -351,6 +380,7 @@ describe('into slow motion and out again', () => {
     run(1)
     expect(breath.playbackRate.value).toBeCloseTo(own, 2)
   })
+
   it('a new run starts at full speed, whatever the last one ended with', () => {
     run(0.5)
     run(0.5, 0.3)
@@ -361,6 +391,7 @@ describe('into slow motion and out again', () => {
     expect(dim()).toBeGreaterThan(15000)
   })
 })
+
 describe('a freeze frame', () => {
   it('is a hole for as long as the picture stands, and then the hit', () => {
     run(0.5)
@@ -379,6 +410,7 @@ describe('a freeze frame', () => {
     run(1, 0.3)
     expect(said('slow.shot')).toBe(1)
   })
+
   it('never lasts longer than it may', () => {
     run(0.5)
     moment()
@@ -389,6 +421,7 @@ describe('a freeze frame', () => {
     frame(0.3, true)
     expect(hole()).toBeGreaterThan(0.9)
   })
+
   it('needs a moment that is shown: no hole for a hit stop alone, nor for a moment that fx leaves out', () => {
     run(0.5)
     for (let i = 0; i < 4; i++) {
@@ -404,10 +437,11 @@ describe('a freeze frame', () => {
     }
     run(0.5)
     expect(said('slow.shot')).toBe(0)
-    // And one that was left out is not made up for by the next slow motion.
+
     run(0.3, 0.3)
     expect(said('slow.shot')).toBe(0)
   })
+
   it('makes nothing of a moment that fx refuses in the middle of another slow motion, where the clock often stands still', () => {
     run(0.5)
     moment()
@@ -428,6 +462,7 @@ describe('a freeze frame', () => {
     run(0.3)
     expect(said('slow.shot')).toBe(1)
   })
+
   it('is over before the knock for the kill comes, which waits for it only then', () => {
     const kill = () => {
         ctx.bus.emit('combo', { count: 4, at: v() })
@@ -449,6 +484,7 @@ describe('a freeze frame', () => {
     frame(0.3)
     expect(wait()).toBeCloseTo(0.09)
   })
+
   it('comes without a hole when the picture does not stand', () => {
     run(0.5)
     moment()
@@ -459,6 +495,7 @@ describe('a freeze frame', () => {
     expect(said('slow.shot')).toBe(1)
   })
 })
+
 it('shuts the ear at the end of a run too, but without a heart and without water', () => {
   run(0.5)
   heard = []
@@ -468,6 +505,7 @@ it('shuts the ear at the end of a run too, but without a heart and without water
   expect(dim()).toBeLessThan(1200)
   expect(said('heart') + said('slow.water') + said('slow.shot')).toBe(0)
 })
+
 it('a run that starts in the middle of it begins at full level and pitch, whatever the last one had turned down', () => {
   const dips = () =>
     (['place', 'world', 'gun', 'mark', 'dead', 'music'] as const).map(
@@ -484,6 +522,7 @@ it('a run that starts in the middle of it begins at full level and pitch, whatev
   expect(desk.mixer!.slow).toBe(1)
   expect(hole()).toBeGreaterThan(0.98)
 })
+
 it('hears from where the player stands while the camera is away', () => {
   run(0.3)
   expect(desk.mixer!.at.x).toBe(0)
@@ -498,6 +537,7 @@ it('hears from where the player stands while the camera is away', () => {
   run(0.1)
   expect(desk.mixer!.at.x).toBe(-20)
 })
+
 it('turns the music down in a tide, and leaves the sounds that tell of a tide alone in slack water', () => {
   const by: Record<string, number> = {},
     m = desk.mixer!,

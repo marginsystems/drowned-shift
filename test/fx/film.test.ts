@@ -6,9 +6,10 @@ import { createLoan } from '../../src/fx/loan.ts'
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   DT = 1 / 60
+
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) =>
   new THREE.Box3(at(x0, y0, z0), at(x1, y1, z1))
-/** The player stands in the middle and has shot somebody 7 m ahead of them, on a wide floor. */
+
 function set(
   walls: THREE.Box3[] = [],
   { body = at(0, 0, -7), aspect = 16 / 9, id = 4, eye = at(0, 1.65, 0), inside = 40, zone = 'packing' } = {},
@@ -42,7 +43,7 @@ function set(
   const loan = createLoan(camera),
     film = createFilm(ctx as unknown as Ctx, loan),
     moment = { kind: 'last', at: at(body.x, body.y + 1.5, body.z), id, safe: true } as const
-  /** Goes on so long, and says where the camera was in each picture of the shot. */
+
   const go = (seconds: number, press = -1) => {
     const out: { p: THREE.Vector3; look: THREE.Vector3; fov: number; k: number }[] = []
     for (let i = 0; i < Math.round(seconds / DT); i++) {
@@ -64,6 +65,7 @@ function set(
   }
   return { film, loan, ctx, camera, moment, go }
 }
+
 const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
 
 describe('the shot of the last of a tide', () => {
@@ -97,8 +99,8 @@ describe('the shot of the last of a tide', () => {
     a.go(1.2)
     expect(a.film.distance).toBeLessThan(3)
   })
+
   it('keeps the lens out of the hanging oilskins without blocking the clear aisle', () => {
-    // Reported path through the right-hand coat in the packing hall (#614).
     expect(crossesCoat(at(-3.39, 1.57, -8.49), at(-3.6, 1.55, -7.94), 0)).toBe(true)
     for (const x of [-8.9, -7.95, -6.1, -5.35, -3.7]) {
       expect(crossesCoat(at(x, 2, -9), at(x, 2, -7), 0)).toBe(true)
@@ -109,6 +111,7 @@ describe('the shot of the last of a tide', () => {
     s.film.ask({ ...s.moment, at: at(-3.7, 1.65, -4) })
     expect(s.go(4)).toEqual([])
   })
+
   it('stays in the eyes first, flies up to the body, goes round it and ends', () => {
     const s = set()
     expect(s.film.ask(s.moment)).toBe(true)
@@ -117,13 +120,13 @@ describe('the shot of the last of a tide', () => {
     expect(way.length * DT).toBeGreaterThan(FILM.seconds - 0.05)
     expect(way.length * DT).toBeLessThan(2.5)
     expect(s.film.shot).toBeNull()
-    // It begins on the way of the round, and nowhere does it leap.
-    expect(way[0]!.p.distanceTo(at(0, 1.65, -FILM.ahead))).toBeLessThan(0.1)
-    expect(way[0]!.look.z).toBeLessThan(-0.99)
-    for (let i = 1; i < way.length; i++) expect(way[i]!.p.distanceTo(way[i - 1]!.p), `${i}`).toBeLessThan(0.2)
+
+    expect(way[0].p.distanceTo(at(0, 1.65, -FILM.ahead))).toBeLessThan(0.1)
+    expect(way[0].look.z).toBeLessThan(-0.99)
+    for (let i = 1; i < way.length; i++) expect(way[i].p.distanceTo(way[i - 1].p), `${i}`).toBeLessThan(0.2)
     const there = way.filter(w => w.k * FILM.seconds > FILM.fly).map(w => at(0, 0, 0).subVectors(w.p, at(0, 0, -7)))
     for (const v of there) expect(flat(v)).toBeCloseTo(FILM.stand, 1)
-    const round = (there[0]!.setY(0).angleTo(there.at(-1)!.setY(0)) * 180) / Math.PI
+    const round = (there[0].setY(0).angleTo(there.at(-1)!.setY(0)) * 180) / Math.PI
     expect(round).toBeGreaterThan(25)
     expect(round).toBeLessThan(37)
     expect(way.at(-1)!.p.y).toBeCloseTo(FILM.low, 1)
@@ -131,6 +134,7 @@ describe('the shot of the last of a tide', () => {
     expect(way.at(-1)!.look.y).toBeLessThan(-0.1)
     expect(way.at(-1)!.k).toBeLessThan(1)
   })
+
   it('leaves the camera as the player had it, picture by picture', () => {
     const s = set()
     s.camera.rotation.set(-0.2, 0.7, 0.03)
@@ -146,13 +150,14 @@ describe('the shot of the last of a tide', () => {
     expect(s.camera.position.distanceTo(at(0, 1.65, 0))).toBeGreaterThan(1)
     s.loan.back()
     s.loan.back()
-    s.camera.matrixWorld.toArray().forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 12))
+    s.camera.matrixWorld.toArray().forEach((v, i) => expect(v).toBeCloseTo(was[i], 12))
     expect(s.camera.fov).toBe(fov)
     expect(s.camera.projectionMatrix.toArray()).toEqual(lens)
     s.film.stop()
     s.film.put()
     expect(s.camera.position.toArray()).toEqual([0, 1.65, 0])
   })
+
   it('stays in the eyes when somebody may come, when it is turned off, for other moments and for a body close by', () => {
     const no = (change: object, more: Parameters<typeof set>[1] = {}, cinematic = true) => {
       const s = set([], more)
@@ -165,6 +170,7 @@ describe('the shot of the last of a tide', () => {
     no({}, { body: at(0, 0, -3.8) })
     for (const kind of ['combo', 'multi', 'close'] as const) no({ kind })
   })
+
   it('ends at once with a press, but not with the click too many right after the kill', () => {
     const s = set()
     s.film.ask(s.moment)
@@ -183,6 +189,7 @@ describe('the shot of the last of a tide', () => {
     expect(stopped.film.stop()).toBe(false)
     expect(stopped.go(3)).toEqual([])
   })
+
   it('goes round the other side, or less far, when something is in the way, and never through it', () => {
     const side = (walls: THREE.Box3[], id = 4) => {
       const s = set(walls, { id })
@@ -203,13 +210,14 @@ describe('the shot of the last of a tide', () => {
       both = side(near)
     expect(Math.abs(both)).toBeGreaterThan(8)
     expect(Math.abs(both)).toBeLessThan(13)
-    expect(side([box(-0.1, 0, -4, 0.1, 4, -3.8)])).toBe(0) // a post on the way there
-    expect(side([box(-9, 1.7, -20, 9, 2, 20)])).toBe(0) // a ceiling too low to stand under
-    // Behind a wall as high as its chest it falls out of sight, and the shot is over sooner.
+    expect(side([box(-0.1, 0, -4, 0.1, 4, -3.8)])).toBe(0)
+    expect(side([box(-9, 1.7, -20, 9, 2, 20)])).toBe(0)
+
     const low = set([box(-9, 0, -6.4, 9, 1.2, -6.2)])
     low.film.ask(low.moment)
     expect(low.go(4).length * DT).toBeLessThan(FILM.brief + 0.05)
   })
+
   it('lights the one who falls from behind, off the walls and not through them', () => {
     const dark = set()
     expect(dark.film.glow).toBe(0)
@@ -232,6 +240,7 @@ describe('the shot of the last of a tide', () => {
         expect(s.film.glow).toBe(0)
       }
   })
+
   it.each(['slip', 'cold', 'boiler'])('cuts to a steady orbit past bright high-contrast scenery in %s', zone => {
     const s = set([], { zone }),
       body = at(0, 0, -7)
@@ -243,13 +252,13 @@ describe('the shot of the last of a tide', () => {
     for (const w of way) {
       expect(flat(at(0, 0, 0).subVectors(w.p, body))).toBeCloseTo(FILM.stand)
       expect(w.p.y).toBeCloseTo(FILM.high)
-      expect(w.look.y).toBeCloseTo(way[0]!.look.y)
+      expect(w.look.y).toBeCloseTo(way[0].look.y)
       expect(w.fov).toBeCloseTo(FILM.fov)
     }
-    expect(Math.abs(Math.atan2(way[0]!.p.x, way[0]!.p.z + 7))).toBeLessThan(0.02) // from the same side as the eyes
-    const round = (way[0]!.p.clone().sub(body).setY(0).angleTo(way.at(-1)!.p.clone().sub(body).setY(0)) * 180) / Math.PI
+    expect(Math.abs(Math.atan2(way[0].p.x, way[0].p.z + 7))).toBeLessThan(0.02)
+    const round = (way[0].p.clone().sub(body).setY(0).angleTo(way.at(-1)!.p.clone().sub(body).setY(0)) * 180) / Math.PI
     expect(round).toBeGreaterThan(10)
-    expect(round).toBeLessThan(FILM.turns[0]! * FILM.calm + 0.5)
+    expect(round).toBeLessThan(FILM.turns[0] * FILM.calm + 0.5)
     const other = set([], { zone })
     other.film.ask(other.moment)
     other.go(0.4)
@@ -257,6 +266,7 @@ describe('the shot of the last of a tide', () => {
     expect(other.film.rush).toBe(0)
     expect(other.film.focus).toBe(FILM.focus)
   })
+
   it('finds the floor under one who is already gone', () => {
     const a = set(),
       b = set()
@@ -265,6 +275,7 @@ describe('the shot of the last of a tide', () => {
     const last = (s: typeof a) => s.go(4).at(-1)!.p.y
     expect(last(b)).toBeCloseTo(last(a))
   })
+
   it('does not leave the house', () => {
     const s = set([], { inside: 0.2, id: 4 })
     s.film.ask(s.moment)
@@ -275,6 +286,7 @@ describe('the shot of the last of a tide', () => {
     out.film.ask(out.moment)
     expect(out.go(4)).toEqual([])
   })
+
   it('looks at the window and not into the wall under it when the body hangs there', () => {
     const wall = [box(-9, 0, -7.5, 9, 1, -6.7), box(-9, 2.2, -7.5, 9, 4, -6.7)],
       s = set(wall)
@@ -287,6 +299,7 @@ describe('the shot of the last of a tide', () => {
     expect(y).toBeGreaterThan(1.1)
     expect(y).toBeLessThan(1.4)
   })
+
   it('never has the place of the player in the picture, on any screen', () => {
     for (const aspect of [16 / 9, 21 / 9, 32 / 9, 9 / 16])
       for (const far of [4.1, 5, 6, 12, 20])

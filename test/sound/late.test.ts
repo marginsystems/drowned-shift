@@ -1,4 +1,3 @@
-// What only a long run brings: a gun that has been overhauled, the last plank of a window, and what the drowned learn.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx, Habit } from '../../src/contract.ts'
@@ -24,6 +23,7 @@ const param = () => {
   }
   return p
 }
+
 class Card {
   currentTime = 0
   sampleRate = 48000
@@ -35,6 +35,7 @@ class Card {
     ]),
   )
 }
+
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', 'Panner', 'BufferSource', 'WaveShaper'])
   (Card.prototype as unknown as Record<string, unknown>)['create' + kind] = () => {
     const n: Record<string, unknown> = { connect: (to: unknown) => to, disconnect() {}, start() {}, stop() {} }
@@ -55,6 +56,7 @@ for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'BiquadFilter', '
       n[k] = param()
     return n
   }
+
 const bank = {
     get: (name: string) =>
       CUES[name] &&
@@ -62,6 +64,7 @@ const bank = {
     start() {},
   } as unknown as Bank,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+
 interface Heard {
   name: string
   at: Place | null
@@ -69,7 +72,9 @@ interface Heard {
   rate: number
   t: number
 }
+
 let ctx: Ctx, desk: Desk, card: Card, heard: Heard[]
+
 beforeEach(() => {
   heard = []
   card = new Card()
@@ -102,6 +107,7 @@ beforeEach(() => {
   }
   heard = []
 })
+
 const run = (sec: number) => {
     for (let i = 0; i < Math.round(sec * 60); i++) {
       card.currentTime += 1 / 60
@@ -112,9 +118,9 @@ const run = (sec: number) => {
   },
   names = () => heard.map(h => h.name),
   of = (name: string) => heard.filter(h => h.name === name)
+
 const slot = (i: number) => ctx.weapons.slots[i]!,
-  fire = (weapon: string) =>
-    ctx.bus.emit('weapon:fire', { weapon, origin: v(), dir: v(0, 0, -1), muzzle: v() } as never)
+  fire = (weapon: string) => ctx.bus.emit('weapon:fire', { weapon, origin: v(), dir: v(0, 0, -1), muzzle: v() })
 
 describe('an overhaul', () => {
   const buy = (level?: number) => {
@@ -122,11 +128,13 @@ describe('an overhaul', () => {
     ctx.bus.emit('buy', { kind: 'weapon', id: 'pump', cost: 5, at: v(0, 1, -1), ...(level ? { level } : {}) })
     return names()
   }
+
   it('sounds like work on the gun, a ring for each level, and a gun that is bought comes off its hook as before', () => {
     for (const k of [1, 2, 3]) expect(buy(k)).toEqual(['pay', `overhaul.${k}`])
     expect(buy(5)).toEqual(['pay', 'overhaul.3'])
     expect(buy()).toEqual(['pay', 'unhook'])
   })
+
   it('is over before the hands have turned the gun for a look at it, and has two blows for each ring', () => {
     for (const k of [1, 2, 3]) {
       const {
@@ -151,12 +159,14 @@ describe('an overhaul', () => {
     }
   })
 })
+
 describe('an overhauled gun', () => {
   const shot = (weapon: string) => {
     heard = []
     fire(weapon)
     return (['crack', 'body', 'thump'] as const).map(l => heard.find(h => h.name === `${l}.${weapon}`)!.rate)
   }
+
   it('goes down in pitch with each level, the body more than the crack, and the rings answer', () => {
     const plain = shot('pump')
     expect(plain).toEqual([1, 1, 1])
@@ -177,6 +187,7 @@ describe('an overhauled gun', () => {
     slot(0).level = 9
     expect(shot('pump')[1]).toBeCloseTo(0.88)
   })
+
   it('is that gun and no other: not the one beside it, not after it was given up and bought again', () => {
     slot(0).level = 3
     expect(shot('pump')[1]).toBeLessThan(1)
@@ -189,6 +200,7 @@ describe('an overhauled gun', () => {
     ctx.weapons.slots[0] = { id: 'pump', mag: 5, reserve: 5 }
     expect(shot('pump')).toEqual([1, 1, 1])
   })
+
   it('that fires by itself rings once, when the trigger is let go, however long it was held', () => {
     slot(1).level = 2
     ctx.weapons.active = 1
@@ -205,12 +217,14 @@ describe('an overhauled gun', () => {
     expect(of('ring').length).toBe(1)
   })
 })
+
 describe('the last plank', () => {
   const gone = (left: number) => {
     heard = []
     ctx.bus.emit('board:break', { window: 'w', left, at: v(0, 1, -7), dir: v(0, 0, 1) })
     return names()
   }
+
   it('has a sound of its own, and all others sound as before', () => {
     for (const left of [5, 3, 1]) {
       expect(gone(left)).toEqual(['board.break'])
@@ -218,8 +232,8 @@ describe('the last plank', () => {
     }
     expect(gone(0)).toEqual(['board.last'])
   })
+
   it('is louder than any other plank, and softer than any gun but the harpoon, which is softer than every plank', () => {
-    // An automatic gun is heard as the burst it is: five rounds, four sixtieths of a second apart.
     const loud = (names: string[], rounds = 1) => {
       const l = names.map(n => bake(n, 0)),
         gap = Math.round((l[0].rate * 4) / 60),
@@ -239,6 +253,7 @@ describe('the last plank', () => {
     for (const id of ['sidearm', 'pump', 'carbine', 'smg', 'lever', 'lmg', 'flare'])
       expect(last, id).toBeLessThan(shot(id))
   })
+
   it('gives at once, comes down after it, and the wind stands in the window for two seconds', () => {
     for (let i = 0; i < CUES['board.last'].n; i++) {
       const {
@@ -261,6 +276,7 @@ describe('the last plank', () => {
     }
   })
 })
+
 describe('what they learn', () => {
   const learn = (learned?: Habit, slack = 14) => {
     heard = []
@@ -269,6 +285,7 @@ describe('what they learn', () => {
     run(slack - 0.1)
     return from
   }
+
   it('begins with a breath, and then one hears the thing itself: each its own', () => {
     const found: Record<string, string[]> = {}
     run(0.1)
@@ -295,6 +312,7 @@ describe('what they learn', () => {
     }
     expect(usual.has('learned')).toBe(false)
   })
+
   it('two ends: one knock from the left and one from the right, wherever one looks', () => {
     for (const yaw of [0, 0.7, 2.4, -1.9]) {
       ctx.camera.rotation.set(0, yaw, 0)
@@ -308,6 +326,7 @@ describe('what they learn', () => {
       expect(side(b)).toBeCloseTo(-11)
     }
   })
+
   it('comes nearer on its hands, low down', () => {
     run(0.05)
     learn('low')
@@ -315,6 +334,7 @@ describe('what they learn', () => {
     for (let i = 1; i < 4; i++) expect(Math.hypot(l[i].x, l[i].z)).toBeLessThan(Math.hypot(l[i - 1].x, l[i - 1].z))
     expect(l.every(p => p.y < 0.2)).toBe(true)
   })
+
   it('is told before the horn, also when slack water is short', () => {
     run(0.05)
     const from = learn('rest', 7)
@@ -327,6 +347,7 @@ describe('what they learn', () => {
       ) - from,
     ).toBeLessThan(6)
   })
+
   it('steps back for the omen of a special tide, and leaves nothing for the next run', () => {
     run(0.05)
     heard = []
@@ -341,6 +362,7 @@ describe('what they learn', () => {
     run(9)
     expect(of('step.crawl')).toEqual([])
   })
+
   it('keeps its order when the last kill brings a slow motion', () => {
     for (const habit of ['planks', 'sides', 'low', 'rest'] as const) {
       ctx.bus.emit('run:start', { seed: 1 })
@@ -368,6 +390,7 @@ describe('what they learn', () => {
       expect(first.t - at, habit).toBeCloseTo(BREATH, 1)
     }
   })
+
   it('is broken off when the run is over, before the breath, in it and after it', () => {
     const m = desk.mixer!,
       stop = m.stop.bind(m)

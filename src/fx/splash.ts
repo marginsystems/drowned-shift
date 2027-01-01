@@ -1,5 +1,3 @@
-// What a body throws up when it comes down. The drowned are full of sea water, and the floors are wet: it flies out flat on all sides, a few
-// drops of it high, with a thin veil over it, and leaves a wet place that grows.
 import * as THREE from 'three'
 import type { Ctx, Events } from '../contract.ts'
 import { MARK, TILE } from './atlas.ts'
@@ -7,18 +5,18 @@ import type { Marks } from './marks.ts'
 import { whole } from './pace.ts'
 import { GRAIN, type Grain, type Particles } from './particles.ts'
 
-/** For each step of the game, however many come down in it: drops and strands, marks and veils at most. still, soft, hard: metres a
- *  second up to which there is nothing, from which on there is a veil, and at which there is all of it. red: the part of the drops that is blood. */
 export const SPLASH = { drops: 60, marks: 3, veils: 2, still: 0.5, soft: 1, hard: 4, red: 0.33 }
-/** drops: from a soft fall to a hard one. strands: of water that is still in one piece. out: metres a second along the floor. around: how far from the middle they start. wet: size of what stays on the floor. */
+
 const PARTS = {
   body: { drops: [14, 22], strands: 14, out: 3.4, around: 0.26, wet: 1.35 },
   hand: { drops: [4, 6], strands: 4, out: 1.9, around: 0.06, wet: 0.16 },
   knee: { drops: [4, 6], strands: 4, out: 2, around: 0.07, wet: 0 },
 } as const
+
 const WATER = { r: 2.6, g: 3.1, b: 3.4 },
   RED = { r: 0.5, g: 0.027, b: 0.02 },
   DAMP = { r: 0.46, g: 0.52, b: 0.51 }
+
 const STRAND: Readonly<Grain> = {
   ...GRAIN,
   life: 0.3,
@@ -31,6 +29,7 @@ const STRAND: Readonly<Grain> = {
   drag: 2.2,
   tile: TILE.streak,
 }
+
 const VEIL: Readonly<Grain> = {
   ...GRAIN,
   life: 0.55,
@@ -46,6 +45,7 @@ const VEIL: Readonly<Grain> = {
   spin: 0.6,
   soft: 0.05,
 }
+
 const RING: Readonly<Grain> = {
   ...GRAIN,
   life: 1.4,
@@ -61,6 +61,7 @@ const RING: Readonly<Grain> = {
   flat: 1,
   soft: 0.05,
 }
+
 const DUST: Readonly<Grain> = {
   ...GRAIN,
   life: 1.1,
@@ -76,16 +77,17 @@ const DUST: Readonly<Grain> = {
   spin: 0.6,
   soft: 0.05,
 }
+
 const FROST: Readonly<Grain> = { ...DUST, life: 1.4, r: 1.68, g: 1.92, b: 2.16, a: 0.24 }
 
-/** Who was hit, by the last digits of the id. The ids count up, so a place is taken over by one that came this much later. */
 const KNOWN = 1024
 
 export interface Splash {
-  /** This one was hit, so there is blood on it. */ hit(id: number): void
+  hit(id: number): void
   land(e: Events['zombie:land']): void
   reset(): void
 }
+
 export function createSplash(ctx: Ctx, particles: Particles, marks: Marks, random: () => number): Splash {
   const at = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0),
@@ -120,7 +122,6 @@ export function createSplash(ctx: Ctx, particles: Particles, marks: Marks, rando
       let n = Math.min(whole((p.drops[0] + (p.drops[1] - p.drops[0]) * hard) * some, low), SPLASH.drops - drops)
       drops += n
       for (; n > 0; n--) {
-        // Flat along the floor, and every fourth one up.
         const way = random() * Math.PI * 2,
           x = Math.cos(way),
           z = Math.sin(way),
@@ -202,7 +203,6 @@ export function createSplash(ctx: Ctx, particles: Particles, marks: Marks, rando
       if (pool) {
         if (body) particles.add(at.x, at.y + 0.015, at.z, 0, 0, 0, RING, 0)
       } else if (p.wet && wet < SPLASH.marks) {
-        // A mark takes light away, so there is none on top of another, or the floor goes black where many fall.
         const size = p.wet * some * (0.8 + 0.2 * hard) * 0.5,
           tile = body ? MARK.puddle : MARK.smear
         if (!marks.covered(at, size, MARK.puddle) && (body || !marks.covered(at, size, tile))) {

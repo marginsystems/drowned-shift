@@ -1,41 +1,34 @@
-// Everything small that flies: sparks, dust, smoke, splinters, drops, flashes, tracers. A particle is written once, when it
-// is born. After that the graphics card works out where it is from the time, so a thousand of them cost nothing here.
 import * as THREE from 'three'
 import type { Glows } from '../contract.ts'
 import { TILE, TILES } from './atlas.ts'
+import { createQuads } from './quads.ts'
 
 const FLOATS = 24
+
 export interface Grain {
   life: number
-  /** Metres at the start and at the end, from the middle to the edge: what is drawn is twice as wide. */
   size: number
   grow: number
   r: number
   g: number
   b: number
   a: number
-  /** 1 adds light, 0 covers what is behind it. */
   glow: number
-  /** m/s², down. Smoke that rises has it below zero. */
   fall: number
-  /** Per second: 0 flies on for ever, 10 stops at once. */
   drag: number
   tile: number
-  /** rad/s. */
   spin: number
-  /** Seconds of its way that the picture is pulled out over. 0 keeps it square. */
   stretch: number
-  /** 1 lies flat, like a ring on water. */
   flat: number
-  /** Part of its life in which it appears. */
   soft: number
 }
-/** How much of the light of a coloured lamp dust and smoke throw to the eye. They are lit from all round, so it does not matter where they face. */
+
 const LAMP = 0.1
-/** The `size` a streak of light has at most, as a part of its distance. `size` is half of what is drawn, so a spark of 0.006 is 12 mm wide, from 1.5 m on. */
+
 const LINE = '.004'
-/** Clouds that live shorter than this make way for a shot. The smoke of a fire and the fog of the place stay. */
+
 const BRIEF = '2.'
+
 export const GRAIN: Readonly<Grain> = {
   life: 1,
   size: 0.1,
@@ -56,7 +49,6 @@ export const GRAIN: Readonly<Grain> = {
 
 export interface Particles {
   mesh: THREE.Mesh
-  /** It does not fall below floor. */
   add(
     x: number,
     y: number,
@@ -68,15 +60,11 @@ export interface Particles {
     angle: number,
     floor?: number,
   ): void
-  /** For the shader: simulation time, and the light that falls on dust. */
   time: { value: number }
   light: { value: THREE.Color }
-  /** What flares up, a muzzle and an explosion: where it is and, in w, the colour's strength. Dust and blood in front of it are lit as the wall is. */
   flares: { value: THREE.Vector4[] }
   flareColors: { value: THREE.Color[] }
-  /** From here on the coloured lamps of the world light everything that does not glow itself, and what stands between counts. Once, before the first picture. */
   lamps(glows: Glows): void
-  /** Dust and gun smoke that are in the way of a shot. x: how much of them is gone, y: only of those born up to this time, so what the body stirs up when it lands stays. */
   veil: { value: THREE.Vector2 }
   readonly next: number
   readonly room: number
@@ -84,18 +72,7 @@ export interface Particles {
 }
 
 export function createParticles(atlas: THREE.Texture, room: number, now: () => number): Particles {
-  const data = new Float32Array(room * FLOATS),
-    buffer = new THREE.InstancedInterleavedBuffer(data, FLOATS)
-  buffer.setUsage(THREE.DynamicDrawUsage)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute(
-    'position',
-    new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3),
-  )
-  geometry.setIndex([0, 1, 2, 0, 2, 3])
-  for (let i = 0; i < FLOATS / 4; i++)
-    geometry.setAttribute('i' + i, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4))
-  geometry.instanceCount = room
+  const { data, geometry, changed } = createQuads(room, FLOATS)
   const time = { value: 0 },
     light = { value: new THREE.Color(0.2, 0.24, 0.28) }
   const veil = { value: new THREE.Vector2(0, -1e3) }
@@ -117,7 +94,6 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
     depthWrite: false,
     toneMapped: false,
     side: THREE.DoubleSide,
-    // Colour comes in already multiplied by its cover. So light that adds and dust that covers fit in one draw.
     blending: THREE.CustomBlending,
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -241,14 +217,14 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       data[o + 21] = g.flat
       data[o + 22] = g.soft
       data[o + 23] = angle
-      next = (next + 1) % room // the oldest makes room
-      buffer.needsUpdate = true
+      next = (next + 1) % room
+      changed()
     },
     clear() {
       data.fill(0)
       next = 0
       veil.value.set(0, -1e3)
-      buffer.needsUpdate = true
+      changed()
     },
   }
 }

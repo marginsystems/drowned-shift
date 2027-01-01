@@ -1,7 +1,5 @@
-// Slow motion: the one shot that matters, the water around it, and the way back up.
 import { type Dsp, glide, path, swell, type Wave } from '../dsp.ts'
 
-/** Long and deep: a push that sinks for a second and a half, a crack with hardly any edge left, and the hull that takes it. What lies above 120 Hz is all that a small speaker gives of it. */
 export function shot(d: Dsp): Wave {
   const s = 2,
     x = d.buf(s),
@@ -34,7 +32,7 @@ export function shot(d: Dsp): Wave {
   )
   return d.seal(d.low(x, 2200), 0.0008, 0.3)
 }
-/** Under water: hardly more than pressure, and now and then something that rises. */
+
 export function water(d: Dsp): Wave {
   const s = 6.5,
     x = d.high(d.low(d.pink(s), 340), 60)
@@ -50,7 +48,7 @@ export function water(d: Dsp): Wave {
   )
   return d.loop(x, 0.6)
 }
-/** It runs off, and the air is there again. */
+
 export function back(d: Dsp): Wave {
   const s = 0.8,
     x = d.band(d.pink(s), path([0, 260], [0.3, 2400], [s, 3800]), 0.6)

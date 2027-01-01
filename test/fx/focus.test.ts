@@ -4,7 +4,7 @@ import type { Ctx } from '../../src/contract.ts'
 import { createFocus, FOCUS } from '../../src/fx/focus.ts'
 
 const DT = 1 / 60
-/** The eyes at 1.65 m, looking along -z, and bodies on the floor. */
+
 function set(bodies: { id: number; at: [number, number, number] }[], aspect = 1.6) {
   const camera = new THREE.PerspectiveCamera(78, aspect, 0.03, 200)
   camera.position.y = 1.65
@@ -18,7 +18,7 @@ function set(bodies: { id: number; at: [number, number, number] }[], aspect = 1.
       focus.ask({ kind: 'multi', at: new THREE.Vector3(), safe: false, ...(id === undefined ? {} : { id }) }),
   }
 }
-/** Where a point is, in heights from the middle of the picture, worked out another way. */
+
 const seen = (camera: THREE.PerspectiveCamera, x: number, y: number, z: number) => {
   const p = new THREE.Vector3(x, y, z).project(camera)
   return [(p.x * camera.aspect) / 2, p.y / 2] as const
@@ -39,10 +39,10 @@ describe('what the picture looks at in bullet time', () => {
     expect(s.focus.distance).toBeCloseTo(5)
     s.focus.frame(DT, 0)
     expect(s.focus.distance).toBe(0)
-    s.list[0]!.position.x = 0.44 * 10 * Math.tan((39 * Math.PI) / 180) * s.camera.aspect
+    s.list[0].position.x = 0.44 * 10 * Math.tan((39 * Math.PI) / 180) * s.camera.aspect
     s.focus.frame(DT, 1)
     expect(s.focus.visibility).toBeCloseTo(0.5)
-    s.list[0]!.position.x = 12
+    s.list[0].position.x = 12
     s.focus.frame(DT, 1)
     expect(s.focus.distance).toBe(0)
     s.camera.rotation.y = Math.PI
@@ -52,6 +52,7 @@ describe('what the picture looks at in bullet time', () => {
     s.focus.frame(DT, 1)
     expect(s.focus.distance).toBe(0)
   })
+
   it('is the body that matters, wherever it is and whatever the shape of the picture', () => {
     for (const aspect of [1.6, 0.46])
       for (const at of [
@@ -73,7 +74,7 @@ describe('what the picture looks at in bullet time', () => {
         expect(spot.x).toBeCloseTo(x, 5)
         expect(spot.y).toBeCloseTo(y, 5)
         expect(spot.w).toBe(1)
-        // From the feet to the head it is inside, when it is no closer than the largest circle.
+
         const [, foot] = seen(s.camera, at[0], at[1], at[2]),
           [, head] = seen(s.camera, at[0], at[1] + FOCUS.tall, at[2])
         expect(spot.y - spot.z).toBeLessThan(foot)
@@ -82,6 +83,7 @@ describe('what the picture looks at in bullet time', () => {
         expect(spot.z).toBeLessThanOrEqual(FOCUS.most)
       }
   })
+
   it('follows it when the eyes turn, and goes to the middle when it is behind them or gone', () => {
     const s = set([{ id: 7, at: [1, 0, -5] }])
     s.ask(7)
@@ -102,6 +104,7 @@ describe('what the picture looks at in bullet time', () => {
     for (let i = 0; i < 24; i++) s.focus.frame(DT, 1)
     expect(Math.abs(s.focus.spot.x)).toBeLessThan(0.02)
   })
+
   it('is the middle for a moment without anybody, and nothing outside a moment', () => {
     const s = set([{ id: 7, at: [1, 0, -5] }])
     s.ask()

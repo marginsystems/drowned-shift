@@ -1,41 +1,35 @@
-// Listens to seven moments of the built game the way a person would. Run `npm run build` first, then:
-//   node tools/sound/listen.ts [folder] [moment ...]     moments: opening quiet fight slow crane late death
-// Each one is played through an offline card and written to a WAV. Then it says how loud it is and how high it peaks, how
-// the weight is spread from the lowest to the highest, what sticks out between 2 and 5 kHz and who makes it, and for each
-// bus how much of the time it is on can be heard over all the others.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { preview } from 'vite'
 import { average, loudest, truePeak, weigh } from '../../src/sound/measure.ts'
-import { launch, watch } from '../browser.ts'
+import { launch } from '../browser.ts'
 import type { Vector3 } from 'three'
 import type { Events, Spot, WeaponId } from '../../src/contract.ts'
 import type { Bot } from '../../src/core/input.ts'
 import type { BusId } from '../../src/sound/cues.ts'
 import { Bands } from './bands.ts'
 import type { Awake } from './browser.ts'
+import { BUSES, openGame, RATE } from './recorder.ts'
 import { floats, wav } from './wav.ts'
 
-const RATE = 48000,
-  BUSES: BusId[] = ['gun', 'mark', 'dead', 'world', 'place', 'music', 'self'],
-  MOMENTS: Record<string, number> = { opening: 28, quiet: 60, fight: 60, slow: 45, crane: 66, late: 60, death: 26 }
+const MOMENTS: Record<string, number> = { opening: 28, quiet: 60, fight: 60, slow: 45, crane: 66, late: 60, death: 26 }
+
 const [folder = 'shots', ...asked] = process.argv.slice(2),
   names = asked.length ? asked : Object.keys(MOMENTS)
+
 for (const n of names)
   if (!MOMENTS[n]) {
     console.error(`no moment is called ${n}: ${Object.keys(MOMENTS).join(', ')}`)
     process.exit(1)
   }
 
-/** What the crane does next, and when. */
 type Told =
   | [t: number, stage: 'pay', seconds?: undefined, more?: undefined]
   | [t: number, stage: Events['crate']['stage'], seconds: number, more: { weapon?: WeaponId }]
-/** Runs in the page: plays one moment, and gives back what went to the ear and to each bus, and what was played when. */
+
 async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId[]]) {
   const s = __shift,
     c = s.ctx as Awake,
-    card = new OfflineAudioContext(2 + BUSES.length, seconds * RATE, RATE),
     bot: Bot = { held: new Set(), tap: new Set(), yaw: 0, pitch: 0, move: { x: 0, y: 0 } }
   s.hold()
   s.start(1)
@@ -51,18 +45,9 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
     nobody()
     s.run(16)
   }
-  ;(window as { AudioContext: unknown }).AudioContext = function () {
-    return card
-  }
-  c.sound.setVolume(1, 0.6, false)
-  c.sound.wake()
-  while (!c.sound.bank.done) await new Promise(r => setTimeout(r, 100))
-  const all = card.createChannelMerger(2 + BUSES.length),
+  const card = await window.openCard(c.sound, seconds, RATE, BUSES),
     { mixer, crowd } = c.sound,
     log: [at: number, cue: string, bus: BusId][] = []
-  card.destination.channelInterpretation = 'discrete'
-  BUSES.forEach((id, i) => mixer['dip'][id].connect(all, 0, 2 + i))
-  all.connect(card.destination)
   const was = mixer.play.bind(mixer)
   mixer.play = (n, ...a) => {
     const x = was(n, ...a)
@@ -88,7 +73,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
   let n = 0,
     tick = () => {}
   const slowed: number[] = []
-  // The opening shot, from 1 s to 6 s, with the stroke of lightning 0.6 s after it has begun, as FIRST_STROKE of the world has it. The same from 13 s on, broken off at 15 s. And at 21 s a tide, to compare it with.
+
   if (name === 'opening') {
     c.rules.step = () => {}
     Object.defineProperty(c.fx, 'shot', {
@@ -104,7 +89,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
       if (n === 21 * 60) c.bus.emit('tide:start', { tide: 1, total: 6 })
     }
   }
-  // Nobody comes, and every quarter of the minute is spent in another room.
+
   if (name === 'quiet') {
     c.rules.step = () => {}
     const spots = ['packing', 'cold', 'boiler', 'slipway'].map(
@@ -116,7 +101,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
       if (n % (seconds * 15) === 0) to(spots[Math.floor(n / (seconds * 15))] ?? spots[0])
     }
   }
-  // Twenty-four at once, three guns in turn, and somebody who cannot die.
+
   if (name === 'fight' || name === 'slow') {
     s.pilot(true, { help: true, seed: 1 })
     c.player.hurt = (d, from) => {
@@ -137,8 +122,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
           })
     }
   }
-  // The same fight in bullet time. Rules says when; if it has nothing for twelve seconds, the next kill is worth it. Only frame() goes
-  // through the clock of the game, with its hit stop and its slow motion.
+
   if (name === 'slow') {
     const fight = tick
     let was = 1
@@ -152,7 +136,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
       was = c.fx.timeScale
     }
   }
-  // A pull at the crane, watched from in front of it. Then the four ways it can end, told by hand, the last one with the move after it.
+
   if (name === 'crane') {
     c.rules.earn(20000, 'pickup')
     s.input.bot = bot
@@ -205,7 +189,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
       if (n === 90 || n === 60 * 17) use(false)
     }
   }
-  // What only a long run brings, one after the other: three overhauls, a plank and the last plank, what they learn in four slack waters, and a horn to compare it with.
+
   if (name === 'late') {
     c.rules.step = () => {}
     const gun = c.world.wallWeapons[0],
@@ -234,7 +218,7 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
       if (n % 60 === 0) tell[n / 60]?.()
     }
   }
-  // Four blows with the heart in between, the last one, and the screen after it.
+
   if (name === 'death') {
     s.input.bot = bot
     tick = () => {
@@ -243,30 +227,14 @@ async function play([name, seconds, RATE, BUSES]: [string, number, number, BusId
         while (c.player.alive && c.player.health > 0) hurt(40, { x: p.x - 1, y: p.y + 1, z: p.z } as Vector3)
     }
   }
-  const out = await new Promise<AudioBuffer>((done, fail) => {
-    const next = () => {
-      try {
-        tick()
-        if (s.screen() === 'play' && name !== 'slow') s.run(1 / 60, 60)
-        else s.frame(1 / 60, false)
-      } catch (e) {
-        fail(e as Error)
-      }
-      n++
-      if (n / 60 < seconds - 0.01) void card.suspend(n / 60).then(next)
-      if (n > 1) void card.resume()
-    }
-    next()
-    card.startRendering().then(done, fail)
+  const sound = await window.renderSteps(card, seconds, () => {
+    tick()
+    if (s.screen() === 'play' && name !== 'slow') s.run(1 / 60, 60)
+    else s.frame(1 / 60, false)
+    n++
   })
-  const pack = (x: Float32Array) => {
-    const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength)
-    let t = ''
-    for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768))
-    return btoa(t)
-  }
   return {
-    sound: [...BUSES, 0, 0].map((_, i) => pack(out.getChannelData(i))),
+    sound,
     log,
     slowed,
     up: c.zombies.alive,
@@ -284,21 +252,16 @@ const RANGES: [name: string, from: number, to: number][] = [
     ['5-12k', 5000, 12000],
   ],
   dB = (v: number) => 10 * Math.log10(v + 1e-14)
+
 const server = await preview({ preview: { port: 0 }, logLevel: 'warn' }),
   browser = await launch(),
   bad: string[] = []
+
 mkdirSync(folder, { recursive: true })
+
 try {
   for (const name of names) {
-    const page = await browser.newPage({ viewport: { width: 320, height: 180 } })
-    watch(page, bad)
-    await page.addInitScript(() => {
-      ;(window as { AudioContext: unknown }).AudioContext = undefined
-    })
-    await page.goto(server.resolvedUrls!.local[0] + '?check=blind')
-    await page.waitForFunction(() => document.body.dataset.screen === 'menu' && window.__shift, null, {
-      timeout: 120000,
-    })
+    const page = await openGame(browser, server.resolvedUrls!.local[0], bad)
     const r = await page.evaluate(play, [name, MOMENTS[name], RATE, BUSES] as [string, number, number, BusId[]])
     await page.close()
     const [left, right, ...buses] = r.sound.map(floats),
@@ -307,7 +270,7 @@ try {
     console.log(
       `\n=== ${name}: ${MOMENTS[name]} s, ${r.up} up at the end, ${r.screen}\n  ${average(x, RATE).toFixed(1)} LUFS, loudest ${loudest(x, RATE, 0.4).toFixed(1)}, peak ${Math.max(...x.map(truePeak)).toFixed(2)} dBTP`,
     )
-    // Loudness, not power: weighed as an ear does. Each band in tenths of a second.
+
     const mid = left.map((v, i) => (v + right[i]) / 2),
       ear = new Bands(weigh(mid, RATE), RATE),
       stems = buses.map(b => new Bands(weigh(b, RATE), RATE)),
@@ -326,8 +289,7 @@ try {
           )
           .join(' '),
     )
-    // Sharp: a tenth of a second in which one third of an octave from 2 to 5 kHz is well over both its neighbours and carries the
-    // moment. Bright: one in which 2 to 5 kHz outweighs everything below. Thin: one with a gun in it and hardly anything under 200 Hz.
+
     const hz = ear.hz,
       part = (e: Bands, t: number, a: number, b: number) => {
         let v = 0
@@ -367,7 +329,7 @@ try {
           )
           .join(''),
     )
-    // How far a bus stands out over all the others in the best third of an octave: over 0 dB an ear has it.
+
     const out = stems.map((s, i) =>
       Float64Array.from({ length: s.n }, (_, t) => {
         let best = -99
@@ -416,7 +378,7 @@ try {
           )} LUFS   low to high ${e.join('  ')}   ${[...new Set(r.log.filter(([at]) => at >= t && at < t + 1).map(l => l[1]))].join(' ')}`,
         )
       }
-    // Before, in and after: how loud, and where the middle of the world without the player lies (by the bands of the drowned and the place).
+
     if (name === 'slow') {
       if (r.slowed.length < 3) bad.push(`only ${r.slowed.length} moments came`)
       const mids = (a: number, b: number) => {
@@ -483,7 +445,7 @@ try {
       const v = Math.max(...[0, 1, 2].map(k => out[i][t + k] ?? -99))
       ;(cues[cue] ??= []).push(v)
     }
-    // Whether the whole bus stands out when a sound begins, not whether that sound does.
+
     console.log(
       '  its bus   ' +
         Object.entries(cues)

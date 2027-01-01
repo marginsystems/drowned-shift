@@ -1,10 +1,10 @@
-// Things with weight: shell cases, bits of plank, bits of the drowned. They fall, bounce off the level and lie still.
 import * as THREE from 'three'
 import type { World } from '../contract.ts'
 
 export type Bit = 'brass' | 'shell' | 'plank' | 'gib' | 'bone' | 'stone'
+
 const GRAVITY = 9.8,
-  REST = 0.35 // m/s²; m/s below which it stays where it lies
+  REST = 0.35
 
 interface Kind {
   mesh: THREE.InstancedMesh
@@ -14,9 +14,9 @@ interface Kind {
   bounce: number
   radius: number
 }
+
 export interface Debris {
   group: THREE.Group
-  /** scale: 1 is as modelled. seconds: how long it lies there before it sinks away. */
   add(
     kind: Bit,
     x: number,
@@ -36,7 +36,6 @@ export interface Debris {
   readonly awake: number
 }
 
-/** A stone out of a sphere: every corner pushed in or out, the same way for corners that share a place. */
 function lump(seed: number, flat: number) {
   const g = new THREE.IcosahedronGeometry(1, 1),
     p = g.getAttribute('position')
@@ -52,11 +51,12 @@ function lump(seed: number, flat: number) {
   return g
 }
 
-/** Turned on a lathe: how far out, how high, and which colour from there on up. One of them may fly by a hand's breadth from the eye. */
 type Line = readonly (readonly [out: number, up: number, color: number])[]
+
 const YELLOW = 0xc79a4b,
   RED = 0x8d2015,
   SOOT = 0x17110d
+
 const BRASS: Line = [
   [0, -0.0115, YELLOW],
   [0.0058, -0.012, YELLOW],
@@ -69,6 +69,7 @@ const BRASS: Line = [
   [0.0033, 0.012, SOOT],
   [0.0033, 0.002, SOOT],
 ]
+
 const SHELL: Line = [
   [0, -0.0305, YELLOW],
   [0.0119, -0.031, YELLOW],
@@ -80,8 +81,8 @@ const SHELL: Line = [
   [0.0088, 0.031, SOOT],
   [0.0086, 0.004, SOOT],
 ]
+
 function turned(line: Line) {
-  // Every ring stands there twice, once for the band below and once for the one above, so that edges and colours are sharp.
   const sides = 10,
     at: number[] = [],
     tint: number[] = [],
@@ -91,8 +92,8 @@ function turned(line: Line) {
     for (const k of [i - 1, i])
       for (let j = 0; j <= sides; j++) {
         const a = (j / sides) * Math.PI * 2,
-          [r, y] = line[k]!
-        c.set(line[i]![2])
+          [r, y] = line[k]
+        c.set(line[i][2])
         at.push(Math.cos(a) * r, y, Math.sin(a) * r)
         tint.push(c.r, c.g, c.b)
         if (k === i - 1 && j < sides) {
@@ -109,7 +110,6 @@ function turned(line: Line) {
   return g
 }
 
-/** Metal shows what is around it, and here nothing is. So a case gets the light of the place, `light`, and a shine on what looks up. */
 function shining(m: THREE.MeshStandardMaterial, light: { value: THREE.Color }) {
   m.onBeforeCompile = shader => {
     shader.uniforms.caseLight = light
@@ -246,52 +246,52 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
       left[i] = seconds
       moving[i] = 1
       dirty[i] = 1
-      turn[i]!.set(dice() - 0.5, dice() - 0.5, dice() - 0.5, dice() - 0.5).normalize()
+      turn[i].set(dice() - 0.5, dice() - 0.5, dice() - 0.5, dice() - 0.5).normalize()
     },
     step(dt, world, onLand) {
       awake = 0
       for (const name of names) {
         const k = kinds[name]
         for (let i = k.from; i < k.from + k.room; i++) {
-          if (left[i]! <= 0) continue
+          if (left[i] <= 0) continue
           const j = i * 3
-          left[i]! -= dt
-          if (left[i]! < 1) dirty[i] = 1 // it is sinking
+          left[i] -= dt
+          if (left[i] < 1) dirty[i] = 1
           was[j] = at[j]!
           was[j + 1] = at[j + 1]!
           was[j + 2] = at[j + 2]!
           if (!moving[i]) continue
           awake++
           dirty[i] = 1
-          speed[j + 1]! -= GRAVITY * dt
-          d.set(speed[j]!, speed[j + 1]!, speed[j + 2]!)
+          speed[j + 1] -= GRAVITY * dt
+          d.set(speed[j], speed[j + 1], speed[j + 2])
           const fast = d.length(),
-            r = k.radius * size[i]!,
+            r = k.radius * size[i],
             hit =
               fast > 1e-4
-                ? world.ray(p.set(at[j]!, at[j + 1]!, at[j + 2]!), d.multiplyScalar(1 / fast), fast * dt + r)
+                ? world.ray(p.set(at[j], at[j + 1], at[j + 2]), d.multiplyScalar(1 / fast), fast * dt + r)
                 : null
           if (hit) {
             const n = hit.normal,
-              into = speed[j]! * n.x + speed[j + 1]! * n.y + speed[j + 2]! * n.z
+              into = speed[j] * n.x + speed[j + 1] * n.y + speed[j + 2] * n.z
             at[j] = hit.point.x + n.x * r
             at[j + 1] = hit.point.y + n.y * r
             at[j + 2] = hit.point.z + n.z * r
             for (let c = 0; c < 3; c++) {
               const nc = n.getComponent(c),
-                along = speed[j + c]! - into * nc
+                along = speed[j + c] - into * nc
               speed[j + c] = along * 0.62 - into * nc * k.bounce
             }
-            whirl[i]! *= 0.55
+            whirl[i] *= 0.55
             onLand?.(name, hit.point, -into)
-            if (n.y > 0.6 && Math.hypot(speed[j]!, speed[j + 1]!, speed[j + 2]!) < REST) moving[i] = 0
+            if (n.y > 0.6 && Math.hypot(speed[j], speed[j + 1], speed[j + 2]) < REST) moving[i] = 0
           } else {
-            at[j]! += speed[j]! * dt
-            at[j + 1]! += speed[j + 1]! * dt
-            at[j + 2]! += speed[j + 2]! * dt
+            at[j] += speed[j] * dt
+            at[j + 1] += speed[j + 1] * dt
+            at[j + 2] += speed[j + 2] * dt
           }
-          if (at[j + 1]! < -30) left[i] = 0
-          turn[i]!.premultiply(q.setFromAxisAngle(p.set(axis[j]!, axis[j + 1]!, axis[j + 2]!), whirl[i]! * dt))
+          if (at[j + 1] < -30) left[i] = 0
+          turn[i].premultiply(q.setFromAxisAngle(p.set(axis[j], axis[j + 1], axis[j + 2]), whirl[i] * dt))
         }
       }
     },
@@ -302,18 +302,18 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
         for (let i = k.from; i < k.from + k.room; i++) {
           if (!dirty[i]) continue
           const j = i * 3,
-            out = left[i]! <= 0,
-            sink = Math.min(left[i]!, 1),
-            scale = out ? 0 : size[i]! * sink
+            out = left[i] <= 0,
+            sink = Math.min(left[i], 1),
+            scale = out ? 0 : size[i] * sink
           p.set(
-            was[j]! + (at[j]! - was[j]!) * alpha,
-            was[j + 1]! + (at[j + 1]! - was[j + 1]!) * alpha,
-            was[j + 2]! + (at[j + 2]! - was[j + 2]!) * alpha,
+            was[j] + (at[j] - was[j]) * alpha,
+            was[j + 1] + (at[j + 1] - was[j + 1]) * alpha,
+            was[j + 2] + (at[j + 2] - was[j + 2]) * alpha,
           )
-          k.mesh.setMatrixAt(i - k.from, m.compose(p, turn[i]!, s.setScalar(scale)))
+          k.mesh.setMatrixAt(i - k.from, m.compose(p, turn[i], s.setScalar(scale)))
           any = true
           const settled = !moving[i] && was[j] === at[j] && was[j + 1] === at[j + 1] && was[j + 2] === at[j + 2]
-          if (out || (settled && left[i]! > 1)) dirty[i] = 0
+          if (out || (settled && left[i] > 1)) dirty[i] = 0
         }
         if (any) k.mesh.instanceMatrix.needsUpdate = true
       }

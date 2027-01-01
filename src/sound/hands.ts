@@ -1,45 +1,41 @@
-// What the hands do with the gun: the stages of a reload, and what happens between them. Weapons says when, see weapon:handle in the contract.
 import * as THREE from 'three'
-import type { Ctx, Events, Surface } from '../contract.ts'
+import type { Ctx, Events } from '../contract.ts'
+import type { FloorOf } from './cases.ts'
 import { CUES } from './cues.ts'
-import type { Mixer, Place, Strip } from './mixer.ts'
+import type { Mixer, PlayAt, Strip } from './mixer.ts'
 
-/** Seconds that a magazine or hull falls from the gun to the floor, about 1.2 m, and how far to the left of the player it comes down, in metres. */
-export const FALLS = 0.5,
+const FALLS = 0.5,
   ASIDE = 0.45
+
 const DOWN = new THREE.Vector3(0, -1, 0)
 
 export class Hands {
-  /** Since this reload began: the magazine has flown already, and the gun was thrown shut already. */
   private flown = false
   private shut = false
   private twirl: Strip | null = null
   private from = new THREE.Vector3()
   private look = new THREE.Vector3()
   private ctx: Ctx
-  private floor: (surface: Surface | undefined, at: THREE.Vector3) => string
-  private there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null
-  constructor(
-    ctx: Ctx,
-    floor: (surface: Surface | undefined, at: THREE.Vector3) => string,
-    there: (name: string, at: Place, more?: number, rate?: number, delay?: number) => Strip | null,
-  ) {
+  private floor: FloorOf
+  private there: PlayAt
+
+  constructor(ctx: Ctx, floor: FloorOf, there: PlayAt) {
     this.ctx = ctx
     this.floor = floor
     this.there = there
   }
 
-  stage(m: Mixer, id: string, stage: Events['weapon:reload']['stage']) {
+  stage(m: Mixer, id: string, stage: Events['weapon:reload']['stage']): void {
     if (stage === 'start') {
       this.release(m)
       this.flown = this.shut = false
     }
-    // The magazine was heard when it left, and the gun when it snapped shut. An overhauled flare gun is thrown shut after this, and is heard then.
+
     if ((stage === 'out' && this.flown) || (stage === 'rack' && (this.shut || (id === 'flare' && this.proud)))) return
     m.play(`${stage}.${id}`)
   }
-  handle(m: Mixer, id: string, what: Events['weapon:handle']['what']) {
-    // The extractor trips before the hand reaches the cartridge pocket.
+
+  handle(m: Mixer, id: string, what: Events['weapon:handle']['what']): void {
     if (what === 'drop' && id === 'pump') {
       m.play('action.pump')
       this.fall('hull')
@@ -47,23 +43,23 @@ export class Hands {
       this.flown = true
       m.play(`out.${id}`)
       this.fall('magazine')
-    }
-    // A single wrist flick on Gullscare. Only the pistol's flourish lasts until interrupted.
-    else if (what === 'spin' && id !== 'pump') this.twirl = m.play('spin')
+    } else if (what === 'spin' && id !== 'pump') this.twirl = m.play('spin')
     else {
       if (what === 'throw') this.shut = true
       if (CUES[`${what}.${id}`]) m.play(`${what}.${id}`)
     }
   }
-  /** A shot, another gun or the next reload ends the turn around the finger. */
-  release(m: Mixer) {
+
+  release(m: Mixer): void {
     if (this.twirl?.name === 'spin') m.stop(this.twirl, 0.05)
     this.twirl = null
   }
+
   private get proud() {
     const { slots, active } = this.ctx.weapons
     return (slots?.[active]?.level ?? 0) > 0
   }
+
   private fall(kind: 'magazine' | 'hull') {
     const { from, look } = this,
       p = this.ctx.player.position

@@ -1,34 +1,28 @@
-// Writes sounds to files so that they can be looked at, or listened to: node tools/sound/render.ts <folder> [name ...]
-// A name is a scene of dev/sound.ts, a cue of src/sound/cues.ts, or the start of one with a star: "voice.*". Without a
-// name: every scene. For each it writes a WAV, and for all of them one picture with waveform and spectrum.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { lab as Lab } from '../../dev/sound.ts'
 import { openDesk } from './browser.ts'
 import { floats, wav } from './wav.ts'
-// In the page: the desk, and what this leaves there for itself.
+
 interface Left {
-  pack: (x: Float32Array) => string
   rows: { name: string; x: Float32Array; rate: number }[]
   long: number
 }
-declare const lab: typeof Lab, pack: Left['pack'], rows: Left['rows'], window: Window & typeof globalThis & Left
+
+declare const lab: typeof Lab, rows: Left['rows'], window: Window & typeof globalThis & Left
 declare let long: number
 const [folder, ...asked] = process.argv.slice(2)
+
 if (!folder) {
   console.error('usage: node tools/sound/render.ts <folder> [name ...]')
   process.exit(1)
 }
+
 mkdirSync(folder, { recursive: true })
 const { page, errors, close } = await openDesk()
+
 try {
   await page.evaluate(() => {
-    window.pack = x => {
-      const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength)
-      let s = ''
-      for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768))
-      return btoa(s)
-    }
     window.rows = []
     window.long = 0
   })
@@ -36,7 +30,7 @@ try {
     scenes: Object.keys(lab.SCENES),
     cues: Object.fromEntries(Object.entries(lab.CUES).map(([k, c]) => [k, c.n])),
   }))
-  // A name that means nothing is a mistake, not an empty job.
+
   const names = (asked.length ? asked : all.scenes).flatMap(a => {
     const found = a.endsWith('*')
       ? [...all.scenes, ...Object.keys(all.cues)].filter(n => n.startsWith(a.slice(0, -1)))
@@ -54,7 +48,7 @@ try {
         const { left, right, ...m } = await lab.render(name)
         rows.push({ name, x: left, rate: 48000 })
         long = Math.max(long, left.length / 48000)
-        return { ...m, left: pack(left), right: pack(right) }
+        return { ...m, left: window.pack(left), right: window.pack(right) }
       }, name)
       writeFileSync(join(folder, name + '.wav'), wav([floats(left), floats(right)], 48000))
       console.log(
@@ -71,7 +65,7 @@ try {
               x = t.channels.map(c => c.map(v => v * t.gain))
             rows.push({ name: `${name} ${i}`, x: x[0], rate: t.rate })
             long = Math.max(long, x[0].length / t.rate)
-            return { rate: t.rate, x: x.map(pack) }
+            return { rate: t.rate, x: x.map(c => window.pack(c)) }
           },
           [name, i] as const,
         )

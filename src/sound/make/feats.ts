@@ -1,18 +1,15 @@
-// What the player has earned: a row of kills that climbs a step each time, its end, and the end of a tide. All of it lies
-// about in the cannery: tins, a chain, brass, and the hull under it. Single notes, never a melody: the player makes the order.
 import { type Dsp, glide, path, swell, type Wave } from '../dsp.ts'
 import { clack, rattle } from './guns.ts'
 
-/** A, D and F, upwards. D and A are the notes of the music, F is the one of the horn. */
 export const RUNGS = [220, 293.7, 349.2, 440, 587.3, 698.5, 880, 1174.7] as const
-/** One knock. k is the step: a big tin at first, then smaller ones with a link of chain on them, then brass. take: struck in the middle, or at the rim, where the high ones answer more and the other way round. */
+
 export function rung(d: Dsp, k: number, take = 0): Wave {
   const f = RUNGS[k] * d.rand(0.993, 1.007),
     x = d.buf(0.7),
     brass = k > 5,
     up = (take % 2 ? -1.3 : 0.75) * d.rand(0.9, 1.1),
     low = take % 2 ? 0.3 : 0.5
-  // The note, and over it what makes it a tin and no whistle: a lid that rings crooked, 2.4 and 3.7 times as high and not in tune with it.
+
   d.add(
     x,
     d.modes(
@@ -40,7 +37,7 @@ export function rung(d: Dsp, k: number, take = 0): Wave {
   d.add(x, d.env(d.band(d.white(0.05), Math.min(2600, f * 2.6), 0.7), 0.0006, 0.018), brass ? 0.5 : 1.1)
   d.add(x, d.env(d.low(d.white(0.05), 420), 0.001, 0.03), brass ? 0.3 : 0.8)
   if (k > 2) d.add(x, d.high(rattle(d, 0.09, 4, 0.7), 900), brass ? 0.1 : 0.2, 0.035)
-  // Two kills strike one tin. A longer run lets a second piece of brass ring in sympathy.
+
   if (k)
     d.add(
       x,
@@ -58,8 +55,7 @@ export function rung(d: Dsp, k: number, take = 0): Wave {
     )
   return d.seal(d.low(x, 6500), 0.0008, 0.15)
 }
-/** The Foreman punches in. A cracked ship's bell, two close partials beating against each other,
- *  a second, softer strike, and a sustained cold breath below it. */
+
 export function bell(d: Dsp): Wave {
   const x = d.buf(3.1)
   const brass = d.modes(2.8, [
@@ -80,7 +76,7 @@ export function bell(d: Dsp): Wave {
   d.add(x, d.gain(d.peak(breath), swell([0, 0], [0.35, 0.42], [1.1, 0.64], [2.55, 0])), 0.9, 0.11)
   return d.seal(x, 0.0006, 0.26)
 }
-/** A warning, heard at the shoulder wind-up. No impact at the end as the rush can be interrupted. */
+
 export function wind(d: Dsp): Wave {
   const x = d.buf(0.77)
   d.add(
@@ -96,7 +92,7 @@ export function wind(d: Dsp): Wave {
   d.add(x, d.gain(d.peak(drag), swell([0, 0], [0.1, 0.33], [0.56, 1], [0.67, 0])), 1.2, 0.018)
   return d.seal(x, 0.0004, 0.07)
 }
-/** The same bell as the warning, now answered a fifth lower by the hull in D. */
+
 export function answer(d: Dsp): Wave {
   const x = d.buf(1.55)
   d.add(
@@ -124,12 +120,12 @@ export function answer(d: Dsp): Wave {
   d.add(x, d.env(d.low(d.pink(0.75), glide(1700, 240, 0.33)), 0.012, 0.69), 1.7, 0.122)
   return d.seal(x, 0.0006, 0.14)
 }
-/** The end of a row: the chain runs out through a brass eye, and the lid falls shut. That is the last of it. size 0 .. 2. */
+
 export function rungs(d: Dsp, size: number): Wave {
   const run = [0.24, 0.42, 0.66][size],
     x = d.buf(run + 1.5),
     links = [6, 12, 21][size]
-  // It gets faster, as a chain does that falls.
+
   for (let i = 0; i < links; i++)
     d.add(
       x,
@@ -181,7 +177,7 @@ export function rungs(d: Dsp, size: number): Wave {
   d.add(x, d.env(d.low(d.white(0.05), 1900), 0.0006, 0.02), 0.6, run)
   return d.seal(d.low(x, 7000), 0.001, 0.2)
 }
-/** A tide is held: the hull is struck, and brass opens over it, one reed after the other: D2, A2, D3, A3. It gives way to the water that runs off. */
+
 export function held(d: Dsp): Wave {
   const s = 4.6,
     x = d.buf(s)
@@ -209,7 +205,7 @@ export function held(d: Dsp): Wave {
     0.5,
   )
   d.add(x, d.env(d.low(d.white(0.3), glide(1600, 260, 0.12)), 0.001, 0.12), 0.7)
-  // Brass: a rough reed that opens as it is blown harder, and closes again. The higher ones come in later.
+
   for (const [f, t, v] of [
     [73.4, 0.1, 0.8],
     [110, 0.3, 0.62],

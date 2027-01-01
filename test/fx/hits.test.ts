@@ -17,7 +17,6 @@ const floor = {
 } as unknown as World
 
 describe('a hit', () => {
-  // An endless loop would hang here, so this is about coming back at all.
   for (const quality of ['high', 'low'] as const)
     for (const gore of [true, false])
       it(`is answered on ${quality}, with blood ${gore ? 'on' : 'off'}`, async () => {

@@ -1,5 +1,4 @@
-/** 16 bit, any number of channels. */
-export const wav = (channels: readonly Float32Array[], rate: number) => {
+export const wav = (channels: readonly Float32Array[], rate: number): Buffer<ArrayBuffer> => {
   const n = channels[0].length,
     k = channels.length,
     b = Buffer.alloc(44 + n * k * 2)
@@ -20,8 +19,21 @@ export const wav = (channels: readonly Float32Array[], rate: number) => {
       b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, channels[c][i])) * 32767), 44 + (i * k + c) * 2)
   return b
 }
-/** Back from the text that a page sends its samples in. */
-export const floats = (s: string) => {
+
+declare global {
+  interface Window {
+    pack: typeof pack
+  }
+}
+
+export function pack(x: Float32Array): string {
+  const b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength)
+  let s = ''
+  for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768))
+  return btoa(s)
+}
+
+export const floats = (s: string): Float32Array<ArrayBuffer> => {
   const b = Buffer.from(s, 'base64')
   return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
 }

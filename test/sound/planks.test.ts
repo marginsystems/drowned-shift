@@ -1,4 +1,3 @@
-// The drowned at the planks: hands that close, a creak for each heave, and a crack that comes when the plank goes.
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ctx } from '../../src/contract.ts'
@@ -9,7 +8,7 @@ import { Planks } from '../../src/sound/planks.ts'
 
 const STEP = 1 / 60,
   v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-/** One at a window, whose plank lies along the wall, turned by yaw. off: how far the plank is off the wall, slide: how far the hand has gone along it. */
+
 class Puller {
   state = 'window'
   on: [number, number] = [0, 0]
@@ -22,12 +21,14 @@ class Puller {
   readonly x: number
   readonly yaw: number
   readonly z: number
+
   constructor(id: number, x = 0, yaw = 0, z = -4) {
     this.id = id
     this.x = x
     this.yaw = yaw
     this.z = z
   }
+
   grip() {
     if (this.away || !(this.on[0] + this.on[1])) return null
     const q = new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), this.yaw)
@@ -41,11 +42,13 @@ class Puller {
     return { on: this.on, at: this.at, turn: this.turn }
   }
 }
+
 let all: Puller[],
   heard: { name: string; at: Place; more: number; t: number }[],
   now: number,
   planks: Planks,
   grip: ((id: number) => ReturnType<Puller['grip']>) | undefined
+
 beforeEach(() => {
   all = [new Puller(5)]
   heard = []
@@ -71,6 +74,7 @@ beforeEach(() => {
     at => Math.hypot(at.x, at.z),
   )
 })
+
 const step = (n = 1) => {
     for (let i = 0; i < n; i++) {
       now += STEP
@@ -79,7 +83,7 @@ const step = (n = 1) => {
   },
   names = () => heard.map(h => h.name.replace('plank.', '')),
   smooth = (u: number) => u * u * (3 - 2 * u)
-/** Out by so many metres in a tenth of a second, and halfway back in the rest of 0.6 s, as a walker does. */
+
 const heave = (by: number, p = all[0]) => {
   const from = p.off
   for (let i = 1; i <= 6; i++) {
@@ -111,6 +115,7 @@ describe('hands at a plank', () => {
     expect(heard[1].at.x).toBeCloseTo(-0.16)
     expect(heard[1].more).toBeLessThan(0)
   })
+
   it('give a creak for every heave, at its start, and none while the plank eases back', () => {
     all[0].on = [1, 0]
     step(20)
@@ -123,6 +128,7 @@ describe('hands at a plank', () => {
       expect(h.t - from - i * 0.6).toBeLessThan(0.07)
     })
   })
+
   it('make it worse from one to the next, until it splits, and begin anew with another plank', () => {
     const plank = () => {
       heard = []
@@ -137,6 +143,7 @@ describe('hands at a plank', () => {
     expect(plank()).toEqual(['hand', 'creak.0', 'creak.1', 'creak.2', 'creak.2'])
     expect(plank()).toEqual(['hand', 'creak.0', 'creak.1', 'creak.2', 'creak.2'])
   })
+
   it('that only slide along the wood do not make it creak, at a window of any direction', () => {
     for (const yaw of [0, 1, 1.6, 4]) {
       all = [new Puller(20 + yaw * 10, 0, yaw)]
@@ -153,6 +160,7 @@ describe('hands at a plank', () => {
       expect(names().length).toBe(1)
     }
   })
+
   it('that hold still, let go, are shot or are gone make no sound', () => {
     const p = all[0]
     p.on = [1, 1]
@@ -180,6 +188,7 @@ describe('hands at a plank', () => {
     step(5)
     expect(names()).toEqual([])
   })
+
   it('at two windows do not take each other for one, and those far off are not heard', () => {
     all = [new Puller(5), new Puller(9, 3), new Puller(11, 0, 0, -30)]
     for (const p of all) p.on = [1, 0]
@@ -195,6 +204,7 @@ describe('hands at a plank', () => {
     heave(0.1, all[0])
     expect(names()).toEqual(['creak.0', 'creak.1', 'creak.0'])
   })
+
   it('a run that starts anew knows nothing of the last one, and nothing is heard or fails without a grip', () => {
     all[0].on = [1, 0]
     step(5)
@@ -207,6 +217,7 @@ describe('hands at a plank', () => {
     heave(0.1)
     expect(heard).toEqual([])
   })
+
   it('a hundred that come and go leave a place for the next one', () => {
     for (let i = 0; i < 100; i++) {
       all = Array.from({ length: 24 }, (_, k) => new Puller(100 + i * 24 + k))
@@ -217,6 +228,7 @@ describe('hands at a plank', () => {
     }
   })
 })
+
 describe('the wood', () => {
   const loud = (name: string, i: number) => {
     const {
@@ -227,10 +239,12 @@ describe('the wood', () => {
     for (const s of x) top = Math.max(top, Math.abs(s))
     return x.findIndex(s => Math.abs(s) > top / 2) / rate
   }
+
   it('cracks as soon as a plank goes, and so does the last one', () => {
     for (const name of ['board.break', 'board.last'])
       for (let i = 0; i < CUES[name].n; i++) expect(loud(name, i), `${name} ${i}`).toBeLessThan(0.06)
   })
+
   it('creaks as long as a heave, and higher and more broken from one kind to the next', () => {
     const bright = [0, 1, 2].map(k => {
       let sum = 0
@@ -254,6 +268,7 @@ describe('the wood', () => {
     expect(bright[1]).toBeGreaterThan(bright[0] * 1.15)
     expect(bright[2]).toBeGreaterThan(bright[0] * 1.15)
   })
+
   it('sits below the plank that breaks, and the three creaks share three voices', () => {
     const at = CUES['board.break'].level
     expect(at - CUES['plank.hand'].level).toBeCloseTo(12, 0)
@@ -266,6 +281,7 @@ describe('the wood', () => {
     }
   })
 })
+
 it('costs next to nothing with twenty-four at the windows', () => {
   all = Array.from({ length: 24 }, (_, k) => new Puller(k, (k % 6) * 2))
   for (const p of all) p.on = [1, 1]

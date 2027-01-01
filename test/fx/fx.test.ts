@@ -32,6 +32,7 @@ describe('pools', () => {
     expect(p.next).toBe(0)
     expect(data.getX(1)).toBe(0)
   })
+
   it('does the same with marks', () => {
     const m = createMarks(new THREE.Texture(), 4, () => 0),
       at = new THREE.Vector3(),
@@ -44,6 +45,7 @@ describe('pools', () => {
 
 describe('debris', () => {
   const room = { brass: 3, shell: 1, plank: 1, gib: 2, stone: 4, bone: 1 }
+
   it('falls, bounces, lies still on the floor and is gone in the end', () => {
     const d = createDebris(room),
       brass = d.group.getObjectByName('fx:brass') as THREE.InstancedMesh,
@@ -68,6 +70,7 @@ describe('debris', () => {
     brass.getMatrixAt(0, m)
     expect(m.elements[0]).toBe(0)
   })
+
   it('keeps to its room', () => {
     const d = createDebris(room)
     for (let i = 0; i < 50; i++) d.add('brass', i, 1, 0, 0, 0, 0, 0, 1, 9, () => 0.4)
@@ -77,36 +80,39 @@ describe('debris', () => {
 })
 
 describe('pace', () => {
-  /** Runs frames through it. cost says how long one takes at that sharpness. */
   const play = (p: ReturnType<typeof createPace>, frames: number, cost: () => number) => {
     for (let i = 0; i < frames; i++) p.frame(cost())
   }
+
   it('leaves a fast computer alone, and one with hitches too', () => {
     const p = createPace(false)
     let i = 0
     play(p, 3000, () => (i++ % 15 ? 16.7 : 60))
     expect([p.scale, p.low]).toEqual([1, false])
   })
+
   it('gives up sharpness as far as it helps', () => {
     const p = createPace(false)
     play(p, 900, () => Math.max(16.7, 26 * p.scale ** 2))
     expect(p.scale).toBeLessThan(1)
     expect(p.low).toBe(false)
   })
+
   it('wants low when the smallest picture on high is still too slow, and stays on high until somebody sets it', () => {
     const p = createPace(false),
       cost = () => (p.low ? 0.4 : 1) * 90 * p.scale ** 2 + 3
     play(p, 900, cost)
     expect([p.low, p.wish]).toEqual([false, 'low'])
     play(p, 9000, () => 16.7)
-    expect([p.low, p.wish]).toEqual([false, 'low']) // the end of a run is calm, and says nothing about the next
+    expect([p.low, p.wish]).toEqual([false, 'low'])
     p.fit(1000, 700, 2)
-    expect(p.wish).toBe('low') // nor does another window
+    expect(p.wish).toBe('low')
     p.set(true)
     expect([p.low, p.wish]).toEqual([true, null])
     play(p, 30000, () => 16.7)
-    expect([p.scale, p.low, p.wish]).toEqual([1, true, null]) // high was too slow once, so nobody goes back
+    expect([p.scale, p.low, p.wish]).toEqual([1, true, null])
   })
+
   it('wants low also when every step helped but the last one', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -116,6 +122,7 @@ describe('pace', () => {
     play(p, 400, () => 33)
     expect(p.ratio).toBe(at)
   })
+
   it('wants low also when it gets slow later, and the size makes no difference', () => {
     const p = createPace(false)
     play(p, 900, () => 30)
@@ -123,11 +130,13 @@ describe('pace', () => {
     play(p, 400, () => 45)
     expect(p.wish).toBe('low')
   })
+
   it('stays on high without a wish as long as the smallest picture runs well enough', () => {
     const p = createPace(false)
     play(p, 3000, () => 18 + 11 * p.scale ** 2)
     expect(p.wish).toBeNull()
   })
+
   it('wants high when a computer that was taken for a slow one has it easy on low', () => {
     const p = createPace(true)
     p.fit(1920, 1080, 1)
@@ -137,6 +146,7 @@ describe('pace', () => {
     p.set(false)
     expect([p.low, p.wish]).toEqual([false, null])
   })
+
   it('never changes the quality by itself, whatever a frame takes', () => {
     let seed = 5
     const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -154,11 +164,13 @@ describe('pace', () => {
         })
       }
   })
+
   it('keeps the sharpness when the picture is not what is slow', () => {
     const p = createPace(false)
     play(p, 2000, () => 33.3)
     expect([p.scale, p.low]).toEqual([1, false])
   })
+
   it('tries again when things have been calm, and takes it back if that was too much', () => {
     const p = createPace(false)
     play(p, 400, () => Math.max(16.7, 26 * p.scale ** 2))
@@ -172,10 +184,11 @@ describe('pace', () => {
       return Math.max(16.7, 26 * p.scale ** 2)
     })
     expect(ups).toBeGreaterThan(0)
-    expect(ups).toBeLessThan(6) // less and less often
+    expect(ups).toBeLessThan(6)
   })
-  /** Points of the picture in a window of that size. */
+
   const points = (p: ReturnType<typeof createPace>, w: number, h: number) => w * h * p.ratio ** 2
+
   it('begins with as many points as the card manages, and never more than the screen has', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -191,6 +204,7 @@ describe('pace', () => {
     small.fit(1280, 720, 1)
     expect(small.ratio).toBe(1)
   })
+
   it('keeps about as many points when the window changes, and starts nothing anew while it does not', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -202,6 +216,7 @@ describe('pace', () => {
     p.fit(800, 600, 1)
     expect(p.ratio).toBe(1)
   })
+
   it('is where it belongs within a second when frames are far too long', () => {
     const p = createPace(false, 3.7e6)
     p.fit(1470, 800, 2)
@@ -219,6 +234,7 @@ describe('pace', () => {
     expect(cost()).toBeLessThan(21)
     expect(turns).toBe(0)
   })
+
   it('sees through a screen that only shows every sixtieth of a second', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -229,9 +245,10 @@ describe('pace', () => {
       const n = Math.max(1, Math.floor(owed / 16.7))
       owed -= n * 16.7
       p.frame(n * 16.7)
-    } // 23 ms of work
+    }
     expect(p.ratio).toBeLessThan(at)
   })
+
   it('does not fall to low because a run begins with a few long frames', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -240,6 +257,7 @@ describe('pace', () => {
     for (let i = 0; i < 100; i++) p.frame(16.7)
     expect(p.low).toBe(false)
   })
+
   it('gets no sharper while nobody plays', () => {
     const p = createPace(false)
     p.fit(1470, 800, 2)
@@ -247,15 +265,17 @@ describe('pace', () => {
     for (let i = 0; i < 9000; i++) p.frame(16.7, false)
     expect(p.ratio).toBe(at)
     for (let i = 0; i < 1400; i++) p.frame(16.7)
-    expect(p.ratio).toBe(at) // what was calm in the menu does not count
+    expect(p.ratio).toBe(at)
     for (let i = 0; i < 7600; i++) p.frame(16.7)
     expect(p.ratio).toBeGreaterThan(at)
   })
+
   it('sharpens a picture only when the screen has more points than it', () => {
     expect([keen(1), keen(1.5)]).toEqual([0, 0])
     expect(keen(0.75)).toBeCloseTo(0.35)
     expect(keen(0.3)).toBe(keen(0.5))
   })
+
   it('knows how much a card manages', () => {
     const gl = (name: string) =>
       ({
@@ -271,6 +291,7 @@ describe('pace', () => {
     ])
       expect(manages(gl(n)), n).toBeGreaterThan(3e6)
   })
+
   it('knows weak cards by name', () => {
     const gl = (name: string) =>
       ({
@@ -298,7 +319,6 @@ describe('pace', () => {
 
 describe('how many', () => {
   it('is a whole number on both qualities, so that a loop that counts down ends', () => {
-    // A head bleeds 1.5 times as much: 4.5 of them froze the game on high.
     for (const n of [0, 1, 3 * 1.5, 6 * 1.5, 11, 0.2])
       for (const half of [false, true]) {
         const k = whole(n, half)

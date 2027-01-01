@@ -1,7 +1,3 @@
-// The sea comes in with them. Footfalls kick water backwards. The Foreman
-// draws water in as he braces, then splits it with his shoulders.
-// Use the same lit pool as the spray from a falling body, including the
-// occlusion of lamps by walls and the light of a shot passing through.
 import type { Ctx, ZombieView } from '../contract.ts'
 import { TILE } from './atlas.ts'
 import { GRAIN, type Grain, type Particles } from './particles.ts'
@@ -21,8 +17,10 @@ const FOAM: Grain = {
   spin: 1.4,
   soft: 0.18,
 }
+
 const WAKE: Grain = { ...FOAM, life: 0.48, grow: 0.26, r: 2.2, g: 2.7, b: 3.2, a: 0.26, tile: TILE.mist }
 const SHRED: Grain = { ...FOAM, size: 0.17, grow: 0.52, a: 0.36, spin: -1.6, tile: TILE.wisp }
+
 const DROP: Grain = {
   ...GRAIN,
   size: 0.011,
@@ -36,6 +34,7 @@ const DROP: Grain = {
   drag: 1,
   tile: TILE.drop,
 }
+
 const LIFT: Grain = {
   ...DROP,
   tile: TILE.streak,
@@ -48,6 +47,7 @@ const LIFT: Grain = {
   stretch: 0.046,
   fall: 3.5,
 }
+
 const CREST: Grain = {
   ...SHRED,
   life: 0.46,
@@ -61,10 +61,17 @@ const CREST: Grain = {
   fall: 5,
   soft: 0.06,
 }
-const SPRAY: Grain = { ...LIFT, size: 0.017, grow: 0.006, life: 0.38, r: 4, g: 8, b: 9, fall: 8, stretch: 0.037 }
-const WIND = 0.86 // Length of the cry (CHARGE.wind). Only the gait can signal launch.
 
-export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random: () => number) {
+const SPRAY: Grain = { ...LIFT, size: 0.017, grow: 0.006, life: 0.38, r: 4, g: 8, b: 9, fall: 8, stretch: 0.037 }
+const WIND = 0.86
+
+export interface Brine {
+  listen(): void
+  step(dt: number): void
+  reset(): void
+}
+
+export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random: () => number): Brine {
   let next = 0,
     side = 1,
     feet = 0
@@ -82,8 +89,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
   }
   const turn = () => random() * Math.PI * 2
   const marked = (id: number) => ctx.rules.foreman?.id === id
-  // Work in the runner's frame. On takeoff the water peels back from
-  // both boots. On a stop the crest carries on past either shoulder.
+
   function split(z: ZombieView, hit?: ZombieView['position']) {
     const p = hit ?? z.position,
       floor = z.position.y
@@ -151,8 +157,6 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
       rushing = false
     })
     ctx.bus.on('zombie:hit', e => {
-      // The sim has already returned the runner to his ordinary gait.
-      // Consume the charge once, even for several hits in one tick.
       if (current !== e.id || e.damage <= 0) return
       settle()
       const z = body(e.id)
@@ -161,8 +165,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
     })
     ctx.bus.on('foreman:down', e => {
       if (e.id === current) settle()
-      // A hollow cone of foam around the actual impact. Leave the middle
-      // clear long enough to see the flinch, including during bullet time.
+
       const p = e.at,
         y = Math.min(p.y, body(e.id)?.position.y ?? p.y - 1),
         count = ctx.quality === 'low' ? 6 : 10
@@ -191,8 +194,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
   }
   function step(dt: number) {
     const low = ctx.quality === 'low'
-    // A pack of 24 may all run at once. Reserve most of the shared pool
-    // for combat even when a crowd reaches the player.
+
     feet = Math.min(3, feet + dt * (low ? 9 : 18))
     const id = ctx.rules.foreman?.id
     if (current !== undefined && id !== current) settle()
@@ -205,7 +207,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
       settle()
       return
     }
-    // Observe transitions every simulation step, even on frames between puffs.
+
     if (current !== undefined) {
       if (z.state !== 'chase' || ctx.player.alive === false) settle()
       else if (z.gait === 'sprint') {
@@ -220,8 +222,7 @@ export function createBrine(ctx: Ctx, particles: Pick<Particles, 'add'>, random:
     next -= dt
     if (next > 0) return
     next = current !== undefined ? (sparse() ? 0.05 : 0.033) : low ? 0.1 : 0.066
-    // Start just behind either shoulder. Leave the face free. A crawler
-    // sheds the same torn veil but low, level with the elbows.
+
     const p = z.position,
       x = Math.sin(z.yaw),
       w = Math.cos(z.yaw),
