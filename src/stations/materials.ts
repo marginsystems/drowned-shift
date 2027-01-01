@@ -5,8 +5,6 @@ import { Batch } from './batch.ts'
 import { readShapes, type Shapes } from './sculpt.ts'
 import { readSolids, type Solids } from './solids.ts'
 
-export { KIND } from './kinds.ts'
-
 export interface Rect {
   u0: number
   v0: number
@@ -88,7 +86,6 @@ vec4 lump( vec3 p ) {
   return vec4( a + x * u.x + y * u.y + z * u.z + xy * u.x * u.y + yz * u.y * u.z + zx * u.z * u.x + all * u.x * u.y * u.z,
     d * vec3( x + xy * u.y + zx * u.z + all * u.y * u.z, y + yz * u.z + xy * u.x + all * u.z * u.x, z + zx * u.x + yz * u.y + all * u.x * u.y ) );
 }
-/** The same as sharp ridges: 1 on top of one. */
 vec4 ridge( vec3 p ) { vec4 n = lump( p ); float s = n.x > .5 ? - 2. : 2.; return vec4( 1. - abs( n.x * 2. - 1. ), s * n.yzw ); }`
 
 const PIXEL = (x: string, y: string) =>
@@ -106,12 +103,10 @@ const SURFACE = `
   vec2 st = vMapUv, gx = dFdx( st ), gy = dFdy( st ); float px = ${PIXEL('gx', 'gy')};
   vec3 skin = vColor.rgb, relief = vec3( .5, .5, 1. );
   float rough = 1., metal = 0., bump = 1.;
-  vec3 grow = vec3( 0. ), sx = dFdx( vSpot ), sy = dFdy( vSpot ); float wide = ${PIXEL('sx', 'sy')}; // how a relief in space rises along each axis
+  vec3 grow = vec3( 0. ), sx = dFdx( vSpot ), sy = dFdy( vSpot ); float wide = ${PIXEL('sx', 'sy')};
   if ( kind == 0 || kind == 7 ) {
     skin *= textureGrad( woodA, st, gx, gy ).rgb; relief = textureGrad( woodB, st, gx, gy ).rgb; rough = relief.b;
     #ifdef CRATE_PLANK
-      // The same scan at fibre scale, with the broad colour subtracted. Keep
-      // the grain running lengthwise and fade it before it reaches a pixel.
       float detail = 1. - smoothstep( .0007, .0028, px );
       vec2 fine = st * vec2( 3., 2. ) + vec2( .18, .37 );
       vec2 dx = gx * vec2( 3., 2. ), dy = gy * vec2( 3., 2. );
@@ -119,7 +114,6 @@ const SURFACE = `
       float fibre = clamp( ( pores.b - textureGrad( woodB, fine, dx * 7., dy * 7. ).b ) * 2., -.35, .35 ) * detail;
       float edge = vAcross.y - abs( vAcross.x );
       float wear = ( 1. - smoothstep( .001, .012, edge + .008 * fibre ) ) * ( 1. - smoothstep( .004, .016, wide ) );
-      // Rain carries iron down from each nail. Vary its width with the grain.
       vec2 hole = dot( vHoles.xy, vHoles.xy ) < dot( vHoles.zw, vHoles.zw ) ? vHoles.xy : vHoles.zw;
       float wet = length( hole * vec2( 1., hole.y < 0. ? .41 : 1. ) );
       float rust = 1. - smoothstep( .006, .025, wet * ( 1. + fibre ) );
@@ -130,9 +124,8 @@ const SURFACE = `
       rough = clamp( rough + fibre * .14 + wear * .11 - rust * .09, .51, .97 );
       bump = mix( .48, .91, detail ) * ( 1. - .63 * wear );
     #endif
-    if ( kind == 7 ) { skin *= .5; rough = .14 + .5 * smoothstep( .55, 1., rough ); } // soaked: darker, and it shines
+    if ( kind == 7 ) { skin *= .5; rough = .14 + .5 * smoothstep( .55, 1., rough ); }
   } else if ( kind == 1 ) {
-    // vColor.a is how much of it is rust. The tint goes on the paint and not on the rust.
     vec3 scan = textureGrad( paintA, st, gx, gy ).rgb; relief = textureGrad( paintB, st, gx, gy ).rgb;
     float hi = max( max( scan.r, scan.g ), scan.b ), orange = smoothstep( .3, .8, ( hi - min( min( scan.r, scan.g ), scan.b ) ) / max( hi, .001 ) );
     float cut = 1. - vColor.a, rust = smoothstep( cut - .03, cut + .03, relief.b ) * step( .002, vColor.a ), stain = smoothstep( cut - .34, cut, relief.b ) * step( .002, vColor.a );
@@ -150,21 +143,20 @@ const SURFACE = `
   else if ( kind == 5 ) skin = vec3( 0. );
   else if ( kind == 6 ) rough = vColor.a;
   else if ( kind == 8 ) { relief = textureGrad( woodB, st, gx, gy ).rgb; skin *= vec3( .66, .67, .66 ); rough = .2 + .25 * relief.b; metal = .9; bump = .12; }
-  else if ( kind == 9 ) { // grown out of small crystals, large ones and small ones on them
+  else if ( kind == 9 ) {
     vec2 big, fine; float gap, chink, one, two; grains( st, px, 62., big, gap, one ); grains( st, px, 210., fine, chink, two );
     relief.xy = clamp( .5 + ( big * .3 + fine * .46 ) * .5, 0., 1. ); skin *= mix( vec3( .3, .42, .52 ), vec3( .78, .82, .84 ), .3 + .22 * gap + .48 * chink ) * ( .7 + .36 * two + .1 * one ); rough = .25 + .5 * two; bump = 1.; }
-  else if ( kind == 10 ) { // thick rubber out of a mould: soft wrinkles, pips on palm and fingers to grip with, ribs over the hem. Its uv is where it lies in the glove. vColor.a is how wrinkled
+  else if ( kind == 10 ) {
     float close = 1. - smoothstep( .3, 1., wide * 90. ), mid = 1. - smoothstep( .3, 1., wide * 40. ), near = 1. - smoothstep( .2, .7, px * 150. );
     vec4 dent = lump( vSpot * 17. ), fold = lump( vSpot.yzx * vec3( 62., 34., 34. ) + dent.x * 2. ), fine = lump( ( vSpot.zxy + vSpot.xyz * .6 ) * 90. + dent.x * 3. ), film = lump( vSpot * vec3( 9., 4., 9. ) + 7. ), run = lump( vSpot * vec3( 60., 7., 60. ) + 31. );
     grow = dent.yzw * 17. * .004 + vColor.a * ( ( fold.yzw * vec3( 62., 34., 34. ) ).zxy * .0018 * mid + ( ( fine.yzw * 90. ).yzx + fine.yzw * 54. ) * .0004 * close );
-    // Pips in rows that stand between each other, 6 mm apart.
     vec2 q = vec2( st.x * 165., st.y * 190. ); q.x += .5 * mod( floor( q.y ), 2. ); q = fract( q ) - .5; float r = length( q ), grip = near * smoothstep( .44, .48, st.y ) * smoothstep( .3, .5, vColor.a ), pip = 1. - smoothstep( .2, .36, r );
     float rib = near * ( 1. - smoothstep( .118, .124, st.y ) ) * smoothstep( .055, .06, st.y ) * smoothstep( .3, .5, vColor.a );
     relief.xy = clamp( .5 + vec2( q / max( r, .05 ) * smoothstep( .16, .26, r ) * ( 1. - smoothstep( .3, .42, r ) ) * grip * .3 ) + vec2( 0., - .3 * cos( st.y * 560. ) * rib ), 0., 1. );
     float dirt = clamp( .75 * smoothstep( .5, .85, run.x ) + .5 * ( 1. - smoothstep( .1, .45, fold.x ) ) * mid * vColor.a, 0., 1. ) * .55 + .3 * grip * ( 1. - pip ) + .2 * rib * ( .5 - .5 * sin( st.y * 560. ) );
     skin = mix( skin * ( .92 + .16 * dent.x ), skin * vec3( .34, .28, .22 ), clamp( dirt, 0., 1. ) ); skin = mix( skin, vec3( .5, .46, .38 ), .26 * smoothstep( .55, .85, film.x ) );
     rough = mix( .3, .58, smoothstep( .35, .8, film.x ) ) + .25 * dirt; }
-  else if ( kind == 11 ) { // thick leather: a grain of small cells, long creases, scuffs, burns, and fat where hands were wiped. Past 5 along u lies its binding, with a seam in it
+  else if ( kind == 11 ) {
     float bound = step( 5., st.x ), close = 1. - smoothstep( .3, 1., px * 260. ), gap, one; vec2 lie; grains( st, px, 260., lie, gap, one );
     vec4 crease = ridge( vSpot * vec3( 11., 7., 11. ) + 3. ), thin = ridge( vSpot * vec3( 42., 26., 42. ) + crease.x * 2. ), blot = lump( vSpot * vec3( 8., 5., 8. ) + 21. ), spark = lump( vSpot * 34. + 50. );
     float line = smoothstep( .8, 1., crease.x ), hair = smoothstep( .86, 1., thin.x ), fat = smoothstep( .45, .8, blot.x ), burn = smoothstep( .8, .9, spark.x ) * ( 1. - bound );
@@ -173,7 +165,7 @@ const SURFACE = `
     rough = mix( .74, .38, fat ) + .1 * ( 1. - gap );
     if ( bound > .5 ) { skin *= .55; float along = abs( fract( st.y * 95. ) - .5 ), off = abs( st.x - 10. ) , stitch = ( 1. - smoothstep( .3, .38, along ) ) * ( 1. - smoothstep( .0009, .0017, off ) ) * ( 1. - smoothstep( .3, 1., px * 200. ) ); skin = mix( skin * ( 1. - .5 * ( 1. - smoothstep( .001, .004, off ) ) ), vec3( .42, .34, .2 ), stitch ); }
   }
-  else if ( kind == 13 ) { // what the player wears, as near to the eye as the gun is. vColor.a: 1 is the rubber of the gloves, a fine pebbled grip under a film of water, and 0 the oilskin of the sleeves
+  else if ( kind == 13 ) {
     float close = 1. - smoothstep( .25, .8, wide * 800. ), mid = 1. - smoothstep( .25, .8, wide * 230. ), sleeve = 1. - smoothstep( .4, .6, vColor.a );
     vec4 film = lump( vSpot * 48. + 9. ), stain = lump( vSpot * 85. + 40. ), fold = lump( vSpot * vec3( 230., 150., 230. ) + film.x * 3. ), pebble = lump( vSpot * 800. );
     float wet = smoothstep( .3, .8, film.x ), dirt = smoothstep( .62, .9, stain.x );
@@ -181,7 +173,6 @@ const SURFACE = `
     float worn = lump( vSpot * 310. + stain.x * 4. ).x, pale = smoothstep( .45, .8, worn ) * mid * smoothstep( .3, .7, stain.y * .5 + .5 );
     skin *= ( 1. - .3 * dirt ) * ( .84 + .3 * fold.x * mid + .2 * ( pebble.x - .5 ) * close ) * ( 1. + .5 * pale * ( 1. - sleeve ) );
     rough = mix( .42 - .2 * wet + .16 * dirt, .7 - .24 * wet, sleeve ) + .05 * ( pebble.x - .5 ) * close; }
-  // Milk glass with no light behind it is grey: most of what falls on it goes through.
   diffuseColor.rgb *= kind == 12 ? skin * vec3( .27, .29, .3 ) : skin;`
 const PARS =
   'uniform sampler2D woodA, woodB, paintA, paintB, steelA, steelB; varying float vKind; varying vec3 vSpot;' +

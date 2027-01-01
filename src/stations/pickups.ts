@@ -173,7 +173,7 @@ void main() {
   fragmentShader: `
 uniform vec3 tone; uniform float wet; varying vec3 vFace, vEye;
 void main() {
-  vec3 n = normalize( vFace ), v = normalize( vEye ), r = reflect( - v, n ); float edge = max( 1. - abs( dot( n, v ) ), 0. ); // rounding can make it less than 0
+  vec3 n = normalize( vFace ), v = normalize( vEye ), r = reflect( - v, n ); float edge = max( 1. - abs( dot( n, v ) ), 0. );
   float low = smoothstep( .3, .86, edge ) * ( 1. - smoothstep( -.8, .05, n.y ) ), lamp = pow( max( dot( r, normalize( vec3( .45 * v.z - v.x, 1.1, - .45 * v.x - v.z ) ) ), 0. ), 60. ), sky = smoothstep( -.1, .9, r.y ) * pow( edge, 2. );
   gl_FragColor = vec4( tone * ( low * .95 + pow( edge, 5. ) * .5 + .012 ) + vec3( .5, .58, .62 ) * wet * ( sky * .22 + lamp * 2.6 ), wet * ( .05 + .62 * smoothstep( .45, 1., edge ) ) );
 }`,
@@ -183,18 +183,15 @@ const AIR = {
   vertexShader: `
 uniform float high; uniform vec2 lean; varying vec2 vAt;
 void main() {
-  // It stands on the puddle and leans with the drop, so that the beads go from the one to the other.
-  vec3 foot = modelMatrix[ 3 ].xyz, to = cameraPosition - foot, side = vec3( to.z, 0., - to.x ); float off = length( side ); side = off > .001 ? side / off : vec3( 1., 0., 0. ); // from right above, any way will do
+  vec3 foot = modelMatrix[ 3 ].xyz, to = cameraPosition - foot, side = vec3( to.z, 0., - to.x ); float off = length( side ); side = off > .001 ? side / off : vec3( 1., 0., 0. );
   vAt = vec2( position.x * 2.3, position.y * ( high + 1.5 ) ); gl_Position = projectionMatrix * viewMatrix * vec4( foot + side * vAt.x + vec3( lean.x * vAt.y / high, vAt.y, lean.y * vAt.y / high ), 1. );
 }`,
   fragmentShader: `
 uniform vec3 tone; uniform float time, high, size, seed; varying vec2 vAt;
 float h( float x ) { return fract( sin( x * 91.7 + seed * 7.3 ) * 437.5 ); }
 void main() {
-  // away: 0 close by, 1 from the other end of the hall. Then its light also stands over it, higher than the tables.
   float away = ( size - 1. ) / 1.2, tall = high + 1.5, up = vAt.y / high, far = length( vAt - vec2( 0., high ) ) / ( .5 * size ), l = pow( max( 1. - far, 0. ), 2.4 ) * ( .2 + .5 * away );
   l += exp( - vAt.x * vAt.x * 260. / ( size * size ) ) * ( smoothstep( 0., .15, up ) * ( 1. - smoothstep( .7, 1., up ) ) * .02 + away * .8 * pow( max( 1. - vAt.y / tall, 0. ), 1.2 ) );
-  // Hot in the middle, right behind the thing, whose shape stands before it.
   float hot = away * ( 1.5 * ( 1. - smoothstep( .06, .26, far * .5 * size ) ) + .5 * exp( - vAt.x * vAt.x * 900. / ( size * size ) ) * pow( max( 1. - vAt.y / tall, 0. ), 1.5 ) ); float bead = 0.;
   for ( int i = 0; i < 9; i ++ ) {
     float k = float( i ), over = step( 6.5, k ), way = fract( time * ( .22 + .12 * h( k ) ) + h( k + 9. ) ), y = mix( way * way * ( high - .1 ), high + .2 + way * 1.1, over ), r = ( .0065 + .006 * h( k + 20. ) ) * size;
@@ -212,7 +209,7 @@ const POOL = {
 uniform vec3 tone; uniform vec2 lean; uniform float time, high, near, seed, spread; varying vec2 vAt; varying vec3 vEye;
 void main() {
   float d = length( vAt ), a = d > .0001 ? atan( vAt.y, vAt.x ) : 0., shore = ( .3 + .04 * sin( a * 2. + seed ) + .03 * sin( a * 3. - seed * 2. ) + .014 * sin( a * 7. + seed * 5. ) ) * spread, wet = 1. - smoothstep( shore - .012, shore, d );
-  float tilt = - .5 * smoothstep( shore - .035, shore, d ); // it is round at its shore
+  float tilt = - .5 * smoothstep( shore - .035, shore, d );
   for ( int i = 0; i < 2; i ++ ) { float t = fract( time * .55 + float( i ) * .5 + seed ), x = ( d - t * .4 ) / .03; tilt += .16 * sin( x * 3. ) * exp( - x * x ) * ( 1. - t ) * smoothstep( 0., .1, t ); }
   vec2 out_ = vAt / max( d, .001 ); vec3 n = normalize( vec3( - out_.x * tilt, 1., - out_.y * tilt ) ), v = normalize( vEye ), r = reflect( - v, n ), to = vec3( lean.x - vAt.x, high, lean.y - vAt.y );
   float past = length( to - r * max( dot( to, r ), 0. ) ), film = .16 + .84 * pow( clamp( 1. - dot( n, v ), 0., 1. ), 3. ), lit = pow( max( 1. - d / .85, 0. ), 2.6 ) * near;

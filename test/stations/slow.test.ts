@@ -43,8 +43,7 @@ function probe(): Map<string, number[]> {
     )
   fake.ctx.scene.traverse(o => {
     const m = o as THREE.Mesh
-    if (!m.isMesh || (m as unknown as THREE.BatchedMesh).isBatchedMesh || (m as THREE.InstancedMesh).isInstancedMesh)
-      return
+    if (!m.isMesh || o instanceof THREE.BatchedMesh || o instanceof THREE.InstancedMesh) return
     if (o.parent?.name.startsWith('boards:')) {
       const p = m.geometry.getAttribute('position'),
         each = p.count / 6

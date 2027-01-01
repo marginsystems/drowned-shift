@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { STEP, type WeaponId } from '../../src/contract.ts'
-import { CRANE, knock } from '../../src/stations/crane.ts'
+import { CRANE, crateWay, flap, hookWay, knock } from '../../src/stations/crane.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { grade, NET, parade, sitUp, TEASE } from '../../src/stations/salvage.ts'
 import { ribbon } from '../../src/stations/build.ts'
 import { readShapes } from '../../src/stations/sculpt.ts'
 import { createFake } from './fake.ts'
+import { dice, hall } from './hall.ts'
 
 const fake = createFake(),
   stations = createStations(fake.ctx)
@@ -404,4 +405,145 @@ it('weed looks the way that its light falls on it', () => {
         .cross(V(p, c).sub(V(p, a)))
     expect(out.dot(V(n, a)), `face ${t / 3}`).toBeGreaterThan(0)
   }
+})
+
+describe('the salvage crane', () => {
+  it('opens the hatch before anything goes through it, and never jumps on its way', () => {
+    const { hatch, crate, dip, rest, spread, hook } = CRANE
+    let y0 = rest,
+      x0 = crateWay(0).x,
+      a0 = 0
+    for (let s = 0; s <= 1; s += 0.001) {
+      const a = flap(s),
+        y = hookWay(s, rest),
+        { x, y: low } = crateWay(s),
+        half = hatch.w / 2
+
+      if (y - 0.08 < half * Math.sin(a) && s < dip)
+        expect(half * (1 - Math.cos(a)), `hook at ${s}`).toBeGreaterThan(0.07)
+      if (y < 0) expect(a, `open at ${s}`).toBeGreaterThan(Math.PI / 2)
+      if (s >= dip) expect(a).toBe(1.72)
+      if (low < half)
+        expect(
+          Math.abs(x - hatch.x) + crate.w / 2 + 0.05 < half || x - hatch.x > half + crate.w / 2 + 0.1,
+          `crate at ${s}`,
+        ).toBe(true)
+      expect(Math.abs(y - y0), `hook moves at ${s}`).toBeLessThan(0.02)
+      expect(Math.abs(x - x0)).toBeLessThan(0.02)
+      expect(a - a0).toBeLessThan(0.03)
+      y0 = y
+      x0 = x
+      a0 = a
+    }
+
+    expect(crateWay(dip).y + crate.h + spread + hook + 0.06).toBeLessThan(0)
+    expect(flap(0)).toBe(0)
+    expect(rest - 0.06).toBeGreaterThan(hatch.w / 2)
+  })
+  it('hangs straight while it is in the hatch, however it swung before', () => {
+    const { fake, stations, run } = hall(),
+      hook = fake.ctx.scene.getObjectByName('hook')!,
+      { hatch } = CRANE
+    let far = 0,
+      seen = 0
+    for (const [stage, seconds] of [
+      ['lift', 2.4],
+      ['roll', 3.2],
+      ['taken', 3.4],
+      ['lift', 1.2],
+      ['sunk', 2.6],
+    ] as const) {
+      fake.crate(stage, { seconds })
+      for (let t = 0; t < seconds; t += STEP) {
+        run(STEP)
+        if (hook.position.y < 0.5) {
+          seen++
+          far = Math.max(far, Math.abs(hook.position.x - hatch.x))
+        }
+      }
+    }
+    expect(stations.crane!.crate).toBe(0)
+    expect(seen).toBeGreaterThan(60)
+    expect(far).toBeLessThan(0.12)
+  })
+  it('lands the crate in the time rules gives, opens it and leaves one weapon', () => {
+    const { fake, stations, run } = hall(),
+      crane = stations.crane!
+    fake.crate('lift', { seconds: 3 })
+    run(3)
+    expect(crane.crate).toBe(1)
+    expect(crane.lid).toBe(0)
+    fake.crate('roll', { weapon: 'lever', seconds: 3 })
+    run(3)
+    expect(crane.lid).toBe(1)
+    fake.crate('offer', { weapon: 'lever', seconds: 8 })
+    run(1)
+    expect(crane.shown).toBe('lever')
+    expect(crane.drowned).toBe(false)
+    fake.crate('taken', { weapon: 'lever' })
+    run(STEP)
+    expect(crane.shown).toBeNull()
+    run(4)
+    expect(crane.crate).toBe(0)
+    expect(crane.lid).toBe(0)
+  })
+  it('shows somebody drowned, sinks the crate and moves to the spot rules names', () => {
+    const { fake, stations, run } = hall(),
+      crane = stations.crane!,
+      [a, b] = fake.ctx.world.crates
+    expect(stations.crateAt).toBe(a)
+    fake.crate('lift', { seconds: 3 })
+    run(3)
+    fake.crate('roll', { seconds: 3 })
+    run(2)
+    expect(crane.drowned).toBe(true)
+    expect(crane.shown).toBeNull()
+    fake.crate('sunk', { seconds: 2.5 })
+    run(2.5)
+    fake.crate('move', { seconds: 5, at: b.position })
+    expect(stations.crateAt).toBe(b)
+    run(8)
+    expect(crane.moving).toBe(false)
+    expect(crane.drowned).toBe(false)
+    expect(stations.crateAt).toBe(b)
+    expect(fake.ctx.scene.getObjectByName('crane')!.position.x).toBe(b.position.x)
+  })
+  it('gets to where rules is, whatever order the stages come in', () => {
+    const stages = ['lift', 'roll', 'offer', 'taken', 'sunk', 'move'] as const
+    const { fake, stations, quick: run } = hall(),
+      crane = stations.crane!,
+      spots = fake.ctx.world.crates
+    for (let seed = 1; seed <= 15; seed++) {
+      const roll = dice(seed)
+      for (let i = 0; i < 14; i++) {
+        const stage = stages[Math.floor(roll() * 6)]
+        fake.crate(stage, {
+          weapon: roll() < 0.7 ? 'smg' : undefined,
+          seconds: 0.3 + roll() * 4,
+          at: spots[Math.floor(roll() * 2)].position,
+        })
+        run(roll() * 2.5)
+      }
+      fake.crate('taken', { weapon: 'smg' })
+      run(9)
+      expect([crane.crate, crane.lid, crane.shown, crane.drowned, crane.moving], `seed ${seed}`).toEqual([
+        0,
+        0,
+        null,
+        false,
+        false,
+      ])
+      fake.crate('lift', { seconds: 2 })
+      run(2)
+      fake.crate('roll', { weapon: 'smg', seconds: 2 })
+      run(2)
+      fake.crate('offer', { weapon: 'smg', seconds: 5 })
+      run(0.5)
+      expect([crane.crate, crane.lid, crane.shown], `seed ${seed}`).toEqual([1, 1, 'smg'])
+      const root = fake.ctx.scene.getObjectByName('crane')!
+      expect(root.position.x).toBe(stations.crateAt.position.x)
+      stations.reset()
+      expect([crane.crate, crane.lid, crane.moving, stations.crateAt]).toEqual([0, 0, false, spots[0]])
+    }
+  })
 })

@@ -169,7 +169,7 @@ describe('the shaders', () => {
     let n = 0
     scene.traverse(o => {
       const m = o as THREE.Mesh
-      if (m.isMesh && !(m as unknown as THREE.BatchedMesh).isBatchedMesh) n += kinds(m.geometry, o.name)
+      if (m.isMesh && !(o instanceof THREE.BatchedMesh)) n += kinds(m.geometry, o.name)
     })
     expect(n).toBeGreaterThan(0)
     const seen = new Set<THREE.Material>()

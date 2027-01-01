@@ -4,6 +4,7 @@ import { STEP, type PickupId } from '../../src/contract.ts'
 import { createStations } from '../../src/stations/index.ts'
 import { light, PICKUPS } from '../../src/stations/pickups.ts'
 import { createFake } from './fake.ts'
+import { hall } from './hall.ts'
 
 const fake = createFake(),
   stations = createStations(fake.ctx),
@@ -244,5 +245,26 @@ describe('what the dead carried', () => {
         expect(pools(), at).toBe(0)
         expect(was.y, at).toBeLessThan(camera.position.y - 0.4)
       }
+  })
+})
+
+describe('tins and pickups', () => {
+  it('show what lies there until it is taken or gone', () => {
+    const { fake, stations, run } = hall(),
+      kinds: PickupId[] = ['fullcrate', 'deadcalm', 'doublescrip', 'boards']
+    kinds.forEach((k, i) => fake.drop(i, k, new THREE.Vector3(i, 0, 0), 10))
+    run(1)
+    expect(stations.pickups.shown()).toEqual([0, 1, 2, 3])
+    fake.take(1)
+    fake.gone(2)
+    run(STEP)
+    expect(stations.pickups.shown()).toEqual([0, 3])
+    run(9.5)
+    expect(stations.pickups.shown()).toEqual([])
+    fake.drop(9, 'boards')
+    stations.reset()
+    expect(stations.pickups.shown()).toEqual([])
+    for (let i = 20; i < 40; i++) fake.drop(i, 'boards')
+    expect(stations.pickups.shown().length).toBe(8)
   })
 })

@@ -66,7 +66,7 @@ The game explains itself while you play, one line at a time. Sound, sensitivity,
 | Hits that land where you aim | [Capsules on the bones of the pose that is drawn](src/zombies/hits.ts), not on a box around the body. |
 | Many bodies, few draw calls | [Every bone is a few texels](src/zombies/view/palette.ts), so one call draws a whole body type. A bone of size zero takes a limb off. |
 | Guns with weight | [Springs that are solved exactly](src/player/spring.ts), so the kick is the same at 30 and at 144 frames a second. The [hands and the action](src/weapons/moves.ts) follow the state of the gun and cannot say anything else. |
-| Planks that crack and tumble | [All planks of a window are one mesh](src/stations/boards.ts) that is bent in code. |
+| Planks that crack and tumble | [All planks of a window are one mesh](src/stations/boards/window.ts) that is bent in code. |
 | Signs, tags and labels | [Lettering made for this game](src/stations/letters.ts): strokes of a flat brush, no font file. |
 | Smoke, sparks and splinters | [Written once when they are born](src/fx/particles.ts). After that the graphics card works out where they are. |
 | A picture that keeps up | [Sharpness goes down only when that makes the game run better](src/fx/pace.ts), and comes back when things are calm. |

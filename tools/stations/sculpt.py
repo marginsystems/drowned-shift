@@ -1,19 +1,3 @@
-"""Models the round shapes of the stations: gloved hands, the bare ones that come through the windows, and who else came up in the
-crate. Made here, from nothing but numbers. The gloves are those of the hands on the guns, from tools/weapons/hand.py: they are the same hands.
-
-  pip install numpy scikit-image fast-simplification
-  python3 tools/stations/sculpt.py public/stations/sculpt.bin [name ...]
-
-With names only those are made anew, and the others stay in the file as they are. So do the gloves and boots of rubber.ts.
-Then thin out what is new: node tools/stations/lighter.ts public/stations/sculpt.bin
-
-A shape is a distance function: smooth unions of capsules and balls. Marching cubes gives the surface, the function itself
-gives the normals and how deep a point lies in a fold, so few triangles look round. Metres.
-
-The file: u32 length of a JSON head, the head, then for each shape in it: positions (int16 x 3, times head.scale), normals
-(int8 x 3), colours in sRGB and roughness (uint8 x 4), index (uint16). On a gloved hand the fourth is not how rough it is but what
-it is: 1 for rubber, 0 for the sleeve. Their fine grain is made in the shader, see the kind glove in src/stations/materials.ts.
-"""
 import json
 import struct
 import sys
@@ -28,7 +12,6 @@ V = lambda *a: np.array(a, np.float64)
 rng = np.random.default_rng(1961)
 
 
-# ---------------------------------------------------------------- distance functions. P is (n, 3).
 def ball(P, c, r):
     return np.linalg.norm(P - V(*c), axis=1) - r
 
@@ -71,7 +54,6 @@ def turn(P, axis, angle, about=(0, 0, 0)):
 
 
 def grain(P, f, seed=0):
-    """Cheap smooth noise, -1..1."""
     r = np.random.default_rng(seed)
     s = np.zeros(len(P))
     for _ in range(6):
@@ -80,15 +62,13 @@ def grain(P, f, seed=0):
     return s / 6
 
 
-# ---------------------------------------------------------------- hands
 GLOVE, CLOTH, SKIN = 0, 1, 2
-Y = [.033, .011, -.011, -.031]  # index, middle, ring, little finger, from the thumb down
+Y = [.033, .011, -.011, -.031]
 LONG = [(.043, .026, .021), (.047, .030, .022), (.044, .027, .021), (.036, .021, .019)]
 THICK = [.0108, .0112, .0106, .0094]
 
 
 def round_grip(R, squeeze=1.):
-    """A right hand round a rod or a tin that stands along y: the palm at -x, the wrist at -z, the thumb up."""
     chains = []
     for y, long, f in zip(Y, LONG, THICK):
         y *= squeeze
@@ -96,7 +76,6 @@ def round_grip(R, squeeze=1.):
         chain, r = [M], R + f * .92
         at = np.pi - .05
         for l in long:
-            # Along the circle until the next joint is l away.
             while True:
                 p = V(np.cos(at) * r, y, np.sin(at) * r)
                 if np.linalg.norm(p - chain[-1]) >= l and p[2] > -.5 and (len(chain) > 1 or at < np.pi * .8):
@@ -112,7 +91,6 @@ def round_grip(R, squeeze=1.):
 
 
 def flat_hand(bend=.12, fan=.10):
-    """The same hand laid flat: it presses against a wall at x 0."""
     chains = []
     for i, (y, long, f) in enumerate(zip(Y, LONG, THICK)):
         a, d, p = bend, (1.2 - i) * fan, V(-.013, y, .034)
@@ -127,7 +105,6 @@ def flat_hand(bend=.12, fan=.10):
 
 
 def pinch():
-    """Thumb and first finger hold something flat between them at the origin, the others are folded away."""
     chains = [[V(-.036, .024, .024), V(-.012, .026, .052), V(.004, .013, .034), V(.0035, .0095, .012)]]
     for y, x in ((.004, .0), (-.016, .003), (-.034, .004)):
         chains.append([V(-.037, y, .020), V(-.008 + x, y, .040), V(.006 + x, y - .002, .018), V(-.006 + x, y - .002, .004)])
@@ -135,7 +112,6 @@ def pinch():
 
 
 class Gloved:
-    """A hand in a work glove and the sleeve it comes out of. bend: axis and angle of the wrist. left: the pose is that of a right hand, and this is its mirror image."""
     CUFF = .085
 
     def __init__(self, pose, seed, sleeve, bend, left=False):
@@ -144,13 +120,11 @@ class Gloved:
         self.glove, self.left, self.sleeve = Glove(self.wrist, chains, thumb, self.way, self.CUFF, seed), left, sleeve
         self.a = np.cross(self.way, V(0, 1, 0)); self.a /= np.linalg.norm(self.a); self.b = np.cross(self.way, self.a)
         r = np.random.default_rng(sum(map(ord, seed)))
-        # Folds of the cloth: how far up, on which side, how deep, how wide, how slanted. More of them near the hand, where one sees them.
         self.folds = [(sleeve * r.uniform(.04, 1) ** 1.5, r.uniform(0, 6.3), r.uniform(.0028, .0062), r.uniform(.007, .016), r.uniform(-.026, .026)) for _ in range(26)]
 
     def rubber(self, P):
         q = P - self.wrist; z = q @ self.way; out = np.hypot(q @ self.a, q @ self.b)
         d = np.maximum(self.glove(P), z - self.CUFF + .008)
-        # The rolled hems of the cuff.
         for at in (.026, .034, .042):
             d = np.minimum(d, np.hypot(out - (.0385 - .0157 * at / (self.CUFF - .024) + .0004), (z - self.CUFF + at) / 1.3) - .0016)
         return d
@@ -161,7 +135,6 @@ class Gloved:
         for at, side, deep, wide, slant in self.folds:
             r = r + deep * np.exp(-((z - at - slant * np.sin(round_ - side)) / wide) ** 2) * (.35 + .65 * np.clip(np.cos(round_ - side), 0, 1))
         d = np.hypot(u, s) - r
-        # It is hollow at its opening, where the cuff goes in, but not as far as that reaches: the two are one skin, and the veins find their way over it.
         return np.maximum(np.maximum(d, z - self.sleeve), np.maximum(-z, np.where(z < .009, -(np.hypot(u, s) - r + .0035), -1)))
 
     def __call__(self, P):
@@ -170,12 +143,10 @@ class Gloved:
         return np.minimum(a, b), np.where(b < a, CLOTH, GLOVE)
 
     def curve(self, P):
-        """Over 0 where the rubber is stretched over a knuckle, under 0 in a crease."""
         return self.glove.curve(P * V(-1, 1, 1) if self.left else P)
 
 
 def bare_hand(P, pose):
-    """Distance, and what it is made of: the thin hand of a dead man, without a sleeve."""
     chains, thumb, wrist = pose
     d, slim = None, .78
     for chain, f, y in zip(chains, THICK, Y):
@@ -198,23 +169,18 @@ def bare_hand(P, pose):
     return d, np.zeros(len(P), int) + SKIN
 
 
-# ---------------------------------------------------------------- the ones outside
-# A left hand that comes over the edge of a plank from outside. The edge runs along x at y 0, the plank is below it from z -.012
-# to .012, the room is at +z and the thumb at -x. Thin, with thick joints: skin that has hung on its bones in the sea for years.
 SEA, NAIL, RAG = 9, 10, 11
-REACH = [-.040, -.0135, .0125, .0375]  # index, middle, ring, little finger
+REACH = [-.040, -.0135, .0125, .0375]
 BONE = [(.052, .036, .030), (.056, .040, .031), (.053, .037, .030), (.044, .028, .025)]
-LEAN = [-.10, -.02, .05, .16]  # how far each one is spread
+LEAN = [-.10, -.02, .05, .16]
 WRIST = V(.002, .004, -.112)
 
 
 def claw(shut):
-    """shut 1: the fingers lie over the edge and press on the front of the plank. 0: they come over it, open."""
     chains = []
     for i, (x, long, s) in enumerate(zip(REACH, BONE, LEAN)):
         p = V(x * 1.02, .026 - .004 * abs(i - 1.2), -.040)
         chain = [p]
-        # The angle under the horizontal of each bone. Every finger does it a little otherwise.
         grip = ((-.10, 1.30, 1.74), (.00, 1.24, 1.66), (-.06, 1.36, 1.70), (-.16, 1.12, 1.82))[i]
         wide = ((-.42, .22, .85), (-.52, .10, .62), (-.44, .20, .80), (-.30, .38, 1.05))[i]
         for l, a, b in zip(long, grip, wide):
@@ -223,7 +189,7 @@ def claw(shut):
             p = p + V(np.sin(lean) * (np.cos(t) if t < 1.2 else .35), -np.sin(t), np.cos(t)) * l
             chain.append(p)
         if shut:
-            for j in (2, 3):  # on the wood, not in it
+            for j in (2, 3):
                 chain[j][2] = max(chain[j][2], .012 + .0088)
         chains.append(chain)
     thumb = [V(-.030, .004, -.088), V(-.052, -.010, -.062), V(-.056, -.036, -.040), V(-.046, -.060, -.024)]
@@ -242,7 +208,6 @@ def sea_hand(P, shut):
             one = part if one is None else melt(one, part, .003)
         for j, r in ((0, 1.32), (1, 1.26), (2, 1.13)):
             one = melt(one, ball(P, chain[j], f * r), .0045)
-        # The bone behind it, with a hollow on each side, and the sinew that stands out over it.
         back = WRIST + V((REACH[i]) * .36, .006, .010)
         one = melt(one, rod(P, chain[0], back, .0088, .0110), .007)
         one = melt(one, rod(P, chain[0] + V(0, .0062, -.004), back + V(0, .0080, 0), .0030, .0026), .004)
@@ -260,14 +225,13 @@ def sea_hand(P, shut):
     palm = melt(rod(P, V(-.026, .006, -.052), WRIST + V(-.010, 0, .012), .0105, .0130), rod(P, V(.026, .006, -.052), WRIST + V(.010, 0, .012), .0105, .0125), .012)
     d = melt(melt(d, palm, .010), t, .010)
     d = melt(d, melt(rod(P, WRIST + V(-.011, 0, .010), WRIST + V(-.009, 0, -.02), .0145, .0140), rod(P, WRIST + V(.012, .002, .008), WRIST + V(.011, 0, -.02), .0130, .0130), .010), .012)
-    d = melt(d, ball(P, WRIST + V(.019, .010, -.004), .0085), .008)  # the knob of the wrist
+    d = melt(d, ball(P, WRIST + V(.019, .010, -.004), .0085), .008)
     d = d + .0006 * grain(P, 210, 21)
     k = np.where(nails < d + .0004, NAIL, SEA)
     return np.minimum(d, nails), k
 
 
 def sea_arm(P):
-    """Goes on from the wrist at the origin along -z: two bones under the skin, and what is left of a sleeve."""
     z = -P[:, 2]
     d = melt(rod(P, V(-.010, 0, .012), V(-.013, .002, -.33), .0135, .0215), rod(P, V(.011, 0, .012), V(.014, -.002, -.33), .0125, .0205), .016)
     d = melt(d, rod(P, V(-.002, .010, -.02), V(-.004, .016, -.26), .0040, .0060), .010)
@@ -282,33 +246,28 @@ def sea_arm(P):
     return np.minimum(d, sleeve), np.where(sleeve < d, RAG, SEA)
 
 
-# ---------------------------------------------------------------- the one from 1961
 def drowned(P):
-    """Sits in the crate with bent back, looks up, and one arm hangs over the edge. The rim of the crate is at y .2, z .3."""
-    # The head is modelled upright round its own middle, then laid back and to the side.
     H = turn(turn(P - V(-.03, .47, .10), 'z', .24), 'x', .20)
     x, ax = H[:, 0], np.abs(H[:, 0])
     S = np.column_stack([ax, H[:, 1], H[:, 2]])
     h = egg(H, (0, .03, -.012), (.074, .092, .092))
     h = melt(h, egg(H, (0, -.045, .022), (.047, .058, .056)), .030)
-    h = melt(h, rod(S, (.0, .036, .070), (.052, .028, .046), .011), .014)  # brow
-    h = melt(h, rod(S, (.034, -.014, .058), (.060, -.004, .018), .0085), .013)  # cheek bone
-    h = cut(h, egg(S, (.031, .010, .086), (.0185, .0140, .024)), .010)  # sockets
-    h = cut(h, egg(S, (.050, -.044, .046), (.016, .028, .024)), .016)  # hollow cheeks
-    h = melt(h, rod(H, (0, .018, .076), (0, -.014, .097), .0058, .0088), .009)  # nose
+    h = melt(h, rod(S, (.0, .036, .070), (.052, .028, .046), .011), .014)
+    h = melt(h, rod(S, (.034, -.014, .058), (.060, -.004, .018), .0085), .013)
+    h = cut(h, egg(S, (.031, .010, .086), (.0185, .0140, .024)), .010)
+    h = cut(h, egg(S, (.050, -.044, .046), (.016, .028, .024)), .016)
+    h = melt(h, rod(H, (0, .018, .076), (0, -.014, .097), .0058, .0088), .009)
     h = melt(h, ball(S, (.0085, -.017, .087), .0062), .005)
-    h = melt(h, egg(H, (0, -.087, .052), (.020, .014, .018)), .014)  # chin
+    h = melt(h, egg(H, (0, -.087, .052), (.020, .014, .018)), .014)
     lips = np.hypot((np.hypot(H[:, 0] / 1.05, (H[:, 1] + .050) / 1.0) - .0165), (H[:, 2] - .077 + 8 * x ** 2)) - .0042
     h = melt(h, lips, .006)
-    h = cut(h, egg(H, (0, -.050, .078), (.0150, .0165, .034)), .004)  # the mouth stands open
+    h = cut(h, egg(H, (0, -.050, .078), (.0150, .0165, .034)), .004)
     eye = ball(S, (.031, .011, .062), .0128)
     teeth = np.maximum(np.abs(np.hypot(H[:, 0], H[:, 2] - .046) - .0235) - .002, np.abs(H[:, 1] + .0385) - .0045) + .0006 * np.sin(np.arctan2(H[:, 0], H[:, 2] - .046) * 26)
     head = np.minimum(np.minimum(h, eye), teeth)
     neck = rod(P, (-.03, .42, .06), (0, .27, .0), .044, .052) + .0022 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 7)
     head = melt(head, neck, .018)
-    # The coat: heavy wool, soaked, that hangs from the shoulders.
     hang = .006 * np.sin(np.arctan2(P[:, 0], P[:, 2] + .05) * 9 + P[:, 1] * 9) * np.clip((.24 - P[:, 1]) / .2, 0, 1) + .003 * grain(P, 60, 3)
-    # Folds: sharp ridges with soft valleys, deepest where the sleeve bends and where it is pulled in at the waist.
     ridge = 1 - np.abs(np.sin(P[:, 1] * 62 + 2.2 * grain(P, 22, 11) + P[:, 0] * 14))
     hang = hang - .0075 * ridge ** 2 * np.clip(.35 + grain(P, 14, 12), 0, 1)
     coat = egg(P, (0, .02, -.03), (.215, .27, .135))
@@ -320,11 +279,9 @@ def drowned(P):
     collar = np.abs(np.hypot(P[:, 0] * .92 + .008, P[:, 2] - .012) - (.076 + .55 * np.clip(P[:, 1] - .255, 0, .06))) - .0065
     coat = melt(coat, np.maximum(collar, np.maximum(P[:, 1] - .318 + .5 * np.clip(P[:, 2] - .03, 0, .1) - .010 * np.sin(P[:, 0] * 20), .235 - P[:, 1])), .010)
     coat = np.maximum(coat, -.16 - P[:, 1])
-    # The hand that hangs out: the flat hand, turned so that its fingers point down.
     Q = turn(P - (cuff + V(-.002, -.070, -.022)), 'x', np.pi / 2 + .12)
     Q = turn(Q, 'z', -np.pi / 2)
     fingers, _ = bare_hand(Q, DEAD)
-    # Hair: a wet cap and locks that stick to the face.
     a = np.arctan2(H[:, 0], H[:, 2] - .01)
     cap = egg(H, (0, .036, -.016), (.080, .096, .097)) + .0022 * np.sin(a * 34 + H[:, 1] * 30) + .0016 * np.sin(a * 13)
     line = .052 - 1.0 * np.maximum(-H[:, 2] + .03, 0) * 1.3 - .016 * np.sin(a * 5 + 1)
@@ -335,7 +292,6 @@ def drowned(P):
             part = rod(H * V(1, 1, 1), lock[i], lock[i + 1], .0052 - .0011 * i, .0052 - .0011 * (i + 1))
             one = part if one is None else melt(one, part, .003)
         hair = melt(hair, one, .004)
-    # It lies flat on the cloth, whatever shape the cloth has: strands seen from the front, as thick as a leaf.
     weed, F = np.full(len(P), 1.), P * V(1, 1, 0)
     for strand in WEED:
         for i in range(len(strand) - 1):
@@ -373,7 +329,6 @@ def locks():
             u = j / 4
             b = a + w * u * .5
             y = .070 - u * l
-            # Follows the face: narrower towards the chin.
             rr = r - .020 * np.clip((.02 - y) / .10, 0, 1) + .004 * u
             pts.append(V(np.sin(b) * rr * .86, y, np.cos(b) * rr * 1.02 - .008))
         out.append(pts)
@@ -397,7 +352,6 @@ def weeds():
 
 WEED = weeds()
 
-# ---------------------------------------------------------------- what they are made of: colour and roughness
 TONE = {SKIN: ('77837a', .34), 3: ('3a372a', .55), 4: ('17150f', .28), 5: ('cfd3c4', .12), 6: ('a49a78', .4), 7: ('1c0f0f', .3), 8: ('2f3a17', .22),
         SEA: ('b4bcab', .30), NAIL: ('3b3a2c', .22), RAG: ('2c2f2a', .42)}
 
@@ -407,7 +361,6 @@ def fit(x, lo, hi):
 
 
 def arm_of(P, N, fn, k):
-    """The paint of a gloved hand, that of the hands on the guns (rubber and oilskin in tools/weapons/kit.py): rubbed pale over the knuckles, fish, oil and rust in the creases."""
     mix = lambda t, a, b: a + (b - a) * np.reshape(t, (-1, 1))
     hollow = np.zeros(len(P))
     for h, w in ((.004, .30), (.012, .40), (.030, .30)):
@@ -426,7 +379,6 @@ def skin_of(P, N, fn, k):
     if isinstance(fn, Gloved):
         return arm_of(P, N, fn, k)
     out = np.zeros((len(P), 4))
-    # How deep in a fold: the distance function a little way out, compared with an open surface.
     ao = np.ones(len(P))
     for h, w in ((.004, .35), (.012, .4), (.035, .35)):
         ao -= w * (1 - np.clip(fn(P + N * h)[0] / h, 0, 1))
@@ -437,10 +389,10 @@ def skin_of(P, N, fn, k):
         m = k == i
         v = 1 + .10 * grain(P[m], 90, 5) + .08 * grain(P[m], 31, 6)
         rgb = c * v[:, None]
-        if i == SKIN:  # blotches of purple and green under the skin
+        if i == SKIN:
             s = np.clip(grain(P[m], 48, 8) * 1.4, -1, 1)[:, None]
             rgb = rgb * (1 + s * V(.10, -.10, .02))
-        if i == SEA:  # white and swollen, blue over the joints, brown where it has begun to go
+        if i == SEA:
             s = np.clip(grain(P[m], 42, 23) * 1.6, 0, 1)[:, None]
             b = np.clip(grain(P[m], 75, 24) * 1.7 - .35, 0, 1)[:, None]
             rgb = rgb * (1 - .30 * s * V(1.0, .55, .35)) * (1 - .42 * b * V(.55, .85, 1.0))
@@ -450,12 +402,9 @@ def skin_of(P, N, fn, k):
 
 
 SHAPES = {
-    # name: function, lowest corner, highest corner, voxel, triangles
     'grip': (Gloved(round_grip(.0155), 'grip', .32, ('x', -.45)), (-.13, -.34, -.48), (.05, .075, .08), .0010, 8000),
-    # Its arm reaches up to a plank, so more of it is in view: it goes back towards the shoulder.
     'palm': (Gloved(flat_hand(), 'palm', .52, ('y', 1.05), left=True), (-.04, -.10, -.48), (.70, .12, .15), .0010, 9000),
     'hold': (Gloved(round_grip(.0405, 1.04), 'hold', .32, ('x', -.70), left=True), (-.08, -.42, -.48), (.15, .08, .11), .0010, 8000),
-    # The same hand round the widest tin, Ironbelly, instead of a stretched one: its fingers are as thick as those of the other hand.
     'hug': (Gloved(round_grip(.0517, 1.12), 'hug', .32, ('x', -.70), left=True), (-.08, -.42, -.48), (.17, .08, .13), .0010, 8000),
     'pinch': (Gloved(pinch(), 'pinch', .32, ('x', -.35)), (-.14, -.30, -.49), (.05, .075, .08), .0010, 8000),
     'claw': (lambda P: sea_hand(P, 1), (-.085, -.10, -.150), (.075, .060, .060), .0014, 2200),
@@ -467,7 +416,6 @@ SHAPES = {
 
 def build(name):
     fn, lo, hi, step, many = SHAPES[name]
-    # Coarse first, then fine only where the surface can be: the rest of the box is empty or solid.
     B = 6
     blocks = [np.arange(a, b, step * B) for a, b in zip(lo, hi)]
     shape = [len(a) * B + 1 for a in blocks]
@@ -488,7 +436,6 @@ def build(name):
     e = 6e-4
     n = np.column_stack([fn(p + V(*(e if i == j else 0 for j in range(3))))[0] - fn(p - V(*(e if i == j else 0 for j in range(3))))[0] for i in range(3)])
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-    # Outward winding.
     c = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
     if (np.einsum('ij,ij->i', c, n[f].mean(1)) > 0).mean() < .5:
         f = f[:, ::-1]
@@ -518,7 +465,6 @@ if __name__ == '__main__':
         for a in (np.round(p / scale).astype('<i2'), np.round(n * 127).astype('i1'), np.round(c * 255).astype('u1'), f.astype('<u2')):
             b = a.tobytes()
             body += b + b'\0' * (-len(b) % 4)
-    # What rubber.ts has put there.
     for name in old:
         if name not in SHAPES:
             head.append(old[name][0])

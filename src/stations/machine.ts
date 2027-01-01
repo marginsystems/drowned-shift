@@ -382,7 +382,7 @@ export const DRIVE = (() => {
   return { R, r, c, y, z: MOTOR.z, lean: Math.asin((R - r) / c), down: Math.atan2(y - DRUM.y, dz) }
 })()
 
-interface Axle {
+export interface Axle {
   y: number
   z: number
 }

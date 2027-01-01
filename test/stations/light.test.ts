@@ -60,10 +60,7 @@ function count(ctx: Ctx, stations: AllStations, view: THREE.Frustum | null) {
       n = (g.index ?? g.attributes.position).count / 3
     let top: THREE.Object3D = m
     while (top.parent !== root) top = top.parent!
-    add(
-      `${top.name} ${m.name || '?'}`,
-      n * ((m as unknown as THREE.InstancedMesh).isInstancedMesh ? (m as unknown as THREE.InstancedMesh).count : 1),
-    )
+    add(`${top.name} ${m.name || '?'}`, n * (o instanceof THREE.InstancedMesh ? o.count : 1))
   })
   for (const b of [stations.look.solid, stations.look.decal])
     for (const p of b.placed) {
