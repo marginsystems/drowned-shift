@@ -1,5 +1,5 @@
 // Plays the built game in a real browser and fails on any error. Run `npm run build` first. CHROME=/path picks the browser.
-// --shots writes a picture of every stage to shots/.
+// --shots writes a picture of every stage to shots/. Names run only those checks: `node tools/check.ts first mobile`. `light 2/3` looks from every third place.
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync } from 'node:fs'
 import type { Page, Request } from 'playwright-core'
@@ -26,6 +26,8 @@ declare global {
 
 const server = await preview({ preview: { port: 5211 }, logLevel: 'warn' }), url = server.resolvedUrls!.local[0]
 const browser = await launch(), shots = process.argv.includes('--shots')
+const asked = process.argv.slice(2).filter(a => a !== '--shots'), [part = 0, parts = 0] = (/^(\d+)\/(\d+)$/.exec(asked.find(a => a.includes('/')) ?? '1/1') ?? []).slice(1).map(Number)
+if (part < 1 || part > parts) throw new Error('a part is written like 2/3, from 1/3 to 3/3')
 if (shots) mkdirSync('shots', { recursive: true })
 let n = 0
 const ok = async (name: string, page?: Page) => { console.log('ok  ' + name); if (shots && page) await page.screenshot({ path: `shots/${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png` }) }
@@ -391,7 +393,7 @@ async function refused() {
 /** The heaviest frame and the pictures on the graphics card, against tools/limits.ts. */
 async function light() {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } }); watch(page, bad); await guard(page, bad)
-  const r = await limits(page, url); await ok(`is light enough: ${r}`); await page.close()
+  const r = await limits(page, url, part, parts); await ok(`is light enough: ${r}`); await page.close()
 }
 
 /** Mobile touch (430x739, pointer: coarse) stays under Safari's download, graphics and script memory limits. */
@@ -404,7 +406,12 @@ async function mobile() {
 // while the second lane runs the headless `?check=blind` / no-WebGL checks alongside them. All go on to their end, so one failure
 // never hides another.
 const failed: unknown[] = [], turns = async (...list: (() => Promise<void>)[]) => { for (const one of list) await one().catch(e => failed.push(e)) }
-await Promise.all([turns(screens, late, first, light, mobile), turns(refused, wholeRun, sameRun, opening, hits, framed)])
+const drawing = { screens, late, first, light, mobile }, blind = { refused, wholeRun, sameRun, opening, hits, framed }, names = asked.filter(a => !a.includes('/'))
+const known = Object.keys({ ...drawing, ...blind })
+for (const name of names) if (!known.includes(name)) throw new Error(`no check is called ${name}. There are ${known.join(', ')}`)
+if (parts > 1 && !names.includes('light')) throw new Error('only the check called light comes in parts')
+const chosen = (all: Record<string, () => Promise<void>>) => Object.entries(all).filter(([name]) => !names.length || names.includes(name)).map(([, check]) => check)
+await Promise.all([turns(...chosen(drawing)), turns(...chosen(blind))])
 await browser.close(); await server.close()
 for (const e of failed) console.error(e)
 if (bad.length) console.error(bad.join('\n')); else console.log('ok  no error in the console')

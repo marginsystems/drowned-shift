@@ -73,7 +73,7 @@ export function count() {
 }
 
 /** On high quality, with every door open and two dozen of the drowned in the rooms: the heaviest frame there is, seen from every window in four directions. */
-export async function heaviest(page: Page, url: string) {
+export async function heaviest(page: Page, url: string, part = 1, parts = 1) {
   await page.addInitScript(count)
   await page.addInitScript(() => localStorage.setItem('drowned-shift', JSON.stringify({ quality: 'high', muted: true })))
   await page.goto(url + '?check'); await page.waitForFunction(() => document.body.dataset.screen === 'menu', null, { timeout: 240000, polling: 200 })
@@ -85,12 +85,12 @@ export async function heaviest(page: Page, url: string) {
     const have = () => { let n = 0; __shift.ctx.scene.traverse(() => n++); return n + ' ' + window.__card().pictures }
     for (let was = '', same = 0; same < 4;) { await new Promise(r => setTimeout(r, 500)); const is = have(); same = is === was ? same + 1 : 0; was = is }
   })
-  return page.evaluate(() => {
+  return page.evaluate(({ part, parts }) => {
     const s = __shift, c = s.ctx, r = c.renderer, w = c.world.windows, eye = c.player.position; s.hold(); s.start(5)
     c.rules.step = () => {}; c.player.hurt = () => {}; for (const d of c.world.doors) c.world.setDoor(d.id, true)
     s.input.bot = { move: { x: 0, y: 0 }, held: new Set(), tap: new Set(), yaw: 0, pitch: 0 }
     for (let i = 0; i < 24; i++) c.zombies.spawn(w[i % w.length], { health: 1e6, gait: 'run', damage: 0 })
-    const draw = r.renderBufferDirect, places: [string, number, number][] = [['the start', eye.x, eye.z], ...w.map((o): [string, number, number] => [o.id, o.inside.x, o.inside.z])]; let pieces = new Map<string, Piece>()
+    const draw = r.renderBufferDirect, places: [string, number, number][] = [['the start', eye.x, eye.z], ...w.map((o): [string, number, number] => [o.id, o.inside.x, o.inside.z])], mine = places.filter((_, i) => i % parts === part - 1); let pieces = new Map<string, Piece>()
     const unseen = new Set<string>(), drawn = window.__drawn
     r.renderBufferDirect = (camera, scene, g, m, o, group) => {
       const from = drawn.triangles, theirs = r.info.render.triangles, name = o.name || o.parent?.name || o.type; drawn.largest = 0; draw.call(r, camera, scene, g, m, o, group)
@@ -104,7 +104,7 @@ export async function heaviest(page: Page, url: string) {
     const aside = { triangles: 0, most: [] as string[] }; for (let i = 0; i < 240; i++) { const all = during(() => s.run(1 / 20)); if (all > aside.triangles) { aside.triangles = all; aside.most = most() } }
     let shadows = 0; c.scene.traverse(o => { if ((o as Light).isLight && o.castShadow) shadows++ })
     const out = { shadows, aside, frame: { triangles: 0, view: '', most: [] as string[] }, piece: { triangles: 0, name: '', view: '' }, views: 0 }
-    for (const [name, x, z] of places) for (let k = 0; k < 4; k++) {
+    for (const [name, x, z] of mine) for (let k = 0; k < 4; k++) {
       eye.set(x, eye.y, z); c.player.yaw = k * Math.PI / 2; s.run(1 / 60)
       s.draw(0); out.views++ // not this one: the first after a jump still has some of what was in sight before
       // The lamps draw their shadows in turns, one with each frame, and whose turn it is depends on how long the menu was there. So all of them get theirs.
@@ -117,13 +117,13 @@ export async function heaviest(page: Page, url: string) {
     }
     r.renderBufferDirect = draw
     return { ...out, ...window.__card(), unseen: [...unseen], drowned: c.zombies.alive }
-  })
+  }, { part, parts })
 }
 
 const n = (x: number) => Math.round(x).toLocaleString('en')
 /** Says what the heaviest frame has, and fails when it is over a limit. */
-export async function limits(page: Page, url: string) {
-  const r = await heaviest(page, url), over: string[] = []
+export async function limits(page: Page, url: string, part = 1, parts = 1) {
+  const r = await heaviest(page, url, part, parts), over: string[] = []
   assert.deepEqual(r.unknown, [], 'pictures of a kind whose size is not known here')
   assert.deepEqual(r.unseen, [], 'drawn in a way that is not counted here')
   if (r.frame.triangles > LIMITS.frame) over.push(`${n(r.frame.triangles)} triangles in one frame, and ${n(LIMITS.frame)} are allowed: at ${r.frame.view}. The most have ${r.frame.most.join(', ')}`)

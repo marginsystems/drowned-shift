@@ -3,23 +3,66 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main, 'mq-batch-**'] # the merge queue tests several pull requests at once on such a branch
+    branches: [main, 'mq-batch-**']
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  check:
+  code:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
+      - run: node tools/secrets.ts
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.part }}/4
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        checks:
+          - screens late
+          - first mobile
+          - light 1/4
+          - light 2/4
+          - light 3/4
+          - light 4/4
+          - refused wholeRun sameRun opening hits framed
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
       - run: npm run build
-      - run: npm run check
+      - run: node tools/check.ts ${{ matrix.checks }}
+  check:
+    if: always()
+    needs: [code, test, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.code.result }} ${{ needs.test.result }} ${{ needs.browser.result }}" = "success success success"
