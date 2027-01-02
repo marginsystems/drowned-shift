@@ -47,6 +47,9 @@ export function createUi(ctx: Ctx): Ui {
       host.dataset.screen = next
       menus.show(next)
     },
+    dispose() {
+      menus.dispose()
+    },
   }
   const away = toggler(host, 'away'),
     slow = toggler(host, 'slow'),

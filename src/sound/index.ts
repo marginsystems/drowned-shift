@@ -61,6 +61,7 @@ export interface Desk extends Sound {
   readonly crowd: Crowd | null
   readonly air: Air | null
   readonly bank: Bank
+  dispose(): void
 }
 
 const LANDS = { knee: 2.4, hand: 2.9, body: 2.4 } as const
@@ -84,7 +85,10 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     lessons: Lessons | null = null,
     opening: Opening | null = null,
     screen: Screen = 'loading',
-    sleep = 0
+    sleep = 0,
+    disposed = false
+  const quit = new AbortController(),
+    listen = { signal: quit.signal }
   let volume = 1,
     music = 1,
     muted = false,
@@ -108,11 +112,23 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
     spot: Place = { x: 0, y: 0, z: 0 }
 
   function wake() {
+    if (disposed) return
     if (!mix) {
       let card = options.card
       if (!card) {
         if (!page || !window.AudioContext) return
         card = new AudioContext({ latencyHint: 'interactive' })
+      }
+      if (page && card instanceof AudioContext) {
+        const live = card
+        live.addEventListener(
+          'statechange',
+          () => {
+            if (!disposed && !silent() && live.state !== 'running' && live.state !== 'closed')
+              void live.resume().catch(() => {})
+          },
+          listen,
+        )
       }
       bank.start(undefined, phone && page && !options.card ? tape() : undefined)
       mix = new Mixer(card, bank, rand)
@@ -137,14 +153,14 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
 
   function run() {
     const card = mix?.ac
-    if (!page || !card || !(card instanceof AudioContext)) return
+    if (disposed || !page || !card || !(card instanceof AudioContext) || card.state === 'closed') return
     clearTimeout(sleep)
     if (!silent()) {
-      if (card.state !== 'running') void card.resume()
-    } else if (document.hidden) void card.suspend()
+      if (card.state !== 'running') void card.resume().catch(() => {})
+    } else if (document.hidden) void card.suspend().catch(() => {})
     else
       sleep = window.setTimeout(() => {
-        if (silent()) void card.suspend()
+        if (!disposed && silent() && card.state !== 'closed') void card.suspend().catch(() => {})
       }, 180)
   }
   function gate() {
@@ -168,14 +184,28 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
         () => {
           if (!options.card) wake()
         },
-        { capture: true, passive: true },
+        { capture: true, passive: true, ...listen },
       )
-    document.addEventListener('visibilitychange', () => {
-      if (mix) {
-        gate()
-        run()
-      }
-    })
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (mix) {
+          gate()
+          run()
+        }
+      },
+      listen,
+    )
+    window.addEventListener(
+      'pageshow',
+      () => {
+        if (mix) {
+          gate()
+          run()
+        }
+      },
+      listen,
+    )
   }
 
   const gun = (id: WeaponId) => (id in WAKES ? id : (KIND[ctx.weapons.stats?.[id]?.kind] ?? 'sidearm'))
@@ -780,6 +810,14 @@ export function createSound(ctx: Ctx, options: Options = {}): Desk {
       music = tunes
       muted = mute
       loudness()
+    },
+    dispose() {
+      disposed = true
+      clearTimeout(sleep)
+      quit.abort()
+      bank.dispose()
+      const card = mix?.ac
+      if (page && card && card instanceof AudioContext && card.state !== 'closed') void card.close().catch(() => {})
     },
   }
 }

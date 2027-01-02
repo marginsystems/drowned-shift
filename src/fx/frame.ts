@@ -117,9 +117,10 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
   vec3 s(float x,float y){return sane(texture2D(map,vUv+vec2(x,y)*pixel).rgb,48.);}
   vec3 lit(vec3 c){float l=max(c.r,max(c.g,c.b));return first>.5?c*smoothstep(.55,2.6,l)/(1.+l*.12):c;}
   void main(){
+    vec3 e=s(0.,0.),t=s(0.,-2.),b=s(0.,2.),l=s(-2.,0.),r=s(2.,0.);
     vec3 c=lit((s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))*.25)*.5;
-    c+=lit((s(-2.,-2.)+s(0.,-2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,-2.)+s(0.,-2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
-    c+=lit((s(-2.,2.)+s(0.,2.)+s(-2.,0.)+s(0.,0.))*.25)*.125+lit((s(2.,2.)+s(0.,2.)+s(2.,0.)+s(0.,0.))*.25)*.125;
+    c+=lit((s(-2.,-2.)+t+l+e)*.25)*.125+lit((s(2.,-2.)+t+r+e)*.25)*.125;
+    c+=lit((s(-2.,2.)+b+l+e)*.25)*.125+lit((s(2.,2.)+b+r+e)*.25)*.125;
     gl_FragColor=vec4(c,1.);
   }`,
   )
@@ -312,7 +313,8 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
     }
     vec3 air;float shut=1.-touch(q,air);
     c=c*dim+texture2D(bloom,q).rgb*.05;
-    float open=exp2(clamp((${EYE.at.toFixed(2)}-texture2D(seen,vec2(.5)).r)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
+    float avg=texture2D(seen,vec2(.5)).r;
+    float open=exp2(clamp((${EYE.at.toFixed(2)}-avg)*${EYE.share.toFixed(2)},0.,${EYE.most.toFixed(2)}));
     float gain=exposure*open*(1.-.5*smoothstep(.22,1.05,r))*(1.+.36*lift)*(1.-focus*smoothstep(.02+.04*lift,.55+.25*lift,r))*(1.-${FOCUS.dark.toFixed(2)}*side);
     c*=gain;float lit=dot(c,vec3(.27,.6,.13));
     c=c*(1.-shut*sharp*mix(1.,.4,smoothstep(.05,.5,lit)))+air*gain;
@@ -338,7 +340,7 @@ export function createFrame(renderer: THREE.WebGLRenderer, random: () => number)
       float m=hits[i].z*smoothstep(.1,.85,dot(way,hits[i].xy))*smoothstep(.16,1.15,r+.3*soft(p*7.+hits[i].xy*9.)-.1*soft(p*23.));
       c*=1.-clamp(m*.75,0.,.7);
     }
-    c=stained(c,exposure*open*exp2(texture2D(seen,vec2(.5)).r));
+    c=stained(c,exposure*open*exp2(avg));
     c=mix(c,wash.rgb*(g+.25),wash.a);
     c=toned(c);
     float n=noise(gl_FragCoord.xy+fract(time)*vec2(917.,431.))-.5,light=dot(c,vec3(.3,.59,.11));

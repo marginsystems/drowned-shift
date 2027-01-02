@@ -107,7 +107,7 @@ What stands between a lamp and a point comes from a picture of distances all rou
 - `gFree(i, v)` is how much of lamp i gets to a point that is v away from it, past the building: 0 to 1, soft over about two points of the sheet. `gFrom` is the one place the squares of a lamp were drawn from.
 - `gShine(i, p, to)` is the light of lamp i at p, without what stands between. It ends softly at its reach and at the sides of its beam. `to` is the way to the lamp.
 - `glowLights` goes behind the live lights of three.js, for what moves. What the room throws back of these lamps is in the probes.
-- **`Glowing`.** `frame` hands the lamps to the shaders, before each picture. `draw` draws up to n squares that are old. `show` puts up what this camera can see from its lamp and gives back what takes it away again. Its far plane is where the light ends, all round. `renew`: something has moved in this box, or anywhere, so every square that can have it in it is old. It says how many are old now.
+- **`Glowing`.** `frame` hands the lamps to the shaders, before each picture. `draw` draws up to n squares that are old. `show` puts up what this camera can see from its lamp and gives back what takes it away again. Its far plane is where the light ends, all round. `renew`: something has moved in this box, or anywhere, so every square that can have it in it is old. It says how many are old now. `dispose` releases the shadow sheet render target and depth shader.
 - **`turn`** looks from lamp i to its side k. Beyond its reach a lamp gives no light, so nobody asks what stands there.
 
 ## glows.ts
@@ -346,7 +346,7 @@ The two outside pictures of the opening: the cannery from the sea, and the walk 
 
 They are on the graphics card only while the opening can come: their room there is as much as that of a third of the building.
 
-- **`Plates`.** `show` comes before a picture is drawn. It is true when the picture is one of these and nothing else of the world but smoke and rain belongs into it. `all`: this is the picture that builds every shader. `fill` sends them to the graphics card once more, after it was lost.
+- **`Plates`.** `show` comes before a picture is drawn. It is true when the picture is one of these and nothing else of the world but smoke and rain belongs into it. `all`: this is the picture that builds every shader. `fill` sends them to the graphics card once more, after it was lost. `dispose` drops plate textures and the reflection target on teardown.
 - `NEAR`: the camera has to be this close to the way of a shot, or the picture would not fit what it sees.
 - `WIDE` and its neighbours: the picture in the water goes further than the eye sees, because a wave that leans to the eye shows the sky high above. They say where it begins and ends, as three.js counts a picture, from -1 to 1.
 - `GAIN` is how bright each is shown. The eye of fx gets used to the dark and would make a bright night of it.

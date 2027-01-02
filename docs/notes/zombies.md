@@ -193,7 +193,7 @@ What the code of `src/zombies` cannot say by itself: reasons, units, measured nu
 
 - Until the files are there, and if they never come, the plain skeleton and clips of `fallback.ts` are used. Nothing waits for them.
 - The fine skin and the close versions come along with the other files, and nobody waits for them.
-- The captured clips, where there are any, play their own parts, and the free ones play the rest.
+- The captured clips, where there are any, play their own parts, and the free ones play the rest. Their optional fetch runs in parallel with the initial `Promise.all`, and both `local/zombies/clips.bin` and `zombies/detail.webp` release their retained raw bytes once decoded.
 - A change of quality changes the lights and with them the shaders, so the meshes are warmed up again.
 
 ## `leg.ts`: what a hip, a knee and an ankle allow

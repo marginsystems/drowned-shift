@@ -35,22 +35,26 @@ export function hoar(g: CanvasRenderingContext2D, a: number, b: number, w: numbe
   const c = document.createElement('canvas')
   c.width = a
   c.height = b
-  const q = c.getContext('2d')!,
-    img = q.createImageData(a, b)
-  for (let j = 0, i = 0; j < b; j++)
-    for (let k = 0; k < a; k++, i += 4) {
-      const x = (k / a) * w,
-        y = (1 - j / b) * h,
-        fine = cloud(x * 46, y * 46, 3),
-        needle = 1 - Math.abs(cloud(x * 17 + fine, y * 17, 3) * 2 - 1)
-      const s = smooth(wants(x, y, w, h) * 0.75 + 0.42 + (needle - 0.75) * 1.1 + (fine - 0.5) * 0.7, 0.25, 1.15)
-      img.data[i] = 205 + fine * 45
-      img.data[i + 1] = 222 + fine * 32
-      img.data[i + 2] = 240
-      img.data[i + 3] = 235 * s
-    }
-  q.putImageData(img, 0, 0)
-  g.drawImage(c, 0, 0)
+  try {
+    const q = c.getContext('2d')!,
+      img = q.createImageData(a, b)
+    for (let j = 0, i = 0; j < b; j++)
+      for (let k = 0; k < a; k++, i += 4) {
+        const x = (k / a) * w,
+          y = (1 - j / b) * h,
+          fine = cloud(x * 46, y * 46, 3),
+          needle = 1 - Math.abs(cloud(x * 17 + fine, y * 17, 3) * 2 - 1)
+        const s = smooth(wants(x, y, w, h) * 0.75 + 0.42 + (needle - 0.75) * 1.1 + (fine - 0.5) * 0.7, 0.25, 1.15)
+        img.data[i] = 205 + fine * 45
+        img.data[i + 1] = 222 + fine * 32
+        img.data[i + 2] = 240
+        img.data[i + 3] = 235 * s
+      }
+    q.putImageData(img, 0, 0)
+    g.drawImage(c, 0, 0)
+  } finally {
+    c.width = c.height = 0
+  }
 }
 
 function falling(p: readonly number[], y: number, spin: Plate['spin']): number {

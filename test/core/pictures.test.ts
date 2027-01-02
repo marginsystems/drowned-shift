@@ -195,3 +195,21 @@ it('says so when a picture cannot be read', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve({ ok: false, status: 404 }))
   await expect(read(createPictures(card() as never), ['a'])).rejects.toThrow('404')
 })
+it('stops decoding and closes open bitmaps once disposed', async () => {
+  const gpu = card(),
+    pictures = createPictures(gpu as never),
+    [a, b] = await read(pictures, ['a', 'b'])
+  pictures.watch(model(a, b))
+  gpu.initTexture(a)
+  expect(open).toBe(1)
+  made = 0
+  pictures.dispose()
+  expect(open).toBe(0)
+  expect(b.image).toBeNull()
+  a.dispose()
+  b.dispose()
+  await rest()
+  expect(made).toBe(0)
+  expect(open).toBe(0)
+  expect(a.image).toBeNull()
+})

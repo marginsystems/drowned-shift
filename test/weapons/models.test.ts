@@ -216,4 +216,28 @@ describe('the modelled guns', () => {
     expect(made.gun('smg').getObjectByName('mag')).toBeDefined()
     expect(made.knife().getObjectByName('hand')).toBeDefined()
   })
+  it('starts weapon fetches before an async bare predicate resolves and skips hands when covered', async () => {
+    const fetched: string[] = []
+    let finish!: (check: (id: string) => boolean) => void
+    const bare = new Promise<(id: string) => boolean>(resolve => {
+      finish = resolve
+    })
+    const ctx = {
+      assets: {
+        gltf: (p: string) => {
+          fetched.push(p)
+          const scene = new THREE.Group(),
+            gun = new THREE.Group()
+          gun.name = 'gun'
+          scene.add(gun)
+          return Promise.resolve({ scene, animations: [] })
+        },
+      },
+    } as unknown as Ctx
+    const loading = loadModels(ctx, ['sidearm'], bare)
+    expect(fetched).toEqual(['weapons/sidearm.glb', 'weapons/knife.glb', 'weapons/boards.glb'])
+    finish(() => true)
+    await loading
+    expect(fetched).not.toContain('weapons/hands.glb')
+  })
 })

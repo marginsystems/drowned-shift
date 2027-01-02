@@ -16,7 +16,8 @@ const HIGH = 2560
 
 export class Sheet {
   readonly texture: THREE.Texture
-  private readonly g: CanvasRenderingContext2D | null
+  private readonly canvas: HTMLCanvasElement | null
+  private g: CanvasRenderingContext2D | null
 
   private readonly rows: { x: number; y: number; h: number }[] = []
   private bottom = 4
@@ -29,15 +30,24 @@ export class Sheet {
     this.size = size
     this.scale = scale
     this.high = high
-    const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
-    if (canvas) {
-      canvas.width = size * scale
-      canvas.height = high * scale
+    this.canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
+    if (this.canvas) {
+      this.canvas.width = size * scale
+      this.canvas.height = high * scale
     }
-    this.g = canvas?.getContext('2d') ?? null
-    this.texture = canvas ? new THREE.CanvasTexture(canvas) : new THREE.Texture()
+    this.g = this.canvas?.getContext('2d') ?? null
+    this.texture = this.canvas ? new THREE.CanvasTexture(this.canvas) : new THREE.Texture()
     this.texture.colorSpace = THREE.SRGBColorSpace
     this.texture.anisotropy = 8
+  }
+
+  dispose(): void {
+    this.texture.dispose()
+    this.g = null
+    if (this.canvas) {
+      this.canvas.width = 0
+      this.canvas.height = 0
+    }
   }
 
   picture(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): Rect {
@@ -243,6 +253,7 @@ export interface Look {
 
   own(name: string, o?: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial
   load(): Promise<void>
+  dispose(): void
 }
 
 const SURFACES = ['woodA', 'woodB', 'paintA', 'paintB', 'steelA', 'steelB'] as const
@@ -412,6 +423,11 @@ export function createLook(ctx: Ctx): Look {
       )
       await file
       await gate
+    },
+    dispose() {
+      sheet.dispose()
+      flat.dispose()
+      for (const k of SURFACES) if (uniforms[k].value !== flat) uniforms[k].value.dispose()
     },
   }
 }

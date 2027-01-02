@@ -71,6 +71,7 @@ Events are facts, sent after they happened. Never use one to ask for something: 
 - **`Part.reset`.** Back to the first second of a new run.
 - **`Part.step`.** One simulation step of `STEP` seconds. It is only called while the screen is `play`.
 - **`Part.frame`.** Once per drawn frame, also in the menu and in the pause. `alpha` is how far between the last two steps, 0 to 1. `dt` is wall-clock seconds since the last frame, at most 0.1. Hit stop, slow motion and the pause do not slow or stop it. So what belongs to the simulation moves in `step()` or by `ctx.now`, not by this `dt`.
+- **`Part.dispose`.** Optional teardown hook called on non-persisted `pagehide` before `disposeGraphics` releases the scene and loses the WebGL context.
 
 ### `Assets`
 
@@ -208,6 +209,8 @@ Makes the context and the parts, moves the game from screen to screen and runs t
 - **`lead`.** The time before a run, while the opening plays. The sea, the rain and the lamps go by `ctx.now`, and nobody takes a step. At its end the run begins as it does without an opening. The press that ended it is forgotten, and a key that is held stays held.
 - **`frame`.** `real` is the time that has really gone by, where `dt` counts a long picture as a tenth of a second. The run goes slower on a computer that cannot follow, but nobody waits longer for it to begin: the opening takes its 5 seconds everywhere. Whoever fights taps the keys to walk with all the time and would never see the last one fall, so those keys end the opening only.
 - The eye of fx saw every lamp at once in the picture that sends everything, so `blink` has to follow it.
+- **`visibilitychange`, `wakeLoop`, `stopLoop`.** While `document.hidden` is true, the render loop stops (`cancelAnimationFrame`) and `loop` returns without drawing. Leaving hidden or resuming/starting/quitting wakes the loop again via `wakeLoop`, resetting `last` to the new frame timestamp.
+- **`pagehide`.** Non-persisted `pagehide` halts the loop and disposes input, assets (disarming `pictures` before `disposeGraphics` so texture `dispose` events do not re-decode), weapon unpack worker, sound worker and `AudioContext`, stations `Sheet` canvas, UI timers, FX, world, and WebGL resources.
 - The first `warm` happens behind the loading screen and not at the first shot. `reset` comes after it again, because the eye has got used to a picture that nobody sees.
 
 ## src/core/assets.ts
@@ -215,7 +218,7 @@ Makes the context and the parts, moves the game from screen to screen and runs t
 Every file of the game comes through here: one progress, the same retries (see `fetch.ts`) and results that are shared, see `assets` above.
 
 - The list of files and sizes, and the names in `public/local/manifest.json`, are filled in by `vite.config.ts` when the game is built. A file that is served smaller than it lies there counts with the size it is served with.
-- **`again`** sends the pictures of the models again after the graphics card was lost. **`ready`** says when the pictures that somebody took off the card are there to be drawn again. **`release`** drops the cached raw bytes of a file once its owner has parsed it. **`dropTranscoder`** ends the KTX2 Basis worker once the textures of the start are decoded.
+- **`again`** sends the pictures of the models again after the graphics card was lost. **`ready`** says when the pictures that somebody took off the card are there to be drawn again. **`release`** drops the cached raw bytes of a file once its owner has parsed it. **`dropTranscoder`** ends the KTX2 Basis worker once the textures of the start are decoded. **`dispose`** tears down `pictures`, the KTX2 transcoder, and retained byte caches on non-persisted `pagehide`.
 - What failed is not kept, so that a second try can work.
 - Files are held once, by whoever parsed them, and not a second time as raw bytes. Those for `pixels()` are held here, since nobody else does, and those for `binary()` until `release()`.
 - The Basis decoder has a fixed name in the loader and a hashed one in the build. It is only fetched for the first KTX2 picture, be that a `.ktx2` file or one inside a `.glb`.
@@ -268,7 +271,7 @@ Downloads that survive a bad connection: when nothing arrives for a while the re
 ## src/core/graphics.ts
 
 - A browser may refuse a renderer, for instance with hardware acceleration turned off. At that point there is no interface yet, so the page itself says what is wrong, in plain text, and nothing starts half.
-- The scene is drawn into fx's own targets, so smoothing belongs there and not to the canvas.
+- The scene is drawn into fx's own targets, so smoothing, depth, and stencil belong there and not to the default framebuffer (`depth: false, stencil: false`).
 
 ## src/core/hatch.ts
 
@@ -318,6 +321,7 @@ The pictures inside the models. Unpacked, each of 2048 x 2048 takes 16 MB, and t
 - When somebody took a texture off the card, whoever draws with it again finds its picture, as three.js has it. It could be unpacked once, so if it can't be now, memory is short, and it is tried until it can. three.js asks for it with every draw.
 - Browsers that cannot unpack this way get an `<img>` from three.js, and those look after their memory themselves.
 - When the graphics card goes a second time while the pictures are being sent, the newer round takes over.
+- **`dispose`** closes open bitmaps, cancels pending retry timers, and prevents `gone()` from spawning new decodes when `disposeGraphics` disposes scene textures during page teardown.
 
 ## src/core/pilot.ts
 

@@ -252,4 +252,14 @@ describe('on the graphics card', () => {
     await world('high')
     expect(asked.some(o => o.resizeWidth)).toBe(false)
   })
+  it('disposes all plate textures on teardown', async () => {
+    const w = await world()
+    let gone = 0
+    w.plates.group.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined
+      ;(m?.uniforms.pPicture?.value as THREE.Texture | undefined)?.addEventListener('dispose', () => gone++)
+    })
+    w.plates.dispose()
+    expect(gone).toBe(shots.reduce((n, s) => n + s.layers.length, 0))
+  })
 })

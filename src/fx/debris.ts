@@ -11,6 +11,7 @@ interface Kind {
   next: number
   from: number
   room: number
+  hi: number
   bounce: number
   radius: number
 }
@@ -154,10 +155,12 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
     mesh.receiveShadow = true
     mesh.castShadow = false
     mesh.name = 'fx:' + name
+    mesh.count = 0
+    mesh.visible = false
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     mesh.instanceMatrix.array.fill(0)
     group.add(mesh)
-    kinds[name] = { mesh, next: 0, from, room: room[name], bounce, radius }
+    kinds[name] = { mesh, next: 0, from, room: room[name], hi: 0, bounce, radius }
   }
   let o = 0
   make(
@@ -228,9 +231,11 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
     },
     add(name, x, y, z, vx, vy, vz, spin, scale, seconds, dice) {
       const k = kinds[name],
-        i = k.from + k.next,
+        slot = k.next,
+        i = k.from + slot,
         j = i * 3
-      k.next = (k.next + 1) % k.room
+      k.next = (slot + 1) % k.room
+      if (slot + 1 > k.hi) k.hi = slot + 1
       at[j] = was[j] = x
       at[j + 1] = was[j + 1] = y
       at[j + 2] = was[j + 2] = z
@@ -252,7 +257,7 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
       awake = 0
       for (const name of names) {
         const k = kinds[name]
-        for (let i = k.from; i < k.from + k.room; i++) {
+        for (let i = k.from; i < k.from + k.hi; i++) {
           if (left[i] <= 0) continue
           const j = i * 3
           left[i] -= dt
@@ -298,8 +303,11 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
     frame(alpha) {
       for (const name of names) {
         const k = kinds[name]
-        let any = false
-        for (let i = k.from; i < k.from + k.room; i++) {
+        let any = false,
+          top = 0
+        for (let slot = 0; slot < k.hi; slot++) {
+          const i = k.from + slot
+          if (left[i] > 0) top = slot + 1
           if (!dirty[i]) continue
           const j = i * 3,
             out = left[i] <= 0,
@@ -310,20 +318,33 @@ export function createDebris(room: Record<Bit, number>, light = { value: new THR
             was[j + 1] + (at[j + 1] - was[j + 1]) * alpha,
             was[j + 2] + (at[j + 2] - was[j + 2]) * alpha,
           )
-          k.mesh.setMatrixAt(i - k.from, m.compose(p, turn[i], s.setScalar(scale)))
+          k.mesh.setMatrixAt(slot, m.compose(p, turn[i], s.setScalar(scale)))
           any = true
           const settled = !moving[i] && was[j] === at[j] && was[j + 1] === at[j + 1] && was[j + 2] === at[j + 2]
           if (out || (settled && left[i] > 1)) dirty[i] = 0
         }
+        k.hi = top
+        k.mesh.count = top
+        k.mesh.visible = top > 0
         if (any) k.mesh.instanceMatrix.needsUpdate = true
       }
     },
     clear() {
       left.fill(0)
       moving.fill(0)
-      dirty.fill(1)
+      dirty.fill(0)
       awake = 0
-      for (const name of names) kinds[name].next = 0
+      for (const name of names) {
+        const k = kinds[name]
+        if (k.hi > 0) {
+          k.mesh.instanceMatrix.array.fill(0, 0, k.hi * 16)
+          k.mesh.instanceMatrix.needsUpdate = true
+        }
+        k.next = 0
+        k.hi = 0
+        k.mesh.count = 0
+        k.mesh.visible = false
+      }
     },
   }
 }

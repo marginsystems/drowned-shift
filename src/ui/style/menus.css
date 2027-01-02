@@ -39,6 +39,14 @@
   transition-duration: 0.7s, 0.3s;
 }
 
+.menus.still :is(.waves, .under .title) {
+  animation-play-state: paused;
+}
+
+.menus.still :is(.air, .water, .shade) {
+  visibility: hidden;
+}
+
 .defs {
   position: absolute;
   width: 0;

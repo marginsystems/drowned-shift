@@ -20,16 +20,29 @@ export function createZombies(ctx: Ctx): Zombies {
   return {
     async init() {
       const phone = isPhone()
-      const sheet = phone ? Promise.resolve(null) : ctx.assets.binary('zombies/detail.webp').then(readSheet),
+      const sheet = phone
+          ? Promise.resolve(null)
+          : ctx.assets
+              .binary('zombies/detail.webp')
+              .then(readSheet)
+              .finally(() => releaseBytes(ctx.assets, 'zombies/detail.webp')),
         close = phone ? Promise.resolve(null) : ctx.assets.gltf('zombies/close.glb')
       sheet.catch(() => {})
       close.catch(() => {})
       try {
-        const [rigFile, table, bin, { scene }] = await Promise.all([
+        const [rigFile, table, bin, { scene }, more] = await Promise.all([
           ctx.assets.json<RigFile>('zombies/rig.json'),
           ctx.assets.json<ClipFile>('zombies/clips.json'),
           ctx.assets.binary('zombies/clips.bin'),
           ctx.assets.gltf('zombies/bodies.glb'),
+          ctx.assets.optional(
+            () =>
+              Promise.all([
+                ctx.assets.json<ClipFile>('local/zombies/clips.json'),
+                ctx.assets.binary('local/zombies/clips.bin'),
+              ]),
+            'zombies/clips.json',
+          ),
         ])
         const rig = readRig(rigFile),
           bodies = bodiesFrom(scene, rig.bodies.length, rigFile.lods)
@@ -42,19 +55,12 @@ export function createZombies(ctx: Ctx): Zombies {
         drops.warm(ctx.quality !== 'low')
         view.group.add(drops.mesh)
 
-        const more = await ctx.assets.optional(
-          () =>
-            Promise.all([
-              ctx.assets.json<ClipFile>('local/zombies/clips.json'),
-              ctx.assets.binary('local/zombies/clips.bin'),
-            ]),
-          'zombies/clips.json',
-        )
         const set = more && readSet(more[0], more[1], table.per)
         if (more && !set) console.warn('The local clips of the drowned are not whole, the free ones play')
         const clips = new Map([...readClips(plain.table, plain.bin), ...readClips(table, bin), ...(set ?? [])]),
           cast = castOf(plainCast, table.cast, clips)
         releaseBytes(ctx.assets, 'zombies/clips.bin')
+        releaseBytes(ctx.assets, 'local/zombies/clips.bin')
         sim = createSim(ctx, rig, clips, more && set ? castOf(cast, more[0].cast, clips) : cast, cast)
       } catch (e) {
         console.warn('The drowned go without their files:', e instanceof Error ? e.message : e)

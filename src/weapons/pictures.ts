@@ -52,6 +52,7 @@ interface Pictures {
   all(): Promise<void>
 
   held(name?: string): number
+  dispose(): void
 }
 
 export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): Pictures {
@@ -62,7 +63,8 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     phone = isPhone()
   let busy = 0,
     rush = false,
-    warned = false
+    warned = false,
+    disposed = false
   const sharp = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy?.() ?? 1),
     goal = (p: Picture) => Math.min(p.file.size, p.full)
 
@@ -118,15 +120,21 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
     return best
   }
   function ask() {
+    if (disposed) return
     for (let p; busy < HANDS && (p = next());) {
       const picture = p,
         size = goal(p)
       picture.asked = size
       if (size === picture.has) continue
       busy++
-      work(picture.packed, size)
+      work
+        .run(picture.packed, size)
         .then(
           ({ image, full }) => {
+            if (disposed) {
+              image.close()
+              return
+            }
             picture.full = full
             picture.failed = 0
             if (picture.asked === size) picture.asked = goal(picture)
@@ -134,6 +142,7 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
             if (rush) send()
           },
           (e: unknown) => {
+            if (disposed) return
             if (++picture.failed < TRIES) picture.asked = 0
             if (!warned) {
               warned = true
@@ -143,7 +152,7 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
         )
         .finally(() => {
           busy--
-          ask()
+          if (!disposed) ask()
         })
     }
     if (rush && !busy && !here.length) {
@@ -173,16 +182,19 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
   }
 
   ctx.bus.on('graphics:restored', e => {
+    if (disposed) return
     for (const f of files.values()) for (const p of f.pictures) p.has = p.asked = p.bytes = 0
     e.wait(all())
   })
   const all = () =>
-    new Promise<void>(yes => {
-      done.push(yes)
-      rush = true
-      while (here.length) send()
-      ask()
-    })
+    disposed
+      ? Promise.resolve()
+      : new Promise<void>(yes => {
+          done.push(yes)
+          rush = true
+          while (here.length) send()
+          ask()
+        })
   return {
     async gltf(path) {
       if (!('binary' in ctx.assets)) return (ctx.assets as Assets).gltf(path)
@@ -192,6 +204,7 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
       return { scene, animations }
     },
     want(name, size) {
+      if (disposed) return
       const f = files.get(name),
         target = phone && size > 0 ? Math.max(128, size >> 1) : size
       if (f && f.size !== target) {
@@ -201,13 +214,25 @@ export function createPictures(ctx: Pick<Ctx, 'assets' | 'renderer' | 'bus'>): P
       }
     },
     frame() {
-      if (here.length) send()
+      if (!disposed && here.length) send()
     },
     all,
     held(name) {
       let sum = 0
       for (const [n, f] of files) if (!name || n === name) for (const p of f.pictures) sum += p.bytes
       return sum
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      work.dispose()
+      for (const u of here.splice(0)) u.image.close()
+      for (const f of files.values()) {
+        f.size = 0
+        for (const p of f.pictures) p.texture.dispose()
+      }
+      files.clear()
+      for (const f of done.splice(0)) f()
     },
   }
 }
@@ -219,7 +244,12 @@ interface Answer {
   error?: string
 }
 
-function createWork(): typeof unpack {
+interface Work {
+  run: typeof unpack
+  dispose(): void
+}
+
+function createWork(): Work {
   interface Job {
     packed: Uint8Array<ArrayBuffer>
     size: number
@@ -228,8 +258,13 @@ function createWork(): typeof unpack {
   }
   const jobs = new Map<number, Job>()
   let worker: Worker | null | undefined,
-    count = 0
+    count = 0,
+    disposed = false
   const alone = (j: Job) => {
+    if (disposed) {
+      j.no(new Error('disposed'))
+      return
+    }
     unpack(j.packed, j.size).then(j.yes, j.no)
   }
   const give = () => {
@@ -243,7 +278,7 @@ function createWork(): typeof unpack {
       w.onmessage = (e: MessageEvent<Answer>) => {
         const j = jobs.get(e.data.id)
         jobs.delete(e.data.id)
-        if (!j) {
+        if (!j || disposed) {
           e.data.image?.close()
           return
         }
@@ -253,22 +288,41 @@ function createWork(): typeof unpack {
       w.onerror = e => {
         e.preventDefault?.()
         w.terminate()
+        if (disposed) {
+          worker = null
+          return
+        }
         give()
       }
     } catch {
       worker = null
     }
   }
-  return (packed, size) =>
-    new Promise((yes, no) => {
-      const job = { packed, size, yes, no }
-      if (worker === undefined) begin()
-      if (!worker) {
-        alone(job)
-        return
+  return {
+    run: (packed, size) =>
+      new Promise((yes, no) => {
+        if (disposed) {
+          no(new Error('disposed'))
+          return
+        }
+        const job = { packed, size, yes, no }
+        if (worker === undefined) begin()
+        if (!worker) {
+          alone(job)
+          return
+        }
+        const own = packed.slice()
+        jobs.set(++count, job)
+        worker.postMessage({ id: count, packed: own, size }, [own.buffer])
+      }),
+    dispose() {
+      disposed = true
+      if (worker) {
+        worker.terminate()
+        worker = null
       }
-      const own = packed.slice()
-      jobs.set(++count, job)
-      worker.postMessage({ id: count, packed: own, size }, [own.buffer])
-    })
+      for (const j of jobs.values()) j.no(new Error('disposed'))
+      jobs.clear()
+    },
+  }
 }

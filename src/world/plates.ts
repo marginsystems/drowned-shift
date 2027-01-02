@@ -30,6 +30,7 @@ interface Plates {
   readonly group: THREE.Group
   show(all: boolean): boolean
   fill(): Promise<void>
+  dispose(): void
 }
 
 const NEAR = 0.05
@@ -87,7 +88,7 @@ export async function createPlates(ctx: Ctx, shared: Shared): Promise<Plates> {
     group = new THREE.Group()
   group.name = 'opening'
   group.visible = false
-  if (isPhone()) return { group, show: () => false, fill: async () => {} }
+  if (isPhone()) return { group, show: () => false, fill: async () => {}, dispose() {} }
   const next = line(),
     high = () => ctx.quality === 'high'
   const plain = (t: THREE.Texture) => {
@@ -385,6 +386,7 @@ void main() {
   return {
     group,
     fill: () => (there || !begun ? load() : Promise.resolve()),
+    dispose: drop,
     show(every) {
       if (over()) drop()
       const id =

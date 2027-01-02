@@ -20,7 +20,7 @@ import { createSound } from './sound/index.ts'
 import { createStations } from './stations/index.ts'
 import { createUi } from './ui/index.ts'
 import { createWeapons } from './weapons/index.ts'
-import { createWorld, type CoreWorld } from './world/index.ts'
+import { createWorld } from './world/index.ts'
 import { createZombies } from './zombies/index.ts'
 
 const AFTERMATH = 2.6
@@ -140,17 +140,20 @@ function start(
       last = performance.now()
     }
   }
+  wakeLoop()
 }
 function resume() {
   if (screen !== 'pause' || lostContext || changing) return
   ctx.sound.wake()
   show('play')
   input.lock()
+  wakeLoop()
 }
 function quit() {
   if (screen === 'loading' || changing) return
   reset()
   show('menu')
+  wakeLoop()
 }
 function onPauseKey() {
   if (screen === 'play') show('pause')
@@ -160,7 +163,13 @@ bus.on('run:over', () => {
   if (!ending) ending = ctx.now + AFTERMATH
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && screen === 'play') show('pause')
+  if (document.hidden) {
+    stopLoop()
+    if (screen === 'play') show('pause')
+  } else wakeLoop()
+})
+window.addEventListener('pageshow', () => {
+  wakeLoop()
 })
 
 function takeSettings() {
@@ -202,6 +211,7 @@ async function change() {
     changing = false
     curtain.hidden = true
     last = performance.now()
+    wakeLoop()
   }
 }
 
@@ -227,7 +237,22 @@ addEventListener('resize', () => {
 })
 
 let disposing = false,
-  rafId = 0
+  rafId = 0,
+  ready = false
+function stopLoop() {
+  if (rafId) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+}
+function wakeLoop() {
+  if (disposing || !ready || rafId || document.hidden) return
+  rafId = requestAnimationFrame(t => {
+    rafId = 0
+    last = t
+    loop(t)
+  })
+}
 canvas.addEventListener('webglcontextlost', e => {
   if (disposing) return
   e.preventDefault()
@@ -260,14 +285,11 @@ canvas.addEventListener('webglcontextrestored', () => {
 installPageHide(window, () => {
   disposing = true
   running = false
-  if (rafId) {
-    cancelAnimationFrame(rafId)
-    rafId = 0
-  }
-  assets.dropTranscoder()
+  stopLoop()
+  input.dispose()
+  assets.dispose()
   disposeGraphics(ctx.scene, renderer, () => {
-    ;(ctx.fx as CoreFx).dispose()
-    ;(ctx.world as CoreWorld).dispose()
+    for (const p of parts) p.dispose?.()
   })
 })
 
@@ -405,12 +427,13 @@ function frame(dt: number, draw = true, real = dt) {
 let last = 0,
   running = true
 function loop(t: number) {
-  if (disposing) return
+  rafId = 0
+  if (disposing || document.hidden) return
   rafId = requestAnimationFrame(loop)
   const real = Math.max((t - last) / 1000, 0),
     dt = Math.min(real, 0.1)
   last = t
-  if (!running || changing) return
+  if (!running || changing || document.hidden) return
   if (!blind && !lostContext) {
     if (screen === 'menu' || screen === 'over') want = (ctx.fx as CoreFx).wish ?? want
     if (want !== ctx.quality && screen !== 'play') {
@@ -463,16 +486,15 @@ try {
         screen: () => screen,
         setRunning: on => {
           running = on
+          if (on) wakeLoop()
         },
         lost: () => lostContext,
       })
     }
     if (!disposing) {
       show('menu')
-      rafId = requestAnimationFrame(t => {
-        last = t
-        loop(t)
-      })
+      ready = true
+      wakeLoop()
     }
   }
 } catch (e) {

@@ -37,4 +37,27 @@ describe('debris', () => {
     d.step(1 / 60, floor)
     expect(d.awake).toBe(3)
   })
+
+  it('starts hidden with zero count, grows on add, and hides again once empty or cleared', () => {
+    const d = createDebris(room),
+      brass = d.group.getObjectByName('fx:brass') as THREE.InstancedMesh
+    expect(brass.visible).toBe(false)
+    expect(brass.count).toBe(0)
+    d.add('brass', 0, 1, 0, 0, 0, 0, 0, 1, 0.05, () => 0.5)
+    d.frame(1)
+    expect(brass.visible).toBe(true)
+    expect(brass.count).toBe(1)
+    for (let i = 0; i < 10; i++) {
+      d.step(1 / 60, floor)
+      d.frame(1)
+    }
+    expect(brass.visible).toBe(false)
+    expect(brass.count).toBe(0)
+    d.add('brass', 0, 1, 0, 0, 0, 0, 0, 1, 5, () => 0.5)
+    d.frame(1)
+    expect(brass.visible).toBe(true)
+    d.clear()
+    expect(brass.visible).toBe(false)
+    expect(brass.count).toBe(0)
+  })
 })

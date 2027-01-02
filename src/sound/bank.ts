@@ -13,6 +13,9 @@ export class Bank {
   private readonly takes = new Map<string, Take[]>()
   private left = order()
   private started = false
+  private disposed = false
+  private worker: Worker | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
 
   get done(): boolean {
     return this.left.length === 0
@@ -35,7 +38,7 @@ export class Bank {
   }
 
   start(ready?: () => void, tape?: Promise<ArrayBuffer>): void {
-    if (this.started) return
+    if (this.started || this.disposed) return
     this.started = true
     if (!tape) {
       this.make(null, ready)
@@ -43,14 +46,15 @@ export class Bank {
     }
     let going = false
     const go = (file: ArrayBuffer | null) => {
-        if (going) return
-        going = true
-        clearTimeout(late)
-        this.make(file, ready)
-      },
-      late = setTimeout(() => {
-        go(null)
-      }, PATIENCE * 1000)
+      if (going || this.disposed) return
+      going = true
+      clearTimeout(this.timer)
+      this.timer = undefined
+      this.make(file, ready)
+    }
+    this.timer = setTimeout(() => {
+      go(null)
+    }, PATIENCE * 1000)
     tape.then(go, (e: Error) => {
       console.info(`Doing without sound/guns.bin: ${e.message}`)
       go(null)
@@ -58,8 +62,10 @@ export class Bank {
   }
 
   private make(tape: ArrayBuffer | null, ready?: () => void) {
+    if (this.disposed) return
     let got = 0
     const here = () => {
+      if (this.disposed) return
       insert(tape)
       this.left = this.left.slice(got)
       this.slice(() => {
@@ -68,16 +74,17 @@ export class Bank {
       })
     }
     try {
-      const worker = new BakeWorker()
+      const worker = (this.worker = new BakeWorker())
       let over = false
       worker.onmessage = (e: MessageEvent<Baked | null>) => {
-        if (over) return
+        if (over || this.disposed) return
         if (e.data) {
           this.put(e.data)
           got++
         } else {
           over = true
           this.left = []
+          if (this.worker === worker) this.worker = null
           worker.terminate()
           ready?.()
         }
@@ -86,16 +93,19 @@ export class Bank {
         e.preventDefault?.()
         if (over) return
         over = true
+        if (this.worker === worker) this.worker = null
         worker.terminate()
         here()
       }
       worker.postMessage(tape)
     } catch {
+      this.worker = null
       here()
     }
   }
 
   private slice(ready?: () => void) {
+    if (this.disposed) return
     const t = performance.now()
     let k = 0
     while (k < this.left.length && performance.now() - t < 7) {
@@ -107,13 +117,24 @@ export class Bank {
       }
     }
     this.left = this.left.slice(k)
-    if (this.left.length) setTimeout(() => this.slice(ready), 14)
+    if (this.left.length) this.timer = setTimeout(() => this.slice(ready), 14)
     else ready?.()
   }
 
   fill(): void {
     this.started = true
     for (const [name, i] of this.left) this.put(bake(name, i))
+    this.left = []
+  }
+
+  dispose(): void {
+    this.disposed = true
+    clearTimeout(this.timer)
+    this.timer = undefined
+    if (this.worker) {
+      this.worker.terminate()
+      this.worker = null
+    }
     this.left = []
   }
 }

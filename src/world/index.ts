@@ -22,11 +22,7 @@ import { lightAll, type Shared } from './shade.ts'
 const v = (p: V3) => new THREE.Vector3(...p)
 const spot = (p: Place): Spot => ({ id: p.id, zone: p.zone, position: v(p.at), yaw: p.yaw })
 
-export interface CoreWorld extends World {
-  dispose(): void
-}
-
-export function createWorld(ctx: Ctx): CoreWorld {
+export function createWorld(ctx: Ctx): World {
   const collider = createCollider()
   let nav: Nav | null = null
   const ways = () => (nav ??= createNav(collider))

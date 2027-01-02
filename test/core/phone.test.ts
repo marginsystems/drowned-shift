@@ -5,6 +5,7 @@ import type { Ctx } from '../../src/contract.ts'
 import { isPhone } from '../../src/core/phone.ts'
 import { createPictures } from '../../src/core/pictures.ts'
 import { disposeGraphics, installPageHide } from '../../src/core/teardown.ts'
+import { Sheet } from '../../src/stations/materials.ts'
 import { createWeapons } from '../../src/weapons/index.ts'
 import { createPlayer } from '../../src/player/index.ts'
 import { box, createStage } from '../player/room.ts'
@@ -205,5 +206,14 @@ describe('phone lazy weapon loading and upright menu copy', () => {
     const menus = readFileSync(new URL('../../src/ui/menus.ts', import.meta.url), 'utf8')
     expect(menus).toContain('Wider view: hold the phone sideways')
     expect(menus).not.toContain('Turn the phone on its side')
+  })
+
+  it('zeros the stations Sheet canvas backing store when disposed', () => {
+    const canvas = { width: 0, height: 0, getContext: () => null }
+    vi.stubGlobal('document', { createElement: () => canvas })
+    const sheet = new Sheet(512, 1, 512)
+    expect([canvas.width, canvas.height]).toEqual([512, 512])
+    sheet.dispose()
+    expect([canvas.width, canvas.height]).toEqual([0, 0])
   })
 })

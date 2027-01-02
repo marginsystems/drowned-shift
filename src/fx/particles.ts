@@ -68,6 +68,7 @@ export interface Particles {
   veil: { value: THREE.Vector2 }
   readonly next: number
   readonly room: number
+  show(at: number): void
   clear(): void
 }
 
@@ -163,7 +164,10 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
   mesh.renderOrder = 20
   mesh.name = 'fx:particles'
   mesh.matrixAutoUpdate = false
-  let next = 0
+  mesh.visible = false
+  let next = 0,
+    used = 0,
+    until = -Infinity
   return {
     mesh,
     time,
@@ -182,11 +186,13 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       return next
     },
     add(x, y, z, vx, vy, vz, g, angle, floor = -1e3) {
-      const o = next * FLOATS
+      const slot = next,
+        o = slot * FLOATS,
+        born = now()
       data[o] = x
       data[o + 1] = y
       data[o + 2] = z
-      data[o + 3] = now()
+      data[o + 3] = born
       data[o + 4] = vx
       data[o + 5] = vy
       data[o + 6] = vz
@@ -207,12 +213,26 @@ export function createParticles(atlas: THREE.Texture, room: number, now: () => n
       data[o + 21] = g.flat
       data[o + 22] = g.soft
       data[o + 23] = angle
-      next = (next + 1) % room
-      changed()
+      next = (slot + 1) % room
+      if (used < room) used++
+      if (g.life > 0) {
+        until = Math.max(until, born + g.life)
+        mesh.visible = true
+      }
+      geometry.instanceCount = used
+      changed(slot)
+    },
+    show(at) {
+      time.value = at
+      mesh.visible = used > 0 && at <= until + 0.1
     },
     clear() {
       data.fill(0)
       next = 0
+      used = 0
+      until = -Infinity
+      geometry.instanceCount = 0
+      mesh.visible = false
       veil.value.set(0, -1e3)
       changed()
     },

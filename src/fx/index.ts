@@ -280,7 +280,8 @@ export function createFx(ctx: Ctx, points?: number): CoreFx {
       }
       const time = ctx.now < 0 ? ctx.now : Math.max(0, ctx.now - STEP + alpha * STEP),
         shown = playing ? ctx.now + alpha * STEP * Math.min(1, (1 - fx.timeScale) * 2) : time
-      particles.time.value = marks.time.value = shown
+      particles.show(shown)
+      marks.time.value = shown
       if (film.focus > 0) particles.veil.value.x = (VEIL * film.focus) / FILM.focus
       debris.frame(alpha)
       lamps.frame(playing ? shown : ctx.now, real, blasts.fire)

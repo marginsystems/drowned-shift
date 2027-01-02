@@ -32,7 +32,7 @@ Everything that sounds without anybody doing it: sea, wind, rain, lamps, boiler,
 
 - Sounds are made in a worker while the menu is up. A sandboxed frame may refuse workers. Then the same work is done here in slices of a few milliseconds, so that nothing stutters. A sound that cannot be made is left out there, and the rest go on.
 - A tape that has not come after `PATIENCE` seconds is not waited for: a harbour without its guns is worse than guns made in code.
-- `fill` makes all of it at once, for tests and tools.
+- `fill` makes all of it at once, for tests and tools. `dispose` terminates any active worker and cancels pending bake timers on teardown.
 
 ## blades.ts
 
@@ -152,7 +152,7 @@ What the hands do with the gun: the stages of a reload, and what happens between
 - A bullet hits at the instant of the shot, and the shot covers it up (measured: under the pump nothing of a body hit was left). So the mark of a hit comes `LATE` seconds later, when the shot has fallen, and louder by `THROUGH`. What flies slower is heard on its own. Nobody notices 45 ms, and everybody tells a hit from a miss.
 - `BY_HAND`: these actions move only on an explicit cycle or reload.
 - `LANDS` is how fast a knee, a hand and the body of a dead one usually come down, in m/s: then they are as loud as their cue says.
-- The card sleeps in the pause and in a hidden tab, and goes on where it stopped.
+- The card sleeps in the pause and in a hidden tab, and goes on where it stopped. `run()` guards against `'closed'`, handles promise rejections, and recovers from iOS Safari `'interrupted'` via `statechange` and `pageshow`. `dispose()` closes the `AudioContext`, clears timers, aborts listeners, and disposes `bank`.
 - `there` plays a thing in the world, dull and faint when there is a wall between.
 - An overhauled gun has up to three rings of brass on it, and each makes it heavier to the ear.
 - Held down, the first shots push hardest. Then crack and push give a little, and what fills the gaps, the action and the room, is only heard in full with the first shot and once the trigger is let go: the drowned are heard in the gaps. No two shots are alike: each one leans a little to the crack or to the body.

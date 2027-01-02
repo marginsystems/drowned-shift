@@ -61,6 +61,7 @@ interface Glowing {
     show: (camera: THREE.PerspectiveCamera) => { what: THREE.Object3D; done(): void },
   ): void
   renew(box?: Box): number
+  dispose(): void
 }
 export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
   if (list.length > GLOWS) throw new Error(`more than ${GLOWS} coloured lamps`)
@@ -171,6 +172,11 @@ export function createGlows(list: readonly Glow[], shared: Shared): Glowing {
       renderer.toneMapping = tone
       renderer.shadowMap.enabled = shadows
       renderer.setRenderTarget(into, face, level)
+    },
+    dispose() {
+      old.length = 0
+      sheet.dispose()
+      far.dispose()
     },
   }
   self.renew()

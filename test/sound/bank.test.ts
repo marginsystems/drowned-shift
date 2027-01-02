@@ -32,3 +32,13 @@ it('a sound that cannot be made is left out, and all the others are there', asyn
   expect(bank.get('broken')).toBeUndefined()
   expect(warn).toHaveBeenCalledOnce()
 })
+
+it('stops baking cleanly when disposed', () => {
+  const bank = new Bank(),
+    ready = vi.fn(),
+    pending = new Promise<ArrayBuffer>(() => {})
+  bank.start(ready, pending)
+  bank.dispose()
+  expect(bank.done).toBe(true)
+  expect(ready).not.toHaveBeenCalled()
+})

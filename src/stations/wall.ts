@@ -162,25 +162,29 @@ function chalk(
     const layer = document.createElement('canvas')
     layer.width = px
     layer.height = py
-    const c = layer.getContext('2d')!,
-      img = c.createImageData(px, py)
-    for (let y = 0, i = 0; y < py; y++)
-      for (let x = 0; x < px; x++, i++) {
-        if ((gun.far[i] > 14 && rest.far[i] > 9) || (gun.far[i] === 0 && rest.far[i] > 9)) continue
+    try {
+      const c = layer.getContext('2d')!,
+        img = c.createImageData(px, py)
+      for (let y = 0, i = 0; y < py; y++)
+        for (let x = 0; x < px; x++, i++) {
+          if ((gun.far[i] > 14 && rest.far[i] > 9) || (gun.far[i] === 0 && rest.far[i] > 9)) continue
 
-        const shake = (cloud(x * 0.021, y * 0.021, 2) - 0.5) * 3,
-          band = (d: number, lo: number, hi: number) =>
-            smooth(d + shake, lo - 0.8, lo + 0.8) * (1 - smooth(d + shake, hi - 0.9, hi + 0.9))
-        const line = Math.max(band(gun.far[i], 7.6, 11.6), band(rest.far[i], 4.4, 7))
-        if (line <= 0) continue
-        const grain = cloud(x * 0.09, y * 0.75, 3)
-        img.data[i * 4] = 232
-        img.data[i * 4 + 1] = 230
-        img.data[i * 4 + 2] = 218
-        img.data[i * 4 + 3] = 235 * line * (0.25 + 0.75 * smooth(grain, 0.28, 0.5))
-      }
-    c.putImageData(img, 0, 0)
-    g.drawImage(layer, 0, 0)
+          const shake = (cloud(x * 0.021, y * 0.021, 2) - 0.5) * 3,
+            band = (d: number, lo: number, hi: number) =>
+              smooth(d + shake, lo - 0.8, lo + 0.8) * (1 - smooth(d + shake, hi - 0.9, hi + 0.9))
+          const line = Math.max(band(gun.far[i], 7.6, 11.6), band(rest.far[i], 4.4, 7))
+          if (line <= 0) continue
+          const grain = cloud(x * 0.09, y * 0.75, 3)
+          img.data[i * 4] = 232
+          img.data[i * 4 + 1] = 230
+          img.data[i * 4 + 2] = 218
+          img.data[i * 4 + 3] = 235 * line * (0.25 + 0.75 * smooth(grain, 0.28, 0.5))
+        }
+      c.putImageData(img, 0, 0)
+      g.drawImage(layer, 0, 0)
+    } finally {
+      layer.width = layer.height = 0
+    }
   })
 }
 

@@ -39,6 +39,7 @@ export interface Arms extends Weapons {
   zoom: number
   weight: number
   aimed(alpha: number): number
+  dispose(): void
 }
 
 export function createWeapons(ctx: Ctx): Arms {
@@ -230,10 +231,16 @@ export function createWeapons(ctx: Ctx): Arms {
       rumble.init()
 
       const files = Object.create(ctx, { assets: { value: { gltf: pictures.gltf } } }) as Ctx
-      reach = await createReach(files, dress)
+      const arms = createReach(files, dress),
+        initial = phone ? [START] : Object.keys(ARMS)
+      const modelsDone = loadModels(
+        files,
+        initial,
+        arms.then(got => (id: string) => !!got && (id === 'knife' || got.knows(id))),
+        phone,
+      )
+      ;[reach, made] = await Promise.all([arms, modelsDone])
       if (reach) rig.use(reach)
-      const initial = phone ? [START] : Object.keys(ARMS)
-      made = await loadModels(files, initial, id => !!reach && (id === 'knife' || reach.knows(id)), phone)
       for (const id in ARMS) add(id, made.gun(id))
       knife.name = 'quick knife'
       knife.add(dress(made.knife()))
@@ -486,6 +493,9 @@ export function createWeapons(ctx: Ctx): Arms {
       rig.frame(dt, dt > 0 ? real : 0, me.aimed(alpha), smooth(low), now, move)
       if (me.motor?.on && dt > 0) smoke.shot(dt * (0.5 + 1.6 * me.motor.rev))
       smoke.frame(dt, rig.seen(hot, cuts ? 'eject' : 'muzzle') ? hot : null, ctx.camera.position, me.aiming)
+    },
+    dispose() {
+      pictures.dispose()
     },
   }
 

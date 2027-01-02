@@ -687,6 +687,8 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       for (const rt of seen) rt.dispose()
       seen = []
       mirror.target.dispose()
+      glowing.dispose()
+      plates.dispose()
     },
   }
 }

@@ -21,6 +21,7 @@ interface CoreAssets extends Assets {
   ready(): Promise<void>
   release(path: string): void
   dropTranscoder(): void
+  dispose(): void
 }
 
 export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: string) => void): CoreAssets {
@@ -89,6 +90,13 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
       void basis().parse(data, yes, no)
     })
 
+  const dropTranscoder = () => {
+    if (ktx2) {
+      ktx2.dispose()
+      ktx2 = null
+    }
+  }
+
   return {
     get progress() {
       return best
@@ -98,11 +106,11 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
     release(path) {
       release(path)
     },
-    dropTranscoder() {
-      if (ktx2) {
-        ktx2.dispose()
-        ktx2 = null
-      }
+    dropTranscoder,
+    dispose() {
+      pictures.dispose()
+      dropTranscoder()
+      kept.clear()
     },
     gltf: path =>
       once('gltf:' + path, async () => {

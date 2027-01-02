@@ -73,6 +73,7 @@ Shell cases, bits of plank and bits of the drowned. They fall, bounce off the le
 - A stone is a sphere with every corner pushed in or out, the same way for corners that share a place.
 - A case is turned on a lathe, because one may fly by a hand's breadth from the eye. Every ring stands there twice, for the band below and for the one above, so that edges and colours are sharp.
 - Metal shows what is around it, and here nothing is. So a case gets the light of the place and a shine on what looks up.
+- Each debris kind starts hidden with `count = 0`, tracks its highest active slot, and shrinks back to hidden once all pieces expire while still zeroing expired matrices.
 
 ## events
 
@@ -206,7 +207,8 @@ A linear half-float picture with several samples a pixel, a little bloom, a film
 - `Look.low` 0 to 1: colour drained, edges closed. `grey`: colour turned to grey by this much more, when the run is over. `jolt`: colours pulled apart for a moment. `rush`: how far a flight smears the picture, as a part of the way from the middle to the edge. `focus` 0 to 1: the sides go dark. `subject`: focus distance and visibility of the finishing lens, zero is off. `lift` 0 to 1: the middle opens up, for a dark room only, because a bright sky would flicker with everything that passes in front of it. `spot`: see `focus.ts`, w is 0 outside bullet time. `pale`: colours go to grey, and what is clearly red hardly does. `wash`: rgb and strength. `hits`: x and y are the side of the picture, z how strong. `drops`: x and y in heights, z the radius, w how long it is stretched. `eye`: whether the spatter is seen at all, which it is not from outside.
 - The samples a card supports for this very format can be fewer than for the canvas, so the card is asked for the format. The count stays the same across resizes and changes of quality.
 - A pixel that is not a number must not get past the first look at the scene: the bloom would spread it over the whole picture and the eye would keep it for good. `min` and `max` give one or the other of two values for it, each renderer its own, so the shader looks at the bits. A highlight that is too bright for the format is infinite and no mistake, and is held to `top` like every other.
-- The bloom goes down with 13 taps, so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels and lets only light through that is brighter than a lit wall.
+- The bloom goes down with 13 taps (caching the 5 shared center/edge taps in exact 4-term summation order), so that a small bright thing does not blink while it moves. The first step also weighs down single hot pixels and lets only light through that is brighter than a lit wall.
+- `end` hoists `texture2D(seen, vec2(.5)).r` once and reuses it for both exposure and eye spatter lighting.
 - The eye gets used to the dark: a small picture of the brightness in stops is averaged by its own mipmaps to one point, and `seen` follows that point. What the player looks at counts, the gun in the corner hardly does.
 - `adapt` goes into the light twice as fast as into the dark.
 - `open` is how far the eye opens. It goes only a part of the way (`EYE.share`), so a dark room stays a dark room.
@@ -265,6 +267,7 @@ A mark multiplies the light that is already there. So it is right in any lightin
 - In the shader `i0` is the place and the size, `i1` the normal and the angle, `i2` tile, birth, life and spread, `i3` the tint.
 - On a wall "up" stays up, so that blood runs down.
 - `covered` says whether a mark of this kind that stays and is about as large or larger lies on the place already.
+- Starts hidden with `instanceCount = 0`, grows `instanceCount` with `used`, and uploads only dirty slot ranges via `quads.ts` (at most 2 coalesced `updateRanges`, collapsing to a full upload on a 3rd disjoint range).
 
 ## moments.ts
 
@@ -321,6 +324,7 @@ A particle is written once, when it is born. After that the graphics card works 
 - `lamps` is called once, before the first picture. From there on the lamps of the world light everything that does not glow itself, and what stands between counts.
 - `veil`: x is how much of the dust and gun smoke in the way of a shot is gone, y takes only those born up to this time, so what the body stirs up when it lands stays.
 - Colour comes in multiplied by its cover, so light that adds and dust that covers fit in one draw.
+- `show(at)` updates `time.value` and hides the mesh once `used === 0` or `at > until + 0.1`, while `geometry.instanceCount` tracks `used` and dirty slots upload via coalesced `updateRanges`.
 
 ## soil.ts
 

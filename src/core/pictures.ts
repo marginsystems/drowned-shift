@@ -16,16 +16,24 @@ interface Pictures {
   watch(root: THREE.Object3D): void
   again(): Promise<void>
   ready(): Promise<void>
+  dispose(): void
 }
 
 export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
   const files = new WeakMap<object, Blob>(),
-    held = new Map<THREE.Source, Held>()
+    held = new Map<THREE.Source, Held>(),
+    timers = new Set<ReturnType<typeof setTimeout>>()
   let line: Promise<unknown> = Promise.resolve(),
-    turn = 0
+    turn = 0,
+    disposed = false
   const unpack = (file: Blob) => {
     const p = line.then(async () => {
+      if (disposed) throw new Error('disposed')
       const bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+      if (disposed) {
+        bmp.close()
+        throw new Error('disposed')
+      }
       if (!isPhone()) return bmp
       const top = Math.max(bmp.width, bmp.height)
       if (top <= PHONE_MAX) return bmp
@@ -39,8 +47,16 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
           colorSpaceConversion: 'none',
         })
         bmp.close()
+        if (disposed) {
+          small.close()
+          throw new Error('disposed')
+        }
         return small
       } catch {
+        if (disposed) {
+          bmp.close()
+          throw new Error('disposed')
+        }
         return bmp
       }
     })
@@ -56,16 +72,25 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       onError?: (e: unknown) => void,
     ): undefined {
       void (async () => {
+        if (disposed) return
         const got = await fetch(url)
         if (!got.ok) throw new Error(`${got.status} for a picture`)
+        if (disposed) return
         const file = await got.blob(),
           picture = await unpack(file)
+        if (disposed) {
+          picture.close()
+          return
+        }
         files.set(picture, file)
         onLoad?.(picture)
-      })().catch(e => onError?.(e))
+      })().catch(e => {
+        if (!disposed) onError?.(e)
+      })
     }
   }
   function sent(source: THREE.Source, h: Held, t: THREE.Texture) {
+    if (disposed) return
     h.on.add(t)
     if (h.on.size === h.textures.size) {
       ;(source.data as ImageBitmap | null)?.close()
@@ -73,17 +98,23 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
     }
   }
   function gone(source: THREE.Source, h: Held, t: THREE.Texture) {
+    if (disposed) return
     if (h.on.delete(t)) wake(source, h)
   }
   function wake(source: THREE.Source, h: Held) {
-    if (source.data || h.on.size === h.textures.size) return
+    if (disposed || source.data || h.on.size === h.textures.size) return
     unpack(h.file).then(
       p => {
-        if (source.data || h.on.size === h.textures.size) p.close()
+        if (disposed || source.data || h.on.size === h.textures.size) p.close()
         else source.data = p
       },
       () => {
-        setTimeout(wake, AGAIN, source, h)
+        if (disposed) return
+        const id = setTimeout(() => {
+          timers.delete(id)
+          wake(source, h)
+        }, AGAIN)
+        timers.add(id)
       },
     )
   }
@@ -97,6 +128,7 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       return { name: 'pictures' }
     },
     watch(root) {
+      if (disposed) return
       root.traverse(o => {
         for (const m of [(o as THREE.Mesh).material].flat())
           if (m)
@@ -116,11 +148,12 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
       })
     },
     async again() {
+      if (disposed) return
       const mine = ++turn
       for (const [source, h] of held) {
-        if (!h.on.size) continue
+        if (disposed || !h.on.size) continue
         const picture = await unpack(h.file)
-        if (mine !== turn) {
+        if (disposed || mine !== turn) {
           picture.close()
           return
         }
@@ -133,6 +166,20 @@ export function createPictures(renderer: THREE.WebGLRenderer): Pictures {
           renderer.initTexture(t)
         }
       }
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      turn++
+      for (const id of timers) clearTimeout(id)
+      timers.clear()
+      for (const [source, h] of held) {
+        ;(source.data as ImageBitmap | null)?.close?.()
+        source.data = null
+        h.textures.clear()
+        h.on.clear()
+      }
+      held.clear()
     },
   }
 }

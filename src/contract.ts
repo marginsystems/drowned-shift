@@ -219,6 +219,7 @@ export interface Part {
   reset(): void
   step(dt: number): void
   frame(dt: number, alpha: number): void
+  dispose?(): void
 }
 
 export interface Assets {

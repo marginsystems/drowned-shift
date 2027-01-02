@@ -164,6 +164,7 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - **`.shade`.** While the shaders are built the canvas shows loose parts of everything there is. The menu's picture then comes up out of the dark.
 - **`.title`.** It goes from where it stands. On the way to the menu it comes up in its new place when the words of the page before are gone.
 - **`.page.on`.** Visible at once, or the page could not take the focus.
+- **`.menus.still`.** Applied 750 ms after entering `data-page='none'` (cleared synchronously when leaving) to pause offscreen infinite `.waves` and `.under .title` animations and hide `.air`, `.water`, and `.shade`.
 
 ## src/ui/style/flashes.css
 

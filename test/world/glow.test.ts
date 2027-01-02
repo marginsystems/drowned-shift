@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { runInThisContext } from 'node:vm'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GLOW, GLOWS, SIDES, SWING, createGlows } from '../../src/world/glow.ts'
 import { createGlowList } from '../../src/world/glows.ts'
 import { DOORS, SIGNALS, ZONES } from '../../src/world/layout.ts'
@@ -231,5 +231,19 @@ describe('the coloured lamps', () => {
       at = shade.indexOf('+ glowLights')
     expect(shade.split('+ glowLights').length).toBe(2)
     expect(shade.slice(shade.lastIndexOf('\nexport function', at), at)).toContain('lightMaterial')
+  })
+  it('disposes its shadow sheet when torn down', () => {
+    const { list, shared } = made(),
+      glows = createGlows(list, shared),
+      rt = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose'),
+      mat = vi.spyOn(THREE.ShaderMaterial.prototype, 'dispose')
+    try {
+      glows.dispose()
+      expect(rt).toHaveBeenCalledTimes(1)
+      expect(mat).toHaveBeenCalledTimes(1)
+    } finally {
+      rt.mockRestore()
+      mat.mockRestore()
+    }
   })
 })

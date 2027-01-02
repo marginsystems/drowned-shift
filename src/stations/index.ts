@@ -22,6 +22,7 @@ export interface AllStations extends Stations {
   look: Look
   bits: Bits
   sight: Sight
+  dispose(): void
 }
 
 const OWN = /^(can|eat|stations):/
@@ -136,6 +137,9 @@ export function createStations(ctx: Ctx): AllStations {
       for (const s of all) s.frame(t, dt)
       it.bits.frame(dt)
       follow()
+    },
+    dispose() {
+      look.dispose()
     },
   })
 }

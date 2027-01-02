@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import * as THREE from 'three'
-import { expect, it } from 'vitest'
-import { FINE, LAYERS, SHEET, plainSheet, slopes } from '../../src/zombies/fine.ts'
+import { expect, it, vi } from 'vitest'
+import { FINE, LAYERS, SHEET, plainSheet, readSheet, slopes } from '../../src/zombies/fine.ts'
 import { PIECE, STIFF } from '../../src/zombies/outfits.ts'
 import { sourceOnOneLine } from './stage.ts'
 
@@ -73,4 +73,35 @@ it('only the breastplate of the diver is metal: no folds of cloth on it', () => 
   const { bodies } = JSON.parse(readFileSync('public/zombies/rig.json', 'utf8')) as { bodies: { name: string }[] }
   expect(STIFF).toHaveLength(bodies.length)
   expect(bodies.map((b, i) => [b.name, STIFF[i]] as const).filter(b => b[1] !== -1)).toEqual([['diver', PIECE.loose]])
+})
+
+it('closes the decoded bitmap and zeros the scratch canvas after reading the fine sheet', async () => {
+  const high = (SHEET.size + SHEET.edge * 2) * SHEET.layers
+  let closed = 0
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      drawImage() {},
+      getImageData: () => ({ data: new Uint8ClampedArray(SHEET.size * high * 4) }),
+    }),
+  }
+  vi.stubGlobal('document', { createElement: () => canvas })
+  vi.stubGlobal('createImageBitmap', () =>
+    Promise.resolve({
+      width: SHEET.size,
+      height: high,
+      close() {
+        closed++
+      },
+    }),
+  )
+  try {
+    const tex = await readSheet(new ArrayBuffer(8))
+    expect([tex.image.width, tex.image.height, tex.image.depth]).toEqual([SHEET.size, SHEET.size, SHEET.layers])
+    expect(closed).toBe(1)
+    expect([canvas.width, canvas.height]).toEqual([0, 0])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -25,15 +25,21 @@ export async function readSheet(data: ArrayBuffer): Promise<THREE.DataArrayTextu
   const { size, edge, layers } = SHEET,
     picture = await createImageBitmap(new Blob([data])),
     high = (size + edge * 2) * layers
-  if (picture.width !== size || picture.height !== high)
+  if (picture.width !== size || picture.height !== high) {
+    picture.close()
     throw new Error(`the fine surface is ${picture.width} x ${picture.height}`)
+  }
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = high
-  const c = canvas.getContext('2d', { willReadFrequently: true })!
-  c.drawImage(picture, 0, 0)
-  picture.close()
-  return sheet(slopes(c.getImageData(0, 0, size, high).data), size, layers)
+  try {
+    const c = canvas.getContext('2d', { willReadFrequently: true })!
+    c.drawImage(picture, 0, 0)
+    return sheet(slopes(c.getImageData(0, 0, size, high).data), size, layers)
+  } finally {
+    picture.close()
+    canvas.width = canvas.height = 0
+  }
 }
 
 function sheet(data: Uint8Array<ArrayBuffer>, size: number, layers: number): THREE.DataArrayTexture {

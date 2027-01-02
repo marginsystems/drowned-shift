@@ -7,7 +7,13 @@ const SORRY = [
 
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   try {
-    return new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    return new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance',
+    })
   } catch (e) {
     document.body.dataset.failed = 'graphics'
     const box = document.createElement('main')

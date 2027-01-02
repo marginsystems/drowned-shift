@@ -14,25 +14,31 @@ export interface Models {
   load(id: WeaponId): Promise<THREE.Object3D | null>
 }
 
+type Bare = (id: string) => boolean
+
 export async function loadModels(
   ctx: Pick<Ctx, 'assets'>,
   ids: WeaponId[],
-  bare: (id: string) => boolean = () => false,
+  bare: Bare | Promise<Bare> = () => false,
   lazy = false,
 ): Promise<Models> {
   const files = new Map<string, THREE.Object3D>(),
     pending = new Map<string, Promise<THREE.Object3D | null>>(),
     missing: string[] = []
-  const spare = bare('knife') && ids.every(bare) ? [] : ['hands']
-  await Promise.all(
-    [...ids, 'knife', ...spare, 'boards'].map(async id => {
-      try {
-        files.set(id, (await ctx.assets.gltf(`weapons/${id}.glb`)).scene)
-      } catch {
-        missing.push(id)
-      }
+  const read = async (id: string) => {
+    try {
+      files.set(id, (await ctx.assets.gltf(`weapons/${id}.glb`)).scene)
+    } catch {
+      missing.push(id)
+    }
+  }
+  const [known] = await Promise.all([
+    Promise.resolve(bare).then(async check => {
+      if (!(check('knife') && ids.every(check))) await read('hands')
+      return check
     }),
-  )
+    ...[...ids, 'knife', 'boards'].map(read),
+  ])
   if (missing.length) console.warn('These weapon models did not load:', missing.join(', '))
   const hands = files.get('hands')
   const matte = lazy ? new THREE.MeshStandardMaterial({ color: 0x3b3e3c, roughness: 0.62, metalness: 0.48 }) : null
@@ -42,7 +48,7 @@ export async function loadModels(
     const g = node(files.get(id), 'gun')
     if (!g) return null
     g.name = id
-    if (bare(id)) return g
+    if (known(id)) return g
     for (const grip of grips) {
       const h = node(hands, `${id}_${grip}`)
       if (h) {
@@ -61,7 +67,7 @@ export async function loadModels(
   }
   return {
     gun: id => whole(id, 'left', 'right') ?? blocks.blocks(id),
-    knife: () => ((bare('knife') || hands) && whole('knife', 'hand')) || blocks.knife(bare('knife')),
+    knife: () => ((known('knife') || hands) && whole('knife', 'hand')) || blocks.knife(known('knife')),
     loaded: id => files.has(id),
     load(id) {
       if (files.has(id)) return Promise.resolve(whole(id, 'left', 'right'))

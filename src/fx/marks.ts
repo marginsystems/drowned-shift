@@ -80,7 +80,9 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
   mesh.renderOrder = 2
   mesh.name = 'fx:marks'
   mesh.matrixAutoUpdate = false
-  let next = 0
+  mesh.visible = false
+  let next = 0,
+    used = 0
   return {
     mesh,
     time,
@@ -89,7 +91,8 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
       return next
     },
     add(at, n, size, angle, tile, r, g, b, life, spread, wait = 0) {
-      const o = next * FLOATS
+      const slot = next,
+        o = slot * FLOATS
       data[o] = at.x
       data[o + 1] = at.y
       data[o + 2] = at.z
@@ -106,11 +109,14 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
       data[o + 13] = g
       data[o + 14] = b
       data[o + 15] = 1
-      next = (next + 1) % room
-      changed()
+      next = (slot + 1) % room
+      if (used < room) used++
+      geometry.instanceCount = used
+      mesh.visible = true
+      changed(slot)
     },
     covered(at, size, tile) {
-      for (let o = 0; o < data.length; o += FLOATS) {
+      for (let o = 0, end = used * FLOATS; o < end; o += FLOATS) {
         const s = data[o + 3]
         if (
           s > 0 &&
@@ -126,6 +132,9 @@ export function createMarks(sheet: THREE.Texture, room: number, now: () => numbe
     clear() {
       data.fill(0)
       next = 0
+      used = 0
+      geometry.instanceCount = 0
+      mesh.visible = false
       changed()
     },
   }

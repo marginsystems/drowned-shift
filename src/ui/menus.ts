@@ -104,6 +104,7 @@ interface Menus {
   show(next: Screen): void
   progress(part: number, label: string): void
   frame(dt: number): void
+  dispose(): void
 }
 
 export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAgain: () => void): Menus {
@@ -363,7 +364,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
   }
 
   const pointer = createPress()
+  let stillTimer: ReturnType<typeof setTimeout> | undefined
   function open(next: Page) {
+    clearTimeout(stillTimer)
+    stillTimer = undefined
+    root.classList.remove('still')
     const from = page
     page = next
     pointer.opened()
@@ -381,6 +386,10 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     }
     if (next === 'none') {
       ;(document.activeElement as HTMLElement | null)?.blur?.()
+      stillTimer = setTimeout(() => {
+        stillTimer = undefined
+        if (page === 'none') root.classList.add('still')
+      }, 750)
       return
     }
     if (next === 'settings') settings.read()
@@ -641,6 +650,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     frame(dt) {
       pad(dt)
       if (screen === 'over' && told !== model.version) tellEnd()
+    },
+    dispose() {
+      clearTimeout(stillTimer)
+      stillTimer = undefined
+      sized.disconnect()
     },
   }
 }
