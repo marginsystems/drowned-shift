@@ -8,7 +8,7 @@ describe('the size of each part', () => {
     const names = PARTS.map(([name]) => name)
     expect([...allowed.keys()].sort()).toEqual([...names, 'Together'].sort())
     expect(names.reduce((a, n) => a + allowed.get(n)!, 0)).toBeCloseTo(allowed.get('Together')!, 5)
-    const onTop = allowed.get('Dock Cleaver')! + allowed.get('Recorded motion')!
+    const onTop = ['Dock Cleaver', 'Recorded motion', 'Copies for phones'].reduce((a, n) => a + allowed.get(n)!, 0)
     expect(allowed.get('Together')! - onTop).toBeLessThan(60)
   })
   it('names a part that has grown over its share, and nothing that has none', () => {

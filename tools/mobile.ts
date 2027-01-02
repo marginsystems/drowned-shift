@@ -30,7 +30,7 @@ declare global {
 }
 
 export const BUDGET = {
-  downloadMB: 25,
+  downloadMB: 15,
   graphicsMB: 250,
   scriptMB: 100,
 }
@@ -249,11 +249,17 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
       'phone must load KTX2 light maps',
     )
     assert.ok(gpu.compressedCount >= 3, `expected >= 3 compressed textures uploaded, got ${gpu.compressedCount}`)
+    for (const copy of ['world/phone/cannery.bin', 'zombies/phone/bodies.glb', 'weapons/phone/sidearm.glb'])
+      assert.ok(
+        paths.some(p => p.includes(copy)),
+        `phone must load ${copy}`,
+      )
+    assert.ok(!paths.some(p => p.includes('world/cannery.bin')), 'phone must not load the whole rooms')
     assert.ok(!paths.some(p => p.includes('world/open-')), 'phone must skip opening plate images')
     assert.ok(!paths.some(p => p.includes('world/rooms-thin.bin')), 'phone must skip rooms-thin.bin')
     assert.ok(!paths.some(p => p.includes('zombies/close.glb')), 'phone must skip zombies/close.glb')
     assert.ok(
-      !paths.some(p => p.includes('weapons/cleaver.glb') || p.includes('weapons/pump.glb')),
+      !paths.some(p => /weapons\/(phone\/)?(cleaver|pump)\.glb/.test(p)),
       'phone must lazy-load non-starting weapons',
     )
     assert.ok(!paths.some(p => p.includes('sound/guns.bin')), 'phone must defer sound/guns.bin until first tap')
@@ -279,7 +285,7 @@ export async function phoneCheck(browser: Browser, url: string, { shots = false 
     })
     if (shots) await page.screenshot({ path: 'shots/mobile-02-play.png' })
 
-    const pumpReq = page.waitForResponse(r => r.url().includes('weapons/pump.glb') && r.ok(), { timeout: 30000 })
+    const pumpReq = page.waitForResponse(r => r.url().includes('weapons/phone/pump.glb') && r.ok(), { timeout: 30000 })
     await page.evaluate(() => __shift.ctx.weapons.give('pump'))
     await pumpReq
     await page.waitForTimeout(300)

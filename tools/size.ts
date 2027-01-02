@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs'
 
 export const PARTS: [string, RegExp][] = [
+  ['Copies for phones', /^\w+\/phone\//],
   ['World', /^world\//],
   ['Zombies', /^zombies\//],
   ['Stations', /^stations\//],

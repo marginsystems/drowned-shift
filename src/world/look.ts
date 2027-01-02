@@ -18,6 +18,7 @@ import { createNight } from './night.ts'
 import { createPlates } from './plates.ts'
 import { createRooms } from './rooms.ts'
 import { createSignals, signalUniforms } from './signals.ts'
+import { unpackRooms } from './packed.ts'
 import { OPENINGS, createSight, slice, type Slice } from './sight.ts'
 import { createSea } from './sea.ts'
 import { buildingMaterial, glassMaterial, grain, lightMaterial, type Shared } from './shade.ts'
@@ -199,7 +200,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       next(() => layers(assets, renderer, name, count, size, fine)),
     )
   const [file, less, lightA, lightB, lightC, surfaces, props, sky, paint, shines] = await Promise.all([
-    assets.binary('world/cannery.bin'),
+    phone ? assets.binary('world/phone/cannery.bin').then(unpackRooms) : assets.binary('world/cannery.bin'),
     phone ? Promise.resolve(null) : assets.binary('world/rooms-thin.bin'),
     lightMap('light-moon'),
     lightMap('light-lamps'),
@@ -413,7 +414,7 @@ export async function createLook(ctx: Ctx, shared: Shared): Promise<Look> {
       })
     }
   }
-  releaseBytes(assets, 'world/cannery.bin')
+  releaseBytes(assets, phone ? 'world/phone/cannery.bin' : 'world/cannery.bin')
   if (less) releaseBytes(assets, 'world/rooms-thin.bin')
   const words = signs(paint.texture, shared)
   building.add(words)

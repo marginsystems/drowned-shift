@@ -7,6 +7,7 @@ import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url'
 import type { Assets } from '../contract.ts'
 import { get } from './fetch.ts'
 import { unpack } from './packed.ts'
+import { forPhone } from './phone.ts'
 import { createPictures } from './pictures.ts'
 
 declare const __SIZES__: Record<string, number>
@@ -41,10 +42,11 @@ export function createAssets(renderer: THREE.WebGLRenderer, onProgress: (path: s
   }
   const bytes = (path: string) =>
     once('bytes:' + path, async () => {
-      const guess = sizes[path] ?? 0
+      const file = forPhone(path, sizes),
+        guess = sizes[file] ?? 0
       let got = 0
       wanted += guess
-      const data = await get('./' + path, {
+      const data = await get('./' + file, {
         onBytes(n) {
           got += n
           here += n

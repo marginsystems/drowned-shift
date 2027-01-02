@@ -503,7 +503,7 @@ describe('what is drawn', () => {
     const at = (f: string) => new URL('../../public/world/' + f, import.meta.url)
     const size = (readdirSync(at(''), { recursive: true }) as string[]).reduce((n, f) => {
       const s = statSync(at(f))
-      if (!s.isFile()) return n
+      if (!s.isFile() || f.startsWith('phone')) return n
       return n + (f.endsWith('.bin') ? gzipSync(readFileSync(at(f)), { level: 9 }).length : s.size)
     }, 0)
     const row = Number(

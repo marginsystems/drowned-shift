@@ -142,7 +142,7 @@ The cannery, about 45 by 35 m, two floors in one place. Four zones and one way r
 
 ## Size
 
-The base game has a 60 MB target. The Dock Cleaver has a separate 12.1 MB on top, for the SimReady model with lossless 2048² maps, its licence and attribution. A build that goes over a share fails. The recorded motion is not in the repository, so only the build that is played online has it. So that no part eats up the room of another, each has its own share: the most its files may take in `dist/` as the build leaves them there, in MB of a million bytes. `npm run build` prints what each takes now, next to these numbers. Who needs more asks for it first, and says who gives it up.
+The base game has a 60 MB target. The Dock Cleaver has a separate 12.1 MB on top, for the SimReady model with lossless 2048² maps, its licence and attribution. A build that goes over a share fails. The copies for phones are on top as well: nobody loads both a file and its copy. The recorded motion is not in the repository, so only the build that is played online has it. So that no part eats up the room of another, each has its own share: the most its files may take in `dist/` as the build leaves them there, in MB of a million bytes. `npm run build` prints what each takes now, next to these numbers. Who needs more asks for it first, and says who gives it up.
 
 | Part | At most |
 | --- | --- |
@@ -156,4 +156,5 @@ The base game has a 60 MB target. The Dock Cleaver has a separate 12.1 MB on top
 | Knife and the rest of the weapons | 2.6 |
 | Recorded motion | 0.5 |
 | Dock Cleaver | 12.1 |
-| Together | 72.5 |
+| Copies for phones | 15.5 |
+| Together | 88 |

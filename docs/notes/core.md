@@ -304,6 +304,8 @@ Files that the build has packed with gzip begin with its two bytes. Everything e
 
 Touch devices (phones and tablets) get smaller textures, compressed light maps and lazy weapon loading, so that Safari stays within its memory limits. This is always decided by touch (`pointer: coarse`), so desktop files and pictures stay untouched.
 
+`forPhone` names the copy of a model that a phone loads, `phone/` beside the original, if the build has one. `tools/phone-models.ts` writes them: the same file with its pictures at the size a phone shrinks them to anyway.
+
 `releaseBytes` drops the cached raw bytes of a one-shot file when the `Assets` in use can do that.
 
 ## src/core/pictures.ts

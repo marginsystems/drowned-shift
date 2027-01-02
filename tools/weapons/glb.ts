@@ -24,7 +24,7 @@ export interface Writer {
   write(parts: Parts, more?: object): Buffer
 }
 
-function frame(json: object, size: number, chunks: readonly Buffer[]): Buffer {
+export function frame(json: object, size: number, chunks: readonly Buffer[]): Buffer {
   const bare = Buffer.from(JSON.stringify(json)),
     text = Buffer.concat([bare, Buffer.alloc(-bare.length & 3, 32)]),
     head = Buffer.alloc(20),
