@@ -2,6 +2,8 @@
 
 Every file that was not written for this game, with where it came from. Each one may be passed on.
 
+A licence written as [LICENSE](LICENSE) applies to the current version of Drowned Shift, from the commit of January 2027 that added that file on. Every commit and version published before it stays under MIT, per [LICENSE-MIT](LICENSE-MIT).
+
 | File | Source | Author | Licence | Changes |
 | --- | --- | --- | --- | --- |
 | `.claude/skills/` | [threejs-game-rendering](https://github.com/marginsystems/threejs-game-rendering) | Margin Systems | MIT | none |
