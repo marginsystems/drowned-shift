@@ -66,7 +66,7 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - **The end.** A number that beats the last run says what it was then. The record to beat is the one from before this run: the rules have the new one by the time the page opens.
 - **Held keys.** Whoever dies while they walk or jump still holds the key when the end comes, and the browser repeats it. It was not pressed on this page, so it does nothing. Otherwise the next run would begin before anybody has seen how this one ended.
 - **Escape.** On a page inside the pause it goes back to the pause. Core would take it for the end of the pause.
-- **Clicks.** The finger that opened a page lifts over it, and the browser calls that a click on whatever has come to lie there. It is not one.
+- **Clicks.** The finger that opened a page lifts over it, and the browser calls that a click on whatever has come to lie there. It is not one. `press.ts` decides which one is meant.
 - **`pad`.** Core hears Start and Escape in every screen. The rest of the pad is asked here, once per frame, only in the menus. A button that was already down when the page opened does not count.
 - **`progress`.** When everything is here the shaders are still built. Nobody knows how far that is, so there is no number. A word about a failure comes first.
 
@@ -99,6 +99,12 @@ What the code of `src/ui/`, `test/ui/` and `tools/ui/` cannot say by itself: rea
 - **A special tide** is told once when it is known and once when it is here, also on a phone, where there is no room for it beside the gauge.
 - **`version`.** It goes up when the card or the result has changed, so that the view need not compare rows.
 - **`result`.** The numbers of the run that just ended. Without the event tide, kills, headshots and scrip come from the rules, which still have them. Only the model knows where it was, what was left in the pocket and whether a plank was nailed.
+
+## src/ui/press.ts
+
+- It has no DOM, so that the tests can run it in node.
+- A click is dropped only when a page opened while a finger or button was still down. Never ask for a `pointerdown` before a click. On an iPhone Safari holds it back when it still remembers an older touch, or when the end of the last press got lost, and sends the click all the same. Until January 2027 the menu wanted that `pointerdown` and stayed dead on a real iPhone. A missing event may cost one click, never the menu.
+- Every finger is followed for itself: one that rests on the screen stays remembered while another one taps. The first finger of a touch (`isPrimary`) says that no other finger is down, so what is left of a lost end goes then. That holds only within one kind of pointer: a touch says nothing about a mouse or a pen that is still held.
 
 ## src/ui/settings.ts
 

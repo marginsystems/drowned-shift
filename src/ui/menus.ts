@@ -4,6 +4,7 @@ import { el, svg, toggler, writer } from './dom.ts'
 import { ICONS } from './icons.ts'
 import { COMBO } from './combo.ts'
 import type { Model } from './model.ts'
+import { createPress } from './press.ts'
 import { createSettings } from './settings.ts'
 import { TINS, TIN_ORDER, length, money, tell, lastTime } from './words.ts'
 
@@ -361,9 +362,11 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     sized.observe(l.firstElementChild!)
   }
 
+  const pointer = createPress()
   function open(next: Page) {
     const from = page
     page = next
+    pointer.opened()
     root.dataset.from = from
     root.dataset.page = next
     fresh.clear()
@@ -551,22 +554,22 @@ export function createMenus(ctx: Ctx, model: Model, ui: Pick<Ui, 'on'>, teachAga
     },
     { capture: true },
   )
-  let pressedOn: Page = page
   addEventListener(
     'pointerdown',
-    () => {
+    e => {
       byKeys(false)
-      pressedOn = page
+      pointer.down(e.pointerId, e.pointerType, e.isPrimary)
     },
     { capture: true },
   )
+  for (const end of ['pointerup', 'pointercancel'] as const)
+    addEventListener(end, e => pointer.up(e.pointerId), { capture: true })
   root.addEventListener(
     'click',
     e => {
-      if (e.detail && pressedOn !== page) {
-        e.stopPropagation()
-        e.preventDefault()
-      }
+      if (pointer.click(e.detail)) return
+      e.stopPropagation()
+      e.preventDefault()
     },
     { capture: true },
   )
