@@ -31,7 +31,7 @@ const CONTROLS: [string, string, string, string][] = [
 const CREDITS: [string, string][] = [
   [
     'The game',
-    'Margin Systems. Built with AI agents. Open source under the MIT licence: github.com/marginsystems/drowned-shift',
+    'Margin Systems. Built with AI agents. Free for non-commercial use, commercial use $29.99: github.com/marginsystems/drowned-shift',
   ],
   [
     'Walks and runs of the drowned',

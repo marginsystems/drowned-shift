@@ -1,6 +1,6 @@
 # Drowned Shift: working here
 
-A first-person, round-based survival game in Three.js. Public, MIT. Read [docs/DESIGN.md](docs/DESIGN.md) for what we make and [src/contract.ts](src/contract.ts) with [its notes](docs/notes/core.md) for how the parts fit together, before anything else.
+A first-person, round-based survival game in Three.js. Public, CC BY-NC 4.0. Read [docs/DESIGN.md](docs/DESIGN.md) for what we make and [src/contract.ts](src/contract.ts) with [its notes](docs/notes/core.md) for how the parts fit together, before anything else.
 
 ## Several people build this at the same time
 
@@ -67,3 +67,16 @@ npm run check && npm run check:game
 | `npm run format` | lays out the TypeScript, CSS and HTML |
 
 CI runs the same commands side by side. Then look at your work at 1440 × 900 with your own eyes: take a screenshot, open it, and say in the pull request what you saw, what you measured and what is not finished. Do not write that something works if you did not see it work.
+
+## License
+
+Since January 2027 this repository belongs to Mergestorm, Inc. and is free for non-commercial use under CC BY-NC 4.0 (`LICENSE`). Commercial use costs $29.99, sold at <https://gamedevkits.com/game-license>. Everything published before the commit that added these terms stays under MIT (`LICENSE-MIT`). This holds for every agent that works here:
+
+- Mergestorm sells commercial licenses for what you add from now on, so add only what is ours to sell: work made here for the owner, or material whose license allows commercial use, such as CC0, MIT, BSD, Apache 2.0 or CC BY. Nothing new under NC, ND, SA or GPL terms, and nothing without a license.
+- Third-party material keeps its own license. Write down where it comes from, in `ASSETS.md`.
+- Code or art by an outside contributor stays theirs. We may not relicense it without their written okay. Say so in the pull request and list it here before it lands.
+- The license, the price and the link change only when the owner says so.
+
+| Outside contribution                                            | By  | Written okay for commercial licenses |
+| --------------------------------------------------------------- | --- | ------------------------------------ |
+| None. Every commit and pull request was checked in January 2027 |     |                                      |
