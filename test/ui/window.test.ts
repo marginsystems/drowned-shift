@@ -24,7 +24,7 @@ describe('the arcade entry', () => {
     expect(entry).toMatchObject({
       title: 'Drowned Shift',
       engine: 'three-js',
-      license: 'mit',
+      license: 'cc-by-nc-4-0',
       developer: 'Margin Systems',
       source_url: 'https://github.com/marginsystems/drowned-shift',
     })

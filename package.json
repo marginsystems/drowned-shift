@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A first-person, round-based zombie survival game in a drowned cannery. Three.js, for the browser.",
-  "license": "MIT",
+  "license": "CC-BY-NC-4.0",
   "type": "module",
   "repository": "github:marginsystems/drowned-shift",
   "scripts": {

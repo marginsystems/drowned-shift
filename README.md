@@ -4,7 +4,7 @@
 
 You are alone on the night shift in a fish cannery on a tidal island. In 1961 a storm tide took the whole shift. Tonight the tide is coming in again, and they are coming in with it to clock on.
 
-Drowned Shift is an open-source, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
+Drowned Shift is a source-available, first-person, round-based zombie survival game for the browser, built with **Three.js** and WebGL 2 by AI agents. Hold the cannery for as many tides as you can. There is nothing to install.
 
 > **Warning: flashing lights.** Gunfire, lightning and failing lamps flash in this game. This can set off seizures in people with photosensitive epilepsy. If you feel unwell, stop playing. The switch "Fewer flashes" in the menu and in the settings turns some of them down, not all.
 
@@ -98,10 +98,16 @@ Create two generators with [`createDice(1961)`](src/core/random.ts) and call `ra
 
 For a group challenge, Mergestorm’s [<img src="https://raw.githubusercontent.com/marginsystems/threejs-game-rendering/1911d4541bea120c22763613bbdee72190694b95/docs/game-dev-kits.svg" width="16" height="16" alt=""> Game Dev Kits](https://gamedevkits.com/?via=github#projects) includes a self-hosted server and its source. Up to eight people share a seed and a live scoreboard. Each player defends their own cannery and every kill counts toward the crew’s target of 50. The optional six-game bundle costs $29 once. The solo game and source here are free.
 
-## Credits and licence
+## License
+
+Free for non-commercial use under [CC BY-NC 4.0](LICENSE). **Commercial use needs a paid license: $29.99, [buy it on Game Dev Kits](https://gamedevkits.com/game-license).** Mergestorm, Inc. holds the copyright and sells the commercial license.
+
+Everything published before the commit that added these terms stays under the [MIT license](LICENSE-MIT). Third-party code and assets keep their own terms, listed in [ASSETS.md](ASSETS.md).
+
+## Credits
 
 Made by [Margin Systems](https://github.com/marginsystems), and written by AI agents that worked on it at the same time. Every change is reviewed and landed by [Mergestorm](https://mergestorm.ai/), a cloud software factory for AI agents.
 
 The menu says "Built by Mergestorm". If you make a game of your own out of this one, please keep that line and put your name beside it. The licence does not ask for it, we do.
 
-The code is [MIT](LICENSE). Every file that was not made for this game is listed in [ASSETS.md](ASSETS.md) with its author and licence, and each of them may be passed on. The walks and runs of the drowned come from [100STYLE](https://doi.org/10.5281/zenodo.8127870) by Ian Mason, Sebastian Starke and Taku Komura ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut to loops and fitted to our skeleton. The bodies come from the [MakeHuman](https://static.makehumancommunity.org/) community, more motion from [Mesh2Motion](https://mesh2motion.org/) and [Quaternius](https://quaternius.com/), and the surfaces, scanned things and the sky from [Poly Haven](https://polyhaven.com/), all CC0. The fonts of the interface are under the SIL Open Font License; the texts lie [beside them](public/ui/fonts).
+Every file that was not made for this game is listed in [ASSETS.md](ASSETS.md) with its author and licence, and each of them may be passed on. The walks and runs of the drowned come from [100STYLE](https://doi.org/10.5281/zenodo.8127870) by Ian Mason, Sebastian Starke and Taku Komura ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut to loops and fitted to our skeleton. The bodies come from the [MakeHuman](https://static.makehumancommunity.org/) community, more motion from [Mesh2Motion](https://mesh2motion.org/) and [Quaternius](https://quaternius.com/), and the surfaces, scanned things and the sky from [Poly Haven](https://polyhaven.com/), all CC0. The fonts of the interface are under the SIL Open Font License; the texts lie [beside them](public/ui/fonts).
